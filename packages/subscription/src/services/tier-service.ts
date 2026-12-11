@@ -96,6 +96,7 @@ import {
   type PriceChangeProgress,
   readPriceChangeProgress,
 } from './price-moves-sweep';
+import { type PublicTier, publicTierColumns } from './public-tier-columns';
 
 type SubscriptionTier = typeof subscriptionTiers.$inferSelect;
 
@@ -1170,13 +1171,10 @@ export class TierService extends BaseService {
     };
   }
 
-  /**
-   * List active tiers for an org, ordered by sortOrder ascending.
-   * Public — no auth required (used on storefront pricing page).
-   */
-  async listTiers(orgId: string): Promise<SubscriptionTier[]> {
+  /** Active tiers by sortOrder. Public, no auth: the storefront pricing page. */
+  async listTiers(orgId: string): Promise<PublicTier[]> {
     return this.db
-      .select()
+      .select(publicTierColumns)
       .from(subscriptionTiers)
       .where(
         and(

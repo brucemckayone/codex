@@ -501,6 +501,24 @@ export const pendingPayoutsRelations = relations(pendingPayouts, ({ one }) => ({
 // ─── Type Exports ────────────────────────────────────────────────────────────
 
 export type SubscriptionTier = typeof subscriptionTiers.$inferSelect;
+
+/**
+ * The seven columns the org pages read from the public tier list: no Stripe
+ * product or price ids, no org id, no timestamps, no `isActive` (the public
+ * list is active-only). `TierService.listTiers` selects exactly these, and
+ * the web app's `SubscriptionTier` is this type, so a page that reads a
+ * dropped field fails to typecheck instead of reading `undefined`.
+ */
+export type PublicSubscriptionTier = Pick<
+  SubscriptionTier,
+  | 'id'
+  | 'name'
+  | 'description'
+  | 'sortOrder'
+  | 'priceMonthly'
+  | 'priceAnnual'
+  | 'isRecommended'
+>;
 export type NewSubscriptionTier = typeof subscriptionTiers.$inferInsert;
 
 export type Subscription = typeof subscriptions.$inferSelect;

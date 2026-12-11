@@ -439,8 +439,11 @@ export interface SubscriptionCheckoutResponse {
   sessionId: string;
 }
 
-// Re-export for convenience
-export type { SubscriptionTier } from '@codex/database/schema';
+// The tier shape the web app handles is the PUBLIC one (seven columns, no
+// Stripe ids): `GET /organizations/:id/tiers` returns only these, and the
+// create/update responses are structurally assignable to it. A page that
+// reads a dropped column fails to typecheck rather than reading `undefined`.
+export type { PublicSubscriptionTier as SubscriptionTier } from '@codex/database/schema';
 
 // ─── Organization Member Types ────────────────────────────────────────────
 

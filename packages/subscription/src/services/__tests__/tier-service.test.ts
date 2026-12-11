@@ -1118,6 +1118,30 @@ describe('TierService', () => {
       expect(tiers[0]!.name).toBe('Active');
     });
 
+    it('returns only the seven page columns, never the Stripe ids (Codex-2emws)', async () => {
+      const org = await createOrgWithConnect('list-columns');
+      await service.createTier(org.id, {
+        submissionId: crypto.randomUUID(),
+        name: 'Narrow',
+        priceMonthly: 499,
+        priceAnnual: 4990,
+      });
+
+      const [tier] = await service.listTiers(org.id);
+
+      expect(Object.keys(tier as object).sort()).toEqual(
+        [
+          'description',
+          'id',
+          'isRecommended',
+          'name',
+          'priceAnnual',
+          'priceMonthly',
+          'sortOrder',
+        ].sort()
+      );
+    });
+
     it('should return empty array for org with no tiers', async () => {
       const org = await createOrgWithConnect('list-empty');
       const tiers = await service.listTiers(org.id);
