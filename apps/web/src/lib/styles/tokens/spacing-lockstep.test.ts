@@ -15,7 +15,7 @@
  * block's own `--space-unit` is pinned to the org's density too: without it,
  * every twin multiplies the unit `:root` resolved at density 1.
  */
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type AST, parseCss } from 'svelte/compiler';
@@ -159,5 +159,82 @@ describe('spacing scale', () => {
     }
     expect([...root].filter(([name, f]) => f !== formulaFor(name))).toEqual([]);
     expect(Object.fromEntries(org)).toEqual(Object.fromEntries(root));
+  });
+});
+
+/**
+ * Every `:root` token built from the scale is in the same trap as a rung
+ * (Codex-vh187): `--card-row-height` was declared at `:root` only, so on org
+ * pages the audio row kept its density-1 height while the spacing inside it
+ * followed the org's density. Each such token in a token sheet must be
+ * re-declared in the org scope block with the same formula, as
+ * `--app-sidebar-width` already was.
+ */
+describe('tokens built from the scale', () => {
+  /** `:root` declarations (top level, not in an at-rule) that read a rung. */
+  function rootDerived(file: string): Map<string, string> {
+    const css = readFileSync(join(here, file), 'utf8');
+    const out = new Map<string, string>();
+    for (const node of parseCss(css).children) {
+      if (node.type !== 'Rule') continue;
+      const selector = css.slice(node.prelude.start, node.prelude.end).trim();
+      if (selector !== ':root') continue;
+      for (const child of node.block.children) {
+        if (child.type !== 'Declaration' || !child.property.startsWith('--'))
+          continue;
+        if (
+          child.property.startsWith('--space-') ||
+          UNIT.includes(child.property)
+        )
+          continue;
+        const value = child.value
+          .replace(/\/\*[\s\S]*?\*\//g, '')
+          .replace(/\s+/g, ' ')
+          .trim();
+        if (/var\(--space-/.test(value)) out.set(child.property, value);
+      }
+    }
+    return out;
+  }
+
+  /** The org scope block's declarations, by name. */
+  function orgBlock(): Map<string, string> {
+    const css = readFileSync(join(here, 'org-brand.css'), 'utf8');
+    const out = new Map<string, string>();
+    for (const node of parseCss(css).children) {
+      if (node.type !== 'Rule') continue;
+      const selector = css
+        .slice(node.prelude.start, node.prelude.end)
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (selector !== SCALE_BLOCK['org-brand.css']) continue;
+      for (const child of node.block.children)
+        if (child.type === 'Declaration')
+          out.set(
+            child.property,
+            child.value
+              .replace(/\/\*[\s\S]*?\*\//g, '')
+              .replace(/\s+/g, ' ')
+              .trim()
+          );
+    }
+    return out;
+  }
+
+  const SHEETS = readdirSync(here).filter(
+    (f) => f.endsWith('.css') && f !== 'org-brand.css'
+  );
+
+  test('the org scope re-declares each, formula for formula', () => {
+    const derived = new Map(SHEETS.flatMap((file) => [...rootDerived(file)]));
+    // The two this guard was written for; a third joins them without an edit.
+    expect([...derived.keys()]).toEqual(
+      expect.arrayContaining(['--app-sidebar-width', '--card-row-height'])
+    );
+    const org = orgBlock();
+    const missing = [...derived].filter(
+      ([name, formula]) => org.get(name) !== formula
+    );
+    expect(Object.fromEntries(missing)).toEqual({});
   });
 });

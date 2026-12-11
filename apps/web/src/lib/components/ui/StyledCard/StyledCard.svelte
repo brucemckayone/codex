@@ -313,10 +313,17 @@
      inline-size container, whose intrinsic width is zero), so it fills this
      one-cell grid in both axes: the cell's width, and the rail track's
      height for equal-height rails. No position or filter here, so the
-     stretched link's containing block stays the article. */
+     stretched link's containing block stays the article.
+
+     It is also an inline-size container (round C1), so a style's rule on
+     the article itself can read the card's own width in `cqi`: the glass
+     styles' tiles size themselves from it (base.css `--card-floor-ratio`).
+     That costs nothing in sizing: the article inside is already a container,
+     so this box's intrinsic width was already zero. */
   .sc-scope {
     display: grid;
     min-inline-size: 0;
+    container-type: inline-size;
   }
 
   /* base.css resets an h3 title's margin; an h2 title (headingLevel 2)

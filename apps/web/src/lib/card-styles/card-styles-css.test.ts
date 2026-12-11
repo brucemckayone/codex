@@ -240,3 +240,57 @@ describe('card style sheets', () => {
     ).toEqual([]);
   });
 });
+
+/**
+ * The 20 styles at about the same size (round C1, Codex-4mxee.2.1). Measured
+ * in Chromium on these sheets at 138-360px tiles: before, cinema's tile was
+ * 67-73% of the median style's height (and 139% under 13rem, its old poster)
+ * and the glass trio's 2-up phone tile 62-74%; after, every style 85-123%.
+ * These pins keep the two techniques in place: the glass tiles' card shape
+ * is a floor over a picture floor, never a fixed box; cinema and album size
+ * the picture, never the card.
+ */
+describe('tiles at about the same size (round C1)', () => {
+  const sheet = (id: string) =>
+    uncommented(readFileSync(join(SHEETS, `${id}.css`), 'utf8'));
+  const squash = (s: string) => s.replace(/\s+/g, ' ');
+
+  test('base.css derives both ratios from the card’s own cover shape', () => {
+    const base = squash(sheet('base'));
+    expect(base).toContain(
+      '--card-pic-ratio: min(var(--card-cover-ratio, 16 / 9), 1);'
+    );
+    expect(base).toMatch(/--card-floor-ratio: [\d./ ]+;/);
+  });
+
+  test.each([
+    'frost',
+    'floating-sheet',
+    'clear-glass',
+  ])('%s: the tile drops its fixed shape for a floor over the picture floor', (id) => {
+    const tile = squash(sheet(id)).match(
+      new RegExp(
+        `\\[data-card-style='${id}'\\] \\.sc\\[data-layout='tile'\\] \\{([^}]*)\\}`
+      )
+    )?.[1];
+    expect(tile, `${id}.css tile rule`).toBeDefined();
+    expect(tile).toContain('aspect-ratio: auto;');
+    expect(tile).toContain(
+      'min-block-size: calc(100cqi / (var(--card-cover-ratio)));'
+    );
+    expect(tile).toMatch(
+      /minmax\(calc\(100cqi \/ \(var\(--card-floor-ratio\)\)\), 1fr\)/
+    );
+  });
+
+  test('cinema and album: a tile sizes its picture from --card-pic-ratio', () => {
+    expect(squash(sheet('cinema'))).toContain(
+      "[data-card-style='cinema'] .sc[data-layout='tile'] .sc__media { aspect-ratio: var(--card-pic-ratio); }"
+    );
+    const album = squash(sheet('album'));
+    expect(album).toContain(
+      "[data-card-style='album'] .sc[data-layout='tile'] { --_art-ratio: var(--card-pic-ratio); }"
+    );
+    expect(album).toContain('aspect-ratio: var(--_art-ratio);');
+  });
+});

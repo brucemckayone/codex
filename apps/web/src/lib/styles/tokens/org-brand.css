@@ -200,6 +200,12 @@
      sub-1 density from lowering it below 44px. */
   --tap-target-min: max(2.75rem, var(--space-11));
 
+  /* Same reason again (Codex-vh187): the audio row's target height, which
+     MasonryGrid and AudioWall's "View all" tile size from, kept its
+     density-1 value on org pages while the row's own spacing followed the
+     org's density. Formula for formula with `layout.css`. */
+  --card-row-height: calc(var(--space-24) + var(--space-4) + var(--space-6));
+
   /* ─── TYPOGRAPHY ────────────────────────────────────────────────────── */
   /* Every stack ends as --font-sans does, so a brand face still on its way
      draws in its own fallback (the org layout writes it after the face,

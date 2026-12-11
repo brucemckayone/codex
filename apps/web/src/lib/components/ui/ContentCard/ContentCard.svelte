@@ -618,7 +618,11 @@
         {/if}
         <div class="cc__flair" aria-hidden="true">
           {#if contentType === 'audio'}
-            <AudioWaveform {id} bars={40} class="cc__flair-wave" />
+            <!-- The card sizes its OWN box and the waveform fills it at its
+                 own 100% (Codex-gxe2p), as CataloguePreviewTile does: a
+                 class passed into AudioWaveform loses to its scoped
+                 `.waveform` size rule. -->
+            <span class="cc__flair-wave"><AudioWaveform {id} bars={40} /></span>
             <span class="cc__flair-disc"><PlayIcon size={26} /></span>
           {:else if contentType === 'video'}
             <span class="cc__flair-ring"><PlayIcon size={26} /></span>
@@ -2017,6 +2021,29 @@
     border-color: color-mix(in srgb, var(--color-border) 50%, transparent);
   }
 
+  /* A BRAND'S OWN CARD SURFACE (Codex-kx0no). A `surface-card` token
+     override is written inline on `.org-layout`, and the filled card painted
+     it while keeping the PAGE's inks: prod OBB's near-black #180001 card
+     under its #3F1F1D heading read 1.3:1 on a light page. Where the brand
+     sets the surface by hand, the filled card takes its words from that
+     surface, by the same derivation an org's own ground gets
+     (tokens/org-brand.css `[data-org-bg]`): its pole for the text and the
+     heading, the secondary mixed back towards it. Only the cards that paint
+     the surface: not the title-in-cover tile, the compact or audio row, a
+     transparent chrome, or an article that has no fill of its own. */
+  :global(.org-layout[style*='--color-surface-card:'])
+    .cc:not(.cc--title-in-cover):not(.cc--audio-row):not([data-variant='compact']):not([data-chrome='transparent']):not([data-content-type='article']),
+  :global(.org-layout[style*='--color-surface-card:']) .cc[data-chrome='solid']:not(.cc--title-in-cover),
+  :global(.org-layout[style*='--color-surface-card:'])
+    .cc[data-content-type='article'][data-variant='featured']:not(.cc--title-in-cover):not([data-chrome='transparent']) {
+    --color-text: oklch(from var(--color-surface-card) clamp(0.05, (0.6 - l) * 1000, 0.9) 0 0);
+    --color-text-primary: var(--color-text);
+    --color-heading: var(--color-text);
+    --color-text-secondary: color-mix(in oklab, var(--color-text) 62%, var(--color-surface-card));
+    --color-text-tertiary: oklch(from var(--color-surface-card) clamp(0.35, abs(0.5 - l) + 0.35, 0.6) 0 0);
+    --color-text-muted: oklch(from var(--color-surface-card) clamp(0.3, abs(0.5 - l) + 0.3, 0.55) 0 0);
+  }
+
   /* ═══════════════════════════════════════════
      FEATURED ITEM SURFACE (creator-flagged `featured` prop)
      Featured tiles must POP, not fade — so they keep a PERSISTENT
@@ -2081,6 +2108,11 @@
     border-color: transparent;
     overflow: visible;
     row-gap: var(--space-2);
+    /* Queryable by its OWN width, so the title can follow it (round C1):
+       `--text-3xl` follows the viewport, and split a word on a 150px tile.
+       Safe for the reason JourneyEntryCard gives: every caller sizes this
+       tile from outside (a grid cell, a rail or Carousel track). */
+    container-type: inline-size;
   }
 
   /* Media tile carries its own shadow (the card is transparent). */
@@ -2174,9 +2206,12 @@
      inside the requested range at every width without a container step. The
      selector mirrors the article-title rule's specificity (0,6,0) and is
      declared later so it wins; scoped to article so a non-article caller that
-     opts into title-in-cover keeps the neutral size. */
+     opts into title-in-cover keeps the neutral size.
+     Bounded by the TILE too (round C1, and B3's finding at the sliders' ends,
+     "Wha/t" at 320): 3xl on a 150px tile broke words in the middle, so the
+     title follows the tile's width (11cqi), between text-lg and text-3xl. */
   .cc--title-in-cover[data-content-type]:not([data-variant='compact']):not([data-variant='resume']):not([data-variant='featured']) .cc__title {
-    font-size: var(--text-3xl);
+    font-size: clamp(var(--text-lg), 11cqi, var(--text-3xl));
     line-height: var(--leading-tight);
   }
 
@@ -2242,29 +2277,38 @@
     position: relative;
   }
 
-  /* Shared imageless cover — a brand-tinted gradient standing in for a
-     photograph on ANY title-in-cover tile (audio/video/article). Warm brand
-     tint at the top fades to the scrim anchor at the bottom so the near-white
-     title always reads; the flair layer draws the type signature on top.
-     Re-themes per org via the brand + scrim tokens. (Codex-p7wc8) */
+  /* Shared imageless cover — a brand plate standing in for a photograph on
+     ANY title-in-cover tile (audio/video/article); the flair layer draws the
+     type signature on top. (Codex-p7wc8)
+     A LIGHTNESS-PINNED brand tone, the journey card's measured fix
+     (JourneyEntryCard `.jec__cover-brand`, Codex-tnwnu), byte for byte so a
+     journey and a content cover on one page read as one system
+     (Codex-ixe2c). It was a mix into `--color-surface-card`, near-white on a
+     light org, which left four faults from one pale base: a 1.015:1 dropcap,
+     a grey-mud composite under the scrim, a hard dark edge on a light page,
+     and the ramp's safe zone 0.3% under the title. Pinned, the plate is the
+     same depth in both themes, as a photograph is, which `--media-glyph`
+     (near-white in both themes) already assumes. The scrim is untouched:
+     the plate was too pale, never the ramp. It shows only with no photo,
+     which is drawn over it. */
   .cc__cover--brand {
     background: linear-gradient(
       158deg,
-      color-mix(in oklab, var(--color-brand-primary) 26%, var(--color-surface-card)) 0%,
-      color-mix(in oklab, var(--color-brand-primary) 12%, var(--color-surface-card)) 34%,
-      color-mix(in oklab, var(--media-scrim) 40%, var(--color-surface-card)) 66%,
-      var(--media-scrim) 100%
+      oklch(from var(--color-brand-primary) 0.32 calc(c * 0.64) h) 0%,
+      oklch(from var(--color-brand-primary) 0.26 calc(c * 0.55) h) 48%,
+      oklch(from var(--color-brand-primary) 0.17 calc(c * 0.4) h) 100%
     );
   }
-  /* Soft off-centre accent glow so the cover reads as lit, not a flat ramp. */
+  /* Soft off-centre accent glow so the plate reads as LIT, not a flat ramp;
+     pinned for the same reason (the journey card's glow). */
   .cc__cover--brand::after {
     content: '';
     position: absolute;
     inset: 0;
     background: radial-gradient(
-      90% 60% at 78% 8%,
-      color-mix(in srgb, var(--color-brand-accent) 26%, transparent),
-      transparent 60%
+      92% 62% at 78% 6%,
+      oklch(from var(--color-brand-accent) 0.58 calc(c * 0.95) h / 0.45),
+      transparent 62%
     );
   }
 
@@ -2283,8 +2327,10 @@
     border-radius: inherit;
   }
 
-  /* AUDIO — a waveform field with a centred play disc over it. */
-  :global(.cc__flair-wave) {
+  /* AUDIO — a waveform field with a centred play disc over it. The box is
+     the card's own span; AudioWaveform fills it (Codex-gxe2p). */
+  .cc__flair-wave {
+    display: block;
     position: absolute;
     left: 50%;
     top: 38%;
@@ -2336,7 +2382,10 @@
     font-weight: var(--font-bold);
     font-size: calc(var(--text-display) * 1.7);
     line-height: var(--leading-none);
-    color: color-mix(in srgb, var(--media-glyph) 26%, transparent);
+    /* 42%, the journey tile's ink on the same pinned plate (Codex-ixe2c):
+       26% over the old pale base measured 1.015:1, no letterform at all.
+       One alpha serves both themes because the plate is pinned. */
+    color: color-mix(in srgb, var(--media-glyph) 42%, transparent);
     user-select: none;
   }
 
