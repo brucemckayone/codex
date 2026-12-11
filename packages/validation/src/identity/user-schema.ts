@@ -6,6 +6,7 @@ import {
   createSlugSchema,
   emailSchema,
   urlSchema,
+  uuidSchema,
 } from '../primitives';
 
 /**
@@ -126,6 +127,14 @@ export const deleteAccountSchema = z.object({
 });
 
 export type DeleteAccountInput = z.infer<typeof deleteAccountSchema>;
+
+/**
+ * Params of `POST /api/user/visits/:orgId`, the signed-in person's visit to an
+ * org's site (Codex-4mxee.3.1). The person is the session's, never a param.
+ */
+export const orgVisitParamsSchema = z.object({
+  orgId: uuidSchema,
+});
 
 // Notification preferences schema is exported from './schemas/notifications.ts
 // to avoid duplicate exports

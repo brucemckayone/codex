@@ -20,6 +20,7 @@ export * from './followers';
 export * from './journeys';
 export * from './money-notices';
 export * from './notifications';
+export * from './org-visits';
 export * from './organization-ownership';
 export * from './organizations';
 export * from './payee-credits';
