@@ -22,7 +22,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
 import { BRAND_DEFAULT_ACCENT } from '$lib/brand-editor/defaults';
-import { groundLuminance } from '$lib/brand-editor/ground';
+import { groundLuminance, madeDarkGround } from '$lib/brand-editor/ground';
 import { contrastRatio } from '$lib/brand-editor/ink';
 import {
   hexToOklch,
@@ -285,6 +285,68 @@ test('the model reads the rule it replaces: today, teal’s heading fails', () =
   // Calibration: on the ground rule alone, B1's teal heading is 3.9:1.
   const t = tokens('#0F766E', 'light', true);
   expect(contrastRatio(t.text, t.page)).toBeLessThan(4.5);
+});
+
+/**
+ * The heading in dark mode (Codex-4mxee.2.3). An org with a ground of its own
+ * now has a dark ground in dark mode, made from it when none is saved, so a
+ * heading colour saved for the light theme only must not follow it there:
+ * of-blood-and-bones saves a cream ground and a #3F1F1D heading (Codex-kx0no),
+ * about 1.3:1 on the dark ground. Its dark heading is the dark ground's ink;
+ * a dark heading the org saved is kept.
+ */
+describe('the heading in dark mode', () => {
+  const OBB = { ground: '#FFEFE8', heading: '#3F1F1D' };
+
+  /** `--color-heading` from org-brand.css's dark `[data-org-brand]` rule. */
+  const rule = [...ORG_BRAND.matchAll(/([^{}@]+)\{([^{}]*)\}/g)].find(
+    ([, selector, body]) =>
+      selector.includes("[data-theme='dark'] [data-org-brand]") &&
+      body.includes('--color-heading:')
+  );
+  const chain = rule?.[2].match(/--color-heading:\s*([^;]+);/)?.[1].trim();
+
+  /** A `var()` chain resolved against what the page has. */
+  function resolve(value: string, has: Record<string, string>): string {
+    const v = value.trim();
+    const ref = v.match(/^var\((--[\w-]+)(?:,\s*(.+))?\)$/);
+    if (!ref) return v;
+    const [, name, fallback] = ref;
+    if (name in has) return has[name];
+    if (fallback === undefined) throw new Error(`${name} unset in ${value}`);
+    return resolve(fallback, has);
+  }
+
+  function darkHeading(saved: Record<string, string>) {
+    const ground = madeDarkGround(OBB.ground);
+    if (!ground || !chain) throw new Error('no dark ground or heading rule');
+    const t = tokens(ground, 'dark');
+    const heading = resolve(chain, {
+      ...saved,
+      '--color-text-primary': t.heading,
+    });
+    return { ...t, drawn: heading };
+  }
+
+  test('with no dark heading saved, it is the dark ground’s ink, at 4.5:1 or more', () => {
+    const t = darkHeading({ '--brand-heading-color': OBB.heading });
+    expect(t.drawn).toBe(t.heading);
+    expect(contrastRatio(t.drawn, t.page)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(t.drawn, t.card)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  test('the light heading would not read there (calibration)', () => {
+    const t = darkHeading({});
+    expect(contrastRatio(OBB.heading, t.page)).toBeLessThan(1.5);
+  });
+
+  test('a dark heading the org saved is kept', () => {
+    const t = darkHeading({
+      '--brand-heading-color': OBB.heading,
+      '--brand-heading-color-dark': '#F5D0C5',
+    });
+    expect(t.drawn).toBe('#F5D0C5');
+  });
 });
 
 /**

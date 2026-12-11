@@ -620,7 +620,8 @@
  * Two-layer redefinition under the dark gate:
  *
  * 1. Consumer-facing `--color-*` tokens are redefined to read the dark
- *    variant first, falling back to the light variant when unset. This
+ *    variant first, falling back to the light variant when unset (bar the
+ *    heading, an ink on the ground: it falls back to the dark ink). This
  *    handles the bulk of consumers (Spotlight player chrome, headings,
  *    shadows, glass) without touching their CSS.
  *
@@ -644,8 +645,13 @@
 [data-theme='dark'] [data-org-brand],
 [data-theme='dark'] :where([data-org-brand]) [style*='--brand-'],
 [data-editing-theme='dark'][data-org-brand] {
-  /* Heading color — consumer reads --color-heading. */
-  --color-heading: var(--brand-heading-color-dark, var(--brand-heading-color, var(--color-text-primary)));
+  /* Heading color — consumer reads --color-heading. Only a DARK heading the
+     org saved is drawn here; with none, the heading is the dark ground's own
+     ink (--color-text-primary), never the light heading: that was picked for
+     the light ground, and an org with a ground of its own now has a dark one
+     in dark mode (Codex-4mxee.2.3), so the light heading would sit dark on
+     dark (of-blood-and-bones' #3F1F1D, about 1.3:1). */
+  --color-heading: var(--brand-heading-color-dark, var(--color-text-primary));
 
   /* Glass tint — consumer reads --color-glass-tint. */
   --color-glass-tint: var(--brand-glass-tint-dark, var(--brand-glass-tint, white));

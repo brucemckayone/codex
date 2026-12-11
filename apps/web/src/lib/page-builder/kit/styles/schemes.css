@@ -541,7 +541,8 @@
   :root:not(.dark, [data-theme='dark']) .lp[data-lp-theme='dark'],
   :root:not(.dark, [data-theme='dark']) [data-editing-theme='dark'] .lp:not([data-lp-theme='light'])
 ):is([data-org-brand] .lp, [data-org-brand]) {
-  --_org-heading: var(--brand-heading-color-dark, var(--brand-heading-color, var(--_org-ink)));
+  /* Only a saved dark heading; else the dark ground's ink, as org-brand.css. */
+  --_org-heading: var(--brand-heading-color-dark, var(--_org-ink));
   --_org-focus: var(--brand-focus, var(--brand-color-dark, var(--brand-color, var(--color-primary-400))));
   --_org-button: var(--brand-color-dark, var(--brand-color, var(--color-primary-400)));
 }
