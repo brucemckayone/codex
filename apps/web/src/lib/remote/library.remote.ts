@@ -11,6 +11,7 @@
  */
 
 import { VIDEO_PROGRESS } from '@codex/constants';
+import { listUserLibrarySchema } from '@codex/validation';
 import { z } from 'zod';
 import { command, getRequestEvent, query } from '$app/server';
 import { logger } from '$lib/observability';
@@ -25,12 +26,21 @@ import {
 // User Library Query
 // ─────────────────────────────────────────────────────────────────────────────
 
+// The worker's own filter fields (`listUserLibrarySchema`), each `unwrap()`ped
+// off its default: the same names and values by construction, and a filter
+// left unset is not sent, so the worker applies its own default.
+const workerFilters = listUserLibrarySchema.shape;
+
 const libraryQuerySchema = z
   .object({
     page: z.number().int().positive().optional(),
     limit: z.number().int().positive().max(100).optional(),
-    sortBy: z.enum(['addedAt', 'title', 'lastPlayed']).optional(),
-    sortOrder: z.enum(['asc', 'desc']).optional(),
+    organizationId: workerFilters.organizationId,
+    filter: workerFilters.filter.unwrap(),
+    sortBy: workerFilters.sortBy.unwrap(),
+    contentType: workerFilters.contentType.unwrap(),
+    accessType: workerFilters.accessType.unwrap(),
+    search: workerFilters.search.unwrap(),
   })
   .optional();
 
@@ -70,11 +80,14 @@ export const getUserLibrary = query(libraryQuerySchema, async (params) => {
 
   const api = createServerApi(platform, cookies);
 
+  // Every key of the schema is the worker's query name, so each set value is
+  // forwarded as is. A blank search (trimmed to '') is not a filter.
   const searchParams = new URLSearchParams();
-  if (params?.page) searchParams.set('page', String(params.page));
-  if (params?.limit) searchParams.set('limit', String(params.limit));
-  if (params?.sortBy) searchParams.set('sortBy', params.sortBy);
-  if (params?.sortOrder) searchParams.set('sortOrder', params.sortOrder);
+  for (const [key, value] of Object.entries(params ?? {})) {
+    if (value !== undefined && value !== '') {
+      searchParams.set(key, String(value));
+    }
+  }
 
   return api.access.getUserLibrary(
     searchParams.toString() ? searchParams : undefined
