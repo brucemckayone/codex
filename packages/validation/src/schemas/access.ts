@@ -227,6 +227,15 @@ export const listUserLibrarySchema = paginationSchema.extend({
   search: createSearchQuerySchema(200).default(''),
 });
 
+/**
+ * Query for GET /api/access/user/saved, the person's Saved (Codex-4mxee.3.2):
+ * a page, newest saved first, optionally one org's pieces only (on an org's
+ * site, D1 decision 5).
+ */
+export const listSavedItemsSchema = paginationSchema.extend({
+  organizationId: uuidSchema.optional(),
+});
+
 // Type exports
 export type GetStreamingUrlInput = z.infer<typeof getStreamingUrlSchema>;
 export type SavePlaybackProgressInput = z.infer<
@@ -236,3 +245,4 @@ export type GetPlaybackProgressInput = z.infer<
   typeof getPlaybackProgressSchema
 >;
 export type ListUserLibraryInput = z.infer<typeof listUserLibrarySchema>;
+export type ListSavedItemsInput = z.infer<typeof listSavedItemsSchema>;

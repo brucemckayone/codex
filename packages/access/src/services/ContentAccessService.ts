@@ -26,6 +26,7 @@ import { buildServiceUrl } from '@codex/urls';
 import type {
   GetPlaybackProgressInput,
   GetStreamingUrlInput,
+  ListSavedItemsInput,
   ListUserLibraryInput,
   SalesFilm,
   SavePlaybackProgressInput,
@@ -74,6 +75,12 @@ import {
   savePlaybackProgress as persistPlaybackProgress,
 } from './content-access/playback-progress';
 import { DevR2Signer, type R2Signer } from './content-access/r2-signer';
+import {
+  listSavedItems as buildSavedItems,
+  type SavedItemsPage,
+  saveItem as saveSavedItem,
+  unsaveItem as unsaveSavedItem,
+} from './content-access/saved-items';
 import {
   getFilmHlsMasterPlaylist as buildFilmMasterPlaylist,
   buildFilmStreamResponse,
@@ -1115,6 +1122,41 @@ export class ContentAccessService
         r2PublicUrlBase: this.r2PublicUrlBase,
         purchaseService: this.purchaseService,
       },
+      userId,
+      input
+    );
+  }
+
+  /**
+   * Save a piece to the person's Saved (Codex-4mxee.3.2). See
+   * `./content-access/saved-items.ts` for what may be saved.
+   *
+   * @returns Whether anything changed
+   * @throws {NotFoundError} Not a piece the person may save
+   */
+  async saveItem(userId: string, contentId: string): Promise<boolean> {
+    return saveSavedItem({ db: this.db }, userId, contentId);
+  }
+
+  /**
+   * Remove a piece from the person's Saved (soft delete; Codex-4mxee.3.2).
+   *
+   * @returns Whether anything changed
+   */
+  async unsaveItem(userId: string, contentId: string): Promise<boolean> {
+    return unsaveSavedItem({ db: this.db }, userId, contentId);
+  }
+
+  /**
+   * The person's Saved, newest first, only what they may still see
+   * (Codex-4mxee.3.2).
+   */
+  async listSavedItems(
+    userId: string,
+    input: ListSavedItemsInput
+  ): Promise<SavedItemsPage> {
+    return buildSavedItems(
+      { db: this.db, r2PublicUrlBase: this.r2PublicUrlBase },
       userId,
       input
     );

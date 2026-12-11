@@ -30,6 +30,7 @@ export * from './playback';
 export * from './price-moves';
 export * from './refund-reviews';
 export * from './refunds';
+export * from './saved-items';
 export * from './settings';
 export * from './storage';
 export * from './subscriptions';
