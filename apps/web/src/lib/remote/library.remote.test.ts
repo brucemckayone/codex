@@ -200,13 +200,13 @@ function libraryRow(
 }
 
 describe('getContinueWatching on an org site reads only that org (Codex-obf77)', () => {
-  it("asks for this org's pieces under way, a pool of 14", async () => {
+  it("asks for this org's pieces under way, a pool of 100", async () => {
     await remotes.getContinueWatching({ organizationId: ORG_A });
 
     expect(sentParams()).toEqual({
       organizationId: ORG_A,
       filter: 'in_progress',
-      limit: '14',
+      limit: '100',
     });
   });
 
