@@ -210,10 +210,10 @@ describe('getContinueWatching on an org site reads only that org (Codex-obf77)',
     });
   });
 
-  it("keeps the platform's read: every org, a pool of 100", async () => {
+  it("the platform's read: every org's pieces under way, a pool of 100", async () => {
     await remotes.getContinueWatching(undefined);
 
-    expect(sentParams()).toEqual({ limit: '100' });
+    expect(sentParams()).toEqual({ filter: 'in_progress', limit: '100' });
   });
 
   it('a person with progress in two orgs sees only this org on its site', async () => {

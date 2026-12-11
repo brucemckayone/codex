@@ -378,18 +378,17 @@ export const getContinueWatching = query(
     try {
       const api = createServerApi(platform, cookies);
 
-      // The pure selector does the authoritative recency sort + cap. The
-      // backend has no last-played sort, so its default ('recent') is used.
-      // On an org's site the worker scopes to the org and keeps only pieces
-      // under way; the platform's read takes everything.
-      const organizationId = params?.organizationId;
-      const searchParams = organizationId
-        ? new URLSearchParams({
-            organizationId,
-            filter: 'in_progress',
-            limit: CONTINUE_POOL,
-          })
-        : new URLSearchParams({ limit: CONTINUE_POOL });
+      // The worker keeps only pieces under way (its `in_progress` filter is
+      // `isInProgress`), scoped to the org on an org's site. The pure selector
+      // does the authoritative recency sort + cap: the backend has no
+      // last-played sort, so its default ('recent') is used.
+      const searchParams = new URLSearchParams({
+        filter: 'in_progress',
+        limit: CONTINUE_POOL,
+      });
+      if (params?.organizationId) {
+        searchParams.set('organizationId', params.organizationId);
+      }
       const library = await api.access.getUserLibrary(searchParams);
 
       return selectContinueWatching(library?.items ?? [], {
