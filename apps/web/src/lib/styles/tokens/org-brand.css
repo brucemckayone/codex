@@ -128,6 +128,12 @@
   --color-brand-secondary-subtle: oklch(from var(--brand-secondary, var(--color-neutral-600)) 0.96 calc(c * 0.2) h);
 
   /* ─── ACCENT ────────────────────────────────────────────────────────── */
+  /* An org that picked no accent gets the platform amber ON PURPOSE: it is
+     the SAVED default accent (brand-editor/defaults.ts BRAND_DEFAULT_ACCENT,
+     #F59E0B; the owner's standing rule), and `--color-warning` is the one
+     palette token that holds it (Codex-kqpnb). The two are pinned equal by
+     ground-mid-ink.test.ts, so a change to the warning colour cannot move an
+     unset accent unseen. */
   --color-brand-accent: var(--brand-accent, var(--color-warning));
   --color-brand-accent-hover: oklch(from var(--brand-accent, var(--color-warning)) calc(l - 0.08) c h);
   --color-brand-accent-subtle: oklch(from var(--brand-accent, var(--color-warning)) 0.96 calc(c * 0.2) h);
@@ -326,14 +332,6 @@
 [data-org-brand] [class*='__title'],
 [data-org-brand] [class*='-title'] {
   color: var(--color-heading);
-}
-
-/* Apply baseline shadows to content cards so shadow controls have visible effect */
-[data-org-brand] .content-card {
-  box-shadow: var(--shadow-sm);
-}
-[data-org-brand] .content-card:hover {
-  box-shadow: var(--shadow-lg);
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -560,6 +558,55 @@
      match the original near-invisible rim feel. */
   --material-glass: oklch(from var(--brand-bg-dark, var(--brand-bg, #1a1a2e)) calc(l + 0.04) calc(c * 0.4) h / 0.72);
   --material-glass-border: oklch(from var(--brand-bg-dark, var(--brand-bg, #1a1a2e)) calc(l + 0.22) calc(c * 0.2) h / 0.18);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+ * WORDS ON A MID-TONE GROUND (round B1, Codex-4mxee.2.2)
+ *
+ * The two ground rules above hold their inks well away from the middle, and
+ * fail near it: on a ground near the black-or-white pivot (B1's teal,
+ * #0F766E) the 0.9-capped heading read 4.07:1, the 62% secondary 2.52:1 and
+ * the fixed tertiary 1.98:1, while the card stepped TOWARDS the white ink
+ * (3.42:1 there; Codex-kx0no's derived path). Here, as the ground nears the
+ * pivot, the inks climb to the full pole and the card steps under the
+ * ground, away from the ink.
+ *
+ * `--_mid` is 1 within 0.05 of the pivot and 0 from 0.11 away, read from the
+ * app's own ground number, `--brand-ground-y` (dark: `-dark-y`), the
+ * luminance every writer puts beside the ground (brand-editor/ground.ts).
+ * At 0 every token below is the ground rule's own, unchanged, so a light or
+ * a dark ground keeps today's colours exactly; with no ground number the
+ * fallback 1 keeps it 0. `--_mid-white` takes the pole from the same number,
+ * by luminance, at the pivot 0.1791 the nudge reads: the ground rule's
+ * lightness test (0.6) gives #808080 white ink at 3.95:1 where black reads
+ * 5.3:1, and the two agree everywhere `--_mid` is 0.
+ *
+ * Separate from the ground rules on purpose: the page kit re-states those
+ * (page-builder/kit/styles/schemes.css, which nudges its own inks) and
+ * ground.ts models their surfaces, which a lower card here only makes
+ * conservative (the binding ground it writes counts the lifted card).
+ * ═══════════════════════════════════════════════════════════════════════════ */
+
+[data-org-bg] {
+  --_mid: clamp(0, (0.11 - abs(var(--brand-ground-y, 1) - 0.1791)) / 0.06, 1);
+  --_mid-white: clamp(0, (0.1791 - var(--brand-ground-y, 1)) * 1e12, 1);
+  --color-text: oklch(from var(--brand-bg, white) calc((1 - var(--_mid)) * clamp(0.05, (0.6 - l) * 1000, 0.9) + var(--_mid) * (0.05 + 0.95 * var(--_mid-white))) 0 0);
+  --color-text-primary: var(--color-text);
+  --color-text-secondary: color-mix(in oklab, var(--color-text) calc(62% + 38% * var(--_mid)), var(--color-background));
+  --color-text-tertiary: color-mix(in oklab, var(--color-text) calc(100% * var(--_mid)), oklch(from var(--brand-bg, white) clamp(0.35, abs(0.5 - l) + 0.35, 0.6) 0 0));
+  --color-surface-card: oklch(from var(--brand-bg, white) calc(l + 0.05 * (1 - 2 * var(--_mid) * var(--_mid-white))) calc(c * 0.2) h);
+}
+
+.dark [data-org-bg],
+[data-theme='dark'] [data-org-bg],
+[data-editing-theme='dark'][data-org-bg] {
+  --_mid: clamp(0, (0.11 - abs(var(--brand-ground-dark-y, 1) - 0.1791)) / 0.06, 1);
+  --_mid-white: clamp(0, (0.1791 - var(--brand-ground-dark-y, 1)) * 1e12, 1);
+  --color-text: oklch(from var(--brand-bg-dark, var(--brand-bg, #1a1a2e)) calc((1 - var(--_mid)) * clamp(0.05, (0.6 - l) * 1000, 0.9) + var(--_mid) * (0.05 + 0.95 * var(--_mid-white))) 0 0);
+  --color-text-primary: var(--color-text);
+  --color-text-secondary: color-mix(in oklab, var(--color-text) calc(70% + 30% * var(--_mid)), var(--color-background));
+  --color-text-tertiary: color-mix(in oklab, var(--color-text) calc(100% * var(--_mid)), oklch(from var(--brand-bg-dark, var(--brand-bg, #1a1a2e)) clamp(0.35, abs(0.5 - l) + 0.35, 0.6) 0 0));
+  --color-surface-card: oklch(from var(--brand-bg-dark, var(--brand-bg, #1a1a2e)) calc(l + 0.07 * (1 - 2 * var(--_mid) * var(--_mid-white))) calc(c * 0.2) h);
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
