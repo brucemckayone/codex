@@ -41,10 +41,13 @@ import {
   updateJourneySellMediaBodySchema,
   userEnrollmentsQuerySchema,
 } from '@codex/validation';
-import { multipartProcedure, procedure } from '@codex/worker-utils';
+import {
+  bumpOrgContentVersion,
+  multipartProcedure,
+  procedure,
+} from '@codex/worker-utils';
 import { Hono } from 'hono';
 import { warnOnMissingCdnBase } from './cdn-base-slot';
-import { bumpOrgContentVersion } from './content-invalidation';
 import {
   bumpOrgJourneysVersion,
   getCachedPublishedCourses,

@@ -21,10 +21,12 @@ interface ProcedureConfig {
   handler: (ctx: unknown) => Promise<unknown>;
 }
 
+const bumpOrgContentVersion = vi.hoisted(() => vi.fn());
 vi.mock('@codex/worker-utils', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@codex/worker-utils')>();
   return {
     ...actual,
+    bumpOrgContentVersion,
     procedure: (config: ProcedureConfig) => {
       return async (c: {
         req: {
@@ -50,12 +52,6 @@ vi.mock('@codex/worker-utils', async (importOriginal) => {
   };
 });
 
-const bumpOrgContentVersion = vi.hoisted(() => vi.fn());
-vi.mock('../content-invalidation', async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import('../content-invalidation')>();
-  return { ...actual, bumpOrgContentVersion };
-});
 const bumpOrgJourneysVersion = vi.hoisted(() => vi.fn());
 vi.mock('../journeys-cache', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../journeys-cache')>();

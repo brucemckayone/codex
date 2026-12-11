@@ -16,6 +16,7 @@
  */
 
 import {
+  CacheType,
   type InvalidationLogger,
   invalidateOrgPublicCaches,
   invalidateUserLibrary,
@@ -181,6 +182,70 @@ export function dispatchOrgPublicInvalidation(
   });
   ctx.executionCtx.waitUntil(
     Promise.all(slugs.map((slug) => invalidateOrgPublicCaches(cache, slug)))
+  );
+}
+
+/**
+ * Everything a content change needs bumped, for the org that owns it: the
+ * org's content collection version, its slug-keyed public caches
+ * ({@link invalidateOrgSlugCache}: org info, stats, creators), the public
+ * topic list and the portal (journey) rails. Called after publish, unpublish
+ * and delete, by content-api's routes and admin-api's three content routes
+ * (Codex-ficsq), so a piece an admin publishes refreshes exactly what a piece
+ * its creator publishes does.
+ *
+ * Fire-and-forget via `waitUntil`: it does not block the response, and it
+ * never throws (the thumbnail route calls it from a `.finally()`, where a
+ * throw would replace the upload's own error). Returns at once without an org
+ * id or `CACHE_KV`. A failed bump is logged through `obs` as a warning.
+ */
+export function bumpOrgContentVersion(
+  env: Bindings,
+  executionCtx: { waitUntil: WaitUntilFn },
+  organizationId: string | null | undefined,
+  obs?: ObservabilityClient
+): void {
+  if (!organizationId || !env.CACHE_KV) return;
+  // Given `obs`, because the cache swallows a failed invalidation and logs it
+  // only through its own client: the `.catch` below never sees one.
+  const cache = new VersionedCache({
+    kv: env.CACHE_KV,
+    waitUntil: (promise) => executionCtx.waitUntil(promise),
+    obs,
+  });
+  // Invalidate slug-keyed cache (stats, creators, public info) — shared
+  // helper resolves orgId → slug and swallows transient failures. Started in
+  // a promise of its own, so a client that cannot be built (missing config)
+  // lands in the `.catch` below instead of throwing to the caller, and the
+  // other bumps still run.
+  const bySlug = Promise.resolve().then(() =>
+    invalidateOrgSlugCache({
+      db: createDbClient(env),
+      cache,
+      orgId: organizationId,
+      logger: obs,
+    })
+  );
+  executionCtx.waitUntil(
+    Promise.all([
+      // Invalidate org content collection version
+      cache.invalidate(CacheType.COLLECTION_ORG_CONTENT(organizationId)),
+      bySlug,
+      // Invalidate the public topic list: publish/unpublish/delete changes the
+      // set of categories with ≥1 published item, so a cached "Browse by topic"
+      // list could otherwise show empty or missing topics until TTL.
+      cache.invalidate(CacheType.CATEGORIES(organizationId)),
+      // Invalidate the public portal (journey) rails for the same reason
+      // (Codex-72k55): each card's `practiceCount`/`stageCount` counts only
+      // practices whose content is PUBLISHED, so publishing or unpublishing one
+      // practice changes cards that name no content at all. Without this bump a
+      // portal advertises "8 practices" while only 7 are reachable.
+      cache.invalidate(CacheType.COLLECTION_ORG_JOURNEYS(organizationId)),
+    ]).catch((err: unknown) => {
+      obs?.warn('Cache invalidation failed', {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    })
   );
 }
 

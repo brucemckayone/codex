@@ -65,6 +65,7 @@ import {
   updateContentQuerySchema,
 } from '@codex/validation';
 import {
+  bumpOrgContentVersion,
   multipartProcedure,
   PaginatedResult,
   procedure,
@@ -74,7 +75,6 @@ import { cleanupContentThumbnailOnDelete } from './content-cleanup';
 import {
   afterBulkChange,
   afterContentPublished,
-  bumpOrgContentVersion,
   fanContentInvalidation,
 } from './content-invalidation';
 import {

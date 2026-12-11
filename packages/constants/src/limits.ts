@@ -552,7 +552,7 @@ export const CACHE_TTL = {
    *   `invalidateOrgPublicCaches(slug)` stales all three together. A listed
    *   member's profile write stales only the creators list.
    * - Every mutation path that changes these reads bumps that key: content
-   *   publish/unpublish/delete (`bumpOrgContentVersion` -> `invalidateOrgSlugCache`),
+   *   publish/unpublish/delete (`bumpOrgContentVersion` in `@codex/worker-utils` -> `invalidateOrgSlugCache`),
    *   org settings + branding (`settings.ts`), membership (`members.ts`), and
    *   slug rename (`invalidateOrgSlugCacheEntry`).
    *

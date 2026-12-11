@@ -74,6 +74,7 @@ import {
   upsertCreatorOverrideSchema,
 } from '@codex/validation';
 import {
+  bumpOrgContentVersion,
   createKvCheck,
   createWorker,
   invalidateMemberCaches,
@@ -412,10 +413,19 @@ app.post(
     },
     input: { params: adminContentIdParamsSchema },
     handler: async (ctx) => {
-      return await ctx.services.adminContent.publishContent(
+      const published = await ctx.services.adminContent.publishContent(
         ctx.organizationId,
         ctx.input.params.contentId
       );
+      // The service clears the catalogue only; the org's lists, slug caches,
+      // topics and portals are cleared here, as content-api's own publish does.
+      bumpOrgContentVersion(
+        ctx.env,
+        ctx.executionCtx,
+        ctx.organizationId,
+        ctx.obs
+      );
+      return published;
     },
   })
 );
@@ -434,10 +444,19 @@ app.post(
     },
     input: { params: adminContentIdParamsSchema },
     handler: async (ctx) => {
-      return await ctx.services.adminContent.unpublishContent(
+      const unpublished = await ctx.services.adminContent.unpublishContent(
         ctx.organizationId,
         ctx.input.params.contentId
       );
+      // The service clears the catalogue only; the org's lists, slug caches,
+      // topics and portals are cleared here, as content-api's own publish does.
+      bumpOrgContentVersion(
+        ctx.env,
+        ctx.executionCtx,
+        ctx.organizationId,
+        ctx.obs
+      );
+      return unpublished;
     },
   })
 );
@@ -460,6 +479,12 @@ app.delete(
       await ctx.services.adminContent.deleteContent(
         ctx.organizationId,
         ctx.input.params.contentId
+      );
+      bumpOrgContentVersion(
+        ctx.env,
+        ctx.executionCtx,
+        ctx.organizationId,
+        ctx.obs
       );
       return null;
     },

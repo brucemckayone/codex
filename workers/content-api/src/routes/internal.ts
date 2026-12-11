@@ -24,15 +24,13 @@ import type { HonoEnv } from '@codex/shared-types';
 import { buildOrgUrlFromEnv, type EnvName, isEnvName } from '@codex/urls';
 import { mediaReadyBodySchema } from '@codex/validation';
 import {
+  bumpOrgContentVersion,
   CONTENT_MEDIA_READY_ROUTE,
   procedure,
   sendEmailToWorker,
 } from '@codex/worker-utils';
 import { Hono } from 'hono';
-import {
-  bumpOrgContentVersion,
-  fanContentInvalidation,
-} from './content-invalidation';
+import { fanContentInvalidation } from './content-invalidation';
 
 const app = new Hono<HonoEnv>();
 
