@@ -418,7 +418,7 @@ app.post(
         ctx.input.params.contentId
       );
       // The service clears the catalogue only; the org's lists, slug caches,
-      // topics and portals are cleared here, as content-api's own publish does.
+      // topics and portals are cleared here, as content-api's routes do.
       bumpOrgContentVersion(
         ctx.env,
         ctx.executionCtx,
@@ -449,7 +449,7 @@ app.post(
         ctx.input.params.contentId
       );
       // The service clears the catalogue only; the org's lists, slug caches,
-      // topics and portals are cleared here, as content-api's own publish does.
+      // topics and portals are cleared here, as content-api's routes do.
       bumpOrgContentVersion(
         ctx.env,
         ctx.executionCtx,

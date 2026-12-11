@@ -23,6 +23,7 @@
 
 import type { KVNamespace } from '@cloudflare/workers-types';
 import { courseEnrollments } from '@codex/database/schema';
+import { ObservabilityClient } from '@codex/observability';
 import type { PurchaseService } from '@codex/purchase';
 import {
   BaseService as _BaseService,
@@ -231,6 +232,47 @@ describe('ContentAccessService.savePlaybackProgress — access gate', () => {
     expect(stub.updateSet).toHaveBeenCalledWith({
       lastActivityAt: expect.any(Date),
     });
+  });
+
+  it('keeps the save when the portal activity stamp fails, and logs it (Codex-zuied)', async () => {
+    stub.mocks.content.findFirst.mockResolvedValue(subscribersContent);
+    stub.mocks.subscriptions.findFirst.mockResolvedValue(activeSub);
+    // The stamp only orders the person's portals: its failure must not fail
+    // the save of their progress.
+    stub.updateSet.mockReturnValueOnce({
+      where: vi.fn(async () => {
+        throw new Error('lock timeout');
+      }),
+    });
+    const logged = vi.spyOn(ObservabilityClient.prototype, 'error');
+
+    const { service } = buildService(stub);
+    await expect(
+      service.savePlaybackProgress(userId, progressInput)
+    ).resolves.toBeUndefined();
+
+    expect(stub.insertSpy.onConflictDoUpdate).toHaveBeenCalledTimes(1);
+    expect(logged).toHaveBeenCalledWith(
+      'Portal activity stamp failed',
+      expect.objectContaining({
+        contentId: progressInput.contentId,
+        error: 'lock timeout',
+      })
+    );
+    logged.mockRestore();
+  });
+
+  it('still fails a save whose progress write fails', async () => {
+    stub.mocks.content.findFirst.mockResolvedValue(subscribersContent);
+    stub.mocks.subscriptions.findFirst.mockResolvedValue(activeSub);
+    stub.insertSpy.onConflictDoUpdate.mockRejectedValueOnce(
+      new Error('connection lost')
+    );
+
+    const { service } = buildService(stub);
+    await expect(
+      service.savePlaybackProgress(userId, progressInput)
+    ).rejects.toThrow('connection lost');
   });
 
   it('rejects a cancelled user (no active subscription, no purchase)', async () => {

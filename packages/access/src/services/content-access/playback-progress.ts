@@ -114,8 +114,9 @@ export async function savePlaybackProgress(
   //
   // Alongside it, not after: a save in a portal's practice is activity in that
   // portal for the person (Codex-zuied), one UPDATE that matches nothing for a
-  // piece in no portal of theirs, so it adds no wait.
-  await Promise.all([
+  // piece in no portal of theirs, so it adds no wait. Settled apart: the stamp
+  // only orders their portals, so its failure is logged and the save stands.
+  const [saved, stamped] = await Promise.allSettled([
     db
       .insert(videoPlayback)
       .values({
@@ -136,6 +137,17 @@ export async function savePlaybackProgress(
       }),
     touchPortalActivity(db, userId, input.contentId),
   ]);
+  if (stamped.status === 'rejected') {
+    obs.error('Portal activity stamp failed', {
+      userId,
+      contentId: input.contentId,
+      error:
+        stamped.reason instanceof Error
+          ? stamped.reason.message
+          : String(stamped.reason),
+    });
+  }
+  if (saved.status === 'rejected') throw saved.reason;
 
   obs.info('Playback progress saved', {
     userId,

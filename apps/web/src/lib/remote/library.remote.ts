@@ -396,6 +396,7 @@ export const getContinueWatching = query(
       });
     } catch (error) {
       logger.error('Failed to load continue-watching items', {
+        organizationId: params?.organizationId ?? null,
         error: error instanceof Error ? error.message : String(error),
       });
       return [];

@@ -191,8 +191,9 @@ export function dispatchOrgPublicInvalidation(
  * ({@link invalidateOrgSlugCache}: org info, stats, creators), the public
  * topic list and the portal (journey) rails. Called after publish, unpublish
  * and delete, by content-api's routes and admin-api's three content routes
- * (Codex-ficsq), so a piece an admin publishes refreshes exactly what a piece
- * its creator publishes does.
+ * (Codex-ficsq), so a piece an admin publishes refreshes the same org caches
+ * as a piece its creator publishes. The per-user library fan-out
+ * (content-api's `fanContentInvalidation`) is not part of it.
  *
  * Fire-and-forget via `waitUntil`: it does not block the response, and it
  * never throws (the thumbnail route calls it from a `.finally()`, where a
@@ -243,6 +244,7 @@ export function bumpOrgContentVersion(
       cache.invalidate(CacheType.COLLECTION_ORG_JOURNEYS(organizationId)),
     ]).catch((err: unknown) => {
       obs?.warn('Cache invalidation failed', {
+        organizationId,
         error: err instanceof Error ? err.message : String(err),
       });
     })
