@@ -22,6 +22,7 @@
  */
 
 import type { KVNamespace } from '@cloudflare/workers-types';
+import { courseEnrollments } from '@codex/database/schema';
 import type { PurchaseService } from '@codex/purchase';
 import {
   BaseService as _BaseService,
@@ -57,6 +58,9 @@ interface StubDb {
   mocks: QueryMocks;
   insert: ReturnType<typeof vi.fn>;
   insertSpy: InsertSpy;
+  /** `.update(table).set(...).where(...)`: the portal-activity stamp. */
+  update: ReturnType<typeof vi.fn>;
+  updateSet: ReturnType<typeof vi.fn>;
 }
 
 /**
@@ -95,10 +99,15 @@ function createStubDb(): StubDb {
   const values = vi.fn(() => ({ onConflictDoUpdate }));
   const insert = vi.fn(() => ({ values }));
 
+  const updateSet = vi.fn(() => ({ where: vi.fn(async () => undefined) }));
+  const update = vi.fn(() => ({ set: updateSet }));
+
   return {
     mocks,
     insert,
     insertSpy: { values, onConflictDoUpdate },
+    update,
+    updateSet,
   };
 }
 
@@ -109,6 +118,7 @@ function buildService(stub: StubDb, revocation?: AccessRevocation) {
     query: stub.mocks,
     insert: stub.insert,
     select: emptySelect,
+    update: stub.update,
   } as unknown as ServiceDb;
 
   const verifyPurchase = vi.fn(async () => false);
@@ -207,6 +217,22 @@ describe('ContentAccessService.savePlaybackProgress — access gate', () => {
     expect(stub.insertSpy.onConflictDoUpdate).toHaveBeenCalledTimes(1);
   });
 
+  it("stamps the person's portal activity with a save that passes (Codex-zuied)", async () => {
+    stub.mocks.content.findFirst.mockResolvedValue(subscribersContent);
+    stub.mocks.subscriptions.findFirst.mockResolvedValue(activeSub);
+
+    const { service } = buildService(stub);
+    await service.savePlaybackProgress(userId, progressInput);
+
+    // One UPDATE on the enrollments, whatever portal the piece is in: the
+    // portals are its subquery, so a piece in none matches no row.
+    expect(stub.update).toHaveBeenCalledTimes(1);
+    expect(stub.update).toHaveBeenCalledWith(courseEnrollments);
+    expect(stub.updateSet).toHaveBeenCalledWith({
+      lastActivityAt: expect.any(Date),
+    });
+  });
+
   it('rejects a cancelled user (no active subscription, no purchase)', async () => {
     stub.mocks.content.findFirst.mockResolvedValue(subscribersContent);
     // No active subscription row returned — user cancelled and it's lapsed.
@@ -223,6 +249,8 @@ describe('ContentAccessService.savePlaybackProgress — access gate', () => {
 
     // Upsert must NOT run — the gate short-circuits before the DB write.
     expect(stub.insert).not.toHaveBeenCalled();
+    // Nor the portal-activity stamp: a refused save is no activity.
+    expect(stub.update).not.toHaveBeenCalled();
   });
 
   it('rejects when a revocation key is present (even with a live sub record)', async () => {
