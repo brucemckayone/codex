@@ -245,6 +245,19 @@ export function markAsCompleted(
 }
 
 /**
+ * Stamp a practice marked done on its library row, so the library's Continue
+ * drops it at once, before the library next refetches (Codex-bvctn). Called by
+ * the progress store's `markPracticeComplete`. A row with no progress was
+ * never in Continue, so it is left alone.
+ */
+export function markPracticeDone(contentId: string, completedAt: string): void {
+  if (!libraryCollection?.state.get(contentId)?.progress) return;
+  libraryCollection.update(contentId, (draft) => {
+    if (draft.progress) draft.progress.practiceCompletedAt = completedAt;
+  });
+}
+
+/**
  * Reset progress for content
  *
  * @param contentId - The content ID to reset

@@ -88,6 +88,54 @@ describe('collections/library', () => {
     });
   });
 
+  describe('markPracticeDone (Codex-bvctn)', () => {
+    const ID = 'aaaaaaaa-0000-4000-8000-000000000002';
+    const AT = '2026-12-11T10:00:00.000Z';
+
+    beforeEach(() => {
+      mockCollection.state.clear();
+      mockCollection.update.mockImplementation(
+        (key: string, updater: (draft: Record<string, unknown>) => void) => {
+          const draft = structuredClone(mockCollection.state.get(key));
+          updater(draft);
+          mockCollection.state.set(key, draft);
+        }
+      );
+    });
+
+    it("stamps the practice's completion on its library row", async () => {
+      const { markPracticeDone } = await import('./library');
+      mockCollection.state.set(ID, {
+        content: { id: ID },
+        progress: {
+          positionSeconds: 120,
+          durationSeconds: 600,
+          completed: false,
+          percentComplete: 20,
+          updatedAt: AT,
+          practiceCompletedAt: null,
+        },
+      });
+
+      markPracticeDone(ID, AT);
+
+      expect(mockCollection.state.get(ID).progress.practiceCompletedAt).toBe(
+        AT
+      );
+      expect(mockCollection.state.get(ID).progress.positionSeconds).toBe(120);
+    });
+
+    it('leaves a row with no progress, or no row, alone', async () => {
+      const { markPracticeDone } = await import('./library');
+      mockCollection.state.set(ID, { content: { id: ID }, progress: null });
+
+      markPracticeDone(ID, AT);
+      markPracticeDone('aaaaaaaa-0000-4000-8000-000000000003', AT);
+
+      expect(mockCollection.update).not.toHaveBeenCalled();
+    });
+  });
+
   describe('resetProgress', () => {
     it('is defined and callable', async () => {
       const { resetProgress } = await import('./library');

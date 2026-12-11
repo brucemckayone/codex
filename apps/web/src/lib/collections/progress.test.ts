@@ -82,6 +82,11 @@ vi.mock('$lib/remote/journeys.remote', () => ({
   })),
 }));
 
+// The library store is its own collection; here only the call into it is
+// checked (library.test.ts covers what it writes).
+const { markPracticeDone } = vi.hoisted(() => ({ markPracticeDone: vi.fn() }));
+vi.mock('./library', () => ({ markPracticeDone }));
+
 describe('collections/progress', () => {
   describe('progressCollection', () => {
     it('is defined', () => {
@@ -191,6 +196,19 @@ describe('collections/progress', () => {
       expect(row?.practiceCompletionSource).toBe('manual');
       // Optimistic: not yet confirmed by the server (sync runs async).
       expect(row?.practiceCompletionSyncedAt).toBeNull();
+    });
+
+    it('stamps the library row too, so its Continue drops the practice at once (Codex-bvctn)', () => {
+      markPracticeDone.mockClear();
+      markPracticeComplete(ID, 'manual');
+      expect(markPracticeDone).toHaveBeenCalledTimes(1);
+      expect(markPracticeDone).toHaveBeenCalledWith(
+        ID,
+        getProgress(ID)?.practiceCompletedAt
+      );
+      // Idempotent: a second mark writes nothing anywhere.
+      markPracticeComplete(ID, 'manual');
+      expect(markPracticeDone).toHaveBeenCalledTimes(1);
     });
 
     it('records the completion source (auto for media finish)', () => {
