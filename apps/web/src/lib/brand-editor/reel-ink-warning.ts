@@ -32,6 +32,7 @@ import {
   type Rgb,
 } from '$lib/org-hero/showreel/reel-scrim';
 import {
+  darkGround,
   groundLuminanceVars,
   PLATFORM_GROUND_LUMINANCE,
   paintableColour,
@@ -86,10 +87,16 @@ const rgbOf = (hex: string | undefined): Rgb | null => {
 /** Each theme's ground as the page paints it. */
 function grounds(brand: ReelInkBrand): Record<Theme, string> {
   // The org's ground is painted only from its light background
-  // (`data-org-bg`); its dark one then overrides it in the dark theme.
+  // (`data-org-bg`); the dark theme paints its own dark one, else one made
+  // from the light one (`darkGround`, round B3), as the writers do.
   const light = paintableColour(brand.background);
   if (!light) return { ...PLATFORM_PAGE_GROUND };
-  return { light, dark: paintableColour(brand.backgroundDark) ?? light };
+  return {
+    light,
+    dark:
+      darkGround({ background: light, backgroundDark: brand.backgroundDark }) ??
+      light,
+  };
 }
 
 /** Each theme's ground luminance as the reel reads it (`--_gy`). */

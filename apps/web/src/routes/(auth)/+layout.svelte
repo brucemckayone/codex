@@ -15,7 +15,7 @@
   import { setContext } from 'svelte';
   import AuthShaderPane from '$lib/components/auth/AuthShaderPane.svelte';
   import { NavigationProgress } from '$lib/components/ui/Feedback/NavigationProgress';
-  import { groundLuminanceVars, paintableColour } from '$lib/brand-editor/ground';
+  import { darkGround, groundLuminanceVars, paintableColour } from '$lib/brand-editor/ground';
   import { parseDarkColorOverrides, tokenOverrideStyle } from '$lib/brand-editor';
   import type { LayoutData } from './$types';
 
@@ -52,8 +52,10 @@
     paintableColour(darkColorOverrides?.secondaryColor)
   );
   const brandAccentDark = $derived(paintableColour(darkColorOverrides?.accentColor));
+  // The org's own dark ground, else one made from its light ground (round
+  // B3, `darkGround`), as the org layout writes it.
   const brandBackgroundDark = $derived(
-    paintableColour(darkColorOverrides?.backgroundColor)
+    darkGround({ background: brandBackground, backgroundDark: darkColorOverrides?.backgroundColor })
   );
   // The binding ground's luminance, as the org layout writes it (Codex-mik4h).
   const groundVars = $derived(

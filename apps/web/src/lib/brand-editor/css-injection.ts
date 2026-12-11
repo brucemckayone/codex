@@ -12,6 +12,7 @@ import { PRESET_FX_KEYS } from '$lib/components/ui/ShaderHero/preset-fx-defaults
 import { HERO_OPT_PREFIX } from '$lib/org-hero/hero-config';
 import { brandFontProperty, withFallback } from './font-fallbacks';
 import {
+  darkGround,
   GROUND_VAR_PROPS,
   groundLuminanceVars,
   paintableColour,
@@ -548,9 +549,18 @@ export function injectBrandVars(state: BrandEditorState): void {
   };
   for (const [field, prop] of Object.entries(darkVarMap)) {
     // Painted only as a hex, as the page's layouts do (`paintableColour`).
-    const darkVal = paintableColour(
-      state.darkOverrides?.[field as keyof typeof state.darkOverrides]
-    );
+    // The dark ground is the one the dark theme paints (`darkGround`): the
+    // org's own, else one made from its light ground (round B3), exactly as
+    // the org layout writes it on the server.
+    const darkVal =
+      field === 'backgroundColor'
+        ? darkGround({
+            background: state.backgroundColor,
+            backgroundDark: state.darkOverrides?.backgroundColor,
+          })
+        : paintableColour(
+            state.darkOverrides?.[field as keyof typeof state.darkOverrides]
+          );
     if (darkVal) {
       el.style.setProperty(prop, darkVal);
     } else {
