@@ -97,6 +97,7 @@ vi.mock('@codex/database', async (importOriginal) => {
 });
 
 // Imported AFTER the mocks so the real registry resolves the mocked classes.
+import { CacheType } from '@codex/cache';
 import { membershipCacheKey } from '@codex/worker-utils';
 import tiers from '../tiers';
 
@@ -211,7 +212,7 @@ async function seedSlot(list: unknown[]): Promise<string> {
   await waitOnExecutionContext(ec);
   expect(kv.puts).toHaveLength(1);
   const slotKey = kv.puts[0] as string;
-  expect(slotKey).toContain(`org:tiers:${ORG_ID}`);
+  expect(slotKey).toContain(`${CacheType.ORG_TIERS}:${ORG_ID}`);
   kv.puts.length = 0;
   tierSpies.listTiers.mockClear();
   return slotKey;

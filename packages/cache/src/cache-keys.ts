@@ -103,8 +103,13 @@ export const CacheType = {
   /** Content access control data */
   CONTENT_ACCESS: 'content:access',
 
-  /** Organization subscription tiers (sorted list, public) */
-  ORG_TIERS: 'org:tiers',
+  /**
+   * Organization subscription tiers (sorted list, public). `v2` since the
+   * list carries only its seven public columns (Codex-2emws): the bump keeps
+   * old slots, which still hold Stripe product and price ids, from being read
+   * for their 24h TTL.
+   */
+  ORG_TIERS: 'org:tiers:v2',
 
   /**
    * Stripe Connect account status (per-org).
