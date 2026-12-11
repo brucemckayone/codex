@@ -30,7 +30,7 @@
   // Every brand face's own fallback, so a face on its way draws on its lines (Codex-61zsk.61).
   import '$lib/styles/tokens/font-fallbacks.css';
   import { withFallback } from '$lib/brand-editor/font-fallbacks';
-  import { groundLuminanceVars, paintableColour } from '$lib/brand-editor/ground';
+  import { darkGround, groundLuminanceVars, paintableColour } from '$lib/brand-editor/ground';
   import { brandEditor, initBrandPreviewBridge, injectTokenOverrides, injectDarkTokenOverrides, clearTokenOverrides, parseDarkColorOverrides, tokenOverrideStyle, writeBackLayoutBrandInputs } from '$lib/brand-editor';
   import { getStaleKeys, resolveStaleCacheTargets, updateStoredVersions } from '$lib/client/version-manifest';
   import { invalidateCollection, loadSubscriptionFromServer, subscriptionCollection } from '$lib/collections';
@@ -98,7 +98,11 @@
   const brandPrimaryDark = $derived(paintableColour(darkColorOverrides?.primaryColor));
   const brandSecondaryDark = $derived(paintableColour(darkColorOverrides?.secondaryColor));
   const brandAccentDark = $derived(paintableColour(darkColorOverrides?.accentColor));
-  const brandBackgroundDark = $derived(paintableColour(darkColorOverrides?.backgroundColor));
+  // The ground the dark theme paints: the org's own dark ground, else one made
+  // from its light ground, same hue, much darker (round B3, `darkGround`).
+  const brandBackgroundDark = $derived(
+    darkGround({ background: brandBackground, backgroundDark: darkColorOverrides?.backgroundColor })
+  );
   // The binding ground's luminance, the hardest surface painted from the
   // background, which org-brand.css nudges links and focus colours against
   // (Codex-mik4h).

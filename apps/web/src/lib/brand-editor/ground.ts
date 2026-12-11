@@ -17,13 +17,21 @@
  *
  * Written only when the org paints its own ground: `data-org-bg` is set from
  * the LIGHT background alone (Codex-ysyvm), and its dark ground is
- * `--brand-bg-dark`, else `--brand-bg`. Otherwise the surfaces are the
+ * `--brand-bg-dark`: the org's own, else one made from its light ground
+ * (`darkGround`, round B3), so the stylesheet's `--brand-bg` fallback is
+ * reached only by a writer that sets none. Otherwise the surfaces are the
  * platform's and the stylesheet falls back to `PLATFORM_GROUND_LUMINANCE`. A
  * leaf: the SSR layouts, the editor's injection and the page kit's renderer
  * all call it, and the pill reads the same numbers.
  */
 import { relativeLuminance, TEXT_ON_BRAND_LUMINANCE_PIVOT } from './ink';
-import { hexToOklch, hexToSrgb, oklchToSrgb, srgbToHex } from './oklch-math';
+import {
+  hexToOklch,
+  hexToSrgb,
+  oklchToHex,
+  oklchToSrgb,
+  srgbToHex,
+} from './oklch-math';
 
 type Theme = 'light' | 'dark';
 
@@ -207,18 +215,63 @@ export function paintableColour(colour: unknown): string | undefined {
 /**
  * The `--brand-ground-y` / `--brand-ground-dark-y` inputs for an org's
  * backgrounds. Empty when the org paints no ground of its own, or its
- * background is not a hex colour (the page then paints the platform's). An
- * unpaintable dark background falls back to the light one, as the stylesheet
- * does once the writers drop it (`paintableColour`).
+ * background is not a hex colour (the page then paints the platform's). The
+ * dark number is read from the ground the dark theme paints (`darkGround`):
+ * the org's own, else the one made from its light ground.
  */
 export function groundLuminanceVars({
   background,
   backgroundDark,
 }: GroundColours): Record<string, string> {
   const light = groundLuminance(background, 'light');
-  const dark =
-    groundLuminance(backgroundDark, 'dark') ??
-    groundLuminance(background, 'dark');
+  const dark = groundLuminance(
+    darkGround({ background, backgroundDark }),
+    'dark'
+  );
   if (light === undefined || dark === undefined) return {};
   return { '--brand-ground-y': light, '--brand-ground-dark-y': dark };
+}
+
+/**
+ * The platform's own dark page (themes/dark.css `--color-background`,
+ * neutral-900): the depth a dark ground made from an org's ground takes. A
+ * pin test keeps it equal to the theme.
+ */
+export const PLATFORM_DARK_PAGE = '#171717';
+
+/**
+ * How much of the ground's colour a made dark ground keeps: enough to read
+ * as the org's own hue at the platform's depth, where the dark theme's
+ * -subtle chips, at 0.18, keep 0.3.
+ */
+const MADE_DARK_CHROMA = 0.55;
+
+/**
+ * A dark ground made from an org's light one (round B3, decision 2: a much
+ * darker ground of the same hue, the default until the org picks its own):
+ * the platform dark page's lightness, the ground's hue, a little over half
+ * its colour (less where the gamut holds less). A ground already that dark
+ * is the dark ground as it is. Undefined for a ground the page would not
+ * paint.
+ */
+export function madeDarkGround(background: unknown): string | undefined {
+  const hex = paintableColour(background);
+  const own = hex ? hexToOklch(hex) : null;
+  const page = hexToOklch(PLATFORM_DARK_PAGE);
+  if (!hex || !own || !page) return undefined;
+  if (own.l <= page.l) return hex;
+  // Into the gamut by colour, not by channel, so the hue and depth hold.
+  return oklchToHex(page.l, own.c * MADE_DARK_CHROMA, own.h);
+}
+
+/**
+ * The ground the dark theme paints, as every writer of `--brand-bg-dark`
+ * writes it: the org's own dark ground, else one made from its light ground
+ * (`madeDarkGround`), else none (no ground of its own: the platform's).
+ */
+export function darkGround({
+  background,
+  backgroundDark,
+}: GroundColours): string | undefined {
+  return paintableColour(backgroundDark) ?? madeDarkGround(background);
 }

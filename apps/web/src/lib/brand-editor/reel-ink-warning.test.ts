@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
 import { groundPoles } from '$lib/org-hero/showreel/reel-scrim';
-import { groundLuminanceVars } from './ground';
+import { groundLuminanceVars, madeDarkGround } from './ground';
 import { TEXT_ON_BRAND_LUMINANCE_PIVOT } from './ink';
 import {
   PLATFORM_PAGE_GROUND,
@@ -159,20 +159,53 @@ describe("reelInkWarnings: the hero colours (the owner's, 2026-11-23: keep it, s
 describe('reelInkWarnings: a light ground never warns of the player text', () => {
   const LIGHT_GROUNDS = ['#FFFFFF', '#FAFAFA', '#F5ECD7'];
   const INKS = ['#FFFFFF', '#FFFF00', '#CCCCCC', '#CB213C', '#6A6A6A'];
+  const inTheme = (theme: string, warnings: readonly { theme: string }[]) =>
+    warnings.filter((w) => w.theme === theme);
 
   test.each(
     LIGHT_GROUNDS
-  )('on %s, whatever the player text, in either theme', (ground) => {
+  )('on %s, whatever the player text, in its light theme', (ground) => {
     for (const ink of INKS) {
       expect(
-        reelInkWarnings({
-          background: ground,
-          tokenOverrides: playerText(ink),
-          darkTokenOverrides: playerText(ink),
-        }),
+        inTheme(
+          'light',
+          reelInkWarnings({
+            background: ground,
+            tokenOverrides: playerText(ink),
+            darkTokenOverrides: playerText(ink),
+          })
+        ),
         ink
       ).toEqual([]);
     }
+  });
+
+  // Round B3 (Codex-4mxee.2.3): with no dark ground saved, the dark theme
+  // paints the one made from the light ground, so the reel's dark player
+  // text is read there, exactly as if that ground were saved.
+  test.each(
+    LIGHT_GROUNDS
+  )('on %s, the dark theme reads the dark ground made from it', (ground) => {
+    let warned = 0;
+    for (const ink of INKS) {
+      const brand = {
+        background: ground,
+        tokenOverrides: playerText(ink),
+        darkTokenOverrides: playerText(ink),
+      };
+      warned += inTheme('dark', reelInkWarnings(brand)).length;
+      expect(inTheme('dark', reelInkWarnings(brand)), ink).toEqual(
+        inTheme(
+          'dark',
+          reelInkWarnings({
+            ...brand,
+            backgroundDark: madeDarkGround(ground),
+          })
+        )
+      );
+    }
+    // A dark ground: the dark inks among them warn there, as on any.
+    expect(warned).toBeGreaterThan(0);
   });
 });
 

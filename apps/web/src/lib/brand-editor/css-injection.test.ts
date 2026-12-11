@@ -15,7 +15,7 @@ import {
   tokenOverrideStyle,
   tokenOverridesToCssVars,
 } from './css-injection';
-import { groundLuminance } from './ground';
+import { groundLuminance, madeDarkGround } from './ground';
 import type { BrandEditorState } from './types';
 
 /**
@@ -675,7 +675,7 @@ describe('injectBrandVars paints only a background it can measure', () => {
     expect(el.style.getPropertyValue('--brand-color')).toBe('#3355ff');
   });
 
-  it('drops a dark background it cannot measure, so dark reads the light one', () => {
+  it('drops a dark background it cannot measure, so dark paints the one made from the light one', () => {
     const el = layout();
     injectBrandVars({
       ...state,
@@ -685,10 +685,11 @@ describe('injectBrandVars paints only a background it can measure', () => {
 
     expect(el.hasAttribute('data-org-bg')).toBe(true);
     expect(el.style.getPropertyValue('--brand-bg')).toBe('#ffffff');
-    expect(el.style.getPropertyValue('--brand-bg-dark')).toBe('');
-    // In dark, white binds at the sticky glass over dark content (ground.test.ts).
+    expect(el.style.getPropertyValue('--brand-bg-dark')).toBe(
+      madeDarkGround('#ffffff')
+    );
     expect(el.style.getPropertyValue('--brand-ground-dark-y')).toBe(
-      groundLuminance('#ffffff', 'dark')
+      groundLuminance(madeDarkGround('#ffffff'), 'dark')
     );
   });
 
@@ -708,6 +709,81 @@ describe('injectBrandVars paints only a background it can measure', () => {
     expect(el.style.getPropertyValue('--brand-color-dark')).toBe('');
     expect(el.style.getPropertyValue('--brand-secondary-dark')).toBe('');
     expect(el.style.getPropertyValue('--brand-accent-dark')).toBe('#aabbcc');
+  });
+});
+
+// Round B3, decision 2 (Codex-4mxee.2.3): with no dark ground saved, the
+// dark theme paints one made from the light ground, same hue, much darker;
+// a saved one is painted as it is. The org layout writes the same on the
+// server (routes/_org/[slug]/__tests__/layout-dark-ground.test.ts).
+describe('injectBrandVars writes the dark ground', () => {
+  const state: BrandEditorState = {
+    primaryColor: '#3355ff',
+    secondaryColor: null,
+    accentColor: null,
+    backgroundColor: '#F6EFE6',
+    fontBody: null,
+    fontHeading: null,
+    radius: 0.5,
+    density: 1,
+    logoUrl: null,
+    tokenOverrides: {},
+    darkOverrides: null,
+    darkTokenOverrides: null,
+    heroLayout: 'default',
+  };
+
+  afterEach(() => {
+    for (const el of document.querySelectorAll('.org-layout')) el.remove();
+  });
+
+  function inject(next: BrandEditorState): HTMLElement {
+    const el = document.createElement('div');
+    el.className = 'org-layout';
+    document.body.appendChild(el);
+    injectBrandVars(next);
+    return el;
+  }
+
+  it('made from the light ground when none is saved', () => {
+    const el = inject(state);
+    const made = madeDarkGround('#F6EFE6');
+
+    expect(made).toBeDefined();
+    expect(made).not.toBe('#F6EFE6');
+    expect(el.style.getPropertyValue('--brand-bg-dark')).toBe(made);
+    // The dark links and focus colours are nudged against the ground painted.
+    expect(el.style.getPropertyValue('--brand-ground-dark-y')).toBe(
+      groundLuminance(made, 'dark')
+    );
+  });
+
+  it('the saved one when it is', () => {
+    const el = inject({
+      ...state,
+      darkOverrides: { backgroundColor: '#102030' },
+    });
+
+    expect(el.style.getPropertyValue('--brand-bg-dark')).toBe('#102030');
+    expect(el.style.getPropertyValue('--brand-ground-dark-y')).toBe(
+      groundLuminance('#102030', 'dark')
+    );
+  });
+
+  it('none when the org paints no ground of its own', () => {
+    const el = inject({ ...state, backgroundColor: null });
+
+    expect(el.hasAttribute('data-org-bg')).toBe(false);
+    expect(el.style.getPropertyValue('--brand-bg-dark')).toBe('');
+  });
+
+  it('follows the light ground as it is edited, until one is saved', () => {
+    const el = inject(state);
+    injectBrandVars({ ...state, backgroundColor: '#DCEBFF' });
+
+    expect(el.style.getPropertyValue('--brand-bg-dark')).toBe(
+      madeDarkGround('#DCEBFF')
+    );
   });
 });
 

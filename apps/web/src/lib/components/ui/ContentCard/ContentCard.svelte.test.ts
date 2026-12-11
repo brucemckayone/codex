@@ -186,6 +186,24 @@ describe('ContentCard — article title-in-cover', () => {
     expect(document.querySelector('.cc__flair-disc')).toBeNull();
   });
 
+  // Codex-gxe2p: the card sized the waveform by passing a class INTO
+  // AudioWaveform, whose own scoped `.waveform { width/height: 100% }`
+  // out-ranked it, so the bars filled the whole cover. The card now sizes a
+  // box of its own and the waveform fills that, as CataloguePreviewTile does.
+  test('audio flair: the waveform fills a wrapper the card sizes, never carries the card’s class', () => {
+    component = render({
+      contentType: 'audio',
+      shape: '3:4',
+      titleInCover: true,
+    });
+    const wave = document.querySelector('.cc__flair svg.waveform');
+    expect(wave).toBeTruthy();
+    expect(wave?.classList.contains('cc__flair-wave')).toBe(false);
+    expect(wave?.parentElement?.classList.contains('cc__flair-wave')).toBe(
+      true
+    );
+  });
+
   test('opt-in audio tile → play disc flair, and the below-cover audio overlay is suppressed', () => {
     component = render({
       contentType: 'audio',

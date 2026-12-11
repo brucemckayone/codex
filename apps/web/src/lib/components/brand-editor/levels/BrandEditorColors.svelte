@@ -9,6 +9,12 @@
   per-theme routing (getThemeColor / setThemeColor), so flipping the editing
   theme re-targets light vs dark automatically.
 
+  Under the Background colour, once the org has one, the dark theme's ground
+  (round B3, Codex-4mxee.2.3): the one made from the background, as every
+  page paints it (`darkGround`), or the org's own, with a way to change it in
+  the dark theme and to go back to the made one. While the dark theme is
+  edited the Background role shows that ground, not the light one.
+
   Epic: Codex-cijzb · rail-UX overhaul.
 -->
 <script lang="ts">
@@ -19,6 +25,7 @@
     BRAND_DEFAULT_SECONDARY,
     brandEditor,
   } from '$lib/brand-editor';
+  import { darkGround, paintableColour } from '$lib/brand-editor/ground';
   import OklchColorPicker from '../color-picker/OklchColorPicker.svelte';
 
   type ColorField =
@@ -46,13 +53,36 @@
   const activeSection = $derived(
     SECTIONS.find((s) => s.id === activeRole) ?? SECTIONS[0]
   );
-  const activeValue = $derived(
-    brandEditor.getThemeColor(activeSection.field) ?? activeSection.fallback
-  );
   const backgroundCleared = $derived(!brandEditor.pending?.backgroundColor);
+  const editingDark = $derived(brandEditor.editingTheme === 'dark');
+
+  // The dark theme's ground as the page paints it: the org's own, else the one
+  // made from its background. Offered only once a background is painted, the
+  // only case the made one exists for.
+  const paintedBackground = $derived(
+    paintableColour(brandEditor.pending?.backgroundColor)
+  );
+  const ownDarkGround = $derived(
+    paintableColour(brandEditor.pending?.darkOverrides?.backgroundColor)
+  );
+  const paintedDarkGround = $derived(
+    darkGround({ background: paintedBackground, backgroundDark: ownDarkGround })
+  );
+
+  /** A role's colour in the theme being edited, as the page paints it. */
+  function shownColour(field: ColorField): string | null {
+    if (field === 'backgroundColor' && editingDark && paintedDarkGround) {
+      return paintedDarkGround;
+    }
+    return brandEditor.getThemeColor(field);
+  }
+
+  const activeValue = $derived(
+    shownColour(activeSection.field) ?? activeSection.fallback
+  );
 
   function roleSwatch(field: ColorField, fallback: string): string {
-    return brandEditor.getThemeColor(field) ?? fallback;
+    return shownColour(field) ?? fallback;
   }
 
   // Quick-pick swatches = the org's own palette (whichever roles are set),
@@ -63,7 +93,7 @@
       if (!out.some((h) => h.toUpperCase() === hex.toUpperCase())) out.push(hex);
     };
     for (const s of SECTIONS) {
-      const hex = brandEditor.getThemeColor(s.field);
+      const hex = shownColour(s.field);
       if (hex) pushUnique(hex);
     }
     pushUnique('#FFFFFF');
@@ -77,6 +107,17 @@
 
   function clearBackground(): void {
     brandEditor.updateField('backgroundColor', null);
+  }
+
+  /** Back to the made dark ground: drop the org's own, in either theme. */
+  function useMadeDarkGround(): void {
+    const own = brandEditor.pending?.darkOverrides;
+    if (!own) return;
+    const { backgroundColor: _dropped, ...rest } = own;
+    brandEditor.updateField(
+      'darkOverrides',
+      Object.keys(rest).length > 0 ? rest : null
+    );
   }
 </script>
 
@@ -119,7 +160,40 @@
           Using the theme’s default background. Pick a colour above to override it.
         </p>
       {:else}
-        <button type="button" class="colours-focus__bg-clear" onclick={clearBackground}>
+        {#if paintedBackground && paintedDarkGround}
+          <div class="dark-ground" data-dark-ground={ownDarkGround ? 'own' : 'made'}>
+            <span
+              class="dark-ground__swatch"
+              style:background={paintedDarkGround}
+              aria-hidden="true"
+            ></span>
+            <p class="dark-ground__text">
+              <span class="dark-ground__label">Dark theme background</span>
+              <span class="dark-ground__note">
+                {ownDarkGround
+                  ? 'Your own colour.'
+                  : 'Made from your background: the same hue, much darker.'}
+              </span>
+            </p>
+            <div class="dark-ground__actions">
+              {#if !editingDark}
+                <button
+                  type="button"
+                  class="colours-focus__link"
+                  onclick={() => brandEditor.setEditingTheme('dark')}
+                >
+                  Change in the dark theme
+                </button>
+              {/if}
+              {#if ownDarkGround}
+                <button type="button" class="colours-focus__link" onclick={useMadeDarkGround}>
+                  Use the one made from your background
+                </button>
+              {/if}
+            </div>
+          </div>
+        {/if}
+        <button type="button" class="colours-focus__link" onclick={clearBackground}>
           Clear background override
         </button>
       {/if}
@@ -217,7 +291,53 @@
 
   /* ── Background clear affordance ── */
   .colours-focus__bg {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-3);
     flex-shrink: 0;
+  }
+
+  /* ── The dark theme's ground ── */
+  .dark-ground {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: start;
+    gap: var(--space-1) var(--space-2);
+    inline-size: 100%;
+  }
+
+  .dark-ground__swatch {
+    width: var(--space-5);
+    height: var(--space-5);
+    border-radius: var(--radius-sm);
+    border: var(--border-width) var(--border-style) var(--color-border);
+  }
+
+  .dark-ground__text {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    min-inline-size: 0;
+  }
+
+  .dark-ground__label {
+    font-size: var(--text-sm);
+    font-weight: var(--font-medium);
+    color: var(--color-text);
+  }
+
+  .dark-ground__note {
+    font-size: var(--text-xs);
+    color: var(--color-text-muted);
+    line-height: var(--leading-snug);
+  }
+
+  .dark-ground__actions {
+    grid-column: 2;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-3);
   }
 
   .colours-focus__bg-note {
@@ -227,8 +347,9 @@
     line-height: var(--leading-snug);
   }
 
-  .colours-focus__bg-clear {
+  .colours-focus__link {
     font-size: var(--text-sm);
+    text-align: start;
     color: var(--color-link);
     background: none;
     border: none;
@@ -236,11 +357,11 @@
     padding: 0;
   }
 
-  .colours-focus__bg-clear:hover {
+  .colours-focus__link:hover {
     color: var(--color-link-hover);
   }
 
-  .colours-focus__bg-clear:focus-visible {
+  .colours-focus__link:focus-visible {
     outline: var(--border-width-thick) solid var(--color-focus);
     outline-offset: var(--space-0-5);
     border-radius: var(--radius-sm);

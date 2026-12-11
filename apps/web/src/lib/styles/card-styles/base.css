@@ -29,6 +29,23 @@
      quieter; prod OBB's mid ink (l 0.48, no AA margin) barely moves — and
      the nudge then pulls it back to AA wherever quiet would fail. */
   --card-quiet: rgb(from oklch(from var(--color-text) calc(l + (0.5 - l) * 0.3) c h) var(--_gl-r) var(--_gl-g) var(--_gl-b));
+  /* The 20 styles at about the same size (round C1; the owner: "cards ...
+     of roughly similar dimensions showing roughly the same amount of
+     image"). Two ratios, both from the card's own cover shape, so a tile
+     in any style shows about as much picture as its neighbours:
+     - --card-pic-ratio, the PICTURE of a tile whose words sit under it: the
+       cover, never wider than square. A wide cover makes a short tile in a
+       phone grid or a narrow column, so a tile draws it square; a square or
+       tall cover is already tall enough. Cinema and album read it (they
+       size the picture, never the card, which would cover their words).
+     - --card-floor-ratio, the picture a tile whose words sit OVER it (the
+       glass styles) shows at least above them: the same square a wide
+       cover is drawn as. Their card shape stays the dial; this is only its
+       floor, read against the card's own width (`cqi` from StyledCard's
+       scope box), plus whatever the words take, so a narrow tile grows
+       instead of shrinking to a strip. */
+  --card-pic-ratio: min(var(--card-cover-ratio, 16 / 9), 1);
+  --card-floor-ratio: 1;
   position: relative;
   display: flex;
   flex-direction: column;
