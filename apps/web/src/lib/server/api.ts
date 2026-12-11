@@ -1534,6 +1534,17 @@ export function createServerApi(
         ),
 
       /**
+       * Remove a piece from the person's Continue on every device, until they
+       * next play it (Codex-4mxee.3.3). 404 when they have no progress on it.
+       */
+      dismissFromContinue: (contentId: string) =>
+        request<null>(
+          'access',
+          `/api/access/content/${contentId}/progress/dismiss`,
+          { method: 'POST' }
+        ),
+
+      /**
        * Get user library (purchased + free content)
        *
        * Query parameters (standard pagination):

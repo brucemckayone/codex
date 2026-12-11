@@ -137,6 +137,14 @@ export type UserLibraryItem = {
      * before this field existed lack it; read it as truthy or not.
      */
     practiceCompletedAt: string | null;
+    /**
+     * When this person removed the piece from Continue (`video_playback.
+     * dismissed_at`), or `null`; cleared by their next progress save
+     * (Codex-4mxee.3.3). Continue skips it; the `in_progress` filter still
+     * lists it, since it is still under way. Rows the browser stored before
+     * this field existed lack it; read it as truthy or not.
+     */
+    dismissedAt: string | null;
   } | null;
   /**
    * The portal(s) this practice sits inside, resolved through
@@ -392,6 +400,7 @@ export async function listUserLibrary(
     progressDurationSeconds: number | null;
     progressCompleted: boolean | null;
     progressUpdatedAt: Date | null;
+    progressDismissedAt: Date | null;
   }): UserLibraryItem['progress'] => {
     if (!row.progressUpdatedAt) return null;
     const pos = row.progressPositionSeconds ?? 0;
@@ -404,6 +413,7 @@ export async function listUserLibrary(
       updatedAt: toIso(row.progressUpdatedAt),
       // Set by `attachPracticeCompletions` once the page is final.
       practiceCompletedAt: null,
+      dismissedAt: toIso(row.progressDismissedAt),
     };
   };
 
@@ -530,6 +540,7 @@ export async function listUserLibrary(
         progressDurationSeconds: videoPlayback.durationSeconds,
         progressCompleted: videoPlayback.completed,
         progressUpdatedAt: videoPlayback.updatedAt,
+        progressDismissedAt: videoPlayback.dismissedAt,
       })
       .from(acquired)
       .innerJoin(content, eq(content.id, acquired.contentId))
@@ -669,6 +680,7 @@ export async function listUserLibrary(
         progressDurationSeconds: videoPlayback.durationSeconds,
         progressCompleted: videoPlayback.completed,
         progressUpdatedAt: videoPlayback.updatedAt,
+        progressDismissedAt: videoPlayback.dismissedAt,
       })
       .from(content)
       .leftJoin(mediaItems, eq(mediaItems.id, content.mediaItemId))
@@ -838,6 +850,7 @@ export async function listUserLibrary(
         progressDurationSeconds: videoPlayback.durationSeconds,
         progressCompleted: videoPlayback.completed,
         progressUpdatedAt: videoPlayback.updatedAt,
+        progressDismissedAt: videoPlayback.dismissedAt,
       })
       .from(content)
       .leftJoin(mediaItems, eq(mediaItems.id, content.mediaItemId))
@@ -1040,6 +1053,7 @@ export async function listUserLibrary(
         progressDurationSeconds: videoPlayback.durationSeconds,
         progressCompleted: videoPlayback.completed,
         progressUpdatedAt: videoPlayback.updatedAt,
+        progressDismissedAt: videoPlayback.dismissedAt,
       })
       .from(content)
       .leftJoin(mediaItems, eq(mediaItems.id, content.mediaItemId))

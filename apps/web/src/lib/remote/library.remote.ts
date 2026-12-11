@@ -278,6 +278,20 @@ export const savePlaybackProgress = command(
   }
 );
 
+/**
+ * Remove a piece from the person's Continue on every device, until they next
+ * play it (Codex-4mxee.3.3). The browser's `removeFromContinue` (progress
+ * store) calls it after writing both stores, so the rail is already updated.
+ */
+export const dismissFromContinue = command(
+  z.string().uuid(),
+  async (contentId) => {
+    const { platform, cookies } = getRequestEvent();
+    const api = createServerApi(platform, cookies);
+    return api.access.dismissFromContinue(contentId);
+  }
+);
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Batched Progress Query (for library list)
 // ─────────────────────────────────────────────────────────────────────────────

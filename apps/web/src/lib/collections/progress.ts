@@ -22,10 +22,11 @@ import type {
 import { logger } from '$lib/observability';
 import { markPracticeCompleted } from '$lib/remote/journeys.remote';
 import {
+  dismissFromContinue,
   getPlaybackProgress,
   savePlaybackProgress,
 } from '$lib/remote/library.remote';
-import { markPracticeDone } from './library';
+import { markDismissed, markPracticeDone } from './library';
 import { purgeLocalCollection } from './purge-collection';
 
 /**
@@ -64,6 +65,12 @@ export interface PlaybackProgress {
   practiceCompletionSource?: CompletionSource | null;
   /** null = completion written locally but not yet persisted server-side. */
   practiceCompletionSyncedAt?: string | null;
+  /**
+   * When this person removed the piece from Continue on this device
+   * (`removeFromContinue`), or absent/null. A play here clears it, as the
+   * server's next save clears `dismissed_at` (Codex-4mxee.3.3).
+   */
+  dismissedAt?: string | null;
 }
 
 /**
@@ -131,6 +138,7 @@ export function updateLocalProgress(
       draft.percentComplete = percentComplete;
       draft.updatedAt = now;
       draft.syncedAt = null; // Mark as unsynced
+      draft.dismissedAt = null; // A play brings it back to Continue
     });
   } else {
     progressCollection.insert({
@@ -232,6 +240,51 @@ export async function syncProgressToServer(): Promise<void> {
       // Will retry next sync
     }
   }
+}
+
+/**
+ * Remove a piece from Continue (Codex-4mxee.3.3, D1 decision 3: with the
+ * account, so on every device). Optimistic: this store and the library's row
+ * are stamped now, so both rails drop it at once (`withoutDismissed`,
+ * `isInProgress`); then the server write.
+ *
+ * Any play this device has not sent yet goes first: the server's next save
+ * clears a removal, so a pending heartbeat landing after it would undo it.
+ * A row is inserted when this device holds none (the piece was played
+ * elsewhere), already synced: there is no play to send, only the mark.
+ */
+export function removeFromContinue(contentId: string): void {
+  if (!progressCollection) return;
+  const now = new Date().toISOString();
+
+  if (progressCollection.state.has(contentId)) {
+    progressCollection.update(contentId, (draft) => {
+      draft.dismissedAt = now;
+    });
+  } else {
+    progressCollection.insert({
+      contentId,
+      positionSeconds: 0,
+      durationSeconds: 0,
+      completed: false,
+      percentComplete: 0,
+      updatedAt: now,
+      syncedAt: now,
+      dismissedAt: now,
+    });
+  }
+
+  // The library's own row too: its Continue reads that store, not this one.
+  markDismissed(contentId, now);
+
+  void syncProgressToServer()
+    .then(() => dismissFromContinue(contentId))
+    .catch((error: unknown) => {
+      logger.error('Failed to remove from Continue', {
+        contentId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    });
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

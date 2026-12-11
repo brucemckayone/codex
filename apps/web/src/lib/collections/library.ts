@@ -217,6 +217,8 @@ export function updateProgress(
       updatedAt: new Date().toISOString(),
       // A practice marked done stays done: playback never unmarks it.
       practiceCompletedAt: draft.progress?.practiceCompletedAt ?? null,
+      // A play brings it back to Continue, as the server's save does.
+      dismissedAt: null,
     };
   });
 }
@@ -240,6 +242,7 @@ export function markAsCompleted(
       percentComplete: 100,
       updatedAt: new Date().toISOString(),
       practiceCompletedAt: draft.progress?.practiceCompletedAt ?? null,
+      dismissedAt: null,
     };
   });
 }
@@ -258,6 +261,19 @@ export function markPracticeDone(contentId: string, completedAt: string): void {
 }
 
 /**
+ * Stamp a removal from Continue on its library row, so the library's Continue
+ * drops it at once, before the library next refetches (Codex-4mxee.3.3).
+ * Called by the progress store's `removeFromContinue`. A row with no progress
+ * was never in Continue, so it is left alone.
+ */
+export function markDismissed(contentId: string, dismissedAt: string): void {
+  if (!libraryCollection?.state.get(contentId)?.progress) return;
+  libraryCollection.update(contentId, (draft) => {
+    if (draft.progress) draft.progress.dismissedAt = dismissedAt;
+  });
+}
+
+/**
  * Reset progress for content
  *
  * @param contentId - The content ID to reset
@@ -272,6 +288,7 @@ export function resetProgress(contentId: string): void {
       percentComplete: 0,
       updatedAt: new Date().toISOString(),
       practiceCompletedAt: draft.progress?.practiceCompletedAt ?? null,
+      dismissedAt: null,
     };
   });
 }

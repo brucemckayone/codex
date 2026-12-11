@@ -69,6 +69,7 @@ import {
   type UserLibraryResponse,
 } from './content-access/library';
 import {
+  dismissFromContinue as dismissPlaybackFromContinue,
   getPlaybackProgress as fetchPlaybackProgress,
   savePlaybackProgress as persistPlaybackProgress,
 } from './content-access/playback-progress';
@@ -1069,6 +1070,16 @@ export class ContentAccessService
       userId,
       input
     );
+  }
+
+  /**
+   * Remove a piece from the person's Continue on every device, until the next
+   * progress save (Codex-4mxee.3.3). See `./content-access/playback-progress.ts`.
+   *
+   * @throws {NotFoundError} The person has no progress on this piece
+   */
+  async dismissFromContinue(userId: string, contentId: string): Promise<void> {
+    return dismissPlaybackFromContinue({ db: this.db }, userId, contentId);
   }
 
   /**

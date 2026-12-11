@@ -13,6 +13,7 @@ import {
   CONTINUE_WATCHING_LIMIT,
   isInProgress,
   selectContinueWatching,
+  withoutDismissed,
   withoutDonePractices,
 } from './continue-watching';
 
@@ -83,6 +84,7 @@ function makeProgress(
       Math.round((positionSeconds / durationSeconds) * 100),
     updatedAt: overrides.updatedAt ?? '2026-07-16T10:00:00.000Z',
     practiceCompletedAt: overrides.practiceCompletedAt ?? null,
+    dismissedAt: overrides.dismissedAt ?? null,
   };
 }
 
@@ -359,5 +361,59 @@ describe('a practice marked done leaves Continue (Codex-bvctn)', () => {
     ]);
 
     expect(withoutDonePractices(served, [])).toEqual(served);
+  });
+});
+
+describe('removed from Continue stays removed (Codex-4mxee.3.3)', () => {
+  const PLAYED = '2026-12-11T09:00:00.000Z';
+  const REMOVED = '2026-12-11T10:00:00.000Z';
+  const LATER = '2026-12-11T11:00:00.000Z';
+  const underWay = (overrides: Partial<LibraryProgress> = {}) =>
+    makeProgress({ updatedAt: PLAYED, ...overrides });
+
+  it('is not in progress once removed from Continue', () => {
+    const item = makeItem({ progress: underWay({ dismissedAt: REMOVED }) });
+
+    expect(isInProgress(item)).toBe(false);
+  });
+
+  it("leaves the server's selection, on every device", () => {
+    const items = [
+      makeItem({ id: 'removed', progress: underWay({ dismissedAt: REMOVED }) }),
+      makeItem({ id: 'under-way', progress: underWay() }),
+    ];
+
+    expect(selectContinueWatching(items).map((item) => item.id)).toEqual([
+      'under-way',
+    ]);
+  });
+
+  it('leaves the rail at once, from this device, before the server knows', () => {
+    const served = selectContinueWatching([
+      makeItem({ id: 'removed', progress: underWay() }),
+      makeItem({ id: 'other', progress: underWay() }),
+    ]);
+    // The local progress store after `removeFromContinue`.
+    const local = [
+      { contentId: 'removed', dismissedAt: REMOVED },
+      { contentId: 'other', dismissedAt: null },
+      { contentId: 'elsewhere' },
+    ];
+
+    expect(withoutDismissed(served, local).map((item) => item.id)).toEqual([
+      'other',
+    ]);
+  });
+
+  it('comes back when the server saw a play after the removal (another device)', () => {
+    const served = selectContinueWatching([
+      makeItem({ id: 'replayed', progress: underWay({ updatedAt: LATER }) }),
+    ]);
+
+    expect(
+      withoutDismissed(served, [
+        { contentId: 'replayed', dismissedAt: REMOVED },
+      ])
+    ).toEqual(served);
   });
 });

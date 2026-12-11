@@ -15,6 +15,7 @@ import {
   verifyMediaPreviewToken,
   verifyOrgFilmToken,
 } from '@codex/access';
+import { invalidateUserLibrary } from '@codex/cache';
 import { CACHE_PRESETS } from '@codex/constants';
 import {
   combineSubjects,
@@ -922,6 +923,42 @@ app.post(
       });
 
       return null; // 204 returns no body
+    },
+  })
+);
+
+/**
+ * POST /api/access/content/:id/progress/dismiss
+ *
+ * Remove a piece from the signed-in person's Continue, on every device, until
+ * their next progress save for it (Codex-4mxee.3.3, D1 decision 3). Only their
+ * own row: the service scopes by `ctx.user.id`. 404 when they have no progress
+ * on it. Bumps their library version so another device's library store, whose
+ * Continue reads the row's `dismissedAt`, refetches.
+ */
+app.post(
+  '/content/:id/progress/dismiss',
+  procedure({
+    policy: {
+      auth: 'required',
+      rateLimit: 'api',
+    },
+    input: {
+      params: createIdParamsSchema(),
+    },
+    successStatus: 204,
+    handler: async (ctx): Promise<null> => {
+      await ctx.services.access.dismissFromContinue(
+        ctx.user.id,
+        ctx.input.params.id
+      );
+      invalidateUserLibrary({
+        kv: ctx.env.CACHE_KV,
+        waitUntil: ctx.executionCtx.waitUntil.bind(ctx.executionCtx),
+        userId: ctx.user.id,
+        logger: ctx.obs,
+      });
+      return null;
     },
   })
 );

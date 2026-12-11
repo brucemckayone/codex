@@ -45,7 +45,11 @@ vi.mock('$lib/remote/org.remote', () => ({
 // `progressCollection` reads. Every other live query reads empty.
 const progressCollection = vi.hoisted(() => ({}));
 const localProgress = vi.hoisted(() => ({
-  rows: [] as Array<{ contentId: string; practiceCompletedAt: string | null }>,
+  rows: [] as Array<{
+    contentId: string;
+    practiceCompletedAt: string | null;
+    dismissedAt?: string | null;
+  }>,
 }));
 vi.mock('$lib/collections', () => ({
   eq: vi.fn(),
@@ -97,6 +101,7 @@ function resumeItem(
       percentComplete: 20,
       updatedAt: '2026-10-21T10:00:00.000Z',
       practiceCompletedAt: null,
+      dismissedAt: null,
     },
     accessType: 'purchased',
     purchaseDisputedAt,
@@ -179,6 +184,29 @@ describe('org landing: the resume rail and a practice marked done (Codex-bvctn)'
         practiceCompletedAt: '2026-12-11T09:00:00.000Z',
       },
       { contentId: 'kettlebell', practiceCompletedAt: null },
+    ];
+
+    await mountLanding([
+      resumeItem('breathwork', 'Breathwork for Deep Sleep', null),
+      resumeItem('kettlebell', 'Kettlebell Foundations', null),
+    ]);
+
+    expect(railCard('Breathwork for Deep Sleep')).toBeUndefined();
+    expect(railCard('Kettlebell Foundations')).toBeDefined();
+  });
+});
+
+describe('org landing: the resume rail and a piece removed from Continue (Codex-4mxee.3.3)', () => {
+  test('a piece removed on this device leaves the rail at once', async () => {
+    // The server selected both before the removal reached it (both last
+    // played 2026-10-21); `removeFromContinue` has written this device's store.
+    localProgress.rows = [
+      {
+        contentId: 'breathwork',
+        practiceCompletedAt: null,
+        dismissedAt: '2026-12-11T09:00:00.000Z',
+      },
+      { contentId: 'kettlebell', practiceCompletedAt: null, dismissedAt: null },
     ];
 
     await mountLanding([

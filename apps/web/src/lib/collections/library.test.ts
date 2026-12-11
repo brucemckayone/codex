@@ -136,6 +136,69 @@ describe('collections/library', () => {
     });
   });
 
+  describe('markDismissed (Codex-4mxee.3.3)', () => {
+    const ID = 'aaaaaaaa-0000-4000-8000-000000000004';
+    const PLAYED = '2026-12-11T10:00:00.000Z';
+    const REMOVED = '2026-12-11T11:00:00.000Z';
+    const underWay = () => ({
+      content: { id: ID },
+      progress: {
+        positionSeconds: 120,
+        durationSeconds: 600,
+        completed: false,
+        percentComplete: 20,
+        updatedAt: PLAYED,
+        practiceCompletedAt: null,
+        dismissedAt: null,
+      },
+    });
+
+    beforeEach(() => {
+      mockCollection.state.clear();
+      mockCollection.update.mockClear();
+      mockCollection.update.mockImplementation(
+        (key: string, updater: (draft: Record<string, unknown>) => void) => {
+          const draft = structuredClone(mockCollection.state.get(key));
+          updater(draft);
+          mockCollection.state.set(key, draft);
+        }
+      );
+    });
+
+    it('stamps the removal on the library row and leaves the play alone', async () => {
+      const { markDismissed } = await import('./library');
+      mockCollection.state.set(ID, underWay());
+
+      markDismissed(ID, REMOVED);
+
+      const progress = mockCollection.state.get(ID).progress;
+      expect(progress.dismissedAt).toBe(REMOVED);
+      // `updatedAt` still means last played.
+      expect(progress.updatedAt).toBe(PLAYED);
+      expect(progress.positionSeconds).toBe(120);
+    });
+
+    it('leaves a row with no progress, or no row, alone', async () => {
+      const { markDismissed } = await import('./library');
+      mockCollection.state.set(ID, { content: { id: ID }, progress: null });
+
+      markDismissed(ID, REMOVED);
+      markDismissed('aaaaaaaa-0000-4000-8000-000000000005', REMOVED);
+
+      expect(mockCollection.update).not.toHaveBeenCalled();
+    });
+
+    it('a play written to the row clears the removal', async () => {
+      const { markDismissed, updateProgress } = await import('./library');
+      mockCollection.state.set(ID, underWay());
+
+      markDismissed(ID, REMOVED);
+      updateProgress(ID, 130, 600);
+
+      expect(mockCollection.state.get(ID).progress.dismissedAt).toBeNull();
+    });
+  });
+
   describe('resetProgress', () => {
     it('is defined and callable', async () => {
       const { resetProgress } = await import('./library');
