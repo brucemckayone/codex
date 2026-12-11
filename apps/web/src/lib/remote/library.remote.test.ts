@@ -164,3 +164,100 @@ describe('getUserLibrary forwards the worker filters (Codex-rpitg)', () => {
     expect(api.access.getUserLibrary).not.toHaveBeenCalled();
   });
 });
+
+const ORG_B = '22222222-2222-4222-8222-222222222222';
+
+/** A library row in `organizationId`, played to `positionSeconds` at `updatedAt`. */
+function libraryRow(
+  id: string,
+  organizationId: string,
+  updatedAt: string,
+  { positionSeconds = 60, completed = false } = {}
+) {
+  return {
+    content: {
+      id,
+      slug: id,
+      title: id,
+      description: '',
+      thumbnailUrl: null,
+      contentType: 'video',
+      durationSeconds: 600,
+      organizationId,
+      organizationSlug: organizationId === ORG_A ? 'org-a' : 'org-b',
+    },
+    accessType: 'purchased',
+    purchase: null,
+    progress: {
+      positionSeconds,
+      durationSeconds: 600,
+      completed,
+      percentComplete: Math.round((positionSeconds / 600) * 100),
+      updatedAt,
+    },
+    journeys: [],
+  };
+}
+
+describe('getContinueWatching on an org site reads only that org (Codex-obf77)', () => {
+  it("asks for this org's pieces under way, a pool of 14", async () => {
+    await remotes.getContinueWatching({ organizationId: ORG_A });
+
+    expect(sentParams()).toEqual({
+      organizationId: ORG_A,
+      filter: 'in_progress',
+      limit: '14',
+    });
+  });
+
+  it("keeps the platform's read: every org, a pool of 100", async () => {
+    await remotes.getContinueWatching(undefined);
+
+    expect(sentParams()).toEqual({ limit: '100' });
+  });
+
+  it('a person with progress in two orgs sees only this org on its site', async () => {
+    const library = [
+      libraryRow('b-latest', ORG_B, '2026-12-10T12:00:00.000Z'),
+      libraryRow('a-older', ORG_A, '2026-12-08T12:00:00.000Z'),
+      libraryRow('a-recent', ORG_A, '2026-12-09T12:00:00.000Z'),
+      libraryRow('a-finished', ORG_A, '2026-12-10T09:00:00.000Z', {
+        positionSeconds: 600,
+        completed: true,
+      }),
+    ];
+    // A stand-in worker that scopes by org as the real one does.
+    api.access.getUserLibrary.mockImplementation(
+      async (params?: URLSearchParams) => {
+        const org = params?.get('organizationId');
+        const items = library.filter(
+          (row) => !org || row.content.organizationId === org
+        );
+        return {
+          items,
+          pagination: { page: 1, limit: 100, total: items.length },
+        };
+      }
+    );
+
+    const onOrgA = (await remotes.getContinueWatching({
+      organizationId: ORG_A,
+    })) as Array<{ id: string }>;
+    const onPlatform = (await remotes.getContinueWatching(undefined)) as Array<{
+      id: string;
+    }>;
+
+    expect(onOrgA.map((item) => item.id)).toEqual(['a-recent', 'a-older']);
+    expect(onPlatform.map((item) => item.id)).toEqual([
+      'b-latest',
+      'a-recent',
+      'a-older',
+    ]);
+  });
+
+  it('refuses an org id that is not a uuid', () => {
+    expect(() =>
+      remotes.getContinueWatching({ organizationId: 'org-a' })
+    ).toThrow();
+  });
+});

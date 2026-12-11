@@ -332,8 +332,18 @@ export const getPlaybackProgressBatch = query.batch(
 const continueWatchingQuerySchema = z
   .object({
     limit: z.number().int().positive().max(50).optional(),
+    /** On an org's site: only that org's pieces (owner, 2026-12-09). */
+    organizationId: workerFilters.organizationId,
   })
   .optional();
+
+/**
+ * The read's pool on an org's site, where the worker keeps only pieces under
+ * way, so every row it returns is a candidate. It orders them by when each was
+ * acquired, not last played: past 14 under way in one org, the pool can miss
+ * one played recently.
+ */
+const ORG_CONTINUE_POOL = 14;
 
 /**
  * Get the authenticated user's cross-device "continue watching" items.
@@ -368,12 +378,20 @@ export const getContinueWatching = query(
     try {
       const api = createServerApi(platform, cookies);
 
-      // Pull a generous pool (max page) so scattered in-progress items are not
-      // stranded past page 1; the pure selector does the authoritative recency
-      // sort + cap. We omit `sortBy` deliberately — the frontend exposes
-      // 'lastPlayed' but the backend enum only accepts 'recent' | 'title' |
-      // 'duration', so its default ('recent') is used.
-      const searchParams = new URLSearchParams({ limit: '100' });
+      // The pure selector does the authoritative recency sort + cap. The
+      // backend has no last-played sort, so its default ('recent') is used.
+      // On an org's site the worker scopes to the org and keeps only pieces
+      // under way, so a small pool suffices. The platform's read pulls a
+      // generous pool (max page) of everything, so scattered in-progress items
+      // are not stranded past page 1.
+      const organizationId = params?.organizationId;
+      const searchParams = organizationId
+        ? new URLSearchParams({
+            organizationId,
+            filter: 'in_progress',
+            limit: String(ORG_CONTINUE_POOL),
+          })
+        : new URLSearchParams({ limit: '100' });
       const library = await api.access.getUserLibrary(searchParams);
 
       return selectContinueWatching(library?.items ?? [], {

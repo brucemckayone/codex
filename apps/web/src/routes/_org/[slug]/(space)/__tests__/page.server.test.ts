@@ -194,7 +194,10 @@ describe('org landing +page.server.ts — load shape', () => {
   it('streams server-backed continue-watching via getContinueWatching', async () => {
     const result = await loadData();
 
-    expect(getContinueWatchingMock).toHaveBeenCalled();
+    // Only this org's pieces on its site (Codex-obf77).
+    expect(getContinueWatchingMock).toHaveBeenCalledWith({
+      organizationId: ORG_ID,
+    });
     await expect(result.continueWatching).resolves.toEqual([
       { id: 'a', title: 'Resume me' },
     ]);
