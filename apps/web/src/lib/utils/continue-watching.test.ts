@@ -13,6 +13,7 @@ import {
   CONTINUE_WATCHING_LIMIT,
   isInProgress,
   selectContinueWatching,
+  withoutDonePractices,
 } from './continue-watching';
 
 type LibraryItem = UserLibraryResponse['items'][number];
@@ -81,6 +82,7 @@ function makeProgress(
       overrides.percentComplete ??
       Math.round((positionSeconds / durationSeconds) * 100),
     updatedAt: overrides.updatedAt ?? '2026-07-16T10:00:00.000Z',
+    practiceCompletedAt: overrides.practiceCompletedAt ?? null,
   };
 }
 
@@ -298,5 +300,64 @@ describe('isInProgress', () => {
     expect(
       isInProgress(makeItem({ progress: makeProgress({ completed: true }) }))
     ).toBe(false);
+  });
+});
+
+describe('a practice marked done leaves Continue (Codex-bvctn)', () => {
+  const DONE_AT = '2026-12-11T09:00:00.000Z';
+  /** Half played: short of the 95% `completed` flag. */
+  const halfPlayed = (overrides: Partial<LibraryProgress> = {}) =>
+    makeProgress({ positionSeconds: 300, durationSeconds: 600, ...overrides });
+
+  it('is not in progress once its practice is marked done', () => {
+    const item = makeItem({
+      progress: halfPlayed({ practiceCompletedAt: DONE_AT }),
+    });
+
+    expect(isInProgress(item)).toBe(false);
+  });
+
+  it('leaves the server selection, after a reload', () => {
+    const items = [
+      makeItem({
+        id: 'done-practice',
+        progress: halfPlayed({
+          practiceCompletedAt: DONE_AT,
+          updatedAt: '2026-12-11T08:59:00.000Z',
+        }),
+      }),
+      makeItem({ id: 'under-way', progress: halfPlayed() }),
+    ];
+
+    expect(selectContinueWatching(items).map((item) => item.id)).toEqual([
+      'under-way',
+    ]);
+  });
+
+  it('leaves the rail at once, from this device, before the server knows', () => {
+    // Selected by the server before the completion reached it.
+    const served = selectContinueWatching([
+      makeItem({ id: 'practice', progress: halfPlayed() }),
+      makeItem({ id: 'other', progress: halfPlayed() }),
+    ]);
+    // The local progress store after Mark as done (`markPracticeComplete`).
+    const local = [
+      { contentId: 'practice', practiceCompletedAt: DONE_AT },
+      { contentId: 'other', practiceCompletedAt: null },
+      { contentId: 'elsewhere' },
+    ];
+
+    expect(served.map((item) => item.id)).toEqual(['practice', 'other']);
+    expect(withoutDonePractices(served, local).map((item) => item.id)).toEqual([
+      'other',
+    ]);
+  });
+
+  it('keeps the whole rail when nothing is marked done on this device', () => {
+    const served = selectContinueWatching([
+      makeItem({ id: 'a', progress: halfPlayed() }),
+    ]);
+
+    expect(withoutDonePractices(served, [])).toEqual(served);
   });
 });

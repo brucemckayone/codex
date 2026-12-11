@@ -11,6 +11,7 @@
  */
 
 import { VIDEO_PROGRESS } from '@codex/constants';
+import { listUserLibrarySchema } from '@codex/validation';
 import { z } from 'zod';
 import { command, getRequestEvent, query } from '$app/server';
 import { logger } from '$lib/observability';
@@ -25,12 +26,21 @@ import {
 // User Library Query
 // ─────────────────────────────────────────────────────────────────────────────
 
+// The worker's own filter fields (`listUserLibrarySchema`), each `unwrap()`ped
+// off its default: the same names and values by construction, and a filter
+// left unset is not sent, so the worker applies its own default.
+const workerFilters = listUserLibrarySchema.shape;
+
 const libraryQuerySchema = z
   .object({
     page: z.number().int().positive().optional(),
     limit: z.number().int().positive().max(100).optional(),
-    sortBy: z.enum(['addedAt', 'title', 'lastPlayed']).optional(),
-    sortOrder: z.enum(['asc', 'desc']).optional(),
+    organizationId: workerFilters.organizationId,
+    filter: workerFilters.filter.unwrap(),
+    sortBy: workerFilters.sortBy.unwrap(),
+    contentType: workerFilters.contentType.unwrap(),
+    accessType: workerFilters.accessType.unwrap(),
+    search: workerFilters.search.unwrap(),
   })
   .optional();
 
@@ -70,11 +80,14 @@ export const getUserLibrary = query(libraryQuerySchema, async (params) => {
 
   const api = createServerApi(platform, cookies);
 
+  // Every key of the schema is the worker's query name, so each set value is
+  // forwarded as is. A blank search (trimmed to '') is not a filter.
   const searchParams = new URLSearchParams();
-  if (params?.page) searchParams.set('page', String(params.page));
-  if (params?.limit) searchParams.set('limit', String(params.limit));
-  if (params?.sortBy) searchParams.set('sortBy', params.sortBy);
-  if (params?.sortOrder) searchParams.set('sortOrder', params.sortOrder);
+  for (const [key, value] of Object.entries(params ?? {})) {
+    if (value !== undefined && value !== '') {
+      searchParams.set(key, String(value));
+    }
+  }
 
   return api.access.getUserLibrary(
     searchParams.toString() ? searchParams : undefined
@@ -319,8 +332,18 @@ export const getPlaybackProgressBatch = query.batch(
 const continueWatchingQuerySchema = z
   .object({
     limit: z.number().int().positive().max(50).optional(),
+    /** On an org's site: only that org's pieces (owner, 2026-12-09). */
+    organizationId: workerFilters.organizationId,
   })
   .optional();
+
+/**
+ * The read's pool: the worker's largest page. The worker orders rows by when
+ * each piece was acquired, not last played, so a smaller pool could miss a
+ * piece played recently but acquired long ago. The read runs server to
+ * server; only the selector's capped rail reaches the browser.
+ */
+const CONTINUE_POOL = '100';
 
 /**
  * Get the authenticated user's cross-device "continue watching" items.
@@ -355,12 +378,18 @@ export const getContinueWatching = query(
     try {
       const api = createServerApi(platform, cookies);
 
-      // Pull a generous pool (max page) so scattered in-progress items are not
-      // stranded past page 1; the pure selector does the authoritative recency
-      // sort + cap. We omit `sortBy` deliberately — the frontend exposes
-      // 'lastPlayed' but the backend enum only accepts 'recent' | 'title' |
-      // 'duration', so its default ('recent') is used.
-      const searchParams = new URLSearchParams({ limit: '100' });
+      // The pure selector does the authoritative recency sort + cap. The
+      // backend has no last-played sort, so its default ('recent') is used.
+      // On an org's site the worker scopes to the org and keeps only pieces
+      // under way; the platform's read takes everything.
+      const organizationId = params?.organizationId;
+      const searchParams = organizationId
+        ? new URLSearchParams({
+            organizationId,
+            filter: 'in_progress',
+            limit: CONTINUE_POOL,
+          })
+        : new URLSearchParams({ limit: CONTINUE_POOL });
       const library = await api.access.getUserLibrary(searchParams);
 
       return selectContinueWatching(library?.items ?? [], {

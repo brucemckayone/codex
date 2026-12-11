@@ -15,6 +15,7 @@ import type {
 } from '@codex/validation';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { AccessRevocation } from '../access-revocation';
+import { touchPortalActivity } from '../portal-activity';
 
 /**
  * Save playback progress (upsert pattern).
@@ -110,24 +111,31 @@ export async function savePlaybackProgress(
 
   // Upsert using unique constraint with optimistic concurrency control
   // Only update if new position is greater (prevents backwards seeking overwrites)
-  await db
-    .insert(videoPlayback)
-    .values({
-      userId,
-      contentId: input.contentId,
-      positionSeconds: input.positionSeconds,
-      durationSeconds: input.durationSeconds,
-      completed: isCompleted || input.completed,
-    })
-    .onConflictDoUpdate({
-      target: [videoPlayback.userId, videoPlayback.contentId],
-      set: {
-        positionSeconds: sql`GREATEST(${videoPlayback.positionSeconds}, ${input.positionSeconds})`,
+  //
+  // Alongside it, not after: a save in a portal's practice is activity in that
+  // portal for the person (Codex-zuied), one UPDATE that matches nothing for a
+  // piece in no portal of theirs, so it adds no wait.
+  await Promise.all([
+    db
+      .insert(videoPlayback)
+      .values({
+        userId,
+        contentId: input.contentId,
+        positionSeconds: input.positionSeconds,
         durationSeconds: input.durationSeconds,
-        completed: sql`${videoPlayback.completed} OR ${isCompleted || input.completed}`,
-        updatedAt: new Date(),
-      },
-    });
+        completed: isCompleted || input.completed,
+      })
+      .onConflictDoUpdate({
+        target: [videoPlayback.userId, videoPlayback.contentId],
+        set: {
+          positionSeconds: sql`GREATEST(${videoPlayback.positionSeconds}, ${input.positionSeconds})`,
+          durationSeconds: input.durationSeconds,
+          completed: sql`${videoPlayback.completed} OR ${isCompleted || input.completed}`,
+          updatedAt: new Date(),
+        },
+      }),
+    touchPortalActivity(db, userId, input.contentId),
+  ]);
 
   obs.info('Playback progress saved', {
     userId,

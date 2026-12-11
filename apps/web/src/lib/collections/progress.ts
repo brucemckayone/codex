@@ -25,6 +25,7 @@ import {
   getPlaybackProgress,
   savePlaybackProgress,
 } from '$lib/remote/library.remote';
+import { markPracticeDone } from './library';
 import { purgeLocalCollection } from './purge-collection';
 
 /**
@@ -286,6 +287,9 @@ export function markPracticeComplete(
       practiceCompletionSyncedAt: null,
     });
   }
+
+  // The library's own row too: its Continue reads that store, not this one.
+  markPracticeDone(contentId, now);
 
   // Fire the server write; retried on failure by syncCompletionsToServer.
   void syncCompletionsToServer();

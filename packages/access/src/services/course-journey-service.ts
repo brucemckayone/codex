@@ -123,6 +123,7 @@ import {
   courseEarnsMoney,
 } from './course-payouts';
 import { pageRevision } from './page-revision';
+import { touchPortalActivity } from './portal-activity';
 import { resolvePracticeThumbnail } from './practice-thumbnail';
 import { findPreviewOnlyMedia, fullFilmEligible } from './sales-films';
 
@@ -1214,6 +1215,10 @@ export class CourseJourneyService extends BaseService {
    * `uq_practice_completion_user_content` unique index makes a repeat a no-op:
    * `onConflictDoNothing()` inserts once, and a conflicting call reads back the
    * existing row so the caller always settles on the canonical record.
+   *
+   * A completion recorded is activity in every portal of the person's that
+   * holds the piece: their enrollments' `lastActivityAt` moves in the same
+   * transaction (Codex-zuied). A repeat records nothing and moves nothing.
    */
   async recordPracticeCompletion(
     userId: string,
@@ -1221,11 +1226,15 @@ export class CourseJourneyService extends BaseService {
     source: CompletionSource
   ): Promise<PracticeCompletionRecord> {
     try {
-      const [inserted] = await this.db
-        .insert(practiceCompletions)
-        .values({ userId, contentId, source })
-        .onConflictDoNothing()
-        .returning();
+      const inserted = await this.txDb.transaction(async (tx) => {
+        const [row] = await tx
+          .insert(practiceCompletions)
+          .values({ userId, contentId, source })
+          .onConflictDoNothing()
+          .returning();
+        if (row) await touchPortalActivity(tx, userId, contentId);
+        return row;
+      });
 
       if (inserted) {
         return {

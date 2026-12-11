@@ -215,6 +215,8 @@ export function updateProgress(
       completed,
       percentComplete,
       updatedAt: new Date().toISOString(),
+      // A practice marked done stays done: playback never unmarks it.
+      practiceCompletedAt: draft.progress?.practiceCompletedAt ?? null,
     };
   });
 }
@@ -237,7 +239,21 @@ export function markAsCompleted(
       completed: true,
       percentComplete: 100,
       updatedAt: new Date().toISOString(),
+      practiceCompletedAt: draft.progress?.practiceCompletedAt ?? null,
     };
+  });
+}
+
+/**
+ * Stamp a practice marked done on its library row, so the library's Continue
+ * drops it at once, before the library next refetches (Codex-bvctn). Called by
+ * the progress store's `markPracticeComplete`. A row with no progress was
+ * never in Continue, so it is left alone.
+ */
+export function markPracticeDone(contentId: string, completedAt: string): void {
+  if (!libraryCollection?.state.get(contentId)?.progress) return;
+  libraryCollection.update(contentId, (draft) => {
+    if (draft.progress) draft.progress.practiceCompletedAt = completedAt;
   });
 }
 
@@ -255,6 +271,7 @@ export function resetProgress(contentId: string): void {
       completed: false,
       percentComplete: 0,
       updatedAt: new Date().toISOString(),
+      practiceCompletedAt: draft.progress?.practiceCompletedAt ?? null,
     };
   });
 }

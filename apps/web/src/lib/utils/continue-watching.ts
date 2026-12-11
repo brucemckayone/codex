@@ -9,8 +9,9 @@
  * content, orders by playback recency, caps the list, and maps each item to
  * the compact shape the `ContentCard` `resume` variant consumes.
  *
- * The in-progress rule mirrors `ContinueWatching.svelte` exactly:
- * `progress exists AND positionSeconds > 0 AND NOT completed`. The `completed`
+ * The in-progress rule, {@link isInProgress}, is `ContinueWatching.svelte`'s too:
+ * `progress exists AND positionSeconds > 0 AND NOT completed AND NOT a practice
+ * marked done`. The `completed`
  * flag is authoritative — it is computed server-side at
  * `VIDEO_PROGRESS.COMPLETION_THRESHOLD` (95%) when progress is saved (see
  * `ContentAccessService.savePlaybackProgress` and
@@ -69,13 +70,17 @@ export const CONTINUE_WATCHING_LIMIT = 12;
 
 /**
  * The in-progress predicate shared with `ContinueWatching.svelte`: content the
- * user has started (`positionSeconds > 0`) but not finished (`!completed`).
+ * user has started (`positionSeconds > 0`) but not finished: short of the
+ * `completed` flag, and not a practice marked done (Codex-bvctn).
  * Acts as a type guard so callers get `progress` narrowed to non-null.
  */
 export function isInProgress(item: LibraryItem): item is InProgressLibraryItem {
   const progress = item.progress;
   return (
-    progress != null && progress.positionSeconds > 0 && !progress.completed
+    progress != null &&
+    progress.positionSeconds > 0 &&
+    !progress.completed &&
+    !progress.practiceCompletedAt
   );
 }
 
@@ -126,4 +131,26 @@ export function selectContinueWatching(
     .sort((a, b) => b.progress.updatedAt.localeCompare(a.progress.updatedAt))
     .slice(0, limit)
     .map(toResumeItem);
+}
+
+/**
+ * Drop the resume items this device's progress store marks as a practice done
+ * (Codex-bvctn). Mark as done writes the store at once and the server's record
+ * a beat later, so a rail the server selected in between would still offer
+ * the practice. Takes the store's rows structurally, so this module stays
+ * free of the collections.
+ */
+export function withoutDonePractices(
+  items: readonly ContinueWatchingItem[],
+  localProgress: readonly {
+    contentId: string;
+    practiceCompletedAt?: string | null;
+  }[]
+): ContinueWatchingItem[] {
+  const done = new Set(
+    localProgress
+      .filter((row) => row.practiceCompletedAt)
+      .map((row) => row.contentId)
+  );
+  return items.filter((item) => !done.has(item.id));
 }

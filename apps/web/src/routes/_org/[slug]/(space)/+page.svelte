@@ -50,10 +50,13 @@
     eq,
     hydrateIfNeeded,
     loadSubscriptionFromServer,
+    progressCollection,
     subscriptionCollection,
     useLiveQuery,
+    type PlaybackProgress,
     type SubscriptionItem,
   } from '$lib/collections';
+  import { withoutDonePractices } from '$lib/utils/continue-watching';
   import { followingStore } from '$lib/client/following.svelte';
   import {
     followOrganization,
@@ -399,6 +402,17 @@
 
   const hasActiveSubscription = $derived(
     (subQuery.data ?? []).some((s) => subscriptionStatusGrantsAccess(s.status))
+  );
+
+  // This device's progress store, for the Jump back in rail: a practice marked
+  // done leaves it at once, before the server's record lands (Codex-bvctn).
+  const progressQuery = useLiveQuery(
+    (q) => q.from({ item: progressCollection }),
+    undefined,
+    { ssrData: [] as PlaybackProgress[] }
+  );
+  const localProgress = $derived(
+    (progressQuery.data ?? []) as PlaybackProgress[]
   );
 
   const hasOrgAccess = $derived(
@@ -938,7 +952,8 @@
 
   <!-- Continue watching — server-backed cross-device resume rail (WP-6).
        Streamed; hidden when empty (logged-out visitors get an empty list). -->
-  {#await data.continueWatching then resume}
+  {#await data.continueWatching then served}
+    {@const resume = withoutDonePractices(served, localProgress)}
     {#if resume.length > 0}
       <section class="section section--tight">
         <header class="lede">

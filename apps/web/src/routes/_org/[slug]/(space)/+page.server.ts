@@ -251,9 +251,12 @@ export const load: PageServerLoad = async ({
     feedCategories,
     // Streamed: curated topic taxonomy for the browse module's topic selector.
     categories: getPublicCategories(org.id).catch(() => []),
-    // Streamed: cross-device resume rail (server-backed via video_playback).
-    // Anonymous visitors and any transport error resolve to an empty rail.
-    continueWatching: getContinueWatching(undefined).catch(() => []),
+    // Streamed: cross-device resume rail (server-backed via video_playback),
+    // this org's pieces only (Codex-obf77). Anonymous visitors and any
+    // transport error resolve to an empty rail.
+    continueWatching: getContinueWatching({ organizationId: org.id }).catch(
+      () => []
+    ),
     // Awaited, not streamed — it is the SAME array the picks were derived from,
     // so it is already resolved by the time the load returns. This rail used to
     // be a second `listPublishedJourneys` call; it cost an extra worker

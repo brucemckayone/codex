@@ -38,6 +38,7 @@ vi.mock('$lib/collections', () => ({
   eq: vi.fn(),
   hydrateIfNeeded: vi.fn(),
   loadSubscriptionFromServer: vi.fn(async () => {}),
+  progressCollection: {},
   subscriptionCollection: {},
   useLiveQuery: () => ({ data: [] }),
 }));
