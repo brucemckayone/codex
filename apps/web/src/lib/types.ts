@@ -16,8 +16,9 @@ export type {
 import type {
   Content,
   Organization,
+  PublicSubscriptionTier,
   ServedMediaItem,
-  SubscriptionTier,
+  SubscriptionTier as SubscriptionTierRow,
 } from '@codex/database/schema';
 import type {
   IntroFilm,
@@ -219,7 +220,7 @@ export type { PendingTierChange, UserCourseSubscription };
  */
 export interface UserOrgSubscription
   extends DateAsString<SubscriberSubscription> {
-  tier: DateAsString<SubscriptionTier>;
+  tier: DateAsString<SubscriptionTierRow>;
   organization: {
     id: string;
     name: string;
@@ -237,7 +238,7 @@ export interface UserOrgSubscription
  */
 export interface CurrentSubscription
   extends DateAsString<SubscriberSubscription> {
-  tier: DateAsString<SubscriptionTier>;
+  tier: DateAsString<SubscriptionTierRow>;
   pendingTierChange?: PendingTierChange | null;
 }
 
@@ -320,7 +321,7 @@ export interface SubscriptionContext {
   /** The user's current subscription (null if none) */
   currentSubscription: CurrentSubscription | null;
   /** All active tiers for this org (for the subscribe modal) */
-  tiers: SubscriptionTier[];
+  tiers: PublicSubscriptionTier[];
 }
 
 /**
@@ -335,7 +336,7 @@ export interface SubscriptionContext {
  * shape.
  */
 export interface OrgTiersContext {
-  tiers: SubscriptionTier[];
+  tiers: PublicSubscriptionTier[];
 }
 
 /**
