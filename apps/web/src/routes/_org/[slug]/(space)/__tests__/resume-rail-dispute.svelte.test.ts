@@ -41,12 +41,30 @@ vi.mock('$lib/remote/org.remote', () => ({
   requestOrgFilm: vi.fn(),
   unfollowOrganization: vi.fn(),
 }));
+// This device's progress store: the rows the page's live query over
+// `progressCollection` reads. Every other live query reads empty.
+const progressCollection = vi.hoisted(() => ({}));
+const localProgress = vi.hoisted(() => ({
+  rows: [] as Array<{ contentId: string; practiceCompletedAt: string | null }>,
+}));
 vi.mock('$lib/collections', () => ({
   eq: vi.fn(),
   hydrateIfNeeded: vi.fn(),
   loadSubscriptionFromServer: vi.fn(async () => {}),
+  progressCollection,
   subscriptionCollection: {},
-  useLiveQuery: () => ({ data: [] }),
+  useLiveQuery: (query: unknown) => {
+    let source: unknown;
+    if (typeof query === 'function') {
+      query({
+        from: (sources: Record<string, unknown>) => {
+          source = Object.values(sources)[0];
+          return { where: () => ({}) };
+        },
+      });
+    }
+    return { data: source === progressCollection ? localProgress.rows : [] };
+  },
 }));
 
 import OrgLandingPage from '../+page.svelte';
@@ -78,6 +96,7 @@ function resumeItem(
       completed: false,
       percentComplete: 20,
       updatedAt: '2026-10-21T10:00:00.000Z',
+      practiceCompletedAt: null,
     },
     accessType: 'purchased',
     purchaseDisputedAt,
@@ -90,6 +109,7 @@ afterEach(() => {
   if (component) unmount(component);
   component = null;
   document.body.innerHTML = '';
+  localProgress.rows = [];
 });
 
 async function mountLanding(resume: ContinueWatchingItem[]) {
@@ -146,5 +166,27 @@ describe('org landing: the resume rail and a payment dispute', () => {
     expect(plain).toBeDefined();
     expect(plain?.dataset.accessState).toBeUndefined();
     expect(plain?.querySelector('.cc__access-cta')).toBeNull();
+  });
+});
+
+describe('org landing: the resume rail and a practice marked done (Codex-bvctn)', () => {
+  test('a practice marked done on this device leaves the rail at once', async () => {
+    // The server selected both before the completion reached it; Mark as done
+    // has written this device's progress store.
+    localProgress.rows = [
+      {
+        contentId: 'breathwork',
+        practiceCompletedAt: '2026-12-11T09:00:00.000Z',
+      },
+      { contentId: 'kettlebell', practiceCompletedAt: null },
+    ];
+
+    await mountLanding([
+      resumeItem('breathwork', 'Breathwork for Deep Sleep', null),
+      resumeItem('kettlebell', 'Kettlebell Foundations', null),
+    ]);
+
+    expect(railCard('Breathwork for Deep Sleep')).toBeUndefined();
+    expect(railCard('Kettlebell Foundations')).toBeDefined();
   });
 });

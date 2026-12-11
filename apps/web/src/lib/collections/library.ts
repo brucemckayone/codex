@@ -215,6 +215,8 @@ export function updateProgress(
       completed,
       percentComplete,
       updatedAt: new Date().toISOString(),
+      // A practice marked done stays done: playback never unmarks it.
+      practiceCompletedAt: draft.progress?.practiceCompletedAt ?? null,
     };
   });
 }
@@ -237,6 +239,7 @@ export function markAsCompleted(
       completed: true,
       percentComplete: 100,
       updatedAt: new Date().toISOString(),
+      practiceCompletedAt: draft.progress?.practiceCompletedAt ?? null,
     };
   });
 }
@@ -255,6 +258,7 @@ export function resetProgress(contentId: string): void {
       completed: false,
       percentComplete: 0,
       updatedAt: new Date().toISOString(),
+      practiceCompletedAt: draft.progress?.practiceCompletedAt ?? null,
     };
   });
 }

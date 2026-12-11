@@ -26,6 +26,7 @@ import {
   organizationFollowers,
   organizationMemberships,
   organizations,
+  practiceCompletions,
   purchases,
   stagePractices,
   subscriptions,
@@ -128,6 +129,14 @@ export type UserLibraryItem = {
     completed: boolean;
     percentComplete: number;
     updatedAt: string;
+    /**
+     * When this person marked the practice done (`practice_completions`, the
+     * source of truth for course progress), or `null`. Separate from
+     * `completed`, the 95% playback flag: a practice marked done half played
+     * is finished, so Continue skips it (Codex-bvctn). Rows the browser stored
+     * before this field existed lack it; read it as truthy or not.
+     */
+    practiceCompletedAt: string | null;
   } | null;
   /**
    * The portal(s) this practice sits inside, resolved through
@@ -310,6 +319,14 @@ export async function listUserLibrary(
         eq(videoPlayback.completed, false)
       );
       if (notCompleted) conditions.push(notCompleted);
+      // A practice this person marked done is finished, however far its
+      // playback got (Codex-bvctn). Correlated on `content.id`, which every
+      // arm joins, so it holds in each arm's rows and count alike.
+      conditions.push(sql`NOT EXISTS (
+        SELECT 1 FROM ${practiceCompletions}
+        WHERE ${practiceCompletions.userId} = ${userId}
+          AND ${practiceCompletions.contentId} = ${content.id}
+      )`);
     } else if (input.filter === 'not_started') {
       const noProgress = or(
         isNull(videoPlayback.positionSeconds),
@@ -385,6 +402,8 @@ export async function listUserLibrary(
       completed: row.progressCompleted ?? false,
       percentComplete: dur > 0 ? Math.round((pos / dur) * 100) : 0,
       updatedAt: toIso(row.progressUpdatedAt),
+      // Set by `attachPracticeCompletions` once the page is final.
+      practiceCompletedAt: null,
     };
   };
 
@@ -1171,6 +1190,53 @@ export async function listUserLibrary(
     });
   };
 
+  // ── Step 5c: Practice completions for the FINAL page ─────────────
+  //
+  // When this person marked each practice done (Codex-bvctn), one
+  // `IN (page ids)` lookup for the page, as provenance above. Only rows with
+  // progress carry the field. Sets it on each item's own `progress` object,
+  // which provenance's `{ ...item }` copy shares, so the two run in parallel.
+  const attachPracticeCompletions = async (
+    pageItems: UserLibraryItem[]
+  ): Promise<void> => {
+    const withProgress = pageItems.filter((i) => i.progress);
+    if (withProgress.length === 0) return;
+
+    const rows = await db
+      .select({
+        contentId: practiceCompletions.contentId,
+        completedAt: practiceCompletions.completedAt,
+      })
+      .from(practiceCompletions)
+      .where(
+        and(
+          eq(practiceCompletions.userId, userId),
+          inArray(
+            practiceCompletions.contentId,
+            withProgress.map((i) => i.content.id)
+          )
+        )
+      );
+
+    const completedAt = new Map(
+      rows.map((row) => [row.contentId, row.completedAt.toISOString()])
+    );
+    for (const { content: item, progress } of withProgress) {
+      if (progress)
+        progress.practiceCompletedAt = completedAt.get(item.id) ?? null;
+    }
+  };
+
+  const finishPage = async (
+    pageItems: UserLibraryItem[]
+  ): Promise<UserLibraryItem[]> => {
+    const [items] = await Promise.all([
+      attachJourneyProvenance(pageItems),
+      attachPracticeCompletions(pageItems),
+    ]);
+    return items;
+  };
+
   // ── Step 6: Merge, sort, and paginate ─────────────────────────────
   // Source priority (first-match-wins on overlap):
   //   purchased > membership > subscription > free > followers
@@ -1207,7 +1273,7 @@ export async function listUserLibrary(
               : followersResult
       : (activeSources[0] ?? purchaseResult);
     return {
-      items: await attachJourneyProvenance(result.items),
+      items: await finishPage(result.items),
       pagination: {
         page: input.page,
         limit: input.limit,
@@ -1250,9 +1316,7 @@ export async function listUserLibrary(
   }
 
   // Trim to page size (each source may have returned up to limit items)
-  const items = await attachJourneyProvenance(
-    dedupedItems.slice(0, input.limit)
-  );
+  const items = await finishPage(dedupedItems.slice(0, input.limit));
 
   return {
     items,
