@@ -4,6 +4,7 @@ import {
   HomeIcon,
   LibraryIcon,
   LifeBuoyIcon,
+  RouteIcon,
   SearchIcon,
   TagIcon,
   UsersIcon,
@@ -19,4 +20,5 @@ export const RAIL_ICON_MAP: Record<RailIcon, Component> = {
   search: SearchIcon,
   users: UsersIcon,
   'life-buoy': LifeBuoyIcon,
+  route: RouteIcon,
 };

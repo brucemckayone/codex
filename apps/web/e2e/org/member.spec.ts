@@ -1,5 +1,7 @@
-import { expect } from '@playwright/test';
+import { type BrowserContext, expect, type Page } from '@playwright/test';
 import { test } from '../fixtures/auth';
+import { aliasSessionCookies } from '../helpers/auth-cookies';
+import { orgUrl } from '../helpers/origin';
 
 /**
  * Organization Member E2E Tests
@@ -225,5 +227,156 @@ test.describe
 
       // First member should be owner
       expect(memberContexts[0].orgRole).toBe('owner');
+    });
+  });
+
+/**
+ * The app's frame for people inside (Org Home epic 4, Codex-4mxee.4). A member
+ * is inside; a visitor (signed out) keeps today's shell until the Front
+ * (epic 12). Each case waits for the frame's client-only `data-ready` mark
+ * before pressing anything: visible is not hydrated.
+ */
+async function signIn(context: BrowserContext, cookie: string) {
+  const pairs = cookie
+    .split('; ')
+    .map((part) => {
+      const at = part.indexOf('=');
+      return { name: part.slice(0, at), value: part.slice(at + 1) };
+    })
+    .filter((c) => c.name && c.value);
+  await context.addCookies(aliasSessionCookies(pairs));
+}
+
+const insideSidebar = (page: Page) =>
+  page.locator('nav.sidebar-rail[data-inside][data-ready]');
+
+test.describe
+  .serial('The frame: the desktop sidebar (Codex-4mxee.4.2)', () => {
+    test.use({ viewport: { width: 1440, height: 900 } });
+
+    test('a member gets the sidebar: For you, Browse, Portals, Your library, and Search everything', async ({
+      page,
+      baseURL,
+      createOrgMember,
+    }) => {
+      const stamp = Date.now();
+      const member = await createOrgMember({
+        email: `frame-member-${stamp}@test.com`,
+        password: 'Test123!@#',
+        orgRole: 'member',
+        orgName: `Frame Org ${stamp}`,
+        orgSlug: `frame-org-${stamp}`,
+      });
+      await signIn(page.context(), member.cookie);
+      await page.goto(
+        orgUrl(baseURL ?? '', member.organization.slug, '/explore')
+      );
+
+      const nav = insideSidebar(page);
+      await expect(nav).toBeVisible();
+      for (const place of ['For you', 'Browse', 'Portals', 'Your library']) {
+        await expect(nav.getByRole('link', { name: place })).toBeVisible();
+      }
+      await expect(nav.getByRole('link', { name: 'Browse' })).toHaveAttribute(
+        'aria-current',
+        'page'
+      );
+      await expect(
+        nav.getByRole('button', { name: 'Search everything' })
+      ).toBeVisible();
+      // Open at 1440 (240px), and the page column beside it.
+      const width = await nav.evaluate((el) =>
+        Math.round(el.getBoundingClientRect().width)
+      );
+      expect(width).toBeGreaterThanOrEqual(230);
+      await expect(nav.getByRole('heading', { name: 'History' })).toBeVisible();
+    });
+
+    test('the sidebar folds to icons and remembers it across a reload', async ({
+      page,
+      baseURL,
+      createOrgMember,
+    }) => {
+      const stamp = Date.now();
+      const member = await createOrgMember({
+        email: `frame-fold-${stamp}@test.com`,
+        password: 'Test123!@#',
+        orgRole: 'member',
+        orgName: `Fold Org ${stamp}`,
+        orgSlug: `fold-org-${stamp}`,
+      });
+      await signIn(page.context(), member.cookie);
+      await page.goto(orgUrl(baseURL ?? '', member.organization.slug, '/'));
+
+      const nav = insideSidebar(page);
+      await expect(nav).toBeVisible();
+      await page.mouse.move(1300, 450); // a pointer resting elsewhere
+      await nav.getByRole('button', { name: 'Fold the sidebar' }).click();
+      const railWidth = () =>
+        nav.evaluate((el) => Math.round(el.getBoundingClientRect().width));
+      await expect.poll(railWidth, { timeout: 3000 }).toBe(64);
+
+      await page.reload();
+      await expect(insideSidebar(page)).toBeVisible();
+      // The first HTML already has it folded: the server read its cookie.
+      expect(await railWidth()).toBe(64);
+    });
+
+    test('folded from 1024 to 1280, it opens over the page under a resting pointer', async ({
+      page,
+      baseURL,
+      createOrgMember,
+    }) => {
+      await page.setViewportSize({ width: 1024, height: 800 });
+      const stamp = Date.now();
+      const member = await createOrgMember({
+        email: `frame-peek-${stamp}@test.com`,
+        password: 'Test123!@#',
+        orgRole: 'member',
+        orgName: `Peek Org ${stamp}`,
+        orgSlug: `peek-org-${stamp}`,
+      });
+      await signIn(page.context(), member.cookie);
+      await page.goto(orgUrl(baseURL ?? '', member.organization.slug, '/'));
+
+      const nav = insideSidebar(page);
+      await expect(nav).toBeVisible();
+      const railWidth = () =>
+        nav.evaluate((el) => Math.round(el.getBoundingClientRect().width));
+      await page.mouse.move(900, 400);
+      expect(await railWidth()).toBe(64);
+      await page.mouse.move(32, 400);
+      await expect
+        .poll(railWidth, { timeout: 3000 })
+        .toBeGreaterThanOrEqual(230);
+      // Open over the page: the page column did not move.
+      const mainLeft = await page
+        .locator('#main-content')
+        .evaluate((el) => Math.round(el.getBoundingClientRect().left));
+      expect(mainLeft).toBe(64);
+    });
+
+    test("a visitor keeps today's rail", async ({
+      page,
+      baseURL,
+      createOrgMember,
+    }) => {
+      const stamp = Date.now();
+      const owner = await createOrgMember({
+        email: `frame-owner-${stamp}@test.com`,
+        password: 'Test123!@#',
+        orgRole: 'owner',
+        orgName: `Visitor Org ${stamp}`,
+        orgSlug: `visitor-org-${stamp}`,
+      });
+      await page.goto(orgUrl(baseURL ?? '', owner.organization.slug, '/'));
+
+      const rail = page.getByRole('navigation', {
+        name: 'Organization navigation',
+      });
+      await expect(rail).toBeVisible();
+      await expect(rail).not.toHaveAttribute('data-inside', '');
+      await expect(rail.getByRole('link', { name: 'Explore' })).toBeVisible();
+      await expect(rail.getByRole('link', { name: 'For you' })).toHaveCount(0);
     });
   });

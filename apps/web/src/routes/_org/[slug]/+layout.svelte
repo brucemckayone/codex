@@ -19,6 +19,10 @@
   import { buildPlatformUrl } from '$lib/utils/subdomain';
   import type { LayoutData } from './$types';
   import { SidebarRail } from '$lib/components/layout/SidebarRail';
+  import {
+    rememberSidebarFold,
+    type SidebarFold,
+  } from '$lib/components/layout/SidebarRail/sidebar-fold';
   import { DockBannerHost } from '$lib/components/layout/DockBanner';
   import { MobileBottomNav, MobileBottomSheet } from '$lib/components/layout/MobileNav';
   import CommandPaletteSearch from '$lib/components/search/CommandPaletteSearch.svelte';
@@ -73,6 +77,21 @@
   const platformPrivacyUrl = $derived(buildPlatformUrl(page.url, '/privacy'));
   let searchOpen = $state(false);
   let moreOpen = $state(false);
+
+  // ── The frame (Org Home epic 4) ──────────────────────────────────
+  // Someone inside (following, bought or a member: `$lib/server/viewer-inside`)
+  // gets the app's frame: the sidebar's places and lists, the action bar, the
+  // dock's places. Everyone else keeps today's shell until the Front (epic 12).
+  // Never in the studio, which has its own.
+  const inside = $derived(data.inside && !isStudio);
+  // The sidebar's fold: what the server read from its cookie, until it is
+  // changed here (then this page's choice, remembered for the next).
+  let foldChosen = $state<SidebarFold | null>(null);
+  const sidebarFold = $derived(foldChosen ?? data.sidebarFold);
+  function changeSidebarFold(next: SidebarFold) {
+    foldChosen = next;
+    rememberSidebarFold(next);
+  }
 
   // ── Branding ─────────────────────────────────────────────────────
   // Raw inputs — the CSS file (org-brand.css) derives the full palette
@@ -529,6 +548,9 @@
   data-hero-hide-logo={heroHideFlags.logo ? '' : undefined}
   data-hero-hide-title={heroHideFlags.title ? '' : undefined}
   data-hero-shader-active={shaderActive ? '' : undefined}
+  data-frame={inside ? 'inside' : undefined}
+  data-sidebar-wide={sidebarFold.wide ? 'fold' : 'open'}
+  data-sidebar-narrow={sidebarFold.narrow ? 'fold' : 'open'}
   style:--brand-color={brandInputVars['--brand-color']}
   style:--brand-secondary={brandInputVars['--brand-secondary']}
   style:--brand-accent={brandInputVars['--brand-accent']}
@@ -560,7 +582,17 @@
   <ShaderHero class="shader-hero--fullpage" still={isStudio} tone publishFrames />
   <div class="shader-blur-overlay" class:shader-blur-overlay--landing={isLanding}></div>
   {#if !isStudio}
-    <SidebarRail variant="org" user={data.user} org={previewOrg} onSearchClick={() => { searchOpen = true; }} />
+    <SidebarRail
+      variant="org"
+      user={data.user}
+      org={previewOrg}
+      onSearchClick={() => { searchOpen = true; }}
+      {inside}
+      orgId={data.org.id}
+      portals={data.yourPortals}
+      fold={sidebarFold}
+      onFoldChange={changeSidebarFold}
+    />
   {/if}
 
   <main id="main-content" class="org-main" class:org-main--studio={isStudio} class:org-main--blendable={isLanding} class:org-main--landing={isLanding}>
@@ -660,6 +692,33 @@
 
   .org-main--studio {
     margin-left: 0;
+  }
+
+  /* THE FRAME'S SIDEBAR WIDTH (Codex-4mxee.4.2), for someone inside: open
+     (240px) from 1280, folded to icons (64px) below it, unless the sidebar
+     remembers otherwise for that band (its cookie, read on the server, so
+     this is right in the first HTML). The sidebar takes its width from here
+     and the page column beside it moves in step, on the settle spring. */
+  .org-layout[data-frame='inside'] {
+    --frame-sidebar: var(--app-sidebar-width-expanded);
+  }
+
+  @media (--breakpoint-md) and (--below-xl) {
+    .org-layout[data-frame='inside'][data-sidebar-narrow='fold'] {
+      --frame-sidebar: var(--app-sidebar-width);
+    }
+  }
+
+  @media (--breakpoint-xl) {
+    .org-layout[data-frame='inside'][data-sidebar-wide='fold'] {
+      --frame-sidebar: var(--app-sidebar-width);
+    }
+  }
+
+  .org-layout[data-frame='inside'] .org-main:not(.org-main--studio),
+  .org-layout[data-frame='inside'] .org-footer {
+    margin-left: var(--frame-sidebar);
+    transition: margin-left var(--duration-settle) var(--ease-settle);
   }
 
   /* Landing page: drop view-transition-name and the page background, so the
@@ -762,7 +821,9 @@
   }
 
   @media (--below-md) {
-    .org-footer {
+    .org-footer,
+    .org-layout[data-frame='inside'] .org-main:not(.org-main--studio),
+    .org-layout[data-frame='inside'] .org-footer {
       margin-left: 0;
     }
   }

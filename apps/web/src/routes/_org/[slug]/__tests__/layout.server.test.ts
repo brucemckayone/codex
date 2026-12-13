@@ -25,16 +25,38 @@ import { ApiError } from '$lib/api/errors';
 // `$lib/server/api` is mocked globally in src/tests/mocks.ts with an `org` that
 // only carries getPublicBranding; this file-level mock replaces it so the two
 // slug resolvers can be driven independently.
-const { getPublicInfoMock, getBySlugMock, tiersListMock } = vi.hoisted(() => ({
+const {
+  getPublicInfoMock,
+  getBySlugMock,
+  tiersListMock,
+  isFollowingMock,
+  getMyMembershipMock,
+  getUserLibraryMock,
+  listEnrolledCoursesMock,
+} = vi.hoisted(() => ({
   getPublicInfoMock: vi.fn(),
   getBySlugMock: vi.fn(),
   tiersListMock: vi.fn(),
+  // The frame's reads (Codex-4mxee.4.2): the inside gate and the sidebar's portals.
+  isFollowingMock: vi.fn(),
+  getMyMembershipMock: vi.fn(),
+  getUserLibraryMock: vi.fn(),
+  listEnrolledCoursesMock: vi.fn(),
 }));
 
 vi.mock('$lib/server/api', () => ({
   createServerApi: () => ({
-    org: { getPublicInfo: getPublicInfoMock, getBySlug: getBySlugMock },
+    org: {
+      getPublicInfo: getPublicInfoMock,
+      getBySlug: getBySlugMock,
+      isFollowing: isFollowingMock,
+      getMyMembership: getMyMembershipMock,
+    },
     tiers: { list: tiersListMock },
+    access: {
+      getUserLibrary: getUserLibraryMock,
+      listEnrolledCourses: listEnrolledCoursesMock,
+    },
   }),
 }));
 
@@ -148,6 +170,17 @@ beforeEach(async () => {
   const { _resetMissingOrgSlugCache } = await import('../+layout.server');
   _resetMissingOrgSlugCache();
   tiersListMock.mockResolvedValue([]);
+  isFollowingMock.mockResolvedValue({ following: false });
+  getMyMembershipMock.mockResolvedValue({
+    role: null,
+    status: null,
+    joinedAt: null,
+  });
+  getUserLibraryMock.mockResolvedValue({
+    items: [],
+    pagination: { page: 1, limit: 1, total: 0, totalPages: 0 },
+  });
+  listEnrolledCoursesMock.mockResolvedValue([]);
 });
 
 // ─── (a) 404 vs failure ─────────────────────────────────────────────────────
@@ -426,5 +459,75 @@ describe('org layout load — version read budget', () => {
     const result = await runLoad(baseInput({ kv: null }));
 
     await expect(result?.versions).resolves.toEqual({});
+  });
+});
+
+// ─── (e) the frame (Codex-4mxee.4.2) ──────────────────────────────────────
+describe('org layout load — the frame', () => {
+  it('someone signed out is not inside, and nothing is read for them', async () => {
+    getPublicInfoMock.mockResolvedValue(publicOrg());
+
+    const result = await runLoad(baseInput({ userId: null }));
+
+    expect(result.inside).toBe(false);
+    expect(isFollowingMock).not.toHaveBeenCalled();
+    expect(listEnrolledCoursesMock).not.toHaveBeenCalled();
+    await expect(result.yourPortals).resolves.toEqual([]);
+  });
+
+  it('a follower is inside, and the sidebar’s portals stream for them', async () => {
+    getPublicInfoMock.mockResolvedValue(publicOrg());
+    isFollowingMock.mockResolvedValue({ following: true });
+    listEnrolledCoursesMock.mockResolvedValue([
+      {
+        course: {
+          id: 'c1',
+          slug: 'descent',
+          title: 'Descent',
+          coverImageUrl: null,
+        },
+        progress: { percent: 40 },
+      },
+    ]);
+
+    const result = await runLoad(baseInput({ userId: 'user-9' }));
+
+    expect(result.inside).toBe(true);
+    expect(isFollowingMock).toHaveBeenCalledWith(ORG_ID);
+    await expect(result.yourPortals).resolves.toEqual([
+      {
+        id: 'c1',
+        slug: 'descent',
+        title: 'Descent',
+        coverImageUrl: null,
+        percent: 40,
+      },
+    ]);
+  });
+
+  it('a signed-in visitor is not inside, and no portals are read', async () => {
+    getPublicInfoMock.mockResolvedValue(publicOrg());
+
+    const result = await runLoad(baseInput({ userId: 'user-9' }));
+
+    expect(result.inside).toBe(false);
+    expect(listEnrolledCoursesMock).not.toHaveBeenCalled();
+  });
+
+  it('the sidebar’s fold is the remembered one, else the default', async () => {
+    getPublicInfoMock.mockResolvedValue(publicOrg());
+    const input = baseInput();
+    (input.cookies.get as ReturnType<typeof vi.fn>).mockReturnValue(
+      'wide:fold,narrow:open'
+    );
+
+    expect((await runLoad(input)).sidebarFold).toEqual({
+      wide: true,
+      narrow: false,
+    });
+    expect((await runLoad(baseInput())).sidebarFold).toEqual({
+      wide: false,
+      narrow: true,
+    });
   });
 });

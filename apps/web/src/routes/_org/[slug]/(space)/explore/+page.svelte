@@ -636,7 +636,9 @@
     anchors the heading outline.
   -->
   {#if showJourneysRail}
-    <section class="explore__journeys">
+    <!-- `#portals`: the frame's Portals place points here until it has a
+         page of its own (Codex-4mxee.4.2). -->
+    <section class="explore__journeys" id="portals">
       <div class="explore__journeys-head">
         <h2 class="explore__journeys-title">{m.explore_portals_title()}</h2>
         <span class="explore__journeys-count">{portalsCountLabel}</span>

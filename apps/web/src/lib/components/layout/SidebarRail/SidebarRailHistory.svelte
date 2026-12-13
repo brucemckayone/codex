@@ -1,0 +1,157 @@
+<!--
+  @component SidebarRailHistory
+
+  History, in the sidebar of someone inside (Codex-4mxee.4.2): what Continue
+  does not hold. What you finished at this org, newest first, five at most
+  (`selectSidebarHistory`), from the library this browser already keeps
+  (`libraryCollection`); no read of its own. "See all" goes to the library
+  until Your library has a History of its own (epic 7). Hidden while the
+  sidebar is folded to icons (SidebarRail's container query).
+-->
+<script lang="ts">
+  import { page } from '$app/state';
+  import { type LibraryItem, libraryCollection, useLiveQuery } from '$lib/collections';
+  import { buildContentUrl } from '$lib/utils/subdomain';
+  import * as m from '$paraglide/messages';
+  import { selectSidebarHistory } from './sidebar-lists';
+
+  interface Props {
+    orgId: string;
+  }
+
+  const { orgId }: Props = $props();
+
+  const libraryQuery = useLiveQuery(
+    (q) => q.from({ item: libraryCollection }),
+    undefined,
+    { ssrData: [] as LibraryItem[] }
+  );
+  const entries = $derived(
+    selectSidebarHistory((libraryQuery.data ?? []) as LibraryItem[], orgId)
+  );
+</script>
+
+<section class="rail-history" aria-labelledby="rail-history-head">
+  <h2 class="rail-history__head" id="rail-history-head">{m.frame_history()}</h2>
+  {#if entries.length === 0}
+    <p class="rail-history__empty">{m.frame_history_empty()}</p>
+  {:else}
+    <ol class="rail-history__list">
+      {#each entries as entry (entry.id)}
+        <li>
+          <a class="rail-history__row" href={buildContentUrl(page.url, entry)}>
+            {#if entry.thumbnailUrl}
+              <img class="rail-history__pic" src={entry.thumbnailUrl} alt="" loading="lazy" />
+            {:else}
+              <span class="rail-history__pic" aria-hidden="true"></span>
+            {/if}
+            <span class="rail-history__words">
+              <span class="rail-history__title">{entry.title}</span>
+              <span class="rail-history__line">{m.frame_history_finished()}</span>
+            </span>
+          </a>
+        </li>
+      {/each}
+    </ol>
+    <a class="rail-history__all" href="/library">{m.frame_history_see_all()}</a>
+  {/if}
+</section>
+
+<style>
+  .rail-history {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: var(--space-1);
+    min-block-size: 0;
+    margin: var(--space-2) var(--space-2) 0;
+  }
+
+  .rail-history__head {
+    margin: 0;
+    padding: var(--space-1) var(--space-2);
+    font-size: var(--text-xs);
+    font-weight: var(--font-medium);
+    color: var(--color-text-secondary);
+  }
+
+  /* A short window: History gives way and scrolls inside itself, so You and
+     the theme stay in view at the foot. */
+  .rail-history__list {
+    display: grid;
+    align-content: start;
+    gap: var(--space-0-5);
+    min-block-size: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+
+  .rail-history__row {
+    display: grid;
+    grid-template-columns: var(--space-8) minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-1);
+    border-radius: var(--radius-md);
+    color: var(--color-text);
+    text-decoration: none;
+    transition: var(--transition-colors);
+  }
+
+  .rail-history__row:hover {
+    background-color: color-mix(in oklch, var(--color-interactive) 12%, transparent);
+  }
+
+  .rail-history__row:focus-visible,
+  .rail-history__all:focus-visible {
+    outline: var(--border-width-thick) solid var(--color-focus);
+    outline-offset: calc(-1 * var(--border-width-thick));
+  }
+
+  .rail-history__pic {
+    display: block;
+    inline-size: var(--space-8);
+    block-size: var(--space-8);
+    max-inline-size: none;
+    border-radius: var(--radius-sm);
+    object-fit: cover;
+    background: var(--color-surface-secondary);
+  }
+
+  .rail-history__words {
+    display: grid;
+    min-inline-size: 0;
+    line-height: var(--leading-tight);
+  }
+
+  .rail-history__title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--text-sm);
+  }
+
+  .rail-history__line {
+    font-size: var(--text-xs);
+    color: var(--color-text-secondary);
+  }
+
+  .rail-history__empty {
+    margin: 0;
+    padding: var(--space-1) var(--space-2);
+    font-size: var(--text-sm);
+    color: var(--color-text-secondary);
+    white-space: normal;
+  }
+
+  .rail-history__all {
+    padding: var(--space-1) var(--space-2);
+    color: var(--color-link);
+    font-size: var(--text-sm);
+    font-weight: var(--font-medium);
+    text-decoration: none;
+  }
+</style>
