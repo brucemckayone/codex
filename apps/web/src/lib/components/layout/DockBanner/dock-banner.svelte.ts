@@ -116,3 +116,26 @@ export function claimDockBanner(): void {
 export function dockShowsBanner(): boolean {
   return docks > 0 && !desktop.current;
 }
+
+let bars = $state(0);
+
+/**
+ * The desktop's action bar (Codex-4mxee.4.3), the dock's sibling, claims the
+ * banner while it is mounted: from md up it shows it as its Now playing (the
+ * audio player's offer wins by priority) and DockBannerHost stands down.
+ */
+export function claimBarBanner(): void {
+  $effect(() => {
+    untrack(() => {
+      bars += 1;
+    });
+    return () => {
+      bars -= 1;
+    };
+  });
+}
+
+/** Whether the action bar is showing the banner, so the host must not. */
+export function barShowsBanner(): boolean {
+  return bars > 0 && desktop.current;
+}

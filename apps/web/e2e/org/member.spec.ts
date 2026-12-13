@@ -380,3 +380,100 @@ test.describe
       await expect(rail.getByRole('link', { name: 'For you' })).toHaveCount(0);
     });
   });
+
+test.describe
+  .serial('The frame: the desktop action bar (Codex-4mxee.4.3)', () => {
+    test.use({ viewport: { width: 1440, height: 900 } });
+
+    test('a member’s bar holds Watch, Listen and Read and Search; the kind you are on is marked', async ({
+      page,
+      baseURL,
+      createOrgMember,
+    }) => {
+      const stamp = Date.now();
+      const member = await createOrgMember({
+        email: `frame-bar-${stamp}@test.com`,
+        password: 'Test123!@#',
+        orgRole: 'member',
+        orgName: `Bar Org ${stamp}`,
+        orgSlug: `bar-org-${stamp}`,
+      });
+      await signIn(page.context(), member.cookie);
+      await page.goto(
+        orgUrl(baseURL ?? '', member.organization.slug, '/explore')
+      );
+
+      const bar = page.locator('.action-bar[data-ready]');
+      await expect(bar).toBeVisible();
+      const kinds = bar.getByRole('navigation', {
+        name: 'Watch, Listen or Read',
+      });
+      for (const kind of ['Watch', 'Listen', 'Read']) {
+        await expect(kinds.getByRole('link', { name: kind })).toBeVisible();
+      }
+      await expect(
+        bar.getByRole('button', { name: 'Search everything' })
+      ).toBeVisible();
+
+      await kinds.getByRole('link', { name: 'Listen' }).click();
+      await expect(page).toHaveURL(/\/explore\?type=audio$/);
+      await expect(kinds.getByRole('link', { name: 'Listen' })).toHaveAttribute(
+        'aria-current',
+        'page'
+      );
+      // A second press goes back to everything.
+      await kinds.getByRole('link', { name: 'Listen' }).click();
+      await expect(page).toHaveURL(/\/explore$/);
+
+      // Search beside the bar opens the search.
+      await bar.getByRole('button', { name: 'Search everything' }).click();
+      await expect(page.getByRole('dialog')).toBeVisible();
+    });
+
+    test('the bar sits at the foot of the main panel, beside the sidebar', async ({
+      page,
+      baseURL,
+      createOrgMember,
+    }) => {
+      const stamp = Date.now();
+      const member = await createOrgMember({
+        email: `frame-foot-${stamp}@test.com`,
+        password: 'Test123!@#',
+        orgRole: 'member',
+        orgName: `Foot Org ${stamp}`,
+        orgSlug: `foot-org-${stamp}`,
+      });
+      await signIn(page.context(), member.cookie);
+      await page.goto(orgUrl(baseURL ?? '', member.organization.slug, '/'));
+
+      const bar = page.locator('.action-bar[data-ready]');
+      await expect(bar).toBeVisible();
+      const box = await bar.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return { left: Math.round(r.left), bottom: Math.round(r.bottom) };
+      });
+      // Beside the open sidebar (240px at 1440), at the foot of the window.
+      expect(box.left).toBeGreaterThanOrEqual(230);
+      expect(900 - box.bottom).toBeLessThanOrEqual(32);
+    });
+
+    test('a visitor has no action bar', async ({
+      page,
+      baseURL,
+      createOrgMember,
+    }) => {
+      const stamp = Date.now();
+      const owner = await createOrgMember({
+        email: `frame-nobar-${stamp}@test.com`,
+        password: 'Test123!@#',
+        orgRole: 'owner',
+        orgName: `No Bar Org ${stamp}`,
+        orgSlug: `no-bar-org-${stamp}`,
+      });
+      await page.goto(orgUrl(baseURL ?? '', owner.organization.slug, '/'));
+      await expect(
+        page.getByRole('navigation', { name: 'Organization navigation' })
+      ).toBeVisible();
+      await expect(page.locator('.action-bar')).toHaveCount(0);
+    });
+  });

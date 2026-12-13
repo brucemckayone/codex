@@ -23,6 +23,7 @@
     rememberSidebarFold,
     type SidebarFold,
   } from '$lib/components/layout/SidebarRail/sidebar-fold';
+  import { ActionBar } from '$lib/components/layout/ActionBar';
   import { DockBannerHost } from '$lib/components/layout/DockBanner';
   import { MobileBottomNav, MobileBottomSheet } from '$lib/components/layout/MobileNav';
   import CommandPaletteSearch from '$lib/components/search/CommandPaletteSearch.svelte';
@@ -616,6 +617,12 @@
     </footer>
   {/if}
 
+  {#if inside}
+    <!-- The desktop's action bar, at the foot of the main panel (md up):
+         the place's tools, Now playing, Search. -->
+    <ActionBar onSearchClick={() => { searchOpen = true; }} />
+  {/if}
+
   {#if !isStudio}
     <MobileBottomNav
       variant="org"
@@ -719,6 +726,17 @@
   .org-layout[data-frame='inside'] .org-footer {
     margin-left: var(--frame-sidebar);
     transition: margin-left var(--duration-settle) var(--ease-settle);
+  }
+
+  /* Room under the page for the action bar (md up; below md the dock's
+     clearance below applies): one hand's place, its rim and its gap off the
+     bottom. (No `html:has()` scroll padding: a `:has()` on the root re-matches
+     the whole page on every change under it, the cost this layout's
+     atmosphere rules already avoid.) */
+  @media (--breakpoint-md) {
+    .org-layout[data-frame='inside'] .org-main:not(.org-main--studio) {
+      padding-bottom: calc(var(--tap-target-min) + var(--space-12));
+    }
   }
 
   /* Landing page: drop view-transition-name and the page background, so the

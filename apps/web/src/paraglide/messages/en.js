@@ -19675,62 +19675,6 @@ export const frame_search_everything = () => `Search everything`
 
 
 /**
- * @param {{ scope: NonNullable<unknown> }} params
- * @returns {string}
- */
-/* @__NO_SIDE_EFFECTS__ */
-export const frame_search_here = (params) => `Search ${params.scope}`
-
-
-/**
- * 
- * @returns {string}
- */
-/* @__NO_SIDE_EFFECTS__ */
-export const frame_scope_everything = () => `everything`
-
-
-/**
- * 
- * @returns {string}
- */
-/* @__NO_SIDE_EFFECTS__ */
-export const frame_scope_videos = () => `videos`
-
-
-/**
- * 
- * @returns {string}
- */
-/* @__NO_SIDE_EFFECTS__ */
-export const frame_scope_recordings = () => `recordings`
-
-
-/**
- * 
- * @returns {string}
- */
-/* @__NO_SIDE_EFFECTS__ */
-export const frame_scope_articles = () => `articles`
-
-
-/**
- * 
- * @returns {string}
- */
-/* @__NO_SIDE_EFFECTS__ */
-export const frame_scope_portals = () => `portals`
-
-
-/**
- * 
- * @returns {string}
- */
-/* @__NO_SIDE_EFFECTS__ */
-export const frame_scope_library = () => `your library`
-
-
-/**
  * 
  * @returns {string}
  */
@@ -19824,6 +19768,14 @@ export const frame_action_bar = (params) => `Action bar, ${params.place}`
  */
 /* @__NO_SIDE_EFFECTS__ */
 export const frame_kinds = () => `Watch, Listen or Read`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const frame_this_page = () => `this page`
 
 
 /**

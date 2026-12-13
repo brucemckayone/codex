@@ -10,9 +10,17 @@
 -->
 <script lang="ts">
   import DockBanner from './DockBanner.svelte';
-  import { currentDockBanner, dockShowsBanner } from './dock-banner.svelte';
+  import {
+    barShowsBanner,
+    currentDockBanner,
+    dockShowsBanner,
+  } from './dock-banner.svelte';
 
-  const banner = $derived(dockShowsBanner() ? null : currentDockBanner());
+  // The phone's dock or the desktop's action bar (for someone inside) shows
+  // it where either is mounted; this host floats it everywhere else.
+  const banner = $derived(
+    dockShowsBanner() || barShowsBanner() ? null : currentDockBanner()
+  );
 </script>
 
 <!-- An each of one, never {#if banner} (the dock does the same). With async

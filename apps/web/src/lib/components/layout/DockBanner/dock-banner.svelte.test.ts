@@ -47,6 +47,8 @@ import {
 import DockBanner from './DockBanner.svelte';
 import DockBannerHost from './DockBannerHost.svelte';
 import {
+  barShowsBanner,
+  claimBarBanner,
   claimDockBanner,
   currentDockBanner,
   type DockBannerOffer,
@@ -132,6 +134,17 @@ describe('the banner slot', () => {
     expect(dockShowsBanner()).toBe(true);
     release();
     expect(dockShowsBanner()).toBe(false);
+  });
+
+  // The desktop's action bar (Codex-4mxee.4.3): it holds the banner from md
+  // up, as the dock does below it, so Now playing sits in the bar.
+  test('a mounted action bar claims the slot from md up, and releases it', () => {
+    const release = inComponent(() => claimBarBanner());
+    expect(barShowsBanner()).toBe(false);
+    viewport.desktop(true);
+    expect(barShowsBanner()).toBe(true);
+    release();
+    expect(barShowsBanner()).toBe(false);
   });
 
   test('from md up the dock is hidden, so it never shows the banner', () => {
@@ -251,5 +264,14 @@ describe('DockBannerHost', () => {
     viewport.desktop(true);
     flushSync();
     expect(hosted()).not.toBeNull();
+  });
+
+  test('draws nothing where the action bar shows the banner', () => {
+    component = mount(DockBannerHost, { target: document.body });
+    inComponent(() => offerDockBanner(() => make('subscribe', 10)));
+    inComponent(() => claimBarBanner());
+    viewport.desktop(true);
+    flushSync();
+    expect(document.querySelector('.banner-host')).toBeNull();
   });
 });
