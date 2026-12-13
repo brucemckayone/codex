@@ -4415,6 +4415,22 @@ export const card_cta_view_portal = () => `Look inside`
  * @returns {string}
  */
 /* @__NO_SIDE_EFFECTS__ */
+export const card_access_followers = () => `Free for followers`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const card_access_included = () => `Included with membership`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
 export const card_cta_view_profile = () => `View profile`
 
 
@@ -37995,6 +38011,14 @@ export const for_you_half_yours = () => `For me`
 
 
 /**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_jumps_label = () => `On this page`
+
+
+/**
  * @param {{ org: NonNullable<unknown> }} params
  * @returns {string}
  */
@@ -38968,6 +38992,14 @@ export const topic_nothing_yet = () => `Nothing in it yet.`
  */
 /* @__NO_SIDE_EFFECTS__ */
 export const topic_go_deeper = () => `Go deeper`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const topic_portal_for = () => `The portal for this topic`
 
 
 /**

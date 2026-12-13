@@ -1,8 +1,9 @@
 // @vitest-environment node
 /**
  * The action bar's tools (Codex-4mxee.4.3, and 6.1): Watch, Listen and Read
- * on the places that browse (For you, Browse and the kinds' own views), the
- * current one marked; for someone inside each leads to its own view.
+ * on the places that browse (Browse and the kinds' own views), the current
+ * one marked; for someone inside each leads to its own view. For you holds
+ * its own halves instead (prototype H, kit/side.js `toolsHtml`).
  */
 import { describe, expect, it } from 'vitest';
 import {
@@ -19,8 +20,8 @@ describe('the action bar’s kinds', () => {
     expect(FRAME_KINDS).toEqual(['video', 'audio', 'written']);
   });
 
-  it('show on For you, Browse and the kinds’ own views, not on the other places', () => {
-    expect(barShowsKinds('/')).toBe(true);
+  it('show on Browse and the kinds’ own views, not on For you or the other places', () => {
+    expect(barShowsKinds('/')).toBe(false);
     expect(barShowsKinds('/explore')).toBe(true);
     expect(barShowsKinds('/watch')).toBe(true);
     expect(barShowsKinds('/listen')).toBe(true);

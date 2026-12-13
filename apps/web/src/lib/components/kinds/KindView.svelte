@@ -25,6 +25,7 @@
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { tick } from 'svelte';
+  import { claimBarTools } from '$lib/components/layout/ActionBar/bar-tools.svelte';
   import { SlidersIcon } from '$lib/components/ui/Icon';
   import {
     FILTER_DEFAULTS,
@@ -54,6 +55,7 @@
   import KindFilterGroups from './KindFilterGroups.svelte';
   import KindFilterSheet from './KindFilterSheet.svelte';
   import KindShelf from './KindShelf.svelte';
+  import KindTopicSheet from './KindTopicSheet.svelte';
   import PieceCard from './PieceCard.svelte';
 
   interface Props {
@@ -119,7 +121,48 @@
   });
 
   let sheetOpen = $state(false);
+  let topicSheetOpen = $state(false);
   const panelId = $props.id();
+
+  const pickedName = $derived(
+    pickedTopic ? (counts.find((c) => c.topic.slug === pickedTopic)?.topic.name ?? null) : null
+  );
+
+  // THE BAR (prototype H, kit/side.js `toolsHtml`): from 1024 to 1279, where
+  // the side panel is not, Topic and Filters ride in the action bar beside
+  // Watch, Listen and Read, in place of the pinned row; from 1280 the panel
+  // holds them and the bar centres beside it.
+  claimBarTools(() => ({
+    label: m.kind_panel_label(),
+    jumps: [],
+    current: null,
+    searchLabel: null,
+    pane: tools,
+    actions: tools
+      ? [
+          ...(counts.length > 1
+            ? [
+                {
+                  id: 'topics',
+                  label: pickedName ?? m.kind_all_topics(),
+                  icon: 'topics' as const,
+                  open: topicSheetOpen,
+                  onclick: () => (topicSheetOpen = true),
+                },
+              ]
+            : []),
+          {
+            id: 'filters',
+            label: m.kind_filters(),
+            ariaLabel: on ? m.kind_filters_on({ count: String(on) }) : m.kind_filters(),
+            icon: 'filters' as const,
+            count: on,
+            open: sheetOpen,
+            onclick: () => (sheetOpen = true),
+          },
+        ]
+      : [],
+  }));
 
   /** Reduce Motion: every scroll is instant. */
   const instant = () =>
@@ -259,7 +302,7 @@
         onclick={() => (sheetOpen = true)}
       >
         <SlidersIcon size={16} />
-        <span>{m.kind_filters()}</span>
+        <span class="kv-chip__words">{m.kind_filters()}</span>
         {#if on}<b class="kv-badge">{on}</b>{/if}
       </button>
       <div class="kv-row__chips" role="group" aria-label={m.kind_topics()} bind:this={row}>
@@ -447,6 +490,14 @@
 </div>
 
 {#if tools}
+  <KindTopicSheet
+    open={topicSheetOpen}
+    onOpenChange={(next) => (topicSheetOpen = next)}
+    {counts}
+    all={refined.length}
+    picked={pickedTopic}
+    onpick={(slug) => pickTopic(slug)}
+  />
   <KindFilterSheet
     open={sheetOpen}
     onOpenChange={(next) => (sheetOpen = next)}
@@ -461,32 +512,57 @@
 <style>
   /* The frame's page column, as For you and Explore draw it. */
   .kv {
+    --_top: var(--space-8);
+    --_gutter: var(--space-8);
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-6);
     inline-size: 100%;
     max-inline-size: var(--container-max);
     min-inline-size: 0;
     margin-inline: auto;
-    padding: var(--space-8) var(--space-8) var(--space-16);
+    padding: var(--_top) var(--_gutter) var(--space-16);
   }
 
   @media (--below-md) {
     .kv {
-      padding: var(--space-6) var(--space-4) var(--space-12);
+      --_top: var(--space-6);
+      --_gutter: var(--space-4);
+      padding-block-end: var(--space-12);
     }
   }
 
+  /* The kind and how many, on one line (prototype H: "Watch 10 videos."). */
   .kv-head {
-    display: grid;
-    gap: var(--space-1);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-1) var(--space-3);
   }
 
   .kv-title {
     margin: 0;
     color: var(--color-heading);
     font-family: var(--font-heading);
-    font-size: var(--text-4xl);
+    font-size: var(--text-2xl);
     line-height: var(--leading-tight);
+  }
+
+  .kv-head .kv-line {
+    font-size: var(--text-sm);
+  }
+
+  /* On the phone's frame the dock's kinds name the view: the page opens on
+     its pinned row (prototype H). The heading stays for a screen reader. */
+  @media (--below-lg) {
+    .kv-head {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
   }
 
   .kv-title:focus,
@@ -499,7 +575,7 @@
     color: var(--color-text-secondary);
   }
 
-  /* ── The pinned row (under 1280) ─────────────────────────────────── */
+  /* ── The pinned row (the phone's frame, under 1024) ──────────────── */
   .kv-row {
     /* The ink's opposite lightness mixed into the ground (TopicBar's glass):
        a surface on the far side of the ink, at any brand lightness. */
@@ -544,6 +620,38 @@
 
   .kv-row__chips::-webkit-scrollbar {
     display: none;
+  }
+
+  /* Under the phone's top bar, edge to edge behind a hairline, in the top
+     bar's glass (prototype H, kit/topics.css `.tp-sbar`). */
+  @media (--below-lg) {
+    .kv-row {
+      inset-block-start: var(--frame-top-h, 0px);
+      margin-inline: calc(-1 * var(--_gutter));
+      margin-block-start: calc(-1 * var(--_top));
+      padding: var(--space-2) var(--_gutter);
+      border: 0;
+      border-block-end: var(--border-width) var(--border-style) var(--color-border);
+      border-radius: 0;
+      background: color-mix(in oklab, var(--color-background) 84%, transparent);
+      box-shadow: none;
+    }
+  }
+
+  /* A phone: Filters is its icon alone (its name stays for a screen reader). */
+  @media (--below-sm) {
+    .kv-chip--filters {
+      padding-inline: var(--space-2);
+    }
+
+    .kv-chip__words {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
   }
 
   .kv-row__gap {
@@ -639,8 +747,11 @@
     align-items: start;
   }
 
+  /* One column that never grows past the page: a shelf's own min-content
+     (its whole row of cards) would otherwise widen an auto track. */
   .kv-main {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-10);
     min-inline-size: 0;
   }
@@ -649,27 +760,55 @@
     display: none;
   }
 
-  @media (--breakpoint-xl) {
+  /* From 1024 the action bar holds Topic and Filters (to 1279), then the
+     side panel (prototype H, the owner's pick for 1024 to 1279). */
+  @media (--breakpoint-lg) {
     .kv[data-tools] .kv-row {
       display: none;
     }
+  }
+
+  /* THE SIDE PANEL, from 1280: a full-height column against the page's
+     right edge, behind a rule, on the page's surface (prototype H,
+     kit/app.css `.ap-pane`). It spans the view's rows and sticks at the
+     top, so it runs from the top of the window as you scroll. */
+  @media (--breakpoint-xl) {
+    .kv[data-tools] {
+      grid-template-columns: minmax(0, 1fr) var(--container-drawer);
+      column-gap: var(--space-8);
+      max-inline-size: none;
+      padding-inline-end: 0;
+    }
 
     .kv[data-tools] .kv-body {
-      grid-template-columns: minmax(0, 1fr) calc(var(--space-48) + var(--space-24));
+      display: contents;
+    }
+
+    .kv[data-tools] .kv-main {
+      grid-column: 1;
     }
 
     .kv-panel {
+      grid-column: 2;
+      grid-row: 1 / span 2;
+      align-self: start;
       position: sticky;
-      inset-block-start: var(--space-6);
+      inset-block-start: 0;
       display: flex;
       flex-direction: column;
-      gap: var(--space-6);
-      max-block-size: calc(100dvh - var(--space-32));
+      gap: var(--space-4);
+      block-size: 100dvh;
+      margin-block-start: calc(-1 * var(--_top));
       overflow-y: auto;
       overscroll-behavior: contain;
-      padding: var(--space-5) var(--space-4);
-      border-radius: var(--radius-lg);
-      background: var(--color-surface-secondary);
+      padding: var(--space-4) var(--space-3) var(--space-16);
+      border-inline-start: var(--border-width) var(--border-style) var(--color-border);
+      background: var(--color-surface);
+    }
+
+    .kv-panel .kv-part + .kv-part {
+      padding-block-start: var(--space-4);
+      border-block-start: var(--border-width) var(--border-style) var(--color-border);
     }
   }
 
@@ -687,6 +826,7 @@
 
   .kv-part__h {
     margin: 0;
+    color: var(--color-text);
     font-family: var(--font-heading);
     font-size: var(--text-lg);
     line-height: var(--leading-tight);
@@ -721,7 +861,7 @@
     align-items: center;
     gap: var(--space-2);
     inline-size: 100%;
-    min-block-size: var(--space-11);
+    min-block-size: var(--space-10);
     padding-inline: var(--space-2);
     border: 0;
     border-radius: var(--radius-md);
@@ -734,12 +874,18 @@
   }
 
   .kv-topic-item:hover:not(:disabled) {
-    background: var(--color-surface);
+    background: var(--color-surface-secondary);
   }
 
+  /* The topic in view: the brand's tint and a bar at its edge. */
   .kv-topic-item[aria-current='true'] {
-    background: var(--color-surface);
-    font-weight: var(--font-semibold);
+    background: color-mix(in oklab, var(--color-interactive) calc(var(--opacity-10) * 100%), transparent);
+    box-shadow: inset var(--border-width-thick) 0 0 var(--color-interactive);
+    color: var(--color-link);
+  }
+
+  .kv-topic-item .kv-dot {
+    border-radius: var(--radius-sm);
   }
 
   .kv-topic-item:disabled {
@@ -758,6 +904,7 @@
   /* ── Grids, the pager, the empty and failed states ───────────────── */
   .kv-topic {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-3);
   }
 
@@ -802,6 +949,12 @@
     .kv-grid[data-cover='audio'] {
       grid-template-columns: repeat(5, minmax(0, 1fr));
     }
+  }
+
+  /* A recording's cover is square (prototype H, kit/blocks.css
+     `[data-cover='square']`): one kind to a grid, so one card size. */
+  .kv-grid[data-cover='audio'] :global(.sc) {
+    --card-cover-ratio: 1 / 1;
   }
 
   .kv-back {

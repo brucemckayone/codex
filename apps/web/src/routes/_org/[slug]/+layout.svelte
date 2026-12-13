@@ -33,6 +33,7 @@
   } from '$lib/components/layout/frame-steps';
   import { DockBannerHost } from '$lib/components/layout/DockBanner';
   import { MobileBottomNav, MobileBottomSheet } from '$lib/components/layout/MobileNav';
+  import { FrameTopBar } from '$lib/components/layout/FrameTopBar';
   import CommandPaletteSearch from '$lib/components/search/CommandPaletteSearch.svelte';
   import { ShaderHero } from '$lib/components/ui/ShaderHero';
   import { shaderLive } from '$lib/components/ui/ShaderHero/shader-live.svelte';
@@ -652,6 +653,11 @@
     />
   {/if}
 
+  {#if inside}
+    <!-- The phone's top bar (below lg): the org's name and You. -->
+    <FrameTopBar org={previewOrg} user={data.user} onYouClick={() => setShown('you', true)} />
+  {/if}
+
   <main id="main-content" class="org-main" class:org-main--studio={isStudio} class:org-main--blendable={isLanding} class:org-main--landing={isLanding}>
     <HealthBanner />
     {@render children()}
@@ -685,7 +691,6 @@
       onSearchClick={() => setShown('search', true)}
       onMoreClick={() => setShown('you', true)}
       {inside}
-      user={data.user}
     />
     <MobileBottomSheet
       bind:open={() => shown.you, (next) => setShown('you', next)}
@@ -779,18 +784,25 @@
      1024 someone inside has the phone's dock instead (the owner, 2026-12-13;
      prototype H's 64rem), so the frame switches at lg, not md. */
   .org-layout[data-frame='inside'] {
+    /* The phone's top bar (FrameTopBar), below lg; a page's own pinned row
+       sits under it. */
+    --frame-top-h: calc(var(--space-12) + var(--space-2));
     --frame-sidebar: var(--app-sidebar-width-expanded);
+    /* Folded, the rail takes the real app's density-1 64px as its floor
+       (prototype H, kit/side.css drail=bare): a density below 1 would
+       shrink it under its own 44px rows. */
+    --frame-sidebar-folded: max(4rem, var(--app-sidebar-width));
   }
 
   @media (--breakpoint-lg) and (--below-xl) {
     .org-layout[data-frame='inside'][data-sidebar-narrow='fold'] {
-      --frame-sidebar: var(--app-sidebar-width);
+      --frame-sidebar: var(--frame-sidebar-folded);
     }
   }
 
   @media (--breakpoint-xl) {
     .org-layout[data-frame='inside'][data-sidebar-wide='fold'] {
-      --frame-sidebar: var(--app-sidebar-width);
+      --frame-sidebar: var(--frame-sidebar-folded);
     }
   }
 
@@ -798,6 +810,14 @@
   .org-layout[data-frame='inside'] .org-footer {
     margin-left: var(--frame-sidebar);
     transition: margin-left var(--duration-settle) var(--ease-settle);
+  }
+
+  /* Inside, the page's ground is plain (prototype H): the org's shader is
+     for the windows that show it (the welcome's ink), not a wash behind
+     every page. It keeps drawing, for those windows. */
+  .org-layout[data-frame='inside'] .org-main:not(.org-main--studio),
+  .org-layout[data-frame='inside'] .org-footer {
+    background: var(--color-background);
   }
 
   /* Room under the page for the action bar (lg up; below lg the dock's
@@ -913,6 +933,12 @@
   @media (--below-md) {
     .org-footer {
       margin-left: 0;
+    }
+  }
+
+  @media (--breakpoint-lg) {
+    .org-layout[data-frame='inside'] {
+      --frame-top-h: 0px;
     }
   }
 

@@ -93,18 +93,39 @@ export function takesLabel(takes: Takes): string | null {
 }
 
 /**
+ * What an open piece IS, for its card's foot (prototype H, kit/card.js
+ * `foot`: "Free", "Free for followers", "Included with membership"): the
+ * card still says what it is when it takes nothing. Null where it takes
+ * something (the takes words say that) or was bought (the card says Bought).
+ */
+export function accessLineOf(
+  item: TakesItem,
+  access: ForYouAccess
+): string | null {
+  if (takesOf(item, access).kind !== 'open') return null;
+  const kind = deriveContentAccessKind(item);
+  if (kind === 'free') return m.content_price_free();
+  if (kind === 'followers') return m.card_access_followers();
+  return m.card_access_included();
+}
+
+/**
  * A piece card's props for what it takes. Bought goes through the card's own
- * badge (`purchased`: "Bought"); open says nothing; else the words. With the
- * access unread, nothing: a card never guesses.
+ * badge (`purchased`: "Bought"); open takes nothing and its foot says what it
+ * is (`accessLine`); else the words. With the access unread, nothing: a card
+ * never guesses.
  */
 export function cardTakes(
   item: TakesItem,
   read: ForYouRead<ForYouAccess>
-): { takes?: string | null; purchased?: boolean } {
+): { takes?: string | null; purchased?: boolean; accessLine?: string | null } {
   if (!read.ok) return { takes: null };
   const takes = takesOf(item, read.value);
   if (takes.kind === 'bought') return { purchased: true };
-  return { takes: takesLabel(takes) };
+  return {
+    takes: takesLabel(takes),
+    accessLine: accessLineOf(item, read.value),
+  };
 }
 
 /** A pick's words: a portal's or a piece's; nothing with the access unread. */

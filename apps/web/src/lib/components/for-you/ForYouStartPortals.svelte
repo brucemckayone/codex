@@ -41,7 +41,8 @@
           }
         : null
   );
-  const CARD = 'calc(var(--space-48) + var(--space-32))';
+  /** A share of the row, as Also in the library's (prototype H's kit/fy.css). */
+  const CARD = 'var(--fy-start-w)';
 </script>
 
 {#if shown.length > 0}
@@ -52,7 +53,7 @@
       items={shown}
       itemMinWidth={CARD}
       gap="var(--space-4)"
-      showArrows={shown.length > 3}
+      showArrows={shown.length > 1}
       ariaLabel={title}
     >
       {#snippet renderItem(portal)}
@@ -71,9 +72,23 @@
 
 <style>
   .fy-part {
+    --fy-start-w: 60%;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-4);
     min-inline-size: 0;
+  }
+
+  @media (--breakpoint-md) {
+    .fy-part {
+      --fy-start-w: calc((100% - 2 * var(--space-4)) / 3);
+    }
+  }
+
+  @media (--breakpoint-xl) {
+    .fy-part {
+      --fy-start-w: calc((100% - 3 * var(--space-4)) / 4);
+    }
   }
 
   .fy-part__line {

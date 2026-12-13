@@ -91,6 +91,19 @@ describe('contentToCard: price and access', () => {
     expect(open.price).toBeNull();
   });
 
+  // Prototype H, kit/card.js `foot`: an open card's foot says what it is.
+  test('an open card’s foot says what it is: the access line, never a badge', () => {
+    const open = contentToCard(
+      content({ takes: null, accessLine: 'Free for followers' })
+    );
+    expect(open.badge).toBeNull();
+    expect(open.price).toBe('Free for followers');
+    const taking = contentToCard(
+      content({ takes: 'Members', accessLine: null })
+    );
+    expect(taking.price).toBe('Members');
+  });
+
   test('bought: the badge says so and the foot drops the price', () => {
     const card = contentToCard(
       content({ price: { amount: 1000, currency: 'GBP' }, purchased: true })
@@ -291,6 +304,27 @@ describe('contentToCard: progress and resume', () => {
     );
     expect(card.progress?.label).toBe(status());
     expect(card.cta).toBe(cta());
+  });
+
+  // Prototype H's Continue card (kit/cont.js): the time left under the title.
+  test('a resume card says the time left, in its meta', () => {
+    const card = contentToCard(
+      content({
+        variant: 'resume',
+        progress: { positionSeconds: 120, durationSeconds: 720 },
+      })
+    );
+    expect(card.meta).toContainEqual({
+      key: 'position',
+      text: m.library_time_remaining({ time: '10m' }),
+    });
+    const done = contentToCard(
+      content({
+        variant: 'resume',
+        progress: { positionSeconds: 720, durationSeconds: 720 },
+      })
+    );
+    expect(done.meta?.some((item) => item.key === 'position')).toBe(false);
   });
 
   test('an article resume card reads from a percent', () => {

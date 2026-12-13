@@ -2,9 +2,12 @@
   @component ForYouLibrary
 
   Also in the library, on For you (Org Home epic 5, Codex-4mxee.5.3;
-  prototype H, kit/app.js `feed`, "Give a taste"): ONE row of small square
-  cards, four to a view on a desktop, of the org's newest that the page does
-  not already show (Continue, Start here, New since, Picked), eight at most.
+  prototype H, kit/app.js `feed`, "Give a taste"): ONE row of the org's own
+  tiles, a share of the row each (four across on a wide desktop, three on a
+  narrower one, one and the edge of the next on a phone; H's kit/fy.css),
+  each saying what it is, who made it, what it takes and its verb, of the
+  org's newest that the page does not already show (Continue, Start here,
+  New since, Picked), eight at most.
   "Browse" goes to the rest: the kind views (`/browse`, Codex-4mxee.6.1).
 
   Gone when there is nothing left to show.
@@ -37,7 +40,7 @@
 
   const headId = $props.id();
   const title = m.for_you_library_title();
-  const CARD = 'calc(var(--space-48) + var(--space-8))';
+  const CARD = 'var(--fy-lib-w)';
 </script>
 
 {#if pieces.length > 0}
@@ -51,20 +54,21 @@
       items={[...pieces]}
       itemMinWidth={CARD}
       gap="var(--space-4)"
-      showArrows={pieces.length > 4}
+      showArrows={pieces.length > 1}
       ariaLabel={title}
     >
       {#snippet renderItem(piece)}
         <ContentCard
           variant="grid"
           shape="1:1"
-          sizes={cappedSizes(82, '14rem')}
+          sizes={cappedSizes(82, '20rem')}
           chrome="transparent"
           id={piece.id}
           title={piece.title}
           thumbnail={getDisplayThumbnail(piece)}
           contentType={pieceKind(piece)}
           duration={piece.mediaItem?.durationSeconds ?? null}
+          creator={piece.creator?.name ? { displayName: piece.creator.name } : undefined}
           {...cardTakes(piece, access)}
           href={buildContentUrl(page.url, {
             slug: piece.slug,
@@ -79,8 +83,22 @@
 
 <style>
   .fy-part {
+    --fy-lib-w: 46%;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-4);
     min-inline-size: 0;
+  }
+
+  @media (--breakpoint-md) {
+    .fy-part {
+      --fy-lib-w: calc((100% - 2 * var(--space-4)) / 3);
+    }
+  }
+
+  @media (--breakpoint-xl) {
+    .fy-part {
+      --fy-lib-w: calc((100% - 3 * var(--space-4)) / 4);
+    }
   }
 </style>

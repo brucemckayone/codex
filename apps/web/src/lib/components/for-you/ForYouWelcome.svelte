@@ -148,6 +148,18 @@
     color-scheme: dark;
   }
 
+  /* On the phone's frame it runs edge to edge under the top bar (prototype
+     H, kit/phone.css): the page's gutter and top, read from For you. */
+  @media (--below-lg) {
+    .fy-wel {
+      margin-inline: calc(-1 * var(--fy-gutter, 0px));
+      margin-block-start: calc(-1 * var(--fy-top, 0px));
+      padding-inline: var(--fy-gutter, var(--space-4));
+      border-radius: 0;
+      box-shadow: none;
+    }
+  }
+
   .fy-wel__ground {
     position: absolute;
     inset: 0;

@@ -70,6 +70,11 @@ export interface ContentCardInput {
   accessStateActionHref?: string;
   /** What it takes, decided by the caller (ContentCard's `takes`). */
   takes?: string | null;
+  /**
+   * What an open piece is, for the foot where it takes nothing ("Free",
+   * "Free for followers", "Included with membership"; prototype H's card).
+   */
+  accessLine?: string | null;
 }
 
 /** A control the card draws above its one link (StyledCard's `accessAction`). */
@@ -268,11 +273,25 @@ export function contentToCard(input: ContentCardInput): CardModel {
       hybrid && input.tierName
         ? m.card_price_or_plan({ price: priceLabel, plan: input.tierName })
         : priceLabel;
+  } else if (!priceLabel && input.accessLine) {
+    price = input.accessLine;
   }
 
   const meta: CardMetaItem[] = [];
   if (contentType !== 'article' && input.duration && variant !== 'resume') {
     meta.push({ key: 'duration', text: formatDurationHuman(input.duration) });
+  }
+  // Continue's card says the time left under its title (prototype H,
+  // kit/cont.js); its resume line stays the foot's status.
+  if (variant === 'resume' && contentType !== 'article' && input.progress) {
+    const length = input.progress?.durationSeconds || input.duration || 0;
+    const left = length - (input.progress?.positionSeconds ?? 0);
+    if (length > 0 && left > 0 && !input.progress?.completed) {
+      meta.push({
+        key: 'position',
+        text: m.library_time_remaining({ time: formatDurationHuman(left) }),
+      });
+    }
   }
   const readTime =
     contentType === 'article' ? readTimeLabel(input.duration) : '';

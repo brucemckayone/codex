@@ -1,7 +1,7 @@
 /**
  * A page's own tools in the desktop's action bar (Codex-4mxee.6.2; prototype
- * H, kit/side.js `toolsHtml`): as For you's bar says where you are, a topic's
- * page puts its jumps there (the topic itself, its portals, its makers,
+ * H, kit/side.js `toolsHtml`): For you's halves (For me, From the org, and
+ * how many came in since your last visit); a topic's page puts its jumps there (the topic itself, its portals, its makers,
  * everything), the part you are in marked, and its search says "Search
  * <topic>". The page claims the tools while it is mounted; the bar draws
  * them.
@@ -17,12 +17,41 @@ export interface BarJump {
   label: string;
 }
 
+/**
+ * A button of the page's own that opens something over the page: the kind
+ * views' Topic and Filters (prototype H, kit/side.js `toolsHtml`), drawn in
+ * the bar below 1280, where the side panel is not.
+ */
+export interface BarAction {
+  id: string;
+  label: string;
+  /** The accessible name, where the words alone undersell it ("Filters, 2 on"). */
+  ariaLabel?: string;
+  icon: 'topics' | 'filters';
+  /** How many are on, drawn as a badge (Filters). */
+  count?: number;
+  open: boolean;
+  onclick: () => void;
+}
+
 export interface BarTools {
   /** The bar's name for them ("On this page"). */
   label: string;
   jumps: BarJump[];
   /** The jump you are at (a target), marked. */
   current: string | null;
+  /**
+   * A jump of its own after a rule, never marked: For you's "3 new", to
+   * what came in since your last visit (prototype H's `sd-tool`).
+   */
+  more?: BarJump | null;
+  /** Topic and Filters, below 1280 (where the side panel is not). */
+  actions?: BarAction[];
+  /**
+   * The page has a side panel at the window's right edge from 1280: the bar
+   * centres on what is left of the page beside it.
+   */
+  pane?: boolean;
   /** Search's name here ("Search Ritual"); null keeps "Search everything". */
   searchLabel: string | null;
 }

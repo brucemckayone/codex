@@ -432,6 +432,35 @@ test.describe
       await expect(page.getByRole('dialog')).toBeVisible();
     });
 
+    test('For you’s bar holds its halves, For me and From the org, not the kinds', async ({
+      page,
+      baseURL,
+      createOrgMember,
+    }) => {
+      const stamp = Date.now();
+      const member = await createOrgMember({
+        email: `frame-halves-${stamp}@test.com`,
+        password: 'Test123!@#',
+        orgRole: 'member',
+        orgName: `Halves Org ${stamp}`,
+        orgSlug: `halves-org-${stamp}`,
+      });
+      await signIn(page.context(), member.cookie);
+      await page.goto(orgUrl(baseURL ?? '', member.organization.slug, '/'));
+
+      const bar = page.locator('.action-bar[data-ready]');
+      const halves = bar.getByRole('navigation', { name: 'On this page' });
+      await expect(
+        halves.getByRole('button', { name: 'For me' })
+      ).toHaveAttribute('aria-current', 'location');
+      await expect(
+        halves.getByRole('button', { name: `From Halves Org ${stamp}` })
+      ).toBeVisible();
+      await expect(
+        bar.getByRole('navigation', { name: 'Watch, Listen or Read' })
+      ).toHaveCount(0);
+    });
+
     test('the bar sits at the foot of the main panel, beside the sidebar', async ({
       page,
       baseURL,
@@ -512,10 +541,15 @@ test.describe
       await expect(nav.getByRole('button', { name: 'Search' })).toBeVisible();
       await expect(nav.getByRole('button', { name: 'More' })).toHaveCount(0);
 
-      // Watch, Listen and Read in the slot, on For you.
+      // Watch, Listen and Read ride in the slot where you browse, not on
+      // For you (prototype H: For you's dock holds the places alone).
       const kinds = dock(page).getByRole('navigation', {
         name: 'Watch, Listen or Read',
       });
+      await expect(kinds).toHaveCount(0);
+      await page.goto(
+        orgUrl(baseURL ?? '', member.organization.slug, '/explore')
+      );
       await expect(kinds.getByRole('link', { name: 'Watch' })).toBeVisible();
     });
 
@@ -1119,9 +1153,12 @@ test.describe
       for (const shelf of await page
         .locator('[data-shelf]:not([data-shelf=""])')
         .all()) {
+        // The heading's "›" is drawn, not named.
         const name = (
           await shelf.getByRole('heading', { level: 2 }).innerText()
-        ).trim();
+        )
+          .replace('›', '')
+          .trim();
         const said = lead(await shelf.locator('.ks__count').innerText());
         const item = panel.getByRole('button', {
           name: new RegExp(`^${name}\\b`),
@@ -1199,6 +1236,30 @@ test.describe
       await expect(
         page.locator('[data-kind-view][data-mode="shelves"]')
       ).toBeVisible();
+    });
+
+    test('from 1024 to 1279 the bar holds Topic and Filters, in place of the pinned row', async ({
+      page,
+      baseURL,
+    }) => {
+      await page.setViewportSize({ width: 1100, height: 900 });
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', 'of-blood-and-bones', '/watch'));
+      const view = page.locator('[data-kind-view="watch"][data-ready]');
+      await expect(view).toBeVisible();
+      test.skip(
+        (await view.getAttribute('data-tools')) === null,
+        'under six videos: one grid'
+      );
+
+      await expect(page.locator('[data-kind-row]')).toBeHidden();
+      await expect(page.locator('[data-kind-panel]')).toBeHidden();
+      const bar = page.locator('.action-bar[data-ready]');
+      await bar.getByRole('button', { name: /^Filters/ }).click();
+      await expect(page.getByRole('dialog', { name: 'Filters' })).toBeVisible();
+      await page.keyboard.press('Escape');
+      await bar.getByRole('button', { name: 'All topics' }).click();
+      await expect(page.getByRole('dialog', { name: 'Topics' })).toBeVisible();
     });
 
     test('on a phone: one pinned row of Filters, Open to me and the topics; Open to me keeps what you can play', async ({
@@ -1315,6 +1376,31 @@ test.describe
       await expect(all.locator('[data-by-chip]')).toBeVisible();
       await all.locator('[data-by-chip]').click();
       await expect(page).not.toHaveURL(/[?&]by=/);
+    });
+
+    test('Everything is a grid of four from 1024 and a list of rows on a phone; Other topics are plates', async ({
+      page,
+      baseURL,
+    }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', BONES, '/topics/healing'));
+      const cards = page.locator('[data-part="all"] .te__grid .sc');
+      await expect(cards.first()).toBeVisible();
+      await expect(cards.first()).not.toHaveAttribute('data-layout', 'row');
+      const plates = page.locator(
+        '[data-part="others"] a.tpl-plate[data-topic-way]'
+      );
+      await expect(plates.first()).toHaveAttribute('href', /\/topics\//);
+
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect(cards.first()).toHaveAttribute('data-layout', 'row');
+      // The page never scrolls sideways on a phone.
+      expect(
+        await page.evaluate(
+          () => document.body.scrollWidth <= window.innerWidth
+        )
+      ).toBe(true);
     });
 
     test('an unknown topic is the app’s 404 page, not an empty page', async ({
@@ -1447,7 +1533,7 @@ test.describe
       await loginAsSeedViewer(page, { navigateTo: null });
       await page.goto(orgUrl(baseURL ?? '', BONES, '/topics/healing'));
       const other = page
-        .locator('[data-part="others"] a.fy-tp[data-topic-way]')
+        .locator('[data-part="others"] a.tpl-plate[data-topic-way]')
         .first();
       await other.scrollIntoViewIfNeeded();
       await recordMoves(page);

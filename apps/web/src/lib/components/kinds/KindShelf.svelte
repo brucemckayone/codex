@@ -40,12 +40,13 @@
     $props();
 
   const headId = $props.id();
-  /** Four films or articles to a view on a desktop, five recordings. */
-  const CARD: Record<PieceType, string> = {
-    video: 'calc(var(--space-48) + var(--space-16))',
-    audio: 'calc(var(--space-32) + var(--space-12))',
-    written: 'calc(var(--space-48) + var(--space-16))',
-  };
+  /**
+   * Four films or articles to a view on a desktop, five recordings, and no
+   * tile narrower than 15rem (prototype H, kit/kit.css round C1, the owner:
+   * cards "way too small"): a shelf scrolls, so a wider tile costs nothing,
+   * and it keeps its words. The arrows show only where the shelf can move.
+   * The widths are the style's (`--ks-card`), so no size reads as a `sizes`.
+   */
   const PER_VIEW: Record<PieceType, number> = { video: 4, audio: 5, written: 4 };
   const cards = $derived(shelfCards(pieces));
   const seeAll = $derived(pieces.length > PER_VIEW[type]);
@@ -53,7 +54,7 @@
   const initial = $derived((Array.from(name.trim())[0] ?? '').toUpperCase());
 </script>
 
-<section class="ks" id={anchor} data-shelf={topic?.slug ?? ''} aria-labelledby={headId}>
+<section class="ks" id={anchor} data-shelf={topic?.slug ?? ''} data-type={type} aria-labelledby={headId}>
   <header class="ks__head">
     {#if topic}
       <span class="ks__dot" aria-hidden="true">
@@ -67,7 +68,9 @@
     <div class="ks__words">
       <h2 class="ks__name" id={headId} tabindex="-1">
         {#if href}
-          <a class="ks__link" {href} data-topic-way={topic?.slug}>{name}</a>
+          <a class="ks__link" {href} data-topic-way={topic?.slug}
+            >{name}<span class="ks__chev" aria-hidden="true">›</span></a
+          >
         {:else}
           {name}
         {/if}
@@ -85,34 +88,70 @@
   </header>
   <Carousel
     items={cards}
-    itemMinWidth={CARD[type]}
+    itemMinWidth="var(--ks-card)"
     gap="var(--space-4)"
-    showArrows={cards.length > PER_VIEW[type]}
+    showArrows={cards.length > 1}
     ariaLabel={name}
   >
     {#snippet renderItem(piece)}
-      <PieceCard {piece} {access} {orgSlug} sizes={cappedSizes(82, type === 'audio' ? '11rem' : '16rem')} />
+      <PieceCard {piece} {access} {orgSlug} sizes={cappedSizes(82, '16rem')} />
     {/snippet}
   </Carousel>
 </section>
 
 <style>
   .ks {
+    --ks-card: max(calc(var(--space-48) + var(--space-16)), 15rem);
+
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-3);
     min-inline-size: 0;
     scroll-margin-block-start: var(--space-20);
   }
 
+  .ks[data-type='audio'] {
+    --ks-card: max(calc(var(--space-32) + var(--space-12)), 15rem);
+  }
+
+  /* A phone: the next card peeks, a film or an article 62% wide, a square
+     recording 42% (prototype H, kit/app.css `--hp-share`); the 15rem floor
+     is from 768 up. */
+  @media (--below-md) {
+    .ks {
+      --ks-card: 62%;
+    }
+
+    .ks[data-type='audio'] {
+      --ks-card: 42%;
+    }
+  }
+
+  /* A recording's cover is square (prototype H, kit/blocks.css
+     `[data-cover='square']`): a shelf is one kind, so one card size. */
+  .ks[data-type='audio'] :global(.sc) {
+    --card-cover-ratio: 1 / 1;
+  }
+
+  /* The topic's square cover beside its name, its words under both
+     (prototype H, kit/topics.css `.tp-shelf__head`). */
   .ks__head {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
-    gap: var(--space-1) var(--space-3);
+    gap: var(--space-2) var(--space-3);
   }
 
   .ks__head:not(:has(.ks__dot)) {
     grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .ks__words {
+    display: contents;
+  }
+
+  .ks__sub {
+    grid-column: 1 / -1;
   }
 
   .ks__dot {
@@ -121,7 +160,7 @@
     inline-size: var(--space-10);
     block-size: var(--space-10);
     overflow: clip;
-    border-radius: var(--radius-full);
+    border-radius: var(--radius-md);
     background: color-mix(in oklab, var(--color-brand-primary) calc(var(--opacity-20) * 100%), var(--color-surface));
     color: var(--color-text);
     font-family: var(--font-heading);
@@ -134,16 +173,10 @@
     object-fit: cover;
   }
 
-  .ks__words {
-    display: grid;
-    gap: var(--space-0-5);
-    min-inline-size: 0;
-  }
-
   .ks__name {
     margin: 0;
     font-family: var(--font-heading);
-    font-size: var(--text-xl);
+    font-size: var(--text-lg);
     line-height: var(--leading-tight);
     overflow-wrap: anywhere;
   }
@@ -160,6 +193,16 @@
   .ks__link:hover {
     text-decoration: underline;
     text-underline-offset: var(--space-1);
+  }
+
+  /* "›": the name leads to the topic's own page. */
+  .ks__chev {
+    display: inline-block;
+    margin-inline-start: var(--space-1);
+    color: var(--color-text);
+    font-family: var(--font-body);
+    font-size: var(--text-base);
+    text-decoration: none;
   }
 
   .ks__link:focus-visible {
@@ -188,6 +231,8 @@
   }
 
   .ks__all {
+    grid-row: 1;
+    grid-column: -2;
     min-block-size: var(--space-11);
     padding-inline: var(--space-3);
     border: 0;
@@ -216,7 +261,12 @@
       grid-template-columns: auto minmax(0, 1fr);
     }
 
+    .ks__head:not(:has(.ks__dot)) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
     .ks__all {
+      grid-row: auto;
       grid-column: 1 / -1;
       justify-self: start;
       padding-inline: 0;

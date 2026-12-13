@@ -3,7 +3,14 @@
  * open to this person, Bought on what they bought, nothing on what is open.
  */
 import { describe, expect, it } from 'vitest';
-import { portalTakesOf, type TakesItem, takesLabel, takesOf } from './takes';
+import {
+  accessLineOf,
+  cardTakes,
+  portalTakesOf,
+  type TakesItem,
+  takesLabel,
+  takesOf,
+} from './takes';
 import type { ForYouAccess } from './types';
 
 const OUTSIDE: ForYouAccess = {
@@ -95,5 +102,34 @@ describe('portalTakesOf: what a portal takes', () => {
     expect(takesLabel(portalTakesOf(membership, OUTSIDE, new Set()))).toBe(
       'Members'
     );
+  });
+});
+
+// The card's foot, where it takes nothing (prototype H, kit/card.js `foot`):
+// the piece's own access, in words, so an open card still says what it is.
+describe('accessLineOf: what an open piece is, in its foot', () => {
+  it('says Free, Free for followers, or Included with membership', () => {
+    expect(accessLineOf(free, OUTSIDE)).toBe('Free');
+    expect(accessLineOf(followers, OUTSIDE)).toBe('Free for followers');
+    expect(accessLineOf(onCircle, MEMBER)).toBe('Included with membership');
+    expect(accessLineOf(hybrid, MEMBER)).toBe('Included with membership');
+  });
+
+  it('says nothing where it takes something: the takes words say that', () => {
+    expect(accessLineOf(onCircle, OUTSIDE)).toBeNull();
+    expect(accessLineOf(forSale, OUTSIDE)).toBeNull();
+    expect(accessLineOf(forSale, { ...OUTSIDE, bought: ['sale'] })).toBeNull();
+  });
+
+  it('rides with a card’s takes, and never guesses with the access unread', () => {
+    expect(cardTakes(free, { ok: true, value: OUTSIDE })).toEqual({
+      takes: null,
+      accessLine: 'Free',
+    });
+    expect(cardTakes(onCircle, { ok: true, value: OUTSIDE })).toEqual({
+      takes: 'Members',
+      accessLine: null,
+    });
+    expect(cardTakes(free, { ok: false })).toEqual({ takes: null });
   });
 });

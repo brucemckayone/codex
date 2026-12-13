@@ -74,6 +74,16 @@ export const kindWord = (kind: 'video' | 'audio' | 'article'): string =>
     article: m.content_type_article,
   })[kind]();
 
+/** A pick's verb, the cards' own words: Watch, Listen, Read, Look inside. */
+export function pickCta(pick: ForYouPick): string {
+  if (pick.kind === 'portal') return m.card_cta_view_portal();
+  return {
+    video: m.card_cta_watch,
+    audio: m.card_cta_listen,
+    article: m.card_cta_read,
+  }[pieceKind(pick.piece)]();
+}
+
 /**
  * A pick's kicker, in words: New (a top-up beside the org's own picks), what
  * kind of thing it is, and how long ("New · Video · 12:04", "Portal · 8
