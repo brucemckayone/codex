@@ -4747,6 +4747,7 @@
   "for_you_welcome_back": "Welcome back, {name}.",
   "for_you_welcome": "Welcome back.",
   "for_you_half_yours": "For me",
+  "for_you_jumps_label": "On this page",
   "for_you_half_org": "From {org}",
   "for_you_half_org_line": "What {org} picked, and the rest of the library.",
   "for_you_saving_line": "Save {percent}% with a year: {year} instead of {months}.",

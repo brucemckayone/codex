@@ -300,12 +300,16 @@
 			<span class="rail-search-btn__label">
 				{inside ? m.frame_search_everything() : m.sidebar_search()}
 			</span>
-			<kbd class="rail-search-btn__kbd">&#8984;K</kbd>
+			{#if !inside}
+				<kbd class="rail-search-btn__kbd">&#8984;K</kbd>
+			{/if}
 		{/if}
 	</button>
 
-	<!-- Divider -->
-	<div class="rail-divider"></div>
+	{#if !inside}
+		<!-- Divider -->
+		<div class="rail-divider"></div>
+	{/if}
 
 	<!-- Nav items -->
 	<div class="rail-nav">
@@ -362,13 +366,24 @@
 		</a>
 	{/if}
 
-	<!-- Theme toggle -->
-	<div class="rail-theme-toggle">
-		<ThemeToggle showLabel />
-	</div>
+	{#if inside}
+		<!-- The foot (prototype H, `.sd-foot`): You, then the theme as a
+		     button of its own beside it, behind a rule. -->
+		<div class="rail-foot">
+			<SidebarRailUserSection {user} expanded={showWords} inside />
+			<div class="rail-foot__theme">
+				<ThemeToggle />
+			</div>
+		</div>
+	{:else}
+		<!-- Theme toggle -->
+		<div class="rail-theme-toggle">
+			<ThemeToggle showLabel />
+		</div>
 
-	<!-- User section (bottom): You and your settings -->
-	<SidebarRailUserSection {user} expanded={showWords} />
+		<!-- User section (bottom): You and your settings -->
+		<SidebarRailUserSection {user} expanded={showWords} />
+	{/if}
 </nav>
 
 <style>
@@ -746,13 +761,148 @@
 		transform: none;
 	}
 
+	/* THE FRAME'S LOOK (prototype H: kit/app.css `.ap-nav`, kit/side.css
+	   `.sd-*`, drail=bare). The places at the body's size in a hand's 44px
+	   row, the org's name in its heading type, the search a field on the
+	   page's ground, You and the theme behind a rule at the foot. A density
+	   below 1 (MARROW's 0.8) shrinks the scale, so the folded rail, each glyph
+	   and the logo take the real app's density-1 size as their floor, as
+	   --tap-target-min does. Open, each glyph's inline padding is derived
+	   from the folded rail, so it holds its place as the rail folds. */
+	.sidebar-rail[data-inside] {
+		--rail-folded: max(4rem, var(--app-sidebar-width));
+		--rail-glyph-nav: max(1.375rem, var(--space-5-5));
+		--rail-glyph: var(--rail-glyph-nav);
+		--rail-glyph-s: max(1.25rem, var(--space-5));
+		--rail-logo-size: max(2rem, var(--space-8));
+		--rail-inset: var(--space-3);
+		--rail-glyph-pad: max(
+			0px,
+			calc((var(--rail-folded) - var(--rail-glyph)) / 2 - var(--rail-inset))
+		);
+		padding: var(--space-4) var(--rail-inset);
+		gap: var(--space-1);
+	}
+
 	.sidebar-rail[data-inside] .rail-logo {
 		justify-content: space-between;
 		gap: var(--space-1);
+		min-height: var(--space-11);
+		margin: 0;
+		padding: 0;
 	}
 
 	.sidebar-rail[data-inside] .rail-logo__link {
 		min-inline-size: 0;
+		gap: var(--space-2);
+		padding: var(--space-1) var(--space-2);
+	}
+
+	.sidebar-rail[data-inside] .rail-logo__image,
+	.sidebar-rail[data-inside] .rail-logo__initial {
+		inline-size: var(--rail-logo-size);
+		block-size: var(--rail-logo-size);
+	}
+
+	.sidebar-rail[data-inside] .rail-logo__name {
+		font-family: var(--font-heading);
+		font-size: var(--text-lg);
+		font-weight: var(--heading-weight, var(--font-semibold));
+		color: var(--color-heading);
+	}
+
+	.sidebar-rail[data-inside] .rail-search-btn {
+		--rail-glyph: var(--rail-glyph-s);
+		gap: var(--space-2);
+		min-height: var(--space-10);
+		margin: var(--space-1) 0 var(--space-2);
+		padding-block: 0;
+		/* Its smaller glyph centred on the places' glyphs, inside its border. */
+		padding-inline: max(
+			0px,
+			calc(
+				var(--rail-glyph-pad) + (var(--rail-glyph-nav) - var(--rail-glyph-s)) / 2 -
+					var(--border-width)
+			)
+		);
+		border-color: var(--color-border-strong);
+		border-radius: var(--radius-input, var(--radius-md));
+		background: var(--color-background);
+		font-weight: var(--font-normal);
+	}
+
+	.sidebar-rail[data-inside] .rail-search-btn:hover {
+		border-color: var(--color-text);
+		background: var(--color-background);
+	}
+
+	.sidebar-rail[data-inside] .rail-nav {
+		gap: var(--space-0-5);
+		margin-block-end: var(--space-2);
+	}
+
+	.sidebar-rail[data-inside] .rail-nav :global(.rail-item) {
+		min-height: var(--tap-target-min);
+		margin: 0;
+		padding-block: 0;
+		padding-inline: var(--rail-glyph-pad) var(--space-3);
+		color: var(--color-text);
+		font-size: var(--text-base);
+	}
+
+	.sidebar-rail[data-inside] .rail-nav :global(.rail-item svg) {
+		color: var(--color-text-secondary);
+	}
+
+	.sidebar-rail[data-inside] .rail-nav :global(.rail-item:hover) {
+		background-color: var(--color-surface-secondary);
+	}
+
+	/* The place you are on: --color-link on the brand's pale tint (the
+	   prototype measured 5.12:1 where the brand's own red was 4.16). */
+	.sidebar-rail[data-inside] .rail-nav :global(.rail-item--active),
+	.sidebar-rail[data-inside] .rail-nav :global(.rail-item--active:hover) {
+		background-color: var(--color-interactive-subtle);
+		color: var(--color-link);
+	}
+
+	.sidebar-rail[data-inside] .rail-nav :global(.rail-item--active svg) {
+		color: currentColor;
+	}
+
+	/* You and the theme, at the foot, behind a rule. */
+	.rail-foot {
+		display: flex;
+		align-items: center;
+		gap: var(--space-1);
+		padding-block-start: var(--space-2);
+		border-block-start: var(--border-width) var(--border-style) var(--color-border);
+	}
+
+	.rail-foot__theme :global(.theme-toggle) {
+		display: grid;
+		place-items: center;
+		inline-size: var(--space-10);
+		block-size: var(--space-10);
+		min-height: 0;
+		padding: 0;
+		color: var(--color-text-secondary);
+	}
+
+	.rail-foot__theme :global(.theme-toggle:hover) {
+		background-color: var(--color-surface-secondary);
+	}
+
+	.rail-foot__theme :global(.theme-toggle:focus-visible) {
+		outline: var(--border-width-thick) solid var(--color-focus);
+		outline-offset: calc(-1 * var(--border-width-thick));
+	}
+
+	.rail-foot__theme :global(svg) {
+		flex-shrink: 0;
+		max-width: none;
+		width: var(--rail-glyph);
+		height: var(--rail-glyph);
 	}
 
 	.rail-fold {
@@ -841,6 +991,37 @@
 
 		.rail-lists :global(.rail-portal__words) {
 			inline-size: var(--space-10);
+		}
+
+		/* Inside, folded: each glyph centred on its row, You's initial above
+		   the theme (prototype H's drail=bare). */
+		.sidebar-rail[data-inside] .rail-logo__link {
+			justify-content: center;
+			padding: var(--space-1) 0;
+		}
+
+		.sidebar-rail[data-inside] .rail-nav :global(.rail-item),
+		.sidebar-rail[data-inside] .rail-search-btn {
+			justify-content: center;
+			padding: 0;
+		}
+
+		.sidebar-rail[data-inside] .rail-search-btn {
+			min-height: var(--tap-target-min);
+		}
+
+		.rail-foot {
+			flex-direction: column;
+			align-items: stretch;
+		}
+
+		.rail-foot :global(.user-trigger.user-trigger--inside) {
+			justify-content: center !important;
+			padding: 0 !important;
+		}
+
+		.rail-foot__theme {
+			align-self: center;
 		}
 	}
 

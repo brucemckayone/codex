@@ -24,9 +24,15 @@
 	interface Props {
 		user: LayoutUser | null;
 		expanded?: boolean;
+		/**
+		 * The frame's foot, for someone inside (prototype H, kit/side.css
+		 * `.sd-foot`): the initial (or picture) and the name, in a place's
+		 * row; the theme is its own button beside it.
+		 */
+		inside?: boolean;
 	}
 
-	const { user, expanded = false }: Props = $props();
+	const { user, expanded = false, inside = false }: Props = $props();
 
 	const studioAccess = useStudioAccess(() => ({ user, url: page.url }));
 	const canAccessStudio = $derived(studioAccess.canAccessStudio);
@@ -55,17 +61,19 @@
 {#if user}
 	<!-- Authenticated -->
 	<DropdownMenu positioning={{ placement: 'right-end', gutter: 12 }}>
-		<DropdownMenuTrigger class="user-trigger">
+		<DropdownMenuTrigger class={inside ? 'user-trigger user-trigger--inside' : 'user-trigger'}>
 			<Avatar class="user-trigger__avatar">
 				{#if user.image}
 					<AvatarImage src={user.image} alt={user.name} />
 				{/if}
-				<AvatarFallback>{getInitials(user.name)}</AvatarFallback>
+				<AvatarFallback>{inside ? user.name.trim().charAt(0).toUpperCase() : getInitials(user.name)}</AvatarFallback>
 			</Avatar>
 			{#if expanded}
 				<div class="user-trigger__details">
 					<span class="user-trigger__name">{user.name}</span>
-					<span class="user-trigger__email">{user.email}</span>
+					{#if !inside}
+						<span class="user-trigger__email">{user.email}</span>
+					{/if}
 				</div>
 			{/if}
 		</DropdownMenuTrigger>
@@ -162,6 +170,56 @@
 		width: var(--space-8) !important;
 		height: var(--space-8) !important;
 		flex-shrink: 0 !important;
+	}
+
+	/* Inside, the foot's row reads as one of the sidebar's places (prototype
+	   H, `.sd-me`): a hand's 44px, the body size, the initial tinted with the
+	   brand. The theme sits beside it, so the row takes what room is left. */
+	:global(.user-trigger.user-trigger--inside) {
+		flex: 1 !important;
+		min-inline-size: 0 !important;
+		min-height: var(--tap-target-min) !important;
+		margin: 0 !important;
+		padding: 0 var(--space-3) !important;
+		gap: var(--space-3) !important;
+		background: none;
+		border: none;
+		color: var(--color-text);
+		font: inherit;
+		font-weight: var(--font-medium);
+		text-align: start;
+	}
+
+	:global(.user-trigger.user-trigger--inside:hover) {
+		background-color: var(--color-surface-secondary) !important;
+	}
+
+	:global(.user-trigger.user-trigger--inside:focus-visible) {
+		outline: var(--border-width-thick) solid var(--color-focus);
+		outline-offset: calc(-1 * var(--border-width-thick));
+	}
+
+	:global(.user-trigger--inside .user-trigger__avatar) {
+		/* The org's logo size at the sidebar's top, floored at the real app's
+		   32px as the rail's glyphs are. */
+		width: max(2rem, var(--space-8)) !important;
+		height: max(2rem, var(--space-8)) !important;
+	}
+
+	:global(.user-trigger--inside .avatar-fallback) {
+		background-color: var(--color-interactive-subtle);
+		color: var(--color-link);
+		font-size: inherit;
+		font-weight: var(--font-semibold);
+	}
+
+	:global(.user-trigger--inside) .user-trigger__details {
+		opacity: 1;
+		transform: none;
+	}
+
+	:global(.user-trigger--inside) .user-trigger__name {
+		font-size: inherit;
 	}
 
 	.user-trigger__details {

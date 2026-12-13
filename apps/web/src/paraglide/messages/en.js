@@ -37995,6 +37995,14 @@ export const for_you_half_yours = () => `For me`
 
 
 /**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_jumps_label = () => `On this page`
+
+
+/**
  * @param {{ org: NonNullable<unknown> }} params
  * @returns {string}
  */

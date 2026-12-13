@@ -253,13 +253,6 @@ describe('MobileBottomNav', () => {
 
 // The frame's dock, for someone inside (Codex-4mxee.4.4).
 describe('MobileBottomNav, inside', () => {
-  const USER = {
-    id: 'u1',
-    name: 'Ada Lovelace',
-    email: 'ada@example.com',
-    role: 'customer',
-  } as never;
-
   function mountInside(path: string) {
     setPage(path);
     component = mount(MobileBottomNav, {
@@ -269,7 +262,6 @@ describe('MobileBottomNav, inside', () => {
         onSearchClick,
         onMoreClick,
         inside: true,
-        user: USER,
       },
     });
     flushSync();
@@ -298,16 +290,16 @@ describe('MobileBottomNav, inside', () => {
     expect(bar().style.getPropertyValue('--_n')).toBe('4');
   });
 
-  test("the More sheet's links move to You: the avatar opens it", () => {
+  // You moved to the phone's top bar (FrameTopBar): the dock holds places only.
+  test('You is not in the dock', () => {
     mountInside('/');
-    const you = document.querySelector<HTMLElement>('button[aria-label="You"]');
-    expect(you).not.toBeNull();
-    you?.click();
-    expect(onMoreClick).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('button[aria-label="You"]')).toBeNull();
   });
 
-  test('Watch, Listen and Read ride in the slot on the places that browse', () => {
+  test('Watch, Listen and Read ride in the slot on the places that browse, not on For you', () => {
     mountInside('/');
+    expect(kinds()).toBeNull();
+    navigate('/explore');
     const slot = kinds();
     expect(slot).not.toBeNull();
     expect(
@@ -329,7 +321,7 @@ describe('MobileBottomNav, inside', () => {
   });
 
   test('an offer keeps the slot by priority: the banner, not the kinds', () => {
-    mountInside('/');
+    mountInside('/explore');
     offer(SUBSCRIBE);
     expect(banner()).not.toBeNull();
     expect(kinds()).toBeNull();

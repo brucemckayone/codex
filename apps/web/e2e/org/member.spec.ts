@@ -432,6 +432,35 @@ test.describe
       await expect(page.getByRole('dialog')).toBeVisible();
     });
 
+    test('For you’s bar holds its halves, For me and From the org, not the kinds', async ({
+      page,
+      baseURL,
+      createOrgMember,
+    }) => {
+      const stamp = Date.now();
+      const member = await createOrgMember({
+        email: `frame-halves-${stamp}@test.com`,
+        password: 'Test123!@#',
+        orgRole: 'member',
+        orgName: `Halves Org ${stamp}`,
+        orgSlug: `halves-org-${stamp}`,
+      });
+      await signIn(page.context(), member.cookie);
+      await page.goto(orgUrl(baseURL ?? '', member.organization.slug, '/'));
+
+      const bar = page.locator('.action-bar[data-ready]');
+      const halves = bar.getByRole('navigation', { name: 'On this page' });
+      await expect(
+        halves.getByRole('button', { name: 'For me' })
+      ).toHaveAttribute('aria-current', 'location');
+      await expect(
+        halves.getByRole('button', { name: `From Halves Org ${stamp}` })
+      ).toBeVisible();
+      await expect(
+        bar.getByRole('navigation', { name: 'Watch, Listen or Read' })
+      ).toHaveCount(0);
+    });
+
     test('the bar sits at the foot of the main panel, beside the sidebar', async ({
       page,
       baseURL,
@@ -512,10 +541,15 @@ test.describe
       await expect(nav.getByRole('button', { name: 'Search' })).toBeVisible();
       await expect(nav.getByRole('button', { name: 'More' })).toHaveCount(0);
 
-      // Watch, Listen and Read in the slot, on For you.
+      // Watch, Listen and Read ride in the slot where you browse, not on
+      // For you (prototype H: For you's dock holds the places alone).
       const kinds = dock(page).getByRole('navigation', {
         name: 'Watch, Listen or Read',
       });
+      await expect(kinds).toHaveCount(0);
+      await page.goto(
+        orgUrl(baseURL ?? '', member.organization.slug, '/explore')
+      );
       await expect(kinds.getByRole('link', { name: 'Watch' })).toBeVisible();
     });
 

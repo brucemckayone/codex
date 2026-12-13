@@ -42,9 +42,6 @@
     PLATFORM_MOBILE_NAV,
   } from '$lib/config/navigation';
   import { RAIL_ICON_MAP } from '$lib/config/rail-icons';
-  import type { LayoutUser } from '$lib/types';
-  import { getInitials } from '$lib/utils/format';
-  import { getThumbnailUrl } from '$lib/utils/image';
   import * as m from '$paraglide/messages';
 
   interface Props {
@@ -53,12 +50,12 @@
     onMoreClick: () => void;
     /**
      * Someone inside the org (Codex-4mxee.4.4): For you, Browse, Portals and
-     * Your library, with Search; Watch, Listen and Read in the slot; the
-     * frame's glass at 88%. The More tab goes: its links move to You (the
-     * avatar at the top, which opens the same sheet through `onMoreClick`).
+     * Your library, with Search; Watch, Listen and Read in the slot on the
+     * kinds' views; the frame's glass at 88%. The More tab goes: its links
+     * move to You, in the phone's top bar (FrameTopBar), which opens the same
+     * sheet.
      */
     inside?: boolean;
-    user?: LayoutUser | null;
   }
 
   const {
@@ -66,7 +63,6 @@
     onSearchClick,
     onMoreClick,
     inside = false,
-    user = null,
   }: Props = $props();
 
   const navItems = $derived(
@@ -167,27 +163,6 @@
 </script>
 
 <svelte:window onscroll={onScroll} />
-
-{#if inside && user}
-  <!-- You: the More sheet's links, account and the theme, behind the avatar
-       (the prototype's phone keeps it at the top). It steps aside while the
-       dock is shrunk, so it never sits on what you are reading. -->
-  <button
-    type="button"
-    class="dock-you"
-    data-compact={compact ? '' : undefined}
-    onclick={onMoreClick}
-    aria-label={m.frame_you()}
-    aria-haspopup="dialog"
-    inert={compact}
-  >
-    {#if user.image}
-      <img class="dock-you__pic" src={getThumbnailUrl(user.image, 'sm')} alt="" />
-    {:else}
-      <span aria-hidden="true">{getInitials(user.name)}</span>
-    {/if}
-  </button>
-{/if}
 
 <div
   class="dock"
@@ -586,6 +561,12 @@
     color: var(--color-link);
   }
 
+  /* Its lens is the sidebar's and the bar's mark: the brand's pale tint
+     under --color-link (prototype H, kit/kit.css `.hp-dock__item`). */
+  .dock[data-inside] .dock__lens {
+    background: var(--color-interactive-subtle);
+  }
+
   /* Watch, Listen and Read in the slot: where a banner would ride, on top
      while the dock is open and in the gap while it is shrunk, in the same
      glass. A banner offered here takes the slot instead (by priority). */
@@ -636,72 +617,6 @@
     font-size: var(--text-xs);
   }
 
-  /* YOU: the avatar at the top of the page, in the dock's glass. */
-  .dock-you {
-    position: fixed;
-    inset-block-start: calc(var(--space-3) + env(safe-area-inset-top, 0px));
-    inset-inline-end: var(--space-4);
-    z-index: var(--z-fixed);
-    display: grid;
-    place-items: center;
-    inline-size: var(--tap-target-min);
-    block-size: var(--tap-target-min);
-    padding: 0;
-    overflow: hidden;
-    border-radius: var(--radius-full);
-    border: var(--border-width) var(--border-style)
-      color-mix(in oklab, var(--color-border) 70%, transparent);
-    background: color-mix(
-      in oklab,
-      color-mix(
-          in oklab,
-          var(--color-background) 72%,
-          oklch(from var(--color-background) clamp(0, (l - 0.6) * 1000, 1) 0 0)
-        )
-        88%,
-      transparent
-    );
-    backdrop-filter: blur(var(--blur-xl)) saturate(1.8);
-    -webkit-backdrop-filter: blur(var(--blur-xl)) saturate(1.8);
-    box-shadow: var(--shadow-lg);
-    color: var(--color-text);
-    font-size: var(--text-sm);
-    font-weight: var(--font-semibold);
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
-    transition:
-      opacity var(--duration-fade) var(--ease-fade),
-      translate var(--duration-quick) var(--ease-quick);
-  }
-
-  .dock-you[data-compact] {
-    opacity: 0;
-    translate: 0 calc(-1 * var(--space-2));
-    pointer-events: none;
-  }
-
-  .dock-you__pic {
-    inline-size: 100%;
-    block-size: 100%;
-    max-inline-size: none;
-    object-fit: cover;
-  }
-
-  .dock-you:focus-visible {
-    outline: var(--border-width-thick) solid var(--color-focus);
-    outline-offset: 2px;
-  }
-
-  @media (--breakpoint-lg) {
-    .dock-you {
-      display: none;
-    }
-  }
-
-  :global(body:has([data-covers-page])) .dock-you {
-    display: none;
-  }
-
   /* REDUCED MOTION: every state still changes, nothing travels. The motion
      tokens already make these near-instant; the gate says so outright, and
      drops the squash and the press dip, which are motion for its own sake.
@@ -711,7 +626,6 @@
     .dock__lens,
     .dock__bubble,
     .dock__banner,
-    .dock-you,
     .dock__tab :global(svg),
     .dock__search :global(svg) {
       transition: none;

@@ -1,7 +1,7 @@
 /**
  * A page's own tools in the desktop's action bar (Codex-4mxee.6.2; prototype
- * H, kit/side.js `toolsHtml`): as For you's bar says where you are, a topic's
- * page puts its jumps there (the topic itself, its portals, its makers,
+ * H, kit/side.js `toolsHtml`): For you's halves (For me, From the org, and
+ * how many came in since your last visit); a topic's page puts its jumps there (the topic itself, its portals, its makers,
  * everything), the part you are in marked, and its search says "Search
  * <topic>". The page claims the tools while it is mounted; the bar draws
  * them.
@@ -23,6 +23,11 @@ export interface BarTools {
   jumps: BarJump[];
   /** The jump you are at (a target), marked. */
   current: string | null;
+  /**
+   * A jump of its own after a rule, never marked: For you's "3 new", to
+   * what came in since your last visit (prototype H's `sd-tool`).
+   */
+  more?: BarJump | null;
   /** Search's name here ("Search Ritual"); null keeps "Search everything". */
   searchLabel: string | null;
 }

@@ -2,11 +2,13 @@
  * What the desktop's action bar holds where you are (Codex-4mxee.4.3), as a
  * pure function of the address.
  *
- * Watch, Listen and Read are the tools of the places that browse: For you,
- * Browse and the kinds' own views (epic 6, Codex-4mxee.6.1: `/watch`,
- * `/listen`, `/read`). The bar is only ever drawn for someone inside, so a
- * kind leads to its own view; a visitor who reaches one is sent to Explore
- * filtered to it (`$lib/server/kind-view`).
+ * Watch, Listen and Read are the tools of the places that browse: Browse and
+ * the kinds' own views (epic 6, Codex-4mxee.6.1: `/watch`, `/listen`,
+ * `/read`). For you holds its own halves instead, For me and From the org
+ * (prototype H, kit/side.js `toolsHtml`; `bar-tools.svelte.ts`). The bar is
+ * only ever drawn for someone inside, so a kind leads to its own view; a
+ * visitor who reaches one is sent to Explore filtered to it
+ * (`$lib/server/kind-view`).
  */
 import { KIND_ROUTES, type KindRoute } from '$lib/kinds/view';
 
@@ -31,11 +33,9 @@ function kindOfPath(pathname: string): FrameKind | null {
     : null;
 }
 
-/** For you, Browse and the kind views carry the kinds; other places do not. */
+/** Browse and the kind views carry the kinds; other places do not. */
 export function barShowsKinds(pathname: string): boolean {
-  return (
-    pathname === '/' || pathname === BROWSE || kindOfPath(pathname) !== null
-  );
+  return pathname === BROWSE || kindOfPath(pathname) !== null;
 }
 
 function isKind(value: string | null): value is FrameKind {

@@ -38,9 +38,11 @@
     now: Date;
     /** What opens the cards: each says what it takes (Codex-4mxee.5.4). */
     access: ForYouRead<ForYouAccess>;
+    /** The part's id: the bar's "3 new" jumps to it. */
+    anchor?: string;
   }
 
-  const { read, shownAbove, orgSlug, now, access }: Props = $props();
+  const { read, shownAbove, orgSlug, now, access, anchor }: Props = $props();
 
   const headId = $props.id();
   const shown = $derived(newSinceShown(read, shownAbove));
@@ -59,7 +61,7 @@
 </script>
 
 {#if shown.length > 0}
-  <section class="fy-part" data-part="new-since" aria-labelledby={headId}>
+  <section class="fy-part" data-part="new-since" id={anchor} aria-labelledby={headId}>
     <ForYouHead
       id={headId}
       {title}

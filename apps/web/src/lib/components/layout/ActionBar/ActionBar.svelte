@@ -4,7 +4,8 @@
   The desktop's action bar (Codex-4mxee.4.3), for someone inside, from lg (1024px) up:
   the phone dock's sibling at the foot of the main panel, in denser glass
   (`.frame-glass` at 94%, with the strongest shadows). It holds the place's
-  own tools (Watch, Listen and Read on For you and Browse: `action-bar.ts`),
+  own tools (Watch, Listen and Read on Browse and the kinds' views:
+  `action-bar.ts`; For you's halves and a topic's parts: `bar-tools.svelte.ts`),
   Now playing, and Search beside it, round as the dock's. With it the page
   needs no top header: the org's name and Search everything are the
   sidebar's, the avatar its foot.
@@ -111,6 +112,16 @@
             </button>
           {/each}
         </nav>
+        {#each own.more ? [own.more] : [] as more (more.target)}
+          <span class="action-bar__sep" aria-hidden="true"></span>
+          <button
+            type="button"
+            class="action-bar__kind action-bar__tool"
+            onclick={() => jumpTo(more.target, instant())}
+          >
+            {more.label}
+          </button>
+        {/each}
       {/each}
       {#if (kinds || tools) && banner}
         <span class="action-bar__sep" aria-hidden="true"></span>
@@ -212,6 +223,11 @@
 
   /* The kind you are on: --color-link on the tint, as the sidebar marks its
      place (the prototype measured 5.12:1 where the brand's own red was 4.16). */
+  /* A tool, not a place: never marked, at the body weight. */
+  .action-bar__tool {
+    font-weight: var(--font-medium);
+  }
+
   .action-bar__kind[aria-current='page'],
   .action-bar__kind[aria-current='location'] {
     background: var(--color-interactive-subtle);

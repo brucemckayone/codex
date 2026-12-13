@@ -41,6 +41,7 @@
     newSinceShown,
     startHereShows,
   } from '$lib/for-you/yours';
+  import { claimBarTools } from '$lib/components/layout/ActionBar/bar-tools.svelte';
   import type { EnrolledJourneyCard } from '$lib/page-builder';
   import * as m from '$paraglide/messages';
   import ForYouContinuePart from './ForYouContinue.svelte';
@@ -65,6 +66,9 @@
   /** The welcome says a first name, as a person says it. */
   const firstName = $derived(user?.name?.trim().split(/\s+/)[0] ?? '');
   const orgTitleId = $props.id();
+  const yoursId = `${orgTitleId}-yours`;
+  const orgId = `${orgTitleId}-org`;
+  const newSinceId = `${orgTitleId}-new`;
   const now = $derived(new Date(data.now));
 
   // This device's progress store, live: Continue's menu writes it first.
@@ -131,6 +135,57 @@
 
   const pickedIds = $derived(new Set(data.fromOrg.picks.map(pickId)));
 
+  // THE BAR (prototype H, kit/side.js `toolsHtml`): which half you are in,
+  // For me or From the org, each a jump to it; then how many came in since
+  // your last visit, a jump to New since, when that part shows.
+  let newCount = $state(0);
+  $effect(() => {
+    let live = true;
+    void newSinceWithAbove.then(([newSince, cont, portals]) => {
+      if (!live) return;
+      const shows = newSinceShown(newSince, shownAbove(cont, portals)).length > 0;
+      newCount = shows && newSince.ok ? newSince.value.total : 0;
+    });
+    return () => {
+      live = false;
+    };
+  });
+
+  let half = $state<string>(yoursId);
+  claimBarTools(() => ({
+    label: m.for_you_jumps_label(),
+    jumps: [
+      { target: yoursId, label: m.for_you_half_yours() },
+      { target: orgId, label: m.for_you_half_org({ org: org.name }) },
+    ],
+    current: half,
+    more:
+      newCount > 0
+        ? { target: newSinceId, label: m.for_you_new_count({ count: String(newCount) }) }
+        : null,
+    searchLabel: null,
+  }));
+
+  // The half you are in: the org's once its top has come up past a quarter
+  // of the window. One rectangle, on scroll.
+  $effect(() => {
+    let frame = 0;
+    const spy = () => {
+      frame = 0;
+      const top = document.getElementById(orgId)?.getBoundingClientRect().top;
+      half = top !== undefined && top < window.innerHeight * 0.25 ? orgId : yoursId;
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(spy);
+    };
+    spy();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (frame) cancelAnimationFrame(frame);
+    };
+  });
+
   /** Portals to start: neither yours nor already picked. */
   const toStart = (yours: ForYouRead<EnrolledJourneyCard[]>) =>
     portalsToStart(data.fromOrg.portals, pickedIds, yoursIds(yours));
@@ -161,7 +216,7 @@
 </svelte:head>
 
 <div class="for-you">
-  <div class="for-you__half" data-half="yours">
+  <div class="for-you__half" data-half="yours" id={yoursId}>
     <ForYouWelcome {firstName} orgName={org.name} standing={data.yours.standing} />
 
     {#await continueAndPortals}
@@ -186,6 +241,7 @@
       <ForYouPartSkeleton />
     {:then [newSince, cont, portals, access]}
       <ForYouNewSince
+        anchor={newSinceId}
         read={newSince}
         shownAbove={shownAbove(cont, portals)}
         orgSlug={org.slug}
@@ -195,7 +251,7 @@
     {/await}
   </div>
 
-  <section class="for-you__half" data-half="org" aria-labelledby={orgTitleId}>
+  <section class="for-you__half" data-half="org" id={orgId} aria-labelledby={orgTitleId}>
     <header class="for-you__org">
       <h2 class="for-you__org-title" id={orgTitleId}>
         {m.for_you_half_org({ org: org.name })}
