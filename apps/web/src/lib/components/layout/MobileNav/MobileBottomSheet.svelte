@@ -26,9 +26,32 @@
 		open: boolean;
 		variant: 'platform' | 'org';
 		user: LayoutUser | null;
+		/**
+		 * Someone inside the org (Codex-4mxee.4.4): this is You, opened from
+		 * the avatar; the dock has no More tab, so its links live here.
+		 */
+		inside?: boolean;
+		/**
+		 * A link in the sheet is about to open its page (Codex-4mxee.4.5): the
+		 * sheet closes, but its history step stays under the new page, so Back
+		 * comes back to it. Called before the sheet closes.
+		 */
+		onleave?: () => void;
 	}
 
-	let { open = $bindable(false), variant, user }: Props = $props();
+	let {
+		open = $bindable(false),
+		variant,
+		user,
+		inside = false,
+		onleave,
+	}: Props = $props();
+
+	/** A link opens its page: say so, then close. */
+	function leave() {
+		onleave?.();
+		open = false;
+	}
 
 	const studioAccess = useStudioAccess(() => ({ user, url: page.url }));
 	const showSupport = $derived(
@@ -42,7 +65,9 @@
 		const currentPath = page.url.pathname;
 		if (currentPath !== prevPathname) {
 			prevPathname = currentPath;
-			if (open) open = false;
+			// Inside, the sheet is a history step: a new page already closed it,
+			// and Back to its step opens it again, which this must not undo.
+			if (open && !inside) open = false;
 		}
 	});
 
@@ -67,6 +92,9 @@
 	function handleTouchStart(e: TouchEvent & { currentTarget: HTMLElement }) {
 		startY = currentY = e.touches[0].clientY;
 		dragged = scrolledDown(e.target, e.currentTarget) ? null : e.currentTarget;
+		// The panel follows the finger itself, frame by frame: no spring may
+		// lag behind it (one may still be running from the last release).
+		if (dragged) dragged.style.transition = '';
 	}
 
 	function handleTouchMove(e: TouchEvent) {
@@ -96,6 +124,10 @@
 			released = dragged;
 			open = false;
 		} else {
+			// Let go short of closing: it springs back up on the settle
+			// spring (the motion language, Codex-4mxee.4.1). The duration token
+			// collapses under Reduce Motion, so there it is back at once.
+			dragged.style.transition = 'transform var(--duration-settle) var(--ease-settle)';
 			dragged.style.transform = '';
 		}
 		dragged = null;
@@ -118,7 +150,7 @@
 		motion="rise"
 		flush
 		closeButton={false}
-		aria-label="More options"
+		aria-label={inside ? m.frame_you() : 'More options'}
 		ontouchstart={handleTouchStart}
 		ontouchmove={handleTouchMove}
 		ontouchend={handleTouchEnd}
@@ -137,9 +169,7 @@
 						<a
 							href="/creators"
 							class="sheet__link"
-							onclick={() => {
-								open = false;
-							}}
+							onclick={leave}
 						>
 							<UsersIcon size={20} />
 							<span>{m.sidebar_creators()}</span>
@@ -148,9 +178,7 @@
 					<a
 						href="/pricing"
 						class="sheet__link"
-						onclick={() => {
-							open = false;
-						}}
+						onclick={leave}
 					>
 						<TagIcon size={20} />
 						<span>{m.sidebar_pricing()}</span>
@@ -159,9 +187,7 @@
 						<a
 							href={studioAccess.studioHref}
 							class="sheet__link"
-							onclick={() => {
-								open = false;
-							}}
+							onclick={leave}
 						>
 							<LayoutDashboardIcon size={20} />
 							<span>{m.nav_studio()}</span>

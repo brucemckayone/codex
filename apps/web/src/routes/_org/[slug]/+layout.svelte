@@ -12,13 +12,25 @@
    * for staleness, visibilitychange re-runs the server load on tab return.
    */
   import type { Snippet } from 'svelte';
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { browser } from '$app/environment';
-  import { beforeNavigate, invalidate } from '$app/navigation';
+  import { beforeNavigate, invalidate, pushState, replaceState } from '$app/navigation';
   import { page } from '$app/state';
   import { buildPlatformUrl } from '$lib/utils/subdomain';
   import type { LayoutData } from './$types';
   import { SidebarRail } from '$lib/components/layout/SidebarRail';
+  import {
+    rememberSidebarFold,
+    type SidebarFold,
+  } from '$lib/components/layout/SidebarRail/sidebar-fold';
+  import { ActionBar } from '$lib/components/layout/ActionBar';
+  import {
+    closeStepMove,
+    type FrameStep,
+    openStepMove,
+    type StepMove,
+    stepsOpen,
+  } from '$lib/components/layout/frame-steps';
   import { DockBannerHost } from '$lib/components/layout/DockBanner';
   import { MobileBottomNav, MobileBottomSheet } from '$lib/components/layout/MobileNav';
   import CommandPaletteSearch from '$lib/components/search/CommandPaletteSearch.svelte';
@@ -71,8 +83,70 @@
   const platformAboutUrl = $derived(buildPlatformUrl(page.url, '/about'));
   const platformTermsUrl = $derived(buildPlatformUrl(page.url, '/terms'));
   const platformPrivacyUrl = $derived(buildPlatformUrl(page.url, '/privacy'));
-  let searchOpen = $state(false);
-  let moreOpen = $state(false);
+
+  // ── The frame (Org Home epic 4) ──────────────────────────────────
+  // Someone inside (following, bought or a member: `$lib/server/viewer-inside`)
+  // gets the app's frame: the sidebar's places and lists, the action bar, the
+  // dock's places. Everyone else keeps today's shell until the Front (epic 12).
+  // Never in the studio, which has its own.
+  const inside = $derived(data.inside && !isStudio);
+  // The sidebar's fold: what the server read from its cookie, until it is
+  // changed here (then this page's choice, remembered for the next).
+  let foldChosen = $state<SidebarFold | null>(null);
+  const sidebarFold = $derived(foldChosen ?? data.sidebarFold);
+  function changeSidebarFold(next: SidebarFold) {
+    foldChosen = next;
+    rememberSidebarFold(next);
+  }
+
+  // ── What is open: the search, and the phone's You (once More) sheet ──
+  // For someone inside, each is a history step (Codex-4mxee.4.5, round 9:
+  // `$lib/components/layout/frame-steps`), so on a phone Back closes it before
+  // it leaves the page. What shows is held here, so a close never waits on
+  // the browser's Back; it follows the step on Back and Forward. Everyone
+  // else keeps today's: opening and closing touch no history.
+  const shown = $state<Record<FrameStep, boolean>>({ search: false, you: false });
+  // A result or a link inside the step was opened: it closes, and the new
+  // page goes on top of its step, so Back comes back to it.
+  let leavingStep = false;
+  function noteLeavingStep() {
+    leavingStep = true;
+  }
+
+  function moveStep(move: StepMove, step: FrameStep) {
+    if (move === 'push') pushState('', { ...page.state, frame: step });
+    else if (move === 'replace') replaceState('', { ...page.state, frame: step });
+    else if (move === 'back') history.back();
+  }
+
+  function setShown(step: FrameStep, next: boolean) {
+    shown[step] = next;
+    if (!inside) return;
+    if (next) {
+      // In the press itself, before anything awaits: iOS opens the keyboard
+      // only for a focus inside the tap.
+      moveStep(openStepMove(step, page.state.frame), step);
+      return;
+    }
+    // Closed by its own controls, or because something in it was opened? A
+    // result or link says so (noteLeavingStep) in this same task, so decide
+    // once the task has run.
+    queueMicrotask(() => {
+      const leaving = leavingStep;
+      leavingStep = false;
+      moveStep(closeStepMove(step, page.state.frame, leaving), step);
+    });
+  }
+
+  // Back and Forward: what shows follows the history entry you are on.
+  $effect(() => {
+    if (!inside) return;
+    const onStep = stepsOpen(page.state.frame);
+    untrack(() => {
+      shown.search = onStep.search;
+      shown.you = onStep.you;
+    });
+  });
 
   // ── Branding ─────────────────────────────────────────────────────
   // Raw inputs — the CSS file (org-brand.css) derives the full palette
@@ -529,6 +603,9 @@
   data-hero-hide-logo={heroHideFlags.logo ? '' : undefined}
   data-hero-hide-title={heroHideFlags.title ? '' : undefined}
   data-hero-shader-active={shaderActive ? '' : undefined}
+  data-frame={inside ? 'inside' : undefined}
+  data-sidebar-wide={sidebarFold.wide ? 'fold' : 'open'}
+  data-sidebar-narrow={sidebarFold.narrow ? 'fold' : 'open'}
   style:--brand-color={brandInputVars['--brand-color']}
   style:--brand-secondary={brandInputVars['--brand-secondary']}
   style:--brand-accent={brandInputVars['--brand-accent']}
@@ -560,7 +637,17 @@
   <ShaderHero class="shader-hero--fullpage" still={isStudio} tone publishFrames />
   <div class="shader-blur-overlay" class:shader-blur-overlay--landing={isLanding}></div>
   {#if !isStudio}
-    <SidebarRail variant="org" user={data.user} org={previewOrg} onSearchClick={() => { searchOpen = true; }} />
+    <SidebarRail
+      variant="org"
+      user={data.user}
+      org={previewOrg}
+      onSearchClick={() => setShown('search', true)}
+      {inside}
+      orgId={data.org.id}
+      portals={data.yourPortals}
+      fold={sidebarFold}
+      onFoldChange={changeSidebarFold}
+    />
   {/if}
 
   <main id="main-content" class="org-main" class:org-main--studio={isStudio} class:org-main--blendable={isLanding} class:org-main--landing={isLanding}>
@@ -584,14 +671,33 @@
     </footer>
   {/if}
 
+  {#if inside}
+    <!-- The desktop's action bar, at the foot of the main panel (md up):
+         the place's tools, Now playing, Search. -->
+    <ActionBar onSearchClick={() => setShown('search', true)} />
+  {/if}
+
   {#if !isStudio}
     <MobileBottomNav
       variant="org"
-      onSearchClick={() => { searchOpen = true; }}
-      onMoreClick={() => { moreOpen = true; }}
+      onSearchClick={() => setShown('search', true)}
+      onMoreClick={() => setShown('you', true)}
+      {inside}
+      user={data.user}
     />
-    <MobileBottomSheet bind:open={moreOpen} variant="org" user={data.user} />
-    <CommandPaletteSearch scope="org" orgSlug={data.org.slug} bind:open={searchOpen} />
+    <MobileBottomSheet
+      bind:open={() => shown.you, (next) => setShown('you', next)}
+      variant="org"
+      user={data.user}
+      {inside}
+      onleave={noteLeavingStep}
+    />
+    <CommandPaletteSearch
+      scope="org"
+      orgSlug={data.org.slug}
+      bind:open={() => shown.search, (next) => setShown('search', next)}
+      onleave={noteLeavingStep}
+    />
   {/if}
   <!-- The page's one floating banner where the dock isn't showing it (desktop,
        the studio). Inside the brand scope, so it wears the org's brand. -->
@@ -660,6 +766,44 @@
 
   .org-main--studio {
     margin-left: 0;
+  }
+
+  /* THE FRAME'S SIDEBAR WIDTH (Codex-4mxee.4.2), for someone inside: open
+     (240px) from 1280, folded to icons (64px) below it, unless the sidebar
+     remembers otherwise for that band (its cookie, read on the server, so
+     this is right in the first HTML). The sidebar takes its width from here
+     and the page column beside it moves in step, on the settle spring. */
+  .org-layout[data-frame='inside'] {
+    --frame-sidebar: var(--app-sidebar-width-expanded);
+  }
+
+  @media (--breakpoint-md) and (--below-xl) {
+    .org-layout[data-frame='inside'][data-sidebar-narrow='fold'] {
+      --frame-sidebar: var(--app-sidebar-width);
+    }
+  }
+
+  @media (--breakpoint-xl) {
+    .org-layout[data-frame='inside'][data-sidebar-wide='fold'] {
+      --frame-sidebar: var(--app-sidebar-width);
+    }
+  }
+
+  .org-layout[data-frame='inside'] .org-main:not(.org-main--studio),
+  .org-layout[data-frame='inside'] .org-footer {
+    margin-left: var(--frame-sidebar);
+    transition: margin-left var(--duration-settle) var(--ease-settle);
+  }
+
+  /* Room under the page for the action bar (md up; below md the dock's
+     clearance below applies): one hand's place, its rim and its gap off the
+     bottom. (No `html:has()` scroll padding: a `:has()` on the root re-matches
+     the whole page on every change under it, the cost this layout's
+     atmosphere rules already avoid.) */
+  @media (--breakpoint-md) {
+    .org-layout[data-frame='inside'] .org-main:not(.org-main--studio) {
+      padding-bottom: calc(var(--tap-target-min) + var(--space-12));
+    }
   }
 
   /* Landing page: drop view-transition-name and the page background, so the
@@ -762,7 +906,9 @@
   }
 
   @media (--below-md) {
-    .org-footer {
+    .org-footer,
+    .org-layout[data-frame='inside'] .org-main:not(.org-main--studio),
+    .org-layout[data-frame='inside'] .org-footer {
       margin-left: 0;
     }
   }

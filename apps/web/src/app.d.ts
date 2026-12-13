@@ -85,6 +85,12 @@ declare global {
        * new-piece page opens the draft rather than a blank editor.
        */
       editorDraftId?: string;
+      /**
+       * A sheet or the search open as a history step, for someone inside
+       * an org (Codex-4mxee.4.5): Back closes it before it leaves the page.
+       * See `$lib/components/layout/frame-steps`.
+       */
+      frame?: 'you' | 'search';
     }
   }
 }

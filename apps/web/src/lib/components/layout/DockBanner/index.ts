@@ -1,6 +1,8 @@
 export { default as DockBanner } from './DockBanner.svelte';
 export { default as DockBannerHost } from './DockBannerHost.svelte';
 export {
+  barShowsBanner,
+  claimBarBanner,
   claimDockBanner,
   currentDockBanner,
   DOCK_BANNER_PRIORITY,

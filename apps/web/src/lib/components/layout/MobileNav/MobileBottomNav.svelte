@@ -27,30 +27,84 @@
     DockBanner,
     dockShowsBanner,
   } from '$lib/components/layout/DockBanner';
+  import {
+    barShowsKinds,
+    currentKind,
+    FRAME_KINDS,
+    type FrameKind,
+    kindHref,
+  } from '$lib/components/layout/ActionBar/action-bar';
   import { MoreHorizontalIcon, SearchIcon } from '$lib/components/ui/Icon';
-  import { getOrgMobileNav, PLATFORM_MOBILE_NAV } from '$lib/config/navigation';
+  import {
+    getOrgInsideNav,
+    getOrgMobileNav,
+    isPlaceCurrent,
+    PLATFORM_MOBILE_NAV,
+  } from '$lib/config/navigation';
   import { RAIL_ICON_MAP } from '$lib/config/rail-icons';
+  import type { LayoutUser } from '$lib/types';
+  import { getInitials } from '$lib/utils/format';
+  import * as m from '$paraglide/messages';
 
   interface Props {
     variant: 'platform' | 'org';
     onSearchClick: () => void;
     onMoreClick: () => void;
+    /**
+     * Someone inside the org (Codex-4mxee.4.4): For you, Browse, Portals and
+     * Your library, with Search; Watch, Listen and Read in the slot; the
+     * frame's glass at 88%. The More tab goes: its links move to You (the
+     * avatar at the top, which opens the same sheet through `onMoreClick`).
+     */
+    inside?: boolean;
+    user?: LayoutUser | null;
   }
 
-  const { variant, onSearchClick, onMoreClick }: Props = $props();
+  const {
+    variant,
+    onSearchClick,
+    onMoreClick,
+    inside = false,
+    user = null,
+  }: Props = $props();
 
   const navItems = $derived(
-    variant === 'platform' ? PLATFORM_MOBILE_NAV : getOrgMobileNav()
+    variant === 'platform'
+      ? PLATFORM_MOBILE_NAV
+      : inside
+        ? getOrgInsideNav()
+        : getOrgMobileNav()
   );
+  /** The capsule's places: the tabs, and More for everyone not inside. */
+  const places = $derived(navItems.length + (inside ? 0 : 1));
 
-  function isActive(href: string): boolean {
+  function isActive(link: { href: string; match?: string }): boolean {
     const pathname = page.url.pathname;
+    if (inside) return isPlaceCurrent(link, pathname);
+    const { href } = link;
     if (href === '/') return pathname === '/';
     return pathname.startsWith(href);
   }
 
   /** The current tab's index; -1 on a page that is no tab's (a content page). */
-  const current = $derived(navItems.findIndex((item) => isActive(item.href)));
+  const current = $derived(navItems.findIndex((item) => isActive(item)));
+
+  /* WATCH, LISTEN AND READ IN THE SLOT (inside): on the places that browse,
+     when no banner holds it. Offers keep the slot by priority, as today: a
+     playing recording, a page's call to action or Subscribe wins it. */
+  const kindsHere = $derived(inside && barShowsKinds(page.url.pathname));
+  const currentKindHere = $derived(currentKind(page.url.pathname, page.url.searchParams));
+  const KIND_WORD: Record<FrameKind, () => string> = {
+    video: m.frame_kind_watch,
+    audio: m.frame_kind_listen,
+    written: m.frame_kind_read,
+  };
+
+  // A client-only mark: hydrated, its handlers live (e2e waits for it).
+  let ready = $state(false);
+  $effect(() => {
+    ready = true;
+  });
 
   /* Which way the lens last moved, and how many moves it has made. The edge
      heading for the new tab is the FAST one, so the direction must reach the
@@ -113,14 +167,40 @@
 
 <svelte:window onscroll={onScroll} />
 
-<div class="dock" data-compact={compact ? '' : undefined}>
+{#if inside && user}
+  <!-- You: the More sheet's links, account and the theme, behind the avatar
+       (the prototype's phone keeps it at the top). It steps aside while the
+       dock is shrunk, so it never sits on what you are reading. -->
+  <button
+    type="button"
+    class="dock-you"
+    data-compact={compact ? '' : undefined}
+    onclick={onMoreClick}
+    aria-label={m.frame_you()}
+    aria-haspopup="dialog"
+    inert={compact}
+  >
+    {#if user.image}
+      <img class="dock-you__pic" src={user.image} alt="" />
+    {:else}
+      <span aria-hidden="true">{getInitials(user.name)}</span>
+    {/if}
+  </button>
+{/if}
+
+<div
+  class="dock"
+  data-compact={compact ? '' : undefined}
+  data-inside={inside ? '' : undefined}
+  data-ready={ready ? '' : undefined}
+>
   <nav class="dock__nav" aria-label="Mobile navigation">
     <div
       class="dock__bar"
       data-dir={lens.dir}
       data-squash={lens.squash}
       data-no-current={current < 0 ? '' : undefined}
-      style:--_n={navItems.length + 1}
+      style:--_n={places}
       style:--_i={lens.index}
     >
       <span class="dock__lens" aria-hidden="true"></span>
@@ -136,15 +216,17 @@
           <IconComponent size={24} />
         </a>
       {/each}
-      <button
-        type="button"
-        class="dock__tab"
-        onclick={onMoreClick}
-        aria-label="More"
-        inert={compact}
-      >
-        <MoreHorizontalIcon size={24} />
-      </button>
+      {#if !inside}
+        <button
+          type="button"
+          class="dock__tab"
+          onclick={onMoreClick}
+          aria-label="More"
+          inert={compact}
+        >
+          <MoreHorizontalIcon size={24} />
+        </button>
+      {/if}
       <button
         type="button"
         class="dock__bubble"
@@ -173,6 +255,19 @@
       <DockBanner offer={shown} {compact} />
     </div>
   {/each}
+  {#if kindsHere && !banner}
+    <nav class="dock__banner dock__kinds" aria-label={m.frame_kinds()}>
+      {#each FRAME_KINDS as kind (kind)}
+        <a
+          class="dock__kind"
+          href={kindHref(kind, currentKindHere)}
+          aria-current={currentKindHere === kind ? 'page' : undefined}
+        >
+          {KIND_WORD[kind]()}
+        </a>
+      {/each}
+    </nav>
+  {/if}
 </div>
 
 <style>
@@ -235,11 +330,13 @@
     inset-inline: 0;
     inset-block-end: calc(100% + var(--space-2));
     block-size: var(--space-12);
+    /* The motion language's quick spring: the dock shrinking is a small
+       thing answering a touch (Codex-4mxee.4.1). */
     transition:
-      inset-block-end calc(var(--duration-slow) * 1.4) var(--ease-spring),
-      inset-inline-start calc(var(--duration-slow) * 1.4) var(--ease-spring),
-      inset-inline-end calc(var(--duration-slow) * 1.4) var(--ease-spring),
-      block-size calc(var(--duration-slow) * 1.4) var(--ease-spring);
+      inset-block-end var(--duration-quick) var(--ease-quick),
+      inset-inline-start var(--duration-quick) var(--ease-quick),
+      inset-inline-end var(--duration-quick) var(--ease-quick),
+      block-size var(--duration-quick) var(--ease-quick);
   }
 
   .dock[data-compact] .dock__banner {
@@ -294,7 +391,7 @@
         transparent 55%
       ),
       color-mix(in oklab, var(--_surface) 76%, transparent);
-    transition: flex-basis calc(var(--duration-slow) * 1.4) var(--ease-spring);
+    transition: flex-basis var(--duration-quick) var(--ease-quick);
   }
 
   /* THE LENS moves to the current tab (--_i). Its two edges are separate
@@ -458,6 +555,143 @@
     transition-delay: var(--duration-fast);
   }
 
+  /* ── THE FRAME'S DOCK, for someone inside (Codex-4mxee.4.4) ──────────────
+     One glass with the desktop's action bar (tokens/materials.css
+     .frame-glass): the same ground, stepped away from the ink, at 88% here, a
+     little more of the page through than the bar's 94% (the owner's D3
+     "blend"). The dock keeps its own shape and lighter shadow, so it blends
+     rather than lifts. The place you are on is in --color-link, as the
+     sidebar and the bar mark theirs. */
+  .dock[data-inside] .dock__bar {
+    background:
+      linear-gradient(
+        to bottom,
+        oklch(from var(--_surface) calc(l + 0.25) c h / 0.16),
+        transparent 55%
+      ),
+      color-mix(in oklab, var(--_surface) 88%, transparent);
+  }
+
+  .dock[data-inside] .dock__tab[aria-current='page'] {
+    color: var(--color-link);
+  }
+
+  /* Watch, Listen and Read in the slot: where a banner would ride, on top
+     while the dock is open and in the gap while it is shrunk, in the same
+     glass. A banner offered here takes the slot instead (by priority). */
+  .dock__kinds {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: center;
+    gap: var(--space-1);
+    padding: var(--_pad);
+    border-radius: var(--dock-banner-radius);
+    border: var(--border-width) var(--border-style)
+      color-mix(in oklab, var(--color-border) 70%, transparent);
+    background: color-mix(in oklab, var(--_surface) 88%, transparent);
+    backdrop-filter: blur(var(--blur-xl)) saturate(1.8);
+    -webkit-backdrop-filter: blur(var(--blur-xl)) saturate(1.8);
+    box-shadow: var(--shadow-lg);
+  }
+
+  .dock__kind {
+    display: grid;
+    place-items: center;
+    block-size: 100%;
+    min-inline-size: 0;
+    border-radius: max(0px, var(--dock-banner-radius) - var(--_pad));
+    color: var(--color-text);
+    font-size: var(--text-sm);
+    font-weight: var(--font-medium);
+    text-decoration: none;
+    white-space: nowrap;
+    -webkit-tap-highlight-color: transparent;
+    transition: var(--transition-colors);
+  }
+
+  .dock__kind[aria-current='page'] {
+    background: var(--color-interactive-subtle);
+    color: var(--color-link);
+    font-weight: var(--font-semibold);
+  }
+
+  .dock__kind:focus-visible {
+    outline: var(--border-width-thick) solid var(--color-focus);
+    outline-offset: calc(-1 * var(--border-width-thick));
+  }
+
+  /* Shrunk, the slot is the gap between the bubble and Search: the words
+     stay, a size smaller. */
+  .dock[data-compact] .dock__kind {
+    font-size: var(--text-xs);
+  }
+
+  /* YOU: the avatar at the top of the page, in the dock's glass. */
+  .dock-you {
+    position: fixed;
+    inset-block-start: calc(var(--space-3) + env(safe-area-inset-top, 0px));
+    inset-inline-end: var(--space-4);
+    z-index: var(--z-fixed);
+    display: grid;
+    place-items: center;
+    inline-size: var(--tap-target-min);
+    block-size: var(--tap-target-min);
+    padding: 0;
+    overflow: hidden;
+    border-radius: var(--radius-full);
+    border: var(--border-width) var(--border-style)
+      color-mix(in oklab, var(--color-border) 70%, transparent);
+    background: color-mix(
+      in oklab,
+      color-mix(
+          in oklab,
+          var(--color-background) 72%,
+          oklch(from var(--color-background) clamp(0, (l - 0.6) * 1000, 1) 0 0)
+        )
+        88%,
+      transparent
+    );
+    backdrop-filter: blur(var(--blur-xl)) saturate(1.8);
+    -webkit-backdrop-filter: blur(var(--blur-xl)) saturate(1.8);
+    box-shadow: var(--shadow-lg);
+    color: var(--color-text);
+    font-size: var(--text-sm);
+    font-weight: var(--font-semibold);
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      opacity var(--duration-fade) var(--ease-fade),
+      translate var(--duration-quick) var(--ease-quick);
+  }
+
+  .dock-you[data-compact] {
+    opacity: 0;
+    translate: 0 calc(-1 * var(--space-2));
+    pointer-events: none;
+  }
+
+  .dock-you__pic {
+    inline-size: 100%;
+    block-size: 100%;
+    max-inline-size: none;
+    object-fit: cover;
+  }
+
+  .dock-you:focus-visible {
+    outline: var(--border-width-thick) solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  @media (--breakpoint-md) {
+    .dock-you {
+      display: none;
+    }
+  }
+
+  :global(body:has([data-covers-page])) .dock-you {
+    display: none;
+  }
+
   /* REDUCED MOTION: every state still changes, nothing travels. The motion
      tokens already make these near-instant; the gate says so outright, and
      drops the squash and the press dip, which are motion for its own sake.
@@ -467,6 +701,7 @@
     .dock__lens,
     .dock__bubble,
     .dock__banner,
+    .dock-you,
     .dock__tab :global(svg),
     .dock__search :global(svg) {
       transition: none;

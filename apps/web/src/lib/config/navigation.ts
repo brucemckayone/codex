@@ -85,10 +85,17 @@ export type RailIcon =
   | 'library'
   | 'search'
   | 'users'
-  | 'life-buoy';
+  | 'life-buoy'
+  | 'route';
 
 interface RailNavLink extends NavLink {
   icon: RailIcon;
+  /**
+   * The path prefix that marks this place as the one you are on, when it is
+   * not the link's own path (two places can share a page until epics 5 to 7
+   * build their own).
+   */
+  match?: string;
 }
 
 /** Platform sidebar rail navigation */
@@ -107,6 +114,42 @@ export function getOrgRailNav(): RailNavLink[] {
     { href: '/pricing', label: 'Pricing', icon: 'tag' },
     { href: '/library', label: 'Library', icon: 'library' },
   ];
+}
+
+/**
+ * The places of someone INSIDE the org (Org Home epic 4, Codex-4mxee.4.2):
+ * the sidebar's and the phone dock's, the same four in the same order.
+ * Watch, Listen and Read are the action bar's (and the dock's slot), not
+ * places of their own. Until epics 5 to 7 build each place, each points at
+ * today's nearest page:
+ * - For you: the org's home page (epic 5 makes it For you).
+ * - Browse: Explore (epic 6 adds the kinds' own views).
+ * - Portals: Explore's portals (there is no portals page yet); it is marked
+ *   current on a portal's own pages.
+ * - Your library: the library (epic 7 adds its History).
+ */
+export function getOrgInsideNav(): RailNavLink[] {
+  return [
+    { href: '/', label: 'For you', icon: 'home' },
+    { href: '/explore', label: 'Browse', icon: 'compass' },
+    {
+      href: '/explore#portals',
+      label: 'Portals',
+      icon: 'route',
+      match: '/journeys',
+    },
+    { href: '/library', label: 'Your library', icon: 'library' },
+  ];
+}
+
+/** Whether a place is the one at `pathname`: For you only at the root. */
+export function isPlaceCurrent(
+  link: Pick<RailNavLink, 'href' | 'match'>,
+  pathname: string
+): boolean {
+  const path = link.match ?? link.href.split('#')[0] ?? link.href;
+  if (path === '/') return pathname === '/';
+  return pathname === path || pathname.startsWith(`${path}/`);
 }
 
 /** Platform mobile bottom nav (subset — search + more handled separately) */

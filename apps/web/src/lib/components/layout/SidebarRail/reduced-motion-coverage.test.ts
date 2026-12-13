@@ -29,6 +29,9 @@ const CSS_GATED = [
   'layout/SidebarRail/SidebarRailItem.svelte',
   'layout/SidebarRail/SidebarRailUserSection.svelte',
   'layout/MobileNav/MobileBottomNav.svelte',
+  // The frame (Codex-4mxee.4.2, 4.3).
+  'layout/SidebarRail/SidebarRailPortals.svelte',
+  'layout/ActionBar/ActionBar.svelte',
 ];
 
 // Each surface and the Dialog.Content `motion` it moves by.

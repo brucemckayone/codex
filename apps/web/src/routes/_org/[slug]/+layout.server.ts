@@ -10,10 +10,20 @@
 
 import type { KVNamespace } from '@cloudflare/workers-types';
 import { CacheType, VersionedCache } from '@codex/cache';
+import type { Cookies } from '@sveltejs/kit';
 import { error } from '@sveltejs/kit';
+import {
+  parseSidebarFold,
+  SIDEBAR_FOLD_COOKIE,
+} from '$lib/components/layout/SidebarRail/sidebar-fold';
+import {
+  type SidebarPortal,
+  toSidebarPortals,
+} from '$lib/components/layout/SidebarRail/sidebar-lists';
 import { logger } from '$lib/observability';
 import { createServerApi } from '$lib/server/api';
 import { ApiError } from '$lib/server/errors';
+import { readViewerInside } from '$lib/server/viewer-inside';
 import type { SubscriptionTier } from '$lib/types';
 import type { LayoutServerLoad } from './$types';
 
@@ -177,6 +187,7 @@ export const load: LayoutServerLoad = async ({
       // Fetch tiers for "Included" badges (public, KV-cached ~10ms).
       // User subscription data is loaded client-side via subscriptionCollection.
       const tiers = loadOrgTiers(api, org.id);
+      const frame = await loadFrame(api, org.id, locals.user, cookies);
 
       return {
         org,
@@ -186,6 +197,7 @@ export const load: LayoutServerLoad = async ({
         subscriptionContext: tiers
           .then((t) => ({ tiers: t }))
           .catch(() => ({ tiers: [] as SubscriptionTier[] })),
+        ...frame,
       };
     }
   } catch (err) {
@@ -259,8 +271,10 @@ export const load: LayoutServerLoad = async ({
       // Fetch tiers for "Included" badges (public, KV-cached ~10ms).
       // User subscription data is loaded client-side via subscriptionCollection.
       const tiers = loadOrgTiers(api, org.id);
+      const frame = await loadFrame(api, org.id, locals.user, cookies);
 
       return {
+        ...frame,
         org: {
           id: org.id,
           slug: org.slug,
@@ -337,6 +351,38 @@ export const load: LayoutServerLoad = async ({
     `Organization "${slug}" could not be loaded right now. This is a temporary problem on our side — please try again in a moment.`
   );
 };
+
+/**
+ * The app's frame (Org Home epic 4, Codex-4mxee.4.2): whether this person is
+ * inside (they get the sidebar, the action bar and the dock's places; see
+ * `$lib/server/viewer-inside`), the sidebar's remembered fold (a cookie, so
+ * the first HTML has the page column's width right), and the portals the
+ * sidebar lists. The gate is AWAITED: it sets the page's structure. The
+ * portals are STREAMED (secondary, under the sidebar's own skeleton) and read
+ * only for someone inside.
+ */
+async function loadFrame(
+  api: ReturnType<typeof createServerApi>,
+  orgId: string,
+  user: App.Locals['user'],
+  cookies: Cookies
+): Promise<{
+  inside: boolean;
+  sidebarFold: ReturnType<typeof parseSidebarFold>;
+  yourPortals: Promise<SidebarPortal[]>;
+}> {
+  const inside = await readViewerInside(api, orgId, user);
+  return {
+    inside,
+    sidebarFold: parseSidebarFold(cookies.get(SIDEBAR_FOLD_COOKIE)),
+    yourPortals: inside
+      ? api.access
+          .listEnrolledCourses(orgId)
+          .then(toSidebarPortals)
+          .catch(() => [] as SidebarPortal[])
+      : Promise.resolve([] as SidebarPortal[]),
+  };
+}
 
 /**
  * Load org tiers for badge display.
