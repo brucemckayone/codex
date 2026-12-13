@@ -1153,9 +1153,12 @@ test.describe
       for (const shelf of await page
         .locator('[data-shelf]:not([data-shelf=""])')
         .all()) {
+        // The heading's "›" is drawn, not named.
         const name = (
           await shelf.getByRole('heading', { level: 2 }).innerText()
-        ).trim();
+        )
+          .replace('›', '')
+          .trim();
         const said = lead(await shelf.locator('.ks__count').innerText());
         const item = panel.getByRole('button', {
           name: new RegExp(`^${name}\\b`),
@@ -1233,6 +1236,30 @@ test.describe
       await expect(
         page.locator('[data-kind-view][data-mode="shelves"]')
       ).toBeVisible();
+    });
+
+    test('from 1024 to 1279 the bar holds Topic and Filters, in place of the pinned row', async ({
+      page,
+      baseURL,
+    }) => {
+      await page.setViewportSize({ width: 1100, height: 900 });
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', 'of-blood-and-bones', '/watch'));
+      const view = page.locator('[data-kind-view="watch"][data-ready]');
+      await expect(view).toBeVisible();
+      test.skip(
+        (await view.getAttribute('data-tools')) === null,
+        'under six videos: one grid'
+      );
+
+      await expect(page.locator('[data-kind-row]')).toBeHidden();
+      await expect(page.locator('[data-kind-panel]')).toBeHidden();
+      const bar = page.locator('.action-bar[data-ready]');
+      await bar.getByRole('button', { name: /^Filters/ }).click();
+      await expect(page.getByRole('dialog', { name: 'Filters' })).toBeVisible();
+      await page.keyboard.press('Escape');
+      await bar.getByRole('button', { name: 'All topics' }).click();
+      await expect(page.getByRole('dialog', { name: 'Topics' })).toBeVisible();
     });
 
     test('on a phone: one pinned row of Filters, Open to me and the topics; Open to me keeps what you can play', async ({

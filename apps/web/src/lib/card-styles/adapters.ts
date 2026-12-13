@@ -70,6 +70,11 @@ export interface ContentCardInput {
   accessStateActionHref?: string;
   /** What it takes, decided by the caller (ContentCard's `takes`). */
   takes?: string | null;
+  /**
+   * What an open piece is, for the foot where it takes nothing ("Free",
+   * "Free for followers", "Included with membership"; prototype H's card).
+   */
+  accessLine?: string | null;
 }
 
 /** A control the card draws above its one link (StyledCard's `accessAction`). */
@@ -268,6 +273,8 @@ export function contentToCard(input: ContentCardInput): CardModel {
       hybrid && input.tierName
         ? m.card_price_or_plan({ price: priceLabel, plan: input.tierName })
         : priceLabel;
+  } else if (!priceLabel && input.accessLine) {
+    price = input.accessLine;
   }
 
   const meta: CardMetaItem[] = [];

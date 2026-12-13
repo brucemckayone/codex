@@ -549,6 +549,8 @@
   "card_cta_listen": "Listen",
   "card_cta_read": "Read",
   "card_cta_view_portal": "Look inside",
+  "card_access_followers": "Free for followers",
+  "card_access_included": "Included with membership",
   "card_cta_view_profile": "View profile",
   "card_progress_label": "{title} progress",
   "card_badge_paused": "Paused",

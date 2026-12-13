@@ -4,7 +4,9 @@
   One piece's card on Browse's shelves and grids and a topic's page
   (Codex-4mxee.6): the app's ContentCard, one shape per kind so a row is
   one card size (a film and an article wide, a recording square), saying
-  what it takes (5.4: Members, a price, Bought, or nothing when it is open).
+  what it takes (5.4: Members, a price, Bought) and, open, what it is
+  (prototype H's foot: Free, Free for followers, Included with membership),
+  with its length and its maker.
 -->
 <script lang="ts">
   import { page } from '$app/state';
@@ -47,6 +49,7 @@
   thumbnail={piece.thumbnail}
   contentType={piece.contentType === 'written' ? 'article' : piece.contentType}
   duration={piece.durationSeconds}
+  creator={piece.creator.name ? { displayName: piece.creator.name } : undefined}
   {...cardTakes(piece, access)}
   href={buildContentUrl(page.url, {
     slug: piece.slug,

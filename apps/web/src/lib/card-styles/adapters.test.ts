@@ -91,6 +91,19 @@ describe('contentToCard: price and access', () => {
     expect(open.price).toBeNull();
   });
 
+  // Prototype H, kit/card.js `foot`: an open card's foot says what it is.
+  test('an open card’s foot says what it is: the access line, never a badge', () => {
+    const open = contentToCard(
+      content({ takes: null, accessLine: 'Free for followers' })
+    );
+    expect(open.badge).toBeNull();
+    expect(open.price).toBe('Free for followers');
+    const taking = contentToCard(
+      content({ takes: 'Members', accessLine: null })
+    );
+    expect(taking.price).toBe('Members');
+  });
+
   test('bought: the badge says so and the foot drops the price', () => {
     const card = contentToCard(
       content({ price: { amount: 1000, currency: 'GBP' }, purchased: true })

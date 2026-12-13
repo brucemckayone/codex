@@ -115,6 +115,12 @@
      * you and says nothing. Left out, the badge reads the access props.
      */
     takes?: string | null;
+    /**
+     * What an open piece is, in the foot of a styled card where it takes
+     * nothing ("Free", "Free for followers", "Included with membership";
+     * prototype H's card). The Today card does not draw it.
+     */
+    accessLine?: string | null;
     href?: string;
     loading?: boolean;
     progress?: {
@@ -238,6 +244,7 @@
     actions,
     overlay,
     takes,
+    accessLine = null,
     href = '#',
     loading = false,
     progress = null,
@@ -291,6 +298,7 @@
           accessStatePeriodEnd,
           accessStateActionHref,
           takes,
+          accessLine,
         })
       : null
   );

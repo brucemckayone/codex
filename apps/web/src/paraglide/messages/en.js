@@ -4415,6 +4415,22 @@ export const card_cta_view_portal = () => `Look inside`
  * @returns {string}
  */
 /* @__NO_SIDE_EFFECTS__ */
+export const card_access_followers = () => `Free for followers`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const card_access_included = () => `Included with membership`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
 export const card_cta_view_profile = () => `View profile`
 
 
