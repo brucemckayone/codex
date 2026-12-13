@@ -75,6 +75,22 @@ describe('contentToCard: price and access', () => {
     expect(card.owned).toBe(false);
   });
 
+  test('the caller’s takes stand in for the badge, on a compact card too', () => {
+    const card = contentToCard(
+      content({
+        variant: 'compact',
+        takes: 'Members',
+        contentAccessType: 'subscribers',
+      })
+    );
+    expect(card.badge).toEqual({ label: 'Members' });
+    const open = contentToCard(
+      content({ takes: null, price: { amount: 1000, currency: 'GBP' } })
+    );
+    expect(open.badge).toBeNull();
+    expect(open.price).toBeNull();
+  });
+
   test('bought: the badge says so and the foot drops the price', () => {
     const card = contentToCard(
       content({ price: { amount: 1000, currency: 'GBP' }, purchased: true })
@@ -462,7 +478,7 @@ describe('journeyToCard: a portal to discover', () => {
       { key: 'practices', text: m.card_meta_practices({ count: 24 }) },
     ]);
     expect(card.action).toEqual({ href: '/journeys/stillness' });
-    expect(card.cta).toBe('View portal');
+    expect(card.cta).toBe(m.card_cta_view_portal());
   });
 
   test('singular counts', () => {

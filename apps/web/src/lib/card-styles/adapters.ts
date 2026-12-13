@@ -68,6 +68,8 @@ export interface ContentCardInput {
   accessState?: 'active' | 'cancelling' | 'past_due' | 'revoked' | 'disputed';
   accessStatePeriodEnd?: string | null;
   accessStateActionHref?: string;
+  /** What it takes, decided by the caller (ContentCard's `takes`). */
+  takes?: string | null;
 }
 
 /** A control the card draws above its one link (StyledCard's `accessAction`). */
@@ -243,7 +245,13 @@ export function contentToCard(input: ContentCardInput): CardModel {
       !!input.purchased ||
       !!input.included ||
       input.contentAccessType != null);
-  const priceLabel = showsPrice ? priceBadgeLabel(priceInput) : '';
+  // The caller's own words, given, stand in for the badge on every variant.
+  const priceLabel =
+    input.takes !== undefined
+      ? (input.takes ?? '')
+      : showsPrice
+        ? priceBadgeLabel(priceInput)
+        : '';
   // Bought outright OR on a plan: ContentCard's stacked two-line badge.
   const hybrid = isHybridPrice({ ...priceInput, stacked: true });
 

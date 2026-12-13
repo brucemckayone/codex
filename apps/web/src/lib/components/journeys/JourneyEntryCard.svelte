@@ -68,6 +68,7 @@
 -->
 <script lang="ts">
   import { formatPrice } from '$lib/utils/format';
+  import * as m from '$paraglide/messages';
   import {
     cappedSizes,
     coverCropSizes,
@@ -96,8 +97,8 @@
     membershipLabel = null,
     membershipAccess,
     accessLabel = null,
-    // No default here: Today's markup says 'View portal' itself, and the
-    // styled card falls back to its paraglide key (Codex-7104r).
+    // No default here: Today's markup says the agreed name itself, and the
+    // styled card falls back to the same paraglide key (Codex-7104r).
     cta,
     dimmed = false,
   }: JourneyEntryCardProps = $props();
@@ -300,7 +301,7 @@
         <span class="jec__membership">{membershipLabel}</span>
       {/if}
       <span class="jec__go">
-        {cta ?? 'View portal'}
+        {cta ?? m.card_cta_view_portal()}
         <span class="jec__arrow" aria-hidden="true">&rarr;</span>
       </span>
     </div>

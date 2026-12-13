@@ -85,6 +85,34 @@ const yearFormatter = new Intl.DateTimeFormat(LOCALE, {
   timeZone: SENTENCE_DATE_TIME_ZONE,
 });
 
+const weekdayFormatter = new Intl.DateTimeFormat(LOCALE, {
+  weekday: 'long',
+  timeZone: SENTENCE_DATE_TIME_ZONE,
+});
+
+const isoDayFormatter = new Intl.DateTimeFormat('en-CA', {
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  timeZone: SENTENCE_DATE_TIME_ZONE,
+});
+
+/**
+ * The calendar day an instant falls on in London, as `2026-12-13`: one day for
+ * one page wherever it renders (For you's "same as yesterday" picks).
+ */
+export function formatLondonDay(date: string | Date): string {
+  return isoDayFormatter.format(new Date(date));
+}
+
+/**
+ * A date's weekday, to sit inside a sentence: `Monday` ("New since Monday").
+ * London's, as the sentence dates are.
+ */
+export function formatSentenceWeekday(date: string | Date): string {
+  return weekdayFormatter.format(new Date(date));
+}
+
 /**
  * Format a date to sit inside a sentence: `12 November`, with the year only
  * when it is not this year's (`12 November 2027`).

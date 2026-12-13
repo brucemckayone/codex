@@ -102,6 +102,19 @@
       avatar?: string | null;
     };
     actions?: Snippet;
+    /**
+     * Drawn over the whole card, inside its own box and corners, above its
+     * link: a card that becomes its own menu (For you's Continue,
+     * Codex-4mxee.5.2). Optional; it positions itself.
+     */
+    overlay?: Snippet;
+    /**
+     * What it takes, in words, when the caller has decided it (For you,
+     * Codex-4mxee.5.4): "Members", a price, "Bought". Given, it stands in for
+     * the price badge, on every variant, under the title; `null` is open to
+     * you and says nothing. Left out, the badge reads the access props.
+     */
+    takes?: string | null;
     href?: string;
     loading?: boolean;
     progress?: {
@@ -223,6 +236,8 @@
     duration,
     creator,
     actions,
+    overlay,
+    takes,
     href = '#',
     loading = false,
     progress = null,
@@ -275,6 +290,7 @@
           accessState,
           accessStatePeriodEnd,
           accessStateActionHref,
+          takes,
         })
       : null
   );
@@ -435,6 +451,7 @@
   const captionName = $derived(creator?.displayName ?? creator?.username ?? '');
   const showCaption = $derived(showTitleInCover && !!captionName);
   const showPriceBadge = $derived(
+    takes === undefined &&
     variant !== 'compact' && variant !== 'resume' &&
     (price != null || purchased || included || contentAccessType != null)
   );
@@ -556,6 +573,7 @@
   vars={cardStyle.vars}
   {actions}
   accessAction={styledAccessAction}
+  {overlay}
 />
 {:else}
 <article
@@ -795,6 +813,9 @@
       <h3 class="cc__title" id={titleId}>
         <a href={href}>{title}</a>
       </h3>
+      {#if takes}
+        <p class="cc__takes">{takes}</p>
+      {/if}
 
       {#if coverExcerpt}
         <!-- Cover excerpt — a short preview inside the scrim, under the title,
@@ -904,6 +925,7 @@
       <div class="cc__actions">{@render actions()}</div>
     {/if}
   {/if}
+  {#if overlay && !loading}{@render overlay()}{/if}
 </article>
 {/if}
 
@@ -1284,6 +1306,17 @@
     flex-direction: column;
     gap: var(--space-2);
     flex: 1;
+  }
+
+  /* What it takes (For you): quiet, on one line, under the title. */
+  .cc__takes {
+    margin: 0;
+    font-size: var(--text-xs);
+    font-weight: var(--font-semibold);
+    color: var(--color-text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .cc__title {

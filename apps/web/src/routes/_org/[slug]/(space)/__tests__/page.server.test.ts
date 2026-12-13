@@ -62,6 +62,15 @@ vi.mock('$lib/remote/journeys.remote', () => ({
   listPublishedJourneys: listPublishedJourneysMock,
 }));
 
+// For you's reads (Codex-4mxee.5.1): one module, so "started none of them"
+// is one spy. The server API it is handed is a stub; the module is mocked.
+const { loadForYouMock, createServerApiMock } = vi.hoisted(() => ({
+  loadForYouMock: vi.fn(),
+  createServerApiMock: vi.fn(() => ({})),
+}));
+vi.mock('$lib/server/for-you', () => ({ loadForYou: loadForYouMock }));
+vi.mock('$lib/server/api', () => ({ createServerApi: createServerApiMock }));
+
 // Derived from the real shared presets rather than hand-typed. Every one of
 // these stubs used to carry a FAKE value ('public, max-age=60' when the real
 // preset said 300s), so neither removing a preset nor changing one could fail
@@ -83,25 +92,27 @@ type LoadInput = Parameters<typeof import('../+page.server').load>[0];
 const ORG_ID = 'org-1';
 const ORG_SLUG = 'bruce-studio';
 
-const baseInput = (): LoadInput =>
+const baseInput = (inside = false): LoadInput =>
   ({
     params: { slug: ORG_SLUG },
-    parent: async () => ({ org: { id: ORG_ID, slug: ORG_SLUG } }),
+    parent: async () => ({ org: { id: ORG_ID, slug: ORG_SLUG }, inside }),
     setHeaders: vi.fn(),
-    locals: { user: null },
+    locals: { user: inside ? { id: 'user-1' } : null },
     platform: { env: {} },
     cookies: {},
     url: new URL('http://bruce-studio.lvh.me:3000/'),
   }) as unknown as LoadInput;
 
 /**
- * Run the load and narrow away SvelteKit's `void` return branch (a load may
- * legally return void; ours always returns data). Throws if it ever doesn't.
+ * Run the load and narrow it to today's landing: away SvelteKit's `void`
+ * return branch (a load may legally return void; ours always returns data),
+ * and away For you, which only someone inside gets. Throws otherwise.
  */
 async function loadData(input: LoadInput = baseInput()) {
   const { load } = await import('../+page.server');
   const result = await load(input);
   if (!result) throw new Error('landing load returned no data');
+  if (result.view !== 'landing') throw new Error('expected the landing');
   return result;
 }
 
@@ -320,5 +331,79 @@ describe('org landing +page.server.ts — unknown slug costs nothing', () => {
 
     expect(result.stats).toBeNull();
     await expect(result.creators).resolves.toEqual({ items: [], total: 0 });
+  });
+});
+
+/**
+ * Codex-4mxee.5.1 (decision 3): the org's address picks the page from who you
+ * are. Someone inside (follows, bought or a member: the layout's `inside`)
+ * gets For you; everyone else keeps today's landing, unchanged, until the
+ * Front (epic 12). The branch comes BEFORE any read, so a visitor's load pays
+ * for none of For you's, and For you pays for none of the landing's.
+ */
+describe('org address +page.server.ts — For you or the landing', () => {
+  const FOR_YOU = { yours: 'stub' };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    loadForYouMock.mockResolvedValue(FOR_YOU);
+    getPublicContentMock.mockResolvedValue({
+      items: [],
+      pagination: { total: 0 },
+    });
+    getPublicCategoriesMock.mockResolvedValue([]);
+    getContinueWatchingMock.mockResolvedValue([]);
+    getPublicCreatorsMock.mockResolvedValue({
+      items: [],
+      pagination: { total: 0 },
+    });
+    getPublicStatsMock.mockResolvedValue({ content: { total: 0 } });
+    listTiersMock.mockResolvedValue([]);
+    listPublishedJourneysMock.mockResolvedValue([]);
+  });
+
+  it('serves For you to someone inside', async () => {
+    const { load } = await import('../+page.server');
+    const result = await load(baseInput(true));
+
+    expect(result).toMatchObject({ view: 'for-you', ...FOR_YOU });
+    expect(loadForYouMock).toHaveBeenCalledTimes(1);
+    expect(loadForYouMock).toHaveBeenCalledWith(
+      expect.objectContaining({ org: { id: ORG_ID, slug: ORG_SLUG } })
+    );
+  });
+
+  it('starts none of the landing’s reads for someone inside', async () => {
+    const { load } = await import('../+page.server');
+    await load(baseInput(true));
+
+    expect(getPublicStatsMock).not.toHaveBeenCalled();
+    expect(getPublicCreatorsMock).not.toHaveBeenCalled();
+    expect(getPublicContentMock).not.toHaveBeenCalled();
+    expect(listPublishedJourneysMock).not.toHaveBeenCalled();
+    expect(listTiersMock).not.toHaveBeenCalled();
+    expect(getPublicCategoriesMock).not.toHaveBeenCalled();
+    expect(getContinueWatchingMock).not.toHaveBeenCalled();
+  });
+
+  it('keeps For you private: its body is this person’s own', async () => {
+    const input = baseInput(true);
+    const { load } = await import('../+page.server');
+    await load(input);
+
+    expect(input.setHeaders).toHaveBeenCalledWith(
+      expect.objectContaining({
+        'Cache-Control': expect.stringContaining('private'),
+      })
+    );
+  });
+
+  it('serves today’s landing to everyone else, and starts none of For you’s reads', async () => {
+    const result = await loadData(baseInput(false));
+
+    expect(result.view).toBe('landing');
+    expect(result.allContent).toEqual([]);
+    expect(loadForYouMock).not.toHaveBeenCalled();
+    expect(createServerApiMock).not.toHaveBeenCalled();
   });
 });

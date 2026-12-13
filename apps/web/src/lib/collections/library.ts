@@ -260,17 +260,78 @@ export function markPracticeDone(contentId: string, completedAt: string): void {
   });
 }
 
+/** Puts a library row's progress back as a mark found it (see below). */
+export type UndoLibraryMark = () => void;
+
+const NOTHING_TO_UNDO: UndoLibraryMark = () => {};
+
+/**
+ * The undo for a mark on one row's progress (Codex-4mxee.5.2): puts the
+ * progress back as it was, unless something has written the row since (a
+ * play, say), which then stands. For you's Continue menu marks optimistically
+ * and calls this when the server refuses, so both rails agree with the server.
+ */
+function undoFor(
+  contentId: string,
+  before: NonNullable<LibraryItem['progress']>
+): UndoLibraryMark {
+  const mark = libraryCollection?.state.get(contentId)?.progress;
+  return () => {
+    if (!libraryCollection) return;
+    const now = libraryCollection.state.get(contentId)?.progress;
+    const untouched =
+      !!now &&
+      now.updatedAt === mark?.updatedAt &&
+      now.dismissedAt === mark?.dismissedAt;
+    if (!untouched) return;
+    libraryCollection.update(contentId, (draft) => {
+      draft.progress = { ...before };
+    });
+  };
+}
+
 /**
  * Stamp a removal from Continue on its library row, so the library's Continue
  * drops it at once, before the library next refetches (Codex-4mxee.3.3).
  * Called by the progress store's `removeFromContinue`. A row with no progress
- * was never in Continue, so it is left alone.
+ * was never in Continue, so it is left alone. Answers its undo.
  */
-export function markDismissed(contentId: string, dismissedAt: string): void {
-  if (!libraryCollection?.state.get(contentId)?.progress) return;
+export function markDismissed(
+  contentId: string,
+  dismissedAt: string
+): UndoLibraryMark {
+  const found = libraryCollection?.state.get(contentId)?.progress;
+  if (!libraryCollection || !found) return NOTHING_TO_UNDO;
+  const before = { ...found };
   libraryCollection.update(contentId, (draft) => {
     if (draft.progress) draft.progress.dismissedAt = dismissedAt;
   });
+  return undoFor(contentId, before);
+}
+
+/**
+ * Write a piece as played to its end on its library row, so the library's
+ * Continue drops it at once (For you's "Mark as finished", Codex-4mxee.5.2).
+ * Called by the progress store's `markFinished`. A row with no progress was
+ * never in Continue, so it is left alone. Answers its undo.
+ */
+export function markFinished(
+  contentId: string,
+  finishedAt: string,
+  durationSeconds: number
+): UndoLibraryMark {
+  const found = libraryCollection?.state.get(contentId)?.progress;
+  if (!libraryCollection || !found) return NOTHING_TO_UNDO;
+  const before = { ...found };
+  libraryCollection.update(contentId, (draft) => {
+    if (!draft.progress) return;
+    draft.progress.positionSeconds = durationSeconds;
+    draft.progress.durationSeconds = durationSeconds;
+    draft.progress.completed = true;
+    draft.progress.percentComplete = 100;
+    draft.progress.updatedAt = finishedAt;
+  });
+  return undoFor(contentId, before);
 }
 
 /**

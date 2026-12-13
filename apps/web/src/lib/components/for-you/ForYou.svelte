@@ -1,0 +1,277 @@
+<!--
+  @component ForYou
+
+  For you: the Home's first page, for someone inside (Org Home epic 5,
+  Codex-4mxee.5). The org's address draws it in place of the landing for
+  anyone who follows, bought or is a member (`+page.svelte`).
+
+  Two halves, in this order in the page (so a keyboard and a screen reader
+  meet them in it too; prototype H, round 8 "halves", decided 2026-11-28):
+  - THEIRS first: the welcome, Continue (or Start here), Your portal, New
+    since. Each streams under its own skeleton.
+  - THEN THE ORG'S: Picked, Explore by topic, Also in the library, Portals to
+    start, under "From <org>".
+
+  Continue reads this device's progress store live, so Remove from Continue
+  and Mark as finished take the card away at once (and bring it back if the
+  server refuses).
+-->
+<script lang="ts">
+  import {
+    type PlaybackProgress,
+    progressCollection,
+    useLiveQuery,
+  } from '$lib/collections';
+  import {
+    type ForYouPick,
+    libraryRow,
+    pickId,
+    portalsToStart,
+  } from '$lib/for-you/org';
+  import { pickTakes } from '$lib/for-you/takes';
+  import type {
+    ForYouContinue,
+    ForYouData,
+    ForYouNewSince as NewSinceRead,
+    ForYouRead,
+  } from '$lib/for-you/types';
+  import {
+    continueShown,
+    newSinceShown,
+    startHereShows,
+  } from '$lib/for-you/yours';
+  import type { EnrolledJourneyCard } from '$lib/page-builder';
+  import * as m from '$paraglide/messages';
+  import ForYouContinuePart from './ForYouContinue.svelte';
+  import ForYouLibrary from './ForYouLibrary.svelte';
+  import ForYouNewSince from './ForYouNewSince.svelte';
+  import ForYouPartSkeleton from './ForYouPartSkeleton.svelte';
+  import ForYouPicked from './ForYouPicked.svelte';
+  import ForYouPortals from './ForYouPortals.svelte';
+  import ForYouStartPortals from './ForYouStartPortals.svelte';
+  import ForYouTopics from './ForYouTopics.svelte';
+  import ForYouWelcome from './ForYouWelcome.svelte';
+
+  interface Props {
+    /** The load's For you branch. */
+    data: ForYouData;
+    org: { id: string; slug: string; name: string };
+    user: { name: string | null } | null;
+  }
+
+  const { data, org, user }: Props = $props();
+
+  /** The welcome says a first name, as a person says it. */
+  const firstName = $derived(user?.name?.trim().split(/\s+/)[0] ?? '');
+  const orgTitleId = $props.id();
+  const now = $derived(new Date(data.now));
+
+  // This device's progress store, live: Continue's menu writes it first.
+  const progressQuery = useLiveQuery(
+    (q) => q.from({ item: progressCollection }),
+    undefined,
+    { ssrData: [] as PlaybackProgress[] }
+  );
+  const localProgress = $derived(
+    (progressQuery.data ?? []) as PlaybackProgress[]
+  );
+
+  // Start here needs both Continue and the portals; New since leaves out what
+  // either already shows. Every streamed read settles to `{ ok }`, so these
+  // never reject.
+  const continueAndPortals = $derived(
+    Promise.all([data.yours.continue, data.yours.portals])
+  );
+  const newSinceWithAbove = $derived(
+    Promise.all([
+      data.yours.newSince,
+      data.yours.continue,
+      data.yours.portals,
+      data.yours.access,
+    ])
+  );
+
+  /** The portals that are yours, by page. */
+  const yoursIds = (yours: ForYouRead<EnrolledJourneyCard[]>) =>
+    new Set(yours.ok ? yours.value.map((card) => card.pageId) : []);
+
+  /** What each pick takes, once the access and your portals are read. */
+  const pickWords = $derived(
+    Promise.all([data.yours.access, data.yours.portals]).then(
+      ([access, yours]) =>
+        (pick: ForYouPick) =>
+          pickTakes(pick, access, yoursIds(yours))
+    )
+  );
+
+  /** What Continue, or Start here, shows above New since. */
+  function shownAbove(
+    cont: ForYouRead<ForYouContinue>,
+    portals: ForYouRead<readonly unknown[]>
+  ): Set<string> {
+    const shown = cont.ok ? continueShown(cont.value.items, localProgress) : [];
+    const ids = new Set(shown.map((item) => item.id));
+    if (data.startPick && startHereShows(cont, portals, shown.length)) {
+      ids.add(data.startPick.id);
+    }
+    return ids;
+  }
+
+  /** Everything above Also in the library: theirs, then New since. */
+  function shownBeforeLibrary(
+    newSince: ForYouRead<NewSinceRead>,
+    cont: ForYouRead<ForYouContinue>,
+    portals: ForYouRead<readonly unknown[]>
+  ): Set<string> {
+    const above = shownAbove(cont, portals);
+    for (const piece of newSinceShown(newSince, above)) above.add(piece.id);
+    return above;
+  }
+
+  const pickedIds = $derived(new Set(data.fromOrg.picks.map(pickId)));
+
+  /** Portals to start: neither yours nor already picked. */
+  const toStart = (yours: ForYouRead<EnrolledJourneyCard[]>) =>
+    portalsToStart(data.fromOrg.portals, pickedIds, yoursIds(yours));
+</script>
+
+{#snippet picked()}
+  <ForYouPicked
+    picks={data.fromOrg.picks}
+    orgName={org.name}
+    orgSlug={org.slug}
+    takes={pickWords}
+  />
+{/snippet}
+
+<svelte:head>
+  <title>{m.for_you_page_title({ org: org.name })}</title>
+</svelte:head>
+
+<div class="for-you">
+  <div class="for-you__half" data-half="yours">
+    <ForYouWelcome {firstName} orgName={org.name} standing={data.yours.standing} />
+
+    {#await continueAndPortals}
+      <ForYouPartSkeleton />
+    {:then [cont, portals]}
+      <ForYouContinuePart
+        read={cont}
+        {portals}
+        startPick={data.startPick}
+        {localProgress}
+        orgSlug={org.slug}
+      />
+    {/await}
+
+    {#await data.yours.portals}
+      <ForYouPartSkeleton cards={1} />
+    {:then portals}
+      <ForYouPortals read={portals} />
+    {/await}
+
+    {#await newSinceWithAbove}
+      <ForYouPartSkeleton />
+    {:then [newSince, cont, portals, access]}
+      <ForYouNewSince
+        read={newSince}
+        shownAbove={shownAbove(cont, portals)}
+        orgSlug={org.slug}
+        {now}
+        {access}
+      />
+    {/await}
+  </div>
+
+  <section class="for-you__half" data-half="org" aria-labelledby={orgTitleId}>
+    <header class="for-you__org">
+      <h2 class="for-you__org-title" id={orgTitleId}>
+        {m.for_you_half_org({ org: org.name })}
+      </h2>
+      <p class="for-you__org-line">{m.for_you_half_org_line({ org: org.name })}</p>
+    </header>
+
+    {#if !data.fromOrg.pickedAtFoot}
+      {@render picked()}
+    {/if}
+
+    {#await data.fromOrg.topics}
+      <ForYouPartSkeleton shape="tile" cards={4} />
+    {:then topics}
+      <ForYouTopics read={topics} />
+    {/await}
+
+    {#await newSinceWithAbove}
+      <ForYouPartSkeleton shape="tile" cards={4} />
+    {:then [newSince, cont, portals, access]}
+      <ForYouLibrary
+        pieces={libraryRow(
+          data.fromOrg.newest,
+          shownBeforeLibrary(newSince, cont, portals)
+        )}
+        orgSlug={org.slug}
+        {access}
+      />
+    {/await}
+
+    {#await data.yours.portals}
+      <ForYouPartSkeleton shape="tile" />
+    {:then yours}
+      <ForYouStartPortals
+        portals={toStart(yours)}
+        total={data.fromOrg.portalsAtCap ? null : data.fromOrg.portals.length}
+        orgName={org.name}
+      />
+    {/await}
+
+    {#if data.fromOrg.pickedAtFoot}
+      {@render picked()}
+    {/if}
+  </section>
+</div>
+
+<style>
+  /* The frame's page column, as Explore draws it. */
+  .for-you {
+    width: 100%;
+    max-width: var(--container-max);
+    margin-inline: auto;
+    padding: var(--space-8) var(--space-8) var(--space-16);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-12);
+  }
+
+  .for-you__half {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-10);
+    min-inline-size: 0;
+  }
+
+  .for-you__org {
+    display: grid;
+    gap: var(--space-1);
+  }
+
+  .for-you__org-title {
+    margin: 0;
+    font-family: var(--font-heading);
+    font-size: var(--text-2xl);
+    color: var(--color-heading);
+    overflow-wrap: anywhere;
+  }
+
+  .for-you__org-line {
+    margin: 0;
+    color: var(--color-text-secondary);
+    text-wrap: pretty;
+  }
+
+  @media (--below-md) {
+    .for-you {
+      padding: var(--space-6) var(--space-4) var(--space-12);
+      gap: var(--space-10);
+    }
+  }
+</style>

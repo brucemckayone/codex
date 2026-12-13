@@ -40,7 +40,8 @@ import { describe, expect, test } from 'vitest';
 
 const SPACE_DIR = join(import.meta.dirname, '..');
 const WEB_SRC = join(SPACE_DIR, '..', '..', '..', '..');
-const PAGE = join(SPACE_DIR, '+page.svelte');
+// Today's landing (`+page.svelte` picks it for a visitor, Codex-4mxee.5.1).
+const PAGE = join(SPACE_DIR, 'OrgLanding.svelte');
 const LAYOUT = join(SPACE_DIR, '..', '+layout.svelte');
 const SHADER_HERO = join(
   WEB_SRC,

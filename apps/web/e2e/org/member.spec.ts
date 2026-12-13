@@ -2,6 +2,7 @@ import { type BrowserContext, expect, type Page } from '@playwright/test';
 import { test } from '../fixtures/auth';
 import { aliasSessionCookies } from '../helpers/auth-cookies';
 import { orgUrl } from '../helpers/origin';
+import { loginAsSeedViewer } from '../helpers/seed-auth';
 
 /**
  * Organization Member E2E Tests
@@ -751,5 +752,301 @@ test.describe
       await page.goBack();
       await expect(page).toHaveURL(/\/$/);
       await expect(page.getByRole('dialog', { name: 'You' })).toBeVisible();
+    });
+  });
+
+/**
+ * For you (Org Home epic 5, Codex-4mxee.5). The org's address picks its page
+ * from who you are (decision 3): someone inside lands on For you; anyone else
+ * keeps today's landing until the Front (epic 12).
+ */
+test.describe
+  .serial('For you at the org’s address (Codex-4mxee.5.1)', () => {
+    test.use({ viewport: { width: 1440, height: 900 } });
+
+    test('a member lands on For you: theirs first, then the org’s', async ({
+      page,
+      baseURL,
+      createOrgMember,
+    }) => {
+      const stamp = Date.now();
+      const orgName = `For You Org ${stamp}`;
+      const member = await createOrgMember({
+        email: `foryou-member-${stamp}@test.com`,
+        password: 'Test123!@#',
+        orgRole: 'member',
+        orgName,
+        orgSlug: `for-you-org-${stamp}`,
+      });
+      await signIn(page.context(), member.cookie);
+      await page.goto(orgUrl(baseURL ?? '', member.organization.slug, '/'));
+
+      const welcome = page.getByRole('heading', {
+        level: 1,
+        name: /^Welcome back/,
+      });
+      const org = page.getByRole('heading', {
+        level: 2,
+        name: `From ${orgName}`,
+      });
+      await expect(welcome).toBeVisible();
+      await expect(org).toBeVisible();
+      await expect(page).toHaveTitle(`For you · ${orgName}`);
+      // The welcome comes before the org's half, in the page's own order.
+      const [welcomeTop, orgTop] = await Promise.all(
+        [welcome, org].map((l) =>
+          l.evaluate((el) => el.getBoundingClientRect().top)
+        )
+      );
+      expect(welcomeTop).toBeLessThan(orgTop);
+      // Not the landing: no hero.
+      await expect(page.locator('[data-hero-root]')).toHaveCount(0);
+      // The sidebar's For you is the page you are on.
+      await expect(
+        insideSidebar(page).getByRole('link', { name: 'For you' })
+      ).toHaveAttribute('aria-current', 'page');
+    });
+
+    test('a visitor keeps today’s landing, and no For you', async ({
+      page,
+      baseURL,
+      createOrgMember,
+    }) => {
+      const stamp = Date.now();
+      const owner = await createOrgMember({
+        email: `foryou-owner-${stamp}@test.com`,
+        password: 'Test123!@#',
+        orgRole: 'owner',
+        orgName: `Visitor Home ${stamp}`,
+        orgSlug: `visitor-home-${stamp}`,
+      });
+      await page.goto(orgUrl(baseURL ?? '', owner.organization.slug, '/'));
+
+      await expect(page.locator('[data-hero-root]')).toBeVisible();
+      await expect(
+        page.getByRole('heading', { level: 1, name: /^Welcome back/ })
+      ).toHaveCount(0);
+    });
+  });
+
+/**
+ * For you, the person's own half (Codex-4mxee.5.2): the welcome, Continue,
+ * Your portal and New since. The seeded viewer (an active Standard
+ * membership on studio-alpha, two pieces under way there) for the welcome
+ * and Continue; a fresh org for the parts that leave when they are empty.
+ * Nothing here writes the seed's rows: the refusal case fails the requests.
+ */
+test.describe
+  .serial('For you: yours first (Codex-4mxee.5.2)', () => {
+    test.use({ viewport: { width: 1440, height: 900 } });
+
+    test('the welcome says where a member stands, over the org’s shader', async ({
+      page,
+      baseURL,
+    }) => {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', 'studio-alpha', '/'));
+
+      const welcome = page.locator('header.fy-wel');
+      await expect(
+        welcome.getByRole('heading', { level: 1, name: /^Welcome back/ })
+      ).toBeVisible();
+      await expect(welcome).toContainText(/Standard member/);
+      // One shader on the page: the welcome is a window onto the layout's.
+      await expect(page.locator('canvas.shader-window')).toHaveCount(1);
+    });
+
+    test('Continue: one slider, its count in its heading, each card its own menu', async ({
+      page,
+      baseURL,
+    }) => {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', 'studio-alpha', '/'));
+
+      const continueHeading = page.getByRole('heading', {
+        level: 2,
+        name: /^Continue \d+ in progress$/,
+      });
+      await expect(continueHeading).toBeVisible();
+
+      const dots = page.getByRole('button', {
+        name: 'More for Intro to TypeScript',
+      });
+      await dots.click();
+      await expect(dots).toHaveAttribute('aria-expanded', 'true');
+      const menu = page.getByRole('group', { name: 'Intro to TypeScript' });
+      for (const action of ['Remove from Continue', 'Mark as finished']) {
+        await expect(menu.getByRole('button', { name: action })).toBeVisible();
+      }
+      await expect(menu.getByRole('link', { name: 'Details' })).toBeFocused();
+
+      await page.keyboard.press('Escape');
+      await expect(dots).toHaveAttribute('aria-expanded', 'false');
+      await expect(
+        page.getByRole('button', { name: 'More for Intro to TypeScript' })
+      ).toBeFocused();
+    });
+
+    test('a refused Remove from Continue brings the card back, and says so', async ({
+      page,
+      baseURL,
+    }) => {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', 'studio-alpha', '/'));
+      const card = page.getByRole('button', {
+        name: 'More for Intro to TypeScript',
+      });
+      await expect(card).toBeVisible();
+
+      // The removal's commands fail; the seed's own row is never written.
+      await page.route('**/_app/remote/**', (route) =>
+        route.request().method() === 'POST'
+          ? route.fulfill({ status: 500, body: '{}' })
+          : route.continue()
+      );
+      await card.click();
+      await page
+        .getByRole('group', { name: 'Intro to TypeScript' })
+        .getByRole('button', { name: 'Remove from Continue' })
+        .click();
+
+      await expect(
+        page.getByText('Couldn’t remove it from Continue. Try again.')
+      ).toBeVisible();
+      await expect(
+        page.getByRole('button', { name: 'More for Intro to TypeScript' })
+      ).toBeVisible();
+      await page.unroute('**/_app/remote/**');
+    });
+
+    test('with nothing new, New since is not there', async ({
+      page,
+      baseURL,
+      createOrgMember,
+    }) => {
+      const stamp = Date.now();
+      const member = await createOrgMember({
+        email: `foryou-new-${stamp}@test.com`,
+        password: 'Test123!@#',
+        orgRole: 'member',
+        orgName: `Quiet Org ${stamp}`,
+        orgSlug: `quiet-org-${stamp}`,
+      });
+      await signIn(page.context(), member.cookie);
+      await page.goto(orgUrl(baseURL ?? '', member.organization.slug, '/'));
+
+      await expect(
+        page.getByRole('heading', { level: 1, name: /^Welcome back/ })
+      ).toBeVisible();
+      await expect(
+        page.getByRole('heading', { level: 2, name: /^New (since|this week)/ })
+      ).toHaveCount(0);
+      // Nothing under way and nothing free to start: no Continue, no Start here.
+      await expect(
+        page.getByRole('heading', { level: 2, name: /^(Continue|Start here)/ })
+      ).toHaveCount(0);
+    });
+  });
+
+test.describe
+  .serial('For you: the org’s half (Codex-4mxee.5.3)', () => {
+    test.use({ viewport: { width: 1440, height: 900 } });
+
+    /** The org half's parts, in the page's order. */
+    const orgParts = (page: Page) =>
+      page
+        .locator('[data-half="org"] [data-part]')
+        .evaluateAll((parts) =>
+          parts.map((part) => part.getAttribute('data-part'))
+        );
+
+    test('the org’s half, in its order: Picked, topics, the library, portals to start', async ({
+      page,
+      baseURL,
+    }) => {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.context().clearCookies({ name: 'codex-fy-picks' });
+      await page.goto(orgUrl(baseURL ?? '', 'studio-alpha', '/'));
+
+      await expect(
+        page.getByRole('heading', {
+          level: 2,
+          name: /^(Picked by|The newest from) Studio Alpha$/,
+        })
+      ).toBeVisible();
+      // Let every streamed part arrive before reading the order.
+      await expect(page.locator('[data-half="org"] .fy-skel')).toHaveCount(0);
+      const order = ['picked', 'topics', 'library', 'start-portals'];
+      const parts = await orgParts(page);
+      expect(parts[0]).toBe('picked');
+      expect(parts).toEqual(order.filter((part) => parts.includes(part)));
+    });
+
+    test('Picked steps back to the foot once its picks are the same as on an earlier day', async ({
+      page,
+      baseURL,
+    }) => {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.context().clearCookies({ name: 'codex-fy-picks' });
+      const home = orgUrl(baseURL ?? '', 'studio-alpha', '/');
+      await page.goto(home);
+      await expect(page.locator('[data-part="picked"]')).toBeVisible();
+
+      // First sight remembers today's picks; make that an earlier day.
+      const memory = (await page.context().cookies(home)).find(
+        (cookie) => cookie.name === 'codex-fy-picks'
+      );
+      expect(memory?.value).toMatch(/^\d{4}-\d{2}-\d{2}\.[0-9a-z]+$/);
+      expect(memory?.httpOnly).toBe(true);
+      if (!memory) return;
+      await page
+        .context()
+        .addCookies([
+          { ...memory, value: memory.value.replace(/^[^.]+/, '2000-01-01') },
+        ]);
+
+      await page.reload();
+      await expect(page.locator('[data-half="org"] .fy-skel')).toHaveCount(0);
+      const parts = await orgParts(page);
+      expect(parts.at(-1)).toBe('picked');
+      expect(parts.filter((part) => part === 'picked')).toHaveLength(1);
+    });
+  });
+
+test.describe
+  .serial('For you: what it takes, and the agreed names (Codex-4mxee.5.4)', () => {
+    test.use({ viewport: { width: 1440, height: 900 } });
+
+    test('Continue keeps watching: the agreed words on a card under way', async ({
+      page,
+      baseURL,
+    }) => {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', 'studio-alpha', '/'));
+      const card = page
+        .locator('[data-part="continue"] .cc, [data-part="continue"] .sc')
+        .filter({ hasText: 'Intro to TypeScript' });
+      await expect(card).toContainText(/Keep watching/);
+      await expect(card).not.toContainText(/\bResume\b/);
+    });
+
+    test('every card in the org’s half says Members, its price, Bought, or nothing', async ({
+      page,
+      baseURL,
+    }) => {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', 'studio-alpha', '/'));
+      await expect(page.locator('[data-half="org"] .fy-skel')).toHaveCount(0);
+
+      const words = await page
+        .locator(
+          '[data-half="org"] .fy-pick__takes, [data-half="org"] .cc__takes, [data-half="org"] .price-badge__label'
+        )
+        .allInnerTexts();
+      for (const said of words.map((w) => w.trim()).filter(Boolean)) {
+        expect(said).toMatch(/^(Members|Followers|Bought|£\d+\.\d{2})$/);
+      }
+      // No kind is called Audio anywhere on the page.
+      await expect(page.getByText(/^Audio$/)).toHaveCount(0);
     });
   });

@@ -23,6 +23,13 @@
  * Every fan-out sits BELOW `await parent()`, so an unknown org slug issues no
  * subrequests from this load at all — see the comment on that await.
  *
+ * THE PAGE AT THE ORG'S ADDRESS PICKS ITSELF FROM WHO YOU ARE (Org Home epic
+ * 5, decision 3; Codex-4mxee.5.1). Someone inside (follows, bought or a
+ * member: the layout's `inside`) gets For you, read by `$lib/server/for-you`;
+ * everyone else gets the landing below, unchanged, until the Front (epic 12)
+ * replaces it. The branch is the first thing after `parent()`, so neither page
+ * pays for the other's reads. `view` names which one the page draws.
+ *
  * `feedCategories` (derived from `allContent`) still powers the hero pills;
  * `categories` (the curated taxonomy) powers the browse module's topic
  * selector and result head. See +page.svelte for render + URL sync.
@@ -39,7 +46,9 @@ import { listPublishedJourneys } from '$lib/remote/journeys.remote';
 import { getContinueWatching } from '$lib/remote/library.remote';
 import { getPublicCreators, getPublicStats } from '$lib/remote/org.remote';
 import { listTiers } from '$lib/remote/subscription.remote';
+import { createServerApi } from '$lib/server/api';
 import { CACHE_HEADERS } from '$lib/server/cache';
+import { loadForYou } from '$lib/server/for-you';
 import type { PageServerLoad } from './$types';
 import type { ContentItem } from './feed-types';
 
@@ -75,6 +84,9 @@ export const load: PageServerLoad = async ({
   params: routeParams,
   setHeaders,
   parent,
+  platform,
+  cookies,
+  url,
 }) => {
   /*
     `parent()` FIRST — nothing fans out until the org is known to exist.
@@ -99,7 +111,21 @@ export const load: PageServerLoad = async ({
     with `parent()`. Shell + stream is preserved — the catalogue and stats stay
     awaited (first paint + SEO), creators stays streamed.
   */
-  const { org } = await parent();
+  const { org, inside } = await parent();
+
+  // Someone inside: For you, and none of the landing's reads. PRIVATE is safe
+  // before any await (apps/web CLAUDE.md): its body is this person's own.
+  if (inside) {
+    setHeaders(CACHE_HEADERS.PRIVATE);
+    const forYou = await loadForYou({
+      api: createServerApi(platform, cookies),
+      org: { id: org.id, slug: org.slug },
+      cookies,
+      url,
+      now: new Date(),
+    });
+    return { view: 'for-you' as const, ...forYou };
+  }
 
   // `.catch()` at the point of creation, not at the point of use: a rejection
   // that arrives before its `await` must already be handled.
@@ -242,6 +268,7 @@ export const load: PageServerLoad = async ({
     : null;
 
   return {
+    view: 'landing' as const,
     allContent,
     catalogueTotal,
     // Awaited — see MAX_FEATURED_PORTALS. These become "Editor's picks" slides

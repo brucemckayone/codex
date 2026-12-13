@@ -282,3 +282,42 @@ describe('ContentCard — access state', () => {
     expect(cta()).toBeNull();
   });
 });
+
+describe('ContentCard — takes (Codex-4mxee.5.4)', () => {
+  let component: ReturnType<typeof mount> | null = null;
+
+  afterEach(() => {
+    if (component) {
+      unmount(component);
+      component = null;
+    }
+    document.body.innerHTML = '';
+  });
+
+  test('says what it takes under the title, in place of the price badge', () => {
+    component = render({
+      takes: 'Members',
+      contentAccessType: 'subscribers',
+      price: { amount: 1200, currency: 'GBP' },
+    });
+    expect(document.querySelector('.cc__takes')?.textContent).toBe('Members');
+    expect(document.querySelector('.cc__price-badge')).toBeNull();
+  });
+
+  test('a compact card says it too', () => {
+    component = render({ variant: 'compact', takes: '£12.00' });
+    expect(document.querySelector('.cc__takes')?.textContent).toBe('£12.00');
+  });
+
+  test('null is open to you: nothing said, no badge', () => {
+    component = render({ takes: null, contentAccessType: 'paid' });
+    expect(document.querySelector('.cc__takes')).toBeNull();
+    expect(document.querySelector('.cc__price-badge')).toBeNull();
+  });
+
+  test('left out, the badge reads the access props as before', () => {
+    component = render({ contentAccessType: 'subscribers' });
+    expect(document.querySelector('.cc__takes')).toBeNull();
+    expect(document.querySelector('.cc__price-badge')).not.toBeNull();
+  });
+});

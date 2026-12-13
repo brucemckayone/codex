@@ -12,6 +12,7 @@ import {
   getUnsyncedCompletions,
   isPracticeComplete,
   loadCourseCompletionsFromServer,
+  markFinished as markFinishedNow,
   markPracticeComplete,
   mergeServerProgress,
   progressCollection,
@@ -91,11 +92,18 @@ vi.mock('$lib/remote/journeys.remote', () => ({
 
 // The library store is its own collection; here only the call into it is
 // checked (library.test.ts covers what it writes).
-const { markPracticeDone, markDismissed } = vi.hoisted(() => ({
-  markPracticeDone: vi.fn(),
-  markDismissed: vi.fn(),
-}));
-vi.mock('./library', () => ({ markPracticeDone, markDismissed }));
+const { markPracticeDone, markDismissed, markFinished, undoLibrary } =
+  vi.hoisted(() => {
+    // Each library mark answers its undo; one spy, so a test can see it ran.
+    const undoLibrary = vi.fn();
+    return {
+      markPracticeDone: vi.fn(),
+      markDismissed: vi.fn(() => undoLibrary),
+      markFinished: vi.fn(() => undoLibrary),
+      undoLibrary,
+    };
+  });
+vi.mock('./library', () => ({ markPracticeDone, markDismissed, markFinished }));
 
 describe('collections/progress', () => {
   describe('progressCollection', () => {
@@ -329,6 +337,89 @@ describe('collections/progress', () => {
       updateLocalProgress(ID, 130, 600);
 
       expect(getProgress(ID)?.dismissedAt).toBeNull();
+    });
+
+    // Codex-4mxee.5.2: For you's Continue menu. Optimistic, and undone when
+    // the server refuses, so the piece comes back rather than vanishing here
+    // while staying on every other device.
+    it('answers true once the server holds the removal', async () => {
+      updateLocalProgress(ID, 120, 600);
+
+      await expect(removeFromContinue(ID)).resolves.toBe(true);
+      expect(getProgress(ID)?.dismissedAt).toEqual(expect.any(String));
+      expect(undoLibrary).not.toHaveBeenCalled();
+    });
+
+    it('rolls both stores back, and answers false, when the server refuses', async () => {
+      undoLibrary.mockClear();
+      updateLocalProgress(ID, 120, 600);
+      dismissFromContinue.mockRejectedValueOnce(new Error('content-api 500'));
+
+      await expect(removeFromContinue(ID)).resolves.toBe(false);
+      expect(getProgress(ID)?.dismissedAt ?? null).toBeNull();
+      expect(getProgress(ID)?.positionSeconds).toBe(120);
+      expect(undoLibrary).toHaveBeenCalledTimes(1);
+    });
+
+    it('a refused removal of a piece played only elsewhere leaves no row behind', async () => {
+      dismissFromContinue.mockRejectedValueOnce(new Error('content-api 500'));
+
+      await expect(removeFromContinue(ID)).resolves.toBe(false);
+      expect(getProgress(ID)).toBeNull();
+    });
+  });
+
+  // ── Continue's "Mark as finished" (Codex-4mxee.5.2) ────────────────────────
+  describe('markFinished', () => {
+    const ID = 'aaaaaaaa-0000-4000-8000-000000000003';
+    beforeEach(() => {
+      clearAllProgress();
+      savePlaybackProgress.mockClear();
+      markFinished.mockClear();
+      undoLibrary.mockClear();
+    });
+
+    it("writes this device's row and the library's as played to the end, at once", () => {
+      updateLocalProgress(ID, 120, 600);
+      void markFinishedNow(ID, 600);
+
+      const row = getProgress(ID);
+      expect(row).toMatchObject({
+        positionSeconds: 600,
+        durationSeconds: 600,
+        completed: true,
+        percentComplete: 100,
+      });
+      expect(markFinished).toHaveBeenCalledWith(ID, row?.updatedAt, 600);
+    });
+
+    it('saves the end with the server, and answers true', async () => {
+      updateLocalProgress(ID, 120, 600);
+
+      await expect(markFinishedNow(ID, 600)).resolves.toBe(true);
+      expect(savePlaybackProgress).toHaveBeenCalledWith({
+        contentId: ID,
+        positionSeconds: 600,
+        durationSeconds: 600,
+      });
+      expect(getProgress(ID)?.completed).toBe(true);
+    });
+
+    it('rolls both stores back, and answers false, when the server refuses', async () => {
+      updateLocalProgress(ID, 120, 600);
+      const before = getProgress(ID);
+      savePlaybackProgress.mockRejectedValueOnce(new Error('content-api 500'));
+
+      await expect(markFinishedNow(ID, 600)).resolves.toBe(false);
+      expect(getProgress(ID)).toEqual(before);
+      expect(undoLibrary).toHaveBeenCalledTimes(1);
+    });
+
+    it('a refused finish of a piece played only elsewhere leaves no row behind', async () => {
+      savePlaybackProgress.mockRejectedValueOnce(new Error('content-api 500'));
+
+      await expect(markFinishedNow(ID, 600)).resolves.toBe(false);
+      expect(getProgress(ID)).toBeNull();
     });
   });
 });

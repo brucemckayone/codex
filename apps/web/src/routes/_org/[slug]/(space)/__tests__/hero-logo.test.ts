@@ -58,7 +58,9 @@ import {
  * animation layer; a rule that needs one of them is not checked.
  */
 
-const PAGE = join(import.meta.dirname, '..', '+page.svelte');
+// Today's landing, which a visitor gets at the org's address; `+page.svelte`
+// only picks between it and For you (Codex-4mxee.5.1).
+const PAGE = join(import.meta.dirname, '..', 'OrgLanding.svelte');
 const LAYOUT = join(import.meta.dirname, '..', '..', '+layout.svelte');
 // The layout's own rules reach the page through `.org-layout` and `.org-main`.
 const rules = [
@@ -758,7 +760,7 @@ function writesCss(node: MarkupNode): string | null {
 /** Markup in the page or the layout that can write global CSS, by file. */
 const globalCss = (
   [
-    ['+page.svelte', page],
+    ['OrgLanding.svelte', page],
     ['+layout.svelte', layout],
   ] as const
 ).flatMap(([file, fragment]) =>
