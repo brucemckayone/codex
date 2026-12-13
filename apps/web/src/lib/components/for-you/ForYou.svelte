@@ -7,13 +7,33 @@
 
   Two halves, in this order in the page (so a keyboard and a screen reader
   meet them in it too; prototype H, round 8 "halves", decided 2026-11-28):
-  - THEIRS first: the welcome, Continue, Your portal, New since.
+  - THEIRS first: the welcome, Continue (or Start here), Your portal, New
+    since. Each streams under its own skeleton.
   - THEN THE ORG'S: Picked, Explore by topic, Also in the library, Portals to
     start, under "From <org>".
+
+  Continue reads this device's progress store live, so Remove from Continue
+  and Mark as finished take the card away at once (and bring it back if the
+  server refuses).
 -->
 <script lang="ts">
+  import {
+    type PlaybackProgress,
+    progressCollection,
+    useLiveQuery,
+  } from '$lib/collections';
+  import { continueShown, startHereShows } from '$lib/for-you/yours';
+  import type {
+    ForYouContinue,
+    ForYouData,
+    ForYouRead,
+  } from '$lib/for-you/types';
   import * as m from '$paraglide/messages';
-  import type { ForYouData } from '$lib/for-you/types';
+  import ForYouContinuePart from './ForYouContinue.svelte';
+  import ForYouNewSince from './ForYouNewSince.svelte';
+  import ForYouPartSkeleton from './ForYouPartSkeleton.svelte';
+  import ForYouPortals from './ForYouPortals.svelte';
+  import ForYouWelcome from './ForYouWelcome.svelte';
 
   interface Props {
     /** The load's For you branch. */
@@ -22,11 +42,45 @@
     user: { name: string | null } | null;
   }
 
-  const { org, user }: Props = $props();
+  const { data, org, user }: Props = $props();
 
   /** The welcome says a first name, as a person says it. */
   const firstName = $derived(user?.name?.trim().split(/\s+/)[0] ?? '');
   const orgTitleId = $props.id();
+  const now = $derived(new Date(data.now));
+
+  // This device's progress store, live: Continue's menu writes it first.
+  const progressQuery = useLiveQuery(
+    (q) => q.from({ item: progressCollection }),
+    undefined,
+    { ssrData: [] as PlaybackProgress[] }
+  );
+  const localProgress = $derived(
+    (progressQuery.data ?? []) as PlaybackProgress[]
+  );
+
+  // Start here needs both Continue and the portals; New since leaves out what
+  // either already shows. Every streamed read settles to `{ ok }`, so these
+  // never reject.
+  const continueAndPortals = $derived(
+    Promise.all([data.yours.continue, data.yours.portals])
+  );
+  const newSinceWithAbove = $derived(
+    Promise.all([data.yours.newSince, data.yours.continue, data.yours.portals])
+  );
+
+  /** What Continue, or Start here, shows above New since. */
+  function shownAbove(
+    cont: ForYouRead<ForYouContinue>,
+    portals: ForYouRead<readonly unknown[]>
+  ): Set<string> {
+    const shown = cont.ok ? continueShown(cont.value.items, localProgress) : [];
+    const ids = new Set(shown.map((item) => item.id));
+    if (data.startPick && startHereShows(cont, portals, shown.length)) {
+      ids.add(data.startPick.id);
+    }
+    return ids;
+  }
 </script>
 
 <svelte:head>
@@ -35,11 +89,36 @@
 
 <div class="for-you">
   <div class="for-you__half" data-half="yours">
-    <header class="for-you__welcome">
-      <h1 class="for-you__hi">
-        {firstName ? m.for_you_welcome_back({ name: firstName }) : m.for_you_welcome()}
-      </h1>
-    </header>
+    <ForYouWelcome {firstName} orgName={org.name} standing={data.yours.standing} />
+
+    {#await continueAndPortals}
+      <ForYouPartSkeleton />
+    {:then [cont, portals]}
+      <ForYouContinuePart
+        read={cont}
+        {portals}
+        startPick={data.startPick}
+        {localProgress}
+        orgSlug={org.slug}
+      />
+    {/await}
+
+    {#await data.yours.portals}
+      <ForYouPartSkeleton cards={1} />
+    {:then portals}
+      <ForYouPortals read={portals} />
+    {/await}
+
+    {#await newSinceWithAbove}
+      <ForYouPartSkeleton />
+    {:then [newSince, cont, portals]}
+      <ForYouNewSince
+        read={newSince}
+        shownAbove={shownAbove(cont, portals)}
+        orgSlug={org.slug}
+        {now}
+      />
+    {/await}
   </div>
 
   <section class="for-you__half" data-half="org" aria-labelledby={orgTitleId}>
@@ -71,16 +150,6 @@
     min-inline-size: 0;
   }
 
-  .for-you__hi {
-    margin: 0;
-    font-family: var(--font-heading);
-    font-size: var(--text-3xl);
-    line-height: var(--leading-tight);
-    color: var(--color-heading);
-    overflow-wrap: anywhere;
-    text-wrap: balance;
-  }
-
   .for-you__org {
     display: grid;
     gap: var(--space-1);
@@ -104,10 +173,6 @@
     .for-you {
       padding: var(--space-6) var(--space-4) var(--space-12);
       gap: var(--space-10);
-    }
-
-    .for-you__hi {
-      font-size: var(--text-2xl);
     }
   }
 </style>

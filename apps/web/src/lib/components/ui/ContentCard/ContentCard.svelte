@@ -102,6 +102,12 @@
       avatar?: string | null;
     };
     actions?: Snippet;
+    /**
+     * Drawn over the whole card, inside its own box and corners, above its
+     * link: a card that becomes its own menu (For you's Continue,
+     * Codex-4mxee.5.2). Optional; it positions itself.
+     */
+    overlay?: Snippet;
     href?: string;
     loading?: boolean;
     progress?: {
@@ -223,6 +229,7 @@
     duration,
     creator,
     actions,
+    overlay,
     href = '#',
     loading = false,
     progress = null,
@@ -556,6 +563,7 @@
   vars={cardStyle.vars}
   {actions}
   accessAction={styledAccessAction}
+  {overlay}
 />
 {:else}
 <article
@@ -904,6 +912,7 @@
       <div class="cc__actions">{@render actions()}</div>
     {/if}
   {/if}
+  {#if overlay && !loading}{@render overlay()}{/if}
 </article>
 {/if}
 

@@ -41,9 +41,11 @@ export {
 export {
   isPracticeComplete,
   loadCourseCompletionsFromServer,
+  markFinished,
   markPracticeComplete,
   type PlaybackProgress,
   progressCollection,
+  removeFromContinue,
   syncCompletionsToServer,
 } from './progress';
 // QueryClient is defined in ./query-client.ts to avoid circular dependencies.

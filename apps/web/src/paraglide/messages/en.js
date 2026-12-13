@@ -38008,3 +38008,363 @@ export const for_you_half_org = (params) => `From ${params.org}`
  */
 /* @__NO_SIDE_EFFECTS__ */
 export const for_you_half_org_line = (params) => `What ${params.org} picked, and the rest of the library.`
+
+
+/**
+ * @param {{ percent: NonNullable<unknown>, year: NonNullable<unknown>, months: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_saving_line = (params) => `Save ${params.percent}% with a year: ${params.year} instead of ${params.months}.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_switch_yearly = () => `Switch to yearly`
+
+
+/**
+ * @param {{ tier: NonNullable<unknown>, date: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_member_kicker = (params) => `${params.tier} member · renews on ${params.date}`
+
+
+/**
+ * @param {{ tier: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_member_kicker_plain = (params) => `${params.tier} member`
+
+
+/**
+ * @param {{ tier: NonNullable<unknown>, date: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_member_ending_kicker = (params) => `Your ${params.tier} membership ends on ${params.date}`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_member_line = () => `Your membership opens everything here.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_member_ending_line = () => `Keep it, and everything here stays open to you.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_keep_membership = () => `Keep my membership`
+
+
+/**
+ * @param {{ org: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_team_kicker = (params) => `On the ${params.org} team`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_team_line = () => `Everything here is open to you.`
+
+
+/**
+ * @param {{ org: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_follows_kicker = (params) => `You follow ${params.org}`
+
+
+/**
+ * @param {{ org: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_bought_kicker = (params) => `Yours to keep at ${params.org}`
+
+
+/**
+ * @param {{ org: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_offer_line = (params) => `Everything at ${params.org}, with one membership.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_become_member = () => `Become a member`
+
+
+/**
+ * @param {{ month: NonNullable<unknown>, year: NonNullable<unknown>, percent: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_offer_fine = (params) => `${params.month} a month, or ${params.year} a year (save ${params.percent}%). Cancel any time.`
+
+
+/**
+ * @param {{ month: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_offer_fine_monthly = (params) => `${params.month} a month. Cancel any time.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_continue_title = () => `Continue`
+
+
+/**
+ * @param {{ count: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_continue_count = (params) => `${params.count} in progress`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_your_library = () => `Your library`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_continue_failed = () => `Continue couldn’t load just now.`
+
+
+/**
+ * @param {{ title: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_card_more = (params) => `More for ${params.title}`
+
+
+/**
+ * @param {{ title: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_card_close = (params) => `Close the menu for ${params.title}`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_card_details = () => `Details`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_card_remove = () => `Remove from Continue`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_card_finished = () => `Mark as finished`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_remove_failed = () => `Couldn’t remove it from Continue. Try again.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_finish_failed = () => `Couldn’t mark it as finished. Try again.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_start_title = () => `Start here`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_start_line = () => `Nothing in progress yet. Start with this one; when you stop, it waits here.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_portal_title = () => `Your portal`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_portals_title = () => `Your portals`
+
+
+/**
+ * @param {{ count: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_portals_in_progress = (params) => `${params.count} in progress`
+
+
+/**
+ * @param {{ count: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_portals_not_started = (params) => `${params.count} not started`
+
+
+/**
+ * @param {{ count: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_portals_finished = (params) => `${params.count} finished`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_portals_all = () => `Portals`
+
+
+/**
+ * @param {{ done: NonNullable<unknown>, total: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_portal_practices = (params) => `${params.done} of ${params.total} practices`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_portal_not_started = () => `Not started`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_portal_finished = () => `Finished`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_portals_failed = () => `Your portals couldn’t load just now.`
+
+
+/**
+ * @param {{ when: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_new_since = (params) => `New since ${params.when}`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_new_this_week = () => `New this week`
+
+
+/**
+ * @param {{ count: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_new_count = (params) => `${params.count} new`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_since_today = () => `earlier today`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_since_yesterday = () => `yesterday`
+
+
+/**
+ * @param {{ day: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_since_last = (params) => `last ${params.day}`

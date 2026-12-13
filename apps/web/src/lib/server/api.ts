@@ -986,6 +986,20 @@ export function createServerApi(
         }),
 
       /**
+       * Record the signed-in person's visit to an org's site, and read where
+       * its "New since you were last here" starts (Codex-4mxee.3.1). One row
+       * per person per org: `sinceAt` moves on after six hours or more away,
+       * and is null with no earlier visit to count from. ISO strings. For
+       * you's load calls it (Codex-4mxee.5.2).
+       */
+      recordOrgVisit: (organizationId: string) =>
+        request<{ sinceAt: string | null; lastSeenAt: string }>(
+          'identity',
+          `/api/user/visits/${encodeURIComponent(organizationId)}`,
+          { method: 'POST' }
+        ),
+
+      /**
        * Upgrade customer account to creator
        */
       upgradeToCreator: (data: UpgradeToCreatorInput) =>

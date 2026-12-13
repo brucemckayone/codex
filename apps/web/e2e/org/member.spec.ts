@@ -2,6 +2,7 @@ import { type BrowserContext, expect, type Page } from '@playwright/test';
 import { test } from '../fixtures/auth';
 import { aliasSessionCookies } from '../helpers/auth-cookies';
 import { orgUrl } from '../helpers/origin';
+import { loginAsSeedViewer } from '../helpers/seed-auth';
 
 /**
  * Organization Member E2E Tests
@@ -824,6 +825,125 @@ test.describe
       await expect(page.locator('[data-hero-root]')).toBeVisible();
       await expect(
         page.getByRole('heading', { level: 1, name: /^Welcome back/ })
+      ).toHaveCount(0);
+    });
+  });
+
+/**
+ * For you, the person's own half (Codex-4mxee.5.2): the welcome, Continue,
+ * Your portal and New since. The seeded viewer (an active Standard
+ * membership on studio-alpha, two pieces under way there) for the welcome
+ * and Continue; a fresh org for the parts that leave when they are empty.
+ * Nothing here writes the seed's rows: the refusal case fails the requests.
+ */
+test.describe
+  .serial('For you: yours first (Codex-4mxee.5.2)', () => {
+    test.use({ viewport: { width: 1440, height: 900 } });
+
+    test('the welcome says where a member stands, over the org’s shader', async ({
+      page,
+      baseURL,
+    }) => {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', 'studio-alpha', '/'));
+
+      const welcome = page.locator('header.fy-wel');
+      await expect(
+        welcome.getByRole('heading', { level: 1, name: /^Welcome back/ })
+      ).toBeVisible();
+      await expect(welcome).toContainText(/Standard member/);
+      // One shader on the page: the welcome is a window onto the layout's.
+      await expect(page.locator('canvas.shader-window')).toHaveCount(1);
+    });
+
+    test('Continue: one slider, its count in its heading, each card its own menu', async ({
+      page,
+      baseURL,
+    }) => {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', 'studio-alpha', '/'));
+
+      const continueHeading = page.getByRole('heading', {
+        level: 2,
+        name: /^Continue \d+ in progress$/,
+      });
+      await expect(continueHeading).toBeVisible();
+
+      const dots = page.getByRole('button', {
+        name: 'More for Intro to TypeScript',
+      });
+      await dots.click();
+      await expect(dots).toHaveAttribute('aria-expanded', 'true');
+      const menu = page.getByRole('group', { name: 'Intro to TypeScript' });
+      for (const action of ['Remove from Continue', 'Mark as finished']) {
+        await expect(menu.getByRole('button', { name: action })).toBeVisible();
+      }
+      await expect(menu.getByRole('link', { name: 'Details' })).toBeFocused();
+
+      await page.keyboard.press('Escape');
+      await expect(dots).toHaveAttribute('aria-expanded', 'false');
+      await expect(
+        page.getByRole('button', { name: 'More for Intro to TypeScript' })
+      ).toBeFocused();
+    });
+
+    test('a refused Remove from Continue brings the card back, and says so', async ({
+      page,
+      baseURL,
+    }) => {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', 'studio-alpha', '/'));
+      const card = page.getByRole('button', {
+        name: 'More for Intro to TypeScript',
+      });
+      await expect(card).toBeVisible();
+
+      // The removal's commands fail; the seed's own row is never written.
+      await page.route('**/_app/remote/**', (route) =>
+        route.request().method() === 'POST'
+          ? route.fulfill({ status: 500, body: '{}' })
+          : route.continue()
+      );
+      await card.click();
+      await page
+        .getByRole('group', { name: 'Intro to TypeScript' })
+        .getByRole('button', { name: 'Remove from Continue' })
+        .click();
+
+      await expect(
+        page.getByText('Couldn’t remove it from Continue. Try again.')
+      ).toBeVisible();
+      await expect(
+        page.getByRole('button', { name: 'More for Intro to TypeScript' })
+      ).toBeVisible();
+      await page.unroute('**/_app/remote/**');
+    });
+
+    test('with nothing new, New since is not there', async ({
+      page,
+      baseURL,
+      createOrgMember,
+    }) => {
+      const stamp = Date.now();
+      const member = await createOrgMember({
+        email: `foryou-new-${stamp}@test.com`,
+        password: 'Test123!@#',
+        orgRole: 'member',
+        orgName: `Quiet Org ${stamp}`,
+        orgSlug: `quiet-org-${stamp}`,
+      });
+      await signIn(page.context(), member.cookie);
+      await page.goto(orgUrl(baseURL ?? '', member.organization.slug, '/'));
+
+      await expect(
+        page.getByRole('heading', { level: 1, name: /^Welcome back/ })
+      ).toBeVisible();
+      await expect(
+        page.getByRole('heading', { level: 2, name: /^New (since|this week)/ })
+      ).toHaveCount(0);
+      // Nothing under way and nothing free to start: no Continue, no Start here.
+      await expect(
+        page.getByRole('heading', { level: 2, name: /^(Continue|Start here)/ })
       ).toHaveCount(0);
     });
   });

@@ -3,6 +3,90 @@
  * by `$lib/server/for-you` (which reads it) and the For you components (which
  * draw it), so it lives outside `$lib/server`.
  *
- * Each WP adds its parts: 5.2 the person's own half, 5.3 the org's.
+ * The person's own half (5.2) is STREAMED: each part has its own skeleton, so
+ * the page's first paint waits for none of them. The org's half (5.3) is
+ * awaited, as today's landing awaits its catalogue.
  */
-export type ForYouData = Record<never, never>;
+
+import type { EnrolledJourneyCard } from '$lib/page-builder';
+import type { getPublicContent } from '$lib/remote/content.remote';
+import type { ContinueWatchingItem } from '$lib/utils/continue-watching';
+
+/** One published piece of the org's, as its public list reads it. */
+export type ForYouPiece = NonNullable<
+  Awaited<ReturnType<typeof getPublicContent>>
+>['items'][number];
+
+/**
+ * A streamed read's answer. A failed read is NOT an empty one: its part keeps
+ * its box and stays quiet, and never reads as "nothing here" (Codex-h2crk:
+ * a rejected read rendered the empty state).
+ */
+export type ForYouRead<T> = { ok: true; value: T } | { ok: false };
+
+/** A year's saving on a membership, from its two prices (pence, GBP). */
+export interface YearSaving {
+  /** Whole percent saved by paying for a year at once. */
+  percent: number;
+  /** The annual price. */
+  yearCents: number;
+  /** Twelve months at the monthly price. */
+  twelveMonthsCents: number;
+}
+
+/**
+ * Where this person stands with the org: the welcome's one or two lines.
+ * - member: an active membership (a subscription that grants access).
+ * - team: on the org's team, with no membership of their own.
+ * - other: follows, or bought, and can be offered a membership.
+ */
+export type ForYouStanding =
+  | {
+      kind: 'member';
+      tierName: string;
+      /** ISO: the end of the paid period (renews, or ends, then). */
+      periodEnd: string | null;
+      /** Cancelled: it ends at `periodEnd` and will not renew. */
+      ending: boolean;
+      /** Paid by the year already: no saving to offer. */
+      yearly: boolean;
+      saving: YearSaving | null;
+    }
+  | { kind: 'team' }
+  | {
+      kind: 'other';
+      following: boolean;
+      /** The cheapest plan on sale, or null when there is none. */
+      offer: { monthlyCents: number; saving: YearSaving | null } | null;
+    };
+
+/** Continue: what this person is part-way through here, and how many. */
+export interface ForYouContinue {
+  items: ContinueWatchingItem[];
+  /** Everything in progress here (the rail shows the newest of them). */
+  total: number;
+}
+
+/** New since you were last here: what came in, from when, how many. */
+export interface ForYouNewSince {
+  /** ISO: the start of "since". */
+  from: string;
+  /** No earlier visit to count from: it reads "this week". */
+  first: boolean;
+  items: ForYouPiece[];
+  total: number;
+}
+
+export interface ForYouData {
+  /** The person's own half, streamed (Codex-4mxee.5.2). */
+  yours: {
+    standing: Promise<ForYouRead<ForYouStanding>>;
+    continue: Promise<ForYouRead<ForYouContinue>>;
+    portals: Promise<ForYouRead<EnrolledJourneyCard[]>>;
+    newSince: Promise<ForYouRead<ForYouNewSince>>;
+  };
+  /** With nothing started: the one piece Start here offers, or null. */
+  startPick: ForYouPiece | null;
+  /** ISO: the load's time, so the page's words read the same server-side and here. */
+  now: string;
+}

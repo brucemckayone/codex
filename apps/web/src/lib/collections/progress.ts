@@ -26,7 +26,11 @@ import {
   getPlaybackProgress,
   savePlaybackProgress,
 } from '$lib/remote/library.remote';
-import { markDismissed, markPracticeDone } from './library';
+import {
+  markDismissed,
+  markFinished as markFinishedInLibrary,
+  markPracticeDone,
+} from './library';
 import { purgeLocalCollection } from './purge-collection';
 
 /**
@@ -243,26 +247,69 @@ export async function syncProgressToServer(): Promise<void> {
 }
 
 /**
+ * Write one row now, and answer the undo (Codex-4mxee.5.2): the row as it
+ * was, or no row when there was none. The undo stands down if something has
+ * written the row since (a play, say): that write is newer than the action
+ * being undone.
+ */
+function writeRowUndoably(
+  contentId: string,
+  write: (draft: PlaybackProgress) => void,
+  fresh: PlaybackProgress
+): () => void {
+  if (!progressCollection) return () => {};
+  const collection = progressCollection;
+  const found = collection.state.get(contentId);
+  const before = found ? { ...found } : null;
+  if (before) collection.update(contentId, write);
+  else collection.insert(fresh);
+  const mark = { ...(collection.state.get(contentId) ?? fresh) };
+  return () => {
+    const now = collection.state.get(contentId);
+    const untouched =
+      !!now &&
+      now.updatedAt === mark.updatedAt &&
+      now.dismissedAt === mark.dismissedAt;
+    if (!untouched) return;
+    if (!before) {
+      collection.delete(contentId);
+      return;
+    }
+    collection.update(contentId, (draft) => {
+      Object.assign(draft, before);
+      // A mark this row never had goes with the undo.
+      if (before.dismissedAt === undefined) draft.dismissedAt = undefined;
+    });
+  };
+}
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/**
  * Remove a piece from Continue (Codex-4mxee.3.3, D1 decision 3: with the
  * account, so on every device). Optimistic: this store and the library's row
  * are stamped now, so both rails drop it at once (`withoutDismissed`,
- * `isInProgress`); then the server write.
+ * `isInProgress`); then the server write. If the server refuses, both are
+ * put back and this answers false (For you's Continue menu, Codex-4mxee.5.2):
+ * the piece returns here rather than staying gone on this device alone.
  *
  * Any play this device has not sent yet goes first: the server's next save
  * clears a removal, so a pending heartbeat landing after it would undo it.
  * A row is inserted when this device holds none (the piece was played
  * elsewhere), already synced: there is no play to send, only the mark.
  */
-export function removeFromContinue(contentId: string): void {
-  if (!progressCollection) return;
+export async function removeFromContinue(contentId: string): Promise<boolean> {
+  if (!progressCollection) return false;
   const now = new Date().toISOString();
 
-  if (progressCollection.state.has(contentId)) {
-    progressCollection.update(contentId, (draft) => {
+  const undoRow = writeRowUndoably(
+    contentId,
+    (draft) => {
       draft.dismissedAt = now;
-    });
-  } else {
-    progressCollection.insert({
+    },
+    {
       contentId,
       positionSeconds: 0,
       durationSeconds: 0,
@@ -271,20 +318,81 @@ export function removeFromContinue(contentId: string): void {
       updatedAt: now,
       syncedAt: now,
       dismissedAt: now,
-    });
-  }
-
+    }
+  );
   // The library's own row too: its Continue reads that store, not this one.
-  markDismissed(contentId, now);
+  const undoLibrary = markDismissed(contentId, now);
 
-  void syncProgressToServer()
-    .then(() => dismissFromContinue(contentId))
-    .catch((error: unknown) => {
-      logger.error('Failed to remove from Continue', {
-        contentId,
-        error: error instanceof Error ? error.message : String(error),
-      });
+  try {
+    await syncProgressToServer();
+    await dismissFromContinue(contentId);
+    return true;
+  } catch (error) {
+    undoRow();
+    undoLibrary();
+    logger.error('Failed to remove from Continue', {
+      contentId,
+      error: errorText(error),
     });
+    return false;
+  }
+}
+
+/**
+ * Mark a piece as finished, from For you's Continue menu (Codex-4mxee.5.2):
+ * played to its end, so it leaves Continue on every device. Optimistic, as
+ * `removeFromContinue` is: this store and the library's row are written now,
+ * then the end is saved with the server (which marks it completed at 95%,
+ * `VIDEO_PROGRESS.COMPLETION_THRESHOLD`). If the server refuses, both are put
+ * back and this answers false.
+ *
+ * @param durationSeconds - The piece's length; an article's is its reading
+ *   time, as the reader saves it. Never under one second, so the end is 100%.
+ */
+export async function markFinished(
+  contentId: string,
+  durationSeconds: number
+): Promise<boolean> {
+  if (!progressCollection) return false;
+  const now = new Date().toISOString();
+  const end = Math.max(1, Math.round(durationSeconds));
+  const finished = (draft: PlaybackProgress) => {
+    draft.positionSeconds = end;
+    draft.durationSeconds = end;
+    draft.completed = true;
+    draft.percentComplete = 100;
+    draft.updatedAt = now;
+    // This action sends the end itself; the periodic sync need not.
+    draft.syncedAt = now;
+  };
+
+  const undoRow = writeRowUndoably(contentId, finished, {
+    contentId,
+    positionSeconds: end,
+    durationSeconds: end,
+    completed: true,
+    percentComplete: 100,
+    updatedAt: now,
+    syncedAt: now,
+  });
+  const undoLibrary = markFinishedInLibrary(contentId, now, end);
+
+  try {
+    await savePlaybackProgress({
+      contentId,
+      positionSeconds: end,
+      durationSeconds: end,
+    });
+    return true;
+  } catch (error) {
+    undoRow();
+    undoLibrary();
+    logger.error('Failed to mark as finished', {
+      contentId,
+      error: errorText(error),
+    });
+    return false;
+  }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

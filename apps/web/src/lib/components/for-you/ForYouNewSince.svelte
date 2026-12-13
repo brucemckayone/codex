@@ -1,0 +1,99 @@
+<!--
+  @component ForYouNewSince
+
+  New since you were last here, on For you (Org Home epic 5, Codex-4mxee.5.2;
+  prototype H, kit/rows.js `nsSmall`, decided 2026-11-30): ONE row of small
+  cards (the card's row form, its picture beside its words, as Continue's
+  just above it), since when and how many in its heading ("New since Monday
+  6 new"). It keeps one row's height whether one came in or twenty-five.
+
+  Gone when nothing came in, or when all of it is already shown above
+  (Continue, Start here). "Since" is the visit row's (3.1): it moves on after
+  six hours away; with no earlier visit it reads "this week".
+-->
+<script lang="ts">
+  import { page } from '$app/state';
+  import Carousel from '$lib/components/carousel/Carousel.svelte';
+  import { ContentCard } from '$lib/components/ui/ContentCard';
+  import { newSinceShown, sinceWords } from '$lib/for-you/yours';
+  import type {
+    ForYouNewSince,
+    ForYouPiece,
+    ForYouRead,
+  } from '$lib/for-you/types';
+  import { cappedSizes } from '$lib/utils/image';
+  import { buildContentUrl } from '$lib/utils/subdomain';
+  import { getDisplayThumbnail } from '$lib/utils/thumbnail';
+  import * as m from '$paraglide/messages';
+  import ForYouHead from './ForYouHead.svelte';
+
+  interface Props {
+    read: ForYouRead<ForYouNewSince>;
+    /** What Continue (or Start here) already shows above. */
+    shownAbove: ReadonlySet<string>;
+    orgSlug: string;
+    /** The page's time, so "since" reads the same on the server and here. */
+    now: Date;
+  }
+
+  const { read, shownAbove, orgSlug, now }: Props = $props();
+
+  const headId = $props.id();
+  const shown = $derived(newSinceShown(read, shownAbove));
+  const title = $derived(
+    !read.ok || read.value.first
+      ? m.for_you_new_this_week()
+      : m.for_you_new_since({ when: sinceWords(read.value.from, now) })
+  );
+  /** How many came in, as a list of them would count them. */
+  const count = $derived(read.ok ? read.value.total : 0);
+
+  const kindOf = (piece: ForYouPiece) =>
+    piece.contentType === 'written' ? 'article' : piece.contentType;
+
+  const CARD_MIN = 'calc(var(--space-48) + var(--space-32))';
+</script>
+
+{#if shown.length > 0}
+  <section class="fy-part" data-part="new-since" aria-labelledby={headId}>
+    <ForYouHead
+      id={headId}
+      {title}
+      count={m.for_you_new_count({ count: String(count) })}
+    />
+    <Carousel
+      items={shown}
+      itemMinWidth={CARD_MIN}
+      gap="var(--space-4)"
+      showArrows={shown.length > 3}
+      ariaLabel={title}
+    >
+      {#snippet renderItem(piece)}
+        <ContentCard
+          variant="compact"
+          shape="16:9"
+          sizes={cappedSizes(82, '20rem')}
+          chrome="transparent"
+          id={piece.id}
+          title={piece.title}
+          thumbnail={getDisplayThumbnail(piece)}
+          contentType={kindOf(piece)}
+          duration={piece.mediaItem?.durationSeconds ?? null}
+          href={buildContentUrl(page.url, {
+            slug: piece.slug,
+            id: piece.id,
+            organizationSlug: piece.organization?.slug ?? orgSlug,
+          })}
+        />
+      {/snippet}
+    </Carousel>
+  </section>
+{/if}
+
+<style>
+  .fy-part {
+    display: grid;
+    gap: var(--space-4);
+    min-inline-size: 0;
+  }
+</style>

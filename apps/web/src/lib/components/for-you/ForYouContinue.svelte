@@ -1,0 +1,208 @@
+<!--
+  @component ForYouContinue
+
+  Continue on For you (Org Home epic 5, Codex-4mxee.5.2; prototype H,
+  kit/cont.js `mix` with compact cards, decided 2026-11-26 and 2026-11-28):
+  ONE slider of one-size cards (a row of mixed sizes "looks sooooo bad"),
+  everything this person is part-way through here, most recently played
+  first, with the count in its heading and Your library beside it.
+
+  Each card's "···" turns the card into its own menu: Details, Remove from
+  Continue, Mark as finished. Both actions are optimistic in the browser's
+  stores (`removeFromContinue`, `markFinished`) and roll back when the server
+  refuses, so the card leaves at once and returns on a failure, with a toast.
+
+  Nothing started (nothing here, and no portal: a portal is its own way in):
+  one Start here card. A FAILED read keeps its box and says so quietly; it is
+  never "nothing to continue", and never Start here.
+-->
+<script lang="ts">
+  import { page } from '$app/state';
+  import { ContentCard } from '$lib/components/ui/ContentCard';
+  import { toast } from '$lib/components/ui/Toast';
+  import Carousel from '$lib/components/carousel/Carousel.svelte';
+  import { markFinished, removeFromContinue } from '$lib/collections';
+  import {
+    continueCount,
+    continueShown,
+    type LocalContinueRow,
+    startHereShows,
+  } from '$lib/for-you/yours';
+  import type {
+    ForYouContinue,
+    ForYouPiece,
+    ForYouRead,
+  } from '$lib/for-you/types';
+  import { getLibraryDisputeState } from '$lib/subscription/library-access';
+  import { cappedSizes } from '$lib/utils/image';
+  import { buildContentUrl } from '$lib/utils/subdomain';
+  import { getDisplayThumbnail } from '$lib/utils/thumbnail';
+  import type { ContinueWatchingItem } from '$lib/utils/continue-watching';
+  import * as m from '$paraglide/messages';
+  import ForYouCardMenu from './ForYouCardMenu.svelte';
+  import ForYouHead from './ForYouHead.svelte';
+
+  interface Props {
+    read: ForYouRead<ForYouContinue>;
+    portals: ForYouRead<readonly unknown[]>;
+    startPick: ForYouPiece | null;
+    /** This device's progress rows (the browser's store, live). */
+    localProgress: readonly LocalContinueRow[];
+    orgSlug: string;
+  }
+
+  const { read, portals, startPick, localProgress, orgSlug }: Props = $props();
+
+  const headId = $props.id();
+
+  const shown = $derived(
+    read.ok ? continueShown(read.value.items, localProgress) : []
+  );
+  const count = $derived(
+    read.ok
+      ? continueCount(read.value.total, read.value.items.length, shown.length)
+      : 0
+  );
+  const startHere = $derived(
+    !!startPick && startHereShows(read, portals, shown.length)
+  );
+
+  /** The card whose menu is open (one at a time). */
+  let openId = $state<string | null>(null);
+
+  const hrefOf = (item: ContinueWatchingItem) =>
+    buildContentUrl(page.url, {
+      slug: item.slug,
+      id: item.id,
+      organizationSlug: item.organizationSlug,
+    });
+
+  async function remove(item: ContinueWatchingItem) {
+    if (!(await removeFromContinue(item.id))) {
+      toast.error(m.for_you_remove_failed());
+    }
+  }
+
+  async function finish(item: ContinueWatchingItem) {
+    const length = item.progress.durationSeconds || item.duration;
+    if (!(await markFinished(item.id, length))) {
+      toast.error(m.for_you_finish_failed());
+    }
+  }
+
+  /** The card's three kinds; the list says articles 'written'. */
+  const kindOf = (piece: ForYouPiece) =>
+    piece.contentType === 'written' ? 'article' : piece.contentType;
+
+  /** One size for the row: a compact card, its picture beside its words. */
+  const CARD_MIN = 'calc(var(--space-48) + var(--space-32))';
+</script>
+
+{#if !read.ok}
+  <section class="fy-part" data-part="continue" data-state="failed">
+    <p class="fy-part__quiet" role="status">{m.for_you_continue_failed()}</p>
+  </section>
+{:else if shown.length > 0}
+  <section class="fy-part" data-part="continue" aria-labelledby={headId}>
+    <ForYouHead
+      id={headId}
+      title={m.for_you_continue_title()}
+      count={m.for_you_continue_count({ count: String(count) })}
+      link={{ href: '/library', label: m.for_you_your_library() }}
+    />
+    <Carousel
+      items={shown}
+      itemMinWidth={CARD_MIN}
+      gap="var(--space-4)"
+      showArrows={shown.length > 3}
+      ariaLabel={m.for_you_continue_title()}
+    >
+      {#snippet renderItem(item)}
+        {@const access = getLibraryDisputeState({
+          accessType: item.accessType,
+          organizationSlug: item.organizationSlug,
+          purchaseDisputedAt: item.purchaseDisputedAt,
+        })}
+        <ContentCard
+          variant="resume"
+          shape="16:9"
+          sizes={cappedSizes(82, '20rem')}
+          chrome="transparent"
+          id={item.id}
+          title={item.title}
+          thumbnail={item.thumbnail}
+          contentType={item.contentType}
+          duration={item.duration}
+          href={hrefOf(item)}
+          progress={item.progress}
+          accessState={access.kind}
+        >
+          {#snippet overlay()}
+            <ForYouCardMenu
+              title={item.title}
+              detailsHref={hrefOf(item)}
+              open={openId === item.id}
+              onOpenChange={(open) => (openId = open ? item.id : null)}
+              onRemove={() => remove(item)}
+              onFinish={() => finish(item)}
+            />
+          {/snippet}
+        </ContentCard>
+      {/snippet}
+    </Carousel>
+  </section>
+{:else if startHere && startPick}
+  <section class="fy-part" data-part="start" aria-labelledby={headId}>
+    <ForYouHead id={headId} title={m.for_you_start_title()} />
+    <p class="fy-part__line">{m.for_you_start_line()}</p>
+    <div class="fy-start">
+      <ContentCard
+        variant="compact"
+        shape="16:9"
+        sizes={cappedSizes(92, '32rem')}
+        id={startPick.id}
+        title={startPick.title}
+        thumbnail={getDisplayThumbnail(startPick)}
+        description={startPick.description}
+        contentType={kindOf(startPick)}
+        duration={startPick.mediaItem?.durationSeconds ?? null}
+        href={buildContentUrl(page.url, {
+          slug: startPick.slug,
+          id: startPick.id,
+          organizationSlug: startPick.organization?.slug ?? orgSlug,
+        })}
+      />
+    </div>
+  </section>
+{/if}
+
+<style>
+  .fy-part {
+    display: grid;
+    gap: var(--space-4);
+    min-inline-size: 0;
+  }
+
+  /* A failed read keeps the box its skeleton held. */
+  .fy-part[data-state='failed'] {
+    min-block-size: var(--space-32);
+    align-content: center;
+  }
+
+  .fy-part__quiet,
+  .fy-part__line {
+    margin: 0;
+    font-size: var(--text-sm);
+    color: var(--color-text-secondary);
+    text-wrap: pretty;
+  }
+
+  .fy-part__line {
+    margin-block-start: calc(-1 * var(--space-2));
+  }
+
+  /* One card, as wide as a row card reads well. */
+  .fy-start {
+    max-inline-size: var(--container-sm);
+  }
+</style>

@@ -197,6 +197,96 @@ describe('collections/library', () => {
 
       expect(mockCollection.state.get(ID).progress.dismissedAt).toBeNull();
     });
+
+    it('answers an undo that puts the row back as it was (Codex-4mxee.5.2)', async () => {
+      const { markDismissed } = await import('./library');
+      mockCollection.state.set(ID, underWay());
+
+      const undo = markDismissed(ID, REMOVED);
+      undo();
+
+      expect(mockCollection.state.get(ID).progress).toEqual(
+        underWay().progress
+      );
+    });
+
+    it('an undo leaves a play written after the removal alone', async () => {
+      const { markDismissed, updateProgress } = await import('./library');
+      mockCollection.state.set(ID, underWay());
+
+      const undo = markDismissed(ID, REMOVED);
+      updateProgress(ID, 130, 600);
+      undo();
+
+      expect(mockCollection.state.get(ID).progress.positionSeconds).toBe(130);
+    });
+  });
+
+  // ── Continue's "Mark as finished" (Codex-4mxee.5.2) ─────────────────────────
+  describe('markFinished', () => {
+    const ID = 'aaaaaaaa-0000-4000-8000-000000000006';
+    const PLAYED = '2026-12-11T10:00:00.000Z';
+    const FINISHED = '2026-12-11T11:00:00.000Z';
+    const underWay = () => ({
+      content: { id: ID },
+      progress: {
+        positionSeconds: 120,
+        durationSeconds: 600,
+        completed: false,
+        percentComplete: 20,
+        updatedAt: PLAYED,
+        practiceCompletedAt: null,
+        dismissedAt: null,
+      },
+    });
+
+    beforeEach(() => {
+      mockCollection.state.clear();
+      mockCollection.update.mockClear();
+      mockCollection.update.mockImplementation(
+        (key: string, updater: (draft: Record<string, unknown>) => void) => {
+          const draft = structuredClone(mockCollection.state.get(key));
+          updater(draft);
+          mockCollection.state.set(key, draft);
+        }
+      );
+    });
+
+    it('writes the piece as played to its end, so the library’s Continue drops it', async () => {
+      const { markFinished } = await import('./library');
+      mockCollection.state.set(ID, underWay());
+
+      markFinished(ID, FINISHED, 600);
+
+      expect(mockCollection.state.get(ID).progress).toMatchObject({
+        positionSeconds: 600,
+        durationSeconds: 600,
+        completed: true,
+        percentComplete: 100,
+        updatedAt: FINISHED,
+      });
+    });
+
+    it('answers an undo that puts the row back as it was', async () => {
+      const { markFinished } = await import('./library');
+      mockCollection.state.set(ID, underWay());
+
+      const undo = markFinished(ID, FINISHED, 600);
+      undo();
+
+      expect(mockCollection.state.get(ID).progress).toEqual(
+        underWay().progress
+      );
+    });
+
+    it('leaves a row with no progress alone', async () => {
+      const { markFinished } = await import('./library');
+      mockCollection.state.set(ID, { content: { id: ID }, progress: null });
+
+      markFinished(ID, FINISHED, 600)();
+
+      expect(mockCollection.update).not.toHaveBeenCalled();
+    });
   });
 
   describe('resetProgress', () => {

@@ -47,6 +47,12 @@
     /** A paused card's way back (D7), drawn above the card's link. */
     accessAction?: CardAccessAction;
     /**
+     * Drawn over the whole card, inside its own box and corners, above its
+     * link: a card that becomes its own menu (For you's Continue,
+     * Codex-4mxee.5.2). It positions itself; `article.sc` is its box.
+     */
+    overlay?: Snippet;
+    /**
      * The title's heading level in the page's outline: 3 under a section's
      * h2 (rails, grids), 2 where the cells sit straight under the page's h1
      * (the creators page), as each Today card already does.
@@ -60,6 +66,7 @@
     vars = {},
     actions,
     accessAction,
+    overlay,
     headingLevel = 3,
   }: Props = $props();
 
@@ -302,6 +309,7 @@
         </div>
       {/if}
     </div>
+    {#if overlay}{@render overlay()}{/if}
   </article>
 </div>
 

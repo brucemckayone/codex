@@ -85,6 +85,19 @@ const yearFormatter = new Intl.DateTimeFormat(LOCALE, {
   timeZone: SENTENCE_DATE_TIME_ZONE,
 });
 
+const weekdayFormatter = new Intl.DateTimeFormat(LOCALE, {
+  weekday: 'long',
+  timeZone: SENTENCE_DATE_TIME_ZONE,
+});
+
+/**
+ * A date's weekday, to sit inside a sentence: `Monday` ("New since Monday").
+ * London's, as the sentence dates are.
+ */
+export function formatSentenceWeekday(date: string | Date): string {
+  return weekdayFormatter.format(new Date(date));
+}
+
 /**
  * Format a date to sit inside a sentence: `12 November`, with the year only
  * when it is not this year's (`12 November 2027`).
