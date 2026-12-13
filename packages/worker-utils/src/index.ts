@@ -18,6 +18,7 @@ export { createBodyParsingMiddleware } from './body-parsing-middleware';
 // admin-api (Codex-2hxff.44).
 export {
   bumpOrgContentVersion,
+  bumpOrgJourneysVersion,
   dispatchOrgPublicInvalidation,
   dispatchOrgSlugInvalidation,
   type InvalidateOrgSlugCacheArgs,

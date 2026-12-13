@@ -43,13 +43,13 @@ import {
 } from '@codex/validation';
 import {
   bumpOrgContentVersion,
+  bumpOrgJourneysVersion,
   multipartProcedure,
   procedure,
 } from '@codex/worker-utils';
 import { Hono } from 'hono';
 import { warnOnMissingCdnBase } from './cdn-base-slot';
 import {
-  bumpOrgJourneysVersion,
   getCachedPublishedCourses,
   getCachedPublishedJourneys,
 } from './journeys-cache';

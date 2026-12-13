@@ -656,6 +656,9 @@ export type SetJourneyFeaturedBody = z.infer<
  * text), so its only editable field here is which content it points at.
  */
 
+/** At most this many characters in a stage's `about` (portal round P4). */
+export const STAGE_ABOUT_MAX_LENGTH = 320;
+
 /** One practice in the save body — a reference to an existing content row. */
 export const saveCurriculumPracticeSchema = z.object({
   contentId: uuidSchema,
@@ -672,6 +675,13 @@ export const saveCurriculumStageSchema = z.object({
   id: uuidSchema.nullable(),
   name: z.string().trim().min(1).max(255),
   gloss: z.string().trim().max(2000).nullable(),
+  // A stage's own words and picture (portal round P4, Codex-4mxee.3.4). Left
+  // out = keep what the stage has, so an editor that does not send them yet
+  // never clears them; `null` clears. `about` is "a little more" than the
+  // gloss: 320 characters (the round's limit). `mediaId` must be a media item
+  // of this org's members (the service checks it, as the course's media).
+  about: z.string().trim().max(STAGE_ABOUT_MAX_LENGTH).nullable().optional(),
+  mediaId: uuidSchema.nullable().optional(),
   practices: z
     .array(saveCurriculumPracticeSchema)
     .max(200)

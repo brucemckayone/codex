@@ -337,6 +337,15 @@ export const courseStages = pgTable(
       .references(() => courses.id, { onDelete: 'cascade' }),
     name: varchar('name', { length: 255 }).notNull(),
     gloss: text('gloss'),
+    // A stage's own words and picture (portal round P4, Codex-4mxee.3.4):
+    // `about` is "a little more" than the gloss (the save caps it at 320
+    // characters); `mediaId` is one of the creator's media items, whose still
+    // (or clip) the stage shows. Both optional. A deleted media item is left
+    // in place and lends nothing, as the course's own media refs do.
+    about: text('about'),
+    mediaId: uuid('media_id').references(() => mediaItems.id, {
+      onDelete: 'set null',
+    }),
     sortOrder: integer('sort_order').notNull(), // the gate order
 
     createdAt: timestamp('created_at', { withTimezone: true })

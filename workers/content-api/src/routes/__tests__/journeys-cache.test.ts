@@ -83,12 +83,24 @@ describe('buildPublishedJourneysCacheType', () => {
   it('is deterministic and includes both variant dimensions', () => {
     expect(
       buildPublishedJourneysCacheType({ featured: true, limit: 4 }, undefined)
-    ).toBe('journeys:published:featured:4:cdn:none');
+    ).toBe('journeys:published:v2:featured:4:cdn:none');
   });
 
   it('names the absent case explicitly rather than emitting an empty segment', () => {
     expect(buildPublishedJourneysCacheType({}, undefined)).toBe(
-      'journeys:published:all:default:cdn:none'
+      'journeys:published:v2:all:default:cdn:none'
+    );
+  });
+
+  // Codex-4mxee.3.4: the slot holds the cards as built, so the cards'
+  // `includedInTierIds` and `categorySlugs` moved the shape on. A slot written
+  // before the deploy must not serve cards without them for the whole TTL.
+  it('carries the card shape version, so a slot of an older shape is never read', () => {
+    expect(
+      buildPublishedJourneysCacheType({ featured: true, limit: 4 }, undefined)
+    ).not.toBe('journeys:published:featured:4:cdn:none');
+    expect(buildPublishedJourneysCacheType({}, undefined)).toMatch(
+      /^journeys:published:v2:/
     );
   });
 
@@ -560,8 +572,8 @@ describe('cache type vs telemetry label', () => {
     // are the same logical read and must not be two log fields.
     expect(new Set(types).size).toBeGreaterThan(1);
     expect([...new Set(types.map(cacheStatsLabel))].sort()).toEqual([
-      'journeys:published:all',
-      'journeys:published:featured',
+      'journeys:published:v2:all',
+      'journeys:published:v2:featured',
     ]);
   });
 

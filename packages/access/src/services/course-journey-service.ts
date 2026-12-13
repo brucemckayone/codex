@@ -83,6 +83,7 @@ import type {
   JourneyEnrollment,
   JourneyFilmsAttached,
   JourneyListItem,
+  JourneyNextPractice,
   JourneyPageRecord,
   JourneyPractice,
   JourneyProgressStatus,
@@ -122,6 +123,13 @@ import {
   assertCourseCreatorCanBePaid,
   courseEarnsMoney,
 } from './course-payouts';
+import {
+  loadNextPractices,
+  loadPortalTierIds,
+  loadPortalTopicSlugs,
+  type NextPracticeRow,
+  type PickedNextPractice,
+} from './journey-card-fields';
 import { pageRevision } from './page-revision';
 import { touchPortalActivity } from './portal-activity';
 import { resolvePracticeThumbnail } from './practice-thumbnail';
@@ -135,6 +143,36 @@ import { findPreviewOnlyMedia, fullFilmEligible } from './sales-films';
  */
 function toPracticeContentType(value: string | null): PracticeContentType {
   return value === 'audio' || value === 'written' ? value : 'video';
+}
+
+/**
+ * A stage's own media item (`course_stages.media_id`), for the ON clause of a
+ * left join: a deleted item lends no picture and never drops its stage, as a
+ * practice's media does (Codex-4mxee.3.4).
+ */
+function stageMediaJoin() {
+  return and(
+    eq(mediaItems.id, courseStages.mediaId),
+    isNull(mediaItems.deletedAt)
+  );
+}
+
+/** A portal's picked next practice on the wire, or null (Codex-4mxee.3.4). */
+function toNextPractice(
+  picked: PickedNextPractice<NextPracticeRow> | undefined
+): JourneyNextPractice | null {
+  if (!picked) return null;
+  const { practice, stage } = picked;
+  return {
+    contentId: practice.contentId,
+    slug: practice.slug,
+    title: practice.title,
+    contentType: toPracticeContentType(practice.contentType),
+    durationSeconds: practice.durationSeconds ?? null,
+    stageId: stage.id,
+    stageName: stage.name,
+    stageNumber: stage.number,
+  };
 }
 
 /**
@@ -1613,9 +1651,12 @@ export class CourseJourneyService extends BaseService {
         return true;
       });
 
-      const counts = await this.loadPublishedCurriculumCounts(
-        unique.map((r) => r.courseId)
-      );
+      const courseIds = unique.map((r) => r.courseId);
+      const [counts, tierIds, topicSlugs] = await Promise.all([
+        this.loadPublishedCurriculumCounts(courseIds),
+        loadPortalTierIds(this.db, organizationId, courseIds),
+        loadPortalTopicSlugs(this.db, organizationId, courseIds),
+      ]);
 
       return unique.map((r) => {
         const count = counts.get(r.courseId);
@@ -1635,6 +1676,8 @@ export class CourseJourneyService extends BaseService {
             r.coverImageKey,
             opts.r2PublicUrlBase
           ),
+          includedInTierIds: tierIds.get(r.courseId) ?? [],
+          categorySlugs: topicSlugs.get(r.courseId) ?? [],
         };
       });
     } catch (error) {
@@ -1745,10 +1788,14 @@ export class CourseJourneyService extends BaseService {
       if (unique.length === 0) return [];
 
       const courseIds = unique.map((r) => r.courseId);
-      const [counts, completedByCourse] = await Promise.all([
-        this.loadPublishedCurriculumCounts(courseIds),
-        this.loadCompletedPracticeCounts(userId, courseIds),
-      ]);
+      const [counts, completedByCourse, tierIds, topicSlugs, nextByCourse] =
+        await Promise.all([
+          this.loadPublishedCurriculumCounts(courseIds),
+          this.loadCompletedPracticeCounts(userId, courseIds),
+          loadPortalTierIds(this.db, organizationId, courseIds),
+          loadPortalTopicSlugs(this.db, organizationId, courseIds),
+          loadNextPractices(this.db, userId, courseIds),
+        ]);
 
       return unique.map((r) => {
         const total = counts.get(r.courseId)?.practiceCount ?? 0;
@@ -1781,6 +1828,8 @@ export class CourseJourneyService extends BaseService {
             r.coverImageKey,
             r2PublicUrlBase
           ),
+          includedInTierIds: tierIds.get(r.courseId) ?? [],
+          categorySlugs: topicSlugs.get(r.courseId) ?? [],
           completedPractices: completed,
           totalPractices: total,
           percent,
@@ -1788,6 +1837,7 @@ export class CourseJourneyService extends BaseService {
           enrolledAt: r.enrolledAt.toISOString(),
           lastActivityAt: r.lastActivityAt?.toISOString() ?? null,
           completedAt: r.completedAt?.toISOString() ?? null,
+          nextPractice: toNextPractice(nextByCourse.get(r.courseId)),
         };
       });
     } catch (error) {
@@ -3935,6 +3985,10 @@ export class CourseJourneyService extends BaseService {
         id: string | null;
         name: string;
         gloss: string | null;
+        /** Left out = keep the stage's own; null clears (Codex-4mxee.3.4). */
+        about?: string | null;
+        /** Left out = keep; null clears; else a media item of this org's. */
+        mediaId?: string | null;
         practices: Array<{ contentId: string }>;
       }>;
     }
@@ -3970,7 +4024,7 @@ export class CourseJourneyService extends BaseService {
 
       await this.txDb.transaction(async (tx) => {
         const existing = await tx
-          .select({ id: courseStages.id })
+          .select({ id: courseStages.id, mediaId: courseStages.mediaId })
           .from(courseStages)
           .where(
             and(
@@ -3979,6 +4033,26 @@ export class CourseJourneyService extends BaseService {
             )
           );
         const existingIds = new Set(existing.map((s) => s.id));
+
+        // A stage's media must be one of this org's members' items, as the
+        // course's own media refs are (Codex-4mxee.3.4). Only a CHANGED ref
+        // is checked: one the stage already holds goes back unchanged even
+        // when its item has since been deleted, as the sell media do.
+        const heldMediaByStage = new Map(
+          existing.map((s) => [s.id, s.mediaId])
+        );
+        await this.assertMediaItemsInOrg(
+          organizationId,
+          input.stages
+            .filter(
+              (s) =>
+                s.mediaId &&
+                (s.id === null || heldMediaByStage.get(s.id) !== s.mediaId)
+            )
+            .map((s) => s.mediaId ?? null),
+          [],
+          tx
+        );
 
         // Every content this course gates BEFORE the save, so step 6 can tell
         // which practices this save orphaned. Snapshotted here rather than
@@ -4016,10 +4090,15 @@ export class CourseJourneyService extends BaseService {
         const resolvedIds: string[] = []; // final real id per desired stage, in order
         let temp = TEMP_OFFSET;
         for (const s of input.stages) {
+          // A field left out keeps what the stage has; a blank `about` is none.
+          const own = {
+            ...(s.about !== undefined && { about: s.about || null }),
+            ...(s.mediaId !== undefined && { mediaId: s.mediaId }),
+          };
           if (s.id !== null && existingIds.has(s.id)) {
             await tx
               .update(courseStages)
-              .set({ name: s.name, gloss: s.gloss, sortOrder: temp })
+              .set({ name: s.name, gloss: s.gloss, ...own, sortOrder: temp })
               .where(eq(courseStages.id, s.id));
             resolvedIds.push(s.id);
           } else {
@@ -4029,6 +4108,7 @@ export class CourseJourneyService extends BaseService {
                 courseId,
                 name: s.name,
                 gloss: s.gloss,
+                ...own,
                 sortOrder: temp,
               })
               .returning({ id: courseStages.id });
@@ -4257,9 +4337,13 @@ export class CourseJourneyService extends BaseService {
         id: courseStages.id,
         name: courseStages.name,
         gloss: courseStages.gloss,
+        about: courseStages.about,
+        mediaId: courseStages.mediaId,
+        mediaThumbnailKey: mediaItems.thumbnailKey,
         sortOrder: courseStages.sortOrder,
       })
       .from(courseStages)
+      .leftJoin(mediaItems, stageMediaJoin())
       .where(
         and(eq(courseStages.courseId, courseId), isNull(courseStages.deletedAt))
       )
@@ -4330,6 +4414,13 @@ export class CourseJourneyService extends BaseService {
       id: stage.id,
       name: stage.name,
       gloss: stage.gloss,
+      about: stage.about,
+      mediaId: stage.mediaId,
+      imageUrl: resolvePracticeThumbnail(
+        null,
+        stage.mediaThumbnailKey,
+        r2PublicUrlBase
+      ),
       sortOrder: stage.sortOrder,
       practices: (byStage.get(stage.id) ?? []).sort(
         (a, b) => a.sortOrder - b.sortOrder
@@ -4664,9 +4755,12 @@ export class CourseJourneyService extends BaseService {
         courseId: courseStages.courseId,
         name: courseStages.name,
         gloss: courseStages.gloss,
+        about: courseStages.about,
+        mediaThumbnailKey: mediaItems.thumbnailKey,
         sortOrder: courseStages.sortOrder,
       })
       .from(courseStages)
+      .leftJoin(mediaItems, stageMediaJoin())
       .where(
         and(
           inArray(courseStages.courseId, uniqueCourseIds),
@@ -4742,6 +4836,12 @@ export class CourseJourneyService extends BaseService {
         id: stage.id,
         name: stage.name,
         gloss: stage.gloss,
+        about: stage.about,
+        imageUrl: resolvePracticeThumbnail(
+          null,
+          stage.mediaThumbnailKey,
+          r2PublicUrlBase
+        ),
         sortOrder: stage.sortOrder,
         practices: (practicesByStage.get(stage.id) ?? []).sort(
           (a, b) => a.sortOrder - b.sortOrder
@@ -4778,9 +4878,12 @@ export class CourseJourneyService extends BaseService {
         id: courseStages.id,
         name: courseStages.name,
         gloss: courseStages.gloss,
+        about: courseStages.about,
+        mediaThumbnailKey: mediaItems.thumbnailKey,
         sortOrder: courseStages.sortOrder,
       })
       .from(courseStages)
+      .leftJoin(mediaItems, stageMediaJoin())
       .where(
         and(eq(courseStages.courseId, courseId), isNull(courseStages.deletedAt))
       )
@@ -4846,6 +4949,12 @@ export class CourseJourneyService extends BaseService {
       id: stage.id,
       name: stage.name,
       gloss: stage.gloss,
+      about: stage.about,
+      imageUrl: resolvePracticeThumbnail(
+        null,
+        stage.mediaThumbnailKey,
+        r2PublicUrlBase
+      ),
       sortOrder: stage.sortOrder,
       practices: (practicesByStage.get(stage.id) ?? []).sort(
         (a, b) => a.sortOrder - b.sortOrder
