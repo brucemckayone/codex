@@ -5,12 +5,15 @@
   rounds T1 and T2): its cover beside its name, a short line of its words,
   what is in it, and ONE next thing.
 
-  THE WASH (T2, the owner: "full width wash with the deep panel"): the cover,
-  blown up and blurred to its colours, under ONE uniform veil of the page's
-  ground over the whole band, fading out below the top panel. Never patches
-  behind words ("terrible"). The tiles on For you take their colour the
-  same way (ForYouTopics): the app's covers come from the CDN without CORS,
-  so no canvas can read their pixels. No cover: the brand's colour stands in.
+  THE TONE (prototype H, kit/topic.css `--tt-*`): the page's wash and the
+  band behind the words are the COVER's tone, never the brand's: the wash a
+  pale tint of it (T2, the owner: "full width wash with the deep panel"),
+  the band a dark one under a neutral veil. H reads the cover's pixels; the
+  app's covers come from the CDN without CORS, so instead the cover is drawn
+  tiny and blurred into its average colours, then blown up. Each is ONE
+  uniform veil over the whole of it, never patches behind words
+  ("terrible"). For you's tiles take their tone the same way
+  (ForYouTopics). No cover: the brand's colour stands in.
 
   The words scan: a long blurb folds on a phone (More opens it in place).
 -->
@@ -158,8 +161,8 @@
      words on a band of the cover's own colour, the cover filling its side,
      and the one next thing in the band. */
   .tm {
-    /* The brand's own deep colours, by role (H's --hp-* technique): the
-       band's ground without a cover, its veil, and the inks on it. */
+    /* No cover: the brand's own deep colour is the band (H's --tt-from
+       falls back to the brand), and the inks on it lean to its hue. */
     --_deep: oklch(from var(--color-brand-primary) 0.24 calc(c * 0.6) h);
     --_on: oklch(from var(--color-brand-primary) 0.97 0.012 h);
     --_on-quiet: oklch(from var(--color-brand-primary) 0.85 0.03 h);
@@ -167,6 +170,18 @@
     position: relative;
     isolation: isolate;
     padding: var(--space-8) var(--space-8) var(--space-4);
+  }
+
+  /* A cover: the band is the COVER's tone, never the brand's (prototype H,
+     kit/topic.css --tt-deep: the cover's hue at a low lightness). H reads
+     the cover's pixels; the CDN sends no CORS, so here the cover itself,
+     blurred and darkened under a NEUTRAL veil, is the band, and its hue
+     shows through. The ground before it loads and the inks are neutral
+     too, so no brand hue leaks into a blue topic. */
+  .tm[data-covered] {
+    --_deep: var(--media-scrim);
+    --_on: oklch(from var(--color-brand-primary) 0.97 0 h);
+    --_on-quiet: oklch(from var(--color-brand-primary) 0.85 0 h);
   }
 
   .tm__ground {
@@ -190,18 +205,28 @@
     background: none;
   }
 
-  /* The cover, blown up and blurred to its colours … */
-  .tm__wash {
+  /* ONE TONE FROM THE COVER, with no pixel read: the whole cover drawn
+     tiny, blurred so its pixels run together into its average colours, then
+     blown up past its blurred edge. The tone is the cover's, almost flat,
+     as H's --tt-from. */
+  .tm__wash,
+  .tm__band-img {
     position: absolute;
     inset: 0;
-    inline-size: 100%;
-    block-size: 100%;
+    inline-size: var(--space-10);
+    block-size: var(--space-10);
+    max-inline-size: none;
+    margin: auto;
     object-fit: cover;
-    filter: blur(var(--blur-xl)) saturate(1.4);
-    transform: scale(1.6);
   }
 
-  /* … under ONE uniform veil of the page's ground, over the whole wash:
+  .tm__wash {
+    filter: blur(var(--blur-sm)) saturate(2);
+    transform: scale(100);
+  }
+
+  /* … under ONE uniform veil of the page's ground, over the whole wash
+     (saturated first, so the tint keeps the cover's hue, H's --tt-wash):
      quiet, so the panel keeps its edge on it. */
   .tm[data-covered] .tm__ground::after {
     content: '';
@@ -245,21 +270,19 @@
   }
 
   .tm__band-img {
-    position: absolute;
-    inset: 0;
-    inline-size: 100%;
-    block-size: 100%;
-    max-inline-size: none;
-    object-fit: cover;
-    filter: blur(var(--blur-2xl)) saturate(1.3) brightness(0.45);
-    transform: scale(1.5);
+    filter: blur(var(--blur-sm)) saturate(1.2) brightness(0.65);
+    transform: scale(100);
   }
 
+  /* ONE uniform neutral veil over the whole band. With the darkening above
+     a white cover lands at sRGB 0.33 (luminance 0.09): 7:1 for the words,
+     5:1 for the quiet ones. A blue-grey sky lands a dark blue-grey, H's
+     --tt-deep (L 0.3) give or take. */
   .tm__band::after {
     content: '';
     position: absolute;
     inset: 0;
-    background: color-mix(in oklab, var(--_deep) calc(var(--opacity-50) * 100%), transparent);
+    background: color-mix(in oklab, black calc(var(--opacity-50) * 100%), transparent);
   }
 
   .tm__words {

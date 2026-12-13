@@ -246,16 +246,21 @@
     outline-offset: 2px;
   }
 
-  /* The cover, blown up and blurred to its colours … */
+  /* The cover, blown up, blurred to its colours and saturated, so under
+     the veil the tile is a pale tint of the cover's own hue (prototype H,
+     kit/topic.css --tt-wash), not grey … */
   .fy-tp__wash {
+    /* One tone, with no pixel read (TopicMast's technique): the whole
+       cover drawn tiny, blurred so its pixels run together, blown up. */
     position: absolute;
     inset: 0;
     z-index: -2;
-    inline-size: 100%;
-    block-size: 100%;
+    inline-size: var(--space-6);
+    block-size: var(--space-6);
+    margin: auto;
     object-fit: cover;
-    filter: blur(var(--blur-xl)) saturate(1.4);
-    transform: scale(1.6);
+    filter: blur(var(--blur-sm)) saturate(2.5);
+    transform: scale(50);
   }
 
   /* … under one uniform veil of the surface, over the whole tile. */
