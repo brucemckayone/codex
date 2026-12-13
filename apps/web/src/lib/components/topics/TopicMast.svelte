@@ -63,13 +63,14 @@
     });
 </script>
 
-<header class="tm" {id} data-covered={cover ? '' : undefined} data-topic-top={topic.slug}>
+<header class="tm" {id} data-covered={cover ? '' : undefined}>
   <div class="tm__ground" aria-hidden="true">
     {#if cover}
       <img class="tm__wash" src={getThumbnailUrl(cover, 'sm')} alt="" decoding="async" />
     {/if}
   </div>
-  <div class="tm__in">
+  <!-- The topic's top: what a way in grows into (Codex-4mxee.6.3). -->
+  <div class="tm__in" data-topic-top={topic.slug}>
     <div class="tm__words">
       <p class="tm__kicker">{m.topic_kicker({ org: orgName })}</p>
       <h1 class="tm__name" data-len={size} tabindex="-1">{topic.name}</h1>

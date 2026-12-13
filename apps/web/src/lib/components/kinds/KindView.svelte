@@ -328,7 +328,11 @@
           {#if name}
             <h2 class="kv-topic__name" id="{panelId}-grid" tabindex="-1">
               {#if layout.topic && topicHref}
-                <a class="kv-topic__link" href={topicHref(layout.topic.slug)}>{name}</a>
+                <a
+                  class="kv-topic__link"
+                  href={topicHref(layout.topic.slug)}
+                  data-topic-way={layout.topic.slug}>{name}</a
+                >
               {:else}
                 {name}
               {/if}

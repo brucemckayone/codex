@@ -79,7 +79,7 @@
   /** The capsule's places: the tabs, and More for everyone not inside. */
   const places = $derived(navItems.length + (inside ? 0 : 1));
 
-  function isActive(link: { href: string; match?: string }): boolean {
+  function isActive(link: { href: string; match?: string | readonly string[] }): boolean {
     const pathname = page.url.pathname;
     if (inside) return isPlaceCurrent(link, pathname);
     const { href } = link;

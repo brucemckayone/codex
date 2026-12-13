@@ -67,7 +67,7 @@
     <div class="ks__words">
       <h2 class="ks__name" id={headId} tabindex="-1">
         {#if href}
-          <a class="ks__link" {href}>{name}</a>
+          <a class="ks__link" {href} data-topic-way={topic?.slug}>{name}</a>
         {:else}
           {name}
         {/if}

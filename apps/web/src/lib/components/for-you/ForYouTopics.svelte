@@ -20,8 +20,9 @@
 
   Gone with fewer than two topics. A failed read keeps its box and says so.
 
-  A tile opens its topic's own page (Codex-4mxee.6.2). A topic's page reuses
-  the part for its Other topics (`title`, and `minimum` one).
+  A tile opens its topic's own page (Codex-4mxee.6.2), and grows into its
+  top (6.3: `data-topic-way`, its picture `data-topic-pic`). A topic's page
+  reuses the part for its Other topics (`title`, and `minimum` one).
 -->
 <script lang="ts">
   import ChevronRightIcon from '$lib/components/ui/Icon/ChevronRightIcon.svelte';
@@ -89,6 +90,7 @@
           <a
             class="fy-tp"
             href="/topics/{encodeURIComponent(topic.slug)}"
+            data-topic-way={topic.slug}
             data-covered={cover ? '' : undefined}
           >
             {#if cover}
@@ -100,7 +102,7 @@
                 decoding="async"
               />
             {/if}
-            <span class="fy-tp__pic" aria-hidden="true">
+            <span class="fy-tp__pic" aria-hidden="true" data-topic-pic>
               {#if cover}
                 <img src={getThumbnailUrl(cover, 'sm')} alt="" loading="lazy" decoding="async" />
               {:else}

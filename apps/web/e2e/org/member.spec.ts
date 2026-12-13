@@ -1352,3 +1352,132 @@ test.describe
       await expect(page.locator('[data-topic-page]')).toBeVisible();
     });
   });
+
+test.describe
+  .serial('Moves into and between topics (Codex-4mxee.6.3)', () => {
+    test.use({ viewport: { width: 1440, height: 900 } });
+    const BONES = 'of-blood-and-bones';
+
+    /** Records every move the page marks, and every part it names, from now on. */
+    async function recordMoves(page: Page) {
+      await page.evaluate(() => {
+        const seen: { moves: string[]; names: string[] } = {
+          moves: [],
+          names: [],
+        };
+        (window as unknown as { __moves: typeof seen }).__moves = seen;
+        new MutationObserver((records) => {
+          for (const record of records) {
+            const el = record.target as HTMLElement;
+            if (
+              record.attributeName === 'data-topic-move' &&
+              el.dataset.topicMove
+            ) {
+              seen.moves.push(el.dataset.topicMove);
+            }
+            const name = el.style?.viewTransitionName;
+            if (
+              record.attributeName === 'style' &&
+              name?.startsWith('topic-')
+            ) {
+              seen.names.push(`${name}:${el.className}`);
+            }
+          }
+        }).observe(document.documentElement, {
+          attributes: true,
+          attributeFilter: ['data-topic-move', 'style'],
+          subtree: true,
+        });
+      });
+    }
+    const recorded = (page: Page) =>
+      page.evaluate(
+        () =>
+          (
+            window as unknown as {
+              __moves: { moves: string[]; names: string[] };
+            }
+          ).__moves
+      );
+    /** Once a move has landed, no part keeps its name. */
+    const namedNow = (page: Page) =>
+      page.evaluate(
+        () =>
+          [
+            ...document.querySelectorAll<HTMLElement>(
+              '[data-topic-way], [data-topic-top], [data-topic-pic]'
+            ),
+          ].filter((el) => el.style.viewTransitionName !== '').length
+      );
+
+    test('opening a topic grows its tile into the page, named for that navigation only', async ({
+      page,
+      baseURL,
+    }) => {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', BONES, '/'));
+      const tile = page
+        .locator('[data-part="topics"] a.fy-tp[data-topic-way]')
+        .first();
+      await expect(tile).toBeVisible();
+      await recordMoves(page);
+      await tile.click();
+      await expect(
+        page.locator('[data-topic-page] [data-topic-top]')
+      ).toBeVisible();
+
+      const { moves, names } = await recorded(page);
+      expect(moves).toEqual(['in']);
+      expect(names.some((n) => n.startsWith('topic-card:fy-tp'))).toBe(true);
+      expect(names.some((n) => n.startsWith('topic-card:tm__in'))).toBe(true);
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () => document.documentElement.dataset.topicMove ?? null
+          )
+        )
+        .toBeNull();
+      expect(await namedNow(page)).toBe(0);
+    });
+
+    test('between topics the page moves; back out of a topic goes back into its way in', async ({
+      page,
+      baseURL,
+    }) => {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', BONES, '/topics/healing'));
+      const other = page
+        .locator('[data-part="others"] a.fy-tp[data-topic-way]')
+        .first();
+      await other.scrollIntoViewIfNeeded();
+      await recordMoves(page);
+      await other.click();
+      await expect(page).not.toHaveURL(/\/topics\/healing$/);
+      await expect(
+        page.locator('[data-topic-page] [data-topic-top]')
+      ).toBeVisible();
+      expect((await recorded(page)).moves).toEqual(['in']);
+
+      await recordMoves(page);
+      await page.goBack();
+      await expect(page).toHaveURL(/\/topics\/healing$/);
+      expect((await recorded(page)).moves).toEqual(['in']);
+      await expect.poll(() => namedNow(page)).toBe(0);
+    });
+
+    test('Reduce Motion: no move at all', async ({ page, baseURL }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', BONES, '/'));
+      const tile = page
+        .locator('[data-part="topics"] a.fy-tp[data-topic-way]')
+        .first();
+      await expect(tile).toBeVisible();
+      await recordMoves(page);
+      await tile.click();
+      await expect(page.locator('[data-topic-page]')).toBeVisible();
+      const { moves, names } = await recorded(page);
+      expect(moves).toEqual([]);
+      expect(names).toEqual([]);
+    });
+  });

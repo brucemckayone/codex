@@ -201,7 +201,7 @@
 				: getOrgRailNav()
 	);
 
-	function isActive(link: { href: string; match?: string }): boolean {
+	function isActive(link: { href: string; match?: string | readonly string[] }): boolean {
 		const pathname = page.url.pathname;
 		if (inside) return isPlaceCurrent(link, pathname);
 		const { href } = link;
