@@ -1,7 +1,7 @@
 <!--
   @component ActionBar
 
-  The desktop's action bar (Codex-4mxee.4.3), for someone inside, from md up:
+  The desktop's action bar (Codex-4mxee.4.3), for someone inside, from lg (1024px) up:
   the phone dock's sibling at the foot of the main panel, in denser glass
   (`.frame-glass` at 94%, with the strongest shadows). It holds the place's
   own tools (Watch, Listen and Read on For you and Browse: `action-bar.ts`),
@@ -114,7 +114,9 @@
     display: none;
   }
 
-  @media (--breakpoint-md) {
+  /* From lg (1024px): below it someone inside has the phone's dock (the
+     owner, 2026-12-13; prototype H's 64rem). */
+  @media (--breakpoint-lg) {
     .action-bar {
       /* One place in the bar: a hand's 44px, as the dock's; the bar is one
          place and its rim. */

@@ -149,7 +149,7 @@
   /* THE BANNER SLOT (dock-banner.svelte.ts). While mounted the dock shows the
      page's one banner below md: attached on top while open, inside the gap
      between the bubble and Search while shrunk (iOS's tab-bar accessory). */
-  claimDockBanner();
+  claimDockBanner(() => inside);
   const banner = $derived(dockShowsBanner() ? currentDockBanner() : null);
 
   let lastY = 0;
@@ -315,7 +315,16 @@
     gap: var(--space-2);
   }
 
+  /* Everyone else's dock hides from md; for someone inside the frame
+     switches at lg (the owner, 2026-12-13; prototype H's 64rem), so their
+     dock stays to 1023px and the sidebar and the action bar take over. */
   @media (--breakpoint-md) {
+    .dock:not([data-inside]) {
+      display: none;
+    }
+  }
+
+  @media (--breakpoint-lg) {
     .dock {
       display: none;
     }
@@ -682,7 +691,7 @@
     outline-offset: 2px;
   }
 
-  @media (--breakpoint-md) {
+  @media (--breakpoint-lg) {
     .dock-you {
       display: none;
     }
