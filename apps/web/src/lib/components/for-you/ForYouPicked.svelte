@@ -4,9 +4,9 @@
   Picked, on For you (Org Home epic 5, Codex-4mxee.5.3; prototype H,
   kit/rows.js `slidePart`, `feat=slide`, decided 2026-11-30): the org's own
   picks, topped up with its newest to three (marked New), six at most, on ONE
-  slider of one size of card. Larger than the library's cards, because the
-  picks lead the org's half: two across on a desktop with the next beside its
-  arrows; on a phone, one and the edge of the next. One pick: no slider; it
+  slider of one size of card, its words over its picture: two across from
+  768, each half the row, sliding with its arrows; on a phone, one and the
+  edge of the next. One pick: no slider; it
   takes the row, its picture beside its words.
 
   Its heading: "Picked by <org>" when any pick is the org's own; with none,
@@ -18,7 +18,13 @@
 <script lang="ts">
   import { page } from '$app/state';
   import Carousel from '$lib/components/carousel/Carousel.svelte';
-  import { type ForYouPick, hasOwnPicks, pickId, pickKicker } from '$lib/for-you/org';
+  import {
+    type ForYouPick,
+    hasOwnPicks,
+    pickCta,
+    pickId,
+    pickKicker,
+  } from '$lib/for-you/org';
   import { cappedSizes } from '$lib/utils/image';
   import { buildContentUrl, buildJourneyUrl } from '$lib/utils/subdomain';
   import { getDisplayThumbnail } from '$lib/utils/thumbnail';
@@ -46,9 +52,12 @@
       : m.for_you_picked_newest({ org: orgName })
   );
 
-  /** Two across on a desktop, with the next one showing. */
-  const CARD = 'calc(var(--space-48) * 3)';
-  const SIZES = cappedSizes(82, '36rem');
+  /**
+   * Two across from 768, each half the row (prototype H, kit/rows.css
+   * `.rw-picks`); on a phone, one and the edge of the next.
+   */
+  const CARD = 'var(--fy-pick-w)';
+  const SIZES = cappedSizes(50, '40rem');
 
   function hrefOf(pick: ForYouPick): string {
     if (pick.kind === 'portal') {
@@ -86,6 +95,7 @@
           image={imageOf(pick)}
           kicker={pickKicker(pick)}
           takes={takesOf(pick)}
+          cta={pickCta(pick)}
           sizes={cappedSizes(100, '45rem')}
         />
       {/each}
@@ -94,7 +104,7 @@
         items={[...picks]}
         itemMinWidth={CARD}
         itemMaxWidth={CARD}
-        gap="var(--space-6)"
+        gap="var(--space-4)"
         showArrows={picks.length > 1}
         ariaLabel={title}
       >
@@ -105,6 +115,7 @@
             image={imageOf(pick)}
             kicker={pickKicker(pick)}
             takes={takesOf(pick)}
+            cta={pickCta(pick)}
             sizes={SIZES}
           />
         {/snippet}
@@ -115,8 +126,18 @@
 
 <style>
   .fy-part {
+    /* A share of the slider's own width: one and the edge of the next on a
+       phone, then two across. */
+    --fy-pick-w: 84%;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-4);
     min-inline-size: 0;
+  }
+
+  @media (--breakpoint-md) {
+    .fy-part {
+      --fy-pick-w: calc((100% - var(--space-4)) / 2);
+    }
   }
 </style>

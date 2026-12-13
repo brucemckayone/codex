@@ -219,6 +219,9 @@
   <div class="for-you__half" data-half="yours" id={yoursId}>
     <ForYouWelcome {firstName} orgName={org.name} standing={data.yours.standing} />
 
+    <!-- Your things on one quiet surface (prototype H, kit/fy.css halves):
+         the page's surface with a breath of the org's own colour in it. -->
+    <div class="for-you__mine">
     {#await continueAndPortals}
       <ForYouPartSkeleton />
     {:then [cont, portals]}
@@ -249,6 +252,7 @@
         {access}
       />
     {/await}
+    </div>
   </div>
 
   <section class="for-you__half" data-half="org" id={orgId} aria-labelledby={orgTitleId}>
@@ -301,10 +305,14 @@
 <style>
   /* The frame's page column, as Explore draws it. */
   .for-you {
+    /* The page's top and gutter, for the parts that run edge to edge on a
+       phone (the welcome, your surface). */
+    --fy-top: var(--space-8);
+    --fy-gutter: var(--space-8);
     width: 100%;
     max-width: var(--container-max);
     margin-inline: auto;
-    padding: var(--space-8) var(--space-8) var(--space-16);
+    padding: var(--fy-top) var(--fy-gutter) var(--space-16);
     display: flex;
     flex-direction: column;
     gap: var(--space-12);
@@ -315,6 +323,23 @@
     flex-direction: column;
     gap: var(--space-10);
     min-inline-size: 0;
+  }
+
+  /* Reaching out into the gutter by its own padding, so what is on it
+     keeps the page's edge. Gone when none of its parts has anything. */
+  .for-you__mine {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-8);
+    min-inline-size: 0;
+    margin-inline: calc(-1 * var(--space-6));
+    padding: var(--space-6);
+    border-radius: var(--radius-xl);
+    background: color-mix(in oklab, var(--color-brand-primary) 6%, var(--color-surface));
+  }
+
+  .for-you__mine:not(:has(> *)) {
+    display: none;
   }
 
   .for-you__org {
@@ -338,8 +363,20 @@
 
   @media (--below-md) {
     .for-you {
-      padding: var(--space-6) var(--space-4) var(--space-12);
+      --fy-top: var(--space-6);
+      --fy-gutter: var(--space-4);
+      padding-block-end: var(--space-12);
       gap: var(--space-10);
+    }
+  }
+
+  /* On the phone's frame, the surface runs edge to edge (prototype H,
+     kit/phone.css fyph=tint). */
+  @media (--below-lg) {
+    .for-you__mine {
+      margin-inline: calc(-1 * var(--fy-gutter));
+      padding-inline: var(--fy-gutter);
+      border-radius: 0;
     }
   }
 </style>

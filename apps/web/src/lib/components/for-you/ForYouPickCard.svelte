@@ -2,18 +2,22 @@
   @component ForYouPickCard
 
   One of Picked's cards on For you (Org Home epic 5, Codex-4mxee.5.3;
-  prototype H, kit/rows.js `pickCard`, decided 2026-11-30). A portal and a
-  piece are drawn by the SAME card, so the row is one size whatever the org
-  picked (the owner, 2026-11-25: mixed sizes in a row "looks sooooo bad").
+  prototype H, kit/rows.js `pickCard` and kit/rows.css `.rw-pick`, decided
+  2026-11-30). A portal and a piece are drawn by the SAME card, so the row is
+  one size whatever the org picked (the owner, 2026-11-25: mixed sizes in a
+  row "looks sooooo bad").
 
-  Its picture, a kicker (New, then what kind of thing it is and how long),
-  its title, and what it takes. The whole card is one link: one tab stop, one
-  focus ring, and a real address with JS off.
+  The picture fills the card, one height for the row; its words sit over it
+  on a scrim from the brand's own deep colour: a kicker (New, then what kind
+  of thing it is and how long), its title, what it takes, and its verb. The
+  whole card is one link: one tab stop, one focus ring, and a real address
+  with JS off.
 
   `layout="row"` (a single pick, which takes the row): its picture beside its
   words, at the card's own height.
 -->
 <script lang="ts">
+  import { ArrowRightIcon } from '$lib/components/ui/Icon';
   import {
     coverCropSizes,
     getThumbnailDimensions,
@@ -32,6 +36,8 @@
      * place meanwhile.
      */
     takes?: Promise<string | null> | null;
+    /** Its verb: Watch, Listen, Read, Look inside. */
+    cta: string;
     /** How wide the card is drawn, for the picture's `sizes`. */
     sizes: string;
     layout?: 'tile' | 'row';
@@ -43,6 +49,7 @@
     image,
     kicker,
     takes = null,
+    cta,
     sizes,
     layout = 'tile',
   }: Props = $props();
@@ -74,18 +81,56 @@
     <span class="fy-pick__takes">
       {#await takes then words}{words ?? ''}{/await}
     </span>
+    <span class="fy-pick__cta">{cta}<ArrowRightIcon /></span>
   </span>
 </a>
 
 <style>
   .fy-pick {
+    /* The brand's own deep colours (prototype H, kit/kit.css --hp-*): the
+       ground under a picture, its scrim, and the ink over it. */
+    --_deep: oklch(from var(--color-brand-primary) 0.24 calc(c * 0.6) h);
+    --_scrim: oklch(from var(--color-brand-primary) 0.17 calc(c * 0.45) h);
+    --_ink: oklch(from var(--color-brand-primary) 0.97 0.012 h);
+
+    position: relative;
+    isolation: isolate;
     display: grid;
-    grid-template-rows: auto 1fr;
-    block-size: 100%;
+    align-content: end;
+    block-size: 15rem;
     min-inline-size: 0;
+    overflow: clip;
     border-radius: var(--radius-lg);
-    color: var(--color-text);
+    background: var(--_deep);
+    color: var(--_ink);
     text-decoration: none;
+  }
+
+  @media (--breakpoint-md) {
+    .fy-pick {
+      block-size: 16rem;
+    }
+  }
+
+  @media (--breakpoint-xl) {
+    .fy-pick {
+      block-size: 18rem;
+    }
+  }
+
+  /* The scrim: deep at the foot, gone by the top fifth. */
+  .fy-pick::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: linear-gradient(
+      to top,
+      color-mix(in oklab, var(--_scrim) 94%, transparent),
+      color-mix(in oklab, var(--_scrim) 58%, transparent) 52%,
+      transparent 84%
+    );
   }
 
   .fy-pick:focus-visible {
@@ -94,16 +139,10 @@
   }
 
   .fy-pick__pic {
+    position: absolute;
+    inset: 0;
+    z-index: -2;
     display: block;
-    aspect-ratio: 16 / 9;
-    overflow: clip;
-    border-radius: var(--radius-lg);
-    /* No picture: the brand's colour, quietly, so the card keeps its shape. */
-    background: color-mix(
-      in oklab,
-      var(--color-brand-primary) calc(var(--opacity-20) * 100%),
-      var(--color-surface-secondary)
-    );
   }
 
   .fy-pick__pic img {
@@ -131,19 +170,36 @@
   }
 
   .fy-pick__words {
+    position: relative;
     display: grid;
-    align-content: start;
+    justify-items: start;
     gap: var(--space-1);
-    padding-block-start: var(--space-3);
+    padding: var(--space-4);
     min-inline-size: 0;
   }
 
+  /* A veil of the same scrim under the words alone, its top fading, so a
+     bright photograph never reaches them (H's round B2). */
+  .fy-pick__words::before {
+    content: '';
+    position: absolute;
+    inset: calc(-1 * var(--space-5)) 0 0;
+    z-index: -1;
+    pointer-events: none;
+    background: linear-gradient(
+      to top,
+      color-mix(in oklab, var(--_scrim) 72%, transparent) calc(100% - var(--space-5)),
+      transparent
+    );
+  }
+
+  .fy-pick__words > * {
+    max-inline-size: 34rem;
+  }
+
   .fy-pick__kicker {
-    font-size: var(--text-xs);
-    font-weight: var(--font-semibold);
-    letter-spacing: var(--tracking-wide);
-    text-transform: uppercase;
-    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+    text-transform: var(--text-transform-label, none);
   }
 
   .fy-pick__title {
@@ -152,40 +208,82 @@
     line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
+    /* Over a picture the title takes the scrim's ink, not the brand's
+       heading colour (org-brand.css colours every `__title`). */
+    color: inherit;
     font-family: var(--font-heading);
-    font-size: var(--text-lg);
-    line-height: var(--leading-snug);
-    color: var(--color-heading);
+    font-size: var(--text-xl);
+    font-weight: var(--heading-weight, var(--font-semibold));
+    line-height: var(--leading-tight);
+    text-wrap: balance;
     overflow-wrap: anywhere;
   }
 
   .fy-pick__takes {
     min-block-size: calc(var(--text-sm) * var(--leading-normal));
     font-size: var(--text-sm);
+    font-weight: var(--font-medium);
     line-height: var(--leading-normal);
-    color: var(--color-text-secondary);
   }
 
-  /* One pick takes the row: its picture beside its words. */
-  .fy-pick[data-layout='row'] {
-    grid-template-rows: none;
-    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-    gap: var(--space-6);
+  /* The verb: the card's one glint, as the cards' CTA (not a second link). */
+  .fy-pick__cta {
+    display: inline-flex;
     align-items: center;
+    gap: var(--space-1-5);
+    margin-block-start: var(--space-1-5);
+    padding: var(--space-1) var(--space-3);
+    border-radius: var(--radius-md);
+    background: var(--color-interactive);
+    color: var(--color-on-interactive);
+    font-size: var(--text-sm);
+    font-weight: var(--font-semibold);
   }
 
-  .fy-pick[data-layout='row'] .fy-pick__words {
-    padding-block-start: 0;
+  .fy-pick__cta :global(svg) {
+    flex: none;
+    inline-size: 1em;
+    block-size: 1em;
   }
 
-  @media (--below-md) {
+  /* One pick takes the row: its picture beside its words, on the page's
+     quiet surface. */
+  @media (--breakpoint-md) {
     .fy-pick[data-layout='row'] {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 0;
+      grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+      align-content: stretch;
+      background: var(--color-surface-secondary);
+      color: var(--color-text);
+    }
+
+    .fy-pick[data-layout='row']::before,
+    .fy-pick[data-layout='row'] .fy-pick__words::before {
+      display: none;
+    }
+
+    .fy-pick[data-layout='row'] .fy-pick__pic {
+      position: relative;
+      z-index: auto;
+    }
+
+    .fy-pick[data-layout='row'] .fy-pick__pic img {
+      position: absolute;
+      inset: 0;
     }
 
     .fy-pick[data-layout='row'] .fy-pick__words {
-      padding-block-start: var(--space-3);
+      align-self: center;
+      padding: var(--space-6);
+    }
+
+    .fy-pick[data-layout='row'] .fy-pick__kicker,
+    .fy-pick[data-layout='row'] .fy-pick__takes {
+      color: var(--color-text-secondary);
+    }
+
+    .fy-pick[data-layout='row'] .fy-pick__title {
+      color: var(--color-heading);
+      font-size: var(--text-2xl);
     }
   }
 </style>

@@ -281,6 +281,18 @@ export function contentToCard(input: ContentCardInput): CardModel {
   if (contentType !== 'article' && input.duration && variant !== 'resume') {
     meta.push({ key: 'duration', text: formatDurationHuman(input.duration) });
   }
+  // Continue's card says the time left under its title (prototype H,
+  // kit/cont.js); its resume line stays the foot's status.
+  if (variant === 'resume' && contentType !== 'article' && input.progress) {
+    const length = input.progress?.durationSeconds || input.duration || 0;
+    const left = length - (input.progress?.positionSeconds ?? 0);
+    if (length > 0 && left > 0 && !input.progress?.completed) {
+      meta.push({
+        key: 'position',
+        text: m.library_time_remaining({ time: formatDurationHuman(left) }),
+      });
+    }
+  }
   const readTime =
     contentType === 'article' ? readTimeLabel(input.duration) : '';
   if (readTime) meta.push({ key: 'read', text: readTime });

@@ -144,6 +144,7 @@
 <style>
   .fy-part {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-4);
     min-inline-size: 0;
   }
