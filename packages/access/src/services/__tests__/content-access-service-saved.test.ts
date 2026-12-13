@@ -12,7 +12,12 @@
  */
 
 import { ContentService, MediaItemService } from '@codex/content';
-import { content, organizations, savedItems } from '@codex/database/schema';
+import {
+  content,
+  organizationMemberships,
+  organizations,
+  savedItems,
+} from '@codex/database/schema';
 import type { PurchaseService } from '@codex/purchase';
 import { NotFoundError } from '@codex/service-errors';
 import {
@@ -78,6 +83,15 @@ describe('Saved, with the account', () => {
     orgId = a.id;
     otherOrgId = b.id;
     goneOrgId = c.id;
+    // The publish gate only lets a team member add content to an org.
+    await db.insert(organizationMemberships).values(
+      [orgId, otherOrgId, goneOrgId].map((organizationId) => ({
+        userId: creatorId,
+        organizationId,
+        role: 'owner' as const,
+        status: 'active' as const,
+      }))
+    );
 
     firstId = (await createContent(orgId, 'first', true)).id;
     secondId = (await createContent(orgId, 'second', true)).id;
