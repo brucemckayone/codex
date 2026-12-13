@@ -114,6 +114,19 @@
     --ks-card: max(calc(var(--space-32) + var(--space-12)), 15rem);
   }
 
+  /* A phone: the next card peeks, a film or an article 62% wide, a square
+     recording 42% (prototype H, kit/app.css `--hp-share`); the 15rem floor
+     is from 768 up. */
+  @media (--below-md) {
+    .ks {
+      --ks-card: 62%;
+    }
+
+    .ks[data-type='audio'] {
+      --ks-card: 42%;
+    }
+  }
+
   /* A recording's cover is square (prototype H, kit/blocks.css
      `[data-cover='square']`): a shelf is one kind, so one card size. */
   .ks[data-type='audio'] :global(.sc) {
