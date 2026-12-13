@@ -2271,7 +2271,7 @@ export const org_explore_filter_video = () => `Video`
  * @returns {string}
  */
 /* @__NO_SIDE_EFFECTS__ */
-export const org_explore_filter_audio = () => `Audio`
+export const org_explore_filter_audio = () => `Recording`
 
 
 /**
@@ -2279,7 +2279,7 @@ export const org_explore_filter_audio = () => `Audio`
  * @returns {string}
  */
 /* @__NO_SIDE_EFFECTS__ */
-export const org_explore_filter_written = () => `Written`
+export const org_explore_filter_written = () => `Article`
 
 
 /**
@@ -2359,7 +2359,7 @@ export const explore_filter_video = () => `Video`
  * @returns {string}
  */
 /* @__NO_SIDE_EFFECTS__ */
-export const explore_filter_audio = () => `Audio`
+export const explore_filter_audio = () => `Recording`
 
 
 /**
@@ -2967,7 +2967,7 @@ export const content_type_video = () => `Video`
  * @returns {string}
  */
 /* @__NO_SIDE_EFFECTS__ */
-export const content_type_audio = () => `Audio`
+export const content_type_audio = () => `Recording`
 
 
 /**
@@ -3031,7 +3031,7 @@ export const content_price_free = () => `Free`
  * @returns {string}
  */
 /* @__NO_SIDE_EFFECTS__ */
-export const content_price_purchased = () => `Purchased`
+export const content_price_purchased = () => `Bought`
 
 
 /**
@@ -4407,7 +4407,7 @@ export const card_cta_read = () => `Read`
  * @returns {string}
  */
 /* @__NO_SIDE_EFFECTS__ */
-export const card_cta_view_portal = () => `View portal`
+export const card_cta_view_portal = () => `Look inside`
 
 
 /**
@@ -6167,7 +6167,7 @@ export const pricing_catalogue_kind_video = () => `Video`
  * @returns {string}
  */
 /* @__NO_SIDE_EFFECTS__ */
-export const pricing_catalogue_kind_audio = () => `Audio`
+export const pricing_catalogue_kind_audio = () => `Recording`
 
 
 /**
@@ -6175,7 +6175,7 @@ export const pricing_catalogue_kind_audio = () => `Audio`
  * @returns {string}
  */
 /* @__NO_SIDE_EFFECTS__ */
-export const pricing_catalogue_kind_written = () => `Writing`
+export const pricing_catalogue_kind_written = () => `Article`
 
 
 /**
@@ -6375,7 +6375,7 @@ export const topic_channels_type_video = () => `Videos`
  * @returns {string}
  */
 /* @__NO_SIDE_EFFECTS__ */
-export const topic_channels_type_audio = () => `Audio`
+export const topic_channels_type_audio = () => `Recordings`
 
 
 /**
@@ -6983,7 +6983,7 @@ export const library_filter_video = () => `Video`
  * @returns {string}
  */
 /* @__NO_SIDE_EFFECTS__ */
-export const library_filter_audio = () => `Audio`
+export const library_filter_audio = () => `Recording`
 
 
 /**
@@ -7167,7 +7167,7 @@ export const library_continue_watching = () => `Continue Watching`
  * @returns {string}
  */
 /* @__NO_SIDE_EFFECTS__ */
-export const library_resume_from = (params) => `Resume from ${params.time}`
+export const library_resume_from = (params) => `Keep watching from ${params.time}`
 
 
 /**
@@ -7199,7 +7199,7 @@ export const library_time_remaining = (params) => `${params.time} left`
  * @returns {string}
  */
 /* @__NO_SIDE_EFFECTS__ */
-export const library_resume = () => `Resume`
+export const library_resume = () => `Keep watching`
 
 
 /**
@@ -7207,7 +7207,7 @@ export const library_resume = () => `Resume`
  * @returns {string}
  */
 /* @__NO_SIDE_EFFECTS__ */
-export const library_resume_listening = () => `Continue listening`
+export const library_resume_listening = () => `Keep listening`
 
 
 /**
@@ -7215,7 +7215,7 @@ export const library_resume_listening = () => `Continue listening`
  * @returns {string}
  */
 /* @__NO_SIDE_EFFECTS__ */
-export const library_resume_reading = () => `Continue reading`
+export const library_resume_reading = () => `Keep reading`
 
 
 /**

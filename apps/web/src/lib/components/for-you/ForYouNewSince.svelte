@@ -16,7 +16,9 @@
   import Carousel from '$lib/components/carousel/Carousel.svelte';
   import { ContentCard } from '$lib/components/ui/ContentCard';
   import { newSinceShown, sinceWords } from '$lib/for-you/yours';
+  import { cardTakes } from '$lib/for-you/takes';
   import type {
+    ForYouAccess,
     ForYouNewSince,
     ForYouPiece,
     ForYouRead,
@@ -34,9 +36,11 @@
     orgSlug: string;
     /** The page's time, so "since" reads the same on the server and here. */
     now: Date;
+    /** What opens the cards: each says what it takes (Codex-4mxee.5.4). */
+    access: ForYouRead<ForYouAccess>;
   }
 
-  const { read, shownAbove, orgSlug, now }: Props = $props();
+  const { read, shownAbove, orgSlug, now, access }: Props = $props();
 
   const headId = $props.id();
   const shown = $derived(newSinceShown(read, shownAbove));
@@ -79,6 +83,7 @@
           thumbnail={getDisplayThumbnail(piece)}
           contentType={kindOf(piece)}
           duration={piece.mediaItem?.durationSeconds ?? null}
+          {...cardTakes(piece, access)}
           href={buildContentUrl(page.url, {
             slug: piece.slug,
             id: piece.id,

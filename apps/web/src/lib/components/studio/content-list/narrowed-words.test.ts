@@ -31,7 +31,7 @@ describe('narrowedBy', () => {
       )
     ).toEqual([
       named(m.media_filter_status_label(), m.studio_content_filter_off_sale()),
-      named(m.media_filter_type_label(), 'Audio'),
+      named(m.media_filter_type_label(), m.content_type_audio()),
       named(m.studio_content_form_access_label(), 'Paid'),
     ]);
   });

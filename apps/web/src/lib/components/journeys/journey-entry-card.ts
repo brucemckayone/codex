@@ -22,6 +22,7 @@ import type {
   EnrolledCourseSummary,
 } from '$lib/journeys/types';
 import type { EnrolledJourneyCard, JourneyCardView } from '$lib/page-builder';
+import * as m from '$paraglide/messages';
 
 /**
  * The card's two silhouettes.
@@ -249,7 +250,7 @@ export function journeyViewEntry(
     priceCents: progress ? null : journey.priceCents,
     membershipLabel: progress ? null : 'Membership',
     membershipAccess: 'members',
-    cta: progress ? enrolledCta(progress.status) : 'View portal',
+    cta: progress ? enrolledCta(progress.status) : m.card_cta_view_portal(),
   };
 }
 
@@ -283,10 +284,10 @@ export function courseSummaryEntry(
     priceCents: journey.priceCents,
     membershipLabel: 'Free',
     membershipAccess: 'free',
-    // 'View portal' — matches the badge this same mapper sets and the
-    // landing-page mapper's default. It previously read 'See the journey',
-    // so the explore card wore a PORTAL badge above journey copy.
-    cta: 'View portal',
+    // "Look inside" (the agreed name, Codex-4mxee.5.4): the same words as the
+    // landing-page mapper's. It once read 'See the journey', so the explore
+    // card wore a PORTAL badge above journey copy.
+    cta: m.card_cta_view_portal(),
   };
 }
 

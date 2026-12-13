@@ -41,6 +41,12 @@ function libraryRow(id: string, updatedAt: string) {
 function fakeApi() {
   return {
     account: {
+      getPurchaseHistory: vi.fn(async (_params: URLSearchParams) => ({
+        items: [
+          { contentId: 'bought-1' },
+          { contentId: null, courseId: 'course-1' },
+        ],
+      })),
       recordOrgVisit: vi.fn(async () => ({
         sinceAt: '2026-12-12T08:00:00.000Z',
         lastSeenAt: NOW.toISOString(),
@@ -296,20 +302,26 @@ describe('For you: the org’s half (Codex-4mxee.5.3)', () => {
     expect(api.access.listPublishedJourneys).toHaveBeenCalledWith(ORG.id, {
       limit: expect.any(Number),
     });
-    expect(data.org.picks[0]).toMatchObject({
+    expect(data.fromOrg.picks[0]).toMatchObject({
       kind: 'portal',
       portal: { pageId: 'portal-1' },
     });
-    expect(data.org.portals.map((p) => p.pageId)).toEqual([
+    expect(data.fromOrg.portals.map((p) => p.pageId)).toEqual([
       'portal-1',
       'portal-2',
     ]);
   });
 
+  it('never returns an `org`: the page spreads it over the layout’s', async () => {
+    const data = await load();
+    expect(data).not.toHaveProperty('org');
+    expect(data).toHaveProperty('fromOrg');
+  });
+
   it('a first sight of the picks keeps Picked up top, and remembers today', async () => {
     const data = await load();
 
-    expect(data.org.pickedAtFoot).toBe(false);
+    expect(data.fromOrg.pickedAtFoot).toBe(false);
     expect(cookies.set).toHaveBeenCalledWith(
       'codex-fy-picks',
       expect.stringMatching(/^2026-12-13\./),
@@ -320,12 +332,12 @@ describe('For you: the org’s half (Codex-4mxee.5.3)', () => {
   it('the same picks as on an earlier day send Picked to the foot', async () => {
     const first = await load();
     const key = (cookies.set.mock.calls[0]?.[1] as string).split('.')[1];
-    expect(first.org.pickedAtFoot).toBe(false);
+    expect(first.fromOrg.pickedAtFoot).toBe(false);
 
     cookies = { get: vi.fn(() => `2026-12-12.${key}`), set: vi.fn() };
     const again = await load();
 
-    expect(again.org.pickedAtFoot).toBe(true);
+    expect(again.fromOrg.pickedAtFoot).toBe(true);
     expect(cookies.set).not.toHaveBeenCalled();
   });
 
@@ -333,12 +345,12 @@ describe('For you: the org’s half (Codex-4mxee.5.3)', () => {
     api.access.listPublishedJourneys.mockRejectedValueOnce(new Error('500'));
     const data = await load();
 
-    expect(data.org.portals).toEqual([]);
-    expect(data.org.picks.every((p) => p.kind === 'piece')).toBe(true);
+    expect(data.fromOrg.portals).toEqual([]);
+    expect(data.fromOrg.picks.every((p) => p.kind === 'piece')).toBe(true);
   });
 
   it('streams the topics, and a failed read stays a failure', async () => {
-    expect(await (await load()).org.topics).toEqual({
+    expect(await (await load()).fromOrg.topics).toEqual({
       ok: true,
       value: [
         {
@@ -352,6 +364,52 @@ describe('For you: the org’s half (Codex-4mxee.5.3)', () => {
       ],
     });
     api.content.getPublicCategories.mockRejectedValueOnce(new Error('500'));
-    expect(await (await load()).org.topics).toEqual({ ok: false });
+    expect(await (await load()).fromOrg.topics).toEqual({ ok: false });
+  });
+});
+
+describe('For you: what opens the cards (Codex-4mxee.5.4)', () => {
+  it('a member: their plan, and what they bought', async () => {
+    api.subscription.getCurrent.mockResolvedValueOnce({
+      status: 'active',
+      billingInterval: 'month',
+      currentPeriodEnd: null,
+      cancelAtPeriodEnd: false,
+      tier: {
+        id: 'tier-circle',
+        name: 'Circle',
+        priceMonthly: 1000,
+        priceAnnual: 9600,
+      },
+    } as never);
+    const data = await load();
+    expect(await data.yours.access).toEqual({
+      ok: true,
+      value: {
+        team: false,
+        tierId: 'tier-circle',
+        following: true,
+        bought: ['bought-1'],
+      },
+    });
+    const params = api.account.getPurchaseHistory.mock.calls[0]?.[0];
+    expect(params?.get('status')).toBe('completed');
+    // One subscription read serves the welcome and the cards.
+    await data.yours.standing;
+    expect(api.subscription.getCurrent).toHaveBeenCalledTimes(1);
+  });
+
+  it('the team sees everything', async () => {
+    api.org.getMyMembership.mockResolvedValueOnce({
+      role: 'admin',
+      status: 'active',
+    } as never);
+    const read = await (await load()).yours.access;
+    expect(read.ok && read.value.team).toBe(true);
+  });
+
+  it('a failed purchases read fails the labels, never prices what was bought', async () => {
+    api.account.getPurchaseHistory.mockRejectedValueOnce(new Error('500'));
+    expect(await (await load()).yours.access).toEqual({ ok: false });
   });
 });

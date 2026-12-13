@@ -21,6 +21,7 @@
   import { portalsInOrder, portalsTally } from '$lib/for-you/yours';
   import type { ForYouRead } from '$lib/for-you/types';
   import type { EnrolledJourneyCard } from '$lib/page-builder';
+  import { getThumbnailUrl } from '$lib/utils/image';
   import { buildJourneyUrl } from '$lib/utils/subdomain';
   import * as m from '$paraglide/messages';
   import ForYouHead from './ForYouHead.svelte';
@@ -135,13 +136,15 @@
 </script>
 
 {#snippet slim(card: EnrolledJourneyCard)}
+  <!-- The enrolled-portal read carries no next practice: the card names
+       the portal itself, at its first stage. -->
   <JourneyContinueCard
     href={hrefOf(card)}
-    title={card.nextPractice?.title ?? card.title}
-    contentType={card.nextPractice?.contentType ?? 'video'}
-    stageName={card.nextPractice?.stageName ?? ''}
-    stageIndex={Math.max(0, (card.nextPractice?.stageNumber ?? 1) - 1)}
-    durationSeconds={card.nextPractice?.durationSeconds ?? null}
+    title={card.title}
+    contentType="video"
+    stageName=""
+    stageIndex={0}
+    durationSeconds={null}
     percent={card.percent}
     state={stateOf(card)}
     coverImageUrl={card.coverImageUrl}
@@ -186,7 +189,12 @@
           onkeydown={(event) => onTabKey(event, index)}
         >
           {#if card.coverImageUrl}
-            <img class="fy-tab__pic" src={card.coverImageUrl} alt="" loading="lazy" />
+            <img
+              class="fy-tab__pic"
+              src={getThumbnailUrl(card.coverImageUrl, 'sm')}
+              alt=""
+              loading="lazy"
+            />
           {:else}
             <span class="fy-tab__pic" data-blank aria-hidden="true"></span>
           {/if}

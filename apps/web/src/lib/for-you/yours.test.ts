@@ -3,6 +3,7 @@
  * by, as pure functions.
  */
 import { describe, expect, it } from 'vitest';
+import type { EnrolledJourneyCard } from '$lib/page-builder';
 import type { ContinueWatchingItem } from '$lib/utils/continue-watching';
 import { formatPrice } from '$lib/utils/format';
 import type { ForYouPiece, ForYouRead } from './types';
@@ -253,7 +254,7 @@ describe('Your portals: the ones you are walking first', () => {
     pageId: string,
     status: string,
     lastActivityAt: string | null
-  ) => ({ pageId, status, lastActivityAt }) as never;
+  ) => ({ pageId, status, lastActivityAt }) as unknown as EnrolledJourneyCard;
 
   it('walking (most recent first), then not started, then finished', () => {
     const order = portalsInOrder([

@@ -62,6 +62,20 @@ export type ForYouStanding =
       offer: { monthlyCents: number; saving: YearSaving | null } | null;
     };
 
+/**
+ * What opens the cards for this person (Codex-4mxee.5.4): the team sees
+ * everything; a member, what their plan covers; a follower, follower-gated
+ * pieces; anyone, what they bought. Read for the labels only.
+ */
+export interface ForYouAccess {
+  team: boolean;
+  /** The plan of an access-granting membership, or null. */
+  tierId: string | null;
+  following: boolean;
+  /** The pieces they bought (content ids). */
+  bought: string[];
+}
+
 /** Continue: what this person is part-way through here, and how many. */
 export interface ForYouContinue {
   items: ContinueWatchingItem[];
@@ -86,13 +100,19 @@ export interface ForYouData {
     continue: Promise<ForYouRead<ForYouContinue>>;
     portals: Promise<ForYouRead<EnrolledJourneyCard[]>>;
     newSince: Promise<ForYouRead<ForYouNewSince>>;
+    /** What opens the cards, for their labels (Codex-4mxee.5.4). */
+    access: Promise<ForYouRead<ForYouAccess>>;
   };
   /** With nothing started: the one piece Start here offers, or null. */
   startPick: ForYouPiece | null;
   /** ISO: the load's time, so the page's words read the same server-side and here. */
   now: string;
-  /** The org's half, awaited except its topics (Codex-4mxee.5.3). */
-  org: {
+  /**
+   * The org's half ("From <org>"), awaited except its topics
+   * (Codex-4mxee.5.3). Not `org`: the load spreads this beside the layout's
+   * `org`, which a field of that name would overwrite.
+   */
+  fromOrg: {
     picks: ForYouPick[];
     /** The picks are the same as on an earlier day: Picked goes to the foot. */
     pickedAtFoot: boolean;

@@ -26,8 +26,12 @@
     image: string | null;
     /** "New · Video · 12:04": the parts already in words. */
     kicker: string;
-    /** What it takes, when it is not open to you ("Members", "£12.00"). */
-    takes?: string | null;
+    /**
+     * What it takes, when it is not open to you ("Members", "£12.00"): it
+     * comes with the person's access, after the card; its line keeps its
+     * place meanwhile.
+     */
+    takes?: Promise<string | null> | null;
     /** How wide the card is drawn, for the picture's `sizes`. */
     sizes: string;
     layout?: 'tile' | 'row';
@@ -67,9 +71,9 @@
       <span class="fy-pick__kicker">{kicker}</span>
     {/if}
     <span class="fy-pick__title">{title}</span>
-    {#if takes}
-      <span class="fy-pick__takes">{takes}</span>
-    {/if}
+    <span class="fy-pick__takes">
+      {#await takes then words}{words ?? ''}{/await}
+    </span>
   </span>
 </a>
 
@@ -156,7 +160,9 @@
   }
 
   .fy-pick__takes {
+    min-block-size: calc(var(--text-sm) * var(--leading-normal));
     font-size: var(--text-sm);
+    line-height: var(--leading-normal);
     color: var(--color-text-secondary);
   }
 

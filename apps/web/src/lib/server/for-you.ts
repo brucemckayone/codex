@@ -24,6 +24,7 @@ import type { Cookies } from '@sveltejs/kit';
 import type { TopicItem } from '$lib/components/topic/topic-card.types';
 import { pickId, picksKey, picksMemory, picksOf } from '$lib/for-you/org';
 import type {
+  ForYouAccess,
   ForYouContinue,
   ForYouData,
   ForYouNewSince,
@@ -55,6 +56,8 @@ export interface ForYouInput {
 
 /** The catalogue window the page draws from: the public list's largest page. */
 const CATALOGUE_LIMIT = 50;
+/** The purchases read's largest page: a person's bought pieces. */
+const PURCHASES_LIMIT = 100;
 /** Portals: the picks' and Portals to start's one read. */
 const PORTALS_LIMIT = 24;
 /**
@@ -100,8 +103,8 @@ function settle<T>(
   );
 }
 
-/** Where this person stands with the org: the welcome's lines. */
-async function readStanding(api: Api, orgId: string): Promise<ForYouStanding> {
+/** The reads the standing and the access both draw from: made once. */
+async function readViewer(api: Api, orgId: string) {
   // The subscription and the membership decide which welcome it is, so a
   // failure of either fails the standing (a member must never be offered a
   // membership). Following only words it, and the plans only price the offer.
@@ -113,8 +116,24 @@ async function readStanding(api: Api, orgId: string): Promise<ForYouStanding> {
       .catch(() => false),
     start(() => api.tiers.list(orgId)).catch(() => []),
   ]);
+  const member =
+    current && subscriptionStatusGrantsAccess(current.status) ? current : null;
+  const team =
+    !!membership?.role &&
+    membership.status === 'active' &&
+    TEAM_ROLES.has(membership.role);
+  return { member, team, following, tiers };
+}
+type Viewer = Awaited<ReturnType<typeof readViewer>>;
 
-  if (current && subscriptionStatusGrantsAccess(current.status)) {
+/** Where this person stands with the org: the welcome's lines. */
+function standingOf({
+  member: current,
+  team,
+  following,
+  tiers,
+}: Viewer): ForYouStanding {
+  if (current) {
     const yearly = current.billingInterval === 'year';
     return {
       kind: 'member',
@@ -127,11 +146,7 @@ async function readStanding(api: Api, orgId: string): Promise<ForYouStanding> {
         : yearSaving(current.tier.priceMonthly, current.tier.priceAnnual),
     };
   }
-  if (
-    membership?.role &&
-    membership.status === 'active' &&
-    TEAM_ROLES.has(membership.role)
-  ) {
+  if (team) {
     return { kind: 'team' };
   }
   // The cheapest plan by its monthly price, with that plan's own year.
@@ -147,6 +162,26 @@ async function readStanding(api: Api, orgId: string): Promise<ForYouStanding> {
           saving: yearSaving(cheapest.priceMonthly, cheapest.priceAnnual),
         }
       : null,
+  };
+}
+
+/** The pieces this person bought, from their purchases (any org's). */
+async function readBought(api: Api): Promise<string[]> {
+  const purchases = await api.account.getPurchaseHistory(
+    new URLSearchParams({ status: 'completed', limit: String(PURCHASES_LIMIT) })
+  );
+  return (purchases?.items ?? []).flatMap((purchase) =>
+    purchase.contentId ? [purchase.contentId] : []
+  );
+}
+
+/** What opens the cards for this person (5.4): a label, never a gate. */
+function accessOf(viewer: Viewer, bought: string[]): ForYouAccess {
+  return {
+    team: viewer.team,
+    tierId: viewer.member?.tier.id ?? null,
+    following: viewer.following,
+    bought,
   };
 }
 
@@ -255,13 +290,21 @@ export async function loadForYou({
   now,
 }: ForYouInput): Promise<ForYouData> {
   // Streamed: fired first, so they run beside the awaited reads.
+  const viewer = start(() => readViewer(api, org.id));
   const yours: ForYouData['yours'] = {
-    standing: settle('standing', org.id, () => readStanding(api, org.id)),
+    standing: settle('standing', org.id, () => viewer.then(standingOf)),
     continue: settle('continue', org.id, () => readContinue(api, org.id)),
     portals: settle('portals', org.id, () =>
       api.access.listEnrolledJourneys(org.id)
     ),
     newSince: settle('new-since', org.id, () => readNewSince(api, org.id, now)),
+    // Both or nothing: a card must never price what was bought, nor say
+    // Members to a member.
+    access: settle('access', org.id, () =>
+      Promise.all([viewer, readBought(api)]).then(([v, bought]) =>
+        accessOf(v, bought)
+      )
+    ),
   };
   const topics = settle('topics', org.id, () => readTopics(api, org.id));
 
@@ -293,7 +336,7 @@ export async function loadForYou({
     yours,
     startPick: startPickOf(catalogue),
     now: now.toISOString(),
-    org: {
+    fromOrg: {
       picks,
       pickedAtFoot: picks.length > 0 && memory.foot,
       newest: catalogue.filter((piece) => !picked.has(piece.id)),

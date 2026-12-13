@@ -22,7 +22,13 @@
     progressCollection,
     useLiveQuery,
   } from '$lib/collections';
-  import { libraryRow, pickId, portalsToStart } from '$lib/for-you/org';
+  import {
+    type ForYouPick,
+    libraryRow,
+    pickId,
+    portalsToStart,
+  } from '$lib/for-you/org';
+  import { pickTakes } from '$lib/for-you/takes';
   import type {
     ForYouContinue,
     ForYouData,
@@ -77,7 +83,25 @@
     Promise.all([data.yours.continue, data.yours.portals])
   );
   const newSinceWithAbove = $derived(
-    Promise.all([data.yours.newSince, data.yours.continue, data.yours.portals])
+    Promise.all([
+      data.yours.newSince,
+      data.yours.continue,
+      data.yours.portals,
+      data.yours.access,
+    ])
+  );
+
+  /** The portals that are yours, by page. */
+  const yoursIds = (yours: ForYouRead<EnrolledJourneyCard[]>) =>
+    new Set(yours.ok ? yours.value.map((card) => card.pageId) : []);
+
+  /** What each pick takes, once the access and your portals are read. */
+  const pickWords = $derived(
+    Promise.all([data.yours.access, data.yours.portals]).then(
+      ([access, yours]) =>
+        (pick: ForYouPick) =>
+          pickTakes(pick, access, yoursIds(yours))
+    )
   );
 
   /** What Continue, or Start here, shows above New since. */
@@ -104,19 +128,20 @@
     return above;
   }
 
-  const pickedIds = $derived(new Set(data.org.picks.map(pickId)));
+  const pickedIds = $derived(new Set(data.fromOrg.picks.map(pickId)));
 
   /** Portals to start: neither yours nor already picked. */
   const toStart = (yours: ForYouRead<EnrolledJourneyCard[]>) =>
-    portalsToStart(
-      data.org.portals,
-      pickedIds,
-      new Set(yours.ok ? yours.value.map((card) => card.pageId) : [])
-    );
+    portalsToStart(data.fromOrg.portals, pickedIds, yoursIds(yours));
 </script>
 
 {#snippet picked()}
-  <ForYouPicked picks={data.org.picks} orgName={org.name} orgSlug={org.slug} />
+  <ForYouPicked
+    picks={data.fromOrg.picks}
+    orgName={org.name}
+    orgSlug={org.slug}
+    takes={pickWords}
+  />
 {/snippet}
 
 <svelte:head>
@@ -147,12 +172,13 @@
 
     {#await newSinceWithAbove}
       <ForYouPartSkeleton />
-    {:then [newSince, cont, portals]}
+    {:then [newSince, cont, portals, access]}
       <ForYouNewSince
         read={newSince}
         shownAbove={shownAbove(cont, portals)}
         orgSlug={org.slug}
         {now}
+        {access}
       />
     {/await}
   </div>
@@ -165,11 +191,11 @@
       <p class="for-you__org-line">{m.for_you_half_org_line({ org: org.name })}</p>
     </header>
 
-    {#if !data.org.pickedAtFoot}
+    {#if !data.fromOrg.pickedAtFoot}
       {@render picked()}
     {/if}
 
-    {#await data.org.topics}
+    {#await data.fromOrg.topics}
       <ForYouPartSkeleton shape="tile" cards={4} />
     {:then topics}
       <ForYouTopics read={topics} />
@@ -177,10 +203,14 @@
 
     {#await newSinceWithAbove}
       <ForYouPartSkeleton shape="tile" cards={4} />
-    {:then [newSince, cont, portals]}
+    {:then [newSince, cont, portals, access]}
       <ForYouLibrary
-        pieces={libraryRow(data.org.newest, shownBeforeLibrary(newSince, cont, portals))}
+        pieces={libraryRow(
+          data.fromOrg.newest,
+          shownBeforeLibrary(newSince, cont, portals)
+        )}
         orgSlug={org.slug}
+        {access}
       />
     {/await}
 
@@ -189,12 +219,12 @@
     {:then yours}
       <ForYouStartPortals
         portals={toStart(yours)}
-        total={data.org.portalsAtCap ? null : data.org.portals.length}
+        total={data.fromOrg.portalsAtCap ? null : data.fromOrg.portals.length}
         orgName={org.name}
       />
     {/await}
 
-    {#if data.org.pickedAtFoot}
+    {#if data.fromOrg.pickedAtFoot}
       {@render picked()}
     {/if}
   </section>

@@ -30,11 +30,14 @@
     picks: readonly ForYouPick[];
     orgName: string;
     orgSlug: string;
-    /** What each pick takes, when it is not open to you (5.4). */
-    takesOf?: (pick: ForYouPick) => string | null;
+    /** What each pick takes, once the person's access is read (5.4). */
+    takes?: Promise<(pick: ForYouPick) => string | null>;
   }
 
-  const { picks, orgName, orgSlug, takesOf = () => null }: Props = $props();
+  const { picks, orgName, orgSlug, takes }: Props = $props();
+
+  const takesOf = (pick: ForYouPick) =>
+    takes ? takes.then((words) => words(pick)) : null;
 
   const headId = $props.id();
   const title = $derived(

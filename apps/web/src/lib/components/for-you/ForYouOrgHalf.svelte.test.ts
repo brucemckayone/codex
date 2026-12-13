@@ -24,6 +24,7 @@ vi.mock('$app/state', () => ({
   },
 }));
 
+import ForYouLibrary from './ForYouLibrary.svelte';
 import ForYouPicked from './ForYouPicked.svelte';
 import ForYouTopics from './ForYouTopics.svelte';
 
@@ -133,6 +134,26 @@ describe('Picked', () => {
     ]);
   });
 
+  test('each pick says what it takes once the access is read (5.4)', async () => {
+    component = mount(ForYouPicked, {
+      target: document.body,
+      props: {
+        picks: [PORTAL, piece('a', true)],
+        orgName: 'Studio Alpha',
+        orgSlug: 'studio-alpha',
+        takes: Promise.resolve((pick: ForYouPick) =>
+          pick.kind === 'portal' ? 'Members' : '£12.00'
+        ),
+      },
+    });
+    await vi.waitFor(() => {
+      const words = [...document.querySelectorAll('.fy-pick__takes')].map(
+        (line) => line.textContent?.trim()
+      );
+      expect(words).toEqual(['Members', '£12.00']);
+    });
+  });
+
   test('one pick takes the row: no slider', () => {
     component = mount(ForYouPicked, {
       target: document.body,
@@ -226,5 +247,51 @@ describe('Explore by topic', () => {
     expect(document.querySelector('[role="status"]')?.textContent).toBe(
       'Couldn’t load the topics. Reload the page to try again.'
     );
+  });
+});
+
+describe('Also in the library (5.4)', () => {
+  test('a card not open to you says Members or its price; a bought one, Bought', () => {
+    const lib = (id: string, over: Record<string, unknown>) =>
+      ({
+        ...(piece(id, true) as Extract<ForYouPick, { kind: 'piece' }>).piece,
+        ...over,
+      }) as ForYouPiece;
+    component = mount(ForYouLibrary, {
+      target: document.body,
+      props: {
+        pieces: [
+          lib('gated', { isTierGated: true, includedInTierIds: ['inner'] }),
+          lib('sale', { isPurchasable: true, priceCents: 1200 }),
+          lib('mine', { isPurchasable: true, priceCents: 900 }),
+          lib('free', { isFree: true }),
+        ],
+        orgSlug: 'studio-alpha',
+        access: {
+          ok: true,
+          value: {
+            team: false,
+            tierId: null,
+            following: true,
+            bought: ['mine'],
+          },
+        },
+      },
+    });
+    flushSync();
+    const said = (title: string) => {
+      const card = [...document.querySelectorAll('.cc')].find((c) =>
+        c.textContent?.includes(title)
+      );
+      return (
+        card?.querySelector('.cc__takes')?.textContent ??
+        card?.querySelector('.cc__price-badge')?.textContent?.trim() ??
+        null
+      );
+    };
+    expect(said('Piece gated')).toBe('Members');
+    expect(said('Piece sale')).toBe('£12.00');
+    expect(said('Piece mine')).toBe('Bought');
+    expect(said('Piece free')).toBeNull();
   });
 });

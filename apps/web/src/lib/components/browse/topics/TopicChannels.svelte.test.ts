@@ -11,6 +11,7 @@
  */
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { TopicItem } from '$lib/components/topic/topic-card.types';
+import * as m from '$paraglide/messages';
 import {
   flushSync,
   mount,
@@ -392,7 +393,9 @@ describe('topic-channels page model', () => {
     // 40 published, 1 loaded: a tally would be wrong, so name the types only.
     expect(typeMixLabel(inTopic('neuro'), 40)).toBe('Articles');
     // No count to check against: types only, video first.
-    expect(typeMixLabel(inTopic('breath'), undefined)).toBe('Videos · Audio');
+    expect(typeMixLabel(inTopic('breath'), undefined)).toBe(
+      `${m.topic_channels_type_video()} · ${m.topic_channels_type_audio()}`
+    );
     expect(typeMixLabel([], 3)).toBeNull();
     expect(typeMixLabel([item('v', 'video', ['z'])], 1)).toBe('1 video');
   });

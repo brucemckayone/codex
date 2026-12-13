@@ -1012,3 +1012,41 @@ test.describe
       expect(parts.filter((part) => part === 'picked')).toHaveLength(1);
     });
   });
+
+test.describe
+  .serial('For you: what it takes, and the agreed names (Codex-4mxee.5.4)', () => {
+    test.use({ viewport: { width: 1440, height: 900 } });
+
+    test('Continue keeps watching: the agreed words on a card under way', async ({
+      page,
+      baseURL,
+    }) => {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', 'studio-alpha', '/'));
+      const card = page
+        .locator('[data-part="continue"] .cc, [data-part="continue"] .sc')
+        .filter({ hasText: 'Intro to TypeScript' });
+      await expect(card).toContainText(/Keep watching/);
+      await expect(card).not.toContainText(/\bResume\b/);
+    });
+
+    test('every card in the org’s half says Members, its price, Bought, or nothing', async ({
+      page,
+      baseURL,
+    }) => {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', 'studio-alpha', '/'));
+      await expect(page.locator('[data-half="org"] .fy-skel')).toHaveCount(0);
+
+      const words = await page
+        .locator(
+          '[data-half="org"] .fy-pick__takes, [data-half="org"] .cc__takes, [data-half="org"] .price-badge__label'
+        )
+        .allInnerTexts();
+      for (const said of words.map((w) => w.trim()).filter(Boolean)) {
+        expect(said).toMatch(/^(Members|Followers|Bought|£\d+\.\d{2})$/);
+      }
+      // No kind is called Audio anywhere on the page.
+      await expect(page.getByText(/^Audio$/)).toHaveCount(0);
+    });
+  });

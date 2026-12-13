@@ -740,7 +740,7 @@ describe('withdrawn from sale, still the reader’s (Codex-ov2ii)', () => {
     expect(note()?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
       'This is no longer on sale. It stays in your library because you bought it.'
     );
-    expect(bodyText()).toContain('Purchased');
+    expect(bodyText()).toContain(m.content_price_purchased());
   });
 
   test('a subscriber is told until when, and sees Included, never Purchased', () => {
@@ -756,7 +756,7 @@ describe('withdrawn from sale, still the reader’s (Codex-ov2ii)', () => {
       "It's included in your subscription until 12 November"
     );
     expect(bodyText()).toContain('Included');
-    expect(bodyText()).not.toContain('Purchased');
+    expect(bodyText()).not.toContain(m.content_price_purchased());
   });
 
   test('a course owner is told it stays in their course', () => {

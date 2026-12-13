@@ -14,7 +14,12 @@
   import Carousel from '$lib/components/carousel/Carousel.svelte';
   import { ContentCard } from '$lib/components/ui/ContentCard';
   import { pieceKind } from '$lib/for-you/org';
-  import type { ForYouPiece } from '$lib/for-you/types';
+  import { cardTakes } from '$lib/for-you/takes';
+  import type {
+    ForYouAccess,
+    ForYouPiece,
+    ForYouRead,
+  } from '$lib/for-you/types';
   import { cappedSizes } from '$lib/utils/image';
   import { buildContentUrl } from '$lib/utils/subdomain';
   import { getDisplayThumbnail } from '$lib/utils/thumbnail';
@@ -24,9 +29,11 @@
   interface Props {
     pieces: readonly ForYouPiece[];
     orgSlug: string;
+    /** What opens the cards: each says what it takes (Codex-4mxee.5.4). */
+    access: ForYouRead<ForYouAccess>;
   }
 
-  const { pieces, orgSlug }: Props = $props();
+  const { pieces, orgSlug, access }: Props = $props();
 
   const headId = $props.id();
   const title = m.for_you_library_title();
@@ -58,6 +65,7 @@
           thumbnail={getDisplayThumbnail(piece)}
           contentType={pieceKind(piece)}
           duration={piece.mediaItem?.durationSeconds ?? null}
+          {...cardTakes(piece, access)}
           href={buildContentUrl(page.url, {
             slug: piece.slug,
             id: piece.id,

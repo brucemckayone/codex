@@ -53,9 +53,6 @@
         ? m.for_you_topic_count_one()
         : m.for_you_topic_count_other({ count: String(topic.contentCount) });
 
-  /** One small file serves the picture and the wash (one request). */
-  const smallOf = (topic: TopicItem): string | null =>
-    topic.coverImageUrl ? getThumbnailUrl(topic.coverImageUrl, 'sm') : null;
 </script>
 
 {#if !read.ok}
@@ -75,7 +72,8 @@
       style:--fy-tp-cn={n === 3 ? 1 : 2}
     >
       {#each topics as topic, i (topic.id)}
-        {@const small = smallOf(topic)}
+        <!-- One small file serves the picture and the wash: one request. -->
+        {@const cover = topic.coverImageUrl ?? null}
         <li
           class="fy-tps__place"
           data-over={(n > CAP_NARROW && i >= CAP_NARROW - 1) || undefined}
@@ -84,14 +82,20 @@
           <a
             class="fy-tp"
             href="/explore?category={encodeURIComponent(topic.slug)}"
-            data-covered={small ? '' : undefined}
+            data-covered={cover ? '' : undefined}
           >
-            {#if small}
-              <img class="fy-tp__wash" src={small} alt="" loading="lazy" decoding="async" />
+            {#if cover}
+              <img
+                class="fy-tp__wash"
+                src={getThumbnailUrl(cover, 'sm')}
+                alt=""
+                loading="lazy"
+                decoding="async"
+              />
             {/if}
             <span class="fy-tp__pic" aria-hidden="true">
-              {#if small}
-                <img src={small} alt="" loading="lazy" decoding="async" />
+              {#if cover}
+                <img src={getThumbnailUrl(cover, 'sm')} alt="" loading="lazy" decoding="async" />
               {:else}
                 <span class="fy-tp__mark">{topic.name.trim().charAt(0).toUpperCase()}</span>
               {/if}
