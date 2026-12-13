@@ -951,6 +951,12 @@
     }
   }
 
+  /* A recording's cover is square (prototype H, kit/blocks.css
+     `[data-cover='square']`): one kind to a grid, so one card size. */
+  .kv-grid[data-cover='audio'] :global(.sc) {
+    --card-cover-ratio: 1 / 1;
+  }
+
   .kv-back {
     margin: 0;
   }

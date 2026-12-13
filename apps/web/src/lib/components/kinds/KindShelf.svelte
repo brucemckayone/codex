@@ -114,6 +114,12 @@
     --ks-card: max(calc(var(--space-32) + var(--space-12)), 15rem);
   }
 
+  /* A recording's cover is square (prototype H, kit/blocks.css
+     `[data-cover='square']`): a shelf is one kind, so one card size. */
+  .ks[data-type='audio'] :global(.sc) {
+    --card-cover-ratio: 1 / 1;
+  }
+
   /* The topic's square cover beside its name, its words under both
      (prototype H, kit/topics.css `.tp-shelf__head`). */
   .ks__head {
