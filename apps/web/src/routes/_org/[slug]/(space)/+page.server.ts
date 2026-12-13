@@ -86,6 +86,7 @@ export const load: PageServerLoad = async ({
   parent,
   platform,
   cookies,
+  url,
 }) => {
   /*
     `parent()` FIRST — nothing fans out until the org is known to exist.
@@ -120,6 +121,7 @@ export const load: PageServerLoad = async ({
       api: createServerApi(platform, cookies),
       org: { id: org.id, slug: org.slug },
       cookies,
+      url,
       now: new Date(),
     });
     return { view: 'for-you' as const, ...forYou };

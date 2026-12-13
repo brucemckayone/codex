@@ -21,6 +21,8 @@
  */
 import { subscriptionStatusGrantsAccess } from '@codex/constants';
 import type { Cookies } from '@sveltejs/kit';
+import type { TopicItem } from '$lib/components/topic/topic-card.types';
+import { pickId, picksKey, picksMemory, picksOf } from '$lib/for-you/org';
 import type {
   ForYouContinue,
   ForYouData,
@@ -31,10 +33,12 @@ import type {
 } from '$lib/for-you/types';
 import { newSinceFrom, startPickOf, yearSaving } from '$lib/for-you/yours';
 import { logger } from '$lib/observability';
+import type { JourneyCardView } from '$lib/page-builder';
 import {
   isInProgress,
   selectContinueWatching,
 } from '$lib/utils/continue-watching';
+import { formatLondonDay } from '$lib/utils/format';
 import type { createServerApi } from './api';
 
 type Api = ReturnType<typeof createServerApi>;
@@ -43,12 +47,24 @@ export interface ForYouInput {
   api: Api;
   org: { id: string; slug: string };
   cookies: Cookies;
+  /** The request's address: a cookie is `secure` only over https. */
+  url: URL;
   /** The request's time, a parameter so the day boundaries are testable. */
   now: Date;
 }
 
 /** The catalogue window the page draws from: the public list's largest page. */
 const CATALOGUE_LIMIT = 50;
+/** Portals: the picks' and Portals to start's one read. */
+const PORTALS_LIMIT = 24;
+/**
+ * Picked's memory of the picks it showed (Codex-4mxee.5.3): `day.key`, see
+ * `picksMemory`. Host-only, so each org's site keeps its own; read by the
+ * server, so Picked is in its place in the first HTML.
+ */
+export const PICKS_COOKIE = 'codex-fy-picks';
+/** Long enough to outlast a few days away; the key, not the age, decides. */
+const PICKS_COOKIE_MAX_AGE = 60 * 60 * 24 * 30;
 /** New since: one row, twelve at most. */
 const NEW_SINCE_LIMIT = 12;
 /**
@@ -198,12 +214,47 @@ async function readCatalogue(api: Api, orgId: string): Promise<ForYouPiece[]> {
   }
 }
 
+/** The org's published portals; none on a failure (the page still draws). */
+async function readPortals(
+  api: Api,
+  orgId: string
+): Promise<JourneyCardView[]> {
+  try {
+    return (
+      (await api.access.listPublishedJourneys(orgId, {
+        limit: PORTALS_LIMIT,
+      })) ?? []
+    );
+  } catch (error) {
+    logger.warn('For you: the portals were not read', {
+      orgId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return [];
+  }
+}
+
+/** The org's topics, as the topic selectors read them (no emoji). */
+async function readTopics(api: Api, orgId: string): Promise<TopicItem[]> {
+  const rows = await api.content.getPublicCategories(orgId);
+  return (rows ?? []).map((row) => ({
+    id: row.id,
+    name: row.name,
+    slug: row.slug,
+    description: row.description,
+    coverImageUrl: row.coverImageUrl,
+    contentCount: row.contentCount,
+  }));
+}
+
 export async function loadForYou({
   api,
   org,
+  cookies,
+  url,
   now,
 }: ForYouInput): Promise<ForYouData> {
-  // Streamed: fired first, so they run beside the awaited catalogue.
+  // Streamed: fired first, so they run beside the awaited reads.
   const yours: ForYouData['yours'] = {
     standing: settle('standing', org.id, () => readStanding(api, org.id)),
     continue: settle('continue', org.id, () => readContinue(api, org.id)),
@@ -212,12 +263,43 @@ export async function loadForYou({
     ),
     newSince: settle('new-since', org.id, () => readNewSince(api, org.id, now)),
   };
+  const topics = settle('topics', org.id, () => readTopics(api, org.id));
 
-  const catalogue = await readCatalogue(api, org.id);
+  // Awaited: the first paint draws from them, and Picked's place depends on
+  // them (a cookie can be set only before the response starts).
+  const [catalogue, portals] = await Promise.all([
+    readCatalogue(api, org.id),
+    readPortals(api, org.id),
+  ]);
+
+  const picks = picksOf(portals, catalogue);
+  const memory = picksMemory(
+    cookies.get(PICKS_COOKIE),
+    picksKey(picks.map(pickId)),
+    formatLondonDay(now)
+  );
+  if (picks.length > 0 && memory.remember) {
+    cookies.set(PICKS_COOKIE, memory.remember, {
+      path: '/',
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: url.protocol === 'https:',
+      maxAge: PICKS_COOKIE_MAX_AGE,
+    });
+  }
+  const picked = new Set(picks.map(pickId));
 
   return {
     yours,
     startPick: startPickOf(catalogue),
     now: now.toISOString(),
+    org: {
+      picks,
+      pickedAtFoot: picks.length > 0 && memory.foot,
+      newest: catalogue.filter((piece) => !picked.has(piece.id)),
+      portals,
+      portalsAtCap: portals.length >= PORTALS_LIMIT,
+      topics,
+    },
   };
 }

@@ -10,6 +10,7 @@
   @prop {string} viewAllHref - URL for "View All" link
   @prop {string} viewAllLabel - Label for "View All" link
   @prop {string} itemMinWidth - Minimum width for each item (CSS value)
+  @prop {string} [itemMaxWidth] - The widest an item grows (CSS value; 400px by default)
   @prop {string} gap - Gap between items (design token reference)
   @prop {boolean} showArrows - Show navigation arrows
   @prop {'page' | number} scrollAmount - Scroll distance per arrow click
@@ -29,6 +30,8 @@
     viewAllHref?: string;
     viewAllLabel?: string;
     itemMinWidth?: string;
+    /** The widest an item grows (a viewport cap still applies); 400px by default. */
+    itemMaxWidth?: string;
     gap?: string;
     showArrows?: boolean;
     scrollAmount?: 'page' | number;
@@ -48,6 +51,7 @@
     viewAllHref,
     viewAllLabel = m.carousel_view_all(),
     itemMinWidth = '280px',
+    itemMaxWidth,
     gap = 'var(--space-4)',
     showArrows = true,
     scrollAmount = 'page',
@@ -122,6 +126,7 @@
         onscroll={updateArrowVisibility}
         onfocusin={handleFocusIn}
         style:--carousel-item-min-width={itemMinWidth}
+        style:--carousel-item-max-width={itemMaxWidth}
         style:--carousel-gap={gap}
       >
         {#each items as item, index (index)}
@@ -229,7 +234,7 @@
        so a phone shows one card plus a peek of the next; the cap wins only
        below a ~488px viewport, leaving tablet/desktop at the intended size. */
     flex: 0 0 min(var(--carousel-item-min-width, 280px), 82vw);
-    max-width: min(400px, 82vw);
+    max-width: min(var(--carousel-item-max-width, 400px), 82vw);
     scroll-snap-align: start;
     /* Pass the stretched track height down to the card. The flex track
        stretches every item to the tallest card; without this the `.cc` inside

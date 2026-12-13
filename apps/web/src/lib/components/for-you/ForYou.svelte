@@ -22,17 +22,28 @@
     progressCollection,
     useLiveQuery,
   } from '$lib/collections';
-  import { continueShown, startHereShows } from '$lib/for-you/yours';
+  import { libraryRow, pickId, portalsToStart } from '$lib/for-you/org';
   import type {
     ForYouContinue,
     ForYouData,
+    ForYouNewSince as NewSinceRead,
     ForYouRead,
   } from '$lib/for-you/types';
+  import {
+    continueShown,
+    newSinceShown,
+    startHereShows,
+  } from '$lib/for-you/yours';
+  import type { EnrolledJourneyCard } from '$lib/page-builder';
   import * as m from '$paraglide/messages';
   import ForYouContinuePart from './ForYouContinue.svelte';
+  import ForYouLibrary from './ForYouLibrary.svelte';
   import ForYouNewSince from './ForYouNewSince.svelte';
   import ForYouPartSkeleton from './ForYouPartSkeleton.svelte';
+  import ForYouPicked from './ForYouPicked.svelte';
   import ForYouPortals from './ForYouPortals.svelte';
+  import ForYouStartPortals from './ForYouStartPortals.svelte';
+  import ForYouTopics from './ForYouTopics.svelte';
   import ForYouWelcome from './ForYouWelcome.svelte';
 
   interface Props {
@@ -81,7 +92,32 @@
     }
     return ids;
   }
+
+  /** Everything above Also in the library: theirs, then New since. */
+  function shownBeforeLibrary(
+    newSince: ForYouRead<NewSinceRead>,
+    cont: ForYouRead<ForYouContinue>,
+    portals: ForYouRead<readonly unknown[]>
+  ): Set<string> {
+    const above = shownAbove(cont, portals);
+    for (const piece of newSinceShown(newSince, above)) above.add(piece.id);
+    return above;
+  }
+
+  const pickedIds = $derived(new Set(data.org.picks.map(pickId)));
+
+  /** Portals to start: neither yours nor already picked. */
+  const toStart = (yours: ForYouRead<EnrolledJourneyCard[]>) =>
+    portalsToStart(
+      data.org.portals,
+      pickedIds,
+      new Set(yours.ok ? yours.value.map((card) => card.pageId) : [])
+    );
 </script>
+
+{#snippet picked()}
+  <ForYouPicked picks={data.org.picks} orgName={org.name} orgSlug={org.slug} />
+{/snippet}
 
 <svelte:head>
   <title>{m.for_you_page_title({ org: org.name })}</title>
@@ -128,6 +164,39 @@
       </h2>
       <p class="for-you__org-line">{m.for_you_half_org_line({ org: org.name })}</p>
     </header>
+
+    {#if !data.org.pickedAtFoot}
+      {@render picked()}
+    {/if}
+
+    {#await data.org.topics}
+      <ForYouPartSkeleton shape="tile" cards={4} />
+    {:then topics}
+      <ForYouTopics read={topics} />
+    {/await}
+
+    {#await newSinceWithAbove}
+      <ForYouPartSkeleton shape="tile" cards={4} />
+    {:then [newSince, cont, portals]}
+      <ForYouLibrary
+        pieces={libraryRow(data.org.newest, shownBeforeLibrary(newSince, cont, portals))}
+        orgSlug={org.slug}
+      />
+    {/await}
+
+    {#await data.yours.portals}
+      <ForYouPartSkeleton shape="tile" />
+    {:then yours}
+      <ForYouStartPortals
+        portals={toStart(yours)}
+        total={data.org.portalsAtCap ? null : data.org.portals.length}
+        orgName={org.name}
+      />
+    {/await}
+
+    {#if data.org.pickedAtFoot}
+      {@render picked()}
+    {/if}
   </section>
 </div>
 

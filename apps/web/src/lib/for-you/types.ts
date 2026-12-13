@@ -8,9 +8,11 @@
  * awaited, as today's landing awaits its catalogue.
  */
 
-import type { EnrolledJourneyCard } from '$lib/page-builder';
+import type { TopicItem } from '$lib/components/topic/topic-card.types';
+import type { EnrolledJourneyCard, JourneyCardView } from '$lib/page-builder';
 import type { getPublicContent } from '$lib/remote/content.remote';
 import type { ContinueWatchingItem } from '$lib/utils/continue-watching';
+import type { ForYouPick } from './org';
 
 /** One published piece of the org's, as its public list reads it. */
 export type ForYouPiece = NonNullable<
@@ -89,4 +91,17 @@ export interface ForYouData {
   startPick: ForYouPiece | null;
   /** ISO: the load's time, so the page's words read the same server-side and here. */
   now: string;
+  /** The org's half, awaited except its topics (Codex-4mxee.5.3). */
+  org: {
+    picks: ForYouPick[];
+    /** The picks are the same as on an earlier day: Picked goes to the foot. */
+    pickedAtFoot: boolean;
+    /** The newest pieces, less the picks, for Also in the library. */
+    newest: ForYouPiece[];
+    /** The org's published portals, for Portals to start. */
+    portals: JourneyCardView[];
+    /** The portals read stopped at its limit: there may be more. */
+    portalsAtCap: boolean;
+    topics: Promise<ForYouRead<TopicItem[]>>;
+  };
 }

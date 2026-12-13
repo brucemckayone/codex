@@ -51,6 +51,17 @@ function fakeApi() {
         items: [{ id: 'new-1', isFree: true, contentType: 'written' }],
         pagination: { total: 1 },
       })),
+      getPublicCategories: vi.fn(async () => [
+        {
+          id: 'c1',
+          name: 'Ritual',
+          slug: 'ritual',
+          description: null,
+          coverImageUrl: null,
+          contentCount: 4,
+          icon: '🔥',
+        },
+      ]),
     },
     access: {
       getUserLibrary: vi.fn(async (_params: URLSearchParams) => ({
@@ -61,6 +72,10 @@ function fakeApi() {
         pagination: { total: 2 },
       })),
       listEnrolledJourneys: vi.fn(async () => [{ pageId: 'p1' }]),
+      listPublishedJourneys: vi.fn(async () => [
+        { pageId: 'portal-1', featured: true },
+        { pageId: 'portal-2', featured: false },
+      ]),
     },
     subscription: { getCurrent: vi.fn(async () => null) },
     org: {
@@ -78,12 +93,14 @@ function fakeApi() {
 
 type FakeApi = ReturnType<typeof fakeApi>;
 let api: FakeApi;
+let cookies: { get: ReturnType<typeof vi.fn>; set: ReturnType<typeof vi.fn> };
 
 const load = () =>
   loadForYou({
     api: api as never,
     org: ORG,
-    cookies: { get: vi.fn(), set: vi.fn() } as never,
+    cookies: cookies as never,
+    url: new URL('https://org.revelations.studio/'),
     now: NOW,
   });
 
@@ -95,6 +112,7 @@ const publicReads = () =>
 
 beforeEach(() => {
   api = fakeApi();
+  cookies = { get: vi.fn(() => undefined), set: vi.fn() };
 });
 
 describe('For you: the visit and New since', () => {
@@ -268,5 +286,72 @@ describe('For you: Start here’s pick', () => {
   it('is none when the catalogue cannot be read', async () => {
     api.content.getPublicContent.mockRejectedValue(new Error('content 500'));
     expect((await load()).startPick).toBeNull();
+  });
+});
+
+describe('For you: the org’s half (Codex-4mxee.5.3)', () => {
+  it('reads the org’s published portals, and picks its featured ones first', async () => {
+    const data = await load();
+
+    expect(api.access.listPublishedJourneys).toHaveBeenCalledWith(ORG.id, {
+      limit: expect.any(Number),
+    });
+    expect(data.org.picks[0]).toMatchObject({
+      kind: 'portal',
+      portal: { pageId: 'portal-1' },
+    });
+    expect(data.org.portals.map((p) => p.pageId)).toEqual([
+      'portal-1',
+      'portal-2',
+    ]);
+  });
+
+  it('a first sight of the picks keeps Picked up top, and remembers today', async () => {
+    const data = await load();
+
+    expect(data.org.pickedAtFoot).toBe(false);
+    expect(cookies.set).toHaveBeenCalledWith(
+      'codex-fy-picks',
+      expect.stringMatching(/^2026-12-13\./),
+      expect.objectContaining({ path: '/', httpOnly: true, secure: true })
+    );
+  });
+
+  it('the same picks as on an earlier day send Picked to the foot', async () => {
+    const first = await load();
+    const key = (cookies.set.mock.calls[0]?.[1] as string).split('.')[1];
+    expect(first.org.pickedAtFoot).toBe(false);
+
+    cookies = { get: vi.fn(() => `2026-12-12.${key}`), set: vi.fn() };
+    const again = await load();
+
+    expect(again.org.pickedAtFoot).toBe(true);
+    expect(cookies.set).not.toHaveBeenCalled();
+  });
+
+  it('no portal read is no picks of portals, never a failed page', async () => {
+    api.access.listPublishedJourneys.mockRejectedValueOnce(new Error('500'));
+    const data = await load();
+
+    expect(data.org.portals).toEqual([]);
+    expect(data.org.picks.every((p) => p.kind === 'piece')).toBe(true);
+  });
+
+  it('streams the topics, and a failed read stays a failure', async () => {
+    expect(await (await load()).org.topics).toEqual({
+      ok: true,
+      value: [
+        {
+          id: 'c1',
+          name: 'Ritual',
+          slug: 'ritual',
+          description: null,
+          coverImageUrl: null,
+          contentCount: 4,
+        },
+      ],
+    });
+    api.content.getPublicCategories.mockRejectedValueOnce(new Error('500'));
+    expect(await (await load()).org.topics).toEqual({ ok: false });
   });
 });

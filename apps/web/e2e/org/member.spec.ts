@@ -947,3 +947,68 @@ test.describe
       ).toHaveCount(0);
     });
   });
+
+test.describe
+  .serial('For you: the org’s half (Codex-4mxee.5.3)', () => {
+    test.use({ viewport: { width: 1440, height: 900 } });
+
+    /** The org half's parts, in the page's order. */
+    const orgParts = (page: Page) =>
+      page
+        .locator('[data-half="org"] [data-part]')
+        .evaluateAll((parts) =>
+          parts.map((part) => part.getAttribute('data-part'))
+        );
+
+    test('the org’s half, in its order: Picked, topics, the library, portals to start', async ({
+      page,
+      baseURL,
+    }) => {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.context().clearCookies({ name: 'codex-fy-picks' });
+      await page.goto(orgUrl(baseURL ?? '', 'studio-alpha', '/'));
+
+      await expect(
+        page.getByRole('heading', {
+          level: 2,
+          name: /^(Picked by|The newest from) Studio Alpha$/,
+        })
+      ).toBeVisible();
+      // Let every streamed part arrive before reading the order.
+      await expect(page.locator('[data-half="org"] .fy-skel')).toHaveCount(0);
+      const order = ['picked', 'topics', 'library', 'start-portals'];
+      const parts = await orgParts(page);
+      expect(parts[0]).toBe('picked');
+      expect(parts).toEqual(order.filter((part) => parts.includes(part)));
+    });
+
+    test('Picked steps back to the foot once its picks are the same as on an earlier day', async ({
+      page,
+      baseURL,
+    }) => {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.context().clearCookies({ name: 'codex-fy-picks' });
+      const home = orgUrl(baseURL ?? '', 'studio-alpha', '/');
+      await page.goto(home);
+      await expect(page.locator('[data-part="picked"]')).toBeVisible();
+
+      // First sight remembers today's picks; make that an earlier day.
+      const memory = (await page.context().cookies(home)).find(
+        (cookie) => cookie.name === 'codex-fy-picks'
+      );
+      expect(memory?.value).toMatch(/^\d{4}-\d{2}-\d{2}\.[0-9a-z]+$/);
+      expect(memory?.httpOnly).toBe(true);
+      if (!memory) return;
+      await page
+        .context()
+        .addCookies([
+          { ...memory, value: memory.value.replace(/^[^.]+/, '2000-01-01') },
+        ]);
+
+      await page.reload();
+      await expect(page.locator('[data-half="org"] .fy-skel')).toHaveCount(0);
+      const parts = await orgParts(page);
+      expect(parts.at(-1)).toBe('picked');
+      expect(parts.filter((part) => part === 'picked')).toHaveLength(1);
+    });
+  });

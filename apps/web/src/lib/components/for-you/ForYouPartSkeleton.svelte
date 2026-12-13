@@ -37,7 +37,7 @@
   .fy-skel__row {
     display: grid;
     grid-auto-flow: column;
-    grid-auto-columns: minmax(var(--space-64), 1fr);
+    grid-auto-columns: minmax(calc(var(--space-48) + var(--space-16)), 1fr);
     gap: var(--space-4);
     overflow: hidden;
   }

@@ -4793,5 +4793,22 @@
   "for_you_new_count": "{count} new",
   "for_you_since_today": "earlier today",
   "for_you_since_yesterday": "yesterday",
-  "for_you_since_last": "last {day}"
+  "for_you_since_last": "last {day}",
+  "for_you_picked_title": "Picked by {org}",
+  "for_you_picked_newest": "The newest from {org}",
+  "for_you_pick_new": "New",
+  "for_you_pick_practices_one": "1 practice",
+  "for_you_pick_practices_other": "{count} practices",
+  "for_you_topics_title": "Explore by topic",
+  "for_you_topics_all": "All {count} topics",
+  "for_you_topics_fewer": "Fewer topics",
+  "for_you_topics_failed": "Couldn’t load the topics. Reload the page to try again.",
+  "for_you_topic_count_one": "1 piece",
+  "for_you_topic_count_other": "{count} pieces",
+  "for_you_library_title": "Also in the library",
+  "for_you_library_browse": "Browse",
+  "for_you_start_portals_title": "Portals to start",
+  "for_you_start_portals_line": "Each one is a guided path through {org}’s practices, one stage at a time.",
+  "for_you_see_all": "See all {count}",
+  "for_you_see_all_plain": "See all"
 }
