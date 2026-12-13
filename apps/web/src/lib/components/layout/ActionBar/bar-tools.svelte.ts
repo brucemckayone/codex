@@ -17,6 +17,23 @@ export interface BarJump {
   label: string;
 }
 
+/**
+ * A button of the page's own that opens something over the page: the kind
+ * views' Topic and Filters (prototype H, kit/side.js `toolsHtml`), drawn in
+ * the bar below 1280, where the side panel is not.
+ */
+export interface BarAction {
+  id: string;
+  label: string;
+  /** The accessible name, where the words alone undersell it ("Filters, 2 on"). */
+  ariaLabel?: string;
+  icon: 'topics' | 'filters';
+  /** How many are on, drawn as a badge (Filters). */
+  count?: number;
+  open: boolean;
+  onclick: () => void;
+}
+
 export interface BarTools {
   /** The bar's name for them ("On this page"). */
   label: string;
@@ -28,6 +45,13 @@ export interface BarTools {
    * what came in since your last visit (prototype H's `sd-tool`).
    */
   more?: BarJump | null;
+  /** Topic and Filters, below 1280 (where the side panel is not). */
+  actions?: BarAction[];
+  /**
+   * The page has a side panel at the window's right edge from 1280: the bar
+   * centres on what is left of the page beside it.
+   */
+  pane?: boolean;
   /** Search's name here ("Search Ritual"); null keeps "Search everything". */
   searchLabel: string | null;
 }

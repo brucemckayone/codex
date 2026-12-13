@@ -32,7 +32,7 @@
     currentDockBanner,
     DockBanner,
   } from '$lib/components/layout/DockBanner';
-  import { SearchIcon } from '$lib/components/ui/Icon';
+  import { LayoutGridIcon, SearchIcon, SlidersIcon } from '$lib/components/ui/Icon';
   import { getOrgInsideNav, isPlaceCurrent } from '$lib/config/navigation';
   import * as m from '$paraglide/messages';
   import { barTools, jumpTo } from './bar-tools.svelte';
@@ -78,7 +78,11 @@
   });
 </script>
 
-<div class="action-bar" data-ready={ready ? '' : undefined}>
+<div
+  class="action-bar"
+  data-ready={ready ? '' : undefined}
+  data-pane={tools?.pane ? '' : undefined}
+>
   {#if kinds || banner || tools}
     <div
       class="action-bar__in frame-glass"
@@ -100,6 +104,28 @@
       {/if}
       <!-- An each of one, never {#if tools}: see DockBannerHost. -->
       {#each tools ? [tools] : [] as own (own.label)}
+        {#if own.actions?.length}
+          <span class="action-bar__acts">
+            {#if kinds}
+              <span class="action-bar__sep" aria-hidden="true"></span>
+            {/if}
+            {#each own.actions as act (act.id)}
+              <button
+                type="button"
+                class="action-bar__kind action-bar__tool"
+                aria-haspopup="dialog"
+                aria-expanded={act.open}
+                aria-label={act.ariaLabel}
+                onclick={act.onclick}
+              >
+                {#if act.icon === 'filters'}<SlidersIcon />{:else}<LayoutGridIcon />{/if}
+                <span class="action-bar__tool-words">{act.label}</span>
+                {#if act.count}<b class="action-bar__count">{act.count}</b>{/if}
+              </button>
+            {/each}
+          </span>
+        {/if}
+        {#if own.jumps.length > 0}
         <nav class="action-bar__kinds" aria-label={own.label}>
           {#each own.jumps as jump (jump.target)}
             <button
@@ -112,6 +138,7 @@
             </button>
           {/each}
         </nav>
+        {/if}
         {#each own.more ? [own.more] : [] as more (more.target)}
           <span class="action-bar__sep" aria-hidden="true"></span>
           <button
@@ -225,7 +252,51 @@
      place (the prototype measured 5.12:1 where the brand's own red was 4.16). */
   /* A tool, not a place: never marked, at the body weight. */
   .action-bar__tool {
+    gap: var(--space-2);
     font-weight: var(--font-medium);
+  }
+
+  .action-bar__tool :global(svg) {
+    flex: none;
+    max-width: none;
+    width: max(1.25rem, var(--space-5));
+    height: max(1.25rem, var(--space-5));
+  }
+
+  .action-bar__tool-words {
+    min-inline-size: 0;
+    max-inline-size: 14rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .action-bar__count {
+    display: grid;
+    place-items: center;
+    min-inline-size: var(--space-5);
+    block-size: var(--space-5);
+    padding-inline: var(--space-1);
+    border-radius: var(--radius-full);
+    background: var(--color-interactive);
+    color: var(--color-on-interactive);
+    font-size: var(--text-xs);
+    font-weight: var(--font-semibold);
+  }
+
+  .action-bar__acts {
+    display: contents;
+  }
+
+  /* From 1280 the side panel holds the topics and the filters, and the bar
+     centres beside it (prototype H: `.ap-bar` beside `.ap-pane`). */
+  @media (--breakpoint-xl) {
+    .action-bar__acts {
+      display: none;
+    }
+
+    .action-bar[data-pane] {
+      inset-inline-end: var(--container-drawer);
+    }
   }
 
   .action-bar__kind[aria-current='page'],
