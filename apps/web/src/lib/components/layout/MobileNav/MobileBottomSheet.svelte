@@ -31,9 +31,27 @@
 		 * the avatar; the dock has no More tab, so its links live here.
 		 */
 		inside?: boolean;
+		/**
+		 * A link in the sheet is about to open its page (Codex-4mxee.4.5): the
+		 * sheet closes, but its history step stays under the new page, so Back
+		 * comes back to it. Called before the sheet closes.
+		 */
+		onleave?: () => void;
 	}
 
-	let { open = $bindable(false), variant, user, inside = false }: Props = $props();
+	let {
+		open = $bindable(false),
+		variant,
+		user,
+		inside = false,
+		onleave,
+	}: Props = $props();
+
+	/** A link opens its page: say so, then close. */
+	function leave() {
+		onleave?.();
+		open = false;
+	}
 
 	const studioAccess = useStudioAccess(() => ({ user, url: page.url }));
 	const showSupport = $derived(
@@ -47,7 +65,9 @@
 		const currentPath = page.url.pathname;
 		if (currentPath !== prevPathname) {
 			prevPathname = currentPath;
-			if (open) open = false;
+			// Inside, the sheet is a history step: a new page already closed it,
+			// and Back to its step opens it again, which this must not undo.
+			if (open && !inside) open = false;
 		}
 	});
 
@@ -149,9 +169,7 @@
 						<a
 							href="/creators"
 							class="sheet__link"
-							onclick={() => {
-								open = false;
-							}}
+							onclick={leave}
 						>
 							<UsersIcon size={20} />
 							<span>{m.sidebar_creators()}</span>
@@ -160,9 +178,7 @@
 					<a
 						href="/pricing"
 						class="sheet__link"
-						onclick={() => {
-							open = false;
-						}}
+						onclick={leave}
 					>
 						<TagIcon size={20} />
 						<span>{m.sidebar_pricing()}</span>
@@ -171,9 +187,7 @@
 						<a
 							href={studioAccess.studioHref}
 							class="sheet__link"
-							onclick={() => {
-								open = false;
-							}}
+							onclick={leave}
 						>
 							<LayoutDashboardIcon size={20} />
 							<span>{m.nav_studio()}</span>

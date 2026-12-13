@@ -587,3 +587,108 @@ test.describe
       await expect(page.locator('.dock[data-inside]')).toHaveCount(0);
     });
   });
+
+test.describe
+  .serial('The frame: Back steps through what you opened (Codex-4mxee.4.5)', () => {
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+    async function memberOn(
+      page: Page,
+      baseURL: string | undefined,
+      createOrgMember: (o: {
+        email: string;
+        password: string;
+        orgRole: 'member';
+        orgName: string;
+        orgSlug: string;
+      }) => Promise<{ cookie: string; organization: { slug: string } }>,
+      name: string
+    ) {
+      const stamp = Date.now();
+      const member = await createOrgMember({
+        email: `frame-${name}-${stamp}@test.com`,
+        password: 'Test123!@#',
+        orgRole: 'member',
+        orgName: `Back ${name} ${stamp}`,
+        orgSlug: `back-${name}-${stamp}`,
+      });
+      await signIn(page.context(), member.cookie);
+      // Two pages, so Back has somewhere to leave to.
+      await page.goto(
+        orgUrl(baseURL ?? '', member.organization.slug, '/explore')
+      );
+      await page.goto(orgUrl(baseURL ?? '', member.organization.slug, '/'));
+      await expect(
+        page.locator('.dock[data-inside][data-ready]')
+      ).toBeVisible();
+    }
+
+    test('Back closes the You sheet before it leaves the page', async ({
+      page,
+      baseURL,
+      createOrgMember,
+    }) => {
+      await memberOn(page, baseURL, createOrgMember, 'you');
+      await page.getByRole('button', { name: 'You' }).tap();
+      await expect(page.getByRole('dialog', { name: 'You' })).toBeVisible();
+
+      await page.goBack();
+      await expect(page.getByRole('dialog', { name: 'You' })).toHaveCount(0);
+      await expect(page).toHaveURL(/\/$/);
+
+      await page.goBack();
+      await expect(page).toHaveURL(/\/explore$/);
+    });
+
+    test('Back closes the search before it leaves the page', async ({
+      page,
+      baseURL,
+      createOrgMember,
+    }) => {
+      await memberOn(page, baseURL, createOrgMember, 'search');
+      await page
+        .getByRole('navigation', { name: 'Mobile navigation' })
+        .getByRole('button', { name: 'Search' })
+        .tap();
+      await expect(page.getByRole('dialog')).toBeVisible();
+
+      await page.goBack();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(page).toHaveURL(/\/$/);
+    });
+
+    test('closing the sheet itself spends its step: one Back then leaves', async ({
+      page,
+      baseURL,
+      createOrgMember,
+    }) => {
+      await memberOn(page, baseURL, createOrgMember, 'close');
+      await page.getByRole('button', { name: 'You' }).tap();
+      const sheet = page.getByRole('dialog', { name: 'You' });
+      await expect(sheet).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(sheet).toHaveCount(0);
+
+      await page.goBack();
+      await expect(page).toHaveURL(/\/explore$/);
+    });
+
+    test('Back from a page opened in the sheet comes back to the sheet', async ({
+      page,
+      baseURL,
+      createOrgMember,
+    }) => {
+      await memberOn(page, baseURL, createOrgMember, 'return');
+      await page.getByRole('button', { name: 'You' }).tap();
+      await page
+        .getByRole('dialog', { name: 'You' })
+        .getByRole('link', { name: 'Pricing' })
+        .tap();
+      await expect(page).toHaveURL(/\/pricing$/);
+      await expect(page.getByRole('dialog', { name: 'You' })).toHaveCount(0);
+
+      await page.goBack();
+      await expect(page).toHaveURL(/\/$/);
+      await expect(page.getByRole('dialog', { name: 'You' })).toBeVisible();
+    });
+  });

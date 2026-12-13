@@ -12,9 +12,9 @@
    * for staleness, visibilitychange re-runs the server load on tab return.
    */
   import type { Snippet } from 'svelte';
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { browser } from '$app/environment';
-  import { beforeNavigate, invalidate } from '$app/navigation';
+  import { beforeNavigate, invalidate, pushState, replaceState } from '$app/navigation';
   import { page } from '$app/state';
   import { buildPlatformUrl } from '$lib/utils/subdomain';
   import type { LayoutData } from './$types';
@@ -24,6 +24,13 @@
     type SidebarFold,
   } from '$lib/components/layout/SidebarRail/sidebar-fold';
   import { ActionBar } from '$lib/components/layout/ActionBar';
+  import {
+    closeStepMove,
+    type FrameStep,
+    openStepMove,
+    type StepMove,
+    stepsOpen,
+  } from '$lib/components/layout/frame-steps';
   import { DockBannerHost } from '$lib/components/layout/DockBanner';
   import { MobileBottomNav, MobileBottomSheet } from '$lib/components/layout/MobileNav';
   import CommandPaletteSearch from '$lib/components/search/CommandPaletteSearch.svelte';
@@ -76,8 +83,6 @@
   const platformAboutUrl = $derived(buildPlatformUrl(page.url, '/about'));
   const platformTermsUrl = $derived(buildPlatformUrl(page.url, '/terms'));
   const platformPrivacyUrl = $derived(buildPlatformUrl(page.url, '/privacy'));
-  let searchOpen = $state(false);
-  let moreOpen = $state(false);
 
   // ── The frame (Org Home epic 4) ──────────────────────────────────
   // Someone inside (following, bought or a member: `$lib/server/viewer-inside`)
@@ -93,6 +98,55 @@
     foldChosen = next;
     rememberSidebarFold(next);
   }
+
+  // ── What is open: the search, and the phone's You (once More) sheet ──
+  // For someone inside, each is a history step (Codex-4mxee.4.5, round 9:
+  // `$lib/components/layout/frame-steps`), so on a phone Back closes it before
+  // it leaves the page. What shows is held here, so a close never waits on
+  // the browser's Back; it follows the step on Back and Forward. Everyone
+  // else keeps today's: opening and closing touch no history.
+  const shown = $state<Record<FrameStep, boolean>>({ search: false, you: false });
+  // A result or a link inside the step was opened: it closes, and the new
+  // page goes on top of its step, so Back comes back to it.
+  let leavingStep = false;
+  function noteLeavingStep() {
+    leavingStep = true;
+  }
+
+  function moveStep(move: StepMove, step: FrameStep) {
+    if (move === 'push') pushState('', { ...page.state, frame: step });
+    else if (move === 'replace') replaceState('', { ...page.state, frame: step });
+    else if (move === 'back') history.back();
+  }
+
+  function setShown(step: FrameStep, next: boolean) {
+    shown[step] = next;
+    if (!inside) return;
+    if (next) {
+      // In the press itself, before anything awaits: iOS opens the keyboard
+      // only for a focus inside the tap.
+      moveStep(openStepMove(step, page.state.frame), step);
+      return;
+    }
+    // Closed by its own controls, or because something in it was opened? A
+    // result or link says so (noteLeavingStep) in this same task, so decide
+    // once the task has run.
+    queueMicrotask(() => {
+      const leaving = leavingStep;
+      leavingStep = false;
+      moveStep(closeStepMove(step, page.state.frame, leaving), step);
+    });
+  }
+
+  // Back and Forward: what shows follows the history entry you are on.
+  $effect(() => {
+    if (!inside) return;
+    const onStep = stepsOpen(page.state.frame);
+    untrack(() => {
+      shown.search = onStep.search;
+      shown.you = onStep.you;
+    });
+  });
 
   // ── Branding ─────────────────────────────────────────────────────
   // Raw inputs — the CSS file (org-brand.css) derives the full palette
@@ -587,7 +641,7 @@
       variant="org"
       user={data.user}
       org={previewOrg}
-      onSearchClick={() => { searchOpen = true; }}
+      onSearchClick={() => setShown('search', true)}
       {inside}
       orgId={data.org.id}
       portals={data.yourPortals}
@@ -620,19 +674,30 @@
   {#if inside}
     <!-- The desktop's action bar, at the foot of the main panel (md up):
          the place's tools, Now playing, Search. -->
-    <ActionBar onSearchClick={() => { searchOpen = true; }} />
+    <ActionBar onSearchClick={() => setShown('search', true)} />
   {/if}
 
   {#if !isStudio}
     <MobileBottomNav
       variant="org"
-      onSearchClick={() => { searchOpen = true; }}
-      onMoreClick={() => { moreOpen = true; }}
+      onSearchClick={() => setShown('search', true)}
+      onMoreClick={() => setShown('you', true)}
       {inside}
       user={data.user}
     />
-    <MobileBottomSheet bind:open={moreOpen} variant="org" user={data.user} {inside} />
-    <CommandPaletteSearch scope="org" orgSlug={data.org.slug} bind:open={searchOpen} />
+    <MobileBottomSheet
+      bind:open={() => shown.you, (next) => setShown('you', next)}
+      variant="org"
+      user={data.user}
+      {inside}
+      onleave={noteLeavingStep}
+    />
+    <CommandPaletteSearch
+      scope="org"
+      orgSlug={data.org.slug}
+      bind:open={() => shown.search, (next) => setShown('search', next)}
+      onleave={noteLeavingStep}
+    />
   {/if}
   <!-- The page's one floating banner where the dock isn't showing it (desktop,
        the studio). Inside the brand scope, so it wears the org's brand. -->
