@@ -5,7 +5,7 @@
   prototype H, kit/app.js `feed`, "Give a taste"): ONE row of small square
   cards, four to a view on a desktop, of the org's newest that the page does
   not already show (Continue, Start here, New since, Picked), eight at most.
-  "Browse" goes to the rest.
+  "Browse" goes to the rest: the kind views (`/browse`, Codex-4mxee.6.1).
 
   Gone when there is nothing left to show.
 -->
@@ -45,7 +45,7 @@
     <ForYouHead
       id={headId}
       {title}
-      link={{ href: '/explore', label: m.for_you_library_browse() }}
+      link={{ href: '/browse', label: m.for_you_library_browse() }}
     />
     <Carousel
       items={[...pieces]}

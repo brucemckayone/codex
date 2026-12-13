@@ -2,11 +2,13 @@
  * What the desktop's action bar holds where you are (Codex-4mxee.4.3), as a
  * pure function of the address.
  *
- * Watch, Listen and Read are the tools of the places that browse: For you and
- * Browse. Until epic 6 gives each kind a view of its own, a kind is Browse
- * filtered to it (`/explore?type=…`, the type values Explore's load accepts).
- * Pressing the current one again goes back to everything.
+ * Watch, Listen and Read are the tools of the places that browse: For you,
+ * Browse and the kinds' own views (epic 6, Codex-4mxee.6.1: `/watch`,
+ * `/listen`, `/read`). The bar is only ever drawn for someone inside, so a
+ * kind leads to its own view; a visitor who reaches one is sent to Explore
+ * filtered to it (`$lib/server/kind-view`).
  */
+import { KIND_ROUTES, type KindRoute } from '$lib/kinds/view';
 
 /** Watch, Listen, Read: Explore's `type` values, in the bar's order. */
 export const FRAME_KINDS = ['video', 'audio', 'written'] as const;
@@ -14,26 +16,45 @@ export type FrameKind = (typeof FRAME_KINDS)[number];
 
 const BROWSE = '/explore';
 
-/** For you (the org's home) and Browse carry the kinds; other places do not. */
+/** Each kind's own view. */
+const KIND_PATH: Record<FrameKind, `/${KindRoute}`> = {
+  video: '/watch',
+  audio: '/listen',
+  written: '/read',
+};
+
+/** The kind a kind view's path shows, if it is one. */
+function kindOfPath(pathname: string): FrameKind | null {
+  const route = pathname.slice(1);
+  return Object.hasOwn(KIND_ROUTES, route)
+    ? KIND_ROUTES[route as KindRoute]
+    : null;
+}
+
+/** For you, Browse and the kind views carry the kinds; other places do not. */
 export function barShowsKinds(pathname: string): boolean {
-  return pathname === '/' || pathname === BROWSE;
+  return (
+    pathname === '/' || pathname === BROWSE || kindOfPath(pathname) !== null
+  );
 }
 
 function isKind(value: string | null): value is FrameKind {
   return (FRAME_KINDS as readonly string[]).includes(value ?? '');
 }
 
-/** The kind Browse is filtered to, if any. */
+/** The kind you are in: a kind view's, or the one Explore is filtered to. */
 export function currentKind(
   pathname: string,
   searchParams: URLSearchParams
 ): FrameKind | null {
+  const own = kindOfPath(pathname);
+  if (own) return own;
   if (pathname !== BROWSE) return null;
   const type = searchParams.get('type');
   return isKind(type) ? type : null;
 }
 
-/** Browse filtered to `kind`; the current kind's leads back to everything. */
-export function kindHref(kind: FrameKind, current: FrameKind | null): string {
-  return kind === current ? BROWSE : `${BROWSE}?type=${kind}`;
+/** The kind's own view. */
+export function kindHref(kind: FrameKind): string {
+  return KIND_PATH[kind];
 }

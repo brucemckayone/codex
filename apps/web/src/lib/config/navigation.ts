@@ -93,9 +93,10 @@ interface RailNavLink extends NavLink {
   /**
    * The path prefix that marks this place as the one you are on, when it is
    * not the link's own path (two places can share a page until epics 5 to 7
-   * build their own).
+   * build their own), or the prefixes when a place spans several (Browse:
+   * the kinds' views, a topic's page and Explore).
    */
-  match?: string;
+  match?: string | readonly string[];
 }
 
 /** Platform sidebar rail navigation */
@@ -123,7 +124,9 @@ export function getOrgRailNav(): RailNavLink[] {
  * places of their own. Until epics 5 to 7 build each place, each points at
  * today's nearest page:
  * - For you: the org's home page (epic 5 makes it For you).
- * - Browse: Explore (epic 6 adds the kinds' own views).
+ * - Browse: the last kind view you were in, or the first with pieces
+ *   (`/browse` redirects, Codex-4mxee.6.1); current in Watch, Listen, Read, a
+ *   topic's page and Explore.
  * - Portals: Explore's portals (there is no portals page yet); it is marked
  *   current on a portal's own pages.
  * - Your library: the library (epic 7 adds its History).
@@ -131,7 +134,12 @@ export function getOrgRailNav(): RailNavLink[] {
 export function getOrgInsideNav(): RailNavLink[] {
   return [
     { href: '/', label: 'For you', icon: 'home' },
-    { href: '/explore', label: 'Browse', icon: 'compass' },
+    {
+      href: '/browse',
+      label: 'Browse',
+      icon: 'compass',
+      match: ['/browse', '/watch', '/listen', '/read', '/topics', '/explore'],
+    },
     {
       href: '/explore#portals',
       label: 'Portals',
@@ -147,9 +155,15 @@ export function isPlaceCurrent(
   link: Pick<RailNavLink, 'href' | 'match'>,
   pathname: string
 ): boolean {
-  const path = link.match ?? link.href.split('#')[0] ?? link.href;
-  if (path === '/') return pathname === '/';
-  return pathname === path || pathname.startsWith(`${path}/`);
+  const paths =
+    typeof link.match === 'string'
+      ? [link.match]
+      : (link.match ?? [link.href.split('#')[0] ?? link.href]);
+  return paths.some((path) =>
+    path === '/'
+      ? pathname === '/'
+      : pathname === path || pathname.startsWith(`${path}/`)
+  );
 }
 
 /** Platform mobile bottom nav (subset — search + more handled separately) */

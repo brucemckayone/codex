@@ -103,8 +103,12 @@ function settle<T>(
   );
 }
 
-/** The reads the standing and the access both draw from: made once. */
-async function readViewer(api: Api, orgId: string) {
+/**
+ * The reads the standing and the access both draw from: made once. The plans
+ * only price the welcome's offer, so the access alone (`readCardAccess`)
+ * leaves them out.
+ */
+async function readViewer(api: Api, orgId: string, withTiers = true) {
   // The subscription and the membership decide which welcome it is, so a
   // failure of either fails the standing (a member must never be offered a
   // membership). Following only words it, and the plans only price the offer.
@@ -114,7 +118,9 @@ async function readViewer(api: Api, orgId: string) {
     start(() => api.org.isFollowing(orgId))
       .then((r) => r?.following === true)
       .catch(() => false),
-    start(() => api.tiers.list(orgId)).catch(() => []),
+    withTiers
+      ? start(() => api.tiers.list(orgId)).catch(() => [])
+      : Promise.resolve([]),
   ]);
   const member =
     current && subscriptionStatusGrantsAccess(current.status) ? current : null;
@@ -183,6 +189,22 @@ function accessOf(viewer: Viewer, bought: string[]): ForYouAccess {
     following: viewer.following,
     bought,
   };
+}
+
+/**
+ * What opens the cards, alone (Codex-4mxee.6: the kind views and a topic's
+ * page say what each card takes, and filter by it). Both or nothing, as For
+ * you's: a card must never price what was bought, nor say Members to a member.
+ */
+export async function readCardAccess(
+  api: Api,
+  orgId: string
+): Promise<ForYouAccess> {
+  const [viewer, bought] = await Promise.all([
+    readViewer(api, orgId, false),
+    readBought(api),
+  ]);
+  return accessOf(viewer, bought);
 }
 
 /** Continue: this org's pieces under way, newest played first, and how many. */

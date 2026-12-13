@@ -261,7 +261,7 @@
       {#each FRAME_KINDS as kind (kind)}
         <a
           class="dock__kind"
-          href={kindHref(kind, currentKindHere)}
+          href={kindHref(kind)}
           aria-current={currentKindHere === kind ? 'page' : undefined}
         >
           {KIND_WORD[kind]()}

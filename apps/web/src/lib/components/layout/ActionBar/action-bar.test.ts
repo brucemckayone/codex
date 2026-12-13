@@ -1,8 +1,8 @@
 // @vitest-environment node
 /**
- * The action bar's tools (Codex-4mxee.4.3): Watch, Listen and Read on the
- * places that browse (For you and Browse), the current one marked, and a
- * second press going back to everything.
+ * The action bar's tools (Codex-4mxee.4.3, and 6.1): Watch, Listen and Read
+ * on the places that browse (For you, Browse and the kinds' own views), the
+ * current one marked; for someone inside each leads to its own view.
  */
 import { describe, expect, it } from 'vitest';
 import {
@@ -19,15 +19,24 @@ describe('the action bar’s kinds', () => {
     expect(FRAME_KINDS).toEqual(['video', 'audio', 'written']);
   });
 
-  it('show on For you and Browse, not on the other places', () => {
+  it('show on For you, Browse and the kinds’ own views, not on the other places', () => {
     expect(barShowsKinds('/')).toBe(true);
     expect(barShowsKinds('/explore')).toBe(true);
+    expect(barShowsKinds('/watch')).toBe(true);
+    expect(barShowsKinds('/listen')).toBe(true);
+    expect(barShowsKinds('/read')).toBe(true);
     expect(barShowsKinds('/library')).toBe(false);
     expect(barShowsKinds('/journeys/descent')).toBe(false);
     expect(barShowsKinds('/content/a-piece')).toBe(false);
+    expect(barShowsKinds('/topics/ritual')).toBe(false);
+    expect(barShowsKinds('/watchlist')).toBe(false);
+    expect(barShowsKinds('/constructor')).toBe(false);
   });
 
-  it('mark the kind Browse is filtered to, and only a real one', () => {
+  it('mark the kind view you are in, or the kind Explore is filtered to', () => {
+    expect(currentKind('/watch', params(''))).toBe('video');
+    expect(currentKind('/listen', params('type=video'))).toBe('audio');
+    expect(currentKind('/read', params(''))).toBe('written');
     expect(currentKind('/explore', params('type=audio'))).toBe('audio');
     expect(currentKind('/explore', params('type=podcast'))).toBeNull();
     expect(currentKind('/explore', params(''))).toBeNull();
@@ -35,9 +44,9 @@ describe('the action bar’s kinds', () => {
     expect(currentKind('/', params('type=audio'))).toBeNull();
   });
 
-  it('lead to Browse filtered to that kind; the current one leads back to everything', () => {
-    expect(kindHref('video', null)).toBe('/explore?type=video');
-    expect(kindHref('video', 'video')).toBe('/explore');
-    expect(kindHref('written', 'video')).toBe('/explore?type=written');
+  it('lead someone inside to each kind’s own view, wherever they are', () => {
+    expect(kindHref('video')).toBe('/watch');
+    expect(kindHref('audio')).toBe('/listen');
+    expect(kindHref('written')).toBe('/read');
   });
 });

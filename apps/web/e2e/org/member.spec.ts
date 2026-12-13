@@ -416,15 +416,16 @@ test.describe
         bar.getByRole('button', { name: 'Search everything' })
       ).toBeVisible();
 
+      // Codex-4mxee.6.1: a kind leads to its own view, which carries the
+      // kinds too, the one you are in marked.
       await kinds.getByRole('link', { name: 'Listen' }).click();
-      await expect(page).toHaveURL(/\/explore\?type=audio$/);
+      await expect(page).toHaveURL(/\/listen$/);
       await expect(kinds.getByRole('link', { name: 'Listen' })).toHaveAttribute(
         'aria-current',
         'page'
       );
-      // A second press goes back to everything.
-      await kinds.getByRole('link', { name: 'Listen' }).click();
-      await expect(page).toHaveURL(/\/explore$/);
+      await kinds.getByRole('link', { name: 'Watch' }).click();
+      await expect(page).toHaveURL(/\/watch$/);
 
       // Search beside the bar opens the search.
       await bar.getByRole('button', { name: 'Search everything' }).click();
@@ -1048,5 +1049,201 @@ test.describe
       }
       // No kind is called Audio anywhere on the page.
       await expect(page.getByText(/^Audio$/)).toHaveCount(0);
+    });
+  });
+
+test.describe
+  .serial('Watch, Listen and Read (Codex-4mxee.6.1)', () => {
+    test.use({ viewport: { width: 1440, height: 900 } });
+
+    /** The number at the start of a count's words ("12 of 30 videos": 12). */
+    const lead = (text: string | null) =>
+      Number((text ?? '').match(/\d+/)?.[0] ?? Number.NaN);
+
+    test('a visitor who opens a kind view goes to Explore with the same kind', async ({
+      page,
+      baseURL,
+    }) => {
+      await page.goto(orgUrl(baseURL ?? '', 'studio-alpha', '/listen'));
+      await expect(page).toHaveURL(/\/explore\?type=audio$/);
+      await page.goto(orgUrl(baseURL ?? '', 'studio-alpha', '/browse'));
+      await expect(page).toHaveURL(/\/explore$/);
+    });
+
+    test('Browse opens a kind view for someone inside, the kind marked in the bar', async ({
+      page,
+      baseURL,
+    }) => {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', 'studio-alpha', '/browse'));
+      await expect(page).toHaveURL(/\/(watch|listen|read)$/);
+      const view = page.locator('[data-kind-view][data-ready]');
+      await expect(view).toBeVisible();
+      const kind = await view.getAttribute('data-kind-view');
+      const word = { watch: 'Watch', listen: 'Listen', read: 'Read' }[
+        kind ?? 'watch'
+      ];
+      await expect(
+        page
+          .locator('.action-bar[data-ready]')
+          .getByRole('link', { name: word, exact: true })
+      ).toHaveAttribute('aria-current', 'page');
+      await expect(
+        page.getByRole('heading', { level: 1, name: word })
+      ).toBeVisible();
+
+      // Browse remembers the kind you were last in.
+      await page.goto(orgUrl(baseURL ?? '', 'studio-alpha', '/read'));
+      await page.goto(orgUrl(baseURL ?? '', 'studio-alpha', '/browse'));
+      await expect(page).toHaveURL(/\/read$/);
+    });
+
+    test('a kind by topic: the side panel lists each topic with the count its shelf states', async ({
+      page,
+      baseURL,
+    }) => {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', 'of-blood-and-bones', '/watch'));
+      const view = page.locator('[data-kind-view="watch"][data-ready]');
+      await expect(view).toBeVisible();
+      const mode = await view.getAttribute('data-mode');
+      test.skip(
+        mode !== 'shelves',
+        `the seed's videos draw ${mode}, not shelves`
+      );
+
+      const panel = page.locator('[data-kind-panel]');
+      await expect(panel).toBeVisible();
+      // The pinned row is the narrower screens'.
+      await expect(page.locator('[data-kind-row]')).toBeHidden();
+      for (const shelf of await page
+        .locator('[data-shelf]:not([data-shelf=""])')
+        .all()) {
+        const name = (
+          await shelf.getByRole('heading', { level: 2 }).innerText()
+        ).trim();
+        const said = lead(await shelf.locator('.ks__count').innerText());
+        const item = panel.getByRole('button', {
+          name: new RegExp(`^${name}\\b`),
+        });
+        expect(lead(await item.locator('.kv-n').innerText())).toBe(said);
+        // Twelve at most on a shelf.
+        expect(
+          await shelf.locator('.cc, .sc, [data-card]').count()
+        ).toBeLessThanOrEqual(12);
+      }
+    });
+
+    test('the counts follow the filters, and Clear brings everything back', async ({
+      page,
+      baseURL,
+    }) => {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', 'of-blood-and-bones', '/watch'));
+      const view = page.locator('[data-kind-view="watch"][data-ready]');
+      await expect(view).toBeVisible();
+      test.skip(
+        (await view.getAttribute('data-tools')) === null,
+        'under six videos: one grid'
+      );
+
+      const panel = page.locator('[data-kind-panel]');
+      const sum = panel.locator('.kv-part__sum');
+      const all = lead(await sum.innerText());
+      const length = panel.getByRole('group', { name: 'Length' });
+      const choice = length
+        .getByRole('button')
+        .filter({ hasNot: page.locator('[disabled]') })
+        .first();
+      const leaves = lead(await choice.locator('.kf__n').innerText());
+      await choice.click();
+      await expect(page).toHaveURL(/[?&]len=(short|mid|long)/);
+      await expect(sum).toContainText(
+        leaves === all ? `${all}` : `${leaves} of ${all}`
+      );
+      for (const n of await panel
+        .locator('.kv-topic-item .kv-n')
+        .allInnerTexts()) {
+        expect(Number(n)).toBeLessThanOrEqual(leaves);
+      }
+      await panel.getByRole('button', { name: 'Clear', exact: true }).click();
+      await expect(page).not.toHaveURL(/len=/);
+      await expect(sum).toHaveText(new RegExp(`^${all} `));
+    });
+
+    test('See all opens a topic as a grid of 24, and All topics brings the shelves back', async ({
+      page,
+      baseURL,
+    }) => {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', 'of-blood-and-bones', '/watch'));
+      await expect(
+        page.locator('[data-kind-view="watch"][data-ready]')
+      ).toBeVisible();
+      const seeAll = page
+        .getByRole('button', { name: /^See all \d+$/ })
+        .first();
+      test.skip(
+        (await seeAll.count()) === 0,
+        'no shelf holds more than a view'
+      );
+      await seeAll.click();
+      await expect(page).toHaveURL(/[?&]topic=/);
+      await expect(
+        page.locator('[data-kind-view][data-mode="grid"] .kv-grid > li')
+      ).not.toHaveCount(0);
+      expect(await page.locator('.kv-grid > li').count()).toBeLessThanOrEqual(
+        24
+      );
+      await page.goBack();
+      await expect(
+        page.locator('[data-kind-view][data-mode="shelves"]')
+      ).toBeVisible();
+    });
+
+    test('on a phone: one pinned row of Filters, Open to me and the topics; Open to me keeps what you can play', async ({
+      page,
+      baseURL,
+    }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', 'of-blood-and-bones', '/watch'));
+      const view = page.locator('[data-kind-view="watch"][data-ready]');
+      await expect(view).toBeVisible();
+      test.skip(
+        (await view.getAttribute('data-tools')) === null,
+        'under six videos: one grid'
+      );
+
+      const row = page.locator('[data-kind-row]');
+      await expect(row).toBeVisible();
+      await expect(page.locator('[data-kind-panel]')).toBeHidden();
+      await expect(row.getByRole('button', { name: /^Filters/ })).toBeVisible();
+      // The row slides inside itself: the page never scrolls sideways.
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth)
+      ).toBeLessThanOrEqual(390);
+
+      const open = row.locator('[data-open-toggle]');
+      test.skip(
+        (await open.count()) === 0,
+        'everything is open to this member'
+      );
+      await open.click();
+      await expect(page).toHaveURL(/[?&]who=open/);
+      // Nothing left on the page says what it takes.
+      await expect(view.locator('.cc__takes, .price-badge__label')).toHaveCount(
+        0
+      );
+
+      // Filters opens only the filters, ending with Show.
+      await row.getByRole('button', { name: /^Filters/ }).click();
+      const sheet = page.getByRole('dialog', { name: 'Filters' });
+      await expect(sheet).toBeVisible();
+      await expect(
+        sheet.getByRole('button', {
+          name: /^(Show \d+ videos?|Nothing matches)$/,
+        })
+      ).toBeVisible();
     });
   });

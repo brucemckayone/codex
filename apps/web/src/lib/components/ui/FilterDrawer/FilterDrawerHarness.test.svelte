@@ -26,7 +26,7 @@
     onClearAll?: () => void;
     activeCount?: number;
     title?: string;
-    applyLabel?: string;
+    applyLabel?: string | ((staged: HarnessFilters) => string);
     doneLabel?: string;
     clearLabel?: string;
   }

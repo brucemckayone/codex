@@ -79,7 +79,7 @@
           {#each FRAME_KINDS as kind (kind)}
             <a
               class="action-bar__kind"
-              href={kindHref(kind, current)}
+              href={kindHref(kind)}
               aria-current={current === kind ? 'page' : undefined}
             >
               {WORD[kind]()}
