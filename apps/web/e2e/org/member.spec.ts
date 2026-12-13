@@ -477,3 +477,113 @@ test.describe
       await expect(page.locator('.action-bar')).toHaveCount(0);
     });
   });
+
+test.describe
+  .serial('The frame: the phone dock (Codex-4mxee.4.4)', () => {
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+    const dock = (page: Page) => page.locator('.dock[data-inside][data-ready]');
+
+    test('a member’s dock: For you, Browse, Portals, Your library and Search; no More', async ({
+      page,
+      baseURL,
+      createOrgMember,
+    }) => {
+      const stamp = Date.now();
+      const member = await createOrgMember({
+        email: `frame-dock-${stamp}@test.com`,
+        password: 'Test123!@#',
+        orgRole: 'member',
+        orgName: `Dock Org ${stamp}`,
+        orgSlug: `dock-org-${stamp}`,
+      });
+      await signIn(page.context(), member.cookie);
+      await page.goto(orgUrl(baseURL ?? '', member.organization.slug, '/'));
+
+      const nav = dock(page).getByRole('navigation', {
+        name: 'Mobile navigation',
+      });
+      await expect(nav).toBeVisible();
+      for (const name of ['For you', 'Browse', 'Portals', 'Your library']) {
+        await expect(nav.getByRole('link', { name })).toBeVisible();
+      }
+      await expect(nav.getByRole('button', { name: 'Search' })).toBeVisible();
+      await expect(nav.getByRole('button', { name: 'More' })).toHaveCount(0);
+
+      // Watch, Listen and Read in the slot, on For you.
+      const kinds = dock(page).getByRole('navigation', {
+        name: 'Watch, Listen or Read',
+      });
+      await expect(kinds.getByRole('link', { name: 'Watch' })).toBeVisible();
+    });
+
+    test('the More sheet’s links move to You', async ({
+      page,
+      baseURL,
+      createOrgMember,
+    }) => {
+      const stamp = Date.now();
+      const member = await createOrgMember({
+        email: `frame-you-${stamp}@test.com`,
+        password: 'Test123!@#',
+        orgRole: 'member',
+        orgName: `You Org ${stamp}`,
+        orgSlug: `you-org-${stamp}`,
+      });
+      await signIn(page.context(), member.cookie);
+      await page.goto(orgUrl(baseURL ?? '', member.organization.slug, '/'));
+      await expect(dock(page)).toBeVisible();
+
+      await page.getByRole('button', { name: 'You' }).tap();
+      const sheet = page.getByRole('dialog', { name: 'You' });
+      await expect(sheet).toBeVisible();
+      await expect(sheet.getByRole('link', { name: 'Pricing' })).toBeVisible();
+      await expect(
+        sheet.getByRole('button', { name: /log out/i })
+      ).toBeVisible();
+    });
+
+    test('it shrinks as you scroll down', async ({
+      page,
+      baseURL,
+      createOrgMember,
+    }) => {
+      const stamp = Date.now();
+      const member = await createOrgMember({
+        email: `frame-shrink-${stamp}@test.com`,
+        password: 'Test123!@#',
+        orgRole: 'member',
+        orgName: `Shrink Org ${stamp}`,
+        orgSlug: `shrink-org-${stamp}`,
+      });
+      await signIn(page.context(), member.cookie);
+      await page.goto(
+        orgUrl(baseURL ?? '', member.organization.slug, '/explore')
+      );
+      await expect(dock(page)).toBeVisible();
+
+      await page.mouse.wheel(0, 600);
+      await expect(
+        page.locator('.dock[data-inside][data-compact]')
+      ).toBeVisible();
+    });
+
+    test('a visitor keeps today’s dock, More and all', async ({
+      page,
+      baseURL,
+      createOrgMember,
+    }) => {
+      const stamp = Date.now();
+      const owner = await createOrgMember({
+        email: `frame-visitor-dock-${stamp}@test.com`,
+        password: 'Test123!@#',
+        orgRole: 'owner',
+        orgName: `Visitor Dock Org ${stamp}`,
+        orgSlug: `visitor-dock-org-${stamp}`,
+      });
+      await page.goto(orgUrl(baseURL ?? '', owner.organization.slug, '/'));
+      const nav = page.getByRole('navigation', { name: 'Mobile navigation' });
+      await expect(nav.getByRole('button', { name: 'More' })).toBeVisible();
+      await expect(page.locator('.dock[data-inside]')).toHaveCount(0);
+    });
+  });

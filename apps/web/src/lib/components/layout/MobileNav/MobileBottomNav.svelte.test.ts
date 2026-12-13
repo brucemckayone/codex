@@ -250,3 +250,88 @@ describe('MobileBottomNav', () => {
     expect(banner()).toBeNull();
   });
 });
+
+// The frame's dock, for someone inside (Codex-4mxee.4.4).
+describe('MobileBottomNav, inside', () => {
+  const USER = {
+    id: 'u1',
+    name: 'Ada Lovelace',
+    email: 'ada@example.com',
+    role: 'customer',
+  } as never;
+
+  function mountInside(path: string) {
+    setPage(path);
+    component = mount(MobileBottomNav, {
+      target: document.body,
+      props: {
+        variant: 'org',
+        onSearchClick,
+        onMoreClick,
+        inside: true,
+        user: USER,
+      },
+    });
+    flushSync();
+  }
+
+  function kinds(): HTMLElement | null {
+    return document.querySelector<HTMLElement>(
+      'nav[aria-label="Watch, Listen or Read"]'
+    );
+  }
+
+  test('For you, Browse, Portals and Your library, with Search, and no More', () => {
+    mountInside('/explore');
+    for (const name of [
+      'For you',
+      'Browse',
+      'Portals',
+      'Your library',
+      'Search',
+    ]) {
+      expect(control(name)).toBeTruthy();
+    }
+    expect(nav().querySelector('[aria-label="More"]')).toBeNull();
+    expect(control('Browse').getAttribute('aria-current')).toBe('page');
+    // Four places in the capsule, so the lens divides it in four.
+    expect(bar().style.getPropertyValue('--_n')).toBe('4');
+  });
+
+  test("the More sheet's links move to You: the avatar opens it", () => {
+    mountInside('/');
+    const you = document.querySelector<HTMLElement>('button[aria-label="You"]');
+    expect(you).not.toBeNull();
+    you?.click();
+    expect(onMoreClick).toHaveBeenCalledTimes(1);
+  });
+
+  test('Watch, Listen and Read ride in the slot on the places that browse', () => {
+    mountInside('/');
+    const slot = kinds();
+    expect(slot).not.toBeNull();
+    expect(
+      [...(slot?.querySelectorAll('a') ?? [])].map((a) => a.textContent?.trim())
+    ).toEqual(['Watch', 'Listen', 'Read']);
+    navigate('/library');
+    expect(kinds()).toBeNull();
+  });
+
+  test('an offer keeps the slot by priority: the banner, not the kinds', () => {
+    mountInside('/');
+    offer(SUBSCRIBE);
+    expect(banner()).not.toBeNull();
+    expect(kinds()).toBeNull();
+    withdraw?.();
+    withdraw = null;
+    flushSync();
+    expect(kinds()).not.toBeNull();
+  });
+
+  test("everyone not inside keeps today's dock, More and all", () => {
+    mountDock('/');
+    expect(control('More')).toBeTruthy();
+    expect(kinds()).toBeNull();
+    expect(document.querySelector('button[aria-label="You"]')).toBeNull();
+  });
+});

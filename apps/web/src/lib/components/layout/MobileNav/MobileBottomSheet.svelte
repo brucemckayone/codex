@@ -26,9 +26,14 @@
 		open: boolean;
 		variant: 'platform' | 'org';
 		user: LayoutUser | null;
+		/**
+		 * Someone inside the org (Codex-4mxee.4.4): this is You, opened from
+		 * the avatar; the dock has no More tab, so its links live here.
+		 */
+		inside?: boolean;
 	}
 
-	let { open = $bindable(false), variant, user }: Props = $props();
+	let { open = $bindable(false), variant, user, inside = false }: Props = $props();
 
 	const studioAccess = useStudioAccess(() => ({ user, url: page.url }));
 	const showSupport = $derived(
@@ -125,7 +130,7 @@
 		motion="rise"
 		flush
 		closeButton={false}
-		aria-label="More options"
+		aria-label={inside ? m.frame_you() : 'More options'}
 		ontouchstart={handleTouchStart}
 		ontouchmove={handleTouchMove}
 		ontouchend={handleTouchEnd}

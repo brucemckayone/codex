@@ -628,8 +628,10 @@
       variant="org"
       onSearchClick={() => { searchOpen = true; }}
       onMoreClick={() => { moreOpen = true; }}
+      {inside}
+      user={data.user}
     />
-    <MobileBottomSheet bind:open={moreOpen} variant="org" user={data.user} />
+    <MobileBottomSheet bind:open={moreOpen} variant="org" user={data.user} {inside} />
     <CommandPaletteSearch scope="org" orgSlug={data.org.slug} bind:open={searchOpen} />
   {/if}
   <!-- The page's one floating banner where the dock isn't showing it (desktop,
