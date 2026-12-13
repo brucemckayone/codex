@@ -150,6 +150,11 @@ export const USER_SCOPED_LOCAL_KEYS = [
    * from the pre-fix key list.
    */
   'codex-recent-searches',
+  /**
+   * `collections/saved.ts` — THIS user's Saved (Codex-4mxee.3.2): a mirror
+   * of their `saved_items`, so a new user must never draw it.
+   */
+  'codex-saved',
 ] as const;
 
 /**

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { createSlugSchema, priceCentsSchema, uuidSchema } from '../primitives';
+import { createSearchQuerySchema } from '../shared/search-schema';
 import {
   buttonActionSchema,
   COLOUR_SCHEME_IDS,
@@ -113,12 +114,16 @@ export type RecordCompletionBody = z.infer<typeof recordCompletionBodySchema>;
  * `organizationId` is resolved web-side from the request host and passed here
  * (same as the sales-page reads). `featured` (accepted only as the literal
  * `'true'`, so no boolean-coercion ambiguity) narrows to the creator-featured
- * rail; `limit` caps the page size (1–50).
+ * rail; `limit` caps the page size (1–50). `q` (Codex-4mxee.3.5) finds
+ * portals by their title, a stage's name or a published practice's title,
+ * case-insensitively; a read carrying it skips the KV cache (an unbounded
+ * value, as a content search is).
  */
 export const listPublishedJourneysQuerySchema = z.object({
   organizationId: uuidSchema,
   featured: z.literal('true').optional(),
   limit: z.coerce.number().int().min(1).max(50).optional(),
+  q: createSearchQuerySchema(),
 });
 export type ListPublishedJourneysQuery = z.infer<
   typeof listPublishedJourneysQuerySchema
@@ -656,6 +661,9 @@ export type SetJourneyFeaturedBody = z.infer<
  * text), so its only editable field here is which content it points at.
  */
 
+/** At most this many characters in a stage's `about` (portal round P4). */
+export const STAGE_ABOUT_MAX_LENGTH = 320;
+
 /** One practice in the save body — a reference to an existing content row. */
 export const saveCurriculumPracticeSchema = z.object({
   contentId: uuidSchema,
@@ -672,6 +680,13 @@ export const saveCurriculumStageSchema = z.object({
   id: uuidSchema.nullable(),
   name: z.string().trim().min(1).max(255),
   gloss: z.string().trim().max(2000).nullable(),
+  // A stage's own words and picture (portal round P4, Codex-4mxee.3.4). Left
+  // out = keep what the stage has, so an editor that does not send them yet
+  // never clears them; `null` clears. `about` is "a little more" than the
+  // gloss: 320 characters (the round's limit). `mediaId` must be a media item
+  // of this org's members (the service checks it, as the course's media).
+  about: z.string().trim().max(STAGE_ABOUT_MAX_LENGTH).nullable().optional(),
+  mediaId: uuidSchema.nullable().optional(),
   practices: z
     .array(saveCurriculumPracticeSchema)
     .max(200)

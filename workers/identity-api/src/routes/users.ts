@@ -16,6 +16,7 @@ import { NotFoundError } from '@codex/service-errors';
 import type { HonoEnv } from '@codex/shared-types';
 import {
   deleteAccountSchema,
+  orgVisitParamsSchema,
   publicProfileParamsSchema,
   updateCreatorOnboardingSchema,
   updateNotificationPreferencesSchema,
@@ -346,6 +347,33 @@ app.patch(
       return await ctx.services.identity.updateCreatorOnboarding(
         ctx.user.id,
         ctx.input.body
+      );
+    },
+  })
+);
+
+/**
+ * POST /api/user/visits/:orgId
+ * Record the signed-in person's visit to an org's site (Codex-4mxee.3.1).
+ *
+ * Stores one row per person per org: `lastSeenAt` becomes now; `sinceAt`
+ * moves on to the previous `lastSeenAt` when that was six hours or more ago
+ * (a new visit), else stays (the same visit). Answers `{ sinceAt, lastSeenAt }`
+ * (ISO strings; `sinceAt` null when there is no previous visit to count from):
+ * the org's "New since you were last here" counts what arrived after `sinceAt`.
+ * 404 for an unknown or deleted org.
+ *
+ * Security: Authenticated user only; the row is the session's user's.
+ */
+app.post(
+  '/visits/:orgId',
+  procedure({
+    policy: { auth: 'required', rateLimit: 'api' },
+    input: { params: orgVisitParamsSchema },
+    handler: async (ctx) => {
+      return await ctx.services.identity.recordOrgVisit(
+        ctx.user.id,
+        ctx.input.params.orgId
       );
     },
   })

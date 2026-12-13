@@ -252,6 +252,50 @@ export function bumpOrgContentVersion(
 }
 
 /**
+ * Bump the org's portal (journey) version after a write that changes a portal
+ * card: every cached portal list of the org (`COLLECTION_ORG_JOURNEYS`) goes
+ * stale in one KV write. Moved here from content-api's routes
+ * (Codex-4mxee.3.4) so ecom-api's tier-access write, which changes a card's
+ * `includedInTierIds`, can call it too.
+ *
+ * Unlike {@link bumpOrgContentVersion} it touches neither the slug-keyed org
+ * caches nor the org content collection: a cover, page or tier-access write
+ * changes a portal, not content. A write that changes content as well (a
+ * curriculum save sets `courseOnly`) calls {@link bumpOrgContentVersion},
+ * which bumps the portals too.
+ *
+ * Fire-and-forget via `waitUntil`; never throws, a failure is logged through
+ * `obs` as a warning (it costs at most the portal TTL of staleness). Returns at
+ * once without an org id or `CACHE_KV`. Call after the DB write, also when it
+ * throws: a write can commit and still report failure (Codex-kk9nv.16).
+ */
+export function bumpOrgJourneysVersion(
+  env: Bindings,
+  executionCtx: { waitUntil: WaitUntilFn },
+  organizationId: string | null | undefined,
+  obs?: ObservabilityClient
+): void {
+  if (!organizationId || !env.CACHE_KV) return;
+  // Given `obs`: the cache logs a failed invalidation only through its own
+  // client, so the `.catch` below never sees one.
+  const cache = new VersionedCache({
+    kv: env.CACHE_KV,
+    waitUntil: (promise) => executionCtx.waitUntil(promise),
+    obs,
+  });
+  executionCtx.waitUntil(
+    cache
+      .invalidate(CacheType.COLLECTION_ORG_JOURNEYS(organizationId))
+      .catch((err: unknown) => {
+        obs?.warn('Portal cache invalidation failed', {
+          organizationId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      })
+  );
+}
+
+/**
  * Everything a role change busts: for each user, the membership entry the
  * policy reads and their library (management roles unlock team-only
  * content, Codex-c01do); and, once, the org's slug-keyed public caches. An

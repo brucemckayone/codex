@@ -22,11 +22,13 @@ interface ProcedureConfig {
 }
 
 const bumpOrgContentVersion = vi.hoisted(() => vi.fn());
+const bumpOrgJourneysVersion = vi.hoisted(() => vi.fn());
 vi.mock('@codex/worker-utils', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@codex/worker-utils')>();
   return {
     ...actual,
     bumpOrgContentVersion,
+    bumpOrgJourneysVersion,
     procedure: (config: ProcedureConfig) => {
       return async (c: {
         req: {
@@ -50,12 +52,6 @@ vi.mock('@codex/worker-utils', async (importOriginal) => {
       };
     },
   };
-});
-
-const bumpOrgJourneysVersion = vi.hoisted(() => vi.fn());
-vi.mock('../journeys-cache', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../journeys-cache')>();
-  return { ...actual, bumpOrgJourneysVersion };
 });
 
 // Below the mocks on purpose: biome's organizeImports never moves an import

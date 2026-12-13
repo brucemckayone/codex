@@ -25,6 +25,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   buildPublicContentCacheType,
+  buildPublicTopicsCacheType,
   getCachedPublicContent,
   shouldCachePublicContentQuery,
 } from '../public-cache';
@@ -203,6 +204,48 @@ describe('shouldCachePublicContentQuery', () => {
     expect(
       shouldCachePublicContentQuery({ orgId: 'org-1', creatorId: 'abc123' })
     ).toBe(false);
+  });
+
+  // Codex-4mxee.3.5: one value per person (their last visit). The slot type
+  // carries no publishedAfter, so a cached read would serve one person's
+  // "since" to every reader of the org's list.
+  it('bypasses cache when publishedAfter is present (one value per person)', () => {
+    expect(
+      shouldCachePublicContentQuery({
+        orgId: 'org-1',
+        publishedAfter: new Date('2026-12-01T09:00:00.000Z'),
+      })
+    ).toBe(false);
+  });
+});
+
+// Codex-4mxee.3.5: "a little of what is popular" is its own order, so its
+// own slot: sort is already in the key.
+describe('buildPublicContentCacheType · popular', () => {
+  it('a popular read never shares a slot with the newest read', () => {
+    expect(buildPublicContentCacheType({ sort: 'popular' })).not.toBe(
+      buildPublicContentCacheType({ sort: 'newest' })
+    );
+    expect(buildPublicContentCacheType({ sort: 'popular' })).toContain(
+      ':popular:'
+    );
+  });
+});
+
+// Codex-4mxee.3.5: the topics read takes a contentType, which selects other
+// topics and other counts, so each kind needs its own slot.
+describe('buildPublicTopicsCacheType', () => {
+  it('keeps the all-kinds slot as it was', () => {
+    expect(buildPublicTopicsCacheType()).toBe('public:topics:v3');
+    expect(buildPublicTopicsCacheType(undefined)).toBe('public:topics:v3');
+  });
+
+  it('gives each kind its own slot, none the all-kinds one', () => {
+    const slots = ['video', 'audio', 'written'].map((kind) =>
+      buildPublicTopicsCacheType(kind)
+    );
+    expect(new Set([...slots, buildPublicTopicsCacheType()]).size).toBe(4);
+    expect(slots[0]).toBe('public:topics:v3:type:video');
   });
 });
 

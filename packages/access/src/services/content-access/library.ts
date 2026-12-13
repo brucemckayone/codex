@@ -17,7 +17,9 @@ import {
 } from '@codex/constants';
 import { type DatabaseClient, toIso } from '@codex/database';
 import {
+  categories,
   content,
+  contentCategories,
   contentTierAccess,
   courseStages,
   courses,
@@ -36,6 +38,7 @@ import type { ObservabilityClient } from '@codex/observability';
 import type { ListUserLibraryInput } from '@codex/validation';
 import {
   and,
+  asc,
   desc,
   eq,
   gt,
@@ -89,6 +92,14 @@ export type UserLibraryItem = {
     durationSeconds: number;
     organizationId: string | null;
     organizationSlug: string | null;
+    /**
+     * The piece's topics (Codex-4mxee.3.5), as the public list's items carry
+     * them: the slugs of the live categories it is filed under in its own
+     * space (its org's, or a personal piece's creator's own), in topic order.
+     * For the library's topic filter and a topic's Carry on. Rows the
+     * browser stored before this field existed lack it; read it as `[]`.
+     */
+    categorySlugs?: string[];
   };
   /**
    * How the user has access:
@@ -137,6 +148,14 @@ export type UserLibraryItem = {
      * before this field existed lack it; read it as truthy or not.
      */
     practiceCompletedAt: string | null;
+    /**
+     * When this person removed the piece from Continue (`video_playback.
+     * dismissed_at`), or `null`; cleared by their next progress save
+     * (Codex-4mxee.3.3). Continue skips it; the `in_progress` filter still
+     * lists it, since it is still under way. Rows the browser stored before
+     * this field existed lack it; read it as truthy or not.
+     */
+    dismissedAt: string | null;
   } | null;
   /**
    * The portal(s) this practice sits inside, resolved through
@@ -392,6 +411,7 @@ export async function listUserLibrary(
     progressDurationSeconds: number | null;
     progressCompleted: boolean | null;
     progressUpdatedAt: Date | null;
+    progressDismissedAt: Date | null;
   }): UserLibraryItem['progress'] => {
     if (!row.progressUpdatedAt) return null;
     const pos = row.progressPositionSeconds ?? 0;
@@ -404,6 +424,7 @@ export async function listUserLibrary(
       updatedAt: toIso(row.progressUpdatedAt),
       // Set by `attachPracticeCompletions` once the page is final.
       practiceCompletedAt: null,
+      dismissedAt: toIso(row.progressDismissedAt),
     };
   };
 
@@ -530,6 +551,7 @@ export async function listUserLibrary(
         progressDurationSeconds: videoPlayback.durationSeconds,
         progressCompleted: videoPlayback.completed,
         progressUpdatedAt: videoPlayback.updatedAt,
+        progressDismissedAt: videoPlayback.dismissedAt,
       })
       .from(acquired)
       .innerJoin(content, eq(content.id, acquired.contentId))
@@ -669,6 +691,7 @@ export async function listUserLibrary(
         progressDurationSeconds: videoPlayback.durationSeconds,
         progressCompleted: videoPlayback.completed,
         progressUpdatedAt: videoPlayback.updatedAt,
+        progressDismissedAt: videoPlayback.dismissedAt,
       })
       .from(content)
       .leftJoin(mediaItems, eq(mediaItems.id, content.mediaItemId))
@@ -838,6 +861,7 @@ export async function listUserLibrary(
         progressDurationSeconds: videoPlayback.durationSeconds,
         progressCompleted: videoPlayback.completed,
         progressUpdatedAt: videoPlayback.updatedAt,
+        progressDismissedAt: videoPlayback.dismissedAt,
       })
       .from(content)
       .leftJoin(mediaItems, eq(mediaItems.id, content.mediaItemId))
@@ -1040,6 +1064,7 @@ export async function listUserLibrary(
         progressDurationSeconds: videoPlayback.durationSeconds,
         progressCompleted: videoPlayback.completed,
         progressUpdatedAt: videoPlayback.updatedAt,
+        progressDismissedAt: videoPlayback.dismissedAt,
       })
       .from(content)
       .leftJoin(mediaItems, eq(mediaItems.id, content.mediaItemId))
@@ -1227,12 +1252,55 @@ export async function listUserLibrary(
     }
   };
 
+  // ── Step 5d: Topics for the FINAL page (Codex-4mxee.3.5) ─────────
+  //
+  // Each piece's topic slugs, one `IN (page ids)` lookup, as provenance
+  // above. Filed in its own space only, the rule the studio files by: its
+  // org's categories, or a personal piece's creator's own personal ones (a
+  // piece moved to another space keeps old join rows that name nothing).
+  // Sets `categorySlugs` on each item's own `content` object, which
+  // provenance's `{ ...item }` copy shares, so the three run in parallel.
+  const attachTopicSlugs = async (
+    pageItems: UserLibraryItem[]
+  ): Promise<void> => {
+    if (pageItems.length === 0) return;
+
+    const rows = await db
+      .select({ contentId: contentCategories.contentId, slug: categories.slug })
+      .from(contentCategories)
+      .innerJoin(content, eq(content.id, contentCategories.contentId))
+      .innerJoin(categories, eq(categories.id, contentCategories.categoryId))
+      .where(
+        and(
+          inArray(
+            contentCategories.contentId,
+            pageItems.map((i) => i.content.id)
+          ),
+          // `sql`, not and()/or(): those answer `SQL | undefined`, and and()
+          // drops an undefined argument silently.
+          sql`(${isNull(categories.deletedAt)} and (${eq(categories.organizationId, content.organizationId)} or (${content.organizationId} is null and ${categories.organizationId} is null and ${categories.creatorId} = ${content.creatorId})))`
+        )
+      )
+      .orderBy(asc(categories.sortOrder), asc(categories.name));
+
+    const slugsById = new Map<string, string[]>();
+    for (const row of rows) {
+      const list = slugsById.get(row.contentId);
+      if (list) list.push(row.slug);
+      else slugsById.set(row.contentId, [row.slug]);
+    }
+    for (const { content: item } of pageItems) {
+      item.categorySlugs = slugsById.get(item.id) ?? [];
+    }
+  };
+
   const finishPage = async (
     pageItems: UserLibraryItem[]
   ): Promise<UserLibraryItem[]> => {
     const [items] = await Promise.all([
       attachJourneyProvenance(pageItems),
       attachPracticeCompletions(pageItems),
+      attachTopicSlugs(pageItems),
     ]);
     return items;
   };

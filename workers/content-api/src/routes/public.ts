@@ -14,12 +14,13 @@ import {
   publicContentQuerySchema,
 } from '@codex/content';
 import type { HonoEnv } from '@codex/shared-types';
-import { orgIdQuerySchema, z } from '@codex/validation';
+import { contentTypeEnum, orgIdQuerySchema, z } from '@codex/validation';
 import { cachedRead, PaginatedResult, procedure } from '@codex/worker-utils';
 import { Hono } from 'hono';
 import { resolveCategoryCoverUrl } from './category-cover-url';
 import { warnOnMissingCdnBase } from './cdn-base-slot';
 import {
+  buildPublicTopicsCacheType,
   getCachedPublicContent,
   shouldCachePublicContentQuery,
 } from './public-cache';
@@ -40,8 +41,12 @@ import { resolveR2PublicBases, toPublicItems } from './r2-public-urls';
 const PUBLIC_CATEGORIES_CACHE_TTL = 7200;
 
 // Lowercased: the id keys the topics cache, which org delete invalidates under
-// the lowercase DB id (see orgIdQuerySchema).
-const publicCategoriesQuerySchema = z.object({ orgId: orgIdQuerySchema });
+// the lowercase DB id (see orgIdQuerySchema). `contentType` (Codex-4mxee.3.5)
+// narrows the topics and their counts to one kind of piece.
+const publicCategoriesQuerySchema = z.object({
+  orgId: orgIdQuerySchema,
+  contentType: contentTypeEnum.optional(),
+});
 
 const app = new Hono<HonoEnv>();
 
@@ -167,7 +172,7 @@ app.get(
 );
 
 /**
- * GET /api/content/public/categories
+ * GET /api/content/public/categories?orgId=&contentType=
  * List an org's published topic categories for the landing "Browse by topic".
  *
  * Returns ORG-space categories that have ≥1 published content item, ordered by
@@ -201,10 +206,12 @@ app.get(
     policy: { auth: 'none', rateLimit: 'api', cache: 'public' },
     input: { query: publicCategoriesQuerySchema },
     handler: async (ctx) => {
-      const { orgId } = ctx.input.query;
+      const { orgId, contentType } = ctx.input.query;
 
       const fetchCategories = async () => {
-        const rows = await ctx.services.categories.listPublicForOrg(orgId);
+        const rows = await ctx.services.categories.listPublicForOrg(orgId, {
+          contentType,
+        });
         return rows.map((row) => ({
           id: row.id,
           name: row.name,
@@ -220,7 +227,7 @@ app.get(
       const categories = await cachedRead(
         ctx,
         CacheType.CATEGORIES(orgId),
-        'public:topics:v3',
+        buildPublicTopicsCacheType(contentType),
         fetchCategories,
         { ttl: PUBLIC_CATEGORIES_CACHE_TTL }
       );

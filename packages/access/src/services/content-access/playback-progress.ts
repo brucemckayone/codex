@@ -8,7 +8,7 @@ import { VIDEO_PROGRESS } from '@codex/constants';
 import type { DatabaseClient } from '@codex/database';
 import { content, videoPlayback } from '@codex/database/schema';
 import type { ObservabilityClient } from '@codex/observability';
-import { ForbiddenError } from '@codex/service-errors';
+import { ForbiddenError, NotFoundError } from '@codex/service-errors';
 import type {
   GetPlaybackProgressInput,
   SavePlaybackProgressInput,
@@ -132,6 +132,8 @@ export async function savePlaybackProgress(
           positionSeconds: sql`GREATEST(${videoPlayback.positionSeconds}, ${input.positionSeconds})`,
           durationSeconds: input.durationSeconds,
           completed: sql`${videoPlayback.completed} OR ${isCompleted || input.completed}`,
+          // Playing it again brings it back to Continue (Codex-4mxee.3.3).
+          dismissedAt: null,
           updatedAt: new Date(),
         },
       }),
@@ -154,6 +156,46 @@ export async function savePlaybackProgress(
     contentId: input.contentId,
     completed: isCompleted,
   });
+}
+
+/**
+ * Remove a piece from the person's Continue (Codex-4mxee.3.3): stamp
+ * `dismissed_at` on THEIR progress row, scoped by their user id, so the
+ * removal holds on every device until the next progress save clears it.
+ *
+ * `updatedAt` is written back as itself: the column's `$onUpdate` would
+ * otherwise stamp now, and a removal would read as the latest play. No access
+ * check: it only hides the person's own row, and a member whose access ended
+ * may still tidy their Continue.
+ *
+ * @throws {NotFoundError} The person has no progress on this piece, so it was
+ *   never in their Continue.
+ */
+export async function dismissFromContinue(
+  deps: { db: DatabaseClient },
+  userId: string,
+  contentId: string
+): Promise<void> {
+  const rows = await deps.db
+    .update(videoPlayback)
+    .set({
+      dismissedAt: new Date(),
+      updatedAt: sql`${videoPlayback.updatedAt}`,
+    })
+    .where(
+      and(
+        eq(videoPlayback.userId, userId),
+        eq(videoPlayback.contentId, contentId)
+      )
+    )
+    // Bare `.returning()`: the `DatabaseClient` union does not expose the
+    // projected overload (see `setJourneyFeatured`); the ROW COUNT is what
+    // this guard needs, and a bare returning still carries it.
+    .returning();
+
+  if (rows.length === 0) {
+    throw new NotFoundError('No progress on this content', { contentId });
+  }
 }
 
 /**

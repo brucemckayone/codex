@@ -15,6 +15,7 @@ import {
   verifyMediaPreviewToken,
   verifyOrgFilmToken,
 } from '@codex/access';
+import { invalidateUserLibrary } from '@codex/cache';
 import { CACHE_PRESETS } from '@codex/constants';
 import {
   combineSubjects,
@@ -33,6 +34,7 @@ import {
   createIdParamsSchema,
   hlsProxyQuerySchema,
   hlsVariantParamsSchema,
+  listSavedItemsSchema,
   listUserLibrarySchema,
   orgFilmParamsSchema,
   orgFilmVariantParamsSchema,
@@ -927,6 +929,42 @@ app.post(
 );
 
 /**
+ * POST /api/access/content/:id/progress/dismiss
+ *
+ * Remove a piece from the signed-in person's Continue, on every device, until
+ * their next progress save for it (Codex-4mxee.3.3, D1 decision 3). Only their
+ * own row: the service scopes by `ctx.user.id`. 404 when they have no progress
+ * on it. Bumps their library version so another device's library store, whose
+ * Continue reads the row's `dismissedAt`, refetches.
+ */
+app.post(
+  '/content/:id/progress/dismiss',
+  procedure({
+    policy: {
+      auth: 'required',
+      rateLimit: 'api',
+    },
+    input: {
+      params: createIdParamsSchema(),
+    },
+    successStatus: 204,
+    handler: async (ctx): Promise<null> => {
+      await ctx.services.access.dismissFromContinue(
+        ctx.user.id,
+        ctx.input.params.id
+      );
+      invalidateUserLibrary({
+        kv: ctx.env.CACHE_KV,
+        waitUntil: ctx.executionCtx.waitUntil.bind(ctx.executionCtx),
+        userId: ctx.user.id,
+        logger: ctx.obs,
+      });
+      return null;
+    },
+  })
+);
+
+/**
  * GET /api/access/content/:id/progress
  *
  * Get playback progress for video content.
@@ -987,6 +1025,93 @@ app.get(
     },
     handler: async (ctx) => {
       const result = await ctx.services.access.listUserLibrary(
+        ctx.user.id,
+        ctx.input.query
+      );
+      return new PaginatedResult(result.items, result.pagination);
+    },
+  })
+);
+
+// ── Saved, with the account (Codex-4mxee.3.2, D1 decision 3) ────────────
+// The signed-in person's own rows only: the service scopes by `ctx.user.id`.
+// A save or a removal that changed something bumps their library version, so
+// another device's Saved store refetches.
+
+/**
+ * PUT /api/access/user/saved/:id
+ *
+ * Save a piece. 204; saving one already saved changes nothing. A piece the
+ * person may not see (a draft, deleted, in a deleted org, or no such id) is
+ * the same 404, so a save reveals nothing.
+ */
+app.put(
+  '/user/saved/:id',
+  procedure({
+    policy: { auth: 'required', rateLimit: 'api' },
+    input: { params: createIdParamsSchema() },
+    successStatus: 204,
+    handler: async (ctx): Promise<null> => {
+      const changed = await ctx.services.access.saveItem(
+        ctx.user.id,
+        ctx.input.params.id
+      );
+      if (changed) {
+        invalidateUserLibrary({
+          kv: ctx.env.CACHE_KV,
+          waitUntil: ctx.executionCtx.waitUntil.bind(ctx.executionCtx),
+          userId: ctx.user.id,
+          logger: ctx.obs,
+        });
+      }
+      return null;
+    },
+  })
+);
+
+/**
+ * DELETE /api/access/user/saved/:id
+ *
+ * Remove a piece from Saved (soft delete). 204, also when it was not saved.
+ */
+app.delete(
+  '/user/saved/:id',
+  procedure({
+    policy: { auth: 'required', rateLimit: 'api' },
+    input: { params: createIdParamsSchema() },
+    successStatus: 204,
+    handler: async (ctx): Promise<null> => {
+      const changed = await ctx.services.access.unsaveItem(
+        ctx.user.id,
+        ctx.input.params.id
+      );
+      if (changed) {
+        invalidateUserLibrary({
+          kv: ctx.env.CACHE_KV,
+          waitUntil: ctx.executionCtx.waitUntil.bind(ctx.executionCtx),
+          userId: ctx.user.id,
+          logger: ctx.obs,
+        });
+      }
+      return null;
+    },
+  })
+);
+
+/**
+ * GET /api/access/user/saved
+ *
+ * The person's Saved, newest first: only pieces they may still see (one
+ * unpublished, deleted or in a deleted org since is left out, and saved
+ * again if it comes back). `?organizationId=` keeps one org's pieces.
+ */
+app.get(
+  '/user/saved',
+  procedure({
+    policy: { auth: 'required', rateLimit: 'api' },
+    input: { query: listSavedItemsSchema },
+    handler: async (ctx) => {
+      const result = await ctx.services.access.listSavedItems(
         ctx.user.id,
         ctx.input.query
       );

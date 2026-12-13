@@ -682,6 +682,18 @@ export interface JourneyStage {
   id: string;
   name: string;
   gloss: string | null;
+  /**
+   * The stage's "a little more" (`course_stages.about`, at most 320
+   * characters), or null (Codex-4mxee.3.4). OPTIONAL-additive: an older
+   * worker omits it.
+   */
+  about?: string | null;
+  /**
+   * The stage's picture: its media item's still (`thumbnailKey`) as a CDN
+   * URL, or null with no media, a deleted one or no CDN base. Never a raw
+   * key. OPTIONAL-additive, as {@link about}.
+   */
+  imageUrl?: string | null;
   sortOrder: number;
   practices: JourneyPractice[];
 }
@@ -880,6 +892,10 @@ export interface JourneyStageView {
   id: string;
   name: string;
   gloss: string | null;
+  /** As {@link JourneyStage.about}. OPTIONAL-additive. */
+  about?: string | null;
+  /** As {@link JourneyStage.imageUrl}. OPTIONAL-additive. */
+  imageUrl?: string | null;
   sortOrder: number;
   practices: JourneyPracticeView[];
 }
@@ -1081,6 +1097,16 @@ export interface EditorStageView {
   id: string;
   name: string;
   gloss: string | null;
+  /** As {@link JourneyStage.about}. OPTIONAL-additive. */
+  about?: string | null;
+  /**
+   * The stage's media item (`course_stages.media_id`), for the picker, or
+   * null. Kept when the item is deleted, as the course's own media refs are.
+   * OPTIONAL-additive.
+   */
+  mediaId?: string | null;
+  /** As {@link JourneyStage.imageUrl}. OPTIONAL-additive. */
+  imageUrl?: string | null;
   sortOrder: number;
   practices: EditorPracticeView[];
 }
@@ -1137,6 +1163,42 @@ export interface JourneyCardView {
    * card MUST render its typographic fallback on null (Codex-eqh0z).
    */
   coverImageUrl: string | null;
+  /**
+   * The membership tiers that include this portal (`course_tier_access`),
+   * by tier `sortOrder`; `[]` when none does (Codex-4mxee.3.4). Public, as a
+   * piece's `includedInTierIds` is: what a thing costs, never whether it is
+   * open to you. A deleted tier is left out.
+   *
+   * OPTIONAL-additive: an older worker omits it.
+   */
+  includedInTierIds?: string[];
+  /**
+   * The portal's topics, worked out from its practices (D1 decision 6): the
+   * slugs of the org's non-deleted categories that its PUBLISHED practices
+   * carry (the practices {@link practiceCount} counts), in the org's topic
+   * order. Nothing is stored. OPTIONAL-additive.
+   */
+  categorySlugs?: string[];
+}
+
+/**
+ * The practice an enrolled person does next in a portal (Codex-4mxee.3.4):
+ * the first PUBLISHED practice, in course order (stage, then practice), that
+ * they have not completed. The same curriculum the card's counts read, so a
+ * "next" is always one of the practices counted.
+ */
+export interface JourneyNextPractice {
+  contentId: string;
+  /** Null for an unslugged piece; link by `contentId` then. */
+  slug: string | null;
+  title: string;
+  contentType: PracticeContentType;
+  /** Length of its media, or null (written, or never probed). */
+  durationSeconds: number | null;
+  stageId: string;
+  stageName: string;
+  /** 1-based position of its stage among the portal's stages ("Stage II"). */
+  stageNumber: number;
 }
 
 /**
@@ -1264,6 +1326,12 @@ export interface EnrolledJourneyCard extends JourneyCardView {
   lastActivityAt: string | null;
   /** Stamped when the enrollment is complete (drives the `completed` status). */
   completedAt: string | null;
+  /**
+   * What this person does next here, or null when every published practice
+   * is done or there are none (Codex-4mxee.3.4). OPTIONAL-additive: an older
+   * worker omits it.
+   */
+  nextPractice?: JourneyNextPractice | null;
 }
 
 /** Public sales/landing page envelope (SSR shell+stream). No `canView` on the shell. */

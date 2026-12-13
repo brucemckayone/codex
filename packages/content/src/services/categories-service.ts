@@ -233,11 +233,15 @@ export class CategoriesService extends BaseService {
    * (listPublic): published, not deleted, live org, not course-only, not
    * closed. Always ≥ 1, and equal to the total a topic tap lists.
    *
+   * `opts.contentType` (Codex-4mxee.3.5) narrows both to one kind of piece:
+   * the topics with ≥1 such piece, each counting only those.
+   *
    * @param organizationId - Owning organization
    * @returns Live, non-empty org categories (no pagination envelope)
    */
   async listPublicForOrg(
-    organizationId: string
+    organizationId: string,
+    opts: { contentType?: string } = {}
   ): Promise<Array<Category & { contentCount: number }>> {
     try {
       // One grouped read: every membership row of a published, non-deleted
@@ -281,7 +285,10 @@ export class CategoriesService extends BaseService {
             eq(content.status, CONTENT_STATUS.PUBLISHED),
             isNull(content.deletedAt),
             eq(content.courseOnly, false),
-            notClosedToNewViewers()
+            notClosedToNewViewers(),
+            opts.contentType
+              ? eq(content.contentType, opts.contentType)
+              : undefined
           )
         )
         .groupBy(categories.id)

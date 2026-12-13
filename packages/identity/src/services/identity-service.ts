@@ -25,6 +25,7 @@ import {
   organizationMemberships,
   organizationOwnershipOffers,
   organizations,
+  orgVisits,
   sessions,
   users,
 } from '@codex/database/schema';
@@ -36,11 +37,12 @@ import {
 import {
   BaseService,
   BusinessLogicError,
+  NotFoundError,
   type ServiceConfig,
 } from '@codex/service-errors';
 import type { PublicCreatorProfile, UserProfile } from '@codex/shared-types';
 import type { UpdateCreatorOnboardingInput } from '@codex/validation';
-import { and, eq, inArray, ne, type SQL } from 'drizzle-orm';
+import { and, eq, inArray, ne, type SQL, sql } from 'drizzle-orm';
 
 import {
   AccountHasContentError,
@@ -73,6 +75,26 @@ export interface IdentityServiceConfig extends ServiceConfig {
 }
 
 type Tx = Parameters<Parameters<DatabaseClient['transaction']>[0]>[0];
+
+/**
+ * How long a person must be away from an org's site for their next visit to
+ * be a new one (D1 decision 2, 9 December 2026): six hours, so a lunch break
+ * does not wipe "New since you were last here" and the next morning does.
+ * Inclusive: away exactly six hours is a new visit.
+ */
+export const ORG_VISIT_NEW_AFTER_MS = 6 * 60 * 60 * 1000;
+
+/** What `recordOrgVisit` answers. */
+export interface OrgVisit {
+  /**
+   * Where "New since you were last here" starts: the end of the person's
+   * previous visit, or null when they have no previous visit to count from
+   * (a first visit, or never yet six hours away since it).
+   */
+  sinceAt: Date | null;
+  /** This visit: now. */
+  lastSeenAt: Date;
+}
 
 /**
  * A user row as the profile API returns it, from `getProfile`,
@@ -1357,6 +1379,63 @@ export class IdentityService extends BaseService {
       };
     } catch (error) {
       throw this.handleError(error, 'IdentityService.updateCreatorOnboarding');
+    }
+  }
+
+  /**
+   * Record the person's visit to an org's site, and answer where its "New
+   * since you were last here" starts (Codex-4mxee.3.1, D1 decisions 1-2).
+   *
+   * One atomic upsert on the person's own `org_visits` row, so two tabs at
+   * once cannot double-count:
+   * - no row (a first visit): `lastSeenAt` = now, `sinceAt` = null;
+   * - `ORG_VISIT_NEW_AFTER_MS` (six hours) or more since `lastSeenAt`: a new
+   *   visit, so `sinceAt` moves on to that `lastSeenAt`;
+   * - less: the same visit, so `sinceAt` stays as it was;
+   * and `lastSeenAt` becomes now (never earlier than it was).
+   *
+   * @param now - The visit's time, a parameter so the boundary is testable.
+   * @throws {NotFoundError} The org does not exist or is deleted.
+   */
+  async recordOrgVisit(
+    userId: string,
+    organizationId: string,
+    now: Date = new Date()
+  ): Promise<OrgVisit> {
+    try {
+      const org = await this.db.query.organizations.findFirst({
+        where: and(
+          eq(organizations.id, organizationId),
+          whereNotDeleted(organizations)
+        ),
+        columns: { id: true },
+      });
+      if (!org) {
+        throw new NotFoundError('Organization not found', { organizationId });
+      }
+
+      const at = now.toISOString();
+      const awayBefore = new Date(
+        now.getTime() - ORG_VISIT_NEW_AFTER_MS
+      ).toISOString();
+
+      // Each right-hand side reads the row as it was before this update, so
+      // `sinceAt` compares against the PREVIOUS visit's `lastSeenAt`.
+      const [row] = await this.db
+        .insert(orgVisits)
+        .values({ userId, organizationId, lastSeenAt: now })
+        .onConflictDoUpdate({
+          target: [orgVisits.userId, orgVisits.organizationId],
+          set: {
+            sinceAt: sql`CASE WHEN ${orgVisits.lastSeenAt} <= ${awayBefore}::timestamptz THEN ${orgVisits.lastSeenAt} ELSE ${orgVisits.sinceAt} END`,
+            lastSeenAt: sql`GREATEST(${orgVisits.lastSeenAt}, ${at}::timestamptz)`,
+          },
+        })
+        .returning();
+
+      return { sinceAt: row.sinceAt, lastSeenAt: row.lastSeenAt };
+    } catch (error) {
+      throw this.handleError(error, 'IdentityService.recordOrgVisit');
     }
   }
 

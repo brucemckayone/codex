@@ -16,6 +16,7 @@ import type {
   MediaPreviewResponse,
   OrgFilmStreamResponse,
   PlaybackProgressResponse,
+  SavedItemsPage,
   StreamingUrlResponse,
   UpdatePlaybackProgressResponse,
   UserLibraryResponse,
@@ -1534,6 +1535,17 @@ export function createServerApi(
         ),
 
       /**
+       * Remove a piece from the person's Continue on every device, until they
+       * next play it (Codex-4mxee.3.3). 404 when they have no progress on it.
+       */
+      dismissFromContinue: (contentId: string) =>
+        request<null>(
+          'access',
+          `/api/access/content/${contentId}/progress/dismiss`,
+          { method: 'POST' }
+        ),
+
+      /**
        * Get user library (purchased + free content)
        *
        * Query parameters (standard pagination):
@@ -1547,6 +1559,28 @@ export function createServerApi(
           'access',
           `/api/access/user/library${params ? `?${params}` : ''}`
         ),
+
+      /**
+       * The person's Saved, newest first, only what they may still see
+       * (Codex-4mxee.3.2). `page`, `limit`, `organizationId`.
+       */
+      getSavedItems: (params?: URLSearchParams) =>
+        request<SavedItemsPage>(
+          'access',
+          `/api/access/user/saved${params ? `?${params}` : ''}`
+        ),
+
+      /** Save a piece (204). 404 for a piece the person may not see. */
+      saveItem: (contentId: string) =>
+        request<null>('access', `/api/access/user/saved/${contentId}`, {
+          method: 'PUT',
+        }),
+
+      /** Remove a piece from Saved (204, also when it was not saved). */
+      unsaveItem: (contentId: string) =>
+        request<null>('access', `/api/access/user/saved/${contentId}`, {
+          method: 'DELETE',
+        }),
 
       // ── Course journeys (Codex-2pryk Round-D) ─────────────────────────────
       // Journey reads/writes hit content-api (ServiceName 'access' → port 4001,

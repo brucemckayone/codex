@@ -26,6 +26,7 @@ import {
   loadLibraryFromServer,
 } from './library';
 import { queryClient } from './query-client';
+import { loadSavedFromServer } from './saved';
 import {
   loadSubscriptionFromServer,
   subscriptionCollection,
@@ -135,7 +136,9 @@ export function hydrateIfNeeded<T>(
 /**
  * Invalidate and refetch a collection.
  *
- * For 'library': fetches fresh data from server and reconciles localStorage.
+ * For 'library': fetches fresh data from server and reconciles localStorage,
+ * the library's and the Saved store's: a save or removal bumps the same
+ * library version (Codex-4mxee.3.2).
  * For 'subscription': reconciles every tracked org subscription entry.
  * For content: invalidates the org-scoped QueryClient query.
  */
@@ -143,7 +146,7 @@ export async function invalidateCollection(
   target: CollectionTarget
 ): Promise<void> {
   if (target === 'library') {
-    await loadLibraryFromServer();
+    await Promise.all([loadLibraryFromServer(), loadSavedFromServer()]);
     return;
   }
   if (target === 'subscription') {

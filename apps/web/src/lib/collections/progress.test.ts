@@ -15,6 +15,7 @@ import {
   markPracticeComplete,
   mergeServerProgress,
   progressCollection,
+  removeFromContinue,
   syncProgressToServer,
   updateLocalProgress,
 } from './progress';
@@ -62,8 +63,14 @@ vi.mock('$app/environment', () => ({
   version: 'test',
 }));
 
+// Hoisted so the removal tests can read the order of the two server writes.
+const { savePlaybackProgress, dismissFromContinue } = vi.hoisted(() => ({
+  savePlaybackProgress: vi.fn(async (_input: { contentId: string }) => ({})),
+  dismissFromContinue: vi.fn(async (_contentId: string) => null),
+}));
 vi.mock('$lib/remote/library.remote', () => ({
-  savePlaybackProgress: vi.fn(async () => ({})),
+  savePlaybackProgress,
+  dismissFromContinue,
   getPlaybackProgress: vi.fn(async () => ({
     positionSeconds: 0,
     durationSeconds: 0,
@@ -84,8 +91,11 @@ vi.mock('$lib/remote/journeys.remote', () => ({
 
 // The library store is its own collection; here only the call into it is
 // checked (library.test.ts covers what it writes).
-const { markPracticeDone } = vi.hoisted(() => ({ markPracticeDone: vi.fn() }));
-vi.mock('./library', () => ({ markPracticeDone }));
+const { markPracticeDone, markDismissed } = vi.hoisted(() => ({
+  markPracticeDone: vi.fn(),
+  markDismissed: vi.fn(),
+}));
+vi.mock('./library', () => ({ markPracticeDone, markDismissed }));
 
 describe('collections/progress', () => {
   describe('progressCollection', () => {
@@ -264,6 +274,61 @@ describe('collections/progress', () => {
       const row = getProgress(ID);
       expect(row?.positionSeconds).toBe(42);
       expect(row?.practiceCompletedAt).toBe('2026-07-01T00:00:00.000Z');
+    });
+  });
+
+  // ── Removed from Continue (Codex-4mxee.3.3) ────────────────────────────────
+  describe('removeFromContinue', () => {
+    const ID = 'aaaaaaaa-0000-4000-8000-000000000002';
+    beforeEach(() => {
+      clearAllProgress();
+      savePlaybackProgress.mockClear();
+      dismissFromContinue.mockClear();
+      markDismissed.mockClear();
+    });
+
+    it("stamps this device's row and the library's, at once", () => {
+      updateLocalProgress(ID, 120, 600);
+      removeFromContinue(ID);
+
+      const row = getProgress(ID);
+      expect(row?.dismissedAt).toEqual(expect.any(String));
+      // The play itself is untouched: still under way, at 120 s.
+      expect(row?.positionSeconds).toBe(120);
+      expect(markDismissed).toHaveBeenCalledWith(ID, row?.dismissedAt);
+    });
+
+    it('sends a play not yet sent BEFORE the removal, so it cannot undo it', async () => {
+      updateLocalProgress(ID, 120, 600); // unsynced
+      removeFromContinue(ID);
+
+      await vi.waitFor(() => expect(dismissFromContinue).toHaveBeenCalled());
+      expect(dismissFromContinue).toHaveBeenCalledWith(ID);
+      expect(savePlaybackProgress).toHaveBeenCalledWith(
+        expect.objectContaining({ contentId: ID, positionSeconds: 120 })
+      );
+      const saveOrder = savePlaybackProgress.mock.invocationCallOrder[0];
+      const dismissOrder = dismissFromContinue.mock.invocationCallOrder[0];
+      expect(saveOrder).toBeLessThan(dismissOrder ?? 0);
+    });
+
+    it('holds a mark for a piece played only elsewhere, without queueing a save', async () => {
+      removeFromContinue(ID);
+
+      const row = getProgress(ID);
+      expect(row?.dismissedAt).toEqual(expect.any(String));
+      // Already synced: there is no play here to send, only the mark.
+      expect(row?.syncedAt).toEqual(expect.any(String));
+      await vi.waitFor(() => expect(dismissFromContinue).toHaveBeenCalled());
+      expect(savePlaybackProgress).not.toHaveBeenCalled();
+    });
+
+    it('a play on this device clears the mark, as the next save does on the server', () => {
+      updateLocalProgress(ID, 120, 600);
+      removeFromContinue(ID);
+      updateLocalProgress(ID, 130, 600);
+
+      expect(getProgress(ID)?.dismissedAt).toBeNull();
     });
   });
 });

@@ -9,7 +9,8 @@
  * CONTRACT (identical in shape to `public-cache.ts`): the `id` arg of
  * `cache.get` is ALWAYS `CacheType.COLLECTION_ORG_JOURNEYS(orgId)`, so every
  * read variant for an org shares ONE version key and a single
- * `bumpOrgJourneysVersion` stales them all in one atomic KV write. The `type`
+ * `bumpOrgJourneysVersion` (`@codex/worker-utils`) stales them all in one
+ * atomic KV write. The `type`
  * arg carries the per-variant differentiator. Getting this backwards is the bug
  * `public-cache.ts` documents: putting the variant in `id` fragments the version
  * namespace, and the write-side invalidate then never reaches the reader.
@@ -24,9 +25,7 @@
  * bump helper invalidates it too.
  */
 
-import { CacheType, VersionedCache } from '@codex/cache';
-import type { ObservabilityClient } from '@codex/observability';
-import type { HonoEnv } from '@codex/shared-types';
+import { CacheType, type VersionedCache } from '@codex/cache';
 import { cdnBaseSlot } from './cdn-base-slot';
 
 /**
@@ -70,6 +69,14 @@ const PUBLIC_JOURNEYS_CACHE_TTL = 7200;
  */
 
 /**
+ * The shape of a cached `JourneyCardView`. The slot holds the cards as the
+ * service built them, so a field added to the card must move this on, or a
+ * slot written before the deploy serves cards without it for the whole TTL.
+ * v2: `includedInTierIds` and `categorySlugs` (Codex-4mxee.3.4).
+ */
+const PUBLISHED_JOURNEYS_SHAPE_VERSION = 'v2';
+
+/**
  * Builds the per-variant cache `type` suffix for the portal discovery list.
  *
  * `featured` and `limit` both select a strict subset, so each distinct pair must
@@ -89,9 +96,9 @@ export function buildPublishedJourneysCacheType(
   query: { featured?: boolean | null; limit?: number | null },
   cdnBase: string | undefined
 ): string {
-  return `journeys:published:${query.featured ? 'featured' : 'all'}:${
-    query.limit ?? 'default'
-  }:${cdnBaseSlot(cdnBase)}`;
+  return `journeys:published:${PUBLISHED_JOURNEYS_SHAPE_VERSION}:${
+    query.featured ? 'featured' : 'all'
+  }:${query.limit ?? 'default'}:${cdnBaseSlot(cdnBase)}`;
 }
 
 /**
@@ -143,49 +150,5 @@ export async function getCachedPublishedCourses<T>(
     `journeys:courses:published:${cdnBaseSlot(cdnBase)}`,
     () => fetcher(cdnBase),
     { ttl: opts.ttl ?? PUBLIC_JOURNEYS_CACHE_TTL }
-  );
-}
-
-/**
- * Bump the org's portal version in KV after a write that changes a portal card.
- * Fire-and-forget via `waitUntil` — mirrors `bumpOrgContentVersion` in
- * `content-invalidation.ts`, including its swallow-and-warn posture: a failed invalidation
- * costs at most `PUBLIC_JOURNEYS_CACHE_TTL` of staleness and must never fail the
- * write that already succeeded.
- *
- * Unlike `bumpOrgContentVersion` this does NOT touch the slug-keyed org caches
- * (public info / stats / creators) or the org content collection. For a cover
- * or page write that is right: a portal is a course plus a page, neither is
- * content, and invalidating them would throw away a 4-hour branding cache on
- * every cover upload for no gain. A CURRICULUM save is different: it sets
- * `courseOnly` on the practices it links, and the creators list and public
- * content reads exclude course-only practices (Codex-ot6vj, Codex-039vo), so
- * it does change them. That save needs the content fan-out too (Codex-u3vil).
- *
- * Call after the DB write, also when it throws: a write can commit and still
- * report failure (Codex-kk9nv.16). Never before it (@codex/cache rules).
- */
-export function bumpOrgJourneysVersion(
-  env: HonoEnv['Bindings'],
-  executionCtx: ExecutionContext,
-  organizationId: string | null | undefined,
-  obs?: ObservabilityClient
-): void {
-  if (!organizationId || !env.CACHE_KV) return;
-  // Given `obs`: the cache logs a failed invalidation only through its own
-  // client, so the `.catch` below never sees one.
-  const cache = new VersionedCache({
-    kv: env.CACHE_KV,
-    waitUntil: (promise) => executionCtx.waitUntil(promise),
-    obs,
-  });
-  executionCtx.waitUntil(
-    cache
-      .invalidate(CacheType.COLLECTION_ORG_JOURNEYS(organizationId))
-      .catch((err: unknown) => {
-        obs?.warn('Portal cache invalidation failed', {
-          error: err instanceof Error ? err.message : String(err),
-        });
-      })
   );
 }

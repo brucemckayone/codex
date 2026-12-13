@@ -22,15 +22,18 @@
  */
 
 import type { KVNamespace } from '@cloudflare/workers-types';
-import { courseEnrollments } from '@codex/database/schema';
+import { courseEnrollments, videoPlayback } from '@codex/database/schema';
 import { ObservabilityClient } from '@codex/observability';
 import type { PurchaseService } from '@codex/purchase';
 import {
   BaseService as _BaseService,
   ForbiddenError,
+  NotFoundError,
   type ServiceConfig,
 } from '@codex/service-errors';
 import type { SavePlaybackProgressInput } from '@codex/validation';
+import type { SQL } from 'drizzle-orm';
+import { PgDialect } from 'drizzle-orm/pg-core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccessRevocation, type Revocation } from '../access-revocation';
 import { ContentAccessService } from '../ContentAccessService';
@@ -262,6 +265,20 @@ describe('ContentAccessService.savePlaybackProgress — access gate', () => {
     logged.mockRestore();
   });
 
+  it('clears a removal from Continue: playing it again brings it back (Codex-4mxee.3.3)', async () => {
+    stub.mocks.content.findFirst.mockResolvedValue(subscribersContent);
+    stub.mocks.subscriptions.findFirst.mockResolvedValue(activeSub);
+
+    const { service } = buildService(stub);
+    await service.savePlaybackProgress(userId, progressInput);
+
+    expect(stub.insertSpy.onConflictDoUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        set: expect.objectContaining({ dismissedAt: null }),
+      })
+    );
+  });
+
   it('still fails a save whose progress write fails', async () => {
     stub.mocks.content.findFirst.mockResolvedValue(subscribersContent);
     stub.mocks.subscriptions.findFirst.mockResolvedValue(activeSub);
@@ -456,5 +473,59 @@ describe('ContentAccessService.savePlaybackProgress — access gate', () => {
 
       expect(stub.insert).not.toHaveBeenCalled();
     });
+  });
+});
+
+// ─── Removed from Continue (Codex-4mxee.3.3) ──────────────────────────
+
+describe('ContentAccessService.dismissFromContinue', () => {
+  /** `.update(table).set(values).where(cond).returning(cols)` → `rows`. */
+  function stubDismiss(rows: Array<{ id: string }>) {
+    const stub = createStubDb();
+    const returning = vi.fn(async () => rows);
+    const where = vi.fn((_cond: SQL) => ({ returning }));
+    const set = vi.fn((_values: Record<string, unknown>) => ({ where }));
+    stub.update = vi.fn(() => ({ set }));
+    const { service } = buildService(stub);
+    return { stub, service, set, where };
+  }
+
+  it("stamps the removal on the person's own row, keeping updatedAt as last played", async () => {
+    const { stub, service, set, where } = stubDismiss([{ id: 'row_1' }]);
+
+    await expect(
+      service.dismissFromContinue(userId, contentId)
+    ).resolves.toBeUndefined();
+
+    expect(stub.update).toHaveBeenCalledWith(videoPlayback);
+    const values = set.mock.calls[0]?.[0];
+    expect(values?.dismissedAt).toBeInstanceOf(Date);
+    // Written back as itself, never now: a removal is not a play.
+    const kept = new PgDialect().sqlToQuery(values?.updatedAt as SQL);
+    expect(kept.sql).toBe('"video_playback"."updated_at"');
+
+    // Scoped to THIS person's row of THIS piece.
+    const scope = new PgDialect().sqlToQuery(where.mock.calls[0]?.[0] as SQL);
+    expect(scope.sql).toBe(
+      '("video_playback"."user_id" = $1 and "video_playback"."content_id" = $2)'
+    );
+    expect(scope.params).toEqual([userId, contentId]);
+  });
+
+  it('is a NotFoundError when the person has no progress on the piece', async () => {
+    const { service } = stubDismiss([]);
+
+    await expect(
+      service.dismissFromContinue(userId, contentId)
+    ).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it('asks no access question: it only hides the person their own row', async () => {
+    const { stub, service } = stubDismiss([{ id: 'row_1' }]);
+
+    await service.dismissFromContinue(userId, contentId);
+
+    expect(stub.mocks.content.findFirst).not.toHaveBeenCalled();
+    expect(stub.insert).not.toHaveBeenCalled();
   });
 });

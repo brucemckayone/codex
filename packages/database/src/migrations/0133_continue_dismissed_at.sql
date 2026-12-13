@@ -1,0 +1,1 @@
+ALTER TABLE "video_playback" ADD COLUMN "dismissed_at" timestamp with time zone;

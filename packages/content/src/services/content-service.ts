@@ -96,6 +96,7 @@ import {
   asc,
   desc,
   eq,
+  gt,
   ilike,
   inArray,
   isNotNull,
@@ -3458,7 +3459,8 @@ export class ContentService extends BaseService {
    * Features:
    * - Optional contentType filter
    * - Optional text search on title/description
-   * - Sorting: newest, oldest, title
+   * - Sorting: newest, oldest, title, popular (most viewed)
+   * - Optional publishedAfter (strictly after)
    * - Pagination with offset/limit
    * - Includes media item and creator relations
    *
@@ -3476,6 +3478,8 @@ export class ContentService extends BaseService {
     creatorId?: string;
     featured?: boolean;
     category?: string;
+    /** Only pieces published strictly after this (Codex-4mxee.3.5). */
+    publishedAfter?: Date;
   }): Promise<PaginatedListResponse<PublicContentRow>> {
     // A topic is an org's, so only an org-scoped read can filter by one. The
     // public route refuses this already (publicContentQuerySchema); this is the
@@ -3545,6 +3549,13 @@ export class ContentService extends BaseService {
         whereConditions.push(eq(content.featured, params.featured));
       }
 
+      // Optional "published since" filter (Codex-4mxee.3.5): New since's See
+      // all, past the first 50. Strictly after, so the instant a person last
+      // saw is not shown again; a row with no publishedAt never matches.
+      if (params.publishedAfter) {
+        whereConditions.push(gt(content.publishedAt, params.publishedAfter));
+      }
+
       // Optional category (topic) filter: the studio list's semi-join
       // (`filedIn`), so the relational `findMany` below keeps its relations.
       // The org's own topics only (the guard above refuses a category with no
@@ -3576,12 +3587,18 @@ export class ContentService extends BaseService {
       // Determine sort order — use publishedAt for public listings (not createdAt).
       // Force NULLS LAST so any published rows with a missing publishedAt (legacy
       // or malformed data) don't dominate the head of the public catalogue.
-      const orderByClause =
+      //
+      // `popular` (Codex-4mxee.3.5) is most viewed first (`view_count`), then
+      // newest, so pieces with equal views keep the catalogue's own order.
+      const newestFirst = sql`${content.publishedAt} DESC NULLS LAST`;
+      const orderByClauses =
         params.sort === 'oldest'
-          ? sql`${content.publishedAt} ASC NULLS LAST`
+          ? [sql`${content.publishedAt} ASC NULLS LAST`]
           : params.sort === 'title'
-            ? asc(content.title)
-            : sql`${content.publishedAt} DESC NULLS LAST`;
+            ? [asc(content.title)]
+            : params.sort === 'popular'
+              ? [desc(content.viewCount), newestFirst]
+              : [newestFirst];
 
       const where = and(...whereConditions);
       const result = await paginatedQuery({
@@ -3592,7 +3609,7 @@ export class ContentService extends BaseService {
             where,
             limit,
             offset,
-            orderBy: [orderByClause],
+            orderBy: orderByClauses,
             // No sales count: see CATALOGUE_CONTENT_COLUMNS.
             columns: CATALOGUE_CONTENT_COLUMNS,
             with: {

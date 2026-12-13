@@ -11,7 +11,7 @@
  */
 
 import { VIDEO_PROGRESS } from '@codex/constants';
-import { listUserLibrarySchema } from '@codex/validation';
+import { listSavedItemsSchema, listUserLibrarySchema } from '@codex/validation';
 import { z } from 'zod';
 import { command, getRequestEvent, query } from '$app/server';
 import { logger } from '$lib/observability';
@@ -92,6 +92,59 @@ export const getUserLibrary = query(libraryQuerySchema, async (params) => {
   return api.access.getUserLibrary(
     searchParams.toString() ? searchParams : undefined
   );
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Saved (Codex-4mxee.3.2): the person's Saved, with the account
+// ─────────────────────────────────────────────────────────────────────────────
+
+const savedQuerySchema = z
+  .object({
+    page: z.number().int().positive().optional(),
+    limit: z.number().int().positive().max(100).optional(),
+    organizationId: listSavedItemsSchema.shape.organizationId,
+  })
+  .optional();
+
+/**
+ * The person's Saved, newest first: only pieces they may still see. A guest
+ * has none (no throw), as `getUserLibrary`. Read by the Saved store
+ * (`$lib/collections/saved.ts`), which pages through it.
+ */
+export const getSavedItems = query(savedQuerySchema, async (params) => {
+  const { platform, cookies, locals } = getRequestEvent();
+  if (!locals.user) {
+    return {
+      items: [],
+      pagination: {
+        page: 1,
+        limit: params?.limit ?? 20,
+        total: 0,
+        totalPages: 0,
+      },
+    };
+  }
+
+  const api = createServerApi(platform, cookies);
+  const searchParams = new URLSearchParams();
+  for (const [key, value] of Object.entries(params ?? {})) {
+    if (value !== undefined) searchParams.set(key, String(value));
+  }
+  return api.access.getSavedItems(
+    searchParams.toString() ? searchParams : undefined
+  );
+});
+
+/** Save a piece to the person's Saved. 404 for a piece they may not see. */
+export const saveItem = command(z.string().uuid(), async (contentId) => {
+  const { platform, cookies } = getRequestEvent();
+  return createServerApi(platform, cookies).access.saveItem(contentId);
+});
+
+/** Remove a piece from the person's Saved. */
+export const unsaveItem = command(z.string().uuid(), async (contentId) => {
+  const { platform, cookies } = getRequestEvent();
+  return createServerApi(platform, cookies).access.unsaveItem(contentId);
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -275,6 +328,20 @@ export const savePlaybackProgress = command(
       durationSeconds: data.durationSeconds,
       completed,
     });
+  }
+);
+
+/**
+ * Remove a piece from the person's Continue on every device, until they next
+ * play it (Codex-4mxee.3.3). The browser's `removeFromContinue` (progress
+ * store) calls it after writing both stores, so the rail is already updated.
+ */
+export const dismissFromContinue = command(
+  z.string().uuid(),
+  async (contentId) => {
+    const { platform, cookies } = getRequestEvent();
+    const api = createServerApi(platform, cookies);
+    return api.access.dismissFromContinue(contentId);
   }
 );
 

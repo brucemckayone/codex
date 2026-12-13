@@ -71,7 +71,8 @@ export const CONTINUE_WATCHING_LIMIT = 12;
 /**
  * The in-progress predicate shared with `ContinueWatching.svelte`: content the
  * user has started (`positionSeconds > 0`) but not finished: short of the
- * `completed` flag, and not a practice marked done (Codex-bvctn).
+ * `completed` flag, and not a practice marked done (Codex-bvctn), and not
+ * removed from Continue since its last play (Codex-4mxee.3.3).
  * Acts as a type guard so callers get `progress` narrowed to non-null.
  */
 export function isInProgress(item: LibraryItem): item is InProgressLibraryItem {
@@ -80,7 +81,8 @@ export function isInProgress(item: LibraryItem): item is InProgressLibraryItem {
     progress != null &&
     progress.positionSeconds > 0 &&
     !progress.completed &&
-    !progress.practiceCompletedAt
+    !progress.practiceCompletedAt &&
+    !progress.dismissedAt
   );
 }
 
@@ -153,4 +155,31 @@ export function withoutDonePractices(
       .map((row) => row.contentId)
   );
   return items.filter((item) => !done.has(item.id));
+}
+
+/**
+ * Drop the resume items this device's progress store removed from Continue
+ * after their last play (Codex-4mxee.3.3). The removal writes the store at once
+ * and the server a beat later, so a rail the server selected in between would
+ * still offer the piece. A later play brings it back: here the play clears the
+ * store's mark; on another device the served row's `updatedAt` is then later
+ * than the mark. Takes the store's rows structurally, as above.
+ */
+export function withoutDismissed(
+  items: readonly ContinueWatchingItem[],
+  localProgress: readonly {
+    contentId: string;
+    dismissedAt?: string | null;
+  }[]
+): ContinueWatchingItem[] {
+  const dismissedAt = new Map<string, number>();
+  for (const row of localProgress) {
+    if (row.dismissedAt) {
+      dismissedAt.set(row.contentId, Date.parse(row.dismissedAt));
+    }
+  }
+  return items.filter((item) => {
+    const at = dismissedAt.get(item.id);
+    return at === undefined || Date.parse(item.progress.updatedAt) > at;
+  });
 }

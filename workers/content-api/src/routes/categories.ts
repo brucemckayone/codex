@@ -38,6 +38,7 @@ import {
   z,
 } from '@codex/validation';
 import {
+  bumpOrgJourneysVersion,
   checkOrganizationMembership,
   multipartProcedure,
   PaginatedResult,
@@ -271,6 +272,13 @@ app.post(
       );
       await ctx.services.categories.reorder(ctx.input.body.orderedIds, space);
       invalidateCategories(ctx.env, ctx.executionCtx, space, ctx.obs);
+      // A portal card lists its topics in this order (Codex-4mxee.3.4).
+      bumpOrgJourneysVersion(
+        ctx.env,
+        ctx.executionCtx,
+        space.organizationId,
+        ctx.obs
+      );
       return null;
     },
   })
@@ -325,6 +333,14 @@ app.patch(
         });
       }
       invalidateCategories(ctx.env, ctx.executionCtx, space, ctx.obs);
+      // `sortOrder` may have moved: a portal card lists its topics in that
+      // order (Codex-4mxee.3.4).
+      bumpOrgJourneysVersion(
+        ctx.env,
+        ctx.executionCtx,
+        space.organizationId,
+        ctx.obs
+      );
       return category;
     },
   })
@@ -364,6 +380,14 @@ app.delete(
         space
       );
       invalidateCategories(ctx.env, ctx.executionCtx, space, ctx.obs);
+      // A deleted topic leaves every portal card that listed it
+      // (Codex-4mxee.3.4).
+      bumpOrgJourneysVersion(
+        ctx.env,
+        ctx.executionCtx,
+        space.organizationId,
+        ctx.obs
+      );
       await images.deleteDroppedStill({
         imageType: 'category_cover',
         entityType: 'category',

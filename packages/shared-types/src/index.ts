@@ -82,6 +82,7 @@ export type {
   JourneyEnrollment,
   JourneyFilmsAttached,
   JourneyListItem,
+  JourneyNextPractice,
   JourneyPageRecord,
   JourneyPractice,
   JourneyPracticeView,

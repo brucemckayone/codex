@@ -88,6 +88,7 @@ const inProgress = {
   percentComplete: 20,
   updatedAt: '2026-10-21T10:00:00.000Z',
   practiceCompletedAt: null,
+  dismissedAt: null,
 };
 
 let component: ReturnType<typeof mount> | null = null;

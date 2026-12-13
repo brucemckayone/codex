@@ -16,8 +16,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   journeyInsightsQuerySchema,
+  listPublishedJourneysQuerySchema,
   orgJourneyRevenueQuerySchema,
   pageSectionSchema,
+  STAGE_ABOUT_MAX_LENGTH,
+  saveCurriculumStageSchema,
   saveJourneyPageBodySchema,
   sectionDesignSchema,
 } from '../journeys';
@@ -622,5 +625,78 @@ describe("sectionDesignSchema · the page's Type (03 X73)", () => {
     expect(
       sectionDesignSchema.parse({ style: 'clean', facets: { type: 'studio' } })
     ).toEqual({ style: 'clean', facets: {} });
+  });
+});
+
+// Codex-4mxee.3.4: a stage's own words and picture (portal round P4).
+describe('saveCurriculumStageSchema · about and mediaId', () => {
+  const MEDIA_ID = '4d000000-0000-4000-8000-000000000001';
+  const base = { id: null, name: 'The descent', gloss: null, practices: [] };
+
+  it('leaves both out when the editor does not send them (keep what the stage has)', () => {
+    const parsed = saveCurriculumStageSchema.parse(base);
+    expect('about' in parsed).toBe(false);
+    expect('mediaId' in parsed).toBe(false);
+  });
+
+  it('takes an about of at most 320 characters, trimmed, and a media id', () => {
+    const parsed = saveCurriculumStageSchema.parse({
+      ...base,
+      about: `  ${'a'.repeat(STAGE_ABOUT_MAX_LENGTH)}  `,
+      mediaId: MEDIA_ID,
+    });
+    expect(STAGE_ABOUT_MAX_LENGTH).toBe(320);
+    expect(parsed.about).toHaveLength(320);
+    expect(parsed.mediaId).toBe(MEDIA_ID);
+  });
+
+  it('takes null for both, to clear them', () => {
+    const parsed = saveCurriculumStageSchema.parse({
+      ...base,
+      about: null,
+      mediaId: null,
+    });
+    expect(parsed.about).toBeNull();
+    expect(parsed.mediaId).toBeNull();
+  });
+
+  it('refuses an about past 320 characters and a media id that is not a uuid', () => {
+    expect(
+      saveCurriculumStageSchema.safeParse({
+        ...base,
+        about: 'a'.repeat(STAGE_ABOUT_MAX_LENGTH + 1),
+      }).success
+    ).toBe(false);
+    expect(
+      saveCurriculumStageSchema.safeParse({ ...base, mediaId: 'media-1' })
+        .success
+    ).toBe(false);
+  });
+});
+
+// Codex-4mxee.3.5: portals found by search.
+describe('listPublishedJourneysQuerySchema · q', () => {
+  it('takes a q, trimmed', () => {
+    expect(
+      listPublishedJourneysQuerySchema.parse({
+        organizationId: ORG_ID,
+        q: '  the descent ',
+      }).q
+    ).toBe('the descent');
+  });
+
+  it('leaves q out when not sent', () => {
+    expect(
+      listPublishedJourneysQuerySchema.parse({ organizationId: ORG_ID }).q
+    ).toBe(undefined);
+  });
+
+  it('refuses a q past the search limit', () => {
+    expect(
+      listPublishedJourneysQuerySchema.safeParse({
+        organizationId: ORG_ID,
+        q: 'a'.repeat(256),
+      }).success
+    ).toBe(false);
   });
 });

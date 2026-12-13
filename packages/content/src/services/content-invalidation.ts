@@ -370,7 +370,8 @@ export interface InvalidatePlanSubscriberLibrariesArgs {
 /**
  * A tier's films or courses changed (the checklist, a delete's "move", a
  * create's copy). Bumps the org's content catalogue version (the public list
- * carries each item's `includedInTierIds`) and its public counts (topics,
+ * carries each item's `includedInTierIds`), its portals version (a portal
+ * card carries its own, Codex-4mxee.3.4) and its public counts (topics,
  * stats, creators), then the library of every user
  * whose subscription to one of `tierIds` grants access now — the same
  * statuses and period test as the decision. Above `maxFanout` the per-user
@@ -395,6 +396,15 @@ export async function invalidatePlanSubscriberLibraries(
     waitUntil,
     CacheType.COLLECTION_ORG_CONTENT(organizationId),
     { reason, organizationId, key: 'org:content' },
+    logger
+  );
+  // A portal card names the tiers that include it, and a course tick (or a
+  // deleted tier) changes that list (Codex-4mxee.3.4).
+  bumpWithLogger(
+    cache,
+    waitUntil,
+    CacheType.COLLECTION_ORG_JOURNEYS(organizationId),
+    { reason, organizationId, key: 'org:journeys' },
     logger
   );
   // Ticks decide which items are CLOSED, and the public counts leave closed
