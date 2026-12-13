@@ -37960,3 +37960,51 @@ export const studio_content_row_unpublish = () => `Unpublish`
  */
 /* @__NO_SIDE_EFFECTS__ */
 export const studio_content_row_delete = () => `Delete…`
+
+
+/**
+ * @param {{ org: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_page_title = (params) => `For you · ${params.org}`
+
+
+/**
+ * @param {{ name: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_welcome_back = (params) => `Welcome back, ${params.name}.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_welcome = () => `Welcome back.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_half_yours = () => `For me`
+
+
+/**
+ * @param {{ org: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_half_org = (params) => `From ${params.org}`
+
+
+/**
+ * @param {{ org: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_half_org_line = (params) => `What ${params.org} picked, and the rest of the library.`

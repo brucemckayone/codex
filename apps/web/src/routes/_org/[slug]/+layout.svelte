@@ -69,8 +69,10 @@
   // so the shader-backed page rules below apply there as on a live page.
   const isKitGallery = $derived(page.url.pathname.startsWith('/studio/page-kit'));
   // Landing page needs mix-blend-mode to reach the shader canvas,
-  // which requires dropping view-transition-name (it creates isolation)
-  const isLanding = $derived(page.url.pathname === '/');
+  // which requires dropping view-transition-name (it creates isolation).
+  // Someone inside gets For you at `/` instead (Codex-4mxee.5.1), a page of
+  // the frame like Browse: it keeps the frame's page ground and transition.
+  const isLanding = $derived(page.url.pathname === '/' && !data.inside);
 
   // /about, /terms and /privacy exist ONLY in the (platform) route group. This
   // layout renders on a TENANT host, where hooks.ts rewrites a relative

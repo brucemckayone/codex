@@ -29,7 +29,8 @@ type Rgb = [number, number, number];
 const here = dirname(fileURLToPath(import.meta.url));
 const read = (path: string) => readFileSync(join(here, path), 'utf8');
 const ORG_BRAND = read('org-brand.css');
-const LANDING = read('../../../routes/_org/[slug]/(space)/+page.svelte');
+// Today's landing: `(space)/+page.svelte` picks it for a visitor (Codex-4mxee.5.1).
+const LANDING = read('../../../routes/_org/[slug]/(space)/OrgLanding.svelte');
 
 const lin = (c: number) =>
   c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;

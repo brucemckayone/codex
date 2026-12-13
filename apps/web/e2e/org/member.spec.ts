@@ -753,3 +753,77 @@ test.describe
       await expect(page.getByRole('dialog', { name: 'You' })).toBeVisible();
     });
   });
+
+/**
+ * For you (Org Home epic 5, Codex-4mxee.5). The org's address picks its page
+ * from who you are (decision 3): someone inside lands on For you; anyone else
+ * keeps today's landing until the Front (epic 12).
+ */
+test.describe
+  .serial('For you at the org’s address (Codex-4mxee.5.1)', () => {
+    test.use({ viewport: { width: 1440, height: 900 } });
+
+    test('a member lands on For you: theirs first, then the org’s', async ({
+      page,
+      baseURL,
+      createOrgMember,
+    }) => {
+      const stamp = Date.now();
+      const orgName = `For You Org ${stamp}`;
+      const member = await createOrgMember({
+        email: `foryou-member-${stamp}@test.com`,
+        password: 'Test123!@#',
+        orgRole: 'member',
+        orgName,
+        orgSlug: `for-you-org-${stamp}`,
+      });
+      await signIn(page.context(), member.cookie);
+      await page.goto(orgUrl(baseURL ?? '', member.organization.slug, '/'));
+
+      const welcome = page.getByRole('heading', {
+        level: 1,
+        name: /^Welcome back/,
+      });
+      const org = page.getByRole('heading', {
+        level: 2,
+        name: `From ${orgName}`,
+      });
+      await expect(welcome).toBeVisible();
+      await expect(org).toBeVisible();
+      await expect(page).toHaveTitle(`For you · ${orgName}`);
+      // The welcome comes before the org's half, in the page's own order.
+      const [welcomeTop, orgTop] = await Promise.all(
+        [welcome, org].map((l) =>
+          l.evaluate((el) => el.getBoundingClientRect().top)
+        )
+      );
+      expect(welcomeTop).toBeLessThan(orgTop);
+      // Not the landing: no hero.
+      await expect(page.locator('[data-hero-root]')).toHaveCount(0);
+      // The sidebar's For you is the page you are on.
+      await expect(
+        insideSidebar(page).getByRole('link', { name: 'For you' })
+      ).toHaveAttribute('aria-current', 'page');
+    });
+
+    test('a visitor keeps today’s landing, and no For you', async ({
+      page,
+      baseURL,
+      createOrgMember,
+    }) => {
+      const stamp = Date.now();
+      const owner = await createOrgMember({
+        email: `foryou-owner-${stamp}@test.com`,
+        password: 'Test123!@#',
+        orgRole: 'owner',
+        orgName: `Visitor Home ${stamp}`,
+        orgSlug: `visitor-home-${stamp}`,
+      });
+      await page.goto(orgUrl(baseURL ?? '', owner.organization.slug, '/'));
+
+      await expect(page.locator('[data-hero-root]')).toBeVisible();
+      await expect(
+        page.getByRole('heading', { level: 1, name: /^Welcome back/ })
+      ).toHaveCount(0);
+    });
+  });
