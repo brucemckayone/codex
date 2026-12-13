@@ -71,6 +71,14 @@
   </div>
   <!-- The topic's top: what a way in grows into (Codex-4mxee.6.3). -->
   <div class="tm__in" data-topic-top={topic.slug}>
+    <!-- The band (prototype H, kit/topic.css `.tt-mast`, T2's "deep panel"):
+         the cover's own colours, blurred and darkened, under ONE uniform
+         veil over the whole panel, so every word sits on the same ground. -->
+    <div class="tm__band" aria-hidden="true">
+      {#if cover}
+        <img class="tm__band-img" src={getThumbnailUrl(cover, 'sm')} alt="" decoding="async" />
+      {/if}
+    </div>
     <div class="tm__words">
       <p class="tm__kicker">{m.topic_kicker({ org: orgName })}</p>
       <h1 class="tm__name" data-len={size} tabindex="-1">{topic.name}</h1>
@@ -144,25 +152,33 @@
 </header>
 
 <style>
-  /* The band: as wide as the page's whole room. Its ground (the wash under
-     one veil) runs past its foot and fades out there, under the page that
-     follows; the words above it are never faded. */
+  /* The page's top: the cover's colours washed across the page's whole room
+     behind ONE panel (prototype H, kit/topic.css T2 "combo": "full width
+     wash with the deep panel"). The panel is the band and the cover: the
+     words on a band of the cover's own colour, the cover filling its side,
+     and the one next thing in the band. */
   .tm {
+    /* The brand's own deep colours, by role (H's --hp-* technique): the
+       band's ground without a cover, its veil, and the inks on it. */
+    --_deep: oklch(from var(--color-brand-primary) 0.24 calc(c * 0.6) h);
+    --_on: oklch(from var(--color-brand-primary) 0.97 0.012 h);
+    --_on-quiet: oklch(from var(--color-brand-primary) 0.85 0.03 h);
+
     position: relative;
     isolation: isolate;
-    padding: var(--space-10) var(--space-8) var(--space-8);
+    padding: var(--space-8) var(--space-8) var(--space-4);
   }
 
   .tm__ground {
-    --_fade: linear-gradient(to bottom, black 60%, transparent);
+    --_fade: linear-gradient(to bottom, black 55%, transparent);
 
     position: absolute;
-    inset: 0 0 calc(-1 * var(--space-24));
+    inset: 0 0 calc(-1 * var(--space-20));
     z-index: -1;
     overflow: clip;
     background: color-mix(
       in oklab,
-      var(--color-brand-primary) calc(var(--opacity-20) * 100%),
+      var(--color-brand-primary) calc(var(--opacity-10) * 100%),
       var(--color-background)
     );
     -webkit-mask-image: var(--_fade);
@@ -185,53 +201,92 @@
     transform: scale(1.6);
   }
 
-  /* … under ONE uniform veil of the page's ground, over the whole band. */
+  /* … under ONE uniform veil of the page's ground, over the whole wash:
+     quiet, so the panel keeps its edge on it. */
   .tm[data-covered] .tm__ground::after {
     content: '';
     position: absolute;
     inset: 0;
     background: color-mix(
       in oklab,
-      var(--color-background) calc(var(--opacity-70) * 100%),
+      var(--color-background) calc(var(--opacity-80) * 100%),
       transparent
     );
   }
 
+  /* THE PANEL: on a phone the cover above the band; from 768 the band
+     beside the cover, five parts to six. */
   .tm__in {
+    position: relative;
+    isolation: isolate;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-6);
     max-inline-size: var(--container-max);
     margin-inline: auto;
+    overflow: clip;
+    border-radius: var(--radius-lg);
+    background: var(--_deep);
+    box-shadow: var(--shadow-lg);
+    color: var(--_on);
   }
 
-  @media (--breakpoint-lg) {
+  @media (--breakpoint-md) {
     .tm__in {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 32rem);
-      align-items: center;
-      gap: var(--space-10);
+      grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+      align-items: stretch;
     }
+  }
+
+  .tm__band {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    overflow: clip;
+  }
+
+  .tm__band-img {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    max-inline-size: none;
+    object-fit: cover;
+    filter: blur(var(--blur-2xl)) saturate(1.3) brightness(0.45);
+    transform: scale(1.5);
+  }
+
+  .tm__band::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: color-mix(in oklab, var(--_deep) calc(var(--opacity-50) * 100%), transparent);
   }
 
   .tm__words {
     display: grid;
-    gap: var(--space-3);
+    align-content: center;
+    gap: var(--space-2);
     min-inline-size: 0;
-    align-content: start;
+    padding: var(--space-6) var(--space-5) var(--space-5);
+  }
+
+  @media (--breakpoint-md) {
+    .tm__words {
+      padding: var(--space-8);
+    }
   }
 
   .tm__kicker {
     margin: 0;
     font-size: var(--text-sm);
-    font-weight: var(--font-semibold);
-    color: var(--color-text-secondary);
+    color: var(--_on-quiet);
   }
 
   .tm__name {
     margin: 0;
-    color: var(--color-heading);
+    color: inherit;
     font-family: var(--font-heading);
-    font-size: var(--text-4xl);
+    font-size: var(--text-3xl);
     line-height: var(--leading-tight);
     overflow-wrap: anywhere;
     text-wrap: balance;
@@ -241,20 +296,38 @@
     outline: none;
   }
 
-  .tm__name[data-len='short'] {
-    font-size: var(--text-5xl);
-  }
-
   .tm__name[data-len='long'] {
-    font-size: var(--text-3xl);
+    font-size: var(--text-2xl);
   }
 
-  /* Short words over a picture, never a block of text. */
+  @media (--breakpoint-md) {
+    .tm__name {
+      font-size: var(--text-4xl);
+    }
+
+    /* A short name at display size (prototype H): the scale's 5xl is
+       smaller than its 4xl, so it is not the step up it reads as. */
+    .tm__name[data-len='short'] {
+      font-size: var(--text-display);
+      line-height: var(--leading-display);
+    }
+
+    .tm__name[data-len='long'] {
+      font-size: var(--text-3xl);
+    }
+  }
+
+  /* Short words, never a block of text. */
   .tm__desc {
     margin: 0;
-    max-inline-size: 44ch;
-    font-size: var(--text-lg);
+    max-inline-size: 46ch;
     text-wrap: pretty;
+  }
+
+  @media (--breakpoint-md) {
+    .tm__desc {
+      font-size: var(--text-lg);
+    }
   }
 
   @media (--below-md) {
@@ -282,34 +355,41 @@
     padding: 0;
     border: 0;
     background: none;
-    color: var(--color-link);
+    color: inherit;
     font: inherit;
     font-weight: var(--font-semibold);
+    text-decoration: underline;
     cursor: pointer;
   }
 
   .tm__facts {
     margin: 0;
-    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+    color: var(--_on-quiet);
   }
 
+  /* The one next thing, in a box of its own in the band. */
   .tm__next {
     display: grid;
     gap: var(--space-2);
-    margin-block-start: var(--space-2);
+    margin-block-start: var(--space-3);
+    padding: var(--space-3);
+    border: var(--border-width) var(--border-style) color-mix(in oklab, var(--_on) 16%, transparent);
+    border-radius: var(--radius-md);
+    background: color-mix(in oklab, var(--_on) 9%, transparent);
   }
 
   .tm__label {
     margin: 0;
-    font-size: var(--text-xs);
-    font-weight: var(--font-semibold);
-    text-transform: uppercase;
-    letter-spacing: var(--tracking-wide);
-    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+    font-weight: var(--font-medium);
+    text-transform: var(--text-transform-label, none);
+    color: var(--_on-quiet);
   }
 
   .tm__line {
     margin: 0;
+    font-size: var(--text-sm);
   }
 
   .tm__row {
@@ -320,6 +400,7 @@
   }
 
   .tm__piece {
+    flex: 1 1 14rem;
     display: flex;
     align-items: center;
     gap: var(--space-3);
@@ -331,11 +412,11 @@
   .tm__piece img,
   .tm__blank {
     flex: none;
-    inline-size: var(--space-20);
-    aspect-ratio: 16 / 9;
-    border-radius: var(--radius-md);
+    inline-size: var(--space-14);
+    block-size: var(--space-14);
+    border-radius: var(--radius-sm);
     object-fit: cover;
-    background: var(--color-surface-secondary);
+    background: color-mix(in oklab, var(--_on) 12%, transparent);
   }
 
   .tm__piece-words {
@@ -343,17 +424,23 @@
     min-inline-size: 0;
   }
 
+  .tm__piece-words b {
+    font-weight: var(--font-semibold);
+    line-height: var(--leading-snug);
+  }
+
   .tm__piece-words span {
     font-size: var(--text-sm);
-    color: var(--color-text-secondary);
+    color: var(--_on-quiet);
   }
 
   .tm__go {
+    flex: none;
     display: inline-flex;
     align-items: center;
-    min-block-size: var(--space-11);
-    padding-inline: var(--space-5);
-    border-radius: var(--radius-full);
+    min-block-size: var(--space-10);
+    padding-inline: var(--space-4);
+    border-radius: var(--radius-md);
     background: var(--color-interactive);
     color: var(--color-text-on-brand);
     font-weight: var(--font-semibold);
@@ -368,30 +455,45 @@
     outline-offset: var(--space-0-5);
   }
 
+  /* The cover fills its side of the panel; on a phone it leads. */
   .tm__pic {
+    position: relative;
+    order: -1;
     margin: 0;
-    overflow: clip;
+    min-block-size: 0;
     aspect-ratio: 16 / 10;
-    border-radius: var(--radius-xl);
-    background: color-mix(
-      in oklab,
-      var(--color-brand-primary) calc(var(--opacity-30) * 100%),
-      var(--color-surface)
-    );
+    background: color-mix(in oklab, var(--_on) 8%, transparent);
+  }
+
+  @media (--breakpoint-md) {
+    .tm__pic {
+      order: 0;
+      aspect-ratio: auto;
+    }
+
+    /* The panel's least height: the cover at 4:3 beside short words. */
+    .tm__pic::before {
+      content: '';
+      display: block;
+      aspect-ratio: 4 / 3;
+    }
   }
 
   .tm__pic img {
+    position: absolute;
+    inset: 0;
     inline-size: 100%;
     block-size: 100%;
     object-fit: cover;
   }
 
   .tm__mark {
+    position: absolute;
+    inset: 0;
     display: grid;
     place-items: center;
-    block-size: 100%;
     font-family: var(--font-heading);
     font-size: var(--text-5xl);
-    color: var(--color-text-secondary);
+    color: color-mix(in oklab, var(--_on) 40%, transparent);
   }
 </style>

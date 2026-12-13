@@ -27,9 +27,13 @@
      * row is one size. Left out, each kind keeps its own.
      */
     shape?: '16:9' | '1:1';
+    /** The featured card, the row's whole width (a topic's one pick). */
+    featured?: boolean;
+    /** A row: the picture beside the words (a topic's list on a phone). */
+    row?: boolean;
   }
 
-  const { piece, access, orgSlug, sizes, shape }: Props = $props();
+  const { piece, access, orgSlug, sizes, shape, featured = false, row = false }: Props = $props();
 
   /** One card size per row: each kind keeps its own shape. */
   const SHAPE: Record<PieceType, '16:9' | '1:1'> = {
@@ -40,9 +44,10 @@
 </script>
 
 <ContentCard
-  variant="grid"
+  variant={featured ? 'featured' : 'grid'}
   shape={shape ?? SHAPE[piece.contentType]}
   {sizes}
+  layout={row ? 'row' : 'default'}
   chrome="transparent"
   id={piece.id}
   title={piece.title}

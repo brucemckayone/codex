@@ -11,7 +11,7 @@
     New in it     the newest not shown above (a topic of more than eight);
     Who makes it  a tap narrows Everything to their work, in place;
     Everything    every piece in it, by kind, with Browse's filters;
-    Other topics  For you's topic tiles, to move across.
+    Other topics  the other topics as tall picture plates, to move across.
 
   On a desktop the action bar holds its jumps (the topic, Portals, Makers,
   Everything), the part you are in marked, and "Search <topic>".
@@ -24,19 +24,20 @@
   import { page } from '$app/state';
   import { tick } from 'svelte';
   import Carousel from '$lib/components/carousel/Carousel.svelte';
-  import ForYouTopics from '$lib/components/for-you/ForYouTopics.svelte';
-  import JourneyCard from '$lib/components/journeys/JourneyCard.svelte';
   import { claimBarTools } from '$lib/components/layout/ActionBar/bar-tools.svelte';
+  import LockIcon from '$lib/components/ui/Icon/LockIcon.svelte';
   import type { PieceType } from '$lib/kinds/filters';
   import type { TopicPageData } from '$lib/server/topic-page';
   import { MAKER_CAP, type Maker, mixOf, partsOf, type TopicPart } from '$lib/topics/page';
   import { applyFilterPatch } from '$lib/utils/filter-url';
+  import { formatPrice } from '$lib/utils/format';
   import { cappedSizes, getThumbnailUrl } from '$lib/utils/image';
   import { buildCreatorsUrl, buildJourneyUrl } from '$lib/utils/subdomain';
   import * as m from '$paraglide/messages';
   import PieceCard from '../kinds/PieceCard.svelte';
   import TopicEverything from './TopicEverything.svelte';
   import TopicMast from './TopicMast.svelte';
+  import TopicPlates from './TopicPlates.svelte';
 
   interface Props {
     data: TopicPageData;
@@ -164,8 +165,9 @@
     n === 1 ? m.topic_practices_one() : m.topic_practices_other({ count: String(n) });
   const portalHref = (portal: { slug: string; pageId: string }) =>
     buildJourneyUrl(page.url, { slug: portal.slug, id: portal.pageId }, { surface: 'sales' });
-  const CARD = 'calc(var(--space-48) + var(--space-16))';
-  const rowSizes = cappedSizes(82, '16rem');
+  /** A rail shares the width four ways (62% of a phone): prototype H's `--n: 4`. */
+  const CARD = 'var(--tpg-four)';
+  const rowSizes = cappedSizes(62, '18rem');
 </script>
 
 {#snippet face(maker: Maker, big: boolean)}
@@ -194,8 +196,37 @@
       <section class="tpg-part" id={partId('portals')} data-part="portals" aria-labelledby="{partId('portals')}-h">
         <h2 class="tpg-h" id="{partId('portals')}-h">{m.topic_go_deeper()}</h2>
         <div class="tpg-portals" data-more={parts.portals.rest.length ? '' : undefined}>
+          <!-- The portal paired with it, wide (prototype H, kit/topic.js
+               `portalsHtml`): its cover beside its words, and its way in. -->
           <div class="tpg-lead">
-            <JourneyCard journey={lead} href={portalHref(lead)} />
+            <a class="tpg-lead__pic" href={portalHref(lead)} tabindex="-1" aria-hidden="true">
+              {#if lead.coverImageUrl}
+                <img
+                  src={getThumbnailUrl(lead.coverImageUrl, 'lg')}
+                  srcset="{getThumbnailUrl(lead.coverImageUrl, 'md')} 640w, {getThumbnailUrl(lead.coverImageUrl, 'lg')} 1280w"
+                  sizes="(min-width: 48rem) 40rem, 100vw"
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                />
+              {:else}
+                <span class="tpg-lead__mark">{initialOf(lead.title)}</span>
+              {/if}
+            </a>
+            <div class="tpg-lead__words">
+              <p class="tpg-lead__kicker">{m.topic_portal_for()}</p>
+              <h3 class="tpg-lead__name">{lead.title}</h3>
+              {#if lead.tagline}<p class="tpg-lead__desc">{lead.tagline}</p>{/if}
+              <p class="tpg-lead__meta">
+                {m.topic_portal_meta({ stages: stagesWord(lead.stageCount), practices: practicesWord(lead.practiceCount) })}
+              </p>
+              <p class="tpg-lead__line">
+                {lead.priceCents != null ? formatPrice(lead.priceCents) : m.card_access_included()}
+              </p>
+              <p class="tpg-lead__acts">
+                <a class="tpg-lead__go" href={portalHref(lead)}>{m.card_cta_view_portal()}</a>
+              </p>
+            </div>
           </div>
           {#if parts.portals.rest.length > 0}
             <div class="tpg-rest">
@@ -216,6 +247,9 @@
                       <span class="tpg-row__words">
                         <b>{portal.title}</b>
                         <span>{m.topic_portal_meta({ stages: stagesWord(portal.stageCount), practices: practicesWord(portal.practiceCount) })}</span>
+                        <span class="tpg-row__state">
+                          {#if portal.priceCents != null}<LockIcon size={12} />{formatPrice(portal.priceCents)}{:else}{m.card_access_included()}{/if}
+                        </span>
                       </span>
                     </a>
                   </li>
@@ -230,7 +264,15 @@
     {#if parts.picked.length > 0}
       <section class="tpg-part" id={partId('picked')} data-part="picked" aria-labelledby="{partId('picked')}-h">
         <h2 class="tpg-h" id="{partId('picked')}-h">{m.topic_picked({ org: orgName })}</h2>
-        {#if parts.picked.length <= 3}
+        {#if parts.picked.length === 1}
+          <!-- One pick alone is the featured card, the page's width: a wide
+               picture, not a tall one (prototype H, kit/topic.css `.tt-one`). -->
+          <div class="tpg-one">
+            {#each parts.picked as piece (piece.id)}
+              <PieceCard {piece} access={data.access} {orgSlug} sizes={cappedSizes(90, '72rem')} featured />
+            {/each}
+          </div>
+        {:else if parts.picked.length <= 3}
           <ul class="tpg-fit" style:--n={parts.picked.length}>
             {#each parts.picked as piece (piece.id)}
               <li>
@@ -326,41 +368,52 @@
     {/if}
 
     {#if parts.others.length > 0}
-      <div id={partId('others')} data-part="others">
-        <ForYouTopics read={{ ok: true, value: parts.others }} title={m.topic_others()} minimum={1} />
-      </div>
+      <TopicPlates topics={parts.others} title={m.topic_others()} id={partId('others')} />
     {/if}
   </div>
 </article>
 
 <style>
   .tpg {
+    --tpg-four: 62%;
+
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     min-inline-size: 0;
     padding-block-end: var(--space-16);
   }
 
   /* The frame's page column, as For you draws it. */
   .tpg-col {
+    /* The gutter, which Everything's sideways row bleeds into. */
+    --te-gutter: var(--space-8);
+
     display: grid;
-    gap: var(--space-12);
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-8);
     inline-size: 100%;
     max-inline-size: var(--container-max);
     min-inline-size: 0;
     margin-inline: auto;
-    padding-inline: var(--space-8);
+    padding-inline: var(--te-gutter);
   }
 
   @media (--below-md) {
     .tpg-col {
-      gap: var(--space-10);
-      padding-inline: var(--space-4);
+      --te-gutter: var(--space-4);
+    }
+  }
+
+  @media (--breakpoint-md) {
+    .tpg {
+      --tpg-four: calc((100% - 3 * var(--space-4)) / 4);
     }
   }
 
   .tpg-part {
     display: grid;
-    gap: var(--space-4);
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
     min-inline-size: 0;
     scroll-margin-block-start: var(--space-8);
   }
@@ -369,8 +422,10 @@
     margin: 0;
     color: var(--color-heading);
     font-family: var(--font-heading);
-    font-size: var(--text-2xl);
-    line-height: var(--leading-tight);
+    font-size: var(--text-lg);
+    font-weight: var(--font-semibold);
+    letter-spacing: var(--tracking-tight);
+    line-height: var(--leading-snug);
     overflow-wrap: anywhere;
   }
 
@@ -379,38 +434,136 @@
     color: var(--color-text-secondary);
   }
 
-  /* Go deeper: the featured portal big, the others as rows beside it. */
+  /* Go deeper (prototype H, kit/topic.css `.tt-portals`): the portal paired
+     with it wide, its cover beside its words on the page's surface; the
+     others in it as small rows under it. */
   .tpg-portals {
+    --_deep: oklch(from var(--color-brand-primary) 0.24 calc(c * 0.6) h);
     display: grid;
-    gap: var(--space-6);
+    gap: var(--space-4);
   }
 
-  @media (--breakpoint-lg) {
-    .tpg-portals[data-more] {
-      grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-      align-items: start;
+  .tpg-lead {
+    display: grid;
+    overflow: clip;
+    border: var(--border-width) var(--border-style) var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+  }
+
+  .tpg-lead__pic {
+    position: relative;
+    display: block;
+    aspect-ratio: 16 / 9;
+    background: var(--_deep);
+  }
+
+  .tpg-lead__pic img {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+  }
+
+  .tpg-lead__mark {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    font-family: var(--font-heading);
+    font-size: var(--text-5xl);
+    color: color-mix(in oklab, var(--color-surface) 40%, transparent);
+  }
+
+  .tpg-lead__words {
+    display: grid;
+    align-content: center;
+    gap: var(--space-2);
+    padding: var(--space-5);
+  }
+
+  .tpg-lead__words > * {
+    margin: 0;
+  }
+
+  .tpg-lead__kicker,
+  .tpg-lead__meta {
+    font-size: var(--text-sm);
+    color: var(--color-text-secondary);
+  }
+
+  .tpg-lead__name {
+    color: var(--color-heading);
+    font-family: var(--font-heading);
+    font-size: var(--text-2xl);
+    line-height: var(--leading-tight);
+    text-wrap: balance;
+  }
+
+  .tpg-lead__desc {
+    text-wrap: pretty;
+  }
+
+  .tpg-lead__line {
+    font-size: var(--text-sm);
+    font-weight: var(--font-medium);
+  }
+
+  .tpg-lead__acts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-block-start: var(--space-2) !important;
+  }
+
+  .tpg-lead__go {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: var(--space-10);
+    padding-inline: var(--space-4);
+    border-radius: var(--radius-md);
+    background: var(--color-interactive);
+    color: var(--color-text-on-brand);
+    font-weight: var(--font-semibold);
+    text-decoration: none;
+  }
+
+  @media (--breakpoint-md) {
+    .tpg-lead {
+      grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
     }
 
-    .tpg-portals:not([data-more]) .tpg-lead {
-      max-inline-size: calc(var(--space-48) * 3);
+    .tpg-lead__pic {
+      aspect-ratio: auto;
+      min-block-size: 18rem;
+    }
+
+    .tpg-lead__words {
+      padding: var(--space-8);
+    }
+
+    .tpg-lead__name {
+      font-size: var(--text-3xl);
     }
   }
 
   .tpg-rest {
     display: grid;
-    gap: var(--space-3);
+    gap: var(--space-2);
   }
 
   .tpg-rest__also {
     margin: 0;
     font-size: var(--text-sm);
-    font-weight: var(--font-semibold);
+    font-weight: var(--font-medium);
     color: var(--color-text-secondary);
   }
 
   .tpg-rows {
     display: grid;
-    gap: var(--space-2);
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+    gap: var(--space-3);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -421,13 +574,15 @@
     align-items: center;
     gap: var(--space-3);
     padding: var(--space-2);
-    border-radius: var(--radius-lg);
+    border: var(--border-width) var(--border-style) var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
     color: inherit;
     text-decoration: none;
   }
 
   .tpg-row:hover {
-    background: var(--color-surface-secondary);
+    border-color: var(--color-border-strong);
   }
 
   .tpg-row img,
@@ -436,21 +591,48 @@
     display: grid;
     place-items: center;
     inline-size: var(--space-20);
-    aspect-ratio: 16 / 10;
-    border-radius: var(--radius-md);
+    aspect-ratio: 4 / 3;
+    border-radius: var(--radius-sm);
     object-fit: cover;
-    background: var(--color-surface-secondary);
+    background: var(--_deep);
+    color: color-mix(in oklab, var(--color-surface) 40%, transparent);
     font-family: var(--font-heading);
   }
 
   .tpg-row__words {
     display: grid;
+    gap: var(--space-0-5);
     min-inline-size: 0;
+  }
+
+  .tpg-row__words b {
+    font-family: var(--font-heading);
+    font-weight: var(--heading-weight, var(--font-semibold));
+    line-height: var(--leading-snug);
   }
 
   .tpg-row__words span {
     font-size: var(--text-sm);
     color: var(--color-text-secondary);
+  }
+
+  /* What it takes: a price behind its lock, or that it is included. */
+  .tpg-row__words .tpg-row__state {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    color: var(--color-text);
+  }
+
+  /* One pick: the featured card, a wide picture (5:2 from 768). */
+  .tpg-one :global(.sc[data-layout='featured']) {
+    --card-cover-ratio: 16 / 9;
+  }
+
+  @media (--breakpoint-md) {
+    .tpg-one :global(.sc[data-layout='featured']) {
+      --card-cover-ratio: 5 / 2;
+    }
   }
 
   /* Picked: a few share the row, however many there are. */
@@ -585,6 +767,7 @@
   }
 
   .tpg-row:focus-visible,
+  .tpg-lead__go:focus-visible,
   .tpg-maker:focus-visible,
   .tpg-more:focus-visible {
     outline: var(--border-width-thick) solid var(--color-focus);

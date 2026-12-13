@@ -38999,6 +38999,14 @@ export const topic_go_deeper = () => `Go deeper`
  * @returns {string}
  */
 /* @__NO_SIDE_EFFECTS__ */
+export const topic_portal_for = () => `The portal for this topic`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
 export const topic_more_portals_one = () => `Another portal in it`
 
 

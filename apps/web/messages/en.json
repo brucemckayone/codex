@@ -4872,6 +4872,7 @@
   "topic_portals_other": "{count} portals",
   "topic_nothing_yet": "Nothing in it yet.",
   "topic_go_deeper": "Go deeper",
+  "topic_portal_for": "The portal for this topic",
   "topic_more_portals_one": "Another portal in it",
   "topic_more_portals_other": "{count} more portals in it",
   "topic_portal_meta": "{stages}, {practices}",

@@ -1378,6 +1378,31 @@ test.describe
       await expect(page).not.toHaveURL(/[?&]by=/);
     });
 
+    test('Everything is a grid of four from 1024 and a list of rows on a phone; Other topics are plates', async ({
+      page,
+      baseURL,
+    }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', BONES, '/topics/healing'));
+      const cards = page.locator('[data-part="all"] .te__grid .sc');
+      await expect(cards.first()).toBeVisible();
+      await expect(cards.first()).not.toHaveAttribute('data-layout', 'row');
+      const plates = page.locator(
+        '[data-part="others"] a.tpl-plate[data-topic-way]'
+      );
+      await expect(plates.first()).toHaveAttribute('href', /\/topics\//);
+
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect(cards.first()).toHaveAttribute('data-layout', 'row');
+      // The page never scrolls sideways on a phone.
+      expect(
+        await page.evaluate(
+          () => document.body.scrollWidth <= window.innerWidth
+        )
+      ).toBe(true);
+    });
+
     test('an unknown topic is the app’s 404 page, not an empty page', async ({
       page,
       baseURL,
@@ -1508,7 +1533,7 @@ test.describe
       await loginAsSeedViewer(page, { navigateTo: null });
       await page.goto(orgUrl(baseURL ?? '', BONES, '/topics/healing'));
       const other = page
-        .locator('[data-part="others"] a.fy-tp[data-topic-way]')
+        .locator('[data-part="others"] a.tpl-plate[data-topic-way]')
         .first();
       await other.scrollIntoViewIfNeeded();
       await recordMoves(page);

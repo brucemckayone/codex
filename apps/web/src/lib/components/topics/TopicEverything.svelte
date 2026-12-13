@@ -5,14 +5,16 @@
   `allHtml`): every piece in it, narrowed by kind (All, Videos, Recordings,
   Articles, each with what it would leave), by a maker (Who makes it's tap),
   and Browse's filters (Who can play it, Length, Order), twenty-four at a
-  time. Wide, the filters sit on the page; on a phone, Filters opens them in
-  the sheet Browse uses. The facets live in the address (`?kind=`, `?by=`,
+  time. Wide, the filters sit on the page and the pieces are a grid of four;
+  narrower, Filters opens them in the sheet Browse uses and the pieces are a
+  list of rows, the picture beside the words (prototype H, `tt-list`). The facets live in the address (`?kind=`, `?by=`,
   `?who=`, `?len=`, `?ord=`); a change never re-runs the load.
 -->
 <script lang="ts">
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { tick } from 'svelte';
+  import { MediaQuery } from 'svelte/reactivity';
   import { SlidersIcon, XIcon } from '$lib/components/ui/Icon';
   import type { ForYouAccess, ForYouRead } from '$lib/for-you/types';
   import {
@@ -65,6 +67,8 @@
       : pieceWord(pieces.length)
   );
   let sheetOpen = $state(false);
+  /** From 1024 a grid of cards; narrower, a list of rows. A desktop first. */
+  const wide = new MediaQuery('(min-width: 64rem)', true);
   const groupsId = $props.id();
 
   function navigate(patch: Record<string, string | null>) {
@@ -144,8 +148,9 @@
               {piece}
               {access}
               {orgSlug}
-              sizes={cappedSizes(45, '20rem')}
+              sizes={wide.current ? cappedSizes(25, '20rem') : cappedSizes(40, '12rem')}
               shape={facets.kind === 'audio' ? '1:1' : '16:9'}
+              row={!wide.current}
             />
           </li>
         {/each}
@@ -182,7 +187,8 @@
 <style>
   .te {
     display: grid;
-    gap: var(--space-4);
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
     min-inline-size: 0;
     scroll-margin-block-start: var(--space-8);
   }
@@ -191,8 +197,10 @@
     margin: 0;
     color: var(--color-heading);
     font-family: var(--font-heading);
-    font-size: var(--text-2xl);
-    line-height: var(--leading-tight);
+    font-size: var(--text-lg);
+    font-weight: var(--font-semibold);
+    letter-spacing: var(--tracking-tight);
+    line-height: var(--leading-snug);
     overflow-wrap: anywhere;
   }
 
@@ -205,6 +213,26 @@
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-2);
+  }
+
+  /* Narrower: one sideways row (Filters, the kinds, a maker), edge to edge,
+     as Browse's phone row. */
+  @media (--below-lg) {
+    .te__row {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: none;
+      margin-inline: calc(-1 * var(--te-gutter, var(--space-4)));
+      padding-inline: var(--te-gutter, var(--space-4));
+    }
+
+    .te__row::-webkit-scrollbar {
+      display: none;
+    }
+
+    .te__row > * {
+      flex: none;
+    }
   }
 
   .te__chip {
@@ -248,8 +276,15 @@
       display: none;
     }
 
+    /* The groups side by side, as prototype H's `tt-tools__groups`. */
     .te__groups {
       display: block;
+    }
+
+    .te__groups :global(.kf) {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-3) var(--space-6);
     }
   }
 
@@ -282,24 +317,32 @@
     outline-offset: var(--space-0-5);
   }
 
+  /* A phone: one row a line; from 768 two; from 1024 a grid of four. */
   .te__grid {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-6) var(--space-4);
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
     margin: 0;
     padding: 0;
     list-style: none;
   }
 
+  /* Every card in a line as tall as the tallest. */
+  .te__grid > li {
+    display: grid;
+    min-inline-size: 0;
+  }
+
   @media (--breakpoint-md) {
     .te__grid {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
 
-  @media (--breakpoint-xl) {
+  @media (--breakpoint-lg) {
     .te__grid {
       grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: var(--space-4);
     }
   }
 
