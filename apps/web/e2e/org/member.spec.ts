@@ -568,6 +568,67 @@ test.describe
       ).toBeVisible();
     });
 
+    // The frame switches at 1024 for someone inside (the owner, 2026-12-13;
+    // prototype H's 64rem), not at the app's 768.
+    test('a member at 900px gets the dock and You, not the sidebar or the bar', async ({
+      page,
+      baseURL,
+      createOrgMember,
+    }) => {
+      await page.setViewportSize({ width: 900, height: 800 });
+      const stamp = Date.now();
+      const member = await createOrgMember({
+        email: `frame-tablet-${stamp}@test.com`,
+        password: 'Test123!@#',
+        orgRole: 'member',
+        orgName: `Tablet Org ${stamp}`,
+        orgSlug: `tablet-org-${stamp}`,
+      });
+      await signIn(page.context(), member.cookie);
+      await page.goto(
+        orgUrl(baseURL ?? '', member.organization.slug, '/explore')
+      );
+
+      const nav = dock(page).getByRole('navigation', {
+        name: 'Mobile navigation',
+      });
+      await expect(nav).toBeVisible();
+      await expect(nav.getByRole('link', { name: 'Browse' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'You' })).toBeVisible();
+      await expect(
+        page.getByRole('navigation', { name: 'Organization navigation' })
+      ).toBeHidden();
+      await expect(page.locator('.action-bar')).toBeHidden();
+      // The page column takes the whole width: no sidebar beside it.
+      const mainLeft = await page
+        .locator('#main-content')
+        .evaluate((el) => Math.round(el.getBoundingClientRect().left));
+      expect(mainLeft).toBe(0);
+    });
+
+    test('a visitor at 900px keeps today’s rail, and no dock', async ({
+      page,
+      baseURL,
+      createOrgMember,
+    }) => {
+      await page.setViewportSize({ width: 900, height: 800 });
+      const stamp = Date.now();
+      const owner = await createOrgMember({
+        email: `frame-tablet-visitor-${stamp}@test.com`,
+        password: 'Test123!@#',
+        orgRole: 'owner',
+        orgName: `Tablet Visitor Org ${stamp}`,
+        orgSlug: `tablet-visitor-org-${stamp}`,
+      });
+      await page.goto(orgUrl(baseURL ?? '', owner.organization.slug, '/'));
+      await expect(
+        page.getByRole('navigation', { name: 'Organization navigation' })
+      ).toBeVisible();
+      await expect(
+        page.getByRole('navigation', { name: 'Mobile navigation' })
+      ).toBeHidden();
+    });
+
     test('a visitor keeps today’s dock, More and all', async ({
       page,
       baseURL,

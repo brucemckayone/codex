@@ -65,8 +65,12 @@
 
 	// --breakpoint-xl (tokens/breakpoints.css): the wide band, open by default.
 	const wide = new MediaQuery('(min-width: 80rem)', false);
-	// --breakpoint-md: the rail shows from here.
-	const shown = new MediaQuery('(min-width: 48rem)', false);
+	// Where the sidebar shows: --breakpoint-md for everyone else's rail, and
+	// --breakpoint-lg for someone inside (the frame switches at 1024px; the
+	// owner, 2026-12-13).
+	const fromMd = new MediaQuery('(min-width: 48rem)', false);
+	const fromLg = new MediaQuery('(min-width: 64rem)', false);
+	const shown = $derived(inside ? fromLg.current : fromMd.current);
 	/** Folded to icons where you are now (inside only). */
 	const folded = $derived(inside && (wide.current ? fold.wide : fold.narrow));
 
@@ -126,7 +130,7 @@
 
 	/** `[` folds and opens (as Linear's); Escape closes it over the page. */
 	function handleWindowKeydown(e: KeyboardEvent) {
-		if (!inside || !shown.current) return;
+		if (!inside || !shown) return;
 		if (e.key === 'Escape') {
 			if (expanded) expanded = false;
 			return;
@@ -426,6 +430,14 @@
 
 	@media (--below-md) {
 		.sidebar-rail {
+			display: none;
+		}
+	}
+
+	/* Someone inside has the phone's dock to 1023px; the sidebar from 1024px
+	   (prototype H's 64rem). */
+	@media (--below-lg) {
+		.sidebar-rail[data-inside] {
 			display: none;
 		}
 	}

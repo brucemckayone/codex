@@ -12,7 +12,8 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
 const viewport = vi.hoisted(() => {
-  let desktop = false;
+  // The window's width in px: a phone unless a test says otherwise.
+  let width = 390;
   const lists = new Map<string, EventTarget>();
   window.matchMedia = (query: string) => {
     let list = lists.get(query);
@@ -24,18 +25,26 @@ const viewport = vi.hoisted(() => {
         removeListener() {},
       });
       Object.defineProperty(list, 'matches', {
-        get: () => query.includes('min-width: 48rem') && desktop,
+        // A `(min-width: Nrem)` query, read against the width.
+        get: () => {
+          const rem = Number(/min-width:\s*([\d.]+)rem/.exec(query)?.[1]);
+          return Number.isFinite(rem) && width >= rem * 16;
+        },
       });
       lists.set(query, list);
     }
     return list as unknown as MediaQueryList;
   };
+  const resize = (next: number) => {
+    width = next;
+    for (const list of lists.values()) list.dispatchEvent(new Event('change'));
+  };
   return {
     desktop(next: boolean) {
-      desktop = next;
-      for (const list of lists.values())
-        list.dispatchEvent(new Event('change'));
+      resize(next ? 1440 : 390);
     },
+    /** A tablet's width, between md (768) and lg (1024). */
+    width: resize,
   };
 });
 
@@ -145,6 +154,26 @@ describe('the banner slot', () => {
     expect(barShowsBanner()).toBe(true);
     release();
     expect(barShowsBanner()).toBe(false);
+  });
+
+  // For someone inside, the frame switches at lg, not md (the owner,
+  // 2026-12-13; prototype H's 64rem): their dock shows to 1023px, and the
+  // bar only from 1024px.
+  test("the frame's dock shows the banner to lg, and the bar only from lg", () => {
+    inComponent(() => claimDockBanner(() => true));
+    inComponent(() => claimBarBanner());
+    viewport.width(900);
+    expect(dockShowsBanner()).toBe(true);
+    expect(barShowsBanner()).toBe(false);
+    viewport.width(1024);
+    expect(dockShowsBanner()).toBe(false);
+    expect(barShowsBanner()).toBe(true);
+  });
+
+  test("everyone else's dock still hands the banner over at md", () => {
+    inComponent(() => claimDockBanner());
+    viewport.width(900);
+    expect(dockShowsBanner()).toBe(false);
   });
 
   test('from md up the dock is hidden, so it never shows the banner', () => {
@@ -264,6 +293,20 @@ describe('DockBannerHost', () => {
     viewport.desktop(true);
     flushSync();
     expect(hosted()).not.toBeNull();
+  });
+
+  test('floats the banner between md and lg for a visitor, and for no one inside', () => {
+    component = mount(DockBannerHost, { target: document.body });
+    inComponent(() => offerDockBanner(() => make('subscribe', 10)));
+    const release = inComponent(() => claimDockBanner());
+    viewport.width(900);
+    flushSync();
+    expect(hosted()).not.toBeNull();
+    release();
+    inComponent(() => claimDockBanner(() => true));
+    inComponent(() => claimBarBanner());
+    flushSync();
+    expect(document.querySelector('.banner-host')).toBeNull();
   });
 
   test('draws nothing where the action bar shows the banner', () => {

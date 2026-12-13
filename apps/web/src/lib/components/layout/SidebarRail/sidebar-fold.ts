@@ -1,6 +1,6 @@
 /**
  * What the sidebar remembers (Codex-4mxee.4.2): whether it is folded to
- * icons, for a wide window (1280 and up) and a narrower one apart. Apple: a
+ * icons, for a wide window (1280 and up) and a narrower one (1024 to 1279) apart. Apple: a
  * sidebar may fold itself as its window narrows, so the narrower one starts
  * folded and the wide one open, until you choose otherwise there.
  *
@@ -20,7 +20,7 @@ export interface SidebarFold {
 
 export const SIDEBAR_FOLD_COOKIE = 'codex-sidebar';
 
-/** Open from 1280, folded from 768 to 1279 (the owner's pick, round D1). */
+/** Open from 1280, folded from 1024 to 1279 (the owner's pick, round D1). */
 export const DEFAULT_SIDEBAR_FOLD: SidebarFold = { wide: false, narrow: true };
 
 const WORD = { fold: true, open: false } as const;

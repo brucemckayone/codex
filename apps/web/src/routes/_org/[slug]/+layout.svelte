@@ -769,15 +769,18 @@
   }
 
   /* THE FRAME'S SIDEBAR WIDTH (Codex-4mxee.4.2), for someone inside: open
-     (240px) from 1280, folded to icons (64px) below it, unless the sidebar
+     (240px) from 1280, folded to icons (64px) from 1024 to 1279, unless the
+     sidebar
      remembers otherwise for that band (its cookie, read on the server, so
      this is right in the first HTML). The sidebar takes its width from here
-     and the page column beside it moves in step, on the settle spring. */
+     and the page column beside it moves in step, on the settle spring. Below
+     1024 someone inside has the phone's dock instead (the owner, 2026-12-13;
+     prototype H's 64rem), so the frame switches at lg, not md. */
   .org-layout[data-frame='inside'] {
     --frame-sidebar: var(--app-sidebar-width-expanded);
   }
 
-  @media (--breakpoint-md) and (--below-xl) {
+  @media (--breakpoint-lg) and (--below-xl) {
     .org-layout[data-frame='inside'][data-sidebar-narrow='fold'] {
       --frame-sidebar: var(--app-sidebar-width);
     }
@@ -795,12 +798,12 @@
     transition: margin-left var(--duration-settle) var(--ease-settle);
   }
 
-  /* Room under the page for the action bar (md up; below md the dock's
-     clearance below applies): one hand's place, its rim and its gap off the
+  /* Room under the page for the action bar (lg up; below lg the dock's
+     clearance applies): one hand's place, its rim and its gap off the
      bottom. (No `html:has()` scroll padding: a `:has()` on the root re-matches
      the whole page on every change under it, the cost this layout's
      atmosphere rules already avoid.) */
-  @media (--breakpoint-md) {
+  @media (--breakpoint-lg) {
     .org-layout[data-frame='inside'] .org-main:not(.org-main--studio) {
       padding-bottom: calc(var(--tap-target-min) + var(--space-12));
     }
@@ -906,10 +909,21 @@
   }
 
   @media (--below-md) {
-    .org-footer,
+    .org-footer {
+      margin-left: 0;
+    }
+  }
+
+  /* Someone inside has the phone's dock to 1023px: no sidebar beside the
+     page, and the dock's clearance under it. */
+  @media (--below-lg) {
     .org-layout[data-frame='inside'] .org-main:not(.org-main--studio),
     .org-layout[data-frame='inside'] .org-footer {
       margin-left: 0;
+    }
+
+    .org-layout[data-frame='inside'] .org-main:not(.org-main--studio) {
+      padding-bottom: var(--space-20);
     }
   }
 
