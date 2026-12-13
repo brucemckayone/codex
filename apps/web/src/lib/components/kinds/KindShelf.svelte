@@ -45,12 +45,8 @@
    * tile narrower than 15rem (prototype H, kit/kit.css round C1, the owner:
    * cards "way too small"): a shelf scrolls, so a wider tile costs nothing,
    * and it keeps its words. The arrows show only where the shelf can move.
+   * The widths are the style's (`--ks-card`), so no size reads as a `sizes`.
    */
-  const CARD: Record<PieceType, string> = {
-    video: 'max(calc(var(--space-48) + var(--space-16)), 15rem)',
-    audio: 'max(calc(var(--space-32) + var(--space-12)), 15rem)',
-    written: 'max(calc(var(--space-48) + var(--space-16)), 15rem)',
-  };
   const PER_VIEW: Record<PieceType, number> = { video: 4, audio: 5, written: 4 };
   const cards = $derived(shelfCards(pieces));
   const seeAll = $derived(pieces.length > PER_VIEW[type]);
@@ -58,7 +54,7 @@
   const initial = $derived((Array.from(name.trim())[0] ?? '').toUpperCase());
 </script>
 
-<section class="ks" id={anchor} data-shelf={topic?.slug ?? ''} aria-labelledby={headId}>
+<section class="ks" id={anchor} data-shelf={topic?.slug ?? ''} data-type={type} aria-labelledby={headId}>
   <header class="ks__head">
     {#if topic}
       <span class="ks__dot" aria-hidden="true">
@@ -92,7 +88,7 @@
   </header>
   <Carousel
     items={cards}
-    itemMinWidth={CARD[type]}
+    itemMinWidth="var(--ks-card)"
     gap="var(--space-4)"
     showArrows={cards.length > 1}
     ariaLabel={name}
@@ -105,11 +101,17 @@
 
 <style>
   .ks {
+    --ks-card: max(calc(var(--space-48) + var(--space-16)), 15rem);
+
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-3);
     min-inline-size: 0;
     scroll-margin-block-start: var(--space-20);
+  }
+
+  .ks[data-type='audio'] {
+    --ks-card: max(calc(var(--space-32) + var(--space-12)), 15rem);
   }
 
   /* The topic's square cover beside its name, its words under both
