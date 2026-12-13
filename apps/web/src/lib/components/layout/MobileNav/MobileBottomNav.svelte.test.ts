@@ -313,6 +313,17 @@ describe('MobileBottomNav, inside', () => {
     expect(
       [...(slot?.querySelectorAll('a') ?? [])].map((a) => a.textContent?.trim())
     ).toEqual(['Watch', 'Listen', 'Read']);
+    // Codex-4mxee.6.1: each leads to its own view, and rides there too.
+    expect(
+      [...(slot?.querySelectorAll('a') ?? [])].map((a) =>
+        a.getAttribute('href')
+      )
+    ).toEqual(['/watch', '/listen', '/read']);
+    navigate('/listen');
+    expect(
+      kinds()?.querySelector('a[aria-current="page"]')?.textContent?.trim()
+    ).toBe('Listen');
+    expect(control('Browse').getAttribute('aria-current')).toBe('page');
     navigate('/library');
     expect(kinds()).toBeNull();
   });

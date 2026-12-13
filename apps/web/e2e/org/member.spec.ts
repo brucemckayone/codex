@@ -416,15 +416,16 @@ test.describe
         bar.getByRole('button', { name: 'Search everything' })
       ).toBeVisible();
 
+      // Codex-4mxee.6.1: a kind leads to its own view, which carries the
+      // kinds too, the one you are in marked.
       await kinds.getByRole('link', { name: 'Listen' }).click();
-      await expect(page).toHaveURL(/\/explore\?type=audio$/);
+      await expect(page).toHaveURL(/\/listen$/);
       await expect(kinds.getByRole('link', { name: 'Listen' })).toHaveAttribute(
         'aria-current',
         'page'
       );
-      // A second press goes back to everything.
-      await kinds.getByRole('link', { name: 'Listen' }).click();
-      await expect(page).toHaveURL(/\/explore$/);
+      await kinds.getByRole('link', { name: 'Watch' }).click();
+      await expect(page).toHaveURL(/\/watch$/);
 
       // Search beside the bar opens the search.
       await bar.getByRole('button', { name: 'Search everything' }).click();
@@ -1048,5 +1049,435 @@ test.describe
       }
       // No kind is called Audio anywhere on the page.
       await expect(page.getByText(/^Audio$/)).toHaveCount(0);
+    });
+  });
+
+test.describe
+  .serial('Watch, Listen and Read (Codex-4mxee.6.1)', () => {
+    test.use({ viewport: { width: 1440, height: 900 } });
+
+    /** The number at the start of a count's words ("12 of 30 videos": 12). */
+    const lead = (text: string | null) =>
+      Number((text ?? '').match(/\d+/)?.[0] ?? Number.NaN);
+
+    test('a visitor who opens a kind view goes to Explore with the same kind', async ({
+      page,
+      baseURL,
+    }) => {
+      await page.goto(orgUrl(baseURL ?? '', 'studio-alpha', '/listen'));
+      await expect(page).toHaveURL(/\/explore\?type=audio$/);
+      await page.goto(orgUrl(baseURL ?? '', 'studio-alpha', '/browse'));
+      await expect(page).toHaveURL(/\/explore$/);
+    });
+
+    test('Browse opens a kind view for someone inside, the kind marked in the bar', async ({
+      page,
+      baseURL,
+    }) => {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', 'studio-alpha', '/browse'));
+      await expect(page).toHaveURL(/\/(watch|listen|read)$/);
+      const view = page.locator('[data-kind-view][data-ready]');
+      await expect(view).toBeVisible();
+      const kind = await view.getAttribute('data-kind-view');
+      const word = { watch: 'Watch', listen: 'Listen', read: 'Read' }[
+        kind ?? 'watch'
+      ];
+      await expect(
+        page
+          .locator('.action-bar[data-ready]')
+          .getByRole('link', { name: word, exact: true })
+      ).toHaveAttribute('aria-current', 'page');
+      await expect(
+        page.getByRole('heading', { level: 1, name: word })
+      ).toBeVisible();
+
+      // Browse remembers the kind you were last in.
+      await page.goto(orgUrl(baseURL ?? '', 'studio-alpha', '/read'));
+      await page.goto(orgUrl(baseURL ?? '', 'studio-alpha', '/browse'));
+      await expect(page).toHaveURL(/\/read$/);
+    });
+
+    test('a kind by topic: the side panel lists each topic with the count its shelf states', async ({
+      page,
+      baseURL,
+    }) => {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', 'of-blood-and-bones', '/watch'));
+      const view = page.locator('[data-kind-view="watch"][data-ready]');
+      await expect(view).toBeVisible();
+      const mode = await view.getAttribute('data-mode');
+      test.skip(
+        mode !== 'shelves',
+        `the seed's videos draw ${mode}, not shelves`
+      );
+
+      const panel = page.locator('[data-kind-panel]');
+      await expect(panel).toBeVisible();
+      // The pinned row is the narrower screens'.
+      await expect(page.locator('[data-kind-row]')).toBeHidden();
+      for (const shelf of await page
+        .locator('[data-shelf]:not([data-shelf=""])')
+        .all()) {
+        const name = (
+          await shelf.getByRole('heading', { level: 2 }).innerText()
+        ).trim();
+        const said = lead(await shelf.locator('.ks__count').innerText());
+        const item = panel.getByRole('button', {
+          name: new RegExp(`^${name}\\b`),
+        });
+        expect(lead(await item.locator('.kv-n').innerText())).toBe(said);
+        // Twelve at most on a shelf.
+        expect(
+          await shelf.locator('.cc, .sc, [data-card]').count()
+        ).toBeLessThanOrEqual(12);
+      }
+    });
+
+    test('the counts follow the filters, and Clear brings everything back', async ({
+      page,
+      baseURL,
+    }) => {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', 'of-blood-and-bones', '/watch'));
+      const view = page.locator('[data-kind-view="watch"][data-ready]');
+      await expect(view).toBeVisible();
+      test.skip(
+        (await view.getAttribute('data-tools')) === null,
+        'under six videos: one grid'
+      );
+
+      const panel = page.locator('[data-kind-panel]');
+      const sum = panel.locator('.kv-part__sum');
+      const all = lead(await sum.innerText());
+      const length = panel.getByRole('group', { name: 'Length' });
+      const choice = length
+        .getByRole('button')
+        .filter({ hasNot: page.locator('[disabled]') })
+        .first();
+      const leaves = lead(await choice.locator('.kf__n').innerText());
+      await choice.click();
+      await expect(page).toHaveURL(/[?&]len=(short|mid|long)/);
+      await expect(sum).toContainText(
+        leaves === all ? `${all}` : `${leaves} of ${all}`
+      );
+      for (const n of await panel
+        .locator('.kv-topic-item .kv-n')
+        .allInnerTexts()) {
+        expect(Number(n)).toBeLessThanOrEqual(leaves);
+      }
+      await panel.getByRole('button', { name: 'Clear', exact: true }).click();
+      await expect(page).not.toHaveURL(/len=/);
+      await expect(sum).toHaveText(new RegExp(`^${all} `));
+    });
+
+    test('See all opens a topic as a grid of 24, and All topics brings the shelves back', async ({
+      page,
+      baseURL,
+    }) => {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', 'of-blood-and-bones', '/watch'));
+      await expect(
+        page.locator('[data-kind-view="watch"][data-ready]')
+      ).toBeVisible();
+      const seeAll = page
+        .getByRole('button', { name: /^See all \d+$/ })
+        .first();
+      test.skip(
+        (await seeAll.count()) === 0,
+        'no shelf holds more than a view'
+      );
+      await seeAll.click();
+      await expect(page).toHaveURL(/[?&]topic=/);
+      await expect(
+        page.locator('[data-kind-view][data-mode="grid"] .kv-grid > li')
+      ).not.toHaveCount(0);
+      expect(await page.locator('.kv-grid > li').count()).toBeLessThanOrEqual(
+        24
+      );
+      await page.goBack();
+      await expect(
+        page.locator('[data-kind-view][data-mode="shelves"]')
+      ).toBeVisible();
+    });
+
+    test('on a phone: one pinned row of Filters, Open to me and the topics; Open to me keeps what you can play', async ({
+      page,
+      baseURL,
+    }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', 'of-blood-and-bones', '/watch'));
+      const view = page.locator('[data-kind-view="watch"][data-ready]');
+      await expect(view).toBeVisible();
+      test.skip(
+        (await view.getAttribute('data-tools')) === null,
+        'under six videos: one grid'
+      );
+
+      const row = page.locator('[data-kind-row]');
+      await expect(row).toBeVisible();
+      await expect(page.locator('[data-kind-panel]')).toBeHidden();
+      await expect(row.getByRole('button', { name: /^Filters/ })).toBeVisible();
+      // The row slides inside itself: the page never scrolls sideways.
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth)
+      ).toBeLessThanOrEqual(390);
+
+      const open = row.locator('[data-open-toggle]');
+      test.skip(
+        (await open.count()) === 0,
+        'everything is open to this member'
+      );
+      await open.click();
+      await expect(page).toHaveURL(/[?&]who=open/);
+      // Nothing left on the page says what it takes.
+      await expect(view.locator('.cc__takes, .price-badge__label')).toHaveCount(
+        0
+      );
+
+      // Filters opens only the filters, ending with Show.
+      await row.getByRole('button', { name: /^Filters/ }).click();
+      const sheet = page.getByRole('dialog', { name: 'Filters' });
+      await expect(sheet).toBeVisible();
+      await expect(
+        sheet.getByRole('button', {
+          name: /^(Show \d+ videos?|Nothing matches)$/,
+        })
+      ).toBeVisible();
+    });
+  });
+
+test.describe
+  .serial('A topic’s own page (Codex-4mxee.6.2)', () => {
+    test.use({ viewport: { width: 1440, height: 900 } });
+    const BONES = 'of-blood-and-bones';
+
+    test('a visitor who opens a topic’s page goes to Explore with the same topic', async ({
+      page,
+      baseURL,
+    }) => {
+      await page.goto(orgUrl(baseURL ?? '', BONES, '/topics/healing'));
+      await expect(page).toHaveURL(/\/explore\?category=healing$/);
+    });
+
+    test('its parts, in their order: the top, then portals, picks, new, makers, everything, other topics', async ({
+      page,
+      baseURL,
+    }) => {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', BONES, '/topics/healing'));
+      const topic = page.locator('[data-topic-page="healing"]');
+      await expect(topic).toBeVisible();
+      await expect(
+        topic.getByRole('heading', { level: 1, name: 'Healing' })
+      ).toBeVisible();
+      await expect(topic.locator('.tm__kicker')).toHaveText(/^A topic at /);
+
+      const order = ['portals', 'picked', 'new', 'makers', 'all', 'others'];
+      const parts = await topic
+        .locator('[data-part]')
+        .evaluateAll((els) => els.map((el) => el.getAttribute('data-part')));
+      expect(parts).toEqual(order.filter((part) => parts.includes(part)));
+      expect(parts).toContain('all');
+      await expect(
+        topic.getByRole('heading', { level: 2, name: 'Everything in Healing' })
+      ).toBeVisible();
+
+      // The action bar holds its jumps and names its search for it.
+      const bar = page.locator('.action-bar[data-ready]');
+      await expect(
+        bar.getByRole('navigation', { name: 'On this page' })
+      ).toBeVisible();
+      await expect(
+        bar.getByRole('button', { name: 'Search Healing' })
+      ).toBeVisible();
+      await bar.getByRole('button', { name: /^Everything, \d+$/ }).click();
+      await expect(
+        topic.getByRole('heading', { level: 2, name: 'Everything in Healing' })
+      ).toBeFocused();
+    });
+
+    test('a maker’s tap shows only their work in Everything', async ({
+      page,
+      baseURL,
+    }) => {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', BONES, '/topics/healing'));
+      const makers = page.locator('[data-part="makers"] .tpg-maker');
+      test.skip(
+        (await makers.count()) < 2,
+        'one maker: their page, no narrowing'
+      );
+      await makers.first().click();
+      await expect(page).toHaveURL(/[?&]by=/);
+      const all = page.locator('[data-part="all"]');
+      await expect(all.locator('[data-by-chip]')).toBeVisible();
+      await all.locator('[data-by-chip]').click();
+      await expect(page).not.toHaveURL(/[?&]by=/);
+    });
+
+    test('an unknown topic is the app’s 404 page, not an empty page', async ({
+      page,
+      baseURL,
+    }) => {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      const response = await page.goto(
+        orgUrl(baseURL ?? '', BONES, '/topics/no-such-topic')
+      );
+      expect(response?.status()).toBe(404);
+      await expect(page.locator('[data-topic-page]')).toHaveCount(0);
+    });
+
+    test('For you’s topic tiles and a kind view’s topic headings open the topic’s page', async ({
+      page,
+      baseURL,
+    }) => {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', BONES, '/'));
+      const tile = page.locator('[data-part="topics"] a.fy-tp').first();
+      await expect(tile).toBeVisible();
+      await expect(tile).toHaveAttribute('href', /^\/topics\/[\p{L}\p{N}-]+$/u);
+      await tile.click();
+      await expect(page.locator('[data-topic-page]')).toBeVisible();
+
+      await page.goto(orgUrl(baseURL ?? '', BONES, '/listen'));
+      const heading = page.locator('[data-shelf] .ks__link').first();
+      test.skip(
+        (await heading.count()) === 0,
+        'no shelves among the recordings'
+      );
+      await heading.click();
+      await expect(page).toHaveURL(/\/topics\//);
+      await expect(page.locator('[data-topic-page]')).toBeVisible();
+    });
+  });
+
+test.describe
+  .serial('Moves into and between topics (Codex-4mxee.6.3)', () => {
+    test.use({ viewport: { width: 1440, height: 900 } });
+    const BONES = 'of-blood-and-bones';
+
+    /** Records every move the page marks, and every part it names, from now on. */
+    async function recordMoves(page: Page) {
+      await page.evaluate(() => {
+        const seen: { moves: string[]; names: string[] } = {
+          moves: [],
+          names: [],
+        };
+        (window as unknown as { __moves: typeof seen }).__moves = seen;
+        new MutationObserver((records) => {
+          for (const record of records) {
+            const el = record.target as HTMLElement;
+            if (
+              record.attributeName === 'data-topic-move' &&
+              el.dataset.topicMove
+            ) {
+              seen.moves.push(el.dataset.topicMove);
+            }
+            const name = el.style?.viewTransitionName;
+            if (
+              record.attributeName === 'style' &&
+              name?.startsWith('topic-')
+            ) {
+              seen.names.push(`${name}:${el.className}`);
+            }
+          }
+        }).observe(document.documentElement, {
+          attributes: true,
+          attributeFilter: ['data-topic-move', 'style'],
+          subtree: true,
+        });
+      });
+    }
+    const recorded = (page: Page) =>
+      page.evaluate(
+        () =>
+          (
+            window as unknown as {
+              __moves: { moves: string[]; names: string[] };
+            }
+          ).__moves
+      );
+    /** Once a move has landed, no part keeps its name. */
+    const namedNow = (page: Page) =>
+      page.evaluate(
+        () =>
+          [
+            ...document.querySelectorAll<HTMLElement>(
+              '[data-topic-way], [data-topic-top], [data-topic-pic]'
+            ),
+          ].filter((el) => el.style.viewTransitionName !== '').length
+      );
+
+    test('opening a topic grows its tile into the page, named for that navigation only', async ({
+      page,
+      baseURL,
+    }) => {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', BONES, '/'));
+      const tile = page
+        .locator('[data-part="topics"] a.fy-tp[data-topic-way]')
+        .first();
+      await expect(tile).toBeVisible();
+      await recordMoves(page);
+      await tile.click();
+      await expect(
+        page.locator('[data-topic-page] [data-topic-top]')
+      ).toBeVisible();
+
+      const { moves, names } = await recorded(page);
+      expect(moves).toEqual(['in']);
+      expect(names.some((n) => n.startsWith('topic-card:fy-tp'))).toBe(true);
+      expect(names.some((n) => n.startsWith('topic-card:tm__in'))).toBe(true);
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () => document.documentElement.dataset.topicMove ?? null
+          )
+        )
+        .toBeNull();
+      expect(await namedNow(page)).toBe(0);
+    });
+
+    test('between topics the page moves; back out of a topic goes back into its way in', async ({
+      page,
+      baseURL,
+    }) => {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', BONES, '/topics/healing'));
+      const other = page
+        .locator('[data-part="others"] a.fy-tp[data-topic-way]')
+        .first();
+      await other.scrollIntoViewIfNeeded();
+      await recordMoves(page);
+      await other.click();
+      await expect(page).not.toHaveURL(/\/topics\/healing$/);
+      await expect(
+        page.locator('[data-topic-page] [data-topic-top]')
+      ).toBeVisible();
+      expect((await recorded(page)).moves).toEqual(['in']);
+
+      await recordMoves(page);
+      await page.goBack();
+      await expect(page).toHaveURL(/\/topics\/healing$/);
+      expect((await recorded(page)).moves).toEqual(['in']);
+      await expect.poll(() => namedNow(page)).toBe(0);
+    });
+
+    test('Reduce Motion: no move at all', async ({ page, baseURL }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', BONES, '/'));
+      const tile = page
+        .locator('[data-part="topics"] a.fy-tp[data-topic-way]')
+        .first();
+      await expect(tile).toBeVisible();
+      await recordMoves(page);
+      await tile.click();
+      await expect(page.locator('[data-topic-page]')).toBeVisible();
+      const { moves, names } = await recorded(page);
+      expect(moves).toEqual([]);
+      expect(names).toEqual([]);
     });
   });

@@ -344,6 +344,29 @@ describe('FilterDrawer — mobile (matchMedia matches)', () => {
     expect(screen.getByTestId('view-type')?.textContent).toBe('video');
   });
 
+  // Codex-4mxee.6.1: the phone's Apply can say what it would show.
+  test('a function Apply label reads the STAGED filters on mobile', () => {
+    component = mount(FilterDrawerHarness, {
+      target: document.body,
+      props: {
+        open: true,
+        filters: { type: '', featured: false },
+        applyLabel: (staged: { type: string }) =>
+          staged.type ? `Show ${staged.type}` : 'Show everything',
+      },
+    });
+    flushSync();
+    const primary = () =>
+      document
+        .querySelector<HTMLButtonElement>('.filter-drawer__btn--primary')
+        ?.textContent?.trim();
+    expect(primary()).toBe('Show everything');
+
+    (screen.getByTestId('set-type-video') as HTMLButtonElement).click();
+    flushSync();
+    expect(primary()).toBe('Show video');
+  });
+
   test('setSort on mobile DOES NOT call onSortChange (staged only)', () => {
     const onSortChange = vi.fn();
     component = mount(FilterDrawerHarness, {

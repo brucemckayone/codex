@@ -7,8 +7,19 @@
  * The root layout's `onNavigate` hands every navigation here. The decision
  * is a pure function of the navigation and the browser (`TransitionEnv`), so
  * it is tested without a browser.
+ *
+ * One move travels: into a topic, between topics, and out of one, the way
+ * in grows into the topic's top (`topic-move.ts`, Codex-4mxee.6.3). It is
+ * named only for the navigation that makes it, and under Reduce Motion or
+ * without view transitions there is none, as there is no fade.
  */
 import type { OnNavigate } from '@sveltejs/kit';
+import {
+  documentScene,
+  type MoveScene,
+  stageMove,
+  topicMoveOf,
+} from './topic-move';
 
 /** `document.startViewTransition`, as this helper calls it. */
 type StartViewTransition = (
@@ -20,6 +31,11 @@ export interface TransitionEnv {
   start: StartViewTransition | undefined;
   /** The person asked for less motion (read at the moment of the move). */
   reducedMotion: boolean;
+  /**
+   * The page a topic's move names its parts in (Codex-4mxee.6.3,
+   * `topic-move.ts`); none, and every navigation is the plain fade.
+   */
+  scene?: MoveScene;
 }
 
 const REDUCE = '(prefers-reduced-motion: reduce)';
@@ -36,6 +52,7 @@ export function browserTransitionEnv(): TransitionEnv {
   if (typeof document === 'undefined') {
     return { start: undefined, reducedMotion: true };
   }
+  const scene = documentScene(document);
   const start =
     typeof document.startViewTransition === 'function'
       ? (document.startViewTransition.bind(document) as StartViewTransition)
@@ -43,7 +60,7 @@ export function browserTransitionEnv(): TransitionEnv {
   const reducedMotion =
     typeof window.matchMedia === 'function' &&
     window.matchMedia(REDUCE).matches;
-  return { start, reducedMotion };
+  return { start, reducedMotion, scene };
 }
 
 type Navigation = Pick<OnNavigate, 'from' | 'to' | 'complete'>;
@@ -64,19 +81,33 @@ export function pageTransition(
   if (!navigation.to || !start || env.reducedMotion) return;
   if (navigation.from?.url?.pathname === navigation.to.url?.pathname) return;
 
+  // Into a topic, across, or out of one: its two parts are named for this
+  // navigation only, the old now, the new once the page has changed.
+  const move = env.scene
+    ? topicMoveOf(navigation.from?.url?.pathname, navigation.to.url?.pathname)
+    : null;
+  const staged = move && env.scene ? stageMove(move, env.scene) : null;
+
   return new Promise((resolve) => {
     try {
       const transition = start(async () => {
         resolve();
         await navigation.complete;
+        staged?.land();
       });
       const safety = setTimeout(
         () => transition.skipTransition(),
         SKIP_AFTER_MS
       );
-      transition.finished.finally(() => clearTimeout(safety)).catch(() => {});
+      transition.finished
+        .finally(() => {
+          clearTimeout(safety);
+          staged?.end();
+        })
+        .catch(() => {});
     } catch {
       // Throws while another transition is running: let the navigation go.
+      staged?.end();
       resolve();
     }
   });

@@ -58,4 +58,24 @@ describe('getOrgInsideNav', () => {
     expect(isPlaceCurrent(library, '/library')).toBe(true);
     expect(isPlaceCurrent(library, '/libraryish')).toBe(false);
   });
+
+  // Codex-4mxee.6.1: Browse opens the kinds' own views, and a topic's page
+  // is in Browse too.
+  test('Browse opens the last kind view, and is current in every kind and topic', () => {
+    const browse = getOrgInsideNav()[1];
+    if (!browse) throw new Error('Browse');
+    expect(browse.href).toBe('/browse');
+    for (const path of [
+      '/browse',
+      '/watch',
+      '/listen',
+      '/read',
+      '/topics/ritual',
+      '/explore',
+    ]) {
+      expect(isPlaceCurrent(browse, path)).toBe(true);
+    }
+    expect(isPlaceCurrent(browse, '/watchlist')).toBe(false);
+    expect(isPlaceCurrent(browse, '/library')).toBe(false);
+  });
 });
