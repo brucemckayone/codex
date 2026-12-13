@@ -224,13 +224,13 @@
 	const orgInitials = $derived(getInitials(org?.name));
 </script>
 
+<svelte:window onkeydown={handleWindowKeydown} />
+
 <!--
   svelte-ignore a11y_no_noninteractive_element_interactions
   The keydown handler implements WCAG-compliant arrow-key roving focus
   between rail items — it augments Tab navigation, not replaces it.
 -->
-<svelte:window onkeydown={handleWindowKeydown} />
-
 <nav
 	class="sidebar-rail"
 	data-expanded={expanded}

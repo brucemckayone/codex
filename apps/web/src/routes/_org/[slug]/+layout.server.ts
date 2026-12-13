@@ -24,7 +24,7 @@ import { logger } from '$lib/observability';
 import { createServerApi } from '$lib/server/api';
 import { ApiError } from '$lib/server/errors';
 import { readViewerInside } from '$lib/server/viewer-inside';
-import type { LayoutUser, SubscriptionTier } from '$lib/types';
+import type { SubscriptionTier } from '$lib/types';
 import type { LayoutServerLoad } from './$types';
 
 /**
@@ -364,7 +364,7 @@ export const load: LayoutServerLoad = async ({
 async function loadFrame(
   api: ReturnType<typeof createServerApi>,
   orgId: string,
-  user: LayoutUser | null | undefined,
+  user: App.Locals['user'],
   cookies: Cookies
 ): Promise<{
   inside: boolean;
