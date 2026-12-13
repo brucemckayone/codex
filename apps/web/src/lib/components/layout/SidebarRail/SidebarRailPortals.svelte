@@ -9,6 +9,7 @@
 -->
 <script lang="ts">
   import { page } from '$app/state';
+  import { getThumbnailUrl } from '$lib/utils/image';
   import { buildJourneyUrl } from '$lib/utils/subdomain';
   import * as m from '$paraglide/messages';
   import { SIDEBAR_PORTALS_SHOWN, type SidebarPortal } from './sidebar-lists';
@@ -39,7 +40,7 @@
               style:--rail-portal-pct="{portal.percent}%"
             >
               {#if portal.coverImageUrl}
-                <img class="rail-portal__cover" src={portal.coverImageUrl} alt="" loading="lazy" />
+                <img class="rail-portal__cover" src={getThumbnailUrl(portal.coverImageUrl, 'sm')} alt="" loading="lazy" />
               {:else}
                 <span class="rail-portal__cover rail-portal__cover--blank" aria-hidden="true"></span>
               {/if}

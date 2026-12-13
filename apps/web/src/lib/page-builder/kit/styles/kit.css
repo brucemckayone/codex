@@ -207,6 +207,10 @@
   --duration-slow: 0.01ms;
   --duration-slower: 0.01ms;
   --duration-slowest: 0.01ms;
+  --duration-quick: 0.01ms;
+  --duration-settle: 0.01ms;
+  --duration-travel: 0.01ms;
+  --duration-fade: 0.01ms;
   --transition-colors: color var(--duration-fast) var(--ease-default),
     background-color var(--duration-fast) var(--ease-default),
     border-color var(--duration-fast) var(--ease-default);

@@ -44,6 +44,7 @@
   import { RAIL_ICON_MAP } from '$lib/config/rail-icons';
   import type { LayoutUser } from '$lib/types';
   import { getInitials } from '$lib/utils/format';
+  import { getThumbnailUrl } from '$lib/utils/image';
   import * as m from '$paraglide/messages';
 
   interface Props {
@@ -181,7 +182,7 @@
     inert={compact}
   >
     {#if user.image}
-      <img class="dock-you__pic" src={user.image} alt="" />
+      <img class="dock-you__pic" src={getThumbnailUrl(user.image, 'sm')} alt="" />
     {:else}
       <span aria-hidden="true">{getInitials(user.name)}</span>
     {/if}

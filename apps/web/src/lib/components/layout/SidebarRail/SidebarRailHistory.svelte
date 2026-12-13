@@ -11,6 +11,7 @@
 <script lang="ts">
   import { page } from '$app/state';
   import { type LibraryItem, libraryCollection, useLiveQuery } from '$lib/collections';
+  import { getThumbnailUrl } from '$lib/utils/image';
   import { buildContentUrl } from '$lib/utils/subdomain';
   import * as m from '$paraglide/messages';
   import { selectSidebarHistory } from './sidebar-lists';
@@ -41,7 +42,7 @@
         <li>
           <a class="rail-history__row" href={buildContentUrl(page.url, entry)}>
             {#if entry.thumbnailUrl}
-              <img class="rail-history__pic" src={entry.thumbnailUrl} alt="" loading="lazy" />
+              <img class="rail-history__pic" src={getThumbnailUrl(entry.thumbnailUrl, 'sm')} alt="" loading="lazy" />
             {:else}
               <span class="rail-history__pic" aria-hidden="true"></span>
             {/if}
