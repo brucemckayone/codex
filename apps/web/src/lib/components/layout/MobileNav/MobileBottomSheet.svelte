@@ -67,6 +67,9 @@
 	function handleTouchStart(e: TouchEvent & { currentTarget: HTMLElement }) {
 		startY = currentY = e.touches[0].clientY;
 		dragged = scrolledDown(e.target, e.currentTarget) ? null : e.currentTarget;
+		// The panel follows the finger itself, frame by frame: no spring may
+		// lag behind it (one may still be running from the last release).
+		if (dragged) dragged.style.transition = '';
 	}
 
 	function handleTouchMove(e: TouchEvent) {
@@ -96,6 +99,10 @@
 			released = dragged;
 			open = false;
 		} else {
+			// Let go short of closing: it springs back up on the settle
+			// spring (the motion language, Codex-4mxee.4.1). The duration token
+			// collapses under Reduce Motion, so there it is back at once.
+			dragged.style.transition = 'transform var(--duration-settle) var(--ease-settle)';
 			dragged.style.transform = '';
 		}
 		dragged = null;

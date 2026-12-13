@@ -22,28 +22,38 @@
   }
 }
 
-/* ── Page content dissolve (shader shows through) ── */
+/* ── A new place: a quick fade (the motion language, Codex-4mxee.4.1) ──
+   Moving between places is the quietest motion there is (Apple: "avoid adding
+   motion to UI interactions that occur frequently"): the old page goes and
+   the new one comes in the same quick fade, nothing travels and nothing
+   blurs. `$lib/motion/view-transition` skips the transition altogether
+   under Reduce Motion, so the gate below is only the fallback. */
 
 ::view-transition-old(page-content) {
-  animation: content-dissolve-out 600ms var(--ease-out, ease-out) both;
+  animation: content-fade-out var(--duration-fade) var(--ease-fade) both;
 }
 
 ::view-transition-new(page-content) {
-  animation: content-dissolve-in 600ms var(--ease-out, ease-out) 100ms both;
+  animation: content-fade-in var(--duration-fade) var(--ease-fade) both;
 }
 
-@keyframes content-dissolve-out {
+@keyframes content-fade-out {
   to {
     opacity: 0;
-    filter: blur(4px);
   }
 }
 
-@keyframes content-dissolve-in {
+@keyframes content-fade-in {
   from {
     opacity: 0;
-    filter: blur(4px);
   }
+}
+
+/* A view transition's layer would take every tap until it ends, and that tap
+   is lost (the HIG: "Let people cancel motion"). The page under it keeps
+   them. */
+::view-transition {
+  pointer-events: none;
 }
 
 /* Respect reduced motion */
