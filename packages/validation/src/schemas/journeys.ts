@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { createSlugSchema, priceCentsSchema, uuidSchema } from '../primitives';
+import { createSearchQuerySchema } from '../shared/search-schema';
 import {
   buttonActionSchema,
   COLOUR_SCHEME_IDS,
@@ -113,12 +114,16 @@ export type RecordCompletionBody = z.infer<typeof recordCompletionBodySchema>;
  * `organizationId` is resolved web-side from the request host and passed here
  * (same as the sales-page reads). `featured` (accepted only as the literal
  * `'true'`, so no boolean-coercion ambiguity) narrows to the creator-featured
- * rail; `limit` caps the page size (1–50).
+ * rail; `limit` caps the page size (1–50). `q` (Codex-4mxee.3.5) finds
+ * portals by their title, a stage's name or a published practice's title,
+ * case-insensitively; a read carrying it skips the KV cache (an unbounded
+ * value, as a content search is).
  */
 export const listPublishedJourneysQuerySchema = z.object({
   organizationId: uuidSchema,
   featured: z.literal('true').optional(),
   limit: z.coerce.number().int().min(1).max(50).optional(),
+  q: createSearchQuerySchema(),
 });
 export type ListPublishedJourneysQuery = z.infer<
   typeof listPublishedJourneysQuerySchema

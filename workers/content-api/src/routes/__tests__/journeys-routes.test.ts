@@ -696,6 +696,28 @@ describe('portal public reads — KV cache-aside through the real route', () => 
     );
   });
 
+  // Codex-4mxee.3.5: a search's value is unbounded and the slot type carries
+  // no `q`, so a search that reached KV would fill it, or answer the rail.
+  it('SEARCH SKIPS KV: a q read reaches the service every time, with its q, and caches nothing for the rail', async () => {
+    const search = `/api/journeys/published?organizationId=${ORG_ID}&q=descent`;
+    await dispatch(buildApp(USER), getReq(search));
+    const again = await dispatch(buildApp(USER), getReq(search));
+
+    expect(again.status).toBe(200);
+    expect(journeySpies.listPublishedJourneys).toHaveBeenCalledTimes(2);
+    expect(journeySpies.listPublishedJourneys).toHaveBeenLastCalledWith(
+      ORG_ID,
+      expect.objectContaining({ q: 'descent' })
+    );
+
+    // The unsearched rail is a miss: no search wrote its slot.
+    await dispatch(
+      buildApp(USER),
+      getReq(`/api/journeys/published?organizationId=${ORG_ID}`)
+    );
+    expect(journeySpies.listPublishedJourneys).toHaveBeenCalledTimes(3);
+  });
+
   // Codex-yjyju: both lists cache cover URLs built from R2_PUBLIC_URL_BASE.
   // A slot keyed on the org alone served a missing base's null covers for the
   // 2h TTL after the binding was set.

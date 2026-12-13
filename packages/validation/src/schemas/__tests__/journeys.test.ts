@@ -16,6 +16,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   journeyInsightsQuerySchema,
+  listPublishedJourneysQuerySchema,
   orgJourneyRevenueQuerySchema,
   pageSectionSchema,
   STAGE_ABOUT_MAX_LENGTH,
@@ -669,6 +670,33 @@ describe('saveCurriculumStageSchema · about and mediaId', () => {
     expect(
       saveCurriculumStageSchema.safeParse({ ...base, mediaId: 'media-1' })
         .success
+    ).toBe(false);
+  });
+});
+
+// Codex-4mxee.3.5: portals found by search.
+describe('listPublishedJourneysQuerySchema · q', () => {
+  it('takes a q, trimmed', () => {
+    expect(
+      listPublishedJourneysQuerySchema.parse({
+        organizationId: ORG_ID,
+        q: '  the descent ',
+      }).q
+    ).toBe('the descent');
+  });
+
+  it('leaves q out when not sent', () => {
+    expect(
+      listPublishedJourneysQuerySchema.parse({ organizationId: ORG_ID }).q
+    ).toBe(undefined);
+  });
+
+  it('refuses a q past the search limit', () => {
+    expect(
+      listPublishedJourneysQuerySchema.safeParse({
+        organizationId: ORG_ID,
+        q: 'a'.repeat(256),
+      }).success
     ).toBe(false);
   });
 });

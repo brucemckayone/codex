@@ -1713,3 +1713,35 @@ describe('contentAccessGroupSchema', () => {
     ).toBe(true);
   });
 });
+
+// Codex-4mxee.3.5: the fields the Home's places ask of the public list.
+describe('publicContentQuerySchema · popular and publishedAfter', () => {
+  const orgId = '6f000000-0000-4000-8000-000000000001';
+
+  it('takes sort=popular', () => {
+    expect(
+      publicContentQuerySchema.parse({ orgId, sort: 'popular' }).sort
+    ).toBe('popular');
+  });
+
+  it('takes publishedAfter as an ISO date-time, as a Date', () => {
+    const parsed = publicContentQuerySchema.parse({
+      orgId,
+      publishedAfter: '2026-12-01T09:00:00.000Z',
+    });
+    expect(parsed.publishedAfter).toEqual(new Date('2026-12-01T09:00:00.000Z'));
+  });
+
+  it('leaves publishedAfter out when not sent', () => {
+    expect(publicContentQuerySchema.parse({ orgId }).publishedAfter).toBe(
+      undefined
+    );
+  });
+
+  it('refuses a publishedAfter that is not a date', () => {
+    expect(
+      publicContentQuerySchema.safeParse({ orgId, publishedAfter: 'yesterday' })
+        .success
+    ).toBe(false);
+  });
+});

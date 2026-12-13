@@ -521,7 +521,7 @@ app.post(
 // ═══════════════════════════════════════════════════════════════════════════
 
 /**
- * GET /api/journeys/published?organizationId=&featured=true&limit=
+ * GET /api/journeys/published?organizationId=&featured=true&limit=&q=
  *
  * Published course-journeys as public discovery cards (SPEC §8.5) — the org home
  * "featured" rail (`featured=true`) + the Explore grid (all). Fully PUBLIC; no
@@ -557,7 +557,7 @@ app.get(
       query: listPublishedJourneysQuerySchema,
     },
     handler: async (ctx): Promise<JourneyCardView[]> => {
-      const { organizationId, featured, limit } = ctx.input.query;
+      const { organizationId, featured, limit, q } = ctx.input.query;
       const isFeatured = featured === 'true';
       const cdnBase = ctx.env.R2_PUBLIC_URL_BASE;
       warnOnMissingCdnBase(cdnBase, ctx.obs, 'journeys:published');
@@ -567,9 +567,14 @@ app.get(
           featured: isFeatured,
           limit,
           r2PublicUrlBase: base,
+          q,
         });
 
-      if (!ctx.env.CACHE_KV) return fetchJourneys(cdnBase);
+      // A search skips KV (Codex-4mxee.3.5): its value is unbounded, so a
+      // slot per search would fill the cache, and the slot type carries no
+      // `q`, so a cached search would answer the unsearched rail. The CDN
+      // still keys on it: it rides the query string.
+      if (!ctx.env.CACHE_KV || q) return fetchJourneys(cdnBase);
 
       // See `/courses` above — `waitUntil` is what makes the write survive.
       const cache = new VersionedCache({

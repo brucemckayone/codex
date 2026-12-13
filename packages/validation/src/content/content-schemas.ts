@@ -22,6 +22,7 @@ import {
   createOptionalTextSchema,
   createSanitizedStringSchema,
   createSlugSchema,
+  isoDateSchema,
   priceCentsSchema,
   queryFlagSchema,
   urlSchema,
@@ -1184,8 +1185,17 @@ export const topicSlugSchema = z
   .max(TOPIC_SLUG_MAX)
   .regex(/^[\p{L}\p{N}-]+$/u, 'Invalid category slug');
 
-/** The orders a public list can sort by. */
-const publicContentSortSchema = z.enum(['newest', 'oldest', 'title']);
+/**
+ * The orders a public list can sort by. `popular` is most viewed first
+ * (`content.view_count`, then newest), for search's "a little of what is
+ * popular" (Codex-4mxee.3.5).
+ */
+const publicContentSortSchema = z.enum([
+  'newest',
+  'oldest',
+  'title',
+  'popular',
+]);
 
 /**
  * The most items one page of a public list holds. The API caps a larger
@@ -1218,6 +1228,11 @@ export const publicContentQuerySchema = paginationSchema
     // false excludes them. Undefined (default) returns all published items.
     // Accepts boolean or stringified boolean (URL query strings).
     featured: z.union([z.boolean(), queryFlagSchema]).optional(),
+    // Only pieces published AFTER this instant (strictly), for New since's
+    // See all past the first 50 (Codex-4mxee.3.5). An ISO 8601 date-time.
+    // A per-person value, so a read carrying it skips the KV cache, as a
+    // search does (`shouldCachePublicContentQuery`).
+    publishedAfter: isoDateSchema.optional(),
   })
   .refine((data) => data.orgId || data.creatorId || data.slug, {
     message: 'One of orgId, creatorId or slug must be provided',

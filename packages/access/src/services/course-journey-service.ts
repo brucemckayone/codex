@@ -111,6 +111,7 @@ import {
   isNull,
   ne,
   or,
+  type SQL,
   sql,
 } from 'drizzle-orm';
 import { CourseMediaDeletedError, type CourseMediaSlot } from '../errors';
@@ -155,6 +156,20 @@ function stageMediaJoin() {
     eq(mediaItems.id, courseStages.mediaId),
     isNull(mediaItems.deletedAt)
   );
+}
+
+/**
+ * A portal found by a search (Codex-4mxee.3.5): its title, a live stage's
+ * name or a published practice's title holds `q`, case-insensitively. Each
+ * EXISTS is correlated on the outer query's `courses` row, so only this
+ * portal's stages and practices are looked at. `q` is escaped for ILIKE (the
+ * backslash first, then `%` and `_`), so each matches only itself. Raw `sql`,
+ * never drizzle's `or()`, which is typed `SQL | undefined`: `and()` would drop
+ * a lost condition silently and answer every portal.
+ */
+function portalMatchesSearch(q: string): SQL {
+  const pattern = `%${q.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
+  return sql`(${landingPages.title} ILIKE ${pattern} OR EXISTS (SELECT 1 FROM ${courseStages} WHERE ${courseStages.courseId} = ${courses.id} AND ${courseStages.deletedAt} IS NULL AND ${courseStages.name} ILIKE ${pattern}) OR EXISTS (SELECT 1 FROM ${stagePractices} INNER JOIN ${courseStages} ON ${courseStages.id} = ${stagePractices.stageId} AND ${courseStages.deletedAt} IS NULL INNER JOIN ${content} ON ${content.id} = ${stagePractices.contentId} AND ${content.status} = ${CONTENT_STATUS.PUBLISHED} AND ${content.deletedAt} IS NULL WHERE ${courseStages.courseId} = ${courses.id} AND ${content.title} ILIKE ${pattern}))`;
 }
 
 /** A portal's picked next practice on the wire, or null (Codex-4mxee.3.4). */
@@ -1595,6 +1610,8 @@ export class CourseJourneyService extends BaseService {
       featured?: boolean;
       limit?: number;
       r2PublicUrlBase?: string;
+      /** Find portals by title, stage name or practice title (Codex-4mxee.3.5). */
+      q?: string;
     } = {}
   ): Promise<JourneyCardView[]> {
     try {
@@ -1629,7 +1646,8 @@ export class CourseJourneyService extends BaseService {
             eq(landingPages.subjectType, 'course'),
             eq(landingPages.status, CONTENT_STATUS.PUBLISHED),
             isNull(landingPages.deletedAt),
-            opts.featured ? eq(landingPages.featured, true) : undefined
+            opts.featured ? eq(landingPages.featured, true) : undefined,
+            opts.q ? portalMatchesSearch(opts.q) : undefined
           )
         )
         .orderBy(
