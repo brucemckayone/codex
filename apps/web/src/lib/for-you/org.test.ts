@@ -4,12 +4,15 @@
 import { describe, expect, it } from 'vitest';
 import type { JourneyCardView } from '$lib/page-builder';
 import {
+  type ForYouPick,
   libraryRow,
   liveTopics,
+  pickId,
   pickKicker,
   picksKey,
   picksMemory,
   picksOf,
+  picksShown,
   portalsToStart,
   topicColumns,
 } from './org';
@@ -166,6 +169,25 @@ describe('Also in the library and Portals to start', () => {
       new Set(['mine'])
     );
     expect(left.map((p) => p.pageId)).toEqual(['open']);
+  });
+
+  // Owner, 2026-12-13: "Leave repeats out". A piece Continue (or Start here)
+  // already shows is not picked again, so no card is on the page twice.
+  it('Picked leaves out what is already shown above it, and keeps the rest in order', () => {
+    const picks: ForYouPick[] = [
+      { kind: 'portal', portal: portal('tour', true) },
+      { kind: 'piece', piece: piece('started'), topUp: false },
+      { kind: 'piece', piece: piece('fresh'), topUp: true },
+    ];
+    expect(picksShown(picks, new Set(['started'])).map(pickId)).toEqual([
+      'tour',
+      'fresh',
+    ]);
+    expect(picksShown(picks, new Set()).map(pickId)).toEqual([
+      'tour',
+      'started',
+      'fresh',
+    ]);
   });
 });
 

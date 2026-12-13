@@ -26,6 +26,7 @@
     type ForYouPick,
     libraryRow,
     pickId,
+    picksShown,
     portalsToStart,
   } from '$lib/for-you/org';
   import { pickTakes } from '$lib/for-you/takes';
@@ -135,13 +136,24 @@
     portalsToStart(data.fromOrg.portals, pickedIds, yoursIds(yours));
 </script>
 
+<!--
+  Picked leaves out what Continue or Start here already shows (owner,
+  2026-12-13: "Leave repeats out"), so it waits for them, as New since does.
+  Its place, top or foot, is still the server's, in the first HTML.
+-->
 {#snippet picked()}
-  <ForYouPicked
-    picks={data.fromOrg.picks}
-    orgName={org.name}
-    orgSlug={org.slug}
-    takes={pickWords}
-  />
+  {#if data.fromOrg.picks.length > 0}
+    {#await continueAndPortals}
+      <ForYouPartSkeleton shape="tile" cards={Math.min(data.fromOrg.picks.length, 3)} />
+    {:then [cont, portals]}
+      <ForYouPicked
+        picks={picksShown(data.fromOrg.picks, shownAbove(cont, portals))}
+        orgName={org.name}
+        orgSlug={org.slug}
+        takes={pickWords}
+      />
+    {/await}
+  {/if}
 {/snippet}
 
 <svelte:head>

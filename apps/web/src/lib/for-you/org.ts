@@ -159,6 +159,18 @@ export function topicColumns(count: number): number {
 }
 
 /**
+ * Picked, less what Continue or Start here already shows above it (owner,
+ * 2026-12-13: "Leave repeats out"), so no card is on the page twice. The
+ * rest keep the org's order.
+ */
+export function picksShown(
+  picks: readonly ForYouPick[],
+  shownAbove: ReadonlySet<string>
+): ForYouPick[] {
+  return picks.filter((pick) => !shownAbove.has(pickId(pick)));
+}
+
+/**
  * Also in the library: the org's newest pieces that the page does not already
  * show above (Continue, Start here, New since, Picked), eight at most.
  */
