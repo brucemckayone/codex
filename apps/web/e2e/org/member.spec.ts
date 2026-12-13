@@ -1247,3 +1247,108 @@ test.describe
       ).toBeVisible();
     });
   });
+
+test.describe
+  .serial('A topic’s own page (Codex-4mxee.6.2)', () => {
+    test.use({ viewport: { width: 1440, height: 900 } });
+    const BONES = 'of-blood-and-bones';
+
+    test('a visitor who opens a topic’s page goes to Explore with the same topic', async ({
+      page,
+      baseURL,
+    }) => {
+      await page.goto(orgUrl(baseURL ?? '', BONES, '/topics/healing'));
+      await expect(page).toHaveURL(/\/explore\?category=healing$/);
+    });
+
+    test('its parts, in their order: the top, then portals, picks, new, makers, everything, other topics', async ({
+      page,
+      baseURL,
+    }) => {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', BONES, '/topics/healing'));
+      const topic = page.locator('[data-topic-page="healing"]');
+      await expect(topic).toBeVisible();
+      await expect(
+        topic.getByRole('heading', { level: 1, name: 'Healing' })
+      ).toBeVisible();
+      await expect(topic.locator('.tm__kicker')).toHaveText(/^A topic at /);
+
+      const order = ['portals', 'picked', 'new', 'makers', 'all', 'others'];
+      const parts = await topic
+        .locator('[data-part]')
+        .evaluateAll((els) => els.map((el) => el.getAttribute('data-part')));
+      expect(parts).toEqual(order.filter((part) => parts.includes(part)));
+      expect(parts).toContain('all');
+      await expect(
+        topic.getByRole('heading', { level: 2, name: 'Everything in Healing' })
+      ).toBeVisible();
+
+      // The action bar holds its jumps and names its search for it.
+      const bar = page.locator('.action-bar[data-ready]');
+      await expect(
+        bar.getByRole('navigation', { name: 'On this page' })
+      ).toBeVisible();
+      await expect(
+        bar.getByRole('button', { name: 'Search Healing' })
+      ).toBeVisible();
+      await bar.getByRole('button', { name: /^Everything, \d+$/ }).click();
+      await expect(
+        topic.getByRole('heading', { level: 2, name: 'Everything in Healing' })
+      ).toBeFocused();
+    });
+
+    test('a maker’s tap shows only their work in Everything', async ({
+      page,
+      baseURL,
+    }) => {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', BONES, '/topics/healing'));
+      const makers = page.locator('[data-part="makers"] .tpg-maker');
+      test.skip(
+        (await makers.count()) < 2,
+        'one maker: their page, no narrowing'
+      );
+      await makers.first().click();
+      await expect(page).toHaveURL(/[?&]by=/);
+      const all = page.locator('[data-part="all"]');
+      await expect(all.locator('[data-by-chip]')).toBeVisible();
+      await all.locator('[data-by-chip]').click();
+      await expect(page).not.toHaveURL(/[?&]by=/);
+    });
+
+    test('an unknown topic is the app’s 404 page, not an empty page', async ({
+      page,
+      baseURL,
+    }) => {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      const response = await page.goto(
+        orgUrl(baseURL ?? '', BONES, '/topics/no-such-topic')
+      );
+      expect(response?.status()).toBe(404);
+      await expect(page.locator('[data-topic-page]')).toHaveCount(0);
+    });
+
+    test('For you’s topic tiles and a kind view’s topic headings open the topic’s page', async ({
+      page,
+      baseURL,
+    }) => {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', BONES, '/'));
+      const tile = page.locator('[data-part="topics"] a.fy-tp').first();
+      await expect(tile).toBeVisible();
+      await expect(tile).toHaveAttribute('href', /^\/topics\/[\p{L}\p{N}-]+$/u);
+      await tile.click();
+      await expect(page.locator('[data-topic-page]')).toBeVisible();
+
+      await page.goto(orgUrl(baseURL ?? '', BONES, '/listen'));
+      const heading = page.locator('[data-shelf] .ks__link').first();
+      test.skip(
+        (await heading.count()) === 0,
+        'no shelves among the recordings'
+      );
+      await heading.click();
+      await expect(page).toHaveURL(/\/topics\//);
+      await expect(page.locator('[data-topic-page]')).toBeVisible();
+    });
+  });

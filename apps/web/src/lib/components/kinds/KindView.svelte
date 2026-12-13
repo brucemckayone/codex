@@ -455,11 +455,21 @@
 {/if}
 
 <style>
+  /* The frame's page column, as For you and Explore draw it. */
   .kv {
     display: grid;
     gap: var(--space-6);
+    inline-size: 100%;
+    max-inline-size: var(--container-max);
     min-inline-size: 0;
-    padding-block: var(--space-6) var(--space-12);
+    margin-inline: auto;
+    padding: var(--space-8) var(--space-8) var(--space-16);
+  }
+
+  @media (--below-md) {
+    .kv {
+      padding: var(--space-6) var(--space-4) var(--space-12);
+    }
   }
 
   .kv-head {
@@ -469,6 +479,7 @@
 
   .kv-title {
     margin: 0;
+    color: var(--color-heading);
     font-family: var(--font-heading);
     font-size: var(--text-4xl);
     line-height: var(--leading-tight);

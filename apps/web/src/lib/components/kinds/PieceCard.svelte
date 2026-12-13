@@ -20,9 +20,14 @@
     orgSlug: string;
     /** The card's width on the page, for its picture's file. */
     sizes: string;
+    /**
+     * One shape for a row that mixes kinds (a topic's page): every card in a
+     * row is one size. Left out, each kind keeps its own.
+     */
+    shape?: '16:9' | '1:1';
   }
 
-  const { piece, access, orgSlug, sizes }: Props = $props();
+  const { piece, access, orgSlug, sizes, shape }: Props = $props();
 
   /** One card size per row: each kind keeps its own shape. */
   const SHAPE: Record<PieceType, '16:9' | '1:1'> = {
@@ -34,7 +39,7 @@
 
 <ContentCard
   variant="grid"
-  shape={SHAPE[piece.contentType]}
+  shape={shape ?? SHAPE[piece.contentType]}
   {sizes}
   chrome="transparent"
   id={piece.id}

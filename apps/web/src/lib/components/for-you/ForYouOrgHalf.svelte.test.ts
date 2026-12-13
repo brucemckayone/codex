@@ -209,7 +209,8 @@ describe('Explore by topic', () => {
     );
   });
 
-  test('each tile goes to its topic in Explore, with how many pieces', () => {
+  // Codex-4mxee.6.2: a tile opens the topic's own page.
+  test('each tile goes to its topic’s own page, with how many pieces', () => {
     component = mount(ForYouTopics, {
       target: document.body,
       props: { read: { ok: true, value: topics(3) } },
@@ -217,9 +218,9 @@ describe('Explore by topic', () => {
     flushSync();
     const tiles = [...document.querySelectorAll('a.fy-tp')];
     expect(tiles.map((t) => t.getAttribute('href'))).toEqual([
-      '/explore?category=topic-0',
-      '/explore?category=topic-1',
-      '/explore?category=topic-2',
+      '/topics/topic-0',
+      '/topics/topic-1',
+      '/topics/topic-2',
     ]);
     expect(tiles[0]?.querySelector('.fy-tp__n')?.textContent).toBe('1 piece');
     expect(tiles[1]?.querySelector('.fy-tp__n')?.textContent).toBe('2 pieces');

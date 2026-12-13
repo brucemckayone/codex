@@ -18,6 +18,10 @@
 
   SEARCH looks through everything at the org for now: the search behind it
   takes no kind or place yet (epic 7 scopes it to where you are).
+
+  A PAGE'S OWN TOOLS (Codex-4mxee.6.2, `bar-tools.svelte.ts`): a topic's
+  page puts its jumps here, the part you are in marked, and names Search
+  for the topic ("Search Ritual"; epic 7 makes it look there).
 -->
 <script lang="ts">
   import { page } from '$app/state';
@@ -30,6 +34,7 @@
   import { SearchIcon } from '$lib/components/ui/Icon';
   import { getOrgInsideNav, isPlaceCurrent } from '$lib/config/navigation';
   import * as m from '$paraglide/messages';
+  import { barTools, jumpTo } from './bar-tools.svelte';
   import {
     barShowsKinds,
     currentKind,
@@ -48,6 +53,11 @@
   const banner = $derived(barShowsBanner() ? currentDockBanner() : null);
 
   const kinds = $derived(barShowsKinds(page.url.pathname));
+  const tools = $derived(barTools());
+  const searchLabel = $derived(tools?.searchLabel ?? m.frame_search_everything());
+  const instant = () =>
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const current = $derived(currentKind(page.url.pathname, page.url.searchParams));
   const place = $derived(
     getOrgInsideNav().find((link) => isPlaceCurrent(link, page.url.pathname))?.label ??
@@ -68,7 +78,7 @@
 </script>
 
 <div class="action-bar" data-ready={ready ? '' : undefined}>
-  {#if kinds || banner}
+  {#if kinds || banner || tools}
     <div
       class="action-bar__in frame-glass"
       role="group"
@@ -87,7 +97,22 @@
           {/each}
         </nav>
       {/if}
-      {#if kinds && banner}
+      <!-- An each of one, never {#if tools}: see DockBannerHost. -->
+      {#each tools ? [tools] : [] as own (own.label)}
+        <nav class="action-bar__kinds" aria-label={own.label}>
+          {#each own.jumps as jump (jump.target)}
+            <button
+              type="button"
+              class="action-bar__kind"
+              aria-current={own.current === jump.target ? 'location' : undefined}
+              onclick={() => jumpTo(jump.target, instant())}
+            >
+              {jump.label}
+            </button>
+          {/each}
+        </nav>
+      {/each}
+      {#if (kinds || tools) && banner}
         <span class="action-bar__sep" aria-hidden="true"></span>
       {/if}
       <!-- An each of one, never {#if banner}: see DockBannerHost. -->
@@ -102,8 +127,8 @@
     type="button"
     class="action-bar__search frame-glass"
     onclick={onSearchClick}
-    aria-label={m.frame_search_everything()}
-    title={m.frame_search_everything()}
+    aria-label={searchLabel}
+    title={searchLabel}
   >
     <SearchIcon />
   </button>
@@ -165,6 +190,10 @@
 
   .action-bar__kind {
     display: inline-flex;
+    border: none;
+    background: none;
+    font-family: inherit;
+    cursor: pointer;
     align-items: center;
     block-size: var(--_place);
     padding-inline: var(--space-5);
@@ -183,7 +212,8 @@
 
   /* The kind you are on: --color-link on the tint, as the sidebar marks its
      place (the prototype measured 5.12:1 where the brand's own red was 4.16). */
-  .action-bar__kind[aria-current='page'] {
+  .action-bar__kind[aria-current='page'],
+  .action-bar__kind[aria-current='location'] {
     background: var(--color-interactive-subtle);
     color: var(--color-link);
     font-weight: var(--font-semibold);

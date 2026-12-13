@@ -25,5 +25,9 @@
 </svelte:head>
 
 {#each [data] as shown (shown.kind)}
-  <KindView data={shown} orgSlug={shown.org.slug} />
+  <KindView
+    data={shown}
+    orgSlug={shown.org.slug}
+    topicHref={(slug) => `/topics/${encodeURIComponent(slug)}`}
+  />
 {/each}

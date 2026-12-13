@@ -19,6 +19,9 @@
   cover: the brand's colour stands in.
 
   Gone with fewer than two topics. A failed read keeps its box and says so.
+
+  A tile opens its topic's own page (Codex-4mxee.6.2). A topic's page reuses
+  the part for its Other topics (`title`, and `minimum` one).
 -->
 <script lang="ts">
   import ChevronRightIcon from '$lib/components/ui/Icon/ChevronRightIcon.svelte';
@@ -31,9 +34,13 @@
 
   interface Props {
     read: ForYouRead<TopicItem[]>;
+    /** The part's heading: For you's "Explore by topic" when left out. */
+    title?: string;
+    /** The fewest topics worth the part (For you: two). */
+    minimum?: number;
   }
 
-  const { read }: Props = $props();
+  const { read, title = m.for_you_topics_title(), minimum = 2 }: Props = $props();
 
   /** A phone's three rows of two, a desktop's three of four. */
   const CAP_NARROW = 6;
@@ -57,12 +64,12 @@
 
 {#if !read.ok}
   <section class="fy-part" data-part="topics" aria-labelledby={headId}>
-    <ForYouHead id={headId} title={m.for_you_topics_title()} />
+    <ForYouHead id={headId} {title} />
     <p class="fy-tps__failed" role="status">{m.for_you_topics_failed()}</p>
   </section>
-{:else if n >= 2}
+{:else if n >= minimum}
   <section class="fy-part fy-tpsec" data-part="topics" aria-labelledby={headId}>
-    <ForYouHead id={headId} title={m.for_you_topics_title()} />
+    <ForYouHead id={headId} {title} />
     <ul
       class="fy-tps"
       id={gridId}
@@ -81,7 +88,7 @@
         >
           <a
             class="fy-tp"
-            href="/explore?category={encodeURIComponent(topic.slug)}"
+            href="/topics/{encodeURIComponent(topic.slug)}"
             data-covered={cover ? '' : undefined}
           >
             {#if cover}
