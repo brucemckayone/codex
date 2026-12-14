@@ -34,6 +34,7 @@ export {
   isCollectionHydrated,
 } from './hydration';
 export {
+  clearHistory,
   type LibraryItem,
   libraryCollection,
   loadLibraryFromServer,

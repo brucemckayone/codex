@@ -20,7 +20,7 @@ import {
   reconcileLibrarySchemaVersion,
 } from '$lib/library/schema-version';
 import { logger } from '$lib/observability';
-import { getUserLibrary } from '$lib/remote/library.remote';
+import { clearOrgHistory, getUserLibrary } from '$lib/remote/library.remote';
 import { purgeLocalCollection } from './purge-collection';
 
 /**
@@ -109,10 +109,15 @@ async function fetchEntireLibrary(): Promise<LibraryItem[]> {
   const collected: LibraryItem[] = [];
 
   for (let page = 1; page <= LIBRARY_FETCH_PAGE_CAP; page++) {
-    const result = await getUserLibrary({
-      page,
-      limit: LIBRARY_FETCH_PAGE_SIZE,
-    });
+    const query = getUserLibrary({ page, limit: LIBRARY_FETCH_PAGE_SIZE });
+    // Kit keeps a query while something on the page uses it (the sidebar's
+    // History, the page's own mount read) and answers this call from that
+    // copy. This is a read FROM the server, so a settled one is read again;
+    // one still on its first read is awaited. One request either way. A held
+    // answer is how a cleared History came back (Codex-4mxee.7.2).
+    const settled = query.ready || query.error !== undefined;
+    if (settled && !query.loading) await query.refresh();
+    const result = await query;
     const items = result?.items ?? [];
     collected.push(...items);
 
@@ -339,6 +344,68 @@ export function markFinished(
     draft.progress.updatedAt = finishedAt;
   });
   return undoFor(contentId, before);
+}
+
+/**
+ * Stamp "Clear your history" on every library row of an org (Codex-4mxee.7.2),
+ * so Your library's History and the sidebar's drop what was finished before it
+ * at once, before the library is read again. Answers its undo: each row's date
+ * put back, unless something has stamped the row since (a read from the
+ * server, say), which then stands.
+ */
+export function markHistoryCleared(
+  organizationId: string,
+  clearedAt: string
+): UndoLibraryMark {
+  if (!libraryCollection) return NOTHING_TO_UNDO;
+  const before = new Map<string, string | null>();
+  for (const [key, item] of libraryCollection.state) {
+    if (item.content.organizationId !== organizationId) continue;
+    before.set(key, item.historyClearedAt ?? null);
+  }
+  // One write for every row (TanStack DB's array form): the store is
+  // persisted, and the page and the sidebar re-drawn, once, not per row.
+  if (before.size === 0) return NOTHING_TO_UNDO;
+  libraryCollection.update([...before.keys()], (drafts) => {
+    for (const draft of drafts) draft.historyClearedAt = clearedAt;
+  });
+  return () => {
+    const collection = libraryCollection;
+    if (!collection) return;
+    const untouched = [...before.keys()].filter(
+      (key) => collection.state.get(key)?.historyClearedAt === clearedAt
+    );
+    if (untouched.length === 0) return;
+    collection.update(untouched, (drafts) => {
+      for (const draft of drafts) {
+        draft.historyClearedAt = before.get(draft.content.id) ?? null;
+      }
+    });
+  };
+}
+
+/**
+ * "Clear your history" at an org, on every device (Codex-4mxee.7.2): stamped
+ * on this device's rows at once, then written; a refused write is undone.
+ * Then the library is read again, so the rows carry the server's own date
+ * (the server has moved the library's version on for the person's other
+ * devices). Answers whether it was cleared; a failed read again still was.
+ */
+export async function clearHistory(organizationId: string): Promise<boolean> {
+  if (!libraryCollection) return false;
+  const undo = markHistoryCleared(organizationId, new Date().toISOString());
+  try {
+    await clearOrgHistory({ organizationId });
+  } catch (error) {
+    undo();
+    logger.error('Failed to clear history', {
+      organizationId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return false;
+  }
+  await loadLibraryFromServer();
+  return true;
 }
 
 /**

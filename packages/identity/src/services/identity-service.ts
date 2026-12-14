@@ -1440,6 +1440,73 @@ export class IdentityService extends BaseService {
   }
 
   /**
+   * "Clear your history" in Your library (Codex-4mxee.7.2): set when the
+   * person last cleared their History at this org, on their own visit row.
+   * History there then lists only what they finished after it. Nothing else
+   * is written: no playback row is touched and nothing is deleted, so a piece
+   * finished after the clear shows again.
+   *
+   * One upsert on the person's own row (one row per person per org): an
+   * existing row changes in `historyClearedAt` alone; a person with no row
+   * yet is on the org's site now, so their row starts as this visit.
+   *
+   * @param now - The clear's time, a parameter so it is testable.
+   * @throws {NotFoundError} The org does not exist or is deleted.
+   */
+  async clearOrgHistory(
+    userId: string,
+    organizationId: string,
+    now: Date = new Date()
+  ): Promise<{ historyClearedAt: Date }> {
+    try {
+      const org = await this.db.query.organizations.findFirst({
+        where: and(
+          eq(organizations.id, organizationId),
+          whereNotDeleted(organizations)
+        ),
+        columns: { id: true },
+      });
+      if (!org) {
+        throw new NotFoundError('Organization not found', { organizationId });
+      }
+
+      const [row] = await this.db
+        .insert(orgVisits)
+        .values({
+          userId,
+          organizationId,
+          lastSeenAt: now,
+          historyClearedAt: now,
+        })
+        .onConflictDoUpdate({
+          target: [orgVisits.userId, orgVisits.organizationId],
+          set: { historyClearedAt: now },
+        })
+        .returning();
+
+      // The library read carries the date, so the person's library version
+      // moves on and every device reads it again. The clear is written: a
+      // version that cannot move on is logged, never reported as a failure.
+      if (this.cache) {
+        try {
+          await this.cache.invalidate(
+            CacheType.COLLECTION_USER_LIBRARY(userId)
+          );
+        } catch (error) {
+          this.obs.warn(
+            'Library version not moved on after a history clear; devices read it at their next load',
+            { userId, organizationId, error: messageForLog(error) }
+          );
+        }
+      }
+
+      return { historyClearedAt: row?.historyClearedAt ?? now };
+    } catch (error) {
+      throw this.handleError(error, 'IdentityService.clearOrgHistory');
+    }
+  }
+
+  /**
    * Validate that a username is available (not taken by another active user).
    * Shared by updateProfile() and upgradeToCreator().
    */

@@ -151,6 +151,17 @@ export const USER_SCOPED_LOCAL_KEYS = [
    */
   'codex-recent-searches',
   /**
+   * `components/search/SearchScreen.svelte` (Codex-4mxee.7.1) — THIS
+   * user's recent searches on the search screen, with what each looked in.
+   */
+  'codex-search-recent',
+  /**
+   * `components/layout/SidebarRail/sidebar-groups.svelte.ts` — which of THIS
+   * user's sidebar lists (Your portals, History) are folded closed
+   * (Codex-4mxee.7.2 round 2; prototype H's `sec`).
+   */
+  'codex-sidebar-groups',
+  /**
    * `collections/saved.ts` — THIS user's Saved (Codex-4mxee.3.2): a mirror
    * of their `saved_items`, so a new user must never draw it.
    */

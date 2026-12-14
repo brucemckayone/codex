@@ -66,9 +66,11 @@ async function fetchAllSaved(): Promise<SavedItem[]> {
 /**
  * Reload the store from the server and reconcile: upsert what the server has,
  * delete what it no longer lists (removed elsewhere, or a piece since gone).
+ * Resolves whether it was read, as `loadLibraryFromServer` does, so Your
+ * library can say a failed read rather than draw an empty Saved.
  */
-export async function loadSavedFromServer(): Promise<void> {
-  if (!savedCollection) return;
+export async function loadSavedFromServer(): Promise<boolean> {
+  if (!savedCollection) return false;
   try {
     const fresh = await fetchAllSaved();
     const stale = new Set<string>(savedCollection.state.keys());
@@ -86,10 +88,12 @@ export async function loadSavedFromServer(): Promise<void> {
       stale.delete(key);
     }
     for (const key of stale) savedCollection.delete(key);
+    return true;
   } catch (error) {
     logger.error('Failed to refresh Saved from server', {
       error: error instanceof Error ? error.message : String(error),
     });
+    return false;
   }
 }
 

@@ -11,6 +11,7 @@
  */
 import type { UserLibraryResponse } from '@codex/access';
 import type { EnrolledCourseSummary } from '$lib/journeys/types';
+import { historyFinishedAt } from '$lib/library/history';
 import { formatRelativeTime } from '$lib/utils/format';
 import * as m from '$paraglide/messages';
 
@@ -72,14 +73,6 @@ export interface SidebarHistoryEntry {
   finishedAt: string;
 }
 
-/** Finished: played to its end, or a practice marked done. */
-function finishedAt(item: LibraryItem): string | null {
-  const p = item.progress;
-  if (!p) return null;
-  if (p.practiceCompletedAt) return p.practiceCompletedAt;
-  return p.completed ? p.updatedAt : null;
-}
-
 /** History's line: when it was finished, in the app's relative words. */
 export function historyLine(finishedAt: string): string {
   return m.frame_history_finished_when({
@@ -96,7 +89,7 @@ export function selectSidebarHistory(
   const out: SidebarHistoryEntry[] = [];
   for (const item of items) {
     if (item.content.organizationId !== orgId) continue;
-    const at = finishedAt(item);
+    const at = historyFinishedAt(item);
     if (!at) continue;
     out.push({
       id: item.content.id,

@@ -35,6 +35,7 @@
   import { MobileBottomNav, MobileBottomSheet } from '$lib/components/layout/MobileNav';
   import { FrameTopBar } from '$lib/components/layout/FrameTopBar';
   import CommandPaletteSearch from '$lib/components/search/CommandPaletteSearch.svelte';
+  import SearchScreen from '$lib/components/search/SearchScreen.svelte';
   import { ShaderHero } from '$lib/components/ui/ShaderHero';
   import { shaderLive } from '$lib/components/ui/ShaderHero/shader-live.svelte';
   import { heroShaderActive, orgShader } from '$lib/page-builder/org-grounds';
@@ -699,12 +700,22 @@
       {inside}
       onleave={noteLeavingStep}
     />
-    <CommandPaletteSearch
-      scope="org"
-      orgSlug={data.org.slug}
-      bind:open={() => shown.search, (next) => setShown('search', next)}
-      onleave={noteLeavingStep}
-    />
+    {#if inside}
+      <!-- Someone inside gets the search screen (Codex-4mxee.7.1); everyone
+           else keeps the command popover. -->
+      <SearchScreen
+        org={{ id: data.org.id, slug: data.org.slug, name: data.org.name }}
+        bind:open={() => shown.search, (next) => setShown('search', next)}
+        onleave={noteLeavingStep}
+      />
+    {:else}
+      <CommandPaletteSearch
+        scope="org"
+        orgSlug={data.org.slug}
+        bind:open={() => shown.search, (next) => setShown('search', next)}
+        onleave={noteLeavingStep}
+      />
+    {/if}
   {/if}
   <!-- The page's one floating banner where the dock isn't showing it (desktop,
        the studio). Inside the brand scope, so it wears the org's brand. -->

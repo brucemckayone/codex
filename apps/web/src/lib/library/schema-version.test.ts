@@ -109,6 +109,20 @@ describe('librarySchemaMigrations — v1 → v2 (journeys provenance)', () => {
   });
 });
 
+describe('v2 -> v3: a piece carries when it was published (Codex-4mxee.7.2)', () => {
+  it('a v2 library is read again: the date cannot be made up, so it is dropped and fetched', () => {
+    const storage = memoryStorage({
+      [LIBRARY_SCHEMA_STORAGE_KEY]: '2',
+      [LIBRARY_STORAGE_KEY]: PAYLOAD,
+    });
+
+    expect(LIBRARY_SCHEMA_VERSION).toBe(3);
+    expect(reconcileLibrarySchemaVersion(storage)).toBe('discarded');
+    expect(storage.has(LIBRARY_STORAGE_KEY)).toBe(false);
+    expect(storage.peek(LIBRARY_SCHEMA_STORAGE_KEY)).toBe('3');
+  });
+});
+
 describe('reconcileLibrarySchemaVersion', () => {
   describe('current-version data hydrates unchanged', () => {
     it('is a no-op when the stamp already matches the current version', () => {

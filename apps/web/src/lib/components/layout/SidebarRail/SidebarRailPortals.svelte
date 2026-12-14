@@ -6,12 +6,20 @@
   load (`yourPortals`), so it has its own skeleton. Folded to icons, each
   portal is its cover with its bar of progress under it (the rail's container
   query in SidebarRail hides the words).
+
+  Its head folds the list (prototype H, kit/side.js `sec`), remembered in
+  this browser (`sidebar-groups.svelte.ts`). The names are ink, not the
+  link colour: `__name`, never `__title`, which the brand's heading rule
+  paints in --color-heading.
 -->
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { page } from '$app/state';
   import { getThumbnailUrl } from '$lib/utils/image';
   import { buildJourneyUrl } from '$lib/utils/subdomain';
   import * as m from '$paraglide/messages';
+  import SidebarRailGroupHead from './SidebarRailGroupHead.svelte';
+  import { groupOpen, loadClosedGroups, setGroupOpen } from './sidebar-groups.svelte';
   import { SIDEBAR_PORTALS_SHOWN, type SidebarPortal } from './sidebar-lists';
 
   interface Props {
@@ -19,6 +27,9 @@
   }
 
   const { portals }: Props = $props();
+
+  const open = $derived(groupOpen('portals'));
+  onMount(loadClosedGroups);
 </script>
 
 {#await portals}
@@ -29,7 +40,14 @@
 {:then list}
   {#if list.length > 0}
     <section class="rail-portals" aria-labelledby="rail-portals-head">
-      <h2 class="rail-portals__head" id="rail-portals-head">{m.frame_your_portals()}</h2>
+      <SidebarRailGroupHead
+        id="rail-portals-head"
+        controls="rail-portals-body"
+        title={m.frame_your_portals()}
+        {open}
+        ontoggle={() => setGroupOpen('portals', !open)}
+      />
+      <div class="rail-portals__body" id="rail-portals-body" hidden={!open}>
       <ul class="rail-portals__list">
         {#each list.slice(0, SIDEBAR_PORTALS_SHOWN) as portal (portal.id)}
           <li>
@@ -45,7 +63,7 @@
                 <span class="rail-portal__cover rail-portal__cover--blank" aria-hidden="true"></span>
               {/if}
               <span class="rail-portal__words" aria-hidden="true">
-                <span class="rail-portal__title">{portal.title}</span>
+                <span class="rail-portal__name">{portal.title}</span>
                 <span class="rail-portal__far">{portal.howFar}</span>
                 <span class="rail-portal__bar"></span>
               </span>
@@ -60,6 +78,7 @@
           {m.frame_all_portals({ count: list.length })}
         </a>
       {/if}
+      </div>
     </section>
   {/if}
 {/await}
@@ -71,12 +90,13 @@
     margin: var(--space-2) var(--space-2) 0;
   }
 
-  .rail-portals__head {
-    margin: 0;
-    padding: var(--space-1) var(--space-2);
-    font-size: var(--text-xs);
-    font-weight: var(--font-medium);
-    color: var(--color-text-secondary);
+  .rail-portals__body {
+    display: grid;
+    gap: var(--space-1);
+  }
+
+  .rail-portals__body[hidden] {
+    display: none;
   }
 
   .rail-portals__list {
@@ -125,7 +145,7 @@
     min-inline-size: 0;
   }
 
-  .rail-portal__title {
+  .rail-portal__name {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -157,7 +177,8 @@
     color: var(--color-link);
     font-size: var(--text-sm);
     font-weight: var(--font-medium);
-    text-decoration: none;
+    text-decoration: underline;
+    text-underline-offset: var(--space-0-5);
   }
 
   .rail-portals--loading {

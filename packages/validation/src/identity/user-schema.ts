@@ -136,5 +136,16 @@ export const orgVisitParamsSchema = z.object({
   orgId: uuidSchema,
 });
 
+/**
+ * Body of `POST /api/user/history/clear`, "Clear your history" in Your
+ * library (Codex-4mxee.7.2): the org whose History to clear. The person is
+ * the session's, never the body's.
+ */
+export const clearOrgHistorySchema = z.object({
+  organizationId: uuidSchema,
+});
+
+export type ClearOrgHistoryInput = z.infer<typeof clearOrgHistorySchema>;
+
 // Notification preferences schema is exported from './schemas/notifications.ts
 // to avoid duplicate exports

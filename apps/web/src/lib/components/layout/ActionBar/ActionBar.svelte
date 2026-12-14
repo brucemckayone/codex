@@ -22,7 +22,9 @@
 
   A PAGE'S OWN TOOLS (Codex-4mxee.6.2, `bar-tools.svelte.ts`): a topic's
   page puts its jumps here, the part you are in marked, and names Search
-  for the topic ("Search Ritual"; epic 7 makes it look there).
+  for the topic ("Search Ritual"; epic 7 makes it look there). Your library
+  puts its parts here as links with their counts (Codex-4mxee.7.2), then
+  Filters after a rule.
 -->
 <script lang="ts">
   import { page } from '$app/state';
@@ -104,9 +106,38 @@
       {/if}
       <!-- An each of one, never {#if tools}: see DockBannerHost. -->
       {#each tools ? [tools] : [] as own (own.label)}
+        {#if own.jumps.length > 0}
+        <nav class="action-bar__kinds" aria-label={own.label}>
+          {#each own.jumps as jump (jump.target)}
+            {#if jump.href && jump.disabled && own.current !== jump.target}
+              <span class="action-bar__kind" aria-disabled="true">
+                {jump.label}{#if jump.count !== undefined}<b class="action-bar__n">{jump.count}</b>{/if}
+              </span>
+            {:else if jump.href}
+              <a
+                class="action-bar__kind"
+                href={jump.href}
+                aria-current={own.current === jump.target ? 'page' : undefined}
+                data-sveltekit-replacestate={jump.replace ? '' : undefined}
+              >
+                {jump.label}{#if jump.count !== undefined}<b class="action-bar__n">{jump.count}</b>{/if}
+              </a>
+            {:else}
+              <button
+                type="button"
+                class="action-bar__kind"
+                aria-current={own.current === jump.target ? 'location' : undefined}
+                onclick={() => jumpTo(jump.target, instant())}
+              >
+                {jump.label}
+              </button>
+            {/if}
+          {/each}
+        </nav>
+        {/if}
         {#if own.actions?.length}
           <span class="action-bar__acts">
-            {#if kinds}
+            {#if kinds || own.jumps.length > 0}
               <span class="action-bar__sep" aria-hidden="true"></span>
             {/if}
             {#each own.actions as act (act.id)}
@@ -124,20 +155,6 @@
               </button>
             {/each}
           </span>
-        {/if}
-        {#if own.jumps.length > 0}
-        <nav class="action-bar__kinds" aria-label={own.label}>
-          {#each own.jumps as jump (jump.target)}
-            <button
-              type="button"
-              class="action-bar__kind"
-              aria-current={own.current === jump.target ? 'location' : undefined}
-              onclick={() => jumpTo(jump.target, instant())}
-            >
-              {jump.label}
-            </button>
-          {/each}
-        </nav>
         {/if}
         {#each own.more ? [own.more] : [] as more (more.target)}
           <span class="action-bar__sep" aria-hidden="true"></span>
@@ -285,6 +302,27 @@
 
   .action-bar__acts {
     display: contents;
+  }
+
+  /* A place's count, quiet after its name (prototype H, `libNav`'s <b>). */
+  .action-bar__n {
+    margin-inline-start: var(--space-2);
+    color: var(--color-text-secondary);
+    font-weight: var(--font-normal);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .action-bar__kind[aria-current='page'] .action-bar__n {
+    color: inherit;
+  }
+
+  .action-bar__kind[aria-disabled='true'] {
+    opacity: var(--opacity-50);
+    cursor: default;
+  }
+
+  .action-bar__kind[aria-disabled='true']:hover {
+    background: none;
   }
 
   /* From 1280 the side panel holds the topics and the filters, and the bar

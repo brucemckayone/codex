@@ -16,7 +16,7 @@
  */
 
 import { CONTENT_STATUS } from '@codex/constants';
-import { type DatabaseClient, withPagination } from '@codex/database';
+import { type DatabaseClient, toIso, withPagination } from '@codex/database';
 import {
   content,
   mediaItems,
@@ -27,7 +27,7 @@ import { NotFoundError } from '@codex/service-errors';
 import type { ListSavedItemsInput } from '@codex/validation';
 import { and, count, desc, eq, isNotNull, isNull, type SQL } from 'drizzle-orm';
 import { resolvePracticeThumbnail } from '../practice-thumbnail';
-import type { UserLibraryItem } from './library';
+import { libraryReadingSeconds, type UserLibraryItem } from './library';
 
 /** One saved piece: when it was saved, and the library's card fields. */
 export type SavedItem = {
@@ -167,6 +167,9 @@ export async function listSavedItems(
         mediaDurationSeconds: mediaItems.durationSeconds,
         orgId: content.organizationId,
         orgSlug: organizations.slug,
+        publishedAt: content.publishedAt,
+        contentBody: content.contentBody,
+        contentBodyJson: content.contentBodyJson,
       })
       .from(savedItems)
       .innerJoin(content, eq(content.id, savedItems.contentId))
@@ -196,6 +199,8 @@ export async function listSavedItems(
         durationSeconds: row.mediaDurationSeconds ?? 0,
         organizationId: row.orgId,
         organizationSlug: row.orgSlug ?? null,
+        publishedAt: toIso(row.publishedAt),
+        readingSeconds: libraryReadingSeconds(row),
       },
     })),
     pagination: {

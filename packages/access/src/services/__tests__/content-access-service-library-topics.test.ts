@@ -165,4 +165,20 @@ describe('listUserLibrary — topics on library items', () => {
     expect(bare).toBeDefined();
     expect(bare?.content.categorySlugs).toEqual([]);
   });
+
+  // Codex-4mxee.7.2: Your library's Newest order reads it.
+  it('carries when the piece was published, as an ISO string', async () => {
+    const result = await list();
+    const filed = result.items.find((i) => i.content.id === filedId);
+
+    expect(filed?.content.publishedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+  });
+
+  it("an article carries its reading time, by the public list's own rule", async () => {
+    const result = await list();
+    const filed = result.items.find((i) => i.content.id === filedId);
+
+    // Its body is one word: the reader's floor (READING_MIN_SECONDS).
+    expect(filed?.content.readingSeconds).toBeGreaterThan(0);
+  });
 });

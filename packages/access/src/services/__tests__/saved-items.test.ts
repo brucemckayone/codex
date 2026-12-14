@@ -170,6 +170,9 @@ describe('ContentAccessService.listSavedItems', () => {
     mediaDurationSeconds: 300,
     orgId: ORG_ID,
     orgSlug: 'studio-alpha',
+    publishedAt: new Date('2026-11-02T08:00:00.000Z'),
+    contentBody: null,
+    contentBodyJson: null,
   };
 
   function listService(total: number, rows: unknown[]) {
@@ -209,6 +212,9 @@ describe('ContentAccessService.listSavedItems', () => {
             durationSeconds: 300,
             organizationId: ORG_ID,
             organizationSlug: 'studio-alpha',
+            // For Your library's Newest order (Codex-4mxee.7.2).
+            publishedAt: '2026-11-02T08:00:00.000Z',
+            readingSeconds: null,
           },
         },
       ],
@@ -231,5 +237,22 @@ describe('ContentAccessService.listSavedItems', () => {
     );
     expect(where.params).toEqual([USER_ID, 'published', ORG_ID]);
     expect(data.calls.offset?.[0]).toEqual([10]);
+  });
+
+  it("an article carries its reading time, by the public list's own rule", async () => {
+    const words = Array(500).fill('word').join(' ');
+    const { service } = listService(1, [
+      {
+        ...row,
+        contentType: 'written',
+        contentBody: words,
+        mediaDurationSeconds: null,
+      },
+    ]);
+
+    const page = await service.listSavedItems(USER_ID, { page: 1, limit: 20 });
+
+    // 500 words at 250 a minute (READING_WORDS_PER_MINUTE).
+    expect(page.items[0]?.content.readingSeconds).toBe(120);
   });
 });
