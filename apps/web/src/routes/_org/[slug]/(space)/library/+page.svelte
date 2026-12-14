@@ -50,7 +50,7 @@
   import LibraryFilterGroups from '$lib/components/library/LibraryFilterGroups.svelte';
   import LibraryFilterSheet from '$lib/components/library/LibraryFilterSheet.svelte';
   import LibraryRow from '$lib/components/library/LibraryRow.svelte';
-  import { SlidersIcon } from '$lib/components/ui/Icon';
+  import { ChevronLeftIcon, SlidersIcon } from '$lib/components/ui/Icon';
   import { Skeleton } from '$lib/components/ui/Skeleton';
   import {
     everyOf,
@@ -401,7 +401,9 @@
   <header class="lb-head">
     {#if part}
       <p class="lb-back">
-        <a href={partHref(null)} data-sveltekit-replacestate>{m.yl_title()}</a>
+        <a href={partHref(null)} data-sveltekit-replacestate
+          ><ChevronLeftIcon size={16} />{m.yl_title()}</a
+        >
       </p>
     {/if}
     <h1 class="lb-title" tabindex="-1" bind:this={title}>{part ? PART_NAME[part]() : m.yl_title()}</h1>
@@ -625,7 +627,23 @@
     font-size: var(--text-sm);
   }
 
-  .lb-back a,
+  /* H's way back: a chevron, no underline until hover (topics.css .tp-back). */
+  .lb-back a {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    padding-block: var(--space-1);
+    color: var(--color-link);
+    font-size: var(--text-sm);
+    font-weight: var(--font-medium);
+    text-decoration: none;
+    text-underline-offset: var(--space-0-5);
+  }
+
+  .lb-back a:hover {
+    text-decoration: underline;
+  }
+
   .lb-see,
   .lb-more {
     color: var(--color-link);

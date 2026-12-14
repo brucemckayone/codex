@@ -248,6 +248,10 @@ describe('Your library: one page, a part for each', () => {
     expect(document.querySelector('.lb-back a')?.getAttribute('href')).toBe(
       '/library'
     );
+    // H's way back: a chevron before the words, which stay its name.
+    const back = document.querySelector('.lb-back a');
+    expect(back?.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    expect(back?.textContent?.trim()).toBe(m.yl_title());
   });
 
   test('a failed read of your portals says so, and never reads as "Not here yet"', async () => {
