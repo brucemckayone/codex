@@ -8,6 +8,7 @@ import {
   libraryRow,
   liveTopics,
   pickCta,
+  pickedLeavesOut,
   pickId,
   pickKicker,
   picksKey,
@@ -188,6 +189,25 @@ describe('Also in the library and Portals to start', () => {
       'tour',
       'started',
       'fresh',
+    ]);
+  });
+
+  // The owner, 2026-12-13: no card twice on the page. A portal Your portal
+  // draws is left out of Picked, as a piece Continue holds is.
+  it('leaves out the portals Your portal draws, with what Continue shows', () => {
+    const picks: ForYouPick[] = [
+      { kind: 'portal', portal: portal('tour', true) },
+      { kind: 'piece', piece: piece('started'), topUp: false },
+      { kind: 'piece', piece: piece('fresh'), topUp: true },
+    ];
+    const left = pickedLeavesOut(new Set(['started']), {
+      ok: true,
+      value: [{ pageId: 'tour' }],
+    });
+    expect(picksShown(picks, left).map(pickId)).toEqual(['fresh']);
+    // Your portal unread: only what Continue shows.
+    expect([...pickedLeavesOut(new Set(['started']), { ok: false })]).toEqual([
+      'started',
     ]);
   });
 });

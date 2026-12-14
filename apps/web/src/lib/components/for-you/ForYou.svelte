@@ -26,6 +26,7 @@
     type ForYouPick,
     libraryRow,
     pickId,
+    pickedLeavesOut,
     picksShown,
     portalsToStart,
   } from '$lib/for-you/org';
@@ -202,7 +203,10 @@
       <ForYouPartSkeleton shape="tile" cards={Math.min(data.fromOrg.picks.length, 3)} />
     {:then [cont, portals]}
       <ForYouPicked
-        picks={picksShown(data.fromOrg.picks, shownAbove(cont, portals))}
+        picks={picksShown(
+          data.fromOrg.picks,
+          pickedLeavesOut(shownAbove(cont, portals), portals)
+        )}
         orgName={org.name}
         orgSlug={org.slug}
         takes={pickWords}
