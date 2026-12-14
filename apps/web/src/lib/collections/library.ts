@@ -129,10 +129,15 @@ async function fetchEntireLibrary(): Promise<LibraryItem[]> {
  * Fetch library from server and reconcile with localStorage collection.
  *
  * Called by invalidateCollection('library') when the server-side version
- * bumps (e.g. a purchase completes on another device).
+ * bumps (e.g. a purchase completes on another device), and by the sidebar's
+ * History when this browser holds no library yet.
+ *
+ * Resolves `true` when the read landed and `false` when it failed (it is
+ * logged, never thrown), so a caller can tell a failed read from an empty
+ * library.
  */
-export async function loadLibraryFromServer(): Promise<void> {
-  if (!libraryCollection) return;
+export async function loadLibraryFromServer(): Promise<boolean> {
+  if (!libraryCollection) return false;
   try {
     const freshItems = await fetchEntireLibrary();
 
@@ -177,10 +182,12 @@ export async function loadLibraryFromServer(): Promise<void> {
     for (const key of existingKeys) {
       libraryCollection.delete(key);
     }
+    return true;
   } catch (error) {
     logger.error('Failed to refresh library from server', {
       error: error instanceof Error ? error.message : String(error),
     });
+    return false;
   }
 }
 

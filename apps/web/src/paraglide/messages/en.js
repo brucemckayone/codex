@@ -19735,6 +19735,14 @@ export const frame_history_empty = () => `Nothing yet. What you finish here show
  * @returns {string}
  */
 /* @__NO_SIDE_EFFECTS__ */
+export const frame_history_failed = () => `Your history could not be read just now.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
 export const frame_history_finished = () => `Finished`
 
 

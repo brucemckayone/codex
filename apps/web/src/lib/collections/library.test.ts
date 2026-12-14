@@ -303,4 +303,27 @@ describe('collections/library', () => {
       expect(resetProgress.length).toBe(1);
     });
   });
+
+  // The sidebar's History reads the library once when this browser holds
+  // none (Codex-4mxee.4): it must tell a failed read from an empty library.
+  describe('loadLibraryFromServer', () => {
+    it('says the read landed', async () => {
+      const { getUserLibrary } = await import('$lib/remote/library.remote');
+      vi.mocked(getUserLibrary).mockResolvedValueOnce({
+        items: [],
+        pagination: { page: 1, limit: 100, total: 0, totalPages: 1 },
+      } as never);
+      const { loadLibraryFromServer } = await import('./library');
+
+      await expect(loadLibraryFromServer()).resolves.toBe(true);
+    });
+
+    it('says the read failed, never an empty library', async () => {
+      const { getUserLibrary } = await import('$lib/remote/library.remote');
+      vi.mocked(getUserLibrary).mockRejectedValueOnce(new Error('down'));
+      const { loadLibraryFromServer } = await import('./library');
+
+      await expect(loadLibraryFromServer()).resolves.toBe(false);
+    });
+  });
 });

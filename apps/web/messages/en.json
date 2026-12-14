@@ -2464,6 +2464,7 @@
   "frame_portal_progress": "{percent}% done",
   "frame_history": "History",
   "frame_history_empty": "Nothing yet. What you finish here shows here.",
+  "frame_history_failed": "Your history could not be read just now.",
   "frame_history_finished": "Finished",
   "frame_history_see_all": "See all",
   "frame_fold_sidebar": "Fold the sidebar",

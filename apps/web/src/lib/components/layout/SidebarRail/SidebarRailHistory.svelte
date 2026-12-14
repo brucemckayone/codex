@@ -3,14 +3,26 @@
 
   History, in the sidebar of someone inside (Codex-4mxee.4.2): what Continue
   does not hold. What you finished at this org, newest first, five at most
-  (`selectSidebarHistory`), from the library this browser already keeps
-  (`libraryCollection`); no read of its own. "See all" goes to the library
-  until Your library has a History of its own (epic 7). Hidden while the
-  sidebar is folded to icons (SidebarRail's container query).
+  (`selectSidebarHistory`), from the library this browser keeps
+  (`libraryCollection`). "See all" goes to the library until Your library has
+  a History of its own (epic 7). Hidden while the sidebar is folded to icons
+  (SidebarRail's container query).
+
+  A browser that holds no library yet (a first visit on this device, a
+  cleared store) reads it once: the version check only refreshes a library it
+  already has, so History said "Nothing yet" to a member with a history
+  (found by seeding the show viewer to prototype H's member). While that read
+  is out, no empty line; a failed read says so, never "Nothing yet".
 -->
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { page } from '$app/state';
-  import { type LibraryItem, libraryCollection, useLiveQuery } from '$lib/collections';
+  import {
+    type LibraryItem,
+    libraryCollection,
+    loadLibraryFromServer,
+    useLiveQuery,
+  } from '$lib/collections';
   import { getThumbnailUrl } from '$lib/utils/image';
   import { buildContentUrl } from '$lib/utils/subdomain';
   import * as m from '$paraglide/messages';
@@ -30,12 +42,27 @@
   const entries = $derived(
     selectSidebarHistory((libraryQuery.data ?? []) as LibraryItem[], orgId)
   );
+
+  /** The first read's state, when this browser held no library. */
+  let firstRead = $state<'none' | 'reading' | 'failed'>('none');
+
+  onMount(() => {
+    if ((libraryCollection?.state.size ?? 0) > 0) return;
+    firstRead = 'reading';
+    void loadLibraryFromServer().then((ok) => {
+      firstRead = ok ? 'none' : 'failed';
+    });
+  });
 </script>
 
 <section class="rail-history" aria-labelledby="rail-history-head">
   <h2 class="rail-history__head" id="rail-history-head">{m.frame_history()}</h2>
-  {#if entries.length === 0}
-    <p class="rail-history__empty">{m.frame_history_empty()}</p>
+  {#if entries.length === 0 && firstRead === 'failed'}
+    <p class="rail-history__empty" role="status">{m.frame_history_failed()}</p>
+  {:else if entries.length === 0}
+    {#if firstRead === 'none'}
+      <p class="rail-history__empty">{m.frame_history_empty()}</p>
+    {/if}
   {:else}
     <ol class="rail-history__list">
       {#each entries as entry (entry.id)}
