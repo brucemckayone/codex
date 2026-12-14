@@ -1809,6 +1809,28 @@ test.describe
       ).toBeVisible();
     });
 
+    test('the sidebar folds Your portals and History; the choice holds on the next page', async ({
+      page,
+      baseURL,
+    }) => {
+      await openLibrary(page, baseURL);
+      const history = page.locator('.rail-history');
+      const toggle = history.getByRole('button', { name: 'History' });
+      await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      await toggle.click();
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      await expect(page.locator('#rail-history-body')).toBeHidden();
+      await page.goto(orgUrl(baseURL ?? '', BONES, '/'));
+      await expect(
+        page.locator('.rail-history').getByRole('button', { name: 'History' })
+      ).toHaveAttribute('aria-expanded', 'false');
+      await page
+        .locator('.rail-history')
+        .getByRole('button', { name: 'History' })
+        .click();
+      await expect(page.locator('#rail-history-body')).toBeVisible();
+    });
+
     test('a visitor is sent to log in first', async ({ browser, baseURL }) => {
       const context = await browser.newContext();
       const page = await context.newPage();

@@ -970,7 +970,7 @@
 		.rail-studio-btn__label,
 		.rail-nav :global(.rail-item__label),
 		.rail-theme-toggle :global(.theme-toggle__label),
-		.rail-lists :global(:is(.rail-portals__head, .rail-portal__title, .rail-portals__all)),
+		.rail-lists :global(:is(.rail-portal__name, .rail-portals__all)),
 		.sidebar-rail :global(.user-trigger__details) {
 			position: absolute;
 			inline-size: 1px;
@@ -980,7 +980,7 @@
 			white-space: nowrap;
 		}
 
-		.rail-lists :global(.rail-history) {
+		.rail-lists :global(:is(.rail-history, .rail-group__head)) {
 			display: none;
 		}
 
