@@ -45,13 +45,18 @@ export function formatFileSize(bytes: number | null | undefined): string {
   return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
 }
 
-/** Format seconds as human-readable `3s`, `5m`, `1h 5m`. Returns empty string for falsy input. */
+/**
+ * Format seconds as a length in prototype H's words: `3s`, `5 min`, `1h 5m`.
+ * The cards' one formatter, so a length reads "22 min" and a piece under way
+ * "10 min left" (the owner's pick over "12m left", Codex-4mxee.5). Returns an
+ * empty string for falsy input.
+ */
 export function formatDurationHuman(
   seconds: number | null | undefined
 ): string {
   if (!seconds) return '';
   if (seconds < 60) return `${seconds}s`;
-  if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;
+  if (seconds < 3600) return `${Math.floor(seconds / 60)} min`;
   return `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m`;
 }
 

@@ -316,7 +316,7 @@ describe('contentToCard: progress and resume', () => {
     );
     expect(card.meta).toContainEqual({
       key: 'position',
-      text: m.library_time_remaining({ time: '10m' }),
+      text: m.library_time_remaining({ time: '10 min' }),
     });
     const done = contentToCard(
       content({
@@ -391,7 +391,7 @@ describe('contentToCard: words', () => {
       })
     );
     expect(video.meta).toEqual([
-      { key: 'duration', text: '5m' },
+      { key: 'duration', text: '5 min' },
       { key: 'creator', text: 'Luzura' },
     ]);
     const article = contentToCard(
