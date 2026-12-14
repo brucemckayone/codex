@@ -887,6 +887,12 @@
     line-height: var(--leading-normal);
   }
 
+  /* After the last part, the room a part leaves before the next (H's
+     `.lb-notyet` margin, as `.lb-part + .lb-part`). */
+  .lb-part + .lb-notyet {
+    margin-block-start: var(--space-8);
+  }
+
   .lb-notyet b {
     color: var(--color-text);
     font-weight: var(--font-semibold);
