@@ -76,9 +76,25 @@
     else player.start(playable.piece, { stream: playable.stream });
   }
 
+  /** Copied where the clipboard API is missing (a page not served securely). */
+  function copyByHand(text: string): boolean {
+    const field = document.createElement('textarea');
+    field.value = text;
+    field.setAttribute('readonly', '');
+    field.style.position = 'fixed';
+    field.style.opacity = '0';
+    document.body.append(field);
+    field.select();
+    // The only copy a page outside a secure context has.
+    const done = document.execCommand('copy');
+    field.remove();
+    return done;
+  }
+
   async function share() {
     try {
-      await navigator.clipboard.writeText(shareUrl);
+      if (navigator.clipboard) await navigator.clipboard.writeText(shareUrl);
+      else if (!copyByHand(shareUrl)) throw new Error('not copied');
       toast.success(m.piece_link_copied());
     } catch {
       toast.error(m.piece_link_not_copied());

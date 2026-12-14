@@ -14,15 +14,21 @@
  *
  * (A "view" inside a page is a step too in the prototype; the app has none
  * yet. Epics 5 to 7 add views, and add them here.)
+ *
+ * A piece's peek (Codex-4mxee.9.1) is a step of its own, `piece`: it is not
+ * a sheet of the frame, so it opens neither of these, and Back from it lands
+ * on whichever was open under it.
  */
 
 /** The steps of the frame: `App.PageState['frame']`. */
 export type FrameStep = 'you' | 'search';
+/** What a history entry holds open: a frame step, or a piece's peek. */
+export type OpenStep = FrameStep | 'piece';
 export type StepMove = 'push' | 'replace' | 'back' | null;
 
 export function openStepMove(
   step: FrameStep,
-  current: FrameStep | undefined
+  current: OpenStep | undefined
 ): StepMove {
   if (current === step) return null;
   return current ? 'replace' : 'push';
@@ -30,7 +36,7 @@ export function openStepMove(
 
 export function closeStepMove(
   step: FrameStep,
-  current: FrameStep | undefined,
+  current: OpenStep | undefined,
   leaving: boolean
 ): StepMove {
   if (leaving || current !== step) return null;
@@ -39,7 +45,7 @@ export function closeStepMove(
 
 /** What is open on the history entry you are on. */
 export function stepsOpen(
-  current: FrameStep | undefined
+  current: OpenStep | undefined
 ): Record<FrameStep, boolean> {
   return { search: current === 'search', you: current === 'you' };
 }

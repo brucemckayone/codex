@@ -9,6 +9,8 @@
 -->
 <script lang="ts">
   import { ChevronDownIcon, ChevronLeftIcon } from '$lib/components/ui/Icon';
+  import { getPeekControls } from '$lib/piece/peek-state.svelte';
+  import * as m from '$paraglide/messages';
 
   interface Props {
     /** Where Back goes, in words ("Back to For you"). */
@@ -19,6 +21,12 @@
   }
 
   const { label, onback, chevron }: Props = $props();
+
+  // Inside a phone's peek pulled up, the chevron brings it back to the peek (H).
+  const peek = getPeekControls();
+  const down = $derived(
+    chevron ?? (peek ? { label: m.piece_peek_down(), onpress: () => peek.toPeek() } : undefined)
+  );
 </script>
 
 <div class="piece-top">
@@ -29,8 +37,8 @@
     type="button"
     class="piece-top__chevron"
     data-pc="collapse"
-    aria-label={chevron?.label ?? label}
-    onclick={() => (chevron ? chevron.onpress() : onback())}
+    aria-label={down?.label ?? label}
+    onclick={() => (down ? down.onpress() : onback())}
   >
     <ChevronDownIcon />
   </button>

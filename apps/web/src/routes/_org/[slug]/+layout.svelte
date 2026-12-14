@@ -37,7 +37,10 @@
   import { barTools } from '$lib/components/layout/ActionBar/bar-tools.svelte';
   import { MobileBottomNav, MobileBottomSheet } from '$lib/components/layout/MobileNav';
   import { FrameTopBar } from '$lib/components/layout/FrameTopBar';
-  import { frameCover } from '$lib/piece/frame-cover.svelte';
+  import PiecePeekHost from '$lib/components/piece/PiecePeekHost.svelte';
+  // A phone's peek draws the piece route's own page (Codex-4mxee.9.1).
+  import PiecePage from './(space)/content/[contentSlug]/+page.svelte';
+  import type { PageData as PiecePageData } from './(space)/content/[contentSlug]/$types';
   import CommandPaletteSearch from '$lib/components/search/CommandPaletteSearch.svelte';
   import SearchScreen from '$lib/components/search/SearchScreen.svelte';
   import { ShaderHero } from '$lib/components/ui/ShaderHero';
@@ -98,12 +101,12 @@
   // dock's places. Everyone else keeps today's shell until the Front (epic 12).
   // Never in the studio, which has its own.
   const inside = $derived(data.inside && !isStudio);
-  // A piece's page (or its peek) lies over the frame (Codex-4mxee.9.1;
-  // prototype H): no phone top bar or dock, no lone Search on the bar.
-  // Its own route is known on the server too, so the first paint is covered;
-  // a peek, drawn over another route, holds the cover while it is open.
+  // A piece's page lies over the frame (Codex-4mxee.9.1; prototype H): no
+  // phone top bar or dock, no lone Search on the bar. Known by its route, so
+  // the server's first paint is covered too. (A peek leaves the frame under
+  // its scrim; pulled up, its sheet covers it.)
   const covered = $derived(
-    inside && (page.route.id === '/_org/[slug]/(space)/content/[contentSlug]' || frameCover.on)
+    inside && page.route.id === '/_org/[slug]/(space)/content/[contentSlug]'
   );
   // The one player that carries on between pages (Codex-4mxee.8.1): every
   // page of the org's space plays in it; the studio's previews play their own.
@@ -743,6 +746,12 @@
     <!-- The one player (Codex-4mxee.8.1): in the layout, so it carries on
          as you move about. Inside the brand scope, so it wears the brand. -->
     <GlobalPlayer {inside} {covered} />
+    <!-- On a phone a card opens its page as a peek (Codex-4mxee.9.1). -->
+    <PiecePeekHost>
+      {#snippet piece(pieceData)}
+        <PiecePage data={pieceData as PiecePageData} form={null} />
+      {/snippet}
+    </PiecePeekHost>
   {/if}
   <!-- The page's one floating banner where the dock isn't showing it (desktop,
        the studio). Inside the brand scope, so it wears the org's brand. -->
