@@ -609,6 +609,24 @@ describe('journeyToCard: a portal to discover', () => {
   });
 });
 
+// A portal open to the person but not begun (bought, or in their plan) says so
+// where a price would sit, as a piece's access line does: most styles hide
+// the badge, so a badge-only line drew nothing (Codex-4mxee.5).
+describe('journeyToCard: an open portal not yet begun', () => {
+  test('its access line takes the price slot, not the badge', () => {
+    const card = journeyToCard(
+      journeyViewEntry(view(), '/j', undefined, {
+        priceCents: null,
+        membershipLabel: null,
+        accessLabel: 'Included with membership',
+      })
+    );
+    expect(card.owned).toBe(true);
+    expect(card.price).toBe('Included with membership');
+    expect(card.badge).toBeNull();
+  });
+});
+
 describe('journeyToCard: an enrolled portal', () => {
   test('a tile with progress: a segment per practice, the status, no price', () => {
     const card = journeyToCard(

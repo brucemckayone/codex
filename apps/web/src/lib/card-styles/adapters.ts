@@ -420,8 +420,15 @@ export function journeyToCard(props: JourneyEntryCardProps): CardModel {
       ? formatPrice(props.priceCents)
       : (props.membershipLabel ?? null);
 
+  // Open but not begun (bought, or in the plan): the access line sits where
+  // a price would, as a piece's does; most styles hide the badge. Begun, it
+  // stays the badge (the library strip's chip).
+  const openLine =
+    owned && !progress && !dimmed ? (props.accessLabel ?? null) : null;
+
   let badge: CardModel['badge'] = null;
   if (dimmed) badge = { label: m.card_badge_paused(), paused: true };
+  else if (openLine) badge = null;
   else if (owned && props.accessLabel) badge = { label: props.accessLabel };
   else if (!owned && priceText) badge = { label: priceText };
 
@@ -479,7 +486,7 @@ export function journeyToCard(props: JourneyEntryCardProps): CardModel {
       !progress && kind === 'portal' && !owned && stages > 0
         ? { stages }
         : null,
-    price: owned ? null : priceText,
+    price: owned ? openLine : priceText,
     cta: props.cta ?? m.card_cta_view_portal(),
   };
 }
