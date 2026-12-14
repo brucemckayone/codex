@@ -430,7 +430,8 @@ describe('For you: what opens the cards (Codex-4mxee.5.4)', () => {
         team: false,
         tierId: 'tier-circle',
         following: true,
-        bought: ['bought-1'],
+        // A bought portal counts too: its card says bought, never its price.
+        bought: ['bought-1', 'course-1'],
       },
     });
     const params = api.account.getPurchaseHistory.mock.calls[0]?.[0];

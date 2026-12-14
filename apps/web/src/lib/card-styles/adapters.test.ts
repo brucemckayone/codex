@@ -327,6 +327,22 @@ describe('contentToCard: progress and resume', () => {
     expect(done.meta?.some((item) => item.key === 'position')).toBe(false);
   });
 
+  // H's Continue writes the time left for an article as for a film (kit/cont.js
+  // x.left); the reader writes the article's reading seconds as the length.
+  test('an article resume card says the time left from its reading length', () => {
+    const card = contentToCard(
+      content({
+        variant: 'resume',
+        contentType: 'article',
+        progress: { positionSeconds: 216, durationSeconds: 540 },
+      })
+    );
+    expect(card.meta).toContainEqual({
+      key: 'position',
+      text: m.library_time_remaining({ time: '5 min' }),
+    });
+  });
+
   test('an article resume card reads from a percent', () => {
     const card = contentToCard(
       content({

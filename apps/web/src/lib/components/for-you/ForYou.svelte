@@ -30,7 +30,7 @@
     picksShown,
     portalsToStart,
   } from '$lib/for-you/org';
-  import { pickTakes } from '$lib/for-you/takes';
+  import { pickTakes, portalCardWords } from '$lib/for-you/takes';
   import type {
     ForYouContinue,
     ForYouData,
@@ -95,6 +95,11 @@
       data.yours.portals,
       data.yours.access,
     ])
+  );
+
+  /** Portals to start's words wait for the access, as Picked's do. */
+  const portalsAndAccess = $derived(
+    Promise.all([data.yours.portals, data.yours.access])
   );
 
   /** The portals that are yours, by page. */
@@ -290,13 +295,16 @@
       />
     {/await}
 
-    {#await data.yours.portals}
+    {#await portalsAndAccess}
       <ForYouPartSkeleton shape="tile" />
-    {:then yours}
+    {:then [yours, access]}
       <ForYouStartPortals
         portals={toStart(yours)}
         total={data.fromOrg.portalsAtCap ? null : data.fromOrg.portals.length}
         orgName={org.name}
+        wordsOf={access.ok
+          ? (portal) => portalCardWords(portal, access.value, yoursIds(yours))
+          : undefined}
       />
     {/await}
 

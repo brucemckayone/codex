@@ -63,17 +63,86 @@ export function takesOf(item: TakesItem, access: ForYouAccess): Takes {
  * What a portal takes: open once it is yours or you are a member (a portal
  * with no price is the membership's), else its price, else Members.
  */
+type PortalItem = Pick<
+  JourneyCardView,
+  'pageId' | 'courseId' | 'priceCents' | 'includedInTierIds'
+>;
+
+/** The person's plan opens this portal (a tier it is included in). */
+const planIncludes = (portal: PortalItem, access: ForYouAccess) =>
+  access.tierId !== null &&
+  (portal.includedInTierIds ?? []).includes(access.tierId);
+
+/**
+ * What a portal takes, by the rules a piece gets (Codex-4mxee.6): open to
+ * the team and once you are in it; Bought once bought (`bought` carries the
+ * courses bought, as it carries the pieces); open to a member whose plan
+ * includes it, priced or not; else its price, or Members when only a plan
+ * opens it. A member's plan never opens a portal it does not include.
+ */
 export function portalTakesOf(
-  portal: Pick<JourneyCardView, 'pageId' | 'priceCents'>,
+  portal: PortalItem,
   access: ForYouAccess,
   yours: ReadonlySet<string>
 ): Takes {
   if (access.team || yours.has(portal.pageId)) return { kind: 'open' };
-  if (access.tierId !== null) return { kind: 'open' };
+  if (access.bought.includes(portal.courseId)) return { kind: 'bought' };
+  if (planIncludes(portal, access)) return { kind: 'open' };
   if ((portal.priceCents ?? 0) > 0) {
     return { kind: 'price', cents: portal.priceCents ?? 0 };
   }
   return { kind: 'members' };
+}
+
+/** What opens a portal that takes nothing: "Included with membership". */
+export function portalAccessLineOf(
+  portal: PortalItem,
+  access: ForYouAccess,
+  yours: ReadonlySet<string>
+): string | null {
+  if (access.team || yours.has(portal.pageId)) return null;
+  return portalTakesOf(portal, access, yours).kind === 'open' &&
+    planIncludes(portal, access)
+    ? m.card_access_included()
+    : null;
+}
+
+/**
+ * A portal card's words for this person, as the journey card reads them:
+ * a price, Members, or (open) Bought or the included line.
+ */
+export function portalCardWords(
+  portal: PortalItem,
+  access: ForYouAccess,
+  yours: ReadonlySet<string>
+): {
+  priceCents: number | null;
+  membershipLabel: string | null;
+  accessLabel: string | null;
+} {
+  const takes = portalTakesOf(portal, access, yours);
+  if (takes.kind === 'price') {
+    return {
+      priceCents: takes.cents,
+      membershipLabel: null,
+      accessLabel: null,
+    };
+  }
+  if (takes.kind === 'members' || takes.kind === 'followers') {
+    return {
+      priceCents: null,
+      membershipLabel: takesLabel(takes),
+      accessLabel: null,
+    };
+  }
+  return {
+    priceCents: null,
+    membershipLabel: null,
+    accessLabel:
+      takes.kind === 'bought'
+        ? takesLabel(takes)
+        : portalAccessLineOf(portal, access, yours),
+  };
 }
 
 /** The words: the app's own messages, a price in pounds by its formatter. */
@@ -142,9 +211,13 @@ export function pickTakes(
   yours: ReadonlySet<string>
 ): string | null {
   if (!read.ok) return null;
-  return takesLabel(
-    pick.kind === 'portal'
-      ? portalTakesOf(pick.portal, read.value, yours)
-      : takesOf(pick.piece, read.value)
-  );
+  if (pick.kind === 'portal') {
+    // Taking nothing, it says what opens it ("Included with membership"), as
+    // H's Picked does; a card never prices what the plan includes.
+    return (
+      takesLabel(portalTakesOf(pick.portal, read.value, yours)) ??
+      portalAccessLineOf(pick.portal, read.value, yours)
+    );
+  }
+  return takesLabel(takesOf(pick.piece, read.value));
 }

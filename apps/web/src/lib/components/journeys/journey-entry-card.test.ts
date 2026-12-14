@@ -1,8 +1,10 @@
 import { describe, expect, test } from 'vitest';
 import type { EnrolledCourseSummary } from '$lib/journeys/types';
+import type { JourneyCardView } from '$lib/page-builder/journey-queries';
 import {
   enrolledCoursePortalStripEntry,
   enrolledCourseRowEntry,
+  journeyViewEntry,
   resumeProgress,
 } from './journey-entry-card';
 
@@ -216,5 +218,42 @@ describe('enrolledCoursePortalStripEntry', () => {
     });
     expect(paused.dimmed).toBe(true);
     expect(paused.accessLabel).toBe('Paused: payment dispute');
+  });
+});
+
+// For you's portal cards say what this person has (Codex-4mxee.6): the caller's
+// words replace the portal's own price, and an access line rides along.
+describe('journeyViewEntry: the caller\u2019s words', () => {
+  const journey: JourneyCardView = {
+    pageId: 'p1',
+    slug: 'bone-deep',
+    title: 'Bone Deep',
+    kicker: null,
+    tagline: null,
+    courseId: 'course-1',
+    courseSlug: 'bone-deep',
+    priceCents: 87600,
+    stageCount: 3,
+    practiceCount: 9,
+    featured: false,
+    coverImageUrl: null,
+  };
+
+  test('left out, the card reads the portal\u2019s own price', () => {
+    const props = journeyViewEntry(journey, '/j');
+    expect(props.priceCents).toBe(87600);
+    expect(props.membershipLabel).toBe('Membership');
+    expect('accessLabel' in props).toBe(false);
+  });
+
+  test('given, they replace the price, and the access line shows', () => {
+    const props = journeyViewEntry(journey, '/j', undefined, {
+      priceCents: null,
+      membershipLabel: null,
+      accessLabel: 'Included with membership',
+    });
+    expect(props.priceCents).toBeNull();
+    expect(props.membershipLabel).toBeNull();
+    expect(props.accessLabel).toBe('Included with membership');
   });
 });

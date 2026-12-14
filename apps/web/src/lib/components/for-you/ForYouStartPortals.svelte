@@ -23,9 +23,19 @@
     /** All the org's published portals, for "See all N"; null past the read's cap. */
     total: number | null;
     orgName: string;
+    /**
+     * Each card's words for this person (`portalCardWords`): never the price
+     * of what was bought or what the plan includes. Left out (the access
+     * unread), each card reads its own price.
+     */
+    wordsOf?: (portal: JourneyCardView) => {
+      priceCents: number | null;
+      membershipLabel: string | null;
+      accessLabel: string | null;
+    };
   }
 
-  const { portals, total, orgName }: Props = $props();
+  const { portals, total, orgName, wordsOf }: Props = $props();
 
   const ROW_MAX = 6;
   const headId = $props.id();
@@ -64,6 +74,7 @@
             { slug: portal.slug, id: portal.pageId },
             { surface: 'sales' }
           )}
+          words={wordsOf?.(portal)}
         />
       {/snippet}
     </Carousel>

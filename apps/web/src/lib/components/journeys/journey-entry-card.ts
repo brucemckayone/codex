@@ -223,6 +223,16 @@ export function journeyViewEntry(
     status: EnrolledJourneyCard['status'];
     completedPractices: number;
     totalPractices: number;
+  },
+  /**
+   * The caller's words for this person (For you's `portalCardWords`): a
+   * price, Members, or, open, Bought or "Included with membership". Left
+   * out, the card reads the portal's own price, or "Membership".
+   */
+  words?: {
+    priceCents: number | null;
+    membershipLabel: string | null;
+    accessLabel: string | null;
   }
 ): JourneyEntryCardProps {
   return {
@@ -247,8 +257,15 @@ export function journeyViewEntry(
           total: progress.totalPractices,
         }
       : null,
-    priceCents: progress ? null : journey.priceCents,
-    membershipLabel: progress ? null : 'Membership',
+    priceCents: progress ? null : words ? words.priceCents : journey.priceCents,
+    membershipLabel: progress
+      ? null
+      : words
+        ? words.membershipLabel
+        : 'Membership',
+    ...(words && !progress && words.accessLabel
+      ? { accessLabel: words.accessLabel }
+      : {}),
     membershipAccess: 'members',
     cta: progress ? enrolledCta(progress.status) : m.card_cta_view_portal(),
   };

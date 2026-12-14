@@ -184,13 +184,21 @@ function standingOf({
   };
 }
 
-/** The pieces this person bought, from their purchases (any org's). */
+/**
+ * What this person bought, from their purchases (any org's): the pieces'
+ * ids and the portals' course ids, so a card never prices either
+ * (Codex-4mxee.6).
+ */
 async function readBought(api: Api): Promise<string[]> {
   const purchases = await api.account.getPurchaseHistory(
     new URLSearchParams({ status: 'completed', limit: String(PURCHASES_LIMIT) })
   );
   return (purchases?.items ?? []).flatMap((purchase) =>
-    purchase.contentId ? [purchase.contentId] : []
+    purchase.contentId
+      ? [purchase.contentId]
+      : purchase.courseId
+        ? [purchase.courseId]
+        : []
   );
 }
 

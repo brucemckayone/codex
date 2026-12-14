@@ -287,8 +287,9 @@ export function contentToCard(input: ContentCardInput): CardModel {
     meta.push({ key: 'duration', text: formatDurationHuman(input.duration) });
   }
   // Continue's card says the time left under its title (prototype H,
-  // kit/cont.js); its resume line stays the foot's status.
-  if (variant === 'resume' && contentType !== 'article' && input.progress) {
+  // kit/cont.js), an article's as a film's: the reader writes its reading
+  // seconds as the length. The resume line stays the foot's status.
+  if (variant === 'resume' && input.progress) {
     const length = input.progress?.durationSeconds || input.duration || 0;
     const left = length - (input.progress?.positionSeconds ?? 0);
     if (length > 0 && left > 0 && !input.progress?.completed) {
@@ -299,7 +300,9 @@ export function contentToCard(input: ContentCardInput): CardModel {
     }
   }
   const readTime =
-    contentType === 'article' ? readTimeLabel(input.duration) : '';
+    contentType === 'article' && variant !== 'resume'
+      ? readTimeLabel(input.duration)
+      : '';
   if (readTime) meta.push({ key: 'read', text: readTime });
   const creatorName = input.creator?.displayName ?? input.creator?.username;
   if (creatorName) meta.push({ key: 'creator', text: creatorName });

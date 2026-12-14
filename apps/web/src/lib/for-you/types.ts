@@ -80,7 +80,7 @@ export interface ForYouAccess {
   /** The plan of an access-granting membership, or null. */
   tierId: string | null;
   following: boolean;
-  /** The pieces they bought (content ids). */
+  /** What they bought: the pieces' content ids and the portals' course ids. */
   bought: string[];
 }
 
