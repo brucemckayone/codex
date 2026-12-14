@@ -18,6 +18,7 @@
   import { ContentCard } from '$lib/components/ui/ContentCard';
   import { pieceKind } from '$lib/for-you/org';
   import { cardTakes } from '$lib/for-you/takes';
+  import { pieceLength } from '$lib/kinds/filters';
   import type {
     ForYouAccess,
     ForYouPiece,
@@ -70,7 +71,7 @@
           title={piece.title}
           thumbnail={getDisplayThumbnail(piece)}
           contentType={pieceKind(piece)}
-          duration={piece.mediaItem?.durationSeconds ?? null}
+          duration={pieceLength(piece)}
           creator={piece.creator?.name ? { displayName: piece.creator.name } : undefined}
           {...cardTakes(piece, access)}
           href={buildContentUrl(page.url, {

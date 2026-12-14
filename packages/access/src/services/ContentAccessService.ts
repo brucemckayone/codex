@@ -32,6 +32,7 @@ import type {
   SavePlaybackProgressInput,
   WithdrawnContentQuery,
 } from '@codex/validation';
+import { articleReadingSeconds } from '@codex/validation';
 import { and, eq, isNotNull, isNull, ne } from 'drizzle-orm';
 import { LOG_EVENTS, LOG_SEVERITY } from '../constants';
 import {
@@ -711,6 +712,11 @@ export class ContentAccessService
           contentBody: null,
           contentBodyJson: null,
           categorySlugs: [],
+          // Read from the body before it is dropped, as the public list does.
+          readingSeconds:
+            row.contentType === 'written'
+              ? articleReadingSeconds(row) || null
+              : null,
         },
         held,
       };

@@ -301,6 +301,12 @@ export type PublicContentRow = CatalogueContentRow & {
   categorySlugs: string[];
   includedInTierIds: string[];
   includedInTierId: string | null;
+  /**
+   * An article's reading time in seconds, from its body (`@codex/validation`
+   * `articleReadingSeconds`: the reader's rule); null for any other kind, or
+   * an article with nothing written.
+   */
+  readingSeconds: number | null;
 };
 
 /**

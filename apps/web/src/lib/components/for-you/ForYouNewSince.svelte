@@ -17,6 +17,7 @@
   import { ContentCard } from '$lib/components/ui/ContentCard';
   import { newSinceShown, sinceWords } from '$lib/for-you/yours';
   import { cardTakes } from '$lib/for-you/takes';
+  import { pieceLength } from '$lib/kinds/filters';
   import type {
     ForYouAccess,
     ForYouNewSince,
@@ -91,7 +92,7 @@
           title={piece.title}
           thumbnail={getDisplayThumbnail(piece)}
           contentType={kindOf(piece)}
-          duration={piece.mediaItem?.durationSeconds ?? null}
+          duration={pieceLength(piece)}
           {...cardTakes(piece, access)}
           href={buildContentUrl(page.url, {
             slug: piece.slug,
