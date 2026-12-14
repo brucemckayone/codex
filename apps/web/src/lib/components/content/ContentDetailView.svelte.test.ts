@@ -1555,6 +1555,9 @@ describe('the piece look (Codex-4mxee.9.2; prototype H, kit/piece.js)', () => {
   });
 
   test('a locked film shows its still and one glass pill; the press plays the preview', () => {
+    // jsdom has no scrollIntoView; the press brings the hero into view.
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
     render({
       content: makeContent({
         ...SELLABLE,
@@ -1576,6 +1579,8 @@ describe('the piece look (Codex-4mxee.9.2; prototype H, kit/piece.js)', () => {
     pill?.click();
     flushSync();
     expect(document.querySelector('.preview-player')).not.toBeNull();
+    expect(scrolled).toHaveBeenCalledWith({ block: 'nearest' });
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
   });
 
   test('the default look draws none of it', () => {

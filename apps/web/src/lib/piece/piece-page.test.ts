@@ -20,6 +20,10 @@ describe('kindLine (prototype H: "Video, 27 min")', () => {
     expect(kindLine('video', 0)).toBe('Video');
     expect(kindLine('written', null)).toBe('Article');
   });
+  it('is the length alone for a kind it does not know', () => {
+    expect(kindLine('podcast', 1200)).toBe('20 min');
+    expect(kindLine('podcast', 0)).toBe('');
+  });
 });
 
 describe('resumeSeconds (H: under way between 2% and 95%)', () => {

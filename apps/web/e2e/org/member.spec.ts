@@ -2012,3 +2012,183 @@ test.describe
       });
     });
   });
+
+test.describe
+  .serial('The piece page (Codex-4mxee.9)', () => {
+    // Prototype H's decided defaults: psheet=grow (a phone's card opens a
+    // peek you pull up), plook=side (Up next and More beside the piece).
+    const BONES = 'of-blood-and-bones';
+    const cardLink = (page: Page) =>
+      page.locator('#main-content a.sc__link').first();
+    const sheet = (page: Page) => page.locator('[data-piece-peek]');
+
+    async function onWatch(page: Page, baseURL: string | undefined) {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', BONES, '/watch'));
+      await expect(cardLink(page)).toBeVisible();
+    }
+
+    async function openPeek(page: Page, baseURL: string | undefined) {
+      await onWatch(page, baseURL);
+      const title = (await cardLink(page).textContent())?.trim() ?? '';
+      await cardLink(page).click();
+      await expect(sheet(page).locator('.piece-actions')).toBeVisible();
+      await expect(sheet(page)).toHaveAttribute('data-snap', 'peek');
+      return title;
+    }
+
+    /** A mouse pull on the sheet, from low on it (positive dy is down). */
+    async function pull(page: Page, dy: number) {
+      const box = await sheet(page).boundingBox();
+      if (!box) throw new Error('no sheet');
+      const x = box.x + box.width / 2;
+      const y = Math.min(box.y + 160, box.y + box.height - 40);
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      for (let i = 1; i <= 12; i++) await page.mouse.move(x, y + (dy * i) / 12);
+      await page.mouse.up();
+    }
+
+    test.describe('on a phone', () => {
+      test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+      test('a card opens its page as a peek; Back closes it, and focus is on the card again (9.1)', async ({
+        page,
+        baseURL,
+      }) => {
+        const title = await openPeek(page, baseURL);
+        await expect(page).toHaveURL(/\/content\//);
+        await expect(sheet(page).locator(':focus')).toHaveCount(1);
+        await page.goBack();
+        await expect(sheet(page)).toHaveCount(0);
+        await expect(page).toHaveURL(/\/watch$/);
+        await expect(cardLink(page)).toBeFocused();
+        await expect(cardLink(page)).toHaveText(title);
+      });
+
+      test('pull it up into the page; the glass chevron brings it back to the peek (9.1)', async ({
+        page,
+        baseURL,
+      }) => {
+        await openPeek(page, baseURL);
+        await pull(page, -400);
+        await expect(sheet(page)).toHaveAttribute('data-snap', 'full');
+        await expect(sheet(page).locator('#pcTitle')).toBeFocused();
+        const chevron = sheet(page).locator('.piece-top__chevron');
+        await expect(chevron).toBeVisible();
+        await chevron.click();
+        await expect(sheet(page)).toHaveAttribute('data-snap', 'peek');
+      });
+
+      test('a pull down, a tap above it, or Escape puts the peek away (9.1)', async ({
+        page,
+        baseURL,
+      }) => {
+        await openPeek(page, baseURL);
+        await page.keyboard.press('Escape');
+        await expect(sheet(page)).toHaveCount(0);
+        await cardLink(page).click();
+        await expect(sheet(page).locator('.piece-actions')).toBeVisible();
+        await page.mouse.click(195, 30);
+        await expect(sheet(page)).toHaveCount(0);
+        await expect(page).toHaveURL(/\/watch$/);
+      });
+
+      test('reduced motion: the peek opens with no slide (9.1)', async ({
+        page,
+        baseURL,
+      }) => {
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await openPeek(page, baseURL);
+        expect(
+          await sheet(page).evaluate(
+            (el) => getComputedStyle(el).transitionDuration
+          )
+        ).toMatch(/^0s/);
+      });
+
+      test('a direct link opens the whole page, server-drawn, under no frame bars (9.1)', async ({
+        page,
+        baseURL,
+      }) => {
+        await onWatch(page, baseURL);
+        const href = (await cardLink(page).getAttribute('href')) ?? '';
+        await page.goto(new URL(href, page.url()).href);
+        await expect(page.locator('[data-look="piece"]')).toBeVisible();
+        await expect(sheet(page)).toHaveCount(0);
+        await expect(page.locator('.piece-top__chevron')).toBeVisible();
+        const html = await (await page.request.get(page.url())).text();
+        expect(html).toContain('data-look="piece"');
+      });
+    });
+
+    test.describe('at 1440', () => {
+      test.use({ viewport: { width: 1440, height: 900 } });
+
+      test('a card opens the whole page, and Back says where (9.1, 9.2)', async ({
+        page,
+        baseURL,
+      }) => {
+        await onWatch(page, baseURL);
+        await cardLink(page).click();
+        await expect(page).toHaveURL(/\/content\//);
+        await expect(sheet(page)).toHaveCount(0);
+        await expect(page.locator('.piece-top__back')).toHaveText(
+          'Back to Watch'
+        );
+        await page.locator('.piece-top__back').click();
+        await expect(page).toHaveURL(/\/watch$/);
+      });
+
+      test('one hero, one row of actions, the maker, About, and More beside it (9.2)', async ({
+        page,
+        baseURL,
+      }) => {
+        await onWatch(page, baseURL);
+        await cardLink(page).click();
+        await expect(page.locator('.piece-actions')).toBeVisible();
+        await expect(
+          page.locator('.pc-col .content-detail__player')
+        ).toHaveCount(1);
+        await expect(
+          page.locator('.piece-actions [data-pc="share"]')
+        ).toBeVisible();
+        await expect(page.locator('[data-pc="creator"]')).toBeVisible();
+        await expect(page.locator('.piece-about')).toBeVisible();
+        await expect(page.locator('aside.pc-aside')).toContainText('More from');
+      });
+
+      test('Save keeps it, and a second press lets it go (9.2)', async ({
+        page,
+        baseURL,
+      }) => {
+        await onWatch(page, baseURL);
+        await cardLink(page).click();
+        const save = page.locator('[data-pc="save"]');
+        const was = await save.getAttribute('aria-pressed');
+        await save.click();
+        await expect(save).not.toHaveAttribute('aria-pressed', was ?? '');
+        await save.click();
+        await expect(save).toHaveAttribute('aria-pressed', was ?? '');
+      });
+
+      test('a card beside the piece starts it small, where you are (9.3)', async ({
+        page,
+        baseURL,
+      }) => {
+        await onWatch(page, baseURL);
+        await cardLink(page).click();
+        const play = page
+          .locator('aside.pc-aside button.sc__cta[data-play-id]')
+          .first();
+        await expect(play).toBeVisible();
+        const at = page.url();
+        await play.click();
+        await expect(page.locator('[data-player]')).toHaveAttribute(
+          'data-show',
+          ''
+        );
+        expect(page.url()).toBe(at);
+      });
+    });
+  });

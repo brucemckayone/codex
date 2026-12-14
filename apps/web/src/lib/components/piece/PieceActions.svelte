@@ -83,7 +83,7 @@
     field.setAttribute('readonly', '');
     field.style.position = 'fixed';
     field.style.opacity = '0';
-    document.body.append(field);
+    document.body.appendChild(field);
     field.select();
     // The only copy a page outside a secure context has.
     const done = document.execCommand('copy');

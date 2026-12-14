@@ -761,6 +761,8 @@
         }
       : null
   );
+  /** Where the piece look picks up, past 2% and short of 95% (H's rule); null starts over. */
+  const resumeAt = $derived(resumeSeconds(progress));
   const stageStream = $derived<PieceStream | null>(
     streamingUrl
       ? {
@@ -780,8 +782,6 @@
   );
 
   // ── The piece look (Codex-4mxee.9.2; prototype H, kit/piece.js) ──
-  /** Where it picks up, past 2% and short of 95% (H's rule); null starts over. */
-  const resumeAt = $derived(resumeSeconds(progress));
   /** The stage's start: its length, or Resume from (the piece look only). */
   const stageStart = $derived(
     look === 'piece'

@@ -15,20 +15,24 @@ import * as m from '$paraglide/messages';
 
 export type PieceKind = 'video' | 'audio' | 'written';
 
-const KIND: Record<PieceKind, () => string> = {
+const KIND: Record<string, (() => string) | undefined> = {
   video: m.piece_kind_video,
   audio: m.piece_kind_audio,
   written: m.piece_kind_written,
 };
 
-/** The kind and its length: "Video, 20 min", "Article, 6 min read". */
+/**
+ * The kind and its length: "Video, 20 min", "Article, 6 min read". The
+ * content row's `contentType` is a plain string; a kind it does not know
+ * names nothing and shows the length alone.
+ */
 export function kindLine(
-  kind: PieceKind,
+  kind: PieceKind | (string & {}),
   seconds: number | null | undefined
 ): string {
-  const name = KIND[kind]();
+  const name = KIND[kind]?.() ?? '';
   const length = formatDurationHuman(seconds ? Math.round(seconds) : 0);
-  if (!length) return name;
+  if (!name || !length) return name || length;
   return kind === 'written'
     ? m.piece_meta_read({ kind: name, length })
     : m.piece_meta({ kind: name, length });
