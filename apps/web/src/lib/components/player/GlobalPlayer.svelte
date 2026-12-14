@@ -102,9 +102,7 @@
   const pct = $derived(
     player.duration > 0 ? Math.min(100, (player.time / player.duration) * 100) : 0
   );
-  const art = $derived(
-    player.piece?.poster ? getThumbnailUrl(player.piece.poster, 'sm') : null
-  );
+  const art = $derived(player.piece?.poster ?? null);
 
   // ── Moving the one media box ──────────────────────────────────────────────
 
@@ -126,9 +124,9 @@
       try {
         (target as HTMLElement & { moveBefore(n: Node, c: Node | null): void }).moveBefore(box, null);
       } catch {
-        target.append(box);
+        target.appendChild(box);
       }
-    } else target.append(box);
+    } else target.appendChild(box);
     if (from && from.width > 0) flyFrom(box, from);
   }
 
@@ -423,7 +421,7 @@
       ></button>
     {:else}
       {#if art}
-        <img class="gp__art" src={art} alt="" />
+        <img class="gp__art" src={getThumbnailUrl(art, 'sm')} alt="" />
       {:else}
         <span class="gp__art" data-blank></span>
       {/if}

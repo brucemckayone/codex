@@ -31,7 +31,7 @@ describe('Up next', () => {
   test('the rest of the row it was pressed in, named after the row', () => {
     offer(p('a'), p('b'), p('c'), p('x'));
     document.body.innerHTML = `<section><h2>Healing<span>4</span></h2>${btn('a')}${btn('b')}${btn('c')}</section><section><h2>Other</h2>${btn('x')}</section>`;
-    const from = document.querySelector('[data-play-id="a"]') as Element;
+    const from = document.querySelector('[data-play-id="a"]') as HTMLElement;
     const q = queueFrom(from, 'a');
     expect(q.pieces.map((x) => x.id)).toEqual(['b', 'c']);
     expect(q.from).toBe('Healing');
@@ -42,7 +42,7 @@ describe('Up next', () => {
     offer(...ids.map((id) => p(id)));
     document.body.innerHTML = `<section><h2>Row</h2>${ids.map(btn).join('')}</section>`;
     const q = queueFrom(
-      document.querySelector('[data-play-id="b"]') as Element,
+      document.querySelector('[data-play-id="b"]') as HTMLElement,
       'b'
     );
     expect(q.pieces.map((x) => x.id)).toEqual([
@@ -61,7 +61,7 @@ describe('Up next', () => {
     offer(p('a'), p('b'), p('r', 'audio'), p('c'));
     document.body.innerHTML = `<section><h2>One</h2>${btn('a')}${btn('b')}</section><section><h2>Two</h2>${btn('r')}${btn('c')}</section>`;
     const q = queueFrom(
-      document.querySelector('[data-play-id="b"]') as Element,
+      document.querySelector('[data-play-id="b"]') as HTMLElement,
       'b'
     );
     expect(q.pieces.map((x) => x.id)).toEqual(['a', 'c']);
@@ -75,7 +75,7 @@ describe('Up next', () => {
     document.body.innerHTML = `<section><h2>Row</h2>${btn('a')}${btn('b')}${btn('c')}</section>`;
     expect(
       queueFrom(
-        document.querySelector('[data-play-id="a"]') as Element,
+        document.querySelector('[data-play-id="a"]') as HTMLElement,
         'a'
       ).pieces.map((x) => x.id)
     ).toEqual(['b']);

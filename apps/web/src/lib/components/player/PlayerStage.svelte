@@ -26,6 +26,7 @@
     SkipForwardIcon,
   } from '$lib/components/ui/Icon';
   import { player, type PieceStream, type PlayablePiece, type Sleep } from './global-player.svelte';
+  import { getThumbnailUrl } from '$lib/utils/image';
   import UpNextList from './UpNextList.svelte';
 
   interface Props {
@@ -181,7 +182,14 @@
   {#if !here}
     <div class="player-stage__wait" data-holds={holds ? '' : undefined}>
       {#if stream.poster}
-        <img class="player-stage__poster" src={stream.poster} alt="" />
+        <!-- The file the player draws: xl for a video (the page's poster and
+             its preload), sm for a recording. The page passes that same file,
+             and asking for its own size gives it back, so this is one fetch. -->
+        <img
+          class="player-stage__poster"
+          src={getThumbnailUrl(stream.poster, piece.kind === 'video' ? 'xl' : 'sm')}
+          alt=""
+        />
       {/if}
       {#if holds}
         <button type="button" class="player-stage__play" onclick={playHere} aria-label="Play {piece.title}">

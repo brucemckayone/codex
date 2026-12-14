@@ -85,11 +85,11 @@
 </script>
 
 {#each player.piece ? [player.piece] : [] as piece (piece.id)}
-  {@const art = piece.poster ? getThumbnailUrl(piece.poster, 'sm') : null}
+  {@const art = piece.poster}
   {@const sub = player.refusal ? refusalWord(player.refusal) : player.loading ? 'Loading…' : piece.line}
   {#if variant === 'slot'}
     <div class="np np--slot" data-now-playing data-compact={compact ? '' : undefined} style:--pl-pct="{pct}%">
-      {#if art}<img class="np__art" src={art} alt="" />{:else}<span class="np__art" data-blank></span>{/if}
+      {#if art}<img class="np__art" src={getThumbnailUrl(art, 'sm')} alt="" />{:else}<span class="np__art" data-blank></span>{/if}
       <button
         type="button"
         class="np__words"
@@ -124,7 +124,7 @@
         onpointermove={onMove}
       >
         <span class="np__disc">
-          {#if art}<img src={art} alt="" />{:else}<span data-blank></span>{/if}
+          {#if art}<img src={getThumbnailUrl(art, 'sm')} alt="" />{:else}<span data-blank></span>{/if}
         </span>
         {#if variant === 'bar'}
           <span class="np__words" aria-hidden="true"><b>{piece.title}</b><span>{sub}</span></span>

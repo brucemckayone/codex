@@ -30,7 +30,7 @@ const HOLDER = '[data-queue], section, ol, ul';
 const MAX = 8;
 
 /** A heading's own words, without a count after them ("Continue 4"). */
-function nameOf(holder: Element): string {
+function nameOf(holder: HTMLElement): string {
   const h = holder.querySelector('h2, h3');
   const first = h?.firstChild;
   const text =
@@ -39,7 +39,7 @@ function nameOf(holder: Element): string {
   return text.trim();
 }
 
-function idsIn(root: ParentNode): string[] {
+function idsIn(root: HTMLElement | Document): string[] {
   const ids = [...root.querySelectorAll<HTMLElement>('[data-play-id]')]
     .map((el) => el.dataset.playId ?? '')
     .filter(Boolean);
@@ -54,12 +54,12 @@ export interface Queue {
 
 /** Up next for a press on `from` (the pressed Watch or Listen), playing `id`. */
 export function queueFrom(
-  from: Element,
+  from: HTMLElement,
   id: string,
   lookup: (id: string) => PlayablePiece | undefined = playableOf
 ): Queue {
   const kind = lookup(id)?.kind ?? 'video';
-  const holder = from.closest(HOLDER);
+  const holder = from.closest<HTMLElement>(HOLDER);
   const inRow = holder ? idsIn(holder) : [];
   const at = inRow.indexOf(id);
   const after = (at >= 0 ? inRow.slice(at + 1) : [])

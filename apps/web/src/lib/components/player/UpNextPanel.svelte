@@ -47,7 +47,7 @@
 </script>
 
 {#each player.piece ? [player.piece] : [] as piece (piece.id)}
-  {@const art = piece.poster ? getThumbnailUrl(piece.poster, 'sm') : null}
+  {@const art = piece.poster}
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <dialog
     bind:this={dialog}
@@ -70,7 +70,7 @@
       </button>
       <p class="un-panel__over" id="unPanelNow">Now playing</p>
       <div class="un-panel__now">
-        {#if art}<img src={art} alt="" />{:else}<span class="un-panel__blank"></span>{/if}
+        {#if art}<img src={getThumbnailUrl(art, 'sm')} alt="" />{:else}<span class="un-panel__blank"></span>{/if}
         <span class="un-panel__words"><b>{piece.title}</b><span>{piece.line}</span></span>
       </div>
       <UpNextList headingId="unPanelUp" />

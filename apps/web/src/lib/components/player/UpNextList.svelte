@@ -26,10 +26,10 @@
   {#if player.queue.length > 0}
     <ol class="un-list__rows">
       {#each player.queue as next (next.id)}
-        {@const art = next.poster ? getThumbnailUrl(next.poster, 'sm') : null}
+        {@const art = next.poster}
         <li>
           <button type="button" class="un-row" onclick={() => player.jump(next.id)}>
-            {#if art}<img src={art} alt="" loading="lazy" />{:else}<span class="un-row__blank"></span>{/if}
+            {#if art}<img src={getThumbnailUrl(art, 'sm')} alt="" loading="lazy" />{:else}<span class="un-row__blank"></span>{/if}
             <span class="un-row__words"><b>{next.title}</b><span>{next.line}</span></span>
           </button>
         </li>
