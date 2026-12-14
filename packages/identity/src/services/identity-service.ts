@@ -1482,7 +1482,7 @@ export class IdentityService extends BaseService {
           target: [orgVisits.userId, orgVisits.organizationId],
           set: { historyClearedAt: now },
         })
-        .returning({ historyClearedAt: orgVisits.historyClearedAt });
+        .returning();
 
       // The library read carries the date, so the person's library version
       // moves on and every device reads it again. The clear is written: a
