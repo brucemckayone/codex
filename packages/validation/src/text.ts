@@ -37,48 +37,6 @@ export function parseTiptapDoc(value: string): Record<string, unknown> | null {
   }
 }
 
-/** Words a minute an article is read at. */
-const READING_WORDS_PER_MINUTE = 250;
-
-/**
- * An article's reading time, in seconds, from its plain text: 250 words a
- * minute, at least a minute once anything is written; 0 for none. The one
- * rule: the reader writes it as the length of what it has read, a catalogue
- * row carries it (`articleReadingSeconds`), and the studio editor shows it.
- */
-export function readingSeconds(plainText: string): number {
-  const words = plainText.split(/\s+/).filter(Boolean).length;
-  return words === 0
-    ? 0
-    : Math.max(60, Math.round((words / READING_WORDS_PER_MINUTE) * 60));
-}
-
-/**
- * An article's reading time from its stored body: the TipTap doc
- * (`content_body_json`), else the legacy text or HTML (`content_body`), its
- * tags, scripts and styles left out. 0 for no body.
- */
-export function articleReadingSeconds(body: {
-  contentBody?: string | null;
-  contentBodyJson?: Record<string, unknown> | null;
-}): number {
-  const doc = body.contentBodyJson;
-  if (doc && typeof doc === 'object') {
-    return readingSeconds(
-      extractTextFromNodes(Array.isArray(doc.content) ? doc.content : [])
-    );
-  }
-  const raw = body.contentBody;
-  if (!raw) return 0;
-  const parsed = parseTiptapDoc(raw);
-  if (parsed) {
-    return readingSeconds(
-      extractTextFromNodes(Array.isArray(parsed.content) ? parsed.content : [])
-    );
-  }
-  return readingSeconds(stripScriptsAndStyles(raw).replace(/<[^<>]*>/g, ' '));
-}
-
 /**
  * Whether an article body has something to read: some text, or an image
  * (Codex-a6ofh.2.1). An emptied editor still saves a document, a doc holding

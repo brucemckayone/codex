@@ -84,7 +84,6 @@ import type {
   UpdateContentInput,
 } from '@codex/validation';
 import {
-  articleReadingSeconds,
   CONTENT_ACCESS_GROUP_FIELDS,
   createContentSchema,
   createPlatformImageUrlSchema,
@@ -174,6 +173,7 @@ import {
   NO_PUBLISH_REQUEST,
   type PublishOptions,
 } from './publish-gate';
+import { articleReadingSeconds } from './reading-time';
 
 /**
  * The media_items columns `listPublic` selects (Codex-ve5eh). It used to load
@@ -3644,9 +3644,7 @@ export class ContentService extends BaseService {
         // (Codex-4mxee.5). A length is public, as a video's is.
         mapItem: (item) => {
           const readingSeconds =
-            item.contentType === 'written'
-              ? articleReadingSeconds(item) || null
-              : null;
+            item.contentType === 'written' ? articleReadingSeconds(item) : null;
           return params.slug && isPublicContent(item)
             ? { ...item, readingSeconds }
             : {

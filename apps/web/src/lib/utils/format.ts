@@ -27,11 +27,8 @@ export function formatDuration(seconds: number | null | undefined): string {
 
 /**
  * An article's reading time, in seconds, from its plain text: 250 words a
- * minute, at least a minute once anything is written; 0 for none. The rule
- * the public page and the studio editor read; a card's length comes from the
- * catalogue read, which counts by the same rule in `@codex/validation`
- * (`readingSeconds`, Codex-4mxee.5). This copy goes once that package's build
- * carries it: the running app reads the package's build, not its source.
+ * minute, at least a minute once anything is written; 0 for none. The one
+ * rule the public page, its cards and the studio editor read.
  */
 export function readingSeconds(plainText: string): number {
   const words = plainText.split(/\s+/).filter(Boolean).length;

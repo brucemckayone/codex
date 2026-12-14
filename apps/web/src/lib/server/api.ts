@@ -281,8 +281,9 @@ export type PublicContentListItem = Omit<
   includedInTierIds: string[];
   /**
    * An article's reading time in seconds, read from its body by the reader's
-   * rule (`@codex/validation` `articleReadingSeconds`, Codex-4mxee.5); null
-   * for any other kind. Optional: a content-api older than it omits it.
+   * rule (`@codex/content` `articleReadingSeconds`, Codex-4mxee.5); null for
+   * any other kind. Optional: a content-api older than it, and a list entry
+   * cached before it, omit it; a card then shows no length.
    */
   readingSeconds?: number | null;
 };

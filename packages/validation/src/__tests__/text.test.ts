@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { articleReadingSeconds, hasArticleBody, readingSeconds } from '../text';
+import { hasArticleBody } from '../text';
 
 const doc = (...content: unknown[]) => ({ type: 'doc', content });
 const paragraph = (...content: unknown[]) => ({ type: 'paragraph', content });
@@ -90,48 +90,5 @@ describe('hasArticleBody', () => {
   it('treats a brace that is not a doc as text', () => {
     expect(hasArticleBody('{ not json')).toBe(true);
     expect(hasArticleBody('{"type":"note"}')).toBe(true);
-  });
-});
-
-/**
- * An article's reading time (Codex-4mxee.5): 250 words a minute, at least a
- * minute once anything is written. The reader writes it as the length of
- * what it has read, and a catalogue row carries it, so a card says "9 min
- * read" by the one rule.
- */
-describe('readingSeconds', () => {
-  it('reads 250 words a minute', () => {
-    expect(readingSeconds(Array(2250).fill('word').join(' '))).toBe(540);
-  });
-
-  it('is at least a minute once anything is written, and none for nothing', () => {
-    expect(readingSeconds('a few words')).toBe(60);
-    expect(readingSeconds('   ')).toBe(0);
-  });
-});
-
-describe('articleReadingSeconds', () => {
-  const words = (count: number) => Array(count).fill('word').join(' ');
-
-  it('reads the stored doc, every paragraph', () => {
-    const body = doc(
-      paragraph(text(words(1000))),
-      paragraph(text(words(1250)))
-    );
-    expect(
-      articleReadingSeconds({ contentBody: null, contentBodyJson: body })
-    ).toBe(540);
-  });
-
-  it('reads legacy text when there is no doc', () => {
-    expect(
-      articleReadingSeconds({ contentBody: words(500), contentBodyJson: null })
-    ).toBe(120);
-  });
-
-  it('is none for no body', () => {
-    expect(
-      articleReadingSeconds({ contentBody: null, contentBodyJson: null })
-    ).toBe(0);
   });
 });
