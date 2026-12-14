@@ -192,7 +192,11 @@ describe('pickTakes: a pick’s words', () => {
 // H's Picked (kit/feature.js `action`): a pick still to buy says what it is
 // and its button the price, "Buy for £12.00", never the price beside "Watch".
 describe('pickWords: a pick’s line and its button', () => {
-  const piecePick = { kind: 'piece' as const, piece: forSale as never };
+  const piecePick = {
+    kind: 'piece' as const,
+    piece: forSale as never,
+    topUp: false,
+  };
   const portalPick = {
     kind: 'portal' as const,
     portal: {

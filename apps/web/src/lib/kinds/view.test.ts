@@ -339,7 +339,7 @@ describe('the address and the row', () => {
     expect(pieceLength({ mediaItem: null, readingSeconds: null })).toBeNull();
     expect(
       pieceLength({
-        mediaItem: { durationSeconds: 120, thumbnailUrl: null },
+        mediaItem: { durationSeconds: 120 },
         readingSeconds: 540,
       })
     ).toBe(120);
