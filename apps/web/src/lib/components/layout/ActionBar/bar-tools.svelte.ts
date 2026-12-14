@@ -15,6 +15,21 @@ export interface BarJump {
   /** The element id the jump scrolls to (its first heading takes the focus). */
   target: string;
   label: string;
+  /**
+   * A place of its own rather than a part of this page: the jump is a link,
+   * marked as the page you are on (Your library's parts, Codex-4mxee.7.2;
+   * prototype H, kit/library.js `libNav`).
+   */
+  href?: string;
+  /** How many it holds, quiet after its name. */
+  count?: number;
+  /** Nothing there under the filters: drawn, but not a way anywhere. */
+  disabled?: boolean;
+  /**
+   * The link takes the place of this page in the history rather than adding
+   * one: moving between a library's parts, so Back returns to the whole.
+   */
+  replace?: boolean;
 }
 
 /**

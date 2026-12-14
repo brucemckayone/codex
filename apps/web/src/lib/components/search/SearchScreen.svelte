@@ -926,7 +926,7 @@
           </div>
           <div class="sr-scope__row">
             <button type="button" class="sr-allbtn" onclick={searchAll}>
-              <GlobeIcon size={16} />{m.search_all({ org: org.name })}
+              <GlobeIcon size={16} /><span class="sr-allbtn__w">{m.search_all({ org: org.name })}</span>
             </button>
             <button
               type="button"
@@ -1458,6 +1458,11 @@
     min-inline-size: 0;
   }
 
+  /* Where it looks, then Filters: one line, the words giving way. */
+  .sr-scope__row:not(.sr-scope__row--chips) {
+    flex-wrap: nowrap;
+  }
+
   .sr-filt {
     margin-inline-start: auto;
     flex: none;
@@ -1524,8 +1529,17 @@
     white-space: nowrap;
   }
 
+  /* A long org name gives way, so Filters keeps its place at the row's end. */
+  .sr-allbtn__w {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .sr-allbtn {
     justify-self: start;
+    flex: 0 1 auto;
+    min-inline-size: 0;
     display: inline-flex;
     align-items: center;
     gap: var(--space-1-5);

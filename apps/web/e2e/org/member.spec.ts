@@ -1723,3 +1723,97 @@ test.describe
       await expect(page.locator('.dock')).not.toHaveAttribute('inert', '');
     });
   });
+
+test.describe
+  .serial('Your library, one page (Codex-4mxee.7.2)', () => {
+    test.use({ viewport: { width: 1440, height: 900 } });
+    const BONES = 'of-blood-and-bones';
+    const ORDER = ['progress', 'portals', 'saved', 'bought', 'history'];
+
+    async function openLibrary(
+      page: Page,
+      baseURL: string | undefined,
+      search = ''
+    ) {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', BONES, `/library${search}`));
+      await expect(page.locator('[data-library][data-ready]')).toBeVisible();
+    }
+
+    test('a part for each kind of thing that is yours, in order, History last', async ({
+      page,
+      baseURL,
+    }) => {
+      await openLibrary(page, baseURL);
+      await expect(page.locator('h1')).toHaveText('Your library');
+      const parts = page.locator('[data-library-part]');
+      await expect(parts.first()).toBeVisible();
+      const shown = await parts.evaluateAll((els) =>
+        els.map((el) => (el as HTMLElement).dataset.libraryPart ?? '')
+      );
+      expect(shown).toEqual(ORDER.filter((part) => shown.includes(part)));
+      // Each row says its kind to a screen reader, and opens a page.
+      const row = page.locator('[data-library-row]').first();
+      await expect(row.locator('.sr-only')).toHaveCount(1);
+      await expect(row).toHaveAttribute('href', /\/(content|journeys)\//);
+    });
+
+    test('a part opens on its own page from the bar; moving between parts, Back is the whole library', async ({
+      page,
+      baseURL,
+    }) => {
+      await openLibrary(page, baseURL);
+      const nav = page
+        .locator('.action-bar')
+        .getByRole('navigation', { name: 'Your library' });
+      await expect(
+        nav.getByRole('link', { name: /^Everything/ })
+      ).toHaveAttribute('aria-current', 'page');
+      const links = nav.locator('a[href*="part="]');
+      expect(await links.count()).toBeGreaterThan(1);
+      await links.nth(0).click();
+      await expect(page).toHaveURL(/part=/);
+      const first = page.url();
+      await nav.locator('a[href*="part="]:not([aria-current])').first().click();
+      await expect(page).not.toHaveURL(first);
+      await page.goBack();
+      await expect(page).toHaveURL(/\/library$/);
+      await expect(page.locator('h1')).toHaveText('Your library');
+    });
+
+    test('History has its own page, with the way back', async ({
+      page,
+      baseURL,
+    }) => {
+      await openLibrary(page, baseURL, '?part=history');
+      await expect(page.locator('h1')).toHaveText('History');
+      await expect(page.locator('.lb-back a')).toHaveAttribute(
+        'href',
+        '/library'
+      );
+    });
+
+    test('Search from Your library looks in your library', async ({
+      page,
+      baseURL,
+    }) => {
+      await openLibrary(page, baseURL);
+      await expect(page.locator('.action-bar__search')).toHaveAccessibleName(
+        'Search your library'
+      );
+      await page.locator('.action-bar__search').click();
+      const screen = page.locator('[data-search-screen]:not([hidden])');
+      await expect(screen).toBeVisible();
+      await expect(
+        screen.getByRole('button', { name: 'In your library, remove' })
+      ).toBeVisible();
+    });
+
+    test('a visitor is sent to log in first', async ({ browser, baseURL }) => {
+      const context = await browser.newContext();
+      const page = await context.newPage();
+      await page.goto(orgUrl(baseURL ?? '', BONES, '/library'));
+      await expect(page).toHaveURL(/\/login\?redirect=%2Flibrary/);
+      await context.close();
+    });
+  });

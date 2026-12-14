@@ -147,6 +147,16 @@ describe('collections/saved', () => {
     );
   });
 
+  it('says whether Saved was read, keeping the store as it was when it was not (Your library)', async () => {
+    mockCollection.insert(saved('kept'));
+    getSavedItems.mockResolvedValueOnce(pageOf([saved('kept')]));
+    expect(await loadSavedFromServer()).toBe(true);
+
+    getSavedItems.mockRejectedValueOnce(new Error('down'));
+    expect(await loadSavedFromServer()).toBe(false);
+    expect([...mockCollection.state.keys()]).toEqual(['kept']);
+  });
+
   it('pages through the whole Saved, so nothing past page 1 is pruned', async () => {
     const first = Array.from({ length: 100 }, (_, i) => saved(`p1-${i}`));
     getSavedItems

@@ -4,8 +4,8 @@
   History, in the sidebar of someone inside (Codex-4mxee.4.2): what Continue
   does not hold. What you finished at this org, newest first, five at most
   (`selectSidebarHistory`), from the library this browser keeps
-  (`libraryCollection`). "See all" goes to the library until Your library has
-  a History of its own (epic 7). Hidden while the sidebar is folded to icons
+  (`libraryCollection`). "See all" opens Your library's History, the same
+  list in full (Codex-4mxee.7.2). Hidden while the sidebar is folded to icons
   (SidebarRail's container query).
 
   A browser that holds no library yet (a first visit on this device, a
@@ -81,7 +81,7 @@
         </li>
       {/each}
     </ol>
-    <a class="rail-history__all" href="/library">{m.frame_history_see_all()}</a>
+    <a class="rail-history__all" href="/library?part=history">{m.frame_history_see_all()}</a>
   {/if}
 </section>
 
