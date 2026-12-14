@@ -26,7 +26,7 @@
   import { getThumbnailUrl } from '$lib/utils/image';
   import { buildContentUrl } from '$lib/utils/subdomain';
   import * as m from '$paraglide/messages';
-  import { selectSidebarHistory } from './sidebar-lists';
+  import { historyLine, selectSidebarHistory } from './sidebar-lists';
 
   interface Props {
     orgId: string;
@@ -75,7 +75,7 @@
             {/if}
             <span class="rail-history__words">
               <span class="rail-history__title">{entry.title}</span>
-              <span class="rail-history__line">{m.frame_history_finished()}</span>
+              <span class="rail-history__line">{historyLine(entry.finishedAt)}</span>
             </span>
           </a>
         </li>
