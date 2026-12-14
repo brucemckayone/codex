@@ -86,8 +86,8 @@
 
 {#if picks.length > 0}
   <section class="fy-part" data-part="picked" aria-labelledby={headId}>
-    <ForYouHead id={headId} {title} />
     {#if picks.length === 1}
+      <ForYouHead id={headId} {title} />
       {#each picks as pick (pickId(pick))}
         <ForYouPickCard
           layout="row"
@@ -109,6 +109,9 @@
         showArrows={picks.length > 1}
         ariaLabel={title}
       >
+        {#snippet head(arrows)}
+          <ForYouHead id={headId} {title} {arrows} />
+        {/snippet}
         {#snippet renderItem(pick)}
           <ForYouPickCard
             href={hrefOf(pick)}

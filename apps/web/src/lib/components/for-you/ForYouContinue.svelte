@@ -104,12 +104,6 @@
   </section>
 {:else if shown.length > 0}
   <section class="fy-part" data-part="continue" aria-labelledby={headId}>
-    <ForYouHead
-      id={headId}
-      title={m.for_you_continue_title()}
-      count={m.for_you_continue_count({ count: String(count) })}
-      link={{ href: '/library', label: m.for_you_your_library() }}
-    />
     <Carousel
       items={shown}
       itemMinWidth={CARD_MIN}
@@ -117,6 +111,15 @@
       showArrows={shown.length > 3}
       ariaLabel={m.for_you_continue_title()}
     >
+      {#snippet head(arrows)}
+        <ForYouHead
+          id={headId}
+          title={m.for_you_continue_title()}
+          count={m.for_you_continue_count({ count: String(count) })}
+          link={{ href: '/library', label: m.for_you_your_library() }}
+          {arrows}
+        />
+      {/snippet}
       {#snippet renderItem(item)}
         {@const access = getLibraryDisputeState({
           accessType: item.accessType,

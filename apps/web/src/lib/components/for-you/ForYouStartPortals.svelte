@@ -57,8 +57,6 @@
 
 {#if shown.length > 0}
   <section class="fy-part" data-part="start-portals" aria-labelledby={headId}>
-    <ForYouHead id={headId} {title} {link} />
-    <p class="fy-part__line">{m.for_you_start_portals_line({ org: orgName })}</p>
     <Carousel
       items={shown}
       itemMinWidth={CARD}
@@ -66,6 +64,10 @@
       showArrows={shown.length > 1}
       ariaLabel={title}
     >
+      {#snippet head(arrows)}
+        <ForYouHead id={headId} {title} {link} {arrows} />
+        <p class="fy-part__line">{m.for_you_start_portals_line({ org: orgName })}</p>
+      {/snippet}
       {#snippet renderItem(portal)}
         <JourneyCard
           journey={portal}

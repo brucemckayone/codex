@@ -166,6 +166,25 @@ describe('Picked', () => {
     expect(locks).toEqual([false, true]);
   });
 
+  // Prototype H places a row's arrows in its head, beside its link (kit/app.js
+  // `title`), never over a card: New since's arrow sat on a card's title.
+  test('a sliding row keeps its arrows in its head, never over a card', () => {
+    component = mount(ForYouPicked, {
+      target: document.body,
+      props: {
+        picks: [PORTAL, piece('a', true), piece('b', true)],
+        orgName: 'Studio Alpha',
+        orgSlug: 'studio-alpha',
+      },
+    });
+    flushSync();
+    const steps = document.querySelectorAll('.fy-head .carousel__step');
+    expect(steps).toHaveLength(2);
+    expect(document.querySelector('.carousel__arrow')).toBeNull();
+    // At the row's start, the way back is dimmed, not gone (H).
+    expect(steps[0]?.getAttribute('aria-disabled')).toBe('true');
+  });
+
   test('one pick takes the row: no slider', () => {
     component = mount(ForYouPicked, {
       target: document.body,

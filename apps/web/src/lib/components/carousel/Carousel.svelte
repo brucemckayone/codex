@@ -15,6 +15,9 @@
   @prop {boolean} showArrows - Show navigation arrows
   @prop {'page' | number} scrollAmount - Scroll distance per arrow click
   @prop {string} ariaLabel - Accessible label for the carousel region
+  @prop {Snippet<[Snippet | null]>} [head] - The row's own head, handed the row's
+    arrows to place in it (prototype H: a row's arrows sit in its head, beside
+    its link, never over a card). With it, no arrows are drawn over the row.
 -->
 <script lang="ts" generics="T">
   import type { Snippet } from 'svelte';
@@ -42,6 +45,13 @@
      * section leads with a "hero" tile (Netflix-style row anchor).
      */
     firstItemHero?: boolean;
+    /**
+     * The row's own head, handed its arrows (null when `showArrows` is off)
+     * to place in it, as prototype H places a row's arrows (kit/app.js
+     * `title`): beside the head's link, never over a card. With it, the
+     * arrows are not drawn over the row.
+     */
+    head?: Snippet<[Snippet | null]>;
   }
 
   const {
@@ -57,6 +67,7 @@
     scrollAmount = 'page',
     ariaLabel,
     firstItemHero = false,
+    head,
     class: className,
     ...restProps
   }: Props = $props();
@@ -107,7 +118,9 @@
     aria-label={ariaLabel ?? title ?? m.carousel_default_label()}
     {...restProps}
   >
-    {#if title}
+    {#if head}
+      {@render head(showArrows ? headArrows : null)}
+    {:else if title}
       <div class="carousel__header">
         <h2 class="carousel__title">{title}</h2>
         {#if viewAllHref}
@@ -136,7 +149,7 @@
         {/each}
       </div>
 
-      {#if showArrows}
+      {#if showArrows && !head}
         <button
           class="carousel__arrow carousel__arrow--left"
           hidden={!canScrollLeft}
@@ -157,6 +170,31 @@
     </div>
   </div>
 {/if}
+
+<!-- The arrows a head places (H: dimmed at the row's end, still there; from
+     lg up, where a row is not swiped). -->
+{#snippet headArrows()}
+  <span class="carousel__steps">
+    <button
+      type="button"
+      class="carousel__step"
+      aria-disabled={!canScrollLeft}
+      onclick={() => canScrollLeft && scrollByDirection('left')}
+      aria-label={m.carousel_scroll_left()}
+    >
+      <ChevronLeftIcon size={16} />
+    </button>
+    <button
+      type="button"
+      class="carousel__step"
+      aria-disabled={!canScrollRight}
+      onclick={() => canScrollRight && scrollByDirection('right')}
+      aria-label={m.carousel_scroll_right()}
+    >
+      <ChevronRightIcon size={16} />
+    </button>
+  </span>
+{/snippet}
 
 <style>
   .carousel {
@@ -304,6 +342,46 @@
 
   .carousel__arrow[hidden] {
     display: none;
+  }
+
+  /* The head's arrows (prototype H, kit/app.css .ap-arrows). */
+  .carousel__steps {
+    display: none;
+    gap: var(--space-1);
+  }
+
+  @media (--breakpoint-lg) {
+    .carousel__steps {
+      display: inline-flex;
+    }
+  }
+
+  .carousel__step {
+    display: grid;
+    place-items: center;
+    inline-size: var(--space-8);
+    block-size: var(--space-8);
+    padding: 0;
+    border-radius: var(--radius-full);
+    border: var(--border-width) var(--border-style) var(--color-border-strong);
+    background: var(--color-surface);
+    color: var(--color-text);
+    cursor: pointer;
+    transition: var(--transition-colors);
+  }
+
+  .carousel__step:hover:not([aria-disabled='true']) {
+    background: var(--color-surface-secondary);
+  }
+
+  .carousel__step[aria-disabled='true'] {
+    opacity: var(--opacity-40);
+    cursor: default;
+  }
+
+  .carousel__step:focus-visible {
+    outline: var(--border-width-thick) solid var(--color-focus);
+    outline-offset: var(--space-0-5);
   }
 
   /* Hide arrows on touch devices where swipe is natural */

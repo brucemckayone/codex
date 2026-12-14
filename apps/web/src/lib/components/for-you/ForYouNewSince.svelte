@@ -65,11 +65,6 @@
 
 {#if shown.length > 0}
   <section class="fy-part" data-part="new-since" id={anchor} aria-labelledby={headId}>
-    <ForYouHead
-      id={headId}
-      {title}
-      count={m.for_you_new_count({ count: String(count) })}
-    />
     <Carousel
       items={shown}
       itemMinWidth={CARD}
@@ -78,6 +73,14 @@
       showArrows={shown.length > 3}
       ariaLabel={title}
     >
+      {#snippet head(arrows)}
+        <ForYouHead
+          id={headId}
+          {title}
+          count={m.for_you_new_count({ count: String(count) })}
+          {arrows}
+        />
+      {/snippet}
       {#snippet renderItem(piece)}
         <ContentCard
           variant="compact"

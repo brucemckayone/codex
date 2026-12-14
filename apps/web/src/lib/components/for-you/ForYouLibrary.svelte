@@ -45,11 +45,6 @@
 
 {#if pieces.length > 0}
   <section class="fy-part" data-part="library" aria-labelledby={headId}>
-    <ForYouHead
-      id={headId}
-      {title}
-      link={{ href: '/browse', label: m.for_you_library_browse() }}
-    />
     <Carousel
       items={[...pieces]}
       itemMinWidth={CARD}
@@ -57,6 +52,14 @@
       showArrows={pieces.length > 1}
       ariaLabel={title}
     >
+      {#snippet head(arrows)}
+        <ForYouHead
+          id={headId}
+          {title}
+          link={{ href: '/browse', label: m.for_you_library_browse() }}
+          {arrows}
+        />
+      {/snippet}
       {#snippet renderItem(piece)}
         <ContentCard
           variant="grid"
