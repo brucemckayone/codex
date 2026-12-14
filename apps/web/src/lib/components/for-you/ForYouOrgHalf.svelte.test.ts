@@ -141,8 +141,10 @@ describe('Picked', () => {
         picks: [PORTAL, piece('a', true)],
         orgName: 'Studio Alpha',
         orgSlug: 'studio-alpha',
-        takes: Promise.resolve((pick: ForYouPick) =>
-          pick.kind === 'portal' ? 'Members' : '£12.00'
+        words: Promise.resolve((pick: ForYouPick) =>
+          pick.kind === 'portal'
+            ? { line: 'Members', cta: null, locked: false }
+            : { line: 'A single purchase', cta: 'Buy for £12.00', locked: true }
         ),
       },
     });
@@ -150,8 +152,18 @@ describe('Picked', () => {
       const words = [...document.querySelectorAll('.fy-pick__takes')].map(
         (line) => line.textContent?.trim()
       );
-      expect(words).toEqual(['Members', '£12.00']);
+      expect(words).toEqual(['Members', 'A single purchase']);
     });
+    // Still to buy, its button is the price (H), and its line has a lock;
+    // the portal keeps its verb.
+    const ctas = [...document.querySelectorAll('.fy-pick__cta')].map((cta) =>
+      cta.textContent?.trim()
+    );
+    expect(ctas).toEqual(['Look inside', 'Buy for £12.00']);
+    const locks = [...document.querySelectorAll('.fy-pick__takes')].map(
+      (line) => line.querySelector('svg') !== null
+    );
+    expect(locks).toEqual([false, true]);
   });
 
   test('one pick takes the row: no slider', () => {
