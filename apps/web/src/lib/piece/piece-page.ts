@@ -236,3 +236,18 @@ export function backWord(from: string | null): string {
   const place = getOrgInsideNav().find((link) => isPlaceCurrent(link, from));
   return place ? m.piece_back_to({ place: place.label }) : m.piece_back();
 }
+
+/**
+ * A recording's still waveform before it plays (H, kit/piece.js `wave`): 56
+ * bar heights in percent, drawn from the piece's id, so it has the same shape
+ * every time. Decoration, never data.
+ */
+export function waveOf(id: string, bars = 56): number[] {
+  let h = 0;
+  for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return Array.from({ length: bars }, (_, i) => {
+    h = (h * 1103515245 + 12345) >>> 0;
+    const base = 0.35 + 0.5 * Math.abs(Math.sin(i / 5));
+    return Math.round((base * 0.7 + (((h >>> 16) % 100) / 100) * 0.3) * 100);
+  });
+}

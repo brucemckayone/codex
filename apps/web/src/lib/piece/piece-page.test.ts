@@ -241,3 +241,14 @@ describe('backWord: H says where Back goes ("Back to For you")', () => {
     expect(backWord('/content/other')).toBe('Back');
   });
 });
+
+describe('waveOf: a recording’s still waveform (H, kit/piece.js wave)', () => {
+  it('is 56 bars, each a height in percent, the same for the same piece', async () => {
+    const { waveOf } = await import('./piece-page');
+    const a = waveOf('sound-therapy');
+    expect(a).toHaveLength(56);
+    expect(a.every((h) => h >= 0 && h <= 100)).toBe(true);
+    expect(waveOf('sound-therapy')).toEqual(a);
+    expect(waveOf('ocean-breath')).not.toEqual(a);
+  });
+});

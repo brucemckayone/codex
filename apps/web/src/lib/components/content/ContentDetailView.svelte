@@ -1135,6 +1135,18 @@
           <div class="skeleton skeleton--player"></div>
         </div>
       {/if}
+    {:else if previewUrl && accessState.status === 'preview' && look === 'piece' && previewRun === 0}
+      <!-- The piece look (H): the still picture and one glass pill; the
+           press plays the 30-second preview, with sound. -->
+      <div class="pc-preview-start">
+        {#if thumbnailUrl}
+          {@render thumbnailImage(false)}
+        {/if}
+        <span class="pc-preview-start__shade" aria-hidden="true"></span>
+        <button type="button" class="pc-preview-start__pill" data-pc="preview-start" onclick={startPreview}>
+          <PlayIcon size={20} fill="currentColor" /><span>{m.piece_preview_line()}</span>
+        </button>
+      </div>
     {:else if previewUrl && accessState.status === 'preview'}
       <!-- Keyed on the piece look's Preview, which plays it again. -->
       {#key previewRun}
@@ -1151,7 +1163,8 @@
             busy: followInFlight,
             onfollow: handleFollow,
           }}
-          autoplay={true}
+          autoplay={look !== 'piece'}
+          pressed={look === 'piece'}
         />
         {#snippet failed(_error, _reset)}
           <div class="content-detail__preview">
@@ -2750,6 +2763,66 @@
     inline-size: 100%;
     block-size: 100%;
     object-fit: cover;
+  }
+
+  /* A locked film's hero (H, kit/piece.css .pc-glass--pill): its still
+     picture and one glass pill. Light ink over a picture in either theme. */
+  .pc-preview-start {
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    place-items: center;
+    aspect-ratio: 16 / 9;
+    overflow: clip;
+    border-radius: var(--radius-lg);
+    background: var(--color-surface-secondary);
+    color: white;
+  }
+
+  .pc-preview-start .content-detail__preview-image {
+    position: absolute;
+    inset: 0;
+    z-index: -2;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+  }
+
+  .pc-preview-start__shade {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(
+      to top,
+      color-mix(in oklab, black 55%, transparent),
+      transparent 45%,
+      color-mix(in oklab, black 25%, transparent)
+    );
+  }
+
+  .pc-preview-start__pill {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    block-size: var(--space-12);
+    padding-inline: var(--space-5);
+    border: var(--border-width) var(--border-style) color-mix(in oklab, white 24%, transparent);
+    border-radius: var(--radius-full);
+    background: color-mix(in oklab, black 36%, transparent);
+    backdrop-filter: blur(var(--blur-lg)) saturate(1.6);
+    -webkit-backdrop-filter: blur(var(--blur-lg)) saturate(1.6);
+    box-shadow:
+      inset 0 1px 0 color-mix(in oklab, white 42%, transparent),
+      0 var(--space-1) var(--space-4) color-mix(in oklab, black 25%, transparent);
+    color: inherit;
+    font: inherit;
+    font-weight: var(--font-semibold);
+    cursor: pointer;
+  }
+
+  .pc-preview-start__pill:focus-visible {
+    outline: var(--border-width-thick) solid var(--color-focus);
+    outline-offset: 2px;
   }
 
   .pc-crumb {

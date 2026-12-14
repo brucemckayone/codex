@@ -27,7 +27,7 @@
   } from '$lib/components/ui/Icon';
   import { player, type PieceStream, type PlayablePiece, type Sleep } from './global-player.svelte';
   import { RotateCcwIcon } from '$lib/components/ui/Icon';
-  import { clock } from '$lib/piece/piece-page';
+  import { clock, waveOf } from '$lib/piece/piece-page';
   import { getThumbnailUrl } from '$lib/utils/image';
   import * as m from '$paraglide/messages';
   import UpNextList from './UpNextList.svelte';
@@ -200,6 +200,12 @@
         <img class="player-stage__start-pic" src={getThumbnailUrl(stream.poster, 'xl')} alt="" />
         <span class="player-stage__start-shade" aria-hidden="true"></span>
       {/if}
+    {/if}
+    {#if piece.kind === 'audio'}
+      <!-- Still, before it plays: it grows in with the page (H's pc-wave--still). -->
+      <div class="player-stage__wave" aria-hidden="true">
+        {#each waveOf(piece.id) as bar, i (i)}<i style:block-size="{bar}%"></i>{/each}
+      </div>
     {/if}
     <div class="player-stage__go">
       <button
@@ -545,6 +551,23 @@
     object-fit: cover;
     border-radius: var(--radius-lg);
     box-shadow: 0 var(--space-4) var(--space-10) color-mix(in oklab, black 45%, transparent);
+  }
+
+  .player-stage__wave {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    inline-size: 100%;
+    max-inline-size: 30rem;
+    block-size: calc(var(--space-8) * var(--pc-p, 1));
+    opacity: calc(0.55 * var(--pc-p, 1));
+  }
+
+  .player-stage__wave i {
+    flex: 1;
+    min-block-size: 8%;
+    border-radius: var(--radius-full);
+    background: color-mix(in oklab, white 30%, transparent);
   }
 
   .player-stage__go {

@@ -388,8 +388,8 @@
   }
 
   /* ── More from the maker, beside the piece (Codex-4mxee.9.2; prototype H,
-     kit/piece.css .pc-more): one card size per row, two across beside it,
-     four across under a page too narrow for the side. ── */
+     kit/piece.css .pc-more): one card size per row, two across, beside the
+     piece or under it (H's side look keeps two at every width). ── */
   .piece-more h2 {
     margin: 0 0 var(--space-3);
     font-size: var(--text-lg);
@@ -404,11 +404,6 @@
     list-style: none;
   }
 
-  @container pc (min-width: 48rem) and (max-width: 63.9375rem) {
-    .piece-more__row {
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-    }
-  }
 
   @keyframes shimmer {
     0% { background-position: 200% 0; }

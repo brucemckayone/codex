@@ -1554,6 +1554,30 @@ describe('the piece look (Codex-4mxee.9.2; prototype H, kit/piece.js)', () => {
     expect(document.querySelector('aside.pc-aside .test-aside')).not.toBeNull();
   });
 
+  test('a locked film shows its still and one glass pill; the press plays the preview', () => {
+    render({
+      content: makeContent({
+        ...SELLABLE,
+        mediaItem: {
+          id: 'm1',
+          durationSeconds: 754,
+          thumbnailUrl: null,
+          hlsPreviewUrl: 'https://cdn.test/p.m3u8',
+        },
+      }),
+      hasAccess: false,
+      look: 'piece',
+    });
+    const pill = document.querySelector<HTMLButtonElement>(
+      '.pc-preview-start__pill'
+    );
+    expect(pill?.textContent?.trim()).toBe('Play a 30-second preview');
+    expect(document.querySelector('.preview-player')).toBeNull();
+    pill?.click();
+    flushSync();
+    expect(document.querySelector('.preview-player')).not.toBeNull();
+  });
+
   test('the default look draws none of it', () => {
     render({ content: makeContent(), hasAccess: true });
     expect(document.querySelector('.pc-grid')).toBeNull();
