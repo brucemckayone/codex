@@ -109,10 +109,15 @@ async function fetchEntireLibrary(): Promise<LibraryItem[]> {
   const collected: LibraryItem[] = [];
 
   for (let page = 1; page <= LIBRARY_FETCH_PAGE_CAP; page++) {
-    const result = await getUserLibrary({
-      page,
-      limit: LIBRARY_FETCH_PAGE_SIZE,
-    });
+    const query = getUserLibrary({ page, limit: LIBRARY_FETCH_PAGE_SIZE });
+    // Kit keeps a query while something on the page uses it (the sidebar's
+    // History, the page's own mount read) and answers this call from that
+    // copy. This is a read FROM the server, so a settled one is read again;
+    // one still on its first read is awaited. One request either way. A held
+    // answer is how a cleared History came back (Codex-4mxee.7.2).
+    const settled = query.ready || query.error !== undefined;
+    if (settled && !query.loading) await query.refresh();
+    const result = await query;
     const items = result?.items ?? [];
     collected.push(...items);
 
@@ -358,20 +363,24 @@ export function markHistoryCleared(
     if (item.content.organizationId !== organizationId) continue;
     before.set(key, item.historyClearedAt ?? null);
   }
-  for (const key of before.keys()) {
-    libraryCollection.update(key, (draft) => {
-      draft.historyClearedAt = clearedAt;
-    });
-  }
+  // One write for every row (TanStack DB's array form): the store is
+  // persisted, and the page and the sidebar re-drawn, once, not per row.
+  if (before.size === 0) return NOTHING_TO_UNDO;
+  libraryCollection.update([...before.keys()], (drafts) => {
+    for (const draft of drafts) draft.historyClearedAt = clearedAt;
+  });
   return () => {
-    if (!libraryCollection) return;
-    for (const [key, was] of before) {
-      if (libraryCollection.state.get(key)?.historyClearedAt !== clearedAt)
-        continue;
-      libraryCollection.update(key, (draft) => {
-        draft.historyClearedAt = was;
-      });
-    }
+    const collection = libraryCollection;
+    if (!collection) return;
+    const untouched = [...before.keys()].filter(
+      (key) => collection.state.get(key)?.historyClearedAt === clearedAt
+    );
+    if (untouched.length === 0) return;
+    collection.update(untouched, (drafts) => {
+      for (const draft of drafts) {
+        draft.historyClearedAt = before.get(draft.content.id) ?? null;
+      }
+    });
   };
 }
 

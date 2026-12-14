@@ -377,6 +377,27 @@ describe('Your library: Clear your history', () => {
     );
   });
 
+  test('the heading takes the focus as the rows go, before the clear answers', async () => {
+    let answer: (ok: boolean) => void = () => {};
+    clearHistory.mockImplementation(
+      () =>
+        new Promise<boolean>((resolve) => {
+          answer = resolve;
+        })
+    );
+    at.url = 'http://studio-alpha.lvh.me:3000/library?part=history';
+    mountPage([finishedPiece()]);
+    await vi.waitFor(() => expect(clearButton()).not.toBeNull());
+
+    clearButton()?.click();
+
+    // Still writing: the pressed button is going, and focus never falls to the body.
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(document.querySelector('h1'))
+    );
+    answer(true);
+  });
+
   test('a refused clear says so, and the button stays to try again', async () => {
     clearHistory.mockResolvedValue(false);
     at.url = 'http://studio-alpha.lvh.me:3000/library?part=history';

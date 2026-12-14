@@ -242,11 +242,13 @@
     if (clearing) return;
     clearing = true;
     clearFailed = false;
-    const ok = await clearHistory(orgId);
+    // The store is stamped before the write leaves, so the rows, and this
+    // button, go at once: the heading keeps the place, never the body.
+    const done = clearHistory(orgId);
+    title?.focus();
+    const ok = await done;
     clearing = false;
     clearFailed = !ok;
-    // The button goes with the rows: focus the page's heading, not the body.
-    if (ok) title?.focus();
   }
 
   // ── A part's own page: rows under a stretch of time ─────────────────────

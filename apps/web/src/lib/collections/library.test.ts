@@ -326,6 +326,60 @@ describe('collections/library', () => {
 
       await expect(loadLibraryFromServer()).resolves.toBe(false);
     });
+
+    // Kit keeps a query while something on the page uses it (the sidebar's
+    // History, the page's own mount read) and answers a second call from that
+    // copy. Clear your history came back from such a held, pre-clear answer
+    // (Codex-4mxee.7.2), so a read from the server reads a settled one again.
+    const libraryPage = (title: string) => ({
+      items: [{ content: { id: 'held-1', title } }],
+      pagination: { page: 1, limit: 100, total: 1, totalPages: 1 },
+    });
+    function heldQuery(settled: boolean) {
+      let value = libraryPage('held');
+      return {
+        ready: settled,
+        loading: false,
+        error: undefined,
+        refresh: vi.fn(async () => {
+          value = libraryPage('fresh');
+        }),
+        // biome-ignore lint/suspicious/noThenProperty: Kit's Query is a thenable; its stand-in must be too.
+        then: (
+          resolve: (v: unknown) => unknown,
+          reject: (e: unknown) => unknown
+        ) => Promise.resolve(value).then(resolve, reject),
+      };
+    }
+
+    it('reads a query the page already holds again, never its held answer', async () => {
+      const { getUserLibrary } = await import('$lib/remote/library.remote');
+      const held = heldQuery(true);
+      vi.mocked(getUserLibrary).mockReturnValueOnce(held as never);
+      mockCollection.state.clear();
+      const { loadLibraryFromServer } = await import('./library');
+
+      await expect(loadLibraryFromServer()).resolves.toBe(true);
+
+      expect(held.refresh).toHaveBeenCalledTimes(1);
+      expect(mockCollection.insert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          content: expect.objectContaining({ title: 'fresh' }),
+        })
+      );
+    });
+
+    it('a query still on its first read is awaited, not read twice', async () => {
+      const { getUserLibrary } = await import('$lib/remote/library.remote');
+      const first = heldQuery(false);
+      vi.mocked(getUserLibrary).mockReturnValueOnce(first as never);
+      mockCollection.state.clear();
+      const { loadLibraryFromServer } = await import('./library');
+
+      await expect(loadLibraryFromServer()).resolves.toBe(true);
+
+      expect(first.refresh).not.toHaveBeenCalled();
+    });
   });
 
   describe('Clear your history (Codex-4mxee.7.2)', () => {
@@ -345,16 +399,36 @@ describe('collections/library', () => {
     beforeEach(() => {
       mockCollection.state.clear();
       mockCollection.update.mockClear();
+      // One key, or many in one transaction (TanStack DB's array form).
       mockCollection.update.mockImplementation(
-        (key: string, updater: (draft: Record<string, unknown>) => void) => {
-          const draft = structuredClone(mockCollection.state.get(key));
-          updater(draft);
-          mockCollection.state.set(key, draft);
+        (
+          key: string | string[],
+          updater: (
+            draft: Record<string, unknown> | Record<string, unknown>[]
+          ) => void
+        ) => {
+          const keys = Array.isArray(key) ? key : [key];
+          const drafts = keys.map((k) =>
+            structuredClone(mockCollection.state.get(k))
+          );
+          updater(Array.isArray(key) ? drafts : drafts[0]);
+          for (const [i, k] of keys.entries()) {
+            mockCollection.state.set(k, drafts[i]);
+          }
         }
       );
       mockCollection.state.set('a', row('a', ORG));
       mockCollection.state.set('b', row('b', ORG, '2026-12-01T00:00:00.000Z'));
       mockCollection.state.set('c', row('c', ELSEWHERE));
+    });
+
+    it('stamps every row in one write, so the page re-draws once', async () => {
+      const { markHistoryCleared } = await import('./library');
+
+      markHistoryCleared(ORG, CLEARED);
+
+      expect(mockCollection.update).toHaveBeenCalledTimes(1);
+      expect(mockCollection.update.mock.calls[0]?.[0]).toEqual(['a', 'b']);
     });
 
     it("stamps the clear on every row of the org, and only the org's", async () => {
