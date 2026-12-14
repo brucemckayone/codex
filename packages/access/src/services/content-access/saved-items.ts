@@ -27,7 +27,7 @@ import { NotFoundError } from '@codex/service-errors';
 import type { ListSavedItemsInput } from '@codex/validation';
 import { and, count, desc, eq, isNotNull, isNull, type SQL } from 'drizzle-orm';
 import { resolvePracticeThumbnail } from '../practice-thumbnail';
-import type { UserLibraryItem } from './library';
+import { libraryReadingSeconds, type UserLibraryItem } from './library';
 
 /** One saved piece: when it was saved, and the library's card fields. */
 export type SavedItem = {
@@ -168,6 +168,8 @@ export async function listSavedItems(
         orgId: content.organizationId,
         orgSlug: organizations.slug,
         publishedAt: content.publishedAt,
+        contentBody: content.contentBody,
+        contentBodyJson: content.contentBodyJson,
       })
       .from(savedItems)
       .innerJoin(content, eq(content.id, savedItems.contentId))
@@ -198,6 +200,7 @@ export async function listSavedItems(
         organizationId: row.orgId,
         organizationSlug: row.orgSlug ?? null,
         publishedAt: toIso(row.publishedAt),
+        readingSeconds: libraryReadingSeconds(row),
       },
     })),
     pagination: {

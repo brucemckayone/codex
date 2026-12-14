@@ -11,7 +11,11 @@
  */
 
 import { VIDEO_PROGRESS } from '@codex/constants';
-import { listSavedItemsSchema, listUserLibrarySchema } from '@codex/validation';
+import {
+  clearOrgHistorySchema,
+  listSavedItemsSchema,
+  listUserLibrarySchema,
+} from '@codex/validation';
 import { z } from 'zod';
 import { command, getRequestEvent, query } from '$app/server';
 import { logger } from '$lib/observability';
@@ -342,6 +346,20 @@ export const dismissFromContinue = command(
     const { platform, cookies } = getRequestEvent();
     const api = createServerApi(platform, cookies);
     return api.access.dismissFromContinue(contentId);
+  }
+);
+
+/**
+ * "Clear your history" at an org, on every device (Codex-4mxee.7.2). The
+ * browser's `clearHistory` (library store) calls it after stamping its rows,
+ * so both Histories have already dropped what was finished before it.
+ */
+export const clearOrgHistory = command(
+  clearOrgHistorySchema,
+  async ({ organizationId }) => {
+    const { platform, cookies } = getRequestEvent();
+    const api = createServerApi(platform, cookies);
+    return api.account.clearOrgHistory(organizationId);
   }
 );
 

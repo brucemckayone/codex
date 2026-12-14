@@ -142,7 +142,12 @@ describe('libraryParts: what is yours here, part by part', () => {
         priceCents: 900,
         disputedAt: null,
       },
-      content: { contentType: 'written', durationSeconds: 360 },
+      // An article has no media length: its reading time says how long.
+      content: {
+        contentType: 'written',
+        durationSeconds: 0,
+        readingSeconds: 360,
+      },
     }),
     item('elsewhere', {
       content: { organizationId: 'org-2' },
@@ -206,6 +211,32 @@ describe('libraryParts: what is yours here, part by part', () => {
       ['done', '2026-12-11T10:00:00.000Z'],
     ]);
     expect(parts.history[0]?.line).toBe(m.yl_line_finished());
+  });
+
+  // Codex-4mxee.7.2: "Clear your history" sets the date on each of the org's rows.
+  it('History: a finish before you cleared your history leaves it; one after shows again', () => {
+    const cleared = '2026-12-12T00:00:00.000Z';
+    const after = libraryParts({
+      orgId: ORG,
+      items: [
+        item('before', {
+          progress: playing(600, '2026-12-11T10:00:00.000Z', {
+            completed: true,
+          }),
+          historyClearedAt: cleared,
+        }),
+        item('since', {
+          progress: playing(600, '2026-12-13T10:00:00.000Z', {
+            completed: true,
+          }),
+          historyClearedAt: cleared,
+        }),
+      ],
+      saved: [],
+      portals: [],
+      links,
+    });
+    expect(after.history.map((e) => e.id)).toEqual(['since']);
   });
 
   it('a purchase paused by a payment dispute says so in its line, and still opens', () => {

@@ -4,6 +4,7 @@
  * READING_WORDS_PER_MINUTE, READING_MIN_SECONDS). Not DB-backed.
  */
 import { describe, expect, it } from 'vitest';
+import { articleReadingSeconds as fromPackage } from '../../index';
 import { articleReadingSeconds } from '../reading-time';
 
 const words = (count: number) => Array(count).fill('word').join(' ');
@@ -53,5 +54,13 @@ describe('articleReadingSeconds', () => {
     expect(
       articleReadingSeconds({ contentBody: null, contentBodyJson: doc('') })
     ).toBeNull();
+  });
+});
+
+describe('one rule, shared', () => {
+  // Your library's rows read it too (@codex/access, Codex-4mxee.7.2): the
+  // package hands out this rule, never a copy.
+  it('the package exports this rule', () => {
+    expect(fromPackage).toBe(articleReadingSeconds);
   });
 });

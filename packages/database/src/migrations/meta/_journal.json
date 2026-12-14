@@ -960,6 +960,13 @@
       "when": 1797163223743,
       "tag": "0136_stage_about_media",
       "breakpoints": true
+    },
+    {
+      "idx": 137,
+      "version": "7",
+      "when": 1797262489315,
+      "tag": "0137_org_visits_history_cleared",
+      "breakpoints": true
     }
   ]
 }

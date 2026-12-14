@@ -24,6 +24,7 @@ import {
 import { isInProgress } from '$lib/utils/continue-watching';
 import { formatDurationHuman } from '$lib/utils/format';
 import * as m from '$paraglide/messages';
+import { historyFinishedAt } from './history';
 
 // ── The parts ─────────────────────────────────────────────────────────────
 
@@ -119,14 +120,6 @@ function lengthLine(kind: LibKind, seconds: number | null | undefined): string {
   return formatDurationHuman(seconds);
 }
 
-/** Finished: played to its end, or a practice marked done (the sidebar's rule). */
-function finishedAt(item: LibraryItem): string | null {
-  const p = item.progress;
-  if (!p) return null;
-  if (p.practiceCompletedAt) return p.practiceCompletedAt;
-  return p.completed ? p.updatedAt : null;
-}
-
 /** Paused by an open payment dispute: the library's one rule for it. */
 const pausedPiece = (item: LibraryItem): boolean =>
   getLibraryDisputeState({
@@ -138,12 +131,22 @@ const pausedPiece = (item: LibraryItem): boolean =>
 const newestFirst = (a: LibEntry, b: LibEntry) =>
   Date.parse(b.when ?? '') - Date.parse(a.when ?? '') || 0;
 
+/**
+ * How long a piece runs: its media's length, or an article's reading time
+ * (the public list's rule, carried on the library's rows).
+ */
+const secondsOf = (content: LibraryItem['content']): number | null =>
+  (kindOf(content.contentType) === 'written' ? content.readingSeconds : null) ||
+  content.durationSeconds ||
+  null;
+
 function pieceEntry(
   content: LibraryItem['content'],
   links: LibLinks,
   over: Partial<LibEntry> & Pick<LibEntry, 'line'>
 ): LibEntry {
   const kind = kindOf(content.contentType);
+  const length = secondsOf(content);
   return {
     key: `piece:${content.id}`,
     id: content.id,
@@ -153,7 +156,7 @@ function pieceEntry(
     image: content.thumbnailUrl,
     when: null,
     pct: null,
-    minutes: content.durationSeconds ? content.durationSeconds / 60 : null,
+    minutes: length ? length / 60 : null,
     published: content.publishedAt ?? null,
     topics: content.categorySlugs ?? [],
     paused: false,
@@ -243,7 +246,7 @@ export function libraryParts(source: LibSource): LibParts {
         when: item.savedAt,
         line: lengthLine(
           kindOf(item.content.contentType),
-          item.content.durationSeconds
+          secondsOf(item.content)
         ),
       })
     )
@@ -260,7 +263,7 @@ export function libraryParts(source: LibSource): LibParts {
           ? pausedLine
           : lengthLine(
               kindOf(item.content.contentType),
-              item.content.durationSeconds
+              secondsOf(item.content)
             ),
       });
     })
@@ -268,7 +271,7 @@ export function libraryParts(source: LibSource): LibParts {
 
   const history: LibEntry[] = [];
   for (const item of here) {
-    const at = finishedAt(item);
+    const at = historyFinishedAt(item);
     if (!at) continue;
     history.push(
       pieceEntry(item.content, links, { when: at, line: m.yl_line_finished() })

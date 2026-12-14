@@ -20,7 +20,7 @@ import {
   reconcileLibrarySchemaVersion,
 } from '$lib/library/schema-version';
 import { logger } from '$lib/observability';
-import { getUserLibrary } from '$lib/remote/library.remote';
+import { clearOrgHistory, getUserLibrary } from '$lib/remote/library.remote';
 import { purgeLocalCollection } from './purge-collection';
 
 /**
@@ -339,6 +339,64 @@ export function markFinished(
     draft.progress.updatedAt = finishedAt;
   });
   return undoFor(contentId, before);
+}
+
+/**
+ * Stamp "Clear your history" on every library row of an org (Codex-4mxee.7.2),
+ * so Your library's History and the sidebar's drop what was finished before it
+ * at once, before the library is read again. Answers its undo: each row's date
+ * put back, unless something has stamped the row since (a read from the
+ * server, say), which then stands.
+ */
+export function markHistoryCleared(
+  organizationId: string,
+  clearedAt: string
+): UndoLibraryMark {
+  if (!libraryCollection) return NOTHING_TO_UNDO;
+  const before = new Map<string, string | null>();
+  for (const [key, item] of libraryCollection.state) {
+    if (item.content.organizationId !== organizationId) continue;
+    before.set(key, item.historyClearedAt ?? null);
+  }
+  for (const key of before.keys()) {
+    libraryCollection.update(key, (draft) => {
+      draft.historyClearedAt = clearedAt;
+    });
+  }
+  return () => {
+    if (!libraryCollection) return;
+    for (const [key, was] of before) {
+      if (libraryCollection.state.get(key)?.historyClearedAt !== clearedAt)
+        continue;
+      libraryCollection.update(key, (draft) => {
+        draft.historyClearedAt = was;
+      });
+    }
+  };
+}
+
+/**
+ * "Clear your history" at an org, on every device (Codex-4mxee.7.2): stamped
+ * on this device's rows at once, then written; a refused write is undone.
+ * Then the library is read again, so the rows carry the server's own date
+ * (the server has moved the library's version on for the person's other
+ * devices). Answers whether it was cleared; a failed read again still was.
+ */
+export async function clearHistory(organizationId: string): Promise<boolean> {
+  if (!libraryCollection) return false;
+  const undo = markHistoryCleared(organizationId, new Date().toISOString());
+  try {
+    await clearOrgHistory({ organizationId });
+  } catch (error) {
+    undo();
+    logger.error('Failed to clear history', {
+      organizationId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return false;
+  }
+  await loadLibraryFromServer();
+  return true;
 }
 
 /**

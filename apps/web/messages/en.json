@@ -2661,6 +2661,8 @@
   "yl_failed": "{parts} didn’t load, so nothing there is known yet.",
   "yl_failed_all": "Your library didn’t load, so nothing here is known yet.",
   "yl_retry": "Try again",
+  "yl_clear_history": "Clear your history",
+  "yl_clear_history_failed": "Your history wasn’t cleared. Try again.",
   "yl_and": "{a} and {b}",
   "yl_loading": "Loading your library",
   "earnings_page_title": "Earnings & Payouts",

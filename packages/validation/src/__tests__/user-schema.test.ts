@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   bioSchema,
+  clearOrgHistorySchema,
   socialLinksSchema,
   updateProfileSchema,
   usernameSchema,
@@ -258,5 +259,22 @@ describe('Update Profile Schema', () => {
     });
 
     expect(result.username).toBe('testuser-name');
+  });
+});
+
+describe('Clear your history (Codex-4mxee.7.2)', () => {
+  it('takes the org, and nothing that names a person', () => {
+    const org = '7f6c1f6e-2b1a-4c8e-9d1e-3a2b1c0d9e8f';
+    expect(clearOrgHistorySchema.parse({ organizationId: org })).toEqual({
+      organizationId: org,
+    });
+    expect(
+      clearOrgHistorySchema.safeParse({ organizationId: 'not-a-uuid' }).success
+    ).toBe(false);
+    expect(clearOrgHistorySchema.safeParse({}).success).toBe(false);
+    // A user id in the body is dropped: the person is always the session's.
+    expect(
+      clearOrgHistorySchema.parse({ organizationId: org, userId: 'someone' })
+    ).toEqual({ organizationId: org });
   });
 });

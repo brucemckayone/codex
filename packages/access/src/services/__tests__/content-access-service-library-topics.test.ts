@@ -173,4 +173,12 @@ describe('listUserLibrary — topics on library items', () => {
 
     expect(filed?.content.publishedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
   });
+
+  it("an article carries its reading time, by the public list's own rule", async () => {
+    const result = await list();
+    const filed = result.items.find((i) => i.content.id === filedId);
+
+    // Its body is one word: the reader's floor (READING_MIN_SECONDS).
+    expect(filed?.content.readingSeconds).toBeGreaterThan(0);
+  });
 });

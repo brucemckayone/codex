@@ -50,6 +50,7 @@ function item(
     updatedAt = '2026-12-01T10:00:00Z',
     practiceCompletedAt = null as string | null,
     progress = true,
+    historyClearedAt = null as string | null,
   } = {}
 ): Item {
   return {
@@ -78,6 +79,7 @@ function item(
         }
       : null,
     journeys: [],
+    historyClearedAt,
   } as unknown as Item;
 }
 
@@ -179,5 +181,26 @@ describe('selectSidebarHistory', () => {
       })
     );
     expect(selectSidebarHistory(items, ORG)).toHaveLength(5);
+  });
+
+  // Codex-4mxee.7.2: "Clear your history" in Your library clears this list too.
+  it('drops what you finished before you cleared your history, and shows what came after', () => {
+    const cleared = '2026-12-05T00:00:00Z';
+    const list = selectSidebarHistory(
+      [
+        item('before', {
+          completed: true,
+          updatedAt: '2026-12-04T00:00:00Z',
+          historyClearedAt: cleared,
+        }),
+        item('after', {
+          completed: true,
+          updatedAt: '2026-12-06T00:00:00Z',
+          historyClearedAt: cleared,
+        }),
+      ],
+      ORG
+    );
+    expect(list.map((e) => e.id)).toEqual(['after']);
   });
 });

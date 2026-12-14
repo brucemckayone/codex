@@ -13,6 +13,11 @@
  *   `last_seen_at` is a new visit and moves it on to that `last_seen_at`; a
  *   POST within six hours is the same visit and leaves it (a lunch break does
  *   not wipe the row; the next morning does).
+ * - `history_cleared_at`: when the person last pressed "Clear your history"
+ *   in Your library (Codex-4mxee.7.2). Their History at this org lists only
+ *   what they finished after it; nothing is deleted, so a finish after it
+ *   shows again. Null until they first clear it. Set only by
+ *   `POST /api/user/history/clear` (identity-api).
  *
  * No `deleted_at`: nothing removes a visit; the rows go with the person or
  * the org (`ON DELETE CASCADE`), like `organization_followers`.
@@ -40,6 +45,7 @@ export const orgVisits = pgTable(
       .references(() => organizations.id, { onDelete: 'cascade' }),
     lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull(),
     sinceAt: timestamp('since_at', { withTimezone: true }),
+    historyClearedAt: timestamp('history_cleared_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true })
       .defaultNow()
       .notNull(),

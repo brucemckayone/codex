@@ -21307,6 +21307,22 @@ export const yl_retry = () => `Try again`
 
 
 /**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const yl_clear_history = () => `Clear your history`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const yl_clear_history_failed = () => `Your history wasn’t cleared. Try again.`
+
+
+/**
  * @param {{ a: NonNullable<unknown>, b: NonNullable<unknown> }} params
  * @returns {string}
  */

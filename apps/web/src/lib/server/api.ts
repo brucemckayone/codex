@@ -1007,6 +1007,18 @@ export function createServerApi(
         ),
 
       /**
+       * "Clear your history" in Your library (Codex-4mxee.7.2): set when the
+       * signed-in person last cleared their History at an org. History there
+       * then lists only what they finish after it; nothing is deleted. ISO.
+       */
+      clearOrgHistory: (organizationId: string) =>
+        request<{ historyClearedAt: string }>(
+          'identity',
+          '/api/user/history/clear',
+          { method: 'POST', body: JSON.stringify({ organizationId }) }
+        ),
+
+      /**
        * Upgrade customer account to creator
        */
       upgradeToCreator: (data: UpgradeToCreatorInput) =>

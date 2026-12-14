@@ -25,9 +25,10 @@ import {
   unmount,
 } from '$tests/utils/component-test-utils.svelte';
 
-const { live, at } = vi.hoisted(() => ({
+const { live, at, clearHistory } = vi.hoisted(() => ({
   live: { items: [] as unknown[], saved: [] as unknown[] },
   at: { url: 'http://studio-alpha.lvh.me:3000/library' },
+  clearHistory: vi.fn(async (_orgId: string) => true),
 }));
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
@@ -39,6 +40,7 @@ vi.mock('$app/state', () => ({
   },
 }));
 vi.mock('$lib/collections', () => ({
+  clearHistory,
   libraryCollection: {},
   loadLibraryFromServer: vi.fn(async () => true),
   useLiveQuery: (
@@ -161,6 +163,8 @@ afterEach(() => {
   live.items = [];
   live.saved = [];
   at.url = 'http://studio-alpha.lvh.me:3000/library';
+  clearHistory.mockReset();
+  clearHistory.mockResolvedValue(true);
 });
 
 function mountPage(
@@ -344,5 +348,66 @@ describe('Your library: a portal paused by a payment dispute', () => {
       m.for_you_portal_practices({ done: '2', total: '8' })
     );
     expect(plain?.getAttribute('href')).toBe('/journeys/descent/dashboard');
+  });
+});
+
+// Codex-4mxee.7.2: H's foot of the History page; it does not ask first.
+describe('Your library: Clear your history', () => {
+  const clearButton = () =>
+    document.querySelector<HTMLButtonElement>('[data-library-clear-history]');
+  const finishedPiece = () =>
+    makeItem('mobility', 'Mobility Flow', {
+      accessType: 'subscription',
+      purchase: null,
+      progress: finished,
+    });
+
+  test("sits at the foot of History's own page and clears this org's history", async () => {
+    at.url = 'http://studio-alpha.lvh.me:3000/library?part=history';
+    mountPage([finishedPiece()]);
+    await vi.waitFor(() => expect(clearButton()).not.toBeNull());
+    expect(clearButton()?.textContent).toBe(m.yl_clear_history());
+
+    clearButton()?.click();
+
+    await vi.waitFor(() => expect(clearHistory).toHaveBeenCalledWith(ORG.id));
+    // The button goes with the rows: the page's heading holds the focus.
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(document.querySelector('h1'))
+    );
+  });
+
+  test('a refused clear says so, and the button stays to try again', async () => {
+    clearHistory.mockResolvedValue(false);
+    at.url = 'http://studio-alpha.lvh.me:3000/library?part=history';
+    mountPage([finishedPiece()]);
+    await vi.waitFor(() => expect(clearButton()).not.toBeNull());
+
+    clearButton()?.click();
+
+    await vi.waitFor(() =>
+      expect(document.querySelector('[role="status"]')?.textContent).toBe(
+        m.yl_clear_history_failed()
+      )
+    );
+    expect(clearButton()?.disabled).toBe(false);
+  });
+
+  test('is only on History: never on the whole library or another part', async () => {
+    mountPage([
+      finishedPiece(),
+      makeItem('breathwork', 'Breathwork for Deep Sleep'),
+    ]);
+    await vi.waitFor(() => expect(partsShown()).toContain('history'));
+    expect(clearButton()).toBeNull();
+
+    unmount(component);
+    at.url = 'http://studio-alpha.lvh.me:3000/library?part=bought';
+    mountPage([
+      finishedPiece(),
+      makeItem('breathwork', 'Breathwork for Deep Sleep'),
+    ]);
+    await vi.waitFor(() => expect(row('piece:breathwork')).not.toBeNull());
+    expect(clearButton()).toBeNull();
   });
 });

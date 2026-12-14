@@ -39,6 +39,7 @@
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import {
+    clearHistory,
     type LibraryItem,
     libraryCollection,
     loadLibraryFromServer,
@@ -232,6 +233,22 @@
     if (failed.some((p) => p !== 'portals')) await readStores();
   }
 
+  // ── Clear your history (H's foot of the History page; it does not ask) ──
+  let clearing = $state(false);
+  let clearFailed = $state(false);
+  let title = $state<HTMLHeadingElement>();
+
+  async function clearYourHistory() {
+    if (clearing) return;
+    clearing = true;
+    clearFailed = false;
+    const ok = await clearHistory(orgId);
+    clearing = false;
+    clearFailed = !ok;
+    // The button goes with the rows: focus the page's heading, not the body.
+    if (ok) title?.focus();
+  }
+
   // ── A part's own page: rows under a stretch of time ─────────────────────
   const partList = $derived(part ? refine(parts[part], filters, has) : []);
   const timed = $derived(
@@ -382,7 +399,7 @@
         <a href={partHref(null)} data-sveltekit-replacestate>{m.yl_title()}</a>
       </p>
     {/if}
-    <h1 class="lb-title" tabindex="-1">{part ? PART_NAME[part]() : m.yl_title()}</h1>
+    <h1 class="lb-title" tabindex="-1" bind:this={title}>{part ? PART_NAME[part]() : m.yl_title()}</h1>
     <p class="lb-line">{line}</p>
   </header>
 
@@ -440,6 +457,20 @@
                   {/each}
                 {/each}
               </div>
+            {/if}
+            {#if part === 'history'}
+              <p class="lb-foot">
+                <button
+                  type="button"
+                  class="lb-more"
+                  data-library-clear-history
+                  disabled={clearing}
+                  onclick={clearYourHistory}>{m.yl_clear_history()}</button
+                >
+              </p>
+              {#if clearFailed}
+                <p class="lb-empty" role="status">{m.yl_clear_history_failed()}</p>
+              {/if}
             {/if}
           {/if}
         </section>
@@ -604,6 +635,15 @@
     border: 0;
     background: none;
     cursor: pointer;
+  }
+
+  .lb-more:disabled {
+    cursor: progress;
+  }
+
+  /* The foot of a part's page, a step below its rows (H's `.lb-foot`). */
+  .lb-foot {
+    margin: var(--space-4) 0 0;
   }
 
   .lb-back a:focus-visible,

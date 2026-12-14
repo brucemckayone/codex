@@ -1831,6 +1831,39 @@ test.describe
       await expect(page.locator('#rail-history-body')).toBeVisible();
     });
 
+    // Last of the signed-in cases: it clears the seed viewer's History here
+    // for the rest of the run (nothing comes back until a new finish).
+    test('Clear your history empties History and the sidebar’s at once, and it holds', async ({
+      page,
+      baseURL,
+    }) => {
+      await openLibrary(page, baseURL, '?part=history');
+      const part = page.locator('[data-library-part="history"]');
+      const rows = part.locator('[data-library-row]');
+      await expect(
+        part.locator(':is([data-library-row], .lb-empty)').first()
+      ).toBeVisible();
+      test.skip(
+        (await rows.count()) === 0,
+        'The seed viewer has nothing finished here (a retry after a clear).'
+      );
+
+      // H does not ask first: one press clears it.
+      await part.getByRole('button', { name: 'Clear your history' }).click();
+      await expect(rows).toHaveCount(0);
+      await expect(page.locator('.rail-history__row')).toHaveCount(0);
+      await expect(part.locator('.lb-empty')).toHaveText(
+        'What you play to the end shows here, to come back to.'
+      );
+      await expect(page.locator('h1')).toBeFocused();
+
+      // The server kept it: a fresh read is still clear.
+      await page.reload();
+      await expect(page.locator('[data-library][data-ready]')).toBeVisible();
+      await expect(part.locator('.lb-empty')).toBeVisible();
+      await expect(page.locator('.rail-history__row')).toHaveCount(0);
+    });
+
     test('a visitor is sent to log in first', async ({ browser, baseURL }) => {
       const context = await browser.newContext();
       const page = await context.newPage();

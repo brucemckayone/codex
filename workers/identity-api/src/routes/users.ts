@@ -15,6 +15,7 @@ import {
 import { NotFoundError } from '@codex/service-errors';
 import type { HonoEnv } from '@codex/shared-types';
 import {
+  clearOrgHistorySchema,
   deleteAccountSchema,
   orgVisitParamsSchema,
   publicProfileParamsSchema,
@@ -374,6 +375,33 @@ app.post(
       return await ctx.services.identity.recordOrgVisit(
         ctx.user.id,
         ctx.input.params.orgId
+      );
+    },
+  })
+);
+
+/**
+ * POST /api/user/history/clear
+ * "Clear your history" in Your library (Codex-4mxee.7.2). Body:
+ * `{ organizationId }`.
+ *
+ * Sets `historyClearedAt` to now on the signed-in person's visit row for that
+ * org, and writes nothing else: no playback row is touched, nothing is
+ * deleted. History there then lists only what they finish after it. Answers
+ * `{ historyClearedAt }` (ISO). 404 for an unknown or deleted org.
+ *
+ * Security: Authenticated user only; the row is the session's user's, and the
+ * org in the body only names which of their rows.
+ */
+app.post(
+  '/history/clear',
+  procedure({
+    policy: { auth: 'required', rateLimit: 'api' },
+    input: { body: clearOrgHistorySchema },
+    handler: async (ctx) => {
+      return await ctx.services.identity.clearOrgHistory(
+        ctx.user.id,
+        ctx.input.body.organizationId
       );
     },
   })

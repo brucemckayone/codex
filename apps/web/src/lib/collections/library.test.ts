@@ -34,6 +34,7 @@ vi.mock('@tanstack/db', () => ({
 // Mock remote functions
 vi.mock('$lib/remote/library.remote', () => ({
   getUserLibrary: vi.fn(),
+  clearOrgHistory: vi.fn(),
 }));
 
 describe('collections/library', () => {
@@ -324,6 +325,96 @@ describe('collections/library', () => {
       const { loadLibraryFromServer } = await import('./library');
 
       await expect(loadLibraryFromServer()).resolves.toBe(false);
+    });
+  });
+
+  describe('Clear your history (Codex-4mxee.7.2)', () => {
+    const ORG = 'org-cleared';
+    const ELSEWHERE = 'org-elsewhere';
+    const CLEARED = '2026-12-14T16:00:00.000Z';
+    const row = (
+      id: string,
+      organizationId: string,
+      historyClearedAt?: string | null
+    ) => ({
+      content: { id, organizationId },
+      progress: null,
+      ...(historyClearedAt === undefined ? {} : { historyClearedAt }),
+    });
+
+    beforeEach(() => {
+      mockCollection.state.clear();
+      mockCollection.update.mockClear();
+      mockCollection.update.mockImplementation(
+        (key: string, updater: (draft: Record<string, unknown>) => void) => {
+          const draft = structuredClone(mockCollection.state.get(key));
+          updater(draft);
+          mockCollection.state.set(key, draft);
+        }
+      );
+      mockCollection.state.set('a', row('a', ORG));
+      mockCollection.state.set('b', row('b', ORG, '2026-12-01T00:00:00.000Z'));
+      mockCollection.state.set('c', row('c', ELSEWHERE));
+    });
+
+    it("stamps the clear on every row of the org, and only the org's", async () => {
+      const { markHistoryCleared } = await import('./library');
+
+      markHistoryCleared(ORG, CLEARED);
+
+      expect(mockCollection.state.get('a').historyClearedAt).toBe(CLEARED);
+      expect(mockCollection.state.get('b').historyClearedAt).toBe(CLEARED);
+      expect(mockCollection.state.get('c').historyClearedAt).toBeUndefined();
+    });
+
+    it('answers an undo that puts each date back, unless stamped since', async () => {
+      const { markHistoryCleared } = await import('./library');
+
+      const undo = markHistoryCleared(ORG, CLEARED);
+      // A read from the server lands on one row in between: it stands.
+      mockCollection.state.set('a', row('a', ORG, '2026-12-14T16:00:01.000Z'));
+      undo();
+
+      expect(mockCollection.state.get('a').historyClearedAt).toBe(
+        '2026-12-14T16:00:01.000Z'
+      );
+      expect(mockCollection.state.get('b').historyClearedAt).toBe(
+        '2026-12-01T00:00:00.000Z'
+      );
+    });
+
+    it('clears at once, writes it for the org, then reads the library again', async () => {
+      const remote = await import('$lib/remote/library.remote');
+      const { clearHistory } = await import('./library');
+      vi.mocked(remote.clearOrgHistory).mockResolvedValue({
+        historyClearedAt: CLEARED,
+      } as never);
+
+      const done = clearHistory(ORG);
+      // Before the write answers, both lists have already dropped the rows.
+      expect(typeof mockCollection.state.get('a').historyClearedAt).toBe(
+        'string'
+      );
+
+      await expect(done).resolves.toBe(true);
+      expect(remote.clearOrgHistory).toHaveBeenCalledWith({
+        organizationId: ORG,
+      });
+      expect(remote.getUserLibrary).toHaveBeenCalled();
+    });
+
+    it('a refused clear puts every row back as it was', async () => {
+      const remote = await import('$lib/remote/library.remote');
+      const { clearHistory } = await import('./library');
+      vi.mocked(remote.clearOrgHistory).mockRejectedValue(new Error('refused'));
+
+      await expect(clearHistory(ORG)).resolves.toBe(false);
+
+      expect(mockCollection.state.get('a').historyClearedAt).toBeNull();
+      expect(mockCollection.state.get('b').historyClearedAt).toBe(
+        '2026-12-01T00:00:00.000Z'
+      );
+      expect(remote.getUserLibrary).not.toHaveBeenCalled();
     });
   });
 });
