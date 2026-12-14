@@ -2,9 +2,13 @@
 /**
  * The sidebar's lists for people inside (Codex-4mxee.4.2).
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { EnrolledCourseSummary } from '$lib/journeys/types';
-import { selectSidebarHistory, toSidebarPortals } from './sidebar-lists';
+import {
+  historyLine,
+  selectSidebarHistory,
+  toSidebarPortals,
+} from './sidebar-lists';
 
 const ORG = 'org-1';
 
@@ -77,7 +81,41 @@ function item(
   } as unknown as Item;
 }
 
+// Prototype H's History says when: "Finished 3 days ago" (Codex-4mxee.4), in
+// the app's relative-time words.
+describe('historyLine', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('says when it was finished', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-14T12:00:00.000Z'));
+    expect(historyLine('2026-12-11T12:00:00.000Z')).toBe('Finished 3 days ago');
+    expect(historyLine('2026-12-13T12:00:00.000Z')).toBe('Finished yesterday');
+  });
+});
+
 describe('toSidebarPortals', () => {
+  // Prototype H's row: "2 of 4 practices" under the name (Codex-4mxee.4).
+  it('says how far in practices, or that it is not begun or walked', () => {
+    const [walking, begun, walked] = toSidebarPortals([
+      {
+        ...course('a', 'a', 50),
+        progress: { ...course('a', 'a', 50).progress, done: 2, total: 4 },
+      },
+      {
+        ...course('b', 'b', 0),
+        progress: { ...course('b', 'b', 0).progress, status: 'not-started' },
+      },
+      {
+        ...course('c', 'c', 100),
+        progress: { ...course('c', 'c', 100).progress, status: 'completed' },
+      },
+    ]);
+    expect(walking.howFar).toBe('2 of 4 practices');
+    expect(begun.howFar).toBe('Not started');
+    expect(walked.howFar).toBe('Finished');
+  });
+
   it('keeps the shelf’s order, with how far you are', () => {
     const list = toSidebarPortals([course('a', 'a', 40), course('b', 'b', 0)]);
     expect(list.map((p) => [p.slug, p.percent])).toEqual([

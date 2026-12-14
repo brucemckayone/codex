@@ -4407,6 +4407,14 @@ export const card_cta_read = () => `Read`
  * @returns {string}
  */
 /* @__NO_SIDE_EFFECTS__ */
+export const card_cta_buy = () => `Buy`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
 export const card_cta_view_portal = () => `Look inside`
 
 
@@ -19735,7 +19743,15 @@ export const frame_history_empty = () => `Nothing yet. What you finish here show
  * @returns {string}
  */
 /* @__NO_SIDE_EFFECTS__ */
-export const frame_history_finished = () => `Finished`
+export const frame_history_failed = () => `Your history could not be read just now.`
+
+
+/**
+ * @param {{ when: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const frame_history_finished_when = (params) => `Finished ${params.when}`
 
 
 /**
@@ -38347,6 +38363,78 @@ export const for_you_portals_failed = () => `Your portals couldn’t load just n
 
 
 /**
+ * @param {{ done: NonNullable<unknown>, total: NonNullable<unknown>, time: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_path_left = (params) => `${params.done} of ${params.total} practices · about ${params.time} to go`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_path_walked = () => `You have walked the whole path.`
+
+
+/**
+ * @param {{ done: NonNullable<unknown>, total: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_path_stage_count = (params) => `${params.done} of ${params.total}`
+
+
+/**
+ * @param {{ numeral: NonNullable<unknown>, name: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_path_next = (params) => `Next · Stage ${params.numeral}, ${params.name}`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_path_start = () => `Start practice`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_path_start_reading = () => `Start reading`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_path_done_over = () => `The whole path, walked`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_path_done_line = () => `You can walk any practice again.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_path_stages = () => `Its stages`
+
+
+/**
  * @param {{ when: NonNullable<unknown> }} params
  * @returns {string}
  */
@@ -38904,6 +38992,30 @@ export const topic_less = () => `Less`
  */
 /* @__NO_SIDE_EFFECTS__ */
 export const topic_start_here = () => `Start here`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const topic_carry_on = () => `Carry on`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const topic_also_under_way = () => `Also under way:`
+
+
+/**
+ * @param {{ done: NonNullable<unknown>, total: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const topic_you_are_in = (params) => `You are in it: ${params.done} of ${params.total} practices`
 
 
 /**

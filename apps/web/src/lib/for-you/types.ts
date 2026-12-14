@@ -13,6 +13,14 @@ import type { EnrolledJourneyCard, JourneyCardView } from '$lib/page-builder';
 import type { getPublicContent } from '$lib/remote/content.remote';
 import type { ContinueWatchingItem } from '$lib/utils/continue-watching';
 import type { ForYouPick } from './org';
+import type { PortalPath } from './portal-path';
+
+/**
+ * A portal this person is in, with its path when it was read (Your portal's
+ * stages and next practice, prototype H's path card); null past the first
+ * few, or when that portal's read failed.
+ */
+export type ForYouPortal = EnrolledJourneyCard & { path: PortalPath | null };
 
 /** One published piece of the org's, as its public list reads it. */
 export type ForYouPiece = NonNullable<
@@ -72,7 +80,7 @@ export interface ForYouAccess {
   /** The plan of an access-granting membership, or null. */
   tierId: string | null;
   following: boolean;
-  /** The pieces they bought (content ids). */
+  /** What they bought: the pieces' content ids and the portals' course ids. */
   bought: string[];
 }
 
@@ -98,7 +106,7 @@ export interface ForYouData {
   yours: {
     standing: Promise<ForYouRead<ForYouStanding>>;
     continue: Promise<ForYouRead<ForYouContinue>>;
-    portals: Promise<ForYouRead<EnrolledJourneyCard[]>>;
+    portals: Promise<ForYouRead<ForYouPortal[]>>;
     newSince: Promise<ForYouRead<ForYouNewSince>>;
     /** What opens the cards, for their labels (Codex-4mxee.5.4). */
     access: Promise<ForYouRead<ForYouAccess>>;

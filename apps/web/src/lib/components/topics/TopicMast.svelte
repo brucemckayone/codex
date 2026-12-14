@@ -22,7 +22,8 @@
   import type { PieceType } from '$lib/kinds/filters';
   import type { NextThing } from '$lib/topics/page';
   import { LONG_BLURB } from '$lib/topics/page';
-  import { formatDuration, formatPrice } from '$lib/utils/format';
+  import type { ContinueWatchingItem } from '$lib/utils/continue-watching';
+  import { formatDuration, formatDurationHuman, formatPrice } from '$lib/utils/format';
   import { getThumbnailUrl } from '$lib/utils/image';
   import { buildContentUrl } from '$lib/utils/subdomain';
   import { page } from '$app/state';
@@ -64,6 +65,28 @@
       id: piece.id,
       organizationSlug: piece.organizationSlug ?? orgSlug,
     });
+
+  // Carry on (prototype H's top band): the piece under way here, how long is
+  // left, and its own verb ("Keep listening").
+  const RESUME: Record<ContinueWatchingItem['contentType'], () => string> = {
+    video: m.library_resume,
+    audio: m.library_resume_listening,
+    article: m.library_resume_reading,
+  };
+  const KIND_OF: Record<ContinueWatchingItem['contentType'], () => string> = {
+    video: m.content_type_video,
+    audio: m.content_type_audio,
+    article: m.content_type_article,
+  };
+  const lengthOf = (item: ContinueWatchingItem) => item.progress.durationSeconds || item.duration;
+  const leftOf = (item: ContinueWatchingItem) => {
+    const left = lengthOf(item) - (item.progress.positionSeconds ?? 0);
+    return left > 0 ? m.library_time_remaining({ time: formatDurationHuman(left) }) : null;
+  };
+  const percentOf = (item: ContinueWatchingItem) => {
+    const length = lengthOf(item);
+    return length > 0 ? Math.min(100, Math.round(((item.progress.positionSeconds ?? 0) / length) * 100)) : 0;
+  };
 </script>
 
 <header class="tm" {id} data-covered={cover ? '' : undefined}>
@@ -105,7 +128,34 @@
 
       {#if next}
         <div class="tm__next" data-how={next.how}>
-          {#if next.how === 'member'}
+          {#if next.how === 'carry'}
+            {@const item = next.item}
+            {@const left = leftOf(item)}
+            <p class="tm__label">{m.topic_carry_on()}</p>
+            <div class="tm__row">
+              <a class="tm__piece" href={hrefOf(item)}>
+                {#if item.thumbnail}
+                  <img src={getThumbnailUrl(item.thumbnail, 'sm')} alt="" loading="lazy" decoding="async" />
+                {:else}
+                  <span class="tm__blank" aria-hidden="true"></span>
+                {/if}
+                <span class="tm__piece-words">
+                  <b>{item.title}</b>
+                  <span>{KIND_OF[item.contentType]()}{#if left}, {left}{/if}</span>
+                  <span class="tm__track" aria-hidden="true">
+                    <span class="tm__done" style:inline-size="{percentOf(item)}%"></span>
+                  </span>
+                </span>
+              </a>
+              <a class="tm__go" href={hrefOf(item)}>{RESUME[item.contentType]()}</a>
+            </div>
+            {#if next.also}
+              <p class="tm__also">
+                {m.topic_also_under_way()}
+                <a href={hrefOf(next.also)}>{next.also.title}</a>
+              </p>
+            {/if}
+          {:else if next.how === 'member'}
             <p class="tm__label">
               {next.all ? m.kind_who_member() : m.topic_some_for_members({ count: String(next.count) })}
             </p>
@@ -422,6 +472,8 @@
     gap: var(--space-3);
   }
 
+  /* 14rem is where the verb wraps under the piece (H's .tt-next__piece). A
+     wrap point, not a spacing: a density-scaled space token would move it. */
   .tm__piece {
     flex: 1 1 14rem;
     display: flex;
@@ -452,7 +504,7 @@
     line-height: var(--leading-snug);
   }
 
-  .tm__piece-words span {
+  .tm__piece-words > span:not(.tm__track) {
     font-size: var(--text-sm);
     color: var(--_on-quiet);
   }
@@ -471,9 +523,49 @@
     justify-self: start;
   }
 
+  /* On a phone the verb takes its own line, the width of the band (H). */
+  @media (--below-md) {
+    .tm__go {
+      flex: 1 1 100%;
+      justify-content: center;
+    }
+  }
+
+  /* Carry on's bar: how far, under the piece's words (H's band). */
+  .tm__track {
+    display: block;
+    block-size: var(--space-1);
+    margin-block-start: var(--space-2);
+    border-radius: var(--radius-full);
+    background: color-mix(in oklab, currentColor 22%, transparent);
+    overflow: clip;
+  }
+
+  .tm__done {
+    display: block;
+    block-size: 100%;
+    border-radius: inherit;
+    background: var(--color-interactive);
+  }
+
+  .tm__also {
+    margin: var(--space-2) 0 0;
+    font-size: var(--text-sm);
+    color: var(--_on-quiet);
+  }
+
+  /* A link in running words is underlined, as H's is: colour alone does not
+     say it is one. */
+  .tm__also a {
+    color: var(--_on);
+    text-decoration: underline;
+    text-underline-offset: var(--space-0-5);
+  }
+
   .tm__go:focus-visible,
   .tm__piece:focus-visible,
-  .tm__fold:focus-visible {
+  .tm__fold:focus-visible,
+  .tm__also a:focus-visible {
     outline: var(--border-width-thick) solid var(--color-focus);
     outline-offset: var(--space-0-5);
   }

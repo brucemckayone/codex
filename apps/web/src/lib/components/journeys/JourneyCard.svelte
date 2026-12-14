@@ -38,11 +38,17 @@
       completedPractices: number;
       totalPractices: number;
     };
+    /** The caller's words for this person (see `journeyViewEntry`). */
+    words?: {
+      priceCents: number | null;
+      membershipLabel: string | null;
+      accessLabel: string | null;
+    };
   }
 
-  const { journey, href, progress }: Props = $props();
+  const { journey, href, progress, words }: Props = $props();
 
-  const entry = $derived(journeyViewEntry(journey, href, progress));
+  const entry = $derived(journeyViewEntry(journey, href, progress, words));
 </script>
 
 <JourneyEntryCard {...entry} />

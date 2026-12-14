@@ -16,7 +16,7 @@ import type { JourneyCardView } from '$lib/page-builder';
 import { formatDuration } from '$lib/utils/format';
 import { getDisplayThumbnail } from '$lib/utils/thumbnail';
 import * as m from '$paraglide/messages';
-import type { ForYouPiece } from './types';
+import type { ForYouPiece, ForYouRead } from './types';
 
 /** Never more than six picks, whatever the org flags. */
 export const PICKS_MAX = 6;
@@ -178,6 +178,21 @@ export function picksShown(
   shownAbove: ReadonlySet<string>
 ): ForYouPick[] {
   return picks.filter((pick) => !shownAbove.has(pickId(pick)));
+}
+
+/**
+ * What Picked leaves out: what Continue (or Start here) shows above it, and
+ * the portals Your portal draws (the owner, 2026-12-13: no card twice on the
+ * page). With Your portal unread, only what Continue shows.
+ */
+export function pickedLeavesOut(
+  shownAbove: ReadonlySet<string>,
+  yourPortals: ForYouRead<readonly { pageId: string }[]>
+): Set<string> {
+  const out = new Set(shownAbove);
+  if (yourPortals.ok)
+    for (const card of yourPortals.value) out.add(card.pageId);
+  return out;
 }
 
 /**

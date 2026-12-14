@@ -6,6 +6,9 @@ import { describe, expect, it } from 'vitest';
 import {
   accessLineOf,
   cardTakes,
+  pickTakes,
+  portalAccessLineOf,
+  portalCardWords,
   portalTakesOf,
   type TakesItem,
   takesLabel,
@@ -86,24 +89,112 @@ describe('takesOf: what a piece takes, for this person', () => {
   });
 });
 
+// A portal gets the rules a piece gets (Codex-4mxee.6): a card never prices
+// what was bought, nor what the person's plan includes.
 describe('portalTakesOf: what a portal takes', () => {
-  const paid = { pageId: 'p1', priceCents: 4500 };
-  const membership = { pageId: 'p2', priceCents: null };
+  const paid = {
+    pageId: 'p1',
+    courseId: 'c1',
+    priceCents: 4500,
+    includedInTierIds: [],
+  };
+  const hybrid = {
+    pageId: 'p3',
+    courseId: 'c3',
+    priceCents: 6900,
+    includedInTierIds: ['circle'],
+  };
+  const membership = {
+    pageId: 'p2',
+    courseId: 'c2',
+    priceCents: null,
+    includedInTierIds: ['circle'],
+  };
 
-  it('open once it is yours, or to a member', () => {
-    expect(
-      takesLabel(portalTakesOf(paid, OUTSIDE, new Set(['p1'])))
-    ).toBeNull();
-    expect(takesLabel(portalTakesOf(paid, MEMBER, new Set()))).toBeNull();
+  it('open once you are in it', () => {
+    expect(takesOf2(paid, OUTSIDE, ['p1'])).toEqual({ kind: 'open' });
   });
 
-  it('else its price, or Members when it has none', () => {
+  it('Bought once bought, never its price', () => {
+    expect(
+      takesLabel(portalTakesOf(paid, { ...OUTSIDE, bought: ['c1'] }, new Set()))
+    ).toBe('Bought');
+  });
+
+  it('open to a member whose plan includes it, priced or not', () => {
+    expect(takesOf2(hybrid, MEMBER)).toEqual({ kind: 'open' });
+    expect(takesOf2(membership, MEMBER)).toEqual({ kind: 'open' });
+    expect(portalAccessLineOf(hybrid, MEMBER, new Set())).toBe(
+      'Included with membership'
+    );
+  });
+
+  it('its price to a member whose plan does not include it', () => {
+    expect(takesLabel(portalTakesOf(paid, MEMBER, new Set()))).toBe('£45.00');
+    expect(portalAccessLineOf(paid, MEMBER, new Set())).toBeNull();
+  });
+
+  it('else its price, or Members when only a plan opens it', () => {
     expect(takesLabel(portalTakesOf(paid, OUTSIDE, new Set()))).toBe('£45.00');
     expect(takesLabel(portalTakesOf(membership, OUTSIDE, new Set()))).toBe(
       'Members'
     );
   });
+
+  it('gives a portal card its words: a price, Members, Bought or the included line', () => {
+    expect(portalCardWords(paid, OUTSIDE, new Set())).toEqual({
+      priceCents: 4500,
+      membershipLabel: null,
+      accessLabel: null,
+    });
+    expect(portalCardWords(membership, OUTSIDE, new Set())).toEqual({
+      priceCents: null,
+      membershipLabel: 'Members',
+      accessLabel: null,
+    });
+    expect(
+      portalCardWords(paid, { ...OUTSIDE, bought: ['c1'] }, new Set())
+    ).toEqual({
+      priceCents: null,
+      membershipLabel: null,
+      accessLabel: 'Bought',
+    });
+    expect(portalCardWords(hybrid, MEMBER, new Set())).toEqual({
+      priceCents: null,
+      membershipLabel: null,
+      accessLabel: 'Included with membership',
+    });
+  });
 });
+
+describe('pickTakes: a pick’s words', () => {
+  const hybrid = {
+    pageId: 'p3',
+    courseId: 'c3',
+    priceCents: 6900,
+    includedInTierIds: ['circle'],
+  };
+  it('says what opens it when it takes nothing, as H’s Picked does', () => {
+    const portalPick = { kind: 'portal' as const, portal: hybrid as never };
+    expect(pickTakes(portalPick, { ok: true, value: MEMBER }, new Set())).toBe(
+      'Included with membership'
+    );
+    expect(pickTakes(portalPick, { ok: true, value: OUTSIDE }, new Set())).toBe(
+      '£69.00'
+    );
+    expect(
+      pickTakes(portalPick, { ok: true, value: MEMBER }, new Set(['p3']))
+    ).toBeNull();
+  });
+});
+
+function takesOf2(
+  portal: Parameters<typeof portalTakesOf>[0],
+  access: ForYouAccess,
+  yours: string[] = []
+) {
+  return portalTakesOf(portal, access, new Set(yours));
+}
 
 // The card's foot, where it takes nothing (prototype H, kit/card.js `foot`):
 // the piece's own access, in words, so an open card still says what it is.
@@ -131,5 +222,18 @@ describe('accessLineOf: what an open piece is, in its foot', () => {
       accessLine: null,
     });
     expect(cardTakes(free, { ok: false })).toEqual({ takes: null });
+  });
+
+  // Prototype H's card: a piece to buy says Buy, never Watch (Codex-4mxee.6).
+  it('says a piece is to buy only when it takes a price', () => {
+    expect(cardTakes(forSale, { ok: true, value: OUTSIDE })).toMatchObject({
+      buy: true,
+    });
+    expect(
+      cardTakes(forSale, { ok: true, value: { ...OUTSIDE, bought: ['sale'] } })
+    ).not.toHaveProperty('buy');
+    expect(
+      cardTakes(onCircle, { ok: true, value: OUTSIDE })
+    ).not.toHaveProperty('buy');
   });
 });

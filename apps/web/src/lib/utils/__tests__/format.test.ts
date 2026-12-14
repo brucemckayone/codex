@@ -1,9 +1,33 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  formatDurationHuman,
   formatLocalClockTime,
   formatSentenceDate,
   getInitials,
 } from '../format';
+
+// Prototype H's words (the owner's pick, Codex-4mxee.5): "22 min", and so
+// "10 min left" on a card under way; "1h 5m" past the hour; "15s" under one.
+describe('formatDurationHuman', () => {
+  it('says minutes as H does: "N min"', () => {
+    expect(formatDurationHuman(60)).toBe('1 min');
+    expect(formatDurationHuman(600)).toBe('10 min');
+    expect(formatDurationHuman(22 * 60 + 59)).toBe('22 min');
+    expect(formatDurationHuman(3599)).toBe('59 min');
+  });
+
+  it('keeps seconds under a minute and hours past one', () => {
+    expect(formatDurationHuman(15)).toBe('15s');
+    expect(formatDurationHuman(3600)).toBe('1h 0m');
+    expect(formatDurationHuman(3900)).toBe('1h 5m');
+  });
+
+  it('is empty for nothing', () => {
+    expect(formatDurationHuman(0)).toBe('');
+    expect(formatDurationHuman(null)).toBe('');
+    expect(formatDurationHuman(undefined)).toBe('');
+  });
+});
 
 describe('formatSentenceDate', () => {
   const now = new Date('2026-10-24T12:00:00.000Z');

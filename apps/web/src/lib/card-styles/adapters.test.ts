@@ -316,7 +316,7 @@ describe('contentToCard: progress and resume', () => {
     );
     expect(card.meta).toContainEqual({
       key: 'position',
-      text: m.library_time_remaining({ time: '10m' }),
+      text: m.library_time_remaining({ time: '10 min' }),
     });
     const done = contentToCard(
       content({
@@ -325,6 +325,22 @@ describe('contentToCard: progress and resume', () => {
       })
     );
     expect(done.meta?.some((item) => item.key === 'position')).toBe(false);
+  });
+
+  // H's Continue writes the time left for an article as for a film (kit/cont.js
+  // x.left); the reader writes the article's reading seconds as the length.
+  test('an article resume card says the time left from its reading length', () => {
+    const card = contentToCard(
+      content({
+        variant: 'resume',
+        contentType: 'article',
+        progress: { positionSeconds: 216, durationSeconds: 540 },
+      })
+    );
+    expect(card.meta).toContainEqual({
+      key: 'position',
+      text: m.library_time_remaining({ time: '5 min' }),
+    });
   });
 
   test('an article resume card reads from a percent', () => {
@@ -383,6 +399,22 @@ describe('contentToCard: words', () => {
     ).toBe('Slow down.');
   });
 
+  // Prototype H's card: "£6.00 · Buy →", never "Watch" on a piece still to
+  // buy (Codex-4mxee.6). The caller decides it, as it decides `takes`.
+  test('a card to buy says Buy; open, it says its kind’s verb', () => {
+    expect(contentToCard(content({ takes: '£6.00', buy: true })).cta).toBe(
+      m.card_cta_buy()
+    );
+    expect(
+      contentToCard(
+        content({ contentType: 'audio', takes: '£6.00', buy: true })
+      ).cta
+    ).toBe(m.card_cta_buy());
+    expect(contentToCard(content({ takes: null })).cta).toBe(
+      m.card_cta_watch()
+    );
+  });
+
   test('duration, read time and creator are meta; the creator is plain text', () => {
     const video = contentToCard(
       content({
@@ -391,7 +423,7 @@ describe('contentToCard: words', () => {
       })
     );
     expect(video.meta).toEqual([
-      { key: 'duration', text: '5m' },
+      { key: 'duration', text: '5 min' },
       { key: 'creator', text: 'Luzura' },
     ]);
     const article = contentToCard(
@@ -574,6 +606,24 @@ describe('journeyToCard: a portal to discover', () => {
     const card = journeyToCard(journeyViewEntry(view({ tagline: null }), '/j'));
     expect(card.kicker).toBe(m.card_kind_portal());
     expect(card.desc).toBe('Foundation course');
+  });
+});
+
+// A portal open to the person but not begun (bought, or in their plan) says so
+// where a price would sit, as a piece's access line does: most styles hide
+// the badge, so a badge-only line drew nothing (Codex-4mxee.5).
+describe('journeyToCard: an open portal not yet begun', () => {
+  test('its access line takes the price slot, not the badge', () => {
+    const card = journeyToCard(
+      journeyViewEntry(view(), '/j', undefined, {
+        priceCents: null,
+        membershipLabel: null,
+        accessLabel: 'Included with membership',
+      })
+    );
+    expect(card.owned).toBe(true);
+    expect(card.price).toBe('Included with membership');
+    expect(card.badge).toBeNull();
   });
 });
 

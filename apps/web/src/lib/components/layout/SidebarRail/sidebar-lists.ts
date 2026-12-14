@@ -11,6 +11,8 @@
  */
 import type { UserLibraryResponse } from '@codex/access';
 import type { EnrolledCourseSummary } from '$lib/journeys/types';
+import { formatRelativeTime } from '$lib/utils/format';
+import * as m from '$paraglide/messages';
 
 /** How many of your portals the sidebar shows before "All N". */
 export const SIDEBAR_PORTALS_SHOWN = 4;
@@ -24,6 +26,18 @@ export interface SidebarPortal {
   coverImageUrl: string | null;
   /** 0 to 100. */
   percent: number;
+  /** How far, under its name: "2 of 4 practices" (prototype H's row). */
+  howFar: string;
+}
+
+/** A portal's how-far line, as Your portal words it. */
+function howFarOf(progress: EnrolledCourseSummary['progress']): string {
+  if (progress.status === 'not-started') return m.for_you_portal_not_started();
+  if (progress.status === 'completed') return m.for_you_portal_finished();
+  return m.for_you_portal_practices({
+    done: String(progress.done),
+    total: String(progress.total),
+  });
 }
 
 /** The enrolled portals the sidebar can link to (a portal with no slug has no page). */
@@ -39,6 +53,7 @@ export function toSidebarPortals(
       title: course.title,
       coverImageUrl: course.coverImageUrl,
       percent: Math.max(0, Math.min(100, Math.round(progress.percent))),
+      howFar: howFarOf(progress),
     });
   }
   return out;
@@ -63,6 +78,13 @@ function finishedAt(item: LibraryItem): string | null {
   if (!p) return null;
   if (p.practiceCompletedAt) return p.practiceCompletedAt;
   return p.completed ? p.updatedAt : null;
+}
+
+/** History's line: when it was finished, in the app's relative words. */
+export function historyLine(finishedAt: string): string {
+  return m.frame_history_finished_when({
+    when: formatRelativeTime(finishedAt),
+  });
 }
 
 /** This org's finished pieces, newest first. */

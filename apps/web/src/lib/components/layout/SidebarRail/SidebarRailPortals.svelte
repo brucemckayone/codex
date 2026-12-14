@@ -46,6 +46,7 @@
               {/if}
               <span class="rail-portal__words" aria-hidden="true">
                 <span class="rail-portal__title">{portal.title}</span>
+                <span class="rail-portal__far">{portal.howFar}</span>
                 <span class="rail-portal__bar"></span>
               </span>
             </a>
@@ -130,6 +131,14 @@
     white-space: nowrap;
     font-size: var(--text-sm);
     font-weight: var(--font-medium);
+  }
+
+  /* "2 of 4 practices" under the name, as prototype H's row. */
+  .rail-portal__far {
+    margin-block-start: calc(-1 * var(--space-1));
+    font-size: var(--text-xs);
+    color: var(--color-text-secondary);
+    white-space: nowrap;
   }
 
   /* How far you are: the brand's colour over a quiet track. */

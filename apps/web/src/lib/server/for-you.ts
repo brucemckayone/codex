@@ -23,16 +23,23 @@ import { subscriptionStatusGrantsAccess } from '@codex/constants';
 import type { Cookies } from '@sveltejs/kit';
 import type { TopicItem } from '$lib/components/topic/topic-card.types';
 import { pickId, picksKey, picksMemory, picksOf } from '$lib/for-you/org';
+import { type PortalPath, portalPathOf } from '$lib/for-you/portal-path';
 import type {
   ForYouAccess,
   ForYouContinue,
   ForYouData,
   ForYouNewSince,
   ForYouPiece,
+  ForYouPortal,
   ForYouRead,
   ForYouStanding,
 } from '$lib/for-you/types';
-import { newSinceFrom, startPickOf, yearSaving } from '$lib/for-you/yours';
+import {
+  newSinceFrom,
+  portalsInOrder,
+  startPickOf,
+  yearSaving,
+} from '$lib/for-you/yours';
 import { logger } from '$lib/observability';
 import type { JourneyCardView } from '$lib/page-builder';
 import {
@@ -78,6 +85,12 @@ const NEW_SINCE_LIMIT = 12;
 const CONTINUE_POOL = 100;
 /** Continue's slider: the most recently played, the rest in Your library. */
 export const FOR_YOU_CONTINUE_LIMIT = 20;
+/**
+ * Your portal's paths (stages and next practice): one dashboard read per
+ * portal, for the first four in Your portal's order (the sidebar's four
+ * too). The rest show their card without stages.
+ */
+export const FOR_YOU_PATHS_LIMIT = 4;
 /** Org roles on the team itself (a subscriber's role is the membership). */
 const TEAM_ROLES: ReadonlySet<string> = new Set(['owner', 'admin', 'creator']);
 
@@ -171,13 +184,21 @@ function standingOf({
   };
 }
 
-/** The pieces this person bought, from their purchases (any org's). */
+/**
+ * What this person bought, from their purchases (any org's): the pieces'
+ * ids and the portals' course ids, so a card never prices either
+ * (Codex-4mxee.6).
+ */
 async function readBought(api: Api): Promise<string[]> {
   const purchases = await api.account.getPurchaseHistory(
     new URLSearchParams({ status: 'completed', limit: String(PURCHASES_LIMIT) })
   );
   return (purchases?.items ?? []).flatMap((purchase) =>
-    purchase.contentId ? [purchase.contentId] : []
+    purchase.contentId
+      ? [purchase.contentId]
+      : purchase.courseId
+        ? [purchase.courseId]
+        : []
   );
 }
 
@@ -226,6 +247,49 @@ async function readContinue(api: Api, orgId: string): Promise<ForYouContinue> {
     items,
     total: total > rows.length ? total : rows.filter(isInProgress).length,
   };
+}
+
+/** One portal's path; null when its dashboard is not read (the card stays). */
+async function readPath(
+  api: Api,
+  orgId: string,
+  courseId: string
+): Promise<PortalPath | null> {
+  try {
+    const dashboard = await api.access.courseDashboard(courseId);
+    return dashboard ? portalPathOf(dashboard) : null;
+  } catch (error) {
+    logger.warn('For you: a portal path was not read', {
+      orgId,
+      courseId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return null;
+  }
+}
+
+/**
+ * Your portal: the portals this person is in here, each with its path
+ * (prototype H's path card: stages, how far in each, the next practice).
+ */
+async function readYourPortals(
+  api: Api,
+  orgId: string
+): Promise<ForYouPortal[]> {
+  const cards = (await api.access.listEnrolledJourneys(orgId)) ?? [];
+  const pathed = new Set(
+    portalsInOrder(cards)
+      .slice(0, FOR_YOU_PATHS_LIMIT)
+      .map((card) => card.courseId)
+  );
+  return Promise.all(
+    cards.map(async (card) => ({
+      ...card,
+      path: pathed.has(card.courseId)
+        ? await readPath(api, orgId, card.courseId)
+        : null,
+    }))
+  );
 }
 
 /**
@@ -316,9 +380,7 @@ export async function loadForYou({
   const yours: ForYouData['yours'] = {
     standing: settle('standing', org.id, () => viewer.then(standingOf)),
     continue: settle('continue', org.id, () => readContinue(api, org.id)),
-    portals: settle('portals', org.id, () =>
-      api.access.listEnrolledJourneys(org.id)
-    ),
+    portals: settle('portals', org.id, () => readYourPortals(api, org.id)),
     newSince: settle('new-since', org.id, () => readNewSince(api, org.id, now)),
     // Both or nothing: a card must never price what was bought, nor say
     // Members to a member.

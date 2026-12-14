@@ -28,7 +28,15 @@
   import LockIcon from '$lib/components/ui/Icon/LockIcon.svelte';
   import type { PieceType } from '$lib/kinds/filters';
   import type { TopicPageData } from '$lib/server/topic-page';
-  import { MAKER_CAP, type Maker, mixOf, partsOf, type TopicPart } from '$lib/topics/page';
+  import { portalCardWords } from '$lib/for-you/takes';
+  import {
+    MAKER_CAP,
+    type Maker,
+    mixOf,
+    partsOf,
+    type TopicPart,
+    type TopicPortal,
+  } from '$lib/topics/page';
   import { applyFilterPatch } from '$lib/utils/filter-url';
   import { formatPrice } from '$lib/utils/format';
   import { cappedSizes, getThumbnailUrl } from '$lib/utils/image';
@@ -56,6 +64,8 @@
       people: data.people,
       topics: data.topics,
       access: data.access,
+      underWay: data.underWay,
+      yours: data.yours,
     })
   );
   const portalCount = $derived((parts.portals.lead ? 1 : 0) + parts.portals.rest.length);
@@ -165,6 +175,21 @@
     n === 1 ? m.topic_practices_one() : m.topic_practices_other({ count: String(n) });
   const portalHref = (portal: { slug: string; pageId: string }) =>
     buildJourneyUrl(page.url, { slug: portal.slug, id: portal.pageId }, { surface: 'sales' });
+  /** Inside the portal you are in: where Carry on goes. */
+  const insideHref = (portal: { slug: string; pageId: string }) =>
+    buildJourneyUrl(page.url, { slug: portal.slug, id: portal.pageId }, { surface: 'dashboard' });
+
+  /** The pages of the portals you are in. */
+  const yourPages = $derived(
+    new Set(data.yours.ok ? data.yours.value.map((card) => card.pageId) : [])
+  );
+  /**
+   * A portal's words for this person, by the pieces' rules (Codex-4mxee.6):
+   * never the price of what was bought or what the plan includes. With the
+   * access unread, nothing: the page never guesses.
+   */
+  const portalWords = (portal: TopicPortal) =>
+    data.access.ok ? portalCardWords(portal, data.access.value, yourPages) : null;
   /** A rail shares the width four ways (62% of a phone): prototype H's `--n: 4`. */
   const CARD = 'var(--tpg-four)';
   const rowSizes = cappedSizes(62, '18rem');
@@ -220,11 +245,28 @@
               <p class="tpg-lead__meta">
                 {m.topic_portal_meta({ stages: stagesWord(lead.stageCount), practices: practicesWord(lead.practiceCount) })}
               </p>
-              <p class="tpg-lead__line">
-                {lead.priceCents != null ? formatPrice(lead.priceCents) : m.card_access_included()}
-              </p>
+              {#if parts.yourLead}
+                <p class="tpg-lead__line tpg-lead__in">
+                  {m.topic_you_are_in({
+                    done: String(parts.yourLead.completedPractices),
+                    total: String(parts.yourLead.totalPractices),
+                  })}
+                </p>
+              {:else}
+                {@const words = portalWords(lead)}
+                {#if words}
+                  <p class="tpg-lead__line">
+                    {#if words.priceCents != null}<LockIcon size={12} />{formatPrice(words.priceCents)}{:else}{words.membershipLabel ?? words.accessLabel ?? ''}{/if}
+                  </p>
+                {/if}
+              {/if}
               <p class="tpg-lead__acts">
-                <a class="tpg-lead__go" href={portalHref(lead)}>{m.card_cta_view_portal()}</a>
+                {#if parts.yourLead}
+                  <a class="tpg-lead__go" href={insideHref(lead)}>{m.topic_carry_on()}</a>
+                  <a class="tpg-lead__look" href={portalHref(lead)}>{m.card_cta_view_portal()}</a>
+                {:else}
+                  <a class="tpg-lead__go" href={portalHref(lead)}>{m.card_cta_view_portal()}</a>
+                {/if}
               </p>
             </div>
           </div>
@@ -237,6 +279,7 @@
               </p>
               <ul class="tpg-rows">
                 {#each parts.portals.rest as portal (portal.pageId)}
+                  {@const words = portalWords(portal)}
                   <li>
                     <a class="tpg-row" href={portalHref(portal)}>
                       {#if portal.coverImageUrl}
@@ -247,9 +290,13 @@
                       <span class="tpg-row__words">
                         <b>{portal.title}</b>
                         <span>{m.topic_portal_meta({ stages: stagesWord(portal.stageCount), practices: practicesWord(portal.practiceCount) })}</span>
-                        <span class="tpg-row__state">
-                          {#if portal.priceCents != null}<LockIcon size={12} />{formatPrice(portal.priceCents)}{:else}{m.card_access_included()}{/if}
-                        </span>
+                        {#if yourPages.has(portal.pageId)}
+                          <span class="tpg-row__state">{m.for_you_portal_title()}</span>
+                        {:else if words}
+                          <span class="tpg-row__state">
+                            {#if words.priceCents != null}<LockIcon size={12} />{formatPrice(words.priceCents)}{:else}{words.membershipLabel ?? words.accessLabel ?? ''}{/if}
+                          </span>
+                        {/if}
                       </span>
                     </a>
                   </li>
@@ -515,6 +562,28 @@
     flex-wrap: wrap;
     gap: var(--space-2);
     margin-block-start: var(--space-2) !important;
+  }
+
+  /* You are in it: H's quiet second button beside Carry on. */
+  .tpg-lead__look {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: var(--space-10);
+    padding-inline: var(--space-4);
+    border-radius: var(--radius-md);
+    border: var(--border-width) var(--border-style) var(--color-border-strong);
+    color: var(--color-text);
+    text-decoration: none;
+  }
+
+  .tpg-lead__look:focus-visible {
+    outline: var(--border-width-thick) solid var(--color-focus);
+    outline-offset: var(--space-0-5);
+  }
+
+  .tpg-lead__in {
+    font-weight: var(--font-medium);
+    color: var(--color-text);
   }
 
   .tpg-lead__go {

@@ -57,7 +57,10 @@
   const kindOf = (piece: ForYouPiece) =>
     piece.contentType === 'written' ? 'article' : piece.contentType;
 
-  const CARD_MIN = 'calc(var(--space-48) + var(--space-32))';
+  // H's rail: three across from md up, the next card peeking on a phone
+  // (kit.css .hp-rail, --n:3). Min and max are the same share, so every card
+  // in the row is one size.
+  const CARD = 'var(--fy-new-w)';
 </script>
 
 {#if shown.length > 0}
@@ -69,7 +72,8 @@
     />
     <Carousel
       items={shown}
-      itemMinWidth={CARD_MIN}
+      itemMinWidth={CARD}
+      itemMaxWidth={CARD}
       gap="var(--space-4)"
       showArrows={shown.length > 3}
       ariaLabel={title}
@@ -78,7 +82,7 @@
         <ContentCard
           variant="compact"
           shape="16:9"
-          sizes={cappedSizes(82, '20rem')}
+          sizes={cappedSizes(82, '24rem')}
           chrome="transparent"
           id={piece.id}
           title={piece.title}
@@ -99,9 +103,16 @@
 
 <style>
   .fy-part {
+    --fy-new-w: 76%;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-4);
     min-inline-size: 0;
+  }
+
+  @media (--breakpoint-md) {
+    .fy-part {
+      --fy-new-w: calc((100% - 2 * var(--space-4)) / 3);
+    }
   }
 </style>

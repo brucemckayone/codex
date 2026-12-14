@@ -1065,7 +1065,7 @@ test.describe
       await expect(card).not.toContainText(/\bResume\b/);
     });
 
-    test('every card in the org’s half says Members, its price, Bought, or nothing', async ({
+    test('every card in the org’s half says Members, its price, Bought, Included, or nothing', async ({
       page,
       baseURL,
     }) => {
@@ -1079,7 +1079,10 @@ test.describe
         )
         .allInnerTexts();
       for (const said of words.map((w) => w.trim()).filter(Boolean)) {
-        expect(said).toMatch(/^(Members|Followers|Bought|£\d+\.\d{2})$/);
+        // A portal the person's plan includes says so (prototype H), never a price.
+        expect(said).toMatch(
+          /^(Members|Followers|Bought|Included with membership|£\d+\.\d{2})$/
+        );
       }
       // No kind is called Audio anywhere on the page.
       await expect(page.getByText(/^Audio$/)).toHaveCount(0);

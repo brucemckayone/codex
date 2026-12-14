@@ -308,6 +308,12 @@ export interface JourneyCardView {
    * fallback on null, with no layout shift (Codex-eqh0z).
    */
   coverImageUrl: string | null;
+  /**
+   * The membership tiers that include this portal, as `@codex/shared-types`
+   * has it (Codex-4mxee.3.4): what a card reads to say "Included with
+   * membership" rather than a price. OPTIONAL-additive.
+   */
+  includedInTierIds?: string[];
 }
 
 /**
