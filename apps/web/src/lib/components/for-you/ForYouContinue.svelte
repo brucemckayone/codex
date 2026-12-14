@@ -94,8 +94,11 @@
   const kindOf = (piece: ForYouPiece) =>
     piece.contentType === 'written' ? 'article' : piece.contentType;
 
-  /** One size for the row: a compact card, its picture beside its words. */
-  const CARD_MIN = 'calc(var(--space-48) + var(--space-32))';
+  /**
+   * One size for the row: a compact card, its picture beside its words. Its
+   * width comes from the row's own width (below), as H's does.
+   */
+  const CARD = 'var(--fy-cont-w)';
 </script>
 
 {#if !read.ok}
@@ -106,7 +109,8 @@
   <section class="fy-part" data-part="continue" aria-labelledby={headId}>
     <Carousel
       items={shown}
-      itemMinWidth={CARD_MIN}
+      itemMinWidth={CARD}
+      itemMaxWidth={CARD}
       gap="var(--space-4)"
       showArrows={shown.length > 3}
       ariaLabel={m.for_you_continue_title()}
@@ -185,6 +189,36 @@
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-4);
     min-inline-size: 0;
+    container-type: inline-size;
+  }
+
+  /* How many share the row (prototype H, kit/fy.css and cont.css): a card
+     of 20rem on a tablet's row; from a desktop's, two across ("compact
+     Continue needs more room": two on the narrowest desktop), three from a
+     69rem window, four from 83rem. Read from the row's own width, H's
+     windows through this frame's chrome: 64rem gives a 57rem row, 69rem a
+     61.9rem one, 83rem a 65rem one. Min and max are the one share: one size
+     per row. */
+  .fy-part :global(.carousel) {
+    --fy-cont-w: calc(var(--space-48) + var(--space-32));
+  }
+
+  @container (min-width: 40rem) {
+    .fy-part :global(.carousel) {
+      --fy-cont-w: calc((100% - var(--space-4)) / 2);
+    }
+  }
+
+  @container (min-width: 61rem) {
+    .fy-part :global(.carousel) {
+      --fy-cont-w: calc((100% - 2 * var(--space-4)) / 3);
+    }
+  }
+
+  @container (min-width: 65rem) {
+    .fy-part :global(.carousel) {
+      --fy-cont-w: calc((100% - 3 * var(--space-4)) / 4);
+    }
   }
 
   /* A failed read keeps the box its skeleton held. */
