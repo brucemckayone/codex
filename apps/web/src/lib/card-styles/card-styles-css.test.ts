@@ -136,7 +136,57 @@ function external(css: string): string[] {
   return [...imports, ...urls];
 }
 
+/**
+ * A style's rules that would re-space the meta line by hand: a `gap` on the
+ * meta, or a margin on a part after the first (or its separator). base.css
+ * pulls each later part back over the gap by exactly `--card-meta-sep`, so a
+ * hand-set gap or margin shows a separator over a word, or lets one start a
+ * line again. A style tunes the spacing with `--card-meta-sep` alone.
+ */
+function metaRespacing(css: string): string[] {
+  const out: string[] = [];
+  const walk = (nodes: ReadonlyArray<CssNode>) => {
+    for (const node of nodes) {
+      if (node.type === 'Rule') {
+        const selectors = node.prelude.children.map((s) =>
+          uncommented(css.slice(s.start, s.end)).trim()
+        );
+        const meta = selectors.some((s) => /\.sc__meta$/.test(s));
+        const part = selectors.some((s) =>
+          /\.sc__meta >[^,]*\+ \[data-m[^\]]*\](::before)?$/.test(s)
+        );
+        for (const decl of node.block.children) {
+          if (decl.type !== 'Declaration') continue;
+          if (meta && /^(?:column-)?gap$/.test(decl.property))
+            out.push(`${selectors.join(', ')} { ${decl.property} }`);
+          if (part && /^margin/.test(decl.property))
+            out.push(`${selectors.join(', ')} { ${decl.property} }`);
+        }
+      } else if (
+        node.type === 'Atrule' &&
+        node.block &&
+        node.name !== 'keyframes'
+      ) {
+        walk(node.block.children);
+      }
+    }
+  };
+  walk(parseCss(css).children);
+  return out;
+}
+
 describe('the checks catch what they guard', () => {
+  test("a hand-set meta gap or a later part's margin is caught; the separator width is not", () => {
+    const css = `[data-card-style='x'] .sc__meta { gap: 0 4px; --card-meta-sep: 1em; }
+@container (max-width: 13rem) { [data-card-style='x'] .sc__meta > [data-m] + [data-m]::before { margin-inline-end: 4px; } }
+[data-card-style='x'] .sc__meta > [data-m]:first-child::before { margin-inline-end: 4px; }
+[data-card-style='x'] .sc__meta > [data-m='creator'] { display: none; }`;
+    expect(metaRespacing(css)).toEqual([
+      "[data-card-style='x'] .sc__meta { gap }",
+      "[data-card-style='x'] .sc__meta > [data-m] + [data-m]::before { margin-inline-end }",
+    ]);
+  });
+
   test('a selector list splits only at its top-level commas, inside at-rules too', () => {
     const css = `[data-card-style='x'] .sc:is(.a, .b), .sc { color: red; }
 @container (max-width: 13rem) { [data-card-style='x'] .sc, .stray { top: 0; } }
@@ -230,6 +280,24 @@ describe('card style sheets', () => {
         .map((name) => `${file}: ${name}`);
     });
     expect(missing).toEqual([]);
+  });
+
+  test('a separator never starts a line: base.css hides it past the meta, and no style re-spaces the parts by hand', () => {
+    const squashed = uncommented(base).replace(/\s+/g, ' ');
+    expect(squashed).toContain(
+      'gap: 0 var(--card-meta-sep); overflow-x: clip;'
+    );
+    expect(squashed).toContain(
+      ':where(.sc__meta > [data-m] + [data-m]) { margin-inline-start: calc(-1 * var(--card-meta-sep)); }'
+    );
+    expect(squashed).toContain(
+      'display: inline-block; inline-size: var(--card-meta-sep); text-align: center;'
+    );
+    expect(
+      SHEET_IDS.flatMap((id) =>
+        metaRespacing(sheet(`${id}.css`)).map((hit) => `${id}.css: ${hit}`)
+      )
+    ).toEqual([]);
   });
 
   test('no sheet imports another file or reaches off-site', () => {

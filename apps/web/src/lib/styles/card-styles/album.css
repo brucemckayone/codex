@@ -98,12 +98,11 @@
 
 [data-card-style='album'] .sc .sc__title { color: var(--card-heading-ink); font-size: var(--text-base); line-height: var(--leading-snug); }
 [data-card-style='album'] .sc__kicker { color: var(--card-quiet); font-size: var(--text-xs); font-weight: var(--font-normal); letter-spacing: var(--tracking-normal); text-transform: none; line-height: var(--leading-snug); }
-[data-card-style='album'] .sc__meta { color: var(--card-quiet); font-size: var(--text-xs); gap: 0 var(--space-1); }
+[data-card-style='album'] .sc__meta { --card-meta-sep: calc(var(--space-1) * 2 + 0.25em); color: var(--card-quiet); font-size: var(--text-xs); }
 /* Grid row sizing measures the meta at min-content: an item that may break
    after its "·" sizes the row two lines tall. Keep each item whole. */
 [data-card-style='album'] .sc__meta > [data-m] { white-space: nowrap; }
 [data-card-style='album'] .sc__meta > [data-m]:first-child::before { content: '·'; margin-inline-end: var(--space-1); }
-[data-card-style='album'] .sc__meta > [data-m] + [data-m]::before { margin-inline-end: var(--space-1); }
 /* A shelf subtitle is ONE line: in tiles the creator goes (it is the same
    org on every card) and so does a portal's stage count (the track under
    the art already draws its stages). Rows and the featured card keep all. */
