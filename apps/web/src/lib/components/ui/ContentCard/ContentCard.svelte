@@ -52,6 +52,12 @@
   import { getCardStyleContext } from '$lib/card-styles/context';
   import { StyledCard } from '../StyledCard';
   import AudioWaveform from './AudioWaveform.svelte';
+  import {
+    hasPlayerHost,
+    player,
+    type PlayablePiece,
+  } from '$lib/components/player/global-player.svelte';
+  import { offerPlayable, queueFrom } from '$lib/components/player/queue';
 
   /**
    * Format a duration (in seconds) as a human-readable reading-time label
@@ -312,6 +318,65 @@
   const styledAccessAction = $derived(
     styledCard
       ? contentAccessAction({ accessState, accessStateActionHref, href })
+      : undefined
+  );
+
+  /* WATCH OR LISTEN PLAYS IT HERE (Codex-4mxee.8.2; prototype H, pgo=here):
+     where the org layout hosts the one player, an open video or recording's
+     action starts it small, where you are; the rest of the card still opens
+     its page. Read still opens the article. Not for a piece still to buy or
+     one that takes something (the caller's `takes`), nor a paused one. */
+  const hosted = hasPlayerHost();
+  const playable = $derived<PlayablePiece | null>(
+    hosted &&
+      styledCard &&
+      (contentType === 'video' || contentType === 'audio') &&
+      !buy &&
+      !takes &&
+      accessState !== 'revoked' &&
+      accessState !== 'disputed' &&
+      href !== '#'
+      ? {
+          id,
+          kind: contentType,
+          title,
+          href,
+          poster: thumbnail ?? null,
+          durationSeconds: duration ?? null,
+          line: [
+            contentType === 'audio' ? m.content_type_audio() : m.content_type_video(),
+            formatDurationHuman(duration),
+          ]
+            .filter(Boolean)
+            .join(', '),
+          takes:
+            contentAccessType === 'paid'
+              ? 'buy'
+              : contentAccessType === 'followers'
+                ? 'follow'
+                : contentAccessType === 'subscribers' || contentAccessType === 'team'
+                  ? 'members'
+                  : null,
+        }
+      : null
+  );
+
+  // On the page, for Up next: the cards after the pressed one in its row.
+  $effect(() => {
+    if (playable) return offerPlayable(playable);
+  });
+
+  const styledPlay = $derived(
+    playable
+      ? {
+          id: playable.id,
+          onclick: (from: HTMLElement) => {
+            const piece = playable;
+            if (!piece) return;
+            const q = queueFrom(from, piece.id);
+            player.start(piece, { queue: q.pieces, from: q.from });
+          },
+        }
       : undefined
   );
 
@@ -589,6 +654,7 @@
   {actions}
   accessAction={styledAccessAction}
   {overlay}
+  play={styledPlay}
 />
 {:else}
 <article

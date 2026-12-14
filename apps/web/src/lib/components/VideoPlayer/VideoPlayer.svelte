@@ -1305,10 +1305,14 @@
        Kept mounted through an error, only hidden: a Retry rebuilds the stream on
        this very <video> (`retry`), and the progress tracker keeps listening to
        it. Unmounted, Retry found no element and did nothing. -->
+  <!-- `hidden` is absent, never false: media-chrome is imported lazily, so
+       this renders before it is defined, and Svelte writes a prop on an
+       element it does not know yet as an attribute. `hidden="false"` hid the
+       picture and its controls (Codex-4mxee.8.1). -->
   <media-controller
     hotkeys="noarrowleft noarrowright nospace nom nof"
     autohide="-1"
-    hidden={Boolean(errorMessage)}
+    hidden={errorMessage ? true : undefined}
   >
     <video
       bind:this={videoEl}

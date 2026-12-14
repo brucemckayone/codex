@@ -42,6 +42,8 @@
     PLATFORM_MOBILE_NAV,
   } from '$lib/config/navigation';
   import { RAIL_ICON_MAP } from '$lib/config/rail-icons';
+  import NowPlaying from '$lib/components/player/NowPlaying.svelte';
+  import { player } from '$lib/components/player/global-player.svelte';
   import * as m from '$paraglide/messages';
 
   interface Props {
@@ -147,7 +149,12 @@
      page's one banner below md: attached on top while open, inside the gap
      between the bubble and Search while shrunk (iOS's tab-bar accessory). */
   claimDockBanner(() => inside);
-  const banner = $derived(dockShowsBanner() ? currentDockBanner() : null);
+  /* THE PLAYER IN THE DOCK (Codex-4mxee.8.2; prototype H, pdock=fuse): the
+     small player, docked, outranks every banner. On Watch, Listen and Read
+     its cover and play join the kinds as one shape; elsewhere it holds the
+     slot itself. Only the frame's dock (inside) hosts it. */
+  const docked = $derived(inside && player.docked);
+  const banner = $derived(docked ? null : dockShowsBanner() ? currentDockBanner() : null);
 
   let lastY = 0;
   let run = 0;
@@ -231,8 +238,20 @@
       <DockBanner offer={shown} {compact} />
     </div>
   {/each}
+  {#if docked && !kindsHere}
+    <div class="dock__banner dock__now">
+      <NowPlaying variant="slot" {compact} />
+    </div>
+  {/if}
   {#if kindsHere && !banner}
-    <nav class="dock__banner dock__kinds" aria-label={m.frame_kinds()}>
+    <nav
+      class="dock__banner dock__kinds"
+      data-fused={docked ? '' : undefined}
+      aria-label={m.frame_kinds()}
+    >
+      {#if docked}
+        <NowPlaying variant="seg" />
+      {/if}
       {#each FRAME_KINDS as kind (kind)}
         <a
           class="dock__kind"
@@ -583,6 +602,23 @@
     backdrop-filter: blur(var(--blur-xl)) saturate(1.8);
     -webkit-backdrop-filter: blur(var(--blur-xl)) saturate(1.8);
     box-shadow: var(--shadow-lg);
+  }
+
+  /* Fused (pdock=fuse): the player's cover and play lead, the kinds share
+     what is left. A row, as H's (kit/morph.css): stretched in a row of a
+     set height, the cover's and play's heights are definite, so each stays
+     a circle the row's height (a grid's auto track left them unresolved). */
+  .dock__kinds[data-fused] {
+    display: flex;
+    align-items: stretch;
+  }
+
+  .dock__kinds[data-fused] .dock__kind {
+    flex: 1 1 0;
+  }
+
+  .dock__now {
+    display: block;
   }
 
   .dock__kind {

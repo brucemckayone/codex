@@ -58,6 +58,13 @@
      * (the creators page), as each Today card already does.
      */
     headingLevel?: 2 | 3;
+    /**
+     * Watch or Listen plays it here, small (Codex-4mxee.8.2; prototype H,
+     * pgo=here): the action's words become a button above the card's link,
+     * which still opens the piece. `id` marks it for Up next (the cards
+     * after it in its row).
+     */
+    play?: { id: string; onclick: (from: HTMLElement) => void };
   }
 
   const {
@@ -68,6 +75,7 @@
     accessAction,
     overlay,
     headingLevel = 3,
+    play,
   }: Props = $props();
 
   const uid = $props.id();
@@ -290,10 +298,25 @@
         {#if card.progress?.label}
           <span class="sc__status">{card.progress.label}</span>
         {/if}
-        <span class="sc__cta">
-          <span class="sc__cta-label">{card.cta}</span>
-          <ArrowRightIcon />
-        </span>
+        {#if play}
+          <!-- Pressed inside the tap, with no await before it: the player
+               mounts and plays (iOS's play-after-a-tap rule). -->
+          <button
+            type="button"
+            class="sc__cta"
+            data-play-id={play.id}
+            aria-describedby={titleId}
+            onclick={(e) => play.onclick(e.currentTarget)}
+          >
+            <span class="sc__cta-label">{card.cta}</span>
+            <ArrowRightIcon />
+          </button>
+        {:else}
+          <span class="sc__cta">
+            <span class="sc__cta-label">{card.cta}</span>
+            <ArrowRightIcon />
+          </span>
+        {/if}
       </div>
 
       {#if accessAction || actions}
@@ -354,6 +377,29 @@
     text-align: inherit;
     text-transform: inherit;
     cursor: pointer;
+  }
+
+  /* Watch or Listen as a button (it plays here): reads as the words did, and
+     sits above the stretched link. Zero specificity, so every style's own
+     `.sc__cta` rules (a pill, a round button, hidden) still win. */
+  :where(button.sc__cta) {
+    appearance: none;
+    position: relative;
+    z-index: 3;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    /* The family only: base.css's own `.sc__cta` sets its size and weight. */
+    font-family: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
+    cursor: pointer;
+  }
+
+  :where(button.sc__cta):focus-visible {
+    outline: var(--border-width-thick) solid var(--color-focus);
+    outline-offset: var(--focus-offset);
   }
 
   /* Above the stretched link (z 1) and any style's z-2 chrome, as a sibling

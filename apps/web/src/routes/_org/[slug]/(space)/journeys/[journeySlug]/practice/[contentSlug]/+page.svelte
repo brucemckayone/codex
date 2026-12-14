@@ -85,6 +85,24 @@
   const prevHref = $derived(hrefFor(currentIndex - 1));
   const nextHref = $derived(hrefFor(currentIndex + 1));
 
+  // Up next in the one player: the practices after this one that play, in
+  // order, not the readings (Codex-4mxee.8.3; prototype H, a portal's queue).
+  const upNext = $derived(
+    playlist
+      .map((entry, i) => ({ entry, i }))
+      .filter(({ entry, i }) => i > currentIndex && (entry.contentType === 'video' || entry.contentType === 'audio'))
+      .slice(0, 8)
+      .map(({ entry, i }) => ({
+        id: entry.contentId,
+        kind: entry.contentType === 'video' ? ('video' as const) : ('audio' as const),
+        title: entry.title,
+        href: hrefFor(i) ?? '',
+        poster: null,
+        durationSeconds: null,
+        line: `Practice in ${courseTitle}`,
+      }))
+  );
+
   // Gate-crossing cue: framing Next as opening the next stage (goal-gradient).
   const nextLabel = $derived(
     nextEntry && currentEntry && nextEntry.stageId !== currentEntry.stageId
@@ -185,6 +203,7 @@
         prevTitle={prevEntry?.title ?? null}
         {nextHref}
         {nextLabel}
+        {upNext}
       />
     </main>
   </div>

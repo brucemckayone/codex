@@ -32,6 +32,9 @@
     stepsOpen,
   } from '$lib/components/layout/frame-steps';
   import { DockBannerHost } from '$lib/components/layout/DockBanner';
+  import GlobalPlayer from '$lib/components/player/GlobalPlayer.svelte';
+  import { player, setPlayerHost } from '$lib/components/player/global-player.svelte';
+  import { barTools } from '$lib/components/layout/ActionBar/bar-tools.svelte';
   import { MobileBottomNav, MobileBottomSheet } from '$lib/components/layout/MobileNav';
   import { FrameTopBar } from '$lib/components/layout/FrameTopBar';
   import CommandPaletteSearch from '$lib/components/search/CommandPaletteSearch.svelte';
@@ -94,6 +97,12 @@
   // dock's places. Everyone else keeps today's shell until the Front (epic 12).
   // Never in the studio, which has its own.
   const inside = $derived(data.inside && !isStudio);
+  // The one player that carries on between pages (Codex-4mxee.8.1): every
+  // page of the org's space plays in it; the studio's previews play their own.
+  setPlayerHost(() => !isStudio);
+  // Up next open beside the page (from 1280, UpNextPanel): a page with no side
+  // panel of its own moves aside for it, as for that panel (prototype H).
+  const upNextBeside = $derived(inside && player.upNext && player.docked && !barTools()?.pane);
   // The sidebar's fold: what the server read from its cookie, until it is
   // changed here (then this page's choice, remembered for the next).
   let foldChosen = $state<SidebarFold | null>(null);
@@ -608,6 +617,7 @@
   data-hero-hide-title={heroHideFlags.title ? '' : undefined}
   data-hero-shader-active={shaderActive ? '' : undefined}
   data-frame={inside ? 'inside' : undefined}
+  data-up-next={upNextBeside ? '' : undefined}
   data-sidebar-wide={sidebarFold.wide ? 'fold' : 'open'}
   data-sidebar-narrow={sidebarFold.narrow ? 'fold' : 'open'}
   style:--brand-color={brandInputVars['--brand-color']}
@@ -717,6 +727,11 @@
       />
     {/if}
   {/if}
+  {#if !isStudio}
+    <!-- The one player (Codex-4mxee.8.1): in the layout, so it carries on
+         as you move about. Inside the brand scope, so it wears the brand. -->
+    <GlobalPlayer {inside} />
+  {/if}
   <!-- The page's one floating banner where the dock isn't showing it (desktop,
        the studio). Inside the brand scope, so it wears the org's brand. -->
   <DockBannerHost />
@@ -821,6 +836,14 @@
   .org-layout[data-frame='inside'] .org-footer {
     margin-left: var(--frame-sidebar);
     transition: margin-left var(--duration-settle) var(--ease-settle);
+  }
+
+  /* Up next beside the page (from 1280): room for it at the right edge. */
+  @media (--breakpoint-xl) {
+    .org-layout[data-frame='inside'][data-up-next] .org-main:not(.org-main--studio),
+    .org-layout[data-frame='inside'][data-up-next] .org-footer {
+      margin-right: var(--container-drawer);
+    }
   }
 
   /* Inside, the page's ground is plain (prototype H): the org's shader is
