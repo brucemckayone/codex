@@ -1898,3 +1898,117 @@ test.describe
       await context.close();
     });
   });
+
+test.describe
+  .serial('The player that carries on (Codex-4mxee.8)', () => {
+    // These hold whether or not the stream plays: a refused or failed stream
+    // still shows the small player, saying why. Prototype H: pgo=here,
+    // pbar=float, pdock=fuse.
+    const BONES = 'of-blood-and-bones';
+    const shell = (page: Page) => page.locator('[data-player]');
+    const firstPlay = (page: Page) =>
+      page.locator('button.sc__cta[data-play-id]').first();
+
+    async function pressOn(
+      page: Page,
+      baseURL: string | undefined,
+      path: string
+    ) {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', BONES, path));
+      await expect(firstPlay(page)).toBeVisible();
+      const at = page.url();
+      await firstPlay(page).click();
+      return at;
+    }
+
+    test.describe('at 1440', () => {
+      test.use({ viewport: { width: 1440, height: 900 } });
+
+      test('Watch on a card starts it small, where you are (8.2)', async ({
+        page,
+        baseURL,
+      }) => {
+        const at = await pressOn(page, baseURL, '/watch');
+        await expect(shell(page)).toHaveAttribute('data-show', '');
+        await expect(shell(page)).toHaveAttribute('data-kind', 'video');
+        await expect(shell(page)).toHaveAttribute('data-spot', 'tr');
+        expect(page.url()).toBe(at);
+      });
+
+      test('it carries on to another page: the same player, not a copy (8.1)', async ({
+        page,
+        baseURL,
+      }) => {
+        await pressOn(page, baseURL, '/watch');
+        await expect(shell(page)).toHaveAttribute('data-show', '');
+        await shell(page).evaluate((el) => {
+          (window as unknown as { __e8: Element }).__e8 = el;
+        });
+        await page.getByRole('link', { name: 'For you' }).first().click();
+        await expect(page).not.toHaveURL(/\/watch$/);
+        await expect(shell(page)).toHaveAttribute('data-show', '');
+        expect(
+          await shell(page).evaluate(
+            (el) => (window as unknown as { __e8: Element }).__e8 === el
+          )
+        ).toBe(true);
+      });
+
+      test('a closed player stays closed (8.2)', async ({ page, baseURL }) => {
+        await pressOn(page, baseURL, '/watch');
+        await expect(shell(page)).toHaveAttribute('data-show', '');
+        await shell(page).locator('[data-pl="stop"]').click();
+        await expect(shell(page)).not.toHaveAttribute('data-show', '');
+        await page.getByRole('link', { name: 'For you' }).first().click();
+        await expect(page).not.toHaveURL(/\/watch$/);
+        await expect(shell(page)).not.toHaveAttribute('data-show', '');
+        await expect(page.locator('[data-now-playing]')).toHaveCount(0);
+      });
+
+      test('a recording docks into the bar, and Up next opens from it (8.3)', async ({
+        page,
+        baseURL,
+      }) => {
+        await pressOn(page, baseURL, '/listen');
+        const bar = page.locator('.action-bar');
+        await expect(bar.locator('[data-now-playing]')).toBeVisible();
+        const queue = bar.locator('[data-pl="queue"]');
+        await expect(queue).toHaveAttribute('aria-label', /^Up next, \d+$/);
+        await queue.click();
+        await expect(queue).toHaveAttribute('aria-expanded', 'true');
+        const panel = page.locator('.un-panel');
+        await expect(panel).toBeVisible();
+        await expect(panel.locator('.un-row').first()).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(panel).toBeHidden();
+        await expect(queue).toBeFocused();
+      });
+    });
+
+    test.describe('on a phone', () => {
+      test.use({ viewport: { width: 390, height: 844 } });
+
+      test('a recording fuses into the dock beside Watch, Listen and Read (8.2)', async ({
+        page,
+        baseURL,
+      }) => {
+        await pressOn(page, baseURL, '/listen');
+        const kinds = page.locator('.dock__kinds');
+        await expect(kinds).toHaveAttribute('data-fused', '');
+        await expect(kinds.locator('[data-now-playing]')).toBeVisible();
+        await expect(kinds.getByRole('link', { name: 'Watch' })).toBeVisible();
+        await expect(shell(page)).not.toHaveAttribute('data-show', '');
+      });
+
+      test('a video sits top right, over the page (8.2)', async ({
+        page,
+        baseURL,
+      }) => {
+        await pressOn(page, baseURL, '/watch');
+        await expect(shell(page)).toHaveAttribute('data-show', '');
+        await expect(shell(page)).toHaveAttribute('data-spot', 'tr');
+        await expect(shell(page)).toHaveAttribute('data-narrow', '');
+      });
+    });
+  });
