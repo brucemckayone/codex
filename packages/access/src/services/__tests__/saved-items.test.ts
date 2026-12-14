@@ -170,6 +170,7 @@ describe('ContentAccessService.listSavedItems', () => {
     mediaDurationSeconds: 300,
     orgId: ORG_ID,
     orgSlug: 'studio-alpha',
+    publishedAt: new Date('2026-11-02T08:00:00.000Z'),
   };
 
   function listService(total: number, rows: unknown[]) {
@@ -209,6 +210,8 @@ describe('ContentAccessService.listSavedItems', () => {
             durationSeconds: 300,
             organizationId: ORG_ID,
             organizationSlug: 'studio-alpha',
+            // For Your library's Newest order (Codex-4mxee.7.2).
+            publishedAt: '2026-11-02T08:00:00.000Z',
           },
         },
       ],

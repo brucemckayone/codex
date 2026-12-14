@@ -21063,6 +21063,14 @@ export const yl_order_history = () => `Last finished`
  * @returns {string}
  */
 /* @__NO_SIDE_EFFECTS__ */
+export const yl_order_new = () => `Newest`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
 export const yl_order_short = () => `Shortest`
 
 
@@ -21200,6 +21208,14 @@ export const yl_said_portal = () => `portals`
  */
 /* @__NO_SIDE_EFFECTS__ */
 export const yl_said_in = (params) => `in ${params.topic}`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const yl_said_new = () => `newest first`
 
 
 /**

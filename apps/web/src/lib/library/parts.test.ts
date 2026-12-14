@@ -48,6 +48,7 @@ function item(
       organizationId: ORG,
       organizationSlug: 'bones',
       categorySlugs: [],
+      publishedAt: '2026-06-01T00:00:00.000Z',
       ...content,
     },
     accessType: 'subscription',
@@ -174,6 +175,7 @@ describe('libraryParts: what is yours here, part by part', () => {
       line: m.library_time_remaining({ time: '8 min' }),
     });
     expect(parts.progress[0]?.kind).toBe('audio');
+    expect(parts.progress[1]?.published).toBe('2026-06-01T00:00:00.000Z');
   });
 
   it('Your portals: one with no page is left out; a walked one says Finished and has no bar', () => {
@@ -269,6 +271,7 @@ const entry = (id: string, over: Partial<LibEntry> = {}): LibEntry => ({
   pct: null,
   line: '',
   minutes: 10,
+  published: null,
   topics: [],
   paused: false,
   done: false,
@@ -329,7 +332,7 @@ describe('filters: each choice counts what it would leave', () => {
       ['healing', 1, false],
       ['ritual', 2, true],
     ]);
-    expect(g.ord.map((c) => c.value)).toEqual(['recent', 'short', 'az']);
+    expect(g.ord.map((c) => c.value)).toEqual(['recent', 'new', 'short', 'az']);
   });
 
   it('no Kind group with one kind, no Topic group with one topic', () => {
@@ -340,6 +343,22 @@ describe('filters: each choice counts what it would leave', () => {
     );
     expect(g.kind).toEqual([]);
     expect(g.topic).toEqual([]);
+  });
+
+  it('Newest is when each was published, one with no date last', () => {
+    const list = [
+      entry('old', { published: '2026-01-01T00:00:00.000Z' }),
+      entry('none', { published: null }),
+      entry('new', { published: '2026-12-01T00:00:00.000Z' }),
+    ];
+    expect(orderOf('new', list).map((e) => e.id)).toEqual([
+      'new',
+      'old',
+      'none',
+    ]);
+    expect(saidOf({ kind: null, topic: null, ord: 'new' }, () => null)).toBe(
+      'newest first'
+    );
   });
 
   it('Shortest is what is left, a thing with no length last; A to Z by title', () => {

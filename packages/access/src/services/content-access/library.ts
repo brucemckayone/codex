@@ -100,6 +100,14 @@ export type UserLibraryItem = {
      * browser stored before this field existed lack it; read it as `[]`.
      */
     categorySlugs?: string[];
+    /**
+     * When the piece was published (ISO), for Your library's Newest order
+     * (Codex-4mxee.7.2), as H's library has it. `null` for one never
+     * published (still listed while a subscription keeps an off-sale piece
+     * on offer). Rows the browser stored before this field existed lack it;
+     * `LIBRARY_SCHEMA_VERSION` refetches them.
+     */
+    publishedAt?: string | null;
   };
   /**
    * How the user has access:
@@ -544,6 +552,7 @@ export async function listUserLibrary(
         mediaDurationSeconds: mediaItems.durationSeconds,
         orgId: content.organizationId,
         orgSlug: organizations.slug,
+        contentPublishedAt: content.publishedAt,
         purchasedAt: acquired.acquiredAt,
         amountPaidCents: acquired.amountPaidCents,
         disputedAt: acquired.disputedAt,
@@ -602,6 +611,7 @@ export async function listUserLibrary(
         durationSeconds: row.mediaDurationSeconds ?? 0,
         organizationId: row.orgId,
         organizationSlug: row.orgSlug ?? null,
+        publishedAt: toIso(row.contentPublishedAt),
       },
       accessType: 'purchased' as const,
       // A grant reads as a £0 purchase made when it was granted.
@@ -686,6 +696,7 @@ export async function listUserLibrary(
         mediaDurationSeconds: mediaItems.durationSeconds,
         orgId: content.organizationId,
         orgSlug: organizations.slug,
+        contentPublishedAt: content.publishedAt,
         contentCreatedAt: content.createdAt,
         progressPositionSeconds: videoPlayback.positionSeconds,
         progressDurationSeconds: videoPlayback.durationSeconds,
@@ -740,6 +751,7 @@ export async function listUserLibrary(
         durationSeconds: row.mediaDurationSeconds ?? 0,
         organizationId: row.orgId,
         organizationSlug: row.orgSlug ?? null,
+        publishedAt: toIso(row.contentPublishedAt),
       },
       accessType: 'membership' as const,
       purchase: null,
@@ -856,6 +868,7 @@ export async function listUserLibrary(
         mediaDurationSeconds: mediaItems.durationSeconds,
         orgId: content.organizationId,
         orgSlug: organizations.slug,
+        contentPublishedAt: content.publishedAt,
         contentCreatedAt: content.createdAt,
         progressPositionSeconds: videoPlayback.positionSeconds,
         progressDurationSeconds: videoPlayback.durationSeconds,
@@ -910,6 +923,7 @@ export async function listUserLibrary(
         durationSeconds: row.mediaDurationSeconds ?? 0,
         organizationId: row.orgId,
         organizationSlug: row.orgSlug ?? null,
+        publishedAt: toIso(row.contentPublishedAt),
       },
       accessType: 'subscription' as const,
       purchase: null,
@@ -1060,6 +1074,7 @@ export async function listUserLibrary(
         mediaDurationSeconds: mediaItems.durationSeconds,
         orgId: content.organizationId,
         orgSlug: organizations.slug,
+        contentPublishedAt: content.publishedAt,
         progressPositionSeconds: videoPlayback.positionSeconds,
         progressDurationSeconds: videoPlayback.durationSeconds,
         progressCompleted: videoPlayback.completed,
@@ -1113,6 +1128,7 @@ export async function listUserLibrary(
         durationSeconds: row.mediaDurationSeconds ?? 0,
         organizationId: row.orgId,
         organizationSlug: row.orgSlug ?? null,
+        publishedAt: toIso(row.contentPublishedAt),
       },
       accessType: tag,
       purchase: null,

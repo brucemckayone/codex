@@ -16,7 +16,7 @@
  */
 
 import { CONTENT_STATUS } from '@codex/constants';
-import { type DatabaseClient, withPagination } from '@codex/database';
+import { type DatabaseClient, toIso, withPagination } from '@codex/database';
 import {
   content,
   mediaItems,
@@ -167,6 +167,7 @@ export async function listSavedItems(
         mediaDurationSeconds: mediaItems.durationSeconds,
         orgId: content.organizationId,
         orgSlug: organizations.slug,
+        publishedAt: content.publishedAt,
       })
       .from(savedItems)
       .innerJoin(content, eq(content.id, savedItems.contentId))
@@ -196,6 +197,7 @@ export async function listSavedItems(
         durationSeconds: row.mediaDurationSeconds ?? 0,
         organizationId: row.orgId,
         organizationSlug: row.orgSlug ?? null,
+        publishedAt: toIso(row.publishedAt),
       },
     })),
     pagination: {

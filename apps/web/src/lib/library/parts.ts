@@ -45,8 +45,9 @@ export const LIB_KINDS: readonly LibKind[] = [
   'portal',
 ];
 
-export type LibOrder = 'recent' | 'short' | 'az';
-export const LIB_ORDERS: readonly LibOrder[] = ['recent', 'short', 'az'];
+/** H's four: the part's own most recent, Newest (published), Shortest, A to Z. */
+export type LibOrder = 'recent' | 'new' | 'short' | 'az';
+export const LIB_ORDERS: readonly LibOrder[] = ['recent', 'new', 'short', 'az'];
 
 /** The filters come only with this many things or more (round 6's LIB_MIN). */
 export const LIB_MIN = 6;
@@ -72,6 +73,8 @@ export interface LibEntry {
   line: string;
   /** What is left of it where part-way, its length otherwise (for Shortest). */
   minutes: number | null;
+  /** When the piece was published (ISO), for Newest; null for a portal or an undated row. */
+  published: string | null;
   topics: readonly string[];
   /** Paused by an open payment dispute (Codex-2hxff.60). */
   paused: boolean;
@@ -151,6 +154,7 @@ function pieceEntry(
     when: null,
     pct: null,
     minutes: content.durationSeconds ? content.durationSeconds / 60 : null,
+    published: content.publishedAt ?? null,
     topics: content.categorySlugs ?? [],
     paused: false,
     done: false,
@@ -225,6 +229,7 @@ export function libraryParts(source: LibSource): LibParts {
         : null,
       line: paused ? pausedLine : portalLine(walked),
       minutes: null,
+      published: null,
       topics: [],
       paused,
       done: walked.total > 0 && walked.done >= walked.total,
@@ -365,10 +370,15 @@ export function passes(entry: LibEntry, f: LibFilters, skip?: Facet): boolean {
   return true;
 }
 
-/** A list in an order: its part's own (most recent first), the shortest left, or A to Z. */
+/** A list in an order: its part's own (most recent first), newest published, the shortest left, or A to Z. */
 export function orderOf(ord: LibOrder, list: readonly LibEntry[]): LibEntry[] {
   if (ord === 'az')
     return [...list].sort((a, b) => a.title.localeCompare(b.title));
+  if (ord === 'new') {
+    const at = (entry: LibEntry) =>
+      entry.published ? Date.parse(entry.published) : Number.NEGATIVE_INFINITY;
+    return [...list].sort((a, b) => at(b) - at(a) || 0);
+  }
   if (ord === 'short') {
     const left = (entry: LibEntry) => entry.minutes ?? Number.POSITIVE_INFINITY;
     return [...list].sort((a, b) => left(a) - left(b));
@@ -505,6 +515,7 @@ export const ORDER_WORD: Record<LibOrder, (part: LibPart | null) => string> = {
           history: m.yl_order_history,
         }[part]()
       : m.yl_order_recent(),
+  new: () => m.yl_order_new(),
   short: () => m.yl_order_short(),
   az: () => m.yl_order_az(),
 };
@@ -579,11 +590,13 @@ export function saidOf(
     .filter((bit): bit is string => typeof bit === 'string')
     .join(' ');
   const order =
-    f.ord === 'short'
-      ? m.yl_said_short()
-      : f.ord === 'az'
-        ? m.yl_said_az()
-        : '';
+    f.ord === 'new'
+      ? m.yl_said_new()
+      : f.ord === 'short'
+        ? m.yl_said_short()
+        : f.ord === 'az'
+          ? m.yl_said_az()
+          : '';
   return [what, order].filter(Boolean).join(', ');
 }
 

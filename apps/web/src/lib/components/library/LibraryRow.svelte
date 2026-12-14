@@ -8,13 +8,14 @@
   libraries are). Every row is this one size.
 
   The kind is an icon at the start of the line (the owner, 11-30: "some sort
-  of icon just for quick glancing"); its word stays for a screen reader.
+  of icon just for quick glancing"), H's own for each (kit/app.js IC: film,
+  listen, book, path); its word stays for a screen reader.
 
   A purchase or a portal paused by an open payment dispute (Codex-2hxff.60)
   is dimmed and its line says so; it still opens its page, which explains.
 -->
 <script lang="ts">
-  import { FileTextIcon, FilmIcon, MusicIcon, RouteIcon } from '$lib/components/ui/Icon';
+  import { BookIcon, HeadphonesIcon, RouteIcon, WatchIcon } from '$lib/components/ui/Icon';
   import { KIND_ONE, type LibEntry } from '$lib/library/parts';
   import { getThumbnailUrl } from '$lib/utils/image';
 
@@ -42,7 +43,7 @@
     <span class="lb-row__name">{entry.title}</span>
     <span class="lb-row__meta">
       <span class="lb-row__kind" aria-hidden="true">
-        {#if entry.kind === 'video'}<FilmIcon />{:else if entry.kind === 'audio'}<MusicIcon />{:else if entry.kind === 'written'}<FileTextIcon />{:else}<RouteIcon />{/if}
+        {#if entry.kind === 'video'}<WatchIcon />{:else if entry.kind === 'audio'}<HeadphonesIcon />{:else if entry.kind === 'written'}<BookIcon />{:else}<RouteIcon />{/if}
       </span>
       <span class="sr-only">{KIND_ONE[entry.kind]()}, </span>{entry.line}
     </span>
