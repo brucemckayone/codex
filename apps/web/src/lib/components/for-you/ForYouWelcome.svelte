@@ -10,9 +10,10 @@
   the only one. The panel is a window onto it (`ShaderWindow`, which copies
   the patch behind it, unblurred), under ONE even veil over the whole band,
   never patches behind the words (owner: patches were "terrible"). The veil
-  is the brand's own deep colour, so the panel is dark in both themes and the
-  words hold over any shader. With no shader live, the deep ground stands
-  alone, lit from two corners by the brand's colours (round Y3's fallback).
+  multiplies in the brand's own deep colour, so the panel is dark in both
+  themes, the shader's shapes show through it, and the words hold over any
+  shader. With no shader live, the deep ground stands alone, lit from two
+  corners by the brand's colours (round Y3's fallback).
 
   The standing streams (the subscription read is the slow one): the name is
   in the first paint, the lines under it fill in.
@@ -65,7 +66,10 @@
 
 <header class="fy-wel">
   <div class="fy-wel__ground" aria-hidden="true">
-    <ShaderWindow>
+    <!-- `levels`: the org's shader is soft, and pale in the light theme; its
+         own light and shade, stretched to the full range, is what the veil
+         shades from deep to the brand's colour, as H's smoke runs. -->
+    <ShaderWindow levels>
       {#snippet fallback()}
         <span class="fy-wel__dusk"></span>
       {/snippet}
@@ -133,6 +137,9 @@
      the brand's own made deep, as org-brand.css derives its dark steps. */
   .fy-wel {
     --fy-wel-ground: oklch(from var(--color-brand-primary) 0.18 calc(c * 0.2) h);
+    /* The veil's colour: the lightest the band can be, so the quiet line
+       holds over 9:1 on it. As deep as H's panel (kit/yours.css `ink`). */
+    --fy-wel-veil: oklch(from var(--color-brand-primary) 0.3 calc(c * 0.4) h);
     --fy-wel-ink: var(--color-neutral-50);
     --fy-wel-quiet: color-mix(in oklab, var(--color-neutral-50) calc(var(--opacity-80) * 100%), transparent);
     --fy-wel-line: color-mix(in oklab, var(--color-neutral-50) calc(var(--opacity-20) * 100%), transparent);
@@ -176,12 +183,22 @@
       var(--fy-wel-ground);
   }
 
-  /* ONE even veil over the whole band: the shader shows through it, soft,
-     and every word sits on the same ground. */
+  /* ONE even veil over the whole band, over the live shader only (H,
+     kit/yours.css `ink`; never patches behind the words). It MULTIPLIES: the
+     band keeps the shader's own light and shade, in the brand's colour, and
+     is never lighter than the veil itself, so the words hold over any shader
+     at least the contrast they hold on the veil alone. An 80% cover of the
+     deep ground left a flat dark panel: the shader was "not there". */
   .fy-wel__veil {
     position: absolute;
     inset: 0;
-    background: color-mix(in oklab, var(--fy-wel-ground) calc(var(--opacity-80) * 100%), transparent);
+    display: none;
+    background: var(--fy-wel-veil);
+    mix-blend-mode: multiply;
+  }
+
+  :global(.shader-window[data-live]) ~ .fy-wel__veil {
+    display: block;
   }
 
   .fy-wel__lead {
