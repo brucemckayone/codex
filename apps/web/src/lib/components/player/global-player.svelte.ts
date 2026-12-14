@@ -278,6 +278,8 @@ class GlobalPlayer {
     this.#clearSleep(true);
     this.piece = null;
     this.stream = null;
+    // A page still showing it presents itself again (PlayerStage's effect).
+    this.stage = null;
     this.loading = false;
     this.refusal = null;
     this.started = false;
