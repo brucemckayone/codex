@@ -200,7 +200,9 @@
   .carousel {
     display: flex;
     flex-direction: column;
-    gap: var(--space-4);
+    /* A row whose part spaced its own head keeps that spacing once the head
+       moves inside (`head`). */
+    gap: var(--carousel-head-gap, var(--space-4));
   }
 
   .carousel__header {

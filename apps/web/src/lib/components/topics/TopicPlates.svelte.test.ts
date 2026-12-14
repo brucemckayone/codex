@@ -76,4 +76,33 @@ describe('Other topics as plates', () => {
       '1 piece'
     );
   });
+
+  test('more than four: the arrows sit in the head, never over a plate (H)', () => {
+    const topics = ['a', 'b', 'c', 'd', 'e'].map((slug) => ({
+      id: slug,
+      name: slug.toUpperCase(),
+      slug,
+      contentCount: 2,
+    }));
+    component = mount(TopicPlates, {
+      target: document.body,
+      props: { id: 'topic-part-others', title: 'Other topics', topics },
+    });
+    flushSync();
+    const head = document.querySelector('.tpl__head');
+    expect(head?.querySelector('h2')?.id).toBe('topic-part-others-h');
+    expect(head?.querySelectorAll('.carousel__step')).toHaveLength(2);
+    expect(document.querySelector('.carousel__arrow')).toBeNull();
+  });
+
+  test('four or fewer: no arrows at all', () => {
+    const topics = ['a', 'b'].map((slug) => ({ id: slug, name: slug, slug }));
+    component = mount(TopicPlates, {
+      target: document.body,
+      props: { id: 'topic-part-others', title: 'Other topics', topics },
+    });
+    flushSync();
+    expect(document.querySelector('.carousel__step')).toBeNull();
+    expect(document.querySelector('.carousel__arrow')).toBeNull();
+  });
 });

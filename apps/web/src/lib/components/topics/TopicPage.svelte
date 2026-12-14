@@ -310,7 +310,12 @@
 
     {#if parts.picked.length > 0}
       <section class="tpg-part" id={partId('picked')} data-part="picked" aria-labelledby="{partId('picked')}-h">
-        <h2 class="tpg-h" id="{partId('picked')}-h">{m.topic_picked({ org: orgName })}</h2>
+        {#snippet pickedHeading()}
+          <h2 class="tpg-h" id="{partId('picked')}-h">{m.topic_picked({ org: orgName })}</h2>
+        {/snippet}
+        {#if parts.picked.length <= 3}
+          {@render pickedHeading()}
+        {/if}
         {#if parts.picked.length === 1}
           <!-- One pick alone is the featured card, the page's width: a wide
                picture, not a tall one (prototype H, kit/topic.css `.tt-one`). -->
@@ -328,7 +333,14 @@
             {/each}
           </ul>
         {:else}
+          <!-- A sliding row: its arrows sit in its head, never over a card. -->
           <Carousel items={parts.picked} itemMinWidth={CARD} gap="var(--space-4)" showArrows ariaLabel={m.topic_picked({ org: orgName })}>
+            {#snippet head(arrows)}
+              <header class="tpg-head">
+                {@render pickedHeading()}
+                {@render arrows?.()}
+              </header>
+            {/snippet}
             {#snippet renderItem(piece)}
               <PieceCard {piece} access={data.access} {orgSlug} sizes={rowSizes} shape="16:9" />
             {/snippet}
@@ -458,11 +470,21 @@
   }
 
   .tpg-part {
+    /* A row whose head moved inside it keeps the part's spacing. */
+    --carousel-head-gap: var(--space-3);
+
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-3);
     min-inline-size: 0;
     scroll-margin-block-start: var(--space-8);
+  }
+
+  .tpg-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
   }
 
   .tpg-h {
