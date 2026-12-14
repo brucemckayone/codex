@@ -1181,6 +1181,13 @@
         {/snippet}
       </svelte:boundary>
       {/key}
+    {:else if accessLoading && look === 'piece' && thumbnailUrl}
+      <!-- The piece look keeps its picture while access is read (H draws
+           the still at once; a peek rises with the card's picture). -->
+      <div class="pc-preview-start" data-pc="hero-waiting" aria-busy="true">
+        {@render thumbnailImage(false)}
+        <span class="pc-preview-start__shade" aria-hidden="true"></span>
+      </div>
     {:else if accessLoading}
       <div class="content-detail__player-skeleton">
         <div class="skeleton skeleton--player"></div>

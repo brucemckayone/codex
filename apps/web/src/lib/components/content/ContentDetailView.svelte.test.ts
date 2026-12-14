@@ -1583,6 +1583,33 @@ describe('the piece look (Codex-4mxee.9.2; prototype H, kit/piece.js)', () => {
     Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
   });
 
+  test('while access is read, the film keeps its picture, not a grey box', () => {
+    const waiting = {
+      content: makeContent({ thumbnailUrl: 'https://cdn.test/still.jpg' }),
+      hasAccess: true,
+      accessLoading: true,
+    };
+    render({ ...waiting, look: 'piece' });
+    expect(
+      document.querySelector('[data-pc="hero-waiting"] img')
+    ).not.toBeNull();
+    expect(
+      document.querySelector('.content-detail__player-skeleton')
+    ).toBeNull();
+  });
+
+  test('the default look still waits on its skeleton', () => {
+    render({
+      content: makeContent({ thumbnailUrl: 'https://cdn.test/still.jpg' }),
+      hasAccess: true,
+      accessLoading: true,
+    });
+    expect(document.querySelector('[data-pc="hero-waiting"]')).toBeNull();
+    expect(
+      document.querySelector('.content-detail__player-skeleton')
+    ).not.toBeNull();
+  });
+
   test('the default look draws none of it', () => {
     render({ content: makeContent(), hasAccess: true });
     expect(document.querySelector('.pc-grid')).toBeNull();
