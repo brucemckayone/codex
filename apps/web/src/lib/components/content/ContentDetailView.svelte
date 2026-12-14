@@ -78,6 +78,12 @@
   import { extractPlainText } from '@codex/validation';
   import { canBeSold } from '@codex/constants';
   import { updateLocalProgress } from '$lib/collections/progress';
+  import PlayerStage from '$lib/components/player/PlayerStage.svelte';
+  import {
+    hasPlayerHost,
+    type PieceStream,
+    type PlayablePiece,
+  } from '$lib/components/player/global-player.svelte';
   import type { CatalogueHiddenField, ContentWithRelations } from '$lib/types';
   import {
     describePlanPaywall,
@@ -711,9 +717,43 @@
   let VideoPlayer = $state<VideoPlayerModule | null>(null);
   let AudioPlayer = $state<AudioPlayerModule | null>(null);
 
+  // The org layout hosts the one player (Codex-4mxee.8.1): the page presents
+  // a stage to it and draws no player of its own, so what plays here carries
+  // on when you leave. Elsewhere (a creator's own page) the page plays its
+  // own, as before.
+  const hosted = hasPlayerHost();
+  const stagePiece = $derived<PlayablePiece | null>(
+    content.contentType === 'video' || content.contentType === 'audio'
+      ? {
+          id: content.id,
+          kind: content.contentType,
+          title: content.title,
+          href: page.url.pathname,
+          poster: thumbnailUrl ?? null,
+          durationSeconds: duration || null,
+          line: [contentTypeBadge, formatDurationHuman(duration)].filter(Boolean).join(', '),
+        }
+      : null
+  );
+  const stageStream = $derived<PieceStream | null>(
+    streamingUrl
+      ? {
+          src: streamingUrl,
+          waveformUrl: waveformUrl ?? null,
+          readyVariants: readyVariants ?? null,
+          expiresAt: streamingExpiresAt ?? null,
+          captions: content.mediaItem?.captions ?? [],
+          initialProgress: progress?.positionSeconds ?? 0,
+          shaderPreset: content.shaderPreset ?? null,
+          poster: (content.contentType === 'video' ? largestThumbnailUrl : audioPosterUrl) ?? null,
+        }
+      : null
+  );
+
   $effect(() => {
-    // A player was handed in: the content players are never needed.
-    if (!browser || player) return;
+    // A player was handed in, or the layout's plays: the content players
+    // are never needed here.
+    if (!browser || player || hosted) return;
     if (content.contentType === 'video' && !VideoPlayer) {
       void import('$lib/components/VideoPlayer/VideoPlayer.svelte').then(
         (mod) => { VideoPlayer = mod.default; }
@@ -1039,7 +1079,14 @@
         onreactivated={onaccessrestored}
       />
     {:else if hasAccess && streamingUrl}
-      {#if VideoPlayer}
+      {#if hosted && stagePiece && stageStream}
+        <PlayerStage
+          piece={stagePiece}
+          stream={stageStream}
+          cinema={cinemaMode}
+          oncinemachange={(v) => (cinemaMode = v)}
+        />
+      {:else if VideoPlayer}
         <VideoPlayer
           src={streamingUrl}
           contentId={content.id}
@@ -1189,7 +1236,9 @@
             />
           </div>
         {:else if hasAccess && streamingUrl}
-          {#if AudioPlayer}
+          {#if hosted && stagePiece && stageStream}
+            <PlayerStage piece={stagePiece} stream={stageStream} />
+          {:else if AudioPlayer}
             <AudioPlayer
               src={streamingUrl}
               contentId={content.id}

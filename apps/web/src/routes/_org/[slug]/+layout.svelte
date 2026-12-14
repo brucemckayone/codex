@@ -32,6 +32,8 @@
     stepsOpen,
   } from '$lib/components/layout/frame-steps';
   import { DockBannerHost } from '$lib/components/layout/DockBanner';
+  import GlobalPlayer from '$lib/components/player/GlobalPlayer.svelte';
+  import { setPlayerHost } from '$lib/components/player/global-player.svelte';
   import { MobileBottomNav, MobileBottomSheet } from '$lib/components/layout/MobileNav';
   import { FrameTopBar } from '$lib/components/layout/FrameTopBar';
   import CommandPaletteSearch from '$lib/components/search/CommandPaletteSearch.svelte';
@@ -94,6 +96,9 @@
   // dock's places. Everyone else keeps today's shell until the Front (epic 12).
   // Never in the studio, which has its own.
   const inside = $derived(data.inside && !isStudio);
+  // The one player that carries on between pages (Codex-4mxee.8.1): every
+  // page of the org's space plays in it; the studio's previews play their own.
+  setPlayerHost(() => !isStudio);
   // The sidebar's fold: what the server read from its cookie, until it is
   // changed here (then this page's choice, remembered for the next).
   let foldChosen = $state<SidebarFold | null>(null);
@@ -716,6 +721,11 @@
         onleave={noteLeavingStep}
       />
     {/if}
+  {/if}
+  {#if !isStudio}
+    <!-- The one player (Codex-4mxee.8.1): in the layout, so it carries on
+         as you move about. Inside the brand scope, so it wears the brand. -->
+    <GlobalPlayer {inside} />
   {/if}
   <!-- The page's one floating banner where the dock isn't showing it (desktop,
        the studio). Inside the brand scope, so it wears the org's brand. -->

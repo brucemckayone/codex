@@ -53,6 +53,12 @@
      * Optional; omission falls back to reactive 403 recovery only.
      */
     expiresAt?: string | null;
+    /**
+     * Offer the mini-player banner while scrolled away (default). The org
+     * layout's one player (`player/GlobalPlayer.svelte`) is its own small
+     * player across every page, so it hosts this one with `mini={false}`.
+     */
+    mini?: boolean;
   }
 
   const {
@@ -64,6 +70,7 @@
     title = '',
     shaderPreset = null,
     expiresAt = null,
+    mini = true,
   }: Props = $props();
 
   let audioEl: HTMLAudioElement | undefined = $state();
@@ -178,7 +185,7 @@
   const uid = $props.id();
 
   offerDockBanner(() =>
-    miniMode
+    miniMode && mini
       ? {
           id: `audio-mini-player-${uid}`,
           priority: DOCK_BANNER_PRIORITY.audio,
