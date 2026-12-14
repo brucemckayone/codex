@@ -142,13 +142,13 @@
                 <span class="tm__piece-words">
                   <b>{item.title}</b>
                   <span>{KIND_OF[item.contentType]()}{#if left}, {left}{/if}</span>
+                  <span class="tm__track" aria-hidden="true">
+                    <span class="tm__done" style:inline-size="{percentOf(item)}%"></span>
+                  </span>
                 </span>
               </a>
               <a class="tm__go" href={hrefOf(item)}>{RESUME[item.contentType]()}</a>
             </div>
-            <span class="tm__track" aria-hidden="true">
-              <span class="tm__done" style:inline-size="{percentOf(item)}%"></span>
-            </span>
             {#if next.also}
               <p class="tm__also">
                 {m.topic_also_under_way()}
@@ -472,6 +472,8 @@
     gap: var(--space-3);
   }
 
+  /* 14rem is where the verb wraps under the piece (H's .tt-next__piece). A
+     wrap point, not a spacing: a density-scaled space token would move it. */
   .tm__piece {
     flex: 1 1 14rem;
     display: flex;
@@ -502,7 +504,7 @@
     line-height: var(--leading-snug);
   }
 
-  .tm__piece-words span {
+  .tm__piece-words > span:not(.tm__track) {
     font-size: var(--text-sm);
     color: var(--_on-quiet);
   }
@@ -521,7 +523,15 @@
     justify-self: start;
   }
 
-  /* Carry on's bar: how far, under the piece (H's band). */
+  /* On a phone the verb takes its own line, the width of the band (H). */
+  @media (--below-md) {
+    .tm__go {
+      flex: 1 1 100%;
+      justify-content: center;
+    }
+  }
+
+  /* Carry on's bar: how far, under the piece's words (H's band). */
   .tm__track {
     display: block;
     block-size: var(--space-1);
@@ -544,8 +554,12 @@
     color: var(--_on-quiet);
   }
 
+  /* A link in running words is underlined, as H's is: colour alone does not
+     say it is one. */
   .tm__also a {
     color: var(--_on);
+    text-decoration: underline;
+    text-underline-offset: var(--space-0-5);
   }
 
   .tm__go:focus-visible,
