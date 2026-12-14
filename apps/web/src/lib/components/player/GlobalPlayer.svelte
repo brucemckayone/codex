@@ -27,12 +27,16 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
-  import { beforeNavigate, goto } from '$app/navigation';
+  import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
+  import { page } from '$app/state';
+  import { barShowsKinds } from '$lib/components/layout/ActionBar/action-bar';
+  import { currentDockBanner, dockShowsBanner } from '$lib/components/layout/DockBanner';
   import { PauseIcon, PlayIcon, XIcon } from '$lib/components/ui/Icon';
   import { getThumbnailUrl } from '$lib/utils/image';
   import { SPRINGS } from '$lib/motion/springs';
   import { player } from './global-player.svelte';
   import { refusalWord } from './refusal';
+  import UpNextPanel from './UpNextPanel.svelte';
   import {
     nearestSpot,
     pipMove,
@@ -154,6 +158,11 @@
     moveInto(stage ? stage.el : home);
   });
 
+  // A page pulled down goes back, when there is a page of this app to go to.
+  afterNavigate((nav) => {
+    if (nav.from) player.inApp = true;
+  });
+
   // Leaving the playing piece's page: where it was, so it shrinks from there.
   beforeNavigate(() => {
     if (player.big && box?.isConnected) leaving = box.getBoundingClientRect();
@@ -200,6 +209,21 @@
       for (const [type, h] of handlers) box?.removeEventListener(type, h, true);
       window.removeEventListener('player:follow', follow);
     };
+  });
+
+  /* A phone's dock slot holds Watch, Listen and Read (a kind view) or a
+     banner: bottom right, just above the dock, sits above that slot too
+     (prototype H, kit/morph.css's `[data-acc]` rule). */
+  const slotTaken = $derived(
+    inside &&
+      frame.narrow &&
+      (barShowsKinds(page.url.pathname) || (dockShowsBanner() && !!currentDockBanner()))
+  );
+
+  // Up next opens from the action bar's Now playing: only while it is there.
+  const upNextOpen = $derived(player.upNext && docked && !frame.narrow);
+  $effect(() => {
+    if (player.upNext && !(docked && !frame.narrow)) player.upNext = false;
   });
 
   // A press needs its player now, not after an idle callback.
@@ -326,6 +350,15 @@
   };
 </script>
 
+<!-- A press on the small player is followed on the window: the first move
+     of a quick throw can leave it before the drag has begun (capturing the
+     pointer at the press would take a tap's click away from its button). -->
+<svelte:window
+  onpointermove={onPointerMove}
+  onpointerup={onPointerUp}
+  onpointercancel={onPointerUp}
+/>
+
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div
   bind:this={shell}
@@ -339,12 +372,10 @@
   data-spot={spot ?? undefined}
   data-drag={drag?.moved ? '' : undefined}
   data-narrow={frame.narrow ? '' : undefined}
+  data-slot={slotTaken ? '' : undefined}
   data-inside={inside ? '' : undefined}
   style:translate={drag?.moved ? `${dx}px ${dy}px` : undefined}
   onpointerdown={onPointerDown}
-  onpointermove={onPointerMove}
-  onpointerup={onPointerUp}
-  onpointercancel={onPointerUp}
   onclickcapture={swallow}
   onkeydown={onKey}
 >
@@ -436,6 +467,10 @@
   <p class="gp__said" aria-live="polite">{said}</p>
 </div>
 
+{#if upNextOpen}
+  <UpNextPanel />
+{/if}
+
 <!-- The stop mark, while you hold it. -->
 <div class="gp-bin" hidden={!drag?.moved} data-hot={overBin ? '' : undefined} aria-hidden="true">
   <span bind:this={bin}><XIcon /></span>
@@ -492,6 +527,10 @@
     cursor: grabbing;
     scale: 1.04;
     z-index: calc(var(--z-fixed) + 3);
+  }
+
+  .gp[data-spot='br'][data-slot] {
+    inset-block-end: calc(var(--gp-dock) + var(--space-2) + var(--space-12) + var(--space-2));
   }
 
   /* The spots: a phone's, under its top bar and above its dock. */

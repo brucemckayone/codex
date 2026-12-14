@@ -24,6 +24,10 @@
   } from '$lib/components/layout/DockBanner';
   import { createHlsPlayer } from '$lib/components/VideoPlayer/hls';
   import { createProgressTracker } from '$lib/components/VideoPlayer/progress.svelte.ts';
+  import {
+    loadPlayerPreferences,
+    savePlayerPreferences,
+  } from '$lib/components/VideoPlayer/preferences';
   import { refreshStreamingUrl } from '$lib/remote/library.remote';
   import { AlertCircleIcon, PlayIcon, PauseIcon, Volume2Icon, VolumeXIcon, MaximizeIcon } from '$lib/components/ui/Icon';
   import {
@@ -400,10 +404,23 @@
     }
   }
 
+  /**
+   * Speed is the saved preference both players share (VideoPlayer's
+   * preferences.ts, Codex-4mxee.8.3). The default rate as well, so a load
+   * (a new piece, a rebuilt stream) keeps it rather than resetting to 1.
+   */
   function setPlaybackRate(rate: number) {
     if (!audioEl) return;
+    audioEl.defaultPlaybackRate = rate;
     audioEl.playbackRate = rate;
     playbackRate = rate;
+  }
+
+  /** The element's own speed, whoever set it (the one player's tools too). */
+  function handleRateChange() {
+    if (!audioEl) return;
+    playbackRate = audioEl.playbackRate;
+    savePlayerPreferences({ playbackRate });
   }
 
   function cyclePlaybackRate() {
@@ -769,6 +786,12 @@
   }
 
   onMount(() => {
+    const saved = loadPlayerPreferences().playbackRate;
+    if (audioEl && saved !== audioEl.playbackRate) {
+      audioEl.defaultPlaybackRate = saved;
+      audioEl.playbackRate = saved;
+      playbackRate = saved;
+    }
     initPlayer();
     loadWaveform();
 
@@ -958,6 +981,7 @@
   onplay={handlePlay}
   onpause={handlePause}
   onended={handleEnded}
+  onratechange={handleRateChange}
   oncanplay={handleCanPlay}
   onerror={handleError}
 ></audio>

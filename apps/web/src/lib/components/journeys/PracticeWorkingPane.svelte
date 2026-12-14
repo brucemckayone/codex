@@ -46,6 +46,12 @@
     LibraryIcon,
   } from '$lib/components/ui/Icon';
   import VideoPlayer from '$lib/components/VideoPlayer/VideoPlayer.svelte';
+  import PlayerStage from '$lib/components/player/PlayerStage.svelte';
+  import {
+    hasPlayerHost,
+    type PlayablePiece,
+  } from '$lib/components/player/global-player.svelte';
+  import { page } from '$app/state';
   import { markPracticeComplete } from '$lib/collections';
   import type { JourneyPractice } from '$lib/journeys/types';
 
@@ -66,6 +72,11 @@
     prevTitle: string | null;
     nextHref: string | null;
     nextLabel: string;
+    /**
+     * The portal's next practices that play (not its readings), for Up next
+     * in the one player (Codex-4mxee.8.3; prototype H: a portal's Up next).
+     */
+    upNext?: PlayablePiece[];
   }
 
   const {
@@ -85,7 +96,12 @@
     prevTitle,
     nextHref,
     nextLabel,
+    upNext = [],
   }: Props = $props();
+
+  // The org layout's one player plays it (Codex-4mxee.8.1): it carries on
+  // when you leave, and plays on into the next practice.
+  const hosted = hasPlayerHost();
 
   const isMedia = $derived(
     practice.contentType === 'video' || practice.contentType === 'audio'
@@ -142,7 +158,31 @@
 
   {#if isMedia}
     <div class="pane__media">
-      {#if streamingUrl}
+      {#if streamingUrl && hosted}
+        <PlayerStage
+          piece={{
+            id: practice.contentId,
+            kind: practice.contentType === 'video' ? 'video' : 'audio',
+            title: practice.title,
+            href: page.url.pathname,
+            poster: null,
+            durationSeconds: practice.durationSeconds ?? null,
+            line: `Practice in ${courseTitle}`,
+          }}
+          stream={{
+            src: streamingUrl,
+            waveformUrl: waveformUrl ?? null,
+            readyVariants: null,
+            expiresAt: null,
+            captions: [],
+            initialProgress: initialProgressSeconds,
+            shaderPreset: null,
+            poster: null,
+          }}
+          queue={upNext}
+          from={courseTitle}
+        />
+      {:else if streamingUrl}
         {#if practice.contentType === 'video'}
           <VideoPlayer
             src={streamingUrl}

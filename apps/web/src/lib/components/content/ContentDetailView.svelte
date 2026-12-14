@@ -1706,6 +1706,16 @@
     margin-bottom: var(--space-6);
   }
 
+  /* The one player's stage (Codex-4mxee.8.3): its tools and Up next sit
+     under the picture, so this box sizes to them; the stage frames and clips
+     its own picture (PlayerStage). */
+  .content-detail__player:has(> :global(.player-stage)) {
+    aspect-ratio: auto;
+    overflow: visible;
+    border-radius: 0;
+    background: none;
+  }
+
   /* tabindex="-1" lets the page load programmatically move focus here after
      access is granted (e.g. subscribe/follow flow completes). A visible focus
      ring for keyboard users satisfies WCAG 2.4.7 — R14 of the design system. */

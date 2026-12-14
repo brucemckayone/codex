@@ -89,7 +89,7 @@
 <div
   class="action-bar"
   data-ready={ready ? '' : undefined}
-  data-pane={tools?.pane ? '' : undefined}
+  data-pane={tools?.pane || (docked && player.upNext) ? '' : undefined}
 >
   {#if kinds || banner || tools || docked}
     <div

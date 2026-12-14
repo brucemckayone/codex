@@ -33,7 +33,8 @@
   } from '$lib/components/layout/frame-steps';
   import { DockBannerHost } from '$lib/components/layout/DockBanner';
   import GlobalPlayer from '$lib/components/player/GlobalPlayer.svelte';
-  import { setPlayerHost } from '$lib/components/player/global-player.svelte';
+  import { player, setPlayerHost } from '$lib/components/player/global-player.svelte';
+  import { barTools } from '$lib/components/layout/ActionBar/bar-tools.svelte';
   import { MobileBottomNav, MobileBottomSheet } from '$lib/components/layout/MobileNav';
   import { FrameTopBar } from '$lib/components/layout/FrameTopBar';
   import CommandPaletteSearch from '$lib/components/search/CommandPaletteSearch.svelte';
@@ -99,6 +100,9 @@
   // The one player that carries on between pages (Codex-4mxee.8.1): every
   // page of the org's space plays in it; the studio's previews play their own.
   setPlayerHost(() => !isStudio);
+  // Up next open beside the page (from 1280, UpNextPanel): a page with no side
+  // panel of its own moves aside for it, as for that panel (prototype H).
+  const upNextBeside = $derived(inside && player.upNext && player.docked && !barTools()?.pane);
   // The sidebar's fold: what the server read from its cookie, until it is
   // changed here (then this page's choice, remembered for the next).
   let foldChosen = $state<SidebarFold | null>(null);
@@ -613,6 +617,7 @@
   data-hero-hide-title={heroHideFlags.title ? '' : undefined}
   data-hero-shader-active={shaderActive ? '' : undefined}
   data-frame={inside ? 'inside' : undefined}
+  data-up-next={upNextBeside ? '' : undefined}
   data-sidebar-wide={sidebarFold.wide ? 'fold' : 'open'}
   data-sidebar-narrow={sidebarFold.narrow ? 'fold' : 'open'}
   style:--brand-color={brandInputVars['--brand-color']}
@@ -831,6 +836,14 @@
   .org-layout[data-frame='inside'] .org-footer {
     margin-left: var(--frame-sidebar);
     transition: margin-left var(--duration-settle) var(--ease-settle);
+  }
+
+  /* Up next beside the page (from 1280): room for it at the right edge. */
+  @media (--breakpoint-xl) {
+    .org-layout[data-frame='inside'][data-up-next] .org-main:not(.org-main--studio),
+    .org-layout[data-frame='inside'][data-up-next] .org-footer {
+      margin-right: var(--container-drawer);
+    }
   }
 
   /* Inside, the page's ground is plain (prototype H): the org's shader is

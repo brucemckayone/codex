@@ -85,6 +85,12 @@ export interface Stage {
   el: HTMLElement;
   cinema?: boolean;
   oncinemachange?: (cinema: boolean) => void;
+  /**
+   * Up next where the page knows it (a portal's practice page: its next
+   * practices, not its readings). Taken when the page's piece is loaded here.
+   */
+  queue?: PlayablePiece[];
+  from?: string;
 }
 
 export type Sleep = 'off' | '15' | '30' | 'end';
@@ -122,6 +128,8 @@ class GlobalPlayer {
   sleep = $state<Sleep>('off');
   /** Up next is open. */
   upNext = $state(false);
+  /** There is a page of this app to go back to (GlobalPlayer notes it). */
+  inApp = false;
   /** The frame it sits in (GlobalPlayer keeps it): a phone's, a dock to join. */
   frame = $state<Frame>({ narrow: true, docks: false });
 
@@ -211,7 +219,7 @@ class GlobalPlayer {
     // Keep the element mounted (same kind) while the stream is read, so its
     // blessing carries over; a new kind mounts its player now, in the tap.
     this.loading = true;
-    if (this.stream && this.stream.src && this.#kindMounted(piece.kind)) {
+    if (this.stream?.src && this.#kindMounted(piece.kind)) {
       this.#bless();
     } else {
       this.stream = null;
@@ -242,8 +250,8 @@ class GlobalPlayer {
       this.paused = true;
       this.time = 0;
       this.duration = stage.piece.durationSeconds ?? 0;
-      this.queue = [];
-      this.from = '';
+      this.queue = stage.queue ?? [];
+      this.from = stage.from ?? '';
       this.#wantPlay = false;
       this.refusal = null;
     }
@@ -251,6 +259,11 @@ class GlobalPlayer {
     // a live stream alone and only rebuild an errored one).
     if (this.stream?.src !== stage.stream.src || !this.stream)
       this.stream = stage.stream;
+    // Played on to a practice whose page knows what follows: its next ones.
+    if (stage.queue && this.queue.length === 0) {
+      this.queue = stage.queue;
+      this.from = stage.from ?? this.from;
+    }
     this.loading = false;
     this.stage = stage;
   }

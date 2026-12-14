@@ -20,7 +20,11 @@ import {
  * The real players are stubbed: one bare media element each.
  */
 
-vi.mock('$app/navigation', () => ({ goto: vi.fn(), beforeNavigate: vi.fn() }));
+vi.mock('$app/navigation', () => ({
+  goto: vi.fn(),
+  beforeNavigate: vi.fn(),
+  afterNavigate: vi.fn(),
+}));
 vi.mock('$lib/remote/library.remote', () => ({
   getStreamingUrl: vi.fn(),
   getPlaybackProgress: vi.fn(async () => null),
