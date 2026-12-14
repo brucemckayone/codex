@@ -71,6 +71,11 @@ export interface ContentCardInput {
   /** What it takes, decided by the caller (ContentCard's `takes`). */
   takes?: string | null;
   /**
+   * Still to buy, decided by the caller with `takes`: the card's verb is Buy
+   * ("£6.00 · Buy →", prototype H), never Watch, Listen or Read.
+   */
+  buy?: boolean;
+  /**
    * What an open piece is, for the foot where it takes nothing ("Free",
    * "Free for followers", "Included with membership"; prototype H's card).
    */
@@ -333,7 +338,11 @@ export function contentToCard(input: ContentCardInput): CardModel {
         }
       : null,
     price,
-    cta: resume ? resumeCta(contentType) : CONTENT_CTA[contentType](),
+    cta: resume
+      ? resumeCta(contentType)
+      : input.buy
+        ? m.card_cta_buy()
+        : CONTENT_CTA[contentType](),
   };
 }
 

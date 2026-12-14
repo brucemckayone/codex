@@ -4407,6 +4407,14 @@ export const card_cta_read = () => `Read`
  * @returns {string}
  */
 /* @__NO_SIDE_EFFECTS__ */
+export const card_cta_buy = () => `Buy`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
 export const card_cta_view_portal = () => `Look inside`
 
 

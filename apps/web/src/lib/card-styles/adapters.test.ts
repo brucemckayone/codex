@@ -383,6 +383,22 @@ describe('contentToCard: words', () => {
     ).toBe('Slow down.');
   });
 
+  // Prototype H's card: "£6.00 · Buy →", never "Watch" on a piece still to
+  // buy (Codex-4mxee.6). The caller decides it, as it decides `takes`.
+  test('a card to buy says Buy; open, it says its kind’s verb', () => {
+    expect(contentToCard(content({ takes: '£6.00', buy: true })).cta).toBe(
+      m.card_cta_buy()
+    );
+    expect(
+      contentToCard(
+        content({ contentType: 'audio', takes: '£6.00', buy: true })
+      ).cta
+    ).toBe(m.card_cta_buy());
+    expect(contentToCard(content({ takes: null })).cta).toBe(
+      m.card_cta_watch()
+    );
+  });
+
   test('duration, read time and creator are meta; the creator is plain text', () => {
     const video = contentToCard(
       content({

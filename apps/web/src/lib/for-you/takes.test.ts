@@ -132,4 +132,17 @@ describe('accessLineOf: what an open piece is, in its foot', () => {
     });
     expect(cardTakes(free, { ok: false })).toEqual({ takes: null });
   });
+
+  // Prototype H's card: a piece to buy says Buy, never Watch (Codex-4mxee.6).
+  it('says a piece is to buy only when it takes a price', () => {
+    expect(cardTakes(forSale, { ok: true, value: OUTSIDE })).toMatchObject({
+      buy: true,
+    });
+    expect(
+      cardTakes(forSale, { ok: true, value: { ...OUTSIDE, bought: ['sale'] } })
+    ).not.toHaveProperty('buy');
+    expect(
+      cardTakes(onCircle, { ok: true, value: OUTSIDE })
+    ).not.toHaveProperty('buy');
+  });
 });

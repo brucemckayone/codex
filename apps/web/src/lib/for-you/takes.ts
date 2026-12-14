@@ -118,13 +118,20 @@ export function accessLineOf(
 export function cardTakes(
   item: TakesItem,
   read: ForYouRead<ForYouAccess>
-): { takes?: string | null; purchased?: boolean; accessLine?: string | null } {
+): {
+  takes?: string | null;
+  purchased?: boolean;
+  accessLine?: string | null;
+  /** Still to buy: the card says Buy, not its kind's verb (prototype H). */
+  buy?: true;
+} {
   if (!read.ok) return { takes: null };
   const takes = takesOf(item, read.value);
   if (takes.kind === 'bought') return { purchased: true };
   return {
     takes: takesLabel(takes),
     accessLine: accessLineOf(item, read.value),
+    ...(takes.kind === 'price' ? { buy: true as const } : {}),
   };
 }
 

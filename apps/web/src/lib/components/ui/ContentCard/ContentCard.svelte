@@ -116,6 +116,11 @@
      */
     takes?: string | null;
     /**
+     * Still to buy, decided by the caller with `takes` (For you's and the
+     * kind views' `cardTakes`): a styled card's verb is Buy, as prototype H.
+     */
+    buy?: boolean;
+    /**
      * What an open piece is, in the foot of a styled card where it takes
      * nothing ("Free", "Free for followers", "Included with membership";
      * prototype H's card). The Today card does not draw it.
@@ -244,6 +249,7 @@
     actions,
     overlay,
     takes,
+    buy = false,
     accessLine = null,
     href = '#',
     loading = false,
@@ -298,6 +304,7 @@
           accessStatePeriodEnd,
           accessStateActionHref,
           takes,
+          buy,
           accessLine,
         })
       : null
