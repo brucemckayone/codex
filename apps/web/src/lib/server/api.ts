@@ -1729,7 +1729,9 @@ export function createServerApi(
        */
       listPublishedJourneys: (
         organizationId: string,
-        opts: { featured?: boolean; limit?: number } = {}
+        // `q` (Codex-4mxee.3.5): a portal whose title, a live stage's name or
+        // a published practice's title holds it; such a read skips KV.
+        opts: { featured?: boolean; limit?: number; q?: string } = {}
       ) =>
         request<JourneyCardView[]>(
           'access',
@@ -1737,7 +1739,7 @@ export function createServerApi(
             organizationId
           )}${opts.featured ? '&featured=true' : ''}${
             opts.limit ? `&limit=${opts.limit}` : ''
-          }`
+          }${opts.q ? `&q=${encodeURIComponent(opts.q)}` : ''}`
         ),
 
       /**

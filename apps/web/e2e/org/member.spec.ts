@@ -1570,3 +1570,156 @@ test.describe
       expect(names).toEqual([]);
     });
   });
+
+test.describe
+  .serial('Search, a screen of its own (Codex-4mxee.7.1)', () => {
+    test.use({ viewport: { width: 1440, height: 900 } });
+    const BONES = 'of-blood-and-bones';
+    const screen = (page: Page) =>
+      page.locator('[data-search-screen]:not([hidden])');
+
+    async function openSearch(
+      page: Page,
+      baseURL: string | undefined,
+      path: string
+    ) {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', BONES, path));
+      await expect(page.locator('.action-bar[data-ready]')).toBeVisible();
+      await page.locator('.action-bar__search').click();
+      await expect(screen(page)).toBeVisible();
+    }
+
+    test('the Search button opens the screen, its field focused; Back closes it', async ({
+      page,
+      baseURL,
+    }) => {
+      await openSearch(page, baseURL, '/');
+      await expect(page.getByRole('dialog', { name: 'Search' })).toBeVisible();
+      await expect(screen(page).locator('input[type="search"]')).toBeFocused();
+      await expect(screen(page).getByText(/^Searching all of /)).toBeVisible();
+      await page.goBack();
+      await expect(screen(page)).toHaveCount(0);
+      await expect(page).toHaveURL(/\/$/);
+    });
+
+    test('from Watch it starts on Videos, as a chip; Search all takes it off', async ({
+      page,
+      baseURL,
+    }) => {
+      await openSearch(page, baseURL, '/watch');
+      const field = screen(page).locator('input[type="search"]');
+      await expect(field).toHaveAttribute('placeholder', 'Search videos');
+      await expect(
+        screen(page).getByRole('button', { name: 'In Videos, remove' })
+      ).toBeVisible();
+      await screen(page)
+        .getByRole('button', { name: /^Search all of / })
+        .click();
+      await expect(
+        screen(page).getByRole('button', { name: 'In Videos, remove' })
+      ).toHaveCount(0);
+      await expect(field).toHaveAttribute('placeholder', /^Search all of /);
+    });
+
+    test('before you type: topics are ways into their page, with the move markers, and Back returns', async ({
+      page,
+      baseURL,
+    }) => {
+      await openSearch(page, baseURL, '/');
+      const topic = screen(page).locator('a.sr-cover[data-topic-way]').first();
+      await expect(topic).toHaveAttribute(
+        'href',
+        /^\/topics\/[\p{L}\p{N}-]+$/u
+      );
+      await expect(topic.locator('[data-topic-pic]')).toHaveCount(1);
+      await expect(
+        screen(page).getByRole('heading', { name: 'Popular this week' })
+      ).toBeVisible();
+      await topic.click();
+      await expect(page.locator('[data-topic-page]')).toBeVisible();
+      await expect(screen(page)).toHaveCount(0);
+      await page.goBack();
+      await expect(screen(page)).toBeVisible();
+    });
+
+    test('with words: a best match, then the kinds; Enter keeps the search in this browser only', async ({
+      page,
+      baseURL,
+    }) => {
+      const sent: string[] = [];
+      page.on('request', (request) => sent.push(request.url()));
+      await openSearch(page, baseURL, '/');
+      const field = screen(page).locator('input[type="search"]');
+      await field.fill('breath');
+      await expect(
+        screen(page).getByRole('heading', {
+          name: /^(Best match|The one match)$/,
+        })
+      ).toBeVisible();
+      await expect(screen(page).locator('mark').first()).toBeVisible();
+      await field.press('Enter');
+      await expect(page).not.toHaveURL(/\/$/);
+      const kept = await page.evaluate(() =>
+        localStorage.getItem('codex-search-recent')
+      );
+      expect(kept).toContain('breath');
+      // Never sent anywhere: the recent searches live in this browser.
+      expect(sent.filter((url) => url.includes('codex-search-recent'))).toEqual(
+        []
+      );
+      await page.goBack();
+      await expect(screen(page)).toBeVisible();
+      await expect(field).toHaveValue('breath');
+    });
+
+    test('below the floor nothing is searched', async ({ page, baseURL }) => {
+      const searches: string[] = [];
+      page.on('request', (request) => {
+        if (request.url().includes('/searchOrg')) searches.push(request.url());
+      });
+      await openSearch(page, baseURL, '/');
+      await screen(page).locator('input[type="search"]').fill('br');
+      await expect(
+        screen(page).getByText('Type 3 letters or more to search.')
+      ).toBeVisible();
+      await page.waitForTimeout(600);
+      expect(searches).toEqual([]);
+    });
+
+    test('a failed search says so and keeps its box; it never reads as no results', async ({
+      page,
+      baseURL,
+    }) => {
+      await page.route('**/_app/remote/**/searchOrg**', (route) =>
+        route.fulfill({ status: 500, body: 'down' })
+      );
+      await openSearch(page, baseURL, '/');
+      await screen(page).locator('input[type="search"]').fill('breath');
+      const failed = screen(page).getByRole('alert');
+      await expect(failed).toContainText('Search didn’t answer');
+      await expect(
+        failed.getByRole('button', { name: 'Try again' })
+      ).toBeVisible();
+      await expect(screen(page).getByText(/^Nothing matches/)).toHaveCount(0);
+    });
+
+    test('on a phone the dock’s Search opens it over everything; Cancel closes it', async ({
+      page,
+      baseURL,
+    }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', BONES, '/'));
+      await expect(
+        page.locator('.dock[data-inside][data-ready]')
+      ).toBeVisible();
+      await page.locator('.dock__search').click();
+      await expect(screen(page)).toBeVisible();
+      await expect(screen(page).locator('input[type="search"]')).toBeFocused();
+      await expect(page.locator('.dock')).toHaveAttribute('inert', '');
+      await screen(page).getByRole('button', { name: 'Cancel' }).click();
+      await expect(screen(page)).toHaveCount(0);
+      await expect(page.locator('.dock')).not.toHaveAttribute('inert', '');
+    });
+  });
