@@ -679,8 +679,9 @@
     outline-offset: var(--space-0-5);
   }
 
-  /* On a phone, a part's page has the row's Everything for the way back. */
-  @media (--below-lg) {
+  /* Under 1280 wide, a part's page has the pinned bar's Everything (the
+     phone's row, or the action bar from 1024) for the way back, as H. */
+  @media (--below-xl) {
     .lb[data-part] .lb-back {
       display: none;
     }
