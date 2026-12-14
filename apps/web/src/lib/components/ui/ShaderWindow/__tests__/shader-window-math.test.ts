@@ -225,6 +225,17 @@ describe('levelsFilter', () => {
     expect(slope).toBeCloseTo(4, 1);
   });
 
+  // A stretch by `gain` multiplies the channels' differences, so the shader's
+  // colour by as much: it is taken back, so only the light and shade grows.
+  it('stretches the light and shade, not the colour', () => {
+    expect(levelsFilter({ lo: 0.6, hi: 0.62 }, 4)).toMatch(
+      / saturate\(0\.250\)$/
+    );
+    expect(levelsFilter({ lo: 0.2, hi: 0.7 }, 4)).toMatch(
+      / saturate\(0\.500\)$/
+    );
+  });
+
   it('keeps a narrow range inside the scale at its ends', () => {
     const filter = levelsFilter({ lo: 0.97, hi: 0.99 }, 4);
     expect(apply(filter, 1)).toBeCloseTo(1, 2);

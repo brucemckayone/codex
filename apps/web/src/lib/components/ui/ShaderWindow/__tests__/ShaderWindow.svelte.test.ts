@@ -175,7 +175,7 @@ describe('ShaderWindow', () => {
     intersect(true);
     source.emit();
     expect(canvas.style.filter).toMatch(
-      /^brightness\([\d.]+\) contrast\([\d.]+\)$/
+      /^brightness\([\d.]+\) contrast\([\d.]+\) saturate\([\d.]+\)$/
     );
     expect(getImageData).toHaveBeenCalledTimes(1);
     clock += 100;

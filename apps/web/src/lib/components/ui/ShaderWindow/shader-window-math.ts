@@ -119,12 +119,14 @@ export function shaderLevels(rgba: ArrayLike<number>): ShaderLevels | null {
  * `a`, then contrast `k` about mid-grey, so `k(a·lo − ½) + ½ = 0` and
  * `k(a·hi − ½) + ½ = 1`. It never stretches by more than `maxGain`: a
  * narrower range is widened about its middle (kept inside 0 to 1) first, so a
- * flat patch stays soft rather than banding.
+ * flat patch stays soft rather than banding. The stretch multiplies the
+ * channels' differences, so the colour too; `saturate` takes that back.
  */
 export function levelsFilter({ lo, hi }: ShaderLevels, maxGain = 4): string {
   const span = Math.max(hi - lo, 1 / maxGain);
   const from = Math.min(Math.max((lo + hi - span) / 2, 0), 1 - span);
   const contrast = 1 + (2 * from) / span;
   const brightness = 1 / (contrast * span);
-  return `brightness(${brightness.toFixed(3)}) contrast(${contrast.toFixed(3)})`;
+  const saturation = span;
+  return `brightness(${brightness.toFixed(3)}) contrast(${contrast.toFixed(3)}) saturate(${saturation.toFixed(3)})`;
 }
