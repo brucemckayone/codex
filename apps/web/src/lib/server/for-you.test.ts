@@ -77,7 +77,12 @@ function fakeApi() {
         ],
         pagination: { total: 2 },
       })),
-      listEnrolledJourneys: vi.fn(async () => [{ pageId: 'p1' }]),
+      listEnrolledJourneys: vi.fn(async () => [
+        { pageId: 'p1', courseId: 'c1' },
+      ]),
+      courseDashboard: vi.fn(
+        async (_courseId: string): Promise<unknown> => null
+      ),
       listPublishedJourneys: vi.fn(async () => [
         { pageId: 'portal-1', featured: true },
         { pageId: 'portal-2', featured: false },
@@ -201,10 +206,46 @@ describe('For you: Continue and Your portals', () => {
   it('reads the portals this person is in, and a failure stays a failure', async () => {
     expect(await (await load()).yours.portals).toEqual({
       ok: true,
-      value: [{ pageId: 'p1' }],
+      value: [{ pageId: 'p1', courseId: 'c1', path: null }],
     });
     api.access.listEnrolledJourneys.mockRejectedValueOnce(new Error('500'));
     expect(await (await load()).yours.portals).toEqual({ ok: false });
+  });
+
+  // Prototype H's path card (Codex-4mxee.5): each portal's stages and next
+  // practice, from its dashboard; a failed path keeps the card, without them.
+  it('reads each portal’s path, and a failed path keeps its card', async () => {
+    api.access.courseDashboard.mockResolvedValueOnce({
+      stages: [
+        {
+          id: 's1',
+          name: 'Arriving',
+          gloss: null,
+          sortOrder: 1,
+          practices: [
+            {
+              contentId: 'x',
+              slug: 'x',
+              title: 'X',
+              contentType: 'audio',
+              durationSeconds: 60,
+              thumbnailUrl: null,
+              sortOrder: 0,
+            },
+          ],
+        },
+      ],
+      completions: [],
+    });
+    const read = await (await load()).yours.portals;
+    expect(api.access.courseDashboard).toHaveBeenCalledWith('c1');
+    expect(read.ok && read.value[0].path?.next?.contentId).toBe('x');
+
+    api.access.courseDashboard.mockRejectedValueOnce(new Error('500'));
+    expect(await (await load()).yours.portals).toEqual({
+      ok: true,
+      value: [{ pageId: 'p1', courseId: 'c1', path: null }],
+    });
   });
 });
 

@@ -5,10 +5,13 @@
   kit/portal.js `inPart`, rounds 8b to 8d): the portals this person is in, and
   the next practice in each.
 
-  - In one: one slim card (the app's own `JourneyContinueCard`), its portal
-    named above it.
+  - In one: its path card (`ForYouPortalPath`, H's `pathCard`): the cover
+    with how far, its stages, and the next practice with Start. It replaced
+    the journey dashboard's hero threshold, which drew as a full-width
+    picture reading "Stage i · Video" whatever was next (found by seeding the
+    show viewer to H's member).
   - In two or more: a row of tabs (cover, name, how far) over a slider of
-    their cards, one at a time; a tab and a swipe agree (the owner: "a
+    their path cards, one at a time; a tab and a swipe agree (the owner: "a
     feeling that both are being slid at once"). Tabs follow the ARIA tabs
     pattern: arrows move between them, the slider follows.
 
@@ -17,17 +20,17 @@
 -->
 <script lang="ts">
   import { page } from '$app/state';
-  import JourneyContinueCard from '$lib/components/journeys/JourneyContinueCard.svelte';
   import { portalsInOrder, portalsTally } from '$lib/for-you/yours';
-  import type { ForYouRead } from '$lib/for-you/types';
+  import type { ForYouPortal, ForYouRead } from '$lib/for-you/types';
   import type { EnrolledJourneyCard } from '$lib/page-builder';
   import { getThumbnailUrl } from '$lib/utils/image';
   import { buildJourneyUrl } from '$lib/utils/subdomain';
   import * as m from '$paraglide/messages';
   import ForYouHead from './ForYouHead.svelte';
+  import ForYouPortalPath from './ForYouPortalPath.svelte';
 
   interface Props {
-    read: ForYouRead<EnrolledJourneyCard[]>;
+    read: ForYouRead<ForYouPortal[]>;
   }
 
   const { read }: Props = $props();
@@ -71,13 +74,6 @@
       { slug: card.slug, id: card.pageId },
       { surface: 'dashboard' }
     );
-
-  const stateOf = (card: EnrolledJourneyCard) =>
-    card.status === 'not-started'
-      ? ('begin' as const)
-      : card.status === 'completed'
-        ? ('revisit' as const)
-        : ('resume' as const);
 
   // ── Tabs over a slider (two or more) ────────────────────────────────
   let onId = $state<string | null>(null);
@@ -135,37 +131,17 @@
   });
 </script>
 
-{#snippet slim(card: EnrolledJourneyCard)}
-  <!-- The enrolled-portal read carries no next practice: the card names
-       the portal itself, at its first stage. -->
-  <JourneyContinueCard
-    href={hrefOf(card)}
-    title={card.title}
-    contentType="video"
-    stageName=""
-    stageIndex={0}
-    durationSeconds={null}
-    percent={card.percent}
-    state={stateOf(card)}
-    coverImageUrl={card.coverImageUrl}
-  />
-{/snippet}
-
 {#if !read.ok}
   <section class="fy-part" data-part="portals" data-state="failed">
     <p class="fy-part__quiet" role="status">{m.for_you_portals_failed()}</p>
   </section>
 {:else if portals.length === 1}
-  {@const card = portals[0]}
-  <section class="fy-part" data-part="portals" aria-labelledby={headId}>
-    <ForYouHead id={headId} title={m.for_you_portal_title()} link={allPortals} />
-    <p class="fy-part__line">
-      <a class="fy-portal__name" href={hrefOf(card)}>{card.title}</a>
-      <span aria-hidden="true">·</span>
-      {howFar(card)}
-    </p>
-    <div class="fy-portal">{@render slim(card)}</div>
-  </section>
+  {#each portals as card (card.pageId)}
+    <section class="fy-part" data-part="portals" aria-labelledby={headId}>
+      <ForYouHead id={headId} title={m.for_you_portal_title()} link={allPortals} />
+      <div class="fy-portal"><ForYouPortalPath {card} href={hrefOf(card)} /></div>
+    </section>
+  {/each}
 {:else if portals.length > 1}
   <section class="fy-part" data-part="portals" aria-labelledby={headId}>
     <ForYouHead
@@ -219,7 +195,7 @@
           inert={card.pageId !== selected}
           bind:this={slideEls[card.pageId]}
         >
-          {@render slim(card)}
+          <ForYouPortalPath {card} href={hrefOf(card)} />
         </div>
       {/each}
     </div>
@@ -239,35 +215,10 @@
     align-content: center;
   }
 
-  .fy-part__quiet,
-  .fy-part__line {
+  .fy-part__quiet {
     margin: 0;
     font-size: var(--text-sm);
     color: var(--color-text-secondary);
-  }
-
-  .fy-part__line {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-1);
-    margin-block-start: calc(-1 * var(--space-2));
-  }
-
-  .fy-portal__name {
-    color: var(--color-text);
-    font-weight: var(--font-medium);
-    text-decoration: none;
-    overflow-wrap: anywhere;
-  }
-
-  .fy-portal__name:hover {
-    text-decoration: underline;
-  }
-
-  .fy-portal__name:focus-visible {
-    outline: var(--border-width-thick) solid var(--color-focus);
-    outline-offset: var(--space-0-5);
-    border-radius: var(--radius-sm);
   }
 
   .fy-portal,
