@@ -138,6 +138,9 @@
 /* ── Foot: value + action on one line, pinned to the card's foot ─────── */
 :where(.sc__foot) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-2); margin-block-start: auto; }
 :where(.sc__price) { font-weight: var(--font-semibold); }
+/* Words in the price slot ("Included with membership") wrap: every style keeps
+   an amount on one line, and a narrow card clipped its words (Codex-4mxee.6). */
+[data-card-style] .sc__price[data-words] { white-space: normal; min-inline-size: 0; }
 :where(.sc__status) { font-size: var(--text-sm); color: var(--card-quiet); }
 :where(.sc__cta) {
   display: inline-flex; align-items: center; gap: var(--space-1); margin-inline-start: auto;

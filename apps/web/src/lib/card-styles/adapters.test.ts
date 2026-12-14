@@ -104,6 +104,30 @@ describe('contentToCard: price and access', () => {
     expect(taking.price).toBe('Members');
   });
 
+  // The topic grid at 1024 clipped "Included with membersh": a style keeps an
+  // amount on one line, and drew an access line the same way. Words may wrap.
+  test('the foot marks an access line as words, an amount not', () => {
+    const line = contentToCard(
+      content({ takes: null, accessLine: 'Included with membership' })
+    );
+    expect(line.priceWords).toBe(true);
+    const amount = contentToCard(
+      content({ takes: null, price: { amount: 1000, currency: 'GBP' } })
+    );
+    expect(amount.priceWords).toBeFalsy();
+    const portal = journeyToCard(
+      journeyViewEntry(view(), '/j', undefined, {
+        priceCents: null,
+        membershipLabel: null,
+        accessLabel: 'Included with membership',
+      })
+    );
+    expect(portal.priceWords).toBe(true);
+    expect(
+      journeyToCard(journeyViewEntry(view(), '/j')).priceWords
+    ).toBeFalsy();
+  });
+
   test('bought: the badge says so and the foot drops the price', () => {
     const card = contentToCard(
       content({ price: { amount: 1000, currency: 'GBP' }, purchased: true })

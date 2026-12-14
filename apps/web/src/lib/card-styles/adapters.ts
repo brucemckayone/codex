@@ -273,6 +273,7 @@ export function contentToCard(input: ContentCardInput): CardModel {
   else if (priceLabel) badge = { label: priceLabel };
 
   let price: string | null = null;
+  let priceWords = false;
   if (priceLabel && !owned) {
     price =
       hybrid && input.tierName
@@ -280,6 +281,7 @@ export function contentToCard(input: ContentCardInput): CardModel {
         : priceLabel;
   } else if (!priceLabel && input.accessLine) {
     price = input.accessLine;
+    priceWords = true;
   }
 
   const meta: CardMetaItem[] = [];
@@ -341,6 +343,7 @@ export function contentToCard(input: ContentCardInput): CardModel {
         }
       : null,
     price,
+    priceWords,
     cta: resume
       ? resumeCta(contentType)
       : input.buy
@@ -487,6 +490,8 @@ export function journeyToCard(props: JourneyEntryCardProps): CardModel {
         ? { stages }
         : null,
     price: owned ? openLine : priceText,
+    // Words, not an amount: an access line, or "Membership" with no price.
+    priceWords: owned ? !!openLine : props.priceCents == null && !!priceText,
     cta: props.cta ?? m.card_cta_view_portal(),
   };
 }
