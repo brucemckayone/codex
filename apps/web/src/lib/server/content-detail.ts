@@ -313,9 +313,13 @@ type ServerApi = ReturnType<typeof createServerApi>;
  */
 export function loadRelatedContent(
   api: ServerApi,
-  scope: { orgId: string } | { creatorId: string }
+  // An org's, a maker's, or (the org's piece page, Codex-4mxee.9.2) one
+  // maker's in one org: "More from {name}".
+  scope: { orgId: string; creatorId?: string } | { creatorId: string }
 ): Promise<PublicContentListItem[]> {
-  const params = new URLSearchParams(scope);
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(scope))
+    if (value) params.set(key, value);
   params.set('sort', 'newest');
   params.set('limit', '5');
   return api.content

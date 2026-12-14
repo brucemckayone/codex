@@ -37,6 +37,7 @@
   import { barTools } from '$lib/components/layout/ActionBar/bar-tools.svelte';
   import { MobileBottomNav, MobileBottomSheet } from '$lib/components/layout/MobileNav';
   import { FrameTopBar } from '$lib/components/layout/FrameTopBar';
+  import { frameCover } from '$lib/piece/frame-cover.svelte';
   import CommandPaletteSearch from '$lib/components/search/CommandPaletteSearch.svelte';
   import SearchScreen from '$lib/components/search/SearchScreen.svelte';
   import { ShaderHero } from '$lib/components/ui/ShaderHero';
@@ -97,6 +98,13 @@
   // dock's places. Everyone else keeps today's shell until the Front (epic 12).
   // Never in the studio, which has its own.
   const inside = $derived(data.inside && !isStudio);
+  // A piece's page (or its peek) lies over the frame (Codex-4mxee.9.1;
+  // prototype H): no phone top bar or dock, no lone Search on the bar.
+  // Its own route is known on the server too, so the first paint is covered;
+  // a peek, drawn over another route, holds the cover while it is open.
+  const covered = $derived(
+    inside && (page.route.id === '/_org/[slug]/(space)/content/[contentSlug]' || frameCover.on)
+  );
   // The one player that carries on between pages (Codex-4mxee.8.1): every
   // page of the org's space plays in it; the studio's previews play their own.
   setPlayerHost(() => !isStudio);
@@ -666,7 +674,9 @@
 
   {#if inside}
     <!-- The phone's top bar (below lg): the org's name and You. -->
-    <FrameTopBar org={previewOrg} user={data.user} onYouClick={() => setShown('you', true)} />
+    {#if !covered}
+      <FrameTopBar org={previewOrg} user={data.user} onYouClick={() => setShown('you', true)} />
+    {/if}
   {/if}
 
   <main id="main-content" class="org-main" class:org-main--studio={isStudio} class:org-main--blendable={isLanding} class:org-main--landing={isLanding}>
@@ -693,16 +703,18 @@
   {#if inside}
     <!-- The desktop's action bar, at the foot of the main panel (md up):
          the place's tools, Now playing, Search. -->
-    <ActionBar onSearchClick={() => setShown('search', true)} />
+    <ActionBar onSearchClick={() => setShown('search', true)} search={!covered} />
   {/if}
 
   {#if !isStudio}
-    <MobileBottomNav
-      variant="org"
-      onSearchClick={() => setShown('search', true)}
-      onMoreClick={() => setShown('you', true)}
-      {inside}
-    />
+    {#if !covered}
+      <MobileBottomNav
+        variant="org"
+        onSearchClick={() => setShown('search', true)}
+        onMoreClick={() => setShown('you', true)}
+        {inside}
+      />
+    {/if}
     <MobileBottomSheet
       bind:open={() => shown.you, (next) => setShown('you', next)}
       variant="org"
@@ -730,7 +742,7 @@
   {#if !isStudio}
     <!-- The one player (Codex-4mxee.8.1): in the layout, so it carries on
          as you move about. Inside the brand scope, so it wears the brand. -->
-    <GlobalPlayer {inside} />
+    <GlobalPlayer {inside} {covered} />
   {/if}
   <!-- The page's one floating banner where the dock isn't showing it (desktop,
        the studio). Inside the brand scope, so it wears the org's brand. -->

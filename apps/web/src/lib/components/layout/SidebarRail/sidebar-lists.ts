@@ -29,6 +29,9 @@ export interface SidebarPortal {
   percent: number;
   /** How far, under its name: "2 of 4 practices" (prototype H's row). */
   howFar: string;
+  /** Practices done, of its total (the piece page's "You are 2 of 4 in"). */
+  done: number;
+  total: number;
 }
 
 /** A portal's how-far line, as Your portal words it. */
@@ -55,6 +58,8 @@ export function toSidebarPortals(
       coverImageUrl: course.coverImageUrl,
       percent: Math.max(0, Math.min(100, Math.round(progress.percent))),
       howFar: howFarOf(progress),
+      done: progress.done,
+      total: progress.total,
     });
   }
   return out;

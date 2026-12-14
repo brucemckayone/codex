@@ -1490,3 +1490,73 @@ describe('the studio preview of the creator’s own piece (Codex-a6ofh.2.11)', (
     expect(bodyText()).toContain(m.content_price_purchased());
   });
 });
+
+describe('the piece look (Codex-4mxee.9.2; prototype H, kit/piece.js)', () => {
+  const actionNames = () =>
+    [...document.querySelectorAll('.piece-actions button')].map((b) =>
+      b.textContent?.trim()
+    );
+
+  test('one hero, the title, its kind and length, one row of actions', () => {
+    render({ content: makeContent(), hasAccess: true, look: 'piece' });
+    expect(
+      document.querySelector('[data-look="piece"] .pc-grid')
+    ).not.toBeNull();
+    expect(
+      document.querySelectorAll('.pc-col .content-detail__player')
+    ).toHaveLength(1);
+    expect(document.querySelector('h1.pc-title')?.textContent).toBe(
+      'Morning Somatic Flow'
+    );
+    expect(document.querySelector('.pc-meta')?.textContent).toContain(
+      'Video, 12 min'
+    );
+    // No Saved (signed out) and nothing to play yet: Share alone.
+    expect(actionNames()).toEqual(['Share']);
+  });
+
+  test('the gate keeps its place and its offer, after the actions', () => {
+    render({ content: makeContent(SELLABLE), hasAccess: false, look: 'piece' });
+    const actions = document.querySelector('.piece-actions');
+    const form = document.querySelector(`.${PURCHASE_FORM}`);
+    expect(actions && form).toBeTruthy();
+    expect(actions?.compareDocumentPosition(form as Node) ?? 0).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING
+    );
+  });
+
+  test('About is a box with "more", and opened it names the maker', () => {
+    render({
+      content: makeContent(),
+      hasAccess: true,
+      look: 'piece',
+      bio: { name: 'Luzura', text: 'Keeps the old ways.' },
+    });
+    const more =
+      document.querySelector<HTMLButtonElement>('.piece-about__more');
+    expect(more?.textContent?.trim()).toBe('more');
+    expect(bodyText()).not.toContain('Keeps the old ways.');
+    more?.click();
+    flushSync();
+    expect(bodyText()).toContain('Keeps the old ways.');
+    expect(more?.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  test('Up next and More sit beside it, in the page’s aside', () => {
+    render({
+      content: makeContent(),
+      hasAccess: true,
+      look: 'piece',
+      aside: createRawSnippet(() => ({
+        render: () => '<p class="test-aside">More</p>',
+      })),
+    });
+    expect(document.querySelector('aside.pc-aside .test-aside')).not.toBeNull();
+  });
+
+  test('the default look draws none of it', () => {
+    render({ content: makeContent(), hasAccess: true });
+    expect(document.querySelector('.pc-grid')).toBeNull();
+    expect(document.querySelector('.piece-actions')).toBeNull();
+  });
+});

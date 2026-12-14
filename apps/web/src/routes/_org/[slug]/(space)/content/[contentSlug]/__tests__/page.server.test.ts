@@ -706,6 +706,7 @@ describe("org content detail: a tier-gated piece's subscription context (Codex-7
 
     const data = (await load(event('practice', reader))) as {
       subscriptionContext: Promise<unknown>;
+      cardAccess: Promise<unknown>;
     };
 
     expect(await data.subscriptionContext).toMatchObject({
@@ -714,7 +715,10 @@ describe("org content detail: a tier-gated piece's subscription context (Codex-7
       tiers: [],
     });
     expect(mockListTiers).not.toHaveBeenCalled();
-    expect(mockGetCurrentSubscription).not.toHaveBeenCalled();
+    // The paywall reads no subscription; the cards beside the piece read the
+    // reader's own standing once (Codex-4mxee.9.2), as Watch does.
+    await data.cardAccess;
+    expect(mockGetCurrentSubscription).toHaveBeenCalledTimes(1);
   });
 
   it("a signed-in reader's subscription is read", async () => {

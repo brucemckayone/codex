@@ -79,6 +79,10 @@
   import { canBeSold } from '@codex/constants';
   import { updateLocalProgress } from '$lib/collections/progress';
   import PlayerStage from '$lib/components/player/PlayerStage.svelte';
+  import type { SavedItem } from '@codex/access';
+  import PieceAbout from '$lib/components/piece/PieceAbout.svelte';
+  import PieceActions from '$lib/components/piece/PieceActions.svelte';
+  import { kindLine, resumeSeconds } from '$lib/piece/piece-page';
   import {
     hasPlayerHost,
     type PieceStream,
@@ -246,6 +250,22 @@
      * progress under the piece and renew through its stream, never mount.
      */
     player?: Snippet;
+    /**
+     * The org's piece page (Codex-4mxee.9.2; prototype H): `piece` draws it
+     * as H's page. Left out, today's page (a creator's, a practice's, the
+     * studio's preview).
+     */
+    look?: 'page' | 'piece';
+    /** The piece look: who made it, under the title. */
+    maker?: Snippet;
+    /** The piece look: every portal it is part of, after About. */
+    portals?: Snippet;
+    /** The piece look: Up next and More, beside the piece on a wide page. */
+    aside?: Snippet;
+    /** The piece look: the maker's line about themselves, in About opened. */
+    bio?: { name: string; text: string } | null;
+    /** The piece look: what Save keeps; null without a Saved (signed out). */
+    save?: SavedItem['content'] | null;
   }
 
   const {
@@ -281,6 +301,12 @@
     purchaseForm,
     preview = false,
     player,
+    look = 'page',
+    maker,
+    portals,
+    aside,
+    bio = null,
+    save = null,
   }: Props = $props();
 
   // Show the overlay only when the user lost access they previously had —
@@ -743,12 +769,42 @@
           readyVariants: readyVariants ?? null,
           expiresAt: streamingExpiresAt ?? null,
           captions: content.mediaItem?.captions ?? [],
-          initialProgress: progress?.positionSeconds ?? 0,
+          // The piece look picks up only where it says it will (Resume from,
+          // H's rule); barely begun or nearly done starts over.
+          initialProgress:
+            look === 'piece' ? (resumeAt ?? 0) : (progress?.positionSeconds ?? 0),
           shaderPreset: content.shaderPreset ?? null,
           poster: (content.contentType === 'video' ? largestThumbnailUrl : audioPosterUrl) ?? null,
         }
       : null
   );
+
+  // ── The piece look (Codex-4mxee.9.2; prototype H, kit/piece.js) ──
+  /** Where it picks up, past 2% and short of 95% (H's rule); null starts over. */
+  const resumeAt = $derived(resumeSeconds(progress));
+  /** The stage's start: its length, or Resume from (the piece look only). */
+  const stageStart = $derived(
+    look === 'piece'
+      ? { length: formatDurationHuman(duration), resumeAt }
+      : undefined
+  );
+  /** About, as paragraphs (the description keeps its line breaks). */
+  const aboutParagraphs = $derived(
+    description
+      .split(/\n+/)
+      .map((p) => p.trim())
+      .filter(Boolean)
+  );
+  /** Locked with a preview (a video's, on its picture): the row's Preview plays it again. */
+  const canPreview = $derived(
+    !!previewUrl && accessState.status === 'preview' && content.contentType === 'video'
+  );
+  let previewRun = $state(0);
+  let heroEl = $state<HTMLElement | null>(null);
+  function startPreview() {
+    previewRun += 1;
+    heroEl?.scrollIntoView({ block: 'nearest' });
+  }
 
   $effect(() => {
     // A player was handed in, or the layout's plays: the content players
@@ -1018,36 +1074,8 @@
   {/if}
 {/snippet}
 
-<!--
-  Root is an <article> (Codex-jo819 O1) — this is the semantic owner of the
-  content page. The nested live region announces access-state transitions to
-  AT without visual noise (O3).
--->
-<article class="content-detail" data-access={hasAccess ? 'full' : 'preview'}>
-  <div
-    class="content-detail__player-status sr-only"
-    role="status"
-    aria-live="polite"
-    aria-atomic="true"
-  >
-    {accessAnnouncement}
-  </div>
-
-  <!--
-    Breadcrumb signpost (Codex-2pryk.3.10 · F19) — when this piece belongs to a
-    published course, name that journey in the trail and link to its sales page.
-    Omitted entirely for standalone (non-course) content.
-  -->
-  {#if journeyLink}
-    <nav class="content-detail__breadcrumb" aria-label="Breadcrumb">
-      <a class="content-detail__breadcrumb-link" href={journeyLink.salesHref}>
-        {journeyLink.title}
-      </a>
-      <span class="content-detail__breadcrumb-sep" aria-hidden="true">›</span>
-      <span class="content-detail__breadcrumb-current">{contentTypeBadge}</span>
-    </nav>
-  {/if}
-
+<!-- The page's parts, drawn in place by either look (Codex-4mxee.9.2). -->
+{#snippet withdrawnNote()}
   <!--
     Withdrawn from sale, still the reader's (Codex-ov2ii): a note, not a lock.
     Above the player, or above an article's title.
@@ -1061,10 +1089,12 @@
       </p>
     </Alert>
   {/if}
+{/snippet}
 
+{#snippet videoHero()}
   <!-- Video Player / Preview — renders FIRST (hero position) -->
   {#if content.contentType === 'video'}
-  <div class="content-detail__player" class:content-detail__player--cinema={cinemaMode} data-content-type="video" tabindex="-1">
+  <div class="content-detail__player" class:content-detail__player--cinema={cinemaMode} data-content-type="video" tabindex="-1" bind:this={heroEl}>
     {#if player}
       {@render player()}
     {:else if showRevokedOverlay}
@@ -1085,6 +1115,8 @@
           stream={stageStream}
           cinema={cinemaMode}
           oncinemachange={(v) => (cinemaMode = v)}
+          start={stageStart}
+          upNext={look !== 'piece' || !aside}
         />
       {:else if VideoPlayer}
         <VideoPlayer
@@ -1104,6 +1136,8 @@
         </div>
       {/if}
     {:else if previewUrl && accessState.status === 'preview'}
+      <!-- Keyed on the piece look's Preview, which plays it again. -->
+      {#key previewRun}
       <svelte:boundary>
         <PreviewPlayer
           previewUrl={previewUrl}
@@ -1133,6 +1167,7 @@
           </div>
         {/snippet}
       </svelte:boundary>
+      {/key}
     {:else if accessLoading}
       <div class="content-detail__player-skeleton">
         <div class="skeleton skeleton--player"></div>
@@ -1167,53 +1202,9 @@
     {/if}
   </div>
   {/if}
+{/snippet}
 
-  <!-- Content Info Section (title, meta, creator) -->
-  <div class="content-detail__info">
-    <div class="content-detail__header">
-      <h1 class="content-detail__title">{content.title}</h1>
-      <div class="content-detail__meta">
-        <span class="content-detail__badge">{contentTypeBadge}</span>
-        {#if duration > 0}
-          <span class="content-detail__duration">
-            {m.content_duration()}: {formatDurationHuman(duration)}
-          </span>
-        {/if}
-        {#if withdrawnHeld}
-          <!-- Bought: Purchased. Any other hold (subscription, course, a
-               grant): Included, never "Purchased". -->
-          <PriceBadge
-            amount={priceCents}
-            purchased={withdrawnHeld.by === 'purchase'}
-            included={withdrawnHeld.by !== 'purchase'}
-          />
-        {:else if hasAccess && isPaid && !preview}
-          <!-- The creator previewing their own piece bought nothing. -->
-          <PriceBadge amount={priceCents} purchased={true} />
-        {/if}
-      </div>
-    </div>
-
-    {#if creatorAttribution}
-      {@render creatorAttribution()}
-    {:else if creatorName}
-      <p class="content-detail__creator">
-        {m.content_detail_by_creator({ creator: creatorName })}
-      </p>
-    {/if}
-
-    <!--
-      Short description (lede) — lifted above the gate CTAs so browsers see
-      what the content IS before the sales pitch. Codex-8i22f.
-    -->
-    {#if shortDescription}
-      <p class="content-detail__short-description">{shortDescription}</p>
-    {/if}
-
-    {#if progress?.completed}
-      <span class="content-detail__completed-badge">{m.content_progress_completed()}</span>
-    {/if}
-
+{#snippet audioHero()}
     <!--
       Audio Player — positioned below title/meta, above purchase/about.
       Codex-066ye: for LOCKED audio content we render a symmetric locked-state
@@ -1221,7 +1212,7 @@
       copy), instead of leaving the audio slot empty above the fold.
     -->
     {#if content.contentType === 'audio'}
-      <div class="content-detail__player content-detail__player--audio" data-content-type="audio" tabindex="-1">
+      <div class="content-detail__player content-detail__player--audio" data-content-type="audio" tabindex="-1" bind:this={heroEl}>
         {#if player}
           {@render player()}
         {:else if showRevokedOverlay}
@@ -1237,7 +1228,7 @@
           </div>
         {:else if hasAccess && streamingUrl}
           {#if hosted && stagePiece && stageStream}
-            <PlayerStage piece={stagePiece} stream={stageStream} />
+            <PlayerStage piece={stagePiece} stream={stageStream} start={stageStart} upNext={look !== 'piece' || !aside} />
           {:else if AudioPlayer}
             <AudioPlayer
               src={streamingUrl}
@@ -1285,7 +1276,9 @@
         {/if}
       </div>
     {/if}
+{/snippet}
 
+{#snippet gates()}
     <!--
       Unified gate-CTA chain (Codex-ledjq). Previously FIVE parallel {#if}
       blocks — overlapping conditions (e.g. follower-gated + paid content)
@@ -1552,6 +1545,205 @@
         </section>
       {/if}
     {/if}
+{/snippet}
+
+{#snippet bodyBlock()}
+    {#if contentBodyHtml}
+      {#if hasAccess}
+        <div class="content-detail__body" bind:this={articleBodyEl}>
+          <ProseContent html={contentBodyHtml} />
+        </div>
+      {:else if accessLoading}
+        <div class="content-detail__body content-detail__body--locked">
+          <div class="content-detail__body-skeleton">
+            <div class="skeleton skeleton--body-line"></div>
+            <div class="skeleton skeleton--body-line skeleton--body-line--short"></div>
+          </div>
+        </div>
+      {:else}
+        <!--
+          Paywall-masked teaser (Codex-79g3m). Renders the first ~400 chars of
+          body with a bottom fade hand-off to the lock CTA — users see real
+          value before the purchase ask, instead of a tiny lock box alone.
+        -->
+        <div class="content-detail__body content-detail__body--locked">
+          {#if bodyTeaserParagraphs}
+            <div class="content-detail__body-teaser" aria-hidden="true">
+              {#each bodyTeaserParagraphs as paragraph, i (i)}
+                <p>{paragraph}</p>
+              {/each}
+            </div>
+          {/if}
+          <div class="content-detail__body-lock">
+            <LockIcon size={24} class="content-detail__body-lock-icon" />
+            <p class="content-detail__body-lock-text">{bodyLockText}</p>
+          </div>
+        </div>
+      {/if}
+    {:else if contentBodyUnavailable}
+      <!-- Stored text that failed to render (Codex-uuz1g): said, not blank. -->
+      <Alert variant="warning" class="content-detail__body-unavailable">
+        <p>{m.content_detail_body_unavailable()}</p>
+      </Alert>
+    {/if}
+{/snippet}
+
+<!--
+  The piece's own page, the org's look (Codex-4mxee.9.2; prototype H,
+  kit/piece.js `pageHtml`). One hero: the film's picture, or the recording's
+  cover over its own blur, with the play on it (the player's stage, so play
+  happens in place). Then the portal it sits in, the title and its kind, who
+  made it, one row of actions, the gate (the same chain, in its order),
+  About, every portal it is part of, and an article's body. Up next and More
+  sit beside it on a wide page (`aside`), under it on a narrow one. The page
+  lays itself out by its own width (container `pc`), so the same markup is a
+  phone's peek or a desktop's page.
+-->
+{#snippet pieceLook()}
+  <div class="pc-grid" data-kind={content.contentType}>
+    <div class="pc-col">
+      {@render withdrawnNote()}
+      {#if content.contentType === 'video'}
+        {@render videoHero()}
+      {:else if content.contentType === 'audio'}
+        {@render audioHero()}
+      {:else if thumbnailUrl}
+        <div class="pc-picture">{@render thumbnailImage(false)}</div>
+      {/if}
+      <div class="pc-words">
+        {#if journeyLink}
+          <nav class="content-detail__breadcrumb pc-crumb" aria-label="Breadcrumb">
+            <a class="content-detail__breadcrumb-link" href={journeyLink.salesHref}>
+              {journeyLink.title}
+            </a>
+            <span class="content-detail__breadcrumb-sep" aria-hidden="true">›</span>
+            <span class="content-detail__breadcrumb-current">{contentTypeBadge}</span>
+          </nav>
+        {/if}
+        <h1 class="content-detail__title pc-title" id="pcTitle" tabindex="-1">{content.title}</h1>
+        <p class="pc-meta">
+          <span>{kindLine(content.contentType, isArticleContent ? estimatedReadSeconds : duration)}</span>
+          {#if withdrawnHeld}
+            <PriceBadge
+              amount={priceCents}
+              purchased={withdrawnHeld.by === 'purchase'}
+              included={withdrawnHeld.by !== 'purchase'}
+            />
+          {:else if hasAccess && isPaid && !preview}
+            <PriceBadge amount={priceCents} purchased={true} />
+          {/if}
+          {#if progress?.completed}
+            <span class="pc-badge" data-done><CheckIcon size={16} />{m.content_progress_completed()}</span>
+          {/if}
+        </p>
+        {@render maker?.()}
+        <PieceActions
+          {save}
+          playable={hasAccess && stagePiece && stageStream ? { piece: stagePiece, stream: stageStream } : null}
+          onpreview={canPreview ? startPreview : undefined}
+          shareUrl={canonicalUrl}
+        />
+        {@render gates()}
+        {#if aboutParagraphs.length > 0}
+          <PieceAbout paragraphs={aboutParagraphs} kind={contentTypeBadge.toLowerCase()} {bio} />
+        {/if}
+        {@render portals?.()}
+        {@render bodyBlock()}
+      </div>
+    </div>
+    {#if aside}
+      <aside class="pc-aside" aria-label={m.piece_aside_label()}>{@render aside()}</aside>
+    {/if}
+  </div>
+{/snippet}
+
+<!--
+  Root is an <article> (Codex-jo819 O1) — this is the semantic owner of the
+  content page. The nested live region announces access-state transitions to
+  AT without visual noise (O3).
+-->
+<article class="content-detail" data-look={look} data-access={hasAccess ? 'full' : 'preview'}>
+  <div
+    class="content-detail__player-status sr-only"
+    role="status"
+    aria-live="polite"
+    aria-atomic="true"
+  >
+    {accessAnnouncement}
+  </div>
+
+
+  {#if look === 'piece'}
+    {@render pieceLook()}
+  {:else}
+  <!--
+    Breadcrumb signpost (Codex-2pryk.3.10 · F19) — when this piece belongs to a
+    published course, name that journey in the trail and link to its sales page.
+    Omitted entirely for standalone (non-course) content.
+  -->
+  {#if journeyLink}
+    <nav class="content-detail__breadcrumb" aria-label="Breadcrumb">
+      <a class="content-detail__breadcrumb-link" href={journeyLink.salesHref}>
+        {journeyLink.title}
+      </a>
+      <span class="content-detail__breadcrumb-sep" aria-hidden="true">›</span>
+      <span class="content-detail__breadcrumb-current">{contentTypeBadge}</span>
+    </nav>
+  {/if}
+
+  {@render withdrawnNote()}
+
+  {@render videoHero()}
+
+  <!-- Content Info Section (title, meta, creator) -->
+  <div class="content-detail__info">
+    <div class="content-detail__header">
+      <h1 class="content-detail__title">{content.title}</h1>
+      <div class="content-detail__meta">
+        <span class="content-detail__badge">{contentTypeBadge}</span>
+        {#if duration > 0}
+          <span class="content-detail__duration">
+            {m.content_duration()}: {formatDurationHuman(duration)}
+          </span>
+        {/if}
+        {#if withdrawnHeld}
+          <!-- Bought: Purchased. Any other hold (subscription, course, a
+               grant): Included, never "Purchased". -->
+          <PriceBadge
+            amount={priceCents}
+            purchased={withdrawnHeld.by === 'purchase'}
+            included={withdrawnHeld.by !== 'purchase'}
+          />
+        {:else if hasAccess && isPaid && !preview}
+          <!-- The creator previewing their own piece bought nothing. -->
+          <PriceBadge amount={priceCents} purchased={true} />
+        {/if}
+      </div>
+    </div>
+
+    {#if creatorAttribution}
+      {@render creatorAttribution()}
+    {:else if creatorName}
+      <p class="content-detail__creator">
+        {m.content_detail_by_creator({ creator: creatorName })}
+      </p>
+    {/if}
+
+    <!--
+      Short description (lede) — lifted above the gate CTAs so browsers see
+      what the content IS before the sales pitch. Codex-8i22f.
+    -->
+    {#if shortDescription}
+      <p class="content-detail__short-description">{shortDescription}</p>
+    {/if}
+
+    {#if progress?.completed}
+      <span class="content-detail__completed-badge">{m.content_progress_completed()}</span>
+    {/if}
+
+    {@render audioHero()}
+
+    {@render gates()}
 
     <!--
       Journey cross-link (Codex-2pryk.3.10). When this piece is a practice in a
@@ -1600,45 +1792,9 @@
       </div>
     {/if}
 
-    {#if contentBodyHtml}
-      {#if hasAccess}
-        <div class="content-detail__body" bind:this={articleBodyEl}>
-          <ProseContent html={contentBodyHtml} />
-        </div>
-      {:else if accessLoading}
-        <div class="content-detail__body content-detail__body--locked">
-          <div class="content-detail__body-skeleton">
-            <div class="skeleton skeleton--body-line"></div>
-            <div class="skeleton skeleton--body-line skeleton--body-line--short"></div>
-          </div>
-        </div>
-      {:else}
-        <!--
-          Paywall-masked teaser (Codex-79g3m). Renders the first ~400 chars of
-          body with a bottom fade hand-off to the lock CTA — users see real
-          value before the purchase ask, instead of a tiny lock box alone.
-        -->
-        <div class="content-detail__body content-detail__body--locked">
-          {#if bodyTeaserParagraphs}
-            <div class="content-detail__body-teaser" aria-hidden="true">
-              {#each bodyTeaserParagraphs as paragraph, i (i)}
-                <p>{paragraph}</p>
-              {/each}
-            </div>
-          {/if}
-          <div class="content-detail__body-lock">
-            <LockIcon size={24} class="content-detail__body-lock-icon" />
-            <p class="content-detail__body-lock-text">{bodyLockText}</p>
-          </div>
-        </div>
-      {/if}
-    {:else if contentBodyUnavailable}
-      <!-- Stored text that failed to render (Codex-uuz1g): said, not blank. -->
-      <Alert variant="warning" class="content-detail__body-unavailable">
-        <p>{m.content_detail_body_unavailable()}</p>
-      </Alert>
-    {/if}
+    {@render bodyBlock()}
   </div>
+  {/if}
 </article>
 
 <style>
@@ -2535,6 +2691,168 @@
 
     :global(.content-detail__purchase-btn) {
       width: auto;
+    }
+  }
+
+  /* ── The piece look (Codex-4mxee.9.2; prototype H, kit/piece.css): it lays
+     itself out by its own width (container pc), so the same markup is a
+     phone's peek or a desktop's page. ── */
+  .content-detail[data-look='piece'] {
+    container: pc / inline-size;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .pc-grid {
+    display: grid;
+    gap: var(--space-8);
+    max-inline-size: 60rem;
+    margin-inline: auto;
+    padding: var(--space-4) var(--space-4) calc(var(--space-16) + env(safe-area-inset-bottom, 0px));
+  }
+
+  .pc-col,
+  .pc-words,
+  .pc-aside {
+    display: grid;
+    align-content: start;
+    min-inline-size: 0;
+  }
+
+  .pc-col {
+    gap: var(--space-5);
+  }
+
+  .pc-words {
+    gap: var(--space-4);
+  }
+
+  .pc-aside {
+    gap: var(--space-8);
+  }
+
+  /* The hero: the stage frames its own picture; the box adds nothing. */
+  .pc-col > .content-detail__player {
+    margin: 0;
+    min-height: 0;
+  }
+
+  .pc-picture {
+    overflow: clip;
+    aspect-ratio: 21 / 9;
+    border-radius: var(--radius-lg);
+    background: var(--color-surface-secondary);
+  }
+
+  .pc-picture :global(img) {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+  }
+
+  .pc-crumb {
+    margin: 0;
+  }
+
+  .pc-title {
+    font-family: var(--font-heading, inherit);
+    font-size: var(--text-3xl);
+    font-weight: var(--font-bold);
+    line-height: var(--leading-tight);
+    color: var(--color-heading, var(--color-text));
+  }
+
+  .pc-title:focus {
+    outline: none;
+  }
+
+  .pc-title:focus-visible {
+    outline: var(--border-width-thick) solid var(--color-focus);
+    outline-offset: var(--space-1);
+    border-radius: var(--radius-sm);
+  }
+
+  .pc-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    margin: calc(-1 * var(--space-2)) 0 0;
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+  }
+
+  .pc-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    padding: 0 var(--space-2);
+    border-radius: var(--radius-full);
+    background: var(--color-surface-secondary);
+    color: var(--color-text);
+    font-weight: var(--font-semibold);
+    line-height: var(--space-6);
+  }
+
+  .pc-badge[data-done] {
+    background: var(--color-interactive-subtle);
+    color: var(--color-link);
+  }
+
+  @container pc (min-width: 40rem) {
+    .pc-title {
+      font-size: var(--text-4xl);
+    }
+  }
+
+  @container pc (min-width: 48rem) {
+    .pc-grid {
+      padding-inline: var(--space-6);
+    }
+  }
+
+  /* A wide page: the piece, with Up next and More beside it (H's plook=side). */
+  @container pc (min-width: 64rem) {
+    .pc-grid:has(> .pc-aside) {
+      max-inline-size: 84rem;
+      grid-template-columns: minmax(0, 1fr) 22rem;
+      column-gap: var(--space-10);
+    }
+
+    /* align-self: start, or the stretched item fills its row and sticky has nowhere to move. */
+    .pc-aside {
+      position: sticky;
+      inset-block-start: var(--space-4);
+      align-self: start;
+    }
+
+    .pc-grid[data-kind='written'] .pc-words {
+      max-inline-size: 42rem;
+    }
+  }
+
+  /* Narrow: the hero runs edge to edge. */
+  @container pc (max-width: 47.9375rem) {
+    .pc-col {
+      display: contents;
+    }
+
+    .pc-grid {
+      row-gap: var(--space-5);
+      padding-block-start: 0;
+    }
+
+    .pc-col > .content-detail__player,
+    .pc-picture {
+      inline-size: auto;
+      margin-inline: calc(-1 * var(--space-4));
+    }
+
+    .pc-picture,
+    .pc-col > .content-detail__player :global(:is(.player-stage__box, .player-stage__start, .content-detail__preview)) {
+      border-radius: 0;
     }
   }
 </style>

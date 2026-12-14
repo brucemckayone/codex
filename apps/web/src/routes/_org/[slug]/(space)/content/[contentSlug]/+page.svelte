@@ -11,12 +11,22 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { enhance } from '$app/forms';
-  import { invalidate } from '$app/navigation';
+  import { afterNavigate, goto, invalidate } from '$app/navigation';
   import { page } from '$app/state';
   import * as m from '$paraglide/messages';
-  import { ContentDetailView, RelatedContent } from '$lib/components/content';
+  import { ContentDetailView } from '$lib/components/content';
+  import PieceCard from '$lib/components/kinds/PieceCard.svelte';
+  import PieceMaker from '$lib/components/piece/PieceMaker.svelte';
+  import PiecePortals from '$lib/components/piece/PiecePortals.svelte';
+  import PieceTop from '$lib/components/piece/PieceTop.svelte';
+  import { player } from '$lib/components/player/global-player.svelte';
+  import UpNextList from '$lib/components/player/UpNextList.svelte';
+  import { pieceOf } from '$lib/kinds/filters';
+  import { backWord, moreFromMaker, portalRows, savedOf } from '$lib/piece/piece-page';
+  import type { PieceMakerInfo } from '$lib/server/piece';
   import { formatPrice } from '$lib/utils/format';
-  import { buildContentUrl, buildJourneyUrl } from '$lib/utils/subdomain';
+  import { cappedSizes } from '$lib/utils/image';
+  import { buildCreatorsUrl, buildJourneyUrl } from '$lib/utils/subdomain';
   import { useSubscriptionContext } from '$lib/utils/subscription-context.svelte';
   import type { AccessRevocationReason } from '$lib/server/content-detail';
   import type { PageData } from './$types';
@@ -157,6 +167,57 @@
     });
   });
 
+  // ── The piece look (Codex-4mxee.9.2; prototype H, kit/piece.js) ──
+  // Who made it: the row's name at once; their face and line once streamed.
+  let makerInfo = $state<PieceMakerInfo | null>(null);
+  let resolvedMaker: Promise<unknown> | null = null;
+  $effect(() => {
+    const promise = data.maker;
+    untrack(() => {
+      if (promise === resolvedMaker) return;
+      resolvedMaker = promise;
+      makerInfo = null;
+      void promise?.then((info) => {
+        if (resolvedMaker === promise) makerInfo = info;
+      });
+    });
+  });
+  const bio = $derived(
+    makerInfo?.bio ? { name: makerInfo.name, text: makerInfo.bio } : null
+  );
+
+  // Every portal it is in, with how far you are in yours (the sidebar's
+  // read). Null: the read failed, and the block says so.
+  const portalsRead = $derived(
+    Promise.all([data.parentCourses, (data.yourPortals ?? Promise.resolve([])).catch(() => [])])
+      .then(([links, yours]) => (links === null ? null : portalRows(links.courses, yours)))
+      .catch(() => null)
+  );
+  // Free, or free for followers: the block upsells its portal (H).
+  const freePiece = $derived(!content.priceCents && !content.isTierGated && !content.isTeamOnly);
+
+  // What Save keeps: signed in only (a visitor has no Saved).
+  const save = $derived(
+    data.accessAndProgress ? savedOf(content, content.organization?.slug ?? data.org?.slug ?? null) : null
+  );
+
+  // Up next beside it while this piece plays (the stage leaves it to the aside).
+  const upNextHere = $derived(
+    player.piece?.id === content.id && player.started && player.queue.length > 0
+  );
+
+  // Back says where it goes (H: "Back to For you"): the place you came from;
+  // a direct link goes to For you.
+  let cameFrom = $state<string | null>(null);
+  afterNavigate(({ from, type }) => {
+    if (type !== 'enter') cameFrom = from?.url.pathname ?? null;
+  });
+  const backLabel = $derived(backWord(cameFrom));
+  function back() {
+    if (cameFrom !== null && player.inApp) history.back();
+    else void goto('/');
+  }
+
   // Name only: the public list carries no email (it is anonymous).
   const creatorName = $derived(content.creator?.name ?? '');
   const titleSuffix = $derived(data.org?.name ?? 'Codex');
@@ -186,6 +247,7 @@
   params, and internal $state/$effect from the previous item can persist.
 -->
 {#key data.content.id}
+<PieceTop label={backLabel} onback={back} />
 <ContentDetailView
   content={content}
   contentBodyHtml={data.contentBodyHtml}
@@ -222,7 +284,49 @@
     currentPeriodEnd: subscription.subCtx.currentPeriodEnd,
     pendingPlan: subscription.subCtx.pendingPlan,
   }}
+  look="piece"
+  {bio}
+  {save}
 >
+  {#snippet maker()}
+    {#if creatorName}
+      <PieceMaker
+        name={creatorName}
+        avatarUrl={makerInfo?.avatarUrl ?? null}
+        href={makerInfo?.username ? buildCreatorsUrl(page.url, `/${makerInfo.username}`) : null}
+        line={makerInfo ? (makerInfo.contentCount === 1 ? m.piece_maker_piece_one() : m.piece_maker_pieces({ count: String(makerInfo.contentCount) })) : null}
+      />
+    {/if}
+  {/snippet}
+  {#snippet portals()}
+    <PiecePortals portals={portalsRead} free={freePiece} />
+  {/snippet}
+  {#snippet aside()}
+    {#if upNextHere}
+      <UpNextList headingId="piece-up-next" />
+    {/if}
+    {#await Promise.all([data.relatedContent, data.cardAccess]) then [items, access]}
+      {@const more = moreFromMaker(items.map(pieceOf), { id: content.id, creatorId: content.creator?.id })}
+      {#if more.length > 0}
+        <section class="piece-more" aria-labelledby="piece-more-h">
+          <h2 id="piece-more-h">{m.piece_more_from({ name: creatorName })}</h2>
+          <ul class="piece-more__row" data-queue>
+            {#each more as piece (piece.id)}
+              <li>
+                <PieceCard
+                  {piece}
+                  {access}
+                  orgSlug={data.org?.slug ?? ''}
+                  sizes={cappedSizes(50, '11rem')}
+                  shape="1:1"
+                />
+              </li>
+            {/each}
+          </ul>
+        </section>
+      {/if}
+    {/await}
+  {/snippet}
   {#snippet purchaseForm()}
     {#if accessState.loading}
       <div class="access-skeleton">
@@ -248,40 +352,6 @@
   {/snippet}
 </ContentDetailView>
 
-<!-- Streamed related content section (below fold) -->
-{#await data.relatedContent}
-  <section class="content-detail__related content-detail__related--streamed">
-    <div class="related-skeleton__header">
-      <div class="skeleton skeleton--heading"></div>
-    </div>
-    <div class="related-skeleton__grid">
-      {#each Array(3) as _, i (i)}
-        <div class="related-skeleton__card">
-          <div class="skeleton skeleton--thumbnail"></div>
-          <div class="skeleton skeleton--title"></div>
-          <div class="skeleton skeleton--meta"></div>
-        </div>
-      {/each}
-    </div>
-  </section>
-{:then relatedItems}
-  {#if relatedItems && relatedItems.length > 0}
-    {@const filtered = relatedItems
-      .filter((item) => item.id !== content.id && item.creator?.id === content.creator?.id)
-      .slice(0, 4)}
-    <RelatedContent
-      items={filtered}
-      {creatorName}
-      hrefBuilder={(item) =>
-        buildContentUrl(page.url, {
-          slug: item.slug,
-          id: item.id,
-          organizationSlug: item.organization?.slug,
-        })}
-      class="content-detail__related--streamed"
-    />
-  {/if}
-{/await}
 {/key}
 
 <style>
@@ -310,27 +380,6 @@
     margin-top: var(--space-3);
   }
 
-  .skeleton--heading {
-    width: 240px;
-    height: var(--text-lg);
-  }
-
-  .skeleton--thumbnail {
-    width: 100%;
-    aspect-ratio: 16 / 9;
-    border-radius: var(--radius-lg);
-  }
-
-  .skeleton--title {
-    width: 80%;
-    height: var(--text-base);
-  }
-
-  .skeleton--meta {
-    width: 50%;
-    height: var(--text-sm);
-  }
-
   .access-skeleton {
     padding: var(--space-5);
     background: var(--color-surface);
@@ -338,55 +387,37 @@
     border-radius: var(--radius-lg);
   }
 
-  /* ── Streamed Related Content ── */
-  .content-detail__related--streamed {
-    width: 100%;
-    max-width: 960px;
-    margin: 0 auto;
-    padding: 0 var(--space-4) var(--space-8);
+  /* ── More from the maker, beside the piece (Codex-4mxee.9.2; prototype H,
+     kit/piece.css .pc-more): one card size per row, two across beside it,
+     four across under a page too narrow for the side. ── */
+  .piece-more h2 {
+    margin: 0 0 var(--space-3);
+    font-size: var(--text-lg);
   }
 
-  /* Skeleton row layout used by the {#await} pending state — the resolved
-     state renders via the shared <RelatedContent> component, so only the
-     skeleton selectors remain here. */
-  .related-skeleton__header {
-    padding-top: var(--space-6);
-    margin-bottom: var(--space-4);
-    border-top: var(--border-width) var(--border-style) var(--color-border);
-  }
-
-  .related-skeleton__grid {
+  .piece-more__row {
     display: grid;
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--space-4);
+    margin: 0;
+    padding: 0;
+    list-style: none;
   }
 
-  .related-skeleton__card {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-  }
-
-  @media (--breakpoint-sm) {
-    .related-skeleton__grid {
-      grid-template-columns: repeat(2, 1fr);
-    }
-  }
-
-  @media (--breakpoint-md) {
-    .content-detail__related--streamed {
-      padding: 0 var(--space-6) var(--space-10);
-    }
-  }
-
-  @media (--breakpoint-lg) {
-    .related-skeleton__grid {
-      grid-template-columns: repeat(4, 1fr);
+  @container pc (min-width: 48rem) and (max-width: 63.9375rem) {
+    .piece-more__row {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
     }
   }
 
   @keyframes shimmer {
     0% { background-position: 200% 0; }
     100% { background-position: -200% 0; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .skeleton {
+      animation: none;
+    }
   }
 </style>

@@ -50,9 +50,14 @@
   interface Props {
     /** Someone inside the org: the frame's dock and action bar are there. */
     inside: boolean;
+    /**
+     * A piece's page lies over the frame (Codex-4mxee.9.1): a phone has no
+     * dock to dock into, so the small player floats.
+     */
+    covered?: boolean;
   }
 
-  const { inside }: Props = $props();
+  const { inside, covered = false }: Props = $props();
 
   type VideoModule = typeof import('$lib/components/VideoPlayer/VideoPlayer.svelte').default;
   type AudioModule = typeof import('$lib/components/AudioPlayer').AudioPlayer;
@@ -79,7 +84,10 @@
 
   const wide = new MediaQuery('(min-width: 64rem)');
   const reduce = new MediaQuery('(prefers-reduced-motion: reduce)');
-  const frame = $derived<Frame>({ narrow: !wide.current, docks: inside });
+  const frame = $derived<Frame>({
+    narrow: !wide.current,
+    docks: inside && !(covered && !wide.current),
+  });
 
   /** What the players draw: a snapshot, kept by each item until it goes. */
   const current = $derived(

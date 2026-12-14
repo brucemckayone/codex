@@ -1,0 +1,243 @@
+import { describe, expect, it } from 'vitest';
+import {
+  clock,
+  kindLine,
+  moreFromMaker,
+  portalRows,
+  portalsHead,
+  resumeSeconds,
+} from './piece-page';
+
+describe('kindLine (prototype H: "Video, 27 min")', () => {
+  it('names the kind and its length', () => {
+    expect(kindLine('video', 1200)).toBe('Video, 20 min');
+    expect(kindLine('audio', 2100)).toBe('Recording, 35 min');
+  });
+  it('reads an article as a read', () => {
+    expect(kindLine('written', 360)).toBe('Article, 6 min read');
+  });
+  it('is the kind alone with no length', () => {
+    expect(kindLine('video', 0)).toBe('Video');
+    expect(kindLine('written', null)).toBe('Article');
+  });
+});
+
+describe('resumeSeconds (H: under way between 2% and 95%)', () => {
+  it('picks up where it was left', () => {
+    expect(
+      resumeSeconds({
+        positionSeconds: 564,
+        durationSeconds: 1200,
+        completed: false,
+      })
+    ).toBe(564);
+  });
+  it('starts over when barely begun, nearly done or finished', () => {
+    expect(
+      resumeSeconds({
+        positionSeconds: 10,
+        durationSeconds: 1200,
+        completed: false,
+      })
+    ).toBeNull();
+    expect(
+      resumeSeconds({
+        positionSeconds: 1170,
+        durationSeconds: 1200,
+        completed: false,
+      })
+    ).toBeNull();
+    expect(
+      resumeSeconds({
+        positionSeconds: 600,
+        durationSeconds: 1200,
+        completed: true,
+      })
+    ).toBeNull();
+  });
+  it('has nothing to pick up without progress or a length', () => {
+    expect(resumeSeconds(null)).toBeNull();
+    expect(
+      resumeSeconds({
+        positionSeconds: 30,
+        durationSeconds: 0,
+        completed: false,
+      })
+    ).toBeNull();
+  });
+});
+
+describe('clock (H: "Resume from 10:19")', () => {
+  it('reads minutes and seconds, then hours', () => {
+    expect(clock(564)).toBe('9:24');
+    expect(clock(59.6)).toBe('0:59');
+    expect(clock(3723)).toBe('1:02:03');
+  });
+});
+
+const course = (
+  id: string,
+  title: string,
+  place?: {
+    position: number;
+    total: number;
+    stageNumber: number;
+    stageName: string;
+  }
+) => ({
+  id,
+  slug: id,
+  title,
+  organizationSlug: 'of-blood-and-bones',
+  coverImageUrl: null,
+  ...(place ? { place } : {}),
+});
+
+describe('portalRows: every portal the piece is in', () => {
+  it('keeps every portal, in the order given, with how far you are in yours', () => {
+    const rows = portalRows(
+      [
+        course('bone-deep', 'Bone Deep'),
+        course('tending', 'Tending the Grief'),
+      ],
+      [{ id: 'bone-deep', percent: 50, done: 2, total: 4 }]
+    );
+    expect(rows.map((r) => r.id)).toEqual(['bone-deep', 'tending']);
+    expect(rows[0].mine).toEqual({ percent: 50, done: 2, total: 4 });
+    expect(rows[1].mine).toBeNull();
+  });
+  it('carries the place in each, when the read has it', () => {
+    const rows = portalRows(
+      [
+        course('a', 'A', {
+          position: 4,
+          total: 11,
+          stageNumber: 2,
+          stageName: 'Listening',
+        }),
+      ],
+      []
+    );
+    expect(rows[0].place).toEqual({
+      position: 4,
+      total: 11,
+      stageNumber: 2,
+      stageName: 'Listening',
+    });
+  });
+  it('has no place when the read has none', () => {
+    expect(portalRows([course('a', 'A')], [])[0].place).toBeNull();
+  });
+});
+
+describe('portalsHead (H: the app journey aside, for every portal)', () => {
+  const one = portalRows([course('a', 'Bone Deep')], []);
+  const two = portalRows([course('a', 'Bone Deep'), course('b', 'Salt')], []);
+  it('upsells the first portal from a free piece', () => {
+    expect(portalsHead(one, true)).toEqual({
+      kicker: 'If that lands',
+      title: 'Keep going with Bone Deep',
+      line: 'This is part of Bone Deep. Carry on along the whole path whenever you feel ready.',
+    });
+  });
+  it('says where a piece sits otherwise', () => {
+    expect(portalsHead(one, false)).toEqual({
+      kicker: 'Part of a portal',
+      title: 'Bone Deep',
+      line: 'This stands on its own, or arrives inside Bone Deep.',
+    });
+    expect(portalsHead(two, false)).toEqual({
+      kicker: 'Part of 2 portals',
+      title: 'Where this sits',
+      line: 'This stands on its own, or arrives inside either of these.',
+    });
+  });
+});
+
+describe('moreFromMaker (H: "More from {name}", four)', () => {
+  const p = (id: string, creatorId: string) => ({
+    id,
+    creator: { id: creatorId, name: 'X' },
+  });
+  it('is their other pieces, never this one, four at most', () => {
+    const items = [
+      p('this', 'u1'),
+      p('a', 'u1'),
+      p('b', 'u2'),
+      p('c', 'u1'),
+      p('d', 'u1'),
+      p('e', 'u1'),
+      p('f', 'u1'),
+    ];
+    expect(
+      moreFromMaker(items, { id: 'this', creatorId: 'u1' }).map((x) => x.id)
+    ).toEqual(['a', 'c', 'd', 'e']);
+  });
+  it('is nothing without a maker', () => {
+    expect(
+      moreFromMaker([p('a', 'u1')], { id: 'this', creatorId: null })
+    ).toEqual([]);
+  });
+});
+
+describe('freshSaved: Saved is read once a visit', () => {
+  it('is true the first time only', async () => {
+    const { freshSaved } = await import('./piece-page');
+    expect(freshSaved()).toBe(true);
+    expect(freshSaved()).toBe(false);
+  });
+});
+
+describe('savedOf: what Save keeps, from the page row', () => {
+  it('takes the card fields, its length and its org', async () => {
+    const { savedOf } = await import('./piece-page');
+    expect(
+      savedOf(
+        {
+          id: 'c1',
+          slug: null,
+          title: 'Ceremonial Cacao',
+          description: null,
+          thumbnailUrl: null,
+          contentType: 'video',
+          mediaItem: { durationSeconds: 1200, thumbnailUrl: 'thumbs/c1.webp' },
+          organizationId: 'o1',
+          categorySlugs: ['healing'],
+          publishedAt: '2026-12-01T10:00:00.000Z',
+        },
+        'of-blood-and-bones'
+      )
+    ).toEqual({
+      id: 'c1',
+      slug: 'c1',
+      title: 'Ceremonial Cacao',
+      description: '',
+      thumbnailUrl: 'thumbs/c1.webp',
+      contentType: 'video',
+      durationSeconds: 1200,
+      organizationId: 'o1',
+      organizationSlug: 'of-blood-and-bones',
+      categorySlugs: ['healing'],
+      publishedAt: '2026-12-01T10:00:00.000Z',
+      readingSeconds: null,
+    });
+  });
+});
+
+describe('backWord: H says where Back goes ("Back to For you")', () => {
+  it('names the place you came from', async () => {
+    const { backWord } = await import('./piece-page');
+    expect(backWord('/')).toBe('Back to For you');
+    expect(backWord('/watch')).toBe('Back to Watch');
+    expect(backWord('/topics/healing')).toBe('Back to Browse');
+    expect(backWord('/library')).toBe('Back to Your library');
+  });
+  it('is For you from a direct link (Back goes there)', async () => {
+    const { backWord } = await import('./piece-page');
+    expect(backWord(null)).toBe('Back to For you');
+  });
+  it('is plain Back from somewhere unnamed', async () => {
+    const { backWord } = await import('./piece-page');
+    expect(backWord('/content/other')).toBe('Back');
+  });
+});
