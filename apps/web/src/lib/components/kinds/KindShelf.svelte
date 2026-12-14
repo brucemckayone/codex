@@ -9,6 +9,7 @@
   The words scan: a short blurb, two lines at most, then the count.
 -->
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import Carousel from '$lib/components/carousel/Carousel.svelte';
   import type { ForYouAccess, ForYouRead } from '$lib/for-you/types';
   import type { Piece, PieceType } from '$lib/kinds/filters';
@@ -55,6 +56,24 @@
 </script>
 
 <section class="ks" id={anchor} data-shelf={topic?.slug ?? ''} data-type={type} aria-labelledby={headId}>
+  <!-- The arrows sit in the head beside See all, never over a card (H:
+       kit/topics.js `paneBody`: arrows and See all together, only where more
+       than a view's worth waits). -->
+  <Carousel
+    items={cards}
+    itemMinWidth="var(--ks-card)"
+    gap="var(--space-4)"
+    showArrows={seeAll}
+    ariaLabel={name}
+    head={shelfHead}
+  >
+    {#snippet renderItem(piece)}
+      <PieceCard {piece} {access} {orgSlug} sizes={cappedSizes(82, '16rem')} />
+    {/snippet}
+  </Carousel>
+</section>
+
+{#snippet shelfHead(arrows: Snippet | null)}
   <header class="ks__head">
     {#if topic}
       <span class="ks__dot" aria-hidden="true">
@@ -80,32 +99,28 @@
         <span class="ks__count">{count}</span>
       </p>
     </div>
-    {#if seeAll}
-      <button type="button" class="ks__all" onclick={onSeeAll}>
-        {m.for_you_see_all({ count: String(pieces.length) })}
-      </button>
+    {#if arrows || seeAll}
+      <span class="ks__tools">
+        {@render arrows?.()}
+        {#if seeAll}
+          <button type="button" class="ks__all" onclick={onSeeAll}>
+            {m.for_you_see_all({ count: String(pieces.length) })}
+          </button>
+        {/if}
+      </span>
     {/if}
   </header>
-  <Carousel
-    items={cards}
-    itemMinWidth="var(--ks-card)"
-    gap="var(--space-4)"
-    showArrows={cards.length > 1}
-    ariaLabel={name}
-  >
-    {#snippet renderItem(piece)}
-      <PieceCard {piece} {access} {orgSlug} sizes={cappedSizes(82, '16rem')} />
-    {/snippet}
-  </Carousel>
-</section>
+{/snippet}
 
 <style>
   .ks {
     --ks-card: max(calc(var(--space-48) + var(--space-16)), 15rem);
 
+    /* The head is inside the row; it keeps the shelf's own spacing. */
+    --carousel-head-gap: var(--space-3);
+
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-3);
     min-inline-size: 0;
     scroll-margin-block-start: var(--space-20);
   }
@@ -230,9 +245,17 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .ks__all {
+  /* The head's tools: the arrows (from lg up), then See all (H's
+     `.ap-head__tools`). */
+  .ks__tools {
     grid-row: 1;
     grid-column: -2;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .ks__all {
     min-block-size: var(--space-11);
     padding-inline: var(--space-3);
     border: 0;
@@ -265,10 +288,13 @@
       grid-template-columns: minmax(0, 1fr);
     }
 
-    .ks__all {
+    .ks__tools {
       grid-row: auto;
       grid-column: 1 / -1;
       justify-self: start;
+    }
+
+    .ks__all {
       padding-inline: 0;
     }
   }

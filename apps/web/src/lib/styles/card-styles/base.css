@@ -114,11 +114,19 @@
    (0,2,0)+ anyway. */
 :where(.sc) .sc__title { color: inherit; font-family: var(--font-heading); font-weight: var(--heading-weight, var(--font-semibold)); font-size: var(--text-lg); line-height: var(--leading-tight); overflow-wrap: anywhere; text-wrap: balance; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 :where(.sc__desc) { font-size: var(--text-sm); line-height: var(--leading-snug); color: var(--card-quiet); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
-:where(.sc__meta) { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-1-5); font-size: var(--text-sm); line-height: var(--leading-snug); color: var(--card-quiet); }
-:where(.sc__meta > [data-m] + [data-m])::before { content: '·'; margin-inline-end: var(--space-1-5); }
+/* The meta's parts wrap, and a separator never starts a line ("7 min read /
+   · Luzura Peralta" at a 4-up grid's width). Each part after the first draws
+   its separator centred in a box exactly as wide as the gap
+   (`--card-meta-sep`) and is pulled back over that gap: on one line the
+   separator sits between two parts; a part that wraps starts its line with
+   the separator outside the meta's box, where `overflow-x: clip` hides it.
+   A style tunes the spacing with `--card-meta-sep`, never with `gap`. */
+:where(.sc__meta) { --card-meta-sep: calc(var(--space-1-5) * 2 + 0.25em); display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--card-meta-sep); overflow-x: clip; font-size: var(--text-sm); line-height: var(--leading-snug); color: var(--card-quiet); }
+:where(.sc__meta > [data-m] + [data-m]) { margin-inline-start: calc(-1 * var(--card-meta-sep)); }
+:where(.sc__meta > [data-m] + [data-m])::before { content: '·'; display: inline-block; inline-size: var(--card-meta-sep); text-align: center; }
 :where(.sc__meta [data-m='creator']) { display: inline-flex; align-items: center; gap: var(--space-1-5); }
-/* In the inline-flex creator item the gap already spaces the dot. */
-:where(.sc__meta > * + [data-m='creator'])::before { margin-inline-end: 0; }
+/* In the inline-flex creator item the gap would space the dot twice. */
+:where(.sc__meta > * + [data-m='creator'])::before { margin-inline-end: calc(-1 * var(--space-1-5)); }
 :where(.sc__avatar) { display: none; }
 :where(.sc__note) { font-size: var(--text-xs); color: var(--card-quiet); }
 
@@ -138,6 +146,9 @@
 /* ── Foot: value + action on one line, pinned to the card's foot ─────── */
 :where(.sc__foot) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-2); margin-block-start: auto; }
 :where(.sc__price) { font-weight: var(--font-semibold); }
+/* Words in the price slot ("Included with membership") wrap: every style keeps
+   an amount on one line, and a narrow card clipped its words (Codex-4mxee.6). */
+[data-card-style] .sc__price[data-words] { white-space: normal; min-inline-size: 0; }
 :where(.sc__status) { font-size: var(--text-sm); color: var(--card-quiet); }
 :where(.sc__cta) {
   display: inline-flex; align-items: center; gap: var(--space-1); margin-inline-start: auto;

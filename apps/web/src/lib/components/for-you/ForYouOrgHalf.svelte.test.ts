@@ -141,8 +141,10 @@ describe('Picked', () => {
         picks: [PORTAL, piece('a', true)],
         orgName: 'Studio Alpha',
         orgSlug: 'studio-alpha',
-        takes: Promise.resolve((pick: ForYouPick) =>
-          pick.kind === 'portal' ? 'Members' : '£12.00'
+        words: Promise.resolve((pick: ForYouPick) =>
+          pick.kind === 'portal'
+            ? { line: 'Members', cta: null, locked: false }
+            : { line: 'A single purchase', cta: 'Buy for £12.00', locked: true }
         ),
       },
     });
@@ -150,8 +152,37 @@ describe('Picked', () => {
       const words = [...document.querySelectorAll('.fy-pick__takes')].map(
         (line) => line.textContent?.trim()
       );
-      expect(words).toEqual(['Members', '£12.00']);
+      expect(words).toEqual(['Members', 'A single purchase']);
     });
+    // Still to buy, its button is the price (H), and its line has a lock;
+    // the portal keeps its verb.
+    const ctas = [...document.querySelectorAll('.fy-pick__cta')].map((cta) =>
+      cta.textContent?.trim()
+    );
+    expect(ctas).toEqual(['Look inside', 'Buy for £12.00']);
+    const locks = [...document.querySelectorAll('.fy-pick__takes')].map(
+      (line) => line.querySelector('svg') !== null
+    );
+    expect(locks).toEqual([false, true]);
+  });
+
+  // Prototype H places a row's arrows in its head, beside its link (kit/app.js
+  // `title`), never over a card: New since's arrow sat on a card's title.
+  test('a sliding row keeps its arrows in its head, never over a card', () => {
+    component = mount(ForYouPicked, {
+      target: document.body,
+      props: {
+        picks: [PORTAL, piece('a', true), piece('b', true)],
+        orgName: 'Studio Alpha',
+        orgSlug: 'studio-alpha',
+      },
+    });
+    flushSync();
+    const steps = document.querySelectorAll('.fy-head .carousel__step');
+    expect(steps).toHaveLength(2);
+    expect(document.querySelector('.carousel__arrow')).toBeNull();
+    // At the row's start, the way back is dimmed, not gone (H).
+    expect(steps[0]?.getAttribute('aria-disabled')).toBe('true');
   });
 
   test('one pick takes the row: no slider', () => {

@@ -42,7 +42,8 @@
 </script>
 
 <section class="tpl" {id} data-part="others" aria-labelledby="{id}-h">
-  <h2 class="tpl__h" id="{id}-h">{title}</h2>
+  <!-- The arrows sit in the head, never over a plate (H: `title('Other
+       topics', null, others.length > 4)`). -->
   <Carousel
     items={[...topics]}
     itemMinWidth="var(--tpl-w)"
@@ -50,6 +51,12 @@
     showArrows={topics.length > 4}
     ariaLabel={title}
   >
+    {#snippet head(arrows)}
+      <header class="tpl__head">
+        <h2 class="tpl__h" id="{id}-h">{title}</h2>
+        {@render arrows?.()}
+      </header>
+    {/snippet}
     {#snippet renderItem(topic)}
       {@const cover = topic.coverImageUrl ?? null}
       <a class="tpl-plate" href="/topics/{encodeURIComponent(topic.slug)}" data-topic-way={topic.slug}>
@@ -86,6 +93,8 @@
 <style>
   .tpl {
     --tpl-w: 62vw;
+    /* The head is inside the row; it keeps the part's own spacing. */
+    --carousel-head-gap: var(--space-3);
 
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -98,6 +107,13 @@
     .tpl {
       --tpl-w: 16rem;
     }
+  }
+
+  .tpl__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
   }
 
   .tpl__h {

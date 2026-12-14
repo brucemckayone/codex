@@ -3,13 +3,16 @@
 
   One part's heading on For you (Codex-4mxee.5): its name, its count beside it
   in words ("Continue 4 in progress": prototype H, `chead=line`, decided
-  2026-11-30), and at most one link to where the rest lives.
+  2026-11-30), and at most one link to where the rest lives, with the row's
+  arrows before it when the row slides (H: never over a card).
 
   The count sits INSIDE the `h2`, so it is read with the heading; the space
   before it is a real one, so a narrow window wraps the count under the name
   rather than pushing the link off the edge.
 -->
 <script lang="ts">
+  import type { Snippet } from 'svelte';
+
   interface Props {
     /** The heading's id, for the part's `aria-labelledby`. */
     id: string;
@@ -17,17 +20,24 @@
     /** The count in words: "4 in progress", "6 new". */
     count?: string | null;
     link?: { href: string; label: string } | null;
+    /** The row's arrows (Carousel's `head`), before the link, as H's head. */
+    arrows?: Snippet | null;
   }
 
-  const { id, title, count = null, link = null }: Props = $props();
+  const { id, title, count = null, link = null, arrows = null }: Props = $props();
 </script>
 
 <header class="fy-head">
   <h2 class="fy-head__title" {id}>
     {title}{#if count}{' '}<span class="fy-head__count">{count}</span>{/if}
   </h2>
-  {#if link}
-    <a class="fy-head__link" href={link.href}>{link.label}</a>
+  {#if arrows || link}
+    <span class="fy-head__tools">
+      {@render arrows?.()}
+      {#if link}
+        <a class="fy-head__link" href={link.href}>{link.label}</a>
+      {/if}
+    </span>
   {/if}
 </header>
 
@@ -57,6 +67,12 @@
     font-weight: var(--font-normal);
     color: var(--color-text-secondary);
     white-space: nowrap;
+  }
+
+  .fy-head__tools {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-3);
   }
 
   .fy-head__link {

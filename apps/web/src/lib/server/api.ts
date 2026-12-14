@@ -279,6 +279,13 @@ export type PublicContentListItem = Omit<
   isTierGated: boolean;
   /** Ordered by tier `sortOrder`; inactive tiers included; `[]` when not gated. */
   includedInTierIds: string[];
+  /**
+   * An article's reading time in seconds, read from its body by the reader's
+   * rule (`@codex/content` `articleReadingSeconds`, Codex-4mxee.5); null for
+   * any other kind. Optional: a content-api older than it, and a list entry
+   * cached before it, omit it; a card then shows no length.
+   */
+  readingSeconds?: number | null;
 };
 
 // ── Plan access (Codex-2hxff.91): the studio's tier-contents reads ──────────

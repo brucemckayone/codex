@@ -4411,6 +4411,14 @@ export const card_cta_buy = () => `Buy`
 
 
 /**
+ * @param {{ price: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const card_cta_buy_for = (params) => `Buy for ${params.price}`
+
+
+/**
  * 
  * @returns {string}
  */
@@ -38520,6 +38528,22 @@ export const for_you_pick_practices_one = () => `1 practice`
  */
 /* @__NO_SIDE_EFFECTS__ */
 export const for_you_pick_practices_other = (params) => `${params.count} practices`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_pick_single = () => `A single purchase`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_pick_guided = () => `A guided path`
 
 
 /**

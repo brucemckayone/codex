@@ -1081,7 +1081,7 @@ test.describe
       for (const said of words.map((w) => w.trim()).filter(Boolean)) {
         // A portal the person's plan includes says so (prototype H), never a price.
         expect(said).toMatch(
-          /^(Members|Followers|Bought|Included with membership|£\d+\.\d{2})$/
+          /^(Members|Followers|Bought|Included with membership|A single purchase|A guided path|£\d+\.\d{2})$/
         );
       }
       // No kind is called Audio anywhere on the page.

@@ -7,6 +7,7 @@ import {
   accessLineOf,
   cardTakes,
   pickTakes,
+  pickWords,
   portalAccessLineOf,
   portalCardWords,
   portalTakesOf,
@@ -185,6 +186,54 @@ describe('pickTakes: a pick’s words', () => {
     expect(
       pickTakes(portalPick, { ok: true, value: MEMBER }, new Set(['p3']))
     ).toBeNull();
+  });
+});
+
+// H's Picked (kit/feature.js `action`): a pick still to buy says what it is
+// and its button the price, "Buy for £12.00", never the price beside "Watch".
+describe('pickWords: a pick’s line and its button', () => {
+  const piecePick = {
+    kind: 'piece' as const,
+    piece: forSale as never,
+    topUp: false,
+  };
+  const portalPick = {
+    kind: 'portal' as const,
+    portal: {
+      pageId: 'p3',
+      courseId: 'c3',
+      priceCents: 6900,
+      includedInTierIds: ['circle'],
+    } as never,
+  };
+  const read = (value: ForYouAccess) => ({ ok: true as const, value });
+
+  it('a piece to buy: a single purchase, locked, and Buy for its price', () => {
+    expect(pickWords(piecePick, read(OUTSIDE), new Set())).toEqual({
+      line: 'A single purchase',
+      cta: 'Buy for £12.00',
+      locked: true,
+    });
+  });
+
+  it('a portal to buy: a guided path, locked, and Buy for its price', () => {
+    expect(pickWords(portalPick, read(OUTSIDE), new Set())).toEqual({
+      line: 'A guided path',
+      cta: 'Buy for £69.00',
+      locked: true,
+    });
+  });
+
+  it('one the plan opens keeps its verb and says so', () => {
+    expect(pickWords(portalPick, read(MEMBER), new Set())).toEqual({
+      line: 'Included with membership',
+      cta: null,
+      locked: false,
+    });
+  });
+
+  it('nothing while the access is unread', () => {
+    expect(pickWords(piecePick, { ok: false }, new Set())).toBeNull();
   });
 });
 

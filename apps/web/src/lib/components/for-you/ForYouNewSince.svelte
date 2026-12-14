@@ -17,6 +17,7 @@
   import { ContentCard } from '$lib/components/ui/ContentCard';
   import { newSinceShown, sinceWords } from '$lib/for-you/yours';
   import { cardTakes } from '$lib/for-you/takes';
+  import { pieceLength } from '$lib/kinds/filters';
   import type {
     ForYouAccess,
     ForYouNewSince,
@@ -65,11 +66,6 @@
 
 {#if shown.length > 0}
   <section class="fy-part" data-part="new-since" id={anchor} aria-labelledby={headId}>
-    <ForYouHead
-      id={headId}
-      {title}
-      count={m.for_you_new_count({ count: String(count) })}
-    />
     <Carousel
       items={shown}
       itemMinWidth={CARD}
@@ -78,6 +74,14 @@
       showArrows={shown.length > 3}
       ariaLabel={title}
     >
+      {#snippet head(arrows)}
+        <ForYouHead
+          id={headId}
+          {title}
+          count={m.for_you_new_count({ count: String(count) })}
+          {arrows}
+        />
+      {/snippet}
       {#snippet renderItem(piece)}
         <ContentCard
           variant="compact"
@@ -88,7 +92,7 @@
           title={piece.title}
           thumbnail={getDisplayThumbnail(piece)}
           contentType={kindOf(piece)}
-          duration={piece.mediaItem?.durationSeconds ?? null}
+          duration={pieceLength(piece)}
           {...cardTakes(piece, access)}
           href={buildContentUrl(page.url, {
             slug: piece.slug,

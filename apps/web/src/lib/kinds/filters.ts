@@ -257,6 +257,17 @@ export function filtersPatch(filters: Filters): Record<string, string | null> {
 /** The defaults the address leaves out. */
 export const FILTER_DEFAULTS: Record<string, string> = { ord: 'new' };
 
+/**
+ * How long a piece is, in seconds: its media's length, else an article's
+ * reading time (which the list read carries, Codex-4mxee.5); null unknown.
+ */
+export function pieceLength(row: {
+  mediaItem?: { durationSeconds: number | null } | null;
+  readingSeconds?: number | null;
+}): number | null {
+  return row.mediaItem?.durationSeconds ?? row.readingSeconds ?? null;
+}
+
 /** A piece as the page keeps it, from the public list's row. */
 export function pieceOf(row: {
   id: string;
@@ -281,6 +292,7 @@ export function pieceOf(row: {
   isFollowerGated?: boolean | null;
   isTeamOnly?: boolean | null;
   includedInTierIds?: readonly string[] | null;
+  readingSeconds?: number | null;
 }): Piece {
   const at = row.publishedAt ? Date.parse(String(row.publishedAt)) : Number.NaN;
   return {
@@ -289,7 +301,7 @@ export function pieceOf(row: {
     title: row.title,
     contentType: row.contentType,
     thumbnail: row.thumbnailUrl || row.mediaItem?.thumbnailUrl || null,
-    durationSeconds: row.mediaItem?.durationSeconds ?? null,
+    durationSeconds: pieceLength(row),
     publishedAt: Number.isFinite(at) ? new Date(at).toISOString() : null,
     featured: row.featured === true,
     categorySlugs: [...(row.categorySlugs ?? [])],

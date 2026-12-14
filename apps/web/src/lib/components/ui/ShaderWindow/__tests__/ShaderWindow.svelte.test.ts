@@ -97,8 +97,14 @@ function shader({ live = true } = {}) {
 }
 
 /** A 320x180 window at (100, 200), or where `at` puts it. */
-function start(at = rect(100, 200, 320, 180)) {
-  app = mount(ShaderWindow, { target: document.body, props: { fallback } });
+function start(
+  at = rect(100, 200, 320, 180),
+  props: { levels?: boolean } = {}
+) {
+  app = mount(ShaderWindow, {
+    target: document.body,
+    props: { fallback, ...props },
+  });
   flushSync();
   const canvas = document.querySelector(
     'canvas.shader-window'
@@ -150,6 +156,45 @@ afterEach(() => {
 });
 
 describe('ShaderWindow', () => {
+  // For you's welcome (Codex-4mxee.5): a soft, pale shader copied as it is
+  // reads as a flat panel under its veil, so its light and shade is stretched,
+  // read from a small sample about once a second.
+  it('with levels, stretches its copy to the full range, read once a second', () => {
+    const sample = Uint8ClampedArray.from({ length: 32 * 8 * 4 }, (_, i) =>
+      i % 4 === 3 ? 255 : 150 + ((i >> 2) % 20)
+    );
+    const getImageData = vi.fn(() => ({ data: sample }));
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockImplementation(((
+      kind: string
+    ) =>
+      kind === '2d'
+        ? { drawImage, getImageData }
+        : null) as unknown as HTMLCanvasElement['getContext']);
+    const source = shader();
+    const canvas = start(undefined, { levels: true });
+    intersect(true);
+    source.emit();
+    expect(canvas.style.filter).toMatch(
+      /^brightness\([\d.]+\) contrast\([\d.]+\) saturate\([\d.]+\)$/
+    );
+    expect(getImageData).toHaveBeenCalledTimes(1);
+    clock += 100;
+    source.emit();
+    expect(getImageData).toHaveBeenCalledTimes(1);
+    clock += 1000;
+    source.emit();
+    expect(getImageData).toHaveBeenCalledTimes(2);
+  });
+
+  it('without levels, its copy is never filtered', () => {
+    const source = shader();
+    const canvas = start();
+    intersect(true);
+    source.emit();
+    expect(drawImage).toHaveBeenCalled();
+    expect(canvas.style.filter).toBe('');
+  });
+
   it('shows its fallback while no shader is live, and copies nothing', () => {
     start();
     intersect(true);

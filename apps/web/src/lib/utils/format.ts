@@ -3,6 +3,11 @@
  * Single source of truth for locale (en-GB) and currency (GBP).
  */
 
+import {
+  READING_MIN_SECONDS,
+  READING_WORDS_PER_MINUTE,
+} from '@codex/constants';
+
 const LOCALE = 'en-GB';
 
 const gbpFormatter = new Intl.NumberFormat(LOCALE, {
@@ -26,13 +31,20 @@ export function formatDuration(seconds: number | null | undefined): string {
 }
 
 /**
- * An article's reading time, in seconds, from its plain text: 250 words a
- * minute, at least a minute once anything is written; 0 for none. The one
- * rule the public page, its cards and the studio editor read.
+ * An article's reading time, in seconds, from its plain text; 0 for none.
+ * The rule is `@codex/constants`' (READING_WORDS_PER_MINUTE, at least
+ * READING_MIN_SECONDS once anything is written), the one the public list
+ * counts each card's "N min read" by (`@codex/content` articleReadingSeconds).
+ * The public page's reader and the studio editor read it here.
  */
 export function readingSeconds(plainText: string): number {
   const words = plainText.split(/\s+/).filter(Boolean).length;
-  return words === 0 ? 0 : Math.max(60, Math.round((words / 250) * 60));
+  return words === 0
+    ? 0
+    : Math.max(
+        READING_MIN_SECONDS,
+        Math.round((words / READING_WORDS_PER_MINUTE) * 60)
+      );
 }
 
 /** Format bytes as `123 KB` or `4.5 MB`. Returns empty string for falsy input. */

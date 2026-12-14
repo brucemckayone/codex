@@ -89,6 +89,11 @@ export interface CardModel {
   readonly preview?: { readonly stages: number } | null;
   /** The foot's value: "£898.00", "Free", "Included with membership". */
   readonly price?: string | null;
+  /**
+   * The foot's value is words (an access line, "Membership"), not an amount:
+   * a style keeps an amount on one line, and lets words wrap.
+   */
+  readonly priceWords?: boolean;
   /** The action's words (text, not a link: the card is the link). */
   readonly cta: string;
 }

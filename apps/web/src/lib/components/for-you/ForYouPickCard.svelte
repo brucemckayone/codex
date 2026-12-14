@@ -18,6 +18,8 @@
 -->
 <script lang="ts">
   import { ArrowRightIcon } from '$lib/components/ui/Icon';
+  import LockIcon from '$lib/components/ui/Icon/LockIcon.svelte';
+  import type { PickWords } from '$lib/for-you/takes';
   import {
     coverCropSizes,
     getThumbnailDimensions,
@@ -31,11 +33,12 @@
     /** "New · Video · 12:04": the parts already in words. */
     kicker: string;
     /**
-     * What it takes, when it is not open to you ("Members", "£12.00"): it
+     * Its line for this person ("Members", "Included with membership", "A
+     * single purchase") and, still to buy, its button ("Buy for £12.00"): it
      * comes with the person's access, after the card; its line keeps its
-     * place meanwhile.
+     * place meanwhile, and the button says the verb.
      */
-    takes?: Promise<string | null> | null;
+    words?: Promise<PickWords | null> | null;
     /** Its verb: Watch, Listen, Read, Look inside. */
     cta: string;
     /** How wide the card is drawn, for the picture's `sizes`. */
@@ -48,7 +51,7 @@
     title,
     image,
     kicker,
-    takes = null,
+    words = null,
     cta,
     sizes,
     layout = 'tile',
@@ -79,9 +82,11 @@
     {/if}
     <span class="fy-pick__title">{title}</span>
     <span class="fy-pick__takes">
-      {#await takes then words}{words ?? ''}{/await}
+      {#await words then said}{#if said?.locked}<LockIcon size={12} />{/if}{said?.line ?? ''}{/await}
     </span>
-    <span class="fy-pick__cta">{cta}<ArrowRightIcon /></span>
+    <span class="fy-pick__cta">
+      {#await words}{cta}{:then said}{said?.cta ?? cta}{:catch}{cta}{/await}<ArrowRightIcon />
+    </span>
   </span>
 </a>
 
@@ -220,6 +225,9 @@
   }
 
   .fy-pick__takes {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
     min-block-size: calc(var(--text-sm) * var(--leading-normal));
     font-size: var(--text-sm);
     font-weight: var(--font-medium);

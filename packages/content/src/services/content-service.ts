@@ -173,6 +173,7 @@ import {
   NO_PUBLISH_REQUEST,
   type PublishOptions,
 } from './publish-gate';
+import { articleReadingSeconds } from './reading-time';
 
 /**
  * The media_items columns `listPublic` selects (Codex-ve5eh). It used to load
@@ -3637,10 +3638,22 @@ export class ContentService extends BaseService {
         // carries one. Metadata (title, description, thumbnail, access-policy
         // flags, priceCents, creator, org, mediaItem) stays so cards and the
         // detail page shell render.
-        mapItem: (item) =>
-          params.slug && isPublicContent(item)
-            ? item
-            : { ...item, contentBody: null, contentBodyJson: null },
+        // An article's reading time is read here, from the body this read
+        // already holds, before a catalogue read drops it: so every card
+        // says "9 min read" from one list read, by the reader's own rule
+        // (Codex-4mxee.5). A length is public, as a video's is.
+        mapItem: (item) => {
+          const readingSeconds =
+            item.contentType === 'written' ? articleReadingSeconds(item) : null;
+          return params.slug && isPublicContent(item)
+            ? { ...item, readingSeconds }
+            : {
+                ...item,
+                readingSeconds,
+                contentBody: null,
+                contentBodyJson: null,
+              };
+        },
       });
 
       // Enrich each item with its category (topic) slugs so the landing

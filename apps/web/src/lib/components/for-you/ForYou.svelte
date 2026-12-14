@@ -30,7 +30,7 @@
     picksShown,
     portalsToStart,
   } from '$lib/for-you/org';
-  import { pickTakes, portalCardWords } from '$lib/for-you/takes';
+  import { pickWords, portalCardWords } from '$lib/for-you/takes';
   import type {
     ForYouContinue,
     ForYouData,
@@ -106,12 +106,12 @@
   const yoursIds = (yours: ForYouRead<EnrolledJourneyCard[]>) =>
     new Set(yours.ok ? yours.value.map((card) => card.pageId) : []);
 
-  /** What each pick takes, once the access and your portals are read. */
-  const pickWords = $derived(
+  /** Each pick's line and button, once the access and your portals are read. */
+  const pickWordsOf = $derived(
     Promise.all([data.yours.access, data.yours.portals]).then(
       ([access, yours]) =>
         (pick: ForYouPick) =>
-          pickTakes(pick, access, yoursIds(yours))
+          pickWords(pick, access, yoursIds(yours))
     )
   );
 
@@ -214,7 +214,7 @@
         )}
         orgName={org.name}
         orgSlug={org.slug}
-        takes={pickWords}
+        words={pickWordsOf}
       />
     {/await}
   {/if}

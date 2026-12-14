@@ -301,6 +301,13 @@ export type PublicContentRow = CatalogueContentRow & {
   categorySlugs: string[];
   includedInTierIds: string[];
   includedInTierId: string | null;
+  /**
+   * An article's reading time in seconds, from its body by the reader's rule
+   * (`articleReadingSeconds`, Codex-4mxee.5); null for any other kind, or an
+   * article with nothing written. Optional: additive on the wire, and a
+   * cached list entry from before it has none.
+   */
+  readingSeconds?: number | null;
 };
 
 /**

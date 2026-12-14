@@ -12,6 +12,7 @@ import {
   NO_FILTERS,
   openToggle,
   type Piece,
+  pieceLength,
   pieceOf,
   readFilters,
   refine,
@@ -321,5 +322,26 @@ describe('the address and the row', () => {
       featured: false,
     });
     expect(Object.keys(kept)).not.toContain('description');
+  });
+
+  // An article has no media; its length is its reading time, which the list
+  // read carries (Codex-4mxee.5): so its card says "9 min read", and Length
+  // and Shortest count it, from the one read.
+  it('takes an article’s length from its reading time', () => {
+    const article = pieceOf({
+      id: 'a',
+      title: 'A',
+      contentType: 'written',
+      mediaItem: null,
+      readingSeconds: 540,
+    });
+    expect(article.durationSeconds).toBe(540);
+    expect(pieceLength({ mediaItem: null, readingSeconds: null })).toBeNull();
+    expect(
+      pieceLength({
+        mediaItem: { durationSeconds: 120 },
+        readingSeconds: 540,
+      })
+    ).toBe(120);
   });
 });

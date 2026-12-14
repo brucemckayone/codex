@@ -167,6 +167,30 @@ describe('GET /api/content/public — list envelope survives a cache HIT', () =>
     expect(contentSpies.listPublic).toHaveBeenCalledTimes(1);
   });
 
+  // An article's reading time (Codex-4mxee.5) rides the wire as the service
+  // reads it, on a miss and on a cached hit alike: the card's "9 min read".
+  it('carries an article’s readingSeconds through, miss and hit', async () => {
+    const article = {
+      ...ROWS.items[0],
+      id: '4d000000-0000-4000-8000-000000000002',
+      slug: 'a-long-read',
+      contentType: 'written',
+      readingSeconds: 540,
+    };
+    contentSpies.listPublic.mockResolvedValue({
+      items: [article],
+      pagination: ROWS.pagination,
+    });
+    const miss = await dispatch(`/api/content/public?orgId=${ORG_ID}`);
+    const hit = await dispatch(`/api/content/public?orgId=${ORG_ID}`);
+    for (const res of [miss, hit]) {
+      const body = (await res.json()) as {
+        items: { readingSeconds?: number }[];
+      };
+      expect(body.items[0]?.readingSeconds).toBe(540);
+    }
+  });
+
   it('ORG ISOLATION: a second org is a miss, never a hit on the first org’s rows', async () => {
     await dispatch(`/api/content/public?orgId=${ORG_ID}`);
     await dispatch(`/api/content/public?orgId=${OTHER_ORG_ID}`);

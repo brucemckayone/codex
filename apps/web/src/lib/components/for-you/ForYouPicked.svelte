@@ -25,6 +25,7 @@
     pickId,
     pickKicker,
   } from '$lib/for-you/org';
+  import type { PickWords } from '$lib/for-you/takes';
   import { cappedSizes } from '$lib/utils/image';
   import { buildContentUrl, buildJourneyUrl } from '$lib/utils/subdomain';
   import { getDisplayThumbnail } from '$lib/utils/thumbnail';
@@ -37,13 +38,13 @@
     orgName: string;
     orgSlug: string;
     /** What each pick takes, once the person's access is read (5.4). */
-    takes?: Promise<(pick: ForYouPick) => string | null>;
+    words?: Promise<(pick: ForYouPick) => PickWords | null>;
   }
 
-  const { picks, orgName, orgSlug, takes }: Props = $props();
+  const { picks, orgName, orgSlug, words }: Props = $props();
 
-  const takesOf = (pick: ForYouPick) =>
-    takes ? takes.then((words) => words(pick)) : null;
+  const wordsOf = (pick: ForYouPick) =>
+    words ? words.then((of) => of(pick)) : null;
 
   const headId = $props.id();
   const title = $derived(
@@ -85,8 +86,8 @@
 
 {#if picks.length > 0}
   <section class="fy-part" data-part="picked" aria-labelledby={headId}>
-    <ForYouHead id={headId} {title} />
     {#if picks.length === 1}
+      <ForYouHead id={headId} {title} />
       {#each picks as pick (pickId(pick))}
         <ForYouPickCard
           layout="row"
@@ -94,7 +95,7 @@
           title={titleOf(pick)}
           image={imageOf(pick)}
           kicker={pickKicker(pick)}
-          takes={takesOf(pick)}
+          words={wordsOf(pick)}
           cta={pickCta(pick)}
           sizes={cappedSizes(100, '45rem')}
         />
@@ -108,13 +109,16 @@
         showArrows={picks.length > 1}
         ariaLabel={title}
       >
+        {#snippet head(arrows)}
+          <ForYouHead id={headId} {title} {arrows} />
+        {/snippet}
         {#snippet renderItem(pick)}
           <ForYouPickCard
             href={hrefOf(pick)}
             title={titleOf(pick)}
             image={imageOf(pick)}
             kicker={pickKicker(pick)}
-            takes={takesOf(pick)}
+            words={wordsOf(pick)}
             cta={pickCta(pick)}
             sizes={SIZES}
           />

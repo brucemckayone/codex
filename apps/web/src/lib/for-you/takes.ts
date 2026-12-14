@@ -204,6 +204,44 @@ export function cardTakes(
   };
 }
 
+/** A pick's line, and the button it gets instead of its verb (null: its verb). */
+export interface PickWords {
+  line: string | null;
+  cta: string | null;
+  /** Still to buy: the line gets a lock, as H's does. */
+  locked: boolean;
+}
+
+/**
+ * A pick's line and button for this person (prototype H, kit/feature.js
+ * `action`): still to buy, it says what it is ("A single purchase", "A
+ * guided path") and its button "Buy for £12.00", so the price is never shown
+ * beside Watch; otherwise its line is {@link pickTakes} and it keeps its verb.
+ * Nothing with the access unread.
+ */
+export function pickWords(
+  pick: ForYouPick,
+  read: ForYouRead<ForYouAccess>,
+  yours: ReadonlySet<string>
+): PickWords | null {
+  if (!read.ok) return null;
+  const takes =
+    pick.kind === 'portal'
+      ? portalTakesOf(pick.portal, read.value, yours)
+      : takesOf(pick.piece, read.value);
+  if (takes.kind === 'price') {
+    return {
+      line:
+        pick.kind === 'portal'
+          ? m.for_you_pick_guided()
+          : m.for_you_pick_single(),
+      cta: m.card_cta_buy_for({ price: formatPrice(takes.cents) }),
+      locked: true,
+    };
+  }
+  return { line: pickTakes(pick, read, yours), cta: null, locked: false };
+}
+
 /** A pick's words: a portal's or a piece's; nothing with the access unread. */
 export function pickTakes(
   pick: ForYouPick,

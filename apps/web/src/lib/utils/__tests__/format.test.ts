@@ -4,6 +4,7 @@ import {
   formatLocalClockTime,
   formatSentenceDate,
   getInitials,
+  readingSeconds,
 } from '../format';
 
 // Prototype H's words (the owner's pick, Codex-4mxee.5): "22 min", and so
@@ -163,5 +164,20 @@ describe('formatLocalClockTime', () => {
     expect(formatLocalClockTime(new Date('2026-10-26T15:00:00.000Z'))).toBe(
       '11:00'
     );
+  });
+});
+
+// The one reading rule (Codex-4mxee.5), `@codex/constants`': the reader writes
+// it as Continue's length, and the public list counts each card's by it.
+describe('readingSeconds', () => {
+  const words = (count: number) => Array(count).fill('word').join(' ');
+
+  it('reads 250 words a minute', () => {
+    expect(readingSeconds(words(2250))).toBe(540);
+  });
+
+  it('is at least a minute once anything is written, and none for nothing', () => {
+    expect(readingSeconds('a few words')).toBe(60);
+    expect(readingSeconds('   ')).toBe(0);
   });
 });
