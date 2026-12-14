@@ -314,6 +314,9 @@
   // scroll of the row alone: it has no snap to fight it).
   let row = $state<HTMLElement | null>(null);
   $effect(() => {
+    // Read the chips too: opened cold, a part's chip arrives with the library
+    // read, after the first paint, and must still come into view (H's row).
+    if (navParts.length === 0) return;
     const chip = row?.querySelector<HTMLElement>(`[data-part-chip="${part ?? ''}"]`);
     if (!row || !chip) return;
     const at = chip.offsetLeft - row.offsetLeft;

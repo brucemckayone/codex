@@ -1793,6 +1793,32 @@ test.describe
       );
     });
 
+    test('on a phone, a part opened cold shows its own chip, marked, in the pinned row', async ({
+      page,
+      baseURL,
+    }) => {
+      // A fresh browser holds no library: the chip arrives with the read.
+      await page.setViewportSize({ width: 390, height: 844 });
+      await openLibrary(page, baseURL, '?part=history');
+      await expect(
+        page.locator('[data-library-part="history"] [data-library-row]').first()
+      ).toBeVisible();
+      const row = page.locator('[data-library-bar] .lb-bar__chips');
+      const chip = row.locator('[data-part-chip="history"]');
+      await expect(chip).toHaveAttribute('aria-current', 'page');
+      await expect
+        .poll(async () => {
+          const [r, c] = await Promise.all([
+            row.boundingBox(),
+            chip.boundingBox(),
+          ]);
+          return (
+            !!r && !!c && c.x >= r.x - 1 && c.x + c.width <= r.x + r.width + 1
+          );
+        })
+        .toBe(true);
+    });
+
     test('Search from Your library looks in your library', async ({
       page,
       baseURL,
