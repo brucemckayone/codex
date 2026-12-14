@@ -4,6 +4,7 @@
  * words has no blurb.
  */
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import type { ContinueWatchingItem } from '$lib/utils/continue-watching';
 import {
   flushSync,
   mount,
@@ -108,6 +109,60 @@ describe('a topic’s top', () => {
     expect(more?.getAttribute('aria-expanded')).toBe('true');
     expect(document.querySelector('.tm__desc')?.hasAttribute('data-open')).toBe(
       true
+    );
+  });
+
+  // Prototype H's top band, for a person with a piece under way here: Carry on,
+  // the piece, how long is left, its own verb, and the next one under way.
+  test('a piece under way: Carry on, the time left, its verb, and the next one', () => {
+    const under = (id: string, title: string): ContinueWatchingItem => ({
+      id,
+      title,
+      slug: id,
+      organizationSlug: 'studio-alpha',
+      thumbnail: null,
+      contentType: 'audio',
+      duration: 0,
+      progress: {
+        positionSeconds: 120,
+        durationSeconds: 720,
+        completed: false,
+        percentComplete: 17,
+        updatedAt: '2026-12-13T10:00:00.000Z',
+      } as ContinueWatchingItem['progress'],
+      accessType: 'subscription',
+      purchaseDisputedAt: null,
+    });
+    component = mount(TopicMast, {
+      target: document.body,
+      props: {
+        ...base,
+        topic: {
+          id: 't',
+          name: 'Ritual',
+          slug: 'ritual',
+          description: null,
+          coverImageUrl: null,
+        },
+        next: {
+          how: 'carry',
+          item: under('drum', 'Drum journey'),
+          also: under('smoke', 'Copal and smoke'),
+        },
+      },
+    });
+    flushSync();
+    const band = document.querySelector('.tm__next[data-how="carry"]');
+    expect(band?.querySelector('.tm__label')?.textContent).toBe('Carry on');
+    expect(band?.querySelector('.tm__piece')?.textContent).toContain(
+      'Drum journey'
+    );
+    expect(band?.querySelector('.tm__piece')?.textContent).toContain(
+      '10 min left'
+    );
+    expect(band?.querySelector('.tm__go')?.textContent).toBe('Keep listening');
+    expect(band?.querySelector('.tm__also a')?.textContent).toBe(
+      'Copal and smoke'
     );
   });
 });

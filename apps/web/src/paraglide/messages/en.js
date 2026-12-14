@@ -19747,11 +19747,11 @@ export const frame_history_failed = () => `Your history could not be read just n
 
 
 /**
- * 
+ * @param {{ when: NonNullable<unknown> }} params
  * @returns {string}
  */
 /* @__NO_SIDE_EFFECTS__ */
-export const frame_history_finished = () => `Finished`
+export const frame_history_finished_when = (params) => `Finished ${params.when}`
 
 
 /**
@@ -38992,6 +38992,30 @@ export const topic_less = () => `Less`
  */
 /* @__NO_SIDE_EFFECTS__ */
 export const topic_start_here = () => `Start here`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const topic_carry_on = () => `Carry on`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const topic_also_under_way = () => `Also under way:`
+
+
+/**
+ * @param {{ done: NonNullable<unknown>, total: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const topic_you_are_in = (params) => `You are in it: ${params.done} of ${params.total} practices`
 
 
 /**

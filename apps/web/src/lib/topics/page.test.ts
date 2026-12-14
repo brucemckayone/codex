@@ -290,4 +290,77 @@ describe('its portals', () => {
       portalsIn([portal('a', { categorySlugs: undefined })], 'ritual').lead
     ).toBeNull();
   });
+
+  // Prototype H's Go deeper is the portal you are in (Codex-4mxee.6).
+  it('the one you are in leads, ahead of the featured one', () => {
+    const { lead } = portalsIn(
+      [portal('a', { featured: true }), portal('b')],
+      'ritual',
+      new Set(['b'])
+    );
+    expect(lead?.pageId).toBe('b');
+  });
+});
+
+// Prototype H's top band: Carry on, the piece under way here (Codex-4mxee.6).
+describe('the top’s Carry on and Go deeper’s "You are in it"', () => {
+  const under = (id: string) =>
+    ({ id, title: id, slug: id, contentType: 'audio', duration: 600 }) as never;
+
+  it('carries on the piece under way in this topic, and names the next', () => {
+    const parts = partsOf({
+      topic: RITUAL,
+      pieces: [piece()],
+      portals: [],
+      people: [],
+      topics: [RITUAL],
+      access: OPEN,
+      underWay: { ok: true, value: [under('u1'), under('u2')] },
+    });
+    expect(parts.next).toMatchObject({
+      how: 'carry',
+      item: { id: 'u1' },
+      also: { id: 'u2' },
+    });
+  });
+
+  it('with nothing under way, or the list unread, the next thing as before', () => {
+    for (const underWay of [
+      { ok: true as const, value: [] },
+      { ok: false as const },
+    ]) {
+      const parts = partsOf({
+        topic: RITUAL,
+        pieces: [piece()],
+        portals: [],
+        people: [],
+        topics: [RITUAL],
+        access: OPEN,
+        underWay,
+      });
+      expect(parts.next?.how).toBe('start');
+    }
+  });
+
+  it('says how far you are in the portal that leads, when you are in it', () => {
+    const parts = partsOf({
+      topic: RITUAL,
+      pieces: [piece()],
+      portals: [portal('a', { featured: true }), portal('b')],
+      people: [],
+      topics: [RITUAL],
+      access: OPEN,
+      yours: {
+        ok: true,
+        value: [
+          { pageId: 'b', completedPractices: 2, totalPractices: 4 } as never,
+        ],
+      },
+    });
+    expect(parts.portals.lead?.pageId).toBe('b');
+    expect(parts.yourLead).toMatchObject({
+      completedPractices: 2,
+      totalPractices: 4,
+    });
+  });
 });

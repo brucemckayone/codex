@@ -14,6 +14,33 @@ vi.mock('$lib/observability', () => ({
 
 const ORG = { id: '11111111-1111-4111-8111-111111111111', slug: 'org' };
 
+/** A library row under way, filed under the given topics. */
+function underWayRow(id: string, categorySlugs: string[]) {
+  return {
+    content: {
+      id,
+      title: id,
+      slug: id,
+      organizationSlug: ORG.slug,
+      thumbnailUrl: null,
+      contentType: 'audio',
+      durationSeconds: 600,
+      categorySlugs,
+    },
+    progress: {
+      positionSeconds: 60,
+      durationSeconds: 600,
+      completed: false,
+      percentComplete: 10,
+      updatedAt: '2026-12-13T08:00:00.000Z',
+      practiceCompletedAt: null,
+      dismissedAt: null,
+    },
+    accessType: 'free',
+    purchase: null,
+  };
+}
+
 function fakeApi() {
   return {
     content: {
@@ -52,6 +79,16 @@ function fakeApi() {
     access: {
       listPublishedJourneys: vi.fn(async () => [
         { pageId: 'j1', categorySlugs: ['ritual'] },
+      ]),
+      getUserLibrary: vi.fn(async (_params: URLSearchParams) => ({
+        items: [
+          underWayRow('here', ['ritual']),
+          underWayRow('elsewhere', ['breath']),
+        ],
+        pagination: { total: 2 },
+      })),
+      listEnrolledJourneys: vi.fn(async () => [
+        { pageId: 'j1', completedPractices: 1, totalPractices: 3 },
       ]),
     },
     org: {
@@ -124,6 +161,32 @@ describe('a topic’s page', () => {
     expect(data.portals).toHaveLength(1);
     expect(data.people[0]).toMatchObject({ id: 'ada', username: 'ada' });
     expect(data.access.ok).toBe(true);
+  });
+
+  // Prototype H's Carry on and "You are in it" (Codex-4mxee.6): two reads,
+  // once each, never per piece or per portal.
+  it('reads what is under way here and the portals you are in, once each', async () => {
+    const api = fakeApi();
+    const data = await load(api, 'ritual');
+    expect(api.access.getUserLibrary).toHaveBeenCalledTimes(1);
+    const [params] = api.access.getUserLibrary.mock.calls[0] as unknown as [
+      URLSearchParams,
+    ];
+    expect(Object.fromEntries(params.entries())).toMatchObject({
+      filter: 'in_progress',
+      organizationId: ORG.id,
+    });
+    expect(
+      data.underWay.ok && data.underWay.value.map((item) => item.id)
+    ).toEqual(['here']);
+    expect(api.access.listEnrolledJourneys).toHaveBeenCalledTimes(1);
+    expect(data.yours).toMatchObject({ ok: true, value: [{ pageId: 'j1' }] });
+
+    api.access.getUserLibrary.mockRejectedValueOnce(new Error('down'));
+    api.access.listEnrolledJourneys.mockRejectedValueOnce(new Error('down'));
+    const failed = await load(api, 'ritual');
+    expect(failed.underWay).toEqual({ ok: false });
+    expect(failed.yours).toEqual({ ok: false });
   });
 
   it('a failed list of its pieces is a failure, not an empty topic; the page still loads', async () => {

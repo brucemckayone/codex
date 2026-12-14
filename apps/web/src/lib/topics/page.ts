@@ -18,7 +18,8 @@ import {
   refine,
   whoOf,
 } from '$lib/kinds/filters';
-import type { JourneyCardView } from '$lib/page-builder';
+import type { EnrolledJourneyCard, JourneyCardView } from '$lib/page-builder';
+import type { ContinueWatchingItem } from '$lib/utils/continue-watching';
 
 /** A topic of more than eight has a New part; in a small one Everything is that. */
 export const SMALL_TOPIC = 8;
@@ -40,8 +41,17 @@ export function mixOf(pieces: readonly Piece[]): Record<PieceType, number> {
   return mix;
 }
 
-/** The masthead's ONE next thing (T1): start here, else what opens it. */
+/**
+ * The masthead's ONE next thing (T1): carry on what is under way here
+ * (prototype H's top band), else start here, else what opens it.
+ */
 export type NextThing =
+  | {
+      how: 'carry';
+      item: ContinueWatchingItem;
+      /** The next piece under way here: "Also under way". */
+      also: ContinueWatchingItem | null;
+    }
   | { how: 'start'; piece: Piece }
   | { how: 'member'; count: number; all: boolean }
   | { how: 'buy'; piece: Piece };
@@ -94,10 +104,16 @@ export type TopicPortal = JourneyCardView & {
  */
 export function portalsIn(
   portals: readonly TopicPortal[],
-  slug: string
+  slug: string,
+  /** The pages of the portals you are in: one of them leads (H's Go deeper). */
+  yours: ReadonlySet<string> = new Set()
 ): { lead: TopicPortal | null; rest: TopicPortal[] } {
   const inIt = portals.filter((portal) => portal.categorySlugs?.includes(slug));
-  const lead = inIt.find((portal) => portal.featured) ?? inIt[0] ?? null;
+  const lead =
+    inIt.find((portal) => yours.has(portal.pageId)) ??
+    inIt.find((portal) => portal.featured) ??
+    inIt[0] ??
+    null;
   return { lead, rest: inIt.filter((portal) => portal !== lead) };
 }
 
@@ -222,6 +238,8 @@ export interface TopicParts {
   order: TopicPart[];
   next: NextThing | null;
   portals: { lead: TopicPortal | null; rest: TopicPortal[] };
+  /** The leading portal as you are in it ("You are in it: 2 of 4"), or null. */
+  yourLead: EnrolledJourneyCard | null;
   picked: Piece[];
   fresh: Piece[];
   makers: Maker[];
@@ -236,6 +254,10 @@ export function partsOf(input: {
   people: Parameters<typeof makersOf>[1];
   topics: readonly TopicItem[];
   access: ForYouRead<ForYouAccess>;
+  /** This person's pieces under way in this topic, newest played first. */
+  underWay?: ForYouRead<readonly ContinueWatchingItem[]>;
+  /** The portals this person is in. */
+  yours?: ForYouRead<readonly EnrolledJourneyCard[]>;
 }): TopicParts {
   const { pieces } = input;
   const shown = new Set<string>();
@@ -244,9 +266,25 @@ export function partsOf(input: {
     for (const piece of out) shown.add(piece.id);
     return out;
   };
-  const next = nextThing(pieces, input.access);
-  if (next && next.how !== 'member') shown.add(next.piece.id);
-  const portals = portalsIn(input.portals, input.topic.slug);
+  const under = input.underWay?.ok ? input.underWay.value : [];
+  const next: NextThing | null =
+    under.length > 0
+      ? { how: 'carry', item: under[0], also: under[1] ?? null }
+      : nextThing(pieces, input.access);
+  if (next?.how === 'carry') {
+    shown.add(next.item.id);
+    if (next.also) shown.add(next.also.id);
+  } else if (next && next.how !== 'member') {
+    shown.add(next.piece.id);
+  }
+  const yours = input.yours?.ok ? input.yours.value : [];
+  const portals = portalsIn(
+    input.portals,
+    input.topic.slug,
+    new Set(yours.map((card) => card.pageId))
+  );
+  const yourLead =
+    yours.find((card) => card.pageId === portals.lead?.pageId) ?? null;
   const picked = fresh(pieces.filter((piece) => piece.featured));
   // Newest first: the list is read newest first.
   const fresher = pieces.length > SMALL_TOPIC ? fresh(pieces, NEW_IN) : [];
@@ -261,7 +299,16 @@ export function partsOf(input: {
   if (makers.length > 0) order.push('makers');
   order.push('all');
   if (others.length > 0) order.push('others');
-  return { order, next, portals, picked, fresh: fresher, makers, others };
+  return {
+    order,
+    next,
+    portals,
+    yourLead,
+    picked,
+    fresh: fresher,
+    makers,
+    others,
+  };
 }
 
 /** Everything's facets from the address (anything else reads as off). */
