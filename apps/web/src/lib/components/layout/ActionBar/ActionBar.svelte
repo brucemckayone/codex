@@ -38,6 +38,8 @@
   import { getOrgInsideNav, isPlaceCurrent } from '$lib/config/navigation';
   import * as m from '$paraglide/messages';
   import { barTools, jumpTo } from './bar-tools.svelte';
+  import NowPlaying from '$lib/components/player/NowPlaying.svelte';
+  import { player } from '$lib/components/player/global-player.svelte';
   import {
     barShowsKinds,
     currentKind,
@@ -53,7 +55,11 @@
   const { onSearchClick }: Props = $props();
 
   claimBarBanner();
-  const banner = $derived(barShowsBanner() ? currentDockBanner() : null);
+  /* NOW PLAYING (Codex-4mxee.8.2; prototype H, kit/side.js `nowHtml`): the
+     small player, docked at the foot, joins the bar after the page's tools,
+     as the phone's joins the dock. It outranks the page's banner. */
+  const docked = $derived(player.docked && !player.frame.narrow);
+  const banner = $derived(docked ? null : barShowsBanner() ? currentDockBanner() : null);
 
   const kinds = $derived(barShowsKinds(page.url.pathname));
   const tools = $derived(barTools());
@@ -85,7 +91,7 @@
   data-ready={ready ? '' : undefined}
   data-pane={tools?.pane ? '' : undefined}
 >
-  {#if kinds || banner || tools}
+  {#if kinds || banner || tools || docked}
     <div
       class="action-bar__in frame-glass"
       role="group"
@@ -167,8 +173,11 @@
           </button>
         {/each}
       {/each}
-      {#if (kinds || tools) && banner}
+      {#if (kinds || tools) && (banner || docked)}
         <span class="action-bar__sep" aria-hidden="true"></span>
+      {/if}
+      {#if docked}
+        <NowPlaying variant="bar" narrow={false} />
       {/if}
       <!-- An each of one, never {#if banner}: see DockBannerHost. -->
       {#each banner ? [banner] : [] as shown (shown.id)}
