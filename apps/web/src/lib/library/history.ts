@@ -10,11 +10,12 @@
  * again after a clear is "last played" after it, so it shows again too: the
  * app keeps no record of a second finish apart from a second look.
  */
-import type { UserLibraryItem } from '@codex/access';
+import type { UserLibraryResponse } from '@codex/access';
 
-type HistoryItem = Pick<UserLibraryItem, 'progress'> & {
-  historyClearedAt?: string | null;
-};
+type HistoryItem = Pick<
+  UserLibraryResponse['items'][number],
+  'progress' | 'historyClearedAt'
+>;
 
 /** When the piece was finished (ISO), or null: the clear aside. */
 function finishedAt(item: HistoryItem): string | null {
