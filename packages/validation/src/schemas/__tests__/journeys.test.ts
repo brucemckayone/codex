@@ -541,6 +541,37 @@ describe('saveJourneyPageBodySchema with structural sections', () => {
     });
   });
 
+  describe("the page's lettered cover (Codex-4mxee.10.2)", () => {
+    it('a builder save keeps it on the page design', () => {
+      const parsed = saveJourneyPageBodySchema.parse({
+        ...BODY,
+        design: { style: 'bold', world: 'night', lettered: true },
+      });
+      expect(parsed.design).toEqual({
+        style: 'bold',
+        world: 'night',
+        lettered: true,
+      });
+    });
+
+    it('refuses anything but a boolean, so it is never stored', () => {
+      expect(
+        saveJourneyPageBodySchema.safeParse({
+          ...BODY,
+          design: { style: 'bold', lettered: 'yes' },
+        }).success
+      ).toBe(false);
+    });
+
+    it('a section never carries one: it is dropped, the section kept', () => {
+      const parsed = saveJourneyPageBodySchema.parse({
+        ...BODY,
+        sections: [{ ...SECTION, design: { scheme: 'base', lettered: true } }],
+      });
+      expect(parsed.sections[0]?.design).toEqual({ scheme: 'base' });
+    });
+  });
+
   it('does not fail the whole page save over one unknown v2 value', () => {
     const parsed = saveJourneyPageBodySchema.parse({
       ...BODY,

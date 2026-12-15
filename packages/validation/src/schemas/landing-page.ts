@@ -256,6 +256,18 @@ export const pageWorldSchema = z
   .optional();
 
 /**
+ * Whether a portal's cover carries its own lettering (Codex-4mxee.10.2;
+ * prototype H `lettered`). Page-only, beside `world`: the sales page's first
+ * screen shows such a cover whole rather than filling the screen with it, and
+ * a portal's title stands below it in the brand's colour. REJECTS anything but
+ * a boolean, as `world` refuses an unknown value: a stored string would read
+ * as a different page than the one saved. Absent passes and reads as false.
+ */
+export const pageLetteredSchema = z
+  .boolean({ error: 'Whether the cover is lettered must be yes or no.' })
+  .optional();
+
+/**
  * A PAGE's v2 look (`landing_pages.design`, contract §2/§3). See note above.
  *
  * `style` REJECTS an unrecognised value instead of degrading — same
@@ -274,5 +286,6 @@ export const pageDesignSchema = z.object({
   dials: pageDialsSchema,
   facets: pageFacetsSchema,
   world: pageWorldSchema,
+  lettered: pageLetteredSchema,
 });
 export type PageDesignBody = z.infer<typeof pageDesignSchema>;

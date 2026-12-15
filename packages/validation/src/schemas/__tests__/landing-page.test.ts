@@ -193,3 +193,27 @@ describe("a portal page's world (Codex-4mxee.10.1)", () => {
       expect(isPortalWorldId(value)).toBe(false);
   });
 });
+
+describe("a portal page's lettered cover (Codex-4mxee.10.2)", () => {
+  it('keeps whether the cover carries its own lettering', () => {
+    expect(pageDesignSchema.parse({ style: 'bold', lettered: true })).toEqual({
+      style: 'bold',
+      lettered: true,
+    });
+    expect(pageDesignSchema.parse({ style: 'bold', lettered: false })).toEqual({
+      style: 'bold',
+      lettered: false,
+    });
+  });
+
+  it('absent stays absent (the cover is not lettered)', () => {
+    expect(pageDesignSchema.parse({ style: 'bold' })).toEqual({
+      style: 'bold',
+    });
+  });
+
+  it('refuses anything but a boolean rather than storing it', () => {
+    for (const lettered of ['true', 1, null, {}])
+      expect(pageDesignSchema.safeParse({ lettered }).success).toBe(false);
+  });
+});

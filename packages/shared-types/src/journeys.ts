@@ -182,6 +182,12 @@ export interface SectionDesign {
    * a save strips it from a section (`journeyPageDesignSchema`).
    */
   world?: PortalWorldId;
+  /**
+   * Whether the portal's cover carries its own lettering (Codex-4mxee.10.2;
+   * prototype H `lettered`); unset is false. Page-only, as `world` is: a save
+   * strips it from a section (`journeyPageDesignSchema`).
+   */
+  lettered?: boolean;
 }
 
 /** A portal's world. Mirrors `PORTAL_WORLD_IDS` in `@codex/validation` and `kit/model/ids.ts`. */
@@ -714,6 +720,13 @@ export interface CourseCardSummary {
    * every viewer. OPTIONAL-additive: an older worker omits it.
    */
   world?: PortalWorldId | null;
+  /**
+   * Whether its cover carries its own lettering
+   * (`landing_pages.design.lettered`, Codex-4mxee.10.2): its title then stands
+   * below the picture in the brand's colour, and the picture fades less far.
+   * False when unset or there is no published page. OPTIONAL-additive.
+   */
+  lettered?: boolean;
 }
 
 /**
@@ -957,6 +970,14 @@ export interface JourneyStageView {
   about?: string | null;
   /** As {@link JourneyStage.imageUrl}. OPTIONAL-additive. */
   imageUrl?: string | null;
+  /**
+   * The stage's clip (Codex-4mxee.10.2; prototype H P4): the PUBLIC 30 s
+   * preview playlist of its media item, never the full stream, when that item
+   * is a video whose preview has transcoded; else null. The sales page plays
+   * it muted and looped while its chapter is on screen, `imageUrl` its poster.
+   * OPTIONAL-additive.
+   */
+  clipUrl?: string | null;
   sortOrder: number;
   practices: JourneyPracticeView[];
 }
@@ -1246,6 +1267,13 @@ export interface JourneyCardView {
    * which reads as Mist. The same for every viewer. OPTIONAL-additive.
    */
   world?: PortalWorldId | null;
+  /**
+   * Whether its cover carries its own lettering
+   * (`landing_pages.design.lettered`, Codex-4mxee.10.2): its title then stands
+   * below the picture in the brand's colour, and the picture fades less far.
+   * False when unset or there is no published page. OPTIONAL-additive.
+   */
+  lettered?: boolean;
 }
 
 /**
