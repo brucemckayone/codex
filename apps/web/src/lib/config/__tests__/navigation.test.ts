@@ -52,9 +52,12 @@ describe('getOrgInsideNav', () => {
     expect(isPlaceCurrent(forYou, '/')).toBe(true);
     expect(isPlaceCurrent(forYou, '/explore')).toBe(false);
     expect(isPlaceCurrent(browse, '/explore')).toBe(true);
-    // Portals points into Explore but is not current there: Browse is.
+    // Portals is its own page (4mxee.10.4), and current on a portal's pages.
+    expect(portals.href).toBe('/portals');
+    expect(isPlaceCurrent(portals, '/portals')).toBe(true);
     expect(isPlaceCurrent(portals, '/explore')).toBe(false);
     expect(isPlaceCurrent(portals, '/journeys/descent')).toBe(true);
+    expect(isPlaceCurrent(browse, '/portals')).toBe(false);
     expect(isPlaceCurrent(library, '/library')).toBe(true);
     expect(isPlaceCurrent(library, '/libraryish')).toBe(false);
   });

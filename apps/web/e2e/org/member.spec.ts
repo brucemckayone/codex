@@ -2238,7 +2238,7 @@ test.describe('The portals’ world (Codex-4mxee.10.3)', () => {
     baseURL,
   }) => {
     await loginAsSeedViewer(page, { navigateTo: null });
-    await page.goto(orgUrl(baseURL ?? '', BONES, '/explore#portals'));
+    await page.goto(orgUrl(baseURL ?? '', BONES, '/portals'));
     const cards = page.locator('.sc[data-kind="portal"]');
     await expect(cards.first()).toBeVisible();
     for (const card of await cards.all()) {
@@ -2257,6 +2257,26 @@ test.describe('The portals’ world (Codex-4mxee.10.3)', () => {
         }).length
     );
     expect(contexts).toBeLessThanOrEqual(1);
+  });
+
+  test('Portals is its own page: the sidebar goes there, marked current, and a visitor is sent home', async ({
+    page,
+    baseURL,
+  }) => {
+    await loginAsSeedViewer(page, { navigateTo: null });
+    await page.goto(orgUrl(baseURL ?? '', BONES, '/'));
+    await page.locator('nav a[href="/portals"]').first().click();
+    await expect(page).toHaveURL(/\/portals$/);
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Portals' })
+    ).toBeVisible();
+    await expect(
+      page.locator('nav a[href="/portals"][aria-current="page"]').first()
+    ).toBeVisible();
+
+    await page.context().clearCookies();
+    await page.goto(orgUrl(baseURL ?? '', BONES, '/portals'));
+    await expect(page).not.toHaveURL(/\/portals$/);
   });
 
   test('Your portal is dark on its world, whatever the page’s theme', async ({

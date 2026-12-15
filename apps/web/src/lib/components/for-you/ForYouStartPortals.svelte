@@ -5,7 +5,7 @@
   H, kit/app.js `feed`, "Show the thing you sell"): ONE row of the org's
   published portals that are neither yours (Your portal shows those) nor
   already picked, six at most, each its way inside. "See all N" when not every
-  portal is in sight; it goes to Explore's portals.
+  portal is in sight; it goes to the Portals page (Codex-4mxee.10.4).
 
   Gone when there is none to start.
 -->
@@ -43,10 +43,10 @@
   const shown = $derived(portals.slice(0, ROW_MAX));
   const link = $derived(
     total === null
-      ? { href: '/explore#portals', label: m.for_you_see_all_plain() }
+      ? { href: '/portals', label: m.for_you_see_all_plain() }
       : total > shown.length
         ? {
-            href: '/explore#portals',
+            href: '/portals',
             label: m.for_you_see_all({ count: String(total) }),
           }
         : null

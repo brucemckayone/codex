@@ -34,7 +34,7 @@
     currentDockBanner,
     DockBanner,
   } from '$lib/components/layout/DockBanner';
-  import { LayoutGridIcon, SearchIcon, SlidersIcon } from '$lib/components/ui/Icon';
+  import { LayoutGridIcon, PlayIcon, SearchIcon, SlidersIcon } from '$lib/components/ui/Icon';
   import { getOrgInsideNav, isPlaceCurrent } from '$lib/config/navigation';
   import * as m from '$paraglide/messages';
   import { barTools, jumpTo } from './bar-tools.svelte';
@@ -168,6 +168,15 @@
             {/each}
           </span>
         {/if}
+        {#each own.go ? [own.go] : [] as go (go.href)}
+          {#if own.jumps.length > 0 || own.actions?.length}
+            <span class="action-bar__sep" aria-hidden="true"></span>
+          {/if}
+          <a class="action-bar__kind action-bar__tool action-bar__go" href={go.href}>
+            <PlayIcon size={16} />
+            <span class="action-bar__tool-words">{go.label}</span>
+          </a>
+        {/each}
         {#each own.more ? [own.more] : [] as more (more.target)}
           <span class="action-bar__sep" aria-hidden="true"></span>
           <button

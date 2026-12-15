@@ -63,6 +63,12 @@ export interface BarTools {
   /** Topic and Filters, below 1280 (where the side panel is not). */
   actions?: BarAction[];
   /**
+   * One tap to a page of its own, after a rule: Portals' "Next: <practice>",
+   * the next practice of the portal you are walking (prototype H, kit/side.js
+   * `toolsHtml`, `sd-go`). A link, with a play mark.
+   */
+  go?: { label: string; href: string } | null;
+  /**
    * The page has a side panel at the window's right edge from 1280: the bar
    * centres on what is left of the page beside it.
    */
@@ -73,11 +79,17 @@ export interface BarTools {
 
 let claimed = $state<{ owner: symbol; tools: BarTools } | null>(null);
 
-/** The page's tools, while it is mounted. `get` is read in an effect. */
-export function claimBarTools(get: () => BarTools): void {
+/**
+ * The page's tools, while it is mounted. `get` is read in an effect; null
+ * gives the bar back (the Portals page with no next practice: H's bar then
+ * holds only what plays and Search).
+ */
+export function claimBarTools(get: () => BarTools | null): void {
   const owner = Symbol('bar-tools');
   $effect(() => {
-    claimed = { owner, tools: get() };
+    const tools = get();
+    if (tools) claimed = { owner, tools };
+    else if (claimed?.owner === owner) claimed = null;
   });
   $effect(() => () => {
     if (claimed?.owner === owner) claimed = null;

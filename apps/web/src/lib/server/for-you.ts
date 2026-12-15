@@ -98,7 +98,7 @@ const TEAM_ROLES: ReadonlySet<string> = new Set(['owner', 'admin', 'creator']);
 const start = <T>(send: () => Promise<T>) => Promise.resolve().then(send);
 
 /** Settle a streamed read where it is made: `{ ok }`, never a rejection. */
-function settle<T>(
+export function settle<T>(
   part: string,
   orgId: string,
   read: () => Promise<T>
@@ -272,7 +272,7 @@ async function readPath(
  * Your portal: the portals this person is in here, each with its path
  * (prototype H's path card: stages, how far in each, the next practice).
  */
-async function readYourPortals(
+export async function readYourPortals(
   api: Api,
   orgId: string
 ): Promise<ForYouPortal[]> {
