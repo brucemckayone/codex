@@ -25,13 +25,16 @@
  *   - finish(): the app's post chain, lightly (shader-preset-pipeline §4.4):
  *     no light above 0.75 over a dark ground, the hold, the floor, and a
  *     little grain.
- *   - floorLight(): the darkest stage keeps a little light (owner, part 10
- *     round 3, "Keep a little light"). Over a dark ground the blacks are
- *     lifted toward the world's own colour, screen-wise, so what was black is
- *     a dark tint of the world and its shapes above that stay: a lift of
- *     FLOOR (0.1, sRGB luma) times the depth, nothing at the surface. Your
- *     portal at its darkest (Bone Deep in Depths, stage II of 3) went from
- *     luma 0-24, mean 5,7,4, to luma 16-47, mean 15,37,20.
+ *   - The darkest stage keeps its world in sight (owner, part 10 rounds 3
+ *     and 4, "Keep a little light"). Depth darkens each world by only DEEP
+ *     (0.5) of itself, so it still shapes the world (a narrower shaft, fewer
+ *     lights) without putting it out; then floorLight() lifts the blacks over
+ *     a dark ground toward the world's own colour, screen-wise, by FLOOR (0.1,
+ *     sRGB luma) times the depth. Your portal at its darkest (Bone Deep in
+ *     Depths, stage II of 3, depth 1), 1440: mean 5,7,4 (luma 0-24) with
+ *     neither; 15,37,20 (16-47) with the floor; 40,66,43 (48-72, mean luma
+ *     59) with both, against H's The Descent at its own stage, 68,44,75
+ *     (24-100, mean luma 51).
  *
  * Uniforms beyond the page's (each 0, unset, where it is not used):
  *   - u_dim   how far the world is faded toward its ground: a card's or Your
@@ -59,6 +62,7 @@ float hash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y); }
 const mat2 R = mat2(0.8, 0.6, -0.6, 0.8);
+const float DEEP = 0.5;
 float fbm(vec2 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { v += a * noise(p); p = R * p * 2.02 + vec2(1.7, 9.2); a *= 0.5; } return v; }
 float lumOf(vec3 c) { return dot(pow(max(c, 0.0), vec3(2.2)), vec3(0.2126, 0.7152, 0.0722)); }
 bool lightGround() { return lumOf(u_bg) > 0.4; }
@@ -90,7 +94,7 @@ vec3 hold(vec3 c, float q) {
 }
 vec3 story(vec3 col) {
   vec2 uv = gl_FragCoord.xy / u_res;
-  col *= mix(1.0, 0.42, u_depth);
+  col *= mix(1.0, 0.42, u_depth * DEEP);
   return mix(col, mix(u_c3, u_c1, 0.2), u_dawn * smoothstep(0.95, 0.0, uv.y) * 0.7);
 }
 const float FLOOR = 0.1;
@@ -135,12 +139,12 @@ void main() {
   float w = mix(0.95, 0.16, d);
   float x = uv.x - 0.5 - 0.12 * sin(t * 1.7 + u_travel * 0.6);
   float shaft = exp(-x * x / (w * w)) * smoothstep(-0.1, 1.0, uv.y);
-  float above = mix(1.0, 0.22, d) * (0.3 + 0.7 * smoothstep(0.0, 1.0, uv.y));
+  float above = mix(1.0, 0.22, d * DEEP) * (0.3 + 0.7 * smoothstep(0.0, 1.0, uv.y));
   vec3 col = u_bg;
   col = mix(col, u_c1, smoothstep(0.3, 0.95, f) * above);
   col = mix(col, u_c2, smoothstep(0.5, 1.0, length(q)) * 0.55 * above);
   col += u_c3 * shaft * 0.3 * (1.0 - 0.5 * d);
-  col *= mix(1.0, 0.4, d);
+  col *= mix(1.0, 0.4, d * DEEP);
   float rise = smoothstep(0.9, 0.0, uv.y) * (0.55 + 0.45 * f);
   col = mix(col, mix(u_c3, u_c1, 0.2), u_dawn * rise * 0.8);
   o = vec4(finish(grade(col)), 1.0);
@@ -167,7 +171,7 @@ void main() {
   vec3 deep = mix(u_bg, u_c2 * 0.55, 0.55);
   vec3 col = mix(u_bg, deep, smoothstep(-0.2, 1.1, uv.y));
   col = mix(col, u_c1, k * mix(0.8, 0.16, d));
-  float dim = mix(1.0, 0.5, d);
+  float dim = mix(1.0, 0.5, d * DEEP);
   col *= dim;
   col = mix(col, u_c3, u_dawn * 0.35 * smoothstep(0.2, 1.0, uv.y) * (0.5 + 0.5 * k));
   col = grade(col);
@@ -206,7 +210,7 @@ void main() {
     float warm = clamp(smoothstep(-0.15, 0.45, uv.y) + (fbm(p * 0.8 + vec2(9.2, 1.3) + u_drift * 0.6) - 0.5) * 0.9, 0.0, 1.0);
     col = mix(col, mix(u_c2, u_c3, warm) * (0.7 + 0.35 * warm), bank);
   }
-  float dim = mix(1.0, 0.55, d);
+  float dim = mix(1.0, 0.55, d * DEEP);
   col *= dim;
   col = mix(col, u_c3, u_dawn * 0.4 * smoothstep(0.7, 0.0, uv.y));
   col = grade(col);
