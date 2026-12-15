@@ -18,6 +18,7 @@
   import { flushSync } from 'svelte';
   import HeroLoopVideo from '$lib/components/ui/HeroLoopVideo/HeroLoopVideo.svelte';
   import IntroVideoModal from '$lib/components/ui/IntroVideoModal/IntroVideoModal.svelte';
+  import { COPY } from '$lib/page-builder/kit/model/copy';
   import { filmPlays } from '$lib/page-builder/kit/model/films';
   import type { FullFilm } from '$lib/page-builder/kit/page-context';
   import { FILM_COPY, filmPressLabel } from '$lib/page-builder/kit/primitives/film-copy';
@@ -436,9 +437,10 @@
             >
           </article>
         {:else}
-          <article class="pp-way">
-            <p class="pp-way__price">Free</p>
-            <a class="spp-btn" data-v="primary" data-size="lg" href={checkout(null)}>Join free to begin</a>
+          <!-- Nothing is open: no way in, and no link to a checkout that would say so (H draws "Free" here; the app has no free portal). -->
+          <article class="pp-way" data-way="closed">
+            <p class="pp-over">{COPY.cta.unavailableTitle}</p>
+            <p class="pp-unread">{COPY.cta.unavailableBody}</p>
           </article>
         {/each}
       </div>

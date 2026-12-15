@@ -18,6 +18,7 @@
  * the rest) are not chapters.
  */
 import type {
+  CourseAccessPath,
   CourseOffer,
   JourneyCourseView,
   JourneyPracticeView,
@@ -278,16 +279,22 @@ export type WayKind = 'tier' | 'subscription' | 'purchase';
  * What the quiet button leads with (H `leadOf`; the owner: "don't start with
  * the highest price; it should be the sub price /mo"): the lowest monthly
  * price where a membership or a plan opens it, the one-off second; the one-off
- * where only buying opens it; free where nothing is asked.
+ * where only buying opens it. Where nothing is open there is no lead: H's
+ * sample has free portals, the app has none, and a course with no way in is
+ * not open for enrolment (the checkout says so). Nothing on the page may send
+ * a visitor to that dead end, so the quiet button is not drawn.
  */
 export interface Lead {
-  kind: WayKind | 'free';
+  kind: WayKind;
   label: string;
   second: string | null;
 }
-export function leadOf(offer: CourseOffer): Lead {
+/** Open only when the offer read lists it (`offer.paths`, the authoritative list). */
+const isOpen = (offer: CourseOffer, path: CourseAccessPath): boolean =>
+  offer.paths.includes(path);
+export function leadOf(offer: CourseOffer): Lead | null {
   const monthly = [
-    ...(offer.subscription
+    ...(offer.subscription && isOpen(offer, 'subscription')
       ? [
           {
             kind: 'subscription' as const,
@@ -296,13 +303,15 @@ export function leadOf(offer: CourseOffer): Lead {
           },
         ]
       : []),
-    ...offer.tiers.map((tier) => ({
+    ...(isOpen(offer, 'tier') ? offer.tiers : []).map((tier) => ({
       kind: 'tier' as const,
       cents: tier.priceMonthly,
       from: true,
     })),
   ].sort((a, b) => a.cents - b.cents);
-  const own = offer.purchase?.priceCents ?? null;
+  const own = isOpen(offer, 'purchase')
+    ? (offer.purchase?.priceCents ?? null)
+    : null;
   const first = monthly[0];
   if (first) {
     const from = first.from ? 'from ' : '';
@@ -318,7 +327,7 @@ export function leadOf(offer: CourseOffer): Lead {
       label: `Begin for ${formatCleanPrice(own)}`,
       second: 'Once, and yours to keep',
     };
-  return { kind: 'free', label: 'Begin, free', second: 'Free once you join' };
+  return null;
 }
 
 export interface Way {
@@ -333,10 +342,12 @@ export interface Way {
 }
 
 /** The ways in, the lead first, as the quiet button said it (H `chPrice`). */
-export function waysOf(offer: CourseOffer, lead: Lead, orgName: string): Way[] {
-  const tier = offer.tiers[0];
-  const sub = offer.subscription;
-  const own = offer.purchase;
+/** The ways in, the lead's first; empty when no path is open. */
+export function waysOf(offer: CourseOffer, orgName: string): Way[] {
+  const lead = leadOf(offer);
+  const tier = isOpen(offer, 'tier') ? offer.tiers[0] : undefined;
+  const sub = isOpen(offer, 'subscription') ? offer.subscription : null;
+  const own = isOpen(offer, 'purchase') ? offer.purchase : null;
   const tierWay: Way | null = tier
     ? {
         kind: 'tier',
@@ -381,9 +392,9 @@ export function waysOf(offer: CourseOffer, lead: Lead, orgName: string): Way[] {
       }
     : null;
   const order =
-    lead.kind === 'tier'
+    lead?.kind === 'tier'
       ? [tierWay, subWay, ownWay]
-      : lead.kind === 'subscription'
+      : lead?.kind === 'subscription'
         ? [subWay, tierWay, ownWay]
         : [ownWay, tierWay, subWay];
   return order.filter((way): way is Way => way !== null);
@@ -822,7 +833,9 @@ export function salesPageOf(input: SalesInput): SalesPage {
       `${path.minAll ? `About ${hours(path.minAll)}, at` : 'At'} your own pace. Your place is kept.`,
       ...(guide ? [`Guided by ${guide.guide}`] : []),
     ],
-    ways: input.offer && lead ? waysOf(input.offer, lead, input.orgName) : null,
+    // null: the offer could not be read (the checkout stays reachable); []:
+    // read, and nothing is open.
+    ways: input.offer ? waysOf(input.offer, input.orgName) : null,
   };
 
   return { chapters: [film, ...mid, price], lead };

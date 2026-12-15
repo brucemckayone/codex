@@ -354,17 +354,22 @@ describe('the offer', () => {
       label: 'Begin, from £8 a month',
       second: 'or £898 to own',
     });
-    expect(leadOf(offer({ purchase: { priceCents: 24000 } }))).toEqual({
+    expect(
+      leadOf(offer({ paths: ['purchase'], purchase: { priceCents: 24000 } }))
+    ).toEqual({
       kind: 'purchase',
       label: 'Begin for £240',
       second: 'Once, and yours to keep',
     });
-    expect(leadOf(offer()).kind).toBe('free');
   });
 
   it('lists the ways in the lead first, each with its checkout path', () => {
-    const o = offer({ purchase: { priceCents: 6900 }, tiers: [tier] });
-    const ways = waysOf(o, leadOf(o), 'Of Blood & Bones');
+    const o = offer({
+      paths: ['purchase', 'tier'],
+      purchase: { priceCents: 6900 },
+      tiers: [tier],
+    });
+    const ways = waysOf(o, 'Of Blood & Bones');
     expect(ways.map((w) => [w.pathId, w.button])).toEqual([
       ['tier:t1', 'Become a member'],
       ['purchase', 'Buy for £69'],
@@ -373,6 +378,37 @@ describe('the offer', () => {
       'This portal, and everything else Of Blood & Bones makes',
       'Save 20% with a year. Cancel any time.',
     ]);
+  });
+
+  // The app has no free portal (H's sample does): a course with no way in is
+  // not open for enrolment, and the checkout says so. Nothing on the page may
+  // send a visitor there (sell-page-purchase.spec.ts, round 1's fix).
+  it('offers no way in, and no lead, when no path is open', () => {
+    expect(leadOf(offer())).toBeNull();
+    const closed = salesPageOf(input([section('hero')], { offer: offer() }));
+    expect(closed.lead).toBeNull();
+    const price = closed.chapters.at(-1);
+    expect(price?.kind === 'price' && price.ways).toEqual([]);
+  });
+
+  it('counts only the paths the offer read says are open', () => {
+    // A price is set, but the course is not taking it (`offer.paths`, the
+    // authoritative list): not a way in.
+    const priced = offer({
+      paths: ['tier'],
+      purchase: { priceCents: 4900 },
+      subscription: { planId: 'p', priceMonthly: 900, priceAnnual: 9000 },
+      tiers: [tier],
+    });
+    expect(waysOf(priced, 'Of Blood & Bones').map((w) => w.pathId)).toEqual([
+      'tier:t1',
+    ]);
+    expect(leadOf(priced)).toEqual({
+      kind: 'tier',
+      label: 'Begin, from £8 a month',
+      second: null,
+    });
+    expect(leadOf(offer({ purchase: { priceCents: 4900 } }))).toBeNull();
   });
 
   it('shows no price when the offer could not be read', () => {
