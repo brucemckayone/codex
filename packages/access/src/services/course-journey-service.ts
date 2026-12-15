@@ -458,7 +458,9 @@ export class CourseJourneyService extends BaseService {
    *
    * Each course also carries its cover and where the piece sits in it
    * (Codex-4mxee.9, the piece page's portal rows), from
-   * {@link loadContentPlaces}. Still nothing per viewer.
+   * {@link loadContentPlaces}, and what it takes as the portal card says it
+   * (its price and the tiers that include it, {@link loadPortalTierIds}).
+   * Still nothing per viewer: whether it is open to you is the page's call.
    */
   async getContentCourses(
     contentId: string,
@@ -472,7 +474,9 @@ export class CourseJourneyService extends BaseService {
           slug: courses.slug,
           title: courses.title,
           organizationSlug: organizations.slug,
+          organizationId: courses.organizationId,
           coverImageKey: courses.coverImageKey,
+          priceCents: courses.priceCents,
         })
         .from(stagePractices)
         .innerJoin(courseStages, eq(courseStages.id, stagePractices.stageId))
@@ -496,7 +500,21 @@ export class CourseJourneyService extends BaseService {
       }
       if (byId.size === 0) return { courses: [] };
 
-      const places = await this.loadContentPlaces([...byId.keys()], contentId);
+      // A piece's courses share its org (the space guard practices are added
+      // under), but the grant loader is per org, so group rather than assume.
+      const idsByOrg = new Map<string, string[]>();
+      for (const row of byId.values()) {
+        const ids = idsByOrg.get(row.organizationId);
+        if (ids) ids.push(row.id);
+        else idsByOrg.set(row.organizationId, [row.id]);
+      }
+      const [places, ...grants] = await Promise.all([
+        this.loadContentPlaces([...byId.keys()], contentId),
+        ...[...idsByOrg].map(([orgId, ids]) =>
+          loadPortalTierIds(this.db, orgId, ids)
+        ),
+      ]);
+      const tierIds = new Map(grants.flatMap((grant) => [...grant]));
       return {
         courses: [...byId.values()].map((row) => {
           const place = places.get(row.id);
@@ -512,6 +530,8 @@ export class CourseJourneyService extends BaseService {
             stage: place?.stage ?? null,
             position: place?.position ?? null,
             total: place?.total ?? 0,
+            priceCents: row.priceCents,
+            includedInTierIds: tierIds.get(row.id) ?? [],
           };
         }),
       };

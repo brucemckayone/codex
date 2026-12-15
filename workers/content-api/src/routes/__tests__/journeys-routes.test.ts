@@ -135,6 +135,8 @@ const CONTENT_COURSES = {
       stage: { number: 2, name: 'Stay' },
       position: 5,
       total: 26,
+      priceCents: 12000,
+      includedInTierIds: [],
     },
   ],
 };

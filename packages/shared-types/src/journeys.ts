@@ -629,6 +629,17 @@ export interface ContentCourseLink extends JourneyCourseSummary {
   position: number | null;
   /** How many published practices the course's live stages hold. */
   total: number;
+  /**
+   * One-off purchase price in GBP pence (`courses.priceCents`), as the
+   * portal card and the sales page show it; null when it is not sold alone.
+   */
+  priceCents: number | null;
+  /**
+   * The membership tiers that include the course (`course_tier_access`), by
+   * tier `sortOrder`, as {@link JourneyCardView.includedInTierIds}: what it
+   * takes, never whether it is open to you. A deleted tier is left out.
+   */
+  includedInTierIds: string[];
 }
 
 /**

@@ -14,11 +14,14 @@ import {
   content,
   courseStages,
   courses,
+  courseTierAccess,
   organizations,
   stagePractices,
+  subscriptionTiers,
 } from '@codex/database/schema';
 import {
   createTestContentInput,
+  createTestTierInput,
   createUniqueSlug,
   type Database,
   seedTestUsers,
@@ -146,8 +149,43 @@ describe('CourseJourneyService.getContentCourses (Codex-2pryk.3.10)', () => {
         stage: { number: 1, name: 'Stage 0' },
         position: 1,
         total: 1,
+        // Not sold alone, and no tier includes it.
+        priceCents: null,
+        includedInTierIds: [],
       },
     ]);
+  });
+
+  it('says what the course takes: its price and the live tiers that include it', async () => {
+    const course = await createCourse(db, orgId, creatorId);
+    await db
+      .update(courses)
+      .set({ priceCents: 12000 })
+      .where(eq(courses.id, course.id));
+    const [tier] = await db
+      .insert(subscriptionTiers)
+      .values(createTestTierInput(orgId, { sortOrder: 1 }))
+      .returning({ id: subscriptionTiers.id });
+    const [gone] = await db
+      .insert(subscriptionTiers)
+      .values(
+        createTestTierInput(orgId, { sortOrder: 2, deletedAt: new Date() })
+      )
+      .returning({ id: subscriptionTiers.id });
+    if (!tier || !gone) throw new Error('failed to create tiers');
+    await db.insert(courseTierAccess).values([
+      { courseId: course.id, tierId: tier.id, organizationId: orgId },
+      { courseId: course.id, tierId: gone.id, organizationId: orgId },
+    ]);
+    const stage = await createStage(db, course.id, 0);
+    const contentId = await createContent(db, creatorId, orgId);
+    await joinPractice(db, stage, contentId);
+
+    const [link] = (await svc().getContentCourses(contentId)).courses;
+
+    expect(link?.priceCents).toBe(12000);
+    // The deleted tier is left out, as the portal card leaves it out.
+    expect(link?.includedInTierIds).toEqual([tier.id]);
   });
 
   it('returns an empty list for content that belongs to no course', async () => {

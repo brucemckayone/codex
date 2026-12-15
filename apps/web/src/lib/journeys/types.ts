@@ -61,6 +61,10 @@ export interface ContentCourseLink extends JourneyCourseSummary {
   stage: { number: number; name: string } | null;
   position: number | null;
   total: number;
+  /** One-off price in pence, as the portal card shows it; null when not sold alone. */
+  priceCents: number | null;
+  /** The tiers that include the course; what it takes, never whether it is open to you. */
+  includedInTierIds: string[];
 }
 
 /**
