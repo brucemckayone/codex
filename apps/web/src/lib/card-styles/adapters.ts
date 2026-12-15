@@ -80,6 +80,12 @@ export interface ContentCardInput {
    * "Free for followers", "Included with membership"; prototype H's card).
    */
   accessLine?: string | null;
+  /**
+   * What opens it, with `accessLine` (prototype H's `d.access`): the card's
+   * access when it has no access type of its own, so a style sizes the line
+   * as H's (Codex-4mxee.10.4 round 4).
+   */
+  openAccess?: CardAccess | null;
 }
 
 /** A control the card draws above its one link (StyledCard's `accessAction`). */
@@ -324,7 +330,7 @@ export function contentToCard(input: ContentCardInput): CardModel {
     title: input.title,
     action: { href: input.href ?? '#' },
     image: cardImage(input.thumbnail, input.sizes ?? DEFAULT_SIZES),
-    access: contentAccess(input),
+    access: contentAccess(input) ?? input.openAccess ?? undefined,
     owned,
     dimmed,
     badge,
@@ -462,8 +468,12 @@ export function journeyToCard(props: JourneyEntryCardProps): CardModel {
     title: props.title,
     action: { href: props.href },
     image: cardImage(props.coverImageUrl, JOURNEY_SIZES[slot]),
+    // Open on the plan, it is H's members card (kit/card.js: access 'members',
+    // its line "Included with membership"); bought or begun, no access.
     access: owned
-      ? undefined
+      ? openLine && props.included
+        ? 'members'
+        : undefined
       : props.priceCents != null
         ? 'paid'
         : props.membershipAccess,

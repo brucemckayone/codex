@@ -29,6 +29,7 @@ import {
   MEDIA_TYPES,
   ORGANIZATION_TEAM_ROLES,
 } from '@codex/constants';
+import { articleReadingSeconds } from '@codex/content';
 import { scopedNotDeleted } from '@codex/database';
 import type { CourseGuide } from '@codex/database/schema';
 import {
@@ -4938,6 +4939,10 @@ export class CourseJourneyService extends BaseService {
         thumbnailUrl: content.thumbnailUrl,
         mediaThumbnailKey: mediaItems.thumbnailKey,
         mediaDurationSeconds: mediaItems.durationSeconds,
+        // An article's body, for its reading time (Codex-4mxee.10.4), as the
+        // library's rows read it; a film or recording has none to carry.
+        contentBody: content.contentBody,
+        contentBodyJson: content.contentBodyJson,
       })
       .from(stagePractices)
       .innerJoin(content, eq(content.id, stagePractices.contentId))
@@ -4977,6 +4982,14 @@ export class CourseJourneyService extends BaseService {
           r2PublicUrlBase
         ),
         sortOrder: row.sortOrder,
+        // By the public list's own rule, as the library's rows (part 7).
+        readingSeconds:
+          row.contentType === 'written'
+            ? articleReadingSeconds({
+                contentBody: row.contentBody,
+                contentBodyJson: row.contentBodyJson ?? null,
+              })
+            : null,
       };
       const list = practicesByStage.get(row.stageId);
       if (list) list.push(practice);

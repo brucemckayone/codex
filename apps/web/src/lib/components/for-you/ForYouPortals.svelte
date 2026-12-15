@@ -31,9 +31,11 @@
 
   interface Props {
     read: ForYouRead<ForYouPortal[]>;
+    /** Its link to the Portals page; left out on that page itself. */
+    allLink?: boolean;
   }
 
-  const { read }: Props = $props();
+  const { read, allLink = true }: Props = $props();
 
   const uid = $props.id();
   const headId = `${uid}-head`;
@@ -56,7 +58,9 @@
       .join(', ')
   );
 
-  const allPortals = { href: '/explore#portals', label: m.for_you_portals_all() };
+  const allPortals = $derived(
+    allLink ? { href: '/portals', label: m.for_you_portals_all() } : null
+  );
 
   /** How far, in words, for a tab and the single card's line. */
   function howFar(card: EnrolledJourneyCard): string {

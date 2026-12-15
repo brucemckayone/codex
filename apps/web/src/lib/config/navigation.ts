@@ -121,15 +121,14 @@ export function getOrgRailNav(): RailNavLink[] {
  * The places of someone INSIDE the org (Org Home epic 4, Codex-4mxee.4.2):
  * the sidebar's and the phone dock's, the same four in the same order.
  * Watch, Listen and Read are the action bar's (and the dock's slot), not
- * places of their own. Until epics 5 to 7 build each place, each points at
- * today's nearest page:
- * - For you: the org's home page (epic 5 makes it For you).
+ * places of their own. Each is its own page, as prototype H draws it:
+ * - For you: the org's home page, For you inside (epic 5).
  * - Browse: the last kind view you were in, or the first with pieces
  *   (`/browse` redirects, Codex-4mxee.6.1); current in Watch, Listen, Read, a
  *   topic's page and Explore.
- * - Portals: Explore's portals (there is no portals page yet); it is marked
- *   current on a portal's own pages.
- * - Your library: the library (epic 7 adds its History).
+ * - Portals: the Portals page (Codex-4mxee.10.4, prototype H `view=portal`);
+ *   it is marked current there and on a portal's own pages.
+ * - Your library: the library and its History (epic 7).
  */
 export function getOrgInsideNav(): RailNavLink[] {
   return [
@@ -141,10 +140,10 @@ export function getOrgInsideNav(): RailNavLink[] {
       match: ['/browse', '/watch', '/listen', '/read', '/topics', '/explore'],
     },
     {
-      href: '/explore#portals',
+      href: '/portals',
       label: 'Portals',
       icon: 'route',
-      match: '/journeys',
+      match: ['/portals', '/journeys'],
     },
     { href: '/library', label: 'Your library', icon: 'library' },
   ];

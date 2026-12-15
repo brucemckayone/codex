@@ -97,6 +97,64 @@ describe('portalPathOf', () => {
     ).toBeNull();
   });
 
+  // Bone Deep's shape (Codex-4mxee.10.4 round 4): an article with no media
+  // as the last practice still to walk counts by its reading time (the
+  // dashboard's `readingSeconds`, @codex/content's articleReadingSeconds).
+  test('an article still to walk counts by its reading time; with none, nothing is said', () => {
+    const boneDeep = {
+      ...dashboard(['a', 'b']),
+      stages: [
+        {
+          id: 's1',
+          name: 'Arriving',
+          gloss: null,
+          sortOrder: 1,
+          practices: [
+            practice('a', 0, {
+              contentType: 'written',
+              durationSeconds: null,
+              readingSeconds: 240,
+            }),
+            practice('b', 1, { durationSeconds: 660 }),
+          ],
+        },
+        {
+          id: 's2',
+          name: 'Listening',
+          gloss: null,
+          sortOrder: 2,
+          practices: [practice('c', 0, { durationSeconds: 960 })],
+        },
+        {
+          id: 's3',
+          name: 'Staying',
+          gloss: null,
+          sortOrder: 3,
+          practices: [
+            practice('d', 0, {
+              contentType: 'written',
+              durationSeconds: null,
+              readingSeconds: 420,
+            }),
+          ],
+        },
+      ],
+    } as unknown as CourseDashboardData;
+    // 960 s to listen + 420 s to read = 23 min.
+    expect(portalPathOf(boneDeep).minutesLeft).toBe(23);
+
+    const unwritten = {
+      ...boneDeep,
+      stages: boneDeep.stages.map((stage) => ({
+        ...stage,
+        practices: stage.practices.map((p) =>
+          p.contentId === 'd' ? { ...p, readingSeconds: null } : p
+        ),
+      })),
+    } as unknown as CourseDashboardData;
+    expect(portalPathOf(unwritten).minutesLeft).toBeNull();
+  });
+
   test('walked to its end, there is no next practice', () => {
     const path = portalPathOf(dashboard(['a', 'b', 'c']));
     expect(path.next).toBeNull();

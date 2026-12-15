@@ -104,6 +104,7 @@
     membershipLabel = null,
     membershipAccess,
     accessLabel = null,
+    included = false,
     // No default here: Today's markup says the agreed name itself, and the
     // styled card falls back to the same paraglide key (Codex-7104r).
     cta,
@@ -135,6 +136,7 @@
           membershipLabel,
           membershipAccess,
           accessLabel,
+          included,
           cta,
           dimmed,
         })

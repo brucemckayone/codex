@@ -49,6 +49,7 @@
   import { PlayIcon, MusicIcon, FileTextIcon, ArrowRightIcon, SparkleIcon } from '$lib/components/ui/Icon';
   import { extractPlainText } from '@codex/validation';
   import { contentAccessAction, contentToCard } from '$lib/card-styles/adapters';
+  import type { CardAccess } from '$lib/card-styles/card-model';
   import { getCardStyleContext } from '$lib/card-styles/context';
   import { StyledCard } from '../StyledCard';
   import AudioWaveform from './AudioWaveform.svelte';
@@ -132,6 +133,8 @@
      * prototype H's card). The Today card does not draw it.
      */
     accessLine?: string | null;
+    /** With `accessLine`: what opens it (H's `d.access`), for a styled card. */
+    openAccess?: CardAccess | null;
     href?: string;
     loading?: boolean;
     progress?: {
@@ -257,6 +260,7 @@
     takes,
     buy = false,
     accessLine = null,
+    openAccess = null,
     href = '#',
     loading = false,
     progress = null,
@@ -312,6 +316,7 @@
           takes,
           buy,
           accessLine,
+          openAccess,
         })
       : null
   );

@@ -106,6 +106,12 @@ export interface JourneyEntryCardProps {
   membershipAccess?: 'free' | 'members';
   /** Access/source chip in the foot ("purchased", "via membership"). */
   accessLabel?: string | null;
+  /**
+   * `accessLabel` is the plan's "Included with membership": the card is H's
+   * members card (`data-access="members"`), its line sized as H's
+   * (Codex-4mxee.10.4 round 4).
+   */
+  included?: boolean;
   /** CTA verb. */
   cta?: string;
   /**
@@ -216,6 +222,18 @@ export function resumeProgress(
 }
 
 /**
+ * A portal card's words for this person (For you's `portalCardWords`): a
+ * price, Members, or, open, Bought or "Included with membership", and
+ * whether that line is the plan's (`included`).
+ */
+export interface PortalCardWords {
+  priceCents: number | null;
+  membershipLabel: string | null;
+  accessLabel: string | null;
+  included?: boolean;
+}
+
+/**
  * `JourneyCardView` (the page-builder discovery projection) → tile props.
  * `progress`, when supplied, turns the tile into an enrolled one: the price
  * affordance becomes a status line and the cover earns its progress bar.
@@ -234,11 +252,7 @@ export function journeyViewEntry(
    * price, Members, or, open, Bought or "Included with membership". Left
    * out, the card reads the portal's own price, or "Membership".
    */
-  words?: {
-    priceCents: number | null;
-    membershipLabel: string | null;
-    accessLabel: string | null;
-  }
+  words?: PortalCardWords
 ): JourneyEntryCardProps {
   return {
     href,
@@ -270,7 +284,7 @@ export function journeyViewEntry(
         ? words.membershipLabel
         : 'Membership',
     ...(words && !progress && words.accessLabel
-      ? { accessLabel: words.accessLabel }
+      ? { accessLabel: words.accessLabel, included: words.included === true }
       : {}),
     membershipAccess: 'members',
     cta: progress ? enrolledCta(progress.status) : m.card_cta_view_portal(),

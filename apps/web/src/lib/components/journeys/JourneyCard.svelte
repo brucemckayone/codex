@@ -21,7 +21,7 @@
 <script lang="ts">
   import type { EnrolledJourneyCard, JourneyCardView } from '$lib/page-builder';
   import JourneyEntryCard from './JourneyEntryCard.svelte';
-  import { journeyViewEntry } from './journey-entry-card';
+  import { type PortalCardWords, journeyViewEntry } from './journey-entry-card';
 
   interface Props {
     journey: JourneyCardView;
@@ -39,11 +39,7 @@
       totalPractices: number;
     };
     /** The caller's words for this person (see `journeyViewEntry`). */
-    words?: {
-      priceCents: number | null;
-      membershipLabel: string | null;
-      accessLabel: string | null;
-    };
+    words?: PortalCardWords;
   }
 
   const { journey, href, progress, words }: Props = $props();
