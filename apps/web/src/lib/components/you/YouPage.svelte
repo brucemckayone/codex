@@ -196,8 +196,10 @@
       align-items: start;
     }
 
+    /* H's wide grid leaves an empty row under you (its note's): the gap twice. */
     .you__id {
       grid-column: 1 / -1;
+      margin-block-end: var(--space-5);
     }
 
     .you__h--place {
@@ -408,7 +410,12 @@
     min-inline-size: 0;
   }
 
+  /* The row's words are its switch's label (the whole row flips it), but
+     not a form label: base.css's label face and margin are not theirs. */
   label.you__row-words {
+    margin: 0;
+    color: inherit;
+    font: inherit;
     cursor: pointer;
   }
 

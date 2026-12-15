@@ -101,8 +101,9 @@
     gap: var(--space-3);
   }
 
+  /* H `tp-backline`: its own margin, beside the head's gap. */
   .ns-page__backline {
-    margin: 0;
+    margin: 0 0 var(--space-3);
   }
 
   /* H `tp-back`: a quiet link, a chevron before it. */
