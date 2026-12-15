@@ -17,7 +17,9 @@
   browser remembers it (and, with no storage, this visit does).
 
   Between them, "Adjust <Style>" (PageDials, Codex-61zsk.59): the page's
-  dials and its headlines from another Style. Each Style card shows the page
+  dials and its headlines from another Style. Then "Its world"
+  (WorldPicker, Codex-4mxee.10.1): the world the portal stands on, saved in
+  the page's design with the rest of the page. Each Style card shows the page
   as it would be in that Style, its dials included and its Type where that
   Style may take it; choosing a Style that may not take the page's Type takes
   it off in the same step, and says so.
@@ -59,6 +61,7 @@
   import MiniPreview from './MiniPreview.svelte';
   import { orgFonts } from './org-fonts';
   import PageDials from './PageDials.svelte';
+  import WorldPicker from './WorldPicker.svelte';
 
   interface Props {
     page: KitPage;
@@ -275,6 +278,13 @@
   />
 
   <p class="sr-only" role="status" aria-live="polite">{status}</p>
+
+  <WorldPicker
+    value={page.design.world ?? null}
+    cover={context.course.coverImageUrl ?? null}
+    stageCount={context.stages.length}
+    onchoose={(world) => pageBuilder.setPageWorld(world)}
+  />
 
   <section class="style-panel__group" aria-labelledby="style-panel-brand">
     <h2 class="style-panel__title" id="style-panel-brand">{m.studio_page_editor_brand_title()}</h2>

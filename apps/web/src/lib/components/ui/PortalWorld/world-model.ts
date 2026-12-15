@@ -9,17 +9,22 @@
  * `pworld=own`).
  */
 
-export const PORTAL_WORLD_IDS = ['mist', 'depths', 'water', 'night'] as const;
-export type PortalWorldId = (typeof PORTAL_WORLD_IDS)[number];
+import {
+  isPortalWorldId,
+  PORTAL_WORLD_IDS,
+  type PortalWorldId,
+} from '$lib/page-builder/kit/model/ids';
+
+// The world ids are the page kit's contract (`kit/model/ids.ts`, twinned in
+// `@codex/validation`): a portal's page saves one in its design.
+export { PORTAL_WORLD_IDS, type PortalWorldId };
 
 /** A portal nobody has chosen a world for. */
 export const DEFAULT_WORLD: PortalWorldId = 'mist';
 
 /** The world a stored value names, or Mist for none or an unknown one. */
 export function resolveWorld(stored: string | null | undefined): PortalWorldId {
-  return (PORTAL_WORLD_IDS as readonly string[]).includes(stored ?? '')
-    ? (stored as PortalWorldId)
-    : DEFAULT_WORLD;
+  return isPortalWorldId(stored) ? stored : DEFAULT_WORLD;
 }
 
 /**

@@ -168,6 +168,29 @@ describe('StylePanel', () => {
   });
 });
 
+describe('StylePanel — Its world (Codex-4mxee.10.1)', () => {
+  it('shows Mist as the default, and a pick goes in the page design, undoable', () => {
+    open();
+    renderStyle();
+    expect(
+      el('.wpk__tile[data-world="mist"]').getAttribute('aria-pressed')
+    ).toBe('true');
+    el('.wpk__tile[data-world="night"]').click();
+    flushSync();
+    expect(pageBuilder.pending?.design).toEqual({
+      style: 'bold',
+      world: 'night',
+    });
+    expect(
+      el('.wpk__tile[data-world="night"]').getAttribute('aria-pressed')
+    ).toBe('true');
+    expect(pageBuilder.isDirty).toBe(true);
+    pageBuilder.undo();
+    flushSync();
+    expect(pageBuilder.pending?.design).toEqual({ style: 'bold' });
+  });
+});
+
 describe('StylePanel — the fonts a Style suggests', () => {
   // Whichever Styles suggest a pair today: the Style WPs choose them.
   const suggesting = PAGE_STYLE_IDS.find((id) => STYLES[id].fonts);

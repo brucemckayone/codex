@@ -84,6 +84,20 @@ export type TypeFacet = (typeof TYPE_FACETS)[number];
 export type PageFacets = { type?: TypeFacet };
 
 /**
+ * The world a portal stands on (Codex-4mxee.10.1): a PAGE key only, unset is
+ * Mist. The studio picks it; its cards, Your portal and its page draw it.
+ */
+export const PORTAL_WORLD_IDS = ['mist', 'depths', 'water', 'night'] as const;
+export type PortalWorldId = (typeof PORTAL_WORLD_IDS)[number];
+
+export function isPortalWorldId(value: unknown): value is PortalWorldId {
+  return (
+    typeof value === 'string' &&
+    (PORTAL_WORLD_IDS as readonly string[]).includes(value)
+  );
+}
+
+/**
  * The Types each Style may take: the allow-list (03 X73), as measured (X74).
  * A pair is listed only once it is proven (its hero fit, its entrance's clip,
  * the louder sweep), so a pair not listed is never offered and never drawn.

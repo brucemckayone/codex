@@ -29331,6 +29331,150 @@ export const studio_page_editor_facet_dropped = (params) => `${params.style} kee
 
 
 /**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const studio_world_heading = () => `Its world`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const studio_world_lede = () => `The moving light behind this portal: its page, its cards and Your portal. Each world is ready-made, drawn in your cover’s colours and moved by your stages.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const studio_world_colours = () => `Its colours, from its cover`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const studio_world_pick = () => `Pick its world`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const studio_world_mist = () => `Mist`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const studio_world_mist_line = () => `A soft drifting light, the gentlest; any cover suits it.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const studio_world_depths = () => `Depths`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const studio_world_depths_line = () => `Smoke falling through still water, lit from above; the light narrows as you go down.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const studio_world_water = () => `Water`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const studio_world_water_line = () => `Light folded by a moving surface; it slows and dims deeper in.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const studio_world_night = () => `Night`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const studio_world_night_line = () => `A night sky with a moon whose phase follows your path, new to full and back.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const studio_world_default = () => `Nothing picked: this one`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const studio_world_default_note = () => `Nothing picked: a portal starts in Mist, in its cover’s colours, until you pick another.`
+
+
+/**
+ * @param {{ numeral: NonNullable<unknown>, count: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const studio_world_stage = (params) => `Stage ${params.numeral} of ${params.count}`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const studio_world_stage_earlier = () => `An earlier stage`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const studio_world_stage_later = () => `A later stage`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const studio_world_stages_note = () => `Each stage goes deeper than the last, the darkest is the one before the end, and the last is a dawn.`
+
+
+/**
  * @param {{ style: NonNullable<unknown> }} params
  * @returns {string}
  */
