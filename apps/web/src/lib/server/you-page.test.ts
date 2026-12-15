@@ -36,7 +36,7 @@ const ROWS = [
 function fakeApi() {
   return {
     content: {
-      getPublicContent: vi.fn(async () => ({
+      getPublicContent: vi.fn(async (_params: URLSearchParams) => ({
         items: ROWS,
         pagination: { total: ROWS.length },
       })),
@@ -92,9 +92,8 @@ describe('loadYouPage', () => {
         fromMonthlyCents: 1500,
       },
     });
-    expect(api.content.getPublicContent.mock.calls[0][0].get('orgId')).toBe(
-      ORG_ID
-    );
+    const [params] = api.content.getPublicContent.mock.calls[0] ?? [];
+    expect(params?.get('orgId')).toBe(ORG_ID);
     expect(api.access.listPublishedJourneys).toHaveBeenCalledWith(
       ORG_ID,
       expect.anything()
