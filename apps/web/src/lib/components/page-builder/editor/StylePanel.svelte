@@ -19,7 +19,9 @@
   Between them, "Adjust <Style>" (PageDials, Codex-61zsk.59): the page's
   dials and its headlines from another Style. Then "Its world"
   (WorldPicker, Codex-4mxee.10.1): the world the portal stands on, saved in
-  the page's design with the rest of the page. Each Style card shows the page
+  the page's design with the rest of the page, drawn in the cover the studio
+  holds now (`sellMedia`, so a replaced cover gives new colours), else the
+  page's own. Each Style card shows the page
   as it would be in that Style, its dials included and its Type where that
   Style may take it; choosing a Style that may not take the page's Type takes
   it off in the same step, and says so.
@@ -54,6 +56,7 @@
   } from '$lib/page-builder/kit';
   import { brandFontsHref } from '$lib/page-builder/kit/model/fonts';
   import { pageBuilder } from '$lib/page-builder/page-builder-store.svelte';
+  import { sellMedia } from '$lib/page-builder/sell-media-store.svelte';
   import type { JourneySalesContext } from '$lib/page-builder/render/types';
   import * as m from '$paraglide/messages';
   import BrandColourField from './BrandColourField.svelte';
@@ -281,7 +284,7 @@
 
   <WorldPicker
     value={page.design.world ?? null}
-    cover={context.course.coverImageUrl ?? null}
+    cover={sellMedia.coverImageUrl ?? context.course.coverImageUrl ?? null}
     stageCount={context.stages.length}
     onchoose={(world) => pageBuilder.setPageWorld(world)}
   />
