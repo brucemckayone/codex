@@ -454,3 +454,18 @@ html[data-spp] { overflow: hidden; }
 
 /* ── A read that failed keeps its box and says so ──────────────────────────── */
 .pp-unread { margin: 0; font-size: var(--text-base); color: var(--pp-ink-soft); }
+
+/* ── Three ways in, side by side (a membership, a plan and to own): each card's
+   button and price wrap inside it, as H's sheet buttons do (`app.css`
+   .ap-sheet__acts), never out of it ── */
+.pp-ways > .pp-way { min-inline-size: 0; }
+.pp-way .spp-btn { white-space: normal; text-align: center; }
+.pp-way__price { overflow-wrap: break-word; }
+
+/* ── The app's own list spacing stays out: every gap on the page is H's ── */
+.spp li { margin-block: 0; }
+
+/* ── The phone's dock steps aside, and comes back on the last chapter (H: the
+   owner's choice), over the page: the page is `data-covers-page` until then
+   (MobileBottomNav), and the last chapter keeps the dock's room ── */
+html[data-spp-dock] .dock:has(> .dock__nav) { z-index: calc(var(--z-fixed) + 6); }

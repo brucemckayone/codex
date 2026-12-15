@@ -100,6 +100,7 @@
     Object.entries({
       ...vars,
       '--pp-quiet-h': `${quietH}px`,
+      '--pp-dock-room': `${dockRoom}px`,
       ...(screen ? { '--pp-screen': `${screen.small}px`, '--pp-world-h': `${screen.large}px` } : {}),
     })
       .map(([k, v]) => `${k}:${v}`)
@@ -295,6 +296,26 @@
     clips();
   });
 
+  // The last chapter: the phone's dock comes back over the page, with room kept for it.
+  let dockRoom = $state(0);
+  const last = $derived(active === chapters.length - 1);
+  $effect(() => {
+    const back = last;
+    const html = document.documentElement;
+    html.toggleAttribute('data-spp-dock', back);
+    const dock = document.querySelector<HTMLElement>('.dock:has(> .dock__nav)');
+    if (!dock) return;
+    dock.toggleAttribute('inert', !back);
+    const frame = requestAnimationFrame(() => {
+      const r = dock.getBoundingClientRect();
+      dockRoom = back && r.height > 0 ? Math.max(0, Math.round(innerHeight - r.top)) : 0;
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      dock.removeAttribute('inert');
+    };
+  });
+
   $effect(() => {
     void lead;
     void active;
@@ -371,6 +392,7 @@
 
     return () => {
       html.removeAttribute('data-spp');
+      html.removeAttribute('data-spp-dock');
       for (const el of inerted) el.removeAttribute('inert');
       letGo();
       motion.removeEventListener('change', onMotion);
@@ -426,9 +448,10 @@
   data-still={still ? '' : undefined}
   data-touch={touch ? '' : undefined}
   data-at={here?.id}
-  data-last={active === chapters.length - 1 ? '' : undefined}
+  data-last={last ? '' : undefined}
   data-quiet-away={away ? '' : undefined}
   data-quiet-under={under ? '' : undefined}
+  data-covers-page={last ? undefined : ''}
   aria-labelledby="ppTitle"
   onkeydown={onKey}
 >
@@ -469,6 +492,7 @@
           class="pp-icon"
           type="button"
           data-pp-still
+          hidden={reduce}
           aria-pressed={still}
           aria-label={stillLabel}
           onclick={() => (still = !still)}
