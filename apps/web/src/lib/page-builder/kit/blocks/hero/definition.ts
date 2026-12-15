@@ -77,13 +77,6 @@ export type HeroProps = {
    * as video's `hideSpeaker` is (Codex-61zsk.73).
    */
   hideLogo?: boolean;
-  /**
-   * The picture carries lettering of its own (a title set into it). A portal's
-   * page then frames it as a poster, so its words never fight the page's;
-   * any other picture fills the first screen (prototype H `pfirst=mixed`,
-   * Codex-4mxee.10.2). A switch stores only `true` or nothing.
-   */
-  lettered?: boolean;
 };
 
 /** What the hero draws: its still, whether that is the creator's own image, and the clip over it. */
@@ -220,12 +213,6 @@ export const heroDefinition: BlockDefinition<HeroProps> = {
       control: 'text',
       maxLength: 40,
     },
-    {
-      key: 'lettered',
-      label: 'My picture has words on it',
-      hint: "On a portal's page a picture with its own lettering is framed, so its words and yours never overlap.",
-      control: 'toggle',
-    },
   ],
   starter: ({ courseTitle, courseLede }) => ({
     heading: courseTitle,
@@ -255,7 +242,6 @@ export const heroDefinition: BlockDefinition<HeroProps> = {
       image: isImageRef(raw.image) ? raw.image : undefined,
       stillFocus: readStillFocus(raw.stillFocus),
       hideLogo: readBool(raw, 'hideLogo'),
-      lettered: readBool(raw, 'lettered'),
     }),
   // The journey's still (its uploaded hero, or the hero clip's poster) as
   // `HeroBlock` picks it (`heroMedia`), offered under "Hero image or clip".

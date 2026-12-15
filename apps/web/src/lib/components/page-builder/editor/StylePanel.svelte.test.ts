@@ -641,3 +641,24 @@ describe('SectionGallery', () => {
     expect(onChoose).toHaveBeenCalledWith('faq');
   });
 });
+
+describe('StylePanel — a lettered cover (Codex-4mxee.10.2)', () => {
+  it('is off by default; on goes in the page design, undoable', () => {
+    open();
+    renderStyle();
+    const toggle = el('[data-page-lettered] [role="switch"]');
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    expect(el('[data-page-lettered]').textContent).toContain(
+      'My cover has its own lettering'
+    );
+    toggle.click();
+    flushSync();
+    expect(pageBuilder.pending?.design).toEqual({
+      style: 'bold',
+      lettered: true,
+    });
+    pageBuilder.undo();
+    flushSync();
+    expect(pageBuilder.pending?.design).toEqual({ style: 'bold' });
+  });
+});

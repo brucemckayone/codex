@@ -1141,6 +1141,30 @@ describe("upgradePage · the page's Type (03 X73)", () => {
   });
 });
 
+describe("upgradePage · a portal page's lettered cover (Codex-4mxee.10.2)", () => {
+  // The editor saves what upgradePage returns, so a flag dropped here is
+  // dropped on load AND wiped on the next save.
+  it('keeps a lettered cover, idempotently, beside the world', () => {
+    const page = {
+      design: { style: 'bold', world: 'night', lettered: true },
+      sections: [],
+    };
+    const upgraded = upgradePage(page);
+    expect(upgraded.design).toEqual(page.design);
+    expect(
+      upgradePage(upgraded as unknown as { design: unknown; sections: unknown })
+    ).toEqual(upgraded);
+  });
+
+  it('absent, false or anything but true is not lettered, and saves nothing', () => {
+    for (const lettered of [undefined, false, 'true', 1, null])
+      expect(
+        upgradePage({ design: { style: 'bold', lettered }, sections: [] })
+          .design
+      ).toEqual({ style: 'bold' });
+  });
+});
+
 describe("upgradePage · a portal page's world (Codex-4mxee.10.1)", () => {
   // The editor saves what upgradePage returns, so a world dropped here is
   // dropped on load AND wiped on the next save.

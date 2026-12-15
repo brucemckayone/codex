@@ -3665,6 +3665,8 @@
   "studio_page_editor_facet_none": "{style} keeps its own headlines: its marks are measured against them.",
   "studio_page_editor_facet_dropped": "{style} keeps its own headlines, so {voice}’s headlines came off this page. Undo puts them back.",
   "studio_world_heading": "Its world",
+  "studio_cover_lettered": "My cover has its own lettering",
+  "studio_cover_lettered_hint": "Turn this on when your cover has words on it, like a title or a name. Then the page shows the cover whole instead of filling the screen with it, and its title stands below the cover.",
   "studio_world_lede": "The moving light behind this portal: its page, its cards and Your portal. Each world is ready-made, drawn in your cover’s colours and moved by your stages.",
   "studio_world_colours": "Its colours, from its cover",
   "studio_world_pick": "Pick its world",

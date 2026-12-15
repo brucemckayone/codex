@@ -541,6 +541,8 @@ export interface SalesInput {
   orgName: string;
   /** The viewer owns the course but a payment on it is disputed: no Buy or Join. */
   hold?: CourseDisputeHold | null;
+  /** The page's cover carries its own lettering (`design.lettered`, Codex-4mxee.10.2). */
+  lettered?: boolean;
 }
 
 export interface SalesPage {
@@ -799,7 +801,8 @@ export function salesPageOf(input: SalesInput): SalesPage {
     .map((f) => (f as string).replace(/ /g, ' '))
     .join(' · ');
   const image = input.course.heroImageUrl ?? input.course.coverImageUrl ?? null;
-  const lettered = heroProps.lettered === true;
+  // Whether the cover carries its own lettering: the page's, beside its world.
+  const lettered = input.lettered === true;
   const next = mid[0]?.name ?? 'The price';
   const film: FilmChapter = {
     kind: 'film',

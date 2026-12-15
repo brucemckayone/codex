@@ -185,7 +185,7 @@ describe('the chapters', () => {
 describe('the first screen', () => {
   it('fills the screen unless the picture is lettered (H pfirst=mixed), and is light with no picture', () => {
     const full = salesPageOf(input([section('hero')])).chapters[0];
-    const lettered = salesPageOf(input([section('hero', { lettered: true })]))
+    const lettered = salesPageOf(input([section('hero')], { lettered: true }))
       .chapters[0];
     const none = salesPageOf(
       input([section('hero')], {

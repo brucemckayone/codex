@@ -40,6 +40,8 @@ export interface PageDesign {
   facets?: PageFacets;
   /** A portal page's world (Codex-4mxee.10.1); unset is Mist. */
   world?: PortalWorldId;
+  /** Its cover carries its own lettering (Codex-4mxee.10.2); unset is false. */
+  lettered?: boolean;
 }
 
 /** A persisted section in kit vocabulary. `variant` is the layout id. */
