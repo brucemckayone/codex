@@ -101,6 +101,11 @@ export interface CourseCardSummary {
    * fallback on null, with no layout shift (Codex-eqh0z).
    */
   coverImageUrl: string | null;
+  /**
+   * The world its creator chose (Codex-4mxee.10.1), from its sales page's
+   * look; null or absent is Mist. OPTIONAL-additive.
+   */
+  world?: string | null;
 }
 
 /**

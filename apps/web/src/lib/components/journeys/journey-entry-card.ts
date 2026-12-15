@@ -114,6 +114,11 @@ export interface JourneyEntryCardProps {
    * does; `accessLabel` stays at full strength, because it says why.
    */
   dimmed?: boolean;
+  /**
+   * The world its creator chose for the portal (Codex-4mxee.10.3): the card
+   * stands on it, or a tint of it, by the org's card style. Unset is Mist.
+   */
+  world?: string | null;
 }
 
 /** Extras a call site layers on top of a DTO projection. */
@@ -241,6 +246,7 @@ export function journeyViewEntry(
     kicker: journey.kicker,
     tagline: journey.tagline,
     coverImageUrl: journey.coverImageUrl,
+    world: journey.world ?? null,
     layout: 'tile',
     featured: journey.featured,
     badge: 'Portal',
@@ -296,6 +302,7 @@ export function courseSummaryEntry(
     meta: journey.guideName ? `Guided by ${journey.guideName}` : null,
     guideName: journey.guideName ?? null,
     coverImageUrl: journey.coverImageUrl,
+    world: journey.world ?? null,
     layout: 'tile',
     badge: 'Portal',
     priceCents: journey.priceCents,

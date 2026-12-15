@@ -314,6 +314,12 @@ export interface JourneyCardView {
    * membership" rather than a price. OPTIONAL-additive.
    */
   includedInTierIds?: string[];
+  /**
+   * The world its creator chose for the portal (Codex-4mxee.10.1): `mist`,
+   * `depths`, `water` or `night`. Null or absent is Mist, the default.
+   * OPTIONAL-additive: an older worker omits it.
+   */
+  world?: string | null;
 }
 
 /**

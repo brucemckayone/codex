@@ -18,10 +18,19 @@
   With no path (past the first few, or its read failed) the head stands alone,
   so the card never claims stages it did not read. Two columns when the card
   is wide enough (a container query: it sits in For you's column, not the
-  viewport). Not ported: H's round P6 "world" (a WebGL layer of the cover's
-  colours behind the card); the card stands on the surface, as H's base.
+  viewport).
+
+  It stands on its portal's world (Codex-4mxee.10.3; H round P6, the decided
+  `pfade=dark`): `PathWorld` behind the whole panel, dark in both themes as
+  the portal's own page is. The panel is its own dark scope
+  (`data-theme="dark"`), and its parts carry `data-org-brand`, so the brand
+  is worked out again for the dark ground (org-brand.css) from the layout's
+  inherited brand inputs. Before its first frame, and with no WebGL2, a CSS
+  ground of the same colours shows. The cover falls away into the world (its
+  own alpha, `--pf-mask`), and nothing lies between the words and the world.
 -->
 <script lang="ts">
+  import { PathWorld, resolveWorld } from '$lib/components/ui/PortalWorld';
   import type { ForYouPortal } from '$lib/for-you/types';
   import { formatDurationHuman } from '$lib/utils/format';
   import { getThumbnailUrl } from '$lib/utils/image';
@@ -69,11 +78,43 @@
       ? `/journeys/${card.courseSlug || card.courseId}/practice/${next.slug ?? next.contentId}`
       : href
   );
+
+  const world = $derived(resolveWorld(card.world));
+  const coverUrl = $derived(card.coverImageUrl ? getThumbnailUrl(card.coverImageUrl, 'md') : null);
+  /** One world per portal, world and cover: a new one starts afresh. */
+  const worldKey = $derived(`${card.courseId}|${world}|${coverUrl ?? ''}`);
+  /** What its world drew, kept for its key only (PathWorld `onworld`). */
+  let reported = $state<{ key?: string; drawn?: boolean; tone?: string; bg?: string; g1?: string; g2?: string }>({});
+  const drawnWorld = $derived(reported.key === worldKey ? reported : {});
+  function onworld(patch: { drawn?: boolean; tone?: string; bg?: string; g1?: string; g2?: string }) {
+    reported = { ...drawnWorld, ...patch, key: worldKey };
+  }
 </script>
 
 <div class="pp-room">
-  <article class="pp" data-pathed={path ? '' : undefined}>
-    <a class="pp__head" {href}>
+  <article
+    class="pp"
+    data-pathed={path ? '' : undefined}
+    data-fade="dark"
+    data-theme="dark"
+    data-world={world}
+    data-fade-drawn={drawnWorld.drawn ? '' : undefined}
+    style:--pf-world={drawnWorld.tone}
+    style:--pf-bg={drawnWorld.bg}
+    style:--pf-g1={drawnWorld.g1}
+    style:--pf-g2={drawnWorld.g2}
+  >
+    {#key worldKey}
+      <PathWorld
+        {world}
+        cover={coverUrl}
+        stages={path?.stages ?? []}
+        finished={card.status === 'completed'}
+        name={`Your portal: ${card.title}`}
+        {onworld}
+      />
+    {/key}
+    <a class="pp__head" {href} data-org-brand>
       {#if card.coverImageUrl}
         <img
           class="pp__cover"
@@ -99,7 +140,7 @@
     </a>
 
     {#if path}
-      <div class="pp__body">
+      <div class="pp__body" data-org-brand>
         {#if path.stages.length > 0}
           <ol class="pp__stages" aria-label={m.for_you_path_stages()}>
             {#each path.stages as stage (stage.id)}
@@ -417,6 +458,66 @@
     background: var(--color-interactive-hover);
   }
 
+  /* ── On its world (H round P6, pfade=dark) ─────────────────────────────
+     The panel is the world's box: the canvas (PathWorld) lies under every
+     part of it. Its CSS ground, from the same colours (tamed further, as it
+     cannot hold its light from the words), shows before the first frame and
+     with no WebGL2. Dark in both themes: the panel is its own dark scope. */
+  .pp[data-fade] {
+    position: relative;
+    isolation: isolate;
+    color: var(--color-text);
+    color-scheme: dark;
+    background:
+      radial-gradient(120% 80% at 85% 100%, color-mix(in oklab, var(--pf-g1, transparent) 60%, transparent), transparent 70%),
+      radial-gradient(90% 70% at 0% 40%, color-mix(in oklab, var(--pf-g2, transparent) 45%, transparent), transparent 70%),
+      var(--pf-bg, var(--color-surface));
+    /* The scrim over the cover takes the world's colour as drawn (H P6b: "it
+       should fade by the shader colours also"); before that, the ground's. */
+    --pf-tone: var(--pf-world, var(--pf-bg, oklch(from var(--color-brand-primary) 0.2 0 h)));
+  }
+
+  /* The head paints no ground of its own (that ground met the world in a
+     line); its scrim is the world's colour, as dark as the media scrim. */
+  .pp[data-fade] .pp__head {
+    --media-scrim: oklch(from var(--pf-tone) 0.17 min(c, 0.06) h);
+    --pf-fade: var(--space-6);
+    background: transparent;
+  }
+
+  /* The picture's own alpha falls away into the world, and its scrim with
+     it: a mask, never a layer (round P3). On a phone the words stand at the
+     head's foot, so it falls away only below them. */
+  .pp[data-fade] .pp__cover,
+  .pp[data-fade] .pp__head::before {
+    --pf-mask: linear-gradient(
+      to top,
+      transparent 0,
+      rgb(0 0 0 / 0.12) calc(var(--pf-fade) * 0.3),
+      rgb(0 0 0 / 0.45) calc(var(--pf-fade) * 0.6),
+      rgb(0 0 0 / 0.85) calc(var(--pf-fade) * 0.85),
+      #000 var(--pf-fade)
+    );
+    -webkit-mask-image: var(--pf-mask);
+    mask-image: var(--pf-mask);
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+    -webkit-mask-size: 100% 100%;
+    mask-size: 100% 100%;
+  }
+
+  /* The words stand straight on the world: the body and the next practice
+     let it through; the next practice keeps its shape as a ring drawn
+     inside, so the panel is the same size with its world as without it. */
+  .pp[data-fade] .pp__body {
+    background: transparent;
+  }
+
+  .pp[data-fade] .pp__next {
+    background: transparent;
+    box-shadow: inset 0 0 0 var(--border-width) var(--color-border);
+  }
+
   /* Wide enough: the head beside the body, and the next practice in a row
      with its Start at the end (H at 64rem and up). */
   @container (min-width: 44rem) {
@@ -426,6 +527,12 @@
 
     .pp[data-pathed] .pp__head {
       min-block-size: 100%;
+    }
+
+    /* Beside the body, its foot is the panel's: it falls away as far as a
+       card's photograph does, and no more than 30% of it. */
+    .pp[data-fade][data-pathed] .pp__head {
+      --pf-fade: min(var(--space-10), 30%);
     }
 
     .pp__next {
