@@ -74,6 +74,8 @@
   let still = $state(false);
   let listOpen = $state(false);
   let under = $state(false);
+  /** The dock's height over the last chapter (it comes back there), else 0. */
+  let dockRoom = $state(0);
   let touch = $state(false);
   let drawn = $state(false);
   let reduce = $state(false);
@@ -297,7 +299,6 @@
   });
 
   // The last chapter: the phone's dock comes back over the page, with room kept for it.
-  let dockRoom = $state(0);
   const last = $derived(active === chapters.length - 1);
   $effect(() => {
     const back = last;

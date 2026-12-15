@@ -69,7 +69,7 @@ function stage(
 const section = (
   type: KitSection['type'],
   props: Record<string, unknown> = {},
-  id = type
+  id: string = type
 ): KitSection => ({
   id,
   type,
