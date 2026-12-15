@@ -250,3 +250,43 @@ describe('Up next, speed, skip and sleep', () => {
     expect(player.rate).toBe(1.5);
   });
 });
+
+describe('the piece page (Codex-4mxee.9.2)', () => {
+  test('Play next puts the piece after what is playing, once, at the front', () => {
+    player.start(piece('a'), {
+      stream: stream('a'),
+      queue: [piece('b'), piece('c')],
+    });
+    player.onPlay(media);
+    expect(player.queueNext(piece('c'))).toBe(true);
+    expect(player.queue.map((p) => p.id)).toEqual(['c', 'b']);
+  });
+
+  test('Play next with nothing playing queues nothing (the page plays it instead)', () => {
+    player.present(stageOf('a'));
+    expect(player.queueNext(piece('a'))).toBe(false);
+    expect(player.queue).toEqual([]);
+  });
+
+  test('Start again plays the loaded piece from the start, in the tap', () => {
+    player.present(stageOf('a'));
+    media.currentTime = 0;
+    Object.defineProperty(media, 'currentTime', {
+      value: 564,
+      writable: true,
+      configurable: true,
+    });
+    vi.mocked(media.play).mockClear();
+    player.start(piece('a'), { stream: stream('a'), at: 0 });
+    expect(media.currentTime).toBe(0);
+    expect(media.play).toHaveBeenCalledTimes(1);
+  });
+
+  test('Start again on a piece not yet loaded starts its stream at the start', () => {
+    player.start(piece('a'), {
+      stream: { ...stream('a'), initialProgress: 564 },
+      at: 0,
+    });
+    expect(player.stream?.initialProgress).toBe(0);
+  });
+});

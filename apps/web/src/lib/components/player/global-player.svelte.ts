@@ -181,10 +181,17 @@ class GlobalPlayer {
    * Start a piece from a press (a card's Watch or Listen, a stage's Play, Up
    * next). MUST be called inside the tap, with no await before it: it mounts
    * the player and blesses its element there (iOS's play-after-a-tap rule).
+   * `at` plays from that second instead of where it was left (the piece
+   * page's Start again, Codex-4mxee.9.2).
    */
   start(
     piece: PlayablePiece,
-    opts: { stream?: PieceStream; queue?: PlayablePiece[]; from?: string } = {}
+    opts: {
+      stream?: PieceStream;
+      queue?: PlayablePiece[];
+      from?: string;
+      at?: number;
+    } = {}
   ): void {
     const ticket = ++this.#ticket;
     const same = this.piece?.id === piece.id && !!this.stream;
@@ -197,10 +204,9 @@ class GlobalPlayer {
     if (same) {
       // Already loaded: play it, in the tap.
       this.#wantPlay = false;
-      void this.#host
-        ?.media()
-        ?.play()
-        .catch(() => {});
+      const el = this.#host?.media();
+      if (el && opts.at !== undefined) el.currentTime = opts.at;
+      void el?.play().catch(() => {});
       return;
     }
     this.#clearSleep(true);
@@ -210,7 +216,10 @@ class GlobalPlayer {
     this.duration = piece.durationSeconds ?? 0;
     this.#wantPlay = true;
     if (opts.stream) {
-      this.stream = opts.stream;
+      this.stream =
+        opts.at === undefined
+          ? opts.stream
+          : { ...opts.stream, initialProgress: opts.at };
       this.loading = false;
       flushSync();
       this.#bless();
@@ -334,6 +343,21 @@ class GlobalPlayer {
     this.#clearSleep(false);
     this.sleep = sleep;
     this.#armSleep();
+  }
+
+  /**
+   * Play next, from a piece's page (Codex-4mxee.9.2; prototype H): with
+   * another piece playing, this one goes to the front of Up next, once. With
+   * nothing playing it queues nothing and answers false: the page plays it.
+   */
+  queueNext(piece: PlayablePiece): boolean {
+    const playing =
+      !!this.piece &&
+      this.piece.id !== piece.id &&
+      (this.started || this.loading);
+    if (!playing) return false;
+    this.queue = [piece, ...this.queue.filter((p) => p.id !== piece.id)];
+    return true;
   }
 
   /** Jump to a piece in Up next: it plays, and what was before it goes. */

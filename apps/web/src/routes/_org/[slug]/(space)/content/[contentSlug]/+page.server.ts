@@ -27,6 +27,8 @@ import {
   subscriptionContextFault,
   withoutRawBody,
 } from '$lib/server/content-detail';
+import { readAccess, readTopics } from '$lib/server/kind-view';
+import { loadPieceMaker, pieceTopic } from '$lib/server/piece';
 import { logReadFailure } from '$lib/server/read-failure';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -76,6 +78,11 @@ export const load: PageServerLoad = async ({
   // whatever the load returned. Measured live: the row's contentBodyJson sat
   // in that cache while the returned `content` had it nulled.
   const api = createServerApi(platform, cookies);
+  // The org's topics, to name the piece's in its meta line (Codex-4mxee.9.2,
+  // H: "in Ritual"). Started beside the content read, not after it: the
+  // read is KV-cached and never rejects, so awaiting it below adds no wait
+  // in the usual case, and the line draws in the first paint with no shift.
+  const topicsPromise = readTopics(api, org.id);
   const contentParams = new URLSearchParams();
   contentParams.set('orgId', org.id);
   contentParams.set('slug', contentSlug);
@@ -124,8 +131,28 @@ export const load: PageServerLoad = async ({
   const publicBodyUnavailable =
     isPublic && hasStoredText(content) && publicBodyHtml == null;
 
-  // Fetch related content — returned as a bare promise (streamed, below fold)
-  const relatedPromise = loadRelatedContent(api, { orgId: org.id });
+  // More from the same maker, in this org (Codex-4mxee.9.2: "More from
+  // {name}", beside the piece) — a bare promise (streamed, below the hero).
+  const relatedPromise = loadRelatedContent(api, {
+    orgId: org.id,
+    creatorId: content.creator?.id,
+  });
+  // Who made it (their face and their line), and what opens the cards beside
+  // it: the viewer's own standing (their plan, team, following, purchases),
+  // as Watch reads it, for someone signed in only; a visitor's cards say no
+  // access line (`{ ok: false }`), and no subscription is read for them.
+  // Streamed; neither rejects.
+  const makerPromise = loadPieceMaker(
+    api,
+    org.slug,
+    content.creator?.id ?? null
+  );
+  const cardAccessPromise: ReturnType<typeof readAccess> = locals.user
+    ? readAccess(api, org.id)
+    : Promise.resolve({ ok: false });
+  // A piece withdrawn from sale comes without the public row's topics, so
+  // it names none.
+  const topic = pieceTopic(await topicsPromise, publicRow?.categorySlugs);
 
   // Journey cross-link (Codex-2pryk.3.10, F19/F20): the PUBLISHED course(s) this
   // item belongs to. Streamed — it's below-the-fold context (breadcrumb signpost
@@ -170,6 +197,9 @@ export const load: PageServerLoad = async ({
       subscriptionContext: Promise.resolve(EMPTY_SUB_CONTEXT),
       relatedContent: relatedPromise,
       parentCourses: parentCoursesPromise,
+      maker: makerPromise,
+      cardAccess: cardAccessPromise,
+      topic,
     };
   }
 
@@ -206,6 +236,9 @@ export const load: PageServerLoad = async ({
       subscriptionContext,
       relatedContent: relatedPromise,
       parentCourses: parentCoursesPromise,
+      maker: makerPromise,
+      cardAccess: cardAccessPromise,
+      topic,
     };
   }
 
@@ -235,6 +268,9 @@ export const load: PageServerLoad = async ({
       subscriptionContext,
       relatedContent: relatedPromise,
       parentCourses: parentCoursesPromise,
+      maker: makerPromise,
+      cardAccess: cardAccessPromise,
+      topic,
     };
   }
 
@@ -277,6 +313,9 @@ export const load: PageServerLoad = async ({
     subscriptionContext,
     relatedContent: relatedPromise,
     parentCourses: parentCoursesPromise,
+    maker: makerPromise,
+    cardAccess: cardAccessPromise,
+    topic,
   };
 };
 

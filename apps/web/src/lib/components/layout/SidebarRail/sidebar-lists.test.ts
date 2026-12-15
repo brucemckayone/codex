@@ -118,6 +118,17 @@ describe('toSidebarPortals', () => {
     expect(walked.howFar).toBe('Finished');
   });
 
+  // The piece page's portals block reads it (Codex-4mxee.9.2): "You are 2 of 4 in."
+  it('carries the practices done and the total', () => {
+    const [walking] = toSidebarPortals([
+      {
+        ...course('a', 'a', 50),
+        progress: { ...course('a', 'a', 50).progress, done: 2, total: 4 },
+      },
+    ]);
+    expect([walking.done, walking.total]).toEqual([2, 4]);
+  });
+
   it('keeps the shelf’s order, with how far you are', () => {
     const list = toSidebarPortals([course('a', 'a', 40), course('b', 'b', 0)]);
     expect(list.map((p) => [p.slug, p.percent])).toEqual([

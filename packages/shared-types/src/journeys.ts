@@ -601,7 +601,45 @@ export interface JourneyCourseSummary {
  * the primary (first) one.
  */
 export interface ContentCourseLinks {
-  courses: JourneyCourseSummary[];
+  courses: ContentCourseLink[];
+}
+
+/**
+ * One published course a piece is a practice in, with its cover and where the
+ * piece sits in it (Codex-4mxee.9, the piece page's portal rows: "Practice 5
+ * of 26, in stage III"). The fields past {@link JourneyCourseSummary} were
+ * added for that page; a reader of the summary alone is unaffected.
+ *
+ * Counted as the course's public page counts its curriculum: live
+ * (non-deleted) stages by their order, each holding its PUBLISHED,
+ * non-deleted practices by theirs. So a draft practice or a deleted stage
+ * never moves `position` or `total`, and a deleted stage's name never shows.
+ * The same for every session: nothing here is per viewer.
+ */
+export interface ContentCourseLink extends JourneyCourseSummary {
+  /** The course's cover (its `md` rendition on the public CDN), or null. */
+  coverImageUrl: string | null;
+  /**
+   * The live stage the piece first sits in: its place among the course's
+   * live stages, from 1, and its name. Null when the piece is not itself a
+   * published practice in a live stage of the course.
+   */
+  stage: { number: number; name: string } | null;
+  /** The piece's place among the course's published practices, from 1; null when `stage` is. */
+  position: number | null;
+  /** How many published practices the course's live stages hold. */
+  total: number;
+  /**
+   * One-off purchase price in GBP pence (`courses.priceCents`), as the
+   * portal card and the sales page show it; null when it is not sold alone.
+   */
+  priceCents: number | null;
+  /**
+   * The membership tiers that include the course (`course_tier_access`), by
+   * tier `sortOrder`, as {@link JourneyCardView.includedInTierIds}: what it
+   * takes, never whether it is open to you. A deleted tier is left out.
+   */
+  includedInTierIds: string[];
 }
 
 /**

@@ -50,9 +50,15 @@
 
   interface Props {
     onSearchClick: () => void;
+    /**
+     * Its lone Search circle; false while a piece's page lies over the frame
+     * (Codex-4mxee.9.1; prototype H covers its bar), where the sidebar's
+     * Search everything stays.
+     */
+    search?: boolean;
   }
 
-  const { onSearchClick }: Props = $props();
+  const { onSearchClick, search = true }: Props = $props();
 
   claimBarBanner();
   /* NOW PLAYING (Codex-4mxee.8.2; prototype H, kit/side.js `nowHtml`): the
@@ -187,15 +193,17 @@
       {/each}
     </div>
   {/if}
-  <button
-    type="button"
-    class="action-bar__search frame-glass"
-    onclick={onSearchClick}
-    aria-label={searchLabel}
-    title={searchLabel}
-  >
-    <SearchIcon />
-  </button>
+  {#if search}
+    <button
+      type="button"
+      class="action-bar__search frame-glass"
+      onclick={onSearchClick}
+      aria-label={searchLabel}
+      title={searchLabel}
+    >
+      <SearchIcon />
+    </button>
+  {/if}
 </div>
 
 <style>

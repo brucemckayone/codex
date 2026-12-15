@@ -45,7 +45,26 @@ export interface JourneyCourseSummary {
  * cross-link is then omitted); the FE renders the primary (first) course.
  */
 export interface ContentCourseLinks {
-  courses: JourneyCourseSummary[];
+  courses: ContentCourseLink[];
+}
+
+/**
+ * One published course a piece is in, with its cover and the piece's place
+ * in it (Codex-4mxee.9). FE mirror of `@codex/shared-types`'
+ * `ContentCourseLink` (must stay equal): counted as the course's public page
+ * counts its curriculum, so a draft practice or a deleted stage never moves
+ * `position` or `total`. `stage` and `position` are null when the piece is
+ * not itself a published practice there.
+ */
+export interface ContentCourseLink extends JourneyCourseSummary {
+  coverImageUrl: string | null;
+  stage: { number: number; name: string } | null;
+  position: number | null;
+  total: number;
+  /** One-off price in pence, as the portal card shows it; null when not sold alone. */
+  priceCents: number | null;
+  /** The tiers that include the course; what it takes, never whether it is open to you. */
+  includedInTierIds: string[];
 }
 
 /**

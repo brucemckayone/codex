@@ -20,6 +20,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockServerGetPublicContent = vi.hoisted(() => vi.fn());
+// The org's topics, for the meta line's "in Ritual" (Codex-4mxee.9.2).
+const mockGetPublicCategories = vi.hoisted(() =>
+  vi.fn(() => Promise.resolve([] as unknown[]))
+);
 // Mocked only so a regression back onto the remote query is caught.
 const mockRemoteGetPublicContent = vi.hoisted(() =>
   vi.fn(() => Promise.resolve({ items: [] }))
@@ -51,7 +55,10 @@ vi.mock('$lib/server/api', () => ({
       getProgress: mockGetProgress,
       getWithdrawnContent: mockGetWithdrawnContent,
     },
-    content: { getPublicContent: mockServerGetPublicContent },
+    content: {
+      getPublicContent: mockServerGetPublicContent,
+      getPublicCategories: mockGetPublicCategories,
+    },
     subscription: { getCurrent: mockGetCurrentSubscription },
     tiers: { list: mockListTiers },
   })),
@@ -178,6 +185,40 @@ describe('org content detail: the browser never receives a raw body', () => {
       'Content course links not loaded',
       expect.objectContaining({ contentId: 'c9', error: 'access-api down' })
     );
+  });
+
+  it("names the piece's topic, the first of the org's it carries, as the topic page selects", async () => {
+    mockServerGetPublicContent.mockResolvedValue({
+      items: [row({ categorySlugs: ['meditation', 'ritual'] })],
+    });
+    mockGetPublicCategories.mockResolvedValueOnce([
+      { id: 't1', name: 'Ritual', slug: 'ritual', contentCount: 3 },
+      { id: 't2', name: 'Meditation', slug: 'meditation', contentCount: 5 },
+    ]);
+    const { load } = await import('../+page.server');
+
+    const data = (await load(event())) as { topic: unknown };
+
+    expect(mockGetPublicCategories).toHaveBeenCalledWith('o1');
+    expect(data.topic).toEqual({ name: 'Ritual', slug: 'ritual' });
+  });
+
+  it('a failed topics read names no topic, and the page still renders', async () => {
+    mockServerGetPublicContent.mockResolvedValue({
+      items: [row({ categorySlugs: ['ritual'] })],
+    });
+    mockGetPublicCategories.mockRejectedValueOnce(
+      new Error('content-api down')
+    );
+    const { load } = await import('../+page.server');
+
+    const data = (await load(event())) as {
+      topic: unknown;
+      contentBodyHtml: string | null;
+    };
+
+    expect(data.topic).toBeNull();
+    expect(data.contentBodyHtml).toContain('the article text');
   });
 });
 
@@ -706,6 +747,7 @@ describe("org content detail: a tier-gated piece's subscription context (Codex-7
 
     const data = (await load(event('practice', reader))) as {
       subscriptionContext: Promise<unknown>;
+      cardAccess: Promise<unknown>;
     };
 
     expect(await data.subscriptionContext).toMatchObject({
@@ -714,7 +756,10 @@ describe("org content detail: a tier-gated piece's subscription context (Codex-7
       tiers: [],
     });
     expect(mockListTiers).not.toHaveBeenCalled();
-    expect(mockGetCurrentSubscription).not.toHaveBeenCalled();
+    // The paywall reads no subscription; the cards beside the piece read the
+    // reader's own standing once (Codex-4mxee.9.2), as Watch does.
+    await data.cardAccess;
+    expect(mockGetCurrentSubscription).toHaveBeenCalledTimes(1);
   });
 
   it("a signed-in reader's subscription is read", async () => {

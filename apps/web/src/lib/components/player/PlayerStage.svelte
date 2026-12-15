@@ -26,7 +26,10 @@
     SkipForwardIcon,
   } from '$lib/components/ui/Icon';
   import { player, type PieceStream, type PlayablePiece, type Sleep } from './global-player.svelte';
+  import { RotateCcwIcon } from '$lib/components/ui/Icon';
+  import { clock, waveOf } from '$lib/piece/piece-page';
   import { getThumbnailUrl } from '$lib/utils/image';
+  import * as m from '$paraglide/messages';
   import UpNextList from './UpNextList.svelte';
 
   interface Props {
@@ -37,9 +40,28 @@
     /** Up next the page knows (a portal's next practices). */
     queue?: PlayablePiece[];
     from?: string;
+    /**
+     * The piece page's start (Codex-4mxee.9.2; prototype H, kit/piece.js
+     * stage): until it plays, the picture (a recording: its cover over its
+     * own blur) with one glass Play, its length or "Resume from 9:24", and
+     * Start again. The press plays the box already here, in place. Left out,
+     * the stage shows the player's own start, as before.
+     */
+    start?: { length: string; resumeAt: number | null };
+    /** Up next under the stage; false where the page draws it beside (H's side look). */
+    upNext?: boolean;
   }
 
-  const { piece, stream, cinema = false, oncinemachange, queue, from }: Props = $props();
+  const {
+    piece,
+    stream,
+    cinema = false,
+    oncinemachange,
+    queue,
+    from,
+    start,
+    upNext = true,
+  }: Props = $props();
 
   let slot = $state<HTMLDivElement | null>(null);
 
@@ -158,7 +180,54 @@
     // Inside the tap: the player mounts and its element is blessed here.
     player.start(piece, { stream, queue, from });
   }
+
+  /** The start layer shows: before this piece plays (here and waiting, or another holds it). */
+  const starting = $derived(!!start && (here ? !player.started : holds));
+  function startAgain() {
+    player.start(piece, { stream, queue, from, at: 0 });
+  }
 </script>
+
+<!-- H's start (`start`): the picture, a glass Play, its line, Start again. -->
+{#snippet startLayer(s: { length: string; resumeAt: number | null })}
+  <div class="player-stage__start" data-kind={piece.kind}>
+    {#if stream.poster}
+      {#if piece.kind === 'audio'}
+        <img class="player-stage__start-blur" src={getThumbnailUrl(stream.poster, 'sm')} alt="" />
+        <span class="player-stage__start-tint" aria-hidden="true"></span>
+        <img class="player-stage__start-cover" src={getThumbnailUrl(stream.poster, 'md')} alt="" />
+      {:else}
+        <img class="player-stage__start-pic" src={getThumbnailUrl(stream.poster, 'xl')} alt="" />
+        <span class="player-stage__start-shade" aria-hidden="true"></span>
+      {/if}
+    {/if}
+    {#if piece.kind === 'audio'}
+      <!-- Still, before it plays: it grows in with the page (H's pc-wave--still). -->
+      <div class="player-stage__wave" aria-hidden="true">
+        {#each waveOf(piece.id) as bar, i (i)}<i style:block-size="{bar}%"></i>{/each}
+      </div>
+    {/if}
+    <div class="player-stage__go">
+      <button
+        type="button"
+        class="player-stage__glass player-stage__glass--play"
+        data-pc="play"
+        aria-label={s.resumeAt !== null ? m.piece_resume_from({ time: clock(s.resumeAt) }) : m.piece_play()}
+        onclick={playHere}
+      >
+        <PlayIcon fill="currentColor" />
+      </button>
+      <span class="player-stage__line">
+        {s.resumeAt !== null ? m.piece_resume_from({ time: clock(s.resumeAt) }) : m.piece_play_line({ length: s.length })}
+      </span>
+      {#if s.resumeAt !== null}
+        <button type="button" class="player-stage__glass player-stage__glass--small" data-pc="again" onclick={startAgain}>
+          <RotateCcwIcon /><span>{m.piece_start_again()}</span>
+        </button>
+      {/if}
+    </div>
+  </div>
+{/snippet}
 
 <div
   class="player-stage"
@@ -170,6 +239,7 @@
   <div
     class="player-stage__box"
     data-pulling={pull > 0 ? '' : undefined}
+    data-starting={starting ? '' : undefined}
     style:translate={pull > 0 && !reduce.current ? `0 ${pull}px` : undefined}
     style:scale={pull > 0 && !reduce.current ? String(Math.max(0.85, 1 - pull / 1600)) : undefined}
     onpointerdown={onPullDown}
@@ -179,7 +249,9 @@
     onclickcapture={swallow}
   >
   <div class="player-stage__slot" bind:this={slot}></div>
-  {#if !here}
+  {#if start && starting}
+    {@render startLayer(start)}
+  {:else if !here}
     <div class="player-stage__wait" data-holds={holds ? '' : undefined}>
       {#if stream.poster}
         <!-- The file the player draws: xl for a video (the page's poster and
@@ -201,7 +273,7 @@
     </div>
   {/if}
   </div>
-  {#if here}
+  {#if here && (!start || player.started)}
     <!-- What the player itself lacks (Codex-4mxee.8.3): 15 seconds either
          way, and a recording's sleep timer. Speed is the player's own. -->
     <div class="player-stage__tools" role="group" aria-label="Player tools">
@@ -230,7 +302,7 @@
       {/if}
     </div>
     <p class="player-stage__note" aria-live="polite">{sleepNote}</p>
-    {#if player.queue.length > 0}
+    {#if upNext && player.queue.length > 0}
       <UpNextList headingId="{uid}-up" />
     {/if}
   {/if}
@@ -385,5 +457,179 @@
   .player-stage__play:focus-visible {
     outline: var(--border-width-thick) solid var(--color-focus);
     outline-offset: var(--focus-offset);
+  }
+
+  /* ── The piece page's start (Codex-4mxee.9.2; prototype H, kit/piece.css
+     .pc-start, .pc-glass, .pc-aud). Over a picture the ink is light in either
+     theme, as the small player's is (no token holds a fixed light ink). ── */
+  .player-stage__start {
+    --_on-media: white;
+    --_glass: color-mix(in oklab, black 36%, transparent);
+    --_glass-edge: color-mix(in oklab, white 24%, transparent);
+    grid-area: 1 / 1;
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    place-items: center;
+    min-inline-size: 0;
+    overflow: clip;
+    border-radius: var(--radius-lg);
+    background: var(--color-surface-secondary);
+    color: var(--_on-media);
+  }
+
+  .player-stage[data-kind='video'] .player-stage__start {
+    aspect-ratio: 16 / 9;
+  }
+
+  /* Waiting to start, the box is held under the start (a recording's takes no room). */
+  .player-stage__box[data-starting] .player-stage__slot {
+    visibility: hidden;
+  }
+
+  .player-stage[data-kind='audio'] .player-stage__box[data-starting] .player-stage__slot {
+    display: none;
+  }
+
+  .player-stage__start-pic,
+  .player-stage__start-shade {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+  }
+
+  .player-stage__start-pic {
+    z-index: -2;
+    object-fit: cover;
+  }
+
+  .player-stage__start-shade {
+    z-index: -1;
+    background: linear-gradient(
+      to top,
+      color-mix(in oklab, black 55%, transparent),
+      transparent 45%,
+      color-mix(in oklab, black 25%, transparent)
+    );
+  }
+
+  /* A recording: its cover over its own blur, tinted with the brand. It grows
+     with a peek pulled up (--pc-p: 0 at the peek, 1 the whole page). */
+  .player-stage[data-kind='audio'] .player-stage__start {
+    gap: calc(var(--space-2) + var(--space-2) * var(--pc-p, 1));
+    padding: calc(var(--space-5) + var(--space-3) * var(--pc-p, 1)) var(--space-5)
+      calc(var(--space-4) + var(--space-2) * var(--pc-p, 1));
+    border-radius: max(var(--radius-xl), var(--space-4));
+    background: black;
+  }
+
+  .player-stage__start-blur {
+    position: absolute;
+    inset: -12%;
+    z-index: -2;
+    inline-size: 124%;
+    block-size: 124%;
+    object-fit: cover;
+    filter: blur(var(--blur-2xl)) saturate(1.4);
+  }
+
+  .player-stage__start-tint {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(
+      to bottom,
+      color-mix(in oklab, color-mix(in oklab, var(--color-interactive) 30%, black) 40%, transparent),
+      color-mix(in oklab, black 62%, transparent)
+    );
+  }
+
+  .player-stage__start-cover {
+    inline-size: calc(var(--space-24) + (min(64%, 15rem) - var(--space-24)) * var(--pc-p, 1));
+    aspect-ratio: 1;
+    object-fit: cover;
+    border-radius: var(--radius-lg);
+    box-shadow: 0 var(--space-4) var(--space-10) color-mix(in oklab, black 45%, transparent);
+  }
+
+  .player-stage__wave {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    inline-size: 100%;
+    max-inline-size: 30rem;
+    block-size: calc(var(--space-8) * var(--pc-p, 1));
+    opacity: calc(0.55 * var(--pc-p, 1));
+  }
+
+  .player-stage__wave i {
+    flex: 1;
+    min-block-size: 8%;
+    border-radius: var(--radius-full);
+    background: color-mix(in oklab, white 30%, transparent);
+  }
+
+  .player-stage__go {
+    display: grid;
+    justify-items: center;
+    gap: var(--space-2);
+  }
+
+  .player-stage__line {
+    font-size: var(--text-sm);
+    font-weight: var(--font-semibold);
+    text-shadow: 0 1px var(--space-2) color-mix(in oklab, black 55%, transparent);
+  }
+
+  .player-stage__glass {
+    display: inline-grid;
+    place-items: center;
+    inline-size: var(--space-12);
+    block-size: var(--space-12);
+    padding: 0;
+    border: var(--border-width) var(--border-style) var(--_glass-edge);
+    border-radius: var(--radius-full);
+    background: var(--_glass);
+    backdrop-filter: blur(var(--blur-lg)) saturate(1.6);
+    -webkit-backdrop-filter: blur(var(--blur-lg)) saturate(1.6);
+    box-shadow:
+      inset 0 1px 0 color-mix(in oklab, white 42%, transparent),
+      0 var(--space-1) var(--space-4) color-mix(in oklab, black 25%, transparent);
+    color: var(--_on-media);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .player-stage__glass--play {
+    inline-size: var(--space-16);
+    block-size: var(--space-16);
+    background: color-mix(in oklab, white 88%, transparent);
+    color: black;
+  }
+
+  .player-stage__glass--play :global(svg) {
+    inline-size: 36%;
+    block-size: 36%;
+  }
+
+  .player-stage__glass--small {
+    display: inline-flex;
+    gap: var(--space-2);
+    inline-size: auto;
+    block-size: var(--space-9);
+    padding-inline: var(--space-3);
+    font-size: var(--text-sm);
+    font-weight: var(--font-semibold);
+  }
+
+  .player-stage__glass--small :global(svg) {
+    inline-size: var(--space-5);
+    block-size: var(--space-5);
+  }
+
+  .player-stage__glass:focus-visible {
+    outline: var(--border-width-thick) solid var(--color-focus);
+    outline-offset: 2px;
   }
 </style>

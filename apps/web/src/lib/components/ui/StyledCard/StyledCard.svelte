@@ -350,10 +350,16 @@
      the article itself can read the card's own width in `cqi`: the glass
      styles' tiles size themselves from it (base.css `--card-floor-ratio`).
      That costs nothing in sizing: the article inside is already a container,
-     so this box's intrinsic width was already zero. */
+     so this box's intrinsic width was already zero.
+
+     It fills its cell's height too (round 3, Codex-4mxee.9): a card is often
+     wrapped in a list item, and the item stretches to its grid row while a
+     card inside it kept its own height, so one card stood taller than the one
+     beside it. Where the cell has no set height this is `auto`, as before. */
   .sc-scope {
     display: grid;
     min-inline-size: 0;
+    block-size: 100%;
     container-type: inline-size;
   }
 

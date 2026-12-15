@@ -125,8 +125,21 @@ const COURSE_SUMMARY = {
   organizationSlug: 'studio-alpha',
 };
 
-// The `getContentCourses` projection (standalone content viewer cross-link).
-const CONTENT_COURSES = { courses: [COURSE_SUMMARY] };
+// The `getContentCourses` projection (standalone content viewer cross-link),
+// with the piece's place in the course (Codex-4mxee.9).
+const CONTENT_COURSES = {
+  courses: [
+    {
+      ...COURSE_SUMMARY,
+      coverImageUrl: 'http://localhost:4100/courses/c1/cover/1x1-n/md.webp',
+      stage: { number: 2, name: 'Stay' },
+      position: 5,
+      total: 26,
+      priceCents: 12000,
+      includedInTierIds: [],
+    },
+  ],
+};
 
 const DASHBOARD = {
   course: COURSE_SUMMARY,
@@ -1327,14 +1340,18 @@ describe('GET /api/journeys/courses/by-slug — resolve summary', () => {
 // ─── GET /api/journeys/content/:contentId/courses ────────────────────────────
 
 describe('GET /api/journeys/content/:contentId/courses — cross-link (public)', () => {
-  it('found → 200 { data: links }, service called with contentId', async () => {
+  it('found → 200 { data: links }, service called with contentId and the CDN base', async () => {
     const res = await dispatch(
       buildApp(USER),
       getReq(`/api/journeys/content/${CONTENT_ID}/courses`)
     );
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ data: CONTENT_COURSES });
-    expect(journeySpies.getContentCourses).toHaveBeenCalledWith(CONTENT_ID);
+    // The base resolves each cover (Codex-4mxee.9); env, never the session.
+    expect(journeySpies.getContentCourses).toHaveBeenCalledWith(
+      CONTENT_ID,
+      R2_PUBLIC_URL_BASE
+    );
   });
 
   it('anonymous (no session) → 200 — the cross-link is fully public', async () => {
@@ -1344,7 +1361,11 @@ describe('GET /api/journeys/content/:contentId/courses — cross-link (public)',
     );
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ data: CONTENT_COURSES });
-    expect(journeySpies.getContentCourses).toHaveBeenCalledWith(CONTENT_ID);
+    // The same call as a signed-in viewer's: nothing per session.
+    expect(journeySpies.getContentCourses).toHaveBeenCalledWith(
+      CONTENT_ID,
+      R2_PUBLIC_URL_BASE
+    );
   });
 
   it('no parent course → 200 { data: { courses: [] } }', async () => {

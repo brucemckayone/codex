@@ -45,3 +45,10 @@ describe('what is open on a step', () => {
     expect(stepsOpen(undefined)).toEqual({ search: false, you: false });
   });
 });
+
+describe('a piece’s peek is a step too (Codex-4mxee.9.1)', () => {
+  it('opens neither the search nor You, so Back from it brings back what was open', () => {
+    expect(stepsOpen('piece')).toEqual({ search: false, you: false });
+    expect(openStepMove('search', 'piece')).toBe('replace');
+  });
+});

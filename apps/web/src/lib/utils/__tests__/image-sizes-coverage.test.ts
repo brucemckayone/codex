@@ -47,6 +47,13 @@ const SIZED_AT_DECLARATION: Record<string, Record<string, RegExp[]>> = {
   'lib/components/page-builder/editor/FocalPointField.svelte': {
     src: [/const src = \$derived\(resolvePageImageUrl\(image, 'md'/],
   },
+  // The peek's waiting picture (Codex-4mxee.9.1) is the pressed card's own:
+  // the file the card's srcset and sizes already chose (`currentSrc`), so it
+  // shows at once from cache. The page's hero, sized for the sheet, replaces
+  // it when the page lands; a srcset here would fetch a second file first.
+  'lib/components/piece/PiecePeekHost.svelte': {
+    'one.card.image': [/image: card\.querySelector\('img'\)\?\.currentSrc/],
+  },
 };
 
 function svelteFiles(dir: string): string[] {

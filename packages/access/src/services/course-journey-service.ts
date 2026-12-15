@@ -63,6 +63,7 @@ import {
 import type {
   BrandTokenOverrides,
   CompletionSource,
+  ContentCourseLink,
   ContentCourseLinks,
   ContentPortalUse,
   ContentPortalUses,
@@ -198,6 +199,9 @@ function toNextPractice(
 function toPageStatus(value: string | null): PageStatus {
   return value === 'published' || value === 'archived' ? value : 'draft';
 }
+
+/** Where a piece sits in one course: {@link ContentCourseLink}'s place fields. */
+type CoursePlace = Pick<ContentCourseLink, 'stage' | 'position' | 'total'>;
 
 /**
  * Resolve a stored `courses.coverImageKey` to its public CDN URL (Codex-eqh0z).
@@ -451,8 +455,18 @@ export class CourseJourneyService extends BaseService {
    * can appear in several stages of the same course, so rows are deduped by
    * course id. Returns `{ courses: [] }` when the item belongs to no published
    * course (→ the FE omits the cross-link).
+   *
+   * Each course also carries its cover and where the piece sits in it
+   * (Codex-4mxee.9, the piece page's portal rows), from
+   * {@link loadContentPlaces}, and what it takes as the portal card says it
+   * (its price and the tiers that include it, {@link loadPortalTierIds}).
+   * Still nothing per viewer: whether it is open to you is the page's call.
    */
-  async getContentCourses(contentId: string): Promise<ContentCourseLinks> {
+  async getContentCourses(
+    contentId: string,
+    /** Env-owned; resolves each course's cover. Omitted → no covers. */
+    r2PublicUrlBase?: string
+  ): Promise<ContentCourseLinks> {
     try {
       const rows = await this.db
         .select({
@@ -460,6 +474,9 @@ export class CourseJourneyService extends BaseService {
           slug: courses.slug,
           title: courses.title,
           organizationSlug: organizations.slug,
+          organizationId: courses.organizationId,
+          coverImageKey: courses.coverImageKey,
+          priceCents: courses.priceCents,
         })
         .from(stagePractices)
         .innerJoin(courseStages, eq(courseStages.id, stagePractices.stageId))
@@ -477,20 +494,117 @@ export class CourseJourneyService extends BaseService {
 
       // Dedup by course id (a practice may sit in >1 stage of one course),
       // preserving the first title-ordered occurrence for deterministic output.
-      const byId = new Map<string, JourneyCourseSummary>();
+      const byId = new Map<string, (typeof rows)[number]>();
       for (const row of rows) {
-        if (byId.has(row.id)) continue;
-        byId.set(row.id, {
-          id: row.id,
-          slug: row.slug,
-          title: row.title,
-          organizationSlug: row.organizationSlug ?? null,
-        });
+        if (!byId.has(row.id)) byId.set(row.id, row);
       }
-      return { courses: [...byId.values()] };
+      if (byId.size === 0) return { courses: [] };
+
+      // A piece's courses share its org (the space guard practices are added
+      // under), but the grant loader is per org, so group rather than assume.
+      const idsByOrg = new Map<string, string[]>();
+      for (const row of byId.values()) {
+        const ids = idsByOrg.get(row.organizationId);
+        if (ids) ids.push(row.id);
+        else idsByOrg.set(row.organizationId, [row.id]);
+      }
+      const [places, ...grants] = await Promise.all([
+        this.loadContentPlaces([...byId.keys()], contentId),
+        ...[...idsByOrg].map(([orgId, ids]) =>
+          loadPortalTierIds(this.db, orgId, ids)
+        ),
+      ]);
+      const tierIds = new Map(grants.flatMap((grant) => [...grant]));
+      return {
+        courses: [...byId.values()].map((row) => {
+          const place = places.get(row.id);
+          return {
+            id: row.id,
+            slug: row.slug,
+            title: row.title,
+            organizationSlug: row.organizationSlug ?? null,
+            coverImageUrl: resolveCourseCoverUrl(
+              row.coverImageKey,
+              r2PublicUrlBase
+            ),
+            stage: place?.stage ?? null,
+            position: place?.position ?? null,
+            total: place?.total ?? 0,
+            priceCents: row.priceCents,
+            includedInTierIds: tierIds.get(row.id) ?? [],
+          };
+        }),
+      };
     } catch (error) {
       this.handleError(error, 'getContentCourses');
     }
+  }
+
+  /**
+   * Where a piece sits in each of a set of courses, counted as the course's
+   * public page counts its curriculum ({@link loadPublicStages}): live
+   * (non-deleted) stages by `sortOrder`, each holding its PUBLISHED,
+   * non-deleted practices by `stage_practices.sortOrder`. `total` is the
+   * member's progress denominator ({@link loadPublishedCurriculumCounts}), and
+   * `stage` and `position` are the piece's first place in that order. So a
+   * draft practice or a deleted stage never moves them, and a deleted stage's
+   * name never shows. A piece that is not itself a published practice there
+   * has no place, only the total. A course with no live stage is absent.
+   */
+  private async loadContentPlaces(
+    courseIds: string[],
+    contentId: string
+  ): Promise<Map<string, CoursePlace>> {
+    const rows = await this.db
+      .select({
+        courseId: courseStages.courseId,
+        stageId: courseStages.id,
+        stageName: courseStages.name,
+        // Null when the stage holds no practice, or this one is a draft or
+        // deleted (the ON clause): the row then counts its stage, not a
+        // practice.
+        practiceId: content.id,
+      })
+      .from(courseStages)
+      .leftJoin(stagePractices, eq(stagePractices.stageId, courseStages.id))
+      .leftJoin(
+        content,
+        and(
+          eq(content.id, stagePractices.contentId),
+          eq(content.status, CONTENT_STATUS.PUBLISHED),
+          isNull(content.deletedAt)
+        )
+      )
+      .where(
+        and(
+          inArray(courseStages.courseId, courseIds),
+          isNull(courseStages.deletedAt)
+        )
+      )
+      .orderBy(
+        asc(courseStages.courseId),
+        asc(courseStages.sortOrder),
+        asc(stagePractices.sortOrder),
+        asc(stagePractices.contentId)
+      );
+
+    const walks = new Map<string, CoursePlace & { stages: Set<string> }>();
+    for (const row of rows) {
+      let walk = walks.get(row.courseId);
+      if (!walk) {
+        walk = { stages: new Set(), stage: null, position: null, total: 0 };
+        walks.set(row.courseId, walk);
+      }
+      // Rows come in stage order, so the set's size is the stage's number.
+      walk.stages.add(row.stageId);
+      if (row.practiceId === null) continue;
+      walk.total += 1;
+      if (row.practiceId === contentId && walk.position === null) {
+        walk.position = walk.total;
+        walk.stage = { number: walk.stages.size, name: row.stageName };
+      }
+    }
+    return walks;
   }
 
   /**
