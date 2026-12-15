@@ -14,7 +14,7 @@
 -->
 <script lang="ts">
   import type { PageSection } from '@codex/shared-types';
-  import { tick } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import PageMediaPanel from '$lib/components/page-builder/PageMediaPanel.svelte';
   import PagePricingPanel from '$lib/components/page-builder/PagePricingPanel.svelte';
   import PageSeoPanel from '$lib/components/page-builder/PageSeoPanel.svelte';
@@ -198,10 +198,11 @@
     reveal(id);
   }
 
-  // Opened on one section (`?section=`): once, if the page has it.
-  if (initialSection && pageBuilder.pending?.sections.some((s) => s.id === initialSection)) {
-    selectAndReveal(initialSection);
-  }
+  // Opened on one section (`?section=`): once, when the canvas is there, if the page has it.
+  onMount(() => {
+    const id = initialSection;
+    if (id && pageBuilder.pending?.sections.some((s) => s.id === id)) selectAndReveal(id);
+  });
 
   /*
    * A section picked by the creator is inspected too (contract §7), so with
