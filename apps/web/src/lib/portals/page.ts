@@ -3,9 +3,9 @@
  * `bodyOne`, `filterChips` and `scope` for `view=portal`; kit/side.js's
  * Portals bar). PURE.
  *
- * - A portal takes nothing (open: yours, bought, or on your plan), a plan
- *   (for members), or a price (to buy): H's three chips, each drawn only when
- *   some portal takes it.
+ * - A portal is open (on your plan), owned (bought), for members, or to buy:
+ *   H's `state`. Its three chips are open, for members and to buy, each
+ *   drawn only when some portal is under it.
  * - More portals are the org's that are not yours, in the org's own order.
  * - The bar's one tap is the next practice of the portal you are walking.
  */
@@ -31,33 +31,50 @@ export interface PortalsPageData {
 export const PORTAL_TAKES = ['open', 'member', 'buy'] as const;
 export type PortalTake = (typeof PORTAL_TAKES)[number];
 
+/**
+ * H's `state` for a portal: a chip's, or owned (bought), which is under no
+ * chip but still plays.
+ */
+export type PortalState = PortalTake | 'owned';
+
 type PortalItem = Pick<
   JourneyCardView,
   'pageId' | 'courseId' | 'priceCents' | 'includedInTierIds'
 >;
 
-/** Which chip a portal is under, for this person. */
-export function portalTakeOf(
+/** H knows only what opens a portal, not whether you are walking it. */
+const NOT_YOURS: ReadonlySet<string> = new Set();
+
+/** A portal's state for this person (prototype H, kit/app.js `state`). */
+export function portalStateOf(
   portal: PortalItem,
-  access: ForYouAccess,
-  yours: ReadonlySet<string>
-): PortalTake {
-  const takes = portalTakesOf(portal, access, yours);
+  access: ForYouAccess
+): PortalState {
+  const takes = portalTakesOf(portal, access, NOT_YOURS);
+  if (takes.kind === 'bought') return 'owned';
   if (takes.kind === 'price') return 'buy';
   if (takes.kind === 'members' || takes.kind === 'followers') return 'member';
   return 'open';
 }
 
-/** How many portals each chip holds. */
+/** How many portals are in each state. */
 export function takeCounts(
   portals: readonly PortalItem[],
-  access: ForYouAccess,
-  yours: ReadonlySet<string>
-): Record<PortalTake, number> {
-  const counts: Record<PortalTake, number> = { open: 0, member: 0, buy: 0 };
-  for (const portal of portals)
-    counts[portalTakeOf(portal, access, yours)] += 1;
+  access: ForYouAccess
+): Record<PortalState, number> {
+  const counts: Record<PortalState, number> = {
+    open: 0,
+    owned: 0,
+    member: 0,
+    buy: 0,
+  };
+  for (const portal of portals) counts[portalStateOf(portal, access)] += 1;
   return counts;
+}
+
+/** The heading line's "open to you": what plays, open or owned (H `playable`). */
+export function openToYou(counts: Record<PortalState, number>): number {
+  return counts.open + counts.owned;
 }
 
 /** The org's portals that are not yours, in the org's order. */

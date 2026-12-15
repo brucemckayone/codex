@@ -27,6 +27,7 @@
   import JourneyCard from '$lib/components/journeys/JourneyCard.svelte';
   import JourneyEntryCard from '$lib/components/journeys/JourneyEntryCard.svelte';
   import { journeyViewEntry } from '$lib/components/journeys/journey-entry-card';
+  import { CheckIcon, LockIcon } from '$lib/components/ui/Icon';
   import { claimBarTools } from '$lib/components/layout/ActionBar/bar-tools.svelte';
   import { portalCardWords } from '$lib/for-you/takes';
   import type { ForYouAccess, ForYouPortal, ForYouRead } from '$lib/for-you/types';
@@ -37,7 +38,8 @@
     PORTAL_TAKES,
     type PortalTake,
     type PortalsPageData,
-    portalTakeOf,
+    openToYou,
+    portalStateOf,
     takeCounts,
   } from '$lib/portals/page';
   import { buildJourneyUrl } from '$lib/utils/subdomain';
@@ -75,7 +77,9 @@
   const yoursIds = (read: ForYouRead<ForYouPortal[]>) =>
     new Set(read.ok ? read.value.map((card) => card.pageId) : []);
 
-  // ── The heading's line ──────────────────────────────────────────────
+  // ── The heading's line and the chips (H `state`) ────────────────────
+  const counts = $derived(access?.ok ? takeCounts(all, access.value) : null);
+
   /** A member (or the team) is not told how many are open: all of theirs are. */
   function lineOf(count: number, open: number | null): string {
     if (open === null) {
@@ -86,30 +90,20 @@
       : m.portals_page_line_open({ count: String(count), open: String(open) });
   }
   const line = $derived.by(() => {
-    const known = access?.ok && yours ? access.value : null;
+    const known = access?.ok ? access.value : null;
     const member = known ? known.team || known.tierId !== null : true;
-    const open =
-      known && yours && !member ? takeCounts(all, known, yoursIds(yours)).open : null;
-    return lineOf(all.length, open);
+    return lineOf(all.length, counts && !member ? openToYou(counts) : null);
   });
 
-  // ── The chips ───────────────────────────────────────────────────────
   const CHIP: Record<PortalTake, () => string> = {
     open: m.portals_page_open,
     member: m.portals_page_members,
     buy: m.portals_page_buy,
   };
   let chip = $state<PortalTake | null>(null);
-  const counts = $derived(
-    access?.ok && yours ? takeCounts(all, access.value, yoursIds(yours)) : null
-  );
   const chips = $derived(counts ? PORTAL_TAKES.filter((take) => counts[take] > 0) : []);
   const results = $derived(
-    chip && access?.ok && yours
-      ? all.filter(
-          (portal) => portalTakeOf(portal, access.value, yoursIds(yours)) === chip
-        )
-      : []
+    chip && access?.ok ? all.filter((portal) => portalStateOf(portal, access.value) === chip) : []
   );
 
   // ── The cards ───────────────────────────────────────────────────────
@@ -150,12 +144,14 @@
           aria-pressed={chip === take}
           onclick={() => (chip = chip === take ? null : take)}
         >
+          {#if take === 'member'}<LockIcon size={14} />{:else}<CheckIcon size={14} />{/if}
           {CHIP[take]()}
         </button>
       {/each}
     </div>
   </header>
 
+  <div class="portals__body">
   {#if !data.portals.ok}
     <p class="portals__quiet" role="status">{m.portals_page_failed()}</p>
   {:else if all.length === 0}
@@ -175,6 +171,7 @@
               <JourneyEntryCard
                 {...journeyViewEntry(portal, salesHref(portal), undefined, wordsOf(portal))}
                 layout="row"
+                featured={false}
               />
             </li>
           {/each}
@@ -207,6 +204,7 @@
       </section>
     {/if}
   {/if}
+  </div>
 </div>
 
 <style>
@@ -218,7 +216,16 @@
     padding: var(--space-8) var(--space-8) var(--space-16);
     display: flex;
     flex-direction: column;
-    gap: var(--space-10);
+    /* H `ap-v`: the head, then the body. */
+    gap: var(--space-6);
+  }
+
+  /* H `#viewBody`: its parts. */
+  .portals__body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-8);
+    min-inline-size: 0;
   }
 
   @media (--below-md) {
@@ -266,28 +273,41 @@
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-2);
-    min-block-size: var(--space-11);
+    min-block-size: var(--space-9);
   }
 
+  /* H `ap-chip`: the brand's button corner; on, ink on the ground, with its mark. */
   .portals__chip {
     display: inline-flex;
     align-items: center;
-    min-block-size: var(--space-11);
-    padding-inline: var(--space-3);
+    gap: var(--space-1-5);
+    flex: none;
+    min-block-size: var(--space-9);
+    padding: var(--space-1) var(--space-4);
     border: var(--border-width) var(--border-style) var(--color-border-strong);
-    border-radius: var(--radius-full);
+    border-radius: var(--radius-button);
     background: transparent;
     color: var(--color-text);
     font: inherit;
     font-size: var(--text-sm);
+    font-weight: var(--font-medium);
     white-space: nowrap;
     cursor: pointer;
+    transition: var(--transition-colors);
   }
 
   .portals__chip[aria-pressed='true'] {
-    border-color: var(--color-interactive);
-    background: var(--color-interactive);
-    color: var(--color-text-on-brand);
+    border-color: var(--color-text);
+    background: var(--color-text);
+    color: var(--color-background);
+  }
+
+  .portals__chip :global(svg) {
+    display: none;
+  }
+
+  .portals__chip[aria-pressed='true'] :global(svg) {
+    display: block;
   }
 
   .portals__chip:focus-visible,
@@ -330,9 +350,16 @@
     list-style: none;
   }
 
-  @media (--breakpoint-lg) {
+  /* H `ap-list[data-cols]`: two abreast, three on a wide screen. */
+  @media (--breakpoint-md) {
     .portals__rows {
       grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (--breakpoint-xl) {
+    .portals__rows {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
     }
   }
 

@@ -6,7 +6,13 @@
 import { describe, expect, it } from 'vitest';
 import type { ForYouAccess, ForYouPortal } from '$lib/for-you/types';
 import type { JourneyCardView } from '$lib/page-builder';
-import { morePortals, nextPracticeOf, portalTakeOf, takeCounts } from './page';
+import {
+  morePortals,
+  nextPracticeOf,
+  openToYou,
+  portalStateOf,
+  takeCounts,
+} from './page';
 
 const portal = (
   pageId: string,
@@ -36,37 +42,45 @@ const visitor: ForYouAccess = {
   bought: [],
 };
 
-describe('what a portal takes, as the chips sort them', () => {
-  it('open (yours, bought or on the plan), for members, or to buy', () => {
-    const none = new Set<string>();
-    expect(portalTakeOf(portal('a'), visitor, new Set(['a']))).toBe('open');
+describe('a portal’s state, as H’s chips sort them (kit/app.js `state`)', () => {
+  it('open (on the plan, or the team), owned (bought: under no chip), for members, or to buy', () => {
+    expect(portalStateOf(portal('b'), { ...visitor, bought: ['c-b'] })).toBe(
+      'owned'
+    );
     expect(
-      portalTakeOf(portal('b'), { ...visitor, bought: ['c-b'] }, none)
+      portalStateOf(portal('c', { includedInTierIds: ['t1'] }), {
+        ...visitor,
+        tierId: 't1',
+      })
     ).toBe('open');
-    expect(
-      portalTakeOf(
-        portal('c', { includedInTierIds: ['t1'] }),
-        { ...visitor, tierId: 't1' },
-        none
-      )
-    ).toBe('open');
-    expect(portalTakeOf(portal('d'), visitor, none)).toBe('member');
-    expect(portalTakeOf(portal('e', { priceCents: 4900 }), visitor, none)).toBe(
+    expect(portalStateOf(portal('t'), { ...visitor, team: true })).toBe('open');
+    expect(portalStateOf(portal('d'), visitor)).toBe('member');
+    expect(portalStateOf(portal('e', { priceCents: 4900 }), visitor)).toBe(
       'buy'
     );
   });
 
+  it('being yours does not make a portal open: H has only what opens it', () => {
+    // H's Open to me leaves out the portal you are walking when you bought it.
+    expect(portalStateOf(portal('a'), visitor)).toBe('member');
+  });
+
   it('counts each, so a chip shows only when it has any (H: a count of 0 is no chip)', () => {
     const list = [
-      portal('a'),
+      portal('a', { priceCents: 300 }),
       portal('b', { priceCents: 100 }),
       portal('c', { priceCents: 200 }),
     ];
-    expect(takeCounts(list, visitor, new Set(['a']))).toEqual({
-      open: 1,
+    expect(takeCounts(list, { ...visitor, bought: ['c-a'] })).toEqual({
+      open: 0,
+      owned: 1,
       member: 0,
       buy: 2,
     });
+  });
+
+  it('the line’s "open to you" is what plays: open and owned (H `playable`)', () => {
+    expect(openToYou({ open: 2, owned: 1, member: 4, buy: 3 })).toBe(3);
   });
 });
 

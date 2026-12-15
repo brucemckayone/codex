@@ -116,6 +116,22 @@ describe('the Portals page', () => {
     );
   });
 
+  test('a bought portal plays (counted open to you) but is under no chip, as H', async () => {
+    component = mount(PortalsPage, {
+      target: document.body,
+      props: {
+        data: data({
+          access: { ok: true, value: { ...follower, bought: ['c-a'] } },
+        }),
+      },
+    });
+    await settled();
+    expect(document.querySelector('.portals__line')?.textContent).toBe(
+      '3 portals, 1 open to you.'
+    );
+    expect(text('.portals__chip')).toEqual(['For members', 'To buy']);
+  });
+
   test('a member is not told how many are open', async () => {
     component = mount(PortalsPage, {
       target: document.body,
