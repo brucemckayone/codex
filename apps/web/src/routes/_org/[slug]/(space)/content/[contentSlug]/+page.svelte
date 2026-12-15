@@ -152,6 +152,10 @@
   // a cross-org absolute URL). Null → no journey chrome renders.
   let parentCourse = $state<{ title: string; salesHref: string } | null>(null);
   let resolvedParentCourses: Promise<unknown> | null = null;
+  // Whether the piece is in a portal is not known until the read lands, and
+  // it decides the crumb (H: the portal, else the topic), so the crumb waits
+  // for it (round 3). True from the first render, the server's included.
+  let parentCoursePending = $state(untrack(() => data.parentCourses != null));
 
   $effect(() => {
     const promise = data.parentCourses;
@@ -159,15 +163,18 @@
       if (promise && promise !== resolvedParentCourses) {
         resolvedParentCourses = promise;
         parentCourse = null; // clear any stale link while the new one resolves
+        parentCoursePending = true;
         promise.then((links) => {
           if (resolvedParentCourses !== promise) return;
           const course = links?.courses?.[0] ?? null;
           parentCourse = course
             ? { title: course.title, salesHref: buildJourneyUrl(page.url, course) }
             : null;
+          parentCoursePending = false;
         });
       } else if (!promise) {
         parentCourse = null;
+        parentCoursePending = false;
         resolvedParentCourses = null;
       }
     });
@@ -290,6 +297,7 @@
   {creatorName}
   {titleSuffix}
   journeyLink={parentCourse}
+  journeyPending={parentCoursePending}
   requiresSubscription={subscription.subCtx.requiresSubscription}
   hasSubscription={subscription.subCtx.hasSubscription}
   subscriptionCoversContent={subscription.subCtx.subscriptionCoversContent}

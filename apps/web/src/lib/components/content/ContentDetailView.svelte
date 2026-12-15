@@ -224,6 +224,12 @@
      */
     journeyLink?: { title: string; salesHref: string } | null;
     /**
+     * The piece look: the course read has not landed, so whether the piece is
+     * in a portal is not known yet. Its crumb (the portal, else the topic)
+     * keeps its line and waits.
+     */
+    journeyPending?: boolean;
+    /**
      * Set when this item is no longer on sale but the reader still has it
      * (Codex-ov2ii): how they hold it. Drives the note above the item, the
      * badge, and keeps every purchase offer off the page.
@@ -297,6 +303,7 @@
     accessCheckFailed = false,
     onaccessrestored,
     journeyLink = null,
+    journeyPending = false,
     withdrawnHeld = null,
     contentBodyUnavailable = false,
     creatorAttribution,
@@ -1634,6 +1641,11 @@
         <div class="pc-picture">{@render thumbnailImage(false)}</div>
       {/if}
       <div class="pc-words">
+        <!-- H's crumb (kit/piece.js `crumb`): the portal it is in, then its
+             kind; else its topic, a way in. A piece in a portal names its
+             topic in the meta line instead. Until the course read lands, a
+             piece with a topic keeps the crumb's line, empty, so nothing
+             jumps or swaps. -->
         {#if journeyLink}
           <nav class="content-detail__breadcrumb pc-crumb" aria-label="Breadcrumb">
             <a class="content-detail__breadcrumb-link" href={journeyLink.salesHref}>
@@ -1642,6 +1654,12 @@
             <span class="content-detail__breadcrumb-sep" aria-hidden="true">›</span>
             <span class="content-detail__breadcrumb-current">{contentTypeBadge}</span>
           </nav>
+        {:else if topic && journeyPending}
+          <p class="content-detail__breadcrumb pc-crumb" data-pc="crumb-waiting" aria-hidden="true">&nbsp;</p>
+        {:else if topic}
+          <nav class="content-detail__breadcrumb pc-crumb" aria-label="Breadcrumb">
+            <a class="content-detail__breadcrumb-link" data-pc="topic" href={topic.href}>{topic.name}</a>
+          </nav>
         {/if}
         <h1 class="content-detail__title pc-title" id="pcTitle" tabindex="-1">{content.title}</h1>
         <!-- No price or Bought badge here (H): access shows in the hero, Play
@@ -1649,7 +1667,7 @@
              membership opens. The default look keeps its badge. -->
         <p class="pc-meta">
           <span
-            >{kindLine(content.contentType, isArticleContent ? estimatedReadSeconds : duration)}{#if topic},
+            >{kindLine(content.contentType, isArticleContent ? estimatedReadSeconds : duration)}{#if topic && journeyLink},
               {m.piece_meta_in()}
               <a class="pc-meta__topic" data-pc="topic" href={topic.href}>{topic.name}</a>{/if}</span
           >
@@ -2835,6 +2853,14 @@
 
   .pc-crumb {
     margin: 0;
+  }
+
+  /* H's crumb link (kit/piece.css `.pc-link`): underlined and semibold, so
+     it reads as a way in. The default look's breadcrumb keeps its own. */
+  .pc-crumb .content-detail__breadcrumb-link {
+    font-weight: var(--font-semibold);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
   }
 
   .pc-title {

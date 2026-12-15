@@ -1598,20 +1598,55 @@ describe('the piece look (Codex-4mxee.9.2; prototype H, kit/piece.js)', () => {
     ).toBeNull();
   });
 
-  test('the meta line names its topic, linked to the topic page (H)', () => {
+  // H's crumb (kit/piece.js `crumb`): the portal, then the kind; else the
+  // topic. A piece in a portal names its topic in the meta line instead.
+  const RITUAL = { name: 'Ritual', href: '/topics/ritual' };
+  const words = (selector: string) =>
+    document.querySelector(selector)?.textContent?.replace(/\s+/g, ' ').trim();
+
+  test('a piece in a portal: the crumb names the portal, the meta line its topic', () => {
     render({
       content: makeContent(),
       hasAccess: true,
       look: 'piece',
-      topic: { name: 'Ritual', href: '/topics/ritual' },
+      topic: RITUAL,
+      journeyLink: { title: 'Bone Deep', salesHref: '/journeys/bone-deep' },
     });
-    const meta = document.querySelector('.pc-meta');
-    expect(meta?.textContent?.replace(/\s+/g, ' ')).toContain(
-      'Video, 12 min, in Ritual'
-    );
+    expect(words('.pc-crumb')).toBe('Bone Deep › Video');
+    expect(words('.pc-meta')).toContain('Video, 12 min, in Ritual');
     expect(
-      meta?.querySelector('a[data-pc="topic"]')?.getAttribute('href')
+      document
+        .querySelector('.pc-meta a[data-pc="topic"]')
+        ?.getAttribute('href')
     ).toBe('/topics/ritual');
+  });
+
+  test('a piece in no portal: the crumb names its topic, linked; the meta line does not', () => {
+    render({
+      content: makeContent(),
+      hasAccess: true,
+      look: 'piece',
+      topic: RITUAL,
+    });
+    expect(
+      document
+        .querySelector('.pc-crumb a[data-pc="topic"]')
+        ?.getAttribute('href')
+    ).toBe('/topics/ritual');
+    expect(words('.pc-crumb')).toBe('Ritual');
+    expect(words('.pc-meta')).not.toContain('in Ritual');
+  });
+
+  test('until the course read lands, the crumb keeps its line and names nothing', () => {
+    render({
+      content: makeContent(),
+      hasAccess: true,
+      look: 'piece',
+      topic: RITUAL,
+      journeyPending: true,
+    });
+    expect(document.querySelector('[data-pc="crumb-waiting"]')).not.toBeNull();
+    expect(document.querySelector('a[data-pc="topic"]')).toBeNull();
   });
 
   test('the piece look draws no Bought badge (H); the default look keeps it', () => {
