@@ -26,11 +26,12 @@
  *     no light above 0.75 over a dark ground, the hold, the floor, and a
  *     little grain.
  *   - The darkest stage keeps its world in sight (owner, part 10 rounds 3
- *     and 4, "Keep a little light"). Depth darkens each world by only DEEP
- *     (0.5) of itself, so it still shapes the world (a narrower shaft, fewer
- *     lights) without putting it out; then floorLight() lifts the blacks over
- *     a dark ground toward the world's own colour, screen-wise, by FLOOR (0.1,
- *     sRGB luma) times the depth. Your portal at its darkest (Bone Deep in
+ *     and 4, "Keep a little light"). Depth darkens each world as H's does up
+ *     to DEEP (0.5) and no further, so the surface and the middle stages are
+ *     H's and the darkest still shapes its world (a narrower shaft, fewer
+ *     lights) without putting it out; past DEEP, floorLight() lifts the blacks
+ *     over a dark ground toward the world's own colour, screen-wise, up to
+ *     FLOOR (0.1, sRGB luma) at depth 1. Your portal at its darkest (Bone Deep in
  *     Depths, stage II of 3, depth 1), 1440: mean 5,7,4 (luma 0-24) with
  *     neither; 15,37,20 (16-47) with the floor; 40,66,43 (48-72, mean luma
  *     59) with both, against H's The Descent at its own stage, 68,44,75
@@ -94,14 +95,14 @@ vec3 hold(vec3 c, float q) {
 }
 vec3 story(vec3 col) {
   vec2 uv = gl_FragCoord.xy / u_res;
-  col *= mix(1.0, 0.42, u_depth * DEEP);
+  col *= mix(1.0, 0.42, min(u_depth, DEEP));
   return mix(col, mix(u_c3, u_c1, 0.2), u_dawn * smoothstep(0.95, 0.0, uv.y) * 0.7);
 }
 const float FLOOR = 0.1;
 vec3 floorLight(vec3 c) {
-  if (u_depth <= 0.0 || lightGround()) return c;
+  if (u_depth <= DEEP || lightGround()) return c;
   vec3 tone = mix(u_c2, u_c1, 0.5);
-  vec3 lift = min(tone * (FLOOR * u_depth / max(dot(tone, vec3(0.2126, 0.7152, 0.0722)), 1e-3)), vec3(1.0));
+  vec3 lift = min(tone * (FLOOR * smoothstep(DEEP, 1.0, u_depth) / max(dot(tone, vec3(0.2126, 0.7152, 0.0722)), 1e-3)), vec3(1.0));
   return c + lift - c * lift;
 }
 vec3 finish(vec3 c) { float top = lightGround() ? 1.0 : 0.75;
@@ -139,12 +140,12 @@ void main() {
   float w = mix(0.95, 0.16, d);
   float x = uv.x - 0.5 - 0.12 * sin(t * 1.7 + u_travel * 0.6);
   float shaft = exp(-x * x / (w * w)) * smoothstep(-0.1, 1.0, uv.y);
-  float above = mix(1.0, 0.22, d * DEEP) * (0.3 + 0.7 * smoothstep(0.0, 1.0, uv.y));
+  float above = mix(1.0, 0.22, min(d, DEEP)) * (0.3 + 0.7 * smoothstep(0.0, 1.0, uv.y));
   vec3 col = u_bg;
   col = mix(col, u_c1, smoothstep(0.3, 0.95, f) * above);
   col = mix(col, u_c2, smoothstep(0.5, 1.0, length(q)) * 0.55 * above);
   col += u_c3 * shaft * 0.3 * (1.0 - 0.5 * d);
-  col *= mix(1.0, 0.4, d * DEEP);
+  col *= mix(1.0, 0.4, min(d, DEEP));
   float rise = smoothstep(0.9, 0.0, uv.y) * (0.55 + 0.45 * f);
   col = mix(col, mix(u_c3, u_c1, 0.2), u_dawn * rise * 0.8);
   o = vec4(finish(grade(col)), 1.0);
@@ -171,7 +172,7 @@ void main() {
   vec3 deep = mix(u_bg, u_c2 * 0.55, 0.55);
   vec3 col = mix(u_bg, deep, smoothstep(-0.2, 1.1, uv.y));
   col = mix(col, u_c1, k * mix(0.8, 0.16, d));
-  float dim = mix(1.0, 0.5, d * DEEP);
+  float dim = mix(1.0, 0.5, min(d, DEEP));
   col *= dim;
   col = mix(col, u_c3, u_dawn * 0.35 * smoothstep(0.2, 1.0, uv.y) * (0.5 + 0.5 * k));
   col = grade(col);
@@ -210,7 +211,7 @@ void main() {
     float warm = clamp(smoothstep(-0.15, 0.45, uv.y) + (fbm(p * 0.8 + vec2(9.2, 1.3) + u_drift * 0.6) - 0.5) * 0.9, 0.0, 1.0);
     col = mix(col, mix(u_c2, u_c3, warm) * (0.7 + 0.35 * warm), bank);
   }
-  float dim = mix(1.0, 0.55, d * DEEP);
+  float dim = mix(1.0, 0.55, min(d, DEEP));
   col *= dim;
   col = mix(col, u_c3, u_dawn * 0.4 * smoothstep(0.7, 0.0, uv.y));
   col = grade(col);
