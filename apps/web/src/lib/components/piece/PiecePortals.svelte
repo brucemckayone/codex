@@ -3,9 +3,11 @@
 
   Every portal the piece is part of (Codex-4mxee.9.2; prototype H,
   kit/piece.js `portalsPart`), where the app's journey aside named only the
-  first: each with its picture, its place in it ("Practice 4 of 11, in stage
-  2, Listening") and, in yours, how far you are. A free piece upsells the
-  first ("If that lands"); anything else says where it sits.
+  first: each with its picture (none, and no box, without a cover), its
+  place in it ("Practice 4 of 11, in stage II, Listening") and, in yours,
+  how far you are; in any other, what it takes ("Open to you", its price).
+  A free piece upsells the first ("If that lands"); anything else says
+  where it sits.
 
   Streamed. Nothing shows while it loads (most pieces are in no portal); a
   failed read keeps its box and says so, never reads as "in none".
@@ -47,15 +49,22 @@
       <ul class="piece-portals__list">
         {#each rows as row (row.id)}
           <li>
-            <a class="piece-portals__card" data-pc="portal" href={buildJourneyUrl(page.url, row)}>
+            <!-- No cover, no box: the words take the row (part 9 round 2). -->
+            <a
+              class="piece-portals__card"
+              class:piece-portals__card--bare={!row.coverImageUrl}
+              data-pc="portal"
+              href={buildJourneyUrl(page.url, row)}
+            >
               {#if row.coverImageUrl}
                 <img src={getThumbnailUrl(row.coverImageUrl, 'sm')} alt="" draggable="false" />
-              {:else}
-                <span class="piece-portals__blank" aria-hidden="true"></span>
               {/if}
               <span class="piece-portals__words">
                 <b>{row.title}</b>
                 {#if row.place}<span>{placeLine(row.place)}</span>{/if}
+                {#if row.takes}
+                  <span class="piece-portals__mine" data-pc="portal-takes">{row.takes}</span>
+                {/if}
                 {#if row.mine}
                   <span class="piece-portals__mine">
                     {m.piece_portal_you_are({ done: String(row.mine.done), total: String(row.mine.total) })}
@@ -128,8 +137,11 @@
     text-decoration: none;
   }
 
-  .piece-portals__card img,
-  .piece-portals__blank {
+  .piece-portals__card--bare {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .piece-portals__card img {
     inline-size: var(--space-16);
     aspect-ratio: 1;
     border-radius: var(--radius-md);
@@ -144,12 +156,12 @@
 
   .piece-portals__card:focus-visible {
     outline: var(--border-width-thick) solid var(--color-focus);
-    outline-offset: 2px;
+    outline-offset: var(--space-0-5);
   }
 
   .piece-portals__words {
     display: grid;
-    gap: 2px;
+    gap: var(--space-0-5);
     min-inline-size: 0;
   }
 

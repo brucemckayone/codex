@@ -1598,6 +1598,35 @@ describe('the piece look (Codex-4mxee.9.2; prototype H, kit/piece.js)', () => {
     ).toBeNull();
   });
 
+  test('the meta line names its topic, linked to the topic page (H)', () => {
+    render({
+      content: makeContent(),
+      hasAccess: true,
+      look: 'piece',
+      topic: { name: 'Ritual', href: '/topics/ritual' },
+    });
+    const meta = document.querySelector('.pc-meta');
+    expect(meta?.textContent?.replace(/\s+/g, ' ')).toContain(
+      'Video, 12 min, in Ritual'
+    );
+    expect(
+      meta?.querySelector('a[data-pc="topic"]')?.getAttribute('href')
+    ).toBe('/topics/ritual');
+  });
+
+  test('the piece look draws no Bought badge (H); the default look keeps it', () => {
+    render({ content: makeContent(SELLABLE), hasAccess: true, look: 'piece' });
+    expect(document.querySelector('.pc-meta .price-badge')).toBeNull();
+    expect(document.querySelector('.pc-meta')?.textContent).not.toContain(
+      'Bought'
+    );
+    if (component) unmount(component);
+    component = null;
+    document.body.innerHTML = '';
+    render({ content: makeContent(SELLABLE), hasAccess: true });
+    expect(document.querySelector('.price-badge')).not.toBeNull();
+  });
+
   test('the default look still waits on its skeleton', () => {
     render({
       content: makeContent({ thumbnailUrl: 'https://cdn.test/still.jpg' }),

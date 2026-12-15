@@ -3,6 +3,7 @@ import {
   clock,
   kindLine,
   moreFromMaker,
+  NOBODY_ACCESS,
   type PieceCourse,
   type PortalPlace,
   placeLine,
@@ -86,7 +87,7 @@ describe('clock (H: "Resume from 10:19")', () => {
 const course = (
   id: string,
   title: string,
-  place?: Partial<Pick<PieceCourse, 'stage' | 'position' | 'total'>>
+  place?: Omit<PieceCourse, 'id' | 'slug' | 'title' | 'organizationSlug'>
 ): PieceCourse => ({
   id,
   slug: id,
@@ -139,6 +140,64 @@ describe('portalRows: every portal the piece is in', () => {
       []
     );
     expect(rows[0].place).toBeNull();
+  });
+  it('leaves out a stage name that only repeats its number (H)', () => {
+    expect(
+      placeLine({
+        position: 5,
+        total: 26,
+        stageNumber: 3,
+        stageName: 'Stage 3',
+      })
+    ).toBe('Practice 5 of 26, in stage III');
+  });
+});
+
+describe('portalRows: what a portal you are not in takes (H: "Open to you", or its price)', () => {
+  const member = { ...NOBODY_ACCESS, tierId: 'gold' };
+  const priced = course('a', 'A', { priceCents: 12000, includedInTierIds: [] });
+  const inGold = course('b', 'B', {
+    priceCents: 12000,
+    includedInTierIds: ['gold'],
+  });
+  const planOnly = course('c', 'C', {
+    priceCents: null,
+    includedInTierIds: ['silver'],
+  });
+  const takes = (rows: ReturnType<typeof portalRows>): (string | null)[] =>
+    rows.map((r) => r.takes);
+
+  it('says its price to a visitor, and Members when only a plan opens it', () => {
+    expect(takes(portalRows([priced, planOnly], [], NOBODY_ACCESS))).toEqual([
+      '£120.00',
+      'Members',
+    ]);
+  });
+  it('is open to a member whose plan includes it, priced or not', () => {
+    expect(takes(portalRows([inGold, priced], [], member))).toEqual([
+      'Open to you',
+      '£120.00',
+    ]);
+  });
+  it('is open once bought, and to the team', () => {
+    expect(
+      takes(portalRows([priced], [], { ...NOBODY_ACCESS, bought: ['a'] }))
+    ).toEqual(['Open to you']);
+    expect(
+      takes(portalRows([priced], [], { ...NOBODY_ACCESS, team: true }))
+    ).toEqual(['Open to you']);
+  });
+  it('says nothing for one of yours (it shows how far you are), or with the access unread', () => {
+    expect(
+      takes(
+        portalRows(
+          [priced],
+          [{ id: 'a', percent: 50, done: 1, total: 2 }],
+          member
+        )
+      )
+    ).toEqual([null]);
+    expect(takes(portalRows([priced], [], null))).toEqual([null]);
   });
 });
 

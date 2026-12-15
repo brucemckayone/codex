@@ -3295,6 +3295,14 @@ export const piece_meta_read = (params) => `${params.kind}, ${params.length} rea
  * @returns {string}
  */
 /* @__NO_SIDE_EFFECTS__ */
+export const piece_meta_in = () => `in`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
 export const piece_play = () => `Play`
 
 
@@ -3528,6 +3536,22 @@ export const piece_portals_line_any = () => `This stands on its own, or arrives 
  */
 /* @__NO_SIDE_EFFECTS__ */
 export const piece_portal_place = (params) => `Practice ${params.position} of ${params.total}, in stage ${params.stage}, ${params.name}`
+
+
+/**
+ * @param {{ position: NonNullable<unknown>, total: NonNullable<unknown>, stage: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const piece_portal_place_unnamed = (params) => `Practice ${params.position} of ${params.total}, in stage ${params.stage}`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const piece_portal_open = () => `Open to you`
 
 
 /**

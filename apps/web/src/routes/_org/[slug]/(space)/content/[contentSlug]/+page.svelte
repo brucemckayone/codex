@@ -22,7 +22,13 @@
   import { player } from '$lib/components/player/global-player.svelte';
   import UpNextList from '$lib/components/player/UpNextList.svelte';
   import { pieceOf } from '$lib/kinds/filters';
-  import { backWord, moreFromMaker, portalRows, savedOf } from '$lib/piece/piece-page';
+  import {
+    backWord,
+    moreFromMaker,
+    NOBODY_ACCESS,
+    portalRows,
+    savedOf,
+  } from '$lib/piece/piece-page';
   import type { PieceMakerInfo } from '$lib/server/piece';
   import { formatPrice } from '$lib/utils/format';
   import { cappedSizes } from '$lib/utils/image';
@@ -187,10 +193,20 @@
   );
 
   // Every portal it is in, with how far you are in yours (the sidebar's
-  // read). Null: the read failed, and the block says so.
+  // read) and what the others take (the cards' access read: a visitor's is
+  // nobody's; a signed-in read that failed says nothing, never a guess).
+  // Null: the course read failed, and the block says so.
   const portalsRead = $derived(
-    Promise.all([data.parentCourses, (data.yourPortals ?? Promise.resolve([])).catch(() => [])])
-      .then(([links, yours]) => (links === null ? null : portalRows(links.courses, yours)))
+    Promise.all([
+      data.parentCourses,
+      (data.yourPortals ?? Promise.resolve([])).catch(() => []),
+      data.cardAccess,
+    ])
+      .then(([links, yours, access]) => {
+        if (links === null) return null;
+        const theirs = data.accessAndProgress ? (access.ok ? access.value : null) : NOBODY_ACCESS;
+        return portalRows(links.courses, yours, theirs);
+      })
       .catch(() => null)
   );
   // Free, or free for followers: the block upsells its portal (H).
@@ -287,6 +303,7 @@
   look="piece"
   {bio}
   {save}
+  topic={data.topic ? { name: data.topic.name, href: `/topics/${encodeURIComponent(data.topic.slug)}` } : null}
 >
   {#snippet maker()}
     {#if creatorName}

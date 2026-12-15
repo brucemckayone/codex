@@ -11,6 +11,8 @@
  */
 import { getOrgInsideNav, isPlaceCurrent } from '$lib/config/navigation';
 import { romanOf } from '$lib/for-you/portal-path';
+import { portalTakesOf, takesLabel } from '$lib/for-you/takes';
+import type { ForYouAccess } from '$lib/for-you/types';
 import type { ContentCourseLink } from '$lib/journeys/types';
 import { formatDurationHuman } from '$lib/utils/format';
 import * as m from '$paraglide/messages';
@@ -84,7 +86,15 @@ export type PieceCourse = Pick<
   'id' | 'slug' | 'title' | 'organizationSlug'
 > &
   Partial<
-    Pick<ContentCourseLink, 'coverImageUrl' | 'stage' | 'position' | 'total'>
+    Pick<
+      ContentCourseLink,
+      | 'coverImageUrl'
+      | 'stage'
+      | 'position'
+      | 'total'
+      | 'priceCents'
+      | 'includedInTierIds'
+    >
   >;
 
 /** One of your portals, as the sidebar's read has it. */
@@ -100,12 +110,57 @@ export interface PiecePortal extends PieceCourse {
   place: PortalPlace | null;
   /** How far you are, when it is one of yours; null otherwise. */
   mine: { percent: number; done: number; total: number } | null;
+  /**
+   * What a portal that is not yours takes, in words (H, `portalsPart`):
+   * "Open to you", its price, or "Included with membership". Null for one
+   * of yours, and when the person's access is unread (no guess).
+   */
+  takes: string | null;
 }
 
-/** Every portal the piece is in, in the read's order, with how far you are in yours. */
+/** A visitor's access: no team, no plan, follows nothing, bought nothing. */
+export const NOBODY_ACCESS: ForYouAccess = Object.freeze({
+  team: false,
+  tierId: null,
+  following: false,
+  bought: [],
+});
+
+/**
+ * What a portal you are not in takes, by part 6's rules
+ * ({@link portalTakesOf}): open to the team, to one who bought it and to a
+ * member whose plan includes it ("Open to you", as H writes it), else its
+ * price, else Members.
+ */
+function portalTakesWords(
+  course: PieceCourse,
+  access: ForYouAccess
+): string | null {
+  // Not yours, so the "yours" set is empty and the page id is never read.
+  const takes = portalTakesOf(
+    {
+      pageId: course.id,
+      courseId: course.id,
+      priceCents: course.priceCents ?? null,
+      includedInTierIds: course.includedInTierIds ?? [],
+    },
+    access,
+    new Set()
+  );
+  return takes.kind === 'open' || takes.kind === 'bought'
+    ? m.piece_portal_open()
+    : takesLabel(takes);
+}
+
+/**
+ * Every portal the piece is in, in the read's order, with how far you are
+ * in yours and what the others take. `access` is the person's (a visitor's
+ * is nobody's); null when it could not be read, so the others say nothing.
+ */
 export function portalRows(
   courses: readonly PieceCourse[],
-  yours: readonly YourPortal[]
+  yours: readonly YourPortal[],
+  access: ForYouAccess | null = null
 ): PiecePortal[] {
   return courses.map((course) => {
     const mine = yours.find((y) => y.id === course.id);
@@ -127,6 +182,7 @@ export function portalRows(
       mine: mine
         ? { percent: mine.percent, done: mine.done, total: mine.total }
         : null,
+      takes: mine || !access ? null : portalTakesWords(course, access),
     };
   });
 }
@@ -161,15 +217,20 @@ export function portalsHead(
   };
 }
 
-/** Where it sits in one portal, in words. */
+/**
+ * Where it sits in one portal, in words. H numbers stages as the portal's
+ * own path does (I, II, III), and leaves out a name that only repeats the
+ * number ("Stage 3", the name a new stage starts with).
+ */
 export function placeLine(place: PortalPlace): string {
-  return m.piece_portal_place({
+  const numbers = {
     position: String(place.position),
     total: String(place.total),
-    // H numbers stages as the portal's own path does: I, II, III.
     stage: romanOf(place.stageNumber),
-    name: place.stageName,
-  });
+  };
+  return /^stage\b/i.test(place.stageName.trim())
+    ? m.piece_portal_place_unnamed(numbers)
+    : m.piece_portal_place({ ...numbers, name: place.stageName });
 }
 
 /** How many of the maker's other pieces sit beside the piece. */

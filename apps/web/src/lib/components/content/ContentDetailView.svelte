@@ -266,6 +266,8 @@
     bio?: { name: string; text: string } | null;
     /** The piece look: what Save keeps; null without a Saved (signed out). */
     save?: SavedItem['content'] | null;
+    /** The piece look: its topic, after its kind and length ("in Ritual"), linked to the topic's page. */
+    topic?: { name: string; href: string } | null;
   }
 
   const {
@@ -307,6 +309,7 @@
     aside,
     bio = null,
     save = null,
+    topic = null,
   }: Props = $props();
 
   // Show the overlay only when the user lost access they previously had —
@@ -1641,17 +1644,15 @@
           </nav>
         {/if}
         <h1 class="content-detail__title pc-title" id="pcTitle" tabindex="-1">{content.title}</h1>
+        <!-- No price or Bought badge here (H): access shows in the hero, Play
+             against the gate, and "Bought" was wrong for a piece a
+             membership opens. The default look keeps its badge. -->
         <p class="pc-meta">
-          <span>{kindLine(content.contentType, isArticleContent ? estimatedReadSeconds : duration)}</span>
-          {#if withdrawnHeld}
-            <PriceBadge
-              amount={priceCents}
-              purchased={withdrawnHeld.by === 'purchase'}
-              included={withdrawnHeld.by !== 'purchase'}
-            />
-          {:else if hasAccess && isPaid && !preview}
-            <PriceBadge amount={priceCents} purchased={true} />
-          {/if}
+          <span
+            >{kindLine(content.contentType, isArticleContent ? estimatedReadSeconds : duration)}{#if topic},
+              {m.piece_meta_in()}
+              <a class="pc-meta__topic" data-pc="topic" href={topic.href}>{topic.name}</a>{/if}</span
+          >
           {#if progress?.completed}
             <span class="pc-badge" data-done><CheckIcon size={16} />{m.content_progress_completed()}</span>
           {/if}
@@ -2829,7 +2830,7 @@
 
   .pc-preview-start__pill:focus-visible {
     outline: var(--border-width-thick) solid var(--color-focus);
-    outline-offset: 2px;
+    outline-offset: var(--space-0-5);
   }
 
   .pc-crumb {
@@ -2862,6 +2863,22 @@
     margin: calc(-1 * var(--space-2)) 0 0;
     color: var(--color-text-secondary);
     font-size: var(--text-sm);
+  }
+
+  .pc-meta__topic {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  .pc-meta__topic:hover {
+    color: var(--color-text);
+  }
+
+  .pc-meta__topic:focus-visible {
+    outline: var(--border-width-thick) solid var(--color-focus);
+    outline-offset: var(--space-0-5);
+    border-radius: var(--radius-sm);
   }
 
   .pc-badge {

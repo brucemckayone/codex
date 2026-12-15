@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { loadPieceMaker } from './piece';
+import { loadPieceMaker, pieceTopic } from './piece';
 
 vi.mock('$lib/server/read-failure', () => ({ logReadFailure: vi.fn() }));
 
@@ -50,5 +50,32 @@ describe('loadPieceMaker', () => {
       throw new Error('down');
     });
     await expect(loadPieceMaker(apiWith(get), 'org', 'a')).resolves.toBeNull();
+  });
+});
+
+/**
+ * The piece's topic (Codex-4mxee.9.2, H: "in Ritual"): named as part 6's
+ * topic page selects pieces, by the category slug the piece carries.
+ */
+describe('pieceTopic', () => {
+  const topic = (slug: string, name: string) => ({ id: slug, name, slug });
+  const topics = {
+    ok: true as const,
+    value: [topic('ritual', 'Ritual'), topic('meditation', 'Meditation')],
+  };
+
+  it("names the first of the org's topics, in its order, that the piece carries", () => {
+    expect(pieceTopic(topics, ['meditation', 'ritual'])).toEqual({
+      name: 'Ritual',
+      slug: 'ritual',
+    });
+  });
+  it('names none for a piece in no topic, or in one the org no longer has', () => {
+    expect(pieceTopic(topics, [])).toBeNull();
+    expect(pieceTopic(topics, undefined)).toBeNull();
+    expect(pieceTopic(topics, ['gone'])).toBeNull();
+  });
+  it('names none when the topics could not be read, never a guess', () => {
+    expect(pieceTopic({ ok: false }, ['ritual'])).toBeNull();
   });
 });
