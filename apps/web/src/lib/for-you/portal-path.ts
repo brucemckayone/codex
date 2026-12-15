@@ -95,8 +95,11 @@ export function portalPathOf(dashboard: CourseDashboardData): PortalPath {
         done += 1;
         return 'done';
       }
-      if (practice.durationSeconds && practice.durationSeconds > 0) {
-        secondsLeft += practice.durationSeconds;
+      // A film or recording by its media, an article by its reading time.
+      const length =
+        practice.durationSeconds ?? practice.readingSeconds ?? null;
+      if (length && length > 0) {
+        secondsLeft += length;
       } else {
         lengthKnown = false;
       }

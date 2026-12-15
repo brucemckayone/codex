@@ -120,6 +120,14 @@ export interface JourneyPractice {
   durationSeconds: number | null;
   thumbnailUrl: string | null;
   sortOrder: number;
+  /**
+   * An article's reading time in seconds, by the public list's rule
+   * (`articleReadingSeconds`, @codex/content); null for any other kind or an
+   * article with nothing written. The dashboard's read alone sets it, so an
+   * article counts toward a portal's time to go (Codex-4mxee.10.4).
+   * OPTIONAL-additive: other reads and an older worker omit it.
+   */
+  readingSeconds?: number | null;
 }
 
 /** An ordered stage (a "gate") with its concurrent practice pool (SPEC §5). */
