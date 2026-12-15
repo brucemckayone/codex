@@ -76,7 +76,7 @@ function run(n: number, step = 1000 / 60) {
 
 function canvasIn(host: HTMLElement): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
-  host.append(canvas);
+  host.appendChild(canvas);
   canvas.getBoundingClientRect = () =>
     ({
       left: 0,
@@ -170,7 +170,7 @@ async function load() {
 
 function aView(addWorldView: Awaited<ReturnType<typeof load>>['addWorldView']) {
   const host = document.createElement('article');
-  document.body.append(host);
+  document.body.appendChild(host);
   const view = addWorldView(canvasIn(host), {
     name: 'a card',
     host,

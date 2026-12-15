@@ -76,7 +76,8 @@ export interface WorldFrame {
 
 /** A frame drawn off screen and read back: RGBA rows from the top. */
 export interface Captured {
-  pixels: Uint8ClampedArray;
+  // Its own buffer (not a view of a shared one), as `ImageData` takes.
+  pixels: Uint8ClampedArray<ArrayBuffer>;
   width: number;
   height: number;
 }

@@ -83,7 +83,7 @@
         // Its own scope's ground: the dark theme's, wherever the page is.
         const probe = document.createElement('i');
         probe.style.color = 'var(--color-background)';
-        panel.append(probe);
+        panel.appendChild(probe);
         const colour: Rgb | null = cssColour(getComputedStyle(probe).color);
         probe.remove();
         return colour ? { colour, dark: true } : null;

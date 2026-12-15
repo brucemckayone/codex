@@ -78,7 +78,7 @@
     probe.style.color = dark
       ? 'oklch(from var(--color-brand-primary) 0.14 0 h)'
       : 'var(--color-background)';
-    card.append(probe);
+    card.appendChild(probe);
     const colour = cssColour(getComputedStyle(probe).color);
     probe.remove();
     return colour ? { colour, dark } : null;

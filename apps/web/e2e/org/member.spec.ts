@@ -2221,3 +2221,55 @@ test.describe
       });
     });
   });
+
+/**
+ * The portals' world (Codex-4mxee.10.1, 10.3): every portal card carries its
+ * world, a card on the org's style stands on it (smoke: a world), and Your
+ * portal is dark, on its own. The world's frames need a GPU, so these hold to
+ * what the markup says; the frame counts are lanes/tools/probe-e10.cjs's.
+ */
+test.describe('The portals’ world (Codex-4mxee.10.3)', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+  const BONES = 'of-blood-and-bones';
+  const WORLD = /^(mist|depths|water|night)$/;
+
+  test('each portal card on Portals names its world and, on smoke, stands on it', async ({
+    page,
+    baseURL,
+  }) => {
+    await loginAsSeedViewer(page, { navigateTo: null });
+    await page.goto(orgUrl(baseURL ?? '', BONES, '/explore#portals'));
+    const cards = page.locator('.sc[data-kind="portal"]');
+    await expect(cards.first()).toBeVisible();
+    for (const card of await cards.all()) {
+      await expect(card).toHaveAttribute('data-world', WORLD);
+      await expect(card).toHaveAttribute('data-cworld', '');
+    }
+    // One WebGL context on the page: the hero's, which the worlds borrow.
+    const contexts = await page.evaluate(
+      () =>
+        [...document.querySelectorAll('canvas')].filter((c) => {
+          try {
+            return c.getContext('2d') === null;
+          } catch {
+            return true;
+          }
+        }).length
+    );
+    expect(contexts).toBeLessThanOrEqual(1);
+  });
+
+  test('Your portal is dark on its world, whatever the page’s theme', async ({
+    page,
+    baseURL,
+  }) => {
+    await loginAsSeedViewer(page, { navigateTo: null });
+    await page.goto(orgUrl(baseURL ?? '', BONES, '/'));
+    const yours = page.locator('.pp').first();
+    await expect(yours).toBeVisible();
+    await expect(yours).toHaveAttribute('data-fade', 'dark');
+    await expect(yours).toHaveAttribute('data-theme', 'dark');
+    await expect(yours).toHaveAttribute('data-world', WORLD);
+    await expect(yours.locator('canvas.pp__world')).toHaveCount(1);
+  });
+});
