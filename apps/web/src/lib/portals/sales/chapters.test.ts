@@ -5,6 +5,7 @@
 import type { CourseOffer, JourneyStageView } from '@codex/shared-types';
 import { describe, expect, it } from 'vitest';
 import type { KitSection } from '$lib/page-builder/kit';
+import { COPY } from '$lib/page-builder/kit/model/copy';
 import {
   cutText,
   factsOf,
@@ -409,6 +410,31 @@ describe('the offer', () => {
       second: null,
     });
     expect(leadOf(offer({ purchase: { priceCents: 4900 } }))).toBeNull();
+  });
+
+  // Codex-2hxff.60: an owner whose payment is disputed is paused, not
+  // redirected inside; they are offered no Buy or Join, only the notice.
+  it('offers a disputed owner no way in, only the notice', () => {
+    const open = offer({ paths: ['purchase'], purchase: { priceCents: 4900 } });
+    const held = salesPageOf(
+      input([section('hero')], { offer: open, hold: 'subscription_dispute' })
+    );
+    expect(held.lead).toBeNull();
+    const price = held.chapters.at(-1);
+    expect(price?.kind === 'price' && price.ways).toEqual([]);
+    expect(price?.kind === 'price' && price.paused).toEqual({
+      title: COPY.cta.pausedTitle,
+      body: COPY.cta.pausedSubscription,
+    });
+    const bought = salesPageOf(
+      input([section('hero')], { offer: null, hold: 'purchase_dispute' })
+    ).chapters.at(-1);
+    expect(bought?.kind === 'price' && bought.paused?.body).toBe(
+      COPY.cta.pausedPurchase
+    );
+    expect(bought?.kind === 'price' && bought.ways).toEqual([]);
+    const visitor = salesPageOf(input([section('hero')], { offer: open }));
+    expect(visitor.chapters.at(-1)).toMatchObject({ paused: null });
   });
 
   it('shows no price when the offer could not be read', () => {

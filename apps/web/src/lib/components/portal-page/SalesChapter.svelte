@@ -410,7 +410,14 @@
       </ul>
       {@render openInBuilder(c.sectionId, 'Pricing')}
     </div>
-    {#if c.ways === null}
+    {#if c.paused}
+      <div class="pp-ways" data-n="1">
+        <article class="pp-way pp-notice" role="status">
+          <p class="pp-over pp-notice__heading">{c.paused.title}</p>
+          <p class="pp-unread pp-notice__body">{c.paused.body}</p>
+        </article>
+      </div>
+    {:else if c.ways === null}
       <div class="pp-ways" data-n="1">
         <article class="pp-way">
           <p class="pp-unread">The price could not be read just now. Try again in a moment.</p>

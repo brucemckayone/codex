@@ -114,6 +114,9 @@
       testimonials: data.coursePage.testimonials,
       offer: pageOffer,
       orgName: data.org?.name ?? '',
+      // A disputed owner is offered no Buy or Join (Codex-2hxff.60); under
+      // `?preview` the page is a visitor's, so the creator sees their own.
+      hold: previewing ? null : (data.disputeHold ?? null),
     })
   );
   const world = $derived(resolveWorld(data.kitPage.design.world));

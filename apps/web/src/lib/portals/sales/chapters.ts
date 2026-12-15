@@ -30,6 +30,7 @@ import {
   type WorldArc,
 } from '$lib/components/ui/PortalWorld/world-model';
 import { romanOf } from '$lib/for-you/portal-path';
+import type { CourseDisputeHold } from '$lib/journeys/types';
 import type { KitSection, SectionTypeId } from '$lib/page-builder/kit';
 import { benefitsDefinition } from '$lib/page-builder/kit/blocks/benefits/definition';
 import { faqDefinition } from '$lib/page-builder/kit/blocks/faq/definition';
@@ -42,6 +43,8 @@ import { testimonialsDefinition } from '$lib/page-builder/kit/blocks/testimonial
 import { voices } from '$lib/page-builder/kit/blocks/testimonials/voices';
 import { transformationDefinition } from '$lib/page-builder/kit/blocks/transformation/definition';
 import { videoDefinition } from '$lib/page-builder/kit/blocks/video/definition';
+import { COPY } from '$lib/page-builder/kit/model/copy';
+import { pausedLine } from '$lib/page-builder/kit/model/cta';
 import { formatCleanPrice } from '$lib/page-builder/offer-paths';
 
 /** Where a chapter stands in the world's story (its travel is its place). */
@@ -506,6 +509,8 @@ export interface PriceChapter extends Base {
   gets: string[];
   /** Null when the offer could not be read: the chapter says so, and shows no price. */
   ways: Way[] | null;
+  /** A disputed owner's notice (Codex-2hxff.60), in place of every way in. */
+  paused: { title: string; body: string } | null;
 }
 export type Chapter =
   | FilmChapter
@@ -534,6 +539,8 @@ export interface SalesInput {
   testimonials: readonly JourneyTestimonialView[];
   offer: CourseOffer | null;
   orgName: string;
+  /** The viewer owns the course but a payment on it is disputed: no Buy or Join. */
+  hold?: CourseDisputeHold | null;
 }
 
 export interface SalesPage {
@@ -814,7 +821,8 @@ export function salesPageOf(input: SalesInput): SalesPage {
     next: next.charAt(0).toLowerCase() + next.slice(1),
   };
 
-  const lead = input.offer ? leadOf(input.offer) : null;
+  const hold = input.hold ?? null;
+  const lead = input.offer && !hold ? leadOf(input.offer) : null;
   const inviteProps = pricingDefinition.coerce(invite?.props ?? {});
   const heading = inviteProps.heading || input.course.title;
   const kinds = path.kinds.map((k) => KINDS_WORD[k]);
@@ -835,7 +843,10 @@ export function salesPageOf(input: SalesInput): SalesPage {
     ],
     // null: the offer could not be read (the checkout stays reachable); []:
     // read, and nothing is open.
-    ways: input.offer ? waysOf(input.offer, input.orgName) : null,
+    ways: hold ? [] : input.offer ? waysOf(input.offer, input.orgName) : null,
+    paused: hold
+      ? { title: COPY.cta.pausedTitle, body: pausedLine(hold) }
+      : null,
   };
 
   return { chapters: [film, ...mid, price], lead };
