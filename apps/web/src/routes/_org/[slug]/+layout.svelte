@@ -54,6 +54,7 @@
   import { darkGround, groundLuminanceVars, paintableColour } from '$lib/brand-editor/ground';
   import { brandEditor, initBrandPreviewBridge, injectTokenOverrides, injectDarkTokenOverrides, clearTokenOverrides, parseDarkColorOverrides, tokenOverrideStyle, writeBackLayoutBrandInputs } from '$lib/brand-editor';
   import { getStaleKeys, resolveStaleCacheTargets, updateStoredVersions } from '$lib/client/version-manifest';
+  import { ORG_APP_ICON_PATH, ORG_MANIFEST_PATH } from '$lib/org-app/app-icon';
   import { invalidateCollection, loadSubscriptionFromServer, subscriptionCollection } from '$lib/collections';
   import { initProgressSync, cleanupProgressSync, forceSync } from '$lib/collections/progress-sync';
   import { followingStore } from '$lib/client/following.svelte';
@@ -130,7 +131,8 @@
     rememberSidebarFold(next);
   }
 
-  // ── What is open: the search, and the phone's You (once More) sheet ──
+  // ── What is open: the search, and the phone's More sheet (a visitor's:
+  //    someone inside has the You page instead, Codex-4mxee.10.5) ──
   // For someone inside, each is a history step (Codex-4mxee.4.5, round 9:
   // `$lib/components/layout/frame-steps`), so on a phone Back closes it before
   // it leaves the page. What shows is held here, so a close never waits on
@@ -608,6 +610,10 @@
 </script>
 
 <svelte:head>
+  <!-- Add to Home Screen installs the org, by its own name (Codex-4mxee.10.5). -->
+  <link rel="manifest" href={ORG_MANIFEST_PATH} />
+  <link rel="apple-touch-icon" href={ORG_APP_ICON_PATH} />
+  {#if data.org?.name}<meta name="apple-mobile-web-app-title" content={data.org.name} />{/if}
   {#if googleFontsUrl}
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
@@ -685,7 +691,7 @@
   {#if inside}
     <!-- The phone's top bar (below lg): the org's name and You. -->
     {#if !covered}
-      <FrameTopBar org={previewOrg} user={data.user} onYouClick={() => setShown('you', true)} />
+      <FrameTopBar org={previewOrg} user={data.user} />
     {/if}
   {/if}
 
@@ -729,7 +735,6 @@
       bind:open={() => shown.you, (next) => setShown('you', next)}
       variant="org"
       user={data.user}
-      {inside}
       onleave={noteLeavingStep}
     />
     {#if inside}

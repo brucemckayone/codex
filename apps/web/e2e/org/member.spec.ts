@@ -553,7 +553,7 @@ test.describe
       await expect(kinds.getByRole('link', { name: 'Watch' })).toBeVisible();
     });
 
-    test('the More sheet’s links move to You', async ({
+    test('the top avatar opens You, a page of its own (Codex-4mxee.10.5)', async ({
       page,
       baseURL,
       createOrgMember,
@@ -570,13 +570,22 @@ test.describe
       await page.goto(orgUrl(baseURL ?? '', member.organization.slug, '/'));
       await expect(dock(page)).toBeVisible();
 
-      await page.getByRole('button', { name: 'You' }).tap();
-      const sheet = page.getByRole('dialog', { name: 'You' });
-      await expect(sheet).toBeVisible();
-      await expect(sheet.getByRole('link', { name: 'Pricing' })).toBeVisible();
+      await page.getByRole('link', { name: 'You' }).tap();
+      await expect(page).toHaveURL(/\/you$/);
+      await expect(page.getByRole('dialog', { name: 'You' })).toHaveCount(0);
       await expect(
-        sheet.getByRole('button', { name: /log out/i })
+        page.getByRole('heading', { level: 2, name: /^Your place at / })
       ).toBeVisible();
+      await expect(
+        page.getByRole('heading', { level: 2, name: 'Settings' })
+      ).toBeVisible();
+      await expect(
+        page.getByRole('button', { name: 'Sign out' })
+      ).toBeVisible();
+      await expect(page.getByRole('link', { name: 'You' })).toHaveAttribute(
+        'aria-current',
+        'page'
+      );
     });
 
     test('it shrinks as you scroll down', async ({
@@ -630,7 +639,7 @@ test.describe
       });
       await expect(nav).toBeVisible();
       await expect(nav.getByRole('link', { name: 'Browse' })).toBeVisible();
-      await expect(page.getByRole('button', { name: 'You' })).toBeVisible();
+      await expect(page.getByRole('link', { name: 'You' })).toBeVisible();
       await expect(
         page.getByRole('navigation', { name: 'Organization navigation' })
       ).toBeHidden();
@@ -720,17 +729,17 @@ test.describe
       ).toBeVisible();
     }
 
-    test('Back closes the You sheet before it leaves the page', async ({
+    // You is a page of its own now (Codex-4mxee.10.5): an ordinary step.
+    test('Back from You returns to the page it was opened from', async ({
       page,
       baseURL,
       createOrgMember,
     }) => {
       await memberOn(page, baseURL, createOrgMember, 'you');
-      await page.getByRole('button', { name: 'You' }).tap();
-      await expect(page.getByRole('dialog', { name: 'You' })).toBeVisible();
+      await page.getByRole('link', { name: 'You' }).tap();
+      await expect(page).toHaveURL(/\/you$/);
 
       await page.goBack();
-      await expect(page.getByRole('dialog', { name: 'You' })).toHaveCount(0);
       await expect(page).toHaveURL(/\/$/);
 
       await page.goBack();
@@ -754,39 +763,24 @@ test.describe
       await expect(page).toHaveURL(/\/$/);
     });
 
-    test('closing the sheet itself spends its step: one Back then leaves', async ({
+    // The search is still a step of the frame (You became a page, 10.5).
+    test('closing the search itself spends its step: one Back then leaves', async ({
       page,
       baseURL,
       createOrgMember,
     }) => {
       await memberOn(page, baseURL, createOrgMember, 'close');
-      await page.getByRole('button', { name: 'You' }).tap();
-      const sheet = page.getByRole('dialog', { name: 'You' });
-      await expect(sheet).toBeVisible();
+      await page
+        .getByRole('navigation', { name: 'Mobile navigation' })
+        .getByRole('button', { name: 'Search' })
+        .tap();
+      const search = page.getByRole('dialog');
+      await expect(search).toBeVisible();
       await page.keyboard.press('Escape');
-      await expect(sheet).toHaveCount(0);
+      await expect(search).toHaveCount(0);
 
       await page.goBack();
       await expect(page).toHaveURL(/\/explore$/);
-    });
-
-    test('Back from a page opened in the sheet comes back to the sheet', async ({
-      page,
-      baseURL,
-      createOrgMember,
-    }) => {
-      await memberOn(page, baseURL, createOrgMember, 'return');
-      await page.getByRole('button', { name: 'You' }).tap();
-      await page
-        .getByRole('dialog', { name: 'You' })
-        .getByRole('link', { name: 'Pricing' })
-        .tap();
-      await expect(page).toHaveURL(/\/pricing$/);
-      await expect(page.getByRole('dialog', { name: 'You' })).toHaveCount(0);
-
-      await page.goBack();
-      await expect(page).toHaveURL(/\/$/);
-      await expect(page.getByRole('dialog', { name: 'You' })).toBeVisible();
     });
   });
 
@@ -2291,5 +2285,68 @@ test.describe('The portals’ world (Codex-4mxee.10.3)', () => {
     await expect(yours).toHaveAttribute('data-theme', 'dark');
     await expect(yours).toHaveAttribute('data-world', WORLD);
     await expect(yours.locator('canvas.pp__world')).toHaveCount(1);
+  });
+});
+
+/**
+ * You and New since, pages of their own (Codex-4mxee.10.5; prototype H
+ * `view=you` and `view=new`): the sidebar's foot opens You, the bar's "N new"
+ * and For you's "See all N" open New since, and a visitor reaches neither.
+ */
+test.describe('You and New since (Codex-4mxee.10.5)', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test('the sidebar’s foot opens You, marked as the page you are on', async ({
+    page,
+    baseURL,
+  }) => {
+    await loginAsSeedViewer(page, { navigateTo: null });
+    await page.goto(orgUrl(baseURL ?? '', BONES, '/'));
+    const foot = page.locator('.rail-foot a[href="/you"]');
+    await foot.click();
+    await expect(page).toHaveURL(/\/you$/);
+    await expect(foot).toHaveAttribute('aria-current', 'page');
+    await expect(
+      page.getByRole('heading', { level: 2, name: /^Your place at / })
+    ).toBeVisible();
+    await expect(page.locator('[data-rung="follow"]')).toBeVisible();
+    // The theme row flips the theme, and flips it back.
+    const theme = () =>
+      page.evaluate(() => document.documentElement.dataset.theme);
+    const before = await theme();
+    await page.locator('[data-row="theme"] [role="switch"]').click();
+    await expect.poll(theme).not.toBe(before);
+    await page.locator('[data-row="theme"] [role="switch"]').click();
+    await expect.poll(theme).toBe(before);
+  });
+
+  test('New since is its own page, back to For you; the bar’s “N new” opens it', async ({
+    page,
+    baseURL,
+  }) => {
+    await loginAsSeedViewer(page, { navigateTo: null });
+    await page.goto(orgUrl(baseURL ?? '', BONES, '/new'));
+    await expect(
+      page.getByRole('heading', { level: 1, name: /^New (since|this week)/ })
+    ).toBeVisible();
+    await page.getByRole('link', { name: 'For you' }).first().click();
+    await expect(page).toHaveURL(/\/$/);
+
+    // When something came in since the last visit, the bar's count is a way
+    // there, and the page lists as many as it says.
+    const bar = page.locator('.action-bar a[href="/new"]');
+    if (await bar.count()) {
+      const count = Number.parseInt((await bar.textContent()) ?? '', 10);
+      await bar.click();
+      await expect(page).toHaveURL(/\/new$/);
+      await expect(page.locator('.ns-page__grid > li')).toHaveCount(count);
+    }
+  });
+
+  test('a visitor reaches neither page', async ({ page, baseURL }) => {
+    await page.goto(orgUrl(baseURL ?? '', BONES, '/you'));
+    await expect(page).not.toHaveURL(/\/you$/);
+    await page.goto(orgUrl(baseURL ?? '', BONES, '/new'));
+    await expect(page).not.toHaveURL(/\/new$/);
   });
 });

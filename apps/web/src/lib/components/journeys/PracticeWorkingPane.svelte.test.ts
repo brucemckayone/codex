@@ -17,6 +17,16 @@ import PracticeWorkingPane from './PracticeWorkingPane.svelte';
  * complete. A practice with no text at all keeps its own copy.
  */
 
+// The page's data: someone inside, or not (Codex-4mxee.10.5).
+let inside = true;
+vi.mock('$app/state', () => ({
+  get page() {
+    return {
+      url: new URL('http://org.lvh.me:3000/journeys/rootwork/practice/last'),
+      data: { inside },
+    };
+  },
+}));
 vi.mock('$lib/collections', () => ({ markPracticeComplete: vi.fn() }));
 vi.mock('$lib/components/VideoPlayer/hls', () => ({
   loadHls: vi.fn(),
@@ -106,5 +116,42 @@ describe('PracticeWorkingPane written body', () => {
       'Set your intention.'
     );
     expect(markComplete()).toBeDefined();
+  });
+});
+
+describe('PracticeWorkingPane: the end of a portal', () => {
+  let component: ReturnType<typeof mount> | null = null;
+
+  afterEach(() => {
+    if (component) {
+      unmount(component);
+      component = null;
+    }
+    document.body.innerHTML = '';
+    inside = true;
+  });
+
+  const nextJourney = () =>
+    [...document.querySelectorAll<HTMLAnchorElement>('.pane__complete a')].find(
+      (a) => a.textContent?.includes('Find your next journey')
+    );
+
+  test('someone inside finds their next portal on the Portals page (H view=portal)', () => {
+    component = mount(PracticeWorkingPane, {
+      target: document.body,
+      props: paneProps({ nextHref: null }),
+    });
+    flushSync();
+    expect(nextJourney()?.getAttribute('href')).toBe('/portals');
+  });
+
+  test('a visitor keeps Explore (decision 4)', () => {
+    inside = false;
+    component = mount(PracticeWorkingPane, {
+      target: document.body,
+      props: paneProps({ nextHref: null }),
+    });
+    flushSync();
+    expect(nextJourney()?.getAttribute('href')).toBe('/explore');
   });
 });

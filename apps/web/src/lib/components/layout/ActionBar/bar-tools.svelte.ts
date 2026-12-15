@@ -1,7 +1,7 @@
 /**
  * A page's own tools in the desktop's action bar (Codex-4mxee.6.2; prototype
  * H, kit/side.js `toolsHtml`): For you's halves (For me, From the org, and
- * how many came in since your last visit); a topic's page puts its jumps there (the topic itself, its portals, its makers,
+ * how many came in since your last visit, a link to New since); a topic's page puts its jumps there (the topic itself, its portals, its makers,
  * everything), the part you are in marked, and its search says "Search
  * <topic>". The page claims the tools while it is mounted; the bar draws
  * them.
@@ -56,10 +56,10 @@ export interface BarTools {
   /** The jump you are at (a target), marked. */
   current: string | null;
   /**
-   * A jump of its own after a rule, never marked: For you's "3 new", to
-   * what came in since your last visit (prototype H's `sd-tool`).
+   * A link of its own after a rule, never marked: For you's "3 new", to the
+   * New since page (Codex-4mxee.10.5; prototype H's `sd-tool`, `data-go="new"`).
    */
-  more?: BarJump | null;
+  more?: { label: string; href: string } | null;
   /** Topic and Filters, below 1280 (where the side panel is not). */
   actions?: BarAction[];
   /**

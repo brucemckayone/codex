@@ -187,7 +187,14 @@
   <meta name="description" content={metaDescription} />
   <meta property="og:site_name" content="Revelations" />
   <meta property="og:type" content={ogType} />
-  <link rel="manifest" href="/manifest.json" />
+  <!--
+    An org's address installs the org: its layout links its own manifest and
+    touch icon (Codex-4mxee.10.5), so the platform's are left off org routes.
+  -->
+  {#if !page.route.id?.startsWith('/_org/')}
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  {/if}
 </svelte:head>
 
 <SkipLink />

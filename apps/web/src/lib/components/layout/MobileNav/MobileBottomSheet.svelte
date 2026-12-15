@@ -27,11 +27,6 @@
 		variant: 'platform' | 'org';
 		user: LayoutUser | null;
 		/**
-		 * Someone inside the org (Codex-4mxee.4.4): this is You, opened from
-		 * the avatar; the dock has no More tab, so its links live here.
-		 */
-		inside?: boolean;
-		/**
 		 * A link in the sheet is about to open its page (Codex-4mxee.4.5): the
 		 * sheet closes, but its history step stays under the new page, so Back
 		 * comes back to it. Called before the sheet closes.
@@ -43,7 +38,6 @@
 		open = $bindable(false),
 		variant,
 		user,
-		inside = false,
 		onleave,
 	}: Props = $props();
 
@@ -65,9 +59,7 @@
 		const currentPath = page.url.pathname;
 		if (currentPath !== prevPathname) {
 			prevPathname = currentPath;
-			// Inside, the sheet is a history step: a new page already closed it,
-			// and Back to its step opens it again, which this must not undo.
-			if (open && !inside) open = false;
+			if (open) open = false;
 		}
 	});
 
@@ -150,7 +142,7 @@
 		motion="rise"
 		flush
 		closeButton={false}
-		aria-label={inside ? m.frame_you() : 'More options'}
+		aria-label="More options"
 		ontouchstart={handleTouchStart}
 		ontouchmove={handleTouchMove}
 		ontouchend={handleTouchEnd}

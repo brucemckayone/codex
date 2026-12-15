@@ -119,9 +119,9 @@ export function settle<T>(
 /**
  * The reads the standing and the access both draw from: made once. The plans
  * only price the welcome's offer, so the access alone (`readCardAccess`)
- * leaves them out.
+ * leaves them out. The You page (Codex-4mxee.10.5) reads it too.
  */
-async function readViewer(api: Api, orgId: string, withTiers = true) {
+export async function readViewer(api: Api, orgId: string, withTiers = true) {
   // The subscription and the membership decide which welcome it is, so a
   // failure of either fails the standing (a member must never be offered a
   // membership). Following only words it, and the plans only price the offer.
@@ -189,7 +189,7 @@ function standingOf({
  * ids and the portals' course ids, so a card never prices either
  * (Codex-4mxee.6).
  */
-async function readBought(api: Api): Promise<string[]> {
+export async function readBought(api: Api): Promise<string[]> {
   const purchases = await api.account.getPurchaseHistory(
     new URLSearchParams({ status: 'completed', limit: String(PURCHASES_LIMIT) })
   );
@@ -293,16 +293,30 @@ export async function readYourPortals(
 }
 
 /**
- * Record the visit (3.1's route), then read what came in since: the public
- * list, strictly after `since` (3.5; that read skips the KV cache).
+ * Record the visit (3.1's route) and say where "since" starts. Within one
+ * visit (under six hours away) it answers the same `since` every time, so
+ * For you's row and the New since page (Codex-4mxee.10.5) count from the
+ * same moment.
+ */
+export async function readVisitSince(
+  api: Api,
+  orgId: string,
+  now: Date
+): Promise<{ from: string; first: boolean }> {
+  const visit = await api.account.recordOrgVisit(orgId);
+  return newSinceFrom(visit?.sinceAt ?? null, now);
+}
+
+/**
+ * Record the visit, then read what came in since: the public list, strictly
+ * after `since` (3.5; that read skips the KV cache).
  */
 async function readNewSince(
   api: Api,
   orgId: string,
   now: Date
 ): Promise<ForYouNewSince> {
-  const visit = await api.account.recordOrgVisit(orgId);
-  const { from, first } = newSinceFrom(visit?.sinceAt ?? null, now);
+  const { from, first } = await readVisitSince(api, orgId, now);
   const list = await api.content.getPublicContent(
     new URLSearchParams({
       orgId,

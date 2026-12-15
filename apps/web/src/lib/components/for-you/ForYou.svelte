@@ -69,7 +69,6 @@
   const orgTitleId = $props.id();
   const yoursId = `${orgTitleId}-yours`;
   const orgId = `${orgTitleId}-org`;
-  const newSinceId = `${orgTitleId}-new`;
   const now = $derived(new Date(data.now));
 
   // This device's progress store, live: Continue's menu writes it first.
@@ -143,7 +142,8 @@
 
   // THE BAR (prototype H, kit/side.js `toolsHtml`): which half you are in,
   // For me or From the org, each a jump to it; then how many came in since
-  // your last visit, a jump to New since, when that part shows.
+  // your last visit, when that part shows: it opens the New since page
+  // (Codex-4mxee.10.5, H's `data-go="new"`).
   let newCount = $state(0);
   $effect(() => {
     let live = true;
@@ -167,7 +167,7 @@
     current: half,
     more:
       newCount > 0
-        ? { target: newSinceId, label: m.for_you_new_count({ count: String(newCount) }) }
+        ? { href: '/new', label: m.for_you_new_count({ count: String(newCount) }) }
         : null,
     searchLabel: null,
   }));
@@ -253,7 +253,6 @@
       <ForYouPartSkeleton />
     {:then [newSince, cont, portals, access]}
       <ForYouNewSince
-        anchor={newSinceId}
         read={newSince}
         shownAbove={shownAbove(cont, portals)}
         orgSlug={org.slug}

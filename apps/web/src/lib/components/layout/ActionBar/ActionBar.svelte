@@ -177,15 +177,11 @@
             <span class="action-bar__tool-words">{go.label}</span>
           </a>
         {/each}
-        {#each own.more ? [own.more] : [] as more (more.target)}
+        {#each own.more ? [own.more] : [] as more (more.href)}
           <span class="action-bar__sep" aria-hidden="true"></span>
-          <button
-            type="button"
-            class="action-bar__kind action-bar__tool"
-            onclick={() => jumpTo(more.target, instant())}
-          >
+          <a class="action-bar__kind action-bar__tool" href={more.href}>
             {more.label}
-          </button>
+          </a>
         {/each}
       {/each}
       {#if (kinds || tools) && (banner || docked)}
