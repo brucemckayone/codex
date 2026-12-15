@@ -14,4 +14,4 @@
   <title>{m.you_page_title()} | {data.org.name}</title>
 </svelte:head>
 
-<YouPage {data} user={data.user} orgName={data.org.name} />
+<YouPage {data} user={data.user} orgName={data.org.name} ownIcon={data.ownIcon} />

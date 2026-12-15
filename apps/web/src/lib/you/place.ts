@@ -168,3 +168,14 @@ export function rungsOf(place: YouPlace, orgName: string): YouRung[] {
   }
   return rungs;
 }
+
+/**
+ * The install row's line: the icon is named only when the org's logo serves
+ * as one (`$lib/org-app/app-icon`); otherwise the platform's icon stands in,
+ * and the line says only what is true, the org's own name.
+ */
+export function installLine(org: string, ownIcon: boolean): string {
+  return ownIcon
+    ? m.you_install_line({ org })
+    : m.you_install_line_name({ org });
+}

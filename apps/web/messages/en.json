@@ -5097,6 +5097,7 @@
   "you_theme_dark": "Dark theme",
   "you_install": "Add {org} to your home screen",
   "you_install_line": "Opens like an app, with {org}’s own icon and name.",
+  "you_install_line_name": "Opens like an app, with {org}’s own name.",
   "you_install_how": "How",
   "you_install_toast": "Share, then “Add to Home Screen”.",
   "you_studio_open": "Open",

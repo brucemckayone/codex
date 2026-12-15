@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { Piece } from '$lib/kinds/filters';
-import { placeOf, rungsOf, spelled, type YouPlace } from './place';
+import { installLine, placeOf, rungsOf, spelled, type YouPlace } from './place';
 
 const piece = (id: string, over: Partial<Piece> = {}): Piece => ({
   id,
@@ -185,5 +185,16 @@ describe('spelled: small counts in words, as H says them', () => {
     expect(spelled(1)).toBe('one');
     expect(spelled(12)).toBe('twelve');
     expect(spelled(13)).toBe('13');
+  });
+});
+
+describe('installLine: never says more than the install gives', () => {
+  it('names the icon only when the org’s logo serves as one', () => {
+    expect(installLine('MARROW', true)).toBe(
+      'Opens like an app, with MARROW’s own icon and name.'
+    );
+    expect(installLine('MARROW', false)).toBe(
+      'Opens like an app, with MARROW’s own name.'
+    );
   });
 });

@@ -54,6 +54,7 @@
   import { darkGround, groundLuminanceVars, paintableColour } from '$lib/brand-editor/ground';
   import { brandEditor, initBrandPreviewBridge, injectTokenOverrides, injectDarkTokenOverrides, clearTokenOverrides, parseDarkColorOverrides, tokenOverrideStyle, writeBackLayoutBrandInputs } from '$lib/brand-editor';
   import { getStaleKeys, resolveStaleCacheTargets, updateStoredVersions } from '$lib/client/version-manifest';
+  import { ORG_APP_ICON_PATH, ORG_MANIFEST_PATH } from '$lib/org-app/app-icon';
   import { invalidateCollection, loadSubscriptionFromServer, subscriptionCollection } from '$lib/collections';
   import { initProgressSync, cleanupProgressSync, forceSync } from '$lib/collections/progress-sync';
   import { followingStore } from '$lib/client/following.svelte';
@@ -609,6 +610,10 @@
 </script>
 
 <svelte:head>
+  <!-- Add to Home Screen installs the org, by its own name (Codex-4mxee.10.5). -->
+  <link rel="manifest" href={ORG_MANIFEST_PATH} />
+  <link rel="apple-touch-icon" href={ORG_APP_ICON_PATH} />
+  {#if data.org?.name}<meta name="apple-mobile-web-app-title" content={data.org.name} />{/if}
   {#if googleFontsUrl}
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />

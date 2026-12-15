@@ -36,16 +36,18 @@
   import { submitFormPost } from '$lib/utils/navigation';
   import { useStudioAccess } from '$lib/utils/studio-access.svelte';
   import { buildPlatformUrl } from '$lib/utils/subdomain';
-  import { rungsOf, type YouPageData } from '$lib/you/place';
+  import { installLine, rungsOf, type YouPageData } from '$lib/you/place';
   import * as m from '$paraglide/messages';
 
   interface Props {
     data: YouPageData;
     user: LayoutUser;
     orgName: string;
+    /** The org's logo serves as its home-screen icon (else the platform's). */
+    ownIcon: boolean;
   }
 
-  const { data, user, orgName }: Props = $props();
+  const { data, user, orgName, ownIcon }: Props = $props();
 
   const uid = $props.id();
   const initial = $derived((Array.from(user.name.trim())[0] ?? '').toUpperCase());
@@ -135,7 +137,7 @@
           <SmartphoneIcon />
           <span class="you__words">
             <b class="you__head">{m.you_install({ org: orgName })}</b>
-            <span class="you__quiet">{m.you_install_line({ org: orgName })}</span>
+            <span class="you__quiet">{installLine(orgName, ownIcon)}</span>
           </span>
         </span>
         <button type="button" class="you__more" onclick={() => toast.info(m.you_install_toast())}>

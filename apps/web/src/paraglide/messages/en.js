@@ -40795,6 +40795,14 @@ export const you_install_line = (params) => `Opens like an app, with ${params.or
 
 
 /**
+ * @param {{ org: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const you_install_line_name = (params) => `Opens like an app, with ${params.org}’s own name.`
+
+
+/**
  * 
  * @returns {string}
  */
