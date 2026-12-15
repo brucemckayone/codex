@@ -98,6 +98,15 @@ describe('contentToCard: price and access', () => {
     );
     expect(open.badge).toBeNull();
     expect(open.price).toBe('Free for followers');
+    // What opens it, as H's d.access, when the card has no access type of its own.
+    const included = contentToCard(
+      content({
+        takes: null,
+        accessLine: 'Included with membership',
+        openAccess: 'members',
+      })
+    );
+    expect(included.access).toBe('members');
     const taking = contentToCard(
       content({ takes: 'Members', accessLine: null })
     );
@@ -648,6 +657,28 @@ describe('journeyToCard: an open portal not yet begun', () => {
     expect(card.owned).toBe(true);
     expect(card.price).toBe('Included with membership');
     expect(card.badge).toBeNull();
+  });
+
+  test('open on the plan, it is H’s members card (its line sized as H’s); bought, it is not', () => {
+    const included = journeyToCard(
+      journeyViewEntry(view(), '/j', undefined, {
+        priceCents: null,
+        membershipLabel: null,
+        accessLabel: 'Included with membership',
+        included: true,
+      })
+    );
+    expect(included.access).toBe('members');
+    expect(included.owned).toBe(true);
+    expect(included.price).toBe('Included with membership');
+    const bought = journeyToCard(
+      journeyViewEntry(view(), '/j', undefined, {
+        priceCents: null,
+        membershipLabel: null,
+        accessLabel: 'Bought',
+      })
+    );
+    expect(bought.access).toBeUndefined();
   });
 });
 

@@ -11,6 +11,8 @@
  * tier-gated piece only on one of its own plans). A label, never a gate: the
  * piece's page still decides.
  */
+import type { CardAccess } from '$lib/card-styles/card-model';
+import type { PortalCardWords } from '$lib/components/journeys/journey-entry-card';
 import type { JourneyCardView } from '$lib/page-builder';
 import {
   type ContentAccessPolicyLike,
@@ -115,11 +117,7 @@ export function portalCardWords(
   portal: PortalItem,
   access: ForYouAccess,
   yours: ReadonlySet<string>
-): {
-  priceCents: number | null;
-  membershipLabel: string | null;
-  accessLabel: string | null;
-} {
+): PortalCardWords {
   const takes = portalTakesOf(portal, access, yours);
   if (takes.kind === 'price') {
     return {
@@ -135,13 +133,19 @@ export function portalCardWords(
       accessLabel: null,
     };
   }
+  if (takes.kind === 'bought') {
+    return {
+      priceCents: null,
+      membershipLabel: null,
+      accessLabel: takesLabel(takes),
+    };
+  }
+  const included = portalAccessLineOf(portal, access, yours);
   return {
     priceCents: null,
     membershipLabel: null,
-    accessLabel:
-      takes.kind === 'bought'
-        ? takesLabel(takes)
-        : portalAccessLineOf(portal, access, yours),
+    accessLabel: included,
+    ...(included ? { included: true } : {}),
   };
 }
 
@@ -178,6 +182,14 @@ export function accessLineOf(
   return m.card_access_included();
 }
 
+/** What opens an open piece, as prototype H's card has it (`d.access`). */
+function openAccessOf(item: TakesItem): CardAccess {
+  const kind = deriveContentAccessKind(item);
+  if (kind === 'free') return 'free';
+  if (kind === 'followers') return 'followers';
+  return 'members';
+}
+
 /**
  * A piece card's props for what it takes. Bought goes through the card's own
  * badge (`purchased`: "Bought"); open takes nothing and its foot says what it
@@ -191,15 +203,19 @@ export function cardTakes(
   takes?: string | null;
   purchased?: boolean;
   accessLine?: string | null;
+  /** With `accessLine`: what opens it (H's `d.access`), for the card's style. */
+  openAccess?: CardAccess;
   /** Still to buy: the card says Buy, not its kind's verb (prototype H). */
   buy?: true;
 } {
   if (!read.ok) return { takes: null };
   const takes = takesOf(item, read.value);
   if (takes.kind === 'bought') return { purchased: true };
+  const accessLine = accessLineOf(item, read.value);
   return {
     takes: takesLabel(takes),
-    accessLine: accessLineOf(item, read.value),
+    accessLine,
+    ...(accessLine ? { openAccess: openAccessOf(item) } : {}),
     ...(takes.kind === 'price' ? { buy: true as const } : {}),
   };
 }

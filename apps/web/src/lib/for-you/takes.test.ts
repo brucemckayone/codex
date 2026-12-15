@@ -160,10 +160,12 @@ describe('portalTakesOf: what a portal takes', () => {
       membershipLabel: null,
       accessLabel: 'Bought',
     });
+    // Open on the plan: H's access 'members', so the card sizes its line as H.
     expect(portalCardWords(hybrid, MEMBER, new Set())).toEqual({
       priceCents: null,
       membershipLabel: null,
       accessLabel: 'Included with membership',
+      included: true,
     });
   });
 });
@@ -265,12 +267,27 @@ describe('accessLineOf: what an open piece is, in its foot', () => {
     expect(cardTakes(free, { ok: true, value: OUTSIDE })).toEqual({
       takes: null,
       accessLine: 'Free',
+      openAccess: 'free',
     });
     expect(cardTakes(onCircle, { ok: true, value: OUTSIDE })).toEqual({
       takes: 'Members',
       accessLine: null,
     });
     expect(cardTakes(free, { ok: false })).toEqual({ takes: null });
+  });
+
+  // H's d.access on an open card, so a style sizes its line as H's (round 4).
+  it('says what opens an open piece, for its card: free, followers or members', () => {
+    expect(cardTakes(onCircle, { ok: true, value: MEMBER })).toMatchObject({
+      accessLine: 'Included with membership',
+      openAccess: 'members',
+    });
+    expect(cardTakes(followers, { ok: true, value: OUTSIDE })).toMatchObject({
+      openAccess: 'followers',
+    });
+    expect(cardTakes(forSale, { ok: true, value: OUTSIDE })).not.toHaveProperty(
+      'openAccess'
+    );
   });
 
   // Prototype H's card: a piece to buy says Buy, never Watch (Codex-4mxee.6).
