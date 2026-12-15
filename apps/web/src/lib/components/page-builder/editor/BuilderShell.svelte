@@ -61,9 +61,14 @@
     orgDomain: string;
     /** The tab it opens on (a `?tab=` deep link); the Page tab by default. */
     initialTab?: EditorTab;
+    /**
+     * The section it opens on (a `?section=` deep link: a portal's page's
+     * "Open in the builder", Codex-4mxee.10.2), selected and scrolled to.
+     */
+    initialSection?: string | null;
   }
 
-  const { session, orgDomain, initialTab = 'page' }: Props = $props();
+  const { session, orgDomain, initialTab = 'page', initialSection = null }: Props = $props();
 
   /** The inspector's width, in rem — shared by the grid and the placement rule. */
   const INSPECTOR_REM = 20;
@@ -191,6 +196,11 @@
   function selectAndReveal(id: string): void {
     select(id);
     reveal(id);
+  }
+
+  // Opened on one section (`?section=`): once, if the page has it.
+  if (initialSection && pageBuilder.pending?.sections.some((s) => s.id === initialSection)) {
+    selectAndReveal(initialSection);
   }
 
   /*

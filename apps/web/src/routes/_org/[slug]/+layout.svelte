@@ -108,6 +108,13 @@
   const covered = $derived(
     inside && page.route.id === '/_org/[slug]/(space)/content/[contentSlug]'
   );
+  // A portal's sales page covers the whole window (Codex-4mxee.10.2; prototype
+  // H `pdesk=window`), over the sidebar and the dock. It is fixed inside the
+  // main column, which is its own stacking context (z-index 1, below), so the
+  // column is lifted over them while it shows.
+  const salesPage = $derived(
+    page.route.id === '/_org/[slug]/(space)/journeys/[journeySlug]'
+  );
   // The one player that carries on between pages (Codex-4mxee.8.1): every
   // page of the org's space plays in it; the studio's previews play their own.
   setPlayerHost(() => !isStudio);
@@ -682,7 +689,7 @@
     {/if}
   {/if}
 
-  <main id="main-content" class="org-main" class:org-main--studio={isStudio} class:org-main--blendable={isLanding} class:org-main--landing={isLanding}>
+  <main id="main-content" class="org-main" class:org-main--studio={isStudio} class:org-main--blendable={isLanding} class:org-main--landing={isLanding} class:org-main--cover={salesPage}>
     <HealthBanner />
     {@render children()}
   </main>
@@ -816,6 +823,10 @@
        traps the fixed child regardless of its internal z-index. */
     position: relative;
     z-index: 1;
+  }
+
+  .org-main--cover {
+    z-index: calc(var(--z-fixed) + 5);
   }
 
   .org-main--studio {
