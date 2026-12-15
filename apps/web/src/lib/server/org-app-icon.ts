@@ -17,7 +17,7 @@ import { pngSize, servesAsIcon } from '$lib/org-app/app-icon';
 import { isPublicCdnHost, tryServeCdnAsset } from './cdn-proxy';
 
 export interface OrgAppIconBytes {
-  bytes: Uint8Array;
+  bytes: Uint8Array<ArrayBuffer>;
   width: number;
   height: number;
 }
