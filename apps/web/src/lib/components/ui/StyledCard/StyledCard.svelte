@@ -36,6 +36,7 @@
   import type { CardAccessAction } from '$lib/card-styles/adapters';
   import { type CardModel, clampPercent } from '$lib/card-styles/card-model';
   import { ArrowRightIcon, PauseIcon, PlayIcon } from '$lib/components/ui/Icon';
+  import type { CardWorldState } from '$lib/components/ui/PortalWorld';
 
   interface Props {
     card: CardModel;
@@ -65,6 +66,17 @@
      * after it in its row).
      */
     play?: { id: string; onclick: (from: HTMLElement) => void };
+    /**
+     * Drawn in the media box, after the cover's blur and before the cover:
+     * a portal's world (`ui/PortalWorld/CardWorld`, Codex-4mxee.10.3).
+     */
+    under?: Snippet;
+    /**
+     * What a portal card stands on, as its world drew it: written on the
+     * card for `card-world.css` (a world, or a tint of one), with the
+     * world's colour as `--pf-world`.
+     */
+    ground?: CardWorldState;
   }
 
   const {
@@ -76,6 +88,8 @@
     overlay,
     headingLevel = 3,
     play,
+    under,
+    ground,
   }: Props = $props();
 
   const uid = $props.id();
@@ -156,7 +170,14 @@
     data-progress={percent ?? undefined}
     data-complete={percent === 100 ? '' : undefined}
     data-noimage={card.image ? undefined : ''}
+    data-world={ground?.world}
+    data-cworld={ground?.kind === 'world' ? '' : undefined}
+    data-cworld-drawn={ground?.kind === 'world' && ground.drawn ? '' : undefined}
+    data-cworld-lift={ground?.measure}
+    data-ctint={ground?.kind === 'tint' ? '' : undefined}
+    data-ctint-drawn={ground?.kind === 'tint' && ground.drawn ? '' : undefined}
     style={varsStyle}
+    style:--pf-world={ground?.tone}
   >
     <div class="sc__media" data-ground="image" style:--card-img-ratio={card.image?.ratio}>
       {#if card.image}
@@ -170,6 +191,9 @@
           loading="lazy"
           decoding="async"
         />
+      {/if}
+      {#if under}{@render under()}{/if}
+      {#if card.image}
         <img
           class="sc__img"
           src={card.image.src}

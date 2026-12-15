@@ -36,11 +36,13 @@ import {
   isColourSchemeId,
   isLayoutOf,
   isPageDialStep,
+  isPortalWorldId,
   isSectionSpacingId,
   isSectionTypeId,
   type PageDialId,
   type PageDialStep,
   type PageStyleId,
+  type PortalWorldId,
   type SectionTypeId,
   TYPE_FACET_BASES,
   type TypeFacet,
@@ -607,6 +609,24 @@ function resetPageLook(): void {
   state.pending.design = next;
 }
 
+/**
+ * A portal page's world (Codex-4mxee.10.1): the studio's world picker writes
+ * it here, and the builder's page save sends it in `design`. `undefined` is
+ * the default (Mist) and deletes the key, so a page put back to Mist has
+ * nothing to save. Not part of the look `resetPageLook` puts back: the world
+ * is the portal's, not its Style's.
+ */
+function setPageWorld(world: PortalWorldId | undefined): void {
+  if (!state.pending) return;
+  if (world !== undefined && !isPortalWorldId(world)) return;
+  if (state.pending.design?.world === world) return;
+  snapshot();
+  const design: SectionDesign = { ...state.pending.design };
+  if (world === undefined) delete design.world;
+  else design.world = world;
+  state.pending.design = design;
+}
+
 /** Remove one facet from `design`, and the bag once it is empty. */
 function withoutFacet(design: SectionDesign, facet: 'type'): void {
   if (!design.facets) return;
@@ -974,6 +994,7 @@ export const pageBuilder = {
   setPageDial,
   setTypeFacet,
   resetPageLook,
+  setPageWorld,
   setSectionLayout,
   setSectionStyle,
   addKitSection,

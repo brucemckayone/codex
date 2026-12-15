@@ -69,6 +69,7 @@
   import { destroyRenderer } from './start-renderer';
   import { withProgramLabel } from './webgl-utils';
   import type { ShaderRenderer, MouseState } from './renderer-types';
+  import { lendContext } from './lent-context';
   import { registerShaderHost } from './shader-frame.svelte';
   import { shaderLive } from './shader-live.svelte';
   import { captureStill, shaderStill } from './shader-still.svelte';
@@ -562,6 +563,9 @@
     const frameHost = publishFrames
       ? registerShaderHost({ canvas: canvasEl, requestFrame: redrawFrozen })
       : null;
+    // The same one: its context is the page's only one, lent to the portals'
+    // worlds (`lent-context.ts`), so a page never makes a second.
+    const lender = publishFrames ? lendContext(glContext) : null;
     /** What the layout's gate was last told (`shaderLive`). */
     let reported: 'live' | 'none' | 'failed' | null = null;
     function report(state: 'live' | 'none' | 'failed') {
@@ -1258,6 +1262,7 @@
       clearStill();
       hidden('failed');
       reportContextLost(currentPreset);
+      lender?.lost();
     }
     // Restored, the context is new and empty: every object made on the lost
     // one is dead. They are forgotten, never deleted (a dead handle is not
@@ -1281,6 +1286,7 @@
       hasRenderedStaticFrame = false;
       const { preset } = pollConfig(true);
       reportContextRestored(preset);
+      lender?.restored();
       // Re-primes the loop once it is built (`scheduleFrame`).
       void ensureRenderer(preset);
     }
@@ -1328,6 +1334,7 @@
       detachPointerListeners();
       liveWriter?.release();
       frameHost?.release();
+      lender?.release();
     };
   });
 </script>

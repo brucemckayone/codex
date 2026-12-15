@@ -177,7 +177,15 @@ export interface SectionDesign {
   facets?: {
     type?: 'bold' | 'poster' | 'soft' | 'quiet';
   };
+  /**
+   * The world a portal stands on (Codex-4mxee.10.1); unset is Mist. Page-only:
+   * a save strips it from a section (`journeyPageDesignSchema`).
+   */
+  world?: PortalWorldId;
 }
+
+/** A portal's world. Mirrors `PORTAL_WORLD_IDS` in `@codex/validation` and `kit/model/ids.ts`. */
+export type PortalWorldId = 'mist' | 'depths' | 'water' | 'night';
 
 /**
  * A FULLY RESOLVED {@link SectionDesign} — every LEGACY axis populated,
@@ -699,6 +707,13 @@ export interface CourseCardSummary {
    * card MUST render its typographic fallback on null (Codex-eqh0z).
    */
   coverImageUrl: string | null;
+  /**
+   * The world the creator chose on the page that sells it
+   * (`landing_pages.design.world`, Codex-4mxee.10.3); null when none was
+   * chosen or there is no published page, which reads as Mist. The same for
+   * every viewer. OPTIONAL-additive: an older worker omits it.
+   */
+  world?: PortalWorldId | null;
 }
 
 /**
@@ -1217,6 +1232,12 @@ export interface JourneyCardView {
    * order. Nothing is stored. OPTIONAL-additive.
    */
   categorySlugs?: string[];
+  /**
+   * The world the creator chose for this portal (`landing_pages.design.world`
+   * of the page this card is, Codex-4mxee.10.3); null when none was chosen,
+   * which reads as Mist. The same for every viewer. OPTIONAL-additive.
+   */
+  world?: PortalWorldId | null;
 }
 
 /**

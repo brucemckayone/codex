@@ -18,6 +18,7 @@ import type {
   PageDials,
   PageFacets,
   PageStyleId,
+  PortalWorldId,
   SectionSpacingId,
   SectionTypeId,
 } from './ids';
@@ -37,6 +38,8 @@ export interface PageDesign {
   dials?: PageDials;
   /** Another Style's Type on this page (03 X73); unset is the Style's own. */
   facets?: PageFacets;
+  /** A portal page's world (Codex-4mxee.10.1); unset is Mist. */
+  world?: PortalWorldId;
 }
 
 /** A persisted section in kit vocabulary. `variant` is the layout id. */

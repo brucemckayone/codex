@@ -98,6 +98,7 @@ export type {
   PageSeo,
   PageStatus,
   PlaylistEntry,
+  PortalWorldId,
   PracticeCompletionRecord,
   PracticeContentType,
   ResolvedSectionDesign,

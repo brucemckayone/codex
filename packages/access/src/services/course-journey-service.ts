@@ -97,11 +97,12 @@ import type {
   PageSeo,
   PageStatus,
   PlaylistEntry,
+  PortalWorldId,
   PracticeCompletionRecord,
   PracticeContentType,
   SectionDesign,
 } from '@codex/shared-types';
-import { PAGE_STYLE_IDS } from '@codex/validation';
+import { isPortalWorldId, PAGE_STYLE_IDS } from '@codex/validation';
 import {
   and,
   asc,
@@ -299,6 +300,20 @@ function resolveFilmsAttached(
     reel: servable && course.previewVideoMediaId !== null,
     hero: servable && course.heroMediaId !== null,
   };
+}
+
+/**
+ * The world a portal's page chose (`landing_pages.design.world`,
+ * Codex-4mxee.10.3), read on the same row each card read already joins. A
+ * column expression, not the whole `design` bag, so a card list never ships
+ * every page's look. NULL when the page chose none (or, on a left join,
+ * there is no page).
+ */
+const pageWorld = sql<string | null>`(${landingPages.design} ->> 'world')`;
+
+/** A stored world the platform knows, else null (which reads as Mist). */
+function readPortalWorld(value: string | null): PortalWorldId | null {
+  return isPortalWorldId(value) ? value : null;
 }
 
 /**
@@ -1645,6 +1660,7 @@ export class CourseJourneyService extends BaseService {
           pageId: landingPages.id,
           pageSlug: landingPages.slug,
           coverImageKey: courses.coverImageKey,
+          world: pageWorld,
         })
         .from(courses)
         .leftJoin(
@@ -1699,6 +1715,7 @@ export class CourseJourneyService extends BaseService {
             row.coverImageKey,
             r2PublicUrlBase
           ),
+          world: readPortalWorld(row.world),
         }));
     } catch (error) {
       this.handleError(error, 'listPublishedCourses');
@@ -1741,6 +1758,7 @@ export class CourseJourneyService extends BaseService {
           lede: courses.lede,
           priceCents: courses.priceCents,
           coverImageKey: courses.coverImageKey,
+          world: pageWorld,
         })
         .from(landingPages)
         // Inner join guards the polymorphic subject (HARDENING §C): only a
@@ -1810,6 +1828,7 @@ export class CourseJourneyService extends BaseService {
           ),
           includedInTierIds: tierIds.get(r.courseId) ?? [],
           categorySlugs: topicSlugs.get(r.courseId) ?? [],
+          world: readPortalWorld(r.world),
         };
       });
     } catch (error) {
@@ -1861,6 +1880,8 @@ export class CourseJourneyService extends BaseService {
           enrolledAt: courseEnrollments.enrolledAt,
           lastActivityAt: courseEnrollments.lastActivityAt,
           completedAt: courseEnrollments.completedAt,
+          // From the page the dedupe below keeps, so it is the card's own.
+          world: pageWorld,
           // Selected only so the dedupe below can PREFER a published page
           // (Codex-yo4px); never returned to the caller.
           pageStatus: landingPages.status,
@@ -1962,6 +1983,7 @@ export class CourseJourneyService extends BaseService {
           ),
           includedInTierIds: tierIds.get(r.courseId) ?? [],
           categorySlugs: topicSlugs.get(r.courseId) ?? [],
+          world: readPortalWorld(r.world),
           completedPractices: completed,
           totalPractices: total,
           percent,

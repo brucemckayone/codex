@@ -18,6 +18,7 @@ import {
   COLOUR_SCHEME_IDS as VALIDATION_COLOUR_SCHEME_IDS,
   PAGE_DIALS as VALIDATION_PAGE_DIALS,
   PAGE_STYLE_IDS as VALIDATION_PAGE_STYLE_IDS,
+  PORTAL_WORLD_IDS as VALIDATION_PORTAL_WORLD_IDS,
   SECTION_LAYOUTS as VALIDATION_SECTION_LAYOUTS,
   SECTION_SPACING_IDS as VALIDATION_SECTION_SPACING_IDS,
   SECTION_TYPE_IDS as VALIDATION_SECTION_TYPE_IDS,
@@ -31,6 +32,7 @@ import {
   COLOUR_SCHEME_IDS,
   PAGE_DIALS,
   PAGE_STYLE_IDS,
+  PORTAL_WORLD_IDS,
   SECTION_LAYOUTS,
   SECTION_SPACING_IDS,
   SECTION_TYPE_IDS,
@@ -68,6 +70,10 @@ describe('ids.ts ↔ @codex/validation landing-page.ts', () => {
       Object.entries(PAGE_DIALS).map(([dial, [step]]) => [dial, step])
     );
     expect(pageDialsSchema.parse(steps)).toEqual(steps);
+  });
+
+  it('PORTAL_WORLD_IDS matches exactly (Codex-4mxee.10.1)', () => {
+    expect(VALIDATION_PORTAL_WORLD_IDS).toEqual(PORTAL_WORLD_IDS);
   });
 
   it('TYPE_FACETS matches exactly (03 X73)', () => {
