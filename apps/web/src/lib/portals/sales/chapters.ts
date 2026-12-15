@@ -203,6 +203,11 @@ export interface SalesStage {
   gloss: string | null;
   about: LongText | null;
   image: string | null;
+  /**
+   * Its clip (H P4): its media's public 30 s preview playlist, played muted
+   * and looped while its chapter is on screen, `image` its poster.
+   */
+  clip: string | null;
   /** "3 practices · 40 min". */
   quiet: string;
   practices: { title: string; line: string }[];
@@ -243,6 +248,7 @@ export function pathOf(stages: readonly JourneyStageView[]): SalesPath {
       gloss: stage.gloss?.trim() || null,
       about: longOf(stage.about ?? undefined, SHOW.about),
       image: stage.imageUrl ?? null,
+      clip: stage.clipUrl ?? null,
       quiet: [plural(practices.length, 'practice'), min ? `${min} min` : null]
         .filter(Boolean)
         .join(' · '),

@@ -385,9 +385,19 @@
     {#if c.single}
       {@const s = c.stages[0]}
       {#if s}
-        <div class="pp-stage__one ps-stage__one" data-media={s.image ? 'image' : 'none'}>
+        <div class="pp-stage__one ps-stage__one" data-media={s.clip ? 'clip' : s.image ? 'image' : 'none'}>
           {@render words(s, true)}
-          {#if s.image}{@render picture(s.image, false)}{/if}
+          {#if s.clip}
+            <!-- Its clip (H P4): muted and looped, played by the page only while this chapter is here; its still the poster, and under reduced motion all it shows. -->
+            <figure class="ps-media" data-kind="clip">
+              <HeroLoopVideo
+                src={s.clip}
+                posterUrl={s.image ? getThumbnailUrl(s.image, 'lg') : null}
+                posterSrcset={s.image ? getThumbnailSrcset(s.image) : ''}
+                posterSizes="(min-width: 64rem) 34rem, (min-width: 48rem) 55vw, 100vw"
+              />
+            </figure>
+          {:else if s.image}{@render picture(s.image, false)}{/if}
         </div>
       {/if}
     {:else}

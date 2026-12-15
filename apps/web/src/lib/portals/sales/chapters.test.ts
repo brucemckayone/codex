@@ -254,6 +254,24 @@ describe('the stages', () => {
     expect(screens[2]?.where).toBe('The path · stage 3 of 4');
   });
 
+  // H P4: each stage plays its own clip, its still the poster (Codex-4mxee.10.2).
+  it('plays a stage’s clip where it has one, its still the poster', () => {
+    const [one, two] = stageScreens(
+      pathOf([
+        stage(0, {
+          imageUrl: 'https://cdn/s0.webp',
+          clipUrl: 'https://cdn/c/hls/m0/preview/preview.m3u8',
+        }),
+        stage(1, { imageUrl: 'https://cdn/s1.webp' }),
+      ])
+    );
+    expect(one?.stages[0]?.clip).toBe(
+      'https://cdn/c/hls/m0/preview/preview.m3u8'
+    );
+    expect(one?.stages[0]?.image).toBe('https://cdn/s0.webp');
+    expect(two?.stages[0]?.clip).toBeNull();
+  });
+
   it('leads with what a stage is about, and says its practices and minutes in one quiet line', () => {
     const [one] = stageScreens(
       pathOf([
