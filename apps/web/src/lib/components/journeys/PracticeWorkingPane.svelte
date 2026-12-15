@@ -107,6 +107,9 @@
     practice.contentType === 'video' || practice.contentType === 'audio'
   );
   const isLast = $derived(nextHref === null);
+  // The next portal: the Portals page for someone inside (Codex-4mxee.10.5,
+  // prototype H `view=portal`); Explore stays a visitor's (decision 4).
+  const nextJourneyHref = $derived(page.data.inside === true ? '/portals' : '/explore');
 
   const typeLabel = $derived(
     practice.contentType === 'video'
@@ -268,7 +271,7 @@
         or let the next journey find you.
       </p>
       <div class="pane__complete-row">
-        <a class="pane__next" href="/explore">
+        <a class="pane__next" href={nextJourneyHref}>
           <CompassIcon size={18} /> Find your next journey
         </a>
         <a class="pane__ghost" href="/library">
