@@ -475,6 +475,36 @@ describe('saveJourneyPageBodySchema with structural sections', () => {
     ).toBe(false);
   });
 
+  describe("the page's world (Codex-4mxee.10.1)", () => {
+    it('a builder save keeps the world on the page design', () => {
+      const parsed = saveJourneyPageBodySchema.parse({
+        ...BODY,
+        design: { style: 'bold', world: 'night' },
+      });
+      expect(parsed.design).toEqual({ style: 'bold', world: 'night' });
+    });
+
+    it('refuses an unknown world, so it is never stored', () => {
+      expect(
+        saveJourneyPageBodySchema.safeParse({
+          ...BODY,
+          design: { style: 'bold', world: 'lava' },
+        }).success
+      ).toBe(false);
+    });
+
+    it('a section never carries one: its world is dropped, the section kept', () => {
+      const parsed = saveJourneyPageBodySchema.parse({
+        ...BODY,
+        sections: [{ ...SECTION, design: { scheme: 'base', world: 'night' } }],
+      });
+      expect(parsed.sections[0]?.design).toEqual({ scheme: 'base' });
+      expect(
+        sectionDesignSchema.parse({ scheme: 'base', world: 'night' })
+      ).toEqual({ scheme: 'base' });
+    });
+  });
+
   it('does not fail the whole page save over one unknown v2 value', () => {
     const parsed = saveJourneyPageBodySchema.parse({
       ...BODY,

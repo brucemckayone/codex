@@ -11,7 +11,9 @@
  *   - a stage's `about` and `mediaId` (portal round P4): the curriculum save
  *     writes them, keeps them when left out, clears them on null; a media
  *     item of a non-member is refused; the public page and the editor read
- *     them, a deleted item lending no picture.
+ *     them, a deleted item lending no picture;
+ *   - `world` (Codex-4mxee.10.3): the page design's `world` on every card
+ *     read, null when none was chosen or the stored value is unknown.
  *
  * DB-BACKED. Seeds uniquely-slugged rows of its own and calls no
  * `cleanupDatabase`.
@@ -34,6 +36,7 @@ import {
   subscriptionTiers,
 } from '@codex/database/schema';
 import { ForbiddenError } from '@codex/service-errors';
+import type { SectionDesign } from '@codex/shared-types';
 import {
   createTestContentInput,
   createTestMediaItemInput,
@@ -389,6 +392,96 @@ describe('CourseJourneyService portal card fields (Codex-4mxee.3.4)', () => {
         (c) => c.courseId === courseId
       );
       expect(card?.nextPractice?.contentId).toBe(practices.p1);
+    });
+  });
+
+  describe('the portal’s world (Codex-4mxee.10.3)', () => {
+    async function seedPortal(design: SectionDesign): Promise<{
+      course: string;
+      page: string;
+    }> {
+      const [course] = await db
+        .insert(courses)
+        .values({
+          organizationId: orgId,
+          creatorId,
+          slug: createUniqueSlug('cardf-world'),
+          title: 'World course',
+          status: 'published',
+          publishedAt: new Date(),
+        })
+        .returning({ id: courses.id });
+      if (!course) throw new Error('failed to create world course');
+      const [page] = await db
+        .insert(landingPages)
+        .values({
+          organizationId: orgId,
+          creatorId,
+          pageType: 'course',
+          slug: createUniqueSlug('cardf-world-page'),
+          title: 'World page',
+          status: 'published',
+          publishedAt: new Date(),
+          subjectType: 'course',
+          subjectId: course.id,
+          sections: [],
+          design,
+        })
+        .returning({ id: landingPages.id });
+      if (!page) throw new Error('failed to create world page');
+      return { course: course.id, page: page.id };
+    }
+
+    it('both public cards carry the world chosen on the page that sells it', async () => {
+      const night = await seedPortal({ style: 'bold', world: 'night' });
+      const journey = (await svc.listPublishedJourneys(orgId)).find(
+        (c) => c.pageId === night.page
+      );
+      const course = (await svc.listPublishedCourses(orgId)).find(
+        (c) => c.id === night.course
+      );
+      expect(journey?.world).toBe('night');
+      expect(course?.world).toBe('night');
+    });
+
+    it('a page that chose none says null (Mist), as does a stored value nobody knows', async () => {
+      // Written past the save's schema (which refuses it), as an old row might be.
+      const lava = await seedPortal({
+        style: 'bold',
+        world: 'lava',
+      } as unknown as SectionDesign);
+      const journeys = await svc.listPublishedJourneys(orgId);
+      const courses = await svc.listPublishedCourses(orgId);
+      expect(journeys.find((c) => c.pageId === pageId)?.world).toBeNull();
+      expect(journeys.find((c) => c.pageId === lava.page)?.world).toBeNull();
+      expect(courses.find((c) => c.id === courseId)?.world).toBeNull();
+      expect(courses.find((c) => c.id === lava.course)?.world).toBeNull();
+    });
+
+    it('the enrolled card reads it from the same page, the same for every viewer', async () => {
+      const [before] = await db
+        .select({ design: landingPages.design })
+        .from(landingPages)
+        .where(eq(landingPages.id, pageId));
+      await db
+        .update(landingPages)
+        .set({ design: { style: 'bold', world: 'depths' } })
+        .where(eq(landingPages.id, pageId));
+      try {
+        const [card] = (await svc.listEnrolledJourneys(memberId, orgId)).filter(
+          (c) => c.courseId === courseId
+        );
+        expect(card?.world).toBe('depths');
+        const pub = (await svc.listPublishedJourneys(orgId)).find(
+          (c) => c.pageId === pageId
+        );
+        expect(pub?.world).toBe('depths');
+      } finally {
+        await db
+          .update(landingPages)
+          .set({ design: before?.design ?? null })
+          .where(eq(landingPages.id, pageId));
+      }
     });
   });
 

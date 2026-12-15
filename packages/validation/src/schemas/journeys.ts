@@ -7,6 +7,7 @@ import {
   PAGE_STYLE_IDS,
   pageDialsSchema,
   pageFacetsSchema,
+  pageWorldSchema,
   SECTION_SPACING_IDS,
   SECTION_TYPE_IDS,
   type SectionTypeId,
@@ -296,6 +297,18 @@ export const sectionDesignSchema = z.object({
 export type SectionDesignBody = z.infer<typeof sectionDesignSchema>;
 
 /**
+ * The PAGE's design on a save: the shared bag above plus the page-only
+ * `world` (Codex-4mxee.10.1), which REJECTS an unknown value
+ * (`landing-page.ts` `pageWorldSchema`). Kept off {@link sectionDesignSchema}
+ * so a section never carries one: a section's `world` is stripped as an
+ * unknown key, like any key that schema never heard of.
+ */
+export const journeyPageDesignSchema = sectionDesignSchema.extend({
+  world: pageWorldSchema,
+});
+export type JourneyPageDesignBody = z.infer<typeof journeyPageDesignSchema>;
+
+/**
  * A single page section — a REAL structural schema (contract amendment A5).
  *
  * This was `z.custom<PageSection>(v => typeof v === 'object' && v !== null)`: a
@@ -532,7 +545,7 @@ export const saveJourneyPageBodySchema = z
     // catalogue, so a real page — the largest stored today has FOUR sections —
     // cannot hit it, while 500 duplicated sections now 400 instead of persisting.
     sections: z.array(pageSectionSchema).max(60),
-    design: sectionDesignSchema.optional(),
+    design: journeyPageDesignSchema.optional(),
     seo: pageSeoSchema.optional(),
     // The revision the copy was made from (Codex-61zsk.18): honoured, the
     // save is refused (412) once the stored page has moved on. Optional: a
