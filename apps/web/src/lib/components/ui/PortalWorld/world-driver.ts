@@ -35,6 +35,7 @@ import {
   type Lift,
   liftFrom,
   MOTION_WINDOW_S,
+  meanMotion,
   type PixelBox,
   paceFor,
   YOURS_MOST,
@@ -58,12 +59,20 @@ export type WorldMode = 'card' | 'yours' | 'page';
  */
 export const MOTION_MARK = 8.8;
 
-/** Night on a card: its clouds' drift a second of its own time, and its low cloud (H P6c §5). */
+/**
+ * Night on a card: its clouds' drift a second of its own time, and its low
+ * cloud (H P6c §5). H tuned 0.6 for one cover (Thirteen Moons); here every
+ * Night card takes 1, the headroom a dull cover needs to reach Salt's motion
+ * (Tending the Grief: 0.54 of Salt at 0.6 and the fastest pace, 0.8 at 1,
+ * motion-e10.cjs). A card that then moves more is slowed by its own pace.
+ */
 const NIGHT_DRIFT = [0.06, 0] as const;
-const NIGHT_LOW = 0.6;
+const NIGHT_LOW = 1;
 
 /** A world's clock starts well into its drift, not at its first frame. */
 const START_S = 12;
+/** How many windows of MOTION_WINDOW_S a card's motion is read over. */
+const MOTION_SAMPLES = 3;
 /** A gap longer than this is a pause, not time passing: it goes on from the frame it showed. */
 const PAUSE_MS = 250;
 
@@ -77,6 +86,11 @@ export interface WorldSurface {
   world: PortalWorldId;
   cover: string | null;
   arc: WorldArc;
+  /**
+   * The second its clock starts at (12 by default). The studio's tiles start
+   * at 20, the moment H's stills are made at (`studioworld.js` seek(20)).
+   */
+  from?: number;
   /** The ground it stands on, read where it sits; dark decides the palette. */
   ground: () => { colour: Rgb; dark: boolean } | null;
   /** The words it keeps its light from: at most four boxes are used. */
@@ -107,8 +121,11 @@ export interface WorldHandle {
 }
 
 /** A world's own clock: it runs only while its world is drawn frame after frame. */
-export function worldClock(pace = 1): { (now: number): number; pace: number } {
-  let t = START_S;
+export function worldClock(
+  pace = 1,
+  from = START_S
+): { (now: number): number; pace: number } {
+  let t = from;
   let last = 0;
   const clock = (now: number) => {
     if (last && now - last < PAUSE_MS) t += ((now - last) / 1000) * clock.pace;
@@ -175,7 +192,7 @@ export function startWorld(surface: WorldSurface): WorldHandle | null {
   let stopped = false;
   let drawn = false;
   let epoch = 0;
-  const clock = worldClock();
+  const clock = worldClock(1, surface.from);
   const quiet = new Float32Array(16);
   const card = surface.mode === 'card';
   const yours = surface.mode === 'yours';
@@ -229,6 +246,32 @@ export function startWorld(surface: WorldSurface): WorldHandle | null {
   });
   if (!view) return null;
 
+  /**
+   * A card's motion below its cover over MOTION_SAMPLES windows of
+   * MOTION_WINDOW_S seconds at `pace`, one after another from its start: the
+   * mean of each window's block motion; null when it could not be read.
+   */
+  const motionAt = async (pace: number): Promise<number | null> => {
+    const frames: WorldFrame[] = [];
+    for (let i = 0; i <= MOTION_SAMPLES; i += 1) {
+      const frame = frameAt(START_S + i * MOTION_WINDOW_S * pace);
+      if (!frame) return null;
+      frames.push(frame);
+    }
+    const shots = await Promise.all(frames.map((frame) => view.capture(frame)));
+    const [first] = shots;
+    if (!first) return null;
+    const top = surface.showsIn?.(first)?.[1] ?? 0;
+    const windows: (number | null)[] = [];
+    for (let i = 1; i < shots.length; i += 1) {
+      const a = shots[i - 1];
+      const b = shots[i];
+      if (a && b)
+        windows.push(blockMotion(a.pixels, b.pixels, b.width, b.height, top));
+    }
+    return meanMotion(windows);
+  };
+
   /** Read its colours, then its lift and pace, then show it. A newer read wins. */
   const prepare = async () => {
     epoch += 1;
@@ -261,17 +304,16 @@ export function startWorld(surface: WorldSurface): WorldHandle | null {
       );
       lift = yours ? { dim: measured.dim, hold: 1 } : measured;
     }
-    const before = card && lift ? frameAt(START_S) : null;
-    const after = card && lift ? frameAt(START_S + MOTION_WINDOW_S) : null;
-    if (lift && before && after) {
-      const a = await view.capture(before);
-      const b = await view.capture(after);
+    if (card && lift) {
+      // Read at its own pace over a few windows, then again at the pace that
+      // gave: the second read corrects the first (motion is not quite in
+      // proportion to pace), so each card lands near Salt's (H P6c §5).
+      const first = await motionAt(1);
       if (stopped || mine !== epoch) return;
-      const box = surface.showsIn?.(a);
-      clock.pace = paceFor(
-        blockMotion(a.pixels, b.pixels, a.width, a.height, box?.[1] ?? 0),
-        MOTION_MARK
-      );
+      const guess = paceFor(first, MOTION_MARK);
+      const again = await motionAt(guess);
+      if (stopped || mine !== epoch) return;
+      clock.pace = paceFor(again, MOTION_MARK, guess);
       surface.onMeasured?.({
         dim: lift.dim,
         hold: lift.hold,

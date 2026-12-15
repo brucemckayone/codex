@@ -176,15 +176,28 @@ export const MOTION_WINDOW_S = 5;
 export const PACE_RANGE = [0.45, 1.9] as const;
 
 /**
- * The pace that brings a world's motion to the mark. A world that did not
- * move at all keeps the fastest pace; an unread one keeps its own (1).
+ * The pace that brings a world's motion to the mark, from the motion it gave
+ * read at pace `at` (1: its own). A world that did not move at all keeps the
+ * fastest pace; an unread one keeps the pace it was read at.
  */
-export function paceFor(motion: number | null, mark: number): number {
-  if (motion == null || !Number.isFinite(motion) || mark <= 0) return 1;
+export function paceFor(motion: number | null, mark: number, at = 1): number {
+  if (motion == null || !Number.isFinite(motion) || mark <= 0) return at;
   if (motion <= 0) return PACE_RANGE[1];
-  const pace = mark / motion;
+  const pace = (at * mark) / motion;
   return (
     Math.round(Math.max(PACE_RANGE[0], Math.min(PACE_RANGE[1], pace)) * 100) /
     100
   );
+}
+
+/**
+ * Several windows' motion read as one: their mean, an unread window left
+ * out; null when none was read. One window is a poor guess of a world's
+ * motion (its field moves unevenly), and the live card is seen at any time.
+ */
+export function meanMotion(values: readonly (number | null)[]): number | null {
+  const read = values.filter(
+    (v): v is number => v != null && Number.isFinite(v)
+  );
+  return read.length ? read.reduce((sum, v) => sum + v, 0) / read.length : null;
 }

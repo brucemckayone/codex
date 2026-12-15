@@ -18,6 +18,7 @@ import {
   LIFT_MARK,
   LIFT_MOST,
   liftFrom,
+  meanMotion,
   oklabL,
   PACE_RANGE,
   paceFor,
@@ -190,5 +191,20 @@ describe('the pace: each card moves about as much as the mark', () => {
     expect(paceFor(1, 8.8)).toBe(PACE_RANGE[1]);
     expect(paceFor(0, 8.8)).toBe(PACE_RANGE[1]);
     expect(paceFor(null, 8.8)).toBe(1);
+  });
+
+  test('a pace read at a pace refines it: the motion it gave, scaled to the mark (round 2)', () => {
+    // Read at 0.5 it moved 4.4: twice as fast brings it to the mark.
+    expect(paceFor(4.4, 8.8, 0.5)).toBe(1);
+    expect(paceFor(8.8, 8.8, 1.4)).toBe(1.4);
+    expect(paceFor(1, 8.8, 1.5)).toBe(PACE_RANGE[1]);
+    // Unread at a pace keeps that pace.
+    expect(paceFor(null, 8.8, 1.3)).toBe(1.3);
+  });
+
+  test('several windows read as one: their mean, the unread left out', () => {
+    expect(meanMotion([4, null, 8])).toBe(6);
+    expect(meanMotion([null, null])).toBeNull();
+    expect(meanMotion([])).toBeNull();
   });
 });
