@@ -72,9 +72,8 @@
         {/each}
       </ul>
       {#if list.length > SIDEBAR_PORTALS_SHOWN}
-        <!-- Every portal of yours: the library's shelf, until Portals has a
-             page of its own (epic 6). -->
-        <a class="rail-portals__all" href="/library">
+        <!-- Every portal of yours: the Portals page (4mxee.10.4; H `data-go="portal"`). -->
+        <a class="rail-portals__all" href="/portals">
           {m.frame_all_portals({ count: list.length })}
         </a>
       {/if}
