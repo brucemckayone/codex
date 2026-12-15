@@ -525,7 +525,7 @@
           id="pp-ch-{c.id}"
           tabindex="-1"
           data-ch={c.id}
-          data-kind={c.kind === 'reel' && c.film === 'intro' ? 'video' : KIND[c.kind]}
+          data-kind={KIND[c.kind]}
           data-scheme="atmosphere"
           data-i={i}
           data-stage={c.kind === 'stage' ? '' : undefined}

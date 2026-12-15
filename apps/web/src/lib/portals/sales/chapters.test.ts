@@ -175,14 +175,62 @@ describe('the chapters', () => {
     const s = input([
       section('hero'),
       section('preview', { heading: 'A look' }),
-      section('video', { heading: 'The film' }),
     ]);
-    expect(ids(s)).toContain('introVideo');
     expect(ids(s)).not.toContain('reel');
+  });
+
+  // H kit/portalpage.js:149-151, :195: the film is the app's hero and intro
+  // film, played from the FIRST screen; H has no film chapter of its own.
+  it('draws no chapter for the intro film: it plays from the first screen', () => {
+    const page = salesPageOf(
+      input([section('hero'), section('video', { heading: 'A first look' })])
+    );
+    expect(
+      page.chapters.map((c) => c.kind).filter((k) => k !== 'stage')
+    ).toEqual(['film', 'price']);
+    expect(
+      page.chapters.some((c) => c.name === 'The film' && c.kind !== 'film')
+    ).toBe(false);
   });
 });
 
 describe('the first screen', () => {
+  const first = (
+    filmsAttached: { intro: boolean; reel: boolean; hero: boolean },
+    hero: Record<string, unknown> = {}
+  ) => {
+    const base = input([]).course;
+    const c = salesPageOf(
+      input([section('hero', hero)], { course: { ...base, filmsAttached } })
+    ).chapters[0];
+    return c?.kind === 'film' ? { name: c.name, film: c.film } : null;
+  };
+
+  it('plays the intro film where there is one, and is named The film', () => {
+    expect(first({ intro: true, reel: false, hero: true })).toEqual({
+      name: 'The film',
+      film: 'intro',
+    });
+  });
+
+  it('with no intro film, plays the hero’s clip, else it is The portal (H :195)', () => {
+    expect(first({ intro: false, reel: true, hero: true })).toEqual({
+      name: 'The film',
+      film: 'hero',
+    });
+    // The creator chose the hero's still: no film plays from the first screen.
+    expect(
+      first({ intro: false, reel: false, hero: true }, { media: 'image' })
+    ).toEqual({
+      name: 'The portal',
+      film: null,
+    });
+    expect(first({ intro: false, reel: true, hero: false })).toEqual({
+      name: 'The portal',
+      film: null,
+    });
+  });
+
   it('fills the screen unless the picture is lettered (H pfirst=mixed), and is light with no picture', () => {
     const full = salesPageOf(input([section('hero')])).chapters[0];
     const lettered = salesPageOf(input([section('hero')], { lettered: true }))

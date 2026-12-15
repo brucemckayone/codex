@@ -277,8 +277,9 @@ export async function readJourneyHead(page: Page): Promise<JourneyHeadTags> {
 /**
  * The builder types the sales page draws a chapter for (prototype H's story,
  * Codex-4mxee.10.2): every other stored type stays in the builder and draws
- * nothing here. `preview` and `video` draw only with a film attached, which no
- * seeded page has, so they are not expected.
+ * nothing here. `preview` draws only with a reel attached, which no seeded
+ * page has, so it is not expected; `video` is never a chapter (its film plays
+ * from the first screen, H kit/portalpage.js:195).
  */
 const CHAPTER_TYPES = new Set([
   'problem',

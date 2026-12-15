@@ -42,7 +42,6 @@ import { problemDefinition } from '$lib/page-builder/kit/blocks/problem/definiti
 import { testimonialsDefinition } from '$lib/page-builder/kit/blocks/testimonials/definition';
 import { voices } from '$lib/page-builder/kit/blocks/testimonials/voices';
 import { transformationDefinition } from '$lib/page-builder/kit/blocks/transformation/definition';
-import { videoDefinition } from '$lib/page-builder/kit/blocks/video/definition';
 import { COPY } from '$lib/page-builder/kit/model/copy';
 import { pausedLine } from '$lib/page-builder/kit/model/cta';
 import { formatCleanPrice } from '$lib/page-builder/offer-paths';
@@ -73,7 +72,6 @@ const STORY_OF = {
   curriculum: 'map',
   benefits: 'feel',
   preview: 'reel',
-  video: 'introVideo',
   instructor: 'guide',
   testimonials: 'proof',
   faq: 'faq',
@@ -90,7 +88,6 @@ const OVER: Record<ChapterType, string> = {
   turn: 'What changes',
   feel: 'What you will feel',
   reel: 'A look inside',
-  introVideo: 'The film',
   guide: 'Who guides you',
   proof: 'What people say',
   faq: 'What it asks of you',
@@ -100,7 +97,6 @@ const OVER: Record<ChapterType, string> = {
 const ARCS: Record<ChapterType, ChapterArc> = {
   ache: { depth: 0.25, dawn: 0, phase: 0.45 },
   turn: { depth: 0.38, dawn: 0, phase: 0.45 },
-  introVideo: { depth: 0.15, dawn: 0, phase: 0.5 },
   feel: { depth: 0.2, dawn: 0.45, phase: 0.5 },
   reel: { depth: 0.3, dawn: 0.3, phase: 0.5 },
   guide: { depth: 0.25, dawn: 0.55, phase: 0.5 },
@@ -432,8 +428,13 @@ export interface FilmChapter extends Base {
   look: 'full' | 'poster' | 'light';
   lettered: boolean;
   image: string | null;
-  /** The portal's film is attached (its clip streams in). */
-  film: boolean;
+  /**
+   * The film the first screen plays (H kit/portalpage.js:149-151, :195: the
+   * app's intro film, else its hero clip; H has no film chapter of its own):
+   * `intro` when the course has one attached, else `hero` when its hero shows
+   * a clip, else none, and the screen is named The portal.
+   */
+  film: 'intro' | 'hero' | null;
   /** The name of the next chapter, for See inside. */
   next: string;
 }
@@ -477,7 +478,6 @@ export interface FeelChapter extends Base {
 }
 export interface ReelChapter extends Base {
   kind: 'reel';
-  film: 'reel' | 'intro';
   eyebrow: string;
   heading: string | null;
   caption: string | null;
@@ -631,19 +631,14 @@ function chapterOf(
       long: items.some((item) => (item.title || item.detail || '').length > 40),
     };
   }
-  if (type === 'reel' || type === 'introVideo') {
-    // A film is left out when the course has none attached (H: no media, no chapter).
-    const film = type === 'reel' ? 'reel' : 'intro';
-    if (!ctx.input.course.filmsAttached?.[film]) return null;
-    const x =
-      type === 'reel'
-        ? previewDefinition.coerce(raw)
-        : videoDefinition.coerce(raw);
+  if (type === 'reel') {
+    // Left out when the course has no reel attached (H: no media, no chapter).
+    if (!ctx.input.course.filmsAttached?.reel) return null;
+    const x = previewDefinition.coerce(raw);
     return {
       ...base(x.eyebrow),
       kind: 'reel',
-      film,
-      eyebrow: x.eyebrow || OVER[type],
+      eyebrow: x.eyebrow || OVER.reel,
       heading: x.heading ?? null,
       caption: x.caption ?? null,
     };
@@ -810,11 +805,17 @@ export function salesPageOf(input: SalesInput): SalesPage {
   // Whether the cover carries its own lettering: the page's, beside its world.
   const lettered = input.lettered === true;
   const next = mid[0]?.name ?? 'The price';
+  const attached = input.course.filmsAttached;
+  const heroClip =
+    attached?.hero === true &&
+    heroProps.media !== 'image' &&
+    heroProps.media !== 'none';
+  const plays = attached?.intro ? 'intro' : heroClip ? 'hero' : null;
   const film: FilmChapter = {
     kind: 'film',
     id: 'film',
     sectionId: hero?.id ?? null,
-    name: input.course.filmsAttached?.intro ? 'The film' : 'The portal',
+    name: plays ? 'The film' : 'The portal',
     arc: AROUND.film,
     eyebrow: heroProps.eyebrow || input.course.kicker || 'A portal',
     title: input.course.title,
@@ -826,7 +827,7 @@ export function salesPageOf(input: SalesInput): SalesPage {
     look: !image ? 'light' : lettered ? 'poster' : 'full',
     lettered,
     image,
-    film: input.course.filmsAttached?.intro === true,
+    film: plays,
     next: next.charAt(0).toLowerCase() + next.slice(1),
   };
 

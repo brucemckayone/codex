@@ -47,6 +47,9 @@
   let open = $state(false);
 
   // ── The first screen's film: the theatre, with sound (as the kit's Watch) ──
+  // The intro film where there is one, else the hero's clip (H: the film plays
+  // from the first screen). Its button says what a press plays: "Watch the
+  // film" when it plays in full, else "Play the preview" (Codex-0hkkt).
   let film = $state.raw<PreviewMedia | null>(null);
   let source = $state.raw<FilmSource | null>(null);
   $effect(() => {
@@ -54,7 +57,7 @@
     let live = true;
     sellPreview.then(
       (preview) => {
-        if (live) film = preview?.intro ?? null;
+        if (live) film = (c.kind === 'film' && c.film === 'intro' ? preview?.intro : preview?.heroClip) ?? null;
       },
       () => {}
     );
@@ -70,7 +73,8 @@
   });
   function watch(): void {
     if (!film) return;
-    source = filmSource(film, 'intro', requestFilm);
+    // Only the intro film may play in full (`SalesFilm`); the hero's clip is its preview.
+    source = filmSource(film, c.kind === 'film' && c.film === 'intro' ? 'intro' : undefined, requestFilm);
     flushSync();
   }
 
@@ -229,7 +233,7 @@
     <div class="ps-reel__words">{@render head(c.eyebrow, c.heading)}</div>
     <figure class="ps-media ps-media--wide" data-kind="clip">
       {#await sellPreview then preview}
-        {@const clip = c.film === 'reel' ? preview?.reel : preview?.intro}
+        {@const clip = preview?.reel}
         {#if clip}
           <HeroLoopVideo src={clip.playlistUrl} posterUrl={clip.posterUrl ?? null} />
         {:else}
@@ -240,7 +244,7 @@
       {/await}
     </figure>
     {#if c.caption}<p class="pp-meta ps-cap">{c.caption}</p>{/if}
-    {@render openInBuilder(c.sectionId, c.film === 'reel' ? 'Preview' : 'Video')}
+    {@render openInBuilder(c.sectionId, 'Preview')}
   </div>
 {:else if c.kind === 'guide'}
   {@const more = c.quote !== null && (c.story !== null || c.credentials.length > CAP.creds)}
