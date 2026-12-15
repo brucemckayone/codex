@@ -25,6 +25,7 @@ import {
 import {
   addWorldView,
   type Captured,
+  prefersReducedMotion,
   type WorldFrame,
   type WorldView,
 } from './world-gl';
@@ -304,7 +305,9 @@ export function startWorld(surface: WorldSurface): WorldHandle | null {
       );
       lift = yours ? { dim: measured.dim, hold: 1 } : measured;
     }
-    if (card && lift) {
+    // (Under reduced motion it never moves, so its pace is not read: its
+    // first frame shows without waiting on eight more.)
+    if (card && lift && !prefersReducedMotion()) {
       // Read at its own pace over a few windows, then again at the pace that
       // gave: the second read corrects the first (motion is not quite in
       // proportion to pace), so each card lands near Salt's (H P6c §5).

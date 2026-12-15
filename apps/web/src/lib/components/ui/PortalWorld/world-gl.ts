@@ -195,6 +195,8 @@ const reducedQuery = () =>
     ? matchMedia('(prefers-reduced-motion: reduce)')
     : null;
 const reduced = () => reducedQuery()?.matches ?? false;
+/** Whether the reader asks for reduced motion: every world then holds still. */
+export const prefersReducedMotion = reduced;
 
 function forget(): void {
   // Every object on a lost or given-up context is dead: forgotten, never deleted.
