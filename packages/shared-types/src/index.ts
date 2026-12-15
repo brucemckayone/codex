@@ -54,6 +54,7 @@ export type {
   BrandTokenOverrides,
   CompletionSource,
   ContentAccessPolicy,
+  ContentCourseLink,
   ContentCourseLinks,
   ContentPortalUse,
   ContentPortalUses,

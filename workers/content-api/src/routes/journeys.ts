@@ -227,7 +227,9 @@ app.get(
  * The PUBLISHED course(s) that include a content item as a practice — the
  * standalone content page's journey cross-link (Codex-2pryk.3.10, F19/F20).
  * `auth: 'optional'` and fully PUBLIC: it reveals only published-course public
- * chrome (title/slug/org), never body or stream (NO `canView`), so it serves an
+ * chrome (title/slug/org, the cover, and the piece's stage, position and the
+ * published-practice total, Codex-4mxee.9), never body or stream (NO
+ * `canView`), so it serves an
  * anonymous visitor the same as an owner — mirroring the by-slug / sales-page
  * reads (HARDENING §E course-sell row). Returns `{ courses: [] }` when the item
  * belongs to no published course.
@@ -252,7 +254,12 @@ app.get(
     },
     handler: async (ctx): Promise<ContentCourseLinks> => {
       const { contentId } = ctx.input.params;
-      return ctx.services.courseJourney.getContentCourses(contentId);
+      // The CDN base resolves each course's cover (Codex-4mxee.9). Env, not
+      // session, so the answer stays the same for every viewer.
+      return ctx.services.courseJourney.getContentCourses(
+        contentId,
+        ctx.env.R2_PUBLIC_URL_BASE
+      );
     },
   })
 );

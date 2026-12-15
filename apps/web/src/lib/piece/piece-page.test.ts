@@ -3,6 +3,9 @@ import {
   clock,
   kindLine,
   moreFromMaker,
+  type PieceCourse,
+  type PortalPlace,
+  placeLine,
   portalRows,
   portalsHead,
   resumeSeconds,
@@ -79,22 +82,18 @@ describe('clock (H: "Resume from 10:19")', () => {
   });
 });
 
+/** A course as the content's course read gives it; the place fields optional, as an older read omits them. */
 const course = (
   id: string,
   title: string,
-  place?: {
-    position: number;
-    total: number;
-    stageNumber: number;
-    stageName: string;
-  }
-) => ({
+  place?: Partial<Pick<PieceCourse, 'stage' | 'position' | 'total'>>
+): PieceCourse => ({
   id,
   slug: id,
   title,
   organizationSlug: 'of-blood-and-bones',
   coverImageUrl: null,
-  ...(place ? { place } : {}),
+  ...place,
 });
 
 describe('portalRows: every portal the piece is in', () => {
@@ -110,14 +109,13 @@ describe('portalRows: every portal the piece is in', () => {
     expect(rows[0].mine).toEqual({ percent: 50, done: 2, total: 4 });
     expect(rows[1].mine).toBeNull();
   });
-  it('carries the place in each, when the read has it', () => {
+  it('carries the place in each, from the read’s stage, position and total', () => {
     const rows = portalRows(
       [
         course('a', 'A', {
+          stage: { number: 2, name: 'Listening' },
           position: 4,
           total: 11,
-          stageNumber: 2,
-          stageName: 'Listening',
         }),
       ],
       []
@@ -128,9 +126,19 @@ describe('portalRows: every portal the piece is in', () => {
       stageNumber: 2,
       stageName: 'Listening',
     });
+    expect(placeLine(rows[0].place as PortalPlace)).toBe(
+      'Practice 4 of 11, in stage II, Listening'
+    );
   });
-  it('has no place when the read has none', () => {
+  it('has no place when the read has none (an older read)', () => {
     expect(portalRows([course('a', 'A')], [])[0].place).toBeNull();
+  });
+  it('has no place when the piece is not a published practice there', () => {
+    const rows = portalRows(
+      [course('a', 'A', { stage: null, position: null, total: 7 })],
+      []
+    );
+    expect(rows[0].place).toBeNull();
   });
 });
 

@@ -10,6 +10,8 @@
  * - More from the same maker, four.
  */
 import { getOrgInsideNav, isPlaceCurrent } from '$lib/config/navigation';
+import { romanOf } from '$lib/for-you/portal-path';
+import type { ContentCourseLink } from '$lib/journeys/types';
 import { formatDurationHuman } from '$lib/utils/format';
 import * as m from '$paraglide/messages';
 
@@ -71,15 +73,19 @@ export interface PortalPlace {
   stageName: string;
 }
 
-/** A portal the piece is in, as the content's course read gives it. */
-export interface PieceCourse {
-  id: string;
-  slug: string;
-  title: string;
-  organizationSlug: string | null;
-  coverImageUrl?: string | null;
-  place?: PortalPlace | null;
-}
+/**
+ * A portal the piece is in, as the content's course read gives it
+ * ({@link ContentCourseLink}). The cover and place fields are optional here
+ * so a content-api from before them (Codex-4mxee.9) still reads: a row then
+ * has no picture and no place.
+ */
+export type PieceCourse = Pick<
+  ContentCourseLink,
+  'id' | 'slug' | 'title' | 'organizationSlug'
+> &
+  Partial<
+    Pick<ContentCourseLink, 'coverImageUrl' | 'stage' | 'position' | 'total'>
+  >;
 
 /** One of your portals, as the sidebar's read has it. */
 export interface YourPortal {
@@ -103,10 +109,21 @@ export function portalRows(
 ): PiecePortal[] {
   return courses.map((course) => {
     const mine = yours.find((y) => y.id === course.id);
+    const { stage, position, total } = course;
     return {
       ...course,
       coverImageUrl: course.coverImageUrl ?? null,
-      place: course.place ?? null,
+      // A place needs all three; the read leaves stage and position null
+      // when the piece is not itself a published practice there.
+      place:
+        stage && position && total
+          ? {
+              position,
+              total,
+              stageNumber: stage.number,
+              stageName: stage.name,
+            }
+          : null,
       mine: mine
         ? { percent: mine.percent, done: mine.done, total: mine.total }
         : null,
@@ -149,7 +166,8 @@ export function placeLine(place: PortalPlace): string {
   return m.piece_portal_place({
     position: String(place.position),
     total: String(place.total),
-    stage: String(place.stageNumber),
+    // H numbers stages as the portal's own path does: I, II, III.
+    stage: romanOf(place.stageNumber),
     name: place.stageName,
   });
 }
