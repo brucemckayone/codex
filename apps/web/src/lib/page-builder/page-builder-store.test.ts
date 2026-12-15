@@ -439,6 +439,30 @@ describe('pageBuilder — page-kit v2 actions (WP-7a)', () => {
     });
   });
 
+  describe('setPageLettered (Codex-4mxee.10.2)', () => {
+    it('sets it on the page design, merged, and marks dirty; off deletes it', () => {
+      pageBuilder.setPageLettered(true);
+      expect(pageBuilder.pending?.design).toEqual({
+        style: 'clean',
+        lettered: true,
+      });
+      expect(pageBuilder.isDirty).toBe(true);
+      pageBuilder.setPageLettered(false);
+      expect(pageBuilder.pending?.design).not.toHaveProperty('lettered');
+      expect(pageBuilder.isDirty).toBe(false);
+    });
+
+    it('is a no-op where it is, one undo step otherwise, and stays when the look is reset', () => {
+      pageBuilder.setPageLettered(false);
+      expect(pageBuilder.canUndo).toBe(false);
+      pageBuilder.setPageLettered(true);
+      pageBuilder.resetPageLook();
+      expect(pageBuilder.pending?.design?.lettered).toBe(true);
+      pageBuilder.undo();
+      expect(pageBuilder.pending?.design).not.toHaveProperty('lettered');
+    });
+  });
+
   describe('setSectionLayout', () => {
     it('sets a valid layout for the section’s type', () => {
       pageBuilder.setSectionLayout('sec-benefits', 'checklist');

@@ -110,6 +110,7 @@
     cta,
     dimmed = false,
     world = null,
+    lettered = false,
   }: JourneyEntryCardProps = $props();
 
   // The org's card style (Codex-7104r, plan D4). Today is this component's
@@ -170,6 +171,7 @@
       : {
           kind: ground,
           world: portalWorld,
+          lettered,
           drawn: Boolean(drawnWorld.drawn),
           tone: drawnWorld.tone,
           measure: drawnWorld.measure,

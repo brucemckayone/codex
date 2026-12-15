@@ -306,4 +306,16 @@ describe('the portal card carries its world', () => {
     );
     expect(courseSummaryEntry(summary, '/j').world).toBeNull();
   });
+
+  // A lettered cover falls away less far on its world card (Codex-4mxee.10.2).
+  test('and whether its cover is lettered, false when the read says nothing', () => {
+    expect(journeyViewEntry({ ...view, lettered: true }, '/j').lettered).toBe(
+      true
+    );
+    expect(journeyViewEntry(view, '/j').lettered).toBe(false);
+    expect(
+      courseSummaryEntry({ ...summary, lettered: true }, '/j').lettered
+    ).toBe(true);
+    expect(courseSummaryEntry(summary, '/j').lettered).toBe(false);
+  });
 });

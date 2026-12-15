@@ -172,6 +172,7 @@
     data-noimage={card.image ? undefined : ''}
     data-world={ground?.world}
     data-cworld={ground?.kind === 'world' ? '' : undefined}
+    data-lettered={ground?.lettered ? '' : undefined}
     data-cworld-drawn={ground?.kind === 'world' && ground.drawn ? '' : undefined}
     data-cworld-lift={ground?.measure}
     data-ctint={ground?.kind === 'tint' ? '' : undefined}

@@ -98,6 +98,7 @@
     data-fade="dark"
     data-theme="dark"
     data-world={world}
+    data-lettered={card.lettered ? '' : undefined}
     data-fade-drawn={drawnWorld.drawn ? '' : undefined}
     style:--pf-world={drawnWorld.tone}
     style:--pf-bg={drawnWorld.bg}
@@ -533,6 +534,39 @@
        card's photograph does, and no more than 30% of it. */
     .pp[data-fade][data-pathed] .pp__head {
       --pf-fade: min(var(--space-10), 30%);
+    }
+
+    /* A cover with its own lettering (Codex-4mxee.10.2; H kit/portal.css and
+       portalfade.css): shown whole above the words, falling away 18%, and
+       its name below it, on the world, in the brand's colour. No scrim: no
+       words of ours lie on it. (On a phone the words stand on the cover's
+       band, as H's slim band, so it keeps the picture's ink.) */
+    .pp[data-lettered] .pp__head {
+      align-content: start;
+      padding: 0;
+    }
+
+    .pp[data-lettered] .pp__head::before {
+      display: none;
+    }
+
+    .pp[data-lettered] .pp__cover {
+      position: static;
+      z-index: auto;
+      block-size: auto;
+      aspect-ratio: 16 / 9;
+    }
+
+    .pp[data-lettered] .pp__words {
+      padding: var(--space-5);
+    }
+
+    .pp[data-lettered] .pp__title {
+      color: var(--color-heading);
+    }
+
+    .pp[data-fade][data-pathed][data-lettered] .pp__head {
+      --pf-fade: 18%;
     }
 
     .pp__next {

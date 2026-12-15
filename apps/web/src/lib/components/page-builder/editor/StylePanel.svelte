@@ -65,6 +65,7 @@
   import { orgFonts } from './org-fonts';
   import PageDials from './PageDials.svelte';
   import WorldPicker from './WorldPicker.svelte';
+  import Switch from '$lib/components/ui/Switch/Switch.svelte';
 
   interface Props {
     page: KitPage;
@@ -289,6 +290,18 @@
     onchoose={(world) => pageBuilder.setPageWorld(world)}
   />
 
+  <!-- Beside its world: whether its cover carries words of its own (Codex-4mxee.10.2). -->
+  <div class="style-panel__lettered" data-page-lettered>
+    <span class="style-panel__label" id="style-panel-lettered">{m.studio_cover_lettered()}</span>
+    <Switch
+      checked={page.design.lettered === true}
+      aria-labelledby="style-panel-lettered"
+      aria-describedby="style-panel-lettered-hint"
+      onCheckedChange={(on) => pageBuilder.setPageLettered(on)}
+    />
+    <p class="style-panel__body" id="style-panel-lettered-hint">{m.studio_cover_lettered_hint()}</p>
+  </div>
+
   <section class="style-panel__group" aria-labelledby="style-panel-brand">
     <h2 class="style-panel__title" id="style-panel-brand">{m.studio_page_editor_brand_title()}</h2>
     <p class="style-panel__body">{m.studio_page_editor_brand_body()}</p>
@@ -333,6 +346,23 @@
     gap: var(--space-6);
     padding: var(--space-4);
     color: var(--color-text);
+  }
+
+  /* As a builder field's switch (FieldControl `.field--toggle`). */
+  .style-panel__lettered {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+  }
+
+  .style-panel__lettered .style-panel__body {
+    grid-column: 1 / -1;
+  }
+
+  .style-panel__label {
+    font-size: var(--text-sm);
+    font-weight: var(--font-medium);
   }
 
   .style-panel__group {

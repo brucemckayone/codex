@@ -13,7 +13,12 @@
  *     item of a non-member is refused; the public page and the editor read
  *     them, a deleted item lending no picture;
  *   - `world` (Codex-4mxee.10.3): the page design's `world` on every card
- *     read, null when none was chosen or the stored value is unknown.
+ *     read, null when none was chosen or the stored value is unknown;
+ *   - `lettered` (Codex-4mxee.10.2): the page design's `lettered` on every
+ *     card read, false when unset or anything but a stored `true`;
+ *   - a stage's `clipUrl` (Codex-4mxee.10.2): its video's PUBLIC preview
+ *     playlist on the public page, never for an audio item or one whose
+ *     preview has not transcoded.
  *
  * DB-BACKED. Seeds uniquely-slugged rows of its own and calls no
  * `cleanupDatabase`.
@@ -485,6 +490,66 @@ describe('CourseJourneyService portal card fields (Codex-4mxee.3.4)', () => {
     });
   });
 
+  describe('the portal’s lettered cover (Codex-4mxee.10.2)', () => {
+    it('every card read carries it from the page that sells it, false when unset', async () => {
+      const [before] = await db
+        .select({ design: landingPages.design })
+        .from(landingPages)
+        .where(eq(landingPages.id, pageId));
+      const read = async () => ({
+        enrolled: (await svc.listEnrolledJourneys(memberId, orgId)).find(
+          (c) => c.courseId === courseId
+        )?.lettered,
+        journey: (await svc.listPublishedJourneys(orgId)).find(
+          (c) => c.pageId === pageId
+        )?.lettered,
+        course: (await svc.listPublishedCourses(orgId)).find(
+          (c) => c.id === courseId
+        )?.lettered,
+      });
+      try {
+        await db
+          .update(landingPages)
+          .set({ design: { style: 'bold' } })
+          .where(eq(landingPages.id, pageId));
+        expect(await read()).toEqual({
+          enrolled: false,
+          journey: false,
+          course: false,
+        });
+        await db
+          .update(landingPages)
+          .set({ design: { style: 'bold', lettered: true } })
+          .where(eq(landingPages.id, pageId));
+        expect(await read()).toEqual({
+          enrolled: true,
+          journey: true,
+          course: true,
+        });
+        // Written past the save's schema (which refuses it), as an old row might be.
+        await db
+          .update(landingPages)
+          .set({
+            design: {
+              style: 'bold',
+              lettered: 'true',
+            } as unknown as SectionDesign,
+          })
+          .where(eq(landingPages.id, pageId));
+        expect(await read()).toEqual({
+          enrolled: false,
+          journey: false,
+          course: false,
+        });
+      } finally {
+        await db
+          .update(landingPages)
+          .set({ design: before?.design ?? null })
+          .where(eq(landingPages.id, pageId));
+      }
+    });
+  });
+
   describe('a stage’s about and media', () => {
     const editorStages = async () =>
       (await svc.getCourseCurriculumForEditor(orgId, courseId, CDN)).stages;
@@ -540,6 +605,54 @@ describe('CourseJourneyService portal card fields (Codex-4mxee.3.4)', () => {
       // A blank about is none.
       expect(editor?.about).toBeNull();
       expect(editor?.mediaId).toBeNull();
+    });
+
+    it('a stage’s clip is its video’s public preview, never an audio item’s or an untranscoded one', async () => {
+      const video = await seedMedia(creatorId);
+      const previewKey = `${creatorId}/hls/${video}/preview/preview.m3u8`;
+      await db
+        .update(mediaItems)
+        .set({ hlsPreviewKey: previewKey, mediaType: 'video' })
+        .where(eq(mediaItems.id, video));
+      const audio = await seedMedia(creatorId);
+      await db
+        .update(mediaItems)
+        .set({
+          hlsPreviewKey: `${creatorId}/hls/${audio}/preview/preview.m3u8`,
+          mediaType: 'audio',
+        })
+        .where(eq(mediaItems.id, audio));
+      const bare = await seedMedia(creatorId);
+      await db
+        .update(mediaItems)
+        .set({ hlsPreviewKey: null, mediaType: 'video' })
+        .where(eq(mediaItems.id, bare));
+
+      const clipOf = async (mediaId: string) => {
+        const body = await asSaved();
+        await svc.saveCurriculum(orgId, courseId, {
+          stages: body.map((s) =>
+            s.id === stages.two ? { ...s, mediaId } : s
+          ),
+        });
+        const page = await svc.getCoursePage(orgId, pageSlug, CDN);
+        return page?.stages.find((s) => s.id === stages.two)?.clipUrl;
+      };
+      expect(await clipOf(video)).toBe(`${CDN}/${previewKey}`);
+      expect(await clipOf(audio)).toBeNull();
+      expect(await clipOf(bare)).toBeNull();
+      // A stage with no media has no clip.
+      const page = await svc.getCoursePage(orgId, pageSlug, CDN);
+      expect(
+        page?.stages.find((s) => s.id === stages.three)?.clipUrl ?? null
+      ).toBeNull();
+
+      const body = await asSaved();
+      await svc.saveCurriculum(orgId, courseId, {
+        stages: body.map((s) =>
+          s.id === stages.two ? { ...s, mediaId: null } : s
+        ),
+      });
     });
 
     it('refuses a media item of someone outside the org, and changes nothing', async () => {

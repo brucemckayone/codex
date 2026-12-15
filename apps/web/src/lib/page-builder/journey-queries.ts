@@ -320,6 +320,11 @@ export interface JourneyCardView {
    * OPTIONAL-additive: an older worker omits it.
    */
   world?: string | null;
+  /**
+   * Its cover carries its own lettering (`design.lettered`, Codex-4mxee.10.2).
+   * Absent is false. OPTIONAL-additive: an older worker omits it.
+   */
+  lettered?: boolean;
 }
 
 /**

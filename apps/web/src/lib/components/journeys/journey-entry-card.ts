@@ -125,6 +125,11 @@ export interface JourneyEntryCardProps {
    * stands on it, or a tint of it, by the org's card style. Unset is Mist.
    */
   world?: string | null;
+  /**
+   * Its cover carries its own lettering (`design.lettered`, Codex-4mxee.10.2):
+   * on a world card the picture falls away less far, so its words stay whole.
+   */
+  lettered?: boolean;
 }
 
 /** Extras a call site layers on top of a DTO projection. */
@@ -261,6 +266,7 @@ export function journeyViewEntry(
     tagline: journey.tagline,
     coverImageUrl: journey.coverImageUrl,
     world: journey.world ?? null,
+    lettered: journey.lettered === true,
     layout: 'tile',
     featured: journey.featured,
     badge: 'Portal',
@@ -317,6 +323,7 @@ export function courseSummaryEntry(
     guideName: journey.guideName ?? null,
     coverImageUrl: journey.coverImageUrl,
     world: journey.world ?? null,
+    lettered: journey.lettered === true,
     layout: 'tile',
     badge: 'Portal',
     priceCents: journey.priceCents,

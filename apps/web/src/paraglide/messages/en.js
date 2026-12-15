@@ -29343,6 +29343,22 @@ export const studio_world_heading = () => `Its world`
  * @returns {string}
  */
 /* @__NO_SIDE_EFFECTS__ */
+export const studio_cover_lettered = () => `My cover has its own lettering`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const studio_cover_lettered_hint = () => `Turn this on when your cover has words on it, like a title or a name. Then the page shows the cover whole instead of filling the screen with it, and its title stands below the cover.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
 export const studio_world_lede = () => `The moving light behind this portal: its page, its cards and Your portal. Each world is ready-made, drawn in your cover’s colours and moved by your stages.`
 
 

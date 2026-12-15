@@ -106,6 +106,11 @@ export interface CourseCardSummary {
    * look; null or absent is Mist. OPTIONAL-additive.
    */
   world?: string | null;
+  /**
+   * Its cover carries its own lettering (Codex-4mxee.10.2), from its sales
+   * page's design; absent is false. OPTIONAL-additive.
+   */
+  lettered?: boolean;
 }
 
 /**

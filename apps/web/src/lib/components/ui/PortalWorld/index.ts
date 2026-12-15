@@ -13,6 +13,8 @@ export {
 export interface CardWorldState {
   kind: 'world' | 'tint';
   world: string;
+  /** Its cover carries its own lettering: it falls away less far (H `data-lettered`). */
+  lettered?: boolean;
   /** Its first frame (or its tint) has landed: the card may show it. */
   drawn: boolean;
   /** The world's colour as drawn: `--pf-world`. */

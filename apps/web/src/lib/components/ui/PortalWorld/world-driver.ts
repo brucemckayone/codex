@@ -100,6 +100,11 @@ export interface WorldSurface {
   titles?: () => Element[];
   /** Where it shows, in its own pixels: below the cover, or outside the head. */
   showsIn?: (shot: Captured) => PixelBox;
+  /**
+   * A portal's page: where its world is in the story now, read each frame,
+   * as it travels from chapter to chapter (`$lib/portals/sales/travel`).
+   */
+  arcNow?: (now: number) => WorldArc;
   /** Its first shown frame's mean colour, for the cover's scrim (`--pf-world`). */
   onDrawn?: (tone: string) => void;
   /** Its card's pace and lift, written on it for the probes. */
@@ -213,7 +218,7 @@ export function startWorld(surface: WorldSurface): WorldHandle | null {
     return {
       world,
       palette,
-      arc,
+      arc: surface.arcNow?.(performance.now()) ?? arc,
       time,
       dim: strength || !lift ? 0 : lift.dim,
       hold: strength || !lift ? 0 : lift.hold,

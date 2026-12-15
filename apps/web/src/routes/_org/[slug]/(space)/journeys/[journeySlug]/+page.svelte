@@ -3,28 +3,31 @@
 
   Public journey sales page (SPEC §8.2). The awaited `coursePage` drives the SEO
   head + JSON-LD (rendered synchronously — never gated on streamed data), and
-  the kit's `PageRenderer` renders the page's sections with per-page brand
-  overrides, against the context `buildPublicContext` assembles. The streamed
-  `sellPreview` promise is threaded through that context to the blocks that
-  show its films, which wait for it without holding the page.
+  the page is a portal's own (Codex-4mxee.10.2, prototype H rounds P1 to P5):
+  `PortalSalesPage` draws the creator's builder sections as its chapters
+  (`$lib/portals/sales/chapters`), the whole window on the portal's own world.
+  The streamed `sellPreview` promise reaches the chapters that show its films
+  and the guide's portrait, which wait for it without holding the page.
+
+  It wears the org's brand, as H's page does: the world gives each portal its
+  own colours, from its cover. (A page's own brand overrides belonged to the
+  old renderer's sections.)
 -->
 <script lang="ts">
   import { getShareImage } from '$lib/utils/image';
   import { page } from '$app/state';
-  import { brandEditor } from '$lib/brand-editor';
-  import DraftPreviewBanner from '$lib/components/journeys/DraftPreviewBanner.svelte';
+  import PortalSalesPage from '$lib/components/portal-page/PortalSalesPage.svelte';
+  import { resolveWorld } from '$lib/components/ui/PortalWorld';
   import { StructuredData } from '$lib/components/seo';
-  import { PageRenderer } from '$lib/page-builder/kit';
+  import { salesPageOf } from '$lib/portals/sales/chapters';
   import {
     checkoutUrlForPath,
     deriveOfferPathsForPage,
     type OfferBillingInterval,
     type OfferPath,
   } from '$lib/page-builder/offer-paths';
-  import { orgGrounds, orgShader } from '$lib/page-builder/org-grounds';
   import { createFilmRequester } from '$lib/page-builder/film-request';
-  import { buildPublicContext, offerAsVisitor } from '$lib/page-builder/public-context';
-  import { orgLogo } from '$lib/page-builder/render/org-logo';
+  import { offerAsVisitor } from '$lib/page-builder/public-context';
   import { requestCourseFilm } from '$lib/remote/journeys.remote';
   import { buildJourneyUrl } from '$lib/utils/subdomain';
   import type { PageData } from './$types';
@@ -95,45 +98,46 @@
   // same predicate. Nothing changed how the CTA RESOLVED, so the bypass got the
   // creator onto the sell page and then showed them the wrong page.
   //
-  // WHY THE OVERRIDE LIVES HERE AND NOT IN THE LOAD — this is not a matter of
-  // taste. The load's redirect and the dashboard's own gate deliberately agree
-  // on ONE predicate, entitlement, "because it is the exact predicate the
-  // dashboard gates on", and anything else "would bounce them
-  // sell→dashboard→sell forever" (`+page.server.ts`). A forced-anonymous flag
-  // sitting in the load is one tidy-up away from becoming an input to that
-  // decision. Here it cannot be: `data.enrolled` remains the TRUE entitlement,
-  // the load still redirects on it, and the override exists only between that
-  // prop and the renderer. No grant, no access decision, no analytics event can
-  // read it, because there is nothing server-side to read.
-  const renderEnrolled = $derived(previewing ? false : data.enrolled === true);
+  // The page only sells (H round P8): someone it is yours for is handed to its
+  // inside by the load's redirect. Under `?preview` there is no redirect, and
+  // the offer is the visitor's (`offerAsVisitor`): the page prices itself from
+  // `offer` alone, so a manager sees their own buy buttons. `data.enrolled`
+  // stays the TRUE entitlement, read by the load only.
+  const pageOffer = $derived(previewing ? offerAsVisitor(data.offer) : data.offer);
 
-  // Only worth announcing when the override actually CHANGED something: this
-  // viewer really is entitled and is being shown the visitor's page anyway. A
-  // creator with no entitlement — or an anonymous reader who hand-typed
-  // `?preview=1`, which the deliberately-loose `.has()` test allows — sees
-  // exactly what they would see without the param, so a banner there would be
-  // internal chrome on a public page with nothing true to say.
-  const previewAsVisitor = $derived(previewing && data.enrolled === true);
-
-  // ── THE KIT'S RENDER CONTEXT (Codex-61zsk.6 · WP-6) ─────────────────────────
-  // `renderEnrolled`, NOT `data.enrolled`, for the same reason the old
-  // `JourneyRenderer` prop did: under `?preview` the CTA must resolve as a
-  // visitor's so a manager can see their own buy button. The offer gets the
-  // same override (`offerAsVisitor`): the kit also reads `offer.entitled`, so
-  // the flag alone still showed the owner the member state. `mediaBaseUrl`
-  // comes straight off the awaited envelope — `coursePage.mediaBaseUrl` is
-  // already the worker's `R2_PUBLIC_URL_BASE`, so nothing here re-derives it.
-  const context = $derived(
-    buildPublicContext({
-      coursePage: data.coursePage,
-      sellPreview: data.sellPreview,
-      enrolled: renderEnrolled,
-      // A visitor's page under `?preview`, like `enrolled` (Codex-2hxff.60).
-      disputeHold: previewing ? null : (data.disputeHold ?? null),
-      offer: previewing ? offerAsVisitor(data.offer) : data.offer,
-      mediaBaseUrl: data.coursePage.mediaBaseUrl ?? null,
-      url: page.url,
+  // ── THE PAGE: the creator's sections as its chapters (Codex-4mxee.10.2) ────
+  const sales = $derived(
+    salesPageOf({
+      sections: data.kitPage.sections,
+      course,
+      stages: data.coursePage.stages,
+      testimonials: data.coursePage.testimonials,
+      offer: pageOffer,
+      orgName: data.org?.name ?? '',
+      // A disputed owner is offered no Buy or Join (Codex-2hxff.60); under
+      // `?preview` the page is a visitor's, so the creator sees their own.
+      hold: previewing ? null : (data.disputeHold ?? null),
+      lettered: data.kitPage.design.lettered === true,
     })
+  );
+  const world = $derived(resolveWorld(data.kitPage.design.world));
+  // The checkout, and a way in on it, by the PAGE slug the checkout resolves.
+  const checkoutHref = $derived(
+    buildJourneyUrl(
+      page.url,
+      { slug: data.coursePage.page.slug, id: data.coursePage.page.id },
+      { surface: 'checkout' }
+    )
+  );
+  const checkoutFor = (pathId: string | null) =>
+    pathId ? checkoutUrlForPath(checkoutHref, pathId) : checkoutHref;
+  // "Open in the builder", on a draft only: `draftPreview` is proof that the
+  // viewer manages this org (the management-gated read served the page).
+  const builderFor = $derived(
+    draftPreview
+      ? (sectionId: string | null) =>
+          sectionId ? `${builderHref}?section=${encodeURIComponent(sectionId)}` : builderHref
+      : null
   );
 
   // ── THE FULL FILM, ON PRESS (owner P10, "Full film unless it's paid") ───────
@@ -264,19 +268,6 @@
 
   /** The selling organisation, from the org layout's awaited data. */
   const orgName = $derived(data.org?.name ?? null);
-  // The org's own backgrounds, so the kit keeps its real ground (03 X48).
-  const grounds = $derived(
-    orgGrounds(data.org, brandEditor.isOpen ? brandEditor.pending : null)
-  );
-  // The org's moving background, so the hero takes it (03 X50, X51).
-  const shader = $derived(
-    orgShader(data.org, brandEditor.isOpen ? brandEditor.pending : null)
-  );
-  // The org's logo, which the hero sets above its words (Codex-61zsk.73).
-  const logo = $derived(
-    orgLogo(data.org, brandEditor.isOpen ? brandEditor.pending : null)
-  );
-
   // Course JSON-LD for rich results.
   //
   // `name` stays the COURSE's title, NOT `metaTitle`, and that split is
@@ -364,30 +355,17 @@
   {/if}
 </svelte:head>
 
-{#if draftPreview || previewAsVisitor}
-  <!--
-    `builderHref` ONLY for a draft. `draftPreview` can only be true when the
-    management-gated preview read succeeded, so it is already proof the viewer
-    manages this org (`+page.server.ts`). Entitlement is NOT that proof — a buyer
-    who types `?preview=1` is entitled and manages nothing — and this page
-    performs no role read by design, so the visitor-preview banner offers no
-    studio deep link rather than offering one on a guess.
-  -->
-  <DraftPreviewBanner
-    status={data.coursePage.page.status}
-    builderHref={draftPreview ? builderHref : null}
-    asVisitor={previewAsVisitor}
-  />
-{/if}
-
 <StructuredData data={structuredData} />
 
-<PageRenderer
-  page={data.kitPage}
-  {context}
-  brandOverrides={data.coursePage.page.brandOverrides}
-  orgGrounds={grounds}
-  orgShader={shader}
-  orgLogo={logo}
+<PortalSalesPage
+  chapters={sales.chapters}
+  lead={sales.lead}
+  {world}
+  cover={course.coverImageUrl ?? null}
+  title={course.title}
+  sellPreview={data.sellPreview}
   {requestFilm}
+  checkout={checkoutFor}
+  builder={builderFor}
+  backHref="/portals"
 />

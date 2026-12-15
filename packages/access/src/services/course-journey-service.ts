@@ -312,6 +312,14 @@ function resolveFilmsAttached(
  */
 const pageWorld = sql<string | null>`(${landingPages.design} ->> 'world')`;
 
+/**
+ * Whether the page says its cover carries its own lettering
+ * (`landing_pages.design.lettered`, Codex-4mxee.10.2): true only for a stored
+ * JSON `true` (the save refuses anything but a boolean); false when unset or,
+ * on a left join, there is no page.
+ */
+const pageLettered = sql<boolean>`coalesce((${landingPages.design} -> 'lettered') = 'true'::jsonb, false)`;
+
 /** A stored world the platform knows, else null (which reads as Mist). */
 function readPortalWorld(value: string | null): PortalWorldId | null {
   return isPortalWorldId(value) ? value : null;
@@ -1662,6 +1670,7 @@ export class CourseJourneyService extends BaseService {
           pageSlug: landingPages.slug,
           coverImageKey: courses.coverImageKey,
           world: pageWorld,
+          lettered: pageLettered,
         })
         .from(courses)
         .leftJoin(
@@ -1717,6 +1726,7 @@ export class CourseJourneyService extends BaseService {
             r2PublicUrlBase
           ),
           world: readPortalWorld(row.world),
+          lettered: row.lettered === true,
         }));
     } catch (error) {
       this.handleError(error, 'listPublishedCourses');
@@ -1760,6 +1770,7 @@ export class CourseJourneyService extends BaseService {
           priceCents: courses.priceCents,
           coverImageKey: courses.coverImageKey,
           world: pageWorld,
+          lettered: pageLettered,
         })
         .from(landingPages)
         // Inner join guards the polymorphic subject (HARDENING §C): only a
@@ -1830,6 +1841,7 @@ export class CourseJourneyService extends BaseService {
           includedInTierIds: tierIds.get(r.courseId) ?? [],
           categorySlugs: topicSlugs.get(r.courseId) ?? [],
           world: readPortalWorld(r.world),
+          lettered: r.lettered === true,
         };
       });
     } catch (error) {
@@ -1883,6 +1895,7 @@ export class CourseJourneyService extends BaseService {
           completedAt: courseEnrollments.completedAt,
           // From the page the dedupe below keeps, so it is the card's own.
           world: pageWorld,
+          lettered: pageLettered,
           // Selected only so the dedupe below can PREFER a published page
           // (Codex-yo4px); never returned to the caller.
           pageStatus: landingPages.status,
@@ -1985,6 +1998,7 @@ export class CourseJourneyService extends BaseService {
           includedInTierIds: tierIds.get(r.courseId) ?? [],
           categorySlugs: topicSlugs.get(r.courseId) ?? [],
           world: readPortalWorld(r.world),
+          lettered: r.lettered === true,
           completedPractices: completed,
           totalPractices: total,
           percent,
@@ -5047,6 +5061,10 @@ export class CourseJourneyService extends BaseService {
         gloss: courseStages.gloss,
         about: courseStages.about,
         mediaThumbnailKey: mediaItems.thumbnailKey,
+        // The stage's clip (Codex-4mxee.10.2): its media's PUBLIC 30 s preview,
+        // the same public path the sell preview's clips resolve.
+        mediaPreviewKey: mediaItems.hlsPreviewKey,
+        mediaType: mediaItems.mediaType,
         sortOrder: courseStages.sortOrder,
       })
       .from(courseStages)
@@ -5122,6 +5140,14 @@ export class CourseJourneyService extends BaseService {
         stage.mediaThumbnailKey,
         r2PublicUrlBase
       ),
+      // A video's preview only, never its full stream; an audio item's still
+      // stands alone (a stage clip plays on screen, silent).
+      clipUrl:
+        stage.mediaPreviewKey &&
+        stage.mediaType === MEDIA_TYPES.VIDEO &&
+        r2PublicUrlBase
+          ? `${r2PublicUrlBase}/${stage.mediaPreviewKey}`
+          : null,
       sortOrder: stage.sortOrder,
       practices: (practicesByStage.get(stage.id) ?? []).sort(
         (a, b) => a.sortOrder - b.sortOrder

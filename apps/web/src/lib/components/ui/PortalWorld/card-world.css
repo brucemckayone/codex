@@ -63,6 +63,11 @@
 .sc[data-cworld] {
   --pf-fade: var(--card-melt, var(--space-10));
 }
+/* A cover with lettering of its own falls away less far: its words must stay
+   whole (H portalfade.css, `.card[data-cworld][data-lettered]`). */
+.sc[data-cworld][data-lettered] {
+  --pf-fade: 18%;
+}
 .sc[data-cworld] .sc__img,
 .sc[data-cworld] .sc__media::after {
   --pf-mask: linear-gradient(

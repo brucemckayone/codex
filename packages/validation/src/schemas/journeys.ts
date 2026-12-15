@@ -7,6 +7,7 @@ import {
   PAGE_STYLE_IDS,
   pageDialsSchema,
   pageFacetsSchema,
+  pageLetteredSchema,
   pageWorldSchema,
   SECTION_SPACING_IDS,
   SECTION_TYPE_IDS,
@@ -299,12 +300,14 @@ export type SectionDesignBody = z.infer<typeof sectionDesignSchema>;
 /**
  * The PAGE's design on a save: the shared bag above plus the page-only
  * `world` (Codex-4mxee.10.1), which REJECTS an unknown value
- * (`landing-page.ts` `pageWorldSchema`). Kept off {@link sectionDesignSchema}
- * so a section never carries one: a section's `world` is stripped as an
- * unknown key, like any key that schema never heard of.
+ * (`landing-page.ts` `pageWorldSchema`), and `lettered` (Codex-4mxee.10.2),
+ * which refuses anything but a boolean. Kept off {@link sectionDesignSchema}
+ * so a section never carries either: they are stripped as unknown keys, like
+ * any key that schema never heard of.
  */
 export const journeyPageDesignSchema = sectionDesignSchema.extend({
   world: pageWorldSchema,
+  lettered: pageLetteredSchema,
 });
 export type JourneyPageDesignBody = z.infer<typeof journeyPageDesignSchema>;
 
@@ -349,6 +352,22 @@ export type JourneyPageDesignBody = z.infer<typeof journeyPageDesignSchema>;
  * declares `sections: PageSection[]`, so any drift between this schema and the
  * frozen contract fails `pnpm typecheck` at that call site.
  */
+/** A guide's credentials: the builder's `instructor` field (`CREDENTIAL_MAX` in the web kit). */
+const GUIDE_CREDENTIAL_MAX = 60;
+const guideCredentialsSchema = z
+  .array(
+    z
+      .unknown()
+      .refine(
+        (entry) =>
+          typeof entry !== 'string' ||
+          entry.trim().length <= GUIDE_CREDENTIAL_MAX,
+        `A credential can be at most ${GUIDE_CREDENTIAL_MAX} characters`
+      )
+  )
+  .max(6, 'At most six credentials')
+  .optional();
+
 export const pageSectionSchema = z
   .object({
     // Capped like every other string here; the builder mints uuids (36 chars).
@@ -383,6 +402,29 @@ export const pageSectionSchema = z
       ),
   })
   .superRefine((section, ctx) => {
+    // A guide's credentials are short facts (Codex-4mxee.10.2; the owner's
+    // answer 5 to prototype H's round P5): at most six, each at most 60
+    // characters, as the builder's field and its reader allow. A portal's
+    // page shows three at a glance.
+    if (section.type === 'instructor') {
+      const credentials = guideCredentialsSchema.safeParse(
+        section.props.credentials
+      );
+      if (!credentials.success) {
+        for (const issue of credentials.error.issues) {
+          ctx.addIssue({
+            code: 'custom',
+            message: issue.message,
+            path: [
+              'props',
+              'credentials',
+              ...issue.path.map((p) => (typeof p === 'number' ? p : String(p))),
+            ],
+          });
+        }
+      }
+      return;
+    }
     // The one prop this schema DOES shape (03 X64): a Button's action decides
     // where a visitor is sent, so a link that is not https, or an action
     // outside the proven set, is refused here rather than trusted to the

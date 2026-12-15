@@ -359,6 +359,42 @@ describe('pageSectionSchema', () => {
       }
     });
 
+    // Codex-4mxee.10.2 (the owner's answer 5 to prototype H's round P5): a
+    // guide's credentials are short facts, at most six of 60 characters.
+    describe('a guide’s credentials', () => {
+      const guide = (credentials: unknown) =>
+        pageSectionSchema.safeParse({
+          ...SECTION,
+          type: 'instructor',
+          props: { name: 'Ada', credentials },
+        });
+
+      it('accepts up to six of up to 60 characters', () => {
+        expect(guide(['x'.repeat(60), 'Teaches breath']).success).toBe(true);
+        expect(guide(Array.from({ length: 6 }, () => 'A fact')).success).toBe(
+          true
+        );
+      });
+
+      it('refuses one over 60 characters, and a seventh, saying which', () => {
+        const long = guide(['Fine', 'x'.repeat(61)]);
+        expect(long.success).toBe(false);
+        if (!long.success) {
+          expect(long.error.issues[0]?.path).toEqual([
+            'props',
+            'credentials',
+            1,
+          ]);
+          expect(long.error.issues[0]?.message).toBe(
+            'A credential can be at most 60 characters'
+          );
+        }
+        expect(guide(Array.from({ length: 7 }, () => 'A fact')).success).toBe(
+          false
+        );
+      });
+    });
+
     it('leaves every other type’s props alone, even one named action', () => {
       expect(
         pageSectionSchema.safeParse({
@@ -502,6 +538,37 @@ describe('saveJourneyPageBodySchema with structural sections', () => {
       expect(
         sectionDesignSchema.parse({ scheme: 'base', world: 'night' })
       ).toEqual({ scheme: 'base' });
+    });
+  });
+
+  describe("the page's lettered cover (Codex-4mxee.10.2)", () => {
+    it('a builder save keeps it on the page design', () => {
+      const parsed = saveJourneyPageBodySchema.parse({
+        ...BODY,
+        design: { style: 'bold', world: 'night', lettered: true },
+      });
+      expect(parsed.design).toEqual({
+        style: 'bold',
+        world: 'night',
+        lettered: true,
+      });
+    });
+
+    it('refuses anything but a boolean, so it is never stored', () => {
+      expect(
+        saveJourneyPageBodySchema.safeParse({
+          ...BODY,
+          design: { style: 'bold', lettered: 'yes' },
+        }).success
+      ).toBe(false);
+    });
+
+    it('a section never carries one: it is dropped, the section kept', () => {
+      const parsed = saveJourneyPageBodySchema.parse({
+        ...BODY,
+        sections: [{ ...SECTION, design: { scheme: 'base', lettered: true } }],
+      });
+      expect(parsed.sections[0]?.design).toEqual({ scheme: 'base' });
     });
   });
 

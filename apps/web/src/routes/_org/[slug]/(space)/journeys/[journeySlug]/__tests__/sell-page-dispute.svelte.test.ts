@@ -1,7 +1,7 @@
 /**
  * The course sales page for a disputed owner (Codex-2hxff.60): the page hands
- * the load's `disputeHold` to the kit, so no Buy or Join is offered and the
- * dispute notice takes their place. Under `?preview` the page renders as a
+ * the load's `disputeHold` to the sales page's model (Codex-4mxee.10.2), so no
+ * Buy or Join is offered and the dispute notice takes the price's ways' place. Under `?preview` the page renders as a
  * visitor's (as it does for `enrolled`), so the creator sees their buy button.
  *
  * Mounts the real `+page.svelte` with a hero and a pricing section; only
@@ -108,24 +108,28 @@ describe('the sales page and a payment dispute', () => {
   it('offers a visitor the checkout', () => {
     render(null);
     expect(checkoutLinks().length).toBeGreaterThan(0);
-    expect(document.querySelector('.lp-notice')).toBeNull();
+    expect(document.querySelector('.pp-notice')).toBeNull();
   });
 
   it('offers a disputed owner no Buy or Join, only the notice', () => {
     render('subscription_dispute');
     expect(checkoutLinks()).toEqual([]);
-    const notice = document.querySelector('.lp-notice');
-    expect(notice?.querySelector('.lp-notice__heading')?.textContent).toBe(
+    const notice = document.querySelector('.pp-notice');
+    expect(notice?.querySelector('.pp-notice__heading')?.textContent).toBe(
       COPY.cta.pausedTitle
     );
-    expect(notice?.querySelector('.lp-notice__body')?.textContent).toBe(
+    expect(notice?.querySelector('.pp-notice__body')?.textContent).toBe(
       COPY.cta.pausedSubscription
+    );
+    // Nor does the quiet button lead with a price.
+    expect(document.querySelector('.pp-cta')?.hasAttribute('hidden')).toBe(
+      true
     );
   });
 
   it('renders a visitor’s page under ?preview, as it does for enrolled', () => {
     render('purchase_dispute', `${URL_}?preview=1`);
     expect(checkoutLinks().length).toBeGreaterThan(0);
-    expect(document.querySelector('.lp-notice')).toBeNull();
+    expect(document.querySelector('.pp-notice')).toBeNull();
   });
 });
