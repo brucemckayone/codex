@@ -102,9 +102,12 @@
   };
   let chip = $state<PortalTake | null>(null);
   const chips = $derived(counts ? PORTAL_TAKES.filter((take) => counts[take] > 0) : []);
-  const results = $derived(
-    chip && access?.ok ? all.filter((portal) => portalStateOf(portal, access.value) === chip) : []
-  );
+  const results = $derived.by(() => {
+    const read = access;
+    if (!chip || !read?.ok) return [];
+    const known = read.value;
+    return all.filter((portal) => portalStateOf(portal, known) === chip);
+  });
 
   // ── The cards ───────────────────────────────────────────────────────
   const salesHref = (portal: JourneyCardView) =>
