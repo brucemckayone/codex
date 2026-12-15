@@ -20,9 +20,11 @@
     arc: WorldArc;
     live?: boolean;
     name: string;
+    /** The second its clock starts at (`startWorld`'s `from`). */
+    from?: number;
   }
 
-  const { world, cover, arc, live = false, name }: Props = $props();
+  const { world, cover, arc, live = false, name, from }: Props = $props();
 
   let canvas: HTMLCanvasElement | undefined = $state();
   let drawn = $state(false);
@@ -40,6 +42,7 @@
       host,
       name,
       mode: 'page',
+      from,
       world,
       cover,
       arc: untrack(() => arc),

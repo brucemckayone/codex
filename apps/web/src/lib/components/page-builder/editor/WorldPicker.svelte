@@ -62,11 +62,17 @@
   let stage = $state(0);
   const at = $derived(Math.min(stage, count - 1));
 
-  /** The chosen world at the stage stepped to; each still where it is most itself. */
+  /**
+   * The chosen world at the stage stepped to; each still where it is most
+   * itself. A stage's travel counts the page's two chapters before the
+   * stages (its film and what it is), as H's studio does (`arcs()`, i + 2).
+   */
   function arcFor(world: PortalWorldId, live: boolean): WorldArc {
     const index = live ? at : world === 'night' ? Math.floor(count / 2) : 0;
-    return { travel: index, ...stageArc(index, count) };
+    return { travel: index + 2, ...stageArc(index, count) };
   }
+  /** The moment H's studio makes its stills at (`studioworld.js` seek(20)). */
+  const TILE_FROM_S = 20;
 
   /** The cover's three colours, as the worlds read them; none without a cover. */
   let swatches = $state<string[]>([]);
@@ -121,6 +127,7 @@
               arc={arcFor(world, shown === world)}
               live={shown === world}
               name={`Studio: ${world}`}
+              from={TILE_FROM_S}
             />
           </span>
           <span class="wpk__name">{NAMES[world]()}</span>
