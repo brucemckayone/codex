@@ -220,8 +220,8 @@ describe('one context per page', () => {
     expect(hero.fake.counts.sim).toBeGreaterThan(0);
   });
 
-  test('a lost context draws nothing until it comes back', async () => {
-    const { lendContext, addWorldView } = await load();
+  test('a lost context draws nothing until it comes back, and no second is made meanwhile', async () => {
+    const { lendContext, addWorldView, stats } = await load();
     const hero = readingGl();
     const lender = lendContext(hero.gl);
     const view = aView(addWorldView);
@@ -232,6 +232,8 @@ describe('one context per page', () => {
     const before = hero.fake.counts.sim;
     run(10);
     expect(hero.fake.counts.sim).toBe(before);
+    expect(stats.made).toBe(0);
+    expect(ownGl).toBeNull();
     lender.restored();
     run(3);
     expect(hero.fake.counts.sim).toBeGreaterThan(before);
