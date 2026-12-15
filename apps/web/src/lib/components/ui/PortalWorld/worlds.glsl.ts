@@ -23,7 +23,15 @@
  *     held to 0.07, fading over 28% of the height beyond it, so no edge is
  *     ever drawn.
  *   - finish(): the app's post chain, lightly (shader-preset-pipeline §4.4):
- *     no light above 0.75 over a dark ground, the hold, and a little grain.
+ *     no light above 0.75 over a dark ground, the hold, the floor, and a
+ *     little grain.
+ *   - floorLight(): the darkest stage keeps a little light (owner, part 10
+ *     round 3, "Keep a little light"). Over a dark ground the blacks are
+ *     lifted toward the world's own colour, screen-wise, so what was black is
+ *     a dark tint of the world and its shapes above that stay: a lift of
+ *     FLOOR (0.1, sRGB luma) times the depth, nothing at the surface. Your
+ *     portal at its darkest (Bone Deep in Depths, stage II of 3) went from
+ *     luma 0-24, mean 5,7,4, to luma 16-47, mean 15,37,20.
  *
  * Uniforms beyond the page's (each 0, unset, where it is not used):
  *   - u_dim   how far the world is faded toward its ground: a card's or Your
@@ -85,10 +93,17 @@ vec3 story(vec3 col) {
   col *= mix(1.0, 0.42, u_depth);
   return mix(col, mix(u_c3, u_c1, 0.2), u_dawn * smoothstep(0.95, 0.0, uv.y) * 0.7);
 }
+const float FLOOR = 0.1;
+vec3 floorLight(vec3 c) {
+  if (u_depth <= 0.0 || lightGround()) return c;
+  vec3 tone = mix(u_c2, u_c1, 0.5);
+  vec3 lift = min(tone * (FLOOR * u_depth / max(dot(tone, vec3(0.2126, 0.7152, 0.0722)), 1e-3)), vec3(1.0));
+  return c + lift - c * lift;
+}
 vec3 finish(vec3 c) { float top = lightGround() ? 1.0 : 0.75;
   vec2 at = gl_FragCoord.xy / u_res.y; float q = quietAt(at); float qt = 0.0;
   if (u_qdim > 0.0) for (int i = 0; i < 2; i++) { vec4 b = u_qt[i]; if (b.z > 0.0) qt = max(qt, 1.0 - smoothstep(0.0, 0.1, length(max(abs(at - b.xy) - b.zw, 0.0)))); }
-  c = hold(min(c, vec3(top)), q); c = mix(c, u_bg, mix(u_dim, max(u_dim, u_qdim), qt));
+  c = hold(min(c, vec3(top)), q); c = floorLight(mix(c, u_bg, mix(u_dim, max(u_dim, u_qdim), qt)));
   c += (hash(gl_FragCoord.xy + fract(u_time * 7.13)) - 0.5) * 0.03 * (1.0 - u_hold * q); return clamp(c, 0.0, top); }
 `;
 
