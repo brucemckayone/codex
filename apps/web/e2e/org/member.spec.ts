@@ -2190,5 +2190,34 @@ test.describe
         );
         expect(page.url()).toBe(at);
       });
+
+      test('the cards in a row of More are one height (round 3)', async ({
+        page,
+        baseURL,
+      }) => {
+        // The row holding the last card: a list item's prose margin, and a
+        // card that kept its own height in a stretched item, made it uneven.
+        await loginAsSeedViewer(page, { navigateTo: null });
+        await page.goto(
+          orgUrl(baseURL ?? '', BONES, '/content/morning-somatic-flow')
+        );
+        const cards = page.locator('.piece-more__row > li > .sc-scope');
+        await expect(cards.first()).toBeVisible();
+        const boxes = await cards.evaluateAll((all) =>
+          all.map((el) => {
+            const r = el.getBoundingClientRect();
+            return { top: Math.round(r.top), height: Math.round(r.height) };
+          })
+        );
+        const rows = new Map<number, number[]>();
+        for (const box of boxes) {
+          rows.set(box.top, [...(rows.get(box.top) ?? []), box.height]);
+        }
+        for (const heights of rows.values()) {
+          expect(
+            Math.max(...heights) - Math.min(...heights)
+          ).toBeLessThanOrEqual(1);
+        }
+      });
     });
   });

@@ -143,11 +143,23 @@
   mask-image: repeating-linear-gradient(to right, black 0 calc(100% / var(--n) - var(--border-width)), transparent calc(100% / var(--n) - var(--border-width)) calc(100% / var(--n)));
 }
 
+/* ── A list item that holds a card carries no prose margin ──────────────
+   base.css gives every `li` but the last a bottom margin, for lists in
+   words. A card grid spaces its cards with its own gap, and the margin made
+   the row holding the last card uneven: a grid stretches each item's margin
+   box, so a card with the margin stood shorter than the last one beside it
+   (Codex-4mxee.9, round 3: More, 262px beside 268px). */
+li:has(> .sc-scope) { margin-block-end: 0; }
+
 /* ── Foot: value + action on one line, pinned to the card's foot ─────── */
 :where(.sc__foot) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-2); margin-block-start: auto; }
 :where(.sc__price) { font-weight: var(--font-semibold); }
 /* Words in the price slot ("Included with membership") wrap: every style keeps
-   an amount on one line, and a narrow card clipped its words (Codex-4mxee.6). */
+   an amount on one line, and a narrow card clipped its words (Codex-4mxee.6).
+   As in prototype H, words too long for the line take it, and the arrow goes
+   to the line below (H measured: The cenote descent, words 150x40 at 283,
+   arrow at 326). The row keeps one height: see the list rule above and
+   StyledCard's `.sc-scope` (Codex-4mxee.9, round 3). */
 [data-card-style] .sc__price[data-words] { white-space: normal; min-inline-size: 0; }
 :where(.sc__status) { font-size: var(--text-sm); color: var(--card-quiet); }
 :where(.sc__cta) {
