@@ -6,7 +6,6 @@ export { default as ArrowLeftIcon } from './ArrowLeftIcon.svelte';
 export { default as ArrowLeftRightIcon } from './ArrowLeftRightIcon.svelte';
 export { default as ArrowRightIcon } from './ArrowRightIcon.svelte';
 export { default as BanknoteIcon } from './BanknoteIcon.svelte';
-export { default as BellIcon } from './BellIcon.svelte';
 export { default as BookIcon } from './BookIcon.svelte';
 export { default as BookmarkFilledIcon } from './BookmarkFilledIcon.svelte';
 export { default as BookmarkIcon } from './BookmarkIcon.svelte';

@@ -40759,22 +40759,6 @@ export const you_settings = () => `Settings`
  * @returns {string}
  */
 /* @__NO_SIDE_EFFECTS__ */
-export const you_email = () => `Email me when new work lands`
-
-
-/**
- * 
- * @returns {string}
- */
-/* @__NO_SIDE_EFFECTS__ */
-export const you_email_line = () => `Part of following. Turn it off and you still follow.`
-
-
-/**
- * 
- * @returns {string}
- */
-/* @__NO_SIDE_EFFECTS__ */
 export const you_theme_dark = () => `Dark theme`
 
 

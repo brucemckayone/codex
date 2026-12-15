@@ -10,9 +10,10 @@
   - Your place at <org>: You follow, You own…, You are a member, each
     ticked or not; a rung not yet yours says what it opens, and the
     membership's carries See membership.
-  - Settings: Email me when new work lands, Dark theme (the whole row flips
-    it, H round 9), Add <org> to your home screen (How), the Studio for the
-    team (the phone's only way there), Sign out.
+  - Settings: Dark theme (the whole row flips it, H round 9), Add <org> to
+    your home screen (How), the Studio for the team (the phone's only way
+    there), Sign out. H's "Email me when new work lands" is left out until
+    the app sends that email (Codex-pgq9e): no switch that does nothing.
 
   Wide (from 1280) the place and the settings sit side by side (H fy.css).
   A failed read keeps its box and says so; it never shows a wrong rung.
@@ -20,7 +21,6 @@
 <script lang="ts">
   import { page } from '$app/state';
   import {
-    BellIcon,
     CheckIcon,
     LayoutDashboardIcon,
     LogOutIcon,
@@ -108,16 +108,6 @@
 
     <h2 class="you__h you__h--settings" id="{uid}-settings">{m.you_settings()}</h2>
     <ul class="you__rows" aria-labelledby="{uid}-settings">
-      <li class="you__row" data-row="email">
-        <label class="you__row-words" for="{uid}-email">
-          <BellIcon />
-          <span class="you__words">
-            <b class="you__head" id="{uid}-email-h">{m.you_email()}</b>
-            <span class="you__quiet">{m.you_email_line()}</span>
-          </span>
-        </label>
-        <Switch id="{uid}-email" checked disabled aria-labelledby="{uid}-email-h" />
-      </li>
       <li class="you__row" data-row="theme">
         <label class="you__row-words" for="{uid}-theme">
           {#if dark}<SunIcon />{:else}<MoonIcon />{/if}
