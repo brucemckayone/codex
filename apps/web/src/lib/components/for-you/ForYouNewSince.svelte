@@ -9,13 +9,16 @@
 
   Gone when nothing came in, or when all of it is already shown above
   (Continue, Start here). "Since" is the visit row's (3.1): it moves on after
-  six hours away; with no earlier visit it reads "this week".
+  six hours away; with no earlier visit it reads "this week". "See all N"
+  opens the New since page (Codex-4mxee.10.5) whenever not every one is in
+  sight (H `all > 3`); its count is the heading's, and the page lists them all.
 -->
 <script lang="ts">
   import { page } from '$app/state';
   import Carousel from '$lib/components/carousel/Carousel.svelte';
   import { ContentCard } from '$lib/components/ui/ContentCard';
-  import { newSinceShown, sinceWords } from '$lib/for-you/yours';
+  import { newSinceShown } from '$lib/for-you/yours';
+  import { newSinceSeeAll, newSinceTitle } from '$lib/new-since/page';
   import { cardTakes } from '$lib/for-you/takes';
   import { pieceLength } from '$lib/kinds/filters';
   import type {
@@ -39,21 +42,20 @@
     now: Date;
     /** What opens the cards: each says what it takes (Codex-4mxee.5.4). */
     access: ForYouRead<ForYouAccess>;
-    /** The part's id: the bar's "3 new" jumps to it. */
-    anchor?: string;
   }
 
-  const { read, shownAbove, orgSlug, now, access, anchor }: Props = $props();
+  const { read, shownAbove, orgSlug, now, access }: Props = $props();
 
   const headId = $props.id();
   const shown = $derived(newSinceShown(read, shownAbove));
   const title = $derived(
-    !read.ok || read.value.first
-      ? m.for_you_new_this_week()
-      : m.for_you_new_since({ when: sinceWords(read.value.from, now) })
+    read.ok ? newSinceTitle(read.value, now) : m.for_you_new_this_week()
   );
-  /** How many came in, as a list of them would count them. */
+  /** How many came in, as the New since page counts them. */
   const count = $derived(read.ok ? read.value.total : 0);
+  const seeAll = $derived(
+    newSinceSeeAll(count) ? { href: '/new', label: m.for_you_see_all({ count: String(count) }) } : null
+  );
 
   const kindOf = (piece: ForYouPiece) =>
     piece.contentType === 'written' ? 'article' : piece.contentType;
@@ -65,7 +67,7 @@
 </script>
 
 {#if shown.length > 0}
-  <section class="fy-part" data-part="new-since" id={anchor} aria-labelledby={headId}>
+  <section class="fy-part" data-part="new-since" aria-labelledby={headId}>
     <Carousel
       items={shown}
       itemMinWidth={CARD}
@@ -79,6 +81,7 @@
           id={headId}
           {title}
           count={m.for_you_new_count({ count: String(count) })}
+          link={seeAll}
           {arrows}
         />
       {/snippet}

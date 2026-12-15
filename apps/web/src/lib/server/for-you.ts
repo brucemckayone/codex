@@ -293,16 +293,30 @@ export async function readYourPortals(
 }
 
 /**
- * Record the visit (3.1's route), then read what came in since: the public
- * list, strictly after `since` (3.5; that read skips the KV cache).
+ * Record the visit (3.1's route) and say where "since" starts. Within one
+ * visit (under six hours away) it answers the same `since` every time, so
+ * For you's row and the New since page (Codex-4mxee.10.5) count from the
+ * same moment.
+ */
+export async function readVisitSince(
+  api: Api,
+  orgId: string,
+  now: Date
+): Promise<{ from: string; first: boolean }> {
+  const visit = await api.account.recordOrgVisit(orgId);
+  return newSinceFrom(visit?.sinceAt ?? null, now);
+}
+
+/**
+ * Record the visit, then read what came in since: the public list, strictly
+ * after `since` (3.5; that read skips the KV cache).
  */
 async function readNewSince(
   api: Api,
   orgId: string,
   now: Date
 ): Promise<ForYouNewSince> {
-  const visit = await api.account.recordOrgVisit(orgId);
-  const { from, first } = newSinceFrom(visit?.sinceAt ?? null, now);
+  const { from, first } = await readVisitSince(api, orgId, now);
   const list = await api.content.getPublicContent(
     new URLSearchParams({
       orgId,
