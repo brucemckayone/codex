@@ -27,12 +27,16 @@
 		/**
 		 * The frame's foot, for someone inside (prototype H, kit/side.css
 		 * `.sd-foot`): the initial (or picture) and the name, in a place's
-		 * row; the theme is its own button beside it.
+		 * row that opens the You page (Codex-4mxee.10.5; H `data-go="you"`),
+		 * marked as the page you are on there. The theme is its own button
+		 * beside it. Everyone else keeps the account menu.
 		 */
 		inside?: boolean;
 	}
 
 	const { user, expanded = false, inside = false }: Props = $props();
+
+	const onYou = $derived(page.url.pathname === '/you');
 
 	const studioAccess = useStudioAccess(() => ({ user, url: page.url }));
 	const canAccessStudio = $derived(studioAccess.canAccessStudio);
@@ -58,22 +62,41 @@
 	});
 </script>
 
-{#if user}
+{#if user && inside}
+	<!-- Someone inside: You, a place of its own (prototype H `.sd-me`). -->
+	<a
+		href="/you"
+		class="user-trigger user-trigger--inside"
+		class:user-trigger--current={onYou}
+		aria-current={onYou ? 'page' : undefined}
+		aria-label={expanded ? undefined : user.name}
+	>
+		<Avatar class="user-trigger__avatar">
+			{#if user.image}
+				<AvatarImage src={user.image} alt="" />
+			{/if}
+			<AvatarFallback>{user.name.trim().charAt(0).toUpperCase()}</AvatarFallback>
+		</Avatar>
+		{#if expanded}
+			<div class="user-trigger__details">
+				<span class="user-trigger__name">{user.name}</span>
+			</div>
+		{/if}
+	</a>
+{:else if user}
 	<!-- Authenticated -->
 	<DropdownMenu positioning={{ placement: 'right-end', gutter: 12 }}>
-		<DropdownMenuTrigger class={inside ? 'user-trigger user-trigger--inside' : 'user-trigger'}>
+		<DropdownMenuTrigger class="user-trigger">
 			<Avatar class="user-trigger__avatar">
 				{#if user.image}
 					<AvatarImage src={user.image} alt={user.name} />
 				{/if}
-				<AvatarFallback>{inside ? user.name.trim().charAt(0).toUpperCase() : getInitials(user.name)}</AvatarFallback>
+				<AvatarFallback>{getInitials(user.name)}</AvatarFallback>
 			</Avatar>
 			{#if expanded}
 				<div class="user-trigger__details">
 					<span class="user-trigger__name">{user.name}</span>
-					{#if !inside}
-						<span class="user-trigger__email">{user.email}</span>
-					{/if}
+					<span class="user-trigger__email">{user.email}</span>
 				</div>
 			{/if}
 		</DropdownMenuTrigger>
@@ -192,6 +215,20 @@
 
 	:global(.user-trigger.user-trigger--inside:hover) {
 		background-color: var(--color-surface-secondary) !important;
+	}
+
+	/* On You: marked as the sidebar's places are (`.rail-item--active`). */
+	:global(.user-trigger.user-trigger--inside.user-trigger--current) {
+		background-color: color-mix(in oklch, var(--color-interactive) 15%, transparent) !important;
+		color: var(--color-link);
+	}
+
+	:global(.user-trigger--current) .user-trigger__name {
+		color: inherit;
+	}
+
+	a.user-trigger {
+		text-decoration: none;
 	}
 
 	:global(.user-trigger.user-trigger--inside:focus-visible) {

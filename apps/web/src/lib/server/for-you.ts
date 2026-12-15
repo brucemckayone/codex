@@ -119,9 +119,9 @@ export function settle<T>(
 /**
  * The reads the standing and the access both draw from: made once. The plans
  * only price the welcome's offer, so the access alone (`readCardAccess`)
- * leaves them out.
+ * leaves them out. The You page (Codex-4mxee.10.5) reads it too.
  */
-async function readViewer(api: Api, orgId: string, withTiers = true) {
+export async function readViewer(api: Api, orgId: string, withTiers = true) {
   // The subscription and the membership decide which welcome it is, so a
   // failure of either fails the standing (a member must never be offered a
   // membership). Following only words it, and the plans only price the offer.
@@ -189,7 +189,7 @@ function standingOf({
  * ids and the portals' course ids, so a card never prices either
  * (Codex-4mxee.6).
  */
-async function readBought(api: Api): Promise<string[]> {
+export async function readBought(api: Api): Promise<string[]> {
   const purchases = await api.account.getPurchaseHistory(
     new URLSearchParams({ status: 'completed', limit: String(PURCHASES_LIMIT) })
   );

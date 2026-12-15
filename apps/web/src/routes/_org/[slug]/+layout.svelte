@@ -130,7 +130,8 @@
     rememberSidebarFold(next);
   }
 
-  // ── What is open: the search, and the phone's You (once More) sheet ──
+  // ── What is open: the search, and the phone's More sheet (a visitor's:
+  //    someone inside has the You page instead, Codex-4mxee.10.5) ──
   // For someone inside, each is a history step (Codex-4mxee.4.5, round 9:
   // `$lib/components/layout/frame-steps`), so on a phone Back closes it before
   // it leaves the page. What shows is held here, so a close never waits on
@@ -685,7 +686,7 @@
   {#if inside}
     <!-- The phone's top bar (below lg): the org's name and You. -->
     {#if !covered}
-      <FrameTopBar org={previewOrg} user={data.user} onYouClick={() => setShown('you', true)} />
+      <FrameTopBar org={previewOrg} user={data.user} />
     {/if}
   {/if}
 
@@ -729,7 +730,6 @@
       bind:open={() => shown.you, (next) => setShown('you', next)}
       variant="org"
       user={data.user}
-      {inside}
       onleave={noteLeavingStep}
     />
     {#if inside}

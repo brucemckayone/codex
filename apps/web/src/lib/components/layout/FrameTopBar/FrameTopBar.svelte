@@ -3,14 +3,16 @@
 
   The phone's top bar, for someone inside, below lg (prototype H, kit/app.css
   `.ap-bar`): the org's logo and name, which lead to For you, and You (the
-  initial, or the person's picture), which opens the You sheet: the More
-  sheet's links, the account and the theme. From lg the sidebar holds both.
+  initial, or the person's picture), which opens the You page
+  (Codex-4mxee.10.5; H's `data-go="you"`): your place, the settings, Sign
+  out. From lg the sidebar holds both.
 
   It is sticky at the top of the page in the frame's glass, behind a
   hairline, and sets the height the page's own pinned rows sit under
   (`--frame-top-h`, the org layout's).
 -->
 <script lang="ts">
+  import { page } from '$app/state';
   import type { LayoutOrganization, LayoutUser } from '$lib/types';
   import { getThumbnailUrl } from '$lib/utils/image';
   import * as m from '$paraglide/messages';
@@ -18,10 +20,11 @@
   interface Props {
     org: Pick<LayoutOrganization, 'name' | 'logoUrl'>;
     user: LayoutUser | null;
-    onYouClick: () => void;
   }
 
-  const { org, user, onYouClick }: Props = $props();
+  const { org, user }: Props = $props();
+
+  const onYou = $derived(page.url.pathname === '/you');
 
   const initial = $derived((Array.from(user?.name.trim() ?? '')[0] ?? '').toUpperCase());
 </script>
@@ -34,12 +37,11 @@
     <span class="frame-top__name">{org.name}</span>
   </a>
   {#if user}
-    <button
-      type="button"
+    <a
       class="frame-top__you"
-      onclick={onYouClick}
+      href="/you"
       aria-label={m.frame_you()}
-      aria-haspopup="dialog"
+      aria-current={onYou ? 'page' : undefined}
     >
       <span class="frame-top__av" aria-hidden="true">
         {#if user.image}
@@ -48,7 +50,7 @@
           {initial}
         {/if}
       </span>
-    </button>
+    </a>
   {/if}
 </header>
 
