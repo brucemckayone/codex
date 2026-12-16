@@ -369,6 +369,42 @@ describe('Toaster · action', () => {
     expect(plain.closeDelay).toBe(5000);
     expect(withAction.closeDelay).toBe(0);
   });
+
+  // Codex-4mxee.10.6: For you's Undo (prototype H, kit/app.js `toast`) is a
+  // press, not a link: a button that runs it and closes the toast.
+  test('renders a pressed action as a button that runs it and closes the toast', () => {
+    component = mount(Toaster, { target: document.body, props: {} });
+    flushSync();
+    let pressed = 0;
+
+    toast.add({
+      variant: 'neutral',
+      title: 'Removed Bone Deep from Continue. It is still in Your library.',
+      action: { label: 'Undo', onPress: () => pressed++ },
+    });
+    flushSync();
+
+    const button = document.querySelector<HTMLButtonElement>(
+      '.toast button.toast-action'
+    );
+    expect(button?.textContent?.trim()).toBe('Undo');
+    expect(button?.type).toBe('button');
+    expect(document.querySelector('.toast a.toast-action')).toBeNull();
+
+    button?.click();
+    flushSync();
+    expect(pressed).toBe(1);
+    expect(entries()).toHaveLength(0);
+  });
+
+  test('one toast can be taken away by its id, leaving the others', () => {
+    const first = toast.add({ variant: 'neutral', title: 'First' });
+    toast.add({ variant: 'neutral', title: 'Second' });
+
+    toast.dismiss(first.id);
+
+    expect(entries().map((e) => e.data.title)).toEqual(['Second']);
+  });
 });
 
 type CssNode = {

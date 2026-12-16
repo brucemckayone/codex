@@ -2,12 +2,24 @@ import { createToaster } from '@melt-ui/svelte';
 
 export type ToastVariant = 'neutral' | 'success' | 'warning' | 'error';
 
+/** One link under the text (a toast's "Show them"); following it closes the toast. */
+export interface ToastLink {
+  label: string;
+  href: string;
+  newTab?: boolean;
+}
+
+/** One press under the text (For you's "Undo", Codex-4mxee.10.6); pressing it closes the toast. */
+export interface ToastPress {
+  label: string;
+  onPress: () => void;
+}
+
 export interface ToastData {
   title?: string;
   description?: string;
   variant: ToastVariant;
-  /** One link under the text (a toast's "Show them"); following it closes the toast. */
-  action?: { label: string; href: string; newTab?: boolean };
+  action?: ToastLink | ToastPress;
 }
 
 // Create the toaster
@@ -39,6 +51,9 @@ export const toast = {
       data,
       closeDelay: options?.closeDelay ?? (data.action ? 0 : TOAST_CLOSE_DELAY),
     }),
+
+  /** Take one toast away (a newer Undo replaces the last, as H's one toast). */
+  dismiss: (id: string) => removeToast(id),
 
   success: (title: string, description?: string) =>
     addToast({

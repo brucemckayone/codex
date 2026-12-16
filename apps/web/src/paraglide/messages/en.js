@@ -40319,6 +40319,46 @@ export const for_you_finish_failed = () => `Couldn’t mark it as finished. Try 
  * @returns {string}
  */
 /* @__NO_SIDE_EFFECTS__ */
+export const for_you_undo = () => `Undo`
+
+
+/**
+ * @param {{ title: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_removed_undo = (params) => `Removed ${params.title} from Continue. It is still in Your library.`
+
+
+/**
+ * @param {{ title: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_finished_undo = (params) => `Marked ${params.title} as finished.`
+
+
+/**
+ * @param {{ title: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_undo_remove_failed = (params) => `Couldn’t undo. ${params.title} is still out of Continue.`
+
+
+/**
+ * @param {{ title: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_undo_finish_failed = (params) => `Couldn’t undo. ${params.title} is still marked as finished.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
 export const for_you_start_title = () => `Start here`
 
 

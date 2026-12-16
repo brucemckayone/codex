@@ -23,7 +23,7 @@
         {#if t.data.description}
           <div use:melt={$description(t.id)} class="toast-description">{t.data.description}</div>
         {/if}
-        {#if t.data.action}
+        {#if t.data.action && 'href' in t.data.action}
           <a
             class="toast-action"
             href={t.data.action.href}
@@ -33,6 +33,18 @@
           >
             {t.data.action.label}
           </a>
+        {:else if t.data.action}
+          {@const press = t.data.action}
+          <button
+            type="button"
+            class="toast-action"
+            onclick={() => {
+              toaster.remove(t.id);
+              press.onPress();
+            }}
+          >
+            {press.label}
+          </button>
         {/if}
       </div>
       <button use:melt={$close(t.id)} class="toast-close" aria-label="Close">
@@ -105,6 +117,11 @@
 
   .toast-action {
     align-self: flex-start;
+    padding: 0;
+    border: none;
+    background: none;
+    font-family: inherit;
+    cursor: pointer;
     font-size: var(--text-sm);
     font-weight: var(--font-semibold);
     color: var(--color-link);
@@ -116,6 +133,55 @@
   .toast-action:focus-visible {
     outline: var(--border-width-thick) solid var(--color-focus);
     outline-offset: var(--space-0-5);
+  }
+
+  /* Inside an org, for someone inside (the frame's `data-frame="inside"`;
+     never the studio): prototype H's one toast (kit/app.css `.ap-toast`,
+     cont.css `.ap-toast__undo`; Codex-4mxee.10.6). One line, centred above
+     the dock, in the page's ground on its ink; its action an outlined pill.
+     Centred between two edges, so the right edge (and its scroll-lock pad)
+     stays the one above. */
+  :global(html:has([data-frame='inside'])) .toaster {
+    left: var(--space-4);
+    bottom: calc(var(--space-24) + var(--space-4) + env(safe-area-inset-bottom, 0px));
+    align-items: center;
+  }
+
+  :global(html:has([data-frame='inside'])) .toast {
+    align-items: center;
+    gap: var(--space-3);
+    min-width: 0;
+    max-width: min(30rem, 100%);
+    padding: var(--space-3) var(--space-4);
+    border: none;
+    border-radius: var(--radius-lg);
+    background: var(--color-text);
+    color: var(--color-background);
+    text-wrap: pretty;
+  }
+
+  :global(html:has([data-frame='inside'])) .toast-content {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-2);
+  }
+
+  :global(html:has([data-frame='inside'])) :is(.toast-title, .toast-description, .toast-close) {
+    color: inherit;
+  }
+
+  :global(html:has([data-frame='inside'])) .toast-title {
+    font-weight: var(--font-normal);
+  }
+
+  :global(html:has([data-frame='inside'])) .toast-action {
+    align-self: center;
+    padding: var(--space-1) var(--space-3);
+    border: var(--border-width) var(--border-style) currentColor;
+    border-radius: var(--radius-full);
+    color: inherit;
+    text-decoration: none;
   }
 
   /* Variants */

@@ -40,6 +40,8 @@ export {
   loadLibraryFromServer,
 } from './library';
 export {
+  type ContinueUndo,
+  type ContinueWas,
   isPracticeComplete,
   loadCourseCompletionsFromServer,
   markFinished,

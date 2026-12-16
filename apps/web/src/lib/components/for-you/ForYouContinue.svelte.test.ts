@@ -23,14 +23,44 @@ vi.mock('$app/state', () => ({
     state: {},
   },
 }));
-const { removeFromContinue, markFinished } = vi.hoisted(() => ({
-  removeFromContinue: vi.fn(async (_id: string) => true),
-  markFinished: vi.fn(async (_id: string, _length: number) => true),
-}));
+// Each action answers its undo once the server holds it, null on a refusal.
+const { removeFromContinue, markFinished, undo } = vi.hoisted(() => {
+  const undo = vi.fn(async () => true);
+  return {
+    undo,
+    removeFromContinue: vi.fn(
+      async (_id: string): Promise<(() => Promise<boolean>) | null> => undo
+    ),
+    markFinished: vi.fn(
+      async (
+        _id: string,
+        _length: number,
+        _was: unknown
+      ): Promise<(() => Promise<boolean>) | null> => undo
+    ),
+  };
+});
 vi.mock('$lib/collections', () => ({ removeFromContinue, markFinished }));
-const { toastError } = vi.hoisted(() => ({ toastError: vi.fn() }));
+type Added = {
+  title: string;
+  variant: string;
+  action?: { label: string; onPress: () => void };
+};
+const { toastError, toastAdd, toastDismiss } = vi.hoisted(() => {
+  let next = 0;
+  return {
+    toastError: vi.fn(),
+    toastAdd: vi.fn((_data: Added) => ({ id: `t${++next}` })),
+    toastDismiss: vi.fn(),
+  };
+});
 vi.mock('$lib/components/ui/Toast', () => ({
-  toast: { error: toastError, success: vi.fn() },
+  toast: {
+    error: toastError,
+    success: vi.fn(),
+    add: toastAdd,
+    dismiss: toastDismiss,
+  },
 }));
 
 import ForYouContinue from './ForYouContinue.svelte';
@@ -144,8 +174,8 @@ describe('Continue', () => {
     );
   });
 
-  test('Remove from Continue reaches the store; a refusal says so', async () => {
-    removeFromContinue.mockResolvedValueOnce(false);
+  test('Remove from Continue reaches the store; a refusal takes the toast away and says so', async () => {
+    removeFromContinue.mockResolvedValueOnce(null);
     draw();
     dotsFor('Piece a')?.click();
     flushSync();
@@ -153,19 +183,78 @@ describe('Continue', () => {
     await vi.waitFor(() => expect(toastError).toHaveBeenCalled());
 
     expect(removeFromContinue).toHaveBeenCalledWith('a');
+    expect(toastDismiss).toHaveBeenCalledWith(
+      toastAdd.mock.results[0]?.value.id
+    );
     expect(toastError).toHaveBeenCalledWith(m.for_you_remove_failed());
   });
 
-  test('Mark as finished reaches the store with the piece’s length; a refusal says so', async () => {
-    markFinished.mockResolvedValueOnce(false);
+  test('Mark as finished reaches the store with its length and the card as served; a refusal says so', async () => {
+    markFinished.mockResolvedValueOnce(null);
     draw();
     dotsFor('Piece b')?.click();
     flushSync();
     button(m.for_you_card_finished())?.click();
     await vi.waitFor(() => expect(toastError).toHaveBeenCalled());
 
-    expect(markFinished).toHaveBeenCalledWith('b', 600);
+    expect(markFinished).toHaveBeenCalledWith('b', 600, {
+      positionSeconds: 120,
+      durationSeconds: 600,
+      updatedAt: PLAYED,
+    });
     expect(toastError).toHaveBeenCalledWith(m.for_you_finish_failed());
+  });
+
+  // Codex-4mxee.10.6: H's toast and its Undo (kit/app.js `data-ct-do`).
+  test('Remove says so in H’s words, with Undo; Undo puts it back', async () => {
+    draw();
+    dotsFor('Piece a')?.click();
+    flushSync();
+    button(m.for_you_card_remove())?.click();
+
+    expect(toastAdd).toHaveBeenCalledTimes(1);
+    const shown = toastAdd.mock.calls[0]?.[0];
+    expect(shown?.title).toBe(
+      'Removed Piece a from Continue. It is still in Your library.'
+    );
+    expect(shown?.action?.label).toBe('Undo');
+
+    shown?.action?.onPress();
+    await vi.waitFor(() => expect(undo).toHaveBeenCalledTimes(1));
+    expect(toastError).not.toHaveBeenCalled();
+  });
+
+  test('Mark as finished says so, with Undo; a failed Undo says so', async () => {
+    undo.mockResolvedValueOnce(false);
+    draw();
+    dotsFor('Piece b')?.click();
+    flushSync();
+    button(m.for_you_card_finished())?.click();
+
+    const shown = toastAdd.mock.calls[0]?.[0];
+    expect(shown?.title).toBe('Marked Piece b as finished.');
+    shown?.action?.onPress();
+    await vi.waitFor(() =>
+      expect(toastError).toHaveBeenCalledWith(
+        m.for_you_undo_finish_failed({ title: 'Piece b' })
+      )
+    );
+  });
+
+  test('a newer Undo takes the last one’s place, as H has one toast', async () => {
+    draw();
+    dotsFor('Piece a')?.click();
+    flushSync();
+    button(m.for_you_card_remove())?.click();
+    await vi.waitFor(() => expect(removeFromContinue).toHaveBeenCalled());
+    dotsFor('Piece b')?.click();
+    flushSync();
+    button(m.for_you_card_finished())?.click();
+
+    expect(toastAdd).toHaveBeenCalledTimes(2);
+    expect(toastDismiss).toHaveBeenCalledWith(
+      toastAdd.mock.results[0]?.value.id
+    );
   });
 });
 

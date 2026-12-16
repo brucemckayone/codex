@@ -350,6 +350,41 @@ export const dismissFromContinue = command(
 );
 
 /**
+ * Undo "Remove from Continue" (Codex-4mxee.10.6; prototype H's Undo): the
+ * piece is back in the person's Continue on every device, in its own place.
+ * The browser's undo (progress store) calls it after putting both stores back.
+ */
+export const restoreToContinue = command(
+  z.string().uuid(),
+  async (contentId) => {
+    const { platform, cookies } = getRequestEvent();
+    const api = createServerApi(platform, cookies);
+    return api.access.restoreToContinue(contentId);
+  }
+);
+
+/**
+ * Undo "Mark as finished" (Codex-4mxee.10.6): the person's row back as the
+ * card showed it, so the piece returns to its place at its position. The
+ * worker's `unfinishPlaybackSchema` is the authority; this is its shape.
+ */
+const unfinishSchema = z.object({
+  contentId: z.string().uuid(),
+  positionSeconds: z.number().int().nonnegative(),
+  durationSeconds: z.number().int().positive(),
+  updatedAt: z.string().datetime(),
+});
+
+export const unfinishPlayback = command(
+  unfinishSchema,
+  async ({ contentId, ...was }) => {
+    const { platform, cookies } = getRequestEvent();
+    const api = createServerApi(platform, cookies);
+    return api.access.unfinishPlayback(contentId, was);
+  }
+);
+
+/**
  * "Clear your history" at an org, on every device (Codex-4mxee.7.2). The
  * browser's `clearHistory` (library store) calls it after stamping its rows,
  * so both Histories have already dropped what was finished before it.
