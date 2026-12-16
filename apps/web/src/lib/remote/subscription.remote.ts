@@ -10,11 +10,14 @@
  */
 
 import {
+  changeCoursePlanBillingSchema,
   createSearchQuerySchema,
+  listPlanInvoicesQuerySchema,
   payoutSourceFilterEnum,
   payoutStatusFilterEnum,
   planItemsDeltaSchema,
   planItemsQuerySchema,
+  previewCoursePlanBillingSchema,
 } from '@codex/validation';
 import { z } from 'zod';
 import { command, getRequestEvent, query } from '$app/server';
@@ -418,6 +421,113 @@ export const reactivateCourseSubscription = command(
     } catch (error) {
       return toCommandFailure(error, 'reactivateCourseSubscription', {
         courseSubscriptionId,
+      });
+    }
+  }
+);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Your membership inside the org (Codex-4mxee.10.7)
+// ─────────────────────────────────────────────────────────────────────────────
+//
+// Money reads: none is cached. After a write, `.set()` the plan's query with
+// the write's answer; never `refresh()`.
+
+/**
+ * The card each of the user's live plans at the org pays with: the
+ * membership and each course plan, one each, since two plans can pay with
+ * two cards. `nextAttempt` is when Stripe next retries a payment due.
+ */
+export const getMembershipCards = query(
+  z.string().uuid(),
+  async (organizationId) => {
+    const { platform, cookies } = getRequestEvent();
+    const api = createServerApi(platform, cookies);
+    return api.subscription.getPlanPaymentMethods(organizationId);
+  }
+);
+
+/**
+ * One page of the user's plans' invoices at the org (membership and course
+ * plans), newest first. Show all: pass the page's `nextCursor` as `cursor`.
+ */
+export const listMembershipInvoices = query(
+  listPlanInvoicesQuerySchema,
+  async ({ organizationId, limit, cursor }) => {
+    const { platform, cookies } = getRequestEvent();
+    const api = createServerApi(platform, cookies);
+    return api.subscription.listPlanInvoices(organizationId, { limit, cursor });
+  }
+);
+
+/**
+ * The statuses of the user's live course plans at the org, for the
+ * subscription collection's payment dot: one read when the collection
+ * refreshes, never one per page.
+ */
+export const getOrgCoursePlanStatuses = query(
+  z.string().uuid(),
+  async (organizationId) => {
+    const { platform, cookies } = getRequestEvent();
+    const api = createServerApi(platform, cookies);
+    const page = await api.subscription.listMyCourseSubscriptions(
+      new URLSearchParams({ organizationId, limit: '100' })
+    );
+    return page.items.map((plan) => ({
+      id: plan.id,
+      status: plan.status,
+      title: plan.course.title,
+    }));
+  }
+);
+
+const coursePlanParams = z.object({ courseSubscriptionId: z.string().uuid() });
+
+/**
+ * What moving a course plan to the other billing costs, by the membership's
+ * rule. Thread `prorationDate`, `quote` and `newRecurringAmountCents` back
+ * into `changeCoursePlanBilling` unchanged.
+ */
+export const previewCoursePlanBillingChange = command(
+  previewCoursePlanBillingSchema.merge(coursePlanParams),
+  async ({ courseSubscriptionId, ...data }) => {
+    const { platform, cookies } = getRequestEvent();
+    const api = createServerApi(platform, cookies);
+    try {
+      const result = await api.subscription.previewCoursePlanBillingChange(
+        courseSubscriptionId,
+        data
+      );
+      return { success: true as const, data: result };
+    } catch (error) {
+      return toCommandFailure(error, 'previewCoursePlanBillingChange', {
+        courseSubscriptionId,
+        organizationId: data.organizationId,
+      });
+    }
+  }
+);
+
+/**
+ * Make the change the preview showed; answers with the plan's card.
+ * `TIER_CHANGE_PREVIEW_EXPIRED` (code) means preview again;
+ * `PAYMENT_REQUIRED` means the card was declined and nothing changed.
+ */
+export const changeCoursePlanBilling = command(
+  changeCoursePlanBillingSchema.merge(coursePlanParams),
+  async ({ courseSubscriptionId, ...data }) => {
+    const { platform, cookies } = getRequestEvent();
+    const api = createServerApi(platform, cookies);
+    try {
+      const result = await api.subscription.changeCoursePlanBilling(
+        courseSubscriptionId,
+        data
+      );
+      return { success: true as const, data: result };
+    } catch (error) {
+      return toCommandFailure(error, 'changeCoursePlanBilling', {
+        courseSubscriptionId,
+        organizationId: data.organizationId,
       });
     }
   }

@@ -88,17 +88,21 @@ import type {
   ContentPortalUses,
   ContentWhereCounts,
   CourseOffer,
+  CoursePlanBillingPreview,
   FeatureSettingsResponse,
   MediaLibrarySummary,
   MediaUsage,
   OrganizationPublicStatsResponse,
   OrganizationWithRole,
   PaginatedListResponse,
+  PlanInvoicePage,
+  PlanPaymentMethod,
   PublicBrandingResponse,
   PublicContentCreator,
   PublicContentOrganization,
   PublicCreatorProfile,
   PublicMediaItem,
+  PurchaseReceipt,
   SessionData,
   StudioIntroFilm,
   UserData,
@@ -123,6 +127,7 @@ import {
 } from '@codex/urls';
 import type {
   CancelSubscriptionInput,
+  ChangeCoursePlanBillingInput,
   ChangeTierInput,
   ConnectMeOnboardInput,
   ContentBulkAccessInput,
@@ -1130,6 +1135,20 @@ export function createServerApi(
         request<PaginatedListResponse<PurchaseListItem>>(
           'ecom',
           `/purchases${params ? `?${params}` : ''}`
+        ),
+
+      /**
+       * Where one of the user's purchases' Stripe receipts is, read inside
+       * an org (Codex-4mxee.10.7): the page redirects there. Anyone else's
+       * purchase, or one at another org, is a 404.
+       */
+      getPurchaseReceipt: (purchaseId: string, organizationId: string) =>
+        request<PurchaseReceipt>(
+          'ecom',
+          withOrg(
+            `/purchases/${encodeURIComponent(purchaseId)}/receipt`,
+            organizationId
+          )
         ),
     },
 
@@ -4033,6 +4052,68 @@ export function createServerApi(
           'ecom',
           `/subscriptions/courses/${encodeURIComponent(courseSubscriptionId)}/reactivate`,
           { method: 'POST' }
+        ),
+
+      // ── Your membership inside the org (Codex-4mxee.10.7) ───────────────
+
+      /**
+       * The card each of the user's live plans at the org pays with: the
+       * membership and each course plan, one each (two plans can pay with
+       * two cards), and when Stripe next retries a payment that is due.
+       * Stripe reads: never cached.
+       */
+      getPlanPaymentMethods: (organizationId: string) =>
+        request<PlanPaymentMethod[]>(
+          'ecom',
+          withOrg('/subscriptions/payment-method', organizationId)
+        ),
+
+      /**
+       * Every plan's invoices at the org, as one list, newest first. Pass a
+       * page's `nextCursor` back as `cursor` for the next (Stripe cannot
+       * count them, so there are no page numbers).
+       */
+      listPlanInvoices: (
+        organizationId: string,
+        page: { limit?: number; cursor?: string } = {}
+      ) => {
+        const params = new URLSearchParams();
+        if (page.limit) params.set('limit', String(page.limit));
+        if (page.cursor) params.set('cursor', page.cursor);
+        return request<PlanInvoicePage>(
+          'ecom',
+          withOrg('/subscriptions/invoices', organizationId, params)
+        );
+      },
+
+      /**
+       * What moving a course plan to the other billing costs. Pass its
+       * `prorationDate`, `quote` and `newRecurringAmountCents` back to
+       * `changeCoursePlanBilling` unchanged.
+       */
+      previewCoursePlanBillingChange: (
+        courseSubscriptionId: string,
+        data: { organizationId: string; billingInterval: 'month' | 'year' }
+      ) =>
+        request<CoursePlanBillingPreview>(
+          'ecom',
+          `/subscriptions/courses/${encodeURIComponent(courseSubscriptionId)}/preview-billing-change`,
+          { method: 'POST', body: JSON.stringify(data) }
+        ),
+
+      /**
+       * Make the change the preview showed; answers with the plan's card.
+       * 409 `TIER_CHANGE_PREVIEW_EXPIRED` when the preview went stale, 402
+       * `PAYMENT_REQUIRED` when the card was declined (nothing changed).
+       */
+      changeCoursePlanBilling: (
+        courseSubscriptionId: string,
+        data: ChangeCoursePlanBillingInput
+      ) =>
+        request<UserCourseSubscription>(
+          'ecom',
+          `/subscriptions/courses/${encodeURIComponent(courseSubscriptionId)}/change-billing`,
+          { method: 'POST', body: JSON.stringify(data) }
         ),
     },
 
