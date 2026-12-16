@@ -403,6 +403,9 @@ async function fetchPublicOrgInfo(
     // The Front's settings (Codex-4mxee.12.3): its look, words, blocks and
     // uploads, as a JSON string every reader takes through `readFront`.
     front: branding.front,
+    // The host the Front's picture and poster keys resolve against (they are
+    // stored by key, as `getCoursePage` echoes its own), or null with none.
+    mediaBaseUrl: bases.assets ?? null,
   };
   // The answer says whether a part of it is its fallback (Codex-4mxee.13.1):
   // the Front's kept copy is made only from a whole answer, so a missing logo

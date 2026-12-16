@@ -177,7 +177,7 @@ function chunk(type: string, data: Uint8Array): Uint8Array {
   return out;
 }
 /** A grey PNG of exactly `w` by `h`, so the poster's size checks can pass. */
-async function pngOf(w: number, h: number): Promise<Uint8Array> {
+async function pngOf(w: number, h: number): Promise<Uint8Array<ArrayBuffer>> {
   const ihdr = new Uint8Array(13);
   const v = new DataView(ihdr.buffer);
   v.setUint32(0, w);
@@ -205,7 +205,10 @@ async function pngOf(w: number, h: number): Promise<Uint8Array> {
   return out;
 }
 
-function pictureForm(bytes: Uint8Array = PNG, type = 'image/png'): FormData {
+function pictureForm(
+  bytes: Uint8Array<ArrayBuffer> = PNG,
+  type = 'image/png'
+): FormData {
   const form = new FormData();
   form.append('picture', new File([bytes], 'picture', { type }));
   return form;
