@@ -28,6 +28,7 @@ import {
 import { PurchaseNotFoundError } from '@codex/purchase';
 import {
   BaseService,
+  describeThrown,
   NotFoundError,
   type ServiceConfig,
 } from '@codex/service-errors';
@@ -151,12 +152,15 @@ export class MembershipBillingService extends BaseService {
    * customer serves a user at every organisation (createPortalSession), so
    * this reaches their plans at every one, as the customer's default already
    * does for the plans without a card of their own. Nothing is charged: a
-   * past-due plan's next retry uses the new card.
+   * past-due plan's next retry uses the new card (Stripe's retry schedule).
+   * Each failed write is logged with its plan and does not stop the others;
+   * the call then fails, so Stripe delivers the event again and only the
+   * plans still on their old card are written.
    */
   async followCustomerCard(
     stripeCustomerId: string
   ): Promise<CardFollowResult> {
-    const nothing: CardFollowResult = { moved: [], unchanged: [] };
+    const nothing: CardFollowResult = { moved: [], unchanged: [], failed: [] };
     try {
       const customer = await this.stripe.customers.retrieve(stripeCustomerId);
       if (customer.deleted) return nothing;
@@ -176,6 +180,25 @@ export class MembershipBillingService extends BaseService {
           stripeCustomerId,
           moved: result.moved,
         });
+      }
+      for (const { plan, error } of result.failed) {
+        this.obs.error(
+          'billing.plan_card_follow_failed: a plan still pays with its old card; the event is retried',
+          {
+            errorId: crypto.randomUUID(),
+            kind: plan.kind,
+            planId: plan.id,
+            stripeSubscriptionId: plan.stripeSubscriptionId,
+            error: describeThrown(error),
+          }
+        );
+      }
+      // Together, so the webhook asks for a retry when any one is worth it.
+      if (result.failed.length > 0) {
+        throw new AggregateError(
+          result.failed.map((failure) => failure.error),
+          'Some plans could not follow the card'
+        );
       }
       return result;
     } catch (error) {

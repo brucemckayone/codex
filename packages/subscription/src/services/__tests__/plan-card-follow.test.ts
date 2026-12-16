@@ -68,7 +68,7 @@ describe('followCustomerDefault', () => {
       { default_payment_method: NEW_CARD },
       { idempotencyKey: `card-follow_sub_a_${NEW_CARD}` }
     );
-    expect(result).toEqual({ moved: ['a'], unchanged: [] });
+    expect(result).toEqual({ moved: ['a'], unchanged: [], failed: [] });
   });
 
   it('an expanded card, or a legacy source, is its own card too', async () => {
@@ -93,7 +93,7 @@ describe('followCustomerDefault', () => {
     const result = await follow(client, [plan('a')]);
 
     expect(stripe.subscriptions.update).not.toHaveBeenCalled();
-    expect(result).toEqual({ moved: [], unchanged: ['a'] });
+    expect(result).toEqual({ moved: [], unchanged: ['a'], failed: [] });
   });
 
   it('a replayed event: the plan is on the new card already, nothing written', async () => {
@@ -156,40 +156,41 @@ describe('followCustomerDefault', () => {
     expect(stripe.subscriptions.update).toHaveBeenCalledTimes(1);
   });
 
-  it('one Stripe failure: the others are still moved, then the call rejects so the event comes again', async () => {
+  it('a failed write does not stop the others: it is returned with its plan', async () => {
     const { stripe, client } = stripeWith({
       sub_a: { default_payment_method: 'pm_old' },
       sub_b: { default_payment_method: 'pm_old' },
     });
-    stripe.subscriptions.update.mockRejectedValueOnce(
-      new Error('stripe is down')
-    );
+    const down = new Error('stripe is down');
+    stripe.subscriptions.update.mockRejectedValueOnce(down);
 
-    await expect(follow(client, [plan('a'), plan('b')])).rejects.toThrow(
-      'stripe is down'
-    );
+    const result = await follow(client, [plan('a'), plan('b')]);
+
     expect(stripe.subscriptions.update).toHaveBeenCalledTimes(2);
+    expect(result.moved).toEqual(['b']);
+    expect(result.failed).toEqual([{ plan: plan('a'), error: down }]);
   });
 
-  it('two failures: reported together, so a retry is judged on every one', async () => {
+  it('a failed read is returned too, and the rest still move', async () => {
     const { stripe, client } = stripeWith({
-      sub_a: { default_payment_method: 'pm_old' },
       sub_b: { default_payment_method: 'pm_old' },
     });
-    stripe.subscriptions.update.mockRejectedValue(new Error('stripe is down'));
 
-    const failure = await follow(client, [plan('a'), plan('b')]).catch(
-      (error: unknown) => error
-    );
+    const result = await follow(client, [plan('a'), plan('b')]);
 
-    expect(failure).toBeInstanceOf(AggregateError);
-    expect((failure as AggregateError).errors).toHaveLength(2);
+    expect(result.moved).toEqual(['b']);
+    expect(result.failed.map((failure) => failure.plan.id)).toEqual(['a']);
+    expect(stripe.subscriptions.update).toHaveBeenCalledTimes(1);
   });
 
   it('no plans: no Stripe call', async () => {
     const { stripe, client } = stripeWith({});
 
-    expect(await follow(client, [])).toEqual({ moved: [], unchanged: [] });
+    expect(await follow(client, [])).toEqual({
+      moved: [],
+      unchanged: [],
+      failed: [],
+    });
     expect(stripe.subscriptions.retrieve).not.toHaveBeenCalled();
   });
 });
