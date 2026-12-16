@@ -203,27 +203,49 @@ describe('a loosened budget needs the owner', () => {
     }
   });
 
-  it('holds on this branch: nothing loosened since the base is unsigned', () => {
-    // The base: the merge base with origin/dev, when this clone has it. A
-    // shallow CI clone has no history, and the fixtures above prove the rule.
+  it('holds on this branch: nothing loosened since the base is unsigned', (ctx) => {
+    // The base: the merge base with origin/dev, as the architecture gate
+    // finds it for a branch (`ciBase` in scripts/checks/architecture-raises.mjs).
+    // CI's test job checks out with fetch-depth: 0 (testing.yml) so the base
+    // is there. Without it this FAILS in CI: a guard that skips in CI guards
+    // nothing. Only a local clone with no origin/dev skips, and says so.
     const git = (...args: string[]) =>
       execFileSync('git', args, {
         cwd: REPO,
         encoding: 'utf8',
         stdio: ['ignore', 'pipe', 'ignore'],
       });
-    let base: string;
+    const has = (object: string) => {
+      try {
+        git('cat-file', '-e', object);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    // A shallow clone can still hold the base (a fetch cut far back), so the
+    // question is only whether the merge base is found.
+    let base = '';
     try {
       base = git('merge-base', 'HEAD', 'origin/dev').trim();
     } catch {
+      base = '';
+    }
+    if (!base || !has(`${base}^{commit}`)) {
+      const why =
+        'no base to judge budgets.json against: HEAD has no merge base with origin/dev in this clone';
+      if (process.env.CI) {
+        throw new Error(
+          `${why}. CI must check this job out with fetch-depth: 0 (.github/workflows/testing.yml).`
+        );
+      }
+      ctx.skip(`${why} (git fetch origin dev)`);
       return;
     }
-    let atBase: BudgetsFile | null = null;
-    try {
-      atBase = JSON.parse(git('show', `${base}:${REPO_PATH}`)) as BudgetsFile;
-    } catch {
-      atBase = null; // not there yet at the base: nothing to loosen
-    }
+    // Not there yet at the base: nothing to loosen.
+    const atBase = has(`${base}:${REPO_PATH}`)
+      ? (JSON.parse(git('show', `${base}:${REPO_PATH}`)) as BudgetsFile)
+      : null;
     const messages = git('log', '-z', '--format=%B', `${base}..HEAD`).split(
       '\0'
     );

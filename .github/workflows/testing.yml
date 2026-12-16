@@ -467,7 +467,14 @@ jobs:
       DATABASE_URL: postgres://postgres:postgres@db.localtest.me:5432/neondb
       DATABASE_URL_LOCAL_PROXY: postgres://postgres:postgres@db.localtest.me:5432/neondb
     steps:
+      # Full history: apps/web's budgets test (src/lib/perf/budgets.test.ts)
+      # judges budgets.json against its merge base with origin/dev and reads
+      # the change's own commits for the owner's countersigns, as the
+      # architecture gate does in static-analysis. In CI it fails, not skips,
+      # when the base is missing (Codex-4mxee.10.12).
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
 
       - name: Start local Neon proxy
         run: bash .github/scripts/start-local-neon-proxy.sh "${{ job.services.neon-proxy.id }}"
