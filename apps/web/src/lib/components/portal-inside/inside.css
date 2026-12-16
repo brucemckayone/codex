@@ -100,7 +100,7 @@ html[data-ins-open] { overflow: hidden; }
 .ins-side__shut { margin-inline-start: auto; }
 .ins-home {
   display: grid; gap: var(--space-1-5, var(--space-2)); padding: var(--space-3); border: 0; border-radius: var(--radius-lg);
-  background: none; color: var(--ins-ink); text-align: start; font: inherit; cursor: pointer;
+  background: none; color: var(--ins-ink); text-align: start; font: inherit; cursor: pointer; text-decoration: none;
 }
 .ins-home[aria-current] { background: var(--ins-here); }
 .ins-home__title { font-family: var(--font-heading); font-weight: var(--font-normal); font-size: var(--text-xl); line-height: var(--leading-tight); overflow-wrap: anywhere; }
@@ -139,11 +139,11 @@ html[data-ins-open] { overflow: hidden; }
 .ins-stg__name { font-weight: var(--font-semibold); overflow-wrap: anywhere; }
 .ins-stg__count { font-size: var(--text-sm); color: var(--ins-ink-soft); white-space: nowrap; }
 .ins-stg[data-s='now'] .ins-num { color: var(--ins-ink); }
-.ins-rows { display: grid; gap: 2px; padding-block-end: var(--space-2); }
+.ins-rows { display: grid; gap: var(--space-0-5); padding-block-end: var(--space-2); }
 .ins-row {
   display: grid; grid-template-columns: var(--space-8) minmax(0, 1fr); align-items: center; gap: var(--space-2); inline-size: 100%;
   min-block-size: var(--tap-target-min); padding: var(--space-2) var(--space-3); border: 0; border-radius: var(--radius-md);
-  background: none; color: var(--ins-ink); text-align: start; font: inherit; cursor: pointer;
+  background: none; color: var(--ins-ink); text-align: start; font: inherit; cursor: pointer; text-decoration: none;
 }
 .ins-row[aria-current] { background: var(--ins-here); }
 .ins-row__mark {
@@ -259,7 +259,7 @@ html[data-ins-open] { overflow: hidden; }
 .ins-mapstg .ins-num { font-size: var(--text-3xl); }
 .ins-mapstg[data-s='now'] .ins-num { color: var(--ins-ink); }
 .ins-mapstg a svg { inline-size: 1.1rem; block-size: 1.1rem; }
-.ins-mapstg__words { display: grid; gap: 2px; min-inline-size: 0; }
+.ins-mapstg__words { display: grid; gap: var(--space-0-5); min-inline-size: 0; }
 .ins-mapstg__words b { font-weight: var(--font-semibold); overflow-wrap: anywhere; }
 .ins-mapstg__gloss { font-family: var(--font-heading); font-style: italic; color: var(--ins-ink); }
 .ins-mapstg__count { font-size: var(--text-sm); color: var(--ins-ink-soft); }
