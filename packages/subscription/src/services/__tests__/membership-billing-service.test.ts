@@ -102,3 +102,115 @@ describe('MembershipBillingService.getPurchaseReceipt', () => {
     ).toBe('RECEIPT_NOT_FOUND');
   });
 });
+
+describe('MembershipBillingService.followCustomerCard', () => {
+  const CUSTOMER = 'cus_me';
+
+  /** A database whose two selects (memberships, then course plans) answer. */
+  function dbWith(memberships: unknown[], coursePlans: unknown[]) {
+    const answers = [memberships, coursePlans];
+    return {
+      select: vi.fn(() => {
+        const rows = answers.shift() ?? [];
+        const chain = { from: () => chain, where: async () => rows };
+        return chain;
+      }),
+    };
+  }
+
+  function build(
+    customer: Record<string, unknown>,
+    memberships: unknown[] = [],
+    coursePlans: unknown[] = []
+  ) {
+    const stripe = {
+      customers: { retrieve: vi.fn(async () => customer) },
+      subscriptions: {
+        retrieve: vi.fn(async (id: string) => ({
+          id,
+          customer: CUSTOMER,
+          status: 'past_due',
+          default_payment_method: 'pm_old',
+          default_source: null,
+        })),
+        update: vi.fn(async () => ({})),
+      },
+    };
+    const db = dbWith(memberships, coursePlans);
+    const svc = new MembershipBillingService(
+      { db: db as never, environment: 'test' },
+      stripe as unknown as Stripe
+    );
+    return { svc, stripe, db };
+  }
+
+  const row = (id: string) => ({
+    id,
+    stripeSubscriptionId: `sub_${id}`,
+    stripeCustomerId: CUSTOMER,
+  });
+
+  it("moves the customer's membership and course plans onto the default read live", async () => {
+    const { svc, stripe } = build(
+      { id: CUSTOMER, invoice_settings: { default_payment_method: 'pm_new' } },
+      [row('m1')],
+      [row('c1')]
+    );
+
+    const result = await svc.followCustomerCard(CUSTOMER);
+
+    expect(stripe.customers.retrieve).toHaveBeenCalledWith(CUSTOMER);
+    expect(result).toEqual({ moved: ['m1', 'c1'], unchanged: [] });
+    expect(stripe.subscriptions.update).toHaveBeenCalledWith(
+      'sub_c1',
+      { default_payment_method: 'pm_new' },
+      { idempotencyKey: 'card-follow_sub_c1_pm_new' }
+    );
+  });
+
+  it('an expanded default is read by its id', async () => {
+    const { svc, stripe } = build(
+      {
+        id: CUSTOMER,
+        invoice_settings: { default_payment_method: { id: 'pm_new' } },
+      },
+      [row('m1')]
+    );
+
+    await svc.followCustomerCard(CUSTOMER);
+
+    expect(stripe.subscriptions.update).toHaveBeenCalledWith(
+      'sub_m1',
+      { default_payment_method: 'pm_new' },
+      expect.anything()
+    );
+  });
+
+  it.each([
+    ['the default was removed', { id: CUSTOMER, invoice_settings: {} }],
+    ['the customer was deleted', { id: CUSTOMER, deleted: true }],
+  ])('%s: no plan read, nothing written', async (_, customer) => {
+    const { svc, stripe, db } = build(customer, [row('m1')]);
+
+    expect(await svc.followCustomerCard(CUSTOMER)).toEqual({
+      moved: [],
+      unchanged: [],
+    });
+    expect(db.select).not.toHaveBeenCalled();
+    expect(stripe.subscriptions.update).not.toHaveBeenCalled();
+  });
+
+  it('a Stripe failure fails the call, so the event is delivered again', async () => {
+    const { svc, stripe } = build(
+      { id: CUSTOMER, invoice_settings: { default_payment_method: 'pm_new' } },
+      [row('m1')]
+    );
+    stripe.subscriptions.update.mockRejectedValueOnce(
+      Object.assign(new Error('stripe is down'), {
+        type: 'StripeConnectionError',
+      })
+    );
+
+    await expect(svc.followCustomerCard(CUSTOMER)).rejects.toThrow();
+  });
+});

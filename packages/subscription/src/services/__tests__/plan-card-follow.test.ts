@@ -171,6 +171,21 @@ describe('followCustomerDefault', () => {
     expect(stripe.subscriptions.update).toHaveBeenCalledTimes(2);
   });
 
+  it('two failures: reported together, so a retry is judged on every one', async () => {
+    const { stripe, client } = stripeWith({
+      sub_a: { default_payment_method: 'pm_old' },
+      sub_b: { default_payment_method: 'pm_old' },
+    });
+    stripe.subscriptions.update.mockRejectedValue(new Error('stripe is down'));
+
+    const failure = await follow(client, [plan('a'), plan('b')]).catch(
+      (error: unknown) => error
+    );
+
+    expect(failure).toBeInstanceOf(AggregateError);
+    expect((failure as AggregateError).errors).toHaveLength(2);
+  });
+
   it('no plans: no Stripe call', async () => {
     const { stripe, client } = stripeWith({});
 

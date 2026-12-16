@@ -4,7 +4,9 @@
  *
  *   - each live plan's card (`GET /subscriptions/payment-method`);
  *   - every plan's invoices as one list (`GET /subscriptions/invoices`);
- *   - a one-off purchase's receipt (`GET /purchases/:id/receipt`).
+ *   - a one-off purchase's receipt (`GET /purchases/:id/receipt`);
+ *   - Change card reaching every plan (`customer.updated`,
+ *     plan-card-follow.ts), scoped to that Stripe customer's own rows.
  *
  * Every read starts from our own rows, scoped to the viewer AND the
  * organisation, so nothing here reaches a subscription or a purchase that
@@ -41,6 +43,12 @@ import {
   listPlanInvoices,
   readPlanPaymentMethods,
 } from './plan-billing';
+import {
+  type CardFollowPlan,
+  type CardFollowResult,
+  followCustomerDefault,
+  idOf,
+} from './plan-card-follow';
 
 /** What still bills: the statuses Account › Subscriptions lists. */
 const LIVE_STATUSES = [
@@ -132,6 +140,93 @@ export class MembershipBillingService extends BaseService {
     } catch (error) {
       this.handleError(error, 'getPurchaseReceipt');
     }
+  }
+
+  /**
+   * Change card reaches every plan: on `customer.updated`, each live plan of
+   * this Stripe customer that pays with a card of its own moves onto the
+   * customer's default (plan-card-follow.ts). The default is read live, not
+   * from the event: Stripe does not order events, so two quick changes
+   * delivered late and out of order still land on the latest. One Stripe
+   * customer serves a user at every organisation (createPortalSession), so
+   * this reaches their plans at every one, as the customer's default already
+   * does for the plans without a card of their own. Nothing is charged: a
+   * past-due plan's next retry uses the new card.
+   */
+  async followCustomerCard(
+    stripeCustomerId: string
+  ): Promise<CardFollowResult> {
+    const nothing: CardFollowResult = { moved: [], unchanged: [] };
+    try {
+      const customer = await this.stripe.customers.retrieve(stripeCustomerId);
+      if (customer.deleted) return nothing;
+      const paymentMethodId = idOf(
+        customer.invoice_settings?.default_payment_method
+      );
+      // No default now (it was removed): a plan keeps the card it has.
+      if (!paymentMethodId) return nothing;
+      const plans = await this.customerPlanRefs(stripeCustomerId);
+      const result = await followCustomerDefault(this.stripe, {
+        customerId: stripeCustomerId,
+        paymentMethodId,
+        plans,
+      });
+      if (result.moved.length > 0) {
+        this.obs.info('billing.plans_followed_card', {
+          stripeCustomerId,
+          moved: result.moved,
+        });
+      }
+      return result;
+    } catch (error) {
+      this.handleError(error, 'followCustomerCard');
+    }
+  }
+
+  /**
+   * Every live plan of one Stripe customer, membership and course alike, at
+   * any organisation: what still bills, never a duplicate (cancelled and
+   * refunded in full) or one that has ended.
+   */
+  private async customerPlanRefs(
+    stripeCustomerId: string
+  ): Promise<CardFollowPlan[]> {
+    const [memberships, coursePlans] = await Promise.all([
+      this.db
+        .select({
+          id: subscriptions.id,
+          stripeSubscriptionId: subscriptions.stripeSubscriptionId,
+          stripeCustomerId: subscriptions.stripeCustomerId,
+        })
+        .from(subscriptions)
+        .where(
+          and(
+            eq(subscriptions.stripeCustomerId, stripeCustomerId),
+            inArray(subscriptions.status, LIVE_STATUSES),
+            isNull(subscriptions.endedAt),
+            isNull(subscriptions.duplicateOfSubscriptionId)
+          )
+        ),
+      this.db
+        .select({
+          id: courseSubscriptions.id,
+          stripeSubscriptionId: courseSubscriptions.stripeSubscriptionId,
+          stripeCustomerId: courseSubscriptions.stripeCustomerId,
+        })
+        .from(courseSubscriptions)
+        .where(
+          and(
+            eq(courseSubscriptions.stripeCustomerId, stripeCustomerId),
+            inArray(courseSubscriptions.status, LIVE_STATUSES),
+            isNull(courseSubscriptions.endedAt),
+            isNull(courseSubscriptions.duplicateOfCourseSubscriptionId)
+          )
+        ),
+    ]);
+    return [
+      ...memberships.map((row) => ({ kind: 'membership' as const, ...row })),
+      ...coursePlans.map((row) => ({ kind: 'course' as const, ...row })),
+    ];
   }
 
   /**

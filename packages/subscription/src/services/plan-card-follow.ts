@@ -39,7 +39,7 @@ export interface CardFollowResult {
 const ENDED: ReadonlySet<string> = new Set(['canceled', 'incomplete_expired']);
 
 /** An expandable field's id. */
-function idOf(
+export function idOf(
   field: string | { id: string } | null | undefined
 ): string | null {
   if (!field) return null;
@@ -66,17 +66,21 @@ export async function followCustomerDefault(
     args.plans.map((plan) => followOne(stripe, args, plan))
   );
   const result: CardFollowResult = { moved: [], unchanged: [] };
-  let failure: unknown = null;
+  const failures: unknown[] = [];
   for (const [index, outcome] of settled.entries()) {
     const plan = args.plans[index];
     if (!plan) continue;
     if (outcome.status === 'rejected') {
-      failure ??= outcome.reason;
+      failures.push(outcome.reason);
       continue;
     }
     (outcome.value ? result.moved : result.unchanged).push(plan.id);
   }
-  if (failure !== null) throw failure;
+  // Together, so the webhook retries when any one of them is worth a retry.
+  if (failures.length === 1) throw failures[0];
+  if (failures.length > 1) {
+    throw new AggregateError(failures, 'Some plans could not follow the card');
+  }
   return result;
 }
 

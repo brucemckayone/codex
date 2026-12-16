@@ -22,6 +22,9 @@ export const STRIPE_EVENTS = {
   SUBSCRIPTION_PAUSED: 'customer.subscription.paused',
   SUBSCRIPTION_RESUMED: 'customer.subscription.resumed',
   SUBSCRIPTION_TRIAL_WILL_END: 'customer.subscription.trial_will_end',
+  // A customer's default card changed (Change card in the billing portal):
+  // each plan with a card of its own follows it (Codex-4mxee.10.7).
+  CUSTOMER_UPDATED: 'customer.updated',
   // Invoices (subscription renewals)
   INVOICE_PAYMENT_SUCCEEDED: 'invoice.payment_succeeded',
   INVOICE_PAYMENT_FAILED: 'invoice.payment_failed',

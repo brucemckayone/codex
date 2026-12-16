@@ -372,4 +372,108 @@ describe('MembershipBillingService scoping (Codex-4mxee.10.7)', () => {
     expect((refusal as NotFoundError).context?.code).toBe('PURCHASE_NOT_FOUND');
     expect(stripe.paymentIntents.retrieve).not.toHaveBeenCalled();
   });
+
+  // ─── Change card reaches every plan (customer.updated) ──────────────────
+
+  it("follows the card: every live plan of this customer, at every org, never another customer's or an ended one", async () => {
+    const [follower] = await seedTestUsers(db, 1);
+    if (!follower) throw new Error('no user seeded');
+    userIds.push(follower);
+    const mine = `cus_follow_${randomUUID().slice(0, 8)}`;
+    const another = `cus_other_${randomUUID().slice(0, 8)}`;
+    const subs = {
+      membershipHere: `sub_fh_${randomUUID().slice(0, 8)}`,
+      membershipElsewhere: `sub_fe_${randomUUID().slice(0, 8)}`,
+      coursePlanElsewhere: `sub_fc_${randomUUID().slice(0, 8)}`,
+      endedCoursePlan: `sub_fx_${randomUUID().slice(0, 8)}`,
+      anotherCustomers: `sub_fo_${randomUUID().slice(0, 8)}`,
+    };
+    const hereTier = await tier(here);
+    const elsewhereTier = await tier(elsewhere);
+    await db.insert(schema.subscriptions).values([
+      createTestSubscriptionInput(follower, here, hereTier, {
+        stripeSubscriptionId: subs.membershipHere,
+        stripeCustomerId: mine,
+      }),
+      createTestSubscriptionInput(follower, elsewhere, elsewhereTier, {
+        stripeSubscriptionId: subs.membershipElsewhere,
+        stripeCustomerId: mine,
+      }),
+      // Someone else's, under their own customer.
+      createTestSubscriptionInput(someoneElse, elsewhere, elsewhereTier, {
+        stripeSubscriptionId: subs.anotherCustomers,
+        stripeCustomerId: another,
+      }),
+    ]);
+    await coursePlan(
+      follower,
+      await course(elsewhere),
+      subs.coursePlanElsewhere,
+      {
+        stripeCustomerId: mine,
+        status: 'past_due',
+      }
+    );
+    await coursePlan(follower, await course(here), subs.endedCoursePlan, {
+      stripeCustomerId: mine,
+      status: 'cancelled',
+      endedAt: new Date(Date.now() - 5 * DAY),
+    });
+    const customerOf: Record<string, string> = {
+      [subs.anotherCustomers]: another,
+    };
+    const stripe = {
+      customers: {
+        retrieve: vi.fn(async (id: string) => ({
+          id,
+          invoice_settings: { default_payment_method: 'pm_new' },
+        })),
+      },
+      subscriptions: {
+        retrieve: vi.fn(async (id: string) => ({
+          id,
+          customer: customerOf[id] ?? mine,
+          status: 'active',
+          default_payment_method: 'pm_old',
+          default_source: null,
+        })),
+        update: vi.fn(async () => ({})),
+      },
+    };
+    const svc = new MembershipBillingService(
+      { db, environment: 'test' },
+      stripe as unknown as Stripe
+    );
+
+    await svc.followCustomerCard(mine);
+
+    const moved = stripe.subscriptions.update.mock.calls.map(
+      (call) => (call as unknown[])[0]
+    );
+    expect(moved.sort()).toEqual(
+      [
+        subs.membershipHere,
+        subs.membershipElsewhere,
+        subs.coursePlanElsewhere,
+      ].sort()
+    );
+    expect(stripe.subscriptions.retrieve).not.toHaveBeenCalledWith(
+      subs.anotherCustomers
+    );
+    expect(stripe.subscriptions.retrieve).not.toHaveBeenCalledWith(
+      subs.endedCoursePlan
+    );
+
+    // A replay: Stripe now has the new card on each, so nothing is written.
+    stripe.subscriptions.update.mockClear();
+    stripe.subscriptions.retrieve.mockImplementation(async (id: string) => ({
+      id,
+      customer: customerOf[id] ?? mine,
+      status: 'active',
+      default_payment_method: 'pm_new',
+      default_source: null,
+    }));
+    await svc.followCustomerCard(mine);
+    expect(stripe.subscriptions.update).not.toHaveBeenCalled();
+  });
 });
