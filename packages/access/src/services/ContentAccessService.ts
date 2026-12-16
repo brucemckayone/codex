@@ -1,6 +1,12 @@
 import type { KVNamespace, R2Bucket } from '@cloudflare/workers-types';
 import { R2Service, type R2SigningConfig } from '@codex/cloudflare-clients';
-import { CONTENT_STATUS, ENV_NAMES, type Env } from '@codex/constants';
+import {
+  CONTENT_STATUS,
+  ENV_NAMES,
+  type Env,
+  isPublicContent,
+  MEDIA_STATUS,
+} from '@codex/constants';
 import {
   CATALOGUE_CONTENT_COLUMNS,
   PUBLIC_CREATOR_COLUMNS,
@@ -14,7 +20,7 @@ import {
   scopedNotDeleted,
   toIso,
 } from '@codex/database';
-import { content, mediaItems } from '@codex/database/schema';
+import { content, mediaItems, organizations } from '@codex/database/schema';
 import { verifyPurchase } from '@codex/purchase';
 import {
   BaseService,
@@ -33,7 +39,7 @@ import type {
   UnfinishPlaybackInput,
   WithdrawnContentQuery,
 } from '@codex/validation';
-import { and, eq, isNotNull, isNull, ne } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, ne } from 'drizzle-orm';
 import { LOG_EVENTS, LOG_SEVERITY } from '../constants';
 import {
   AccessDeniedError,
@@ -910,6 +916,77 @@ export class ContentAccessService
       return { playlistUrl, expiresAt: toIso(expiresAt) };
     } catch (error) {
       throw filmStreamFailure(error, this.obs, scope);
+    }
+  }
+
+  /**
+   * A free piece's 30-second preview, for anyone (Codex-4mxee.12.4, D2
+   * decision 5): the clip the transcoder already cuts for every video and
+   * recording (`media_items.hls_preview_key`). The Front's "Play a 30-second
+   * preview" asks for it on press, so no address is ever kept in the page.
+   *
+   * PUBLIC. A preview is answered only for a published, live piece of a live
+   * org whose media is ready and has a preview, and which is PLAINLY free
+   * (`isPublicContent`: free, and no price, tier, follower, team or portal
+   * gate). Every refusal is the same `null`, whatever the reason, so the
+   * answer says nothing about a piece that is not free. Only the preview's
+   * key comes back, never the media's own keys: the caller resolves it on
+   * the public preview host.
+   *
+   * Called at workers/content-api/src/routes/content-access.ts as
+   * `ctx.services.access.getFreePreview`, a lazy registry getter that
+   * dead-code detection cannot resolve to this class.
+   */
+  // fallow-ignore-next-line unused-class-member
+  async getFreePreview(contentId: string): Promise<{
+    kind: 'video' | 'audio';
+    previewKey: string;
+    durationSeconds: number | null;
+  } | null> {
+    try {
+      const [row] = await this.db
+        .select({
+          contentType: content.contentType,
+          isFree: content.isFree,
+          isPurchasable: content.isPurchasable,
+          priceCents: content.priceCents,
+          isTierGated: content.isTierGated,
+          isFollowerGated: content.isFollowerGated,
+          isTeamOnly: content.isTeamOnly,
+          courseOnly: content.courseOnly,
+          previewKey: mediaItems.hlsPreviewKey,
+          durationSeconds: mediaItems.durationSeconds,
+        })
+        .from(content)
+        .innerJoin(mediaItems, eq(mediaItems.id, content.mediaItemId))
+        .innerJoin(organizations, eq(organizations.id, content.organizationId))
+        .where(
+          and(
+            eq(content.id, contentId),
+            eq(content.status, CONTENT_STATUS.PUBLISHED),
+            isNull(content.deletedAt),
+            inArray(content.contentType, ['video', 'audio']),
+            isNull(mediaItems.deletedAt),
+            eq(mediaItems.status, MEDIA_STATUS.READY),
+            isNotNull(mediaItems.hlsPreviewKey),
+            isNull(organizations.deletedAt)
+          )
+        )
+        .limit(1);
+      if (!row?.previewKey || !isPublicContent(row)) {
+        this.obs.info('Free preview refused', {
+          contentId,
+          reason: row ? 'not-free' : 'not-playable',
+        });
+        return null;
+      }
+      return {
+        kind: row.contentType === 'audio' ? 'audio' : 'video',
+        previewKey: row.previewKey,
+        durationSeconds: row.durationSeconds,
+      };
+    } catch (error) {
+      this.handleError(error, 'getFreePreview');
     }
   }
 
