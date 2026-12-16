@@ -20,6 +20,7 @@
 import type { JourneyCardView } from '@codex/shared-types';
 import type { ForYouRead } from '$lib/for-you/types';
 import type { MembershipPlanRead } from '$lib/membership/plan';
+import { isPortalWorldId } from '$lib/page-builder/kit/model/ids';
 import type { createServerApi } from './api';
 import { settle } from './for-you';
 import { PORTALS_PAGE_LIMIT } from './portals-page';
@@ -55,7 +56,8 @@ async function readLooks(api: Api, orgId: string): Promise<PortalLook[]> {
   return (portals ?? []).map((portal) => ({
     courseId: portal.courseId,
     coverImageUrl: portal.coverImageUrl,
-    world: portal.world ?? null,
+    // The world the worker names, if it is one this app draws; none is Mist.
+    world: isPortalWorldId(portal.world) ? portal.world : null,
     stageCount: portal.stageCount,
     practiceCount: portal.practiceCount,
   }));

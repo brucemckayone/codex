@@ -69,7 +69,7 @@
       toast.success(m.you_pw_changed());
       return;
     }
-    failed = result && !result.ok ? result.why : 'failed';
+    failed = result?.ok === false ? result.why : 'failed';
     if (failed === 'wrong') first?.focus();
   });
 

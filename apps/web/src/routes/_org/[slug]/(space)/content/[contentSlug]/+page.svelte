@@ -68,20 +68,6 @@
     includedInTierIds: data.content.includedInTierIds,
   }));
 
-  /**
-   * The membership is what opens this piece: a members' piece, the viewer's
-   * plan covers it, and it is open to them (home-you U2: the calm line says
-   * a failed payment only here, never on a free piece). A purchase opens it
-   * on its own, so a piece bought outright is not the plan's: the template
-   * asks the cards' access read (streamed) for that.
-   */
-  const opensWithMembership = $derived(
-    accessState.hasAccess &&
-      subscription.subCtx.requiresSubscription &&
-      subscription.subCtx.hasSubscription &&
-      subscription.subCtx.subscriptionCoversContent
-  );
-
   // Access state — resolved reactively from the streaming promise.
   // A single ContentDetailView stays mounted; only these props change.
   //
@@ -114,6 +100,20 @@
     // svelte-ignore state_referenced_locally
     loading: !!data.accessAndProgress,
   });
+
+  /**
+   * The membership is what opens this piece: a members' piece, the viewer's
+   * plan covers it, and it is open to them (home-you U2: the calm line says
+   * a failed payment only here, never on a free piece). A purchase opens it
+   * on its own, so a piece bought outright is not the plan's: the template
+   * asks the cards' access read (streamed) for that.
+   */
+  const opensWithMembership = $derived(
+    accessState.hasAccess &&
+      subscription.subCtx.requiresSubscription &&
+      subscription.subCtx.hasSubscription &&
+      subscription.subCtx.subscriptionCoversContent
+  );
 
   // Track which promise we've already resolved to prevent re-triggering
   let resolvedPromise: Promise<unknown> | null = null;

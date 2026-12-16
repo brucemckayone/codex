@@ -39,6 +39,21 @@ export type MoveRefusal =
 
 export const PREVIEW_EXPIRED = 'TIER_CHANGE_PREVIEW_EXPIRED';
 
+/**
+ * A command's answer; a throw (the network) is a refusal like any other. The
+ * page compares `success === true`: the web app is not under strictNullChecks,
+ * where a truthy test on the flag does not narrow the answer.
+ */
+async function answerOf<T>(
+  send: () => Promise<CommandAnswer<T>>
+): Promise<CommandAnswer<T>> {
+  try {
+    return await send();
+  } catch {
+    return { success: false };
+  }
+}
+
 /** A refusal's kind, from the worker's code or its details' code. */
 export function refusalOf(answer: {
   code?: string | undefined;
@@ -113,14 +128,9 @@ export class PlanChange<Target extends { id: string }, Preview, Result> {
     const turn = ++this.#turn;
     this.phase = 'paying';
     this.refusal = null;
-    let answer: CommandAnswer<Result>;
-    try {
-      answer = await this.#deps.commit(target, preview);
-    } catch {
-      answer = { success: false };
-    }
+    const answer = await answerOf(() => this.#deps.commit(target, preview));
     if (turn !== this.#turn) return;
-    if (answer.success) {
+    if (answer.success === true) {
       this.notNow();
       this.#deps.done(answer.data, target, preview);
       return;
@@ -142,14 +152,9 @@ export class PlanChange<Target extends { id: string }, Preview, Result> {
     this.preview = null;
     this.previewFailed = false;
     this.refusal = null;
-    let answer: CommandAnswer<Preview>;
-    try {
-      answer = await this.#deps.preview(target);
-    } catch {
-      answer = { success: false };
-    }
+    const answer = await answerOf(() => this.#deps.preview(target));
     if (turn !== this.#turn) return;
-    if (answer.success) {
+    if (answer.success === true) {
       this.preview = answer.data;
       this.phase = 'ready';
       return;

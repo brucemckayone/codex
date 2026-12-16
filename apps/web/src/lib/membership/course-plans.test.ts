@@ -2,6 +2,8 @@
  * Your portal plans (Codex-4mxee.10.7; home-you U2 kit/you2.js): what each
  * plan offers to press, its words, and the change's input.
  */
+
+import type { PlanPaymentMethod } from '@codex/shared-types';
 import { describe, expect, it, vi } from 'vitest';
 import type { UserCourseSubscription } from '$lib/types';
 import {
@@ -221,18 +223,27 @@ describe('Stay yearly', () => {
 
 describe('retryOf', () => {
   it('reads Stripe’s next try for that plan only', () => {
-    const cards = [
+    const paying = {
+      planName: 'x',
+      status: 'past_due',
+      card: null,
+      cardSource: null,
+      waitingBilling: null,
+    } as const;
+    const cards: PlanPaymentMethod[] = [
       {
+        ...paying,
         kind: 'membership',
         id: 'sub-1',
         nextAttempt: '2026-12-04T00:00:00.000Z',
       },
       {
+        ...paying,
         kind: 'course',
         id: 'cs-jade',
         nextAttempt: '2026-12-03T00:00:00.000Z',
       },
-    ] as Parameters<typeof retryOf>[0];
+    ];
     expect(retryOf(cards, 'course', 'cs-jade')).toBe(
       '2026-12-03T00:00:00.000Z'
     );
