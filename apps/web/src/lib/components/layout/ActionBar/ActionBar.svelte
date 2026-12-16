@@ -61,6 +61,15 @@
 
   const { onSearchClick, search = true }: Props = $props();
 
+  /** The place you are on, in view in a bar whose places scroll (`current`
+      changes: the attachment runs again). */
+  const inView = (current: string | null) => (nav: HTMLElement) => {
+    void current;
+    nav
+      .querySelector<HTMLElement>('[aria-current]')
+      ?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  };
+
   claimBarBanner();
   /* NOW PLAYING (Codex-4mxee.8.2; prototype H, kit/side.js `nowHtml`): the
      small player, docked at the foot, joins the bar after the page's tools,
@@ -122,7 +131,7 @@
       <!-- An each of one, never {#if tools}: see DockBannerHost. -->
       {#each held ? [held] : [] as own (own.label)}
         {#if own.jumps.length > 0}
-        <nav class="action-bar__kinds" aria-label={own.label}>
+        <nav class="action-bar__kinds" aria-label={own.label} {@attach inView(own.current)}>
           {#each own.jumps as jump (jump.target)}
             {#if jump.href && jump.disabled && own.current !== jump.target}
               <span class="action-bar__kind" aria-disabled="true">
@@ -266,6 +275,23 @@
   .action-bar__kinds {
     display: flex;
     gap: var(--space-1);
+    /* More places than the pill has room for (Your library's seven parts at
+       1440, its Filters panel beside the page) scroll inside it, the last
+       cut at the edge to say there is more, never out past the pill; the
+       place you are on is brought into view (`inView`). Its focus ring is
+       drawn inside, so nothing is clipped. */
+    min-inline-size: 0;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    scrollbar-width: none;
+  }
+
+  .action-bar__kinds::-webkit-scrollbar {
+    display: none;
+  }
+
+  .action-bar__kinds > * {
+    flex-shrink: 0;
   }
 
   .action-bar__kind {
