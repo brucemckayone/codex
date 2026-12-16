@@ -31,6 +31,13 @@ async function readPlace(api: Api, orgId: string): Promise<YouPlace> {
   return placeOf({
     following: viewer.following,
     member: viewer.member !== null,
+    membership: viewer.member
+      ? {
+          status: viewer.member.status,
+          cancelAtPeriodEnd: !!viewer.member.cancelAtPeriodEnd,
+          currentPeriodEnd: viewer.member.currentPeriodEnd ?? null,
+        }
+      : null,
     team: viewer.team,
     tiers: viewer.tiers ?? [],
     bought,

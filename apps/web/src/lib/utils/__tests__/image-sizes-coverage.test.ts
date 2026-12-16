@@ -51,6 +51,13 @@ const SIZED_AT_DECLARATION: Record<string, Record<string, RegExp[]>> = {
   // the file the card's srcset and sizes already chose (`currentSrc`), so it
   // shows at once from cache. The page's hero, sized for the sheet, replaces
   // it when the page lands; a srcset here would fetch a second file first.
+  // You's face (Codex-4mxee.10.7): the saved picture is sized where it is
+  // declared; while editing, a picture just chosen is its own local file.
+  'lib/components/you/YouProfile.svelte': {
+    shown: [
+      /const saved = \$derived\([^;]*getThumbnailUrl\(user\.image, 'md'\)/,
+    ],
+  },
   'lib/components/piece/PiecePeekHost.svelte': {
     'one.card.image': [/image: card\.querySelector\('img'\)\?\.currentSrc/],
   },

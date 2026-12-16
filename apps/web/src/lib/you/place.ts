@@ -13,7 +13,7 @@
  */
 import type { ForYouRead } from '$lib/for-you/types';
 import type { Piece } from '$lib/kinds/filters';
-import { formatPrice } from '$lib/utils/format';
+import { formatPrice, formatSentenceDate } from '$lib/utils/format';
 import * as m from '$paraglide/messages';
 
 export interface YouPlace {
@@ -26,6 +26,14 @@ export interface YouPlace {
   cheapestCents: number | null;
   /** An access-granting membership. */
   member: boolean;
+  /**
+   * Where that membership stands (Codex-4mxee.10.7, home-you U1): it renews,
+   * it ends on `endsOn` (cancelled), or a payment is due. Null when not a
+   * member.
+   */
+  standing: 'renews' | 'ends' | 'due' | null;
+  /** ISO: when a cancelled membership ends. */
+  endsOn: string | null;
   /** On the org's team, with no membership of their own. */
   team: boolean;
   /** The cheapest plan's monthly price, or null with no plan on sale. */
@@ -41,6 +49,12 @@ export interface YouPageData {
 export interface YouPlaceInput {
   following: boolean;
   member: boolean;
+  /** The membership's row, as For you's viewer read has it. */
+  membership?: {
+    status: string;
+    cancelAtPeriodEnd: boolean;
+    currentPeriodEnd: string | null;
+  } | null;
   team: boolean;
   tiers: readonly { priceMonthly: number }[];
   /** What this person bought, anywhere: pieces' ids and portals' course ids. */
@@ -78,6 +92,17 @@ export function placeOf(input: YouPlaceInput): YouPlace {
       ...input.portals.map((portal) => portal.priceCents),
     ]),
     member: input.member,
+    standing: !input.member
+      ? null
+      : input.membership?.status === 'past_due'
+        ? 'due'
+        : input.membership?.cancelAtPeriodEnd
+          ? 'ends'
+          : 'renews',
+    endsOn:
+      input.member && input.membership?.cancelAtPeriodEnd
+        ? (input.membership.currentPeriodEnd ?? null)
+        : null,
     team: input.team,
     fromMonthlyCents: cheapest(input.tiers.map((tier) => tier.priceMonthly)),
   };
@@ -98,6 +123,11 @@ export interface YouRung {
   text: string;
   /** Carries "See membership" (H `data-act="offer"`). */
   offer: boolean;
+  /**
+   * A member's: carries "Your membership" (home-you U1), the brand's button
+   * while a payment is due.
+   */
+  manage?: 'quiet' | 'primary';
 }
 
 export function rungsOf(place: YouPlace, orgName: string): YouRung[] {
@@ -147,11 +177,28 @@ export function rungsOf(place: YouPlace, orgName: string): YouRung[] {
     });
   }
 
-  if (place.member || place.team) {
+  if (place.member) {
+    const ends =
+      place.standing === 'ends' && place.endsOn
+        ? formatSentenceDate(place.endsOn)
+        : null;
     rungs.push({
       id: 'member',
       on: true,
-      head: place.member ? m.you_member() : m.you_team(),
+      head: ends ? m.you_member_until({ date: ends }) : m.you_member(),
+      text: ends
+        ? m.you_member_ends_line({ date: ends })
+        : place.standing === 'due'
+          ? m.you_member_due_line()
+          : m.you_member_line(),
+      offer: false,
+      manage: place.standing === 'due' ? 'primary' : 'quiet',
+    });
+  } else if (place.team) {
+    rungs.push({
+      id: 'member',
+      on: true,
+      head: m.you_team(),
       text: m.you_member_line(),
       offer: false,
     });

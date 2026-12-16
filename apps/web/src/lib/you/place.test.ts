@@ -51,6 +51,36 @@ describe('placeOf: where this person stands, from the reads', () => {
     expect(placeOf(base).freeCount).toBe(3);
   });
 
+  it('reads where the membership stands: renews, ends, or a payment due', () => {
+    const row = {
+      status: 'active',
+      cancelAtPeriodEnd: false,
+      currentPeriodEnd: '2026-12-19T18:00:00.000Z',
+    };
+    expect(placeOf({ ...base, member: true, membership: row })).toMatchObject({
+      standing: 'renews',
+      endsOn: null,
+    });
+    expect(
+      placeOf({
+        ...base,
+        member: true,
+        membership: { ...row, cancelAtPeriodEnd: true },
+      })
+    ).toMatchObject({
+      standing: 'ends',
+      endsOn: '2026-12-19T18:00:00.000Z',
+    });
+    expect(
+      placeOf({
+        ...base,
+        member: true,
+        membership: { ...row, status: 'past_due' },
+      }).standing
+    ).toBe('due');
+    expect(placeOf(base).standing).toBeNull();
+  });
+
   it('counts only what was bought HERE: this org’s pieces and portals', () => {
     const place = placeOf({
       ...base,
@@ -85,6 +115,8 @@ const place = (over: Partial<YouPlace> = {}): YouPlace => ({
   owned: 1,
   cheapestCents: 900,
   member: true,
+  standing: 'renews',
+  endsOn: null,
   team: false,
   fromMonthlyCents: 1000,
   ...over,
@@ -113,8 +145,27 @@ describe('rungsOf: H’s member, word for word', () => {
         head: 'You are a member',
         text: 'Everything in the library is open to you.',
         offer: false,
+        manage: 'quiet',
       },
     ]);
+  });
+
+  it('a member’s rung says when a cancelled membership ends, and a payment due (home-you U1/U2)', () => {
+    const ends = rungsOf(
+      place({ standing: 'ends', endsOn: '2026-12-19T18:00:00.000Z' }),
+      'MARROW'
+    )[2];
+    expect(ends).toMatchObject({
+      head: 'You are a member, until 19 December',
+      text: 'Everything is open to you until 19 December.',
+      manage: 'quiet',
+    });
+    const due = rungsOf(place({ standing: 'due' }), 'MARROW')[2];
+    expect(due).toMatchObject({
+      head: 'You are a member',
+      text: 'A payment did not go through. Everything stays open while we try again.',
+      manage: 'primary',
+    });
   });
 
   it('says one free piece in the singular, and three things owned', () => {
