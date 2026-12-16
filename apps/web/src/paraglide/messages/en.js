@@ -20727,7 +20727,7 @@ export const sidebar_register = () => `Register`
  * @returns {string}
  */
 /* @__NO_SIDE_EFFECTS__ */
-export const sidebar_theme_light = () => `Light mode`
+export const sidebar_theme_light = () => `Light theme`
 
 
 /**
@@ -20735,7 +20735,7 @@ export const sidebar_theme_light = () => `Light mode`
  * @returns {string}
  */
 /* @__NO_SIDE_EFFECTS__ */
-export const sidebar_theme_dark = () => `Dark mode`
+export const sidebar_theme_dark = () => `Dark theme`
 
 
 /**
@@ -20744,6 +20744,38 @@ export const sidebar_theme_dark = () => `Dark mode`
  */
 /* @__NO_SIDE_EFFECTS__ */
 export const frame_search_everything = () => `Search everything`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const frame_search_videos = () => `Search videos`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const frame_search_recordings = () => `Search recordings`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const frame_search_articles = () => `Search articles`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const frame_search_portals = () => `Search portals`
 
 
 /**
@@ -41071,7 +41103,7 @@ export const for_you_library_browse = () => `Browse`
  * @returns {string}
  */
 /* @__NO_SIDE_EFFECTS__ */
-export const for_you_start_portals_title = () => `Portals to start`
+export const for_you_start_portals_title = () => `Portals`
 
 
 /**

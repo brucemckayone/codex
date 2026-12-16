@@ -42,6 +42,7 @@
   import { player } from '$lib/components/player/global-player.svelte';
   import {
     barShowsKinds,
+    barToolsHold,
     currentKind,
     FRAME_KINDS,
     type FrameKind,
@@ -70,6 +71,8 @@
   const kinds = $derived(barShowsKinds(page.url.pathname));
   const tools = $derived(barTools());
   const searchLabel = $derived(tools?.searchLabel ?? m.frame_search_everything());
+  /** The page's tools when they hold something: H draws no empty group. */
+  const held = $derived(tools && barToolsHold(tools) ? tools : null);
   const instant = () =>
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -97,7 +100,7 @@
   data-ready={ready ? '' : undefined}
   data-pane={tools?.pane || (docked && player.upNext) ? '' : undefined}
 >
-  {#if kinds || banner || tools || docked}
+  {#if kinds || banner || held || docked}
     <div
       class="action-bar__in frame-glass"
       role="group"
@@ -117,7 +120,7 @@
         </nav>
       {/if}
       <!-- An each of one, never {#if tools}: see DockBannerHost. -->
-      {#each tools ? [tools] : [] as own (own.label)}
+      {#each held ? [held] : [] as own (own.label)}
         {#if own.jumps.length > 0}
         <nav class="action-bar__kinds" aria-label={own.label}>
           {#each own.jumps as jump (jump.target)}
@@ -184,7 +187,7 @@
           </a>
         {/each}
       {/each}
-      {#if (kinds || tools) && (banner || docked)}
+      {#if (kinds || held) && (banner || docked)}
         <span class="action-bar__sep" aria-hidden="true"></span>
       {/if}
       {#if docked}

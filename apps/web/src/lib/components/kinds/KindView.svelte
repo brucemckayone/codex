@@ -25,6 +25,7 @@
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { tick } from 'svelte';
+  import { KIND_SEARCH } from '$lib/components/layout/ActionBar/action-bar';
   import { claimBarTools } from '$lib/components/layout/ActionBar/bar-tools.svelte';
   import { SlidersIcon } from '$lib/components/ui/Icon';
   import {
@@ -136,7 +137,8 @@
     label: m.kind_panel_label(),
     jumps: [],
     current: null,
-    searchLabel: null,
+    // Named for its place, as H's (kit/side.js `SCOPE`): "Search videos".
+    searchLabel: KIND_SEARCH[data.type](),
     pane: tools,
     actions: tools
       ? [

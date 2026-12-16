@@ -427,8 +427,9 @@ test.describe
       await kinds.getByRole('link', { name: 'Watch' }).click();
       await expect(page).toHaveURL(/\/watch$/);
 
-      // Search beside the bar opens the search.
-      await bar.getByRole('button', { name: 'Search everything' }).click();
+      // Search beside the bar opens the search, named for the place
+      // (Codex-4mxee.10.6; H kit/side.js `SCOPE`): on Watch, Search videos.
+      await bar.getByRole('button', { name: 'Search videos' }).click();
       await expect(page.getByRole('dialog')).toBeVisible();
     });
 
