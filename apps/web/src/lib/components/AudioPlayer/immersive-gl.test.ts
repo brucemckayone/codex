@@ -48,6 +48,23 @@ describe('frameDue: when a frame is drawn', () => {
     ).toBe(false);
   });
 
+  // A read that landed late shares its tick with the next draw, so two
+  // frames land one tick apart: 0.8 MP in one frame by lane A's count
+  // (probe-e10d, 16 Dec). A tick that lands a frame draws none.
+  it('a tick that put a frame in the view draws none, live or still', () => {
+    for (const reduced of [false, true]) {
+      expect(
+        frameDue({
+          now: 100,
+          last: 0,
+          reduced,
+          wanted: true,
+          landed: true,
+        })
+      ).toBe(false);
+    }
+  });
+
   it('reduced motion: one still frame, and again only when asked (a new size)', () => {
     expect(frameDue({ now: 5000, last: 0, reduced: true, wanted: true })).toBe(
       true

@@ -45,13 +45,18 @@ export function immersiveSize(
  * Whether to draw now. Live: one frame each LIVE_GAP_MS, with a
  * millisecond's slack, so a 60 or 120 Hz screen draws every second or
  * fourth. Reduced motion: only when a frame is wanted (the first, a resize).
+ * Never in a tick that has just put a frame in the view (`landed`): a read
+ * that lands late would otherwise share its tick with the next draw, and
+ * the two would land one tick apart, two frames in one.
  */
 export function frameDue(at: {
   now: number;
   last: number;
   reduced: boolean;
   wanted: boolean;
+  landed?: boolean;
 }): boolean {
+  if (at.landed) return false;
   if (at.reduced) return at.wanted;
   return at.now - at.last >= LIVE_GAP_MS - 1;
 }

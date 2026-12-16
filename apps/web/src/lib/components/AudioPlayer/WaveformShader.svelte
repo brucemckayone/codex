@@ -7,6 +7,12 @@
 
   Layer stack: [blurred cover art CSS] → [this shader canvas] → [waveform canvas]
 
+  The page's one context (Codex-4mxee.10.6): inside an org the page lends its
+  one WebGL context (the org's ShaderHero, lent-context.ts). While one is lent
+  this makes none of its own and shows the art layer alone (`data-still`), as
+  H's recording does: its cover over its own blur. A context lent after this
+  one started takes its place: this one lets its own go.
+
   @prop {AudioAnalysis | null} audioAnalysis - Frequency data for reactivity
   @prop {string | null} poster - Cover art URL for blurred background
 -->
@@ -19,6 +25,7 @@
     drawQuad,
     getUniforms,
   } from '$lib/components/ui/ShaderHero/webgl-utils';
+  import { isLending, onLentContext } from '$lib/components/ui/ShaderHero/lent-context';
   import { WAVEFORM_FLOW_VERT } from '$lib/components/ui/ShaderHero/shaders/waveform-flow.vert';
   import { WAVEFORM_FLOW_FRAG } from '$lib/components/ui/ShaderHero/shaders/waveform-flow.frag';
   import type { AudioAnalysis } from './audio-analyser';
@@ -60,6 +67,9 @@
   let quad: ReturnType<typeof createQuad> | null = null;
   let rafId = 0;
   let startTime = 0;
+  /** A context is lent on this page: no second one here, the art alone. */
+  let still = $state(false);
+  let stopHearingLent: (() => void) | null = null;
   // Reactive reduced-motion (Ref 05 §Media §8). Mid-session toggles pause/resume
   // the rAF render without remount. CSS block below is the belt-and-braces layer
   // so the canvas hides visually too (Codex-8bhqd).
@@ -164,6 +174,19 @@
 
     readBrandColours();
 
+    if (isLending()) {
+      still = true;
+      return;
+    }
+    stopHearingLent = onLentContext((event) => {
+      if (event !== 'lent' || !gl) return;
+      stopRender();
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
+      gl = null;
+      glInitialised = false;
+      still = true;
+    });
+
     // Init GL even when reduced-motion is on — the static frame isn't drawn but
     // the resources are ready to go if the user flips the setting.
     glInitialised = initGL();
@@ -192,6 +215,8 @@
 
   onDestroy(() => {
     stopRender();
+    stopHearingLent?.();
+    stopHearingLent = null;
     observer?.disconnect();
     observer = null;
     reducedMotionMq?.removeEventListener('change', onReducedMotionChange);
@@ -206,6 +231,7 @@
   class="waveform-shader {className ?? ''}"
   bind:this={containerEl}
   style:--poster-url={poster ? `url(${poster})` : 'none'}
+  data-still={still ? '' : undefined}
 >
   <div class="waveform-shader__art"></div>
   <canvas class="waveform-shader__canvas" bind:this={canvasEl}></canvas>
@@ -264,6 +290,11 @@
      The JS subscription in the script halts the rAF loop; these rules remove
      the canvas entirely and freeze the blur filter so nothing shimmers even
      on the last painted frame. Ref 05 §Media §8. */
+  /* A context is lent elsewhere on the page: the art layer alone. */
+  .waveform-shader[data-still] .waveform-shader__canvas {
+    display: none;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .waveform-shader__canvas {
       display: none;

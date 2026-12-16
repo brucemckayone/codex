@@ -217,15 +217,18 @@
     if (!gl || !renderer || !canvasEl || !pollConfig) return;
 
     const now = performance.now();
-    // A frame read back from the lent context lands first.
+    // A frame read back from the lent context lands first; that tick draws
+    // no other (frameDue's `landed`).
+    let landed = false;
     if (lent && ctx2d) {
       const shot = lent.collect();
       if (shot && shot.width === canvasEl.width && shot.height === canvasEl.height) {
         ctx2d.putImageData(new ImageData(shot.pixels, shot.width, shot.height), 0, 0);
+        landed = true;
       }
     }
     const reduced = reducedMotion();
-    if (lent?.reading || !frameDue({ now, last: lastFrame, reduced, wanted: wantFrame })) {
+    if (lent?.reading || !frameDue({ now, last: lastFrame, reduced, wanted: wantFrame, landed })) {
       next(reduced);
       return;
     }
