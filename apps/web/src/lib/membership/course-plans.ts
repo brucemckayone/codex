@@ -11,11 +11,11 @@
  *     joined on `courseId`;
  *   - the card each pays with, and Stripe's next try: the payment-method read.
  *
- * "ONLY WHEN THE PORTAL SELLS BOTH" (owner, U2). The plan read says only
- * whether the portal is off sale; whether its plan has both live prices is
- * the server's to know. So Change is offered unless the portal is off sale,
- * and a preview refused as not sold (COURSE_PLAN_BILLING_NOT_SOLD) takes it
- * away for that plan (`notSold`).
+ * "ONLY WHEN THE PORTAL SELLS BOTH" (owner, U2). The plan read says it:
+ * `sellsBoth`, by the same rule the change of billing refuses by
+ * (`bothBillingsOnSale` in @codex/subscription). A price withdrawn between
+ * the read and the press still answers COURSE_PLAN_BILLING_NOT_SOLD, which
+ * takes Change away for that plan (`notSold`).
  */
 import type {
   CoursePlanBillingPreview,
@@ -39,7 +39,7 @@ export type PlanActs =
   | { kind: 'card' }
   /** A move to monthly waits for the year's end: Stay yearly. */
   | { kind: 'stay' }
-  /** Change (when it sells both) and Cancel. */
+  /** Change (when it sells both, and nothing refuses a change) and Cancel. */
   | { kind: 'manage'; change: boolean };
 
 export function actsOf(
@@ -51,10 +51,9 @@ export function actsOf(
   }
   if (plan.status === 'past_due') return { kind: 'card' };
   if (plan.waitingBilling?.interval === 'month') return { kind: 'stay' };
-  return {
-    kind: 'manage',
-    change: !plan.course.offSale && !notSold && plan.disputedAt === null,
-  };
+  // A dispute, or billing paused for one, refuses any change (refuseOnRow).
+  const disputed = plan.disputedAt !== null || plan.status === 'paused';
+  return { kind: 'manage', change: plan.sellsBoth && !notSold && !disputed };
 }
 
 /** A plan's state, for `data-state` and the words. */

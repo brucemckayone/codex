@@ -15,9 +15,16 @@
  * trustedOrigins check, as sign-in does). "Sign me out on my other devices"
  * makes BetterAuth end every session and start a new one: its token comes
  * back, and becomes this browser's cookie, so the person stays signed in
- * here. A wrong current password is BetterAuth's `INVALID_PASSWORD`.
+ * here. A wrong current password is BetterAuth's `INVALID_PASSWORD`. The auth
+ * worker limits the path (BETTERAUTH_RATE_LIMITED_PATHS, counted on the
+ * session forwarded): its 429 is "busy".
  */
-import { COOKIES, HEADERS, MIME_TYPES } from '@codex/constants';
+import {
+  BETTERAUTH_CHANGE_PASSWORD_PATH,
+  COOKIES,
+  HEADERS,
+  MIME_TYPES,
+} from '@codex/constants';
 import { getCookieConfig } from '@codex/urls';
 import {
   MAX_IMAGE_SIZE_BYTES,
@@ -111,7 +118,7 @@ export const changeYourPassword = form(
     let response: Response;
     try {
       response = await fetch(
-        `${serverApiUrl(platform, 'auth')}/api/auth/change-password`,
+        `${serverApiUrl(platform, 'auth')}${BETTERAUTH_CHANGE_PASSWORD_PATH}`,
         {
           method: 'POST',
           headers: {

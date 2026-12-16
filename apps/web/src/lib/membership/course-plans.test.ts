@@ -29,6 +29,7 @@ function plan(
     disputedAt: null,
     waitingBilling: null,
     canReactivate: false,
+    sellsBoth: true,
     course: {
       id: 'course-jade',
       title: 'The Jade Path',
@@ -52,14 +53,20 @@ describe('actsOf: what a plan offers', () => {
     expect(actsOf(plan(), false)).toEqual({ kind: 'manage', change: true });
   });
 
-  it('not sold both ways: Cancel only (off sale, or the preview said so)', () => {
-    expect(
-      actsOf(plan({ course: { ...plan().course, offSale: true } }), false)
-    ).toEqual({
+  it('not sold both ways: Cancel only (the read says so, or a later preview did)', () => {
+    expect(actsOf(plan({ sellsBoth: false }), false)).toEqual({
       kind: 'manage',
       change: false,
     });
+    // A price withdrawn after the read: the preview's refusal is the fallback.
     expect(actsOf(plan(), true)).toEqual({ kind: 'manage', change: false });
+  });
+
+  it('billing paused for a dispute: no Change', () => {
+    expect(actsOf(plan({ status: 'paused' }), false)).toEqual({
+      kind: 'manage',
+      change: false,
+    });
   });
 
   it('disputed: no Change', () => {

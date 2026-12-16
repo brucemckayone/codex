@@ -54,6 +54,7 @@ function plan(
     disputedAt: null,
     waitingBilling: null,
     canReactivate: false,
+    sellsBoth: true,
     course: {
       id: 'course-1',
       title: 'The Jade Path',
@@ -159,7 +160,13 @@ describe('PortalPlans', () => {
     expect(document.body.textContent).toContain('£80.00 a year');
   });
 
-  test('a portal that does not sell the other billing loses Change', async () => {
+  test('a portal the read says does not sell both has no Change, only Cancel', () => {
+    show([plan({ sellsBoth: false })]);
+    expect(button(/^Change$/)).toBeNull();
+    expect(button(/^Cancel$/)).not.toBeNull();
+  });
+
+  test('a price withdrawn after the read: the preview’s refusal takes Change away', async () => {
     remote.previewCoursePlanBillingChange.mockResolvedValue({
       success: false,
       code: 'COURSE_PLAN_BILLING_NOT_SOLD',
