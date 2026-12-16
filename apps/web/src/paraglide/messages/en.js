@@ -21103,6 +21103,14 @@ export const yl_part_bought = () => `Bought`
  * @returns {string}
  */
 /* @__NO_SIDE_EFFECTS__ */
+export const yl_part_finished = () => `Finished`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
 export const yl_part_history = () => `History`
 
 
@@ -21263,6 +21271,14 @@ export const yl_none_bought = () => `Nothing bought yet.`
  * @returns {string}
  */
 /* @__NO_SIDE_EFFECTS__ */
+export const yl_none_finished = () => `Nothing finished yet.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
 export const yl_none_history = () => `Nothing finished yet.`
 
 
@@ -21296,6 +21312,14 @@ export const yl_empty_saved = () => `Tap Save on anything to keep it here for la
  */
 /* @__NO_SIDE_EFFECTS__ */
 export const yl_empty_bought = () => `What you buy is yours to keep, and lives here.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const yl_empty_finished = () => `What you play to the end shows here, to come back to.`
 
 
 /**
@@ -21432,6 +21456,14 @@ export const yl_order_saved = () => `Last saved`
  */
 /* @__NO_SIDE_EFFECTS__ */
 export const yl_order_bought = () => `Last bought`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const yl_order_finished = () => `Last finished`
 
 
 /**
