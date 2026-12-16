@@ -1028,15 +1028,23 @@ export class OrganizationService extends BaseService {
    * the banner back. A failed MEMBERSHIP read still throws: that is the
    * access check, and the studio layout turns it into a retry page.
    *
+   * `status` keeps `MyMembershipResponse`'s contract (Codex-4mxee.10.8): the
+   * read admits only ACTIVE rows, so a member's is always `'active'` and
+   * anyone else's is `null`. It was never sent, and the web's inside gate and
+   * For you's team check, which read `status === 'active'`, counted no one as
+   * a member: the org's own owner got the visitor's pages.
+   *
    * @param organizationId - Organization ID
    * @param userId - User ID to check membership for
-   * @returns Membership lookup response with role and joinedAt (both null if not a member)
+   * @returns Membership lookup response with role, status and joinedAt (all null if not a member)
    */
   async getMyMembership(
     organizationId: string,
     userId: string
   ): Promise<{
     role: string | null;
+    /** `'active'` for a member (only active rows are read), else null. */
+    status: 'active' | null;
     joinedAt: string | null;
     /** The caller's open ownership offer, for the Studio banner. */
     pendingOwnershipOffer: {
@@ -1060,6 +1068,7 @@ export class OrganizationService extends BaseService {
 
       return {
         role: membership?.role ?? null,
+        status: membership ? 'active' : null,
         joinedAt: toIso(membership?.createdAt),
         pendingOwnershipOffer: membership
           ? await getPendingOwnershipOffer(

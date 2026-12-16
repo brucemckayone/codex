@@ -322,8 +322,10 @@ app.get(
  * GET /api/organizations/:id/members/my-membership
  * Get the current user's membership in the organization
  *
- * Returns: { role, joinedAt, pendingOwnershipOffer } — the last is the
- * caller's open ownership offer for this org (the Studio banner), or null
+ * Returns: { role, status, joinedAt, pendingOwnershipOffer } — `status` is
+ * 'active' for a member and null otherwise (only active rows are read); the
+ * last is the caller's open ownership offer for this org (the Studio banner),
+ * or null
  * Security: Authenticated, org membership NOT required (allows non-members to check)
  */
 app.get(
