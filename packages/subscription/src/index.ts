@@ -112,6 +112,12 @@ export {
   PENDING_PRICE_ID_KEY,
   PRICE_NOTICE_TIMEOUT_MS,
 } from './services/pending-price-change';
+// Change card reaches every plan (Codex-4mxee.10.7)
+export {
+  type CardFollowPlan,
+  type CardFollowResult,
+  followCustomerDefault,
+} from './services/plan-card-follow';
 // The hourly step that tells and moves people after a price change
 // (Codex-2hxff.86)
 export {
