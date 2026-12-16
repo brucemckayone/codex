@@ -13,6 +13,9 @@
 -->
 <script lang="ts">
   import { page } from '$app/state';
+  import { NavBadge } from '$lib/components/layout/NavBadge';
+  import { dueBadgeLabel } from '$lib/membership/payment-due';
+  import { usePaymentsDue } from '$lib/membership/payments-due.svelte';
   import type { LayoutOrganization, LayoutUser } from '$lib/types';
   import { getThumbnailUrl } from '$lib/utils/image';
   import * as m from '$paraglide/messages';
@@ -20,9 +23,19 @@
   interface Props {
     org: Pick<LayoutOrganization, 'name' | 'logoUrl'>;
     user: LayoutUser | null;
+    /**
+     * The org's id: a plan of its past due puts the payment dot on You
+     * (Codex-4mxee.10.7, home-you U2: on the phone the dot goes on You in
+     * the top bar), and You says so to a screen reader.
+     */
+    orgId?: string | null;
   }
 
-  const { org, user }: Props = $props();
+  const { org, user, orgId = null }: Props = $props();
+
+  const payments = usePaymentsDue(() => orgId);
+  const payBadgeId = $props.id();
+  const dueCount = $derived(payments.due.length);
 
   const onYou = $derived(page.url.pathname === '/you');
 
@@ -42,6 +55,7 @@
       href="/you"
       aria-label={m.frame_you()}
       aria-current={onYou ? 'page' : undefined}
+      aria-describedby={dueCount > 0 ? payBadgeId : undefined}
     >
       <span class="frame-top__av" aria-hidden="true">
         {#if user.image}
@@ -49,6 +63,12 @@
         {:else}
           {initial}
         {/if}
+        <!-- An each of one, never an {#if} child (async mode). Its words
+             reach a screen reader through You's aria-describedby, which
+             reads a hidden node it names. -->
+        {#each dueCount > 0 ? [payBadgeId] : [] as id (id)}
+          <NavBadge badge="payment" on="face" {id} label={dueBadgeLabel(dueCount)} />
+        {/each}
       </span>
     </a>
   {/if}
@@ -120,11 +140,13 @@
   }
 
   .frame-top__av {
+    position: relative;
     display: grid;
     place-items: center;
     inline-size: max(2rem, var(--space-8));
     block-size: max(2rem, var(--space-8));
-    overflow: hidden;
+    /* Not clipped: the payment dot sits over its corner; the picture is
+       rounded itself. */
     border-radius: var(--radius-full);
     background: var(--color-interactive-subtle);
     color: var(--color-link);
@@ -134,6 +156,7 @@
   .frame-top__av img {
     inline-size: 100%;
     block-size: 100%;
+    border-radius: inherit;
     max-inline-size: none;
     object-fit: cover;
   }

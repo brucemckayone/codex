@@ -19,13 +19,11 @@
   in the first paint, the lines under it fill in.
 -->
 <script lang="ts">
-  import { page } from '$app/state';
   import { Skeleton } from '$lib/components/ui/Skeleton';
   import { ShaderWindow } from '$lib/components/ui/ShaderWindow';
   import { savingLine } from '$lib/for-you/yours';
   import type { ForYouRead, ForYouStanding } from '$lib/for-you/types';
   import { formatPrice, formatSentenceDate } from '$lib/utils/format';
-  import { buildPlatformUrl } from '$lib/utils/subdomain';
   import * as m from '$paraglide/messages';
 
   interface Props {
@@ -36,10 +34,13 @@
 
   const { firstName, orgName, standing }: Props = $props();
 
-  /** Where a member changes their plan: the account's own page. */
-  const accountHref = $derived(
-    buildPlatformUrl(page.url, '/account/subscriptions')
-  );
+  /**
+   * Where a member changes or keeps their plan: Your membership, inside the
+   * org (Codex-4mxee.10.7; home-you U1). Switch to yearly arrives with the
+   * yearly plan chosen.
+   */
+  const MEMBERSHIP_HREF = '/membership';
+  const YEARLY_HREF = '/membership?change=year';
 
   function kickerOf(s: ForYouStanding): string {
     if (s.kind === 'team') return m.for_you_team_kicker({ org: orgName });
@@ -48,6 +49,7 @@
         ? m.for_you_follows_kicker({ org: orgName })
         : m.for_you_bought_kicker({ org: orgName });
     }
+    if (s.due) return m.for_you_member_due_kicker({ tier: s.tierName });
     if (!s.periodEnd) return m.for_you_member_kicker_plain({ tier: s.tierName });
     const date = formatSentenceDate(s.periodEnd);
     return s.ending
@@ -103,13 +105,14 @@
         {#if line}<p class="fy-wel__line">{line}</p>{/if}
         {#if s.kind === 'member' && s.ending}
           <div class="fy-wel__acts">
-            <a class="fy-wel__go" href={accountHref}>{m.for_you_keep_membership()}</a>
+            <a class="fy-wel__go" href={MEMBERSHIP_HREF}>{m.for_you_keep_membership()}</a>
             {#if s.saving}<p class="fy-wel__fine">{savingLine(s.saving)}</p>{/if}
           </div>
-        {:else if s.kind === 'member' && s.saving}
+        {:else if s.kind === 'member' && s.saving && !s.due}
+          <!-- No Switch to yearly while a payment is due (home-you U2). -->
           <p class="fy-wel__fine">
             {savingLine(s.saving)}
-            <a class="fy-wel__link" href={accountHref}>{m.for_you_switch_yearly()}</a>
+            <a class="fy-wel__link" href={YEARLY_HREF}>{m.for_you_switch_yearly()}</a>
           </p>
         {:else if s.kind === 'other' && s.offer}
           <div class="fy-wel__acts">

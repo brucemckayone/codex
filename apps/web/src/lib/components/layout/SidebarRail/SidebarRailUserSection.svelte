@@ -19,6 +19,9 @@
 	import DropdownMenuContent from '$lib/components/ui/DropdownMenu/DropdownMenuContent.svelte';
 	import DropdownMenuItem from '$lib/components/ui/DropdownMenu/DropdownMenuItem.svelte';
 	import DropdownMenuSeparator from '$lib/components/ui/DropdownMenu/DropdownMenuSeparator.svelte';
+	import { NavBadge } from '$lib/components/layout/NavBadge';
+	import { dueBadgeLabel } from '$lib/membership/payment-due';
+	import { usePaymentsDue } from '$lib/membership/payments-due.svelte';
 	import * as m from '$paraglide/messages';
 
 	interface Props {
@@ -32,9 +35,19 @@
 		 * beside it. Everyone else keeps the account menu.
 		 */
 		inside?: boolean;
+		/**
+		 * The org someone is inside: a plan of its past due puts the payment
+		 * dot on the face (Codex-4mxee.10.7, home-you U2), with its words for
+		 * a screen reader on You.
+		 */
+		orgId?: string | null;
 	}
 
-	const { user, expanded = false, inside = false }: Props = $props();
+	const { user, expanded = false, inside = false, orgId = null }: Props = $props();
+
+	const payments = usePaymentsDue(() => (inside ? orgId : null));
+	const payBadgeId = $props.id();
+	const dueCount = $derived(payments.due.length);
 
 	const onYou = $derived(page.url.pathname === '/you');
 
@@ -70,13 +83,20 @@
 		class:user-trigger--current={onYou}
 		aria-current={onYou ? 'page' : undefined}
 		aria-label={expanded ? undefined : user.name}
+		aria-describedby={dueCount > 0 ? payBadgeId : undefined}
 	>
-		<Avatar class="user-trigger__avatar">
-			{#if user.image}
-				<AvatarImage src={user.image} alt="" />
-			{/if}
-			<AvatarFallback>{user.name.trim().charAt(0).toUpperCase()}</AvatarFallback>
-		</Avatar>
+		<span class="user-trigger__face">
+			<Avatar class="user-trigger__avatar">
+				{#if user.image}
+					<AvatarImage src={user.image} alt="" />
+				{/if}
+				<AvatarFallback>{user.name.trim().charAt(0).toUpperCase()}</AvatarFallback>
+			</Avatar>
+			<!-- An each of one, never an {#if} child (async mode). -->
+			{#each dueCount > 0 ? [payBadgeId] : [] as id (id)}
+				<NavBadge badge="payment" on="face" {id} label={dueBadgeLabel(dueCount)} />
+			{/each}
+		</span>
 		{#if expanded}
 			<div class="user-trigger__details">
 				<span class="user-trigger__name">{user.name}</span>
@@ -187,6 +207,13 @@
 
 	:global(.user-trigger:hover) {
 		background-color: color-mix(in oklch, var(--color-interactive) 12%, transparent) !important;
+	}
+
+	/* The face's host: the payment dot sits at its corner. */
+	.user-trigger__face {
+		position: relative;
+		display: inline-flex;
+		flex-shrink: 0;
 	}
 
 	:global(.user-trigger__avatar) {

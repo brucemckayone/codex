@@ -26,6 +26,8 @@
   import { loadSavedFromServer, savedCollection } from '$lib/collections/saved';
   import { useLiveQuery } from '$lib/collections';
   import { NavBadge, savedHere } from '$lib/components/layout/NavBadge';
+  import { dueBadgeLabel } from '$lib/membership/payment-due';
+  import { usePaymentsDue } from '$lib/membership/payments-due.svelte';
   import { freshSaved } from '$lib/piece/piece-page';
   import {
     claimDockBanner,
@@ -92,6 +94,15 @@
     inside && savedHere((savedQuery?.data ?? []) as SavedItem[], orgId)
   );
   const savedBadgeId = $props.id();
+
+  /* A FAILED PAYMENT'S DOT (Codex-4mxee.10.7; home-you U2): on the phone the
+     dock has no You (it is in the top bar, FrameTopBar, which carries the
+     dot), and the top bar slides away when the dock shrinks, so the shrunk
+     dock's bubble carries it then. The bubble only opens the dock, so its
+     dot says nothing to a screen reader (You does). Its own badge, found by
+     its meaning: Your library's saved dot is never touched by it. */
+  const payments = usePaymentsDue(() => (inside ? orgId : null));
+  const payBadgeId = `${savedBadgeId}-pay`;
 
   onMount(() => {
     if (!inside || !orgId) return;
@@ -256,6 +267,10 @@
         inert={!compact}
       >
         <BubbleIcon size={24} />
+        <!-- An each of one, never an {#if} child (async mode). -->
+        {#each payments.due.length > 0 ? [payBadgeId] : [] as id (id)}
+          <NavBadge badge="payment" {id} label={dueBadgeLabel(payments.due.length)} quiet />
+        {/each}
       </button>
     </div>
 

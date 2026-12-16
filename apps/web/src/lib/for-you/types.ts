@@ -58,6 +58,12 @@ export type ForYouStanding =
       periodEnd: string | null;
       /** Cancelled: it ends at `periodEnd` and will not renew. */
       ending: boolean;
+      /**
+       * A payment did not go through (`past_due`, still open while Stripe
+       * tries again): "a payment is due", and no Switch to yearly
+       * (Codex-4mxee.10.7, home-you U2).
+       */
+      due: boolean;
       /** Paid by the year already: no saving to offer. */
       yearly: boolean;
       saving: YearSaving | null;

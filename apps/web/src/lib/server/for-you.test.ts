@@ -267,9 +267,26 @@ describe('For you: the welcome’s standing', () => {
         tierName: 'Circle',
         periodEnd: '2027-01-14T00:00:00.000Z',
         ending: false,
+        due: false,
         yearly: false,
         saving: { percent: 20, yearCents: 9600, twelveMonthsCents: 12000 },
       },
+    });
+  });
+
+  it('a member whose payment did not go through: a payment is due (home-you U2)', async () => {
+    api.subscription.getCurrent.mockResolvedValueOnce({
+      status: 'past_due',
+      billingInterval: 'month',
+      currentPeriodEnd: '2027-01-14T00:00:00.000Z',
+      cancelAtPeriodEnd: false,
+      tier: { name: 'Circle', priceMonthly: 1000, priceAnnual: 9600 },
+    } as never);
+    const read = await (await load()).yours.standing;
+
+    expect(read).toMatchObject({
+      ok: true,
+      value: { kind: 'member', tierName: 'Circle', due: true },
     });
   });
 

@@ -159,6 +159,7 @@ function standingOf({
       tierName: current.tier.name,
       periodEnd: current.currentPeriodEnd ?? null,
       ending: !!current.cancelAtPeriodEnd,
+      due: current.status === 'past_due',
       yearly,
       saving: yearly
         ? null
