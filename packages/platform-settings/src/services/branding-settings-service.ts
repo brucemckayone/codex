@@ -29,7 +29,13 @@ import type { BrandingSettingsResponse } from '@codex/shared-types';
 import {
   ALLOWED_LOGO_MIME_TYPES,
   DEFAULT_BRANDING,
+  type FrontPicture,
+  type FrontPoster,
+  type FrontSettings,
+  frontSettingsSchema,
   pricingFaqSchema,
+  readFront,
+  type StoredFront,
   type UpdateBrandingInput,
 } from '@codex/validation';
 import { and, eq } from 'drizzle-orm';
@@ -81,6 +87,34 @@ export interface LogoOrphanRecorder {
 function storedRadius(text: string): number {
   const radius = Number.parseFloat(text);
   return Number.isFinite(radius) ? radius : 0.5;
+}
+
+/**
+ * The org's part of the Front's settings, from the brand save. The route has
+ * already checked it (`frontJsonSchema`); this is the service's own check,
+ * as `pricingFaq` has. Null clears the org's part.
+ */
+function parseOrgFront(json: string | null): FrontSettings {
+  if (json === null) return {};
+  try {
+    return frontSettingsSchema.parse(JSON.parse(json));
+  } catch {
+    throw new ValidationError(
+      'front must be valid JSON matching the Front settings schema'
+    );
+  }
+}
+
+/** The org's new settings, with the uploads the row already holds kept. */
+function withUploads(
+  settings: FrontSettings,
+  stored: StoredFront
+): StoredFront {
+  return {
+    ...settings,
+    ...(stored.picture ? { picture: stored.picture } : {}),
+    ...(stored.poster ? { poster: stored.poster } : {}),
+  };
 }
 
 /**
@@ -179,6 +213,7 @@ export class BrandingSettingsService extends BaseService {
         darkTokenOverrides: schema.brandingSettings.darkTokenOverrides,
         heroLayout: schema.brandingSettings.heroLayout,
         pricingFaq: schema.brandingSettings.pricingFaq,
+        front: schema.brandingSettings.front,
       })
       .from(schema.brandingSettings)
       .where(eq(schema.brandingSettings.organizationId, this.organizationId))
@@ -212,6 +247,7 @@ export class BrandingSettingsService extends BaseService {
     darkTokenOverrides: string | null;
     heroLayout: string | null;
     pricingFaq: string | null;
+    front: string | null;
   }): BrandingSettingsResponse {
     return {
       logoUrl: row.logoUrl,
@@ -229,6 +265,7 @@ export class BrandingSettingsService extends BaseService {
       darkTokenOverrides: row.darkTokenOverrides,
       heroLayout: row.heroLayout ?? 'default',
       pricingFaq: row.pricingFaq,
+      front: row.front,
     };
   }
 
@@ -282,8 +319,20 @@ export class BrandingSettingsService extends BaseService {
     }
 
     // If no updates, just return current state
-    if (Object.keys(updateValues).length === 0) {
+    if (Object.keys(updateValues).length === 0 && input.front === undefined) {
       return this.get();
+    }
+
+    // The Front's settings replace the org's part and keep the uploads the
+    // row already holds: one locked read and the write, in one transaction,
+    // so an upload landing between them is never written over.
+    if (input.front !== undefined) {
+      const settings = parseOrgFront(input.front);
+      const { branding } = await this.writeFront(
+        (stored) => withUploads(settings, stored),
+        updateValues
+      );
+      return branding;
     }
 
     // Upsert branding settings.
@@ -636,6 +685,111 @@ export class BrandingSettingsService extends BaseService {
     });
 
     return this.get();
+  }
+
+  // ── The Front's picture and poster (Codex-4mxee.12.3) ────────────
+
+  /**
+   * Point the Front at a picture its upload has just stored. Returns the
+   * picture it replaced, if any, so the caller can delete that one's files
+   * once this write has landed (never before: until then the row names it).
+   */
+  async setFrontPicture(picture: FrontPicture): Promise<{
+    branding: BrandingSettingsResponse;
+    replaced: FrontPicture | undefined;
+  }> {
+    const { branding, before } = await this.writeFront((stored) => ({
+      ...stored,
+      picture,
+    }));
+    this.obs.info('Front picture set', {
+      organizationId: this.organizationId,
+      key: picture.key,
+    });
+    const replaced =
+      before.picture && before.picture.key !== picture.key
+        ? before.picture
+        : undefined;
+    return { branding, replaced };
+  }
+
+  /**
+   * Take the Front's picture away. Returns it, so the caller can delete its
+   * files after this write.
+   */
+  async clearFrontPicture(): Promise<{
+    branding: BrandingSettingsResponse;
+    replaced: FrontPicture | undefined;
+  }> {
+    const { branding, before } = await this.writeFront(
+      ({ picture: _gone, ...rest }) => rest
+    );
+    return { branding, replaced: before.picture };
+  }
+
+  /**
+   * Note the colours the world's poster was last drawn in. Its files live
+   * under one key per set of colours, so an older poster stays where it is
+   * for any page still naming it.
+   */
+  async setFrontPoster(poster: FrontPoster): Promise<BrandingSettingsResponse> {
+    const { branding } = await this.writeFront((stored) => ({
+      ...stored,
+      poster,
+    }));
+    this.obs.info('Front poster set', {
+      organizationId: this.organizationId,
+      colours: poster.colours,
+    });
+    return branding;
+  }
+
+  /**
+   * The one writer of `front`. Reads the stored value under a row lock,
+   * hands it to `next`, and writes what comes back (with any other brand
+   * fields in `extra`) in the same transaction. An empty value is stored as
+   * null.
+   */
+  private async writeFront(
+    next: (stored: StoredFront) => StoredFront,
+    extra: Record<string, unknown> = {}
+  ): Promise<{ branding: BrandingSettingsResponse; before: StoredFront }> {
+    const result = await (this.db as typeof dbWs).transaction(async (tx) => {
+      await tx
+        .insert(schema.platformSettings)
+        .values({ organizationId: this.organizationId })
+        .onConflictDoNothing();
+      const [current] = await tx
+        .select({ front: schema.brandingSettings.front })
+        .from(schema.brandingSettings)
+        .where(eq(schema.brandingSettings.organizationId, this.organizationId))
+        .limit(1)
+        .for('update');
+      const before = readFront(current?.front);
+      const after = next(before);
+      const front =
+        Object.keys(after).length > 0 ? JSON.stringify(after) : null;
+      const values = { ...extra, front };
+      const [row] = await tx
+        .insert(schema.brandingSettings)
+        .values({
+          ...(values as Partial<typeof schema.brandingSettings.$inferInsert>),
+          organizationId: this.organizationId,
+          primaryColorHex:
+            (extra.primaryColorHex as string | undefined) ??
+            DEFAULT_BRANDING.primaryColorHex,
+        })
+        .onConflictDoUpdate({
+          target: schema.brandingSettings.organizationId,
+          set: { ...values, updatedAt: new Date() },
+        })
+        .returning();
+      return { row, before };
+    });
+    if (!result.row) {
+      throw new SettingsUpsertError('branding', this.organizationId, 'front');
+    }
+    return { branding: this.mapRow(result.row), before: result.before };
   }
 
   // ── Private Helpers ─────────────────────────────────────────────

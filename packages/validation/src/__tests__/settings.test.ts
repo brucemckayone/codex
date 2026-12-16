@@ -540,6 +540,7 @@ describe('response schemas', () => {
         darkTokenOverrides: null,
         heroLayout: 'default',
         pricingFaq: null,
+        front: null,
       };
       expect(brandingSettingsSchema.parse(valid)).toEqual(valid);
     });
@@ -561,6 +562,7 @@ describe('response schemas', () => {
         darkTokenOverrides: null,
         heroLayout: 'default',
         pricingFaq: null,
+        front: null,
       };
       expect(brandingSettingsSchema.parse(valid)).toEqual(valid);
     });
@@ -618,6 +620,7 @@ describe('response schemas', () => {
           darkTokenOverrides: null,
           heroLayout: 'default',
           pricingFaq: null,
+          front: null,
         },
         contact: {
           platformName: 'Test',
@@ -654,6 +657,7 @@ describe('default constants', () => {
       darkTokenOverrides: null,
       heroLayout: 'default',
       pricingFaq: null,
+      front: null,
     });
     expect(brandingSettingsSchema.parse(DEFAULT_BRANDING)).toEqual(
       DEFAULT_BRANDING

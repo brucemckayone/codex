@@ -304,6 +304,7 @@ async function fetchPublicOrgInfo(
     darkModeOverrides: string | null;
     darkTokenOverrides: string | null;
     heroLayout: string;
+    front: string | null;
   };
 
   const brandingDefaults: BrandingInfo = {
@@ -320,6 +321,7 @@ async function fetchPublicOrgInfo(
     darkModeOverrides: null,
     darkTokenOverrides: null,
     heroLayout: 'default',
+    front: null,
   };
 
   let branding: BrandingInfo = brandingDefaults;
@@ -339,6 +341,7 @@ async function fetchPublicOrgInfo(
       darkModeOverrides: b.darkModeOverrides ?? null,
       darkTokenOverrides: b.darkTokenOverrides ?? null,
       heroLayout: b.heroLayout ?? 'default',
+      front: b.front ?? null,
     };
   }
 
@@ -397,8 +400,15 @@ async function fetchPublicOrgInfo(
       darkTokenOverrides: branding.darkTokenOverrides,
     },
     enableSubscriptions,
+    // The Front's settings (Codex-4mxee.12.3): its look, words, blocks and
+    // uploads, as a JSON string every reader takes through `readFront`.
+    front: branding.front,
   };
-  return { info, partial: failed.length > 0 || baseMissing };
+  // The answer says whether a part of it is its fallback (Codex-4mxee.13.1):
+  // the Front's kept copy is made only from a whole answer, so a missing logo
+  // or film is never served to every visitor for the copy's life.
+  const partial = failed.length > 0 || baseMissing;
+  return { info: { ...info, partial }, partial };
 }
 
 /**

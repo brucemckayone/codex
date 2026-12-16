@@ -97,6 +97,13 @@ export const brandingSettings = pgTable(
     // Pricing FAQ (JSON string: PricingFaqItem[])
     pricingFaq: text('pricing_faq'),
 
+    // The Front's settings, the page that sells the org (Codex-4mxee.12.3,
+    // D2 decision 1): one JSON object beside tokenOverrides, with its own
+    // rules (`frontSettingsSchema` in @codex/validation). The org writes its
+    // look, layouts, words, switches and quotes through the brand save; the
+    // picture and poster uploads alone write `picture` and `poster`.
+    front: text('front'),
+
     createdAt: timestamp('created_at', { withTimezone: true })
       .defaultNow()
       .notNull(),
