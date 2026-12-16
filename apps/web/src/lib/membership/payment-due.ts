@@ -17,7 +17,7 @@ import type {
   OrgCoursePlansItem,
   SubscriptionItem,
 } from '$lib/collections/subscription';
-import { formatSentenceDate } from '$lib/utils/format';
+import { formatPrice, formatSentenceDate } from '$lib/utils/format';
 import * as m from '$paraglide/messages';
 import { andList } from './plan';
 
@@ -109,4 +109,47 @@ export function payLine(
       : m.pay_line_one_soon({ plan: one.name }),
     go: m.pay_line_card(),
   };
+}
+
+/** One failed payment, as Your membership's banner names it. */
+export interface Failure {
+  kind: 'membership' | 'course';
+  name: string;
+  cents: number;
+  /** Stripe's next try, from the card read; null until it answers. */
+  retryAt: string | null;
+}
+
+/**
+ * Your membership's one banner for every failed payment (U2): one plan says
+ * its price and Stripe's next try; several are named together.
+ */
+export function bannerOf(fails: readonly Failure[]): string | null {
+  const [one] = fails;
+  if (!one) return null;
+  if (fails.length > 1) {
+    return m.membership_banner_many({
+      count: capital(
+        m.you_numbers().split('|')[fails.length] ?? String(fails.length)
+      ),
+      list: andList(
+        fails.map((fail) =>
+          m.membership_banner_item({
+            plan: fail.name,
+            price: formatPrice(fail.cents),
+          })
+        )
+      ),
+    });
+  }
+  const price = formatPrice(one.cents);
+  const date = one.retryAt ? formatSentenceDate(one.retryAt) : null;
+  if (one.kind === 'membership') {
+    return date
+      ? m.membership_banner_member({ price, date })
+      : m.membership_banner_member_soon({ price });
+  }
+  return date
+    ? m.membership_banner_plan({ price, plan: one.name, date })
+    : m.membership_banner_plan_soon({ price, plan: one.name });
 }

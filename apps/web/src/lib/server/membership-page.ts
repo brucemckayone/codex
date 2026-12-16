@@ -1,0 +1,72 @@
+/**
+ * Your membership, inside the org (Codex-4mxee.10.7; home-you MERGE.md U1/U2):
+ * what the page's load reads. Each read once, none per row:
+ *
+ *   AWAITED, the plan: `GET /subscriptions/current` and the org's plans
+ *     (`GET .../tiers`), both through this request's memoised reads, so the
+ *     org layout's own asks of them are the same read. The page's first line
+ *     and the plan card need them; neither calls Stripe.
+ *   STREAMED, the portals' looks: the Portals page's own read of the org's
+ *     portals (public, KV-cached), for each portal plan's cover, colours and
+ *     size, joined on `courseId`.
+ *
+ * The card, the receipts, what was bought here and the portal plans are read
+ * by the page in the browser after it draws (`$lib/membership/reads`): Stripe
+ * reads that stream into boxes already drawn, and never hold the document.
+ *
+ * A failed plan read keeps its box and says so (never a wrong plan: a member
+ * offered a membership). Nothing is cached: money reads are fresh.
+ */
+import type { JourneyCardView } from '@codex/shared-types';
+import type { ForYouRead } from '$lib/for-you/types';
+import type { MembershipPlanRead } from '$lib/membership/plan';
+import type { createServerApi } from './api';
+import { settle } from './for-you';
+import { PORTALS_PAGE_LIMIT } from './portals-page';
+
+type Api = ReturnType<typeof createServerApi>;
+
+/** What a portal plan takes from its portal's card. */
+export type PortalLook = Pick<
+  JourneyCardView,
+  'courseId' | 'coverImageUrl' | 'world' | 'stageCount' | 'practiceCount'
+>;
+
+export interface MembershipPageData {
+  plan: ForYouRead<MembershipPlanRead>;
+  looks: Promise<ForYouRead<PortalLook[]>>;
+}
+
+async function readPlan(api: Api, orgId: string): Promise<MembershipPlanRead> {
+  const [current, tiers] = await Promise.all([
+    api.subscription.getCurrent(orgId),
+    // The plans only price Change plan and the offer: their failure is none.
+    api.tiers
+      .list(orgId)
+      .catch(() => []),
+  ]);
+  return { current: current ?? null, tiers: tiers ?? [] };
+}
+
+async function readLooks(api: Api, orgId: string): Promise<PortalLook[]> {
+  const portals = await api.access.listPublishedJourneys(orgId, {
+    limit: PORTALS_PAGE_LIMIT,
+  });
+  return (portals ?? []).map((portal) => ({
+    courseId: portal.courseId,
+    coverImageUrl: portal.coverImageUrl,
+    world: portal.world ?? null,
+    stageCount: portal.stageCount,
+    practiceCount: portal.practiceCount,
+  }));
+}
+
+export async function loadMembershipPage(
+  api: Api,
+  orgId: string
+): Promise<MembershipPageData> {
+  return {
+    plan: await settle('membership:plan', orgId, () => readPlan(api, orgId)),
+    looks: settle('membership:looks', orgId, () => readLooks(api, orgId)),
+  };
+}

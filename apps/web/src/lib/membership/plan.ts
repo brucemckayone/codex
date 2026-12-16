@@ -82,7 +82,13 @@ export function planOf(read: MembershipPlanRead): MembershipPlan {
       tierId: current.tier.id,
       tierName: current.tier.name,
       interval,
-      priceCents: current.amountCents,
+      // While a cheaper plan waits for the renewal, the row's `amountCents`
+      // is that next bill and `heldAmountCents` what they pay now; a waiting
+      // change of billing keeps the yearly price in `amountCents`.
+      priceCents:
+        waiting && waiting.kind !== 'billing'
+          ? (current.heldAmountCents ?? current.amountCents)
+          : current.amountCents,
       monthlyCents: current.tier.priceMonthly,
       yearlyCents: current.tier.priceAnnual,
       periodEnd: current.currentPeriodEnd ?? null,

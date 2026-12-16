@@ -3,7 +3,13 @@
  * kit/you2.js): the dot's fact, read from the collections, and the calm line.
  */
 import { describe, expect, it } from 'vitest';
-import { dueBadgeLabel, dueKey, duePlans, payLine } from './payment-due';
+import {
+  bannerOf,
+  dueBadgeLabel,
+  dueKey,
+  duePlans,
+  payLine,
+} from './payment-due';
 
 const membership = (status: 'active' | 'past_due') => ({
   organizationId: 'org-1',
@@ -75,5 +81,41 @@ describe('the words', () => {
 
   it('nothing due: no line', () => {
     expect(payLine([], null, 'foryou')).toBeNull();
+  });
+});
+
+describe('bannerOf: Your membership’s one banner', () => {
+  it('one plan: its price and Stripe’s next try', () => {
+    expect(
+      bannerOf([
+        {
+          kind: 'course',
+          name: 'The Jade Path',
+          cents: 800,
+          retryAt: '2026-12-03T09:00:00Z',
+        },
+      ])
+    ).toBe(
+      'Your payment of £8.00 for The Jade Path did not go through. It stays open while we try again on 3 December. If the card is not changed, that plan ends after the last try.'
+    );
+    expect(
+      bannerOf([
+        { kind: 'membership', name: 'Circle', cents: 499, retryAt: null },
+      ])
+    ).toBe(
+      'Your payment of £4.99 did not go through. Everything stays open while we try again. If the card is not changed, the membership ends after the last try.'
+    );
+  });
+
+  it('several, named together; none, no banner', () => {
+    expect(
+      bannerOf([
+        { kind: 'membership', name: 'Circle', cents: 499, retryAt: null },
+        { kind: 'course', name: 'The Jade Path', cents: 800, retryAt: null },
+      ])
+    ).toBe(
+      'Two payments did not go through: Circle, £4.99 and The Jade Path, £8.00. Everything stays open while we try your card again. If it is not changed, each plan ends after its last try.'
+    );
+    expect(bannerOf([])).toBeNull();
   });
 });

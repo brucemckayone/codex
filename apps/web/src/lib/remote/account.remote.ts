@@ -452,6 +452,28 @@ export const openBillingPortal = command(billingPortalSchema, async (input) => {
 // A purchase's receipt, inside the org (Codex-4mxee.10.7)
 // ─────────────────────────────────────────────────────────────────────────────
 
+/** Most purchases Your membership's receipts read at one org. */
+const ORG_PURCHASES_LIMIT = 50;
+
+/**
+ * What the user bought at one org, newest first, for Your membership's
+ * receipts (Codex-4mxee.10.7): one read per page. A money read: never cached.
+ */
+export const listOrgPurchases = query(
+  z.string().uuid(),
+  async (organizationId) => {
+    const { platform, cookies } = getRequestEvent();
+    const api = createServerApi(platform, cookies);
+    const page = await api.account.getPurchaseHistory(
+      new URLSearchParams({
+        organizationId,
+        limit: String(ORG_PURCHASES_LIMIT),
+      })
+    );
+    return page.items;
+  }
+);
+
 const purchaseReceiptSchema = z.object({
   purchaseId: z.string().uuid(),
   organizationId: z.string().uuid(),
