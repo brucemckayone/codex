@@ -209,7 +209,10 @@
 .mem-more:focus-visible,
 .mem-back a:focus-visible,
 .mem-input:focus-visible,
-.mem-check input:focus-visible {
+.mem-check input:focus-visible,
+/* The picture's control is a label; the visually hidden file input under it
+   is what takes the keyboard, so its focus shows on the label. */
+.mem-edit__pic:has(input[type='file']:focus-visible) label.mem-more {
   outline: var(--border-width-thick) solid var(--color-focus);
   outline-offset: var(--space-0-5);
 }
