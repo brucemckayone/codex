@@ -121,8 +121,11 @@
   untrack(() => {
     if (browser && data.sets) takeSets(data.sets);
   });
+  // Re-taken only when the frame's sets change: the take reads the copy it
+  // writes, so it is untracked (else the effect re-runs on its own write).
   $effect.pre(() => {
-    if (data.sets) takeSets(data.sets);
+    const sets = data.sets;
+    if (sets) untrack(() => takeSets(sets));
   });
   // A piece's page lies over the frame (Codex-4mxee.9.1; prototype H): no
   // phone top bar or dock, no lone Search on the bar. Known by its route, so
