@@ -1,0 +1,42 @@
+/**
+ * What the inside of a portal reads beyond its path (Codex-4mxee.11.1): the
+ * shapes the server's reads answer (`$lib/server/journeys/inside-reads`) and
+ * the page draws. Universal, so the page can name them.
+ */
+
+/** A read's answer: a failed read keeps its box and says so, never a rejection. */
+export type InsideRead<T> = { ok: true; value: T } | { ok: false };
+
+/** One practice's own part, as the inside draws it. */
+export interface InsidePracticePart {
+  contentId: string;
+  /** Signed HLS: a film or recording you may view; null otherwise. */
+  streamingUrl: string | null;
+  waveformUrl: string | null;
+  /** A reading's text, rendered and sanitised on the server. */
+  bodyHtml: string | null;
+  /** A reading's text that did not render: the page says it did not load. */
+  bodyUnavailable: boolean;
+  /** Where you were in it, in seconds. */
+  initialProgressSeconds: number;
+}
+
+/** Another portal you are in, for the home's "Your other portals". */
+export interface OtherPortal {
+  slug: string;
+  title: string;
+  done: number;
+  total: number;
+  status: 'not-started' | 'in-progress' | 'completed';
+}
+
+/** What the page says about the portal beyond its path. */
+export interface InsideAbout {
+  guide: string | null;
+  cover: string | null;
+  /** The world its creator chose (its sales page's look); null is Mist. */
+  world: string | null;
+  /** Its membership opens it (not a purchase): a failed payment is said here. */
+  byMembership: boolean;
+  others: OtherPortal[];
+}

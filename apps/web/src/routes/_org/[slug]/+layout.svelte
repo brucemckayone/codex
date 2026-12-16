@@ -131,15 +131,20 @@
   // phone top bar or dock, no lone Search on the bar. Known by its route, so
   // the server's first paint is covered too. (A peek leaves the frame under
   // its scrim; pulled up, its sheet covers it.)
+  // The inside of a portal is a page of its own over the whole window
+  // (Codex-4mxee.11.1; prototype H round P8), as the sales page below is.
+  const portalInside = $derived(
+    page.route.id === '/_org/[slug]/(space)/journeys/[journeySlug]/dashboard'
+  );
   const covered = $derived(
-    inside && page.route.id === '/_org/[slug]/(space)/content/[contentSlug]'
+    inside && (page.route.id === '/_org/[slug]/(space)/content/[contentSlug]' || portalInside)
   );
   // A portal's sales page covers the whole window (Codex-4mxee.10.2; prototype
   // H `pdesk=window`), over the sidebar and the dock. It is fixed inside the
   // main column, which is its own stacking context (z-index 1, below), so the
   // column is lifted over them while it shows.
   const salesPage = $derived(
-    page.route.id === '/_org/[slug]/(space)/journeys/[journeySlug]'
+    page.route.id === '/_org/[slug]/(space)/journeys/[journeySlug]' || portalInside
   );
   // The one player that carries on between pages (Codex-4mxee.8.1): every
   // page of the org's space plays in it; the studio's previews play their own.
