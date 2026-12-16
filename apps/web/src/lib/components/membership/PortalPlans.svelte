@@ -58,10 +58,12 @@
     orgId: string;
     /** Change card: Stripe's page, then back here (the page's own press). */
     onchangecard: () => void;
+    /** Money moved today (into yearly): the page reads its receipts again. */
+    onpaid: () => void;
     cardOpening: boolean;
   }
 
-  const { plans, looks, cards, member, orgId, onchangecard, cardOpening }: Props = $props();
+  const { plans, looks, cards, member, orgId, onchangecard, onpaid, cardOpening }: Props = $props();
 
   const uid = $props.id();
 
@@ -108,6 +110,7 @@
             due: formatPrice(preview.amountDueCents),
           })
         );
+        onpaid();
         return;
       }
       toast.add({
@@ -267,7 +270,9 @@
                 {m.membership_stay_yearly()}
               </button>
             {:else if acts.kind === 'manage'}
-              {#if acts.change}
+              <!-- Change, or its Close while its panel is open: a "not sold" answer
+                   takes Change away, but the open panel keeps its way out. -->
+              {#if acts.change || isOpen === 'change'}
                 <button
                   type="button"
                   class="mem-btn"

@@ -121,6 +121,17 @@
     purchases = bought;
     takeInvoices(inv);
   }
+  // Money moved (into yearly, paid today): that payment's receipt is new, so
+  // the first page of receipts is read again. The list stays as it was until
+  // the read lands, and stays if it fails (the move itself is done).
+  async function paid() {
+    const read = await settled('invoices', () =>
+      listMembershipInvoices({ organizationId: orgId, limit: RECEIPTS_SHOWN })
+    );
+    if (!read.ok) return;
+    showAll = false;
+    takeInvoices(read);
+  }
   async function retryPlans() {
     coursePlans = null;
     coursePlans = await settled('portal plans', () => listOrgCoursePlans(orgId));
@@ -267,6 +278,7 @@
               {boughtTitles}
               choose={data.choose}
               onplan={(next) => (current = next)}
+              onpaid={paid}
             />
           {:else}
             <section class="mem-part" aria-labelledby="{uid}-offer">
@@ -311,6 +323,7 @@
             member={member !== null}
             {orgId}
             onchangecard={changeCard}
+            onpaid={paid}
             {cardOpening}
           />
         {/if}

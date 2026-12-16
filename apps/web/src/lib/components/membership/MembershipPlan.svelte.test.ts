@@ -93,6 +93,7 @@ async function press(words: RegExp) {
 describe('MembershipPlan', () => {
   let component: ReturnType<typeof mount> | null = null;
   const onplan = vi.fn();
+  const onpaid = vi.fn();
 
   function show(plan: MemberPlan) {
     component = mount(MembershipPlan, {
@@ -106,6 +107,7 @@ describe('MembershipPlan', () => {
         boughtTitles: [],
         choose: null,
         onplan,
+        onpaid,
       },
     });
     flushSync();
@@ -115,6 +117,7 @@ describe('MembershipPlan', () => {
     for (const fn of Object.values(remote)) fn.mockReset();
     for (const fn of Object.values(toasts)) fn.mockReset();
     onplan.mockReset();
+    onpaid.mockReset();
   });
   afterEach(() => {
     if (component) unmount(component);
@@ -152,6 +155,8 @@ describe('MembershipPlan', () => {
       quote: PREVIEW.quote,
     });
     expect(onplan).toHaveBeenCalledWith(moved);
+    // Paid today: the page reads its receipts again.
+    expect(onpaid).toHaveBeenCalledTimes(1);
     // Money moved: the receipt is the record, so no Undo.
     expect(toasts.success).toHaveBeenCalledTimes(1);
     expect(toasts.add).not.toHaveBeenCalled();
@@ -227,6 +232,7 @@ describe('MembershipPlan', () => {
       organizationId: ORG,
     });
     expect(onplan).toHaveBeenCalledWith(ending);
+    expect(onpaid).not.toHaveBeenCalled();
 
     const undo = toasts.add.mock.calls[0]?.[0]?.action;
     expect(undo?.label).toBe('Undo');

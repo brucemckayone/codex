@@ -62,9 +62,11 @@
     /** Arrived from For you's Switch to yearly: the yearly plan, chosen. */
     choose: 'year' | null;
     onplan: (next: CurrentSubscription) => void;
+    /** Money moved today (into yearly): the page reads its receipts again. */
+    onpaid: () => void;
   }
 
-  const { plan, tiers, orgId, orgName, retryAt, boughtTitles, choose, onplan }: Props = $props();
+  const { plan, tiers, orgId, orgName, retryAt, boughtTitles, choose, onplan, onpaid }: Props = $props();
 
   const uid = $props.id();
   const options = $derived(optionsOf(plan, tiers));
@@ -92,6 +94,7 @@
       if (preview.takesEffect === 'now') {
         // Money moved now: no Undo; the receipt is the record.
         toast.success(said);
+        onpaid();
         return;
       }
       toast.add({

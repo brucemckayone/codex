@@ -1,0 +1,227 @@
+/**
+ * Portal plans on Your membership (Codex-4mxee.10.7, home-you U2): the writes
+ * each plan makes, with the subscription remote mocked so nothing reaches
+ * Stripe.
+ *
+ * - Change, Choose yearly: the preview, then Pay sends the preview's own
+ *   `prorationDate`, `quote` and `newRecurringAmountCents` back unchanged,
+ *   and the page reads its receipts again (money moved today).
+ * - A portal that does not sell the other billing: Change goes from it.
+ * - Cancel, then the toast's Undo: the plan is kept.
+ * - Keep on a portal no longer on sale says why it cannot be kept.
+ */
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import type { UserCourseSubscription } from '$lib/types';
+import {
+  flushSync,
+  mount,
+  unmount,
+} from '$tests/utils/component-test-utils.svelte';
+
+const remote = vi.hoisted(() => ({
+  previewCoursePlanBillingChange: vi.fn(),
+  changeCoursePlanBilling: vi.fn(),
+  cancelCourseSubscription: vi.fn(),
+  reactivateCourseSubscription: vi.fn(),
+  keepCoursePlanBilling: vi.fn(),
+}));
+vi.mock('$lib/remote/subscription.remote', () => remote);
+
+const toasts = vi.hoisted(() => ({
+  add: vi.fn(),
+  success: vi.fn(),
+  error: vi.fn(),
+}));
+vi.mock('$lib/components/ui/Toast', () => ({ toast: toasts }));
+vi.mock('$lib/components/ui/PortalWorld/world-colours', () => ({
+  coverLights: vi.fn(() => Promise.resolve([])),
+  rgbCss: vi.fn(() => 'rgb(0 0 0)'),
+}));
+
+import PortalPlans from './PortalPlans.svelte';
+
+const ORG = 'org-1';
+function plan(
+  over: Partial<UserCourseSubscription> = {}
+): UserCourseSubscription {
+  return {
+    id: 'cs-1',
+    status: 'active',
+    billingInterval: 'month',
+    amountCents: 800,
+    currentPeriodEnd: '2026-12-30T18:00:00.000Z',
+    cancelAtPeriodEnd: false,
+    disputedAt: null,
+    waitingBilling: null,
+    canReactivate: false,
+    course: {
+      id: 'course-1',
+      title: 'The Jade Path',
+      slug: 'the-jade-path',
+      offSale: false,
+    },
+    organization: { id: ORG, name: 'MARROW', slug: 'marrow', logoUrl: null },
+    ...over,
+  } as UserCourseSubscription;
+}
+const PREVIEW = {
+  amountDueCents: 7227,
+  prorationLineItems: [],
+  newRecurringAmountCents: 8000,
+  newRecurringInterval: 'year' as const,
+  prorationDate: 1797379200,
+  takesEffect: 'now' as const,
+  nextBillAt: '2027-12-16T18:00:00.000Z',
+  quote: 'quote_plan',
+};
+
+const settle = async () => {
+  for (let i = 0; i < 4; i++) {
+    await Promise.resolve();
+    flushSync();
+  }
+};
+const button = (words: RegExp) =>
+  [...document.body.querySelectorAll('button')].find((b) =>
+    words.test((b.textContent ?? '').trim())
+  ) ?? null;
+async function press(words: RegExp) {
+  const b = button(words);
+  expect(b, `a button saying ${words}`).not.toBeNull();
+  b?.click();
+  await settle();
+}
+
+describe('PortalPlans', () => {
+  let component: ReturnType<typeof mount> | null = null;
+  const onpaid = vi.fn();
+
+  function show(plans: UserCourseSubscription[]) {
+    component = mount(PortalPlans, {
+      target: document.body,
+      props: {
+        plans,
+        looks: [],
+        cards: null,
+        member: true,
+        orgId: ORG,
+        onchangecard: vi.fn(),
+        onpaid,
+        cardOpening: false,
+      },
+    });
+    flushSync();
+  }
+
+  beforeEach(() => {
+    for (const fn of Object.values(remote)) fn.mockReset();
+    for (const fn of Object.values(toasts)) fn.mockReset();
+    onpaid.mockReset();
+  });
+  afterEach(() => {
+    if (component) unmount(component);
+    component = null;
+    document.body.innerHTML = '';
+  });
+
+  test('Change, Choose yearly, Pay: the preview is sent back unchanged, and the receipts are read again', async () => {
+    remote.previewCoursePlanBillingChange.mockResolvedValue({
+      success: true,
+      data: PREVIEW,
+    });
+    const yearly = plan({ billingInterval: 'year', amountCents: 8000 });
+    remote.changeCoursePlanBilling.mockResolvedValue({
+      success: true,
+      data: yearly,
+    });
+    show([plan()]);
+
+    await press(/^Change$/);
+    await press(/^Choose$/);
+    expect(remote.previewCoursePlanBillingChange).toHaveBeenCalledWith({
+      courseSubscriptionId: 'cs-1',
+      organizationId: ORG,
+      billingInterval: 'year',
+    });
+
+    await press(/^Pay £72\.27 and move to yearly$/);
+    expect(remote.changeCoursePlanBilling).toHaveBeenCalledTimes(1);
+    expect(remote.changeCoursePlanBilling).toHaveBeenCalledWith({
+      courseSubscriptionId: 'cs-1',
+      organizationId: ORG,
+      billingInterval: 'year',
+      prorationDate: PREVIEW.prorationDate,
+      newRecurringAmountCents: PREVIEW.newRecurringAmountCents,
+      quote: PREVIEW.quote,
+    });
+    expect(toasts.success).toHaveBeenCalledTimes(1);
+    expect(onpaid).toHaveBeenCalledTimes(1);
+    expect(document.body.textContent).toContain('£80.00 a year');
+  });
+
+  test('a portal that does not sell the other billing loses Change', async () => {
+    remote.previewCoursePlanBillingChange.mockResolvedValue({
+      success: false,
+      code: 'COURSE_PLAN_BILLING_NOT_SOLD',
+      status: 409,
+    });
+    show([plan()]);
+
+    await press(/^Change$/);
+    await press(/^Choose$/);
+    expect(document.body.textContent).toContain(
+      'This portal is not offered monthly and yearly just now.'
+    );
+    expect(remote.changeCoursePlanBilling).not.toHaveBeenCalled();
+
+    await press(/^Close$/);
+    expect(button(/^Change$/)).toBeNull();
+    expect(button(/^Cancel$/)).not.toBeNull();
+  });
+
+  test('Cancel, then Undo keeps the plan', async () => {
+    const ending = plan({ cancelAtPeriodEnd: true, canReactivate: true });
+    remote.cancelCourseSubscription.mockResolvedValue({
+      success: true,
+      data: ending,
+    });
+    remote.reactivateCourseSubscription.mockResolvedValue({
+      success: true,
+      data: plan(),
+    });
+    show([plan()]);
+
+    await press(/^Cancel$/);
+    expect(document.body.textContent).toContain(
+      'If you cancel The Jade Path now:'
+    );
+    await press(/^Cancel on /);
+    expect(remote.cancelCourseSubscription).toHaveBeenCalledWith({
+      courseSubscriptionId: 'cs-1',
+    });
+    expect(button(/^Keep The Jade Path$/)).not.toBeNull();
+
+    const undo = toasts.add.mock.calls[0]?.[0]?.action;
+    expect(undo?.label).toBe('Undo');
+    undo?.onPress();
+    await settle();
+    expect(remote.reactivateCourseSubscription).toHaveBeenCalledWith({
+      courseSubscriptionId: 'cs-1',
+    });
+    expect(button(/^Change$/)).not.toBeNull();
+  });
+
+  test('Keep on a portal no longer on sale says why it cannot be kept', async () => {
+    remote.reactivateCourseSubscription.mockResolvedValue({
+      success: false,
+      detailsCode: 'COURSE_NOT_ON_SALE',
+      status: 409,
+    });
+    show([plan({ cancelAtPeriodEnd: true, canReactivate: true })]);
+
+    await press(/^Keep The Jade Path$/);
+    expect(toasts.error).toHaveBeenCalledWith(
+      'This portal is no longer offered, so it cannot be kept.'
+    );
+  });
+});
