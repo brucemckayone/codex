@@ -967,6 +967,13 @@
       "when": 1797262489315,
       "tag": "0137_org_visits_history_cleared",
       "breakpoints": true
+    },
+    {
+      "idx": 138,
+      "version": "7",
+      "when": 1797437128165,
+      "tag": "0138_course_subscription_pending_billing",
+      "breakpoints": true
     }
   ]
 }

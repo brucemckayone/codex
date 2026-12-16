@@ -85,6 +85,7 @@ function documentary(
     currentPeriodEnd: PERIOD_END,
     cancelAtPeriodEnd: false,
     disputedAt: null,
+    waitingBilling: null,
     canReactivate: false,
     course: {
       id: 'course-doc',

@@ -92,14 +92,18 @@ export {
   type MyStripeBalanceCause,
   type MyStripeBalanceTowards,
 } from './services/connect-account-service';
+// Your membership inside an org (Codex-4mxee.10.7): its Stripe reads, and a
+// course plan's change of billing
+export { CoursePlanBillingService } from './services/course-plan-billing-service';
+// Account › Subscriptions' course cards (Codex-2hxff.52)
+export type { UserCourseSubscription } from './services/course-subscription-cards';
 export {
   COURSE_SUBSCRIPTION_METADATA_TYPE,
   type CourseSubscriptionCheckoutVerifyResult,
   CourseSubscriptionService,
   type CourseSubscriptionWebhookResult,
-  // Account › Subscriptions' course cards (Codex-2hxff.52)
-  type UserCourseSubscription,
 } from './services/course-subscription-service';
+export { MembershipBillingService } from './services/membership-billing-service';
 export {
   applyDuePendingPriceChange,
   // price.updated skips the platform's own Price updates (no false alert).
@@ -108,6 +112,12 @@ export {
   PENDING_PRICE_ID_KEY,
   PRICE_NOTICE_TIMEOUT_MS,
 } from './services/pending-price-change';
+// Change card reaches every plan (Codex-4mxee.10.7)
+export {
+  type CardFollowPlan,
+  type CardFollowResult,
+  followCustomerDefault,
+} from './services/plan-card-follow';
 // The hourly step that tells and moves people after a price change
 // (Codex-2hxff.86)
 export {

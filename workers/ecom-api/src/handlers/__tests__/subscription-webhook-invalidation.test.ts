@@ -127,7 +127,11 @@ vi.mock('@codex/worker-utils', async (importOriginal) => {
 
 import { createPerRequestDbClient } from '@codex/database';
 import { PurchaseService } from '@codex/purchase';
-import { invalidateForUser, SubscriptionService } from '@codex/subscription';
+import {
+  CourseSubscriptionService,
+  invalidateForUser,
+  SubscriptionService,
+} from '@codex/subscription';
 import { handlePaymentWebhook } from '../payment-webhook';
 import { handleSubscriptionWebhook } from '../subscription-webhook';
 
@@ -561,5 +565,98 @@ describe('handlePaymentWebhook — cache invalidation on charge.refunded', () =>
     ).resolves.not.toThrow();
 
     expect(invalidateForUser).not.toHaveBeenCalled();
+  });
+});
+
+// ─── Course subscription events: the per-org subscription key ──────────────
+//
+// Codex-4mxee.10.7: the web's subscription collection holds an org's
+// course-plan statuses for the payment dot and refreshes on
+// COLLECTION_USER_SUBSCRIPTION(user, org), so a course event bumps that key
+// as a membership event does, not only the library.
+
+describe('handleSubscriptionWebhook — course subscription events', () => {
+  const courseEvent = () =>
+    ({
+      id: 'evt_course_updated',
+      type: STRIPE_EVENTS.SUBSCRIPTION_UPDATED,
+      data: {
+        object: {
+          id: 'sub_course_1',
+          metadata: { type: 'course_subscription' },
+          items: { data: [] },
+        },
+      },
+    }) as unknown as Stripe.Event;
+
+  function courseHandlerResolving(result: unknown) {
+    (
+      CourseSubscriptionService as unknown as ReturnType<typeof vi.fn>
+    ).mockImplementationOnce(() => ({
+      handleCourseSubscriptionUpdated: vi.fn().mockResolvedValue(result),
+    }));
+  }
+
+  /** Every KV key the handler wrote, once its background work settled. */
+  async function writtenKeys(bundle: ContextBundle): Promise<string[]> {
+    await Promise.allSettled(
+      bundle.waitUntil.mock.calls.map(([promise]) => promise)
+    );
+    return bundle.kv.put.mock.calls.map(([key]) => String(key));
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    (createPerRequestDbClient as ReturnType<typeof vi.fn>).mockReturnValue({
+      db: { mock: 'database' },
+      cleanup: vi.fn(),
+    });
+  });
+
+  it("bumps the buyer's subscription key at the course's org, beside the library", async () => {
+    courseHandlerResolving({ userId: 'user_c1', organizationId: 'org_c1' });
+    const bundle = buildContext();
+
+    await handleSubscriptionWebhook(
+      courseEvent(),
+      {} as Stripe,
+      bundle.context
+    );
+
+    const keys = await writtenKeys(bundle);
+    expect(
+      keys.some((key) => key.includes('user:user_c1:subscription:org_c1'))
+    ).toBe(true);
+    expect(keys.some((key) => key.includes('user:user_c1:library'))).toBe(true);
+    // Still not the membership's helper: that one is the service's own.
+    expect(invalidateForUser).not.toHaveBeenCalled();
+  });
+
+  it('a result with no org bumps the library only', async () => {
+    courseHandlerResolving({ userId: 'user_c2', organizationId: '' });
+    const bundle = buildContext();
+
+    await handleSubscriptionWebhook(
+      courseEvent(),
+      {} as Stripe,
+      bundle.context
+    );
+
+    const keys = await writtenKeys(bundle);
+    expect(keys.some((key) => key.includes(':subscription:'))).toBe(false);
+    expect(keys.some((key) => key.includes('user:user_c2:library'))).toBe(true);
+  });
+
+  it('nothing changed (no result): no bump at all', async () => {
+    courseHandlerResolving(undefined);
+    const bundle = buildContext();
+
+    await handleSubscriptionWebhook(
+      courseEvent(),
+      {} as Stripe,
+      bundle.context
+    );
+
+    expect(await writtenKeys(bundle)).toEqual([]);
   });
 });

@@ -71,7 +71,9 @@ import { StripeNotConfiguredError } from '@codex/service-errors';
 import type { Bindings } from '@codex/shared-types';
 import {
   ConnectAccountService,
+  CoursePlanBillingService,
   CourseSubscriptionService,
+  MembershipBillingService,
   PRICE_NOTICE_TIMEOUT_MS,
   SubscriptionService,
   TierService,
@@ -457,6 +459,8 @@ export async function createServiceRegistry(
   let _tier: TierService | undefined;
   let _connectAccount: ConnectAccountService | undefined;
   let _courseSubscription: CourseSubscriptionService | undefined;
+  let _membershipBilling: MembershipBillingService | undefined;
+  let _coursePlanBilling: CoursePlanBillingService | undefined;
   let _courseAccess: CourseAccessService | undefined;
   let _planAccess: PlanAccessService | undefined;
   let _courseJourney: CourseJourneyService | undefined;
@@ -1243,6 +1247,29 @@ export async function createServiceRegistry(
         );
       }
       return _courseSubscription;
+    },
+
+    get membershipBilling() {
+      if (!_membershipBilling) {
+        // Stripe reads only (Codex-4mxee.10.7): no cache, no mailer. The
+        // Stripe client is deferred, as for `courseSubscription`.
+        _membershipBilling = new MembershipBillingService(
+          { db: getSharedDb(), environment: getEnvironment() },
+          getLazyStripeClient()
+        );
+      }
+      return _membershipBilling;
+    },
+
+    get coursePlanBilling() {
+      if (!_coursePlanBilling) {
+        // Its writes' cache bumps ride the course webhook, as Cancel's do.
+        _coursePlanBilling = new CoursePlanBillingService(
+          { db: getSharedDb(), environment: getEnvironment() },
+          getLazyStripeClient()
+        );
+      }
+      return _coursePlanBilling;
     },
 
     get courseAccess() {

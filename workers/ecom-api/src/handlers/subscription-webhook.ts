@@ -29,7 +29,7 @@
  */
 
 import { AccessRevocation, type RevocationReason } from '@codex/access';
-import { invalidateUserLibrary, VersionedCache } from '@codex/cache';
+import { VersionedCache } from '@codex/cache';
 import { STRIPE_EVENTS } from '@codex/constants';
 import { ServiceError } from '@codex/service-errors';
 import type {
@@ -49,6 +49,7 @@ import { createWebhookServices, sendEmailToWorker } from '@codex/worker-utils';
 import type { Context } from 'hono';
 import type Stripe from 'stripe';
 import type { StripeWebhookEnv } from '../types';
+import { bumpCourseBuyerCaches } from '../utils/course-buyer-invalidation';
 import {
   isTransientError,
   rethrowIfTransient,
@@ -314,19 +315,14 @@ export async function handleSubscriptionWebhook(
     const courseSubService = services.courseSubscription;
 
     /**
-     * Bump a course-sub buyer's library version (their entitlement + enrollment
-     * just changed). Fire-and-forget, mirrors the content checkout handler.
+     * Bump a course-sub buyer's library and their subscription at the
+     * course's org (course-buyer-invalidation.ts). Fire-and-forget.
      */
     const invalidateCourseBuyer = (
       result: CourseSubscriptionWebhookResult | undefined
     ): void => {
-      if (!result?.userId) return;
-      invalidateUserLibrary({
-        kv: c.env.CACHE_KV,
-        waitUntil,
-        userId: result.userId,
-        logger: obs,
-      });
+      const kv = c.env.CACHE_KV;
+      bumpCourseBuyerCaches({ kv, cache, waitUntil, result, obs });
     };
 
     /**

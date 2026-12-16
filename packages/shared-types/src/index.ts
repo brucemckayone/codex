@@ -122,6 +122,16 @@ export type {
 } from './media-usage';
 // Organization and Member types
 export type { OrgMemberContext, OrgMemberRole } from './member-types';
+// Your membership inside the org: the billing reads (Codex-4mxee.10.7)
+export type {
+  CoursePlanBillingPreview,
+  PlanCard,
+  PlanInvoice,
+  PlanInvoicePage,
+  PlanPaymentMethod,
+  PurchaseReceipt,
+  WaitingPlanBilling,
+} from './membership-billing';
 
 // Studio UI filter primitives (lookback windows, etc.)
 export type { DateRange } from './studio-filters';

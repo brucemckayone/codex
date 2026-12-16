@@ -48,7 +48,7 @@ import {
   stripeEnvMetadata,
   subscriptionStatusGrantsAccess,
 } from '@codex/constants';
-import { type DatabaseClient, toIso, withPagination } from '@codex/database';
+import { type DatabaseClient, withPagination } from '@codex/database';
 import {
   type CourseSubscription,
   courseSubscriptionPlans,
@@ -121,6 +121,20 @@ import {
   ForbiddenError,
   SubscriptionCheckoutError,
 } from '../errors';
+import { cancelCourseSubscriptionAtPeriodEnd } from './course-billing-wait';
+import {
+  courseOwnedBy,
+  courseSubscriptionNotFound,
+  courseToggleKey,
+  definedFilter,
+  formatPounds,
+  LISTED_COURSE_SUBSCRIPTION_STATUSES,
+  mirroredBilling,
+  NO_WAITING_BILLING,
+  toUserCourseSubscription,
+  USER_COURSE_SUBSCRIPTION_COLUMNS,
+  type UserCourseSubscription,
+} from './course-subscription-cards';
 import {
   type CreateKeySubject,
   createKeyRefusal,
@@ -194,132 +208,6 @@ export interface CourseSubscriptionWebhookResult {
   userId: string;
   organizationId: string;
   email?: WebhookEmailPayload;
-}
-
-/** The course subscription statuses Account › Subscriptions lists. */
-const LISTED_COURSE_SUBSCRIPTION_STATUSES = [
-  SUBSCRIPTION_STATUS.ACTIVE,
-  SUBSCRIPTION_STATUS.PAST_DUE,
-  SUBSCRIPTION_STATUS.CANCELLING,
-  SUBSCRIPTION_STATUS.PAUSED,
-];
-
-/**
- * A course subscription as its subscriber reads it on Account ›
- * Subscriptions (Codex-2hxff.52, C1; data design §6.3). Dates are ISO.
- */
-export interface UserCourseSubscription {
-  id: string;
-  status: string;
-  billingInterval: 'month' | 'year';
-  /** What it bills each period; null until a webhook or the backfill wrote it. */
-  amountCents: number | null;
-  currentPeriodEnd: string;
-  cancelAtPeriodEnd: boolean;
-  disputedAt: string | null;
-  /**
-   * Set to cancel, and the course is still offered: Reactivate is offered. A
-   * plan that only stopped taking new subscribers may be reactivated (Q6).
-   */
-  canReactivate: boolean;
-  course: {
-    id: string;
-    title: string;
-    slug: string;
-    /** No longer offered: off sale (Codex-2hxff.64) or deleted. */
-    offSale: boolean;
-  };
-  organization: {
-    id: string;
-    name: string;
-    slug: string;
-    logoUrl: string | null;
-  } | null;
-}
-
-/** Pence as the emails print them (GBP). */
-function formatPounds(pence: number): string {
-  return `£${(pence / 100).toFixed(2)}`;
-}
-
-/** A filter built from defined parts, narrowed rather than asserted. */
-function definedFilter(filter: SQL | undefined): SQL {
-  if (!filter) {
-    throw new InternalServiceError(
-      'A course subscription filter could not be built'
-    );
-  }
-  return filter;
-}
-
-/** Not the caller's, or not one the list shows: the same answer either way. */
-function courseSubscriptionNotFound(courseSubscriptionId: string) {
-  return new NotFoundError('Course subscription not found', {
-    code: 'COURSE_SUBSCRIPTION_NOT_FOUND',
-    courseSubscriptionId,
-  });
-}
-
-/**
- * The Stripe key of a cancel or a reactivate. Per period and per row
- * version: cancel, reactivate, then cancel again inside Stripe's 24 hours
- * makes a new write instead of replaying the first and doing nothing (the
- * bug a per-subscription resume key had, SUB-13).
- */
-function courseToggleKey(
-  action: 'course-cancel' | 'course-reactivate',
-  row: { id: string; currentPeriodEnd: Date; updatedAt: Date }
-): string {
-  return `${action}:${row.id}:${Math.floor(row.currentPeriodEnd.getTime() / 1000)}:${row.updatedAt.getTime()}`;
-}
-
-function toUserCourseSubscription(row: {
-  id: string;
-  status: string;
-  billingInterval: string;
-  amountCents: number | null;
-  currentPeriodEnd: Date;
-  cancelAtPeriodEnd: boolean;
-  disputedAt: Date | null;
-  courseId: string;
-  courseTitle: string;
-  courseSlug: string;
-  courseOffSaleAt: Date | null;
-  courseDeletedAt: Date | null;
-  orgId: string | null;
-  orgName: string | null;
-  orgSlug: string | null;
-  orgLogoUrl: string | null;
-}): UserCourseSubscription {
-  const offSale = row.courseOffSaleAt !== null || row.courseDeletedAt !== null;
-  return {
-    id: row.id,
-    status: row.status,
-    billingInterval:
-      row.billingInterval === BILLING_INTERVAL.YEAR
-        ? BILLING_INTERVAL.YEAR
-        : BILLING_INTERVAL.MONTH,
-    amountCents: row.amountCents,
-    currentPeriodEnd: row.currentPeriodEnd.toISOString(),
-    cancelAtPeriodEnd: row.cancelAtPeriodEnd,
-    disputedAt: toIso(row.disputedAt),
-    canReactivate: row.cancelAtPeriodEnd && !offSale,
-    course: {
-      id: row.courseId,
-      title: row.courseTitle,
-      slug: row.courseSlug,
-      offSale,
-    },
-    organization:
-      row.orgId && row.orgName && row.orgSlug
-        ? {
-            id: row.orgId,
-            name: row.orgName,
-            slug: row.orgSlug,
-            logoUrl: row.orgLogoUrl,
-          }
-        : null,
-  };
 }
 
 /**
@@ -1213,10 +1101,10 @@ export class CourseSubscriptionService extends BaseService {
         const batch = rows.slice(i, i + batchSize);
         const results = await Promise.allSettled(
           batch.map((row) =>
-            this.stripe.subscriptions.update(
+            cancelCourseSubscriptionAtPeriodEnd(
+              this.stripe,
               row.stripeSubscriptionId,
-              { cancel_at_period_end: true },
-              { idempotencyKey: `course_off_sale_cancel_${row.id}` }
+              `course_off_sale_cancel_${row.id}`
             )
           )
         );
@@ -1239,6 +1127,7 @@ export class CourseSubscriptionService extends BaseService {
             .update(courseSubscriptions)
             .set({
               cancelAtPeriodEnd: true,
+              ...NO_WAITING_BILLING, // the helper called off a waiting move
               // `active` + cancel-at-period-end is `cancelling`; a past-due
               // or paused row keeps its status (resolveStatus, the webhook).
               ...(row.status === 'active' ? { status: 'cancelling' } : {}),
@@ -1314,16 +1203,17 @@ export class CourseSubscriptionService extends BaseService {
 
   /**
    * The caller's live course subscriptions, newest first: active, past due,
-   * cancelling or paused, not ended and not a duplicate (data design §6.3).
+   * cancelling or paused, not ended and not a duplicate (data design §6.3);
+   * with `organizationId`, one org's (Codex-4mxee.10.7, `courseOwnedBy`).
    */
   async listForUser(
     userId: string,
-    pagination: { page: number; limit: number }
+    query: { page: number; limit: number; organizationId?: string }
   ): Promise<PaginatedListResponse<UserCourseSubscription>> {
     try {
-      const { page, limit } = pagination;
+      const { page, limit, organizationId } = query;
       const { offset } = withPagination({ page, limit });
-      const where = this.userListedWhere(userId);
+      const where = this.userListedWhere(userId, organizationId);
       const [rows, totals] = await Promise.all([
         this.userCourseSubscriptionRows(where)
           .orderBy(
@@ -1366,15 +1256,16 @@ export class CourseSubscriptionService extends BaseService {
     try {
       const row = await this.ownedListedRow(userId, courseSubscriptionId);
       if (!row.cancelAtPeriodEnd) {
-        await this.stripe.subscriptions.update(
+        await cancelCourseSubscriptionAtPeriodEnd(
+          this.stripe,
           row.stripeSubscriptionId,
-          { cancel_at_period_end: true },
-          { idempotencyKey: courseToggleKey('course-cancel', row) }
+          courseToggleKey('course-cancel', row)
         );
         await this.db
           .update(courseSubscriptions)
           .set({
             cancelAtPeriodEnd: true,
+            ...NO_WAITING_BILLING, // the helper called off a waiting move
             ...(row.status === SUBSCRIPTION_STATUS.ACTIVE && {
               status: SUBSCRIPTION_STATUS.CANCELLING,
             }),
@@ -1449,7 +1340,7 @@ export class CourseSubscriptionService extends BaseService {
   }
 
   /** The rows Account › Subscriptions lists for `userId`. */
-  private userListedWhere(userId: string): SQL {
+  private userListedWhere(userId: string, organizationId?: string): SQL {
     return definedFilter(
       and(
         eq(courseSubscriptions.userId, userId),
@@ -1458,7 +1349,8 @@ export class CourseSubscriptionService extends BaseService {
           LISTED_COURSE_SUBSCRIPTION_STATUSES
         ),
         isNull(courseSubscriptions.endedAt),
-        isNull(courseSubscriptions.duplicateOfCourseSubscriptionId)
+        isNull(courseSubscriptions.duplicateOfCourseSubscriptionId),
+        ...(organizationId ? [courseOwnedBy(organizationId)] : [])
       )
     );
   }
@@ -1466,24 +1358,7 @@ export class CourseSubscriptionService extends BaseService {
   /** The list's select, with the course and its organisation. */
   private userCourseSubscriptionRows(where: SQL) {
     return this.db
-      .select({
-        id: courseSubscriptions.id,
-        status: courseSubscriptions.status,
-        billingInterval: courseSubscriptions.billingInterval,
-        amountCents: courseSubscriptions.amountCents,
-        currentPeriodEnd: courseSubscriptions.currentPeriodEnd,
-        cancelAtPeriodEnd: courseSubscriptions.cancelAtPeriodEnd,
-        disputedAt: courseSubscriptions.disputedAt,
-        courseId: courses.id,
-        courseTitle: courses.title,
-        courseSlug: courses.slug,
-        courseOffSaleAt: courses.offSaleAt,
-        courseDeletedAt: courses.deletedAt,
-        orgId: organizations.id,
-        orgName: organizations.name,
-        orgSlug: organizations.slug,
-        orgLogoUrl: organizations.logoUrl,
-      })
+      .select(USER_COURSE_SUBSCRIPTION_COLUMNS)
       .from(courseSubscriptions)
       .innerJoin(courses, eq(courses.id, courseSubscriptions.courseId))
       .leftJoin(organizations, eq(organizations.id, courses.organizationId))
@@ -2704,7 +2579,7 @@ export class CourseSubscriptionService extends BaseService {
     const currentPeriodEnd = item?.current_period_end
       ? new Date(item.current_period_end * 1000)
       : row.currentPeriodEnd;
-    const amountCents = item?.price?.unit_amount ?? null;
+    const billed = mirroredBilling(item, current.metadata);
     // Under the lock, and only while the row has not ended, as for invoices.
     const supersededBy = await this.withCourseLock(row, async (tx) => {
       const newer = subscriptionStatusGrantsAccess(status)
@@ -2717,8 +2592,7 @@ export class CourseSubscriptionService extends BaseService {
           status,
           cancelAtPeriodEnd: current.cancel_at_period_end ?? false,
           currentPeriodEnd,
-          // What it bills each period, for the account card (.52).
-          ...(amountCents !== null && { amountCents }),
+          ...billed, // what it bills and how often (.52, Codex-4mxee.10.7)
           updatedAt: new Date(),
         })
         .where(

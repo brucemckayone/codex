@@ -386,8 +386,84 @@ export const courseSubscriptionParamsSchema = z.object({
   courseSubscriptionId: uuidSchema,
 });
 
-/** `GET /subscriptions/courses/mine`: the caller's own course subscriptions. */
-export const listMyCourseSubscriptionsQuerySchema = paginationSchema;
+/**
+ * `GET /subscriptions/courses/mine`: the caller's own course subscriptions.
+ * With `organizationId`, only that organisation's (Your membership inside
+ * the org, Codex-4mxee.10.7); without it, every org's (Account ›
+ * Subscriptions).
+ */
+export const listMyCourseSubscriptionsQuerySchema = paginationSchema.extend({
+  organizationId: uuidSchema.optional(),
+});
+
+/**
+ * `POST /subscriptions/courses/:courseSubscriptionId/preview-billing-change`
+ * (Codex-4mxee.10.7): what moving a course plan to the other billing would
+ * cost, by the membership's rule. The org is the one the page is inside; the
+ * course plan must be the caller's AND that org's.
+ */
+export const previewCoursePlanBillingSchema = z.object({
+  organizationId: uuidSchema,
+  billingInterval: billingIntervalEnum,
+});
+
+/**
+ * `POST /subscriptions/courses/:courseSubscriptionId/change-billing`: the
+ * change, with its preview's figures, as `changeTierSchema` carries them.
+ * Unlike the membership's, `prorationDate` and `newRecurringAmountCents` are
+ * required: a course plan's change is new, with no older caller to keep, and
+ * refusing a stale price needs both. `quote` is required by the service for a
+ * move into yearly billing, which cannot be pinned to `prorationDate`.
+ */
+export const changeCoursePlanBillingSchema =
+  previewCoursePlanBillingSchema.extend({
+    prorationDate: z.number().int().positive(),
+    quote: tierChangeQuoteSchema.optional(),
+    newRecurringAmountCents: z.number().int().nonnegative(),
+  });
+
+/**
+ * `POST /subscriptions/courses/:courseSubscriptionId/keep-current-billing`:
+ * call off a move to monthly that waits for the year's end.
+ */
+export const keepCoursePlanBillingSchema = z.object({
+  organizationId: uuidSchema,
+});
+
+/**
+ * `GET /subscriptions/payment-method`: the card each of the caller's plans
+ * at one organisation pays with (Codex-4mxee.10.7).
+ */
+export const planPaymentMethodsQuerySchema = z.object({
+  organizationId: uuidSchema,
+});
+
+/** Most receipts one page of `GET /subscriptions/invoices` returns. */
+export const PLAN_INVOICES_LIMIT_MAX = 50;
+
+/**
+ * `GET /subscriptions/invoices`: the invoices of the caller's plans at one
+ * organisation, newest first (Codex-4mxee.10.7). `cursor` is the previous
+ * page's `nextCursor` (the last invoice's Stripe time and id): Stripe lists
+ * invoices by cursor and cannot count them, so this list has no page numbers.
+ */
+export const listPlanInvoicesQuerySchema = z.object({
+  organizationId: uuidSchema,
+  limit: z.coerce
+    .number()
+    .int({ message: 'Must be a whole number' })
+    .positive({ message: 'Must be greater than 0' })
+    .max(PLAN_INVOICES_LIMIT_MAX, {
+      message: `Must be ${PLAN_INVOICES_LIMIT_MAX} or less`,
+    })
+    .default(6),
+  cursor: z
+    .string()
+    .regex(/^\d{1,12}_in_[A-Za-z0-9]{1,128}$/, {
+      message: 'Not a page of receipts',
+    })
+    .optional(),
+});
 
 // ============================================================================
 // Query Schemas
@@ -575,6 +651,15 @@ export type ResumeSubscriptionInput = z.infer<typeof resumeSubscriptionSchema>;
 export type KeepCurrentPlanInput = z.infer<typeof keepCurrentPlanSchema>;
 export type CourseSubscriptionParams = z.infer<
   typeof courseSubscriptionParamsSchema
+>;
+export type ChangeCoursePlanBillingInput = z.infer<
+  typeof changeCoursePlanBillingSchema
+>;
+export type PlanPaymentMethodsQueryInput = z.infer<
+  typeof planPaymentMethodsQuerySchema
+>;
+export type ListPlanInvoicesQueryInput = z.infer<
+  typeof listPlanInvoicesQuerySchema
 >;
 export type ListMyCourseSubscriptionsQueryInput = z.infer<
   typeof listMyCourseSubscriptionsQuerySchema

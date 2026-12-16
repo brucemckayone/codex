@@ -133,6 +133,11 @@ export const USER_SCOPED_LOCAL_KEYS = [
   /** `collections/subscription.ts` — THIS user's per-org subscription state. */
   'codex-subscription',
   /**
+   * `collections/subscription.ts` — THIS user's course plans per org, for the
+   * payment dot (Codex-4mxee.10.7).
+   */
+  'codex-org-course-plans',
+  /**
    * `collections/dismissals.ts` — THIS user's dismissed CTAs and banners
    * (`subscribe-cta:{orgId}`, `creator-onboarding-checklist`). Was missing
    * from the pre-fix key list, so a new user inherited the previous user's
