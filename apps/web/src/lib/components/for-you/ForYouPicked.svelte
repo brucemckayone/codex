@@ -19,13 +19,19 @@
   import { page } from '$app/state';
   import Carousel from '$lib/components/carousel/Carousel.svelte';
   import {
+    hasPlayerHost,
+    type PlayablePiece,
+  } from '$lib/components/player/global-player.svelte';
+  import {
     type ForYouPick,
     hasOwnPicks,
     pickCta,
     pickId,
     pickKicker,
+    pieceKind,
   } from '$lib/for-you/org';
-  import type { PickWords } from '$lib/for-you/takes';
+  import { type PickWords, pickVerb } from '$lib/for-you/takes';
+  import { formatDurationHuman } from '$lib/utils/format';
   import { cappedSizes } from '$lib/utils/image';
   import { buildContentUrl, buildJourneyUrl } from '$lib/utils/subdomain';
   import { getDisplayThumbnail } from '$lib/utils/thumbnail';
@@ -82,6 +88,38 @@
 
   const titleOf = (pick: ForYouPick): string =>
     pick.kind === 'portal' ? pick.portal.title : pick.piece.title;
+
+  // Its verb is its own button (Codex-4mxee.10.6; H kit/feature.js
+  // `action`): an open film or recording plays here, where the org hosts the
+  // one player; a piece still to buy goes to its checkout.
+  const hosted = hasPlayerHost();
+  const verbOf = (pick: ForYouPick) => (said: PickWords | null) =>
+    pickVerb(pick, said, hosted);
+
+  /** What the small player needs, for a film or recording. */
+  function playOf(pick: ForYouPick): PlayablePiece | null {
+    if (!hosted || pick.kind !== 'piece') return null;
+    const kind = pieceKind(pick.piece);
+    if (kind !== 'video' && kind !== 'audio') return null;
+    const seconds = pick.piece.mediaItem?.durationSeconds ?? null;
+    return {
+      id: pick.piece.id,
+      kind,
+      title: pick.piece.title,
+      href: hrefOf(pick),
+      poster: imageOf(pick),
+      durationSeconds: seconds,
+      line: [
+        kind === 'audio' ? m.content_type_audio() : m.content_type_video(),
+        formatDurationHuman(seconds),
+      ]
+        .filter(Boolean)
+        .join(', '),
+    };
+  }
+
+  const buyIdOf = (pick: ForYouPick) =>
+    pick.kind === 'piece' ? pick.piece.id : null;
 </script>
 
 {#if picks.length > 0}
@@ -97,6 +135,9 @@
           kicker={pickKicker(pick)}
           words={wordsOf(pick)}
           cta={pickCta(pick)}
+          verbOf={verbOf(pick)}
+          play={playOf(pick)}
+          buyId={buyIdOf(pick)}
           sizes={cappedSizes(100, '45rem')}
         />
       {/each}
@@ -120,6 +161,9 @@
             kicker={pickKicker(pick)}
             words={wordsOf(pick)}
             cta={pickCta(pick)}
+            verbOf={verbOf(pick)}
+            play={playOf(pick)}
+            buyId={buyIdOf(pick)}
             sizes={SIZES}
           />
         {/snippet}

@@ -77,10 +77,11 @@ export const kindWord = (kind: 'video' | 'audio' | 'article'): string =>
 /** A pick's verb, the cards' own words: Watch, Listen, Read, Look inside. */
 export function pickCta(pick: ForYouPick): string {
   if (pick.kind === 'portal') return m.card_cta_view_portal();
+  // H's words (kit/feature.js `action`): "Watch now", not the cards' "Watch".
   return {
-    video: m.card_cta_watch,
-    audio: m.card_cta_listen,
-    article: m.card_cta_read,
+    video: m.for_you_pick_watch,
+    audio: m.for_you_pick_listen,
+    article: m.for_you_pick_read,
   }[pieceKind(pick.piece)]();
 }
 

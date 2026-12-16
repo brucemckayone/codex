@@ -7,6 +7,7 @@ import {
   accessLineOf,
   cardTakes,
   pickTakes,
+  pickVerb,
   pickWords,
   portalAccessLineOf,
   portalCardWords,
@@ -215,6 +216,7 @@ describe('pickWords: a pick’s line and its button', () => {
       line: 'A single purchase',
       cta: 'Buy for £12.00',
       locked: true,
+      open: false,
     });
   });
 
@@ -223,6 +225,7 @@ describe('pickWords: a pick’s line and its button', () => {
       line: 'A guided path',
       cta: 'Buy for £69.00',
       locked: true,
+      open: false,
     });
   });
 
@@ -231,7 +234,38 @@ describe('pickWords: a pick’s line and its button', () => {
       line: 'Included with membership',
       cta: null,
       locked: false,
+      open: true,
     });
+  });
+
+  // Codex-4mxee.10.6 (H kit/feature.js `action`): only a pick open to you
+  // plays where you are; one that takes something keeps its page.
+  it('says whether it is open to you: free, bought or on your plan, never a gate', () => {
+    const pick = (piece: TakesItem) => ({
+      kind: 'piece' as const,
+      piece: piece as never,
+      topUp: false,
+    });
+    expect(pickWords(pick(free), read(OUTSIDE), new Set())?.open).toBe(true);
+    expect(pickWords(pick(onCircle), read(MEMBER), new Set())?.open).toBe(true);
+    expect(
+      pickWords(
+        pick(forSale),
+        read({ ...OUTSIDE, bought: ['sale'] }),
+        new Set()
+      )?.open
+    ).toBe(true);
+    // OUTSIDE follows; someone who does not is gated.
+    expect(
+      pickWords(
+        pick(followers),
+        read({ ...OUTSIDE, following: false }),
+        new Set()
+      )?.open
+    ).toBe(false);
+    expect(pickWords(pick(onCircle), read(OUTSIDE), new Set())?.open).toBe(
+      false
+    );
   });
 
   it('nothing while the access is unread', () => {
@@ -301,5 +335,48 @@ describe('accessLineOf: what an open piece is, in its foot', () => {
     expect(
       cardTakes(onCircle, { ok: true, value: OUTSIDE })
     ).not.toHaveProperty('buy');
+  });
+});
+
+// Codex-4mxee.10.6 (H kit/feature.js `action`): Picked's verb is its own
+// button. An open film or recording plays where you are; a piece still to
+// buy goes to buy; anything else keeps the card's own page.
+describe('pickVerb: what a pick’s verb does', () => {
+  const piece = (contentType: 'video' | 'audio' | 'written') => ({
+    kind: 'piece' as const,
+    piece: { id: 'x', contentType } as never,
+    topUp: false,
+  });
+  const portal = { kind: 'portal' as const, portal: { pageId: 'p' } as never };
+  const open = { line: null, cta: null, locked: false, open: true };
+  const toBuy = {
+    line: 'A single purchase',
+    cta: 'Buy for £6.00',
+    locked: true,
+    open: false,
+  };
+  const gated = {
+    line: 'Free for followers',
+    cta: null,
+    locked: false,
+    open: false,
+  };
+
+  it('an open film or recording plays here, where the page hosts the player', () => {
+    expect(pickVerb(piece('video'), open, true)).toBe('play');
+    expect(pickVerb(piece('audio'), open, true)).toBe('play');
+    expect(pickVerb(piece('video'), open, false)).toBe('page');
+  });
+
+  it('a piece still to buy goes to buy; a portal to buy keeps its own page', () => {
+    expect(pickVerb(piece('audio'), toBuy, true)).toBe('buy');
+    expect(pickVerb(portal, toBuy, true)).toBe('page');
+  });
+
+  it('an article, a portal, one gated, or the access unread: its page', () => {
+    expect(pickVerb(piece('written'), open, true)).toBe('page');
+    expect(pickVerb(portal, open, true)).toBe('page');
+    expect(pickVerb(piece('video'), gated, true)).toBe('page');
+    expect(pickVerb(piece('video'), null, true)).toBe('page');
   });
 });
