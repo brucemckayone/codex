@@ -4,16 +4,32 @@
  * gets Explore. Only ever a redirect.
  */
 import { redirect } from '@sveltejs/kit';
-import { createServerApi } from '$lib/server/api';
 import { browseTarget, LAST_KIND_COOKIE } from '$lib/server/kind-view';
+import { readPlace } from '$lib/server/org-place';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ parent, platform, cookies }) => {
-  const { org, inside } = await parent();
+export const load: PageServerLoad = async ({
+  params,
+  parent,
+  platform,
+  cookies,
+  locals,
+  depends,
+}) => {
+  // From this request, not parent(), so a move does not re-run the org
+  // layout (Codex-4mxee.10.8): see $lib/server/org-place.
+  const { api, org, inside } = await readPlace({
+    params,
+    locals,
+    platform,
+    cookies,
+    depends,
+    parent,
+  });
   redirect(
     303,
     await browseTarget({
-      api: createServerApi(platform, cookies),
+      api: api,
       org: { id: org.id, slug: org.slug },
       inside,
       lastKind: cookies.get(LAST_KIND_COOKIE),

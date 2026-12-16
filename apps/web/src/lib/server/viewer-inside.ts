@@ -21,23 +21,37 @@
  *   (a subscriber holds one too, so a subscription counts here)
  * - bought: the library, this org only, one-off purchases, one row
  *
- * A read that fails reads as "not that signal": the visitor's frame is the
- * safe one, and every page still works in it.
+ * A READ THAT FAILS IS UNKNOWN, AND UNKNOWN COUNTS AS INSIDE (Codex-4mxee.10.8).
+ * It used to read as "not that signal", on the view that the visitor's frame
+ * was the safe one. It is not safe for someone inside: on 2026-12-16 the `api`
+ * rate limit (100 a minute per person per worker) refused a follower's
+ * organization-api reads for a minute, the gate read them as a visitor, and
+ * every place 303'd them to Explore or `/`. The other way round costs nothing:
+ * `inside` only picks the page's structure, never what a person may open
+ * (each worker checks that on every read, scoped to the person), so a
+ * signed-in visitor whose read failed sees the inside pages, with the parts
+ * that failed saying so. Only three answered noes make a visitor; someone
+ * signed out is never read and never inside.
  */
 import { logger } from '$lib/observability';
 import type { createServerApi } from './api';
 
 type Api = ReturnType<typeof createServerApi>;
 
+/** Each signal as read: `null` when the read failed (unknown, not "no"). */
 export interface InsideSignals {
-  following: boolean;
-  member: boolean;
-  bought: boolean;
+  following: boolean | null;
+  member: boolean | null;
+  bought: boolean | null;
 }
 
-/** The owner's line: any one of the three. */
+/**
+ * The owner's line: any one of the three. A signal not read counts as inside,
+ * since it may be the one that holds (see the file's note).
+ */
 export function isInside(signals: InsideSignals): boolean {
-  return signals.following || signals.member || signals.bought;
+  const { following, member, bought } = signals;
+  return [following, member, bought].some((signal) => signal !== false);
 }
 
 function failed(signal: keyof InsideSignals, orgId: string) {
@@ -47,7 +61,7 @@ function failed(signal: keyof InsideSignals, orgId: string) {
       orgId,
       error: err instanceof Error ? err.message : String(err),
     });
-    return false;
+    return null;
   };
 }
 
@@ -64,7 +78,9 @@ export async function readInsideSignals(
   // Each read starts inside a promise, so even a throw before it is sent
   // reads as that signal's failure, never the whole load's.
   const read = <T>(send: () => Promise<T>) => Promise.resolve().then(send);
-  const [following, member, bought] = await Promise.all([
+  const [following, member, bought] = await Promise.all<
+    [Promise<boolean | null>, Promise<boolean | null>, Promise<boolean | null>]
+  >([
     read(() => api.org.isFollowing(orgId))
       .then((r) => r?.following === true)
       .catch(failed('following', orgId)),
@@ -79,8 +95,9 @@ export async function readInsideSignals(
 }
 
 /**
- * The org layout's one call: false for anyone signed out (no read at all),
- * else whether any signal holds.
+ * The org layout's call, and each place's (`$lib/server/org-place`, through
+ * the same request's memoised reads): false for anyone signed out (no read at
+ * all), else whether any signal holds or is unknown.
  */
 export async function readViewerInside(
   api: Pick<Api, 'org' | 'access'>,

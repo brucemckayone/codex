@@ -151,6 +151,8 @@ describe('OrganizationService', () => {
       );
 
       expect(membership.role).toBe('owner');
+      // MyMembershipResponse's `status`, read from the real row (Codex-4mxee.10.8).
+      expect(membership.status).toBe('active');
       expect(membership.joinedAt).not.toBeNull();
       expect(membership.pendingOwnershipOffer).toBeNull();
     });

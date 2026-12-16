@@ -97,6 +97,7 @@ const baseInput = (inside = false): LoadInput =>
     params: { slug: ORG_SLUG },
     parent: async () => ({ org: { id: ORG_ID, slug: ORG_SLUG }, inside }),
     setHeaders: vi.fn(),
+    depends: vi.fn(),
     locals: { user: inside ? { id: 'user-1' } : null },
     platform: { env: {} },
     cookies: {},
@@ -403,7 +404,8 @@ describe('org address +page.server.ts — For you or the landing', () => {
 
     expect(result.view).toBe('landing');
     expect(result.allContent).toEqual([]);
+    // The api is made for everyone now (the org is read from the request,
+    // Codex-4mxee.10.8); none of For you's reads is.
     expect(loadForYouMock).not.toHaveBeenCalled();
-    expect(createServerApiMock).not.toHaveBeenCalled();
   });
 });

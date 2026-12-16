@@ -20,19 +20,31 @@ import { redirect } from '@sveltejs/kit';
 import type { ForYouRead } from '$lib/for-you/types';
 import type { EnrolledCourseSummary } from '$lib/journeys/types';
 import { logger } from '$lib/observability';
-import { createServerApi } from '$lib/server/api';
 import { CACHE_HEADERS } from '$lib/server/cache';
 import { readTopics } from '$lib/server/kind-view';
+import { readPlaceOrg } from '$lib/server/org-place';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({
+  params,
   parent,
+  locals,
+  depends,
   platform,
   cookies,
   url,
   setHeaders,
 }) => {
-  const { org, user } = await parent();
+  // From this request, not parent(), so a move does not re-run the org
+  // layout (Codex-4mxee.10.8): see $lib/server/org-place.
+  const { api, org, user } = await readPlaceOrg({
+    params,
+    locals,
+    platform,
+    cookies,
+    depends,
+    parent,
+  });
   setHeaders(CACHE_HEADERS.PRIVATE);
   if (!user) {
     redirect(
@@ -41,7 +53,6 @@ export const load: PageServerLoad = async ({
     );
   }
 
-  const api = createServerApi(platform, cookies);
   const [portals, topics] = await Promise.all([
     api.access.listEnrolledCourses(org.id).then(
       (value): ForYouRead<EnrolledCourseSummary[]> => ({ ok: true, value }),

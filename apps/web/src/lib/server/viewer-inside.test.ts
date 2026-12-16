@@ -2,6 +2,12 @@
 /**
  * The inside gate (Codex-4mxee.4.2): following, bought or a member gets the
  * frame; anyone else, and anyone signed out, keeps today's pages.
+ *
+ * A signal that is not read is UNKNOWN, never "no" (Codex-4mxee.10.8): the
+ * rate limit refused a follower's reads for a minute and the gate turned them
+ * into a visitor (places 303'd to Explore). The fake's `status: 'active'` is
+ * what organization-api now sends (organization-service-my-membership.test.ts
+ * pins it); before that fix it was a field the real API never sent.
  */
 import { describe, expect, it, vi } from 'vitest';
 
@@ -59,6 +65,16 @@ describe('isInside', () => {
     expect(isInside({ ...none, member: true })).toBe(true);
     expect(isInside({ ...none, bought: true })).toBe(true);
   });
+
+  it('a signal not read counts as inside: only three answered noes make a visitor', () => {
+    const none = { following: false, member: false, bought: false };
+    expect(isInside({ ...none, following: null })).toBe(true);
+    expect(isInside({ ...none, member: null })).toBe(true);
+    expect(isInside({ ...none, bought: null })).toBe(true);
+    expect(isInside({ following: null, member: null, bought: null })).toBe(
+      true
+    );
+  });
 });
 
 describe('readInsideSignals', () => {
@@ -96,7 +112,7 @@ describe('readInsideSignals', () => {
     expect(params?.get('limit')).toBe('1');
   });
 
-  it('a read that fails reads as not that signal; the others still count', async () => {
+  it('a read that fails reads as unknown, never no; the others still count', async () => {
     const api = fakeApi({
       following: true,
       purchased: 1,
@@ -104,8 +120,8 @@ describe('readInsideSignals', () => {
     });
     expect(await readInsideSignals(asApi(api), ORG)).toEqual({
       following: true,
-      member: false,
-      bought: false,
+      member: null,
+      bought: null,
     });
   });
 });
@@ -127,6 +143,16 @@ describe('readViewerInside', () => {
 
   it('a signed-in follower is inside', async () => {
     const api = fakeApi({ following: true });
+    expect(await readViewerInside(asApi(api), ORG, { id: 'u1' })).toBe(true);
+  });
+
+  it('a follower whose organization-api reads are refused (rate limited) is still inside', async () => {
+    const api = fakeApi({ following: true, fail: ['following', 'member'] });
+    expect(await readViewerInside(asApi(api), ORG, { id: 'u1' })).toBe(true);
+  });
+
+  it('with every read refused, someone signed in is still inside', async () => {
+    const api = fakeApi({ fail: ['following', 'member', 'bought'] });
     expect(await readViewerInside(asApi(api), ORG, { id: 'u1' })).toBe(true);
   });
 });

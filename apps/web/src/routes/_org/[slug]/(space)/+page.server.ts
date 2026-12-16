@@ -20,14 +20,14 @@
  * picks derived from it, where it used to be two calls to the same endpoint —
  * an extra worker subrequest and an extra KV cache-slot read per render.
  *
- * Every fan-out sits BELOW `await parent()`, so an unknown org slug issues no
- * subrequests from this load at all — see the comment on that await.
+ * Every fan-out sits BELOW the org read (`readPlace`), so an unknown org slug
+ * issues no subrequests from this load at all — see the comment on that await.
  *
  * THE PAGE AT THE ORG'S ADDRESS PICKS ITSELF FROM WHO YOU ARE (Org Home epic
  * 5, decision 3; Codex-4mxee.5.1). Someone inside (follows, bought or a
  * member: the layout's `inside`) gets For you, read by `$lib/server/for-you`;
  * everyone else gets the landing below, unchanged, until the Front (epic 12)
- * replaces it. The branch is the first thing after `parent()`, so neither page
+ * replaces it. The branch is the first thing after the org read, so neither page
  * pays for the other's reads. `view` names which one the page draws.
  *
  * `feedCategories` (derived from `allContent`) still powers the hero pills;
@@ -46,9 +46,9 @@ import { listPublishedJourneys } from '$lib/remote/journeys.remote';
 import { getContinueWatching } from '$lib/remote/library.remote';
 import { getPublicCreators, getPublicStats } from '$lib/remote/org.remote';
 import { listTiers } from '$lib/remote/subscription.remote';
-import { createServerApi } from '$lib/server/api';
 import { CACHE_HEADERS } from '$lib/server/cache';
 import { loadForYou } from '$lib/server/for-you';
+import { readPlace } from '$lib/server/org-place';
 import type { PageServerLoad } from './$types';
 import type { ContentItem } from './feed-types';
 
@@ -86,10 +86,15 @@ export const load: PageServerLoad = async ({
   parent,
   platform,
   cookies,
+  locals,
+  depends,
   url,
 }) => {
   /*
-    `parent()` FIRST — nothing fans out until the org is known to exist.
+    The org FIRST — nothing fans out until the org is known to exist. It is
+    read from this request (`readPlace`, Codex-4mxee.10.8), not `parent()`, so
+    a move here no longer re-runs the org layout; an org the request cannot
+    answer, or an unknown slug, still goes through `parent()` and its 404.
 
     Codex-kgrdp.20. `getPublicStats` and `getPublicCreators` take the route slug,
     not `org.id`, so they used to be fired here BEFORE this await purely to
@@ -106,19 +111,26 @@ export const load: PageServerLoad = async ({
 
     Moving them below the await costs no first paint. This is the same trade
     `featuredJourneysPromise` already makes a few lines down: they are fired
-    immediately after `parent()` resolves and awaited only after the catalogue
+    immediately after the org read resolves and awaited only after the catalogue
     fetch, so they run CONCURRENTLY with the longer of the two reads rather than
-    with `parent()`. Shell + stream is preserved — the catalogue and stats stay
+    with the org read. Shell + stream is preserved — the catalogue and stats stay
     awaited (first paint + SEO), creators stays streamed.
   */
-  const { org, inside } = await parent();
+  const { api, org, inside } = await readPlace({
+    params: routeParams,
+    locals,
+    platform,
+    cookies,
+    depends,
+    parent,
+  });
 
   // Someone inside: For you, and none of the landing's reads. PRIVATE is safe
   // before any await (apps/web CLAUDE.md): its body is this person's own.
   if (inside) {
     setHeaders(CACHE_HEADERS.PRIVATE);
     const forYou = await loadForYou({
-      api: createServerApi(platform, cookies),
+      api,
       org: { id: org.id, slug: org.slug },
       cookies,
       url,
@@ -166,7 +178,7 @@ export const load: PageServerLoad = async ({
     re-runs the carousel's IntersectionObserver effect. A carousel may not gain
     slides late.
 
-    Fired AFTER `parent()` so it can pass the org id `parent()` already resolved.
+    Fired AFTER the org read so it can pass the org id it already resolved.
     It used to run in the pre-`parent()` parallel group precisely BECAUSE it
     re-derived the org from the request hostname — that made it independent, but
     it also meant every call paid a redundant `getPublicInfo` hop. Passing
@@ -204,7 +216,7 @@ export const load: PageServerLoad = async ({
     .filter((journey) => journey.featured)
     .slice(0, MAX_FEATURED_PORTALS);
 
-  // Set cache headers only after the critical awaits. If `parent()` throws
+  // Set cache headers only after the critical awaits. If the org read throws
   // (e.g. an auth/branding load failure), the resulting error response
   // inherits SvelteKit's default no-cache headers instead of poisoning the
   // CDN with the public-cache policy. This page is auth-varying (the layout

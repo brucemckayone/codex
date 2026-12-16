@@ -6,19 +6,31 @@
  * (their portals, what opens the cards), so the page is never shared-cached.
  */
 import { redirect } from '@sveltejs/kit';
-import { createServerApi } from '$lib/server/api';
 import { CACHE_HEADERS } from '$lib/server/cache';
+import { readPlace } from '$lib/server/org-place';
 import { loadPortalsPage } from '$lib/server/portals-page';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({
+  params,
   parent,
+  locals,
+  depends,
   platform,
   cookies,
   setHeaders,
 }) => {
-  const { org, inside } = await parent();
+  // From this request, not parent(), so a move does not re-run the org
+  // layout (Codex-4mxee.10.8): see $lib/server/org-place.
+  const { api, org, inside } = await readPlace({
+    params,
+    locals,
+    platform,
+    cookies,
+    depends,
+    parent,
+  });
   if (!inside) redirect(303, '/');
   setHeaders(CACHE_HEADERS.PRIVATE);
-  return loadPortalsPage(createServerApi(platform, cookies), org.id);
+  return loadPortalsPage(api, org.id);
 };

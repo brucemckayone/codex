@@ -8,26 +8,38 @@
  */
 import { redirect } from '@sveltejs/kit';
 import { dev } from '$app/environment';
-import { createServerApi } from '$lib/server/api';
 import { CACHE_HEADERS } from '$lib/server/cache';
 import { readOrgAppIcon } from '$lib/server/org-app-icon';
+import { readPlace } from '$lib/server/org-place';
 import { loadYouPage } from '$lib/server/you-page';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({
+  params,
   parent,
+  locals,
+  depends,
   platform,
   cookies,
   fetch,
   setHeaders,
 }) => {
-  const { org, inside, user } = await parent();
+  // From this request, not parent(), so a move does not re-run the org
+  // layout (Codex-4mxee.10.8): see $lib/server/org-place.
+  const { api, org, inside, user } = await readPlace({
+    params,
+    locals,
+    platform,
+    cookies,
+    depends,
+    parent,
+  });
   if (!inside || !user) redirect(303, '/');
   setHeaders(CACHE_HEADERS.PRIVATE);
   // The install row names the icon only when the org's logo serves as one
   // (read as the org's manifest reads it; a failed read is no icon).
   const [page, icon] = await Promise.all([
-    loadYouPage(createServerApi(platform, cookies), org.id),
+    loadYouPage(api, org.id),
     readOrgAppIcon(org.logoUrl, { platform, fetch, local: dev }),
   ]);
   return { ...page, ownIcon: icon !== null, user };
