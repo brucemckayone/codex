@@ -405,6 +405,32 @@ describe('Toaster · action', () => {
 
     expect(entries().map((e) => e.data.title)).toEqual(['Second']);
   });
+
+  // Codex-4mxee.10.6: the toasts sit at the root, outside the org's brand
+  // scope, so inside an org they said H's words in the platform's sans while
+  // H's toast speaks in the page's own type and ink (pairs-e10d).
+  test('inside an org a toast takes the frame’s type and ink', () => {
+    const frame = document.createElement('div');
+    frame.dataset.frame = 'inside';
+    frame.style.fontFamily = 'Libre Baskerville';
+    frame.style.setProperty('--color-text', 'rgb(20, 10, 10)');
+    frame.style.setProperty('--color-background', 'rgb(250, 240, 240)');
+    document.body.append(frame);
+    component = mount(Toaster, { target: document.body, props: {} });
+    flushSync();
+
+    toast.add({ variant: 'neutral', title: 'Removed it' });
+    flushSync();
+
+    const box = document.querySelector<HTMLElement>('.toaster');
+    expect(box?.style.getPropertyValue('--_toast-font')).toContain(
+      'Libre Baskerville'
+    );
+    expect(box?.style.getPropertyValue('--_toast-ink')).toBe('rgb(20, 10, 10)');
+    expect(box?.style.getPropertyValue('--_toast-ground')).toBe(
+      'rgb(250, 240, 240)'
+    );
+  });
 });
 
 type CssNode = {

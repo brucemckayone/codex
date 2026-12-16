@@ -5,9 +5,24 @@
   import { toaster } from './toast-store';
 
   const { toasts, elements: { content, title, description, close } } = toaster;
+
+  /* The toasts sit at the root, outside an org's brand scope. Inside an org
+     (the frame's `data-frame="inside"`) they take the frame's type and ink,
+     as H's speaks in the page's own (Codex-4mxee.10.6): read again whenever
+     the toasts change, so a toast shown on another org's page reads that
+     one's. */
+  const fromFrame = (count: number) => (box: HTMLElement) => {
+    if (count === 0) return;
+    const frame = document.querySelector<HTMLElement>('[data-frame="inside"]');
+    if (!frame) return;
+    const look = getComputedStyle(frame);
+    box.style.setProperty('--_toast-font', look.fontFamily);
+    box.style.setProperty('--_toast-ink', look.getPropertyValue('--color-text').trim());
+    box.style.setProperty('--_toast-ground', look.getPropertyValue('--color-background').trim());
+  };
 </script>
 
-<div class="toaster">
+<div class="toaster" {@attach fromFrame($toasts.length)}>
   {#each $toasts as t (t.id)}
     <div
       use:melt={$content(t.id)}
@@ -164,8 +179,9 @@
     padding: var(--space-3) var(--space-4);
     border: none;
     border-radius: var(--radius-lg);
-    background: var(--color-text);
-    color: var(--color-background);
+    background: var(--_toast-ink, var(--color-text));
+    color: var(--_toast-ground, var(--color-background));
+    font-family: var(--_toast-font, inherit);
     text-wrap: pretty;
   }
 
