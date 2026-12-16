@@ -18,6 +18,10 @@
   its place (the served row's own time), at its position in the piece. A
   newer toast takes the last one's place, as H has one; a failed Undo says so.
 
+  A tap on a card's body plays it where you are, small (H kit/app.js
+  `ct-item`, Codex-4mxee.10.6): a film or recording resumes in the corner;
+  an article opens. Its page is the menu's Details.
+
   Nothing started (nothing here, and no portal: a portal is its own way in):
   one Start here card. A FAILED read keeps its box and says so quietly; it is
   never "nothing to continue", and never Start here.
@@ -197,6 +201,7 @@
           href={hrefOf(item)}
           progress={item.progress}
           accessState={access.kind}
+          bodyPlays
         >
           {#snippet overlay()}
             <ForYouCardMenu

@@ -4811,6 +4811,14 @@ export const card_cta_view_portal = () => `Look inside`
 
 
 /**
+ * @param {{ title: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const card_play_here = (params) => `Continue ${params.title}`
+
+
+/**
  * 
  * @returns {string}
  */
@@ -41024,6 +41032,30 @@ export const for_you_pick_practices_other = (params) => `${params.count} practic
  */
 /* @__NO_SIDE_EFFECTS__ */
 export const for_you_pick_single = () => `A single purchase`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_pick_watch = () => `Watch now`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_pick_listen = () => `Listen now`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_pick_read = () => `Read now`
 
 
 /**
