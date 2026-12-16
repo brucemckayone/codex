@@ -57,7 +57,7 @@
   } as const;
 
   const enhanced = changeYourPassword.enhance(async ({ data, submit }) => {
-    if (String(data.get('_newPassword') ?? '').length < PASSWORD_MIN) {
+    if ((data._newPassword ?? '').length < PASSWORD_MIN) {
       failed = 'short';
       return;
     }

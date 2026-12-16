@@ -69,7 +69,7 @@ export class PlanChange<Target extends { id: string }, Preview, Result> {
   phase = $state<ChangePhase>('idle');
   /** The price moved since the confirm first showed: say so. */
   moved = $state(false);
-  /** The preview could not be read: Pay stays disabled, Try again asks again. */
+  /** The preview could not be read: no confirm is offered, Try again asks again. */
   previewFailed = $state(false);
   refusal = $state<MoveRefusal | null>(null);
 

@@ -385,6 +385,10 @@
   text-wrap: balance;
   overflow-wrap: anywhere;
 }
+/* The offer names what a membership is, a step down from a plan's own name (H: its .ap-step__title). */
+.mem-plan .mem-plan__name[data-offer] {
+  font-size: var(--text-xl);
+}
 .mem-plan__price {
   margin: 0;
   font-size: var(--text-lg);

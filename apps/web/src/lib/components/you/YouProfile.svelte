@@ -99,7 +99,7 @@
   }
 
   const enhanced = saveYourProfile.enhance(async ({ data, submit }) => {
-    const name = String(data.get('name') ?? '').trim();
+    const name = (data.name ?? '').trim();
     if (!name) {
       failed = 'empty';
       nameInput?.focus();

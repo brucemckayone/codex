@@ -273,7 +273,7 @@
               <div class="mem-plan">
                 {#if offer}
                   <p class="mem-plan__over">{m.membership_offer_from({ price: formatPrice(offer.monthlyCents) })}</p>
-                  <h2 class="mem-plan__name" id="{uid}-offer">{m.membership_offer_title()}</h2>
+                  <h2 class="mem-plan__name" data-offer id="{uid}-offer">{m.membership_offer_title()}</h2>
                   <ul class="mem-ticks">
                     <li><CheckIcon /><span>{m.membership_offer_all()}</span></li>
                     <li><CheckIcon /><span>{m.membership_offer_portals()}</span></li>
@@ -292,7 +292,7 @@
                     <a class="mem-btn" data-v="on-media" href="/pricing">{m.membership_become()}</a>
                   </div>
                 {:else}
-                  <h2 class="mem-plan__name" id="{uid}-offer">{m.membership_title_none()}</h2>
+                  <h2 class="mem-plan__name" data-offer id="{uid}-offer">{m.membership_title_none()}</h2>
                   <p class="mem-plan__text">{m.membership_offer_none({ org: orgName })}</p>
                 {/if}
               </div>

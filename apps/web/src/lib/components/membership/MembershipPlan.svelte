@@ -258,7 +258,6 @@
                     {:else if change.previewFailed}
                       <p class="mem-err" role="alert"><AlertCircleIcon /><span>{m.membership_preview_failed()}</span></p>
                       <p class="mem-acts">
-                        <button type="button" class="mem-btn" data-v="primary" disabled>{m.membership_paying()}</button>
                         <button type="button" class="mem-btn" data-v="quiet" onclick={() => change.retry()}>{m.membership_try_again()}</button>
                       </p>
                     {/if}
