@@ -2596,6 +2596,7 @@
   "frame_search_recordings": "Search recordings",
   "frame_search_articles": "Search articles",
   "frame_search_portals": "Search portals",
+  "frame_badge_saved": "Something saved",
   "frame_your_portals": "Your portals",
   "frame_all_portals": "All {count} portals",
   "frame_portal_progress": "{percent}% done",

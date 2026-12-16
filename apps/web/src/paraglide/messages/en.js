@@ -20791,6 +20791,14 @@ export const frame_search_portals = () => `Search portals`
  * @returns {string}
  */
 /* @__NO_SIDE_EFFECTS__ */
+export const frame_badge_saved = () => `Something saved`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
 export const frame_your_portals = () => `Your portals`
 
 

@@ -20,7 +20,13 @@
   alone has to clear the indicator.
 -->
 <script lang="ts">
+  import type { SavedItem } from '@codex/access';
+  import { onMount } from 'svelte';
   import { page } from '$app/state';
+  import { loadSavedFromServer, savedCollection } from '$lib/collections/saved';
+  import { useLiveQuery } from '$lib/collections';
+  import { NavBadge, savedHere } from '$lib/components/layout/NavBadge';
+  import { freshSaved } from '$lib/piece/piece-page';
   import {
     claimDockBanner,
     currentDockBanner,
@@ -58,6 +64,8 @@
      * sheet.
      */
     inside?: boolean;
+    /** The org someone is inside: Your library's dot counts its Saved. */
+    orgId?: string | null;
   }
 
   const {
@@ -65,7 +73,31 @@
     onSearchClick,
     onMoreClick,
     inside = false,
+    orgId = null,
   }: Props = $props();
+
+  /* YOUR LIBRARY'S DOT (Codex-4mxee.10.6; prototype H, kit/app.js `.ap-dot`):
+     while something of this org's is saved, read live from the browser's
+     Saved, so a save or an unsave anywhere moves it at once, with no
+     polling. A device that holds no Saved yet (a first visit here) reads it
+     once a visit, as the piece page does (`freshSaved`); after that the
+     layouts' version check keeps it. Found by its meaning, never its place:
+     `NavBadge`. */
+  const savedQuery = savedCollection
+    ? useLiveQuery((q) => q.from({ saved: savedCollection }), undefined, {
+        ssrData: [] as SavedItem[],
+      })
+    : null;
+  const savedShown = $derived(
+    inside && savedHere((savedQuery?.data ?? []) as SavedItem[], orgId)
+  );
+  const savedBadgeId = $props.id();
+
+  onMount(() => {
+    if (!inside || !orgId) return;
+    if ((savedCollection?.state.size ?? 0) > 0) return;
+    if (freshSaved()) void loadSavedFromServer();
+  });
 
   const navItems = $derived(
     variant === 'platform'
@@ -189,14 +221,20 @@
       <span class="dock__lens" aria-hidden="true"></span>
       {#each navItems as item, i (item.href)}
         {@const IconComponent = RAIL_ICON_MAP[item.icon]}
+        {@const dotted = savedShown && item.href === '/library'}
         <a
           href={item.href}
           class="dock__tab"
           aria-label={item.label}
           aria-current={i === current ? 'page' : undefined}
+          aria-describedby={dotted ? savedBadgeId : undefined}
           inert={compact}
         >
           <IconComponent size={24} />
+          <!-- An each of one, never an {#if} child (async mode). -->
+          {#each dotted ? [savedBadgeId] : [] as id (id)}
+            <NavBadge badge="saved" {id} label={m.frame_badge_saved()} />
+          {/each}
         </a>
       {/each}
       {#if !inside}
