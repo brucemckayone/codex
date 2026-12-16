@@ -1,5 +1,5 @@
 {
-  "about": "The Org Home speed budgets (Codex-4mxee.10.12): every number in the performance plan's table 'The bar, as numbers', each with its reason and the check that reads it. This file fails nothing itself; every check reads it. Numbers only get tighter. Raising a limit, removing a budget or making a blocking budget report-only needs the OWNER's countersign, as the architecture gate's exceptions already work: a trailer 'G0-RAISE: BUDGET <id>@<hash> - <reason>' in a commit with no Claude Co-Authored-By line. An agent trailer never counts. budgets.test.ts prints the line to sign. Counts block; timings report (owner, 2026-12-16).",
+  "about": "The Org Home speed budgets (Codex-4mxee.10.12): every number in the performance plan's table 'The bar, as numbers', each with its reason and the check that reads it. This file fails nothing itself; every check reads it. Numbers only get tighter. Raising a limit (or one place's), removing a budget (or one of its places) or making a blocking budget report-only needs the OWNER's countersign, as the architecture gate's exceptions already work: a trailer 'G0-RAISE: BUDGET <id>@<hash> - <reason>' in a commit with no Claude Co-Authored-By line. An agent trailer never counts. budgets.test.ts prints the line to sign. Counts block; timings report (owner, 2026-12-16).",
   "measured": "Today's numbers: the performance session, 2026-12-16, a production build of c28925c61 on the owner's Mac (perf/browser.html and perf/browser-baseline-2026-12-16.json).",
   "budgets": {
     "move.requests": {
@@ -69,15 +69,62 @@
     "script.perPlaceKb": {
       "limit": 736,
       "target": 350,
-      "unit": "kB of script, as sent",
+      "unit": "kB (1,024 bytes) of script at brotli 5, as perf/measure-browser.mjs counts it, rounded to the nearest kB",
       "better": "lower",
       "blocks": true,
-      "today": "555 to 736 kB (a piece is the heaviest)",
-      "reason": "No worse from day one, then under 350 kB (accepted as a start, owner 2026-12-16). A byte count does not flicker, so it can block. 504 kB of it is shared by every place; the one-file wording is 120 kB of that (perf/plan.html, 'For the build lead').",
+      "today": "555 to 736 kB (a piece is the heaviest), each place's in places: the median of 3 runs on the production build of c28925c61, signed in as the show org's owner, 2026-12-16 (perf/browser-baseline-2026-12-16.json, weight.js and weight.css).",
+      "reason": "No worse from day one, then under 350 kB (accepted as a start, owner 2026-12-16). A byte count does not flicker, so it can block. 504 kB of it is shared by every place; the one-file wording is 120 kB of that (perf/plan.html, 'For the build lead'). Each place is capped at its own number today, before any cut (owner, 2026-12-16: 'Yes, cap it at today'), so no place can grow into the room a heavier place leaves.",
       "scope": "the script one place sends on a first visit",
       "readers": [
-        "Codex-g4yi5 (the weight budget's scoping task; until it lands, perf/measure-browser.mjs measures it)"
-      ]
+        "Codex-g4yi5 (the weight budget's scoping task; until it lands, perf/measure-browser.mjs measures it)",
+        "weight check (Codex-4mxee.10.15)"
+      ],
+      "places": {
+        "/": 653,
+        "/watch": 562,
+        "/listen": 562,
+        "/read": 562,
+        "/topics/healing": 566,
+        "/portals": 576,
+        "/new": 555,
+        "/you": 556,
+        "/library": 562,
+        "/content/morning-somatic-flow": 736,
+        "/journeys/bone-deep/dashboard": 571
+      }
+    },
+    "style.perPlaceKb": {
+      "limit": 92,
+      "unit": "kB (1,024 bytes) of styles at brotli 5, as perf/measure-browser.mjs counts it, rounded to the nearest kB",
+      "better": "lower",
+      "blocks": true,
+      "today": "60 to 92 kB (For you is the heaviest, 40 files), each place's in places: the same runs as the script.",
+      "reason": "The owner capped code weight at today's size before any cut. Styles count beside script: the frame's styles load on every place, and a byte count does not flicker, so it can block. Each place is capped at its own number today, before any cut (owner, 2026-12-16: 'Yes, cap it at today'), so no place can grow into the room a heavier place leaves.",
+      "scope": "the styles one place sends on a first visit, on the show org",
+      "places": {
+        "/": 92,
+        "/watch": 64,
+        "/listen": 64,
+        "/read": 64,
+        "/topics/healing": 65,
+        "/portals": 66,
+        "/new": 61,
+        "/you": 62,
+        "/library": 63,
+        "/content/morning-somatic-flow": 60,
+        "/journeys/bone-deep/dashboard": 66
+      },
+      "readers": ["weight check (Codex-4mxee.10.15)"]
+    },
+    "script.sharedKb": {
+      "limit": 504,
+      "unit": "kB (1,024 bytes) at brotli 5, as the performance plan counts it",
+      "better": "lower",
+      "blocks": true,
+      "today": "504 kB in 193 files (1,814 kB unpacked) on the production build of c28925c61 (perf/plan.html, 'For the build lead'); perf/weight-1.html recounts 499 kB in 191 files, leaving out the leaf pages.",
+      "reason": "Every place pays this before its own script, so growth here moves every place at once. Capped at today before any cut (owner, 2026-12-16); the cuts that would lower it are sized in perf/weight-1.html.",
+      "scope": "the script every place shares: the static-import closure of the Kit entry, app.js and nodes 0, 23 and the leaf, intersected over nine places, read from .svelte-kit/output/client/.vite/manifest.json",
+      "readers": ["weight check (Codex-4mxee.10.15)"]
     },
     "freeze.slowCpuMs": {
       "limit": 200,

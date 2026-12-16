@@ -8,9 +8,10 @@
  * (`e2e/org/moves.spec.ts`) and the checks to come read their numbers here.
  *
  * THE RULE. A budget may be lowered freely. Loosening one, which is raising
- * its limit, removing it, or turning a blocking budget into a reported one,
- * needs the OWNER's countersign, the way the architecture gate's exceptions
- * work (`scripts/checks/architecture-raises.mjs`): a trailer
+ * its limit or one place's, removing it or one of its places, or turning a
+ * blocking budget into a reported one, needs the OWNER's countersign, the
+ * way the architecture gate's exceptions work
+ * (`scripts/checks/architecture-raises.mjs`): a trailer
  *
  *   G0-RAISE: BUDGET <id>@<hash> — <reason of three words or more>
  *
@@ -37,6 +38,12 @@ export interface Budget {
   reason: string;
   /** What it applies to. */
   scope?: string;
+  /**
+   * A limit for each place, where places differ (the code weight): each is
+   * read the budget's way, and `limit` is the loosest of them. Raising one,
+   * or removing one, is a loosening like raising `limit`.
+   */
+  places?: Record<string, number>;
   /** The checks that read it: a repo path, or where the reader lives. */
   readers: string[];
 }
@@ -79,6 +86,19 @@ export function budgetProblems(file: unknown): string[] {
     }
     if (b.target !== undefined && typeof b.target !== 'number') {
       problems.push(`${id}: its target is not a number`);
+    }
+    for (const [place, value] of Object.entries(b.places ?? {})) {
+      if (typeof value !== 'number' || !Number.isFinite(value)) {
+        problems.push(`${id}: its limit for ${place} is not a number`);
+      } else if (
+        typeof b.limit === 'number' &&
+        (b.better === 'lower' || b.better === 'higher') &&
+        looser(b.better, b.limit, value)
+      ) {
+        problems.push(
+          `${id}: its limit for ${place} (${value}) is looser than the limit (${b.limit})`
+        );
+      }
     }
     if (b.better !== 'lower' && b.better !== 'higher') {
       problems.push(`${id}: "better" must be "lower" or "higher"`);
@@ -151,6 +171,18 @@ export function loosenings(
       why.push(
         `its limit went from ${prev.limit} to ${next.limit} ${next.unit}`
       );
+    }
+    if (next.better === prev.better) {
+      for (const [place, was] of Object.entries(prev.places ?? {})) {
+        const now = next.places?.[place];
+        if (now === undefined) {
+          why.push(`its limit for ${place} was removed`);
+        } else if (looser(next.better, was, now)) {
+          why.push(
+            `its limit for ${place} went from ${was} to ${now} ${next.unit}`
+          );
+        }
+      }
     }
     if (prev.blocks && !next.blocks) why.push('it no longer blocks');
     if (why.length > 0) {

@@ -78,6 +78,36 @@ describe('budgets.json', () => {
     });
   });
 
+  it("caps the code weight at today's numbers, each place, read by the weight check", () => {
+    const READER = 'weight check (Codex-4mxee.10.15)';
+    const script = budgetOf(file, 'script.perPlaceKb');
+    const style = budgetOf(file, 'style.perPlaceKb');
+    expect(script).toMatchObject({ limit: 736, blocks: true });
+    expect(script?.places).toMatchObject({
+      '/': 653,
+      '/watch': 562,
+      '/new': 555,
+      '/content/morning-somatic-flow': 736,
+    });
+    expect(style).toMatchObject({ limit: 92, blocks: true });
+    expect(style?.places).toMatchObject({ '/': 92, '/watch': 64 });
+    // The same eleven places, measured once, for both.
+    expect(Object.keys(script?.places ?? {})).toHaveLength(11);
+    expect(Object.keys(style?.places ?? {})).toEqual(
+      Object.keys(script?.places ?? {})
+    );
+    expect(budgetOf(file, 'script.sharedKb')).toMatchObject({
+      limit: 504,
+      blocks: true,
+    });
+    for (const id of [
+      'script.perPlaceKb',
+      'style.perPlaceKb',
+      'script.sharedKb',
+    ])
+      expect(budgetOf(file, id)?.readers, id).toContain(READER);
+  });
+
   it('finds a budget with no reason or no reader', () => {
     expect(budgetProblems(fixture({ reason: '' }))).toEqual([
       'move.requests: it has no reason (6 words at least)',
@@ -85,6 +115,36 @@ describe('budgets.json', () => {
     expect(budgetProblems(fixture({ readers: [] }))).toEqual([
       'move.requests: no check reads it',
     ]);
+  });
+});
+
+describe('a budget with a limit for each place', () => {
+  const weight = (places: Record<string, unknown>, limit = 600) =>
+    fixture({ limit, unit: 'kB', places: places as Record<string, number> });
+
+  it('finds a place that is not a number, or looser than the limit', () => {
+    expect(budgetProblems(weight({ '/watch': 'big' }))).toEqual([
+      'move.requests: its limit for /watch is not a number',
+    ]);
+    expect(budgetProblems(weight({ '/watch': 601 }))).toEqual([
+      'move.requests: its limit for /watch (601) is looser than the limit (600)',
+    ]);
+    expect(budgetProblems(weight({ '/watch': 562, '/': 600 }))).toEqual([]);
+  });
+
+  it('fails a raised or a removed place, unsigned, and lets one tighten or be added', () => {
+    const before = weight({ '/watch': 562, '/': 600 });
+    const raised = loosenings(before, weight({ '/watch': 563, '/': 600 }));
+    expect(raised.map((l) => l.what)).toEqual([
+      'move.requests: its limit for /watch went from 562 to 563 kB',
+    ]);
+    expect(unsignedLoosenings(raised, budgetCountersigns([]))).toHaveLength(1);
+    expect(loosenings(before, weight({ '/': 600 })).map((l) => l.what)).toEqual(
+      ['move.requests: its limit for /watch was removed']
+    );
+    expect(
+      loosenings(before, weight({ '/watch': 500, '/': 600, '/new': 555 }))
+    ).toEqual([]);
   });
 });
 
