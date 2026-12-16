@@ -4,22 +4,34 @@
  * the app's error page (`$lib/server/topic-page`). The reads are this
  * person's (what opens the cards), so the page is never shared-cached.
  */
-import { createServerApi } from '$lib/server/api';
+
 import { CACHE_HEADERS } from '$lib/server/cache';
+import { readPlace } from '$lib/server/org-place';
 import { loadTopicPage } from '$lib/server/topic-page';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({
   params,
   parent,
+  locals,
+  depends,
   platform,
   cookies,
   setHeaders,
 }) => {
-  const { org, inside } = await parent();
+  // From this request, not parent(), so a move does not re-run the org
+  // layout (Codex-4mxee.10.8): see $lib/server/org-place.
+  const { api, org, inside } = await readPlace({
+    params,
+    locals,
+    platform,
+    cookies,
+    depends,
+    parent,
+  });
   setHeaders(CACHE_HEADERS.PRIVATE);
   return loadTopicPage({
-    api: createServerApi(platform, cookies),
+    api: api,
     org: { id: org.id, slug: org.slug },
     slug: params.topicSlug,
     inside,

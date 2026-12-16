@@ -95,8 +95,9 @@ export async function readInsideSignals(
 }
 
 /**
- * The org layout's one call: false for anyone signed out (no read at all),
- * else whether any signal holds or is unknown.
+ * The org layout's call, and each place's (`$lib/server/org-place`, through
+ * the same request's memoised reads): false for anyone signed out (no read at
+ * all), else whether any signal holds or is unknown.
  */
 export async function readViewerInside(
   api: Pick<Api, 'org' | 'access'>,

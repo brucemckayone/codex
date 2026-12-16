@@ -1,0 +1,136 @@
+// @vitest-environment node
+/**
+ * One read per request for each viewer fact (Codex-4mxee.10.8). The last case
+ * drives the REAL readers: the frame's inside gate and a place's card access,
+ * in one request, against a fake api that only counts.
+ */
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('$lib/observability', () => ({ logger: { warn: vi.fn() } }));
+
+import type { createServerApi } from './api';
+import { readCardAccess, readViewer } from './for-you';
+import { memoiseViewerReads } from './request-reads';
+import { readViewerInside } from './viewer-inside';
+
+type Api = ReturnType<typeof createServerApi>;
+const ORG = '0b8f3c2e-5a4d-4e1f-9c7b-2d6a8e9f1a3b';
+
+function countingApi({ failFollowing = false } = {}) {
+  const api = {
+    org: {
+      getPublicInfo: vi.fn(async (slug: string) => ({ id: ORG, slug })),
+      isFollowing: vi.fn(async () => {
+        if (failFollowing) throw new Error('429');
+        return { following: true };
+      }),
+      getMyMembership: vi.fn(async () => ({
+        role: 'owner',
+        status: 'active',
+        joinedAt: null,
+        pendingOwnershipOffer: null,
+      })),
+      getBySlug: vi.fn(),
+    },
+    access: {
+      getUserLibrary: vi.fn(async () => ({
+        items: [],
+        pagination: { page: 1, limit: 1, total: 0, totalPages: 0 },
+      })),
+    },
+    subscription: { getCurrent: vi.fn(async () => null) },
+    tiers: { list: vi.fn(async () => []) },
+    account: {
+      getPurchaseHistory: vi.fn(async () => ({ items: [] })),
+      recordOrgVisit: vi.fn(),
+    },
+  };
+  return { fake: api, api: api as unknown as Api };
+}
+
+const locals = () => ({ user: { id: 'u1' } }) as unknown as App.Locals;
+
+describe('memoiseViewerReads', () => {
+  it('sends a read once per request, and every caller shares its answer', async () => {
+    const { fake, api } = countingApi();
+    const request = locals();
+    const a = memoiseViewerReads(api, request);
+    const b = memoiseViewerReads(api, request);
+
+    const [x, y] = await Promise.all([
+      a.org.isFollowing(ORG),
+      b.org.isFollowing(ORG),
+    ]);
+
+    expect(fake.org.isFollowing).toHaveBeenCalledTimes(1);
+    expect(x).toBe(y);
+  });
+
+  it('never shares between requests', async () => {
+    const { fake, api } = countingApi();
+
+    await memoiseViewerReads(api, locals()).org.isFollowing(ORG);
+    await memoiseViewerReads(api, locals()).org.isFollowing(ORG);
+
+    expect(fake.org.isFollowing).toHaveBeenCalledTimes(2);
+  });
+
+  it('keys on the argument: a different question is a different read', async () => {
+    const { fake, api } = countingApi();
+    const m = memoiseViewerReads(api, locals());
+
+    await m.access.getUserLibrary(new URLSearchParams({ limit: '1' }));
+    await m.access.getUserLibrary(new URLSearchParams({ limit: '1' }));
+    await m.access.getUserLibrary(new URLSearchParams({ limit: '100' }));
+    await m.org.isFollowing('another-org');
+    await m.org.isFollowing(ORG);
+
+    expect(fake.access.getUserLibrary).toHaveBeenCalledTimes(2);
+    expect(fake.org.isFollowing).toHaveBeenCalledTimes(2);
+  });
+
+  it('shares a failure too: one refused read, seen by every caller', async () => {
+    const { fake, api } = countingApi({ failFollowing: true });
+    const m = memoiseViewerReads(api, locals());
+
+    await expect(m.org.isFollowing(ORG)).rejects.toThrow('429');
+    await expect(m.org.isFollowing(ORG)).rejects.toThrow('429');
+    expect(fake.org.isFollowing).toHaveBeenCalledTimes(1);
+  });
+
+  it('a read the api lacks rejects, it never throws where it is called', async () => {
+    const m = memoiseViewerReads({} as unknown as Api, locals());
+    const read = m.org.getPublicInfo('an-org');
+    await expect(read).rejects.toBeInstanceOf(TypeError);
+  });
+
+  it('leaves every other read as it was', () => {
+    const { fake, api } = countingApi();
+    const m = memoiseViewerReads(api, locals());
+    expect(m.org.getBySlug).toBe(fake.org.getBySlug);
+    expect(m.account.recordOrgVisit).toBe(fake.account.recordOrgVisit);
+  });
+});
+
+describe('one request: the frame and a place ask once', () => {
+  it('the inside gate, the card access and the welcome share following, membership, tiers and purchases', async () => {
+    const { fake, api } = countingApi();
+    const request = locals();
+    // The org layout and the place each make their own api, as the loads do.
+    const frame = memoiseViewerReads(api, request);
+    const place = memoiseViewerReads(api, request);
+
+    await Promise.all([
+      readViewerInside(frame, ORG, { id: 'u1' }),
+      frame.tiers.list(ORG),
+      readCardAccess(place, ORG),
+      readViewer(place, ORG),
+    ]);
+
+    expect(fake.org.isFollowing).toHaveBeenCalledTimes(1);
+    expect(fake.org.getMyMembership).toHaveBeenCalledTimes(1);
+    expect(fake.tiers.list).toHaveBeenCalledTimes(1);
+    expect(fake.subscription.getCurrent).toHaveBeenCalledTimes(1);
+    expect(fake.account.getPurchaseHistory).toHaveBeenCalledTimes(1);
+  });
+});

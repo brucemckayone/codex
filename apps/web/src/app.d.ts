@@ -14,6 +14,12 @@ declare global {
       userId: string | null;
       /** Unique request ID for tracing */
       requestId: string;
+      /**
+       * This request's viewer-fact reads, each sent once and shared by the
+       * loads that ask it (`$lib/server/request-reads`). Per request only:
+       * never carried to another request or person.
+       */
+      requestReads?: Map<string, Promise<unknown>>;
     }
 
     interface Platform {

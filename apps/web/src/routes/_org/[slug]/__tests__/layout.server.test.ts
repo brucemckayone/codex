@@ -494,7 +494,9 @@ describe('org layout load — the frame', () => {
 
     expect(result.inside).toBe(true);
     expect(isFollowingMock).toHaveBeenCalledWith(ORG_ID);
-    await expect(result.yourPortals).resolves.toEqual([
+    // toMatchObject: part 9.2 gave the sidebar's portals `done`, `total` and
+    // `howFar` (sidebar-lists.ts), which this fixture's progress does not carry.
+    await expect(result.yourPortals).resolves.toMatchObject([
       {
         id: 'c1',
         slug: 'descent',

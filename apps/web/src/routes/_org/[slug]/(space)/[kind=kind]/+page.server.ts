@@ -4,23 +4,35 @@
  * (`$lib/server/kind-view`). The reads are this person's (what opens the
  * cards), so the page is never shared-cached.
  */
-import { createServerApi } from '$lib/server/api';
+
 import { CACHE_HEADERS } from '$lib/server/cache';
 import { loadKindView } from '$lib/server/kind-view';
+import { readPlace } from '$lib/server/org-place';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({
   params,
   parent,
+  locals,
+  depends,
   platform,
   cookies,
   url,
   setHeaders,
 }) => {
-  const { org, inside } = await parent();
+  // From this request, not parent(), so a move does not re-run the org
+  // layout (Codex-4mxee.10.8): see $lib/server/org-place.
+  const { api, org, inside } = await readPlace({
+    params,
+    locals,
+    platform,
+    cookies,
+    depends,
+    parent,
+  });
   setHeaders(CACHE_HEADERS.PRIVATE);
   return loadKindView({
-    api: createServerApi(platform, cookies),
+    api: api,
     org: { id: org.id },
     kind: params.kind,
     inside,
