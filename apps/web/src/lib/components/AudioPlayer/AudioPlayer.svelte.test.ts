@@ -156,6 +156,7 @@ interface PlayerProps {
   initialProgress: number;
   waveformUrl: string | null;
   title: string;
+  immersiveButton?: boolean;
 }
 
 function audioElement(): HTMLAudioElement {

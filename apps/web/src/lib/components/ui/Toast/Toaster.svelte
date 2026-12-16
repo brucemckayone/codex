@@ -33,7 +33,7 @@
           >
             {t.data.action.label}
           </a>
-        {:else if t.data.action}
+        {:else if t.data.action && 'onPress' in t.data.action}
           {@const press = t.data.action}
           <button
             type="button"

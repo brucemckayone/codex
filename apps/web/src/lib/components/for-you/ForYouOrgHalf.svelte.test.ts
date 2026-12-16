@@ -150,8 +150,13 @@ describe('Picked', () => {
         orgSlug: 'studio-alpha',
         words: Promise.resolve((pick: ForYouPick) =>
           pick.kind === 'portal'
-            ? { line: 'Members', cta: null, locked: false }
-            : { line: 'A single purchase', cta: 'Buy for £12.00', locked: true }
+            ? { line: 'Members', cta: null, locked: false, open: true }
+            : {
+                line: 'A single purchase',
+                cta: 'Buy for £12.00',
+                locked: true,
+                open: false,
+              }
         ),
       },
     });

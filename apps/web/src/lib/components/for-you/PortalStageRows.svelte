@@ -167,15 +167,18 @@
     scrollbar-width: thin;
   }
 
-  .psr__rows[data-long][data-edge~='end'] {
+  /* `data-edge` is written by `fitLong` as the list scrolls, never in the
+     markup, so the compiler cannot see it: `:global()` keeps the masks (a
+     plain attribute selector here is pruned as unused). */
+  .psr__rows[data-long]:global([data-edge~='end']) {
     mask-image: linear-gradient(to bottom, #000 calc(100% - var(--space-10)), transparent);
   }
 
-  .psr__rows[data-long][data-edge~='start'] {
+  .psr__rows[data-long]:global([data-edge~='start']) {
     mask-image: linear-gradient(to top, #000 calc(100% - var(--space-10)), transparent);
   }
 
-  .psr__rows[data-long][data-edge='start end'] {
+  .psr__rows[data-long]:global([data-edge='start end']) {
     mask-image: linear-gradient(
       to bottom,
       transparent,
