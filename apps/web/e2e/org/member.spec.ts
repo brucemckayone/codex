@@ -2687,3 +2687,25 @@ test.describe
       expect(sent).toHaveLength(0);
     });
   });
+
+test.describe
+  .serial('The org footer, both ways (Codex-4mxee.10.9)', () => {
+    test.use({ viewport: { width: 1440, height: 900 } });
+
+    test('inside the org there is no footer, as H', async ({
+      page,
+      baseURL,
+    }) => {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', 'of-blood-and-bones', '/you'));
+      await expect(page.locator('[data-frame="inside"]')).toBeVisible();
+      await expect(page.locator('footer.org-footer')).toHaveCount(0);
+    });
+
+    test('a visitor keeps the footer', async ({ page, baseURL }) => {
+      await page.goto(orgUrl(baseURL ?? '', 'of-blood-and-bones', '/'));
+      const footer = page.locator('footer.org-footer');
+      await expect(footer).toBeVisible();
+      await expect(footer.getByRole('link', { name: 'Terms' })).toBeVisible();
+    });
+  });

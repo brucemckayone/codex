@@ -4,8 +4,10 @@
  * Tracks server-side cache version strings in localStorage so the client
  * can detect stale data after navigating back or returning to a tab.
  *
- * Only tracks user-scoped keys (user:*, org:*). Content catalogue versions
- * are server-authoritative — SSR re-renders the correct list on every request.
+ * Since part 10.9 (Codex-4mxee.10.9) it tracks the org catalogue's versions
+ * too: Watch, Listen and Read are drawn from the browser's copy of the
+ * catalogue (`$lib/org-copy`), so a moved version is how that copy learns it
+ * is out of date. `$lib/server/org-sets` `orgVersionKeys` lists every key.
  */
 
 import { browser, dev } from '$app/environment';
@@ -59,21 +61,37 @@ export function getStaleKeys(ssrVersions: VersionMap): string[] {
  * A client collection that an org-version staleness check can invalidate.
  * One per dispatch branch in `_org/[slug]/+layout.svelte`.
  */
-export type OrgCacheTarget = 'content' | 'library' | 'subscription';
+export type OrgCacheTarget =
+  | 'content'
+  | 'library'
+  | 'subscription'
+  // Part 10.9 (Codex-4mxee.10.9): the catalogue's other parts and the
+  // frame's, so the browser's copy and the frame each refresh only when
+  // what they hold moved (`$lib/server/org-sets` `orgVersionKeys`).
+  | 'topics'
+  | 'portals'
+  | 'people'
+  | 'plans'
+  | 'config';
 
 /**
  * Map a set of stale version keys to the client caches that must be
  * invalidated, using EXACT-KEY matching.
  *
  * The version keys are produced server-side by `readOrgVersions`
- * (`_org/[slug]/+layout.server.ts`) from the `@codex/cache` `CacheType`
- * builders:
+ * (`$lib/server/org-sets`, `orgVersionKeys`) from the `@codex/cache`
+ * `CacheType` builders:
  *   - `COLLECTION_ORG_CONTENT(orgId)`               → `org:{orgId}:content`
+ *   - `CATEGORIES(orgId)`                           → `categories:org:{orgId}`
+ *   - `COLLECTION_ORG_JOURNEYS(orgId)`              → `org:{orgId}:journeys`
+ *   - `COLLECTION_ORG_CREATORS(slug)`               → `org:{slug}:creators`
+ *   - `COLLECTION_ORG_TIERS(orgId)` (a signal)       → `org:{orgId}:tiers`
+ *   - the org's public info, cached by slug         → `{slug}`
  *   - `COLLECTION_USER_LIBRARY(userId)`             → `user:{userId}:library`
  *   - `COLLECTION_USER_SUBSCRIPTION(userId, orgId)` → `user:{userId}:subscription:{orgId}`
- *   - `ORG_CONFIG`                                  → `org:config:{orgId}` (no client
- *     collection — served by SSR — so it maps to no target, as before)
- * Reconstructing them from the same `{orgId, userId}` keeps client and server
+ *   - `org:config:{orgId}` is no longer read (nothing bumps it, Codex-kgrdp.6);
+ *     it stays unmapped, as before
+ * Reconstructing them from the same `{orgId, userId, slug}` keeps client and server
  * in lockstep without importing the server-only `@codex/cache` barrel (which
  * re-exports `VersionedCache`/KV code) into the client bundle.
  *
@@ -87,13 +105,22 @@ export type OrgCacheTarget = 'content' | 'library' | 'subscription';
  */
 export function resolveStaleCacheTargets(
   staleKeys: readonly string[],
-  ids: { orgId: string; userId?: string | null }
+  ids: { orgId: string; userId?: string | null; slug?: string }
 ): Set<OrgCacheTarget> {
-  const { orgId, userId } = ids;
+  const { orgId, userId, slug } = ids;
 
   const keyToTarget = new Map<string, OrgCacheTarget>([
     [`org:${orgId}:content`, 'content'],
+    [`categories:org:${orgId}`, 'topics'],
+    [`org:${orgId}:journeys`, 'portals'],
+    // The plans' own version: a signal every tier write bumps.
+    [`org:${orgId}:tiers`, 'plans'],
   ]);
+  if (slug) {
+    keyToTarget.set(`org:${slug}:creators`, 'people');
+    // The org's public info is cached by slug (its brand and settings).
+    keyToTarget.set(slug, 'config');
+  }
   if (userId) {
     keyToTarget.set(`user:${userId}:library`, 'library');
     keyToTarget.set(`user:${userId}:subscription:${orgId}`, 'subscription');

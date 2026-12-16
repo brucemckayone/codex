@@ -19,6 +19,7 @@ import { error, redirect } from '@sveltejs/kit';
 import type { TopicItem } from '$lib/components/topic/topic-card.types';
 import type { ForYouAccess, ForYouRead } from '$lib/for-you/types';
 import { logger } from '$lib/observability';
+import type { PiecesRead } from '$lib/org-copy/sets';
 import type { EnrolledJourneyCard } from '$lib/page-builder';
 import type { TopicPortal } from '$lib/topics/page';
 import {
@@ -26,12 +27,7 @@ import {
   selectContinueWatching,
 } from '$lib/utils/continue-watching';
 import type { createServerApi } from './api';
-import {
-  type PiecesRead,
-  readAccess,
-  readEveryPiece,
-  readTopics,
-} from './kind-view';
+import { readAccess, readEveryPiece, readTopics } from './kind-view';
 
 type Api = ReturnType<typeof createServerApi>;
 

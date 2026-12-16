@@ -1,0 +1,164 @@
+/**
+ * The browser's copy of the org's sets (Codex-4mxee.10.9): it outlasts the
+ * tab, never gives way to an older read or to a failed one, keeps a refused
+ * store in memory for the visit, and forgets your standing (never the public
+ * catalogue) when someone else signs in.
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('$app/environment', () => ({ browser: true, dev: false }));
+const remote = vi.hoisted(() => ({ readOrgSetsNow: vi.fn() }));
+vi.mock('$lib/remote/org-sets.remote', () => remote);
+
+import { clearUserScopedState } from '$lib/client/user-scoped-state';
+import type { Piece } from '$lib/kinds/filters';
+import { _resetOrgCopyForTest, orgCopy } from './org-copy.svelte';
+import type { OrgCatalogue, OrgSets } from './sets';
+
+const ORG = { id: 'org-1', slug: 'bones' };
+
+const piece = (id: string): Piece => ({
+  id,
+  slug: id,
+  title: id,
+  contentType: 'video',
+  thumbnail: null,
+  durationSeconds: 60,
+  publishedAt: null,
+  featured: false,
+  categorySlugs: [],
+  organizationSlug: 'bones',
+  creator: { id: 'c', name: null },
+});
+
+function catalogue(ids: string[], videoOk = true): OrgCatalogue {
+  const none = { ok: true as const, pieces: [], total: 0, capped: false };
+  return {
+    kinds: {
+      video: videoOk
+        ? { ok: true, pieces: ids.map(piece), total: ids.length, capped: false }
+        : { ok: false },
+      audio: none,
+      written: none,
+    },
+    topics: { ok: true, value: [] },
+  };
+}
+const standing = (following: boolean) => ({
+  ok: true as const,
+  value: { team: false, tierId: null, following, bought: [] },
+});
+const sets = (
+  at: number,
+  ids: string[],
+  over: Partial<OrgSets> = {}
+): OrgSets => ({
+  orgId: ORG.id,
+  at,
+  catalogue: catalogue(ids),
+  standing: standing(true),
+  ...over,
+});
+const videoIds = () => {
+  const video = orgCopy.sets(ORG.id)?.catalogue.kinds.video;
+  return video?.ok ? video.pieces.map((p) => p.id) : null;
+};
+
+beforeEach(() => {
+  _resetOrgCopyForTest();
+  remote.readOrgSetsNow.mockReset();
+  vi.restoreAllMocks();
+});
+
+describe('taking sets', () => {
+  it('holds nothing until the frame brings the sets, then keeps them in storage', () => {
+    expect(orgCopy.sets(ORG.id)).toBeNull();
+    orgCopy.take(sets(10, ['a']));
+    expect(videoIds()).toEqual(['a']);
+    expect(
+      JSON.parse(localStorage.getItem('codex-org-catalogue') ?? '{}')[ORG.id].at
+    ).toBe(10);
+    expect(
+      JSON.parse(localStorage.getItem('codex-org-standing') ?? '{}')[ORG.id]
+        .value
+    ).toEqual(standing(true));
+  });
+
+  it('never gives way to an older read', () => {
+    orgCopy.take(sets(20, ['new']));
+    orgCopy.take(sets(10, ['old']));
+    expect(videoIds()).toEqual(['new']);
+  });
+
+  it('keeps a good kind and a good standing when a newer read of them failed', () => {
+    orgCopy.take(sets(10, ['a']));
+    orgCopy.take({
+      ...sets(20, []),
+      catalogue: catalogue([], false),
+      standing: { ok: false },
+    });
+    expect(videoIds()).toEqual(['a']);
+    expect(orgCopy.sets(ORG.id)?.standing).toEqual(standing(true));
+  });
+
+  it('keeps the copy in memory for the visit when storage is refused (a private window)', () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('QuotaExceededError');
+    });
+    orgCopy.take(sets(10, ['a']));
+    expect(videoIds()).toEqual(['a']);
+  });
+});
+
+describe('a refresh', () => {
+  it('reads only the set asked for, and draws it in place', async () => {
+    orgCopy.take(sets(10, ['a']));
+    remote.readOrgSetsNow.mockResolvedValue({
+      orgId: ORG.id,
+      at: 30,
+      catalogue: catalogue(['a', 'b']),
+    });
+    expect(await orgCopy.refresh(ORG, ['catalogue'])).toBe(true);
+    expect(remote.readOrgSetsNow).toHaveBeenCalledWith({
+      orgId: ORG.id,
+      slug: ORG.slug,
+      parts: ['catalogue'],
+    });
+    expect(videoIds()).toEqual(['a', 'b']);
+    expect(orgCopy.failed(ORG.id, 'catalogue')).toBe(false);
+  });
+
+  it('offline: keeps the copy and marks the set for a retry', async () => {
+    orgCopy.take(sets(10, ['a']));
+    remote.readOrgSetsNow.mockRejectedValue(new TypeError('Failed to fetch'));
+    expect(await orgCopy.refresh(ORG, ['catalogue', 'standing'])).toBe(false);
+    expect(videoIds()).toEqual(['a']);
+    expect(orgCopy.failed(ORG.id, 'catalogue')).toBe(true);
+    expect(orgCopy.failed(ORG.id, 'standing')).toBe(true);
+  });
+
+  it('asks once while a read of the same sets is in flight', async () => {
+    let answer: (v: unknown) => void = () => {};
+    remote.readOrgSetsNow.mockReturnValue(
+      new Promise((r) => {
+        answer = r;
+      })
+    );
+    const one = orgCopy.refresh(ORG, ['catalogue']);
+    const two = orgCopy.refresh(ORG, ['catalogue']);
+    answer({ orgId: ORG.id, at: 5, catalogue: catalogue(['a']) });
+    await Promise.all([one, two]);
+    expect(remote.readOrgSetsNow).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('someone else signs in', () => {
+  it('forgets the standing, in memory and in storage, and keeps the public catalogue', () => {
+    orgCopy.take(sets(10, ['a']));
+    clearUserScopedState();
+    expect(localStorage.getItem('codex-org-standing')).toBeNull();
+    expect(orgCopy.sets(ORG.id)?.standing).toEqual({ ok: false });
+    expect(orgCopy.has(ORG.id, 'standing')).toBe(false);
+    expect(videoIds()).toEqual(['a']);
+  });
+});
