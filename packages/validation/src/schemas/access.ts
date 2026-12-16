@@ -68,6 +68,19 @@ export const savePlaybackProgressSchema = z.object({
   completed: z.boolean().optional().default(false),
 });
 
+/**
+ * Undo "Mark as finished" (Codex-4mxee.10.6; prototype H's Undo, kit/app.js
+ * `data-ct-undo`): the person's progress row as it was before, from the card
+ * that showed it. `updatedAt` is that row's own, so the piece takes its place
+ * in Continue again; the service only moves a row back in time, never on.
+ */
+export const unfinishPlaybackSchema = z.object({
+  contentId: uuidSchema,
+  positionSeconds: nonNegativeIntSchema,
+  durationSeconds: positiveIntSchema,
+  updatedAt: z.string().datetime(),
+});
+
 export const getPlaybackProgressSchema = z.object({
   contentId: uuidSchema,
 });
@@ -241,6 +254,7 @@ export type GetStreamingUrlInput = z.infer<typeof getStreamingUrlSchema>;
 export type SavePlaybackProgressInput = z.infer<
   typeof savePlaybackProgressSchema
 >;
+export type UnfinishPlaybackInput = z.infer<typeof unfinishPlaybackSchema>;
 export type GetPlaybackProgressInput = z.infer<
   typeof getPlaybackProgressSchema
 >;

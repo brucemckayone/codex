@@ -30,6 +30,7 @@ import type {
   ListUserLibraryInput,
   SalesFilm,
   SavePlaybackProgressInput,
+  UnfinishPlaybackInput,
   WithdrawnContentQuery,
 } from '@codex/validation';
 import { and, eq, isNotNull, isNull, ne } from 'drizzle-orm';
@@ -73,6 +74,8 @@ import {
   dismissFromContinue as dismissPlaybackFromContinue,
   getPlaybackProgress as fetchPlaybackProgress,
   savePlaybackProgress as persistPlaybackProgress,
+  restoreToContinue as restorePlaybackToContinue,
+  unfinishPlayback as rewindPlaybackFinish,
 } from './content-access/playback-progress';
 import { DevR2Signer, type R2Signer } from './content-access/r2-signer';
 import {
@@ -1087,6 +1090,31 @@ export class ContentAccessService
    */
   async dismissFromContinue(userId: string, contentId: string): Promise<void> {
     return dismissPlaybackFromContinue({ db: this.db }, userId, contentId);
+  }
+
+  /**
+   * Undo "Remove from Continue" (Codex-4mxee.10.6): back in the person's
+   * Continue on every device, in its own place. See
+   * `./content-access/playback-progress.ts`.
+   *
+   * @throws {NotFoundError} The person has no progress on this piece
+   */
+  async restoreToContinue(userId: string, contentId: string): Promise<void> {
+    return restorePlaybackToContinue({ db: this.db }, userId, contentId);
+  }
+
+  /**
+   * Undo "Mark as finished" (Codex-4mxee.10.6): the person's row back as it
+   * was, unfinished, at its position and in its place. See
+   * `./content-access/playback-progress.ts`.
+   *
+   * @throws {ConflictError} Nothing finished of theirs to undo
+   */
+  async unfinishPlayback(
+    userId: string,
+    input: UnfinishPlaybackInput
+  ): Promise<void> {
+    return rewindPlaybackFinish({ db: this.db }, userId, input);
   }
 
   /**
