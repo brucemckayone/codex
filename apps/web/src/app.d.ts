@@ -91,6 +91,12 @@ declare global {
        * See `$lib/components/layout/frame-steps`.
        */
       frame?: 'you' | 'search' | 'piece';
+      /**
+       * The immersive listening view open, as a history step
+       * (Codex-4mxee.10.6): Back closes it before it leaves the page.
+       * See `$lib/components/AudioPlayer/ImmersiveShaderPlayer.svelte`.
+       */
+      immersive?: boolean;
     }
   }
 }
