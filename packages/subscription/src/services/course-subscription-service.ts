@@ -127,6 +127,7 @@ import {
   courseToggleKey,
   definedFilter,
   LISTED_COURSE_SUBSCRIPTION_STATUSES,
+  mirroredBilling,
   toUserCourseSubscription,
   type UserCourseSubscription,
 } from './course-subscription-cards';
@@ -2594,7 +2595,7 @@ export class CourseSubscriptionService extends BaseService {
     const currentPeriodEnd = item?.current_period_end
       ? new Date(item.current_period_end * 1000)
       : row.currentPeriodEnd;
-    const amountCents = item?.price?.unit_amount ?? null;
+    const billed = mirroredBilling(item);
     // Under the lock, and only while the row has not ended, as for invoices.
     const supersededBy = await this.withCourseLock(row, async (tx) => {
       const newer = subscriptionStatusGrantsAccess(status)
@@ -2607,8 +2608,7 @@ export class CourseSubscriptionService extends BaseService {
           status,
           cancelAtPeriodEnd: current.cancel_at_period_end ?? false,
           currentPeriodEnd,
-          // What it bills each period, for the account card (.52).
-          ...(amountCents !== null && { amountCents }),
+          ...billed, // what it bills and how often (.52, Codex-4mxee.10.7)
           updatedAt: new Date(),
         })
         .where(

@@ -342,6 +342,87 @@ export class CourseNotOnSaleError extends ConflictError {
   }
 }
 
+// ============================================================================
+// A course plan's change of billing (Codex-4mxee.10.7, home-you U2)
+// ============================================================================
+//
+// The membership's own rules (tier-move.ts): into yearly starts today, out of
+// yearly waits for the year's end. Each refusal comes before Stripe is
+// written to, with its own code in `details`.
+
+/** The portal does not sell both billings now (off sale, or one Price gone). */
+export class CoursePlanBillingNotSoldError extends ConflictError {
+  constructor(courseSubscriptionId: string) {
+    super('This portal is not offered monthly and yearly just now.', {
+      code: 'COURSE_PLAN_BILLING_NOT_SOLD',
+      courseSubscriptionId,
+    });
+  }
+}
+
+/** A payment is due: put it right first (Stripe is retrying the card). */
+export class CoursePlanPaymentDueError extends ConflictError {
+  constructor(courseSubscriptionId: string) {
+    super('A payment is due. Update your card first, then change.', {
+      code: 'COURSE_PLAN_PAYMENT_DUE',
+      courseSubscriptionId,
+    });
+  }
+}
+
+/**
+ * Into yearly, the card was declined: Stripe reverted the update, nothing
+ * changed. The membership's code (`PAYMENT_REQUIRED`, 402), so the page
+ * treats both alike. Its context goes to the client, so it never carries
+ * Stripe's own words: the log line with the same `errorId` does.
+ */
+export class CoursePlanPaymentRequiredError extends ServiceError {
+  constructor(context: {
+    courseSubscriptionId: string;
+    organizationId: string;
+    billingInterval: 'month' | 'year';
+    errorId: string;
+    prorationDate: number;
+    stripeMessage?: never;
+  }) {
+    super(
+      'Your card was declined. Update your card and try again.',
+      'PAYMENT_REQUIRED',
+      402,
+      context
+    );
+  }
+}
+
+/** Already billed that way, with nothing waiting: nothing to change. */
+export class CoursePlanBillingUnchangedError extends ConflictError {
+  constructor(courseSubscriptionId: string) {
+    super('Your plan is already billed that way.', {
+      code: 'COURSE_PLAN_BILLING_UNCHANGED',
+      courseSubscriptionId,
+    });
+  }
+}
+
+/**
+ * A preview the change no longer honours: too old, from the future, before
+ * this period, or a price or a figure that differs now. The membership's
+ * code, so the page treats both alike: review again.
+ */
+export class CoursePlanPreviewExpiredError extends ServiceError {
+  constructor(context: {
+    prorationDate: number;
+    courseSubscriptionId: string;
+  }) {
+    super(
+      'Prices changed. Review the change again.',
+      'TIER_CHANGE_PREVIEW_EXPIRED',
+      409,
+      context
+    );
+  }
+}
+
 export class CourseSubscriptionPlanNotFoundError extends NotFoundError {
   constructor(courseId: string, context?: Record<string, unknown>) {
     super('No course subscription plan configured for this course', {

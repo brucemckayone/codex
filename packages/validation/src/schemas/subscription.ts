@@ -397,6 +397,40 @@ export const listMyCourseSubscriptionsQuerySchema = paginationSchema.extend({
 });
 
 /**
+ * `POST /subscriptions/courses/:courseSubscriptionId/preview-billing-change`
+ * (Codex-4mxee.10.7): what moving a course plan to the other billing would
+ * cost, by the membership's rule. The org is the one the page is inside; the
+ * course plan must be the caller's AND that org's.
+ */
+export const previewCoursePlanBillingSchema = z.object({
+  organizationId: uuidSchema,
+  billingInterval: billingIntervalEnum,
+});
+
+/**
+ * `POST /subscriptions/courses/:courseSubscriptionId/change-billing`: the
+ * change, with its preview's figures, as `changeTierSchema` carries them.
+ * Unlike the membership's, `prorationDate` and `newRecurringAmountCents` are
+ * required: a course plan's change is new, with no older caller to keep, and
+ * refusing a stale price needs both. `quote` is required by the service for a
+ * move into yearly billing, which cannot be pinned to `prorationDate`.
+ */
+export const changeCoursePlanBillingSchema =
+  previewCoursePlanBillingSchema.extend({
+    prorationDate: z.number().int().positive(),
+    quote: tierChangeQuoteSchema.optional(),
+    newRecurringAmountCents: z.number().int().nonnegative(),
+  });
+
+/**
+ * `POST /subscriptions/courses/:courseSubscriptionId/keep-current-billing`:
+ * call off a move to monthly that waits for the year's end.
+ */
+export const keepCoursePlanBillingSchema = z.object({
+  organizationId: uuidSchema,
+});
+
+/**
  * `GET /subscriptions/payment-method`: the card each of the caller's plans
  * at one organisation pays with (Codex-4mxee.10.7).
  */
@@ -617,6 +651,9 @@ export type ResumeSubscriptionInput = z.infer<typeof resumeSubscriptionSchema>;
 export type KeepCurrentPlanInput = z.infer<typeof keepCurrentPlanSchema>;
 export type CourseSubscriptionParams = z.infer<
   typeof courseSubscriptionParamsSchema
+>;
+export type ChangeCoursePlanBillingInput = z.infer<
+  typeof changeCoursePlanBillingSchema
 >;
 export type PlanPaymentMethodsQueryInput = z.infer<
   typeof planPaymentMethodsQuerySchema

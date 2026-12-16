@@ -12,6 +12,7 @@ import { toIso } from '@codex/database';
 import { courseSubscriptions, courses } from '@codex/database/schema';
 import { InternalServiceError, NotFoundError } from '@codex/service-errors';
 import { type SQL, sql } from 'drizzle-orm';
+import type Stripe from 'stripe';
 
 /** The course subscription statuses Account › Subscriptions lists. */
 export const LISTED_COURSE_SUBSCRIPTION_STATUSES = [
@@ -140,4 +141,26 @@ export function toUserCourseSubscription(row: {
  */
 export function courseOwnedBy(organizationId: string): SQL {
   return sql`${courseSubscriptions.courseId} in (select ${courses.id} from ${courses} where ${courses.organizationId} = ${organizationId})`;
+}
+
+/**
+ * What `customer.subscription.updated` mirrors of the item: its price and,
+ * since a course plan can now change its billing (Codex-4mxee.10.7), its
+ * interval. A field Stripe did not send is left as the row has it.
+ */
+export function mirroredBilling(
+  item: Pick<Stripe.SubscriptionItem, 'price'> | undefined
+): { amountCents?: number; billingInterval?: 'month' | 'year' } {
+  const amount = item?.price?.unit_amount;
+  const interval = item?.price?.recurring?.interval;
+  const billingInterval =
+    interval === BILLING_INTERVAL.MONTH
+      ? BILLING_INTERVAL.MONTH
+      : interval === BILLING_INTERVAL.YEAR
+        ? BILLING_INTERVAL.YEAR
+        : undefined;
+  return {
+    ...(typeof amount === 'number' && { amountCents: amount }),
+    ...(billingInterval && { billingInterval }),
+  };
 }

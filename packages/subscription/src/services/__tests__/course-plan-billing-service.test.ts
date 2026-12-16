@@ -1,0 +1,632 @@
+/**
+ * A course plan's change of billing (Codex-4mxee.10.7): the membership's
+ * rules, the preview, and the change into yearly. Stripe and the database
+ * are stand-ins: no call leaves the process. The scoping of the one select
+ * (another person's plan, another org's) is proved against a real database
+ * in course-plan-billing-service.integration.test.ts; here a refused select
+ * is simply no row.
+ */
+import type Stripe from 'stripe';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  CoursePlanBillingService,
+  decideCourseBillingChange,
+  refuseOnRow,
+} from '../course-plan-billing-service';
+import { mirroredBilling } from '../course-subscription-cards';
+import { tierChangeQuote } from '../tier-move';
+
+const USER_ID = 'buyerusid99999999999999999999';
+const ORG_ID = '323e4567-e89b-12d3-a456-426614174002';
+const PLAN_ID = '11111111-1111-4111-9111-111111111111';
+const DAY = 86_400;
+const now = () => Math.floor(Date.now() / 1000);
+
+// ─── The rules ───────────────────────────────────────────────────────────────
+
+describe('decideCourseBillingChange', () => {
+  const live = {
+    status: 'active',
+    disputed: false,
+    cancelling: false,
+    sellsBoth: true,
+    waitingInterval: null,
+  } as const;
+
+  it.each([
+    [
+      'monthly to yearly starts now',
+      'month',
+      'year',
+      null,
+      { kind: 'into_yearly' },
+    ],
+    [
+      'yearly to monthly waits',
+      'year',
+      'month',
+      null,
+      { kind: 'out_of_yearly' },
+    ],
+    [
+      'yearly to monthly again, already waiting: replaced',
+      'year',
+      'month',
+      'month',
+      { kind: 'out_of_yearly' },
+    ],
+    [
+      'yearly, staying yearly, a move waits: Keep, not a change',
+      'year',
+      'year',
+      'month',
+      { refused: 'keep_first' },
+    ],
+    [
+      'monthly, monthly: nothing to change',
+      'month',
+      'month',
+      null,
+      { refused: 'unchanged' },
+    ],
+    [
+      'yearly, yearly: nothing to change',
+      'year',
+      'year',
+      null,
+      { refused: 'unchanged' },
+    ],
+  ] as const)('%s', (_, currentInterval, target, waitingInterval, verdict) => {
+    expect(
+      decideCourseBillingChange({
+        ...live,
+        currentInterval,
+        target,
+        waitingInterval,
+      })
+    ).toEqual(verdict);
+  });
+
+  it.each([
+    ['past due', { status: 'past_due' }, 'payment_due'],
+    ['set to cancel', { cancelling: true }, 'cancelling'],
+    ['cancelling status', { status: 'cancelling' }, 'cancelling'],
+    ['disputed', { disputed: true }, 'disputed'],
+    ['paused for a dispute', { status: 'paused' }, 'disputed'],
+    ['not sold both ways', { sellsBoth: false }, 'not_sold'],
+  ] as const)('%s: refused either way', (_, facts, refusal) => {
+    for (const [currentInterval, target] of [
+      ['month', 'year'],
+      ['year', 'month'],
+    ] as const) {
+      expect(
+        decideCourseBillingChange({
+          ...live,
+          ...facts,
+          currentInterval,
+          target,
+        })
+      ).toEqual({ refused: refusal });
+    }
+    expect(refuseOnRow({ ...live, ...facts })).toBe(refusal);
+  });
+
+  it('a dispute outranks a payment due, which outranks a cancel', () => {
+    expect(
+      refuseOnRow({
+        status: 'past_due',
+        disputed: true,
+        cancelling: true,
+        sellsBoth: false,
+      })
+    ).toBe('disputed');
+    expect(
+      refuseOnRow({
+        status: 'past_due',
+        disputed: false,
+        cancelling: true,
+        sellsBoth: false,
+      })
+    ).toBe('payment_due');
+  });
+});
+
+describe('mirroredBilling', () => {
+  it("mirrors the item's price and interval, and leaves out what Stripe did not send", () => {
+    expect(
+      mirroredBilling({
+        price: { unit_amount: 8000, recurring: { interval: 'year' } },
+      } as Stripe.SubscriptionItem)
+    ).toEqual({ amountCents: 8000, billingInterval: 'year' });
+    expect(
+      mirroredBilling({
+        price: { unit_amount: null, recurring: { interval: 'week' } },
+      } as unknown as Stripe.SubscriptionItem)
+    ).toEqual({});
+    expect(mirroredBilling(undefined)).toEqual({});
+  });
+});
+
+// ─── The service ─────────────────────────────────────────────────────────────
+
+interface Row {
+  id: string;
+  stripeSubscriptionId: string;
+  status: string;
+  cancelAtPeriodEnd: boolean;
+  disputedAt: Date | null;
+  currentPeriodStart: Date;
+  courseOffSaleAt: Date | null;
+  courseDeletedAt: Date | null;
+  planActive: boolean | null;
+  planDeletedAt: Date | null;
+  priceMonthly: number | null;
+  priceAnnual: number | null;
+  monthlyPriceId: string | null;
+  annualPriceId: string | null;
+}
+
+const ROW: Row = {
+  id: PLAN_ID,
+  stripeSubscriptionId: 'sub_course',
+  status: 'active',
+  cancelAtPeriodEnd: false,
+  disputedAt: null,
+  currentPeriodStart: new Date((now() - 10 * DAY) * 1000),
+  courseOffSaleAt: null,
+  courseDeletedAt: null,
+  planActive: true,
+  planDeletedAt: null,
+  priceMonthly: 800,
+  priceAnnual: 8000,
+  monthlyPriceId: 'price_month',
+  annualPriceId: 'price_year',
+};
+
+const CARD_ROW = {
+  id: PLAN_ID,
+  status: 'active',
+  billingInterval: 'year',
+  amountCents: 8000,
+  currentPeriodEnd: new Date((now() + 365 * DAY) * 1000),
+  cancelAtPeriodEnd: false,
+  disputedAt: null,
+  courseId: 'c1',
+  courseTitle: 'Breathwork',
+  courseSlug: 'breathwork',
+  courseOffSaleAt: null,
+  courseDeletedAt: null,
+  orgId: ORG_ID,
+  orgName: 'Hollow Oak',
+  orgSlug: 'hollow-oak',
+  orgLogoUrl: null,
+};
+
+/** A database whose selects answer `answers` in turn, and records writes. */
+function fakeDb(answers: unknown[][]) {
+  const queue = [...answers];
+  const writes: unknown[] = [];
+  const chain: Record<string, unknown> = {};
+  for (const step of ['from', 'innerJoin', 'leftJoin', 'where']) {
+    chain[step] = () => chain;
+  }
+  chain.limit = async () => queue.shift() ?? [];
+  return {
+    db: {
+      select: vi.fn(() => chain),
+      update: vi.fn(() => ({
+        set: (values: unknown) => {
+          writes.push(values);
+          return { where: async () => undefined };
+        },
+      })),
+    },
+    writes,
+  };
+}
+
+function liveSub(
+  interval: 'month' | 'year',
+  extra: Partial<Stripe.Subscription> = {}
+): Stripe.Subscription {
+  return {
+    id: 'sub_course',
+    cancel_at_period_end: false,
+    schedule: null,
+    metadata: {},
+    items: {
+      data: [
+        {
+          id: 'si_1',
+          price: {
+            id: interval === 'year' ? 'price_year' : 'price_month',
+            unit_amount: interval === 'year' ? 8000 : 800,
+            recurring: { interval },
+          },
+          current_period_start: now() - 10 * DAY,
+          current_period_end: now() + 20 * DAY,
+        },
+      ],
+    },
+    ...extra,
+  } as unknown as Stripe.Subscription;
+}
+
+const PREVIEW = {
+  amount_due: 7467,
+  lines: {
+    data: [
+      { description: 'Unused time on Breathwork', amount: -533 },
+      { description: '1 × Breathwork (at £80.00 / year)', amount: 8000 },
+    ],
+  },
+};
+
+function build(options: {
+  row?: Partial<Row> | null;
+  live?: Stripe.Subscription;
+  preview?: typeof PREVIEW;
+  schedule?: Partial<Stripe.SubscriptionSchedule>;
+  update?: () => Promise<unknown>;
+}) {
+  const row = options.row === null ? null : { ...ROW, ...options.row };
+  const { db, writes } = fakeDb([row ? [row] : [], [CARD_ROW]]);
+  const updated = liveSub('year');
+  const stripe = {
+    subscriptions: {
+      retrieve: vi.fn(async () => options.live ?? liveSub('month')),
+      update: vi.fn(options.update ?? (async () => updated)),
+    },
+    invoices: { createPreview: vi.fn(async () => options.preview ?? PREVIEW) },
+    subscriptionSchedules: {
+      retrieve: vi.fn(async () => ({
+        id: 'sub_sched_1',
+        metadata: {},
+        ...options.schedule,
+      })),
+      release: vi.fn(async () => ({})),
+    },
+  };
+  const svc = new CoursePlanBillingService(
+    { db: db as never, environment: 'test' },
+    stripe as unknown as Stripe
+  );
+  return { svc, stripe, db, writes };
+}
+
+/** The code a refusal carries: its own, or the one in its details. */
+async function refusalOf(promise: Promise<unknown>) {
+  try {
+    await promise;
+  } catch (error) {
+    const e = error as {
+      code: string;
+      statusCode: number;
+      context?: { code?: string };
+    };
+    return { status: e.statusCode, code: e.context?.code ?? e.code };
+  }
+  throw new Error('expected a refusal');
+}
+
+describe('CoursePlanBillingService.previewBillingChange', () => {
+  it('monthly to yearly: Stripe previews a new year from now, every line shown, with a quote', async () => {
+    const { svc, stripe } = build({});
+
+    const preview = await svc.previewBillingChange(
+      USER_ID,
+      ORG_ID,
+      PLAN_ID,
+      'year'
+    );
+
+    expect(stripe.invoices.createPreview).toHaveBeenCalledWith({
+      subscription: 'sub_course',
+      subscription_details: {
+        items: [{ id: 'si_1', price: 'price_year' }],
+        proration_behavior: 'always_invoice',
+        billing_cycle_anchor: { type: 'now' },
+      },
+    });
+    expect(preview).toMatchObject({
+      amountDueCents: 7467,
+      prorationLineItems: [
+        { description: 'Unused time on Breathwork', amountCents: -533 },
+        { description: '1 × Breathwork (at £80.00 / year)', amountCents: 8000 },
+      ],
+      newRecurringAmountCents: 8000,
+      newRecurringInterval: 'year',
+      takesEffect: 'now',
+    });
+    expect(preview.quote).toBe(
+      tierChangeQuote({
+        amountDueCents: 7467,
+        lineAmountsCents: [-533, 8000],
+        nextBillAt: new Date(preview.nextBillAt),
+      })
+    );
+    expect(Math.abs(preview.prorationDate - now())).toBeLessThanOrEqual(2);
+    // Nothing is written by a preview.
+    expect(stripe.subscriptions.update).not.toHaveBeenCalled();
+  });
+
+  it('yearly to monthly: nothing today, the monthly price from the end of the paid year', async () => {
+    const live = liveSub('year');
+    const { svc, stripe } = build({ live });
+
+    const preview = await svc.previewBillingChange(
+      USER_ID,
+      ORG_ID,
+      PLAN_ID,
+      'month'
+    );
+
+    expect(preview).toMatchObject({
+      amountDueCents: 0,
+      prorationLineItems: [],
+      newRecurringAmountCents: 800,
+      newRecurringInterval: 'month',
+      takesEffect: 'period_end',
+      nextBillAt: new Date(
+        (live.items.data[0]?.current_period_end ?? 0) * 1000
+      ).toISOString(),
+    });
+    expect(preview.quote).toBeUndefined();
+    expect(stripe.invoices.createPreview).not.toHaveBeenCalled();
+  });
+
+  it("not the caller's, or not this org's: the list's 404, Stripe never read", async () => {
+    const { svc, stripe } = build({ row: null });
+
+    expect(
+      await refusalOf(
+        svc.previewBillingChange(USER_ID, ORG_ID, PLAN_ID, 'year')
+      )
+    ).toEqual({ status: 404, code: 'COURSE_SUBSCRIPTION_NOT_FOUND' });
+    expect(stripe.subscriptions.retrieve).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['past due', { status: 'past_due' }, 'COURSE_PLAN_PAYMENT_DUE'],
+    [
+      'cancelled, still open',
+      { cancelAtPeriodEnd: true, status: 'cancelling' },
+      'TIER_CHANGE_CANCELLING',
+    ],
+    ['disputed', { disputedAt: new Date() }, 'SUBSCRIPTION_DISPUTED'],
+    [
+      'the plan no longer sold',
+      { planActive: false },
+      'COURSE_PLAN_BILLING_NOT_SOLD',
+    ],
+    [
+      'no yearly price',
+      { annualPriceId: null },
+      'COURSE_PLAN_BILLING_NOT_SOLD',
+    ],
+    [
+      'the course off sale',
+      { courseOffSaleAt: new Date() },
+      'COURSE_PLAN_BILLING_NOT_SOLD',
+    ],
+  ] as const)('%s: 409 %s, Stripe never read', async (_, row, code) => {
+    const { svc, stripe } = build({ row });
+
+    expect(
+      await refusalOf(
+        svc.previewBillingChange(USER_ID, ORG_ID, PLAN_ID, 'year')
+      )
+    ).toEqual({ status: 409, code });
+    expect(stripe.subscriptions.retrieve).not.toHaveBeenCalled();
+  });
+
+  it('set to cancel at Stripe though our row lags: refused', async () => {
+    const { svc } = build({
+      live: liveSub('month', { cancel_at_period_end: true }),
+    });
+
+    expect(
+      await refusalOf(
+        svc.previewBillingChange(USER_ID, ORG_ID, PLAN_ID, 'year')
+      )
+    ).toEqual({ status: 409, code: 'TIER_CHANGE_CANCELLING' });
+  });
+
+  it('already billed that way: 409 COURSE_PLAN_BILLING_UNCHANGED', async () => {
+    const { svc } = build({});
+
+    expect(
+      await refusalOf(
+        svc.previewBillingChange(USER_ID, ORG_ID, PLAN_ID, 'month')
+      )
+    ).toEqual({ status: 409, code: 'COURSE_PLAN_BILLING_UNCHANGED' });
+  });
+
+  it('a schedule that is not ours: 409 SUBSCRIPTION_SCHEDULED_ELSEWHERE, nothing previewed', async () => {
+    const { svc, stripe } = build({
+      live: liveSub('month', { schedule: 'sub_sched_1' }),
+      schedule: { metadata: { made_in: 'dashboard' } },
+    });
+
+    expect(
+      await refusalOf(
+        svc.previewBillingChange(USER_ID, ORG_ID, PLAN_ID, 'year')
+      )
+    ).toEqual({ status: 409, code: 'SUBSCRIPTION_SCHEDULED_ELSEWHERE' });
+    expect(stripe.invoices.createPreview).not.toHaveBeenCalled();
+  });
+});
+
+describe('CoursePlanBillingService.changeBilling, into yearly', () => {
+  let shown: Awaited<
+    ReturnType<CoursePlanBillingService['previewBillingChange']>
+  >;
+
+  beforeEach(async () => {
+    shown = await build({}).svc.previewBillingChange(
+      USER_ID,
+      ORG_ID,
+      PLAN_ID,
+      'year'
+    );
+  });
+
+  const confirm = (overrides: Record<string, unknown> = {}) => ({
+    billingInterval: 'year' as const,
+    prorationDate: shown.prorationDate,
+    quote: shown.quote,
+    newRecurringAmountCents: shown.newRecurringAmountCents,
+    ...overrides,
+  });
+
+  it('re-checks the quote, then moves to yearly now and charges, and the row follows', async () => {
+    const { svc, stripe, writes } = build({});
+
+    const card = await svc.changeBilling(USER_ID, ORG_ID, PLAN_ID, confirm());
+
+    expect(stripe.invoices.createPreview).toHaveBeenCalledTimes(1);
+    expect(stripe.subscriptions.update).toHaveBeenCalledWith(
+      'sub_course',
+      {
+        items: [{ id: 'si_1', price: 'price_year' }],
+        proration_behavior: 'always_invoice',
+        billing_cycle_anchor: { type: 'now' },
+        payment_behavior: 'error_if_incomplete',
+        metadata: {
+          codex_pending_price_id: '',
+          codex_pending_price_from: '',
+        },
+      },
+      {
+        idempotencyKey: `course-billing-year_${PLAN_ID}_price_year_${shown.prorationDate}`,
+      }
+    );
+    expect(writes[0]).toMatchObject({
+      billingInterval: 'year',
+      amountCents: 8000,
+    });
+    expect(card).toMatchObject({
+      id: PLAN_ID,
+      billingInterval: 'year',
+      amountCents: 8000,
+    });
+  });
+
+  it('a price saved since the preview: TIER_CHANGE_PREVIEW_EXPIRED, nothing written', async () => {
+    const { svc, stripe } = build({ row: { priceAnnual: 9000 } });
+
+    expect(
+      await refusalOf(svc.changeBilling(USER_ID, ORG_ID, PLAN_ID, confirm()))
+    ).toEqual({
+      status: 409,
+      code: 'TIER_CHANGE_PREVIEW_EXPIRED',
+    });
+    expect(stripe.subscriptions.update).not.toHaveBeenCalled();
+  });
+
+  it('figures that differ now from the quote shown: refused, nothing written', async () => {
+    const { svc, stripe } = build({
+      preview: { ...PREVIEW, amount_due: 7470 },
+    });
+
+    expect(
+      await refusalOf(svc.changeBilling(USER_ID, ORG_ID, PLAN_ID, confirm()))
+    ).toEqual({
+      status: 409,
+      code: 'TIER_CHANGE_PREVIEW_EXPIRED',
+    });
+    expect(stripe.subscriptions.update).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['older than the preview lasts', -11 * 60],
+    ['from the future', 5 * 60],
+    ['before this period', -11 * DAY],
+  ])('a preview %s: refused before Stripe is read', async (_, shift) => {
+    const { svc, stripe } = build({});
+
+    expect(
+      await refusalOf(
+        svc.changeBilling(
+          USER_ID,
+          ORG_ID,
+          PLAN_ID,
+          confirm({ prorationDate: shown.prorationDate + shift })
+        )
+      )
+    ).toEqual({ status: 409, code: 'TIER_CHANGE_PREVIEW_EXPIRED' });
+    expect(stripe.subscriptions.retrieve).not.toHaveBeenCalled();
+  });
+
+  it('no quote: 400, nothing written', async () => {
+    const { svc, stripe } = build({});
+
+    expect(
+      await refusalOf(
+        svc.changeBilling(
+          USER_ID,
+          ORG_ID,
+          PLAN_ID,
+          confirm({ quote: undefined })
+        )
+      )
+    ).toEqual({ status: 400, code: 'VALIDATION_ERROR' });
+    expect(stripe.subscriptions.update).not.toHaveBeenCalled();
+  });
+
+  it("a declined card: 402 PAYMENT_REQUIRED, Stripe's words not returned, the row untouched", async () => {
+    const { svc, writes } = build({
+      update: async () => {
+        throw Object.assign(new Error('Your card has insufficient funds.'), {
+          statusCode: 402,
+          code: 'card_declined',
+        });
+      },
+    });
+
+    const refusal = await svc
+      .changeBilling(USER_ID, ORG_ID, PLAN_ID, confirm())
+      .then(
+        () => null,
+        (error: unknown) => error as Error & { statusCode: number }
+      );
+
+    expect(refusal?.statusCode).toBe(402);
+    expect(refusal?.message).not.toContain('insufficient');
+    expect(writes).toEqual([]);
+  });
+
+  it('past due at confirm: refused, nothing written', async () => {
+    const { svc, stripe } = build({ row: { status: 'past_due' } });
+
+    expect(
+      await refusalOf(svc.changeBilling(USER_ID, ORG_ID, PLAN_ID, confirm()))
+    ).toEqual({
+      status: 409,
+      code: 'COURSE_PLAN_PAYMENT_DUE',
+    });
+    expect(stripe.subscriptions.update).not.toHaveBeenCalled();
+  });
+
+  it('one of our own schedules left from an earlier change: let go before the item is written', async () => {
+    const { svc, stripe } = build({
+      live: liveSub('month', { schedule: 'sub_sched_1' }),
+      schedule: { metadata: { codex_billing_change: 'waiting' } },
+    });
+
+    await svc.changeBilling(USER_ID, ORG_ID, PLAN_ID, confirm());
+
+    expect(stripe.subscriptionSchedules.release).toHaveBeenCalledWith(
+      'sub_sched_1',
+      {},
+      {
+        idempotencyKey: `course-billing-release_sub_sched_1_${shown.prorationDate}`,
+      }
+    );
+    const released =
+      stripe.subscriptionSchedules.release.mock.invocationCallOrder[0] ?? 0;
+    const written =
+      stripe.subscriptions.update.mock.invocationCallOrder[0] ?? 0;
+    expect(released).toBeLessThan(written);
+  });
+});

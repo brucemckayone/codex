@@ -71,6 +71,7 @@ import { StripeNotConfiguredError } from '@codex/service-errors';
 import type { Bindings } from '@codex/shared-types';
 import {
   ConnectAccountService,
+  CoursePlanBillingService,
   CourseSubscriptionService,
   MembershipBillingService,
   PRICE_NOTICE_TIMEOUT_MS,
@@ -459,6 +460,7 @@ export async function createServiceRegistry(
   let _connectAccount: ConnectAccountService | undefined;
   let _courseSubscription: CourseSubscriptionService | undefined;
   let _membershipBilling: MembershipBillingService | undefined;
+  let _coursePlanBilling: CoursePlanBillingService | undefined;
   let _courseAccess: CourseAccessService | undefined;
   let _planAccess: PlanAccessService | undefined;
   let _courseJourney: CourseJourneyService | undefined;
@@ -1257,6 +1259,17 @@ export async function createServiceRegistry(
         );
       }
       return _membershipBilling;
+    },
+
+    get coursePlanBilling() {
+      if (!_coursePlanBilling) {
+        // Its writes' cache bumps ride the course webhook, as Cancel's do.
+        _coursePlanBilling = new CoursePlanBillingService(
+          { db: getSharedDb(), environment: getEnvironment() },
+          getLazyStripeClient()
+        );
+      }
+      return _coursePlanBilling;
     },
 
     get courseAccess() {

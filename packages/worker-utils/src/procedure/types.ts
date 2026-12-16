@@ -53,6 +53,7 @@ import type {
 } from '@codex/shared-types';
 import type {
   ConnectAccountService,
+  CoursePlanBillingService,
   CourseSubscriptionService,
   MembershipBillingService,
   SubscriptionService,
@@ -197,6 +198,11 @@ export interface ServiceRegistry {
    * viewer's own rows at that org. Stripe-backed, lazily constructed.
    */
   membershipBilling: MembershipBillingService;
+  /**
+   * A course plan's change of billing, monthly or yearly, by the
+   * membership's rules (Codex-4mxee.10.7). Stripe-backed, lazily constructed.
+   */
+  coursePlanBilling: CoursePlanBillingService;
   /**
    * Course monetization access surface (Codex-2pryk WP-6): tier→course grant
    * management (N1 guard) + the `getCourseOffer` read composing all three §7

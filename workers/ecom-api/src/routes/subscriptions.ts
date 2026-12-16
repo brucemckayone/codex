@@ -14,6 +14,7 @@
  * - POST /subscriptions/cancel       - Cancel at period end
  * - GET  /subscriptions/courses/mine - The user's course subscriptions
  * - POST /subscriptions/courses/:courseSubscriptionId/cancel|reactivate
+ * - POST /subscriptions/courses/:courseSubscriptionId/preview-billing-change|change-billing
  * - GET  /subscriptions/stats        - Subscriber stats (admin)
  */
 
@@ -23,6 +24,7 @@ import type { ObservabilityClient } from '@codex/observability';
 import type { HonoEnv } from '@codex/shared-types';
 import {
   cancelSubscriptionSchema,
+  changeCoursePlanBillingSchema,
   changeTierSchema,
   courseSubscriptionParamsSchema,
   createSubscriptionCheckoutSchema,
@@ -38,6 +40,7 @@ import {
   listPlanInvoicesQuerySchema,
   listSubscribersQuerySchema,
   planPaymentMethodsQuerySchema,
+  previewCoursePlanBillingSchema,
   reactivateSubscriptionSchema,
   resumeSubscriptionSchema,
   verifyCheckoutSessionSchema,
@@ -364,6 +367,64 @@ subscriptions.post(
       return await ctx.services.courseSubscription.cancelForUser(
         ctx.user.id,
         ctx.input.params.courseSubscriptionId
+      );
+    },
+  })
+);
+
+/**
+ * POST /subscriptions/courses/:courseSubscriptionId/preview-billing-change
+ * What moving one of the caller's course plans to the other billing costs,
+ * by the membership's rules (Codex-4mxee.10.7): into yearly starts a new
+ * year today, charged now less what is left of the month; out of yearly
+ * waits for the year's end. Its `prorationDate`, `quote` and
+ * `newRecurringAmountCents` go back to /change-billing unchanged. The plan
+ * must be the caller's AND the org's; anything else is a 404.
+ */
+subscriptions.post(
+  '/courses/:courseSubscriptionId/preview-billing-change',
+  procedure({
+    // A Stripe invoice preview, as /preview-tier-change: the strict preset.
+    policy: { auth: 'required', rateLimit: 'strict' },
+    input: {
+      params: courseSubscriptionParamsSchema,
+      body: previewCoursePlanBillingSchema,
+    },
+    handler: async (ctx) => {
+      return await ctx.services.coursePlanBilling.previewBillingChange(
+        ctx.user.id,
+        ctx.input.body.organizationId,
+        ctx.input.params.courseSubscriptionId,
+        ctx.input.body.billingInterval
+      );
+    },
+  })
+);
+
+/**
+ * POST /subscriptions/courses/:courseSubscriptionId/change-billing
+ * Make the change the preview showed, answering with the plan's card.
+ * Refused before Stripe is written to with TIER_CHANGE_PREVIEW_EXPIRED
+ * (stale preview, a price that moved, figures that differ), and with its own
+ * code while a payment is due, set to cancel, disputed, or not sold both
+ * ways. A declined card is 402 PAYMENT_REQUIRED, nothing changed.
+ */
+subscriptions.post(
+  '/courses/:courseSubscriptionId/change-billing',
+  procedure({
+    // A Stripe write that can charge: the strict preset, as /change-tier.
+    policy: { auth: 'required', rateLimit: 'strict' },
+    input: {
+      params: courseSubscriptionParamsSchema,
+      body: changeCoursePlanBillingSchema,
+    },
+    handler: async (ctx) => {
+      const { organizationId, ...change } = ctx.input.body;
+      return await ctx.services.coursePlanBilling.changeBilling(
+        ctx.user.id,
+        organizationId,
+        ctx.input.params.courseSubscriptionId,
+        change
       );
     },
   })

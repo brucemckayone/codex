@@ -92,6 +92,9 @@ export {
   type MyStripeBalanceCause,
   type MyStripeBalanceTowards,
 } from './services/connect-account-service';
+// Your membership inside an org (Codex-4mxee.10.7): its Stripe reads, and a
+// course plan's change of billing
+export { CoursePlanBillingService } from './services/course-plan-billing-service';
 // Account › Subscriptions' course cards (Codex-2hxff.52)
 export type { UserCourseSubscription } from './services/course-subscription-cards';
 export {
@@ -100,7 +103,6 @@ export {
   CourseSubscriptionService,
   type CourseSubscriptionWebhookResult,
 } from './services/course-subscription-service';
-// Your membership's Stripe reads inside an org (Codex-4mxee.10.7)
 export { MembershipBillingService } from './services/membership-billing-service';
 export {
   applyDuePendingPriceChange,

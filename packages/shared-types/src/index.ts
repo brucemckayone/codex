@@ -124,6 +124,7 @@ export type {
 export type { OrgMemberContext, OrgMemberRole } from './member-types';
 // Your membership inside the org: the billing reads (Codex-4mxee.10.7)
 export type {
+  CoursePlanBillingPreview,
   PlanCard,
   PlanInvoice,
   PlanInvoicePage,

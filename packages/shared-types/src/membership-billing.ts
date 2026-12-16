@@ -62,6 +62,34 @@ export interface PlanInvoicePage {
   nextCursor: string | null;
 }
 
+/**
+ * What moving a course plan to the other billing costs
+ * (`POST /subscriptions/courses/:id/preview-billing-change`), as the
+ * membership's `TierChangePreview` says it. Pass `prorationDate`, `quote` and
+ * `newRecurringAmountCents` back to the change unchanged: it refuses a stale
+ * one.
+ */
+export interface CoursePlanBillingPreview {
+  /** What is charged today. Into yearly: the year, less what is left of the month. */
+  amountDueCents: number;
+  /** Every line of today's invoice; they add up to `amountDueCents`. */
+  prorationLineItems: Array<{
+    description: string | null;
+    amountCents: number;
+  }>;
+  /** What each new period bills. */
+  newRecurringAmountCents: number;
+  newRecurringInterval: 'month' | 'year';
+  /** Unix seconds: when the preview was made. */
+  prorationDate: number;
+  /** `now`: into yearly, a new year starts today. `period_end`: out of yearly. */
+  takesEffect: 'now' | 'period_end';
+  /** When the new price is first billed (ISO). */
+  nextBillAt: string;
+  /** Into yearly: the figures shown, re-checked before the write. */
+  quote?: string;
+}
+
 /** `GET /purchases/:id/receipt`: where the purchase's Stripe receipt is. */
 export interface PurchaseReceipt {
   receiptUrl: string;
