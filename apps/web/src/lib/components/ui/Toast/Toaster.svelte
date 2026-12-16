@@ -141,10 +141,19 @@
      the dock, in the page's ground on its ink; its action an outlined pill.
      Centred between two edges, so the right edge (and its scroll-lock pad)
      stays the one above. */
+  /* Where H's sits, measured beside it (pairs-e10d): just above the
+     phone's dock (H 90 px up), just above the desktop's bar (H 77 px up, 11
+     above the bar's top). */
   :global(html:has([data-frame='inside'])) .toaster {
     left: var(--space-4);
-    bottom: calc(var(--space-24) + var(--space-4) + env(safe-area-inset-bottom, 0px));
+    bottom: calc(var(--space-16) + var(--space-6) + env(safe-area-inset-bottom, 0px));
     align-items: center;
+  }
+
+  @media (--breakpoint-lg) {
+    :global(html:has([data-frame='inside'])) .toaster {
+      bottom: calc(var(--space-16) + var(--space-3) + env(safe-area-inset-bottom, 0px));
+    }
   }
 
   :global(html:has([data-frame='inside'])) .toast {
@@ -160,11 +169,13 @@
     text-wrap: pretty;
   }
 
+  /* H's words run on and its Undo follows them in the line, not under. */
   :global(html:has([data-frame='inside'])) .toast-content {
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-1) var(--space-2);
+    display: block;
+  }
+
+  :global(html:has([data-frame='inside'])) .toast-title {
+    display: inline;
   }
 
   :global(html:has([data-frame='inside'])) :is(.toast-title, .toast-description, .toast-close) {
@@ -176,7 +187,8 @@
   }
 
   :global(html:has([data-frame='inside'])) .toast-action {
-    align-self: center;
+    display: inline-block;
+    margin-inline-start: var(--space-2);
     padding: var(--space-1) var(--space-3);
     border: var(--border-width) var(--border-style) currentColor;
     border-radius: var(--radius-full);
