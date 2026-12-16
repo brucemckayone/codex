@@ -1,0 +1,3 @@
+ALTER TABLE "course_subscriptions" ADD COLUMN "pending_billing_interval" varchar(10);--> statement-breakpoint
+ALTER TABLE "course_subscriptions" ADD COLUMN "pending_amount_cents" integer;--> statement-breakpoint
+ALTER TABLE "course_subscriptions" ADD CONSTRAINT "check_course_subscription_pending_billing" CHECK (("course_subscriptions"."pending_billing_interval" IS NULL) = ("course_subscriptions"."pending_amount_cents" IS NULL) AND ("course_subscriptions"."pending_billing_interval" IS NULL OR "course_subscriptions"."pending_billing_interval" IN ('month', 'year')) AND ("course_subscriptions"."pending_amount_cents" IS NULL OR "course_subscriptions"."pending_amount_cents" >= 0));

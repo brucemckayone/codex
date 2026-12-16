@@ -9,10 +9,16 @@
 
 import { BILLING_INTERVAL, SUBSCRIPTION_STATUS } from '@codex/constants';
 import { toIso } from '@codex/database';
-import { courseSubscriptions, courses } from '@codex/database/schema';
+import {
+  courseSubscriptions,
+  courses,
+  organizations,
+} from '@codex/database/schema';
 import { InternalServiceError, NotFoundError } from '@codex/service-errors';
+import type { WaitingPlanBilling } from '@codex/shared-types';
 import { type SQL, sql } from 'drizzle-orm';
 import type Stripe from 'stripe';
+import { readWaitingBilling } from './billing-change';
 
 /** The course subscription statuses Account › Subscriptions lists. */
 export const LISTED_COURSE_SUBSCRIPTION_STATUSES = [
@@ -35,6 +41,11 @@ export interface UserCourseSubscription {
   currentPeriodEnd: string;
   cancelAtPeriodEnd: boolean;
   disputedAt: string | null;
+  /**
+   * A move to the other billing waiting for the end of this period (out of
+   * yearly, Codex-4mxee.10.7); null when none waits. Stay yearly calls it off.
+   */
+  waitingBilling: WaitingPlanBilling | null;
   /**
    * Set to cancel, and the course is still offered: Reactivate is offered. A
    * plan that only stopped taking new subscribers may be reactivated (Q6).
@@ -85,6 +96,34 @@ export function courseToggleKey(
   return `${action}:${row.id}:${Math.floor(row.currentPeriodEnd.getTime() / 1000)}:${row.updatedAt.getTime()}`;
 }
 
+/** What a course card is read from: our row, its course and its organisation. */
+export const USER_COURSE_SUBSCRIPTION_COLUMNS = {
+  id: courseSubscriptions.id,
+  status: courseSubscriptions.status,
+  billingInterval: courseSubscriptions.billingInterval,
+  amountCents: courseSubscriptions.amountCents,
+  currentPeriodEnd: courseSubscriptions.currentPeriodEnd,
+  cancelAtPeriodEnd: courseSubscriptions.cancelAtPeriodEnd,
+  disputedAt: courseSubscriptions.disputedAt,
+  pendingBillingInterval: courseSubscriptions.pendingBillingInterval,
+  pendingAmountCents: courseSubscriptions.pendingAmountCents,
+  courseId: courses.id,
+  courseTitle: courses.title,
+  courseSlug: courses.slug,
+  courseOffSaleAt: courses.offSaleAt,
+  courseDeletedAt: courses.deletedAt,
+  orgId: organizations.id,
+  orgName: organizations.name,
+  orgSlug: organizations.slug,
+  orgLogoUrl: organizations.logoUrl,
+};
+
+/** No change of billing waits: what Cancel and a move into yearly write. */
+export const NO_WAITING_BILLING = {
+  pendingBillingInterval: null,
+  pendingAmountCents: null,
+};
+
 export function toUserCourseSubscription(row: {
   id: string;
   status: string;
@@ -93,6 +132,8 @@ export function toUserCourseSubscription(row: {
   currentPeriodEnd: Date;
   cancelAtPeriodEnd: boolean;
   disputedAt: Date | null;
+  pendingBillingInterval: string | null;
+  pendingAmountCents: number | null;
   courseId: string;
   courseTitle: string;
   courseSlug: string;
@@ -115,6 +156,16 @@ export function toUserCourseSubscription(row: {
     currentPeriodEnd: row.currentPeriodEnd.toISOString(),
     cancelAtPeriodEnd: row.cancelAtPeriodEnd,
     disputedAt: toIso(row.disputedAt),
+    waitingBilling:
+      (row.pendingBillingInterval === BILLING_INTERVAL.MONTH ||
+        row.pendingBillingInterval === BILLING_INTERVAL.YEAR) &&
+      row.pendingAmountCents !== null
+        ? {
+            interval: row.pendingBillingInterval,
+            amountCents: row.pendingAmountCents,
+            effectiveAt: row.currentPeriodEnd.toISOString(),
+          }
+        : null,
     canReactivate: row.cancelAtPeriodEnd && !offSale,
     course: {
       id: row.courseId,
@@ -151,11 +202,20 @@ export function formatPounds(pence: number): string {
 /**
  * What `customer.subscription.updated` mirrors of the item: its price and,
  * since a course plan can now change its billing (Codex-4mxee.10.7), its
- * interval. A field Stripe did not send is left as the row has it.
+ * interval. A field Stripe did not send is left as the row has it. And the
+ * waiting change of billing from the subscription's record, always: one
+ * whose billing the item already has has landed, so nothing waits (as the
+ * membership's mapper, stripe-status-mapper.ts).
  */
 export function mirroredBilling(
-  item: Pick<Stripe.SubscriptionItem, 'price'> | undefined
-): { amountCents?: number; billingInterval?: 'month' | 'year' } {
+  item: Pick<Stripe.SubscriptionItem, 'price'> | undefined,
+  metadata: Record<string, string> | null | undefined
+): {
+  amountCents?: number;
+  billingInterval?: 'month' | 'year';
+  pendingBillingInterval: 'month' | 'year' | null;
+  pendingAmountCents: number | null;
+} {
   const amount = item?.price?.unit_amount;
   const interval = item?.price?.recurring?.interval;
   const billingInterval =
@@ -164,8 +224,12 @@ export function mirroredBilling(
       : interval === BILLING_INTERVAL.YEAR
         ? BILLING_INTERVAL.YEAR
         : undefined;
+  const read = readWaitingBilling(metadata);
+  const waiting = read && read.interval !== billingInterval ? read : null;
   return {
     ...(typeof amount === 'number' && { amountCents: amount }),
     ...(billingInterval && { billingInterval }),
+    pendingBillingInterval: waiting?.interval ?? null,
+    pendingAmountCents: waiting?.amountCents ?? null,
   };
 }

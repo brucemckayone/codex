@@ -13,7 +13,10 @@ import {
   refuseOnRow,
 } from '../course-billing-rules';
 import { CoursePlanBillingService } from '../course-plan-billing-service';
-import { mirroredBilling } from '../course-subscription-cards';
+import {
+  mirroredBilling,
+  toUserCourseSubscription,
+} from '../course-subscription-cards';
 import { tierChangeQuote } from '../tier-move';
 
 const USER_ID = 'buyerusid99999999999999999999';
@@ -132,18 +135,79 @@ describe('decideCourseBillingChange', () => {
 });
 
 describe('mirroredBilling', () => {
+  const none = { pendingBillingInterval: null, pendingAmountCents: null };
+  const yearly = {
+    price: { unit_amount: 8000, recurring: { interval: 'year' } },
+  } as Stripe.SubscriptionItem;
+  const record = {
+    codex_move_interval: 'month',
+    codex_move_price_id: 'price_month',
+    codex_move_amount: '800',
+  };
+
   it("mirrors the item's price and interval, and leaves out what Stripe did not send", () => {
+    expect(mirroredBilling(yearly, {})).toEqual({
+      amountCents: 8000,
+      billingInterval: 'year',
+      ...none,
+    });
     expect(
-      mirroredBilling({
-        price: { unit_amount: 8000, recurring: { interval: 'year' } },
-      } as Stripe.SubscriptionItem)
-    ).toEqual({ amountCents: 8000, billingInterval: 'year' });
-    expect(
-      mirroredBilling({
-        price: { unit_amount: null, recurring: { interval: 'week' } },
-      } as unknown as Stripe.SubscriptionItem)
-    ).toEqual({});
-    expect(mirroredBilling(undefined)).toEqual({});
+      mirroredBilling(
+        {
+          price: { unit_amount: null, recurring: { interval: 'week' } },
+        } as unknown as Stripe.SubscriptionItem,
+        undefined
+      )
+    ).toEqual(none);
+    expect(mirroredBilling(undefined, null)).toEqual(none);
+  });
+
+  it('a move to monthly waiting: mirrored from the record, always written, cleared once gone', () => {
+    expect(mirroredBilling(yearly, record)).toMatchObject({
+      pendingBillingInterval: 'month',
+      pendingAmountCents: 800,
+    });
+    // Stay yearly or Cancel cleared the record: the row's goes too.
+    expect(mirroredBilling(yearly, { codex_move_interval: '' })).toMatchObject(
+      none
+    );
+  });
+
+  it('a record whose billing the item already has has landed: nothing waits', () => {
+    const monthly = {
+      price: { unit_amount: 800, recurring: { interval: 'month' } },
+    } as Stripe.SubscriptionItem;
+
+    expect(mirroredBilling(monthly, record)).toEqual({
+      amountCents: 800,
+      billingInterval: 'month',
+      ...none,
+    });
+  });
+});
+
+describe('toUserCourseSubscription, waitingBilling', () => {
+  it("reads the row's waiting move, landing at this period's end; none, or half of one, is null", () => {
+    const at = new Date('2027-06-01T00:00:00.000Z');
+    const card = (
+      pendingBillingInterval: string | null,
+      pendingAmountCents: number | null
+    ) =>
+      toUserCourseSubscription({
+        ...CARD_ROW,
+        currentPeriodEnd: at,
+        pendingBillingInterval,
+        pendingAmountCents,
+      }).waitingBilling;
+
+    expect(card('month', 800)).toEqual({
+      interval: 'month',
+      amountCents: 800,
+      effectiveAt: '2027-06-01T00:00:00.000Z',
+    });
+    expect(card(null, null)).toBeNull();
+    expect(card('month', null)).toBeNull();
+    expect(card('week', 800)).toBeNull();
   });
 });
 
@@ -191,6 +255,8 @@ const CARD_ROW = {
   currentPeriodEnd: new Date((now() + 365 * DAY) * 1000),
   cancelAtPeriodEnd: false,
   disputedAt: null,
+  pendingBillingInterval: null,
+  pendingAmountCents: null,
   courseId: 'c1',
   courseTitle: 'Breathwork',
   courseSlug: 'breathwork',
@@ -536,6 +602,8 @@ describe('CoursePlanBillingService.changeBilling, into yearly', () => {
     expect(writes[0]).toMatchObject({
       billingInterval: 'year',
       amountCents: 8000,
+      pendingBillingInterval: null,
+      pendingAmountCents: null,
     });
     expect(card).toMatchObject({
       id: PLAN_ID,
@@ -724,8 +792,14 @@ describe('CoursePlanBillingService.changeBilling, out of yearly', () => {
     ];
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(stripe.invoices.createPreview).not.toHaveBeenCalled();
-    // The row changes at the renewal, through the webhook.
-    expect(writes).toEqual([]);
+    // The row shows the move at once; its billing changes at the renewal.
+    expect(writes).toEqual([
+      {
+        pendingBillingInterval: 'month',
+        pendingAmountCents: 800,
+        updatedAt: expect.any(Date),
+      },
+    ]);
   });
 
   it('a move already waiting is replaced in place: our schedule updated, none made', async () => {
@@ -753,7 +827,7 @@ describe('CoursePlanBillingService.changeBilling, out of yearly', () => {
   });
 
   it('needs no quote; a monthly price saved since the preview is refused, nothing written', async () => {
-    const { svc, stripe } = build({ live: liveSub('year') });
+    const { svc, stripe, writes } = build({ live: liveSub('year') });
 
     expect(
       await refusalOf(
@@ -767,6 +841,7 @@ describe('CoursePlanBillingService.changeBilling, out of yearly', () => {
     ).toEqual({ status: 409, code: 'TIER_CHANGE_PREVIEW_EXPIRED' });
     expect(stripe.subscriptions.update).not.toHaveBeenCalled();
     expect(stripe.subscriptionSchedules.create).not.toHaveBeenCalled();
+    expect(writes).toEqual([]);
   });
 
   it('set to cancel since our read: the schedule let go, the cancel and record put back, refused', async () => {
@@ -791,7 +866,7 @@ describe('CoursePlanBillingService.changeBilling, out of yearly', () => {
 
   it('the schedule cannot be set: the one made is let go, the record put back, the error stands', async () => {
     const live = liveSub('year');
-    const { svc, stripe } = build({
+    const { svc, stripe, writes } = build({
       live,
       setSchedule: async () => {
         throw new Error('stripe is down');
@@ -815,6 +890,8 @@ describe('CoursePlanBillingService.changeBilling, out of yearly', () => {
         idempotencyKey: `course-billing-undo_${PLAN_ID}_${periodEnd(live)}_${input.prorationDate}`,
       }
     );
+    // Nothing waits, so the row never says it does.
+    expect(writes).toEqual([]);
   });
 
   it('the half-made schedule cannot be let go either: the record stays beside it, support told', async () => {
@@ -848,12 +925,20 @@ describe('CoursePlanBillingService.changeBilling, out of yearly', () => {
 describe('CoursePlanBillingService.keepCurrentBilling', () => {
   it('a move to monthly waits: our schedule let go, then the record cleared; the card answers', async () => {
     const live = liveSub('year', { schedule: 'sub_sched_1', metadata: RECORD });
-    const { svc, stripe } = build({
+    const { svc, stripe, writes } = build({
       live,
       schedule: { metadata: { codex_billing_change: 'waiting' } },
     });
 
     const card = await svc.keepCurrentBilling(USER_ID, ORG_ID, PLAN_ID);
+
+    expect(writes).toEqual([
+      {
+        pendingBillingInterval: null,
+        pendingAmountCents: null,
+        updatedAt: expect.any(Date),
+      },
+    ]);
 
     expect(stripe.subscriptionSchedules.release).toHaveBeenCalledWith(
       'sub_sched_1',
@@ -903,12 +988,35 @@ describe('CoursePlanBillingService.keepCurrentBilling', () => {
   });
 
   it("not the caller's, or not this org's: the list's 404, Stripe never read", async () => {
-    const { svc, stripe } = build({ row: null });
+    const { svc, stripe, writes } = build({ row: null });
 
     expect(
       await refusalOf(svc.keepCurrentBilling(USER_ID, ORG_ID, PLAN_ID))
     ).toMatchObject({ status: 404 });
     expect(stripe.subscriptions.retrieve).not.toHaveBeenCalled();
+    expect(writes).toEqual([]);
+  });
+
+  it('the row cannot follow: the move is still called off, the card answers, support is told', async () => {
+    const { svc, stripe, db } = build({
+      live: liveSub('year', { metadata: RECORD }),
+    });
+    db.update.mockImplementationOnce(() => {
+      throw new Error('connection reset');
+    });
+    const alert = vi.spyOn(
+      (svc as unknown as { obs: { error: (m: string) => void } }).obs,
+      'error'
+    );
+
+    const card = await svc.keepCurrentBilling(USER_ID, ORG_ID, PLAN_ID);
+
+    expect(stripe.subscriptions.update).toHaveBeenCalledTimes(1);
+    expect(alert).toHaveBeenCalledWith(
+      expect.stringContaining('the webhook will'),
+      expect.objectContaining({ courseSubscriptionId: PLAN_ID })
+    );
+    expect(card).toMatchObject({ id: PLAN_ID });
   });
 
   it('a schedule that is not ours: 409 SUBSCRIPTION_SCHEDULED_ELSEWHERE, nothing written', async () => {

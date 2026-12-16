@@ -168,6 +168,10 @@ describe('CoursePlanBillingService scoping (Codex-4mxee.10.7)', () => {
       endedAt: new Date(Date.now() - DAY),
     });
     await coursePlan('switchedOff', me, switchedOff);
+    await coursePlan('yearly', me, await course(here), {
+      billingInterval: 'year',
+      amountCents: 8000,
+    });
   });
 
   afterAll(async () => {
@@ -186,6 +190,76 @@ describe('CoursePlanBillingService scoping (Codex-4mxee.10.7)', () => {
     await db.delete(schema.users).where(inArray(schema.users.id, userIds));
     await teardownTestDatabase();
   });
+
+  /** Stripe for a yearly plan: `metadata` on it, our schedule made on ask. */
+  function yearlyStandIn(metadata: Record<string, string> = {}) {
+    const now = Math.floor(Date.now() / 1000);
+    const live = {
+      id: 'sub_yearly',
+      cancel_at_period_end: false,
+      schedule: null,
+      metadata,
+      items: {
+        data: [
+          {
+            id: 'si_1',
+            price: {
+              id: 'price_a',
+              unit_amount: 8000,
+              recurring: { interval: 'year' },
+            },
+            current_period_start: now - 10 * 86_400,
+            current_period_end: now + 200 * 86_400,
+          },
+        ],
+      },
+    };
+    const made = {
+      id: 'sub_sched_new',
+      end_behavior: 'release',
+      metadata: {},
+      current_phase: {
+        start_date: now - 10 * 86_400,
+        end_date: now + 200 * 86_400,
+      },
+      phases: [
+        {
+          start_date: now - 10 * 86_400,
+          end_date: now + 200 * 86_400,
+          items: [{ price: 'price_a', quantity: 1 }],
+        },
+      ],
+    };
+    return {
+      subscriptions: {
+        retrieve: vi.fn(async () => live),
+        update: vi.fn(async () => live),
+      },
+      subscriptionSchedules: {
+        create: vi.fn(async () => made),
+        update: vi.fn(async () => made),
+        retrieve: vi.fn(async () => made),
+        release: vi.fn(async () => ({})),
+      },
+    } as unknown as Stripe & {
+      subscriptions: {
+        retrieve: ReturnType<typeof vi.fn>;
+        update: ReturnType<typeof vi.fn>;
+      };
+    };
+  }
+
+  const pendingOf = async (id: string) =>
+    takeFirst(
+      await db
+        .select({
+          pendingBillingInterval:
+            schema.courseSubscriptions.pendingBillingInterval,
+          pendingAmountCents: schema.courseSubscriptions.pendingAmountCents,
+        })
+        .from(schema.courseSubscriptions)
+        .where(eq(schema.courseSubscriptions.id, id))
+    );
 
   const service = (stripe: Stripe) =>
     new CoursePlanBillingService({ db, environment: 'test' }, stripe);
@@ -247,5 +321,75 @@ describe('CoursePlanBillingService scoping (Codex-4mxee.10.7)', () => {
 
     expect(refusal?.context?.code).toBe('COURSE_PLAN_BILLING_NOT_SOLD');
     expect(stripe.subscriptions.retrieve).not.toHaveBeenCalled();
+  });
+
+  // ─── The row's waiting move (migration 0138) ────────────────────────────
+
+  it('out of yearly: the row shows the move to monthly at once; the card carries it', async () => {
+    const id = plans.yearly ?? '';
+
+    const card = await service(yearlyStandIn()).changeBilling(me, here, id, {
+      billingInterval: 'month',
+      prorationDate: Math.floor(Date.now() / 1000),
+      newRecurringAmountCents: 800,
+    });
+
+    expect(await pendingOf(id)).toEqual({
+      pendingBillingInterval: 'month',
+      pendingAmountCents: 800,
+    });
+    expect(card.billingInterval).toBe('year');
+    expect(card.waitingBilling).toMatchObject({
+      interval: 'month',
+      amountCents: 800,
+    });
+  });
+
+  it('Stay yearly: the row and the card show nothing waiting', async () => {
+    const id = plans.yearly ?? '';
+    await db
+      .update(schema.courseSubscriptions)
+      .set({ pendingBillingInterval: 'month', pendingAmountCents: 800 })
+      .where(eq(schema.courseSubscriptions.id, id));
+    const stripe = yearlyStandIn({
+      codex_move_interval: 'month',
+      codex_move_price_id: 'price_m',
+      codex_move_amount: '800',
+    });
+
+    const card = await service(stripe).keepCurrentBilling(me, here, id);
+
+    expect(await pendingOf(id)).toEqual({
+      pendingBillingInterval: null,
+      pendingAmountCents: null,
+    });
+    expect(card.waitingBilling).toBeNull();
+  });
+
+  it.each([
+    ['asked as someone else', () => [someoneElse, here] as const],
+    ['asked from another org', () => [me, elsewhere] as const],
+  ])('Stay yearly %s: the 404, Stripe never read, the row untouched', async (_, args) => {
+    const id = plans.yearly ?? '';
+    await db
+      .update(schema.courseSubscriptions)
+      .set({ pendingBillingInterval: 'month', pendingAmountCents: 800 })
+      .where(eq(schema.courseSubscriptions.id, id));
+    const stripe = yearlyStandIn();
+    const [userId, orgId] = args();
+
+    const refusal = await service(stripe)
+      .keepCurrentBilling(userId, orgId, id)
+      .then(
+        () => null,
+        (error: unknown) => error as { statusCode?: number }
+      );
+
+    expect(refusal?.statusCode).toBe(404);
+    expect(stripe.subscriptions.retrieve).not.toHaveBeenCalled();
+    expect(await pendingOf(id)).toEqual({
+      pendingBillingInterval: 'month',
+      pendingAmountCents: 800,
+    });
   });
 });

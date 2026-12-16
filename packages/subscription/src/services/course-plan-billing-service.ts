@@ -34,6 +34,7 @@ import { stripeErrorCode } from '@codex/purchase';
 import {
   BaseService,
   ConflictError,
+  describeThrown,
   InternalServiceError,
   type ServiceConfig,
   ValidationError,
@@ -72,7 +73,9 @@ import {
 import {
   courseSubscriptionNotFound,
   LISTED_COURSE_SUBSCRIPTION_STATUSES,
+  NO_WAITING_BILLING,
   toUserCourseSubscription,
+  USER_COURSE_SUBSCRIPTION_COLUMNS,
   type UserCourseSubscription,
 } from './course-subscription-cards';
 import {
@@ -174,6 +177,10 @@ export class CoursePlanBillingService extends BaseService {
         await this.writeIntoYearly(plan, userId, organizationId, input);
       } else {
         await writeOutOfYearly(this.waitDeps(), plan, organizationId, input);
+        await this.mirrorWaiting(plan.row.id, {
+          pendingBillingInterval: BILLING_INTERVAL.MONTH,
+          pendingAmountCents: plan.prices.priceMonthly,
+        });
       }
       return await this.card(userId, courseSubscriptionId);
     } catch (error) {
@@ -294,6 +301,7 @@ export class CoursePlanBillingService extends BaseService {
         .set({
           billingInterval: BILLING_INTERVAL.YEAR,
           amountCents: prices.priceAnnual,
+          ...NO_WAITING_BILLING,
           ...(newItem && {
             currentPeriodStart: new Date(newItem.current_period_start * 1000),
             currentPeriodEnd: new Date(newItem.current_period_end * 1000),
@@ -351,9 +359,41 @@ export class CoursePlanBillingService extends BaseService {
           userId,
         });
       }
+      // Nothing waits at Stripe now, so nothing waits on the row either.
+      await this.mirrorWaiting(row.id, NO_WAITING_BILLING);
       return await this.card(userId, courseSubscriptionId);
     } catch (error) {
       this.handleError(error, 'keepCurrentBilling');
+    }
+  }
+
+  /**
+   * The row's waiting change of billing follows Stripe at once, so the list
+   * shows it (or its end) before the webhook lands. If this write fails, the
+   * `customer.subscription.updated` the Stripe write caused mirrors it.
+   */
+  private async mirrorWaiting(
+    courseSubscriptionId: string,
+    waiting: {
+      pendingBillingInterval: Interval | null;
+      pendingAmountCents: number | null;
+    }
+  ): Promise<void> {
+    try {
+      await this.db
+        .update(courseSubscriptions)
+        .set({ ...waiting, updatedAt: new Date() })
+        .where(
+          and(
+            eq(courseSubscriptions.id, courseSubscriptionId),
+            isNull(courseSubscriptions.endedAt)
+          )
+        );
+    } catch (dbError) {
+      this.obs.error(
+        'Course plan billing changed at Stripe; the row did not follow, the webhook will',
+        { courseSubscriptionId, error: describeThrown(dbError) }
+      );
     }
   }
 
@@ -572,24 +612,7 @@ export class CoursePlanBillingService extends BaseService {
     courseSubscriptionId: string
   ): Promise<UserCourseSubscription> {
     const [row] = await this.db
-      .select({
-        id: courseSubscriptions.id,
-        status: courseSubscriptions.status,
-        billingInterval: courseSubscriptions.billingInterval,
-        amountCents: courseSubscriptions.amountCents,
-        currentPeriodEnd: courseSubscriptions.currentPeriodEnd,
-        cancelAtPeriodEnd: courseSubscriptions.cancelAtPeriodEnd,
-        disputedAt: courseSubscriptions.disputedAt,
-        courseId: courses.id,
-        courseTitle: courses.title,
-        courseSlug: courses.slug,
-        courseOffSaleAt: courses.offSaleAt,
-        courseDeletedAt: courses.deletedAt,
-        orgId: organizations.id,
-        orgName: organizations.name,
-        orgSlug: organizations.slug,
-        orgLogoUrl: organizations.logoUrl,
-      })
+      .select(USER_COURSE_SUBSCRIPTION_COLUMNS)
       .from(courseSubscriptions)
       .innerJoin(courses, eq(courses.id, courseSubscriptions.courseId))
       .leftJoin(organizations, eq(organizations.id, courses.organizationId))

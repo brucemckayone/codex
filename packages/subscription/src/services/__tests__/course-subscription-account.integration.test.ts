@@ -373,6 +373,159 @@ describe('course subscriptions on the account page (Codex-2hxff.52)', () => {
     });
   });
 
+  // ─── A waiting change of billing (Codex-4mxee.10.7, migration 0138) ─────
+
+  describe('a waiting move to monthly on the row', () => {
+    const RECORD = {
+      codex_move_interval: 'month',
+      codex_move_price_id: 'price_monthly',
+      codex_move_amount: '5000',
+    };
+
+    /** The same subscription billed yearly, with `metadata` added to its own. */
+    function yearly(
+      sub: Stripe.Subscription,
+      metadata: Record<string, string> = {},
+      interval: 'month' | 'year' = 'year'
+    ): Stripe.Subscription {
+      const item = takeFirst(sub.items.data);
+      return {
+        ...sub,
+        metadata: { ...sub.metadata, ...metadata },
+        items: {
+          ...sub.items,
+          data: [
+            {
+              ...item,
+              price: {
+                ...item.price,
+                unit_amount: interval === 'year' ? 50000 : 5000,
+                recurring: { ...item.price.recurring, interval },
+              },
+            },
+          ],
+        },
+      } as Stripe.Subscription;
+    }
+
+    it('the list reads it from the row, landing at the period end', async () => {
+      const me = await subscriber();
+      const { row } = await created(stripeSub(me, await course()));
+      await db
+        .update(schema.courseSubscriptions)
+        .set({
+          billingInterval: 'year',
+          pendingBillingInterval: 'month',
+          pendingAmountCents: 5000,
+        })
+        .where(eq(schema.courseSubscriptions.id, row.id));
+
+      const listed = await service.listForUser(me, {
+        page: 1,
+        limit: 20,
+        organizationId: orgId,
+      });
+
+      expect(listed.items[0]?.waitingBilling).toEqual({
+        interval: 'month',
+        amountCents: 5000,
+        effectiveAt: row.currentPeriodEnd.toISOString(),
+      });
+    });
+
+    it('nothing waiting: null on the card', async () => {
+      const me = await subscriber();
+      await created(stripeSub(me, await course()));
+
+      const listed = await service.listForUser(me, { page: 1, limit: 20 });
+
+      expect(listed.items[0]?.waitingBilling).toBeNull();
+    });
+
+    it('customer.subscription.updated mirrors the record, clears it once gone, and drops one that has landed', async () => {
+      const me = await subscriber();
+      const sub = stripeSub(me, await course());
+      const { row } = await created(sub);
+
+      await service.handleCourseSubscriptionUpdated(yearly(sub, RECORD));
+      expect(await rowOf(row.id)).toMatchObject({
+        billingInterval: 'year',
+        amountCents: 50000,
+        pendingBillingInterval: 'month',
+        pendingAmountCents: 5000,
+      });
+
+      // Stay yearly cleared the record at Stripe.
+      await service.handleCourseSubscriptionUpdated(
+        yearly(sub, {
+          codex_move_interval: '',
+          codex_move_price_id: '',
+          codex_move_amount: '',
+        })
+      );
+      expect(await rowOf(row.id)).toMatchObject({
+        pendingBillingInterval: null,
+        pendingAmountCents: null,
+      });
+
+      // The renewal flipped the item before its metadata was cleared.
+      await service.handleCourseSubscriptionUpdated(
+        yearly(sub, RECORD, 'month')
+      );
+      expect(await rowOf(row.id)).toMatchObject({
+        billingInterval: 'month',
+        amountCents: 5000,
+        pendingBillingInterval: null,
+        pendingAmountCents: null,
+      });
+    });
+
+    it('cancel clears it with the record (the helper called the move off)', async () => {
+      const me = await subscriber();
+      const { row } = await created(stripeSub(me, await course()));
+      await db
+        .update(schema.courseSubscriptions)
+        .set({
+          billingInterval: 'year',
+          pendingBillingInterval: 'month',
+          pendingAmountCents: 5000,
+        })
+        .where(eq(schema.courseSubscriptions.id, row.id));
+
+      await service.cancelForUser(me, row.id);
+
+      expect(await rowOf(row.id)).toMatchObject({
+        cancelAtPeriodEnd: true,
+        pendingBillingInterval: null,
+        pendingAmountCents: null,
+      });
+    });
+
+    it.each([
+      ['an interval without an amount', { pendingBillingInterval: 'month' }],
+      ['an amount without an interval', { pendingAmountCents: 5000 }],
+      [
+        'a billing that is not one',
+        { pendingBillingInterval: 'week', pendingAmountCents: 5000 },
+      ],
+      [
+        'a negative bill',
+        { pendingBillingInterval: 'month', pendingAmountCents: -1 },
+      ],
+    ])('the database refuses %s (check_course_subscription_pending_billing)', async (_, values) => {
+      const me = await subscriber();
+      const { row } = await created(stripeSub(me, await course()));
+
+      const write = async () =>
+        await db
+          .update(schema.courseSubscriptions)
+          .set(values)
+          .where(eq(schema.courseSubscriptions.id, row.id));
+
+      await expect(write()).rejects.toThrow();
+    });
+  });
+
   // ─── Cancel and Reactivate (C2, C3) ─────────────────────────────────────
 
   describe('cancelForUser and reactivateForUser', () => {

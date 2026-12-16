@@ -130,7 +130,9 @@ import {
   formatPounds,
   LISTED_COURSE_SUBSCRIPTION_STATUSES,
   mirroredBilling,
+  NO_WAITING_BILLING,
   toUserCourseSubscription,
+  USER_COURSE_SUBSCRIPTION_COLUMNS,
   type UserCourseSubscription,
 } from './course-subscription-cards';
 import {
@@ -1125,6 +1127,7 @@ export class CourseSubscriptionService extends BaseService {
             .update(courseSubscriptions)
             .set({
               cancelAtPeriodEnd: true,
+              ...NO_WAITING_BILLING, // the helper called off a waiting move
               // `active` + cancel-at-period-end is `cancelling`; a past-due
               // or paused row keeps its status (resolveStatus, the webhook).
               ...(row.status === 'active' ? { status: 'cancelling' } : {}),
@@ -1262,6 +1265,7 @@ export class CourseSubscriptionService extends BaseService {
           .update(courseSubscriptions)
           .set({
             cancelAtPeriodEnd: true,
+            ...NO_WAITING_BILLING, // the helper called off a waiting move
             ...(row.status === SUBSCRIPTION_STATUS.ACTIVE && {
               status: SUBSCRIPTION_STATUS.CANCELLING,
             }),
@@ -1354,24 +1358,7 @@ export class CourseSubscriptionService extends BaseService {
   /** The list's select, with the course and its organisation. */
   private userCourseSubscriptionRows(where: SQL) {
     return this.db
-      .select({
-        id: courseSubscriptions.id,
-        status: courseSubscriptions.status,
-        billingInterval: courseSubscriptions.billingInterval,
-        amountCents: courseSubscriptions.amountCents,
-        currentPeriodEnd: courseSubscriptions.currentPeriodEnd,
-        cancelAtPeriodEnd: courseSubscriptions.cancelAtPeriodEnd,
-        disputedAt: courseSubscriptions.disputedAt,
-        courseId: courses.id,
-        courseTitle: courses.title,
-        courseSlug: courses.slug,
-        courseOffSaleAt: courses.offSaleAt,
-        courseDeletedAt: courses.deletedAt,
-        orgId: organizations.id,
-        orgName: organizations.name,
-        orgSlug: organizations.slug,
-        orgLogoUrl: organizations.logoUrl,
-      })
+      .select(USER_COURSE_SUBSCRIPTION_COLUMNS)
       .from(courseSubscriptions)
       .innerJoin(courses, eq(courses.id, courseSubscriptions.courseId))
       .leftJoin(organizations, eq(organizations.id, courses.organizationId))
@@ -2592,7 +2579,7 @@ export class CourseSubscriptionService extends BaseService {
     const currentPeriodEnd = item?.current_period_end
       ? new Date(item.current_period_end * 1000)
       : row.currentPeriodEnd;
-    const billed = mirroredBilling(item);
+    const billed = mirroredBilling(item, current.metadata);
     // Under the lock, and only while the row has not ended, as for invoices.
     const supersededBy = await this.withCourseLock(row, async (tx) => {
       const newer = subscriptionStatusGrantsAccess(status)
