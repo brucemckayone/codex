@@ -5,7 +5,7 @@
 	import { buildPlatformUrl } from '$lib/utils/subdomain';
 	import { useStudioAccess } from '$lib/utils/studio-access.svelte';
 	import { getInitials } from '$lib/utils/format';
-	import { submitFormPost } from '$lib/utils/navigation';
+	import { signOut } from '$lib/auth/sign-out';
 	import {
 		LifeBuoyIcon,
 		LogInIcon,
@@ -217,7 +217,7 @@
 								<span>{m.support_nav_label()}</span>
 							</a>
 						{/if}
-						<button class="sheet__link sheet__link--danger" onclick={() => submitFormPost('/logout')}>
+						<button class="sheet__link sheet__link--danger" onclick={signOut}>
 							<LogInIcon size={20} />
 							<span>{m.nav_log_out()}</span>
 						</button>

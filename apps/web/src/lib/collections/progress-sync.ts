@@ -87,7 +87,18 @@ function handlePageHide(event: PageTransitionEvent): void {
   // being preserved. When the user navigates back, we'll still have the
   // progress data; the next visibilitychange will sync if needed.
   if (event.persisted) return;
+  sendUnsyncedProgressNow();
+}
 
+/**
+ * Queue every unsynced playback position for the server at once, by beacon.
+ *
+ * The page-hide path above, and sign-out (`$lib/auth/sign-out.ts`), which
+ * clears this origin's progress before it leaves: it sends first, while the
+ * session the beacon is sent with is still the person's (Codex-4mxee.10.9).
+ */
+export function sendUnsyncedProgressNow(): void {
+  if (!browser) return;
   const unsynced = getUnsyncedProgress();
   if (unsynced.length === 0) return;
 
