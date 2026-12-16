@@ -244,6 +244,18 @@ export const CacheType = {
    * every completion, so it is read live.
    */
   COLLECTION_ORG_JOURNEYS: (orgId: string): string => `org:${orgId}:journeys`,
+
+  /**
+   * The version of an org's plans (its subscription tiers): a SIGNAL key, with
+   * no data under it (Codex-4mxee.10.9). The tiers list itself is cached under
+   * the org's id (`ORG_TIERS`), and a tier write puts the new list straight
+   * into that slot without moving the org's version (Codex-kgrdp.8: the org's
+   * members and settings share that version). So nothing told a reader the
+   * plans had changed. Every tier write (organization-api `warmTierCache`) and
+   * the Stripe Dashboard sync-back (ecom-api) bump this; the browser's copy of
+   * the org's sets is checked against it.
+   */
+  COLLECTION_ORG_TIERS: (orgId: string): string => `org:${orgId}:tiers`,
 } as const;
 
 /**

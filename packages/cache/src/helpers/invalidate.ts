@@ -61,6 +61,23 @@ export async function invalidateOrgPublicCaches(
 }
 
 /**
+ * Invalidate an org's plans after a tier write made outside the tier routes
+ * (ecom-api's Stripe Dashboard sync-back): the org's own version, which the
+ * tiers list (`ORG_TIERS`) is cached under with everything else of the org's,
+ * and the plans' own signal, `COLLECTION_ORG_TIERS(orgId)`, which the
+ * browser's copy of the org's sets is checked against (Codex-4mxee.10.9).
+ */
+export async function invalidateOrgPlans(
+  cache: VersionedCache,
+  orgId: string
+): Promise<void> {
+  await Promise.all([
+    cache.invalidate(orgId),
+    cache.invalidate(CacheType.COLLECTION_ORG_TIERS(orgId)),
+  ]);
+}
+
+/**
  * Arguments for {@link invalidateUserLibrary}.
  */
 export interface InvalidateUserLibraryArgs {

@@ -29,7 +29,7 @@
  */
 
 import { AccessRevocation, type RevocationReason } from '@codex/access';
-import { VersionedCache } from '@codex/cache';
+import { invalidateOrgPlans, VersionedCache } from '@codex/cache';
 import { STRIPE_EVENTS } from '@codex/constants';
 import { ServiceError } from '@codex/service-errors';
 import type {
@@ -327,9 +327,9 @@ export async function handleSubscriptionWebhook(
 
     /**
      * Fire-and-forget org-level cache invalidation after a Stripe
-     * Dashboard sync-back write. Bumps the org's version key which
-     * stales `ORG_TIERS` + `ORG_CONFIG` + every other org-scoped cache
-     * in one KV write. No-op when CACHE_KV is absent or the sync-back
+     * Dashboard sync-back write. Bumps the org's version key (it stales
+     * `ORG_TIERS` and every other org-scoped cache) and the plans' own
+     * (Codex-4mxee.10.9). No-op when CACHE_KV is absent or the sync-back
      * reported `changed: false` (idempotent replay).
      */
     const invalidateOrgAfterSyncBack = (
@@ -342,7 +342,7 @@ export async function handleSubscriptionWebhook(
       if (!cache || !result?.changed) return;
       try {
         c.executionCtx.waitUntil(
-          cache.invalidate(result.organizationId).catch((error) => {
+          invalidateOrgPlans(cache, result.organizationId).catch((error) => {
             obs?.warn(
               'subscription-webhook: org cache invalidation failed after Dashboard sync-back',
               {
