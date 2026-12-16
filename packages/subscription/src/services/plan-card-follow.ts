@@ -33,6 +33,8 @@ export interface CardFollowResult {
   moved: string[];
   /** Already on it, following the customer's default, ended, or not theirs. */
   unchanged: string[];
+  /** Plans Stripe could not read or write; the others were still tried. */
+  failed: Array<{ plan: CardFollowPlan; error: unknown }>;
 }
 
 /** Stripe's statuses that never bill again. */
@@ -50,9 +52,8 @@ export function idOf(
  * Put `paymentMethodId`, the customer's new default, on each plan that pays
  * with a card of its own. A plan with none already follows the customer's
  * default (Stripe moved it); one already on it is left alone, so a replayed
- * event writes nothing. Every plan is tried; if any Stripe call failed, the
- * call rejects after the rest are done, so the event is delivered again and
- * the ones already moved are skipped.
+ * event writes nothing. Every plan is tried: one Stripe failure never stops
+ * the rest, and each is returned in `failed` for the caller to log.
  */
 export async function followCustomerDefault(
   stripe: Stripe,
@@ -65,21 +66,15 @@ export async function followCustomerDefault(
   const settled = await Promise.allSettled(
     args.plans.map((plan) => followOne(stripe, args, plan))
   );
-  const result: CardFollowResult = { moved: [], unchanged: [] };
-  const failures: unknown[] = [];
+  const result: CardFollowResult = { moved: [], unchanged: [], failed: [] };
   for (const [index, outcome] of settled.entries()) {
     const plan = args.plans[index];
     if (!plan) continue;
     if (outcome.status === 'rejected') {
-      failures.push(outcome.reason);
+      result.failed.push({ plan, error: outcome.reason });
       continue;
     }
     (outcome.value ? result.moved : result.unchanged).push(plan.id);
-  }
-  // Together, so the webhook retries when any one of them is worth a retry.
-  if (failures.length === 1) throw failures[0];
-  if (failures.length > 1) {
-    throw new AggregateError(failures, 'Some plans could not follow the card');
   }
   return result;
 }

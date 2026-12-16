@@ -133,7 +133,7 @@ describe('MembershipBillingService.followCustomerCard', () => {
           default_payment_method: 'pm_old',
           default_source: null,
         })),
-        update: vi.fn(async () => ({})),
+        update: vi.fn(async (_id: string, ..._rest: unknown[]) => ({})),
       },
     };
     const db = dbWith(memberships, coursePlans);
@@ -160,7 +160,7 @@ describe('MembershipBillingService.followCustomerCard', () => {
     const result = await svc.followCustomerCard(CUSTOMER);
 
     expect(stripe.customers.retrieve).toHaveBeenCalledWith(CUSTOMER);
-    expect(result).toEqual({ moved: ['m1', 'c1'], unchanged: [] });
+    expect(result).toEqual({ moved: ['m1', 'c1'], unchanged: [], failed: [] });
     expect(stripe.subscriptions.update).toHaveBeenCalledWith(
       'sub_c1',
       { default_payment_method: 'pm_new' },
@@ -195,22 +195,50 @@ describe('MembershipBillingService.followCustomerCard', () => {
     expect(await svc.followCustomerCard(CUSTOMER)).toEqual({
       moved: [],
       unchanged: [],
+      failed: [],
     });
     expect(db.select).not.toHaveBeenCalled();
     expect(stripe.subscriptions.update).not.toHaveBeenCalled();
   });
 
-  it('a Stripe failure fails the call, so the event is delivered again', async () => {
+  it('a failed write is logged with its plan, the others still move, then the call fails so the event comes again', async () => {
     const { svc, stripe } = build(
       { id: CUSTOMER, invoice_settings: { default_payment_method: 'pm_new' } },
-      [row('m1')]
+      [row('m1')],
+      [row('c1')]
     );
-    stripe.subscriptions.update.mockRejectedValueOnce(
-      Object.assign(new Error('stripe is down'), {
-        type: 'StripeConnectionError',
-      })
+    const down = Object.assign(new Error('stripe is down'), {
+      type: 'StripeConnectionError',
+    });
+    stripe.subscriptions.update.mockImplementation(async (id: string) => {
+      if (id === 'sub_m1') throw down;
+      return {};
+    });
+    const alert = vi.spyOn(
+      (svc as unknown as { obs: { error: (m: string) => void } }).obs,
+      'error'
     );
 
-    await expect(svc.followCustomerCard(CUSTOMER)).rejects.toThrow();
+    const failure = await svc.followCustomerCard(CUSTOMER).then(
+      () => null,
+      (error: unknown) => error as { cause?: unknown }
+    );
+
+    expect(stripe.subscriptions.update).toHaveBeenCalledWith(
+      'sub_c1',
+      { default_payment_method: 'pm_new' },
+      expect.anything()
+    );
+    expect(alert).toHaveBeenCalledWith(
+      expect.stringContaining('billing.plan_card_follow_failed'),
+      expect.objectContaining({
+        kind: 'membership',
+        planId: 'm1',
+        stripeSubscriptionId: 'sub_m1',
+      })
+    );
+    // Wrapped by the service; the webhook judges the retry on what it holds.
+    expect(failure).not.toBeNull();
+    expect(failure?.cause).toBeInstanceOf(AggregateError);
   });
 });
