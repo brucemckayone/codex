@@ -2424,7 +2424,12 @@ test.describe('H’s missing parts (Codex-4mxee.10.6)', () => {
       const before = await cards.locator('.sc__title').allTextContents();
 
       await first.getByRole('button', { name: /More for/ }).click();
-      await page.getByRole('button', { name: 'Remove from Continue' }).click();
+      // Every card's menu is drawn (inert while shut): the open one is the
+      // group named for its card.
+      await page
+        .getByRole('group', { name: title, exact: true })
+        .getByRole('button', { name: 'Remove from Continue' })
+        .click();
       const toast = page.locator('.toast', {
         hasText: `Removed ${title} from Continue. It is still in Your library.`,
       });
