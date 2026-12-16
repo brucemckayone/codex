@@ -1,0 +1,222 @@
+/**
+ * Your portal plans (Codex-4mxee.10.7; home-you round U2, kit/you2.js): a
+ * portal's own plan on Your membership, drawn as the membership's card in the
+ * portal's own look (`pp=panels`, picked), with its price, its renewal, and
+ * Change and Cancel.
+ *
+ * READ FROM, all once per page and never per row:
+ *   - the plans: `GET /subscriptions/courses/mine?organizationId=` (each a
+ *     `UserCourseSubscription`);
+ *   - their look and size: the Portals page's own read of the org's portals,
+ *     joined on `courseId`;
+ *   - the card each pays with, and Stripe's next try: the payment-method read.
+ *
+ * "ONLY WHEN THE PORTAL SELLS BOTH" (owner, U2). The plan read says only
+ * whether the portal is off sale; whether its plan has both live prices is
+ * the server's to know. So Change is offered unless the portal is off sale,
+ * and a preview refused as not sold (COURSE_PLAN_BILLING_NOT_SOLD) takes it
+ * away for that plan (`notSold`).
+ */
+import type {
+  CoursePlanBillingPreview,
+  JourneyCardView,
+  PlanPaymentMethod,
+} from '@codex/shared-types';
+import type { UserCourseSubscription } from '$lib/types';
+import { formatPrice, formatSentenceDate } from '$lib/utils/format';
+import { spelled } from '$lib/you/place';
+import * as m from '$paraglide/messages';
+import { type Interval, type PlanOption, priceWords } from './plan';
+import type { CommandAnswer } from './plan-change.svelte';
+
+/** What a plan offers to be pressed, by its state. */
+export type PlanActs =
+  /** Cancelled and still open, and still sold: Keep it. */
+  | { kind: 'keep' }
+  /** Cancelled, and no longer sold: nothing to press. */
+  | { kind: 'ending' }
+  /** A payment is due: Change card, and nothing else until it is put right. */
+  | { kind: 'card' }
+  /** A move to monthly waits for the year's end: Stay yearly. */
+  | { kind: 'stay' }
+  /** Change (when it sells both) and Cancel. */
+  | { kind: 'manage'; change: boolean };
+
+export function actsOf(
+  plan: UserCourseSubscription,
+  notSold: boolean
+): PlanActs {
+  if (plan.cancelAtPeriodEnd || plan.status === 'cancelling') {
+    return plan.canReactivate ? { kind: 'keep' } : { kind: 'ending' };
+  }
+  if (plan.status === 'past_due') return { kind: 'card' };
+  if (plan.waitingBilling?.interval === 'month') return { kind: 'stay' };
+  return {
+    kind: 'manage',
+    change: !plan.course.offSale && !notSold && plan.disputedAt === null,
+  };
+}
+
+/** A plan's state, for `data-state` and the words. */
+export function stateOf(
+  plan: UserCourseSubscription
+): 'active' | 'ends' | 'failed' {
+  if (plan.cancelAtPeriodEnd || plan.status === 'cancelling') return 'ends';
+  if (plan.status === 'past_due') return 'failed';
+  return 'active';
+}
+
+export interface PlanView {
+  id: string;
+  name: string;
+  /** "£8.00 a month"; empty until the server knows what it bills. */
+  price: string;
+  status: string;
+  opens: string;
+  state: 'active' | 'ends' | 'failed';
+  cover: string | null;
+  world: JourneyCardView['world'] | null;
+}
+
+const dateOf = (iso: string) => formatSentenceDate(iso);
+
+/**
+ * A plan as the page draws it. `look`: its portal on the Portals read (null
+ * when not found there: H's deep ground, the name on it). `retryAt`: Stripe's
+ * next try of a payment due, from the card read.
+ */
+export function planView(
+  plan: UserCourseSubscription,
+  look: Pick<
+    JourneyCardView,
+    'coverImageUrl' | 'world' | 'stageCount' | 'practiceCount'
+  > | null,
+  retryAt: string | null
+): PlanView {
+  const state = stateOf(plan);
+  const status =
+    state === 'ends'
+      ? m.membership_pp_ends({ date: dateOf(plan.currentPeriodEnd) })
+      : state === 'failed'
+        ? retryAt
+          ? m.membership_status_due({ date: dateOf(retryAt) })
+          : m.membership_status_due_soon()
+        : plan.waitingBilling?.interval === 'month'
+          ? m.membership_pp_to_monthly({
+              date: dateOf(plan.waitingBilling.effectiveAt),
+              price: formatPrice(plan.waitingBilling.amountCents),
+            })
+          : m.membership_status_renews({ date: dateOf(plan.currentPeriodEnd) });
+  return {
+    id: plan.id,
+    name: plan.course.title,
+    price:
+      plan.amountCents === null
+        ? ''
+        : priceWords(plan.amountCents, plan.billingInterval),
+    status,
+    opens:
+      look && look.stageCount > 0
+        ? m.membership_pp_opens({
+            stages: spelled(look.stageCount),
+            practices: String(look.practiceCount),
+          })
+        : m.membership_pp_opens_plain(),
+    state,
+    cover: look?.coverImageUrl ?? null,
+    world: look?.world ?? null,
+  };
+}
+
+/** The two billings a portal plan can move between, its own marked. */
+export function billingOptions(
+  plan: UserCourseSubscription
+): Array<Pick<PlanOption, 'id' | 'interval' | 'name' | 'mine'>> {
+  return (['month', 'year'] as const).map((interval) => ({
+    id: `${plan.id}:${interval}`,
+    interval,
+    name:
+      interval === 'year'
+        ? m.membership_pp_yearly()
+        : m.membership_pp_monthly(),
+    mine: plan.billingInterval === interval,
+  }));
+}
+
+/**
+ * The change's input: the preview's `prorationDate`, `quote` and
+ * `newRecurringAmountCents`, passed back exactly as they came.
+ */
+export function coursePlanChangeInput(
+  plan: Pick<UserCourseSubscription, 'id'>,
+  organizationId: string,
+  billingInterval: Interval,
+  preview: Pick<
+    CoursePlanBillingPreview,
+    'prorationDate' | 'quote' | 'newRecurringAmountCents'
+  >
+) {
+  return {
+    courseSubscriptionId: plan.id,
+    organizationId,
+    billingInterval,
+    prorationDate: preview.prorationDate,
+    newRecurringAmountCents: preview.newRecurringAmountCents,
+    ...(preview.quote ? { quote: preview.quote } : {}),
+  };
+}
+
+/** The membership's change input, the same way (the pricing page's). */
+export function membershipChangeInput(
+  organizationId: string,
+  option: Pick<PlanOption, 'tierId' | 'interval'>,
+  preview: {
+    prorationDate: number;
+    quote?: string;
+    newRecurringAmountCents: number;
+  }
+) {
+  return {
+    organizationId,
+    newTierId: option.tierId,
+    billingInterval: option.interval,
+    prorationDate: preview.prorationDate,
+    newRecurringAmountCents: preview.newRecurringAmountCents,
+    ...(preview.quote ? { quote: preview.quote } : {}),
+  };
+}
+
+/**
+ * Stay yearly: call a waiting move to monthly off (nothing is charged). A
+ * refusal changes nothing; the page says so and keeps the plan as it was.
+ */
+export async function stayYearly(
+  plan: Pick<UserCourseSubscription, 'id'>,
+  organizationId: string,
+  keep: (input: {
+    courseSubscriptionId: string;
+    organizationId: string;
+  }) => Promise<CommandAnswer<UserCourseSubscription>>
+): Promise<{ ok: true; plan: UserCourseSubscription } | { ok: false }> {
+  try {
+    const answer = await keep({
+      courseSubscriptionId: plan.id,
+      organizationId,
+    });
+    return answer.success ? { ok: true, plan: answer.data } : { ok: false };
+  } catch {
+    return { ok: false };
+  }
+}
+
+/** Stripe's next try of a plan's payment, from the card read; null when none is known. */
+export function retryOf(
+  cards: readonly PlanPaymentMethod[] | null,
+  kind: PlanPaymentMethod['kind'],
+  id: string
+): string | null {
+  return (
+    cards?.find((card) => card.kind === kind && card.id === id)?.nextAttempt ??
+    null
+  );
+}
