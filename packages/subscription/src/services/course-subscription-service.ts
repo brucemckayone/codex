@@ -48,7 +48,7 @@ import {
   stripeEnvMetadata,
   subscriptionStatusGrantsAccess,
 } from '@codex/constants';
-import { type DatabaseClient, toIso, withPagination } from '@codex/database';
+import { type DatabaseClient, withPagination } from '@codex/database';
 import {
   type CourseSubscription,
   courseSubscriptionPlans,
@@ -121,11 +121,13 @@ import {
   ForbiddenError,
   SubscriptionCheckoutError,
 } from '../errors';
+import { cancelCourseSubscriptionAtPeriodEnd } from './course-billing-wait';
 import {
   courseOwnedBy,
   courseSubscriptionNotFound,
   courseToggleKey,
   definedFilter,
+  formatPounds,
   LISTED_COURSE_SUBSCRIPTION_STATUSES,
   mirroredBilling,
   toUserCourseSubscription,
@@ -204,11 +206,6 @@ export interface CourseSubscriptionWebhookResult {
   userId: string;
   organizationId: string;
   email?: WebhookEmailPayload;
-}
-
-/** Pence as the emails print them (GBP). */
-function formatPounds(pence: number): string {
-  return `£${(pence / 100).toFixed(2)}`;
 }
 
 /**
@@ -1102,10 +1099,10 @@ export class CourseSubscriptionService extends BaseService {
         const batch = rows.slice(i, i + batchSize);
         const results = await Promise.allSettled(
           batch.map((row) =>
-            this.stripe.subscriptions.update(
+            cancelCourseSubscriptionAtPeriodEnd(
+              this.stripe,
               row.stripeSubscriptionId,
-              { cancel_at_period_end: true },
-              { idempotencyKey: `course_off_sale_cancel_${row.id}` }
+              `course_off_sale_cancel_${row.id}`
             )
           )
         );
@@ -1256,10 +1253,10 @@ export class CourseSubscriptionService extends BaseService {
     try {
       const row = await this.ownedListedRow(userId, courseSubscriptionId);
       if (!row.cancelAtPeriodEnd) {
-        await this.stripe.subscriptions.update(
+        await cancelCourseSubscriptionAtPeriodEnd(
+          this.stripe,
           row.stripeSubscriptionId,
-          { cancel_at_period_end: true },
-          { idempotencyKey: courseToggleKey('course-cancel', row) }
+          courseToggleKey('course-cancel', row)
         );
         await this.db
           .update(courseSubscriptions)

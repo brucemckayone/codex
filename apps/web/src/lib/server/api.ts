@@ -4115,6 +4115,20 @@ export function createServerApi(
           `/subscriptions/courses/${encodeURIComponent(courseSubscriptionId)}/change-billing`,
           { method: 'POST', body: JSON.stringify(data) }
         ),
+
+      /**
+       * Stay yearly: call off a waiting move to monthly; answers with the
+       * plan's card. Nothing waiting changes nothing.
+       */
+      keepCoursePlanBilling: (
+        courseSubscriptionId: string,
+        data: { organizationId: string }
+      ) =>
+        request<UserCourseSubscription>(
+          'ecom',
+          `/subscriptions/courses/${encodeURIComponent(courseSubscriptionId)}/keep-current-billing`,
+          { method: 'POST', body: JSON.stringify(data) }
+        ),
     },
 
     /**

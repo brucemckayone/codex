@@ -974,7 +974,7 @@
     "packages/purchase/src/services/fee-config-service.ts": 1400,
     "packages/purchase/src/services/purchase-service.ts": 7151,
     "packages/subscription/src/services/connect-account-service.ts": 1412,
-    "packages/subscription/src/services/course-subscription-service.ts": 3099,
+    "packages/subscription/src/services/course-subscription-service.ts": 3096,
     "packages/subscription/src/services/pending-price-change.ts": 1373,
     "packages/subscription/src/services/price-moves-sweep.ts": 1586,
     "packages/subscription/src/services/subscription-service.ts": 9037,

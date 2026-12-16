@@ -12,6 +12,7 @@
 import {
   changeCoursePlanBillingSchema,
   createSearchQuerySchema,
+  keepCoursePlanBillingSchema,
   listPlanInvoicesQuerySchema,
   payoutSourceFilterEnum,
   payoutStatusFilterEnum,
@@ -528,6 +529,30 @@ export const changeCoursePlanBilling = command(
       return toCommandFailure(error, 'changeCoursePlanBilling', {
         courseSubscriptionId,
         organizationId: data.organizationId,
+      });
+    }
+  }
+);
+
+/**
+ * Stay yearly: call off a course plan's move to monthly before the year's
+ * end; answers with the plan's card. Nothing waiting changes nothing.
+ */
+export const keepCoursePlanBilling = command(
+  keepCoursePlanBillingSchema.merge(coursePlanParams),
+  async ({ courseSubscriptionId, organizationId }) => {
+    const { platform, cookies } = getRequestEvent();
+    const api = createServerApi(platform, cookies);
+    try {
+      const result = await api.subscription.keepCoursePlanBilling(
+        courseSubscriptionId,
+        { organizationId }
+      );
+      return { success: true as const, data: result };
+    } catch (error) {
+      return toCommandFailure(error, 'keepCoursePlanBilling', {
+        courseSubscriptionId,
+        organizationId,
       });
     }
   }

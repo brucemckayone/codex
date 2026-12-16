@@ -14,7 +14,7 @@
  * - POST /subscriptions/cancel       - Cancel at period end
  * - GET  /subscriptions/courses/mine - The user's course subscriptions
  * - POST /subscriptions/courses/:courseSubscriptionId/cancel|reactivate
- * - POST /subscriptions/courses/:courseSubscriptionId/preview-billing-change|change-billing
+ * - POST /subscriptions/courses/:courseSubscriptionId/preview-billing-change|change-billing|keep-current-billing
  * - GET  /subscriptions/stats        - Subscriber stats (admin)
  */
 
@@ -33,6 +33,7 @@ import {
   getPayoutSummaryQuerySchema,
   getPayoutsByCreatorBreakdownQuerySchema,
   getSubscriptionStatsQuerySchema,
+  keepCoursePlanBillingSchema,
   keepCurrentPlanSchema,
   listMyCourseSubscriptionsQuerySchema,
   listMyPayoutsQuerySchema,
@@ -425,6 +426,32 @@ subscriptions.post(
         organizationId,
         ctx.input.params.courseSubscriptionId,
         change
+      );
+    },
+  })
+);
+
+/**
+ * POST /subscriptions/courses/:courseSubscriptionId/keep-current-billing
+ * Stay yearly: call off a move to monthly that waits for the year's end,
+ * answering with the plan's card. Nothing waiting changes nothing. Allowed
+ * while a payment is due or the plan is set to cancel: it only takes a
+ * change away. The plan must be the caller's AND the org's; else a 404.
+ */
+subscriptions.post(
+  '/courses/:courseSubscriptionId/keep-current-billing',
+  procedure({
+    // A Stripe write, as /keep-current-plan: the strict preset.
+    policy: { auth: 'required', rateLimit: 'strict' },
+    input: {
+      params: courseSubscriptionParamsSchema,
+      body: keepCoursePlanBillingSchema,
+    },
+    handler: async (ctx) => {
+      return await ctx.services.coursePlanBilling.keepCurrentBilling(
+        ctx.user.id,
+        ctx.input.body.organizationId,
+        ctx.input.params.courseSubscriptionId
       );
     },
   })

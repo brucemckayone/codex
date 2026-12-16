@@ -164,6 +164,7 @@ const CARD = {
   card: { brand: 'visa', last4: '4242', expMonth: 4, expYear: 2029 },
   cardSource: 'plan',
   nextAttempt: '2026-12-20T09:00:00.000Z',
+  waitingBilling: null,
 };
 const PAGE = {
   items: [
@@ -210,6 +211,7 @@ function services() {
     coursePlanBilling: {
       previewBillingChange: vi.fn().mockResolvedValue(PREVIEW),
       changeBilling: vi.fn().mockResolvedValue(COURSE_CARD),
+      keepCurrentBilling: vi.fn().mockResolvedValue(COURSE_CARD),
     },
     courseSubscription: {
       listForUser: vi.fn().mockResolvedValue({
@@ -654,12 +656,76 @@ describe.each([
   });
 });
 
+describe('POST /subscriptions/courses/:id/keep-current-billing', () => {
+  const COURSE_SUB_ID = '11111111-1111-4111-9111-111111111111';
+  const path = `/subscriptions/courses/${COURSE_SUB_ID}/keep-current-billing`;
+  const body = { organizationId: ORG_ID };
+
+  it('calls off the move for the caller at that org on that plan, with the strict preset', async () => {
+    const { app, mocks } = buildApp();
+
+    const res = await app.request(post(path, body));
+
+    expect(res.status).toBe(200);
+    expect(mocks.coursePlanBilling.keepCurrentBilling).toHaveBeenCalledWith(
+      USER_ID,
+      ORG_ID,
+      COURSE_SUB_ID
+    );
+    expect(await res.json()).toEqual({ data: COURSE_CARD });
+    expect(served.policy).toEqual({ auth: 'required', rateLimit: 'strict' });
+  });
+
+  it('signed out: 401, nothing asked', async () => {
+    const { app, mocks } = buildApp(null);
+
+    const res = await app.request(post(path, body));
+
+    expect(res.status).toBe(401);
+    expect(mocks.coursePlanBilling.keepCurrentBilling).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['no org', {}],
+    ['an org that is not a uuid', { organizationId: 'org_1' }],
+  ])('%s: 400', async (_, bad) => {
+    const { app, mocks } = buildApp();
+
+    const res = await app.request(post(path, bad));
+
+    expect(res.status).toBe(400);
+    expect(mocks.coursePlanBilling.keepCurrentBilling).not.toHaveBeenCalled();
+  });
+
+  it('the wrong method: no route answers', async () => {
+    const { app, mocks } = buildApp();
+
+    const res = await app.request(get(path));
+
+    expect(res.status).toBe(404);
+    expect(mocks.coursePlanBilling.keepCurrentBilling).not.toHaveBeenCalled();
+  });
+
+  it("not the caller's, or another org's: 404 with the list's code", async () => {
+    const { app, mocks } = buildApp();
+    mocks.coursePlanBilling.keepCurrentBilling.mockRejectedValueOnce(
+      new NotFoundError('Course subscription not found', {
+        code: 'COURSE_SUBSCRIPTION_NOT_FOUND',
+      })
+    );
+
+    const res = await app.request(post(path, body));
+
+    expect(res.status).toBe(404);
+    const json = (await res.json()) as {
+      error: { details?: { code?: string } };
+    };
+    expect(json.error.details?.code).toBe('COURSE_SUBSCRIPTION_NOT_FOUND');
+  });
+});
+
 /** A refusal with its own top-level code, as the service's are. */
-class Refusal extends ServiceError {
-  constructor(message: string, code: string, status: 402 | 409) {
-    super(message, code, status);
-  }
-}
+class Refusal extends ServiceError {}
 
 describe('POST /subscriptions/courses/:id/change-billing refusals of its own', () => {
   const path =

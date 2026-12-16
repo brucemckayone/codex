@@ -23,11 +23,7 @@
  * the course plan's Cancel and Reactivate.
  */
 
-import {
-  BILLING_INTERVAL,
-  SUBSCRIPTION_STATUS,
-  TIER_CHANGE_PREVIEW_TTL_MS,
-} from '@codex/constants';
+import { BILLING_INTERVAL, TIER_CHANGE_PREVIEW_TTL_MS } from '@codex/constants';
 import {
   courseSubscriptionPlans,
   courseSubscriptions,
@@ -61,6 +57,19 @@ import {
   scheduleIdOf,
 } from './billing-change';
 import {
+  type BillingPlan,
+  type CourseBillingRefusal,
+  decideCourseBillingChange,
+  type Interval,
+  type OwnedPlan,
+  refuseOnRow,
+} from './course-billing-rules';
+import {
+  callOffWaitingMove,
+  type WaitDeps,
+  writeOutOfYearly,
+} from './course-billing-wait';
+import {
   courseSubscriptionNotFound,
   LISTED_COURSE_SUBSCRIPTION_STATUSES,
   toUserCourseSubscription,
@@ -74,110 +83,6 @@ import { tierChangeQuote } from './tier-move';
 
 /** As the membership's (subscription-service.ts): a preview made "now" by a fast clock. */
 const PRORATION_DATE_CLOCK_SKEW_MS = 60 * 1000;
-
-type Interval = 'month' | 'year';
-
-// ─── Which change, or why not (the membership's rules) ──────────────────────
-
-export type CourseBillingChangeKind =
-  /** Monthly to yearly: a new year starts today, charged now. */
-  | 'into_yearly'
-  /** Yearly to monthly: waits for the end of the paid year. */
-  | 'out_of_yearly';
-
-export type CourseBillingRefusal =
-  /** A chargeback is open, or billing is paused for one. */
-  | 'disputed'
-  /** A payment is due: put it right first. */
-  | 'payment_due'
-  /** Set to cancel: keep it first. */
-  | 'cancelling'
-  /** The portal does not sell both billings now. */
-  | 'not_sold'
-  /** Already billed that way, nothing waiting. */
-  | 'unchanged'
-  /** A move to monthly waits; staying yearly is Keep, not a change. */
-  | 'keep_first';
-
-export interface CourseBillingFacts {
-  status: string;
-  disputed: boolean;
-  /** Set to cancel, on our row or at Stripe. */
-  cancelling: boolean;
-  /** On sale, with a live Price for each billing. */
-  sellsBoth: boolean;
-  /** As Stripe bills it now. */
-  currentInterval: Interval;
-  /** The billing a waiting change lands on at the renewal, if one waits. */
-  waitingInterval: Interval | null;
-  target: Interval;
-}
-
-/**
- * What refuses any change of billing, whichever way: read from our row, so
- * it is checked before Stripe is read, and again with Stripe's own cancel.
- */
-export function refuseOnRow(
-  facts: Pick<
-    CourseBillingFacts,
-    'status' | 'disputed' | 'cancelling' | 'sellsBoth'
-  >
-): CourseBillingRefusal | null {
-  if (facts.disputed || facts.status === SUBSCRIPTION_STATUS.PAUSED) {
-    return 'disputed';
-  }
-  if (facts.status === SUBSCRIPTION_STATUS.PAST_DUE) return 'payment_due';
-  if (facts.cancelling || facts.status === SUBSCRIPTION_STATUS.CANCELLING) {
-    return 'cancelling';
-  }
-  return facts.sellsBoth ? null : 'not_sold';
-}
-
-/** Decide a course plan's change of billing, before Stripe is written to. */
-export function decideCourseBillingChange(
-  facts: CourseBillingFacts
-): { kind: CourseBillingChangeKind } | { refused: CourseBillingRefusal } {
-  const refused = refuseOnRow(facts);
-  if (refused) return { refused };
-  if (facts.target === facts.currentInterval) {
-    return facts.waitingInterval && facts.waitingInterval !== facts.target
-      ? { refused: 'keep_first' }
-      : { refused: 'unchanged' };
-  }
-  return facts.target === BILLING_INTERVAL.YEAR
-    ? { kind: 'into_yearly' }
-    : { kind: 'out_of_yearly' };
-}
-
-// ─── The service ─────────────────────────────────────────────────────────────
-
-/** The caller's course plan at the org, with what the portal sells now. */
-interface OwnedPlan {
-  id: string;
-  stripeSubscriptionId: string;
-  status: string;
-  cancelAtPeriodEnd: boolean;
-  disputedAt: Date | null;
-  currentPeriodStart: Date;
-  courseOffSale: boolean;
-  /** The plan on sale now; null when none is. */
-  onSale: {
-    priceMonthly: number;
-    priceAnnual: number;
-    monthlyPriceId: string;
-    annualPriceId: string;
-  } | null;
-}
-
-/** What a preview or a change works from: our row, Stripe's, and the move. */
-interface BillingPlan {
-  kind: CourseBillingChangeKind;
-  row: OwnedPlan;
-  prices: NonNullable<OwnedPlan['onSale']>;
-  live: Stripe.Subscription;
-  item: Stripe.SubscriptionItem;
-  schedule: Stripe.SubscriptionSchedule | null;
-}
 
 export class CoursePlanBillingService extends BaseService {
   private readonly stripe: Stripe;
@@ -268,10 +173,7 @@ export class CoursePlanBillingService extends BaseService {
         if (fresh.quote !== input.quote) throw expired();
         await this.writeIntoYearly(plan, userId, organizationId, input);
       } else {
-        throw new ConflictError(
-          'Moving to monthly billing at the end of the year is not open yet.',
-          { code: 'COURSE_PLAN_MONTHLY_NOT_OPEN', courseSubscriptionId }
-        );
+        await writeOutOfYearly(this.waitDeps(), plan, organizationId, input);
       }
       return await this.card(userId, courseSubscriptionId);
     } catch (error) {
@@ -417,6 +319,51 @@ export class CoursePlanBillingService extends BaseService {
       courseSubscriptionId: row.id,
       userId,
     });
+  }
+
+  // ─── Calling off a move to monthly ───────────────────────────────────────
+
+  /**
+   * Stay yearly: call off a move to monthly before the year's end (the
+   * membership's Keep for a waiting change of billing). Our schedule goes,
+   * then the record: the year renews yearly, nothing is charged. Nothing
+   * waiting (none chosen, or it has landed): unchanged. Allowed while a
+   * payment is due or the plan is set to cancel: it only takes a change away.
+   */
+  async keepCurrentBilling(
+    userId: string,
+    organizationId: string,
+    courseSubscriptionId: string
+  ): Promise<UserCourseSubscription> {
+    try {
+      const row = await this.ownedPlan(
+        userId,
+        organizationId,
+        courseSubscriptionId
+      );
+      const live = await this.stripe.subscriptions.retrieve(
+        row.stripeSubscriptionId
+      );
+      const schedule = await this.ourScheduleOrThrow(live, organizationId);
+      if (await callOffWaitingMove(this.stripe, row, live, schedule)) {
+        this.obs.info('course_subscription.kept_yearly', {
+          courseSubscriptionId: row.id,
+          userId,
+        });
+      }
+      return await this.card(userId, courseSubscriptionId);
+    } catch (error) {
+      this.handleError(error, 'keepCurrentBilling');
+    }
+  }
+
+  /** What the waiting-move writes (course-billing-wait.ts) work with. */
+  private waitDeps(): WaitDeps {
+    return {
+      stripe: this.stripe,
+      obs: this.obs,
+      environment: this.environment,
+    };
   }
 
   // ─── Reads ───────────────────────────────────────────────────────────────

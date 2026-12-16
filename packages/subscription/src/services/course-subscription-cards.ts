@@ -143,6 +143,11 @@ export function courseOwnedBy(organizationId: string): SQL {
   return sql`${courseSubscriptions.courseId} in (select ${courses.id} from ${courses} where ${courses.organizationId} = ${organizationId})`;
 }
 
+/** Pence as the emails print them (GBP). */
+export function formatPounds(pence: number): string {
+  return `£${(pence / 100).toFixed(2)}`;
+}
+
 /**
  * What `customer.subscription.updated` mirrors of the item: its price and,
  * since a course plan can now change its billing (Codex-4mxee.10.7), its

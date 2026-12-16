@@ -28,8 +28,10 @@ import type {
   PlanInvoice,
   PlanInvoicePage,
   PlanPaymentMethod,
+  WaitingPlanBilling,
 } from '@codex/shared-types';
 import type Stripe from 'stripe';
+import { readWaitingBilling } from './billing-change';
 
 /** One of the viewer's plans at an organisation, as our rows hold it. */
 export interface BillingPlanRef {
@@ -75,6 +77,23 @@ function nextAttemptOf(
   if (!latest || typeof latest === 'string') return null;
   if (latest.status !== 'open' || !latest.next_payment_attempt) return null;
   return new Date(latest.next_payment_attempt * 1000).toISOString();
+}
+
+/**
+ * A change of billing waiting for the renewal, from the subscription's
+ * record (billing-change.ts), dated by the item's period end. A record whose
+ * billing the item already has has landed: nothing waits.
+ */
+function waitingBillingOf(sub: Stripe.Subscription): WaitingPlanBilling | null {
+  const waiting = readWaitingBilling(sub.metadata);
+  const item = sub.items?.data?.[0];
+  if (!waiting || !item) return null;
+  if (item.price?.recurring?.interval === waiting.interval) return null;
+  return {
+    interval: waiting.interval,
+    amountCents: waiting.amountCents,
+    effectiveAt: new Date(item.current_period_end * 1000).toISOString(),
+  };
 }
 
 /**
@@ -148,6 +167,7 @@ export async function readPlanPaymentMethods(
         card,
         cardSource: hasOwn ? 'plan' : card ? 'customer' : null,
         nextAttempt: nextAttemptOf(sub.latest_invoice),
+        waitingBilling: waitingBillingOf(sub),
       };
     })
   );

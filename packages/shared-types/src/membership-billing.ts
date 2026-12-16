@@ -33,6 +33,21 @@ export interface PlanPaymentMethod {
   cardSource: 'plan' | 'customer' | null;
   /** When Stripe next tries a payment that is due; null when none is. */
   nextAttempt: string | null;
+  /**
+   * A change of billing that waits for the period's end (a course plan's
+   * move to monthly, or the membership's), read from Stripe; null when none
+   * waits. Stay yearly calls a course plan's off.
+   */
+  waitingBilling: WaitingPlanBilling | null;
+}
+
+/** What a waiting change of billing lands on, and when. */
+export interface WaitingPlanBilling {
+  interval: 'month' | 'year';
+  /** What each period bills from then. */
+  amountCents: number;
+  /** The renewal it lands at. */
+  effectiveAt: string;
 }
 
 /** One invoice of the viewer's plans at an org (`GET /subscriptions/invoices`). */

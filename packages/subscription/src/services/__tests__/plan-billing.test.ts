@@ -212,6 +212,54 @@ describe('readPlanPaymentMethods', () => {
     expect(exhausted?.nextAttempt).toBeNull();
   });
 
+  it('a move to monthly waiting for the year end is shown, dated by the renewal', async () => {
+    const yearEnd = Date.UTC(2027, 5, 1) / 1000;
+    const yearly = (metadata: Record<string, string>, interval = 'year') =>
+      ({
+        default_payment_method: card('4242'),
+        metadata,
+        items: {
+          data: [
+            { current_period_end: yearEnd, price: { recurring: { interval } } },
+          ],
+        },
+      }) as unknown as Partial<Stripe.Subscription>;
+    const record = {
+      codex_move_interval: 'month',
+      codex_move_price_id: 'price_monthly',
+      codex_move_amount: '900',
+    };
+    const { stripe } = cardStripe({
+      subs: { sub_member: yearly({}), sub_course: yearly(record) },
+    });
+    // The record still there once the item is monthly: it has landed.
+    const landed = cardStripe({
+      subs: { sub_course: yearly(record, 'month') },
+    });
+    // Half a record is no record.
+    const torn = cardStripe({
+      subs: { sub_course: yearly({ codex_move_interval: 'month' }) },
+    });
+
+    const [member, course] = await readPlanPaymentMethods(stripe, [
+      MEMBERSHIP,
+      COURSE,
+    ]);
+    const [afterRenewal] = await readPlanPaymentMethods(landed.stripe, [
+      COURSE,
+    ]);
+    const [halfRecord] = await readPlanPaymentMethods(torn.stripe, [COURSE]);
+
+    expect(member?.waitingBilling).toBeNull();
+    expect(course?.waitingBilling).toEqual({
+      interval: 'month',
+      amountCents: 900,
+      effectiveAt: '2027-06-01T00:00:00.000Z',
+    });
+    expect(afterRenewal?.waitingBilling).toBeNull();
+    expect(halfRecord?.waitingBilling).toBeNull();
+  });
+
   it('a Stripe failure fails the read, never a wrong card', async () => {
     const { stripe } = cardStripe({ subs: {} });
 

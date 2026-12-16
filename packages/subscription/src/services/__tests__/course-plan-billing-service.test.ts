@@ -9,10 +9,10 @@
 import type Stripe from 'stripe';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  CoursePlanBillingService,
   decideCourseBillingChange,
   refuseOnRow,
-} from '../course-plan-billing-service';
+} from '../course-billing-rules';
+import { CoursePlanBillingService } from '../course-plan-billing-service';
 import { mirroredBilling } from '../course-subscription-cards';
 import { tierChangeQuote } from '../tier-move';
 
@@ -252,6 +252,33 @@ function liveSub(
   } as unknown as Stripe.Subscription;
 }
 
+/** The schedule `from_subscription` makes: the paid year as it stands. */
+const MADE = {
+  id: 'sub_sched_new',
+  end_behavior: 'release',
+  metadata: {},
+  current_phase: { start_date: 100, end_date: 200 },
+  phases: [
+    {
+      start_date: 100,
+      end_date: 200,
+      items: [{ price: 'price_year', quantity: 1 }],
+    },
+  ],
+} as unknown as Stripe.SubscriptionSchedule;
+
+/** A waiting move to monthly's record on the subscription. */
+const RECORD = {
+  codex_move_interval: 'month',
+  codex_move_price_id: 'price_month',
+  codex_move_amount: '800',
+};
+const CLEARED = {
+  codex_move_interval: '',
+  codex_move_price_id: '',
+  codex_move_amount: '',
+};
+
 const PREVIEW = {
   amount_due: 7467,
   lines: {
@@ -268,6 +295,9 @@ function build(options: {
   preview?: typeof PREVIEW;
   schedule?: Partial<Stripe.SubscriptionSchedule>;
   update?: () => Promise<unknown>;
+  made?: Partial<Stripe.SubscriptionSchedule>;
+  setSchedule?: () => Promise<unknown>;
+  release?: () => Promise<unknown>;
 }) {
   const row = options.row === null ? null : { ...ROW, ...options.row };
   const { db, writes } = fakeDb([row ? [row] : [], [CARD_ROW]]);
@@ -284,7 +314,9 @@ function build(options: {
         metadata: {},
         ...options.schedule,
       })),
-      release: vi.fn(async () => ({})),
+      release: vi.fn(options.release ?? (async () => ({}))),
+      create: vi.fn(async () => ({ ...MADE, ...options.made })),
+      update: vi.fn(options.setSchedule ?? (async () => ({}))),
     },
   };
   const svc = new CoursePlanBillingService(
@@ -628,5 +660,266 @@ describe('CoursePlanBillingService.changeBilling, into yearly', () => {
     const written =
       stripe.subscriptions.update.mock.invocationCallOrder[0] ?? 0;
     expect(released).toBeLessThan(written);
+  });
+});
+
+describe('CoursePlanBillingService.changeBilling, out of yearly', () => {
+  const confirm = (overrides: Record<string, unknown> = {}) => ({
+    billingInterval: 'month' as const,
+    prorationDate: now(),
+    newRecurringAmountCents: 800,
+    ...overrides,
+  });
+  const periodEnd = (live: Stripe.Subscription) =>
+    live.items.data[0]?.current_period_end ?? 0;
+
+  it("records the move, then a schedule flips the item to monthly at the year's end; nothing charged", async () => {
+    const live = liveSub('year');
+    const { svc, stripe, writes } = build({ live });
+    const input = confirm();
+    const stamp = `${periodEnd(live)}_${input.prorationDate}`;
+
+    await svc.changeBilling(USER_ID, ORG_ID, PLAN_ID, input);
+
+    expect(stripe.subscriptions.update).toHaveBeenCalledTimes(1);
+    expect(stripe.subscriptions.update).toHaveBeenCalledWith(
+      'sub_course',
+      { metadata: RECORD },
+      { idempotencyKey: `course-billing-record_${PLAN_ID}_${stamp}` }
+    );
+    expect(stripe.subscriptionSchedules.create).toHaveBeenCalledWith(
+      { from_subscription: 'sub_course' },
+      { idempotencyKey: `course-billing-sched_${PLAN_ID}_${stamp}` }
+    );
+    expect(stripe.subscriptionSchedules.update).toHaveBeenCalledWith(
+      'sub_sched_new',
+      expect.objectContaining({
+        end_behavior: 'release',
+        metadata: expect.objectContaining({ codex_billing_change: 'waiting' }),
+        phases: [
+          expect.objectContaining({
+            start_date: 100,
+            end_date: 200,
+            items: [{ price: 'price_year', quantity: 1 }],
+          }),
+          expect.objectContaining({
+            items: [{ price: 'price_month', quantity: 1 }],
+            // The record and the yearly Price's pending change both go.
+            metadata: {
+              ...CLEARED,
+              codex_pending_price_id: '',
+              codex_pending_price_from: '',
+            },
+          }),
+        ],
+      }),
+      {
+        idempotencyKey: `course-billing-sched-set_sub_sched_new_price_month_${stamp}`,
+      }
+    );
+    const order = [
+      stripe.subscriptions.update.mock.invocationCallOrder[0] ?? 0,
+      stripe.subscriptionSchedules.create.mock.invocationCallOrder[0] ?? 0,
+      stripe.subscriptionSchedules.update.mock.invocationCallOrder[0] ?? 0,
+    ];
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(stripe.invoices.createPreview).not.toHaveBeenCalled();
+    // The row changes at the renewal, through the webhook.
+    expect(writes).toEqual([]);
+  });
+
+  it('a move already waiting is replaced in place: our schedule updated, none made', async () => {
+    const live = liveSub('year', {
+      schedule: 'sub_sched_1',
+      metadata: { ...RECORD, codex_move_amount: '700' },
+    });
+    const { svc, stripe } = build({
+      live,
+      schedule: {
+        ...MADE,
+        id: 'sub_sched_1',
+        metadata: { codex_billing_change: 'waiting' },
+      },
+    });
+
+    await svc.changeBilling(USER_ID, ORG_ID, PLAN_ID, confirm());
+
+    expect(stripe.subscriptionSchedules.create).not.toHaveBeenCalled();
+    expect(stripe.subscriptionSchedules.update).toHaveBeenCalledWith(
+      'sub_sched_1',
+      expect.objectContaining({ end_behavior: 'release' }),
+      expect.anything()
+    );
+  });
+
+  it('needs no quote; a monthly price saved since the preview is refused, nothing written', async () => {
+    const { svc, stripe } = build({ live: liveSub('year') });
+
+    expect(
+      await refusalOf(
+        svc.changeBilling(
+          USER_ID,
+          ORG_ID,
+          PLAN_ID,
+          confirm({ newRecurringAmountCents: 900 })
+        )
+      )
+    ).toEqual({ status: 409, code: 'TIER_CHANGE_PREVIEW_EXPIRED' });
+    expect(stripe.subscriptions.update).not.toHaveBeenCalled();
+    expect(stripe.subscriptionSchedules.create).not.toHaveBeenCalled();
+  });
+
+  it('set to cancel since our read: the schedule let go, the cancel and record put back, refused', async () => {
+    const live = liveSub('year');
+    const { svc, stripe } = build({ live, made: { end_behavior: 'cancel' } });
+
+    expect(
+      await refusalOf(svc.changeBilling(USER_ID, ORG_ID, PLAN_ID, confirm()))
+    ).toEqual({ status: 409, code: 'TIER_CHANGE_CANCELLING' });
+    expect(stripe.subscriptionSchedules.release).toHaveBeenCalledWith(
+      'sub_sched_new',
+      {},
+      { idempotencyKey: 'course-billing-undo-cancelled_sub_sched_new' }
+    );
+    expect(stripe.subscriptions.update).toHaveBeenLastCalledWith(
+      'sub_course',
+      { cancel_at_period_end: true, metadata: CLEARED },
+      { idempotencyKey: 'course-billing-recancel_sub_sched_new' }
+    );
+    expect(stripe.subscriptionSchedules.update).not.toHaveBeenCalled();
+  });
+
+  it('the schedule cannot be set: the one made is let go, the record put back, the error stands', async () => {
+    const live = liveSub('year');
+    const { svc, stripe } = build({
+      live,
+      setSchedule: async () => {
+        throw new Error('stripe is down');
+      },
+    });
+    const input = confirm();
+
+    await expect(
+      svc.changeBilling(USER_ID, ORG_ID, PLAN_ID, input)
+    ).rejects.toThrow();
+
+    expect(stripe.subscriptionSchedules.release).toHaveBeenCalledWith(
+      'sub_sched_new',
+      {},
+      { idempotencyKey: 'course-billing-undo-sched_sub_sched_new' }
+    );
+    expect(stripe.subscriptions.update).toHaveBeenLastCalledWith(
+      'sub_course',
+      { metadata: CLEARED },
+      {
+        idempotencyKey: `course-billing-undo_${PLAN_ID}_${periodEnd(live)}_${input.prorationDate}`,
+      }
+    );
+  });
+
+  it('the half-made schedule cannot be let go either: the record stays beside it, support told', async () => {
+    const { svc, stripe } = build({
+      live: liveSub('year'),
+      setSchedule: async () => {
+        throw new Error('stripe is down');
+      },
+      release: async () => {
+        throw new Error('still down');
+      },
+    });
+    const alert = vi.spyOn(
+      (svc as unknown as { obs: { error: (m: string) => void } }).obs,
+      'error'
+    );
+
+    await expect(
+      svc.changeBilling(USER_ID, ORG_ID, PLAN_ID, confirm())
+    ).rejects.toThrow();
+
+    // Only the record's write: it is not put back, so the schedule reads as ours.
+    expect(stripe.subscriptions.update).toHaveBeenCalledTimes(1);
+    expect(alert).toHaveBeenCalledWith(
+      expect.stringContaining('course_billing.undo_release_failed'),
+      expect.objectContaining({ stripeScheduleId: 'sub_sched_new' })
+    );
+  });
+});
+
+describe('CoursePlanBillingService.keepCurrentBilling', () => {
+  it('a move to monthly waits: our schedule let go, then the record cleared; the card answers', async () => {
+    const live = liveSub('year', { schedule: 'sub_sched_1', metadata: RECORD });
+    const { svc, stripe } = build({
+      live,
+      schedule: { metadata: { codex_billing_change: 'waiting' } },
+    });
+
+    const card = await svc.keepCurrentBilling(USER_ID, ORG_ID, PLAN_ID);
+
+    expect(stripe.subscriptionSchedules.release).toHaveBeenCalledWith(
+      'sub_sched_1',
+      {},
+      { idempotencyKey: 'course-billing-keep_sub_sched_1' }
+    );
+    expect(stripe.subscriptions.update).toHaveBeenCalledWith(
+      'sub_course',
+      { metadata: CLEARED },
+      {
+        idempotencyKey: `course-billing-keep-record_${PLAN_ID}_sub_sched_1_${live.items.data[0]?.current_period_end}`,
+      }
+    );
+    const released =
+      stripe.subscriptionSchedules.release.mock.invocationCallOrder[0] ?? 0;
+    const cleared =
+      stripe.subscriptions.update.mock.invocationCallOrder[0] ?? 0;
+    expect(released).toBeLessThan(cleared);
+    expect(card).toMatchObject({ id: PLAN_ID, billingInterval: 'year' });
+  });
+
+  it('nothing waiting: nothing written, the card answers', async () => {
+    const { svc, stripe } = build({ live: liveSub('year') });
+
+    const card = await svc.keepCurrentBilling(USER_ID, ORG_ID, PLAN_ID);
+
+    expect(stripe.subscriptions.update).not.toHaveBeenCalled();
+    expect(stripe.subscriptionSchedules.release).not.toHaveBeenCalled();
+    expect(card).toMatchObject({ id: PLAN_ID });
+  });
+
+  it('allowed while a payment is due or set to cancel: it only takes a change away', async () => {
+    for (const row of [{ status: 'past_due' }, { cancelAtPeriodEnd: true }]) {
+      const { svc, stripe } = build({
+        row,
+        live: liveSub('year', { metadata: RECORD }),
+      });
+
+      await svc.keepCurrentBilling(USER_ID, ORG_ID, PLAN_ID);
+
+      expect(stripe.subscriptions.update).toHaveBeenCalledWith(
+        'sub_course',
+        { metadata: CLEARED },
+        expect.anything()
+      );
+    }
+  });
+
+  it("not the caller's, or not this org's: the list's 404, Stripe never read", async () => {
+    const { svc, stripe } = build({ row: null });
+
+    expect(
+      await refusalOf(svc.keepCurrentBilling(USER_ID, ORG_ID, PLAN_ID))
+    ).toMatchObject({ status: 404 });
+    expect(stripe.subscriptions.retrieve).not.toHaveBeenCalled();
+  });
+
+  it('a schedule that is not ours: 409 SUBSCRIPTION_SCHEDULED_ELSEWHERE, nothing written', async () => {
+    const { svc, stripe } = build({
+      live: liveSub('year', { schedule: 'sub_sched_1' }),
+      schedule: { metadata: { made_in: 'dashboard' } },
+    });
+
+    expect(
+      await refusalOf(svc.keepCurrentBilling(USER_ID, ORG_ID, PLAN_ID))
+    ).toEqual({ status: 409, code: 'SUBSCRIPTION_SCHEDULED_ELSEWHERE' });
+    expect(stripe.subscriptions.update).not.toHaveBeenCalled();
   });
 });

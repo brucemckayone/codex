@@ -130,6 +130,7 @@ export type {
   PlanInvoicePage,
   PlanPaymentMethod,
   PurchaseReceipt,
+  WaitingPlanBilling,
 } from './membership-billing';
 
 // Studio UI filter primitives (lookback windows, etc.)
