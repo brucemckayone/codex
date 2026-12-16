@@ -101,6 +101,11 @@ interface Host {
   media(): HTMLMediaElement | null;
   /** Move the media box home (small), now, in this task. */
   home(): void;
+  /**
+   * Open the recording's immersive view (Codex-4mxee.10.6), from a press:
+   * the player's own AudioPlayer opens it. False where it cannot.
+   */
+  immersive?(opener: HTMLElement): boolean;
 }
 
 class GlobalPlayer {
@@ -319,6 +324,16 @@ class GlobalPlayer {
     if (!el) return;
     if (el.paused) void el.play().catch(() => {});
     else el.pause();
+  }
+
+  /**
+   * The recording playing opens its immersive view, full screen (prototype
+   * H, kit/piece.js `data-pc="immersive"`; Codex-4mxee.10.6). Called inside
+   * the press, so the page may go full screen. False where it cannot.
+   */
+  immersive(opener: HTMLElement): boolean {
+    if (this.piece?.kind !== 'audio') return false;
+    return this.#host?.immersive?.(opener) ?? false;
   }
 
   /** Back or forward, in seconds (15, as H's player). */

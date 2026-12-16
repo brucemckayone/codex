@@ -311,8 +311,13 @@
     if (!canvasEl) return;
 
     // Open, it is a history step: Back closes it before it leaves the page.
-    pushState('', { ...page.state, immersive: true });
-    stepped = true;
+    // Where no router runs (a test, an embed) it opens with no step.
+    try {
+      pushState('', { ...page.state, immersive: true });
+      stepped = true;
+    } catch (error) {
+      logger.debug('immersive.no_history_step', describeThrown(error));
+    }
 
     // The page's one WebGL context (Codex-4mxee.10.6): inside an org the
     // layout's ShaderHero lends its own, and this draws through it into a 2D
