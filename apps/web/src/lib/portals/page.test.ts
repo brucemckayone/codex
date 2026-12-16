@@ -125,7 +125,7 @@ describe('the bar’s Next: the next practice of the portal you are walking', ()
         : null,
     }) as unknown as ForYouPortal;
 
-  it('the first portal in Your portal’s order with a next practice, to that practice', () => {
+  it('the first portal in Your portal’s order with a next practice, to that practice inside it (11.3)', () => {
     const list = [
       walking(
         'old',
@@ -140,7 +140,7 @@ describe('the bar’s Next: the next practice of the portal you are walking', ()
     ];
     expect(nextPracticeOf(list)).toEqual({
       title: 'The long exhale',
-      href: '/journeys/c-new/practice/x-new',
+      href: '/journeys/c-new/dashboard?at=x-new',
     });
   });
 

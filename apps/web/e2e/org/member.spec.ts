@@ -2380,7 +2380,10 @@ test.describe('H’s missing parts (Codex-4mxee.10.6)', () => {
         await expect(row.locator('.psr__go')).toHaveText(
           /^(Again|Start|Read|Open)$/
         );
-        await expect(row).toHaveAttribute('href', /\/journeys\/.+\/practice\//);
+        await expect(row).toHaveAttribute(
+          'href',
+          /\/journeys\/.+\/dashboard\?at=/
+        );
       }
       await stage.click();
       await expect(card.locator('.pp__open')).toBeHidden();
