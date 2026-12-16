@@ -2395,14 +2395,18 @@ test.describe('H’s missing parts (Codex-4mxee.10.6)', () => {
       await expect(
         page.getByRole('heading', { level: 1, name: 'Finished' })
       ).toBeVisible();
-      const chip = page.locator('.action-bar a', { hasText: 'Finished' });
+      const chip = page.locator('a[data-part-chip="finished"]').first();
       if ((await chip.count()) > 0) {
-        const n = Number((await chip.locator('b').textContent()) ?? '0');
+        const n = Number((await chip.locator('.lb-n').textContent()) ?? '0');
         await expect(
-          page.locator('[data-library-part="finished"] li')
+          page.locator('[data-library-part="finished"] [data-library-row]')
         ).toHaveCount(n);
       } else {
-        await expect(page.getByText('Nothing finished yet.')).toBeVisible();
+        await expect(
+          page.getByText(
+            'What you play to the end shows here, to come back to.'
+          )
+        ).toBeVisible();
       }
     });
 
