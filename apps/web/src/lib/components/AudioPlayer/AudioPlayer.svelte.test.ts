@@ -156,6 +156,7 @@ interface PlayerProps {
   initialProgress: number;
   waveformUrl: string | null;
   title: string;
+  immersiveButton?: boolean;
 }
 
 function audioElement(): HTMLAudioElement {
@@ -830,6 +831,27 @@ describe('AudioPlayer — immersive mode', () => {
 
     expect(thrown).toEqual([]);
     expect(document.querySelector('dialog.immersive[open]')).not.toBeNull();
+    unmount(component);
+  });
+
+  // Codex-4mxee.10.6: inside the org the piece's stage offers H's labelled
+  // Immersive; the org's one player hosts this one without its own button
+  // and opens the same view through `openImmersive`, in the press.
+  test('without its own button, openImmersive opens the same view', async () => {
+    const { component } = await mountPlayer({ immersiveButton: false });
+    expect(
+      document.querySelector('button[aria-label="Enter immersive mode"]')
+    ).toBeNull();
+
+    const opener = document.createElement('button');
+    const opened = (
+      component as unknown as { openImmersive: (o: HTMLElement) => boolean }
+    ).openImmersive(opener);
+    flushSync();
+
+    expect(opened).toBe(true);
+    expect(document.querySelector('dialog.immersive[open]')).not.toBeNull();
+    expect(document.documentElement.requestFullscreen).toHaveBeenCalledTimes(1);
     unmount(component);
   });
 

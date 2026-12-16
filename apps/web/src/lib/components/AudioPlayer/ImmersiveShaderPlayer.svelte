@@ -12,10 +12,23 @@
     decides what paints (the piece's, else the org's brand shader, else flow)
   @prop {() => void} onclose - Called when user exits immersive mode
   @prop {HTMLElement | null} opener - What opened it; focus goes back there as it closes
+
+  WHAT IT COSTS (Codex-4mxee.10.6; lane A's "keep", `immersive-gl.ts`): at
+  most 0.4 megapixels a frame and 30 frames a second, drawn small and
+  stretched (soft light reads the same); inside an org, through the page's
+  one WebGL context, lent by the layout's ShaderHero, into a 2D canvas, so
+  the page never holds a second. Under reduced motion it draws one still
+  frame, and again only for a new size; its controls still work.
+
+  BACK AND ESCAPE close it. Open, it is a history step (`page.state.immersive`),
+  so Back closes it before it leaves the page; closed any other way it takes
+  its step back off.
 -->
 <script lang="ts">
   import { onMount, onDestroy } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
+  import { pushState } from '$app/navigation';
+  import { page } from '$app/state';
   import { createAudioAnalyser, type AudioAnalyserHandle } from './audio-analyser';
   import {
     getBrandPresetId,
@@ -25,6 +38,11 @@
     warnUnknownPreset,
   } from '$lib/components/ui/ShaderHero/shader-config';
   import { destroyRenderer, startRenderer } from '$lib/components/ui/ShaderHero/start-renderer';
+  import {
+    borrowContext,
+    isLending,
+    onLentContext,
+  } from '$lib/components/ui/ShaderHero/lent-context';
   import { createPollConfig } from '$lib/components/ui/ShaderHero/use-poll-config';
   import type { ShaderRenderer, MouseState, AudioState } from '$lib/components/ui/ShaderHero/renderer-types';
   import { PlayIcon, PauseIcon, Volume2Icon, VolumeXIcon, XIcon } from '$lib/components/ui/Icon';
@@ -36,6 +54,7 @@
   import { logger } from '$lib/observability';
   import { lockScroll } from '$lib/utils/scroll-lock';
   import { immersivePreset } from './immersive-preset';
+  import { frameDue, immersiveSize, LentTarget } from './immersive-gl';
 
   interface Props {
     audioElement: HTMLAudioElement;
@@ -62,6 +81,20 @@
   let canvasEl: HTMLCanvasElement | undefined = $state();
   let overlayEl: HTMLDialogElement | undefined = $state();
   let gl: WebGL2RenderingContext | null = null;
+  /** On a lent context: its own output, read back into the canvas's 2D. */
+  let lent: LentTarget | null = null;
+  let ctx2d: CanvasRenderingContext2D | null = null;
+  let stopHearingLent: (() => void) | null = null;
+  /** When the last frame was drawn, and whether one is wanted now. */
+  let lastFrame = Number.NEGATIVE_INFINITY;
+  let wantFrame = true;
+  /** Where a still frame stands in the preset's time (past its start-up). */
+  const STILL_AT_SECONDS = 8;
+  const reducedMotion = () =>
+    typeof matchMedia === 'function' &&
+    matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /** Its history step is pushed (Back closes it). */
+  let stepped = false;
   let renderer: ShaderRenderer | null = null;
   let analyser: AudioAnalyserHandle | null = null;
   let animFrameId = 0;
@@ -162,20 +195,47 @@
 
   function resize() {
     if (!canvasEl || !gl) return;
-    const dpr = Math.min(window.devicePixelRatio, 2);
-    const w = Math.round(window.innerWidth * dpr);
-    const h = Math.round(window.innerHeight * dpr);
+    // Within the budget: the window's shape, at most 0.4 megapixels.
+    const { width: w, height: h } = immersiveSize(
+      window.innerWidth,
+      window.innerHeight,
+      window.devicePixelRatio || 1
+    );
     canvasEl.width = w;
     canvasEl.height = h;
-    gl.viewport(0, 0, w, h);
+    if (lent) lent.size(w, h);
+    else gl.viewport(0, 0, w, h);
     renderer?.resize(gl, w, h);
+    // A new size is a new frame, under reduced motion too.
+    wantFrame = true;
+    if (!animFrameId && renderer) animFrameId = requestAnimationFrame(renderFrame);
   }
 
   function renderFrame() {
+    animFrameId = 0;
     // A renderer only exists once onMount has chosen the preset and set the poller.
     if (!gl || !renderer || !canvasEl || !pollConfig) return;
 
-    const time = (performance.now() - startTime) / 1000;
+    const now = performance.now();
+    // A frame read back from the lent context lands first; that tick draws
+    // no other (frameDue's `landed`).
+    let landed = false;
+    if (lent && ctx2d) {
+      const shot = lent.collect();
+      if (shot && shot.width === canvasEl.width && shot.height === canvasEl.height) {
+        ctx2d.putImageData(new ImageData(shot.pixels, shot.width, shot.height), 0, 0);
+        landed = true;
+      }
+    }
+    const reduced = reducedMotion();
+    if (lent?.reading || !frameDue({ now, last: lastFrame, reduced, wanted: wantFrame, landed })) {
+      next(reduced);
+      return;
+    }
+    lastFrame = now;
+    wantFrame = false;
+
+    const time = reduced ? STILL_AT_SECONDS : (now - startTime) / 1000;
     const w = canvasEl.width;
     const h = canvasEl.height;
 
@@ -215,19 +275,83 @@
     // forces a style recalc, so per-frame calls dominate render-loop cost.
     const config = pollConfig();
 
-    renderer.render(gl, time, mouse, config, w, h, audioState);
-    animFrameId = requestAnimationFrame(renderFrame);
+    const context = gl;
+    const live = renderer;
+    if (lent) lent.draw(() => live.render(context, time, mouse, config, w, h, audioState));
+    else live.render(context, time, mouse, config, w, h, audioState);
+    next(reduced);
   }
+
+  /** The next frame: live, or a read still to land, or a frame still wanted. */
+  function next(reduced: boolean) {
+    if (cancelled) return;
+    if (!reduced || lent?.reading || wantFrame) {
+      animFrameId = requestAnimationFrame(renderFrame);
+    }
+  }
+
+  // Back: its step is gone, so it closes (the same way out as Escape).
+  $effect(() => {
+    if (!page.state.immersive && stepped) {
+      stepped = false;
+      onclose();
+    }
+  });
+
+  // Reduced motion turned off while it is open: it moves again.
+  $effect(() => {
+    if (typeof matchMedia !== 'function') return;
+    const query = matchMedia('(prefers-reduced-motion: reduce)');
+    const wake = () => {
+      wantFrame = true;
+      if (!animFrameId && renderer) animFrameId = requestAnimationFrame(renderFrame);
+    };
+    query.addEventListener?.('change', wake);
+    return () => query.removeEventListener?.('change', wake);
+  });
 
   onMount(async () => {
     if (!canvasEl) return;
 
-    // Create WebGL context
-    gl = canvasEl.getContext('webgl2', {
-      alpha: false,
-      antialias: false,
-      preserveDrawingBuffer: false,
-    });
+    // Open, it is a history step: Back closes it before it leaves the page.
+    // Where no router runs (a test, an embed) it opens with no step.
+    try {
+      pushState('', { ...page.state, immersive: true });
+      stepped = true;
+    } catch (error) {
+      logger.debug('immersive.no_history_step', describeThrown(error));
+    }
+
+    // The page's one WebGL context (Codex-4mxee.10.6): inside an org the
+    // layout's ShaderHero lends its own, and this draws through it into a 2D
+    // canvas. While the lent one is lost it waits for nothing: making one of
+    // its own then would be the page's second. With nothing lent (outside
+    // the org) it keeps its own, as before.
+    const borrowed = borrowContext();
+    if (borrowed) {
+      try {
+        lent = new LentTarget(borrowed);
+        ctx2d = canvasEl.getContext('2d');
+      } catch (error) {
+        logger.warn('immersive.lent_target_failed', describeThrown(error));
+        lent = null;
+      }
+      gl = lent && ctx2d ? borrowed : null;
+      if (gl) {
+        // Lost, restored or taken back: what it made there is gone.
+        stopHearingLent = onLentContext(() => {
+          if (cancelled) return;
+          rendererError = 'The page’s shader stopped. Exiting immersive mode.';
+          setTimeout(() => onclose(), 1200);
+        });
+      }
+    } else if (!isLending()) {
+      gl = canvasEl.getContext('webgl2', {
+        alpha: false,
+        antialias: false,
+        preserveDrawingBuffer: false,
+      });
+    }
     if (!gl) {
       // Announce via live region before bailing out (ref 05 §"Media elements" §4).
       rendererError = 'WebGL 2 is unavailable. Exiting immersive mode.';
@@ -320,6 +444,15 @@
     if (gl && renderer) {
       renderer.destroy(gl);
     }
+    // What it made on the lent context goes; the context stays the hero's.
+    lent?.destroy();
+    lent = null;
+    stopHearingLent?.();
+
+    // Closed by its own controls (Escape, Exit), not by Back: its step goes
+    // too, so Back after it leaves the page as it would have.
+    if (stepped && page.state.immersive) history.back();
+    stepped = false;
 
     // Don't destroy analyser — it's reusable via WeakMap
 

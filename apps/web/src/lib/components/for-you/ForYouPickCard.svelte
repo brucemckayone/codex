@@ -9,22 +9,35 @@
 
   The picture fills the card, one height for the row; its words sit over it
   on a scrim from the brand's own deep colour: a kicker (New, then what kind
-  of thing it is and how long), its title, what it takes, and its verb. The
-  whole card is one link: one tab stop, one focus ring, and a real address
-  with JS off.
+  of thing it is and how long), its title, what it takes, and its verb.
+
+  The card is a link to its page (one full-card link under the words, named
+  by the title, a real address with JS off). Its verb is its own button
+  (Codex-4mxee.10.6; H kit/feature.js `action`), once the person's access is
+  read: "Watch now" or "Listen now" plays it here, small; "Buy for £6" goes
+  to buy (the piece's checkout). Any other verb is the card's link.
 
   `layout="row"` (a single pick, which takes the row): its picture beside its
   words, at the card's own height.
 -->
 <script lang="ts">
-  import { ArrowRightIcon } from '$lib/components/ui/Icon';
+  import { page } from '$app/state';
+  import { ArrowRightIcon, PlayIcon } from '$lib/components/ui/Icon';
   import LockIcon from '$lib/components/ui/Icon/LockIcon.svelte';
-  import type { PickWords } from '$lib/for-you/takes';
+  import { toast } from '$lib/components/ui/Toast';
+  import {
+    player,
+    type PlayablePiece,
+  } from '$lib/components/player/global-player.svelte';
+  import { offerPlayable, queueFrom } from '$lib/components/player/queue';
+  import type { PickVerb, PickWords } from '$lib/for-you/takes';
+  import { createCheckout } from '$lib/remote/checkout.remote';
   import {
     coverCropSizes,
     getThumbnailDimensions,
     getThumbnailSrcset,
   } from '$lib/utils/image';
+  import * as m from '$paraglide/messages';
 
   interface Props {
     href: string;
@@ -39,8 +52,14 @@
      * place meanwhile, and the button says the verb.
      */
     words?: Promise<PickWords | null> | null;
-    /** Its verb: Watch, Listen, Read, Look inside. */
+    /** Its verb: Watch now, Listen now, Read now, Look inside. */
     cta: string;
+    /** What its verb does once its words are in (`pickVerb`). */
+    verbOf?: ((said: PickWords | null) => PickVerb) | null;
+    /** What the small player needs to play it here, where it can. */
+    play?: PlayablePiece | null;
+    /** The piece a "Buy for" checks out (none for a portal). */
+    buyId?: string | null;
     /** How wide the card is drawn, for the picture's `sizes`. */
     sizes: string;
     layout?: 'tile' | 'row';
@@ -53,15 +72,47 @@
     kicker,
     words = null,
     cta,
+    verbOf = null,
+    play = null,
+    buyId = null,
     sizes,
     layout = 'tile',
   }: Props = $props();
 
+  const titleId = $props.id();
   const srcset = $derived(image ? getThumbnailSrcset(image) : '');
   const size = $derived(getThumbnailDimensions(image));
+
+  // On the page, for Up next: the cards after it in its row.
+  $effect(() => {
+    if (play) return offerPlayable(play);
+  });
+
+  /** Pressed inside the tap, with no await before it (iOS's play rule). */
+  function playHere(from: HTMLElement) {
+    if (!play) return;
+    const q = queueFrom(from, play.id);
+    player.start(play, { queue: q.pieces, from: q.from });
+  }
+
+  /** This piece's own checkout, one per card on the page. */
+  const buy = $derived(buyId ? createCheckout.for(buyId) : null);
+
+  // A refused Buy says so in plain words, never the worker's message (the
+  // paywall's rule, PreviewPlayer).
+  $effect(() => {
+    const result = buy?.result;
+    if (!buy || !result || result.success !== false || buy.pending > 0) return;
+    toast.error(
+      result.code === 'ALREADY_PURCHASED'
+        ? m.checkout_refusal_owned()
+        : m.checkout_refusal_problem()
+    );
+  });
 </script>
 
-<a class="fy-pick" {href} data-layout={layout}>
+<article class="fy-pick" data-layout={layout}>
+  <a class="fy-pick__hit" {href} aria-labelledby={titleId}></a>
   <span class="fy-pick__pic">
     {#if image}
       <img
@@ -80,15 +131,47 @@
     {#if kicker}
       <span class="fy-pick__kicker">{kicker}</span>
     {/if}
-    <span class="fy-pick__title">{title}</span>
+    <span class="fy-pick__title" id={titleId}>{title}</span>
     <span class="fy-pick__takes">
       {#await words then said}{#if said?.locked}<LockIcon size={12} />{/if}{said?.line ?? ''}{/await}
     </span>
-    <span class="fy-pick__cta">
-      {#await words}{cta}{:then said}{said?.cta ?? cta}{:catch}{cta}{/await}<ArrowRightIcon />
-    </span>
+    {#await words}
+      <span class="fy-pick__cta">{cta}<ArrowRightIcon /></span>
+    {:then said}
+      {@const verb = verbOf ? verbOf(said) : 'page'}
+      {#if verb === 'play' && play}
+        <button
+          type="button"
+          class="fy-pick__cta"
+          data-pick-verb="play"
+          data-play-id={play.id}
+          aria-describedby={titleId}
+          onclick={(event) => playHere(event.currentTarget)}
+        >
+          <PlayIcon />{cta}
+        </button>
+      {:else if verb === 'buy' && buy}
+        <form class="fy-pick__buy" {...buy}>
+          <input type="hidden" name="contentId" value={buyId} />
+          <input type="hidden" name="cancelUrl" value={page.url.href} />
+          <button
+            type="submit"
+            class="fy-pick__cta"
+            data-pick-verb="buy"
+            aria-describedby={titleId}
+            disabled={buy.pending > 0}
+          >
+            {buy.pending > 0 ? m.common_loading() : (said?.cta ?? cta)}
+          </button>
+        </form>
+      {:else}
+        <span class="fy-pick__cta">{said?.cta ?? cta}<ArrowRightIcon /></span>
+      {/if}
+    {:catch}
+      <span class="fy-pick__cta">{cta}<ArrowRightIcon /></span>
+    {/await}
   </span>
-</a>
+</article>
 
 <style>
   .fy-pick {
@@ -108,7 +191,14 @@
     border-radius: var(--radius-lg);
     background: var(--_deep);
     color: var(--_ink);
-    text-decoration: none;
+  }
+
+  /* The card's link: the whole card, under its words (which let a press
+     through to it, all but the verb). */
+  .fy-pick__hit {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
   }
 
   @media (--breakpoint-md) {
@@ -138,9 +228,13 @@
     );
   }
 
-  .fy-pick:focus-visible {
+  .fy-pick:has(.fy-pick__hit:focus-visible) {
     outline: var(--border-width-thick) solid var(--color-focus);
     outline-offset: 2px;
+  }
+
+  .fy-pick__hit:focus-visible {
+    outline: none;
   }
 
   .fy-pick__pic {
@@ -176,6 +270,7 @@
 
   .fy-pick__words {
     position: relative;
+    pointer-events: none;
     display: grid;
     justify-items: start;
     gap: var(--space-1);
@@ -252,6 +347,32 @@
     flex: none;
     inline-size: 1em;
     block-size: 1em;
+  }
+
+  /* The verb as its own control (Codex-4mxee.10.6): above the card's link. */
+  .fy-pick__buy {
+    display: contents;
+  }
+
+  button.fy-pick__cta {
+    pointer-events: auto;
+    border: none;
+    font-family: inherit;
+    line-height: inherit;
+    cursor: pointer;
+  }
+
+  button.fy-pick__cta:hover {
+    background: var(--color-interactive-hover);
+  }
+
+  button.fy-pick__cta:focus-visible {
+    outline: var(--border-width-thick) solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  button.fy-pick__cta:disabled {
+    cursor: progress;
   }
 
   /* One pick takes the row: its picture beside its words, on the page's

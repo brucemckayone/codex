@@ -12,6 +12,16 @@
   stores (`removeFromContinue`, `markFinished`) and roll back when the server
   refuses, so the card leaves at once and returns on a failure, with a toast.
 
+  Each says what it did in a toast that offers Undo, in H's words (kit/app.js
+  `data-ct-do`, Codex-4mxee.10.6): "Removed <title> from Continue. It is
+  still in Your library." Undo puts back exactly what was there: the card, in
+  its place (the served row's own time), at its position in the piece. A
+  newer toast takes the last one's place, as H has one; a failed Undo says so.
+
+  A tap on a card's body plays it where you are, small (H kit/app.js
+  `ct-item`, Codex-4mxee.10.6): a film or recording resumes in the corner;
+  an article opens. Its page is the menu's Details.
+
   Nothing started (nothing here, and no portal: a portal is its own way in):
   one Start here card. A FAILED read keeps its box and says so quietly; it is
   never "nothing to continue", and never Start here.
@@ -21,7 +31,11 @@
   import { ContentCard } from '$lib/components/ui/ContentCard';
   import { toast } from '$lib/components/ui/Toast';
   import Carousel from '$lib/components/carousel/Carousel.svelte';
-  import { markFinished, removeFromContinue } from '$lib/collections';
+  import {
+    type ContinueUndo,
+    markFinished,
+    removeFromContinue,
+  } from '$lib/collections';
   import {
     continueCount,
     continueShown,
@@ -77,17 +91,61 @@
       organizationSlug: item.organizationSlug,
     });
 
-  async function remove(item: ContinueWatchingItem) {
-    if (!(await removeFromContinue(item.id))) {
-      toast.error(m.for_you_remove_failed());
+  /** The Undo on screen: one at a time, as H's one toast. */
+  let undoToastId: string | null = null;
+
+  /**
+   * Say what was done and offer its Undo at once (H shows it as the card
+   * leaves). Undo waits for the action to land; a refused action takes its
+   * toast away and says so instead.
+   */
+  async function offerUndo(
+    pending: Promise<ContinueUndo | null>,
+    words: { done: string; failed: string; undoFailed: string }
+  ) {
+    if (undoToastId) toast.dismiss(undoToastId);
+    const shown = toast.add({
+      variant: 'neutral',
+      title: words.done,
+      action: {
+        label: m.for_you_undo(),
+        onPress: () => {
+          undoToastId = null;
+          void pending.then(async (undo) => {
+            if (undo && !(await undo())) toast.error(words.undoFailed);
+          });
+        },
+      },
+    });
+    undoToastId = shown.id;
+    if (!(await pending)) {
+      toast.dismiss(shown.id);
+      if (undoToastId === shown.id) undoToastId = null;
+      toast.error(words.failed);
     }
   }
 
-  async function finish(item: ContinueWatchingItem) {
+  function remove(item: ContinueWatchingItem) {
+    void offerUndo(removeFromContinue(item.id), {
+      done: m.for_you_removed_undo({ title: item.title }),
+      failed: m.for_you_remove_failed(),
+      undoFailed: m.for_you_undo_remove_failed({ title: item.title }),
+    });
+  }
+
+  function finish(item: ContinueWatchingItem) {
     const length = item.progress.durationSeconds || item.duration;
-    if (!(await markFinished(item.id, length))) {
-      toast.error(m.for_you_finish_failed());
-    }
+    // The card as served: what an undo puts back on the server.
+    const was = {
+      positionSeconds: item.progress.positionSeconds,
+      durationSeconds: item.progress.durationSeconds || item.duration,
+      updatedAt: item.progress.updatedAt,
+    };
+    void offerUndo(markFinished(item.id, length, was), {
+      done: m.for_you_finished_undo({ title: item.title }),
+      failed: m.for_you_finish_failed(),
+      undoFailed: m.for_you_undo_finish_failed({ title: item.title }),
+    });
   }
 
   /** The card's three kinds; the list says articles 'written'. */
@@ -143,6 +201,7 @@
           href={hrefOf(item)}
           progress={item.progress}
           accessState={access.kind}
+          bodyPlays
         >
           {#snippet overlay()}
             <ForYouCardMenu

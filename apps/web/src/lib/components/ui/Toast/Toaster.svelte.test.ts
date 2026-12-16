@@ -369,6 +369,68 @@ describe('Toaster · action', () => {
     expect(plain.closeDelay).toBe(5000);
     expect(withAction.closeDelay).toBe(0);
   });
+
+  // Codex-4mxee.10.6: For you's Undo (prototype H, kit/app.js `toast`) is a
+  // press, not a link: a button that runs it and closes the toast.
+  test('renders a pressed action as a button that runs it and closes the toast', () => {
+    component = mount(Toaster, { target: document.body, props: {} });
+    flushSync();
+    let pressed = 0;
+
+    toast.add({
+      variant: 'neutral',
+      title: 'Removed Bone Deep from Continue. It is still in Your library.',
+      action: { label: 'Undo', onPress: () => pressed++ },
+    });
+    flushSync();
+
+    const button = document.querySelector<HTMLButtonElement>(
+      '.toast button.toast-action'
+    );
+    expect(button?.textContent?.trim()).toBe('Undo');
+    expect(button?.type).toBe('button');
+    expect(document.querySelector('.toast a.toast-action')).toBeNull();
+
+    button?.click();
+    flushSync();
+    expect(pressed).toBe(1);
+    expect(entries()).toHaveLength(0);
+  });
+
+  test('one toast can be taken away by its id, leaving the others', () => {
+    const first = toast.add({ variant: 'neutral', title: 'First' });
+    toast.add({ variant: 'neutral', title: 'Second' });
+
+    toast.dismiss(first.id);
+
+    expect(entries().map((e) => e.data.title)).toEqual(['Second']);
+  });
+
+  // Codex-4mxee.10.6: the toasts sit at the root, outside the org's brand
+  // scope, so inside an org they said H's words in the platform's sans while
+  // H's toast speaks in the page's own type and ink (pairs-e10d).
+  test('inside an org a toast takes the frame’s type and ink', () => {
+    const frame = document.createElement('div');
+    frame.dataset.frame = 'inside';
+    frame.style.fontFamily = 'Libre Baskerville';
+    frame.style.setProperty('--color-text', 'rgb(20, 10, 10)');
+    frame.style.setProperty('--color-background', 'rgb(250, 240, 240)');
+    document.body.appendChild(frame);
+    component = mount(Toaster, { target: document.body, props: {} });
+    flushSync();
+
+    toast.add({ variant: 'neutral', title: 'Removed it' });
+    flushSync();
+
+    const box = document.querySelector<HTMLElement>('.toaster');
+    expect(box?.style.getPropertyValue('--_toast-font')).toContain(
+      'Libre Baskerville'
+    );
+    expect(box?.style.getPropertyValue('--_toast-ink')).toBe('rgb(20, 10, 10)');
+    expect(box?.style.getPropertyValue('--_toast-ground')).toBe(
+      'rgb(250, 240, 240)'
+    );
+  });
 });
 
 type CssNode = {

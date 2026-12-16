@@ -4,10 +4,11 @@
  * a browser.
  *
  * A part for each kind of thing that is yours, in H's order: In progress,
- * Your portals, Saved, Bought, and History last (lhist=part). H also has a
- * Finished part; here History IS what you finished (the app keeps no record
- * of what you only looked at, as the sidebar's History says), so the two
- * would be one list twice and Finished is left out.
+ * Your portals, Saved, Bought, Finished, and History last (lhist=part).
+ * Finished is History's finished pieces (H's `done`, Codex-4mxee.10.6), so
+ * the two never disagree about a finish. H's History also holds what you
+ * only opened; the app keeps no record of that yet, so here both hold the
+ * same pieces, Finished by their length and History as "Finished".
  *
  * Each thing is drawn as one compact row (lrow=rows), its kind an icon; the
  * filters (Kind, Topic, Order) apply to every part, come only with six or
@@ -28,13 +29,20 @@ import { historyFinishedAt } from './history';
 
 // ── The parts ─────────────────────────────────────────────────────────────
 
-export type LibPart = 'progress' | 'portals' | 'saved' | 'bought' | 'history';
+export type LibPart =
+  | 'progress'
+  | 'portals'
+  | 'saved'
+  | 'bought'
+  | 'finished'
+  | 'history';
 /** H's order; History last. */
 export const LIB_PARTS: readonly LibPart[] = [
   'progress',
   'portals',
   'saved',
   'bought',
+  'finished',
   'history',
 ];
 
@@ -279,18 +287,24 @@ export function libraryParts(source: LibSource): LibParts {
   }
   history.sort(newestFirst);
 
-  return { progress, portals, saved, bought, history };
+  // H's Finished: History's finished pieces, each by its length.
+  const finished = history.map((entry) => ({
+    ...entry,
+    line: lengthLine(entry.kind, entry.minutes ? entry.minutes * 60 : null),
+  }));
+
+  return { progress, portals, saved, bought, finished, history };
 }
 
 /**
  * Every thing that is yours, once: Everything's count and what the filters
- * look through on the whole library. History is in it here, where H leaves
- * its History out: H's History is what you opened, which you do not hold,
- * while this History is what you finished, which H holds as its Finished.
+ * look through on the whole library. As H's: History (what you opened) is
+ * left out, and what you finished counts through Finished.
  */
 export function everyOf(parts: LibParts): LibEntry[] {
   const seen = new Map<string, LibEntry>();
   for (const part of LIB_PARTS) {
+    if (part === 'history') continue;
     for (const entry of parts[part])
       if (!seen.has(entry.key)) seen.set(entry.key, entry);
   }
@@ -481,6 +495,7 @@ export const PART_NAME: Record<LibPart, () => string> = {
   portals: m.yl_part_portals,
   saved: m.yl_part_saved,
   bought: m.yl_part_bought,
+  finished: m.yl_part_finished,
   history: m.yl_part_history,
 };
 
@@ -495,6 +510,7 @@ const PART_NONE: Record<LibPart, () => string> = {
   portals: m.yl_none_portals,
   saved: m.yl_none_saved,
   bought: m.yl_none_bought,
+  finished: m.yl_none_finished,
   history: m.yl_none_history,
 };
 
@@ -503,6 +519,7 @@ export const PART_EMPTY: Record<LibPart, () => string> = {
   portals: m.yl_empty_portals,
   saved: m.yl_empty_saved,
   bought: m.yl_empty_bought,
+  finished: m.yl_empty_finished,
   history: m.yl_empty_history,
 };
 
@@ -515,6 +532,7 @@ export const ORDER_WORD: Record<LibOrder, (part: LibPart | null) => string> = {
           portals: m.yl_order_portals,
           saved: m.yl_order_saved,
           bought: m.yl_order_bought,
+          finished: m.yl_order_finished,
           history: m.yl_order_history,
         }[part]()
       : m.yl_order_recent(),
@@ -558,7 +576,7 @@ export function headLine(parts: LibParts): string {
         : m.yl_head_portals({ count: String(n('portals')) })),
     n('saved') > 0 && m.yl_head_saved({ count: String(n('saved')) }),
     n('bought') > 0 && m.yl_head_bought({ count: String(n('bought')) }),
-    n('history') > 0 && m.yl_head_finished({ count: String(n('history')) }),
+    n('finished') > 0 && m.yl_head_finished({ count: String(n('finished')) }),
   ].filter((bit): bit is string => typeof bit === 'string');
   if (bits.length === 0) return m.yl_head_none();
   const line = bits.join(', ');
@@ -625,5 +643,6 @@ export const WHEN_WORD: Record<LibWhen, () => string> = {
 /** The parts whose rows are grouped by time on their own page (in their own order). */
 export const GROUPED: ReadonlySet<LibPart> = new Set<LibPart>([
   'progress',
+  'finished',
   'history',
 ]);

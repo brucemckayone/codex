@@ -16,13 +16,19 @@ const { logger } = vi.hoisted(() => ({
   logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 vi.mock('$lib/observability', () => ({ logger }));
+// Its history step (Codex-4mxee.10.6): Back closes it.
+vi.mock('$app/state', () => import('./__fixtures__/page-state.svelte'));
+vi.mock('$app/navigation', () => import('./__fixtures__/page-state.svelte'));
 vi.mock('$lib/components/ui/ShaderHero/load-renderer', () => ({
   loadRenderer: vi.fn(async () => null),
 }));
 
+import { MAX_PIXELS } from '$lib/components/ui/ShaderHero/gl-budget';
+import { lendContext } from '$lib/components/ui/ShaderHero/lent-context';
 import { loadRenderer } from '$lib/components/ui/ShaderHero/load-renderer';
 import type { ShaderRenderer } from '$lib/components/ui/ShaderHero/renderer-types';
 import { lockScroll } from '$lib/utils/scroll-lock';
+import { back, page } from './__fixtures__/page-state.svelte';
 import ImmersiveShaderPlayer from './ImmersiveShaderPlayer.svelte';
 import { canShowImmersive } from './immersive-support';
 
@@ -308,5 +314,141 @@ describe('the play button', () => {
       ],
     ]);
     play.mockRestore();
+  });
+});
+
+// Codex-4mxee.10.6: the immersive view comes back inside the org (H
+// kit/piece.js `data-pc="immersive"`), as a history step, within lane A's
+// budget, and on the page's one WebGL context.
+describe('Back, the budget and the page’s one context', () => {
+  const opened = () => {
+    proto.showModal = function (this: HTMLDialogElement) {
+      this.setAttribute('open', '');
+    };
+    proto.close = function (this: HTMLDialogElement) {
+      this.removeAttribute('open');
+    };
+  };
+  const renderer = () =>
+    ({
+      init: vi.fn(() => true),
+      render: vi.fn(),
+      resize: vi.fn(),
+      reset: vi.fn(),
+      destroy: vi.fn(),
+    }) satisfies ShaderRenderer;
+  /** A WebGL2 stand-in: every call a no-op, never lost. */
+  const fakeGl = () =>
+    new Proxy(
+      {},
+      {
+        get: (_t, key) =>
+          key === 'isContextLost'
+            ? () => false
+            : key === 'getExtension'
+              ? () => null
+              : () => ({}),
+      }
+    ) as unknown as WebGL2RenderingContext;
+  const settle = async () => {
+    for (let i = 0; i < 8; i++) await Promise.resolve();
+  };
+
+  afterEach(() => {
+    back();
+    vi.mocked(loadRenderer).mockReset();
+    vi.mocked(loadRenderer).mockImplementation(async () => null);
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  test('open, it is a history step; Back closes it', () => {
+    opened();
+    const onclose = vi.fn();
+    mountPlayer(onclose);
+    expect(page.state.immersive).toBe(true);
+
+    back();
+    flushSync();
+    expect(onclose).toHaveBeenCalledTimes(1);
+  });
+
+  test('closed by its own controls, it takes its step back off', () => {
+    opened();
+    const backed = vi.spyOn(history, 'back').mockImplementation(() => {});
+    mountPlayer(vi.fn());
+    if (component) unmount(component);
+    component = null;
+    expect(backed).toHaveBeenCalledTimes(1);
+  });
+
+  test('draws at most 0.4 megapixels a frame, stretched to the window', async () => {
+    opened();
+    const live = renderer();
+    vi.mocked(loadRenderer).mockResolvedValue(live);
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
+      (() => fakeGl()) as unknown as HTMLCanvasElement['getContext']
+    );
+    vi.stubGlobal('requestAnimationFrame', () => 1);
+    mountPlayer(vi.fn());
+    await settle();
+    const canvas = document.querySelector('canvas');
+    expect((canvas?.width ?? 0) * (canvas?.height ?? 0)).toBeLessThanOrEqual(
+      MAX_PIXELS
+    );
+    expect(live.init).toHaveBeenCalledTimes(1);
+  });
+
+  test('under reduced motion it draws one still frame', async () => {
+    opened();
+    const live = renderer();
+    vi.mocked(loadRenderer).mockResolvedValue(live);
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
+      (() => fakeGl()) as unknown as HTMLCanvasElement['getContext']
+    );
+    vi.stubGlobal(
+      'matchMedia',
+      (query: string) =>
+        ({
+          matches: query.includes('reduce'),
+          addEventListener: () => {},
+          removeEventListener: () => {},
+        }) as unknown as MediaQueryList
+    );
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (fn: FrameRequestCallback) => {
+      frames.push(fn);
+      return frames.length;
+    });
+    mountPlayer(vi.fn());
+    await settle();
+    // Run every frame it asks for, a few times over.
+    for (let i = 0; i < 5 && frames.length; i++)
+      frames.shift()?.(performance.now());
+    expect(live.render).toHaveBeenCalledTimes(1);
+    expect(frames).toHaveLength(0);
+  });
+
+  test('inside the org it draws through the lent context into a 2D canvas, never a second context', async () => {
+    opened();
+    const live = renderer();
+    vi.mocked(loadRenderer).mockResolvedValue(live);
+    const lender = lendContext(fakeGl());
+    const asked: string[] = [];
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(((
+      type: string
+    ) => {
+      asked.push(type);
+      return type === '2d' ? ({ putImageData: () => {} } as unknown) : null;
+    }) as unknown as HTMLCanvasElement['getContext']);
+    vi.stubGlobal('requestAnimationFrame', () => 1);
+    try {
+      mountPlayer(vi.fn());
+      await settle();
+      expect(asked).toEqual(['2d']);
+      expect(live.init).toHaveBeenCalledTimes(1);
+    } finally {
+      lender.release();
+    }
   });
 });

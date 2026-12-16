@@ -117,17 +117,16 @@
 
   // ── The bar: one tap to the next practice ───────────────────────────
   const next = $derived(yours?.ok ? nextPracticeOf(yours.value) : null);
-  claimBarTools(() =>
-    next
-      ? {
-          label: m.portals_page_title(),
-          jumps: [],
-          current: null,
-          go: { label: m.portals_page_next({ title: next.title }), href: next.href },
-          searchLabel: null,
-        }
-      : null
-  );
+  // Search is named for the place, as H's (kit/side.js `SCOPE`): "Search
+  // portals", with or without a next practice (the bar's group then holds
+  // nothing, so it is not drawn: `barToolsHold`).
+  claimBarTools(() => ({
+    label: m.portals_page_title(),
+    jumps: [],
+    current: null,
+    go: next ? { label: m.portals_page_next({ title: next.title }), href: next.href } : null,
+    searchLabel: m.frame_search_portals(),
+  }));
 </script>
 
 <div class="portals">

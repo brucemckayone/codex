@@ -427,8 +427,9 @@ test.describe
       await kinds.getByRole('link', { name: 'Watch' }).click();
       await expect(page).toHaveURL(/\/watch$/);
 
-      // Search beside the bar opens the search.
-      await bar.getByRole('button', { name: 'Search everything' }).click();
+      // Search beside the bar opens the search, named for the place
+      // (Codex-4mxee.10.6; H kit/side.js `SCOPE`): on Watch, Search videos.
+      await bar.getByRole('button', { name: 'Search videos' }).click();
       await expect(page.getByRole('dialog')).toBeVisible();
     });
 
@@ -2348,5 +2349,206 @@ test.describe('You and New since (Codex-4mxee.10.5)', () => {
     await expect(page).not.toHaveURL(/\/you$/);
     await page.goto(orgUrl(baseURL ?? '', BONES, '/new'));
     await expect(page).not.toHaveURL(/\/new$/);
+  });
+});
+
+/**
+ * H's missing parts (Codex-4mxee.10.6, the gap list round G1): Your portal's
+ * stages press, Your library's Finished, Continue's Undo, the immersive
+ * view, the dock's dot, two taps as H does them, and H's words.
+ */
+test.describe('H’s missing parts (Codex-4mxee.10.6)', () => {
+  const BONES = 'of-blood-and-bones';
+
+  test.describe('at 1440', () => {
+    test.use({ viewport: { width: 1440, height: 900 } });
+
+    test('a stage of Your portal opens its practices under the card, each with its verb', async ({
+      page,
+      baseURL,
+    }) => {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', BONES, '/'));
+      const card = page.locator('.pp').first();
+      const stage = card.locator('button.pp__stage').first();
+      await expect(stage).toHaveAttribute('aria-expanded', 'false');
+      await stage.click();
+      await expect(stage).toHaveAttribute('aria-expanded', 'true');
+      const rows = card.locator('.pp__open .psr__row');
+      await expect(rows.first()).toBeVisible();
+      for (const row of await rows.all()) {
+        await expect(row.locator('.psr__go')).toHaveText(
+          /^(Again|Start|Read|Open)$/
+        );
+        await expect(row).toHaveAttribute('href', /\/journeys\/.+\/practice\//);
+      }
+      await stage.click();
+      await expect(card.locator('.pp__open')).toBeHidden();
+    });
+
+    test('Your library has a Finished part, its count its list', async ({
+      page,
+      baseURL,
+    }) => {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', BONES, '/library?part=finished'));
+      await expect(
+        page.getByRole('heading', { level: 1, name: 'Finished' })
+      ).toBeVisible();
+      const chip = page.locator('a[data-part-chip="finished"]').first();
+      if ((await chip.count()) > 0) {
+        const n = Number((await chip.locator('.lb-n').textContent()) ?? '0');
+        await expect(
+          page.locator('[data-library-part="finished"] [data-library-row]')
+        ).toHaveCount(n);
+      } else {
+        await expect(
+          page.getByText(
+            'What you play to the end shows here, to come back to.'
+          )
+        ).toBeVisible();
+      }
+    });
+
+    test('Remove from Continue says so in H’s words, and Undo puts the card back in its place', async ({
+      page,
+      baseURL,
+    }) => {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', BONES, '/'));
+      const cards = page.locator('[data-part="continue"] .sc');
+      const first = cards.first();
+      await expect(first).toBeVisible();
+      const title =
+        (await first.locator('.sc__title').textContent())?.trim() ?? '';
+      const before = await cards.locator('.sc__title').allTextContents();
+
+      await first.getByRole('button', { name: /More for/ }).click();
+      // Every card's menu is drawn (inert while shut): the open one is the
+      // group named for its card.
+      await page
+        .getByRole('group', { name: title, exact: true })
+        .getByRole('button', { name: 'Remove from Continue' })
+        .click();
+      const toast = page.locator('.toast', {
+        hasText: `Removed ${title} from Continue. It is still in Your library.`,
+      });
+      await expect(toast).toBeVisible();
+      await toast.getByRole('button', { name: 'Undo' }).click();
+
+      await expect(cards.locator('.sc__title')).toHaveText(before);
+      // And after a reload: the server put it back too, in its place.
+      await page.reload();
+      await expect(cards.locator('.sc__title')).toHaveText(before);
+    });
+
+    test('a Continue card’s whole body plays a film or recording; Picked’s verb is its own button', async ({
+      page,
+      baseURL,
+    }) => {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', BONES, '/'));
+      const played = page.locator(
+        '[data-part="continue"] .sc:is([data-kind="video"], [data-kind="audio"]) .sc__link'
+      );
+      for (const action of await played.all()) {
+        await expect(action).toHaveJSProperty('tagName', 'BUTTON');
+        await expect(action).toHaveAttribute('aria-label', /^Continue /);
+      }
+      // Picked's verb is never inside the card's link.
+      await expect(page.locator('.fy-pick a .fy-pick__cta')).toHaveCount(0);
+      await expect(
+        page
+          .locator('.fy-pick button.fy-pick__cta[data-pick-verb="play"]')
+          .first()
+      ).toHaveText(/^(Watch now|Listen now)$/);
+    });
+
+    test('H’s words: Dark theme, Search portals, Search recordings', async ({
+      page,
+      baseURL,
+    }) => {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', BONES, '/portals'));
+      await expect(
+        page
+          .locator('.rail-foot')
+          .getByRole('button', { name: /^(Dark|Light) theme$/ })
+      ).toBeVisible();
+      await expect(
+        page
+          .locator('.action-bar')
+          .getByRole('button', { name: 'Search portals' })
+      ).toBeVisible();
+      await page.goto(orgUrl(baseURL ?? '', BONES, '/listen'));
+      await expect(
+        page
+          .locator('.action-bar')
+          .getByRole('button', { name: 'Search recordings' })
+      ).toBeVisible();
+    });
+
+    test('a recording playing on its page offers Immersive; Escape and Back close it', async ({
+      page,
+      baseURL,
+    }) => {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', BONES, '/listen'));
+      await page.locator('.sc[data-kind="audio"] .sc__link').first().click();
+      await page
+        .locator('.player-stage__start button, .player-stage__play')
+        .first()
+        .click();
+      const started = page.locator('.player-stage[data-started]');
+      // The seed's local R2 may hold no transcode: then nothing plays here.
+      test.skip(
+        !(await started.isVisible({ timeout: 15000 }).catch(() => false)),
+        'no playable recording in this environment'
+      );
+      // Its own icon is gone inside the org: the stage's Immersive is the way in.
+      await expect(
+        page.getByRole('button', { name: 'Enter immersive mode' })
+      ).toHaveCount(0);
+      const tool = page.locator('.player-stage__tool[data-pl="immersive"]');
+      await tool.click();
+      const view = page.locator('dialog.immersive[open]');
+      await expect(view).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(view).toHaveCount(0);
+
+      const url = page.url();
+      await tool.click();
+      await expect(view).toBeVisible();
+      await page.goBack();
+      await expect(view).toHaveCount(0);
+      await expect(page).toHaveURL(url);
+    });
+  });
+
+  test.describe('on a phone', () => {
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+    test('the dock’s dot shows on Your library while something is saved, by its meaning', async ({
+      page,
+      baseURL,
+    }) => {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', BONES, '/watch'));
+      const library = page.locator('.dock a.dock__tab[href="/library"]');
+      const dot = library.locator('[data-badge="saved"]');
+      const hadOne = (await dot.count()) > 0;
+
+      // Save a piece from its page; the dot follows at once, with no reload.
+      await page.locator('.sc[data-kind="video"] .sc__link').first().click();
+      const save = page.getByRole('button', { name: /^(Save|Saved)$/ });
+      const wasSaved = (await save.getAttribute('aria-pressed')) === 'true';
+      if (!wasSaved) await save.click();
+      await expect(dot).toHaveCount(1);
+      await expect(library).toHaveAttribute('aria-describedby', /.+/);
+      if (!wasSaved) {
+        await save.click();
+        await expect(dot).toHaveCount(hadOne ? 1 : 0);
+      }
+    });
   });
 });

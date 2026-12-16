@@ -24,7 +24,9 @@
     PlayIcon,
     SkipBackIcon,
     SkipForwardIcon,
+    SparkleIcon,
   } from '$lib/components/ui/Icon';
+  import { canShowImmersive } from '$lib/components/AudioPlayer/immersive-support';
   import { player, type PieceStream, type PlayablePiece, type Sleep } from './global-player.svelte';
   import { RotateCcwIcon } from '$lib/components/ui/Icon';
   import { clock, waveOf } from '$lib/piece/piece-page';
@@ -105,6 +107,16 @@
         ? ''
         : `Stops in ${player.sleep} minutes of playing.`
   );
+  /* IMMERSIVE (Codex-4mxee.10.6; prototype H, kit/piece.js `data-pc`):
+     while a recording plays here, the app's full-screen listening view in
+     the org's colours, opened inside the press (it may go full screen).
+     Offered only where a modal dialog can open; true until hydrated, so the
+     server's markup and every browser that can show it never change. */
+  let immersiveOffered = $state(true);
+  $effect(() => {
+    immersiveOffered = canShowImmersive();
+  });
+
   function nextSleep() {
     player.setSleep(SLEEP_ORDER[(SLEEP_ORDER.indexOf(player.sleep) + 1) % SLEEP_ORDER.length]);
   }
@@ -299,6 +311,17 @@
         >
           <MoonIcon /><span>{SLEEP_WORD[player.sleep]}</span>
         </button>
+        {#if player.started && immersiveOffered}
+          <button
+            type="button"
+            class="player-stage__tool"
+            data-pl="immersive"
+            aria-haspopup="dialog"
+            onclick={(e) => player.immersive(e.currentTarget)}
+          >
+            <SparkleIcon /><span>Immersive</span>
+          </button>
+        {/if}
       {/if}
     </div>
     <p class="player-stage__note" aria-live="polite">{sleepNote}</p>

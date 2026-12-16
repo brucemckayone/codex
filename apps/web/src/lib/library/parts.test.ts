@@ -2,10 +2,13 @@ import type { SavedItem } from '@codex/access';
 import { describe, expect, it } from 'vitest';
 import type { LibraryItem } from '$lib/collections';
 import type { EnrolledCourseSummary } from '$lib/journeys/types';
+import { formatDurationHuman } from '$lib/utils/format';
 import * as m from '$paraglide/messages';
 import {
   everyOf,
+  GROUPED,
   headLine,
+  LIB_PARTS,
   type LibEntry,
   type LibParts,
   libGroups,
@@ -213,6 +216,30 @@ describe('libraryParts: what is yours here, part by part', () => {
     expect(parts.history[0]?.line).toBe(m.yl_line_finished());
   });
 
+  // Codex-4mxee.10.6 (H kit/library.js `lists`, `done`): Finished is
+  // History's finished pieces, newest first, each by its length (its kind
+  // is the row's icon), so the two can never disagree about a finish.
+  it('Finished: what you finished here, newest first, each by its length', () => {
+    expect(parts.finished.map((e) => [e.id, e.when])).toEqual(
+      parts.history.map((e) => [e.id, e.when])
+    );
+    expect(parts.finished.map((e) => e.id)).toEqual(['practice', 'done']);
+    expect(parts.finished[0]?.line).toBe(formatDurationHuman(600));
+  });
+
+  it("Finished sits beside the others, in H's order, and groups by time on its page", () => {
+    expect(LIB_PARTS).toEqual([
+      'progress',
+      'portals',
+      'saved',
+      'bought',
+      'finished',
+      'history',
+    ]);
+    expect(GROUPED.has('finished')).toBe(true);
+    expect(readLibPart(new URLSearchParams('part=finished'))).toBe('finished');
+  });
+
   // Codex-4mxee.7.2: "Clear your history" sets the date on each of the org's rows.
   it('History: a finish before you cleared your history leaves it; one after shows again', () => {
     const cleared = '2026-12-12T00:00:00.000Z';
@@ -237,6 +264,8 @@ describe('libraryParts: what is yours here, part by part', () => {
       links,
     });
     expect(after.history.map((e) => e.id)).toEqual(['since']);
+    // Finished is drawn from History, so it clears with it (as H's does).
+    expect(after.finished.map((e) => e.id)).toEqual(['since']);
   });
 
   it('a purchase paused by a payment dispute says so in its line, and still opens', () => {
@@ -267,6 +296,8 @@ describe('libraryParts: what is yours here, part by part', () => {
     });
   });
 
+  // H's everyOf: what you hold, Finished in it and History (what you
+  // opened) left out; here the same pieces either way.
   it('everything is each thing once, what you finished with it; the filters come with six or more', () => {
     expect(everyOf(parts).map((e) => e.key)).toEqual([
       'piece:b',
@@ -285,9 +316,13 @@ describe('libraryParts: what is yours here, part by part', () => {
       )
     ).toHaveLength(1);
     expect(libHas(parts)).toBe(true);
-    expect(libHas({ ...parts, saved: [], bought: [], history: [] })).toBe(
-      false
-    );
+    expect(
+      libHas({ ...parts, saved: [], bought: [], finished: [], history: [] })
+    ).toBe(false);
+    // History alone is not held: Everything counts Finished, never History twice.
+    expect(
+      everyOf({ ...parts, finished: [] }).some((e) => e.key === 'piece:done')
+    ).toBe(false);
   });
 });
 
@@ -315,7 +350,8 @@ describe('the URL: the part you are on, and the filters', () => {
 
   it('reads a part and the filters, anything else as none', () => {
     expect(readLibPart(url('?part=saved').searchParams)).toBe('saved');
-    expect(readLibPart(url('?part=finished').searchParams)).toBeNull();
+    expect(readLibPart(url('?part=finished').searchParams)).toBe('finished');
+    expect(readLibPart(url('?part=watched').searchParams)).toBeNull();
     expect(
       readLibFilters(url('?kind=audio&topic=ritual&ord=az').searchParams)
     ).toEqual({ kind: 'audio', topic: 'ritual', ord: 'az' });
@@ -412,15 +448,17 @@ describe('words', () => {
     portals: [],
     saved: [],
     bought: [],
+    finished: [],
     history: [],
   };
 
-  it('the head says what each part holds, History as finished', () => {
+  it('the head says what each part holds, Finished as finished', () => {
     expect(
       headLine({
         ...none,
         progress: [entry('a'), entry('b')],
         portals: [entry('p')],
+        finished: [entry('h')],
         history: [entry('h')],
       })
     ).toBe('2 in progress, 1 portal, 1 finished.');
@@ -439,12 +477,21 @@ describe('words', () => {
       'progress',
       'portals',
       'bought',
+      'finished',
       'history',
     ] as const);
     expect(notYetOf({ ...none, progress: [entry('a')] }, known)).toEqual([
       'portals',
       'bought',
+      'finished',
     ]);
+  });
+
+  it('Finished has its own words: its name, none yet, and how a thing gets there', () => {
+    expect(partLine(none, 'finished')).toBe('Nothing finished yet.');
+    expect(
+      partLine({ ...none, finished: [entry('a'), entry('b')] }, 'finished')
+    ).toBe('2 things.');
   });
 
   it('what the filters leave, in words', () => {

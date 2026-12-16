@@ -42,6 +42,7 @@
   import { player } from '$lib/components/player/global-player.svelte';
   import {
     barShowsKinds,
+    barToolsHold,
     currentKind,
     FRAME_KINDS,
     type FrameKind,
@@ -60,6 +61,15 @@
 
   const { onSearchClick, search = true }: Props = $props();
 
+  /** The place you are on, in view in a bar whose places scroll (`current`
+      changes: the attachment runs again). */
+  const inView = (current: string | null) => (nav: HTMLElement) => {
+    void current;
+    nav
+      .querySelector<HTMLElement>('[aria-current]')
+      ?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  };
+
   claimBarBanner();
   /* NOW PLAYING (Codex-4mxee.8.2; prototype H, kit/side.js `nowHtml`): the
      small player, docked at the foot, joins the bar after the page's tools,
@@ -70,6 +80,8 @@
   const kinds = $derived(barShowsKinds(page.url.pathname));
   const tools = $derived(barTools());
   const searchLabel = $derived(tools?.searchLabel ?? m.frame_search_everything());
+  /** The page's tools when they hold something: H draws no empty group. */
+  const held = $derived(tools && barToolsHold(tools) ? tools : null);
   const instant = () =>
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -97,7 +109,7 @@
   data-ready={ready ? '' : undefined}
   data-pane={tools?.pane || (docked && player.upNext) ? '' : undefined}
 >
-  {#if kinds || banner || tools || docked}
+  {#if kinds || banner || held || docked}
     <div
       class="action-bar__in frame-glass"
       role="group"
@@ -117,9 +129,9 @@
         </nav>
       {/if}
       <!-- An each of one, never {#if tools}: see DockBannerHost. -->
-      {#each tools ? [tools] : [] as own (own.label)}
+      {#each held ? [held] : [] as own (own.label)}
         {#if own.jumps.length > 0}
-        <nav class="action-bar__kinds" aria-label={own.label}>
+        <nav class="action-bar__kinds" aria-label={own.label} {@attach inView(own.current)}>
           {#each own.jumps as jump (jump.target)}
             {#if jump.href && jump.disabled && own.current !== jump.target}
               <span class="action-bar__kind" aria-disabled="true">
@@ -184,7 +196,7 @@
           </a>
         {/each}
       {/each}
-      {#if (kinds || tools) && (banner || docked)}
+      {#if (kinds || held) && (banner || docked)}
         <span class="action-bar__sep" aria-hidden="true"></span>
       {/if}
       {#if docked}
@@ -263,6 +275,23 @@
   .action-bar__kinds {
     display: flex;
     gap: var(--space-1);
+    /* More places than the pill has room for (Your library's seven parts at
+       1440, its Filters panel beside the page) scroll inside it, the last
+       cut at the edge to say there is more, never out past the pill; the
+       place you are on is brought into view (`inView`). Its focus ring is
+       drawn inside, so nothing is clipped. */
+    min-inline-size: 0;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    scrollbar-width: none;
+  }
+
+  .action-bar__kinds::-webkit-scrollbar {
+    display: none;
+  }
+
+  .action-bar__kinds > * {
+    flex-shrink: 0;
   }
 
   .action-bar__kind {

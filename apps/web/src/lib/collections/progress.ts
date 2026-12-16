@@ -24,7 +24,9 @@ import { markPracticeCompleted } from '$lib/remote/journeys.remote';
 import {
   dismissFromContinue,
   getPlaybackProgress,
+  restoreToContinue,
   savePlaybackProgress,
+  unfinishPlayback,
 } from '$lib/remote/library.remote';
 import {
   markDismissed,
@@ -288,54 +290,97 @@ function errorText(error: unknown): string {
 }
 
 /**
+ * Undo a Continue action (Codex-4mxee.10.6; prototype H's Undo, kit/app.js
+ * `data-ct-undo`): both stores are put back now, exactly as they were, then
+ * the server is asked. Answers whether the server took it back; when it
+ * refuses, the action stands here again, as it still does there.
+ */
+export type ContinueUndo = () => Promise<boolean>;
+
+/**
+ * The card's row as the server served it (For you's Continue): what an undo
+ * of "Mark as finished" puts back there, its position and its place.
+ */
+export interface ContinueWas {
+  positionSeconds: number;
+  durationSeconds: number;
+  /** The row's own time: it orders Continue, so it is the card's place. */
+  updatedAt: string;
+}
+
+/**
  * Remove a piece from Continue (Codex-4mxee.3.3, D1 decision 3: with the
  * account, so on every device). Optimistic: this store and the library's row
  * are stamped now, so both rails drop it at once (`withoutDismissed`,
  * `isInProgress`); then the server write. If the server refuses, both are
- * put back and this answers false (For you's Continue menu, Codex-4mxee.5.2):
- * the piece returns here rather than staying gone on this device alone.
+ * put back and this answers null (For you's Continue menu, Codex-4mxee.5.2):
+ * the piece returns here rather than staying gone on this device alone. Once
+ * the server holds it, this answers its undo (Codex-4mxee.10.6).
  *
  * Any play this device has not sent yet goes first: the server's next save
  * clears a removal, so a pending heartbeat landing after it would undo it.
  * A row is inserted when this device holds none (the piece was played
  * elsewhere), already synced: there is no play to send, only the mark.
  */
-export async function removeFromContinue(contentId: string): Promise<boolean> {
-  if (!progressCollection) return false;
+export async function removeFromContinue(
+  contentId: string
+): Promise<ContinueUndo | null> {
+  if (!progressCollection) return null;
   const now = new Date().toISOString();
 
-  const undoRow = writeRowUndoably(
-    contentId,
-    (draft) => {
-      draft.dismissedAt = now;
-    },
-    {
+  /** Stamp both stores; answers how to put them back. */
+  const apply = () => {
+    const undoRow = writeRowUndoably(
       contentId,
-      positionSeconds: 0,
-      durationSeconds: 0,
-      completed: false,
-      percentComplete: 0,
-      updatedAt: now,
-      syncedAt: now,
-      dismissedAt: now,
-    }
-  );
-  // The library's own row too: its Continue reads that store, not this one.
-  const undoLibrary = markDismissed(contentId, now);
+      (draft) => {
+        draft.dismissedAt = now;
+      },
+      {
+        contentId,
+        positionSeconds: 0,
+        durationSeconds: 0,
+        completed: false,
+        percentComplete: 0,
+        updatedAt: now,
+        syncedAt: now,
+        dismissedAt: now,
+      }
+    );
+    // The library's own row too: its Continue reads that store, not this one.
+    const undoLibrary = markDismissed(contentId, now);
+    return () => {
+      undoRow();
+      undoLibrary();
+    };
+  };
+  let putBack = apply();
 
   try {
     await syncProgressToServer();
     await dismissFromContinue(contentId);
-    return true;
   } catch (error) {
-    undoRow();
-    undoLibrary();
+    putBack();
     logger.error('Failed to remove from Continue', {
       contentId,
       error: errorText(error),
     });
-    return false;
+    return null;
   }
+
+  return async () => {
+    putBack();
+    try {
+      await restoreToContinue(contentId);
+      return true;
+    } catch (error) {
+      putBack = apply();
+      logger.error('Failed to undo a removal from Continue', {
+        contentId,
+        error: errorText(error),
+      });
+      return false;
+    }
+  };
 }
 
 /**
@@ -344,16 +389,19 @@ export async function removeFromContinue(contentId: string): Promise<boolean> {
  * `removeFromContinue` is: this store and the library's row are written now,
  * then the end is saved with the server (which marks it completed at 95%,
  * `VIDEO_PROGRESS.COMPLETION_THRESHOLD`). If the server refuses, both are put
- * back and this answers false.
+ * back and this answers null. Once the server holds it, this answers its undo
+ * (Codex-4mxee.10.6), which puts the server's row back as `was` says.
  *
  * @param durationSeconds - The piece's length; an article's is its reading
  *   time, as the reader saves it. Never under one second, so the end is 100%.
+ * @param was - The card's row as the server served it.
  */
 export async function markFinished(
   contentId: string,
-  durationSeconds: number
-): Promise<boolean> {
-  if (!progressCollection) return false;
+  durationSeconds: number,
+  was: ContinueWas
+): Promise<ContinueUndo | null> {
+  if (!progressCollection) return null;
   const now = new Date().toISOString();
   const end = Math.max(1, Math.round(durationSeconds));
   const finished = (draft: PlaybackProgress) => {
@@ -366,16 +414,24 @@ export async function markFinished(
     draft.syncedAt = now;
   };
 
-  const undoRow = writeRowUndoably(contentId, finished, {
-    contentId,
-    positionSeconds: end,
-    durationSeconds: end,
-    completed: true,
-    percentComplete: 100,
-    updatedAt: now,
-    syncedAt: now,
-  });
-  const undoLibrary = markFinishedInLibrary(contentId, now, end);
+  /** Write both stores as finished; answers how to put them back. */
+  const apply = () => {
+    const undoRow = writeRowUndoably(contentId, finished, {
+      contentId,
+      positionSeconds: end,
+      durationSeconds: end,
+      completed: true,
+      percentComplete: 100,
+      updatedAt: now,
+      syncedAt: now,
+    });
+    const undoLibrary = markFinishedInLibrary(contentId, now, end);
+    return () => {
+      undoRow();
+      undoLibrary();
+    };
+  };
+  let putBack = apply();
 
   try {
     await savePlaybackProgress({
@@ -383,16 +439,34 @@ export async function markFinished(
       positionSeconds: end,
       durationSeconds: end,
     });
-    return true;
   } catch (error) {
-    undoRow();
-    undoLibrary();
+    putBack();
     logger.error('Failed to mark as finished', {
       contentId,
       error: errorText(error),
     });
-    return false;
+    return null;
   }
+
+  return async () => {
+    putBack();
+    try {
+      await unfinishPlayback({
+        contentId,
+        positionSeconds: Math.max(0, Math.round(was.positionSeconds)),
+        durationSeconds: Math.max(1, Math.round(was.durationSeconds || end)),
+        updatedAt: was.updatedAt,
+      });
+      return true;
+    } catch (error) {
+      putBack = apply();
+      logger.error('Failed to undo a finish', {
+        contentId,
+        error: errorText(error),
+      });
+      return false;
+    }
+  };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

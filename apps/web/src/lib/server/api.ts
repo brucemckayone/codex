@@ -1579,6 +1579,35 @@ export function createServerApi(
         ),
 
       /**
+       * Undo a removal from Continue (Codex-4mxee.10.6): back on every
+       * device, in its own place. 404 when they have no progress on it.
+       */
+      restoreToContinue: (contentId: string) =>
+        request<null>(
+          'access',
+          `/api/access/content/${contentId}/progress/restore`,
+          { method: 'POST' }
+        ),
+
+      /**
+       * Undo "Mark as finished" (Codex-4mxee.10.6): the row back as the card
+       * showed it. 409 when nothing finished is there to undo.
+       */
+      unfinishPlayback: (
+        contentId: string,
+        data: {
+          positionSeconds: number;
+          durationSeconds: number;
+          updatedAt: string;
+        }
+      ) =>
+        request<null>(
+          'access',
+          `/api/access/content/${contentId}/progress/unfinish`,
+          { method: 'POST', body: JSON.stringify(data) }
+        ),
+
+      /**
        * Get user library (purchased + free content)
        *
        * Query parameters (standard pagination):

@@ -63,6 +63,13 @@
      * player across every page, so it hosts this one with `mini={false}`.
      */
     mini?: boolean;
+    /**
+     * Its own immersive button (default). The org's one player hosts it with
+     * `false`: the piece's stage offers H's labelled Immersive instead
+     * (Codex-4mxee.10.6; `PlayerStage`), which opens this same view through
+     * `openImmersive`.
+     */
+    immersiveButton?: boolean;
   }
 
   const {
@@ -75,6 +82,7 @@
     shaderPreset = null,
     expiresAt = null,
     mini = true,
+    immersiveButton = true,
   }: Props = $props();
 
   let audioEl: HTMLAudioElement | undefined = $state();
@@ -242,6 +250,37 @@
   $effect(() => {
     immersiveOffered = canShowImmersive();
   });
+  /**
+   * Open the immersive view, from a press: its own button, or the piece's
+   * stage (Codex-4mxee.10.6, through the org's one player). False where it
+   * cannot open, or with no element to play.
+   */
+  export function openImmersive(opener: HTMLElement | null): boolean {
+    if (!immersiveOffered || !audioEl || errorMessage) return false;
+    immersiveOpener = opener;
+    showImmersive = true;
+    // Fullscreen API requires fresh transient activation — must be
+    // requested synchronously from a user gesture, not from the
+    // overlay's onMount (which runs after several awaits). The
+    // page goes full screen a moment later: a player already gone
+    // by then (its showModal() threw, Escape came first, or this
+    // whole player left the page, as a Back does) takes it back
+    // out, or the page stays full screen with no player.
+    // Where the page has no unprefixed Fullscreen API (iPhone
+    // Safari; Safari 15.4–16.3 on macOS and iPadOS, which has
+    // showModal but only webkitRequestFullscreen) the player
+    // opens in the window, and nothing here may throw.
+    document.documentElement.requestFullscreen?.().then(
+      () => {
+        if ((!showImmersive || destroyed) && document.fullscreenElement) {
+          document.exitFullscreen().catch(() => {});
+        }
+      },
+      () => {}
+    );
+    return true;
+  }
+
   // Audio analysis for waveform reactivity
   let analyserHandle: AudioAnalyserHandle | null = null;
   let audioAnalysis: AudioAnalysis | null = $state(null);
@@ -1119,33 +1158,11 @@
 
           <!-- Immersive mode — wherever it can open; a piece with no shader
                of its own paints its org's brand shader, else flow. -->
-          {#if immersiveOffered}
+          {#if immersiveOffered && immersiveButton}
             <button
               type="button"
               class="audio-player__btn audio-player__btn--immersive"
-              onclick={(e) => {
-                immersiveOpener = e.currentTarget;
-                showImmersive = true;
-                // Fullscreen API requires fresh transient activation — must be
-                // requested synchronously from a user gesture, not from the
-                // overlay's onMount (which runs after several awaits). The
-                // page goes full screen a moment later: a player already gone
-                // by then (its showModal() threw, Escape came first, or this
-                // whole player left the page, as a Back does) takes it back
-                // out, or the page stays full screen with no player.
-                // Where the page has no unprefixed Fullscreen API (iPhone
-                // Safari; Safari 15.4–16.3 on macOS and iPadOS, which has
-                // showModal but only webkitRequestFullscreen) the player
-                // opens in the window, and nothing here may throw.
-                document.documentElement.requestFullscreen?.().then(
-                  () => {
-                    if ((!showImmersive || destroyed) && document.fullscreenElement) {
-                      document.exitFullscreen().catch(() => {});
-                    }
-                  },
-                  () => {}
-                );
-              }}
+              onclick={(e) => openImmersive(e.currentTarget)}
               aria-label="Enter immersive mode"
               title="Immersive shader mode"
             >

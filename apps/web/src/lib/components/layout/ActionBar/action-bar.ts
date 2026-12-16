@@ -11,6 +11,7 @@
  * (`$lib/server/kind-view`).
  */
 import { KIND_ROUTES, type KindRoute } from '$lib/kinds/view';
+import * as m from '$paraglide/messages';
 
 /** Watch, Listen, Read: Explore's `type` values, in the bar's order. */
 export const FRAME_KINDS = ['video', 'audio', 'written'] as const;
@@ -57,4 +58,33 @@ export function currentKind(
 /** The kind's own view. */
 export function kindHref(kind: FrameKind): string {
   return KIND_PATH[kind];
+}
+
+/**
+ * The bar's search named for its place (Codex-4mxee.10.6; prototype H,
+ * kit/side.js `SCOPE`): a kind's view searches its own kind.
+ */
+export const KIND_SEARCH: Record<FrameKind, () => string> = {
+  video: m.frame_search_videos,
+  audio: m.frame_search_recordings,
+  written: m.frame_search_articles,
+};
+
+/**
+ * Whether a page's tools hold anything for the bar's group to show (H hides
+ * the group when they do not, kit/side.js `toolsHtml`): a page that only
+ * names its search draws no empty group.
+ */
+export function barToolsHold(tools: {
+  jumps: readonly unknown[];
+  actions?: readonly unknown[];
+  go?: unknown;
+  more?: unknown;
+}): boolean {
+  return (
+    tools.jumps.length > 0 ||
+    (tools.actions?.length ?? 0) > 0 ||
+    !!tools.go ||
+    !!tools.more
+  );
 }

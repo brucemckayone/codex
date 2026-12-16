@@ -8,8 +8,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   barShowsKinds,
+  barToolsHold,
   currentKind,
   FRAME_KINDS,
+  KIND_SEARCH,
   kindHref,
 } from './action-bar';
 
@@ -49,5 +51,39 @@ describe('the action bar’s kinds', () => {
     expect(kindHref('video')).toBe('/watch');
     expect(kindHref('audio')).toBe('/listen');
     expect(kindHref('written')).toBe('/read');
+  });
+});
+
+// Codex-4mxee.10.6 (prototype H, kit/side.js `SCOPE`): the bar's search
+// button is named for its place.
+describe('the bar’s search, named for its place', () => {
+  it('a kind’s view searches its own kind', () => {
+    expect(FRAME_KINDS.map((kind) => KIND_SEARCH[kind]())).toEqual([
+      'Search videos',
+      'Search recordings',
+      'Search articles',
+    ]);
+  });
+});
+
+// H hides the bar's group when it holds nothing (kit/side.js `toolsHtml`,
+// `${inner ? '' : ' hidden'}`): a page that only names its search draws none.
+describe('the bar’s own tools', () => {
+  const none = { jumps: [], actions: [], go: null, more: null };
+  it('hold something only with a jump, an action, a link or More', () => {
+    expect(barToolsHold(none)).toBe(false);
+    expect(barToolsHold({ ...none, actions: undefined })).toBe(false);
+    expect(
+      barToolsHold({
+        ...none,
+        go: { label: 'Next: The long exhale', href: '/x' },
+      })
+    ).toBe(true);
+    expect(
+      barToolsHold({ ...none, jumps: [{ target: 'a', label: 'A' }] })
+    ).toBe(true);
+    expect(
+      barToolsHold({ ...none, more: { label: 'New since', href: '/new' } })
+    ).toBe(true);
   });
 });

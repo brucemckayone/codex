@@ -116,6 +116,15 @@
      */
     overlay?: Snippet;
     /**
+     * The whole card plays it here, small, rather than opening its page
+     * (For you's Continue, Codex-4mxee.10.6; prototype H, kit/app.js
+     * `ct-item`: "a tap on a Continue card RESUMES"). Only where it would
+     * play here at all (an open film or recording, the org hosting the
+     * player); an article, or one it cannot play, still opens its page. The
+     * page stays one tap away in the card's own menu (Details).
+     */
+    bodyPlays?: boolean;
+    /**
      * What it takes, in words, when the caller has decided it (For you,
      * Codex-4mxee.5.4): "Members", a price, "Bought". Given, it stands in for
      * the price badge, on every variant, under the title; `null` is open to
@@ -257,6 +266,7 @@
     creator,
     actions,
     overlay,
+    bodyPlays = false,
     takes,
     buy = false,
     accessLine = null,
@@ -383,6 +393,25 @@
           },
         }
       : undefined
+  );
+
+  /**
+   * The card as StyledCard draws it: with `bodyPlays`, its one action (the
+   * title, stretched over the card) is a button that plays it here, named
+   * as H's play is ("Continue <title>"). A button, not a link that does not
+   * go where it says.
+   */
+  const styledShown = $derived(
+    styledCard && bodyPlays && styledPlay
+      ? {
+          ...styledCard,
+          action: {
+            onclick: (event: MouseEvent) =>
+              styledPlay.onclick(event.currentTarget as HTMLElement),
+            ariaLabel: m.card_play_here({ title }),
+          },
+        }
+      : styledCard
   );
 
   const titleId = $derived(`cc-title-${id}`);
@@ -651,9 +680,9 @@
   });
 </script>
 
-{#if styledCard}
+{#if styledShown}
 <StyledCard
-  card={styledCard}
+  card={styledShown}
   style={cardStyle.style}
   vars={cardStyle.vars}
   {actions}

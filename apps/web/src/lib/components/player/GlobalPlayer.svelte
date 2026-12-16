@@ -63,6 +63,8 @@
   type AudioModule = typeof import('$lib/components/AudioPlayer').AudioPlayer;
   let Video = $state.raw<VideoModule | null>(null);
   let Audio = $state.raw<AudioModule | null>(null);
+  /** The recording's player, for its immersive view (Codex-4mxee.10.6). */
+  let audioPlayer = $state<{ openImmersive: (opener: HTMLElement | null) => boolean }>();
 
   /** The players are heavy; loaded once, before the first press needs one. */
   function loadPlayers(): void {
@@ -179,6 +181,7 @@
   onMount(() => {
     const detach = player.attach({
       media: () => box?.querySelector<HTMLMediaElement>('video, audio') ?? null,
+      immersive: (opener) => audioPlayer?.openImmersive(opener) ?? false,
       home: () => {
         if (home) moveInto(home);
       },
@@ -404,6 +407,7 @@
           />
         {:else if cur.kind === 'audio' && Audio}
           <Audio
+            bind:this={audioPlayer}
             src={cur.stream.src}
             contentId={cur.piece.id}
             initialProgress={cur.stream.initialProgress}
@@ -413,6 +417,7 @@
             shaderPreset={cur.stream.shaderPreset}
             expiresAt={cur.stream.expiresAt}
             mini={false}
+            immersiveButton={false}
           />
         {/if}
       {/each}

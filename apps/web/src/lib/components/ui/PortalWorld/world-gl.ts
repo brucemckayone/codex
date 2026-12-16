@@ -29,6 +29,7 @@
  *    it comes back.
  */
 
+import { LIVE_GAP_MS, MAX_PIXELS } from '../ShaderHero/gl-budget';
 import {
   borrowContext,
   isLending,
@@ -48,10 +49,8 @@ import {
   type WorldUniform,
 } from './worlds.glsl';
 
-/** Soft light needs few pixels: no view, and no frame, draws more than this. */
-export const MAX_PIXELS = 400_000;
-/** A live view's frames: 30 a second at most. */
-export const LIVE_GAP_MS = 1000 / 30;
+// The budget, shared with the immersive view (ShaderHero/gl-budget.ts).
+export { LIVE_GAP_MS, MAX_PIXELS };
 /** Of a view's CSS size: soft light reads the same at half the points. */
 export const DEFAULT_SCALE = 0.5;
 /** How often a live view looks again whether something covers it. */

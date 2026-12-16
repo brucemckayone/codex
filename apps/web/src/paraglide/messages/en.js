@@ -4811,6 +4811,14 @@ export const card_cta_view_portal = () => `Look inside`
 
 
 /**
+ * @param {{ title: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const card_play_here = (params) => `Continue ${params.title}`
+
+
+/**
  * 
  * @returns {string}
  */
@@ -20727,7 +20735,7 @@ export const sidebar_register = () => `Register`
  * @returns {string}
  */
 /* @__NO_SIDE_EFFECTS__ */
-export const sidebar_theme_light = () => `Light mode`
+export const sidebar_theme_light = () => `Light theme`
 
 
 /**
@@ -20735,7 +20743,7 @@ export const sidebar_theme_light = () => `Light mode`
  * @returns {string}
  */
 /* @__NO_SIDE_EFFECTS__ */
-export const sidebar_theme_dark = () => `Dark mode`
+export const sidebar_theme_dark = () => `Dark theme`
 
 
 /**
@@ -20744,6 +20752,46 @@ export const sidebar_theme_dark = () => `Dark mode`
  */
 /* @__NO_SIDE_EFFECTS__ */
 export const frame_search_everything = () => `Search everything`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const frame_search_videos = () => `Search videos`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const frame_search_recordings = () => `Search recordings`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const frame_search_articles = () => `Search articles`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const frame_search_portals = () => `Search portals`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const frame_badge_saved = () => `Something saved`
 
 
 /**
@@ -21103,6 +21151,14 @@ export const yl_part_bought = () => `Bought`
  * @returns {string}
  */
 /* @__NO_SIDE_EFFECTS__ */
+export const yl_part_finished = () => `Finished`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
 export const yl_part_history = () => `History`
 
 
@@ -21263,6 +21319,14 @@ export const yl_none_bought = () => `Nothing bought yet.`
  * @returns {string}
  */
 /* @__NO_SIDE_EFFECTS__ */
+export const yl_none_finished = () => `Nothing finished yet.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
 export const yl_none_history = () => `Nothing finished yet.`
 
 
@@ -21296,6 +21360,14 @@ export const yl_empty_saved = () => `Tap Save on anything to keep it here for la
  */
 /* @__NO_SIDE_EFFECTS__ */
 export const yl_empty_bought = () => `What you buy is yours to keep, and lives here.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const yl_empty_finished = () => `What you play to the end shows here, to come back to.`
 
 
 /**
@@ -21432,6 +21504,14 @@ export const yl_order_saved = () => `Last saved`
  */
 /* @__NO_SIDE_EFFECTS__ */
 export const yl_order_bought = () => `Last bought`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const yl_order_finished = () => `Last finished`
 
 
 /**
@@ -40287,6 +40367,46 @@ export const for_you_finish_failed = () => `Couldn’t mark it as finished. Try 
  * @returns {string}
  */
 /* @__NO_SIDE_EFFECTS__ */
+export const for_you_undo = () => `Undo`
+
+
+/**
+ * @param {{ title: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_removed_undo = (params) => `Removed ${params.title} from Continue. It is still in Your library.`
+
+
+/**
+ * @param {{ title: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_finished_undo = (params) => `Marked ${params.title} as finished.`
+
+
+/**
+ * @param {{ title: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_undo_remove_failed = (params) => `Couldn’t undo. ${params.title} is still out of Continue.`
+
+
+/**
+ * @param {{ title: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_undo_finish_failed = (params) => `Couldn’t undo. ${params.title} is still marked as finished.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
 export const for_you_start_title = () => `Start here`
 
 
@@ -40448,6 +40568,62 @@ export const for_you_path_done_line = () => `You can walk any practice again.`
  */
 /* @__NO_SIDE_EFFECTS__ */
 export const for_you_path_stages = () => `Its stages`
+
+
+/**
+ * @param {{ numeral: NonNullable<unknown>, name: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_path_stage_open = (params) => `Stage ${params.numeral}, ${params.name}`
+
+
+/**
+ * @param {{ total: NonNullable<unknown>, done: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_path_stage_many = (params) => `${params.total} practices, ${params.done} done`
+
+
+/**
+ * @param {{ total: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_path_stage_list = (params) => `${params.total} practices`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_path_row_again = () => `Again`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_path_row_start = () => `Start`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_path_row_read = () => `Read`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_path_row_open = () => `Open`
 
 
 /**
@@ -40871,6 +41047,30 @@ export const for_you_pick_single = () => `A single purchase`
  * @returns {string}
  */
 /* @__NO_SIDE_EFFECTS__ */
+export const for_you_pick_watch = () => `Watch now`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_pick_listen = () => `Listen now`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_pick_read = () => `Read now`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
 export const for_you_pick_guided = () => `A guided path`
 
 
@@ -40943,7 +41143,7 @@ export const for_you_library_browse = () => `Browse`
  * @returns {string}
  */
 /* @__NO_SIDE_EFFECTS__ */
-export const for_you_start_portals_title = () => `Portals to start`
+export const for_you_start_portals_title = () => `Portals`
 
 
 /**

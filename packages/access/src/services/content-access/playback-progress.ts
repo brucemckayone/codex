@@ -8,12 +8,17 @@ import { VIDEO_PROGRESS } from '@codex/constants';
 import type { DatabaseClient } from '@codex/database';
 import { content, videoPlayback } from '@codex/database/schema';
 import type { ObservabilityClient } from '@codex/observability';
-import { ForbiddenError, NotFoundError } from '@codex/service-errors';
+import {
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+} from '@codex/service-errors';
 import type {
   GetPlaybackProgressInput,
   SavePlaybackProgressInput,
+  UnfinishPlaybackInput,
 } from '@codex/validation';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, gte, isNull, sql } from 'drizzle-orm';
 import type { AccessRevocation } from '../access-revocation';
 import { touchPortalActivity } from '../portal-activity';
 
@@ -195,6 +200,84 @@ export async function dismissFromContinue(
 
   if (rows.length === 0) {
     throw new NotFoundError('No progress on this content', { contentId });
+  }
+}
+
+/**
+ * Undo "Remove from Continue" (Codex-4mxee.10.6; prototype H's Undo): clear
+ * `dismissed_at` on THEIR progress row, scoped by their user id, so the piece
+ * is back in their Continue on every device. `updatedAt` is written back as
+ * itself, as the removal wrote it, so it comes back to its own place.
+ *
+ * @throws {NotFoundError} The person has no progress on this piece.
+ */
+export async function restoreToContinue(
+  deps: { db: DatabaseClient },
+  userId: string,
+  contentId: string
+): Promise<void> {
+  const rows = await deps.db
+    .update(videoPlayback)
+    .set({
+      dismissedAt: null,
+      updatedAt: sql`${videoPlayback.updatedAt}`,
+    })
+    .where(
+      and(
+        eq(videoPlayback.userId, userId),
+        eq(videoPlayback.contentId, contentId)
+      )
+    )
+    .returning();
+
+  if (rows.length === 0) {
+    throw new NotFoundError('No progress on this content', { contentId });
+  }
+}
+
+/**
+ * Undo "Mark as finished" (Codex-4mxee.10.6; prototype H's Undo): put THEIR
+ * progress row back as the card showed it before (its position, its length,
+ * not finished, and its own `updatedAt`), so the piece returns to its place in
+ * Continue at its place in the piece. `savePlaybackProgress` cannot: its
+ * position only moves on, its `completed` only sets, and it stamps now.
+ *
+ * Narrow on purpose: only a finished row moves, and only back in time (the
+ * time given is no later than the row's own), so it undoes a finish and can
+ * never make a row read as played later than it was. No access check, as
+ * `dismissFromContinue`: it only rewinds the person's own row.
+ *
+ * @throws {ConflictError} No finished row of theirs at or after that time:
+ *   nothing to undo (never played, not finished, or the time is later).
+ */
+export async function unfinishPlayback(
+  deps: { db: DatabaseClient },
+  userId: string,
+  input: UnfinishPlaybackInput
+): Promise<void> {
+  const before = new Date(input.updatedAt);
+  const rows = await deps.db
+    .update(videoPlayback)
+    .set({
+      positionSeconds: input.positionSeconds,
+      durationSeconds: input.durationSeconds,
+      completed: false,
+      updatedAt: before,
+    })
+    .where(
+      and(
+        eq(videoPlayback.userId, userId),
+        eq(videoPlayback.contentId, input.contentId),
+        eq(videoPlayback.completed, true),
+        gte(videoPlayback.updatedAt, before)
+      )
+    )
+    .returning();
+
+  if (rows.length === 0) {
+    throw new ConflictError('Nothing finished to undo', {
+      contentId: input.contentId,
+    });
   }
 }
 

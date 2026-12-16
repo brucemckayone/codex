@@ -20,7 +20,7 @@ import {
 } from '$lib/utils/content-access';
 import { formatPrice } from '$lib/utils/format';
 import * as m from '$paraglide/messages';
-import type { ForYouPick } from './org';
+import { type ForYouPick, pieceKind } from './org';
 import type { ForYouAccess, ForYouRead } from './types';
 
 /** What a card says it takes: nothing (open), or the words for it. */
@@ -226,6 +226,8 @@ export interface PickWords {
   cta: string | null;
   /** Still to buy: the line gets a lock, as H's does. */
   locked: boolean;
+  /** Open to this person (free, bought, or on their plan): it can play here. */
+  open: boolean;
 }
 
 /**
@@ -253,9 +255,39 @@ export function pickWords(
           : m.for_you_pick_single(),
       cta: m.card_cta_buy_for({ price: formatPrice(takes.cents) }),
       locked: true,
+      open: false,
     };
   }
-  return { line: pickTakes(pick, read, yours), cta: null, locked: false };
+  return {
+    line: pickTakes(pick, read, yours),
+    cta: null,
+    locked: false,
+    open: takes.kind === 'open' || takes.kind === 'bought',
+  };
+}
+
+/** What a pick's verb does: plays it here, goes to buy it, or opens its page. */
+export type PickVerb = 'play' | 'buy' | 'page';
+
+/**
+ * Picked's verb is its own button (Codex-4mxee.10.6; prototype H,
+ * kit/feature.js `action`): a film or recording open to you plays where you
+ * are ("Watch now", "Listen now"), where the page hosts the player; a piece
+ * still to buy goes to buy ("Buy for £6"). Anything else (an article, a
+ * portal, one that takes something, the access unread) is the card's own
+ * page, as the rest of the card is.
+ */
+export function pickVerb(
+  pick: ForYouPick,
+  words: PickWords | null,
+  playsHere: boolean
+): PickVerb {
+  if (!words || pick.kind !== 'piece') return 'page';
+  if (words.locked) return 'buy';
+  const kind = pieceKind(pick.piece);
+  return words.open && playsHere && (kind === 'video' || kind === 'audio')
+    ? 'play'
+    : 'page';
 }
 
 /** A pick's words: a portal's or a piece's; nothing with the access unread. */

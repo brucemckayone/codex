@@ -40,6 +40,7 @@ import {
   orgFilmVariantParamsSchema,
   savePlaybackProgressSchema,
   streamingUrlQuerySchema,
+  unfinishPlaybackSchema,
   withdrawnContentQuerySchema,
 } from '@codex/validation';
 import { PaginatedResult, procedure } from '@codex/worker-utils';
@@ -953,6 +954,79 @@ app.post(
         ctx.user.id,
         ctx.input.params.id
       );
+      invalidateUserLibrary({
+        kv: ctx.env.CACHE_KV,
+        waitUntil: ctx.executionCtx.waitUntil.bind(ctx.executionCtx),
+        userId: ctx.user.id,
+        logger: ctx.obs,
+      });
+      return null;
+    },
+  })
+);
+
+/**
+ * POST /api/access/content/:id/progress/restore
+ *
+ * Undo "Remove from Continue" (Codex-4mxee.10.6; prototype H's Undo): the
+ * piece is back in the signed-in person's Continue on every device, in its
+ * own place (its last play's time is kept). Only their own row: the service
+ * scopes by `ctx.user.id`. 404 when they have no progress on it. Bumps their
+ * library version, as the removal does.
+ */
+app.post(
+  '/content/:id/progress/restore',
+  procedure({
+    policy: {
+      auth: 'required',
+      rateLimit: 'api',
+    },
+    input: {
+      params: createIdParamsSchema(),
+    },
+    successStatus: 204,
+    handler: async (ctx): Promise<null> => {
+      await ctx.services.access.restoreToContinue(
+        ctx.user.id,
+        ctx.input.params.id
+      );
+      invalidateUserLibrary({
+        kv: ctx.env.CACHE_KV,
+        waitUntil: ctx.executionCtx.waitUntil.bind(ctx.executionCtx),
+        userId: ctx.user.id,
+        logger: ctx.obs,
+      });
+      return null;
+    },
+  })
+);
+
+/**
+ * POST /api/access/content/:id/progress/unfinish
+ *
+ * Undo "Mark as finished" (Codex-4mxee.10.6): the signed-in person's row back
+ * as the card showed it, its position, unfinished, at its own time, so the
+ * piece returns to its place in Continue. Only their own, finished row, and
+ * only back in time; 409 when there is nothing finished to undo. Bumps their
+ * library version.
+ */
+app.post(
+  '/content/:id/progress/unfinish',
+  procedure({
+    policy: {
+      auth: 'required',
+      rateLimit: 'api',
+    },
+    input: {
+      params: createIdParamsSchema(),
+      body: unfinishPlaybackSchema.omit({ contentId: true }),
+    },
+    successStatus: 204,
+    handler: async (ctx): Promise<null> => {
+      await ctx.services.access.unfinishPlayback(ctx.user.id, {
+        contentId: ctx.input.params.id,
+        ...ctx.input.body,
+      });
       invalidateUserLibrary({
         kv: ctx.env.CACHE_KV,
         waitUntil: ctx.executionCtx.waitUntil.bind(ctx.executionCtx),

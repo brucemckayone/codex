@@ -13,6 +13,22 @@ import type {
 /** A practice's mark in its stage: walked, the next one, or still to come. */
 export type PathDot = 'done' | 'next' | 'later';
 
+/**
+ * One practice in its stage, as a pressed stage lists it (H kit/portal.js
+ * `row`): where it falls on the whole path, its state and its length.
+ */
+export interface PortalPathPractice {
+  /** Its place on the whole path, from 0 (H's `x.n`). */
+  n: number;
+  contentId: string;
+  slug: string | null;
+  title: string;
+  contentType: PracticeContentType;
+  /** A film or recording by its media, an article by its reading time. */
+  seconds: number | null;
+  state: PathDot;
+}
+
 export interface PortalPathStage {
   id: string;
   /** H's numeral: I, II, III. */
@@ -23,7 +39,10 @@ export interface PortalPathStage {
   total: number;
   /** Walked, holds the next practice, or still to come. */
   state: 'done' | 'now' | 'later';
+  /** Its practices' states, one dot each. */
   dots: PathDot[];
+  /** Its practices, in order: what a pressed stage opens. */
+  practices: PortalPathPractice[];
 }
 
 export interface PortalPathNext {
@@ -69,6 +88,15 @@ export function romanOf(n: number): string {
   return out;
 }
 
+type DashboardPractice =
+  CourseDashboardData['stages'][number]['practices'][number];
+
+/** A practice's length in seconds: its media's, else its reading time. */
+function lengthOf(practice: DashboardPractice): number | null {
+  const length = practice.durationSeconds ?? practice.readingSeconds ?? null;
+  return length && length > 0 ? length : null;
+}
+
 export function portalPathOf(dashboard: CourseDashboardData): PortalPath {
   const walked = new Set(dashboard.completions.map((c) => c.contentId));
   const stages = [...dashboard.stages].sort(
@@ -88,17 +116,15 @@ export function portalPathOf(dashboard: CourseDashboardData): PortalPath {
     );
     let stageDone = 0;
     let holdsNext = false;
-    const dots = practices.map((practice): PathDot => {
-      total += 1;
+    const stateOf = (practice: DashboardPractice): PathDot => {
       if (walked.has(practice.contentId)) {
         stageDone += 1;
         done += 1;
         return 'done';
       }
       // A film or recording by its media, an article by its reading time.
-      const length =
-        practice.durationSeconds ?? practice.readingSeconds ?? null;
-      if (length && length > 0) {
+      const length = lengthOf(practice);
+      if (length) {
         secondsLeft += length;
       } else {
         lengthKnown = false;
@@ -117,7 +143,18 @@ export function portalPathOf(dashboard: CourseDashboardData): PortalPath {
         stageGloss: stage.gloss,
       };
       return 'next';
-    });
+    };
+    const listed = practices.map(
+      (practice): PortalPathPractice => ({
+        n: total++,
+        contentId: practice.contentId,
+        slug: practice.slug,
+        title: practice.title,
+        contentType: practice.contentType,
+        seconds: lengthOf(practice),
+        state: stateOf(practice),
+      })
+    );
     return {
       id: stage.id,
       numeral,
@@ -131,7 +168,8 @@ export function portalPathOf(dashboard: CourseDashboardData): PortalPath {
           : holdsNext
             ? 'now'
             : 'later',
-      dots,
+      dots: listed.map((practice) => practice.state),
+      practices: listed,
     };
   });
 

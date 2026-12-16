@@ -15,6 +15,12 @@ import {
 } from '$tests/utils/component-test-utils.svelte';
 
 vi.mock('$app/environment', () => ({ browser: true, dev: true }));
+// Still to buy, a pick's verb is its checkout (Codex-4mxee.10.6).
+vi.mock('$lib/remote/checkout.remote', () => ({
+  createCheckout: {
+    for: () => ({ method: 'POST', action: '?/checkout', pending: 0 }),
+  },
+}));
 vi.mock('$app/state', () => ({
   page: {
     get url() {
@@ -98,7 +104,8 @@ describe('Picked', () => {
       'New · Video · 10:00',
     ]);
     // A portal pick goes to its sales page, a piece to its own page.
-    const hrefs = [...document.querySelectorAll('a.fy-pick')].map((a) =>
+    // The card's link is the whole card, under its words (Codex-4mxee.10.6).
+    const hrefs = [...document.querySelectorAll('a.fy-pick__hit')].map((a) =>
       a.getAttribute('href')
     );
     expect(hrefs[0]).toContain('the-path');
@@ -143,8 +150,13 @@ describe('Picked', () => {
         orgSlug: 'studio-alpha',
         words: Promise.resolve((pick: ForYouPick) =>
           pick.kind === 'portal'
-            ? { line: 'Members', cta: null, locked: false }
-            : { line: 'A single purchase', cta: 'Buy for £12.00', locked: true }
+            ? { line: 'Members', cta: null, locked: false, open: true }
+            : {
+                line: 'A single purchase',
+                cta: 'Buy for £12.00',
+                locked: true,
+                open: false,
+              }
         ),
       },
     });
@@ -197,7 +209,7 @@ describe('Picked', () => {
     flushSync();
     expect(document.querySelector('.carousel')).toBeNull();
     expect(
-      document.querySelector('a.fy-pick')?.getAttribute('data-layout')
+      document.querySelector('.fy-pick')?.getAttribute('data-layout')
     ).toBe('row');
   });
 

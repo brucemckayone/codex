@@ -28,6 +28,7 @@ vi.mock('$app/state', () => ({
   },
 }));
 
+import { barToolsHold } from '$lib/components/layout/ActionBar/action-bar';
 import { barTools } from '$lib/components/layout/ActionBar/bar-tools.svelte';
 import PortalsPage from './PortalsPage.svelte';
 
@@ -187,12 +188,18 @@ describe('the Portals page', () => {
     expect(document.querySelector('.portals__grid')).toBeNull();
   });
 
-  test('no next practice, nothing on the bar', async () => {
+  // Codex-4mxee.10.6: search is named for the place (H kit/side.js
+  // `SCOPE`); with no next practice the bar's group holds nothing, so it is
+  // not drawn (`barToolsHold`).
+  test('no next practice, nothing on the bar; its search says Search portals', async () => {
     component = mount(PortalsPage, {
       target: document.body,
       props: { data: data() },
     });
     await settled();
-    expect(barTools()).toBeNull();
+    const tools = barTools();
+    expect(tools?.searchLabel).toBe('Search portals');
+    expect(tools?.go ?? null).toBeNull();
+    expect(tools && barToolsHold(tools)).toBe(false);
   });
 });

@@ -146,6 +146,25 @@ describe('a press', () => {
   });
 });
 
+// Codex-4mxee.10.6 (prototype H, kit/piece.js `data-pc="immersive"`): the
+// stage's Immersive opens the recording's view through the player's host.
+describe('immersive', () => {
+  test('a recording opens it through the host; a video never asks', () => {
+    const immersive = vi.fn(() => true);
+    detach();
+    detach = player.attach({ media: () => media, home, immersive });
+    const opener = document.createElement('button');
+
+    player.start(piece('a'), { stream: stream('a') });
+    expect(player.immersive(opener)).toBe(false);
+    expect(immersive).not.toHaveBeenCalled();
+
+    player.start(piece('r', { kind: 'audio' }), { stream: stream('r') });
+    expect(player.immersive(opener)).toBe(true);
+    expect(immersive).toHaveBeenCalledWith(opener);
+  });
+});
+
 describe('Up next, speed, skip and sleep', () => {
   test('at the end it plays on with the next, and that one leaves the queue', () => {
     player.start(piece('a'), {

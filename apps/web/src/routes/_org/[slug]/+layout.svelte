@@ -729,6 +729,7 @@
         onSearchClick={() => setShown('search', true)}
         onMoreClick={() => setShown('you', true)}
         {inside}
+        orgId={data.org.id}
       />
     {/if}
     <MobileBottomSheet

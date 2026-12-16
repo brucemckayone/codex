@@ -252,17 +252,17 @@ describe('pickKicker: what a pick is, in words', () => {
 });
 
 // Prototype H's Picked (kit/rows.js `pickCard`): each card ends on its verb.
-describe('pickCta: what a pick lets you do, in one word', () => {
-  it('Watch, Listen and Read by kind; Look inside for a portal', () => {
+describe('pickCta: what a pick lets you do, in H’s words', () => {
+  it('Watch now, Listen now and Read now by kind; Look inside for a portal', () => {
     const of = (contentType: 'video' | 'audio' | 'written') =>
       pickCta({
         kind: 'piece',
         topUp: false,
         piece: piece(contentType, { contentType }),
       });
-    expect(of('video')).toBe('Watch');
-    expect(of('audio')).toBe('Listen');
-    expect(of('written')).toBe('Read');
+    expect(of('video')).toBe('Watch now');
+    expect(of('audio')).toBe('Listen now');
+    expect(of('written')).toBe('Read now');
     expect(pickCta({ kind: 'portal', portal: portal('p', true) })).toBe(
       'Look inside'
     );
