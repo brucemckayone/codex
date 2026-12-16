@@ -87,13 +87,21 @@ export const BRAND_COLORS = {
 } as const;
 
 /**
+ * Change-password: the one canonical surface a person is signed in for. The
+ * auth limiter counts it on the session presented, not an email (it carries
+ * none).
+ */
+export const BETTERAUTH_CHANGE_PASSWORD_PATH = '/api/auth/change-password';
+
+/**
  * Canonical BetterAuth POST endpoints that MUST be rate-limited to
- * prevent brute-force / credential-stuffing on the four user-facing
+ * prevent brute-force / credential-stuffing on the five user-facing
  * authentication surfaces.
  *
  * Source of truth — these are the actual BetterAuth routes the
- * SvelteKit app POSTs to (see `apps/web/src/routes/(auth)/**` and
- * `apps/web/src/lib/remote/auth.remote.ts`) and the routes documented
+ * SvelteKit app POSTs to (see `apps/web/src/routes/(auth)/**`,
+ * `apps/web/src/lib/remote/auth.remote.ts` and, for change-password,
+ * `apps/web/src/lib/remote/you-profile.remote.ts`) and the routes documented
  * in `workers/auth/CLAUDE.md`.
  *
  * Rule (R9, hard): the auth worker's rate-limit middleware MUST match
@@ -113,6 +121,11 @@ export const BETTERAUTH_RATE_LIMITED_PATHS = [
   // BetterAuth core exposes `/request-password-reset` (NOT `/forget-password`).
   '/api/auth/request-password-reset',
   '/api/auth/reset-password',
+  // A signed-in surface, but its current-password check is a guessing surface
+  // for anyone holding a session (Codex-4mxee.10.7). BetterAuth's own
+  // change-password limit only runs when its limiter is enabled; this one
+  // always does, counted on the session the caller presents.
+  BETTERAUTH_CHANGE_PASSWORD_PATH,
 ] as const;
 
 export type BetterAuthRateLimitedPath =

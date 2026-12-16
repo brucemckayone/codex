@@ -1,9 +1,10 @@
 /**
  * Auth Rate Limiter Middleware
  *
- * Applies rate limiting specifically to the four user-facing
+ * Applies rate limiting specifically to the five user-facing
  * authentication surfaces (sign-up, sign-in, request-password-reset,
- * reset-password) to prevent brute-force / credential-stuffing.
+ * reset-password, change-password) to prevent brute-force /
+ * credential-stuffing.
  *
  * The path Set is sourced from `@codex/constants`
  * (BETTERAUTH_RATE_LIMITED_PATHS_SET) so it never drifts from
@@ -11,10 +12,15 @@
  * for the bug that motivated this single-source-of-truth pattern.
  */
 
-import { BETTERAUTH_RATE_LIMITED_PATHS_SET } from '@codex/constants';
+import {
+  BETTERAUTH_CHANGE_PASSWORD_PATH,
+  BETTERAUTH_RATE_LIMITED_PATHS_SET,
+} from '@codex/constants';
 import {
   combineSubjects,
   credentialSubject,
+  presentedSessionSubject,
+  type RateLimitSubjectResolver,
   rateLimit,
   trustedIpSubject,
 } from '@codex/security';
@@ -22,10 +28,28 @@ import type { Context, Next } from 'hono';
 import type { AuthEnv } from '../types';
 
 /**
+ * Who a canonical surface's attempts are counted against.
+ *
+ * The four signed-out surfaces count the submitted credential (the email
+ * under attack), with the client address beside it where it can be believed.
+ * Change-password carries no email: it is counted on the session the caller
+ * PRESENTS (the SvelteKit remote forwards it on every call), so one session
+ * guessing at its current password gets one budget. Counted on the address
+ * alone it would name nothing over the worker hop and fail open, loudly, on
+ * every password change.
+ */
+export function authLimitSubject(path: string): RateLimitSubjectResolver {
+  return path === BETTERAUTH_CHANGE_PASSWORD_PATH
+    ? combineSubjects(presentedSessionSubject(), trustedIpSubject())
+    : combineSubjects(credentialSubject(), trustedIpSubject());
+}
+
+/**
  * Rate limiter middleware for auth endpoints.
  *
- * Applies the `auth` preset (5 req / 15 min) to the four canonical
+ * Applies the `auth` preset (5 req / 15 min) to the five canonical
  * BetterAuth user-facing POST endpoints, counted on the SUBMITTED CREDENTIAL
+ * (or, for change-password, the presented session: `authLimitSubject`)
  * with the client address as a second signal only where that address can be
  * believed. It used to key on `cf-connecting-ip`, which on this platform is
  * the CALLING worker's Cloudflare egress address whenever the SvelteKit login
@@ -44,7 +68,7 @@ export function createAuthRateLimiter() {
     c: Context<AuthEnv>,
     next: Next
   ): Promise<Response | undefined> => {
-    // Only the four canonical BetterAuth POST surfaces are gated.
+    // Only the five canonical BetterAuth POST surfaces are gated.
     // Anything else (GET /api/auth/get-session, POST /api/auth/sign-out,
     // verify-email, internal SDK polls) passes straight through.
     if (
@@ -77,12 +101,12 @@ export function createAuthRateLimiter() {
     // budget: a user who fumbles a sign-in five times must still be able to
     // ask for a password reset, which is exactly the recovery they need at that
     // moment. Safe as a key component because the Set check above closes it to
-    // the four constants — nothing caller-supplied reaches the key space.
+    // the five constants — nothing caller-supplied reaches the key space.
     const limiter = rateLimit({
       preset: 'auth',
       namespace: RATE_LIMIT_DO,
       keyPrefix: `rl:auth:${c.req.path}:`,
-      subject: combineSubjects(credentialSubject(), trustedIpSubject()),
+      subject: authLimitSubject(c.req.path),
     });
     const result = await limiter(c, next);
     // limiter returns a Response on 429, or undefined when it called
