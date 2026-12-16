@@ -10,7 +10,10 @@
     and a bar. It opens the portal.
   - Its stages in a row: numeral and name, gloss, a dot per practice (walked,
     next, still to come) and "N of M"; the stage that holds the next practice
-    is ringed.
+    is ringed. Each is a button (H kit/portal.js `pathCard`, app.js's
+    `data-pt-stage`; Codex-4mxee.10.6): pressed, its practices open under the
+    card, each with its verb (`PortalStageRows`); pressed again, or another
+    stage pressed, it closes.
   - The next practice: its still, "Next · Stage II, Listening", its name, kind
     and length, the stage's gloss, and Start practice (Start reading for an
     article), straight into it inside the portal.
@@ -31,10 +34,12 @@
 -->
 <script lang="ts">
   import { PathWorld, resolveWorld } from '$lib/components/ui/PortalWorld';
+  import type { PortalPathPractice } from '$lib/for-you/portal-path';
   import type { ForYouPortal } from '$lib/for-you/types';
   import { formatDurationHuman } from '$lib/utils/format';
   import { getThumbnailUrl } from '$lib/utils/image';
   import * as m from '$paraglide/messages';
+  import PortalStageRows from './PortalStageRows.svelte';
 
   interface Props {
     card: ForYouPortal;
@@ -73,11 +78,22 @@
       : ''
   );
 
-  const nextHref = $derived(
-    next
-      ? `/journeys/${card.courseSlug || card.courseId}/practice/${next.slug ?? next.contentId}`
-      : href
+  /** A practice opens inside its portal. */
+  const practiceHref = (practice: Pick<PortalPathPractice, 'slug' | 'contentId'>) =>
+    `/journeys/${card.courseSlug || card.courseId}/practice/${practice.slug ?? practice.contentId}`;
+
+  const nextHref = $derived(next ? practiceHref(next) : href);
+
+  /** The stage pressed open, if any: one at a time, as H. */
+  let openId = $state<string | null>(null);
+  const openStage = $derived(
+    openId ? (path?.stages.find((stage) => stage.id === openId) ?? null) : null
   );
+  const openBoxId = $derived(`pp-open-${card.courseId}`);
+
+  function toggle(stageId: string) {
+    openId = openId === stageId ? null : stageId;
+  }
 
   const world = $derived(resolveWorld(card.world));
   const coverUrl = $derived(card.coverImageUrl ? getThumbnailUrl(card.coverImageUrl, 'md') : null);
@@ -145,23 +161,32 @@
         {#if path.stages.length > 0}
           <ol class="pp__stages" aria-label={m.for_you_path_stages()}>
             {#each path.stages as stage (stage.id)}
-              <li class="pp__stage" data-s={stage.state}>
-                <span class="pp__num">{stage.numeral}</span>
-                <span class="pp__name">{stage.name}</span>
-                {#if stage.gloss}
-                  <span class="pp__gloss">{stage.gloss}</span>
-                {/if}
-                <span class="pp__dots" aria-hidden="true">
-                  {#each stage.dots as dot, index (index)}
-                    <i data-s={dot}></i>
-                  {/each}
-                </span>
-                <span class="pp__count">
-                  {m.for_you_path_stage_count({
-                    done: String(stage.done),
-                    total: String(stage.total),
-                  })}
-                </span>
+              <li>
+                <button
+                  type="button"
+                  class="pp__stage"
+                  data-s={stage.state}
+                  aria-expanded={openId === stage.id}
+                  aria-controls={openBoxId}
+                  onclick={() => toggle(stage.id)}
+                >
+                  <span class="pp__num">{stage.numeral}</span>
+                  <span class="pp__name">{stage.name}</span>
+                  {#if stage.gloss}
+                    <span class="pp__gloss">{stage.gloss}</span>
+                  {/if}
+                  <span class="pp__dots" aria-hidden="true">
+                    {#each stage.dots as dot, index (index)}
+                      <i data-s={dot}></i>
+                    {/each}
+                  </span>
+                  <span class="pp__count">
+                    {m.for_you_path_stage_count({
+                      done: String(stage.done),
+                      total: String(stage.total),
+                    })}
+                  </span>
+                </button>
               </li>
             {/each}
           </ol>
@@ -201,6 +226,13 @@
             </div>
           </div>
         {/if}
+
+        <!-- Keyed each-of-one, never an {#if} child (async mode). -->
+        <div class="pp__open" id={openBoxId} hidden={!openStage}>
+          {#each openStage ? [openStage] : [] as stage (stage.id)}
+            <PortalStageRows {stage} hrefOf={practiceHref} />
+          {/each}
+        </div>
       </div>
     {/if}
   </article>
@@ -318,8 +350,11 @@
     scrollbar-width: none;
   }
 
-  .pp__stage {
+  .pp__stages > li {
     flex: 1 0 calc(var(--space-32) + var(--space-4));
+  }
+
+  .pp__stage {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     align-content: start;
@@ -327,7 +362,23 @@
     padding: var(--space-3);
     border-radius: var(--radius-md);
     border: var(--border-width) var(--border-style) var(--color-border);
+    inline-size: 100%;
+    block-size: 100%;
+    background: none;
     color: var(--color-text);
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+
+  .pp__stage:hover,
+  .pp__stage[aria-expanded='true'] {
+    background: var(--color-surface-secondary);
+  }
+
+  .pp__stage:focus-visible {
+    outline: var(--border-width-thick) solid var(--color-focus);
+    outline-offset: var(--space-0-5);
   }
 
   .pp__stage[data-s='now'] {
@@ -395,6 +446,14 @@
     font-size: var(--text-xs);
     color: var(--color-text-secondary);
     font-variant-numeric: tabular-nums;
+  }
+
+  .pp__open {
+    display: grid;
+  }
+
+  .pp__open[hidden] {
+    display: none;
   }
 
   .pp__next {

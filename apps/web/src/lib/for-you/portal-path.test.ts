@@ -155,6 +155,44 @@ describe('portalPathOf', () => {
     expect(portalPathOf(unwritten).minutesLeft).toBeNull();
   });
 
+  // A stage pressed opens its practices (H kit/portal.js `stageRows`, `row`;
+  // Codex-4mxee.10.6): each in order, with its place on the whole path, its
+  // state, and its length (a film by its media, an article by reading time).
+  test('each stage holds its practices in order, with state, place and length', () => {
+    const path = portalPathOf(
+      dashboard(['a'], { contentType: 'video', durationSeconds: 840 })
+    );
+    expect(
+      path.stages.map((s) =>
+        s.practices.map((p) => [p.n, p.contentId, p.state, p.contentType])
+      )
+    ).toEqual([
+      [
+        [0, 'a', 'done', 'written'],
+        [1, 'b', 'next', 'audio'],
+      ],
+      [[2, 'c', 'later', 'video']],
+    ]);
+    expect(path.stages[1].practices[0]).toMatchObject({
+      slug: 'c-slug',
+      title: 'Practice c',
+      seconds: 840,
+    });
+    // The dots are the practices' states, so they can never disagree.
+    for (const stage of path.stages) {
+      expect(stage.dots).toEqual(stage.practices.map((p) => p.state));
+    }
+  });
+
+  test('a practice with no media length takes its reading time, else none', () => {
+    const read = portalPathOf(
+      dashboard([], { durationSeconds: null, readingSeconds: 300 })
+    );
+    expect(read.stages[1].practices[0].seconds).toBe(300);
+    const none = portalPathOf(dashboard([], { durationSeconds: null }));
+    expect(none.stages[1].practices[0].seconds).toBeNull();
+  });
+
   test('walked to its end, there is no next practice', () => {
     const path = portalPathOf(dashboard(['a', 'b', 'c']));
     expect(path.next).toBeNull();

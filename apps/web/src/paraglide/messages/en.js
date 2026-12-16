@@ -40451,6 +40451,62 @@ export const for_you_path_stages = () => `Its stages`
 
 
 /**
+ * @param {{ numeral: NonNullable<unknown>, name: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_path_stage_open = (params) => `Stage ${params.numeral}, ${params.name}`
+
+
+/**
+ * @param {{ total: NonNullable<unknown>, done: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_path_stage_many = (params) => `${params.total} practices, ${params.done} done`
+
+
+/**
+ * @param {{ total: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_path_stage_list = (params) => `${params.total} practices`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_path_row_again = () => `Again`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_path_row_start = () => `Start`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_path_row_read = () => `Read`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_path_row_open = () => `Open`
+
+
+/**
  * @param {{ when: NonNullable<unknown> }} params
  * @returns {string}
  */
