@@ -5364,6 +5364,7 @@
   "kind_capped": "The newest {count} are here.",
   "kind_failed": "Couldn’t load these. Reload the page to try again.",
   "kind_failed_retry": "Try again",
+  "offline_could_not_reach": "Couldn't reach the server. Check your connection, then try again.",
   "kind_empty_video": "Nothing to watch here yet.",
   "kind_empty_audio": "Nothing to listen to here yet.",
   "kind_empty_written": "Nothing to read here yet.",
