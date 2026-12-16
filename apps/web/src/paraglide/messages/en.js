@@ -40995,6 +40995,1678 @@ export const you_sign_out = () => `Sign out`
 
 
 /**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const frame_badge_payment = () => `a payment needs you`
+
+
+/**
+ * @param {{ count: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const frame_badge_payments = (params) => `${params.count} payments need you`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const frame_you_payment = () => `You, a payment needs you`
+
+
+/**
+ * @param {{ tier: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const for_you_member_due_kicker = (params) => `${params.tier} member · a payment is due`
+
+
+/**
+ * @param {{ date: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const you_member_until = (params) => `You are a member, until ${params.date}`
+
+
+/**
+ * @param {{ date: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const you_member_ends_line = (params) => `Everything is open to you until ${params.date}.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const you_member_due_line = () => `A payment did not go through. Everything stays open while we try again.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const you_your_membership = () => `Your membership`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const you_edit_profile = () => `Edit your profile`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const you_profile = () => `Your profile`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const you_pic_change = () => `Change picture`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const you_pic_remove = () => `Remove`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const you_pic_add = () => `Add a picture`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const you_pic_hint = () => `A square picture works best, up to 5 MB.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const you_pic_added = () => `Picture added. Save to keep it.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const you_pic_changed = () => `Picture changed. Save to keep it.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const you_pic_removed = () => `Picture removed. Your initial shows instead.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const you_name = () => `Your name`
+
+
+/**
+ * @param {{ org: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const you_name_line = (params) => `The name ${params.org} and its makers see. It is the same on every Revelations page you belong to.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const you_name_needed = () => `Your name cannot be empty.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const you_save = () => `Save`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const you_saving = () => `Saving`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const you_cancel = () => `Cancel`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const you_undo = () => `Undo`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const you_save_failed = () => `We could not save that. Your changes are still here: try again.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const you_saved = () => `Saved. Your name is changed everywhere you are signed in.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const you_account = () => `Your account`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const you_email = () => `Email`
+
+
+/**
+ * @param {{ email: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const you_email_line = (params) => `${params.email}. You sign in with it.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const you_password = () => `Password`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const you_password_line = () => `You sign in with your email and a password.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const you_change = () => `Change`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const you_close = () => `Close`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const you_pw_form = () => `Change your password`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const you_pw_now = () => `Your password now`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const you_pw_new = () => `A new password`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const you_pw_rule = () => `At least 8 characters.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const you_pw_others = () => `Sign me out on my other devices`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const you_pw_save = () => `Change password`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const you_pw_show = () => `Show the passwords`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const you_pw_hide = () => `Hide the passwords`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const you_pw_forgot = () => `Forgotten it?`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const you_pw_forgot_link = () => `Email me a link to set a new one`
+
+
+/**
+ * @param {{ email: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const you_pw_sent = (params) => `We have sent a link to ${params.email}. It works for an hour.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const you_pw_wrong = () => `That is not your password now.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const you_pw_short = () => `A new password needs at least 8 characters.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const you_pw_busy = () => `Too many tries. Wait a few minutes, then try again.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const you_pw_failed = () => `We could not change your password. Try again.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const you_pw_changed = () => `Password changed. You are still signed in here.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const you_revelations = () => `Your Revelations account`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const you_revelations_line = () => `Your public page, the emails you get, and closing your account.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const you_open = () => `Open`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_page_title = () => `Your membership`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_title_none = () => `Membership`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_back = () => `You`
+
+
+/**
+ * @param {{ tier: NonNullable<unknown>, price: NonNullable<unknown>, date: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_line_renews = (params) => `${params.tier}, ${params.price}. Renews on ${params.date}.`
+
+
+/**
+ * @param {{ tier: NonNullable<unknown>, date: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_line_ends = (params) => `${params.tier}, until ${params.date}.`
+
+
+/**
+ * @param {{ tier: NonNullable<unknown>, price: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_line_due = (params) => `${params.tier}, ${params.price}. A payment is due.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_line_pieces = () => `You are not a member. What you bought is listed below.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_line_none = () => `You are not a member yet.`
+
+
+/**
+ * @param {{ price: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_price_month = (params) => `${params.price} a month`
+
+
+/**
+ * @param {{ price: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_price_year = (params) => `${params.price} a year`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_your_plan = () => `Your plan`
+
+
+/**
+ * @param {{ date: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_status_renews = (params) => `Renews on ${params.date}.`
+
+
+/**
+ * @param {{ date: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_status_ends = (params) => `You cancelled. It ends on ${params.date}, and everything stays open until then.`
+
+
+/**
+ * @param {{ date: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_status_due = (params) => `A payment is due. We try your card again on ${params.date}.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_status_due_soon = () => `A payment is due. We try your card again soon.`
+
+
+/**
+ * @param {{ date: NonNullable<unknown>, price: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_status_to_monthly = (params) => `Moves to monthly on ${params.date}: ${params.price} a month. Nothing is credited for the rest of the year.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_opens = () => `It opens everything in the library, the members’ portals, and whatever is made next.`
+
+
+/**
+ * @param {{ year: NonNullable<unknown>, percent: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_foot_saving = (params) => `${params.year} a year saves ${params.percent}%.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_switch_yearly = () => `Switch to yearly`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_foot_waits = () => `Nothing changes until then.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_stay_yearly = () => `Stay yearly`
+
+
+/**
+ * @param {{ price: NonNullable<unknown>, date: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_foot_keep = (params) => `Keep it, and nothing changes: ${params.price} from ${params.date}. You are not charged until then.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_keep = () => `Keep my membership`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_manage = () => `Change or cancel`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_change_plan = () => `Change plan`
+
+
+/**
+ * @param {{ percent: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_change_month = (params) => `Monthly now. Yearly saves ${params.percent}%.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_change_month_plain = () => `Monthly now. Yearly is there too.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_change_year = () => `Yearly now. Monthly is there too.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_see_plans = () => `See the plans`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_close = () => `Close`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_cancel_row = () => `Cancel your membership`
+
+
+/**
+ * @param {{ date: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_cancel_row_line = (params) => `You keep everything until ${params.date}.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_cancel = () => `Cancel`
+
+
+/**
+ * @param {{ tier: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_opt_month = (params) => `${params.tier}, monthly`
+
+
+/**
+ * @param {{ tier: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_opt_year = (params) => `${params.tier}, yearly`
+
+
+/**
+ * @param {{ price: NonNullable<unknown>, percent: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_opt_year_saving = (params) => `${params.price} a year, saving ${params.percent}%`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_your_tag = () => `Your plan`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_keep_first = () => `Keep your membership first`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_choose = () => `Choose`
+
+
+/**
+ * @param {{ org: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_one_plan = (params) => `${params.org} has one plan. With more, each shows here with its own two prices.`
+
+
+/**
+ * @param {{ plan: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_move_label = (params) => `Move to ${params.plan}`
+
+
+/**
+ * @param {{ due: NonNullable<unknown>, year: NonNullable<unknown>, date: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_confirm_year = (params) => `Yearly starts today. You pay ${params.due} now: ${params.year}, less what is left of this month. It then renews each year on ${params.date}.`
+
+
+/**
+ * @param {{ plan: NonNullable<unknown>, due: NonNullable<unknown>, price: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_confirm_now = (params) => `${params.plan} starts today. You pay ${params.due} now, then ${params.price}.`
+
+
+/**
+ * @param {{ date: NonNullable<unknown>, price: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_confirm_wait_month = (params) => `Monthly starts when this year ends, on ${params.date}: then ${params.price} a month. Nothing is charged or credited today.`
+
+
+/**
+ * @param {{ plan: NonNullable<unknown>, date: NonNullable<unknown>, price: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_confirm_wait = (params) => `${params.plan} starts on ${params.date}: then ${params.price}. Nothing is charged today.`
+
+
+/**
+ * @param {{ due: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_pay_and_move = (params) => `Pay ${params.due} and move to yearly`
+
+
+/**
+ * @param {{ due: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_pay_and_change = (params) => `Pay ${params.due} and change`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_move_monthly = () => `Move to monthly`
+
+
+/**
+ * @param {{ plan: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_move_to = (params) => `Move to ${params.plan}`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_not_now = () => `Not now`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_paying = () => `Paying`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_moving = () => `Moving`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_working = () => `One moment`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_preview_failed = () => `We could not work out the price. Try again.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_price_moved = () => `The price moved since you looked. This is it now.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_declined = () => `Your bank turned that down. Nothing has changed: change your card, then try again.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_refused = () => `We could not do that. Nothing has changed.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_try_again = () => `Try again`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_cancel_lead = () => `If you cancel now:`
+
+
+/**
+ * @param {{ date: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_cancel_tick_open = (params) => `Everything stays open until ${params.date}. You are not charged again.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_cancel_tick_close = () => `After that, the members’ pieces and portals close.`
+
+
+/**
+ * @param {{ titles: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_cancel_tick_bought = (params) => `What you bought stays yours: ${params.titles}.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_cancel_tick_place = () => `Your place in everything you started is kept, if you come back.`
+
+
+/**
+ * @param {{ date: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_cancel_on = (params) => `Cancel on ${params.date}`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_cancelling = () => `Cancelling`
+
+
+/**
+ * @param {{ due: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_done_yearly = (params) => `Done. You are yearly now: ${params.due} paid today. The receipt is below.`
+
+
+/**
+ * @param {{ plan: NonNullable<unknown>, due: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_done_now = (params) => `Done. You are on ${params.plan} now: ${params.due} paid today.`
+
+
+/**
+ * @param {{ date: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_done_monthly = (params) => `Done. You move to monthly on ${params.date}. Nothing is charged today.`
+
+
+/**
+ * @param {{ plan: NonNullable<unknown>, date: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_done_wait = (params) => `Done. You move to ${params.plan} on ${params.date}. Nothing is charged today.`
+
+
+/**
+ * @param {{ plan: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_kept_plan = (params) => `Kept. You stay on ${params.plan}.`
+
+
+/**
+ * @param {{ date: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_cancelled = (params) => `Cancelled. Everything stays open until ${params.date}.`
+
+
+/**
+ * @param {{ date: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_kept = (params) => `Kept. Your membership renews on ${params.date}.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_plan_failed = () => `We could not load your plan.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_payment = () => `Payment`
+
+
+/**
+ * @param {{ brand: NonNullable<unknown>, last4: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_card = (params) => `${params.brand} ending ${params.last4}`
+
+
+/**
+ * @param {{ month: NonNullable<unknown>, year: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_card_expires = (params) => `Expires ${params.month}/${params.year}.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_card_declined = () => `Your bank turned down the last payment.`
+
+
+/**
+ * @param {{ plans: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_card_pays = (params) => `Pays for ${params.plans}.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_card_change = () => `Change`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_card_opening = () => `Opening`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_card_note = () => `Changing your card opens Stripe’s own secure page, then brings you back here.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_card_failed = () => `We could not show your card.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_card_none = () => `No card is kept`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_card_none_line = () => `You pay each time you buy something.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_card_open_failed = () => `We could not open Stripe’s page. Try again.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_change_card = () => `Change card`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_receipts = () => `Receipts`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_receipt = () => `Receipt`
+
+
+/**
+ * @param {{ what: NonNullable<unknown>, date: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_receipt_label = (params) => `Receipt for ${params.what}, ${params.date}`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_receipt_failed = () => `We could not open that receipt. Try again.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_rc_paid = () => `Paid`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_rc_open = () => `Did not go through`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_rc_refunded = () => `Refunded`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_rc_membership = () => `Membership`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_rc_course_plan = () => `Portal plan`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_rc_portal = () => `Portal`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_rc_piece = () => `Piece`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_rc_more = () => `Show more`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_rc_all = () => `Show all`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_rc_fewer = () => `Show fewer`
+
+
+/**
+ * @param {{ org: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_rc_empty = (params) => `No receipts yet. Whatever you pay for at ${params.org} is listed here, with a receipt for each.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_rc_failed = () => `We could not load your receipts.`
+
+
+/**
+ * @param {{ price: NonNullable<unknown>, date: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_banner_member = (params) => `Your payment of ${params.price} did not go through. Everything stays open while we try again on ${params.date}. If the card is not changed, the membership ends after the last try.`
+
+
+/**
+ * @param {{ price: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_banner_member_soon = (params) => `Your payment of ${params.price} did not go through. Everything stays open while we try again. If the card is not changed, the membership ends after the last try.`
+
+
+/**
+ * @param {{ price: NonNullable<unknown>, plan: NonNullable<unknown>, date: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_banner_plan = (params) => `Your payment of ${params.price} for ${params.plan} did not go through. It stays open while we try again on ${params.date}. If the card is not changed, that plan ends after the last try.`
+
+
+/**
+ * @param {{ price: NonNullable<unknown>, plan: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_banner_plan_soon = (params) => `Your payment of ${params.price} for ${params.plan} did not go through. It stays open while we try again. If the card is not changed, that plan ends after the last try.`
+
+
+/**
+ * @param {{ count: NonNullable<unknown>, list: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_banner_many = (params) => `${params.count} payments did not go through: ${params.list}. Everything stays open while we try your card again. If it is not changed, each plan ends after its last try.`
+
+
+/**
+ * @param {{ plan: NonNullable<unknown>, price: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_banner_item = (params) => `${params.plan}, ${params.price}`
+
+
+/**
+ * @param {{ price: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_offer_from = (params) => `From ${params.price} a month`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_offer_title = () => `Everything here, with one membership`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_offer_all = () => `Everything in the library`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_offer_portals = () => `The members’ portals`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_offer_next = () => `Whatever is made next`
+
+
+/**
+ * @param {{ percent: NonNullable<unknown>, year: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_offer_save = (params) => `Save ${params.percent}% with a year: ${params.year}. Cancel any time.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_offer_kept = () => `What you bought stays yours.`
+
+
+/**
+ * @param {{ month: NonNullable<unknown>, year: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_offer_prices = (params) => `${params.month} a month, or ${params.year} a year`
+
+
+/**
+ * @param {{ month: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_offer_prices_month = (params) => `${params.month} a month`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_become = () => `Become a member`
+
+
+/**
+ * @param {{ org: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_offer_none = (params) => `${params.org} has no membership on offer just now.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_pp_title = () => `Your portal plans`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_pp_lede_one_member = () => `A portal’s own plan, apart from your membership. It opens its portal only.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_pp_lede_many_member = () => `Each portal’s own plan, apart from your membership. Each opens its portal only.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_pp_lede_one = () => `A portal’s own plan, apart from a membership. It opens its portal only.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_pp_lede_many = () => `Each portal’s own plan, apart from a membership. Each opens its portal only.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_pp_over = () => `Portal plan`
+
+
+/**
+ * @param {{ date: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_pp_ends = (params) => `You cancelled. It stays open until ${params.date}.`
+
+
+/**
+ * @param {{ date: NonNullable<unknown>, price: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_pp_to_monthly = (params) => `Moves to monthly on ${params.date}: ${params.price} a month.`
+
+
+/**
+ * @param {{ stages: NonNullable<unknown>, practices: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_pp_opens = (params) => `Its ${params.stages} stages and ${params.practices} practices, and whatever is added to it.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_pp_opens_plain = () => `Its stages and practices, and whatever is added to it.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_pp_change = () => `Change`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_pp_cancel = () => `Cancel`
+
+
+/**
+ * @param {{ name: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_pp_keep = (params) => `Keep ${params.name}`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_pp_keep_it = () => `Keep it`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_pp_monthly = () => `Monthly`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_pp_yearly = () => `Yearly`
+
+
+/**
+ * @param {{ name: NonNullable<unknown>, interval: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_pp_move_label = (params) => `Move ${params.name} to ${params.interval}`
+
+
+/**
+ * @param {{ name: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_pp_cancel_lead = (params) => `If you cancel ${params.name} now:`
+
+
+/**
+ * @param {{ date: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_pp_tick_open = (params) => `It stays open until ${params.date}. You are not charged again.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_pp_tick_close = () => `After that its stages close. Where you got to is kept, if you come back.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_pp_tick_member = () => `Your membership is not changed.`
+
+
+/**
+ * @param {{ name: NonNullable<unknown>, due: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_pp_done_yearly = (params) => `Done. ${params.name} is yearly now: ${params.due} paid today. The receipt is listed.`
+
+
+/**
+ * @param {{ name: NonNullable<unknown>, date: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_pp_done_monthly = (params) => `Done. ${params.name} moves to monthly on ${params.date}. Nothing is charged today.`
+
+
+/**
+ * @param {{ name: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_pp_stayed = (params) => `Kept. ${params.name} stays yearly.`
+
+
+/**
+ * @param {{ name: NonNullable<unknown>, date: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_pp_cancelled = (params) => `Cancelled. ${params.name} stays open until ${params.date}.`
+
+
+/**
+ * @param {{ name: NonNullable<unknown>, date: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_pp_kept = (params) => `Kept. ${params.name} renews on ${params.date}.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_pp_not_sold = () => `This portal is not offered monthly and yearly just now.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_pp_due_first = () => `A payment is due. Change your card first, then change.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_pp_off_sale = () => `This portal is no longer offered, so it cannot be kept.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const membership_pp_failed = () => `We could not load your portal plans.`
+
+
+/**
+ * @param {{ plan: NonNullable<unknown>, date: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const pay_line_one = (params) => `Your last payment for ${params.plan} did not go through. Everything stays open while we try again on ${params.date}.`
+
+
+/**
+ * @param {{ plan: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const pay_line_one_soon = (params) => `Your last payment for ${params.plan} did not go through. Everything stays open while we try again.`
+
+
+/**
+ * @param {{ count: NonNullable<unknown>, plans: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const pay_line_many = (params) => `${params.count} payments did not go through, for ${params.plans}. Everything stays open while we try your card again.`
+
+
+/**
+ * @param {{ date: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const pay_line_piece = (params) => `This is open with your membership. Its last payment did not go through, and we try again on ${params.date}.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const pay_line_piece_soon = () => `This is open with your membership. Its last payment did not go through, and we try again soon.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const pay_line_card = () => `Change your card`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const pay_line_see = () => `See them`
+
+
+/**
+ * @param {{ a: NonNullable<unknown>, b: NonNullable<unknown> }} params
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const list_and = (params) => `${params.a} and ${params.b}`
+
+
+/**
  * @param {{ org: NonNullable<unknown> }} params
  * @returns {string}
  */

@@ -50,6 +50,9 @@ const BETTERAUTH_RATE_LIMITED_POST_PATHS = [
   // Verified against better-auth@1.4.11. See Codex-eb00a.3.
   '/api/auth/request-password-reset',
   '/api/auth/reset-password',
+  // The signed-in password change (apps/web/src/lib/remote/you-profile.remote.ts,
+  // Codex-4mxee.10.7): its current-password check is a guessing surface.
+  '/api/auth/change-password',
 ] as const;
 
 describe('iter-002 F1 — auth rate limiter covers live BetterAuth paths', () => {

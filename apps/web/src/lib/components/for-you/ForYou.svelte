@@ -53,6 +53,7 @@
   import ForYouPortals from './ForYouPortals.svelte';
   import ForYouStartPortals from './ForYouStartPortals.svelte';
   import ForYouTopics from './ForYouTopics.svelte';
+  import PayLine from '$lib/components/membership/PayLine.svelte';
   import ForYouWelcome from './ForYouWelcome.svelte';
 
   interface Props {
@@ -226,7 +227,20 @@
 
 <div class="for-you">
   <div class="for-you__half" data-half="yours" id={yoursId}>
-    <ForYouWelcome {firstName} orgName={org.name} standing={data.yours.standing} />
+    <!-- The welcome and its calm line are one part of the half, so the line
+         sits its own space under the welcome, not the half's gap (H). -->
+    <div>
+      <ForYouWelcome {firstName} orgName={org.name} standing={data.yours.standing} />
+      <!-- A payment that did not go through: the calm line under the welcome
+           (Codex-4mxee.10.7, home-you U2), in HealthBanner's place inside. -->
+      {#await data.yours.standing then read}
+        <PayLine
+          orgId={org.id}
+          where="foryou"
+          memberDue={read.ok && read.value.kind === 'member' && read.value.due ? { name: read.value.tierName } : null}
+        />
+      {/await}
+    </div>
 
     <!-- Your things on one quiet surface (prototype H, kit/fy.css halves):
          the page's surface with a breath of the org's own colour in it. -->

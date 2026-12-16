@@ -316,6 +316,34 @@ describe('course subscriptions on the account page (Codex-2hxff.52)', () => {
       });
     });
 
+    it('says whether the portal sells both billings, from its live plan only (Codex-4mxee.10.7)', async () => {
+      const me = await subscriber();
+      const target = await course();
+      await created(stripeSub(me, target));
+      // A deleted plan row beside the live one: the card is read once, from the live one.
+      await db.insert(schema.courseSubscriptionPlans).values({
+        courseId: target.course.id,
+        priceMonthly: 100,
+        priceAnnual: 1000,
+        stripeProductId: `prod_${randomUUID().slice(0, 8)}`,
+        stripePriceMonthlyId: `price_m_${randomUUID().slice(0, 8)}`,
+        stripePriceAnnualId: null,
+        isActive: false,
+        deletedAt: new Date(),
+      });
+
+      const before = await service.listForUser(me, { page: 1, limit: 20 });
+      expect(before.items).toHaveLength(1);
+      expect(before.items[0]).toMatchObject({ sellsBoth: true });
+
+      await db
+        .update(schema.courseSubscriptionPlans)
+        .set({ isActive: false })
+        .where(eq(schema.courseSubscriptionPlans.id, target.plan.id));
+      const after = await service.listForUser(me, { page: 1, limit: 20 });
+      expect(after.items[0]).toMatchObject({ sellsBoth: false });
+    });
+
     it('pages: limit 2, page 2 is the oldest one, the total counts all three', async () => {
       const me = await subscriber();
       const ids: string[] = [];

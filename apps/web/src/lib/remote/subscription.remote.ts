@@ -482,6 +482,29 @@ export const getOrgCoursePlanStatuses = query(
   }
 );
 
+/** Most portal plans Your membership lists at one org (a person holds a few). */
+const ORG_COURSE_PLANS_LIMIT = 50;
+
+/**
+ * The user's live course plans at the org, whole, for Your membership's
+ * portal plans: one read per page, never one per plan. A money read: never
+ * cached.
+ */
+export const listOrgCoursePlans = query(
+  z.string().uuid(),
+  async (organizationId) => {
+    const { platform, cookies } = getRequestEvent();
+    const api = createServerApi(platform, cookies);
+    const page = await api.subscription.listMyCourseSubscriptions(
+      new URLSearchParams({
+        organizationId,
+        limit: String(ORG_COURSE_PLANS_LIMIT),
+      })
+    );
+    return page.items;
+  }
+);
+
 const coursePlanParams = z.object({ courseSubscriptionId: z.string().uuid() });
 
 /**

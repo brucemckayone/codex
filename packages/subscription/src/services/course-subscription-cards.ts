@@ -8,17 +8,22 @@
  */
 
 import { BILLING_INTERVAL, SUBSCRIPTION_STATUS } from '@codex/constants';
-import { toIso } from '@codex/database';
+import { type DatabaseClient, toIso } from '@codex/database';
 import {
+  courseSubscriptionPlans,
   courseSubscriptions,
   courses,
   organizations,
 } from '@codex/database/schema';
 import { InternalServiceError, NotFoundError } from '@codex/service-errors';
 import type { WaitingPlanBilling } from '@codex/shared-types';
-import { type SQL, sql } from 'drizzle-orm';
+import { and, eq, isNull, type SQL, sql } from 'drizzle-orm';
 import type Stripe from 'stripe';
 import { readWaitingBilling } from './billing-change';
+import {
+  type CoursePlanSaleRow,
+  sellsBothBillings,
+} from './course-billing-rules';
 
 /** The course subscription statuses Account › Subscriptions lists. */
 export const LISTED_COURSE_SUBSCRIPTION_STATUSES = [
@@ -51,6 +56,12 @@ export interface UserCourseSubscription {
    * plan that only stopped taking new subscribers may be reactivated (Q6).
    */
   canReactivate: boolean;
+  /**
+   * The portal sells this plan both monthly and yearly now, so a change of
+   * billing is open to it (`sellsBothBillings`, the rule the change itself
+   * refuses by). Your membership offers Change only when this is true.
+   */
+  sellsBoth: boolean;
   course: {
     id: string;
     title: string;
@@ -112,11 +123,42 @@ export const USER_COURSE_SUBSCRIPTION_COLUMNS = {
   courseSlug: courses.slug,
   courseOffSaleAt: courses.offSaleAt,
   courseDeletedAt: courses.deletedAt,
+  // The course's live plan row (`livePlanOfCourse`): what `sellsBoth` reads.
+  planActive: courseSubscriptionPlans.isActive,
+  planDeletedAt: courseSubscriptionPlans.deletedAt,
+  priceMonthly: courseSubscriptionPlans.priceMonthly,
+  priceAnnual: courseSubscriptionPlans.priceAnnual,
+  monthlyPriceId: courseSubscriptionPlans.stripePriceMonthlyId,
+  annualPriceId: courseSubscriptionPlans.stripePriceAnnualId,
   orgId: organizations.id,
   orgName: organizations.name,
   orgSlug: organizations.slug,
   orgLogoUrl: organizations.logoUrl,
 };
+
+/**
+ * The course's one live plan row: `uq_course_sub_plans_course` holds only
+ * for an undeleted row, so a join on the course alone could also meet a
+ * deleted one and double the card.
+ */
+export const livePlanOfCourse = definedFilter(
+  and(
+    eq(courseSubscriptionPlans.courseId, courseSubscriptions.courseId),
+    isNull(courseSubscriptionPlans.deletedAt)
+  )
+);
+
+/** The cards' select: our row, its course, the course's live plan, and its organisation. */
+export function selectUserCourseSubscriptions(db: DatabaseClient, where: SQL) {
+  return db
+    .select(USER_COURSE_SUBSCRIPTION_COLUMNS)
+    .from(courseSubscriptions)
+    .innerJoin(courses, eq(courses.id, courseSubscriptions.courseId))
+    .leftJoin(courseSubscriptionPlans, livePlanOfCourse)
+    .leftJoin(organizations, eq(organizations.id, courses.organizationId))
+    .where(where)
+    .$dynamic();
+}
 
 /** No change of billing waits: what Cancel and a move into yearly write. */
 export const NO_WAITING_BILLING = {
@@ -124,26 +166,28 @@ export const NO_WAITING_BILLING = {
   pendingAmountCents: null,
 };
 
-export function toUserCourseSubscription(row: {
-  id: string;
-  status: string;
-  billingInterval: string;
-  amountCents: number | null;
-  currentPeriodEnd: Date;
-  cancelAtPeriodEnd: boolean;
-  disputedAt: Date | null;
-  pendingBillingInterval: string | null;
-  pendingAmountCents: number | null;
-  courseId: string;
-  courseTitle: string;
-  courseSlug: string;
-  courseOffSaleAt: Date | null;
-  courseDeletedAt: Date | null;
-  orgId: string | null;
-  orgName: string | null;
-  orgSlug: string | null;
-  orgLogoUrl: string | null;
-}): UserCourseSubscription {
+export function toUserCourseSubscription(
+  row: CoursePlanSaleRow & {
+    id: string;
+    status: string;
+    billingInterval: string;
+    amountCents: number | null;
+    currentPeriodEnd: Date;
+    cancelAtPeriodEnd: boolean;
+    disputedAt: Date | null;
+    pendingBillingInterval: string | null;
+    pendingAmountCents: number | null;
+    courseId: string;
+    courseTitle: string;
+    courseSlug: string;
+    courseOffSaleAt: Date | null;
+    courseDeletedAt: Date | null;
+    orgId: string | null;
+    orgName: string | null;
+    orgSlug: string | null;
+    orgLogoUrl: string | null;
+  }
+): UserCourseSubscription {
   const offSale = row.courseOffSaleAt !== null || row.courseDeletedAt !== null;
   return {
     id: row.id,
@@ -167,6 +211,7 @@ export function toUserCourseSubscription(row: {
           }
         : null,
     canReactivate: row.cancelAtPeriodEnd && !offSale,
+    sellsBoth: sellsBothBillings(row),
     course: {
       id: row.courseId,
       title: row.courseTitle,

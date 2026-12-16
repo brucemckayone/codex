@@ -370,7 +370,7 @@
 		<!-- The foot (prototype H, `.sd-foot`): You, then the theme as a
 		     button of its own beside it, behind a rule. -->
 		<div class="rail-foot">
-			<SidebarRailUserSection {user} expanded={showWords} inside />
+			<SidebarRailUserSection {user} expanded={showWords} inside {orgId} />
 			<div class="rail-foot__theme">
 				<ThemeToggle />
 			</div>

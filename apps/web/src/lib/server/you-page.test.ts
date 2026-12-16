@@ -88,6 +88,8 @@ describe('loadYouPage', () => {
         owned: 1,
         cheapestCents: 1200,
         member: true,
+        standing: 'renews',
+        endsOn: null,
         team: false,
         fromMonthlyCents: 1500,
       },

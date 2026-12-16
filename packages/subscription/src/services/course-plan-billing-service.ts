@@ -28,7 +28,6 @@ import {
   courseSubscriptionPlans,
   courseSubscriptions,
   courses,
-  organizations,
 } from '@codex/database/schema';
 import { stripeErrorCode } from '@codex/purchase';
 import {
@@ -59,6 +58,7 @@ import {
 } from './billing-change';
 import {
   type BillingPlan,
+  bothBillingsOnSale,
   type CourseBillingRefusal,
   decideCourseBillingChange,
   type Interval,
@@ -72,10 +72,12 @@ import {
 } from './course-billing-wait';
 import {
   courseSubscriptionNotFound,
+  definedFilter,
   LISTED_COURSE_SUBSCRIPTION_STATUSES,
+  livePlanOfCourse,
   NO_WAITING_BILLING,
+  selectUserCourseSubscriptions,
   toUserCourseSubscription,
-  USER_COURSE_SUBSCRIPTION_COLUMNS,
   type UserCourseSubscription,
 } from './course-subscription-cards';
 import {
@@ -560,10 +562,7 @@ export class CoursePlanBillingService extends BaseService {
       })
       .from(courseSubscriptions)
       .innerJoin(courses, eq(courses.id, courseSubscriptions.courseId))
-      .leftJoin(
-        courseSubscriptionPlans,
-        eq(courseSubscriptionPlans.courseId, courseSubscriptions.courseId)
-      )
+      .leftJoin(courseSubscriptionPlans, livePlanOfCourse)
       .where(
         and(
           eq(courseSubscriptions.id, courseSubscriptionId),
@@ -579,13 +578,6 @@ export class CoursePlanBillingService extends BaseService {
       )
       .limit(1);
     if (!row) throw courseSubscriptionNotFound(courseSubscriptionId);
-    const live =
-      row.planActive === true &&
-      row.planDeletedAt === null &&
-      row.priceMonthly !== null &&
-      row.priceAnnual !== null &&
-      row.monthlyPriceId !== null &&
-      row.annualPriceId !== null;
     return {
       id: row.id,
       stripeSubscriptionId: row.stripeSubscriptionId,
@@ -595,14 +587,8 @@ export class CoursePlanBillingService extends BaseService {
       currentPeriodStart: row.currentPeriodStart,
       courseOffSale:
         row.courseOffSaleAt !== null || row.courseDeletedAt !== null,
-      onSale: live
-        ? {
-            priceMonthly: row.priceMonthly ?? 0,
-            priceAnnual: row.priceAnnual ?? 0,
-            monthlyPriceId: row.monthlyPriceId ?? '',
-            annualPriceId: row.annualPriceId ?? '',
-          }
-        : null,
+      // The one rule the plans list's `sellsBoth` reads too.
+      onSale: bothBillingsOnSale(row),
     };
   }
 
@@ -611,18 +597,15 @@ export class CoursePlanBillingService extends BaseService {
     userId: string,
     courseSubscriptionId: string
   ): Promise<UserCourseSubscription> {
-    const [row] = await this.db
-      .select(USER_COURSE_SUBSCRIPTION_COLUMNS)
-      .from(courseSubscriptions)
-      .innerJoin(courses, eq(courses.id, courseSubscriptions.courseId))
-      .leftJoin(organizations, eq(organizations.id, courses.organizationId))
-      .where(
+    const [row] = await selectUserCourseSubscriptions(
+      this.db,
+      definedFilter(
         and(
           eq(courseSubscriptions.id, courseSubscriptionId),
           eq(courseSubscriptions.userId, userId)
         )
       )
-      .limit(1);
+    ).limit(1);
     if (!row) throw courseSubscriptionNotFound(courseSubscriptionId);
     return toUserCourseSubscription(row);
   }

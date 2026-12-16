@@ -691,12 +691,17 @@
   {#if inside}
     <!-- The phone's top bar (below lg): the org's name and You. -->
     {#if !covered}
-      <FrameTopBar org={previewOrg} user={data.user} />
+      <FrameTopBar org={previewOrg} user={data.user} orgId={data.org.id} />
     {/if}
   {/if}
 
   <main id="main-content" class="org-main" class:org-main--studio={isStudio} class:org-main--blendable={isLanding} class:org-main--landing={isLanding} class:org-main--cover={salesPage}>
-    <HealthBanner />
+    <!-- Inside the org a failed payment is the dot on You and the calm lines
+         (Codex-4mxee.10.7, home-you U2, owner): the banner stays for
+         everyone else here, and on the Revelations pages. -->
+    {#if !inside}
+      <HealthBanner />
+    {/if}
     {@render children()}
   </main>
 

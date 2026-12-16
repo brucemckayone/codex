@@ -38,7 +38,9 @@ vi.mock('$lib/server/api', () => ({
     },
   }),
 }));
-vi.mock('$lib/server/cache', () => ({ CACHE_HEADERS: { PRIVATE: {} } }));
+vi.mock('$lib/server/cache', () => ({
+  CACHE_HEADERS: { PRIVATE: {}, FRESH: {} },
+}));
 // Each place's own reads are not under test: only how it learns its org.
 vi.mock('$lib/server/for-you', () => ({ loadForYou: fake.place }));
 vi.mock('$lib/server/kind-view', () => ({
@@ -51,6 +53,9 @@ vi.mock('$lib/server/topic-page', () => ({ loadTopicPage: fake.place }));
 vi.mock('$lib/server/portals-page', () => ({ loadPortalsPage: fake.place }));
 vi.mock('$lib/server/new-since-page', () => ({ loadNewSincePage: fake.place }));
 vi.mock('$lib/server/you-page', () => ({ loadYouPage: fake.place }));
+vi.mock('$lib/server/membership-page', () => ({
+  loadMembershipPage: fake.place,
+}));
 vi.mock('$lib/server/org-app-icon', () => ({
   readOrgAppIcon: vi.fn(async () => null),
 }));
@@ -73,6 +78,7 @@ const PLACES: Array<[string, () => Promise<{ load: unknown }>]> = [
   ['Portals', () => import('../portals/+page.server')],
   ['Your library', () => import('../library/+page.server')],
   ['You', () => import('../you/+page.server')],
+  ['Your membership', () => import('../membership/+page.server')],
   ['New since', () => import('../new/+page.server')],
   ['Browse', () => import('../browse/+page.server')],
 ];

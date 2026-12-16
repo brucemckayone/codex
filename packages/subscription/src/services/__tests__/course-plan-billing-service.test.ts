@@ -9,8 +9,11 @@
 import type Stripe from 'stripe';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  bothBillingsOnSale,
+  type CoursePlanSaleRow,
   decideCourseBillingChange,
   refuseOnRow,
+  sellsBothBillings,
 } from '../course-billing-rules';
 import { CoursePlanBillingService } from '../course-plan-billing-service';
 import {
@@ -134,6 +137,49 @@ describe('decideCourseBillingChange', () => {
   });
 });
 
+describe('bothBillingsOnSale: the one rule for selling both billings', () => {
+  const ON_SALE: CoursePlanSaleRow = {
+    courseOffSaleAt: null,
+    courseDeletedAt: null,
+    planActive: true,
+    planDeletedAt: null,
+    priceMonthly: 800,
+    priceAnnual: 8000,
+    monthlyPriceId: 'price_month',
+    annualPriceId: 'price_year',
+  };
+
+  it('a live plan with both prices and both Stripe Prices sells both, and names them', () => {
+    expect(bothBillingsOnSale(ON_SALE)).toEqual({
+      priceMonthly: 800,
+      priceAnnual: 8000,
+      monthlyPriceId: 'price_month',
+      annualPriceId: 'price_year',
+    });
+    expect(sellsBothBillings(ON_SALE)).toBe(true);
+  });
+
+  it.each([
+    ['the course is off sale', { courseOffSaleAt: new Date() }],
+    ['the course is deleted', { courseDeletedAt: new Date() }],
+    ['the plan is not active', { planActive: false }],
+    ['the course has no live plan row', { planActive: null }],
+    ['the plan is deleted', { planDeletedAt: new Date() }],
+    ['no monthly price', { priceMonthly: null }],
+    ['no yearly price', { priceAnnual: null }],
+    ['no monthly Stripe Price', { monthlyPriceId: null }],
+    ['no yearly Stripe Price', { annualPriceId: null }],
+  ] as const)('does not sell both when %s', (_why, change) => {
+    const row = { ...ON_SALE, ...change };
+    expect(bothBillingsOnSale(row)).toBeNull();
+    expect(sellsBothBillings(row)).toBe(false);
+  });
+
+  it('a free price of 0 still counts as set', () => {
+    expect(sellsBothBillings({ ...ON_SALE, priceMonthly: 0 })).toBe(true);
+  });
+});
+
 describe('mirroredBilling', () => {
   const none = { pendingBillingInterval: null, pendingAmountCents: null };
   const yearly = {
@@ -183,6 +229,22 @@ describe('mirroredBilling', () => {
       billingInterval: 'month',
       ...none,
     });
+  });
+});
+
+describe('toUserCourseSubscription, sellsBoth', () => {
+  it('says the portal sells both by the one rule, and not when its plan is withdrawn', () => {
+    expect(toUserCourseSubscription(CARD_ROW).sellsBoth).toBe(true);
+    expect(
+      toUserCourseSubscription({ ...CARD_ROW, annualPriceId: null }).sellsBoth
+    ).toBe(false);
+    expect(
+      toUserCourseSubscription({ ...CARD_ROW, courseOffSaleAt: new Date() })
+        .sellsBoth
+    ).toBe(false);
+    expect(
+      toUserCourseSubscription({ ...CARD_ROW, planActive: null }).sellsBoth
+    ).toBe(false);
   });
 });
 
@@ -262,6 +324,12 @@ const CARD_ROW = {
   courseSlug: 'breathwork',
   courseOffSaleAt: null,
   courseDeletedAt: null,
+  planActive: true,
+  planDeletedAt: null,
+  priceMonthly: 800,
+  priceAnnual: 8000,
+  monthlyPriceId: 'price_month',
+  annualPriceId: 'price_year',
   orgId: ORG_ID,
   orgName: 'Hollow Oak',
   orgSlug: 'hollow-oak',
@@ -273,7 +341,7 @@ function fakeDb(answers: unknown[][]) {
   const queue = [...answers];
   const writes: unknown[] = [];
   const chain: Record<string, unknown> = {};
-  for (const step of ['from', 'innerJoin', 'leftJoin', 'where']) {
+  for (const step of ['from', 'innerJoin', 'leftJoin', 'where', '$dynamic']) {
     chain[step] = () => chain;
   }
   chain.limit = async () => queue.shift() ?? [];

@@ -19,6 +19,7 @@
   import PieceMaker from '$lib/components/piece/PieceMaker.svelte';
   import PiecePortals from '$lib/components/piece/PiecePortals.svelte';
   import PieceTop from '$lib/components/piece/PieceTop.svelte';
+  import PayLine from '$lib/components/membership/PayLine.svelte';
   import { player } from '$lib/components/player/global-player.svelte';
   import UpNextList from '$lib/components/player/UpNextList.svelte';
   import { pieceOf } from '$lib/kinds/filters';
@@ -99,6 +100,20 @@
     // svelte-ignore state_referenced_locally
     loading: !!data.accessAndProgress,
   });
+
+  /**
+   * The membership is what opens this piece: a members' piece, the viewer's
+   * plan covers it, and it is open to them (home-you U2: the calm line says
+   * a failed payment only here, never on a free piece). A purchase opens it
+   * on its own, so a piece bought outright is not the plan's: the template
+   * asks the cards' access read (streamed) for that.
+   */
+  const opensWithMembership = $derived(
+    accessState.hasAccess &&
+      subscription.subCtx.requiresSubscription &&
+      subscription.subCtx.hasSubscription &&
+      subscription.subCtx.subscriptionCoversContent
+  );
 
   // Track which promise we've already resolved to prevent re-triggering
   let resolvedPromise: Promise<unknown> | null = null;
@@ -314,6 +329,18 @@
   topic={data.topic ? { name: data.topic.name, href: `/topics/${encodeURIComponent(data.topic.slug)}` } : null}
 >
   {#snippet maker()}
+    <!-- A payment that did not go through, when the membership is what opens
+         this piece (Codex-4mxee.10.7, home-you U2): the calm line under its
+         title, in place of SubscribeButton's "Payment failed" and Stripe's
+         page; it goes to Your membership. -->
+    {#if opensWithMembership && content.organizationId}
+      {@const orgId = content.organizationId}
+      {#await data.cardAccess then access}
+        {#if !(access.ok && access.value.bought.includes(content.id))}
+          <PayLine {orgId} where="piece" />
+        {/if}
+      {/await}
+    {/if}
     {#if creatorName}
       <PieceMaker
         name={creatorName}

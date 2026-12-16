@@ -97,6 +97,48 @@ export interface OwnedPlan {
   } | null;
 }
 
+/** What the course and its portal plan row say about selling the plan now. */
+export interface CoursePlanSaleRow {
+  courseOffSaleAt: Date | null;
+  courseDeletedAt: Date | null;
+  /** The plan row's; null when the course has no live plan row (a left join). */
+  planActive: boolean | null;
+  planDeletedAt: Date | null;
+  priceMonthly: number | null;
+  priceAnnual: number | null;
+  monthlyPriceId: string | null;
+  annualPriceId: string | null;
+}
+
+/**
+ * The portal's plan as it sells both billings now, or null when it does not:
+ * the plan active and not deleted, both prices and both Stripe Prices set, and
+ * the course neither off sale nor deleted. The ONE rule: a change of billing
+ * refuses by it (`ownedPlan`), and the plans list says it (`sellsBoth`), so
+ * the page never offers a change the service would refuse.
+ */
+export function bothBillingsOnSale(
+  row: CoursePlanSaleRow
+): OwnedPlan['onSale'] {
+  if (row.courseOffSaleAt !== null || row.courseDeletedAt !== null) return null;
+  if (row.planActive !== true || row.planDeletedAt !== null) return null;
+  const { priceMonthly, priceAnnual, monthlyPriceId, annualPriceId } = row;
+  if (
+    priceMonthly === null ||
+    priceAnnual === null ||
+    monthlyPriceId === null ||
+    annualPriceId === null
+  ) {
+    return null;
+  }
+  return { priceMonthly, priceAnnual, monthlyPriceId, annualPriceId };
+}
+
+/** Whether the portal sells its plan both monthly and yearly now (`bothBillingsOnSale`). */
+export function sellsBothBillings(row: CoursePlanSaleRow): boolean {
+  return bothBillingsOnSale(row) !== null;
+}
+
 /** What a preview or a change works from: our row, Stripe's, and the move. */
 export interface BillingPlan {
   kind: CourseBillingChangeKind;

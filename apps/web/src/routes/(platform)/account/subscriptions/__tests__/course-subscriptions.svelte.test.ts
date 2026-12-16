@@ -87,6 +87,7 @@ function documentary(
     disputedAt: null,
     waitingBilling: null,
     canReactivate: false,
+    sellsBoth: true,
     course: {
       id: 'course-doc',
       title: 'Documentary from Idea to Festival',

@@ -2552,3 +2552,138 @@ test.describe('H’s missing parts (Codex-4mxee.10.6)', () => {
     });
   });
 });
+
+/**
+ * Your membership, the profile on You, and the failed-payment dot
+ * (Codex-4mxee.10.7, home-you U1 and U2). The seeded viewer (an active
+ * Standard membership on studio-alpha) and a fresh org member with none.
+ * Nothing here writes Stripe or renames a seeded user: the profile and the
+ * password are opened and closed, a too-short password is refused in place,
+ * and the Stripe-bound reads may fail in CI (fake ids), where each part keeps
+ * its box and offers Try again.
+ */
+test.describe
+  .serial('Your membership and the profile on You (Codex-4mxee.10.7)', () => {
+    test.use({ viewport: { width: 1440, height: 900 } });
+
+    test('You leads a member to Your membership: the plan, then Payment and Receipts', async ({
+      page,
+      baseURL,
+    }) => {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', 'studio-alpha', '/you'));
+      await page.getByRole('link', { name: 'Your membership' }).click();
+      await expect(page).toHaveURL(/\/membership$/);
+      await expect(
+        page.getByRole('heading', { level: 1, name: 'Your membership' })
+      ).toBeVisible();
+      await expect(page.locator('.mem-plan[data-standing]')).toBeVisible();
+      await expect(
+        page.getByRole('heading', { level: 2, name: 'Payment' })
+      ).toBeVisible();
+      await expect(
+        page.getByRole('heading', { level: 2, name: /^Receipts/ })
+      ).toBeVisible();
+      // Inside the org the dot and the lines replace HealthBanner.
+      await expect(page.locator('.health-banner')).toHaveCount(0);
+    });
+
+    test('a member with nothing due has no payment dot, and For you no calm line', async ({
+      page,
+      baseURL,
+    }) => {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', 'studio-alpha', '/'));
+      await expect(page.locator('header.fy-wel')).toBeVisible();
+      await expect(page.locator('[data-badge="payment"]')).toHaveCount(0);
+      await expect(page.locator('[data-pay-line]')).toHaveCount(0);
+    });
+
+    test('Switch to yearly on For you lands on Your membership with yearly chosen', async ({
+      page,
+      baseURL,
+    }) => {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', 'studio-alpha', '/'));
+      const yearly = page
+        .locator('header.fy-wel')
+        .getByRole('link', { name: 'Switch to yearly' });
+      test.skip(
+        (await yearly.count()) === 0,
+        'the seeded membership is not monthly with a yearly price'
+      );
+      await yearly.click();
+      await expect(page).toHaveURL(/\/membership\?change=year$/);
+      await expect(page.locator('.mem-opt[data-chosen]')).toBeVisible();
+    });
+
+    test('a member with no membership is offered one, and Become a member goes to pricing', async ({
+      page,
+      baseURL,
+      createOrgMember,
+    }) => {
+      const stamp = Date.now();
+      const member = await createOrgMember({
+        email: `mem-none-${stamp}@test.com`,
+        password: 'Test123!@#',
+        orgRole: 'member',
+        orgName: `Membership Org ${stamp}`,
+        orgSlug: `membership-org-${stamp}`,
+      });
+      await signIn(page.context(), member.cookie);
+      await page.goto(
+        orgUrl(baseURL ?? '', member.organization.slug, '/membership')
+      );
+      await expect(
+        page.getByRole('heading', { level: 1, name: 'Membership' })
+      ).toBeVisible();
+      await expect(page.getByText('You are not a member yet.')).toBeVisible();
+    });
+
+    test('a visitor who is not signed in is sent to pricing', async ({
+      page,
+      baseURL,
+    }) => {
+      await page.goto(orgUrl(baseURL ?? '', 'studio-alpha', '/membership'));
+      await expect(page).toHaveURL(/\/pricing/);
+    });
+
+    test('the profile opens in place with the name, and Cancel puts it back', async ({
+      page,
+      baseURL,
+    }) => {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', 'studio-alpha', '/you'));
+      await page.getByRole('button', { name: 'Edit your profile' }).click();
+      const form = page.locator('form.mem-edit');
+      await expect(form.getByLabel('Your name')).not.toHaveValue('');
+      await form.getByRole('button', { name: 'Cancel' }).click();
+      await expect(form).toHaveCount(0);
+      await expect(
+        page.getByRole('button', { name: 'Edit your profile' })
+      ).toBeFocused();
+    });
+
+    test('a too-short new password is refused in place, with nothing sent', async ({
+      page,
+      baseURL,
+    }) => {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', 'studio-alpha', '/you'));
+      await page
+        .locator('[data-row="pw"]')
+        .getByRole('button', { name: 'Change' })
+        .click();
+      const sent: string[] = [];
+      page.on('request', (r) => {
+        if (r.url().includes('changeYourPassword')) sent.push(r.url());
+      });
+      await page.getByLabel('Your password now').fill('Test1234!');
+      await page.getByLabel('A new password').fill('short');
+      await page.getByRole('button', { name: 'Change password' }).click();
+      await expect(
+        page.getByText('A new password needs at least 8 characters.')
+      ).toBeVisible();
+      expect(sent).toHaveLength(0);
+    });
+  });

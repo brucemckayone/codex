@@ -131,8 +131,8 @@ import {
   LISTED_COURSE_SUBSCRIPTION_STATUSES,
   mirroredBilling,
   NO_WAITING_BILLING,
+  selectUserCourseSubscriptions,
   toUserCourseSubscription,
-  USER_COURSE_SUBSCRIPTION_COLUMNS,
   type UserCourseSubscription,
 } from './course-subscription-cards';
 import {
@@ -1355,15 +1355,9 @@ export class CourseSubscriptionService extends BaseService {
     );
   }
 
-  /** The list's select, with the course and its organisation. */
+  /** The list's select, with the course, its live plan and its organisation. */
   private userCourseSubscriptionRows(where: SQL) {
-    return this.db
-      .select(USER_COURSE_SUBSCRIPTION_COLUMNS)
-      .from(courseSubscriptions)
-      .innerJoin(courses, eq(courses.id, courseSubscriptions.courseId))
-      .leftJoin(organizations, eq(organizations.id, courses.organizationId))
-      .where(where)
-      .$dynamic();
+    return selectUserCourseSubscriptions(this.db, where);
   }
 
   /** One of the caller's listed course subscriptions, as the card reads it. */

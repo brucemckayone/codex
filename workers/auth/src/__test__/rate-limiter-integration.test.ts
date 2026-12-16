@@ -56,6 +56,8 @@
 import { SELF } from 'cloudflare:test';
 import {
   BETTERAUTH_RATE_LIMITED_PATHS,
+  COOKIES,
+  HEADERS,
   RATE_LIMIT_PRESETS as PRESETS,
 } from '@codex/constants';
 import { describe, expect, it } from 'vitest';
@@ -178,6 +180,58 @@ describe('createAuthRateLimiter — integration (Codex-ttavz.7)', () => {
       expect(allowed.status).not.toBe(429);
       expect(allowed.headers.get('X-RateLimit-Limit')).toBe(String(BUDGET));
       await allowed.text();
+    });
+  });
+
+  describe('change-password: counted on the session presented (Codex-4mxee.10.7)', () => {
+    // The SvelteKit remote calls it server-side, so the address is withheld
+    // (the worker hop); the session it forwards is what is counted.
+    const changePassword = (session: string) =>
+      SELF.fetch('http://localhost/api/auth/change-password', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          [HEADERS.WORKER_SIGNATURE]: 'forwarded-by-a-worker',
+          cookie: `${COOKIES.SESSION_NAME}=${session}`,
+        },
+        body: JSON.stringify({
+          currentPassword: 'not-it',
+          newPassword: 'a-new-one-1',
+        }),
+      });
+
+    it(`returns 429 after ${BUDGET} tries on one session, and another session keeps its own budget`, async () => {
+      for (let i = 0; i < BUDGET; i++) {
+        const res = await changePassword('session-guessing');
+        expect(res.status).not.toBe(429);
+        expect(res.headers.get('X-RateLimit-Limit')).toBe(String(BUDGET));
+        await res.text();
+      }
+      const blocked = await changePassword('session-guessing');
+      expect(blocked.status).toBe(429);
+      expect(blocked.headers.get('Retry-After')).not.toBeNull();
+      await blocked.text();
+
+      const other = await changePassword('session-other');
+      expect(other.status).not.toBe(429);
+      await other.text();
+    });
+
+    it('does NOT rate-limit a signed-in path that is not listed (update-user)', async () => {
+      for (let i = 0; i < BUDGET + 2; i++) {
+        const res = await SELF.fetch('http://localhost/api/auth/update-user', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            [HEADERS.WORKER_SIGNATURE]: 'forwarded-by-a-worker',
+            cookie: `${COOKIES.SESSION_NAME}=session-updating`,
+          },
+          body: JSON.stringify({ name: 'Sam' }),
+        });
+        expect(res.status).not.toBe(429);
+        expect(res.headers.get('X-RateLimit-Limit')).toBeNull();
+        await res.text();
+      }
     });
   });
 
