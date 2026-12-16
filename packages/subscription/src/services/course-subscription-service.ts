@@ -122,6 +122,15 @@ import {
   SubscriptionCheckoutError,
 } from '../errors';
 import {
+  courseOwnedBy,
+  courseSubscriptionNotFound,
+  courseToggleKey,
+  definedFilter,
+  LISTED_COURSE_SUBSCRIPTION_STATUSES,
+  toUserCourseSubscription,
+  type UserCourseSubscription,
+} from './course-subscription-cards';
+import {
   type CreateKeySubject,
   createKeyRefusal,
   stripeRefusalDetail,
@@ -196,130 +205,9 @@ export interface CourseSubscriptionWebhookResult {
   email?: WebhookEmailPayload;
 }
 
-/** The course subscription statuses Account › Subscriptions lists. */
-const LISTED_COURSE_SUBSCRIPTION_STATUSES = [
-  SUBSCRIPTION_STATUS.ACTIVE,
-  SUBSCRIPTION_STATUS.PAST_DUE,
-  SUBSCRIPTION_STATUS.CANCELLING,
-  SUBSCRIPTION_STATUS.PAUSED,
-];
-
-/**
- * A course subscription as its subscriber reads it on Account ›
- * Subscriptions (Codex-2hxff.52, C1; data design §6.3). Dates are ISO.
- */
-export interface UserCourseSubscription {
-  id: string;
-  status: string;
-  billingInterval: 'month' | 'year';
-  /** What it bills each period; null until a webhook or the backfill wrote it. */
-  amountCents: number | null;
-  currentPeriodEnd: string;
-  cancelAtPeriodEnd: boolean;
-  disputedAt: string | null;
-  /**
-   * Set to cancel, and the course is still offered: Reactivate is offered. A
-   * plan that only stopped taking new subscribers may be reactivated (Q6).
-   */
-  canReactivate: boolean;
-  course: {
-    id: string;
-    title: string;
-    slug: string;
-    /** No longer offered: off sale (Codex-2hxff.64) or deleted. */
-    offSale: boolean;
-  };
-  organization: {
-    id: string;
-    name: string;
-    slug: string;
-    logoUrl: string | null;
-  } | null;
-}
-
 /** Pence as the emails print them (GBP). */
 function formatPounds(pence: number): string {
   return `£${(pence / 100).toFixed(2)}`;
-}
-
-/** A filter built from defined parts, narrowed rather than asserted. */
-function definedFilter(filter: SQL | undefined): SQL {
-  if (!filter) {
-    throw new InternalServiceError(
-      'A course subscription filter could not be built'
-    );
-  }
-  return filter;
-}
-
-/** Not the caller's, or not one the list shows: the same answer either way. */
-function courseSubscriptionNotFound(courseSubscriptionId: string) {
-  return new NotFoundError('Course subscription not found', {
-    code: 'COURSE_SUBSCRIPTION_NOT_FOUND',
-    courseSubscriptionId,
-  });
-}
-
-/**
- * The Stripe key of a cancel or a reactivate. Per period and per row
- * version: cancel, reactivate, then cancel again inside Stripe's 24 hours
- * makes a new write instead of replaying the first and doing nothing (the
- * bug a per-subscription resume key had, SUB-13).
- */
-function courseToggleKey(
-  action: 'course-cancel' | 'course-reactivate',
-  row: { id: string; currentPeriodEnd: Date; updatedAt: Date }
-): string {
-  return `${action}:${row.id}:${Math.floor(row.currentPeriodEnd.getTime() / 1000)}:${row.updatedAt.getTime()}`;
-}
-
-function toUserCourseSubscription(row: {
-  id: string;
-  status: string;
-  billingInterval: string;
-  amountCents: number | null;
-  currentPeriodEnd: Date;
-  cancelAtPeriodEnd: boolean;
-  disputedAt: Date | null;
-  courseId: string;
-  courseTitle: string;
-  courseSlug: string;
-  courseOffSaleAt: Date | null;
-  courseDeletedAt: Date | null;
-  orgId: string | null;
-  orgName: string | null;
-  orgSlug: string | null;
-  orgLogoUrl: string | null;
-}): UserCourseSubscription {
-  const offSale = row.courseOffSaleAt !== null || row.courseDeletedAt !== null;
-  return {
-    id: row.id,
-    status: row.status,
-    billingInterval:
-      row.billingInterval === BILLING_INTERVAL.YEAR
-        ? BILLING_INTERVAL.YEAR
-        : BILLING_INTERVAL.MONTH,
-    amountCents: row.amountCents,
-    currentPeriodEnd: row.currentPeriodEnd.toISOString(),
-    cancelAtPeriodEnd: row.cancelAtPeriodEnd,
-    disputedAt: toIso(row.disputedAt),
-    canReactivate: row.cancelAtPeriodEnd && !offSale,
-    course: {
-      id: row.courseId,
-      title: row.courseTitle,
-      slug: row.courseSlug,
-      offSale,
-    },
-    organization:
-      row.orgId && row.orgName && row.orgSlug
-        ? {
-            id: row.orgId,
-            name: row.orgName,
-            slug: row.orgSlug,
-            logoUrl: row.orgLogoUrl,
-          }
-        : null,
-  };
 }
 
 /**
@@ -1314,16 +1202,17 @@ export class CourseSubscriptionService extends BaseService {
 
   /**
    * The caller's live course subscriptions, newest first: active, past due,
-   * cancelling or paused, not ended and not a duplicate (data design §6.3).
+   * cancelling or paused, not ended and not a duplicate (data design §6.3);
+   * with `organizationId`, one org's (Codex-4mxee.10.7, `courseOwnedBy`).
    */
   async listForUser(
     userId: string,
-    pagination: { page: number; limit: number }
+    query: { page: number; limit: number; organizationId?: string }
   ): Promise<PaginatedListResponse<UserCourseSubscription>> {
     try {
-      const { page, limit } = pagination;
+      const { page, limit, organizationId } = query;
       const { offset } = withPagination({ page, limit });
-      const where = this.userListedWhere(userId);
+      const where = this.userListedWhere(userId, organizationId);
       const [rows, totals] = await Promise.all([
         this.userCourseSubscriptionRows(where)
           .orderBy(
@@ -1449,7 +1338,7 @@ export class CourseSubscriptionService extends BaseService {
   }
 
   /** The rows Account › Subscriptions lists for `userId`. */
-  private userListedWhere(userId: string): SQL {
+  private userListedWhere(userId: string, organizationId?: string): SQL {
     return definedFilter(
       and(
         eq(courseSubscriptions.userId, userId),
@@ -1458,7 +1347,8 @@ export class CourseSubscriptionService extends BaseService {
           LISTED_COURSE_SUBSCRIPTION_STATUSES
         ),
         isNull(courseSubscriptions.endedAt),
-        isNull(courseSubscriptions.duplicateOfCourseSubscriptionId)
+        isNull(courseSubscriptions.duplicateOfCourseSubscriptionId),
+        ...(organizationId ? [courseOwnedBy(organizationId)] : [])
       )
     );
   }

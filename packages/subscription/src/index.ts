@@ -92,14 +92,16 @@ export {
   type MyStripeBalanceCause,
   type MyStripeBalanceTowards,
 } from './services/connect-account-service';
+// Account › Subscriptions' course cards (Codex-2hxff.52)
+export type { UserCourseSubscription } from './services/course-subscription-cards';
 export {
   COURSE_SUBSCRIPTION_METADATA_TYPE,
   type CourseSubscriptionCheckoutVerifyResult,
   CourseSubscriptionService,
   type CourseSubscriptionWebhookResult,
-  // Account › Subscriptions' course cards (Codex-2hxff.52)
-  type UserCourseSubscription,
 } from './services/course-subscription-service';
+// Your membership's Stripe reads inside an org (Codex-4mxee.10.7)
+export { MembershipBillingService } from './services/membership-billing-service';
 export {
   applyDuePendingPriceChange,
   // price.updated skips the platform's own Price updates (no false alert).

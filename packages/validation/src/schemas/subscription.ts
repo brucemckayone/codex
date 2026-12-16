@@ -386,8 +386,50 @@ export const courseSubscriptionParamsSchema = z.object({
   courseSubscriptionId: uuidSchema,
 });
 
-/** `GET /subscriptions/courses/mine`: the caller's own course subscriptions. */
-export const listMyCourseSubscriptionsQuerySchema = paginationSchema;
+/**
+ * `GET /subscriptions/courses/mine`: the caller's own course subscriptions.
+ * With `organizationId`, only that organisation's (Your membership inside
+ * the org, Codex-4mxee.10.7); without it, every org's (Account ›
+ * Subscriptions).
+ */
+export const listMyCourseSubscriptionsQuerySchema = paginationSchema.extend({
+  organizationId: uuidSchema.optional(),
+});
+
+/**
+ * `GET /subscriptions/payment-method`: the card each of the caller's plans
+ * at one organisation pays with (Codex-4mxee.10.7).
+ */
+export const planPaymentMethodsQuerySchema = z.object({
+  organizationId: uuidSchema,
+});
+
+/** Most receipts one page of `GET /subscriptions/invoices` returns. */
+export const PLAN_INVOICES_LIMIT_MAX = 50;
+
+/**
+ * `GET /subscriptions/invoices`: the invoices of the caller's plans at one
+ * organisation, newest first (Codex-4mxee.10.7). `cursor` is the previous
+ * page's `nextCursor` (the last invoice's Stripe time and id): Stripe lists
+ * invoices by cursor and cannot count them, so this list has no page numbers.
+ */
+export const listPlanInvoicesQuerySchema = z.object({
+  organizationId: uuidSchema,
+  limit: z.coerce
+    .number()
+    .int({ message: 'Must be a whole number' })
+    .positive({ message: 'Must be greater than 0' })
+    .max(PLAN_INVOICES_LIMIT_MAX, {
+      message: `Must be ${PLAN_INVOICES_LIMIT_MAX} or less`,
+    })
+    .default(6),
+  cursor: z
+    .string()
+    .regex(/^\d{1,12}_in_[A-Za-z0-9]{1,128}$/, {
+      message: 'Not a page of receipts',
+    })
+    .optional(),
+});
 
 // ============================================================================
 // Query Schemas
@@ -575,6 +617,12 @@ export type ResumeSubscriptionInput = z.infer<typeof resumeSubscriptionSchema>;
 export type KeepCurrentPlanInput = z.infer<typeof keepCurrentPlanSchema>;
 export type CourseSubscriptionParams = z.infer<
   typeof courseSubscriptionParamsSchema
+>;
+export type PlanPaymentMethodsQueryInput = z.infer<
+  typeof planPaymentMethodsQuerySchema
+>;
+export type ListPlanInvoicesQueryInput = z.infer<
+  typeof listPlanInvoicesQuerySchema
 >;
 export type ListMyCourseSubscriptionsQueryInput = z.infer<
   typeof listMyCourseSubscriptionsQuerySchema

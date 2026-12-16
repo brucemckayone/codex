@@ -54,6 +54,7 @@ import type {
 import type {
   ConnectAccountService,
   CourseSubscriptionService,
+  MembershipBillingService,
   SubscriptionService,
   TierService,
 } from '@codex/subscription';
@@ -190,6 +191,12 @@ export interface ServiceRegistry {
    * Stripe-backed, so lazily constructed with the deferred Stripe client.
    */
   courseSubscription: CourseSubscriptionService;
+  /**
+   * Your membership inside an org (Codex-4mxee.10.7): each plan's card, the
+   * plans' invoices and a purchase's receipt, read at Stripe from the
+   * viewer's own rows at that org. Stripe-backed, lazily constructed.
+   */
+  membershipBilling: MembershipBillingService;
   /**
    * Course monetization access surface (Codex-2pryk WP-6): tier→course grant
    * management (N1 guard) + the `getCourseOffer` read composing all three §7

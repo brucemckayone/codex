@@ -6,6 +6,8 @@
  * Endpoints:
  * - POST /subscriptions/checkout     - Create subscription checkout session
  * - GET  /subscriptions/current      - Get user's subscription for an org
+ * - GET  /subscriptions/payment-method - Each of the user's plans' cards at an org
+ * - GET  /subscriptions/invoices     - The user's plans' invoices at an org
  * - GET  /subscriptions/mine         - Get all user's subscriptions
  * - POST /subscriptions/change-tier  - Upgrade/downgrade tier
  * - POST /subscriptions/keep-current-plan - Undo a waiting move to a cheaper plan
@@ -33,7 +35,9 @@ import {
   listMyCourseSubscriptionsQuerySchema,
   listMyPayoutsQuerySchema,
   listPayoutsQuerySchema,
+  listPlanInvoicesQuerySchema,
   listSubscribersQuerySchema,
+  planPaymentMethodsQuerySchema,
   reactivateSubscriptionSchema,
   resumeSubscriptionSchema,
   verifyCheckoutSessionSchema,
@@ -182,6 +186,52 @@ subscriptions.get(
 );
 
 /**
+ * GET /subscriptions/payment-method?organizationId=
+ * The card each of the caller's live plans at the org pays with: the
+ * membership and every course plan, each its own (Your membership,
+ * Codex-4mxee.10.7). `{ data: PlanPaymentMethod[] }`. Stripe reads, never
+ * cached.
+ */
+subscriptions.get(
+  '/payment-method',
+  procedure({
+    // One Stripe read per plan.
+    policy: { auth: 'required', rateLimit: 'api' },
+    input: { query: planPaymentMethodsQuerySchema },
+    handler: async (ctx) => {
+      return await ctx.services.membershipBilling.getPlanPaymentMethods(
+        ctx.user.id,
+        ctx.input.query.organizationId
+      );
+    },
+  })
+);
+
+/**
+ * GET /subscriptions/invoices?organizationId=&limit=&cursor=
+ * The invoices of every plan the caller has held at the org, as one list,
+ * newest first (Codex-4mxee.10.7): `{ data: { items, nextCursor } }`.
+ * Stripe lists invoices by cursor and cannot count them, so this list has a
+ * cursor instead of page numbers. Stripe reads, never cached.
+ */
+subscriptions.get(
+  '/invoices',
+  procedure({
+    // One Stripe read per plan, and more for a long list.
+    policy: { auth: 'required', rateLimit: 'api' },
+    input: { query: listPlanInvoicesQuerySchema },
+    handler: async (ctx) => {
+      const { organizationId, limit, cursor } = ctx.input.query;
+      return await ctx.services.membershipBilling.listPlanInvoices(
+        ctx.user.id,
+        organizationId,
+        { limit, cursor }
+      );
+    },
+  })
+);
+
+/**
  * GET /subscriptions/mine
  * Get all active subscriptions for the authenticated user.
  */
@@ -281,6 +331,8 @@ subscriptions.post(
  * GET /subscriptions/courses/mine
  * The user's own course subscriptions for Account › Subscriptions
  * (Codex-2hxff.52, C1): live, not ended, not a duplicate, newest first.
+ * `organizationId` narrows it to the courses one org owns (Your
+ * membership, Codex-4mxee.10.7).
  */
 subscriptions.get(
   '/courses/mine',

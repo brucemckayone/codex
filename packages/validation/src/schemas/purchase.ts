@@ -156,10 +156,22 @@ export const createCourseCheckoutSchema = z.object({
  * Extends pagination schema with purchase-specific filters:
  * - status: Optional filter by purchase status
  * - contentId: Optional filter by content UUID
+ * - organizationId: Optional, one organisation's purchases (Your membership's
+ *   receipts, Codex-4mxee.10.7)
  */
 export const purchaseQuerySchema = paginationSchema.extend({
   status: purchaseStatusEnum.optional(),
   contentId: uuidSchema.optional(),
+  organizationId: uuidSchema.optional(),
+});
+
+/**
+ * `GET /purchases/:id/receipt` (Codex-4mxee.10.7): the organisation the
+ * receipt is read inside. The purchase must be the caller's AND that
+ * organisation's.
+ */
+export const purchaseReceiptQuerySchema = z.object({
+  organizationId: uuidSchema,
 });
 
 /**

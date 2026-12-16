@@ -5,6 +5,7 @@
  *
  * Endpoints:
  * - GET /purchases - List customer's purchases with pagination/filters
+ * - GET /purchases/:id/receipt - Where its Stripe receipt is
  * - GET /purchases/:id - Get single purchase by ID
  *
  * Security:
@@ -17,8 +18,12 @@
  */
 
 import type { BuyerPurchase } from '@codex/purchase';
-import type { HonoEnv } from '@codex/shared-types';
-import { createIdParamsSchema, purchaseQuerySchema } from '@codex/validation';
+import type { HonoEnv, PurchaseReceipt } from '@codex/shared-types';
+import {
+  createIdParamsSchema,
+  purchaseQuerySchema,
+  purchaseReceiptQuerySchema,
+} from '@codex/validation';
 import { PaginatedResult, procedure } from '@codex/worker-utils';
 import { Hono } from 'hono';
 
@@ -38,6 +43,7 @@ const purchases = new Hono<HonoEnv>();
  * - limit: Items per page (default: 20, max: 100)
  * - status: Filter by status (completed, refunded, failed)
  * - contentId: Filter by content ID
+ * - organizationId: Filter to one organisation's (Codex-4mxee.10.7)
  *
  * Response (200):
  * {
@@ -64,6 +70,40 @@ purchases.get(
       );
       const result = ctx.services.purchase.formatPurchasesForClient(raw);
       return new PaginatedResult(result.items, result.pagination);
+    },
+  })
+);
+
+/**
+ * GET /purchases/:id/receipt?organizationId=
+ *
+ * Where the purchase's Stripe receipt is (Your membership's receipts,
+ * Codex-4mxee.10.7): `{ data: { receiptUrl } }`, the charge's own
+ * `receipt_url`. The web redirects to it: `procedure()` answers in its
+ * envelope, never with a redirect, and the browser never calls this worker
+ * itself.
+ *
+ * Error Responses:
+ * - 401: Not authenticated
+ * - 404: Not the caller's, not that organisation's, no such purchase, or
+ *   nothing was charged. One answer for all four: an id read from a URL
+ *   never confirms that someone else's purchase exists.
+ */
+purchases.get(
+  '/:id/receipt',
+  procedure({
+    // A Stripe read per call.
+    policy: { auth: 'required', rateLimit: 'api' },
+    input: {
+      params: createIdParamsSchema(),
+      query: purchaseReceiptQuerySchema,
+    },
+    handler: async (ctx): Promise<PurchaseReceipt> => {
+      return await ctx.services.membershipBilling.getPurchaseReceipt(
+        ctx.input.params.id,
+        ctx.user.id,
+        ctx.input.query.organizationId
+      );
     },
   })
 );

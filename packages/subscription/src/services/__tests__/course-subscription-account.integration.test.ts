@@ -62,6 +62,8 @@ describe('course subscriptions on the account page (Codex-2hxff.52)', () => {
   let orgSlug: string;
   const userIds: string[] = [];
   const courseIds: string[] = [];
+  /** Organisations a test makes beside this file's own. */
+  const otherOrgIds: string[] = [];
 
   beforeAll(async () => {
     db = setupTestDatabase();
@@ -140,6 +142,11 @@ describe('course subscriptions on the account page (Codex-2hxff.52)', () => {
     await db
       .delete(schema.organizations)
       .where(eq(schema.organizations.id, orgId));
+    if (otherOrgIds.length > 0) {
+      await db
+        .delete(schema.organizations)
+        .where(inArray(schema.organizations.id, otherOrgIds));
+    }
     await db.delete(schema.users).where(inArray(schema.users.id, userIds));
     await teardownTestDatabase();
   });
@@ -325,6 +332,44 @@ describe('course subscriptions on the account page (Codex-2hxff.52)', () => {
         total: 3,
         totalPages: 2,
       });
+    });
+
+    // Your membership inside the org (Codex-4mxee.10.7).
+    it("organizationId: only the courses that org owns, judged by the course, not the row's copy", async () => {
+      const me = await subscriber();
+      const otherOrgId = takeFirst(
+        await db
+          .insert(schema.organizations)
+          .values({ name: 'Elsewhere', slug: createUniqueSlug('cs-else') })
+          .returning({ id: schema.organizations.id })
+      ).id;
+      otherOrgIds.push(otherOrgId);
+      const here = await course('Here');
+      const there = await course('There');
+      await db
+        .update(schema.courses)
+        .set({ organizationId: otherOrgId })
+        .where(eq(schema.courses.id, there.course.id));
+      const { row: mine } = await created(stripeSub(me, here));
+      // Its metadata, and so the row's organization_id, still names this
+      // file's org: the course's own organisation must decide.
+      const { row: theirs } = await created(stripeSub(me, there));
+
+      const atHere = await service.listForUser(me, {
+        page: 1,
+        limit: 20,
+        organizationId: orgId,
+      });
+      const atThere = await service.listForUser(me, {
+        page: 1,
+        limit: 20,
+        organizationId: otherOrgId,
+      });
+
+      expect(atHere.items.map((item) => item.id)).toEqual([mine.id]);
+      expect(atHere.pagination.total).toBe(1);
+      expect(atThere.items.map((item) => item.id)).toEqual([theirs.id]);
+      expect(atThere.pagination.total).toBe(1);
     });
   });
 
