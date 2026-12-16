@@ -8,8 +8,6 @@
  * when it definitively answered "no such org" (see resolveOrgOrThrow).
  */
 
-import type { KVNamespace } from '@cloudflare/workers-types';
-import { CacheType, VersionedCache } from '@codex/cache';
 import type { Cookies } from '@sveltejs/kit';
 import { error } from '@sveltejs/kit';
 import {
@@ -21,6 +19,7 @@ import {
   toSidebarPortals,
 } from '$lib/components/layout/SidebarRail/sidebar-lists';
 import { logger } from '$lib/observability';
+import { lastKindOf, type OrgSets } from '$lib/org-copy/sets';
 import type { createServerApi } from '$lib/server/api';
 import { ApiError } from '$lib/server/errors';
 import {
@@ -28,6 +27,7 @@ import {
   rememberMissingSlug,
   resetMissingOrgSlugs,
 } from '$lib/server/missing-org-slugs';
+import { readOrgSets, readOrgVersions } from '$lib/server/org-sets';
 import { requestApi } from '$lib/server/request-reads';
 import { readViewerInside } from '$lib/server/viewer-inside';
 import type { SubscriptionTier } from '$lib/types';
@@ -55,6 +55,8 @@ export const load: LayoutServerLoad = async ({
   platform,
   cookies,
   depends,
+  route,
+  untrack,
 }) => {
   // Enable invalidate('cache:org-versions') on the client.
   // Separate from platform 'cache:versions' to prevent cross-subdomain invalidation.
@@ -71,6 +73,9 @@ export const load: LayoutServerLoad = async ({
   // This request's viewer facts are read once and shared with the place
   // beside it (`$lib/server/request-reads`, Codex-4mxee.10.8).
   const api = requestApi({ platform, cookies, locals });
+  // The studio draws none of the org's sets. Untracked: the route must not
+  // make this load re-run on every move (Kit re-runs a load that read it).
+  const studio = untrack(() => route.id?.includes('/studio') ?? false);
 
   /**
    * Why control reached the bottom of this load, if it does.
@@ -108,12 +113,12 @@ export const load: LayoutServerLoad = async ({
 
       // Stream version keys for client-side staleness detection (non-blocking).
       // Versions don't affect first paint — only used by $effect after hydration.
-      const versions = readOrgVersions(platform, org.id, locals.user?.id);
+      const versions = readOrgVersions(platform, org, locals.user?.id);
 
       // Fetch tiers for "Included" badges (public, KV-cached ~10ms).
       // User subscription data is loaded client-side via subscriptionCollection.
       const tiers = loadOrgTiers(api, org.id);
-      const frame = await loadFrame(api, org.id, locals.user, cookies);
+      const frame = await loadFrame(api, org.id, locals.user, cookies, studio);
 
       return {
         org,
@@ -192,12 +197,12 @@ export const load: LayoutServerLoad = async ({
     if (org) {
       layoutTimer.end({ slug, path: 'auth-fallback' });
 
-      const versions = readOrgVersions(platform, org.id, locals.user?.id);
+      const versions = readOrgVersions(platform, org, locals.user?.id);
 
       // Fetch tiers for "Included" badges (public, KV-cached ~10ms).
       // User subscription data is loaded client-side via subscriptionCollection.
       const tiers = loadOrgTiers(api, org.id);
-      const frame = await loadFrame(api, org.id, locals.user, cookies);
+      const frame = await loadFrame(api, org.id, locals.user, cookies, studio);
 
       return {
         ...frame,
@@ -286,20 +291,46 @@ export const load: LayoutServerLoad = async ({
  * sidebar lists. The gate is AWAITED: it sets the page's structure. The
  * portals are STREAMED (secondary, under the sidebar's own skeleton) and read
  * only for someone inside.
+ *
+ * THE SETS RIDE ALONG (Codex-4mxee.10.9): for someone inside, the org's
+ * catalogue and their standing here (`$lib/server/org-sets`), AWAITED, so the
+ * first page is drawn complete and the browser keeps them: every move to
+ * Watch, Listen or Read after it is drawn from that copy and asks nothing. Read
+ * beside the gate, not after it: the standing shares the gate's own reads of
+ * who you are (`request-reads`). A visitor gets none (their pages are
+ * unchanged); the studio draws none. And the kind Browse opens (the last-kind
+ * cookie), so Browse goes straight to its place.
  */
 async function loadFrame(
   api: ReturnType<typeof createServerApi>,
   orgId: string,
   user: App.Locals['user'],
-  cookies: Cookies
+  cookies: Cookies,
+  studio: boolean
 ): Promise<{
   inside: boolean;
   sidebarFold: ReturnType<typeof parseSidebarFold>;
   yourPortals: Promise<SidebarPortal[]>;
+  sets: OrgSets | null;
+  lastKind: string | null;
 }> {
-  const inside = await readViewerInside(api, orgId, user);
+  const readSets = user && !studio;
+  const [inside, sets] = await Promise.all([
+    readViewerInside(api, orgId, user),
+    readSets ? readOrgSets(api, orgId) : null,
+  ]);
   return {
     inside,
+    sets:
+      inside && sets?.catalogue && sets.standing
+        ? {
+            orgId: sets.orgId,
+            at: sets.at,
+            catalogue: sets.catalogue,
+            standing: sets.standing,
+          }
+        : null,
+    lastKind: lastKindOf((name) => cookies.get(name)) ?? null,
     sidebarFold: parseSidebarFold(cookies.get(SIDEBAR_FOLD_COOKIE)),
     yourPortals: inside
       ? api.access
@@ -322,61 +353,4 @@ async function loadOrgTiers(
   orgId: string
 ): Promise<SubscriptionTier[]> {
   return api.tiers.list(orgId).catch(() => [] as SubscriptionTier[]);
-}
-
-/**
- * Read org-related version keys from KV for client-side staleness detection.
- * Optionally reads user library + subscription versions when userId is provided
- * (for post-purchase / cross-device invalidation).
- * Returns {} gracefully when KV is unavailable.
- *
- * Codex-kgrdp.6 — this used to read a fourth key, `org:config:{orgId}`, and
- * that read was dead on arrival: NOTHING on the platform ever calls
- * `cache.invalidate('org:config:{orgId}')`. The org worker caches public info
- * keyed by SLUG (`cache.get(slug, CacheType.ORG_CONFIG, …)` in
- * workers/organization-api/src/routes/organizations.ts), so the version key it
- * bumps is `cache:version:{slug}`, never `cache:version:org:config:{orgId}`.
- * `getVersion` therefore returned null on every request forever;
- * `getStaleKeys` drops null versions, `updateStoredVersions` skips them, and
- * `resolveStaleCacheTargets` maps that key to no client collection at all (it
- * is explicitly whitelisted out of the unmapped-key warning). Dropping it
- * removes 1 of 4 billed KV reads for a signed-in visitor and 1 of 2 for an
- * anonymous one, with provably no behaviour change.
- */
-async function readOrgVersions(
-  platform: App.Platform | undefined,
-  orgId: string,
-  userId?: string
-): Promise<Record<string, string | null>> {
-  const versions: Record<string, string | null> = {};
-  if (!platform?.env?.CACHE_KV) return versions;
-
-  try {
-    const cache = new VersionedCache({
-      kv: platform.env.CACHE_KV as KVNamespace,
-      waitUntil: platform.context
-        ? (promise: Promise<unknown>) => platform.context.waitUntil(promise)
-        : undefined,
-    });
-    const orgContentKey = CacheType.COLLECTION_ORG_CONTENT(orgId);
-    const libraryKey = userId
-      ? CacheType.COLLECTION_USER_LIBRARY(userId)
-      : null;
-    const subscriptionKey = userId
-      ? CacheType.COLLECTION_USER_SUBSCRIPTION(userId, orgId)
-      : null;
-
-    const keys = [
-      orgContentKey,
-      ...(libraryKey ? [libraryKey] : []),
-      ...(subscriptionKey ? [subscriptionKey] : []),
-    ];
-    const results = await Promise.all(keys.map((k) => cache.getVersion(k)));
-    for (let i = 0; i < keys.length; i++) {
-      versions[keys[i]] = results[i];
-    }
-  } catch {
-    // Graceful degradation — versions stay empty, no staleness detection
-  }
-  return versions;
 }

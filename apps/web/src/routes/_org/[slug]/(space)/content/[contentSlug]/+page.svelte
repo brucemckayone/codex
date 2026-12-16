@@ -13,6 +13,7 @@
   import { enhance } from '$app/forms';
   import { afterNavigate, goto, invalidate } from '$app/navigation';
   import { page } from '$app/state';
+  import { purchaseOutcome } from '$lib/utils/could-not-reach';
   import * as m from '$paraglide/messages';
   import { ContentDetailView } from '$lib/components/content';
   import PieceCard from '$lib/components/kinds/PieceCard.svelte';
@@ -52,6 +53,8 @@
   const content = $derived(data.content);
 
   let purchasing = $state(false);
+  /** The last buy press could not reach the server: said in the page's own error box. */
+  let purchaseUnreachable = $state(false);
 
   /** Feature flag from org layout — when false, subscription UI is hidden */
   const enableSubscriptions = $derived(data.enableSubscriptions ?? true);
@@ -268,10 +271,18 @@
 
   function handlePurchase() {
     purchasing = true;
+    purchaseUnreachable = false;
     return async ({ result, update }: { result: any; update: () => Promise<void> }) => {
       purchasing = false;
-      if (result.type === 'success' && result.data?.sessionUrl) {
+      const outcome = purchaseOutcome(result);
+      if (outcome === 'checkout') {
         window.location.href = result.data.sessionUrl;
+        return;
+      }
+      // Offline: keep the page (update() would swap in the error page) and
+      // say so where a checkout error goes (Codex-4mxee.10.9).
+      if (outcome === 'unreachable') {
+        purchaseUnreachable = true;
         return;
       }
       await update();
@@ -308,7 +319,7 @@
   }}
   progress={accessState.progress}
   isAuthenticated={!!data.accessAndProgress}
-  formResult={form}
+  formResult={purchaseUnreachable ? { checkoutError: m.offline_could_not_reach() } : form}
   {creatorName}
   {titleSuffix}
   journeyLink={parentCourse}

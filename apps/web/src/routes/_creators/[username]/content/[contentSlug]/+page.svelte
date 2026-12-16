@@ -13,6 +13,7 @@
   import { enhance } from '$app/forms';
   import { invalidate } from '$app/navigation';
   import { page } from '$app/state';
+  import { purchaseOutcome } from '$lib/utils/could-not-reach';
   import * as m from '$paraglide/messages';
   import { ContentDetailView, RelatedContent } from '$lib/components/content';
   import { formatPrice } from '$lib/utils/format';
@@ -35,6 +36,8 @@
   const content = $derived(data.content);
 
   let purchasing = $state(false);
+  /** The last buy press could not reach the server: said in the page's own error box. */
+  let purchaseUnreachable = $state(false);
 
   // Subscription context — shared composable (see
   // `$lib/utils/subscription-context.svelte.ts`). Creator content is
@@ -129,10 +132,18 @@
 
   function handlePurchase() {
     purchasing = true;
+    purchaseUnreachable = false;
     return async ({ result, update }: { result: any; update: () => Promise<void> }) => {
       purchasing = false;
-      if (result.type === 'success' && result.data?.sessionUrl) {
+      const outcome = purchaseOutcome(result);
+      if (outcome === 'checkout') {
         window.location.href = result.data.sessionUrl;
+        return;
+      }
+      // Offline: keep the page (update() would swap in the error page) and
+      // say so where a checkout error goes (Codex-4mxee.10.9).
+      if (outcome === 'unreachable') {
+        purchaseUnreachable = true;
         return;
       }
       await update();
@@ -165,7 +176,7 @@
   }}
   progress={accessState.progress}
   isAuthenticated={!!data.accessAndProgress}
-  formResult={form}
+  formResult={purchaseUnreachable ? { checkoutError: m.offline_could_not_reach() } : form}
   {creatorName}
   titleSuffix={creatorName}
   requiresSubscription={subscription.subCtx.requiresSubscription}

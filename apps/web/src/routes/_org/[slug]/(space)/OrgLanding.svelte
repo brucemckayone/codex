@@ -21,6 +21,7 @@
   import { browser } from '$app/environment';
   import { replaceState } from '$app/navigation';
   import { page } from '$app/state';
+  import { couldNotReach } from '$lib/utils/could-not-reach';
   import * as m from '$paraglide/messages';
   import { ContentCard } from '$lib/components/ui/ContentCard';
   import { deriveContentAccessKind } from '$lib/utils/content-access';
@@ -531,7 +532,9 @@
         signInToFollow();
         return;
       }
-      toast.error(m.org_follow_failed());
+      toast.error(
+        couldNotReach(error) ? m.offline_could_not_reach() : m.org_follow_failed()
+      );
     } finally {
       followLoading = false;
     }

@@ -2687,3 +2687,76 @@ test.describe
       expect(sent).toHaveLength(0);
     });
   });
+
+test.describe
+  .serial('The org footer, both ways (Codex-4mxee.10.9)', () => {
+    test.use({ viewport: { width: 1440, height: 900 } });
+
+    test('inside the org there is no footer, as H', async ({
+      page,
+      baseURL,
+    }) => {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', 'of-blood-and-bones', '/you'));
+      await expect(page.locator('[data-frame="inside"]')).toBeVisible();
+      await expect(page.locator('footer.org-footer')).toHaveCount(0);
+    });
+
+    test('a visitor keeps the footer', async ({ page, baseURL }) => {
+      await page.goto(orgUrl(baseURL ?? '', 'of-blood-and-bones', '/'));
+      const footer = page.locator('footer.org-footer');
+      await expect(footer).toBeVisible();
+      await expect(footer.getByRole('link', { name: 'Terms' })).toBeVisible();
+    });
+  });
+
+/**
+ * Sign-out clears the org's origin (Codex-4mxee.10.9). localStorage is kept
+ * per origin, and `/logout` lands on the platform's login page, so the clear
+ * there never reached `{slug}.`: the org origin kept the person's standing
+ * and library after they signed out. The sign-out control now clears this
+ * origin before it leaves. Read back on a static file of the org origin, so no
+ * page code runs and writes anything first.
+ */
+test.describe
+  .serial('Sign-out clears the org origin (Codex-4mxee.10.9)', () => {
+    test.use({ viewport: { width: 1440, height: 900 } });
+
+    /** What is the person's on an origin, and nothing a visitor writes. */
+    const PERSON_KEYS = [
+      'codex-org-standing',
+      'codex-library',
+      'codex-subscription',
+      'codex-org-course-plans',
+      'codex-playback-progress',
+      'codex-dismissals',
+      'codex-following',
+      'codex-saved',
+      'codex-versions',
+      'codex-state-owner',
+    ];
+    const held = (page: Page) =>
+      page.evaluate(
+        (keys) => keys.filter((key) => localStorage.getItem(key) !== null),
+        PERSON_KEYS
+      );
+
+    test("signing out inside the org leaves none of the person's keys on its origin", async ({
+      page,
+      baseURL,
+    }) => {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', 'of-blood-and-bones', '/you'));
+      await expect(page.locator('[data-frame="inside"]')).toBeVisible();
+      // The frame's sets bring the person's standing, kept on this origin.
+      await expect.poll(() => held(page)).toContain('codex-org-standing');
+
+      await page.locator('[data-row="signout"] button').click();
+      await page.waitForURL(/\/login\?logout=1/);
+
+      await page.goto(
+        orgUrl(baseURL ?? '', 'of-blood-and-bones', '/robots.txt')
+      );
+      expect(await held(page)).toEqual([]);
+    });
+  });

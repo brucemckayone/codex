@@ -1,0 +1,174 @@
+{
+  "about": "The Org Home speed budgets (Codex-4mxee.10.12): every number in the performance plan's table 'The bar, as numbers', each with its reason and the check that reads it. This file fails nothing itself; every check reads it. Numbers only get tighter. Raising a limit (or one place's), removing a budget (or one of its places) or making a blocking budget report-only needs the OWNER's countersign, as the architecture gate's exceptions already work: a trailer 'G0-RAISE: BUDGET <id>@<hash> - <reason>' in a commit with no Claude Co-Authored-By line. An agent trailer never counts. budgets.test.ts prints the line to sign. Counts block; timings report (owner, 2026-12-16).",
+  "measured": "Today's numbers: the performance session, 2026-12-16, a production build of c28925c61 on the owner's Mac (perf/browser.html and perf/browser-baseline-2026-12-16.json).",
+  "budgets": {
+    "move.requests": {
+      "limit": 0,
+      "unit": "requests",
+      "better": "lower",
+      "blocks": true,
+      "today": "1 or 2 (For you to Browse is 2: /browse answered a redirect, then /watch was asked)",
+      "reason": "A place drawn from the browser's copy has nothing to wait for (owner, 2026-12-16). A count never flickers: requests and bytes per move were identical across three runs of every move, so it can block. A move that asks nothing also cannot trip the 100-a-minute rate limit by browsing (40 moves in a row locked a person out today).",
+      "scope": "a move to a local-first place: Watch, Listen and Read since part 10.9",
+      "readers": ["apps/web/e2e/org/moves.spec.ts"]
+    },
+    "back.requests": {
+      "limit": 0,
+      "unit": "requests",
+      "better": "lower",
+      "blocks": true,
+      "today": "1 (the back button asked the server again)",
+      "reason": "Going back is the same as moving: the place you left is still in the browser's copy, so the back button asks nothing (owner, 2026-12-16).",
+      "scope": "the back button onto a local-first place",
+      "readers": ["apps/web/e2e/org/moves.spec.ts"]
+    },
+    "move.drawnMs": {
+      "limit": 100,
+      "unit": "ms",
+      "better": "lower",
+      "blocks": false,
+      "today": "1,200 to 2,200 ms (the server's wait, then a 0.3-0.4 s cross-fade)",
+      "reason": "Under 0.1 s from the click to the place drawn, local or deployed (the owner decided this). Timed to the FIRST frame of the new place, never the end of a stream. A timing spreads by up to 1.3 s on a busy machine, so it is reported and charted for two weeks, then reviewed by the owner; it never blocks.",
+      "scope": "a move to a local-first place",
+      "readers": ["apps/web/e2e/org/moves.spec.ts"]
+    },
+    "back.drawnMs": {
+      "limit": 100,
+      "unit": "ms",
+      "better": "lower",
+      "blocks": false,
+      "today": "1,500 ms",
+      "reason": "The back button draws the place you left as fast as a move does. Reported, never blocking, as move.drawnMs.",
+      "scope": "the back button onto a local-first place",
+      "readers": ["apps/web/e2e/org/moves.spec.ts"]
+    },
+    "firstVisit.onScreenMs": {
+      "limit": 1000,
+      "unit": "ms",
+      "better": "lower",
+      "blocks": false,
+      "today": "700 to 2,700 ms",
+      "reason": "A first visit shows something within a second on every place (accepted as a start, owner 2026-12-16). A timing: reported, never blocking.",
+      "scope": "every place, a first visit",
+      "readers": [
+        "perf/measure-browser.mjs (the performance session's measuring tool; the first-visit test will read this when it is wired in)"
+      ]
+    },
+    "firstVisit.usableMs": {
+      "limit": 1500,
+      "unit": "ms",
+      "better": "lower",
+      "blocks": false,
+      "today": "900 to 3,100 ms",
+      "reason": "A first visit is usable (its links work) within 1.5 s on every place (accepted as a start, owner 2026-12-16). A timing: reported, never blocking.",
+      "scope": "every place, a first visit",
+      "readers": [
+        "perf/measure-browser.mjs (the performance session's measuring tool; the first-visit test will read this when it is wired in)"
+      ]
+    },
+    "script.perPlaceKb": {
+      "limit": 736,
+      "target": 350,
+      "unit": "kB (1,024 bytes) of script at brotli 5, as perf/measure-browser.mjs counts it, rounded to the nearest kB",
+      "better": "lower",
+      "blocks": true,
+      "today": "555 to 736 kB (a piece is the heaviest), each place's in places: the median of 3 runs on the production build of c28925c61, signed in as the show org's owner, 2026-12-16 (perf/browser-baseline-2026-12-16.json, weight.js and weight.css).",
+      "reason": "No worse from day one, then under 350 kB (accepted as a start, owner 2026-12-16). A byte count does not flicker, so it can block. 504 kB of it is shared by every place; the one-file wording is 120 kB of that (perf/plan.html, 'For the build lead'). Each place is capped at its own number today, before any cut (owner, 2026-12-16: 'Yes, cap it at today'), so no place can grow into the room a heavier place leaves.",
+      "scope": "the script one place sends on a first visit",
+      "readers": [
+        "Codex-g4yi5 (the weight budget's scoping task; until it lands, perf/measure-browser.mjs measures it)",
+        "weight check (Codex-4mxee.10.15)"
+      ],
+      "places": {
+        "/": 653,
+        "/watch": 562,
+        "/listen": 562,
+        "/read": 562,
+        "/topics/healing": 566,
+        "/portals": 576,
+        "/new": 555,
+        "/you": 556,
+        "/library": 562,
+        "/content/morning-somatic-flow": 736,
+        "/journeys/bone-deep/dashboard": 571
+      }
+    },
+    "style.perPlaceKb": {
+      "limit": 92,
+      "unit": "kB (1,024 bytes) of styles at brotli 5, as perf/measure-browser.mjs counts it, rounded to the nearest kB",
+      "better": "lower",
+      "blocks": true,
+      "today": "60 to 92 kB (For you is the heaviest, 40 files), each place's in places: the same runs as the script.",
+      "reason": "The owner capped code weight at today's size before any cut. Styles count beside script: the frame's styles load on every place, and a byte count does not flicker, so it can block. Each place is capped at its own number today, before any cut (owner, 2026-12-16: 'Yes, cap it at today'), so no place can grow into the room a heavier place leaves.",
+      "scope": "the styles one place sends on a first visit, on the show org",
+      "places": {
+        "/": 92,
+        "/watch": 64,
+        "/listen": 64,
+        "/read": 64,
+        "/topics/healing": 65,
+        "/portals": 66,
+        "/new": 61,
+        "/you": 62,
+        "/library": 63,
+        "/content/morning-somatic-flow": 60,
+        "/journeys/bone-deep/dashboard": 66
+      },
+      "readers": ["weight check (Codex-4mxee.10.15)"]
+    },
+    "script.sharedKb": {
+      "limit": 504,
+      "unit": "kB (1,024 bytes) at brotli 5, as the performance plan counts it",
+      "better": "lower",
+      "blocks": true,
+      "today": "504 kB in 193 files (1,814 kB unpacked) on the production build of c28925c61 (perf/plan.html, 'For the build lead'); perf/weight-1.html recounts 499 kB in 191 files, leaving out the leaf pages.",
+      "reason": "Every place pays this before its own script, so growth here moves every place at once. Capped at today before any cut (owner, 2026-12-16); the cuts that would lower it are sized in perf/weight-1.html.",
+      "scope": "the script every place shares: the static-import closure of the Kit entry, app.js and nodes 0, 23 and the leaf, intersected over nine places, read from .svelte-kit/output/client/.vite/manifest.json",
+      "readers": ["weight check (Codex-4mxee.10.15)"]
+    },
+    "freeze.slowCpuMs": {
+      "limit": 200,
+      "unit": "ms",
+      "better": "lower",
+      "blocks": false,
+      "today": "500 ms on For you, with the processor slowed four times",
+      "reason": "On a slower phone or laptop the longest freeze stays under 0.2 s, so a tap is answered (accepted as a start, owner 2026-12-16). A timing: reported, never blocking.",
+      "scope": "every place, a first visit, the processor slowed four times",
+      "readers": ["perf/measure-browser.mjs (--throttle 4)"]
+    },
+    "layoutShift": {
+      "limit": 0.1,
+      "unit": "layout shift score",
+      "better": "lower",
+      "blocks": false,
+      "today": "0.06 at worst",
+      "reason": "Things do not jump as the page loads: 'good' is under 0.1, and it stays there. A measurement that moves with timing, so it is reported.",
+      "scope": "every place, a first visit",
+      "readers": ["perf/measure-browser.mjs"]
+    },
+    "workerCalls.perPlace": {
+      "limit": 22,
+      "unit": "worker calls",
+      "better": "lower",
+      "blocks": true,
+      "today": "8 to 22 (For you is 18 to 22; part 10.8 took six moves from 63 calls to 38)",
+      "reason": "The loader rule caps what one place asks of the workers. A start: no place asks more than the most any place asks today; the loader rule sets each place's own cap and only ever lowers it.",
+      "scope": "one place's server load",
+      "readers": [
+        "Codex-4mxee.10.14 (the loader rule, lands with parts 10.10 and 10.11)"
+      ]
+    },
+    "firstPage.frameDataKb": {
+      "limit": 24,
+      "unit": "kB of the frame's data, uncompressed, on the show org",
+      "better": "lower",
+      "blocks": true,
+      "today": "5.1 kB (1.7 kB brotli) before part 10.9; 23.3 kB (5.5 kB brotli) after it, on Of Blood & Bones as a follower, of which the org's sets are 18.7 kB for its 29 pieces (7 videos, 7 recordings, 15 articles), about 0.6 kB a piece. Measured 2026-12-16 on the local dev stack.",
+      "reason": "The design's second open point, settled by part 10.9: the catalogue rides along once, on the first page, so every move after it asks nothing. On the show org that costs 18 kB more on a first page (3.8 kB brotli) and saves Watch's own 6.2 kB answer on every move. It grows with the catalogue, about 0.6 kB a piece, up to the kind view's cap of 300 a kind: an org near the cap would carry about half a megabyte, which is the case to review before one exists.",
+      "scope": "the org layout's server data on a first page, for someone inside",
+      "readers": [
+        "the lane's weight tool (weight-e10g.mjs, kept with the performance handover); the first-visit test will read this when it is wired in"
+      ]
+    }
+  }
+}

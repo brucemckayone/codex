@@ -171,6 +171,13 @@ export const USER_SCOPED_LOCAL_KEYS = [
    * of their `saved_items`, so a new user must never draw it.
    */
   'codex-saved',
+  /**
+   * `org-copy/org-copy.svelte.ts` — THIS user's standing in each org (what
+   * opens the cards: following, their plan, what they bought), the browser's
+   * copy Watch, Listen and Read draw from (Codex-4mxee.10.9). The org's
+   * catalogue beside it (`codex-org-catalogue`) is public and stays.
+   */
+  'codex-org-standing',
 ] as const;
 
 /**

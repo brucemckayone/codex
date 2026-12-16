@@ -1,9 +1,10 @@
 /**
- * Watch, Listen and Read, read for someone inside (Org Home epic 6,
- * Codex-4mxee.6.1), and Browse, which opens the last of them.
- *
- * VISITORS keep Explore (decision 4): a kind view sends them to
- * `/explore?type=…`, Browse to `/explore`, so every link works for everyone.
+ * The kind views' reads (Org Home epic 6, Codex-4mxee.6.1): every piece of a
+ * kind, the org's topics, and what opens the cards. Since part 10.9
+ * (Codex-4mxee.10.9) Watch, Listen and Read have no server load: the frame
+ * reads these once, as the org's sets (`./org-sets`), and the browser keeps
+ * them (`$lib/org-copy`). A topic's page, New since, You and search read
+ * them here still.
  *
  * ONE KIND, ONE LIST. The shelves, the topics' counts and the filters' counts
  * all come from the kind's own list, so they follow the filters with no read
@@ -19,11 +20,9 @@
  * curator's order) and what opens the cards (`readCardAccess`). A failed
  * catalogue read is never "nothing here": the page keeps its box and says so.
  */
-import { type Cookies, redirect } from '@sveltejs/kit';
 import type { TopicItem } from '$lib/components/topic/topic-card.types';
 import type { ForYouAccess, ForYouRead } from '$lib/for-you/types';
-import { type Piece, type PieceType, pieceOf } from '$lib/kinds/filters';
-import { isKindRoute, KIND_ROUTES, type KindRoute } from '$lib/kinds/view';
+import { type Piece, pieceOf } from '$lib/kinds/filters';
 import { logger } from '$lib/observability';
 import type { createServerApi } from './api';
 import { readCardAccess } from './for-you';
@@ -34,14 +33,6 @@ type Api = ReturnType<typeof createServerApi>;
 export const KIND_READ_PAGE = 50;
 /** The most a kind view reads: six pages. */
 export const KIND_READ_CAP = 300;
-/** The kind you were last in, so Browse opens it again. Host-only, per org. */
-export const LAST_KIND_COOKIE = 'codex-kind';
-const LAST_KIND_MAX_AGE = 60 * 60 * 24 * 365;
-
-/** What a list of pieces read gives the page. */
-export type PiecesRead =
-  | { ok: true; pieces: Piece[]; total: number; capped: boolean }
-  | { ok: false };
 
 const start = <T>(send: () => Promise<T>) => Promise.resolve().then(send);
 
@@ -130,87 +121,4 @@ export async function readAccess(
     warn('access', orgId, error);
     return { ok: false };
   }
-}
-
-export interface KindViewData {
-  kind: KindRoute;
-  type: PieceType;
-  read: PiecesRead;
-  topics: TopicItem[];
-  access: ForYouRead<ForYouAccess>;
-}
-
-export interface KindViewInput {
-  api: Api;
-  org: { id: string };
-  kind: string;
-  inside: boolean;
-  cookies: Cookies;
-  url: URL;
-}
-
-/** One kind view: a visitor goes to Explore filtered to it. */
-export async function loadKindView({
-  api,
-  org,
-  kind,
-  inside,
-  cookies,
-  url,
-}: KindViewInput): Promise<KindViewData> {
-  if (!isKindRoute(kind)) redirect(303, '/explore');
-  const type = KIND_ROUTES[kind];
-  if (!inside) redirect(303, `/explore?type=${type}`);
-
-  cookies.set(LAST_KIND_COOKIE, kind, {
-    path: '/',
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: url.protocol === 'https:',
-    maxAge: LAST_KIND_MAX_AGE,
-  });
-
-  const [read, topics, access] = await Promise.all([
-    readEveryPiece(api, { orgId: org.id, contentType: type }).then(
-      (value): PiecesRead => ({ ok: true, ...value }),
-      (error: unknown): PiecesRead => {
-        warn(`kind:${kind}`, org.id, error);
-        return { ok: false };
-      }
-    ),
-    readTopics(api, org.id),
-    readAccess(api, org.id),
-  ]);
-  // Without the topics the kind is still drawn, as one grid.
-  return { kind, type, read, topics: topics.ok ? topics.value : [], access };
-}
-
-/**
- * Where Browse opens: the kind you were last in while it has pieces, else the
- * first kind that has any (as kit/app.js), else Watch. One read: the org's
- * public stats, which count each kind. A visitor gets Explore.
- */
-export async function browseTarget({
-  api,
-  org,
-  inside,
-  lastKind,
-}: {
-  api: Pick<Api, 'org'>;
-  org: { id: string; slug: string };
-  inside: boolean;
-  lastKind: string | undefined;
-}): Promise<string> {
-  if (!inside) return '/explore';
-  let counts: Record<PieceType, number> | null = null;
-  try {
-    counts = (await api.org.getPublicStats(org.slug))?.content ?? null;
-  } catch (error) {
-    warn('browse', org.id, error);
-  }
-  const has = (route: KindRoute) =>
-    counts ? counts[KIND_ROUTES[route]] > 0 : true;
-  if (isKindRoute(lastKind) && has(lastKind)) return `/${lastKind}`;
-  const first = (Object.keys(KIND_ROUTES) as KindRoute[]).find(has);
-  return `/${first ?? 'watch'}`;
 }

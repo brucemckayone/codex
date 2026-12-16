@@ -42927,6 +42927,22 @@ export const kind_failed = () => `Couldn’t load these. Reload the page to try 
  * @returns {string}
  */
 /* @__NO_SIDE_EFFECTS__ */
+export const kind_failed_retry = () => `Try again`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
+export const offline_could_not_reach = () => `Couldn't reach the server. Check your connection, then try again.`
+
+
+/**
+ * 
+ * @returns {string}
+ */
+/* @__NO_SIDE_EFFECTS__ */
 export const kind_empty_video = () => `Nothing to watch here yet.`
 
 

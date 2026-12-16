@@ -15,6 +15,7 @@ import { createCollection, localStorageCollectionOptions } from '@tanstack/db';
 import { browser } from '$app/environment';
 import { registerUserScopedReset } from '$lib/client/user-scoped-state';
 import { purgeLocalCollection } from './purge-collection';
+import { upsert } from './upsert';
 
 export interface DismissalItem {
   /** Caller-defined key — collection key. */
@@ -23,11 +24,20 @@ export interface DismissalItem {
   dismissedAt: string;
 }
 
+/**
+ * Started at once (Codex-vx6dk). A collection syncs, which is what loads its
+ * stored rows into `state`, only when something starts it, and the usual
+ * starter is a live query. None holds this one: `isDismissed` reads `state`
+ * directly. Left idle, every dismissal was written to localStorage and never
+ * read back, so `isDismissed` was always false. Nothing ever unsubscribes, so
+ * the collection is never collected after this.
+ */
 export const dismissalCollection = browser
   ? createCollection<DismissalItem, string>(
       localStorageCollectionOptions({
         storageKey: 'codex-dismissals',
         getKey: (item) => item.key,
+        startSync: true,
       })
     )
   : undefined;
@@ -62,10 +72,5 @@ export function dismiss(key: string): void {
     key,
     dismissedAt: new Date().toISOString(),
   };
-  // Manual upsert — @tanstack/db 0.5 has no native upsert primitive
-  if (dismissalCollection.state.has(key)) {
-    dismissalCollection.update(key, () => item);
-  } else {
-    dismissalCollection.insert(item);
-  }
+  upsert(dismissalCollection, key, item);
 }

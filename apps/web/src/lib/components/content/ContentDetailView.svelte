@@ -35,6 +35,7 @@
   import { page } from '$app/state';
   import { browser } from '$app/environment';
   import { invalidate } from '$app/navigation';
+  import { couldNotReach } from '$lib/utils/could-not-reach';
   import * as m from '$paraglide/messages';
   // PreviewPlayer must stay statically imported: it imports from
   // $lib/remote/checkout.remote, and SvelteKit's experimental remote
@@ -553,7 +554,11 @@
       followingStore.set(orgId, false);
       toast.error(
         m.org_follow(),
-        error instanceof Error ? error.message : undefined
+        couldNotReach(error)
+          ? m.offline_could_not_reach()
+          : error instanceof Error
+            ? error.message
+            : undefined
       );
     } finally {
       followInFlight = false;

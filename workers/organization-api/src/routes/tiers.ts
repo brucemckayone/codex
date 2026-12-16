@@ -57,9 +57,16 @@ import { z } from 'zod';
  * tier's account-wide 1,000 writes/day, halving the writes on every
  * create/update/delete/reorder is the point.
  *
- * The version is deliberately NOT bumped any more. A tier change does not
- * alter org members or org settings, which share this `id`, so staling them
- * only forced each to spend a write of its own on its next read.
+ * The org's version is deliberately NOT bumped any more. A tier change does
+ * not alter org members or org settings, which share this `id`, so staling
+ * them only forced each to spend a write of its own on its next read.
+ *
+ * The PLANS' OWN version is bumped instead (Codex-4mxee.10.9):
+ * `COLLECTION_ORG_TIERS(orgId)`, a signal key with no data under it, one
+ * write. Without it nothing told a reader the plans had changed: the browser's
+ * copy of the org's sets checks it on a tab return, and re-reads the frame's
+ * plans when it moved. Bumped even when the list could not be re-read: the
+ * write committed, so the plans did change.
  *
  * Never throws. The mutation has already committed, so a failed refresh must
  * not fail it: it is logged, and the slot keeps the old list until its TTL.
@@ -80,6 +87,11 @@ async function warmTierCache(
   orgId: string
 ): Promise<void> {
   if (!ctx.env.CACHE_KV) return;
+  const cache = new VersionedCache({
+    kv: ctx.env.CACHE_KV,
+    waitUntil: (promise) => ctx.executionCtx.waitUntil(promise),
+    obs: ctx.obs,
+  });
   let tiers: unknown;
   try {
     tiers = await ctx.services.tier.listTiers(orgId);
@@ -88,14 +100,11 @@ async function warmTierCache(
       organizationId: orgId,
       error: error instanceof Error ? error.message : String(error),
     });
+    await cache.invalidate(CacheType.COLLECTION_ORG_TIERS(orgId));
     return;
   }
-  const cache = new VersionedCache({
-    kv: ctx.env.CACHE_KV,
-    waitUntil: (promise) => ctx.executionCtx.waitUntil(promise),
-    obs: ctx.obs,
-  });
   await cache.set(orgId, CacheType.ORG_TIERS, tiers, { ttl: 86400 });
+  await cache.invalidate(CacheType.COLLECTION_ORG_TIERS(orgId));
 }
 
 const app = new Hono<HonoEnv>();

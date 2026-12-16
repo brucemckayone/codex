@@ -1,0 +1,259 @@
+/**
+ * The move test (Org Home part 10.13, Codex-4mxee.10.13): a move to a
+ * local-first place waits on no request.
+ *
+ * Watch, Listen and Read are drawn from the browser's copy of the org's sets
+ * since part 10.9: the frame brings them on arrival, and a move between
+ * places asks the server nothing. This presses the moves a person makes
+ * (For you, then Browse, Listen, Watch and the back button) and:
+ *
+ * - BLOCKS when a move onto one of those places makes any data request
+ *   (SvelteKit's `__data.json`, a remote function, a worker call): today's
+ *   build made 1 or 2. A count never flickers, so it can block
+ *   (`move.requests`, `back.requests` in `src/lib/perf/budgets.json`).
+ * - REPORTS, never blocks, the time from the click until the new place's
+ *   first frame is drawn (`move.drawnMs`, `back.drawnMs`): a timing spreads
+ *   on a busy machine.
+ *
+ * The way of measuring is the performance session's
+ * (`perf/measure-browser.mjs`): a probe
+ * added before the page's own code records each title change and the frame
+ * after it, and the page is asked for uncompressed answers (a preview
+ * server's gzip holds a streamed page back). A click is dispatched on the
+ * link itself, so no hover preload gives it a head start: the worst case.
+ *
+ * WHERE IT RUNS. In the E2E Web Tests job, which builds the app (`pnpm
+ * build`) and serves that production build through `wrangler dev`
+ * (testing.yml, "Start Wrangler dev server"), as one more case: no new job,
+ * no shard. Locally it runs against the dev server too; a dev server fetches
+ * modules one by one, but modules are scripts, which this never counts.
+ *
+ * At ONE width, 1440: the moves are the same at every width.
+ */
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { expect, type Page, type Request, test } from '@playwright/test';
+import { type BudgetsFile, budgetOf } from '../../src/lib/perf/budgets';
+import { E2E_BASE_URL, orgUrl } from '../helpers/origin';
+import { loginAsSeedViewer } from '../helpers/seed-auth';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const BUDGETS = JSON.parse(
+  readFileSync(join(here, '../../src/lib/perf/budgets.json'), 'utf8')
+) as BudgetsFile;
+
+/** The seed's Of Blood & Bones: viewer@test.com follows it, so is inside. */
+const ORG = 'of-blood-and-bones';
+
+const PROBE = `(() => {
+  const P = (window.__moves = { titles: [], clicks: [], pops: [] });
+  const twoFrames = (fn) => requestAnimationFrame(() => requestAnimationFrame(fn));
+  let title = null;
+  new MutationObserver(() => {
+    if (document.title === title) return;
+    title = document.title;
+    const entry = { t: performance.now(), title, path: location.pathname, painted: null };
+    P.titles.push(entry);
+    twoFrames(() => { entry.painted = performance.now(); });
+  }).observe(document, { subtree: true, childList: true, characterData: true });
+  document.addEventListener('click', () => P.clicks.push(performance.now()), true);
+  window.addEventListener('popstate', () => P.pops.push(performance.now()), true);
+})();`;
+
+/** A request a move can wait on: page data, a remote function, a worker call. */
+function isDataRequest(req: Request): boolean {
+  const url = new URL(req.url());
+  return (
+    url.pathname.endsWith('/__data.json') ||
+    url.pathname.startsWith('/_app/remote/') ||
+    req.resourceType() === 'fetch' ||
+    req.resourceType() === 'xhr'
+  );
+}
+
+interface MoveResult {
+  move: string;
+  landedOn: string;
+  requests: string[];
+  drawnMs: number | null;
+}
+
+/**
+ * Press one move and record every data request it makes, from the press
+ * until nothing is in flight for a second, and the time to the new place's
+ * first frame.
+ */
+async function press(
+  page: Page,
+  move: string,
+  act: (page: Page) => Promise<void>
+): Promise<MoveResult> {
+  const before = await page.evaluate(() => {
+    const P = (
+      window as unknown as {
+        __moves: { titles: unknown[]; clicks: unknown[]; pops: unknown[] };
+      }
+    ).__moves;
+    return {
+      titles: P.titles.length,
+      clicks: P.clicks.length,
+      pops: P.pops.length,
+      path: location.pathname,
+    };
+  });
+  const seen: string[] = [];
+  let inflight = 0;
+  let lastChange = Date.now();
+  const started = (req: Request) => {
+    if (!isDataRequest(req)) return;
+    const url = new URL(req.url());
+    seen.push(
+      `${req.method()} ${url.host === new URL(page.url()).host ? '' : url.origin}${url.pathname}`
+    );
+    inflight++;
+    lastChange = Date.now();
+  };
+  const ended = (req: Request) => {
+    if (!isDataRequest(req)) return;
+    inflight--;
+    lastChange = Date.now();
+  };
+  page.on('request', started);
+  page.on('requestfinished', ended);
+  page.on('requestfailed', ended);
+  try {
+    await act(page);
+    await page.waitForFunction(
+      (b) => {
+        const P = (
+          window as unknown as {
+            __moves: { titles: { painted: number | null }[] };
+          }
+        ).__moves;
+        return (
+          location.pathname !== b.path &&
+          P.titles.length > b.titles &&
+          P.titles[b.titles]?.painted != null
+        );
+      },
+      before,
+      { polling: 50, timeout: 30_000 }
+    );
+    // Quiet: nothing in flight for a second (at most ten).
+    const end = Date.now() + 10_000;
+    while (
+      Date.now() < end &&
+      (inflight > 0 || Date.now() - lastChange < 1000)
+    ) {
+      await page.waitForTimeout(100);
+    }
+  } finally {
+    page.off('request', started);
+    page.off('requestfinished', ended);
+    page.off('requestfailed', ended);
+  }
+  const timing = await page.evaluate((b) => {
+    const P = (
+      window as unknown as {
+        __moves: {
+          titles: { painted: number | null }[];
+          clicks: number[];
+          pops: number[];
+        };
+      }
+    ).__moves;
+    const start = P.clicks[b.clicks] ?? P.pops[b.pops] ?? null;
+    const drawn = P.titles[b.titles]?.painted ?? null;
+    return { start, drawn, path: location.pathname };
+  }, before);
+  return {
+    move,
+    landedOn: timing.path,
+    requests: seen,
+    drawnMs:
+      timing.start == null || timing.drawn == null
+        ? null
+        : Math.round(timing.drawn - timing.start),
+  };
+}
+
+/** Click the first visible link to `href`, as the page itself would see a click. */
+const clickLink = (href: string) => async (page: Page) => {
+  const link = page
+    .locator(`a[href="${href}"]`)
+    .filter({ visible: true })
+    .first();
+  await expect(link, `a visible link to ${href}`).toBeVisible();
+  await link.evaluate((el: HTMLElement) => el.click());
+};
+
+test.describe('Moves between local-first places', () => {
+  test.use({
+    viewport: { width: 1440, height: 900 },
+    extraHTTPHeaders: { 'accept-encoding': 'identity' },
+  });
+
+  test('a move to Watch, Listen or Read, or back, waits on no request', async ({
+    page,
+  }) => {
+    const moveRequests = budgetOf(BUDGETS, 'move.requests');
+    const backRequests = budgetOf(BUDGETS, 'back.requests');
+    const moveDrawn = budgetOf(BUDGETS, 'move.drawnMs');
+    const backDrawn = budgetOf(BUDGETS, 'back.drawnMs');
+    expect(moveRequests && backRequests && moveDrawn && backDrawn).toBeTruthy();
+
+    await page.addInitScript(PROBE);
+    await loginAsSeedViewer(page, { navigateTo: null });
+    await page.goto(orgUrl(E2E_BASE_URL, ORG, '/'));
+    // Inside, so For you and the places' frame: hydrated once the frame's
+    // own link to Browse answers a click.
+    await expect(
+      page.locator('a[href="/browse"]').filter({ visible: true }).first()
+    ).toBeVisible();
+    await page.waitForLoadState('networkidle');
+
+    const results: MoveResult[] = [];
+    results.push(await press(page, 'For you -> Browse', clickLink('/browse')));
+    expect(results[0]?.landedOn).toMatch(/^\/(watch|listen|read)$/);
+    // From wherever Browse opened, to Listen then Watch (or the other way).
+    const first = results[0]?.landedOn === '/listen' ? '/watch' : '/listen';
+    const second = first === '/listen' ? '/watch' : '/listen';
+    results.push(await press(page, `-> ${first.slice(1)}`, clickLink(first)));
+    results.push(await press(page, `-> ${second.slice(1)}`, clickLink(second)));
+    results.push(
+      await press(page, 'the back button', (p) =>
+        p.goBack({ waitUntil: 'commit' }).then(() => undefined)
+      )
+    );
+
+    for (const r of results) {
+      const isBack = r.move === 'the back button';
+      const drawnBudget = isBack ? backDrawn : moveDrawn;
+      test.info().annotations.push({
+        type: 'move timing (reported, never blocks)',
+        description: `${r.move} -> ${r.landedOn}: drawn in ${r.drawnMs ?? '?'} ms (budget ${drawnBudget?.limit} ms), ${r.requests.length} data request(s)`,
+      });
+      console.log(
+        `move ${r.move.padEnd(20)} -> ${r.landedOn.padEnd(8)} drawn ${String(r.drawnMs ?? '?').padStart(5)} ms   requests ${r.requests.length}${r.requests.length ? `: ${r.requests.join(', ')}` : ''}`
+      );
+    }
+    await test.info().attach('moves.json', {
+      body: JSON.stringify(results, null, 1),
+      contentType: 'application/json',
+    });
+
+    // The counts block (budgets.json: counts block, timings report).
+    for (const r of results) {
+      const limit =
+        (r.move === 'the back button' ? backRequests : moveRequests)?.limit ??
+        0;
+      expect
+        .soft(
+          r.requests.length,
+          `${r.move} -> ${r.landedOn} waited on: ${r.requests.join(', ') || 'nothing'}`
+        )
+        .toBeLessThanOrEqual(limit);
+    }
+  });
+});

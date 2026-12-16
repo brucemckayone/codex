@@ -97,7 +97,7 @@ vi.mock('@codex/database', async (importOriginal) => {
 });
 
 // Imported AFTER the mocks so the real registry resolves the mocked classes.
-import { CacheType } from '@codex/cache';
+import { buildVersionKey, CacheType } from '@codex/cache';
 import { membershipCacheKey } from '@codex/worker-utils';
 import tiers from '../tiers';
 
@@ -199,6 +199,10 @@ const jsonBody = (body: unknown) => ({
 });
 
 const TIERS_PATH = `/api/organizations/${ORG_ID}/tiers`;
+/** The plans' own version key (Codex-4mxee.10.9): a signal with no data under it. */
+const PLANS_VERSION_KEY = buildVersionKey(
+  CacheType.COLLECTION_ORG_TIERS(ORG_ID)
+);
 
 /**
  * Warm the slot with `list` through the REAL reader, and return the key it
@@ -322,11 +326,13 @@ describe('tier mutations: the slot holds the new list when the response returns'
     // been drained, yet the slot already holds the new list.
     expect(slotValue(slotKey)).toEqual(after);
 
-    // The write-through's cost is unchanged: one list, one put, into the slot
-    // the reader reads, and no version bump (Codex-kgrdp.8).
+    // The write-through's cost: one list, one put into the slot the reader
+    // reads, and no bump of the org's version (Codex-kgrdp.8). Then one put
+    // more: the plans' own version, the signal the browser's copy of the
+    // org's sets is checked against (Codex-4mxee.10.9).
     expect(tierSpies.listTiers).toHaveBeenCalledTimes(1);
     expect(tierSpies.listTiers).toHaveBeenCalledWith(ORG_ID);
-    expect(kv.puts).toEqual([slotKey]);
+    expect(kv.puts).toEqual([slotKey, PLANS_VERSION_KEY]);
 
     // The Studio's re-read, before anything is drained: served from the slot
     // (no second `listTiers`), and carrying the new list.
@@ -359,7 +365,8 @@ describe('a failed refresh', () => {
 
     expect(res.status).toBe(201);
     expect(await res.json()).toEqual({ data: GOLD });
-    expect(kv.puts).toEqual([]);
+    // The write committed, so the plans' version still moves (Codex-4mxee.10.9).
+    expect(kv.puts).toEqual([PLANS_VERSION_KEY]);
     expect(slotValue(slotKey)).toEqual([BRONZE, SILVER]);
 
     await waitOnExecutionContext(ec);
