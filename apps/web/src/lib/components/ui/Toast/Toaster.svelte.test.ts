@@ -415,7 +415,7 @@ describe('Toaster · action', () => {
     frame.style.fontFamily = 'Libre Baskerville';
     frame.style.setProperty('--color-text', 'rgb(20, 10, 10)');
     frame.style.setProperty('--color-background', 'rgb(250, 240, 240)');
-    document.body.append(frame);
+    document.body.appendChild(frame);
     component = mount(Toaster, { target: document.body, props: {} });
     flushSync();
 
