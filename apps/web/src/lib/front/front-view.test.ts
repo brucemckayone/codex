@@ -11,6 +11,7 @@ import type {
   FrontSettings,
   FrontTopic,
 } from './front-model';
+import { catalogueOf } from './front-model';
 import {
   clock,
   type FrontInput,
@@ -89,6 +90,10 @@ const input = (over: Partial<FrontInput> = {}): FrontInput => ({
   line: 'Movement for the long body.',
   settings: settings(),
   pieces: [piece('a'), piece('bb'), piece('ccc')],
+  // The offer's sums over the pieces given, as the load makes them.
+  catalogue: catalogueOf(
+    over.pieces ?? [piece('a'), piece('bb'), piece('ccc')]
+  ),
   portals: [],
   counts: counts(),
   plans: null,

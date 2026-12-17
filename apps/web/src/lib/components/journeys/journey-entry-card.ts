@@ -239,12 +239,31 @@ export interface PortalCardWords {
 }
 
 /**
+ * What {@link journeyViewEntry} reads of a `JourneyCardView`: every caller
+ * passes a whole row, and one that sends rows to the page may send only
+ * this (the Front, front.pageDataKb).
+ */
+export type JourneyCardRow = Pick<
+  JourneyCardView,
+  | 'title'
+  | 'kicker'
+  | 'tagline'
+  | 'coverImageUrl'
+  | 'world'
+  | 'lettered'
+  | 'featured'
+  | 'stageCount'
+  | 'practiceCount'
+  | 'priceCents'
+>;
+
+/**
  * `JourneyCardView` (the page-builder discovery projection) → tile props.
  * `progress`, when supplied, turns the tile into an enrolled one: the price
  * affordance becomes a status line and the cover earns its progress bar.
  */
 export function journeyViewEntry(
-  journey: JourneyCardView,
+  journey: JourneyCardRow,
   href: string,
   progress?: {
     percent: number;

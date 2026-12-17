@@ -2,10 +2,13 @@
  * The Front's rules, as prototype H decides them (Codex-4mxee.12.1;
  * `home/kit/front.js`): each test names the H function it holds the port to.
  */
+import { FOCUSES, LEADS } from '@codex/validation';
 import { describe, expect, it } from 'vitest';
 import {
   askWords,
   blockOrder,
+  catalogueOf,
+  drawnPieces,
   type FrontCounts,
   type FrontPiece,
   type FrontPortal,
@@ -301,6 +304,73 @@ describe('the blocks', () => {
     ).toEqual(['c', 'd', 'e', 'b']);
   });
 
+  it('reads the offer from every piece, as two numbers (H `counts`)', () => {
+    expect(
+      catalogueOf([
+        piece(),
+        piece({ id: 'f', access: 'followers' }),
+        piece({ id: 'm', access: 'members' }),
+        piece({ id: 'b', access: 'paid', priceCents: 900 }),
+        piece({ id: 'c', access: 'paid', priceCents: 600 }),
+        piece({ id: 'x', access: 'closed', priceCents: 100 }),
+      ])
+    ).toEqual({ joinCount: 2, cheapestCents: 600 });
+    expect(catalogueOf([piece({ access: 'members' })])).toEqual({
+      joinCount: 0,
+      cheapestCents: null,
+    });
+  });
+
+  it('sends only the pieces it draws, and draws the same from them (front.pageDataKb)', () => {
+    // Every case the rules pick between: each kind, with and without a
+    // picture, free and not, out of date order.
+    const kinds = ['video', 'audio', 'article'] as const;
+    const access = ['free', 'free', 'paid', 'free', 'members'] as const;
+    const all = Array.from({ length: 30 }, (_, i) =>
+      piece({
+        id: `p${i}`,
+        kind: kinds[(i * 7) % 3],
+        access: access[i % access.length],
+        image:
+          i % 4 === 1
+            ? null
+            : { src: `https://cdn.test/${i}/md.webp`, w: 800, h: 450 },
+        publishedAt: `2026-${String(1 + ((i * 5) % 12)).padStart(2, '0')}-${String(1 + (i % 27)).padStart(2, '0')}T00:00:00Z`,
+      })
+    );
+    const same = (sent: FrontPiece[], focus: (typeof FOCUSES)[number]) => {
+      const lead = leadPiece(all, focus);
+      expect(leadPiece(sent, focus)?.id).toBe(lead?.id);
+      for (const l of LEADS) {
+        expect(tasteList(sent, l, leadPiece(sent, focus))).toEqual(
+          tasteList(all, l, lead)
+        );
+      }
+    };
+    for (const focus of FOCUSES) {
+      const sent = drawnPieces(all, [focus]);
+      // The taste's four, the one after them, and the lead piece.
+      expect(sent.length).toBeLessThanOrEqual(6);
+      expect(sent.every((p) => p.access === 'free')).toBe(true);
+      same(sent, focus);
+    }
+    // The studio's preview draws any focus before it is saved.
+    const every = drawnPieces(all, FOCUSES);
+    expect(every.length).toBeLessThanOrEqual(8);
+    for (const focus of FOCUSES) same(every, focus);
+    // Newest first, as they are drawn.
+    expect(every).toEqual(
+      [...every].sort((a, b) =>
+        (b.publishedAt ?? '').localeCompare(a.publishedAt ?? '')
+      )
+    );
+    // With no picture anywhere, the newest free piece still leads.
+    const bare = all.map((p) => ({ ...p, image: null }));
+    expect(leadPiece(drawnPieces(bare, ['mixed']), 'mixed')?.id).toBe(
+      leadPiece(bare, 'mixed')?.id
+    );
+  });
+
   it('folds "What is inside" into the taste for an org of one piece (H `folds`)', () => {
     expect(folds(counts({ pieces: 1 }), [piece()])).toBe(true);
     expect(folds(counts({ pieces: 2 }), [piece()])).toBe(false);
@@ -313,7 +383,11 @@ describe('the blocks', () => {
       piece({ id: 'b', access: 'paid', priceCents: 600 }),
     ];
     const plans = { monthlyCents: 1000, yearlyCents: 9600 };
-    const v = offerCounts(pieces, [portal({ priceCents: 4500 })], plans);
+    const v = offerCounts(
+      catalogueOf(pieces),
+      [portal({ priceCents: 4500 })],
+      plans
+    );
     expect(v).toEqual({ joinCount: 1, cheapest: 600, memberPortals: 0 });
     const ways = waysOf(counts(), true, v, plans);
     expect(ways.map((w) => w.key)).toEqual(['free', 'one', 'member']);

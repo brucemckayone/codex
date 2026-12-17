@@ -6,6 +6,7 @@
  * Every list here is the same for everyone: nothing about the person looking
  * is read or kept (D2's first rule).
  */
+import type { JourneyCardRow } from '$lib/components/journeys/journey-entry-card';
 import { deriveContentAccessKind } from '$lib/utils/content-access';
 import { getThumbnailDimensions } from '$lib/utils/image';
 import { getDisplayThumbnail } from '$lib/utils/thumbnail';
@@ -119,6 +120,12 @@ export interface PortalRow {
   featured: boolean;
   coverImageUrl: string | null;
 }
+
+/**
+ * A portal's row as the Front sends it (front.pageDataKb): what `portalOf`
+ * and the portal's card (`journeyViewEntry`) read, and nothing more.
+ */
+export type FrontPortalRow = PortalRow & JourneyCardRow;
 
 export function portalOf(row: PortalRow): FrontPortal {
   return {

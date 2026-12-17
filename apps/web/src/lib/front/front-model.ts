@@ -247,19 +247,42 @@ export function newest<T extends Pick<FrontPiece, 'publishedAt'>>(
   );
 }
 
+/**
+ * What the offer reads of every piece the Front read (H `counts`), as two
+ * numbers: only the pieces it draws are sent to the page (`drawnPieces`,
+ * front.pageDataKb), so the sums are made where every piece is at hand.
+ */
+export interface FrontCatalogue {
+  /** The pieces that open on joining (H `visitorState` 'join'). */
+  joinCount: number;
+  /** The cheapest piece sold on its own, in pence; null: none is. */
+  cheapestCents: number | null;
+}
+
+export function catalogueOf(pieces: readonly FrontPiece[]): FrontCatalogue {
+  const prices = pieces
+    .filter((p) => p.access === 'paid' && p.priceCents != null)
+    .map((p) => p.priceCents as number);
+  return {
+    joinCount: pieces.filter((p) => visitorState(p) === 'join').length,
+    cheapestCents: prices.length ? Math.min(...prices) : null,
+  };
+}
+
 /** The counts the offer reads (H `counts`). */
 export function offerCounts(
-  pieces: readonly FrontPiece[],
+  catalogue: FrontCatalogue,
   portals: readonly FrontPortal[],
   plans: FrontPlans | null
 ): { joinCount: number; cheapest: number | null; memberPortals: number } {
-  const joinCount = pieces.filter((p) => visitorState(p) === 'join').length;
   const singles = [
-    ...pieces.filter((p) => p.access === 'paid' && p.priceCents != null),
-    ...portals.filter((p) => p.priceCents != null),
-  ].map((p) => p.priceCents as number);
+    ...(catalogue.cheapestCents != null ? [catalogue.cheapestCents] : []),
+    ...portals
+      .filter((p) => p.priceCents != null)
+      .map((p) => p.priceCents as number),
+  ];
   return {
-    joinCount,
+    joinCount: catalogue.joinCount,
     cheapest: singles.length ? Math.min(...singles) : null,
     memberPortals: plans
       ? portals.filter((p) => p.priceCents == null).length
@@ -485,6 +508,15 @@ export function topPlan(s: FrontSettings, d: MediaData): TopPlan {
 
 // ── The blocks between ───────────────────────────────────────────────────
 
+/** How many pieces the taste shows (H `tasteList`). */
+const TASTE = 4;
+
+/** The free pieces in the taste's order: newest first, those with a picture before those without. */
+const tasteOrder = (pieces: readonly FrontPiece[]): FrontPiece[] =>
+  newest(pieces)
+    .filter((p) => p.access === 'free')
+    .sort((a, b) => Number(!!b.image) - Number(!!a.image));
+
 /** The free pieces the taste shows, not the one the first screen leads with (H `tasteList`). */
 export function tasteList(
   pieces: readonly FrontPiece[],
@@ -492,10 +524,34 @@ export function tasteList(
   lp: FrontPiece | null
 ): FrontPiece[] {
   const skip = lead === 'work' ? lp?.id : null;
-  return newest(pieces)
-    .filter((p) => p.access === 'free' && p.id !== skip)
-    .sort((a, b) => Number(!!b.image) - Number(!!a.image))
-    .slice(0, 4);
+  return tasteOrder(pieces)
+    .filter((p) => p.id !== skip)
+    .slice(0, TASTE);
+}
+
+/**
+ * The pieces the Front can draw, newest first (front.pageDataKb): the
+ * taste's first five (its four, and the one after them for when the lead
+ * piece is among them) and the lead piece of each focus asked. `leadPiece`
+ * and `tasteList` pick the same from these as from every piece read: both
+ * pick from the head of the same order, which a subset that keeps that head
+ * does not change. The visitor's page asks its own focus; the studio's
+ * preview asks every focus, as a focus not saved yet must draw at once.
+ */
+export function drawnPieces(
+  pieces: readonly FrontPiece[],
+  focuses: readonly Focus[]
+): FrontPiece[] {
+  const keep = new Set(
+    tasteOrder(pieces)
+      .slice(0, TASTE + 1)
+      .map((p) => p.id)
+  );
+  for (const focus of focuses) {
+    const lead = leadPiece(pieces, focus);
+    if (lead) keep.add(lead.id);
+  }
+  return newest(pieces).filter((p) => keep.has(p.id));
 }
 
 /**
