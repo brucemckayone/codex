@@ -390,6 +390,7 @@ const FACTS: FrontFacts = {
   portal: false,
   subjects: false,
   person: true,
+  several: true,
 };
 
 describe('the Front facts report (iframe → studio)', () => {

@@ -55,6 +55,7 @@ const BARE: FrontFacts = {
   portal: false,
   subjects: false,
   person: false,
+  several: false,
 };
 
 const radio = (group: string, value: string) => {

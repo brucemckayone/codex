@@ -336,7 +336,8 @@
   {:else if id === 'cards'}
     <BrandEditorCards />
   {:else if id === 'front'}
-    <BrandEditorFront />
+    <!-- Its picture is stored at once, as the logo is: the preview reloads. -->
+    <BrandEditorFront onsaved={onpreviewreload} />
   {/if}
 {/snippet}
 

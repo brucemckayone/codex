@@ -44,10 +44,6 @@ vi.mock(
   () => import('./rail/StubField.test.svelte')
 );
 vi.mock(
-  '$lib/components/brand-editor/levels/BrandEditorHeaderLayout.svelte',
-  () => import('./rail/StubField.test.svelte')
-);
-vi.mock(
   '$lib/components/brand-editor/levels/BrandEditorHeroEffects.svelte',
   () => import('./rail/StubField.test.svelte')
 );
@@ -74,9 +70,11 @@ vi.mock(
 );
 
 // "Your selling page" has its own test (BrandEditorFront.svelte.test.ts).
+// "Your selling page" stores its picture at once: its stub calls the
+// `onsaved` the rail hands it, so the reload wiring is proved here.
 vi.mock(
   '$lib/components/brand-editor/levels/BrandEditorFront.svelte',
-  () => import('./rail/StubField.test.svelte')
+  () => import('./rail/OnSavedStub.test.svelte')
 );
 
 import BrandStudioRail from './BrandStudioRail.svelte';
@@ -103,10 +101,10 @@ function makeSaved(
   };
 }
 
-function mountRail() {
+function mountRail(onpreviewreload?: () => void) {
   return mount(BrandStudioRail, {
     target: document.body,
-    props: { saving: false, isDirty: false, onsave: () => {} },
+    props: { saving: false, isDirty: false, onsave: () => {}, onpreviewreload },
   });
 }
 
@@ -207,6 +205,16 @@ describe('BrandStudioRail', () => {
     document.querySelector<HTMLButtonElement>('.brand-rail__back')?.click();
     flushSync();
     expect(seen.at(-1)).toBeNull();
+  });
+
+  test('a picture stored in "Your selling page" reloads the preview', () => {
+    const reload = vi.fn();
+    component = mountRail(reload);
+    openRow('Your selling page');
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="stub-saved"]')
+      ?.click();
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 
   test("Hero colours opens in the Hero group's own focus (the owner's, 2026-11-23)", () => {

@@ -84,6 +84,7 @@ const FACT_FLAGS = [
   'portal',
   'subjects',
   'person',
+  'several',
 ] as const;
 const PICTURE_FLAGS = ['work', 'portal', 'person'] as const;
 
