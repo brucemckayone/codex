@@ -162,6 +162,9 @@ const PORTAL_FIELDS = {
   world: true,
   lettered: true,
   categorySlugs: true,
+  // The Front's lead portal draws these ($lib/server/front.ts); no place in
+  // the frame does, and the worker adds them to every row.
+  stageNames: false,
 } satisfies Record<keyof TopicPortal, boolean>;
 
 /** Each topic's number of the org's first portals, as a topic's page reads them. */
@@ -210,10 +213,11 @@ function compact(catalogue: OrgCatalogue, orgSlug: string): void {
       ok: true,
       value: catalogue.portals.value.map((row) => {
         const card: Record<string, unknown> = {};
-        for (const field of Object.keys(
-          PORTAL_FIELDS
-        ) as (keyof TopicPortal)[]) {
-          if (field in row) card[field] = row[field];
+        for (const [field, sent] of Object.entries(PORTAL_FIELDS) as [
+          keyof TopicPortal,
+          boolean,
+        ][]) {
+          if (sent && field in row) card[field] = row[field];
         }
         if (row.categorySlugs) card.categorySlugs = shared(row.categorySlugs);
         if (row.includedInTierIds) {
