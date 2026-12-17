@@ -64,7 +64,6 @@ function makeSaved(
     tokenOverrides: {},
     darkOverrides: null,
     darkTokenOverrides: null,
-    heroLayout: 'default',
     ...overrides,
   };
 }

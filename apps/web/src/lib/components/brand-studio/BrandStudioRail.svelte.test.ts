@@ -44,10 +44,6 @@ vi.mock(
   () => import('./rail/StubField.test.svelte')
 );
 vi.mock(
-  '$lib/components/brand-editor/levels/BrandEditorHeaderLayout.svelte',
-  () => import('./rail/StubField.test.svelte')
-);
-vi.mock(
   '$lib/components/brand-editor/levels/BrandEditorHeroEffects.svelte',
   () => import('./rail/StubField.test.svelte')
 );
@@ -74,9 +70,11 @@ vi.mock(
 );
 
 // "Your selling page" has its own test (BrandEditorFront.svelte.test.ts).
+// "Your selling page" stores its picture at once: its stub calls the
+// `onsaved` the rail hands it, so the reload wiring is proved here.
 vi.mock(
   '$lib/components/brand-editor/levels/BrandEditorFront.svelte',
-  () => import('./rail/StubField.test.svelte')
+  () => import('./rail/OnSavedStub.test.svelte')
 );
 
 import BrandStudioRail from './BrandStudioRail.svelte';
@@ -99,15 +97,14 @@ function makeSaved(
     tokenOverrides: {},
     darkOverrides: null,
     darkTokenOverrides: null,
-    heroLayout: 'default',
     ...overrides,
   };
 }
 
-function mountRail() {
+function mountRail(onpreviewreload?: () => void) {
   return mount(BrandStudioRail, {
     target: document.body,
-    props: { saving: false, isDirty: false, onsave: () => {} },
+    props: { saving: false, isDirty: false, onsave: () => {}, onpreviewreload },
   });
 }
 
@@ -171,7 +168,7 @@ describe('BrandStudioRail', () => {
     expect(labels.some((l) => l.includes('Page'))).toBe(true);
   });
 
-  test('browse lists all thirteen control rows in order', () => {
+  test('browse lists all ten control rows in order', () => {
     component = mountRail();
     expect(visibleRowLabels()).toEqual([
       'Colours',
@@ -179,16 +176,11 @@ describe('BrandStudioRail', () => {
       'Typography',
       'Logo',
       'Hero text',
-      'Layout & visibility',
       'Effects',
       // The intro film (Codex-376dl).
       'Film',
       // The hero's own colours, moved from Fine-tune (Codex-1yd58).
       'Hero colours',
-      // The purpose-first hero and its compositions (Codex-1yd58).
-      'Composition',
-      // The landing's topic selector (Codex-8swlj.2).
-      'Topics',
       // The one card style for every card on the site (Codex-7104r).
       'Cards',
       // The page that sells the org (Codex-4mxee.12.3).
@@ -215,12 +207,14 @@ describe('BrandStudioRail', () => {
     expect(seen.at(-1)).toBeNull();
   });
 
-  test('Topics opens the topic-style picker', () => {
-    component = mountRail();
-    openRow('Topics');
-    const body = document.querySelector('.brand-rail__focus-body');
-    expect(body?.querySelector('[role="radiogroup"]')).toBeTruthy();
-    expect(body?.querySelectorAll('[role="radio"]')).toHaveLength(3);
+  test('a picture stored in "Your selling page" reloads the preview', () => {
+    const reload = vi.fn();
+    component = mountRail(reload);
+    openRow('Your selling page');
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="stub-saved"]')
+      ?.click();
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 
   test("Hero colours opens in the Hero group's own focus (the owner's, 2026-11-23)", () => {
@@ -291,12 +285,13 @@ describe('BrandStudioRail', () => {
     expect(visibleRowLabels()).toEqual([]);
   });
 
-  test('search "hero text" narrows to the hero-text row, excluding hero-layout', () => {
+  test('search "hero text" narrows to the hero-text row, excluding the rest of the hero', () => {
     component = mountRail();
     typeSearch('hero text');
     const rows = visibleRowLabels();
     expect(rows).toContain('Hero text');
-    expect(rows).not.toContain('Layout & visibility');
+    expect(rows).not.toContain('Effects');
+    expect(rows).not.toContain('Film');
   });
 
   test('Enter in search opens the first match’s focus', () => {

@@ -320,25 +320,6 @@
     'data-org-bg': !!brandBackground,
   });
 
-  // Hero element visibility — reads from brand editor when open, server tokenOverrides otherwise.
-  // Stored as tokenOverrides keys: 'hero-hide-stats', 'hero-hide-pills', etc.
-  const heroHideFlags = $derived.by(() => {
-    const overrides = brandEditor.isOpen
-      ? (brandEditor.pending?.tokenOverrides ?? {})
-      : (() => {
-          const raw = data.org?.brandFineTune?.tokenOverrides;
-          if (!raw) return {};
-          try { return JSON.parse(raw) as Record<string, string | null>; } catch { return {}; }
-        })();
-    return {
-      stats: overrides['hero-hide-stats'] === '1',
-      pills: overrides['hero-hide-pills'] === '1',
-      description: overrides['hero-hide-description'] === '1',
-      logo: overrides['hero-hide-logo'] === '1',
-      title: overrides['hero-hide-title'] === '1',
-    };
-  });
-
   // Shader-active flag (`data-hero-shader-active`). The page kit's see-through
   // "Moving background" surfaces (kit/styles/surfaces.css and friends, the live
   // veil in atmosphere-veil.ts) and this layout's own clearing rules below
@@ -691,14 +672,6 @@
   class:org-layout--landing={isLanding}
   data-org-brand={brandInputAttributes['data-org-brand'] ? '' : undefined}
   data-org-bg={brandInputAttributes['data-org-bg'] ? '' : undefined}
-  data-hero-layout={brandEditor.isOpen
-    ? (brandEditor.pending?.heroLayout ?? 'default')
-    : (data.org?.heroLayout ?? 'default')}
-  data-hero-hide-stats={heroHideFlags.stats ? '' : undefined}
-  data-hero-hide-pills={heroHideFlags.pills ? '' : undefined}
-  data-hero-hide-description={heroHideFlags.description ? '' : undefined}
-  data-hero-hide-logo={heroHideFlags.logo ? '' : undefined}
-  data-hero-hide-title={heroHideFlags.title ? '' : undefined}
   data-hero-shader-active={shaderActive ? '' : undefined}
   data-frame={inside ? 'inside' : undefined}
   data-up-next={upNextBeside ? '' : undefined}

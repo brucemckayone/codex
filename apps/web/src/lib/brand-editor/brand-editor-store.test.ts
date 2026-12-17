@@ -35,7 +35,6 @@ function makeSaved(
     tokenOverrides: {},
     darkOverrides: null,
     darkTokenOverrides: null,
-    heroLayout: 'default',
     ...overrides,
   };
 }
@@ -197,7 +196,6 @@ function serverCopy(sent: BrandEditorState): BrandEditorState {
     fontHeading: orNull(sent.fontHeading),
     radiusValue: sent.radius,
     densityValue: sent.density,
-    heroLayout: sent.heroLayout,
   });
   const throughText = <T>(value: T): T => JSON.parse(JSON.stringify(value));
   const filled = (map: Record<string, string | null> | null) =>
@@ -219,7 +217,6 @@ function serverCopy(sent: BrandEditorState): BrandEditorState {
     tokenOverrides: filled(sent.tokenOverrides) ?? {},
     darkOverrides: sent.darkOverrides ? throughText(sent.darkOverrides) : null,
     darkTokenOverrides: filled(sent.darkTokenOverrides),
-    heroLayout: stored.heroLayout ?? 'default',
   };
 }
 

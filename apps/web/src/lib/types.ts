@@ -31,7 +31,6 @@ import type {
   SubscriberSubscription,
   UserCourseSubscription,
 } from '@codex/subscription';
-import type { HeroLayout } from '@codex/validation';
 
 /**
  * A content row as content-api serves it. `legacyIncludedInTierId` is the
@@ -661,15 +660,12 @@ export type MyMembershipWithOwnership = MyMembershipResponse & {
  *
  * Wire shape is the single source of truth in
  * `workers/organization-api/src/routes/organizations.ts` (`fetchPublicOrgInfo`):
- *   - `heroLayout` is the `HeroLayout` enum from `@codex/validation`
- *     (`HERO_LAYOUTS`); it drives the `data-hero-layout` attribute on
- *     `.org-layout` so the wrong value silently falls back to `'default'`.
  *   - `enableSubscriptions` comes from `FeatureSettingsResponse` and gates
  *     the subscription UI on the public storefront.
  *
- * Both fields MUST be present here so the org layout doesn't need to widen
- * the shape with a hand-written `as` cast — keeping the client and worker
- * contracts in lockstep.
+ * It MUST be present here so the org layout doesn't need to widen the shape
+ * with a hand-written `as` cast — keeping the client and worker contracts in
+ * lockstep.
  */
 export interface OrganizationData {
   id: string;
@@ -692,7 +688,6 @@ export interface OrganizationData {
    * cached before it existed has none, and draws no film until it expires.
    */
   introFilm?: IntroFilm | null;
-  heroLayout?: HeroLayout;
   enableSubscriptions?: boolean;
   /**
    * The Front's settings (Codex-4mxee.12.3): its look, words, blocks and

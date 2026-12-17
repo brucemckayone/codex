@@ -35,7 +35,6 @@ function brand(
     tokenOverrides: {},
     darkOverrides,
     darkTokenOverrides: null,
-    heroLayout: 'default',
   };
 }
 

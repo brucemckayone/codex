@@ -12,10 +12,9 @@
  * through the WP-1.1 injection seam — the store's `injectBrandVars` $effect
  * emits the `--brand-*` custom properties onto `.org-layout`, and the layout's
  * own `brandEditor.isOpen ? pending : server` bindings drive the *structural*
- * bits (logo, hero-layout mode, hero-visibility toggles, shader-active gate).
- * Feeding the iframe's store the full pending state re-runs that exact machinery
- * inside the frame, so colours / typography / radius / density AND logo AND hero
- * layout all go live with no reload — reusing the seam rather than fighting the
+ * bits (logo, shader-active gate). Feeding the iframe's store the full pending
+ * state re-runs that exact machinery inside the frame, so colours / typography /
+ * radius / density AND logo all go live with no reload — reusing the seam rather than fighting the
  * inline styles with fragile direct `setProperty` (which a layout re-render
  * would reset) or a separate injected `<style>` (which inline styles override).
  *
@@ -30,11 +29,6 @@
  */
 import { browser } from '$app/environment';
 import type { FrontFacts } from '$lib/front/front-editor';
-import type {
-  HeroContentKind,
-  HeroOptions,
-  HeroSettings,
-} from '$lib/org-hero/hero-config';
 import { brandEditor } from './brand-editor-store.svelte';
 import type { BrandEditorState } from './types';
 
@@ -69,68 +63,6 @@ function isBrandPreviewMessage(data: unknown): data is BrandPreviewMessage {
   );
 }
 
-/** Versioned type of the frame's report back to the studio. */
-export const BRAND_PREVIEW_RESOLVED_TYPE = 'codex:brand-preview-resolved:v1';
-
-/**
- * What the framed landing's hero resolved to: the options it draws once the
- * org's facts have had their say (a Showreel with no featured pieces draws no
- * peek), and the kind of content its words name. The brand editor shows a
- * hint where these differ from the choice, and names the purposes in the
- * org's own kind ("Get people listening").
- *
- * `chosen` is what it resolved FROM (the purpose and the stored options), so
- * the editor can tell a report on its current choices from one still on its
- * way back after an edit, and hints only on the first.
- */
-export interface BrandPreviewResolved {
-  readonly options: HeroOptions;
-  readonly kind: HeroContentKind;
-  readonly chosen: HeroSettings;
-  /** The reel has a landscape or square piece, which the shader band meets. */
-  readonly bandShows: boolean;
-}
-
-/**
- * Iframe → parent report message. `resolved: null` withdraws the last one:
- * the landing has gone (the preview navigated) or draws no new hero.
- */
-interface BrandPreviewResolvedMessage {
-  readonly type: typeof BRAND_PREVIEW_RESOLVED_TYPE;
-  readonly resolved: BrandPreviewResolved | null;
-}
-
-const CONTENT_KINDS: readonly string[] = ['watch', 'listen', 'read'];
-
-/** Shallow tag-and-shape check, as for the preview message. */
-function isResolvedMessage(data: unknown): data is BrandPreviewResolvedMessage {
-  if (typeof data !== 'object' || data === null) return false;
-  const msg = data as { type?: unknown; resolved?: unknown };
-  if (msg.type !== BRAND_PREVIEW_RESOLVED_TYPE) return false;
-  if (msg.resolved === null) return true;
-  const resolved = msg.resolved as {
-    options?: unknown;
-    kind?: unknown;
-    chosen?: { purpose?: unknown; options?: unknown } | null;
-    bandShows?: unknown;
-  };
-  return (
-    typeof resolved === 'object' &&
-    resolved !== null &&
-    typeof resolved.options === 'object' &&
-    resolved.options !== null &&
-    typeof resolved.kind === 'string' &&
-    CONTENT_KINDS.includes(resolved.kind) &&
-    typeof resolved.chosen === 'object' &&
-    resolved.chosen !== null &&
-    (resolved.chosen.purpose === null ||
-      typeof resolved.chosen.purpose === 'string') &&
-    typeof resolved.chosen.options === 'object' &&
-    resolved.chosen.options !== null &&
-    typeof resolved.bandShows === 'boolean'
-  );
-}
-
 /** Versioned type of the framed Front's report of what the org has. */
 export const FRONT_FACTS_TYPE = 'codex:front-preview-facts:v1';
 
@@ -152,6 +84,7 @@ const FACT_FLAGS = [
   'portal',
   'subjects',
   'person',
+  'several',
 ] as const;
 const PICTURE_FLAGS = ['work', 'portal', 'person'] as const;
 
@@ -184,17 +117,10 @@ export interface BrandPreviewSender {
   /** Debounced broadcast of the latest pending state to every tracked frame. */
   send(vars: BrandEditorState): void;
   /**
-   * Hear each tracked frame's report of what its hero resolved to, or null
-   * when it withdraws one. Accepted only from a tracked frame's own window,
-   * at the origin it was registered with, carrying the versioned report
-   * type. Returns a teardown.
-   */
-  onResolved(
-    listener: (resolved: BrandPreviewResolved | null) => void
-  ): () => void;
-  /**
    * Hear the framed Front's report of what the org has, or null when it
-   * withdraws one, on the same terms as `onResolved`. Returns a teardown.
+   * withdraws one. Accepted only from a tracked frame's own window, at the
+   * origin it was registered with, carrying the versioned report type.
+   * Returns a teardown.
    */
   onFrontFacts(listener: (facts: FrontFacts | null) => void): () => void;
   /** Stop the debounce timer, forget all tracked frames, drop listeners. */
@@ -309,9 +235,6 @@ export function createBrandPreviewSender(
         if (latest) broadcast(latest);
       }, debounceMs);
     },
-    onResolved(listener) {
-      return hear(isResolvedMessage, (m) => listener(m.resolved));
-    },
     onFrontFacts(listener) {
       return hear(isFactsMessage, (m) => listener(m.facts));
     },
@@ -338,8 +261,8 @@ export function createBrandPreviewSender(
  * document, and it carries the versioned preview type. Anything else is ignored.
  * An accepted message drives the store's pending state (see module header) — no
  * reload. The applier never posts a message, so it cannot bounce an echo back
- * to the sender; the one message a framed page sends is its hero's report
- * (`reportPreviewResolved`), a different type the sender never re-broadcasts.
+ * to the sender; the one message a framed page sends is the Front's report
+ * (`reportFrontFacts`), a different type the sender never re-broadcasts.
  *
  * @param target Window to bind to; defaults to the ambient window. Injectable for tests.
  * @returns teardown that removes the listener (no-op when not embedded).
@@ -366,54 +289,16 @@ export function initBrandPreviewBridge(
   return () => target.removeEventListener('message', onMessage);
 }
 
-/** The last report each window posted, so a repeat is not sent again. */
-const reported = new WeakMap<Window, string>();
-
-/**
- * From a framed landing, tell the studio what its hero resolved to.
- *
- * INERT unless this page is the studio's live preview: embedded, and showing
- * pending edits (the applier has opened the store). It posts only to the
- * direct parent, at this document's own origin (never `'*'`), so a page
- * embedded anywhere else reaches no one. Repeats of the same report are
- * dropped: the hero re-resolves on every edit. Null withdraws the last
- * report, as the landing leaves (a link followed inside the preview).
- *
- * @param target Window to post from; defaults to the ambient window. Injectable for tests.
- */
-export function reportPreviewResolved(
-  resolved: BrandPreviewResolved | null,
-  target: Window = globalThis.window
-): void {
-  if (!browser || !target || target.parent === target) return;
-  if (!brandEditor.isOpen) return;
-  // Plain copies: a reactive proxy does not survive postMessage's clone.
-  const message: BrandPreviewResolvedMessage = {
-    type: BRAND_PREVIEW_RESOLVED_TYPE,
-    resolved: resolved && {
-      options: { ...resolved.options },
-      kind: resolved.kind,
-      chosen: {
-        purpose: resolved.chosen.purpose,
-        options: { ...resolved.chosen.options },
-      },
-      bandShows: resolved.bandShows,
-    },
-  };
-  const key = JSON.stringify(message.resolved);
-  if (reported.get(target) === key) return;
-  reported.set(target, key);
-  target.parent.postMessage(message, target.location.origin);
-}
-
 /** The last facts each window posted, so a repeat is not sent again. */
 const factsSent = new WeakMap<Window, string>();
 
 /**
- * From the framed Front, tell the studio what the org has to draw from, on
- * the same terms as `reportPreviewResolved`: only as the studio's live
- * preview, only to the direct parent at this document's own origin, and a
- * repeat is dropped (the Front re-reads on every edit). Null withdraws it.
+ * From the framed Front, tell the studio what the org has to draw from. INERT
+ * unless this page is the studio's live preview: embedded, and showing
+ * pending edits (the applier has opened the store). It posts only to the
+ * direct parent, at this document's own origin (never `'*'`), so a page
+ * embedded anywhere else reaches no one, and a repeat is dropped (the Front
+ * re-reads on every edit). Null withdraws it.
  *
  * @param target Window to post from; defaults to the ambient window. Injectable for tests.
  */

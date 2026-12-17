@@ -253,7 +253,6 @@ export async function seedOrganizations(db: typeof DbClient) {
       fontBody: 'Inter',
       radiusValue: '0.375',
       densityValue: '0.96',
-      heroLayout: 'centered',
       tokenOverrides: JSON.stringify({
         'shader-preset': 'glow',
         'shader-intensity': '0.9',
@@ -342,12 +341,6 @@ export async function seedOrganizations(db: typeof DbClient) {
         'heading-weight': '400',
         'body-weight': '400',
         'shadow-scale': '0.5',
-        // The stored hero (Wide, peek on) the Showreel e2e cells read from the server's HTML.
-        'hero-opt-purpose': 'consume',
-        'hero-opt-comp': 'showreel',
-        'hero-opt-reel-layout': 'wide',
-        'hero-opt-reel-pointer': 'none',
-        'hero-opt-second': 'auto',
       }),
       createdAt: now,
       updatedAt: now,

@@ -17,7 +17,7 @@ import {
   readFront,
   type StoredFront,
 } from '@codex/validation';
-import { parseHeroOverrides } from '$lib/org-hero/hero-config';
+import { parseStoredOverrides } from '$lib/front/stored-overrides';
 
 /** What the world's colours are made from, as the org's public info carries them. */
 export interface PosterInputs {
@@ -84,7 +84,7 @@ export interface StoredBrand {
 export function brandPosterColours(b: StoredBrand): string {
   return posterColours({
     ...b,
-    overrides: parseHeroOverrides(b.tokenOverrides),
+    overrides: parseStoredOverrides(b.tokenOverrides),
   });
 }
 

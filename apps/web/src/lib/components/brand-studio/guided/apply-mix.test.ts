@@ -29,7 +29,6 @@ function openWith(overrides: Record<string, unknown> = {}): void {
     fontHeading: null,
     radius: 0.5,
     density: 1,
-    heroLayout: 'default',
     darkOverrides: null,
     ...overrides,
   } as never);
@@ -135,7 +134,6 @@ describe('applyMix', () => {
       fontHeading: null,
       radius: 0.5,
       density: 1,
-      heroLayout: 'default',
       darkOverrides: null,
       tokenOverrides: { 'player-text': '#FF00FF' },
     } as never);

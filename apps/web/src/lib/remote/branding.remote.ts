@@ -12,11 +12,7 @@
  */
 
 import type { BrandingSettingsResponse } from '@codex/shared-types';
-import {
-  FRONT_POSTER_COLOURS,
-  frontJsonSchema,
-  HERO_LAYOUTS,
-} from '@codex/validation';
+import { FRONT_POSTER_COLOURS, frontJsonSchema } from '@codex/validation';
 import { error } from '@sveltejs/kit';
 import { z } from 'zod';
 import { command, form, getRequestEvent, query } from '$app/server';
@@ -116,8 +112,6 @@ const updateBrandingCommandSchema = z.object({
   darkModeOverrides: nullableString.optional(), // JSON string of Partial<ThemeColors>
   // Codex-wwedk: dark-theme tokenOverrides JSON (parallel to tokenOverrides).
   darkTokenOverrides: nullableString.optional(), // JSON string of Record<string, string | null>
-  // Hero layout — HERO_LAYOUTS is the single source of truth (@codex/validation).
-  heroLayout: z.enum(HERO_LAYOUTS).optional(),
   // The Front's settings ("Your selling page", Codex-4mxee.12.3): a JSON
   // object string, null to clear them; the worker checks it again.
   front: frontJsonSchema,
@@ -144,7 +138,6 @@ export const updateBrandingCommand = command(
     tokenOverrides,
     darkModeOverrides,
     darkTokenOverrides,
-    heroLayout,
     front,
   }) => {
     const { platform, cookies } = getRequestEvent();
@@ -165,7 +158,6 @@ export const updateBrandingCommand = command(
         tokenOverrides,
         darkModeOverrides,
         darkTokenOverrides,
-        heroLayout,
         front,
       })
     );

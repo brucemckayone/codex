@@ -123,6 +123,14 @@ export type Bindings = {
   MEDIA_STATUS?: import('@cloudflare/workers-types').DurableObjectNamespace;
 
   /**
+   * organization-api's FrontPurgeLater namespace (Codex-4mxee.13): one object
+   * per org, which purges the org's kept Front again once every region reads
+   * the write. Bound on organization-api only; reached through
+   * `purgeOrgFront` in @codex/worker-utils, never directly.
+   */
+  FRONT_PURGE_LATER?: import('@cloudflare/workers-types').DurableObjectNamespace;
+
+  /**
    * Session caching KV namespace
    * Used for caching authenticated sessions to reduce database load
    */

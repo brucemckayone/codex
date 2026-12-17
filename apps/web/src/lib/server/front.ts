@@ -21,16 +21,16 @@
 
 import { focusAndLead } from '$lib/front/front-model';
 import type { FrontLoad } from '$lib/front/front-page';
-import { parseHeroOverrides } from '$lib/org-hero/hero-config';
+import { parseStoredOverrides } from '$lib/front/stored-overrides';
 import type { JourneyCardView } from '$lib/page-builder';
 import type { OrganizationData } from '$lib/types';
 import { createServerApi } from './api';
 
 /** The newest pieces the Front reads from: the taste, the lead and the counts. */
-export const FRONT_CATALOGUE = 50;
+const FRONT_CATALOGUE = 50;
 /** Portals: the flagship, the shelf and the head's courses (at most ten there). */
-export const FRONT_PORTALS = 12;
-export const FRONT_PEOPLE = 12;
+const FRONT_PORTALS = 12;
+const FRONT_PEOPLE = 12;
 
 export interface FrontLoadInput {
   platform: App.Platform | undefined;
@@ -59,7 +59,7 @@ export async function loadFront({
       return fallback;
     };
   const { lead } = focusAndLead(
-    parseHeroOverrides(org.brandFineTune?.tokenOverrides)
+    parseStoredOverrides(org.brandFineTune?.tokenOverrides)
   );
 
   const params = new URLSearchParams({

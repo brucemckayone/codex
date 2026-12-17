@@ -42,7 +42,6 @@ const saved = (over: Partial<BrandEditorState> = {}): BrandEditorState => ({
   tokenOverrides: {},
   darkOverrides: null,
   darkTokenOverrides: null,
-  heroLayout: 'default',
   front: {},
   ...over,
 });
@@ -56,6 +55,7 @@ const BARE: FrontFacts = {
   portal: false,
   subjects: false,
   person: false,
+  several: false,
 };
 
 const radio = (group: string, value: string) => {

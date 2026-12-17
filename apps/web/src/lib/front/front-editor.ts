@@ -59,6 +59,8 @@ export interface FrontFacts {
   /** Three subjects with pictures. */
   subjects: boolean;
   person: boolean;
+  /** Two people or more make the work: one person's Who is their letter, whatever is chosen. */
+  several: boolean;
 }
 
 /**
@@ -94,6 +96,7 @@ export function frontFacts(
     portal: i.portals.length > 0,
     subjects: (i.leadTopics ?? []).filter((t) => t.image).length >= 3,
     person: person !== null,
+    several: (i.leadPeople?.length ?? 0) > 1,
   };
 }
 
@@ -477,17 +480,34 @@ export function blockRows(
   return BLOCKS.map(({ key, job, rule }) => {
     const off = (s.off ?? []).includes(key as FrontSwitch);
     const labels = LAYOUT_LABELS[key] as Record<string, string>;
-    const now = key === 'top' ? shownTop(s, lead, facts) : layout(s, key);
+    // With one person, the page draws Who as their letter whatever is
+    // chosen (`whoOf`), so the row says so and offers neither layout.
+    const onePerson = key === 'who' && !facts.several;
+    const now =
+      key === 'top'
+        ? shownTop(s, lead, facts)
+        : onePerson
+          ? 'letter'
+          : layout(s, key);
     const sideNa =
       key === 'top' && !frames(shownMedia(s, lead, facts))
         ? 'Beside a framed picture needs a picture or your film behind your words.'
         : undefined;
+    const na = (value: string): string | undefined =>
+      onePerson
+        ? 'With one person making the work, your page shows them in their own words.'
+        : value === 'side'
+          ? sideNa
+          : undefined;
     const choices: Choice[] = (FRONT_LAYOUTS[key] as readonly string[]).map(
-      (value) => ({
-        value,
-        label: labels[value] ?? value,
-        ...(value === 'side' && sideNa ? { na: sideNa } : {}),
-      })
+      (value) => {
+        const why = na(value);
+        return {
+          value,
+          label: labels[value] ?? value,
+          ...(why ? { na: why } : {}),
+        };
+      }
     );
     return {
       key,

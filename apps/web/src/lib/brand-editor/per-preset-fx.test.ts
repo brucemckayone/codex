@@ -375,7 +375,6 @@ describe('brandEditor.open folds a legacy brand', () => {
     },
     darkOverrides: null,
     darkTokenOverrides: { 'shader-vignette': '0.25' },
-    heroLayout: 'default',
   });
 
   beforeEach(() => {
@@ -534,7 +533,6 @@ describe('what the page paints after the fold', () => {
     tokenOverrides,
     darkOverrides: null,
     darkTokenOverrides: null,
-    heroLayout: 'default',
   });
   /** The light override map the first Save would send. */
   const savedAfterOpen = (tokens: OverrideMap): OverrideMap => {

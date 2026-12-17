@@ -24,7 +24,7 @@ import {
   withShown,
   withWords,
 } from './front-editor';
-import type { FrontPiece } from './front-model';
+import type { FrontPerson, FrontPiece } from './front-model';
 
 const ALL: FrontFacts = {
   film: true,
@@ -35,6 +35,7 @@ const ALL: FrontFacts = {
   portal: true,
   subjects: true,
   person: true,
+  several: true,
 };
 const BARE: FrontFacts = {
   film: false,
@@ -45,6 +46,7 @@ const BARE: FrontFacts = {
   portal: false,
   subjects: false,
   person: false,
+  several: false,
 };
 
 describe('the blocks, in their order (H BLOCKS)', () => {
@@ -159,6 +161,26 @@ describe('each block row', () => {
     expect(rows.find((r) => r.key === 'taste')?.needs).toBe(
       'Shows when you have a free piece.'
     );
+  });
+
+  test('with one person making the work, Who is their letter: neither layout is offered, each says why', () => {
+    const one = { ...ALL, several: false };
+    const who = blockRows({ layouts: { who: 'faces' } }, 'idea', one).find(
+      (r) => r.key === 'who'
+    );
+    expect(who?.now).toBe('letter');
+    expect(who?.choices.map((c) => c.na)).toEqual([
+      'With one person making the work, your page shows them in their own words.',
+      'With one person making the work, your page shows them in their own words.',
+    ]);
+  });
+
+  test('with two people or more, Who offers both layouts, as saved', () => {
+    const who = blockRows({ layouts: { who: 'faces' } }, 'idea', ALL).find(
+      (r) => r.key === 'who'
+    );
+    expect(who?.now).toBe('faces');
+    expect(who?.choices.every((c) => c.na === undefined)).toBe(true);
   });
 
   test('a switched-off block says so, and offers no layouts', () => {
@@ -318,7 +340,27 @@ describe('what the framed Front reports it has', () => {
       portal: true,
       subjects: true,
       person: false,
+      several: false,
     });
+  });
+
+  test('two people or more is several; one is not', () => {
+    const person = (id: string): FrontPerson => ({
+      id,
+      name: id,
+      first: id,
+      username: null,
+      image: null,
+      craft: null,
+      bio: null,
+      count: 1,
+    });
+    expect(frontFacts({ ...base, leadPeople: [person('a')] }).several).toBe(
+      false
+    );
+    expect(
+      frontFacts({ ...base, leadPeople: [person('a'), person('b')] }).several
+    ).toBe(true);
   });
 
   test('a paid piece is no taste, and two subjects are not three', () => {

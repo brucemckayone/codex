@@ -211,7 +211,6 @@ export class BrandingSettingsService extends BaseService {
         tokenOverrides: schema.brandingSettings.tokenOverrides,
         darkModeOverrides: schema.brandingSettings.darkModeOverrides,
         darkTokenOverrides: schema.brandingSettings.darkTokenOverrides,
-        heroLayout: schema.brandingSettings.heroLayout,
         pricingFaq: schema.brandingSettings.pricingFaq,
         front: schema.brandingSettings.front,
       })
@@ -245,7 +244,6 @@ export class BrandingSettingsService extends BaseService {
     tokenOverrides: string | null;
     darkModeOverrides: string | null;
     darkTokenOverrides: string | null;
-    heroLayout: string | null;
     pricingFaq: string | null;
     front: string | null;
   }): BrandingSettingsResponse {
@@ -263,7 +261,6 @@ export class BrandingSettingsService extends BaseService {
       tokenOverrides: row.tokenOverrides,
       darkModeOverrides: row.darkModeOverrides,
       darkTokenOverrides: row.darkTokenOverrides,
-      heroLayout: row.heroLayout ?? 'default',
       pricingFaq: row.pricingFaq,
       front: row.front,
     };
@@ -294,7 +291,6 @@ export class BrandingSettingsService extends BaseService {
       tokenOverrides: 'tokenOverrides',
       darkModeOverrides: 'darkModeOverrides',
       darkTokenOverrides: 'darkTokenOverrides',
-      heroLayout: 'heroLayout',
       pricingFaq: 'pricingFaq',
     };
 
