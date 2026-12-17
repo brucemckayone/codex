@@ -49,6 +49,7 @@ import {
   invalidateOrgSlugCache,
   multipartProcedure,
   procedure,
+  purgeOrgFront,
 } from '@codex/worker-utils';
 
 import { Hono } from 'hono';
@@ -77,30 +78,38 @@ async function invalidateBrandAndCache(
   orgId: string,
   obs?: ObservabilityClient
 ): Promise<void> {
-  if (!ctx.env.CACHE_KV) return;
+  try {
+    if (!ctx.env.CACHE_KV) return;
 
-  // 1. Synchronous: invalidate the slug-keyed public info cache.
-  //    This is the cache that `/public/:slug/info` reads on reload.
-  //    R14 (denoise iter-011): use shared `invalidateOrgSlugCache` helper
-  //    instead of inlining the slug-resolve + invalidate block.
-  const db = createDbClient(ctx.env);
-  const cache = new VersionedCache({
-    kv: ctx.env.CACHE_KV,
-    waitUntil: (promise) => ctx.executionCtx.waitUntil(promise),
-    // The cache logs a failed invalidation only through its own obs.
-    obs,
-  });
-  await invalidateOrgSlugCache({ db, cache, orgId, logger: obs });
+    // 1. Synchronous: invalidate the slug-keyed public info cache.
+    //    This is the cache that `/public/:slug/info` reads on reload.
+    //    R14 (denoise iter-011): use shared `invalidateOrgSlugCache` helper
+    //    instead of inlining the slug-resolve + invalidate block.
+    const db = createDbClient(ctx.env);
+    const cache = new VersionedCache({
+      kv: ctx.env.CACHE_KV,
+      waitUntil: (promise) => ctx.executionCtx.waitUntil(promise),
+      // The cache logs a failed invalidation only through its own obs.
+      obs,
+    });
+    await invalidateOrgSlugCache({ db, cache, orgId, logger: obs });
 
-  // 2. Fire-and-forget: bump orgId-keyed version for client staleness polling.
-  ctx.executionCtx.waitUntil(
-    cache.invalidate(orgId).catch((err: unknown) => {
-      obs?.warn(`Background CACHE_KV invalidate failed for org ${orgId}`, {
-        orgId,
-        error: err instanceof Error ? err.message : String(err),
-      });
-    })
-  );
+    // 2. Fire-and-forget: bump orgId-keyed version for client staleness polling.
+    ctx.executionCtx.waitUntil(
+      cache.invalidate(orgId).catch((err: unknown) => {
+        obs?.warn(`Background CACHE_KV invalidate failed for org ${orgId}`, {
+          orgId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      })
+    );
+  } finally {
+    // 3. The org's kept Front shows its brand (Codex-4mxee.13.3). Purged in
+    //    waitUntil, never awaited, and only once the slug-keyed info is
+    //    stale, so the next visit here draws the new brand, not the old.
+    //    Also without CACHE_KV, which says nothing about the edge copy.
+    purgeOrgFront(ctx, orgId, obs);
+  }
 }
 
 const app = new Hono<HonoEnv>();

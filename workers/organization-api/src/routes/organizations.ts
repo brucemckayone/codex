@@ -62,6 +62,7 @@ import {
   invalidateOrgSlugCacheEntry,
   PaginatedResult,
   procedure,
+  purgeOrgFront,
 } from '@codex/worker-utils';
 import { Hono } from 'hono';
 import { z } from 'zod';
@@ -702,6 +703,13 @@ app.patch(
         ctx.input.body
       );
 
+      // The Front shows the org's name and words (Codex-4mxee.13.3): its
+      // copy is purged, at the old address too on a rename, which the slugs
+      // in hand make one request and no slug read.
+      purgeOrgFront(ctx, updated.id, ctx.obs, {
+        slugs: oldSlug ? [updated.slug, oldSlug] : [updated.slug],
+      });
+
       // Invalidate VersionedCache for public org info (keyed by slug)
       if (ctx.env.CACHE_KV) {
         const cache = new VersionedCache({
@@ -797,6 +805,9 @@ app.delete(
 
       // Invalidate slug-keyed VersionedCache for public org info
       if (org) {
+        // A deleted org's Front must not go on being served from its copy
+        // (Codex-4mxee.13.3).
+        purgeOrgFront(ctx, org.id, ctx.obs, { slugs: [org.slug] });
         const invalidations: Promise<unknown>[] = [];
         if (ctx.env.CACHE_KV) {
           const cache = new VersionedCache({

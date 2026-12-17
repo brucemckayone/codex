@@ -22,7 +22,11 @@
 
 import type { HonoEnv } from '@codex/shared-types';
 import { offerOwnershipSchema, uuidSchema } from '@codex/validation';
-import { invalidateMemberCaches, procedure } from '@codex/worker-utils';
+import {
+  invalidateMemberCaches,
+  procedure,
+  purgeOrgFront,
+} from '@codex/worker-utils';
 import { Hono } from 'hono';
 import { z } from 'zod';
 
@@ -161,6 +165,8 @@ app.post(
         [change.ownerUserId, change.previousOwnerUserId],
         ctx.obs
       );
+      // The Front shows the org's people (Codex-4mxee.13.3).
+      purgeOrgFront(ctx, orgId, ctx.obs);
       return change;
     },
   })
