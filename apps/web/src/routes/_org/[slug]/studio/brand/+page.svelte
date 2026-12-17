@@ -252,9 +252,10 @@
 
   // Register each (re)loaded frame + immediately sync it to current pending, so
   // a route change / reload in the canvas reflects in-progress edits at once.
+  // A new document's facts start afresh when it says it is listening (the
+  // sender withdraws them then): clearing them here, at `load`, could land
+  // after the new document's own report and wipe it.
   function handleFrameLoad(detail: PreviewFrameLoad): void {
-    // A new document reports afresh (only the Front reports at all).
-    previewFrontFacts.current = null;
     previewWiring.registerFrame(detail);
   }
 

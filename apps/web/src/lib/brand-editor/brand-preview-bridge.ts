@@ -63,6 +63,24 @@ function isBrandPreviewMessage(data: unknown): data is BrandPreviewMessage {
   );
 }
 
+/**
+ * Iframe → parent: the framed page's applier is now listening. The studio
+ * posts its snapshot at the frame's `load`, which can come BEFORE the framed
+ * app hydrates and attaches the applier, so that post is lost and the frame
+ * shows the saved brand (and the Front reports nothing) until the next edit.
+ * The studio answers this with its latest. It carries nothing else.
+ */
+export const BRAND_PREVIEW_READY_TYPE = 'codex:brand-preview-ready:v1';
+
+interface BrandPreviewReadyMessage {
+  readonly type: typeof BRAND_PREVIEW_READY_TYPE;
+}
+
+function isReadyMessage(data: unknown): data is BrandPreviewReadyMessage {
+  if (typeof data !== 'object' || data === null) return false;
+  return (data as { type?: unknown }).type === BRAND_PREVIEW_READY_TYPE;
+}
+
 /** Versioned type of the framed Front's report of what the org has. */
 export const FRONT_FACTS_TYPE = 'codex:front-preview-facts:v1';
 
@@ -111,16 +129,19 @@ export interface BrandPreviewSender {
   /**
    * Track a preview frame and immediately sync it to the latest pending state.
    * Call from `onframeload` on every (re)load — a route change or reload swaps
-   * the framed document, which must re-reflect in-progress edits at once.
+   * the framed document, which must re-reflect in-progress edits at once. A
+   * frame that loads before it listens is synced again when it says it is
+   * listening (`BRAND_PREVIEW_READY_TYPE`).
    */
   register(element: HTMLIFrameElement, targetOrigin: string): void;
   /** Debounced broadcast of the latest pending state to every tracked frame. */
   send(vars: BrandEditorState): void;
   /**
    * Hear the framed Front's report of what the org has, or null when it
-   * withdraws one. Accepted only from a tracked frame's own window, at the
-   * origin it was registered with, carrying the versioned report type.
-   * Returns a teardown.
+   * withdraws one, or when a tracked frame's new document starts listening
+   * (it has reported nothing yet). Accepted only from a tracked frame's own
+   * window, at the origin it was registered with, carrying the versioned
+   * type. Returns a teardown.
    */
   onFrontFacts(listener: (facts: FrontFacts | null) => void): () => void;
   /** Stop the debounce timer, forget all tracked frames, drop listeners. */
@@ -198,7 +219,7 @@ export function createBrandPreviewSender(
    */
   function hear<M>(
     guard: (data: unknown) => data is M,
-    deliver: (message: M) => void
+    deliver: (message: M, element: HTMLIFrameElement, origin: string) => void
   ): () => void {
     if (!target) return () => {};
     function onMessage(event: MessageEvent): void {
@@ -206,7 +227,7 @@ export function createBrandPreviewSender(
       for (const [element, origin] of frames) {
         if (event.source !== element.contentWindow) continue;
         if (event.origin !== origin) return; // our frame, wrong origin
-        deliver(event.data);
+        deliver(event.data, element, origin);
         return;
       }
     }
@@ -218,6 +239,16 @@ export function createBrandPreviewSender(
     teardowns.add(teardown);
     return teardown;
   }
+
+  const factsListeners = new Set<(facts: FrontFacts | null) => void>();
+  // A tracked frame now listening may have missed the snapshot posted at its
+  // load: it is sent the latest again. It is a new document, so whatever its
+  // last one reported is withdrawn until this one reports afresh (in order, on
+  // the same channel; a `load` handler clearing it could land after the report).
+  hear(isReadyMessage, (_ready, element, origin) => {
+    for (const listener of factsListeners) listener(null);
+    if (latest) postTo(element, origin, latest);
+  });
 
   return {
     register(element, targetOrigin) {
@@ -236,12 +267,18 @@ export function createBrandPreviewSender(
       }, debounceMs);
     },
     onFrontFacts(listener) {
-      return hear(isFactsMessage, (m) => listener(m.facts));
+      factsListeners.add(listener);
+      const stop = hear(isFactsMessage, (m) => listener(m.facts));
+      return () => {
+        factsListeners.delete(listener);
+        stop();
+      };
     },
     destroy() {
       clearTimer();
       frames.clear();
       latest = null;
+      factsListeners.clear();
       for (const teardown of [...teardowns]) teardown();
     },
   };
@@ -260,9 +297,11 @@ export function createBrandPreviewSender(
  * from the direct parent frame (the studio document), it is same-origin as this
  * document, and it carries the versioned preview type. Anything else is ignored.
  * An accepted message drives the store's pending state (see module header) — no
- * reload. The applier never posts a message, so it cannot bounce an echo back
- * to the sender; the one message a framed page sends is the Front's report
- * (`reportFrontFacts`), a different type the sender never re-broadcasts.
+ * reload. The applier never answers a message, so it cannot bounce an echo
+ * back to the sender. It posts one message of its own, once, as it starts
+ * listening (`BRAND_PREVIEW_READY_TYPE`, to its parent at its own origin, with
+ * nothing in it); the only other message a framed page sends is the Front's
+ * report (`reportFrontFacts`). The sender re-broadcasts neither.
  *
  * @param target Window to bind to; defaults to the ambient window. Injectable for tests.
  * @returns teardown that removes the listener (no-op when not embedded).
@@ -286,6 +325,9 @@ export function initBrandPreviewBridge(
   }
 
   target.addEventListener('message', onMessage);
+  // Listening now: say so, so the studio sends its latest. Its post at this
+  // frame's `load` can come before the app hydrates and attaches this listener.
+  parentWindow.postMessage({ type: BRAND_PREVIEW_READY_TYPE }, expectedOrigin);
   return () => target.removeEventListener('message', onMessage);
 }
 

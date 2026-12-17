@@ -15,6 +15,7 @@ import type { FrontFacts } from '$lib/front/front-editor';
 import { brandEditor } from './brand-editor-store.svelte';
 import {
   BRAND_PREVIEW_MESSAGE_TYPE,
+  BRAND_PREVIEW_READY_TYPE,
   type BrandPreviewMessage,
   createBrandPreviewSender,
   FRONT_FACTS_TYPE,
@@ -110,12 +111,18 @@ function makeTarget(origin = ORIGIN) {
       if (type === 'message') messageListeners.delete(cb);
     },
   } as unknown as Window & { parent: Window };
-  // Default: embedded (parent is a distinct window).
-  const parent = {} as Window;
+  // Default: embedded (parent is a distinct window), recording what it is sent.
+  const parentPosts: Array<{ message: unknown; targetOrigin: string }> = [];
+  const parent = {
+    postMessage: (message: unknown, targetOrigin: string) => {
+      parentPosts.push({ message, targetOrigin });
+    },
+  } as unknown as Window;
   target.parent = parent;
   return {
     target,
     parent,
+    parentPosts,
     /** Force standalone: parent === target (a real visitor's top window). */
     makeStandalone() {
       target.parent = target;
@@ -255,7 +262,17 @@ describe('initBrandPreviewBridge (iframe applier)', () => {
     expect(win.listenerCount()).toBe(0); // no listener attached at all
     // Even if a message somehow arrived, nothing could apply it.
     expect(brandEditor.pending).toBeNull();
+    expect(win.parentPosts).toEqual([]); // and it says nothing to anyone
     expect(() => teardown()).not.toThrow(); // no-op teardown
+  });
+
+  it('says once that it is listening, to its parent at its own origin', () => {
+    const win = makeTarget();
+    const teardown = initBrandPreviewBridge(win.target);
+    expect(win.parentPosts).toEqual([
+      { message: { type: BRAND_PREVIEW_READY_TYPE }, targetOrigin: ORIGIN },
+    ]);
+    teardown();
   });
 
   it('ignores a message from a DIFFERENT origin (cross-origin)', () => {
@@ -371,11 +388,13 @@ describe("the sender's report listeners", () => {
   it('stop listening on teardown and on destroy', () => {
     const studio = makeStudio();
     const sender = createBrandPreviewSender({ target: studio.target });
+    // From the start it hears a frame say it is listening (below).
+    expect(studio.count()).toBe(1);
     const teardown = sender.onFrontFacts(() => {});
     sender.onFrontFacts(() => {});
-    expect(studio.count()).toBe(2);
+    expect(studio.count()).toBe(3);
     teardown();
-    expect(studio.count()).toBe(1);
+    expect(studio.count()).toBe(2);
     sender.destroy();
     expect(studio.count()).toBe(0);
   });
@@ -470,5 +489,83 @@ describe('the Front facts report (iframe → studio)', () => {
       reportFrontFacts(null, target);
       expect(posts).toHaveLength(2);
     });
+  });
+});
+
+// A frame's snapshot is posted at its `load`, which can come before the framed
+// app has hydrated and attached its listener: that post is lost, and the frame
+// shows the saved brand (and the Front reports nothing) until the next edit.
+describe('a frame that says it is listening (iframe → studio)', () => {
+  const ready = { type: BRAND_PREVIEW_READY_TYPE };
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('is sent the latest snapshot again, at its origin', () => {
+    const studio = makeStudio();
+    const sender = createBrandPreviewSender({
+      debounceMs: 50,
+      target: studio.target,
+    });
+    sender.send(makeState({ primaryColor: '#abcdef' }));
+    vi.advanceTimersByTime(50);
+    const frame = makeFrame();
+    sender.register(frame.element, ORIGIN); // the load-time post
+    studio.deliver({
+      source: frame.element.contentWindow,
+      origin: ORIGIN,
+      data: ready,
+    });
+    expect(frame.posts).toHaveLength(2);
+    expect(frame.posts[1].targetOrigin).toBe(ORIGIN);
+    expect(
+      (frame.posts[1].message as BrandPreviewMessage).vars.primaryColor
+    ).toBe('#abcdef');
+    sender.destroy();
+  });
+
+  it('is sent nothing from another window or origin, or with nothing pending', () => {
+    const studio = makeStudio();
+    const sender = createBrandPreviewSender({
+      debounceMs: 50,
+      target: studio.target,
+    });
+    const frame = makeFrame();
+    sender.register(frame.element, ORIGIN);
+    const own = frame.element.contentWindow;
+    studio.deliver({ source: own, origin: ORIGIN, data: ready });
+    expect(frame.posts).toHaveLength(0); // nothing pending yet
+    sender.send(makeState());
+    vi.advanceTimersByTime(50);
+    expect(frame.posts).toHaveLength(1);
+    studio.deliver({ source: {} as Window, origin: ORIGIN, data: ready });
+    studio.deliver({
+      source: own,
+      origin: 'https://evil.example',
+      data: ready,
+    });
+    expect(frame.posts).toHaveLength(1);
+    sender.destroy();
+  });
+
+  it('withdraws the facts its last document reported: a new one reports afresh', () => {
+    const studio = makeStudio();
+    const sender = createBrandPreviewSender({ target: studio.target });
+    const frame = makeFrame();
+    sender.register(frame.element, ORIGIN);
+    const heard: Array<FrontFacts | null> = [];
+    sender.onFrontFacts((f) => heard.push(f));
+    const own = frame.element.contentWindow;
+    studio.deliver({
+      source: own,
+      origin: ORIGIN,
+      data: { type: FRONT_FACTS_TYPE, facts: FACTS },
+    });
+    studio.deliver({ source: own, origin: ORIGIN, data: ready });
+    expect(heard).toEqual([FACTS, null]);
+    sender.destroy();
   });
 });
