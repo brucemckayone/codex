@@ -49,7 +49,7 @@ import { getSubdomainContext } from '$lib/utils/subdomain';
 export const FRONT_BUILD_HEADER = 'x-front-build';
 
 /** The tag every copy is kept under: one purge by tag clears them all. */
-export const FRONT_CACHE_TAG = 'front';
+const FRONT_CACHE_TAG = 'front';
 
 /** Click ids an ad or a share link adds; with utm_ tags, served, never kept. */
 const CLICK_IDS = new Set([
