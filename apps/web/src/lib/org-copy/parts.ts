@@ -35,7 +35,7 @@ export const SET_PARTS = {
     'appIcon',
   ],
   standing: ['standing'],
-  activity: ['underWay', 'yours', 'since', 'courses'],
+  activity: ['underWay', 'underWayIds', 'yours', 'since', 'courses'],
 } as const satisfies Record<OrgSetName, readonly string[]>;
 
 export type CataloguePart = (typeof SET_PARTS.catalogue)[number];

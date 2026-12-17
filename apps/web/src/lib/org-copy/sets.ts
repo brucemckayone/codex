@@ -121,6 +121,14 @@ export type UnderWay = ContinueWatchingItem & { topics: string[] };
 export interface OrgActivity {
   /** Every piece under way in the library's pool, newest played first. */
   underWay?: ForYouRead<{ items: UnderWay[]; total: number }>;
+  /**
+   * Each topic's first pieces under way (a topic's page reads two), by id,
+   * by its slug: a topic's first page draws its Carry on box from these and
+   * leaves them out of the parts below it, and the rows stream (the owner,
+   * 2026-12-17: "Stream it too", its frame data stays at 24 kB for a member
+   * too). Failed when the under-way read failed.
+   */
+  underWayIds?: ForYouRead<Record<string, string[]>>;
   yours?: ForYouRead<ForYouPortal[]>;
   since?: ForYouRead<{ from: string; first: boolean }>;
   courses?: ForYouRead<EnrolledCourseSummary[]>;

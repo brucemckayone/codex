@@ -68,10 +68,12 @@ const PLACES: Record<string, Place> = {
   },
   // New since (part 10.10): the pieces after your visit, worded by your standing.
   '/_org/[slug]/(space)/new': { draws: ['kinds', 'standing', 'since'] },
-  // A topic (part 10.10): its pieces and people; what you have under way in
-  // it and the portals you are in. Its portals STREAM (the owner,
-  // 2026-12-17: its frame data stays at 24 kB): their counts draw Go
-  // deeper's box and its facts, and the rows land after.
+  // A topic (part 10.10): its pieces and people. Its portals STREAM (the
+  // owner, 2026-12-17: its frame data stays at 24 kB): their counts draw Go
+  // deeper's box and its facts, and the rows land after. So do your own
+  // rows (the owner, 2026-12-17: "Stream it too", the cap holds for a member
+  // too): the ids of what is under way here draw the top's Carry on box,
+  // and the portals you are in land with the portals they mark.
   '/_org/[slug]/(space)/topics/[topicSlug]': {
     draws: [
       'kinds',
@@ -79,8 +81,7 @@ const PLACES: Record<string, Place> = {
       'portalCounts',
       'people',
       'standing',
-      'underWay',
-      'yours',
+      'underWayIds',
     ],
   },
   // Your library (part 10.10): your portals and the topics' names.

@@ -165,4 +165,50 @@ describe('a topic’s top', () => {
       'Copal and smoke'
     );
   });
+
+  // The owner, 2026-12-17: "Stream it too". While the rows are on their way
+  // the top keeps Carry on's box: the same parts, the pieces' own words
+  // where the topic lists them, and a bar where how far you are lands.
+  test('Carry on on its way: the same box, the titles and the verb now, a bar for how far', () => {
+    const listed = {
+      id: 'drum',
+      slug: 'drum',
+      title: 'Drum journey',
+      contentType: 'audio' as const,
+      thumbnail: null,
+      durationSeconds: 600,
+      publishedAt: null,
+      featured: false,
+      categorySlugs: ['ritual'],
+      creator: { id: 'ada', name: 'Ada' },
+    };
+    component = mount(TopicMast, {
+      target: document.body,
+      props: {
+        ...base,
+        topic: {
+          id: 't',
+          name: 'Ritual',
+          slug: 'ritual',
+          description: null,
+          coverImageUrl: null,
+        },
+        next: { how: 'waiting', pieces: [listed, null] },
+      },
+    });
+    flushSync();
+    const band = document.querySelector('.tm__next[data-how="waiting"]');
+    expect(band?.querySelector('.tm__label')?.textContent).toBe('Carry on');
+    expect(band?.querySelector('.tm__piece b')?.textContent).toBe(
+      'Drum journey'
+    );
+    expect(band?.querySelector('.tm__piece .skeleton')).not.toBeNull();
+    expect(band?.querySelector('.tm__piece')?.textContent).not.toContain(
+      'left'
+    );
+    expect(band?.querySelector('.tm__track')).not.toBeNull();
+    expect(band?.querySelector('.tm__go')?.textContent).toBe('Keep listening');
+    // The second is under way too, but not listed here: its line, as a bar.
+    expect(band?.querySelector('.tm__also .skeleton')).not.toBeNull();
+  });
 });

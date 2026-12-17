@@ -349,6 +349,76 @@ describe('the portals’ counts, a topic’s first page', () => {
   });
 });
 
+// A topic streams the member's own rows (the owner, 2026-12-17: "Stream it
+// too", so its frame data stays at 24 kB for a member as well): its first
+// page draws its Carry on box, and leaves those pieces out of the parts below
+// it, from each topic's first pieces under way by id, a part of its own; the
+// rows land after, from the same read.
+describe('the ids of what is under way, a topic’s first page', () => {
+  /** A library row under way: its topics, and when it was last played. */
+  const underWay = (id: string, topics: string[], updatedAt: string) => ({
+    content: {
+      id,
+      title: id,
+      slug: id,
+      organizationSlug: ORG.slug,
+      thumbnailUrl: null,
+      contentType: 'video',
+      durationSeconds: 600,
+      categorySlugs: topics,
+    },
+    progress: {
+      positionSeconds: 60,
+      durationSeconds: 600,
+      completed: false,
+      percentComplete: 10,
+      updatedAt,
+    },
+    accessType: 'free',
+  });
+
+  it('each topic’s first two pieces under way, newest played first', async () => {
+    const api = fakeApi({});
+    api.access.getUserLibrary.mockResolvedValueOnce({
+      items: [
+        underWay('a', ['ritual'], '2026-12-10T00:00:00.000Z'),
+        underWay('b', ['ritual', 'grief'], '2026-12-12T00:00:00.000Z'),
+        underWay('c', ['ritual'], '2026-12-11T00:00:00.000Z'),
+      ],
+      pagination: { total: 3 },
+    } as never);
+    const sets = await readOrgSets(api as never, ORG, ['underWayIds']);
+    expect(Object.keys(sets.activity ?? {})).toEqual(['underWayIds']);
+    expect(sets.activity?.underWayIds).toEqual({
+      ok: true,
+      value: { ritual: ['b', 'c'], grief: ['b'] },
+    });
+  });
+
+  it('the ids awaited and the rows streamed are one read of the library', async () => {
+    const api = fakeApi({});
+    const context = {};
+    const [now, later] = await Promise.all([
+      readOrgSets(api as never, ORG, ['underWayIds'], context),
+      readOrgSets(api as never, ORG, ['underWay', 'yours'], context),
+    ]);
+    expect(now.activity?.underWayIds).toEqual({
+      ok: true,
+      value: { ritual: ['v1'] },
+    });
+    expect(later.activity?.underWay?.ok).toBe(true);
+    expect(later.activity?.yours?.ok).toBe(true);
+    expect(api.access.getUserLibrary).toHaveBeenCalledTimes(1);
+  });
+
+  it('a failed read of what is under way fails its ids too: never "nothing under way"', async () => {
+    const api = fakeApi({});
+    api.access.getUserLibrary.mockRejectedValueOnce(new Error('down'));
+    const sets = await readOrgSets(api as never, ORG, ['underWayIds']);
+    expect(sets.activity?.underWayIds).toEqual({ ok: false });
+  });
+});
+
 // The frame waits for the PARTS a place draws, never whole sets (part 10.10's
 // follow-up, the lead's step 2, 2026-12-17): Your library's first answer
 // waited on every kind and every portal's path it never draws (+62%).
@@ -409,6 +479,7 @@ describe('only the parts asked for', () => {
       'courses',
       'since',
       'underWay',
+      'underWayIds',
       'yours',
     ]);
   });

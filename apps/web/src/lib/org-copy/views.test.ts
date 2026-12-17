@@ -55,6 +55,7 @@ const standing = {
 };
 const activity = {
   underWay: { ok: true as const, value: { items: [], total: 0 } },
+  underWayIds: { ok: true as const, value: {} },
   yours: { ok: true as const, value: [{ ...portal(0), path: null }] as never },
   since: { ok: true as const, value: { from: '2026-12-01', first: false } },
   courses: { ok: true as const, value: [] },
@@ -532,10 +533,78 @@ describe('a topic', () => {
         expect.objectContaining({ id: 'c' }),
       ],
     });
-    expect(
-      data?.underWay.ok && 'topics' in (data.underWay.value[0] ?? {})
-    ).toBe(false);
+    const underWay = data?.underWay as { ok: true; value: object[] };
+    expect('topics' in (underWay.value[0] ?? {})).toBe(false);
     expect(data?.yours).toBe(activity.yours);
+    // Held, they draw at once: no ids are needed for their box.
+    expect(data?.underWayIds).toEqual([]);
+  });
+
+  // The owner, 2026-12-17: "Stream it too". A topic streams this person's own
+  // rows as it streams its portals (its frame data stays at 24 kB for a
+  // member too): Carry on keeps its box from the ids of what is under way
+  // here, and the rows and the portals you are in land after.
+  it('your own rows not brought yet: on their way, and the ids of what is under way here now', async () => {
+    env.browser = false;
+    const { underWay, yours, ...rest } = topicActivity;
+    const data = topicPageOf(
+      placeSets(ORG, {
+        sets: sets({
+          catalogue: topicCatalogue() as never,
+          standing,
+          activity: {
+            ...rest,
+            underWayIds: {
+              ok: true,
+              value: { healing: ['a', 'c'], grief: ['b'] },
+            },
+          } as never,
+        }),
+        setsLater: Promise.resolve({
+          orgId: ORG.id,
+          at: 1,
+          activity: { underWay, yours } as never,
+        }),
+      }),
+      'healing'
+    );
+    expect(data?.underWayIds).toEqual(['a', 'c']);
+    expect(data?.underWay).toBeInstanceOf(Promise);
+    expect(data?.yours).toBeInstanceOf(Promise);
+    await expect(data?.underWay).resolves.toEqual({
+      ok: true,
+      value: [
+        expect.objectContaining({ id: 'a' }),
+        expect.objectContaining({ id: 'c' }),
+      ],
+    });
+    await expect(data?.yours).resolves.toBe(yours);
+  });
+
+  it('a part that never comes (a late failure) lands as nothing, so its box stays', async () => {
+    env.browser = false;
+    const { portals: _, ...catalogueNow } = topicCatalogue();
+    const { underWay: __, yours: ___, ...activityNow } = topicActivity;
+    const data = topicPageOf(
+      placeSets(ORG, {
+        sets: sets({
+          catalogue: {
+            ...catalogueNow,
+            portalCounts: { ok: true, value: { healing: 24 } },
+          } as never,
+          standing,
+          activity: {
+            ...activityNow,
+            underWayIds: { ok: true, value: { healing: ['a'] } },
+          } as never,
+        }),
+        setsLater: Promise.resolve(null),
+      }),
+      'healing'
+    );
+    await expect(data?.portals).resolves.toBeUndefined();
+    await expect(data?.underWay).resolves.toBeUndefined();
+    await expect(data?.yours).resolves.toBeUndefined();
   });
 
   it('is null for a topic the org does not have', () => {

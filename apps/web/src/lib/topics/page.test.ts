@@ -342,6 +342,54 @@ describe('the top’s Carry on and Go deeper’s "You are in it"', () => {
     }
   });
 
+  // The owner, 2026-12-17: "Stream it too". On a first page the rows are on
+  // their way: Carry on keeps its box from the ids of what is under way here,
+  // and the parts below leave those pieces out already, so nothing moves
+  // when the rows land.
+  it('while the rows are on their way: Carry on’s box from their ids, those pieces left out below', () => {
+    const featured = piece({ featured: true });
+    const other = piece({ featured: true });
+    const waiting = partsOf({
+      topic: RITUAL,
+      pieces: [featured, other],
+      portals: [],
+      people: [],
+      topics: [RITUAL],
+      access: OPEN,
+      underWayIds: [featured.id, 'not-listed'],
+    });
+    expect(waiting.next).toEqual({ how: 'waiting', pieces: [featured, null] });
+    expect(waiting.picked.map((p) => p.id)).toEqual([other.id]);
+    const landed = partsOf({
+      topic: RITUAL,
+      pieces: [featured, other],
+      portals: [],
+      people: [],
+      topics: [RITUAL],
+      access: OPEN,
+      underWay: { ok: true, value: [under(featured.id), under('not-listed')] },
+      underWayIds: [featured.id, 'not-listed'],
+    });
+    expect(landed.next).toMatchObject({
+      how: 'carry',
+      item: { id: featured.id },
+    });
+    expect(landed.picked).toEqual(waiting.picked);
+  });
+
+  it('nothing under way here: the next thing as before, while they are on their way too', () => {
+    const parts = partsOf({
+      topic: RITUAL,
+      pieces: [piece()],
+      portals: [],
+      people: [],
+      topics: [RITUAL],
+      access: OPEN,
+      underWayIds: [],
+    });
+    expect(parts.next?.how).toBe('start');
+  });
+
   it('says how far you are in the portal that leads, when you are in it', () => {
     const parts = partsOf({
       topic: RITUAL,

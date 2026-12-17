@@ -60,3 +60,5 @@ export const newestFirst = (a: Piece, b: Piece): number =>
 
 /** For you's and a topic's page read the org's first 24 portals, as their reads did. */
 export const TOPIC_PORTALS = 24;
+/** A topic's Carry on: the piece under way in it, and one more ("Also under way"). */
+export const TOPIC_UNDER_WAY = 2;

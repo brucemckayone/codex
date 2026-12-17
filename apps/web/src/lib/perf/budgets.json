@@ -178,7 +178,7 @@
       "unit": "kB of the frame's data, uncompressed, on the show org",
       "better": "lower",
       "blocks": true,
-      "today": "5.1 kB (1.7 kB brotli) before part 10.9; 23.3 kB (5.5 kB brotli) after it, on Of Blood & Bones as a follower, of which the org's sets are 18.7 kB for its 29 pieces (7 videos, 7 recordings, 15 articles), about 0.6 kB a piece. Measured 2026-12-16 on the local dev stack.",
+      "today": "5.1 kB (1.7 kB brotli) before part 10.9; 23.3 kB (5.5 kB brotli) after it, on Of Blood & Bones as a follower, of which the org's sets are 18.7 kB for its 29 pieces (7 videos, 7 recordings, 15 articles), about 0.6 kB a piece. Measured 2026-12-16 on the local dev stack. Measured as BOTH the follower and the member since 2026-12-17: a topic is 22.9 kB as the follower (priya) and 23.3 kB as the member with portals under way (viewer), once it streams the member's own rows (it was 27.2 kB for the member while it awaited them; the owner, 2026-12-17: \"Stream it too\").",
       "reason": "The design's second open point, settled by part 10.9: the catalogue rides along once, on the first page, so every move after it asks nothing. On the show org that costs 18 kB more on a first page (3.8 kB brotli) and saves Watch's own 6.2 kB answer on every move. It grows with the catalogue, about 0.6 kB a piece, up to the kind view's cap of 300 a kind: an org near the cap would carry about half a megabyte, which is the case to review before one exists.",
       "scope": "the org layout's server data on a first page, for someone inside",
       "readers": [

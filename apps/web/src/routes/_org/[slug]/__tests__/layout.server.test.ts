@@ -639,6 +639,7 @@ describe('org layout load — the sets wait only on a place drawn from them', ()
       'courses',
       'since',
       'underWay',
+      'underWayIds',
       'yours',
     ]);
   });
@@ -692,6 +693,30 @@ describe('org layout load — the sets wait only on a place drawn from them', ()
       value: [{ pageId: 'p1', courseId: 'c1', categorySlugs: ['healing'] }],
     });
     expect(listPublishedJourneysMock).toHaveBeenCalledTimes(1);
+  });
+
+  // The owner, 2026-12-17: "Stream it too". A topic streams this person's own
+  // rows as well, so its frame data stays at 24 kB for a member too: its
+  // first page waits for the ids of what is under way (Carry on's box), and
+  // the rows and the portals you are in land with the rest.
+  it('a topic waits for the ids of what is under way and streams your own rows: one read of them', async () => {
+    getPublicInfoMock.mockResolvedValue(publicOrg());
+    isFollowingMock.mockResolvedValue({ following: true });
+
+    const result = await runLoad(
+      baseInput({ userId: 'user-9', routeId: TOPIC })
+    );
+
+    expect(Object.keys(result.sets?.activity ?? {})).toEqual(['underWayIds']);
+    expect(result.sets?.activity?.underWayIds?.ok).toBe(true);
+    const later = await result.setsLater;
+    expect(Object.keys(later?.activity ?? {}).sort()).toEqual([
+      'courses',
+      'since',
+      'underWay',
+      'yours',
+    ]);
+    expect(getUserLibraryMock).toHaveBeenCalledTimes(1);
   });
 
   it('the rest is read only once the parts drawn here are in: it never queues ahead of them', async () => {

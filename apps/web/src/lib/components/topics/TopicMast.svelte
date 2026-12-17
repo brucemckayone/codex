@@ -19,6 +19,7 @@
 -->
 <script lang="ts">
   import type { TopicItem } from '$lib/components/topic/topic-card.types';
+  import { Skeleton } from '$lib/components/ui/Skeleton';
   import type { PieceType } from '$lib/kinds/filters';
   import type { NextThing } from '$lib/topics/page';
   import { LONG_BLURB } from '$lib/topics/page';
@@ -77,6 +78,12 @@
     video: m.content_type_video,
     audio: m.content_type_audio,
     article: m.content_type_article,
+  };
+  /** A piece the topic lists, as Carry on names its kind (while its row is on its way). */
+  const ITEM_KIND: Record<PieceType, ContinueWatchingItem['contentType']> = {
+    video: 'video',
+    audio: 'audio',
+    written: 'article',
   };
   const lengthOf = (item: ContinueWatchingItem) => item.progress.durationSeconds || item.duration;
   const leftOf = (item: ContinueWatchingItem) => {
@@ -153,6 +160,50 @@
               <p class="tm__also">
                 {m.topic_also_under_way()}
                 <a href={hrefOf(next.also)}>{next.also.title}</a>
+              </p>
+            {/if}
+          {:else if next.how === 'waiting'}
+            {@const first = next.pieces[0] ?? null}
+            <!-- Carry on while its rows are on their way (a first page streams
+                 them): the same box, its words from the pieces the topic
+                 lists, and bars where how far you are will land. -->
+            <p class="tm__label">{m.topic_carry_on()}</p>
+            <div class="tm__row" aria-busy="true">
+              {#if first}
+                <a class="tm__piece" href={hrefOf(first)}>
+                  {#if first.thumbnail}
+                    <img src={getThumbnailUrl(first.thumbnail, 'sm')} alt="" loading="lazy" decoding="async" />
+                  {:else}
+                    <span class="tm__blank" aria-hidden="true"></span>
+                  {/if}
+                  <span class="tm__piece-words">
+                    <b>{first.title}</b>
+                    <span aria-hidden="true"><Skeleton width="8rem" height="1lh" /></span>
+                    <span class="tm__track" aria-hidden="true"></span>
+                  </span>
+                </a>
+                <a class="tm__go" href={hrefOf(first)}>{RESUME[ITEM_KIND[first.contentType]]()}</a>
+              {:else}
+                <span class="tm__piece" aria-hidden="true">
+                  <span class="tm__blank"></span>
+                  <span class="tm__piece-words">
+                    <b><Skeleton width="10rem" height="1lh" /></b>
+                    <span><Skeleton width="8rem" height="1lh" /></span>
+                    <span class="tm__track"></span>
+                  </span>
+                </span>
+                <span class="tm__go" aria-hidden="true"><Skeleton width="var(--space-24)" height="1lh" /></span>
+              {/if}
+            </div>
+            {#if next.pieces.length > 1}
+              {@const also = next.pieces[1] ?? null}
+              <p class="tm__also">
+                {m.topic_also_under_way()}
+                {#if also}
+                  <a href={hrefOf(also)}>{also.title}</a>
+                {:else}
+                  <span aria-hidden="true"><Skeleton width="8rem" height="1lh" /></span>
+                {/if}
               </p>
             {/if}
           {:else if next.how === 'member'}

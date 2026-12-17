@@ -46,7 +46,7 @@ import {
   type SomeSets,
   type UnderWay,
 } from '$lib/org-copy/sets';
-import { TOPIC_PORTALS } from '$lib/org-copy/views/common';
+import { TOPIC_PORTALS, TOPIC_UNDER_WAY } from '$lib/org-copy/views/common';
 import { forYouNewestOf } from '$lib/org-copy/views/for-you';
 import type { TopicPortal } from '$lib/topics/page';
 import {
@@ -86,6 +86,11 @@ export interface SetsContext {
    * rows, both from this read (set on first use).
    */
   portalsRead?: Promise<ForYouRead<TopicPortal[]>>;
+  /**
+   * The request's one read of what is under way, shared the same way: a
+   * topic awaits each topic's ids and streams the rows (set on first use).
+   */
+  underWayRead?: Promise<ForYouRead<{ items: UnderWay[]; total: number }>>;
 }
 
 /** The people read: the org's creators, its public list's largest page. */
@@ -377,6 +382,22 @@ async function readUnderWay(
   };
 }
 
+/** Each topic's first pieces under way, by id, as a topic's Carry on takes them. */
+function idsOf(
+  read: ForYouRead<{ items: UnderWay[]; total: number }>
+): ForYouRead<Record<string, string[]>> {
+  if (!read.ok) return { ok: false };
+  const ids: Record<string, string[]> = {};
+  for (const item of read.value.items) {
+    for (const slug of item.topics) {
+      const here = ids[slug] ?? [];
+      if (here.length < TOPIC_UNDER_WAY) here.push(item.id);
+      ids[slug] = here;
+    }
+  }
+  return { ok: true, value: ids };
+}
+
 /**
  * Your activity here, each part asked for on its own. Reading `since`
  * RECORDS THE VISIT (where "since" starts): once per arrival, the frame's
@@ -386,14 +407,22 @@ async function readUnderWay(
 export async function readActivity(
   api: Api,
   orgId: string,
-  now: Date = new Date(),
+  context: SetsContext = {},
   parts: readonly ActivityPart[] = SET_PARTS.activity
 ): Promise<OrgActivity> {
   const want = (name: ActivityPart) => parts.includes(name);
+  // One read of what is under way for the request: its ids and its rows may
+  // be asked by the frame's two reads (a topic awaits one, streams the other).
+  const under = want('underWay') || want('underWayIds');
+  if (under && !context.underWayRead) {
+    context.underWayRead = part('under-way', orgId, () =>
+      readUnderWay(api, orgId)
+    );
+  }
+  const underWayRead = under ? context.underWayRead : undefined;
+  const now = context.now ?? new Date();
   const [underWay, yours, since, courses] = await Promise.all([
-    want('underWay')
-      ? part('under-way', orgId, () => readUnderWay(api, orgId))
-      : undefined,
+    underWayRead,
     want('yours')
       ? part('yours', orgId, () => readYourPortals(api, orgId))
       : undefined,
@@ -409,7 +438,10 @@ export async function readActivity(
       : undefined,
   ]);
   return {
-    ...(underWay ? { underWay } : {}),
+    ...(underWay && want('underWay') ? { underWay } : {}),
+    ...(underWay && want('underWayIds')
+      ? { underWayIds: idsOf(underWay) }
+      : {}),
     ...(yours ? { yours } : {}),
     ...(since ? { since } : {}),
     ...(courses ? { courses } : {}),
@@ -440,7 +472,7 @@ export async function readOrgSets(
       : undefined,
     parts.includes('standing') ? readStanding(api, org.id) : undefined,
     activityParts.length > 0
-      ? readActivity(api, org.id, context.now, activityParts)
+      ? readActivity(api, org.id, context, activityParts)
       : undefined,
   ]);
   return {

@@ -63,25 +63,39 @@
 
   const pieces = $derived(data.read.ok ? data.read.pieces : []);
 
-  // Go deeper's portals: held, or on their way (a first page streams them).
-  const onItsWay = (
-    portals: TopicPageData['portals']
-  ): portals is Promise<readonly TopicPortal[]> => 'then' in portals;
-  let landed = $state<readonly TopicPortal[] | null>(null);
-  $effect(() => {
-    const portals = data.portals;
-    if (!onItsWay(portals)) return;
-    let gone = false;
-    void portals.then((value) => {
-      if (!gone) landed = value;
+  // Held, or on their way (a first page streams them): Go deeper's portals,
+  // and this person's own rows. Each is null until it lands; one that never
+  // comes (a late failure) stays null, so its box stays.
+  function onItsWay<T>(value: T | Promise<T | undefined>): value is Promise<T | undefined> {
+    return typeof value === 'object' && value !== null && 'then' in value;
+  }
+  /** The value held, else the one landed, else null while it is on its way. */
+  function landing<T>(read: () => T | Promise<T | undefined>) {
+    let landed = $state<T | null>(null);
+    $effect(() => {
+      const value = read();
+      landed = null;
+      if (!onItsWay(value)) return;
+      let gone = false;
+      void value.then((came) => {
+        if (!gone && came !== undefined) landed = came;
+      });
+      return () => {
+        gone = true;
+      };
     });
     return () => {
-      gone = true;
+      const value = read();
+      return onItsWay(value) ? landed : value;
     };
-  });
-  const portals = $derived(onItsWay(data.portals) ? landed : data.portals);
+  }
+  const portalsNow = landing(() => data.portals);
+  const yoursNow = landing(() => data.yours);
+  const underWayNow = landing(() => data.underWay);
+  const portals = $derived(portalsNow());
+  const yours = $derived(yoursNow());
   /** Go deeper on its way: its box, the facts and the jumps come from its count. */
-  const waiting = $derived(portals === null && data.portalCount > 0);
+  const waiting = $derived((portals === null || yours === null) && data.portalCount > 0);
 
   const parts = $derived(
     partsOf({
@@ -91,8 +105,9 @@
       people: data.people,
       topics: data.topics,
       access: data.access,
-      underWay: data.underWay,
-      yours: data.yours,
+      underWay: underWayNow() ?? undefined,
+      underWayIds: data.underWayIds,
+      yours: yours ?? undefined,
     })
   );
   const portalCount = $derived(
@@ -100,7 +115,7 @@
   );
   /** The parts in order; Go deeper in its place while it is on its way. */
   const order = $derived<TopicPart[]>(
-    waiting ? ['top', 'portals', ...parts.order.slice(1)] : parts.order
+    waiting ? ['top', 'portals', ...parts.order.filter((part) => part !== 'top' && part !== 'portals')] : parts.order
   );
 
   const COUNT: Record<PieceType, (n: number) => string> = {
@@ -214,7 +229,7 @@
 
   /** The pages of the portals you are in. */
   const yourPages = $derived(
-    new Set(data.yours.ok ? data.yours.value.map((card) => card.pageId) : [])
+    new Set(yours?.ok ? yours.value.map((card) => card.pageId) : [])
   );
   /**
    * A portal's words for this person, by the pieces' rules (Codex-4mxee.6):
@@ -249,7 +264,7 @@
   />
 
   <div class="tpg-col">
-    {#if parts.portals.lead}
+    {#if parts.portals.lead && !waiting}
       {@const lead = parts.portals.lead}
       <section class="tpg-part" id={partId('portals')} data-part="portals" aria-labelledby="{partId('portals')}-h">
         <h2 class="tpg-h" id="{partId('portals')}-h">{m.topic_go_deeper()}</h2>

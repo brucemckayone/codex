@@ -41,17 +41,28 @@ export interface TopicPageData {
   /**
    * The org's first 24 portals (Go deeper picks this topic's): held, or on
    * their way. A first page streams them (the owner, 2026-12-17: a topic's
-   * frame data stays at 24 kB); on a move the copy holds them.
+   * frame data stays at 24 kB); on a move the copy holds them. On their way,
+   * `undefined` is "never came" (a late failure): Go deeper keeps its box.
    */
-  portals: readonly TopicPortal[] | Promise<readonly TopicPortal[]>;
+  portals: readonly TopicPortal[] | Promise<readonly TopicPortal[] | undefined>;
   /** How many of those are filed under it: Go deeper's box and the facts' count before they land. */
   portalCount: number;
   people: TopicPerson[];
   access: ForYouRead<ForYouAccess>;
-  /** This person's pieces under way in this topic: the top's Carry on. */
-  underWay: ForYouRead<ContinueWatchingItem[]>;
-  /** The portals this person is in: Go deeper's "You are in it". */
-  yours: ForYouRead<EnrolledJourneyCard[]>;
+  /**
+   * This person's pieces under way in this topic: the top's Carry on. Held,
+   * or on their way: a first page streams this person's own rows (the
+   * owner, 2026-12-17: "Stream it too"). `undefined` is "never came".
+   */
+  underWay:
+    | ForYouRead<ContinueWatchingItem[]>
+    | Promise<ForYouRead<ContinueWatchingItem[]> | undefined>;
+  /** While they are on their way, the ids of what is under way here: Carry on's box now. */
+  underWayIds: readonly string[];
+  /** The portals this person is in: Go deeper's "You are in it". Held, or on their way with the portals. */
+  yours:
+    | ForYouRead<EnrolledJourneyCard[]>
+    | Promise<ForYouRead<EnrolledJourneyCard[]> | undefined>;
 }
 
 /** A topic of more than eight has a New part; in a small one Everything is that. */
@@ -85,6 +96,12 @@ export type NextThing =
       /** The next piece under way here: "Also under way". */
       also: ContinueWatchingItem | null;
     }
+  /**
+   * Carry on while its rows are on their way: its box, from the ids of what
+   * is under way here, each as the topic lists it (null for one it does
+   * not), so the top keeps its shape as they land. One, or two ("Also").
+   */
+  | { how: 'waiting'; pieces: readonly (Piece | null)[] }
   | { how: 'start'; piece: Piece }
   | { how: 'member'; count: number; all: boolean }
   | { how: 'buy'; piece: Piece };
@@ -289,6 +306,8 @@ export function partsOf(input: {
   access: ForYouRead<ForYouAccess>;
   /** This person's pieces under way in this topic, newest played first. */
   underWay?: ForYouRead<readonly ContinueWatchingItem[]>;
+  /** Until those land, the ids of what is under way here: Carry on's box. */
+  underWayIds?: readonly string[];
   /** The portals this person is in. */
   yours?: ForYouRead<readonly EnrolledJourneyCard[]>;
 }): TopicParts {
@@ -300,13 +319,23 @@ export function partsOf(input: {
     return out;
   };
   const under = input.underWay?.ok ? input.underWay.value : [];
+  const waiting = input.underWay?.ok ? [] : (input.underWayIds ?? []);
   const next: NextThing | null =
     under.length > 0
       ? { how: 'carry', item: under[0], also: under[1] ?? null }
-      : nextThing(pieces, input.access);
+      : waiting.length > 0
+        ? {
+            how: 'waiting',
+            pieces: waiting.map(
+              (id) => pieces.find((piece) => piece.id === id) ?? null
+            ),
+          }
+        : nextThing(pieces, input.access);
   if (next?.how === 'carry') {
     shown.add(next.item.id);
     if (next.also) shown.add(next.also.id);
+  } else if (next?.how === 'waiting') {
+    for (const id of waiting) shown.add(id);
   } else if (next && next.how !== 'member') {
     shown.add(next.piece.id);
   }
