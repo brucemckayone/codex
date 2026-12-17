@@ -68,7 +68,11 @@ export class CdnCachePurger {
     }
 
     const result = await this.send({ prefixes });
-    return result.ok ? result : { ok: false, reason: result.reason };
+    // Narrowed by `in`: the discriminant alone does not narrow under every
+    // consumer's compiler settings (apps/web type-checks this source).
+    return 'reason' in result
+      ? { ok: false, reason: result.reason }
+      : { ok: true };
   }
 
   /**

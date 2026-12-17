@@ -356,9 +356,17 @@ export interface ProcedurePolicy {
 // ============================================================================
 
 /**
+ * Every preset a route may declare: all but `front`, the header apps/web
+ * stores on its kept copy of an org's Front (Codex-4mxee.13.4). Its 15-minute
+ * shared window is safe only for that one key, which every write purges; on a
+ * route's response nothing would.
+ */
+type RouteCachePresetName = Exclude<CachePresetName, 'front'>;
+
+/**
  * The presets each auth level is allowed to declare.
  *
- *   'none'                                   -> any of the six
+ *   'none'                                   -> any but `front`
  *   'optional'                               -> per-viewer | private | fresh
  *                                               (+ `public` via the
  *                                               `variesBySession: false`
@@ -385,7 +393,7 @@ export interface ProcedurePolicy {
  * compiler cannot pin down gets the safe answer instead of every answer.
  */
 type CachePresetForAuth<TAuth extends AuthLevel> = [TAuth] extends ['none']
-  ? CachePresetName
+  ? RouteCachePresetName
   : [TAuth] extends ['optional']
     ? 'per-viewer' | 'private' | 'fresh'
     : 'private' | 'fresh';

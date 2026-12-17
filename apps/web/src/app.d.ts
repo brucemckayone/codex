@@ -20,6 +20,14 @@ declare global {
        * never carried to another request or person.
        */
       requestReads?: Map<string, Promise<unknown>>;
+      /**
+       * Why this request's page may not be kept as its org's Front copy
+       * (Codex-4mxee.13.1): each read that failed and fell back to an empty
+       * value names itself here (`markNotKept`, `$lib/server/front-copy`).
+       * The edge step keeps a copy only when nothing is named by the time the
+       * page has finished streaming.
+       */
+      notKept?: string[];
     }
 
     interface Platform {
@@ -52,7 +60,8 @@ declare global {
         PLATFORM_BUCKET?: R2Bucket;
       };
       context: ExecutionContext;
-      caches: CacheStorage;
+      /** As the adapter types it: Workers' `caches.default` beside the DOM's. */
+      caches: CacheStorage & { default: Cache };
     }
 
     interface Error {

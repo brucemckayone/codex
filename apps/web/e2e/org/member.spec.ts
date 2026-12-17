@@ -2910,6 +2910,29 @@ test.describe
       await expect(page.locator('.fr')).toHaveCount(0);
     });
 
+    // Codex-4mxee.13.4: a copy is kept only where a purge reaches it, so in
+    // the test environment every visit is drawn, and every response a browser
+    // gets is private, the copy's own address included.
+    test('a visitor is sent the Front private, and nothing is kept here', async ({
+      page,
+      baseURL,
+    }) => {
+      const first = await page.request.get(orgUrl(baseURL ?? '', BONES, '/'));
+      const again = await page.request.get(orgUrl(baseURL ?? '', BONES, '/'));
+      for (const res of [first, again]) {
+        expect(res.status()).toBe(200);
+        expect(res.headers()['cache-control']).toBe('private, no-cache');
+        expect(res.headers()['x-front-build']).toBeUndefined();
+      }
+      expect(again.headers()['x-request-id']).not.toBe(
+        first.headers()['x-request-id']
+      );
+      const copy = await page.request.get(
+        orgUrl(baseURL ?? '', BONES, '/__front-copy')
+      );
+      expect(copy.status()).toBe(404);
+    });
+
     test("the Front's page data stays under its budget", async ({
       page,
       baseURL,
