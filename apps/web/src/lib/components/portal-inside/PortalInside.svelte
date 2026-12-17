@@ -141,7 +141,9 @@
   const position = $derived.by(() => {
     const x = path.next;
     if (!x) return 0;
-    if (player.piece?.id === x.contentId && player.started) return player.time;
+    // The live player's place once it has one: a stream that failed (or not
+    // yet seeked to your place) reads 0, and must not lose the place you had.
+    if (player.piece?.id === x.contentId && player.started && player.time > 0) return player.time;
     const read = reads[x.contentId];
     if (read?.ok) return read.value.initialProgressSeconds;
     return nextRow?.positionSeconds ?? 0;
