@@ -651,7 +651,7 @@ export type HeroContentKind = 'watch' | 'listen' | 'read';
 /**
  * Everything that turns on what the org mostly publishes: the consume button's
  * words, the line under it when some pieces are free, the "consume" purpose's
- * name in the brand editor, and the explore filter the button opens.
+ * name in the brand editor.
  */
 const HERO_KIND: Record<
   HeroContentKind,
@@ -659,26 +659,22 @@ const HERO_KIND: Record<
     start: () => string;
     freeNote: () => string;
     purpose: () => string;
-    contentType: 'video' | 'audio' | 'written';
   }
 > = {
   watch: {
     start: () => m.org_hero_start_watching(),
     freeNote: () => m.org_hero_free_note_watch(),
     purpose: () => m.branding_hero_purpose_consume_watch(),
-    contentType: 'video',
   },
   listen: {
     start: () => m.org_hero_start_listening(),
     freeNote: () => m.org_hero_free_note_listen(),
     purpose: () => m.branding_hero_purpose_consume_listen(),
-    contentType: 'audio',
   },
   read: {
     start: () => m.org_hero_start_reading(),
     freeNote: () => m.org_hero_free_note_read(),
     purpose: () => m.branding_hero_purpose_consume_read(),
-    contentType: 'written',
   },
 };
 
@@ -689,10 +685,6 @@ export const heroConsumeLabel = (kind: HeroContentKind): string =>
 /** The line under the consume button when some pieces are free. */
 export const heroFreeNote = (kind: HeroContentKind): string =>
   HERO_KIND[kind].freeNote();
-
-/** The content type the consume button filters the explore page to. */
-export const heroContentType = (kind: HeroContentKind) =>
-  HERO_KIND[kind].contentType;
 
 /** How the brand editor names each purpose, and the hint beneath it. */
 export const HERO_PURPOSE_COPY: Record<
