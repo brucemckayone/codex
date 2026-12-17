@@ -25,7 +25,15 @@ import type {
  * read.
  */
 export const SET_PARTS = {
-  catalogue: ['kinds', 'topics', 'portals', 'people', 'plans', 'appIcon'],
+  catalogue: [
+    'kinds',
+    'topics',
+    'portals',
+    'portalCounts',
+    'people',
+    'plans',
+    'appIcon',
+  ],
   standing: ['standing'],
   activity: ['underWay', 'yours', 'since', 'courses'],
 } as const satisfies Record<OrgSetName, readonly string[]>;

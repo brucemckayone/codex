@@ -305,6 +305,50 @@ describe('the catalogue sends what the places draw, once', () => {
   });
 });
 
+// A topic streams its portals (the owner, 2026-12-17: its frame data stays
+// at 24 kB): its first page draws Go deeper's box and the facts' count from
+// each topic's number of portals, a part of its own, and the rows land after.
+describe('the portals’ counts, a topic’s first page', () => {
+  it('each topic’s number of the org’s first 24 portals', async () => {
+    const api = fakeApi({});
+    api.access.listPublishedJourneys.mockResolvedValueOnce([
+      ...Array.from({ length: 30 }, (_, i) => ({
+        pageId: `p${i}`,
+        courseId: `c${i}`,
+        categorySlugs: i < 2 ? ['ritual', 'grief'] : ['ritual'],
+      })),
+    ] as never);
+    const sets = await readOrgSets(api as never, ORG, ['portalCounts']);
+    expect(Object.keys(sets.catalogue ?? {})).toEqual(['portalCounts']);
+    expect(sets.catalogue?.portalCounts).toEqual({
+      ok: true,
+      value: { ritual: 24, grief: 2 },
+    });
+  });
+
+  it('the counts awaited and the rows streamed are one read of the portals', async () => {
+    const api = fakeApi({});
+    const context = {};
+    const [now, later] = await Promise.all([
+      readOrgSets(api as never, ORG, ['portalCounts'], context),
+      readOrgSets(api as never, ORG, ['portals'], context),
+    ]);
+    expect(now.catalogue?.portalCounts).toEqual({
+      ok: true,
+      value: { ritual: 1 },
+    });
+    expect(later.catalogue?.portals?.ok).toBe(true);
+    expect(api.access.listPublishedJourneys).toHaveBeenCalledTimes(1);
+  });
+
+  it('a failed read of the portals fails their counts too: never "none here"', async () => {
+    const api = fakeApi({});
+    api.access.listPublishedJourneys.mockRejectedValueOnce(new Error('down'));
+    const sets = await readOrgSets(api as never, ORG, ['portalCounts']);
+    expect(sets.catalogue?.portalCounts).toEqual({ ok: false });
+  });
+});
+
 // The frame waits for the PARTS a place draws, never whole sets (part 10.10's
 // follow-up, the lead's step 2, 2026-12-17): Your library's first answer
 // waited on every kind and every portal's path it never draws (+62%).
@@ -356,6 +400,7 @@ describe('only the parts asked for', () => {
       'kinds',
       'people',
       'plans',
+      'portalCounts',
       'portals',
       'startHere',
       'topics',

@@ -36,6 +36,7 @@ const {
   getPurchaseHistoryMock,
   listMyCourseSubscriptionsMock,
   listEnrolledCoursesMock,
+  listPublishedJourneysMock,
   getPublicContentMock,
   getPublicCategoriesMock,
 } = vi.hoisted(() => ({
@@ -50,6 +51,8 @@ const {
   getPurchaseHistoryMock: vi.fn(),
   listMyCourseSubscriptionsMock: vi.fn(),
   listEnrolledCoursesMock: vi.fn(),
+  // The catalogue's portals (Codex-4mxee.10.10): one read, counts and rows.
+  listPublishedJourneysMock: vi.fn(),
   // The org's sets (Codex-4mxee.10.9): the catalogue's lists.
   getPublicContentMock: vi.fn(),
   getPublicCategoriesMock: vi.fn(),
@@ -69,6 +72,7 @@ vi.mock('$lib/server/api', () => ({
     access: {
       getUserLibrary: getUserLibraryMock,
       listEnrolledCourses: listEnrolledCoursesMock,
+      listPublishedJourneys: listPublishedJourneysMock,
     },
     content: {
       getPublicContent: getPublicContentMock,
@@ -591,6 +595,7 @@ describe('org layout load — the sets wait only on a place drawn from them', ()
   const KIND = '/_org/[slug]/(space)/[kind=kind]';
   const FOR_YOU = '/_org/[slug]/(space)';
   const LIBRARY = '/_org/[slug]/(space)/library';
+  const TOPIC = '/_org/[slug]/(space)/topics/[topicSlug]';
   // A place drawn from none of the sets (its own load reads its page).
   const MEMBERSHIP = '/_org/[slug]/(space)/membership';
 
@@ -626,6 +631,7 @@ describe('org layout load — the sets wait only on a place drawn from them', ()
       'appIcon',
       'people',
       'plans',
+      'portalCounts',
       'portals',
     ]);
     expect(later?.standing).toBeUndefined();
@@ -653,6 +659,39 @@ describe('org layout load — the sets wait only on a place drawn from them', ()
     expect(Object.keys(result.sets?.catalogue ?? {})).toEqual(['topics']);
     expect(Object.keys(result.sets?.activity ?? {})).toEqual(['courses']);
     expect(result.sets?.standing).toBeUndefined();
+  });
+
+  // The owner, 2026-12-17: a topic streams its portals, so its frame data
+  // stays at 24 kB. Its first page draws Go deeper's box and the facts' count
+  // from the portals' counts; the rows land with the rest.
+  it('a topic waits for its portals’ counts and streams the portals: one read of them', async () => {
+    getPublicInfoMock.mockResolvedValue(publicOrg());
+    isFollowingMock.mockResolvedValue({ following: true });
+    listPublishedJourneysMock.mockResolvedValue([
+      { pageId: 'p1', courseId: 'c1', categorySlugs: ['healing'] },
+    ]);
+
+    const result = await runLoad(
+      baseInput({ userId: 'user-9', routeId: TOPIC })
+    );
+
+    expect(Object.keys(result.sets?.catalogue ?? {}).sort()).toEqual([
+      'kinds',
+      'people',
+      'portalCounts',
+      'startHere',
+      'topics',
+    ]);
+    expect(result.sets?.catalogue?.portalCounts).toEqual({
+      ok: true,
+      value: { healing: 1 },
+    });
+    const later = await result.setsLater;
+    expect(later?.catalogue?.portals).toEqual({
+      ok: true,
+      value: [{ pageId: 'p1', courseId: 'c1', categorySlugs: ['healing'] }],
+    });
+    expect(listPublishedJourneysMock).toHaveBeenCalledTimes(1);
   });
 
   it('the rest is read only once the parts drawn here are in: it never queues ahead of them', async () => {
@@ -741,6 +780,7 @@ describe('org layout load — the sets wait only on a place drawn from them', ()
       'appIcon',
       'people',
       'plans',
+      'portalCounts',
       'topics',
     ]);
   });

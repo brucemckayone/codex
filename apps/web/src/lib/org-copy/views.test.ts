@@ -543,6 +543,42 @@ describe('a topic', () => {
     expect(topicPageOf(read(), 'nope')).toBeNull();
   });
 
+  // The owner, 2026-12-17: a topic streams its portals (its frame data stays
+  // at 24 kB). Go deeper keeps its box from their count; the rows land after.
+  it('its portals not brought yet: on their way, and their count now', async () => {
+    env.browser = false;
+    const { portals, ...rest } = topicCatalogue();
+    const data = topicPageOf(
+      placeSets(ORG, {
+        sets: sets({
+          catalogue: {
+            ...rest,
+            portalCounts: { ok: true, value: { healing: 24, grief: 1 } },
+          } as never,
+          standing,
+          activity: topicActivity as never,
+        }),
+        setsLater: Promise.resolve({
+          orgId: ORG.id,
+          at: 1,
+          catalogue: { portals } as never,
+        }),
+      }),
+      'healing'
+    );
+    expect(data?.portalCount).toBe(24);
+    expect(data?.portals).toBeInstanceOf(Promise);
+    // The org's first 24, as the page's own read took them.
+    await expect(data?.portals).resolves.toHaveLength(24);
+  });
+
+  it('its portals held: drawn at once, and counted from them', () => {
+    env.browser = false;
+    const data = topicPageOf(read(), 'healing');
+    expect(Array.isArray(data?.portals)).toBe(true);
+    expect(data?.portalCount).toBe(24);
+  });
+
   it('a failed kind is a failed read of its pieces, not an empty topic; the page still draws', () => {
     env.browser = false;
     const failed = topicCatalogue();

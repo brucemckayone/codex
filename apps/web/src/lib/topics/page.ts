@@ -38,7 +38,14 @@ export interface TopicPageData {
   read:
     | { ok: true; pieces: Piece[]; total: number; capped: boolean }
     | { ok: false };
-  portals: TopicPortal[];
+  /**
+   * The org's first 24 portals (Go deeper picks this topic's): held, or on
+   * their way. A first page streams them (the owner, 2026-12-17: a topic's
+   * frame data stays at 24 kB); on a move the copy holds them.
+   */
+  portals: readonly TopicPortal[] | Promise<readonly TopicPortal[]>;
+  /** How many of those are filed under it: Go deeper's box and the facts' count before they land. */
+  portalCount: number;
   people: TopicPerson[];
   access: ForYouRead<ForYouAccess>;
   /** This person's pieces under way in this topic: the top's Carry on. */

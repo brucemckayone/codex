@@ -325,6 +325,14 @@ test.describe('Moves between local-first places', () => {
     results.push(
       await press(page, '-> a topic', clickFirst('a[href^="/topics/"]'))
     );
+    // From one topic to another (its Other topics): the copy holds the
+    // portals a first page streams (part 10.10), so this asks nothing too.
+    results.push(
+      await press(page, '-> another topic', async (p) => {
+        const here = new URL(p.url()).pathname;
+        await clickFirst(`a[href^="/topics/"]:not([href="${here}"])`)(p);
+      })
+    );
     results.push(
       await press(page, '-> New since', clickFirst('a[href="/new"]', '/new'))
     );

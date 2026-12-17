@@ -68,6 +68,13 @@ export interface OrgCatalogue {
   topics?: ForYouRead<TopicItem[]>;
   /** The org's published portals, the wire's order (each carries its topics). */
   portals?: ForYouRead<TopicPortal[]>;
+  /**
+   * How many of the org's first portals (a topic's page reads 24) each topic
+   * has, by its slug: a topic's first page draws Go deeper's box and its
+   * facts' count from these, and its portals stream (the owner, 2026-12-17:
+   * its frame data stays at 24 kB). Failed when the portals' read failed.
+   */
+  portalCounts?: ForYouRead<Record<string, number>>;
   people?: ForYouRead<OrgPerson[]>;
   plans?: ForYouRead<SubscriptionTier[]>;
   /** Its logo serves as its app's icon (You's install row). */

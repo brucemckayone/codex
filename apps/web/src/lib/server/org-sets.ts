@@ -46,6 +46,7 @@ import {
   type SomeSets,
   type UnderWay,
 } from '$lib/org-copy/sets';
+import { TOPIC_PORTALS } from '$lib/org-copy/views/common';
 import { forYouNewestOf } from '$lib/org-copy/views/for-you';
 import type { TopicPortal } from '$lib/topics/page';
 import {
@@ -79,6 +80,12 @@ export interface SetsOrg {
 export interface SetsContext {
   now?: Date;
   appIcon?: () => Promise<boolean>;
+  /**
+   * The request's one read of the org's portals, shared by the frame's two
+   * reads of the sets: a topic awaits the portals' counts and streams the
+   * rows, both from this read (set on first use).
+   */
+  portalsRead?: Promise<ForYouRead<TopicPortal[]>>;
 }
 
 /** The people read: the org's creators, its public list's largest page. */
@@ -157,6 +164,20 @@ const PORTAL_FIELDS = {
   categorySlugs: true,
 } satisfies Record<keyof TopicPortal, boolean>;
 
+/** Each topic's number of the org's first portals, as a topic's page reads them. */
+function countsOf(
+  read: ForYouRead<TopicPortal[]>
+): ForYouRead<Record<string, number>> {
+  if (!read.ok) return { ok: false };
+  const counts: Record<string, number> = {};
+  for (const portal of read.value.slice(0, TOPIC_PORTALS)) {
+    for (const slug of portal.categorySlugs ?? []) {
+      counts[slug] = (counts[slug] ?? 0) + 1;
+    }
+  }
+  return { ok: true, value: counts };
+}
+
 /**
  * The catalogue as the frame sends it, the same values in fewer bytes (the
  * lead's step 3, 2026-12-17: the frame's data had passed its 24 kB). Kit's
@@ -220,21 +241,26 @@ export async function readCatalogue(
   const want = (name: CataloguePart) => parts.includes(name);
   // Each piece's description, kept here only: Start here's alone goes out.
   const described = new Map<string, string | null>();
+  // One read of the portals for the request: its counts and its rows may be
+  // asked by the frame's two reads (a topic awaits one, streams the other).
+  if ((want('portals') || want('portalCounts')) && !context.portalsRead) {
+    context.portalsRead = part(
+      'portals',
+      org.id,
+      async () =>
+        ((await api.access.listPublishedJourneys(org.id, {
+          limit: PORTALS_PAGE_LIMIT,
+        })) ?? []) as TopicPortal[]
+    );
+  }
+  const portalsRead =
+    want('portals') || want('portalCounts') ? context.portalsRead : undefined;
   const [kinds, topics, portals, people, plans, appIcon] = await Promise.all([
     want('kinds')
       ? Promise.all(TYPES.map((type) => readKind(api, org.id, type, described)))
       : undefined,
     want('topics') ? readTopics(api, org.id) : undefined,
-    want('portals')
-      ? part(
-          'portals',
-          org.id,
-          async () =>
-            ((await api.access.listPublishedJourneys(org.id, {
-              limit: PORTALS_PAGE_LIMIT,
-            })) ?? []) as TopicPortal[]
-        )
-      : undefined,
+    portalsRead,
     want('people')
       ? part('people', org.id, async () => {
           const list = await api.org.getPublicCreators(
@@ -267,7 +293,10 @@ export async function readCatalogue(
         }
       : {}),
     ...(topics ? { topics } : {}),
-    ...(portals ? { portals } : {}),
+    ...(portals && want('portals') ? { portals } : {}),
+    ...(portals && want('portalCounts')
+      ? { portalCounts: countsOf(portals) }
+      : {}),
     ...(people ? { people } : {}),
     ...(plans ? { plans } : {}),
     ...(appIcon !== undefined ? { appIcon } : {}),
