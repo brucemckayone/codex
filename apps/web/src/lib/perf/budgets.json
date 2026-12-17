@@ -148,10 +148,28 @@
       "unit": "worker calls",
       "better": "lower",
       "blocks": true,
-      "today": "8 to 22 (For you is 18 to 22; part 10.8 took six moves from 63 calls to 38)",
+      "today": "8 to 22 calls at run time (For you is 18 to 22; part 10.8 took six moves from 63 calls to 38). The loader rule counts the distinct reads each load names: 1 to 16 after part 10.10 (the frame 16, For you 15)",
       "reason": "The loader rule caps what one place asks of the workers. A start: no place asks more than the most any place asks today; the loader rule sets each place's own cap and only ever lowers it.",
-      "scope": "one place's server load",
+      "scope": "one place's server load: the distinct worker reads it names, followed through the app's own modules (apps/web/scripts/check-loader-rule.mjs)",
+      "places": {
+        "/": 15,
+        "/ (frame)": 16,
+        "/brand-preview/front": 7,
+        "/checkout/success": 2,
+        "/content/[contentSlug]": 12,
+        "/creators": 1,
+        "/explore": 5,
+        "/journeys/[journeySlug]": 5,
+        "/journeys/[journeySlug]/checkout": 2,
+        "/journeys/[journeySlug]/checkout/success": 7,
+        "/journeys/[journeySlug]/dashboard": 4,
+        "/journeys/[journeySlug]/practice/[contentSlug]": 6,
+        "/membership": 7,
+        "/pricing": 5,
+        "/subscription/success": 1
+      },
       "readers": [
+        "apps/web/scripts/check-loader-rule.mjs",
         "Codex-4mxee.10.14 (the loader rule, lands with parts 10.10 and 10.11)"
       ]
     },

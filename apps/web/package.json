@@ -30,6 +30,8 @@
     "check:load-retry:test": "node --test scripts/check-load-retry.test.mjs",
     "check:output-door": "node scripts/check-output-door.mjs",
     "check:output-door:test": "node --test scripts/check-output-door.test.mjs",
+    "check:loader-rule": "node scripts/check-loader-rule.mjs",
+    "check:loader-rule:test": "node --test scripts/check-loader-rule.test.mjs",
     "check:e2e-ports": "node scripts/check-e2e-ports.mjs",
     "check:e2e-ports:test": "node --test scripts/check-e2e-ports.test.mjs",
     "check:weight": "node scripts/check-weight.mjs",

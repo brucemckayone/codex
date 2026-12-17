@@ -226,6 +226,13 @@ export const GATES = [
     run: 'pnpm --filter web run check:output-door',
   },
   {
+    id: 'LOADER-RULE',
+    title:
+      'A server load under the org sends its frame first, and names no more worker reads than its cap',
+    selfTest: 'pnpm --filter web run check:loader-rule:test',
+    run: 'pnpm --filter web run check:loader-rule',
+  },
+  {
     id: 'SHADER',
     title:
       'Every GLSL source compiles, and each compositor layer draws its input at amount 0',
