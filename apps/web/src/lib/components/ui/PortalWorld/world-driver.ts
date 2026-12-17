@@ -190,6 +190,61 @@ async function lightsFor(cover: string | null, host: Element): Promise<Rgb[]> {
   }
 }
 
+/**
+ * The world at its starting moment, drawn once off screen at each size and
+ * read back: the Front's poster, baked in the studio (Codex-4mxee.12.3; D2
+ * figure 6; H `tools/front-1-poster.mjs`, which reads the world view's own
+ * canvas). Drawn as a page world draws its first frame (`START_S`, no lift),
+ * its lights read from `host` and its words' boxes from where they sit now,
+ * so the moving world that starts at that moment fades in over the same
+ * picture. Null when it cannot draw: no ground, or no WebGL2.
+ */
+export async function captureWorld(
+  surface: Pick<
+    WorldSurface,
+    'canvas' | 'host' | 'name' | 'world' | 'arc' | 'ground' | 'words'
+  >,
+  sizes: readonly { width: number; height: number }[]
+): Promise<Captured[] | null> {
+  const ground = surface.ground();
+  if (!ground) return null;
+  // A view that never shows a frame of its own: it is here to capture.
+  const view = addWorldView(surface.canvas, {
+    name: surface.name,
+    host: surface.host,
+    frame: () => null,
+  });
+  if (!view) return null;
+  try {
+    const palette = worldPalette({
+      lights: await lightsFor(null, surface.host),
+      world: surface.world,
+      dark: ground.dark,
+      ground: ground.colour,
+    });
+    const frame: WorldFrame = {
+      world: surface.world,
+      palette,
+      arc: surface.arc,
+      time: START_S,
+      dim: 0,
+      hold: 0,
+      quiet: boxesIn(
+        surface.canvas.getBoundingClientRect(),
+        (surface.words?.() ?? []).map((el) => el.getBoundingClientRect()),
+        4
+      ),
+      qdim: 0,
+      low: 0,
+    };
+    const shots: Captured[] = [];
+    for (const size of sizes) shots.push(await view.capture(frame, size));
+    return shots;
+  } finally {
+    view.stop();
+  }
+}
+
 /** Start a world on a surface; null when it cannot draw (no WebGL2): the CSS ground stays. */
 export function startWorld(surface: WorldSurface): WorldHandle | null {
   let { world, cover, arc } = surface;

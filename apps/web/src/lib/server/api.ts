@@ -587,21 +587,34 @@ async function forwardMultipartUpload<T>(options: {
   sessionCookie: string | undefined;
   failureMessage: string;
 }): Promise<T> {
-  const {
-    url,
-    fieldName,
-    file,
-    fallbackFilename,
-    sessionCookie,
-    failureMessage,
-  } = options;
-
-  const bytes = await file.arrayBuffer();
-  const forwardFile = new File([bytes], file.name || fallbackFilename, {
-    type: file.type || 'application/octet-stream',
+  const { fieldName, file, fallbackFilename, ...rest } = options;
+  return forwardMultipartParts<T>({
+    ...rest,
+    parts: [{ fieldName, file, fallbackFilename }],
   });
+}
+
+/**
+ * {@link forwardMultipartUpload} for a body of several files (the world's
+ * poster: its two shapes and its share picture), each re-made and appended
+ * with its filename by the same rule.
+ */
+async function forwardMultipartParts<T>(options: {
+  url: string;
+  parts: readonly { fieldName: string; file: File; fallbackFilename: string }[];
+  sessionCookie: string | undefined;
+  failureMessage: string;
+}): Promise<T> {
+  const { url, parts, sessionCookie, failureMessage } = options;
+
   const formData = new FormData();
-  formData.append(fieldName, forwardFile, forwardFile.name);
+  for (const { fieldName, file, fallbackFilename } of parts) {
+    const bytes = await file.arrayBuffer();
+    const forwardFile = new File([bytes], file.name || fallbackFilename, {
+      type: file.type || 'application/octet-stream',
+    });
+    formData.append(fieldName, forwardFile, forwardFile.name);
+  }
 
   const res = await fetch(url, {
     method: 'POST',
@@ -2479,6 +2492,26 @@ export function createServerApi(
           fallbackFilename: 'picture',
           sessionCookie,
           failureMessage: 'Picture upload failed',
+        }),
+
+      /**
+       * The world's poster the studio baked (Codex-4mxee.12.3): its two
+       * shapes and its share picture, under the colours it was drawn in.
+       */
+      uploadFrontPoster: (
+        id: string,
+        colours: string,
+        files: { wide: File; tall: File; share: File }
+      ): Promise<BrandingSettingsResponse> =>
+        forwardMultipartParts<BrandingSettingsResponse>({
+          url: `${serverApiUrl(platform, 'org')}/api/organizations/${id}/settings/branding/front-poster?colours=${encodeURIComponent(colours)}`,
+          parts: (['wide', 'tall', 'share'] as const).map((field) => ({
+            fieldName: field,
+            file: files[field],
+            fallbackFilename: `${field}.webp`,
+          })),
+          sessionCookie,
+          failureMessage: 'Poster upload failed',
         }),
 
       /** Take the Front's own picture away. */

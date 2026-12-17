@@ -32,10 +32,10 @@ import {
   newest,
 } from './front-model';
 import {
+  brandPosterColours,
   type PictureUrls,
   type PosterUrls,
   pictureOf,
-  posterColours,
   posterOf,
 } from './front-poster';
 import { clock, type FrontFilm, type FrontInput } from './front-view';
@@ -74,6 +74,17 @@ export interface FrontPage {
 
 const orNull = <T>(p: Promise<T>): Promise<T | null> => p.catch(() => null);
 
+/** The name of the poster this org's brand draws (`brandPosterColours`). */
+export function posterColoursOf(org: OrganizationData): string {
+  return brandPosterColours({
+    primary: org.brandColors?.primary,
+    secondary: org.brandColors?.secondary,
+    accent: org.brandColors?.accent,
+    background: org.brandColors?.background,
+    tokenOverrides: org.brandFineTune?.tokenOverrides,
+  });
+}
+
 export function frontPageOf(org: OrganizationData, load: FrontLoad): FrontPage {
   const stored = readFront(org.front);
   const overrides = parseHeroOverrides(org.brandFineTune?.tokenOverrides);
@@ -96,13 +107,7 @@ export function frontPageOf(org: OrganizationData, load: FrontLoad): FrontPage {
       }
     : null;
 
-  const colours = posterColours({
-    primary: org.brandColors?.primary,
-    secondary: org.brandColors?.secondary,
-    accent: org.brandColors?.accent,
-    background: org.brandColors?.background,
-    overrides,
-  });
+  const colours = posterColoursOf(org);
 
   return {
     org: { id: org.id, name: org.name, logoUrl: org.logoUrl },

@@ -4,7 +4,13 @@
  * stale one; the picture's widths are the ones it was stored at.
  */
 import { describe, expect, it } from 'vitest';
-import { pictureOf, posterColours, posterOf } from './front-poster';
+import {
+  brandPosterColours,
+  pictureOf,
+  posterColours,
+  posterOf,
+  posterToBake,
+} from './front-poster';
 
 const brand = {
   primary: '#E11D48',
@@ -102,5 +108,46 @@ describe('pictureOf', () => {
     expect(
       pictureOf({ picture: { key, w: 600, h: 400 } }, undefined)
     ).toBeNull();
+  });
+});
+
+// The page (public info) and the studio (its settings) both name the poster
+// from the brand as it is stored, so they can never disagree (Codex-4mxee.12.3).
+describe('brandPosterColours', () => {
+  it('is posterColours over the stored overrides JSON', () => {
+    const overrides = {
+      'shader-use-custom-colors': '1',
+      'shader-color-primary': '#0EA5E9',
+    };
+    expect(
+      brandPosterColours({
+        ...brand,
+        tokenOverrides: JSON.stringify(overrides),
+      })
+    ).toBe(posterColours({ ...brand, overrides }));
+    expect(brandPosterColours({ ...brand, tokenOverrides: null })).toBe(
+      posterColours(brand)
+    );
+  });
+});
+
+describe('posterToBake', () => {
+  const settings = (poster: string | null) => ({
+    primaryColorHex: brand.primary,
+    secondaryColorHex: brand.secondary,
+    accentColorHex: brand.accent,
+    backgroundColorHex: brand.background,
+    tokenOverrides: null,
+    front: poster ? JSON.stringify({ poster: { colours: poster } }) : null,
+  });
+  const now = posterColours(brand);
+
+  it('names the colours to bake when none is baked, or one for older colours', () => {
+    expect(posterToBake(settings(null))).toBe(now);
+    expect(posterToBake(settings('0000000000000000'))).toBe(now);
+  });
+
+  it('is null when the saved poster is for the saved colours', () => {
+    expect(posterToBake(settings(now))).toBeNull();
   });
 });

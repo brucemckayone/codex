@@ -15,10 +15,9 @@
   own rules). Before its first frame, and with no WebGL2, the poster shows.
 -->
 <script lang="ts">
-  import { cssColour, type Rgb } from '$lib/components/ui/PortalWorld/world-colours';
   import { startWorld } from '$lib/components/ui/PortalWorld/world-driver';
   import { prefersReducedMotion } from '$lib/components/ui/PortalWorld/world-gl';
-  import type { WorldArc } from '$lib/components/ui/PortalWorld/world-model';
+  import { FRONT_ARC, FRONT_WORLD, lightWithShader, worldGround } from '$lib/front/front-world';
 
   interface Props {
     /** The first screen's world (at the surface) or the close's (in the dawn's warmth). */
@@ -29,48 +28,17 @@
 
   const { at, words }: Props = $props();
 
-  /** Where in the story (H `ARC`): a portal's opening and close. */
-  const ARC: Record<'top' | 'close', WorldArc> = {
-    top: { travel: 0, depth: 0.1, dawn: 0, phase: 0.5 },
-    close: { travel: 0, depth: 0.1, dawn: 0.85, phase: 0.5 },
-  };
-
-  /** The brand's shader colours, when it set its own (`shader-use-custom-colors`). */
-  const SHADER_LIGHTS = [
-    ['--color-brand-primary', '--brand-shader-color-primary'],
-    ['--color-brand-secondary', '--brand-shader-color-secondary'],
-    ['--color-brand-accent', '--brand-shader-color-accent'],
-  ] as const;
-
   let canvas: HTMLCanvasElement | undefined = $state();
   let drawn = $state(false);
-
-  /** The world's ground: `--fr-world-ground`, read where it sits. */
-  function groundOf(host: Element): { colour: Rgb; dark: boolean } | null {
-    const probe = document.createElement('i');
-    probe.style.color = 'var(--fr-world-ground)';
-    host.appendChild(probe);
-    const colour = cssColour(getComputedStyle(probe).color);
-    probe.remove();
-    return colour ? { colour, dark: true } : null;
-  }
 
   $effect(() => {
     const el = canvas;
     // The host is the whole block, words and all: the renderer draws a view
     // only while its own host shows at its middle, and the words are there.
-    const host = el?.closest('.fr-top, .fr-close');
+    const host = el?.closest<HTMLElement>('.fr-top, .fr-close');
     if (!el || !host || prefersReducedMotion()) return;
-    // The lights are read from the host: with the shader's own colours on,
-    // its three stand in for the brand's in this block, and only here.
-    const style = getComputedStyle(host);
-    if (style.getPropertyValue('--brand-shader-use-custom-colors').trim() === '1') {
-      for (const [brand, shader] of SHADER_LIGHTS) {
-        if (style.getPropertyValue(shader).trim()) {
-          (host as HTMLElement).style.setProperty(brand, `var(${shader})`);
-        }
-      }
-    }
+    // The lights are read from the host (the shader's own, when it set them).
+    lightWithShader(host);
     let stop: (() => void) | null = null;
     let cancelled = false;
     const begin = () => {
@@ -80,10 +48,10 @@
         host,
         name: at === 'close' ? 'The Front, its close' : 'The Front, its world',
         mode: 'page',
-        world: 'water',
+        world: FRONT_WORLD,
         cover: null,
-        arc: ARC[at],
-        ground: () => groundOf(host),
+        arc: FRONT_ARC[at],
+        ground: () => worldGround(host),
         words,
         onDrawn: () => {
           drawn = true;

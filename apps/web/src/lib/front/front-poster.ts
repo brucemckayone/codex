@@ -12,7 +12,12 @@
  * and the page needs no other signal to know a poster is stale. The studio
  * bakes under the same hash (12.3's studio side), so both read this function.
  */
-import { FRONT_POSTER_SIZES, type StoredFront } from '@codex/validation';
+import {
+  FRONT_POSTER_SIZES,
+  readFront,
+  type StoredFront,
+} from '@codex/validation';
+import { parseHeroOverrides } from '$lib/org-hero/hero-config';
 
 /** What the world's colours are made from, as the org's public info carries them. */
 export interface PosterInputs {
@@ -60,6 +65,49 @@ export function posterColours(i: PosterInputs): string {
     for (const key of SHADER_KEYS.slice(1)) parts.push(norm(i.overrides[key]));
   }
   return fnv64(`${own ? 'own' : 'brand'}|${parts.join('|')}`);
+}
+
+/** The brand as it is stored: its four colours and its token overrides' JSON. */
+export interface StoredBrand {
+  primary: string | null | undefined;
+  secondary: string | null | undefined;
+  accent: string | null | undefined;
+  background: string | null | undefined;
+  tokenOverrides: string | null | undefined;
+}
+
+/**
+ * {@link posterColours} from the brand as it is stored: the page reads it
+ * from the org's public info, the studio from its own settings, and the two
+ * are the same row, so they name the same poster.
+ */
+export function brandPosterColours(b: StoredBrand): string {
+  return posterColours({
+    ...b,
+    overrides: parseHeroOverrides(b.tokenOverrides),
+  });
+}
+
+/**
+ * The colours the studio should bake a poster for, or null when the saved
+ * poster is already for the saved colours.
+ */
+export function posterToBake(settings: {
+  primaryColorHex: string | null;
+  secondaryColorHex: string | null;
+  accentColorHex: string | null;
+  backgroundColorHex: string | null;
+  tokenOverrides: string | null;
+  front: string | null;
+}): string | null {
+  const colours = brandPosterColours({
+    primary: settings.primaryColorHex,
+    secondary: settings.secondaryColorHex,
+    accent: settings.accentColorHex,
+    background: settings.backgroundColorHex,
+    tokenOverrides: settings.tokenOverrides,
+  });
+  return readFront(settings.front).poster?.colours === colours ? null : colours;
 }
 
 export interface PosterUrls {

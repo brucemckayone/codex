@@ -14,28 +14,53 @@
   choices this page would not draw. A layout, switch or quote changed below
   the first screen scrolls the page to its block (H: "the preview opens at
   the block just changed"), at once under reduced motion.
+
+  BAKE MODE (`?bake`): the studio's hidden frame for the world's poster
+  (`$lib/front/front-poster-bake`). The saved Front in World, the world
+  behind the words, nothing pending and nothing reported; it draws each
+  shape the studio asks for, at the size the studio gives it.
 -->
 <script lang="ts">
-  import type { FrontSettings } from '@codex/validation';
-  import { onDestroy, tick } from 'svelte';
+  import { type FrontSettings, readFront } from '@codex/validation';
+  import { onDestroy, onMount, tick } from 'svelte';
+  import { page } from '$app/state';
   import { brandEditor, reportFrontFacts } from '$lib/brand-editor';
   import Front from '$lib/components/front/Front.svelte';
   import { changedBlock, frontFacts, withPending } from '$lib/front/front-editor';
-  import { frontPageOf } from '$lib/front/front-page';
+  import { frontPageOf, posterColoursOf } from '$lib/front/front-page';
+  import { answerBakes, bakeOrg } from '$lib/front/front-poster-bake';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
 
-  const pending = $derived(brandEditor.isOpen ? brandEditor.pending : null);
-  const front = $derived(frontPageOf(withPending(data.org, pending), data));
+  // Read once: the frame is made for one use or the other.
+  const bake = page.url.searchParams.has('bake');
+
+  const pending = $derived(brandEditor.isOpen && !bake ? brandEditor.pending : null);
+  const front = $derived(
+    frontPageOf(bake ? bakeOrg(data.org) : withPending(data.org, pending), data)
+  );
 
   $effect(() => {
-    reportFrontFacts(frontFacts(front.input));
+    if (!bake) reportFrontFacts(frontFacts(front.input));
   });
-  onDestroy(() => reportFrontFacts(null));
+  onDestroy(() => {
+    if (!bake) reportFrontFacts(null);
+  });
+
+  onMount(() => {
+    if (!bake) return;
+    const colours = posterColoursOf(data.org);
+    return answerBakes({
+      colours,
+      current: readFront(data.org.front).poster?.colours === colours,
+      top: () => document.querySelector<HTMLElement>('.fr .fr-top'),
+    });
+  });
 
   let before: FrontSettings | null = null;
   $effect(() => {
+    if (bake) return;
     const now: FrontSettings = $state.snapshot(pending?.front) ?? {};
     const block = before ? changedBlock(before, now) : null;
     before = now;
