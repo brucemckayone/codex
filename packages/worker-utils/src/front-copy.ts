@@ -12,6 +12,13 @@
  * other worker asks it over the worker HMAC with the org id alone
  * ({@link requestFrontPurge}), as content-api asks media-api to transcode.
  *
+ * TWICE. A KV read in another region can give the old value for up to a
+ * minute after a write, so a visit there can draw a copy from the old data
+ * after the first purge has gone. organization-api purges again
+ * {@link FRONT_PURGE_AGAIN_MS} after the write (the owner, 2026-12-17: "Clear
+ * it again a minute later"), from a Durable Object alarm, `FrontPurgeLater`:
+ * `waitUntil` lasts at most 30 s after the response.
+ *
  * A purge follows a write that has already happened, so nothing here throws
  * or fails that write. A purge that does not land leaves the old page for at
  * most the copy's 15 minutes, only for people who are not signed in, and is
@@ -47,6 +54,43 @@ export function frontPurgePath(orgId: string): string {
  */
 export const FRONT_PURGE_WAITS_MS = [1_000, 4_000] as const;
 
+/**
+ * When the second purge runs, after the last write: 65 s. Cloudflare KV is
+ * eventually consistent, and a read in another region can return the old
+ * value for up to 60 s; by 65 s every region reads the write, so a copy
+ * drawn in between is dropped and the next visit draws from the new data.
+ */
+export const FRONT_PURGE_AGAIN_MS = 65_000;
+
+/** FrontPurgeLater's one route: hold these addresses, purge them again later. */
+export const FRONT_PURGE_LATER_PATH = '/schedule';
+
+/**
+ * The most addresses FrontPurgeLater holds for one org: the purger's own cap
+ * for one request (`purgeUrls`, 30). A burst of renames keeps the newest.
+ */
+export const FRONT_PURGE_LATER_MAX_URLS = 30;
+
+/** What FrontPurgeLater holds for one org until its alarm. */
+export interface HeldFrontPurge {
+  orgId: string;
+  urls: string[];
+}
+
+/** A body FrontPurgeLater takes: an org id and 1 to 30 http(s) addresses. */
+export function isHeldFrontPurge(value: unknown): value is HeldFrontPurge {
+  if (typeof value !== 'object' || value === null) return false;
+  const { orgId, urls } = value as { orgId?: unknown; urls?: unknown };
+  return (
+    typeof orgId === 'string' &&
+    orgId.length > 0 &&
+    Array.isArray(urls) &&
+    urls.length > 0 &&
+    urls.length <= FRONT_PURGE_LATER_MAX_URLS &&
+    urls.every((url) => typeof url === 'string' && /^https?:\/\//.test(url))
+  );
+}
+
 /** The key a copy is kept under: the org's own address, at the copy path. */
 export function frontCopyUrl(environment: EnvName, slug: string): string {
   return buildOrgUrlFromEnv(environment, slug, FRONT_COPY_PATH);
@@ -62,6 +106,8 @@ export interface FrontPurgeRun {
   obs: ObservabilityClient;
   /** Test seam; a timer otherwise. */
   sleep?: (ms: number) => Promise<void>;
+  /** The second purge (FrontPurgeLater's alarm), so its failure says so. */
+  again?: boolean;
 }
 
 /**
@@ -99,6 +145,7 @@ export async function runFrontPurge(
         status: result.status,
         codes: result.codes,
         reason: result.reason,
+        ...(run.again ? { again: true } : {}),
       });
       return { purged: false, tries };
     }
@@ -160,7 +207,9 @@ export interface PurgeOrgFrontOptions {
  * change, the org's own edit, a tier write, or a caller's request over
  * {@link FRONT_PURGE_ROUTE}. Resolves the slug from the org id (a deleted
  * org's too: its copy must go as well) and runs {@link runFrontPurge} in
- * `waitUntil`, so the write's response never waits on it.
+ * `waitUntil`, so the write's response never waits on it. In the same
+ * `waitUntil` it hands the same addresses to the org's FrontPurgeLater
+ * object, which purges them again {@link FRONT_PURGE_AGAIN_MS} later.
  *
  * Only where copies are kept (`FRONT_COPY_ENVIRONMENTS`): a local run or
  * a test purges nothing. Without the zone id or token nothing is sent:
@@ -187,13 +236,16 @@ export function purgeOrgFront(
       frontCopyUrl(environment, slug)
     );
     if (urls.length === 0) return;
-    await runFrontPurge({
-      orgId,
-      urls,
-      purger,
-      obs: log,
-      sleep: options.sleep,
-    });
+    await Promise.all([
+      runFrontPurge({
+        orgId,
+        urls,
+        purger,
+        obs: log,
+        sleep: options.sleep,
+      }),
+      purgeAgainLater(env, { orgId, urls }, log),
+    ]);
   };
   ctx.executionCtx.waitUntil(
     purge().catch((error: unknown) => {
@@ -204,6 +256,81 @@ export function purgeOrgFront(
       });
     })
   );
+}
+
+/**
+ * Hand the addresses to the org's FrontPurgeLater object (one per org id),
+ * which purges them again {@link FRONT_PURGE_AGAIN_MS} after this, the last
+ * write. Never throws: without the binding it is `missing`, and a refusal or
+ * a failure is logged at error. The first purge runs either way.
+ */
+async function purgeAgainLater(
+  env: Bindings,
+  held: HeldFrontPurge,
+  log: ObservabilityClient
+): Promise<void> {
+  const namespace = env.FRONT_PURGE_LATER;
+  if (!namespace) {
+    missing(env, log, 'front copy: second purge not configured', held.orgId);
+    return;
+  }
+  try {
+    const stub = namespace.get(namespace.idFromName(held.orgId));
+    // A stub routes on the path alone; the host is never resolved.
+    const response = await stub.fetch(
+      `https://front-purge-later.internal${FRONT_PURGE_LATER_PATH}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(held),
+      }
+    );
+    if (!response.ok) {
+      log.error('front copy: second purge not scheduled', {
+        orgId: held.orgId,
+        status: response.status,
+      });
+    }
+  } catch (error: unknown) {
+    log.error('front copy: second purge not scheduled', {
+      orgId: held.orgId,
+      error: messageForLog(error),
+    });
+  }
+}
+
+export interface PurgeFrontAgainOptions {
+  /** Test seam; built from `CF_ZONE_ID` and `CF_API_TOKEN` otherwise. */
+  purger?: FrontPurger;
+  /** Test seam for the waits between tries. */
+  sleep?: (ms: number) => Promise<void>;
+  obs?: ObservabilityClient;
+}
+
+/**
+ * FrontPurgeLater's alarm: purge what it holds once more, with the same
+ * tries as the first ({@link runFrontPurge}). Without the zone id or token
+ * nothing is sent (`missing`). Never throws.
+ */
+export async function purgeFrontAgain(
+  env: Bindings,
+  held: HeldFrontPurge,
+  options: PurgeFrontAgainOptions = {}
+): Promise<{ purged: boolean; tries: number }> {
+  const log = loggerFor(env, options.obs);
+  const purger = options.purger ?? purgerFrom(env);
+  if (!purger) {
+    missing(env, log, 'front copy: purge not configured', held.orgId);
+    return { purged: false, tries: 0 };
+  }
+  return runFrontPurge({
+    orgId: held.orgId,
+    urls: held.urls,
+    purger,
+    obs: log,
+    sleep: options.sleep,
+    again: true,
+  });
 }
 
 /** The org's slug, deleted or not; none for an id the database lacks. */
