@@ -35,7 +35,12 @@ export interface Piece {
   publishedAt: string | null;
   featured: boolean;
   categorySlugs: string[];
-  organizationSlug: string | null;
+  /**
+   * The org it is published in. ABSENT in an org's own catalogue (the frame's
+   * sets, part 10.10): every piece there is the org's, and every reader
+   * falls back to the page's org (`?? orgSlug`).
+   */
+  organizationSlug?: string | null;
   creator: { id: string; name: string | null };
   isFree?: boolean | null;
   isPurchasable?: boolean | null;

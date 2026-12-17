@@ -133,6 +133,78 @@ function part<T>(
 }
 
 /**
+ * What a portal card draws, and so what the catalogue sends of a portal row:
+ * a field the worker adds (the Front's stage names) is not sent until a
+ * place draws it. Every field of the card's type is named here, so a field
+ * added to the type fails the type check until it is decided.
+ */
+const PORTAL_FIELDS = {
+  pageId: true,
+  slug: true,
+  title: true,
+  kicker: true,
+  tagline: true,
+  courseId: true,
+  courseSlug: true,
+  priceCents: true,
+  stageCount: true,
+  practiceCount: true,
+  featured: true,
+  coverImageUrl: true,
+  includedInTierIds: true,
+  world: true,
+  lettered: true,
+  categorySlugs: true,
+} satisfies Record<keyof TopicPortal, boolean>;
+
+/**
+ * The catalogue as the frame sends it, the same values in fewer bytes (the
+ * lead's step 3, 2026-12-17: the frame's data had passed its 24 kB). Kit's
+ * wire (devalue) sends a value it meets twice ONCE, so each creator is one
+ * object and each same list of topics or plans one list, shared by every
+ * piece and portal that has it; a piece of the org's own leaves out the
+ * org's slug (every reader falls back to the page's org); a portal sends its
+ * card's fields alone. Nothing reads a piece's fields to change them.
+ */
+function compact(catalogue: OrgCatalogue, orgSlug: string): void {
+  const once = new Map<string, unknown>();
+  const shared = <T>(value: T): T => {
+    const key = JSON.stringify(value);
+    if (!once.has(key)) once.set(key, value);
+    return once.get(key) as T;
+  };
+  for (const read of Object.values(catalogue.kinds ?? {})) {
+    if (!read.ok) continue;
+    for (const piece of read.pieces) {
+      piece.creator = shared(piece.creator);
+      piece.categorySlugs = shared(piece.categorySlugs);
+      if (piece.includedInTierIds) {
+        piece.includedInTierIds = shared(piece.includedInTierIds);
+      }
+      if (piece.organizationSlug === orgSlug) delete piece.organizationSlug;
+    }
+  }
+  if (catalogue.portals?.ok) {
+    catalogue.portals = {
+      ok: true,
+      value: catalogue.portals.value.map((row) => {
+        const card: Record<string, unknown> = {};
+        for (const field of Object.keys(
+          PORTAL_FIELDS
+        ) as (keyof TopicPortal)[]) {
+          if (field in row) card[field] = row[field];
+        }
+        if (row.categorySlugs) card.categorySlugs = shared(row.categorySlugs);
+        if (row.includedInTierIds) {
+          card.includedInTierIds = shared(row.includedInTierIds);
+        }
+        return card as unknown as TopicPortal;
+      }),
+    };
+  }
+}
+
+/**
  * The catalogue's parts asked for, all in parallel: the three kinds (with
  * Start here's pick), the topics, the portals, the people, the plans, and
  * whether the logo serves as the app's icon. Every part is public (the same
@@ -200,6 +272,7 @@ export async function readCatalogue(
     ...(plans ? { plans } : {}),
     ...(appIcon !== undefined ? { appIcon } : {}),
   };
+  compact(catalogue, org.slug);
   if (!catalogue.kinds) return catalogue;
   // Start here rides with the kinds: picked from them, as they are read.
   const start = startPickOf(forYouNewestOf(catalogue));

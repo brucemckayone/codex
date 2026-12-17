@@ -226,6 +226,85 @@ describe('the sets', () => {
   });
 });
 
+// The frame's data back under its 24 kB (the lead's step 3, 2026-12-17): the
+// catalogue sends what the places draw, once. devalue (Kit's wire) sends a
+// value it meets twice once, so one creator object a creator is one; an org's
+// own catalogue never needs the org's slug on each piece (every reader falls
+// back to the page's org); a portal carries its card's fields alone.
+describe('the catalogue sends what the places draw, once', () => {
+  const piecesOf = (catalogue: Awaited<ReturnType<typeof readCatalogue>>) =>
+    Object.values(catalogue.kinds ?? {}).flatMap((read) =>
+      read.ok ? read.pieces : []
+    );
+
+  it('one creator object for each creator, and one list for each same list of topics or plans', async () => {
+    const api = fakeApi({ video: 3, audio: 2 });
+    const pieces = piecesOf(await readCatalogue(api as never, ORG));
+    expect(pieces).toHaveLength(5);
+    expect(new Set(pieces.map((piece) => piece.creator)).size).toBe(1);
+    expect(new Set(pieces.map((piece) => piece.categorySlugs)).size).toBe(1);
+    expect(new Set(pieces.map((piece) => piece.includedInTierIds)).size).toBe(
+      1
+    );
+    expect(pieces[0]?.creator).toEqual({ id: 'c1', name: 'Ada' });
+  });
+
+  it('no piece of the org’s own carries the org’s slug; one of another org’s keeps its own', async () => {
+    const api = fakeApi({ video: 2 });
+    const read = api.content.getPublicContent.getMockImplementation();
+    api.content.getPublicContent.mockImplementation(async (params) => {
+      const page = await read?.(params);
+      const [first, ...rest] = page?.items ?? [];
+      return first && params.get('contentType') === 'video'
+        ? {
+            ...page,
+            items: [
+              {
+                ...first,
+                organization: { id: 'o2', name: 'Other', slug: 'other' },
+              },
+              ...rest,
+            ],
+          }
+        : page;
+    });
+    const pieces = piecesOf(await readCatalogue(api as never, ORG));
+    expect(pieces.map((piece) => piece.organizationSlug)).toEqual([
+      'other',
+      undefined,
+    ]);
+    expect(pieces[1]).not.toHaveProperty('organizationSlug');
+  });
+
+  it('a portal carries only the fields its cards draw', async () => {
+    const api = fakeApi({});
+    const card = {
+      pageId: 'p1',
+      slug: 'deep',
+      title: 'Deep',
+      kicker: null,
+      tagline: 'Down',
+      courseId: 'c1',
+      courseSlug: 'deep',
+      priceCents: null,
+      stageCount: 3,
+      practiceCount: 4,
+      featured: true,
+      coverImageUrl: null,
+      includedInTierIds: ['t1'],
+      world: null,
+      lettered: false,
+      categorySlugs: ['ritual'],
+    };
+    api.access.listPublishedJourneys.mockResolvedValueOnce([
+      // The Front's stage names, and whatever a worker adds next: not drawn here.
+      { ...card, stageNames: ['One', 'Two', 'Three'], addedLater: 1 },
+    ] as never);
+    const { portals } = await readCatalogue(api as never, ORG);
+    expect(portals).toEqual({ ok: true, value: [card] });
+  });
+});
+
 // The frame waits for the PARTS a place draws, never whole sets (part 10.10's
 // follow-up, the lead's step 2, 2026-12-17): Your library's first answer
 // waited on every kind and every portal's path it never draws (+62%).
