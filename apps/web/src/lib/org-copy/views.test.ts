@@ -22,7 +22,7 @@ vi.mock('./org-copy.svelte', () => ({ orgCopy: copy }));
 
 import { placeSets } from './place-sets';
 import type { OrgSets } from './sets';
-import { portalsPageOf, youPageOf } from './views';
+import { newSinceOf, newSincePageOf, portalsPageOf, youPageOf } from './views';
 
 const ORG = { id: 'org-1', slug: 'bones' };
 const portal = (i: number) => ({ pageId: `p${i}`, courseId: `c${i}` });
@@ -263,5 +263,109 @@ describe('You', () => {
     env.browser = false;
     const { place } = youPageOf(read(), false);
     expect(place.ok && place.value.following).toBe(false);
+  });
+});
+
+describe('New since', () => {
+  const NOW = new Date('2026-12-15T12:00:00.000Z');
+  const SINCE = '2026-12-08T09:00:00.000Z';
+  const at = (id: string, publishedAt: string | null, type = 'video') => ({
+    id,
+    slug: id,
+    title: id,
+    contentType: type as 'video',
+    thumbnail: null,
+    durationSeconds: null,
+    publishedAt,
+    featured: false,
+    categorySlugs: [],
+    organizationSlug: 'bones',
+    creator: { id: 'c1', name: 'Ada' },
+  });
+  const kinds = (video: unknown[], audio: unknown[] = []) => ({
+    ...catalogue(0),
+    kinds: {
+      video: {
+        ok: true as const,
+        pieces: video,
+        total: video.length,
+        capped: false,
+      },
+      audio: {
+        ok: true as const,
+        pieces: audio,
+        total: audio.length,
+        capped: false,
+      },
+      written: NONE,
+    },
+  });
+  const read = (over: Record<string, unknown> = {}) =>
+    placeSets(ORG, {
+      sets: sets({
+        catalogue: kinds(
+          [
+            at('old', '2026-12-01T00:00:00.000Z'),
+            at('v2', '2026-12-12T00:00:00.000Z'),
+          ],
+          [
+            at('a1', '2026-12-14T00:00:00.000Z', 'audio'),
+            at('edge', SINCE, 'audio'),
+          ]
+        ) as never,
+        standing,
+        activity: {
+          ...activity,
+          since: { ok: true, value: { from: SINCE, first: false } },
+        },
+        ...over,
+      }),
+      setsLater: null,
+    });
+
+  it('counts from the visit’s since, strictly after it, newest first, every kind', () => {
+    env.browser = false;
+    const data = newSincePageOf(read(), NOW);
+    expect(data.now).toBe(NOW.toISOString());
+    expect(data.access).toBe(standing);
+    expect(data.newSince).toEqual({
+      ok: true,
+      value: {
+        from: SINCE,
+        first: false,
+        pieces: [
+          expect.objectContaining({ id: 'a1' }),
+          expect.objectContaining({ id: 'v2' }),
+        ],
+        total: 2,
+        capped: false,
+      },
+    });
+  });
+
+  it('shows the newest when more came in than the page lists, and says so', () => {
+    const many = Array.from({ length: 205 }, (_, i) =>
+      at(`p${i}`, `2026-12-14T00:00:${String(i % 60).padStart(2, '0')}.000Z`)
+    );
+    const list = newSinceOf(many as never, { from: SINCE, first: false });
+    expect(list.pieces).toHaveLength(200);
+    expect(list).toMatchObject({ total: 205, capped: true });
+  });
+
+  it('says it did not load, never "nothing new", when the visit or a kind was not read', () => {
+    env.browser = false;
+    expect(
+      newSincePageOf(
+        read({ activity: { ...activity, since: { ok: false } } }),
+        NOW
+      ).newSince
+    ).toEqual({ ok: false });
+    const failedKind = kinds([]);
+    (failedKind.kinds as Record<string, unknown>).written = { ok: false };
+    expect(
+      newSincePageOf(read({ catalogue: failedKind }), NOW).newSince
+    ).toEqual({
+      ok: false,
+    });
   });
 });

@@ -33,6 +33,8 @@ const PLACES: Record<string, readonly OrgSetName[]> = {
   '/_org/[slug]/(space)/portals': ['catalogue'],
   // You (part 10.10): your standing counted against the catalogue.
   '/_org/[slug]/(space)/you': ['catalogue', 'standing'],
+  // New since (part 10.10): the catalogue after your visit, worded by your standing.
+  '/_org/[slug]/(space)/new': ['catalogue', 'standing', 'activity'],
 };
 
 /** The local-first places' route ids. */

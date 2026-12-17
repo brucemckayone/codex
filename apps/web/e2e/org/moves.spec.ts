@@ -193,7 +193,7 @@ const clickLink = (href: string) => async (page: Page) => {
  * (Codex-4mxee.10.10): a move onto one of them BLOCKS on any data request.
  * The places not yet moved are pressed too, and only reported.
  */
-const MOVED: ReadonlySet<string> = new Set<string>(['portals', 'you']);
+const MOVED: ReadonlySet<string> = new Set<string>(['portals', 'you', 'new']);
 
 /** The place a path is, as MOVED names it. */
 function placeOf(path: string): string {

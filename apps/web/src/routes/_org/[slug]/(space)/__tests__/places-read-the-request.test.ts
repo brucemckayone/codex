@@ -51,7 +51,6 @@ vi.mock('$lib/server/kind-view', () => ({
   readTopics: vi.fn(async () => ({ ok: true, value: [] })),
 }));
 vi.mock('$lib/server/topic-page', () => ({ loadTopicPage: fake.place }));
-vi.mock('$lib/server/new-since-page', () => ({ loadNewSincePage: fake.place }));
 vi.mock('$lib/server/membership-page', () => ({
   loadMembershipPage: fake.place,
 }));
@@ -75,7 +74,6 @@ const PLACES: Array<[string, () => Promise<{ load: unknown }>]> = [
   ['a topic', () => import('../topics/[topicSlug]/+page.server')],
   ['Your library', () => import('../library/+page.server')],
   ['Your membership', () => import('../membership/+page.server')],
-  ['New since', () => import('../new/+page.server')],
 ];
 
 function moveEvent() {

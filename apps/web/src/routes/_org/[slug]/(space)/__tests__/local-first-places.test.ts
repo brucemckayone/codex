@@ -33,6 +33,7 @@ vi.mock('$lib/org-copy/org-copy.svelte', () => ({ orgCopy: copy }));
 import { LOCAL_FIRST_ROUTES } from '$lib/org-copy/places';
 import { load as kindLoad } from '../[kind=kind]/+page';
 import { load as browseLoad } from '../browse/+page';
+import { load as newLoad } from '../new/+page';
 import { load as portalsLoad } from '../portals/+page';
 import { load as youLoad } from '../you/+page';
 
@@ -195,6 +196,13 @@ describe('Browse', () => {
 describe.each([
   ['Portals', '/_org/[slug]/(space)/portals', portalsLoad, '/', ['catalogue']],
   ['You', '/_org/[slug]/(space)/you', youLoad, '/', ['catalogue', 'standing']],
+  [
+    'New since',
+    '/_org/[slug]/(space)/new',
+    newLoad,
+    '/',
+    ['catalogue', 'standing', 'activity'],
+  ],
 ] as const)('%s', (_, routeId, load, visitorTo, drawn) => {
   const run = (parentData: Record<string, unknown>) =>
     load(event('', parentData, routeId) as never);

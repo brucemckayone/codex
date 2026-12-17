@@ -38,6 +38,9 @@ export interface NewSincePageData {
   now: string;
 }
 
+/** The most the page lists: four of the public list's pages, as its read did. */
+export const NEW_SINCE_PAGE_CAP = 200;
+
 /** For you's row holds three in sight on a desktop (H `nsSmall`). */
 export const NEW_SINCE_ROW_SHOWN = 3;
 
