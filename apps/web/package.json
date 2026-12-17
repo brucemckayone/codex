@@ -34,6 +34,8 @@
     "check:e2e-ports:test": "node --test scripts/check-e2e-ports.test.mjs",
     "check:weight": "node scripts/check-weight.mjs",
     "check:weight:test": "node --test scripts/check-weight.test.mjs",
+    "check:weight-boundaries": "node scripts/check-weight-boundaries.mjs",
+    "check:weight-boundaries:test": "node --test scripts/check-weight-boundaries.test.mjs",
     "check:svelte-baseline": "svelte-kit sync && node scripts/check-svelte-baseline.mjs",
     "check:svelte-baseline:test": "node --test scripts/check-svelte-baseline.test.mjs",
     "lint": "biome lint --write .",

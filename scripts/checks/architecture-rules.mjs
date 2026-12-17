@@ -201,6 +201,13 @@ export const GATES = [
     run: 'pnpm --filter web run check:brand-boundary',
   },
   {
+    id: 'WEIGHT-BOUNDARIES',
+    title:
+      'No layout imports a page or $lib/collections, and no file reads the messages dynamically',
+    selfTest: 'pnpm --filter web run check:weight-boundaries:test',
+    run: 'pnpm --filter web run check:weight-boundaries',
+  },
+  {
     id: 'DIALOG-STRUCTURE',
     title: 'Dialogs are built from the shared Dialog parts',
     selfTest: 'pnpm --filter web run check:dialog-structure:test',

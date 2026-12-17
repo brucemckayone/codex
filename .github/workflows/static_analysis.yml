@@ -120,6 +120,19 @@ jobs:
       - name: Public-bundle editor import boundary check
         run: pnpm --filter web run check:brand-boundary
 
+      # Codex-4mxee.10.15: the three known causes of a place's code growing
+      # (perf/weight-1.html, section 4): a layout importing a page, a layout
+      # importing $lib/collections, and a dynamic read of the messages
+      # namespace (m[key] keeps all 5,241 messages). Each loads on every
+      # place. See apps/web/scripts/check-weight-boundaries.mjs. Self-test
+      # first, as for the boundary gate above. The weight check itself reads
+      # the build, so it runs in testing.yml's test job, right after it.
+      - name: Code weight boundaries self-test
+        run: pnpm --filter web run check:weight-boundaries:test
+
+      - name: Code weight boundaries (no layout imports a page or $lib/collections; no m[key])
+        run: pnpm --filter web run check:weight-boundaries
+
       # Codex-vlphc.1 (epic Codex-2yvc8): every modal is built from the
       # shared Dialog parts. Dialog.Content clips at 85vh and only
       # Dialog.Body scrolls, so a page's own wrapper between the two hid the
