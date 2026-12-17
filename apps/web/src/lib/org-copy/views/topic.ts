@@ -1,7 +1,13 @@
 /** A topic's page (Codex-4mxee.6.2), from the org's sets: see `./common`. */
 import type { TopicPageData } from '$lib/topics/page';
 import type { PlaceSets } from '../place-sets';
-import { accessOf, FAILED, piecesOf, TOPIC_PORTALS, time } from './common';
+import {
+  accessOf,
+  FAILED,
+  newestFirst,
+  piecesOf,
+  TOPIC_PORTALS,
+} from './common';
 
 /**
  * A topic's page (Codex-4mxee.6.2): its pieces (every kind's, filtered to
@@ -23,7 +29,7 @@ export function topicPageOf(
   const pieces = piecesOf(catalogue);
   const here = pieces
     ?.filter((piece) => piece.categorySlugs.includes(slug))
-    .sort((a, b) => time(b.publishedAt) - time(a.publishedAt));
+    .sort(newestFirst);
   const activity = sets.now('activity');
   const underWay = activity?.underWay;
   return {

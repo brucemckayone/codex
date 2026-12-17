@@ -18,19 +18,19 @@ import type { SubscriptionTier } from '$lib/types';
 import { formatLondonDay } from '$lib/utils/format';
 import type { PlaceSets } from '../place-sets';
 import type { OrgCatalogue, OrgStanding } from '../sets';
-import { accessOf, FAILED, piecesOf, TOPIC_PORTALS, time } from './common';
+import {
+  accessOf,
+  FAILED,
+  newestFirst,
+  piecesOf,
+  TOPIC_PORTALS,
+} from './common';
 import { newSinceOf } from './since';
 
 /** For you's own counts, as its old load read them. */
 const FOR_YOU_NEWEST = 50;
 const FOR_YOU_NEW_SINCE = 12;
 const FOR_YOU_CONTINUE = 20;
-
-/** A time to sort by, newest first: one with none sorts last, as the public list's NULLS LAST. */
-const sortTime = (piece: Piece) => {
-  const at = time(piece.publishedAt);
-  return Number.isFinite(at) ? at : Number.NEGATIVE_INFINITY;
-};
 
 /** Every kind's pieces, newest first, the first `limit`; null when a kind was not read. */
 export function newestOf(
@@ -39,7 +39,7 @@ export function newestOf(
 ): Piece[] | null {
   const pieces = piecesOf(catalogue);
   if (!pieces) return null;
-  return pieces.sort((a, b) => sortTime(b) - sortTime(a) || 0).slice(0, limit);
+  return pieces.sort(newestFirst).slice(0, limit);
 }
 
 /** A piece as For you draws it, from the catalogue's (each field under its row's name). */

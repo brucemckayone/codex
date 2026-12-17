@@ -6,7 +6,7 @@
  */
 import type { Piece } from '$lib/kinds/filters';
 import type { NewSinceList } from '$lib/new-since/page';
-import { time } from './common';
+import { newestFirst, time } from './common';
 
 /** The most the page lists: four of the public list's pages, as its read did. */
 const NEW_SINCE_PAGE_CAP = 200;
@@ -23,7 +23,7 @@ export function newSinceOf(
   const from = time(since.from);
   const after = pieces
     .filter((piece) => time(piece.publishedAt) > from)
-    .sort((a, b) => time(b.publishedAt) - time(a.publishedAt));
+    .sort(newestFirst);
   return {
     ...since,
     pieces: after.slice(0, NEW_SINCE_PAGE_CAP),

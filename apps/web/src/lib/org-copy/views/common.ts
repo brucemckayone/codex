@@ -42,5 +42,21 @@ export function piecesOf(catalogue: OrgCatalogue | undefined): Piece[] | null {
 export const time = (iso: string | null) =>
   iso ? Date.parse(iso) : Number.NaN;
 
+/** A time to sort by, newest first: one with none sorts last, as the public list's NULLS LAST. */
+const sortTime = (piece: Piece) => {
+  const at = time(piece.publishedAt);
+  return Number.isFinite(at) ? at : Number.NEGATIVE_INFINITY;
+};
+
+/**
+ * Newest first, as the public list orders them (publishedAt descending, none
+ * last, then id ascending, Codex-4mxee.10.10): a uuid's lowercase text sorts
+ * as Postgres sorts it. The seed publishes 11 pieces at one instant, and the
+ * browser must draw them in the server's order. (Two with no date: -Infinity
+ * less -Infinity is NaN, so the id.)
+ */
+export const newestFirst = (a: Piece, b: Piece): number =>
+  sortTime(b) - sortTime(a) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
 /** For you's and a topic's page read the org's first 24 portals, as their reads did. */
 export const TOPIC_PORTALS = 24;

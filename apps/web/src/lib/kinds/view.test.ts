@@ -345,3 +345,38 @@ describe('the address and the row', () => {
     ).toBe(120);
   });
 });
+
+// The lead's step 5 (2026-12-17): pieces published at one instant come out in
+// id order, as the public list's (publishedAt, then id). The seed publishes
+// 11 of the show org's 29 pieces at one instant.
+describe('a tie on the date breaks by id, as the public list does', () => {
+  const AT = '2026-09-19T10:50:07.000Z';
+  const ids = [
+    'e9',
+    '0b',
+    'c4',
+    '7a',
+    '3f',
+    'a1',
+    '5d',
+    'f2',
+    '18',
+    '96',
+    'b7',
+  ].map((head) => `${head}000000-0000-4000-8000-000000000000`);
+  const tied = [
+    piece({ id: 'older', publishedAt: '2026-09-01T00:00:00.000Z' }),
+    ...ids.map((id) => piece({ id, publishedAt: AT })),
+    piece({ id: 'newer', publishedAt: '2026-10-01T00:00:00.000Z' }),
+  ];
+  const order = (ord: 'new' | 'old') =>
+    refine(tied, { ...NO_FILTERS, ord }, ctx()).map((p) => p.id);
+
+  it('newest: the newest first, the tied ones by id', () => {
+    expect(order('new')).toEqual(['newer', ...[...ids].sort(), 'older']);
+  });
+
+  it('oldest: the oldest first, the tied ones by id too', () => {
+    expect(order('old')).toEqual(['older', ...[...ids].sort(), 'newer']);
+  });
+});

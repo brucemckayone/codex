@@ -22,7 +22,7 @@ vi.mock('./org-copy.svelte', () => ({ orgCopy: copy }));
 
 import { placeSets } from './place-sets';
 import type { OrgSets } from './sets';
-import { forYouPageOf, forYouPieceOf } from './views/for-you';
+import { forYouPageOf, forYouPieceOf, newestOf } from './views/for-you';
 import { libraryPageOf } from './views/library';
 import { newSincePageOf } from './views/new-since';
 import { portalsPageOf } from './views/portals';
@@ -897,5 +897,82 @@ describe('For you (its load reads nothing since part 10.10)', () => {
       ok: true,
       value: { following: true },
     });
+  });
+});
+
+// The lead's step 5 (2026-12-17): the browser sorts the catalogue's pieces as
+// the public list does, publishedAt descending, then id. The seed publishes
+// 11 of the show org's 29 pieces at one instant, across the three kinds.
+describe('ties on the date break by id, as the public list does', () => {
+  const AT = '2026-09-19T10:50:07.000Z';
+  const ids = [
+    'e9',
+    '0b',
+    'c4',
+    '7a',
+    '3f',
+    'a1',
+    '5d',
+    'f2',
+    '18',
+    '96',
+    'b7',
+  ].map((head) => `${head}000000-0000-4000-8000-000000000000`);
+  const TYPES = ['video', 'audio', 'written'] as const;
+  const tiedPiece = (id: string, i: number) => ({
+    id,
+    slug: id,
+    title: id,
+    contentType: TYPES[i % 3],
+    thumbnail: null,
+    durationSeconds: 60,
+    publishedAt: AT,
+    featured: false,
+    categorySlugs: ['healing'],
+    creator: { id: 'c1', name: 'Ada' },
+  });
+  const pieces = ids.map(tiedPiece);
+  const read = (type: (typeof TYPES)[number]) => {
+    const of = pieces.filter((p) => p.contentType === type);
+    return { ok: true as const, pieces: of, total: of.length, capped: false };
+  };
+  const tied = {
+    kinds: {
+      video: read('video'),
+      audio: read('audio'),
+      written: read('written'),
+    },
+    topics: {
+      ok: true as const,
+      value: [{ id: 't', slug: 'healing', name: 'Healing' }] as never,
+    },
+    portals: { ok: true as const, value: [] },
+    people: { ok: true as const, value: [] },
+  };
+  const byId = [...ids].sort();
+
+  it('For you’s newest, across the kinds', () => {
+    expect(newestOf(tied as never, 50)?.map((p) => p.id)).toEqual(byId);
+  });
+
+  it('New since', () => {
+    const list = newSinceOf(pieces as never, {
+      from: '2026-09-01T00:00:00.000Z',
+      first: false,
+    });
+    expect(list.pieces.map((p) => p.id)).toEqual(byId);
+  });
+
+  it('a topic', () => {
+    const view = topicPageOf(
+      placeSets(ORG, {
+        sets: { orgId: ORG.id, at: 1, catalogue: tied as never, standing },
+        setsLater: null,
+      }),
+      'healing'
+    );
+    expect(view?.read.ok ? view.read.pieces.map((p) => p.id) : null).toEqual(
+      byId
+    );
   });
 });

@@ -3591,15 +3591,23 @@ export class ContentService extends BaseService {
       //
       // `popular` (Codex-4mxee.3.5) is most viewed first (`view_count`), then
       // newest, so pieces with equal views keep the catalogue's own order.
+      //
+      // Every sort ends on the id, as the studio's list does (Codex-4mxee.10.10,
+      // 2026-12-17): the seed publishes 11 pieces at one instant, and with no
+      // tie-break Postgres may hand tied rows back in any order, page by
+      // page (a row repeated, another skipped). The org's sets sort the same
+      // pieces in the browser by `publishedAt`, then id, so both agree.
       const newestFirst = sql`${content.publishedAt} DESC NULLS LAST`;
-      const orderByClauses =
-        params.sort === 'oldest'
+      const orderByClauses = [
+        ...(params.sort === 'oldest'
           ? [sql`${content.publishedAt} ASC NULLS LAST`]
           : params.sort === 'title'
             ? [asc(content.title)]
             : params.sort === 'popular'
               ? [desc(content.viewCount), newestFirst]
-              : [newestFirst];
+              : [newestFirst]),
+        asc(content.id),
+      ];
 
       const where = and(...whereConditions);
       const result = await paginatedQuery({
