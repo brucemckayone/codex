@@ -21,6 +21,39 @@ import {
 import type { EnrolledJourneyCard, JourneyCardView } from '$lib/page-builder';
 import type { ContinueWatchingItem } from '$lib/utils/continue-watching';
 
+/** One of the org's people, as a maker's face draws them. */
+export interface TopicPerson {
+  id: string;
+  name: string;
+  username: string | null;
+  avatarUrl: string | null;
+}
+
+/** What a topic's page draws (from the org's sets since part 10.10, `$lib/org-copy/views/topic`). */
+export interface TopicPageData {
+  topic: TopicItem;
+  /** Every topic of the org's, in the curator's order (Other topics). */
+  topics: TopicItem[];
+  /** Its pieces; a failed read is never an empty topic. */
+  read:
+    | { ok: true; pieces: Piece[]; total: number; capped: boolean }
+    | { ok: false };
+  /**
+   * The org's first 24 portals (Go deeper picks this topic's): held, or on
+   * their way. A first page streams them (the owner, 2026-12-17: a topic's
+   * frame data stays at 24 kB); on a move the copy holds them.
+   */
+  portals: readonly TopicPortal[] | Promise<readonly TopicPortal[]>;
+  /** How many of those are filed under it: Go deeper's box and the facts' count before they land. */
+  portalCount: number;
+  people: TopicPerson[];
+  access: ForYouRead<ForYouAccess>;
+  /** This person's pieces under way in this topic: the top's Carry on. */
+  underWay: ForYouRead<ContinueWatchingItem[]>;
+  /** The portals this person is in: Go deeper's "You are in it". */
+  yours: ForYouRead<EnrolledJourneyCard[]>;
+}
+
 /** A topic of more than eight has a New part; in a small one Everything is that. */
 export const SMALL_TOPIC = 8;
 /** New in it: four. */

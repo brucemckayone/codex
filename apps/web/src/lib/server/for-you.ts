@@ -1,90 +1,42 @@
 /**
- * For you: the Home's first page, read for someone inside (Org Home epic 5,
- * Codex-4mxee.5).
+ * For you's reads of the person's own half (Org Home epic 5, Codex-4mxee.5):
+ * who they are here, what they bought, their portals with their paths, and
+ * the visit New since counts from.
  *
- * The org's address picks its page from who you are (decision 3): someone who
- * follows, bought or is a member (the org layout's `inside`,
- * `$lib/server/viewer-inside`) lands on For you; everyone else keeps today's
- * landing until the Front (epic 12). The page load branches on `inside`
- * BEFORE any read, and every read For you makes starts here, so a visitor's
- * load starts none of them.
+ * Since part 10.10 (Codex-4mxee.10.10) For you itself is drawn in the
+ * browser from the org's sets (`$lib/org-copy/views/for-you` `forYouPageOf`), and
+ * the page's load reads nothing for it. These readers serve the sets
+ * (`./org-sets`, the standing and the activity), the cards' access
+ * (`./kind-view`) and Your membership (`./membership-page`).
  *
  * Reads go through `createServerApi` rather than the remote functions: a
  * remote query's SSR result is serialised into the page whatever the load
  * returns (apps/web CLAUDE.md), and these are this person's own reads.
- *
- * SHELL + STREAM. The person's own half (5.2) is streamed: the welcome's
- * standing, Continue, Your portals and New since each resolve on their own
- * under their own skeleton. Every streamed read settles to `{ ok }` at the
- * point it is created, so none can reject unhandled, and a failure is never
- * mistaken for an empty answer. The org's catalogue is awaited (first paint).
+ * Every streamed read settles to `{ ok }` where it is made (`settle`), so
+ * none can reject unhandled, and a failure is never mistaken for an empty
+ * answer.
  */
 import { subscriptionStatusGrantsAccess } from '@codex/constants';
-import type { Cookies } from '@sveltejs/kit';
-import type { TopicItem } from '$lib/components/topic/topic-card.types';
-import { pickId, picksKey, picksMemory, picksOf } from '$lib/for-you/org';
 import { type PortalPath, portalPathOf } from '$lib/for-you/portal-path';
 import type {
   ForYouAccess,
-  ForYouContinue,
-  ForYouData,
-  ForYouNewSince,
-  ForYouPiece,
   ForYouPortal,
   ForYouRead,
-  ForYouStanding,
 } from '$lib/for-you/types';
-import {
-  newSinceFrom,
-  portalsInOrder,
-  startPickOf,
-  yearSaving,
-} from '$lib/for-you/yours';
+import { newSinceFrom, portalsInOrder } from '$lib/for-you/yours';
 import { logger } from '$lib/observability';
-import type { JourneyCardView } from '$lib/page-builder';
-import {
-  isInProgress,
-  selectContinueWatching,
-} from '$lib/utils/continue-watching';
-import { formatLondonDay } from '$lib/utils/format';
 import type { createServerApi } from './api';
 
 type Api = ReturnType<typeof createServerApi>;
 
-export interface ForYouInput {
-  api: Api;
-  org: { id: string; slug: string };
-  cookies: Cookies;
-  /** The request's address: a cookie is `secure` only over https. */
-  url: URL;
-  /** The request's time, a parameter so the day boundaries are testable. */
-  now: Date;
-}
-
-/** The catalogue window the page draws from: the public list's largest page. */
-const CATALOGUE_LIMIT = 50;
 /** The purchases read's largest page: a person's bought pieces. */
 const PURCHASES_LIMIT = 100;
-/** Portals: the picks' and Portals to start's one read. */
-const PORTALS_LIMIT = 24;
-/**
- * Picked's memory of the picks it showed (Codex-4mxee.5.3): `day.key`, see
- * `picksMemory`. Host-only, so each org's site keeps its own; read by the
- * server, so Picked is in its place in the first HTML.
- */
-export const PICKS_COOKIE = 'codex-fy-picks';
-/** Long enough to outlast a few days away; the key, not the age, decides. */
-const PICKS_COOKIE_MAX_AGE = 60 * 60 * 24 * 30;
-/** New since: one row, twelve at most. */
-const NEW_SINCE_LIMIT = 12;
 /**
  * Continue's pool: the worker's largest page. It orders by when a piece was
  * acquired, not last played, so a smaller pool could miss a piece played
  * recently but acquired long ago (as `getContinueWatching`).
  */
-const CONTINUE_POOL = 100;
-/** Continue's slider: the most recently played, the rest in Your library. */
-export const FOR_YOU_CONTINUE_LIMIT = 20;
+export const CONTINUE_POOL = 100;
 /**
  * Your portal's paths (stages and next practice): one dashboard read per
  * portal, for the first four in Your portal's order (the sidebar's four
@@ -143,47 +95,7 @@ export async function readViewer(api: Api, orgId: string, withTiers = true) {
     TEAM_ROLES.has(membership.role);
   return { member, team, following, tiers };
 }
-type Viewer = Awaited<ReturnType<typeof readViewer>>;
-
-/** Where this person stands with the org: the welcome's lines. */
-function standingOf({
-  member: current,
-  team,
-  following,
-  tiers,
-}: Viewer): ForYouStanding {
-  if (current) {
-    const yearly = current.billingInterval === 'year';
-    return {
-      kind: 'member',
-      tierName: current.tier.name,
-      periodEnd: current.currentPeriodEnd ?? null,
-      ending: !!current.cancelAtPeriodEnd,
-      due: current.status === 'past_due',
-      yearly,
-      saving: yearly
-        ? null
-        : yearSaving(current.tier.priceMonthly, current.tier.priceAnnual),
-    };
-  }
-  if (team) {
-    return { kind: 'team' };
-  }
-  // The cheapest plan by its monthly price, with that plan's own year.
-  const cheapest = [...(tiers ?? [])].sort(
-    (a, b) => a.priceMonthly - b.priceMonthly
-  )[0];
-  return {
-    kind: 'other',
-    following,
-    offer: cheapest
-      ? {
-          monthlyCents: cheapest.priceMonthly,
-          saving: yearSaving(cheapest.priceMonthly, cheapest.priceAnnual),
-        }
-      : null,
-  };
-}
+export type Viewer = Awaited<ReturnType<typeof readViewer>>;
 
 /**
  * What this person bought, from their purchases (any org's): the pieces'
@@ -204,7 +116,7 @@ export async function readBought(api: Api): Promise<string[]> {
 }
 
 /** What opens the cards for this person (5.4): a label, never a gate. */
-function accessOf(viewer: Viewer, bought: string[]): ForYouAccess {
+export function accessOf(viewer: Viewer, bought: string[]): ForYouAccess {
   return {
     team: viewer.team,
     tierId: viewer.member?.tier.id ?? null,
@@ -227,27 +139,6 @@ export async function readCardAccess(
     readBought(api),
   ]);
   return accessOf(viewer, bought);
-}
-
-/** Continue: this org's pieces under way, newest played first, and how many. */
-async function readContinue(api: Api, orgId: string): Promise<ForYouContinue> {
-  const library = await api.access.getUserLibrary(
-    new URLSearchParams({
-      filter: 'in_progress',
-      limit: String(CONTINUE_POOL),
-      organizationId: orgId,
-    })
-  );
-  const rows = library?.items ?? [];
-  const items = selectContinueWatching(rows, {
-    limit: FOR_YOU_CONTINUE_LIMIT,
-  });
-  // Past the pool, the worker's count; within it, the rows truly under way.
-  const total = library?.pagination?.total ?? rows.length;
-  return {
-    items,
-    total: total > rows.length ? total : rows.filter(isInProgress).length,
-  };
 }
 
 /** One portal's path; null when its dashboard is not read (the card stays). */
@@ -306,142 +197,4 @@ export async function readVisitSince(
 ): Promise<{ from: string; first: boolean }> {
   const visit = await api.account.recordOrgVisit(orgId);
   return newSinceFrom(visit?.sinceAt ?? null, now);
-}
-
-/**
- * Record the visit, then read what came in since: the public list, strictly
- * after `since` (3.5; that read skips the KV cache).
- */
-async function readNewSince(
-  api: Api,
-  orgId: string,
-  now: Date
-): Promise<ForYouNewSince> {
-  const { from, first } = await readVisitSince(api, orgId, now);
-  const list = await api.content.getPublicContent(
-    new URLSearchParams({
-      orgId,
-      sort: 'newest',
-      limit: String(NEW_SINCE_LIMIT),
-      publishedAfter: from,
-    })
-  );
-  const items = list?.items ?? [];
-  return { from, first, items, total: list?.pagination?.total ?? items.length };
-}
-
-/** The org's newest pieces, awaited: the page's first paint draws from them. */
-async function readCatalogue(api: Api, orgId: string): Promise<ForYouPiece[]> {
-  try {
-    const list = await api.content.getPublicContent(
-      new URLSearchParams({
-        orgId,
-        sort: 'newest',
-        limit: String(CATALOGUE_LIMIT),
-      })
-    );
-    return list?.items ?? [];
-  } catch (error) {
-    logger.warn('For you: the catalogue was not read', {
-      orgId,
-      error: error instanceof Error ? error.message : String(error),
-    });
-    return [];
-  }
-}
-
-/** The org's published portals; none on a failure (the page still draws). */
-async function readPortals(
-  api: Api,
-  orgId: string
-): Promise<JourneyCardView[]> {
-  try {
-    return (
-      (await api.access.listPublishedJourneys(orgId, {
-        limit: PORTALS_LIMIT,
-      })) ?? []
-    );
-  } catch (error) {
-    logger.warn('For you: the portals were not read', {
-      orgId,
-      error: error instanceof Error ? error.message : String(error),
-    });
-    return [];
-  }
-}
-
-/** The org's topics, as the topic selectors read them (no emoji). */
-async function readTopics(api: Api, orgId: string): Promise<TopicItem[]> {
-  const rows = await api.content.getPublicCategories(orgId);
-  return (rows ?? []).map((row) => ({
-    id: row.id,
-    name: row.name,
-    slug: row.slug,
-    description: row.description,
-    coverImageUrl: row.coverImageUrl,
-    contentCount: row.contentCount,
-  }));
-}
-
-export async function loadForYou({
-  api,
-  org,
-  cookies,
-  url,
-  now,
-}: ForYouInput): Promise<ForYouData> {
-  // Streamed: fired first, so they run beside the awaited reads.
-  const viewer = start(() => readViewer(api, org.id));
-  const yours: ForYouData['yours'] = {
-    standing: settle('standing', org.id, () => viewer.then(standingOf)),
-    continue: settle('continue', org.id, () => readContinue(api, org.id)),
-    portals: settle('portals', org.id, () => readYourPortals(api, org.id)),
-    newSince: settle('new-since', org.id, () => readNewSince(api, org.id, now)),
-    // Both or nothing: a card must never price what was bought, nor say
-    // Members to a member.
-    access: settle('access', org.id, () =>
-      Promise.all([viewer, readBought(api)]).then(([v, bought]) =>
-        accessOf(v, bought)
-      )
-    ),
-  };
-  const topics = settle('topics', org.id, () => readTopics(api, org.id));
-
-  // Awaited: the first paint draws from them, and Picked's place depends on
-  // them (a cookie can be set only before the response starts).
-  const [catalogue, portals] = await Promise.all([
-    readCatalogue(api, org.id),
-    readPortals(api, org.id),
-  ]);
-
-  const picks = picksOf(portals, catalogue);
-  const memory = picksMemory(
-    cookies.get(PICKS_COOKIE),
-    picksKey(picks.map(pickId)),
-    formatLondonDay(now)
-  );
-  if (picks.length > 0 && memory.remember) {
-    cookies.set(PICKS_COOKIE, memory.remember, {
-      path: '/',
-      httpOnly: true,
-      sameSite: 'lax',
-      secure: url.protocol === 'https:',
-      maxAge: PICKS_COOKIE_MAX_AGE,
-    });
-  }
-  const picked = new Set(picks.map(pickId));
-
-  return {
-    yours,
-    startPick: startPickOf(catalogue),
-    now: now.toISOString(),
-    fromOrg: {
-      picks,
-      pickedAtFoot: picks.length > 0 && memory.foot,
-      newest: catalogue.filter((piece) => !picked.has(piece.id)),
-      portals,
-      portalsAtCap: portals.length >= PORTALS_LIMIT,
-      topics,
-    },
-  };
 }

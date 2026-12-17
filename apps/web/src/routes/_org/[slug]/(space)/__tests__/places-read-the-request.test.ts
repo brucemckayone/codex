@@ -11,7 +11,8 @@
  * give it. A new place that brings `parent()` back fails here.
  *
  * Watch, Listen, Read and Browse are not here: since part 10.9 they have no
- * server load at all (`local-first-places.test.ts` holds them to that).
+ * server load at all, nor, one by one since part 10.10, the other places
+ * (`local-first-places.test.ts` holds them to that).
  */
 import { isRedirect } from '@sveltejs/kit';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -54,10 +55,6 @@ vi.mock('$lib/server/for-you', () => ({ loadForYou: fake.place }));
 vi.mock('$lib/server/kind-view', () => ({
   readTopics: vi.fn(async () => ({ ok: true, value: [] })),
 }));
-vi.mock('$lib/server/topic-page', () => ({ loadTopicPage: fake.place }));
-vi.mock('$lib/server/portals-page', () => ({ loadPortalsPage: fake.place }));
-vi.mock('$lib/server/new-since-page', () => ({ loadNewSincePage: fake.place }));
-vi.mock('$lib/server/you-page', () => ({ loadYouPage: fake.place }));
 vi.mock('$lib/server/membership-page', () => ({
   loadMembershipPage: fake.place,
 }));
@@ -78,12 +75,7 @@ for (const remote of [
 
 const PLACES: Array<[string, () => Promise<{ load: unknown }>]> = [
   ['For you', () => import('../+page.server')],
-  ['a topic', () => import('../topics/[topicSlug]/+page.server')],
-  ['Portals', () => import('../portals/+page.server')],
-  ['Your library', () => import('../library/+page.server')],
-  ['You', () => import('../you/+page.server')],
   ['Your membership', () => import('../membership/+page.server')],
-  ['New since', () => import('../new/+page.server')],
 ];
 
 function moveEvent() {

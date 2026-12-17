@@ -131,11 +131,37 @@ async function fetchEntireLibrary(): Promise<LibraryItem[]> {
 }
 
 /**
+ * Whether this device has sent playback since the library was last read
+ * (Codex-4mxee.10.10): the one change to it this device makes that the
+ * store does not take at once (a dismissal or a finish is written into the
+ * store as it is made; a purchase or a plan reads the store again). A
+ * change made elsewhere moves the library's version, which the org's frame
+ * checks on arrival, on a return to the tab and on a move after five
+ * minutes.
+ */
+let sentSinceRead = false;
+
+/** This device sent playback to the server: Your library reads its store again. */
+export function markLibrarySent(): void {
+  sentSinceRead = true;
+}
+
+/**
+ * Whether Your library must read its store before it can be trusted: this
+ * browser holds none yet, or has sent playback since the last read. Else a
+ * move to it draws from the store and asks nothing.
+ */
+export function libraryNeedsRead(): boolean {
+  return (libraryCollection?.state.size ?? 0) === 0 || sentSinceRead;
+}
+
+/**
  * Fetch library from server and reconcile with localStorage collection.
  *
  * Called by invalidateCollection('library') when the server-side version
- * bumps (e.g. a purchase completes on another device), and by the sidebar's
- * History when this browser holds no library yet.
+ * bumps (e.g. a purchase completes on another device), by the sidebar's
+ * History when this browser holds no library yet, and by Your library when
+ * `libraryNeedsRead`.
  *
  * Resolves `true` when the read landed and `false` when it failed (it is
  * logged, never thrown), so a caller can tell a failed read from an empty
@@ -144,6 +170,9 @@ async function fetchEntireLibrary(): Promise<LibraryItem[]> {
 export async function loadLibraryFromServer(): Promise<boolean> {
   if (!libraryCollection) return false;
   try {
+    // Cleared before the read: playback sent while it is on its way may not
+    // be in its answer, so it marks the store again.
+    sentSinceRead = false;
     const freshItems = await fetchEntireLibrary();
 
     // Track existing keys to detect removals (access revoked, etc.)
@@ -189,6 +218,7 @@ export async function loadLibraryFromServer(): Promise<boolean> {
     }
     return true;
   } catch (error) {
+    sentSinceRead = true;
     logger.error('Failed to refresh library from server', {
       error: error instanceof Error ? error.message : String(error),
     });

@@ -59,6 +59,46 @@ describe('collections/library', () => {
     });
   });
 
+  // Codex-4mxee.10.10: a move to Your library asks nothing once the store
+  // can be trusted.
+  describe('libraryNeedsRead', () => {
+    it('until this browser holds a library, then only after it sent playback', async () => {
+      const { libraryNeedsRead, loadLibraryFromServer, markLibrarySent } =
+        await import('./library');
+      const { getUserLibrary } = await import('$lib/remote/library.remote');
+      mockCollection.state.clear();
+      expect(libraryNeedsRead()).toBe(true);
+
+      mockCollection.state.set('c1', { content: { id: 'c1' } });
+      expect(libraryNeedsRead()).toBe(false);
+
+      markLibrarySent();
+      expect(libraryNeedsRead()).toBe(true);
+
+      // A read that lands makes the store trusted again; one that fails does not.
+      const page = { items: [], pagination: { totalPages: 1 } };
+      vi.mocked(getUserLibrary).mockReturnValue(
+        Object.assign(Promise.resolve(page), {
+          ready: false,
+          loading: true,
+          error: undefined,
+          refresh: vi.fn(),
+        }) as never
+      );
+      mockCollection.state.set('c1', { content: { id: 'c1' } });
+      await loadLibraryFromServer();
+      mockCollection.state.set('c1', { content: { id: 'c1' } });
+      expect(libraryNeedsRead()).toBe(false);
+
+      vi.mocked(getUserLibrary).mockImplementation(() => {
+        throw new Error('down');
+      });
+      await loadLibraryFromServer();
+      expect(libraryNeedsRead()).toBe(true);
+      mockCollection.state.clear();
+    });
+  });
+
   describe('updateProgress', () => {
     it('is defined and callable', async () => {
       const { updateProgress } = await import('./library');

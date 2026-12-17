@@ -18,6 +18,11 @@
 
   A failed read of its pieces keeps the page's top and says so in
   Everything's place; it never reads as an empty topic.
+
+  Go deeper's portals STREAM on a first page (the owner, 2026-12-17: a
+  topic's frame data stays at 24 kB): until they land, its box is drawn from
+  their count, the section's own frame with bars in its words, and the facts
+  and the jumps count them already. On a move the copy holds them.
 -->
 <script lang="ts">
   import { goto } from '$app/navigation';
@@ -26,14 +31,15 @@
   import Carousel from '$lib/components/carousel/Carousel.svelte';
   import { claimBarTools } from '$lib/components/layout/ActionBar/bar-tools.svelte';
   import LockIcon from '$lib/components/ui/Icon/LockIcon.svelte';
+  import { Skeleton } from '$lib/components/ui/Skeleton';
   import type { PieceType } from '$lib/kinds/filters';
-  import type { TopicPageData } from '$lib/server/topic-page';
   import { portalCardWords } from '$lib/for-you/takes';
   import {
     MAKER_CAP,
     type Maker,
     mixOf,
     partsOf,
+    type TopicPageData,
     type TopicPart,
     type TopicPortal,
   } from '$lib/topics/page';
@@ -56,11 +62,32 @@
   const { data, orgName, orgSlug }: Props = $props();
 
   const pieces = $derived(data.read.ok ? data.read.pieces : []);
+
+  // Go deeper's portals: held, or on their way (a first page streams them).
+  const onItsWay = (
+    portals: TopicPageData['portals']
+  ): portals is Promise<readonly TopicPortal[]> => 'then' in portals;
+  let landed = $state<readonly TopicPortal[] | null>(null);
+  $effect(() => {
+    const portals = data.portals;
+    if (!onItsWay(portals)) return;
+    let gone = false;
+    void portals.then((value) => {
+      if (!gone) landed = value;
+    });
+    return () => {
+      gone = true;
+    };
+  });
+  const portals = $derived(onItsWay(data.portals) ? landed : data.portals);
+  /** Go deeper on its way: its box, the facts and the jumps come from its count. */
+  const waiting = $derived(portals === null && data.portalCount > 0);
+
   const parts = $derived(
     partsOf({
       topic: data.topic,
       pieces,
-      portals: data.portals,
+      portals: portals ?? [],
       people: data.people,
       topics: data.topics,
       access: data.access,
@@ -68,7 +95,13 @@
       yours: data.yours,
     })
   );
-  const portalCount = $derived((parts.portals.lead ? 1 : 0) + parts.portals.rest.length);
+  const portalCount = $derived(
+    waiting ? data.portalCount : (parts.portals.lead ? 1 : 0) + parts.portals.rest.length
+  );
+  /** The parts in order; Go deeper in its place while it is on its way. */
+  const order = $derived<TopicPart[]>(
+    waiting ? ['top', 'portals', ...parts.order.slice(1)] : parts.order
+  );
 
   const COUNT: Record<PieceType, (n: number) => string> = {
     video: (n) => (n === 1 ? m.kind_count_video_one() : m.kind_count_video_other({ count: String(n) })),
@@ -108,7 +141,7 @@
   let current = $state<string | null>(null);
   claimBarTools(() => ({
     label: m.topic_jumps_label(),
-    jumps: parts.order.flatMap((part) => {
+    jumps: order.flatMap((part) => {
       if (part === 'top') return [{ target: partId('top'), label: data.topic.name }];
       if (part === 'all') {
         return [{ target: partId('all'), label: m.topic_jump_all({ count: String(pieces.length) }) }];
@@ -125,7 +158,7 @@
   // The part you are in: the last whose top has come up past where a jump
   // puts it. A handful of rectangles, on scroll.
   $effect(() => {
-    const ids = parts.order.map(partId);
+    const ids = order.map(partId);
     let frame = 0;
     const spy = () => {
       frame = 0;
@@ -299,6 +332,56 @@
                         {/if}
                       </span>
                     </a>
+                  </li>
+                {/each}
+              </ul>
+            </div>
+          {/if}
+        </div>
+      </section>
+    {:else if waiting}
+      <!-- Go deeper on its way: the section's own frame, its words as bars,
+           so the page keeps its shape as the portals land. -->
+      <section
+        class="tpg-part"
+        id={partId('portals')}
+        data-part="portals"
+        aria-labelledby="{partId('portals')}-h"
+        aria-busy="true"
+      >
+        <h2 class="tpg-h" id="{partId('portals')}-h">{m.topic_go_deeper()}</h2>
+        <div class="tpg-portals" data-more={data.portalCount > 1 ? '' : undefined} aria-hidden="true">
+          <div class="tpg-lead">
+            <div class="tpg-lead__pic"></div>
+            <div class="tpg-lead__words">
+              <p class="tpg-lead__kicker">{m.topic_portal_for()}</p>
+              <div class="tpg-lead__name"><Skeleton width="60%" height="1lh" /></div>
+              <div class="tpg-lead__desc tpg-lead__bars">
+                <Skeleton width="100%" height="calc(var(--_lines) * 1lh)" />
+              </div>
+              <div class="tpg-lead__meta"><Skeleton width="45%" height="1lh" /></div>
+              <div class="tpg-lead__line"><Skeleton width="30%" height="1lh" /></div>
+              <div class="tpg-lead__acts"><Skeleton width="var(--space-32)" height="var(--space-10)" /></div>
+            </div>
+          </div>
+          {#if data.portalCount > 1}
+            <div class="tpg-rest">
+              <p class="tpg-rest__also">
+                {data.portalCount === 2
+                  ? m.topic_more_portals_one()
+                  : m.topic_more_portals_other({ count: String(data.portalCount - 1) })}
+              </p>
+              <ul class="tpg-rows">
+                {#each { length: data.portalCount - 1 }, i (i)}
+                  <li>
+                    <div class="tpg-row">
+                      <div class="tpg-row__blank"></div>
+                      <div class="tpg-row__words">
+                        <div class="tpg-row__bar-name"><Skeleton width="10rem" height="1lh" /></div>
+                        <div class="tpg-row__bar-small"><Skeleton width="8rem" height="1lh" /></div>
+                        <div class="tpg-row__bar-small"><Skeleton width="5rem" height="1lh" /></div>
+                      </div>
+                    </div>
                   </li>
                 {/each}
               </ul>
@@ -708,6 +791,28 @@
   }
 
   /* What it takes: a price behind its lock, or that it is included. */
+  /* Go deeper on its way: each bar one line of the words it stands for. A
+     portal's line wraps to three lines on a phone, two on a wider page (the
+     show org's six, measured 2026-12-17). */
+  .tpg-lead__bars {
+    --_lines: 3;
+  }
+
+  @media (--breakpoint-md) {
+    .tpg-lead__bars {
+      --_lines: 2;
+    }
+  }
+
+  /* Go deeper on its way: each bar one line of the words it stands for. */
+  .tpg-row__bar-name {
+    line-height: var(--leading-snug);
+  }
+
+  .tpg-row__bar-small {
+    font-size: var(--text-sm);
+  }
+
   .tpg-row__words .tpg-row__state {
     display: inline-flex;
     align-items: center;

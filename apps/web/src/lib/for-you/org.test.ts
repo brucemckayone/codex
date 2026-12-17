@@ -11,13 +11,11 @@ import {
   pickedLeavesOut,
   pickId,
   pickKicker,
-  picksKey,
-  picksMemory,
-  picksOf,
   picksShown,
   portalsToStart,
   topicColumns,
 } from './org';
+import { picksKey, picksMemory, picksOf } from './picks';
 import type { ForYouPiece } from './types';
 
 function piece(id: string, over: Record<string, unknown> = {}): ForYouPiece {

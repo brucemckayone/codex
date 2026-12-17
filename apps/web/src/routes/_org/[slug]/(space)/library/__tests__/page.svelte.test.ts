@@ -66,6 +66,18 @@ vi.mock('$lib/collections/saved', () => ({
   savedCollection: {},
   loadSavedFromServer: vi.fn(async () => true),
 }));
+// The store is read on mount here, as on a first visit (Codex-4mxee.10.10:
+// a move reads it only when it cannot be trusted yet).
+vi.mock('$lib/collections/library', () => ({ libraryNeedsRead: () => true }));
+// Your portals and the topics come from the org's sets: the frame's, here.
+vi.mock('$lib/org-copy/org-copy.svelte', () => ({
+  orgCopy: {
+    sets: () => null,
+    has: () => false,
+    take: () => {},
+    refresh: async () => true,
+  },
+}));
 
 import LibraryPage from '../+page.svelte';
 
@@ -183,8 +195,13 @@ function mountPage(
       data: {
         org: ORG,
         user: { id: 'user-1', name: 'Ellie Smith' },
-        portals,
-        topics: [],
+        sets: {
+          orgId: ORG.id,
+          at: 1,
+          catalogue: { topics: { ok: true, value: [] } },
+          activity: { courses: portals },
+        },
+        setsLater: null,
       },
     } as never,
   });
@@ -216,8 +233,15 @@ describe('Your library: one page, a part for each', () => {
       ],
       { ok: true, value: [makeCourse('descent', 'The Descent', null)] }
     );
+    // Finished (part 10.6) holds the finished Mobility Flow, before History.
     await vi.waitFor(() =>
-      expect(partsShown()).toEqual(['progress', 'portals', 'bought', 'history'])
+      expect(partsShown()).toEqual([
+        'progress',
+        'portals',
+        'bought',
+        'finished',
+        'history',
+      ])
     );
     expect(document.querySelector('.lb-notyet')?.textContent).toContain(
       m.yl_part_saved()

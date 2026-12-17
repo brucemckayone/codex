@@ -22,8 +22,11 @@
 
   DATA. What you started, bought and finished, and what you saved, are the
   browser's own stores (`libraryCollection`, `savedCollection`), drawn at
-  once from this device and refreshed on mount; your portals and the topics'
-  names come from the server load. A part whose read failed says so and
+  once from this device; the library is read again only when this browser
+  holds none or has sent playback since (`libraryNeedsRead`; a change made
+  elsewhere moves its version, which the frame checks). Your portals and the
+  topics' names come from the org's sets (Codex-4mxee.10.10: this place has
+  no server load, so a move here asks nothing). A part whose read failed says so and
   keeps its place, never "Not here yet"; a part still being read holds a
   skeleton of its rows.
 
@@ -45,6 +48,9 @@
     loadLibraryFromServer,
     useLiveQuery,
   } from '$lib/collections';
+  import { libraryNeedsRead } from '$lib/collections/library';
+  import { placeSets } from '$lib/org-copy/place-sets';
+  import { libraryPageOf } from '$lib/org-copy/views/library';
   import { loadSavedFromServer, savedCollection } from '$lib/collections/saved';
   import { claimBarTools } from '$lib/components/layout/ActionBar/bar-tools.svelte';
   import LibraryFilterGroups from '$lib/components/library/LibraryFilterGroups.svelte';
@@ -89,6 +95,8 @@
   let { data } = $props();
 
   const orgId = $derived(data.org.id);
+  // Your portals and the topics' names, from the org's sets.
+  const fromSets = $derived(libraryPageOf(placeSets(data.org, data)));
 
   // ── The stores: drawn from this device at once, refreshed on mount ──────
   const libraryQuery = useLiveQuery((q) => q.from({ item: libraryCollection }), undefined, {
@@ -104,8 +112,12 @@
   let libraryRead = $state<Read>('loading');
   let savedRead = $state<Read>('loading');
 
-  /** Read what is not yet read (both, on mount; a failed one, on Try again). */
+  /**
+   * Read what is not yet read (on mount: the library only when its store
+   * cannot be trusted yet, and Saved; a failed one, on Try again).
+   */
   async function readStores() {
+    if (libraryRead === 'loading' && !libraryNeedsRead()) libraryRead = 'ok';
     const library = libraryRead !== 'ok';
     const save = savedRead !== 'ok';
     if (library) libraryRead = 'loading';
@@ -128,7 +140,7 @@
       orgId,
       items,
       saved,
-      portals: data.portals.ok ? data.portals.value : [],
+      portals: fromSets.portals.ok ? fromSets.portals.value : [],
       links: {
         content: (content) => buildContentUrl(page.url, content),
         portal: (course) => buildJourneyUrl(page.url, course, { surface: 'dashboard' }),
@@ -142,7 +154,7 @@
   /** A part is known once its read is in, or this device already holds some of it. */
   const readOf = (part: LibPart): Read =>
     part === 'portals'
-      ? data.portals.ok
+      ? fromSets.portals.ok
         ? 'ok'
         : 'failed'
       : part === 'saved'
@@ -167,8 +179,8 @@
   const scope = $derived(part ? parts[part] : every);
   const left = $derived(has ? scope.filter((entry) => passes(entry, filters)).length : scope.length);
 
-  const topicNames = $derived(new Map(data.topics.map((t) => [t.slug, t.name])));
-  const topicOrder = $derived(data.topics.map((t) => t.slug));
+  const topicNames = $derived(new Map(fromSets.topics.map((t) => [t.slug, t.name])));
+  const topicOrder = $derived(fromSets.topics.map((t) => t.slug));
   const topicName = (slug: string): string | null => topicNames.get(slug) ?? null;
   const groups = $derived(libGroups(scope, filters, topicOrder));
   const said = $derived(saidOf(filters, topicName));

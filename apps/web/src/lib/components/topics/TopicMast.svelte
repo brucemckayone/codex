@@ -59,7 +59,7 @@
     audio: m.content_type_audio,
     written: m.content_type_article,
   };
-  const hrefOf = (piece: { slug: string | null; id: string; organizationSlug: string | null }) =>
+  const hrefOf = (piece: { slug: string | null; id: string; organizationSlug?: string | null }) =>
     buildContentUrl(page.url, {
       slug: piece.slug,
       id: piece.id,

@@ -188,6 +188,55 @@ const clickLink = (href: string) => async (page: Page) => {
   await link.evaluate((el: HTMLElement) => el.click());
 };
 
+/**
+ * The places part 10.10 moves to the browser's copy, one at a time
+ * (Codex-4mxee.10.10): a move onto one of them BLOCKS on any data request.
+ * For you is pressed too: it keeps its server load (the Front's kept copy
+ * needs it; the lead, 2026-12-17, option 1), so its move asks exactly one
+ * request, its own data, which reads no worker beyond the org.
+ */
+const MOVED: ReadonlySet<string> = new Set<string>([
+  'portals',
+  'you',
+  'new',
+  'topic',
+  'library',
+]);
+
+/** The place a path is, as MOVED names it. */
+function placeOf(path: string): string {
+  if (path === '/') return 'for-you';
+  if (path.startsWith('/topics/')) return 'topic';
+  return path.slice(1);
+}
+
+/**
+ * Click the first visible link `selector` finds, as the page itself would see
+ * a click. A place with no such link on screen (New since has none when
+ * nothing came in) is reached through a link the test adds to the page: the
+ * router takes a click on any link, so the move is the same.
+ */
+const clickFirst =
+  (selector: string, fallbackHref?: string) => async (page: Page) => {
+    const link = page.locator(selector).filter({ visible: true }).first();
+    if ((await link.count()) > 0) {
+      await link.evaluate((el: HTMLElement) => el.click());
+      return;
+    }
+    if (!fallbackHref) {
+      await expect(link, `a visible link (${selector})`).toBeVisible();
+      return;
+    }
+    await page.evaluate((href) => {
+      const a = document.createElement('a');
+      a.href = href;
+      a.textContent = href;
+      document.body.append(a);
+      a.click();
+      a.remove();
+    }, fallbackHref);
+  };
+
 test.describe('Moves between local-first places', () => {
   test.use({
     viewport: { width: 1440, height: 900 },
@@ -255,5 +304,84 @@ test.describe('Moves between local-first places', () => {
         )
         .toBeLessThanOrEqual(limit);
     }
+  });
+  test('a move to each of the other places, or back, waits on no request once it is moved', async ({
+    page,
+  }) => {
+    const moveRequests = budgetOf(BUDGETS, 'move.requests');
+    const backRequests = budgetOf(BUDGETS, 'back.requests');
+    expect(moveRequests && backRequests).toBeTruthy();
+
+    await page.addInitScript(PROBE);
+    await loginAsSeedViewer(page, { navigateTo: null });
+    await page.goto(orgUrl(E2E_BASE_URL, ORG, '/watch'));
+    await expect(
+      page.locator('a[href="/"]').filter({ visible: true }).first()
+    ).toBeVisible();
+    await page.waitForLoadState('networkidle');
+
+    const results: MoveResult[] = [];
+    results.push(await press(page, '-> For you', clickFirst('a[href="/"]')));
+    results.push(
+      await press(page, '-> a topic', clickFirst('a[href^="/topics/"]'))
+    );
+    // From one topic to another (its Other topics): the copy holds the
+    // portals a first page streams (part 10.10), so this asks nothing too.
+    results.push(
+      await press(page, '-> another topic', async (p) => {
+        const here = new URL(p.url()).pathname;
+        await clickFirst(`a[href^="/topics/"]:not([href="${here}"])`)(p);
+      })
+    );
+    results.push(
+      await press(page, '-> New since', clickFirst('a[href="/new"]', '/new'))
+    );
+    results.push(await press(page, '-> You', clickFirst('a[href="/you"]')));
+    results.push(
+      await press(page, '-> Your library', clickFirst('a[href="/library"]'))
+    );
+    results.push(
+      await press(page, '-> Portals', clickFirst('a[href="/portals"]'))
+    );
+    results.push(
+      await press(page, 'the back button', (p) =>
+        p.goBack({ waitUntil: 'commit' }).then(() => undefined)
+      )
+    );
+
+    for (const r of results) {
+      const moved = MOVED.has(placeOf(r.landedOn));
+      test.info().annotations.push({
+        type: 'move (reported, never blocks)',
+        description: `${r.move} -> ${r.landedOn}: drawn in ${r.drawnMs ?? '?'} ms, ${r.requests.length} data request(s)${moved ? '' : ' (keeps its server load)'}`,
+      });
+      console.log(
+        `move ${r.move.padEnd(20)} -> ${r.landedOn.padEnd(16)} drawn ${String(r.drawnMs ?? '?').padStart(5)} ms   requests ${r.requests.length}${r.requests.length ? `: ${r.requests.join(', ')}` : ''}${moved ? '' : '   (keeps its server load)'}`
+      );
+    }
+    await test.info().attach('moves-places.json', {
+      body: JSON.stringify(results, null, 1),
+      contentType: 'application/json',
+    });
+
+    for (const r of results) {
+      if (!MOVED.has(placeOf(r.landedOn))) continue;
+      const limit =
+        (r.move === 'the back button' ? backRequests : moveRequests)?.limit ??
+        0;
+      expect
+        .soft(
+          r.requests.length,
+          `${r.move} -> ${r.landedOn} waited on: ${r.requests.join(', ') || 'nothing'}`
+        )
+        .toBeLessThanOrEqual(limit);
+    }
+
+    // For you asks its own data and nothing else: no remote read, no second
+    // request (budgets.json `move.requests` names why it is out of scope).
+    const forYou = results.find((r) => placeOf(r.landedOn) === 'for-you');
+    expect
+      .soft(forYou?.requests, 'the move to For you asks only its own data')
+      .toEqual(['GET /__data.json']);
   });
 });

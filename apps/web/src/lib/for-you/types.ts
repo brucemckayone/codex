@@ -1,16 +1,16 @@
 /**
- * What For you's load hands the page (Org Home epic 5, Codex-4mxee.5). Shared
- * by `$lib/server/for-you` (which reads it) and the For you components (which
- * draw it), so it lives outside `$lib/server`.
+ * What For you draws (Org Home epic 5, Codex-4mxee.5). Since part 10.10
+ * (Codex-4mxee.10.10) it is built in the browser from the org's sets
+ * (`$lib/org-copy/views/for-you` `forYouPageOf`): the page's server load asks the
+ * workers nothing for someone inside.
  *
  * The person's own half (5.2) is STREAMED: each part has its own skeleton, so
  * the page's first paint waits for none of them. The org's half (5.3) is
- * awaited, as today's landing awaits its catalogue.
+ * drawn at once, from the catalogue the frame awaits for it.
  */
 
 import type { TopicItem } from '$lib/components/topic/topic-card.types';
 import type { EnrolledJourneyCard, JourneyCardView } from '$lib/page-builder';
-import type { getPublicContent } from '$lib/remote/content.remote';
 import type { ContinueWatchingItem } from '$lib/utils/continue-watching';
 import type { ForYouPick } from './org';
 import type { PortalPath } from './portal-path';
@@ -22,10 +22,36 @@ import type { PortalPath } from './portal-path';
  */
 export type ForYouPortal = EnrolledJourneyCard & { path: PortalPath | null };
 
-/** One published piece of the org's, as its public list reads it. */
-export type ForYouPiece = NonNullable<
-  Awaited<ReturnType<typeof getPublicContent>>
->['items'][number];
+/**
+ * One published piece of the org's, as For you draws it: the fields of the
+ * public list's row its parts read, no more. Built from the catalogue's
+ * pieces (`forYouPieceOf`), which keep each under its own name.
+ */
+export interface ForYouPiece {
+  id: string;
+  slug: string | null;
+  title: string;
+  /** Start here's alone: the catalogue keeps it for that one piece. */
+  description: string | null;
+  contentType: 'video' | 'audio' | 'written';
+  thumbnailUrl: string | null;
+  mediaItem: {
+    durationSeconds: number | null;
+    thumbnailUrl: string | null;
+  } | null;
+  readingSeconds: number | null;
+  publishedAt: string | null;
+  featured: boolean;
+  organization: { slug: string } | null;
+  creator: { id: string; name: string | null };
+  isFree: boolean | null;
+  isPurchasable: boolean | null;
+  priceCents: number | null;
+  isTierGated: boolean | null;
+  isFollowerGated: boolean | null;
+  isTeamOnly: boolean | null;
+  includedInTierIds: readonly string[] | null;
+}
 
 /**
  * A streamed read's answer. A failed read is NOT an empty one: its part keeps

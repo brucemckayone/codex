@@ -10,6 +10,7 @@
 
 import type { Cookies } from '@sveltejs/kit';
 import { error } from '@sveltejs/kit';
+import { dev } from '$app/environment';
 import {
   parseSidebarFold,
   SIDEBAR_FOLD_COOKIE,
@@ -18,8 +19,15 @@ import {
   type SidebarPortal,
   toSidebarPortals,
 } from '$lib/components/layout/SidebarRail/sidebar-lists';
+import type { EnrolledCourseSummary } from '$lib/journeys/types';
 import { logger } from '$lib/observability';
-import { lastKindOf, type OrgSets } from '$lib/org-copy/sets';
+import { ALL_PARTS, type SetPart } from '$lib/org-copy/parts';
+import {
+  drawnForAnyoneSignedIn,
+  drawnOnceInside,
+  partsDrawnAt,
+} from '$lib/org-copy/places';
+import { lastKindOf, type SomeSets } from '$lib/org-copy/sets';
 import type { createServerApi } from '$lib/server/api';
 import { ApiError } from '$lib/server/errors';
 import { markNotKept } from '$lib/server/front-copy';
@@ -28,7 +36,12 @@ import {
   rememberMissingSlug,
   resetMissingOrgSlugs,
 } from '$lib/server/missing-org-slugs';
-import { readOrgSets, readOrgVersions } from '$lib/server/org-sets';
+import { readOrgAppIcon } from '$lib/server/org-app-icon';
+import {
+  readOrgSets,
+  readOrgVersions,
+  type SetsContext,
+} from '$lib/server/org-sets';
 import { requestApi } from '$lib/server/request-reads';
 import { readViewerInside } from '$lib/server/viewer-inside';
 import type { SubscriptionTier } from '$lib/types';
@@ -58,6 +71,7 @@ export const load: LayoutServerLoad = async ({
   depends,
   route,
   untrack,
+  fetch,
 }) => {
   // Enable invalidate('cache:org-versions') on the client.
   // Separate from platform 'cache:versions' to prevent cross-subdomain invalidation.
@@ -74,9 +88,13 @@ export const load: LayoutServerLoad = async ({
   // This request's viewer facts are read once and shared with the place
   // beside it (`$lib/server/request-reads`, Codex-4mxee.10.8).
   const api = requestApi({ platform, cookies, locals });
-  // The studio draws none of the org's sets. Untracked: the route must not
-  // make this load re-run on every move (Kit re-runs a load that read it).
+  // The studio draws none of the org's sets, and only a local-first place
+  // waits for them. Untracked: the route must not make this load re-run on
+  // every move (Kit re-runs a load that read it).
   const studio = untrack(() => route.id?.includes('/studio') ?? false);
+  const drawn = untrack(() => partsDrawnAt(route.id));
+  const forSignedIn = untrack(() => drawnForAnyoneSignedIn(route.id));
+  const onceInside = untrack(() => drawnOnceInside(route.id));
 
   /**
    * Why control reached the bottom of this load, if it does.
@@ -123,7 +141,13 @@ export const load: LayoutServerLoad = async ({
       // Fetch tiers for "Included" badges (public, KV-cached ~10ms).
       // User subscription data is loaded client-side via subscriptionCollection.
       const tiers = loadOrgTiers(api, org.id, locals);
-      const frame = await loadFrame(api, org.id, locals.user, cookies, studio);
+      const frame = await loadFrame(api, org, locals.user, cookies, {
+        studio,
+        drawn,
+        forSignedIn,
+        onceInside,
+        context: setsContext(org, platform, fetch),
+      });
 
       return {
         org,
@@ -210,7 +234,13 @@ export const load: LayoutServerLoad = async ({
       // Fetch tiers for "Included" badges (public, KV-cached ~10ms).
       // User subscription data is loaded client-side via subscriptionCollection.
       const tiers = loadOrgTiers(api, org.id, locals);
-      const frame = await loadFrame(api, org.id, locals.user, cookies, studio);
+      const frame = await loadFrame(api, org, locals.user, cookies, {
+        studio,
+        drawn,
+        forSignedIn,
+        onceInside,
+        context: setsContext(org, platform, fetch),
+      });
 
       return {
         ...frame,
@@ -300,51 +330,113 @@ export const load: LayoutServerLoad = async ({
  * only for someone inside.
  *
  * THE SETS RIDE ALONG (Codex-4mxee.10.9): for someone inside, the org's
- * catalogue and their standing here (`$lib/server/org-sets`), AWAITED, so the
- * first page is drawn complete and the browser keeps them: every move to
- * Watch, Listen or Read after it is drawn from that copy and asks nothing. Read
- * beside the gate, not after it: the standing shares the gate's own reads of
- * who you are (`request-reads`). A visitor gets none (their pages are
+ * catalogue and their standing here (`$lib/server/org-sets`), so the browser
+ * keeps them: every move to a local-first place after it is drawn from that
+ * copy and asks nothing. Only the PARTS a place draws are AWAITED
+ * (`$lib/org-copy/places`), read beside the gate (the standing shares the
+ * gate's own reads of who you are, `request-reads`), so its first page is
+ * drawn complete. Every other part is STREAMED (`setsLater`,
+ * Codex-4mxee.10.10): awaited, they held the first answer back on reads the
+ * place does not draw (whole sets cost Your library 62% and Watch 10% on
+ * their first answer, the lead's step 2, 2026-12-17). A visitor gets none (their pages are
  * unchanged); the studio draws none. And the kind Browse opens (the last-kind
  * cookie), so Browse goes straight to its place.
  */
 async function loadFrame(
   api: ReturnType<typeof createServerApi>,
-  orgId: string,
+  org: { id: string; slug: string },
   user: App.Locals['user'],
   cookies: Cookies,
-  studio: boolean
+  place: {
+    studio: boolean;
+    drawn: readonly SetPart[];
+    /** The place is for anyone signed in: its own sets are read for them too. */
+    forSignedIn: boolean;
+    /** Its sets wait for the gate: the address is the Front's for anyone else. */
+    onceInside: boolean;
+    context: SetsContext;
+  }
 ): Promise<{
   inside: boolean;
   sidebarFold: ReturnType<typeof parseSidebarFold>;
   yourPortals: Promise<SidebarPortal[]>;
-  sets: OrgSets | null;
+  sets: SomeSets | null;
+  setsLater: Promise<SomeSets | null> | null;
   lastKind: string | null;
 }> {
-  const readSets = user && !studio;
-  const [inside, sets] = await Promise.all([
-    readViewerInside(api, orgId, user),
-    readSets ? readOrgSets(api, orgId) : null,
-  ]);
+  const readSets = !!user && !place.studio;
+  // The parts this place draws its first page from are awaited, read beside
+  // the gate (the standing shares the gate's reads of who you are). Every
+  // other part is streamed once the gate has said you are inside: the
+  // browser still keeps it for the next move, and the first answer waits on
+  // none of it.
+  const drawn = readSets ? place.drawn : [];
+  const early =
+    drawn.length > 0 && !place.onceInside
+      ? readOrgSets(api, org, drawn, place.context)
+      : null;
+  const inside = await readViewerInside(api, org.id, user);
+  const awaited =
+    early ??
+    (inside && drawn.length > 0
+      ? readOrgSets(api, org, drawn, place.context)
+      : null);
+  const rest = ALL_PARTS.filter((name) => !drawn.includes(name));
+  // The rest is read once the parts drawn here are in. Started beside them,
+  // its dozen reads queued the first answer's own behind them on the same
+  // workers (Watch +16%, Your library +30% against the base, fair-2.json,
+  // 2026-12-17); after them, it costs the first answer nothing.
+  const later =
+    readSets && inside && rest.length > 0
+      ? (awaited ?? Promise.resolve(null))
+          .catch(() => null)
+          .then(() => readOrgSets(api, org, rest, place.context))
+          .catch(() => null)
+      : null;
+  const sets = (inside || place.forSignedIn) && awaited ? await awaited : null;
+  // The sidebar's portals are your activity's: read once, by it, awaited or
+  // streamed (its own read otherwise, as before).
+  const courses = (
+    sets?.activity?.courses ? Promise.resolve(sets) : later
+  )?.then((read) => read?.activity?.courses);
   return {
     inside,
-    sets:
-      inside && sets?.catalogue && sets.standing
-        ? {
-            orgId: sets.orgId,
-            at: sets.at,
-            catalogue: sets.catalogue,
-            standing: sets.standing,
-          }
-        : null,
+    sets,
+    setsLater: later,
     lastKind: lastKindOf((name) => cookies.get(name)) ?? null,
     sidebarFold: parseSidebarFold(cookies.get(SIDEBAR_FOLD_COOKIE)),
     yourPortals: inside
-      ? api.access
-          .listEnrolledCourses(orgId)
-          .then(toSidebarPortals)
+      ? (courses
+          ? courses.then((read) => {
+              if (!read?.ok) throw new Error('your portals were not read');
+              return read.value;
+            })
+          : api.access.listEnrolledCourses(org.id)
+        )
+          .then((rows: EnrolledCourseSummary[]) => toSidebarPortals(rows))
           .catch(() => [] as SidebarPortal[])
       : Promise.resolve([] as SidebarPortal[]),
+  };
+}
+
+/**
+ * What a read of the sets needs from this request: its time (where "since"
+ * starts on a first visit), and the app icon check (You's install row), which
+ * reads the logo through the request's own platform.
+ */
+function setsContext(
+  org: { logoUrl?: string | null },
+  platform: App.Platform | undefined,
+  fetch: typeof globalThis.fetch
+): SetsContext {
+  return {
+    now: new Date(),
+    appIcon: async () =>
+      (await readOrgAppIcon(org.logoUrl ?? null, {
+        platform,
+        fetch,
+        local: dev,
+      })) !== null,
   };
 }
 

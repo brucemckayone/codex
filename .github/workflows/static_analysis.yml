@@ -178,6 +178,20 @@ jobs:
       - name: Output-door gate (ShaderHero draws through bindOutput)
         run: pnpm --filter web run check:output-door
 
+      # Codex-4mxee.10.14: the loader rule. Every server load under the org
+      # (studio excluded) sends its frame first: one that waits on more than
+      # one read must stream a part (CLAUDE.md, Shell + Stream), as /topics
+      # and /new did not before part 10.10. And each names no more distinct
+      # worker reads than its cap in src/lib/perf/budgets.json
+      # (workerCalls.perPlace.places; raising one needs the owner). Text
+      # only, with TypeScript's parser. See apps/web/scripts/check-loader-rule.mjs.
+      # Self-test first.
+      - name: Loader rule self-test
+        run: pnpm --filter web run check:loader-rule:test
+
+      - name: Loader rule (frame first, worker reads capped)
+        run: pnpm --filter web run check:loader-rule
+
       # Codex-1yd58 WP-8: the shader gate. A GLSL error is invisible to tsc,
       # biome and the unit tests (a shader is a string until a browser
       # compiles it, and fails as a black canvas), so every ShaderHero preset

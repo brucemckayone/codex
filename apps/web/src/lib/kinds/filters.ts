@@ -35,7 +35,12 @@ export interface Piece {
   publishedAt: string | null;
   featured: boolean;
   categorySlugs: string[];
-  organizationSlug: string | null;
+  /**
+   * The org it is published in. ABSENT in an org's own catalogue (the frame's
+   * sets, part 10.10): every piece there is the org's, and every reader
+   * falls back to the page's org (`?? orgSlug`).
+   */
+  organizationSlug?: string | null;
   creator: { id: string; name: string | null };
   isFree?: boolean | null;
   isPurchasable?: boolean | null;
@@ -128,13 +133,23 @@ const time = (iso: string | null): number => {
   return Number.isFinite(t) ? t : Number.NEGATIVE_INFINITY;
 };
 
+/**
+ * A tie on the date breaks by id, as the public list's does (publishedAt,
+ * then id, Codex-4mxee.10.10): a uuid's lowercase text sorts as Postgres
+ * sorts it. The org's sets' views break theirs the same way
+ * (`$lib/org-copy/views/common`).
+ */
+const byId = (a: Piece, b: Piece): number =>
+  a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+
 const ORDERS: Record<Ord, (a: Piece, b: Piece) => number> = {
-  new: (a, b) => time(b.publishedAt) - time(a.publishedAt),
+  // Two pieces with no date: -Infinity less -Infinity is NaN, so the id.
+  new: (a, b) => time(b.publishedAt) - time(a.publishedAt) || byId(a, b),
   old: (a, b) => {
     // A piece with no date sorts last both ways.
     const ta = time(a.publishedAt);
     const tb = time(b.publishedAt);
-    if (ta === tb) return 0;
+    if (ta === tb) return byId(a, b);
     if (ta === Number.NEGATIVE_INFINITY) return 1;
     if (tb === Number.NEGATIVE_INFINITY) return -1;
     return ta - tb;

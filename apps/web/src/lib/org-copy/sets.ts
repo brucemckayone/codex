@@ -20,7 +20,12 @@
  * so nothing here reads a request, storage or a store.
  */
 import type { TopicItem } from '$lib/components/topic/topic-card.types';
-import type { ForYouAccess, ForYouRead } from '$lib/for-you/types';
+import type {
+  ForYouAccess,
+  ForYouPortal,
+  ForYouRead,
+} from '$lib/for-you/types';
+import type { EnrolledCourseSummary } from '$lib/journeys/types';
 import type { Piece, PieceType } from '$lib/kinds/filters';
 import {
   isKindRoute,
@@ -28,16 +33,97 @@ import {
   KIND_ROUTES,
   type KindRoute,
 } from '$lib/kinds/view';
+import type { TopicPerson, TopicPortal } from '$lib/topics/page';
+import type { SubscriptionTier } from '$lib/types';
+import type { ContinueWatchingItem } from '$lib/utils/continue-watching';
 
 /** One kind's pieces, as read. A failed read is never "nothing here". */
 export type PiecesRead =
   | { ok: true; pieces: Piece[]; total: number; capped: boolean }
   | { ok: false };
 
-/** The catalogue: every kind's pieces, and the org's topics. */
+/**
+ * How many of the org's portals the catalogue reads: far past any org's
+ * today. The Portals page shows them all; For you and a topic's page the
+ * first 24, as their own reads did.
+ */
+export const PORTALS_PAGE_LIMIT = 48;
+
+/** One of the org's people, as a topic's page draws a maker. */
+export type OrgPerson = TopicPerson;
+
+/**
+ * The catalogue: every kind's pieces and the org's topics (part 10.9), and
+ * since part 10.10 its portals, its people, its plans and whether its logo
+ * serves as its app's icon.
+ *
+ * EVERY PART IS OPTIONAL: the frame brings the parts a place draws and
+ * streams the others (`./places`), so a set may be held in part. A part that
+ * is ABSENT was not read yet; a part that FAILED is `{ ok: false }`. A place
+ * waits for an absent part it draws (`ensureDrawn`), and never reads one as
+ * none.
+ */
 export interface OrgCatalogue {
-  kinds: Record<PieceType, PiecesRead>;
-  topics: ForYouRead<TopicItem[]>;
+  kinds?: Record<PieceType, PiecesRead>;
+  topics?: ForYouRead<TopicItem[]>;
+  /** The org's published portals, the wire's order (each carries its topics). */
+  portals?: ForYouRead<TopicPortal[]>;
+  /**
+   * How many of the org's first portals (a topic's page reads 24) each topic
+   * has, by its slug: a topic's first page draws Go deeper's box and its
+   * facts' count from these, and its portals stream (the owner, 2026-12-17:
+   * its frame data stays at 24 kB). Failed when the portals' read failed.
+   */
+  portalCounts?: ForYouRead<Record<string, number>>;
+  people?: ForYouRead<OrgPerson[]>;
+  plans?: ForYouRead<SubscriptionTier[]>;
+  /** Its logo serves as its app's icon (You's install row). */
+  appIcon?: boolean;
+  /**
+   * For you's Start here (part 10.10): the one piece it offers and its
+   * description, the one field For you draws that a piece does not keep.
+   * Null when no piece is open to everyone.
+   */
+  startHere?: { id: string; description: string | null } | null;
+}
+
+/** A membership, as the welcome and You word it. */
+export interface OrgMembership {
+  tierId: string;
+  tierName: string;
+  status: string;
+  billingInterval: string | null;
+  currentPeriodEnd: string | null;
+  cancelAtPeriodEnd: boolean;
+  priceMonthly: number;
+  priceAnnual: number | null;
+}
+
+/**
+ * Your standing here: what opens the cards (part 10.9), and since part
+ * 10.10 the membership behind `tierId`, for the welcome and You. Absent on a
+ * copy kept by 10.9.
+ */
+export interface OrgStanding extends ForYouAccess {
+  membership?: OrgMembership | null;
+}
+
+/** A piece under way, with its topics (a topic's Carry on filters by them). */
+export type UnderWay = ContinueWatchingItem & { topics: string[] };
+
+/**
+ * Your activity here (part 10.10), this person's: what is under way, the
+ * portals you are in (each with its path, for the first few), where "since"
+ * starts (the visit, recorded once per arrival), and your portals as the
+ * library lists them. Each part fails alone, and each is optional as the
+ * catalogue's are: absent is not read yet, never none.
+ */
+export interface OrgActivity {
+  /** Every piece under way in the library's pool, newest played first. */
+  underWay?: ForYouRead<{ items: UnderWay[]; total: number }>;
+  yours?: ForYouRead<ForYouPortal[]>;
+  since?: ForYouRead<{ from: string; first: boolean }>;
+  courses?: ForYouRead<EnrolledCourseSummary[]>;
 }
 
 /** What the frame brings, and what the browser keeps of it. */
@@ -46,11 +132,17 @@ export interface OrgSets {
   /** When the server read them (ms since 1970): a newer copy is never replaced by an older one. */
   at: number;
   catalogue: OrgCatalogue;
-  standing: ForYouRead<ForYouAccess>;
+  standing: ForYouRead<OrgStanding>;
+  /** Part 10.10's: absent on a copy kept before it, and for the kind views' first page. */
+  activity?: OrgActivity;
 }
 
 /** The sets a refresh can ask for alone. */
-export type OrgSetName = 'catalogue' | 'standing';
+export type OrgSetName = 'catalogue' | 'standing' | 'activity';
+
+/** Some of the sets, as one read or the frame brings them: a set may be brought in part. */
+export type SomeSets = Pick<OrgSets, 'orgId' | 'at'> &
+  Partial<Pick<OrgSets, 'catalogue' | 'standing' | 'activity'>>;
 
 /** What Watch, Listen or Read draws: one kind of the catalogue, worded by your standing. */
 export interface KindViewData {
@@ -69,13 +161,13 @@ const FAILED: ForYouRead<never> = { ok: false };
  * be read, as a failed server read did.
  */
 export function kindViewOf(
-  sets: Pick<OrgSets, 'catalogue' | 'standing'> | null,
+  sets: Partial<Pick<OrgSets, 'catalogue' | 'standing'>> | null,
   kind: KindRoute,
   following?: boolean
 ): KindViewData {
   const type = KIND_ROUTES[kind];
-  const read: PiecesRead = sets?.catalogue.kinds[type] ?? { ok: false };
-  const topics = sets?.catalogue.topics;
+  const read: PiecesRead = sets?.catalogue?.kinds?.[type] ?? { ok: false };
+  const topics = sets?.catalogue?.topics;
   const standing = sets?.standing ?? FAILED;
   return {
     kind,
@@ -133,7 +225,7 @@ export function browsePath(
   catalogue: OrgCatalogue | null | undefined
 ): `/${KindRoute}` {
   const has = (route: KindRoute) => {
-    const read = catalogue?.kinds[KIND_ROUTES[route]];
+    const read = catalogue?.kinds?.[KIND_ROUTES[route]];
     return !read || !read.ok || read.total > 0;
   };
   if (isKindRoute(lastKind) && has(lastKind)) return `/${lastKind}`;
