@@ -22,7 +22,7 @@ vi.mock('./org-copy.svelte', () => ({ orgCopy: copy }));
 
 import { placeSets } from './place-sets';
 import type { OrgSets } from './sets';
-import { portalsPageOf } from './views';
+import { portalsPageOf, youPageOf } from './views';
 
 const ORG = { id: 'org-1', slug: 'bones' };
 const portal = (i: number) => ({ pageId: `p${i}`, courseId: `c${i}` });
@@ -139,5 +139,129 @@ describe('Portals', () => {
     expect(data.portals).toEqual({ ok: false });
     await expect(data.yours).resolves.toEqual({ ok: false });
     await expect(data.access).resolves.toEqual({ ok: false });
+  });
+});
+
+describe('You', () => {
+  const piece = (id: string, over: Record<string, unknown>) => ({
+    id,
+    slug: id,
+    title: id,
+    contentType: 'video' as const,
+    thumbnail: null,
+    durationSeconds: null,
+    publishedAt: null,
+    featured: false,
+    categorySlugs: [],
+    organizationSlug: 'bones',
+    creator: { id: 'c1', name: 'Ada' },
+    ...over,
+  });
+  const youCatalogue = () => ({
+    ...catalogue(0),
+    kinds: {
+      video: {
+        ok: true as const,
+        pieces: [
+          piece('free', { isFree: true }),
+          piece('fol', { isFollowerGated: true }),
+        ],
+        total: 2,
+        capped: false,
+      },
+      audio: {
+        ok: true as const,
+        pieces: [piece('buy', { isPurchasable: true, priceCents: 1200 })],
+        total: 1,
+        capped: false,
+      },
+      written: NONE,
+    },
+    portals: {
+      ok: true as const,
+      value: [{ ...portal(0), courseId: 'course-a', priceCents: 4900 }],
+    },
+    plans: {
+      ok: true as const,
+      value: [{ priceMonthly: 1500, priceAnnual: 14400 }],
+    },
+    appIcon: true,
+  });
+  const member = {
+    ok: true as const,
+    value: {
+      team: false,
+      tierId: 't1',
+      following: true,
+      // The portal bought here counts; a piece bought at another org does not.
+      bought: ['course-a', 'elsewhere'],
+      membership: {
+        tierId: 't1',
+        tierName: 'Soul Path',
+        status: 'active',
+        billingInterval: 'month',
+        currentPeriodEnd: null,
+        cancelAtPeriodEnd: false,
+        priceMonthly: 1500,
+        priceAnnual: 14400,
+      },
+    },
+  };
+  const read = (over: Record<string, unknown> = {}) =>
+    placeSets(ORG, {
+      sets: sets({
+        catalogue: youCatalogue() as never,
+        standing: member as never,
+        ...over,
+      }),
+      setsLater: null,
+    });
+
+  it('a member’s place: following, what is free, what they own here, as the old load read it', () => {
+    env.browser = false;
+    expect(youPageOf(read())).toEqual({
+      ownIcon: true,
+      place: {
+        ok: true,
+        value: {
+          following: true,
+          freeCount: 2,
+          owned: 1,
+          cheapestCents: 1200,
+          member: true,
+          standing: 'renews',
+          endsOn: null,
+          team: false,
+          fromMonthlyCents: 1500,
+        },
+      },
+    });
+  });
+
+  it('fails the place when the standing is not read, never guessing it', () => {
+    env.browser = false;
+    expect(youPageOf(read({ standing: { ok: false } })).place).toEqual({
+      ok: false,
+    });
+  });
+
+  it('fails the place when a kind or the portals were not read', () => {
+    env.browser = false;
+    const failedKind = youCatalogue();
+    (failedKind.kinds as Record<string, unknown>).audio = { ok: false };
+    expect(youPageOf(read({ catalogue: failedKind })).place).toEqual({
+      ok: false,
+    });
+    expect(
+      youPageOf(
+        read({ catalogue: { ...youCatalogue(), portals: { ok: false } } })
+      ).place
+    ).toEqual({ ok: false });
+  });
+
+  it('a follow pressed since words it at once', () => {
+    env.browser = false;
+    const { place } = youPageOf(read(), false);
+    expect(place.ok && place.value.following).toBe(false);
   });
 });

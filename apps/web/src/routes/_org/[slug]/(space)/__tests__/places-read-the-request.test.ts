@@ -52,7 +52,6 @@ vi.mock('$lib/server/kind-view', () => ({
 }));
 vi.mock('$lib/server/topic-page', () => ({ loadTopicPage: fake.place }));
 vi.mock('$lib/server/new-since-page', () => ({ loadNewSincePage: fake.place }));
-vi.mock('$lib/server/you-page', () => ({ loadYouPage: fake.place }));
 vi.mock('$lib/server/membership-page', () => ({
   loadMembershipPage: fake.place,
 }));
@@ -75,7 +74,6 @@ const PLACES: Array<[string, () => Promise<{ load: unknown }>]> = [
   ['For you', () => import('../+page.server')],
   ['a topic', () => import('../topics/[topicSlug]/+page.server')],
   ['Your library', () => import('../library/+page.server')],
-  ['You', () => import('../you/+page.server')],
   ['Your membership', () => import('../membership/+page.server')],
   ['New since', () => import('../new/+page.server')],
 ];

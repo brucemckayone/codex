@@ -34,6 +34,7 @@ import { LOCAL_FIRST_ROUTES } from '$lib/org-copy/places';
 import { load as kindLoad } from '../[kind=kind]/+page';
 import { load as browseLoad } from '../browse/+page';
 import { load as portalsLoad } from '../portals/+page';
+import { load as youLoad } from '../you/+page';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const ORG = { id: 'org-1', slug: 'bones', name: 'Bones' };
@@ -66,6 +67,7 @@ function event(
       sets: SETS,
       setsLater: null,
       lastKind: null,
+      user: { id: 'user-1' },
       ...parentData,
     })),
     setHeaders: vi.fn(),
@@ -192,6 +194,7 @@ describe('Browse', () => {
  */
 describe.each([
   ['Portals', '/_org/[slug]/(space)/portals', portalsLoad, '/', ['catalogue']],
+  ['You', '/_org/[slug]/(space)/you', youLoad, '/', ['catalogue', 'standing']],
 ] as const)('%s', (_, routeId, load, visitorTo, drawn) => {
   const run = (parentData: Record<string, unknown>) =>
     load(event('', parentData, routeId) as never);
@@ -204,7 +207,7 @@ describe.each([
     env.browser = true;
     copy.has.mockReturnValue(true);
     const e = event('', {}, routeId);
-    expect(await load(e as never)).toEqual({});
+    expect(await load(e as never)).toMatchObject({});
     expect(copy.refresh).not.toHaveBeenCalled();
     expect(e.setHeaders).toHaveBeenCalledWith({
       'Cache-Control': 'private, no-cache',

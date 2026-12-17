@@ -197,11 +197,23 @@ describe('a refresh', () => {
 });
 
 describe('someone else signs in', () => {
-  it('forgets the standing, in memory and in storage, and keeps the public catalogue', () => {
-    orgCopy.take(sets(10, ['a']));
+  it('forgets the standing and the activity, in memory and in storage, and keeps the public catalogue', () => {
+    orgCopy.take({
+      ...sets(10, ['a']),
+      activity: {
+        underWay: { ok: true, value: { items: [], total: 0 } },
+        yours: { ok: true, value: [] },
+        since: { ok: true, value: { from: '2026-12-01', first: false } },
+        courses: { ok: true, value: [] },
+      },
+    });
+    expect(orgCopy.has(ORG.id, 'activity')).toBe(true);
     clearUserScopedState();
     expect(localStorage.getItem('codex-org-standing')).toBeNull();
-    expect(orgCopy.sets(ORG.id)?.standing).toEqual({ ok: false });
+    expect(localStorage.getItem('codex-org-activity')).toBeNull();
+    expect(orgCopy.has(ORG.id, 'activity')).toBe(false);
+    // Not held: the next place waits for the frame's, never reading it as a failure.
+    expect(orgCopy.sets(ORG.id)?.standing).toBeUndefined();
     expect(orgCopy.has(ORG.id, 'standing')).toBe(false);
     expect(videoIds()).toEqual(['a']);
   });
