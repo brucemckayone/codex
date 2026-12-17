@@ -31,6 +31,7 @@ import {
 import {
   markDismissed,
   markFinished as markFinishedInLibrary,
+  markLibrarySent,
   markPracticeDone,
 } from './library';
 import { purgeLocalCollection } from './purge-collection';
@@ -225,6 +226,8 @@ export async function syncProgressToServer(): Promise<void> {
       progressCollection.update(progress.contentId, (draft) => {
         draft.syncedAt = new Date().toISOString();
       });
+      // Your library's In progress reads the server's record of it.
+      markLibrarySent();
     } catch (error) {
       if (isForbiddenError(error)) {
         // Access was revoked (cancellation, refund, etc.). Stop retrying

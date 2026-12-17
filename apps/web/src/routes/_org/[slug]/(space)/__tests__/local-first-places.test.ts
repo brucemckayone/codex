@@ -33,6 +33,7 @@ vi.mock('$lib/org-copy/org-copy.svelte', () => ({ orgCopy: copy }));
 import { LOCAL_FIRST_ROUTES } from '$lib/org-copy/places';
 import { load as kindLoad } from '../[kind=kind]/+page';
 import { load as browseLoad } from '../browse/+page';
+import { load as libraryLoad } from '../library/+page';
 import { load as newLoad } from '../new/+page';
 import { load as portalsLoad } from '../portals/+page';
 import { load as topicLoad } from '../topics/[topicSlug]/+page';
@@ -63,6 +64,7 @@ function event(
   return {
     params: { slug: ORG.slug, kind },
     route: { id: routeId },
+    url: new URL('http://bones.lvh.me:3000/library'),
     parent: vi.fn(async () => ({
       org: ORG,
       inside: true,
@@ -194,22 +196,47 @@ describe('Browse', () => {
  * nothing on a move, and asks for a set only when neither the browser nor
  * the frame holds it.
  */
+const OUTSIDE = { inside: false };
 describe.each([
-  ['Portals', '/_org/[slug]/(space)/portals', portalsLoad, '/', ['catalogue']],
-  ['You', '/_org/[slug]/(space)/you', youLoad, '/', ['catalogue', 'standing']],
+  [
+    'Portals',
+    '/_org/[slug]/(space)/portals',
+    portalsLoad,
+    '/',
+    ['catalogue'],
+    OUTSIDE,
+  ],
+  [
+    'You',
+    '/_org/[slug]/(space)/you',
+    youLoad,
+    '/',
+    ['catalogue', 'standing'],
+    OUTSIDE,
+  ],
   [
     'New since',
     '/_org/[slug]/(space)/new',
     newLoad,
     '/',
     ['catalogue', 'standing', 'activity'],
+    OUTSIDE,
   ],
-] as const)('%s', (_, routeId, load, visitorTo, drawn) => {
+  [
+    'Your library',
+    '/_org/[slug]/(space)/library',
+    libraryLoad,
+    '/login?redirect=%2Flibrary',
+    ['catalogue', 'activity'],
+    // The page is yours or nothing: anyone signed in, inside or not.
+    { user: null },
+  ],
+] as const)('%s', (_, routeId, load, visitorTo, drawn, visitor) => {
   const run = (parentData: Record<string, unknown>) =>
     load(event('', parentData, routeId) as never);
 
   it('sends a visitor where it sent them before', async () => {
-    expect(await redirectOf(() => run({ inside: false }))).toBe(visitorTo);
+    expect(await redirectOf(() => run(visitor))).toBe(visitorTo);
   });
 
   it('on a move, draws from the copy and asks nothing; it is never shared-cached', async () => {

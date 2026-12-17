@@ -21,7 +21,11 @@ import {
 } from '$lib/components/layout/SidebarRail/sidebar-lists';
 import type { EnrolledCourseSummary } from '$lib/journeys/types';
 import { logger } from '$lib/observability';
-import { ALL_SETS, setsDrawnAt } from '$lib/org-copy/places';
+import {
+  ALL_SETS,
+  drawnForAnyoneSignedIn,
+  setsDrawnAt,
+} from '$lib/org-copy/places';
 import { lastKindOf, type OrgSetName, type SomeSets } from '$lib/org-copy/sets';
 import type { createServerApi } from '$lib/server/api';
 import { ApiError } from '$lib/server/errors';
@@ -88,6 +92,7 @@ export const load: LayoutServerLoad = async ({
   // every move (Kit re-runs a load that read it).
   const studio = untrack(() => route.id?.includes('/studio') ?? false);
   const drawn = untrack(() => setsDrawnAt(route.id));
+  const forSignedIn = untrack(() => drawnForAnyoneSignedIn(route.id));
 
   /**
    * Why control reached the bottom of this load, if it does.
@@ -137,6 +142,7 @@ export const load: LayoutServerLoad = async ({
       const frame = await loadFrame(api, org, locals.user, cookies, {
         studio,
         drawn,
+        forSignedIn,
         context: setsContext(org, platform, fetch),
       });
 
@@ -228,6 +234,7 @@ export const load: LayoutServerLoad = async ({
       const frame = await loadFrame(api, org, locals.user, cookies, {
         studio,
         drawn,
+        forSignedIn,
         context: setsContext(org, platform, fetch),
       });
 
@@ -339,6 +346,8 @@ async function loadFrame(
   place: {
     studio: boolean;
     drawn: readonly OrgSetName[];
+    /** The place is for anyone signed in: its own sets are read for them too. */
+    forSignedIn: boolean;
     context: SetsContext;
   }
 ): Promise<{
@@ -364,7 +373,7 @@ async function loadFrame(
     readSets && inside && rest.length > 0
       ? readOrgSets(api, org, rest, place.context).catch(() => null)
       : null;
-  const sets = inside && awaited ? await awaited : null;
+  const sets = (inside || place.forSignedIn) && awaited ? await awaited : null;
   // The sidebar's portals are your activity's: read once, by it, whenever
   // it is read (its own read otherwise, as before).
   const courses = (sets?.activity ? Promise.resolve(sets) : later)?.then(

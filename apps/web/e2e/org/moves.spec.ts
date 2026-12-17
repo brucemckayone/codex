@@ -198,6 +198,7 @@ const MOVED: ReadonlySet<string> = new Set<string>([
   'you',
   'new',
   'topic',
+  'library',
 ]);
 
 /** The place a path is, as MOVED names it. */

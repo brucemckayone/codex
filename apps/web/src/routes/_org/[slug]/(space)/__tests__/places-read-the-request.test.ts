@@ -70,7 +70,6 @@ for (const remote of [
 
 const PLACES: Array<[string, () => Promise<{ load: unknown }>]> = [
   ['For you', () => import('../+page.server')],
-  ['Your library', () => import('../library/+page.server')],
   ['Your membership', () => import('../membership/+page.server')],
 ];
 

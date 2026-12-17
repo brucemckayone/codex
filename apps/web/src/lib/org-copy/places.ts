@@ -24,23 +24,33 @@ export const ALL_SETS: readonly OrgSetName[] = [
   'activity',
 ];
 
-const PLACES: Record<string, readonly OrgSetName[]> = {
+interface Place {
+  /** The sets its first page is drawn from. */
+  draws: readonly OrgSetName[];
+  /** For anyone signed in, inside or not (Your library): its sets are read for them too. */
+  signedIn?: boolean;
+}
+
+const PLACES: Record<string, Place> = {
   // Watch, Listen and Read: one kind, worded by your standing (part 10.9).
-  '/_org/[slug]/(space)/[kind=kind]': ['catalogue', 'standing'],
+  '/_org/[slug]/(space)/[kind=kind]': { draws: ['catalogue', 'standing'] },
   // Browse only picks a kind: it is a redirect.
-  '/_org/[slug]/(space)/browse': ['catalogue'],
+  '/_org/[slug]/(space)/browse': { draws: ['catalogue'] },
   // Portals (part 10.10): the org's portals; yours and your standing stream.
-  '/_org/[slug]/(space)/portals': ['catalogue'],
+  '/_org/[slug]/(space)/portals': { draws: ['catalogue'] },
   // You (part 10.10): your standing counted against the catalogue.
-  '/_org/[slug]/(space)/you': ['catalogue', 'standing'],
+  '/_org/[slug]/(space)/you': { draws: ['catalogue', 'standing'] },
   // New since (part 10.10): the catalogue after your visit, worded by your standing.
-  '/_org/[slug]/(space)/new': ['catalogue', 'standing', 'activity'],
+  '/_org/[slug]/(space)/new': { draws: ['catalogue', 'standing', 'activity'] },
   // A topic (part 10.10): its pieces, portals and people; what you have under way in it.
-  '/_org/[slug]/(space)/topics/[topicSlug]': [
-    'catalogue',
-    'standing',
-    'activity',
-  ],
+  '/_org/[slug]/(space)/topics/[topicSlug]': {
+    draws: ['catalogue', 'standing', 'activity'],
+  },
+  // Your library (part 10.10): your portals and the topics' names.
+  '/_org/[slug]/(space)/library': {
+    draws: ['catalogue', 'activity'],
+    signedIn: true,
+  },
 };
 
 /** The local-first places' route ids. */
@@ -50,5 +60,12 @@ export const LOCAL_FIRST_ROUTES: readonly string[] = Object.keys(PLACES);
 export function setsDrawnAt(
   routeId: string | null | undefined
 ): readonly OrgSetName[] {
-  return (routeId && PLACES[routeId]) || [];
+  return (routeId && PLACES[routeId]?.draws) || [];
+}
+
+/** Whether the place at this route is for anyone signed in, not only someone inside. */
+export function drawnForAnyoneSignedIn(
+  routeId: string | null | undefined
+): boolean {
+  return !!routeId && PLACES[routeId]?.signedIn === true;
 }

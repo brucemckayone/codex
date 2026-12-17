@@ -23,6 +23,7 @@ vi.mock('./org-copy.svelte', () => ({ orgCopy: copy }));
 import { placeSets } from './place-sets';
 import type { OrgSets } from './sets';
 import {
+  libraryPageOf,
   newSinceOf,
   newSincePageOf,
   portalsPageOf,
@@ -525,5 +526,55 @@ describe('a topic', () => {
     expect(data?.people).toEqual([]);
     expect(data?.underWay).toEqual({ ok: false });
     expect(data?.yours).toEqual({ ok: false });
+  });
+});
+
+describe('Your library', () => {
+  it('your portals from your activity, and the topics by name in the curator’s order', () => {
+    env.browser = false;
+    const courses = { ok: true as const, value: [{ course: { id: 'c1' } }] };
+    const data = libraryPageOf(
+      placeSets(ORG, {
+        sets: sets({
+          catalogue: {
+            ...catalogue(),
+            topics: {
+              ok: true,
+              value: [
+                {
+                  id: 't1',
+                  slug: 'healing',
+                  name: 'Healing',
+                  contentCount: 3,
+                } as never,
+                { id: 't2', slug: 'grief', name: 'Grief' } as never,
+              ],
+            },
+          },
+          activity: { ...activity, courses: courses as never },
+        }),
+        setsLater: null,
+      })
+    );
+    expect(data.portals).toBe(courses);
+    expect(data.topics).toEqual([
+      { slug: 'healing', name: 'Healing' },
+      { slug: 'grief', name: 'Grief' },
+    ]);
+  });
+
+  it('a portals read that failed says so, never "No portals yet"; no topics leaves the filter unnamed', () => {
+    env.browser = false;
+    const data = libraryPageOf(
+      placeSets(ORG, {
+        sets: sets({
+          catalogue: { ...catalogue(), topics: { ok: false } },
+          activity: { ...activity, courses: { ok: false } },
+        }),
+        setsLater: null,
+      })
+    );
+    expect(data.portals).toEqual({ ok: false });
+    expect(data.topics).toEqual([]);
   });
 });
