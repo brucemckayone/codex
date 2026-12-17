@@ -12,7 +12,7 @@
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { isRedirect } from '@sveltejs/kit';
+import { isHttpError, isRedirect } from '@sveltejs/kit';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const env = vi.hoisted(() => ({ browser: false }));
@@ -35,6 +35,7 @@ import { load as kindLoad } from '../[kind=kind]/+page';
 import { load as browseLoad } from '../browse/+page';
 import { load as newLoad } from '../new/+page';
 import { load as portalsLoad } from '../portals/+page';
+import { load as topicLoad } from '../topics/[topicSlug]/+page';
 import { load as youLoad } from '../you/+page';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -245,5 +246,78 @@ describe.each([
       { id: ORG.id, slug: ORG.slug },
       drawn
     );
+  });
+});
+
+describe('a topic', () => {
+  const TOPICS = {
+    ...SETS,
+    catalogue: {
+      ...SETS.catalogue,
+      topics: {
+        ok: true as const,
+        value: [{ id: 't1', slug: 'healing', name: 'Healing' }],
+      },
+    },
+  };
+  const topicEvent = (
+    slug: string,
+    parentData: Record<string, unknown> = {}
+  ) => ({
+    ...event(
+      '',
+      { sets: TOPICS, ...parentData },
+      '/_org/[slug]/(space)/topics/[topicSlug]'
+    ),
+    params: { slug: ORG.slug, topicSlug: slug },
+  });
+  async function statusOf(run: () => unknown) {
+    try {
+      await run();
+    } catch (err) {
+      if (isHttpError(err)) return err.status;
+      throw err;
+    }
+    return null;
+  }
+
+  it('sends a visitor to Explore with the same topic', async () => {
+    expect(
+      await redirectOf(() =>
+        topicLoad(topicEvent('healing', { inside: false }) as never)
+      )
+    ).toBe('/explore?category=healing');
+  });
+
+  it('is a 404 for an unknown topic, and for a slug no topic can have', async () => {
+    expect(await statusOf(() => topicLoad(topicEvent('grief') as never))).toBe(
+      404
+    );
+    expect(await statusOf(() => topicLoad(topicEvent('a b/c') as never))).toBe(
+      404
+    );
+  });
+
+  it('is a 503, not a 404, when the topics could not be read', async () => {
+    const failed = {
+      ...TOPICS,
+      catalogue: { ...TOPICS.catalogue, topics: { ok: false } },
+    };
+    expect(
+      await statusOf(() =>
+        topicLoad(topicEvent('healing', { sets: failed }) as never)
+      )
+    ).toBe(503);
+  });
+
+  it('draws a known topic from the sets, asking nothing on a move', async () => {
+    env.browser = true;
+    copy.has.mockReturnValue(true);
+    copy.sets.mockReturnValueOnce(TOPICS as never);
+    expect(await topicLoad(topicEvent('healing') as never)).toEqual({
+      slug: 'healing',
+    });
+    expect(copy.refresh).not.toHaveBeenCalled();
+    copy.has.mockReturnValue(false);
   });
 });

@@ -33,7 +33,7 @@ import {
   KIND_ROUTES,
   type KindRoute,
 } from '$lib/kinds/view';
-import type { TopicPortal } from '$lib/topics/page';
+import type { TopicPerson, TopicPortal } from '$lib/topics/page';
 import type { SubscriptionTier } from '$lib/types';
 import type { ContinueWatchingItem } from '$lib/utils/continue-watching';
 
@@ -50,12 +50,7 @@ export type PiecesRead =
 export const PORTALS_PAGE_LIMIT = 48;
 
 /** One of the org's people, as a topic's page draws a maker. */
-export interface OrgPerson {
-  id: string;
-  name: string;
-  username: string | null;
-  avatarUrl: string | null;
-}
+export type OrgPerson = TopicPerson;
 
 /**
  * The catalogue: every kind's pieces and the org's topics (part 10.9), and

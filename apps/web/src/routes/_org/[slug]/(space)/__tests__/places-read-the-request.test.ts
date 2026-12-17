@@ -50,7 +50,6 @@ vi.mock('$lib/server/for-you', () => ({ loadForYou: fake.place }));
 vi.mock('$lib/server/kind-view', () => ({
   readTopics: vi.fn(async () => ({ ok: true, value: [] })),
 }));
-vi.mock('$lib/server/topic-page', () => ({ loadTopicPage: fake.place }));
 vi.mock('$lib/server/membership-page', () => ({
   loadMembershipPage: fake.place,
 }));
@@ -71,7 +70,6 @@ for (const remote of [
 
 const PLACES: Array<[string, () => Promise<{ load: unknown }>]> = [
   ['For you', () => import('../+page.server')],
-  ['a topic', () => import('../topics/[topicSlug]/+page.server')],
   ['Your library', () => import('../library/+page.server')],
   ['Your membership', () => import('../membership/+page.server')],
 ];

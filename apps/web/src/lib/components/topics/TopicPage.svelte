@@ -27,13 +27,13 @@
   import { claimBarTools } from '$lib/components/layout/ActionBar/bar-tools.svelte';
   import LockIcon from '$lib/components/ui/Icon/LockIcon.svelte';
   import type { PieceType } from '$lib/kinds/filters';
-  import type { TopicPageData } from '$lib/server/topic-page';
   import { portalCardWords } from '$lib/for-you/takes';
   import {
     MAKER_CAP,
     type Maker,
     mixOf,
     partsOf,
+    type TopicPageData,
     type TopicPart,
     type TopicPortal,
   } from '$lib/topics/page';

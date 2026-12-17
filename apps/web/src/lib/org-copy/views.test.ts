@@ -22,7 +22,13 @@ vi.mock('./org-copy.svelte', () => ({ orgCopy: copy }));
 
 import { placeSets } from './place-sets';
 import type { OrgSets } from './sets';
-import { newSinceOf, newSincePageOf, portalsPageOf, youPageOf } from './views';
+import {
+  newSinceOf,
+  newSincePageOf,
+  portalsPageOf,
+  topicPageOf,
+  youPageOf,
+} from './views';
 
 const ORG = { id: 'org-1', slug: 'bones' };
 const portal = (i: number) => ({ pageId: `p${i}`, courseId: `c${i}` });
@@ -367,5 +373,157 @@ describe('New since', () => {
     ).toEqual({
       ok: false,
     });
+  });
+});
+
+describe('a topic', () => {
+  const p = (id: string, categorySlugs: string[], publishedAt: string) => ({
+    id,
+    slug: id,
+    title: id,
+    contentType: 'video' as const,
+    thumbnail: null,
+    durationSeconds: null,
+    publishedAt,
+    featured: false,
+    categorySlugs,
+    organizationSlug: 'bones',
+    creator: { id: 'c1', name: 'Ada' },
+  });
+  const item = (id: string, topics: string[]) => ({
+    id,
+    title: id,
+    slug: id,
+    organizationSlug: 'bones',
+    thumbnail: null,
+    contentType: 'audio' as const,
+    duration: 600,
+    progress: {} as never,
+    accessType: 'free' as never,
+    purchaseDisputedAt: null,
+    topics,
+  });
+  const healing = { id: 't1', slug: 'healing', name: 'Healing' };
+  const topicCatalogue = () => ({
+    ...catalogue(0),
+    topics: {
+      ok: true as const,
+      value: [healing, { id: 't2', slug: 'grief', name: 'Grief' }],
+    },
+    kinds: {
+      video: {
+        ok: true as const,
+        pieces: [
+          p('v1', ['healing'], '2026-12-01T00:00:00Z'),
+          p('v2', ['grief'], '2026-12-05T00:00:00Z'),
+        ],
+        total: 2,
+        capped: false,
+      },
+      audio: {
+        ok: true as const,
+        pieces: [p('a1', ['healing', 'grief'], '2026-12-09T00:00:00Z')],
+        total: 1,
+        capped: false,
+      },
+      written: NONE,
+    },
+    portals: {
+      ok: true as const,
+      value: Array.from({ length: 30 }, (_, i) => ({
+        ...portal(i),
+        categorySlugs: ['healing'],
+      })),
+    },
+    people: {
+      ok: true as const,
+      value: [{ id: 'u1', name: 'Ada', username: 'ada', avatarUrl: null }],
+    },
+  });
+  const topicActivity = {
+    ...activity,
+    underWay: {
+      ok: true as const,
+      value: {
+        items: [
+          item('a', ['healing']),
+          item('b', ['grief']),
+          item('c', ['healing']),
+          item('d', ['healing']),
+        ],
+        total: 4,
+      },
+    },
+  };
+  const read = (over: Record<string, unknown> = {}) =>
+    placeSets(ORG, {
+      sets: sets({
+        catalogue: topicCatalogue() as never,
+        standing,
+        activity: topicActivity as never,
+        ...over,
+      }),
+      setsLater: null,
+    });
+
+  it('reads the topic’s pieces filtered to it (every kind, newest first), its portals, the people and what opens the cards', () => {
+    env.browser = false;
+    const data = topicPageOf(read(), 'healing');
+    expect(data?.topic).toEqual(healing);
+    expect(data?.topics).toHaveLength(2);
+    expect(data?.read).toMatchObject({ ok: true, total: 2, capped: false });
+    expect(data?.read.ok && data.read.pieces.map((x) => x.id)).toEqual([
+      'a1',
+      'v1',
+    ]);
+    // The org's first 24 portals, as the page's own read took them.
+    expect(data?.portals).toHaveLength(24);
+    expect(data?.people).toEqual([
+      { id: 'u1', name: 'Ada', username: 'ada', avatarUrl: null },
+    ]);
+    expect(data?.access).toBe(standing);
+  });
+
+  it('what is under way here: two, newest played first, as Carry on reads them; and the portals you are in', () => {
+    env.browser = false;
+    const data = topicPageOf(read(), 'healing');
+    expect(data?.underWay).toEqual({
+      ok: true,
+      value: [
+        expect.objectContaining({ id: 'a' }),
+        expect.objectContaining({ id: 'c' }),
+      ],
+    });
+    expect(
+      data?.underWay.ok && 'topics' in (data.underWay.value[0] ?? {})
+    ).toBe(false);
+    expect(data?.yours).toBe(activity.yours);
+  });
+
+  it('is null for a topic the org does not have', () => {
+    env.browser = false;
+    expect(topicPageOf(read(), 'nope')).toBeNull();
+  });
+
+  it('a failed kind is a failed read of its pieces, not an empty topic; the page still draws', () => {
+    env.browser = false;
+    const failed = topicCatalogue();
+    (failed.kinds as Record<string, unknown>).written = { ok: false };
+    const data = topicPageOf(
+      read({
+        catalogue: { ...failed, portals: { ok: false }, people: { ok: false } },
+        activity: {
+          ...topicActivity,
+          underWay: { ok: false },
+          yours: { ok: false },
+        },
+      }),
+      'healing'
+    );
+    expect(data?.read).toEqual({ ok: false });
+    expect(data?.portals).toEqual([]);
+    expect(data?.people).toEqual([]);
+    expect(data?.underWay).toEqual({ ok: false });
+    expect(data?.yours).toEqual({ ok: false });
   });
 });
