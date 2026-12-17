@@ -204,8 +204,10 @@ html[data-ins-open] { overflow: hidden; }
 .ins-btn[data-v='quiet']:hover { background: color-mix(in oklab, var(--ins-ink) 8%, transparent); }
 .ins-btn[data-size='lg'] { min-block-size: var(--space-12); padding-inline: var(--space-6); font-size: var(--text-lg); }
 
-/* The film or the recording: the piece page's stage (PlayerStage), in the page. */
-.ins-stage { border-radius: var(--radius-lg); overflow: clip; }
+/* The film or the recording: the piece page's stage (PlayerStage), in the page,
+   at its peek (H: --pc-p is 0 in the inside): a recording's cover small, no
+   still wave, the box no taller than it needs. */
+.ins-stage { --pc-p: 0; border-radius: var(--radius-lg); overflow: clip; }
 /* A practice's part on its way (a move), or one that did not come: its box
    kept, the size its stage or reading will be. */
 .ins-wait { aspect-ratio: 16 / 9; border-radius: var(--radius-lg); background: color-mix(in oklab, var(--color-surface-secondary) 60%, transparent); }

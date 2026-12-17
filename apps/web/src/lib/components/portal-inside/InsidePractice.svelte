@@ -143,7 +143,7 @@
             shaderPreset: null,
             poster: x.image,
           }}
-          start={{ length: x.minutes ? `${x.minutes} min` : '', resumeAt }}
+          start={{ length: x.minutes ? `${x.minutes} min` : '', resumeAt, again: false }}
           queue={[]}
           from={title}
           upNext={false}
