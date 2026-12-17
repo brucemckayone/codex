@@ -75,16 +75,65 @@ function fakeApi(totals: Totals | number) {
         },
       ]),
     },
-    account: { getPurchaseHistory: vi.fn(async () => ({ items: [] })) },
+    account: {
+      getPurchaseHistory: vi.fn(async () => ({ items: [] })),
+      recordOrgVisit: vi.fn(async () => ({
+        sinceAt: '2026-12-09T00:00:00.000Z',
+      })),
+    },
     subscription: { getCurrent: vi.fn(async () => null) },
     org: {
       getMyMembership: vi.fn(async () => ({ role: null, status: null })),
       isFollowing: vi.fn(async () => ({ following: true })),
+      getPublicCreators: vi.fn(async () => ({
+        items: [
+          {
+            id: 'u1',
+            name: 'Ada',
+            username: 'ada',
+            avatarUrl: null,
+            bio: 'Not drawn.',
+          },
+        ],
+      })),
       getPublicStats: vi.fn(async () => ({
         content: { total: 3, video: 0, audio: 2, written: 1 },
       })),
     },
-    tiers: { list: vi.fn(async () => []) },
+    tiers: { list: vi.fn(async () => [{ id: 'tier-1', priceMonthly: 900 }]) },
+    access: {
+      listPublishedJourneys: vi.fn(async () => [
+        { pageId: 'p1', courseId: 'c1', categorySlugs: ['ritual'] },
+      ]),
+      getUserLibrary: vi.fn(async () => ({
+        items: [
+          {
+            content: {
+              id: 'v1',
+              title: 'Piece',
+              slug: 'p1',
+              organizationSlug: ORG.slug,
+              thumbnailUrl: null,
+              contentType: 'video',
+              durationSeconds: 600,
+              categorySlugs: ['ritual'],
+            },
+            progress: {
+              positionSeconds: 60,
+              durationSeconds: 600,
+              completed: false,
+              percentComplete: 10,
+              updatedAt: '2026-12-10T00:00:00.000Z',
+            },
+            accessType: 'free',
+          },
+        ],
+        pagination: { total: 1 },
+      })),
+      listEnrolledJourneys: vi.fn(async () => []),
+      listEnrolledCourses: vi.fn(async () => []),
+      courseDashboard: vi.fn(async () => null),
+    },
   };
 }
 
@@ -96,7 +145,7 @@ const kindCalls = (api: ReturnType<typeof fakeApi>, type: string) =>
 describe('the catalogue', () => {
   it('reads each kind in the public list’s pages: one read for a small kind', async () => {
     const api = fakeApi({ video: 12, audio: 3, written: 1 });
-    const catalogue = await readCatalogue(api as never, ORG.id);
+    const catalogue = await readCatalogue(api as never, ORG);
     expect(api.content.getPublicContent).toHaveBeenCalledTimes(3);
     const [params] = kindCalls(api, 'video')[0] ?? [];
     expect(Object.fromEntries(params?.entries() ?? [])).toMatchObject({
@@ -120,7 +169,7 @@ describe('the catalogue', () => {
 
   it('reads 200+ pieces in pages, never one read per topic, and keeps only what a card needs', async () => {
     const api = fakeApi({ video: 210 });
-    const catalogue = await readCatalogue(api as never, ORG.id);
+    const catalogue = await readCatalogue(api as never, ORG);
     expect(kindCalls(api, 'video')).toHaveLength(5);
     expect(api.content.getPublicCategories).toHaveBeenCalledTimes(1);
     const video = catalogue.kinds.video;
@@ -132,7 +181,7 @@ describe('the catalogue', () => {
 
   it('stops each kind at its cap and says so', async () => {
     const api = fakeApi({ audio: KIND_READ_CAP + 40 });
-    const { kinds } = await readCatalogue(api as never, ORG.id);
+    const { kinds } = await readCatalogue(api as never, ORG);
     expect(kinds.audio.ok && kinds.audio.pieces).toHaveLength(KIND_READ_CAP);
     expect(kinds.audio.ok && kinds.audio.capped).toBe(true);
   });
@@ -142,7 +191,7 @@ describe('the catalogue', () => {
     api.content.getPublicContent.mockImplementationOnce(async () => {
       throw new Error('down');
     });
-    const { kinds } = await readCatalogue(api as never, ORG.id);
+    const { kinds } = await readCatalogue(api as never, ORG);
     expect(Object.values(kinds).filter((k) => !k.ok)).toHaveLength(1);
     expect(Object.values(kinds).filter((k) => k.ok)).toHaveLength(2);
   });
@@ -151,23 +200,132 @@ describe('the catalogue', () => {
 describe('the sets', () => {
   it('reads the catalogue and what opens the cards, with the time they were read', async () => {
     const api = fakeApi({ video: 3 });
-    const sets = await readOrgSets(api as never, ORG.id);
+    const sets = await readOrgSets(api as never, ORG);
     expect(sets).toMatchObject({ orgId: ORG.id, at: expect.any(Number) });
     expect(sets.standing).toEqual({
       ok: true,
-      value: { team: false, tierId: null, following: true, bought: [] },
+      value: {
+        team: false,
+        tierId: null,
+        following: true,
+        bought: [],
+        membership: null,
+      },
     });
     expect(sets.catalogue?.kinds.video).toMatchObject({ ok: true, total: 3 });
   });
 
   it('reads only the set asked for', async () => {
     const api = fakeApi({ video: 3 });
-    const standing = await readOrgSets(api as never, ORG.id, ['standing']);
+    const standing = await readOrgSets(api as never, ORG, ['standing']);
     expect(standing.catalogue).toBeUndefined();
     expect(api.content.getPublicContent).not.toHaveBeenCalled();
-    const catalogue = await readOrgSets(api as never, ORG.id, ['catalogue']);
+    const catalogue = await readOrgSets(api as never, ORG, ['catalogue']);
     expect(catalogue.standing).toBeUndefined();
     expect(api.account.getPurchaseHistory).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the parts part 10.10 adds (Codex-4mxee.10.10)', () => {
+  it('the catalogue carries the portals, the people and the plans, each read once', async () => {
+    const api = fakeApi({ video: 1 });
+    const catalogue = await readCatalogue(api as never, ORG, {
+      appIcon: async () => true,
+    });
+    expect(api.access.listPublishedJourneys).toHaveBeenCalledWith(ORG.id, {
+      limit: 48,
+    });
+    expect(catalogue.portals).toMatchObject({
+      ok: true,
+      value: [{ pageId: 'p1', categorySlugs: ['ritual'] }],
+    });
+    expect(api.org.getPublicCreators).toHaveBeenCalledWith(
+      ORG.slug,
+      expect.any(URLSearchParams)
+    );
+    // Only what a maker's face draws.
+    expect(catalogue.people).toEqual({
+      ok: true,
+      value: [{ id: 'u1', name: 'Ada', username: 'ada', avatarUrl: null }],
+    });
+    expect(catalogue.plans).toMatchObject({
+      ok: true,
+      value: [{ id: 'tier-1' }],
+    });
+    expect(catalogue.appIcon).toBe(true);
+  });
+
+  it('a failed portals, people or plans read fails that part alone', async () => {
+    const api = fakeApi({ video: 1 });
+    api.access.listPublishedJourneys.mockRejectedValueOnce(new Error('down'));
+    api.org.getPublicCreators.mockRejectedValueOnce(new Error('down'));
+    const catalogue = await readCatalogue(api as never, ORG);
+    expect(catalogue.portals).toEqual({ ok: false });
+    expect(catalogue.people).toEqual({ ok: false });
+    expect(catalogue.plans?.ok).toBe(true);
+    expect(catalogue.kinds.video.ok).toBe(true);
+    expect(catalogue.appIcon).toBe(false);
+  });
+
+  it('the standing carries the membership behind the plan', async () => {
+    const api = fakeApi({});
+    api.subscription.getCurrent.mockResolvedValueOnce({
+      status: 'active',
+      billingInterval: 'month',
+      currentPeriodEnd: '2026-12-20T00:00:00.000Z',
+      cancelAtPeriodEnd: false,
+      tier: {
+        id: 'tier-1',
+        name: 'Circle',
+        priceMonthly: 900,
+        priceAnnual: 9000,
+      },
+    } as never);
+    const sets = await readOrgSets(api as never, ORG, ['standing']);
+    expect(sets.standing).toMatchObject({
+      ok: true,
+      value: {
+        tierId: 'tier-1',
+        membership: {
+          tierId: 'tier-1',
+          tierName: 'Circle',
+          status: 'active',
+          billingInterval: 'month',
+          currentPeriodEnd: '2026-12-20T00:00:00.000Z',
+          cancelAtPeriodEnd: false,
+          priceMonthly: 900,
+          priceAnnual: 9000,
+        },
+      },
+    });
+  });
+
+  it('the activity: what is under way with its topics, your portals, the visit, your courses', async () => {
+    const api = fakeApi({});
+    const sets = await readOrgSets(api as never, ORG, ['activity'], {
+      now: new Date('2026-12-17T00:00:00.000Z'),
+    });
+    expect(sets.catalogue).toBeUndefined();
+    expect(sets.activity?.underWay).toMatchObject({
+      ok: true,
+      value: { total: 1, items: [{ id: 'v1', topics: ['ritual'] }] },
+    });
+    // The visit is recorded once, by the activity's read.
+    expect(api.account.recordOrgVisit).toHaveBeenCalledTimes(1);
+    expect(sets.activity?.since).toEqual({
+      ok: true,
+      value: { from: '2026-12-09T00:00:00.000Z', first: false },
+    });
+    expect(sets.activity?.yours).toEqual({ ok: true, value: [] });
+    expect(sets.activity?.courses).toEqual({ ok: true, value: [] });
+  });
+
+  it('a failed activity part fails alone', async () => {
+    const api = fakeApi({});
+    api.access.getUserLibrary.mockRejectedValueOnce(new Error('down'));
+    const sets = await readOrgSets(api as never, ORG, ['activity']);
+    expect(sets.activity?.underWay).toEqual({ ok: false });
+    expect(sets.activity?.since.ok).toBe(true);
   });
 });
 

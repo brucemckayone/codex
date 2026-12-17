@@ -14,11 +14,15 @@
  *   of a set the frame did not bring, and a failed set's retry.
  *
  * Each answers one viewer (the hook marks remote answers `no-store`). The
- * standing is read through this request's session, so it is only ever the
- * caller's own; the catalogue is public.
+ * standing and the activity are read through this request's session, so
+ * they are only ever the caller's own (reading the activity records the
+ * visit, as an arrival does); the catalogue is public. The logo the app icon
+ * check reads is the org's own, from its public info.
  */
 import { z } from 'zod';
+import { dev } from '$app/environment';
 import { command, getRequestEvent } from '$app/server';
+import { readOrgAppIcon } from '$lib/server/org-app-icon';
 import { readOrgSets, readOrgVersions } from '$lib/server/org-sets';
 import { requestApi } from '$lib/server/request-reads';
 
@@ -39,16 +43,27 @@ export const readOrgVersionsNow = command(org, async ({ orgId, slug }) => {
 export const readOrgSetsNow = command(
   org.extend({
     parts: z
-      .array(z.enum(['catalogue', 'standing']))
+      .array(z.enum(['catalogue', 'standing', 'activity']))
       .min(1)
-      .max(2),
+      .max(3),
   }),
-  async ({ orgId, parts }) => {
+  async ({ orgId, slug, parts }) => {
     const event = getRequestEvent();
-    // Your standing is only ever asked for someone signed in.
+    const api = requestApi(event);
+    // Your standing and activity are only ever asked for someone signed in.
     const asked = event.locals.user
       ? parts
-      : parts.filter((p) => p !== 'standing');
-    return readOrgSets(requestApi(event), orgId, asked);
+      : parts.filter((p) => p === 'catalogue');
+    return readOrgSets(api, { id: orgId, slug }, asked, {
+      now: new Date(),
+      // The logo is the org's own (its KV-cached public info), never one
+      // the caller names.
+      appIcon: async () =>
+        (await readOrgAppIcon((await api.org.getPublicInfo(slug))?.logoUrl, {
+          platform: event.platform,
+          fetch: event.fetch,
+          local: dev,
+        })) !== null,
+    });
   }
 );

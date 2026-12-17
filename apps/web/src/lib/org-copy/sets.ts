@@ -20,7 +20,12 @@
  * so nothing here reads a request, storage or a store.
  */
 import type { TopicItem } from '$lib/components/topic/topic-card.types';
-import type { ForYouAccess, ForYouRead } from '$lib/for-you/types';
+import type {
+  ForYouAccess,
+  ForYouPortal,
+  ForYouRead,
+} from '$lib/for-you/types';
+import type { EnrolledCourseSummary } from '$lib/journeys/types';
 import type { Piece, PieceType } from '$lib/kinds/filters';
 import {
   isKindRoute,
@@ -28,16 +33,77 @@ import {
   KIND_ROUTES,
   type KindRoute,
 } from '$lib/kinds/view';
+import type { TopicPortal } from '$lib/topics/page';
+import type { SubscriptionTier } from '$lib/types';
+import type { ContinueWatchingItem } from '$lib/utils/continue-watching';
 
 /** One kind's pieces, as read. A failed read is never "nothing here". */
 export type PiecesRead =
   | { ok: true; pieces: Piece[]; total: number; capped: boolean }
   | { ok: false };
 
-/** The catalogue: every kind's pieces, and the org's topics. */
+/** One of the org's people, as a topic's page draws a maker. */
+export interface OrgPerson {
+  id: string;
+  name: string;
+  username: string | null;
+  avatarUrl: string | null;
+}
+
+/**
+ * The catalogue: every kind's pieces and the org's topics (part 10.9), and
+ * since part 10.10 its portals, its people, its plans and whether its logo
+ * serves as its app's icon. The newer parts are optional: a copy kept by
+ * 10.9 has none of them, and a place that draws one then waits for the
+ * frame's, as on a first visit.
+ */
 export interface OrgCatalogue {
   kinds: Record<PieceType, PiecesRead>;
   topics: ForYouRead<TopicItem[]>;
+  /** The org's published portals, the wire's order (each carries its topics). */
+  portals?: ForYouRead<TopicPortal[]>;
+  people?: ForYouRead<OrgPerson[]>;
+  plans?: ForYouRead<SubscriptionTier[]>;
+  /** Its logo serves as its app's icon (You's install row). */
+  appIcon?: boolean;
+}
+
+/** A membership, as the welcome and You word it. */
+export interface OrgMembership {
+  tierId: string;
+  tierName: string;
+  status: string;
+  billingInterval: string | null;
+  currentPeriodEnd: string | null;
+  cancelAtPeriodEnd: boolean;
+  priceMonthly: number;
+  priceAnnual: number | null;
+}
+
+/**
+ * Your standing here: what opens the cards (part 10.9), and since part
+ * 10.10 the membership behind `tierId`, for the welcome and You. Absent on a
+ * copy kept by 10.9.
+ */
+export interface OrgStanding extends ForYouAccess {
+  membership?: OrgMembership | null;
+}
+
+/** A piece under way, with its topics (a topic's Carry on filters by them). */
+export type UnderWay = ContinueWatchingItem & { topics: string[] };
+
+/**
+ * Your activity here (part 10.10), this person's: what is under way, the
+ * portals you are in (each with its path, for the first few), where "since"
+ * starts (the visit, recorded once per arrival), and your portals as the
+ * library lists them. Each part fails alone.
+ */
+export interface OrgActivity {
+  /** Every piece under way in the library's pool, newest played first. */
+  underWay: ForYouRead<{ items: UnderWay[]; total: number }>;
+  yours: ForYouRead<ForYouPortal[]>;
+  since: ForYouRead<{ from: string; first: boolean }>;
+  courses: ForYouRead<EnrolledCourseSummary[]>;
 }
 
 /** What the frame brings, and what the browser keeps of it. */
@@ -46,11 +112,17 @@ export interface OrgSets {
   /** When the server read them (ms since 1970): a newer copy is never replaced by an older one. */
   at: number;
   catalogue: OrgCatalogue;
-  standing: ForYouRead<ForYouAccess>;
+  standing: ForYouRead<OrgStanding>;
+  /** Part 10.10's: absent on a copy kept before it, and for the kind views' first page. */
+  activity?: OrgActivity;
 }
 
 /** The sets a refresh can ask for alone. */
-export type OrgSetName = 'catalogue' | 'standing';
+export type OrgSetName = 'catalogue' | 'standing' | 'activity';
+
+/** Some of the sets, as one read or the frame brings them: each named set is whole. */
+export type SomeSets = Pick<OrgSets, 'orgId' | 'at'> &
+  Partial<Pick<OrgSets, 'catalogue' | 'standing' | 'activity'>>;
 
 /** What Watch, Listen or Read draws: one kind of the catalogue, worded by your standing. */
 export interface KindViewData {
@@ -69,13 +141,13 @@ const FAILED: ForYouRead<never> = { ok: false };
  * be read, as a failed server read did.
  */
 export function kindViewOf(
-  sets: Pick<OrgSets, 'catalogue' | 'standing'> | null,
+  sets: Partial<Pick<OrgSets, 'catalogue' | 'standing'>> | null,
   kind: KindRoute,
   following?: boolean
 ): KindViewData {
   const type = KIND_ROUTES[kind];
-  const read: PiecesRead = sets?.catalogue.kinds[type] ?? { ok: false };
-  const topics = sets?.catalogue.topics;
+  const read: PiecesRead = sets?.catalogue?.kinds[type] ?? { ok: false };
+  const topics = sets?.catalogue?.topics;
   const standing = sets?.standing ?? FAILED;
   return {
     kind,

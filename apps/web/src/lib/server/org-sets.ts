@@ -22,19 +22,58 @@
  */
 import type { KVNamespace } from '@cloudflare/workers-types';
 import { CacheType, VersionedCache } from '@codex/cache';
+import type { ForYouRead } from '$lib/for-you/types';
 import type { PieceType } from '$lib/kinds/filters';
 import { KIND_ROUTES } from '$lib/kinds/view';
 import { logger } from '$lib/observability';
 import type {
+  OrgActivity,
   OrgCatalogue,
+  OrgPerson,
   OrgSetName,
-  OrgSets,
+  OrgStanding,
   PiecesRead,
+  SomeSets,
+  UnderWay,
 } from '$lib/org-copy/sets';
+import type { TopicPortal } from '$lib/topics/page';
+import {
+  isInProgress,
+  selectContinueWatching,
+} from '$lib/utils/continue-watching';
 import type { createServerApi } from './api';
-import { readAccess, readEveryPiece, readTopics } from './kind-view';
+import {
+  accessOf,
+  CONTINUE_POOL,
+  readBought,
+  readViewer,
+  readVisitSince,
+  readYourPortals,
+} from './for-you';
+import { readEveryPiece, readTopics } from './kind-view';
 
 type Api = ReturnType<typeof createServerApi>;
+
+/** The org the sets are read for: its id, and its slug (its people are listed by it). */
+export interface SetsOrg {
+  id: string;
+  slug: string;
+}
+
+/**
+ * What a read of the sets needs beyond the api: the request's time (where
+ * "since" starts on a first visit) and the org's app icon check, which reads
+ * the logo's bytes through the request's own platform.
+ */
+export interface SetsContext {
+  now?: Date;
+  appIcon?: () => Promise<boolean>;
+}
+
+/** The portals read: far past any org's today (the Portals page's). */
+export const SETS_PORTALS_LIMIT = 48;
+/** The people read: the org's creators, its public list's largest page. */
+const PEOPLE_LIMIT = 100;
 
 const TYPES = Object.values(KIND_ROUTES) as PieceType[];
 
@@ -57,39 +96,182 @@ function readKind(
   );
 }
 
-/** The catalogue: the three kinds and the topics, in parallel. */
+/** Settle one part where it is read: `{ ok }`, never a rejection, and a failure is logged. */
+function part<T>(
+  name: string,
+  orgId: string,
+  read: () => Promise<T>
+): Promise<ForYouRead<T>> {
+  return Promise.resolve()
+    .then(read)
+    .then(
+      (value): ForYouRead<T> => ({ ok: true, value }),
+      (error: unknown): ForYouRead<T> => {
+        logger.warn('Org sets: a part was not read', {
+          orgId,
+          part: name,
+          error: error instanceof Error ? error.message : String(error),
+        });
+        return { ok: false };
+      }
+    );
+}
+
+/**
+ * The catalogue, all in parallel: the three kinds, the topics, the portals,
+ * the people, the plans, and whether the logo serves as the app's icon.
+ * Every part is public (the same for everyone) and KV-cached by its worker.
+ */
 export async function readCatalogue(
   api: Api,
-  orgId: string
+  org: SetsOrg,
+  context: SetsContext = {}
 ): Promise<OrgCatalogue> {
-  const [kinds, topics] = await Promise.all([
-    Promise.all(TYPES.map((type) => readKind(api, orgId, type))),
-    readTopics(api, orgId),
+  const [kinds, topics, portals, people, plans, appIcon] = await Promise.all([
+    Promise.all(TYPES.map((type) => readKind(api, org.id, type))),
+    readTopics(api, org.id),
+    part(
+      'portals',
+      org.id,
+      async () =>
+        ((await api.access.listPublishedJourneys(org.id, {
+          limit: SETS_PORTALS_LIMIT,
+        })) ?? []) as TopicPortal[]
+    ),
+    part('people', org.id, async () => {
+      const list = await api.org.getPublicCreators(
+        org.slug,
+        new URLSearchParams({ limit: String(PEOPLE_LIMIT) })
+      );
+      return (list?.items ?? []).map(
+        (person): OrgPerson => ({
+          id: person.id,
+          name: person.name,
+          username: person.username,
+          avatarUrl: person.avatarUrl,
+        })
+      );
+    }),
+    part('plans', org.id, async () => (await api.tiers.list(org.id)) ?? []),
+    (context.appIcon ?? (async () => false))().catch(() => false),
   ]);
   return {
     kinds: Object.fromEntries(
       TYPES.map((type, i) => [type, kinds[i]])
     ) as Record<PieceType, PiecesRead>,
     topics,
+    portals,
+    people,
+    plans,
+    appIcon,
   };
 }
 
-/** The sets asked for (both by default), each read once, with the time they were read. */
-export async function readOrgSets(
+/**
+ * Your standing: what opens the cards and the membership behind it. Both
+ * or nothing, as the cards' access always was: a card must never price
+ * what was bought, nor say Members to a member.
+ */
+export function readStanding(
+  api: Api,
+  orgId: string
+): Promise<ForYouRead<OrgStanding>> {
+  return part('standing', orgId, async () => {
+    const [viewer, bought] = await Promise.all([
+      readViewer(api, orgId, false),
+      readBought(api),
+    ]);
+    const member = viewer.member;
+    return {
+      ...accessOf(viewer, bought),
+      membership: member
+        ? {
+            tierId: member.tier.id,
+            tierName: member.tier.name,
+            status: member.status,
+            billingInterval: member.billingInterval ?? null,
+            currentPeriodEnd: member.currentPeriodEnd ?? null,
+            cancelAtPeriodEnd: !!member.cancelAtPeriodEnd,
+            priceMonthly: member.tier.priceMonthly,
+            priceAnnual: member.tier.priceAnnual ?? null,
+          }
+        : null,
+    };
+  });
+}
+
+/** Every piece under way in this org, newest played first, each with its topics. */
+async function readUnderWay(
+  api: Api,
+  orgId: string
+): Promise<{ items: UnderWay[]; total: number }> {
+  const library = await api.access.getUserLibrary(
+    new URLSearchParams({
+      filter: 'in_progress',
+      limit: String(CONTINUE_POOL),
+      organizationId: orgId,
+    })
+  );
+  const rows = library?.items ?? [];
+  const topics = new Map(
+    rows.map((row) => [row.content.id, row.content.categorySlugs ?? []])
+  );
+  const items = selectContinueWatching(rows, { limit: CONTINUE_POOL }).map(
+    (item): UnderWay => ({ ...item, topics: [...(topics.get(item.id) ?? [])] })
+  );
+  // Past the pool, the worker's count; within it, the rows truly under way.
+  const total = library?.pagination?.total ?? rows.length;
+  return {
+    items,
+    total: total > rows.length ? total : rows.filter(isInProgress).length,
+  };
+}
+
+/**
+ * Your activity here, each part on its own. Reading it RECORDS THE VISIT
+ * (where "since" starts): once per arrival, the frame's home for it since
+ * no place has a server load to record it (perf/design.html, "Things a
+ * place's server load does besides data").
+ */
+export async function readActivity(
   api: Api,
   orgId: string,
-  parts: readonly OrgSetName[] = ['catalogue', 'standing']
-): Promise<Partial<OrgSets> & Pick<OrgSets, 'orgId' | 'at'>> {
+  now: Date = new Date()
+): Promise<OrgActivity> {
+  const [underWay, yours, since, courses] = await Promise.all([
+    part('under-way', orgId, () => readUnderWay(api, orgId)),
+    part('yours', orgId, () => readYourPortals(api, orgId)),
+    part('since', orgId, () => readVisitSince(api, orgId, now)),
+    part(
+      'courses',
+      orgId,
+      async () => (await api.access.listEnrolledCourses(orgId)) ?? []
+    ),
+  ]);
+  return { underWay, yours, since, courses };
+}
+
+/** The sets asked for, each read once, with the time they were read. */
+export async function readOrgSets(
+  api: Api,
+  org: SetsOrg,
+  parts: readonly OrgSetName[] = ['catalogue', 'standing'],
+  context: SetsContext = {}
+): Promise<SomeSets> {
   const at = Date.now();
-  const [catalogue, standing] = await Promise.all([
-    parts.includes('catalogue') ? readCatalogue(api, orgId) : undefined,
-    parts.includes('standing') ? readAccess(api, orgId) : undefined,
+  const [catalogue, standing, activity] = await Promise.all([
+    parts.includes('catalogue') ? readCatalogue(api, org, context) : undefined,
+    parts.includes('standing') ? readStanding(api, org.id) : undefined,
+    parts.includes('activity')
+      ? readActivity(api, org.id, context.now)
+      : undefined,
   ]);
   return {
-    orgId,
+    orgId: org.id,
     at,
     ...(catalogue ? { catalogue } : {}),
     ...(standing ? { standing } : {}),
+    ...(activity ? { activity } : {}),
   };
 }
 

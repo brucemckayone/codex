@@ -57,7 +57,7 @@
   import { getFollowingStatus } from '$lib/remote/org.remote';
   import { readOrgVersionsNow } from '$lib/remote/org-sets.remote';
   import { orgCopy } from '$lib/org-copy/org-copy.svelte';
-  import type { OrgSetName, OrgSets } from '$lib/org-copy/sets';
+  import type { OrgSetName, SomeSets } from '$lib/org-copy/sets';
   import { showsOrgFooter } from '$lib/components/layout/org-footer';
   import * as m from '$paraglide/messages';
   import { followLayoutBackground } from '$lib/utils/root-background';
@@ -130,9 +130,9 @@
   // layout's own start, before the page under it first renders (so it draws
   // what the server drew), and again whenever the frame's load runs again.
   // The standing's follow answers the follow store too: no read of its own.
-  function takeSets(sets: OrgSets) {
+  function takeSets(sets: SomeSets) {
     orgCopy.take(sets);
-    if (sets.standing.ok) followingStore.hydrate(sets.orgId, sets.standing.value.following);
+    if (sets.standing?.ok) followingStore.hydrate(sets.orgId, sets.standing.value.following);
   }
   untrack(() => {
     if (browser && data.sets) takeSets(data.sets);
@@ -521,6 +521,8 @@
     if (!fresh && orgCopy.has(data.org.id, 'catalogue')) {
       if (stale.has('content') || stale.has('topics')) parts.push('catalogue');
       if (stale.has('library') || stale.has('subscription')) parts.push('standing');
+      // What you have under way and your portals move with your library.
+      if (stale.has('library')) parts.push('activity');
     }
     if (parts.length === 0) {
       updateStoredVersions(versions);

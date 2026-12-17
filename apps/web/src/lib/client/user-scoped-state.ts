@@ -178,6 +178,12 @@ export const USER_SCOPED_LOCAL_KEYS = [
    * catalogue beside it (`codex-org-catalogue`) is public and stays.
    */
   'codex-org-standing',
+  /**
+   * Your activity at each org (Codex-4mxee.10.10): what you have under way,
+   * the portals you are in and where "since" starts, kept for the places
+   * drawn from the browser's copy.
+   */
+  'codex-org-activity',
 ] as const;
 
 /**

@@ -584,7 +584,7 @@ describe('org layout load — the sets wait only on a place drawn from them', ()
     return Promise.race([runLoad(input), timeout]);
   }
 
-  it('a local-first place waits for them: its first page is drawn from them', async () => {
+  it('a local-first place waits for the sets it draws, and the rest stream', async () => {
     getPublicInfoMock.mockResolvedValue(publicOrg());
     isFollowingMock.mockResolvedValue({ following: true });
 
@@ -592,8 +592,14 @@ describe('org layout load — the sets wait only on a place drawn from them', ()
       baseInput({ userId: 'user-9', routeId: KIND })
     );
 
+    // Watch draws the catalogue and the standing; the activity streams.
     expect(result.sets).toMatchObject({ orgId: ORG_ID });
-    expect(result.setsLater).toBeNull();
+    expect(result.sets?.catalogue).toBeDefined();
+    expect(result.sets?.standing).toBeDefined();
+    expect(result.sets?.activity).toBeUndefined();
+    const later = await result.setsLater;
+    expect(later?.activity).toBeDefined();
+    expect(later?.catalogue).toBeUndefined();
   });
 
   it('every other place streams them: its first answer waits on none of their reads', async () => {
@@ -615,12 +621,16 @@ describe('org layout load — the sets wait only on a place drawn from them', ()
     if (result === 'waited') return;
     expect(result.sets).toBeNull();
     expect(result.setsLater).toBeInstanceOf(Promise);
-    // Streamed, the browser still keeps them for the next move.
+    // Streamed, the browser still keeps all three for the next move.
     release({
       items: [],
       pagination: { page: 1, limit: 50, total: 0, totalPages: 0 },
     });
-    await expect(result.setsLater).resolves.toMatchObject({ orgId: ORG_ID });
+    const later = await result.setsLater;
+    expect(later).toMatchObject({ orgId: ORG_ID });
+    expect(Object.keys(later ?? {})).toEqual(
+      expect.arrayContaining(['catalogue', 'standing', 'activity'])
+    );
   });
 
   it('nothing is read for a signed-in visitor who is not inside', async () => {

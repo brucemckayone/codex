@@ -12,8 +12,9 @@
  *
  * OUTLASTS THE TAB (owner, 2026-12-16): kept in localStorage, the catalogue
  * under `codex-org-catalogue` (public, so it may stay when someone signs
- * out) and the standing under `codex-org-standing` (this person's, so it is
- * in the user-scoped inventory and is cleared when someone else signs in:
+ * out), the standing under `codex-org-standing` and the activity under
+ * `codex-org-activity` (this person's, so both are in the user-scoped
+ * inventory and are cleared when someone else signs in:
  * `$lib/client/user-scoped-state`). A browser that refuses storage (a private
  * window) keeps the copy in memory for the visit only.
  *
@@ -25,13 +26,22 @@
  */
 import { browser } from '$app/environment';
 import { registerUserScopedReset } from '$lib/client/user-scoped-state';
-import type { ForYouAccess, ForYouRead } from '$lib/for-you/types';
+import type { ForYouRead } from '$lib/for-you/types';
 import type { PieceType } from '$lib/kinds/filters';
 import { readOrgSetsNow } from '$lib/remote/org-sets.remote';
-import type { OrgCatalogue, OrgSetName, OrgSets } from './sets';
+import type {
+  OrgActivity,
+  OrgCatalogue,
+  OrgSetName,
+  OrgSets,
+  OrgStanding,
+  SomeSets,
+} from './sets';
 
 const CATALOGUE_KEY = 'codex-org-catalogue';
 const STANDING_KEY = 'codex-org-standing';
+/** Your activity here (part 10.10): this person's, user-scoped like the standing. */
+const ACTIVITY_KEY = 'codex-org-activity';
 
 interface Held<T> {
   at: number;
@@ -68,7 +78,8 @@ function write(key: string, shelf: Shelf<unknown>) {
   and every read is a plain one.
 */
 let catalogues = $state.raw<Shelf<OrgCatalogue>>(read(CATALOGUE_KEY));
-let standings = $state.raw<Shelf<ForYouRead<ForYouAccess>>>(read(STANDING_KEY));
+let standings = $state.raw<Shelf<ForYouRead<OrgStanding>>>(read(STANDING_KEY));
+let activities = $state.raw<Shelf<OrgActivity>>(read(ACTIVITY_KEY));
 /** The orgs whose last refresh failed, by set: the retry's cue. */
 let failures = $state.raw<Record<string, true>>({});
 const pending = new Map<string, Promise<boolean>>();
@@ -81,10 +92,18 @@ function markFailed(key: string, failed: boolean) {
   failures = next;
 }
 
-// Someone else signed in: their standing must never be drawn from this one's.
+// Someone else signed in: their standing and activity must never be drawn
+// from this one's.
 registerUserScopedReset(() => {
   standings = {};
+  activities = {};
 });
+
+/** A part that failed keeps the good one the copy already had. */
+const keepGood = <T>(
+  next: ForYouRead<T> | undefined,
+  prev: ForYouRead<T> | undefined
+): ForYouRead<T> | undefined => (next?.ok || !prev?.ok ? (next ?? prev) : prev);
 
 /** A failed kind or topics read keeps the part the copy already had. */
 function mergeCatalogue(
@@ -99,6 +118,24 @@ function mergeCatalogue(
   return {
     kinds,
     topics: next.topics.ok || !prev.topics.ok ? next.topics : prev.topics,
+    portals: keepGood(next.portals, prev.portals),
+    people: keepGood(next.people, prev.people),
+    plans: keepGood(next.plans, prev.plans),
+    appIcon: next.appIcon ?? prev.appIcon,
+  };
+}
+
+/** Each part of the activity on its own: a failed one keeps the good one held. */
+function mergeActivity(
+  prev: OrgActivity | undefined,
+  next: OrgActivity
+): OrgActivity {
+  if (!prev) return next;
+  return {
+    underWay: keepGood(next.underWay, prev.underWay) ?? next.underWay,
+    yours: keepGood(next.yours, prev.yours) ?? next.yours,
+    since: keepGood(next.since, prev.since) ?? next.since,
+    courses: keepGood(next.courses, prev.courses) ?? next.courses,
   };
 }
 
@@ -115,7 +152,7 @@ function takeCatalogue(orgId: string, at: number, next: OrgCatalogue) {
 function takeStanding(
   orgId: string,
   at: number,
-  next: ForYouRead<ForYouAccess>
+  next: ForYouRead<OrgStanding>
 ) {
   const held = standings[orgId];
   if (held && held.at > at) return;
@@ -125,7 +162,35 @@ function takeStanding(
   write(STANDING_KEY, standings);
 }
 
+function takeActivity(orgId: string, at: number, next: OrgActivity) {
+  const held = activities[orgId];
+  if (held && held.at > at) return;
+  activities = {
+    ...activities,
+    [orgId]: { at, value: mergeActivity(held?.value, next) },
+  };
+  write(ACTIVITY_KEY, activities);
+}
+
+/** Whether a read of this set came back whole enough to stop offering a retry. */
+function readable(part: OrgSetName, sets: SomeSets): boolean {
+  if (part === 'catalogue') {
+    return (
+      !!sets.catalogue && Object.values(sets.catalogue.kinds).every((k) => k.ok)
+    );
+  }
+  if (part === 'standing') return !!sets.standing?.ok;
+  return (
+    !!sets.activity && Object.values(sets.activity).every((read) => read.ok)
+  );
+}
+
 const failureKey = (orgId: string, part: OrgSetName) => `${orgId}:${part}`;
+const SHELVES = {
+  catalogue: () => catalogues,
+  standing: () => standings,
+  activity: () => activities,
+} as const;
 
 export const orgCopy = {
   /**
@@ -133,15 +198,21 @@ export const orgCopy = {
    * Reactive: a place reading it inside `$derived` redraws in place when a
    * refresh lands.
    */
-  sets(orgId: string): Pick<OrgSets, 'catalogue' | 'standing'> | null {
+  sets(
+    orgId: string
+  ): Pick<OrgSets, 'catalogue' | 'standing' | 'activity'> | null {
     const catalogue = catalogues[orgId]?.value;
     if (!catalogue) return null;
-    return { catalogue, standing: standings[orgId]?.value ?? { ok: false } };
+    return {
+      catalogue,
+      standing: standings[orgId]?.value ?? { ok: false },
+      activity: activities[orgId]?.value,
+    };
   },
 
   /** Whether the browser holds this set for the org. */
   has(orgId: string, part: OrgSetName): boolean {
-    return (part === 'catalogue' ? catalogues : standings)[orgId] !== undefined;
+    return SHELVES[part]()[orgId] !== undefined;
   },
 
   /** Whether the last refresh of this set failed (the retry's cue). */
@@ -150,10 +221,11 @@ export const orgCopy = {
   },
 
   /** Take sets the server read (the frame's, or a refresh's), unless the copy is newer. */
-  take(sets: Partial<OrgSets> & Pick<OrgSets, 'orgId' | 'at'>): void {
+  take(sets: SomeSets): void {
     if (!browser) return;
     if (sets.catalogue) takeCatalogue(sets.orgId, sets.at, sets.catalogue);
     if (sets.standing) takeStanding(sets.orgId, sets.at, sets.standing);
+    if (sets.activity) takeActivity(sets.orgId, sets.at, sets.activity);
   },
 
   /**
@@ -178,14 +250,9 @@ export const orgCopy = {
         orgCopy.take(sets);
         let ok = true;
         for (const part of parts) {
-          const read = part === 'catalogue' ? sets.catalogue : sets.standing;
-          const readable =
-            part === 'catalogue'
-              ? !!read &&
-                Object.values((read as OrgCatalogue).kinds).every((k) => k.ok)
-              : !!read && (read as ForYouRead<ForYouAccess>).ok;
-          markFailed(failureKey(org.id, part), !readable);
-          if (!readable) ok = false;
+          const whole = readable(part, sets);
+          markFailed(failureKey(org.id, part), !whole);
+          if (!whole) ok = false;
         }
         return ok;
       })
@@ -204,10 +271,12 @@ export const orgCopy = {
 export function _resetOrgCopyForTest(): void {
   catalogues = {};
   standings = {};
+  activities = {};
   failures = {};
   pending.clear();
   if (browser) {
     localStorage.removeItem(CATALOGUE_KEY);
     localStorage.removeItem(STANDING_KEY);
+    localStorage.removeItem(ACTIVITY_KEY);
   }
 }

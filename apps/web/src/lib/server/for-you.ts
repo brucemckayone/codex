@@ -82,7 +82,7 @@ const NEW_SINCE_LIMIT = 12;
  * acquired, not last played, so a smaller pool could miss a piece played
  * recently but acquired long ago (as `getContinueWatching`).
  */
-const CONTINUE_POOL = 100;
+export const CONTINUE_POOL = 100;
 /** Continue's slider: the most recently played, the rest in Your library. */
 export const FOR_YOU_CONTINUE_LIMIT = 20;
 /**
@@ -143,7 +143,7 @@ export async function readViewer(api: Api, orgId: string, withTiers = true) {
     TEAM_ROLES.has(membership.role);
   return { member, team, following, tiers };
 }
-type Viewer = Awaited<ReturnType<typeof readViewer>>;
+export type Viewer = Awaited<ReturnType<typeof readViewer>>;
 
 /** Where this person stands with the org: the welcome's lines. */
 function standingOf({
@@ -204,7 +204,7 @@ export async function readBought(api: Api): Promise<string[]> {
 }
 
 /** What opens the cards for this person (5.4): a label, never a gate. */
-function accessOf(viewer: Viewer, bought: string[]): ForYouAccess {
+export function accessOf(viewer: Viewer, bought: string[]): ForYouAccess {
   return {
     team: viewer.team,
     tierId: viewer.member?.tier.id ?? null,
