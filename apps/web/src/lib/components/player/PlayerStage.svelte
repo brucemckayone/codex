@@ -202,7 +202,7 @@
 </script>
 
 <!-- H's start (`start`): the picture, a glass Play, its line, Start again. -->
-{#snippet startLayer(s: { length: string; resumeAt: number | null })}
+{#snippet startLayer(s: { length: string; resumeAt: number | null; again?: boolean })}
   <div class="player-stage__start" data-kind={piece.kind}>
     {#if stream.poster}
       {#if piece.kind === 'audio'}
