@@ -23,6 +23,8 @@ const fake = vi.hoisted(() => ({
   isFollowing: vi.fn(),
   getMyMembership: vi.fn(),
   getUserLibrary: vi.fn(),
+  getPurchaseHistory: vi.fn(),
+  listMyCourseSubscriptions: vi.fn(),
   listEnrolledCourses: vi.fn(),
   place: vi.fn(),
 }));
@@ -35,6 +37,9 @@ vi.mock('$lib/server/api', () => ({
       isFollowing: fake.isFollowing,
       getMyMembership: fake.getMyMembership,
     },
+    // The gate's bought and portal-plan signals (Codex-4mxee.14).
+    account: { getPurchaseHistory: fake.getPurchaseHistory },
+    subscription: { listMyCourseSubscriptions: fake.listMyCourseSubscriptions },
     access: {
       getUserLibrary: fake.getUserLibrary,
       listEnrolledCourses: fake.listEnrolledCourses,
@@ -110,6 +115,14 @@ beforeEach(() => {
   fake.isFollowing.mockResolvedValue({ following: true });
   fake.getMyMembership.mockResolvedValue({ role: null, status: null });
   fake.getUserLibrary.mockResolvedValue({
+    items: [],
+    pagination: { total: 0 },
+  });
+  fake.getPurchaseHistory.mockResolvedValue({
+    items: [],
+    pagination: { total: 0 },
+  });
+  fake.listMyCourseSubscriptions.mockResolvedValue({
     items: [],
     pagination: { total: 0 },
   });

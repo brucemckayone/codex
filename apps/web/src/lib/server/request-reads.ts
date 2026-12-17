@@ -89,6 +89,15 @@ export function memoiseViewerReads(api: Api, locals: App.Locals): Api {
       getCurrent: once('subscription.getCurrent', (orgId) =>
         api.subscription.getCurrent(String(orgId))
       ),
+      // The inside gate's portal-plan signal (Codex-4mxee.14), the frame's
+      // and the place's.
+      listMyCourseSubscriptions: once(
+        'subscription.listMyCourseSubscriptions',
+        (params) =>
+          api.subscription.listMyCourseSubscriptions(
+            params as URLSearchParams | undefined
+          )
+      ),
     },
     tiers: {
       ...api.tiers,
