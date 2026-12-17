@@ -25,13 +25,16 @@
     <picture>
       <source
         media="(orientation: portrait)"
-        srcset={poster.tall}
+        srcset="{poster.tall} {POSTER_BOX.tall[0]}w"
+        sizes="100vw"
         width={POSTER_BOX.tall[0]}
         height={POSTER_BOX.tall[1]}
       />
       <img
         class="fr-poster__img"
         src={poster.wide}
+        srcset="{poster.wide} {POSTER_BOX.wide[0]}w"
+        sizes="100vw"
         alt=""
         width={POSTER_BOX.wide[0]}
         height={POSTER_BOX.wide[1]}

@@ -28,6 +28,8 @@
   }
 
   const { name, logo, dark, ask, me, initial, busy, onfollow }: Props = $props();
+  /** A logo is stored as uploaded: one file, no sizes to choose from. */
+  const logoUrl = $derived(logo?.src ?? null);
   const login = `/login?redirect=${encodeURIComponent('/')}`;
 </script>
 
@@ -35,7 +37,7 @@
   <div class="fr-bar__in fr-wrap">
     <a class="fr-brand" href="/">
       {#if logo}
-        <img class="fr-brand__logo" src={logo.src} alt="" width={logo.w} height={logo.h} fetchpriority="high" decoding="async" />
+        <img class="fr-brand__logo" src={logoUrl} alt="" width={logo.w} height={logo.h} fetchpriority="high" decoding="async" />
       {/if}
       <span class="fr-brand__name" data-long={name.length > 18 ? '' : undefined}>{name}</span>
     </a>
