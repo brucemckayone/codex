@@ -4,11 +4,8 @@
  * else the parts the frame brought for this first page, else the parts the
  * frame is still streaming.
  *
- * - A place's load calls `ensureDrawn` before it draws: in the browser, the
- *   parts its first page is drawn from (`partsDrawnAt`) are then in the
- *   copy. On a move they already are, so it asks nothing. Only when the copy
- *   has none (the visit began on the studio, which brings no sets) is the
- *   set asked for, once, as Watch's load does.
+ * - A place's load calls `ensureDrawn` (`./ensure-drawn`) before it draws:
+ *   the parts its first page is drawn from are then in the copy.
  * - A place's page reads `placeSets`: `now` for a set its first page is
  *   drawn from (each part the copy's, else the frame's: the frame brings the
  *   parts a place draws, so a set may be held in part), `later` for one it
@@ -19,14 +16,8 @@
  */
 import { browser } from '$app/environment';
 import { orgCopy } from './org-copy.svelte';
-import { partsDrawnAt } from './places';
-import {
-  isWholeSet,
-  type OrgSetName,
-  type OrgSets,
-  type SomeSets,
-  setsOfParts,
-} from './sets';
+import { isWholeSet } from './parts';
+import type { OrgSetName, OrgSets, SomeSets } from './sets';
 
 type Sets = Partial<Pick<OrgSets, 'catalogue' | 'standing' | 'activity'>>;
 
@@ -34,31 +25,6 @@ type Sets = Partial<Pick<OrgSets, 'catalogue' | 'standing' | 'activity'>>;
 export interface FrameSets {
   sets: SomeSets | null;
   setsLater: Promise<SomeSets | null> | null;
-}
-
-/**
- * Before a place draws in the browser: the parts its first page draws are
- * in the copy. The frame's are taken first, so this asks for a set only when
- * neither the copy nor the frame holds a part it draws.
- */
-export async function ensureDrawn(
-  org: { id: string; slug: string },
-  routeId: string | null,
-  frame: FrameSets
-): Promise<void> {
-  if (!browser) return;
-  if (frame.sets) orgCopy.take(frame.sets);
-  const drawn = partsDrawnAt(routeId);
-  const missing = () => drawn.filter((part) => !orgCopy.holds(org.id, part));
-  if (missing().length === 0) return;
-  // A first page that streamed them (it was not this place): wait for that
-  // answer, already on its way, rather than asking again.
-  const streamed = frame.setsLater ? await frame.setsLater : null;
-  if (streamed) orgCopy.take(streamed);
-  const still = missing();
-  if (still.length > 0) {
-    await orgCopy.refresh({ id: org.id, slug: org.slug }, setsOfParts(still));
-  }
 }
 
 export interface PlaceSets {

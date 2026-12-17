@@ -12,7 +12,7 @@
  */
 import { CACHE_PRESETS } from '@codex/constants';
 import { redirect } from '@sveltejs/kit';
-import { ensureDrawn } from '$lib/org-copy/place-sets';
+import { ensureDrawn } from '$lib/org-copy/ensure-drawn';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ parent, route, url, setHeaders }) => {

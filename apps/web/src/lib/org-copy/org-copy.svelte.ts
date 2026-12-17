@@ -27,17 +27,15 @@
 import { browser } from '$app/environment';
 import { registerUserScopedReset } from '$lib/client/user-scoped-state';
 import type { ForYouRead } from '$lib/for-you/types';
-import type { PieceType } from '$lib/kinds/filters';
 import { readOrgSetsNow } from '$lib/remote/org-sets.remote';
-import {
-  type OrgActivity,
-  type OrgCatalogue,
-  type OrgSetName,
-  type OrgSets,
-  type OrgStanding,
-  type SetPart,
-  type SomeSets,
-  setOfPart,
+import type { SetPart } from './parts';
+import type {
+  OrgActivity,
+  OrgCatalogue,
+  OrgSetName,
+  OrgSets,
+  OrgStanding,
+  SomeSets,
 } from './sets';
 
 const CATALOGUE_KEY = 'codex-org-catalogue';
@@ -127,100 +125,57 @@ registerUserScopedReset(() => {
   activities = {};
 });
 
-/** A part that failed keeps the good one the copy already had. */
-const keepGood = <T>(
-  next: ForYouRead<T> | undefined,
-  prev: ForYouRead<T> | undefined
-): ForYouRead<T> | undefined => (next?.ok || !prev?.ok ? (next ?? prev) : prev);
+type Parts = Record<string, unknown>;
+const isRead = (value: unknown): value is ForYouRead<unknown> =>
+  typeof value === 'object' && value !== null && 'ok' in value;
 
 /**
- * One part, from a newer or an older read. A part the copy lacks is taken
- * from either (the frame streams what a place does not draw, and the stream
- * may have been read a moment before the parts it awaited). A part it holds
- * gives way only to a newer read, and never to a failed one.
+ * One set's parts (the catalogue's or your activity's), merged with a newer
+ * or an older read. A part the copy lacks is taken from either (the frame
+ * streams what a place does not draw, and the stream may have been read a
+ * moment before the parts it followed). A part it holds gives way only to a
+ * newer read, and never to a failed one: a failed kind keeps the good one
+ * held, and with any kind not read Start here's held pick stands (it is
+ * picked from every kind, and rides with them).
  */
-function partOf<T>(
-  next: ForYouRead<T> | undefined,
-  prev: ForYouRead<T> | undefined,
-  newer: boolean
-): ForYouRead<T> | undefined {
-  if (next === undefined) return prev;
-  if (prev === undefined) return next;
-  return newer ? keepGood(next, prev) : prev;
-}
-
-/** The parts that are held, and no key for one that is not. */
-function held<T extends object>(value: T): T {
-  return Object.fromEntries(
-    Object.entries(value).filter(([, part]) => part !== undefined)
-  ) as T;
-}
-
-/** A failed kind or topics read keeps the part the copy already had. */
-function mergeCatalogue(
-  prev: OrgCatalogue | undefined,
-  next: OrgCatalogue,
-  newer: boolean
-): OrgCatalogue {
-  if (!prev) return held(next);
-  // The kinds and Start here's pick, picked from them, are one part.
-  let kinds = prev.kinds;
-  let startHere = prev.startHere;
-  if (next.kinds && (!prev.kinds || newer)) {
-    const merged = { ...next.kinds };
-    for (const type of Object.keys(merged) as PieceType[]) {
-      if (!merged[type].ok && prev.kinds?.[type]?.ok) {
-        merged[type] = prev.kinds[type];
-      }
-    }
-    kinds = merged;
-    // With one kind not read, the held pick stands.
-    startHere =
-      Object.values(next.kinds).every((read) => read.ok) ||
-      prev.startHere === undefined
-        ? next.startHere
-        : prev.startHere;
+function merge(prev: Parts | undefined, next: Parts, newer: boolean): Parts {
+  const out: Parts = { ...prev };
+  const kinds = Object.values((next.kinds ?? {}) as Parts);
+  for (const [part, value] of Object.entries(next)) {
+    const held = prev?.[part];
+    if (value === undefined || (held !== undefined && !newer)) continue;
+    out[part] =
+      held === undefined
+        ? value
+        : part === 'kinds'
+          ? merge(held as Parts, value as Parts, true)
+          : part === 'startHere'
+            ? kinds.every((read) => isRead(read) && read.ok)
+              ? value
+              : held
+            : isRead(value) && !value.ok && isRead(held) && held.ok
+              ? held
+              : value;
   }
-  return held({
-    kinds,
-    startHere,
-    topics: partOf(next.topics, prev.topics, newer),
-    portals: partOf(next.portals, prev.portals, newer),
-    people: partOf(next.people, prev.people, newer),
-    plans: partOf(next.plans, prev.plans, newer),
-    appIcon:
-      next.appIcon === undefined || (prev.appIcon !== undefined && !newer)
-        ? prev.appIcon
-        : next.appIcon,
-  });
+  return out;
 }
 
-/** Each part of the activity on its own: a failed one keeps the good one held. */
-function mergeActivity(
-  prev: OrgActivity | undefined,
-  next: OrgActivity,
-  newer: boolean
-): OrgActivity {
-  if (!prev) return held(next);
-  return held({
-    underWay: partOf(next.underWay, prev.underWay, newer),
-    yours: partOf(next.yours, prev.yours, newer),
-    since: partOf(next.since, prev.since, newer),
-    courses: partOf(next.courses, prev.courses, newer),
-  });
-}
-
-function takeCatalogue(orgId: string, at: number, next: OrgCatalogue) {
-  const kept = catalogues[orgId];
+/** Take a read of a set held in parts, keeping the newer time. */
+function takeParts<T>(
+  shelf: Shelf<T>,
+  orgId: string,
+  at: number,
+  next: T
+): Shelf<T> {
+  const kept = shelf[orgId];
   const newer = !kept || kept.at <= at;
-  catalogues = {
-    ...catalogues,
+  return {
+    ...shelf,
     [orgId]: {
       at: newer ? at : kept.at,
-      value: mergeCatalogue(kept?.value, next, newer),
+      value: merge(kept?.value as Parts, next as Parts, newer) as T,
     },
   };
-  write(CATALOGUE_KEY, catalogues);
 }
 
 function takeStanding(
@@ -234,19 +189,6 @@ function takeStanding(
   if (!next.ok && held?.value.ok) return;
   standings = { ...standings, [orgId]: { at, value: next } };
   write(STANDING_KEY, standings);
-}
-
-function takeActivity(orgId: string, at: number, next: OrgActivity) {
-  const kept = activities[orgId];
-  const newer = !kept || kept.at <= at;
-  activities = {
-    ...activities,
-    [orgId]: {
-      at: newer ? at : kept.at,
-      value: mergeActivity(kept?.value, next, newer),
-    },
-  };
-  write(ACTIVITY_KEY, activities);
 }
 
 /** Whether a read of this set came back whole enough to stop offering a retry. */
@@ -297,12 +239,10 @@ export const orgCopy = {
   /** Whether the browser holds this part of a set for the org: a place drawn from it waits for none. */
   holds(orgId: string, part: SetPart): boolean {
     if (part === 'standing') return standings[orgId] !== undefined;
-    const value = (
-      setOfPart(part) === 'catalogue'
-        ? catalogues[orgId]?.value
-        : activities[orgId]?.value
-    ) as Record<string, unknown> | undefined;
-    return value?.[part] !== undefined;
+    // No two sets share a part's name: it is in the catalogue or the activity.
+    const shelf = (set: OrgCatalogue | OrgActivity | undefined) =>
+      (set as Record<string, unknown> | undefined)?.[part] !== undefined;
+    return shelf(catalogues[orgId]?.value) || shelf(activities[orgId]?.value);
   },
 
   /** Whether the last refresh of this set failed (the retry's cue). */
@@ -313,9 +253,15 @@ export const orgCopy = {
   /** Take sets the server read (the frame's, or a refresh's), unless the copy is newer. */
   take(sets: SomeSets): void {
     if (!browser) return;
-    if (sets.catalogue) takeCatalogue(sets.orgId, sets.at, sets.catalogue);
+    if (sets.catalogue) {
+      catalogues = takeParts(catalogues, sets.orgId, sets.at, sets.catalogue);
+      write(CATALOGUE_KEY, catalogues);
+    }
     if (sets.standing) takeStanding(sets.orgId, sets.at, sets.standing);
-    if (sets.activity) takeActivity(sets.orgId, sets.at, sets.activity);
+    if (sets.activity) {
+      activities = takeParts(activities, sets.orgId, sets.at, sets.activity);
+      write(ACTIVITY_KEY, activities);
+    }
   },
 
   /**

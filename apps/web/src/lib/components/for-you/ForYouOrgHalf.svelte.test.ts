@@ -5,7 +5,8 @@
  */
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { TopicItem } from '$lib/components/topic/topic-card.types';
-import { type ForYouPick, picksOf } from '$lib/for-you/org';
+import type { ForYouPick } from '$lib/for-you/org';
+import { picksOf } from '$lib/for-you/picks';
 import type { ForYouPiece } from '$lib/for-you/types';
 import type { JourneyCardView } from '$lib/page-builder';
 import {

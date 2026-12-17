@@ -20,7 +20,7 @@
  * The places census (`(space)/__tests__/local-first-places.test.ts`) fails a
  * route listed here that keeps a server load.
  */
-import type { SetPart } from './sets';
+import type { SetPart } from './parts';
 
 interface Place {
   /** The parts its first page is drawn from. */

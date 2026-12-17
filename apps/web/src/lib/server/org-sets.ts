@@ -30,6 +30,12 @@ import { logger } from '$lib/observability';
 import {
   type ActivityPart,
   type CataloguePart,
+  partsOf,
+  SET_PARTS,
+  type SetPart,
+  setOfPart,
+} from '$lib/org-copy/parts';
+import {
   type OrgActivity,
   type OrgCatalogue,
   type OrgPerson,
@@ -37,11 +43,7 @@ import {
   type OrgStanding,
   type PiecesRead,
   PORTALS_PAGE_LIMIT,
-  partsOf,
-  SET_PARTS,
-  type SetPart,
   type SomeSets,
-  setOfPart,
   type UnderWay,
 } from '$lib/org-copy/sets';
 import { forYouNewestOf } from '$lib/org-copy/views/for-you';

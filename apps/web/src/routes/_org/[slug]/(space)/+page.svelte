@@ -16,17 +16,32 @@
   its own value until it is removed.
 -->
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { browser } from '$app/environment';
   import { followingStore } from '$lib/client/following.svelte';
   import ForYou from '$lib/components/for-you/ForYou.svelte';
   import Front from '$lib/components/front/Front.svelte';
-  import { picksCookie } from '$lib/for-you/org';
+  import { picksCookie } from '$lib/for-you/picks';
   import { frontPageOf } from '$lib/front/front-page';
+  import { orgCopy } from '$lib/org-copy/org-copy.svelte';
   import { placeSets } from '$lib/org-copy/place-sets';
   import { forYouPageOf } from '$lib/org-copy/views/for-you';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
+
+  // The frame's sets, taken before For you first draws and again whenever
+  // the frame's load runs again, so the copy it draws from holds what the
+  // server drew from (the layout keeps them only lazily, part 10.10; every
+  // other place takes them in its load, `ensureDrawn`). Someone else's Front
+  // brings none.
+  untrack(() => {
+    if (browser && data.sets) orgCopy.take(data.sets);
+  });
+  $effect.pre(() => {
+    const sets = data.sets;
+    if (browser && sets) untrack(() => orgCopy.take(sets));
+  });
 
   /** For you from the sets, for this data; null until the catalogue is held. */
   function forYouOf(shown: PageData) {

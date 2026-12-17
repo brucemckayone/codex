@@ -20,7 +20,7 @@
 import { CACHE_PRESETS } from '@codex/constants';
 import { redirect } from '@sveltejs/kit';
 import { isKindRoute, KIND_ROUTES } from '$lib/kinds/view';
-import { ensureDrawn } from '$lib/org-copy/place-sets';
+import { ensureDrawn } from '$lib/org-copy/ensure-drawn';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ params, parent, route, setHeaders }) => {

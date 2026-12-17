@@ -13,7 +13,8 @@
  */
 import { CACHE_PRESETS } from '@codex/constants';
 import { error, redirect } from '@sveltejs/kit';
-import { ensureDrawn, placeSets } from '$lib/org-copy/place-sets';
+import { ensureDrawn } from '$lib/org-copy/ensure-drawn';
+import { placeSets } from '$lib/org-copy/place-sets';
 import type { PageLoad } from './$types';
 
 /**

@@ -3,7 +3,8 @@
  * `./common`. Its server load reads nothing for it.
  */
 import type { TopicItem } from '$lib/components/topic/topic-card.types';
-import { pickId, picksKey, picksMemory, picksOf } from '$lib/for-you/org';
+import { pickId } from '$lib/for-you/org';
+import { picksKey, picksMemory, picksOf } from '$lib/for-you/picks';
 import type {
   ForYouData,
   ForYouPiece,
@@ -11,14 +12,14 @@ import type {
   ForYouRead,
   ForYouStanding,
 } from '$lib/for-you/types';
-import { startPickOf, yearSaving } from '$lib/for-you/yours';
+import { yearSaving } from '$lib/for-you/yours';
 import type { Piece } from '$lib/kinds/filters';
 import type { SubscriptionTier } from '$lib/types';
 import { formatLondonDay } from '$lib/utils/format';
 import type { PlaceSets } from '../place-sets';
 import type { OrgCatalogue, OrgStanding } from '../sets';
 import { accessOf, FAILED, piecesOf, TOPIC_PORTALS, time } from './common';
-import { newSinceOf } from './new-since';
+import { newSinceOf } from './since';
 
 /** For you's own counts, as its old load read them. */
 const FOR_YOU_NEWEST = 50;
@@ -143,6 +144,7 @@ export function forYouPageOf(
     return null;
   }
   const newest = forYouNewestOf(catalogue);
+  const start = catalogue.startHere;
   const listed = catalogue.portals.ok ? catalogue.portals.value : [];
   const portals = listed.slice(0, TOPIC_PORTALS);
   const picks = picksOf(portals, newest);
@@ -201,7 +203,10 @@ export function forYouPageOf(
         }),
         access: standing.then((read) => accessOf(read, input.following)),
       },
-      startPick: startPickOf(newest),
+      // The server picked it as the kinds were read (`startHere`). Never
+      // picked again here: `startPickOf` is in `$lib/for-you/yours`, which
+      // other places load too, so running it here ships it to them.
+      startPick: newest.find((piece) => piece.id === start?.id) ?? null,
       now: input.now,
       fromOrg: {
         picks,

@@ -21,17 +21,13 @@ import {
 } from '$lib/components/layout/SidebarRail/sidebar-lists';
 import type { EnrolledCourseSummary } from '$lib/journeys/types';
 import { logger } from '$lib/observability';
+import { ALL_PARTS, type SetPart } from '$lib/org-copy/parts';
 import {
   drawnForAnyoneSignedIn,
   drawnOnceInside,
   partsDrawnAt,
 } from '$lib/org-copy/places';
-import {
-  ALL_PARTS,
-  lastKindOf,
-  type SetPart,
-  type SomeSets,
-} from '$lib/org-copy/sets';
+import { lastKindOf, type SomeSets } from '$lib/org-copy/sets';
 import type { createServerApi } from '$lib/server/api';
 import { ApiError } from '$lib/server/errors';
 import { markNotKept } from '$lib/server/front-copy';

@@ -27,7 +27,7 @@
  * issues no subrequests from this load at all — see the comment on that await.
  */
 
-import { picksMemoryIn } from '$lib/for-you/org';
+import { picksMemoryIn } from '$lib/for-you/picks';
 import { CACHE_HEADERS } from '$lib/server/cache';
 import { loadFront } from '$lib/server/front';
 import { markNotKept } from '$lib/server/front-copy';

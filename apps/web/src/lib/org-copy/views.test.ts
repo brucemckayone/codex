@@ -24,8 +24,9 @@ import { placeSets } from './place-sets';
 import type { OrgSets } from './sets';
 import { forYouPageOf, forYouPieceOf } from './views/for-you';
 import { libraryPageOf } from './views/library';
-import { newSinceOf, newSincePageOf } from './views/new-since';
+import { newSincePageOf } from './views/new-since';
 import { portalsPageOf } from './views/portals';
+import { newSinceOf } from './views/since';
 import { topicPageOf } from './views/topic';
 import { youPageOf } from './views/you';
 

@@ -14,7 +14,8 @@
  */
 import { redirect } from '@sveltejs/kit';
 import { browser } from '$app/environment';
-import { ensureDrawn, placeSets } from '$lib/org-copy/place-sets';
+import { ensureDrawn } from '$lib/org-copy/ensure-drawn';
+import { placeSets } from '$lib/org-copy/place-sets';
 import { browsePath, cookieIn, lastKindOf } from '$lib/org-copy/sets';
 import type { PageLoad } from './$types';
 

@@ -56,7 +56,6 @@
   import { followingStore } from '$lib/client/following.svelte';
   import { getFollowingStatus } from '$lib/remote/org.remote';
   import { readOrgVersionsNow } from '$lib/remote/org-sets.remote';
-  import { orgCopy } from '$lib/org-copy/org-copy.svelte';
   import type { OrgSetName, SomeSets } from '$lib/org-copy/sets';
   import { showsOrgFooter } from '$lib/components/layout/org-footer';
   import * as m from '$paraglide/messages';
@@ -83,6 +82,17 @@
   const readPiecePage = async () =>
     (await import('./(space)/content/[contentSlug]/+page.svelte')).default;
   const readCollections = () => import('$lib/collections');
+  /*
+    The browser's copy of the org's sets, loaded LAZILY (part 10.10): a place
+    drawn from it imports it itself and takes the frame's sets before it
+    draws (`ensureDrawn` in its load; For you in its own start), so here it
+    is only kept for the next move. Imported statically, it was in every
+    place's script, a portal's inside and a piece's page too (the
+    dashboard's script went over its cap). On a place drawn from it the
+    module is already loaded, so this resolves at once.
+  */
+  const readCopy = () =>
+    import('$lib/org-copy/org-copy.svelte').then((module) => module.orgCopy);
   let progressSync: Promise<typeof import('$lib/collections/progress-sync')> | null = null;
 
   // Studio routes have their own header/sidebar — hide the org chrome
@@ -125,14 +135,14 @@
 
   // ── The browser's copy of the org's sets (Codex-4mxee.10.9) ──────
   // For someone inside, the frame's load brings the org's catalogue and their
-  // standing here; the browser keeps them (`$lib/org-copy`), and Watch, Listen
-  // and Read draw from that copy, so a move to them asks nothing. Taken in the
-  // layout's own start, before the page under it first renders (so it draws
-  // what the server drew), and again whenever the frame's load runs again.
-  // The standing's follow answers the follow store too: no read of its own.
+  // standing here; the browser keeps them (`$lib/org-copy`), and the
+  // local-first places draw from that copy, so a move to them asks nothing.
+  // Kept whenever the frame's load runs; a place drawn from the copy has
+  // already taken them before it draws (`readCopy` above). The standing's
+  // follow answers the follow store at once: no read of its own.
   function takeSets(sets: SomeSets) {
-    orgCopy.take(sets);
     if (sets.standing?.ok) followingStore.hydrate(sets.orgId, sets.standing.value.following);
+    void readCopy().then((orgCopy) => orgCopy.take(sets));
   }
   untrack(() => {
     if (browser && data.sets) takeSets(data.sets);
@@ -503,22 +513,28 @@
         if (stale.has('subscription')) void c.loadSubscriptionFromServer(orgId, slug);
       });
     }
-    const parts: OrgSetName[] = [];
-    if (!fresh && orgCopy.has(data.org.id, 'catalogue')) {
-      if (stale.has('content') || stale.has('topics')) parts.push('catalogue');
-      if (stale.has('library') || stale.has('subscription')) parts.push('standing');
-      // What you have under way and your portals move with your library.
-      if (stale.has('library')) parts.push('activity');
-    }
-    if (parts.length === 0) {
+    if (fresh) {
       updateStoredVersions(versions);
       return;
     }
-    void orgCopy
-      .refresh({ id: data.org.id, slug: data.org.slug }, parts)
-      .then((ok) => {
-        if (ok) updateStoredVersions(versions);
-      });
+    void readCopy().then((orgCopy) => {
+      const parts: OrgSetName[] = [];
+      if (orgCopy.has(data.org.id, 'catalogue')) {
+        if (stale.has('content') || stale.has('topics')) parts.push('catalogue');
+        if (stale.has('library') || stale.has('subscription')) parts.push('standing');
+        // What you have under way and your portals move with your library.
+        if (stale.has('library')) parts.push('activity');
+      }
+      if (parts.length === 0) {
+        updateStoredVersions(versions);
+        return;
+      }
+      void orgCopy
+        .refresh({ id: data.org.id, slug: data.org.slug }, parts)
+        .then((ok) => {
+          if (ok) updateStoredVersions(versions);
+        });
+    });
   }
 
   // Reactive staleness check — runs on mount AND whenever data.versions changes.
