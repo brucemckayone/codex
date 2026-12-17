@@ -118,14 +118,6 @@ export const HOLDS_FRAME = new Map([
     '/journeys/[journeySlug]/checkout/success',
     'a chain: the course, then the payment it verifies before it draws anything',
   ],
-  [
-    '/journeys/[journeySlug]/dashboard',
-    'a chain: the course, its entry gate, then the dashboard',
-  ],
-  [
-    '/journeys/[journeySlug]/practice/[contentSlug]',
-    'a chain: the course, its entry gate, the practice, then the stream it plays',
-  ],
 ]);
 
 // ── Parsing ──────────────────────────────────────────────────────────────
