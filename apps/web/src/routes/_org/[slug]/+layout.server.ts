@@ -22,12 +22,16 @@ import {
 import type { EnrolledCourseSummary } from '$lib/journeys/types';
 import { logger } from '$lib/observability';
 import {
-  ALL_SETS,
   drawnForAnyoneSignedIn,
   drawnOnceInside,
-  setsDrawnAt,
+  partsDrawnAt,
 } from '$lib/org-copy/places';
-import { lastKindOf, type OrgSetName, type SomeSets } from '$lib/org-copy/sets';
+import {
+  ALL_PARTS,
+  lastKindOf,
+  type SetPart,
+  type SomeSets,
+} from '$lib/org-copy/sets';
 import type { createServerApi } from '$lib/server/api';
 import { ApiError } from '$lib/server/errors';
 import { markNotKept } from '$lib/server/front-copy';
@@ -92,7 +96,7 @@ export const load: LayoutServerLoad = async ({
   // waits for them. Untracked: the route must not make this load re-run on
   // every move (Kit re-runs a load that read it).
   const studio = untrack(() => route.id?.includes('/studio') ?? false);
-  const drawn = untrack(() => setsDrawnAt(route.id));
+  const drawn = untrack(() => partsDrawnAt(route.id));
   const forSignedIn = untrack(() => drawnForAnyoneSignedIn(route.id));
   const onceInside = untrack(() => drawnOnceInside(route.id));
 
@@ -332,12 +336,13 @@ export const load: LayoutServerLoad = async ({
  * THE SETS RIDE ALONG (Codex-4mxee.10.9): for someone inside, the org's
  * catalogue and their standing here (`$lib/server/org-sets`), so the browser
  * keeps them: every move to a local-first place after it is drawn from that
- * copy and asks nothing. AWAITED only on a place drawn from them
+ * copy and asks nothing. Only the PARTS a place draws are AWAITED
  * (`$lib/org-copy/places`), read beside the gate (the standing shares the
  * gate's own reads of who you are, `request-reads`), so its first page is
- * drawn complete. STREAMED on every other place (`setsLater`,
- * Codex-4mxee.10.10): there they held the first answer back while the place
- * paid for its own reads too. A visitor gets none (their pages are
+ * drawn complete. Every other part is STREAMED (`setsLater`,
+ * Codex-4mxee.10.10): awaited, they held the first answer back on reads the
+ * place does not draw (whole sets cost Your library 62% and Watch 10% on
+ * their first answer, the lead's step 2, 2026-12-17). A visitor gets none (their pages are
  * unchanged); the studio draws none. And the kind Browse opens (the last-kind
  * cookie), so Browse goes straight to its place.
  */
@@ -348,7 +353,7 @@ async function loadFrame(
   cookies: Cookies,
   place: {
     studio: boolean;
-    drawn: readonly OrgSetName[];
+    drawn: readonly SetPart[];
     /** The place is for anyone signed in: its own sets are read for them too. */
     forSignedIn: boolean;
     /** Its sets wait for the gate: the address is the Front's for anyone else. */
@@ -364,9 +369,9 @@ async function loadFrame(
   lastKind: string | null;
 }> {
   const readSets = !!user && !place.studio;
-  // The sets this place draws its first page from are awaited, read beside
+  // The parts this place draws its first page from are awaited, read beside
   // the gate (the standing shares the gate's reads of who you are). Every
-  // other set is streamed once the gate has said you are inside: the
+  // other part is streamed once the gate has said you are inside: the
   // browser still keeps it for the next move, and the first answer waits on
   // none of it.
   const drawn = readSets ? place.drawn : [];
@@ -380,17 +385,24 @@ async function loadFrame(
     (inside && drawn.length > 0
       ? readOrgSets(api, org, drawn, place.context)
       : null);
-  const rest = ALL_SETS.filter((name) => !drawn.includes(name));
+  const rest = ALL_PARTS.filter((name) => !drawn.includes(name));
+  // The rest is read once the parts drawn here are in. Started beside them,
+  // its dozen reads queued the first answer's own behind them on the same
+  // workers (Watch +16%, Your library +30% against the base, fair-2.json,
+  // 2026-12-17); after them, it costs the first answer nothing.
   const later =
     readSets && inside && rest.length > 0
-      ? readOrgSets(api, org, rest, place.context).catch(() => null)
+      ? (awaited ?? Promise.resolve(null))
+          .catch(() => null)
+          .then(() => readOrgSets(api, org, rest, place.context))
+          .catch(() => null)
       : null;
   const sets = (inside || place.forSignedIn) && awaited ? await awaited : null;
-  // The sidebar's portals are your activity's: read once, by it, whenever
-  // it is read (its own read otherwise, as before).
-  const courses = (sets?.activity ? Promise.resolve(sets) : later)?.then(
-    (read) => read?.activity?.courses
-  );
+  // The sidebar's portals are your activity's: read once, by it, awaited or
+  // streamed (its own read otherwise, as before).
+  const courses = (
+    sets?.activity?.courses ? Promise.resolve(sets) : later
+  )?.then((read) => read?.activity?.courses);
   return {
     inside,
     sets,

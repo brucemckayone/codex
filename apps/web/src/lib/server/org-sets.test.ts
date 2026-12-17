@@ -226,6 +226,70 @@ describe('the sets', () => {
   });
 });
 
+// The frame waits for the PARTS a place draws, never whole sets (part 10.10's
+// follow-up, the lead's step 2, 2026-12-17): Your library's first answer
+// waited on every kind and every portal's path it never draws (+62%).
+describe('only the parts asked for', () => {
+  it('Your library’s topics and your portals read nothing else', async () => {
+    const api = fakeApi({ video: 3 });
+    const sets = await readOrgSets(api as never, ORG, ['topics', 'courses']);
+    expect(Object.keys(sets.catalogue ?? {})).toEqual(['topics']);
+    expect(Object.keys(sets.activity ?? {})).toEqual(['courses']);
+    expect(sets.standing).toBeUndefined();
+    expect(api.content.getPublicCategories).toHaveBeenCalledTimes(1);
+    expect(api.access.listEnrolledCourses).toHaveBeenCalledTimes(1);
+    for (const unread of [
+      api.content.getPublicContent,
+      api.access.listPublishedJourneys,
+      api.org.getPublicCreators,
+      api.tiers.list,
+      api.access.getUserLibrary,
+      api.access.listEnrolledJourneys,
+      api.account.recordOrgVisit,
+      api.account.getPurchaseHistory,
+    ]) {
+      expect(unread).not.toHaveBeenCalled();
+    }
+  });
+
+  it('Start here rides with the kinds: read with them, never without them', async () => {
+    const api = fakeApi({ video: 3 });
+    const kinds = await readOrgSets(api as never, ORG, ['kinds']);
+    expect(Object.keys(kinds.catalogue ?? {}).sort()).toEqual([
+      'kinds',
+      'startHere',
+    ]);
+    const kindReads = api.content.getPublicContent.mock.calls.length;
+    const portals = await readOrgSets(api as never, ORG, ['portals']);
+    expect(Object.keys(portals.catalogue ?? {})).toEqual(['portals']);
+    // The portals alone read no kind.
+    expect(api.content.getPublicContent).toHaveBeenCalledTimes(kindReads);
+  });
+
+  it('a set asked by its name is every part of it, as a refresh asks', async () => {
+    const api = fakeApi({ video: 1 });
+    const sets = await readOrgSets(api as never, ORG, [
+      'catalogue',
+      'activity',
+    ]);
+    expect(Object.keys(sets.catalogue ?? {}).sort()).toEqual([
+      'appIcon',
+      'kinds',
+      'people',
+      'plans',
+      'portals',
+      'startHere',
+      'topics',
+    ]);
+    expect(Object.keys(sets.activity ?? {}).sort()).toEqual([
+      'courses',
+      'since',
+      'underWay',
+      'yours',
+    ]);
+  });
+});
+
 describe('the parts part 10.10 adds (Codex-4mxee.10.10)', () => {
   it('the catalogue carries the portals, the people and the plans, each read once', async () => {
     const api = fakeApi({ video: 1 });

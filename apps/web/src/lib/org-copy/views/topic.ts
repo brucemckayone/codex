@@ -17,7 +17,7 @@ export function topicPageOf(
   following?: boolean
 ): TopicPageData | null {
   const catalogue = sets.now('catalogue');
-  const topics = catalogue?.topics.ok ? catalogue.topics.value : [];
+  const topics = catalogue?.topics?.ok ? catalogue.topics.value : [];
   const topic = topics.find((t) => t.slug === slug);
   if (!topic) return null;
   const pieces = piecesOf(catalogue);

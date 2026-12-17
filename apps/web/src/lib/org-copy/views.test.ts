@@ -32,6 +32,7 @@ import { youPageOf } from './views/you';
 const ORG = { id: 'org-1', slug: 'bones' };
 const portal = (i: number) => ({ pageId: `p${i}`, courseId: `c${i}` });
 const NONE = { ok: true as const, pieces: [], total: 0, capped: false };
+const FAILED = { ok: false as const };
 const catalogue = (count = 2) => ({
   kinds: { video: NONE, audio: NONE, written: NONE },
   topics: { ok: true as const, value: [] },
@@ -96,6 +97,42 @@ describe('how a place reaches the sets', () => {
 
     await placeSets(ORG, { sets: null, setsLater: null }).later('standing');
     expect(copy.refresh).toHaveBeenCalledWith(ORG, ['standing']);
+  });
+
+  // Part 10.10's follow-up: the frame brings the parts a place draws, so a
+  // set may be held in part.
+  it('a part the copy lacks is the frame’s; a part it holds is its own', () => {
+    const held = catalogue(1);
+    copy.held = { catalogue: { topics: held.topics, portals: held.portals } };
+    const frame = catalogue(3);
+    const read = placeSets(ORG, { sets: sets(), setsLater: null });
+    expect(read.now('catalogue')?.portals).toBe(held.portals);
+    expect(read.now('catalogue')?.kinds).toEqual(frame.kinds);
+  });
+
+  it('a set drawn in part is whole for `later` once the rest of it lands', async () => {
+    const { kinds, portals, topics } = catalogue();
+    const read = placeSets(ORG, {
+      sets: { orgId: ORG.id, at: 1, catalogue: { kinds, startHere: null } },
+      setsLater: Promise.resolve({
+        orgId: ORG.id,
+        at: 1,
+        catalogue: {
+          portals,
+          topics,
+          people: FAILED,
+          plans: FAILED,
+          appIcon: false,
+        },
+      }),
+    });
+    await expect(read.later('catalogue')).resolves.toMatchObject({
+      kinds,
+      startHere: null,
+      portals,
+      topics,
+    });
+    expect(copy.refresh).not.toHaveBeenCalled();
   });
 
   it('on the server only the frame’s sets are read', () => {

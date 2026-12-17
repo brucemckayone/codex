@@ -13,9 +13,7 @@
  */
 import { CACHE_PRESETS } from '@codex/constants';
 import { error, redirect } from '@sveltejs/kit';
-import { browser } from '$app/environment';
-import { orgCopy } from '$lib/org-copy/org-copy.svelte';
-import { ensureDrawn } from '$lib/org-copy/place-sets';
+import { ensureDrawn, placeSets } from '$lib/org-copy/place-sets';
 import type { PageLoad } from './$types';
 
 /**
@@ -34,8 +32,7 @@ export const load: PageLoad = async ({ params, parent, route, setHeaders }) => {
   // Only has an effect while the server draws the first page.
   setHeaders({ 'Cache-Control': CACHE_PRESETS.private });
   await ensureDrawn(org, route.id, { sets, setsLater });
-  const topics = ((browser ? orgCopy.sets(org.id) : null) ?? sets)?.catalogue
-    ?.topics;
+  const topics = placeSets(org, { sets, setsLater }).now('catalogue')?.topics;
   if (!topics?.ok) error(503, 'Topics are not available');
   if (!topics.value.some((topic) => topic.slug === slug)) {
     error(404, 'Topic not found');

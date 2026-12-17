@@ -590,6 +590,7 @@ describe('org layout load — the frame', () => {
 describe('org layout load — the sets wait only on a place drawn from them', () => {
   const KIND = '/_org/[slug]/(space)/[kind=kind]';
   const FOR_YOU = '/_org/[slug]/(space)';
+  const LIBRARY = '/_org/[slug]/(space)/library';
   // A place drawn from none of the sets (its own load reads its page).
   const MEMBERSHIP = '/_org/[slug]/(space)/membership';
 
@@ -609,14 +610,69 @@ describe('org layout load — the sets wait only on a place drawn from them', ()
       baseInput({ userId: 'user-9', routeId: KIND })
     );
 
-    // Watch draws the catalogue and the standing; the activity streams.
+    // Watch draws the kinds, the topics and the standing: the catalogue's
+    // other parts and the activity stream (part 10.10's follow-up: the frame
+    // waits for the PARTS a place draws).
     expect(result.sets).toMatchObject({ orgId: ORG_ID });
-    expect(result.sets?.catalogue).toBeDefined();
+    expect(Object.keys(result.sets?.catalogue ?? {}).sort()).toEqual([
+      'kinds',
+      'startHere',
+      'topics',
+    ]);
     expect(result.sets?.standing).toBeDefined();
     expect(result.sets?.activity).toBeUndefined();
     const later = await result.setsLater;
-    expect(later?.activity).toBeDefined();
-    expect(later?.catalogue).toBeUndefined();
+    expect(Object.keys(later?.catalogue ?? {}).sort()).toEqual([
+      'appIcon',
+      'people',
+      'plans',
+      'portals',
+    ]);
+    expect(later?.standing).toBeUndefined();
+    expect(Object.keys(later?.activity ?? {}).sort()).toEqual([
+      'courses',
+      'since',
+      'underWay',
+      'yours',
+    ]);
+  });
+
+  it('Your library waits for the topics and your portals alone, never the kinds', async () => {
+    getPublicInfoMock.mockResolvedValue(publicOrg());
+    isFollowingMock.mockResolvedValue({ following: true });
+    // The kinds never answer: the library's first answer must not wait.
+    getPublicContentMock.mockReturnValue(new Promise(() => {}));
+
+    const result = await answersWithin(
+      baseInput({ userId: 'user-9', routeId: LIBRARY }),
+      500
+    );
+
+    expect(result).not.toBe('waited');
+    if (result === 'waited') return;
+    expect(Object.keys(result.sets?.catalogue ?? {})).toEqual(['topics']);
+    expect(Object.keys(result.sets?.activity ?? {})).toEqual(['courses']);
+    expect(result.sets?.standing).toBeUndefined();
+  });
+
+  it('the rest is read only once the parts drawn here are in: it never queues ahead of them', async () => {
+    getPublicInfoMock.mockResolvedValue(publicOrg());
+    isFollowingMock.mockResolvedValue({ following: true });
+    let release: (value: unknown) => void = () => {};
+    listEnrolledCoursesMock.mockReturnValue(
+      new Promise((ok) => {
+        release = ok;
+      })
+    );
+
+    const load = runLoad(baseInput({ userId: 'user-9', routeId: LIBRARY }));
+    await new Promise((ok) => setTimeout(ok, 50));
+    // Your portals (drawn here) are not in yet: no kind (streamed) is asked for.
+    expect(getPublicContentMock).not.toHaveBeenCalled();
+    release([]);
+    const result = await load;
+    await result.setsLater;
+    expect(getPublicContentMock).toHaveBeenCalled();
   });
 
   it('every other place streams them: its first answer waits on none of their reads', async () => {
@@ -670,11 +726,23 @@ describe('org layout load — the sets wait only on a place drawn from them', ()
       baseInput({ userId: 'user-9', routeId: FOR_YOU })
     );
 
-    expect(result.sets?.catalogue).toBeDefined();
+    // Its newest and its picks: the kinds and the portals. The topics' row
+    // and the welcome's plans stream with your own half.
+    expect(Object.keys(result.sets?.catalogue ?? {}).sort()).toEqual([
+      'kinds',
+      'portals',
+      'startHere',
+    ]);
     expect(result.sets?.standing).toBeUndefined();
     const later = await result.setsLater;
     expect(later?.standing).toBeDefined();
     expect(later?.activity).toBeDefined();
+    expect(Object.keys(later?.catalogue ?? {}).sort()).toEqual([
+      'appIcon',
+      'people',
+      'plans',
+      'topics',
+    ]);
   });
 });
 

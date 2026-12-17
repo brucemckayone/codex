@@ -28,6 +28,8 @@ import type { PieceType } from '$lib/kinds/filters';
 import { KIND_ROUTES } from '$lib/kinds/view';
 import { logger } from '$lib/observability';
 import {
+  type ActivityPart,
+  type CataloguePart,
   type OrgActivity,
   type OrgCatalogue,
   type OrgPerson,
@@ -35,7 +37,11 @@ import {
   type OrgStanding,
   type PiecesRead,
   PORTALS_PAGE_LIMIT,
+  partsOf,
+  SET_PARTS,
+  type SetPart,
   type SomeSets,
+  setOfPart,
   type UnderWay,
 } from '$lib/org-copy/sets';
 import { forYouNewestOf } from '$lib/org-copy/views/for-you';
@@ -125,55 +131,75 @@ function part<T>(
 }
 
 /**
- * The catalogue, all in parallel: the three kinds, the topics, the portals,
- * the people, the plans, and whether the logo serves as the app's icon.
- * Every part is public (the same for everyone) and KV-cached by its worker.
+ * The catalogue's parts asked for, all in parallel: the three kinds (with
+ * Start here's pick), the topics, the portals, the people, the plans, and
+ * whether the logo serves as the app's icon. Every part is public (the same
+ * for everyone) and KV-cached by its worker. A part not asked for is not
+ * read, and is absent (never a failure): the frame streams it.
  */
 export async function readCatalogue(
   api: Api,
   org: SetsOrg,
-  context: SetsContext = {}
+  context: SetsContext = {},
+  parts: readonly CataloguePart[] = SET_PARTS.catalogue
 ): Promise<OrgCatalogue> {
+  const want = (name: CataloguePart) => parts.includes(name);
   // Each piece's description, kept here only: Start here's alone goes out.
   const described = new Map<string, string | null>();
   const [kinds, topics, portals, people, plans, appIcon] = await Promise.all([
-    Promise.all(TYPES.map((type) => readKind(api, org.id, type, described))),
-    readTopics(api, org.id),
-    part(
-      'portals',
-      org.id,
-      async () =>
-        ((await api.access.listPublishedJourneys(org.id, {
-          limit: PORTALS_PAGE_LIMIT,
-        })) ?? []) as TopicPortal[]
-    ),
-    part('people', org.id, async () => {
-      const list = await api.org.getPublicCreators(
-        org.slug,
-        new URLSearchParams({ limit: String(PEOPLE_LIMIT) })
-      );
-      return (list?.items ?? []).map(
-        (person): OrgPerson => ({
-          id: person.id,
-          name: person.name,
-          username: person.username,
-          avatarUrl: person.avatarUrl,
+    want('kinds')
+      ? Promise.all(TYPES.map((type) => readKind(api, org.id, type, described)))
+      : undefined,
+    want('topics') ? readTopics(api, org.id) : undefined,
+    want('portals')
+      ? part(
+          'portals',
+          org.id,
+          async () =>
+            ((await api.access.listPublishedJourneys(org.id, {
+              limit: PORTALS_PAGE_LIMIT,
+            })) ?? []) as TopicPortal[]
+        )
+      : undefined,
+    want('people')
+      ? part('people', org.id, async () => {
+          const list = await api.org.getPublicCreators(
+            org.slug,
+            new URLSearchParams({ limit: String(PEOPLE_LIMIT) })
+          );
+          return (list?.items ?? []).map(
+            (person): OrgPerson => ({
+              id: person.id,
+              name: person.name,
+              username: person.username,
+              avatarUrl: person.avatarUrl,
+            })
+          );
         })
-      );
-    }),
-    part('plans', org.id, async () => (await api.tiers.list(org.id)) ?? []),
-    (context.appIcon ?? (async () => false))().catch(() => false),
+      : undefined,
+    want('plans')
+      ? part('plans', org.id, async () => (await api.tiers.list(org.id)) ?? [])
+      : undefined,
+    want('appIcon')
+      ? (context.appIcon ?? (async () => false))().catch(() => false)
+      : undefined,
   ]);
   const catalogue: OrgCatalogue = {
-    kinds: Object.fromEntries(
-      TYPES.map((type, i) => [type, kinds[i]])
-    ) as Record<PieceType, PiecesRead>,
-    topics,
-    portals,
-    people,
-    plans,
-    appIcon,
+    ...(kinds
+      ? {
+          kinds: Object.fromEntries(
+            TYPES.map((type, i) => [type, kinds[i]])
+          ) as Record<PieceType, PiecesRead>,
+        }
+      : {}),
+    ...(topics ? { topics } : {}),
+    ...(portals ? { portals } : {}),
+    ...(people ? { people } : {}),
+    ...(plans ? { plans } : {}),
+    ...(appIcon !== undefined ? { appIcon } : {}),
   };
+  if (!catalogue.kinds) return catalogue;
+  // Start here rides with the kinds: picked from them, as they are read.
   const start = startPickOf(forYouNewestOf(catalogue));
   return {
     ...catalogue,
@@ -244,42 +270,69 @@ async function readUnderWay(
 }
 
 /**
- * Your activity here, each part on its own. Reading it RECORDS THE VISIT
- * (where "since" starts): once per arrival, the frame's home for it since
- * no place has a server load to record it (perf/design.html, "Things a
- * place's server load does besides data").
+ * Your activity here, each part asked for on its own. Reading `since`
+ * RECORDS THE VISIT (where "since" starts): once per arrival, the frame's
+ * home for it since no place has a server load to record it
+ * (perf/design.html, "Things a place's server load does besides data").
  */
 export async function readActivity(
   api: Api,
   orgId: string,
-  now: Date = new Date()
+  now: Date = new Date(),
+  parts: readonly ActivityPart[] = SET_PARTS.activity
 ): Promise<OrgActivity> {
+  const want = (name: ActivityPart) => parts.includes(name);
   const [underWay, yours, since, courses] = await Promise.all([
-    part('under-way', orgId, () => readUnderWay(api, orgId)),
-    part('yours', orgId, () => readYourPortals(api, orgId)),
-    part('since', orgId, () => readVisitSince(api, orgId, now)),
-    part(
-      'courses',
-      orgId,
-      async () => (await api.access.listEnrolledCourses(orgId)) ?? []
-    ),
+    want('underWay')
+      ? part('under-way', orgId, () => readUnderWay(api, orgId))
+      : undefined,
+    want('yours')
+      ? part('yours', orgId, () => readYourPortals(api, orgId))
+      : undefined,
+    want('since')
+      ? part('since', orgId, () => readVisitSince(api, orgId, now))
+      : undefined,
+    want('courses')
+      ? part(
+          'courses',
+          orgId,
+          async () => (await api.access.listEnrolledCourses(orgId)) ?? []
+        )
+      : undefined,
   ]);
-  return { underWay, yours, since, courses };
+  return {
+    ...(underWay ? { underWay } : {}),
+    ...(yours ? { yours } : {}),
+    ...(since ? { since } : {}),
+    ...(courses ? { courses } : {}),
+  };
 }
 
-/** The sets asked for, each read once, with the time they were read. */
+/**
+ * The parts asked for, each read once, with the time they were read. A set's
+ * name asks for every part of it (a refresh); the frame asks for parts.
+ */
 export async function readOrgSets(
   api: Api,
   org: SetsOrg,
-  parts: readonly OrgSetName[] = ['catalogue', 'standing'],
+  asked: readonly (SetPart | OrgSetName)[] = ['catalogue', 'standing'],
   context: SetsContext = {}
 ): Promise<SomeSets> {
   const at = Date.now();
+  const parts = partsOf(asked);
+  const catalogueParts = parts.filter(
+    (name): name is CataloguePart => setOfPart(name) === 'catalogue'
+  );
+  const activityParts = parts.filter(
+    (name): name is ActivityPart => setOfPart(name) === 'activity'
+  );
   const [catalogue, standing, activity] = await Promise.all([
-    parts.includes('catalogue') ? readCatalogue(api, org, context) : undefined,
+    catalogueParts.length > 0
+      ? readCatalogue(api, org, context, catalogueParts)
+      : undefined,
     parts.includes('standing') ? readStanding(api, org.id) : undefined,
-    parts.includes('activity')
-      ? readActivity(api, org.id, context.now)
+    activityParts.length > 0
+      ? readActivity(api, org.id, context.now, activityParts)
       : undefined,
   ]);
   return {

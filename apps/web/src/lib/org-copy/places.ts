@@ -1,34 +1,31 @@
 /**
  * The local-first places (Org Home parts 10.9 and 10.10, Codex-4mxee.10.10):
  * the routes drawn from the org's sets, by their route id, each with the
- * sets its first page is drawn from.
+ * PARTS of the sets its first page is drawn from (`SET_PARTS` in `./sets`).
  *
  * Each has NO server load, so a move to it asks the server nothing, and
- * its first page is drawn by the server from the sets the frame brings;
+ * its first page is drawn by the server from the parts the frame brings;
  * For you alone keeps one (`serverLoad`), which asks the workers nothing.
- * The frame WAITS only for the sets the place's first page draws (what the
- * place's own server load used to await); every other set it streams, so
- * the browser still keeps all three for the next move and the first answer
- * never waits on a read the place does not draw from (the cost 10.9 left:
- * For you's first answer went 0.56 -> 1.08 s while it paid for the sets AND
- * its own load). A place that is not listed waits for none of them.
+ * The frame WAITS only for the parts the place's first page draws; every
+ * other part it streams, so the browser still keeps all three sets for the
+ * next move and the first answer never waits on a read the place does not
+ * draw from. Parts, not whole sets (the lead's step 2, 2026-12-17): waiting
+ * for whole sets cost Your library 62% on its first answer (every kind and
+ * every portal's path, for a page that draws the topics' names and your
+ * portals) and Watch 10% (the portals, the people and the plans). A place
+ * that is not listed waits for none of them.
  *
+ * A part listed here is exactly one the place's view reads `now`
+ * (`./views/*`, `kindViewOf`, `browsePath`); one it reads `later` streams.
  * The places census (`(space)/__tests__/local-first-places.test.ts`) fails a
  * route listed here that keeps a server load.
  */
-import type { OrgSetName } from './sets';
-
-/** Every set the frame brings someone inside, awaited or streamed. */
-export const ALL_SETS: readonly OrgSetName[] = [
-  'catalogue',
-  'standing',
-  'activity',
-];
+import type { SetPart } from './sets';
 
 interface Place {
-  /** The sets its first page is drawn from. */
-  draws: readonly OrgSetName[];
-  /** For anyone signed in, inside or not (Your library): its sets are read for them too. */
+  /** The parts its first page is drawn from. */
+  draws: readonly SetPart[];
+  /** For anyone signed in, inside or not (Your library): its parts are read for them too. */
   signedIn?: boolean;
   /**
    * It keeps a server load, so a move still asks for its data: For you, whose
@@ -37,54 +34,69 @@ interface Place {
    */
   serverLoad?: true;
   /**
-   * Its sets are read only once the frame knows you are inside: the same
+   * Its parts are read only once the frame knows you are inside: the same
    * address draws the Front for anyone else (For you), and their page must
    * never start a read it does not draw. Its first answer waits on the gate,
-   * then the sets, as its own load's reads once followed the gate.
+   * then the parts, as its own load's reads once followed the gate.
    */
   onceInside?: true;
 }
 
 const PLACES: Record<string, Place> = {
-  // For you (part 10.10): the org's half now, your own half streamed, as its
-  // load awaited and streamed them. Someone inside only: a visitor's Front
-  // reads none of the sets.
+  // For you (part 10.10): its newest and its picks now (the kinds, with
+  // Start here's pick, and the portals); the topics' row, the welcome's
+  // plans and your own half stream, as its load streamed them. Someone
+  // inside only: a visitor's Front reads none of the sets.
   '/_org/[slug]/(space)': {
-    draws: ['catalogue'],
+    draws: ['kinds', 'portals'],
     serverLoad: true,
     onceInside: true,
   },
-  // Watch, Listen and Read: one kind, worded by your standing (part 10.9).
-  '/_org/[slug]/(space)/[kind=kind]': { draws: ['catalogue', 'standing'] },
-  // Browse only picks a kind: it is a redirect.
-  '/_org/[slug]/(space)/browse': { draws: ['catalogue'] },
+  // Watch, Listen and Read: one kind and the topics' sections, worded by
+  // your standing (part 10.9).
+  '/_org/[slug]/(space)/[kind=kind]': {
+    draws: ['kinds', 'topics', 'standing'],
+  },
+  // Browse only picks a kind (the first with pieces): it is a redirect.
+  '/_org/[slug]/(space)/browse': { draws: ['kinds'] },
   // Portals (part 10.10): the org's portals; yours and your standing stream.
-  '/_org/[slug]/(space)/portals': { draws: ['catalogue'] },
-  // You (part 10.10): your standing counted against the catalogue.
-  '/_org/[slug]/(space)/you': { draws: ['catalogue', 'standing'] },
-  // New since (part 10.10): the catalogue after your visit, worded by your standing.
-  '/_org/[slug]/(space)/new': { draws: ['catalogue', 'standing', 'activity'] },
-  // A topic (part 10.10): its pieces, portals and people; what you have under way in it.
+  '/_org/[slug]/(space)/portals': { draws: ['portals'] },
+  // You (part 10.10): your standing counted against the pieces and the
+  // portals, the plans that price the offer, and the install row's icon.
+  '/_org/[slug]/(space)/you': {
+    draws: ['kinds', 'portals', 'plans', 'appIcon', 'standing'],
+  },
+  // New since (part 10.10): the pieces after your visit, worded by your standing.
+  '/_org/[slug]/(space)/new': { draws: ['kinds', 'standing', 'since'] },
+  // A topic (part 10.10): its pieces, portals and people; what you have
+  // under way in it and the portals you are in.
   '/_org/[slug]/(space)/topics/[topicSlug]': {
-    draws: ['catalogue', 'standing', 'activity'],
+    draws: [
+      'kinds',
+      'topics',
+      'portals',
+      'people',
+      'standing',
+      'underWay',
+      'yours',
+    ],
   },
   // Your library (part 10.10): your portals and the topics' names.
   '/_org/[slug]/(space)/library': {
-    draws: ['catalogue', 'activity'],
+    draws: ['topics', 'courses'],
     signedIn: true,
   },
 };
 
-/** The local-first places' route ids. */
 /** The places with no server load: a move to one asks the server nothing. */
 export const LOCAL_FIRST_ROUTES: readonly string[] = Object.keys(PLACES).filter(
   (route) => !PLACES[route]?.serverLoad
 );
 
-/** The sets the place at this route draws its first page from: none for a place not listed. */
-export function setsDrawnAt(
+/** The parts the place at this route draws its first page from: none for a place not listed. */
+export function partsDrawnAt(
   routeId: string | null | undefined
-): readonly OrgSetName[] {
+): readonly SetPart[] {
   return (routeId && PLACES[routeId]?.draws) || [];
 }
 
@@ -95,7 +107,7 @@ export function drawnForAnyoneSignedIn(
   return !!routeId && PLACES[routeId]?.signedIn === true;
 }
 
-/** Its sets are read only once you are known to be inside (For you's address is the Front's too). */
+/** Its parts are read only once you are known to be inside (For you's address is the Front's too). */
 export function drawnOnceInside(routeId: string | null | undefined): boolean {
   return !!routeId && PLACES[routeId]?.onceInside === true;
 }

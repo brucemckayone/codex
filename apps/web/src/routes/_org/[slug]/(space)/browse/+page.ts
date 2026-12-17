@@ -14,22 +14,23 @@
  */
 import { redirect } from '@sveltejs/kit';
 import { browser } from '$app/environment';
-import { orgCopy } from '$lib/org-copy/org-copy.svelte';
+import { ensureDrawn, placeSets } from '$lib/org-copy/place-sets';
 import { browsePath, cookieIn, lastKindOf } from '$lib/org-copy/sets';
 import type { PageLoad } from './$types';
 
-export const load: PageLoad = async ({ parent }) => {
+export const load: PageLoad = async ({ parent, route }) => {
   const { org, inside, sets, setsLater, lastKind } = await parent();
   if (!inside) redirect(303, '/explore');
-  // The copy, else the sets the frame brought or is still streaming.
-  const held =
-    (browser ? orgCopy.sets(org.id) : null) ??
-    (browser && !sets && setsLater ? await setsLater : null);
+  // The kinds: the copy's, else the frame's, else the frame's stream.
+  await ensureDrawn(org, route.id, { sets, setsLater });
   // The page's own cookie first (it moves on every kind visited), then what
   // the frame read on arrival (which also sees the old, httpOnly cookie).
   const last =
     (browser ? lastKindOf(cookieIn(document.cookie)) : undefined) ??
     lastKind ??
     undefined;
-  redirect(303, browsePath(last, (held ?? sets)?.catalogue));
+  redirect(
+    303,
+    browsePath(last, placeSets(org, { sets, setsLater }).now('catalogue'))
+  );
 };

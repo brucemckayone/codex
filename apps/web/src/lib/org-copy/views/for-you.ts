@@ -2,6 +2,7 @@
  * For you (Codex-4mxee.5), from the org's sets since part 10.10: see
  * `./common`. Its server load reads nothing for it.
  */
+import type { TopicItem } from '$lib/components/topic/topic-card.types';
 import { pickId, picksKey, picksMemory, picksOf } from '$lib/for-you/org';
 import type {
   ForYouData,
@@ -123,17 +124,26 @@ export function forYouStandingOf(
 /**
  * For you (Codex-4mxee.5): the org's half from the catalogue now, your own
  * half as your standing and activity land, the same shape its old load
- * handed the page. Null until the catalogue is held. `remember` is the picks
- * memory to write, when these picks are new (the page writes the cookie).
+ * handed the page. Null until its picks can be drawn (the kinds, with Start
+ * here's pick, and the portals): picks drawn without the portals would be
+ * remembered as today's. The topics' row and the welcome's plans are read
+ * `later`, as its load streamed them. `remember` is the picks memory to
+ * write, when these picks are new (the page writes the cookie).
  */
 export function forYouPageOf(
   sets: PlaceSets,
   input: { now: string; picksMemory: string | null; following?: boolean }
 ): { data: ForYouData; remember: string | null } | null {
   const catalogue = sets.now('catalogue');
-  if (!catalogue) return null;
+  if (
+    !catalogue?.kinds ||
+    catalogue.startHere === undefined ||
+    catalogue.portals === undefined
+  ) {
+    return null;
+  }
   const newest = forYouNewestOf(catalogue);
-  const listed = catalogue.portals?.ok ? catalogue.portals.value : [];
+  const listed = catalogue.portals.ok ? catalogue.portals.value : [];
   const portals = listed.slice(0, TOPIC_PORTALS);
   const picks = picksOf(portals, newest);
   const memory = picksMemory(
@@ -142,19 +152,23 @@ export function forYouPageOf(
     formatLondonDay(input.now)
   );
   const picked = new Set(picks.map(pickId));
-  const plans = catalogue.plans?.ok ? catalogue.plans.value : [];
+  const whole = sets.later('catalogue');
   const standing = sets.later('standing');
   const activity = sets.later('activity');
   return {
     remember: picks.length > 0 ? memory.remember : null,
     data: {
       yours: {
-        standing: standing.then(
-          (read): ForYouRead<ForYouStanding> =>
+        standing: Promise.all([standing, whole]).then(
+          ([read, org]): ForYouRead<ForYouStanding> =>
             read?.ok
               ? {
                   ok: true,
-                  value: forYouStandingOf(read.value, plans, input.following),
+                  value: forYouStandingOf(
+                    read.value,
+                    org?.plans?.ok ? org.plans.value : [],
+                    input.following
+                  ),
                 }
               : FAILED
         ),
@@ -171,7 +185,7 @@ export function forYouPageOf(
         ),
         newSince: activity.then((read) => {
           const pieces = piecesOf(catalogue);
-          if (!read?.since.ok || !pieces) return FAILED;
+          if (!read?.since?.ok || !pieces) return FAILED;
           const list = newSinceOf(pieces, read.since.value);
           return {
             ok: true,
@@ -195,7 +209,9 @@ export function forYouPageOf(
         newest: newest.filter((piece) => !picked.has(piece.id)),
         portals,
         portalsAtCap: listed.length >= TOPIC_PORTALS,
-        topics: Promise.resolve(catalogue.topics),
+        topics: whole.then(
+          (org): ForYouRead<TopicItem[]> => org?.topics ?? FAILED
+        ),
       },
     },
   };

@@ -122,6 +122,61 @@ describe('reading the copy (Codex-4mxee.10.10)', () => {
   });
 });
 
+// The frame brings the parts a place draws first and streams the rest (part
+// 10.10's follow-up): the copy holds each part as it comes.
+describe('parts as they come', () => {
+  const topics = (slug: string) => ({
+    ok: true as const,
+    value: [{ id: slug, name: slug, slug }] as never,
+  });
+
+  it('holds each part it took, and the stream fills the parts the first answer left out', () => {
+    orgCopy.take({ orgId: ORG.id, at: 2, catalogue: { topics: topics('a') } });
+    expect(orgCopy.holds(ORG.id, 'topics')).toBe(true);
+    expect(orgCopy.holds(ORG.id, 'kinds')).toBe(false);
+    expect(orgCopy.holds(ORG.id, 'portals')).toBe(false);
+
+    // The stream's read began a moment earlier: it still fills what the
+    // copy lacks, and never replaces a part it holds.
+    const { kinds } = catalogue(['v']);
+    orgCopy.take({
+      orgId: ORG.id,
+      at: 1,
+      catalogue: {
+        kinds,
+        startHere: null,
+        portals: { ok: true, value: [] },
+        topics: topics('old'),
+      },
+    });
+    expect(orgCopy.holds(ORG.id, 'kinds')).toBe(true);
+    expect(orgCopy.holds(ORG.id, 'portals')).toBe(true);
+    expect(videoIds()).toEqual(['v']);
+    expect(orgCopy.sets(ORG.id)?.catalogue?.topics).toEqual(topics('a'));
+
+    // A newer read of a part replaces it.
+    orgCopy.take({ orgId: ORG.id, at: 3, catalogue: { topics: topics('b') } });
+    expect(orgCopy.sets(ORG.id)?.catalogue?.topics).toEqual(topics('b'));
+    expect(videoIds()).toEqual(['v']);
+  });
+
+  it('your activity too: the library’s portals first, the rest when they land', () => {
+    const courses = { ok: true as const, value: [] };
+    orgCopy.take({ orgId: ORG.id, at: 1, activity: { courses } });
+    expect(orgCopy.holds(ORG.id, 'courses')).toBe(true);
+    expect(orgCopy.holds(ORG.id, 'since')).toBe(false);
+    orgCopy.take({
+      orgId: ORG.id,
+      at: 2,
+      activity: {
+        since: { ok: true, value: { from: '2026-12-01', first: false } },
+      },
+    });
+    expect(orgCopy.holds(ORG.id, 'since')).toBe(true);
+    expect(orgCopy.sets(ORG.id)?.activity?.courses).toEqual(courses);
+  });
+});
+
 describe('a copy kept in 10.9’s shape (Codex-4mxee.10.10)', () => {
   it('is not held: a place drawn from its new parts never reads one as none', async () => {
     const old = { catalogue: catalogue(['a']), standing: standing(true) };

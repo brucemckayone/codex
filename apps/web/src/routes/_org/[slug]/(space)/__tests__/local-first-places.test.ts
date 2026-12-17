@@ -22,12 +22,42 @@ vi.mock('$app/environment', () => ({
   },
   dev: false,
 }));
+/*
+  A small copy that keeps what it takes, part by part, as the real one does
+  (the frame brings the parts a place draws and streams the rest, part
+  10.10's follow-up): a place's load waits for the PARTS it draws.
+*/
+type Held = Record<'catalogue' | 'activity', Record<string, unknown>> & {
+  standing?: unknown;
+};
 const copy = vi.hoisted(() => ({
+  held: null as Held | null,
   has: vi.fn(() => false),
-  sets: vi.fn(() => null),
+  holds: vi.fn(),
+  sets: vi.fn(),
   refresh: vi.fn(async () => true),
   take: vi.fn(),
 }));
+function keepWhatIsTaken() {
+  copy.held = null;
+  copy.sets.mockImplementation(() => copy.held);
+  copy.take.mockImplementation((sets: Partial<Held>) => {
+    const held: Held = copy.held ?? { catalogue: {}, activity: {} };
+    copy.held = {
+      catalogue: { ...held.catalogue, ...sets.catalogue },
+      activity: { ...held.activity, ...sets.activity },
+      standing: sets.standing ?? held.standing,
+    };
+  });
+  copy.holds.mockImplementation((_: string, part: string) => {
+    const held = copy.held;
+    if (!held) return false;
+    if (part === 'standing') return held.standing !== undefined;
+    return (
+      held.catalogue[part] !== undefined || held.activity[part] !== undefined
+    );
+  });
+}
 vi.mock('$lib/org-copy/org-copy.svelte', () => ({ orgCopy: copy }));
 
 import { LOCAL_FIRST_ROUTES } from '$lib/org-copy/places';
@@ -90,6 +120,7 @@ async function redirectOf(run: () => unknown) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  keepWhatIsTaken();
   env.browser = false;
 });
 
@@ -134,7 +165,7 @@ describe('a kind view', () => {
       'standing',
     ]);
     copy.refresh.mockClear();
-    copy.has.mockReturnValueOnce(true);
+    copy.holds.mockReturnValue(true);
     await kindLoad(event('watch', { sets: null }) as never);
     expect(copy.refresh).not.toHaveBeenCalled();
   });
@@ -241,29 +272,26 @@ describe.each([
 
   it('on a move, draws from the copy and asks nothing; it is never shared-cached', async () => {
     env.browser = true;
-    copy.has.mockReturnValue(true);
+    copy.holds.mockReturnValue(true);
     const e = event('', {}, routeId);
     expect(await load(e as never)).toMatchObject({});
     expect(copy.refresh).not.toHaveBeenCalled();
     expect(e.setHeaders).toHaveBeenCalledWith({
       'Cache-Control': 'private, no-cache',
     });
-    copy.has.mockReturnValue(false);
   });
 
   it('waits for the sets the first page is still streaming, rather than asking again', async () => {
     env.browser = true;
+    // The stream brings every part this place draws.
     let held = false;
-    copy.has.mockImplementation(() => held);
+    copy.holds.mockImplementation(() => held);
     copy.take.mockImplementation(() => {
       held = true;
     });
     await run({ sets: null, setsLater: Promise.resolve(SETS) });
     expect(copy.take).toHaveBeenCalledWith(SETS);
     expect(copy.refresh).not.toHaveBeenCalled();
-    copy.has.mockReset();
-    copy.has.mockReturnValue(false);
-    copy.take.mockReset();
   });
 
   it('asks once, for the sets its first page draws, only when nothing holds them', async () => {
@@ -339,12 +367,39 @@ describe('a topic', () => {
 
   it('draws a known topic from the sets, asking nothing on a move', async () => {
     env.browser = true;
-    copy.has.mockReturnValue(true);
+    copy.holds.mockReturnValue(true);
     copy.sets.mockReturnValueOnce(TOPICS as never);
     expect(await topicLoad(topicEvent('healing') as never)).toEqual({
       slug: 'healing',
     });
     expect(copy.refresh).not.toHaveBeenCalled();
-    copy.has.mockReturnValue(false);
+  });
+
+  // Part 10.10's follow-up: a set held in part waits only for the part a
+  // place lacks.
+  it('a move from a place that drew only some parts waits for the rest of its own', async () => {
+    env.browser = true;
+    // The first page was Your library: the topics and your portals.
+    copy.take({
+      orgId: ORG.id,
+      at: 1,
+      catalogue: { topics: TOPICS.catalogue.topics },
+    });
+    await topicLoad(
+      topicEvent('healing', {
+        sets: {
+          orgId: ORG.id,
+          at: 1,
+          catalogue: { topics: TOPICS.catalogue.topics },
+        },
+        setsLater: Promise.resolve(TOPICS),
+      }) as never
+    );
+    expect(copy.take).toHaveBeenCalledWith(TOPICS);
+    // Still no portals, people or what you have under way: asked once.
+    expect(copy.refresh).toHaveBeenCalledWith({ id: ORG.id, slug: ORG.slug }, [
+      'catalogue',
+      'activity',
+    ]);
   });
 });

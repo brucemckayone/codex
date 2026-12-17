@@ -30,7 +30,7 @@ export function accessOf(
 
 /** Every published piece of the org's, from each kind's list; null when a kind was not read. */
 export function piecesOf(catalogue: OrgCatalogue | undefined): Piece[] | null {
-  if (!catalogue) return null;
+  if (!catalogue?.kinds) return null;
   const pieces: Piece[] = [];
   for (const read of Object.values(catalogue.kinds)) {
     if (!read.ok) return null;
