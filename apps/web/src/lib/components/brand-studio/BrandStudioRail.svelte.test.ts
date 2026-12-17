@@ -99,7 +99,6 @@ function makeSaved(
     tokenOverrides: {},
     darkOverrides: null,
     darkTokenOverrides: null,
-    heroLayout: 'default',
     ...overrides,
   };
 }
@@ -171,7 +170,7 @@ describe('BrandStudioRail', () => {
     expect(labels.some((l) => l.includes('Page'))).toBe(true);
   });
 
-  test('browse lists all thirteen control rows in order', () => {
+  test('browse lists all ten control rows in order', () => {
     component = mountRail();
     expect(visibleRowLabels()).toEqual([
       'Colours',
@@ -179,16 +178,11 @@ describe('BrandStudioRail', () => {
       'Typography',
       'Logo',
       'Hero text',
-      'Layout & visibility',
       'Effects',
       // The intro film (Codex-376dl).
       'Film',
       // The hero's own colours, moved from Fine-tune (Codex-1yd58).
       'Hero colours',
-      // The purpose-first hero and its compositions (Codex-1yd58).
-      'Composition',
-      // The landing's topic selector (Codex-8swlj.2).
-      'Topics',
       // The one card style for every card on the site (Codex-7104r).
       'Cards',
       // The page that sells the org (Codex-4mxee.12.3).
@@ -213,14 +207,6 @@ describe('BrandStudioRail', () => {
     document.querySelector<HTMLButtonElement>('.brand-rail__back')?.click();
     flushSync();
     expect(seen.at(-1)).toBeNull();
-  });
-
-  test('Topics opens the topic-style picker', () => {
-    component = mountRail();
-    openRow('Topics');
-    const body = document.querySelector('.brand-rail__focus-body');
-    expect(body?.querySelector('[role="radiogroup"]')).toBeTruthy();
-    expect(body?.querySelectorAll('[role="radio"]')).toHaveLength(3);
   });
 
   test("Hero colours opens in the Hero group's own focus (the owner's, 2026-11-23)", () => {
@@ -291,12 +277,13 @@ describe('BrandStudioRail', () => {
     expect(visibleRowLabels()).toEqual([]);
   });
 
-  test('search "hero text" narrows to the hero-text row, excluding hero-layout', () => {
+  test('search "hero text" narrows to the hero-text row, excluding the rest of the hero', () => {
     component = mountRail();
     typeSearch('hero text');
     const rows = visibleRowLabels();
     expect(rows).toContain('Hero text');
-    expect(rows).not.toContain('Layout & visibility');
+    expect(rows).not.toContain('Effects');
+    expect(rows).not.toContain('Film');
   });
 
   test('Enter in search opens the first match’s focus', () => {

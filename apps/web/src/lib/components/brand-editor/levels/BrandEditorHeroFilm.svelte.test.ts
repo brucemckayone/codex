@@ -136,7 +136,6 @@ beforeEach(() => {
     tokenOverrides: {},
     darkOverrides: null,
     darkTokenOverrides: null,
-    heroLayout: 'default',
   });
 });
 

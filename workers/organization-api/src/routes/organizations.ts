@@ -211,7 +211,6 @@ app.get(
         fontHeading: info.brandFonts.heading ?? null,
         radiusValue: info.brandRadius ?? 0.5,
         densityValue: info.brandDensity ?? 1,
-        heroLayout: info.heroLayout ?? 'default',
       };
     },
   })
@@ -304,7 +303,6 @@ async function fetchPublicOrgInfo(
     tokenOverrides: string | null;
     darkModeOverrides: string | null;
     darkTokenOverrides: string | null;
-    heroLayout: string;
     front: string | null;
   };
 
@@ -321,7 +319,6 @@ async function fetchPublicOrgInfo(
     tokenOverrides: null,
     darkModeOverrides: null,
     darkTokenOverrides: null,
-    heroLayout: 'default',
     front: null,
   };
 
@@ -341,7 +338,6 @@ async function fetchPublicOrgInfo(
       tokenOverrides: b.tokenOverrides ?? null,
       darkModeOverrides: b.darkModeOverrides ?? null,
       darkTokenOverrides: b.darkTokenOverrides ?? null,
-      heroLayout: b.heroLayout ?? 'default',
       front: b.front ?? null,
     };
   }
@@ -391,7 +387,6 @@ async function fetchPublicOrgInfo(
     brandRadius: branding.radiusValue,
     brandDensity: branding.densityValue,
     introFilm,
-    heroLayout: branding.heroLayout,
     brandFineTune: {
       // Fine-tune values (text/heading/body weight, shadow scale/color,
       // heading colour, etc.) are stored as keys inside tokenOverrides JSON.

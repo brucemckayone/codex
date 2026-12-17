@@ -42,7 +42,6 @@ function makeState(
     tokenOverrides: {},
     darkOverrides: null,
     darkTokenOverrides: null,
-    heroLayout: 'default',
     ...overrides,
   };
 }
@@ -72,11 +71,8 @@ describe('RAIL_GROUPS structure', () => {
     expect(findControlGroup('logo')).toBe('identity');
     // WP-1.6: hero-text (org name + subheading) folded into Identity.
     expect(findControlGroup('hero-text')).toBe('identity');
-    expect(findControlGroup('hero-layout')).toBe('hero');
     expect(findControlGroup('hero-effects')).toBe('hero');
     expect(findControlGroup('hero-film')).toBe('hero');
-    // Codex-8swlj.2: the landing's topic selector, below the hero.
-    expect(findControlGroup('topics')).toBe('page');
     // Codex-7104r: the one card style for every card on the site.
     expect(findControlGroup('cards')).toBe('page');
   });
@@ -154,20 +150,6 @@ describe('firstControlMatch (search jump target)', () => {
   test('finds the intro film by the words a creator uses for it', () => {
     for (const word of ['film', 'intro', 'video', 'trailer']) {
       expect(firstControlMatch(word)?.control.id).toBe('hero-film');
-    }
-  });
-
-  test('finds the topic selector by the words a creator uses for it', () => {
-    for (const word of [
-      'topic',
-      'categories',
-      'category',
-      'browse',
-      'windows',
-      'channels',
-      'chips',
-    ]) {
-      expect(firstControlMatch(word)?.control.id).toBe('topics');
     }
   });
 

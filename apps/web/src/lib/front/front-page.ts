@@ -10,7 +10,7 @@
  */
 import type { IntroFilm } from '@codex/shared-types';
 import { readFront } from '@codex/validation';
-import { parseHeroOverrides } from '$lib/org-hero/hero-config';
+import { parseStoredOverrides } from '$lib/front/stored-overrides';
 import type { JourneyCardView } from '$lib/page-builder';
 import type { OrganizationData } from '$lib/types';
 import {
@@ -87,7 +87,7 @@ export function posterColoursOf(org: OrganizationData): string {
 
 export function frontPageOf(org: OrganizationData, load: FrontLoad): FrontPage {
   const stored = readFront(org.front);
-  const overrides = parseHeroOverrides(org.brandFineTune?.tokenOverrides);
+  const overrides = parseStoredOverrides(org.brandFineTune?.tokenOverrides);
   const settings = { ...stored, ...focusAndLead(overrides) };
   const base = org.mediaBaseUrl ?? null;
 

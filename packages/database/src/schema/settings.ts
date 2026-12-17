@@ -91,9 +91,6 @@ export const brandingSettings = pgTable(
     // tokenOverrides; absent keys fall back to the light value via CSS.
     darkTokenOverrides: text('dark_token_overrides'), // JSON: Record<string, string | null>
 
-    // Hero layout variant (brand editor "Header Layout" section)
-    heroLayout: varchar('hero_layout', { length: 20 }).default('default'),
-
     // Pricing FAQ (JSON string: PricingFaqItem[])
     pricingFaq: text('pricing_faq'),
 

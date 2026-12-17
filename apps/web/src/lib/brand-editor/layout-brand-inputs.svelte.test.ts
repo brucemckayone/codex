@@ -37,7 +37,6 @@ const saved: BrandEditorState = {
   tokenOverrides: {},
   darkOverrides: null,
   darkTokenOverrides: null,
-  heroLayout: 'default',
 };
 
 describe('the org layout after the brand editor closes', () => {

@@ -42,7 +42,6 @@ const saved = (over: Partial<BrandEditorState> = {}): BrandEditorState => ({
   tokenOverrides: {},
   darkOverrides: null,
   darkTokenOverrides: null,
-  heroLayout: 'default',
   front: {},
   ...over,
 });

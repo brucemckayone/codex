@@ -24,10 +24,10 @@ import type { BrandEditorState } from './types';
  * same prefix logic and the same filter for attribute-only keys, so testing
  * the pure helper covers the behaviour for both.
  *
- * Codex-rwci4: hero-hide-* keys drive data-hero-hide-* ATTRIBUTES on the
- * org layout (set in _org/[slug]/+layout.svelte). They have no CSS
- * custom-property consumer, so emitting --color-hero-hide-* would just
- * pollute the inline style. The helper must skip them.
+ * The old landing hero's and topic selector's keys (`hero-hide-*`,
+ * `hero-logo-scale`, `hero-opt-*`, `topics-*`) are retired with their studio
+ * controls (2026-12-17): nothing reads them, so a value an org saved before
+ * must never be painted. The helper must skip them.
  */
 describe('tokenOverridesToCssVars', () => {
   it('emits --brand-* prefix for keys in BRAND_PREFIX_KEYS', () => {
@@ -115,7 +115,7 @@ describe('tokenOverridesToCssVars', () => {
     expect(missing).toEqual([]);
   });
 
-  it('skips hero-hide-* keys (attribute-only, no CSS consumer)', () => {
+  it('skips the retired hero-hide-* keys', () => {
     const result = tokenOverridesToCssVars({
       'hero-hide-title': '1',
       'hero-hide-logo': '1',
@@ -132,6 +132,22 @@ describe('tokenOverridesToCssVars', () => {
     expect(Object.keys(result)).toHaveLength(0);
   });
 
+  it('skips the retired hero-logo-scale and hero-opt-* keys', () => {
+    expect(
+      tokenOverridesToCssVars({
+        'hero-logo-scale': '1.2',
+        'hero-opt-purpose': 'consume',
+        'hero-opt-comp': 'showreel',
+      })
+    ).toEqual({});
+    expect(
+      darkTokenOverridesToCssVars({
+        'hero-logo-scale': '1.2',
+        'hero-opt-lead': 'logo',
+      })
+    ).toEqual({});
+  });
+
   it('mixed input: emits brand/color tokens, skips hero-hide-*', () => {
     const result = tokenOverridesToCssVars({
       'shader-preset': 'ether',
@@ -146,9 +162,8 @@ describe('tokenOverridesToCssVars', () => {
     expect(Object.keys(result)).toHaveLength(2);
   });
 
-  // Codex-8swlj.2: the landing's topic-selector style is read by
-  // resolveTopicsStyle, never through CSS, so it paints no
-  // `--color-topics-style`, light or dark.
+  // The landing's topic-selector style (Codex-8swlj.2), retired with its
+  // control: it paints no `--color-topics-style`, light or dark.
   it('skips topics-* keys, light and dark', () => {
     const stored = {
       'topics-style': 'windows',
@@ -247,7 +262,7 @@ describe('darkTokenOverridesToCssVars', () => {
     expect(result['--color-surface-secondary']).toBeUndefined();
   });
 
-  it('skips hero-hide-* keys (attribute-only, no CSS consumer)', () => {
+  it('skips the retired hero-hide-* keys', () => {
     const result = darkTokenOverridesToCssVars({
       'hero-hide-title': '1',
       'hero-hide-stats': '1',
@@ -324,11 +339,11 @@ describe('tokenOverrideStyle', () => {
   it('joins the light and dark mappings into one inline style', () => {
     expect(
       tokenOverrideStyle(
-        { 'hero-logo-scale': '2' },
+        { 'heading-color': '#A62B0C' },
         { 'surface-secondary': '#0a0a0a' }
       )
     ).toBe(
-      '--brand-hero-logo-scale: 2; --color-surface-secondary-dark: #0a0a0a'
+      '--brand-heading-color: #A62B0C; --color-surface-secondary-dark: #0a0a0a'
     );
   });
 
@@ -361,7 +376,6 @@ describe('brand fonts do not self-reference --font-sans (no CSS var cycle)', () 
     tokenOverrides: {},
     darkOverrides: null,
     darkTokenOverrides: null,
-    heroLayout: 'default',
   };
 
   function makeOrgLayout(): HTMLElement {
@@ -481,7 +495,6 @@ describe('the token overrides and the preview keep what the org layout binds', (
     tokenOverrides: {},
     darkOverrides: null,
     darkTokenOverrides: null,
-    heroLayout: 'default',
   };
 
   afterEach(() => {
@@ -589,7 +602,6 @@ describe('applyLayoutBrandInputs writes the layout back after the editor', () =>
     tokenOverrides: {},
     darkOverrides: null,
     darkTokenOverrides: null,
-    heroLayout: 'default',
   };
   // What the layout binds for an org with a background and no fine-tune
   // overrides: the case that lost its brand.
@@ -668,7 +680,6 @@ describe('injectBrandVars paints only a background it can measure', () => {
     tokenOverrides: {},
     darkOverrides: null,
     darkTokenOverrides: null,
-    heroLayout: 'default',
   };
 
   afterEach(() => {
@@ -747,7 +758,6 @@ describe('injectBrandVars writes the dark ground', () => {
     tokenOverrides: {},
     darkOverrides: null,
     darkTokenOverrides: null,
-    heroLayout: 'default',
   };
 
   afterEach(() => {
@@ -826,7 +836,6 @@ describe('injectBrandVars paints the canonical hex', () => {
       tokenOverrides: {},
       darkOverrides: { backgroundColor: ' #000000 ' },
       darkTokenOverrides: null,
-      heroLayout: 'default',
     });
 
     expect(el.style.getPropertyValue('--brand-bg-dark')).toBe('#000000');

@@ -35,7 +35,6 @@ export const BRANDING: BrandingSettingsResponse = {
   tokenOverrides: null,
   darkModeOverrides: null,
   darkTokenOverrides: null,
-  heroLayout: 'default',
   pricingFaq: null,
   front: null,
 };

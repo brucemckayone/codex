@@ -21,7 +21,7 @@
 
 import { focusAndLead } from '$lib/front/front-model';
 import type { FrontLoad } from '$lib/front/front-page';
-import { parseHeroOverrides } from '$lib/org-hero/hero-config';
+import { parseStoredOverrides } from '$lib/front/stored-overrides';
 import type { JourneyCardView } from '$lib/page-builder';
 import type { OrganizationData } from '$lib/types';
 import { createServerApi } from './api';
@@ -59,7 +59,7 @@ export async function loadFront({
       return fallback;
     };
   const { lead } = focusAndLead(
-    parseHeroOverrides(org.brandFineTune?.tokenOverrides)
+    parseStoredOverrides(org.brandFineTune?.tokenOverrides)
   );
 
   const params = new URLSearchParams({
