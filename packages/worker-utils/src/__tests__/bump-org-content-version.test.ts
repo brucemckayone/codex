@@ -21,7 +21,10 @@ vi.mock('@codex/database', async (importOriginal) => {
   return { ...actual, createDbClient };
 });
 
-import { bumpOrgContentVersion } from '../cache-fanout';
+import {
+  bumpOrgContentVersion,
+  invalidateOrgContentCaches,
+} from '../cache-fanout';
 
 const ORG_ID = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
 
@@ -128,5 +131,76 @@ describe('bumpOrgContentVersion', () => {
       'Cache invalidation failed',
       expect.objectContaining({ error: 'missing DATABASE_URL' })
     );
+  });
+});
+
+// The bumps alone (Codex-4mxee.13): organization-api owns the Front's purge,
+// so a write there that changes the org's content bumps the caches, waits for
+// them, and purges the Front itself after, rather than asking itself to.
+describe('invalidateOrgContentCaches', () => {
+  const KEYS = [
+    `cache:version:org:${ORG_ID}:content`,
+    `cache:version:categories:org:${ORG_ID}`,
+    `cache:version:org:${ORG_ID}:journeys`,
+    'cache:version:acme',
+    'cache:version:org:acme:creators',
+  ].sort();
+
+  it('resolves once every bump is written, and asks for no purge of the Front', async () => {
+    dbStub.query.organizations.findFirst.mockResolvedValue({ slug: 'acme' });
+    const fetched = vi.spyOn(globalThis, 'fetch');
+    const h = harness();
+    // Where the Front's copy is kept, with the worker secret: here
+    // bumpOrgContentVersion would ask organization-api for a purge.
+    await invalidateOrgContentCaches(
+      {
+        CACHE_KV: h.kv,
+        ENVIRONMENT: 'production',
+        WORKER_SHARED_SECRET: 'secret',
+      } as unknown as Bindings,
+      h.executionCtx,
+      ORG_ID
+    );
+    // Written by the time it resolves, before anything is drained.
+    expect([...h.puts].sort()).toEqual(KEYS);
+    expect(fetched).not.toHaveBeenCalled();
+    fetched.mockRestore();
+  });
+
+  it('never rejects: a bump that fails is logged, and the others still run', async () => {
+    createDbClient.mockImplementationOnce(() => {
+      throw new Error('missing DATABASE_URL');
+    });
+    const h = harness();
+    await expect(
+      invalidateOrgContentCaches(
+        { CACHE_KV: h.kv } as unknown as Bindings,
+        h.executionCtx,
+        ORG_ID,
+        h.obs as never
+      )
+    ).resolves.toBeUndefined();
+    expect(h.puts).toContain(`cache:version:org:${ORG_ID}:content`);
+    expect(h.obs.warn).toHaveBeenCalledWith(
+      'Cache invalidation failed',
+      expect.objectContaining({ error: 'missing DATABASE_URL' })
+    );
+  });
+
+  it('with no org id, or no CACHE_KV, bumps nothing', async () => {
+    createDbClient.mockClear();
+    const h = harness();
+    await invalidateOrgContentCaches(
+      { CACHE_KV: h.kv } as unknown as Bindings,
+      h.executionCtx,
+      null
+    );
+    await invalidateOrgContentCaches(
+      {} as unknown as Bindings,
+      h.executionCtx,
+      ORG_ID
+    );
+    expect(h.puts).toEqual([]);
+    expect(createDbClient).not.toHaveBeenCalled();
   });
 });

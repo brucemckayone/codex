@@ -24,6 +24,7 @@ export {
   type InvalidateOrgSlugCacheArgs,
   invalidateMemberCaches,
   invalidateMembershipCache,
+  invalidateOrgContentCaches,
   invalidateOrgSlugCache,
   type MemberCacheCtx,
 } from './cache-fanout';

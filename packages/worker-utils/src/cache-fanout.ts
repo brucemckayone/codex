@@ -211,6 +211,30 @@ export function bumpOrgContentVersion(
   // organization-api before the KV guard, which says nothing about it.
   requestFrontPurge({ env, executionCtx }, organizationId, obs);
   if (!organizationId || !env.CACHE_KV) return;
+  executionCtx.waitUntil(
+    invalidateOrgContentCaches(env, executionCtx, organizationId, obs)
+  );
+}
+
+/**
+ * The KV half of {@link bumpOrgContentVersion}, without its ask for a purge
+ * of the Front: the org content collection, its slug-keyed public caches, the
+ * topic list and the portal rails. For organization-api, which owns that
+ * purge (Codex-4mxee.13): a write there that changes the org's content waits
+ * for this, then calls `purgeOrgFront`, so the copy it drops is drawn again
+ * from fresh caches.
+ *
+ * Resolves once every bump is written; never rejects (a failed bump is logged
+ * through `obs` as a warning). Resolves at once without an org id or
+ * `CACHE_KV`.
+ */
+export function invalidateOrgContentCaches(
+  env: Bindings,
+  executionCtx: { waitUntil: WaitUntilFn },
+  organizationId: string | null | undefined,
+  obs?: ObservabilityClient
+): Promise<void> {
+  if (!organizationId || !env.CACHE_KV) return Promise.resolve();
   // Given `obs`, because the cache swallows a failed invalidation and logs it
   // only through its own client: the `.catch` below never sees one.
   const cache = new VersionedCache({
@@ -231,28 +255,28 @@ export function bumpOrgContentVersion(
       logger: obs,
     })
   );
-  executionCtx.waitUntil(
-    Promise.all([
-      // Invalidate org content collection version
-      cache.invalidate(CacheType.COLLECTION_ORG_CONTENT(organizationId)),
-      bySlug,
-      // Invalidate the public topic list: publish/unpublish/delete changes the
-      // set of categories with ≥1 published item, so a cached "Browse by topic"
-      // list could otherwise show empty or missing topics until TTL.
-      cache.invalidate(CacheType.CATEGORIES(organizationId)),
-      // Invalidate the public portal (journey) rails for the same reason
-      // (Codex-72k55): each card's `practiceCount`/`stageCount` counts only
-      // practices whose content is PUBLISHED, so publishing or unpublishing one
-      // practice changes cards that name no content at all. Without this bump a
-      // portal advertises "8 practices" while only 7 are reachable.
-      cache.invalidate(CacheType.COLLECTION_ORG_JOURNEYS(organizationId)),
-    ]).catch((err: unknown) => {
+  return Promise.all([
+    // Invalidate org content collection version
+    cache.invalidate(CacheType.COLLECTION_ORG_CONTENT(organizationId)),
+    bySlug,
+    // Invalidate the public topic list: publish/unpublish/delete changes the
+    // set of categories with ≥1 published item, so a cached "Browse by topic"
+    // list could otherwise show empty or missing topics until TTL.
+    cache.invalidate(CacheType.CATEGORIES(organizationId)),
+    // Invalidate the public portal (journey) rails for the same reason
+    // (Codex-72k55): each card's `practiceCount`/`stageCount` counts only
+    // practices whose content is PUBLISHED, so publishing or unpublishing one
+    // practice changes cards that name no content at all. Without this bump a
+    // portal advertises "8 practices" while only 7 are reachable.
+    cache.invalidate(CacheType.COLLECTION_ORG_JOURNEYS(organizationId)),
+  ])
+    .then(() => undefined)
+    .catch((err: unknown) => {
       obs?.warn('Cache invalidation failed', {
         organizationId,
         error: err instanceof Error ? err.message : String(err),
       });
-    })
-  );
+    });
 }
 
 /**
