@@ -88,10 +88,26 @@ describe('org address +page.server.ts — For you or the Front', () => {
     expect(loadForYouMock).not.toHaveBeenCalled();
   });
 
+  // Codex-4mxee.13.1: a Front read that falls back to an empty value marks
+  // the request, so the edge keeps no copy of a page that is not whole.
+  it("marks the request when one of the Front's reads fails", async () => {
+    const input = baseInput(false);
+    loadFrontMock.mockImplementation(
+      async ({ onFail }: { onFail?: (part: string) => void }) => {
+        onFail?.('topics');
+        return FRONT;
+      }
+    );
+    const { load } = await import('../+page.server');
+    await load(input);
+
+    expect(input.locals.notKept).toEqual(['topics']);
+  });
+
   it.each([
     ['For you', true],
     ['the Front', false],
-  ])('keeps %s private (the Front until its edge copy, epic 13)', async (_, inside) => {
+  ])('sends %s private: a kept copy is the edge step’s, never the page’s header', async (_, inside) => {
     const input = baseInput(inside);
     const { load } = await import('../+page.server');
     await load(input);

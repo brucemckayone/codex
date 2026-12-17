@@ -21,6 +21,7 @@
 import { CACHE_HEADERS } from '$lib/server/cache';
 import { loadForYou } from '$lib/server/for-you';
 import { loadFront } from '$lib/server/front';
+import { markNotKept } from '$lib/server/front-copy';
 import { readPlace } from '$lib/server/org-place';
 import type { PageServerLoad } from './$types';
 
@@ -68,9 +69,14 @@ export const load: PageServerLoad = async ({
     return { view: 'for-you' as const, ...forYou };
   }
 
-  // Everyone else: the Front. PRIVATE until its copy is kept at the edge
-  // (epic 13), which only a whole answer may be.
+  // Everyone else: the Front, sent PRIVATE: its kept copy is the edge step's
+  // (`$lib/server/front-copy`), and a read that fails marks the request so
+  // that no copy is kept of a page that is not whole (Codex-4mxee.13.1).
   setHeaders(CACHE_HEADERS.PRIVATE);
-  const front = await loadFront({ platform, org });
+  const front = await loadFront({
+    platform,
+    org,
+    onFail: (part) => markNotKept(locals, part),
+  });
   return { view: 'front' as const, ...front };
 };
