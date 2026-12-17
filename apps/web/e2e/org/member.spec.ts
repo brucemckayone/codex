@@ -1,4 +1,8 @@
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { type BrowserContext, expect, type Page } from '@playwright/test';
+import { type BudgetsFile, budgetOf } from '../../src/lib/perf/budgets';
 import { test } from '../fixtures/auth';
 import { aliasSessionCookies } from '../helpers/auth-cookies';
 import { orgUrl } from '../helpers/origin';
@@ -233,8 +237,8 @@ test.describe
 
 /**
  * The app's frame for people inside (Org Home epic 4, Codex-4mxee.4). A member
- * is inside; a visitor (signed out) keeps today's shell until the Front
- * (epic 12). Each case waits for the frame's client-only `data-ready` mark
+ * is inside; a visitor (signed out) gets the Front at `/` (epic 12) and
+ * keeps today's shell on every other page. Each case waits for the frame's client-only `data-ready` mark
  * before pressing anything: visible is not hydrated.
  */
 async function signIn(context: BrowserContext, cookie: string) {
@@ -357,7 +361,7 @@ test.describe
       expect(mainLeft).toBe(64);
     });
 
-    test("a visitor keeps today's rail", async ({
+    test("a visitor keeps today's rail on the org's other pages", async ({
       page,
       baseURL,
       createOrgMember,
@@ -370,7 +374,11 @@ test.describe
         orgName: `Visitor Org ${stamp}`,
         orgSlug: `visitor-org-${stamp}`,
       });
-      await page.goto(orgUrl(baseURL ?? '', owner.organization.slug, '/'));
+      // `/` is the Front for a visitor (Codex-4mxee.12.1): the frame is
+      // every other page's.
+      await page.goto(
+        orgUrl(baseURL ?? '', owner.organization.slug, '/explore')
+      );
 
       const rail = page.getByRole('navigation', {
         name: 'Organization navigation',
@@ -489,7 +497,7 @@ test.describe
       expect(900 - box.bottom).toBeLessThanOrEqual(32);
     });
 
-    test('a visitor has no action bar', async ({
+    test('a visitor has no action bar on the org’s other pages', async ({
       page,
       baseURL,
       createOrgMember,
@@ -502,7 +510,11 @@ test.describe
         orgName: `No Bar Org ${stamp}`,
         orgSlug: `no-bar-org-${stamp}`,
       });
-      await page.goto(orgUrl(baseURL ?? '', owner.organization.slug, '/'));
+      // `/` is the Front for a visitor (Codex-4mxee.12.1): the frame is
+      // every other page's.
+      await page.goto(
+        orgUrl(baseURL ?? '', owner.organization.slug, '/explore')
+      );
       await expect(
         page.getByRole('navigation', { name: 'Organization navigation' })
       ).toBeVisible();
@@ -652,7 +664,7 @@ test.describe
       expect(mainLeft).toBe(0);
     });
 
-    test('a visitor at 900px keeps today’s rail, and no dock', async ({
+    test('a visitor at 900px keeps today’s rail on the other pages, and no dock', async ({
       page,
       baseURL,
       createOrgMember,
@@ -666,7 +678,11 @@ test.describe
         orgName: `Tablet Visitor Org ${stamp}`,
         orgSlug: `tablet-visitor-org-${stamp}`,
       });
-      await page.goto(orgUrl(baseURL ?? '', owner.organization.slug, '/'));
+      // `/` is the Front for a visitor (Codex-4mxee.12.1): the frame is
+      // every other page's.
+      await page.goto(
+        orgUrl(baseURL ?? '', owner.organization.slug, '/explore')
+      );
       await expect(
         page.getByRole('navigation', { name: 'Organization navigation' })
       ).toBeVisible();
@@ -675,7 +691,7 @@ test.describe
       ).toBeHidden();
     });
 
-    test('a visitor keeps today’s dock, More and all', async ({
+    test('a visitor keeps today’s dock on the other pages, More and all', async ({
       page,
       baseURL,
       createOrgMember,
@@ -688,7 +704,11 @@ test.describe
         orgName: `Visitor Dock Org ${stamp}`,
         orgSlug: `visitor-dock-org-${stamp}`,
       });
-      await page.goto(orgUrl(baseURL ?? '', owner.organization.slug, '/'));
+      // `/` is the Front for a visitor (Codex-4mxee.12.1): the frame is
+      // every other page's.
+      await page.goto(
+        orgUrl(baseURL ?? '', owner.organization.slug, '/explore')
+      );
       const nav = page.getByRole('navigation', { name: 'Mobile navigation' });
       await expect(nav.getByRole('button', { name: 'More' })).toBeVisible();
       await expect(page.locator('.dock[data-inside]')).toHaveCount(0);
@@ -837,7 +857,7 @@ test.describe
       ).toHaveAttribute('aria-current', 'page');
     });
 
-    test('a visitor keeps today’s landing, and no For you', async ({
+    test('a visitor gets the Front, and no For you', async ({
       page,
       baseURL,
       createOrgMember,
@@ -852,7 +872,7 @@ test.describe
       });
       await page.goto(orgUrl(baseURL ?? '', owner.organization.slug, '/'));
 
-      await expect(page.locator('[data-hero-root]')).toBeVisible();
+      await expect(page.locator('.fr [data-block="top"]')).toBeVisible();
       await expect(
         page.getByRole('heading', { level: 1, name: /^Welcome back/ })
       ).toHaveCount(0);
@@ -2702,8 +2722,12 @@ test.describe
       await expect(page.locator('footer.org-footer')).toHaveCount(0);
     });
 
-    test('a visitor keeps the footer', async ({ page, baseURL }) => {
-      await page.goto(orgUrl(baseURL ?? '', 'of-blood-and-bones', '/'));
+    test('a visitor keeps the footer on the org’s other pages', async ({
+      page,
+      baseURL,
+    }) => {
+      // `/` is the Front, which brings its own (Codex-4mxee.12.1).
+      await page.goto(orgUrl(baseURL ?? '', 'of-blood-and-bones', '/explore'));
       const footer = page.locator('footer.org-footer');
       await expect(footer).toBeVisible();
       await expect(footer.getByRole('link', { name: 'Terms' })).toBeVisible();
@@ -2758,5 +2782,176 @@ test.describe
         orgUrl(baseURL ?? '', 'of-blood-and-bones', '/robots.txt')
       );
       expect(await held(page)).toEqual([]);
+    });
+  });
+
+/**
+ * The Front (Codex-4mxee.12.1, 12.2; prototype H round F1): the page that
+ * sells the org, at its own address, for a visitor and for someone signed in
+ * who does not follow it. Its own bar and footer, no frame, one world; the
+ * head shares the org; a free piece plays its preview; the ask follows you
+ * down; signed in, the ask follows the org and the page becomes For you.
+ * Each case waits for the Front's client-only `data-ready` mark.
+ */
+test.describe
+  .serial('The Front (Codex-4mxee.12.1)', () => {
+    test.use({ viewport: { width: 1440, height: 900 } });
+    const BONES = 'of-blood-and-bones';
+    const front = (page: Page) => page.locator('.fr[data-ready]');
+
+    test('a visitor gets the Front: its own bar and footer, no frame, one world', async ({
+      page,
+      baseURL,
+    }) => {
+      await page.goto(orgUrl(baseURL ?? '', BONES, '/'));
+      await expect(front(page)).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+      await expect(
+        page.getByRole('navigation', { name: 'Organization navigation' })
+      ).toHaveCount(0);
+      await expect(page.locator('footer.org-footer')).toHaveCount(0);
+      await expect(
+        page.locator('.fr-foot').getByRole('link', { name: 'Terms' })
+      ).toBeVisible();
+      // One WebGL context: no shader hero under the Front.
+      await expect(page.locator('.shader-hero--fullpage')).toHaveCount(0);
+      await expect(page.locator('.fr-top .fr-ask')).toHaveAttribute(
+        'href',
+        /^\/register\?redirect=/
+      );
+    });
+
+    test('the head shares the org, its site and its portals in pounds', async ({
+      page,
+      baseURL,
+    }) => {
+      await page.goto(orgUrl(baseURL ?? '', BONES, '/'));
+      const graphs = await page
+        .locator('script[type="application/ld+json"]')
+        .allTextContents();
+      const ld = graphs
+        .map((text) => JSON.parse(text) as { '@graph'?: { '@type': string }[] })
+        .find((data) => data['@graph']);
+      const types = (ld?.['@graph'] ?? []).map((node) => node['@type']);
+      expect(types).toEqual(
+        expect.arrayContaining(['Organization', 'WebSite', 'Course'])
+      );
+      await expect(page.locator('meta[property="og:image"]')).toHaveCount(1);
+      await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+        'href',
+        /\/$/
+      );
+    });
+
+    test('a free piece plays its 30-second preview', async ({
+      page,
+      baseURL,
+    }) => {
+      await page.goto(orgUrl(baseURL ?? '', BONES, '/'));
+      await expect(front(page)).toBeVisible();
+      await page.locator('[data-block="taste"] [data-play-id]').first().click();
+      await expect(page.getByRole('dialog')).toBeVisible();
+    });
+
+    test('the ask follows you down, and stands aside for the close', async ({
+      page,
+      baseURL,
+    }) => {
+      await page.goto(orgUrl(baseURL ?? '', BONES, '/'));
+      await expect(front(page)).toBeVisible();
+      const pin = page.locator('.fr-pin');
+      await expect(pin).toBeHidden();
+      await page.locator('[data-block="offer"]').scrollIntoViewIfNeeded();
+      await expect(pin).toBeVisible();
+      await page.locator('#close').scrollIntoViewIfNeeded();
+      await expect(pin).toBeHidden();
+    });
+
+    test('under reduced motion the world is never started, and nothing rises', async ({
+      page,
+      baseURL,
+    }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto(orgUrl(baseURL ?? '', BONES, '/'));
+      await expect(front(page)).toBeVisible();
+      await page.waitForTimeout(2500);
+      await expect(
+        page.locator('canvas[data-fr-world][data-fr-drawn]')
+      ).toHaveCount(0);
+      await expect(page.locator('.fr[data-rise]')).toHaveCount(0);
+    });
+
+    test('signed in but not following: Follow for free, and following brings For you', async ({
+      page,
+      baseURL,
+      createOrgMember,
+    }) => {
+      const stamp = Date.now();
+      // Someone with an org of their own, who does not follow this one.
+      const other = await createOrgMember({
+        email: `front-signed-${stamp}@test.com`,
+        password: 'Test123!@#',
+        orgRole: 'owner',
+        orgName: `Front Signed ${stamp}`,
+        orgSlug: `front-signed-${stamp}`,
+      });
+      await signIn(page.context(), other.cookie);
+      await page.goto(orgUrl(baseURL ?? '', BONES, '/'));
+      await expect(
+        page.locator('.fr[data-ready][data-me="signed"]')
+      ).toBeVisible();
+      const ask = page.locator('.fr-top .fr-ask');
+      await expect(ask.locator('[data-for="signed"]')).toBeVisible();
+      await expect(ask.locator('[data-for="signed"]')).toHaveText(
+        'Follow for free'
+      );
+      await ask.click();
+      await expect(page.locator('[data-frame="inside"]')).toBeVisible();
+      await expect(page.locator('.fr')).toHaveCount(0);
+    });
+
+    // Codex-4mxee.13.4: a copy is kept only where a purge reaches it, so in
+    // the test environment every visit is drawn, and every response a browser
+    // gets is private, the copy's own address included.
+    test('a visitor is sent the Front private, and nothing is kept here', async ({
+      page,
+      baseURL,
+    }) => {
+      const first = await page.request.get(orgUrl(baseURL ?? '', BONES, '/'));
+      const again = await page.request.get(orgUrl(baseURL ?? '', BONES, '/'));
+      for (const res of [first, again]) {
+        expect(res.status()).toBe(200);
+        expect(res.headers()['cache-control']).toBe('private, no-cache');
+        expect(res.headers()['x-front-build']).toBeUndefined();
+      }
+      expect(again.headers()['x-request-id']).not.toBe(
+        first.headers()['x-request-id']
+      );
+      const copy = await page.request.get(
+        orgUrl(baseURL ?? '', BONES, '/__front-copy')
+      );
+      expect(copy.status()).toBe(404);
+    });
+
+    test("the Front's page data stays under its budget", async ({
+      page,
+      baseURL,
+    }) => {
+      const budgets = JSON.parse(
+        readFileSync(
+          join(
+            dirname(fileURLToPath(import.meta.url)),
+            '../../src/lib/perf/budgets.json'
+          ),
+          'utf8'
+        )
+      ) as BudgetsFile;
+      const limit = budgetOf(budgets, 'front.pageDataKb')?.limit ?? 0;
+      const res = await page.request.get(
+        orgUrl(baseURL ?? '', BONES, '/__data.json?x-sveltekit-invalidated=01')
+      );
+      expect(res.ok()).toBe(true);
+      const kb = (await res.body()).byteLength / 1024;
+      expect(kb).toBeLessThanOrEqual(limit);
     });
   });

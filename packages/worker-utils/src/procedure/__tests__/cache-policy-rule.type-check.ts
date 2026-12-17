@@ -261,6 +261,23 @@ export const workerPerViewer = procedure({
   handler: async () => ({ ok: true }),
 });
 
+// --- the Front copy's preset -----------------------------------------------
+// `front` is the header apps/web stores ON its kept copy, 15 minutes at the
+// edge, with a purge path only for that one key (Codex-4mxee.13.4). A route
+// declaring it would hand browsers and shared caches a 15-minute window with
+// no purge at all, so no auth level may, not even `none`.
+export const noneFront = procedure({
+  // @ts-expect-error no route may declare cache: 'front'
+  policy: { auth: 'none', cache: 'front' },
+  handler: async () => ({ ok: true }),
+});
+
+export const optionalFront = procedure({
+  // @ts-expect-error no route may declare cache: 'front'
+  policy: { auth: 'optional', cache: 'front', variesBySession: false },
+  handler: async () => ({ ok: true }),
+});
+
 export const platformOwnerPublic = procedure({
   // @ts-expect-error auth: 'platform_owner' may not declare cache: 'public'
   policy: { auth: 'platform_owner', cache: 'public' },

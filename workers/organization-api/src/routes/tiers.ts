@@ -32,7 +32,12 @@ import {
   updateTierSchema,
   uuidSchema,
 } from '@codex/validation';
-import { cachedRead, PaginatedResult, procedure } from '@codex/worker-utils';
+import {
+  cachedRead,
+  PaginatedResult,
+  procedure,
+  purgeOrgFront,
+} from '@codex/worker-utils';
 import { Hono } from 'hono';
 import { z } from 'zod';
 
@@ -79,32 +84,38 @@ import { z } from 'zod';
  */
 async function warmTierCache(
   ctx: {
-    env: { CACHE_KV?: import('@cloudflare/workers-types').KVNamespace };
+    env: HonoEnv['Bindings'];
     executionCtx: { waitUntil: WaitUntilFn };
     obs?: ObservabilityClient;
     services: { tier: { listTiers(orgId: string): Promise<unknown> } };
   },
   orgId: string
 ): Promise<void> {
-  if (!ctx.env.CACHE_KV) return;
-  const cache = new VersionedCache({
-    kv: ctx.env.CACHE_KV,
-    waitUntil: (promise) => ctx.executionCtx.waitUntil(promise),
-    obs: ctx.obs,
-  });
-  let tiers: unknown;
   try {
-    tiers = await ctx.services.tier.listTiers(orgId);
-  } catch (error) {
-    ctx.obs?.error('Tier cache refresh failed: the cached list is stale', {
-      organizationId: orgId,
-      error: error instanceof Error ? error.message : String(error),
+    if (!ctx.env.CACHE_KV) return;
+    const cache = new VersionedCache({
+      kv: ctx.env.CACHE_KV,
+      waitUntil: (promise) => ctx.executionCtx.waitUntil(promise),
+      obs: ctx.obs,
     });
+    let tiers: unknown;
+    try {
+      tiers = await ctx.services.tier.listTiers(orgId);
+    } catch (error) {
+      ctx.obs?.error('Tier cache refresh failed: the cached list is stale', {
+        organizationId: orgId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      await cache.invalidate(CacheType.COLLECTION_ORG_TIERS(orgId));
+      return;
+    }
+    await cache.set(orgId, CacheType.ORG_TIERS, tiers, { ttl: 86400 });
     await cache.invalidate(CacheType.COLLECTION_ORG_TIERS(orgId));
-    return;
+  } finally {
+    // The Front shows the plans and their prices (Codex-4mxee.13.3): its
+    // copy is purged once the cached list is fresh, in waitUntil.
+    purgeOrgFront(ctx, orgId, ctx.obs);
   }
-  await cache.set(orgId, CacheType.ORG_TIERS, tiers, { ttl: 86400 });
-  await cache.invalidate(CacheType.COLLECTION_ORG_TIERS(orgId));
 }
 
 const app = new Hono<HonoEnv>();

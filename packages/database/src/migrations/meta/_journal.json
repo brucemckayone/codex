@@ -974,6 +974,13 @@
       "when": 1797437128165,
       "tag": "0138_course_subscription_pending_billing",
       "breakpoints": true
+    },
+    {
+      "idx": 139,
+      "version": "7",
+      "when": 1797463376478,
+      "tag": "0139_branding_front",
+      "breakpoints": true
     }
   ]
 }

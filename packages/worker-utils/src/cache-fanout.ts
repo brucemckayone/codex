@@ -27,6 +27,7 @@ import type { Database } from '@codex/database';
 import { createDbClient, eq, schema } from '@codex/database';
 import { ObservabilityClient } from '@codex/observability';
 import type { Bindings } from '@codex/shared-types';
+import { requestFrontPurge } from './front-copy';
 import { membershipCacheKey } from './procedure/org-helpers';
 
 /**
@@ -206,6 +207,9 @@ export function bumpOrgContentVersion(
   organizationId: string | null | undefined,
   obs?: ObservabilityClient
 ): void {
+  // The org's kept Front shows its content (Codex-4mxee.13.3): asked of
+  // organization-api before the KV guard, which says nothing about it.
+  requestFrontPurge({ env, executionCtx }, organizationId, obs);
   if (!organizationId || !env.CACHE_KV) return;
   // Given `obs`, because the cache swallows a failed invalidation and logs it
   // only through its own client: the `.catch` below never sees one.
@@ -275,6 +279,8 @@ export function bumpOrgJourneysVersion(
   organizationId: string | null | undefined,
   obs?: ObservabilityClient
 ): void {
+  // The org's kept Front shows its portals (Codex-4mxee.13.3).
+  requestFrontPurge({ env, executionCtx }, organizationId, obs);
   if (!organizationId || !env.CACHE_KV) return;
   // Given `obs`: the cache logs a failed invalidation only through its own
   // client, so the `.catch` below never sees one.

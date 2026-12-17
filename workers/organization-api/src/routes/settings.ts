@@ -10,6 +10,9 @@
  * - PUT    /api/organizations/:id/settings/branding     - Update branding settings
  * - POST   /api/organizations/:id/settings/branding/logo - Upload logo
  * - DELETE /api/organizations/:id/settings/branding/logo - Delete logo
+ * - POST   /api/organizations/:id/settings/branding/front-picture - The Front's picture
+ * - DELETE /api/organizations/:id/settings/branding/front-picture - Remove it
+ * - POST   /api/organizations/:id/settings/branding/front-poster - The world's poster
  * - GET    /api/organizations/:id/settings/contact      - Get contact settings
  * - PUT    /api/organizations/:id/settings/contact      - Update contact settings
  * - GET    /api/organizations/:id/settings/features     - Get feature settings
@@ -32,8 +35,11 @@ import type {
 } from '@codex/shared-types';
 import {
   ALLOWED_LOGO_MIME_TYPES,
+  FRONT_POSTER_COLOURS,
   linkIntroVideoSchema,
+  MAX_IMAGE_SIZE_BYTES,
   MAX_LOGO_FILE_SIZE_BYTES,
+  SUPPORTED_IMAGE_MIME_TYPES,
   updateBrandingSchema,
   updateContactSchema,
   updateFeaturesSchema,
@@ -43,6 +49,7 @@ import {
   invalidateOrgSlugCache,
   multipartProcedure,
   procedure,
+  purgeOrgFront,
 } from '@codex/worker-utils';
 
 import { Hono } from 'hono';
@@ -71,36 +78,56 @@ async function invalidateBrandAndCache(
   orgId: string,
   obs?: ObservabilityClient
 ): Promise<void> {
-  if (!ctx.env.CACHE_KV) return;
+  try {
+    if (!ctx.env.CACHE_KV) return;
 
-  // 1. Synchronous: invalidate the slug-keyed public info cache.
-  //    This is the cache that `/public/:slug/info` reads on reload.
-  //    R14 (denoise iter-011): use shared `invalidateOrgSlugCache` helper
-  //    instead of inlining the slug-resolve + invalidate block.
-  const db = createDbClient(ctx.env);
-  const cache = new VersionedCache({
-    kv: ctx.env.CACHE_KV,
-    waitUntil: (promise) => ctx.executionCtx.waitUntil(promise),
-    // The cache logs a failed invalidation only through its own obs.
-    obs,
-  });
-  await invalidateOrgSlugCache({ db, cache, orgId, logger: obs });
+    // 1. Synchronous: invalidate the slug-keyed public info cache.
+    //    This is the cache that `/public/:slug/info` reads on reload.
+    //    R14 (denoise iter-011): use shared `invalidateOrgSlugCache` helper
+    //    instead of inlining the slug-resolve + invalidate block.
+    const db = createDbClient(ctx.env);
+    const cache = new VersionedCache({
+      kv: ctx.env.CACHE_KV,
+      waitUntil: (promise) => ctx.executionCtx.waitUntil(promise),
+      // The cache logs a failed invalidation only through its own obs.
+      obs,
+    });
+    await invalidateOrgSlugCache({ db, cache, orgId, logger: obs });
 
-  // 2. Fire-and-forget: bump orgId-keyed version for client staleness polling.
-  ctx.executionCtx.waitUntil(
-    cache.invalidate(orgId).catch((err: unknown) => {
-      obs?.warn(`Background CACHE_KV invalidate failed for org ${orgId}`, {
-        orgId,
-        error: err instanceof Error ? err.message : String(err),
-      });
-    })
-  );
+    // 2. Fire-and-forget: bump orgId-keyed version for client staleness polling.
+    ctx.executionCtx.waitUntil(
+      cache.invalidate(orgId).catch((err: unknown) => {
+        obs?.warn(`Background CACHE_KV invalidate failed for org ${orgId}`, {
+          orgId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      })
+    );
+  } finally {
+    // 3. The org's kept Front shows its brand (Codex-4mxee.13.3). Purged in
+    //    waitUntil, never awaited, and only once the slug-keyed info is
+    //    stale, so the next visit here draws the new brand, not the old.
+    //    Also without CACHE_KV, which says nothing about the edge copy.
+    purgeOrgFront(ctx, orgId, obs);
+  }
 }
 
 const app = new Hono<HonoEnv>();
 
 // Param schema for org ID validation
 const orgIdParamSchema = z.object({ id: uuidSchema });
+
+/** The poster's colours, as the web hashes them (`FRONT_POSTER_COLOURS`). */
+const frontPosterQuerySchema = z.object({
+  colours: z.string().regex(FRONT_POSTER_COLOURS),
+});
+
+/** One of the poster's three drawn files: a raster picture, decoded again here. */
+const POSTER_FILE = {
+  required: true,
+  maxSize: MAX_IMAGE_SIZE_BYTES,
+  allowedMimeTypes: Array.from(SUPPORTED_IMAGE_MIME_TYPES),
+} as const;
 
 // ============================================================================
 // GET /api/organizations/:id/settings - Get all settings
@@ -225,6 +252,159 @@ app.delete(
 
       await invalidateBrandAndCache(ctx, ctx.input.params.id, ctx.obs);
 
+      return result;
+    },
+  })
+);
+
+// ============================================================================
+// The Front's picture and poster (Codex-4mxee.12.3, D2 figures 4 and 6)
+// ============================================================================
+
+/**
+ * POST /api/organizations/:id/settings/branding/front-picture
+ *
+ * The Front's own picture, behind or beside its first screen's words and in
+ * its share card: four WebP widths and a JPEG for link previews, made as the
+ * page builder's pictures are (`ImageProcessingService.processFrontPicture`),
+ * under a fresh key per upload. Raster only: an SVG is refused before
+ * anything is stored.
+ *
+ * Who: the org's owners and admins (`requireOrgManagement`, as every brand
+ * write). `strict` (20/min), the page builder's image upload's preset; the
+ * worker has its `RATE_LIMIT_STRICT` binding.
+ *
+ * Order: files first, then the row, then the replaced picture's files. A row
+ * write that fails deletes the new files; the replaced files go only after
+ * the row stops naming them, in `waitUntil`, so the answer never waits on R2.
+ *
+ * Multipart form: `picture`. Returns the brand settings, `front` carrying the
+ * picture's key and size.
+ */
+app.post(
+  '/branding/front-picture',
+  multipartProcedure({
+    policy: {
+      auth: 'required',
+      requireOrgManagement: true,
+      rateLimit: 'strict',
+    },
+    input: { params: orgIdParamSchema },
+    files: {
+      picture: {
+        required: true,
+        maxSize: MAX_IMAGE_SIZE_BYTES,
+        allowedMimeTypes: Array.from(SUPPORTED_IMAGE_MIME_TYPES),
+      },
+    },
+    handler: async (ctx): Promise<BrandingSettingsResponse> => {
+      const orgId = ctx.input.params.id;
+      const { picture: upload } = ctx.files;
+      const stored = await ctx.services.imageProcessing.processFrontPicture(
+        orgId,
+        new File([upload.buffer], upload.name, { type: upload.type })
+      );
+
+      let result: Awaited<
+        ReturnType<typeof ctx.services.settings.setFrontPicture>
+      >;
+      try {
+        result = await ctx.services.settings.setFrontPicture({
+          key: stored.key,
+          w: stored.w,
+          h: stored.h,
+        });
+      } catch (error) {
+        await ctx.services.imageProcessing.deleteFrontPicture(stored.key);
+        throw error;
+      }
+
+      const { replaced } = result;
+      if (replaced) {
+        ctx.executionCtx.waitUntil(
+          ctx.services.imageProcessing.deleteFrontPicture(replaced.key)
+        );
+      }
+      await invalidateBrandAndCache(ctx, orgId, ctx.obs);
+      return result.branding;
+    },
+  })
+);
+
+/**
+ * DELETE /api/organizations/:id/settings/branding/front-picture
+ *
+ * Take the Front's picture away; its files are deleted after the row stops
+ * naming them. The Front then draws its world, or its words alone.
+ */
+app.delete(
+  '/branding/front-picture',
+  procedure({
+    policy: {
+      auth: 'required',
+      requireOrgManagement: true,
+      rateLimit: 'strict',
+    },
+    input: { params: orgIdParamSchema },
+    handler: async (ctx): Promise<BrandingSettingsResponse> => {
+      const { branding, replaced } =
+        await ctx.services.settings.clearFrontPicture();
+      if (replaced) {
+        ctx.executionCtx.waitUntil(
+          ctx.services.imageProcessing.deleteFrontPicture(replaced.key)
+        );
+      }
+      await invalidateBrandAndCache(ctx, ctx.input.params.id, ctx.obs);
+      return branding;
+    },
+  })
+);
+
+/**
+ * POST /api/organizations/:id/settings/branding/front-poster?colours=<16 hex>
+ *
+ * The world's poster (D2 decision 2): drawn in the studio's browser from the
+ * world it already shows, at its starting moment, in two shapes and the
+ * share size. Each file is decoded and re-encoded here at exactly its size
+ * (`processFrontPoster`), under one key per set of colours, so what a key
+ * holds never changes and a page drawn before a brand change still finds the
+ * poster it names. `colours` is the web's hash of the colours it was drawn
+ * in; the page uses the poster only while its brand still hashes to it.
+ *
+ * Who and how often: as the picture.
+ *
+ * Multipart form: `wide` (720 by 450), `tall` (195 by 422), `share` (1200 by
+ * 630).
+ */
+app.post(
+  '/branding/front-poster',
+  multipartProcedure({
+    policy: {
+      auth: 'required',
+      requireOrgManagement: true,
+      rateLimit: 'strict',
+    },
+    input: { params: orgIdParamSchema, query: frontPosterQuerySchema },
+    files: {
+      wide: POSTER_FILE,
+      tall: POSTER_FILE,
+      share: POSTER_FILE,
+    },
+    handler: async (ctx): Promise<BrandingSettingsResponse> => {
+      const orgId = ctx.input.params.id;
+      const asFile = (f: { buffer: ArrayBuffer; name: string; type: string }) =>
+        new File([f.buffer], f.name, { type: f.type });
+      const poster = await ctx.services.imageProcessing.processFrontPoster(
+        orgId,
+        ctx.input.query.colours,
+        {
+          wide: asFile(ctx.files.wide),
+          tall: asFile(ctx.files.tall),
+          share: asFile(ctx.files.share),
+        }
+      );
+      const result = await ctx.services.settings.setFrontPoster(poster);
+      await invalidateBrandAndCache(ctx, orgId, ctx.obs);
       return result;
     },
   })

@@ -22,6 +22,7 @@ import { logger } from '$lib/observability';
 import { lastKindOf, type OrgSets } from '$lib/org-copy/sets';
 import type { createServerApi } from '$lib/server/api';
 import { ApiError } from '$lib/server/errors';
+import { markNotKept } from '$lib/server/front-copy';
 import {
   absorbKnownMissingSlug,
   rememberMissingSlug,
@@ -110,6 +111,10 @@ export const load: LayoutServerLoad = async ({
 
     if (org && typeof org === 'object' && 'id' in org) {
       layoutTimer.end({ slug, path: 'public' });
+      // A part of the org the worker could not read (its brand, its film's
+      // host) fell back to empty: no copy of this page is kept
+      // (Codex-4mxee.13.1).
+      if (org.partial) markNotKept(locals, 'org');
 
       // Stream version keys for client-side staleness detection (non-blocking).
       // Versions don't affect first paint — only used by $effect after hydration.
@@ -117,7 +122,7 @@ export const load: LayoutServerLoad = async ({
 
       // Fetch tiers for "Included" badges (public, KV-cached ~10ms).
       // User subscription data is loaded client-side via subscriptionCollection.
-      const tiers = loadOrgTiers(api, org.id);
+      const tiers = loadOrgTiers(api, org.id, locals);
       const frame = await loadFrame(api, org.id, locals.user, cookies, studio);
 
       return {
@@ -196,12 +201,15 @@ export const load: LayoutServerLoad = async ({
 
     if (org) {
       layoutTimer.end({ slug, path: 'auth-fallback' });
+      // The fallback's org has none of the public read's brand and settings:
+      // no copy of this page is kept (Codex-4mxee.13.1).
+      markNotKept(locals, 'org');
 
       const versions = readOrgVersions(platform, org, locals.user?.id);
 
       // Fetch tiers for "Included" badges (public, KV-cached ~10ms).
       // User subscription data is loaded client-side via subscriptionCollection.
-      const tiers = loadOrgTiers(api, org.id);
+      const tiers = loadOrgTiers(api, org.id, locals);
       const frame = await loadFrame(api, org.id, locals.user, cookies, studio);
 
       return {
@@ -350,7 +358,12 @@ async function loadFrame(
  */
 async function loadOrgTiers(
   api: ReturnType<typeof createServerApi>,
-  orgId: string
+  orgId: string,
+  locals: App.Locals
 ): Promise<SubscriptionTier[]> {
-  return api.tiers.list(orgId).catch(() => [] as SubscriptionTier[]);
+  return api.tiers.list(orgId).catch(() => {
+    // Drawn with no plans: no copy of this page is kept (Codex-4mxee.13.1).
+    markNotKept(locals, 'tiers');
+    return [] as SubscriptionTier[];
+  });
 }

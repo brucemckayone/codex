@@ -17,6 +17,8 @@ import type {
   FeatureSettingsResponse,
 } from '@codex/shared-types';
 import type {
+  FrontPicture,
+  FrontPoster,
   UpdateBrandingInput,
   UpdateContactInput,
   UpdateFeaturesInput,
@@ -156,6 +158,24 @@ export class PlatformSettingsFacade {
    */
   async unlinkIntroVideo(): Promise<BrandingSettingsResponse> {
     return this.branding.unlinkIntroVideo();
+  }
+
+  /**
+   * Point the Front at a picture its upload stored (Codex-4mxee.12.3); the
+   * picture it replaced comes back for the caller to delete.
+   */
+  async setFrontPicture(picture: FrontPicture) {
+    return this.branding.setFrontPicture(picture);
+  }
+
+  /** Take the Front's picture away; it comes back for the caller to delete. */
+  async clearFrontPicture() {
+    return this.branding.clearFrontPicture();
+  }
+
+  /** Note the colours the world's poster was last drawn in. */
+  async setFrontPoster(poster: FrontPoster): Promise<BrandingSettingsResponse> {
+    return this.branding.setFrontPoster(poster);
   }
 
   // ============================================================================

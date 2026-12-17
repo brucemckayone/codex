@@ -80,6 +80,7 @@ import {
   invalidateMemberCaches,
   PaginatedResult,
   procedure,
+  requestFrontPurge,
   standardDatabaseCheck,
 } from '@codex/worker-utils';
 import type { AdminApiEnv } from './types';
@@ -907,6 +908,9 @@ app.post(
         [change.ownerUserId, change.previousOwnerUserId],
         ctx.obs
       );
+      // The org's kept Front shows its people: organization-api purges it
+      // (Codex-4mxee.13.3).
+      requestFrontPurge(ctx, orgId, ctx.obs);
       return change;
     },
   })

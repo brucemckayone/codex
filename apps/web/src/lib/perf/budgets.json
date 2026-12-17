@@ -169,6 +169,26 @@
       "readers": [
         "the lane's weight tool (weight-e10g.mjs, kept with the performance handover); the first-visit test will read this when it is wired in"
       ]
+    },
+    "front.loadCalls": {
+      "limit": 6,
+      "unit": "worker calls",
+      "better": "lower",
+      "blocks": true,
+      "today": "6 (Codex-4mxee.12.1): the catalogue, the portals, the counts, the plans, the subjects and the people, each with no session; the org read is the layout's, made once per request.",
+      "reason": "The Front asks the same six lists for everyone and nothing about the person looking (D2 figure 1, its first rule): a new block draws from these lists, or argues its own call here.",
+      "scope": "the Front's own server load, for a visitor at the org's address (lib/server/front.ts)",
+      "readers": ["apps/web/src/lib/server/front.test.ts"]
+    },
+    "front.pageDataKb": {
+      "limit": 8,
+      "unit": "kB of the Front's page data (its __data.json node, streamed parts included), uncompressed, on the show org",
+      "better": "lower",
+      "blocks": true,
+      "today": "5.6 kB on Of Blood & Bones (29 pieces, 4 portals, 6 subjects, 1 person), signed out, on the local dev stack, 2026-12-17.",
+      "reason": "The Front sends only what it draws from each row (lib/server/front.ts), so its data grows with the 50 newest pieces it reads and no further. A byte count does not flicker, so it can block.",
+      "scope": "the Front's page data on a first visit, for a visitor",
+      "readers": ["apps/web/e2e/org/member.spec.ts"]
     }
   }
 }

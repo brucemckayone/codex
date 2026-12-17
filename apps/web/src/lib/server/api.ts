@@ -13,6 +13,7 @@ import type {
   ContentHeld,
   CourseEntryResponse,
   CourseFilmStreamResponse,
+  FreePreviewResponse,
   MediaPreviewResponse,
   OrgFilmStreamResponse,
   PlaybackProgressResponse,
@@ -1775,6 +1776,18 @@ export function createServerApi(
        * when it may only play its 30s preview (paid content uses it, it is
        * not ready, or its creator left). Public; the worker re-checks.
        */
+      /**
+       * A plainly free piece's 30-second preview, for anyone (Codex-4mxee.12.4):
+       * the Front's "Play a preview". Null for a piece that is not free, has no
+       * preview, or does not exist. The answer is the same for everyone: the
+       * Front asks it with no session (`requestFreePreview`).
+       */
+      freePreview: (contentId: string) =>
+        request<FreePreviewResponse | null>(
+          'access',
+          `/api/access/content/${encodeURIComponent(contentId)}/preview`
+        ),
+
       orgFilmStream: (organizationId: string) =>
         request<OrgFilmStreamResponse | null>(
           'access',
@@ -2449,6 +2462,31 @@ export function createServerApi(
           {
             method: 'DELETE',
           }
+        ),
+
+      /**
+       * Upload (or replace) the Front's own picture (Codex-4mxee.12.3):
+       * raster only, stored at four widths and a share size by the worker.
+       */
+      uploadFrontPicture: (
+        id: string,
+        file: File
+      ): Promise<BrandingSettingsResponse> =>
+        forwardMultipartUpload<BrandingSettingsResponse>({
+          url: `${serverApiUrl(platform, 'org')}/api/organizations/${id}/settings/branding/front-picture`,
+          fieldName: 'picture',
+          file,
+          fallbackFilename: 'picture',
+          sessionCookie,
+          failureMessage: 'Picture upload failed',
+        }),
+
+      /** Take the Front's own picture away. */
+      deleteFrontPicture: (id: string) =>
+        request<BrandingSettingsResponse>(
+          'org',
+          `/api/organizations/${id}/settings/branding/front-picture`,
+          { method: 'DELETE' }
         ),
 
       /**

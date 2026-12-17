@@ -43,6 +43,7 @@ import {
   multipartProcedure,
   PaginatedResult,
   procedure,
+  requestFrontPurge,
 } from '@codex/worker-utils';
 import { Hono } from 'hono';
 import { resolveCategoryCoverUrl } from './category-cover-url';
@@ -243,6 +244,9 @@ app.post(
         space
       );
       invalidateCategories(ctx.env, ctx.executionCtx, space, ctx.obs);
+      // The org's kept Front shows its topics (Codex-4mxee.13.3). The
+      // reorder, edit and delete ask through bumpOrgJourneysVersion.
+      requestFrontPurge(ctx, space.organizationId, ctx.obs);
       return category;
     },
   })
@@ -470,9 +474,11 @@ app.post(
               space
             )
         )
-        .finally(() =>
-          invalidateCategories(ctx.env, ctx.executionCtx, space, ctx.obs)
-        );
+        .finally(() => {
+          invalidateCategories(ctx.env, ctx.executionCtx, space, ctx.obs);
+          // A topic's cover is on the org's kept Front (Codex-4mxee.13.3).
+          requestFrontPurge(ctx, space.organizationId, ctx.obs);
+        });
 
       return {
         coverImageKey: updated.coverImageKey,

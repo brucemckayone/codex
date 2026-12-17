@@ -62,6 +62,7 @@ import {
   invalidateOrgSlugCacheEntry,
   PaginatedResult,
   procedure,
+  purgeOrgFront,
 } from '@codex/worker-utils';
 import { Hono } from 'hono';
 import { z } from 'zod';
@@ -304,6 +305,7 @@ async function fetchPublicOrgInfo(
     darkModeOverrides: string | null;
     darkTokenOverrides: string | null;
     heroLayout: string;
+    front: string | null;
   };
 
   const brandingDefaults: BrandingInfo = {
@@ -320,6 +322,7 @@ async function fetchPublicOrgInfo(
     darkModeOverrides: null,
     darkTokenOverrides: null,
     heroLayout: 'default',
+    front: null,
   };
 
   let branding: BrandingInfo = brandingDefaults;
@@ -339,6 +342,7 @@ async function fetchPublicOrgInfo(
       darkModeOverrides: b.darkModeOverrides ?? null,
       darkTokenOverrides: b.darkTokenOverrides ?? null,
       heroLayout: b.heroLayout ?? 'default',
+      front: b.front ?? null,
     };
   }
 
@@ -397,8 +401,18 @@ async function fetchPublicOrgInfo(
       darkTokenOverrides: branding.darkTokenOverrides,
     },
     enableSubscriptions,
+    // The Front's settings (Codex-4mxee.12.3): its look, words, blocks and
+    // uploads, as a JSON string every reader takes through `readFront`.
+    front: branding.front,
+    // The host the Front's picture and poster keys resolve against (they are
+    // stored by key, as `getCoursePage` echoes its own), or null with none.
+    mediaBaseUrl: bases.assets ?? null,
   };
-  return { info, partial: failed.length > 0 || baseMissing };
+  // The answer says whether a part of it is its fallback (Codex-4mxee.13.1):
+  // the Front's kept copy is made only from a whole answer, so a missing logo
+  // or film is never served to every visitor for the copy's life.
+  const partial = failed.length > 0 || baseMissing;
+  return { info: { ...info, partial }, partial };
 }
 
 /**
@@ -689,6 +703,13 @@ app.patch(
         ctx.input.body
       );
 
+      // The Front shows the org's name and words (Codex-4mxee.13.3): its
+      // copy is purged, at the old address too on a rename, which the slugs
+      // in hand make one request and no slug read.
+      purgeOrgFront(ctx, updated.id, ctx.obs, {
+        slugs: oldSlug ? [updated.slug, oldSlug] : [updated.slug],
+      });
+
       // Invalidate VersionedCache for public org info (keyed by slug)
       if (ctx.env.CACHE_KV) {
         const cache = new VersionedCache({
@@ -784,6 +805,9 @@ app.delete(
 
       // Invalidate slug-keyed VersionedCache for public org info
       if (org) {
+        // A deleted org's Front must not go on being served from its copy
+        // (Codex-4mxee.13.3).
+        purgeOrgFront(ctx, org.id, ctx.obs, { slugs: [org.slug] });
         const invalidations: Promise<unknown>[] = [];
         if (ctx.env.CACHE_KV) {
           const cache = new VersionedCache({

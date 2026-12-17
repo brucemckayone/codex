@@ -54,13 +54,18 @@ describe('resolvePreviewPath', () => {
 });
 
 describe('preview model constants', () => {
-  it('exposes exactly the four route switcher entries (Nav retired)', () => {
+  it('exposes exactly the five route switcher entries (Nav retired)', () => {
     expect(PREVIEW_ROUTES.map((r) => r.id)).toEqual([
       'landing',
+      'front',
       'grid',
       'detail',
       'player',
     ]);
+  });
+
+  it('shows the selling page as a visitor sees it, whoever is signed in (Codex-4mxee.12.3)', () => {
+    expect(resolvePreviewPath('front')).toBe('/brand-preview/front');
   });
 
   it('marks only detail as content-requiring (player demo is synthetic)', () => {

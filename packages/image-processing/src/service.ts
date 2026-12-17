@@ -6,6 +6,7 @@
  */
 
 import type { R2Service } from '@codex/cloudflare-clients';
+import { R2_IMMUTABLE_OBJECT_CACHE_CONTROL } from '@codex/constants';
 import {
   and,
   eq,
@@ -26,6 +27,11 @@ import {
 } from '@codex/transcoding';
 import {
   extractMimeType,
+  FRONT_POSTER_SIZES,
+  type FrontPicture,
+  type FrontPoster,
+  frontPictureKey,
+  frontPosterKey,
   MAX_IMAGE_SIZE_BYTES,
   readStillFolderName,
   SUPPORTED_IMAGE_MIME_TYPES,
@@ -40,7 +46,12 @@ import {
   pageImageObjectKeys,
   pageImageVariantKeys,
 } from './page-image-keys';
-import { processStillVariants, type StillVariants } from './processor';
+import {
+  processExactPicture,
+  processShareJpeg,
+  processStillVariants,
+  type StillVariants,
+} from './processor';
 import { CALLER_OWNED_STILL_BASE } from './still-bases';
 import {
   deleteStillFiles,
@@ -173,6 +184,9 @@ export function ownContentThumbnailFolder(
     publicBase
   );
 }
+
+/** A Front picture's link-preview copy, beside its four WebP widths. */
+const frontShareKey = (key: string): string => `${key}/share.jpg`;
 
 /**
  * Image Processing Service
@@ -1319,5 +1333,130 @@ export class ImageProcessingService extends BaseService {
         'page-image-upload-failed'
       );
     }
+  }
+
+  // ── The Front's picture and poster (Codex-4mxee.12.3) ────────────────
+
+  /**
+   * Process and store the Front's own picture (D2 figure 4): the four WebP
+   * widths every still has, and one JPEG at 1200 for link previews, under a
+   * FRESH key per upload (`frontPictureKey`), so nothing is overwritten and
+   * the CDN may keep each file a year.
+   *
+   * Raster only, as every still: Photon cannot rasterise SVG, so an SVG is
+   * refused here, before anything is stored (R15).
+   *
+   * The caller writes the key to the brand row, then deletes the picture it
+   * replaced ({@link deleteFrontPicture}). A put that fails part way removes
+   * whatever landed and rethrows; the row still names the old picture.
+   */
+  async processFrontPicture(
+    organizationId: string,
+    file: File
+  ): Promise<FrontPicture & { url: string }> {
+    const { buffer } = await validateImageFile(file);
+    const bytes = new Uint8Array(buffer);
+    const { variants, width, height } = processStillVariants(bytes);
+    const share = processShareJpeg(bytes);
+
+    const key = frontPictureKey(organizationId, crypto.randomUUID());
+    const keys = stillVariantKeys(key);
+    try {
+      await uploadImageVariants({
+        keys,
+        variants,
+        r2: this.r2Service,
+        failureLabel: 'Front picture',
+        obs: this.obs,
+      });
+      await this.r2Service.put(
+        frontShareKey(key),
+        share,
+        {},
+        {
+          contentType: 'image/jpeg',
+          cacheControl: R2_IMMUTABLE_OBJECT_CACHE_CONTROL,
+        }
+      );
+    } catch (error) {
+      await this.deleteFrontPicture(key);
+      throw error;
+    }
+    return {
+      key,
+      w: width,
+      h: height,
+      url: `${this.r2PublicUrlBase}/${keys.md}`,
+    };
+  }
+
+  /**
+   * Delete one Front picture's five files. Never throws: the write that
+   * stopped naming them has already landed, so a file left behind is logged
+   * at ERROR with its key, the one line that can still name it.
+   */
+  async deleteFrontPicture(key: string): Promise<void> {
+    const objects = [
+      ...variantKeyList(stillVariantKeys(key)),
+      frontShareKey(key),
+    ];
+    const results = await Promise.allSettled(
+      objects.map((r2Key) => this.r2Service.delete(r2Key))
+    );
+    const failed = objects.filter((_, i) => results[i]?.status === 'rejected');
+    if (failed.length > 0) {
+      this.obs.error('Front picture files not deleted; left in R2', {
+        key,
+        failed,
+      });
+    }
+  }
+
+  /**
+   * Store the world's poster, drawn in the studio's browser (D2 decision 2,
+   * figure 6): its wide and tall shapes as WebP and its share size as JPEG,
+   * each exactly its size, under one key per set of colours
+   * (`frontPosterKey`). Each file is decoded and re-encoded here, so only
+   * pixels are kept, whatever the upload claimed to be.
+   */
+  async processFrontPoster(
+    organizationId: string,
+    colours: string,
+    files: { wide: File; tall: File; share: File }
+  ): Promise<FrontPoster> {
+    const base = frontPosterKey(organizationId, colours);
+    const shapes = [
+      ['wide', 'webp'],
+      ['tall', 'webp'],
+      ['share', 'jpeg'],
+    ] as const;
+    const encoded = await Promise.all(
+      shapes.map(async ([shape, format]) => {
+        const { buffer } = await validateImageFile(files[shape]);
+        const size = FRONT_POSTER_SIZES[shape];
+        const bytes = processExactPicture(new Uint8Array(buffer), size, format);
+        if (!bytes) {
+          throw new ValidationError(
+            `The poster's ${shape} shape must be ${size[0]} by ${size[1]} pixels`
+          );
+        }
+        return {
+          key: `${base}/${shape}.${format === 'jpeg' ? 'jpg' : 'webp'}`,
+          bytes,
+          contentType: format === 'jpeg' ? 'image/jpeg' : 'image/webp',
+        };
+      })
+    );
+    await Promise.all(
+      encoded.map(({ key, bytes, contentType }) =>
+        this.r2Service.put(
+          key,
+          bytes,
+          {},
+          { contentType, cacheControl: R2_IMMUTABLE_OBJECT_CACHE_CONTROL }
+        )
+      )
+    );
+    return { colours };
   }
 }

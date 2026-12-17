@@ -37,6 +37,7 @@ export const BRANDING: BrandingSettingsResponse = {
   darkTokenOverrides: null,
   heroLayout: 'default',
   pricingFaq: null,
+  front: null,
 };
 
 let branding: KitQuery<BrandingSettingsResponse> = kitQuery();

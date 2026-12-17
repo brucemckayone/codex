@@ -3,10 +3,12 @@ import {
   type CourseFilmStreamResponse,
   createContentAccessService,
   type FilmTokenPayload,
+  type FreePreviewResponse,
   type MediaPreviewTokenPayload,
   type OrgFilmStreamResponse,
   type OrgFilmTokenPayload,
   type PlaybackProgressResponse,
+  publicUrl,
   type StreamingUrlResponse,
   type TokenRefusal,
   type UpdatePlaybackProgressResponse,
@@ -49,6 +51,9 @@ import { createMiddleware } from 'hono/factory';
 import { resolveR2PublicBases, toPublicItem } from './r2-public-urls';
 
 const app = new Hono<HonoEnv>();
+
+/** The preview clip's length, as the transcoder cuts it (runpod handler). */
+const FREE_PREVIEW_SECONDS = 30;
 
 /**
  * Headers for every proxied playlist response (RFC 8216 §4 content type).
@@ -403,6 +408,64 @@ app.get(
         contentType: result.contentType,
         readyVariants: result.readyVariants,
         body: result.body,
+      };
+    },
+  })
+);
+
+/**
+ * GET /api/access/content/:id/preview
+ *
+ * A free piece's 30-second preview, for anyone (Codex-4mxee.12.4, D2
+ * decision 5): the Front's "Play a 30-second preview", pressed by someone
+ * signed out. The clip is the one the transcoder already cuts; the answer is
+ * its address on the public preview host, the host the catalogue's own
+ * `hlsPreviewUrl` uses (`resolveR2PublicBases`).
+ *
+ * `auth: 'none'`, so nothing here depends on who asks. The gate is the piece,
+ * re-checked on every call (`getFreePreview`): published, live, in a live org,
+ * ready, with a preview, and plainly free. Otherwise `{ data: null }`, the
+ * same for every reason, so a paid or gated piece's preview is never
+ * answered here and the answer says nothing about why. Null data, not a 404,
+ * as the film routes above answer "nothing here".
+ *
+ * `streaming` (60/min), chosen on purpose for an anonymous route: the
+ * tightest preset any public play-address route uses (the two film minters
+ * above), well below `api`'s 100, and the binding exists in this worker. A
+ * press asks once; nothing polls it. `fresh` (`private, no-store`): the
+ * answer must follow the piece's access at the moment of the press, never a
+ * cached one from before it stopped being free.
+ * @returns {FreePreviewResponse | null}
+ */
+app.get(
+  '/content/:id/preview',
+  procedure({
+    policy: {
+      auth: 'none',
+      rateLimit: 'streaming', // 60 req/min - one answer per press
+      cache: 'fresh',
+    },
+    input: { params: createIdParamsSchema() },
+    handler: async (ctx): Promise<FreePreviewResponse | null> => {
+      const preview = await ctx.services.access.getFreePreview(
+        ctx.input.params.id
+      );
+      if (!preview) return null;
+      const previewUrl = publicUrl(
+        resolveR2PublicBases(ctx.env).mediaPreview,
+        preview.previewKey
+      );
+      if (!previewUrl) {
+        ctx.obs?.warn('r2_public_base.missing', { route: 'free-preview' });
+        return null;
+      }
+      return {
+        previewUrl,
+        kind: preview.kind,
+        durationSeconds:
+          preview.durationSeconds === null
+            ? null
+            : Math.min(FREE_PREVIEW_SECONDS, preview.durationSeconds),
       };
     },
   })
