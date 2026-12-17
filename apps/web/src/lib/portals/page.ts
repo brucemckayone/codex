@@ -17,6 +17,7 @@ import type {
 } from '$lib/for-you/types';
 import { portalsInOrder } from '$lib/for-you/yours';
 import type { JourneyCardView } from '$lib/page-builder';
+import { insideHref } from './inside/address';
 
 /** What the page's data holds (`$lib/server/portals-page`). */
 export interface PortalsPageData {
@@ -97,7 +98,11 @@ export function nextPracticeOf(
     if (next) {
       return {
         title: next.title,
-        href: `/journeys/${portal.courseSlug || portal.courseId}/practice/${next.slug ?? next.contentId}`,
+        // Inside the portal, at that practice (Codex-4mxee.11.3).
+        href: insideHref(
+          portal.courseSlug || portal.courseId,
+          next.slug ?? next.contentId
+        ),
       };
     }
   }

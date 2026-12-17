@@ -1,85 +1,152 @@
 /**
- * Journey dashboard — server gate + data (Codex-2pryk · WP-4).
+ * The inside of a portal (Codex-4mxee.11.1, 11.2; prototype H round P8,
+ * `kit/portalspace.js`): a page of its own, rendered on the server like every
+ * other place. It replaces "Your journey" and the in-course player, whose
+ * `ssr = false` showed an empty page for two seconds (perf session,
+ * 2026-12-16: the place asked for at 138 ms, its answer at 2140).
  *
- * `ssr = false` (HARDENING §E): the dashboard is an authed SPA subtree (instant
- * nav, not SEO-significant). The server `load` STILL runs — SvelteKit fetches
- * it — so the `canEnterCourse` gate and its redirect are enforced server-side
- * before any client render. `initProgressSync` is already initialised by the
- * org layout, so this subtree inherits cross-device progress sync.
+ * THE READS, in the order the first paint needs them:
+ *  1. the org, through this request's own reads (`readPlaceOrg`), never
+ *     `parent()`, which re-ran the org layout's six worker calls first;
+ *  2. the portal by its slug;
+ *  3. its dashboard: the path and your completions. It IS the gate: the
+ *     worker answers null to anyone it would not let in, so no progress ever
+ *     reaches someone it refuses, and it costs no separate can-enter call.
+ *     A refusal, or a read that failed, goes to the sales page: only a
+ *     confident yes renders here, and the sales page renders on doubt, so
+ *     the pair can never bounce a person between them.
+ * Then, STREAMED (each answers a value, never a rejection; its box waits):
+ *  - your next practice's part (its stream, where you were in it);
+ *  - the practice on screen's part, when it is not your next;
+ *  - who guides it, its cover and world, what opens it, your other portals.
+ * One read is awaited past the dashboard: with nothing done yet, partway
+ * through the first practice opens it there, else the home (H `landOf`).
  *
- * Gate ordering (secure): resolve slug→course, THEN `canEnterCourse`, THEN load
- * the enrollment + rollup — so a non-entitled user never receives progress data.
- *
- * ─── ROUND-D SEAM ───────────────────────────────────────────────────────────
- * `resolveCourseBySlug` / `resolveCanEnterCourse` / `fetchCourseDashboard` are
- * mocked in `$lib/server/journeys/round-d-seam.ts` (contract-shaped). Round-D
- * swaps those bodies for real `@codex/access` calls; this file does not change.
+ * A portal's practices are paid pages: stored nowhere (`FRESH`, Codex-hyz1c).
  */
 import { error, redirect } from '@sveltejs/kit';
-import { evaluateCourseGate } from '$lib/journeys/gate';
+import { AT_HOME } from '$lib/portals/inside/address';
 import {
-  fetchCourseDashboard,
-  resolveCanEnterCourse,
-  resolveCourseBySlug,
-} from '$lib/server/journeys/round-d-seam';
-import { buildJourneyUrl } from '$lib/utils/subdomain';
+  type InsidePath,
+  type InsideView,
+  insidePathOf,
+  landOf,
+  partOf,
+} from '$lib/portals/inside/model';
+import { CACHE_HEADERS } from '$lib/server/cache';
+import {
+  type InsidePracticePart,
+  type InsideRead,
+  readInsideAbout,
+  readInsidePractice,
+} from '$lib/server/journeys/inside-reads';
+import { readPlaceOrg } from '$lib/server/org-place';
+import { logReadFailure } from '$lib/server/read-failure';
+import { buildContentUrl, buildJourneyUrl } from '$lib/utils/subdomain';
 import type { PageServerLoad } from './$types';
 
-// SPA subtree — client-rendered, but the load (and its gate) run server-side.
-export const ssr = false;
+/** The view the address names, or null for "where you are". */
+function namedView(path: InsidePath, at: string | null): InsideView | null {
+  if (!at) return null;
+  const x =
+    at === AT_HOME
+      ? null
+      : path.list.find((p) => p.slug === at || p.contentId === at);
+  // A practice that is not on this path opens the home, never a stranger's page.
+  return x ? { kind: 'practice', n: x.n } : { kind: 'home' };
+}
 
 export const load: PageServerLoad = async (event) => {
-  const { params, parent, url } = event;
-  event.depends('app:auth');
+  const { params, url } = event;
+  const { api, org, user } = await readPlaceOrg(event);
 
-  const { org, user } = await parent();
-  const course = await resolveCourseBySlug(event, params.journeySlug);
+  const course = await api.access.courseBySlug(org.id, params.journeySlug);
+  if (!course) error(404, 'Course not found');
 
-  // `.catch(() => false)` (Codex-aectb): `resolveCanEnterCourse` reaches a worker
-  // through the shared `request()` helper, which throws `ApiError` on a timeout
-  // or any non-2xx. Uncaught, that surfaced as a 500 on a surface that has a
-  // perfectly good fallback — so a failed lookup routes to sales instead.
-  //
-  // This is one half of a loop-free pair with the sell page, which redirects HERE
-  // when the same `evaluateCourseGate` returns `ok`. The shared invariant: ONLY
-  // REDIRECT ON A POSITIVE, CONFIDENT SIGNAL; ON DOUBT, RENDER WHERE YOU ARE.
-  // Both surfaces degrade to `false`, and `false` means "the sales page renders",
-  // so an unreliable resolver can never bounce a user around a cycle.
-  const canEnter =
-    user && course
-      ? await resolveCanEnterCourse(event, user.id, course.id).catch(
-          () => false
-        )
-      : false;
+  const salesUrl = buildJourneyUrl(
+    url,
+    {
+      slug: params.journeySlug,
+      id: course.id,
+      organizationSlug: org.slug ?? null,
+    },
+    { surface: 'sales' }
+  );
+  if (!user) redirect(303, salesUrl);
 
-  const outcome = evaluateCourseGate({
-    courseExists: course !== null,
-    isAuthenticated: Boolean(user),
-    canEnterCourse: canEnter,
-  });
-
-  if (outcome.kind === 'not-found') error(404, 'Course not found');
-  if (outcome.kind === 'redirect-to-sales') {
-    redirect(
-      303,
-      buildJourneyUrl(
-        url,
-        {
-          slug: params.journeySlug,
-          id: course?.id ?? params.journeySlug,
-          organizationSlug: org?.slug ?? null,
-        },
-        { surface: 'sales' }
-      )
-    );
+  const at = url.searchParams.get('at');
+  const dashboard = await api.access
+    .courseDashboard(course.id)
+    .catch((err: unknown) => {
+      logReadFailure(
+        'Inside: the dashboard was not read',
+        { courseId: course.id },
+        err
+      );
+      return null;
+    });
+  if (!dashboard) {
+    // A practice held back by a payment dispute keeps its notice on the
+    // piece's own page, with no Buy or Subscribe (Codex-2hxff.60), as the
+    // in-course player sent it.
+    if (at && at !== AT_HOME) {
+      const entry = await api.access.courseEntry(course.id).catch(() => null);
+      if (entry?.disputeHold) {
+        redirect(
+          303,
+          buildContentUrl(url, {
+            slug: at,
+            id: at,
+            organizationSlug: org.slug ?? null,
+          })
+        );
+      }
+    }
+    redirect(303, salesUrl);
   }
 
-  // The gate above proves both, but through an `outcome` value TypeScript
-  // cannot correlate with these bindings — so re-check rather than assert,
-  // and stay correct if evaluateCourseGate's cases ever drift.
-  if (!user || !course) error(404, 'Course not found');
-  const dashboard = await fetchCourseDashboard(event, user.id, course.id);
-  if (!dashboard) error(404, 'Course not found');
+  event.setHeaders(CACHE_HEADERS.FRESH);
 
-  return { dashboard };
+  const path = insidePathOf(
+    dashboard,
+    new Set(dashboard.completions.map((c) => c.contentId))
+  );
+  const read = (n: number): Promise<InsideRead<InsidePracticePart>> => {
+    const x = path.list[n];
+    return readInsidePractice(event, course.id, x.slug ?? x.contentId);
+  };
+  const nextRead = path.next ? read(path.next.n) : null;
+
+  let view = namedView(path, at);
+  if (!view) {
+    if (path.done === 0 && nextRead && path.next) {
+      // Just bought, or partway through the very first practice (H landOf).
+      const first = await nextRead;
+      view = landOf(
+        path,
+        first.ok ? partOf(path, first.value.initialProgressSeconds) : null
+      );
+    } else {
+      view = landOf(path, null);
+    }
+  }
+  const viewRead =
+    view.kind === 'practice' && view.n !== path.next?.n ? read(view.n) : null;
+
+  return {
+    course: {
+      id: course.id,
+      slug: course.slug ?? params.journeySlug,
+      title: dashboard.course.title || course.title,
+      lede: dashboard.course.lede ?? course.lede ?? null,
+    },
+    dashboard,
+    view,
+    nextRead,
+    viewRead,
+    about: readInsideAbout(api, org.id, course.id).catch(
+      (): InsideRead<never> => ({ ok: false })
+    ),
+    now: new Date().toISOString(),
+  };
 };

@@ -389,68 +389,10 @@ describe('the ladder re-derives PER SECTION, not once per page', () => {
   });
 });
 
-describe('member dashboard consumes the shared palette (Codex-4i8x5)', () => {
-  const DASHBOARD = read(
-    '../../routes/_org/[slug]/(space)/journeys/[journeySlug]/dashboard/+page.svelte'
-  );
-
-  it('imports the shared palette and applies both classes on separate elements', () => {
-    expect(DASHBOARD).toContain(
-      "import '$lib/page-builder/journey-palette.css'"
-    );
-    // Base on the outer wrapper, re-points on a DESCENDANT — same split the
-    // renderer and the checkout use. Both on one element is the cycle.
-    expect(DASHBOARD).toContain('class="journey-portal journey-palette"');
-    expect(DASHBOARD).toContain(
-      'class="journey-portal__inner journey-palette--page"'
-    );
-  });
-
-  it('no longer anchors the portal palette on the brand PRIMARY', () => {
-    // The third private derivation: `--portal-anchor: var(--brand-color, …)`,
-    // which made one journey purple on its sales page and orange inside.
-    expect(declarationsOf(DASHBOARD, '--portal-anchor')).toEqual([]);
-    for (const prop of [
-      '--portal-bg',
-      '--portal-bg-deep',
-      '--portal-surface',
-      '--portal-surface-2',
-      '--portal-text',
-      '--portal-text-dim',
-      '--portal-text-faint',
-    ]) {
-      const [decl] = declarationsOf(DASHBOARD, prop);
-      expect(decl, `${prop} must be declared`).toBeDefined();
-      expect(decl, `${prop} must not read the brand primary`).not.toContain(
-        '--brand-color'
-      );
-      expect(decl, `${prop} must come off the shared ladder`).toContain(
-        '--jp-'
-      );
-    }
-  });
-
-  it('fixes no lightness on any portal surface or text token', () => {
-    // The actual 4i8x5 defect was the FORCED lightness (0.15 bg / 0.94 text)
-    // with no light branch — identical in both themes. Any bare numeric
-    // lightness in an `oklch(from …)` here means a pole was hardcoded again.
-    for (const prop of [
-      '--portal-bg',
-      '--portal-bg-deep',
-      '--portal-surface',
-      '--portal-surface-2',
-      '--portal-text',
-      '--portal-text-dim',
-      '--portal-text-faint',
-    ]) {
-      for (const decl of declarationsOf(DASHBOARD, prop)) {
-        expect(decl, `${prop} hardcodes a lightness`).not.toMatch(
-          /oklch\(\s*from\s+[^)]*\)?\s+0?\.\d+/
-        );
-      }
-    }
-  });
-});
+// `member dashboard consumes the shared palette (Codex-4i8x5)` went with the
+// dashboard it read: the inside of a portal (Codex-4mxee.11.1) stands on the
+// portal's own world (`$lib/components/portal-inside`), dark like its sales
+// page, not on the journey palette. The checkout still consumes it.
 
 // `JourneyRenderer (mount)` (the DOM-level checks that the palette classes land
 // on the right elements) was deleted with the legacy renderer (WP-9a) — its

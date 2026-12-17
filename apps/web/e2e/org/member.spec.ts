@@ -2400,7 +2400,10 @@ test.describe('H’s missing parts (Codex-4mxee.10.6)', () => {
         await expect(row.locator('.psr__go')).toHaveText(
           /^(Again|Start|Read|Open)$/
         );
-        await expect(row).toHaveAttribute('href', /\/journeys\/.+\/practice\//);
+        await expect(row).toHaveAttribute(
+          'href',
+          /\/journeys\/.+\/dashboard\?at=/
+        );
       }
       await stage.click();
       await expect(card.locator('.pp__open')).toBeHidden();
@@ -2953,5 +2956,196 @@ test.describe
       expect(res.ok()).toBe(true);
       const kb = (await res.body()).byteLength / 1024;
       expect(kb).toBeLessThanOrEqual(limit);
+    });
+  });
+
+test.describe
+  .serial('The inside of a portal (Codex-4mxee.11)', () => {
+    const BONES = 'of-blood-and-bones';
+    /** Client-only: the inside sets it on mount (visible is not hydrated). */
+    const insideReady = (page: Page) =>
+      page.waitForSelector('html[data-ins-open] #ins #insTitle');
+
+    test.describe('at 1440', () => {
+      test.use({ viewport: { width: 1440, height: 900 } });
+
+      test('Start practice on Your portal opens the inside at that practice, and it plays there', async ({
+        page,
+        baseURL,
+      }) => {
+        await loginAsSeedViewer(page, { navigateTo: null });
+        await page.goto(orgUrl(baseURL ?? '', BONES, '/'));
+        const card = page.locator('.pp').first();
+        const named = (
+          (await card.locator('.pp__next-title').textContent()) ?? ''
+        ).trim();
+        await card.locator('.pp__go').click();
+        await expect(page).toHaveURL(/\/journeys\/.+\/dashboard\?at=/);
+        await insideReady(page);
+        await expect(page.locator('#ins')).toHaveAttribute(
+          'data-view',
+          'practice'
+        );
+        await expect(page.locator('#insTitle')).toHaveText(named);
+        // A film or recording plays in the page; a reading shows its words.
+        await expect(
+          page.locator('#insMain .player-stage, #insMain .ins-read').first()
+        ).toBeVisible();
+        // (The world behind it, and what it costs, is the lane's probe: CI's
+        // headless browser may have no GPU to draw it with.)
+      });
+
+      test('the sidebar’s Your portals opens it where you are; Back returns, and Escape is Back', async ({
+        page,
+        baseURL,
+      }) => {
+        await loginAsSeedViewer(page, { navigateTo: null });
+        await page.goto(orgUrl(baseURL ?? '', BONES, '/'));
+        await insideSidebar(page).waitFor();
+        await page.locator('.rail-portal').first().click();
+        await expect(page).toHaveURL(/\/journeys\/.+\/dashboard$/);
+        await insideReady(page);
+        // The path on the left: the portal's home, then its stages as folds,
+        // the progress in two parts.
+        const side = page.locator('#insSide');
+        await expect(side.locator('.ins-home .ins-two')).toBeVisible();
+        await expect(side.locator('.ins-stg details').first()).toBeAttached();
+        await side.locator('[data-ins="back"]').click();
+        await expect(page).toHaveURL(orgUrl(baseURL ?? '', BONES, '/'));
+
+        await page.locator('.rail-portal').first().click();
+        await insideReady(page);
+        await page.keyboard.press('Escape');
+        await expect(page).toHaveURL(orgUrl(baseURL ?? '', BONES, '/'));
+      });
+
+      test('a stage folds open and shut, and a move along the path takes no step in history', async ({
+        page,
+        baseURL,
+      }) => {
+        await loginAsSeedViewer(page, { navigateTo: null });
+        await page.goto(orgUrl(baseURL ?? '', BONES, '/'));
+        await page.locator('.rail-portal').first().click();
+        await insideReady(page);
+        const folds = page.locator('#insSide details');
+        const closed = page.locator('#insSide details:not([open])');
+        if ((await closed.count()) > 0) {
+          const stage = await closed.first().getAttribute('data-stage');
+          const fold = page.locator(`#insSide details[data-stage="${stage}"]`);
+          await fold.locator('summary').click();
+          await expect(fold).toHaveAttribute('open', '');
+          await fold.locator('summary').click();
+          await expect(fold).not.toHaveAttribute('open', '');
+        }
+        expect(await folds.count()).toBeGreaterThan(0);
+
+        const steps = await page.evaluate(() => history.length);
+        await page.locator('#insSide [data-ins="home"]').click();
+        await expect(page).toHaveURL(/\/dashboard\?at=home$/);
+        await expect(page.locator('#ins')).toHaveAttribute('data-view', 'home');
+        await page.locator('#insSide .ins-row').first().click();
+        await expect(page).toHaveURL(/\/dashboard\?at=/);
+        await expect(page.locator('#ins')).toHaveAttribute(
+          'data-view',
+          'practice'
+        );
+        expect(await page.evaluate(() => history.length)).toBe(steps);
+      });
+
+      test('Mark as done is on your next practice only, and Undo takes it back', async ({
+        page,
+        baseURL,
+      }) => {
+        await loginAsSeedViewer(page, { navigateTo: null });
+        await page.goto(orgUrl(baseURL ?? '', BONES, '/'));
+        await page.locator('.pp .pp__go').first().click();
+        await insideReady(page);
+        const mark = page.locator('#insMain [data-ins^="done:"]');
+        await expect(mark).toHaveCount(1);
+        // (a reading's is pressed once its words have loaded)
+        await expect(mark).toBeEnabled();
+        await mark.click();
+        await expect(page.locator('#insMain .ins-said')).toContainText('Done:');
+        await page.locator('#insMain [data-ins="undo"]').click();
+        await expect(page.locator('#insMain .ins-said')).toHaveCount(0);
+        await expect(mark).toHaveCount(1);
+        // Undone, nothing is written: the page is left as it was.
+
+        const other = page.locator(
+          '#insSide .ins-row:is([data-s="done"], [data-s="later"])'
+        );
+        if ((await other.count()) > 0) {
+          await other.first().click();
+          await expect(
+            page.locator('#insMain [data-ins^="done:"]')
+          ).toHaveCount(0);
+        }
+      });
+
+      test('the old practice address leads to the inside at that practice', async ({
+        page,
+        baseURL,
+      }) => {
+        await loginAsSeedViewer(page, { navigateTo: null });
+        await page.goto(orgUrl(baseURL ?? '', BONES, '/'));
+        await page.locator('.rail-portal').first().click();
+        await insideReady(page);
+        const row = page.locator('#insSide .ins-row').first();
+        const href = (await row.getAttribute('href')) ?? '';
+        const at = new URL(href, page.url()).searchParams.get('at') ?? '';
+        const course = new URL(page.url()).pathname.split('/')[2];
+        expect(at).not.toBe('');
+        await page.goto(
+          orgUrl(baseURL ?? '', BONES, `/journeys/${course}/practice/${at}`)
+        );
+        await expect(page).toHaveURL(
+          new RegExp(`/journeys/${course}/dashboard\\?at=${at}$`)
+        );
+        await insideReady(page);
+        await expect(page.locator('#ins')).toHaveAttribute(
+          'data-view',
+          'practice'
+        );
+      });
+
+      test('signed out, the inside’s address leads to the portal’s sales page', async ({
+        page,
+        baseURL,
+      }) => {
+        await page.goto(
+          orgUrl(baseURL ?? '', BONES, '/journeys/bone-deep/dashboard')
+        );
+        await expect(page).toHaveURL(/\/journeys\/bone-deep$/);
+        await expect(page.locator('#ins')).toHaveCount(0);
+      });
+    });
+
+    test.describe('on a phone', () => {
+      test.use({ viewport: { width: 390, height: 844 } });
+
+      test('the path is a drawer from the left: its close and Escape put it away, focus back on the bar', async ({
+        page,
+        baseURL,
+      }) => {
+        await loginAsSeedViewer(page, { navigateTo: null });
+        await page.goto(orgUrl(baseURL ?? '', BONES, '/'));
+        await page.locator('.pp .pp__go').first().click();
+        await insideReady(page);
+        const ins = page.locator('#ins');
+        const bar = page.locator('.ins-where');
+        await expect(ins).not.toHaveAttribute('data-side-open', '');
+        await bar.click();
+        await expect(ins).toHaveAttribute('data-side-open', '');
+        await expect(bar).toHaveAttribute('aria-expanded', 'true');
+        await page.locator('#insSide [data-ins="shut"]').click();
+        await expect(ins).not.toHaveAttribute('data-side-open', '');
+        await expect(bar).toBeFocused();
+
+        await bar.click();
+        await page.keyboard.press('Escape');
+        await expect(ins).not.toHaveAttribute('data-side-open', '');
+        await expect(page).toHaveURL(/\/dashboard/);
+        await expect(bar).toBeFocused();
+      });
     });
   });
