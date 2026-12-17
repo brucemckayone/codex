@@ -273,6 +273,44 @@ describe('createHlsPlayer — recovery', () => {
     expect(failing.media.currentTime).toBe(0);
   });
 
+  // Offline (Codex-4mxee.10.9): the words say the server could not be
+  // reached, as follow and buy do, not that the piece could not be loaded.
+  it('with the network off, says it could not reach the server', async () => {
+    const offline = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    try {
+      const { onError, fail } = await player();
+      fail('manifestLoadError');
+      expect(onError).toHaveBeenCalledWith(
+        "Couldn't reach the server. Check your connection, then try again.",
+        'network',
+        expect.any(Number)
+      );
+    } finally {
+      offline.mockRestore();
+    }
+  });
+
+  // A dropped connection fails the requests in flight before the browser
+  // says it is offline: a request with no answer at all is the sign.
+  it('a request that got no answer says the same; one the server refused does not', async () => {
+    const unanswered = await player();
+    unanswered.fail('manifestLoadError', 0);
+    expect(unanswered.onError).toHaveBeenCalledWith(
+      "Couldn't reach the server. Check your connection, then try again.",
+      'network',
+      expect.any(Number)
+    );
+
+    vi.clearAllMocks();
+    const refused = await player();
+    refused.fail('manifestLoadError', 404);
+    expect(refused.onError).toHaveBeenCalledWith(
+      'This could not be loaded. Please try again.',
+      'network',
+      expect.any(Number)
+    );
+  });
+
   it('a failing fragment loads again twice, then gives up', async () => {
     const { onError, fail } = await player();
     fail('fragLoadError');

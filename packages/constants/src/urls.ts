@@ -1,3 +1,5 @@
+import { ENV_NAMES } from './env';
+
 export const SERVICE_PORTS = {
   AUTH: 42069,
   CONTENT: 4001,
@@ -273,3 +275,29 @@ export function isReservedSubdomain(sub: string): boolean {
   const label = sub.toLowerCase();
   return RESERVED_SUBDOMAINS_SET.has(label) || label.startsWith('cdn-');
 }
+
+/**
+ * The path of the Front's kept copy (Codex-4mxee.13): one entry per org in
+ * each data centre's cache, under the org's own address with this path, so
+ * apps/web finds it with one lookup and nothing read first, and
+ * organization-api drops it everywhere with one purge by URL. No route serves
+ * this path, and only a request for `/` is ever kept under it.
+ *
+ * The adapter looks every GET up by its own address before any hook runs, so
+ * a request for this path is answered from the copy when one is held: the
+ * signed-out page, which every visitor may see anyway.
+ */
+export const FRONT_COPY_PATH = '/__front-copy';
+
+/**
+ * Where copies of the Front are kept and purged: the deployed environments,
+ * each served from a Cloudflare zone a purge by URL can reach. Local runs and
+ * the test environment keep none (their cache is a local emulation no purge
+ * reaches, so a kept copy would outlive every write for its 15 minutes), and
+ * so purge nothing and ask nothing.
+ */
+export const FRONT_COPY_ENVIRONMENTS: readonly string[] = [
+  ENV_NAMES.PRODUCTION,
+  ENV_NAMES.STAGING,
+  ENV_NAMES.DEV_REMOTE,
+];

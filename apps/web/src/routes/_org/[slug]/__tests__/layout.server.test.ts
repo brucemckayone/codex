@@ -32,6 +32,8 @@ const {
   isFollowingMock,
   getMyMembershipMock,
   getUserLibraryMock,
+  getPurchaseHistoryMock,
+  listMyCourseSubscriptionsMock,
   listEnrolledCoursesMock,
 } = vi.hoisted(() => ({
   getPublicInfoMock: vi.fn(),
@@ -41,6 +43,9 @@ const {
   isFollowingMock: vi.fn(),
   getMyMembershipMock: vi.fn(),
   getUserLibraryMock: vi.fn(),
+  // The gate's bought and portal-plan signals (Codex-4mxee.14).
+  getPurchaseHistoryMock: vi.fn(),
+  listMyCourseSubscriptionsMock: vi.fn(),
   listEnrolledCoursesMock: vi.fn(),
 }));
 
@@ -53,6 +58,8 @@ vi.mock('$lib/server/api', () => ({
       getMyMembership: getMyMembershipMock,
     },
     tiers: { list: tiersListMock },
+    account: { getPurchaseHistory: getPurchaseHistoryMock },
+    subscription: { listMyCourseSubscriptions: listMyCourseSubscriptionsMock },
     access: {
       getUserLibrary: getUserLibraryMock,
       listEnrolledCourses: listEnrolledCoursesMock,
@@ -133,6 +140,10 @@ function baseInput(
     platform: kv ? { env: { CACHE_KV: kv } } : { env: {} },
     cookies: { get: vi.fn() },
     depends: vi.fn(),
+    // The load reads its route untracked (Codex-4mxee.10.8): Kit's `untrack`
+    // runs the function and returns its value.
+    route: { id: '/_org/[slug]/(space)' },
+    untrack: <T>(fn: () => T): T => fn(),
   } as unknown as LoadInput;
 }
 
@@ -177,6 +188,14 @@ beforeEach(async () => {
     joinedAt: null,
   });
   getUserLibraryMock.mockResolvedValue({
+    items: [],
+    pagination: { page: 1, limit: 1, total: 0, totalPages: 0 },
+  });
+  getPurchaseHistoryMock.mockResolvedValue({
+    items: [],
+    pagination: { page: 1, limit: 1, total: 0, totalPages: 0 },
+  });
+  listMyCourseSubscriptionsMock.mockResolvedValue({
     items: [],
     pagination: { page: 1, limit: 1, total: 0, totalPages: 0 },
   });
@@ -531,5 +550,50 @@ describe('org layout load — the frame', () => {
       wide: false,
       narrow: true,
     });
+  });
+});
+
+// Codex-4mxee.13.1: every read here that falls back to an empty value marks
+// the request (`markNotKept`), so the edge keeps no copy of an org's Front
+// drawn from a part that is missing.
+describe('org layout load — a read that is not whole marks the request', () => {
+  it('marks nothing when the org and its plans are read whole', async () => {
+    getPublicInfoMock.mockResolvedValue(publicOrg());
+    const input = baseInput();
+
+    const result = await runLoad(input);
+    await result.subscriptionContext;
+
+    expect(input.locals.notKept).toBeUndefined();
+  });
+
+  it('marks an org read the worker says is partial', async () => {
+    getPublicInfoMock.mockResolvedValue({ ...publicOrg(), partial: true });
+    const input = baseInput();
+
+    await runLoad(input);
+
+    expect(input.locals.notKept).toContain('org');
+  });
+
+  it('marks a plans read that failed and fell back to none', async () => {
+    getPublicInfoMock.mockResolvedValue(publicOrg());
+    tiersListMock.mockRejectedValue(new Error('tiers down'));
+    const input = baseInput();
+
+    const result = await runLoad(input);
+    expect(await result.subscriptionContext).toEqual({ tiers: [] });
+
+    expect(input.locals.notKept).toContain('tiers');
+  });
+
+  it('marks an org read only through the fallback', async () => {
+    getPublicInfoMock.mockRejectedValue(new ApiError(500, 'boom'));
+    getBySlugMock.mockResolvedValue({ id: ORG_ID, slug: ORG_SLUG, name: 'x' });
+    const input = baseInput();
+
+    await runLoad(input);
+
+    expect(input.locals.notKept).toContain('org');
   });
 });

@@ -33,8 +33,10 @@
   own alpha, `--pf-mask`), and nothing lies between the words and the world.
 -->
 <script lang="ts">
+  import { hasPlayerHost } from '$lib/components/player/global-player.svelte';
   import { PathWorld, resolveWorld } from '$lib/components/ui/PortalWorld';
   import type { PortalPathPractice } from '$lib/for-you/portal-path';
+  import { startPracticeHref, startPracticeInTap } from '$lib/portals/inside/start';
   import type { ForYouPortal } from '$lib/for-you/types';
   import { formatDurationHuman } from '$lib/utils/format';
   import { getThumbnailUrl } from '$lib/utils/image';
@@ -48,6 +50,9 @@
   }
 
   const { card, href }: Props = $props();
+  // The layout's one player, read while the card is made (a context: asked
+  // for in the tap it throws).
+  const hosted = hasPlayerHost();
 
   const path = $derived(card.path);
   const next = $derived(path?.next ?? null);
@@ -78,9 +83,9 @@
       : ''
   );
 
-  /** A practice opens inside its portal. */
+  /** A practice opens inside its portal (Codex-4mxee.11.3). */
   const practiceHref = (practice: Pick<PortalPathPractice, 'slug' | 'contentId'>) =>
-    `/journeys/${card.courseSlug || card.courseId}/practice/${practice.slug ?? practice.contentId}`;
+    startPracticeHref(card, practice);
 
   const nextHref = $derived(next ? practiceHref(next) : href);
 
@@ -212,7 +217,8 @@
               {#if nextMeta}<p class="pp__meta">{nextMeta}</p>{/if}
               {#if next.stageGloss}<p class="pp__gloss">{next.stageGloss}</p>{/if}
             </div>
-            <a class="pp__go" href={nextHref}>
+            <!-- Start practice opens the inside and plays there (Codex-4mxee.11.3). -->
+            <a class="pp__go" href={nextHref} onclick={(e) => startPracticeInTap(e, card, next, hosted)}>
               {next.contentType === 'written'
                 ? m.for_you_path_start_reading()
                 : m.for_you_path_start()}

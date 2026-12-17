@@ -17,6 +17,7 @@ import { browser } from '$app/environment';
 import { registerUserScopedReset } from '$lib/client/user-scoped-state';
 import { logger } from '$lib/observability';
 import { purgeLocalCollection } from './purge-collection';
+import { upsert } from './upsert';
 
 export interface SubscriptionItem {
   /** The org this subscription belongs to — collection key */
@@ -207,11 +208,7 @@ async function loadMembership(
             }
           : null,
       };
-      if (subscriptionCollection.state.has(orgId)) {
-        subscriptionCollection.update(orgId, () => item);
-      } else {
-        subscriptionCollection.insert(item);
-      }
+      upsert(subscriptionCollection, orgId, item);
     } else {
       // No subscription — remove if it existed (cancelled, expired)
       if (subscriptionCollection.state.has(orgId)) {
@@ -240,11 +237,7 @@ async function loadOrgCoursePlans(
       organizationId: orgId,
       plans: await getOrgCoursePlanStatuses(orgId),
     };
-    if (orgCoursePlansCollection.state.has(orgId)) {
-      orgCoursePlansCollection.update(orgId, () => item);
-    } else {
-      orgCoursePlansCollection.insert(item);
-    }
+    upsert(orgCoursePlansCollection, orgId, item);
   } catch (error) {
     logger.error('Failed to refresh course plans from server', {
       orgId,

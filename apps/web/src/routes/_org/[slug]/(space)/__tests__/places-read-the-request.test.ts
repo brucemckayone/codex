@@ -9,6 +9,9 @@
  * load with the org's public info answering and fails if any of them asks
  * `parent()`, or forgets the `app:auth` dependency that `parent()` used to
  * give it. A new place that brings `parent()` back fails here.
+ *
+ * Watch, Listen, Read and Browse are not here: since part 10.9 they have no
+ * server load at all (`local-first-places.test.ts` holds them to that).
  */
 import { isRedirect } from '@sveltejs/kit';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -20,6 +23,8 @@ const fake = vi.hoisted(() => ({
   isFollowing: vi.fn(),
   getMyMembership: vi.fn(),
   getUserLibrary: vi.fn(),
+  getPurchaseHistory: vi.fn(),
+  listMyCourseSubscriptions: vi.fn(),
   listEnrolledCourses: vi.fn(),
   place: vi.fn(),
 }));
@@ -32,6 +37,9 @@ vi.mock('$lib/server/api', () => ({
       isFollowing: fake.isFollowing,
       getMyMembership: fake.getMyMembership,
     },
+    // The gate's bought and portal-plan signals (Codex-4mxee.14).
+    account: { getPurchaseHistory: fake.getPurchaseHistory },
+    subscription: { listMyCourseSubscriptions: fake.listMyCourseSubscriptions },
     access: {
       getUserLibrary: fake.getUserLibrary,
       listEnrolledCourses: fake.listEnrolledCourses,
@@ -44,10 +52,7 @@ vi.mock('$lib/server/cache', () => ({
 // Each place's own reads are not under test: only how it learns its org.
 vi.mock('$lib/server/for-you', () => ({ loadForYou: fake.place }));
 vi.mock('$lib/server/kind-view', () => ({
-  loadKindView: fake.place,
   readTopics: vi.fn(async () => ({ ok: true, value: [] })),
-  browseTarget: vi.fn(async () => '/watch'),
-  LAST_KIND_COOKIE: 'codex-last-kind',
 }));
 vi.mock('$lib/server/topic-page', () => ({ loadTopicPage: fake.place }));
 vi.mock('$lib/server/portals-page', () => ({ loadPortalsPage: fake.place }));
@@ -73,14 +78,12 @@ for (const remote of [
 
 const PLACES: Array<[string, () => Promise<{ load: unknown }>]> = [
   ['For you', () => import('../+page.server')],
-  ['a kind', () => import('../[kind=kind]/+page.server')],
   ['a topic', () => import('../topics/[topicSlug]/+page.server')],
   ['Portals', () => import('../portals/+page.server')],
   ['Your library', () => import('../library/+page.server')],
   ['You', () => import('../you/+page.server')],
   ['Your membership', () => import('../membership/+page.server')],
   ['New since', () => import('../new/+page.server')],
-  ['Browse', () => import('../browse/+page.server')],
 ];
 
 function moveEvent() {
@@ -101,7 +104,7 @@ async function run(load: unknown, event: ReturnType<typeof moveEvent>) {
   try {
     await (load as (e: unknown) => Promise<unknown>)(event);
   } catch (err) {
-    // Browse answers with a redirect to the place it picks.
+    // A place may answer with a redirect (a visitor's For you, say).
     if (!isRedirect(err)) throw err;
   }
 }
@@ -112,6 +115,14 @@ beforeEach(() => {
   fake.isFollowing.mockResolvedValue({ following: true });
   fake.getMyMembership.mockResolvedValue({ role: null, status: null });
   fake.getUserLibrary.mockResolvedValue({
+    items: [],
+    pagination: { total: 0 },
+  });
+  fake.getPurchaseHistory.mockResolvedValue({
+    items: [],
+    pagination: { total: 0 },
+  });
+  fake.listMyCourseSubscriptions.mockResolvedValue({
     items: [],
     pagination: { total: 0 },
   });

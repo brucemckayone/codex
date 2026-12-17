@@ -32,6 +32,7 @@ import {
   invalidateMembershipCache,
   PaginatedResult,
   procedure,
+  purgeOrgFront,
   sendEmailToWorker,
 } from '@codex/worker-utils';
 import { Hono } from 'hono';
@@ -132,6 +133,8 @@ app.post(
         ctx.obs
       );
       dispatchOrgSlugInvalidation(ctx, ctx.input.params.id, ctx.obs);
+      // The Front shows who is in the org (Codex-4mxee.13.3).
+      purgeOrgFront(ctx, ctx.input.params.id, ctx.obs);
       // Invalidate invited user's library cache (Codex-c01do) — gaining a
       // management role unlocks team-only content in their library UI.
       invalidateUserLibraryShared({
@@ -227,6 +230,8 @@ app.patch(
         ctx.obs
       );
       dispatchOrgSlugInvalidation(ctx, ctx.input.params.id, ctx.obs);
+      // The Front shows who is in the org (Codex-4mxee.13.3).
+      purgeOrgFront(ctx, ctx.input.params.id, ctx.obs);
       // Invalidate the role-target user's library cache (Codex-c01do) — role
       // changes toggle management-content access.
       invalidateUserLibraryShared({
@@ -277,6 +282,8 @@ app.delete(
         ctx.obs
       );
       dispatchOrgSlugInvalidation(ctx, ctx.input.params.id, ctx.obs);
+      // The Front shows who is in the org (Codex-4mxee.13.3).
+      purgeOrgFront(ctx, ctx.input.params.id, ctx.obs);
       // Invalidate the removed user's library cache (Codex-c01do) — they
       // lose all management-conditional content access.
       invalidateUserLibraryShared({

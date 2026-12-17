@@ -151,6 +151,7 @@ export type {
   ContentHeldBy,
   CourseEntryResponse,
   CourseFilmStreamResponse,
+  FreePreviewResponse,
   MediaPreviewResponse,
   OrgFilmStreamResponse,
   PlaybackProgressResponse,

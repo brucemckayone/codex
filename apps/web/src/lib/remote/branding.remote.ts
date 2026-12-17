@@ -12,10 +12,15 @@
  */
 
 import type { BrandingSettingsResponse } from '@codex/shared-types';
-import { HERO_LAYOUTS } from '@codex/validation';
+import {
+  FRONT_POSTER_COLOURS,
+  frontJsonSchema,
+  HERO_LAYOUTS,
+} from '@codex/validation';
 import { error } from '@sveltejs/kit';
 import { z } from 'zod';
 import { command, form, getRequestEvent, query } from '$app/server';
+import { FRONT_PICTURE_TYPES } from '$lib/front/front-editor';
 import { createServerApi } from '$lib/server/api';
 import { invalidateCache } from '$lib/server/cache';
 import { forwardClientErrors } from '$lib/server/forward-client-errors';
@@ -113,6 +118,9 @@ const updateBrandingCommandSchema = z.object({
   darkTokenOverrides: nullableString.optional(), // JSON string of Record<string, string | null>
   // Hero layout — HERO_LAYOUTS is the single source of truth (@codex/validation).
   heroLayout: z.enum(HERO_LAYOUTS).optional(),
+  // The Front's settings ("Your selling page", Codex-4mxee.12.3): a JSON
+  // object string, null to clear them; the worker checks it again.
+  front: frontJsonSchema,
 });
 
 /**
@@ -137,6 +145,7 @@ export const updateBrandingCommand = command(
     darkModeOverrides,
     darkTokenOverrides,
     heroLayout,
+    front,
   }) => {
     const { platform, cookies } = getRequestEvent();
     const api = createServerApi(platform, cookies);
@@ -157,6 +166,7 @@ export const updateBrandingCommand = command(
         darkModeOverrides,
         darkTokenOverrides,
         heroLayout,
+        front,
       })
     );
 
@@ -235,6 +245,98 @@ export const uploadLogoForm = form(
     }
   }
 );
+
+// ─────────────────────────────────────────────────────────────────────────────
+// The Front's own picture (Codex-4mxee.12.3)
+// ─────────────────────────────────────────────────────────────────────────────
+
+const uploadFrontPictureSchema = z.object({
+  orgId: z.string().uuid(),
+  picture: z
+    .instanceof(File)
+    .refine(
+      (file) => FRONT_PICTURE_TYPES.includes(file.type),
+      'A picture must be PNG, JPEG or WebP'
+    )
+    .refine(
+      (file) => file.size <= 5 * 1024 * 1024,
+      'File must be less than 5MB'
+    ),
+});
+
+/**
+ * Upload (or replace) the picture the selling page can stand behind its
+ * words. A form, as the logo's is: a File cannot cross a command.
+ */
+export const uploadFrontPictureForm = form(
+  uploadFrontPictureSchema,
+  async ({ orgId, picture }) => {
+    const { platform, cookies } = getRequestEvent();
+    const api = createServerApi(platform, cookies);
+    try {
+      await api.org.uploadFrontPicture(orgId, picture);
+      await invalidateCache(platform, orgId);
+      return { success: true as const };
+    } catch (error) {
+      return {
+        success: false as const,
+        error:
+          error instanceof Error ? error.message : 'Failed to upload picture',
+      };
+    }
+  }
+);
+
+/** One of the poster's drawn files, as a data URL: WebP, at most 2 MB. */
+const posterFile = z
+  .string()
+  .max(2_800_000)
+  .regex(/^data:image\/webp;base64,[A-Za-z0-9+/]+=*$/);
+
+/** A poster file's data URL as a File, for the multipart body. */
+function posterFileOf(dataUrl: string, name: string): File {
+  const base64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
+  const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+  return new File([bytes], `${name}.webp`, { type: 'image/webp' });
+}
+
+/**
+ * The world's poster the studio baked (Codex-4mxee.12.3, D2 figure 6): its
+ * two shapes and its share picture, under the colours it was drawn in. A
+ * command, with each file as a data URL, because the bake makes them in the
+ * browser, not in a form. organization-api decodes and re-encodes each one at
+ * its exact size, so only a picture can be stored. One call, the write: the
+ * studio re-reads its settings itself (Codex-luo5q).
+ */
+export const uploadFrontPoster = command(
+  z.object({
+    orgId: z.string().uuid(),
+    colours: z.string().regex(FRONT_POSTER_COLOURS),
+    wide: posterFile,
+    tall: posterFile,
+    share: posterFile,
+  }),
+  async ({ orgId, colours, wide, tall, share }) => {
+    const { platform, cookies } = getRequestEvent();
+    const api = createServerApi(platform, cookies);
+    await forwardClientErrors(() =>
+      api.org.uploadFrontPoster(orgId, colours, {
+        wide: posterFileOf(wide, 'wide'),
+        tall: posterFileOf(tall, 'tall'),
+        share: posterFileOf(share, 'share'),
+      })
+    );
+    await invalidateCache(platform, orgId);
+  }
+);
+
+/** Take the selling page's own picture away. */
+export const deleteFrontPicture = command(z.string().uuid(), async (orgId) => {
+  const { platform, cookies } = getRequestEvent();
+  const api = createServerApi(platform, cookies);
+  await forwardClientErrors(() => api.org.deleteFrontPicture(orgId));
+  await invalidateCache(platform, orgId);
+});
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Delete Logo Command

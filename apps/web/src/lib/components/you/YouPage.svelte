@@ -32,7 +32,7 @@
   import { toast } from '$lib/components/ui/Toast';
   import { themeState, toggleTheme } from '$lib/theme.svelte';
   import type { LayoutUser } from '$lib/types';
-  import { submitFormPost } from '$lib/utils/navigation';
+  import { signOut } from '$lib/auth/sign-out';
   import { useStudioAccess } from '$lib/utils/studio-access.svelte';
   import { installLine, rungsOf, type YouPageData } from '$lib/you/place';
   import * as m from '$paraglide/messages';
@@ -138,7 +138,7 @@
           <LogOutIcon />
           <span class="you__words"><b class="you__head">{m.you_sign_out()}</b></span>
         </span>
-        <button type="button" class="you__more" onclick={() => submitFormPost('/logout')}>
+        <button type="button" class="you__more" onclick={signOut}>
           {m.you_sign_out()}
         </button>
       </li>

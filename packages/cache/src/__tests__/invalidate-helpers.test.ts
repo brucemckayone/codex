@@ -3,6 +3,7 @@ import { createMockKVNamespace } from '@codex/test-utils/mocks';
 import { describe, expect, it, vi } from 'vitest';
 import { CacheType } from '../cache-keys';
 import {
+  invalidateOrgPlans,
   invalidateOrgPublicCaches,
   invalidateUserLibrary,
 } from '../helpers/invalidate';
@@ -149,5 +150,31 @@ describe('invalidateOrgPublicCaches', () => {
 
     expect(config).toHaveBeenCalledTimes(2);
     expect(creators).toHaveBeenCalledTimes(2);
+  });
+});
+
+// Codex-4mxee.10.9: the plans' own version, a signal the browser's copy of
+// the org's sets is checked against.
+describe('invalidateOrgPlans', () => {
+  const ORG = 'org-1';
+
+  it('moves the plans signal and stales the tiers slot under the org id', async () => {
+    const kv = createMockKVNamespace();
+    const cache = new VersionedCache({
+      kv: kv as unknown as KVNamespace,
+      waitUntil: (p) => void p,
+    });
+    const tiers = vi.fn().mockResolvedValue([{ id: 't1' }]);
+    await cache.get(ORG, CacheType.ORG_TIERS, tiers);
+    const before = await cache.getVersion(CacheType.COLLECTION_ORG_TIERS(ORG));
+
+    await invalidateOrgPlans(cache, ORG);
+    await cache.get(ORG, CacheType.ORG_TIERS, tiers);
+
+    expect(before).toBeNull();
+    expect(
+      await cache.getVersion(CacheType.COLLECTION_ORG_TIERS(ORG))
+    ).not.toBeNull();
+    expect(tiers).toHaveBeenCalledTimes(2);
   });
 });

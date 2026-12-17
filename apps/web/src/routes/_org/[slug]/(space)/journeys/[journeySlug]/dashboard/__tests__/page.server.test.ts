@@ -1,25 +1,17 @@
 /**
- * Journey dashboard — server gate (Codex-aectb).
+ * The inside of a portal's load (Codex-4mxee.11.1, 11.2): its gate, where it
+ * opens, and what it streams.
  *
- * The dashboard `load` is the ENFORCING half of the course entitlement gate: it
- * resolves slug→course, asks `resolveCanEnterCourse`, and either renders the
- * member portal or 303s to the public sales page. Only the PURE decision
- * (`evaluateCourseGate`) had coverage; the load — the I/O, the ordering, the
- * redirect target, and the failure mode — had none. This locks all four.
+ * THE GATE. The dashboard read IS the gate: the worker answers null to anyone
+ * it would not let in, so a refused visitor never receives progress. Only a
+ * confident yes renders here; a refusal, a failed read or no session goes to
+ * the sales page, which renders on doubt (the pair can never bounce a person
+ * between them). A practice held back by a payment dispute keeps its notice on
+ * the piece's own page (Codex-2hxff.60), as the old in-course player sent it.
  *
- * WHY THE PAIR MATTERS: the sell page now redirects the OTHER way (entitled →
- * dashboard), so the two surfaces point at each other. The invariant that keeps
- * that loop-free is ONLY REDIRECT ON A POSITIVE, CONFIDENT SIGNAL; ON DOUBT,
- * RENDER WHERE YOU ARE — here expressed as `.catch(() => false)`, which routes a
- * failed lookup to sales (where it RENDERS) rather than 500ing.
- *
- * `@sveltejs/kit` is deliberately NOT mocked: the real `redirect()` and `error()`
- * THROW, so a load that reaches its `return` proves no redirect fired. A
- * hand-rolled `redirect` spy that only records its arguments would let the
- * guarded code run on and every assertion below would pass vacuously.
- *
- * Lives in `__tests__/` (not a `+`-prefixed route file — SvelteKit reserves
- * those); mirrors the sibling sales-page load test.
+ * `@sveltejs/kit` is deliberately NOT mocked: the real `redirect()` and
+ * `error()` THROW, so a load that reaches its `return` proves no redirect
+ * fired. `$lib/utils/subdomain` is real too, so every address is the real one.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
@@ -27,184 +19,397 @@ import type {
   JourneyCourseSummary,
 } from '$lib/journeys/types';
 
-const MOCK_COURSE = {
+const COURSE = {
   id: '00000000-0000-4000-8000-0000000000c0',
   slug: 'rootwork',
   title: 'Rootwork',
   organizationSlug: 'acme',
+  lede: 'Down and back.',
 } satisfies JourneyCourseSummary;
 
-/**
- * The rollup the load hands to the view. Opaque to the load itself — it is
- * returned verbatim — so this fixture only has to satisfy the contract.
- */
-const MOCK_DASHBOARD = {
-  course: MOCK_COURSE,
-  enrollment: {
-    courseId: MOCK_COURSE.id,
-    enrolledAt: '2026-06-01T09:00:00.000Z',
-    lastActivityAt: null,
-    completedAt: null,
+const practice = (
+  id: string,
+  contentType: 'video' | 'audio' | 'written',
+  sortOrder: number,
+  seconds: number
+) => ({
+  contentId: id,
+  slug: `${id}-slug`,
+  title: `Practice ${id}`,
+  contentType,
+  durationSeconds: contentType === 'written' ? null : seconds,
+  readingSeconds: contentType === 'written' ? seconds : null,
+  thumbnailUrl: null,
+  sortOrder,
+});
+
+function dashboardWith(done: string[]): CourseDashboardData {
+  return {
+    course: COURSE,
+    enrollment: {
+      courseId: COURSE.id,
+      enrolledAt: '2026-12-01T00:00:00Z',
+      lastActivityAt: null,
+      completedAt: null,
+    },
+    stages: [
+      {
+        id: 's1',
+        name: 'Ground',
+        gloss: null,
+        sortOrder: 1,
+        practices: [
+          practice('p1', 'written', 0, 300),
+          practice('p2', 'audio', 1, 600),
+        ],
+      },
+      {
+        id: 's2',
+        name: 'Deep',
+        gloss: null,
+        sortOrder: 2,
+        practices: [practice('p3', 'video', 0, 1000)],
+      },
+    ],
+    completions: done.map((contentId) => ({
+      contentId,
+      completedAt: '2026-12-10T00:00:00Z',
+      source: 'manual' as const,
+    })),
+  };
+}
+
+const partOf = (contentId: string, initialProgressSeconds = 0) => ({
+  course: COURSE,
+  stage: { id: 's1', name: 'Ground' },
+  practice: {
+    ...practice(contentId, contentId === 'p1' ? 'written' : 'audio', 0, 600),
+    contentId,
   },
-  stages: [],
+  streamingUrl: `https://r2.test/${contentId}.m3u8`,
+  waveformUrl: null,
+  bodyHtml: contentId === 'p1' ? '<p>Words</p>' : null,
+  bodyUnavailable: false,
+  initialProgressSeconds,
+  playlist: [],
   completions: [],
-} satisfies CourseDashboardData;
+});
 
-const {
-  resolveCourseBySlugMock,
-  resolveCanEnterCourseMock,
-  fetchCourseDashboardMock,
-} = vi.hoisted(() => ({
-  resolveCourseBySlugMock: vi.fn(),
-  resolveCanEnterCourseMock: vi.fn(),
-  fetchCourseDashboardMock: vi.fn(),
-}));
+const { readPlaceOrgMock, fetchInCoursePracticeMock, resolveCanViewMock, api } =
+  vi.hoisted(() => ({
+    readPlaceOrgMock: vi.fn(),
+    fetchInCoursePracticeMock: vi.fn(),
+    resolveCanViewMock: vi.fn(),
+    api: {
+      access: {
+        courseBySlug: vi.fn(),
+        courseDashboard: vi.fn(),
+        courseEntry: vi.fn(),
+        listEnrolledCourses: vi.fn(),
+        listPublishedJourneys: vi.fn(),
+      },
+    },
+  }));
 
-// The member-surface web→worker boundary. Mocked so the gate's structure,
-// ordering, and failure mode are tested without a content-api round-trip.
+vi.mock('$lib/server/org-place', () => ({ readPlaceOrg: readPlaceOrgMock }));
 vi.mock('$lib/server/journeys/round-d-seam', () => ({
-  resolveCourseBySlug: resolveCourseBySlugMock,
-  resolveCanEnterCourse: resolveCanEnterCourseMock,
-  fetchCourseDashboard: fetchCourseDashboardMock,
+  fetchInCoursePractice: fetchInCoursePracticeMock,
+  resolveCanView: resolveCanViewMock,
 }));
-
-// NOTE: `$lib/journeys/gate` is intentionally NOT mocked — the load must be
-// tested against the REAL `evaluateCourseGate`, because that shared pure
-// function is precisely what makes the sell↔dashboard pair loop-free.
 
 type LoadInput = Parameters<typeof import('../+page.server').load>[0];
-
 type LoadData = Extract<
   Awaited<ReturnType<typeof import('../+page.server').load>>,
   object
 >;
 
-function makeEvent(journeySlug: string, user: { id: string } | null = null) {
-  const depends = vi.fn();
+function makeEvent(query = '', user: { id: string } | null = { id: 'user-1' }) {
+  const setHeaders = vi.fn();
+  const parent = vi.fn();
+  readPlaceOrgMock.mockResolvedValue({
+    api,
+    org: { id: 'org-1', slug: 'acme' },
+    user,
+  });
   const event = {
-    params: { slug: 'acme', journeySlug },
-    parent: async () => ({ org: { slug: 'acme' }, user }),
-    depends,
-    url: new URL(`http://acme.lvh.me:3000/journeys/${journeySlug}/dashboard`),
-    // Present so the load can build a round-d-seam context (the seam is mocked).
+    params: { slug: 'acme', journeySlug: 'rootwork' },
+    url: new URL(`http://acme.lvh.me:3000/journeys/rootwork/dashboard${query}`),
+    setHeaders,
+    parent,
+    depends: vi.fn(),
     platform: {},
     cookies: {},
     locals: user ? { user } : {},
   } as unknown as LoadInput;
-  return { event, depends };
+  return { event, setHeaders, parent };
 }
 
-describe('journey dashboard +page.server load', () => {
-  /**
-   * Where a non-entitled visitor lands. Root-relative because the org slug lives
-   * in the hostname (we are already on acme.lvh.me) — an absolute URL here would
-   * be a cross-origin regression.
-   */
-  const SALES_URL = '/journeys/rootwork';
+const SALES_URL = '/journeys/rootwork';
 
+describe('the inside of a portal: its load', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    resolveCourseBySlugMock.mockResolvedValue(MOCK_COURSE);
-    resolveCanEnterCourseMock.mockResolvedValue(true);
-    fetchCourseDashboardMock.mockResolvedValue(MOCK_DASHBOARD);
-  });
-
-  it('renders the portal for an entitled member', async () => {
-    const { load } = await import('../+page.server');
-    const { event, depends } = makeEvent('rootwork', { id: 'user-1' });
-
-    // Resolving at all proves no redirect fired — the real `redirect()` throws.
-    const data = (await load(event)) as LoadData;
-
-    expect(data.dashboard).toBe(MOCK_DASHBOARD);
-    expect(resolveCanEnterCourseMock).toHaveBeenCalledWith(
-      expect.anything(),
-      'user-1',
-      MOCK_COURSE.id
+    api.access.courseBySlug.mockResolvedValue(COURSE);
+    api.access.courseDashboard.mockResolvedValue(dashboardWith(['p1']));
+    api.access.courseEntry.mockResolvedValue({
+      canEnter: false,
+      disputeHold: null,
+    });
+    api.access.listEnrolledCourses.mockResolvedValue([]);
+    api.access.listPublishedJourneys.mockResolvedValue([]);
+    fetchInCoursePracticeMock.mockImplementation(
+      async (_ctx: unknown, _u: string, _c: string, slug: string) =>
+        partOf(slug.replace('-slug', ''))
     );
-    expect(depends).toHaveBeenCalledWith('app:auth');
+    resolveCanViewMock.mockResolvedValue(true);
   });
 
-  it('303s a signed-in visitor who is NOT entitled to the sales page', async () => {
-    resolveCanEnterCourseMock.mockResolvedValueOnce(false);
-    const { load } = await import('../+page.server');
-    const { event } = makeEvent('rootwork', { id: 'window-shopper' });
+  describe('the gate', () => {
+    it('renders for a member the dashboard read lets in, read without parent(), and stores nothing', async () => {
+      const { load } = await import('../+page.server');
+      const { event, setHeaders, parent } = makeEvent();
+      const data = (await load(event)) as LoadData;
+      expect(data.dashboard.completions).toHaveLength(1);
+      expect(readPlaceOrgMock).toHaveBeenCalledWith(event);
+      expect(parent).not.toHaveBeenCalled();
+      expect(setHeaders).toHaveBeenCalledWith({
+        'Cache-Control': 'private, no-store',
+      });
+      // The dashboard read is the gate: no separate can-enter call.
+      expect(api.access.courseEntry).not.toHaveBeenCalled();
+    });
 
-    await expect(load(event)).rejects.toMatchObject({
-      status: 303,
-      location: SALES_URL,
+    it('sends someone signed out to the sales page, reading no progress', async () => {
+      const { load } = await import('../+page.server');
+      await expect(load(makeEvent('', null).event)).rejects.toMatchObject({
+        status: 303,
+        location: SALES_URL,
+      });
+      expect(api.access.courseDashboard).not.toHaveBeenCalled();
+    });
+
+    it('sends someone the worker refuses (no dashboard) to the sales page', async () => {
+      api.access.courseDashboard.mockResolvedValueOnce(null);
+      const { load } = await import('../+page.server');
+      await expect(load(makeEvent().event)).rejects.toMatchObject({
+        status: 303,
+        location: SALES_URL,
+      });
+    });
+
+    it('sends a failed dashboard read to the sales page, never a 500', async () => {
+      api.access.courseDashboard.mockRejectedValueOnce(
+        new Error('access down')
+      );
+      const { load } = await import('../+page.server');
+      await expect(load(makeEvent().event)).rejects.toMatchObject({
+        status: 303,
+        location: SALES_URL,
+      });
+    });
+
+    it('404s when no portal has the slug', async () => {
+      api.access.courseBySlug.mockResolvedValueOnce(null);
+      const { load } = await import('../+page.server');
+      await expect(load(makeEvent().event)).rejects.toMatchObject({
+        status: 404,
+      });
+    });
+
+    it('sends a practice held back by a payment dispute to its own page, with its notice', async () => {
+      api.access.courseDashboard.mockResolvedValueOnce(null);
+      api.access.courseEntry.mockResolvedValueOnce({
+        canEnter: false,
+        disputeHold: 'purchase_dispute',
+      });
+      const { load } = await import('../+page.server');
+      await expect(
+        load(makeEvent('?at=ground-breath').event)
+      ).rejects.toMatchObject({
+        status: 303,
+        location: '/content/ground-breath',
+      });
     });
   });
 
-  it('never reads progress data for a non-entitled visitor', async () => {
-    resolveCanEnterCourseMock.mockResolvedValueOnce(false);
-    const { load } = await import('../+page.server');
-    const { event } = makeEvent('rootwork', { id: 'window-shopper' });
-
-    await expect(load(event)).rejects.toMatchObject({ status: 303 });
-
-    // Gate ordering is the security property: the redirect fires BEFORE the
-    // enrollment/rollup read, so a non-entitled user never receives progress.
-    expect(fetchCourseDashboardMock).not.toHaveBeenCalled();
-  });
-
-  it('303s an anonymous visitor to the sales page', async () => {
-    const { load } = await import('../+page.server');
-    const { event } = makeEvent('rootwork'); // no session
-
-    await expect(load(event)).rejects.toMatchObject({
-      status: 303,
-      location: SALES_URL,
+  describe('where it opens (11.2)', () => {
+    it('on your next practice once you have begun', async () => {
+      const { load } = await import('../+page.server');
+      const data = (await load(makeEvent().event)) as LoadData;
+      expect(data.view).toEqual({ kind: 'practice', n: 1 });
+      // The next's part is streamed; it is the one on screen, so no second read.
+      expect(data.viewRead).toBeNull();
+      await expect(data.nextRead).resolves.toMatchObject({
+        ok: true,
+        value: { contentId: 'p2' },
+      });
     });
-    // No session ⇒ nothing to ask the resolver about.
-    expect(resolveCanEnterCourseMock).not.toHaveBeenCalled();
-  });
 
-  it('303s to sales — never 500s — when the entitlement resolver THROWS', async () => {
-    // `resolveCanEnterCourse` reaches a worker through the shared `request()`
-    // helper, which throws `ApiError` on a timeout or any non-2xx. Uncaught, that
-    // was a 500 on a surface with a perfectly good fallback.
-    resolveCanEnterCourseMock.mockRejectedValueOnce(new Error('access down'));
-    const { load } = await import('../+page.server');
-    const { event } = makeEvent('rootwork', { id: 'user-1' });
+    it('on the home just bought, with nothing done and the first not begun', async () => {
+      api.access.courseDashboard.mockResolvedValueOnce(dashboardWith([]));
+      const { load } = await import('../+page.server');
+      const data = (await load(makeEvent().event)) as LoadData;
+      expect(data.view).toEqual({ kind: 'home' });
+    });
 
-    await expect(load(event)).rejects.toMatchObject({
-      status: 303,
-      location: SALES_URL,
+    it('partway through the very first practice, there', async () => {
+      api.access.courseDashboard.mockResolvedValueOnce(
+        // The first practice is a recording here, 600 s, 240 s in: 40%.
+        {
+          ...dashboardWith([]),
+          stages: [
+            {
+              id: 's1',
+              name: 'Ground',
+              gloss: null,
+              sortOrder: 1,
+              practices: [practice('p2', 'audio', 0, 600)],
+            },
+          ],
+        }
+      );
+      fetchInCoursePracticeMock.mockResolvedValueOnce(partOf('p2', 240));
+      const { load } = await import('../+page.server');
+      const data = (await load(makeEvent().event)) as LoadData;
+      expect(data.view).toEqual({ kind: 'practice', n: 0 });
+    });
+
+    it('on the home with every stage walked', async () => {
+      api.access.courseDashboard.mockResolvedValueOnce(
+        dashboardWith(['p1', 'p2', 'p3'])
+      );
+      const { load } = await import('../+page.server');
+      const data = (await load(makeEvent().event)) as LoadData;
+      expect(data.view).toEqual({ kind: 'home' });
+      expect(data.nextRead).toBeNull();
+    });
+
+    it('where its address says: the home, a practice, and a stranger’s practice is the home', async () => {
+      const { load } = await import('../+page.server');
+      expect(
+        ((await load(makeEvent('?at=home').event)) as LoadData).view
+      ).toEqual({ kind: 'home' });
+      const later = (await load(makeEvent('?at=p3-slug').event)) as LoadData;
+      expect(later.view).toEqual({ kind: 'practice', n: 2 });
+      await expect(later.viewRead).resolves.toMatchObject({
+        ok: true,
+        value: { contentId: 'p3' },
+      });
+      expect(
+        ((await load(makeEvent('?at=not-on-this-path').event)) as LoadData).view
+      ).toEqual({ kind: 'home' });
     });
   });
 
-  it('404s when no course resolves for the slug', async () => {
-    resolveCourseBySlugMock.mockResolvedValueOnce(null);
-    const { load } = await import('../+page.server');
-    const { event } = makeEvent('ghost-course', { id: 'user-1' });
+  describe('what it streams', () => {
+    it('a practice whose read fails answers ok:false and never rejects', async () => {
+      fetchInCoursePracticeMock.mockRejectedValueOnce(new Error('timeout'));
+      const { load } = await import('../+page.server');
+      const data = (await load(makeEvent().event)) as LoadData;
+      await expect(data.nextRead).resolves.toEqual({ ok: false });
+    });
 
-    // Nothing to sell ⇒ 404, not a redirect to a sales page that does not exist.
-    await expect(load(event)).rejects.toMatchObject({ status: 404 });
-  });
+    it('withholds the stream when its own view check says no, and keeps the page', async () => {
+      resolveCanViewMock.mockResolvedValueOnce(false);
+      const { load } = await import('../+page.server');
+      const data = (await load(makeEvent().event)) as LoadData;
+      await expect(data.nextRead).resolves.toMatchObject({
+        ok: true,
+        value: { streamingUrl: null },
+      });
+    });
 
-  it('404s when the rollup is missing despite a passing gate', async () => {
-    fetchCourseDashboardMock.mockResolvedValueOnce(null);
-    const { load } = await import('../+page.server');
-    const { event } = makeEvent('rootwork', { id: 'user-1' });
+    it('who guides it, its cover and world, what opens it, and your other portals', async () => {
+      api.access.listEnrolledCourses.mockResolvedValueOnce([
+        {
+          course: {
+            id: COURSE.id,
+            slug: 'rootwork',
+            title: 'Rootwork',
+            guideName: 'Ada',
+            coverImageUrl: 'https://cdn.test/c.jpg',
+          },
+          enrollmentSource: 'first_access',
+          progress: { done: 1, total: 3, status: 'in-progress' },
+        },
+        {
+          course: {
+            id: 'other',
+            slug: 'salt',
+            title: 'Salt',
+            guideName: null,
+            coverImageUrl: null,
+          },
+          enrollmentSource: 'course_purchase',
+          progress: { done: 0, total: 4, status: 'not-started' },
+        },
+      ]);
+      api.access.listPublishedJourneys.mockResolvedValueOnce([
+        {
+          courseId: COURSE.id,
+          world: 'night',
+          coverImageUrl: null,
+          includedInTierIds: ['tier-1'],
+        },
+      ]);
+      const { load } = await import('../+page.server');
+      const data = (await load(makeEvent().event)) as LoadData;
+      await expect(data.about).resolves.toEqual({
+        ok: true,
+        value: {
+          guide: 'Ada',
+          cover: 'https://cdn.test/c.jpg',
+          world: 'night',
+          byMembership: true,
+          others: [
+            {
+              slug: 'salt',
+              title: 'Salt',
+              done: 0,
+              total: 4,
+              status: 'not-started',
+            },
+          ],
+        },
+      });
+    });
 
-    await expect(load(event)).rejects.toMatchObject({ status: 404 });
-  });
+    it('a portal bought outright is not opened by the membership, even when a tier includes it', async () => {
+      api.access.listEnrolledCourses.mockResolvedValueOnce([
+        {
+          course: {
+            id: COURSE.id,
+            slug: 'rootwork',
+            title: 'Rootwork',
+            guideName: null,
+            coverImageUrl: null,
+          },
+          enrollmentSource: 'course_purchase',
+          progress: { done: 1, total: 3, status: 'in-progress' },
+        },
+      ]);
+      api.access.listPublishedJourneys.mockResolvedValueOnce([
+        {
+          courseId: COURSE.id,
+          world: null,
+          coverImageUrl: null,
+          includedInTierIds: ['tier-1'],
+        },
+      ]);
+      const { load } = await import('../+page.server');
+      const data = (await load(makeEvent().event)) as LoadData;
+      await expect(data.about).resolves.toMatchObject({
+        ok: true,
+        value: { byMembership: false },
+      });
+    });
 
-  it('falls back to the route slug in the sales URL when the course has none', async () => {
-    resolveCourseBySlugMock.mockResolvedValueOnce({
-      ...MOCK_COURSE,
-      slug: null,
-    } satisfies JourneyCourseSummary);
-    resolveCanEnterCourseMock.mockResolvedValueOnce(false);
-    const { load } = await import('../+page.server');
-    const { event } = makeEvent('rootwork', { id: 'window-shopper' });
-
-    // The redirect is built from the ROUTE param, so it round-trips to the URL
-    // the visitor asked for rather than dead-ending on a null slug.
-    await expect(load(event)).rejects.toMatchObject({
-      status: 303,
-      location: SALES_URL,
+    it('both of those reads failing keeps the box: ok:false', async () => {
+      api.access.listEnrolledCourses.mockRejectedValueOnce(new Error('down'));
+      api.access.listPublishedJourneys.mockRejectedValueOnce(new Error('down'));
+      const { load } = await import('../+page.server');
+      const data = (await load(makeEvent().event)) as LoadData;
+      await expect(data.about).resolves.toEqual({ ok: false });
     });
   });
 });

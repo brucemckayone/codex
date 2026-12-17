@@ -31,6 +31,7 @@ import {
   loadSubscriptionFromServer,
   subscriptionCollection,
 } from './subscription';
+import { upsert } from './upsert';
 
 /**
  * Collection key resolvers. `content` is a function of orgId because
@@ -73,12 +74,7 @@ export function hydrateCollection<T>(
   if (target === 'library') {
     if (!libraryCollection) return;
     for (const item of data as LibraryItem[]) {
-      const key = item.content.id;
-      if (libraryCollection.state.has(key)) {
-        libraryCollection.update(key, () => item);
-      } else {
-        libraryCollection.insert(item);
-      }
+      upsert(libraryCollection, item.content.id, item);
     }
     return;
   }

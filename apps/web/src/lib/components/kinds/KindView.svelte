@@ -49,7 +49,7 @@
     nextPage,
     topicCounts,
   } from '$lib/kinds/view';
-  import type { KindViewData } from '$lib/server/kind-view';
+  import type { KindViewData } from '$lib/org-copy/sets';
   import { applyFilterPatch } from '$lib/utils/filter-url';
   import { cappedSizes, getThumbnailUrl } from '$lib/utils/image';
   import * as m from '$paraglide/messages';
@@ -64,9 +64,21 @@
     orgSlug: string;
     /** A topic's own page, for a shelf's heading (6.2); none until it exists. */
     topicHref?: ((slug: string) => string) | null;
+    /** Read the kind again after a failed read (Codex-4mxee.10.9); none, and the box only says so. */
+    onRetry?: () => Promise<unknown>;
   }
 
-  const { data, orgSlug, topicHref = null }: Props = $props();
+  const { data, orgSlug, topicHref = null, onRetry }: Props = $props();
+  let retrying = $state(false);
+  async function retry() {
+    if (!onRetry || retrying) return;
+    retrying = true;
+    try {
+      await onRetry();
+    } finally {
+      retrying = false;
+    }
+  }
 
   const TITLE: Record<PieceType, () => string> = {
     video: m.frame_kind_watch,
@@ -351,7 +363,14 @@
   <div class="kv-body">
     <div class="kv-main">
       {#if !data.read.ok}
-        <p class="kv-failed" role="status">{m.kind_failed()}</p>
+        <div class="kv-failed" role="status">
+          <p>{m.kind_failed()}</p>
+          {#if onRetry}
+            <button type="button" class="kv-more" onclick={retry} disabled={retrying} aria-busy={retrying}>
+              {m.kind_failed_retry()}
+            </button>
+          {/if}
+        </div>
       {:else if layout.mode === 'empty'}
         <p class="kv-empty">{EMPTY[data.type]()}</p>
       {:else if layout.mode === 'few'}
@@ -992,13 +1011,18 @@
   }
 
   .kv-empty,
-  .kv-failed {
+  .kv-failed,
+  .kv-failed p {
     margin: 0;
     color: var(--color-text-secondary);
   }
 
   /* A failure keeps the room a list would take: no shift when it is read again. */
   .kv-failed {
+    display: grid;
+    align-content: start;
+    justify-items: start;
+    gap: var(--space-3);
     min-block-size: var(--space-48);
     padding: var(--space-6);
     border-radius: var(--radius-lg);

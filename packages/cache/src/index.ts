@@ -21,6 +21,7 @@ export type {
   WaitUntilFn,
 } from './helpers/invalidate';
 export {
+  invalidateOrgPlans,
   invalidateOrgPublicCaches,
   invalidateUserLibrary,
 } from './helpers/invalidate';

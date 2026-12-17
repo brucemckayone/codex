@@ -189,6 +189,23 @@ describe('tokenOverridesToCssVars', () => {
     ).toBeUndefined();
   });
 
+  // Codex-4mxee.12.3: what the org mainly makes and what its Front opens
+  // with are read by the Front (`$lib/front/front-model` focusAndLead),
+  // never painted on the layout.
+  it('skips the Front focus and lead keys', () => {
+    const stored = {
+      'org-focus': 'watch',
+      'front-lead': 'work',
+      'glass-tint': '0.4',
+    };
+    expect(Object.keys(tokenOverridesToCssVars(stored))).toEqual([
+      '--brand-glass-tint',
+    ]);
+    expect(Object.keys(darkTokenOverridesToCssVars(stored))).toEqual([
+      '--brand-glass-tint-dark',
+    ]);
+  });
+
   it('skips null and undefined values', () => {
     const result = tokenOverridesToCssVars({
       'shader-preset': null,

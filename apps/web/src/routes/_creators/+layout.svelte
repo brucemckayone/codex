@@ -11,7 +11,7 @@
   import type { LayoutData } from './$types';
   import { page } from '$app/state';
   import { buildPlatformUrl } from '$lib/utils/subdomain';
-  import { submitFormPost } from '$lib/utils/navigation';
+  import { signOut } from '$lib/auth/sign-out';
   import { useStudioAccess } from '$lib/utils/studio-access.svelte';
   import { getInitials } from '$lib/utils/format';
   import Avatar from '$lib/components/ui/Avatar/Avatar.svelte';
@@ -84,7 +84,7 @@
                 <button
                   type="button"
                   class="logout-btn"
-                  onclick={() => submitFormPost('/logout')}
+                  onclick={signOut}
                 >
                   <DropdownMenuItem>{m.nav_log_out()}</DropdownMenuItem>
                 </button>

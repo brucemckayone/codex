@@ -1,4 +1,8 @@
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { type BrowserContext, expect, type Page } from '@playwright/test';
+import { type BudgetsFile, budgetOf } from '../../src/lib/perf/budgets';
 import { test } from '../fixtures/auth';
 import { aliasSessionCookies } from '../helpers/auth-cookies';
 import { orgUrl } from '../helpers/origin';
@@ -233,8 +237,8 @@ test.describe
 
 /**
  * The app's frame for people inside (Org Home epic 4, Codex-4mxee.4). A member
- * is inside; a visitor (signed out) keeps today's shell until the Front
- * (epic 12). Each case waits for the frame's client-only `data-ready` mark
+ * is inside; a visitor (signed out) gets the Front at `/` (epic 12) and
+ * keeps today's shell on every other page. Each case waits for the frame's client-only `data-ready` mark
  * before pressing anything: visible is not hydrated.
  */
 async function signIn(context: BrowserContext, cookie: string) {
@@ -357,7 +361,7 @@ test.describe
       expect(mainLeft).toBe(64);
     });
 
-    test("a visitor keeps today's rail", async ({
+    test("a visitor keeps today's rail on the org's other pages", async ({
       page,
       baseURL,
       createOrgMember,
@@ -370,7 +374,11 @@ test.describe
         orgName: `Visitor Org ${stamp}`,
         orgSlug: `visitor-org-${stamp}`,
       });
-      await page.goto(orgUrl(baseURL ?? '', owner.organization.slug, '/'));
+      // `/` is the Front for a visitor (Codex-4mxee.12.1): the frame is
+      // every other page's.
+      await page.goto(
+        orgUrl(baseURL ?? '', owner.organization.slug, '/explore')
+      );
 
       const rail = page.getByRole('navigation', {
         name: 'Organization navigation',
@@ -489,7 +497,7 @@ test.describe
       expect(900 - box.bottom).toBeLessThanOrEqual(32);
     });
 
-    test('a visitor has no action bar', async ({
+    test('a visitor has no action bar on the org’s other pages', async ({
       page,
       baseURL,
       createOrgMember,
@@ -502,7 +510,11 @@ test.describe
         orgName: `No Bar Org ${stamp}`,
         orgSlug: `no-bar-org-${stamp}`,
       });
-      await page.goto(orgUrl(baseURL ?? '', owner.organization.slug, '/'));
+      // `/` is the Front for a visitor (Codex-4mxee.12.1): the frame is
+      // every other page's.
+      await page.goto(
+        orgUrl(baseURL ?? '', owner.organization.slug, '/explore')
+      );
       await expect(
         page.getByRole('navigation', { name: 'Organization navigation' })
       ).toBeVisible();
@@ -652,7 +664,7 @@ test.describe
       expect(mainLeft).toBe(0);
     });
 
-    test('a visitor at 900px keeps today’s rail, and no dock', async ({
+    test('a visitor at 900px keeps today’s rail on the other pages, and no dock', async ({
       page,
       baseURL,
       createOrgMember,
@@ -666,7 +678,11 @@ test.describe
         orgName: `Tablet Visitor Org ${stamp}`,
         orgSlug: `tablet-visitor-org-${stamp}`,
       });
-      await page.goto(orgUrl(baseURL ?? '', owner.organization.slug, '/'));
+      // `/` is the Front for a visitor (Codex-4mxee.12.1): the frame is
+      // every other page's.
+      await page.goto(
+        orgUrl(baseURL ?? '', owner.organization.slug, '/explore')
+      );
       await expect(
         page.getByRole('navigation', { name: 'Organization navigation' })
       ).toBeVisible();
@@ -675,7 +691,7 @@ test.describe
       ).toBeHidden();
     });
 
-    test('a visitor keeps today’s dock, More and all', async ({
+    test('a visitor keeps today’s dock on the other pages, More and all', async ({
       page,
       baseURL,
       createOrgMember,
@@ -688,7 +704,11 @@ test.describe
         orgName: `Visitor Dock Org ${stamp}`,
         orgSlug: `visitor-dock-org-${stamp}`,
       });
-      await page.goto(orgUrl(baseURL ?? '', owner.organization.slug, '/'));
+      // `/` is the Front for a visitor (Codex-4mxee.12.1): the frame is
+      // every other page's.
+      await page.goto(
+        orgUrl(baseURL ?? '', owner.organization.slug, '/explore')
+      );
       const nav = page.getByRole('navigation', { name: 'Mobile navigation' });
       await expect(nav.getByRole('button', { name: 'More' })).toBeVisible();
       await expect(page.locator('.dock[data-inside]')).toHaveCount(0);
@@ -837,7 +857,7 @@ test.describe
       ).toHaveAttribute('aria-current', 'page');
     });
 
-    test('a visitor keeps today’s landing, and no For you', async ({
+    test('a visitor gets the Front, and no For you', async ({
       page,
       baseURL,
       createOrgMember,
@@ -852,7 +872,7 @@ test.describe
       });
       await page.goto(orgUrl(baseURL ?? '', owner.organization.slug, '/'));
 
-      await expect(page.locator('[data-hero-root]')).toBeVisible();
+      await expect(page.locator('.fr [data-block="top"]')).toBeVisible();
       await expect(
         page.getByRole('heading', { level: 1, name: /^Welcome back/ })
       ).toHaveCount(0);
@@ -2380,7 +2400,10 @@ test.describe('H’s missing parts (Codex-4mxee.10.6)', () => {
         await expect(row.locator('.psr__go')).toHaveText(
           /^(Again|Start|Read|Open)$/
         );
-        await expect(row).toHaveAttribute('href', /\/journeys\/.+\/practice\//);
+        await expect(row).toHaveAttribute(
+          'href',
+          /\/journeys\/.+\/dashboard\?at=/
+        );
       }
       await stage.click();
       await expect(card.locator('.pp__open')).toBeHidden();
@@ -2685,5 +2708,444 @@ test.describe
         page.getByText('A new password needs at least 8 characters.')
       ).toBeVisible();
       expect(sent).toHaveLength(0);
+    });
+  });
+
+test.describe
+  .serial('The org footer, both ways (Codex-4mxee.10.9)', () => {
+    test.use({ viewport: { width: 1440, height: 900 } });
+
+    test('inside the org there is no footer, as H', async ({
+      page,
+      baseURL,
+    }) => {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', 'of-blood-and-bones', '/you'));
+      await expect(page.locator('[data-frame="inside"]')).toBeVisible();
+      await expect(page.locator('footer.org-footer')).toHaveCount(0);
+    });
+
+    test('a visitor keeps the footer on the org’s other pages', async ({
+      page,
+      baseURL,
+    }) => {
+      // `/` is the Front, which brings its own (Codex-4mxee.12.1).
+      await page.goto(orgUrl(baseURL ?? '', 'of-blood-and-bones', '/explore'));
+      const footer = page.locator('footer.org-footer');
+      await expect(footer).toBeVisible();
+      await expect(footer.getByRole('link', { name: 'Terms' })).toBeVisible();
+    });
+  });
+
+/**
+ * Sign-out clears the org's origin (Codex-4mxee.10.9). localStorage is kept
+ * per origin, and `/logout` lands on the platform's login page, so the clear
+ * there never reached `{slug}.`: the org origin kept the person's standing
+ * and library after they signed out. The sign-out control now clears this
+ * origin before it leaves. Read back on a static file of the org origin, so no
+ * page code runs and writes anything first.
+ */
+test.describe
+  .serial('Sign-out clears the org origin (Codex-4mxee.10.9)', () => {
+    test.use({ viewport: { width: 1440, height: 900 } });
+
+    /** What is the person's on an origin, and nothing a visitor writes. */
+    const PERSON_KEYS = [
+      'codex-org-standing',
+      'codex-library',
+      'codex-subscription',
+      'codex-org-course-plans',
+      'codex-playback-progress',
+      'codex-dismissals',
+      'codex-following',
+      'codex-saved',
+      'codex-versions',
+      'codex-state-owner',
+    ];
+    const held = (page: Page) =>
+      page.evaluate(
+        (keys) => keys.filter((key) => localStorage.getItem(key) !== null),
+        PERSON_KEYS
+      );
+
+    test("signing out inside the org leaves none of the person's keys on its origin", async ({
+      page,
+      baseURL,
+    }) => {
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', 'of-blood-and-bones', '/you'));
+      await expect(page.locator('[data-frame="inside"]')).toBeVisible();
+      // The frame's sets bring the person's standing, kept on this origin.
+      await expect.poll(() => held(page)).toContain('codex-org-standing');
+
+      await page.locator('[data-row="signout"] button').click();
+      await page.waitForURL(/\/login\?logout=1/);
+
+      await page.goto(
+        orgUrl(baseURL ?? '', 'of-blood-and-bones', '/robots.txt')
+      );
+      expect(await held(page)).toEqual([]);
+    });
+  });
+
+/**
+ * The Front (Codex-4mxee.12.1, 12.2; prototype H round F1): the page that
+ * sells the org, at its own address, for a visitor and for someone signed in
+ * who does not follow it. Its own bar and footer, no frame, one world; the
+ * head shares the org; a free piece plays its preview; the ask follows you
+ * down; signed in, the ask follows the org and the page becomes For you.
+ * Each case waits for the Front's client-only `data-ready` mark.
+ */
+test.describe
+  .serial('The Front (Codex-4mxee.12.1)', () => {
+    test.use({ viewport: { width: 1440, height: 900 } });
+    const BONES = 'of-blood-and-bones';
+    const front = (page: Page) => page.locator('.fr[data-ready]');
+
+    test('a visitor gets the Front: its own bar and footer, no frame, one world', async ({
+      page,
+      baseURL,
+    }) => {
+      await page.goto(orgUrl(baseURL ?? '', BONES, '/'));
+      await expect(front(page)).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+      await expect(
+        page.getByRole('navigation', { name: 'Organization navigation' })
+      ).toHaveCount(0);
+      await expect(page.locator('footer.org-footer')).toHaveCount(0);
+      await expect(
+        page.locator('.fr-foot').getByRole('link', { name: 'Terms' })
+      ).toBeVisible();
+      // One WebGL context: no shader hero under the Front.
+      await expect(page.locator('.shader-hero--fullpage')).toHaveCount(0);
+      await expect(page.locator('.fr-top .fr-ask')).toHaveAttribute(
+        'href',
+        /^\/register\?redirect=/
+      );
+    });
+
+    test('the head shares the org, its site and its portals in pounds', async ({
+      page,
+      baseURL,
+    }) => {
+      await page.goto(orgUrl(baseURL ?? '', BONES, '/'));
+      const graphs = await page
+        .locator('script[type="application/ld+json"]')
+        .allTextContents();
+      const ld = graphs
+        .map((text) => JSON.parse(text) as { '@graph'?: { '@type': string }[] })
+        .find((data) => data['@graph']);
+      const types = (ld?.['@graph'] ?? []).map((node) => node['@type']);
+      expect(types).toEqual(
+        expect.arrayContaining(['Organization', 'WebSite', 'Course'])
+      );
+      await expect(page.locator('meta[property="og:image"]')).toHaveCount(1);
+      await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+        'href',
+        /\/$/
+      );
+    });
+
+    test('a free piece plays its 30-second preview', async ({
+      page,
+      baseURL,
+    }) => {
+      await page.goto(orgUrl(baseURL ?? '', BONES, '/'));
+      await expect(front(page)).toBeVisible();
+      await page.locator('[data-block="taste"] [data-play-id]').first().click();
+      await expect(page.getByRole('dialog')).toBeVisible();
+    });
+
+    test('the ask follows you down, and stands aside for the close', async ({
+      page,
+      baseURL,
+    }) => {
+      await page.goto(orgUrl(baseURL ?? '', BONES, '/'));
+      await expect(front(page)).toBeVisible();
+      const pin = page.locator('.fr-pin');
+      await expect(pin).toBeHidden();
+      await page.locator('[data-block="offer"]').scrollIntoViewIfNeeded();
+      await expect(pin).toBeVisible();
+      await page.locator('#close').scrollIntoViewIfNeeded();
+      await expect(pin).toBeHidden();
+    });
+
+    test('under reduced motion the world is never started, and nothing rises', async ({
+      page,
+      baseURL,
+    }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto(orgUrl(baseURL ?? '', BONES, '/'));
+      await expect(front(page)).toBeVisible();
+      await page.waitForTimeout(2500);
+      await expect(
+        page.locator('canvas[data-fr-world][data-fr-drawn]')
+      ).toHaveCount(0);
+      await expect(page.locator('.fr[data-rise]')).toHaveCount(0);
+    });
+
+    test('signed in but not following: Follow for free, and following brings For you', async ({
+      page,
+      baseURL,
+      createOrgMember,
+    }) => {
+      const stamp = Date.now();
+      // Someone with an org of their own, who does not follow this one.
+      const other = await createOrgMember({
+        email: `front-signed-${stamp}@test.com`,
+        password: 'Test123!@#',
+        orgRole: 'owner',
+        orgName: `Front Signed ${stamp}`,
+        orgSlug: `front-signed-${stamp}`,
+      });
+      await signIn(page.context(), other.cookie);
+      await page.goto(orgUrl(baseURL ?? '', BONES, '/'));
+      await expect(
+        page.locator('.fr[data-ready][data-me="signed"]')
+      ).toBeVisible();
+      const ask = page.locator('.fr-top .fr-ask');
+      await expect(ask.locator('[data-for="signed"]')).toBeVisible();
+      await expect(ask.locator('[data-for="signed"]')).toHaveText(
+        'Follow for free'
+      );
+      await ask.click();
+      await expect(page.locator('[data-frame="inside"]')).toBeVisible();
+      await expect(page.locator('.fr')).toHaveCount(0);
+    });
+
+    // Codex-4mxee.13.4: a copy is kept only where a purge reaches it, so in
+    // the test environment every visit is drawn, and every response a browser
+    // gets is private, the copy's own address included.
+    test('a visitor is sent the Front private, and nothing is kept here', async ({
+      page,
+      baseURL,
+    }) => {
+      const first = await page.request.get(orgUrl(baseURL ?? '', BONES, '/'));
+      const again = await page.request.get(orgUrl(baseURL ?? '', BONES, '/'));
+      for (const res of [first, again]) {
+        expect(res.status()).toBe(200);
+        expect(res.headers()['cache-control']).toBe('private, no-cache');
+        expect(res.headers()['x-front-build']).toBeUndefined();
+      }
+      expect(again.headers()['x-request-id']).not.toBe(
+        first.headers()['x-request-id']
+      );
+      const copy = await page.request.get(
+        orgUrl(baseURL ?? '', BONES, '/__front-copy')
+      );
+      expect(copy.status()).toBe(404);
+    });
+
+    test("the Front's page data stays under its budget", async ({
+      page,
+      baseURL,
+    }) => {
+      const budgets = JSON.parse(
+        readFileSync(
+          join(
+            dirname(fileURLToPath(import.meta.url)),
+            '../../src/lib/perf/budgets.json'
+          ),
+          'utf8'
+        )
+      ) as BudgetsFile;
+      const limit = budgetOf(budgets, 'front.pageDataKb')?.limit ?? 0;
+      const res = await page.request.get(
+        orgUrl(baseURL ?? '', BONES, '/__data.json?x-sveltekit-invalidated=01')
+      );
+      expect(res.ok()).toBe(true);
+      const kb = (await res.body()).byteLength / 1024;
+      expect(kb).toBeLessThanOrEqual(limit);
+    });
+  });
+
+test.describe
+  .serial('The inside of a portal (Codex-4mxee.11)', () => {
+    const BONES = 'of-blood-and-bones';
+    /** Client-only: the inside sets it on mount (visible is not hydrated). */
+    const insideReady = (page: Page) =>
+      page.waitForSelector('html[data-ins-open] #ins #insTitle');
+
+    test.describe('at 1440', () => {
+      test.use({ viewport: { width: 1440, height: 900 } });
+
+      test('Start practice on Your portal opens the inside at that practice, and it plays there', async ({
+        page,
+        baseURL,
+      }) => {
+        await loginAsSeedViewer(page, { navigateTo: null });
+        await page.goto(orgUrl(baseURL ?? '', BONES, '/'));
+        const card = page.locator('.pp').first();
+        const named = (
+          (await card.locator('.pp__next-title').textContent()) ?? ''
+        ).trim();
+        await card.locator('.pp__go').click();
+        await expect(page).toHaveURL(/\/journeys\/.+\/dashboard\?at=/);
+        await insideReady(page);
+        await expect(page.locator('#ins')).toHaveAttribute(
+          'data-view',
+          'practice'
+        );
+        await expect(page.locator('#insTitle')).toHaveText(named);
+        // A film or recording plays in the page; a reading shows its words.
+        await expect(
+          page.locator('#insMain .player-stage, #insMain .ins-read').first()
+        ).toBeVisible();
+        // (The world behind it, and what it costs, is the lane's probe: CI's
+        // headless browser may have no GPU to draw it with.)
+      });
+
+      test('the sidebar’s Your portals opens it where you are; Back returns, and Escape is Back', async ({
+        page,
+        baseURL,
+      }) => {
+        await loginAsSeedViewer(page, { navigateTo: null });
+        await page.goto(orgUrl(baseURL ?? '', BONES, '/'));
+        await insideSidebar(page).waitFor();
+        await page.locator('.rail-portal').first().click();
+        await expect(page).toHaveURL(/\/journeys\/.+\/dashboard$/);
+        await insideReady(page);
+        // The path on the left: the portal's home, then its stages as folds,
+        // the progress in two parts.
+        const side = page.locator('#insSide');
+        await expect(side.locator('.ins-home .ins-two')).toBeVisible();
+        await expect(side.locator('.ins-stg details').first()).toBeAttached();
+        await side.locator('[data-ins="back"]').click();
+        await expect(page).toHaveURL(orgUrl(baseURL ?? '', BONES, '/'));
+
+        await page.locator('.rail-portal').first().click();
+        await insideReady(page);
+        await page.keyboard.press('Escape');
+        await expect(page).toHaveURL(orgUrl(baseURL ?? '', BONES, '/'));
+      });
+
+      test('a stage folds open and shut, and a move along the path takes no step in history', async ({
+        page,
+        baseURL,
+      }) => {
+        await loginAsSeedViewer(page, { navigateTo: null });
+        await page.goto(orgUrl(baseURL ?? '', BONES, '/'));
+        await page.locator('.rail-portal').first().click();
+        await insideReady(page);
+        const folds = page.locator('#insSide details');
+        const closed = page.locator('#insSide details:not([open])');
+        if ((await closed.count()) > 0) {
+          const stage = await closed.first().getAttribute('data-stage');
+          const fold = page.locator(`#insSide details[data-stage="${stage}"]`);
+          await fold.locator('summary').click();
+          await expect(fold).toHaveAttribute('open', '');
+          await fold.locator('summary').click();
+          await expect(fold).not.toHaveAttribute('open', '');
+        }
+        expect(await folds.count()).toBeGreaterThan(0);
+
+        const steps = await page.evaluate(() => history.length);
+        await page.locator('#insSide [data-ins="home"]').click();
+        await expect(page).toHaveURL(/\/dashboard\?at=home$/);
+        await expect(page.locator('#ins')).toHaveAttribute('data-view', 'home');
+        await page.locator('#insSide .ins-row').first().click();
+        await expect(page).toHaveURL(/\/dashboard\?at=/);
+        await expect(page.locator('#ins')).toHaveAttribute(
+          'data-view',
+          'practice'
+        );
+        expect(await page.evaluate(() => history.length)).toBe(steps);
+      });
+
+      test('Mark as done is on your next practice only, and Undo takes it back', async ({
+        page,
+        baseURL,
+      }) => {
+        await loginAsSeedViewer(page, { navigateTo: null });
+        await page.goto(orgUrl(baseURL ?? '', BONES, '/'));
+        await page.locator('.pp .pp__go').first().click();
+        await insideReady(page);
+        const mark = page.locator('#insMain [data-ins^="done:"]');
+        await expect(mark).toHaveCount(1);
+        // (a reading's is pressed once its words have loaded)
+        await expect(mark).toBeEnabled();
+        await mark.click();
+        await expect(page.locator('#insMain .ins-said')).toContainText('Done:');
+        await page.locator('#insMain [data-ins="undo"]').click();
+        await expect(page.locator('#insMain .ins-said')).toHaveCount(0);
+        await expect(mark).toHaveCount(1);
+        // Undone, nothing is written: the page is left as it was.
+
+        const other = page.locator(
+          '#insSide .ins-row:is([data-s="done"], [data-s="later"])'
+        );
+        if ((await other.count()) > 0) {
+          await other.first().click();
+          await expect(
+            page.locator('#insMain [data-ins^="done:"]')
+          ).toHaveCount(0);
+        }
+      });
+
+      test('the old practice address leads to the inside at that practice', async ({
+        page,
+        baseURL,
+      }) => {
+        await loginAsSeedViewer(page, { navigateTo: null });
+        await page.goto(orgUrl(baseURL ?? '', BONES, '/'));
+        await page.locator('.rail-portal').first().click();
+        await insideReady(page);
+        const row = page.locator('#insSide .ins-row').first();
+        const href = (await row.getAttribute('href')) ?? '';
+        const at = new URL(href, page.url()).searchParams.get('at') ?? '';
+        const course = new URL(page.url()).pathname.split('/')[2];
+        expect(at).not.toBe('');
+        await page.goto(
+          orgUrl(baseURL ?? '', BONES, `/journeys/${course}/practice/${at}`)
+        );
+        await expect(page).toHaveURL(
+          new RegExp(`/journeys/${course}/dashboard\\?at=${at}$`)
+        );
+        await insideReady(page);
+        await expect(page.locator('#ins')).toHaveAttribute(
+          'data-view',
+          'practice'
+        );
+      });
+
+      test('signed out, the inside’s address leads to the portal’s sales page', async ({
+        page,
+        baseURL,
+      }) => {
+        await page.goto(
+          orgUrl(baseURL ?? '', BONES, '/journeys/bone-deep/dashboard')
+        );
+        await expect(page).toHaveURL(/\/journeys\/bone-deep$/);
+        await expect(page.locator('#ins')).toHaveCount(0);
+      });
+    });
+
+    test.describe('on a phone', () => {
+      test.use({ viewport: { width: 390, height: 844 } });
+
+      test('the path is a drawer from the left: its close and Escape put it away, focus back on the bar', async ({
+        page,
+        baseURL,
+      }) => {
+        await loginAsSeedViewer(page, { navigateTo: null });
+        await page.goto(orgUrl(baseURL ?? '', BONES, '/'));
+        await page.locator('.pp .pp__go').first().click();
+        await insideReady(page);
+        const ins = page.locator('#ins');
+        const bar = page.locator('.ins-where');
+        await expect(ins).not.toHaveAttribute('data-side-open', '');
+        await bar.click();
+        await expect(ins).toHaveAttribute('data-side-open', '');
+        await expect(bar).toHaveAttribute('aria-expanded', 'true');
+        await page.locator('#insSide [data-ins="shut"]').click();
+        await expect(ins).not.toHaveAttribute('data-side-open', '');
+        await expect(bar).toBeFocused();
+
+        await bar.click();
+        await page.keyboard.press('Escape');
+        await expect(ins).not.toHaveAttribute('data-side-open', '');
+        await expect(page).toHaveURL(/\/dashboard/);
+        await expect(bar).toBeFocused();
+      });
     });
   });

@@ -38,6 +38,7 @@ import type { Handle } from '@sveltejs/kit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { logger } from '$lib/observability';
 import { isPublicCdnHost } from '$lib/server/cdn-proxy';
+import { FRONT_BUILD_HEADER } from '$lib/server/front-copy';
 import {
   handle,
   handleError,
@@ -46,6 +47,16 @@ import {
   shouldShortCircuitHost,
   unservableActionHook,
 } from './hooks.server';
+
+// The shared mock of `$app/environment` (src/tests/mocks.ts), plus the build
+// a kept Front copy names (Kit's compiled-in version).
+const version = vi.hoisted(() => 'build-under-test');
+vi.mock('$app/environment', () => ({
+  browser: true,
+  dev: false,
+  building: false,
+  version,
+}));
 
 // The real `sequence()` enters SvelteKit's per-request tracing store, which
 // only exists inside a live request — `handle` cannot be driven from vitest
@@ -426,6 +437,59 @@ describe('handle — a remote function response is never stored (Codex-877bi)', 
     const response = await handle(input);
 
     expect(response.headers.get('cache-control')).toBe(CACHE_PRESETS.private);
+  });
+});
+
+// The Front's kept copy (Codex-4mxee.13.4): the edge step sits after the
+// cheap refusals and BEFORE the session step, so a hit costs one cache
+// lookup and nothing else. The step's own rules are in
+// `$lib/server/front-copy.test.ts`; this pins its place in the sequence.
+describe('handle — the Front copy is sent before the session step', () => {
+  function withPlatform(copy: Response | undefined) {
+    const { input, resolve, event } = makeSequenceInput({
+      host: 'acme.revelations.studio',
+      path: '/',
+    });
+    const match = vi.fn(async () => copy);
+    Object.assign(event, {
+      isDataRequest: false,
+      platform: {
+        env: { ENVIRONMENT: 'production' },
+        caches: { default: { match, put: vi.fn(async () => {}) } },
+        context: { waitUntil: vi.fn() },
+      },
+    });
+    Object.assign(event.cookies, { getAll: vi.fn(() => []) });
+    return { input, resolve, event, match };
+  }
+
+  it('a hit is sent with no session work and no drawing', async () => {
+    const { input, resolve, event, match } = withPlatform(
+      new Response('the kept front', {
+        headers: {
+          'content-type': 'text/html',
+          [FRONT_BUILD_HEADER]: version,
+        },
+      })
+    );
+
+    const response = await handle(input);
+
+    expect(match).toHaveBeenCalledTimes(1);
+    expect(await response.text()).toBe('the kept front');
+    expect(response.headers.get('cache-control')).toBe(CACHE_PRESETS.private);
+    expect(resolve).not.toHaveBeenCalled();
+    // sessionHook's first write: it never ran.
+    expect(event.locals.requestId).toBeUndefined();
+  });
+
+  it('a miss goes on through the session step to the page', async () => {
+    const { input, resolve, event } = withPlatform(undefined);
+
+    await handle(input);
+
+    expect(resolve).toHaveBeenCalledTimes(1);
+    expect(event.locals.requestId).toEqual(expect.any(String));
   });
 });
 

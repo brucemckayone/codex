@@ -14,7 +14,7 @@
   import type { Snippet } from 'svelte';
   import { onMount, untrack } from 'svelte';
   import { browser } from '$app/environment';
-  import { beforeNavigate, invalidate, pushState, replaceState } from '$app/navigation';
+  import { afterNavigate, beforeNavigate, invalidate, pushState, replaceState } from '$app/navigation';
   import { page } from '$app/state';
   import { buildPlatformUrl } from '$lib/utils/subdomain';
   import type { LayoutData } from './$types';
@@ -38,8 +38,6 @@
   import { MobileBottomNav, MobileBottomSheet } from '$lib/components/layout/MobileNav';
   import { FrameTopBar } from '$lib/components/layout/FrameTopBar';
   import PiecePeekHost from '$lib/components/piece/PiecePeekHost.svelte';
-  // A phone's peek draws the piece route's own page (Codex-4mxee.9.1).
-  import PiecePage from './(space)/content/[contentSlug]/+page.svelte';
   import type { PageData as PiecePageData } from './(space)/content/[contentSlug]/$types';
   import CommandPaletteSearch from '$lib/components/search/CommandPaletteSearch.svelte';
   import SearchScreen from '$lib/components/search/SearchScreen.svelte';
@@ -55,10 +53,12 @@
   import { brandEditor, initBrandPreviewBridge, injectTokenOverrides, injectDarkTokenOverrides, clearTokenOverrides, parseDarkColorOverrides, tokenOverrideStyle, writeBackLayoutBrandInputs } from '$lib/brand-editor';
   import { getStaleKeys, resolveStaleCacheTargets, updateStoredVersions } from '$lib/client/version-manifest';
   import { ORG_APP_ICON_PATH, ORG_MANIFEST_PATH } from '$lib/org-app/app-icon';
-  import { invalidateCollection, loadSubscriptionFromServer, subscriptionCollection } from '$lib/collections';
-  import { initProgressSync, cleanupProgressSync, forceSync } from '$lib/collections/progress-sync';
   import { followingStore } from '$lib/client/following.svelte';
   import { getFollowingStatus } from '$lib/remote/org.remote';
+  import { readOrgVersionsNow } from '$lib/remote/org-sets.remote';
+  import { orgCopy } from '$lib/org-copy/org-copy.svelte';
+  import type { OrgSetName, OrgSets } from '$lib/org-copy/sets';
+  import { showsOrgFooter } from '$lib/components/layout/org-footer';
   import * as m from '$paraglide/messages';
   import { followLayoutBackground } from '$lib/utils/root-background';
   import { DEFAULT_CARD_STYLE } from '@codex/validation';
@@ -73,6 +73,18 @@
 
   const { data, children }: Props = $props();
 
+  // ── Read when needed, never with the frame (Codex-4mxee.10.15) ────
+  // The frame loads on every place, so what it imports statically every
+  // place pays for before it can start. These run later or only for some:
+  // a phone's peek draws the piece route's own page (Codex-4mxee.9.1), read
+  // when a peek first opens; the collections refresh when a version moves;
+  // progress sync runs only for someone signed in. Each is its own read,
+  // kept once taken.
+  const readPiecePage = async () =>
+    (await import('./(space)/content/[contentSlug]/+page.svelte')).default;
+  const readCollections = () => import('$lib/collections');
+  let progressSync: Promise<typeof import('$lib/collections/progress-sync')> | null = null;
+
   // Studio routes have their own header/sidebar — hide the org chrome
   const isStudio = $derived(page.url.pathname.startsWith('/studio'));
   // The page kit's gallery stands in for a live page (its screenshot mode),
@@ -83,6 +95,14 @@
   // Someone inside gets For you at `/` instead (Codex-4mxee.5.1), a page of
   // the frame like Browse: it keeps the frame's page ground and transition.
   const isLanding = $derived(page.url.pathname === '/' && !data.inside);
+  // At `/` everyone not inside gets the Front (Codex-4mxee.12.1), which
+  // brings its own bar and footer and draws the org's world itself: the
+  // frame's shader, sidebar, footer and dock stand down under it, so the
+  // page holds ONE WebGL context. The studio's preview of it draws it too
+  // (Codex-4mxee.12.3).
+  const isFront = $derived(
+    isLanding || page.url.pathname === '/brand-preview/front'
+  );
 
   // /about, /terms and /privacy exist ONLY in the (platform) route group. This
   // layout renders on a TENANT host, where hooks.ts rewrites a relative
@@ -102,19 +122,45 @@
   // dock's places. Everyone else keeps today's shell until the Front (epic 12).
   // Never in the studio, which has its own.
   const inside = $derived(data.inside && !isStudio);
+
+  // ── The browser's copy of the org's sets (Codex-4mxee.10.9) ──────
+  // For someone inside, the frame's load brings the org's catalogue and their
+  // standing here; the browser keeps them (`$lib/org-copy`), and Watch, Listen
+  // and Read draw from that copy, so a move to them asks nothing. Taken in the
+  // layout's own start, before the page under it first renders (so it draws
+  // what the server drew), and again whenever the frame's load runs again.
+  // The standing's follow answers the follow store too: no read of its own.
+  function takeSets(sets: OrgSets) {
+    orgCopy.take(sets);
+    if (sets.standing.ok) followingStore.hydrate(sets.orgId, sets.standing.value.following);
+  }
+  untrack(() => {
+    if (browser && data.sets) takeSets(data.sets);
+  });
+  // Re-taken only when the frame's sets change: the take reads the copy it
+  // writes, so it is untracked (else the effect re-runs on its own write).
+  $effect.pre(() => {
+    const sets = data.sets;
+    if (sets) untrack(() => takeSets(sets));
+  });
   // A piece's page lies over the frame (Codex-4mxee.9.1; prototype H): no
   // phone top bar or dock, no lone Search on the bar. Known by its route, so
   // the server's first paint is covered too. (A peek leaves the frame under
   // its scrim; pulled up, its sheet covers it.)
+  // The inside of a portal is a page of its own over the whole window
+  // (Codex-4mxee.11.1; prototype H round P8), as the sales page below is.
+  const portalInside = $derived(
+    page.route.id === '/_org/[slug]/(space)/journeys/[journeySlug]/dashboard'
+  );
   const covered = $derived(
-    inside && page.route.id === '/_org/[slug]/(space)/content/[contentSlug]'
+    inside && (page.route.id === '/_org/[slug]/(space)/content/[contentSlug]' || portalInside)
   );
   // A portal's sales page covers the whole window (Codex-4mxee.10.2; prototype
   // H `pdesk=window`), over the sidebar and the dock. It is fixed inside the
   // main column, which is its own stacking context (z-index 1, below), so the
   // column is lifted over them while it shows.
   const salesPage = $derived(
-    page.route.id === '/_org/[slug]/(space)/journeys/[journeySlug]'
+    page.route.id === '/_org/[slug]/(space)/journeys/[journeySlug]' || portalInside
   );
   // The one player that carries on between pages (Codex-4mxee.8.1): every
   // page of the org's space plays in it; the studio's previews play their own.
@@ -435,6 +481,54 @@
   // Google Fonts stylesheet is loaded directly in <svelte:head> below.
   // display=swap in the URL ensures text renders immediately with fallback fonts.
 
+  /**
+   * Act on a set of server versions against the ones this browser last saw.
+   * `fresh`: they came with the frame's own load, whose sets were read just
+   * now, so only the older client collections need telling. Otherwise (the
+   * tab-return or move check, Codex-4mxee.10.9) only what moved is read
+   * again: the frame's own parts (plans, the org's info, portals) re-run the
+   * frame, which brings fresh sets and versions and comes back here `fresh`;
+   * else the catalogue or the standing alone, in place, with no spinner. The
+   * versions are recorded once the refresh has landed, so a failed one is
+   * asked again at the next check.
+   */
+  function applyVersions(versions: Record<string, string | null>, fresh: boolean) {
+    // Exact-key dispatch — reconstructs the server's version keys from
+    // {orgId, userId, slug} so a new key can only ever fire an explicit
+    // branch, never a substring accident (see resolveStaleCacheTargets).
+    const stale = resolveStaleCacheTargets(getStaleKeys(versions), {
+      orgId: data.org.id,
+      userId: data.user?.id,
+      slug: data.org.slug,
+    });
+    if (!fresh && (stale.has('plans') || stale.has('config') || stale.has('portals'))) {
+      void invalidate('cache:org-versions');
+      return;
+    }
+    if (stale.has('content') || stale.has('library') || stale.has('subscription')) {
+      const { id: orgId, slug } = data.org;
+      void readCollections().then((c) => {
+        if (stale.has('content')) void c.invalidateCollection({ kind: 'content', orgId });
+        if (stale.has('library')) void c.invalidateCollection('library');
+        if (stale.has('subscription')) void c.loadSubscriptionFromServer(orgId, slug);
+      });
+    }
+    const parts: OrgSetName[] = [];
+    if (!fresh && orgCopy.has(data.org.id, 'catalogue')) {
+      if (stale.has('content') || stale.has('topics')) parts.push('catalogue');
+      if (stale.has('library') || stale.has('subscription')) parts.push('standing');
+    }
+    if (parts.length === 0) {
+      updateStoredVersions(versions);
+      return;
+    }
+    void orgCopy
+      .refresh({ id: data.org.id, slug: data.org.slug }, parts)
+      .then((ok) => {
+        if (ok) updateStoredVersions(versions);
+      });
+  }
+
   // Reactive staleness check — runs on mount AND whenever data.versions changes.
   // data.versions is streamed (a Promise) so we resolve it before checking.
   // Guard with `browser` since $effect runs during SSR in Svelte 5.
@@ -442,26 +536,36 @@
     if (!browser) return;
     // Track data.versions as reactive dependency (promise reference changes on invalidation)
     const versionsRef = data.versions;
-    void Promise.resolve(versionsRef).then((versions) => {
-      const staleKeys = getStaleKeys(versions ?? {});
-      // Exact-key dispatch — reconstructs the server's version keys from
-      // {orgId, userId} so a new key can only ever fire an explicit branch,
-      // never a substring accident (see resolveStaleCacheTargets).
-      const staleTargets = resolveStaleCacheTargets(staleKeys, {
-        orgId: data.org.id,
-        userId: data.user?.id,
-      });
-      if (staleTargets.has('content')) {
-        void invalidateCollection({ kind: 'content', orgId: data.org.id });
-      }
-      if (staleTargets.has('library')) {
-        void invalidateCollection('library');
-      }
-      if (staleTargets.has('subscription')) {
-        void loadSubscriptionFromServer(data.org.id, data.org.slug);
-      }
-      updateStoredVersions(versions ?? {});
-    });
+    void Promise.resolve(versionsRef).then((versions) => applyVersions(versions ?? {}, true));
+  });
+
+  // When the copy was last checked against the server's versions: the frame's
+  // load on arrival counts as a check (its versions are read with it).
+  let lastVersionCheck = 0;
+  /** A tab return checks at most once a minute (a quick switch away and back). */
+  const TAB_RETURN_CHECK_GAP_MS = 60_000;
+  /** A move checks once five minutes have passed since the last check (owner, 2026-12-16). */
+  const MOVE_CHECK_GAP_MS = 5 * 60_000;
+
+  /**
+   * The check's own small read (Codex-4mxee.10.9): the versions alone, from
+   * KV, with no worker call. It used to re-run the whole org layout (the
+   * org's info, the inside check, the plans and the versions) on every tab
+   * return. Offline or down, it fails quietly: the copy stays, and the next
+   * return or move asks again.
+   */
+  function checkVersions() {
+    lastVersionCheck = Date.now();
+    void readOrgVersionsNow({ orgId: data.org.id, slug: data.org.slug })
+      .then((versions) => applyVersions(versions, false))
+      .catch(() => {});
+  }
+
+  // The next move once five minutes have passed. After the move, never
+  // before it: the move itself waits on nothing.
+  afterNavigate((navigation) => {
+    if (navigation.type === 'enter' || !browser) return;
+    if (Date.now() - lastVersionCheck >= MOVE_CHECK_GAP_MS) checkVersions();
   });
 
   // Sync org background to html element so scrollbar gutter area matches.
@@ -482,76 +586,26 @@
 
   onMount(() => {
     /*
-      Version staleness re-check (Codex-kgrdp.6).
+      The version check (Codex-kgrdp.6, reworked for Codex-4mxee.10.9).
 
-      `invalidate('cache:org-versions')` re-runs the org layout server load. The
-      comment that used to sit on the poll below called that "Cheap: 3-4 parallel
-      KV reads (~10ms)" — a latency judgement that ignored BILLED OPERATIONS.
-      Each re-run is one request to the SvelteKit worker, a `getPublicInfo`
-      subrequest, a tiers subrequest and (now) 1-3 KV `getVersion` reads. At the
-      old fixed 5-minute interval an idle-but-visible tab paid that 12 times an
-      hour forever, and KV quota is billed ACCOUNT-wide.
+      It runs on a return to the tab, at most once a minute, and on the next
+      move once five minutes have passed (`afterNavigate` above). There is no
+      timer and no poll (the owner's rule): an open tab nobody returns to or
+      moves in asks nothing, ever. Each check is its own small read of the
+      versions (`checkVersions`), not a re-run of the whole frame, and only a
+      set whose version moved is read again (`applyVersions`).
 
-      Two changes, neither of which touches WHAT staleness detection can see:
-
-      1. One shared cooldown. `lastVersionCheck` was previously only consulted
-         by the visibility handler; the interval called `invalidate` directly, so
-         returning to a tab a second before the timer fired produced two
-         re-runs back to back. Every check now goes through the same throttle.
-
-      2. The poll is activity-gated. It fires only if the user has actually
-         touched this tab since the last check. An idle open tab — the case in
-         the bead — now costs ZERO requests per hour rather than 12, because
-         nobody is looking at the data it would refresh. The moment the user
-         does anything, the next tick refreshes.
-
-      Cross-device staleness detection is intact: the two signals that matter
-      both survive. Returning to the tab still checks immediately (throttled),
-      and an actively-used tab still polls. A purchase or subscription change
-      made on THIS device never depended on the poll at all — those paths
-      invalidate their collections directly.
+      Kgrdp.6's reasoning still holds: KV reads and worker calls are BILLED,
+      so a check costs one request to this app and a handful of KV reads, and
+      a purchase or subscription change made on THIS device never waited for a
+      check: those paths refresh their collections directly.
     */
-    let lastVersionCheck = 0;
-    const VERSION_CHECK_COOLDOWN_MS = 60_000; // 60 seconds
-
-    /** Returns whether a check actually ran (false = suppressed by the cooldown). */
-    function checkVersions() {
-      const now = Date.now();
-      if (now - lastVersionCheck < VERSION_CHECK_COOLDOWN_MS) return false;
-      lastVersionCheck = now;
-      void invalidate('cache:org-versions');
-      return true;
-    }
-
+    lastVersionCheck = Date.now();
     function handleVisibility() {
-      if (document.visibilityState === 'visible') checkVersions();
+      if (document.visibilityState !== 'visible') return;
+      if (Date.now() - lastVersionCheck >= TAB_RETURN_CHECK_GAP_MS) checkVersions();
     }
     document.addEventListener('visibilitychange', handleVisibility);
-
-    // Activity flag for the poll below. Passive + capture so it sees the event
-    // regardless of what any handler does with it, and does no work beyond
-    // setting a boolean.
-    let interactedSinceCheck = false;
-    const ACTIVITY_EVENTS = ['pointerdown', 'keydown', 'wheel', 'scroll'] as const;
-    function markInteraction() {
-      interactedSinceCheck = true;
-    }
-    for (const type of ACTIVITY_EVENTS) {
-      document.addEventListener(type, markInteraction, { passive: true, capture: true });
-    }
-
-    // Periodic version check — catches staleness during long browsing sessions
-    // where visibilitychange never fires (user stays on tab for 20+ min).
-    // Only polls when the tab is visible AND has been interacted with since the
-    // last check; see the block comment above.
-    const VERSION_POLL_INTERVAL_MS = 5 * 60 * 1000;
-    const versionPollInterval = setInterval(() => {
-      if (document.visibilityState !== 'visible') return;
-      if (!interactedSinceCheck) return;
-      // Only consume the flag when a check really ran, so a tick suppressed by
-      // the cooldown doesn't silently swallow the interaction.
-      if (checkVersions()) interactedSinceCheck = false;
-    }, VERSION_POLL_INTERVAL_MS);
 
     // Fetch following status client-side and hydrate the store — but
     // only when we don't already have a value cached in localStorage.
@@ -571,14 +625,22 @@
     // when the server bumps the subscription version (webhook: purchase,
     // cancellation, tier change), so we don't need a belt-and-suspenders
     // fetch on every mount.
-    if (data.user && !subscriptionCollection?.state.has(data.org.id)) {
-      void loadSubscriptionFromServer(data.org.id, data.org.slug);
+    let left = false;
+    if (data.user) {
+      const { id: orgId, slug } = data.org;
+      void readCollections().then((c) => {
+        if (!c.subscriptionCollection?.state.has(orgId)) void c.loadSubscriptionFromServer(orgId, slug);
+      });
     }
 
     // Activate progress sync on org subdomain — content is watched here,
     // so the 30s flush, visibility handler, and beforeunload beacon are needed.
     if (data.user?.id) {
-      initProgressSync(data.user.id);
+      const userId = data.user.id;
+      progressSync ??= import('$lib/collections/progress-sync');
+      void progressSync.then((sync) => {
+        if (!left) sync.initProgressSync(userId);
+      });
     }
 
     // Codex-cijzb · WP-1.4 — live edit → preview applier. When THIS page is the
@@ -589,12 +651,9 @@
     const teardownBrandPreview = initBrandPreviewBridge();
 
     return () => {
+      left = true;
       document.removeEventListener('visibilitychange', handleVisibility);
-      for (const type of ACTIVITY_EVENTS) {
-        document.removeEventListener(type, markInteraction, { capture: true });
-      }
-      clearInterval(versionPollInterval);
-      cleanupProgressSync();
+      void progressSync?.then((sync) => sync.cleanupProgressSync());
       teardownBrandPreview();
     };
   });
@@ -604,8 +663,9 @@
   // workspace (Codex-cijzb), which owns its own unsaved-changes guard; the
   // retired `?brandEditor` overlay (activation + dynamic BrandEditorMount) no
   // longer lives here. Public branding injection above is untouched.
+  // Only someone signed in has progress to flush, so only then is it read.
   beforeNavigate(() => {
-    void forceSync();
+    void progressSync?.then((sync) => sync.forceSync());
   });
 </script>
 
@@ -672,9 +732,10 @@
        where its motion buys nothing and every frame is a full-viewport render.
        `tone`: it reports what it draws to a page kit's live veil (03 X54).
        `publishFrames`: it hands each frame to the page's shader windows. -->
-  <ShaderHero class="shader-hero--fullpage" still={isStudio} tone publishFrames />
-  <div class="shader-blur-overlay" class:shader-blur-overlay--landing={isLanding}></div>
-  {#if !isStudio}
+  {#if !isFront}
+    <ShaderHero class="shader-hero--fullpage" still={isStudio} tone publishFrames />
+  {/if}
+  {#if !isStudio && !isFront}
     <SidebarRail
       variant="org"
       user={data.user}
@@ -695,7 +756,7 @@
     {/if}
   {/if}
 
-  <main id="main-content" class="org-main" class:org-main--studio={isStudio} class:org-main--blendable={isLanding} class:org-main--landing={isLanding} class:org-main--cover={salesPage}>
+  <main id="main-content" class="org-main" class:org-main--studio={isStudio} class:org-main--front={isFront} class:org-main--cover={salesPage}>
     <!-- Inside the org a failed payment is the dot on You and the calm lines
          (Codex-4mxee.10.7, home-you U2, owner): the banner stays for
          everyone else here, and on the Revelations pages. -->
@@ -705,7 +766,9 @@
     {@render children()}
   </main>
 
-  {#if !isStudio}
+  <!-- Visitors keep the org footer; inside the org it is hidden, as H
+       (owner, 2026-12-16: "Hide it inside, as H"). -->
+  {#if showsOrgFooter({ studio: isStudio, inside }) && !isFront}
     <footer class="org-footer">
       <div class="footer-inner">
         <p class="powered-by">
@@ -728,7 +791,7 @@
   {/if}
 
   {#if !isStudio}
-    {#if !covered}
+    {#if !covered && !isFront}
       <MobileBottomNav
         variant="org"
         onSearchClick={() => setShown('search', true)}
@@ -765,8 +828,8 @@
          as you move about. Inside the brand scope, so it wears the brand. -->
     <GlobalPlayer {inside} {covered} />
     <!-- On a phone a card opens its page as a peek (Codex-4mxee.9.1). -->
-    <PiecePeekHost>
-      {#snippet piece(pieceData)}
+    <PiecePeekHost loadPage={readPiecePage}>
+      {#snippet piece(PiecePage, pieceData)}
         <PiecePage data={pieceData as PiecePageData} form={null} />
       {/snippet}
     </PiecePeekHost>
@@ -794,20 +857,6 @@
      when view-transition-name creates a stacking context on org-main. */
   .org-layout:not(.org-layout--landing) :global(.shader-hero--fullpage) {
     filter: blur(var(--_shader-blur, var(--blur-2xl)));
-  }
-
-  /* Landing page: backdrop-filter overlay with gradient mask.
-     Works here because org-main--blendable removes view-transition-name,
-     placing content in normal flow (step 3) below the overlay (step 6). */
-  .shader-blur-overlay {
-    display: none;
-  }
-
-  /* Landing page: blur is now handled by .content-area's own
-     backdrop-filter in +page.svelte — no fixed overlay needed.
-     The content area blurs the fixed shader behind it as it scrolls. */
-  .shader-blur-overlay--landing {
-    display: none;
   }
 
   /* Full-page shader background — fixed behind all content */
@@ -908,13 +957,11 @@
     }
   }
 
-  /* Landing page: drop view-transition-name and the page background, so the
-     shader shows through. This does NOT let the hero title's mix-blend-mode
-     reach the shader canvas: .org-main keeps position: relative; z-index: 1
-     (above), still a stacking context that isolates the blend (Codex-hdzjw). */
-  .org-main--blendable {
-    view-transition-name: none;
-    background: transparent;
+  /* The Front (Codex-4mxee.12.1): the whole width, on its own ground, with
+     no rail beside it and no dock under it. */
+  .org-main--front {
+    margin-left: 0;
+    background: var(--color-background);
   }
 
   /* A sales page with a "Moving background" section (landing-builder 03
@@ -982,7 +1029,8 @@
       padding-bottom: var(--space-20);
     }
 
-    .org-main--studio {
+    .org-main--studio,
+    .org-main--front {
       padding-bottom: 0;
     }
 

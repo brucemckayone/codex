@@ -2,7 +2,7 @@
 	import type { LayoutUser } from '$lib/types';
 	import { page } from '$app/state';
 	import { createTooltip, melt } from '@melt-ui/svelte';
-	import { submitFormPost } from '$lib/utils/navigation';
+	import { signOut } from '$lib/auth/sign-out';
 	import { buildPlatformUrl } from '$lib/utils/subdomain';
 	import { useStudioAccess } from '$lib/utils/studio-access.svelte';
 	import {
@@ -156,7 +156,7 @@
 				</a>
 			{/if}
 			<DropdownMenuSeparator />
-			<button type="button" class="user-dropdown__logout-btn" onclick={() => submitFormPost('/logout')}>
+			<button type="button" class="user-dropdown__logout-btn" onclick={signOut}>
 				<DropdownMenuItem class="user-dropdown__item user-dropdown__item--danger">
 					<LogInIcon size={16} />
 					<span>{m.nav_log_out()}</span>

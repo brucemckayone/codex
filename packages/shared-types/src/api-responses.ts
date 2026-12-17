@@ -245,6 +245,9 @@ export interface BrandingSettingsResponse {
   heroLayout: string;
   // Pricing FAQ (JSON string: PricingFaqItem[])
   pricingFaq: string | null;
+  // The Front's settings (JSON string; read with `readFront` from
+  // @codex/validation). Codex-4mxee.12.3.
+  front: string | null;
 }
 
 /**

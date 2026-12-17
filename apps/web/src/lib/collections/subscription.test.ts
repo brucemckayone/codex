@@ -143,9 +143,15 @@ describe('loadSubscriptionFromServer: the org course plans', () => {
 
     await loadSubscriptionFromServer(ORG_ID);
 
+    // The update changes the draft it is handed (Codex-vx6dk): the library
+    // ignores a returned value, which this test used to read as the write.
+    // That the row really lands is proved on the real library, in
+    // upserts-land.test.ts.
     const [key, apply] = mockPlans.update.mock.calls[0] ?? [];
     expect(key).toBe(ORG_ID);
-    expect((apply as () => unknown)()).toEqual({
+    const draft = { organizationId: ORG_ID, plans: [PAST_DUE] };
+    (apply as (draft: object) => void)(draft);
+    expect(draft).toEqual({
       organizationId: ORG_ID,
       plans: [{ ...PAST_DUE, status: 'active' }],
     });

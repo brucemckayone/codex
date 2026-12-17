@@ -1,0 +1,138 @@
+// @vitest-environment node
+/**
+ * Watch, Listen, Read and Browse are local-first places (Codex-4mxee.10.9):
+ * they have NO server load, so a move to them asks the server nothing
+ * (SvelteKit fetches a route's data only for a server load that must run).
+ * A server load added back to one of them fails here, before the move test
+ * (`e2e/org/moves.spec.ts`) has to catch it in a browser.
+ *
+ * Their loads still send a visitor to Explore, draw from the sets the frame
+ * brought, and ask for the sets once only when the browser holds none.
+ */
+import { existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { isRedirect } from '@sveltejs/kit';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const env = vi.hoisted(() => ({ browser: false }));
+vi.mock('$app/environment', () => ({
+  get browser() {
+    return env.browser;
+  },
+  dev: false,
+}));
+const copy = vi.hoisted(() => ({
+  has: vi.fn(() => false),
+  sets: vi.fn(() => null),
+  refresh: vi.fn(async () => true),
+}));
+vi.mock('$lib/org-copy/org-copy.svelte', () => ({ orgCopy: copy }));
+
+import { load as kindLoad } from '../[kind=kind]/+page';
+import { load as browseLoad } from '../browse/+page';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const ORG = { id: 'org-1', slug: 'bones', name: 'Bones' };
+const NONE = { ok: true as const, pieces: [], total: 0, capped: false };
+const SETS = {
+  orgId: ORG.id,
+  at: 1,
+  catalogue: {
+    kinds: {
+      video: NONE,
+      audio: { ...NONE, total: 2 },
+      written: { ...NONE, total: 1 },
+    },
+    topics: { ok: true as const, value: [] },
+  },
+  standing: { ok: false as const },
+};
+
+function event(kind: string, parentData: Record<string, unknown>) {
+  return {
+    params: { slug: ORG.slug, kind },
+    parent: vi.fn(async () => ({
+      org: ORG,
+      inside: true,
+      sets: SETS,
+      lastKind: null,
+      ...parentData,
+    })),
+    setHeaders: vi.fn(),
+  };
+}
+
+async function redirectOf(run: () => unknown) {
+  try {
+    await run();
+  } catch (err) {
+    if (isRedirect(err)) return err.location;
+    throw err;
+  }
+  return null;
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  env.browser = false;
+});
+
+describe('local-first places have no server load', () => {
+  it.each(['[kind=kind]', 'browse'])('%s has no +page.server.ts', (route) => {
+    expect(existsSync(join(here, '..', route, '+page.ts'))).toBe(true);
+    expect(existsSync(join(here, '..', route, '+page.server.ts'))).toBe(false);
+  });
+});
+
+describe('a kind view', () => {
+  it('sends a visitor to Explore with the same kind', async () => {
+    const run = (kind: string) => () =>
+      kindLoad(event(kind, { inside: false }) as never);
+    expect(await redirectOf(run('watch'))).toBe('/explore?type=video');
+    expect(await redirectOf(run('listen'))).toBe('/explore?type=audio');
+    expect(await redirectOf(run('read'))).toBe('/explore?type=written');
+  });
+
+  it('draws from the sets the frame brought, asking nothing, and is never shared-cached', async () => {
+    const e = event('listen', {});
+    env.browser = true;
+    expect(await kindLoad(e as never)).toEqual({ kind: 'listen' });
+    expect(copy.refresh).not.toHaveBeenCalled();
+    expect(e.setHeaders).toHaveBeenCalledWith({
+      'Cache-Control': 'private, no-cache',
+    });
+  });
+
+  it('asks for the sets once only when the browser holds none and the frame brought none', async () => {
+    env.browser = true;
+    await kindLoad(event('watch', { sets: null }) as never);
+    expect(copy.refresh).toHaveBeenCalledWith({ id: ORG.id, slug: ORG.slug }, [
+      'catalogue',
+      'standing',
+    ]);
+    copy.refresh.mockClear();
+    copy.has.mockReturnValueOnce(true);
+    await kindLoad(event('watch', { sets: null }) as never);
+    expect(copy.refresh).not.toHaveBeenCalled();
+  });
+});
+
+describe('Browse', () => {
+  it('is Explore for a visitor', async () => {
+    expect(
+      await redirectOf(() => browseLoad(event('', { inside: false }) as never))
+    ).toBe('/explore');
+  });
+
+  it('opens the last kind the frame read, else the first with pieces, with no request', async () => {
+    expect(await redirectOf(() => browseLoad(event('', {}) as never))).toBe(
+      '/listen'
+    );
+    expect(
+      await redirectOf(() =>
+        browseLoad(event('', { lastKind: 'read' }) as never)
+      )
+    ).toBe('/read');
+  });
+});

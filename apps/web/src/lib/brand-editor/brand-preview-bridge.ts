@@ -29,6 +29,7 @@
  * + helpers already shipped to the public chunk; it adds no heavy editor code.
  */
 import { browser } from '$app/environment';
+import type { FrontFacts } from '$lib/front/front-editor';
 import type {
   HeroContentKind,
   HeroOptions,
@@ -130,6 +131,47 @@ function isResolvedMessage(data: unknown): data is BrandPreviewResolvedMessage {
   );
 }
 
+/** Versioned type of the framed Front's report of what the org has. */
+export const FRONT_FACTS_TYPE = 'codex:front-preview-facts:v1';
+
+/**
+ * Iframe → parent: what the framed Front has to draw from (Codex-4mxee.12.3),
+ * so "Your selling page" greys the choices that would break. `facts: null`
+ * withdraws the last report, as the Front leaves the preview.
+ */
+interface FrontFactsMessage {
+  readonly type: typeof FRONT_FACTS_TYPE;
+  readonly facts: FrontFacts | null;
+}
+
+const FACT_FLAGS = [
+  'film',
+  'filmFrame',
+  'picture',
+  'free',
+  'portal',
+  'subjects',
+  'person',
+] as const;
+const PICTURE_FLAGS = ['work', 'portal', 'person'] as const;
+
+/** Shallow tag-and-shape check: every fact a boolean. */
+function isFactsMessage(data: unknown): data is FrontFactsMessage {
+  if (typeof data !== 'object' || data === null) return false;
+  const msg = data as { type?: unknown; facts?: unknown };
+  if (msg.type !== FRONT_FACTS_TYPE) return false;
+  if (msg.facts === null) return true;
+  if (typeof msg.facts !== 'object' || msg.facts === undefined) return false;
+  const facts = msg.facts as Record<string, unknown>;
+  const pictures = facts.pictures as Record<string, unknown> | null | undefined;
+  return (
+    FACT_FLAGS.every((k) => typeof facts[k] === 'boolean') &&
+    typeof pictures === 'object' &&
+    pictures !== null &&
+    PICTURE_FLAGS.every((k) => typeof pictures[k] === 'boolean')
+  );
+}
+
 // ── Parent side: sender ─────────────────────────────────────────────────────
 
 export interface BrandPreviewSender {
@@ -150,6 +192,11 @@ export interface BrandPreviewSender {
   onResolved(
     listener: (resolved: BrandPreviewResolved | null) => void
   ): () => void;
+  /**
+   * Hear the framed Front's report of what the org has, or null when it
+   * withdraws one, on the same terms as `onResolved`. Returns a teardown.
+   */
+  onFrontFacts(listener: (facts: FrontFacts | null) => void): () => void;
   /** Stop the debounce timer, forget all tracked frames, drop listeners. */
   destroy(): void;
 }
@@ -219,6 +266,33 @@ export function createBrandPreviewSender(
     }
   }
 
+  /**
+   * Hear one kind of report from a tracked frame: only from a tracked frame's
+   * own window, at the origin it was registered with, of the guarded type.
+   */
+  function hear<M>(
+    guard: (data: unknown) => data is M,
+    deliver: (message: M) => void
+  ): () => void {
+    if (!target) return () => {};
+    function onMessage(event: MessageEvent): void {
+      if (!guard(event.data)) return;
+      for (const [element, origin] of frames) {
+        if (event.source !== element.contentWindow) continue;
+        if (event.origin !== origin) return; // our frame, wrong origin
+        deliver(event.data);
+        return;
+      }
+    }
+    target.addEventListener('message', onMessage);
+    const teardown = () => {
+      target.removeEventListener('message', onMessage);
+      teardowns.delete(teardown);
+    };
+    teardowns.add(teardown);
+    return teardown;
+  }
+
   return {
     register(element, targetOrigin) {
       frames.set(element, targetOrigin);
@@ -236,23 +310,10 @@ export function createBrandPreviewSender(
       }, debounceMs);
     },
     onResolved(listener) {
-      if (!target) return () => {};
-      function onMessage(event: MessageEvent): void {
-        if (!isResolvedMessage(event.data)) return;
-        for (const [element, origin] of frames) {
-          if (event.source !== element.contentWindow) continue;
-          if (event.origin !== origin) return; // our frame, wrong origin
-          listener(event.data.resolved);
-          return;
-        }
-      }
-      target.addEventListener('message', onMessage);
-      const teardown = () => {
-        target.removeEventListener('message', onMessage);
-        teardowns.delete(teardown);
-      };
-      teardowns.add(teardown);
-      return teardown;
+      return hear(isResolvedMessage, (m) => listener(m.resolved));
+    },
+    onFrontFacts(listener) {
+      return hear(isFactsMessage, (m) => listener(m.facts));
     },
     destroy() {
       clearTimer();
@@ -342,5 +403,32 @@ export function reportPreviewResolved(
   const key = JSON.stringify(message.resolved);
   if (reported.get(target) === key) return;
   reported.set(target, key);
+  target.parent.postMessage(message, target.location.origin);
+}
+
+/** The last facts each window posted, so a repeat is not sent again. */
+const factsSent = new WeakMap<Window, string>();
+
+/**
+ * From the framed Front, tell the studio what the org has to draw from, on
+ * the same terms as `reportPreviewResolved`: only as the studio's live
+ * preview, only to the direct parent at this document's own origin, and a
+ * repeat is dropped (the Front re-reads on every edit). Null withdraws it.
+ *
+ * @param target Window to post from; defaults to the ambient window. Injectable for tests.
+ */
+export function reportFrontFacts(
+  facts: FrontFacts | null,
+  target: Window = globalThis.window
+): void {
+  if (!browser || !target || target.parent === target) return;
+  if (!brandEditor.isOpen) return;
+  const message: FrontFactsMessage = {
+    type: FRONT_FACTS_TYPE,
+    facts: facts && { ...facts, pictures: { ...facts.pictures } },
+  };
+  const key = JSON.stringify(message.facts);
+  if (factsSent.get(target) === key) return;
+  factsSent.set(target, key);
   target.parent.postMessage(message, target.location.origin);
 }

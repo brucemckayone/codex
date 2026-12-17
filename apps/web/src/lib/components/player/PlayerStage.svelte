@@ -47,9 +47,10 @@
      * stage): until it plays, the picture (a recording: its cover over its
      * own blur) with one glass Play, its length or "Resume from 9:24", and
      * Start again. The press plays the box already here, in place. Left out,
-     * the stage shows the player's own start, as before.
+     * the stage shows the player's own start, as before. `again: false`
+     * leaves out Start again (a portal's inside, H kit/portalspace.js).
      */
-    start?: { length: string; resumeAt: number | null };
+    start?: { length: string; resumeAt: number | null; again?: boolean };
     /** Up next under the stage; false where the page draws it beside (H's side look). */
     upNext?: boolean;
   }
@@ -201,7 +202,7 @@
 </script>
 
 <!-- H's start (`start`): the picture, a glass Play, its line, Start again. -->
-{#snippet startLayer(s: { length: string; resumeAt: number | null })}
+{#snippet startLayer(s: { length: string; resumeAt: number | null; again?: boolean })}
   <div class="player-stage__start" data-kind={piece.kind}>
     {#if stream.poster}
       {#if piece.kind === 'audio'}
@@ -232,7 +233,7 @@
       <span class="player-stage__line">
         {s.resumeAt !== null ? m.piece_resume_from({ time: clock(s.resumeAt) }) : m.piece_play_line({ length: s.length })}
       </span>
-      {#if s.resumeAt !== null}
+      {#if s.resumeAt !== null && s.again !== false}
         <button type="button" class="player-stage__glass player-stage__glass--small" data-pc="again" onclick={startAgain}>
           <RotateCcwIcon /><span>{m.piece_start_again()}</span>
         </button>
