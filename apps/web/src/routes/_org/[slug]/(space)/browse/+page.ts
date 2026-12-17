@@ -19,9 +19,12 @@ import { browsePath, cookieIn, lastKindOf } from '$lib/org-copy/sets';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ parent }) => {
-  const { org, inside, sets, lastKind } = await parent();
+  const { org, inside, sets, setsLater, lastKind } = await parent();
   if (!inside) redirect(303, '/explore');
-  const held = browser ? orgCopy.sets(org.id) : null;
+  // The copy, else the sets the frame brought or is still streaming.
+  const held =
+    (browser ? orgCopy.sets(org.id) : null) ??
+    (browser && !sets && setsLater ? await setsLater : null);
   // The page's own cookie first (it moves on every kind visited), then what
   // the frame read on arrival (which also sees the old, httpOnly cookie).
   const last =

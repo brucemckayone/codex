@@ -20,6 +20,7 @@
 import { isHttpError } from '@sveltejs/kit';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '$lib/api/errors';
+import { orgVersionKeys } from '$lib/server/org-sets';
 
 // ─── Mocks ──────────────────────────────────────────────────────────────────
 // `$lib/server/api` is mocked globally in src/tests/mocks.ts with an `org` that
@@ -33,6 +34,8 @@ const {
   getMyMembershipMock,
   getUserLibraryMock,
   listEnrolledCoursesMock,
+  getPublicContentMock,
+  getPublicCategoriesMock,
 } = vi.hoisted(() => ({
   getPublicInfoMock: vi.fn(),
   getBySlugMock: vi.fn(),
@@ -42,6 +45,9 @@ const {
   getMyMembershipMock: vi.fn(),
   getUserLibraryMock: vi.fn(),
   listEnrolledCoursesMock: vi.fn(),
+  // The org's sets (Codex-4mxee.10.9): the catalogue's lists.
+  getPublicContentMock: vi.fn(),
+  getPublicCategoriesMock: vi.fn(),
 }));
 
 vi.mock('$lib/server/api', () => ({
@@ -56,6 +62,10 @@ vi.mock('$lib/server/api', () => ({
     access: {
       getUserLibrary: getUserLibraryMock,
       listEnrolledCourses: listEnrolledCoursesMock,
+    },
+    content: {
+      getPublicContent: getPublicContentMock,
+      getPublicCategories: getPublicCategoriesMock,
     },
   }),
 }));
@@ -124,9 +134,15 @@ function baseInput(
     slug?: string;
     userId?: string | null;
     kv?: ReturnType<typeof makeKv> | null;
+    routeId?: string;
   } = {}
 ): LoadInput {
-  const { slug = ORG_SLUG, userId = null, kv = makeKv() } = overrides;
+  const {
+    slug = ORG_SLUG,
+    userId = null,
+    kv = makeKv(),
+    routeId = '/_org/[slug]/(space)',
+  } = overrides;
   return {
     params: { slug },
     locals: { user: userId ? { id: userId } : null },
@@ -135,7 +151,7 @@ function baseInput(
     depends: vi.fn(),
     // The load reads its route untracked (Codex-4mxee.10.8): Kit's `untrack`
     // runs the function and returns its value.
-    route: { id: '/_org/[slug]/(space)' },
+    route: { id: routeId },
     untrack: <T>(fn: () => T): T => fn(),
   } as unknown as LoadInput;
 }
@@ -185,6 +201,11 @@ beforeEach(async () => {
     pagination: { page: 1, limit: 1, total: 0, totalPages: 0 },
   });
   listEnrolledCoursesMock.mockResolvedValue([]);
+  getPublicContentMock.mockResolvedValue({
+    items: [],
+    pagination: { page: 1, limit: 50, total: 0, totalPages: 0 },
+  });
+  getPublicCategoriesMock.mockResolvedValue([]);
 });
 
 // ─── (a) 404 vs failure ─────────────────────────────────────────────────────
@@ -423,28 +444,40 @@ describe('org layout load — not-found vs unavailable', () => {
 
 // ─── (d) version-read budget ────────────────────────────────────────────────
 describe('org layout load — version read budget', () => {
-  it('reads one version key for an anonymous visitor', async () => {
+  // Part 10.9 (Codex-4mxee.10.9) checks the browser's copy against each set's
+  // own version: the org's six (pieces, topics, portals, people, plans, its
+  // info) for everyone, and the person's two (library, subscription).
+  it('reads the org’s six version keys for an anonymous visitor', async () => {
     getPublicInfoMock.mockResolvedValue(publicOrg());
     const kv = makeKv();
 
     const result = await runLoad(baseInput({ kv }));
     await result?.versions;
 
-    expect(versionIdsRead(kv)).toEqual([`org:${ORG_ID}:content`]);
+    expect(versionIdsRead(kv)).toEqual(
+      Object.values(orgVersionKeys({ id: ORG_ID, slug: ORG_SLUG }))
+    );
+    expect(versionIdsRead(kv)).toHaveLength(6);
   });
 
-  it('reads three version keys for a signed-in visitor', async () => {
+  it('reads eight version keys for a signed-in visitor: the org’s and their own', async () => {
     getPublicInfoMock.mockResolvedValue(publicOrg());
     const kv = makeKv();
 
     const result = await runLoad(baseInput({ kv, userId: 'user-9' }));
     await result?.versions;
 
-    expect(versionIdsRead(kv)).toEqual([
-      `org:${ORG_ID}:content`,
-      'user:user-9:library',
-      `user:user-9:subscription:${ORG_ID}`,
-    ]);
+    expect(versionIdsRead(kv)).toEqual(
+      Object.values(orgVersionKeys({ id: ORG_ID, slug: ORG_SLUG }, 'user-9'))
+    );
+    expect(versionIdsRead(kv)).toEqual(
+      expect.arrayContaining([
+        `org:${ORG_ID}:content`,
+        'user:user-9:library',
+        `user:user-9:subscription:${ORG_ID}`,
+      ])
+    );
+    expect(versionIdsRead(kv)).toHaveLength(8);
   });
 
   it('no longer reads org:config — nothing on the platform ever bumps it', async () => {
@@ -535,6 +568,69 @@ describe('org layout load — the frame', () => {
       wide: false,
       narrow: true,
     });
+  });
+});
+
+// ─── (f) the sets: awaited only where they are drawn (Codex-4mxee.10.10) ───
+describe('org layout load — the sets wait only on a place drawn from them', () => {
+  const KIND = '/_org/[slug]/(space)/[kind=kind]';
+  const FOR_YOU = '/_org/[slug]/(space)';
+
+  /** Whether the load answered before `ms` passed. */
+  async function answersWithin(input: LoadInput, ms: number) {
+    const timeout = new Promise<'waited'>((ok) =>
+      setTimeout(() => ok('waited'), ms)
+    );
+    return Promise.race([runLoad(input), timeout]);
+  }
+
+  it('a local-first place waits for them: its first page is drawn from them', async () => {
+    getPublicInfoMock.mockResolvedValue(publicOrg());
+    isFollowingMock.mockResolvedValue({ following: true });
+
+    const result = await runLoad(
+      baseInput({ userId: 'user-9', routeId: KIND })
+    );
+
+    expect(result.sets).toMatchObject({ orgId: ORG_ID });
+    expect(result.setsLater).toBeNull();
+  });
+
+  it('every other place streams them: its first answer waits on none of their reads', async () => {
+    getPublicInfoMock.mockResolvedValue(publicOrg());
+    isFollowingMock.mockResolvedValue({ following: true });
+    let release: (value: unknown) => void = () => {};
+    getPublicContentMock.mockReturnValue(
+      new Promise((ok) => {
+        release = ok;
+      })
+    );
+
+    const result = await answersWithin(
+      baseInput({ userId: 'user-9', routeId: FOR_YOU }),
+      500
+    );
+
+    expect(result).not.toBe('waited');
+    if (result === 'waited') return;
+    expect(result.sets).toBeNull();
+    expect(result.setsLater).toBeInstanceOf(Promise);
+    // Streamed, the browser still keeps them for the next move.
+    release({
+      items: [],
+      pagination: { page: 1, limit: 50, total: 0, totalPages: 0 },
+    });
+    await expect(result.setsLater).resolves.toMatchObject({ orgId: ORG_ID });
+  });
+
+  it('nothing is read for a signed-in visitor who is not inside', async () => {
+    getPublicInfoMock.mockResolvedValue(publicOrg());
+
+    const result = await runLoad(baseInput({ userId: 'user-9' }));
+
+    expect(result.sets).toBeNull();
+    expect(result.setsLater).toBeNull();
+    expect(getPublicContentMock).not.toHaveBeenCalled();
   });
 });
 

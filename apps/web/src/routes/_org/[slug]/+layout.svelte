@@ -143,6 +143,15 @@
     const sets = data.sets;
     if (sets) untrack(() => takeSets(sets));
   });
+  // On a place not drawn from them the frame streams the sets
+  // (Codex-4mxee.10.10): taken when they arrive, for the next move.
+  $effect(() => {
+    const later = data.setsLater;
+    if (!later) return;
+    void later.then((sets) => {
+      if (sets) untrack(() => takeSets(sets));
+    });
+  });
   // A piece's page lies over the frame (Codex-4mxee.9.1; prototype H): no
   // phone top bar or dock, no lone Search on the bar. Known by its route, so
   // the server's first paint is covered too. (A peek leaves the frame under

@@ -26,9 +26,11 @@ const copy = vi.hoisted(() => ({
   has: vi.fn(() => false),
   sets: vi.fn(() => null),
   refresh: vi.fn(async () => true),
+  take: vi.fn(),
 }));
 vi.mock('$lib/org-copy/org-copy.svelte', () => ({ orgCopy: copy }));
 
+import { LOCAL_FIRST_ROUTES } from '$lib/org-copy/places';
 import { load as kindLoad } from '../[kind=kind]/+page';
 import { load as browseLoad } from '../browse/+page';
 
@@ -56,6 +58,7 @@ function event(kind: string, parentData: Record<string, unknown>) {
       org: ORG,
       inside: true,
       sets: SETS,
+      setsLater: null,
       lastKind: null,
       ...parentData,
     })),
@@ -79,7 +82,14 @@ beforeEach(() => {
 });
 
 describe('local-first places have no server load', () => {
-  it.each(['[kind=kind]', 'browse'])('%s has no +page.server.ts', (route) => {
+  // Every route the frame waits on the sets for (`$lib/org-copy/places`).
+  const routes = LOCAL_FIRST_ROUTES.map((id) =>
+    id.replace('/_org/[slug]/(space)', '').replace(/^\//, '')
+  );
+  it('lists the places this part moved', () => {
+    expect(routes).toEqual(expect.arrayContaining(['[kind=kind]', 'browse']));
+  });
+  it.each(routes)('%s has no +page.server.ts', (route) => {
     expect(existsSync(join(here, '..', route, '+page.ts'))).toBe(true);
     expect(existsSync(join(here, '..', route, '+page.server.ts'))).toBe(false);
   });
@@ -116,6 +126,15 @@ describe('a kind view', () => {
     await kindLoad(event('watch', { sets: null }) as never);
     expect(copy.refresh).not.toHaveBeenCalled();
   });
+
+  it('waits for the sets the first page is still streaming, rather than asking again', async () => {
+    env.browser = true;
+    await kindLoad(
+      event('watch', { sets: null, setsLater: Promise.resolve(SETS) }) as never
+    );
+    expect(copy.take).toHaveBeenCalledWith(SETS);
+    expect(copy.refresh).not.toHaveBeenCalled();
+  });
 });
 
 describe('Browse', () => {
@@ -123,6 +142,29 @@ describe('Browse', () => {
     expect(
       await redirectOf(() => browseLoad(event('', { inside: false }) as never))
     ).toBe('/explore');
+  });
+
+  it('opens from the sets the first page is still streaming', async () => {
+    env.browser = true;
+    vi.stubGlobal('document', { cookie: '' });
+    const streamed = {
+      ...SETS,
+      catalogue: {
+        ...SETS.catalogue,
+        kinds: { ...SETS.catalogue.kinds, audio: NONE },
+      },
+    };
+    expect(
+      await redirectOf(() =>
+        browseLoad(
+          event('', {
+            sets: null,
+            setsLater: Promise.resolve(streamed),
+          }) as never
+        )
+      )
+    ).toBe('/read');
+    vi.unstubAllGlobals();
   });
 
   it('opens the last kind the frame read, else the first with pieces, with no request', async () => {
