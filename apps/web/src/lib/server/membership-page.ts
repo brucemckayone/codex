@@ -20,10 +20,10 @@
 import type { JourneyCardView } from '@codex/shared-types';
 import type { ForYouRead } from '$lib/for-you/types';
 import type { MembershipPlanRead } from '$lib/membership/plan';
+import { PORTALS_PAGE_LIMIT } from '$lib/org-copy/sets';
 import { isPortalWorldId } from '$lib/page-builder/kit/model/ids';
 import type { createServerApi } from './api';
 import { settle } from './for-you';
-import { PORTALS_PAGE_LIMIT } from './portals-page';
 
 type Api = ReturnType<typeof createServerApi>;
 

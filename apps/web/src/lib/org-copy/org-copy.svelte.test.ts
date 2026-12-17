@@ -122,6 +122,38 @@ describe('reading the copy (Codex-4mxee.10.10)', () => {
   });
 });
 
+describe('a copy kept in 10.9’s shape (Codex-4mxee.10.10)', () => {
+  it('is not held: a place drawn from its new parts never reads one as none', async () => {
+    const old = { catalogue: catalogue(['a']), standing: standing(true) };
+    localStorage.setItem(
+      'codex-org-catalogue',
+      JSON.stringify({ [ORG.id]: { at: 1, value: old.catalogue } })
+    );
+    localStorage.setItem(
+      'codex-org-standing',
+      JSON.stringify({ [ORG.id]: { at: 1, value: old.standing } })
+    );
+    vi.resetModules();
+    const fresh = await import('./org-copy.svelte');
+    expect(fresh.orgCopy.has(ORG.id, 'catalogue')).toBe(false);
+    expect(fresh.orgCopy.has(ORG.id, 'standing')).toBe(false);
+
+    // One kept by this part is held.
+    localStorage.setItem(
+      'codex-org-catalogue',
+      JSON.stringify({
+        [ORG.id]: {
+          at: 1,
+          value: { ...old.catalogue, portals: { ok: true, value: [] } },
+        },
+      })
+    );
+    vi.resetModules();
+    const kept = await import('./org-copy.svelte');
+    expect(kept.orgCopy.has(ORG.id, 'catalogue')).toBe(true);
+  });
+});
+
 describe('a refresh', () => {
   it('reads only the set asked for, and draws it in place', async () => {
     orgCopy.take(sets(10, ['a']));

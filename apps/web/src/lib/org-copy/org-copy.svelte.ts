@@ -49,15 +49,32 @@ interface Held<T> {
 }
 type Shelf<T> = Record<string, Held<T>>;
 
-function read<T>(key: string): Shelf<T> {
+function read<T>(
+  key: string,
+  whole: (value: T) => boolean = () => true
+): Shelf<T> {
   if (!browser) return {};
   try {
     const parsed: unknown = JSON.parse(localStorage.getItem(key) ?? '{}');
-    return parsed && typeof parsed === 'object' ? (parsed as Shelf<T>) : {};
+    if (!parsed || typeof parsed !== 'object') return {};
+    // A copy kept in an older shape is not held: the frame brings a whole one.
+    return Object.fromEntries(
+      Object.entries(parsed as Shelf<T>).filter(([, held]) => whole(held.value))
+    );
   } catch {
     return {};
   }
 }
+
+/*
+  Part 10.10 added parts to the catalogue (its portals) and the standing
+  (the membership): a copy kept by 10.9 has neither, and a place drawn from
+  them must never read one as "none". Such a copy is dropped on arrival,
+  and the frame's sets take its place.
+*/
+const wholeCatalogue = (value: OrgCatalogue) => value?.portals !== undefined;
+const wholeStanding = (value: ForYouRead<OrgStanding>) =>
+  !value?.ok || value.value.membership !== undefined;
 
 function write(key: string, shelf: Shelf<unknown>) {
   if (!browser) return;
@@ -77,8 +94,12 @@ function write(key: string, shelf: Shelf<unknown>) {
   set at a time, so a raw value that is reassigned redraws the same places
   and every read is a plain one.
 */
-let catalogues = $state.raw<Shelf<OrgCatalogue>>(read(CATALOGUE_KEY));
-let standings = $state.raw<Shelf<ForYouRead<OrgStanding>>>(read(STANDING_KEY));
+let catalogues = $state.raw<Shelf<OrgCatalogue>>(
+  read(CATALOGUE_KEY, wholeCatalogue)
+);
+let standings = $state.raw<Shelf<ForYouRead<OrgStanding>>>(
+  read(STANDING_KEY, wholeStanding)
+);
 let activities = $state.raw<Shelf<OrgActivity>>(read(ACTIVITY_KEY));
 /** The orgs whose last refresh failed, by set: the retry's cue. */
 let failures = $state.raw<Record<string, true>>({});
@@ -185,6 +206,10 @@ function readable(part: OrgSetName, sets: SomeSets): boolean {
   );
 }
 
+/** What the browser holds for an org: the catalogue, and the others when held. */
+export type HeldSets = Pick<OrgSets, 'catalogue'> &
+  Partial<Pick<OrgSets, 'standing' | 'activity'>>;
+
 const failureKey = (orgId: string, part: OrgSetName) => `${orgId}:${part}`;
 const SHELVES = {
   catalogue: () => catalogues,
@@ -198,14 +223,14 @@ export const orgCopy = {
    * Reactive: a place reading it inside `$derived` redraws in place when a
    * refresh lands.
    */
-  sets(
-    orgId: string
-  ): Pick<OrgSets, 'catalogue' | 'standing' | 'activity'> | null {
+  sets(orgId: string): HeldSets | null {
     const catalogue = catalogues[orgId]?.value;
     if (!catalogue) return null;
+    // A set not held is absent, never a failure: the place then waits for
+    // the frame's, as on a first visit.
     return {
       catalogue,
-      standing: standings[orgId]?.value ?? { ok: false },
+      standing: standings[orgId]?.value,
       activity: activities[orgId]?.value,
     };
   },

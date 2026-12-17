@@ -13,11 +13,12 @@
  * reads stand or fall together: settled to `{ ok }` where they are made, a
  * failure keeps the box and says so. The page is this person's, never shared.
  */
+
+import { PORTALS_PAGE_LIMIT } from '$lib/org-copy/sets';
 import { placeOf, type YouPageData, type YouPlace } from '$lib/you/place';
 import type { createServerApi } from './api';
 import { readBought, readViewer, settle } from './for-you';
 import { readEveryPiece } from './kind-view';
-import { PORTALS_PAGE_LIMIT } from './portals-page';
 
 type Api = ReturnType<typeof createServerApi>;
 

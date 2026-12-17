@@ -33,6 +33,7 @@ vi.mock('$lib/org-copy/org-copy.svelte', () => ({ orgCopy: copy }));
 import { LOCAL_FIRST_ROUTES } from '$lib/org-copy/places';
 import { load as kindLoad } from '../[kind=kind]/+page';
 import { load as browseLoad } from '../browse/+page';
+import { load as portalsLoad } from '../portals/+page';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const ORG = { id: 'org-1', slug: 'bones', name: 'Bones' };
@@ -51,9 +52,14 @@ const SETS = {
   standing: { ok: false as const },
 };
 
-function event(kind: string, parentData: Record<string, unknown>) {
+function event(
+  kind: string,
+  parentData: Record<string, unknown>,
+  routeId = '/_org/[slug]/(space)/[kind=kind]'
+) {
   return {
     params: { slug: ORG.slug, kind },
+    route: { id: routeId },
     parent: vi.fn(async () => ({
       org: ORG,
       inside: true,
@@ -176,5 +182,57 @@ describe('Browse', () => {
         browseLoad(event('', { lastKind: 'read' }) as never)
       )
     ).toBe('/read');
+  });
+});
+
+/**
+ * The places part 10.10 moves, one at a time: each draws from the sets, asks
+ * nothing on a move, and asks for a set only when neither the browser nor
+ * the frame holds it.
+ */
+describe.each([
+  ['Portals', '/_org/[slug]/(space)/portals', portalsLoad, '/', ['catalogue']],
+] as const)('%s', (_, routeId, load, visitorTo, drawn) => {
+  const run = (parentData: Record<string, unknown>) =>
+    load(event('', parentData, routeId) as never);
+
+  it('sends a visitor where it sent them before', async () => {
+    expect(await redirectOf(() => run({ inside: false }))).toBe(visitorTo);
+  });
+
+  it('on a move, draws from the copy and asks nothing; it is never shared-cached', async () => {
+    env.browser = true;
+    copy.has.mockReturnValue(true);
+    const e = event('', {}, routeId);
+    expect(await load(e as never)).toEqual({});
+    expect(copy.refresh).not.toHaveBeenCalled();
+    expect(e.setHeaders).toHaveBeenCalledWith({
+      'Cache-Control': 'private, no-cache',
+    });
+    copy.has.mockReturnValue(false);
+  });
+
+  it('waits for the sets the first page is still streaming, rather than asking again', async () => {
+    env.browser = true;
+    let held = false;
+    copy.has.mockImplementation(() => held);
+    copy.take.mockImplementation(() => {
+      held = true;
+    });
+    await run({ sets: null, setsLater: Promise.resolve(SETS) });
+    expect(copy.take).toHaveBeenCalledWith(SETS);
+    expect(copy.refresh).not.toHaveBeenCalled();
+    copy.has.mockReset();
+    copy.has.mockReturnValue(false);
+    copy.take.mockReset();
+  });
+
+  it('asks once, for the sets its first page draws, only when nothing holds them', async () => {
+    env.browser = true;
+    await run({ sets: null, setsLater: null });
+    expect(copy.refresh).toHaveBeenCalledWith(
+      { id: ORG.id, slug: ORG.slug },
+      drawn
+    );
   });
 });

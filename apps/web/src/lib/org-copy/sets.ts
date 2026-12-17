@@ -42,6 +42,13 @@ export type PiecesRead =
   | { ok: true; pieces: Piece[]; total: number; capped: boolean }
   | { ok: false };
 
+/**
+ * How many of the org's portals the catalogue reads: far past any org's
+ * today. The Portals page shows them all; For you and a topic's page the
+ * first 24, as their own reads did.
+ */
+export const PORTALS_PAGE_LIMIT = 48;
+
 /** One of the org's people, as a topic's page draws a maker. */
 export interface OrgPerson {
   id: string;

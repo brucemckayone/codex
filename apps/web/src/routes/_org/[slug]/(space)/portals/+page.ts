@@ -1,0 +1,26 @@
+/**
+ * Portals (Codex-4mxee.10.4; prototype H `view=portal`), for someone inside,
+ * drawn from the browser's copy of the org's sets since part 10.10
+ * (Codex-4mxee.10.10): THIS PLACE HAS NO SERVER LOAD, so a move here asks the
+ * server nothing. Its first page is drawn by the server from the sets the
+ * frame brings: the org's portals awaited (the heading's count and the grid
+ * are the page), your portals and what opens the cards streamed, as the old
+ * load awaited and streamed them.
+ *
+ * H gives a visitor no Portals page (its `view=portal` draws the Front), so a
+ * visitor is sent to the org's own address. The page is this person's, so it
+ * is never shared-cached.
+ */
+import { CACHE_PRESETS } from '@codex/constants';
+import { redirect } from '@sveltejs/kit';
+import { ensureDrawn } from '$lib/org-copy/place-sets';
+import type { PageLoad } from './$types';
+
+export const load: PageLoad = async ({ parent, route, setHeaders }) => {
+  const { org, inside, sets, setsLater } = await parent();
+  if (!inside) redirect(303, '/');
+  // Only has an effect while the server draws the first page.
+  setHeaders({ 'Cache-Control': CACHE_PRESETS.private });
+  await ensureDrawn(org, route.id, { sets, setsLater });
+  return {};
+};

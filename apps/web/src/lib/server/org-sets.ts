@@ -26,15 +26,16 @@ import type { ForYouRead } from '$lib/for-you/types';
 import type { PieceType } from '$lib/kinds/filters';
 import { KIND_ROUTES } from '$lib/kinds/view';
 import { logger } from '$lib/observability';
-import type {
-  OrgActivity,
-  OrgCatalogue,
-  OrgPerson,
-  OrgSetName,
-  OrgStanding,
-  PiecesRead,
-  SomeSets,
-  UnderWay,
+import {
+  type OrgActivity,
+  type OrgCatalogue,
+  type OrgPerson,
+  type OrgSetName,
+  type OrgStanding,
+  type PiecesRead,
+  PORTALS_PAGE_LIMIT,
+  type SomeSets,
+  type UnderWay,
 } from '$lib/org-copy/sets';
 import type { TopicPortal } from '$lib/topics/page';
 import {
@@ -70,8 +71,6 @@ export interface SetsContext {
   appIcon?: () => Promise<boolean>;
 }
 
-/** The portals read: far past any org's today (the Portals page's). */
-export const SETS_PORTALS_LIMIT = 48;
 /** The people read: the org's creators, its public list's largest page. */
 const PEOPLE_LIMIT = 100;
 
@@ -135,7 +134,7 @@ export async function readCatalogue(
       org.id,
       async () =>
         ((await api.access.listPublishedJourneys(org.id, {
-          limit: SETS_PORTALS_LIMIT,
+          limit: PORTALS_PAGE_LIMIT,
         })) ?? []) as TopicPortal[]
     ),
     part('people', org.id, async () => {
