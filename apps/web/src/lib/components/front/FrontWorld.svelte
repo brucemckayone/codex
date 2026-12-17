@@ -95,8 +95,9 @@
     // After load, when the browser is idle: the page's own work comes first.
     let idle = 0;
     const later = () => {
+      // (Safari has no requestIdleCallback.)
       idle =
-        'requestIdleCallback' in window
+        typeof window.requestIdleCallback === 'function'
           ? window.requestIdleCallback(begin, { timeout: 1200 })
           : window.setTimeout(begin, 200);
     };
