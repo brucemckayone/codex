@@ -10,847 +10,282 @@ allowed-tools: Read, Grep, Glob, Bash
 
 # TanStack DB — Codex Implementation Guide
 
-TanStack DB is the reactive client store for the Codex web app. It provides normalized
-collections, sub-millisecond live queries (incremental differential dataflow), and
-automatic optimistic mutations with rollback.
+Rewritten 2026-12-16 (Codex-wl4ab) against the tip e3b82294a. **The code wins over this
+file.** Where a claim is cheap to check, it has a `path:line`; read that, not the prose.
+If you find a claim here that the code contradicts, fix or delete it in the same change.
 
-**Library version:** v0.5.x / v0.6.x (beta)
-**Key packages:**
-- `@tanstack/svelte-db` — Svelte 5 adapter + re-exports all of `@tanstack/db`
-- `@tanstack/query-db-collection` — QueryClient-backed collections (server-authoritative data)
-- `@tanstack/query-core` — TanStack Query for caching
-- `localStorageCollectionOptions` — included in `@tanstack/svelte-db`, no extra install
+**Installed versions** (apps/web/package.json, lockfile): `@tanstack/db` 0.5.25,
+`@tanstack/svelte-db` 0.1.68, `@tanstack/query-db-collection` 1.0.22,
+`@tanstack/query-core` 5.90.20. App code imports `createCollection` and
+`localStorageCollectionOptions` from `@tanstack/db` (library.ts:14); `@tanstack/svelte-db`
+re-exports all of `@tanstack/db` and adds `useLiveQuery`, but **only the SSR wrapper below
+is used for `useLiveQuery`**.
 
----
-
-## 0. Before You Start — Read These Files
-
-```
-apps/web/src/lib/collections/index.ts        — barrel; start here for exports
-apps/web/src/lib/collections/query-client.ts — QueryClient singleton (browser-only)
-apps/web/src/lib/collections/hydration.ts    — SSR→client hydration helpers
-apps/web/src/lib/collections/library.ts      — localStorage collection example
-apps/web/src/lib/collections/progress.ts     — localStorage collection example
-apps/web/src/lib/collections/content.ts      — QueryClient collection example
-apps/web/src/lib/collections/use-live-query-ssr.ts — SSR-safe useLiveQuery wrapper
-apps/web/src/routes/(platform)/library/+page.svelte — full real-world usage example
-```
+> **The browser's copy of the org (part 10.9, merged).** `apps/web/src/lib/org-copy/` holds
+> the org's catalogue and the person's standing in localStorage, outside TanStack DB: see
+> §5. Today only Watch, Listen, Read and Browse draw from it. Lane P (part 10.10) is moving
+> more places onto it and is NOT merged; this file does not describe that work. The design
+> intent is perf/design.html in docs/handover/org-landing-sources/.
 
 ---
 
-## 1. Collection Type Decision Tree
+## 0. Where things are
 
 ```
-Is the data user-owned (per-user) AND needs offline/local-first?
-  YES → localStorage collection (localStorageCollectionOptions)
-      Examples: playback progress, user library
-
-Is the data server-authoritative (catalogue, published content)?
-  YES → QueryClient collection (queryCollectionOptions)
-      Examples: content catalogue, org listings
-
-Is the data purely ephemeral UI state (modals, form drafts)?
-  YES → localOnly collection (localOnlyCollectionOptions)
-      Examples: open/close state, wizard steps
-
-Do you need a derived/filtered view of another collection?
-  YES → liveQueryCollectionOptions (no sync, just a query)
+apps/web/src/lib/collections/
+  index.ts              barrel (what is and is not exported: read it)
+  query-client.ts       QueryClient singleton, browser-only (staleTime 5 min, gcTime 30 min, retry 3)
+  hydration.ts          COLLECTION_KEYS, hydrateCollection/IfNeeded, isCollectionHydrated, invalidateCollection
+  library.ts            libraryCollection (localStorage 'codex-library'), loadLibraryFromServer, optimistic mark* helpers
+  saved.ts              savedCollection ('codex-saved'), loadSavedFromServer
+  progress.ts           progressCollection ('codex-playback-progress'), mergeServerProgress, completions
+  progress-sync.ts      flush loop + visibility + pagehide beacon
+  subscription.ts       subscriptionCollection ('codex-subscription') + orgCoursePlansCollection ('codex-org-course-plans')
+  dismissals.ts         dismissalCollection ('codex-dismissals')
+  content.ts            getContentCollection(orgId): QueryClient-backed, one per org
+  purge-collection.ts   purgeLocalCollection: identity-change reset helper
+  use-live-query-ssr.ts SSR-safe useLiveQuery wrapper
+apps/web/src/lib/client/version-manifest.ts   getStaleKeys, resolveStaleCacheTargets, updateStoredVersions
+apps/web/src/lib/client/user-scoped-state.ts  USER_SCOPED_LOCAL_KEYS (the key inventory), registerUserScopedReset
 ```
 
 ---
 
-## 2. The Non-Negotiable Rules for This Codebase
+## 1. Which collection type
 
-### SSR Safety (CRITICAL)
+Only two kinds exist in the app today:
 
-Collections **must be undefined on the server**. Cloudflare Workers are stateless —
-a collection defined at module level would be shared across all requests (data leak).
+| Kind | Use for | Example |
+|---|---|---|
+| `localStorageCollectionOptions` | this person's data, kept across visits | library.ts:65, progress.ts:99, subscription.ts, saved.ts:30, dismissals.ts |
+| `queryCollectionOptions` (`@tanstack/query-db-collection`) | public, server-owned data, in memory only | content.ts:28 (`['content', orgId]`) |
 
-```typescript
-// ALWAYS browser-guard collections
-import { browser } from '$app/environment'
-
-export const myCollection = browser
-  ? createCollection(localStorageCollectionOptions({ ... }))
-  : undefined
-```
-
-The `QueryClient` singleton is also browser-only (see `query-client.ts`):
-```typescript
-const queryClient = browser ? new QueryClient({ ... }) : undefined
-```
-
-### Never Use `useLiveQuery` Directly in Pages
-
-Use the project's **SSR-safe wrapper** instead:
-
-```typescript
-// WRONG — crashes on server
-import { useLiveQuery } from '@tanstack/svelte-db'
-
-// CORRECT — use the project wrapper
-import { useLiveQuery } from '$lib/collections'
-// or
-import { useLiveQuerySSR } from '$lib/collections/use-live-query-ssr'
-```
-
-The wrapper returns static `ssrData` on the server and delegates to the real
-`useLiveQuery` on the client.
-
-### Always Guard Collection Calls
-
-```typescript
-// ALWAYS guard before calling collection methods
-if (!myCollection) return
-
-myCollection.insert({ ... })
-myCollection.update(key, draft => { ... })
-myCollection.delete(key)
-```
-
-### Svelte 5: No `$` Prefix on Query Results
-
-`useLiveQuery` returns values via **getters** (Svelte 5 runes). Access them directly:
-
-```svelte
-<script>
-  const query = useLiveQuery(...)
-</script>
-
-<!-- CORRECT -->
-{query.data}
-{query.isLoading}
-
-<!-- WRONG — no $ prefix needed -->
-{$query.data}
-```
+`localOnlyCollectionOptions`, `createOptimisticAction`, `createTransaction`,
+`liveQueryCollectionOptions` and `createLiveQueryCollection` exist in the library (checked
+as exports of `@tanstack/db` 0.5.25) but **no file in apps/web uses them today**. Use them
+if you need them, and read the library docs (Context7 `/tanstack/db`) rather than trusting
+a snippet in this file. **`queryOnce` is NOT exported by `@tanstack/db` 0.5.25**: an earlier
+version of this skill documented it; do not use it.
 
 ---
 
-## 3. Creating a New localStorage Collection
+## 2. Non-negotiable rules
 
-Use this pattern for user-owned, offline-capable data (like `library.ts`/`progress.ts`).
+**Collections are `undefined` on the server.** Workers share an isolate across requests, so
+a module-level collection would leak between people. Pattern: `browser ? createCollection(...)
+: undefined` (library.ts:65, query-client.ts:34). `getContentCollection` returns `undefined`
+when `queryClient` is (content.ts:62). Guard every call: `if (!collection) return`.
+
+**Every localStorage collection registers a purge**, or the previous user's rows stay in
+memory after an identity change:
+`registerUserScopedReset(() => purgeLocalCollection(myCollection))` (library.ts:76). Also add
+its `storageKey` to `USER_SCOPED_LOCAL_KEYS` (user-scoped-state.ts:106). The old
+`CODEX_STORAGE_KEYS` in version-manifest.ts no longer exists; that list moved.
+
+**`update(key, cb)` — `cb` MUST MUTATE THE DRAFT. A returned value is discarded.**
+`update(key, () => item)` touches no property, records no change, and is a SILENT NO-OP
+(`@tanstack/db` 0.5.25 `collection/mutations.js:194-232`: `withChangeTracking`, then a
+mutation is dropped when `Object.keys(itemChanges).length === 0`). Upsert with:
 
 ```typescript
-// apps/web/src/lib/collections/my-feature.ts
-import { browser } from '$app/environment'
-import { createCollection } from '@tanstack/svelte-db'
-import { localStorageCollectionOptions } from '@tanstack/svelte-db'
-import type { MyItem } from '$lib/types'
-
-export const myCollection = browser
-  ? createCollection<MyItem, string>(
-      localStorageCollectionOptions({
-        id: 'codex-my-feature',       // unique across all collections
-        storageKey: 'codex-my-feature', // localStorage key
-        getKey: (item) => item.id,
-      })
-    )
-  : undefined
-
-// Server reconciliation — call this after fetching fresh data from server
-export function loadMyFeatureFromServer(serverItems: MyItem[]): void {
-  if (!myCollection) return
-
-  const existingKeys = new Set(myCollection.state.keys())
-
-  for (const item of serverItems) {
-    const key = getKey(item)
-    if (existingKeys.has(key)) {
-      myCollection.update(key, () => item)
-    } else {
-      myCollection.insert(item)
-    }
-    existingKeys.delete(key)
-  }
-
-  // Remove items no longer on server (access revoked, deleted, etc.)
-  for (const key of existingKeys) {
-    myCollection.delete(key)
-  }
-}
-
-function getKey(item: MyItem): string {
-  return item.id
+if (collection.state.has(key)) {
+  collection.update(key, (draft) => { Object.assign(draft, item) })
+} else {
+  collection.insert(item)
 }
 ```
 
-**Then export from the barrel** (`apps/web/src/lib/collections/index.ts`):
-```typescript
-export { myCollection, loadMyFeatureFromServer } from './my-feature'
-```
+The correct form is library.ts:177-181 (with the history in the comment above it) and
+saved.ts:82. `Object.assign` only adds/overwrites keys; if the shape can DROP keys, use
+`delete(key)` + `insert(item)`. Passing an object instead of a callback also fails (Context7,
+`/tanstack/db` docs, the version served was 0.5.33).
 
-**Then register in hydration.ts** — add your collection key to `COLLECTION_KEYS`
-and handle it in `hydrateCollection`, `isCollectionHydrated`, and `invalidateCollection`.
+**WRONG, never write it:** `collection.update(key, () => item)`. Four such upserts shipped
+(membership tier, course plans, library hydration, a dismissal's time) and never changed
+a held row; Codex-vx6dk fixed them. To write a whole row use `upsert(collection, key, item)`
+(`collections/upsert.ts:32`: inserts if absent, else assigns every key, writing a dropped
+key as `undefined`). A census, `collections/no-returning-update.test.ts`, fails on the
+returning form.
 
----
+**Use the SSR-safe `useLiveQuery` from `$lib/collections`**, never `@tanstack/svelte-db`'s
+directly (use-live-query-ssr.ts:118: on the server it returns `{ data: ssrData ?? [] ,
+isLoading: false, ... }`, on the client it calls the real one). Signature:
+`useLiveQuery(queryFn, deps?, { ssrData })` or `useLiveQuery(collection, { ssrData })`.
+Note the client branch forwards `deps` only; `ssrData` is ignored client-side.
 
-## 4. Creating a New QueryClient Collection
+**No `$` prefix** on the result (`query.data`, `query.isLoading`): the Svelte 5 adapter
+returns getter properties. The return shape in 0.1.68 is
+`{ state, data, collection, status, isLoading, isReady, isIdle, isError, isCleanedUp }`.
+There is no `isEnabled`; a `queryFn` returning `undefined`/`null` disables the query
+(useLiveQuery.svelte.js:58-63) but nothing named `isEnabled` reports it.
 
-Use for server-authoritative data (like `content.ts`).
-
-```typescript
-// apps/web/src/lib/collections/my-content.ts
-import { createCollection } from '@tanstack/svelte-db'
-import { queryCollectionOptions } from '@tanstack/query-db-collection'
-import { queryClient } from './query-client'
-import { listMyContent } from '$lib/remote/content.remote'
-
-export const myContentCollection = queryClient
-  ? createCollection(
-      queryCollectionOptions({
-        queryKey: ['my-content'],
-        queryFn: async () => {
-          const result = await listMyContent()
-          return result?.items ?? []
-        },
-        queryClient,
-        getKey: (item) => item.id,
-      })
-    )
-  : undefined
-```
-
-**Important QueryClient collection rules:**
-- `queryFn` returning `[]` **deletes all items** in the collection — always return correct data
-- After `onInsert`/`onUpdate`/`onDelete` completes, a refetch is triggered automatically
-- To skip automatic refetch: `return { refetch: false }` from handler
-- Use `myCollection.utils.refetch()` to manually trigger a refetch
+**Library items key on `content.id`** (library.ts:66 `getKey`), progress on `contentId`,
+subscription on `organizationId`, saved on `content.id`. A key can never change: update
+throws `KeyUpdateNotAllowedError`.
 
 ---
 
-## 5. Using useLiveQuery in a Svelte Component
-
-```svelte
-<script lang="ts">
-  import { onMount } from 'svelte'
-  import { useLiveQuery, hydrateIfNeeded, myCollection } from '$lib/collections'
-  import { eq, and, or, not, gt, gte } from '@tanstack/svelte-db'
-
-  let { data } = $props()
-
-  // Hydrate from SSR data (idempotent — safe to call every mount)
-  onMount(() => {
-    if (data.myItems?.items) {
-      hydrateIfNeeded('my-collection', data.myItems.items)
-    }
-  })
-
-  // Live query — updates reactively as collection changes
-  const query = useLiveQuery(
-    (q) =>
-      q
-        .from({ item: myCollection })
-        .where(({ item }) => eq(item.status, 'active'))
-        .orderBy(({ item }) => item.createdAt, 'desc'),
-    undefined,                              // no dynamic deps
-    { ssrData: data.myItems?.items ?? [] }  // shown during SSR
-  )
-
-  // Client-side derived filtering (don't re-query for simple derived state)
-  const filtered = $derived.by(() => {
-    return (query.data ?? []).filter((item) => item.category === activeCategory)
-  })
-</script>
-
-{#if query.isLoading && !data.myItems?.items?.length}
-  <!-- Skeleton UI -->
-{:else if !query.data?.length}
-  <!-- Empty state -->
-{:else}
-  {#each filtered as item (item.id)}
-    <!-- Render item -->
-  {/each}
-{/if}
-```
-
-### Dependency Arrays — When Required
-
-Pass dependencies when the query uses **external reactive values** (props, `$state`, etc.):
-
-```svelte
-<script>
-  let { userId, filter } = $props()
-
-  const query = useLiveQuery(
-    (q) =>
-      q.from({ item: myCollection })
-       .where(({ item }) => and(
-         eq(item.userId, userId),
-         eq(item.filter, filter)
-       )),
-    [() => userId, () => filter]  // wrap each dep in a function
-  )
-</script>
-```
-
-### Conditional Queries (disable when data not ready)
-
-```typescript
-const query = useLiveQuery((q) => {
-  if (!userId) return undefined  // disables query cleanly
-  return q.from({ item: myCollection })
-          .where(({ item }) => eq(item.userId, userId))
-}, [() => userId])
-
-// query.isEnabled === false when userId is falsy
-```
-
----
-
-## 6. All Query Builder Operators
-
-### Filtering (`.where`)
-```typescript
-import { eq, gt, gte, lt, lte, like, ilike, inArray, isNull, isUndefined, and, or, not } from '@tanstack/svelte-db'
-
-.where(({ item }) => eq(item.status, 'active'))
-.where(({ item }) => gt(item.age, 18))
-.where(({ item }) => gte(item.price, 10))
-.where(({ item }) => lt(item.stock, 5))
-.where(({ item }) => lte(item.rating, 4))
-.where(({ item }) => like(item.name, 'John%'))          // case-sensitive
-.where(({ item }) => ilike(item.email, '%@gmail.com'))  // case-insensitive
-.where(({ item }) => inArray(item.id, [1, 2, 3]))
-.where(({ item }) => isNull(item.deletedAt))            // explicitly null
-.where(({ item }) => isUndefined(item.profile))         // absent (left join)
-
-// Composing
-.where(({ item }) => and(eq(item.active, true), gt(item.age, 18)))
-.where(({ item }) => or(eq(item.role, 'admin'), eq(item.role, 'mod')))
-.where(({ item }) => not(eq(item.active, false)))
-
-// Multiple .where() calls = implicit AND
-.where(({ item }) => eq(item.active, true))
-.where(({ item }) => gt(item.score, 0))
-```
-
-### Sorting (`.orderBy`)
-```typescript
-.orderBy(({ item }) => item.createdAt, 'desc')
-.orderBy(({ item }) => item.name, 'asc')   // multiple calls = multi-sort
-.orderBy(({ $selected }) => $selected.total, 'desc')  // sort by computed field
-```
-
-### Selecting / Projecting (`.select`)
-```typescript
-import { upper, lower, length, concat, add, coalesce } from '@tanstack/svelte-db'
-
-.select(({ item }) => ({
-  id: item.id,
-  displayName: upper(item.name),
-  fullName: concat(item.firstName, ' ', item.lastName),
-  total: add(item.price, item.tax),
-  label: coalesce(item.displayName, item.name, 'Unknown'),
-  ...item,  // spread to include all fields
-}))
-```
-
-### Pagination (`.limit` / `.offset`)
-```typescript
-.orderBy(({ item }) => item.createdAt, 'desc')
-.limit(20)
-.offset(page * 20)
-```
-
-### Single Result (`.findOne`)
-```typescript
-const singleQuery = createLiveQueryCollection((q) =>
-  q.from({ item: myCollection })
-   .where(({ item }) => eq(item.id, targetId))
-   .findOne()
-)
-// Returns: MyItem | undefined
-```
-
-### Aggregation (`.groupBy` + `.having`)
-```typescript
-import { count, sum, avg, min, max } from '@tanstack/svelte-db'
-
-.from({ order: ordersCollection })
-.groupBy(({ order }) => order.customerId)
-.select(({ order }) => ({
-  customerId: order.customerId,
-  total: sum(order.amount),
-  count: count(order.id),
-  avg: avg(order.amount),
-}))
-.having(({ $selected }) => gt($selected.total, 1000))
-```
-
-### Joins
-```typescript
-// Only eq() conditions supported in joins
-q.from({ user: usersCollection })
- .join({ post: postsCollection }, ({ user, post }) => eq(user.id, post.userId))
- // or explicit type:
- .leftJoin(...)
- .rightJoin(...)
- .innerJoin(...)
- .fullJoin(...)
-```
-
-### Deduplicate (`.distinct`) — requires `.select`
-```typescript
-.select(({ item }) => ({ country: item.country }))
-.distinct()
-```
-
----
-
-## 7. Optimistic Mutations
-
-### Direct Collection Mutations (simple CRUD)
-
-```typescript
-if (!myCollection) return
-
-// Insert
-myCollection.insert({
-  id: crypto.randomUUID(),
-  text: 'New item',
-  status: 'pending',
-})
-
-// Update (Immer-like draft — mutate properties, don't reassign)
-myCollection.update(itemId, (draft) => {
-  draft.status = 'completed'
-  draft.completedAt = new Date().toISOString()
-})
-
-// Delete
-myCollection.delete(itemId)
-```
-
-**Automatic rollback:** If the `onInsert`/`onUpdate`/`onDelete` handler throws, the
-optimistic state is **automatically rolled back**.
-
-### With Metadata (intent signaling)
-
-```typescript
-myCollection.update(
-  itemId,
-  { metadata: { intent: 'complete' } },
-  (draft) => { draft.status = 'completed' }
-)
-
-// In handler:
-onUpdate: async ({ transaction }) => {
-  const mutation = transaction.mutations[0]
-  if (mutation.metadata?.intent === 'complete') {
-    await api.items.complete(mutation.original.id)
-  } else {
-    await api.items.update(mutation.original.id, mutation.changes)
-  }
-}
-```
-
-### Custom Optimistic Actions (multi-collection or complex)
-
-```typescript
-import { createOptimisticAction } from '@tanstack/svelte-db'
-
-const purchaseContent = createOptimisticAction<{ contentId: string; price: number }>({
-  onMutate: ({ contentId }) => {
-    // Optimistic guess — may be overridden by server sync
-    libraryCollection?.insert({ contentId, status: 'pending', ... })
-  },
-  mutationFn: async ({ contentId, price }) => {
-    const result = await api.purchase(contentId, price)
-    // Ensure server data syncs back before returning
-    await libraryCollection?.utils.refetch()
-    return result
-  },
-})
-
-// Usage in event handler
-purchaseContent({ contentId: '123', price: 999 })
-```
-
-### Manual Transactions (multi-step workflows)
-
-```typescript
-import { createTransaction } from '@tanstack/svelte-db'
-
-const reviewTx = createTransaction({
-  autoCommit: false,
-  mutationFn: async ({ transaction }) => {
-    await api.batchUpdate(transaction.mutations)
-  },
-})
-
-// Accumulate mutations
-reviewTx.mutate(() => {
-  myCollection?.update(id1, draft => { draft.status = 'reviewed' })
-  myCollection?.update(id2, draft => { draft.status = 'reviewed' })
-})
-
-// More changes...
-reviewTx.mutate(() => {
-  myCollection?.update(id3, draft => { draft.status = 'reviewed' })
-})
-
-// Commit all or cancel
-await reviewTx.commit()
-// reviewTx.rollback()  // cancels everything
-
-// For localStorage/localOnly collections in manual transactions:
-// MUST call utils.acceptMutations() inside mutationFn
-const localTx = createTransaction({
-  mutationFn: async ({ transaction }) => {
-    await api.save(data)
-    localCollection?.utils.acceptMutations(transaction)  // persist local
-  },
-})
-```
-
----
-
-## 8. Collection Write Handlers (QueryCollection)
-
-```typescript
-queryCollectionOptions({
-  queryKey: ['items'],
-  queryFn: async () => { ... },
-  queryClient,
-  getKey: (item) => item.id,
-
-  onInsert: async ({ transaction }) => {
-    const mutation = transaction.mutations[0]
-    await api.create(mutation.modified)
-    // Auto-refetch happens after this resolves
-    // Return { refetch: false } to skip refetch and use writeInsert instead:
-    // myCollection.utils.writeInsert(serverResponse)
-    // return { refetch: false }
-  },
-
-  onUpdate: async ({ transaction }) => {
-    const { original, changes } = transaction.mutations[0]
-    await api.update(original.id, changes)
-    // Auto-refetch happens after this resolves
-  },
-
-  onDelete: async ({ transaction }) => {
-    const { original } = transaction.mutations[0]
-    await api.delete(original.id)
-  },
-})
-```
-
-### Direct Writes (bypass optimistic system)
-
-Use to apply server-computed data (IDs, timestamps) without triggering a full refetch:
-
-```typescript
-myCollection.utils.writeBatch(() => {
-  serverItems.forEach((item) => myCollection.utils.writeInsert(item))
-})
-return { refetch: false }
-```
-
-Other direct write methods: `writeUpdate`, `writeDelete`, `writeUpsert`.
-
----
-
-## 9. SSR Hydration Pattern
-
-### In `+page.server.ts`
-
-```typescript
-import type { PageServerLoad } from './$types'
-import { createServerApi } from '$lib/server/api'
-
-export const load: PageServerLoad = async ({ platform, cookies, locals }) => {
-  if (!locals.user) redirect(303, '/login')
-
-  const api = createServerApi(platform, cookies)
-  const myItems = await api.myService.list()
-
-  return { myItems }
-}
-```
-
-### In `+page.svelte`
-
-```svelte
-<script lang="ts">
-  import { onMount } from 'svelte'
-  import { useLiveQuery, hydrateIfNeeded, myCollection } from '$lib/collections'
-
-  let { data } = $props()
-
-  onMount(() => {
-    hydrateIfNeeded('my-collection', data.myItems?.items ?? [])
-  })
-
-  const query = useLiveQuery(
-    (q) => q.from({ item: myCollection }),
-    undefined,
-    { ssrData: data.myItems?.items ?? [] }
-  )
-</script>
-```
-
-### Registering in `hydration.ts`
-
-Add your collection to the `COLLECTION_KEYS` map and all three helper functions.
-Follow the existing pattern for `'library'` or `'content'`.
-
----
-
-## 10. Version-Based Cache Invalidation (Platform Layout)
-
-The platform layout uses a **version manifest** to detect stale data:
-
-1. Server load computes version keys via `VersionedCache` → `data.versions`
-2. `$effect` in `(platform)/+layout.svelte` diffs SSR versions against localStorage manifest
-3. Stale collections trigger `invalidateCollection(key)` → refetch from server
-4. Tab focus triggers `invalidate('cache:versions')` → re-runs server load
-
-**If your new collection needs cross-device invalidation:**
-
-```typescript
-// In (platform)/+layout.server.ts
-depends('cache:versions')
-const cache = new VersionedCache({ kv: platform.env.CACHE_KV })
-versions[CacheType.COLLECTION_MY_FEATURE(locals.user.id)] =
-  await cache.getVersion(...)
-return { versions }
-
-// In (platform)/+layout.svelte $effect
-if (staleKeys.some(k => k.includes(':my-feature'))) {
-  void invalidateCollection('my-feature')
-}
-```
-
----
-
-## 11. Progress Sync Pattern
-
-Progress sync (30s interval + visibility change + beforeunload beacon) is initialized
-**once** in `(platform)/+layout.svelte`. Do NOT add sync loops to nested pages/layouts.
-
-```typescript
-// apps/web/src/lib/collections/progress-sync.ts
-export function initProgressSync(userId: string): void { ... }
-export function cleanupProgressSync(): void { ... }
-```
-
-Called in `(platform)/+layout.svelte` onMount/onDestroy. All background sync
-for other collections should follow this same pattern.
-
----
-
-## 12. Schema Validation
-
-```typescript
-import { z } from 'zod'
-
-const mySchema = z.object({
-  id: z.string(),
-  title: z.string().min(1).max(200),
-  status: z.enum(['draft', 'published', 'archived']).default('draft'),
-  createdAt: z.date().default(() => new Date()),
-
-  // IMPORTANT: if transforming A→B, input must accept both A and B
-  // (required for update() to work — draft.createdAt is already a Date)
-  publishedAt: z.union([z.string(), z.date()])
-    .nullable()
-    .optional()
-    .transform(val => val instanceof Date ? val : val ? new Date(val) : null),
-})
-
-// Usage
-const myCollection = browser
-  ? createCollection(
-      localStorageCollectionOptions({
-        id: 'codex-my-feature',
-        storageKey: 'codex-my-feature',
-        getKey: (item) => item.id,
-        schema: mySchema,
-      })
-    )
-  : undefined
-```
-
-**Schema rules:**
-- Schema validates **client mutations only** (insert/update) — NOT server/sync data
-- Do NOT pass an explicit type parameter when using schema: no `createCollection<MyType>()`
-- Use `z.infer<typeof mySchema>` for the TypeScript type
-
----
-
-## 13. Error Handling
-
-```typescript
-import {
-  SchemaValidationError,
-  DuplicateKeyError,
-  UpdateKeyNotFoundError,
-  DeleteKeyNotFoundError,
-} from '@tanstack/svelte-db'
-
-try {
-  myCollection?.insert({ id: 'existing', ... })
-} catch (error) {
-  if (error instanceof SchemaValidationError) {
-    // error.issues — array of { path, message }
-    console.error('Validation failed:', error.issues)
-  } else if (error instanceof DuplicateKeyError) {
-    // key already exists — use update() or delete+insert
-  } else if (error instanceof UpdateKeyNotFoundError) {
-    // tried to update non-existent key
-  }
-}
-
-// Monitor collection status
-if (myCollection?.status === 'error') {
-  // Collection is in error state — recreate or reload
-}
-
-// QueryCollection error tracking
-const isError = myCollection?.utils.isError
-const lastError = myCollection?.utils.lastError
-myCollection?.utils.clearError()  // clears and triggers refetch
-```
-
-**Key rules:**
-- Cannot change an item's key — throws `KeyUpdateNotAllowedError`. Delete + re-insert instead.
-- `updateKeyNotFoundError` on update — check the key exists before updating
-- Transaction failure → optimistic state auto-rolls back; conflicting transactions cascade
-
----
-
-## 14. Derived / Filtered Views (liveQueryCollectionOptions)
-
-For read-only views derived from other collections (no sync, no backend):
-
-```typescript
-import { createCollection, liveQueryCollectionOptions, eq } from '@tanstack/svelte-db'
-
-const publishedContent = createCollection(liveQueryCollectionOptions({
-  query: (q) =>
-    q.from({ item: contentCollection })
-     .where(({ item }) => eq(item.status, 'published'))
-     .orderBy(({ item }) => item.publishedAt, 'desc'),
-  getKey: (item) => item.id,
-}))
-```
-
-Or use the convenience function:
-```typescript
-import { createLiveQueryCollection } from '@tanstack/svelte-db'
-
-const publishedContent = createLiveQueryCollection((q) =>
-  q.from({ item: contentCollection })
-   .where(({ item }) => eq(item.status, 'published'))
-)
-```
-
----
-
-## 15. Reusable Query Fragments (Ref<T> pattern)
-
-```typescript
-import type { Ref } from '@tanstack/svelte-db'
-import { eq, gt, and } from '@tanstack/svelte-db'
-import type { MyItem } from '$lib/types'
-
-// Reusable filter
-const isActive = ({ item }: { item: Ref<MyItem> }) => eq(item.active, true)
-const isPremium = ({ item }: { item: Ref<MyItem> }) => eq(item.tier, 'premium')
-
-// Reusable select shape
-const summaryFields = ({ item }: { item: Ref<MyItem> }) => ({
-  id: item.id,
-  title: item.title,
-  tier: item.tier,
-})
-
-// Compose in queries
-const query = useLiveQuery((q) =>
-  q.from({ item: myCollection })
-   .where(isActive)
-   .where(isPremium)
-   .select(summaryFields)
-)
-```
-
-**Important:** Do NOT type parameters as `QueryBuilder` — use callback functions with `Ref<T>` instead.
-
----
-
-## 16. One-Shot Queries (queryOnce)
-
-For server-side or imperative data reads that don't need reactivity:
-
-```typescript
-import { queryOnce } from '@tanstack/svelte-db'
-
-const results = await queryOnce((q) =>
-  q.from({ item: myCollection })
-   .where(({ item }) => eq(item.status, 'pending'))
-)
-// Collection auto-cleans up after this
-```
-
-**Not suitable for ongoing subscriptions** — use `createLiveQueryCollection` for those.
-
----
-
-## 17. Virtual Properties on Query Results
-
-Every row returned by a live query includes:
-
-| Property | Type | Description |
-|----------|------|-------------|
-| `$synced` | `boolean` | `true` = confirmed by sync; `false` = still optimistic |
-| `$origin` | `string` | `"local"` if last confirmed change came locally |
-| `$key` | `string\|number` | Row identifier |
-| `$collectionId` | `string` | Source collection ID |
-
-```svelte
-{#each query.data as item (item.id)}
-  <div class:optimistic={!item.$synced}>
-    {item.title}
-    {#if !item.$synced}<span>Saving...</span>{/if}
-  </div>
-{/each}
-```
-
----
-
-## 18. Common Gotchas
-
-| Gotcha | What Happens | Fix |
-|--------|-------------|-----|
-| `queryFn` returns `[]` | All items deleted from QueryCollection | Always return correct array |
-| Transform `A→B` schema without union | `update()` breaks (draft is type B, schema expects A) | Use `z.union([A, B])` |
-| Calling `useLiveQuery` directly in page | Crashes on server | Use `$lib/collections` wrapper |
-| Calling `collection.insert()` on server | Runtime error (collection is undefined) | Always browser-guard |
-| `$` prefix on query result | `$query.data` = undefined | Remove `$` — getters not stores |
-| Changing item key | `KeyUpdateNotAllowedError` | `delete()` + `insert()` instead |
-| `distinct()` without `select()` | Error | Always pair with `.select()` |
-| Join with non-eq condition | Not supported | Only `eq()` in join conditions |
-| localStorage collection + manual transaction | Changes not persisted | Call `utils.acceptMutations(tx)` |
-| `initProgressSync` in nested layout | Multiple sync loops | Only call in `(platform)/+layout.svelte` |
-| Calling `hydrateIfNeeded` without registering in `hydration.ts` | Collection not tracked | Add to `COLLECTION_KEYS` and all helpers |
-
----
-
-## 19. Checklist for Adding a New Collection
+## 3. Adding a localStorage collection
+
+Copy the shape of `saved.ts` (the newest, smallest complete one):
+
+1. `export const xCollection = browser ? createCollection<T, string>(localStorageCollectionOptions({ storageKey, getKey })) : undefined`
+2. `registerUserScopedReset(() => purgeLocalCollection(xCollection))` and add the key to
+   `USER_SCOPED_LOCAL_KEYS`.
+3. A `loadXFromServer()` that fetches the WHOLE set (page to exhaustion: see
+   `fetchEntireLibrary`, library.ts:108, and why: a one-page fetch makes the reconcile
+   delete everything past page 1), upserts with the draft form above, and deletes keys the
+   server no longer lists. Resolve `true`/`false`, log and never throw (library.ts:144).
+4. Export from `collections/index.ts` ONLY what pages import (the barrel does not export
+   `savedCollection`, `dismissalCollection` or the mark* helpers; they are imported by path).
+5. If it must refresh when another device changes it: it needs a server version key and a
+   branch in `resolveStaleCacheTargets` (see §6). Otherwise it refreshes only when its own
+   page calls its loader.
+6. A schema change to persisted rows needs a version stamp and a migration BEFORE the
+   collection is created (library.ts:59, `lib/library/schema-version.ts`).
+
+`hydration.ts` today knows only `'library'`, `'subscription'` and `{ kind: 'content', orgId }`
+(hydration.ts:41-56). Saved is reloaded inside `invalidateCollection('library')`
+(hydration.ts:150), not as its own target. Adding a target means editing `COLLECTION_KEYS`,
+`CollectionTarget`, and all of `hydrateCollection`, `isCollectionHydrated`,
+`invalidateCollection`.
+
+## 4. The content (QueryClient) collection
+
+`getContentCollection(orgId)` (content.ts:49) is a per-org FACTORY with a `Map` of instances
+(collection identity must be stable for live-query subscriptions). Key `['content', orgId]`;
+the org id in the key is what stops one org's catalogue appearing in another's. It
+fetches `listContent({ organizationId, status: 'published' })` (content.ts:31). The
+catalogue is whatever that call returns, NOT a fixed page.
+
+Library behaviour for `queryCollectionOptions` (query-db-collection 1.0.22 `query.js:497-513`):
+after `onInsert/onUpdate/onDelete` resolves a refetch runs unless the handler returns
+`{ refetch: false }`. `utils` offers `refetch`, `writeInsert/Update/Delete/Upsert`,
+`writeBatch`, `isError`, `lastError`, `clearError`. A `queryFn` result is the FULL truth:
+rows not in it are deleted. There are no write handlers on the content collection today
+(it is read-only to the client).
+
+## 5. Hydration: what the code actually does
+
+There is no single "SSR then onMount hydrate" rule. Per collection:
+
+| Data | How it reaches the browser |
+|---|---|
+| Library | NOT hydrated from SSR. `ssrData` is `[]` on the library page; `loadLibraryFromServer()` runs on mount ((platform)/library/+page.svelte:68, _org/[slug]/(space)/library/+page.svelte:114) and the SSR sidebar History calls it when the browser has none. |
+| Content collection (`['content', orgId]`) | Only `/explore` uses it: `hydrateCollection` ALWAYS overwrites, on mount and when its result signature changes (explore/+page.svelte:82-103). Nothing calls `hydrateIfNeeded` any more; it stays exported for localStorage-backed data. |
+| Org catalogue + standing (Watch, Listen, Read, Browse) | NOT a TanStack collection: the org copy, below. |
+| Subscription | Not hydrated. `loadSubscriptionFromServer(orgId, slug)` from the org layout, only when the browser has no row for this org (_org/[slug]/+layout.svelte:632), plus on a stale `subscription` version (:513). |
+| Progress | Local first; `mergeServerProgress(contentId)` when a player opens; completions via `loadCourseCompletionsFromServer(records)` on the journey pages. |
+| Following | Not a collection: `followingStore` (lib/client/following.svelte.ts). |
+
+`hydrateIfNeeded` is for data where the localStorage copy is the source of truth; for server
+truth use `hydrateCollection` (comment at hydration.ts:115-120).
+
+### The org copy (`lib/org-copy/`, part 10.9)
+
+A plain Svelte 5 `$state` module, not a TanStack collection (`org-copy.svelte.ts:62-63`).
+It keeps two sets per org id in localStorage: the catalogue (`codex-org-catalogue`, public,
+survives a sign-out) and the standing (`codex-org-standing`, this person's; it is in
+`USER_SCOPED_LOCAL_KEYS`, user-scoped-state.ts:180, and `registerUserScopedReset` empties it,
+org-copy.svelte.ts:69-71). Set shapes: `lib/org-copy/sets.ts` (`OrgCatalogue`, `OrgSets`).
+- `orgCopy.take(sets)` (:134) stores sets the server read, never over a NEWER copy (each
+  carries the server time `at`), and a failed read never replaces a good one.
+- `orgCopy.sets(orgId)` (:117) is reactive; `has`, `failed`, and `refresh(org, parts)` (:145,
+  one read at a time per org and set; resolves `true` only if every set was readable).
+- Filled on arrival by the org layout (`+layout.svelte:128-140` takes `data.sets`, which
+  `+layout.server.ts` reads for someone inside via `lib/server/org-sets.ts` `readOrgSets`),
+  and refreshed by a version check. NO TIMERS in it.
+- Read today by Watch, Listen and Read (`(space)/[kind=kind]/+page.svelte:36`, drawn through
+  `kindViewOf`) and Browse (`(space)/browse/+page.ts:24`). Those two places have NO server
+  load, so a move to them asks the server nothing (`e2e/org/moves.spec.ts` holds that);
+  only an empty copy asks, once (`[kind=kind]/+page.ts`). Other places still read the
+  server. Lane P (part 10.10) is moving more places onto the copy and is unmerged.
+
+## 6. Staleness and the version manifest (org layout)
+
+Server: `+layout.server.ts` `depends('cache:org-versions')` (:64) and
+`readOrgVersions` in `lib/server/org-sets.ts:134`, which reads, via
+`VersionedCache.getVersion`, every key `orgVersionKeys` lists (:101): pieces, topics,
+portals, people, plans, config, and for a signed-in person library and subscription. The
+layout streams it as a bare promise (:121-132).
+
+Client, `_org/[slug]/+layout.svelte`: `applyVersions(versions, fresh)` (:495) runs
+`getStaleKeys` against localStorage `codex-versions`, maps keys to targets by EXACT key
+(`resolveStaleCacheTargets`, version-manifest.ts:106; targets `content`, `library`,
+`subscription`, `topics`, `portals`, `people`, `plans`, `config`), then: a moved
+`content`/`topics` refreshes the org copy's catalogue, a moved `library`/`subscription`
+refreshes its standing (`orgCopy.refresh`, :525) and the matching collection
+(`invalidateCollection`, `loadSubscriptionFromServer`, :510-514); a moved `plans`,
+`config` or `portals` re-runs the frame (`invalidate('cache:org-versions')`, :504,
+only when `fresh` is false). `updateStoredVersions` runs only once the refresh succeeded.
+A missing stored key or a null server version is NOT stale.
+
+When a check runs: the frame's own load on arrival (`$effect` on `data.versions`, `fresh`
+true); a return to the tab, at most once a minute (`TAB_RETURN_CHECK_GAP_MS`, :546); and
+the next move once five minutes have passed since the last check (`MOVE_CHECK_GAP_MS`,
+:548, in `afterNavigate`, :566-569). NO timer or poll. Each check is its own small read,
+`readOrgVersionsNow` (`lib/remote/org-sets.remote.ts:34`), not a re-run of the frame. The
+(platform) layout is unchanged: library key only, `invalidate('cache:versions')` on tab
+return (`(platform)/+layout.svelte:36-57`).
+
+Adding a version key = new `CacheType` builder, a server bump on mutation, an entry in
+`orgVersionKeys` (reads it) and in `resolveStaleCacheTargets` (otherwise it warns in dev
+and is silently dropped in prod), and a branch in `applyVersions`.
+
+## 7. Progress sync
+
+`initProgressSync(userId)` (progress-sync.ts:143) is idempotent per user and is called from
+BOTH the (platform) layout (`+layout.svelte:68`) and the org layout (`+layout.svelte:642`),
+both through a dynamic import, which never nest. It flushes unsynced rows every **120 s** (`SYNC_INTERVAL_MS`, progress-sync.ts:24; local
+writes are more frequent), on `visibilitychange`, and on `pagehide` with
+`navigator.sendBeacon('/api/progress-beacon')` (`pagehide`, not `beforeunload`, so bfcache
+stays on). Do not add another sync loop. (The version check has no timer; this flush is the loop.)
+Conflict rule in `mergeServerProgress`: unsynced local wins; a synced row takes the
+server's if its position is further.
+
+## 8. Optimistic writes the app already does
+
+`library.ts` mark* helpers (`markDismissed`, `markFinished`, `markHistoryCleared`,
+`markPracticeDone`) mutate the draft immediately and return an **undo** that restores the
+old value only if nothing wrote the row since (library.ts:`undoFor`). The caller rolls back
+on a refused server write. Prefer this "write, call, undo on refusal" shape; it needs no
+`createOptimisticAction`. Array form `update([keys], (drafts) => …)` writes many rows once.
+
+## 9. Query builder and library reference
+
+Operators and builder methods are the library's; read Context7 `/tanstack/db` for the
+current set. Exports verified present in `@tanstack/db` 0.5.25: `eq gt gte lt lte like ilike
+inArray isNull isUndefined and or not upper lower length concat add coalesce count sum avg
+min max`. The app's barrel re-exports only `eq gt gte lt lte not or`
+(collections/index.ts:15-23); import others from `@tanstack/db`. Real queries to copy:
+`libraryCollection` ordered by `item.progress?.updatedAt` ((platform)/library/+page.svelte:41).
+Not verified in this rewrite: join/`findOne`/`distinct` restrictions, `$synced`/`$origin`
+virtual props. Check the library docs before relying on them.
+
+## 10. Gotchas
+
+| Gotcha | Fix |
+|---|---|
+| `update(key, () => item)` (WRONG) | silent no-op; mutate the draft or call `upsert()` (§2) |
+| Fetching one page of a "whole" set | the reconcile deletes the rest; fetch to exhaustion |
+| `useLiveQuery` from `@tanstack/svelte-db` in a page | use `$lib/collections` |
+| Collection not purged on identity change | `registerUserScopedReset` + `USER_SCOPED_LOCAL_KEYS` |
+| `queryFn` returning `[]` on a failed read | deletes every row; throw instead |
+| A new version key with no `resolveStaleCacheTargets` entry | dropped silently in prod |
+| `$state` proxies compared by reference | compare a signature (explore/+page.svelte:98) |
+| Unit tests on a collection | files `collections/*.test.ts`; the repo's own pattern is the reference |
+
+## 11. Checklist for a new collection
 
 ```
-[ ] Define TypeScript type / Zod schema
-[ ] Create collection file in apps/web/src/lib/collections/
-[ ] Browser-guard the collection (browser ? createCollection(...) : undefined)
-[ ] Add server reconciliation function (loadXFromServer)
-[ ] Export from apps/web/src/lib/collections/index.ts
-[ ] Register in hydration.ts (COLLECTION_KEYS + 3 helper functions)
-[ ] If cross-device invalidation needed: add version key to platform layout
-[ ] In page.svelte: call hydrateIfNeeded in onMount
-[ ] Use useLiveQuery from $lib/collections (SSR-safe wrapper)
-[ ] Pass ssrData to useLiveQuery options
-[ ] Test SSR: page renders without JS (check ssrData used)
-[ ] Test client: collection hydrates and live queries update reactively
+[ ] browser-guarded createCollection, getKey, storageKey
+[ ] registerUserScopedReset + USER_SCOPED_LOCAL_KEYS
+[ ] loadXFromServer: whole set, draft-mutating upsert, delete the missing, true/false
+[ ] import path decided (barrel only if pages need it)
+[ ] hydration.ts target ONLY if invalidateCollection must reach it
+[ ] version key + resolveStaleCacheTargets entry ONLY if cross-device freshness matters
+[ ] persisted-shape change? schema version stamp first
+[ ] SSR: page renders without JS (ssrData or server data drawn)
+[ ] a whole-row write goes through upsert(), never update(key, () => item)
+[ ] data an org place draws for someone inside: is it in the org copy (§5)? Check part 10.10's state first
 ```
