@@ -190,7 +190,7 @@ export const spelled = (n: number): string => SPELLED[n] ?? String(n);
 export const cap = (s: string): string =>
   s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 /** "a, b and c" (H `S.list`). */
-export function list(parts: readonly string[]): string {
+function list(parts: readonly string[]): string {
   if (parts.length <= 1) return parts.join('');
   return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
 }
@@ -231,7 +231,7 @@ export function lenStep(
 // ── What a visitor sees of the catalogue ─────────────────────────────────
 
 /** H `visitorState`: the same for everyone not inside. */
-export const visitorState = (p: Pick<FrontPiece, 'access'>) =>
+const visitorState = (p: Pick<FrontPiece, 'access'>) =>
   p.access === 'free' || p.access === 'followers'
     ? 'join'
     : p.access === 'members'

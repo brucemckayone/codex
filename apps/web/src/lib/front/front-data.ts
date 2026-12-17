@@ -64,7 +64,7 @@ export interface CatalogueRow {
 }
 
 /** What a visitor can do with it (H `p.access`). */
-export function accessOf(row: CatalogueRow): PieceAccess {
+function accessOf(row: CatalogueRow): PieceAccess {
   if (row.courseOnly || row.isTeamOnly) return 'closed';
   const kind = deriveContentAccessKind({
     isFree: row.isFree ?? true,
