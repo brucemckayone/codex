@@ -30,7 +30,7 @@
   import { StructuredData } from '$lib/components/seo';
   import { IntroVideoModal } from '$lib/components/ui/IntroVideoModal';
   import { toast } from '$lib/components/ui/Toast';
-  import { imageOf } from '$lib/front/front-data';
+  import { type FrontPortalRow, imageOf } from '$lib/front/front-data';
   import { frontHead } from '$lib/front/front-head';
   import type { FrontPerson, FrontPiece, FrontPortal, FrontTopic } from '$lib/front/front-model';
   import { offerCounts } from '$lib/front/front-model';
@@ -41,7 +41,6 @@
   import { followOrganization, requestOrgFilm } from '$lib/remote/org.remote';
   import { couldNotReach } from '$lib/utils/could-not-reach';
   import { buildContentUrl, buildJourneyUrl } from '$lib/utils/subdomain';
-  import type { JourneyCardView } from '$lib/page-builder';
   import FrontBar from './FrontBar.svelte';
   import FrontClose from './FrontClose.svelte';
   import FrontFoot from './FrontFoot.svelte';
@@ -74,7 +73,7 @@
   const pieceHref = (p: FrontPiece) => buildContentUrl(page.url, { slug: p.slug, id: p.id });
   const portalHref = (p: FrontPortal) =>
     buildJourneyUrl(page.url, { slug: p.slug, id: p.id }, { surface: 'sales' });
-  const rowHref = (row: JourneyCardView) =>
+  const rowHref = (row: FrontPortalRow) =>
     buildJourneyUrl(page.url, { slug: row.slug, id: row.pageId }, { surface: 'sales' });
   const topicHref = (t: FrontTopic) => `/explore?category=${encodeURIComponent(t.slug)}`;
   const personHref = (p: FrontPerson) => (p.username ? `/@${p.username}` : '/creators');
@@ -98,7 +97,7 @@
       poster: front.poster,
       portals: front.input.portals,
       plans: front.input.plans,
-      memberPortals: offerCounts(front.input.pieces, front.input.portals, front.input.plans)
+      memberPortals: offerCounts(front.input.catalogue, front.input.portals, front.input.plans)
         .memberPortals,
       portalHref,
     })

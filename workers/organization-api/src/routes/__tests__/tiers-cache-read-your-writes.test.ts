@@ -65,6 +65,8 @@ vi.mock('@codex/subscription', async (importOriginal) => {
 const planAccessSpies = {
   // Called by the delete, and by a create that copies another tier's items.
   afterTierAccessChange: vi.fn(async () => undefined),
+  // The tier checklist's save.
+  setTierItems: vi.fn(),
 };
 
 vi.mock('@codex/access', async (importOriginal) => {
@@ -73,6 +75,13 @@ vi.mock('@codex/access', async (importOriginal) => {
     ...actual,
     PlanAccessService: vi.fn(() => planAccessSpies),
   };
+});
+
+// ─── Seam 1b: the Front's purge, recorded in order with the KV writes ───────
+const purgeOrgFront = vi.hoisted(() => vi.fn());
+vi.mock('@codex/worker-utils', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@codex/worker-utils')>();
+  return { ...actual, purgeOrgFront };
 });
 
 // ─── Seam 2: the DB clients ─────────────────────────────────────────────────
@@ -370,5 +379,64 @@ describe('a failed refresh', () => {
     expect(slotValue(slotKey)).toEqual([BRONZE, SILVER]);
 
     await waitOnExecutionContext(ec);
+  });
+});
+
+// The tier checklist turns a paid film members-only, or closes one it left in
+// no tier (plan-access-service setTierItems): the org's content and portals as
+// every cached list and the kept Front show them. So the save bumps the org's
+// content and portal caches, and purges the Front once they are fresh, as the
+// tier list's own writes do (Codex-4mxee.13). On settle: a save can commit and
+// still reject, as the curriculum's can.
+describe('the tier checklist save (POST /:tierId/items)', () => {
+  const ITEMS_PATH = `${TIERS_PATH}/${BRONZE.id}/items`;
+  const DELTA = {
+    add: {
+      contentIds: ['7e0000aa-0000-4000-8000-0000000000aa'],
+      courseIds: [],
+    },
+    remove: { contentIds: [], courseIds: [] },
+  };
+  const CONTENT_KEY = buildVersionKey(CacheType.COLLECTION_ORG_CONTENT(ORG_ID));
+  const PORTALS_KEY = buildVersionKey(
+    CacheType.COLLECTION_ORG_JOURNEYS(ORG_ID)
+  );
+
+  it('bumps the org content and portals, then purges the Front', async () => {
+    planAccessSpies.setTierItems.mockResolvedValueOnce({ added: 1 });
+    purgeOrgFront.mockImplementation(() => {
+      kv.puts.push('PURGE');
+    });
+    const { res, ec } = await dispatch(ITEMS_PATH, {
+      method: 'POST',
+      ...jsonBody(DELTA),
+    });
+    expect(res.status).toBe(200);
+    await waitOnExecutionContext(ec);
+    const content = kv.puts.indexOf(CONTENT_KEY);
+    const portals = kv.puts.indexOf(PORTALS_KEY);
+    const purge = kv.puts.indexOf('PURGE');
+    expect(content).toBeGreaterThanOrEqual(0);
+    expect(portals).toBeGreaterThanOrEqual(0);
+    expect(purge).toBeGreaterThan(Math.max(content, portals));
+    expect(purgeOrgFront).toHaveBeenCalledTimes(1);
+    expect(purgeOrgFront.mock.calls[0]?.[1]).toBe(ORG_ID);
+  });
+
+  it('a save that rejects still bumps them and purges: it may have committed', async () => {
+    planAccessSpies.setTierItems.mockRejectedValueOnce(new Error('lost reply'));
+    purgeOrgFront.mockImplementation(() => {
+      kv.puts.push('PURGE');
+    });
+    const { res, ec } = await dispatch(ITEMS_PATH, {
+      method: 'POST',
+      ...jsonBody(DELTA),
+    });
+    expect(res.status).toBe(500);
+    await waitOnExecutionContext(ec);
+    expect(kv.puts).toContain(CONTENT_KEY);
+    expect(kv.puts.indexOf('PURGE')).toBeGreaterThan(
+      kv.puts.indexOf(CONTENT_KEY)
+    );
   });
 });

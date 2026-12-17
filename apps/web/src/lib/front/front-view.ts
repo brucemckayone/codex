@@ -18,6 +18,7 @@ import {
   askWords,
   blockOrder,
   cap,
+  type FrontCatalogue,
   type FrontCounts,
   type FrontImage,
   type FrontPerson,
@@ -59,7 +60,10 @@ export interface FrontInput {
   /** The org's line under its name (its description). */
   line: string;
   settings: FrontSettings;
+  /** The pieces it draws, newest first (`drawnPieces`): not the catalogue. */
   pieces: readonly FrontPiece[];
+  /** What the offer reads of every piece read (`catalogueOf`). */
+  catalogue: FrontCatalogue;
   portals: readonly FrontPortal[];
   counts: FrontCounts;
   plans: FrontPlans | null;
@@ -182,7 +186,7 @@ export function frontView(i: FrontInput): FrontView {
     topics: i.leadTopics,
     people: i.leadPeople,
   });
-  const v = offerCounts(i.pieces, i.portals, i.plans);
+  const v = offerCounts(i.catalogue, i.portals, i.plans);
   const md = mediaData(i, lead);
   const plan = topPlan(s, md);
   const person = lead === 'person' ? (i.leadPeople?.[0] ?? null) : null;

@@ -72,9 +72,23 @@ export interface IdentityServiceConfig extends ServiceConfig {
    * purge touches no DB pool). Absent (unit tests), the work is awaited.
    */
   waitUntil?: (promise: Promise<unknown>) => void;
+  /**
+   * Asks for an org's kept Front to be purged (Codex-4mxee.13): the Front of
+   * every org whose creators list shows this person draws their name,
+   * avatar and words. The registry wires `requestFrontPurge`, which asks
+   * organization-api in `waitUntil` and never throws. Absent (unit tests),
+   * nothing is asked.
+   */
+  purgeFront?: (orgId: string) => void;
 }
 
 type Tx = Parameters<Parameters<DatabaseClient['transaction']>[0]>[0];
+
+/** An org whose public creators list shows a user (`listingOrgs`). */
+interface ListingOrg {
+  id: string;
+  slug: string;
+}
 
 /**
  * How long a person must be away from an org's site for their next visit to
@@ -136,6 +150,7 @@ export class IdentityService extends BaseService {
   private orphanedFileService?: OrphanedFileService;
   private cdnPurger?: Pick<CdnCachePurger, 'purgePrefixes'>;
   private waitUntil?: (promise: Promise<unknown>) => void;
+  private purgeFront?: (orgId: string) => void;
 
   constructor(config: IdentityServiceConfig) {
     super(config);
@@ -145,6 +160,7 @@ export class IdentityService extends BaseService {
     this.orphanedFileService = config.orphanedFileService;
     this.cdnPurger = config.cdnPurger;
     this.waitUntil = config.waitUntil;
+    this.purgeFront = config.purgeFront;
   }
 
   /**
@@ -220,6 +236,10 @@ export class IdentityService extends BaseService {
    * Both workers bind the same CACHE_KV, so the id bumped here is the version
    * organization-api reads.
    *
+   * Then each of those orgs' Front is purged, once per org, after the lists
+   * are fresh, so the page drawn after the purge reads the new card
+   * (Codex-4mxee.13).
+   *
    * Best-effort, like `VersionedCache.invalidate` itself: it runs after the
    * write has committed, so a failed org lookup is logged and the lists
    * expire with their TTL, rather than reporting a change that happened as
@@ -230,11 +250,11 @@ export class IdentityService extends BaseService {
     operation: string
   ): Promise<void> {
     const cache = this.cache;
-    if (!cache) return;
+    if (!cache && !this.purgeFront) return;
 
-    const listingOrgs = async (): Promise<string[]> => {
+    const listingOrgs = async (): Promise<ListingOrg[]> => {
       try {
-        return await this.listingOrgSlugs(this.db, userId);
+        return await this.listingOrgs(this.db, userId);
       } catch (error) {
         this.obs.warn(
           'Org creators lists not invalidated: org lookup failed; they expire with their TTL',
@@ -244,15 +264,24 @@ export class IdentityService extends BaseService {
       }
     };
 
-    const [, slugs] = await Promise.all([
-      cache.invalidate(userId),
+    const [, orgs] = await Promise.all([
+      cache?.invalidate(userId),
       listingOrgs(),
     ]);
-    await Promise.all(
-      slugs.map((slug) =>
-        cache.invalidate(CacheType.COLLECTION_ORG_CREATORS(slug))
-      )
-    );
+    if (cache) {
+      await Promise.all(
+        orgs.map(({ slug }) =>
+          cache.invalidate(CacheType.COLLECTION_ORG_CREATORS(slug))
+        )
+      );
+    }
+    this.purgeFronts(orgs);
+  }
+
+  /** Ask once for each org's Front to be purged (`purgeFront`). */
+  private purgeFronts(orgs: readonly ListingOrg[]): void {
+    if (!this.purgeFront) return;
+    for (const id of new Set(orgs.map((org) => org.id))) this.purgeFront(id);
   }
 
   /**
@@ -315,18 +344,18 @@ export class IdentityService extends BaseService {
   }
 
   /**
-   * The slugs of the orgs whose public creators list shows this user: the
-   * ones `listedCreatorConditions` puts them on, the same conditions the list
+   * The orgs whose public creators list shows this user: the ones
+   * `listedCreatorConditions` puts them on, the same conditions the list
    * itself is read with. Account deletion passes the membership half alone,
    * once its scrub has marked the account deleted.
    */
-  private async listingOrgSlugs(
+  private async listingOrgs(
     db: Tx | DatabaseClient,
     userId: string,
     conditions: SQL[] = listedCreatorConditions()
-  ): Promise<string[]> {
-    const orgs = await db
-      .select({ slug: organizations.slug })
+  ): Promise<ListingOrg[]> {
+    return await db
+      .select({ id: organizations.id, slug: organizations.slug })
       .from(organizationMemberships)
       .innerJoin(
         organizations,
@@ -339,7 +368,6 @@ export class IdentityService extends BaseService {
           whereNotDeleted(organizations)
         )
       );
-    return orgs.map(({ slug }) => slug);
   }
 
   /**
@@ -646,10 +674,10 @@ export class IdentityService extends BaseService {
 
       this.obs.debug('updateProfile', { userId });
 
-      // Invalidate cache after successful update
+      // Invalidate cache after successful update, and purge the Fronts that
+      // draw the card (both handled, or skipped, inside).
+      await this.invalidateUserSurfaces(userId, 'updateProfile');
       if (this.cache) {
-        await this.invalidateUserSurfaces(userId, 'updateProfile');
-
         // The public profile is keyed by user id, so the invalidate above
         // already covers it. The username -> id slot is NOT, and it is the one
         // thing a profile update can change. Bump BOTH the old and the new
@@ -741,10 +769,10 @@ export class IdentityService extends BaseService {
         username: input.username,
       });
 
+      // The username, bio and links are on the creators list of every org
+      // that lists this user (Codex-kk9nv.7), and on its Front.
+      await this.invalidateUserSurfaces(userId, 'upgradeToCreator');
       if (this.cache) {
-        // The username, bio and links are on the creators list of every org
-        // that lists this user (Codex-kk9nv.7).
-        await this.invalidateUserSurfaces(userId, 'upgradeToCreator');
         // This is where a username first comes into existence, so bump its
         // slot too. `writeCacheSlot` never stores a null, so an earlier probe
         // of this name could not have cached a miss — but stating it here
@@ -832,7 +860,7 @@ export class IdentityService extends BaseService {
         withdrawnProposals,
         withdrawnOffers,
         droppedAvatarUrl,
-        listingSlugs,
+        listing,
       } = await this.db.transaction(async (tx) => {
         const now = new Date();
         // LOCK ORDER (Codex-kk9nv.8). A member's rows are locked as: a
@@ -939,9 +967,10 @@ export class IdentityService extends BaseService {
         // the deletion: Postgres refuses every later statement in a
         // transaction that hit an error, and committing without the list
         // would leave those caches showing the person for their 4h TTL.
-        const listing = this.cache
-          ? await this.listingOrgSlugs(tx, userId, listedMembershipConditions())
-          : [];
+        const listing =
+          this.cache || this.purgeFront
+            ? await this.listingOrgs(tx, userId, listedMembershipConditions())
+            : [];
 
         // Each write below reads afresh, so it also covers a proposal or an
         // offer whose creator held a membership row this transaction waited
@@ -991,7 +1020,7 @@ export class IdentityService extends BaseService {
           withdrawnProposals: withdrawn,
           withdrawnOffers: offers,
           droppedAvatarUrl: before?.avatarUrl ?? null,
-          listingSlugs: listing,
+          listing,
         };
       });
 
@@ -1011,9 +1040,11 @@ export class IdentityService extends BaseService {
         const cache = this.cache;
         await Promise.all([
           cache.invalidate(userId),
-          ...listingSlugs.map((slug) => invalidateOrgPublicCaches(cache, slug)),
+          ...listing.map(({ slug }) => invalidateOrgPublicCaches(cache, slug)),
         ]);
       }
+      // Each of those Fronts drew the person, after the caches above.
+      this.purgeFronts(listing);
 
       // The scrub nulls `avatarUrl`, but the files stayed public at a URL that
       // carries this user's id (Codex-kk9nv.14). After the commit and the

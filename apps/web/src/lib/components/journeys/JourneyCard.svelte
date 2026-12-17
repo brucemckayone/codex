@@ -19,12 +19,13 @@
   status line and gives the cover its determinate progress bar.
 -->
 <script lang="ts">
-  import type { EnrolledJourneyCard, JourneyCardView } from '$lib/page-builder';
+  import type { EnrolledJourneyCard } from '$lib/page-builder';
   import JourneyEntryCard from './JourneyEntryCard.svelte';
-  import { type PortalCardWords, journeyViewEntry } from './journey-entry-card';
+  import { type JourneyCardRow, type PortalCardWords, journeyViewEntry } from './journey-entry-card';
 
   interface Props {
-    journey: JourneyCardView;
+    /** A `JourneyCardView`, or only the part of it the card reads. */
+    journey: JourneyCardRow;
     /** Destination URL — the caller builds it (cross-org-aware). */
     href: string;
     /**

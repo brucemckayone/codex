@@ -32,7 +32,11 @@ import {
   withCreatorScope,
   withoutTranscodingDetail,
 } from '@codex/database';
-import { mediaItems } from '@codex/database/schema';
+import {
+  brandingSettings,
+  mediaItems,
+  organizations,
+} from '@codex/database/schema';
 import {
   BaseService,
   BusinessLogicError,
@@ -511,6 +515,39 @@ export class MediaItemService extends BaseService {
     return withoutTranscodingDetail(
       await this.applyUpdate(id, updateMediaItemSchema.parse(input), creatorId)
     );
+  }
+
+  /**
+   * The live orgs whose intro film this item is (Codex-376dl), by id and
+   * slug: its title is on their public info and their Front, so an edit to it
+   * refreshes both (Codex-4mxee.13). Scoped to the creator's own live media,
+   * as the edit is.
+   *
+   * @param id - Media item ID
+   * @param creatorId - Creator ID (for authorization)
+   */
+  async introFilmOrgs(
+    id: string,
+    creatorId: string
+  ): Promise<{ id: string; slug: string }[]> {
+    return await this.db
+      .select({ id: organizations.id, slug: organizations.slug })
+      .from(brandingSettings)
+      .innerJoin(
+        organizations,
+        eq(organizations.id, brandingSettings.organizationId)
+      )
+      .innerJoin(
+        mediaItems,
+        eq(mediaItems.id, brandingSettings.introVideoMediaItemId)
+      )
+      .where(
+        and(
+          eq(mediaItems.id, id),
+          scopedNotDeleted(mediaItems, creatorId),
+          isNull(organizations.deletedAt)
+        )
+      );
   }
 
   /** One scoped write of the given columns; the row it wrote. */

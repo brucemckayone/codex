@@ -182,8 +182,8 @@
       "unit": "kB of the Front's page data (its __data.json node, streamed parts included), uncompressed, on the show org",
       "better": "lower",
       "blocks": true,
-      "today": "5.6 kB on Of Blood & Bones (29 pieces, 4 portals, 6 subjects, 1 person), signed out, on the local dev stack, 2026-12-17.",
-      "reason": "The Front sends only what it draws from each row (lib/server/front.ts), so its data grows with the 50 newest pieces it reads and no further. A byte count does not flicker, so it can block.",
+      "today": "7.4 kB on Of Blood & Bones (29 pieces, 4 portals, 6 subjects, 1 person), signed out, on the local dev stack, 2026-12-17; 25.6 kB before the Front sent only what it draws. The first figure, 5.6 kB, was the org layout's node: the gate asked for that node alone.",
+      "reason": "The Front sends only what it draws (lib/server/front.ts): at most six pieces, mapped, with the counts and the offer summed on the server over the 50 it reads; each portal row as its card reads it. So the data no longer grows with the catalogue, but it does with the portals (up to 12), the subjects and the people (up to 12) and their words. A byte count does not flicker, so it can block.",
       "scope": "the Front's page data on a first visit, for a visitor",
       "readers": ["apps/web/e2e/org/member.spec.ts"]
     }

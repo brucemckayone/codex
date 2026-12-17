@@ -1832,6 +1832,7 @@ export class CourseJourneyService extends BaseService {
           courseSlug: r.courseSlug,
           priceCents: r.priceCents,
           stageCount: count?.stageCount ?? 0,
+          stageNames: count?.stageNames ?? [],
           practiceCount: count?.practiceCount ?? 0,
           featured: r.featured,
           coverImageUrl: resolveCourseCoverUrl(
@@ -4713,13 +4714,23 @@ export class CourseJourneyService extends BaseService {
    * denominator) — distinct from {@link loadCourseRollups}, whose `practiceCount`
    * counts ALL stage→practice associations for the studio view regardless of the
    * content's publish state. Courses with no matching stage simply don't appear.
+   *
+   * `stageNames` (Codex-4mxee.12): the same stages by name, in their order, in
+   * the same statement — a subquery per course, as the stage x practice join
+   * would repeat each name once per practice. A stage has no publish state of
+   * its own: live until soft-deleted, as `stageCount` counts it.
    */
   private async loadPublishedCurriculumCounts(
     courseIds: string[]
-  ): Promise<Map<string, { stageCount: number; practiceCount: number }>> {
+  ): Promise<
+    Map<
+      string,
+      { stageCount: number; practiceCount: number; stageNames: string[] }
+    >
+  > {
     const map = new Map<
       string,
-      { stageCount: number; practiceCount: number }
+      { stageCount: number; practiceCount: number; stageNames: string[] }
     >();
     if (courseIds.length === 0) return map;
 
@@ -4730,6 +4741,11 @@ export class CourseJourneyService extends BaseService {
         // count(content.id) counts only the rows where the published-content
         // join matched — i.e. member-visible practices.
         practiceCount: sql<number>`count(${content.id})`,
+        // The inner stages are `s`, so the outer reference is the grouped
+        // course: its live stages, in the gate order (id breaks a tie).
+        stageNames: sql<
+          string[]
+        >`(SELECT coalesce(array_agg(s.name ORDER BY s.sort_order, s.id), ARRAY[]::varchar[]) FROM course_stages s WHERE s.course_id = ${courseStages.courseId} AND s.deleted_at IS NULL)`,
       })
       .from(courseStages)
       .leftJoin(stagePractices, eq(stagePractices.stageId, courseStages.id))
@@ -4753,6 +4769,7 @@ export class CourseJourneyService extends BaseService {
       map.set(r.courseId, {
         stageCount: Number(r.stageCount),
         practiceCount: Number(r.practiceCount),
+        stageNames: Array.isArray(r.stageNames) ? r.stageNames : [],
       });
     }
     return map;

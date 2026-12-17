@@ -4,32 +4,33 @@
  * same on the server and in the browser, so the first HTML and the hydrated
  * page agree.
  *
- * The load sends the shared lists as the API gave them (the cards and the
- * portal cards draw from those rows); everything the Front itself decides
- * reads the mapped shapes (`front-data`).
+ * The load sends only what the page draws (front.pageDataKb): the pieces it
+ * draws, already mapped (`drawnPieces`), with the counts and the offer's two
+ * numbers summed over every piece read; the portals as their rows, which the
+ * portal cards draw from. Everything the Front decides reads the mapped
+ * shapes (`front-data`).
  */
 import type { IntroFilm } from '@codex/shared-types';
 import { readFront } from '@codex/validation';
 import { parseStoredOverrides } from '$lib/front/stored-overrides';
-import type { JourneyCardView } from '$lib/page-builder';
 import type { OrganizationData } from '$lib/types';
 import {
-  type CatalogueRow,
-  countsOf,
+  type FrontPortalRow,
   imageOf,
   type PersonRow,
   personOf,
-  pieceOf,
   plansOf,
   portalOf,
   type TopicRow,
   topicOf,
 } from './front-data';
 import {
+  type FrontCatalogue,
+  type FrontCounts,
   type FrontPerson,
+  type FrontPiece,
   type FrontTopic,
   focusAndLead,
-  newest,
 } from './front-model';
 import {
   brandPosterColours,
@@ -40,18 +41,15 @@ import {
 } from './front-poster';
 import { clock, type FrontFilm, type FrontInput } from './front-view';
 
-/** What the org's public counts read gives (`getPublicStats`). */
-export interface FrontStats {
-  content: { total: number; video: number; audio: number; written: number };
-  totalDurationSeconds: number;
-  creators: number;
-}
-
 /** The Front's load, as `lib/server/front.ts` returns it. */
 export interface FrontLoad {
-  pieces: CatalogueRow[];
-  portals: JourneyCardView[];
-  stats: FrontStats | null;
+  /** The pieces it draws, newest first (`drawnPieces`). */
+  pieces: FrontPiece[];
+  /** The offer's two numbers, over every piece read (`catalogueOf`). */
+  catalogue: FrontCatalogue;
+  /** The org's public counts, else every piece read's own (`countsOf`). */
+  counts: FrontCounts;
+  portals: FrontPortalRow[];
   tiers: { priceMonthly: number; priceAnnual: number | null }[] | null;
   /** Awaited only when the first screen leads with them. */
   leadTopics: TopicRow[] | null;
@@ -67,7 +65,7 @@ export interface FrontPage {
   poster: PosterUrls | null;
   picture: PictureUrls | null;
   film: IntroFilm | null;
-  portalRows: JourneyCardView[];
+  portalRows: FrontPortalRow[];
   topics: Promise<FrontTopic[] | null>;
   people: Promise<FrontPerson[] | null>;
 }
@@ -91,9 +89,7 @@ export function frontPageOf(org: OrganizationData, load: FrontLoad): FrontPage {
   const settings = { ...stored, ...focusAndLead(overrides) };
   const base = org.mediaBaseUrl ?? null;
 
-  const pieces = newest(load.pieces.map(pieceOf));
   const portals = load.portals.map(portalOf);
-  const counts = countsOf(load.stats, pieces, portals.length);
 
   const picture = pictureOf(stored, base);
   const intro = org.introFilm ?? null;
@@ -115,9 +111,10 @@ export function frontPageOf(org: OrganizationData, load: FrontLoad): FrontPage {
       name: org.name,
       line: org.description?.trim() ?? '',
       settings,
-      pieces,
+      pieces: load.pieces,
+      catalogue: load.catalogue,
       portals,
-      counts,
+      counts: load.counts,
       plans: plansOf(load.tiers),
       picture: picture
         ? {

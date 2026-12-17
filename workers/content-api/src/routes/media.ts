@@ -43,6 +43,7 @@ import type { HonoEnv, MediaLibrarySummary } from '@codex/shared-types';
 import { createIdParamsSchema, uploadCompleteSchema } from '@codex/validation';
 import {
   binaryUploadProcedure,
+  dispatchOrgPublicInvalidation,
   PaginatedResult,
   procedure,
 } from '@codex/worker-utils';
@@ -187,6 +188,10 @@ app.get(
  * Body: UpdateMediaItemInput
  * Returns: MediaItem (200)
  * Security: Creator/Admin only, API rate limit (100 req/min)
+ *
+ * A new title refreshes each org whose intro film the item is: its public
+ * info and its Front carry the title (Codex-4mxee.13). The description is on
+ * neither.
  * @returns {UpdateMediaResponse}
  */
 app.patch(
@@ -201,11 +206,28 @@ app.patch(
       body: updateMediaItemSchema,
     },
     handler: async (ctx): Promise<UpdateMediaResponse['data']> => {
-      return await ctx.services.media.update(
-        ctx.input.params.id,
+      const mediaId = ctx.input.params.id;
+      const updated = await ctx.services.media.update(
+        mediaId,
         ctx.input.body,
         ctx.user.id
       );
+      if (ctx.input.body.title !== undefined) {
+        // After the edit commits, off the response: the orgs (scoped to the
+        // creator, as the edit is), then each one's caches and its purge.
+        ctx.background(
+          ctx.services.media
+            .introFilmOrgs(mediaId, ctx.user.id)
+            .then((orgs) => dispatchOrgPublicInvalidation(ctx, orgs, ctx.obs))
+            .catch((error: unknown) => {
+              ctx.obs?.warn('Intro film orgs not refreshed after its edit', {
+                mediaId,
+                error: messageForLog(error),
+              });
+            })
+        );
+      }
+      return updated;
     },
   })
 );

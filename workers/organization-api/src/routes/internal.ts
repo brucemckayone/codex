@@ -2,8 +2,9 @@
  * organization-api's worker-to-worker routes.
  *
  * POST /internal/organizations/:id/front/purge (Codex-4mxee.13.2): drop the
- * org's kept Front everywhere. content-api, admin-api and ecom-api ask it
- * after a write that changes what the Front shows (`requestFrontPurge`), so
+ * org's kept Front everywhere. content-api, admin-api, ecom-api and
+ * identity-api ask it after a write that changes what the Front shows
+ * (`requestFrontPurge`), so
  * the zone's purge token lives here alone and no caller needs the slug.
  */
 

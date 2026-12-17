@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type BrowserContext, expect, type Page } from '@playwright/test';
 import { type BudgetsFile, budgetOf } from '../../src/lib/perf/budgets';
+import { pageDataBytes } from '../../src/lib/perf/page-data';
 import { test } from '../fixtures/auth';
 import { aliasSessionCookies } from '../helpers/auth-cookies';
 import { orgUrl } from '../helpers/origin';
@@ -2950,11 +2951,15 @@ test.describe
         )
       ) as BudgetsFile;
       const limit = budgetOf(budgets, 'front.pageDataKb')?.limit ?? 0;
+      // The whole route's data, then the Front's share of it: the page's own
+      // node and the chunks it streams. `?x-sveltekit-invalidated=01` returned
+      // the org layout's node alone (the page came back as `skip`), so this
+      // gate measured the layout and never saw the Front's data.
       const res = await page.request.get(
-        orgUrl(baseURL ?? '', BONES, '/__data.json?x-sveltekit-invalidated=01')
+        orgUrl(baseURL ?? '', BONES, '/__data.json')
       );
       expect(res.ok()).toBe(true);
-      const kb = (await res.body()).byteLength / 1024;
+      const kb = pageDataBytes(await res.text()) / 1024;
       expect(kb).toBeLessThanOrEqual(limit);
     });
   });

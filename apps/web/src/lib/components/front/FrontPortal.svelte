@@ -11,18 +11,18 @@
 -->
 <script lang="ts">
   import JourneyCard from '$lib/components/journeys/JourneyCard.svelte';
+  import type { FrontPortalRow } from '$lib/front/front-data';
   import type { FrontPortal } from '$lib/front/front-model';
   import { lenStep, n } from '$lib/front/front-model';
   import type { PortalView } from '$lib/front/front-view';
-  import type { JourneyCardView } from '$lib/page-builder';
   import FrontImg from './FrontImg.svelte';
 
   interface Props {
     portal: PortalView;
     portalHref: (portal: FrontPortal) => string;
     /** The portal's own row, for its card. */
-    rowOf: (portal: FrontPortal) => JourneyCardView | undefined;
-    rowHref: (row: JourneyCardView) => string;
+    rowOf: (portal: FrontPortal) => FrontPortalRow | undefined;
+    rowHref: (row: FrontPortalRow) => string;
   }
 
   const { portal, portalHref, rowOf, rowHref }: Props = $props();
@@ -31,7 +31,7 @@
   const shelf = $derived(
     portal.others
       .map((x) => rowOf(x))
-      .filter((row): row is JourneyCardView => row !== undefined)
+      .filter((row): row is FrontPortalRow => row !== undefined)
   );
   const dark = $derived(portal.layout !== 'plate');
 </script>
@@ -83,6 +83,14 @@
           <p class="fr-label">A guided portal, {n(p.stages, 'stage')} and {n(p.practices, 'practice')}</p>
           <h2 class="fr-h2" id="frPortal" data-len={lenStep(p.title)}>{p.title}</h2>
           {#if p.desc}<p class="fr-body">{p.desc}</p>{/if}
+          {#if p.stageNames?.length}
+            <!-- Its stages by name (H kit/front.js:410). -->
+            <ol class="fr-stages" style:--n={p.stageNames.length}>
+              {#each p.stageNames as name, i (i)}
+                <li><span class="fr-stages__n">{i + 1}</span><span>{name}</span></li>
+              {/each}
+            </ol>
+          {/if}
           <div class="fr-actions">
             <a
               class="fr-btn fr-portal__go"

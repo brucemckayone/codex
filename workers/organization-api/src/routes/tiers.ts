@@ -34,6 +34,7 @@ import {
 } from '@codex/validation';
 import {
   cachedRead,
+  invalidateOrgContentCaches,
   PaginatedResult,
   procedure,
   purgeOrgFront,
@@ -345,6 +346,12 @@ app.get(
  * POST /api/organizations/:id/tiers/:tierId/items
  * The tier checklist's save: a capped, idempotent delta of adds and removes.
  * The default `api` rate limit, which this worker binds.
+ *
+ * It turns a paid film members-only, or closes one it left in no tier
+ * (`setTierItems`), so it changes the org's content and portals as every
+ * cached list and the kept Front show them (Codex-4mxee.13): the caches are
+ * bumped, and the Front purged once they are fresh, in `waitUntil`. On
+ * settle, not on success: a save can commit and still reject.
  */
 app.post(
   '/:tierId/items',
@@ -355,12 +362,25 @@ app.post(
       rateLimit: 'api',
     },
     input: { params: orgTierParamSchema, body: planItemsDeltaSchema },
-    handler: async (ctx) =>
-      ctx.services.planAccess.setTierItems(
-        ctx.organizationId,
-        ctx.input.params.tierId,
-        ctx.input.body
-      ),
+    handler: async (ctx) => {
+      const orgId = ctx.organizationId;
+      try {
+        return await ctx.services.planAccess.setTierItems(
+          orgId,
+          ctx.input.params.tierId,
+          ctx.input.body
+        );
+      } finally {
+        ctx.executionCtx.waitUntil(
+          invalidateOrgContentCaches(
+            ctx.env,
+            ctx.executionCtx,
+            orgId,
+            ctx.obs
+          ).then(() => purgeOrgFront(ctx, orgId, ctx.obs))
+        );
+      }
+    },
   })
 );
 

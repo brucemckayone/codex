@@ -19,7 +19,21 @@
  * keeps only a whole copy).
  */
 
-import { focusAndLead } from '$lib/front/front-model';
+import { FOCUSES } from '@codex/validation';
+import {
+  countsOf,
+  type FrontPortalRow,
+  pieceOf,
+  portalOf,
+} from '$lib/front/front-data';
+import {
+  catalogueOf,
+  drawnPieces,
+  type FrontPiece,
+  flagshipOf,
+  focusAndLead,
+  newest,
+} from '$lib/front/front-model';
 import type { FrontLoad } from '$lib/front/front-page';
 import { parseStoredOverrides } from '$lib/front/stored-overrides';
 import type { JourneyCardView } from '$lib/page-builder';
@@ -32,14 +46,41 @@ const FRONT_CATALOGUE = 50;
 const FRONT_PORTALS = 12;
 const FRONT_PEOPLE = 12;
 
+/**
+ * The rows as sent: what a portal's card draws (`journeyViewEntry`), and the
+ * stage names of the lead portal only (H `c.flagship`), which the Front
+ * draws by name (H kit/front.js:410). Its course, tiers and subjects no
+ * card draws.
+ */
+function portalRowsOf(rows: JourneyCardView[]): FrontPortalRow[] {
+  const lead = flagshipOf(rows.map(portalOf));
+  return rows.map((row) => ({
+    pageId: row.pageId,
+    slug: row.slug,
+    title: row.title,
+    kicker: row.kicker,
+    tagline: row.tagline,
+    priceCents: row.priceCents,
+    stageCount: row.stageCount,
+    ...(row.pageId === lead?.id && row.stageNames
+      ? { stageNames: row.stageNames }
+      : {}),
+    practiceCount: row.practiceCount,
+    featured: row.featured,
+    coverImageUrl: row.coverImageUrl,
+    world: row.world ?? null,
+    lettered: row.lettered === true,
+  }));
+}
 export interface FrontLoadInput {
   platform: App.Platform | undefined;
   org: Pick<OrganizationData, 'id' | 'slug' | 'brandFineTune'>;
   /** A read failed: the page is drawn with its fallback. */
   onFail?: (part: string) => void;
   /**
-   * Await both lead lists, whatever lead is saved: the studio's preview
-   * (Codex-4mxee.12.3), where an unsaved lead must draw at once.
+   * Await both lead lists, whatever lead is saved, and send every focus's
+   * lead piece: the studio's preview (Codex-4mxee.12.3), where an unsaved
+   * lead or focus must draw at once.
    */
   everyLead?: boolean;
 }
@@ -58,7 +99,7 @@ export async function loadFront({
       onFail?.(part);
       return fallback;
     };
-  const { lead } = focusAndLead(
+  const { focus, lead } = focusAndLead(
     parseStoredOverrides(org.brandFineTune?.tokenOverrides)
   );
 
@@ -121,36 +162,15 @@ export async function loadFront({
     tiersRead,
   ]);
 
+  // Every piece read, mapped once; only the ones the Front draws are sent
+  // (front.pageDataKb), with the sums the rest of the page reads from all.
+  const pieces = newest<FrontPiece>((catalogue?.items ?? []).map(pieceOf));
+
   return {
-    // Only what the Front draws: the rows are part of every visitor's page.
-    pieces: (catalogue?.items ?? []).map((row) => ({
-      id: row.id,
-      slug: row.slug,
-      title: row.title,
-      description: row.description,
-      contentType: row.contentType,
-      thumbnailUrl: row.thumbnailUrl,
-      mediaItem: row.mediaItem
-        ? {
-            durationSeconds: row.mediaItem.durationSeconds,
-            thumbnailUrl: row.mediaItem.thumbnailUrl,
-            hlsPreviewUrl: row.mediaItem.hlsPreviewUrl,
-          }
-        : null,
-      readingSeconds: row.readingSeconds ?? null,
-      creator: { id: row.creator.id, name: row.creator.name },
-      category: row.category,
-      publishedAt: row.publishedAt,
-      isFree: row.isFree,
-      isPurchasable: row.isPurchasable,
-      priceCents: row.priceCents,
-      isTierGated: row.isTierGated,
-      isFollowerGated: row.isFollowerGated,
-      isTeamOnly: row.isTeamOnly,
-      courseOnly: row.courseOnly,
-    })),
-    portals,
-    stats,
+    pieces: drawnPieces(pieces, everyLead ? FOCUSES : [focus]),
+    catalogue: catalogueOf(pieces),
+    counts: countsOf(stats, pieces, portals.length),
+    portals: portalRowsOf(portals),
     tiers,
     leadTopics: everyLead || lead === 'subjects' ? await topics : null,
     leadPeople: everyLead || lead === 'person' ? await people : null,
