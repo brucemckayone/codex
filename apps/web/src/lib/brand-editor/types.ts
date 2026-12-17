@@ -42,8 +42,6 @@ export interface BrandEditorState {
    * route here; reads fall back to tokenOverrides for keys not yet set.
    */
   darkTokenOverrides: Record<string, string | null> | null;
-  /** Selected hero layout variant. */
-  heroLayout: string;
   /**
    * The Front's settings, the org's own part ("Your selling page",
    * Codex-4mxee.12.3): saved with the brand as the `front` JSON. Never the
@@ -74,8 +72,6 @@ export interface BrandPreset {
    * When the user applies the preset, light goes to tokenOverrides, dark goes here.
    */
   darkTokenOverrides?: Record<string, string>;
-  /** Optional hero layout variant ('default' | 'centered' | 'logo-hero') */
-  heroLayout?: string;
 }
 
 // ── Navigation ────────────────────────────────────────────────────────────

@@ -221,7 +221,6 @@ describe('createStackWriter through the store: the -dark twins the page reads', 
       tokenOverrides,
       darkOverrides: null,
       darkTokenOverrides: null,
-      heroLayout: 'default',
     };
   }
 

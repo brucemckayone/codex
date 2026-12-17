@@ -33,6 +33,8 @@ const {
   isFollowingMock,
   getMyMembershipMock,
   getUserLibraryMock,
+  getPurchaseHistoryMock,
+  listMyCourseSubscriptionsMock,
   listEnrolledCoursesMock,
   getPublicContentMock,
   getPublicCategoriesMock,
@@ -44,6 +46,9 @@ const {
   isFollowingMock: vi.fn(),
   getMyMembershipMock: vi.fn(),
   getUserLibraryMock: vi.fn(),
+  // The gate's bought and portal-plan signals (Codex-4mxee.14).
+  getPurchaseHistoryMock: vi.fn(),
+  listMyCourseSubscriptionsMock: vi.fn(),
   listEnrolledCoursesMock: vi.fn(),
   // The org's sets (Codex-4mxee.10.9): the catalogue's lists.
   getPublicContentMock: vi.fn(),
@@ -59,6 +64,8 @@ vi.mock('$lib/server/api', () => ({
       getMyMembership: getMyMembershipMock,
     },
     tiers: { list: tiersListMock },
+    account: { getPurchaseHistory: getPurchaseHistoryMock },
+    subscription: { listMyCourseSubscriptions: listMyCourseSubscriptionsMock },
     access: {
       getUserLibrary: getUserLibraryMock,
       listEnrolledCourses: listEnrolledCoursesMock,
@@ -197,6 +204,14 @@ beforeEach(async () => {
     joinedAt: null,
   });
   getUserLibraryMock.mockResolvedValue({
+    items: [],
+    pagination: { page: 1, limit: 1, total: 0, totalPages: 0 },
+  });
+  getPurchaseHistoryMock.mockResolvedValue({
+    items: [],
+    pagination: { page: 1, limit: 1, total: 0, totalPages: 0 },
+  });
+  listMyCourseSubscriptionsMock.mockResolvedValue({
     items: [],
     pagination: { page: 1, limit: 1, total: 0, totalPages: 0 },
   });

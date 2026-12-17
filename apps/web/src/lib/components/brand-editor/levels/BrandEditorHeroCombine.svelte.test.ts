@@ -10,10 +10,9 @@
 
 import { tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import { brandEditor, previewResolved } from '$lib/brand-editor';
+import { brandEditor } from '$lib/brand-editor';
 import { HERO_FX_PRESETS } from '$lib/brand-editor/hero-fx-presets';
 import type { BrandEditorState } from '$lib/brand-editor/types';
-import { defaultOptions } from '$lib/org-hero/hero-config';
 import {
   flushSync,
   mount,
@@ -38,7 +37,6 @@ function brand(tokenOverrides: OverrideMap): BrandEditorState {
     tokenOverrides,
     darkOverrides: null,
     darkTokenOverrides: null,
-    heroLayout: 'default',
   };
 }
 
@@ -87,14 +85,12 @@ const click = (el: HTMLElement) => {
 beforeEach(() => {
   brandEditor.close();
   sessionStorage.clear();
-  previewResolved.current = null;
 });
 
 afterEach(() => {
   if (component) unmount(component);
   component = null;
   brandEditor.close();
-  previewResolved.current = null;
   document.body.innerHTML = '';
 });
 
@@ -184,37 +180,6 @@ describe('Combine: what each control writes', () => {
     );
     click(radio('Frame', 'Shader only'));
     expect(light()).not.toHaveProperty('shader-frame');
-  });
-
-  test('a frame over a logo that leads alone says there is no name to frame', () => {
-    render({ 'shader-preset': 'flow', 'shader-frame': 'name-glows' });
-    expect(document.querySelector('.combine__note')).toBeNull();
-    const options = defaultOptions('intro', {
-      hasShader: true,
-      hasLogo: true,
-      hasFilm: false,
-      hasFilmLoop: false,
-      hasFeatured: false,
-      hasLatest: true,
-      hasFeaturedImage: false,
-      hasLatestImage: true,
-      hasFacts: true,
-      hasDescription: true,
-      canJoin: false,
-      hideTitle: true,
-      hasReel: false,
-    });
-    expect(options.lead).toBe('logo');
-    previewResolved.current = {
-      options,
-      kind: 'watch',
-      chosen: { purpose: 'intro', options: {} },
-      bandShows: false,
-    };
-    flushSync();
-    expect(document.querySelector('.combine__note')?.textContent).toContain(
-      'no name to frame'
-    );
   });
 });
 

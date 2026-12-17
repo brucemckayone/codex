@@ -254,11 +254,10 @@ export const load: LayoutServerLoad = async ({
           // No intro film on this fallback: it is drawn only from the public
           // info, which reads it by its minter's own check (Codex-376dl).
           introFilm: null,
-          // Auth fallback doesn't carry branding/feature flags — fall back to
-          // the same defaults the public endpoint uses so consumers reading
-          // `data.org.heroLayout` / `data.org.enableSubscriptions` don't see
-          // `undefined` and silently render the wrong layout/UI.
-          heroLayout: 'default' as const,
+          // Auth fallback doesn't carry feature flags — fall back to the
+          // same default the public endpoint uses so consumers reading
+          // `data.org.enableSubscriptions` don't see `undefined` and
+          // silently render the wrong UI.
           enableSubscriptions: true,
         },
         // Auth fallback doesn't include feature flags — default to true

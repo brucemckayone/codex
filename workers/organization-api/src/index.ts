@@ -121,4 +121,9 @@ app.route('/__dev__', devRoutes);
 // Export
 // ============================================================================
 
+// The second purge of an org's kept Front (Codex-4mxee.13): a Durable Object
+// whose class must be a named export of the entrypoint, or its binding fails
+// at deploy.
+export { FrontPurgeLater } from './front-purge-later';
+
 export default app;

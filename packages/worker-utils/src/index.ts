@@ -47,9 +47,15 @@ export {
 // The Front's kept copy, the write side (Codex-4mxee.13.2): organization-api
 // purges, every other worker asks it over the worker HMAC.
 export {
+  FRONT_PURGE_AGAIN_MS,
+  FRONT_PURGE_LATER_MAX_URLS,
+  FRONT_PURGE_LATER_PATH,
   FRONT_PURGE_ROUTE,
   frontCopyUrl,
   frontPurgePath,
+  type HeldFrontPurge,
+  isHeldFrontPurge,
+  purgeFrontAgain,
   purgeOrgFront,
   requestFrontPurge,
 } from './front-copy';

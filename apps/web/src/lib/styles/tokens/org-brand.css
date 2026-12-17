@@ -631,7 +631,7 @@
  *    `var(--brand-foo-dark, var(--brand-foo))` means an absent dark value
  *    transparently inherits the light value.
  *
- * Shared keys (text-scale, weights, hero-hide-*, card hover scales, shadow
+ * Shared keys (text-scale, weights, card hover scales, shadow
  * scale, text-transform-label) are deliberately NOT redefined here — they
  * are single-valued across themes per design doc §1.
  */

@@ -148,8 +148,8 @@ describe('ForYouPortalPath stages', () => {
     ]);
     // Each opens inside the portal.
     expect(rows().map((r) => r.getAttribute('href'))).toEqual([
-      '/journeys/bone-deep/practice/a-slug',
-      '/journeys/bone-deep/practice/b-slug',
+      '/journeys/bone-deep/dashboard?at=a-slug',
+      '/journeys/bone-deep/dashboard?at=b-slug',
     ]);
     // Kind and length, an article by its reading time.
     expect(rows()[1].textContent).toContain('Article · 4 min');

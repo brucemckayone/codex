@@ -23,7 +23,6 @@
   import { beforeNavigate, invalidate } from '$app/navigation';
   import { page } from '$app/state';
   import {
-    type HeroLayout,
     readFront,
     TOKEN_OVERRIDE_KEY,
     TOKEN_OVERRIDE_MAX_ENTRIES,
@@ -38,7 +37,6 @@
     brandEditor,
     createBrandPreviewSender,
     previewFrontFacts,
-    previewResolved,
   } from '$lib/brand-editor';
   import type { BrandEditorState } from '$lib/brand-editor';
   import { getBrandingSettings, updateBrandingCommand } from '$lib/remote/branding.remote';
@@ -212,11 +210,6 @@
   // The seam (register frame + push snapshot) lives in a pure, unit-tested
   // helper so a dropped call can't ship green — see preview-wiring.ts.
   const previewWiring = createPreviewWiring(previewSender);
-  // What the framed landing's hero resolved to: the Composition and
-  // Effects controls show a hint where it differs from the choice.
-  const stopResolved = previewSender.onResolved((resolved) => {
-    previewResolved.current = resolved;
-  });
   // What the framed Front has to draw from: "Your selling page" greys the
   // choices that would break (Codex-4mxee.12.3).
   const stopFacts = previewSender.onFrontFacts((facts) => {
@@ -260,17 +253,14 @@
   // Register each (re)loaded frame + immediately sync it to current pending, so
   // a route change / reload in the canvas reflects in-progress edits at once.
   function handleFrameLoad(detail: PreviewFrameLoad): void {
-    // A new document reports afresh (only the landing reports at all).
-    previewResolved.current = null;
+    // A new document reports afresh (only the Front reports at all).
     previewFrontFacts.current = null;
     previewWiring.registerFrame(detail);
   }
 
   onDestroy(() => {
-    stopResolved();
     stopFacts();
     previewSender.destroy();
-    previewResolved.current = null;
     previewFrontFacts.current = null;
   });
 
@@ -333,7 +323,6 @@
         darkTokenOverrides: hasDarkOverrides
           ? JSON.stringify(darkOverrides)
           : (unreadableRaw.darkTokenOverrides ?? ''),
-        heroLayout: payload.heroLayout as HeroLayout,
         front: frontToSave(payload.front),
       });
       // What it sent: an edit made while it was in flight stays unsaved.
@@ -404,7 +393,6 @@
         'darkTokenOverrides',
         unreadable
       ),
-      heroLayout: b.heroLayout || 'default',
       // The org's own part: the picture and the poster are their uploads'.
       front: ownFront(readFront(b.front)),
     };

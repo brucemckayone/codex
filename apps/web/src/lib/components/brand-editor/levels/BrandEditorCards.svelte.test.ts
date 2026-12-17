@@ -38,7 +38,6 @@ function brand(
     logoUrl: null,
     darkOverrides: null,
     darkTokenOverrides: null,
-    heroLayout: 'default',
     tokenOverrides,
   };
 }

@@ -524,7 +524,6 @@ export const brandTokenOverridesSchema = z.object({
     .nullable()
     .optional(),
   darkTokenOverrides: brandTokenMapSchema.nullable().optional(),
-  heroLayout: z.string().max(64).optional(),
 });
 
 /**

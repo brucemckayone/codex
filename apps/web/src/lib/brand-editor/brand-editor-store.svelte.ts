@@ -95,7 +95,6 @@ function fingerprint(brand: BrandEditorState): string {
         Object.keys(brand.darkTokenOverrides).length > 0
           ? brand.darkTokenOverrides
           : null,
-      heroLayout: brand.heroLayout || 'default',
       // Absent unless set, so a brand with none keeps the print it had
       // before the field existed, and its tab's draft still comes back.
       front:
@@ -160,7 +159,6 @@ function isBrandEditorState(value: unknown): value is BrandEditorState {
     isMap(value.tokenOverrides) &&
     (value.darkOverrides === null || isMap(value.darkOverrides)) &&
     (value.darkTokenOverrides === null || isMap(value.darkTokenOverrides)) &&
-    typeof value.heroLayout === 'string' &&
     (value.front === undefined || isRecord(value.front))
   );
 }
@@ -470,7 +468,7 @@ function applyPreset(preset: BrandPreset): void {
 
   // Token overrides: MERGE preset keys over existing user fine-tunes.
   // Preset keys win on conflict (the preset author chose that value).
-  // Keys the preset doesn't touch (e.g. shadow-scale, body-weight, hero-hide-*)
+  // Keys the preset doesn't touch (e.g. shadow-scale, body-weight)
   // are preserved so fine-tune configuration survives preset browsing
   // (fix for Codex-oqv3r — previously wholesale-replaced, wiping ~30 keys).
   state.pending.tokenOverrides = {
@@ -486,11 +484,6 @@ function applyPreset(preset: BrandPreset): void {
       ...(state.pending.darkTokenOverrides ?? {}),
       ...preset.darkTokenOverrides,
     };
-  }
-
-  // Hero layout (presets can set the hero layout variant)
-  if (preset.heroLayout) {
-    state.pending.heroLayout = preset.heroLayout;
   }
 }
 

@@ -156,15 +156,20 @@
   // phone top bar or dock, no lone Search on the bar. Known by its route, so
   // the server's first paint is covered too. (A peek leaves the frame under
   // its scrim; pulled up, its sheet covers it.)
+  // The inside of a portal is a page of its own over the whole window
+  // (Codex-4mxee.11.1; prototype H round P8), as the sales page below is.
+  const portalInside = $derived(
+    page.route.id === '/_org/[slug]/(space)/journeys/[journeySlug]/dashboard'
+  );
   const covered = $derived(
-    inside && page.route.id === '/_org/[slug]/(space)/content/[contentSlug]'
+    inside && (page.route.id === '/_org/[slug]/(space)/content/[contentSlug]' || portalInside)
   );
   // A portal's sales page covers the whole window (Codex-4mxee.10.2; prototype
   // H `pdesk=window`), over the sidebar and the dock. It is fixed inside the
   // main column, which is its own stacking context (z-index 1, below), so the
   // column is lifted over them while it shows.
   const salesPage = $derived(
-    page.route.id === '/_org/[slug]/(space)/journeys/[journeySlug]'
+    page.route.id === '/_org/[slug]/(space)/journeys/[journeySlug]' || portalInside
   );
   // The one player that carries on between pages (Codex-4mxee.8.1): every
   // page of the org's space plays in it; the studio's previews play their own.
@@ -322,25 +327,6 @@
   const brandInputAttributes = $derived({
     'data-org-brand': hasBranding,
     'data-org-bg': !!brandBackground,
-  });
-
-  // Hero element visibility — reads from brand editor when open, server tokenOverrides otherwise.
-  // Stored as tokenOverrides keys: 'hero-hide-stats', 'hero-hide-pills', etc.
-  const heroHideFlags = $derived.by(() => {
-    const overrides = brandEditor.isOpen
-      ? (brandEditor.pending?.tokenOverrides ?? {})
-      : (() => {
-          const raw = data.org?.brandFineTune?.tokenOverrides;
-          if (!raw) return {};
-          try { return JSON.parse(raw) as Record<string, string | null>; } catch { return {}; }
-        })();
-    return {
-      stats: overrides['hero-hide-stats'] === '1',
-      pills: overrides['hero-hide-pills'] === '1',
-      description: overrides['hero-hide-description'] === '1',
-      logo: overrides['hero-hide-logo'] === '1',
-      title: overrides['hero-hide-title'] === '1',
-    };
   });
 
   // Shader-active flag (`data-hero-shader-active`). The page kit's see-through
@@ -697,14 +683,6 @@
   class:org-layout--landing={isLanding}
   data-org-brand={brandInputAttributes['data-org-brand'] ? '' : undefined}
   data-org-bg={brandInputAttributes['data-org-bg'] ? '' : undefined}
-  data-hero-layout={brandEditor.isOpen
-    ? (brandEditor.pending?.heroLayout ?? 'default')
-    : (data.org?.heroLayout ?? 'default')}
-  data-hero-hide-stats={heroHideFlags.stats ? '' : undefined}
-  data-hero-hide-pills={heroHideFlags.pills ? '' : undefined}
-  data-hero-hide-description={heroHideFlags.description ? '' : undefined}
-  data-hero-hide-logo={heroHideFlags.logo ? '' : undefined}
-  data-hero-hide-title={heroHideFlags.title ? '' : undefined}
   data-hero-shader-active={shaderActive ? '' : undefined}
   data-frame={inside ? 'inside' : undefined}
   data-up-next={upNextBeside ? '' : undefined}

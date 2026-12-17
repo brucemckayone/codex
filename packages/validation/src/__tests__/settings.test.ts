@@ -538,7 +538,6 @@ describe('response schemas', () => {
         tokenOverrides: null,
         darkModeOverrides: null,
         darkTokenOverrides: null,
-        heroLayout: 'default',
         pricingFaq: null,
         front: null,
       };
@@ -560,7 +559,6 @@ describe('response schemas', () => {
         tokenOverrides: null,
         darkModeOverrides: null,
         darkTokenOverrides: null,
-        heroLayout: 'default',
         pricingFaq: null,
         front: null,
       };
@@ -618,7 +616,6 @@ describe('response schemas', () => {
           tokenOverrides: null,
           darkModeOverrides: null,
           darkTokenOverrides: null,
-          heroLayout: 'default',
           pricingFaq: null,
           front: null,
         },
@@ -655,7 +652,6 @@ describe('default constants', () => {
       tokenOverrides: null,
       darkModeOverrides: null,
       darkTokenOverrides: null,
-      heroLayout: 'default',
       pricingFaq: null,
       front: null,
     });

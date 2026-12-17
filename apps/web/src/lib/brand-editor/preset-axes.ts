@@ -500,10 +500,6 @@ export interface AtmosphereAxis {
    * shader — striking but uncontrolled; `normal` keeps the authored colour.
    */
   readonly titleBlend: 'normal' | 'difference';
-  /** `--brand-hero-logo-scale`. */
-  readonly logoScale: number;
-  /** Hero arrangement — positioning only, never visibility. */
-  readonly layout: 'default' | 'centered' | 'logo-hero';
 }
 
 /**
@@ -546,8 +542,6 @@ export const ATMOSPHERE_AXES = {
     vignette: 0,
     heroInk: 'dark',
     titleBlend: 'normal',
-    logoScale: 1,
-    layout: 'default',
   },
   contour: {
     id: 'contour',
@@ -561,8 +555,6 @@ export const ATMOSPHERE_AXES = {
     params: { 'topo-line-count': '16', 'topo-scale': '3' },
     heroInk: 'light',
     titleBlend: 'normal',
-    logoScale: 1,
-    layout: 'default',
   },
   drape: {
     id: 'drape',
@@ -576,8 +568,6 @@ export const ATMOSPHERE_AXES = {
     params: { 'film-scale': '2.2' },
     heroInk: 'light',
     titleBlend: 'normal',
-    logoScale: 1,
-    layout: 'default',
   },
   haze: {
     id: 'haze',
@@ -594,8 +584,6 @@ export const ATMOSPHERE_AXES = {
     // light ground the field reads pale. White hero text would vanish into it.
     heroInk: 'dark',
     titleBlend: 'normal',
-    logoScale: 1,
-    layout: 'default',
   },
   lattice: {
     id: 'lattice',
@@ -610,8 +598,6 @@ export const ATMOSPHERE_AXES = {
     params: { complexity: '4', glow: '0.3' },
     heroInk: 'light',
     titleBlend: 'normal',
-    logoScale: 1,
-    layout: 'default',
   },
 
   // ── Luminous / energetic ──
@@ -627,8 +613,6 @@ export const ATMOSPHERE_AXES = {
     params: { glow: '0.8' },
     heroInk: 'light',
     titleBlend: 'normal',
-    logoScale: 1.05,
-    layout: 'centered',
   },
   charge: {
     id: 'charge',
@@ -642,8 +626,6 @@ export const ATMOSPHERE_AXES = {
     params: { 'flow-contrast': '16' },
     heroInk: 'light',
     titleBlend: 'normal',
-    logoScale: 1,
-    layout: 'default',
   },
   forge: {
     id: 'forge',
@@ -656,8 +638,6 @@ export const ATMOSPHERE_AXES = {
     params: { 'lava-heat': '1.2', 'lava-crust': '0.7' },
     heroInk: 'light',
     titleBlend: 'normal',
-    logoScale: 1,
-    layout: 'default',
   },
   current: {
     id: 'current',
@@ -671,8 +651,6 @@ export const ATMOSPHERE_AXES = {
     params: { 'flux-line-density': '14' },
     heroInk: 'light',
     titleBlend: 'normal',
-    logoScale: 1,
-    layout: 'default',
   },
 
   // ── Deep / atmospheric ──
@@ -690,8 +668,6 @@ export const ATMOSPHERE_AXES = {
     params: { 'aurora-layers': '8', 'aurora-spread': '0.4' },
     heroInk: 'light',
     titleBlend: 'normal',
-    logoScale: 1,
-    layout: 'centered',
   },
   borealis: {
     id: 'borealis',
@@ -704,8 +680,6 @@ export const ATMOSPHERE_AXES = {
     params: { 'aurora-layers': '6', 'aurora-height': '0.6' },
     heroInk: 'light',
     titleBlend: 'normal',
-    logoScale: 1,
-    layout: 'centered',
   },
   maelstrom: {
     id: 'maelstrom',
@@ -720,8 +694,6 @@ export const ATMOSPHERE_AXES = {
     params: { complexity: '8', zoom: '4' },
     heroInk: 'light',
     titleBlend: 'normal',
-    logoScale: 1,
-    layout: 'default',
   },
   drizzle: {
     id: 'drizzle',
@@ -735,8 +707,6 @@ export const ATMOSPHERE_AXES = {
     params: { 'ripple-size': '0.02' },
     heroInk: 'light',
     titleBlend: 'normal',
-    logoScale: 1,
-    layout: 'default',
   },
   voidform: {
     id: 'voidform',
@@ -750,8 +720,6 @@ export const ATMOSPHERE_AXES = {
     params: { complexity: '7', glow: '0.7' },
     heroInk: 'light',
     titleBlend: 'normal',
-    logoScale: 1,
-    layout: 'centered',
   },
 
   // ── Water / organic ──
@@ -766,8 +734,6 @@ export const ATMOSPHERE_AXES = {
     params: { 'caustic-brightness': '1.4' },
     heroInk: 'light',
     titleBlend: 'normal',
-    logoScale: 1,
-    layout: 'default',
   },
   dunes: {
     id: 'dunes',
@@ -781,8 +747,6 @@ export const ATMOSPHERE_AXES = {
     params: { 'ripple-size': '0.05' },
     heroInk: 'light',
     titleBlend: 'normal',
-    logoScale: 1,
-    layout: 'default',
   },
   canopy: {
     id: 'canopy',
@@ -797,8 +761,6 @@ export const ATMOSPHERE_AXES = {
     vignette: 0.55,
     heroInk: 'light',
     titleBlend: 'normal',
-    logoScale: 1,
-    layout: 'default',
   },
   driftseed: {
     id: 'driftseed',
@@ -812,8 +774,6 @@ export const ATMOSPHERE_AXES = {
     params: { aberration: '0.006', glow: '0.6' },
     heroInk: 'light',
     titleBlend: 'normal',
-    logoScale: 1.05,
-    layout: 'centered',
   },
   stream: {
     id: 'stream',
@@ -826,8 +786,6 @@ export const ATMOSPHERE_AXES = {
     params: { 'flow-curl': '0.8' },
     heroInk: 'light',
     titleBlend: 'normal',
-    logoScale: 1,
-    layout: 'centered',
   },
   spores: {
     id: 'spores',
@@ -845,8 +803,6 @@ export const ATMOSPHERE_AXES = {
     params: { 'physarum-decay': '0.97' },
     heroInk: 'light',
     titleBlend: 'normal',
-    logoScale: 1,
-    layout: 'default',
   },
 
   // ── Mineral / crafted ──
@@ -862,8 +818,6 @@ export const ATMOSPHERE_AXES = {
     params: { 'film-bands': '7', 'film-shift': '0.5' },
     heroInk: 'light',
     titleBlend: 'normal',
-    logoScale: 1,
-    layout: 'centered',
   },
   alabaster: {
     id: 'alabaster',
@@ -879,8 +833,6 @@ export const ATMOSPHERE_AXES = {
     // light ground the sheen reads pale. Light ink is unreadable on it.
     heroInk: 'dark',
     titleBlend: 'normal',
-    logoScale: 1,
-    layout: 'default',
   },
   grain: {
     id: 'grain',
@@ -894,8 +846,6 @@ export const ATMOSPHERE_AXES = {
     params: { 'film-bands': '5' },
     heroInk: 'light',
     titleBlend: 'normal',
-    logoScale: 1,
-    layout: 'default',
   },
 } as const satisfies Record<string, AtmosphereAxis>;
 
@@ -1082,7 +1032,6 @@ export function composePreset(spec: PresetSpec): BrandPreset {
     id: spec.id,
     name: spec.name,
     description: spec.description,
-    heroLayout: atmos.layout,
     tokenOverrides: {
       ...shaderTokens,
 
@@ -1111,7 +1060,6 @@ export function composePreset(spec: PresetSpec): BrandPreset {
       'hero-glass-text': ink.text,
       'hero-glass-tint': ink.tint,
       'hero-border-tint': ink.tint,
-      'hero-logo-scale': String(atmos.logoScale),
       'hero-cta-bg': ctaBg,
       'hero-cta-text': bestInkOn(ctaBg),
     },
@@ -1131,7 +1079,6 @@ export function composePreset(spec: PresetSpec): BrandPreset {
       fontHeading: type.fontHeading,
       radius: form.radius,
       density: form.density,
-      heroLayout: atmos.layout,
       // `Partial<ThemeColors>`: an OMITTED key falls back to the light value
       // through `var(--brand-x-dark, var(--brand-x, …))`, whereas an explicit
       // `null` reads as "deliberately unset" to the store's getter
@@ -1173,7 +1120,6 @@ export const COMPOSED_DESIGN_KEYS: readonly string[] = [
   'hero-glass-text',
   'hero-glass-tint',
   'hero-border-tint',
-  'hero-logo-scale',
   'hero-cta-bg',
   'hero-cta-text',
 ];

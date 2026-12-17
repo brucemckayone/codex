@@ -33,11 +33,7 @@ export {
 } from './defaults';
 // Brand Editor - The org layout's write-back of its own inputs (Codex-q01h8)
 export { writeBackLayoutBrandInputs } from './layout-brand-inputs.svelte';
-export {
-  answers,
-  previewFrontFacts,
-  previewResolved,
-} from './preview-resolved.svelte';
+export { previewFrontFacts } from './preview-resolved.svelte';
 
 // Brand Editor - Palette Generator (internal use only; import directly from ./palette-generator)
 
@@ -65,7 +61,4 @@ export {
 export type { PresetAxisPoint, PresetCategory } from './presets';
 // Brand Editor - Presets
 export { BRAND_PRESETS, PRESET_CATEGORY_ORDER } from './presets';
-// Brand Editor - The landing's topic-selector style (Codex-8swlj.2). Pure, so
-// the public landing bundle can read it.
-export { resolveTopicsStyle } from './topics-style';
 export type { BrandEditorState } from './types';

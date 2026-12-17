@@ -68,6 +68,7 @@
     portal: true,
     subjects: true,
     person: true,
+    several: true,
   };
   const facts = $derived(previewFrontFacts.current ?? ASSUMED);
   const reported = $derived(previewFrontFacts.current !== null);

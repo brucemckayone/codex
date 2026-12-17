@@ -38,10 +38,18 @@ function countingApi({ failFollowing = false } = {}) {
         pagination: { page: 1, limit: 1, total: 0, totalPages: 0 },
       })),
     },
-    subscription: { getCurrent: vi.fn(async () => null) },
+    subscription: {
+      getCurrent: vi.fn(async () => null),
+      listMyCourseSubscriptions: vi.fn(async () => ({
+        items: [],
+        pagination: { page: 1, limit: 1, total: 0, totalPages: 0 },
+      })),
+    },
     tiers: { list: vi.fn(async () => []) },
     account: {
-      getPurchaseHistory: vi.fn(async () => ({ items: [] })),
+      getPurchaseHistory: vi.fn(async (_params?: URLSearchParams) => ({
+        items: [],
+      })),
       recordOrgVisit: vi.fn(),
     },
   };
@@ -122,6 +130,8 @@ describe('one request: the frame and a place ask once', () => {
 
     await Promise.all([
       readViewerInside(frame, ORG, { id: 'u1' }),
+      // each place asks the gate again (org-place.ts readPlaceOrg)
+      readViewerInside(place, ORG, { id: 'u1' }),
       frame.tiers.list(ORG),
       readCardAccess(place, ORG),
       readViewer(place, ORG),
@@ -131,6 +141,22 @@ describe('one request: the frame and a place ask once', () => {
     expect(fake.org.getMyMembership).toHaveBeenCalledTimes(1);
     expect(fake.tiers.list).toHaveBeenCalledTimes(1);
     expect(fake.subscription.getCurrent).toHaveBeenCalledTimes(1);
-    expect(fake.account.getPurchaseHistory).toHaveBeenCalledTimes(1);
+    expect(fake.subscription.listMyCourseSubscriptions).toHaveBeenCalledTimes(
+      1
+    );
+    // Two questions, each asked once: the gate's (this org's, completed, one
+    // row; Codex-4mxee.14) and the cards' (everything bought, any org's).
+    const asked = fake.account.getPurchaseHistory.mock.calls.map((call) =>
+      String(call[0])
+    );
+    expect(asked).toHaveLength(2);
+    expect(new Set(asked).size).toBe(2);
+    expect(asked).toContain(
+      new URLSearchParams({
+        organizationId: ORG,
+        status: 'completed',
+        limit: '1',
+      }).toString()
+    );
   });
 });

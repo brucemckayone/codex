@@ -98,63 +98,6 @@ export const pricingFaqSchema = z
 export type PricingFaqItem = z.infer<typeof pricingFaqItemSchema>;
 
 // ============================================================================
-// Hero Layout
-// ============================================================================
-
-/**
- * Supported hero layout variants.
- *
- * SINGLE SOURCE OF TRUTH — consumed by:
- *   - updateBrandingSchema (this file) via z.enum(HERO_LAYOUTS)
- *   - updateBrandingCommandSchema in apps/web/src/lib/remote/branding.remote.ts
- *   - BrandEditorMount.svelte save payload cast via the HeroLayout type
- *   - BrandEditorHeaderLayout.svelte LAYOUTS array (narrowed to HeroLayout keys)
- *
- * Adding a new layout = add it here; every Zod schema and TS cast picks it up.
- */
-export const HERO_LAYOUTS = [
-  'default',
-  'centered',
-  'logo-hero',
-  'minimal',
-  'split',
-  'magazine',
-  'asymmetric',
-  'portrait',
-  'gallery',
-  'stacked',
-] as const;
-
-export type HeroLayout = (typeof HERO_LAYOUTS)[number];
-
-// ============================================================================
-// Topics Style
-// ============================================================================
-
-/**
- * How the org landing's topic selector renders inside "Browse everything":
- * one filter bar of chips, shader windows, or a front page per topic.
- *
- * Stored as a KEY inside the branding `tokenOverrides` JSON (like the
- * `hero-hide-*` toggles), not a column. Nothing on the server limits that
- * map's keys or values, so every reader whitelists against this list and
- * falls back to DEFAULT_TOPICS_STYLE.
- *
- * SINGLE SOURCE OF TRUTH — consumed by:
- *   - apps/web/src/lib/brand-editor/topics-style.ts (resolveTopicsStyle)
- *   - BrandEditorTopics.svelte (the studio picker's cards)
- */
-export const TOPICS_STYLES = ['bar', 'windows', 'channels'] as const;
-
-export type TopicsStyle = (typeof TOPICS_STYLES)[number];
-
-/** The style an org gets until it picks one, and for any unknown value. */
-export const DEFAULT_TOPICS_STYLE: TopicsStyle = 'bar';
-
-/** The tokenOverrides key the style is stored under. */
-export const TOPICS_STYLE_KEY = 'topics-style';
-
-// ============================================================================
 // Card Style
 // ============================================================================
 
@@ -164,9 +107,9 @@ export const TOPICS_STYLE_KEY = 'topics-style';
  * markup; every other id is a stylesheet of the same name under
  * apps/web/src/lib/styles/card-styles/, drawn on StyledCard's one markup.
  *
- * Stored as a KEY inside the branding `tokenOverrides` JSON, like
- * TOPICS_STYLE_KEY. Nothing on the server limits that map's values, so every
- * reader whitelists against this list and falls back to DEFAULT_CARD_STYLE.
+ * Stored as a KEY inside the branding `tokenOverrides` JSON. Nothing on the
+ * server limits that map's values, so every reader whitelists against this
+ * list and falls back to DEFAULT_CARD_STYLE.
  * The order is the brand editor's picker order, exactly as it draws them:
  * the groups in turn, Today (the baseline) last. Its keyboard moves through
  * this list, so Home and End land on the first and last option shown.
@@ -277,7 +220,6 @@ export const updateBrandingSchema = z.object({
   darkModeOverrides: z.string().nullable().optional(), // JSON string: Partial<ThemeColors>
   // Codex-wwedk: dark-theme tokenOverrides JSON, parallel to tokenOverrides.
   darkTokenOverrides: tokenOverridesJsonSchema,
-  heroLayout: z.enum(HERO_LAYOUTS).optional(),
   pricingFaq: z.union([z.literal(null), z.string().min(1)]).optional(),
   // The Front's settings (Codex-4mxee.12.3): a JSON object string, the org's
   // part only. Its picture and poster are written by their own uploads.
@@ -344,7 +286,6 @@ export const brandingSettingsSchema: z.ZodType<BrandingSettingsResponse> = z
     tokenOverrides: z.string().nullable(),
     darkModeOverrides: z.string().nullable(),
     darkTokenOverrides: z.string().nullable(),
-    heroLayout: z.string(),
     pricingFaq: z.string().nullable(),
     front: z.string().nullable(),
   })
@@ -363,7 +304,6 @@ export const brandingSettingsSchema: z.ZodType<BrandingSettingsResponse> = z
       tokenOverrides: z.string().nullable(),
       darkModeOverrides: z.string().nullable(),
       darkTokenOverrides: z.string().nullable(),
-      heroLayout: z.string(),
       pricingFaq: z.string().nullable(),
       front: z.string().nullable(),
     })
@@ -423,7 +363,6 @@ export const DEFAULT_BRANDING: BrandingSettingsResponse = {
   tokenOverrides: null,
   darkModeOverrides: null,
   darkTokenOverrides: null,
-  heroLayout: 'default',
   densityValue: 1,
   pricingFaq: null,
   front: null,

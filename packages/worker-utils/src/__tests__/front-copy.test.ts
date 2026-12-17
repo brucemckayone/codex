@@ -27,9 +27,14 @@ vi.mock('@codex/database', async (importOriginal) => {
 
 import { bumpOrgContentVersion, bumpOrgJourneysVersion } from '../cache-fanout';
 import {
+  FRONT_PURGE_AGAIN_MS,
+  FRONT_PURGE_LATER_MAX_URLS,
+  FRONT_PURGE_LATER_PATH,
   FRONT_PURGE_WAITS_MS,
   frontCopyUrl,
   frontPurgePath,
+  isHeldFrontPurge,
+  purgeFrontAgain,
   purgeOrgFront,
   requestFrontPurge,
   runFrontPurge,
@@ -523,5 +528,209 @@ describe('the shared fan-outs ask for the purge', () => {
     expect(asked(fetch)).toEqual([
       `https://organization-api.test${frontPurgePath(ORG_ID)}`,
     ]);
+  });
+});
+
+// ── The second purge (the owner, 2026-12-17: "Clear it again a minute later")
+
+/** A FrontPurgeLater namespace that records each schedule and answers `status`. */
+function laterNamespace(status = 204) {
+  const calls: { name: string; url: string; body: unknown }[] = [];
+  const namespace = {
+    idFromName: (name: string) => ({ name }),
+    get: (id: { name: string }) => ({
+      fetch: async (url: string, init: RequestInit) => {
+        calls.push({ name: id.name, url, body: JSON.parse(String(init.body)) });
+        return new Response(null, { status });
+      },
+    }),
+  };
+  return { namespace, calls };
+}
+
+describe('purgeOrgFront: the second purge (FrontPurgeLater)', () => {
+  const env = (extra: Partial<Bindings> = {}) =>
+    ({
+      ENVIRONMENT: 'production',
+      CF_ZONE_ID: 'zone-1',
+      CF_API_TOKEN: TOKEN,
+      ...extra,
+    }) as unknown as Bindings;
+
+  it('waits past the minute a KV read elsewhere can still be old', () => {
+    expect(FRONT_PURGE_AGAIN_MS).toBeGreaterThan(60_000);
+  });
+
+  it("hands the same addresses to the org's own object, and purges once now", async () => {
+    dbStub.query.organizations.findFirst.mockResolvedValue({ slug: 'acme' });
+    const purger = purgerAnswering({ ok: true });
+    const later = laterNamespace();
+    const c = collector();
+
+    purgeOrgFront(
+      {
+        env: env({ FRONT_PURGE_LATER: later.namespace as never }),
+        executionCtx: c.executionCtx,
+      },
+      ORG_ID,
+      undefined,
+      { purger }
+    );
+    await c.settle();
+
+    expect(purger.purgeUrls).toHaveBeenCalledTimes(1);
+    expect(later.calls).toEqual([
+      {
+        name: ORG_ID,
+        url: `https://front-purge-later.internal${FRONT_PURGE_LATER_PATH}`,
+        body: { orgId: ORG_ID, urls: [COPY] },
+      },
+    ]);
+  });
+
+  it('asks for no second purge where no copy is kept', async () => {
+    const purger = purgerAnswering({ ok: true });
+    const later = laterNamespace();
+    const c = collector();
+
+    purgeOrgFront(
+      {
+        env: env({
+          ENVIRONMENT: 'development',
+          FRONT_PURGE_LATER: later.namespace as never,
+        }),
+        executionCtx: c.executionCtx,
+      },
+      ORG_ID,
+      undefined,
+      { purger, slugs: ['acme'] }
+    );
+    await c.settle();
+
+    expect(purger.purgeUrls).not.toHaveBeenCalled();
+    expect(later.calls).toEqual([]);
+  });
+
+  it('without the binding still purges once, and says so at error in production', async () => {
+    const purger = purgerAnswering({ ok: true });
+    const obs = fakeObs();
+    const c = collector();
+
+    purgeOrgFront(
+      { env: env(), executionCtx: c.executionCtx },
+      ORG_ID,
+      obs as never,
+      { purger, slugs: ['acme'] }
+    );
+    await c.settle();
+
+    expect(purger.purgeUrls).toHaveBeenCalledWith([COPY]);
+    expect(obs.error).toHaveBeenCalledWith(
+      'front copy: second purge not configured',
+      expect.objectContaining({ orgId: ORG_ID })
+    );
+  });
+
+  it('logs an object that refuses the schedule, never throwing', async () => {
+    const purger = purgerAnswering({ ok: true });
+    const later = laterNamespace(500);
+    const obs = fakeObs();
+    const c = collector();
+
+    purgeOrgFront(
+      {
+        env: env({ FRONT_PURGE_LATER: later.namespace as never }),
+        executionCtx: c.executionCtx,
+      },
+      ORG_ID,
+      obs as never,
+      { purger, slugs: ['acme'] }
+    );
+    await c.settle();
+
+    expect(purger.purgeUrls).toHaveBeenCalledTimes(1);
+    expect(obs.error).toHaveBeenCalledWith(
+      'front copy: second purge not scheduled',
+      expect.objectContaining({ orgId: ORG_ID, status: 500 })
+    );
+  });
+});
+
+describe('purgeFrontAgain (the alarm)', () => {
+  const env = (extra: Partial<Bindings> = {}) =>
+    ({
+      ENVIRONMENT: 'production',
+      CF_ZONE_ID: 'zone-1',
+      CF_API_TOKEN: TOKEN,
+      ...extra,
+    }) as unknown as Bindings;
+
+  it('purges the held addresses once more', async () => {
+    const purger = purgerAnswering({ ok: true });
+
+    const result = await purgeFrontAgain(
+      env(),
+      { orgId: ORG_ID, urls: [COPY] },
+      { purger }
+    );
+
+    expect(result).toEqual({ purged: true, tries: 1 });
+    expect(purger.purgeUrls).toHaveBeenCalledWith([COPY]);
+  });
+
+  it('says a failure is the second purge', async () => {
+    const purger = purgerAnswering(failed(403, [10000]));
+    const obs = fakeObs();
+
+    await purgeFrontAgain(
+      env(),
+      { orgId: ORG_ID, urls: [COPY] },
+      { purger, obs: obs as never }
+    );
+
+    expect(obs.error).toHaveBeenCalledWith(
+      'front copy: purge failed',
+      expect.objectContaining({ orgId: ORG_ID, again: true, status: 403 })
+    );
+  });
+
+  it('without the token sends nothing', async () => {
+    const fetch = vi.spyOn(globalThis, 'fetch');
+    const obs = fakeObs();
+
+    const result = await purgeFrontAgain(
+      env({ CF_API_TOKEN: undefined }),
+      { orgId: ORG_ID, urls: [COPY] },
+      { obs: obs as never }
+    );
+
+    expect(result).toEqual({ purged: false, tries: 0 });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('isHeldFrontPurge', () => {
+  it('takes an org id and its addresses', () => {
+    expect(isHeldFrontPurge({ orgId: ORG_ID, urls: [COPY] })).toBe(true);
+  });
+
+  it('refuses anything else', () => {
+    const many = Array.from(
+      { length: FRONT_PURGE_LATER_MAX_URLS + 1 },
+      (_, i) => `${COPY}?${i}`
+    );
+    for (const body of [
+      null,
+      'x',
+      { urls: [COPY] },
+      { orgId: '', urls: [COPY] },
+      { orgId: ORG_ID },
+      { orgId: ORG_ID, urls: [] },
+      { orgId: ORG_ID, urls: many },
+      { orgId: ORG_ID, urls: ['javascript:alert(1)'] },
+      { orgId: ORG_ID, urls: [42] },
+    ]) {
+      expect(isHeldFrontPurge(body)).toBe(false);
+    }
   });
 });

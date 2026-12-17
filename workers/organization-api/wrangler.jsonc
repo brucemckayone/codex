@@ -64,6 +64,26 @@
     }
   ],
 
+  // The second purge of an org's kept Front (Codex-4mxee.13): one
+  // FrontPurgeLater object per org, whose alarm purges again a minute after
+  // the write. The class is exported from src/index.ts. `migrations` inherits
+  // into every env; the `durable_objects` bindings do NOT, so each env below
+  // repeats them (the binding is optional in Bindings, and a missing one is
+  // logged at error in production by purgeOrgFront).
+  "durable_objects": {
+    "bindings": [
+      { "name": "FRONT_PURGE_LATER", "class_name": "FrontPurgeLater" }
+    ]
+  },
+
+  // new_sqlite_classes: the only Durable Object backend the free plan supports.
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["FrontPurgeLater"]
+    }
+  ],
+
   // KV Namespaces
   "kv_namespaces": [
     {
@@ -110,6 +130,11 @@
     // (NEON_BRANCH in CI, LOCAL_PROXY locally)
     "test": {
       "name": "organization-api-test",
+      "durable_objects": {
+        "bindings": [
+          { "name": "FRONT_PURGE_LATER", "class_name": "FrontPurgeLater" }
+        ]
+      },
       "vars": {
         "ENVIRONMENT": "test",
         "DB_METHOD": "LOCAL_PROXY",
@@ -165,6 +190,11 @@
     // Production environment
     "production": {
       "name": "organization-api-production",
+      "durable_objects": {
+        "bindings": [
+          { "name": "FRONT_PURGE_LATER", "class_name": "FrontPurgeLater" }
+        ]
+      },
       // Hyperdrive (Codex-s1i7h). PRODUCTION ONLY, on purpose: `wrangler dev`
       // resolves a Hyperdrive binding to a DIRECT connection string, so
       // binding it in `test` would exercise neither pooling nor query caching

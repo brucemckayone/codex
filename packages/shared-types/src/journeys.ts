@@ -291,7 +291,6 @@ export interface BrandTokenOverrides {
   } | null;
   /** Dark-theme fine-tune overrides (parallel to tokenOverrides). */
   darkTokenOverrides?: Record<string, string | null> | null;
-  heroLayout?: string;
 }
 
 /**
