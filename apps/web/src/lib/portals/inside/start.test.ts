@@ -4,13 +4,15 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { start, hosted } = vi.hoisted(() => ({
-  start: vi.fn(),
-  hosted: { on: true },
-}));
+const { start } = vi.hoisted(() => ({ start: vi.fn() }));
+// As Svelte has it: the host is a context, read only while a component is
+// made, and asked for in a tap it throws (lifecycle_outside_component; the
+// first build asked in the tap, and Start practice did nothing).
 vi.mock('$lib/components/player/global-player.svelte', () => ({
   player: { start },
-  hasPlayerHost: () => hosted.on,
+  hasPlayerHost: () => {
+    throw new Error('lifecycle_outside_component');
+  },
 }));
 
 import { startPracticeHref, startPracticeInTap } from './start';
@@ -41,7 +43,6 @@ const tap = (over: Partial<MouseEvent> = {}) =>
 describe('Start practice', () => {
   beforeEach(() => {
     start.mockReset();
-    hosted.on = true;
   });
 
   it('links into the inside at that practice', () => {
@@ -54,7 +55,7 @@ describe('Start practice', () => {
   });
 
   it('starts a film or recording in the tap, so it plays there, with no Up next after it', () => {
-    startPracticeInTap(tap(), portal, film);
+    startPracticeInTap(tap(), portal, film, true);
     expect(start).toHaveBeenCalledTimes(1);
     const [piece, opts] = start.mock.calls[0];
     expect(piece).toMatchObject({
@@ -68,15 +69,19 @@ describe('Start practice', () => {
   });
 
   it('a reading opens and plays nothing', () => {
-    startPracticeInTap(tap(), portal, { ...film, contentType: 'written' });
+    startPracticeInTap(
+      tap(),
+      portal,
+      { ...film, contentType: 'written' },
+      true
+    );
     expect(start).not.toHaveBeenCalled();
   });
 
   it('leaves a new tab or window to the browser, and plays nothing with no player here', () => {
-    startPracticeInTap(tap({ metaKey: true }), portal, film);
-    startPracticeInTap(tap({ button: 1 }), portal, film);
-    hosted.on = false;
-    startPracticeInTap(tap(), portal, film);
+    startPracticeInTap(tap({ metaKey: true }), portal, film, true);
+    startPracticeInTap(tap({ button: 1 }), portal, film, true);
+    startPracticeInTap(tap(), portal, film, false);
     expect(start).not.toHaveBeenCalled();
   });
 });

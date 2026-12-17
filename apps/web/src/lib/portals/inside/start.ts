@@ -10,10 +10,7 @@
  * only lets an element play from a tap). The inside's stage then takes the
  * same playing element into its page. A reading only opens.
  */
-import {
-  hasPlayerHost,
-  player,
-} from '$lib/components/player/global-player.svelte';
+import { player } from '$lib/components/player/global-player.svelte';
 import type { PracticeContentType } from '$lib/journeys/types';
 import { insideHref } from './address';
 
@@ -43,11 +40,16 @@ export function startPracticeHref(
   );
 }
 
-/** In the press: a film or recording starts playing; the link then opens the inside. */
+/**
+ * In the press: a film or recording starts playing; the link then opens the
+ * inside. `hosted` is the card's `hasPlayerHost()`, read while the card is
+ * made: the host is a Svelte context, and asked for in the tap it throws.
+ */
 export function startPracticeInTap(
   event: MouseEvent,
   portal: StartPortal,
-  practice: StartPractice
+  practice: StartPractice,
+  hosted: boolean
 ): void {
   if (
     event.button !== 0 ||
@@ -57,7 +59,7 @@ export function startPracticeInTap(
     event.altKey
   )
     return;
-  if (practice.contentType === 'written' || !hasPlayerHost()) return;
+  if (practice.contentType === 'written' || !hosted) return;
   const minutes = practice.durationSeconds
     ? Math.max(1, Math.round(practice.durationSeconds / 60))
     : null;
