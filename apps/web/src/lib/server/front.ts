@@ -27,10 +27,10 @@ import type { OrganizationData } from '$lib/types';
 import { createServerApi } from './api';
 
 /** The newest pieces the Front reads from: the taste, the lead and the counts. */
-export const FRONT_CATALOGUE = 50;
+const FRONT_CATALOGUE = 50;
 /** Portals: the flagship, the shelf and the head's courses (at most ten there). */
-export const FRONT_PORTALS = 12;
-export const FRONT_PEOPLE = 12;
+const FRONT_PORTALS = 12;
+const FRONT_PEOPLE = 12;
 
 export interface FrontLoadInput {
   platform: App.Platform | undefined;

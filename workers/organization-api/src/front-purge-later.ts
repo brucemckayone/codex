@@ -42,11 +42,7 @@ export class FrontPurgeLater implements DurableObject {
   /**
    * POST {@link FRONT_PURGE_LATER_PATH} `{ orgId, urls }`: hold the addresses
    * and set the alarm. 204, or 400 for a body that is not one, 404 elsewhere.
-   *
-   * Invoked by workerd when `purgeOrgFront` fetches this object's stub, never
-   * called statically, so every dead-code detector flags it.
    */
-  // fallow-ignore-next-line unused-class-member
   async fetch(request: Request): Promise<Response> {
     const { pathname } = new URL(request.url);
     if (request.method !== 'POST' || pathname !== FRONT_PURGE_LATER_PATH) {
@@ -70,11 +66,7 @@ export class FrontPurgeLater implements DurableObject {
    * The second purge. What is held is forgotten BEFORE the purge, so a
    * schedule that lands while it runs is held for its own alarm, never
    * dropped with this one. The purge never throws; its failure is logged.
-   *
-   * Invoked by workerd when the alarm set in `fetch` is due, never called
-   * statically, so every dead-code detector flags it.
    */
-  // fallow-ignore-next-line unused-class-member
   async alarm(): Promise<void> {
     const held = await this.state.storage.get<HeldFrontPurge>(HELD);
     await this.state.storage.delete(HELD);
