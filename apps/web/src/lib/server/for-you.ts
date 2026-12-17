@@ -4,7 +4,7 @@
  * the visit New since counts from.
  *
  * Since part 10.10 (Codex-4mxee.10.10) For you itself is drawn in the
- * browser from the org's sets (`$lib/org-copy/views` `forYouPageOf`), and
+ * browser from the org's sets (`$lib/org-copy/views/for-you` `forYouPageOf`), and
  * the page's load reads nothing for it. These readers serve the sets
  * (`./org-sets`, the standing and the activity), the cards' access
  * (`./kind-view`) and Your membership (`./membership-page`).

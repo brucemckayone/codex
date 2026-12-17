@@ -4,7 +4,7 @@
  * `./org-sets`): the visit New since counts from, the portals you are in
  * with their paths, and what opens the cards. A failed read is never an
  * empty one. For you's page itself is drawn from the sets
- * (`$lib/org-copy/views` `forYouPageOf`, tested there).
+ * (`$lib/org-copy/views/for-you` `forYouPageOf`, tested there).
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { readCardAccess, readVisitSince, readYourPortals } from './for-you';

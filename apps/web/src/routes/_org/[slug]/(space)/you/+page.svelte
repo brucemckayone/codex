@@ -11,7 +11,7 @@
   import { followingStore } from '$lib/client/following.svelte';
   import YouPage from '$lib/components/you/YouPage.svelte';
   import { placeSets } from '$lib/org-copy/place-sets';
-  import { youPageOf } from '$lib/org-copy/views';
+  import { youPageOf } from '$lib/org-copy/views/you';
   import * as m from '$paraglide/messages';
   import type { PageData } from './$types';
 

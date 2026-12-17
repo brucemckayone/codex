@@ -23,7 +23,7 @@
   import { picksCookie } from '$lib/for-you/org';
   import { frontPageOf } from '$lib/front/front-page';
   import { placeSets } from '$lib/org-copy/place-sets';
-  import { forYouPageOf } from '$lib/org-copy/views';
+  import { forYouPageOf } from '$lib/org-copy/views/for-you';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();

@@ -11,7 +11,7 @@
   import { followingStore } from '$lib/client/following.svelte';
   import PortalsPage from '$lib/components/portals/PortalsPage.svelte';
   import { placeSets } from '$lib/org-copy/place-sets';
-  import { portalsPageOf } from '$lib/org-copy/views';
+  import { portalsPageOf } from '$lib/org-copy/views/portals';
   import * as m from '$paraglide/messages';
   import type { PageData } from './$types';
 

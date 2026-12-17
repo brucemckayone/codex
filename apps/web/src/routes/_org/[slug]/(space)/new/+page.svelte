@@ -11,7 +11,7 @@
   import { followingStore } from '$lib/client/following.svelte';
   import NewSincePage from '$lib/components/new-since/NewSincePage.svelte';
   import { placeSets } from '$lib/org-copy/place-sets';
-  import { newSincePageOf } from '$lib/org-copy/views';
+  import { newSincePageOf } from '$lib/org-copy/views/new-since';
   import * as m from '$paraglide/messages';
   import type { PageData } from './$types';
 

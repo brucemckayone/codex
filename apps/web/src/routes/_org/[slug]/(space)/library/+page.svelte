@@ -50,7 +50,7 @@
   } from '$lib/collections';
   import { libraryNeedsRead } from '$lib/collections/library';
   import { placeSets } from '$lib/org-copy/place-sets';
-  import { libraryPageOf } from '$lib/org-copy/views';
+  import { libraryPageOf } from '$lib/org-copy/views/library';
   import { loadSavedFromServer, savedCollection } from '$lib/collections/saved';
   import { claimBarTools } from '$lib/components/layout/ActionBar/bar-tools.svelte';
   import LibraryFilterGroups from '$lib/components/library/LibraryFilterGroups.svelte';

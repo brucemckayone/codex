@@ -22,16 +22,12 @@ vi.mock('./org-copy.svelte', () => ({ orgCopy: copy }));
 
 import { placeSets } from './place-sets';
 import type { OrgSets } from './sets';
-import {
-  forYouPageOf,
-  forYouPieceOf,
-  libraryPageOf,
-  newSinceOf,
-  newSincePageOf,
-  portalsPageOf,
-  topicPageOf,
-  youPageOf,
-} from './views';
+import { forYouPageOf, forYouPieceOf } from './views/for-you';
+import { libraryPageOf } from './views/library';
+import { newSinceOf, newSincePageOf } from './views/new-since';
+import { portalsPageOf } from './views/portals';
+import { topicPageOf } from './views/topic';
+import { youPageOf } from './views/you';
 
 const ORG = { id: 'org-1', slug: 'bones' };
 const portal = (i: number) => ({ pageId: `p${i}`, courseId: `c${i}` });

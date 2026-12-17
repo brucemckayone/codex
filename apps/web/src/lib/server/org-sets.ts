@@ -38,7 +38,7 @@ import {
   type SomeSets,
   type UnderWay,
 } from '$lib/org-copy/sets';
-import { forYouNewestOf } from '$lib/org-copy/views';
+import { forYouNewestOf } from '$lib/org-copy/views/for-you';
 import type { TopicPortal } from '$lib/topics/page';
 import {
   isInProgress,

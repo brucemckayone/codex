@@ -7,7 +7,7 @@
  * reads, and an unknown slug fans out to nothing. What the Front itself
  * reads, awaits and streams is `$lib/server/front`'s, tested there. For you
  * reads nothing here since part 10.10 (Codex-4mxee.10.10): it is drawn from
- * the org's sets (`$lib/org-copy/views`, tested there).
+ * the org's sets (`$lib/org-copy/views/for-you`, tested there).
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';

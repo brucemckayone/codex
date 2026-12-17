@@ -29,7 +29,7 @@ export interface TopicPerson {
   avatarUrl: string | null;
 }
 
-/** What a topic's page draws (from the org's sets since part 10.10, `$lib/org-copy/views`). */
+/** What a topic's page draws (from the org's sets since part 10.10, `$lib/org-copy/views/topic`). */
 export interface TopicPageData {
   topic: TopicItem;
   /** Every topic of the org's, in the curator's order (Other topics). */

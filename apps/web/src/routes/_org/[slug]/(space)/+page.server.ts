@@ -11,7 +11,7 @@
  *
  * FOR YOU READS NOTHING HERE (part 10.10, Codex-4mxee.10.10; the lead's
  * option 1, 2026-12-17). It is drawn in the browser from the org's sets
- * (`$lib/org-copy/views` `forYouPageOf`): on a first page the frame awaits
+ * (`$lib/org-copy/views/for-you` `forYouPageOf`): on a first page the frame awaits
  * the catalogue for it and streams the rest, as this load once awaited and
  * streamed its reads. This load only says which page, the time its words
  * are read at, and the picks memory the request carries. It stays, and a

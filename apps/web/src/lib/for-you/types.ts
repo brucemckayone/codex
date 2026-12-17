@@ -1,7 +1,7 @@
 /**
  * What For you draws (Org Home epic 5, Codex-4mxee.5). Since part 10.10
  * (Codex-4mxee.10.10) it is built in the browser from the org's sets
- * (`$lib/org-copy/views` `forYouPageOf`): the page's server load asks the
+ * (`$lib/org-copy/views/for-you` `forYouPageOf`): the page's server load asks the
  * workers nothing for someone inside.
  *
  * The person's own half (5.2) is STREAMED: each part has its own skeleton, so

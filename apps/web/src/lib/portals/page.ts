@@ -19,7 +19,7 @@ import { portalsInOrder } from '$lib/for-you/yours';
 import type { JourneyCardView } from '$lib/page-builder';
 import { insideHref } from './inside/address';
 
-/** What the page draws: from the org's sets since part 10.10 (`$lib/org-copy/views`). */
+/** What the page draws: from the org's sets since part 10.10 (`$lib/org-copy/views/portals`). */
 export interface PortalsPageData {
   portals: ForYouRead<JourneyCardView[]>;
   /** The read stopped at its limit: the count says "at least". */

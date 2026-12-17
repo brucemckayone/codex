@@ -15,7 +15,7 @@
   import { followingStore } from '$lib/client/following.svelte';
   import TopicPage from '$lib/components/topics/TopicPage.svelte';
   import { placeSets } from '$lib/org-copy/place-sets';
-  import { topicPageOf } from '$lib/org-copy/views';
+  import { topicPageOf } from '$lib/org-copy/views/topic';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
