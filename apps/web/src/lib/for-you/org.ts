@@ -154,6 +154,29 @@ export function picksMemory(
   return { foot: match[1] < today, remember: null };
 }
 
+/**
+ * The memory's cookie. Since part 10.10 the browser writes it (For you is
+ * drawn there from the org's sets, and the server no longer knows the
+ * picks), so it is not httpOnly, under a new name: a page cannot overwrite
+ * the httpOnly cookie the server wrote before (`OLD_PICKS_COOKIE`), which is
+ * still read until it runs out (30 days).
+ */
+export const PICKS_COOKIE = 'codex-fy-picked';
+export const OLD_PICKS_COOKIE = 'codex-fy-picks';
+const PICKS_COOKIE_MAX_AGE = 60 * 60 * 24 * 30;
+
+/** The memory a request carries, the browser's cookie first. */
+export function picksMemoryIn(
+  get: (name: string) => string | undefined
+): string | null {
+  return get(PICKS_COOKIE) ?? get(OLD_PICKS_COOKIE) ?? null;
+}
+
+/** The `document.cookie` line that remembers `value` (`day.key`). */
+export function picksCookie(value: string, secure: boolean): string {
+  return `${PICKS_COOKIE}=${value}; Path=/; Max-Age=${PICKS_COOKIE_MAX_AGE}; SameSite=Lax${secure ? '; Secure' : ''}`;
+}
+
 /** Topics with something in them (a missing count is not a zero). */
 export function liveTopics(topics: readonly TopicItem[]): TopicItem[] {
   return topics.filter((topic) => topic.contentCount !== 0);

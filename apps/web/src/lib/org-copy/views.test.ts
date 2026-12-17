@@ -23,6 +23,8 @@ vi.mock('./org-copy.svelte', () => ({ orgCopy: copy }));
 import { placeSets } from './place-sets';
 import type { OrgSets } from './sets';
 import {
+  forYouPageOf,
+  forYouPieceOf,
   libraryPageOf,
   newSinceOf,
   newSincePageOf,
@@ -39,7 +41,8 @@ const catalogue = (count = 2) => ({
   topics: { ok: true as const, value: [] },
   portals: {
     ok: true as const,
-    value: Array.from({ length: count }, (_, i) => portal(i)),
+    // A card's ids are all these places read of it.
+    value: Array.from({ length: count }, (_, i) => portal(i)) as never,
   },
 });
 const standing = {
@@ -54,7 +57,7 @@ const standing = {
 };
 const activity = {
   underWay: { ok: true as const, value: { items: [], total: 0 } },
-  yours: { ok: true as const, value: [{ ...portal(0), path: null }] },
+  yours: { ok: true as const, value: [{ ...portal(0), path: null }] as never },
   since: { ok: true as const, value: { from: '2026-12-01', first: false } },
   courses: { ok: true as const, value: [] },
 };
@@ -576,5 +579,289 @@ describe('Your library', () => {
     );
     expect(data.portals).toEqual({ ok: false });
     expect(data.topics).toEqual([]);
+  });
+});
+
+describe('For you (its load reads nothing since part 10.10)', () => {
+  const NOW = '2026-12-13T12:00:00.000Z';
+  const piece = (
+    id: string,
+    publishedAt: string,
+    over: Record<string, unknown> = {}
+  ) => ({
+    id,
+    slug: id,
+    title: id,
+    contentType: 'video' as const,
+    thumbnail: `${id}.jpg`,
+    durationSeconds: 600,
+    publishedAt,
+    featured: false,
+    categorySlugs: [],
+    organizationSlug: 'bones',
+    creator: { id: 'c1', name: 'Ada' },
+    isFree: false,
+    isPurchasable: true,
+    priceCents: 500,
+    isTierGated: false,
+    isFollowerGated: false,
+    isTeamOnly: false,
+    includedInTierIds: [],
+    ...over,
+  });
+  const read = (pieces: unknown[]) => ({
+    ok: true as const,
+    pieces,
+    total: pieces.length,
+    capped: false,
+  });
+  const free = { isFree: true, isPurchasable: false, priceCents: 0 };
+  const forYouCatalogue = (over: Record<string, unknown> = {}) => ({
+    kinds: {
+      video: read([
+        piece('v-old', '2026-12-01T00:00:00.000Z', free),
+        piece('v-new', '2026-12-12T00:00:00.000Z', { featured: true }),
+      ]),
+      audio: read([
+        piece('a-1', '2026-12-10T00:00:00.000Z', {
+          contentType: 'audio',
+          durationSeconds: 300,
+        }),
+      ]),
+      written: read([
+        piece('w-1', '2026-12-11T00:00:00.000Z', {
+          contentType: 'written',
+          durationSeconds: 240,
+        }),
+      ]),
+    },
+    topics: { ok: true as const, value: [{ slug: 'ritual', name: 'Ritual' }] },
+    portals: {
+      ok: true as const,
+      value: Array.from({ length: 30 }, (_, i) => ({
+        ...portal(i),
+        featured: i === 0,
+        coverImageUrl: `p${i}.jpg`,
+      })),
+    },
+    plans: {
+      ok: true as const,
+      value: [
+        { id: 't2', name: 'Pro', priceMonthly: 2000, priceAnnual: 20000 },
+        { id: 't1', name: 'Circle', priceMonthly: 1000, priceAnnual: 9600 },
+      ],
+    },
+    startHere: { id: 'v-old', description: 'Begin here.' },
+    ...over,
+  });
+  const forYou = (
+    over: Partial<OrgSets> = {},
+    input: { picksMemory?: string | null; following?: boolean } = {}
+  ) =>
+    forYouPageOf(
+      placeSets(ORG, {
+        sets: sets({
+          catalogue: forYouCatalogue() as never,
+          standing,
+          activity,
+          ...over,
+        }),
+        setsLater: null,
+      }),
+      { now: NOW, picksMemory: null, ...input }
+    );
+
+  it('is null until the catalogue is held: the page waits for it', () => {
+    env.browser = false;
+    expect(
+      forYouPageOf(placeSets(ORG, { sets: null, setsLater: null }), {
+        now: NOW,
+        picksMemory: null,
+      })
+    ).toBeNull();
+  });
+
+  it('the org’s half: the newest of every kind, the first 24 portals, featured picks first', () => {
+    const view = forYou();
+    if (!view) throw new Error('no view');
+    const { fromOrg } = view.data;
+    // The featured portal and film, topped up to three with the newest.
+    expect(
+      fromOrg.picks.map((pick) =>
+        pick.kind === 'portal' ? pick.portal.pageId : pick.piece.id
+      )
+    ).toEqual(['p0', 'v-new', 'w-1']);
+    expect(fromOrg.newest.map((p) => p.id)).toEqual(['a-1', 'v-old']);
+    expect(fromOrg.portals).toHaveLength(24);
+    expect(fromOrg.portalsAtCap).toBe(true);
+    expect(view.data.now).toBe(NOW);
+  });
+
+  it('a piece as For you reads it: the same picture, length, address and price', () => {
+    const film = forYouPieceOf(piece('v', NOW) as never);
+    expect(film).toMatchObject({
+      thumbnailUrl: 'v.jpg',
+      mediaItem: { durationSeconds: 600 },
+      readingSeconds: null,
+      organization: { slug: 'bones' },
+      priceCents: 500,
+    });
+    const text = forYouPieceOf(
+      piece('w', NOW, { contentType: 'written', durationSeconds: 240 }) as never
+    );
+    expect(text).toMatchObject({ mediaItem: null, readingSeconds: 240 });
+  });
+
+  it('Start here: the newest free piece, with the description the catalogue keeps for it', () => {
+    expect(forYou()?.data.startPick).toMatchObject({
+      id: 'v-old',
+      description: 'Begin here.',
+    });
+    const none = forYou({
+      catalogue: forYouCatalogue({
+        kinds: { video: NONE, audio: NONE, written: NONE },
+        startHere: null,
+      }) as never,
+    });
+    expect(none?.data.startPick).toBeNull();
+  });
+
+  it('a first sight of the picks keeps Picked up top, and remembers today', () => {
+    const view = forYou();
+    expect(view?.data.fromOrg.pickedAtFoot).toBe(false);
+    expect(view?.remember).toMatch(/^2026-12-13\.[0-9a-z]+$/);
+  });
+
+  it('the same picks first seen on an earlier day go to the foot, and nothing is written', () => {
+    const key = forYou()?.remember?.split('.')[1];
+    const earlier = forYou({}, { picksMemory: `2026-12-10.${key}` });
+    expect(earlier?.data.fromOrg.pickedAtFoot).toBe(true);
+    expect(earlier?.remember).toBeNull();
+    const today = forYou({}, { picksMemory: `2026-12-13.${key}` });
+    expect(today?.data.fromOrg.pickedAtFoot).toBe(false);
+    expect(today?.remember).toBeNull();
+  });
+
+  it('the welcome’s standing: a member’s plan, its renewal and the year’s saving', async () => {
+    const member = (membership: Record<string, unknown>) =>
+      forYou({
+        standing: {
+          ok: true,
+          value: {
+            ...standing.value,
+            tierId: 't1',
+            membership: {
+              tierId: 't1',
+              tierName: 'Circle',
+              status: 'active',
+              billingInterval: 'month',
+              currentPeriodEnd: '2027-01-01T00:00:00.000Z',
+              cancelAtPeriodEnd: false,
+              priceMonthly: 1000,
+              priceAnnual: 9600,
+              ...membership,
+            },
+          },
+        },
+      })?.data.yours.standing;
+    expect(await member({})).toEqual({
+      ok: true,
+      value: {
+        kind: 'member',
+        tierName: 'Circle',
+        periodEnd: '2027-01-01T00:00:00.000Z',
+        ending: false,
+        due: false,
+        yearly: false,
+        saving: expect.objectContaining({}),
+      },
+    });
+    expect(await member({ status: 'past_due' })).toMatchObject({
+      value: { due: true },
+    });
+    expect(await member({ billingInterval: 'year' })).toMatchObject({
+      value: { yearly: true, saving: null },
+    });
+  });
+
+  it('the team; anyone else with whether they follow and the cheapest plan; a failed standing fails', async () => {
+    const team = forYou({
+      standing: { ok: true, value: { ...standing.value, team: true } },
+    });
+    expect(await team?.data.yours.standing).toEqual({
+      ok: true,
+      value: { kind: 'team' },
+    });
+    const other = await forYou({}, { following: true })?.data.yours.standing;
+    expect(other).toMatchObject({
+      ok: true,
+      value: { kind: 'other', following: true, offer: { monthlyCents: 1000 } },
+    });
+    const failed = forYou({ standing: { ok: false } });
+    expect(await failed?.data.yours.standing).toEqual({ ok: false });
+    expect(await failed?.data.yours.access).toEqual({ ok: false });
+  });
+
+  it('Continue: the twenty newest played, with the count; Your portals; a failure fails alone', async () => {
+    const item = (i: number) => ({ id: `u${i}`, topics: ['ritual'] });
+    const view = forYou({
+      activity: {
+        ...activity,
+        underWay: {
+          ok: true,
+          value: {
+            items: Array.from({ length: 25 }, (_, i) => item(i)) as never,
+            total: 31,
+          },
+        },
+      },
+    });
+    const cont = await view?.data.yours.continue;
+    expect(cont?.ok && cont.value.items).toHaveLength(20);
+    expect(cont?.ok && cont.value.items[0]).toEqual({ id: 'u0' });
+    expect(cont?.ok && cont.value.total).toBe(31);
+    expect(await view?.data.yours.portals).toEqual(activity.yours);
+    const failed = forYou({
+      activity: { ...activity, underWay: { ok: false } },
+    });
+    expect(await failed?.data.yours.continue).toEqual({ ok: false });
+    expect(await failed?.data.yours.portals).toEqual(activity.yours);
+  });
+
+  it('New since: strictly after the visit, newest first, twelve at most, with the count', async () => {
+    const many = Array.from({ length: 14 }, (_, i) =>
+      piece(`n${i}`, `2026-12-12T${String(i).padStart(2, '0')}:00:00.000Z`)
+    );
+    const view = forYou({
+      catalogue: forYouCatalogue({
+        kinds: {
+          video: read([piece('edge', '2026-12-12T00:00:00.000Z'), ...many]),
+          audio: NONE,
+          written: NONE,
+        },
+      }) as never,
+      activity: {
+        ...activity,
+        since: {
+          ok: true,
+          value: { from: '2026-12-12T00:00:00.000Z', first: false },
+        },
+      },
+    });
+    const since = await view?.data.yours.newSince;
+    expect(since?.ok && since.value.items).toHaveLength(12);
+    expect(since?.ok && since.value.items[0]?.id).toBe('n13');
+    expect(since?.ok && since.value.total).toBe(13);
+    const failed = forYou({ activity: { ...activity, since: { ok: false } } });
+    expect(await failed?.data.yours.newSince).toEqual({ ok: false });
+  });
+
+  it('the topics are the catalogue’s, and a follow pressed since words the cards at once', async () => {
+    const view = forYou({}, { following: true });
+    expect(await view?.data.fromOrg.topics).toEqual(forYouCatalogue().topics);
+    expect(await view?.data.yours.access).toMatchObject({
+      ok: true,
+      value: { following: true },
+    });
   });
 });

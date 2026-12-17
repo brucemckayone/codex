@@ -3,6 +3,11 @@
   for someone inside (follows, bought or a member), the Front for everyone
   else (epic 12, Codex-4mxee.12.1). The load picks; `view` says which.
 
+  For you is drawn here from the org's sets (part 10.10, Codex-4mxee.10.10):
+  the load reads nothing for it. On a first page the frame awaited the
+  catalogue for it, and your own half streams, as it did. With the catalogue
+  not held yet (a move that beat the stream), the page waits for it.
+
   A keyed each-of-one, not an `{#if}`: with Svelte's async mode an `{#if}`
   child can re-render with the NEXT data before the block removes it (prod
   froze, #724). An auth change flips `view` (a sign-in in another tab
@@ -11,17 +16,53 @@
   its own value until it is removed.
 -->
 <script lang="ts">
+  import { browser } from '$app/environment';
+  import { followingStore } from '$lib/client/following.svelte';
   import ForYou from '$lib/components/for-you/ForYou.svelte';
   import Front from '$lib/components/front/Front.svelte';
+  import { picksCookie } from '$lib/for-you/org';
   import { frontPageOf } from '$lib/front/front-page';
+  import { placeSets } from '$lib/org-copy/place-sets';
+  import { forYouPageOf } from '$lib/org-copy/views';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
+
+  /** For you from the sets, for this data; null until the catalogue is held. */
+  function forYouOf(shown: PageData) {
+    if (shown.view !== 'for-you') return null;
+    return forYouPageOf(placeSets(shown.org, shown), {
+      now: shown.now,
+      picksMemory: shown.picksMemory,
+      following:
+        browser && followingStore.has(shown.org.id)
+          ? followingStore.get(shown.org.id)
+          : undefined,
+    });
+  }
+
+  const forYou = $derived(forYouOf(data));
+
+  $effect(() => {
+    if (data.view !== 'for-you') return;
+    // New picks: remember the day they were first seen, in the cookie the
+    // server reads to place Picked on the next first page.
+    if (forYou?.remember) {
+      document.cookie = picksCookie(forYou.remember, location.protocol === 'https:');
+    }
+    // The catalogue not held yet: bring it, and the page draws.
+    if (!forYou) void placeSets(data.org, data).later('catalogue');
+  });
 </script>
 
 {#each [data] as shown (shown.view)}
   {#if shown.view === 'for-you'}
-    <ForYou data={shown} org={shown.org} user={shown.user} />
+    {@const view = shown === data ? forYou : forYouOf(shown)}
+    <!-- Null only while a move waits for the catalogue (it beat the stream):
+         nothing is drawn rather than a part that would read as "none". -->
+    {#if view}
+      <ForYou data={view.data} org={shown.org} user={shown.user} />
+    {/if}
   {:else}
     <Front front={frontPageOf(shown.org, shown)} />
   {/if}

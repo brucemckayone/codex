@@ -255,6 +255,18 @@ describe('the parts part 10.10 adds (Codex-4mxee.10.10)', () => {
     expect(catalogue.appIcon).toBe(true);
   });
 
+  it('names For you’s Start here and keeps its description alone, no piece’s', async () => {
+    const api = fakeApi({ video: 2, written: 1 });
+    const catalogue = await readCatalogue(api as never, ORG);
+    // The newest free film of five minutes or more (every row here is one).
+    expect(catalogue.startHere).toEqual({
+      id: 'video0',
+      description: 'A long description the page never needs.',
+    });
+    const kept = catalogue.kinds.video.ok ? catalogue.kinds.video.pieces : [];
+    expect(kept[0]).not.toHaveProperty('description');
+  });
+
   it('a failed portals, people or plans read fails that part alone', async () => {
     const api = fakeApi({ video: 1 });
     api.access.listPublishedJourneys.mockRejectedValueOnce(new Error('down'));

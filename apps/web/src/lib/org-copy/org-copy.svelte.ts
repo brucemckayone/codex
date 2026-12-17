@@ -67,12 +67,13 @@ function read<T>(
 }
 
 /*
-  Part 10.10 added parts to the catalogue (its portals) and the standing
-  (the membership): a copy kept by 10.9 has neither, and a place drawn from
-  them must never read one as "none". Such a copy is dropped on arrival,
-  and the frame's sets take its place.
+  Part 10.10 added parts to the catalogue (its portals, and Start here's
+  piece) and the standing (the membership): a copy kept before has none of
+  them, and a place drawn from them must never read one as "none". Such a
+  copy is dropped on arrival, and the frame's sets take its place.
 */
-const wholeCatalogue = (value: OrgCatalogue) => value?.portals !== undefined;
+const wholeCatalogue = (value: OrgCatalogue) =>
+  value?.portals !== undefined && value.startHere !== undefined;
 const wholeStanding = (value: ForYouRead<OrgStanding>) =>
   !value?.ok || value.value.membership !== undefined;
 
@@ -143,6 +144,11 @@ function mergeCatalogue(
     people: keepGood(next.people, prev.people),
     plans: keepGood(next.plans, prev.plans),
     appIcon: next.appIcon ?? prev.appIcon,
+    // Start here is picked from every kind: with one of them not read, the
+    // held pick stands.
+    startHere: Object.values(next.kinds).every((read) => read.ok)
+      ? next.startHere
+      : (prev.startHere ?? next.startHere),
   };
 }
 

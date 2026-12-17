@@ -46,12 +46,15 @@ function warn(part: string, orgId: string, error: unknown) {
 
 /**
  * Every published piece the public list holds for `params`, up to `cap`, in
- * its order (newest first): page one, then the rest at once.
+ * its order (newest first): page one, then the rest at once. `described`,
+ * when given, is filled with each piece's description, which a piece does
+ * not keep (For you's Start here draws one, part 10.10).
  */
 export async function readEveryPiece(
   api: Pick<Api, 'content'>,
   params: Record<string, string>,
-  cap = KIND_READ_CAP
+  cap = KIND_READ_CAP,
+  described?: Map<string, string | null>
 ): Promise<{ pieces: Piece[]; total: number; capped: boolean }> {
   const pageOf = (page: number) =>
     start(() =>
@@ -81,6 +84,7 @@ export async function readEveryPiece(
       if (seen.has(row.id) || pieces.length >= cap) continue;
       seen.add(row.id);
       pieces.push(pieceOf(row));
+      described?.set(row.id, row.description ?? null);
     }
   }
   return { pieces, total, capped: total > pieces.length };

@@ -23,6 +23,7 @@
 import type { KVNamespace } from '@cloudflare/workers-types';
 import { CacheType, VersionedCache } from '@codex/cache';
 import type { ForYouRead } from '$lib/for-you/types';
+import { startPickOf } from '$lib/for-you/yours';
 import type { PieceType } from '$lib/kinds/filters';
 import { KIND_ROUTES } from '$lib/kinds/view';
 import { logger } from '$lib/observability';
@@ -37,6 +38,7 @@ import {
   type SomeSets,
   type UnderWay,
 } from '$lib/org-copy/sets';
+import { forYouNewestOf } from '$lib/org-copy/views';
 import type { TopicPortal } from '$lib/topics/page';
 import {
   isInProgress,
@@ -80,9 +82,15 @@ const TYPES = Object.values(KIND_ROUTES) as PieceType[];
 function readKind(
   api: Api,
   orgId: string,
-  type: PieceType
+  type: PieceType,
+  described?: Map<string, string | null>
 ): Promise<PiecesRead> {
-  return readEveryPiece(api, { orgId, contentType: type }).then(
+  return readEveryPiece(
+    api,
+    { orgId, contentType: type },
+    undefined,
+    described
+  ).then(
     (value): PiecesRead => ({ ok: true, ...value }),
     (error: unknown): PiecesRead => {
       logger.warn('Org sets: a kind was not read', {
@@ -126,8 +134,10 @@ export async function readCatalogue(
   org: SetsOrg,
   context: SetsContext = {}
 ): Promise<OrgCatalogue> {
+  // Each piece's description, kept here only: Start here's alone goes out.
+  const described = new Map<string, string | null>();
   const [kinds, topics, portals, people, plans, appIcon] = await Promise.all([
-    Promise.all(TYPES.map((type) => readKind(api, org.id, type))),
+    Promise.all(TYPES.map((type) => readKind(api, org.id, type, described))),
     readTopics(api, org.id),
     part(
       'portals',
@@ -154,7 +164,7 @@ export async function readCatalogue(
     part('plans', org.id, async () => (await api.tiers.list(org.id)) ?? []),
     (context.appIcon ?? (async () => false))().catch(() => false),
   ]);
-  return {
+  const catalogue: OrgCatalogue = {
     kinds: Object.fromEntries(
       TYPES.map((type, i) => [type, kinds[i]])
     ) as Record<PieceType, PiecesRead>,
@@ -163,6 +173,13 @@ export async function readCatalogue(
     people,
     plans,
     appIcon,
+  };
+  const start = startPickOf(forYouNewestOf(catalogue));
+  return {
+    ...catalogue,
+    startHere: start
+      ? { id: start.id, description: described.get(start.id) ?? null }
+      : null,
   };
 }
 

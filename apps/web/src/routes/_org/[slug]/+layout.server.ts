@@ -24,6 +24,7 @@ import { logger } from '$lib/observability';
 import {
   ALL_SETS,
   drawnForAnyoneSignedIn,
+  drawnOnceInside,
   setsDrawnAt,
 } from '$lib/org-copy/places';
 import { lastKindOf, type OrgSetName, type SomeSets } from '$lib/org-copy/sets';
@@ -93,6 +94,7 @@ export const load: LayoutServerLoad = async ({
   const studio = untrack(() => route.id?.includes('/studio') ?? false);
   const drawn = untrack(() => setsDrawnAt(route.id));
   const forSignedIn = untrack(() => drawnForAnyoneSignedIn(route.id));
+  const onceInside = untrack(() => drawnOnceInside(route.id));
 
   /**
    * Why control reached the bottom of this load, if it does.
@@ -143,6 +145,7 @@ export const load: LayoutServerLoad = async ({
         studio,
         drawn,
         forSignedIn,
+        onceInside,
         context: setsContext(org, platform, fetch),
       });
 
@@ -235,6 +238,7 @@ export const load: LayoutServerLoad = async ({
         studio,
         drawn,
         forSignedIn,
+        onceInside,
         context: setsContext(org, platform, fetch),
       });
 
@@ -347,6 +351,8 @@ async function loadFrame(
     drawn: readonly OrgSetName[];
     /** The place is for anyone signed in: its own sets are read for them too. */
     forSignedIn: boolean;
+    /** Its sets wait for the gate: the address is the Front's for anyone else. */
+    onceInside: boolean;
     context: SetsContext;
   }
 ): Promise<{
@@ -364,9 +370,16 @@ async function loadFrame(
   // browser still keeps it for the next move, and the first answer waits on
   // none of it.
   const drawn = readSets ? place.drawn : [];
-  const awaited =
-    drawn.length > 0 ? readOrgSets(api, org, drawn, place.context) : null;
+  const early =
+    drawn.length > 0 && !place.onceInside
+      ? readOrgSets(api, org, drawn, place.context)
+      : null;
   const inside = await readViewerInside(api, org.id, user);
+  const awaited =
+    early ??
+    (inside && drawn.length > 0
+      ? readOrgSets(api, org, drawn, place.context)
+      : null);
   const rest = ALL_SETS.filter((name) => !drawn.includes(name));
   const later =
     readSets && inside && rest.length > 0

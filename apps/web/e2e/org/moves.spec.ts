@@ -191,7 +191,9 @@ const clickLink = (href: string) => async (page: Page) => {
 /**
  * The places part 10.10 moves to the browser's copy, one at a time
  * (Codex-4mxee.10.10): a move onto one of them BLOCKS on any data request.
- * The places not yet moved are pressed too, and only reported.
+ * For you is pressed too: it keeps its server load (the Front's kept copy
+ * needs it; the lead, 2026-12-17, option 1), so its move asks exactly one
+ * request, its own data, which reads no worker beyond the org.
  */
 const MOVED: ReadonlySet<string> = new Set<string>([
   'portals',
@@ -343,10 +345,10 @@ test.describe('Moves between local-first places', () => {
       const moved = MOVED.has(placeOf(r.landedOn));
       test.info().annotations.push({
         type: 'move (reported, never blocks)',
-        description: `${r.move} -> ${r.landedOn}: drawn in ${r.drawnMs ?? '?'} ms, ${r.requests.length} data request(s)${moved ? '' : ' (not moved yet: reported only)'}`,
+        description: `${r.move} -> ${r.landedOn}: drawn in ${r.drawnMs ?? '?'} ms, ${r.requests.length} data request(s)${moved ? '' : ' (keeps its server load)'}`,
       });
       console.log(
-        `move ${r.move.padEnd(20)} -> ${r.landedOn.padEnd(16)} drawn ${String(r.drawnMs ?? '?').padStart(5)} ms   requests ${r.requests.length}${r.requests.length ? `: ${r.requests.join(', ')}` : ''}${moved ? '' : '   (not moved yet)'}`
+        `move ${r.move.padEnd(20)} -> ${r.landedOn.padEnd(16)} drawn ${String(r.drawnMs ?? '?').padStart(5)} ms   requests ${r.requests.length}${r.requests.length ? `: ${r.requests.join(', ')}` : ''}${moved ? '' : '   (keeps its server load)'}`
       );
     }
     await test.info().attach('moves-places.json', {
@@ -366,5 +368,12 @@ test.describe('Moves between local-first places', () => {
         )
         .toBeLessThanOrEqual(limit);
     }
+
+    // For you asks its own data and nothing else: no remote read, no second
+    // request (budgets.json `move.requests` names why it is out of scope).
+    const forYou = results.find((r) => placeOf(r.landedOn) === 'for-you');
+    expect
+      .soft(forYou?.requests, 'the move to For you asks only its own data')
+      .toEqual(['GET /__data.json']);
   });
 });

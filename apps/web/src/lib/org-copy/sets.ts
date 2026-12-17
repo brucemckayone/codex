@@ -68,6 +68,12 @@ export interface OrgCatalogue {
   plans?: ForYouRead<SubscriptionTier[]>;
   /** Its logo serves as its app's icon (You's install row). */
   appIcon?: boolean;
+  /**
+   * For you's Start here (part 10.10): the one piece it offers and its
+   * description, the one field For you draws that a piece does not keep.
+   * Null when no piece is open to everyone.
+   */
+  startHere?: { id: string; description: string | null } | null;
 }
 
 /** A membership, as the welcome and You word it. */

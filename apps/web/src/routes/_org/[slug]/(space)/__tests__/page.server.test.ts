@@ -5,21 +5,38 @@
  * `inside`) gets For you; everyone else gets the Front (Codex-4mxee.12.1).
  * The branch comes BEFORE any read, so neither page pays for the other's
  * reads, and an unknown slug fans out to nothing. What the Front itself
- * reads, awaits and streams is `$lib/server/front`'s, tested there.
+ * reads, awaits and streams is `$lib/server/front`'s, tested there. For you
+ * reads nothing here since part 10.10 (Codex-4mxee.10.10): it is drawn from
+ * the org's sets (`$lib/org-copy/views`, tested there).
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-// For you's reads and the Front's: one module each, so "started none of
-// them" is one spy. The server API they are handed is a stub.
-const { loadForYouMock, loadFrontMock, createServerApiMock } = vi.hoisted(
-  () => ({
-    loadForYouMock: vi.fn(),
-    loadFrontMock: vi.fn(),
-    createServerApiMock: vi.fn(() => ({})),
-  })
-);
-vi.mock('$lib/server/for-you', () => ({ loadForYou: loadForYouMock }));
+// The Front's reads are one module, so "started none of them" is one spy.
+// The server API every read goes through records each call it is asked
+// for, and answers nothing.
+const { loadFrontMock, createServerApiMock, calls } = vi.hoisted(() => {
+  const calls: string[] = [];
+  const api = () =>
+    new Proxy(
+      {},
+      {
+        get: (_, group) =>
+          new Proxy(
+            {},
+            {
+              get:
+                (_, read) =>
+                async (..._args: unknown[]) => {
+                  calls.push(`${String(group)}.${String(read)}`);
+                  return undefined;
+                },
+            }
+          ),
+      }
+    );
+  return { loadFrontMock: vi.fn(), createServerApiMock: vi.fn(api), calls };
+});
 vi.mock('$lib/server/front', () => ({ loadFront: loadFrontMock }));
 vi.mock('$lib/server/api', () => ({ createServerApi: createServerApiMock }));
 
@@ -48,32 +65,50 @@ const baseInput = (inside = false): LoadInput =>
     depends: vi.fn(),
     locals: { user: inside ? { id: 'user-1' } : null },
     platform: { env: {} },
-    cookies: {},
+    cookies: { get: vi.fn(() => undefined) },
     url: new URL('http://bruce-studio.lvh.me:3000/'),
   }) as unknown as LoadInput;
 
-const FOR_YOU = { yours: 'stub' };
 const FRONT = { pieces: [], portals: [] };
 
 beforeEach(() => {
   vi.clearAllMocks();
-  loadForYouMock.mockResolvedValue(FOR_YOU);
+  calls.length = 0;
   loadFrontMock.mockResolvedValue(FRONT);
 });
 
 describe('org address +page.server.ts — For you or the Front', () => {
-  it('serves For you to someone inside, and none of the Front’s reads', async () => {
+  it('serves For you to someone inside, with no worker call beyond the org read', async () => {
+    const { readPlace } = await import('$lib/server/org-place');
+    await readPlace(baseInput(true) as never);
+    const orgRead = [...calls];
+    calls.length = 0;
+
     const { load } = await import('../+page.server');
     const result = await load(baseInput(true));
 
-    expect(result).toMatchObject({ view: 'for-you', ...FOR_YOU });
-    expect(loadForYouMock).toHaveBeenCalledWith(
-      expect.objectContaining({ org: { id: ORG_ID, slug: ORG_SLUG } })
-    );
+    expect(result).toEqual({
+      view: 'for-you',
+      now: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
+      picksMemory: null,
+    });
+    expect(calls).toEqual(orgRead);
     expect(loadFrontMock).not.toHaveBeenCalled();
   });
 
-  it('serves the Front to everyone else, and none of For you’s reads', async () => {
+  it('hands For you the picks memory the request carries, the browser’s cookie first', async () => {
+    const input = baseInput(true);
+    const jar: Record<string, string> = { 'codex-fy-picks': '2026-12-01.old' };
+    (input.cookies.get as ReturnType<typeof vi.fn>).mockImplementation(
+      (name: string) => jar[name]
+    );
+    const { load } = await import('../+page.server');
+    expect(await load(input)).toMatchObject({ picksMemory: '2026-12-01.old' });
+    jar['codex-fy-picked'] = '2026-12-13.new';
+    expect(await load(input)).toMatchObject({ picksMemory: '2026-12-13.new' });
+  });
+
+  it('serves the Front to everyone else', async () => {
     const input = baseInput(false);
     const { load } = await import('../+page.server');
     const result = await load(input);
@@ -85,7 +120,6 @@ describe('org address +page.server.ts — For you or the Front', () => {
         org: expect.objectContaining({ id: ORG_ID, slug: ORG_SLUG }),
       })
     );
-    expect(loadForYouMock).not.toHaveBeenCalled();
   });
 
   // Codex-4mxee.13.1: a Front read that falls back to an empty value marks
@@ -132,7 +166,6 @@ describe('org address +page.server.ts — an unknown slug costs nothing', () => 
     await expect(load(input)).rejects.toBe(notFound);
 
     expect(loadFrontMock).not.toHaveBeenCalled();
-    expect(loadForYouMock).not.toHaveBeenCalled();
     expect(input.setHeaders).not.toHaveBeenCalled();
   });
 });

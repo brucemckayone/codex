@@ -9,7 +9,7 @@
       "blocks": true,
       "today": "1 or 2 (For you to Browse is 2: /browse answered a redirect, then /watch was asked)",
       "reason": "A place drawn from the browser's copy has nothing to wait for (owner, 2026-12-16). A count never flickers: requests and bytes per move were identical across three runs of every move, so it can block. A move that asks nothing also cannot trip the 100-a-minute rate limit by browsing (40 moves in a row locked a person out today).",
-      "scope": "a move to a local-first place: Watch, Listen and Read since part 10.9",
+      "scope": "a move to a local-first place: Watch, Listen and Read since part 10.9; Portals, You, New since, a topic and Your library since part 10.10. Not For you: it keeps its server load because the Front's kept copy needs one, so its move asks 1 request, its own data, which reads no worker beyond the org (part 10.10, the lead's option 1, 2026-12-17)",
       "readers": ["apps/web/e2e/org/moves.spec.ts"]
     },
     "back.requests": {
@@ -148,11 +148,11 @@
       "unit": "worker calls",
       "better": "lower",
       "blocks": true,
-      "today": "8 to 22 calls at run time (For you is 18 to 22; part 10.8 took six moves from 63 calls to 38). The loader rule counts the distinct reads each load names: 0 to 17 after part 10.10 (the frame 17, For you 16)",
+      "today": "8 to 22 calls at run time (For you is 18 to 22; part 10.8 took six moves from 63 calls to 38). The loader rule counts the distinct reads each load names: 0 to 17 after part 10.10 (the frame 17; the org's address 11, the Front's reads and the org read, since For you reads nothing there)",
       "reason": "The loader rule caps what one place asks of the workers. A start: no place asks more than the most any place asks today; the loader rule sets each place's own cap and only ever lowers it.",
       "scope": "one place's server load: the distinct worker reads it names, followed through the app's own modules (apps/web/scripts/check-loader-rule.mjs)",
       "places": {
-        "/": 16,
+        "/": 11,
         "/ (frame)": 17,
         "/brand-preview/front": 7,
         "/checkout/success": 2,

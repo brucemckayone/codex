@@ -590,6 +590,8 @@ describe('org layout load — the frame', () => {
 describe('org layout load — the sets wait only on a place drawn from them', () => {
   const KIND = '/_org/[slug]/(space)/[kind=kind]';
   const FOR_YOU = '/_org/[slug]/(space)';
+  // A place drawn from none of the sets (its own load reads its page).
+  const MEMBERSHIP = '/_org/[slug]/(space)/membership';
 
   /** Whether the load answered before `ms` passed. */
   async function answersWithin(input: LoadInput, ms: number) {
@@ -628,7 +630,7 @@ describe('org layout load — the sets wait only on a place drawn from them', ()
     );
 
     const result = await answersWithin(
-      baseInput({ userId: 'user-9', routeId: FOR_YOU }),
+      baseInput({ userId: 'user-9', routeId: MEMBERSHIP }),
       500
     );
 
@@ -656,6 +658,23 @@ describe('org layout load — the sets wait only on a place drawn from them', ()
     expect(result.sets).toBeNull();
     expect(result.setsLater).toBeNull();
     expect(getPublicContentMock).not.toHaveBeenCalled();
+  });
+
+  // Part 10.10: For you is drawn from the catalogue, read once the gate has
+  // said you are inside (its address is the Front's for anyone else).
+  it('For you waits for the catalogue, once you are inside; your own half streams', async () => {
+    getPublicInfoMock.mockResolvedValue(publicOrg());
+    isFollowingMock.mockResolvedValue({ following: true });
+
+    const result = await runLoad(
+      baseInput({ userId: 'user-9', routeId: FOR_YOU })
+    );
+
+    expect(result.sets?.catalogue).toBeDefined();
+    expect(result.sets?.standing).toBeUndefined();
+    const later = await result.setsLater;
+    expect(later?.standing).toBeDefined();
+    expect(later?.activity).toBeDefined();
   });
 });
 

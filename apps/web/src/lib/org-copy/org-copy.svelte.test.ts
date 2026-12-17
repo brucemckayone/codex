@@ -138,16 +138,21 @@ describe('a copy kept in 10.9’s shape (Codex-4mxee.10.10)', () => {
     expect(fresh.orgCopy.has(ORG.id, 'catalogue')).toBe(false);
     expect(fresh.orgCopy.has(ORG.id, 'standing')).toBe(false);
 
-    // One kept by this part is held.
-    localStorage.setItem(
-      'codex-org-catalogue',
-      JSON.stringify({
-        [ORG.id]: {
-          at: 1,
-          value: { ...old.catalogue, portals: { ok: true, value: [] } },
-        },
-      })
-    );
+    // With its portals but not Start here's piece (For you, later in this
+    // part), it is still not held: For you would draw Start here unworded.
+    const keep = (value: unknown) =>
+      localStorage.setItem(
+        'codex-org-catalogue',
+        JSON.stringify({ [ORG.id]: { at: 1, value } })
+      );
+    const portals = { ok: true, value: [] };
+    keep({ ...old.catalogue, portals });
+    vi.resetModules();
+    const half = await import('./org-copy.svelte');
+    expect(half.orgCopy.has(ORG.id, 'catalogue')).toBe(false);
+
+    // One kept by this part is held (no piece open to all is a null pick).
+    keep({ ...old.catalogue, portals, startHere: null });
     vi.resetModules();
     const kept = await import('./org-copy.svelte');
     expect(kept.orgCopy.has(ORG.id, 'catalogue')).toBe(true);
