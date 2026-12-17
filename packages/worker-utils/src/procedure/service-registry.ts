@@ -94,6 +94,7 @@ import {
   sendEmailToWorker,
   sendEmailToWorkerAwaited,
 } from '../email/send-email';
+import { requestFrontPurge } from '../front-copy';
 import {
   DurableObjectMediaStatusFeed,
   WorkerMediaStatusPublisher,
@@ -1592,6 +1593,12 @@ export async function createServiceRegistry(
                   apiToken: env.CF_API_TOKEN,
                 })
               : undefined,
+          // The Front of each org that lists the person draws their card
+          // (Codex-4mxee.13): asked of organization-api, as every other
+          // write asks, in this request's waitUntil.
+          purgeFront: executionCtx
+            ? (orgId) => requestFrontPurge({ env, executionCtx }, orgId, _obs)
+            : undefined,
         });
       }
       return _identity;
