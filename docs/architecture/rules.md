@@ -256,6 +256,7 @@ The static-analysis job runs these too. The CI-GATES rule keeps this list and th
 | TYPECHECK | TypeScript across the monorepo | `pnpm typecheck`<br>reads `tsconfig.json`<br>reads `tsconfig.build.json`<br>reads `config/tsconfig.json`<br>reads `config/tsconfig/base.json`<br>reads `config/tsconfig/package.json`<br>reads `config/tsconfig/package-typecheck.json`<br>reads `config/tsconfig/worker.json`<br>reads `apps/web/svelte.config.js` |
 | SETUP-ORDER | Every workflow sets up pnpm before setup-node | `node --test scripts/checks/check-workflow-setup-order.test.mjs`<br>`node scripts/checks/check-workflow-setup-order.mjs` |
 | BRAND-BOUNDARY | The public bundle never imports the brand editor | `pnpm --filter web run check:brand-boundary:test`<br>`pnpm --filter web run check:brand-boundary` |
+| WEIGHT-BOUNDARIES | No layout imports a page or $lib/collections, and no file reads the messages dynamically | `pnpm --filter web run check:weight-boundaries:test`<br>`pnpm --filter web run check:weight-boundaries` |
 | DIALOG-STRUCTURE | Dialogs are built from the shared Dialog parts | `pnpm --filter web run check:dialog-structure:test`<br>`pnpm --filter web run check:dialog-structure` |
 | LOAD-RETRY | A load failure renders the shared LoadFailedAlert with Retry | `pnpm --filter web run check:load-retry:test`<br>`pnpm --filter web run check:load-retry` |
 | OUTPUT-DOOR | A ShaderHero renderer reaches the screen only through bindOutput | `pnpm --filter web run check:output-door:test`<br>`pnpm --filter web run check:output-door` |

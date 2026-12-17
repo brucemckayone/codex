@@ -11,8 +11,13 @@
   data). A press inside an open peek swaps its piece in place. Anything else
   is left alone: a desktop's press, a direct link, a new tab. A read that
   fails goes to the whole page.
+
+  The page itself is read the first time a peek opens (`loadPage`, begun on
+  the same pointer down as the data, then kept; Codex-4mxee.10.15), so the
+  frame never carries it and every other place loads lighter. The card is
+  held until both are in, as it is held for the data.
 -->
-<script lang="ts">
+<script lang="ts" generics="P">
   import { type Snippet } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
   import { goto, preloadData, pushState, replaceState } from '$app/navigation';
@@ -22,15 +27,34 @@
   import PiecePeek from './PiecePeek.svelte';
 
   interface Props {
-    /** Draws the piece's page from the data its load gave. */
-    piece: Snippet<[unknown]>;
+    /** Reads the piece route's page: asked when a peek first opens, then kept. */
+    loadPage: () => Promise<P>;
+    /** Draws the piece's page (as `loadPage` gave it) from the data its load gave. */
+    piece: Snippet<[P, unknown]>;
   }
 
-  const { piece }: Props = $props();
+  const { loadPage, piece }: Props = $props();
 
   // A phone only: on a desktop a card opens the page whole (H, the owner's third notes).
   const wide = new MediaQuery('(min-width: 64rem)');
   let ticket = 0;
+
+  // The page, once read; a failed read is asked again at the next press.
+  let pageView = $state.raw<P | null>(null);
+  let pageRead: Promise<P> | null = null;
+  function readPage(): Promise<P> {
+    pageRead ??= loadPage().then(
+      (view) => {
+        pageView = view;
+        return view;
+      },
+      (error: unknown) => {
+        pageRead = null;
+        throw error;
+      }
+    );
+    return pageRead;
+  }
 
   function cardLink(e: MouseEvent): { link: HTMLAnchorElement; href: string } | null {
     if (e.defaultPrevented || wide.current) return null;
@@ -40,10 +64,13 @@
     return href ? { link, href } : null;
   }
 
-  // The read starts as the finger lands, so the page is often there by the lift.
+  // The reads start as the finger lands, so the page is often there by the lift.
   function onCardDown(e: PointerEvent) {
     const hit = cardLink(e);
-    if (hit) void preloadData(hit.href);
+    if (!hit) return;
+    void preloadData(hit.href);
+    // A failure here is met again, and handled, by the press.
+    readPage().catch(() => {});
   }
 
   async function onCardPress(e: MouseEvent) {
@@ -67,9 +94,12 @@
         title: link.textContent?.trim() ?? '',
       },
     };
-    const result = await preloadData(href).catch(() => null);
+    const [result, view] = await Promise.all([
+      preloadData(href).catch(() => null),
+      readPage().catch(() => null),
+    ]);
     if (mine !== ticket || peekState.open?.href !== href) return;
-    if (result?.type !== 'loaded' || result.status !== 200) {
+    if (!view || result?.type !== 'loaded' || result.status !== 200) {
       // The page could not be read here: take the step back, and go to it whole.
       peekState.open = null;
       history.back();
@@ -99,8 +129,8 @@
 {#each shown ? [shown] : [] as open ('peek')}
   <PiecePeek {open} onclose={() => history.back()}>
     {#each [open] as one (one.href)}
-      {#if one.data}
-        {@render piece(one.data)}
+      {#if one.data && pageView}
+        {@render piece(pageView, one.data)}
       {:else}
         <!-- The card, held until its page is read. -->
         <div class="piece-peek-wait" aria-busy="true">

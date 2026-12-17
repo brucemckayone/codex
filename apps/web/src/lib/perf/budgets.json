@@ -1,6 +1,6 @@
 {
   "about": "The Org Home speed budgets (Codex-4mxee.10.12): every number in the performance plan's table 'The bar, as numbers', each with its reason and the check that reads it. This file fails nothing itself; every check reads it. Numbers only get tighter. Raising a limit (or one place's), removing a budget (or one of its places) or making a blocking budget report-only needs the OWNER's countersign, as the architecture gate's exceptions already work: a trailer 'G0-RAISE: BUDGET <id>@<hash> - <reason>' in a commit with no Claude Co-Authored-By line. An agent trailer never counts. budgets.test.ts prints the line to sign. Counts block; timings report (owner, 2026-12-16).",
-  "measured": "Today's numbers: the performance session, 2026-12-16, a production build of c28925c61 on the owner's Mac (perf/browser.html and perf/browser-baseline-2026-12-16.json).",
+  "measured": "Today's numbers: the performance session, 2026-12-16, a production build of c28925c61 on the owner's Mac (perf/browser.html and perf/browser-baseline-2026-12-16.json). The three code-weight budgets (script.perPlaceKb, style.perPlaceKb, script.sharedKb) are counted by the weight check from the production build since part 10.15 (2026-12-17).",
   "budgets": {
     "move.requests": {
       "limit": 0,
@@ -67,64 +67,61 @@
       ]
     },
     "script.perPlaceKb": {
-      "limit": 736,
+      "limit": 493,
       "target": 350,
-      "unit": "kB (1,024 bytes) of script at brotli 5, as perf/measure-browser.mjs counts it, rounded to the nearest kB",
+      "unit": "kB (1,024 bytes) of script at brotli 5, as the weight check counts it (apps/web/scripts/check-weight.mjs): what a place loads before it starts (Kit's two entries, the root layout, the route's layouts and its page, with every file they import statically; a dynamic import() is a later read and is not counted), read from the production build's client manifest, each file once, rounded to the nearest kB",
       "better": "lower",
       "blocks": true,
-      "today": "555 to 736 kB (a piece is the heaviest), each place's in places: the median of 3 runs on the production build of c28925c61, signed in as the show org's owner, 2026-12-16 (perf/browser-baseline-2026-12-16.json, weight.js and weight.css).",
-      "reason": "No worse from day one, then under 350 kB (accepted as a start, owner 2026-12-16). A byte count does not flicker, so it can block. 504 kB of it is shared by every place; the one-file wording is 120 kB of that (perf/plan.html, 'For the build lead'). Each place is capped at its own number today, before any cut (owner, 2026-12-16: 'Yes, cap it at today'), so no place can grow into the room a heavier place leaves.",
+      "today": "425 to 493 kB as the weight check counts it (For you is the heaviest), each place's in places: a production build of the build branch after part 10.15's cuts, 2026-12-17. Before the cuts the same count was 513 to 572 kB. The browser's count on c28925c61 (everything fetched until the network went quiet, the dynamic imports too) was 555 to 736 kB (perf/browser-baseline-2026-12-16.json).",
+      "reason": "No worse from day one, then under 350 kB (accepted as a start, owner 2026-12-16). A byte count does not flicker, so it can block. 416 kB of it is shared by every place; the one-file wording is about 87 kB of that (perf/weight-1.html sizes the cuts still to come). Each place is capped at its own number: today's, before any cut (owner, 2026-12-16: 'Yes, cap it at today'), then lowered to the weight check's count once part 10.15's cuts landed (lead, 2026-12-17: every cap to the check's own new numbers), so no place can grow into the room a heavier place leaves.",
       "scope": "the script one place sends on a first visit",
-      "readers": [
-        "Codex-g4yi5 (the weight budget's scoping task; until it lands, perf/measure-browser.mjs measures it)",
-        "weight check (Codex-4mxee.10.15)"
-      ],
+      "readers": ["apps/web/scripts/check-weight.mjs"],
       "places": {
-        "/": 653,
-        "/watch": 562,
-        "/listen": 562,
-        "/read": 562,
-        "/topics/healing": 566,
-        "/portals": 576,
-        "/new": 555,
-        "/you": 556,
-        "/library": 562,
-        "/content/morning-somatic-flow": 736,
-        "/journeys/bone-deep/dashboard": 571
+        "/": 493,
+        "/watch": 444,
+        "/listen": 444,
+        "/read": 444,
+        "/topics/healing": 447,
+        "/portals": 446,
+        "/new": 434,
+        "/you": 425,
+        "/library": 427,
+        "/content/morning-somatic-flow": 478,
+        "/journeys/bone-deep/dashboard": 441
       }
     },
     "style.perPlaceKb": {
-      "limit": 92,
-      "unit": "kB (1,024 bytes) of styles at brotli 5, as perf/measure-browser.mjs counts it, rounded to the nearest kB",
+      "limit": 60,
+      "unit": "kB (1,024 bytes) of styles at brotli 5, as the weight check counts it (apps/web/scripts/check-weight.mjs): what a place loads before it starts (Kit's two entries, the root layout, the route's layouts and its page, with the CSS files those chunks list; a dynamic import() is a later read and is not counted), read from the production build's client manifest, each file once, rounded to the nearest kB",
       "better": "lower",
       "blocks": true,
-      "today": "60 to 92 kB (For you is the heaviest, 40 files), each place's in places: the same runs as the script.",
-      "reason": "The owner capped code weight at today's size before any cut. Styles count beside script: the frame's styles load on every place, and a byte count does not flicker, so it can block. Each place is capped at its own number today, before any cut (owner, 2026-12-16: 'Yes, cap it at today'), so no place can grow into the room a heavier place leaves.",
+      "today": "39 to 60 kB as the weight check counts it (For you is the heaviest), each place's in places: the same build as the script. Before the cuts the same count was 53 to 69 kB. The browser's count on c28925c61 was 60 to 92 kB.",
+      "reason": "The owner capped code weight at today's size before any cut. Styles count beside script: the frame's styles load on every place, and a byte count does not flicker, so it can block. Each place is capped at its own number: today's, before any cut (owner, 2026-12-16: 'Yes, cap it at today'), then lowered to the weight check's count once part 10.15's cuts landed (lead, 2026-12-17: every cap to the check's own new numbers), so no place can grow into the room a heavier place leaves.",
       "scope": "the styles one place sends on a first visit, on the show org",
       "places": {
-        "/": 92,
-        "/watch": 64,
-        "/listen": 64,
-        "/read": 64,
-        "/topics/healing": 65,
-        "/portals": 66,
-        "/new": 61,
-        "/you": 62,
-        "/library": 63,
-        "/content/morning-somatic-flow": 60,
-        "/journeys/bone-deep/dashboard": 66
+        "/": 60,
+        "/watch": 47,
+        "/listen": 47,
+        "/read": 47,
+        "/topics/healing": 48,
+        "/portals": 45,
+        "/new": 44,
+        "/you": 40,
+        "/library": 39,
+        "/content/morning-somatic-flow": 53,
+        "/journeys/bone-deep/dashboard": 43
       },
-      "readers": ["weight check (Codex-4mxee.10.15)"]
+      "readers": ["apps/web/scripts/check-weight.mjs"]
     },
     "script.sharedKb": {
-      "limit": 504,
-      "unit": "kB (1,024 bytes) at brotli 5, as the performance plan counts it",
+      "limit": 416,
+      "unit": "kB (1,024 bytes) at brotli 5, as the weight check counts it (apps/web/scripts/check-weight.mjs)",
       "better": "lower",
       "blocks": true,
-      "today": "504 kB in 193 files (1,814 kB unpacked) on the production build of c28925c61 (perf/plan.html, 'For the build lead'); perf/weight-1.html recounts 499 kB in 191 files, leaving out the leaf pages.",
-      "reason": "Every place pays this before its own script, so growth here moves every place at once. Capped at today before any cut (owner, 2026-12-16); the cuts that would lower it are sized in perf/weight-1.html.",
-      "scope": "the script every place shares: the static-import closure of the Kit entry, app.js and nodes 0, 23 and the leaf, intersected over nine places, read from .svelte-kit/output/client/.vite/manifest.json",
-      "readers": ["weight check (Codex-4mxee.10.15)"]
+      "today": "416 kB in 155 files after part 10.15's cuts (a production build of the build branch, 2026-12-17); 513 kB in 200 files before them on the same branch, over the 504 kB the plan counted on c28925c61 (the frame had grown by about 25 kB since: HealthBanner, the subscription store, payments due).",
+      "reason": "Every place pays this before its own script, so growth here moves every place at once. Capped at today before any cut (owner, 2026-12-16), then lowered to the count after part 10.15's cuts (the piece page read on the first peek, the messages called by name); perf/weight-1.html sizes the cuts still to come.",
+      "scope": "the script every place shares: the files that every place in script.perPlaceKb loads before it starts (the static-import closure of Kit's two entries, the root layout, the frame and the place's page), read from .svelte-kit/output/client/.vite/manifest.json",
+      "readers": ["apps/web/scripts/check-weight.mjs"]
     },
     "freeze.slowCpuMs": {
       "limit": 200,
