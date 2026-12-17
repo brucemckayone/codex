@@ -53,7 +53,7 @@ function render(loadPage: () => Promise<View>) {
   card.className = 'sc__link';
   card.href = 'http://of-blood-and-bones.lvh.me/content/morning-somatic-flow';
   card.textContent = 'Morning Somatic Flow';
-  document.body.append(card);
+  document.body.appendChild(card);
   flushSync();
 }
 
