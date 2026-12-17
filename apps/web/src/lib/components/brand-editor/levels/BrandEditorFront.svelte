@@ -100,6 +100,15 @@
     brandEditor.updateField('tokenOverrides', next);
   }
 
+  /**
+   * The first choice in a row greyed for this reason: the reason is said once,
+   * under it, and every choice it greys points there (one person greys both of
+   * Who's layouts with the same words).
+   */
+  function saidBy(choices: readonly { value: string; na?: string }[], na: string): string | undefined {
+    return choices.find((c) => c.na === na)?.value;
+  }
+
   const MEDIA_ORDER: MediaKind[] = ['world', 'picture', 'film', 'none'];
 
   // ── A quote being written: kept here until it is whole ──
@@ -464,14 +473,14 @@
                         value={c.value}
                         checked={row.now === c.value}
                         disabled={!!c.na}
-                        aria-describedby={c.na ? `${uid}-na-${row.key}-${c.value}` : undefined}
+                        aria-describedby={c.na ? `${uid}-na-${row.key}-${saidBy(row.choices, c.na)}` : undefined}
                         onchange={() => write(withLayout(settings, row.key, c.value))}
                       />
                       <span>{c.label}</span>
                     </label>
                   {/each}
                 </div>
-                {#each row.choices.filter((c) => c.na) as c (c.value)}
+                {#each row.choices.filter((c) => c.na && saidBy(row.choices, c.na) === c.value) as c (c.value)}
                   <p class="fe__na" id="{uid}-na-{row.key}-{c.value}">{c.na}</p>
                 {/each}
                 {#if row.key === 'who' && row.now === 'letter'}

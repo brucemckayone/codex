@@ -165,6 +165,30 @@ describe('BrandEditorFront', () => {
     expect(document.querySelector('[data-fe-fell="top"]')).not.toBeNull();
   });
 
+  test('a reason that greys several choices is said once, and each points at it', () => {
+    open();
+    previewFrontFacts.current = { ...BARE, person: true }; // one person
+    flushSync();
+    const who = block('who');
+    const reasons = [...who.querySelectorAll('.fe__na')].map(
+      (p) => p.textContent
+    );
+    expect(reasons).toEqual([
+      'With one person making the work, your page shows them in their own words.',
+    ]);
+    const radios = who.querySelectorAll<HTMLInputElement>(
+      'input[type="radio"]'
+    );
+    expect(radios).toHaveLength(2);
+    for (const r of radios) {
+      expect(r.disabled).toBe(true);
+      expect(
+        document.getElementById(r.getAttribute('aria-describedby') ?? '')
+          ?.textContent
+      ).toBe(reasons[0]);
+    }
+  });
+
   test('a block’s layout and its switch', () => {
     open();
     const offer = block('offer').querySelector<HTMLInputElement>(
