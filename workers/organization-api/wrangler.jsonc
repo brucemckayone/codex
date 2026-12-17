@@ -283,4 +283,9 @@
   //     pass — this is how Codex-1g5lh.1 shipped unnoticed. The production
   //     deploy provisions it (.github/scripts/upload-worker-secrets.sh);
   //     this line documents the requirement for manual/recovery setup.
+  //   - CF_ZONE_ID, CF_API_TOKEN: the Front copy's purge by URL
+  //     (Codex-4mxee.13.2), a token with only the zone's Cache Purge
+  //     permission. Optional: unset, the purge is skipped and logged at error
+  //     in production. Provisioned by the same deploy script; never by
+  //     `wrangler secret put`, which the next deploy would blank.
 }

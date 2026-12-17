@@ -6,6 +6,8 @@
  * 2. Serve public CDN assets that the wildcard route shadows off R2
  * 3. Refuse a POST naming a form action no page can have (?/default,
  *    ?/valueOf, …) with a 404, before any session work
+ * 3a. Send a signed-out visitor an org's kept Front, or keep the page drawn
+ *    for one ($lib/server/front-copy)
  * 4. Generate request ID for tracing and validate session with Auth Worker
  * 5. Apply security headers
  * 6. Handle global errors
@@ -33,6 +35,7 @@ import {
   namedFormAction,
   namesUnservableAction,
 } from '$lib/server/form-action';
+import { frontCopyHook } from '$lib/server/front-copy';
 import { validationErrorFor } from '$lib/server/validation-error';
 import { getSubdomainContext } from '$lib/utils/subdomain';
 
@@ -335,6 +338,9 @@ export const handle = sequence(
   junkHostHook,
   cdnAssetHook,
   unservableActionHook,
+  // The Front's kept copy (Codex-4mxee.13.4): after the cheap refusals and
+  // before the session step, so a hit costs one cache lookup and nothing else.
+  frontCopyHook,
   sessionHook,
   securityHook,
   cdnRewriteHook

@@ -13,6 +13,7 @@ import {
   urlSchema,
 } from '../primitives';
 import { tokenOverridesJsonSchema } from './brand-tokens';
+import { frontJsonSchema } from './front';
 
 /**
  * Platform Settings Validation Schemas
@@ -215,6 +216,42 @@ export const CARD_STYLE_KEY = 'card-style';
 export const CARD_DIAL_KEY_PREFIX = 'card-dial-';
 
 // ============================================================================
+// Focus and lead (round B3, D1 need 13; Codex-4mxee.12.3)
+// ============================================================================
+
+/**
+ * What the org mainly makes. It shapes the Home for the people inside (the
+ * order of its rows) and bends the Front once: a portals-first org shows its
+ * portal straight after the first screen.
+ *
+ * Stored as a KEY inside the branding `tokenOverrides` JSON, beside
+ * CARD_STYLE_KEY, and kept out of the CSS by name (`css-injection.ts`).
+ * Nothing on the server limits that map's values, so every reader whitelists
+ * against this list and falls back to DEFAULT_FOCUS.
+ */
+export const FOCUSES = ['mixed', 'watch', 'listen', 'read', 'portals'] as const;
+export type Focus = (typeof FOCUSES)[number];
+export const DEFAULT_FOCUS: Focus = 'mixed';
+export const FOCUS_KEY = 'org-focus';
+
+/**
+ * What the Front's first screen opens with. An org that picks none gets the
+ * one its focus suggests (LEAD_FOR); a lead that needs what the org has not
+ * got (a free piece, a portal, three subjects with pictures, a person) falls
+ * back to the idea when the page is drawn.
+ */
+export const LEADS = ['idea', 'work', 'portal', 'subjects', 'person'] as const;
+export type Lead = (typeof LEADS)[number];
+export const LEAD_FOR: Record<Focus, Lead> = {
+  mixed: 'idea',
+  watch: 'work',
+  listen: 'work',
+  read: 'work',
+  portals: 'portal',
+};
+export const LEAD_KEY = 'front-lead';
+
+// ============================================================================
 // Domain Schemas
 // ============================================================================
 
@@ -242,6 +279,9 @@ export const updateBrandingSchema = z.object({
   darkTokenOverrides: tokenOverridesJsonSchema,
   heroLayout: z.enum(HERO_LAYOUTS).optional(),
   pricingFaq: z.union([z.literal(null), z.string().min(1)]).optional(),
+  // The Front's settings (Codex-4mxee.12.3): a JSON object string, the org's
+  // part only. Its picture and poster are written by their own uploads.
+  front: frontJsonSchema,
 });
 
 export type UpdateBrandingInput = z.infer<typeof updateBrandingSchema>;
@@ -306,6 +346,7 @@ export const brandingSettingsSchema: z.ZodType<BrandingSettingsResponse> = z
     darkTokenOverrides: z.string().nullable(),
     heroLayout: z.string(),
     pricingFaq: z.string().nullable(),
+    front: z.string().nullable(),
   })
   .pipe(
     z.object({
@@ -324,6 +365,7 @@ export const brandingSettingsSchema: z.ZodType<BrandingSettingsResponse> = z
       darkTokenOverrides: z.string().nullable(),
       heroLayout: z.string(),
       pricingFaq: z.string().nullable(),
+      front: z.string().nullable(),
     })
   );
 
@@ -384,6 +426,7 @@ export const DEFAULT_BRANDING: BrandingSettingsResponse = {
   heroLayout: 'default',
   densityValue: 1,
   pricingFaq: null,
+  front: null,
 };
 
 /**

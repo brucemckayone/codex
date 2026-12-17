@@ -130,3 +130,105 @@ describe('CdnCachePurger.purgePrefixes', () => {
     });
   });
 });
+
+/**
+ * Purge by URL (Codex-4mxee.13.2): the Front's kept copy is one entry per org
+ * under a fixed address, and a `cache.put()` entry is dropped by a purge by
+ * URL. The caller retries by the answer, so a failure says what it was: the
+ * HTTP status (none for a timeout or a network failure) and Cloudflare's
+ * error codes.
+ */
+describe('CdnCachePurger.purgeUrls', () => {
+  const URL_A = 'https://acme.revelations.studio/__front-copy';
+
+  it("POSTs the URLs as files to the zone's purge endpoint with the token", async () => {
+    const { purger, fetch } = purgerAnswering(json({ success: true }));
+
+    await expect(purger.purgeUrls([URL_A])).resolves.toEqual({ ok: true });
+
+    expect(fetch).toHaveBeenCalledWith(
+      `https://api.cloudflare.com/client/v4/zones/${ZONE}/purge_cache`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${TOKEN}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ files: [URL_A] }),
+        signal: expect.any(AbortSignal),
+      }
+    );
+  });
+
+  it('sends nothing for no URLs, and refuses more than one request takes', async () => {
+    const { purger, fetch } = purgerAnswering(json({ success: true }));
+
+    await expect(purger.purgeUrls([])).resolves.toEqual({ ok: true });
+    const many = Array.from({ length: 31 }, (_, i) => `${URL_A}?${i}`);
+    const result = await purger.purgeUrls(many);
+
+    expect(result.ok).toBe(false);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("names the status and Cloudflare's error codes of a refusal", async () => {
+    const { purger } = purgerAnswering(
+      json(
+        {
+          success: false,
+          errors: [{ code: 10000, message: 'Authentication error' }],
+        },
+        403
+      )
+    );
+
+    await expect(purger.purgeUrls([URL_A])).resolves.toEqual({
+      ok: false,
+      status: 403,
+      codes: [10000],
+      reason: 'HTTP 403: [{"code":10000,"message":"Authentication error"}]',
+    });
+  });
+
+  it('gives a 5xx page that is not JSON its status and no codes', async () => {
+    const { purger } = purgerAnswering(
+      new Response('<html>502 Bad Gateway</html>', { status: 502 })
+    );
+
+    await expect(purger.purgeUrls([URL_A])).resolves.toEqual({
+      ok: false,
+      status: 502,
+      codes: [],
+      reason: 'HTTP 502: <html>502 Bad Gateway</html>',
+    });
+  });
+
+  it('gives a timeout and a network failure no status', async () => {
+    const fetch = vi.fn(
+      (_url: string, init: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init.signal?.addEventListener('abort', () =>
+            reject(init.signal?.reason)
+          );
+        })
+    );
+    const slow = new CdnCachePurger({
+      zoneId: ZONE,
+      apiToken: TOKEN,
+      timeoutMs: 20,
+      fetch: fetch as unknown as typeof globalThis.fetch,
+    });
+    const { purger: down } = purgerAnswering(new TypeError('fetch failed'));
+
+    await expect(slow.purgeUrls([URL_A])).resolves.toEqual({
+      ok: false,
+      codes: [],
+      reason: 'timed out after 20ms',
+    });
+    await expect(down.purgeUrls([URL_A])).resolves.toEqual({
+      ok: false,
+      codes: [],
+      reason: 'fetch failed',
+    });
+  });
+});

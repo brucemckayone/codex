@@ -897,12 +897,6 @@
     "apps/web/src/lib/components/layout/MobileNav/MobileBottomNav.svelte.test.ts": [
       "docs/handover/org-landing-sources/mobile-dock/"
     ],
-    "apps/web/src/lib/components/org-hero/OrgHero.svelte": [
-      "docs/handover/org-landing-sources/round2"
-    ],
-    "apps/web/src/lib/components/org-hero/showreel/Showreel.svelte": [
-      "docs/handover/org-landing-sources/showreel"
-    ],
     "apps/web/src/lib/components/studio/media-library/MediaTile.svelte": [
       "docs/handover/live-media-status/index.html"
     ],

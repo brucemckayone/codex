@@ -95,6 +95,17 @@ export class SafePhotonImage {
   }
 
   /**
+   * Get JPEG bytes, for the one copy a link preview reads (the Front's share
+   * picture, Codex-4mxee.12.3): not every app that shows link previews reads
+   * WebP. Called through `processor.ts`'s encoder, as `getBytesWebP` is.
+   */
+  // fallow-ignore-next-line unused-class-member
+  getBytesJpeg(quality: number): Uint8Array {
+    this.checkFreed();
+    return this.inner.get_bytes_jpeg(quality);
+  }
+
+  /**
    * Free the underlying Wasm memory.
    * Must be called exactly once.
    *

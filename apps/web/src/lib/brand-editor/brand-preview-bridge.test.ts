@@ -11,6 +11,7 @@
  *     message and asserts nothing applied — the tests can fail).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { FrontFacts } from '$lib/front/front-editor';
 import { defaultOptions } from '$lib/org-hero/hero-config';
 import { brandEditor } from './brand-editor-store.svelte';
 import {
@@ -19,7 +20,9 @@ import {
   type BrandPreviewMessage,
   type BrandPreviewResolved,
   createBrandPreviewSender,
+  FRONT_FACTS_TYPE,
   initBrandPreviewBridge,
+  reportFrontFacts,
   reportPreviewResolved,
 } from './brand-preview-bridge';
 import type { BrandEditorState } from './types';
@@ -545,6 +548,99 @@ describe('the resolved report (iframe → studio)', () => {
       brandEditor.applyPreviewVars(makeState());
       reportPreviewResolved(RESOLVED, standalone);
       expect(page.posts).toEqual([]);
+    });
+  });
+});
+
+// ── The framed Front's report of what the org has (Codex-4mxee.12.3) ──────
+
+const FACTS: FrontFacts = {
+  film: true,
+  filmFrame: false,
+  picture: false,
+  pictures: { work: true, portal: false, person: false },
+  free: true,
+  portal: false,
+  subjects: false,
+  person: true,
+};
+
+describe('the Front facts report (iframe → studio)', () => {
+  const report = { type: FRONT_FACTS_TYPE, facts: FACTS };
+
+  it('hears facts and a withdrawal from a tracked frame, at its origin', () => {
+    const studio = makeStudio();
+    const sender = createBrandPreviewSender({ target: studio.target });
+    const frame = makeFrame();
+    sender.register(frame.element, ORIGIN);
+    const heard: Array<FrontFacts | null> = [];
+    sender.onFrontFacts((f) => heard.push(f));
+    const own = frame.element.contentWindow;
+    studio.deliver({ source: own, origin: ORIGIN, data: report });
+    studio.deliver({
+      source: own,
+      origin: ORIGIN,
+      data: { type: FRONT_FACTS_TYPE, facts: null },
+    });
+    expect(heard).toEqual([FACTS, null]);
+    sender.destroy();
+  });
+
+  it('ignores another window, another origin, and a fact that is not a yes or no', () => {
+    const studio = makeStudio();
+    const sender = createBrandPreviewSender({ target: studio.target });
+    const frame = makeFrame();
+    sender.register(frame.element, ORIGIN);
+    const heard: unknown[] = [];
+    sender.onFrontFacts((f) => heard.push(f));
+    const own = frame.element.contentWindow;
+    studio.deliver({ source: {} as Window, origin: ORIGIN, data: report });
+    studio.deliver({
+      source: own,
+      origin: 'https://evil.example',
+      data: report,
+    });
+    studio.deliver({
+      source: own,
+      origin: ORIGIN,
+      data: { type: FRONT_FACTS_TYPE, facts: { ...FACTS, film: 'yes' } },
+    });
+    studio.deliver({
+      source: own,
+      origin: ORIGIN,
+      data: { type: FRONT_FACTS_TYPE, facts: { ...FACTS, pictures: null } },
+    });
+    // A hero report is not a facts report.
+    studio.deliver({
+      source: own,
+      origin: ORIGIN,
+      data: { type: BRAND_PREVIEW_RESOLVED_TYPE, facts: FACTS },
+    });
+    expect(heard).toEqual([]);
+    sender.destroy();
+  });
+
+  describe('reportFrontFacts (the framed Front)', () => {
+    beforeEach(() => brandEditor.close());
+    afterEach(() => brandEditor.close());
+
+    it('posts to its parent at its own origin, once per change, and only as the preview', () => {
+      const posts: Array<{ message: unknown; targetOrigin: string }> = [];
+      const target = {
+        location: { origin: ORIGIN },
+        parent: {
+          postMessage: (message: unknown, targetOrigin: string) =>
+            posts.push({ message, targetOrigin }),
+        },
+      } as unknown as Window;
+      reportFrontFacts(FACTS, target); // store closed: not the preview
+      expect(posts).toEqual([]);
+      brandEditor.applyPreviewVars(makeState());
+      reportFrontFacts(FACTS, target);
+      reportFrontFacts({ ...FACTS }, target);
+      expect(posts).toEqual([{ message: report, targetOrigin: ORIGIN }]);
+      reportFrontFacts(null, target);
+      expect(posts).toHaveLength(2);
     });
   });
 });

@@ -12,7 +12,7 @@
  */
 
 /** A preview target. Maps to a root-relative public path (see resolvePreviewPath). */
-export type PreviewRouteId = 'landing' | 'grid' | 'detail' | 'player';
+export type PreviewRouteId = 'landing' | 'front' | 'grid' | 'detail' | 'player';
 
 /** A device-width preset the canvas constrains the iframe to. */
 export type PreviewDeviceId = 'desktop' | 'tablet' | 'mobile';
@@ -37,7 +37,10 @@ export interface PreviewRoute {
 /**
  * Route switcher entries. Confirmed against the real public route tree under
  * `_org/[slug]/(space)`:
- *   - landing → `/`          (the org landing page)
+ *   - landing → `/`          (the org's address: For you, to the admin)
+ *   - front   → `/brand-preview/front` — the selling page as a visitor sees
+ *               it (Codex-4mxee.12.3): the admin is inside, so `/` is For
+ *               you to them, never the Front.
  *   - grid    → `/explore`   (the content grid)
  *   - detail  → `/content/<slug>`
  *   - player  → `/brand-preview/player` — a self-contained demo surface that
@@ -50,6 +53,7 @@ export interface PreviewRoute {
  */
 export const PREVIEW_ROUTES: readonly PreviewRoute[] = [
   { id: 'landing', label: 'Landing', requiresContent: false },
+  { id: 'front', label: 'Selling page', requiresContent: false },
   { id: 'grid', label: 'Grid', requiresContent: false },
   { id: 'detail', label: 'Detail', requiresContent: true },
   // The player demo is synthetic — it never needs a published content slug.
@@ -91,6 +95,8 @@ export function resolvePreviewPath(
   switch (id) {
     case 'landing':
       return '/';
+    case 'front':
+      return '/brand-preview/front';
     case 'grid':
       return '/explore';
     case 'detail':

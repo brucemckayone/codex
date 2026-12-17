@@ -33,6 +33,7 @@ import {
 // Import route modules
 import devRoutes from './routes/dev';
 import followerRoutes from './routes/followers';
+import internalRoutes from './routes/internal';
 import memberRoutes from './routes/members';
 import organizationRoutes from './routes/organizations';
 import ownershipRoutes from './routes/ownership';
@@ -66,7 +67,9 @@ app.use(
   '*',
   createEnvValidationMiddleware({
     required: ['DATABASE_URL'],
-    optional: ['ENVIRONMENT', 'WEB_APP_URL', 'API_URL'],
+    // WORKER_SHARED_SECRET checks the internal routes (procedure() refuses a
+    // worker call without it).
+    optional: ['ENVIRONMENT', 'WEB_APP_URL', 'API_URL', 'WORKER_SHARED_SECRET'],
   })
 );
 
@@ -104,6 +107,10 @@ app.route('/api/organizations/:id/tiers', tierRoutes);
 // Mount follower routes under /api/organizations/:id/followers
 // Free audience relationships (follow/unfollow, follower count)
 app.route('/api/organizations/:id/followers', followerRoutes);
+
+// Worker-to-worker routes, behind the worker HMAC: the Front copy's purge
+// (Codex-4mxee.13.2). The route carries its own full path.
+app.route('/', internalRoutes);
 
 // Dev-only: KV flush utility for seed scripts. Each handler self-gates on
 // ENVIRONMENT === 'development' and returns 404 otherwise, so this mount

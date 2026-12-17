@@ -320,6 +320,30 @@ describe('public info: the landing film', () => {
   });
 });
 
+describe("public info: the Front's media host (Codex-4mxee.12.1)", () => {
+  // The Front stores its picture and poster by KEY (they move with the
+  // bucket, never with a host); the page turns a key into a URL against
+  // this host, the one the uploads were written to.
+  it('names the assets host the Front picture and posters resolve against', async () => {
+    const { body } = await publicInfo({ ok: true, film: FILM });
+    expect((body.data as Record<string, unknown>).mediaBaseUrl).toBe(CDN);
+  });
+
+  it('answers null with no host configured, so no key is drawn as a broken URL', async () => {
+    const slug = freshOrg();
+    resolveSpy.mockResolvedValueOnce({
+      ok: false,
+      reason: 'empty-slot',
+      film: null,
+    });
+    const noHost = { ...testEnv, R2_PUBLIC_URL_BASE: undefined } as typeof env;
+    const body = (await (
+      await readPublic(`/public/${slug}/info`, noHost)
+    ).json()) as { data: Record<string, unknown> };
+    expect(body.data.mediaBaseUrl).toBeNull();
+  });
+});
+
 const CALLER = {
   id: 'filmcaller01',
   email: 'caller@test.com',

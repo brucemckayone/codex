@@ -9,7 +9,7 @@ export {
   BRAND_PREVIEW_MESSAGE_TYPE,
   createBrandPreviewSender,
   initBrandPreviewBridge,
-  reportPreviewResolved,
+  reportFrontFacts,
 } from './brand-preview-bridge';
 // Brand Editor - CSS Injection
 export {
@@ -33,7 +33,11 @@ export {
 } from './defaults';
 // Brand Editor - The org layout's write-back of its own inputs (Codex-q01h8)
 export { writeBackLayoutBrandInputs } from './layout-brand-inputs.svelte';
-export { answers, previewResolved } from './preview-resolved.svelte';
+export {
+  answers,
+  previewFrontFacts,
+  previewResolved,
+} from './preview-resolved.svelte';
 
 // Brand Editor - Palette Generator (internal use only; import directly from ./palette-generator)
 

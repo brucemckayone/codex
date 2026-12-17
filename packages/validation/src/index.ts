@@ -34,6 +34,8 @@ export * from './schemas/fee-config';
 export * from './schemas/fees';
 // File upload schemas
 export * from './schemas/file-upload';
+// The Front's settings: one column beside the brand row (Codex-4mxee.12.3)
+export * from './schemas/front';
 // Journey member-surface route schemas (Codex-2pryk Round-D)
 export * from './schemas/journeys';
 // Page-kit v2 vocabulary — zod twin of kit/model/ids.ts (landing-builder contract §2)

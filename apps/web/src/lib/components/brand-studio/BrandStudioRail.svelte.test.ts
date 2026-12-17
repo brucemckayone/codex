@@ -73,6 +73,12 @@ vi.mock(
   () => import('./rail/StubField.test.svelte')
 );
 
+// "Your selling page" has its own test (BrandEditorFront.svelte.test.ts).
+vi.mock(
+  '$lib/components/brand-editor/levels/BrandEditorFront.svelte',
+  () => import('./rail/StubField.test.svelte')
+);
+
 import BrandStudioRail from './BrandStudioRail.svelte';
 
 const ORG_ID = '00000000-0000-4000-8000-000000000000';
@@ -165,7 +171,7 @@ describe('BrandStudioRail', () => {
     expect(labels.some((l) => l.includes('Page'))).toBe(true);
   });
 
-  test('browse lists all twelve control rows in order', () => {
+  test('browse lists all thirteen control rows in order', () => {
     component = mountRail();
     expect(visibleRowLabels()).toEqual([
       'Colours',
@@ -185,7 +191,28 @@ describe('BrandStudioRail', () => {
       'Topics',
       // The one card style for every card on the site (Codex-7104r).
       'Cards',
+      // The page that sells the org (Codex-4mxee.12.3).
+      'Your selling page',
     ]);
+  });
+
+  test('opening Your selling page tells the route, which turns the preview to it (12.3)', () => {
+    const seen: (string | null)[] = [];
+    component = mount(BrandStudioRail, {
+      target: document.body,
+      props: {
+        saving: false,
+        isDirty: false,
+        onsave: () => {},
+        onfocuschange: (id: string | null) => seen.push(id),
+      },
+    });
+    flushSync();
+    openRow('Your selling page');
+    expect(seen.at(-1)).toBe('front');
+    document.querySelector<HTMLButtonElement>('.brand-rail__back')?.click();
+    flushSync();
+    expect(seen.at(-1)).toBeNull();
   });
 
   test('Topics opens the topic-style picker', () => {

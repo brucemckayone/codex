@@ -19,3 +19,4 @@ export {
 } from './guided/brand-studio-mode';
 export type { PreviewFrameLoad } from './preview-canvas';
 export { createPreviewWiring } from './preview-wiring';
+export type { RailControlId } from './rail/rail-model';

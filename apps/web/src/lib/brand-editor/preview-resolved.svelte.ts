@@ -1,3 +1,4 @@
+import type { FrontFacts } from '$lib/front/front-editor';
 import type { HeroSettings } from '$lib/org-hero/hero-config';
 import type { BrandPreviewResolved } from './brand-preview-bridge';
 
@@ -12,6 +13,16 @@ export const previewResolved: { current: BrandPreviewResolved | null } = $state(
     current: null,
   }
 );
+
+/**
+ * What the framed Front last reported it has to draw from (Codex-4mxee.12.3),
+ * or null before its first report and once the frame loads another page.
+ * "Your selling page" greys the choices that would break from it; with none,
+ * nothing is greyed by what the org has, and the page still falls back.
+ */
+export const previewFrontFacts: { current: FrontFacts | null } = $state({
+  current: null,
+});
 
 /**
  * Whether `report` was resolved from `settings`, the choices as the editor

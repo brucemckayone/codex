@@ -694,4 +694,13 @@ export interface OrganizationData {
   introFilm?: IntroFilm | null;
   heroLayout?: HeroLayout;
   enableSubscriptions?: boolean;
+  /**
+   * The Front's settings (Codex-4mxee.12.3): its look, words, blocks and
+   * uploads, a JSON string read through `readFront` (`@codex/validation`).
+   */
+  front?: string | null;
+  /** The host the Front's picture and poster keys resolve against. */
+  mediaBaseUrl?: string | null;
+  /** A part of this answer is its fallback (a failed read): never kept whole. */
+  partial?: boolean;
 }
