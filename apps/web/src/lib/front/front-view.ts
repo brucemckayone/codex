@@ -236,11 +236,15 @@ export function frontView(i: FrontInput): FrontView {
         square: s.focus === 'listen',
         fold,
         title: list.length === 1 ? 'Start with this' : 'Start with these',
+        // A preview is promised only when every piece here has one: an
+        // article has none to play (owner, 2026-12-17; H says it always).
         sub: fold
           ? 'Free once you join. One piece so far, and more on the way.'
-          : list.length === 1
-            ? 'Free once you join. It has a short preview you can play now.'
-            : 'Free once you join. Each has a short preview you can play now.',
+          : !list.every((p) => p.preview)
+            ? 'Free once you join.'
+            : list.length === 1
+              ? 'Free once you join. It has a short preview you can play now.'
+              : 'Free once you join. Each has a short preview you can play now.',
       }
     : null;
 

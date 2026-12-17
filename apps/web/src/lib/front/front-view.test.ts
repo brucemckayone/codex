@@ -187,6 +187,26 @@ describe('frontView', () => {
     expect(three.taste?.layout).toBe('lead');
   });
 
+  // Owner, 2026-12-17: the line promises a preview only when it is true.
+  it("promises a preview in the taste's line only when every piece in it has one", () => {
+    const all = frontView(input());
+    expect(all.taste?.sub).toBe(
+      'Free once you join. Each has a short preview you can play now.'
+    );
+    const one = frontView(input({ pieces: [piece('a')] }));
+    expect(one.taste?.sub).toBe(
+      'Free once you join. It has a short preview you can play now.'
+    );
+    const pieces = [
+      piece('a'),
+      piece('bb', { kind: 'article', seconds: null, preview: false }),
+      piece('ccc'),
+    ];
+    const mixed = frontView(input({ pieces }));
+    expect(mixed.taste?.list.some((p) => !p.preview)).toBe(true);
+    expect(mixed.taste?.sub).toBe('Free once you join.');
+  });
+
   it('draws the flagship, else only the shelf when the first screen already leads with it', () => {
     const portals = [
       portal('j1'),
