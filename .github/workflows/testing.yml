@@ -521,6 +521,18 @@ jobs:
           TURBO_TEAM: ${{ vars.TURBO_TEAM }}
           TURBO_LOG_VERBOSITY: info
 
+      # Codex-4mxee.10.15: the code weight check reads the build just made
+      # (apps/web/.svelte-kit/output/client/.vite/manifest.json, restored
+      # with the build on a turbo cache hit) and fails when a place's script
+      # or styles, or the script every place shares, grows past its number in
+      # apps/web/src/lib/perf/budgets.json. Seconds; no job of its own.
+      # Self-test first, so a broken check is caught before its verdict.
+      - name: Code weight check self-test
+        run: pnpm --filter web run check:weight:test
+
+      - name: Code weight check (each place against budgets.json)
+        run: pnpm --filter web run check:weight
+
       # Generate .dev.vars.test files for worker tests
       # vitest-pool-workers uses wrangler which reads these files for env vars
       - name: Generate worker dev vars for unit tests

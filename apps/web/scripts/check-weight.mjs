@@ -36,8 +36,9 @@
  * Exported pieces are pure over the manifest and file reader, so the node:test
  * suite drives them with fixtures; `main()` runs only as the CLI.
  *
- * Usage: node scripts/check-weight.mjs [--json <file>]
+ * Usage: node scripts/check-weight.mjs [--json <file>] [--root <apps/web dir>]
  *   --json writes every place's numbers, for tightening the budgets.
+ *   --root reads another app's build and budgets (the self-test's fixtures).
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -46,13 +47,16 @@ import zlib from 'node:zlib';
 import { isEntrypoint } from '../../../scripts/checks/is-entrypoint.mjs';
 
 const WEB_ROOT = fileURLToPath(new URL('..', import.meta.url));
-const OUTPUT = join(WEB_ROOT, '.svelte-kit/output/client');
-const MANIFEST = join(OUTPUT, '.vite/manifest.json');
-const ROUTE_TABLE = join(
-  WEB_ROOT,
-  '.svelte-kit/generated/client-optimized/app.js'
-);
-const BUDGETS = join(WEB_ROOT, 'src/lib/perf/budgets.json');
+/** Where the build and the budgets file are, under an apps/web folder. */
+const pathsUnder = (root) => {
+  const output = join(root, '.svelte-kit/output/client');
+  return {
+    output,
+    manifest: join(output, '.vite/manifest.json'),
+    routeTable: join(root, '.svelte-kit/generated/client-optimized/app.js'),
+    budgets: join(root, 'src/lib/perf/budgets.json'),
+  };
+};
 
 /** Where a place's path lives in the route table: every place is an org's. */
 export const ORG_ROUTES = '/_org/[slug]';
@@ -303,9 +307,13 @@ export function budgetPlaces(budgetsFile) {
 
 function main() {
   const args = process.argv.slice(2);
-  const jsonAt = args.indexOf('--json');
-  const jsonOut = jsonAt >= 0 ? args[jsonAt + 1] : null;
-  for (const file of [MANIFEST, ROUTE_TABLE]) {
+  const opt = (name) => {
+    const at = args.indexOf(`--${name}`);
+    return at >= 0 ? args[at + 1] : null;
+  };
+  const jsonOut = opt('json');
+  const paths = pathsUnder(opt('root') ?? WEB_ROOT);
+  for (const file of [paths.manifest, paths.routeTable]) {
     if (!existsSync(file)) {
       console.error(
         `Weight check: ${file} is missing. It reads the PRODUCTION build: run \`pnpm --filter web build\` first. Failing closed.`
@@ -313,7 +321,7 @@ function main() {
       process.exit(1);
     }
   }
-  const budgetsFile = JSON.parse(readFileSync(BUDGETS, 'utf8'));
+  const budgetsFile = JSON.parse(readFileSync(paths.budgets, 'utf8'));
   const places = budgetPlaces(budgetsFile);
   if (places.length === 0) {
     console.error(
@@ -322,10 +330,10 @@ function main() {
     process.exit(1);
   }
   const measured = measure({
-    manifest: JSON.parse(readFileSync(MANIFEST, 'utf8')),
-    routes: parseRouteTable(readFileSync(ROUTE_TABLE, 'utf8')),
+    manifest: JSON.parse(readFileSync(paths.manifest, 'utf8')),
+    routes: parseRouteTable(readFileSync(paths.routeTable, 'utf8')),
     places,
-    sizeOf: brotliSizer(OUTPUT),
+    sizeOf: brotliSizer(paths.output),
   });
   const script = budgetsFile.budgets[SCRIPT_BUDGET]?.places ?? {};
   const style = budgetsFile.budgets[STYLE_BUDGET]?.places ?? {};
