@@ -21,12 +21,11 @@ If you find a claim here that the code contradicts, fix or delete it in the same
 re-exports all of `@tanstack/db` and adds `useLiveQuery`, but **only the SSR wrapper below
 is used for `useLiveQuery`**.
 
-> **Re-verify after Codex-4mxee.10.9 merges.** The approved direction (perf/design.html in
-> docs/handover/org-landing-sources/) moves the browser to three persistent sets
-> (catalogue, your standing, your activity) that outlast the tab, refreshed by a version
-> check on tab return or on the next move after 5 minutes, no timers. Part 10.9 is
-> BUILDING it. Everything below describes what is in the code TODAY; sections marked
-> "re-verify" are the ones that will change.
+> **The browser's copy of the org (part 10.9, merged).** `apps/web/src/lib/org-copy/` holds
+> the org's catalogue and the person's standing in localStorage, outside TanStack DB: see
+> §5. Today only Watch, Listen, Read and Browse draw from it. Lane P (part 10.10) is moving
+> more places onto it and is NOT merged; this file does not describe that work. The design
+> intent is perf/design.html in docs/handover/org-landing-sources/.
 
 ---
 
@@ -101,10 +100,12 @@ saved.ts:82. `Object.assign` only adds/overwrites keys; if the shape can DROP ke
 `delete(key)` + `insert(item)`. Passing an object instead of a callback also fails (Context7,
 `/tanstack/db` docs, the version served was 0.5.33).
 
-**KNOWN LIVE DEFECTS at this tip, same bug, not fixed by this change** (filed for the lead):
-`collections/hydration.ts:78` (`hydrateCollection('library')`), `subscription.ts:211`
-(`loadMembership`: a changed tier/status never lands), `subscription.ts:244`
-(`orgCoursePlansCollection`), `dismissals.ts:67`. Do not copy them.
+**WRONG, never write it:** `collection.update(key, () => item)`. Four such upserts shipped
+(membership tier, course plans, library hydration, a dismissal's time) and never changed
+a held row; Codex-vx6dk fixed them. To write a whole row use `upsert(collection, key, item)`
+(`collections/upsert.ts:32`: inserts if absent, else assigns every key, writing a dropped
+key as `undefined`). A census, `collections/no-returning-update.test.ts`, fails on the
+returning form.
 
 **Use the SSR-safe `useLiveQuery` from `$lib/collections`**, never `@tanstack/svelte-db`'s
 directly (use-live-query-ssr.ts:118: on the server it returns `{ data: ssrData ?? [] ,
@@ -171,53 +172,74 @@ There is no single "SSR then onMount hydrate" rule. Per collection:
 | Data | How it reaches the browser |
 |---|---|
 | Library | NOT hydrated from SSR. `ssrData` is `[]` on the library page; `loadLibraryFromServer()` runs on mount ((platform)/library/+page.svelte:68, _org/[slug]/(space)/library/+page.svelte:114) and the SSR sidebar History calls it when the browser has none. |
-| Content catalogue | `hydrateIfNeeded({ kind: 'content', orgId }, items)` in `OrgLanding.svelte:152` (skips if the cache already has the key); `/explore` calls `hydrateCollection` instead and ALWAYS overwrites, on mount and when its result signature changes (explore/+page.svelte:82-110). |
-| Subscription | Not hydrated. `loadSubscriptionFromServer(orgId, slug)` from the org layout, only when the browser has no row for this org (_org/[slug]/+layout.svelte:575), plus on a stale version. |
+| Content collection (`['content', orgId]`) | Only `/explore` uses it: `hydrateCollection` ALWAYS overwrites, on mount and when its result signature changes (explore/+page.svelte:82-103). Nothing calls `hydrateIfNeeded` any more; it stays exported for localStorage-backed data. |
+| Org catalogue + standing (Watch, Listen, Read, Browse) | NOT a TanStack collection: the org copy, below. |
+| Subscription | Not hydrated. `loadSubscriptionFromServer(orgId, slug)` from the org layout, only when the browser has no row for this org (_org/[slug]/+layout.svelte:632), plus on a stale `subscription` version (:513). |
 | Progress | Local first; `mergeServerProgress(contentId)` when a player opens; completions via `loadCourseCompletionsFromServer(records)` on the journey pages. |
 | Following | Not a collection: `followingStore` (lib/client/following.svelte.ts). |
 
 `hydrateIfNeeded` is for data where the localStorage copy is the source of truth; for server
-truth use `hydrateCollection` (comment at hydration.ts:119-124).
+truth use `hydrateCollection` (comment at hydration.ts:115-120).
 
-**Re-verify after Codex-4mxee.10.9 merges:** the design replaces per-place fetches with
-three persistent sets read by every place, so most of this table will change (catalogue
-becomes one copy of all five parts; your standing gains membership and what you bought;
-your activity gains your portals and last visit).
+### The org copy (`lib/org-copy/`, part 10.9)
+
+A plain Svelte 5 `$state` module, not a TanStack collection (`org-copy.svelte.ts:62-63`).
+It keeps two sets per org id in localStorage: the catalogue (`codex-org-catalogue`, public,
+survives a sign-out) and the standing (`codex-org-standing`, this person's; it is in
+`USER_SCOPED_LOCAL_KEYS`, user-scoped-state.ts:180, and `registerUserScopedReset` empties it,
+org-copy.svelte.ts:69-71). Set shapes: `lib/org-copy/sets.ts` (`OrgCatalogue`, `OrgSets`).
+- `orgCopy.take(sets)` (:134) stores sets the server read, never over a NEWER copy (each
+  carries the server time `at`), and a failed read never replaces a good one.
+- `orgCopy.sets(orgId)` (:117) is reactive; `has`, `failed`, and `refresh(org, parts)` (:145,
+  one read at a time per org and set; resolves `true` only if every set was readable).
+- Filled on arrival by the org layout (`+layout.svelte:128-140` takes `data.sets`, which
+  `+layout.server.ts` reads for someone inside via `lib/server/org-sets.ts` `readOrgSets`),
+  and refreshed by a version check. NO TIMERS in it.
+- Read today by Watch, Listen and Read (`(space)/[kind=kind]/+page.svelte:36`, drawn through
+  `kindViewOf`) and Browse (`(space)/browse/+page.ts:24`). Those two places have NO server
+  load, so a move to them asks the server nothing (`e2e/org/moves.spec.ts` holds that);
+  only an empty copy asks, once (`[kind=kind]/+page.ts`). Other places still read the
+  server. Lane P (part 10.10) is moving more places onto the copy and is unmerged.
 
 ## 6. Staleness and the version manifest (org layout)
 
-Server: `routes/_org/[slug]/+layout.server.ts` `depends('cache:org-versions')` (:61), and
-`readOrgVersions` (:346) reads, via `VersionedCache.getVersion`, up to three keys:
-`org:{orgId}:content`, `user:{userId}:library`, `user:{userId}:subscription:{orgId}`.
-It is returned as a bare promise (streamed, :111-122). It reads NO other key (the dead
-`org:config:{orgId}` read was removed, Codex-kgrdp.6).
+Server: `+layout.server.ts` `depends('cache:org-versions')` (:64) and
+`readOrgVersions` in `lib/server/org-sets.ts:134`, which reads, via
+`VersionedCache.getVersion`, every key `orgVersionKeys` lists (:101): pieces, topics,
+portals, people, plans, config, and for a signed-in person library and subscription. The
+layout streams it as a bare promise (:121-132).
 
-Client: `+layout.svelte` `$effect` (:438-466) awaits `data.versions`, `getStaleKeys` diffs
-against localStorage `codex-versions`, `resolveStaleCacheTargets` maps keys to targets by
-EXACT key (version-manifest.ts:94), then `content` → `invalidateCollection({kind:'content',
-orgId})`, `library` → `invalidateCollection('library')`, `subscription` →
-`loadSubscriptionFromServer`; then `updateStoredVersions`. A missing stored key or a null
-server version is NOT stale (first visit trusts SSR).
+Client, `_org/[slug]/+layout.svelte`: `applyVersions(versions, fresh)` (:495) runs
+`getStaleKeys` against localStorage `codex-versions`, maps keys to targets by EXACT key
+(`resolveStaleCacheTargets`, version-manifest.ts:106; targets `content`, `library`,
+`subscription`, `topics`, `portals`, `people`, `plans`, `config`), then: a moved
+`content`/`topics` refreshes the org copy's catalogue, a moved `library`/`subscription`
+refreshes its standing (`orgCopy.refresh`, :525) and the matching collection
+(`invalidateCollection`, `loadSubscriptionFromServer`, :510-514); a moved `plans`,
+`config` or `portals` re-runs the frame (`invalidate('cache:org-versions')`, :504,
+only when `fresh` is false). `updateStoredVersions` runs only once the refresh succeeded.
+A missing stored key or a null server version is NOT stale.
 
-When a check runs TODAY (`+layout.svelte:515-560`): `visibilitychange` to visible, throttled
-by a 60 s cooldown (:515); plus a 5-minute interval (:547) that only fires if the person
-touched the page since the last check. The (platform) layout does the library key only,
-on `cache:versions` (`(platform)/+layout.server.ts:12`, `+layout.svelte:32-56`).
-**Re-verify after Codex-4mxee.10.9 merges:** the approved design has NO timers (a check on
-tab return, or on the next move after 5 minutes).
+When a check runs: the frame's own load on arrival (`$effect` on `data.versions`, `fresh`
+true); a return to the tab, at most once a minute (`TAB_RETURN_CHECK_GAP_MS`, :546); and
+the next move once five minutes have passed since the last check (`MOVE_CHECK_GAP_MS`,
+:548, in `afterNavigate`, :566-569). NO timer or poll. Each check is its own small read,
+`readOrgVersionsNow` (`lib/remote/org-sets.remote.ts:34`), not a re-run of the frame. The
+(platform) layout is unchanged: library key only, `invalidate('cache:versions')` on tab
+return (`(platform)/+layout.svelte:36-57`).
 
-Adding a version key = new `CacheType` builder, a server bump on mutation, a read in
-`readOrgVersions`, an entry in `resolveStaleCacheTargets` (otherwise it warns in dev and is
-silently dropped in prod), and a branch in the layout effect.
+Adding a version key = new `CacheType` builder, a server bump on mutation, an entry in
+`orgVersionKeys` (reads it) and in `resolveStaleCacheTargets` (otherwise it warns in dev
+and is silently dropped in prod), and a branch in `applyVersions`.
 
 ## 7. Progress sync
 
-`initProgressSync(userId)` (progress-sync.ts:132) is idempotent per user and is called from
-BOTH the (platform) layout (`+layout.svelte:60`) and the org layout (`+layout.svelte:581`),
-which never nest. It flushes unsynced rows every **120 s** (`SYNC_INTERVAL_MS`, :24; local
+`initProgressSync(userId)` (progress-sync.ts:143) is idempotent per user and is called from
+BOTH the (platform) layout (`+layout.svelte:68`) and the org layout (`+layout.svelte:642`),
+both through a dynamic import, which never nest. It flushes unsynced rows every **120 s** (`SYNC_INTERVAL_MS`, progress-sync.ts:24; local
 writes are more frequent), on `visibilitychange`, and on `pagehide` with
 `navigator.sendBeacon('/api/progress-beacon')` (`pagehide`, not `beforeunload`, so bfcache
-stays on). Do not add another loop; the 5-minute and 120 s timers are the only ones.
+stays on). Do not add another sync loop. (The version check has no timer; this flush is the loop.)
 Conflict rule in `mergeServerProgress`: unsynced local wins; a synced row takes the
 server's if its position is further.
 
@@ -244,13 +266,13 @@ virtual props. Check the library docs before relying on them.
 
 | Gotcha | Fix |
 |---|---|
-| `update(key, () => item)` | silent no-op; mutate the draft (§2) |
+| `update(key, () => item)` (WRONG) | silent no-op; mutate the draft or call `upsert()` (§2) |
 | Fetching one page of a "whole" set | the reconcile deletes the rest; fetch to exhaustion |
 | `useLiveQuery` from `@tanstack/svelte-db` in a page | use `$lib/collections` |
 | Collection not purged on identity change | `registerUserScopedReset` + `USER_SCOPED_LOCAL_KEYS` |
 | `queryFn` returning `[]` on a failed read | deletes every row; throw instead |
 | A new version key with no `resolveStaleCacheTargets` entry | dropped silently in prod |
-| `$state` proxies compared by reference | compare a signature (explore/+page.svelte:96) |
+| `$state` proxies compared by reference | compare a signature (explore/+page.svelte:98) |
 | Unit tests on a collection | files `collections/*.test.ts`; the repo's own pattern is the reference |
 
 ## 11. Checklist for a new collection
@@ -264,5 +286,6 @@ virtual props. Check the library docs before relying on them.
 [ ] version key + resolveStaleCacheTargets entry ONLY if cross-device freshness matters
 [ ] persisted-shape change? schema version stamp first
 [ ] SSR: page renders without JS (ssrData or server data drawn)
-[ ] after Codex-4mxee.10.9 merges, re-read this file's §5 and §6
+[ ] a whole-row write goes through upsert(), never update(key, () => item)
+[ ] data an org place draws for someone inside: is it in the org copy (§5)? Check part 10.10's state first
 ```
