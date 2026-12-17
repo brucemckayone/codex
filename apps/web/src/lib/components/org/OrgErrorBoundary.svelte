@@ -16,51 +16,53 @@
 
   const homeUrl = $derived(`/${org?.slug ?? ''}`);
 
-  const statusConfig = {
+  // Each status's words as message functions, called by name: a dynamic
+  // `m[key]` read keeps every message in the bundle (Codex-4mxee.10.15).
+  type ErrorWords = {
+    title: () => string;
+    description: () => string;
+    icon: 'search' | 'lock' | 'warning';
+    action: () => string;
+  };
+  const statusConfig: Record<number, ErrorWords> = {
     404: {
-      titleKey: 'org_error_not_found',
-      descriptionKey: 'org_error_not_found_description',
+      title: m.org_error_not_found,
+      description: m.org_error_not_found_description,
       icon: 'search',
-      actionKey: 'org_error_go_home',
+      action: m.org_error_go_home,
     },
     403: {
-      titleKey: 'org_error_forbidden',
-      descriptionKey: 'org_error_forbidden_description',
+      title: m.org_error_forbidden,
+      description: m.org_error_forbidden_description,
       icon: 'lock',
-      actionKey: 'org_error_sign_in',
+      action: m.org_error_sign_in,
     },
     401: {
-      titleKey: 'org_error_unauthorized',
-      descriptionKey: 'org_error_unauthorized_description',
+      title: m.org_error_unauthorized,
+      description: m.org_error_unauthorized_description,
       icon: 'lock',
-      actionKey: 'org_error_sign_in',
+      action: m.org_error_sign_in,
     },
     500: {
-      titleKey: 'org_error_server_error',
-      descriptionKey: 'org_error_server_error_description',
+      title: m.org_error_server_error,
+      description: m.org_error_server_error_description,
       icon: 'warning',
-      actionKey: 'org_error_go_home',
+      action: m.org_error_go_home,
     },
   };
 
-  const config = $derived(
+  const config = $derived<ErrorWords>(
     statusConfig[page.status] ?? {
-      titleKey: 'org_error_unknown',
-      descriptionKey: 'org_error_unknown_description',
+      title: m.org_error_unknown,
+      description: m.org_error_unknown_description,
       icon: 'warning',
-      actionKey: 'org_error_go_home',
+      action: m.org_error_go_home,
     }
   );
-
-  // Get message function dynamically
-  const getMessage = (key: string) => {
-    const fn = (m as Record<string, () => string>)[key];
-    return fn ? fn() : key;
-  };
 </script>
 
 <svelte:head>
-  <title>{page.status} {getMessage(config.titleKey)} | {org?.name ?? 'Org'}</title>
+  <title>{page.status} {config.title()} | {org?.name ?? 'Org'}</title>
 </svelte:head>
 
 <div class="org-error-page" role="alert" aria-live="polite">
@@ -76,8 +78,8 @@
     </div>
 
     <h1 class="error-code">{page.status}</h1>
-    <h2 class="error-title">{getMessage(config.titleKey)}</h2>
-    <p class="error-description">{getMessage(config.descriptionKey)}</p>
+    <h2 class="error-title">{config.title()}</h2>
+    <p class="error-description">{config.description()}</p>
 
     {#if page.error?.message}
       <p class="error-detail">{page.error.message}</p>
@@ -85,9 +87,9 @@
 
     <div class="error-actions">
       {#if page.status === 401 || page.status === 403}
-        <a href="/login" class="btn btn-primary">{getMessage(config.actionKey)}</a>
+        <a href="/login" class="btn btn-primary">{config.action()}</a>
       {:else}
-        <a href={homeUrl} class="btn btn-primary">{getMessage(config.actionKey)}</a>
+        <a href={homeUrl} class="btn btn-primary">{config.action()}</a>
       {/if}
 
       <button class="btn btn-secondary" onclick={() => history.back()}>
