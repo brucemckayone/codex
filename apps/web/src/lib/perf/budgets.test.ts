@@ -78,26 +78,28 @@ describe('budgets.json', () => {
     });
   });
 
-  it("caps the code weight at today's numbers, each place, read by the weight check", () => {
-    const READER = 'weight check (Codex-4mxee.10.15)';
+  it("caps the code weight at each place's own number, lowered after part 10.15's cuts, read by the weight check", () => {
+    const READER = 'apps/web/scripts/check-weight.mjs';
     const script = budgetOf(file, 'script.perPlaceKb');
     const style = budgetOf(file, 'style.perPlaceKb');
-    expect(script).toMatchObject({ limit: 736, blocks: true });
+    // Today's caps were 736 (a piece), 653 (For you) and 562 (Watch); part
+    // 10.15 lowered every one to the weight check's count after its cuts.
+    expect(script).toMatchObject({ limit: 493, target: 350, blocks: true });
     expect(script?.places).toMatchObject({
-      '/': 653,
-      '/watch': 562,
-      '/new': 555,
-      '/content/morning-somatic-flow': 736,
+      '/': 493,
+      '/watch': 444,
+      '/new': 434,
+      '/content/morning-somatic-flow': 478,
     });
-    expect(style).toMatchObject({ limit: 92, blocks: true });
-    expect(style?.places).toMatchObject({ '/': 92, '/watch': 64 });
+    expect(style).toMatchObject({ limit: 60, blocks: true });
+    expect(style?.places).toMatchObject({ '/': 60, '/watch': 47 });
     // The same eleven places, measured once, for both.
     expect(Object.keys(script?.places ?? {})).toHaveLength(11);
     expect(Object.keys(style?.places ?? {})).toEqual(
       Object.keys(script?.places ?? {})
     );
     expect(budgetOf(file, 'script.sharedKb')).toMatchObject({
-      limit: 504,
+      limit: 416,
       blocks: true,
     });
     for (const id of [
