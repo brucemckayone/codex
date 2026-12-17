@@ -69,6 +69,8 @@ function storedColour(value: string | null): string | null {
  * - an empty dark token map is not sent, so it reads back as null, and an
  *   empty token map reads back as `{}`;
  * - an unset hero layout reads back as 'default';
+ * - no Front settings read back as none, set or not (and print as before
+ *   the field existed);
  * - key order is ignored, as a precaution: the stored text keeps it.
  *
  * The logo is left out. Save never sends it (the logo control commits on
@@ -94,6 +96,12 @@ function fingerprint(brand: BrandEditorState): string {
           ? brand.darkTokenOverrides
           : null,
       heroLayout: brand.heroLayout || 'default',
+      // Absent unless set, so a brand with none keeps the print it had
+      // before the field existed, and its tab's draft still comes back.
+      front:
+        brand.front && Object.keys(brand.front).length > 0
+          ? brand.front
+          : undefined,
     })
   );
 }
@@ -152,7 +160,8 @@ function isBrandEditorState(value: unknown): value is BrandEditorState {
     isMap(value.tokenOverrides) &&
     (value.darkOverrides === null || isMap(value.darkOverrides)) &&
     (value.darkTokenOverrides === null || isMap(value.darkTokenOverrides)) &&
-    typeof value.heroLayout === 'string'
+    typeof value.heroLayout === 'string' &&
+    (value.front === undefined || isRecord(value.front))
   );
 }
 
@@ -356,7 +365,13 @@ function recover(
   const baseline = fingerprint(saved);
   // A draft kept before each preset had its own keys may still hold the
   // shared shader keys.
-  const draft = withPresetFx({ ...row.pending, logoUrl: saved.logoUrl });
+  // A draft kept before the Front's settings existed holds none of them: it
+  // keeps the saved ones, so a Save never clears what it never showed.
+  const draft = withPresetFx({
+    ...row.pending,
+    logoUrl: saved.logoUrl,
+    front: row.pending.front ?? saved.front,
+  });
   // Nothing in it that the saved brand does not already say.
   if (fingerprint(draft) === baseline) return 'none';
   if (!editedFrom(row.baseline, baseline, server)) {

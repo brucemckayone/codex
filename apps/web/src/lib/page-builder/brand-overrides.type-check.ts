@@ -36,15 +36,23 @@ type Equal<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
  */
 type Assert<T extends true> = T;
 
+/**
+ * The editor's BRAND fields: all of `BrandEditorState` but `front`, the org's
+ * selling page (Codex-4mxee.12.3). The studio saves that with the brand, but it
+ * is not a brand token, and a landing page never overrides it, so the mirror
+ * does not carry it. Every brand field stays guarded.
+ */
+type BrandFields = Omit<BrandEditorState, 'front'>;
+
 /** Keys the override mirror and the editor state share. */
-type SharedKey = keyof BrandTokenOverrides & keyof BrandEditorState;
+type SharedKey = keyof BrandTokenOverrides & keyof BrandFields;
 
 /**
  * (1) The mirror declares EXACTLY the editor's editable keys. Adding or dropping
  * a shared field makes the key sets diverge and fails compilation here.
  */
 export type _AssertBrandOverrideKeysMirrorEditor = Assert<
-  Equal<keyof BrandTokenOverrides, keyof BrandEditorState>
+  Equal<keyof BrandTokenOverrides, keyof BrandFields>
 >;
 
 /**
@@ -54,9 +62,6 @@ export type _AssertBrandOverrideKeysMirrorEditor = Assert<
  */
 export type _AssertBrandOverrideValuesMirrorEditor = Assert<
   {
-    [K in SharedKey]: Equal<
-      Required<BrandTokenOverrides>[K],
-      BrandEditorState[K]
-    >;
+    [K in SharedKey]: Equal<Required<BrandTokenOverrides>[K], BrandFields[K]>;
   }[SharedKey]
 >;

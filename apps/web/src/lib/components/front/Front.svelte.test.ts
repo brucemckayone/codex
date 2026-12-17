@@ -139,10 +139,10 @@ function load(): FrontLoad {
   };
 }
 
-async function mountFront(introFilm: IntroFilm | null = FILM) {
+async function mountFront(introFilm: IntroFilm | null = FILM, visitor = false) {
   component = mount(Front, {
     target: document.body,
-    props: { front: frontPageOf(org(introFilm), load()) },
+    props: { front: frontPageOf(org(introFilm), load()), visitor },
   });
   await tick();
   flushSync();
@@ -253,5 +253,13 @@ describe('the Front: who is looking, after load', () => {
     topAsk()?.click();
     await vi.waitFor(() => expect(invalidate).toHaveBeenCalledWith('app:auth'));
     expect(followOrganization).toHaveBeenCalledWith(ORG_ID);
+  });
+
+  test('the studio preview draws it as a visitor sees it, whoever is signed in (12.3)', async () => {
+    pageData.user = { name: 'Ana', email: 'ana@example.com' };
+    await mountFront(FILM, true);
+    expect(document.querySelector('.fr')?.getAttribute('data-me')).toBe('new');
+    expect(document.querySelector('.fr-acct__me')).toBeNull();
+    expect(topAsk()?.getAttribute('href')).toBe('/register?redirect=%2F');
   });
 });

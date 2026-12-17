@@ -31,7 +31,8 @@ export type RailControlId =
   | 'hero-colours'
   | 'hero-designer'
   | 'topics'
-  | 'cards';
+  | 'cards'
+  | 'front';
 
 export interface RailControlMeta {
   readonly id: RailControlId;
@@ -289,6 +290,32 @@ export const RAIL_GROUPS: readonly RailGroupMeta[] = [
         ],
         affects: ['Content cards', 'Portal cards', 'Creator cards'],
       },
+      {
+        // The Front, the page that sells the org (Codex-4mxee.12.3): its
+        // look, words, button, picture, each block's layout and the quotes,
+        // with what the org mainly makes and what the page opens with. Last,
+        // as Cards sits after Topics, so its words never take a search match
+        // from an earlier control ('headline' still finds Hero text).
+        id: 'front',
+        label: 'Your selling page',
+        icon: '◧',
+        keywords: [
+          'selling page',
+          'front',
+          'visitor',
+          'look',
+          'world',
+          'stage',
+          'letter',
+          'quotes',
+          'testimonial',
+          'opens with',
+          'focus',
+          'lead',
+          'blocks',
+        ],
+        affects: ['The selling page'],
+      },
     ],
   },
 ];
@@ -375,6 +402,7 @@ export const FIELD_LABELS: Record<keyof BrandEditorState, string> = {
   darkOverrides: 'Dark colour overrides',
   darkTokenOverrides: 'Dark fine-tune overrides',
   heroLayout: 'Hero layout',
+  front: 'Your selling page',
 };
 
 const LEDGER_FIELD_ORDER = Object.keys(

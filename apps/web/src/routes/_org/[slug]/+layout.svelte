@@ -90,8 +90,11 @@
   // At `/` everyone not inside gets the Front (Codex-4mxee.12.1), which
   // brings its own bar and footer and draws the org's world itself: the
   // frame's shader, sidebar, footer and dock stand down under it, so the
-  // page holds ONE WebGL context.
-  const isFront = $derived(isLanding);
+  // page holds ONE WebGL context. The studio's preview of it draws it too
+  // (Codex-4mxee.12.3).
+  const isFront = $derived(
+    isLanding || page.url.pathname === '/brand-preview/front'
+  );
 
   // /about, /terms and /privacy exist ONLY in the (platform) route group. This
   // layout renders on a TENANT host, where hooks.ts rewrites a relative

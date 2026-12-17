@@ -24,15 +24,18 @@
   import { page } from '$app/state';
   import {
     type HeroLayout,
+    readFront,
     TOKEN_OVERRIDE_KEY,
     TOKEN_OVERRIDE_MAX_ENTRIES,
     tokenOverrideEntryProblem,
     tokenOverrideText,
   } from '@codex/validation';
   import type { BrandingSettingsResponse } from '@codex/shared-types';
+  import { frontToSave, ownFront } from '$lib/front/front-editor';
   import {
     brandEditor,
     createBrandPreviewSender,
+    previewFrontFacts,
     previewResolved,
   } from '$lib/brand-editor';
   import type { BrandEditorState } from '$lib/brand-editor';
@@ -56,6 +59,7 @@
     resolveInitialMode,
     writeStoredMode,
     type PreviewFrameLoad,
+    type RailControlId,
   } from '$lib/components/brand-studio';
   import * as m from '$paraglide/messages';
   import type { PageData } from './$types';
@@ -211,6 +215,13 @@
   const stopResolved = previewSender.onResolved((resolved) => {
     previewResolved.current = resolved;
   });
+  // What the framed Front has to draw from: "Your selling page" greys the
+  // choices that would break (Codex-4mxee.12.3).
+  const stopFacts = previewSender.onFrontFacts((facts) => {
+    previewFrontFacts.current = facts;
+  });
+  // The rail's open control: the selling page's turns the preview to it.
+  let railFocus = $state<RailControlId | null>(null);
 
   // Push pending on every change. $state.snapshot deep-reads pending, so this
   // $effect re-runs on any nested field change; the sender debounces the post
@@ -226,13 +237,16 @@
   function handleFrameLoad(detail: PreviewFrameLoad): void {
     // A new document reports afresh (only the landing reports at all).
     previewResolved.current = null;
+    previewFrontFacts.current = null;
     previewWiring.registerFrame(detail);
   }
 
   onDestroy(() => {
     stopResolved();
+    stopFacts();
     previewSender.destroy();
     previewResolved.current = null;
+    previewFrontFacts.current = null;
   });
 
   let saving = $state(false);
@@ -295,6 +309,7 @@
           ? JSON.stringify(darkOverrides)
           : (unreadableRaw.darkTokenOverrides ?? ''),
         heroLayout: payload.heroLayout as HeroLayout,
+        front: frontToSave(payload.front),
       });
       // What it sent: an edit made while it was in flight stays unsaved.
       brandEditor.markSaved(payload);
@@ -365,6 +380,8 @@
         unreadable
       ),
       heroLayout: b.heroLayout || 'default',
+      // The org's own part: the picture and the poster are their uploads'.
+      front: ownFront(readFront(b.front)),
     };
   }
 
@@ -495,6 +512,7 @@
               orgName={data.org?.name ?? ''}
               orgDescription={data.org?.description ?? null}
               onpreviewreload={handleHeroPreviewReload}
+              onfocuschange={(id) => (railFocus = id)}
             />
           {/if}
         </div>
@@ -529,6 +547,7 @@
       reloadToken={previewReloadToken}
       {fullscreen}
       onToggleFullscreen={toggleFullscreen}
+      showFront={mode === 'advanced' && railFocus === 'front'}
     />
   {/snippet}
 </BrandStudioLayout>

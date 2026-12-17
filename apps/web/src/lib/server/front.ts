@@ -37,12 +37,18 @@ export interface FrontLoadInput {
   org: Pick<OrganizationData, 'id' | 'slug' | 'brandFineTune'>;
   /** A read failed: the page is drawn with its fallback. */
   onFail?: (part: string) => void;
+  /**
+   * Await both lead lists, whatever lead is saved: the studio's preview
+   * (Codex-4mxee.12.3), where an unsaved lead must draw at once.
+   */
+  everyLead?: boolean;
 }
 
 export async function loadFront({
   platform,
   org,
   onFail,
+  everyLead = false,
 }: FrontLoadInput): Promise<FrontLoad> {
   // No cookies: the Front's reads are the same for everyone.
   const api = createServerApi(platform);
@@ -146,8 +152,8 @@ export async function loadFront({
     portals,
     stats,
     tiers,
-    leadTopics: lead === 'subjects' ? await topics : null,
-    leadPeople: lead === 'person' ? await people : null,
+    leadTopics: everyLead || lead === 'subjects' ? await topics : null,
+    leadPeople: everyLead || lead === 'person' ? await people : null,
     topics,
     people,
   };

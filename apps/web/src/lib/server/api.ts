@@ -2465,6 +2465,31 @@ export function createServerApi(
         ),
 
       /**
+       * Upload (or replace) the Front's own picture (Codex-4mxee.12.3):
+       * raster only, stored at four widths and a share size by the worker.
+       */
+      uploadFrontPicture: (
+        id: string,
+        file: File
+      ): Promise<BrandingSettingsResponse> =>
+        forwardMultipartUpload<BrandingSettingsResponse>({
+          url: `${serverApiUrl(platform, 'org')}/api/organizations/${id}/settings/branding/front-picture`,
+          fieldName: 'picture',
+          file,
+          fallbackFilename: 'picture',
+          sessionCookie,
+          failureMessage: 'Picture upload failed',
+        }),
+
+      /** Take the Front's own picture away. */
+      deleteFrontPicture: (id: string) =>
+        request<BrandingSettingsResponse>(
+          'org',
+          `/api/organizations/${id}/settings/branding/front-picture`,
+          { method: 'DELETE' }
+        ),
+
+      /**
        * Link a media item as the org's intro video
        */
       linkIntroVideo: (id: string, mediaItemId: string) =>

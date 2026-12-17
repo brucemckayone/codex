@@ -189,6 +189,29 @@ describe('loadFront', () => {
     expect(load.leadTopics).toHaveLength(1);
   });
 
+  it('awaits both lead lists for the studio preview, whatever is saved (12.3)', async () => {
+    api({
+      getPublicCategories: async () => [
+        {
+          id: 't1',
+          name: 'Breath',
+          slug: 'breath',
+          description: null,
+          icon: null,
+          sortOrder: 0,
+          coverImageUrl: null,
+        },
+      ],
+    });
+    const load = await loadFront({
+      platform: undefined,
+      org: ORG,
+      everyLead: true,
+    });
+    expect(load.leadTopics).toHaveLength(1);
+    expect(load.leadPeople).not.toBeNull();
+  });
+
   it('catches every failed read, draws its fallback and marks it', async () => {
     const boom = async () => {
       throw new Error('worker down');

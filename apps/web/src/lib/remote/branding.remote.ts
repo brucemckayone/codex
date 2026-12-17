@@ -12,10 +12,11 @@
  */
 
 import type { BrandingSettingsResponse } from '@codex/shared-types';
-import { HERO_LAYOUTS } from '@codex/validation';
+import { frontJsonSchema, HERO_LAYOUTS } from '@codex/validation';
 import { error } from '@sveltejs/kit';
 import { z } from 'zod';
 import { command, form, getRequestEvent, query } from '$app/server';
+import { FRONT_PICTURE_TYPES } from '$lib/front/front-editor';
 import { createServerApi } from '$lib/server/api';
 import { invalidateCache } from '$lib/server/cache';
 import { forwardClientErrors } from '$lib/server/forward-client-errors';
@@ -113,6 +114,9 @@ const updateBrandingCommandSchema = z.object({
   darkTokenOverrides: nullableString.optional(), // JSON string of Record<string, string | null>
   // Hero layout — HERO_LAYOUTS is the single source of truth (@codex/validation).
   heroLayout: z.enum(HERO_LAYOUTS).optional(),
+  // The Front's settings ("Your selling page", Codex-4mxee.12.3): a JSON
+  // object string, null to clear them; the worker checks it again.
+  front: frontJsonSchema,
 });
 
 /**
@@ -137,6 +141,7 @@ export const updateBrandingCommand = command(
     darkModeOverrides,
     darkTokenOverrides,
     heroLayout,
+    front,
   }) => {
     const { platform, cookies } = getRequestEvent();
     const api = createServerApi(platform, cookies);
@@ -157,6 +162,7 @@ export const updateBrandingCommand = command(
         darkModeOverrides,
         darkTokenOverrides,
         heroLayout,
+        front,
       })
     );
 
@@ -235,6 +241,55 @@ export const uploadLogoForm = form(
     }
   }
 );
+
+// ─────────────────────────────────────────────────────────────────────────────
+// The Front's own picture (Codex-4mxee.12.3)
+// ─────────────────────────────────────────────────────────────────────────────
+
+const uploadFrontPictureSchema = z.object({
+  orgId: z.string().uuid(),
+  picture: z
+    .instanceof(File)
+    .refine(
+      (file) => FRONT_PICTURE_TYPES.includes(file.type),
+      'A picture must be PNG, JPEG or WebP'
+    )
+    .refine(
+      (file) => file.size <= 5 * 1024 * 1024,
+      'File must be less than 5MB'
+    ),
+});
+
+/**
+ * Upload (or replace) the picture the selling page can stand behind its
+ * words. A form, as the logo's is: a File cannot cross a command.
+ */
+export const uploadFrontPictureForm = form(
+  uploadFrontPictureSchema,
+  async ({ orgId, picture }) => {
+    const { platform, cookies } = getRequestEvent();
+    const api = createServerApi(platform, cookies);
+    try {
+      await api.org.uploadFrontPicture(orgId, picture);
+      await invalidateCache(platform, orgId);
+      return { success: true as const };
+    } catch (error) {
+      return {
+        success: false as const,
+        error:
+          error instanceof Error ? error.message : 'Failed to upload picture',
+      };
+    }
+  }
+);
+
+/** Take the selling page's own picture away. */
+export const deleteFrontPicture = command(z.string().uuid(), async (orgId) => {
+  const { platform, cookies } = getRequestEvent();
+  const api = createServerApi(platform, cookies);
+  await forwardClientErrors(() => api.org.deleteFrontPicture(orgId));
+  await invalidateCache(platform, orgId);
+});
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Delete Logo Command

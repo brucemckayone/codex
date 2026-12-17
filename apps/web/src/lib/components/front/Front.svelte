@@ -57,9 +57,14 @@
 
   interface Props {
     front: FrontPage;
+    /**
+     * Drawn as a visitor sees it, whoever is signed in: the studio's preview
+     * of the selling page (Codex-4mxee.12.3), opened by someone inside.
+     */
+    visitor?: boolean;
   }
 
-  const { front }: Props = $props();
+  const { front, visitor = false }: Props = $props();
 
   const view = $derived(frontView(front.input));
   const proof = $derived(proofOf(front.input.settings));
@@ -107,7 +112,7 @@
   onMount(() => {
     ready = true;
     const user = page.data.user;
-    if (!user) return;
+    if (!user || visitor) return;
     me = 'signed';
     initial = (user.name || user.email || '?').trim().charAt(0).toUpperCase() || null;
   });
