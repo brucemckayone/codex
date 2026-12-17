@@ -38,8 +38,6 @@
   import { MobileBottomNav, MobileBottomSheet } from '$lib/components/layout/MobileNav';
   import { FrameTopBar } from '$lib/components/layout/FrameTopBar';
   import PiecePeekHost from '$lib/components/piece/PiecePeekHost.svelte';
-  // A phone's peek draws the piece route's own page (Codex-4mxee.9.1).
-  import PiecePage from './(space)/content/[contentSlug]/+page.svelte';
   import type { PageData as PiecePageData } from './(space)/content/[contentSlug]/$types';
   import CommandPaletteSearch from '$lib/components/search/CommandPaletteSearch.svelte';
   import SearchScreen from '$lib/components/search/SearchScreen.svelte';
@@ -55,8 +53,6 @@
   import { brandEditor, initBrandPreviewBridge, injectTokenOverrides, injectDarkTokenOverrides, clearTokenOverrides, parseDarkColorOverrides, tokenOverrideStyle, writeBackLayoutBrandInputs } from '$lib/brand-editor';
   import { getStaleKeys, resolveStaleCacheTargets, updateStoredVersions } from '$lib/client/version-manifest';
   import { ORG_APP_ICON_PATH, ORG_MANIFEST_PATH } from '$lib/org-app/app-icon';
-  import { invalidateCollection, loadSubscriptionFromServer, subscriptionCollection } from '$lib/collections';
-  import { initProgressSync, cleanupProgressSync, forceSync } from '$lib/collections/progress-sync';
   import { followingStore } from '$lib/client/following.svelte';
   import { getFollowingStatus } from '$lib/remote/org.remote';
   import { readOrgVersionsNow } from '$lib/remote/org-sets.remote';
@@ -76,6 +72,18 @@
   }
 
   const { data, children }: Props = $props();
+
+  // ── Read when needed, never with the frame (Codex-4mxee.10.15) ────
+  // The frame loads on every place, so what it imports statically every
+  // place pays for before it can start. These run later or only for some:
+  // a phone's peek draws the piece route's own page (Codex-4mxee.9.1), read
+  // when a peek first opens; the collections refresh when a version moves;
+  // progress sync runs only for someone signed in. Each is its own read,
+  // kept once taken.
+  const readPiecePage = async () =>
+    (await import('./(space)/content/[contentSlug]/+page.svelte')).default;
+  const readCollections = () => import('$lib/collections');
+  let progressSync: Promise<typeof import('$lib/collections/progress-sync')> | null = null;
 
   // Studio routes have their own header/sidebar — hide the org chrome
   const isStudio = $derived(page.url.pathname.startsWith('/studio'));
@@ -492,14 +500,13 @@
       void invalidate('cache:org-versions');
       return;
     }
-    if (stale.has('content')) {
-      void invalidateCollection({ kind: 'content', orgId: data.org.id });
-    }
-    if (stale.has('library')) {
-      void invalidateCollection('library');
-    }
-    if (stale.has('subscription')) {
-      void loadSubscriptionFromServer(data.org.id, data.org.slug);
+    if (stale.has('content') || stale.has('library') || stale.has('subscription')) {
+      const { id: orgId, slug } = data.org;
+      void readCollections().then((c) => {
+        if (stale.has('content')) void c.invalidateCollection({ kind: 'content', orgId });
+        if (stale.has('library')) void c.invalidateCollection('library');
+        if (stale.has('subscription')) void c.loadSubscriptionFromServer(orgId, slug);
+      });
     }
     const parts: OrgSetName[] = [];
     if (!fresh && orgCopy.has(data.org.id, 'catalogue')) {
@@ -613,14 +620,22 @@
     // when the server bumps the subscription version (webhook: purchase,
     // cancellation, tier change), so we don't need a belt-and-suspenders
     // fetch on every mount.
-    if (data.user && !subscriptionCollection?.state.has(data.org.id)) {
-      void loadSubscriptionFromServer(data.org.id, data.org.slug);
+    let left = false;
+    if (data.user) {
+      const { id: orgId, slug } = data.org;
+      void readCollections().then((c) => {
+        if (!c.subscriptionCollection?.state.has(orgId)) void c.loadSubscriptionFromServer(orgId, slug);
+      });
     }
 
     // Activate progress sync on org subdomain — content is watched here,
     // so the 30s flush, visibility handler, and beforeunload beacon are needed.
     if (data.user?.id) {
-      initProgressSync(data.user.id);
+      const userId = data.user.id;
+      progressSync ??= import('$lib/collections/progress-sync');
+      void progressSync.then((sync) => {
+        if (!left) sync.initProgressSync(userId);
+      });
     }
 
     // Codex-cijzb · WP-1.4 — live edit → preview applier. When THIS page is the
@@ -631,8 +646,9 @@
     const teardownBrandPreview = initBrandPreviewBridge();
 
     return () => {
+      left = true;
       document.removeEventListener('visibilitychange', handleVisibility);
-      cleanupProgressSync();
+      void progressSync?.then((sync) => sync.cleanupProgressSync());
       teardownBrandPreview();
     };
   });
@@ -642,8 +658,9 @@
   // workspace (Codex-cijzb), which owns its own unsaved-changes guard; the
   // retired `?brandEditor` overlay (activation + dynamic BrandEditorMount) no
   // longer lives here. Public branding injection above is untouched.
+  // Only someone signed in has progress to flush, so only then is it read.
   beforeNavigate(() => {
-    void forceSync();
+    void progressSync?.then((sync) => sync.forceSync());
   });
 </script>
 
@@ -806,8 +823,8 @@
          as you move about. Inside the brand scope, so it wears the brand. -->
     <GlobalPlayer {inside} {covered} />
     <!-- On a phone a card opens its page as a peek (Codex-4mxee.9.1). -->
-    <PiecePeekHost>
-      {#snippet piece(pieceData)}
+    <PiecePeekHost loadPage={readPiecePage}>
+      {#snippet piece(PiecePage, pieceData)}
         <PiecePage data={pieceData as PiecePageData} form={null} />
       {/snippet}
     </PiecePeekHost>
