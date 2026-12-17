@@ -56,8 +56,9 @@
   color-scheme: dark;
 }
 .fr a { color: inherit; }
-/* The app's own quote style (a rule and italics) is a page's prose; the Front's quotes are its own. */
-.fr blockquote { margin: 0; padding: 0; border: 0; font-style: normal; quotes: none; }
+/* The quotes keep the app's own quote style (a rule in the brand colour, italics), as H draws them with it
+   (its styles/global.css is the app's base.css); World's proof alone drops the rule (below). */
+.fr blockquote { margin-block: 0; }
 .fr :focus-visible { outline: var(--border-width-thick) solid var(--color-focus); outline-offset: 3px; }
 .fr [data-dark='true'] :focus-visible { outline-color: var(--fr-ink); }
 
