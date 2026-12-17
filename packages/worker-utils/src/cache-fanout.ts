@@ -165,24 +165,36 @@ export function dispatchOrgSlugInvalidation(
 }
 
 /**
- * Invalidate the public caches of orgs whose slugs the caller already holds,
- * dispatched through `waitUntil`: content-api's media delete, when the item
- * was an org's intro film (Codex-376dl). The cache logs a failed invalidation
- * through `obs` and never throws, so the write it follows cannot fail.
+ * Invalidate the public caches of orgs the caller already holds by id and
+ * slug, then ask for each one's Front to be purged (`requestFrontPurge`,
+ * Codex-4mxee.13), dispatched through `waitUntil`: content-api's media edit,
+ * when the item is an org's intro film (its title is on the org's public
+ * info, Codex-376dl). The purge waits for the caches, so the Front drawn
+ * after it reads the new info. The cache logs a failed invalidation through
+ * `obs` and never throws, nor does the purge's ask, so the write it follows
+ * cannot fail.
  */
 export function dispatchOrgPublicInvalidation(
   ctx: MemberCacheCtx,
-  slugs: readonly string[],
+  orgs: readonly { id: string; slug: string }[],
   obs?: ObservabilityClient
 ): void {
-  if (slugs.length === 0 || !ctx.env.CACHE_KV) return;
-  const cache = new VersionedCache({
-    kv: ctx.env.CACHE_KV,
-    waitUntil: (promise) => ctx.executionCtx.waitUntil(promise),
-    obs,
-  });
+  if (orgs.length === 0) return;
+  const kv = ctx.env.CACHE_KV;
+  const cache = kv
+    ? new VersionedCache({
+        kv,
+        waitUntil: (promise) => ctx.executionCtx.waitUntil(promise),
+        obs,
+      })
+    : null;
   ctx.executionCtx.waitUntil(
-    Promise.all(slugs.map((slug) => invalidateOrgPublicCaches(cache, slug)))
+    Promise.all(
+      orgs.map(async ({ id, slug }) => {
+        if (cache) await invalidateOrgPublicCaches(cache, slug);
+        requestFrontPurge(ctx, id, obs);
+      })
+    )
   );
 }
 
