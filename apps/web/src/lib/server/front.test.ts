@@ -121,6 +121,42 @@ describe('loadFront', () => {
     expect(piece).not.toHaveProperty('includedInTierIds');
   });
 
+  it('sends on the stage names of the lead portal only (H kit/front.js:165, 410)', async () => {
+    const row = (pageId: string, featured: boolean, stageNames?: string[]) => ({
+      pageId,
+      slug: pageId,
+      title: pageId,
+      kicker: null,
+      tagline: null,
+      courseId: `c-${pageId}`,
+      courseSlug: pageId,
+      priceCents: null,
+      stageCount: stageNames?.length ?? 0,
+      ...(stageNames ? { stageNames } : {}),
+      practiceCount: 1,
+      featured,
+      coverImageUrl: null,
+    });
+    // The featured one leads, wherever it is in the list; the others keep their
+    // count and lose their names, which nothing on the Front draws.
+    api({
+      listPublishedJourneys: async () => [
+        row('first', false, ['Arrive', 'Stay']),
+        row('lead', true, ['The near ones', 'The far ones']),
+        row('older', false),
+      ],
+    });
+    const load = await loadFront({ platform: undefined, org: ORG });
+    const byId = new Map(load.portals.map((p) => [p.pageId, p]));
+    expect(byId.get('lead')?.stageNames).toEqual([
+      'The near ones',
+      'The far ones',
+    ]);
+    expect(byId.get('first')).not.toHaveProperty('stageNames');
+    expect(byId.get('first')?.stageCount).toBe(2);
+    expect(byId.get('older')).not.toHaveProperty('stageNames');
+  });
+
   it('awaits the structure and streams the subjects and the people', async () => {
     let release: (rows: unknown[]) => void = () => undefined;
     api({

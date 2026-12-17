@@ -114,6 +114,7 @@ export interface PortalRow {
   kicker?: string | null;
   priceCents: number | null;
   stageCount: number;
+  stageNames?: string[];
   practiceCount: number;
   featured: boolean;
   coverImageUrl: string | null;
@@ -127,6 +128,7 @@ export function portalOf(row: PortalRow): FrontPortal {
     desc: row.tagline,
     image: imageOf(row.coverImageUrl),
     stages: row.stageCount,
+    stageNames: row.stageNames ?? [],
     practices: row.practiceCount,
     priceCents: row.priceCents,
     featured: row.featured,

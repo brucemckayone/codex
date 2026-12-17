@@ -300,6 +300,13 @@ export interface JourneyCardView {
   /** One-off purchase price in GBP pence; null = membership-only. */
   priceCents: number | null;
   stageCount: number;
+  /**
+   * The live stages' names, in their order: exactly the stages `stageCount`
+   * counts (Codex-4mxee.12). The Front draws them under its lead portal (H
+   * `p.stages`). OPTIONAL-additive: absent from an older reader or a list
+   * cached before it, and empty for a journey with no stages.
+   */
+  stageNames?: string[];
   practiceCount: number;
   featured: boolean;
   /**

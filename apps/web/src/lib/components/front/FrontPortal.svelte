@@ -83,6 +83,14 @@
           <p class="fr-label">A guided portal, {n(p.stages, 'stage')} and {n(p.practices, 'practice')}</p>
           <h2 class="fr-h2" id="frPortal" data-len={lenStep(p.title)}>{p.title}</h2>
           {#if p.desc}<p class="fr-body">{p.desc}</p>{/if}
+          {#if p.stageNames?.length}
+            <!-- Its stages by name (H kit/front.js:410). -->
+            <ol class="fr-stages" style:--n={p.stageNames.length}>
+              {#each p.stageNames as name, i (i)}
+                <li><span class="fr-stages__n">{i + 1}</span><span>{name}</span></li>
+              {/each}
+            </ol>
+          {/if}
           <div class="fr-actions">
             <a
               class="fr-btn fr-portal__go"

@@ -19,7 +19,8 @@
  * keeps only a whole copy).
  */
 
-import { focusAndLead } from '$lib/front/front-model';
+import { portalOf } from '$lib/front/front-data';
+import { flagshipOf, focusAndLead } from '$lib/front/front-model';
 import type { FrontLoad } from '$lib/front/front-page';
 import { parseStoredOverrides } from '$lib/front/stored-overrides';
 import type { JourneyCardView } from '$lib/page-builder';
@@ -32,6 +33,13 @@ const FRONT_CATALOGUE = 50;
 const FRONT_PORTALS = 12;
 const FRONT_PEOPLE = 12;
 
+/** The rows as sent: the lead portal (H `c.flagship`) keeps its stage names, the others drop theirs. */
+function leadStagesOnly(rows: JourneyCardView[]): JourneyCardView[] {
+  const lead = flagshipOf(rows.map(portalOf));
+  return rows.map(({ stageNames, ...row }) =>
+    row.pageId === lead?.id && stageNames ? { ...row, stageNames } : row
+  );
+}
 export interface FrontLoadInput {
   platform: App.Platform | undefined;
   org: Pick<OrganizationData, 'id' | 'slug' | 'brandFineTune'>;
@@ -149,7 +157,9 @@ export async function loadFront({
       isTeamOnly: row.isTeamOnly,
       courseOnly: row.courseOnly,
     })),
-    portals,
+    // Only the lead portal's stages are drawn, by name (H kit/front.js:410):
+    // the others keep their count and send no names.
+    portals: leadStagesOnly(portals),
     stats,
     tiers,
     leadTopics: everyLead || lead === 'subjects' ? await topics : null,

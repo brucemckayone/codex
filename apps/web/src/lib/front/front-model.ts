@@ -71,6 +71,8 @@ export interface FrontPortal {
   desc: string | null;
   image: FrontImage | null;
   stages: number;
+  /** Its live stages by name, in order: sent for the lead portal only (H `p.stages`). */
+  stageNames?: readonly string[];
   practices: number;
   /** One-off price in pence; null: it comes with membership. */
   priceCents: number | null;
