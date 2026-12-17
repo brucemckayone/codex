@@ -16,6 +16,7 @@
   import { lengthOf, lenStep, KIND_WORD, n, gbp } from '$lib/front/front-model';
   import type { PosterUrls } from '$lib/front/front-poster';
   import type { FrontView } from '$lib/front/front-view';
+  import { topWords } from '$lib/front/front-world';
   import FrontAsk from './FrontAsk.svelte';
   import FrontImg from './FrontImg.svelte';
   import FrontPoster from './FrontPoster.svelte';
@@ -56,14 +57,7 @@
 
   let root: HTMLElement | undefined = $state();
   /** The words the world keeps its light from: the bar's, and this screen's own. */
-  function words(): Element[] {
-    const scope = root?.closest('.fr');
-    if (!root || !scope) return [];
-    return [
-      scope.querySelector('.fr-bar__in'),
-      ...root.querySelectorAll('.fr-top__words, .fr-top__foot'),
-    ].filter((el): el is Element => el !== null);
-  }
+  const words = (): Element[] => (root ? topWords(root) : []);
 
   /** The lead's piece plays its preview here; a modified press still opens its page. */
   function playFeature(event: MouseEvent, piece: FrontPiece) {

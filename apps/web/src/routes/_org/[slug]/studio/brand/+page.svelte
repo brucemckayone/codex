@@ -32,6 +32,8 @@
   } from '@codex/validation';
   import type { BrandingSettingsResponse } from '@codex/shared-types';
   import { frontToSave, ownFront } from '$lib/front/front-editor';
+  import { posterToBake } from '$lib/front/front-poster';
+  import FrontPosterBake from '$lib/components/brand-studio/FrontPosterBake.svelte';
   import {
     brandEditor,
     createBrandPreviewSender,
@@ -222,6 +224,29 @@
   });
   // The rail's open control: the selling page's turns the preview to it.
   let railFocus = $state<RailControlId | null>(null);
+
+  // The world's poster (Codex-4mxee.12.3, D2 figure 6): while the saved one
+  // is not for the saved colours (none yet, or a save changed them), bake one
+  // in a hidden frame and upload it. Once per set of colours a visit: a bake
+  // that fails is not tried again until the colours change.
+  const posterWanted = $derived(
+    brandingQuery?.current ? posterToBake(brandingQuery.current) : null
+  );
+  const postersTried = new Set<string>();
+  let baking = $state<string | null>(null);
+  $effect(() => {
+    if (!posterWanted || baking || postersTried.has(posterWanted)) return;
+    postersTried.add(posterWanted);
+    baking = posterWanted;
+  });
+  function bakeDone(outcome: 'uploaded' | 'current' | 'failed'): void {
+    baking = null;
+    if (outcome === 'uploaded') {
+      brandingQuery?.refresh().catch(() => {
+        /* non-critical: the next visit reads the poster */
+      });
+    }
+  }
 
   // Push pending on every change. $state.snapshot deep-reads pending, so this
   // $effect re-runs on any nested field change; the sender debounces the post
@@ -551,6 +576,12 @@
     />
   {/snippet}
 </BrandStudioLayout>
+
+{#if baking && orgId}
+  {#key baking}
+    <FrontPosterBake {orgId} ondone={bakeDone} />
+  {/key}
+{/if}
 
 <style>
   /* Rail-region wrapper: a fixed mode toggle above the active mode's view. The

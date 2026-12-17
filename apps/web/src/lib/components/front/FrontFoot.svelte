@@ -20,6 +20,8 @@
   }
 
   const { name, line, logo, many }: Props = $props();
+  /** A logo is stored as uploaded: one file, no sizes to choose from. */
+  const logoUrl = $derived(logo?.src ?? null);
 
   const login = `/login?redirect=${encodeURIComponent('/')}`;
   const join = `/register?redirect=${encodeURIComponent('/')}`;
@@ -55,7 +57,7 @@
     <div class="fr-foot__grid">
       <div class="fr-foot__brand">
         {#if logo}
-          <img src={logo.src} alt="" width={logo.w} height={logo.h} loading="lazy" decoding="async" />
+          <img src={logoUrl} alt="" width={logo.w} height={logo.h} loading="lazy" decoding="async" />
         {/if}
         <p class="fr-foot__name">{name}</p>
         {#if line}<p>{line}</p>{/if}
