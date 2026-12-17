@@ -59,15 +59,31 @@ function write(key: string, shelf: Shelf<unknown>) {
   }
 }
 
-const catalogues = $state<Shelf<OrgCatalogue>>(read(CATALOGUE_KEY));
-const standings = $state<Shelf<ForYouRead<ForYouAccess>>>(read(STANDING_KEY));
+/*
+  RAW, never deep (Codex-4mxee.10.10). A place reads every piece of a kind,
+  and a deep `$state` answers each of those reads through a proxy that makes
+  a signal for every field it is asked for; writing the copy to storage walks
+  all of it the same way. The copy is only ever replaced whole, one org's
+  set at a time, so a raw value that is reassigned redraws the same places
+  and every read is a plain one.
+*/
+let catalogues = $state.raw<Shelf<OrgCatalogue>>(read(CATALOGUE_KEY));
+let standings = $state.raw<Shelf<ForYouRead<ForYouAccess>>>(read(STANDING_KEY));
 /** The orgs whose last refresh failed, by set: the retry's cue. */
-const failures = $state<Record<string, true>>({});
+let failures = $state.raw<Record<string, true>>({});
 const pending = new Map<string, Promise<boolean>>();
+
+function markFailed(key: string, failed: boolean) {
+  if (failed === (failures[key] === true)) return;
+  const next = { ...failures };
+  if (failed) next[key] = true;
+  else delete next[key];
+  failures = next;
+}
 
 // Someone else signed in: their standing must never be drawn from this one's.
 registerUserScopedReset(() => {
-  for (const orgId of Object.keys(standings)) delete standings[orgId];
+  standings = {};
 });
 
 /** A failed kind or topics read keeps the part the copy already had. */
@@ -89,7 +105,10 @@ function mergeCatalogue(
 function takeCatalogue(orgId: string, at: number, next: OrgCatalogue) {
   const held = catalogues[orgId];
   if (held && held.at > at) return;
-  catalogues[orgId] = { at, value: mergeCatalogue(held?.value, next) };
+  catalogues = {
+    ...catalogues,
+    [orgId]: { at, value: mergeCatalogue(held?.value, next) },
+  };
   write(CATALOGUE_KEY, catalogues);
 }
 
@@ -102,7 +121,7 @@ function takeStanding(
   if (held && held.at > at) return;
   // A failed read keeps a good copy: a card must never guess.
   if (!next.ok && held?.value.ok) return;
-  standings[orgId] = { at, value: next };
+  standings = { ...standings, [orgId]: { at, value: next } };
   write(STANDING_KEY, standings);
 }
 
@@ -165,17 +184,14 @@ export const orgCopy = {
               ? !!read &&
                 Object.values((read as OrgCatalogue).kinds).every((k) => k.ok)
               : !!read && (read as ForYouRead<ForYouAccess>).ok;
-          if (readable) delete failures[failureKey(org.id, part)];
-          else {
-            failures[failureKey(org.id, part)] = true;
-            ok = false;
-          }
+          markFailed(failureKey(org.id, part), !readable);
+          if (!readable) ok = false;
         }
         return ok;
       })
       .catch(() => {
         // Offline, or the server is down: the copy stays as it was.
-        for (const part of parts) failures[failureKey(org.id, part)] = true;
+        for (const part of parts) markFailed(failureKey(org.id, part), true);
         return false;
       })
       .finally(() => pending.delete(key));
@@ -186,9 +202,9 @@ export const orgCopy = {
 
 /** Test seam: forget every copy, in memory and in storage. */
 export function _resetOrgCopyForTest(): void {
-  for (const orgId of Object.keys(catalogues)) delete catalogues[orgId];
-  for (const orgId of Object.keys(standings)) delete standings[orgId];
-  for (const key of Object.keys(failures)) delete failures[key];
+  catalogues = {};
+  standings = {};
+  failures = {};
   pending.clear();
   if (browser) {
     localStorage.removeItem(CATALOGUE_KEY);

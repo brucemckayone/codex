@@ -110,6 +110,18 @@ describe('taking sets', () => {
   });
 });
 
+describe('reading the copy (Codex-4mxee.10.10)', () => {
+  it('hands a place the values it took, never a proxy per field', () => {
+    const taken = sets(1, ['a', 'b']);
+    orgCopy.take(taken);
+    const held = orgCopy.sets(ORG.id);
+    // The same objects: a place's reads of every piece are plain reads, and
+    // nothing walks the copy field by field to keep it.
+    expect(held?.catalogue.kinds.video).toBe(taken.catalogue.kinds.video);
+    expect(held?.standing).toBe(taken.standing);
+  });
+});
+
 describe('a refresh', () => {
   it('reads only the set asked for, and draws it in place', async () => {
     orgCopy.take(sets(10, ['a']));
