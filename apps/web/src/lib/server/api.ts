@@ -13,6 +13,7 @@ import type {
   ContentHeld,
   CourseEntryResponse,
   CourseFilmStreamResponse,
+  FreePreviewResponse,
   MediaPreviewResponse,
   OrgFilmStreamResponse,
   PlaybackProgressResponse,
@@ -1775,6 +1776,18 @@ export function createServerApi(
        * when it may only play its 30s preview (paid content uses it, it is
        * not ready, or its creator left). Public; the worker re-checks.
        */
+      /**
+       * A plainly free piece's 30-second preview, for anyone (Codex-4mxee.12.4):
+       * the Front's "Play a preview". Null for a piece that is not free, has no
+       * preview, or does not exist. The answer is the same for everyone: the
+       * Front asks it with no session (`requestFreePreview`).
+       */
+      freePreview: (contentId: string) =>
+        request<FreePreviewResponse | null>(
+          'access',
+          `/api/access/content/${encodeURIComponent(contentId)}/preview`
+        ),
+
       orgFilmStream: (organizationId: string) =>
         request<OrgFilmStreamResponse | null>(
           'access',

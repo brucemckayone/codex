@@ -87,6 +87,11 @@
   // Someone inside gets For you at `/` instead (Codex-4mxee.5.1), a page of
   // the frame like Browse: it keeps the frame's page ground and transition.
   const isLanding = $derived(page.url.pathname === '/' && !data.inside);
+  // At `/` everyone not inside gets the Front (Codex-4mxee.12.1), which
+  // brings its own bar and footer and draws the org's world itself: the
+  // frame's shader, sidebar, footer and dock stand down under it, so the
+  // page holds ONE WebGL context.
+  const isFront = $derived(isLanding);
 
   // /about, /terms and /privacy exist ONLY in the (platform) route group. This
   // layout renders on a TENANT host, where hooks.ts rewrites a relative
@@ -702,9 +707,10 @@
        where its motion buys nothing and every frame is a full-viewport render.
        `tone`: it reports what it draws to a page kit's live veil (03 X54).
        `publishFrames`: it hands each frame to the page's shader windows. -->
-  <ShaderHero class="shader-hero--fullpage" still={isStudio} tone publishFrames />
-  <div class="shader-blur-overlay" class:shader-blur-overlay--landing={isLanding}></div>
-  {#if !isStudio}
+  {#if !isFront}
+    <ShaderHero class="shader-hero--fullpage" still={isStudio} tone publishFrames />
+  {/if}
+  {#if !isStudio && !isFront}
     <SidebarRail
       variant="org"
       user={data.user}
@@ -725,7 +731,7 @@
     {/if}
   {/if}
 
-  <main id="main-content" class="org-main" class:org-main--studio={isStudio} class:org-main--blendable={isLanding} class:org-main--landing={isLanding} class:org-main--cover={salesPage}>
+  <main id="main-content" class="org-main" class:org-main--studio={isStudio} class:org-main--front={isFront} class:org-main--cover={salesPage}>
     <!-- Inside the org a failed payment is the dot on You and the calm lines
          (Codex-4mxee.10.7, home-you U2, owner): the banner stays for
          everyone else here, and on the Revelations pages. -->
@@ -737,7 +743,7 @@
 
   <!-- Visitors keep the org footer; inside the org it is hidden, as H
        (owner, 2026-12-16: "Hide it inside, as H"). -->
-  {#if showsOrgFooter({ studio: isStudio, inside })}
+  {#if showsOrgFooter({ studio: isStudio, inside }) && !isFront}
     <footer class="org-footer">
       <div class="footer-inner">
         <p class="powered-by">
@@ -760,7 +766,7 @@
   {/if}
 
   {#if !isStudio}
-    {#if !covered}
+    {#if !covered && !isFront}
       <MobileBottomNav
         variant="org"
         onSearchClick={() => setShown('search', true)}
@@ -826,20 +832,6 @@
      when view-transition-name creates a stacking context on org-main. */
   .org-layout:not(.org-layout--landing) :global(.shader-hero--fullpage) {
     filter: blur(var(--_shader-blur, var(--blur-2xl)));
-  }
-
-  /* Landing page: backdrop-filter overlay with gradient mask.
-     Works here because org-main--blendable removes view-transition-name,
-     placing content in normal flow (step 3) below the overlay (step 6). */
-  .shader-blur-overlay {
-    display: none;
-  }
-
-  /* Landing page: blur is now handled by .content-area's own
-     backdrop-filter in +page.svelte — no fixed overlay needed.
-     The content area blurs the fixed shader behind it as it scrolls. */
-  .shader-blur-overlay--landing {
-    display: none;
   }
 
   /* Full-page shader background — fixed behind all content */
@@ -940,13 +932,11 @@
     }
   }
 
-  /* Landing page: drop view-transition-name and the page background, so the
-     shader shows through. This does NOT let the hero title's mix-blend-mode
-     reach the shader canvas: .org-main keeps position: relative; z-index: 1
-     (above), still a stacking context that isolates the blend (Codex-hdzjw). */
-  .org-main--blendable {
-    view-transition-name: none;
-    background: transparent;
+  /* The Front (Codex-4mxee.12.1): the whole width, on its own ground, with
+     no rail beside it and no dock under it. */
+  .org-main--front {
+    margin-left: 0;
+    background: var(--color-background);
   }
 
   /* A sales page with a "Moving background" section (landing-builder 03
@@ -1014,7 +1004,8 @@
       padding-bottom: var(--space-20);
     }
 
-    .org-main--studio {
+    .org-main--studio,
+    .org-main--front {
       padding-bottom: 0;
     }
 
