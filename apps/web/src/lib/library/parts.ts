@@ -577,7 +577,7 @@ export function headLine(parts: LibParts): string {
     n('saved') > 0 && m.yl_head_saved({ count: String(n('saved')) }),
     n('bought') > 0 && m.yl_head_bought({ count: String(n('bought')) }),
     n('finished') > 0 && m.yl_head_finished({ count: String(n('finished')) }),
-  ].filter((bit): bit is string => typeof bit === 'string');
+  ].filter((bit) => typeof bit === 'string');
   if (bits.length === 0) return m.yl_head_none();
   const line = bits.join(', ');
   return `${line.charAt(0).toLocaleUpperCase()}${line.slice(1)}.`;

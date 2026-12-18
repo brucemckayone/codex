@@ -9,6 +9,8 @@
  * text.
  */
 
+import type { Message } from '$lib/utils/message';
+
 const MARK = '\u{E000}';
 
 export interface MessagePart {
@@ -17,7 +19,9 @@ export interface MessagePart {
 }
 
 export function emphasise<P extends Record<string, string>>(
-  message: (params: P) => string,
+  // P comes from `params`: inferred from the message, it would be Paraglide's input type, whose values
+  // are NonNullable<unknown>, and fail its own constraint.
+  message: Message<NoInfer<P>>,
   params: P,
   strong: readonly (keyof P)[]
 ): MessagePart[] {
