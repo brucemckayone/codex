@@ -16,10 +16,10 @@
   of the travel spring before it is drawn (`growLeft`), none under Reduce
   Motion.
 
-  The held page is read later: once the browser is idle after a place is
-  drawn with a link it could hold, or when a pointer or the keyboard comes to
-  one first (no place carries it on its first visit). A press before it is in
-  is a plain move.
+  The held page is read later: once the browser is idle after the first
+  place is drawn, or when a pointer or the keyboard comes to such a link
+  first (no place carries it in its own script). A press before it is in is
+  a plain move.
 -->
 <script lang="ts">
   import { MediaQuery } from 'svelte/reactivity';
@@ -69,19 +69,17 @@
     );
   }
 
-  // Each place drawn: once the browser is idle, read the held page if a
-  // press here could use it, so a first press or tap is held too.
+  // Once the browser is idle after the first place is drawn, read the held
+  // page, so a first press or tap is held too. Every place inside has a link
+  // it holds (the sidebar's portals, a card, Your portal), some of them
+  // streamed in after the idle, so it is read once a visit, not per link.
   $effect(() => {
-    void page.url.pathname;
     if (Held) return;
-    const read = () => {
-      if (document.querySelector(NEAR)) readHeld();
-    };
     if (typeof requestIdleCallback === 'function') {
-      const idle = requestIdleCallback(read);
+      const idle = requestIdleCallback(readHeld);
       return () => cancelIdleCallback(idle);
     }
-    const later = setTimeout(read, 1);
+    const later = setTimeout(readHeld, 1);
     return () => clearTimeout(later);
   });
 
