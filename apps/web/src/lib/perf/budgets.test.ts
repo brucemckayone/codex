@@ -78,30 +78,32 @@ describe('budgets.json', () => {
     });
   });
 
-  it("caps the code weight at each place's own number, lowered after parts 10.15, 10.16 and 10.17, read by the weight check", () => {
+  it("caps the code weight at each place's own number, lowered after parts 10.15, 10.16 and 10.17, raised while 10.18 builds, read by the weight check", () => {
     const READER = 'apps/web/scripts/check-weight.mjs';
     const script = budgetOf(file, 'script.perPlaceKb');
     const style = budgetOf(file, 'style.perPlaceKb');
     // Today's caps were 736 (a piece), 653 (For you) and 562 (Watch); part
     // 10.15 lowered every one to the weight check's count after its cuts
     // (493, 444, 478), part 10.16 (the words in modules) again, and part
-    // 10.17 (no zod on any place) again.
-    expect(script).toMatchObject({ limit: 405, target: 350, blocks: true });
+    // 10.17 (no zod on any place) again. Part 10.18 has 3 kB of script and
+    // 1 kB of style more while it builds (owner, 2026-12-18); the caps drop
+    // to the final sizes after it.
+    expect(script).toMatchObject({ limit: 408, target: 350, blocks: true });
     expect(script?.places).toMatchObject({
-      '/': 405,
-      '/watch': 351,
-      '/new': 343,
-      '/content/morning-somatic-flow': 396,
+      '/': 408,
+      '/watch': 354,
+      '/new': 346,
+      '/content/morning-somatic-flow': 399,
     });
-    expect(style).toMatchObject({ limit: 60, blocks: true });
-    expect(style?.places).toMatchObject({ '/': 60, '/watch': 47 });
+    expect(style).toMatchObject({ limit: 61, blocks: true });
+    expect(style?.places).toMatchObject({ '/': 61, '/watch': 48 });
     // The same eleven places, measured once, for both.
     expect(Object.keys(script?.places ?? {})).toHaveLength(11);
     expect(Object.keys(style?.places ?? {})).toEqual(
       Object.keys(script?.places ?? {})
     );
     expect(budgetOf(file, 'script.sharedKb')).toMatchObject({
-      limit: 319,
+      limit: 322,
       blocks: true,
     });
     for (const id of [
