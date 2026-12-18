@@ -194,7 +194,9 @@ export function hours(min: number): string {
  * never a streak): "2 of 11 practices", "about 2 h 18 min to go". The second
  * is null with every stage walked or when a length is unknown.
  */
-export function progressParts(path: InsidePath): [string, string | null] {
+export function progressParts(
+  path: Pick<InsidePath, 'finished' | 'done' | 'total' | 'minLeft'>
+): [string, string | null] {
   if (path.finished) return [`All ${nn(path.total, 'practice')} walked`, null];
   const base = `${path.done} of ${nn(path.total, 'practice')}`;
   return [

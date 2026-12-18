@@ -1,43 +1,67 @@
 <!--
   @component PieceHoldHost
 
-  On a desktop a card opens into its page (Codex-4mxee.10.18 step 2;
-  prototype H, round M1 section 2): a plain press on a card's link to a film
-  or an article is held here, at the press, and the page grows out of the
-  card with the card's picture and title in it (`PieceHeld`) while the
-  router reads the piece's page as before. The hold is let go once the page
-  is drawn under it, or when the press goes elsewhere. A phone's press is
-  the peek's (`PiecePeekHost`); a new tab, a recording and anything else are
-  left alone.
+  A press held open into the page it opens (Codex-4mxee.10.18; prototype H,
+  round M1 section 2): a plain press on a link the held page draws (`holdOf`)
+  is held here, at the press, and the page's first frame is drawn at once
+  from what the press holds (`HeldPage`) while the router reads the page as
+  before. The hold is let go once the page is drawn under it, or when the
+  press goes elsewhere.
+  - a desktop's film or article card grows into its page (step 2); a phone's
+    press is the peek's (`PiecePeekHost`);
+  - a link into one of your portals' insides draws its frame (step 3).
+  A new tab, a recording and anything else are left alone.
 
-  A quick read never cuts the grow short: the page waits for the rest of the
-  travel spring before it is drawn (`growLeft`), none under Reduce Motion.
+  A quick read never cuts a card's grow short: the page waits for the rest
+  of the travel spring before it is drawn (`growLeft`), none under Reduce
+  Motion.
 
-  The held page is read the first time a pointer or the keyboard comes to a
-  card (a later read, so no place carries it on its first visit); a press
-  before it is in is a plain move.
+  The held page is read later: once the browser is idle after a place is
+  drawn with a link it could hold, or when a pointer or the keyboard comes to
+  one first (no place carries it on its first visit). A press before it is in
+  is a plain move.
 -->
 <script lang="ts">
   import { MediaQuery } from 'svelte/reactivity';
   import { onNavigate } from '$app/navigation';
   import { navigating, page } from '$app/state';
-  import { growLeft, holdOf, isHeldMove, pieceHold } from '$lib/piece/piece-hold.svelte';
-  import type PieceHeldView from './PieceHeld.svelte';
+  import type { SidebarPortal } from '$lib/components/layout/SidebarRail/sidebar-lists';
+  import { growLeft, isHeldMove, pieceHold } from '$lib/piece/piece-hold.svelte';
+  import type * as HeldPageModule from './HeldPage.svelte';
 
-  // A desktop only: a phone's card opens a peek (PiecePeekHost).
+  // The browser's copy of your portals (the sidebar's rows): an inside's frame is drawn from it.
+  const { portals }: { portals: Promise<SidebarPortal[]> } = $props();
+
   const wide = new MediaQuery('(min-width: 64rem)');
   const reduced = new MediaQuery('(prefers-reduced-motion: reduce)');
+
+  // A link a press could hold: a card's, or one into a portal's inside.
+  const NEAR = 'a.sc__link, a[href*="/dashboard"]';
 
   // Whether the router has begun the held move (`navigating` names it).
   let begun = false;
 
-  // The held page, once read; a failed read is asked again at the next card.
-  let Held = $state.raw<typeof PieceHeldView | null>(null);
+  let list: readonly SidebarPortal[] = [];
+  $effect(() => {
+    let live = true;
+    portals.then(
+      (rows) => {
+        if (live) list = rows;
+      },
+      () => {}
+    );
+    return () => {
+      live = false;
+    };
+  });
+
+  // The held page, once read; a failed read is asked again at the next link.
+  let Held = $state.raw<typeof HeldPageModule | null>(null);
   let reading: Promise<void> | null = null;
   function readHeld() {
-    reading ??= import('./PieceHeld.svelte').then(
+    reading ??= import('./HeldPage.svelte').then(
       (module) => {
-        Held = module.default;
+        Held = module;
       },
       () => {
         reading = null;
@@ -45,24 +69,43 @@
     );
   }
 
-  // A pointer over a card, or the keyboard on one: the press may be next.
-  function onNear(e: Event) {
-    if (!Held && wide.current && e.target instanceof Element && e.target.closest('a.sc__link')) {
-      readHeld();
+  // Each place drawn: once the browser is idle, read the held page if a
+  // press here could use it, so a first press or tap is held too.
+  $effect(() => {
+    void page.url.pathname;
+    if (Held) return;
+    const read = () => {
+      if (document.querySelector(NEAR)) readHeld();
+    };
+    if (typeof requestIdleCallback === 'function') {
+      const idle = requestIdleCallback(read);
+      return () => cancelIdleCallback(idle);
     }
+    const later = setTimeout(read, 1);
+    return () => clearTimeout(later);
+  });
+
+  // A pointer over such a link, or the keyboard on one: the press may be next.
+  function onNear(e: Event) {
+    if (!Held && e.target instanceof Element && e.target.closest(NEAR)) readHeld();
   }
 
   // In the capture phase, before the router's click: the hold is drawn in
   // the frame the router paints before it starts the move.
   function onPress(e: MouseEvent) {
-    if (e.defaultPrevented || !wide.current) return;
-    const link = e.target instanceof Element ? e.target.closest('a.sc__link') : null;
+    if (e.defaultPrevented) return;
+    const link = e.target instanceof Element ? e.target.closest(NEAR) : null;
     if (!link) return;
     if (!Held) {
       readHeld();
       return;
     }
-    const held = holdOf(link, page.url, e, document.getElementById('main-content'), performance.now());
+    const held = Held.holdOf(link, page.url, e, {
+      place: document.getElementById('main-content'),
+      wide: wide.current,
+      portals: list,
+      now: performance.now(),
+    });
     pieceHold.current = held;
     begun = false;
     if (!held) return;
@@ -89,9 +132,9 @@
   });
 
   // The move ends, or goes elsewhere (a redirect, another press): let go.
-  // Once `navigating` is cleared, after every `afterNavigate` (the org layout
-  // reads the hold in its own, to leave a held move unfaded): the page lies
-  // where the held page was drawn, so a frame with both shows one page.
+  // Once `navigating` is cleared: the org layout reads the hold when the
+  // page is drawn (a held move is neither dimmed nor faded), and the page
+  // lies where the held page was drawn, so a frame with both shows one page.
   $effect(() => {
     const to = navigating.to;
     const held = pieceHold.current;
@@ -104,7 +147,7 @@
     }
   });
 
-  // The piece's page is read: let it be drawn once the grow is over.
+  // The page is read: a card's is drawn once its grow is over.
   onNavigate((navigation) => {
     const held = pieceHold.current;
     if (!held || !isHeldMove(held, navigation.to?.url)) return;
@@ -115,6 +158,6 @@
 
 {#if Held}
   {#each pieceHold.current ? [pieceHold.current] : [] as held (held.href)}
-    <Held {held} />
+    <Held.default {held} />
   {/each}
 {/if}
