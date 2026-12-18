@@ -25,7 +25,10 @@ import {
   type DockBannerOffer,
   offerDockBanner,
 } from '$lib/components/layout/DockBanner';
-import { setPage } from '$lib/components/support/__fixtures__/app-state.mock.svelte';
+import {
+  setNavigating,
+  setPage,
+} from '$lib/components/support/__fixtures__/app-state.mock.svelte';
 import MobileBottomNav from './MobileBottomNav.svelte';
 
 let component: ReturnType<typeof mount> | null = null;
@@ -34,6 +37,7 @@ const onSearchClick = vi.fn();
 const onMoreClick = vi.fn();
 
 afterEach(() => {
+  setNavigating(null);
   withdraw?.();
   withdraw = null;
   if (component) unmount(component);
@@ -187,6 +191,21 @@ describe('MobileBottomNav', () => {
     expect(bar().dataset.squash).not.toBe(first);
   });
 
+  test('the pressed tab is marked, and the lens sets off, at the press, before the place loads', () => {
+    mountDock('/explore');
+    setNavigating('/library');
+    flushSync();
+
+    expect(control('Library').getAttribute('aria-current')).toBe('page');
+    expect(control('Explore').hasAttribute('aria-current')).toBe(false);
+    expect(bar().style.getPropertyValue('--_i')).toBe('2');
+
+    // A press that goes nowhere hands the mark back.
+    setNavigating(null);
+    flushSync();
+    expect(control('Explore').getAttribute('aria-current')).toBe('page');
+  });
+
   test('a run of scrolling down shrinks it; jitter does not; scrolling up or the top opens it', () => {
     mountDock('/');
 
@@ -318,6 +337,15 @@ describe('MobileBottomNav, inside', () => {
     expect(control('Browse').getAttribute('aria-current')).toBe('page');
     navigate('/library');
     expect(kinds()).toBeNull();
+  });
+
+  test('Listen, pressed in the slot, is marked at the press', () => {
+    mountInside('/watch');
+    setNavigating('/listen');
+    flushSync();
+    expect(
+      kinds()?.querySelector('a[aria-current="page"]')?.textContent?.trim()
+    ).toBe('Listen');
   });
 
   test('an offer keeps the slot by priority: the banner, not the kinds', () => {

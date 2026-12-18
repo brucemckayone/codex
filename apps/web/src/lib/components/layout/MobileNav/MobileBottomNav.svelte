@@ -23,6 +23,7 @@
   import type { SavedItem } from '@codex/access';
   import { onMount } from 'svelte';
   import { page } from '$app/state';
+  import { markedUrl } from '../marked-url';
   import { loadSavedFromServer, savedCollection } from '$lib/collections/saved';
   import { useLiveQuery } from '$lib/collections';
   import { NavBadge, savedHere } from '$lib/components/layout/NavBadge';
@@ -120,8 +121,9 @@
   /** The capsule's places: the tabs, and More for everyone not inside. */
   const places = $derived(navItems.length + (inside ? 0 : 1));
 
+  // From the press, not the load (`marked-url.ts`): the marker sets off at once.
   function isActive(link: { href: string; match?: string | readonly string[] }): boolean {
-    const pathname = page.url.pathname;
+    const pathname = markedUrl().pathname;
     if (inside) return isPlaceCurrent(link, pathname);
     const { href } = link;
     if (href === '/') return pathname === '/';
@@ -135,7 +137,9 @@
      when no banner holds it. Offers keep the slot by priority, as today: a
      playing recording, a page's call to action or Subscribe wins it. */
   const kindsHere = $derived(inside && barShowsKinds(page.url.pathname));
-  const currentKindHere = $derived(currentKind(page.url.pathname, page.url.searchParams));
+  const currentKindHere = $derived(
+    currentKind(markedUrl().pathname, markedUrl().searchParams)
+  );
   const KIND_WORD: Record<FrameKind, () => string> = {
     video: m.frame_kind_watch,
     audio: m.frame_kind_listen,

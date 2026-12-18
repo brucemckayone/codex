@@ -28,6 +28,7 @@
 -->
 <script lang="ts">
   import { page } from '$app/state';
+  import { markedUrl } from '../marked-url';
   import {
     barShowsBanner,
     claimBarBanner,
@@ -85,7 +86,8 @@
   const instant = () =>
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const current = $derived(currentKind(page.url.pathname, page.url.searchParams));
+  // From the press, not the load (`marked-url.ts`).
+  const current = $derived(currentKind(markedUrl().pathname, markedUrl().searchParams));
   const place = $derived(
     getOrgInsideNav().find((link) => isPlaceCurrent(link, page.url.pathname))?.label ??
       m.frame_this_page()

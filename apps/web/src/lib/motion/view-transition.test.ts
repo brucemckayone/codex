@@ -67,6 +67,25 @@ describe('pageTransition', () => {
     ).toBeUndefined();
   });
 
+  it('starts none between two of the org’s places: the place fades itself', () => {
+    const start = fakeStart();
+    const place = (path: string) =>
+      ({
+        url: new URL(`https://org.test${path}`),
+        route: { id: '/_org/[slug]/(space)/[kind=kind]' },
+      }) as never;
+    const move = {
+      from: place('/watch'),
+      to: place('/listen'),
+      complete: Promise.resolve(),
+    };
+
+    expect(
+      pageTransition(move, { start, reducedMotion: false })
+    ).toBeUndefined();
+    expect(start).not.toHaveBeenCalled();
+  });
+
   it('lets the navigation go when a transition is already running', async () => {
     const start = vi.fn(() => {
       throw new DOMException('busy', 'InvalidStateError');

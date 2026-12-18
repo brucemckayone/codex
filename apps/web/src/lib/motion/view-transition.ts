@@ -12,8 +12,13 @@
  * in grows into the topic's top (`topic-move.ts`, Codex-4mxee.6.3). It is
  * named only for the navigation that makes it, and under Reduce Motion or
  * without view transitions there is none, as there is no fade.
+ *
+ * A move between two of the org's places starts no transition at all: only
+ * the place fades, on its own, and the frame around it stays live
+ * (`place-move.ts`, Codex-4mxee.10.18).
  */
 import type { OnNavigate } from '@sveltejs/kit';
+import { isPlaceMove } from './place-move';
 import {
   documentScene,
   type MoveScene,
@@ -69,7 +74,8 @@ type Navigation = Pick<OnNavigate, 'from' | 'to' | 'complete'>;
  * Fade between two places. Returns the promise SvelteKit's `onNavigate`
  * waits on (it resolves once the old view is captured), or undefined when
  * the move is not drawn: no destination, the same path (a query or hash
- * change), no view transitions in this browser, or Reduce Motion. The
+ * change), a move between two of the org's places (the place draws that
+ * itself), no view transitions in this browser, or Reduce Motion. The
  * stylesheet's reduced-motion rule only shortened the fade; skipping the
  * transition outright also spares the snapshot of the whole page.
  */
@@ -80,6 +86,9 @@ export function pageTransition(
   const { start } = env;
   if (!navigation.to || !start || env.reducedMotion) return;
   if (navigation.from?.url?.pathname === navigation.to.url?.pathname) return;
+  // Between two of the org's places nothing is pictured: the org layout
+  // fades the place itself, as prototype H does (`place-move.ts`).
+  if (isPlaceMove(navigation.from, navigation.to)) return;
 
   // Into a topic, across, or out of one: its two parts are named for this
   // navigation only, the old now, the new once the page has changed.

@@ -3,6 +3,7 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import type { LayoutUser, LayoutOrganization } from '$lib/types';
 	import { page } from '$app/state';
+	import { markedUrl } from '../marked-url';
 	import {
 		PLATFORM_RAIL_NAV,
 		getOrgInsideNav,
@@ -201,8 +202,9 @@
 				: getOrgRailNav()
 	);
 
+	// From the press, not the load (`marked-url.ts`).
 	function isActive(link: { href: string; match?: string | readonly string[] }): boolean {
-		const pathname = page.url.pathname;
+		const pathname = markedUrl().pathname;
 		if (inside) return isPlaceCurrent(link, pathname);
 		const { href } = link;
 		if (href === '/') return pathname === '/';
@@ -425,6 +427,14 @@
 			border-radius var(--duration-normal) var(--ease-default);
 
 		view-transition-name: sidebar-nav;
+	}
+
+	/* Named only to morph into the studio's sidebar. A topic's move keeps the
+	   frame still, so the rail is not pictured apart there, and never shrinks
+	   (Codex-4mxee.10.18; prototype H, M1 section 3). A move between places
+	   starts no view transition at all (`$lib/motion/place-move`). */
+	:global(html[data-topic-move]) .sidebar-rail {
+		view-transition-name: none;
 	}
 
 	@media (prefers-reduced-motion: reduce) {

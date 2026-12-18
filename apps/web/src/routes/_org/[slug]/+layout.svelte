@@ -15,7 +15,8 @@
   import { onMount, untrack } from 'svelte';
   import { browser } from '$app/environment';
   import { afterNavigate, beforeNavigate, invalidate, pushState, replaceState } from '$app/navigation';
-  import { page } from '$app/state';
+  import { navigating, page } from '$app/state';
+  import { isPlaceMove } from '$lib/motion/place-move';
   import { buildPlatformUrl } from '$lib/utils/subdomain';
   import type { LayoutData } from './$types';
   import { SidebarRail } from '$lib/components/layout/SidebarRail';
@@ -113,6 +114,25 @@
   const isFront = $derived(
     isLanding || page.url.pathname === '/brand-preview/front'
   );
+
+  // ── A move between places (Codex-4mxee.10.18; prototype H, M1 section 3) ──
+  // Only the place moves, and it is no view transition (`place-move.ts`). The
+  // old place answers the press at once, dimming a little from the frame of
+  // the press while the next one loads (`navigating` is set then, before any
+  // load); H has no leaving fade, so it is gone when the new one is drawn,
+  // and the new one fades in. Each arrival flips `data-arrive` between two
+  // names for one fade, so a quick second move starts it again; its end
+  // clears it, so a press that goes nowhere never replays it.
+  const leaving = $derived(isPlaceMove(navigating.from, navigating.to));
+  let arrive = $state<'odd' | 'even' | null>(null);
+  afterNavigate((navigation) => {
+    if (isPlaceMove(navigation.from, navigation.to)) {
+      arrive = arrive === 'odd' ? 'even' : 'odd';
+    }
+  });
+  function arrived(event: AnimationEvent) {
+    if (event.target === event.currentTarget) arrive = null;
+  }
 
   // /about, /terms and /privacy exist ONLY in the (platform) route group. This
   // layout renders on a TENANT host, where hooks.ts rewrites a relative
@@ -756,7 +776,16 @@
     {/if}
   {/if}
 
-  <main id="main-content" class="org-main" class:org-main--studio={isStudio} class:org-main--front={isFront} class:org-main--cover={salesPage}>
+  <main
+    id="main-content"
+    class="org-main"
+    class:org-main--studio={isStudio}
+    class:org-main--front={isFront}
+    class:org-main--cover={salesPage}
+    data-leaving={leaving ? '' : undefined}
+    data-arrive={arrive ?? undefined}
+    onanimationend={arrived}
+  >
     <!-- Inside the org a failed payment is the dot on You and the calm lines
          (Codex-4mxee.10.7, home-you U2, owner): the banner stays for
          everyone else here, and on the Revelations pages. -->
@@ -876,6 +905,8 @@
     flex: 1;
     margin-left: var(--space-16);
     view-transition-name: page-content;
+    /* The page-load bar runs along the place's top (NavigationProgress). */
+    anchor-name: --place;
     background: color-mix(in srgb, var(--color-background) 80%, transparent);
     /* Lift org-main above .org-footer's backdrop-filter stacking context so
        fixed-positioned descendants (the back-to-top button) can paint over
@@ -887,6 +918,41 @@
 
   .org-main--cover {
     z-index: calc(var(--z-fixed) + 5);
+  }
+
+  /* A move between places (Codex-4mxee.10.18; prototype H, M1 section 3):
+     the new place fades in once it is drawn, and the old one dims a little
+     from the press while it loads. The leaving rule comes last, so a press
+     wins over the last arrival's name. The fades take the motion tokens, so
+     under Reduce Motion they are over at once, as every fade here. */
+  .org-main[data-arrive='odd'] {
+    animation: place-arrive-odd var(--duration-fade) var(--ease-fade);
+  }
+
+  .org-main[data-arrive='even'] {
+    animation: place-arrive-even var(--duration-fade) var(--ease-fade);
+  }
+
+  .org-main[data-leaving] {
+    animation: place-leave var(--duration-fade) var(--ease-fade) forwards;
+  }
+
+  @keyframes place-arrive-odd {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes place-arrive-even {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes place-leave {
+    to {
+      opacity: var(--opacity-80);
+    }
   }
 
   .org-main--studio {

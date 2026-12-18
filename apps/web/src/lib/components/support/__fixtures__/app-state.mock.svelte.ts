@@ -23,3 +23,19 @@ export function setPage(href: string, params: Record<string, string> = {}) {
   state.url = new URL(href, 'http://lvh.me:3000');
   state.params = params;
 }
+
+/**
+ * `navigating`: where a press is going while it loads (Codex-4mxee.10.18).
+ * Nothing in flight unless a test presses; `setPage` lands the move.
+ */
+const moving = $state<{ to: { url: URL } | null }>({ to: null });
+
+export const navigating = {
+  get to() {
+    return moving.to;
+  },
+};
+
+export function setNavigating(href: string | null) {
+  moving.to = href ? { url: new URL(href, 'http://lvh.me:3000') } : null;
+}
