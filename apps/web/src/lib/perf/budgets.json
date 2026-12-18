@@ -67,27 +67,27 @@
       ]
     },
     "script.perPlaceKb": {
-      "limit": 493,
+      "limit": 435,
       "target": 350,
       "unit": "kB (1,024 bytes) of script at brotli 5, as the weight check counts it (apps/web/scripts/check-weight.mjs): what a place loads before it starts (Kit's two entries, the root layout, the route's layouts and its page, with every file they import statically; a dynamic import() is a later read and is not counted), read from the production build's client manifest, each file once, rounded to the nearest kB",
       "better": "lower",
       "blocks": true,
-      "today": "425 to 493 kB as the weight check counts it (For you is the heaviest), each place's in places: a production build of the build branch after part 10.15's cuts, 2026-12-17. Before the cuts the same count was 513 to 572 kB. The browser's count on c28925c61 (everything fetched until the network went quiet, the dynamic imports too) was 555 to 736 kB (perf/browser-baseline-2026-12-16.json).",
-      "reason": "No worse from day one, then under 350 kB (accepted as a start, owner 2026-12-16). A byte count does not flicker, so it can block. 416 kB of it is shared by every place; the one-file wording is about 87 kB of that (perf/weight-1.html sizes the cuts still to come). Each place is capped at its own number: today's, before any cut (owner, 2026-12-16: 'Yes, cap it at today'), then lowered to the weight check's count once part 10.15's cuts landed (lead, 2026-12-17: every cap to the check's own new numbers), so no place can grow into the room a heavier place leaves.",
+      "today": "363 to 435 kB as the weight check counts it (For you is the heaviest), each place's in places: a production build of the build branch after part 10.16 (Paraglide 3, the words in modules of 16 messages, so a place loads only the messages it calls), 2026-12-18. After part 10.15's cuts (2026-12-17) the same count was 425 to 493 kB, and 513 to 572 kB before them. The browser's count on c28925c61 (everything fetched until the network went quiet, the dynamic imports too) was 555 to 736 kB (perf/browser-baseline-2026-12-16.json).",
+      "reason": "No worse from day one, then under 350 kB (accepted as a start, owner 2026-12-16). A byte count does not flicker, so it can block. 350 kB of it is shared by every place (416 kB before part 10.16 split the one-file wording into modules; perf/weight-1.html sizes the cuts still to come). Each place is capped at its own number: today's, before any cut (owner, 2026-12-16: 'Yes, cap it at today'), then lowered to the weight check's count once part 10.15's cuts landed (lead, 2026-12-17: every cap to the check's own new numbers), and again once part 10.16 landed, so no place can grow into the room a heavier place leaves.",
       "scope": "the script one place sends on a first visit",
       "readers": ["apps/web/scripts/check-weight.mjs"],
       "places": {
-        "/": 493,
-        "/watch": 444,
-        "/listen": 444,
-        "/read": 444,
-        "/topics/healing": 447,
-        "/portals": 446,
-        "/new": 434,
-        "/you": 425,
-        "/library": 427,
-        "/content/morning-somatic-flow": 478,
-        "/journeys/bone-deep/dashboard": 441
+        "/": 435,
+        "/watch": 381,
+        "/listen": 381,
+        "/read": 381,
+        "/topics/healing": 387,
+        "/portals": 386,
+        "/new": 374,
+        "/you": 363,
+        "/library": 366,
+        "/content/morning-somatic-flow": 427,
+        "/journeys/bone-deep/dashboard": 379
       }
     },
     "style.perPlaceKb": {
@@ -114,11 +114,11 @@
       "readers": ["apps/web/scripts/check-weight.mjs"]
     },
     "script.sharedKb": {
-      "limit": 416,
+      "limit": 350,
       "unit": "kB (1,024 bytes) at brotli 5, as the weight check counts it (apps/web/scripts/check-weight.mjs)",
       "better": "lower",
       "blocks": true,
-      "today": "416 kB in 155 files after part 10.15's cuts (a production build of the build branch, 2026-12-17); 513 kB in 200 files before them on the same branch, over the 504 kB the plan counted on c28925c61 (the frame had grown by about 25 kB since: HealthBanner, the subscription store, payments due).",
+      "today": "350 kB in 178 files after part 10.16 (the words in modules of 16 messages; 412 kB in 153 files just before it, 2026-12-18); 416 kB in 155 files after part 10.15's cuts (a production build of the build branch, 2026-12-17); 513 kB in 200 files before them on the same branch, over the 504 kB the plan counted on c28925c61 (the frame had grown by about 25 kB since: HealthBanner, the subscription store, payments due).",
       "reason": "Every place pays this before its own script, so growth here moves every place at once. Capped at today before any cut (owner, 2026-12-16), then lowered to the count after part 10.15's cuts (the piece page read on the first peek, the messages called by name); perf/weight-1.html sizes the cuts still to come.",
       "scope": "the script every place shares: the files that every place in script.perPlaceKb loads before it starts (the static-import closure of Kit's two entries, the root layout, the frame and the place's page), read from .svelte-kit/output/client/.vite/manifest.json",
       "readers": ["apps/web/scripts/check-weight.mjs"]
