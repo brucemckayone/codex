@@ -20,11 +20,9 @@
 
   interface Props {
     held: PieceHeld;
-    /** Where the page's Back will go, in words ("Back to Watch"). */
-    back: string;
   }
 
-  const { held, back }: Props = $props();
+  const { held }: Props = $props();
 
   // The card's box inside the place's, the clip the grow starts from.
   const inset = $derived({
@@ -46,7 +44,7 @@
   style:--_b="{inset.bottom}px"
   style:--_l="{inset.left}px"
 >
-  <PieceTop label={back} onback={() => {}} />
+  <PieceTop label={held.back} onback={() => {}} />
   <div class="piece-held__page">
     <div class="piece-held__grid" data-kind={held.kind}>
       <div class="piece-held__col">

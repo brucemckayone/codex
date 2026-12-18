@@ -7,6 +7,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { SPRINGS } from '$lib/motion/springs';
 import { growLeft, holdOf, isHeldMove } from './piece-hold.svelte';
+import { backWord } from './piece-page';
 
 const HERE = new URL('http://of-blood-and-bones.lvh.me/watch');
 const PLAIN = {
@@ -53,6 +54,8 @@ describe('holdOf', () => {
       at: 100,
     });
     expect(held?.from).toEqual({ top: 0, left: 0, width: 0, height: 0 });
+    // Read at the press, so it holds while the address changes under it.
+    expect(held?.back).toBe(backWord('/watch'));
     expect(holdOf(card('article'), HERE, PLAIN, main(), 0)?.kind).toBe(
       'written'
     );

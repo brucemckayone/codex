@@ -15,10 +15,9 @@
 -->
 <script lang="ts">
   import { MediaQuery } from 'svelte/reactivity';
-  import { afterNavigate, onNavigate } from '$app/navigation';
+  import { onNavigate } from '$app/navigation';
   import { navigating, page } from '$app/state';
   import { growLeft, holdOf, isHeldMove, pieceHold } from '$lib/piece/piece-hold.svelte';
-  import { backWord } from '$lib/piece/piece-page';
   import PieceHeld from './PieceHeld.svelte';
 
   // A desktop only: a phone's card opens a peek (PiecePeekHost).
@@ -38,12 +37,14 @@
     pieceHold.current = held;
     begun = false;
     if (!held) return;
-    // The router starts a move one painted frame after the press. If none
-    // has begun by then, the press went elsewhere: let go.
-    requestAnimationFrame(() =>
-      setTimeout(() => {
-        if (pieceHold.current === held && !begun) pieceHold.current = null;
-      })
+    // The router takes the click on its way up (it prevents the browser's
+    // own move); last of all, on the window, a click it left alone lets go.
+    window.addEventListener(
+      'click',
+      (up) => {
+        if (!up.defaultPrevented && pieceHold.current === held) pieceHold.current = null;
+      },
+      { once: true }
     );
   }
 
@@ -53,6 +54,9 @@
   });
 
   // The move ends, or goes elsewhere (a redirect, another press): let go.
+  // Once `navigating` is cleared, after every `afterNavigate` (the org layout
+  // reads the hold in its own, to leave a held move unfaded): the page lies
+  // where the held page was drawn, so a frame with both shows one page.
   $effect(() => {
     const to = navigating.to;
     const held = pieceHold.current;
@@ -72,14 +76,8 @@
     const left = growLeft(held, performance.now(), reduced.current);
     if (left > 0) return new Promise<void>((resolve) => setTimeout(resolve, left));
   });
-
-  // Drawn under it: let go in the same frame (the org layout has read the
-  // hold already: its callback was registered first).
-  afterNavigate(() => {
-    pieceHold.current = null;
-  });
 </script>
 
 {#each pieceHold.current ? [pieceHold.current] : [] as held (held.href)}
-  <PieceHeld {held} back={backWord(page.url.pathname)} />
+  <PieceHeld {held} />
 {/each}

@@ -13,6 +13,7 @@
  */
 import { SPRINGS } from '$lib/motion/springs';
 import { type Press, peekHref } from './peek';
+import { backWord } from './piece-page';
 
 /** The card kinds whose page's top the held page draws: a film's or an article's picture. */
 export type HeldKind = 'video' | 'written';
@@ -24,6 +25,8 @@ export interface PieceHeld {
   /** The card's picture as the browser already shows it, or null. */
   image: string | null;
   title: string;
+  /** Where the page's Back will go, in words, read at the press ("Back to Watch"). */
+  back: string;
   /** The card's box on the screen, where the page grows from. */
   from: { top: number; left: number; width: number; height: number };
   /** The place's box (the page's own column), where it grows to. */
@@ -60,6 +63,7 @@ export function holdOf(
     image:
       picture instanceof HTMLImageElement ? picture.currentSrc || null : null,
     title: link.textContent?.trim() ?? '',
+    back: backWord(here.pathname),
     from: {
       top: box.top,
       left: box.left,

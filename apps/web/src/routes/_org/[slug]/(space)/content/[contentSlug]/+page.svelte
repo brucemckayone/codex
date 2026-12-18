@@ -12,7 +12,7 @@
   import { untrack } from 'svelte';
   import { enhance } from '$app/forms';
   import { afterNavigate, goto, invalidate } from '$app/navigation';
-  import { page } from '$app/state';
+  import { navigating, page } from '$app/state';
   import { purchaseOutcome } from '$lib/utils/could-not-reach';
   import * as m from '$paraglide/messages';
   import { ContentDetailView } from '$lib/components/content';
@@ -248,8 +248,10 @@
   );
 
   // Back says where it goes (H: "Back to For you"): the place you came from;
-  // a direct link goes to For you.
-  let cameFrom = $state<string | null>(null);
+  // a direct link goes to For you. Read from the move that draws this page,
+  // so its first frame already says it (a card held open into this page
+  // drew it so, Codex-4mxee.10.18); `afterNavigate` keeps it for later moves.
+  let cameFrom = $state<string | null>(navigating.from?.url.pathname ?? null);
   afterNavigate(({ from, type }) => {
     if (type !== 'enter') cameFrom = from?.url.pathname ?? null;
   });
