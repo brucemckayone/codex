@@ -130,8 +130,11 @@
       arrive = arrive === 'odd' ? 'even' : 'odd';
     }
   });
+  // The fade runs on the place's children; one ending is the arrival's end.
   function arrived(event: AnimationEvent) {
-    if (event.target === event.currentTarget) arrive = null;
+    if (event.target instanceof Element && event.target.parentElement === event.currentTarget) {
+      arrive = null;
+    }
   }
 
   // /about, /terms and /privacy exist ONLY in the (platform) route group. This
@@ -923,17 +926,20 @@
   /* A move between places (Codex-4mxee.10.18; prototype H, M1 section 3):
      the new place fades in once it is drawn, and the old one dims a little
      from the press while it loads. The leaving rule comes last, so a press
-     wins over the last arrival's name. The fades take the motion tokens, so
-     under Reduce Motion they are over at once, as every fade here. */
-  .org-main[data-arrive='odd'] {
+     wins over the last arrival's name. What fades is the place's content,
+     over the place's own ground: fading the ground too would show the org's
+     shader, which keeps drawing behind a plain page. The fades take the
+     motion tokens, so under Reduce Motion they are over at once, as every
+     fade here. */
+  .org-main[data-arrive='odd'] > :global(*) {
     animation: place-arrive-odd var(--duration-fade) var(--ease-fade);
   }
 
-  .org-main[data-arrive='even'] {
+  .org-main[data-arrive='even'] > :global(*) {
     animation: place-arrive-even var(--duration-fade) var(--ease-fade);
   }
 
-  .org-main[data-leaving] {
+  .org-main[data-leaving] > :global(*) {
     animation: place-leave var(--duration-fade) var(--ease-fade) forwards;
   }
 
