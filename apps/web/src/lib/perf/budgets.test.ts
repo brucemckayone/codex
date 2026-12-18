@@ -78,19 +78,20 @@ describe('budgets.json', () => {
     });
   });
 
-  it("caps the code weight at each place's own number, lowered after parts 10.15 and 10.16, read by the weight check", () => {
+  it("caps the code weight at each place's own number, lowered after parts 10.15, 10.16 and 10.17, read by the weight check", () => {
     const READER = 'apps/web/scripts/check-weight.mjs';
     const script = budgetOf(file, 'script.perPlaceKb');
     const style = budgetOf(file, 'style.perPlaceKb');
     // Today's caps were 736 (a piece), 653 (For you) and 562 (Watch); part
     // 10.15 lowered every one to the weight check's count after its cuts
-    // (493, 444, 478), and part 10.16 (the words in modules) again.
-    expect(script).toMatchObject({ limit: 435, target: 350, blocks: true });
+    // (493, 444, 478), part 10.16 (the words in modules) again, and part
+    // 10.17 (no zod on any place) again.
+    expect(script).toMatchObject({ limit: 405, target: 350, blocks: true });
     expect(script?.places).toMatchObject({
-      '/': 435,
-      '/watch': 381,
-      '/new': 374,
-      '/content/morning-somatic-flow': 427,
+      '/': 405,
+      '/watch': 351,
+      '/new': 343,
+      '/content/morning-somatic-flow': 396,
     });
     expect(style).toMatchObject({ limit: 60, blocks: true });
     expect(style?.places).toMatchObject({ '/': 60, '/watch': 47 });
@@ -100,7 +101,7 @@ describe('budgets.json', () => {
       Object.keys(script?.places ?? {})
     );
     expect(budgetOf(file, 'script.sharedKb')).toMatchObject({
-      limit: 350,
+      limit: 319,
       blocks: true,
     });
     for (const id of [
