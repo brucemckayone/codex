@@ -60,27 +60,34 @@ function stripComments(src: string): string {
 
 const API_SRC = stripComments(API_SRC_RAW);
 
-/**
- * The helper's own body legitimately constructs a FormData. Bound the scan to
- * everything AFTER its closing brace so the one allowed construction does not
- * make the assertion vacuous.
- */
-function sourceOutsideTheHelper(): string {
-  const start = API_SRC.indexOf('async function forwardMultipartUpload');
+/** `src` with the top-level function `name` cut out, up to its closing line. */
+function withoutFunction(src: string, name: string): string {
+  const start = src.indexOf(`async function ${name}`);
   expect(
     start,
-    'forwardMultipartUpload must exist in api.ts — if it was renamed, update this guard'
+    `${name} must exist in api.ts — if it was renamed, update this guard`
   ).toBeGreaterThan(-1);
 
-  // The helper ends at the first line that closes a top-level function.
-  const after = API_SRC.slice(start);
+  // A function ends at the first line that closes a top-level function.
+  const after = src.slice(start);
   const endIdx = after.indexOf('\n}\n');
-  expect(
-    endIdx,
-    'could not find the end of forwardMultipartUpload'
-  ).toBeGreaterThan(-1);
+  expect(endIdx, `could not find the end of ${name}`).toBeGreaterThan(-1);
 
-  return API_SRC.slice(0, start) + after.slice(endIdx + 3);
+  return src.slice(0, start) + after.slice(endIdx + 3);
+}
+
+/**
+ * The helpers' own bodies legitimately construct a FormData. Since the
+ * poster bake (Codex-4mxee.12.3), `forwardMultipartUpload` is a one-part
+ * wrapper over `forwardMultipartParts`, which builds the body and re-makes
+ * each file with its filename. Cut both out, so the one allowed
+ * construction does not make the assertion vacuous.
+ */
+function sourceOutsideTheHelper(): string {
+  return withoutFunction(
+    withoutFunction(API_SRC, 'forwardMultipartUpload'),
+    'forwardMultipartParts'
+  );
 }
 
 describe('api.ts — multipart uploads may only travel via forwardMultipartUpload', () => {
