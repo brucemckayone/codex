@@ -12,13 +12,17 @@
 
   A quick read never cuts the grow short: the page waits for the rest of the
   travel spring before it is drawn (`growLeft`), none under Reduce Motion.
+
+  The held page is read the first time a pointer or the keyboard comes to a
+  card (a later read, so no place carries it on its first visit); a press
+  before it is in is a plain move.
 -->
 <script lang="ts">
   import { MediaQuery } from 'svelte/reactivity';
   import { onNavigate } from '$app/navigation';
   import { navigating, page } from '$app/state';
   import { growLeft, holdOf, isHeldMove, pieceHold } from '$lib/piece/piece-hold.svelte';
-  import PieceHeld from './PieceHeld.svelte';
+  import type PieceHeldView from './PieceHeld.svelte';
 
   // A desktop only: a phone's card opens a peek (PiecePeekHost).
   const wide = new MediaQuery('(min-width: 64rem)');
@@ -27,12 +31,37 @@
   // Whether the router has begun the held move (`navigating` names it).
   let begun = false;
 
+  // The held page, once read; a failed read is asked again at the next card.
+  let Held = $state.raw<typeof PieceHeldView | null>(null);
+  let reading: Promise<void> | null = null;
+  function readHeld() {
+    reading ??= import('./PieceHeld.svelte').then(
+      (module) => {
+        Held = module.default;
+      },
+      () => {
+        reading = null;
+      }
+    );
+  }
+
+  // A pointer over a card, or the keyboard on one: the press may be next.
+  function onNear(e: Event) {
+    if (!Held && wide.current && e.target instanceof Element && e.target.closest('a.sc__link')) {
+      readHeld();
+    }
+  }
+
   // In the capture phase, before the router's click: the hold is drawn in
   // the frame the router paints before it starts the move.
   function onPress(e: MouseEvent) {
     if (e.defaultPrevented || !wide.current) return;
     const link = e.target instanceof Element ? e.target.closest('a.sc__link') : null;
     if (!link) return;
+    if (!Held) {
+      readHeld();
+      return;
+    }
     const held = holdOf(link, page.url, e, document.getElementById('main-content'), performance.now());
     pieceHold.current = held;
     begun = false;
@@ -50,7 +79,13 @@
 
   $effect(() => {
     document.addEventListener('click', onPress, true);
-    return () => document.removeEventListener('click', onPress, true);
+    document.addEventListener('pointerover', onNear, { passive: true });
+    document.addEventListener('focusin', onNear);
+    return () => {
+      document.removeEventListener('click', onPress, true);
+      document.removeEventListener('pointerover', onNear);
+      document.removeEventListener('focusin', onNear);
+    };
   });
 
   // The move ends, or goes elsewhere (a redirect, another press): let go.
@@ -78,6 +113,8 @@
   });
 </script>
 
-{#each pieceHold.current ? [pieceHold.current] : [] as held (held.href)}
-  <PieceHeld {held} />
-{/each}
+{#if Held}
+  {#each pieceHold.current ? [pieceHold.current] : [] as held (held.href)}
+    <Held {held} />
+  {/each}
+{/if}
