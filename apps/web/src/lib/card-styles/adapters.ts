@@ -9,7 +9,7 @@
  * Today's cards use, and new paraglide keys for the words only the card
  * styles say (D12).
  */
-import { extractPlainText } from '@codex/validation';
+import { extractPlainText } from '@codex/validation/pure';
 import type { JourneyEntryCardProps } from '$lib/components/journeys/journey-entry-card';
 import {
   isHybridPrice,

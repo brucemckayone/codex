@@ -46,7 +46,8 @@ import {
   hasBeenLive,
   type PublicationState,
 } from '@codex/constants';
-import { type CreateContentInput, extractPlainText } from '@codex/validation';
+import type { CreateContentInput } from '@codex/validation';
+import { extractPlainText } from '@codex/validation/pure';
 import { untrack } from 'svelte';
 import { beforeNavigate, goto, invalidateAll } from '$app/navigation';
 import { describeThrown } from '$lib/client-log';

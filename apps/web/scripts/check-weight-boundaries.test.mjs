@@ -21,6 +21,7 @@ import { afterEach, beforeEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import {
+  CLIENT_ZOD_SITES,
   collectViolations,
   dynamicMessageReads,
   staticImports,
@@ -32,8 +33,8 @@ const write = (rel, text) => {
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, text);
 };
-const found = () =>
-  collectViolations({ srcRoot: root }).violations.map(
+const found = (zodSites = {}) =>
+  collectViolations({ srcRoot: root, zodSites }).violations.map(
     (v) => `${v.file}:${v.line} ${v.rule} ${v.text}`
   );
 
@@ -161,6 +162,86 @@ import 'e';
 export * from 'f';
 export const g = 'from h';`).map((i) => i.path);
   assert.deepEqual(paths, ['b', 'e', 'f']);
+});
+
+test('client-zod: catches a browser file taking a value from the barrel or zod', () => {
+  // Today's org frame before 10.17 (+layout.svelte took DEFAULT_CARD_STYLE).
+  write(
+    'routes/_org/[slug]/+layout.svelte',
+    `<script lang="ts">
+  import { DEFAULT_CARD_STYLE } from '@codex/validation';
+</script>`
+  );
+  write(
+    'lib/client-log.ts',
+    `import { z } from 'zod';\nexport const s = z.object({});\n`
+  );
+  write('lib/mini.ts', `import * as z from 'zod/mini';\n`);
+  write(
+    'lib/again.ts',
+    `export { gateSearchQuery } from '@codex/validation';\n`
+  );
+  assert.deepEqual(found(), [
+    'lib/again.ts:1 client-zod @codex/validation',
+    'lib/client-log.ts:1 client-zod zod',
+    'lib/mini.ts:1 client-zod zod/mini',
+    'routes/_org/[slug]/+layout.svelte:2 client-zod @codex/validation',
+  ]);
+});
+
+test('client-zod: passes the zod-free entry, type-only imports, server files, tests and stories', () => {
+  write(
+    'lib/a.ts',
+    `import { gateSearchQuery } from '@codex/validation/pure';\n`
+  );
+  write(
+    'lib/b.ts',
+    `import type { FrontSettings } from '@codex/validation';\n`
+  );
+  write(
+    'lib/c.ts',
+    `import { type CardStyle, type Lead } from '@codex/validation';\n`
+  );
+  write('lib/d.ts', `const v = await import('@codex/validation');\n`);
+  const server = `import { z } from 'zod';\nimport { uuidSchema } from '@codex/validation';\n`;
+  write('lib/server/e.ts', server);
+  write('lib/remote/f.remote.ts', server);
+  write('routes/g/+page.server.ts', server);
+  write('routes/api/h/+server.ts', server);
+  write('hooks.server.ts', server);
+  write('lib/i.test.ts', server);
+  write('lib/J.stories.svelte', `<script>${server}</script>`);
+  assert.deepEqual(found(), []);
+});
+
+test('client-zod: a named parse site may take a schema; a named file that takes none fails', () => {
+  write(
+    'lib/slug-field.ts',
+    `import { createSlugSchema } from '@codex/validation';\n`
+  );
+  write(
+    'lib/moved-on.ts',
+    `import { gateSearchQuery } from '@codex/validation/pure';\n`
+  );
+  assert.deepEqual(
+    found({
+      'lib/slug-field.ts': 'checks a slug as it is typed',
+      'lib/moved-on.ts': 'used to parse',
+      'lib/gone.ts': 'deleted since',
+    }),
+    [
+      'lib/moved-on.ts:0 client-zod-stale named in CLIENT_ZOD_SITES but takes no schema (or is gone)',
+      'lib/gone.ts:0 client-zod-stale named in CLIENT_ZOD_SITES but takes no schema (or is gone)',
+    ]
+  );
+});
+
+test('client-zod: every named parse site gives its reason', () => {
+  const entries = Object.entries(CLIENT_ZOD_SITES);
+  assert.ok(entries.length > 0);
+  for (const [file, reason] of entries) {
+    assert.ok(reason.split(' ').length >= 3, `${file} needs a reason`);
+  }
 });
 
 test('the CLI fails on a violation and passes a clean tree, run through a symlink', () => {

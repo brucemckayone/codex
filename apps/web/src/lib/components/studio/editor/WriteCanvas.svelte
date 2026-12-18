@@ -17,7 +17,11 @@
   @prop {boolean} [live] - A piece that has been live (Codex-a6ofh.2.5, mockup W5b): its cover is staged for Update through the session, only ready media is offered, and its locked link shows under the title
 -->
 <script lang="ts">
-  import { CONTENT_DESCRIPTION_MAX, CONTENT_TITLE_MAX, hasArticleBody } from '@codex/validation';
+  import {
+    CONTENT_DESCRIPTION_MAX,
+    CONTENT_TITLE_MAX,
+    hasArticleBody,
+  } from '@codex/validation/pure';
   import { tick, untrack } from 'svelte';
   import RichTextEditor from '$lib/components/editor/RichTextEditor.svelte';
   import { Button } from '$lib/components/ui';

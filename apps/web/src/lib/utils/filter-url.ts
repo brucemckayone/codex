@@ -11,7 +11,7 @@
  * the part of it worth pinning with tests.
  */
 
-import { uuidSchema } from '@codex/validation';
+import { isUuid } from '@codex/validation/pure';
 
 /**
  * Apply a facet patch to `url` IN PLACE and return it, so successive patches
@@ -72,5 +72,5 @@ export function pickParam<T extends string>(
  * refused by the read.
  */
 export function pickIdParam(raw: string | null): string | null {
-  return raw && uuidSchema.safeParse(raw).success ? raw : null;
+  return raw && isUuid(raw) ? raw : null;
 }

@@ -29,12 +29,13 @@ import {
   REDACTION_PRESETS,
   redactSensitiveData,
 } from '@codex/observability';
-import { z } from 'zod';
 import {
   queryErrorMessage,
   remoteErrorCode,
   remoteErrorStatus,
 } from '$lib/remote/query-result';
+// The record's shape is the route's schema; the browser never parses one.
+import type { ClientLogEntry } from '$lib/server/client-log-entry';
 
 export const CLIENT_LOG_ROUTE = '/api/client-log';
 export const CLIENT_LOG_MAX_BYTES = 8 * 1024;
@@ -42,24 +43,10 @@ export const CLIENT_LOG_PER_MINUTE = 10;
 export const CLIENT_LOG_REPEAT_MS = 5 * 60_000;
 export const CLIENT_LOG_PER_HOUR = 100;
 const HOUR_MS = 60 * 60_000;
-const MESSAGE_MAX = 500;
+/** The longest message a record carries (the route refuses longer). */
+export const CLIENT_LOG_MESSAGE_MAX = 500;
 /** How much of what was thrown tells two records with one message apart. */
 const REPEAT_KEY_DETAIL_MAX = 200;
-
-/** One record, as the browser sends it and the server accepts it. */
-export const clientLogEntrySchema = z.object({
-  level: z.enum(['warn', 'error']),
-  message: z.string().min(1).max(MESSAGE_MAX),
-  /** Epoch ms in the browser; bounded so the server's toISOString cannot throw. */
-  at: z.number().int().min(0).max(8_640_000_000_000_000),
-  /** `location.pathname`: no query, no fragment. */
-  path: z.string().max(512),
-  /** Records this tab dropped (throttled) since the last one it sent. */
-  dropped: z.number().int().min(0),
-  metadata: z.record(z.string(), z.unknown()).optional(),
-});
-
-type ClientLogEntry = z.infer<typeof clientLogEntrySchema>;
 
 const THROWN_MESSAGE_MAX = 300;
 const STACK_MAX = 2000;
@@ -156,7 +143,8 @@ export function createClientLogSink(deps: SinkDeps) {
       try {
         if (event.level !== 'warn' && event.level !== 'error') return;
         const now = deps.now();
-        const message = event.message.slice(0, MESSAGE_MAX) || '(no message)';
+        const message =
+          event.message.slice(0, CLIENT_LOG_MESSAGE_MAX) || '(no message)';
 
         while (
           windowStarts.length > 0 &&

@@ -14,7 +14,7 @@ import {
   staysInOneDeclaration,
   TOKEN_OVERRIDE_MAX_ENTRIES,
   TOKEN_OVERRIDE_VALUE_MAX,
-} from '../schemas/brand-tokens';
+} from '../pure/brand-tokens';
 import {
   ALLOWED_LOGO_MIME_TYPES,
   allSettingsSchema,

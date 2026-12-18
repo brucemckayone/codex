@@ -11,7 +11,7 @@
  * shapes (`front-data`).
  */
 import type { IntroFilm } from '@codex/shared-types';
-import { readFront } from '@codex/validation';
+import { readFront } from '@codex/validation/pure';
 import { parseStoredOverrides } from '$lib/front/stored-overrides';
 import type { OrganizationData } from '$lib/types';
 import {

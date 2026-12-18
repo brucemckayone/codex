@@ -28,7 +28,7 @@
     TOKEN_OVERRIDE_MAX_ENTRIES,
     tokenOverrideEntryProblem,
     tokenOverrideText,
-  } from '@codex/validation';
+  } from '@codex/validation/pure';
   import type { BrandingSettingsResponse } from '@codex/shared-types';
   import { frontToSave, ownFront } from '$lib/front/front-editor';
   import { posterToBake } from '$lib/front/front-poster';

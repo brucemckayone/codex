@@ -1,5 +1,10 @@
 import { z } from 'zod';
 import { salePriceCentsSchema, uuidSchema } from '../primitives';
+import {
+  PLAN_ITEMS_DELTA_LIST_MAX,
+  PLAN_ITEMS_DELTA_MAX,
+  PLAN_ITEMS_PAGE_MAX,
+} from '../pure/limits';
 import { paginationSchema } from '../shared/pagination-schema';
 import { createSearchQuerySchema } from '../shared/search-schema';
 import { checkoutRedirectUrlSchema } from './purchase';
@@ -113,15 +118,6 @@ export const reorderTiersSchema = z.object({
 // ============================================================================
 // Plan access: what each tier includes (Codex-2hxff.91)
 // ============================================================================
-
-/** At most this many changes (adds + removes, films + courses) per delta. */
-export const PLAN_ITEMS_DELTA_MAX = 200;
-
-/** At most this many ids in one of the delta's four lists. */
-export const PLAN_ITEMS_DELTA_LIST_MAX = 100;
-
-/** The tier checklist's page size cap. */
-export const PLAN_ITEMS_PAGE_MAX = 50;
 
 /**
  * A list of ids with no repeats. A repeat is refused, not collapsed: the

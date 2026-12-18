@@ -16,7 +16,7 @@ import {
   FRONT_POSTER_SIZES,
   readFront,
   type StoredFront,
-} from '@codex/validation';
+} from '@codex/validation/pure';
 import { parseStoredOverrides } from '$lib/front/stored-overrides';
 
 /** What the world's colours are made from, as the org's public info carries them. */

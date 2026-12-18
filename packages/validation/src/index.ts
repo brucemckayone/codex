@@ -1,6 +1,9 @@
 // Validation schemas entry point
 // Exports all Zod schemas for use across the application
 
+// FIRST: the CSP-safe setting, before any schema below is built.
+import './zod-config';
+
 // Re-export z for defensive validation in services
 export { z } from 'zod';
 
@@ -20,6 +23,8 @@ export * from './identity/user-schema';
 export * from './image';
 // Primitive validation schemas (reusable)
 export * from './primitives';
+// Everything that loads no zod (@codex/validation/pure), text extraction included
+export * from './pure';
 // Access schemas
 export * from './schemas/access';
 // Agreements schemas (Codex-hqke2 — WP-3 of Codex-nk4km)
@@ -62,5 +67,3 @@ export * from './shared/pagination-schema';
 export * from './shared/search-schema';
 // SVG upload sanitising (runs on Workers, Codex-kcr87)
 export * from './svg-sanitize';
-// Text extraction utilities (TipTap JSON → plain text)
-export * from './text';

@@ -12,7 +12,7 @@
  * (`gateSearchQuery`). What it returns is narrowed here, so every count
  * follows the filters with no read of its own.
  */
-import { gateSearchQuery } from '@codex/validation';
+import { gateSearchQuery } from '@codex/validation/pure';
 import { portalTakesOf, takesLabel, takesOf } from '$lib/for-you/takes';
 import type { ForYouAccess, ForYouRead } from '$lib/for-you/types';
 import {

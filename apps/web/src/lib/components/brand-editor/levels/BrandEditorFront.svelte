@@ -20,7 +20,8 @@
   once, and the preview reloads to show it (`onsaved`).
 -->
 <script lang="ts">
-  import { FRONT_LIMITS, FRONT_LOOK_DEFAULTS, type FrontSettings } from '@codex/validation';
+  import { FRONT_LIMITS, FRONT_LOOK_DEFAULTS } from '@codex/validation/pure';
+  import type { FrontSettings } from '@codex/validation';
   import { brandEditor, previewFrontFacts } from '$lib/brand-editor';
   import {
     blockRows,

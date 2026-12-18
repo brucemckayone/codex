@@ -28,7 +28,11 @@
     it was scrolled, the result you opened focused.
 -->
 <script lang="ts">
-  import { gateSearchQuery, isSearchQueryBelowFloor, SEARCH_MIN_QUERY_LENGTH } from '@codex/validation';
+  import {
+    gateSearchQuery,
+    isSearchQueryBelowFloor,
+    SEARCH_MIN_QUERY_LENGTH,
+  } from '@codex/validation/pure';
   import { tick, untrack } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
   import { afterNavigate } from '$app/navigation';

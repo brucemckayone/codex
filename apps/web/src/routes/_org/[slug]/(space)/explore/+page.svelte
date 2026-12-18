@@ -31,7 +31,10 @@
   import type { PublicContentOrganization } from '@codex/shared-types';
   import type { CatalogueHiddenField, ContentWithRelations } from '$lib/types';
   import { getDisplayThumbnail } from '$lib/utils/thumbnail';
-  import { gateSearchQuery, isSearchQueryBelowFloor } from '@codex/validation';
+  import {
+    gateSearchQuery,
+    isSearchQueryBelowFloor,
+  } from '@codex/validation/pure';
   import { applyFilterPatch } from '$lib/utils/filter-url';
   import { SearchXIcon, FileIcon } from '$lib/components/ui/Icon';
   import EmptyState from '$lib/components/ui/EmptyState/EmptyState.svelte';

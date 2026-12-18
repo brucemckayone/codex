@@ -15,7 +15,7 @@
   behind a switch; any other image asks for a description outright.
 -->
 <script lang="ts">
-  import { MAX_IMAGE_SIZE_BYTES } from '@codex/validation';
+  import { MAX_IMAGE_SIZE_BYTES } from '@codex/validation/pure';
   import { tick } from 'svelte';
   import Switch from '$lib/components/ui/Switch/Switch.svelte';
   import type { BlockField } from '$lib/page-builder/kit';

@@ -21,6 +21,18 @@
  *                       or `m` kept as a value). The bundler can then not
  *                       tell which messages are used and keeps all 5,241 of
  *                       them: call each message by name.
+ *   client-zod          Browser code may not statically take a value from
+ *                       `zod` or from the `@codex/validation` barrel (part
+ *                       10.17): the barrel builds every schema when it loads,
+ *                       so one helper from it put zod and every schema (33 kB)
+ *                       on every place. Helpers come from
+ *                       `@codex/validation/pure`; a type-only import is fine.
+ *                       The few files that really parse are named, each with
+ *                       its reason, in CLIENT_ZOD_SITES, and a named file that
+ *                       no longer takes a schema fails too, so the list
+ *                       cannot outlive its reasons. "Browser code" is every
+ *                       shipped file under `src` but `lib/server/`,
+ *                       `*.server.*`, `*.remote.*` and `+server.*`.
  *
  * "Layout" is a `+layout.svelte`, `+layout.ts` or `+layout.js` under
  * `src/routes` (a `+layout.server.*` never ships to the browser). A static
@@ -48,6 +60,33 @@ const SKIPPED_DIRS = new Set([
   '__tests__',
   '__fixtures__',
 ]);
+
+/**
+ * The browser files that may take a schema from the barrel (rule
+ * `client-zod`), each with why. Paths are under `src`.
+ */
+export const CLIENT_ZOD_SITES = {
+  'lib/client/media-status.svelte.ts':
+    "the studio's live media status checks every message its socket receives",
+  'lib/components/studio/content-form/SlugField.svelte':
+    'the studio checks a slug as it is typed, with the save rule',
+  'lib/front/front-editor.ts':
+    "the studio's brand editor checks the Front's settings with the save rule",
+  'lib/onboarding/onboarding-flow.ts':
+    'imported only by server loads (become-creator, the creator studio layout)',
+  'routes/_creators/[username]/creator-handle.ts':
+    "imported only by server loads (the creator pages' +page.server.ts)",
+};
+
+/** Server-only by path (a `/`-separated path under `src`): never shipped. */
+const SERVER_ONLY = (path) =>
+  path.startsWith('lib/server/') ||
+  /\.(server|remote)\.(ts|js)$/.test(path) ||
+  /(^|\/)\+server\.(ts|js)$/.test(path);
+
+/** A module path that loads zod or every schema: zod itself, or the barrel. */
+const LOADS_ZOD = (path) =>
+  path === 'zod' || path.startsWith('zod/') || path === '@codex/validation';
 
 /** Comments blanked to spaces, so offsets (and line numbers) stay true. */
 function withoutComments(text) {
@@ -146,12 +185,20 @@ function walk(dir, files = []) {
   return files;
 }
 
-/** Every violation under `srcRoot` (`apps/web/src` by default). */
-export function collectViolations({ srcRoot = SRC } = {}) {
+/**
+ * Every violation under `srcRoot` (`apps/web/src` by default). `zodSites`
+ * is the `client-zod` list (`CLIENT_ZOD_SITES` by default; the self-test
+ * passes its own).
+ */
+export function collectViolations({
+  srcRoot = SRC,
+  zodSites = CLIENT_ZOD_SITES,
+} = {}) {
   const routes = join(srcRoot, 'routes');
   if (!existsSync(routes)) throw new Error(`no routes folder at ${routes}`);
   const violations = [];
   const files = walk(srcRoot);
+  const zodSitesSeen = new Set();
   for (const file of files) {
     const rel = relative(srcRoot, file);
     const text = readFileSync(file, 'utf8');
@@ -180,6 +227,26 @@ export function collectViolations({ srcRoot = SRC } = {}) {
         });
       }
     }
+    const posix = rel.split(sep).join('/');
+    if (!NOT_SHIPPED.test(base) && !SERVER_ONLY(posix)) {
+      const zod = staticImports(text).filter(({ path }) => LOADS_ZOD(path));
+      if (Object.hasOwn(zodSites, posix)) {
+        if (zod.length > 0) zodSitesSeen.add(posix);
+      } else {
+        for (const { path, line } of zod) {
+          violations.push({ rule: 'client-zod', file: rel, line, text: path });
+        }
+      }
+    }
+  }
+  for (const site of Object.keys(zodSites)) {
+    if (zodSitesSeen.has(site)) continue;
+    violations.push({
+      rule: 'client-zod-stale',
+      file: site,
+      line: 0,
+      text: 'named in CLIENT_ZOD_SITES but takes no schema (or is gone)',
+    });
   }
   return { violations, filesScanned: files.length };
 }
@@ -191,6 +258,10 @@ const HOW = {
     'a layout loads on every place under it: read $lib/collections with import() when it is needed',
   'dynamic-messages':
     'a dynamic read keeps every message in the bundle: call each message by name (m.key())',
+  'client-zod':
+    'the barrel builds every schema as it loads: take helpers from @codex/validation/pure, or name a file that really parses in CLIENT_ZOD_SITES with its reason',
+  'client-zod-stale':
+    'remove it from CLIENT_ZOD_SITES: the list names only files that parse',
 };
 
 function main() {
@@ -211,7 +282,7 @@ function main() {
     process.exit(1);
   }
   console.log(
-    `OK: no layout imports a page or $lib/collections, and no file reads the messages dynamically (${filesScanned} files).`
+    `OK: no layout imports a page or $lib/collections, no file reads the messages dynamically, and no browser file takes zod or the validation barrel but the ${Object.keys(CLIENT_ZOD_SITES).length} named (${filesScanned} files).`
   );
 }
 

@@ -36,7 +36,7 @@
     PLAN_ITEMS_DELTA_LIST_MAX,
     PLAN_ITEMS_DELTA_MAX,
     PLAN_ITEMS_PAGE_MAX,
-  } from '@codex/validation';
+  } from '@codex/validation/pure';
   import { beforeNavigate, goto } from '$app/navigation';
   import { page } from '$app/state';
   import * as m from '$paraglide/messages';

@@ -20,7 +20,7 @@
   import DiscoverFilters, {
     type DiscoverFilterValues,
   } from '$lib/components/discover/DiscoverFilters.svelte';
-  import { gateSearchQuery } from '@codex/validation';
+  import { gateSearchQuery } from '@codex/validation/pure';
   import * as m from '$paraglide/messages';
 
   const { data }: { data: PageData } = $props();

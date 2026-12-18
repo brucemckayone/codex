@@ -27,7 +27,7 @@ import {
   FRONT_LOOK_DEFAULTS,
   FRONT_POSTER_SIZES,
   readFront,
-} from '@codex/validation';
+} from '@codex/validation/pure';
 import { captureWorld } from '$lib/components/ui/PortalWorld/world-driver';
 import type { Captured } from '$lib/components/ui/PortalWorld/world-gl';
 import type { OrganizationData } from '$lib/types';

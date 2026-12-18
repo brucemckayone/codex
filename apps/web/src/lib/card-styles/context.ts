@@ -8,7 +8,7 @@
  * Anywhere the layout is not an ancestor (platform pages, creator profiles)
  * reads Today, the platform's own card markup. Studio sets Today too.
  */
-import { type CardStyle, DEFAULT_CARD_STYLE } from '@codex/validation';
+import { type CardStyle, DEFAULT_CARD_STYLE } from '@codex/validation/pure';
 import { getContext, setContext } from 'svelte';
 
 export interface CardStyleContext {

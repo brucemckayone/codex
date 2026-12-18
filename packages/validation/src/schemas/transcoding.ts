@@ -1,7 +1,7 @@
 import { TRANSCODING_ERROR_MAX_LENGTH } from '@codex/constants';
 import { z } from 'zod';
-import { readStillFolderName } from '../image';
 import { creatorIdSchema, uuidSchema } from '../primitives';
+import { readStillFolderName } from '../pure/image';
 
 /**
  * Transcoding Validation Schemas

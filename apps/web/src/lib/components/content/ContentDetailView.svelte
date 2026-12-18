@@ -76,7 +76,7 @@
   import { followingStore } from '$lib/client/following.svelte';
   import { followOrganization } from '$lib/remote/org.remote';
   import { MediaLiveRegion } from '$lib/components/media-a11y';
-  import { extractPlainText } from '@codex/validation';
+  import { extractPlainText } from '@codex/validation/pure';
   import { canBeSold } from '@codex/constants';
   import { updateLocalProgress } from '$lib/collections/progress';
   import PlayerStage from '$lib/components/player/PlayerStage.svelte';

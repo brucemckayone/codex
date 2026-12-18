@@ -53,7 +53,7 @@
   says which wins. The signature has one control.
 -->
 <script lang="ts">
-  import { MAX_IMAGE_SIZE_BYTES } from '@codex/validation';
+  import { MAX_IMAGE_SIZE_BYTES } from '@codex/validation/pure';
   import * as m from '$paraglide/messages';
   import MediaPickerDialog from '$lib/components/studio/media-library/MediaPickerDialog.svelte';
   import { UnlinkIcon } from '$lib/components/ui/Icon';

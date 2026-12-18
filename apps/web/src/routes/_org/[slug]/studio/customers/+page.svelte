@@ -21,7 +21,7 @@
   import { UsersIcon, DownloadIcon } from '$lib/components/ui/Icon';
   import EmptyState from '$lib/components/ui/EmptyState/EmptyState.svelte';
   import Skeleton from '$lib/components/ui/Skeleton/Skeleton.svelte';
-  import { gateSearchQuery } from '@codex/validation';
+  import { gateSearchQuery } from '@codex/validation/pure';
   import { getCustomers, listAdminContent } from '$lib/remote/admin.remote';
   import { formatPrice } from '$lib/utils/format';
   import { downloadCsv } from '$lib/utils/csv-export';

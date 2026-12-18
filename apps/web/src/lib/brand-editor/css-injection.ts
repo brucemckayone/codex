@@ -8,7 +8,7 @@ import {
   TOKEN_OVERRIDE_MAX_ENTRIES,
   tokenOverrideEntryProblem,
   tokenOverrideText,
-} from '@codex/validation';
+} from '@codex/validation/pure';
 import { browser } from '$app/environment';
 import { PRESET_FX_KEYS } from '$lib/components/ui/ShaderHero/preset-fx-defaults';
 import { brandFontProperty, withFallback } from './font-fallbacks';

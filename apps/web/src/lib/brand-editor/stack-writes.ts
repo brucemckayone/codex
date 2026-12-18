@@ -17,7 +17,7 @@
  *   would drop the whole key and the save refuse it. The editor asks
  *   `layersFit` first, and says the list is too long.
  */
-import { TOKEN_OVERRIDE_VALUE_MAX } from '@codex/validation';
+import { TOKEN_OVERRIDE_VALUE_MAX } from '@codex/validation/pure';
 import { BLEND_AMOUNTS } from '$lib/components/ui/ShaderHero/compositor/effects/amounts';
 import {
   type BlendId,

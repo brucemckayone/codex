@@ -21,7 +21,8 @@
   shape the studio asks for, at the size the studio gives it.
 -->
 <script lang="ts">
-  import { type FrontSettings, readFront } from '@codex/validation';
+  import { readFront } from '@codex/validation/pure';
+  import type { FrontSettings } from '@codex/validation';
   import { onDestroy, onMount, tick } from 'svelte';
   import { page } from '$app/state';
   import { brandEditor, reportFrontFacts } from '$lib/brand-editor';

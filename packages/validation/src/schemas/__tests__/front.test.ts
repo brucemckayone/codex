@@ -8,12 +8,11 @@ import { describe, expect, it } from 'vitest';
 import {
   FRONT_LAYOUTS,
   FRONT_LIMITS,
-  frontJsonSchema,
   frontPictureKey,
   frontPosterKey,
-  frontSettingsSchema,
   readFront,
-} from '../front';
+} from '../../pure/front';
+import { frontJsonSchema, frontSettingsSchema } from '../front';
 
 const ORG = '6e555555-5555-4555-8555-555555555555';
 const IMAGE = '7f666666-6666-4666-8666-666666666666';

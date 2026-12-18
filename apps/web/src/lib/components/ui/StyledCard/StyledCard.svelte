@@ -30,7 +30,7 @@
 -->
 <script lang="ts">
   import '$lib/styles/card-styles/base.css';
-  import { type CardStyle, isSafeCssValue } from '@codex/validation';
+  import { type CardStyle, isSafeCssValue } from '@codex/validation/pure';
   import type { Snippet } from 'svelte';
   import * as m from '$paraglide/messages';
   import type { CardAccessAction } from '$lib/card-styles/adapters';

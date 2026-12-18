@@ -32,7 +32,7 @@
   import { buildContentUrl } from '$lib/utils/subdomain';
   import { getThumbnailSrcset, DEFAULT_SIZES } from '$lib/utils/image';
   import { formatDurationHuman } from '$lib/utils/format';
-  import { extractPlainText } from '@codex/validation';
+  import { extractPlainText } from '@codex/validation/pure';
 
   interface SpotlightItem {
     id: string;

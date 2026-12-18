@@ -8,10 +8,10 @@
  * - `planItemsQuerySchema`: the checklist rows.
  */
 import { describe, expect, it } from 'vitest';
+import { PLAN_ITEMS_DELTA_MAX } from '../../pure/limits';
 import {
   createTierSchema,
   deleteTierQuerySchema,
-  PLAN_ITEMS_DELTA_MAX,
   planItemsDeltaSchema,
   planItemsQuerySchema,
 } from '../subscription';

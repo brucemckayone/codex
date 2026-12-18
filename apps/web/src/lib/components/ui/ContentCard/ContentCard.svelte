@@ -47,7 +47,7 @@
   import { Skeleton } from '../Skeleton';
   import { PriceBadge } from '../PriceBadge';
   import { PlayIcon, MusicIcon, FileTextIcon, ArrowRightIcon, SparkleIcon } from '$lib/components/ui/Icon';
-  import { extractPlainText } from '@codex/validation';
+  import { extractPlainText } from '@codex/validation/pure';
   import { contentAccessAction, contentToCard } from '$lib/card-styles/adapters';
   import type { CardAccess } from '$lib/card-styles/card-model';
   import { getCardStyleContext } from '$lib/card-styles/context';

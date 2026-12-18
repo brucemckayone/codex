@@ -11,7 +11,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { toJobErrorCode } from '@codex/constants';
 import { describe, expect, it } from 'vitest';
-import { readStillFolderName } from '../../image';
+import { readStillFolderName } from '../../pure/image';
 import { runpodWebhookUnionSchema } from '../transcoding';
 
 const FIXTURES = new URL(

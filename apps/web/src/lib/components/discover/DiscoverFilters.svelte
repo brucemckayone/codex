@@ -21,7 +21,7 @@
     type ActiveFilterChip,
   } from '$lib/components/ui/ActiveFiltersStrip';
   import DiscoverFilterDrawer from './DiscoverFilterDrawer.svelte';
-  import { isSearchQueryBelowFloor } from '@codex/validation';
+  import { isSearchQueryBelowFloor } from '@codex/validation/pure';
   import * as m from '$paraglide/messages';
 
   export type DiscoverContentType = 'all' | 'video' | 'audio' | 'written';

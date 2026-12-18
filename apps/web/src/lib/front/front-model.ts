@@ -30,7 +30,7 @@ import {
   LEADS,
   type Lead,
   type StoredFront,
-} from '@codex/validation';
+} from '@codex/validation/pure';
 
 // ── The data the Front is drawn from (mapped from the API in front-data) ──
 

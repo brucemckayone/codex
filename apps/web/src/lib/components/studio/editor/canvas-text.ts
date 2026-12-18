@@ -3,7 +3,7 @@
  * public page's own rules, so the canvas shows a piece as visitors will.
  */
 
-import { extractPlainText } from '@codex/validation';
+import { extractPlainText } from '@codex/validation/pure';
 import type { ContentWithRelations } from '$lib/types';
 import { deriveContentAccessKind } from '$lib/utils/content-access';
 import { readingSeconds } from '$lib/utils/format';

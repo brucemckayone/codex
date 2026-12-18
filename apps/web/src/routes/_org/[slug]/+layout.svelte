@@ -60,7 +60,7 @@
   import { showsOrgFooter } from '$lib/components/layout/org-footer';
   import * as m from '$paraglide/messages';
   import { followLayoutBackground } from '$lib/utils/root-background';
-  import { DEFAULT_CARD_STYLE } from '@codex/validation';
+  import { DEFAULT_CARD_STYLE } from '@codex/validation/pure';
   import { setCardStyleContext } from '$lib/card-styles/context';
   import { cardStyleVars, resolveCardStyle } from '$lib/card-styles/resolve';
   import { cardStyleHref } from '$lib/card-styles/stylesheets';

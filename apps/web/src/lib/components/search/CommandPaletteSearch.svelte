@@ -8,7 +8,7 @@
 	import { Spinner } from '$lib/components/ui/Feedback/Spinner';
 	import { buildContentUrl, buildCreatorsUrl } from '$lib/utils/subdomain';
 	import { logger } from '$lib/observability';
-	import { gateSearchQuery } from '@codex/validation';
+	import { gateSearchQuery } from '@codex/validation/pure';
 	import * as m from '$paraglide/messages';
 
 	interface Props {
