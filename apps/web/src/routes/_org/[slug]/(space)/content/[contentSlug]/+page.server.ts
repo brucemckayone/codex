@@ -41,21 +41,23 @@ export const load: PageServerLoad = async ({
   platform,
   cookies,
   depends,
+  isDataRequest,
 }) => {
   depends('app:auth');
-  // The org from this request's own read, never `parent()` (part 10.11, the
-  // lead's call on the 10.11 finding, 2026-12-18): `parent()` re-ran the whole
-  // org layout on every move here (its inside check and every part of the
-  // org's sets, streamed and thrown away). An unknown org still goes through
-  // `parent()` and its 404 (`readPlaceOrg`).
-  const { org } = await readPlaceOrg({
-    params,
-    locals,
-    platform,
-    cookies,
-    depends,
-    parent,
-  });
+  // The org (part 10.11, the lead's call on the 10.11 finding, 2026-12-18):
+  // - on a move (a data request), from this request's own read, never
+  //   `parent()`: there `parent()` re-ran the whole org layout (its inside
+  //   check and every part of the org's sets, streamed and thrown away). An
+  //   unknown org still goes through `parent()` and its 404 (`readPlaceOrg`);
+  // - on a first page, `parent()`: the org layout runs beside this load
+  //   anyway, so it costs nothing, and this page's reads wait for the frame's
+  //   inside check as they always did. Started beside it, they cost a signed-in
+  //   first answer 59% (658 -> 1046 ms as a follower, median of 5 against the
+  //   build; signed out unchanged), the same queueing on the same workers
+  //   part 10.10 found for the frame's streamed sets.
+  const { org } = isDataRequest
+    ? await readPlaceOrg({ params, locals, platform, cookies, depends, parent })
+    : await parent();
   // What `parent()` re-ran this load for, depended on directly. The org
   // layout re-runs on `cache:org-versions` alone, when the org's plans, its
   // info or its portals move (its version check, `+layout.svelte`): this page

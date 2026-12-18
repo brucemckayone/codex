@@ -849,18 +849,21 @@ describe('org content detail: a signed-in reader of a public piece starts unlock
   });
 });
 
-// Part 10.11 (the lead's call, 2026-12-18): the org is read from the request,
-// never `parent()`, which re-ran the whole org layout on every move here.
-// What `parent()` re-ran this load for it now depends on directly: a sign-in
-// or a sign-out (`app:auth`, the root layout's), and the org's version
+// Part 10.11 (the lead's call, 2026-12-18). On a move (a data request) the org
+// is read from the request, never `parent()`, which re-ran the whole org
+// layout there. On a first page `parent()` stays: the layout runs beside the
+// load anyway, and the page's reads wait for its inside check as before
+// (started beside it, they cost a signed-in first answer 59%). Either way,
+// what `parent()` re-ran this load for it depends on directly: a sign-in or
+// a sign-out (`app:auth`, the root layout's), and the org's version
 // (`cache:org-versions`, the org layout's: the org's plans, which gate and
 // word a members' piece, its info and its portals).
-describe('org content detail: the org, read without parent()', () => {
+describe('org content detail: the org, read without parent() on a move', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it('reads its org from the request, and still re-runs on a sign-in or out and on the org’s version', async () => {
+  const run = async (isDataRequest: boolean) => {
     mockServerGetPublicContent.mockResolvedValue({ items: [row({})] });
     mockGetPublicInfo.mockResolvedValueOnce({ id: 'o1', slug: 'studio-alpha' });
     const parent = vi.fn(() =>
@@ -868,11 +871,28 @@ describe('org content detail: the org, read without parent()', () => {
     );
     const depends = vi.fn();
     const { load } = await import('../+page.server');
+    await load({
+      ...(event() as object),
+      parent,
+      depends,
+      isDataRequest,
+    } as never);
+    return { parent, depends };
+  };
 
-    await load({ ...(event() as object), parent, depends } as never);
-
+  it('a move reads its org from the request, and still re-runs on a sign-in or out and on the org’s version', async () => {
+    const { parent, depends } = await run(true);
     expect(parent).not.toHaveBeenCalled();
     expect(mockGetPublicInfo).toHaveBeenCalledWith('studio-alpha');
+    expect(sentParams()).toMatchObject({ orgId: 'o1', slug: 'practice' });
+    expect(depends).toHaveBeenCalledWith('app:auth');
+    expect(depends).toHaveBeenCalledWith('cache:org-versions');
+  });
+
+  it('a first page takes the org layout’s, which runs beside it anyway, with the same dependencies', async () => {
+    const { parent, depends } = await run(false);
+    expect(parent).toHaveBeenCalledTimes(1);
+    expect(mockGetPublicInfo).not.toHaveBeenCalled();
     expect(sentParams()).toMatchObject({ orgId: 'o1', slug: 'practice' });
     expect(depends).toHaveBeenCalledWith('app:auth');
     expect(depends).toHaveBeenCalledWith('cache:org-versions');
