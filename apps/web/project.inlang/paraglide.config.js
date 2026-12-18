@@ -7,6 +7,8 @@
 //   Only `vite build` uses one module per message, in its own folder (vite.config.ts).
 // - `strategy: ['baseLocale']`: one language, so every message resolves to it on the server and the
 //   client with no middleware, and the runtime's cookie and URL code is left out.
+// - `isServer` is the Vite plugin's own expression, so the CLI writes the same bytes as `vite dev`
+//   and a gate's compile beside a running dev server changes nothing.
 // - `isDevelopment` is NOT set here: a value here would beat the Vite plugin's own "false" in a
 //   production build and ship the development diagnostics.
 export default {
@@ -14,4 +16,5 @@ export default {
   outputStructure: 'locale-modules',
   strategy: ['baseLocale'],
   emitTsDeclarations: true,
+  isServer: "import.meta.env?.SSR ?? typeof window === 'undefined'",
 };

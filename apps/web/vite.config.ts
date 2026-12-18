@@ -5,7 +5,7 @@ import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 
 /**
- * Where `vite build` compiles the words (Codex-4mxee.10.16): one module per message, so a place
+ * Where `vite build` compiles the words (Codex-4mxee.10.16): small message modules, so a place
  * bundles only the messages it calls. Its own folder, never src/paraglide, because a build that
  * rewrote the folder a running `vite dev` reads would hand that dev server ~5,300 files a page.
  * Dev, vitest and the CLI write src/paraglide (project.inlang/paraglide.config.js).
@@ -35,6 +35,9 @@ export default defineConfig(({ command }) => ({
         ? {
             outdir: PARAGLIDE_BUILD_OUTDIR,
             outputStructure: 'message-modules' as const,
+            // 16 messages a module (332 modules): one a module (5,274) ran the client build out of
+            // memory at 4 and 6 GB. Rollup still drops each unused message inside a module.
+            messageModuleSize: 16,
           }
         : {}),
     }),
