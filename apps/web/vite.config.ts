@@ -1,15 +1,44 @@
-import { paraglide } from '@inlang/paraglide-sveltekit/vite';
+import { fileURLToPath } from 'node:url';
+import { paraglideVitePlugin } from '@inlang/paraglide-js';
 import { sveltekit } from '@sveltejs/kit/vite';
+import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 
-export default defineConfig({
+/**
+ * Where `vite build` compiles the words (Codex-4mxee.10.16): one module per message, so a place
+ * bundles only the messages it calls. Its own folder, never src/paraglide, because a build that
+ * rewrote the folder a running `vite dev` reads would hand that dev server ~5,300 files a page.
+ * Dev, vitest and the CLI write src/paraglide (project.inlang/paraglide.config.js).
+ */
+const PARAGLIDE_BUILD_OUTDIR = fileURLToPath(
+  new URL('./.svelte-kit/paraglide', import.meta.url)
+);
+
+/** In a build, `$paraglide` resolves to the build's own words. */
+const paraglideBuildAlias: Plugin = {
+  name: 'codex:paraglide-build-outdir',
+  apply: 'build',
+  // A plugin, not resolve.alias: Vite puts a later config's aliases FIRST and the first match wins, so kit.alias's $paraglide beats resolve.alias; this hook runs after Kit's, so it wins.
+  config: () => ({
+    resolve: {
+      alias: [{ find: '$paraglide', replacement: PARAGLIDE_BUILD_OUTDIR }],
+    },
+  }),
+};
+
+export default defineConfig(({ command }) => ({
   plugins: [
-    // Paraglide must come before SvelteKit
-    paraglide({
-      project: './project.inlang',
-      outdir: './src/paraglide',
-    }),
     sveltekit(),
+    paraglideVitePlugin({
+      project: './project.inlang',
+      ...(command === 'build'
+        ? {
+            outdir: PARAGLIDE_BUILD_OUTDIR,
+            outputStructure: 'message-modules' as const,
+          }
+        : {}),
+    }),
+    paraglideBuildAlias,
   ],
   test: {
     include: ['src/**/*.test.ts', 'src/**/*.svelte.test.ts'], // Only unit tests, not Playwright .spec.ts files
@@ -34,4 +63,4 @@ export default defineConfig({
         conditions: ['browser'],
       }
     : undefined,
-});
+}));
