@@ -28,7 +28,7 @@
 -->
 <script lang="ts">
   import { page } from '$app/state';
-  import { markedUrl } from '../marked-url';
+  import { leadsTo, markedUrl, pressedUrl } from '../marked-url';
   import {
     barShowsBanner,
     claimBarBanner,
@@ -38,7 +38,7 @@
   import { LayoutGridIcon, PlayIcon, SearchIcon, SlidersIcon } from '$lib/components/ui/Icon';
   import { getOrgInsideNav, isPlaceCurrent } from '$lib/config/navigation';
   import * as m from '$paraglide/messages';
-  import { barTools, jumpTo } from './bar-tools.svelte';
+  import { type BarJump, type BarTools, barTools, jumpTo } from './bar-tools.svelte';
   import NowPlaying from '$lib/components/player/NowPlaying.svelte';
   import { player } from '$lib/components/player/global-player.svelte';
   import {
@@ -88,6 +88,15 @@
     window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   // From the press, not the load (`marked-url.ts`).
   const current = $derived(currentKind(markedUrl().pathname, markedUrl().searchParams));
+  /**
+   * A page's own link the press is going to is marked at once, before the
+   * page that claims the bar has loaded (`marked-url.ts`); else the page's.
+   */
+  function jumpMarked(own: BarTools, jump: BarJump): boolean {
+    const to = pressedUrl();
+    const pressed = to && own.jumps.find((j) => j.href && leadsTo(j.href, to));
+    return pressed ? pressed === jump : own.current === jump.target;
+  }
   const place = $derived(
     getOrgInsideNav().find((link) => isPlaceCurrent(link, page.url.pathname))?.label ??
       m.frame_this_page()
@@ -143,7 +152,7 @@
               <a
                 class="action-bar__kind"
                 href={jump.href}
-                aria-current={own.current === jump.target ? 'page' : undefined}
+                aria-current={jumpMarked(own, jump) ? 'page' : undefined}
                 data-sveltekit-replacestate={jump.replace ? '' : undefined}
               >
                 {jump.label}{#if jump.count !== undefined}<b class="action-bar__n">{jump.count}</b>{/if}
