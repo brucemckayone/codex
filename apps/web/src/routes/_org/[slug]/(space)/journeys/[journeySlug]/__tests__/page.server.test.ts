@@ -90,12 +90,16 @@ const {
   resolveSellPreviewMock,
   resolveCourseEntryMock,
   offerMock,
+  getPublicInfoMock,
 } = vi.hoisted(() => ({
   getCoursePageMock: vi.fn(),
   getCoursePagePreviewMock: vi.fn(),
   resolveSellPreviewMock: vi.fn(),
   resolveCourseEntryMock: vi.fn(),
   offerMock: vi.fn(),
+  // The org's public info, the request's own read of it (`readPlaceOrg`).
+  // Unanswered by default: the load then takes the org layout's, as before.
+  getPublicInfoMock: vi.fn(),
 }));
 
 vi.mock('../journey-data', () => ({
@@ -105,7 +109,10 @@ vi.mock('../journey-data', () => ({
 }));
 
 vi.mock('$lib/server/api', () => ({
-  createServerApi: () => ({ courses: { offer: offerMock } }),
+  createServerApi: () => ({
+    courses: { offer: offerMock },
+    org: { getPublicInfo: getPublicInfoMock },
+  }),
 }));
 
 // The enrolment check that flips the hero/invite CTA (anon → checkout; enrolled
@@ -469,6 +476,27 @@ describe('journey sales +page.server load', () => {
         props: { heading: 'Join us' },
       });
     });
+  });
+
+  // Part 10.11 (the lead's call, 2026-12-18): the org is read from the
+  // request, never `parent()`, which re-ran the whole org layout on every
+  // move here. What `parent()` re-ran this load for it now depends on
+  // directly: a sign-in or a sign-out (`app:auth`, the root layout's), so the
+  // entitled-viewer redirect and the signed-in view follow the session; and
+  // the org's version (`cache:org-versions`, the org layout's), which moves
+  // with the org's plans, its info and its portals.
+  it('reads its org without parent(), and still re-runs on a sign-in or out and on the org’s version', async () => {
+    const { load } = await import('../+page.server');
+    const { event, depends } = makeEvent('rootwork', { id: 'u1' });
+    getPublicInfoMock.mockResolvedValueOnce({ id: 'org-1', slug: 'acme' });
+    const parent = vi.fn(async () => ({ user: { id: 'u1' } }));
+
+    await load({ ...(event as object), parent } as unknown as LoadInput);
+
+    expect(parent).not.toHaveBeenCalled();
+    expect(getPublicInfoMock).toHaveBeenCalledWith('acme');
+    expect(depends).toHaveBeenCalledWith('app:auth');
+    expect(depends).toHaveBeenCalledWith('cache:org-versions');
   });
 
   it('registers the version-cache dependency and locks the PRIVATE (never shared-cacheable) header', async () => {

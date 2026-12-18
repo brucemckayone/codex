@@ -28,6 +28,7 @@ import {
   withoutRawBody,
 } from '$lib/server/content-detail';
 import { readAccess, readTopics } from '$lib/server/kind-view';
+import { readPlaceOrg } from '$lib/server/org-place';
 import { loadPieceMaker, pieceTopic } from '$lib/server/piece';
 import { logReadFailure } from '$lib/server/read-failure';
 import type { Actions, PageServerLoad } from './$types';
@@ -42,8 +43,28 @@ export const load: PageServerLoad = async ({
   depends,
 }) => {
   depends('app:auth');
-  const parentData = await parent();
-  const { org } = parentData;
+  // The org from this request's own read, never `parent()` (part 10.11, the
+  // lead's call on the 10.11 finding, 2026-12-18): `parent()` re-ran the whole
+  // org layout on every move here (its inside check and every part of the
+  // org's sets, streamed and thrown away). An unknown org still goes through
+  // `parent()` and its 404 (`readPlaceOrg`).
+  const { org } = await readPlaceOrg({
+    params,
+    locals,
+    platform,
+    cookies,
+    depends,
+    parent,
+  });
+  // What `parent()` re-ran this load for, depended on directly. The org
+  // layout re-runs on `cache:org-versions` alone, when the org's plans, its
+  // info or its portals move (its version check, `+layout.svelte`): this page
+  // gates and words a members' piece by the plans (the subscription context,
+  // `$lib/utils/subscription-context.svelte` counts on this re-run) and lists
+  // the portals the piece is in. The viewer's access follows `app:auth`
+  // (above), the root layout's own. Content changes never re-ran it: the
+  // check refreshes the browser's collections for them, not a load.
+  depends('cache:org-versions');
   const { contentSlug } = params;
 
   // This page renders auth-aware HTML — the org layout injects `user`, and the

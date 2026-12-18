@@ -262,6 +262,65 @@ export const load = async (event) => {
   ]);
 });
 
+// Part 10.11: swapping `parent()` for `readPlaceOrg` (part 10.8's pattern)
+// charged the place one read, the org read `parent()`'s layout makes unseen.
+test('the org read through org-place counts as parent() does: not at all; the same read made by the place counts', () => {
+  write(
+    'src/lib/server/org-place.ts',
+    `async function orgOf(api, slug) {
+  return api.org.getPublicInfo(slug);
+}
+export async function readPlaceOrg(event) {
+  const org = await orgOf(event.api, event.params.slug);
+  return org ?? (await event.parent()).org;
+}
+export async function readPlace(event) {
+  const org = await orgOf(event.api, event.params.slug);
+  return { org, inside: await event.api.org.isFollowing(org.id) };
+}`
+  );
+  const byParent = page(
+    'by-parent',
+    `export const load = async ({ parent, api }) => {
+  const { org } = await parent();
+  return { piece: await api.content.list(org.id) };
+};`
+  );
+  const byPlace = page(
+    'by-place',
+    `import { readPlaceOrg } from '$lib/server/org-place';
+export const load = async (event) => {
+  const org = await readPlaceOrg(event);
+  return { piece: await event.api.content.list(org.id) };
+};`
+  );
+  const inside = page(
+    'inside',
+    `import { readPlace } from '$lib/server/org-place';
+export const load = async (event) => {
+  const { org } = await readPlace(event);
+  return { piece: await event.api.content.list(org.id) };
+};`
+  );
+  const itsOwn = page(
+    'its-own',
+    `import { readPlaceOrg } from '$lib/server/org-place';
+export const load = async (event) => {
+  const org = await readPlaceOrg(event);
+  const info = await event.api.org.getPublicInfo(event.params.slug);
+  return { info, piece: await event.api.content.list(org.id) };
+};`
+  );
+  assert.deepEqual(measure(byParent).reads, ['content.list']);
+  assert.deepEqual(measure(byPlace).reads, ['content.list']);
+  // The inside check is more than the org read: it counts.
+  assert.deepEqual(measure(inside).reads, ['content.list', 'org.isFollowing']);
+  assert.deepEqual(measure(itsOwn).reads, [
+    'content.list',
+    'org.getPublicInfo',
+  ]);
+});
+
 test('a load over its cap fails, at its cap passes, and the budget limit caps every place', () => {
   page(
     'busy',

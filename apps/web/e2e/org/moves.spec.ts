@@ -237,6 +237,51 @@ const clickFirst =
     }, fallbackHref);
   };
 
+/**
+ * A piece and a portal's sales page (part 10.11, Codex-4mxee.10.11) keep a
+ * server load (a visitor's page streams; the piece's buy form and the sales
+ * page's redirect for a viewer who owns it are the server's), so a move there
+ * asks for its own data. What that answer must not do is re-run the frame:
+ * a load that awaits `parent()` makes SvelteKit run every layout above it on
+ * the server (2.55 `src/runtime/server/data/index.js`), the org layout's
+ * inside check and every part of the org's sets, for an answer the browser
+ * throws away. The page's node in its answer says whether its load asked
+ * `parent()` (`uses.parent`, which SvelteKit sends for its own re-run rules).
+ */
+interface OwnData {
+  /** Its own data answers, each its path. */
+  asked: string[];
+  /** The page's node in the first: did its load ask `parent()`? null when it never came. */
+  usesParent: boolean | null;
+}
+
+/** Watch a move's own data answer (the leaf's `__data.json`), from the press. */
+function watchOwnData(page: Page, path: RegExp): () => Promise<OwnData> {
+  const asked: string[] = [];
+  let first: Promise<string> | null = null;
+  const seen = (res: import('@playwright/test').Response) => {
+    const url = new URL(res.url());
+    if (!url.pathname.endsWith('/__data.json') || !path.test(url.pathname)) {
+      return;
+    }
+    asked.push(url.pathname);
+    first ??= res.text();
+  };
+  page.on('response', seen);
+  return async () => {
+    page.off('response', seen);
+    if (!first) return { asked, usesParent: null };
+    const head = JSON.parse((await first).split('\n')[0] ?? '{}') as {
+      nodes?: ({ type?: string; uses?: { parent?: unknown } } | null)[];
+    };
+    const leaf = head.nodes?.at(-1);
+    return {
+      asked,
+      usesParent: leaf?.type === 'data' ? !!leaf.uses?.parent : null,
+    };
+  };
+}
+
 test.describe('Moves between local-first places', () => {
   test.use({
     viewport: { width: 1440, height: 900 },
@@ -333,6 +378,12 @@ test.describe('Moves between local-first places', () => {
         await clickFirst(`a[href^="/topics/"]:not([href="${here}"])`)(p);
       })
     );
+    // A piece of the topic's (part 10.11): its own data, which re-runs no layout.
+    const pieceData = watchOwnData(page, /^\/content\//);
+    results.push(
+      await press(page, '-> a piece', clickFirst('a[href^="/content/"]'))
+    );
+    const piece = await pieceData();
     results.push(
       await press(page, '-> New since', clickFirst('a[href="/new"]', '/new'))
     );
@@ -343,6 +394,24 @@ test.describe('Moves between local-first places', () => {
     results.push(
       await press(page, '-> Portals', clickFirst('a[href="/portals"]'))
     );
+    // A portal's sales page (part 10.11): one the viewer is not in and that
+    // no plan of theirs includes, so its card names a price (a card never
+    // prices what is yours), and the page is drawn, not handed on to its
+    // inside. Its own data, which re-runs no layout.
+    const salesData = watchOwnData(page, /^\/journeys\//);
+    results.push(
+      await press(page, "-> a portal's sales page", async (p) => {
+        const priced = p
+          .locator('li')
+          .filter({ hasText: /£\d/ })
+          .locator('a[href^="/journeys/"]:not([href$="/dashboard"])')
+          .filter({ visible: true })
+          .first();
+        await expect(priced, 'a portal to buy, on Portals').toBeVisible();
+        await priced.evaluate((el: HTMLElement) => el.click());
+      })
+    );
+    const sales = await salesData();
     results.push(
       await press(page, 'the back button', (p) =>
         p.goBack({ waitUntil: 'commit' }).then(() => undefined)
@@ -383,5 +452,25 @@ test.describe('Moves between local-first places', () => {
     expect
       .soft(forYou?.requests, 'the move to For you asks only its own data')
       .toEqual(['GET /__data.json']);
+
+    // A piece and a sales page ask for their own data once, and that answer
+    // re-runs no layout: their loads read the org without `parent()`.
+    for (const [name, own] of [
+      ['a piece', piece],
+      ["a portal's sales page", sales],
+    ] as const) {
+      console.log(
+        `own data ${name.padEnd(22)} asked ${own.asked.length}: ${own.asked.join(', ') || 'nothing'}   its load asked parent(): ${own.usesParent ?? '?'}`
+      );
+      expect
+        .soft(own.asked, `the move to ${name} asks its own data once`)
+        .toHaveLength(1);
+      expect
+        .soft(
+          own.usesParent,
+          `the move to ${name} re-runs no layout (its load asks no parent())`
+        )
+        .toBe(false);
+    }
   });
 });

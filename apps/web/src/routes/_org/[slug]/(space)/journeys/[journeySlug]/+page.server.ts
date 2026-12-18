@@ -25,6 +25,7 @@ import { upgradePage } from '$lib/page-builder/kit/model/upgrade';
 import { createServerApi } from '$lib/server/api';
 import { CACHE_HEADERS } from '$lib/server/cache';
 import { resolveCourseEntry } from '$lib/server/journeys/round-d-seam';
+import { readPlaceOrg } from '$lib/server/org-place';
 import { buildJourneyUrl } from '$lib/utils/subdomain';
 import type { PageServerLoad } from './$types';
 import {
@@ -34,20 +35,24 @@ import {
 } from './journey-data';
 
 export const load: PageServerLoad = async (event) => {
-  const {
-    params,
-    parent,
-    setHeaders,
-    depends,
-    locals,
-    platform,
-    cookies,
-    url,
-  } = event;
+  const { params, setHeaders, depends, locals, platform, cookies, url } = event;
 
-  // Ensure the org layout (auth + branding + org resolution) has resolved before
-  // we commit cache headers — mirrors the org-landing precedent.
-  const { user } = await parent();
+  // The org resolves first, from this request's own read, never `parent()`
+  // (part 10.11, the lead's call on the 10.11 finding, 2026-12-18): `parent()`
+  // re-ran the whole org layout on every move here (its inside check and
+  // every part of the org's sets, streamed and thrown away), and held the
+  // page's own reads behind it. An unknown org still goes through `parent()`
+  // and its 404 before anything here is read (`readPlaceOrg`).
+  //
+  // What `parent()` re-ran this load for, now depended on directly:
+  //   - `app:auth` (the root layout's; `readPlaceOrg` declares it): a sign-in
+  //     or a sign-out re-reads who you are, so the entitled-viewer redirect
+  //     below and the signed-in view follow the session.
+  //   - `cache:org-versions` (the org layout's): its version check re-runs it
+  //     when the org's plans, its info or its portals move. This page is a
+  //     portal's, and its offer prices the plans that include it.
+  const { user } = await readPlaceOrg(event);
+  depends('cache:org-versions');
 
   // AWAIT: the SEO-critical, first-paint envelope. Null → no PUBLISHED page.
   let coursePage = await getCoursePage({ slug: params.journeySlug });
@@ -146,8 +151,9 @@ export const load: PageServerLoad = async (event) => {
   // anonymous one — the case the paragraph above calls the SEO-critical common
   // case. With no session the enrolment leg is already-resolved
   // `Promise.resolve(false)`, so there is nothing to overlap and the offer's full
-  // round-trip is the load's THIRD serial hop (`parent()` → `getCoursePage`,
-  // itself two worker calls → `courses.offer`), landing entirely on TTFB. The
+  // round-trip is the load's THIRD serial hop (the org read, `parent()` until
+  // part 10.11 → `getCoursePage`, itself two worker calls → `courses.offer`),
+  // landing entirely on TTFB. The
   // response is `private, no-cache` (see the cache decision below), so there is
   // no shared cache to absorb it and every crawl pays it again.
   //

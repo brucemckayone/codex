@@ -42,7 +42,13 @@
  *                per-request memo excepted: it re-wraps the api's reads). It
  *                counts the reads a place can make, not how many times: a read
  *                made once per portal counts once. A new read fails here until
- *                its cap is raised, which needs the owner.
+ *                its cap is raised, which needs the owner. The org read
+ *                itself (`org.getPublicInfo` through `org-place`'s
+ *                `readPlace`/`readPlaceOrg`) is not counted, as `parent()`'s
+ *                (the org layout's) never was: swapping `parent()` for
+ *                `readPlaceOrg` is the pattern part 10.8 asks for, and it
+ *                charged the place one read for it (part 10.11). The same
+ *                read made by the place itself still counts.
  *   listed       Every load has a cap, so a new one comes with its number. A
  *                place whose server load is gone asks nothing: its cap is
  *                lowered to 0 (removing it would need the owner).
@@ -72,6 +78,11 @@ export const ORG_ROUTES = join(SRC, 'routes', '_org', '[slug]');
 
 /** The org read every place makes before anything else: never "a read it waits on". */
 const ORG_READS = new Set(['readPlace', 'readPlaceOrg', 'parent']);
+/**
+ * That read's own worker call, as `org-place` makes it: never one of a
+ * place's reads either, since `parent()` (the org layout's) is never counted.
+ */
+const ORG_READ = 'org.getPublicInfo';
 /** Calls that start a read and hand back its promise: a part streamed when left unawaited. */
 const STREAMERS = new Set(['settle', 'settled', 'start']);
 const CHAINS = new Set(['then', 'catch', 'finally']);
@@ -487,7 +498,13 @@ function readsReached(file, fn, seen = new Set()) {
         : bindingOf(file, imports.get(node.text));
       if (found?.remote) reads.add(found.remote);
       else if (found && found.fn !== fn) {
-        for (const r of readsReached(found.file, found.fn, seen)) reads.add(r);
+        // The org read itself, made through `org-place` (`readPlace`,
+        // `readPlaceOrg`), is not counted, as `parent()`'s is not: a place
+        // that swaps one for the other is never charged for the same read.
+        const orgPlace = found.file.endsWith(`${sep}org-place.ts`);
+        for (const r of readsReached(found.file, found.fn, seen)) {
+          if (!(orgPlace && r === ORG_READ)) reads.add(r);
+        }
       }
     }
     ts.forEachChild(node, visit);

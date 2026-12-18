@@ -35,6 +35,9 @@ const mockGetProgress = vi.hoisted(() => vi.fn(() => Promise.resolve(null)));
 const mockSetHeaders = vi.hoisted(() => vi.fn());
 const mockGetCurrentSubscription = vi.hoisted(() => vi.fn());
 const mockListTiers = vi.hoisted(() => vi.fn());
+// The org's public info, the request's own read of it (`readPlaceOrg`).
+// Unanswered by default: the load then takes the org layout's, as before.
+const mockGetPublicInfo = vi.hoisted(() => vi.fn());
 const mockLogger = vi.hoisted(() => ({
   warn: vi.fn(),
   error: vi.fn(),
@@ -61,6 +64,7 @@ vi.mock('$lib/server/api', () => ({
     },
     subscription: { getCurrent: mockGetCurrentSubscription },
     tiers: { list: mockListTiers },
+    org: { getPublicInfo: mockGetPublicInfo },
   })),
 }));
 
@@ -842,5 +846,35 @@ describe('org content detail: a signed-in reader of a public piece starts unlock
     const access = await data.accessAndProgress;
     expect(access.hasAccess).toBe(true);
     expect(access.streamingUrl).toBe(STREAM);
+  });
+});
+
+// Part 10.11 (the lead's call, 2026-12-18): the org is read from the request,
+// never `parent()`, which re-ran the whole org layout on every move here.
+// What `parent()` re-ran this load for it now depends on directly: a sign-in
+// or a sign-out (`app:auth`, the root layout's), and the org's version
+// (`cache:org-versions`, the org layout's: the org's plans, which gate and
+// word a members' piece, its info and its portals).
+describe('org content detail: the org, read without parent()', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('reads its org from the request, and still re-runs on a sign-in or out and on the org’s version', async () => {
+    mockServerGetPublicContent.mockResolvedValue({ items: [row({})] });
+    mockGetPublicInfo.mockResolvedValueOnce({ id: 'o1', slug: 'studio-alpha' });
+    const parent = vi.fn(() =>
+      Promise.resolve({ org: { id: 'o1', slug: 'studio-alpha' } })
+    );
+    const depends = vi.fn();
+    const { load } = await import('../+page.server');
+
+    await load({ ...(event() as object), parent, depends } as never);
+
+    expect(parent).not.toHaveBeenCalled();
+    expect(mockGetPublicInfo).toHaveBeenCalledWith('studio-alpha');
+    expect(sentParams()).toMatchObject({ orgId: 'o1', slug: 'practice' });
+    expect(depends).toHaveBeenCalledWith('app:auth');
+    expect(depends).toHaveBeenCalledWith('cache:org-versions');
   });
 });
