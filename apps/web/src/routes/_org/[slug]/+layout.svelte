@@ -120,20 +120,18 @@
   // old place answers the press at once, dimming a little from the frame of
   // the press while the next one loads (`navigating` is set then, before any
   // load); H has no leaving fade, so it is gone when the new one is drawn,
-  // and the new one fades in. Each arrival flips `data-arrive` between two
-  // names for one fade, so a quick second move starts it again; its end
-  // clears it, so a press that goes nowhere never replays it.
+  // and the new one fades in. Every move dims first, so each arrival starts
+  // its fade afresh; its end clears it, so a press that goes nowhere never
+  // replays it.
   const leaving = $derived(isPlaceMove(navigating.from, navigating.to));
-  let arrive = $state<'odd' | 'even' | null>(null);
+  let arriving = $state(false);
   afterNavigate((navigation) => {
-    if (isPlaceMove(navigation.from, navigation.to)) {
-      arrive = arrive === 'odd' ? 'even' : 'odd';
-    }
+    if (isPlaceMove(navigation.from, navigation.to)) arriving = true;
   });
   // The fade runs on the place's children; one ending is the arrival's end.
   function arrived(event: AnimationEvent) {
     if (event.target instanceof Element && event.target.parentElement === event.currentTarget) {
-      arrive = null;
+      arriving = false;
     }
   }
 
@@ -786,7 +784,7 @@
     class:org-main--front={isFront}
     class:org-main--cover={salesPage}
     data-leaving={leaving ? '' : undefined}
-    data-arrive={arrive ?? undefined}
+    data-arriving={arriving ? '' : undefined}
     onanimationend={arrived}
   >
     <!-- Inside the org a failed payment is the dot on You and the calm lines
@@ -926,36 +924,26 @@
   /* A move between places (Codex-4mxee.10.18; prototype H, M1 section 3):
      the new place fades in once it is drawn, and the old one dims a little
      from the press while it loads. The leaving rule comes last, so a press
-     wins over the last arrival's name. What fades is the place's content,
+     wins over an arrival still running. What fades is the place's content,
      over the place's own ground: fading the ground too would show the org's
      shader, which keeps drawing behind a plain page. The fades take the
      motion tokens, so under Reduce Motion they are over at once, as every
      fade here. */
-  .org-main[data-arrive='odd'] > :global(*) {
-    animation: place-arrive-odd var(--duration-fade) var(--ease-fade);
-  }
-
-  .org-main[data-arrive='even'] > :global(*) {
-    animation: place-arrive-even var(--duration-fade) var(--ease-fade);
+  .org-main[data-arriving] > :global(*) {
+    animation: arrive var(--duration-fade) var(--ease-fade);
   }
 
   .org-main[data-leaving] > :global(*) {
-    animation: place-leave var(--duration-fade) var(--ease-fade) forwards;
+    animation: leave var(--duration-fade) var(--ease-fade) forwards;
   }
 
-  @keyframes place-arrive-odd {
+  @keyframes arrive {
     from {
       opacity: 0;
     }
   }
 
-  @keyframes place-arrive-even {
-    from {
-      opacity: 0;
-    }
-  }
-
-  @keyframes place-leave {
+  @keyframes leave {
     to {
       opacity: var(--opacity-80);
     }
