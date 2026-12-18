@@ -122,17 +122,28 @@
   // old place answers the press at once, dimming a little from the frame of
   // the press while the next one loads (`navigating` is set then, before any
   // load); H has no leaving fade, so it is gone when the new one is drawn,
-  // and the new one fades in. Every move dims first, so each arrival starts
-  // its fade afresh; its end clears it, so a press that goes nowhere never
-  // replays it. A card held open into its page (PieceHoldHost) does
-  // neither: the old place stays round the page growing out of the card,
-  // and that page is the new one's first frame.
+  // and the new one fades in. Its fade starts in the flush that draws it:
+  // `page` and the new page are committed together, and an effect runs
+  // before the browser paints. `afterNavigate` is too late: it waits for
+  // the router to settle, and under load the new place was painted whole,
+  // then blanked and faded in (a blink). A press clears an arrival still
+  // running, so the dim wins; at the commit the arrival wins, as the new
+  // place is drawn while the move is still `navigating`. Its end clears
+  // it, so a press that goes nowhere never replays it. A card held open
+  // into its page (PieceHoldHost) does neither: the old place stays round
+  // the page growing out of the card, and that page is the new one's
+  // first frame.
   const leaving = $derived(
     isPlaceMove(navigating.from, navigating.to) && !pieceHold.current
   );
   let arriving = $state(false);
-  afterNavigate((navigation) => {
-    if (isPlaceMove(navigation.from, navigation.to) && !pieceHold.current) arriving = true;
+  const placePath = $derived(page.url.pathname);
+  $effect(() => {
+    if (leaving) untrack(() => (arriving = false));
+  });
+  $effect(() => {
+    void placePath;
+    if (untrack(() => leaving)) arriving = true;
   });
   // The fade runs on the place's children; one ending is the arrival's end.
   function arrived(event: AnimationEvent) {
@@ -789,7 +800,7 @@
     class:org-main--studio={isStudio}
     class:org-main--front={isFront}
     class:org-main--cover={salesPage}
-    data-leaving={leaving ? '' : undefined}
+    data-leaving={leaving && !arriving ? '' : undefined}
     data-arriving={arriving ? '' : undefined}
     onanimationend={arrived}
   >
@@ -933,8 +944,8 @@
 
   /* A move between places (Codex-4mxee.10.18; prototype H, M1 section 3):
      the new place fades in once it is drawn, and the old one dims a little
-     from the press while it loads. The leaving rule comes last, so a press
-     wins over an arrival still running. What fades is the place's content,
+     from the press while it loads. The two are never set together (the
+     script decides which one wins). What fades is the place's content,
      over the place's own ground: fading the ground too would show the org's
      shader, which keeps drawing behind a plain page. The fades take the
      motion tokens, so under Reduce Motion they are over at once, as every
