@@ -227,15 +227,20 @@ const clickFirst =
       await expect(link, `a visible link (${selector})`).toBeVisible();
       return;
     }
-    await page.evaluate((href) => {
-      const a = document.createElement('a');
-      a.href = href;
-      a.textContent = href;
-      document.body.append(a);
-      a.click();
-      a.remove();
-    }, fallbackHref);
+    await clickHref(fallbackHref)(page);
   };
+
+/** A move to an address through the router, as a click on a link to it would be: a link the test adds. */
+const clickHref = (href: string) => async (page: Page) => {
+  await page.evaluate((to) => {
+    const a = document.createElement('a');
+    a.href = to;
+    a.textContent = to;
+    document.body.append(a);
+    a.click();
+    a.remove();
+  }, href);
+};
 
 /**
  * A piece and a portal's sales page (part 10.11, Codex-4mxee.10.11) keep a
@@ -378,12 +383,13 @@ test.describe('Moves between local-first places', () => {
         await clickFirst(`a[href^="/topics/"]:not([href="${here}"])`)(p);
       })
     );
-    // A piece of the topic's (part 10.11): its own data, which re-runs no layout.
-    const pieceData = watchOwnData(page, /^\/content\//);
-    results.push(
-      await press(page, '-> a piece', clickFirst('a[href^="/content/"]'))
-    );
-    const piece = await pieceData();
+    // A piece of the topic's, pressed last (part 10.11, below): leaving a
+    // piece saves where you were, which a move after it would count.
+    const pieceHref = await page
+      .locator('a[href^="/content/"]')
+      .filter({ visible: true })
+      .first()
+      .getAttribute('href');
     results.push(
       await press(page, '-> New since', clickFirst('a[href="/new"]', '/new'))
     );
@@ -394,29 +400,41 @@ test.describe('Moves between local-first places', () => {
     results.push(
       await press(page, '-> Portals', clickFirst('a[href="/portals"]'))
     );
-    // A portal's sales page (part 10.11): one the viewer is not in and that
-    // no plan of theirs includes, so its card names a price (a card never
-    // prices what is yours), and the page is drawn, not handed on to its
-    // inside. Its own data, which re-runs no layout.
-    const salesData = watchOwnData(page, /^\/journeys\//);
-    results.push(
-      await press(page, "-> a portal's sales page", async (p) => {
-        const priced = p
-          .locator('li')
-          .filter({ hasText: /£\d/ })
-          .locator('a[href^="/journeys/"]:not([href$="/dashboard"])')
-          .filter({ visible: true })
-          .first();
-        await expect(priced, 'a portal to buy, on Portals').toBeVisible();
-        await priced.evaluate((el: HTMLElement) => el.click());
-      })
-    );
-    const sales = await salesData();
+    // A portal's sales page, pressed last too (part 10.11, below): one the
+    // viewer is not in and that no plan of theirs includes, so its card names
+    // a price (a card never prices what is yours), and the page is drawn, not
+    // handed on to its inside.
+    const priced = page
+      .locator('li')
+      .filter({ hasText: /£\d/ })
+      .locator('a[href^="/journeys/"]:not([href$="/dashboard"])')
+      .filter({ visible: true })
+      .first();
+    await expect(priced, 'a portal to buy, on Portals').toBeVisible();
+    const salesHref = await priced.getAttribute('href');
     results.push(
       await press(page, 'the back button', (p) =>
         p.goBack({ waitUntil: 'commit' }).then(() => undefined)
       )
     );
+    // A piece and a portal's sales page (part 10.11), last: they keep a server
+    // load, so each asks its own data, which must re-run no layout. Reached
+    // through the router as a click on their links would be (`clickHref`),
+    // from wherever the moves above ended.
+    expect(pieceHref, 'a piece, on a topic').toBeTruthy();
+    expect(salesHref, 'a portal to buy, on Portals').toBeTruthy();
+    const salesData = watchOwnData(page, /^\/journeys\//);
+    results.push(
+      await press(
+        page,
+        "-> a portal's sales page",
+        clickHref(salesHref ?? '/portals')
+      )
+    );
+    const sales = await salesData();
+    const pieceData = watchOwnData(page, /^\/content\//);
+    results.push(await press(page, '-> a piece', clickHref(pieceHref ?? '/')));
+    const piece = await pieceData();
 
     for (const r of results) {
       const moved = MOVED.has(placeOf(r.landedOn));
