@@ -38,7 +38,9 @@
   import { barTools } from '$lib/components/layout/ActionBar/bar-tools.svelte';
   import { MobileBottomNav, MobileBottomSheet } from '$lib/components/layout/MobileNav';
   import { FrameTopBar } from '$lib/components/layout/FrameTopBar';
+  import PieceHoldHost from '$lib/components/piece/PieceHoldHost.svelte';
   import PiecePeekHost from '$lib/components/piece/PiecePeekHost.svelte';
+  import { pieceHold } from '$lib/piece/piece-hold.svelte';
   import type { PageData as PiecePageData } from './(space)/content/[contentSlug]/$types';
   import CommandPaletteSearch from '$lib/components/search/CommandPaletteSearch.svelte';
   import SearchScreen from '$lib/components/search/SearchScreen.svelte';
@@ -122,11 +124,15 @@
   // load); H has no leaving fade, so it is gone when the new one is drawn,
   // and the new one fades in. Every move dims first, so each arrival starts
   // its fade afresh; its end clears it, so a press that goes nowhere never
-  // replays it.
-  const leaving = $derived(isPlaceMove(navigating.from, navigating.to));
+  // replays it. A card held open into its page (PieceHoldHost) does
+  // neither: the old place stays round the page growing out of the card,
+  // and that page is the new one's first frame.
+  const leaving = $derived(
+    isPlaceMove(navigating.from, navigating.to) && !pieceHold.current
+  );
   let arriving = $state(false);
   afterNavigate((navigation) => {
-    if (isPlaceMove(navigation.from, navigation.to)) arriving = true;
+    if (isPlaceMove(navigation.from, navigation.to) && !pieceHold.current) arriving = true;
   });
   // The fade runs on the place's children; one ending is the arrival's end.
   function arrived(event: AnimationEvent) {
@@ -858,6 +864,10 @@
          as you move about. Inside the brand scope, so it wears the brand. -->
     <GlobalPlayer {inside} {covered} />
     <!-- On a phone a card opens its page as a peek (Codex-4mxee.9.1). -->
+    <!-- On a desktop a card opens into its page (Codex-4mxee.10.18). -->
+    {#if inside}
+      <PieceHoldHost />
+    {/if}
     <PiecePeekHost loadPage={readPiecePage}>
       {#snippet piece(PiecePage, pieceData)}
         <PiecePage data={pieceData as PiecePageData} form={null} />
