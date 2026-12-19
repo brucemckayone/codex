@@ -8,7 +8,8 @@
  * - step 2, a desktop card opens into its page: the page grows out of the
  *   card with the card's picture and title in it;
  * - step 3, a portal's inside: its frame is there at the press, on its own
- *   ground, with the portal's name and how far you are.
+ *   ground, with the portal's name and how far you are; a portal's sales
+ *   page: its dark ground and Back.
  *
  * A hold is taken at the press (the link's own click, before the router's)
  * and let go once the page is drawn under it, or the move goes elsewhere.
@@ -56,7 +57,15 @@ export interface InsideHeld {
   at: number;
 }
 
-export type Held = PieceHeld | InsideHeld;
+/** A portal's sales page: its dark ground and Back there at the press (step 3), its words when read. */
+export interface SalesHeld {
+  page: 'sales';
+  /** The sales page's path and query, where the press goes. */
+  href: string;
+  at: number;
+}
+
+export type Held = PieceHeld | InsideHeld | SalesHeld;
 
 /** Whether a move's destination is the held page. */
 export function isHeldMove(

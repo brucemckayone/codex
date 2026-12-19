@@ -9,7 +9,8 @@
   press goes elsewhere.
   - a desktop's film or article card grows into its page (step 2); a phone's
     press is the peek's (`PiecePeekHost`);
-  - a link into one of your portals' insides draws its frame (step 3).
+  - a link into one of your portals' insides draws its frame, and one to a
+    portal's sales page its dark ground and Back (step 3).
   A new tab, a recording and anything else are left alone.
 
   A quick read never cuts a card's grow short: the page waits for the rest
@@ -35,8 +36,8 @@
   const wide = new MediaQuery('(min-width: 64rem)');
   const reduced = new MediaQuery('(prefers-reduced-motion: reduce)');
 
-  // A link a press could hold: a card's, or one into a portal's inside.
-  const NEAR = 'a.sc__link, a[href*="/dashboard"]';
+  // A link a press could hold: a card's, or one to a portal's inside or sales page.
+  const NEAR = 'a.sc__link, a[href*="/journeys/"]';
 
   // Whether the router has begun the held move (`navigating` names it).
   let begun = false;

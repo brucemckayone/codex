@@ -6,7 +6,7 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import type { SidebarPortal } from '$lib/components/layout/SidebarRail/sidebar-lists';
-import { holdOf, insideHoldOf, pieceHoldOf } from './hold-of';
+import { holdOf, insideHoldOf, pieceHoldOf, salesHoldOf } from './hold-of';
 import { backWord } from './piece-page';
 
 const ORIGIN = 'http://of-blood-and-bones.lvh.me';
@@ -221,7 +221,66 @@ describe('insideHoldOf', () => {
   });
 });
 
+describe('salesHoldOf', () => {
+  it('holds a plain press to a portal’s sales page: nothing about the portal, only where it goes', () => {
+    expect(
+      salesHoldOf(row('/journeys/tending-the-grief'), HERE, PLAIN, 9)
+    ).toEqual({
+      page: 'sales',
+      href: '/journeys/tending-the-grief',
+      at: 9,
+    });
+  });
+
+  it('holds nothing for its inside, its checkout, a new tab, another site or the sales page you are on', () => {
+    expect(
+      salesHoldOf(row('/journeys/tending-the-grief/dashboard'), HERE, PLAIN, 0)
+    ).toBeNull();
+    expect(
+      salesHoldOf(row('/journeys/tending-the-grief/checkout'), HERE, PLAIN, 0)
+    ).toBeNull();
+    expect(
+      salesHoldOf(
+        row('/journeys/tending-the-grief'),
+        HERE,
+        { ...PLAIN, shiftKey: true },
+        0
+      )
+    ).toBeNull();
+    expect(
+      salesHoldOf(
+        row('http://elsewhere.lvh.me/journeys/tending-the-grief'),
+        HERE,
+        PLAIN,
+        0
+      )
+    ).toBeNull();
+    const there = new URL(`${ORIGIN}/journeys/tending-the-grief`);
+    expect(
+      salesHoldOf(row('/journeys/tending-the-grief'), there, PLAIN, 0)
+    ).toBeNull();
+  });
+});
+
 describe('holdOf', () => {
+  it('holds a sales page at every width, and your own inside as its inside', () => {
+    const on = (wide: boolean) => ({
+      place: main(),
+      wide,
+      portals: [portal()],
+      now: 0,
+    });
+    expect(
+      holdOf(row('/journeys/tending-the-grief'), HERE, PLAIN, on(false))?.page
+    ).toBe('sales');
+    expect(
+      holdOf(row('/journeys/bone-deep'), HERE, PLAIN, on(true))?.page
+    ).toBe('sales');
+    expect(
+      holdOf(row('/journeys/bone-deep/dashboard'), HERE, PLAIN, on(true))?.page
+    ).toBe('inside');
+  });
+
   it('holds a card only on a desktop, an inside at every width', () => {
     const on = (wide: boolean) => ({
       place: main(),

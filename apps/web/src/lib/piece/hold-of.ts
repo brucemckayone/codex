@@ -15,6 +15,7 @@ import type {
   HeldKind,
   InsideHeld,
   PieceHeld,
+  SalesHeld,
 } from './piece-hold.svelte';
 import { backWord } from './piece-page';
 
@@ -107,6 +108,28 @@ export function insideHoldOf(
   };
 }
 
+/** A portal's sales page: `/journeys/<portal>`. */
+const SALES_PATH = /^\/journeys\/([^/]+)\/?$/;
+
+/**
+ * A plain press on a link to a portal's sales page, from anywhere but that
+ * page: only its ground and Back are held (`SalesHeld`), so nothing about
+ * the portal is needed, and nothing drawn can be wrong.
+ */
+export function salesHoldOf(
+  link: Element,
+  here: URL,
+  press: Press,
+  now: number
+): SalesHeld | null {
+  if (!(link instanceof HTMLAnchorElement) || !plain(press)) return null;
+  const to = new URL(link.href, here);
+  const slug =
+    to.origin === here.origin ? SALES_PATH.exec(to.pathname)?.[1] : undefined;
+  if (!slug || SALES_PATH.exec(here.pathname)?.[1] === slug) return null;
+  return { page: 'sales', href: `${to.pathname}${to.search}`, at: now };
+}
+
 /** What a press on this link holds, or null: a plain move. */
 export function holdOf(
   link: Element,
@@ -122,6 +145,7 @@ export function holdOf(
 ): Held | null {
   return (
     (on.wide ? pieceHoldOf(link, here, press, on.place, on.now) : null) ??
-    insideHoldOf(link, here, press, on.portals, on.now)
+    insideHoldOf(link, here, press, on.portals, on.now) ??
+    salesHoldOf(link, here, press, on.now)
   );
 }
