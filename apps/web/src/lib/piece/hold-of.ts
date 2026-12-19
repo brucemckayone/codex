@@ -28,9 +28,10 @@ import { backWord } from './piece-page';
 const KIND_OF: Record<string, HeldKind> = {
   video: 'video',
   article: 'written',
+  audio: 'audio',
 };
 
-/** A plain press on a desktop's film or article card: its title, picture and boxes, or null. */
+/** A plain press on a desktop's film, article or recording card: its title, picture and boxes, or null. */
 export function pieceHoldOf(
   link: Element,
   here: URL,

@@ -23,6 +23,7 @@
   import PayLine from '$lib/components/membership/PayLine.svelte';
   import { player } from '$lib/components/player/global-player.svelte';
   import UpNextList from '$lib/components/player/UpNextList.svelte';
+  import Skeleton from '$lib/components/ui/Skeleton/Skeleton.svelte';
   import { pieceOf } from '$lib/kinds/filters';
   import {
     backWord,
@@ -118,6 +119,19 @@
       subscription.subCtx.subscriptionCoversContent
   );
 
+  // Shapes become what lands on them (Codex-4mxee.10.18 step 3b,
+  // `arrive.ts`): read after the page, so its first visit carries none of it.
+  // A held card has read it already; a part landing before it is in shows.
+  // Plain, not state: it is only read as a part lands, never by the markup.
+  let becoming: typeof import('$lib/components/ui/Skeleton/arrive') | undefined;
+  $effect(() => {
+    void import('$lib/components/ui/Skeleton/arrive').then((helper) => (becoming = helper));
+  });
+
+  /** A streamed part is in: written, and it becomes itself where its shapes (`data-wait={which}`) stood. */
+  const landing = (which: string, write: () => void) =>
+    becoming ? becoming.landing(which, write) : write();
+
   // Track which promise we've already resolved to prevent re-triggering
   let resolvedPromise: Promise<unknown> | null = null;
 
@@ -129,7 +143,7 @@
         accessState.loading = true;
         resolvedPromise = promise;
         promise.then((result) => {
-          if (resolvedPromise === promise) {
+          if (resolvedPromise === promise) landing('access', () => {
             accessState.hasAccess = result.hasAccess;
             accessState.streamingUrl = result.streamingUrl;
             accessState.waveformUrl = result.waveformUrl ?? null;
@@ -141,7 +155,7 @@
             accessState.accessCheckFailed = result.accessCheckFailed;
             accessState.progress = result.progress;
             accessState.loading = false;
-          }
+          });
         });
       } else if (!promise) {
         // No streaming promise (unauthenticated visitor). Body access still
@@ -185,10 +199,12 @@
         promise.then((links) => {
           if (resolvedParentCourses !== promise) return;
           const course = links?.courses?.[0] ?? null;
-          parentCourse = course
-            ? { title: course.title, salesHref: buildJourneyUrl(page.url, course) }
-            : null;
-          parentCoursePending = false;
+          landing('course', () => {
+            parentCourse = course
+              ? { title: course.title, salesHref: buildJourneyUrl(page.url, course) }
+              : null;
+            parentCoursePending = false;
+          });
         });
       } else if (!promise) {
         parentCourse = null;
@@ -233,6 +249,17 @@
         return portalRows(links.courses, yours, theirs);
       })
       .catch(() => null)
+  );
+  // More from who made it, streamed: its shapes stand until it is read. They
+  // are stopped as the read lands, before the `{#await}` sees it, so they are
+  // still drawn (Codex-4mxee.10.18 step 3b).
+  let moreShapes = $state<HTMLElement>();
+  const moreRead = $derived(
+    Promise.all([data.relatedContent, data.cardAccess]).then(([items, access]) => ({
+      items,
+      access,
+      become: becoming?.becomes(moreShapes),
+    }))
   );
   // Free, or free for followers: the block upsells its portal (H).
   const freePiece = $derived(!content.priceCents && !content.isTierGated && !content.isTeamOnly);
@@ -370,17 +397,27 @@
     {#if upNextHere}
       <UpNextList headingId="piece-up-next" />
     {/if}
-    {#await Promise.all([data.relatedContent, data.cardAccess]) then [items, access]}
-      {@const more = moreFromMaker(items.map(pieceOf), { id: content.id, creatorId: content.creator?.id })}
+    {#await moreRead}
+      <!-- The shelf as it will stand: its heading, and a row of card frames. -->
+      <section class="piece-more" aria-hidden="true" bind:this={moreShapes}>
+        <h2><Skeleton words={24} /></h2>
+        <ul class="piece-more__row">
+          {#each [1, 2, 3, 4] as order}
+            <li><Skeleton class="piece-more__card" height="auto" {order} /></li>
+          {/each}
+        </ul>
+      </section>
+    {:then shelf}
+      {@const more = moreFromMaker(shelf.items.map(pieceOf), { id: content.id, creatorId: content.creator?.id })}
       {#if more.length > 0}
-        <section class="piece-more" aria-labelledby="piece-more-h">
+        <section class="piece-more" aria-labelledby="piece-more-h" {@attach shelf.become}>
           <h2 id="piece-more-h">{m.piece_more_from({ name: creatorName })}</h2>
           <ul class="piece-more__row" data-queue>
             {#each more as piece (piece.id)}
               <li>
                 <PieceCard
                   {piece}
-                  {access}
+                  access={shelf.access}
                   orgSlug={data.org?.slug ?? ''}
                   sizes={cappedSizes(50, '11rem')}
                   shape="1:1"
@@ -390,13 +427,15 @@
           </ul>
         </section>
       {/if}
+    {:catch}
+      <!-- Never rejects (+page.server.ts); were it to, its shapes go. -->
     {/await}
   {/snippet}
   {#snippet purchaseForm()}
     {#if accessState.loading}
       <div class="access-skeleton">
-        <div class="skeleton skeleton--wide"></div>
-        <div class="skeleton skeleton--button"></div>
+        <Skeleton height="var(--space-6)" data-wait="access" />
+        <Skeleton class="access-skeleton__button" height="var(--space-12)" order={1} data-wait="access" />
       </div>
     {:else}
       <form method="POST" action="?/purchase" use:enhance={handlePurchase}>
@@ -420,29 +459,10 @@
 {/key}
 
 <style>
-  /* ── Skeleton Loading States ── */
-  .skeleton {
-    background: linear-gradient(
-      90deg,
-      var(--color-surface-secondary) 25%,
-      var(--color-surface-tertiary) 50%,
-      var(--color-surface-secondary) 75%
-    );
-    background-size: 200% 100%;
-    animation: shimmer 1.5s infinite;
-    border-radius: var(--radius-md);
-  }
-
-  .skeleton--wide {
-    width: 100%;
-    height: var(--space-6);
-  }
-
-  .skeleton--button {
-    width: 100%;
-    height: var(--space-12);
-    border-radius: var(--radius-md);
+  /* ── While access is read: the buy box's line and its button ── */
+  .access-skeleton :global(.access-skeleton__button) {
     margin-top: var(--space-3);
+    border-radius: var(--radius-md);
   }
 
   .access-skeleton {
@@ -469,15 +489,9 @@
     list-style: none;
   }
 
-
-  @keyframes shimmer {
-    0% { background-position: 200% 0; }
-    100% { background-position: -200% 0; }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .skeleton {
-      animation: none;
-    }
+  /* While it is read: each card at the shelf's shape (its 1:1 picture and the words under it). */
+  .piece-more__row :global(.piece-more__card) {
+    aspect-ratio: 2 / 3;
+    border-radius: min(var(--radius-md), var(--space-4));
   }
 </style>

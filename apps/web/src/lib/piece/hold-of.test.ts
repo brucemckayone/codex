@@ -92,7 +92,7 @@ afterEach(() => {
 });
 
 describe('pieceHoldOf', () => {
-  it('holds a plain press on a film’s or an article’s card: its title, picture and boxes', () => {
+  it('holds a plain press on a film’s, an article’s or a recording’s card: its title, picture and boxes', () => {
     const held = pieceHoldOf(card('video'), HERE, PLAIN, main(), 100);
     expect(held).toMatchObject({
       page: 'piece',
@@ -107,10 +107,13 @@ describe('pieceHoldOf', () => {
     expect(pieceHoldOf(card('article'), HERE, PLAIN, main(), 0)?.kind).toBe(
       'written'
     );
+    // A recording is held on its player's skeleton (step 3b).
+    expect(pieceHoldOf(card('audio'), HERE, PLAIN, main(), 0)?.kind).toBe(
+      'audio'
+    );
   });
 
-  it('holds nothing for a recording, a portal, a new tab, another link on the card or a link elsewhere', () => {
-    expect(pieceHoldOf(card('audio'), HERE, PLAIN, main(), 0)).toBeNull();
+  it('holds nothing for a portal, a new tab, another link on the card or a link elsewhere', () => {
     expect(
       pieceHoldOf(card('portal', '/journeys/bone-deep'), HERE, PLAIN, main(), 0)
     ).toBeNull();

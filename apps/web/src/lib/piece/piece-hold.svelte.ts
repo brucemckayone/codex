@@ -23,8 +23,8 @@
 import type { ForYouPage } from '$lib/for-you/for-you-of';
 import { SPRINGS } from '$lib/motion/springs';
 
-/** The card kinds whose page's top the held page draws: a film's or an article's picture. */
-export type HeldKind = 'video' | 'written';
+/** The card kinds whose page's top the held page draws: a film's or an article's picture, or a recording's player (as its skeleton). */
+export type HeldKind = 'video' | 'written' | 'audio';
 
 /** A desktop card's piece page, growing out of the card (step 2). */
 export interface PieceHeld {

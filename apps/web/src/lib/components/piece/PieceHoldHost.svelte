@@ -7,12 +7,13 @@
   from what the press holds (`HeldPage`) while the router reads the page as
   before. The hold is let go once the page is drawn under it, or when the
   press goes elsewhere.
-  - a desktop's film or article card grows into its page (step 2); a phone's
-    press is the peek's (`PiecePeekHost`);
+  - a desktop's film or article card grows into its page (step 2), and a
+    recording's on its player's skeleton (step 3b); a phone's press is the
+    peek's (`PiecePeekHost`);
   - a link into one of your portals' insides draws its frame, and one to a
     portal's sales page its dark ground and Back (step 3);
   - a link to For you draws For you, from the org's sets (step 4).
-  A new tab, a recording and anything else are left alone.
+  A new tab and anything else are left alone.
 
   A quick read never cuts a card's grow short: the page waits for the rest
   of the travel spring before it is drawn (`growLeft`), none under Reduce

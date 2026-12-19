@@ -53,6 +53,11 @@
   --ease-settle: linear(0, 0.018, 0.064, 0.129, 0.204, 0.284, 0.365, 0.445, 0.519, 0.589, 0.652, 0.708, 0.758, 0.802, 0.839, 0.871, 0.898, 0.921, 0.94, 0.955, 0.967, 0.977, 0.985, 0.991, 0.995, 0.999, 1.001, 1.003, 1.004, 1.005, 1.005, 1.005, 1.005, 1.005, 1.004, 1.004, 1.003, 1.003, 1.003, 1.002, 1);
   --ease-travel: linear(0, 0.019, 0.068, 0.134, 0.208, 0.286, 0.363, 0.436, 0.505, 0.568, 0.625, 0.676, 0.721, 0.761, 0.795, 0.826, 0.852, 0.874, 0.894, 0.91, 0.924, 0.936, 0.946, 0.955, 0.962, 0.968, 0.974, 0.978, 0.982, 0.985, 0.987, 0.989, 0.991, 0.993, 0.994, 0.995, 0.996, 0.996, 0.997, 0.998, 1);
   --ease-fade: var(--ease-out);
+
+  /* A wait shows only once it outlasts this (Codex-4mxee.10.18): the
+     loading line (FADE_MS in script) and the skeleton shapes. Not motion,
+     so Reduce Motion keeps it: a fast load never flashes the shapes. */
+  --delay-wait: 160ms;
 }
 
 /* A browser without linear() (before Safari 17.2 / Chrome 113) gets the
