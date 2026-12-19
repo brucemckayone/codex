@@ -1,24 +1,34 @@
 /**
- * A desktop card opens into its page (Codex-4mxee.10.18 step 2; prototype H,
- * round M1 section 2): the page grows out of the card, and while the piece's
- * page is read from the server its first frame is drawn from what the card
- * already holds, its picture and its title (`PieceHeld.svelte`). The route
- * is the router's, as before: nothing here asks the server anything, and
- * nothing changes where the press goes.
+ * A press held open into the page it opens (Codex-4mxee.10.18; prototype H,
+ * round M1 section 2): while the router reads the page from the server, its
+ * first frame is drawn from what the press already holds (`HeldPage.svelte`).
+ * The route is the router's, as before: nothing here asks the server
+ * anything, and nothing changes where the press goes.
  *
- * A hold is taken at the press (the card's own click, before the router's)
- * and let go once the piece's page is drawn under it, or the move goes
- * elsewhere. The org layout reads it too: a held move neither dims the old
- * place nor fades the new one in, as the held page is its first frame.
+ * - step 2, a desktop card opens into its page: the page grows out of the
+ *   card with the card's picture and title in it;
+ * - step 3, a portal's inside: its frame is there at the press, on its own
+ *   ground, with the portal's name and how far you are; a portal's sales
+ *   page: its dark ground and Back;
+ * - step 4, For you: itself, drawn from the org's sets as the page draws it.
+ *
+ * A hold is taken at the press (the link's own click, before the router's)
+ * and let go once the page is drawn under it, or the move goes elsewhere.
+ * The org layout reads it too: a held move neither dims the old place nor
+ * fades the new one in, as the held page is its first frame.
+ *
+ * What a press holds is read in `hold-of.ts`, which only the held page's
+ * own (later) read carries.
  */
+import type { ForYouPage } from '$lib/for-you/for-you-of';
 import { SPRINGS } from '$lib/motion/springs';
-import { type Press, peekHref } from './peek';
-import { backWord } from './piece-page';
 
 /** The card kinds whose page's top the held page draws: a film's or an article's picture, or a recording's player (as its skeleton). */
 export type HeldKind = 'video' | 'written' | 'audio';
 
+/** A desktop card's piece page, growing out of the card (step 2). */
 export interface PieceHeld {
+  page: 'piece';
   /** The piece's path and query, where the press goes. */
   href: string;
   kind: HeldKind;
@@ -35,71 +45,68 @@ export interface PieceHeld {
   at: number;
 }
 
-const KIND_OF: Record<string, HeldKind> = {
-  video: 'video',
-  article: 'written',
-  audio: 'audio',
-};
-
-/** What a card press holds, or null: not a plain press on a piece card's link, or a kind not drawn. */
-export function holdOf(
-  link: Element,
-  here: URL,
-  press: Press,
-  place: Element | null,
-  now: number
-): PieceHeld | null {
-  if (!(link instanceof HTMLAnchorElement) || !place) return null;
-  const href = peekHref(link.href, here, press);
-  const card = link.closest('article');
-  const kind =
-    card instanceof HTMLElement ? KIND_OF[card.dataset.kind ?? ''] : undefined;
-  if (!href || !card || !kind) return null;
-  const box = card.getBoundingClientRect();
-  const column = place.getBoundingClientRect();
-  const picture = card.querySelector('img.sc__img');
-  return {
-    href,
-    kind,
-    image:
-      picture instanceof HTMLImageElement ? picture.currentSrc || null : null,
-    title: link.textContent?.trim() ?? '',
-    back: backWord(here.pathname),
-    from: {
-      top: box.top,
-      left: box.left,
-      width: box.width,
-      height: box.height,
-    },
-    place: { left: column.left, width: column.width },
-    at: now,
-  };
+/** A portal's inside, its frame there at the press (step 3). */
+export interface InsideHeld {
+  page: 'inside';
+  /** The inside's path and query, where the press goes. */
+  href: string;
+  title: string;
+  /** Practices done, of its total, as the browser's copy of your portals has them. */
+  done: number;
+  total: number;
+  /** Whether it surely opens at its home (finished, or `at=home`): only then is the home's head drawn. */
+  home: boolean;
+  at: number;
 }
 
-/** Whether a move's destination is the held piece's page. */
+/** A portal's sales page: its dark ground and Back there at the press (step 3), its words when read. */
+export interface SalesHeld {
+  page: 'sales';
+  /** The sales page's path and query, where the press goes. */
+  href: string;
+  at: number;
+}
+
+/**
+ * For you, drawn at the press (step 4) from the org's sets, as the page
+ * draws it, while the router reads the page (it reads only the org).
+ */
+export interface ForYouHeld {
+  page: 'for-you';
+  /** The org's address, where the press goes. */
+  href: string;
+  /** For you, as the page will draw it from the same copy (`forYouOf`). */
+  view: ForYouPage;
+  org: { id: string; slug: string; name: string };
+  user: { name: string | null } | null;
+  /** The place's box with the page at its top: where For you is drawn. */
+  box: { top: number; left: number; width: number };
+  at: number;
+}
+
+export type Held = PieceHeld | InsideHeld | SalesHeld | ForYouHeld;
+
+/** Whether a move's destination is the held page. */
 export function isHeldMove(
-  held: PieceHeld | null,
+  held: Held | null,
   to: URL | null | undefined
 ): boolean {
   return !!held && !!to && `${to.pathname}${to.search}` === held.href;
 }
 
 /**
- * How long the page waits for the grow to end before it is drawn: the rest
- * of the travel spring from the press, none under Reduce Motion. So the page
- * always grows out of the card, and a quick read does not cut it short.
+ * How long the page waits before it is drawn: for a card growing into its
+ * page, the rest of the travel spring from the press, none under Reduce
+ * Motion, so a quick read does not cut the grow short. Nothing else grows.
  */
-export function growLeft(
-  held: PieceHeld,
-  now: number,
-  reduced: boolean
-): number {
-  return reduced ? 0 : Math.max(0, SPRINGS.travel.duration - (now - held.at));
+export function growLeft(held: Held, now: number, reduced: boolean): number {
+  if (held.page !== 'piece' || reduced) return 0;
+  return Math.max(0, SPRINGS.travel.duration - (now - held.at));
 }
 
-/** The one hold: a page has one place, and one press opens one piece. */
+/** The one hold: a page has one place, and one press opens one page. */
 class PieceHold {
-  current = $state.raw<PieceHeld | null>(null);
+  current = $state.raw<Held | null>(null);
 }
 
 export const pieceHold = new PieceHold();

@@ -18,14 +18,13 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { browser } from '$app/environment';
-  import { followingStore } from '$lib/client/following.svelte';
   import ForYou from '$lib/components/for-you/ForYou.svelte';
   import Front from '$lib/components/front/Front.svelte';
+  import { forYouOf as forYouFrom } from '$lib/for-you/for-you-of';
   import { picksCookie } from '$lib/for-you/picks';
   import { frontPageOf } from '$lib/front/front-page';
   import { orgCopy } from '$lib/org-copy/org-copy.svelte';
   import { placeSets } from '$lib/org-copy/place-sets';
-  import { forYouPageOf } from '$lib/org-copy/views/for-you';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
@@ -43,17 +42,13 @@
     if (browser && sets) untrack(() => orgCopy.take(sets));
   });
 
-  /** For you from the sets, for this data; null until the catalogue is held. */
+  /**
+   * For you from the sets, for this data; null until the catalogue is held.
+   * A press held open into it draws it with the same function (`forYouOf`).
+   */
   function forYouOf(shown: PageData) {
     if (shown.view !== 'for-you') return null;
-    return forYouPageOf(placeSets(shown.org, shown), {
-      now: shown.now,
-      picksMemory: shown.picksMemory,
-      following:
-        browser && followingStore.has(shown.org.id)
-          ? followingStore.get(shown.org.id)
-          : undefined,
-    });
+    return forYouFrom(shown.org, shown, { now: shown.now, picksMemory: shown.picksMemory });
   }
 
   const forYou = $derived(forYouOf(data));

@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import type { KitSection } from '$lib/page-builder/kit';
 import { COPY } from '$lib/page-builder/kit/model/copy';
 import {
+  arcAt,
   cutText,
   factsOf,
   leadOf,
@@ -528,5 +529,22 @@ describe('the words', () => {
       ['1 h', 'in all'],
       ['2', 'stages'],
     ]);
+  });
+});
+
+// Codex-4mxee.10.18 step 3: a press to a sales page holds its ground at the
+// first chapter's glow (`SalesHeld`, `arcAt([], 0)`) before the page is read,
+// so the first chapter must always be the film, at the film's arc.
+describe('the first chapter, as a held page draws it', () => {
+  it('is always the film, at the arc a held page draws (arcAt([], 0))', () => {
+    for (const sections of [
+      [],
+      [section('hero')],
+      [section('video'), section('hero'), section('pricing')],
+    ]) {
+      const { chapters } = salesPageOf(input(sections));
+      expect(chapters[0]?.kind).toBe('film');
+      expect(arcAt(chapters, 0)).toEqual(arcAt([], 0));
+    }
   });
 });

@@ -17,6 +17,7 @@
   server refuses).
 -->
 <script lang="ts">
+  import { untrack } from 'svelte';
   import {
     type PlaybackProgress,
     progressCollection,
@@ -61,9 +62,15 @@
     data: ForYouData;
     org: { id: string; slug: string; name: string };
     user: { name: string | null } | null;
+    /**
+     * Drawn at a press while the router reads the page (Codex-4mxee.10.18
+     * step 4, `HeldPage`): it takes no part in the frame, so the bar, the
+     * window's title and the half you are in stay the page's own.
+     */
+    held?: boolean;
   }
 
-  const { data, org, user }: Props = $props();
+  const { data, org, user, held = false }: Props = $props();
 
   /** The welcome says a first name, as a person says it. */
   const firstName = $derived(user?.name?.trim().split(/\s+/)[0] ?? '');
@@ -159,7 +166,8 @@
   });
 
   let half = $state<string>(yoursId);
-  claimBarTools(() => ({
+  // A held page stays held: the page's own For you is another instance.
+  if (!untrack(() => held)) claimBarTools(() => ({
     label: m.for_you_jumps_label(),
     jumps: [
       { target: yoursId, label: m.for_you_half_yours() },
@@ -176,6 +184,7 @@
   // The half you are in: the org's once its top has come up past a quarter
   // of the window. One rectangle, on scroll.
   $effect(() => {
+    if (held) return;
     let frame = 0;
     const spy = () => {
       frame = 0;
@@ -222,7 +231,7 @@
 {/snippet}
 
 <svelte:head>
-  <title>{m.for_you_page_title({ org: org.name })}</title>
+  {#if !held}<title>{m.for_you_page_title({ org: org.name })}</title>{/if}
 </svelte:head>
 
 <div class="for-you">

@@ -129,10 +129,9 @@
   // then blanked and faded in (a blink). A press clears an arrival still
   // running, so the dim wins; at the commit the arrival wins, as the new
   // place is drawn while the move is still `navigating`. Its end clears
-  // it, so a press that goes nowhere never replays it. A card held open
-  // into its page (PieceHoldHost) does neither: the old place stays round
-  // the page growing out of the card, and that page is the new one's
-  // first frame.
+  // it, so a press that goes nowhere never replays it. A held press
+  // (PieceHoldHost: a card growing into its page, a portal's inside or sales
+  // page, For you) does neither: its held page is the new one's first frame.
   const leaving = $derived(
     isPlaceMove(navigating.from, navigating.to) && !pieceHold.current
   );
@@ -875,9 +874,10 @@
          as you move about. Inside the brand scope, so it wears the brand. -->
     <GlobalPlayer {inside} {covered} />
     <!-- On a phone a card opens its page as a peek (Codex-4mxee.9.1). -->
-    <!-- On a desktop a card opens into its page (Codex-4mxee.10.18). -->
+    <!-- On a desktop a card opens into its page, and a portal's inside is
+         there at the press (Codex-4mxee.10.18). -->
     {#if inside}
-      <PieceHoldHost />
+      <PieceHoldHost frame={data} />
     {/if}
     <PiecePeekHost loadPage={readPiecePage}>
       {#snippet piece(PiecePage, pieceData)}
