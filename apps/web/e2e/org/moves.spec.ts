@@ -29,6 +29,13 @@
  * modules one by one, but modules are scripts, which this never counts.
  *
  * At ONE width, 1440: the moves are the same at every width.
+ *
+ * And a card opens its piece at the top, at once, with nothing above the
+ * fold moving as it fills in (part 10.18 step 6; owner 2026-12-19: "the page
+ * does like a scroll up to the top ... we should just start at the top if
+ * its a new page", "there should be essentially zero layout shift above the
+ * fold"). BLOCKS when the scroll moves anywhere but one jump to the top, or
+ * any layout shift (`hadRecentInput` false) has a source above the fold.
  */
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -60,6 +67,37 @@ const PROBE = `(() => {
   document.addEventListener('click', () => P.clicks.push(performance.now()), true);
   window.addEventListener('popstate', () => P.pops.push(performance.now()), true);
 })();`;
+
+/**
+ * Every frame's scroll and every layout shift, from the press (`__still`,
+ * emptied just before it). A shift is above the fold when a source's box,
+ * before or after, starts above the screen's foot.
+ */
+const STILL = `(() => {
+  const S = (window.__still = { frames: [], shifts: [] });
+  const frame = () => {
+    S.frames.push({ t: performance.now(), y: scrollY, path: location.pathname });
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+  new PerformanceObserver((list) => {
+    for (const e of list.getEntries()) {
+      if (e.hadRecentInput) continue;
+      const sources = e.sources ?? [];
+      S.shifts.push({
+        t: e.startTime,
+        value: e.value,
+        above: sources.some((s) => Math.min(s.previousRect.top, s.currentRect.top) < innerHeight),
+        sources: sources.map((s) => (s.node && s.node.nodeName ? s.node.nodeName + '.' + String(s.node.className || '') : '?')),
+      });
+    }
+  }).observe({ type: 'layout-shift' });
+})();`;
+
+interface Still {
+  frames: { t: number; y: number; path: string }[];
+  shifts: { t: number; value: number; above: boolean; sources: string[] }[];
+}
 
 /** A request a move can wait on: page data, a remote function, a worker call. */
 function isDataRequest(req: Request): boolean {
@@ -490,5 +528,89 @@ test.describe('Moves between local-first places', () => {
         )
         .toBe(false);
     }
+  });
+
+  test('a card opens its piece at the top, at once, with nothing above the fold moving', async ({
+    page,
+  }) => {
+    await page.addInitScript(STILL);
+    await loginAsSeedViewer(page, { navigateTo: null });
+    await page.goto(orgUrl(E2E_BASE_URL, ORG, '/watch'));
+    const pieces = page
+      .locator('main a[href*="/content/"]')
+      .filter({ visible: true });
+    await expect(pieces.first()).toBeVisible();
+    await page.waitForLoadState('networkidle');
+    // The held page is read after the place: a press is held once it is in.
+    await page
+      .waitForFunction(
+        () =>
+          performance
+            .getEntriesByType('resource')
+            .some((e) => /HeldPage/.test(e.name)),
+        null,
+        { timeout: 15_000 }
+      )
+      .catch(() => undefined);
+
+    // Scrolled down, as a person browsing is, with a card in view.
+    const total = await page.evaluate(
+      () => document.documentElement.scrollHeight - innerHeight
+    );
+    await page.evaluate(
+      (y) => window.scrollTo({ top: y, behavior: 'instant' }),
+      Math.min(1200, total)
+    );
+    const from = await page.evaluate(() => scrollY);
+    expect(
+      from,
+      'Watch scrolls, so the move has a scroll to lose'
+    ).toBeGreaterThan(0);
+    let card = pieces.first();
+    for (let i = 0, n = await pieces.count(); i < n; i++) {
+      const box = await pieces.nth(i).boundingBox();
+      if (box && box.y > 80 && box.y + box.height < 860) {
+        card = pieces.nth(i);
+        break;
+      }
+    }
+    // Cold: pressed at once, so no hover reads the piece ahead.
+    await page.evaluate(() => {
+      const s = (window as unknown as { __still: Still }).__still;
+      s.frames.length = 0;
+      s.shifts.length = 0;
+    });
+    await card.click();
+    await page.waitForURL(/\/content\//);
+    await expect(page.locator('.content-detail h1').first()).toBeVisible();
+    await page.waitForLoadState('networkidle');
+    // What streams in (the shelf, the buy box) lands and arrives.
+    await page.waitForTimeout(2_000);
+
+    const still = await page.evaluate(
+      () => (window as unknown as { __still: Still }).__still
+    );
+    await test
+      .info()
+      .attach('still.json', {
+        body: JSON.stringify(still, null, 1),
+        contentType: 'application/json',
+      });
+    // The scroll on each frame, where it changed: where it was, then the top.
+    const ys = still.frames
+      .map((f) => f.y)
+      .filter((y, i, all) => i === 0 || y !== all[i - 1]);
+    console.log(
+      `card -> piece: scroll ${ys.join(' -> ')}, ${still.shifts.length} shift(s) after no input`
+    );
+    expect(
+      ys,
+      'the scroll from the press: one jump to the top, never a glide or a stop on the way'
+    ).toEqual([from, 0]);
+    const above = still.shifts.filter((s) => s.above);
+    expect(
+      above.reduce((sum, s) => sum + s.value, 0),
+      `layout shift above the fold: ${JSON.stringify(above)}`
+    ).toBe(0);
   });
 });
