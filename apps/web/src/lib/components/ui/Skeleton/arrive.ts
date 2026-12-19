@@ -38,7 +38,7 @@ const isArrival = (a: Animation) =>
 
 /** Stop the shapes in `scope` (those matching `which`) where they are, and say where each stood. */
 export function settle(
-  scope: ParentNode | null | undefined,
+  scope: Element | null | undefined,
   which = SHAPE
 ): Stood[] {
   const shapes = [...(scope?.querySelectorAll<HTMLElement>(which) ?? [])];
