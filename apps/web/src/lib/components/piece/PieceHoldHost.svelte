@@ -73,10 +73,14 @@
   // page, so a first press or tap is held too. Every place inside has a link
   // it holds (the sidebar's portals, a card, Your portal), some of them
   // streamed in after the idle, so it is read once a visit, not per link.
+  // A place that keeps the browser busy (a world drawn, parts streaming in)
+  // may never leave it idle: it is read by this long after the first place
+  // is drawn even so (a phone's For you waited over two minutes without it).
+  const READ_BY_MS = 2000;
   $effect(() => {
     if (Held) return;
     if (typeof requestIdleCallback === 'function') {
-      const idle = requestIdleCallback(readHeld);
+      const idle = requestIdleCallback(readHeld, { timeout: READ_BY_MS });
       return () => cancelIdleCallback(idle);
     }
     const later = setTimeout(readHeld, 1);
