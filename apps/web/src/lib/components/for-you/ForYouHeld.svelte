@@ -56,4 +56,14 @@
   :global(#main-content[data-held-over]) > :global(*) {
     visibility: hidden;
   }
+
+  /* Held over a page that covers the window (a portal's inside or sales
+     page, a piece: `.org-main--cover`, lifted over the frame), the place
+     is let down to its own layer again while this is drawn, so this lies
+     over it as over any place (step 5: the world closes into For you's card
+     here; before, For you held from such a page was the place's bare
+     ground until it landed). */
+  :global(#main-content[data-held-over]) {
+    z-index: 1;
+  }
 </style>
