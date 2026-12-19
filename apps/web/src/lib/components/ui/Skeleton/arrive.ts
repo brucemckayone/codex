@@ -23,6 +23,8 @@ export interface Stood {
   at: number;
   /** Its animations' time, for a shape that stays a shape. */
   time: number | null;
+  /** Words waited here (a bar); else a block (a frame, a card): its words take their colour, bare. */
+  words: boolean;
 }
 
 /** What can land on a shape, and what it becomes as: the first met, its insides with it. */
@@ -68,7 +70,12 @@ export function settle(
     const at = shape.style.opacity === '' ? 1 : Number(shape.style.opacity);
     // A shape still inside the wait's threshold was never seen: nothing becomes from it.
     if (at > 0)
-      stood.push({ box, at, time: typeof time === 'number' ? time : null });
+      stood.push({
+        box,
+        at,
+        time: typeof time === 'number' ? time : null,
+        words: shape.classList.contains('skeleton--words'),
+      });
   });
   return stood;
 }
@@ -116,7 +123,7 @@ export function arrive(
       for (const animation of shape.getAnimations())
         animation.currentTime = (was.time ?? 0) + late;
     for (const [el, was] of marks) {
-      el.dataset.arrive = AS[el.localName] ?? 'words';
+      el.dataset.arrive = AS[el.localName] ?? (was.words ? 'words' : 'ink');
       el.style.setProperty('--skeleton-at', String(was.at));
       if (late > 0) el.style.setProperty('--skeleton-late', `${-late}ms`);
     }

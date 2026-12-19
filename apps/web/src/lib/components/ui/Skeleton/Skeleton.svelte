@@ -153,6 +153,13 @@
       skeleton-ink calc(var(--duration-slow) * 2) var(--ease-out) var(--skeleton-late, 0s) both;
   }
 
+  /* Words that land in a block (a card's, over its picture) take their
+     colour, bare: the block itself becomes the picture. */
+  :global([data-arrive='ink']),
+  :global([data-arrive='ink'] *) {
+    animation: skeleton-ink calc(var(--duration-slow) * 2) var(--ease-out) var(--skeleton-late, 0s) both;
+  }
+
   /* A pill takes its own fill and its label. */
   :global([data-arrive='pill']) {
     animation: skeleton-pill calc(var(--duration-slow) * 2) var(--ease-out) var(--skeleton-late, 0s) both;
