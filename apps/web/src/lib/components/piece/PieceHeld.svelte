@@ -15,10 +15,12 @@
   takes no input: the page's own controls come with the page.
 
   What the card does not hold waits as shapes in the real blocks' places
-  (step 3b): the crumb, the kind line, who made it, the actions, About, and
-  More beside it; a recording's player is its own skeleton. They show only
-  if the read outlasts the wait's threshold, and the page's blocks become
-  them where they land (`arrive.ts`, from the piece page).
+  (step 3b): the crumb, the kind line, who made it, the actions, About, an
+  article's body, and More beside it; a recording's player waits as its
+  stage's frame (the stage a person who can play it lands on; a locked
+  recording's card is shorter). They show only if the read outlasts the
+  wait's threshold, and the page's blocks become themselves where they land
+  on them (`arrive.ts`, handed over from here).
 -->
 <script lang="ts">
   import { arrive, measure, settle } from '$lib/components/ui/Skeleton/arrive';
@@ -82,13 +84,10 @@
   <div class="piece-held__page">
     <div class="piece-held__grid" data-kind={held.kind}>
       <div class="piece-held__col">
-        {#if held.kind === 'audio'}
-          <div class="piece-held__player"><Skeleton height="var(--player-height-audio)" /></div>
-        {:else}
-          <div class="piece-held__hero">
-            {#if held.image}<img src={held.image} alt="" />{/if}
-          </div>
-        {/if}
+        <div class="piece-held__hero">
+          <!-- A recording's player is its stage, the hero's frame, waiting. -->
+          {#if held.kind === 'audio'}<Skeleton height="100%" />{:else if held.image}<img src={held.image} alt="" />{/if}
+        </div>
         <div class="piece-held__words">
           <p class="piece-held__crumb"><Skeleton words={14} /></p>
           <p class="piece-held__title">{held.title}</p>
@@ -216,12 +215,6 @@
     font-weight: var(--font-bold);
     line-height: var(--leading-tight);
     color: var(--color-heading, var(--color-text));
-  }
-
-  /* A recording's player while it is read (`.audio-player-skeleton`). */
-  .piece-held__player {
-    border-radius: var(--radius-lg);
-    overflow: hidden;
   }
 
   /* The kind line (`.pc-meta`). */

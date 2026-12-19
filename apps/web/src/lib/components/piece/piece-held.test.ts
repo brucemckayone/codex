@@ -252,9 +252,4 @@ describe('the held page’s shapes stand where the page’s blocks land', () => 
     for (const p of ['margin-top', 'padding-top', 'border-top'])
       same('.content-detail__body', '.piece-held__body', p);
   });
-
-  it('a recording’s player waits as the page’s own skeleton', () => {
-    for (const p of ['border-radius', 'overflow'])
-      same('.audio-player-skeleton', '.piece-held__player', p);
-  });
 });
