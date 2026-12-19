@@ -85,26 +85,36 @@ export function measure(scope: Element | null | undefined): void {
     measured.set(shape, shape.getBoundingClientRect());
 }
 
-/** Stop the shapes in `scope` (those matching `which`) where they are, and say where each stood. */
-export function settle(
-  scope: Element | null | undefined,
-  which = SHAPE
-): Stood[] {
-  const shapes = [...(scope?.querySelectorAll<HTMLElement>(which) ?? [])];
-  // Every shape is read before any is written: a write between two reads
-  // would have the next read style the page again.
-  const read = shapes.map((shape) => {
-    const running = shape.getAnimations();
-    const style = getComputedStyle(shape);
-    return {
-      shape,
-      running,
-      box: measured.get(shape) ?? shape.getBoundingClientRect(),
-      at: Number(style.opacity),
-      time: running[0]?.currentTime,
-      span: 2 * parseFloat(style.getPropertyValue('--duration-slow')),
-    };
-  });
+/** A shape as read, before it is stopped. */
+interface Read {
+  shape: HTMLElement;
+  running: Animation[];
+  box: DOMRect;
+  at: number;
+  time: CSSNumberish | null | undefined;
+  span: number;
+}
+
+/** Read the shapes in `scope` (those matching `which`): where each is, and how far its breath has got. */
+function readShapes(scope: Element | null | undefined, which = SHAPE): Read[] {
+  return [...(scope?.querySelectorAll<HTMLElement>(which) ?? [])].map(
+    (shape) => {
+      const running = shape.getAnimations();
+      const style = getComputedStyle(shape);
+      return {
+        shape,
+        running,
+        box: measured.get(shape) ?? shape.getBoundingClientRect(),
+        at: Number(style.opacity),
+        time: running[0]?.currentTime,
+        span: 2 * parseFloat(style.getPropertyValue('--duration-slow')),
+      };
+    }
+  );
+}
+
+/** Stop shapes as read where they are, and say where each stood. */
+function stop(read: readonly Read[]): Stood[] {
   const stood: Stood[] = [];
   for (const { shape, running, box, at, time, span } of read) {
     // Held at the opacity its breath had reached (what commitStyles() writes).
@@ -121,6 +131,34 @@ export function settle(
       });
   }
   return stood;
+}
+
+/** Stop the shapes in `scope` (those matching `which`) where they are, and say where each stood. */
+export function settle(
+  scope: Element | null | undefined,
+  which = SHAPE
+): Stood[] {
+  // Every shape is read before any is written: a write between two reads
+  // would have the next read style the page again.
+  return stop(readShapes(scope, which));
+}
+
+// One pass a frame for every arrival under way, after the frame has laid the
+// page out: a ResizeObserver reports then (a fresh observation always does),
+// before the frame is painted. Every arrival reads its boxes before any marks
+// anything, so the page is laid out once a frame, not once an arrival. It
+// watches the page's root: a part's own (`Awaits`) has no box.
+const due = new Set<() => () => void>();
+let frames: ResizeObserver | null = null;
+function pass(read: () => () => void): void {
+  due.add(read);
+  frames ??= new ResizeObserver(() => {
+    frames?.unobserve(document.documentElement);
+    const reads = [...due];
+    due.clear();
+    for (const write of reads.map((r) => r())) write();
+  });
+  frames.observe(document.documentElement);
 }
 
 /** Let what lands in `content` where a shape stood become itself, starting as that shape. */
@@ -145,12 +183,27 @@ export function arrive(
   };
 
   // One walk, each element once: a shape is not entered (it stays a shape),
-  // and a mark takes its insides with it.
-  const land = (roots: Element[]) => {
+  // and a mark takes its insides with it. It reads; what it found is written
+  // after every arrival has read.
+  const read = () => {
+    const roots = next;
+    next = [];
     const now = performance.now();
     const late = from ? now - from : 0;
     const shapes: [Element, Stood][] = [];
     const marks: [HTMLElement, Stood][] = [];
+    // What holds a shape (a walk enters it, never marks it whole), found once.
+    const holds = new Set<Element>();
+    for (const root of roots)
+      for (const shape of root.querySelectorAll(SHAPE))
+        for (
+          let el = shape.parentElement;
+          el && !holds.has(el);
+          el = el.parentElement
+        ) {
+          holds.add(el);
+          if (el === root) break;
+        }
     const visit = (el: Element) => {
       if (!(el instanceof HTMLElement) || el.dataset.arrive) return;
       if (el.classList.contains('skeleton')) {
@@ -158,7 +211,7 @@ export function arrive(
         if (was?.time != null) shapes.push([el, was]);
         return;
       }
-      if (!el.querySelector(SHAPE)) {
+      if (!holds.has(el)) {
         const at = on(el);
         if (
           at &&
@@ -181,59 +234,54 @@ export function arrive(
       )
         visit(root);
 
-    for (const [shape, was] of shapes)
-      for (const animation of shape.getAnimations())
-        animation.currentTime = (was.time ?? 0) + late;
-    for (const [el, was] of marks) {
-      const kind = AS[el.localName] ?? (was.words ? 'words' : 'ink');
-      el.dataset.arrive = kind;
-      if (FROM_SHAPE.has(kind))
-        el.style.setProperty('--skeleton-at', String(was.at));
-      if (late > 0) el.style.setProperty('--skeleton-late', `${-late}ms`);
-      marked.push(el);
-    }
+    return () => {
+      for (const [shape, was] of shapes)
+        for (const animation of shape.getAnimations())
+          animation.currentTime = (was.time ?? 0) + late;
+      for (const [el, was] of marks) {
+        const kind = AS[el.localName] ?? (was.words ? 'words' : 'ink');
+        el.dataset.arrive = kind;
+        if (FROM_SHAPE.has(kind))
+          el.style.setProperty('--skeleton-at', String(was.at));
+        if (late > 0) el.style.setProperty('--skeleton-late', `${-late}ms`);
+        marked.push(el);
+      }
 
-    // The arrival's clock starts in the first frame the page is seen in: what
-    // joins later starts that far in, so it all ends together, and is let go
-    // then (on the page's timeline, so a slowed playback is followed).
-    if (!from) {
-      from = now;
-      const ends = new Animation(
-        new KeyframeEffect(null, null, { duration: stood[0]?.span ?? 0 })
-      );
-      const done = () => {
-        watch.disconnect();
-        frames.disconnect();
-        for (const el of marked) {
-          delete el.dataset.arrive;
-          el.style.removeProperty('--skeleton-at');
-          el.style.removeProperty('--skeleton-late');
-        }
-      };
-      ends.play();
-      void ends.finished.then(done, done);
-    }
+      // The arrival's clock starts in the first frame the page is seen in: what
+      // joins later starts that far in, so it all ends together, and is let go
+      // then (on the page's timeline, so a slowed playback is followed).
+      if (!from) {
+        from = now;
+        const ends = new Animation(
+          new KeyframeEffect(null, null, { duration: stood[0]?.span ?? 0 })
+        );
+        const done = () => {
+          watch.disconnect();
+          due.delete(read);
+          for (const el of marked) {
+            delete el.dataset.arrive;
+            el.style.removeProperty('--skeleton-at');
+            el.style.removeProperty('--skeleton-late');
+          }
+        };
+        ends.play();
+        void ends.finished.then(done, done);
+      }
+    };
   };
 
-  // A pass a frame, after the frame has laid the page out: a ResizeObserver
-  // reports then (a fresh observation always does), before the frame is
-  // painted, so the boxes are read as laid out and the marks drawn in it.
-  // It watches the page's root: a part's own (`Awaits`) has no box.
-  const frames = new ResizeObserver(() => {
-    frames.unobserve(document.documentElement);
-    const roots = next;
-    next = [];
-    land(roots);
-  });
-  const pass = () => frames.observe(document.documentElement);
   const watch = new MutationObserver((records) => {
     for (const r of records)
       for (const n of r.addedNodes) if (n instanceof Element) next.push(n);
-    pass();
+    pass(read);
   });
   watch.observe(content, { childList: true, subtree: true });
-  pass();
+  pass(read);
 }
+
+/** Parts of a page read on their own that are in, landed together in a microtask. */
+let landing: { root: Element; late: boolean; write: () => void }[] | null =
+  null;
 
 /**
  * A part of a page read on its own is in (`Awaits`): its shapes are stopped
@@ -241,26 +289,43 @@ export function arrive(
  * stood becomes itself, and the rest of it comes in from nothing. One that
  * is in before a shape was seen, in the frame it was asked for (not `late`),
  * is simply there; one that waited as itself (no shape: a plain control)
- * changes in place.
+ * changes in place. Parts that are in together (a read many parts wait on)
+ * land together: every one is read before any is written, in the same frame.
  */
 export function part(root: Element, late: boolean, write: () => void): void {
-  const drew =
-    root.firstElementChild !== null && root.querySelector(SHAPE) === null;
-  const stood = settle(root);
-  write();
-  if (drew || (stood.length === 0 && !late)) return;
-  const span =
-    stood[0]?.span ??
-    2 * parseFloat(getComputedStyle(root).getPropertyValue('--duration-slow'));
-  arrive(root, [
-    ...stood,
-    {
-      box: new DOMRect(0, 0, innerWidth, innerHeight),
-      at: 0,
-      time: null,
-      words: false,
-      span,
-      whole: true,
-    },
-  ]);
+  if (!landing) {
+    landing = [];
+    queueMicrotask(land);
+  }
+  landing.push({ root, late, write });
+}
+
+function land(): void {
+  const parts = landing ?? [];
+  landing = null;
+  const read = parts.map(({ root, late, write }) => ({
+    root,
+    late,
+    write,
+    drew: root.firstElementChild !== null && root.querySelector(SHAPE) === null,
+    shapes: readShapes(root),
+    tokens: getComputedStyle(root).getPropertyValue('--duration-slow'),
+  }));
+  for (const { root, late, write, drew, shapes, tokens } of read) {
+    const stood = stop(shapes);
+    write();
+    if (drew || (stood.length === 0 && !late)) continue;
+    const span = stood[0]?.span ?? 2 * parseFloat(tokens);
+    arrive(root, [
+      ...stood,
+      {
+        box: new DOMRect(0, 0, innerWidth, innerHeight),
+        at: 0,
+        time: null,
+        words: false,
+        span,
+        whole: true,
+      },
+    ]);
+  }
 }

@@ -113,24 +113,47 @@ describe('part', () => {
     at(into.querySelector('p'), 0, 100, 600, 20);
   };
 
-  it('brings in a part that lands late where no shape was seen, from nothing, as a whole', () => {
+  it('brings in a part that lands late where no shape was seen, from nothing, as a whole', async () => {
     const into = root();
     part(into, true, write(into));
+    await Promise.resolve();
     frame();
     expect(into.querySelector('section')?.dataset.arrive).toBe('ink');
   });
 
-  it('leaves a part in within the frame it was asked for simply there', () => {
+  it('leaves a part in within the frame it was asked for simply there', async () => {
     const into = root();
     part(into, false, write(into));
+    await Promise.resolve();
     frame();
     expect(into.querySelector('[data-arrive]')).toBeNull();
   });
 
-  it('changes a part that waited as itself (no shape) in place', () => {
+  it('lands parts that are in together at once: every one read before any is written', async () => {
+    document.body.innerHTML =
+      '<div class="awaits" id="a"><i class="skeleton"></i></div><div class="awaits" id="b"><i class="skeleton"></i></div>';
+    const a = document.getElementById('a') as HTMLElement;
+    const b = document.getElementById('b') as HTMLElement;
+    const order: string[] = [];
+    const style = window.getComputedStyle;
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((el: Element) => {
+      order.push(`read ${(el.closest('.awaits') as HTMLElement | null)?.id}`);
+      return style(el);
+    });
+    part(a, true, () => order.push('write a'));
+    part(b, true, () => order.push('write b'));
+    expect(order).toEqual([]);
+    await Promise.resolve();
+    expect(order.indexOf('write a')).toBeGreaterThan(
+      order.lastIndexOf('read b')
+    );
+  });
+
+  it('changes a part that waited as itself (no shape) in place', async () => {
     const into = root();
     into.innerHTML = '<button type="button">Open</button>';
     part(into, true, write(into));
+    await Promise.resolve();
     frame();
     expect(into.querySelector('[data-arrive]')).toBeNull();
   });
