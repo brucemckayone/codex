@@ -87,13 +87,14 @@ describe('budgets.json', () => {
     // (493, 444, 478), part 10.16 (the words in modules) again, and part
     // 10.17 (no zod on any place) again. Part 10.18 has 3 kB of script and
     // 1 kB of style more while it builds (owner, 2026-12-18); the caps drop
-    // to the final sizes after it.
+    // to the final sizes after it. The piece page's 1 kB more again (owner,
+    // 2026-12-19): renamed hashes swing it by about 50 B.
     expect(script).toMatchObject({ limit: 408, target: 350, blocks: true });
     expect(script?.places).toMatchObject({
       '/': 408,
       '/watch': 354,
       '/new': 346,
-      '/content/morning-somatic-flow': 399,
+      '/content/morning-somatic-flow': 400,
     });
     expect(style).toMatchObject({ limit: 61, blocks: true });
     expect(style?.places).toMatchObject({ '/': 61, '/watch': 48 });

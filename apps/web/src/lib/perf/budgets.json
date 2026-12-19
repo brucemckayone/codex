@@ -73,7 +73,7 @@
       "better": "lower",
       "blocks": true,
       "today": "333 to 405 kB as the weight check counts it (For you is the heaviest), each place's in places: a production build of the build branch after part 10.17 (no place loads zod or the validation barrel: browser code takes the package's zod-free entry), 2026-12-18. After part 10.16 (Paraglide 3, the words in modules of 16 messages) the same count was 363 to 435 kB; after part 10.15's cuts (2026-12-17) the same count was 425 to 493 kB, and 513 to 572 kB before them. The browser's count on c28925c61 (everything fetched until the network went quiet, the dynamic imports too) was 555 to 736 kB (perf/browser-baseline-2026-12-16.json).",
-      "reason": "No worse from day one, then under 350 kB (accepted as a start, owner 2026-12-16). A byte count does not flicker, so it can block. 350 kB of it is shared by every place (416 kB before part 10.16 split the one-file wording into modules; perf/weight-1.html sizes the cuts still to come). Each place is capped at its own number: today's, before any cut (owner, 2026-12-16: 'Yes, cap it at today'), then lowered to the weight check's count once part 10.15's cuts landed (lead, 2026-12-17: every cap to the check's own new numbers), and again once parts 10.16 and 10.17 landed, so no place can grow into the room a heavier place leaves. Raised by 3 kB, every place and the limit, for part 10.18 while it builds (owner, 2026-12-18: room for all of 10.18); the caps drop to the final sizes after 10.18.",
+      "reason": "No worse from day one, then under 350 kB (accepted as a start, owner 2026-12-16). A byte count does not flicker, so it can block. 350 kB of it is shared by every place (416 kB before part 10.16 split the one-file wording into modules; perf/weight-1.html sizes the cuts still to come). Each place is capped at its own number: today's, before any cut (owner, 2026-12-16: 'Yes, cap it at today'), then lowered to the weight check's count once part 10.15's cuts landed (lead, 2026-12-17: every cap to the check's own new numbers), and again once parts 10.16 and 10.17 landed, so no place can grow into the room a heavier place leaves. Raised by 3 kB, every place and the limit, for part 10.18 while it builds (owner, 2026-12-18: room for all of 10.18); the caps drop to the final sizes after 10.18. The piece page's raised again, from 399 to 400 kB (owner 2026-12-19: hash-rename noise swings the piece page by about ±50 B; idea 4 adds no piece code): a change to any file read later renames the hashed files the page names, and their names compress a few dozen bytes better or worse, which was more than the page's room.",
       "scope": "the script one place sends on a first visit",
       "readers": ["apps/web/scripts/check-weight.mjs"],
       "places": {
@@ -86,7 +86,7 @@
         "/new": 346,
         "/you": 336,
         "/library": 339,
-        "/content/morning-somatic-flow": 399,
+        "/content/morning-somatic-flow": 400,
         "/journeys/bone-deep/dashboard": 351
       }
     },
