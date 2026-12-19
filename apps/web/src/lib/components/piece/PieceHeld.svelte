@@ -39,8 +39,10 @@
   // The page lands under the held page before it lets go: its blocks become
   // themselves from where these shapes stood, in the frame it is drawn. A
   // piece page already there (a card pressed on one) is not the one landing.
-  // The shapes are measured in the frame after they are drawn, while only
-  // the old place and this need laying out, so the handover reads no layout.
+  // The shapes are measured in the frame after they are drawn, and stopped
+  // in the frame that draws the page, once the router's work is done: read
+  // then, they are styled with what that frame styles anyway (read in the
+  // router's task, they styled the page a second time).
   $effect(() => {
     const place = document.getElementById('main-content');
     if (!place) return;
@@ -50,7 +52,7 @@
       const page = [...place.querySelectorAll('.content-detail')].find((p) => p !== before);
       if (!page) return;
       watch.disconnect();
-      arrive(page, settle(root));
+      requestAnimationFrame(() => arrive(page, settle(root)));
     });
     watch.observe(place, { childList: true, subtree: true });
     return () => {

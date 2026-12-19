@@ -6,7 +6,7 @@
  * breath had got to and says where it stood, then `arrive()` marks what
  * landed on one, and `Skeleton`'s arrival rules take it from the shape's
  * colour to its own. Chrome will not start a change on a value a running
- * animation owns, so the breath is committed and cancelled first.
+ * animation owns, so the breath is stopped first.
  *
  * What lands where no shape stood (a held picture, the title) is left as it
  * is, and so is anything out of view: it is there when scrolled to. A shape
@@ -14,6 +14,14 @@
  * step. A part that lands a moment later, within one arrival (one streamed
  * with the page, or a block it replaces), joins the same arrival, in step.
  * Reduce Motion: nothing is marked, the content is simply there.
+ *
+ * Neither makes the browser style or lay out the page out of turn (each
+ * forced pass was measured on the frame that draws the page): `settle()`
+ * reads every shape before it writes any, so they are styled once, not once
+ * each, and the held page calls it in the frame that draws the page, after
+ * the router's work (so it styles only what that frame styles anyway); `arrive()`
+ * reads the page's boxes in a ResizeObserver's turn, after the frame has
+ * laid the page out, and its marks are styled with that frame.
  */
 
 /** A shape that stood waiting: where, how far its breath had got, and when. */
@@ -23,20 +31,33 @@ export interface Stood {
   at: number;
   /** Its animations' time, for a shape that stays a shape. */
   time: number | null;
-  /** Words waited here (a bar); else a block (a frame, a card): its words take their colour, bare. */
+  /** Words waited here (a bar); else a block (a frame, a card): its words come in bare. */
   words: boolean;
+  /** The arrival's length (ms), from the motion tokens the shape was styled with. */
+  span: number;
 }
 
 /** What can land on a shape, and what it becomes as: the first met, its insides with it. */
-const LANDS = 'img, button, p, h2, h3, h4, nav, dd, b, strong, span';
+const LANDS = new Set([
+  'img',
+  'button',
+  'p',
+  'h2',
+  'h3',
+  'h4',
+  'nav',
+  'dd',
+  'b',
+  'strong',
+  'span',
+]);
 const AS: Record<string, string> = { img: 'picture', button: 'pill' };
 const SHAPE = '.skeleton';
+/** The kinds that start from the shape's colour; the others come in bare. */
+const FROM_SHAPE = new Set(['words', 'pill']);
 
 const overlaps = (a: DOMRect, b: DOMRect) =>
   a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-
-const isArrival = (a: Animation) =>
-  a instanceof CSSAnimation && a.animationName.startsWith('skeleton-');
 
 // Boxes measured ahead (`measure`), so a handover reads no layout.
 const measured = new WeakMap<Element, DOMRect>();
@@ -56,27 +77,35 @@ export function settle(
   which = SHAPE
 ): Stood[] {
   const shapes = [...(scope?.querySelectorAll<HTMLElement>(which) ?? [])];
-  const boxes = shapes.map(
-    (shape) => measured.get(shape) ?? shape.getBoundingClientRect()
-  );
-  const stood: Stood[] = [];
-  shapes.forEach((shape, i) => {
-    const box = boxes[i];
-    if (!box || box.width === 0 || box.height === 0) return;
+  // Every shape is read before any is written: a write between two reads
+  // would have the next read style the page again.
+  const read = shapes.map((shape) => {
     const running = shape.getAnimations();
-    const time = running[0]?.currentTime;
-    for (const animation of running) animation.commitStyles();
+    const style = getComputedStyle(shape);
+    return {
+      shape,
+      running,
+      box: measured.get(shape) ?? shape.getBoundingClientRect(),
+      at: Number(style.opacity),
+      time: running[0]?.currentTime,
+      span: 2 * parseFloat(style.getPropertyValue('--duration-slow')),
+    };
+  });
+  const stood: Stood[] = [];
+  for (const { shape, running, box, at, time, span } of read) {
+    // Held at the opacity its breath had reached (what commitStyles() writes).
+    shape.style.opacity = String(at);
     for (const animation of running) animation.cancel();
-    const at = shape.style.opacity === '' ? 1 : Number(shape.style.opacity);
     // A shape still inside the wait's threshold was never seen: nothing becomes from it.
-    if (at > 0)
+    if (box.width > 0 && box.height > 0 && at > 0)
       stood.push({
         box,
         at,
         time: typeof time === 'number' ? time : null,
         words: shape.classList.contains('skeleton--words'),
+        span: span || 0,
       });
-  });
+  }
   return stood;
 }
 
@@ -87,8 +116,10 @@ export function arrive(
 ): void {
   if (!content || stood.length === 0) return;
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  // The arrival's clock starts in the first frame the page is seen in.
+  const marked: HTMLElement[] = [];
   let from = 0;
+  let next: Element[] = [content];
+
   const on = (el: Element) => {
     const box = el.getBoundingClientRect();
     return box.bottom > 0 && box.top < innerHeight && box.width > 0
@@ -96,61 +127,82 @@ export function arrive(
       : undefined;
   };
 
-  // Every box is read before anything is written: one layout, not one a mark.
+  // One walk, each element once: a shape is not entered (it stays a shape),
+  // and a mark takes its insides with it.
   const land = (roots: Element[]) => {
-    from ||= performance.now();
-    const late = performance.now() - from;
+    const now = performance.now();
+    const late = from ? now - from : 0;
     const shapes: [Element, Stood][] = [];
     const marks: [HTMLElement, Stood][] = [];
-    for (const root of roots) {
-      for (const el of [root, ...root.querySelectorAll(`${SHAPE}, ${LANDS}`)]) {
-        if (!(el instanceof HTMLElement)) continue;
-        if (el.matches(SHAPE)) {
-          const was = on(el);
-          if (was?.time != null) shapes.push([el, was]);
-        } else if (
-          el.matches(LANDS) &&
-          !el.closest(`${SHAPE}, [data-arrive]`) &&
-          !el.querySelector(SHAPE) &&
-          !marks.some(([m]) => m.contains(el))
-        ) {
-          const was = on(el);
-          if (was) marks.push([el, was]);
+    const visit = (el: Element) => {
+      if (!(el instanceof HTMLElement) || el.dataset.arrive) return;
+      if (el.classList.contains('skeleton')) {
+        const was = on(el);
+        if (was?.time != null) shapes.push([el, was]);
+        return;
+      }
+      if (LANDS.has(el.localName) && !el.querySelector(SHAPE)) {
+        const was = on(el);
+        if (was) {
+          marks.push([el, was]);
+          return;
         }
       }
-    }
+      for (const child of el.children) visit(child);
+    };
+    // A root inside another is walked with it; one inside a shape or a mark is not its own.
+    for (const root of roots)
+      if (
+        root.isConnected &&
+        !roots.some((other) => other !== root && other.contains(root)) &&
+        !root.parentElement?.closest(`${SHAPE}, [data-arrive]`)
+      )
+        visit(root);
+
     for (const [shape, was] of shapes)
       for (const animation of shape.getAnimations())
         animation.currentTime = (was.time ?? 0) + late;
     for (const [el, was] of marks) {
-      el.dataset.arrive = AS[el.localName] ?? (was.words ? 'words' : 'ink');
-      el.style.setProperty('--skeleton-at', String(was.at));
+      const kind = AS[el.localName] ?? (was.words ? 'words' : 'ink');
+      el.dataset.arrive = kind;
+      if (FROM_SHAPE.has(kind))
+        el.style.setProperty('--skeleton-at', String(was.at));
       if (late > 0) el.style.setProperty('--skeleton-late', `${-late}ms`);
+      marked.push(el);
     }
-    // Let go when its arrival ends (its own end, so a slowed playback is followed).
-    for (const [el] of marks) {
-      const running = el.getAnimations({ subtree: true }).filter(isArrival);
-      void Promise.allSettled(running.map((a) => a.finished)).then(() => {
-        delete el.dataset.arrive;
-        el.style.removeProperty('--skeleton-at');
-        el.style.removeProperty('--skeleton-late');
-      });
+
+    // The arrival's clock starts in the first frame the page is seen in: what
+    // joins later starts that far in, so it all ends together, and is let go
+    // then (on the page's timeline, so a slowed playback is followed).
+    if (!from) {
+      from = now;
+      const ends = new Animation(
+        new KeyframeEffect(null, null, { duration: stood[0]?.span ?? 0 })
+      );
+      const done = () => {
+        watch.disconnect();
+        frames.disconnect();
+        for (const el of marked) {
+          delete el.dataset.arrive;
+          el.style.removeProperty('--skeleton-at');
+          el.style.removeProperty('--skeleton-late');
+        }
+      };
+      ends.play();
+      void ends.finished.then(done, done);
     }
   };
 
-  // Marked in the next frame, before it is painted: its boxes are read with
-  // the layout that frame does anyway, never forced inside the router's task.
-  // What lands within one arrival joins it, a pass a frame.
-  let next: Element[] = [content];
-  let frame = 0;
-  const pass = () => {
-    frame ||= requestAnimationFrame(() => {
-      frame = 0;
-      const roots = next.filter((root) => root.isConnected);
-      next = [];
-      land(roots);
-    });
-  };
+  // A pass a frame, after the frame has laid the page out: a ResizeObserver
+  // reports then (a fresh observation always does), before the frame is
+  // painted, so the boxes are read as laid out and the marks drawn in it.
+  const frames = new ResizeObserver(() => {
+    frames.unobserve(content);
+    const roots = next;
+    next = [];
+    land(roots);
+  });
+  const pass = () => frames.observe(content);
   const watch = new MutationObserver((records) => {
     for (const r of records)
       for (const n of r.addedNodes) if (n instanceof Element) next.push(n);
@@ -158,14 +210,4 @@ export function arrive(
   });
   watch.observe(content, { childList: true, subtree: true });
   pass();
-  requestAnimationFrame(() => {
-    const slow = parseFloat(
-      getComputedStyle(content).getPropertyValue('--duration-slow')
-    );
-    const span = new Animation(
-      new KeyframeEffect(null, null, { duration: (slow || 0) * 2 })
-    );
-    span.play();
-    void span.finished.then(() => watch.disconnect());
-  });
 }

@@ -129,12 +129,18 @@
      becomes itself in one change. Plain properties, painted once a frame for
      0.6 s, on what is in view only. */
   :global([data-arrive]) {
+    contain: paint;
+  }
+
+  /* The shape's colour, for the kinds that start from it (set on those
+     alone: a custom property is inherited, so every inside is restyled). */
+  :global([data-arrive='words']),
+  :global([data-arrive='pill']) {
     --_skeleton-from: color-mix(
       in oklab,
       var(--color-surface-tertiary) calc(var(--skeleton-at, 1) * 100%),
       var(--color-background)
     );
-    contain: paint;
   }
 
   /* Condense: the bar drains off the words as they show. A link or a bold
@@ -153,11 +159,11 @@
       skeleton-ink calc(var(--duration-slow) * 2) var(--ease-out) var(--skeleton-late, 0s) both;
   }
 
-  /* Words that land in a block (a card's, over its picture) take their
-     colour, bare: the block itself becomes the picture. */
-  :global([data-arrive='ink']),
-  :global([data-arrive='ink'] *) {
-    animation: skeleton-ink calc(var(--duration-slow) * 2) var(--ease-out) var(--skeleton-late, 0s) both;
+  /* Words that land in a block (a card's, over its picture) come in bare:
+     the block itself becomes the picture. By opacity, so their insides come
+     with them unrestyled and the compositor runs it. */
+  :global([data-arrive='ink']) {
+    animation: skeleton-show calc(var(--duration-slow) * 2) var(--ease-out) var(--skeleton-late, 0s) both;
   }
 
   /* A pill takes its own fill and its label. */
@@ -181,6 +187,12 @@
   @keyframes -global-skeleton-ink {
     from {
       color: transparent;
+    }
+  }
+
+  @keyframes -global-skeleton-show {
+    from {
+      opacity: 0;
     }
   }
 
