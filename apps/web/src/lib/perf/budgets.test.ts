@@ -89,23 +89,25 @@ describe('budgets.json', () => {
     // 1 kB of style more while it builds (owner, 2026-12-18); the caps drop
     // to the final sizes after it. At its end every cap is the place's size
     // (6ca591b16) + 1 kB, rounded up (owner, 2026-12-19), so renamed hashes,
-    // which swing a place by about 50 B, never fail a build.
-    expect(script).toMatchObject({ limit: 409, target: 350, blocks: true });
+    // which swing a place by about 50 B, never fail a build. The search
+    // screen then left every place's first script (step 6, read in the
+    // background), and every cap came down by the same rule (58dd36dd7).
+    expect(script).toMatchObject({ limit: 391, target: 350, blocks: true });
     expect(script?.places).toMatchObject({
-      '/': 409,
-      '/watch': 355,
-      '/new': 347,
-      '/content/morning-somatic-flow': 401,
+      '/': 391,
+      '/watch': 339,
+      '/new': 328,
+      '/content/morning-somatic-flow': 382,
     });
-    expect(style).toMatchObject({ limit: 62, blocks: true });
-    expect(style?.places).toMatchObject({ '/': 62, '/watch': 49 });
+    expect(style).toMatchObject({ limit: 58, blocks: true });
+    expect(style?.places).toMatchObject({ '/': 58, '/watch': 46 });
     // The same eleven places, measured once, for both.
     expect(Object.keys(script?.places ?? {})).toHaveLength(11);
     expect(Object.keys(style?.places ?? {})).toEqual(
       Object.keys(script?.places ?? {})
     );
     expect(budgetOf(file, 'script.sharedKb')).toMatchObject({
-      limit: 323,
+      limit: 303,
       blocks: true,
     });
     for (const id of [
