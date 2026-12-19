@@ -91,8 +91,8 @@
 
   // Until it is in: a Search button pointed at, focused or pressed down on
   // reads it, the press that opens it (its click, which the button's own
-  // handler follows) is kept for it, and a key that opens it opens it here
-  // (once it is in, it does).
+  // handler follows) is kept for it, and a key that opens it opens it here,
+  // and Esc closes it (once it is in, it does both).
   $effect(() => {
     if (have) return;
     const button = (event: Event) =>
@@ -107,6 +107,12 @@
       warm();
     };
     const key = (event: KeyboardEvent) => {
+      // Esc closes its frame as it closes the screen.
+      if (open && event.key === 'Escape') {
+        event.preventDefault();
+        open = false;
+        return;
+      }
       if (open || !opensSearch(event) || event.repeat) return;
       event.preventDefault();
       early = { el: shownSearchButton(wide.current), at: performance.now() };

@@ -3,8 +3,9 @@
 
   The search screen's frame while its code comes (`SearchScreenHost`, inside
   `Awaits`): where the screen opens (the whole screen on a phone, the main
-  panel beside the sidebar on a desktop), its bar and its first rows as
-  shapes. It comes in with them, once the wait outlasts its threshold
+  panel beside the sidebar on a desktop), its bar, its scope and its first
+  parts (what is popular, the topics) as shapes in the screen's own boxes.
+  It comes in with them, once the wait outlasts its threshold
   (`--delay-wait`), so a quick read never flashes it; then they become the
   screen.
 -->
@@ -19,22 +20,32 @@
       <Skeleton class="srw__cancel" width={null} height={null} />
     </div>
     <div class="srw__scope">
-      <Skeleton class="srw__scope-w" width={null} height={null} order={1} />
+      <Skeleton class="srw__chip" width={null} height={null} order={1} />
     </div>
   </div>
   <div class="srw__main">
-    <Skeleton class="srw__h" width={null} height={null} order={2} />
-    {#each { length: 3 } as _, i (i)}
-      <div class="srw__row">
-        <Skeleton class="srw__pic" width={null} height={null} order={3 + i} />
-        <Skeleton class="srw__w" width={null} height={null} order={3 + i} />
+    <div class="srw__part">
+      <Skeleton class="srw__h" width={null} height={null} order={2} />
+      {#each { length: 3 } as _, i (i)}
+        <div class="srw__row">
+          <Skeleton class="srw__pic" width={null} height={null} order={3 + i} />
+          <Skeleton class="srw__w" width={null} height={null} order={3 + i} />
+        </div>
+      {/each}
+    </div>
+    <div class="srw__part">
+      <Skeleton class="srw__h" width={null} height={null} order={2} />
+      <div class="srw__covers">
+        {#each { length: 3 } as _, i (i)}
+          <Skeleton class="srw__cover" width={null} height={null} order={3 + i} />
+        {/each}
       </div>
-    {/each}
+    </div>
   </div>
 </div>
 
 <style>
-  /* The screen's own box (SearchScreen's .sr, .sr__top, .sr__main). */
+  /* The screen's own boxes (SearchScreen's .sr, .sr__top, .sr__main, .sr-zero). */
   .srw {
     position: fixed;
     inset: 0;
@@ -74,18 +85,30 @@
     block-size: var(--space-4);
   }
 
-  .srw__scope :global(.srw__scope-w) {
+  /* A chip's height: the scope's row. */
+  .srw__scope :global(.srw__chip) {
     inline-size: 40%;
-    block-size: var(--space-4);
+    block-size: calc(var(--tap-target-min) * 0.75);
+    border-radius: var(--radius-full);
+  }
+
+  .srw__main,
+  .srw__part {
+    display: grid;
+    align-content: start;
+    gap: var(--space-6);
+    min-inline-size: 0;
   }
 
   .srw__main {
-    display: grid;
-    gap: var(--space-2);
     padding: var(--space-4) var(--space-5);
   }
 
-  .srw__main > :global(.srw__h) {
+  .srw__part {
+    gap: var(--space-2);
+  }
+
+  .srw__part > :global(.srw__h) {
     inline-size: 30%;
     block-size: var(--space-5);
   }
@@ -109,6 +132,19 @@
     block-size: var(--space-4);
   }
 
+  .srw__covers {
+    display: flex;
+    gap: var(--space-3);
+    overflow: clip;
+  }
+
+  .srw__covers :global(.srw__cover) {
+    flex: none;
+    inline-size: calc(var(--tap-target-min) * 2.75);
+    aspect-ratio: 4 / 5;
+    border-radius: var(--radius-lg);
+  }
+
   @media (--breakpoint-lg) {
     .srw {
       inset-inline-start: var(--frame-sidebar, 0px);
@@ -125,11 +161,14 @@
       margin-inline: auto;
     }
 
+    /* Two columns, as the screen's start: what is popular, then the topics. */
     .srw__main {
       inline-size: 100%;
       max-inline-size: calc(var(--container-content) + 2 * var(--space-5));
       margin-inline: auto;
       padding-block-start: var(--space-6);
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: var(--space-12);
     }
   }
 </style>

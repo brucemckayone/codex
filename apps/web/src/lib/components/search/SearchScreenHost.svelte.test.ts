@@ -142,4 +142,19 @@ describe('SearchScreenHost', () => {
       ).toBe(true)
     );
   });
+
+  it('Esc closes its frame while it waits, as it closes the screen', async () => {
+    const { target, settle, shown } = await draw();
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', { key: '/', cancelable: true })
+    );
+    await settle();
+    expect(target.querySelector('.srw')).not.toBeNull();
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })
+    );
+    await settle();
+    expect(shown()).toBe('shut');
+    expect(target.querySelector('.srw')).toBeNull();
+  });
 });
