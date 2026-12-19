@@ -172,9 +172,12 @@
   }
 
   /* A picture comes into focus where its frame stood: opacity and filter,
-     which the compositor runs. */
+     which the compositor runs. Each ends at the picture's own value (no
+     closing keyframe), so a card's backdrop keeps its own blur and glow. */
   :global([data-arrive='picture']) {
-    animation: skeleton-focus calc(var(--duration-slow) * 2) var(--ease-out) var(--skeleton-late, 0s) both;
+    animation:
+      skeleton-show calc(var(--duration-slow) * 0.7) var(--ease-out) var(--skeleton-late, 0s) both,
+      skeleton-focus calc(var(--duration-slow) * 2) var(--ease-out) var(--skeleton-late, 0s) both;
   }
 
   @keyframes -global-skeleton-condense {
@@ -205,15 +208,7 @@
 
   @keyframes -global-skeleton-focus {
     from {
-      opacity: 0;
       filter: blur(var(--space-4));
-    }
-    35% {
-      opacity: 1;
-    }
-    to {
-      opacity: 1;
-      filter: blur(0);
     }
   }
 </style>
