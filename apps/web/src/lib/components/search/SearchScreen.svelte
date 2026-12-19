@@ -26,6 +26,9 @@
     closes it. Opening a result or a topic keeps the step under the new page,
     and Back comes back to the search as it was: its words, its chips, where
     it was scrolled, the result you opened focused.
+  - ITS CODE. Not in the frame: `SearchScreenHost` reads it in the background
+    (Codex-4mxee.10.18 step 6), and draws its frame while it comes if it is
+    asked for first; the press it missed is handed on (`early`).
 -->
 <script lang="ts">
   import Awaits, { PENDING } from '$lib/components/ui/Skeleton/Awaits.svelte';
@@ -88,15 +91,21 @@
   import { buildContentUrl, buildJourneyUrl } from '$lib/utils/subdomain';
   import * as m from '$paraglide/messages';
   import SearchRow from './SearchRow.svelte';
+  import { type EarlyPress, SEARCH_BUTTONS, opensSearch, shownSearchButton } from './search-open';
 
   interface Props {
     open?: boolean;
     org: { id: string; slug: string; name: string };
     /** A result or a topic is about to open its page: the step stays under it. */
     onleave?: () => void;
+    /**
+     * Drawn open, its press made before its code was in (`SearchScreenHost`):
+     * that press, which this screen never saw.
+     */
+    early?: EarlyPress | null;
   }
 
-  let { open = $bindable(false), org, onleave }: Props = $props();
+  let { open = $bindable(false), org, onleave, early = null }: Props = $props();
 
   // ── What the screen holds ────────────────────────────────────────────
   let q = $state('');
@@ -138,6 +147,9 @@
   let opener: Element | null = null;
   /** The last Search button pressed, and when (a fresh search, not Back). */
   let lastPress: { el: Element; at: number } | null = null;
+  /** The press it was drawn open by, if it came before its code: read once, at the first opening. */
+  // svelte-ignore state_referenced_locally
+  let pressedEarly = early;
 
   const wide = new MediaQuery('(min-width: 64rem)');
   const wider = new MediaQuery('(min-width: 80rem)');
@@ -330,15 +342,10 @@
   }
 
   // ── Opening and closing ──────────────────────────────────────────────
-  const SEARCH_BUTTONS = '.action-bar__search, .dock__search, .rail-search-btn';
   const COVER = '.org-main, .org-footer, .action-bar, .dock, .frame-top';
 
-  const shownEl = (selector: string) =>
-    [...document.querySelectorAll(selector)].find((el) => el.getClientRects().length > 0) ?? null;
   const backInto = () =>
-    opener?.isConnected && opener.getClientRects().length > 0
-      ? opener
-      : shownEl(wide.current ? '.action-bar__search, .rail-search-btn' : '.dock__search');
+    opener?.isConnected && opener.getClientRects().length > 0 ? opener : shownSearchButton(wide.current);
   const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   function cover(on: boolean) {
@@ -353,7 +360,10 @@
   }
 
   function begin() {
-    const press = lastPress && performance.now() - lastPress.at < 1500 && lastPress.el.isConnected ? lastPress.el : null;
+    const pre = pressedEarly;
+    pressedEarly = null;
+    const fresh = lastPress && performance.now() - lastPress.at < 1500 && lastPress.el.isConnected ? lastPress.el : null;
+    const press = pre ? (pre.el?.isConnected ? pre.el : null) : fresh;
     lastPress = null;
     recents = loadRecents();
     library = new Set([
@@ -373,7 +383,7 @@
       listShown = LIST_PAGE;
       kept = null;
     }
-    opener = press ?? shownEl(wide.current ? '.action-bar__search, .rail-search-btn' : '.dock__search');
+    opener = press ?? shownSearchButton(wide.current);
     cover(true);
     // Inside the tap: the screen is drawn (this effect runs after the DOM is),
     // so the field takes the focus now and a phone's keyboard comes up.
@@ -389,7 +399,10 @@
       });
     } else {
       if (screen) screen.scrollTop = 0;
-      grow();
+      // Opened before its code was in, past the wait's threshold: its frame
+      // already stands where it opens (the host's shapes), and becomes it.
+      if (!pre || !screen || performance.now() - pre.at < msOf(getComputedStyle(screen).getPropertyValue('--delay-wait')))
+        grow();
     }
   }
 
@@ -611,11 +624,10 @@
     const mod = event.metaKey || event.ctrlKey;
     const active = document.activeElement as HTMLElement | null;
     if (!open) {
-      const typing = !!active && (/^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName) || active.isContentEditable);
-      if ((key === '/' && !typing && !mod && !event.altKey) || (mod && key.toLowerCase() === 'k')) {
+      if (opensSearch(event)) {
         if (event.repeat) return;
         event.preventDefault();
-        const button = shownEl(wide.current ? '.action-bar__search, .rail-search-btn' : '.dock__search');
+        const button = shownSearchButton(wide.current);
         if (button) lastPress = { el: button, at: performance.now() };
         open = true;
       }

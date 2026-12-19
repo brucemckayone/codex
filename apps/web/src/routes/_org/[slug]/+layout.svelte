@@ -43,7 +43,7 @@
   import { pieceHold } from '$lib/piece/piece-hold.svelte';
   import type { PageData as PiecePageData } from './(space)/content/[contentSlug]/$types';
   import CommandPaletteSearch from '$lib/components/search/CommandPaletteSearch.svelte';
-  import SearchScreen from '$lib/components/search/SearchScreen.svelte';
+  import SearchScreenHost from '$lib/components/search/SearchScreenHost.svelte';
   import { ShaderHero } from '$lib/components/ui/ShaderHero';
   import { shaderLive } from '$lib/components/ui/ShaderHero/shader-live.svelte';
   import { heroShaderActive, orgShader } from '$lib/page-builder/org-grounds';
@@ -854,8 +854,9 @@
     />
     {#if inside}
       <!-- Someone inside gets the search screen (Codex-4mxee.7.1); everyone
-           else keeps the command popover. -->
-      <SearchScreen
+           else keeps the command popover. Its code is read in the background
+           (Codex-4mxee.10.18 step 6): the host. -->
+      <SearchScreenHost
         org={{ id: data.org.id, slug: data.org.slug, name: data.org.name }}
         bind:open={() => shown.search, (next) => setShown('search', next)}
         onleave={noteLeavingStep}

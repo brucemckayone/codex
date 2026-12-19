@@ -1,0 +1,145 @@
+/**
+ * The search screen is read in the background (Codex-4mxee.10.18 step 6;
+ * owner 2026-12-19): not in the frame's first script, read once the page has
+ * settled or when a Search button is pointed at, and, asked for before it is
+ * in, its frame waits as the shared wait does (`Awaits`) and it opens there
+ * with the press it missed. The weight it takes off every place is counted by
+ * the weight check; here, when it is read and what is drawn meanwhile.
+ *
+ * The host keeps the screen for the whole visit, so each test reads every
+ * module afresh (`resetModules`), svelte with them.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const seen = vi.hoisted(() => ({
+  reads: 0,
+  gate: null as Promise<void> | null,
+}));
+
+vi.mock('$app/environment', () => ({ browser: true }));
+vi.mock('$lib/components/ui/Skeleton/arrive', () => ({
+  part: (_root: Element, _late: boolean, write: () => void) => write(),
+}));
+
+let idle: (() => void) | null = null;
+let letIn: () => void = () => undefined;
+let cleanup: (() => void) | null = null;
+
+beforeEach(() => {
+  vi.resetModules();
+  seen.reads = 0;
+  seen.gate = new Promise((done) => {
+    letIn = done;
+  });
+  // The screen as it arrives: counted, and held until the test lets it in.
+  // Registered afresh each test, so it is read afresh with everything else.
+  vi.doMock('$lib/components/search/SearchScreen.svelte', async () => {
+    seen.reads++;
+    await seen.gate;
+    return import('./__fixtures__/SearchScreenStub.test.svelte');
+  });
+  idle = null;
+  vi.stubGlobal('requestIdleCallback', (fn: () => void) => {
+    idle = fn;
+    return 1;
+  });
+  vi.stubGlobal('cancelIdleCallback', () => undefined);
+});
+
+afterEach(() => {
+  cleanup?.();
+  cleanup = null;
+  document.body.replaceChildren();
+  vi.unstubAllGlobals();
+});
+
+async function draw() {
+  const svelte = await import('svelte');
+  const { default: Harness } = await import(
+    './__fixtures__/SearchScreenHostHarness.test.svelte'
+  );
+  const target = document.createElement('div');
+  document.body.appendChild(target);
+  const mounted = svelte.mount(Harness, { target });
+  cleanup = () => svelte.unmount(mounted);
+  svelte.flushSync();
+  if (document.readyState !== 'complete')
+    window.dispatchEvent(new Event('load'));
+  /** Run what is due, and what it schedules. */
+  const settle = async () => {
+    svelte.flushSync();
+    await new Promise((done) => setTimeout(done, 0));
+    svelte.flushSync();
+  };
+  /** Until `check` holds: the screen's read is a module read, a few turns away. */
+  const until = (check: () => void) =>
+    vi.waitFor(() => {
+      svelte.flushSync();
+      check();
+    });
+  const button = target.querySelector<HTMLButtonElement>('.action-bar__search');
+  const shown = () => target.querySelector('output')?.textContent;
+  return { target, settle, until, button, shown };
+}
+
+describe('SearchScreenHost', () => {
+  it('reads nothing until the page has settled, then draws the screen shut', async () => {
+    const { target, settle, until } = await draw();
+    await settle();
+    expect(seen.reads).toBe(0);
+    expect(target.querySelector('.stub-screen')).toBeNull();
+
+    idle?.();
+    letIn();
+    await until(() =>
+      expect(target.querySelector('.stub-screen')).not.toBeNull()
+    );
+    expect(seen.reads).toBe(1);
+    const screen = target.querySelector('.stub-screen');
+    expect(screen?.hasAttribute('data-open')).toBe(false);
+    expect(target.querySelector('.srw')).toBeNull();
+  });
+
+  it('reads it at once when a Search button is pointed at', async () => {
+    const { button, until } = await draw();
+    button?.dispatchEvent(new Event('pointerover', { bubbles: true }));
+    await until(() => expect(seen.reads).toBe(1));
+  });
+
+  it('pressed before it is in: its frame waits, then it opens there, with the press', async () => {
+    const { target, button, settle, until } = await draw();
+    button?.click();
+    await settle();
+    expect(target.querySelector('.srw')).not.toBeNull();
+    expect(target.querySelector('[aria-busy="true"]')).not.toBeNull();
+    await until(() => expect(seen.reads).toBe(1));
+    expect(target.querySelector('.stub-screen')).toBeNull();
+
+    letIn();
+    await until(() =>
+      expect(target.querySelector('.stub-screen')).not.toBeNull()
+    );
+    expect(target.querySelector('.srw')).toBeNull();
+    const screen = target.querySelector('.stub-screen');
+    expect(screen?.hasAttribute('data-open')).toBe(true);
+    expect(screen?.getAttribute('data-early')).toBe('action-bar__search');
+  });
+
+  it('a key that opens it opens it before it is in', async () => {
+    const { target, settle, until, shown } = await draw();
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', { key: '/', cancelable: true })
+    );
+    await settle();
+    expect(shown()).toBe('open');
+    expect(target.querySelector('.srw')).not.toBeNull();
+    await until(() => expect(seen.reads).toBe(1));
+
+    letIn();
+    await until(() =>
+      expect(
+        target.querySelector('.stub-screen')?.hasAttribute('data-open')
+      ).toBe(true)
+    );
+  });
+});
