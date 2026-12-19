@@ -15,7 +15,7 @@
   left has been pictured, inside the move, and its styles below time the move.
 -->
 <script lang="ts" module>
-  import { flushSync } from 'svelte';
+  import { flushSync, settled } from 'svelte';
   import { listenForPresses, startWorldMove } from '$lib/motion/world-move';
   import { holdOf as holdFrom } from '$lib/piece/hold-of';
 
@@ -39,6 +39,8 @@
     show: () => {
       waiting = false;
       flushSync();
+      // what it draws a moment after (For you's parts, from what it holds)
+      return settled();
     },
   };
   listenForPresses(flushSync);

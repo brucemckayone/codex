@@ -99,7 +99,7 @@ const named = (node: Element) =>
   node instanceof HTMLElement ? node.style.viewTransitionName : '';
 
 type Run = {
-  update: () => void;
+  update: () => void | Promise<void>;
   skip: ReturnType<typeof vi.fn>;
   end: () => void;
 };
@@ -109,7 +109,7 @@ let frames: FrameRequestCallback[] = [];
 function transitions() {
   Object.defineProperty(document, 'startViewTransition', {
     configurable: true,
-    value: vi.fn((update: () => void) => {
+    value: vi.fn((update: () => void | Promise<void>) => {
       let end = () => {};
       const finished = new Promise<void>((resolve) => {
         end = resolve;
@@ -126,7 +126,7 @@ function transitions() {
   });
 }
 
-const gate = () => ({ hide: vi.fn(), show: vi.fn() });
+const gate = () => ({ hide: vi.fn(), show: vi.fn(async () => {}) });
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 beforeEach(() => {
@@ -225,7 +225,7 @@ describe('a move into a portal', () => {
 
     // inside the move: the held page is drawn, the old screen pictured
     const ins = inside(true);
-    runs[0]?.update();
+    await runs[0]?.update();
     expect(g.show).toHaveBeenCalledOnce();
     expect(named(card)).toBe('');
     expect(named(dock)).toBe('');
@@ -246,7 +246,7 @@ describe('a move into a portal', () => {
     expect(pieceHold.moving).toBe(false);
   });
 
-  it('opens a sales page from a portal card into its own ground: its words and the way on', () => {
+  it('opens a sales page from a portal card into its own ground: its words and the way on', async () => {
     const card = el(document.body, 'article.sc', [100, 100, 300, 400]);
     const link = el(card, 'a.sc__link', [100, 100, 300, 400]);
     pieceHold.current = SALES;
@@ -256,17 +256,26 @@ describe('a move into a portal', () => {
     spp.setAttribute('inert', '');
     const glow = el(spp, 'div.pp-glow');
     const top = el(spp, 'header.pp-top');
-    runs[0]?.update();
+    await runs[0]?.update();
     expect([named(glow), named(top)]).toEqual(['portal-world', 'world-top']);
   });
 });
 
 describe('a move out of a portal to For you', () => {
-  it('names the portal page’s world and words, then the held For you’s card for the page left', () => {
+  it('names the portal page’s world and words, then the held For you’s card for the page left', async () => {
     history.replaceState(null, '', INSIDE.href);
     const ins = inside(false);
     pieceHold.current = FOR_YOU;
-    startWorldMove(FOR_YOU, el(document.body, 'a.rail-nav'), gate());
+    const g = gate();
+    // For you's parts come in a moment after it is shown, from what it holds
+    let drawn = () => {};
+    g.show.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          drawn = resolve;
+        })
+    );
+    startWorldMove(FOR_YOU, el(document.body, 'a.rail-nav'), g);
     expect([named(ins.glow), named(ins.top), named(ins.body)]).toEqual([
       'portal-world',
       'world-top',
@@ -274,9 +283,12 @@ describe('a move out of a portal to For you', () => {
     ]);
     expect(document.documentElement.dataset.worldMove).toBe('out');
 
-    const { card } = yourPortal(el(document.body, 'div.fy-held'));
-    runs[0]?.update();
+    const held = el(document.body, 'div.fy-held');
+    const update = runs[0]?.update();
     expect(named(ins.glow)).toBe('');
+    const { card } = yourPortal(held);
+    drawn();
+    await update;
     expect(named(card)).toBe('portal-world');
   });
 });
@@ -308,14 +320,14 @@ describe('the move’s edges', () => {
     expect(pieceHold.moving).toBe(false);
   });
 
-  it('names nothing in the held page when the hold is let go before the picture, and lands at once when let go mid-move', () => {
+  it('names nothing in the held page when the hold is let go before the picture, and lands at once when let go mid-move', async () => {
     const { link } = yourPortal();
     pieceHold.current = INSIDE;
     const g = gate();
     startWorldMove(INSIDE, link, g);
     pieceHold.current = null;
     const ins = inside(true);
-    runs[0]?.update();
+    await runs[0]?.update();
     expect(g.show).toHaveBeenCalledOnce();
     expect(named(ins.glow)).toBe('');
 
@@ -359,7 +371,7 @@ describe('a press on a held portal page', () => {
     pieceHold.current = INSIDE;
     startWorldMove(INSIDE, link, gate());
     const ins = inside(true);
-    runs[0]?.update();
+    await runs[0]?.update();
     runs[0]?.end();
     await settle();
 
@@ -372,7 +384,7 @@ describe('a press on a held portal page', () => {
     expect(click(ins.back, 20, 80).defaultPrevented).toBe(true);
     expect(named(ins.glow)).toBe('portal-world');
     expect(document.documentElement.dataset.worldMove).toBe('out');
-    runs[1]?.update();
+    await runs[1]?.update();
     expect(pieceHold.current).toBeNull();
     expect(nav.goto).toHaveBeenCalledWith(location.href, {
       replaceState: true,

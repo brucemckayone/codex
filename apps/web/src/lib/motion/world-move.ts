@@ -158,10 +158,14 @@ function canMove(): boolean {
 let live: ViewTransition | null = null;
 const openedFrom = new WeakMap<Held, Element>();
 
-/** The held page shown or not, as a move asks (`HeldPage`): hidden until its picture is taken. */
+/**
+ * The held page shown or not, as a move asks (`HeldPage`): hidden until the
+ * old screen's picture is taken; shown once all of it is drawn (For you's
+ * parts come in a moment after it, from what it already holds).
+ */
 export interface HeldGate {
   hide(): void;
-  show(): void;
+  show(): Promise<void>;
 }
 
 /**
@@ -201,9 +205,9 @@ export function startWorldMove(
   let landed: Parts = {};
   let vt: ViewTransition;
   try {
-    vt = document.startViewTransition(() => {
+    vt = document.startViewTransition(async () => {
       unname(old);
-      gate.show();
+      await gate.show();
       // Let go of already (another press, a redirect): there is nothing to move into.
       if (pieceHold.current !== held) return;
       if (kind === 'in') {
@@ -216,9 +220,9 @@ export function startWorldMove(
       name(landed);
     });
   } catch {
-    // Another transition is running: no move, the held page as at the press.
+    // The browser refused it: no move, the held page as at the press.
     unname(old);
-    gate.show();
+    void gate.show();
     delete html.dataset.worldMove;
     pieceHold.moving = false;
     return;
