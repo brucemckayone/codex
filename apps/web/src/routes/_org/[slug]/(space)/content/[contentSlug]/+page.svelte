@@ -124,7 +124,7 @@
   // A held card has read it already; a part landing before it is in shows.
   let becoming = $state.raw<typeof import('$lib/components/ui/Skeleton/arrive')>();
   $effect(() => {
-    void import('$lib/components/ui/Skeleton/arrive').then((m) => (becoming = m));
+    void import('$lib/components/ui/Skeleton/arrive').then((helper) => (becoming = helper));
   });
 
   /**
