@@ -35,7 +35,10 @@
  * does like a scroll up to the top ... we should just start at the top if
  * its a new page", "there should be essentially zero layout shift above the
  * fold"). BLOCKS when the scroll moves anywhere but one jump to the top, or
- * any layout shift (`hadRecentInput` false) has a source above the fold.
+ * any layout shift after the press has a source above the fold. EVERY shift
+ * counts, `hadRecentInput` or not: Chrome flags each one in the 500 ms after
+ * an input, and the press is one, so that flag would hide exactly the part of
+ * the move this guards.
  */
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -71,7 +74,8 @@ const PROBE = `(() => {
 /**
  * Every frame's scroll and every layout shift, from the press (`__still`,
  * emptied just before it). A shift is above the fold when a source's box,
- * before or after, starts above the screen's foot.
+ * before or after, starts above the screen's foot. `recent` (Chrome's
+ * `hadRecentInput`) is kept to read, never to skip one.
  */
 const STILL = `(() => {
   const S = (window.__still = { frames: [], shifts: [] });
@@ -82,11 +86,11 @@ const STILL = `(() => {
   requestAnimationFrame(frame);
   new PerformanceObserver((list) => {
     for (const e of list.getEntries()) {
-      if (e.hadRecentInput) continue;
       const sources = e.sources ?? [];
       S.shifts.push({
         t: e.startTime,
         value: e.value,
+        recent: e.hadRecentInput,
         above: sources.some((s) => Math.min(s.previousRect.top, s.currentRect.top) < innerHeight),
         sources: sources.map((s) => (s.node && s.node.nodeName ? s.node.nodeName + '.' + String(s.node.className || '') : '?')),
       });
@@ -96,7 +100,13 @@ const STILL = `(() => {
 
 interface Still {
   frames: { t: number; y: number; path: string }[];
-  shifts: { t: number; value: number; above: boolean; sources: string[] }[];
+  shifts: {
+    t: number;
+    value: number;
+    recent: boolean;
+    above: boolean;
+    sources: string[];
+  }[];
 }
 
 /** A request a move can wait on: page data, a remote function, a worker call. */
@@ -590,18 +600,16 @@ test.describe('Moves between local-first places', () => {
     const still = await page.evaluate(
       () => (window as unknown as { __still: Still }).__still
     );
-    await test
-      .info()
-      .attach('still.json', {
-        body: JSON.stringify(still, null, 1),
-        contentType: 'application/json',
-      });
+    await test.info().attach('still.json', {
+      body: JSON.stringify(still, null, 1),
+      contentType: 'application/json',
+    });
     // The scroll on each frame, where it changed: where it was, then the top.
     const ys = still.frames
       .map((f) => f.y)
       .filter((y, i, all) => i === 0 || y !== all[i - 1]);
     console.log(
-      `card -> piece: scroll ${ys.join(' -> ')}, ${still.shifts.length} shift(s) after no input`
+      `card -> piece: scroll ${ys.join(' -> ')}, ${still.shifts.length} shift(s) (${still.shifts.filter((s) => s.recent).length} flagged as recent input)`
     );
     expect(
       ys,
