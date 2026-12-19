@@ -2,13 +2,13 @@
   @component PieceHoldHost
 
   On a desktop a card opens into its page (Codex-4mxee.10.18 step 2;
-  prototype H, round M1 section 2): a plain press on a card's link to a film
-  or an article is held here, at the press, and the page grows out of the
-  card with the card's picture and title in it (`PieceHeld`) while the
-  router reads the piece's page as before. The hold is let go once the page
-  is drawn under it, or when the press goes elsewhere. A phone's press is
-  the peek's (`PiecePeekHost`); a new tab, a recording and anything else are
-  left alone.
+  prototype H, round M1 section 2): a plain press on a card's link to a film,
+  an article or a recording (step 3b, on its player's skeleton) is held
+  here, at the press, and the page grows out of the card with the card's
+  picture and title in it (`PieceHeld`) while the router reads the piece's
+  page as before. The hold is let go once the page is drawn under it, or
+  when the press goes elsewhere. A phone's press is the peek's
+  (`PiecePeekHost`); a new tab and anything else are left alone.
 
   A quick read never cuts the grow short: the page waits for the rest of the
   travel spring before it is drawn (`growLeft`), none under Reduce Motion.

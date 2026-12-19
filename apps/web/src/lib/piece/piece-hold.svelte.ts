@@ -15,8 +15,8 @@ import { SPRINGS } from '$lib/motion/springs';
 import { type Press, peekHref } from './peek';
 import { backWord } from './piece-page';
 
-/** The card kinds whose page's top the held page draws: a film's or an article's picture. */
-export type HeldKind = 'video' | 'written';
+/** The card kinds whose page's top the held page draws: a film's or an article's picture, or a recording's player (as its skeleton). */
+export type HeldKind = 'video' | 'written' | 'audio';
 
 export interface PieceHeld {
   /** The piece's path and query, where the press goes. */
@@ -38,6 +38,7 @@ export interface PieceHeld {
 const KIND_OF: Record<string, HeldKind> = {
   video: 'video',
   article: 'written',
+  audio: 'audio',
 };
 
 /** What a card press holds, or null: not a plain press on a piece card's link, or a kind not drawn. */

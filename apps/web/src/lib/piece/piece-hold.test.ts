@@ -45,7 +45,7 @@ afterEach(() => {
 });
 
 describe('holdOf', () => {
-  it('holds a plain press on a film’s or an article’s card: its title, picture and boxes', () => {
+  it('holds a plain press on a film’s, an article’s or a recording’s card: its title, picture and boxes', () => {
     const held = holdOf(card('video'), HERE, PLAIN, main(), 100);
     expect(held).toMatchObject({
       href: '/content/morning-somatic-flow',
@@ -59,10 +59,11 @@ describe('holdOf', () => {
     expect(holdOf(card('article'), HERE, PLAIN, main(), 0)?.kind).toBe(
       'written'
     );
+    // A recording is held on its player's skeleton (step 3b).
+    expect(holdOf(card('audio'), HERE, PLAIN, main(), 0)?.kind).toBe('audio');
   });
 
-  it('holds nothing for a recording, a portal, a new tab or a link elsewhere', () => {
-    expect(holdOf(card('audio'), HERE, PLAIN, main(), 0)).toBeNull();
+  it('holds nothing for a portal, a new tab or a link elsewhere', () => {
     expect(
       holdOf(card('portal', '/journeys/bone-deep'), HERE, PLAIN, main(), 0)
     ).toBeNull();
