@@ -10,7 +10,8 @@
   - a desktop's film or article card grows into its page (step 2); a phone's
     press is the peek's (`PiecePeekHost`);
   - a link into one of your portals' insides draws its frame, and one to a
-    portal's sales page its dark ground and Back (step 3).
+    portal's sales page its dark ground and Back (step 3);
+  - a link to For you draws For you, from the org's sets (step 4).
   A new tab, a recording and anything else are left alone.
 
   A quick read never cuts a card's grow short: the page waits for the rest
@@ -27,17 +28,19 @@
   import { onNavigate } from '$app/navigation';
   import { navigating, page } from '$app/state';
   import type { SidebarPortal } from '$lib/components/layout/SidebarRail/sidebar-lists';
+  import type { ForYouFrame } from '$lib/piece/hold-of';
   import { growLeft, isHeldMove, pieceHold } from '$lib/piece/piece-hold.svelte';
   import type * as HeldPageModule from './HeldPage.svelte';
 
-  // The browser's copy of your portals (the sidebar's rows): an inside's frame is drawn from it.
-  const { portals }: { portals: Promise<SidebarPortal[]> } = $props();
+  // The frame's data: For you is drawn from its sets, an inside's frame from
+  // its copy of your portals (the sidebar's rows).
+  const { frame }: { frame: ForYouFrame & { yourPortals: Promise<SidebarPortal[]> } } = $props();
 
   const wide = new MediaQuery('(min-width: 64rem)');
   const reduced = new MediaQuery('(prefers-reduced-motion: reduce)');
 
-  // A link a press could hold: a card's, or one to a portal's inside or sales page.
-  const NEAR = 'a.sc__link, a[href*="/journeys/"]';
+  // A link a press could hold: a card's, one to a portal's inside or sales page, For you.
+  const NEAR = 'a.sc__link, a[href*="/journeys/"], a[href="/"]';
 
   // Whether the router has begun the held move (`navigating` names it).
   let begun = false;
@@ -45,7 +48,7 @@
   let list: readonly SidebarPortal[] = [];
   $effect(() => {
     let live = true;
-    portals.then(
+    frame.yourPortals.then(
       (rows) => {
         if (live) list = rows;
       },
@@ -107,6 +110,7 @@
       place: document.getElementById('main-content'),
       wide: wide.current,
       portals: list,
+      frame,
       now: performance.now(),
     });
     pieceHold.current = held;

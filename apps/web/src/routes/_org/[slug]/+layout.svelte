@@ -130,8 +130,8 @@
   // running, so the dim wins; at the commit the arrival wins, as the new
   // place is drawn while the move is still `navigating`. Its end clears
   // it, so a press that goes nowhere never replays it. A held press
-  // (PieceHoldHost: a card growing into its page, a portal's inside) does
-  // neither: its held page is the new one's first frame.
+  // (PieceHoldHost: a card growing into its page, a portal's inside or sales
+  // page, For you) does neither: its held page is the new one's first frame.
   const leaving = $derived(
     isPlaceMove(navigating.from, navigating.to) && !pieceHold.current
   );
@@ -877,7 +877,7 @@
     <!-- On a desktop a card opens into its page, and a portal's inside is
          there at the press (Codex-4mxee.10.18). -->
     {#if inside}
-      <PieceHoldHost portals={data.yourPortals} />
+      <PieceHoldHost frame={data} />
     {/if}
     <PiecePeekHost loadPage={readPiecePage}>
       {#snippet piece(PiecePage, pieceData)}

@@ -14,6 +14,7 @@
 
 <script lang="ts">
   import type { Held } from '$lib/piece/piece-hold.svelte';
+  import ForYouHeld from '../for-you/ForYouHeld.svelte';
   import InsideHeld from '../portal-inside/InsideHeld.svelte';
   import SalesHeld from '../portal-page/SalesHeld.svelte';
   import PieceHeld from './PieceHeld.svelte';
@@ -25,6 +26,8 @@
   <InsideHeld {held} />
 {:else if held.page === 'sales'}
   <SalesHeld />
+{:else if held.page === 'for-you'}
+  <ForYouHeld {held} />
 {:else}
   <PieceHeld {held} />
 {/if}

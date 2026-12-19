@@ -2,12 +2,34 @@
  * @vitest-environment jsdom
  *
  * What a press holds (Codex-4mxee.10.18): a desktop's film or article card
- * (step 2), and a link into one of your portals' insides (step 3).
+ * (step 2), a link into one of your portals' insides or to a sales page
+ * (step 3), and a link to For you (step 4).
  */
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SidebarPortal } from '$lib/components/layout/SidebarRail/sidebar-lists';
-import { holdOf, insideHoldOf, pieceHoldOf, salesHoldOf } from './hold-of';
+import type { ForYouPage } from '$lib/for-you/for-you-of';
+import { PICKS_COOKIE } from '$lib/for-you/picks';
+import {
+  forYouHoldOf,
+  holdOf,
+  insideHoldOf,
+  pieceHoldOf,
+  salesHoldOf,
+} from './hold-of';
 import { backWord } from './piece-page';
+
+// For you's own drawing from the copy is the page's (`for-you-of`); here,
+// only what the press makes of it.
+const drawn = vi.hoisted(() => ({
+  view: null as unknown,
+  asked: [] as unknown[],
+}));
+vi.mock('$lib/for-you/for-you-of', () => ({
+  forYouOf: (...args: unknown[]) => {
+    drawn.asked.push(args);
+    return drawn.view;
+  },
+}));
 
 const ORIGIN = 'http://of-blood-and-bones.lvh.me';
 const HERE = new URL(`${ORIGIN}/watch`);
@@ -262,12 +284,114 @@ describe('salesHoldOf', () => {
   });
 });
 
+describe('forYouHoldOf', () => {
+  const VIEW = { data: {}, remember: null } as unknown as ForYouPage;
+  const frame = {
+    org: { id: 'o1', slug: 'of-blood-and-bones', name: 'Of Blood & Bones' },
+    user: { name: 'Sam Viewer' },
+    sets: null,
+    setsLater: null,
+  };
+  const forYou = () => row('/');
+  const place = () => {
+    const el = main();
+    el.getBoundingClientRect = () => ({
+      top: 64,
+      left: 280,
+      width: 1160,
+      height: 900,
+      right: 1440,
+      bottom: 964,
+      x: 280,
+      y: 64,
+      toJSON: () => ({}),
+    });
+    return el;
+  };
+
+  afterEach(() => {
+    drawn.view = null;
+    drawn.asked = [];
+    vi.restoreAllMocks();
+  });
+
+  it('holds a plain press to For you from another place: the view the copy draws, in the place’s box at the page’s top', () => {
+    drawn.view = VIEW;
+    window.scrollY = 300;
+    const held = forYouHoldOf(forYou(), HERE, PLAIN, frame, place(), 11);
+    expect(held).toEqual({
+      page: 'for-you',
+      href: '/',
+      view: VIEW,
+      org: frame.org,
+      user: frame.user,
+      // the router scrolls to the top when it lands: the box lies as it will then
+      box: { top: 364, left: 280, width: 1160 },
+      at: 11,
+    });
+    window.scrollY = 0;
+  });
+
+  it('draws it as the page does, with the picks memory the browser’s cookie carries', () => {
+    drawn.view = VIEW;
+    vi.spyOn(document, 'cookie', 'get').mockReturnValue(
+      `${PICKS_COOKIE}=2026-12-19.abc`
+    );
+    forYouHoldOf(forYou(), HERE, PLAIN, frame, place(), 0);
+    const [org, sets, words] = drawn.asked[0] as [
+      unknown,
+      unknown,
+      { now: string; picksMemory: string | null },
+    ];
+    expect(org).toBe(frame.org);
+    expect(sets).toBe(frame);
+    expect(typeof words.now).toBe('string');
+    expect(words.picksMemory).toBe('2026-12-19.abc');
+  });
+
+  it('holds nothing when the copy cannot draw it yet: the move is a plain one, nothing guessed', () => {
+    drawn.view = null;
+    expect(forYouHoldOf(forYou(), HERE, PLAIN, frame, place(), 0)).toBeNull();
+  });
+
+  it('holds nothing from For you itself, for a new tab, another site, another page, or with no frame', () => {
+    drawn.view = VIEW;
+    const there = new URL(`${ORIGIN}/`);
+    expect(forYouHoldOf(forYou(), there, PLAIN, frame, place(), 0)).toBeNull();
+    expect(
+      forYouHoldOf(
+        forYou(),
+        HERE,
+        { ...PLAIN, altKey: true },
+        frame,
+        place(),
+        0
+      )
+    ).toBeNull();
+    expect(
+      forYouHoldOf(
+        row('http://elsewhere.lvh.me/'),
+        HERE,
+        PLAIN,
+        frame,
+        place(),
+        0
+      )
+    ).toBeNull();
+    expect(
+      forYouHoldOf(row('/watch'), HERE, PLAIN, frame, place(), 0)
+    ).toBeNull();
+    expect(forYouHoldOf(forYou(), HERE, PLAIN, null, place(), 0)).toBeNull();
+  });
+});
+
 describe('holdOf', () => {
   it('holds a sales page at every width, and your own inside as its inside', () => {
     const on = (wide: boolean) => ({
       place: main(),
       wide,
       portals: [portal()],
+      frame: null,
       now: 0,
     });
     expect(
@@ -286,6 +410,7 @@ describe('holdOf', () => {
       place: main(),
       wide,
       portals: [portal()],
+      frame: null,
       now: 0,
     });
     expect(holdOf(card('video'), HERE, PLAIN, on(true))?.page).toBe('piece');

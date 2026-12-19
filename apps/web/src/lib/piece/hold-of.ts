@@ -8,9 +8,14 @@
  * the held page draws only what is sure to be where the page draws it.
  */
 import type { SidebarPortal } from '$lib/components/layout/SidebarRail/sidebar-lists';
+import { forYouOf } from '$lib/for-you/for-you-of';
+import { picksMemoryIn } from '$lib/for-you/picks';
+import type { FrameSets } from '$lib/org-copy/place-sets';
+import { cookieIn } from '$lib/org-copy/sets';
 import { AT_HOME } from '$lib/portals/inside/address';
 import { type Press, peekHref } from './peek';
 import type {
+  ForYouHeld,
   Held,
   HeldKind,
   InsideHeld,
@@ -130,6 +135,61 @@ export function salesHoldOf(
   return { page: 'sales', href: `${to.pathname}${to.search}`, at: now };
 }
 
+/** The frame's data For you is drawn from: the org, who you are, its sets. */
+export interface ForYouFrame extends FrameSets {
+  org: { id: string; slug: string; name: string };
+  user: { name: string | null } | null;
+}
+
+/**
+ * A plain press on a link to the org's address, from another place: For
+ * you, drawn from the org's sets as the page draws it (`forYouOf`, with the
+ * picks memory the browser's cookie carries, as the request does), or null
+ * when the copy cannot draw it yet (the catalogue not held): then the move is
+ * a plain one, and nothing is guessed. Its box is the place's, as it lies
+ * with the page at its top (the router scrolls there when it lands).
+ */
+export function forYouHoldOf(
+  link: Element,
+  here: URL,
+  press: Press,
+  frame: ForYouFrame | null,
+  place: Element | null,
+  now: number
+): ForYouHeld | null {
+  if (
+    !(link instanceof HTMLAnchorElement) ||
+    !plain(press) ||
+    !frame ||
+    !place
+  ) {
+    return null;
+  }
+  const to = new URL(link.href, here);
+  if (
+    to.origin !== here.origin ||
+    to.pathname !== '/' ||
+    here.pathname === '/'
+  ) {
+    return null;
+  }
+  const view = forYouOf(frame.org, frame, {
+    now: new Date().toISOString(),
+    picksMemory: picksMemoryIn(cookieIn(document.cookie)),
+  });
+  if (!view) return null;
+  const box = place.getBoundingClientRect();
+  return {
+    page: 'for-you',
+    href: `${to.pathname}${to.search}`,
+    view,
+    org: frame.org,
+    user: frame.user,
+    box: { top: box.top + window.scrollY, left: box.left, width: box.width },
+    at: now,
+  };
+}
+
 /** What a press on this link holds, or null: a plain move. */
 export function holdOf(
   link: Element,
@@ -140,12 +200,15 @@ export function holdOf(
     /** A desktop: a phone's card opens a peek (PiecePeekHost). */
     wide: boolean;
     portals: readonly SidebarPortal[];
+    /** The frame For you is drawn from, or null outside an org's space. */
+    frame: ForYouFrame | null;
     now: number;
   }
 ): Held | null {
   return (
     (on.wide ? pieceHoldOf(link, here, press, on.place, on.now) : null) ??
     insideHoldOf(link, here, press, on.portals, on.now) ??
-    salesHoldOf(link, here, press, on.now)
+    salesHoldOf(link, here, press, on.now) ??
+    forYouHoldOf(link, here, press, on.frame, on.place, on.now)
   );
 }

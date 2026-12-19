@@ -9,7 +9,8 @@
  *   card with the card's picture and title in it;
  * - step 3, a portal's inside: its frame is there at the press, on its own
  *   ground, with the portal's name and how far you are; a portal's sales
- *   page: its dark ground and Back.
+ *   page: its dark ground and Back;
+ * - step 4, For you: itself, drawn from the org's sets as the page draws it.
  *
  * A hold is taken at the press (the link's own click, before the router's)
  * and let go once the page is drawn under it, or the move goes elsewhere.
@@ -19,6 +20,7 @@
  * What a press holds is read in `hold-of.ts`, which only the held page's
  * own (later) read carries.
  */
+import type { ForYouPage } from '$lib/for-you/for-you-of';
 import { SPRINGS } from '$lib/motion/springs';
 
 /** The card kinds whose page's top the held page draws: a film's or an article's picture. */
@@ -65,7 +67,24 @@ export interface SalesHeld {
   at: number;
 }
 
-export type Held = PieceHeld | InsideHeld | SalesHeld;
+/**
+ * For you, drawn at the press (step 4) from the org's sets, as the page
+ * draws it, while the router reads the page (it reads only the org).
+ */
+export interface ForYouHeld {
+  page: 'for-you';
+  /** The org's address, where the press goes. */
+  href: string;
+  /** For you, as the page will draw it from the same copy (`forYouOf`). */
+  view: ForYouPage;
+  org: { id: string; slug: string; name: string };
+  user: { name: string | null } | null;
+  /** The place's box with the page at its top: where For you is drawn. */
+  box: { top: number; left: number; width: number };
+  at: number;
+}
+
+export type Held = PieceHeld | InsideHeld | SalesHeld | ForYouHeld;
 
 /** Whether a move's destination is the held page. */
 export function isHeldMove(
