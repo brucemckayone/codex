@@ -65,6 +65,7 @@
     LibraryIcon,
   } from '$lib/components/ui/Icon';
   import { Alert } from '$lib/components/ui';
+  import Awaits, { PENDING } from '$lib/components/ui/Skeleton/Awaits.svelte';
   import Skeleton from '$lib/components/ui/Skeleton/Skeleton.svelte';
   import { AccessRevokedOverlay } from '$lib/components/AccessRevokedOverlay';
   import type {
@@ -797,6 +798,20 @@
       : null
   );
 
+  // The hero waits while access is read, or while the player that plays it
+  // is (Awaits: its shapes become what lands; a picture held meanwhile
+  // stays). Read in the hero's own order: what wins over a wait wins first.
+  const staged = $derived(hosted && stagePiece !== null && stageStream !== null);
+  const videoWaits = $derived(
+    !showRevokedOverlay &&
+      (hasAccess && streamingUrl
+        ? !staged && !VideoPlayer
+        : !(previewUrl && accessState.status === 'preview') && accessLoading)
+  );
+  const audioWaits = $derived(
+    !showRevokedOverlay && (hasAccess && streamingUrl ? !staged && !AudioPlayer : accessLoading)
+  );
+
   // ── The piece look (Codex-4mxee.9.2; prototype H, kit/piece.js) ──
   /** The stage's start: its length, or Resume from (the piece look only). */
   const stageStart = $derived(
@@ -1083,11 +1098,14 @@
 
 <!-- The lock's second line; a skeleton pill while the plan names load. -->
 {#snippet lockSubtext()}
-  {#if lockCtaSubtext}
-    <p class="content-detail__cta-subtext">{lockCtaSubtext}</p>
-  {:else}
-    <Skeleton class="skeleton-circle" width="var(--space-32)" height="var(--text-sm)" aria-hidden="true" data-wait="plans" />
-  {/if}
+  <Awaits value={lockCtaSubtext ?? PENDING}>
+    {#snippet waiting()}
+      <Skeleton class="skeleton-circle" width="var(--space-32)" height="var(--text-sm)" />
+    {/snippet}
+    {#snippet children(line)}
+      <p class="content-detail__cta-subtext">{line}</p>
+    {/snippet}
+  </Awaits>
 {/snippet}
 
 <!-- The page's parts, drawn in place by either look (Codex-4mxee.9.2). -->
@@ -1113,7 +1131,24 @@
   <div class="content-detail__player" class:content-detail__player--cinema={cinemaMode} data-content-type="video" tabindex="-1" bind:this={heroEl}>
     {#if player}
       {@render player()}
-    {:else if showRevokedOverlay}
+    {:else}
+      <Awaits value={videoWaits ? PENDING : true}>
+        {#snippet waiting()}
+          {#if accessLoading && look === 'piece' && thumbnailUrl}
+            <!-- The piece look keeps its picture while access is read (H draws
+                 the still at once; a peek rises with the card's picture). -->
+            <div class="pc-preview-start" data-pc="hero-waiting" aria-busy="true">
+              {@render thumbnailImage(false)}
+              <span class="pc-preview-start__shade" aria-hidden="true"></span>
+            </div>
+          {:else}
+            <div class="content-detail__player-skeleton">
+              <Skeleton height="100%" />
+            </div>
+          {/if}
+        {/snippet}
+        {#snippet children()}
+    {#if showRevokedOverlay}
       <!-- Revoked overlay sits over the poster / preview so the user sees
            "why" without losing the thumbnail context (Codex-zdf2u). -->
       {#if thumbnailUrl}
@@ -1146,10 +1181,6 @@
           {cinemaMode}
           oncinemachange={(v) => (cinemaMode = v)}
         />
-      {:else}
-        <div class="content-detail__player-skeleton">
-          <Skeleton height="100%" data-wait="access" />
-        </div>
       {/if}
     {:else if previewUrl && accessState.status === 'preview' && look === 'piece' && previewRun === 0}
       <!-- The piece look (H): the still picture and one glass pill; the
@@ -1197,17 +1228,6 @@
         {/snippet}
       </svelte:boundary>
       {/key}
-    {:else if accessLoading && look === 'piece' && thumbnailUrl}
-      <!-- The piece look keeps its picture while access is read (H draws
-           the still at once; a peek rises with the card's picture). -->
-      <div class="pc-preview-start" data-pc="hero-waiting" aria-busy="true">
-        {@render thumbnailImage(false)}
-        <span class="pc-preview-start__shade" aria-hidden="true"></span>
-      </div>
-    {:else if accessLoading}
-      <div class="content-detail__player-skeleton">
-        <Skeleton height="100%" data-wait="access" />
-      </div>
     {:else if showUnplayable}
       <!-- Access passed, nothing to play: a poster and a plain note, no lock
            and no paywall copy (Codex-h3ipg). -->
@@ -1236,6 +1256,9 @@
         </div>
       </div>
     {/if}
+        {/snippet}
+      </Awaits>
+    {/if}
   </div>
   {/if}
 {/snippet}
@@ -1251,7 +1274,15 @@
       <div class="content-detail__player content-detail__player--audio" data-content-type="audio" tabindex="-1" bind:this={heroEl}>
         {#if player}
           {@render player()}
-        {:else if showRevokedOverlay}
+        {:else}
+          <Awaits value={audioWaits ? PENDING : true}>
+            {#snippet waiting()}
+              <div class="audio-player-skeleton">
+                <Skeleton height="var(--player-height-audio)" />
+              </div>
+            {/snippet}
+            {#snippet children()}
+        {#if showRevokedOverlay}
           <div class="content-detail__audio-locked">
             {#if thumbnailUrl}
               {@render thumbnailImage(true)}
@@ -1276,15 +1307,7 @@
               shaderPreset={content.shaderPreset ?? null}
               expiresAt={streamingExpiresAt ?? null}
             />
-          {:else}
-            <div class="audio-player-skeleton">
-              <Skeleton height="var(--player-height-audio)" data-wait="access" />
-            </div>
           {/if}
-        {:else if accessLoading}
-          <div class="audio-player-skeleton">
-            <Skeleton height="var(--player-height-audio)" data-wait="access" />
-          </div>
         {:else if showUnplayable}
           <!-- Access passed, nothing to play (Codex-h3ipg): the locked card's
                frame without the lock or the paywall copy. -->
@@ -1310,6 +1333,9 @@
             </div>
           </div>
         {/if}
+            {/snippet}
+          </Awaits>
+        {/if}
       </div>
     {/if}
 {/snippet}
@@ -1322,7 +1348,8 @@
       exactly ONE gate renders. Each gate is a <section> labelled by its
       price amount span (Codex-jo819 O2).
     -->
-    {#if !accessLoading}
+    <Awaits value={accessLoading ? PENDING : true}>
+      {#snippet children()}
       {#if disputeReason}
         <!-- Paused by a payment dispute: no Buy, Subscribe or Upgrade. Video
              and audio say why in the player's overlay; a written item has
@@ -1402,14 +1429,17 @@
             <span id="purchase-label-sub" class="content-detail__price-amount">
               {planCopy.title}
             </span>
-            {#if planCopy.full}
+            <Awaits value={planCopy.full ? true : PENDING}>
+              {#snippet waiting()}
+                <Skeleton class="skeleton-circle" width="var(--space-32)" height="var(--text-sm)" />
+              {/snippet}
+              {#snippet children()}
               <span class="content-detail__price-label" data-testid="plan-paywall-line">{planCopy.full}</span>
               {#if planCopy.timing}
                 <span class="content-detail__price-label" data-testid="plan-paywall-timing">{planCopy.timing}</span>
               {/if}
-            {:else}
-              <Skeleton class="skeleton-circle" width="var(--space-32)" height="var(--text-sm)" aria-hidden="true" data-wait="plans" />
-            {/if}
+              {/snippet}
+            </Awaits>
           </div>
 
           {#if isAuthenticated && content.organizationId}
@@ -1580,21 +1610,25 @@
           </div>
         </section>
       {/if}
-    {/if}
+      {/snippet}
+    </Awaits>
 {/snippet}
 
 {#snippet bodyBlock()}
     {#if contentBodyHtml}
+      <Awaits value={!hasAccess && accessLoading ? PENDING : true}>
+      {#snippet waiting()}
+        <div class="content-detail__body content-detail__body--locked">
+          <div class="content-detail__body-skeleton">
+            <Skeleton height="var(--text-base)" />
+            <Skeleton width="60%" height="var(--text-base)" order={1} />
+          </div>
+        </div>
+      {/snippet}
+      {#snippet children()}
       {#if hasAccess}
         <div class="content-detail__body" bind:this={articleBodyEl}>
           <ProseContent html={contentBodyHtml} />
-        </div>
-      {:else if accessLoading}
-        <div class="content-detail__body content-detail__body--locked">
-          <div class="content-detail__body-skeleton">
-            <Skeleton height="var(--text-base)" data-wait="access" />
-            <Skeleton width="60%" height="var(--text-base)" order={1} data-wait="access" />
-          </div>
         </div>
       {:else}
         <!--
@@ -1616,6 +1650,8 @@
           </div>
         </div>
       {/if}
+      {/snippet}
+      </Awaits>
     {:else if contentBodyUnavailable}
       <!-- Stored text that failed to render (Codex-uuz1g): said, not blank. -->
       <Alert variant="warning" class="content-detail__body-unavailable">
@@ -1652,6 +1688,11 @@
              topic in the meta line instead. Until the course read lands, a
              piece with a topic keeps the crumb's line, empty, so nothing
              jumps or swaps. -->
+        <Awaits value={topic && journeyPending ? PENDING : true}>
+          {#snippet waiting()}
+            <p class="content-detail__breadcrumb pc-crumb" data-pc="crumb-waiting" aria-hidden="true"><Skeleton words={14} /></p>
+          {/snippet}
+          {#snippet children()}
         {#if journeyLink}
           <nav class="content-detail__breadcrumb pc-crumb" aria-label="Breadcrumb">
             <a class="content-detail__breadcrumb-link" href={journeyLink.salesHref}>
@@ -1660,13 +1701,13 @@
             <span class="content-detail__breadcrumb-sep" aria-hidden="true">›</span>
             <span class="content-detail__breadcrumb-current">{contentTypeBadge}</span>
           </nav>
-        {:else if topic && journeyPending}
-          <p class="content-detail__breadcrumb pc-crumb" data-pc="crumb-waiting" aria-hidden="true"><Skeleton words={14} data-wait="course" /></p>
         {:else if topic}
           <nav class="content-detail__breadcrumb pc-crumb" aria-label="Breadcrumb">
             <a class="content-detail__breadcrumb-link" data-pc="topic" href={topic.href}>{topic.name}</a>
           </nav>
         {/if}
+          {/snippet}
+        </Awaits>
         <h1 class="content-detail__title pc-title" id="pcTitle" tabindex="-1">{content.title}</h1>
         <!-- No price or Bought badge here (H): access shows in the hero, Play
              against the gate, and "Bought" was wrong for a piece a

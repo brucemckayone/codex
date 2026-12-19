@@ -17,6 +17,7 @@
   server refuses).
 -->
 <script lang="ts">
+  import Awaits from '$lib/components/ui/Skeleton/Awaits.svelte';
   import { untrack } from 'svelte';
   import {
     type PlaybackProgress,
@@ -214,9 +215,11 @@
 -->
 {#snippet picked()}
   {#if data.fromOrg.picks.length > 0}
-    {#await continueAndPortals}
+    <Awaits value={continueAndPortals}>
+      {#snippet waiting()}
       <ForYouPartSkeleton shape="tile" cards={Math.min(data.fromOrg.picks.length, 3)} />
-    {:then [cont, portals]}
+      {/snippet}
+      {#snippet children([cont, portals])}
       <ForYouPicked
         picks={picksShown(
           data.fromOrg.picks,
@@ -226,7 +229,8 @@
         orgSlug={org.slug}
         words={pickWordsOf}
       />
-    {/await}
+      {/snippet}
+    </Awaits>
   {/if}
 {/snippet}
 
@@ -242,21 +246,25 @@
       <ForYouWelcome {firstName} orgName={org.name} standing={data.yours.standing} />
       <!-- A payment that did not go through: the calm line under the welcome
            (Codex-4mxee.10.7, home-you U2), in HealthBanner's place inside. -->
-      {#await data.yours.standing then read}
+      <Awaits value={data.yours.standing}>
+        {#snippet children(read)}
         <PayLine
           orgId={org.id}
           where="foryou"
           memberDue={read.ok && read.value.kind === 'member' && read.value.due ? { name: read.value.tierName } : null}
         />
-      {/await}
+        {/snippet}
+      </Awaits>
     </div>
 
     <!-- Your things on one quiet surface (prototype H, kit/fy.css halves):
          the page's surface with a breath of the org's own colour in it. -->
     <div class="for-you__mine">
-    {#await continueAndPortals}
+    <Awaits value={continueAndPortals}>
+      {#snippet waiting()}
       <ForYouPartSkeleton />
-    {:then [cont, portals]}
+      {/snippet}
+      {#snippet children([cont, portals])}
       <ForYouContinuePart
         read={cont}
         {portals}
@@ -264,17 +272,23 @@
         {localProgress}
         orgSlug={org.slug}
       />
-    {/await}
+      {/snippet}
+    </Awaits>
 
-    {#await data.yours.portals}
+    <Awaits value={data.yours.portals}>
+      {#snippet waiting()}
       <ForYouPartSkeleton cards={1} />
-    {:then portals}
+      {/snippet}
+      {#snippet children(portals)}
       <ForYouPortals read={portals} />
-    {/await}
+      {/snippet}
+    </Awaits>
 
-    {#await newSinceWithAbove}
+    <Awaits value={newSinceWithAbove}>
+      {#snippet waiting()}
       <ForYouPartSkeleton />
-    {:then [newSince, cont, portals, access]}
+      {/snippet}
+      {#snippet children([newSince, cont, portals, access])}
       <ForYouNewSince
         read={newSince}
         shownAbove={shownAbove(cont, portals)}
@@ -282,7 +296,8 @@
         {now}
         {access}
       />
-    {/await}
+      {/snippet}
+    </Awaits>
     </div>
   </div>
 
@@ -298,15 +313,20 @@
       {@render picked()}
     {/if}
 
-    {#await data.fromOrg.topics}
+    <Awaits value={data.fromOrg.topics}>
+      {#snippet waiting()}
       <ForYouPartSkeleton shape="tile" cards={4} />
-    {:then topics}
+      {/snippet}
+      {#snippet children(topics)}
       <ForYouTopics read={topics} />
-    {/await}
+      {/snippet}
+    </Awaits>
 
-    {#await newSinceWithAbove}
+    <Awaits value={newSinceWithAbove}>
+      {#snippet waiting()}
       <ForYouPartSkeleton shape="tile" cards={4} />
-    {:then [newSince, cont, portals, access]}
+      {/snippet}
+      {#snippet children([newSince, cont, portals, access])}
       <ForYouLibrary
         pieces={libraryRow(
           data.fromOrg.newest,
@@ -315,11 +335,14 @@
         orgSlug={org.slug}
         {access}
       />
-    {/await}
+      {/snippet}
+    </Awaits>
 
-    {#await portalsAndAccess}
+    <Awaits value={portalsAndAccess}>
+      {#snippet waiting()}
       <ForYouPartSkeleton shape="tile" />
-    {:then [yours, access]}
+      {/snippet}
+      {#snippet children([yours, access])}
       <ForYouStartPortals
         portals={toStart(yours)}
         total={data.fromOrg.portalsAtCap ? null : data.fromOrg.portals.length}
@@ -328,7 +351,8 @@
           ? (portal) => portalCardWords(portal, access.value, yoursIds(yours))
           : undefined}
       />
-    {/await}
+      {/snippet}
+    </Awaits>
 
     {#if data.fromOrg.pickedAtFoot}
       {@render picked()}
@@ -372,7 +396,9 @@
     background: color-mix(in oklab, var(--color-brand-primary) 6%, var(--color-surface));
   }
 
-  .for-you__mine:not(:has(> *)) {
+  /* Its parts wait inside `Awaits`, which draws no box: one with nothing
+     in it is empty here too. */
+  .for-you__mine:not(:has(> :not(:global(.awaits)), > :global(.awaits) > *)) {
     display: none;
   }
 

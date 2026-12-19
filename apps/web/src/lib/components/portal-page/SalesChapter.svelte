@@ -15,6 +15,7 @@
   framed beside the words and never under them, prices only from the offer.
 -->
 <script lang="ts">
+  import Awaits from '$lib/components/ui/Skeleton/Awaits.svelte';
   import { flushSync } from 'svelte';
   import HeroLoopVideo from '$lib/components/ui/HeroLoopVideo/HeroLoopVideo.svelte';
   import IntroVideoModal from '$lib/components/ui/IntroVideoModal/IntroVideoModal.svelte';
@@ -232,16 +233,19 @@
   <div class="ps" data-t="reel">
     <div class="ps-reel__words">{@render head(c.eyebrow, c.heading)}</div>
     <figure class="ps-media ps-media--wide" data-kind="clip">
-      {#await sellPreview then preview}
+      <Awaits value={sellPreview}>
+        {#snippet children(preview)}
         {@const clip = preview?.reel}
         {#if clip}
           <HeroLoopVideo src={clip.playlistUrl} posterUrl={clip.posterUrl ?? null} />
         {:else}
           <p class="pp-unread">The clip could not load just now.</p>
         {/if}
-      {:catch}
+        {/snippet}
+        {#snippet failed()}
         <p class="pp-unread">The clip could not load just now.</p>
-      {/await}
+        {/snippet}
+      </Awaits>
     </figure>
     {#if c.caption}<p class="pp-meta ps-cap">{c.caption}</p>{/if}
     {@render openInBuilder(c.sectionId, 'Preview')}
@@ -249,17 +253,21 @@
 {:else if c.kind === 'guide'}
   {@const more = c.quote !== null && (c.story !== null || c.credentials.length > CAP.creds)}
   <div class="pp-guide ps-guide pg-guide">
-    {#await sellPreview}
+    <Awaits value={sellPreview}>
+      {#snippet waiting()}
       <span class="pp-guide__pic" data-mark aria-hidden="true">{c.initials}</span>
-    {:then preview}
+      {/snippet}
+      {#snippet children(preview)}
       {#if preview?.guidePortraitUrl}
         <img class="pp-guide__pic" src={getThumbnailUrl(preview.guidePortraitUrl, 'md')} alt="" loading="lazy" />
       {:else}
         <span class="pp-guide__pic" data-mark aria-hidden="true">{c.initials}</span>
       {/if}
-    {:catch}
+      {/snippet}
+      {#snippet failed()}
       <span class="pp-guide__pic" data-mark aria-hidden="true">{c.initials}</span>
-    {/await}
+      {/snippet}
+    </Awaits>
     <div class="pp-guide__words">
       <p class="pp-over">{c.eyebrow}</p>
       <h2 class="pp-guide__name">{c.guide}</h2>

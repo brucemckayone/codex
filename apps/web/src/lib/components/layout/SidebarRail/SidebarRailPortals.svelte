@@ -13,6 +13,8 @@
   paints in --color-heading.
 -->
 <script lang="ts">
+  import Awaits from '$lib/components/ui/Skeleton/Awaits.svelte';
+  import Skeleton from '$lib/components/ui/Skeleton/Skeleton.svelte';
   import { onMount } from 'svelte';
   import { page } from '$app/state';
   import { getThumbnailUrl } from '$lib/utils/image';
@@ -32,12 +34,14 @@
   onMount(loadClosedGroups);
 </script>
 
-{#await portals}
+<Awaits value={portals}>
+  {#snippet waiting()}
   <div class="rail-portals rail-portals--loading" aria-hidden="true">
-    <span class="rail-portals__shimmer"></span>
-    <span class="rail-portals__shimmer"></span>
+    <Skeleton class="rail-portals__shape" height="var(--space-10)" />
+    <Skeleton class="rail-portals__shape" height="var(--space-10)" order={1} />
   </div>
-{:then list}
+  {/snippet}
+  {#snippet children(list)}
   {#if list.length > 0}
     <section class="rail-portals" aria-labelledby="rail-portals-head">
       <SidebarRailGroupHead
@@ -80,7 +84,8 @@
       </div>
     </section>
   {/if}
-{/await}
+  {/snippet}
+</Awaits>
 
 <style>
   .rail-portals {
@@ -184,23 +189,7 @@
     margin-inline: var(--space-3);
   }
 
-  .rail-portals__shimmer {
-    display: block;
-    block-size: var(--space-10);
+  .rail-portals--loading :global(.rail-portals__shape) {
     border-radius: var(--radius-md);
-    background: var(--color-surface-secondary);
-    animation: rail-portals-shimmer var(--duration-slowest) var(--ease-in-out) infinite alternate;
-  }
-
-  @keyframes rail-portals-shimmer {
-    to {
-      opacity: 0.5;
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .rail-portals__shimmer {
-      animation: none;
-    }
   }
 </style>

@@ -447,7 +447,7 @@ html[data-spp] { overflow: hidden; }
 .spp :is(.spp-btn, .pp-icon, .pp-where, .pp-skip, .pp-quiet, .pp-on, .pp-list button, .pp-builder):focus-visible { outline: var(--border-width-thick) solid var(--color-focus); outline-offset: var(--border-width-thick); }
 
 /* ── A clip in its frame: the app's previews loop silently (HeroLoopVideo) ── */
-.ps-media > :is(.hero-loop, div) { inline-size: 100%; block-size: 100%; }
+.ps-media > :is(.hero-loop, div), .ps-media > .awaits > :is(.hero-loop, div) { inline-size: 100%; block-size: 100%; }
 
 /* ── The owner, looking at their own page: "Open in the builder" (H round P4) ── */
 .pp-builder { justify-self: start; display: inline-flex; align-items: center; min-block-size: var(--tap-target-min); padding-inline: var(--space-4); border-radius: var(--radius-full); border: var(--border-width) dashed var(--pp-line); background: var(--pp-glass); color: var(--pp-ink); font-size: var(--text-sm); text-decoration: none; }

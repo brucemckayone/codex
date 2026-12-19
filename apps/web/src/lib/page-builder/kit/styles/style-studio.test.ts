@@ -189,12 +189,13 @@ describe("the portrait frame's room (Codex-61zsk.31)", () => {
       source
     ).find(
       (r) =>
-        r.selector === '.guide-split:has(> .guide__portrait)' &&
+        // Its portrait waits in an Awaits (no box): the rule reaches through it.
+        r.selector.startsWith('.guide-split:has(> .guide__portrait') &&
         r.decls.has('grid-template-columns')
     );
     const room = rulesOf(uncomment(readFileSync(SHEET, 'utf8'))).find(
       (r) =>
-        r.selector.endsWith('.guide-split > .guide__portrait') &&
+        r.selector.includes('.guide-split > .guide__portrait') &&
         r.decls.has('margin-block-end')
     );
     const width = split?.query.match(/^\(min-width: ([\d.]+rem)\)$/)?.[1];

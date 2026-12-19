@@ -9,6 +9,8 @@
   while relatedContent and accessAndProgress are streamed as bare promises.
 -->
 <script lang="ts">
+  import Awaits, { PENDING } from '$lib/components/ui/Skeleton/Awaits.svelte';
+  import Skeleton from '$lib/components/ui/Skeleton/Skeleton.svelte';
   import { untrack } from 'svelte';
   import { enhance } from '$app/forms';
   import { invalidate } from '$app/navigation';
@@ -199,12 +201,14 @@
   {/snippet}
 
   {#snippet purchaseForm()}
-    {#if accessState.loading}
+    <Awaits value={accessState.loading ? PENDING : true}>
+    {#snippet waiting()}
       <div class="access-skeleton">
-        <div class="skeleton skeleton--wide"></div>
-        <div class="skeleton skeleton--button"></div>
+        <Skeleton height="var(--space-6)" />
+        <Skeleton class="access-skeleton__button" height="var(--space-12)" order={1} />
       </div>
-    {:else}
+    {/snippet}
+    {#snippet children()}
       <form method="POST" action="?/purchase" use:enhance={handlePurchase}>
         <input type="hidden" name="contentId" value={content.id} />
         <button
@@ -219,27 +223,30 @@
           {/if}
         </button>
       </form>
-    {/if}
+    {/snippet}
+    </Awaits>
   {/snippet}
 </ContentDetailView>
 
 <!-- Streamed related content section (below fold) -->
-{#await data.relatedContent}
+<Awaits value={data.relatedContent}>
+  {#snippet waiting()}
   <section class="content-detail__related content-detail__related--streamed">
     <div class="related-skeleton__header">
-      <div class="skeleton skeleton--heading"></div>
+      <Skeleton width="240px" height="var(--text-lg)" />
     </div>
     <div class="related-skeleton__grid">
-      {#each Array(3) as _}
+      {#each Array(3) as _, i (i)}
         <div class="related-skeleton__card">
-          <div class="skeleton skeleton--thumbnail"></div>
-          <div class="skeleton skeleton--title"></div>
-          <div class="skeleton skeleton--meta"></div>
+          <Skeleton class="related-skeleton__thumb" height="auto" order={i} />
+          <Skeleton width="80%" height="var(--text-base)" order={i} />
+          <Skeleton width="50%" height="var(--text-sm)" order={i} />
         </div>
       {/each}
     </div>
   </section>
-{:then relatedItems}
+  {/snippet}
+  {#snippet children(relatedItems)}
   {#if relatedItems && relatedItems.length > 0}
     {@const filtered = relatedItems
       .filter((item) => item.id !== content.id && item.creator?.id === content.creator?.id)
@@ -251,54 +258,20 @@
       class="content-detail__related--streamed"
     />
   {/if}
-{/await}
+  {/snippet}
+</Awaits>
 {/key}
 
 <style>
-  /* ── Skeleton Loading States ── */
-  .skeleton {
-    background: linear-gradient(
-      90deg,
-      var(--color-surface-secondary) 25%,
-      var(--color-surface-tertiary) 50%,
-      var(--color-surface-secondary) 75%
-    );
-    background-size: 200% 100%;
-    animation: shimmer 1.5s infinite;
-    border-radius: var(--radius-md);
-  }
-
-  .skeleton--wide {
-    width: 100%;
-    height: var(--space-6);
-  }
-
-  .skeleton--button {
-    width: 100%;
-    height: var(--space-12);
-    border-radius: var(--radius-md);
+  /* ── While it is read (Awaits): the buy box's line and its button ── */
+  .access-skeleton :global(.access-skeleton__button) {
     margin-top: var(--space-3);
+    border-radius: var(--radius-md);
   }
 
-  .skeleton--heading {
-    width: 240px;
-    height: var(--text-lg);
-  }
-
-  .skeleton--thumbnail {
-    width: 100%;
+  .related-skeleton__card :global(.related-skeleton__thumb) {
     aspect-ratio: 16 / 9;
     border-radius: var(--radius-lg);
-  }
-
-  .skeleton--title {
-    width: 80%;
-    height: var(--text-base);
-  }
-
-  .skeleton--meta {
-    width: 50%;
-    height: var(--text-sm);
   }
 
   .access-skeleton {
@@ -353,10 +326,5 @@
     .related-skeleton__grid {
       grid-template-columns: repeat(4, 1fr);
     }
-  }
-
-  @keyframes shimmer {
-    0% { background-position: 200% 0; }
-    100% { background-position: -200% 0; }
   }
 </style>

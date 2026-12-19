@@ -23,6 +23,7 @@
   import { page } from '$app/state';
   import ForYouHead from '$lib/components/for-you/ForYouHead.svelte';
   import ForYouPartSkeleton from '$lib/components/for-you/ForYouPartSkeleton.svelte';
+  import Awaits, { PENDING } from '$lib/components/ui/Skeleton/Awaits.svelte';
   import ForYouPortals from '$lib/components/for-you/ForYouPortals.svelte';
   import JourneyCard from '$lib/components/journeys/JourneyCard.svelte';
   import JourneyEntryCard from '$lib/components/journeys/JourneyEntryCard.svelte';
@@ -183,10 +184,13 @@
       {/if}
       <p><button type="button" class="portals__clear" onclick={() => (chip = null)}>{m.portals_page_clear()}</button></p>
     </section>
-  {:else if yours === null || access === null}
-    <ForYouPartSkeleton cards={1} />
-    <ForYouPartSkeleton shape="tile" cards={3} />
   {:else}
+    <Awaits value={yours === null || access === null ? PENDING : yours}>
+    {#snippet waiting()}
+      <ForYouPartSkeleton cards={1} />
+      <ForYouPartSkeleton shape="tile" cards={3} />
+    {/snippet}
+    {#snippet children(yours)}
     {@const mine = yoursIds(yours)}
     {@const rest = morePortals(all, mine)}
     <ForYouPortals read={yours} allLink={false} />
@@ -205,6 +209,8 @@
         </ul>
       </section>
     {/if}
+    {/snippet}
+    </Awaits>
   {/if}
   </div>
 </div>

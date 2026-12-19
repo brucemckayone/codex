@@ -12,10 +12,6 @@
         options: ['video', 'audio', 'article'],
         description: 'Type of content',
       },
-      loading: {
-        control: 'boolean',
-        description: 'Show loading skeleton state',
-      },
     },
   });
 </script>
@@ -63,14 +59,6 @@
       displayName: "TypeScript Fan"
     }}
     href="/content/3"
-  />
-</Story>
-
-<Story name="Loading State" args={{ loading: true }}>
-  <ContentCard
-    id="4"
-    title="Loading Content"
-    loading={true}
   />
 </Story>
 

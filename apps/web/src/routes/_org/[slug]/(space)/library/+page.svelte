@@ -58,6 +58,7 @@
   import LibraryRow from '$lib/components/library/LibraryRow.svelte';
   import { ChevronLeftIcon, SlidersIcon } from '$lib/components/ui/Icon';
   import { Skeleton } from '$lib/components/ui/Skeleton';
+  import Awaits, { PENDING } from '$lib/components/ui/Skeleton/Awaits.svelte';
   import {
     everyOf,
     GROUPED,
@@ -455,9 +456,12 @@
       {#if part}
         <!-- A part's own page. -->
         <section class="lb-part lb-part--page" data-library-part={part} aria-label={PART_NAME[part]()}>
-          {#if reads.get(part) === 'loading'}
+          <Awaits value={reads.get(part) === 'loading' ? PENDING : true}>
+          {#snippet waiting()}
             {@render waitRows(4)}
-          {:else if known.has(part) && parts[part].length === 0}
+          {/snippet}
+          {#snippet children()}
+          {#if known.has(part) && parts[part].length === 0}
             <p class="lb-empty">{PART_EMPTY[part]()}</p>
           {:else if known.has(part)}
             {#if on && partList.length > 0}
@@ -492,6 +496,8 @@
               {/if}
             {/if}
           {/if}
+          {/snippet}
+          </Awaits>
         </section>
       {:else if first}
         <!-- Nothing at all: what will live here, and one way in. -->
@@ -516,23 +522,32 @@
           <section class="lb-part" data-library-part={s.part} aria-labelledby="{panelId}-{s.part}">
             <header class="lb-phead">
               <h2 class="lb-h" id="{panelId}-{s.part}">
-                {PART_NAME[s.part]()}{#if !s.wait}{' '}<span class="lb-h__n">{s.list.length}</span>{/if}
+                {PART_NAME[s.part]()}<Awaits value={s.wait ? PENDING : s.list.length} as="span">
+                  {#snippet children(n)}{' '}<span class="lb-h__n">{n}</span>{/snippet}
+                </Awaits>
               </h2>
-              {#if !s.wait && s.list.length > PART_SEE_ALL_OVER}
-                <a class="lb-see" href={partHref(s.part)}>
-                  {m.yl_see_all()}<span class="sr-only">: {PART_NAME[s.part]()}</span>
-                </a>
-              {/if}
+              <Awaits value={s.wait ? PENDING : s.list.length}>
+                {#snippet children(n)}
+                  {#if n > PART_SEE_ALL_OVER}
+                    <a class="lb-see" href={partHref(s.part)}>
+                      {m.yl_see_all()}<span class="sr-only">: {PART_NAME[s.part]()}</span>
+                    </a>
+                  {/if}
+                {/snippet}
+              </Awaits>
             </header>
-            {#if s.wait}
-              {@render waitRows(2)}
-            {:else}
-              <div class="lb-rows">
-                {#each s.list.slice(0, PART_SHOWN) as entry (entry.key)}
-                  <LibraryRow {entry} />
-                {/each}
-              </div>
-            {/if}
+            <Awaits value={s.wait ? PENDING : s.list}>
+              {#snippet waiting()}
+                {@render waitRows(2)}
+              {/snippet}
+              {#snippet children(list)}
+                <div class="lb-rows">
+                  {#each list.slice(0, PART_SHOWN) as entry (entry.key)}
+                    <LibraryRow {entry} />
+                  {/each}
+                </div>
+              {/snippet}
+            </Awaits>
           </section>
         {/each}
         {#if gone.length > 0}

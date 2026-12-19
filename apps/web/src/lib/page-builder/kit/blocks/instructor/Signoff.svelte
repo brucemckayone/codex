@@ -17,6 +17,7 @@
   face's circle holds its place, so the name never moves when it lands.
 -->
 <script lang="ts">
+  import Awaits from '$lib/components/ui/Skeleton/Awaits.svelte';
   import type { JourneySalesContext, SellPreview } from '../../../render/types';
   import type { BlockEdit } from '../../model/types';
   import { editAttrs } from '../../primitives/edit';
@@ -49,9 +50,11 @@
 
 {#if face}
   <div class="signoff" data-face>
-    {#await context.sellPreview}
+    <Awaits value={context.sellPreview}>
+      {#snippet waiting()}
       {#if letters}<span class="signoff__face" aria-hidden="true"></span>{/if}
-    {:then preview}
+      {/snippet}
+      {#snippet children(preview)}
       {@const src = photo(preview)}
       {#if src}
         <!-- A round face 3.5rem across (more at a looser density): the
@@ -68,14 +71,17 @@
       {:else if letters}
         <span class="signoff__face" data-initials aria-hidden="true">{letters}</span>
       {/if}
-    {/await}
+      {/snippet}
+    </Awaits>
     {@render who()}
   </div>
 {:else}
   <div class="signoff">
-    {#await context.sellPreview then preview}
+    <Awaits value={context.sellPreview}>
+      {#snippet children(preview)}
       {#if preview?.signatureUrl}<Signature src={preview.signatureUrl} />{/if}
-    {/await}
+      {/snippet}
+    </Awaits>
     {@render who()}
   </div>
 {/if}
@@ -129,7 +135,8 @@
     row-gap: 0;
   }
 
-  .signoff[data-face] > :not(.signoff__face) {
+  /* The face waits in its Awaits (no box of its own): the words are the rest. */
+  .signoff[data-face] > :not(.signoff__face, :global(.awaits)) {
     grid-column: 2;
   }
 

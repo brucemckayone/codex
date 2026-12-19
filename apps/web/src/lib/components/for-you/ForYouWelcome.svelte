@@ -19,6 +19,7 @@
   in the first paint, the lines under it fill in.
 -->
 <script lang="ts">
+  import Awaits from '$lib/components/ui/Skeleton/Awaits.svelte';
   import { Skeleton } from '$lib/components/ui/Skeleton';
   import { ShaderWindow } from '$lib/components/ui/ShaderWindow';
   import { savingLine } from '$lib/for-you/yours';
@@ -80,25 +81,30 @@
   </div>
 
   <div class="fy-wel__lead">
-    {#await standing}
+    <Awaits value={standing}>
+      {#snippet waiting()}
       <span class="fy-wel__wait" aria-hidden="true">
         <Skeleton width="var(--space-48)" height="var(--space-4)" />
       </span>
-    {:then read}
+      {/snippet}
+      {#snippet children(read)}
       {#if read.ok}
         <p class="fy-wel__kick">{kickerOf(read.value)}</p>
       {/if}
-    {/await}
+      {/snippet}
+    </Awaits>
 
     <h1 class="fy-wel__hi">
       {firstName ? m.for_you_welcome_back({ name: firstName }) : m.for_you_welcome()}
     </h1>
 
-    {#await standing}
+    <Awaits value={standing}>
+      {#snippet waiting()}
       <span class="fy-wel__wait" aria-hidden="true">
         <Skeleton width="calc(var(--space-48) + var(--space-32))" height="var(--space-5)" />
       </span>
-    {:then read}
+      {/snippet}
+      {#snippet children(read)}
       {#if read.ok}
         {@const s = read.value}
         {@const line = lineOf(s)}
@@ -131,7 +137,8 @@
           </div>
         {/if}
       {/if}
-    {/await}
+      {/snippet}
+    </Awaits>
   </div>
 </header>
 

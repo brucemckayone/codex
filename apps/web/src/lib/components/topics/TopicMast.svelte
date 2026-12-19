@@ -20,6 +20,7 @@
 <script lang="ts">
   import type { TopicItem } from '$lib/components/topic/topic-card.types';
   import { Skeleton } from '$lib/components/ui/Skeleton';
+  import Awaits, { PENDING } from '$lib/components/ui/Skeleton/Awaits.svelte';
   import type { PieceType } from '$lib/kinds/filters';
   import type { NextThing } from '$lib/topics/page';
   import { LONG_BLURB } from '$lib/topics/page';
@@ -135,34 +136,9 @@
 
       {#if next}
         <div class="tm__next" data-how={next.how}>
-          {#if next.how === 'carry'}
-            {@const item = next.item}
-            {@const left = leftOf(item)}
-            <p class="tm__label">{m.topic_carry_on()}</p>
-            <div class="tm__row">
-              <a class="tm__piece" href={hrefOf(item)}>
-                {#if item.thumbnail}
-                  <img src={getThumbnailUrl(item.thumbnail, 'sm')} alt="" loading="lazy" decoding="async" />
-                {:else}
-                  <span class="tm__blank" aria-hidden="true"></span>
-                {/if}
-                <span class="tm__piece-words">
-                  <b>{item.title}</b>
-                  <span>{KIND_OF[item.contentType]()}{#if left}, {left}{/if}</span>
-                  <span class="tm__track" aria-hidden="true">
-                    <span class="tm__done" style:inline-size="{percentOf(item)}%"></span>
-                  </span>
-                </span>
-              </a>
-              <a class="tm__go" href={hrefOf(item)}>{RESUME[item.contentType]()}</a>
-            </div>
-            {#if next.also}
-              <p class="tm__also">
-                {m.topic_also_under_way()}
-                <a href={hrefOf(next.also)}>{next.also.title}</a>
-              </p>
-            {/if}
-          {:else if next.how === 'waiting'}
+          <Awaits value={next.how === 'waiting' ? PENDING : next}>
+          {#snippet waiting()}
+          {#if next?.how === 'waiting'}
             {@const first = next.pieces[0] ?? null}
             <!-- Carry on while its rows are on their way (a first page streams
                  them): the same box, its words from the pieces the topic
@@ -206,6 +182,36 @@
                 {/if}
               </p>
             {/if}
+          {/if}
+          {/snippet}
+          {#snippet children(next)}
+          {#if next.how === 'carry'}
+            {@const item = next.item}
+            {@const left = leftOf(item)}
+            <p class="tm__label">{m.topic_carry_on()}</p>
+            <div class="tm__row">
+              <a class="tm__piece" href={hrefOf(item)}>
+                {#if item.thumbnail}
+                  <img src={getThumbnailUrl(item.thumbnail, 'sm')} alt="" loading="lazy" decoding="async" />
+                {:else}
+                  <span class="tm__blank" aria-hidden="true"></span>
+                {/if}
+                <span class="tm__piece-words">
+                  <b>{item.title}</b>
+                  <span>{KIND_OF[item.contentType]()}{#if left}, {left}{/if}</span>
+                  <span class="tm__track" aria-hidden="true">
+                    <span class="tm__done" style:inline-size="{percentOf(item)}%"></span>
+                  </span>
+                </span>
+              </a>
+              <a class="tm__go" href={hrefOf(item)}>{RESUME[item.contentType]()}</a>
+            </div>
+            {#if next.also}
+              <p class="tm__also">
+                {m.topic_also_under_way()}
+                <a href={hrefOf(next.also)}>{next.also.title}</a>
+              </p>
+            {/if}
           {:else if next.how === 'member'}
             <p class="tm__label">
               {next.all ? m.kind_who_member() : m.topic_some_for_members({ count: String(next.count) })}
@@ -236,6 +242,8 @@
               </a>
             </div>
           {/if}
+          {/snippet}
+          </Awaits>
         </div>
       {/if}
     </div>

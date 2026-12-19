@@ -210,7 +210,7 @@ html[data-ins-open] { overflow: hidden; }
 .ins-stage { --pc-p: 0; border-radius: var(--radius-lg); overflow: clip; }
 /* A practice's part on its way (a move), or one that did not come: its box
    kept, the size its stage or reading will be. */
-.ins-wait { aspect-ratio: 16 / 9; border-radius: var(--radius-lg); background: color-mix(in oklab, var(--color-surface-secondary) 60%, transparent); }
+.ins-page .skeleton.ins-wait { aspect-ratio: 16 / 9; border-radius: var(--radius-lg); }
 .ins-wait[data-kind='article'] { aspect-ratio: auto; min-block-size: 12rem; }
 /* A recording's stage is its start at --pc-p 0 (PlayerStage `.player-stage__start`,
    data-kind audio), as tall at every width: its padding, its cover (when it has a
@@ -311,9 +311,7 @@ html[data-ins-open] { overflow: hidden; }
   .ins-stg summary svg { transition: rotate var(--duration-fast) var(--ease-out); }
   .ins-said[data-fresh] { animation: ins-rise 360ms var(--ease-out) both; }
   .ins-said[data-fresh] .ins-tick path { animation: ins-draw 520ms var(--ease-out) 120ms both; }
-  .ins-wait { background: linear-gradient(90deg, color-mix(in oklab, var(--color-surface-secondary) 50%, transparent) 0%, color-mix(in oklab, var(--color-surface-secondary) 75%, transparent) 50%, color-mix(in oklab, var(--color-surface-secondary) 50%, transparent) 100%) 0 0 / 200% 100%; animation: ins-shimmer 1.6s var(--ease-in-out, ease-in-out) infinite; }
 }
 @media (min-width: 64rem) and (prefers-reduced-motion: no-preference) { .ins-side { transition: none; } }
 @keyframes ins-rise { from { opacity: 0; translate: 0 var(--space-2); } to { opacity: 1; translate: 0 0; } }
 @keyframes ins-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
-@keyframes ins-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }

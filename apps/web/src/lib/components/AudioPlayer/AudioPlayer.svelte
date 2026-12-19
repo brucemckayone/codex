@@ -17,6 +17,8 @@
 -->
 <script lang="ts">
   import { onMount, onDestroy, untrack } from 'svelte';
+  import Awaits, { PENDING } from '$lib/components/ui/Skeleton/Awaits.svelte';
+  import Skeleton from '$lib/components/ui/Skeleton/Skeleton.svelte';
   import { prefersReducedMotion } from 'svelte/motion';
   import {
     DOCK_BANNER_PRIORITY,
@@ -1080,20 +1082,23 @@
 
           <!-- Waveform / seek bar -->
           <div class="audio-player__waveform">
-            {#if loading}
-              <div class="audio-player__waveform-skeleton">
-                <div class="skeleton skeleton--waveform"></div>
-              </div>
-            {:else}
-              <Waveform
-                data={waveformData}
-                {currentTime}
-                {duration}
-                playing={isPlaying}
-                onseek={handleSeek}
-                {audioAnalysis}
-              />
-            {/if}
+            <Awaits value={loading ? PENDING : true}>
+              {#snippet waiting()}
+                <div class="audio-player__waveform-skeleton">
+                  <Skeleton height="100%" />
+                </div>
+              {/snippet}
+              {#snippet children()}
+                <Waveform
+                  data={waveformData}
+                  {currentTime}
+                  {duration}
+                  playing={isPlaying}
+                  onseek={handleSeek}
+                  {audioAnalysis}
+                />
+              {/snippet}
+            </Awaits>
           </div>
         </div>
 
@@ -1222,28 +1227,12 @@
     min-width: 0;
   }
 
+  /* The waveform's shape, in the player's own surface (the shape's colour is the tertiary surface's). */
   .audio-player__waveform-skeleton {
+    --color-surface-tertiary: var(--color-player-surface);
     height: var(--waveform-height, var(--space-24, 96px));
     border-radius: var(--radius-md);
     overflow: hidden;
-  }
-
-  .skeleton--waveform {
-    width: 100%;
-    height: 100%;
-    background: linear-gradient(
-      90deg,
-      var(--color-player-surface) 25%,
-      var(--color-player-surface) 50%,
-      var(--color-player-surface) 75%
-    );
-    background-size: 200% 100%;
-    animation: shimmer 1.5s ease-in-out infinite;
-  }
-
-  @keyframes shimmer {
-    0% { background-position: 200% 0; }
-    100% { background-position: -200% 0; }
   }
 
   /* Controls inside the immersive area — light text on dark bg */
@@ -1551,15 +1540,8 @@
     }
   }
 
-  /* Reduced-motion guards — ref 05 §"Media elements" §5.
-     motion.css collapses --duration-* tokens under prefers-reduced-motion, but
-     @keyframes content (the infinite shimmer) still runs unless guarded. */
+  /* Reduced-motion guards — ref 05 §"Media elements" §5. */
   @media (prefers-reduced-motion: reduce) {
-    /* Shimmer: keep a subtle signal, don't silence (loading must stay visible). */
-    .skeleton--waveform {
-      animation-duration: 3s;
-    }
-
     /* Play-button scale transforms are "spring" feedback — no transform under reduce. */
     .audio-player__btn--play:hover,
     .audio-player__btn--play:active {

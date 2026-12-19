@@ -151,7 +151,7 @@
    where a percentage means two different boxes. */
 @container lp-page not (min-width: 52rem) {
   :is(.lp, #lp-style)[data-lp-style='path']
-    .lp-section[data-lp-type='instructor']:has(> .lp-inner > .guide-split > .guide__portrait) {
+    .lp-section[data-lp-type='instructor']:has(> .lp-inner > .guide-split > .guide__portrait, > .lp-inner > .guide-split > .awaits > .guide__portrait) {
     --_path-lead: calc(
       (100cqi - 2 * max(var(--lp-gutter), (100cqi - var(--lp-container)) / 2)) * 5 / 4 +
         var(--lp-gap)

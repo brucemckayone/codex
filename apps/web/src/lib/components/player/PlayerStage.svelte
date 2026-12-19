@@ -280,8 +280,6 @@
         <button type="button" class="player-stage__play" onclick={playHere} aria-label="Play {piece.title}">
           <PlayIcon fill="currentColor" />
         </button>
-      {:else}
-        <span class="player-stage__skeleton skeleton" aria-hidden="true"></span>
       {/if}
     </div>
   {/if}
@@ -451,11 +449,6 @@
   .player-stage[data-kind='audio'] .player-stage__poster {
     filter: blur(var(--blur-xl));
     scale: 1.1;
-  }
-
-  .player-stage__skeleton {
-    position: absolute;
-    inset: 0;
   }
 
   .player-stage__play {

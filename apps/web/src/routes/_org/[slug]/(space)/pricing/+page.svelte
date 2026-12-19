@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Awaits, { PENDING } from '$lib/components/ui/Skeleton/Awaits.svelte';
+  import Skeleton from '$lib/components/ui/Skeleton/Skeleton.svelte';
   import { page } from '$app/state';
   import { onMount, tick, untrack } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
@@ -1524,15 +1526,19 @@
              decision U10): the line names the plans that include it. Streamed,
              so the default line shows until it lands, and stays on a miss. -->
         <p class="pricing-hero__subtitle" data-testid="pricing-hero-subtitle">
-          {#await data.forContent}
+          <Awaits value={data.forContent} as="span">
+            {#snippet waiting()}
             {m.subscription_pricing_subtitle()}
-          {:then forContent}
+            {/snippet}
+            {#snippet children(forContent)}
             {forContent
               ? pricingHighlight(forContent, tiers).headline
               : m.subscription_pricing_subtitle()}
-          {/await}
+            {/snippet}
+          </Awaits>
         </p>
-        {#await data.forContent then forContent}
+        <Awaits value={data.forContent}>
+          {#snippet children(forContent)}
           {#if forContent}
             <a
               class="pricing-hero__back"
@@ -1542,7 +1548,8 @@
               {m.pricing_for_content_back({ title: forContent.title })}
             </a>
           {/if}
-        {/await}
+          {/snippet}
+        </Awaits>
       </header>
 
       <div class="billing-toggle-wrapper">
@@ -1839,7 +1846,8 @@
                 <!-- The item this page was opened from: whether THIS plan
                      includes it (U10). The "Most Popular" glow stays where
                      the creator put it, even on a plan that doesn't. -->
-                {#await data.forContent then forContent}
+                <Awaits value={data.forContent}>
+                  {#snippet children(forContent)}
                   {#if forContent}
                     {@const includes = forContent.includedInTierIds.includes(tier.id)}
                     <li
@@ -1861,7 +1869,8 @@
                       {/if}
                     </li>
                   {/if}
-                {/await}
+                  {/snippet}
+                </Awaits>
                 <li>
                   <span class="card__feature-icon" aria-hidden="true">
                     <CheckIcon size={16} />
@@ -2114,7 +2123,8 @@
          its own title and a per-type flair, drawn from an 18-item sample. The
          band is non-interactive on purpose — see ContentMarquee.
          ═══════════════════════════════════════════════════════════════════ -->
-    {#await data.contentPreview}
+    <Awaits value={data.contentPreview}>
+      {#snippet waiting()}
       <!-- Pending branch. The band is streamed and the catalogue read is the
            slowest call on this page; without a placeholder of the RIGHT height
            the section popped in and shoved the FAQ down the page. -->
@@ -2124,10 +2134,11 @@
         style:--_pending-cell-width={CATALOGUE_CELL_WIDTH}
       >
         {#each Array(6) as _, i (i)}
-          <div class="preview__band-pending-tile"></div>
+          <Skeleton class="preview__band-pending-tile" width={null} height={null} order={i} />
         {/each}
       </div>
-    {:then items}
+      {/snippet}
+      {#snippet children(items)}
       {#if (items?.length ?? 0) > 0}
         <section class="preview reveal" data-reveal aria-labelledby="preview-title">
           <header class="preview__lede">
@@ -2160,7 +2171,8 @@
             {/snippet}
           </ContentMarquee>
 
-          {#await data.stats then stats}
+          <Awaits value={data.stats}>
+            {#snippet children(stats)}
             <!-- The load `.catch(() => null)`s this read, so a failed stats call
                  is INDISTINGUISHABLE from an org with nothing to count. The
                  guard therefore has to sit on the CONTAINER, not only on the
@@ -2229,10 +2241,12 @@
                 <span class="preview__cta-arrow" aria-hidden="true">→</span>
               </a>
             </footer>
-          {/await}
+            {/snippet}
+          </Awaits>
         </section>
       {/if}
-    {/await}
+      {/snippet}
+    </Awaits>
 
     <!-- ═══ PORTALS RAIL ═════════════════════════════════════════════════
          The org's published portals. Interactive, unlike the band above,
@@ -2241,7 +2255,8 @@
          item width, so the two surfaces read as one system. Absent entirely
          for an org with no published portals.
          ═══════════════════════════════════════════════════════════════════ -->
-    {#await data.portals then portals}
+    <Awaits value={data.portals}>
+      {#snippet children(portals)}
       {#if (portals?.length ?? 0) > 0}
         <!--
           The <section> is deliberately UNNAMED: `Carousel` emits its own
@@ -2267,7 +2282,8 @@
           </Carousel>
         </section>
       {/if}
-    {/await}
+      {/snippet}
+    </Awaits>
 
     <!-- ═══ FAQ ═══ -->
     <section class="faq reveal" data-reveal aria-labelledby="faq-title">
@@ -2416,13 +2432,17 @@
             )}
           </li>
         </ol>
-      {:else if tierChangePreviewLoading}
-        <div class="tier-change-skeleton" aria-busy="true">
-          <div class="tier-change-skeleton__row"></div>
-          <div class="tier-change-skeleton__row tier-change-skeleton__row--short"></div>
-          <div class="tier-change-skeleton__row"></div>
-        </div>
-      {:else if tierChangePreviewError}
+      {:else}
+        <Awaits value={tierChangePreviewLoading ? PENDING : true}>
+        {#snippet waiting()}
+          <div class="tier-change-skeleton" aria-busy="true">
+            <Skeleton height="var(--space-5)" />
+            <Skeleton width="60%" height="var(--space-5)" order={1} />
+            <Skeleton height="var(--space-5)" order={2} />
+          </div>
+        {/snippet}
+        {#snippet children()}
+        {#if tierChangePreviewError}
         <Alert variant="error">{tierChangePreviewError}</Alert>
       {:else if tierChangePreview && tierChangeDialogTier}
         <dl class="tier-change-summary">
@@ -2593,6 +2613,9 @@
             </p>
           {/if}
         {/if}
+        {/if}
+        {/snippet}
+        </Awaits>
       {/if}
     </Dialog.Body>
 
@@ -3692,7 +3715,7 @@
     }
   }
 
-  .preview__band-pending-tile {
+  .preview__band-pending :global(.preview__band-pending-tile) {
     /* Same cell × 3:4 box the real tile occupies, so the section reserves its
        final height before the streamed items land. Without this the band pops
        in and shoves the FAQ down — a CLS regression, not just a flicker.
@@ -3702,7 +3725,6 @@
     flex: 0 0 var(--_pending-cell-width, 13rem);
     aspect-ratio: 3 / 4;
     border-radius: var(--radius-xl);
-    background: color-mix(in srgb, var(--color-surface-secondary) 70%, transparent);
   }
 
   /* Footer: stats → categories → CTA */
@@ -4409,45 +4431,6 @@
     flex-direction: column;
     gap: var(--space-3);
     padding: var(--space-2) 0;
-  }
-
-  .tier-change-skeleton__row {
-    height: var(--space-5);
-    border-radius: var(--radius-sm);
-    background: linear-gradient(
-      90deg,
-      var(--color-surface-secondary) 0%,
-      var(--color-surface-tertiary, var(--color-surface-secondary)) 50%,
-      var(--color-surface-secondary) 100%
-    );
-    background-size: 200% 100%;
-    /* Was a raw `1.4s` — the last hardcoded duration on the page. Derived from
-       the token so the global reduced-motion collapse reaches it at all. */
-    animation: tier-change-shimmer calc(var(--duration-slower) * 2.8)
-      ease-in-out infinite;
-  }
-
-  .tier-change-skeleton__row--short {
-    width: 60%;
-  }
-
-  /* The global collapse only sets `animation-duration: 0.01ms !important`; the
-     animation itself keeps running. This shimmers inside a modal while the
-     user reads a proration charge, so it is a vestibular issue rather than a
-     nicety — stop it outright. */
-  @media (prefers-reduced-motion: reduce) {
-    .tier-change-skeleton__row {
-      animation: none;
-    }
-  }
-
-  @keyframes tier-change-shimmer {
-    0% {
-      background-position: 100% 0;
-    }
-    100% {
-      background-position: -100% 0;
-    }
   }
 
   .tier-change-summary {

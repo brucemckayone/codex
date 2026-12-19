@@ -32,6 +32,7 @@
   import { claimBarTools } from '$lib/components/layout/ActionBar/bar-tools.svelte';
   import LockIcon from '$lib/components/ui/Icon/LockIcon.svelte';
   import { Skeleton } from '$lib/components/ui/Skeleton';
+  import Awaits, { PENDING } from '$lib/components/ui/Skeleton/Awaits.svelte';
   import type { PieceType } from '$lib/kinds/filters';
   import { portalCardWords } from '$lib/for-you/takes';
   import {
@@ -95,7 +96,7 @@
   const portals = $derived(portalsNow());
   const yours = $derived(yoursNow());
   /** Go deeper on its way: its box, the facts and the jumps come from its count. */
-  const waiting = $derived((portals === null || yours === null) && data.portalCount > 0);
+  const portalsWait = $derived((portals === null || yours === null) && data.portalCount > 0);
 
   const parts = $derived(
     partsOf({
@@ -111,11 +112,11 @@
     })
   );
   const portalCount = $derived(
-    waiting ? data.portalCount : (parts.portals.lead ? 1 : 0) + parts.portals.rest.length
+    portalsWait ? data.portalCount : (parts.portals.lead ? 1 : 0) + parts.portals.rest.length
   );
   /** The parts in order; Go deeper in its place while it is on its way. */
   const order = $derived<TopicPart[]>(
-    waiting ? ['top', 'portals', ...parts.order.filter((part) => part !== 'top' && part !== 'portals')] : parts.order
+    portalsWait ? ['top', 'portals', ...parts.order.filter((part) => part !== 'top' && part !== 'portals')] : parts.order
   );
 
   const COUNT: Record<PieceType, (n: number) => string> = {
@@ -264,8 +265,9 @@
   />
 
   <div class="tpg-col">
-    {#if parts.portals.lead && !waiting}
-      {@const lead = parts.portals.lead}
+    <Awaits value={portalsWait ? PENDING : parts.portals.lead}>
+    {#snippet children(lead)}
+    {#if lead}
       <section class="tpg-part" id={partId('portals')} data-part="portals" aria-labelledby="{partId('portals')}-h">
         <h2 class="tpg-h" id="{partId('portals')}-h">{m.topic_go_deeper()}</h2>
         <div class="tpg-portals" data-more={parts.portals.rest.length ? '' : undefined}>
@@ -354,7 +356,9 @@
           {/if}
         </div>
       </section>
-    {:else if waiting}
+    {/if}
+    {/snippet}
+    {#snippet waiting()}
       <!-- Go deeper on its way: the section's own frame, its words as bars,
            so the page keeps its shape as the portals land. -->
       <section
@@ -367,7 +371,7 @@
         <h2 class="tpg-h" id="{partId('portals')}-h">{m.topic_go_deeper()}</h2>
         <div class="tpg-portals" data-more={data.portalCount > 1 ? '' : undefined} aria-hidden="true">
           <div class="tpg-lead">
-            <div class="tpg-lead__pic"></div>
+            <Skeleton class="tpg-lead__pic" width={null} height={null} />
             <div class="tpg-lead__words">
               <p class="tpg-lead__kicker">{m.topic_portal_for()}</p>
               <div class="tpg-lead__name"><Skeleton width="60%" height="1lh" /></div>
@@ -390,7 +394,7 @@
                 {#each { length: data.portalCount - 1 }, i (i)}
                   <li>
                     <div class="tpg-row">
-                      <div class="tpg-row__blank"></div>
+                      <Skeleton class="tpg-row__blank" width={null} height={null} order={i} />
                       <div class="tpg-row__words">
                         <div class="tpg-row__bar-name"><Skeleton width="10rem" height="1lh" /></div>
                         <div class="tpg-row__bar-small"><Skeleton width="8rem" height="1lh" /></div>
@@ -404,7 +408,8 @@
           {/if}
         </div>
       </section>
-    {/if}
+    {/snippet}
+    </Awaits>
 
     {#if parts.picked.length > 0}
       <section class="tpg-part" id={partId('picked')} data-part="picked" aria-labelledby="{partId('picked')}-h">
@@ -618,10 +623,14 @@
     background: var(--color-surface);
   }
 
-  .tpg-lead__pic {
+  .tpg-lead__pic,
+  .tpg-lead > :global(.tpg-lead__pic) {
     position: relative;
     display: block;
     aspect-ratio: 16 / 9;
+  }
+
+  .tpg-lead__pic {
     background: var(--_deep);
   }
 
@@ -723,7 +732,8 @@
       grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
     }
 
-    .tpg-lead__pic {
+    .tpg-lead__pic,
+    .tpg-lead > :global(.tpg-lead__pic) {
       aspect-ratio: auto;
       min-block-size: 18rem;
     }
@@ -772,6 +782,14 @@
 
   .tpg-row:hover {
     border-color: var(--color-border-strong);
+  }
+
+  /* A waiting row's picture is a shape (Awaits): its box, the shape's colour. */
+  .tpg-row > :global(.tpg-row__blank) {
+    flex: none;
+    inline-size: var(--space-20);
+    aspect-ratio: 4 / 3;
+    border-radius: var(--radius-sm);
   }
 
   .tpg-row img,

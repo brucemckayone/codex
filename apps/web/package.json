@@ -32,6 +32,8 @@
     "check:output-door:test": "node --test scripts/check-output-door.test.mjs",
     "check:loader-rule": "node scripts/check-loader-rule.mjs",
     "check:loader-rule:test": "node --test scripts/check-loader-rule.test.mjs",
+    "check:skeleton-rule": "node scripts/check-skeleton-rule.mjs",
+    "check:skeleton-rule:test": "node --test scripts/check-skeleton-rule.test.mjs",
     "check:e2e-ports": "node scripts/check-e2e-ports.mjs",
     "check:e2e-ports:test": "node --test scripts/check-e2e-ports.test.mjs",
     "check:weight": "node scripts/check-weight.mjs",

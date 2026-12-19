@@ -1136,8 +1136,8 @@ describe('the paywall names the plans that include it (Codex-2hxff.91)', () => {
     });
     expect(subGate()?.textContent).toContain('Subscribe to Watch');
     expect(line()).toBeUndefined();
-    expect(subGate()?.querySelector('[data-wait="plans"]')).not.toBeNull();
-    expect(player().querySelector('[data-wait="plans"]')).not.toBeNull();
+    expect(subGate()?.querySelector('.skeleton')).not.toBeNull();
+    expect(player().querySelector('.skeleton')).not.toBeNull();
   });
 
   test('the plans failed to load: no plan named, still a way to subscribe', () => {

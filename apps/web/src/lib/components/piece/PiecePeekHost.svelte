@@ -24,6 +24,8 @@
   import { page } from '$app/state';
   import { peekHref } from '$lib/piece/peek';
   import { peekState } from '$lib/piece/peek-state.svelte';
+  import Awaits, { PENDING } from '$lib/components/ui/Skeleton/Awaits.svelte';
+  import Skeleton from '$lib/components/ui/Skeleton/Skeleton.svelte';
   import PiecePeek from './PiecePeek.svelte';
 
   interface Props {
@@ -129,19 +131,22 @@
 {#each shown ? [shown] : [] as open ('peek')}
   <PiecePeek {open} onclose={() => history.back()}>
     {#each [open] as one (one.href)}
-      {#if one.data && pageView}
-        {@render piece(pageView, one.data)}
-      {:else}
-        <!-- The card, held until its page is read. -->
-        <div class="piece-peek-wait" aria-busy="true">
-          <div class="piece-peek-wait__pic">
-            {#if one.card.image}<img src={one.card.image} alt="" />{/if}
+      <Awaits value={one.data && pageView ? { data: one.data, view: pageView } : PENDING}>
+        {#snippet waiting()}
+          <!-- The card, held until its page is read. -->
+          <div class="piece-peek-wait" aria-busy="true">
+            <div class="piece-peek-wait__pic">
+              {#if one.card.image}<img src={one.card.image} alt="" />{/if}
+            </div>
+            <p class="piece-peek-wait__title">{one.card.title}</p>
+            <Skeleton class="piece-peek-wait__line" width={null} height={null} />
+            <Skeleton class="piece-peek-wait__acts" width={null} height={null} order={1} />
           </div>
-          <p class="piece-peek-wait__title">{one.card.title}</p>
-          <span class="piece-peek-wait__line skeleton" aria-hidden="true"></span>
-          <span class="piece-peek-wait__acts skeleton" aria-hidden="true"></span>
-        </div>
-      {/if}
+        {/snippet}
+        {#snippet children(read)}
+          {@render piece(read.view, read.data)}
+        {/snippet}
+      </Awaits>
     {/each}
   </PiecePeek>
 {/each}
@@ -174,19 +179,19 @@
     color: var(--color-heading, var(--color-text));
   }
 
-  .piece-peek-wait__line,
-  .piece-peek-wait__acts {
+  .piece-peek-wait :global(.piece-peek-wait__line),
+  .piece-peek-wait :global(.piece-peek-wait__acts) {
     margin-inline: var(--space-4);
     border-radius: var(--radius-md);
   }
 
-  .piece-peek-wait__line {
+  .piece-peek-wait :global(.piece-peek-wait__line) {
     block-size: var(--space-4);
     inline-size: 40%;
   }
 
   /* Holds the actions' room, so the peek's height is near right at once. */
-  .piece-peek-wait__acts {
+  .piece-peek-wait :global(.piece-peek-wait__acts) {
     block-size: calc(var(--space-16) + var(--space-2));
   }
 </style>

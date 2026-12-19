@@ -303,17 +303,13 @@ p.fr-swap > span { text-align: inherit; }
 .fr-kinds a { display: grid; text-decoration: none; }
 .fr-kinds b { font-family: var(--font-heading); font-size: var(--text-5xl); line-height: 1; color: var(--fr-h); }
 .fr-kinds span { color: var(--fr-t2); }
-/* A streamed block's box while it is on its way: the height of what it holds, shimmering. */
+/* A streamed block's box while it is on its way (Awaits): the height of what it holds, its shapes breathing. */
 .fr-wait { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
 @media (--breakpoint-md) { .fr-wait { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-.fr-wait > span { aspect-ratio: 4 / 3; border-radius: var(--radius-card); background: var(--color-surface-secondary); }
+.fr-wait > .skeleton { aspect-ratio: 4 / 3; border-radius: var(--radius-card); }
 .fr-wait[data-for='who'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (--breakpoint-md) { .fr-wait[data-for='who'] { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-.fr-wait[data-for='who'] > span { aspect-ratio: 1; }
-@media (prefers-reduced-motion: no-preference) {
-  .fr-wait > span { background: linear-gradient(90deg, var(--color-surface-secondary), var(--color-surface), var(--color-surface-secondary)) 0 0 / 200% 100%; animation: fr-shimmer 1.6s var(--ease-in-out) infinite; }
-}
-@keyframes fr-shimmer { to { background-position: -200% 0; } }
+.fr-wait[data-for='who'] > .skeleton { aspect-ratio: 1; }
 
 /* The thing you sell. */
 .fr-portal { position: relative; isolation: isolate; overflow: hidden; display: grid; gap: var(--space-8); }
@@ -490,7 +486,8 @@ p.fr-swap > span { text-align: inherit; }
    as tall as what it holds, as Letter's is. */
 .fr[data-fd='stage'] .fr-top[data-full='false'] { --fr-peek: 0px; min-block-size: auto; padding-block-end: var(--space-12); }
 /* The row under the picture peeks into the first screen: its heading and the top of its cards. */
-.fr[data-fd='stage'] .fr-top[data-full='true'] + .fr-sec { padding-block-start: var(--space-8); }
+/* A streamed block is drawn inside its Awaits (no box of its own): the rules between blocks reach through it. */
+.fr[data-fd='stage'] .fr-top[data-full='true'] + :is(.fr-sec, .awaits) > .fr-sec:first-child, .fr[data-fd='stage'] .fr-top[data-full='true'] + .fr-sec { padding-block-start: var(--space-8); }
 @media (prefers-reduced-motion: no-preference) {
   .fr[data-fd='stage'] .fr-top .fr-ground__img { animation: fr-push 32s var(--ease-in-out) infinite alternate; transform-origin: 60% 40%; }
 }
@@ -518,7 +515,7 @@ p.fr-swap > span { text-align: inherit; }
 .fr[data-fd='letter'] .fr-plate__box { border-radius: var(--radius-sm); box-shadow: none; outline: 1px solid var(--fr-rule); outline-offset: var(--space-2-5); }
 .fr[data-fd='letter'] .fr-plate { padding: var(--space-2-5); }
 .fr[data-fd='letter'] .fr-top__foot { padding-block-start: var(--space-4); }
-.fr[data-fd='letter'] .fr-sec + .fr-sec { border-block-start: 1px solid var(--fr-rule); }
+.fr[data-fd='letter'] :is(.fr-sec, .awaits:has(> .fr-sec)) + :is(.fr-sec, .awaits) > .fr-sec, .fr[data-fd='letter'] :is(.fr-sec, .awaits:has(> .fr-sec)) + .fr-sec { border-block-start: 1px solid var(--fr-rule); }
 .fr[data-fd='letter'] .fr-sec { --fr-sec: clamp(var(--space-12), 7vw, var(--space-24)); }
 @media (--breakpoint-lg) {
   /* A running head: the block's name in a column of its own, the block beside it. */

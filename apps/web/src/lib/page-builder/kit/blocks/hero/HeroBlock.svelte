@@ -43,6 +43,7 @@
   frame — its film is the band — so its button opens the theatre (`Watch`).
 -->
 <script lang="ts">
+  import Awaits from '$lib/components/ui/Skeleton/Awaits.svelte';
   import { getThumbnailSrcset } from '$lib/utils/image';
   import { pageImageSrcset, storedFocus } from '../../../page-images';
   import { COPY } from '../../model/copy';
@@ -337,7 +338,8 @@
   {/if}
 {:else}
   <div class="hero-statement" style:--lp-heading-chars={chars}>{@render copy('start')}</div>
-  {#await context.sellPreview}
+  <Awaits value={context.sellPreview}>
+    {#snippet waiting()}
     {#if syncStill}
       <div class="hero-statement__media hero__enter-m">
         {@render frame({ still: syncStill, clip: null }, false, 'var(--_ratio)')}
@@ -347,14 +349,16 @@
         {@render frame({ still: null, clip: null }, true, 'var(--_ratio)')}
       </div>
     {/if}
-  {:then preview}
+    {/snippet}
+    {#snippet children(preview)}
     {@const media = heroMedia(content, preview, context)}
     {#if media.still || media.clip}
       <div class="hero-statement__media hero__enter-m">
         {@render frame(media, false, 'var(--_ratio)')}
       </div>
     {/if}
-  {/await}
+    {/snippet}
+  </Awaits>
 {/if}
 
 <style>

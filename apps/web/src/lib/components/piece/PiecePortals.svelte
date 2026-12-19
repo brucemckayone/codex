@@ -13,6 +13,7 @@
   failed read keeps its box and says so, never reads as "in none".
 -->
 <script lang="ts">
+  import Awaits from '$lib/components/ui/Skeleton/Awaits.svelte';
   import { page } from '$app/state';
   import {
     type PiecePortal,
@@ -34,7 +35,8 @@
   const uid = $props.id();
 </script>
 
-{#await portals then rows}
+<Awaits value={portals}>
+  {#snippet children(rows)}
   {#if rows === null}
     <section class="piece-portals" aria-labelledby="{uid}-h">
       <h2 class="sr-only" id="{uid}-h">{m.piece_portals_one_kicker()}</h2>
@@ -85,7 +87,8 @@
       </ul>
     </section>
   {/if}
-{/await}
+  {/snippet}
+</Awaits>
 
 <style>
   .piece-portals {

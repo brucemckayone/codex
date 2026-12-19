@@ -11,6 +11,8 @@
   has, so the box never empties.
 -->
 <script lang="ts">
+  import Awaits from '$lib/components/ui/Skeleton/Awaits.svelte';
+  import Skeleton from '$lib/components/ui/Skeleton/Skeleton.svelte';
   import type { FrontCounts, FrontSettings, FrontTopic } from '$lib/front/front-model';
   import { n } from '$lib/front/front-model';
   import { insideOf } from '$lib/front/front-view';
@@ -35,14 +37,16 @@
   } as const;
 </script>
 
-{#await topics}
+<Awaits value={topics}>
+  {#snippet waiting()}
   <section class="fr-sec" data-block="inside" data-l="wait" id="inside" aria-labelledby="frInside" aria-busy="true">
     <div class="fr-wrap">
       <header class="fr-head"><h2 class="fr-h2" id="frInside">What is inside</h2></header>
-      <div class="fr-wait" aria-hidden="true"><span></span><span></span><span></span></div>
+      <div class="fr-wait" aria-hidden="true"><Skeleton height="auto" /><Skeleton height="auto" order={1} /><Skeleton height="auto" order={2} /></div>
     </div>
   </section>
-{:then list}
+  {/snippet}
+  {#snippet children(list)}
   {@const v = insideOf(list, counts, settings, lead)}
   <section class="fr-sec" data-block="inside" data-l={v.layout} id="inside" aria-labelledby="frInside">
     <div class="fr-wrap">
@@ -94,4 +98,5 @@
       {/if}
     </div>
   </section>
-{/await}
+  {/snippet}
+</Awaits>

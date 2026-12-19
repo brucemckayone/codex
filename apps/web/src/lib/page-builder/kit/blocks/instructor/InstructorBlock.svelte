@@ -30,6 +30,7 @@
   stays.
 -->
 <script lang="ts">
+  import Awaits from '$lib/components/ui/Skeleton/Awaits.svelte';
   import { cappedSizes, getThumbnailSrcset } from '$lib/utils/image';
   import { featuredScheme } from '../../model/resolve';
   import { stillFocusFor } from '../../model/still-focus';
@@ -114,11 +115,13 @@
      The portrait is cropped round the point set on this page, for its still
      alone (`stillFocus`, Codex-61zsk.73). -->
 {#snippet portrait(play: boolean, place: 'corner' | 'foot' = 'corner')}
-  {#await context.sellPreview}
+  <Awaits value={context.sellPreview}>
+    {#snippet waiting()}
     <div class="guide__portrait" data-layout={layout}>
       <ClipFrame ratio="var(--_ratio)" pending />
     </div>
-  {:then preview}
+    {/snippet}
+    {#snippet children(preview)}
     {@const clip = preview?.guideClip ?? null}
     {@const still = guideStill(preview)}
     {@const focus = stillFocusFor(content.stillFocus, still)}
@@ -168,7 +171,8 @@
         <ClipFrame ratio="var(--_ratio)" prompt={edit && play ? INSTRUCTOR_PROMPT : undefined} />
       </div>
     {/if}
-  {/await}
+    {/snippet}
+  </Awaits>
 {/snippet}
 
 {#if layout === 'quote'}
@@ -180,13 +184,15 @@
     {@render portrait(false)}
     <div class="guide-quote__by">
       <Signoff {context} name={content.name} role={content.role} {edit} />
-      {#await context.sellPreview then preview}
+      <Awaits value={context.sellPreview}>
+        {#snippet children(preview)}
         {#if preview?.guideClip}
           <Watch clip={preview.guideClip} film="guide" label={watchLabel} {title} {edit} />
         {:else if edit && !guideStill(preview)}
           <p class="guide__prompt" data-lp-edit-only>{INSTRUCTOR_PROMPT}</p>
         {/if}
-      {/await}
+        {/snippet}
+      </Awaits>
     </div>
     {#if content.body || content.credentials || hasCta}
       <div class="guide-quote__more">
@@ -264,7 +270,7 @@
   }
 
   @container (min-width: 52rem) {
-    .guide-split:has(> .guide__portrait) {
+    .guide-split:has(> .guide__portrait, > :global(.awaits > .guide__portrait)) {
       grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
       column-gap: calc(var(--lp-gap) * 1.5);
       /* The words' share is the heading's room (louder's fit, 03 X62). */
@@ -272,7 +278,8 @@
     }
 
     /* The face stays in view while a long story scrolls past it. */
-    .guide-split > .guide__portrait {
+    .guide-split > .guide__portrait,
+    .guide-split > :global(.awaits > .guide__portrait) {
       position: sticky;
       top: var(--space-12);
     }
@@ -299,7 +306,8 @@
     grid-column: content;
   }
 
-  :global(.lp:is([data-lp-style='bold'], [data-lp-style='cinematic'])) .guide-split > .guide__portrait {
+  :global(.lp:is([data-lp-style='bold'], [data-lp-style='cinematic'])) .guide-split > .guide__portrait,
+  :global(.lp:is([data-lp-style='bold'], [data-lp-style='cinematic'])) .guide-split > :global(.awaits > .guide__portrait) {
     --clip-inset: var(--_edge);
     grid-column: bleed;
     margin-block-start: calc(-1 * var(--lp-pad));
@@ -317,7 +325,7 @@
   }
 
   @container (min-width: 52rem) {
-    :global(.lp:is([data-lp-style='bold'], [data-lp-style='cinematic'])) .guide-split:has(> .guide__portrait) {
+    :global(.lp:is([data-lp-style='bold'], [data-lp-style='cinematic'])) .guide-split:has(> .guide__portrait, > :global(.awaits > .guide__portrait)) {
       grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
       column-gap: calc(var(--lp-gap) * 1.5);
       align-items: stretch;
@@ -328,8 +336,9 @@
     }
 
     :global(.lp:is([data-lp-style='bold'], [data-lp-style='cinematic']))
-      .guide-split:has(> .guide__portrait)
-      > .guide__portrait {
+      .guide-split:has(> .guide__portrait, > :global(.awaits > .guide__portrait)) > .guide__portrait,
+    :global(.lp:is([data-lp-style='bold'], [data-lp-style='cinematic']))
+      .guide-split:has(> .guide__portrait, > :global(.awaits > .guide__portrait)) > :global(.awaits > .guide__portrait) {
       --_ratio: auto;
       grid-column: 1;
       position: static;
@@ -337,7 +346,7 @@
     }
 
     :global(.lp:is([data-lp-style='bold'], [data-lp-style='cinematic']))
-      .guide-split:has(> .guide__portrait)
+      .guide-split:has(> .guide__portrait, > :global(.awaits > .guide__portrait))
       > .guide__words {
       grid-column: 2;
       align-content: center;
@@ -358,7 +367,7 @@
     align-items: center;
   }
 
-  .guide-quote:not(:has(> .guide__portrait)) {
+  .guide-quote:not(:has(> .guide__portrait, > :global(.awaits > .guide__portrait))) {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: 'head' 'line' 'by' 'more';
   }
@@ -371,7 +380,8 @@
     grid-area: line;
   }
 
-  .guide-quote > .guide__portrait {
+  .guide-quote > .guide__portrait,
+  .guide-quote > :global(.awaits > .guide__portrait) {
     --_ratio: 1 / 1;
     grid-area: portrait;
     inline-size: clamp(var(--space-16), 9cqi, var(--space-24));
@@ -400,7 +410,7 @@
 
   /* Soft: down the middle, the portrait a circle above the name. */
   :global(.lp[data-lp-style='soft']) .guide-quote,
-  :global(.lp[data-lp-style='soft']) .guide-quote:not(:has(> .guide__portrait)) {
+  :global(.lp[data-lp-style='soft']) .guide-quote:not(:has(> .guide__portrait, > :global(.awaits > .guide__portrait))) {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: 'head' 'line' 'portrait' 'by' 'more';
     justify-items: center;
@@ -443,7 +453,7 @@
 
   /* Cinematic: the portrait is the room's backdrop, dissolving toward the words. */
   @container (min-width: 52rem) {
-    :global(.lp[data-lp-style='cinematic']) .guide-quote:has(> .guide__portrait) {
+    :global(.lp[data-lp-style='cinematic']) .guide-quote:has(> .guide__portrait, > :global(.awaits > .guide__portrait)) {
       grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
       grid-template-areas: 'head portrait' 'line portrait' 'by portrait' 'more portrait';
       column-gap: 0;
@@ -451,7 +461,8 @@
       --lp-heading-column: calc(var(--lp-column) * 7 / 12);
     }
 
-    :global(.lp[data-lp-style='cinematic']) .guide-quote > .guide__portrait {
+    :global(.lp[data-lp-style='cinematic']) .guide-quote > .guide__portrait,
+    :global(.lp[data-lp-style='cinematic']) .guide-quote > :global(.awaits > .guide__portrait) {
       --_ratio: auto;
       align-self: stretch;
       inline-size: auto;
@@ -464,7 +475,7 @@
       mask-image: linear-gradient(to right, transparent, black 45%);
     }
 
-    :global(.lp[data-lp-style='cinematic']) .guide-quote:has(> .guide__portrait) .guide-quote__more {
+    :global(.lp[data-lp-style='cinematic']) .guide-quote:has(> .guide__portrait, > :global(.awaits > .guide__portrait)) .guide-quote__more {
       grid-template-columns: minmax(0, 1fr);
     }
   }

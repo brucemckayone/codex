@@ -9,7 +9,11 @@
  * animation owns, so the breath is stopped first.
  *
  * What lands where no shape stood (a held picture, the title) is left as it
- * is, and so is anything out of view: it is there when scrolled to. A shape
+ * is, and so is anything out of view: it is there when scrolled to. What
+ * fills a block's box (a card on a card's frame, a player on its stage) is
+ * the block, and becomes itself as a whole, its frame with it. A part of a
+ * page read on its own (`Awaits`, `part()`) also brings in what lands where
+ * no shape stood, from nothing: a part never just appears. A shape
  * that stays a shape (the page's own, where a held one stood) breathes on in
  * step. A part that lands a moment later, within one arrival (one streamed
  * with the page, or a block it replaces), joins the same arrival, in step.
@@ -35,6 +39,8 @@ export interface Stood {
   words: boolean;
   /** The arrival's length (ms), from the motion tokens the shape was styled with. */
   span: number;
+  /** Not a shape: all of a part in view, where what lands comes in from nothing, as a whole. */
+  whole?: boolean;
 }
 
 /** What can land on a shape, and what it becomes as: the first met, its insides with it. */
@@ -58,6 +64,14 @@ const FROM_SHAPE = new Set(['words', 'pill']);
 
 const overlaps = (a: DOMRect, b: DOMRect) =>
   a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+/** `box` stands in a block's box (a pixel or two either way) and fills most of it. */
+const fills = (box: DOMRect, block: DOMRect) =>
+  box.left > block.left - 2 &&
+  box.top > block.top - 2 &&
+  box.right < block.right + 2 &&
+  box.bottom < block.bottom + 2 &&
+  box.width * box.height > (block.width * block.height) / 2;
 
 // Boxes measured ahead (`measure`), so a handover reads no layout.
 const measured = new WeakMap<Element, DOMRect>();
@@ -120,11 +134,14 @@ export function arrive(
   let from = 0;
   let next: Element[] = [content];
 
+  // Where it stands, if in view, and the shape it stood on.
   const on = (el: Element) => {
     const box = el.getBoundingClientRect();
-    return box.bottom > 0 && box.top < innerHeight && box.width > 0
-      ? stood.find((s) => overlaps(s.box, box))
-      : undefined;
+    const was =
+      box.bottom > 0 && box.top < innerHeight && box.width > 0
+        ? stood.find((s) => overlaps(s.box, box))
+        : undefined;
+    return was && { box, was };
   };
 
   // One walk, each element once: a shape is not entered (it stays a shape),
@@ -137,14 +154,19 @@ export function arrive(
     const visit = (el: Element) => {
       if (!(el instanceof HTMLElement) || el.dataset.arrive) return;
       if (el.classList.contains('skeleton')) {
-        const was = on(el);
+        const was = on(el)?.was;
         if (was?.time != null) shapes.push([el, was]);
         return;
       }
-      if (LANDS.has(el.localName) && !el.querySelector(SHAPE)) {
-        const was = on(el);
-        if (was) {
-          marks.push([el, was]);
+      if (!el.querySelector(SHAPE)) {
+        const at = on(el);
+        if (
+          at &&
+          (LANDS.has(el.localName) ||
+            at.was.whole ||
+            (!at.was.words && fills(at.box, at.was.box)))
+        ) {
+          marks.push([el, at.was]);
           return;
         }
       }
@@ -196,13 +218,14 @@ export function arrive(
   // A pass a frame, after the frame has laid the page out: a ResizeObserver
   // reports then (a fresh observation always does), before the frame is
   // painted, so the boxes are read as laid out and the marks drawn in it.
+  // It watches the page's root: a part's own (`Awaits`) has no box.
   const frames = new ResizeObserver(() => {
-    frames.unobserve(content);
+    frames.unobserve(document.documentElement);
     const roots = next;
     next = [];
     land(roots);
   });
-  const pass = () => frames.observe(content);
+  const pass = () => frames.observe(document.documentElement);
   const watch = new MutationObserver((records) => {
     for (const r of records)
       for (const n of r.addedNodes) if (n instanceof Element) next.push(n);
@@ -213,28 +236,31 @@ export function arrive(
 }
 
 /**
- * A streamed part of a page is in (the piece page's access and course
- * reads): its shapes (`data-wait={which}`) are stopped where their breath had got to,
- * the part is written, and what lands where they stood becomes itself. Here,
- * not in the page, so the page carries none of it until it is read.
+ * A part of a page read on its own is in (`Awaits`): its shapes are stopped
+ * where their breath had got to, `write` draws it, and what lands where they
+ * stood becomes itself, and the rest of it comes in from nothing. One that
+ * is in before a shape was seen, in the frame it was asked for (not `late`),
+ * is simply there; one that waited as itself (no shape: a plain control)
+ * changes in place.
  */
-export function landing(which: string, write: () => void): void {
-  const shapes = `[data-wait="${which}"]`;
-  const page = document.querySelector(shapes)?.closest('.content-detail');
-  const stood = settle(page, shapes);
+export function part(root: Element, late: boolean, write: () => void): void {
+  const drew =
+    root.firstElementChild !== null && root.querySelector(SHAPE) === null;
+  const stood = settle(root);
   write();
-  // Its first pass is after the next layout, so what was written is in by then.
-  arrive(page, stood);
-}
-
-/**
- * Stop the shapes in `scope` now (a streamed block's, as its read lands and
- * before its `{#await}` swaps them out), and give what will land the way to
- * become itself from them: an attachment for its block.
- */
-export function becomes(
-  scope: Element | null | undefined
-): (content: Element) => void {
-  const stood = settle(scope);
-  return (content) => arrive(content, stood);
+  if (drew || (stood.length === 0 && !late)) return;
+  const span =
+    stood[0]?.span ??
+    2 * parseFloat(getComputedStyle(root).getPropertyValue('--duration-slow'));
+  arrive(root, [
+    ...stood,
+    {
+      box: new DOMRect(0, 0, innerWidth, innerHeight),
+      at: 0,
+      time: null,
+      words: false,
+      span,
+      whole: true,
+    },
+  ]);
 }

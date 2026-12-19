@@ -414,7 +414,7 @@
       .benefits[data-layout='split'] .benefits__words,
       .problem[data-layout='split'] .problem__head,
       .faq[data-sided] > .faq__side,
-      .guide-split:has(> .guide__portrait) > .guide__words,
+      .guide-split:has(> .guide__portrait, > .awaits > .guide__portrait) > .guide__words,
       .cta[data-layout='split'] .cta__words,
       .preview-split__words,
       .video-split__words

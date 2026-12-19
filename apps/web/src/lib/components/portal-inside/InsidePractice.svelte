@@ -19,6 +19,8 @@
 -->
 <script lang="ts">
   import PayLine from '$lib/components/membership/PayLine.svelte';
+  import Awaits, { PENDING } from '$lib/components/ui/Skeleton/Awaits.svelte';
+  import Skeleton from '$lib/components/ui/Skeleton/Skeleton.svelte';
   import PlayerStage from '$lib/components/player/PlayerStage.svelte';
   import { hasPlayerHost } from '$lib/components/player/global-player.svelte';
   import { resumeSeconds } from '$lib/piece/piece-page';
@@ -117,9 +119,12 @@
   </header>
 
   {#if media}
-    {#if !read}
-      <div class="ins-wait" data-kind={x.kind} data-cover={x.image ? '' : undefined} aria-hidden="true"></div>
-    {:else if !read.ok}
+    <Awaits value={read ?? PENDING}>
+    {#snippet waiting()}
+      <Skeleton class="ins-wait" height={null} data-kind={x.kind} data-cover={x.image ? '' : undefined} />
+    {/snippet}
+    {#snippet children(read)}
+    {#if !read.ok}
       <p class="ins-unread" role="status">This {x.kind === 'video' ? 'film' : 'recording'} didn't load. <button class="ins-link" type="button" onclick={onRetry}>Try again</button></p>
     {:else if read.value.streamingUrl && hosted}
       <div class="ins-stage">
@@ -152,15 +157,24 @@
     {:else}
       <p class="ins-unread" role="status">This {x.kind === 'video' ? 'film' : 'recording'} isn't available to stream right now.</p>
     {/if}
-  {:else if !read}
-    <div class="ins-wait" data-kind="article" aria-hidden="true"></div>
-  {:else if read.ok && read.value.bodyHtml}
+    {/snippet}
+    </Awaits>
+  {:else}
+    <Awaits value={read ?? PENDING}>
+    {#snippet waiting()}
+      <Skeleton class="ins-wait" height={null} data-kind="article" />
+    {/snippet}
+    {#snippet children(read)}
+  {#if read.ok && read.value.bodyHtml}
     <!-- Rendered and sanitised on the server (renderContentBody), as the content page's. -->
     <div class="prose-content ins-read" id="insRead">{@html read.value.bodyHtml}</div>
   {:else if read.ok && !read.value.bodyUnavailable}
     <p class="ins-unread">This reading has no words yet.</p>
   {:else}
     <p class="ins-unread" role="status">This reading's text didn't load. <button class="ins-link" type="button" onclick={onRetry}>Try again</button></p>
+  {/if}
+    {/snippet}
+    </Awaits>
   {/if}
 
   {#if said}

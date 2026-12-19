@@ -192,6 +192,20 @@ jobs:
       - name: Loader rule (frame first, worker reads capped)
         run: pnpm --filter web run check:loader-rule
 
+      # Codex-4mxee.10.18 step 6: the skeleton rule. An org page draws a part
+      # it has not read yet with Awaits (src/lib/components/ui/Skeleton) and
+      # no other way: no {#await}, no shape outside an Awaits's waiting
+      # snippet, no skeleton class drawn by hand, no shimmer or pulse
+      # keyframes of its own. Owner 2026-12-19: "its also not all skeletons
+      # ... feels like ther should be a shared component that handles all of
+      # this". Svelte's own parser, no build. See
+      # apps/web/scripts/check-skeleton-rule.mjs. Self-test first.
+      - name: Skeleton rule self-test
+        run: pnpm --filter web run check:skeleton-rule:test
+
+      - name: Skeleton rule (every org-page wait is an Awaits)
+        run: pnpm --filter web run check:skeleton-rule
+
       # Codex-1yd58 WP-8: the shader gate. A GLSL error is invisible to tsc,
       # biome and the unit tests (a shader is a string until a browser
       # compiles it, and fails as a black canvas), so every ShaderHero preset

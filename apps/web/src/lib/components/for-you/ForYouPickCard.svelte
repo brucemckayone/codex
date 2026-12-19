@@ -21,6 +21,7 @@
   words, at the card's own height.
 -->
 <script lang="ts">
+  import Awaits from '$lib/components/ui/Skeleton/Awaits.svelte';
   import { page } from '$app/state';
   import { ArrowRightIcon, PlayIcon } from '$lib/components/ui/Icon';
   import LockIcon from '$lib/components/ui/Icon/LockIcon.svelte';
@@ -133,11 +134,15 @@
     {/if}
     <span class="fy-pick__title" id={titleId}>{title}</span>
     <span class="fy-pick__takes">
-      {#await words then said}{#if said?.locked}<LockIcon size={12} />{/if}{said?.line ?? ''}{/await}
+      <Awaits value={words} as="span">
+        {#snippet children(said)}{#if said?.locked}<LockIcon size={12} />{/if}<span>{said?.line ?? ''}</span>{/snippet}
+      </Awaits>
     </span>
-    {#await words}
+    <Awaits value={words} as="span">
+      {#snippet waiting()}
       <span class="fy-pick__cta">{cta}<ArrowRightIcon /></span>
-    {:then said}
+      {/snippet}
+      {#snippet children(said)}
       {@const verb = verbOf ? verbOf(said) : 'page'}
       {#if verb === 'play' && play}
         <button
@@ -167,9 +172,11 @@
       {:else}
         <span class="fy-pick__cta">{said?.cta ?? cta}<ArrowRightIcon /></span>
       {/if}
-    {:catch}
+      {/snippet}
+      {#snippet failed()}
       <span class="fy-pick__cta">{cta}<ArrowRightIcon /></span>
-    {/await}
+      {/snippet}
+    </Awaits>
   </span>
 </article>
 

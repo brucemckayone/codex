@@ -19,7 +19,6 @@
   @prop {{ username?; displayName?; avatar? }} creator - Creator info (shown in grid/featured)
   @prop {Snippet} actions - Custom action buttons
   @prop {string} href - Link URL
-  @prop {boolean} loading - Show skeleton loading state
   @prop {object | null} progress - Playback progress data
   @prop {{ amount; currency } | null} price - Price info (null = hidden, 0 = Free)
   @prop {boolean} purchased - Whether user has purchased this content
@@ -44,7 +43,6 @@
   import { formatDuration, formatDurationHuman } from '$lib/utils/format';
   import { calculateProgressPercent } from '$lib/utils/progress';
   import { Avatar, AvatarImage, AvatarFallback } from '../Avatar';
-  import { Skeleton } from '../Skeleton';
   import { PriceBadge } from '../PriceBadge';
   import { PlayIcon, MusicIcon, FileTextIcon, ArrowRightIcon, SparkleIcon } from '$lib/components/ui/Icon';
   import { extractPlainText } from '@codex/validation/pure';
@@ -145,7 +143,6 @@
     /** With `accessLine`: what opens it (H's `d.access`), for a styled card. */
     openAccess?: CardAccess | null;
     href?: string;
-    loading?: boolean;
     progress?: {
       positionSeconds?: number;
       durationSeconds?: number;
@@ -272,7 +269,6 @@
     accessLine = null,
     openAccess = null,
     href = '#',
-    loading = false,
     progress = null,
     price = null,
     purchased = false,
@@ -295,10 +291,10 @@
 
   // The org's card style (Codex-7104r, plan D4). Today is this component's
   // own markup, below, untouched; any other style draws the same props as
-  // the card styles' one card. A loading card keeps its own skeleton (D12).
+  // the card styles' one card.
   const cardStyle = getCardStyleContext();
   const styledCard = $derived(
-    cardStyle.style !== 'today' && !loading
+    cardStyle.style !== 'today'
       ? contentToCard({
           variant,
           layout,
@@ -693,7 +689,6 @@
 {:else}
 <article
   class="cc {className ?? ''}"
-  class:cc--loading={loading}
   class:cc--access-dimmed={isDimmed}
   class:cc--audio-row={isAudioRow}
   class:cc--title-in-cover={showTitleInCover}
@@ -705,19 +700,9 @@
   data-shape={resolvedShape}
   data-chrome={chromeAttr}
   data-access-state={accessState !== 'active' ? accessState : undefined}
-  aria-labelledby={!loading ? titleId : undefined}
+  aria-labelledby={titleId}
   {...rest}
 >
-  {#if loading}
-    <div class="cc__thumb cc__thumb--skeleton">
-      <Skeleton width="100%" height="100%" />
-    </div>
-    <div class="cc__body">
-      <Skeleton width="75%" height="1.25rem" />
-      <Skeleton width="50%" height="1rem" />
-      <Skeleton width="60%" height="1rem" />
-    </div>
-  {:else}
     <!-- Thumbnail -->
     <div
       class="cc__thumb"
@@ -1039,8 +1024,7 @@
     {#if actions}
       <div class="cc__actions">{@render actions()}</div>
     {/if}
-  {/if}
-  {#if overlay && !loading}{@render overlay()}{/if}
+  {#if overlay}{@render overlay()}{/if}
 </article>
 {/if}
 
@@ -1081,10 +1065,6 @@
     outline-offset: var(--space-0-5);
   }
 
-  .cc--loading {
-    pointer-events: none;
-  }
-
   /* Full-card click target — title link expands via ::after to cover the
      whole card. Single anchor, single focus target, no aria-hidden hack.
      Sibling links (.cc__creator-link, .cc__access-cta) escape via their
@@ -1107,11 +1087,6 @@
     overflow: hidden;
     flex-shrink: 0;
     /* Rounded corners on the image — soft inset look */
-    border-radius: var(--radius-lg);
-  }
-
-  .cc__thumb--skeleton {
-    background: var(--color-surface);
     border-radius: var(--radius-lg);
   }
 

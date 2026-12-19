@@ -29,8 +29,9 @@ const CSS_GATED = [
   'layout/SidebarRail/SidebarRailItem.svelte',
   'layout/SidebarRail/SidebarRailUserSection.svelte',
   'layout/MobileNav/MobileBottomNav.svelte',
-  // The frame (Codex-4mxee.4.2, 4.3).
-  'layout/SidebarRail/SidebarRailPortals.svelte',
+  // The frame (Codex-4mxee.4.2, 4.3). SidebarRailPortals left the list in
+  // Codex-4mxee.10.18: its one motion, its own shimmer, is Skeleton's
+  // Breath now (Awaits), which reset.css stills.
   'layout/ActionBar/ActionBar.svelte',
 ];
 

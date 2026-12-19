@@ -12,8 +12,8 @@
   other (Condense): the band drains off the words as they take their colour,
   a pill takes its own fill, a picture comes into focus.
 
-  @prop {string} [width='100%'] - a block's width (CSS value)
-  @prop {string} [height='1rem'] - a block's height (CSS value)
+  @prop {string | null} [width='100%'] - a block's width (CSS value); null: its class sizes it
+  @prop {string | null} [height='1rem'] - a block's height (CSS value); null: its class sizes it
   @prop {number} [words] - words, not a block: about this many characters, a band per line
   @prop {number} [order] - its place in reading order: further down breathes a little later
   @prop {Snippet} [children] - what gives a block its size (a pill's icon and label), unseen
@@ -27,8 +27,8 @@
   import type { HTMLAttributes } from 'svelte/elements';
 
   interface Props extends HTMLAttributes<HTMLElement> {
-    width?: string;
-    height?: string;
+    width?: string | null;
+    height?: string | null;
     words?: number;
     order?: number;
     children?: Snippet;
@@ -65,8 +65,10 @@
 {:else}
   <div
     class="skeleton {className ?? ''}"
-    style="width: {width}; height: {height};"
+    style:width={width}
+    style:height={height}
     style:--i={order}
+    aria-hidden="true"
     {...restProps}
   >
     {@render children?.()}

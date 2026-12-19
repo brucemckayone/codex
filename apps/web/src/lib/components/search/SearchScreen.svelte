@@ -28,6 +28,8 @@
     it was scrolled, the result you opened focused.
 -->
 <script lang="ts">
+  import Awaits, { PENDING } from '$lib/components/ui/Skeleton/Awaits.svelte';
+  import Skeleton from '$lib/components/ui/Skeleton/Skeleton.svelte';
   import {
     gateSearchQuery,
     isSearchQueryBelowFloor,
@@ -853,6 +855,12 @@
   </a>
 {/snippet}
 
+<!-- A waiting row's shapes: its picture and its line. -->
+{#snippet skelRow(i: number)}
+  <Skeleton class="sr-skel__pic" width={null} height={null} order={i} />
+  <Skeleton class="sr-skel__w" width={null} height={null} order={i} />
+{/snippet}
+
 {#snippet row(hit: SearchHit, best = false)}
   <li>
     <SearchRow
@@ -970,14 +978,17 @@
                 <p class="sr-fail__h">{m.search_failed()}</p>
                 <button type="button" class="sr-more" onclick={() => void readResults(true)}>{m.search_retry()}</button>
               </div>
-            {:else if !read.value}
+            {:else}
+              <Awaits value={read.value ?? PENDING}>
+              {#snippet waiting()}
               <p class="sr-count">{m.search_loading()}</p>
               <ul class="sr-list" aria-hidden="true">
                 {#each { length: 4 } as _, i (i)}
-                  <li class="sr-skel"><span class="sr-skel__pic"></span><span class="sr-skel__w"></span></li>
+                  <li class="sr-skel">{@render skelRow(i)}</li>
                 {/each}
               </ul>
-            {:else}
+              {/snippet}
+              {#snippet children()}
               <p class="sr-count" id="sr-count" hidden={arranged.count === 0 && arranged.outside.length === 0}>
                 {countLine(arranged.count)}
               </p>
@@ -1103,6 +1114,8 @@
                   </section>
                 {/if}
               {/if}
+              {/snippet}
+              </Awaits>
             {/if}
           {/each}
         {:else}
@@ -1140,16 +1153,23 @@
                 </header>
                 {#if start.status === 'failed' || (startValue && !startValue.popular.ok)}
                   {@render partFailed(() => void readStart(true))}
-                {:else if !startValue}
-                  <ul class="sr-list" aria-hidden="true">
-                    {#each { length: 3 } as _, i (i)}
-                      <li class="sr-skel"><span class="sr-skel__pic"></span><span class="sr-skel__w"></span></li>
-                    {/each}
-                  </ul>
-                {:else if startValue.popular.ok}
-                  <ul class="sr-list">
-                    {#each startValue.popular.value as piece (piece.id)}{@render row(pieceHit(piece, null))}{/each}
-                  </ul>
+                {:else}
+                  <Awaits value={startValue ?? PENDING}>
+                    {#snippet waiting()}
+                      <ul class="sr-list" aria-hidden="true">
+                        {#each { length: 3 } as _, i (i)}
+                          <li class="sr-skel">{@render skelRow(i)}</li>
+                        {/each}
+                      </ul>
+                    {/snippet}
+                    {#snippet children(started)}
+                      {#if started.popular.ok}
+                        <ul class="sr-list">
+                          {#each started.popular.value as piece (piece.id)}{@render row(pieceHit(piece, null))}{/each}
+                        </ul>
+                      {/if}
+                    {/snippet}
+                  </Awaits>
                 {/if}
               </section>
             </div>
@@ -1159,14 +1179,18 @@
                   <header class="sr-sec__head"><h2 class="sr-sec__h" id="sr-top">{m.search_topics()}</h2></header>
                   {@render partFailed(() => void readStart(true))}
                 </section>
-              {:else if !startValue}
+              {:else}
+                <Awaits value={startValue ?? PENDING}>
+                {#snippet waiting()}
                 <section class="sr-sec" data-o="top" aria-labelledby="sr-top">
                   <header class="sr-sec__head"><h2 class="sr-sec__h" id="sr-top">{m.search_topics()}</h2></header>
                   <div class="sr-covers" aria-hidden="true">
-                    {#each { length: 4 } as _, i (i)}<span class="sr-cover sr-cover--skel"></span>{/each}
+                    {#each { length: 4 } as _, i (i)}<Skeleton class="sr-cover-shape" width={null} height={null} order={i} />{/each}
                   </div>
                 </section>
-              {:else if startValue.topics.ok && startValue.topics.value.length > 1}
+                {/snippet}
+                {#snippet children(started)}
+                {#if started.topics.ok && started.topics.value.length > 1}
                 <section class="sr-sec" data-o="top" aria-labelledby="sr-top">
                   <header class="sr-sec__head">
                     <h2 class="sr-sec__h" id="sr-top">
@@ -1174,9 +1198,12 @@
                     </h2>
                   </header>
                   <div class="sr-covers">
-                    {#each startValue.topics.value as topic (topic.slug)}{@render topicCover(topic, topic.count)}{/each}
+                    {#each started.topics.value as topic (topic.slug)}{@render topicCover(topic, topic.count)}{/each}
                   </div>
                 </section>
+                {/if}
+                {/snippet}
+                </Awaits>
               {/if}
               {#if startValue?.makers.ok && startValue.makers.value.length > 1}
                 <section class="sr-sec" data-o="mk" aria-labelledby="sr-mk">
@@ -1930,7 +1957,7 @@
     color: var(--color-text-secondary);
   }
 
-  /* Loading: the rows' own shapes, shimmering. */
+  /* Loading: the rows' own shapes (Awaits; they breathe and become the rows). */
   .sr-skel {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
@@ -1939,43 +1966,16 @@
     padding-block: var(--space-2);
   }
 
-  .sr-skel__pic,
-  .sr-skel__w,
-  .sr-cover--skel {
-    background: linear-gradient(
-        90deg,
-        var(--color-surface-secondary) 0%,
-        var(--color-surface-tertiary) 50%,
-        var(--color-surface-secondary) 100%
-      )
-      0 0 / 200% 100%;
-    animation: sr-shimmer var(--duration-slowest) var(--ease-in-out) infinite alternate;
-  }
-
-  .sr-skel__pic {
+  .sr-skel :global(.sr-skel__pic) {
     inline-size: calc(var(--tap-target-min) * 1.5);
     block-size: calc(var(--tap-target-min) * 1.125);
     border-radius: var(--radius-md);
   }
 
-  .sr-skel__w {
+  .sr-skel :global(.sr-skel__w) {
     block-size: var(--space-4);
     inline-size: 60%;
     border-radius: var(--radius-sm);
-  }
-
-  @keyframes sr-shimmer {
-    to {
-      background-position: 100% 0;
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .sr-skel__pic,
-    .sr-skel__w,
-    .sr-cover--skel {
-      animation: none;
-    }
   }
 
   /* Topics as small covers: H's topic plate in little. A shelf that slides on
@@ -2056,8 +2056,12 @@
     );
   }
 
-  .sr-cover--skel::before {
-    content: none;
+  /* A waiting cover is a shape (Awaits): a cover's box. */
+  .sr-covers :global(.sr-cover-shape) {
+    flex: none;
+    inline-size: calc(var(--tap-target-min) * 2.75);
+    aspect-ratio: 4 / 5;
+    border-radius: var(--radius-lg);
   }
 
   .sr-cover__label {

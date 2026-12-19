@@ -233,6 +233,13 @@ export const GATES = [
     run: 'pnpm --filter web run check:loader-rule',
   },
   {
+    id: 'SKELETON-RULE',
+    title:
+      'An org page draws a part it has not read yet with Awaits, and no other way',
+    selfTest: 'pnpm --filter web run check:skeleton-rule:test',
+    run: 'pnpm --filter web run check:skeleton-rule',
+  },
+  {
     id: 'SHADER',
     title:
       'Every GLSL source compiles, and each compositor layer draws its input at amount 0',
