@@ -118,7 +118,7 @@
 
   {#if media}
     {#if !read}
-      <div class="ins-wait" data-kind={x.kind} aria-hidden="true"></div>
+      <div class="ins-wait" data-kind={x.kind} data-cover={x.image ? '' : undefined} aria-hidden="true"></div>
     {:else if !read.ok}
       <p class="ins-unread" role="status">This {x.kind === 'video' ? 'film' : 'recording'} didn't load. <button class="ins-link" type="button" onclick={onRetry}>Try again</button></p>
     {:else if read.value.streamingUrl && hosted}

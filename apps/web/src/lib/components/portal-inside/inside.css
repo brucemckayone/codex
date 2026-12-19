@@ -212,6 +212,16 @@ html[data-ins-open] { overflow: hidden; }
    kept, the size its stage or reading will be. */
 .ins-wait { aspect-ratio: 16 / 9; border-radius: var(--radius-lg); background: color-mix(in oklab, var(--color-surface-secondary) 60%, transparent); }
 .ins-wait[data-kind='article'] { aspect-ratio: auto; min-block-size: 12rem; }
+/* A recording's stage is its start at --pc-p 0 (PlayerStage `.player-stage__start`,
+   data-kind audio), as tall at every width: its padding, its cover (when it has a
+   picture), the still wave (no height), Play and its one line, with a gap
+   between each (Codex-4mxee.10.18: the 16:9 box was twice as tall, and what
+   was under it moved up when it came). 1lh is the line's, at its size. */
+.ins-wait[data-kind='audio'] {
+  aspect-ratio: auto; font-size: var(--text-sm);
+  block-size: calc(var(--space-5) + var(--space-24) + var(--space-2) * 3 + var(--space-16) + 1lh + var(--space-4));
+}
+.ins-wait[data-kind='audio']:not([data-cover]) { block-size: calc(var(--space-5) + var(--space-2) * 2 + var(--space-16) + 1lh + var(--space-4)); }
 .ins-unread { margin: 0; padding: var(--space-5); border-radius: var(--radius-lg); border: var(--border-width) solid var(--ins-line); color: var(--ins-ink); }
 /* The reading: the app's own long-form type (styles/prose.css), at a reading measure, in the page's inks. */
 .ins .ins-read { max-inline-size: 36rem; margin-inline: 0; padding: 0; font-size: var(--text-lg); color: var(--ins-ink); }
