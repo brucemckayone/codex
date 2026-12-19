@@ -37,10 +37,13 @@ function rulesOf(file: string): Map<string, Map<string, string>> {
       for (const d of node.block?.children ?? [])
         if (d.type === 'Declaration')
           decls.set(d.property ?? '', squash(d.value ?? ''));
+      // A selector met again adds to what it had, a later value winning, as the cascade does.
       for (const selector of source
         .slice(node.prelude.start, node.prelude.end)
-        .split(','))
-        rules.set(within + squash(selector), decls);
+        .split(',')) {
+        const key = within + squash(selector);
+        rules.set(key, new Map([...(rules.get(key) ?? []), ...decls]));
+      }
     }
   };
   walk(
@@ -53,10 +56,22 @@ function rulesOf(file: string): Map<string, Map<string, string>> {
 
 const page = rulesOf('../content/ContentDetailView.svelte');
 const held = rulesOf('PieceHeld.svelte');
+// The blocks the held page's shapes stand in for (step 3b).
+const maker = rulesOf('PieceMaker.svelte');
+const actions = rulesOf('PieceActions.svelte');
+const about = rulesOf('PieceAbout.svelte');
+const route = rulesOf(
+  '../../../routes/_org/[slug]/(space)/content/[contentSlug]/+page.svelte'
+);
 
 /** The value both give `property`, failing with both names when one is missing. */
-function same(pageRule: string, heldRule: string, property: string) {
-  const a = page.get(pageRule)?.get(property);
+function same(
+  pageRule: string,
+  heldRule: string,
+  property: string,
+  from: Map<string, Map<string, string>> = page
+) {
+  const a = from.get(pageRule)?.get(property);
   const b = held.get(heldRule)?.get(property);
   expect(a, `${pageRule} { ${property} }`).toBeDefined();
   expect(b, `${heldRule} should match ${pageRule} { ${property}: ${a} }`).toBe(
@@ -124,5 +139,117 @@ describe('the held page is laid out as the piece page', () => {
       '@container pc (min-width: 40rem) .piece-held__title',
       'font-size'
     );
+  });
+});
+
+// Step 3b: what the card does not hold waits as shapes, each in its block's
+// place and at its size, so the page's blocks land on them.
+describe('the held page’s shapes stand where the page’s blocks land', () => {
+  it('the crumb and the kind line, at their type', () => {
+    same('.content-detail__breadcrumb', '.piece-held__crumb', 'font-size');
+    for (const p of ['margin', 'font-size'])
+      same('.pc-meta', '.piece-held__meta', p);
+  });
+
+  it('who made it: the same grid, face and lines', () => {
+    for (const p of [
+      'display',
+      'grid-template-columns',
+      'align-items',
+      'gap',
+      'inline-size',
+      'margin',
+      'padding',
+    ])
+      same('.piece-maker', '.piece-held__maker', p, maker);
+    for (const p of [
+      'inline-size',
+      'justify-self',
+      'grid-template-columns',
+      'padding-inline-end',
+    ])
+      same(
+        '@container pc (min-width: 40rem) .piece-maker',
+        '@container pc (min-width: 40rem) .piece-held__maker',
+        p,
+        maker
+      );
+    for (const p of ['display', 'min-inline-size'])
+      same('.piece-maker__words', '.piece-held__maker-words', p, maker);
+    same(
+      '.piece-maker__words span',
+      '.piece-held__maker-words span',
+      'font-size',
+      maker
+    );
+  });
+
+  it('the actions: the same row, and each pill the button’s size', () => {
+    for (const p of ['display', 'grid-auto-flow', 'grid-auto-columns', 'gap'])
+      same('.piece-actions', '.piece-held__actions', p, actions);
+    for (const p of ['grid-auto-columns', 'justify-content'])
+      same(
+        '@container pc (min-width: 40rem) .piece-actions',
+        '@container pc (min-width: 40rem) .piece-held__actions',
+        p,
+        actions
+      );
+    for (const p of [
+      'display',
+      'justify-items',
+      'gap',
+      'padding',
+      'border-radius',
+      'font-size',
+      'font-weight',
+    ])
+      same(
+        '.piece-actions__btn',
+        '.piece-held__actions :global(.piece-held__pill)',
+        p,
+        actions
+      );
+    for (const p of ['inline-size', 'block-size'])
+      same(
+        '.piece-actions__btn :global(svg)',
+        '.piece-held__actions :global(.piece-held__pill > i)',
+        p,
+        actions
+      );
+  });
+
+  it('About: the same box, closed at the same lines', () => {
+    for (const p of ['display', 'padding', 'border-radius', 'background'])
+      same('.piece-about', '.piece-held__about', p, about);
+    same('.piece-about__text', '.piece-held__about p', 'line-height', about);
+    for (const p of ['-webkit-line-clamp', 'line-clamp'])
+      same(
+        ".piece-about[data-open='false'] .piece-about__text",
+        '.piece-held__about p',
+        p,
+        about
+      );
+  });
+
+  it('More beside it: the aside, the shelf’s heading and its row', () => {
+    for (const p of ['display', 'align-content', 'min-inline-size'])
+      same('.pc-aside', '.piece-held__aside', p);
+    for (const p of ['margin', 'font-size'])
+      same('.piece-more h2', '.piece-held__more h2', p, route);
+    for (const p of ['display', 'grid-template-columns', 'gap'])
+      same('.piece-more__row', '.piece-held__row', p, route);
+    // The shelf's own shapes, while the page reads it, are the held page's.
+    for (const p of ['aspect-ratio', 'border-radius'])
+      same(
+        '.piece-more__row :global(.piece-more__card)',
+        '.piece-held__row :global(.piece-held__card)',
+        p,
+        route
+      );
+  });
+
+  it('a recording’s player waits as the page’s own skeleton', () => {
+    for (const p of ['border-radius', 'overflow'])
+      same('.audio-player-skeleton', '.piece-held__player', p);
   });
 });

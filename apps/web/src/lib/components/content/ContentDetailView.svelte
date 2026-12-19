@@ -65,6 +65,7 @@
     LibraryIcon,
   } from '$lib/components/ui/Icon';
   import { Alert } from '$lib/components/ui';
+  import Skeleton from '$lib/components/ui/Skeleton/Skeleton.svelte';
   import { AccessRevokedOverlay } from '$lib/components/AccessRevokedOverlay';
   import type {
     AccessRevocationReason,
@@ -1085,7 +1086,7 @@
   {#if lockCtaSubtext}
     <p class="content-detail__cta-subtext">{lockCtaSubtext}</p>
   {:else}
-    <span class="skeleton skeleton--plan-line" aria-hidden="true"></span>
+    <Skeleton class="skeleton-circle" width="var(--space-32)" height="var(--text-sm)" aria-hidden="true" data-wait="plans" />
   {/if}
 {/snippet}
 
@@ -1147,7 +1148,7 @@
         />
       {:else}
         <div class="content-detail__player-skeleton">
-          <div class="skeleton skeleton--player"></div>
+          <Skeleton height="100%" data-wait="access" />
         </div>
       {/if}
     {:else if previewUrl && accessState.status === 'preview' && look === 'piece' && previewRun === 0}
@@ -1205,7 +1206,7 @@
       </div>
     {:else if accessLoading}
       <div class="content-detail__player-skeleton">
-        <div class="skeleton skeleton--player"></div>
+        <Skeleton height="100%" data-wait="access" />
       </div>
     {:else if showUnplayable}
       <!-- Access passed, nothing to play: a poster and a plain note, no lock
@@ -1277,12 +1278,12 @@
             />
           {:else}
             <div class="audio-player-skeleton">
-              <div class="skeleton skeleton--audio"></div>
+              <Skeleton height="var(--player-height-audio)" data-wait="access" />
             </div>
           {/if}
         {:else if accessLoading}
           <div class="audio-player-skeleton">
-            <div class="skeleton skeleton--audio"></div>
+            <Skeleton height="var(--player-height-audio)" data-wait="access" />
           </div>
         {:else if showUnplayable}
           <!-- Access passed, nothing to play (Codex-h3ipg): the locked card's
@@ -1407,7 +1408,7 @@
                 <span class="content-detail__price-label" data-testid="plan-paywall-timing">{planCopy.timing}</span>
               {/if}
             {:else}
-              <span class="skeleton skeleton--plan-line" aria-hidden="true"></span>
+              <Skeleton class="skeleton-circle" width="var(--space-32)" height="var(--text-sm)" aria-hidden="true" data-wait="plans" />
             {/if}
           </div>
 
@@ -1591,8 +1592,8 @@
       {:else if accessLoading}
         <div class="content-detail__body content-detail__body--locked">
           <div class="content-detail__body-skeleton">
-            <div class="skeleton skeleton--body-line"></div>
-            <div class="skeleton skeleton--body-line skeleton--body-line--short"></div>
+            <Skeleton height="var(--text-base)" data-wait="access" />
+            <Skeleton width="60%" height="var(--text-base)" order={1} data-wait="access" />
           </div>
         </div>
       {:else}
@@ -1660,7 +1661,7 @@
             <span class="content-detail__breadcrumb-current">{contentTypeBadge}</span>
           </nav>
         {:else if topic && journeyPending}
-          <p class="content-detail__breadcrumb pc-crumb" data-pc="crumb-waiting" aria-hidden="true">&nbsp;</p>
+          <p class="content-detail__breadcrumb pc-crumb" data-pc="crumb-waiting" aria-hidden="true"><Skeleton words={14} data-wait="course" /></p>
         {:else if topic}
           <nav class="content-detail__breadcrumb pc-crumb" aria-label="Breadcrumb">
             <a class="content-detail__breadcrumb-link" data-pc="topic" href={topic.href}>{topic.name}</a>
@@ -1952,23 +1953,6 @@
   .audio-player-skeleton {
     border-radius: var(--radius-lg);
     overflow: hidden;
-  }
-
-  /* Skeleton height matches the live AudioPlayer so the skeleton → player
-     swap doesn't CLS (Codex-qlvth). The player body composes to ~12rem:
-     body padding (2 × --space-5) + waveform (--space-24) + controls row. */
-  .skeleton--audio {
-    width: 100%;
-    height: var(--player-height-audio);
-    background: linear-gradient(
-      90deg,
-      var(--color-surface-secondary) 25%,
-      var(--color-surface-tertiary) 50%,
-      var(--color-surface-secondary) 75%
-    );
-    background-size: 200% 100%;
-    animation: shimmer calc(var(--duration-slower) * 3) infinite;
-    border-radius: var(--radius-lg);
   }
 
   /* Locked audio preview card (Codex-066ye) — mirrors the video preview
@@ -2639,59 +2623,11 @@
     height: 100%;
   }
 
-  .skeleton--player {
-    width: 100%;
-    height: 100%;
-    background: linear-gradient(
-      90deg,
-      var(--color-surface-secondary) 25%,
-      var(--color-surface-tertiary) 50%,
-      var(--color-surface-secondary) 75%
-    );
-    background-size: 200% 100%;
-    animation: shimmer calc(var(--duration-slower) * 3) infinite;
-  }
-
   .content-detail__body-skeleton {
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
     padding: var(--space-6) var(--space-4);
-  }
-
-  .skeleton--body-line {
-    height: var(--text-base);
-    border-radius: var(--radius-sm);
-    background: linear-gradient(
-      90deg,
-      var(--color-surface-secondary) 25%,
-      var(--color-surface-tertiary) 50%,
-      var(--color-surface-secondary) 75%
-    );
-    background-size: 200% 100%;
-    animation: shimmer calc(var(--duration-slower) * 3) infinite;
-    width: 100%;
-  }
-
-  .skeleton--body-line--short {
-    width: 60%;
-  }
-
-  /* The paywall's plan line while the plan names load (Codex-2hxff.91). */
-  .skeleton--plan-line {
-    display: block;
-    width: var(--space-32);
-    max-width: 100%;
-    height: var(--text-sm);
-    border-radius: var(--radius-full);
-    background: linear-gradient(
-      90deg,
-      var(--color-surface-secondary) 25%,
-      var(--color-surface-tertiary) 50%,
-      var(--color-surface-secondary) 75%
-    );
-    background-size: 200% 100%;
-    animation: shimmer calc(var(--duration-slower) * 3) infinite;
   }
 
   .content-detail__signin-link {
@@ -2705,25 +2641,6 @@
 
   .content-detail__signin-link:hover {
     color: var(--color-text);
-  }
-
-  @keyframes shimmer {
-    0% { background-position: 200% 0; }
-    100% { background-position: -200% 0; }
-  }
-
-  /* Keyframe animations run at full amplitude under reduced-motion because
-     motion.css only collapses --duration-* tokens, not @keyframes bodies
-     (Ref 05 §Media §5). Silencing only the three shimmers here — not a
-     blanket `*` rule — keeps the lock-pulse signal for users who still need
-     to see that content is loading. Codex-9xh1k. */
-  @media (prefers-reduced-motion: reduce) {
-    .skeleton--audio,
-    .skeleton--player,
-    .skeleton--body-line,
-    .skeleton--plan-line {
-      animation: none;
-    }
   }
 
   /* Responsive — title size is fluid via clamp() above, so no breakpoint

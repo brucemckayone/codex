@@ -13,8 +13,15 @@
   the same grid, the same hero and title), so when the page is drawn under
   it nothing moves. `piece-held.test.ts` holds the two layouts equal. It
   takes no input: the page's own controls come with the page.
+
+  What the card does not hold waits as shapes in the real blocks' places
+  (step 3b): the crumb, the kind line, who made it, the actions, About, and
+  More beside it; a recording's player is its own skeleton. They show only
+  if the read outlasts the wait's threshold, and the page's blocks become
+  them where they land (`arrive.ts`, from the piece page).
 -->
 <script lang="ts">
+  import Skeleton from '$lib/components/ui/Skeleton/Skeleton.svelte';
   import type { PieceHeld } from '$lib/piece/piece-hold.svelte';
   import PieceTop from './PieceTop.svelte';
 
@@ -48,16 +55,44 @@
   <div class="piece-held__page">
     <div class="piece-held__grid" data-kind={held.kind}>
       <div class="piece-held__col">
-        <div class="piece-held__hero">
-          {#if held.image}<img src={held.image} alt="" />{/if}
-        </div>
+        {#if held.kind === 'audio'}
+          <div class="piece-held__player"><Skeleton height="var(--player-height-audio)" /></div>
+        {:else}
+          <div class="piece-held__hero">
+            {#if held.image}<img src={held.image} alt="" />{/if}
+          </div>
+        {/if}
         <div class="piece-held__words">
-          <p class="piece-held__crumb">&nbsp;</p>
+          <p class="piece-held__crumb"><Skeleton words={14} /></p>
           <p class="piece-held__title">{held.title}</p>
-          <span class="piece-held__line skeleton"></span>
+          <p class="piece-held__meta"><Skeleton words={26} order={1} /></p>
+          <div class="piece-held__maker">
+            <Skeleton class="skeleton-circle" width="var(--space-11)" height="var(--space-11)" order={2} />
+            <span class="piece-held__maker-words">
+              <b><Skeleton words={14} order={2} /></b>
+              <span><Skeleton words={16} order={3} /></span>
+            </span>
+          </div>
+          <div class="piece-held__actions">
+            {#each [4, 5, 6] as order (order)}
+              <Skeleton class="piece-held__pill" width="auto" height="auto" {order}><i></i><span>&nbsp;</span></Skeleton>
+            {/each}
+          </div>
+          <div class="piece-held__about">
+            <p><Skeleton words={150} order={7} /></p>
+          </div>
         </div>
       </div>
-      <div class="piece-held__aside"></div>
+      <div class="piece-held__aside">
+        <section class="piece-held__more">
+          <h2><Skeleton words={24} /></h2>
+          <div class="piece-held__row">
+            {#each [1, 2, 3, 4] as order (order)}
+              <Skeleton class="piece-held__card" height="auto" {order} />
+            {/each}
+          </div>
+        </section>
+      </div>
     </div>
   </div>
 </div>
@@ -149,15 +184,118 @@
     color: var(--color-heading, var(--color-text));
   }
 
-  .piece-held__line {
-    inline-size: 40%;
-    block-size: var(--space-4);
-    border-radius: var(--radius-md);
+  /* A recording's player while it is read (`.audio-player-skeleton`). */
+  .piece-held__player {
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+  }
+
+  /* The kind line (`.pc-meta`). */
+  .piece-held__meta {
+    margin: calc(-1 * var(--space-2)) 0 0;
+    font-size: var(--text-sm);
+  }
+
+  /* Who made it (PieceMaker: `.piece-maker`, its face and its two lines). */
+  .piece-held__maker {
+    display: grid;
+    grid-template-columns: var(--space-11) minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-3);
+    inline-size: 100%;
+    margin: 0;
+    padding: var(--space-1) 0;
+  }
+
+  .piece-held__maker-words {
+    display: grid;
+    min-inline-size: 0;
+  }
+
+  .piece-held__maker-words span {
+    font-size: var(--text-sm);
+  }
+
+  /* The actions (PieceActions: `.piece-actions`, each pill a button). */
+  .piece-held__actions {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+  }
+
+  .piece-held__actions :global(.piece-held__pill) {
+    display: grid;
+    justify-items: center;
+    gap: var(--space-1);
+    padding: var(--space-3) var(--space-1);
+    border-radius: max(var(--radius-lg), var(--space-3));
+    font-size: var(--text-xs);
+    font-weight: var(--font-medium);
+  }
+
+  .piece-held__actions :global(.piece-held__pill > i) {
+    inline-size: var(--space-6);
+    block-size: var(--space-6);
+  }
+
+  /* About (PieceAbout: `.piece-about`, closed at three lines). */
+  .piece-held__about {
+    display: grid;
+    padding: var(--space-3) var(--space-4);
+    border-radius: max(var(--radius-lg), var(--space-3));
+    background: var(--color-surface-secondary);
+  }
+
+  .piece-held__about p {
+    margin: 0;
+    line-height: var(--leading-relaxed);
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    overflow: hidden;
+  }
+
+  /* More from who made it, beside the piece (the page's `.piece-more`). */
+  .piece-held__aside {
+    display: grid;
+    align-content: start;
+    min-inline-size: 0;
+  }
+
+  .piece-held__more h2 {
+    margin: 0 0 var(--space-3);
+    font-size: var(--text-lg);
+  }
+
+  .piece-held__row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-4);
+  }
+
+  /* A card at the shelf's shape: its 1:1 picture and the words under it, at its radius. */
+  .piece-held__row :global(.piece-held__card) {
+    aspect-ratio: 2 / 3;
+    border-radius: min(var(--radius-md), var(--space-4));
   }
 
   @container pc (min-width: 40rem) {
     .piece-held__title {
       font-size: var(--text-4xl);
+    }
+
+    .piece-held__maker {
+      inline-size: auto;
+      justify-self: start;
+      grid-template-columns: var(--space-11) auto auto;
+      padding-inline-end: var(--space-2);
+    }
+
+    .piece-held__actions {
+      grid-auto-columns: minmax(7rem, max-content);
+      justify-content: start;
     }
   }
 
