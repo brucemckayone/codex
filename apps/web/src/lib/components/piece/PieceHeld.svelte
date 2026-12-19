@@ -21,6 +21,7 @@
   them where they land (`arrive.ts`, from the piece page).
 -->
 <script lang="ts">
+  import { arrive, settle } from '$lib/components/ui/Skeleton/arrive';
   import Skeleton from '$lib/components/ui/Skeleton/Skeleton.svelte';
   import type { PieceHeld } from '$lib/piece/piece-hold.svelte';
   import PieceTop from './PieceTop.svelte';
@@ -30,6 +31,25 @@
   }
 
   const { held }: Props = $props();
+
+  let root = $state<HTMLElement>();
+
+  // The page lands under the held page before it lets go: its blocks become
+  // themselves from where these shapes stood, in the frame it is drawn. A
+  // piece page already there (a card pressed on one) is not the one landing.
+  $effect(() => {
+    const place = document.getElementById('main-content');
+    if (!place) return;
+    const before = place.querySelector('.content-detail');
+    const watch = new MutationObserver(() => {
+      const page = [...place.querySelectorAll('.content-detail')].find((p) => p !== before);
+      if (!page) return;
+      watch.disconnect();
+      arrive(page, settle(root));
+    });
+    watch.observe(place, { childList: true, subtree: true });
+    return () => watch.disconnect();
+  });
 
   // The card's box inside the place's, the clip the grow starts from.
   const inset = $derived({
@@ -41,6 +61,7 @@
 </script>
 
 <div
+  bind:this={root}
   class="piece-held"
   inert
   aria-hidden="true"
@@ -81,6 +102,13 @@
           <div class="piece-held__about">
             <p><Skeleton words={150} order={7} /></p>
           </div>
+          {#if held.kind === 'written'}
+            <!-- An article's body: its first heading and lines. -->
+            <div class="piece-held__body">
+              <p class="piece-held__body-h"><Skeleton words={22} order={8} /></p>
+              <p class="piece-held__body-p"><Skeleton words={330} order={9} /></p>
+            </div>
+          {/if}
         </div>
       </div>
       <div class="piece-held__aside">
@@ -255,6 +283,26 @@
     -webkit-line-clamp: 3;
     line-clamp: 3;
     overflow: hidden;
+  }
+
+  /* An article's body (`.content-detail__body`, its prose's first heading and paragraph). */
+  .piece-held__body {
+    margin-top: var(--space-4);
+    padding-top: var(--space-4);
+    border-top: var(--border-width) var(--border-style) var(--color-border);
+  }
+
+  .piece-held__body-h {
+    margin: 0;
+    font-family: var(--font-heading, var(--font-sans));
+    font-size: var(--text-3xl);
+    line-height: var(--leading-snug);
+  }
+
+  .piece-held__body-p {
+    margin: var(--space-4) 0;
+    font-size: var(--text-base);
+    line-height: var(--leading-relaxed);
   }
 
   /* More from who made it, beside the piece (the page's `.piece-more`). */

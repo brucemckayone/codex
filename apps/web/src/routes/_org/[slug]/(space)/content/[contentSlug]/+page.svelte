@@ -23,7 +23,6 @@
   import PayLine from '$lib/components/membership/PayLine.svelte';
   import { player } from '$lib/components/player/global-player.svelte';
   import UpNextList from '$lib/components/player/UpNextList.svelte';
-  import { arrive, settle } from '$lib/components/ui/Skeleton/arrive';
   import Skeleton from '$lib/components/ui/Skeleton/Skeleton.svelte';
   import { pieceOf } from '$lib/kinds/filters';
   import {
@@ -120,29 +119,25 @@
       subscription.subCtx.subscriptionCoversContent
   );
 
+  // Shapes become what lands on them (Codex-4mxee.10.18 step 3b,
+  // `arrive.ts`): read after the page, so its first visit carries none of it.
+  // A held card has read it already; a part landing before it is in shows.
+  let becoming = $state.raw<typeof import('$lib/components/ui/Skeleton/arrive')>();
+  $effect(() => {
+    void import('$lib/components/ui/Skeleton/arrive').then((m) => (becoming = m));
+  });
+
   /**
-   * A streamed part is in (Codex-4mxee.10.18 step 3b): its shapes (`which`)
-   * are stopped where their breath had got to, the part is written, and what
-   * lands where they stood becomes itself (`arrive.ts`).
+   * A streamed part is in: its shapes (`which`) are stopped where their breath
+   * had got to, the part is written, and what lands where they stood becomes
+   * itself.
    */
   function landing(which: string, write: () => void) {
     const piece = document.querySelector(which)?.closest('.content-detail');
-    const stood = settle(piece, which);
+    const stood = becoming?.settle(piece, which) ?? [];
     write();
-    if (stood.length > 0) void tick().then(() => arrive(piece, stood));
+    if (stood.length > 0) void tick().then(() => becoming?.arrive(piece, stood));
   }
-
-  // A card held open into this page (PieceHeld): its blocks land where the
-  // held page's shapes stood, and become themselves from there.
-  $effect(() => {
-    void data.content.id;
-    untrack(() =>
-      arrive(
-        document.querySelector('#main-content .content-detail'),
-        settle(document.querySelector('.piece-held'))
-      )
-    );
-  });
 
   // Track which promise we've already resolved to prevent re-triggering
   let resolvedPromise: Promise<unknown> | null = null;
@@ -270,7 +265,7 @@
     Promise.all([data.relatedContent, data.cardAccess]).then(([items, access]) => ({
       items,
       access,
-      stood: settle(moreShapes),
+      stood: becoming?.settle(moreShapes) ?? [],
     }))
   );
   // Free, or free for followers: the block upsells its portal (H).
@@ -422,7 +417,7 @@
     {:then { items, access, stood }}
       {@const more = moreFromMaker(items.map(pieceOf), { id: content.id, creatorId: content.creator?.id })}
       {#if more.length > 0}
-        <section class="piece-more" aria-labelledby="piece-more-h" {@attach (node) => arrive(node, stood)}>
+        <section class="piece-more" aria-labelledby="piece-more-h" {@attach (node) => becoming?.arrive(node, stood)}>
           <h2 id="piece-more-h">{m.piece_more_from({ name: creatorName })}</h2>
           <ul class="piece-more__row" data-queue>
             {#each more as piece (piece.id)}
