@@ -211,3 +211,30 @@ export function arrive(
   watch.observe(content, { childList: true, subtree: true });
   pass();
 }
+
+/**
+ * A streamed part of a page is in (the piece page's access and course
+ * reads): its shapes (`data-wait={which}`) are stopped where their breath had got to,
+ * the part is written, and what lands where they stood becomes itself. Here,
+ * not in the page, so the page carries none of it until it is read.
+ */
+export function landing(which: string, write: () => void): void {
+  const shapes = `[data-wait="${which}"]`;
+  const page = document.querySelector(shapes)?.closest('.content-detail');
+  const stood = settle(page, shapes);
+  write();
+  // Its first pass is after the next layout, so what was written is in by then.
+  arrive(page, stood);
+}
+
+/**
+ * Stop the shapes in `scope` now (a streamed block's, as its read lands and
+ * before its `{#await}` swaps them out), and give what will land the way to
+ * become itself from them: an attachment for its block.
+ */
+export function becomes(
+  scope: Element | null | undefined
+): (content: Element) => void {
+  const stood = settle(scope);
+  return (content) => arrive(content, stood);
+}

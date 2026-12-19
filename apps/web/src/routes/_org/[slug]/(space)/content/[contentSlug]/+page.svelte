@@ -9,7 +9,7 @@
   while relatedContent and accessAndProgress are streamed as bare promises.
 -->
 <script lang="ts">
-  import { tick, untrack } from 'svelte';
+  import { untrack } from 'svelte';
   import { enhance } from '$app/forms';
   import { afterNavigate, goto, invalidate } from '$app/navigation';
   import { navigating, page } from '$app/state';
@@ -122,22 +122,15 @@
   // Shapes become what lands on them (Codex-4mxee.10.18 step 3b,
   // `arrive.ts`): read after the page, so its first visit carries none of it.
   // A held card has read it already; a part landing before it is in shows.
-  let becoming = $state.raw<typeof import('$lib/components/ui/Skeleton/arrive')>();
+  // Plain, not state: it is only read as a part lands, never by the markup.
+  let becoming: typeof import('$lib/components/ui/Skeleton/arrive') | undefined;
   $effect(() => {
     void import('$lib/components/ui/Skeleton/arrive').then((helper) => (becoming = helper));
   });
 
-  /**
-   * A streamed part is in: its shapes (`which`) are stopped where their breath
-   * had got to, the part is written, and what lands where they stood becomes
-   * itself.
-   */
-  function landing(which: string, write: () => void) {
-    const piece = document.querySelector(which)?.closest('.content-detail');
-    const stood = becoming?.settle(piece, which) ?? [];
-    write();
-    if (stood.length > 0) void tick().then(() => becoming?.arrive(piece, stood));
-  }
+  /** A streamed part is in: written, and it becomes itself where its shapes (`data-wait={which}`) stood. */
+  const landing = (which: string, write: () => void) =>
+    becoming ? becoming.landing(which, write) : write();
 
   // Track which promise we've already resolved to prevent re-triggering
   let resolvedPromise: Promise<unknown> | null = null;
@@ -150,7 +143,7 @@
         accessState.loading = true;
         resolvedPromise = promise;
         promise.then((result) => {
-          if (resolvedPromise === promise) landing('[data-wait="access"]', () => {
+          if (resolvedPromise === promise) landing('access', () => {
             accessState.hasAccess = result.hasAccess;
             accessState.streamingUrl = result.streamingUrl;
             accessState.waveformUrl = result.waveformUrl ?? null;
@@ -206,7 +199,7 @@
         promise.then((links) => {
           if (resolvedParentCourses !== promise) return;
           const course = links?.courses?.[0] ?? null;
-          landing('[data-wait="course"]', () => {
+          landing('course', () => {
             parentCourse = course
               ? { title: course.title, salesHref: buildJourneyUrl(page.url, course) }
               : null;
@@ -265,7 +258,7 @@
     Promise.all([data.relatedContent, data.cardAccess]).then(([items, access]) => ({
       items,
       access,
-      stood: becoming?.settle(moreShapes) ?? [],
+      become: becoming?.becomes(moreShapes),
     }))
   );
   // Free, or free for followers: the block upsells its portal (H).
@@ -409,22 +402,22 @@
       <section class="piece-more" aria-hidden="true" bind:this={moreShapes}>
         <h2><Skeleton words={24} /></h2>
         <ul class="piece-more__row">
-          {#each [1, 2, 3, 4] as order (order)}
+          {#each [1, 2, 3, 4] as order}
             <li><Skeleton class="piece-more__card" height="auto" {order} /></li>
           {/each}
         </ul>
       </section>
-    {:then { items, access, stood }}
-      {@const more = moreFromMaker(items.map(pieceOf), { id: content.id, creatorId: content.creator?.id })}
+    {:then shelf}
+      {@const more = moreFromMaker(shelf.items.map(pieceOf), { id: content.id, creatorId: content.creator?.id })}
       {#if more.length > 0}
-        <section class="piece-more" aria-labelledby="piece-more-h" {@attach (node) => becoming?.arrive(node, stood)}>
+        <section class="piece-more" aria-labelledby="piece-more-h" {@attach shelf.become}>
           <h2 id="piece-more-h">{m.piece_more_from({ name: creatorName })}</h2>
           <ul class="piece-more__row" data-queue>
             {#each more as piece (piece.id)}
               <li>
                 <PieceCard
                   {piece}
-                  {access}
+                  access={shelf.access}
                   orgSlug={data.org?.slug ?? ''}
                   sizes={cappedSizes(50, '11rem')}
                   shape="1:1"
