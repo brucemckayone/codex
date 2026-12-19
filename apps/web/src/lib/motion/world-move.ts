@@ -20,6 +20,9 @@
  * which goes back where you were (the world closing into its card again);
  * under Reduce Motion, or with no view transitions, nothing moves.
  *
+ * Its timing is `world-move.css`, put on the page once with the presses: read
+ * as a string, so the script every place shares names no file of it.
+ *
  * WHAT IT NAMES, AND WHEN. Its parts are named for this one move and unnamed
  * as it ends (as `topic-move.ts`): a name left behind would carry into the
  * next navigation. The frame's own names (the place, the sidebar) are off
@@ -28,6 +31,7 @@
 import { goto } from '$app/navigation';
 import type { Held } from '$lib/piece/piece-hold.svelte';
 import { pieceHold } from '$lib/piece/piece-hold.svelte';
+import WORLD_STYLE from './world-move.css?inline';
 
 export type WorldMoveKind = 'in' | 'out';
 
@@ -201,7 +205,6 @@ export function startWorldMove(
   name(old);
   const html = document.documentElement;
   html.dataset.worldMove = kind;
-  pieceHold.moving = true;
   let landed: Parts = {};
   let vt: ViewTransition;
   try {
@@ -224,7 +227,6 @@ export function startWorldMove(
     unname(old);
     void gate.show();
     delete html.dataset.worldMove;
-    pieceHold.moving = false;
     return;
   }
   live = vt;
@@ -244,8 +246,19 @@ export function startWorldMove(
       if (live !== vt) return;
       live = null;
       delete html.dataset.worldMove;
-      pieceHold.moving = false;
     });
+}
+
+/**
+ * The end of the move under way, or nothing: the page the router reads waits
+ * for it before it is drawn (`HeldPage`'s `onNavigate`), so the held page is
+ * there for the whole move and is let go as the page lands, as any hold.
+ */
+export function moveLeft(): Promise<void> | undefined {
+  return live?.finished.then(
+    () => {},
+    () => {}
+  );
 }
 
 /**
@@ -326,6 +339,9 @@ let listening = false;
 export function listenForPresses(flush: () => void): void {
   if (listening || typeof window === 'undefined') return;
   listening = true;
+  const style = document.createElement('style');
+  style.textContent = WORLD_STYLE;
+  document.head.appendChild(style);
   window.addEventListener('pointerdown', () => live?.skipTransition(), true);
   window.addEventListener(
     'click',

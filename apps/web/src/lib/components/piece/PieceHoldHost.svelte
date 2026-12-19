@@ -143,8 +143,6 @@
   // Once `navigating` is cleared: the org layout reads the hold when the
   // page is drawn (a held move is neither dimmed nor faded), and the page
   // lies where the held page was drawn, so a frame with both shows one page.
-  // A move into or out of a portal's world draws the held page: it is let go
-  // once that move is over (`world-move.ts`).
   $effect(() => {
     const to = navigating.to;
     const held = pieceHold.current;
@@ -152,7 +150,7 @@
     if (to) {
       begun = true;
       if (!isHeldMove(held, to.url)) pieceHold.current = null;
-    } else if (begun && !pieceHold.moving) {
+    } else if (begun) {
       pieceHold.current = null;
     }
   });

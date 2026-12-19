@@ -20,6 +20,7 @@ vi.mock('$app/navigation', () => ({ goto: nav.goto }));
 
 const {
   listenForPresses,
+  moveLeft,
   startWorldMove,
   wayBackOf,
   wayInOf,
@@ -143,7 +144,6 @@ afterEach(async () => {
   for (const run of runs) run.end();
   await settle();
   pieceHold.current = null;
-  pieceHold.moving = false;
   Reflect.deleteProperty(document, 'startViewTransition');
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -221,7 +221,6 @@ describe('a move into a portal', () => {
     expect(named(card)).toBe('portal-world');
     expect(named(dock)).toBe('world-frame');
     expect(document.documentElement.dataset.worldMove).toBe('in');
-    expect(pieceHold.moving).toBe(true);
 
     // inside the move: the held page is drawn, the old screen pictured
     const ins = inside(true);
@@ -243,7 +242,24 @@ describe('a move into a portal', () => {
       '',
     ]);
     expect(document.documentElement.dataset.worldMove).toBeUndefined();
-    expect(pieceHold.moving).toBe(false);
+  });
+
+  it('keeps the page the router reads waiting until the move is over, and none once it is', async () => {
+    const { link } = yourPortal();
+    expect(moveLeft()).toBeUndefined();
+    pieceHold.current = INSIDE;
+    startWorldMove(INSIDE, link, gate());
+    let over = false;
+    const left = moveLeft()?.then(() => {
+      over = true;
+    });
+    expect(left).toBeInstanceOf(Promise);
+    await settle();
+    expect(over).toBe(false);
+    runs[0]?.end();
+    await left;
+    expect(over).toBe(true);
+    expect(moveLeft()).toBeUndefined();
   });
 
   it('opens a sales page from a portal card into its own ground: its words and the way on', async () => {
@@ -317,7 +333,7 @@ describe('the move’s edges', () => {
     expect(g.hide).not.toHaveBeenCalled();
     expect(named(card)).toBe('');
     expect(document.documentElement.dataset.worldMove).toBeUndefined();
-    expect(pieceHold.moving).toBe(false);
+    expect(moveLeft()).toBeUndefined();
   });
 
   it('names nothing in the held page when the hold is let go before the picture, and lands at once when let go mid-move', async () => {

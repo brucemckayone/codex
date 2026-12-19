@@ -121,8 +121,6 @@ export function growLeft(held: Held, now: number, reduced: boolean): number {
 /** The one hold: a page has one place, and one press opens one page. */
 class PieceHold {
   current = $state.raw<Held | null>(null);
-  /** A move into or out of a portal's world is drawing the held page (step 5): it is let go after. */
-  moving = $state(false);
 }
 
 export const pieceHold = new PieceHold();

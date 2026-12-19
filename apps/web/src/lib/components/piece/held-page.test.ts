@@ -2,6 +2,8 @@
  * The held page's own `holdOf` (Codex-4mxee.10.18 step 4): For you's held
  * page is read after the held page, so a press on For you is held only once
  * it is in. Before, the press is today's move (no frame, so no For you).
+ * And a hold starts the world move (step 5), whose end the page the router
+ * reads waits for while the held page is drawn.
  */
 import { describe, expect, it, vi } from 'vitest';
 
@@ -17,6 +19,9 @@ const seen = vi.hoisted(() => {
     hold: null as unknown,
     moves: [] as unknown[][],
     listening: 0,
+    // the move under way's end, as `moveLeft` gives it, and the router's waits
+    left: undefined as Promise<void> | undefined,
+    waits: [] as (() => unknown)[],
   };
 });
 
@@ -38,6 +43,12 @@ vi.mock('$lib/motion/world-move', () => ({
   },
   listenForPresses: () => {
     seen.listening++;
+  },
+  moveLeft: () => seen.left,
+}));
+vi.mock('$app/navigation', () => ({
+  onNavigate: (wait: () => unknown) => {
+    seen.waits.push(wait);
   },
 }));
 vi.mock('$lib/components/for-you/ForYouHeld.svelte', async () => {
@@ -105,5 +116,19 @@ describe('HeldPage holdOf', () => {
         { hide: expect.any(Function), show: expect.any(Function) },
       ],
     ]);
+  });
+
+  it('keeps the page the router reads waiting for the move under way, while it is drawn', async () => {
+    const { mount, unmount } = await import('svelte');
+    const { default: HeldPage } = await import('./HeldPage.svelte');
+    const page = mount(HeldPage, {
+      target: document.body,
+      props: { held: { page: 'sales', href: '/journeys/bone-deep', at: 0 } },
+    });
+    expect(seen.waits).toHaveLength(1);
+    expect(seen.waits[0]?.()).toBeUndefined();
+    seen.left = Promise.resolve();
+    expect(seen.waits[0]?.()).toBe(seen.left);
+    unmount(page);
   });
 });
