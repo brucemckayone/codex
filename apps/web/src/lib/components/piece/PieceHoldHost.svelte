@@ -142,9 +142,6 @@
   // Once `navigating` is cleared: the org layout reads the hold when the
   // page is drawn (a held move is neither dimmed nor faded), and the page
   // lies where the held page was drawn, so a frame with both shows one page.
-  // For you's held page is all of For you, and the page under it is hidden
-  // until it goes: it goes a painted frame after the page is drawn, so taking
-  // it down is a frame of its own, not more of the page's.
   $effect(() => {
     const to = navigating.to;
     const held = pieceHold.current;
@@ -152,12 +149,6 @@
     if (to) {
       begun = true;
       if (!isHeldMove(held, to.url)) pieceHold.current = null;
-    } else if (begun && held.page === 'for-you') {
-      requestAnimationFrame(() =>
-        requestAnimationFrame(() => {
-          if (pieceHold.current === held) pieceHold.current = null;
-        })
-      );
     } else if (begun) {
       pieceHold.current = null;
     }
