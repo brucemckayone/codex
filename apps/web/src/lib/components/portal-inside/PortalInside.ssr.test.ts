@@ -47,7 +47,6 @@ vi.mock('$lib/components/VideoPlayer/hls', () => ({
 }));
 
 const { default: PortalInside } = await import('./PortalInside.svelte');
-const { pieceHold } = await import('$lib/piece/piece-hold.svelte');
 
 const practice = (
   id: string,
@@ -163,49 +162,5 @@ describe('PortalInside, server-rendered', () => {
     expect(html).toContain(
       'href="/journeys/bone-deep/dashboard?at=ocean-breath"'
     );
-  });
-
-  it('starts on the colours of the card it was opened from, held at the press, until its world paints its own (step 5)', () => {
-    const ground = {
-      bg: 'rgb(29, 31, 23)',
-      g1: 'rgb(2, 91, 69)',
-      g2: 'rgb(129, 60, 31)',
-    };
-    const held = {
-      page: 'inside',
-      title: 'Bone Deep',
-      done: 2,
-      total: 3,
-      home: false,
-      at: 0,
-    } as const;
-    try {
-      pieceHold.current = {
-        ...held,
-        href: '/journeys/bone-deep/dashboard',
-        ground,
-      };
-      expect(paint({ kind: 'home' })).toContain(
-        '<div class="ins-in" data-org-brand="" style="--pp-bg:rgb(29, 31, 23);--pp-g1:rgb(2, 91, 69);--pp-g2:rgb(129, 60, 31)">'
-      );
-      // Another portal's press, or a press that held no world: its own dark ground.
-      pieceHold.current = {
-        ...held,
-        href: '/journeys/tending-the-grief/dashboard',
-        ground,
-      };
-      expect(paint({ kind: 'home' })).toMatch(
-        /<div class="ins-in" data-org-brand="">/
-      );
-      pieceHold.current = {
-        ...held,
-        href: '/journeys/bone-deep/dashboard?at=home',
-      };
-      expect(paint({ kind: 'home' })).toMatch(
-        /<div class="ins-in" data-org-brand="">/
-      );
-    } finally {
-      pieceHold.current = null;
-    }
   });
 });

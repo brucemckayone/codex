@@ -50,9 +50,9 @@
     insidePathOf,
     partOf,
   } from '$lib/portals/inside/model';
+  import { groundUnderHold } from '$lib/portals/inside/held-ground';
   import type { InsideAbout, InsidePracticePart, InsideRead } from '$lib/portals/inside/types';
   import { readPracticeInside } from '$lib/remote/inside.remote';
-  import { pieceHold } from '$lib/piece/piece-hold.svelte';
   import { getThumbnailUrl } from '$lib/utils/image';
   import InsideHome from './InsideHome.svelte';
   import InsideIcon from './InsideIcon.svelte';
@@ -330,18 +330,13 @@
   const cover = $derived(about?.cover ? getThumbnailUrl(about.cover, 'md') : null);
   let drawn = $state(false);
   /**
-   * Its ground's colours, until its world paints its own: those of the card
-   * it was opened from, when the press held them (step 5, idea 4: the card's
-   * world opens into the inside). The same palette, so the held frame hands
-   * over to this page with nothing changing.
+   * Its ground's colours, until its world paints its own: those the held
+   * inside it lands under was drawn on, the card's it was opened from (step
+   * 5, idea 4), so the hold lets go with nothing changing.
    */
-  function groundAtPress(): Record<string, string> {
-    const held = pieceHold.current;
-    if (held?.page !== 'inside' || !held.ground) return {};
-    if (held.href.split('?')[0]?.replace(/\/$/, '') !== `/journeys/${course.slug}/dashboard`) return {};
-    return { '--pp-bg': held.ground.bg, '--pp-g1': held.ground.g1, '--pp-g2': held.ground.g2 };
-  }
-  let vars = $state<Record<string, string>>(groundAtPress());
+  let vars = $state<Record<string, string>>(
+    groundUnderHold(typeof document === 'undefined' ? undefined : document)
+  );
   const style = $derived(Object.entries(vars).map(([k, v]) => `${k}:${v}`).join(';'));
   /** The words it keeps its light from: the page's column, and the path where it shows. */
   function words(): Element[] {
