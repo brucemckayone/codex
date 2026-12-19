@@ -21,7 +21,7 @@ const seen = vi.hoisted(() => {
     listening: 0,
     // the move under way's end, as `moveLeft` gives it, and the router's waits
     left: undefined as Promise<void> | undefined,
-    waits: [] as (() => unknown)[],
+    waits: [] as ((navigation: { type: string }) => unknown)[],
   };
 });
 
@@ -47,10 +47,14 @@ vi.mock('$lib/motion/world-move', () => ({
   moveLeft: () => seen.left,
 }));
 vi.mock('$app/navigation', () => ({
-  onNavigate: (wait: () => unknown) => {
+  onNavigate: (wait: (navigation: { type: string }) => unknown) => {
     seen.waits.push(wait);
   },
 }));
+vi.mock(
+  '$app/state',
+  () => import('$lib/components/studio/__fixtures__/app-state.svelte')
+);
 vi.mock('$lib/components/for-you/ForYouHeld.svelte', async () => {
   await seen.read;
   return { default: () => undefined };
@@ -126,9 +130,56 @@ describe('HeldPage holdOf', () => {
       props: { held: { page: 'sales', href: '/journeys/bone-deep', at: 0 } },
     });
     expect(seen.waits).toHaveLength(1);
-    expect(seen.waits[0]?.()).toBeUndefined();
-    seen.left = Promise.resolve();
-    expect(seen.waits[0]?.()).toBe(seen.left);
+    let over = (): void => undefined;
+    seen.left = new Promise<void>((resolve) => {
+      over = resolve;
+    });
+    let done = false;
+    const wait = Promise.resolve(seen.waits[0]?.({ type: 'link' })).then(() => {
+      done = true;
+    });
+    await Promise.resolve();
+    expect(done).toBe(false);
+    over();
+    await wait;
+    expect(done).toBe(true);
+    seen.left = undefined;
+    unmount(page);
+  });
+
+  it('opens a new page at the top as the router draws it, and leaves Back to the router', async () => {
+    const { flushSync, mount, unmount } = await import('svelte');
+    const { nav } = await import(
+      '$lib/components/studio/__fixtures__/app-state.svelte'
+    );
+    const { default: HeldPage } = await import('./HeldPage.svelte');
+    const scrolls: unknown[] = [];
+    const scrollTo = vi
+      .spyOn(window, 'scrollTo')
+      .mockImplementation((to?: unknown) => {
+        scrolls.push(to);
+      });
+    seen.waits.length = 0;
+    const page = mount(HeldPage, {
+      target: document.body,
+      props: { held: { page: 'sales', href: '/journeys/bone-deep', at: 0 } },
+    });
+    // the router's wait: nothing moves while the page being left is drawn
+    await seen.waits[0]?.({ type: 'link' });
+    flushSync();
+    expect(scrolls).toEqual([]);
+    // the router draws the new page: it is at the top in that flush
+    nav.url = new URL('https://studio.test/journeys/bone-deep');
+    flushSync();
+    expect(scrolls).toEqual([{ top: 0, left: 0, behavior: 'instant' }]);
+    // once only, and never on Back
+    nav.url = new URL('https://studio.test/journeys/bone-deep?again');
+    flushSync();
+    await seen.waits[0]?.({ type: 'popstate' });
+    nav.url = new URL('https://studio.test/');
+    flushSync();
+    expect(scrolls).toHaveLength(1);
+    scrollTo.mockRestore();
     unmount(page);
   });
 });

@@ -54,6 +54,7 @@
 
 <script lang="ts">
   import { onNavigate } from '$app/navigation';
+  import { page } from '$app/state';
   import type { Held } from '$lib/piece/piece-hold.svelte';
   import InsideHeld from '../portal-inside/InsideHeld.svelte';
   import SalesHeld from '../portal-page/SalesHeld.svelte';
@@ -63,7 +64,25 @@
 
   // A move into or out of a portal's world draws this: the page is drawn
   // under it once the move is over, so the hold lets go of it then.
-  onNavigate(() => moveLeft());
+  // And the page opens at the top (owner 2026-12-19: "we should just start at
+  // the top if its a new page"). SvelteKit scrolls there only once the page
+  // has settled, a frame or more after drawing it, by when the browser has
+  // clamped the old scroll to the shorter page: it was drawn part way down,
+  // then put at the top. Scrolled as the router's page is drawn (the effect
+  // runs in that flush, before the frame is painted), it is first drawn at
+  // the top, and the page being left never moves while the held page opens
+  // over it. Back and Forward are SvelteKit's to restore.
+  let opens = false;
+  onNavigate(async ({ type }) => {
+    await moveLeft();
+    opens = type !== 'popstate';
+  });
+  $effect.pre(() => {
+    void page.url;
+    if (!opens) return;
+    opens = false;
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+  });
 </script>
 
 {#if !waiting}

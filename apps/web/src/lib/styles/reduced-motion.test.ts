@@ -238,3 +238,34 @@ describe('an !important transition is timed by a token', () => {
     expect(literal).toEqual([]);
   });
 });
+
+describe("the page's own scroll is smooth only for an in-page anchor (Codex-4mxee.10.18)", () => {
+  // SvelteKit scrolls the root with scrollTo after a move (to the top) and
+  // after Back (to where you were). Both obey the root's scroll-behavior, so
+  // a smooth root made a new page glide up after its held page showed. A
+  // hash link is the one scroll that should glide: it reads the root's value
+  // at the moment it is followed, while the pointer or keyboard is on it.
+  const ROOT = /^(:global\()?(html|:root)\b/;
+  const smoothRoot = ALL.filter(
+    (d) =>
+      d.property === 'scroll-behavior' &&
+      d.value === 'smooth' &&
+      d.selectors.some((s) => ROOT.test(s))
+  );
+
+  it('finds the in-page anchor rule (the census can see)', () => {
+    expect(smoothRoot.length).toBeGreaterThan(0);
+  });
+
+  it('makes the root smooth only while an in-page anchor is hovered or focused', () => {
+    const always = smoothRoot
+      .filter(
+        (d) =>
+          !d.selectors.every((s) =>
+            s.includes(":has(a[href^='#']:is(:hover, :focus-visible))")
+          )
+      )
+      .map((d) => `${d.where} ${d.selectors.join(', ')}`);
+    expect(always).toEqual([]);
+  });
+});
