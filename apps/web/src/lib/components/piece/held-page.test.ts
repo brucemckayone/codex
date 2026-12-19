@@ -10,7 +10,14 @@ const seen = vi.hoisted(() => {
   const read = new Promise<void>((resolve) => {
     readIn = resolve;
   });
-  return { frames: [] as unknown[], read, readIn: () => readIn() };
+  return {
+    frames: [] as unknown[],
+    read,
+    readIn: () => readIn(),
+    hold: null as unknown,
+    moves: [] as unknown[][],
+    listening: 0,
+  };
 });
 
 vi.mock('$lib/piece/hold-of', () => ({
@@ -21,7 +28,16 @@ vi.mock('$lib/piece/hold-of', () => ({
     on: { frame: unknown }
   ) => {
     seen.frames.push(on.frame);
-    return null;
+    return seen.hold;
+  },
+}));
+// The world move is its own (`world-move.test.ts`); here, only that a hold starts it.
+vi.mock('$lib/motion/world-move', () => ({
+  startWorldMove: (...args: unknown[]) => {
+    seen.moves.push(args);
+  },
+  listenForPresses: () => {
+    seen.listening++;
   },
 }));
 vi.mock('$lib/components/for-you/ForYouHeld.svelte', async () => {
@@ -68,5 +84,26 @@ describe('HeldPage holdOf', () => {
       holdOf(...press());
       expect(seen.frames.at(-1)).toBe(frame);
     });
+  });
+
+  it('starts the world move for a press it holds, with the gate that hides the held page, and none for one it does not', async () => {
+    const { holdOf } = await import('./HeldPage.svelte');
+    expect(seen.listening).toBe(1);
+    seen.moves.length = 0;
+    seen.hold = null;
+    holdOf(...press());
+    expect(seen.moves).toEqual([]);
+
+    const held = { page: 'sales', href: '/journeys/bone-deep', at: 0 };
+    seen.hold = held;
+    const args = press();
+    expect(holdOf(...args)).toBe(held);
+    expect(seen.moves).toEqual([
+      [
+        held,
+        args[0],
+        { hide: expect.any(Function), show: expect.any(Function) },
+      ],
+    ]);
   });
 });

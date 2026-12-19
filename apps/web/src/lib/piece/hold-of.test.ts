@@ -241,6 +241,44 @@ describe('insideHoldOf', () => {
       insideHoldOf(row('/journeys/bone-deep/dashboard'), HERE, PLAIN, [], 0)
     ).toBeNull();
   });
+
+  it('holds the world the pressed card shows, as its card says it (step 5): For you’s Your portal', () => {
+    const yours = [portal()];
+    const article = document.createElement('article');
+    article.className = 'pp';
+    article.style.setProperty('--pf-bg', 'rgb(29 31 23)');
+    article.style.setProperty('--pf-g1', 'rgb(2 91 69)');
+    article.style.setProperty('--pf-g2', 'rgb(129 60 31)');
+    const link = document.createElement('a');
+    link.className = 'pp__head';
+    link.href = `${ORIGIN}/journeys/bone-deep/dashboard`;
+    article.appendChild(link);
+    document.body.appendChild(article);
+    expect(insideHoldOf(link, HERE, PLAIN, yours, 0)?.ground).toEqual({
+      bg: 'rgb(29 31 23)',
+      g1: 'rgb(2 91 69)',
+      g2: 'rgb(129 60 31)',
+    });
+  });
+
+  it('holds no world for a card that has not said its colours, or a link in no card: the dark ground', () => {
+    const yours = [portal()];
+    const article = document.createElement('article');
+    article.className = 'pp';
+    // its world has said two of its three colours so far
+    article.style.setProperty('--pf-bg', 'rgb(29 31 23)');
+    article.style.setProperty('--pf-g1', 'rgb(2 91 69)');
+    const link = document.createElement('a');
+    link.href = `${ORIGIN}/journeys/bone-deep/dashboard`;
+    article.appendChild(link);
+    document.body.appendChild(article);
+    expect(insideHoldOf(link, HERE, PLAIN, yours, 0)).not.toHaveProperty(
+      'ground'
+    );
+    expect(
+      insideHoldOf(row('/journeys/bone-deep/dashboard'), HERE, PLAIN, yours, 0)
+    ).not.toHaveProperty('ground');
+  });
 });
 
 describe('salesHoldOf', () => {

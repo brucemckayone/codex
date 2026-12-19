@@ -8,6 +8,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import {
   drift,
@@ -19,6 +20,7 @@ const read = (file: string) =>
   readFileSync(join(import.meta.dirname, file), 'utf8');
 
 const HELD = read('InsideHeld.svelte');
+const { default: InsideHeld } = await import('./InsideHeld.svelte');
 const REAL: RealPage = {
   source: read('PortalInside.svelte'),
   parts: {
@@ -50,10 +52,32 @@ describe('InsideHeld', () => {
     }
   });
 
-  it('is laid out by the inside’s own stylesheet, on its dark ground', () => {
+  it('is laid out by the inside’s own stylesheet, on the pressed card’s world or its dark ground', () => {
     expect(HELD).toMatch(/import '\.\/inside\.css';/);
     expect(HELD).toMatch(/<section class="ins" data-theme="dark"/);
-    expect(HELD).toMatch(/<div class="ins-in" data-org-brand>/);
+    // The ground's own colours, the card's (step 5); none held, none set: dark.
+    const held = {
+      page: 'inside',
+      href: '/journeys/bone-deep/dashboard',
+      title: 'Bone Deep',
+      done: 2,
+      total: 3,
+      home: false,
+      at: 0,
+    } as const;
+    const ground = {
+      bg: 'rgb(29, 31, 23)',
+      g1: 'rgb(2, 91, 69)',
+      g2: 'rgb(129, 60, 31)',
+    };
+    expect(
+      render(InsideHeld, { props: { held: { ...held, ground } } }).body
+    ).toContain(
+      '<div class="ins-in" data-org-brand="" style="--pp-bg: rgb(29, 31, 23); --pp-g1: rgb(2, 91, 69); --pp-g2: rgb(129, 60, 31);">'
+    );
+    expect(render(InsideHeld, { props: { held } }).body).toContain(
+      '<div class="ins-in" data-org-brand="">'
+    );
   });
 
   it('fails on a drift (planted): a class renamed, or an element before it left out', () => {

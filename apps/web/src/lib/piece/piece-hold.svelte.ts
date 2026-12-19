@@ -56,7 +56,21 @@ export interface InsideHeld {
   total: number;
   /** Whether it surely opens at its home (finished, or `at=home`): only then is the home's head drawn. */
   home: boolean;
+  /**
+   * The pressed card's world, as the card itself shows it (step 5; idea 4):
+   * its CSS ground's colours (For you's Your portal, `--pf-bg`, `--pf-g1`,
+   * `--pf-g2`), the inside's own ground's colours (`--pp-*`) from the same
+   * palette. None from a link that shows no world: the dark ground.
+   */
+  ground?: WorldGround;
   at: number;
+}
+
+/** A world's CSS ground: its base and its two lights, as CSS colours. */
+export interface WorldGround {
+  bg: string;
+  g1: string;
+  g2: string;
 }
 
 /** A portal's sales page: its dark ground and Back there at the press (step 3), its words when read. */
@@ -107,6 +121,8 @@ export function growLeft(held: Held, now: number, reduced: boolean): number {
 /** The one hold: a page has one place, and one press opens one page. */
 class PieceHold {
   current = $state.raw<Held | null>(null);
+  /** A move into or out of a portal's world is drawing the held page (step 5): it is let go after. */
+  moving = $state(false);
 }
 
 export const pieceHold = new PieceHold();

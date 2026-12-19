@@ -21,6 +21,7 @@ import type {
   InsideHeld,
   PieceHeld,
   SalesHeld,
+  WorldGround,
 } from './piece-hold.svelte';
 import { backWord } from './piece-page';
 
@@ -102,6 +103,7 @@ export function insideHoldOf(
   if (!portal) return null;
   const at = to.searchParams.get('at');
   const finished = portal.total > 0 && portal.done >= portal.total;
+  const ground = groundOf(link);
   return {
     page: 'inside',
     href: `${to.pathname}${to.search}`,
@@ -109,8 +111,25 @@ export function insideHoldOf(
     done: portal.done,
     total: portal.total,
     home: at === AT_HOME || (!at && finished),
+    ...(ground ? { ground } : {}),
     at: now,
   };
+}
+
+/**
+ * The world the pressed card shows, as its CSS ground (For you's Your
+ * portal: `--pf-bg`, `--pf-g1`, `--pf-g2`, which its world writes on it once
+ * its palette is read), or null: a link in no such card, or one whose world
+ * has not said its colours yet.
+ */
+export function groundOf(link: Element): WorldGround | null {
+  const card = link.closest('.pp');
+  if (!(card instanceof HTMLElement)) return null;
+  const read = (name: string) => card.style.getPropertyValue(name).trim();
+  const bg = read('--pf-bg');
+  const g1 = read('--pf-g1');
+  const g2 = read('--pf-g2');
+  return bg && g1 && g2 ? { bg, g1, g2 } : null;
 }
 
 /** A portal's sales page: `/journeys/<portal>`. */

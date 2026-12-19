@@ -10,7 +10,9 @@
   stylesheet, so each thing it draws lies where the inside draws it
   (`inside-held.test.ts` holds every element to its place in the real one):
   - the ground and its glow, as before the world's first frame (the inside
-    draws its world once what it says about the portal is read);
+    draws its world once what it says about the portal is read): in the
+    pressed card's world's colours where the card shows one (step 5, idea 4;
+    the same palette the inside's own ground is painted from), else dark;
   - on a phone, the top bar whole: Back, how far, the name;
   - on a desktop, the side's Back and the portal's words: Your portal, the
     name and how far (its first line; how long is left is not held);
@@ -33,7 +35,13 @@
 </script>
 
 <section class="ins" data-theme="dark" data-view={held.home ? 'home' : undefined} inert aria-hidden="true">
-  <div class="ins-in" data-org-brand>
+  <div
+    class="ins-in"
+    data-org-brand
+    style:--pp-bg={held.ground?.bg}
+    style:--pp-g1={held.ground?.g1}
+    style:--pp-g2={held.ground?.g2}
+  >
     <div class="ins-glow"></div>
 
     <header class="ins-top">
