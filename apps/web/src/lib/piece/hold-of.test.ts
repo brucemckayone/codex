@@ -3,14 +3,16 @@
  *
  * What a press holds (Codex-4mxee.10.18): a desktop's film or article card
  * (step 2), a link into one of your portals' insides or to a sales page
- * (step 3), and a link to For you (step 4).
+ * (step 3), and a link to For you (step 4, its own `for-you-hold.ts`); and
+ * which held page a link could open, before it is pressed (step 7).
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SidebarPortal } from '$lib/components/layout/SidebarRail/sidebar-lists';
 import type { ForYouPage } from '$lib/for-you/for-you-of';
 import { PICKS_COOKIE } from '$lib/for-you/picks';
+import { forYouHoldOf } from './for-you-hold';
 import {
-  forYouHoldOf,
+  heldPageOf,
   holdOf,
   insideHoldOf,
   pieceHoldOf,
@@ -432,7 +434,6 @@ describe('holdOf', () => {
       place: main(),
       wide,
       portals: [portal()],
-      frame: null,
       now: 0,
     });
     expect(
@@ -451,7 +452,6 @@ describe('holdOf', () => {
       place: main(),
       wide,
       portals: [portal()],
-      frame: null,
       now: 0,
     });
     expect(holdOf(card('video'), HERE, PLAIN, on(true))?.page).toBe('piece');
@@ -462,5 +462,53 @@ describe('holdOf', () => {
     expect(
       holdOf(row('/journeys/bone-deep/dashboard'), HERE, PLAIN, on(true))?.page
     ).toBe('inside');
+  });
+});
+
+describe('heldPageOf', () => {
+  it('names the held page a press could open, from the link alone', () => {
+    expect(heldPageOf(card('video'), HERE, true)).toBe('piece');
+    expect(heldPageOf(card('article'), HERE, true)).toBe('piece');
+    expect(heldPageOf(row('/journeys/bone-deep/dashboard'), HERE, false)).toBe(
+      'inside'
+    );
+    expect(heldPageOf(row('/journeys/bone-deep'), HERE, false)).toBe('sales');
+    expect(heldPageOf(row('/'), HERE, false)).toBe('for-you');
+  });
+
+  it('names none for a phone’s card (its peek’s), a link elsewhere or to the place it is on', () => {
+    expect(heldPageOf(card('video'), HERE, false)).toBeNull();
+    expect(heldPageOf(row('/watch'), HERE, true)).toBeNull();
+    expect(heldPageOf(row('/explore'), HERE, true)).toBeNull();
+    expect(heldPageOf(row('http://elsewhere.test/'), HERE, true)).toBeNull();
+    const sales = new URL(`${ORIGIN}/journeys/bone-deep`);
+    expect(heldPageOf(row('/journeys/bone-deep'), sales, true)).toBeNull();
+    expect(heldPageOf(row('/journeys/bone-deep/dashboard'), sales, true)).toBe(
+      'inside'
+    );
+  });
+
+  it('reads a portal’s card by where it goes, not by its class', () => {
+    expect(heldPageOf(card('journey', '/journeys/bone-deep'), HERE, true)).toBe(
+      'sales'
+    );
+  });
+
+  it('names the page each hold it makes opens', () => {
+    const on = {
+      place: main(),
+      wide: true,
+      portals: [portal()],
+      now: 0,
+    };
+    for (const link of [
+      card('video'),
+      row('/journeys/bone-deep/dashboard'),
+      row('/journeys/bone-deep'),
+    ]) {
+      expect(holdOf(link, HERE, PLAIN, on)?.page).toBe(
+        heldPageOf(link, HERE, true)
+      );
+    }
   });
 });

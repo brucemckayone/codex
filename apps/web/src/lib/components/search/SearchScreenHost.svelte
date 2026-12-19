@@ -6,8 +6,8 @@
   (`SearchScreen`, about 31 kB) was in every place's first script; it is read
   here instead:
 
-  - once the page has settled (an idle moment; Safari has none, so a moment
-    after the load), and
+  - once the page has settled (`inBackground`: after the load, at an idle
+    moment), and
   - at once when a Search button is pointed at, focused or pressed, or a key
     that opens it is typed,
 
@@ -35,6 +35,7 @@
   import { onMount } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
   import Awaits from '$lib/components/ui/Skeleton/Awaits.svelte';
+  import { inBackground } from '$lib/utils/in-background';
   import SearchScreenSkeleton from './SearchScreenSkeleton.svelte';
   import { type EarlyPress, SEARCH_BUTTONS, opensSearch, shownSearchButton } from './search-open';
 
@@ -72,22 +73,7 @@
   const warm = () => void want().catch(() => {});
 
   // Once the page has settled.
-  onMount(() => {
-    if (have) return;
-    let idle: number | undefined;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const settled = () => {
-      if (typeof requestIdleCallback === 'function') idle = requestIdleCallback(warm, { timeout: 2000 });
-      else timer = setTimeout(warm, 1000);
-    };
-    if (document.readyState === 'complete') settled();
-    else window.addEventListener('load', settled, { once: true });
-    return () => {
-      window.removeEventListener('load', settled);
-      if (idle !== undefined) cancelIdleCallback(idle);
-      clearTimeout(timer);
-    };
-  });
+  onMount(() => (have ? undefined : inBackground(warm)));
 
   // Until it is in: a Search button pointed at, focused or pressed down on
   // reads it, the press that opens it (its click, which the button's own

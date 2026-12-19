@@ -2,20 +2,16 @@
  * What a press holds (Codex-4mxee.10.18; `piece-hold.svelte.ts`): read at
  * the press, from what is already on the screen or in the browser's copy,
  * never from the server. Only the held page's own (later) read carries this
- * file, so a place that never holds a press never loads it.
+ * file, so a place that never holds a press never loads it. For you's hold
+ * is its own (`for-you-hold.ts`), read with For you's held page (step 7).
  *
  * A hold is never wrong: it carries only what the press already shows, and
  * the held page draws only what is sure to be where the page draws it.
  */
 import type { SidebarPortal } from '$lib/components/layout/SidebarRail/sidebar-lists';
-import { forYouOf } from '$lib/for-you/for-you-of';
-import { picksMemoryIn } from '$lib/for-you/picks';
-import type { FrameSets } from '$lib/org-copy/place-sets';
-import { cookieIn } from '$lib/org-copy/sets';
 import { AT_HOME } from '$lib/portals/inside/address';
 import { type Press, peekHref } from './peek';
 import type {
-  ForYouHeld,
   Held,
   HeldKind,
   InsideHeld,
@@ -72,7 +68,8 @@ export function pieceHoldOf(
 /** A portal's inside: `/journeys/<portal>/dashboard`. */
 const INSIDE_PATH = /^\/journeys\/([^/]+)\/dashboard\/?$/;
 
-const plain = (press: Press) =>
+/** A press with the main button and no key held: a new tab or window is left alone. */
+export const plain = (press: Press) =>
   press.button === 0 &&
   !press.metaKey &&
   !press.ctrlKey &&
@@ -155,62 +152,35 @@ export function salesHoldOf(
   return { page: 'sales', href: `${to.pathname}${to.search}`, at: now };
 }
 
-/** The frame's data For you is drawn from: the org, who you are, its sets. */
-export interface ForYouFrame extends FrameSets {
-  org: { id: string; slug: string; name: string };
-  user: { name: string | null } | null;
-}
-
 /**
- * A plain press on a link to the org's address, from another place: For
- * you, drawn from the org's sets as the page draws it (`forYouOf`, with the
- * picks memory the browser's cookie carries, as the request does), or null
- * when the copy cannot draw it yet (the catalogue not held): then the move is
- * a plain one, and nothing is guessed. Its box is the place's, as it lies
- * with the page at its top (the router scrolls there when it lands).
+ * The held page a press on this link could open, from the link alone, or
+ * null (step 7): what to read before it is pressed, so each held page is
+ * read only where a place can open it. Its hold decides at the press
+ * whether it is held (an inside only of your own portals).
  */
-export function forYouHoldOf(
+export function heldPageOf(
   link: Element,
   here: URL,
-  press: Press,
-  frame: ForYouFrame | null,
-  place: Element | null,
-  now: number
-): ForYouHeld | null {
+  wide: boolean
+): Held['page'] | null {
+  if (!(link instanceof HTMLAnchorElement)) return null;
+  const card = link.closest('article');
   if (
-    !(link instanceof HTMLAnchorElement) ||
-    !plain(press) ||
-    !frame ||
-    !place
+    link.classList.contains('sc__link') &&
+    card instanceof HTMLElement &&
+    KIND_OF[card.dataset.kind ?? '']
   ) {
-    return null;
+    // a phone's card opens a peek (PiecePeekHost)
+    return wide ? 'piece' : null;
   }
   const to = new URL(link.href, here);
-  if (
-    to.origin !== here.origin ||
-    to.pathname !== '/' ||
-    here.pathname === '/'
-  ) {
-    return null;
-  }
-  const view = forYouOf(frame.org, frame, {
-    now: new Date().toISOString(),
-    picksMemory: picksMemoryIn(cookieIn(document.cookie)),
-  });
-  if (!view) return null;
-  const box = place.getBoundingClientRect();
-  return {
-    page: 'for-you',
-    href: `${to.pathname}${to.search}`,
-    view,
-    org: frame.org,
-    user: frame.user,
-    box: { top: box.top + window.scrollY, left: box.left, width: box.width },
-    at: now,
-  };
+  if (to.origin !== here.origin || to.pathname === here.pathname) return null;
+  if (INSIDE_PATH.test(to.pathname)) return 'inside';
+  if (SALES_PATH.test(to.pathname)) return 'sales';
+  return to.pathname === '/' ? 'for-you' : null;
 }
 
-/** What a press on this link holds, or null: a plain move. */
+/** What a press on this link holds, or null: a plain move. For you's is `forYouHoldOf`. */
 export function holdOf(
   link: Element,
   here: URL,
@@ -220,15 +190,12 @@ export function holdOf(
     /** A desktop: a phone's card opens a peek (PiecePeekHost). */
     wide: boolean;
     portals: readonly SidebarPortal[];
-    /** The frame For you is drawn from, or null outside an org's space. */
-    frame: ForYouFrame | null;
     now: number;
   }
 ): Held | null {
   return (
     (on.wide ? pieceHoldOf(link, here, press, on.place, on.now) : null) ??
     insideHoldOf(link, here, press, on.portals, on.now) ??
-    salesHoldOf(link, here, press, on.now) ??
-    forYouHoldOf(link, here, press, on.frame, on.place, on.now)
+    salesHoldOf(link, here, press, on.now)
   );
 }

@@ -1,9 +1,10 @@
 /**
- * The held page's own `holdOf` (Codex-4mxee.10.18 step 4): For you's held
- * page is read after the held page, so a press on For you is held only once
- * it is in. Before, the press is today's move (no frame, so no For you).
- * And a hold starts the world move (step 5), whose end the page the router
- * reads waits for while the held page is drawn.
+ * The held page's own `holdOf` (Codex-4mxee.10.18 steps 4 and 7): each
+ * kind's held page is read apart, only once a link that opens it is wanted
+ * (`wantFor`, or a press), so a press is held only once its kind is in.
+ * Before, the press is today's move, and For you's hold is not asked. And a
+ * hold starts the world move (step 5), whose end the page the router reads
+ * waits for while the held page is drawn.
  */
 import { describe, expect, it, vi } from 'vitest';
 
@@ -16,6 +17,8 @@ const seen = vi.hoisted(() => {
     frames: [] as unknown[],
     read,
     readIn: () => readIn(),
+    // each kind's held page, as it is read
+    reads: [] as string[],
     hold: null as unknown,
     moves: [] as unknown[][],
     listening: 0,
@@ -25,16 +28,10 @@ const seen = vi.hoisted(() => {
   };
 });
 
+// The kind a link opens is its own (`hold-of.test.ts`); here, the link says it.
 vi.mock('$lib/piece/hold-of', () => ({
-  holdOf: (
-    _link: unknown,
-    _here: unknown,
-    _press: unknown,
-    on: { frame: unknown }
-  ) => {
-    seen.frames.push(on.frame);
-    return seen.hold;
-  },
+  heldPageOf: (link: HTMLElement) => link.dataset.opens ?? null,
+  holdOf: () => seen.hold,
 }));
 // The world move is its own (`world-move.test.ts`); here, only that a hold starts it.
 vi.mock('$lib/motion/world-move', () => ({
@@ -55,19 +52,34 @@ vi.mock(
   '$app/state',
   () => import('$lib/components/studio/__fixtures__/app-state.svelte')
 );
-vi.mock('$lib/components/for-you/ForYouHeld.svelte', async () => {
+vi.mock('$lib/components/for-you/for-you-held-page', async () => {
+  seen.reads.push('for-you');
   await seen.read;
+  return {
+    ForYouHeld: () => undefined,
+    forYouHoldOf: (
+      _link: unknown,
+      _here: unknown,
+      _press: unknown,
+      frame: unknown
+    ) => {
+      seen.frames.push(frame);
+      return seen.hold;
+    },
+  };
+});
+vi.mock('$lib/components/portal-inside/InsideHeld.svelte', () => {
+  seen.reads.push('inside');
   return { default: () => undefined };
 });
-vi.mock('$lib/components/portal-inside/InsideHeld.svelte', () => ({
-  default: () => undefined,
-}));
-vi.mock('$lib/components/portal-page/SalesHeld.svelte', () => ({
-  default: () => undefined,
-}));
-vi.mock('$lib/components/piece/PieceHeld.svelte', () => ({
-  default: () => undefined,
-}));
+vi.mock('$lib/components/portal-page/SalesHeld.svelte', () => {
+  seen.reads.push('sales');
+  return { default: () => undefined };
+});
+vi.mock('$lib/components/piece/PieceHeld.svelte', () => {
+  seen.reads.push('piece');
+  return { default: () => undefined };
+});
 
 describe('HeldPage holdOf', () => {
   const frame = {
@@ -76,42 +88,59 @@ describe('HeldPage holdOf', () => {
     sets: null,
     setsLater: null,
   };
-  const press = () => {
+  const HERE = new URL('http://of-blood-and-bones.lvh.me/watch');
+  const linkTo = (opens: string | null) => {
     const link = document.createElement('a');
     link.href = '/';
-    return [
-      link,
-      new URL('http://of-blood-and-bones.lvh.me/watch'),
+    if (opens) link.dataset.opens = opens;
+    return link;
+  };
+  const press = (opens = 'for-you') =>
+    [
+      linkTo(opens),
+      HERE,
       new MouseEvent('click'),
       { place: null, wide: true, portals: [], frame, now: 0 },
     ] as const;
-  };
 
-  it('holds no For you until For you’s held page is read, then hands the frame on', async () => {
-    // Read here, not at the top: a held page that waits on For you's to be
-    // read (the gate below) then fails this test on time, not the file.
+  it('reads no kind’s page until a link that opens it is wanted, and only those', async () => {
+    const { wantFor } = await import('./HeldPage.svelte');
+    expect(seen.reads).toEqual([]);
+    wantFor([linkTo('sales'), linkTo(null), linkTo('sales')], HERE, true);
+    await vi.waitFor(() => expect(seen.reads).toEqual(['sales']));
+  });
+
+  it('holds no For you until its page is read, asking nothing of it before, then hands the frame on', async () => {
     const { holdOf } = await import('./HeldPage.svelte');
-    holdOf(...press());
-    expect(seen.frames).toEqual([null]);
+    seen.hold = { page: 'for-you', href: '/', at: 0 };
+    // the press reads it, and is a plain move
+    expect(holdOf(...press())).toBeNull();
+    await vi.waitFor(() => expect(seen.reads).toContain('for-you'));
+    expect(holdOf(...press())).toBeNull();
+    expect(seen.frames).toEqual([]);
 
     seen.readIn();
     await vi.waitFor(() => {
-      holdOf(...press());
+      expect(holdOf(...press())).toBe(seen.hold);
       expect(seen.frames.at(-1)).toBe(frame);
     });
+    seen.hold = null;
   });
 
   it('starts the world move for a press it holds, with the gate that hides the held page, and none for one it does not', async () => {
-    const { holdOf } = await import('./HeldPage.svelte');
+    const { holdOf, wantFor } = await import('./HeldPage.svelte');
     expect(seen.listening).toBe(1);
-    seen.moves.length = 0;
-    seen.hold = null;
-    holdOf(...press());
-    expect(seen.moves).toEqual([]);
-
     const held = { page: 'sales', href: '/journeys/bone-deep', at: 0 };
     seen.hold = held;
-    const args = press();
+    wantFor([linkTo('sales')], HERE, true);
+    await vi.waitFor(() => expect(holdOf(...press('sales'))).toBe(held));
+    seen.moves.length = 0;
+    seen.hold = null;
+    holdOf(...press('sales'));
+    expect(seen.moves).toEqual([]);
+
+    seen.hold = held;
+    const args = press('sales');
     expect(holdOf(...args)).toBe(held);
     expect(seen.moves).toEqual([
       [

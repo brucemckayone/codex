@@ -19,18 +19,20 @@
   of the travel spring before it is drawn (`growLeft`), none under Reduce
   Motion.
 
-  The held page is read later: once the browser is idle after the first
-  place is drawn, or when a pointer or the keyboard comes to such a link
-  first (no place carries it in its own script). A press before it is in is
-  a plain move.
+  The held page is read later, and each kind's own page only where a place
+  can open it (step 7): in the background once a place is drawn
+  (`inBackground`), those its links open, and a link's own when a pointer
+  or the keyboard comes to it first (no place carries any in its own
+  script). A press before its page is in is a plain move.
 -->
 <script lang="ts">
   import { MediaQuery } from 'svelte/reactivity';
   import { onNavigate } from '$app/navigation';
   import { navigating, page } from '$app/state';
   import type { SidebarPortal } from '$lib/components/layout/SidebarRail/sidebar-lists';
-  import type { ForYouFrame } from '$lib/piece/hold-of';
+  import type { ForYouFrame } from '$lib/piece/for-you-hold';
   import { growLeft, isHeldMove, pieceHold } from '$lib/piece/piece-hold.svelte';
+  import { inBackground } from '$lib/utils/in-background';
   import type * as HeldPageModule from './HeldPage.svelte';
 
   // The frame's data: For you is drawn from its sets, an inside's frame from
@@ -62,39 +64,34 @@
 
   // The held page, once read; a failed read is asked again at the next link.
   let Held = $state.raw<typeof HeldPageModule | null>(null);
-  let reading: Promise<void> | null = null;
-  function readHeld() {
+  let reading: Promise<typeof HeldPageModule> | null = null;
+  /** Read the held page, and each kind's that a press on these links could open. */
+  function readFor(links: Iterable<Element>) {
     reading ??= import('./HeldPage.svelte').then(
       (module) => {
         Held = module;
+        return module;
       },
-      () => {
+      (error: unknown) => {
         reading = null;
+        throw error;
       }
     );
+    reading.then((module) => module.wantFor(links, page.url, wide.current)).catch(() => {});
   }
 
-  // Once the browser is idle after the first place is drawn, read the held
-  // page, so a first press or tap is held too. Every place inside has a link
-  // it holds (the sidebar's portals, a card, Your portal), some of them
-  // streamed in after the idle, so it is read once a visit, not per link.
-  // A place that keeps the browser busy (a world drawn, parts streaming in)
-  // may never leave it idle: it is read by this long after the first place
-  // is drawn even so (a phone's For you waited over two minutes without it).
-  const READ_BY_MS = 2000;
+  // In the background once each place is drawn, so a first press or tap is
+  // held too: what its links open (the sidebar's portals, a card, Your
+  // portal). One streamed in later is read when it is come to.
   $effect(() => {
-    if (Held) return;
-    if (typeof requestIdleCallback === 'function') {
-      const idle = requestIdleCallback(readHeld, { timeout: READ_BY_MS });
-      return () => cancelIdleCallback(idle);
-    }
-    const later = setTimeout(readHeld, 1);
-    return () => clearTimeout(later);
+    void page.url;
+    return inBackground(() => readFor(document.querySelectorAll(NEAR)));
   });
 
   // A pointer over such a link, or the keyboard on one: the press may be next.
   function onNear(e: Event) {
-    if (!Held && e.target instanceof Element && e.target.closest(NEAR)) readHeld();
+    const link = e.target instanceof Element ? e.target.closest(NEAR) : null;
+    if (link) readFor([link]);
   }
 
   // In the capture phase, before the router's click: the hold is drawn in
@@ -104,7 +101,7 @@
     const link = e.target instanceof Element ? e.target.closest(NEAR) : null;
     if (!link) return;
     if (!Held) {
-      readHeld();
+      readFor([link]);
       return;
     }
     const held = Held.holdOf(link, page.url, e, {

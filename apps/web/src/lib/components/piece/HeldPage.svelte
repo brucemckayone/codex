@@ -6,9 +6,12 @@
   PieceHoldHost (no place carries it on its first visit), with what decides
   a hold (`holdOf`), so a press is held only once both are in.
 
-  For you's held page is For you itself, with all its parts: it is read in
-  turn, once this is, so the script every place shares names none of them.
-  Until it is in, a press on For you is not held (today's move).
+  Each kind's own page (a piece's, an inside's, a sales page's, For you's)
+  is read apart, and only where a place can open it (step 7, `wantFor`):
+  the kinds the place links to once it is drawn, and a link's own when a
+  pointer or the keyboard comes to it. For you's is For you itself, with
+  all its parts and its view of the org's sets. A press before its kind is
+  in is not held (a plain move), and reads it.
 
   Into or out of a portal's world, the held page is what the move opens into
   (step 5, idea 4; `world-move.ts`, timed by `world-move.css`): it is drawn
@@ -17,18 +20,49 @@
 <script lang="ts" module>
   import { flushSync, settled } from 'svelte';
   import { listenForPresses, moveLeft, startWorldMove } from '$lib/motion/world-move';
-  import { holdOf as holdFrom } from '$lib/piece/hold-of';
+  import type { ForYouFrame } from '$lib/piece/for-you-hold';
+  import { heldPageOf, holdOf as holdFrom } from '$lib/piece/hold-of';
+  import type { Press } from '$lib/piece/peek';
+  import type { Held } from '$lib/piece/piece-hold.svelte';
 
-  let ForYouHeld = $state.raw<
-    (typeof import('../for-you/ForYouHeld.svelte'))['default'] | null
-  >(null);
-  import('../for-you/ForYouHeld.svelte').then(
-    (m) => {
-      ForYouHeld = m.default;
-    },
-    // Not read: For you is not held.
-    () => {}
-  );
+  /** Each kind's held page, as its module. */
+  interface Views {
+    piece: typeof import('./PieceHeld.svelte');
+    inside: typeof import('../portal-inside/InsideHeld.svelte');
+    sales: typeof import('../portal-page/SalesHeld.svelte');
+    'for-you': typeof import('../for-you/for-you-held-page');
+  }
+  type Page = keyof Views;
+  const READ: { [K in Page]: () => Promise<Views[K]> } = {
+    piece: () => import('./PieceHeld.svelte'),
+    inside: () => import('../portal-inside/InsideHeld.svelte'),
+    sales: () => import('../portal-page/SalesHeld.svelte'),
+    'for-you': () => import('../for-you/for-you-held-page'),
+  };
+
+  let views = $state.raw<Partial<Views>>({});
+  const reading: Partial<Record<Page, Promise<void>>> = {};
+  /** A kind's held page, read once; a failed read is asked again next time. */
+  function want<K extends Page>(kind: K) {
+    reading[kind] ??= READ[kind]().then(
+      (view) => {
+        const next = { ...views };
+        next[kind] = view;
+        views = next;
+      },
+      () => {
+        reading[kind] = undefined;
+      }
+    );
+  }
+
+  /** Read the held pages a press on these links could open. */
+  export function wantFor(links: Iterable<Element>, here: URL, wide: boolean) {
+    for (const link of links) {
+      const kind = heldPageOf(link, here, wide);
+      if (kind) want(kind);
+    }
+  }
 
   /** Hidden while a move pictures the screen it leaves. */
   let waiting = $state(false);
@@ -45,21 +79,35 @@
   };
   listenForPresses(flushSync);
 
-  export const holdOf: typeof holdFrom = (link, here, press, on) => {
-    const held = holdFrom(link, here, press, ForYouHeld ? on : { ...on, frame: null });
+  /** What a press on this link holds, once its kind's held page is in, or null: a plain move. */
+  export function holdOf(
+    link: Element,
+    here: URL,
+    press: Press,
+    on: Parameters<typeof holdFrom>[3] & {
+      /** The frame For you is drawn from, or null outside an org's space. */
+      frame: ForYouFrame | null;
+    }
+  ): Held | null {
+    const kind = heldPageOf(link, here, on.wide);
+    if (!kind) return null;
+    const view = views[kind];
+    if (!view) {
+      want(kind);
+      return null;
+    }
+    const held =
+      'forYouHoldOf' in view
+        ? view.forYouHoldOf(link, here, press, on.frame, on.place, on.now)
+        : holdFrom(link, here, press, on);
     if (held) startWorldMove(held, link, gate);
     return held;
-  };
+  }
 </script>
 
 <script lang="ts">
   import { onNavigate } from '$app/navigation';
   import { page } from '$app/state';
-  import type { Held } from '$lib/piece/piece-hold.svelte';
-  import InsideHeld from '../portal-inside/InsideHeld.svelte';
-  import SalesHeld from '../portal-page/SalesHeld.svelte';
-  import PieceHeld from './PieceHeld.svelte';
-
   const { held }: { held: Held } = $props();
 
   // A move into or out of a portal's world draws this: the page is drawn
@@ -85,16 +133,19 @@
   });
 </script>
 
+<!-- A hold is made only once its kind's page is in (`holdOf`). -->
 {#if !waiting}
   {#if held.page === 'inside'}
-    <InsideHeld {held} />
+    {@const View = views.inside?.default}
+    {#if View}<View {held} />{/if}
   {:else if held.page === 'sales'}
-    <SalesHeld />
+    {@const View = views.sales?.default}
+    {#if View}<View />{/if}
   {:else if held.page === 'for-you'}
-    {#if ForYouHeld}
-      <ForYouHeld {held} />
-    {/if}
+    {@const View = views['for-you']?.ForYouHeld}
+    {#if View}<View {held} />{/if}
   {:else}
-    <PieceHeld {held} />
+    {@const View = views.piece?.default}
+    {#if View}<View {held} />{/if}
   {/if}
 {/if}

@@ -551,13 +551,16 @@ test.describe('Moves between local-first places', () => {
       .filter({ visible: true });
     await expect(pieces.first()).toBeVisible();
     await page.waitForLoadState('networkidle');
-    // The held page is read after the place: a press is held once it is in.
+    // The held page, and a piece's, are read after the place (step 7): a
+    // press is held once both are in.
     await page
       .waitForFunction(
         () =>
-          performance
-            .getEntriesByType('resource')
-            .some((e) => /HeldPage/.test(e.name)),
+          [/HeldPage/, /PieceHeld/].every((read) =>
+            performance
+              .getEntriesByType('resource')
+              .some((e) => read.test(e.name))
+          ),
         null,
         { timeout: 15_000 }
       )
