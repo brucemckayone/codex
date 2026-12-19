@@ -29,6 +29,19 @@ const toasts = vi.hoisted(() => ({
 }));
 vi.mock('$lib/components/ui/Toast', () => ({ toast: toasts }));
 
+// Shrinking is its own module's to test (shrink-photo.test.ts): here, only
+// that a picked photo is shrunk, and the shrunk one is what shows and goes.
+const shrink = vi.hoisted(() => ({
+  to: null as File | null,
+  inputs: [] as HTMLInputElement[],
+}));
+vi.mock('$lib/utils/shrink-photo', () => ({
+  shrinkPhotoInput: async (input: HTMLInputElement) => {
+    shrink.inputs.push(input);
+    return shrink.to ?? input.files?.[0];
+  },
+}));
+
 vi.mock('$lib/remote/you-profile.remote', async () => {
   const { createFakeRemoteForm } = await import(
     '$tests/utils/fake-remote-form.svelte'
@@ -115,6 +128,43 @@ describe('YouProfile: Save', () => {
     expect(toasts.success).toHaveBeenCalledTimes(1);
     expect(nav.invalidateAll).toHaveBeenCalledTimes(1);
     expect(button(/^Edit your profile$/)).not.toBeNull();
+  });
+
+  it('a picked picture is shrunk first, and the shrunk one is what shows', async () => {
+    show();
+    await press(/^Edit your profile$/);
+    const input =
+      document.body.querySelector<HTMLInputElement>('input[type="file"]');
+    if (!input) throw new Error('no picture input');
+    const photo = new File(['big'], 'IMG_0001.jpg', { type: 'image/jpeg' });
+    const shrunk = new File(['small'], 'IMG_0001.jpg', { type: 'image/jpeg' });
+    shrink.to = shrunk;
+    shrink.inputs = [];
+    const made: Blob[] = [];
+    const objectUrl = URL.createObjectURL;
+    const revoke = URL.revokeObjectURL;
+    URL.createObjectURL = (blob: Blob) => {
+      made.push(blob);
+      return 'blob:shrunk';
+    };
+    URL.revokeObjectURL = () => undefined;
+    try {
+      Object.defineProperty(input, 'files', { value: [photo] });
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      // The shrinking is read when a picture is picked: a module read away.
+      await vi.waitFor(() => {
+        flushSync();
+        expect(made).toEqual([shrunk]);
+      });
+      expect(shrink.inputs).toEqual([input]);
+      expect(
+        document.body.querySelector('img[src="blob:shrunk"]')
+      ).not.toBeNull();
+    } finally {
+      URL.createObjectURL = objectUrl;
+      URL.revokeObjectURL = revoke;
+      shrink.to = null;
+    }
   });
 
   it('a refused save says so and keeps what was typed', async () => {

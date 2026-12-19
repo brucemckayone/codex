@@ -49,6 +49,7 @@
   } from '$lib/front/front-editor';
   import { focusAndLead, frames, lookOf, type MediaKind } from '$lib/front/front-model';
   import { deleteFrontPicture, uploadFrontPictureForm } from '$lib/remote/branding.remote';
+  import { shrinkPhotoInput } from '$lib/utils/shrink-photo';
 
   interface Props {
     /** The picture was stored or taken away: the route reloads the preview. */
@@ -161,13 +162,17 @@
     }
   });
 
-  function choosePicture(event: Event): void {
-    const file = (event.currentTarget as HTMLInputElement).files?.[0];
-    if (!file) return;
-    if (!FRONT_PICTURE_TYPES.includes(file.type)) {
+  async function choosePicture(event: Event): Promise<void> {
+    const input = event.currentTarget as HTMLInputElement;
+    const picked = input.files?.[0];
+    if (!picked) return;
+    if (!FRONT_PICTURE_TYPES.includes(picked.type)) {
       pictureError = 'A picture must be PNG, JPEG or WebP.';
       return;
     }
+    // Shrunk first, as every still upload is (Codex-kk9nv.12): a phone photo
+    // is over the size and the pixels the server takes until it is redrawn.
+    const file = (await shrinkPhotoInput(input)) ?? picked;
     if (file.size > 5 * 1024 * 1024) {
       pictureError = 'A picture must be less than 5MB.';
       return;

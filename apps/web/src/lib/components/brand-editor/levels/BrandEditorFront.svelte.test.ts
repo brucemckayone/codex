@@ -20,6 +20,19 @@ vi.mock(
   () => import('./__fixtures__/branding-front.mock.svelte')
 );
 
+// Shrinking is its own module's to test (shrink-photo.test.ts): here, only
+// that the picked photo is shrunk before anything is decided or sent.
+const shrink = vi.hoisted(() => ({
+  to: null as File | null,
+  inputs: [] as HTMLInputElement[],
+}));
+vi.mock('$lib/utils/shrink-photo', () => ({
+  shrinkPhotoInput: async (input: HTMLInputElement) => {
+    shrink.inputs.push(input);
+    return shrink.to ?? input.files?.[0];
+  },
+}));
+
 import {
   deleteCalls,
   reset,
@@ -86,6 +99,8 @@ describe('BrandEditorFront', () => {
 
   beforeEach(() => {
     reset();
+    shrink.to = null;
+    shrink.inputs = [];
     sessionStorage.clear();
     brandEditor.close();
     previewFrontFacts.current = null;
@@ -260,11 +275,13 @@ describe('BrandEditorFront', () => {
     if (!file) throw new Error('no file input');
     const form = file.closest('form');
     if (!form) throw new Error('no form');
-    form.requestSubmit = () => {};
+    const submit = vi.fn();
+    form.requestSubmit = submit;
     Object.defineProperty(file, 'files', {
       value: [new File(['x'], 'p.png', { type: 'image/png' })],
     });
     file.dispatchEvent(new Event('change', { bubbles: true }));
+    await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
     setUpload(0, { success: true });
     flushSync();
     expect(onsaved).toHaveBeenCalledTimes(1);
@@ -275,6 +292,29 @@ describe('BrandEditorFront', () => {
     away?.click();
     await vi.waitFor(() => expect(onsaved).toHaveBeenCalledTimes(2));
     expect(deleteCalls).toEqual([ORG_ID]);
+  });
+
+  test('a phone photo over 5MB is shrunk, then sent, not refused', async () => {
+    open();
+    const file = document.querySelector<HTMLInputElement>(
+      '[data-fe="picture"] input[type="file"]'
+    );
+    if (!file) throw new Error('no file input');
+    const form = file.closest('form');
+    if (!form) throw new Error('no form');
+    const submit = vi.fn();
+    form.requestSubmit = submit;
+    const photo = new File([new Uint8Array(6 * 1024 * 1024)], 'IMG_0001.jpg', {
+      type: 'image/jpeg',
+    });
+    shrink.to = new File(['small'], 'IMG_0001.jpg', { type: 'image/jpeg' });
+    Object.defineProperty(file, 'files', { value: [photo] });
+    file.dispatchEvent(new Event('change', { bubbles: true }));
+    await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+    expect(shrink.inputs).toEqual([file]);
+    expect(
+      document.querySelector('[data-fe="picture"] [role="alert"]')
+    ).toBeNull();
   });
 
   test('an SVG is refused before it is sent', () => {

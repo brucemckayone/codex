@@ -180,7 +180,9 @@ describe('every landed client gate is still wired', () => {
       // readFile throws on a moved path, so a stale entry fails loudly rather
       // than vacuously passing.
       const src = await readFile(join(SRC_ROOT, file), 'utf8');
-      expect(src).toMatch(/from '@codex\/validation'/);
+      // The package, or (browser code, since Codex-4mxee.10.17) its zod-free
+      // entry: check-weight-boundaries refuses the barrel in a browser file.
+      expect(src).toMatch(/from '@codex\/validation(\/pure)?'/);
       expect(src).toMatch(/gateSearchQuery\(|isSearchQueryBelowFloor\(/);
       if (shape === 'hold') {
         expect(src).toMatch(/isSearchQueryBelowFloor\(/);

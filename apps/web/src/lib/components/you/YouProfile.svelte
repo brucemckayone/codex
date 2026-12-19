@@ -70,8 +70,13 @@
     requestAnimationFrame(() => editButton?.focus());
   }
 
-  function picked(event: Event) {
-    const file = (event.currentTarget as HTMLInputElement).files?.[0];
+  // Shrunk as it is picked, as every still upload is (Codex-kk9nv.12): the
+  // save then sends the redrawn photo, within what the server takes. Read
+  // when a picture is picked, so You's first load does not carry it.
+  async function picked(event: Event) {
+    const input = event.currentTarget as HTMLInputElement;
+    const { shrinkPhotoInput } = await import('$lib/utils/shrink-photo');
+    const file = await shrinkPhotoInput(input);
     if (!file) return;
     const had = shown !== null;
     forget();
