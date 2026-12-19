@@ -45,6 +45,7 @@ import { transformationDefinition } from '$lib/page-builder/kit/blocks/transform
 import { COPY } from '$lib/page-builder/kit/model/copy';
 import { pausedLine } from '$lib/page-builder/kit/model/cta';
 import { formatCleanPrice } from '$lib/page-builder/offer-paths';
+import { AROUND } from './arc';
 
 /** Where a chapter stands in the world's story (its travel is its place). */
 export type ChapterArc = Omit<WorldArc, 'travel'>;
@@ -103,11 +104,6 @@ const ARCS: Record<ChapterType, ChapterArc> = {
   proof: { depth: 0.2, dawn: 0.7, phase: 0.5 },
   faq: { depth: 0.15, dawn: 0.8, phase: 0.5 },
 };
-/** The opening at the surface, the close in the dawn's warmth (H portalworld.js AROUND). */
-const AROUND = {
-  film: { depth: 0.1, dawn: 0, phase: 0.5 },
-  price: { depth: 0.1, dawn: 0.85, phase: 0.5 },
-} as const;
 
 /* ── Words ─────────────────────────────────────────────────────────────────── */
 
@@ -860,9 +856,4 @@ export function salesPageOf(input: SalesInput): SalesPage {
   };
 
   return { chapters: [film, ...mid, price], lead };
-}
-
-/** The world's arc at a chapter: its own, travelling to its place. */
-export function arcAt(chapters: readonly Chapter[], i: number): WorldArc {
-  return { travel: i, ...(chapters[i]?.arc ?? AROUND.film) };
 }

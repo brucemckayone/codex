@@ -6,8 +6,8 @@ import type { CourseOffer, JourneyStageView } from '@codex/shared-types';
 import { describe, expect, it } from 'vitest';
 import type { KitSection } from '$lib/page-builder/kit';
 import { COPY } from '$lib/page-builder/kit/model/copy';
+import { arcAt } from './arc';
 import {
-  arcAt,
   cutText,
   factsOf,
   leadOf,

@@ -7,14 +7,17 @@
   at the foot of its first screen, placed by the words under it, which the
   press does not hold, so it comes with the page.
 
-  It is the page's own first frame, in its own classes and stylesheet
-  (`sales-held.test.ts` holds each element to its place in the real one):
-  the ground before the world's first frame, its glow at the first chapter's
-  depth (`arcAt`, always the film's), and Back in the bar.
+  It is the page's own first frame, in its own classes and its frame's
+  stylesheet (`portal-page-frame.css`, which the page imports first, so this
+  page's read carries only those rules; step 7), and `sales-held.test.ts`
+  holds each element to its place in the real one and every rule for it to
+  the frame: the ground before the world's first frame, its glow at the
+  first chapter's depth (`arcAt`, read apart from the chapters' words,
+  always the film's), and Back in the bar.
 -->
 <script lang="ts">
-  import { arcAt } from '$lib/portals/sales/chapters';
-  import './portal-page.css';
+  import { arcAt } from '$lib/portals/sales/arc';
+  import './portal-page-frame.css';
 
   // The first chapter's place in the story, as the page draws its glow there.
   const arc = arcAt([], 0);

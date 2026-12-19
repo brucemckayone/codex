@@ -6,9 +6,11 @@
   world): while the router reads the inside, its frame is drawn from what the
   press holds (`InsideHeld` in `piece-hold.svelte.ts`).
 
-  It is the inside's own first frame, in the inside's own classes and
-  stylesheet, so each thing it draws lies where the inside draws it
-  (`inside-held.test.ts` holds every element to its place in the real one):
+  It is the inside's own first frame, in the inside's own classes and its
+  frame's stylesheet (`inside-frame.css`, which the inside imports first, so
+  this page's read carries only those rules; step 7), so each thing it draws
+  lies where the inside draws it (`inside-held.test.ts` holds every element
+  to its place in the real one, and every rule for it to the frame):
   - the ground and its glow, as before the world's first frame (the inside
     draws its world once what it says about the portal is read): in the
     pressed card's world's colours where the card shows one (step 5, idea 4;
@@ -24,7 +26,7 @@
   import type { InsideHeld } from '$lib/piece/piece-hold.svelte';
   import { progressParts } from '$lib/portals/inside/model';
   import InsideIcon from './InsideIcon.svelte';
-  import './inside.css';
+  import './inside-frame.css';
 
   const { held }: { held: InsideHeld } = $props();
 

@@ -110,3 +110,65 @@ export function drift(held: string, real: RealPage): string[] {
         ];
   });
 }
+
+/** The classes a held page draws (each element's own, from its place). */
+export function classesOf(source: string): Set<string> {
+  return new Set(
+    placesOf(source).flatMap((p) =>
+      (p.path.split(' > ').at(-1) ?? '').split('.').slice(1)
+    )
+  );
+}
+
+/** The last compound of a selector: what it styles. */
+function lastCompound(selector: string): string {
+  let depth = 0;
+  let last = 0;
+  for (let i = 0; i < selector.length; i++) {
+    const c = selector.charAt(i);
+    if (c === '(' || c === '[') depth++;
+    else if (c === ')' || c === ']') depth--;
+    else if (depth === 0 && /[\s>+~]/.test(c)) last = i + 1;
+  }
+  return selector.slice(last);
+}
+
+/** A selector list split at its top-level commas. */
+function selectorsOf(list: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let from = 0;
+  for (let i = 0; i < list.length; i++) {
+    const c = list.charAt(i);
+    if (c === '(' || c === '[') depth++;
+    else if (c === ')' || c === ']') depth--;
+    else if (depth === 0 && c === ',') {
+      out.push(list.slice(from, i).trim());
+      from = i + 1;
+    }
+  }
+  out.push(list.slice(from).trim());
+  return out;
+}
+
+/**
+ * Selectors in a stylesheet that style an element of one of these classes
+ * (a class in their last compound, `:is()` included): what a held page draws
+ * must be styled by the frame partial it shares with the real page, never by
+ * a rule only the real page loads (step 7).
+ */
+export function rulesStyling(
+  css: string,
+  classes: ReadonlySet<string>
+): string[] {
+  const code = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const found: string[] = [];
+  // a selector starts at its first non-space character: an at-rule's own `{` is not one's
+  for (const m of code.matchAll(/(?:^|[{};])\s*([^{};@\s][^{};]*)\{/g)) {
+    for (const selector of selectorsOf(m[1] ?? '')) {
+      const named = lastCompound(selector).match(/\.[\w-]+/g) ?? [];
+      if (named.some((c) => classes.has(c.slice(1)))) found.push(selector);
+    }
+  }
+  return found;
+}

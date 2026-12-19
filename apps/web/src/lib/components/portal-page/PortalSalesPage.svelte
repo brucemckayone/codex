@@ -32,10 +32,12 @@
   import type { PortalWorldId } from '$lib/components/ui/PortalWorld/world-model';
   import type { FullFilm } from '$lib/page-builder/kit/page-context';
   import type { SalesFilm, SellPreview } from '$lib/page-builder/render/types';
-  import { arcAt, type Chapter, type Lead } from '$lib/portals/sales/chapters';
+  import { arcAt } from '$lib/portals/sales/arc';
+  import type { Chapter, Lead } from '$lib/portals/sales/chapters';
   import { setMore } from './more-context';
   import SalesChapter from './SalesChapter.svelte';
   import SalesWorld from './SalesWorld.svelte';
+  import './portal-page-frame.css';
   import './portal-page.css';
 
   interface Props {

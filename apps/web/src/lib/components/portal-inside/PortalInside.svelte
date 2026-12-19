@@ -59,6 +59,7 @@
   import InsidePracticeView from './InsidePractice.svelte';
   import InsideSide from './InsideSide.svelte';
   import InsideWorld from './InsideWorld.svelte';
+  import './inside-frame.css';
   import './inside.css';
 
   type Read = InsideRead<InsidePracticePart>;
