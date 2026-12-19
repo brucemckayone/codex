@@ -36,13 +36,27 @@ const overlaps = (a: DOMRect, b: DOMRect) =>
 const isArrival = (a: Animation) =>
   a instanceof CSSAnimation && a.animationName.startsWith('skeleton-');
 
+// Boxes measured ahead (`measure`), so a handover reads no layout.
+const measured = new WeakMap<Element, DOMRect>();
+
+/**
+ * Measure the shapes in `scope` now, for a handover later that must not lay
+ * the page out (the held page: its boxes never move, as its grow is a clip).
+ */
+export function measure(scope: Element | null | undefined): void {
+  for (const shape of scope?.querySelectorAll(SHAPE) ?? [])
+    measured.set(shape, shape.getBoundingClientRect());
+}
+
 /** Stop the shapes in `scope` (those matching `which`) where they are, and say where each stood. */
 export function settle(
   scope: Element | null | undefined,
   which = SHAPE
 ): Stood[] {
   const shapes = [...(scope?.querySelectorAll<HTMLElement>(which) ?? [])];
-  const boxes = shapes.map((shape) => shape.getBoundingClientRect());
+  const boxes = shapes.map(
+    (shape) => measured.get(shape) ?? shape.getBoundingClientRect()
+  );
   const stood: Stood[] = [];
   shapes.forEach((shape, i) => {
     const box = boxes[i];
@@ -66,7 +80,8 @@ export function arrive(
 ): void {
   if (!content || stood.length === 0) return;
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const from = performance.now();
+  // The arrival's clock starts in the first frame the page is seen in.
+  let from = 0;
   const on = (el: Element) => {
     const box = el.getBoundingClientRect();
     return box.bottom > 0 && box.top < innerHeight && box.width > 0
@@ -76,6 +91,7 @@ export function arrive(
 
   // Every box is read before anything is written: one layout, not one a mark.
   const land = (roots: Element[]) => {
+    from ||= performance.now();
     const late = performance.now() - from;
     const shapes: [Element, Stood][] = [];
     const marks: [HTMLElement, Stood][] = [];
@@ -115,22 +131,34 @@ export function arrive(
     }
   };
 
-  land([content]);
-  // What lands within one arrival joins it, for as long as an arrival runs.
-  const watch = new MutationObserver((records) =>
-    land(
-      records.flatMap((r) =>
-        [...r.addedNodes].filter((n): n is Element => n instanceof Element)
-      )
-    )
-  );
+  // Marked in the next frame, before it is painted: its boxes are read with
+  // the layout that frame does anyway, never forced inside the router's task.
+  // What lands within one arrival joins it, a pass a frame.
+  let next: Element[] = [content];
+  let frame = 0;
+  const pass = () => {
+    frame ||= requestAnimationFrame(() => {
+      frame = 0;
+      const roots = next.filter((root) => root.isConnected);
+      next = [];
+      land(roots);
+    });
+  };
+  const watch = new MutationObserver((records) => {
+    for (const r of records)
+      for (const n of r.addedNodes) if (n instanceof Element) next.push(n);
+    pass();
+  });
   watch.observe(content, { childList: true, subtree: true });
-  const slow =
-    parseFloat(getComputedStyle(content).getPropertyValue('--duration-slow')) ||
-    0;
-  const span = new Animation(
-    new KeyframeEffect(null, null, { duration: slow * 2 })
-  );
-  span.play();
-  void span.finished.then(() => watch.disconnect());
+  pass();
+  requestAnimationFrame(() => {
+    const slow = parseFloat(
+      getComputedStyle(content).getPropertyValue('--duration-slow')
+    );
+    const span = new Animation(
+      new KeyframeEffect(null, null, { duration: (slow || 0) * 2 })
+    );
+    span.play();
+    void span.finished.then(() => watch.disconnect());
+  });
 }

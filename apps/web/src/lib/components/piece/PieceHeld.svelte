@@ -21,7 +21,7 @@
   them where they land (`arrive.ts`, from the piece page).
 -->
 <script lang="ts">
-  import { arrive, settle } from '$lib/components/ui/Skeleton/arrive';
+  import { arrive, measure, settle } from '$lib/components/ui/Skeleton/arrive';
   import Skeleton from '$lib/components/ui/Skeleton/Skeleton.svelte';
   import type { PieceHeld } from '$lib/piece/piece-hold.svelte';
   import PieceTop from './PieceTop.svelte';
@@ -37,9 +37,12 @@
   // The page lands under the held page before it lets go: its blocks become
   // themselves from where these shapes stood, in the frame it is drawn. A
   // piece page already there (a card pressed on one) is not the one landing.
+  // The shapes are measured in the frame after they are drawn, while only
+  // the old place and this need laying out, so the handover reads no layout.
   $effect(() => {
     const place = document.getElementById('main-content');
     if (!place) return;
+    const ahead = requestAnimationFrame(() => measure(root));
     const before = place.querySelector('.content-detail');
     const watch = new MutationObserver(() => {
       const page = [...place.querySelectorAll('.content-detail')].find((p) => p !== before);
@@ -48,7 +51,10 @@
       arrive(page, settle(root));
     });
     watch.observe(place, { childList: true, subtree: true });
-    return () => watch.disconnect();
+    return () => {
+      cancelAnimationFrame(ahead);
+      watch.disconnect();
+    };
   });
 
   // The card's box inside the place's, the clip the grow starts from.
