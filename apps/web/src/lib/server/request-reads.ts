@@ -77,6 +77,13 @@ export function memoiseViewerReads(api: Api, locals: App.Locals): Api {
       getMyMembership: once('org.getMyMembership', (id) =>
         api.org.getMyMembership(String(id))
       ),
+      // The org's people: a piece's maker line and the org layout's sets
+      // read the same page of them (Codex-4mxee.10.18 step 10). Keyed on the
+      // slug AND the query, so a different page is a different read.
+      getPublicCreators: (slug: string, params?: URLSearchParams) =>
+        once('org.getPublicCreators', () =>
+          api.org.getPublicCreators(slug, params)
+        )(`${slug}?${params ?? ''}`),
     },
     access: {
       ...api.access,

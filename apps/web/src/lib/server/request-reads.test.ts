@@ -32,6 +32,7 @@ function countingApi({ failFollowing = false } = {}) {
         pendingOwnershipOffer: null,
       })),
       getBySlug: vi.fn(),
+      getPublicCreators: vi.fn(async () => ({ items: [] })),
     },
     access: {
       getUserLibrary: vi.fn(async () => ({
@@ -123,6 +124,22 @@ describe('memoiseViewerReads', () => {
     expect(m.org.getBySlug).toBe(fake.org.getBySlug);
     expect(m.account.recordOrgVisit).toBe(fake.account.recordOrgVisit);
     expect(m.content.getPublicContent).toBe(fake.content.getPublicContent);
+  });
+
+  // Codex-4mxee.10.18 step 10: a piece's maker line and the sets read the same
+  // page of the org's people.
+  it("the org's people are read once per slug and query", async () => {
+    const { fake, api } = countingApi();
+    const m = memoiseViewerReads(api, locals());
+    const page = () => new URLSearchParams({ limit: '100' });
+    await Promise.all([
+      m.org.getPublicCreators('obb', page()),
+      m.org.getPublicCreators('obb', page()),
+    ]);
+    expect(fake.org.getPublicCreators).toHaveBeenCalledTimes(1);
+    await m.org.getPublicCreators('obb', new URLSearchParams({ limit: '20' }));
+    await m.org.getPublicCreators('another', page());
+    expect(fake.org.getPublicCreators).toHaveBeenCalledTimes(3);
   });
 
   // Codex-4mxee.10.18 step 10: a piece names its topic from the org's topics,
