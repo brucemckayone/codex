@@ -57,7 +57,7 @@ afterEach(() => {
 
 it("reads the track's scroll sizes after its layout, never as it mounts", () => {
   const target = document.createElement('div');
-  document.body.append(target);
+  document.body.appendChild(target);
   const app = mount(Harness, { target });
   flushSync();
   expect(reads).toBe(0);
