@@ -103,6 +103,15 @@ export function memoiseViewerReads(api: Api, locals: App.Locals): Api {
       ...api.tiers,
       list: once('tiers.list', (orgId) => api.tiers.list(String(orgId))),
     },
+    content: {
+      ...api.content,
+      // The org's topics: a piece names its own from them, and the org
+      // layout's sets read them too (Codex-4mxee.10.18 step 10). Public, and
+      // like the rest a GET of facts no load writes.
+      getPublicCategories: once('content.getPublicCategories', (orgId) =>
+        api.content.getPublicCategories(String(orgId))
+      ),
+    },
     account: {
       ...api.account,
       getPurchaseHistory: once('account.getPurchaseHistory', (params) =>

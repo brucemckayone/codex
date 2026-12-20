@@ -10,6 +10,7 @@ vi.mock('$lib/observability', () => ({ logger: { warn: vi.fn() } }));
 
 import type { createServerApi } from './api';
 import { readCardAccess, readViewer } from './for-you';
+import { readTopics } from './kind-view';
 import { memoiseViewerReads } from './request-reads';
 import { readViewerInside } from './viewer-inside';
 
@@ -46,6 +47,10 @@ function countingApi({ failFollowing = false } = {}) {
       })),
     },
     tiers: { list: vi.fn(async () => []) },
+    content: {
+      getPublicCategories: vi.fn(async () => []),
+      getPublicContent: vi.fn(),
+    },
     account: {
       getPurchaseHistory: vi.fn(async (_params?: URLSearchParams) => ({
         items: [],
@@ -117,6 +122,22 @@ describe('memoiseViewerReads', () => {
     const m = memoiseViewerReads(api, locals());
     expect(m.org.getBySlug).toBe(fake.org.getBySlug);
     expect(m.account.recordOrgVisit).toBe(fake.account.recordOrgVisit);
+    expect(m.content.getPublicContent).toBe(fake.content.getPublicContent);
+  });
+
+  // Codex-4mxee.10.18 step 10: a piece names its topic from the org's topics,
+  // and the org layout's sets read them too, on the same request.
+  it("the org's topics are read once: the piece's and the sets' share it", async () => {
+    const { fake, api } = countingApi();
+    const request = locals();
+    const [piece, sets] = await Promise.all([
+      readTopics(memoiseViewerReads(api, request), ORG),
+      readTopics(memoiseViewerReads(api, request), ORG),
+    ]);
+    expect(fake.content.getPublicCategories).toHaveBeenCalledTimes(1);
+    expect(piece).toEqual(sets);
+    await readTopics(memoiseViewerReads(api, request), 'another-org');
+    expect(fake.content.getPublicCategories).toHaveBeenCalledTimes(2);
   });
 });
 

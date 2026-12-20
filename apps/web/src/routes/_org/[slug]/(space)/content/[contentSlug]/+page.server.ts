@@ -10,7 +10,6 @@
 import { publicContentSlugSchema } from '@codex/validation';
 import { error } from '@sveltejs/kit';
 import { hasStoredText, renderContentBody } from '$lib/editor/render';
-import { createServerApi } from '$lib/server/api';
 import { CACHE_HEADERS } from '$lib/server/cache';
 import {
   ACCESS_CHECK_FAILED_RESULT,
@@ -31,6 +30,7 @@ import { readAccess, readTopics } from '$lib/server/kind-view';
 import { readPlaceOrg } from '$lib/server/org-place';
 import { loadPieceMaker, pieceTopic } from '$lib/server/piece';
 import { logReadFailure } from '$lib/server/read-failure';
+import { requestApi } from '$lib/server/request-reads';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({
@@ -100,7 +100,10 @@ export const load: PageServerLoad = async ({
   // (`__sveltekit_*.data`), so the remote form shipped this row, body and all,
   // whatever the load returned. Measured live: the row's contentBodyJson sat
   // in that cache while the returned `content` had it nulled.
-  const api = createServerApi(platform, cookies);
+  // The request's own api (`request-reads`, Codex-4mxee.10.18 step 10): the
+  // viewer reads below (`readAccess`) and the org's topics are the org
+  // layout's, read once, not a second time beside it.
+  const api = requestApi({ platform, cookies, locals });
   // The org's topics, to name the piece's in its meta line (Codex-4mxee.9.2,
   // H: "in Ritual"). Started beside the content read, not after it: the
   // read is KV-cached and never rejects, so awaiting it below adds no wait
