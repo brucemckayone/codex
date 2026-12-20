@@ -206,6 +206,21 @@ jobs:
       - name: Skeleton rule (every org-page wait is an Awaits)
         run: pnpm --filter web run check:skeleton-rule
 
+      # Codex-4mxee.10.18 step 9: the :has() rule. No `A:has(B) C` whose C
+      # names no class, id, attribute or tag. Chromium keeps one :has()
+      # invalidation set for the whole page, and the shell anchors :has() at
+      # <html> and <body>. So one such C made every node put into the page
+      # restyle all of it: each stylesheet a background read appends, each
+      # part that streams in. A dead utility did that on every org page. The
+      # topic page's style after usable went 170 → 52 ms without it. Svelte's
+      # own CSS parser, no build. See apps/web/scripts/check-has-rule.mjs.
+      # Self-test first.
+      - name: 'The :has() rule self-test'
+        run: pnpm --filter web run check:has-rule:test
+
+      - name: "The :has() rule (no :has() before a subject that can't be narrowed)"
+        run: pnpm --filter web run check:has-rule
+
       # Codex-1yd58 WP-8: the shader gate. A GLSL error is invisible to tsc,
       # biome and the unit tests (a shader is a string until a browser
       # compiles it, and fails as a black canvas), so every ShaderHero preset

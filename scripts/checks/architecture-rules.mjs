@@ -240,6 +240,13 @@ export const GATES = [
     run: 'pnpm --filter web run check:skeleton-rule',
   },
   {
+    id: 'HAS-RULE',
+    title:
+      "No rule puts :has() before a subject the browser can't narrow, so a node put into the page restyles only what it can change",
+    selfTest: 'pnpm --filter web run check:has-rule:test',
+    run: 'pnpm --filter web run check:has-rule',
+  },
+  {
     id: 'SHADER',
     title:
       'Every GLSL source compiles, and each compositor layer draws its input at amount 0',
