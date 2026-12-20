@@ -70,6 +70,7 @@ import type {
   ContentPortalUses,
   CourseCardSummary,
   CourseDashboardData,
+  CourseOfferCache,
   CourseSellPreview,
   CourseSellPreviewClip,
   EditorCurriculum,
@@ -405,14 +406,21 @@ interface CourseSellMediaSlots {
 
 interface CourseJourneyServiceConfig extends ServiceConfig {
   orphanedFileService?: OrphanedFileService;
+  /**
+   * A course's price is in its offer: {@link updateJourneyOffer} bumps it
+   * once it has committed (Codex-4mxee.10.18 step 8). Absent: no bump.
+   */
+  offers?: CourseOfferCache;
 }
 
 export class CourseJourneyService extends BaseService {
   private orphanedFileService?: OrphanedFileService;
+  private readonly offers?: CourseOfferCache;
 
   constructor(config: CourseJourneyServiceConfig) {
     super(config);
     this.orphanedFileService = config.orphanedFileService;
+    this.offers = config.offers;
   }
 
   /**
@@ -3019,7 +3027,9 @@ export class CourseJourneyService extends BaseService {
         );
       }
 
-      return await this.txDb.transaction(async (tx) => {
+      // The offer saved, and the course whose price it wrote (for its bump).
+      const { saved, priced } = await this.txDb.transaction(async (tx) => {
+        let pricedCourse: string | null = null;
         const [existing] = await tx
           .select({
             id: landingPages.id,
@@ -3108,10 +3118,14 @@ export class CourseJourneyService extends BaseService {
           if (updated.length === 0) {
             throw new NotFoundError('Journey course not found');
           }
+          pricedCourse = existing.subjectId;
         }
 
-        return offer;
+        return { saved: offer, priced: pricedCourse };
       });
+      // Committed: the course's price is in its offer.
+      if (priced) this.offers?.changed([priced]);
+      return saved;
     } catch (error) {
       this.handleError(error, 'updateJourneyOffer');
     }

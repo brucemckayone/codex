@@ -557,6 +557,35 @@ export interface CourseOffer {
   entitled: boolean;
 }
 
+/**
+ * A course's offer as every viewer sees it: all of {@link CourseOffer} but
+ * `entitled`, which is each viewer's own (Codex-4mxee.10.18 step 8). This is
+ * the part that may be cached; `entitled` never is.
+ */
+export type SharedCourseOffer = Omit<CourseOffer, 'entitled'>;
+
+/**
+ * The cache the shared offer is read through, keyed by the stable course id
+ * (Codex-4mxee.10.18 step 8; worker-utils `courseOfferCache`, which the
+ * service registry hands to every service that reads or writes an input of
+ * the offer). A structural contract, so a service needs no cache package.
+ *
+ * Every write to an input says so once it has committed:
+ * - `changed`: the courses whose offer it changed (a course's price, its
+ *   subscription plan, its tiers);
+ * - `changedInOrg`: every course of the org (a tier's name, prices or
+ *   contents, which any of the org's courses may carry). Awaited: it reads
+ *   the org's courses before the request's database is let go. Never throws.
+ */
+export interface CourseOfferCache {
+  read(
+    courseId: string,
+    fetch: () => Promise<SharedCourseOffer>
+  ): Promise<SharedCourseOffer>;
+  changed(courseIds: Iterable<string>): void;
+  changedInOrg(organizationId: string): Promise<void>;
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Member surfaces — dashboard + in-course player (SPEC §11 / §14, owned by WP-4)
 // ─────────────────────────────────────────────────────────────────────────────

@@ -15,6 +15,9 @@
  *   4. A foreign / soft-deleted page is `NotFoundError` — never a cross-org write.
  *   5. A soft-deleted subject course rolls the whole thing back, rather than
  *      leaving an offer bag claiming a price no course row carries.
+ *   6. A saved price bumps its course's cached offer once it has committed,
+ *      and a refused or rolled-back save bumps nothing (Codex-4mxee.10.18
+ *      step 8).
  *
  * Falsifiability: every assertion re-reads the persisted rows, so dropping any
  * clause of the scope, the price mirror, or a guard fails the test.
@@ -23,6 +26,7 @@
 import { courses, landingPages, organizations } from '@codex/database/schema';
 import { NotFoundError, ValidationError } from '@codex/service-errors';
 import {
+  createTestOfferCache,
   createUniqueSlug,
   type Database,
   seedTestUsers,
@@ -398,5 +402,39 @@ describe('CourseJourneyService.updateJourneyOffer (journey pricing write path)',
       .where(and(eq(courses.id, courseId), eq(courses.organizationId, orgAId)))
       .limit(1);
     expect(aCourse?.priceCents).not.toBe(999);
+  });
+
+  it('bumps the course’s offer once its price is saved, and nothing for a save that is refused or rolled back', async () => {
+    const offers = createTestOfferCache();
+    const bumping = new CourseJourneyService({
+      db,
+      environment: 'test',
+      offers,
+    });
+
+    await bumping.updateJourneyOffer(
+      orgAId,
+      pageId,
+      offerBag({ oneOffEnabled: true, oneOffPriceCents: 2400 })
+    );
+    expect(offers.bumps.changed).toEqual([[courseId]]);
+
+    // Refused before it writes: an enabled path with no price.
+    await expect(
+      bumping.updateJourneyOffer(
+        orgAId,
+        pageId,
+        offerBag({ oneOffEnabled: true, oneOffPriceCents: null })
+      )
+    ).rejects.toBeInstanceOf(ValidationError);
+    // Rolled back: the page's course is gone.
+    await expect(
+      bumping.updateJourneyOffer(
+        orgAId,
+        orphanPageId,
+        offerBag({ oneOffEnabled: true, oneOffPriceCents: 900 })
+      )
+    ).rejects.toBeInstanceOf(NotFoundError);
+    expect(offers.bumps.changed).toEqual([[courseId]]);
   });
 });

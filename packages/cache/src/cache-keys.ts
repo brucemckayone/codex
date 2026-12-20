@@ -112,6 +112,20 @@ export const CacheType = {
   ORG_TIERS: 'org:tiers:v2',
 
   /**
+   * A course's offer as every viewer sees it (Codex-4mxee.10.18 step 8): its
+   * one-off price, its subscription plan and the org tiers that include it
+   * (`SharedCourseOffer`). Keyed by the stable course id, never a slug.
+   * Never the viewer's `entitled`: that is read per request.
+   *
+   * Every write to an input bumps the course's version once it has
+   * committed (worker-utils `courseOfferCache`): the course's price, its
+   * plan, its tiers, and any tier's name, prices or contents (every course
+   * of the org). TTL: 1 hour, a bound if a bump is ever lost, never the
+   * invalidation itself.
+   */
+  COURSE_OFFER: 'course:offer',
+
+  /**
    * Stripe Connect account status (per-org).
    * Includes `requirements` payload for the studio monetisation page so the
    * UI can render `currently_due` + `current_deadline` + `errors` without

@@ -94,6 +94,11 @@ export {
 } from './services/connect-account-service';
 // Your membership inside an org (Codex-4mxee.10.7): its Stripe reads, and a
 // course plan's change of billing
+// The course offers a plan or tier write changes, bumped (Codex-4mxee.10.18 step 8)
+export {
+  OfferBumpingCourseSubscriptionService,
+  OfferBumpingTierService,
+} from './services/course-offer-bumps';
 export { CoursePlanBillingService } from './services/course-plan-billing-service';
 // Account › Subscriptions' course cards (Codex-2hxff.52)
 export type { UserCourseSubscription } from './services/course-subscription-cards';

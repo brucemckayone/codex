@@ -24,9 +24,13 @@ import {
   type WaitUntilFn,
 } from '@codex/cache';
 import type { Database } from '@codex/database';
-import { createDbClient, eq, schema } from '@codex/database';
+import { and, createDbClient, eq, isNull, schema } from '@codex/database';
 import { ObservabilityClient } from '@codex/observability';
-import type { Bindings } from '@codex/shared-types';
+import type {
+  Bindings,
+  CourseOfferCache,
+  SharedCourseOffer,
+} from '@codex/shared-types';
 import { requestFrontPurge } from './front-copy';
 import { membershipCacheKey } from './procedure/org-helpers';
 
@@ -377,4 +381,77 @@ function orFallback(
   obs: ObservabilityClient | undefined
 ): ObservabilityClient {
   return obs ?? new ObservabilityClient('cache-fanout', ctx.env.ENVIRONMENT);
+}
+
+/** How long a course's shared offer is kept if a bump were ever lost: a bound, never the invalidation. */
+const COURSE_OFFER_TTL_S = 60 * 60;
+
+/** What {@link courseOfferCache} is built from: the registry's own. */
+export interface CourseOfferCacheArgs {
+  /** The registry's cache (its `waitUntil` carries the data slot's write). */
+  cache: VersionedCache;
+  /** Carries each version bump past the response. */
+  waitUntil: WaitUntilFn;
+  /** The request's client, read only to name an org's courses. */
+  db: () => Database;
+  logger?: InvalidationLogger;
+}
+
+/**
+ * A course's shared offer, cached by its stable course id
+ * (`CacheType.COURSE_OFFER`, Codex-4mxee.10.18 step 8), and the bumps every
+ * write to one of its inputs makes once it has committed. The service
+ * registry builds one per request and hands it to the services that read or
+ * write an input (`CourseOfferCache`):
+ *
+ * - `read`: cache-aside on the course id. A fetch that fails caches nothing
+ *   and its error reaches the caller as it is (`VersionedCache.get`).
+ * - `changed`: bump each course's version, through `waitUntil`. Never throws.
+ * - `changedInOrg`: a tier's write may change any course of the org (its
+ *   name, its prices, which courses it includes), so every live course of
+ *   the org is bumped. The read of the org's courses is awaited, so it ends
+ *   before the request's database does; a failure is logged, never thrown.
+ *
+ * The viewer's `entitled` is never in it: it is not in `SharedCourseOffer`.
+ */
+export function courseOfferCache(args: CourseOfferCacheArgs): CourseOfferCache {
+  const { cache, waitUntil, db, logger } = args;
+  const changed = (courseIds: Iterable<string>): void => {
+    for (const courseId of new Set(courseIds)) {
+      waitUntil(
+        cache.invalidate(courseId).catch((error: unknown) => {
+          logger?.warn('cache: course offer invalidate failed', {
+            courseId,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        })
+      );
+    }
+  };
+  return {
+    read: (courseId, fetch) =>
+      cache.get<SharedCourseOffer>(courseId, CacheType.COURSE_OFFER, fetch, {
+        ttl: COURSE_OFFER_TTL_S,
+      }),
+    changed,
+    changedInOrg: async (organizationId) => {
+      try {
+        const rows = await db()
+          .select({ id: schema.courses.id })
+          .from(schema.courses)
+          .where(
+            and(
+              eq(schema.courses.organizationId, organizationId),
+              isNull(schema.courses.deletedAt)
+            )
+          );
+        changed(rows.map((row) => row.id));
+      } catch (error: unknown) {
+        logger?.warn('cache: org course offers invalidate failed', {
+          organizationId,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    },
+  };
 }

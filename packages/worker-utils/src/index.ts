@@ -19,6 +19,8 @@ export { createBodyParsingMiddleware } from './body-parsing-middleware';
 export {
   bumpOrgContentVersion,
   bumpOrgJourneysVersion,
+  type CourseOfferCacheArgs,
+  courseOfferCache,
   dispatchOrgPublicInvalidation,
   dispatchOrgSlugInvalidation,
   type InvalidateOrgSlugCacheArgs,

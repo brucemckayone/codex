@@ -27,6 +27,9 @@
  *  11. Dispute a one-off CONTENT purchase → the grant is revoked → canView DENIES.
  *  12. A course purchase pays the creator's agreed share past the agreement's
  *      review date (AGR-01, Codex-2hxff.17).
+ *  13. The offer through its cache (Codex-4mxee.10.18 step 8): only what every
+ *      viewer shares is stored; a viewer's `entitled` never reaches another,
+ *      either way; a tier access write bumps its course, a refused one does not.
  */
 
 import { randomUUID } from 'node:crypto';
@@ -59,6 +62,7 @@ import {
   createTestConnectAccountInput,
   createTestContentInput,
   createTestMoneyDeps,
+  createTestOfferCache,
   createTestSubscriptionInput,
   createTestTierInput,
   createUniqueSlug,
@@ -928,5 +932,98 @@ describe('Course monetization round-trip (WP-6)', () => {
 
     await setDisputed(null);
     expect(await grants()).toEqual(all(true));
+  });
+
+  describe('13. the offer through its cache (Codex-4mxee.10.18 step 8)', () => {
+    /** A course in org A on sale for £75 and in tier A, and a buyer who holds it. */
+    async function heldCourse() {
+      const courseId = await createCourse(db, orgAId, creatorId, {
+        priceCents: 7500,
+      });
+      await new CourseAccessService({ db, environment: 'test' }).setTierAccess(
+        orgAId,
+        courseId,
+        [tierAId]
+      );
+      const [holder] = await seedTestUsers(db, 1);
+      if (!holder) throw new Error('failed to seed the holder');
+      const { stripe } = makeStripeStub();
+      await new PurchaseService(
+        { db, environment: 'test', ...createTestMoneyDeps() },
+        stripe
+      ).completeCoursePurchase(`pi_${randomUUID()}`, {
+        customerId: holder,
+        courseId,
+        amountPaidCents: 7500,
+        currency: 'gbp',
+      });
+      return { courseId, holder };
+    }
+
+    it('stores only what every viewer shares, and never hands a holder’s entitled to anyone else', async () => {
+      const { courseId, holder } = await heldCourse();
+      const offers = createTestOfferCache();
+      const svc = new CourseAccessService({ db, environment: 'test', offers });
+
+      // The holder reads first: the cache fills from their read.
+      expect((await svc.getCourseOffer(courseId, holder)).entitled).toBe(true);
+      expect(offers.fetches()).toBe(1);
+      const stored = offers.stored.get(courseId);
+      expect(stored).toBeDefined();
+      expect(stored).not.toHaveProperty('entitled');
+      expect(stored?.purchase).toEqual({ priceCents: 7500 });
+
+      // Anyone after them, from the cache: anonymous, and a signed-in viewer
+      // who holds nothing, are told they hold nothing.
+      expect((await svc.getCourseOffer(courseId, null)).entitled).toBe(false);
+      expect((await svc.getCourseOffer(courseId, buyerId)).entitled).toBe(
+        false
+      );
+      expect(offers.fetches()).toBe(1);
+    });
+
+    it('never hands an anonymous read’s entitled: false to a holder', async () => {
+      const { courseId, holder } = await heldCourse();
+      const offers = createTestOfferCache();
+      const svc = new CourseAccessService({ db, environment: 'test', offers });
+
+      const anonymous = await svc.getCourseOffer(courseId, null);
+      expect(anonymous.entitled).toBe(false);
+      expect(anonymous.paths).toEqual(['purchase', 'tier']);
+      const theirs = await svc.getCourseOffer(courseId, holder);
+      expect(theirs.entitled).toBe(true);
+      expect(theirs.paths).toEqual(['purchase', 'tier']);
+      expect(offers.fetches()).toBe(1);
+    });
+
+    it('caches nothing for a course that is not there', async () => {
+      const offers = createTestOfferCache();
+      const svc = new CourseAccessService({ db, environment: 'test', offers });
+      const missing = randomUUID();
+      await expect(svc.getCourseOffer(missing, null)).rejects.toBeInstanceOf(
+        NotFoundError
+      );
+      expect(offers.stored.has(missing)).toBe(false);
+    });
+
+    it('bumps a course once its tier access is written, and not for a refused write', async () => {
+      const courseId = await createCourse(db, orgAId, creatorId, {
+        priceCents: null,
+      });
+      const offers = createTestOfferCache();
+      const svc = new CourseAccessService({ db, environment: 'test', offers });
+
+      await svc.setTierAccess(orgAId, courseId, [tierAId]);
+      expect(offers.bumps.changed).toEqual([[courseId]]);
+      // The read after it sees the tier.
+      expect((await svc.getCourseOffer(courseId, null)).paths).toEqual([
+        'tier',
+      ]);
+
+      await expect(
+        svc.setTierAccess(orgAId, courseId, [tierBId])
+      ).rejects.toBeInstanceOf(ForbiddenError);
+      expect(offers.bumps.changed).toEqual([[courseId]]);
+    });
   });
 });

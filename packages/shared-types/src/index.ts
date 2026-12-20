@@ -62,6 +62,7 @@ export type {
   CourseCardSummary,
   CourseDashboardData,
   CourseOffer,
+  CourseOfferCache,
   CourseSectionType,
   CourseSellPreview,
   CourseSellPreviewClip,
@@ -105,6 +106,7 @@ export type {
   ResourceType,
   SectionDesign,
   SectionProps,
+  SharedCourseOffer,
   StoredEntitlementSource,
 } from './journeys';
 // The media library's whole-library numbers (Codex-a6ofh.1.6)
