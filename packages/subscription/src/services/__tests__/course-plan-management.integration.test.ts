@@ -64,7 +64,7 @@ import {
   CreatorConnectRequiredError,
   YearlyPriceBelowMonthlyError,
 } from '../../errors';
-import { OfferBumpingCourseSubscriptionService } from '../course-offer-bumps';
+import { CourseSubscriptionService as BumpingCourseSubscriptionService } from '../course-offer-bumps';
 import { CourseSubscriptionService } from '../course-subscription-service';
 
 /**
@@ -1322,7 +1322,7 @@ describe('CourseSubscriptionService plan management (Codex-2pryk.2.4.1)', () => 
   it('bumps the course’s offer after each plan write: create, re-price, withdraw (Codex-4mxee.10.18 step 8)', async () => {
     const courseId = await newCourse();
     const offers = createTestOfferCache();
-    const bumping = new OfferBumpingCourseSubscriptionService(
+    const bumping = new BumpingCourseSubscriptionService(
       { db, environment: 'test', ...createTestMoneyDeps(), offers },
       stripe
     );

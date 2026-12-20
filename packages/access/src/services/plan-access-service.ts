@@ -159,9 +159,10 @@ export interface PlanAccessServiceConfig extends ServiceConfig {
   waitUntil?: InvalidatePlanSubscriberLibrariesArgs['waitUntil'];
   /**
    * A tier's courses are in their offers: {@link setTierItems} bumps every
-   * course of the org once it is over (Codex-4mxee.10.18 step 8).
+   * course of the org once it is over (Codex-4mxee.10.18 step 8). Every
+   * builder says which: `undefined` bumps nothing (a unit test).
    */
-  offers?: CourseOfferCache;
+  offers: CourseOfferCache | undefined;
 }
 
 /**
@@ -190,7 +191,7 @@ const escapeLike = (raw: string): string =>
 export class PlanAccessService extends BaseService {
   private readonly cache?: PlanAccessServiceConfig['cache'];
   private readonly waitUntil?: PlanAccessServiceConfig['waitUntil'];
-  private readonly offers?: CourseOfferCache;
+  private readonly offers: CourseOfferCache | undefined;
 
   constructor(config: PlanAccessServiceConfig) {
     super(config);

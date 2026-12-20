@@ -404,8 +404,14 @@ describe('CourseJourneyService.updateJourneyOffer (journey pricing write path)',
     expect(aCourse?.priceCents).not.toBe(999);
   });
 
-  it('bumps the course’s offer once its price is saved, and nothing for a save that is refused or rolled back', async () => {
-    const offers = createTestOfferCache();
+  it('bumps the course’s offer once its price has committed, and nothing for a save that is refused or rolled back', async () => {
+    // What another connection sees at the bump: the price has committed.
+    const seenAtBump: Promise<number | null | undefined>[] = [];
+    const offers = createTestOfferCache({
+      onBump: () => {
+        seenAtBump.push(readPrice(courseId));
+      },
+    });
     const bumping = new CourseJourneyService({
       db,
       environment: 'test',
@@ -418,6 +424,7 @@ describe('CourseJourneyService.updateJourneyOffer (journey pricing write path)',
       offerBag({ oneOffEnabled: true, oneOffPriceCents: 2400 })
     );
     expect(offers.bumps.changed).toEqual([[courseId]]);
+    expect(await Promise.all(seenAtBump)).toEqual([2400]);
 
     // Refused before it writes: an enabled path with no price.
     await expect(

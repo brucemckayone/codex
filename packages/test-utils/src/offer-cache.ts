@@ -8,6 +8,9 @@
  * `stored` is what the cache holds (each course's shared offer, as the real
  * one keeps it under the course id); `changed` lists the course ids each
  * `changed` call named, and `changedInOrg` the org ids, in order.
+ *
+ * `onBump` is called at each bump, as it happens, with what it names: a test
+ * reads the database there to prove the write had committed by then.
  */
 import type { CourseOfferCache, SharedCourseOffer } from '@codex/shared-types';
 
@@ -18,7 +21,13 @@ export interface TestOfferCache extends CourseOfferCache {
   readonly fetches: () => number;
 }
 
-export function createTestOfferCache(): TestOfferCache {
+export function createTestOfferCache(
+  options: {
+    onBump?: (
+      bump: { courseIds: string[] } | { organizationId: string }
+    ) => void;
+  } = {}
+): TestOfferCache {
   const stored = new Map<string, SharedCourseOffer>();
   const bumps = { changed: [] as string[][], changedInOrg: [] as string[] };
   let fetches = 0;
@@ -38,10 +47,12 @@ export function createTestOfferCache(): TestOfferCache {
     changed(courseIds) {
       const ids = [...courseIds];
       bumps.changed.push(ids);
+      options.onBump?.({ courseIds: ids });
       for (const id of ids) stored.delete(id);
     },
     async changedInOrg(organizationId) {
       bumps.changedInOrg.push(organizationId);
+      options.onBump?.({ organizationId });
       for (const [id, offer] of stored) {
         if (offer.organizationId === organizationId) stored.delete(id);
       }

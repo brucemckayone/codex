@@ -408,14 +408,15 @@ interface CourseJourneyServiceConfig extends ServiceConfig {
   orphanedFileService?: OrphanedFileService;
   /**
    * A course's price is in its offer: {@link updateJourneyOffer} bumps it
-   * once it has committed (Codex-4mxee.10.18 step 8). Absent: no bump.
+   * once it has committed (Codex-4mxee.10.18 step 8). Every builder says
+   * which: `undefined` bumps nothing (a unit test).
    */
-  offers?: CourseOfferCache;
+  offers: CourseOfferCache | undefined;
 }
 
 export class CourseJourneyService extends BaseService {
   private orphanedFileService?: OrphanedFileService;
-  private readonly offers?: CourseOfferCache;
+  private readonly offers: CourseOfferCache | undefined;
 
   constructor(config: CourseJourneyServiceConfig) {
     super(config);

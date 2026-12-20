@@ -44,14 +44,14 @@ import { assertCourseCreatorCanBePaid } from './course-payouts';
 export interface CourseAccessServiceConfig extends ServiceConfig {
   /**
    * The offer's shared part is read through it, and a tier access write
-   * bumps it (the registry's `courseOfferCache`). Absent: read fresh, as
-   * before, and nothing is bumped.
+   * bumps it (the registry's `courseOfferCache`). Every builder says which:
+   * `undefined` reads fresh, as before, and bumps nothing (a unit test).
    */
-  offers?: CourseOfferCache;
+  offers: CourseOfferCache | undefined;
 }
 
 export class CourseAccessService extends BaseService {
-  private readonly offers?: CourseOfferCache;
+  private readonly offers: CourseOfferCache | undefined;
 
   constructor(config: CourseAccessServiceConfig) {
     super(config);

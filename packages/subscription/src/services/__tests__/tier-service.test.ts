@@ -55,7 +55,7 @@ import {
   TierNotFoundError,
   YearlyPriceBelowMonthlyError,
 } from '../../errors';
-import { OfferBumpingTierService } from '../course-offer-bumps';
+import { TierService as BumpingTierService } from '../course-offer-bumps';
 import { TierService } from '../tier-service';
 
 describe('TierService', () => {
@@ -1798,7 +1798,7 @@ describe('TierService', () => {
     it('bumps every course of the org after an update, a delete, and a create that copies access; not after a plain create', async () => {
       const org = await createOrgWithConnect('offers-tier');
       const offers = createTestOfferCache();
-      const bumping = new OfferBumpingTierService(
+      const bumping = new BumpingTierService(
         { db, dbWs: db, environment: 'test', offers },
         stripe
       );
@@ -1817,7 +1817,7 @@ describe('TierService', () => {
     it('bumps them after a Dashboard rename, and not for a replay that changes nothing', async () => {
       const org = await createOrgWithConnect('offers-sync');
       const offers = createTestOfferCache();
-      const bumping = new OfferBumpingTierService(
+      const bumping = new BumpingTierService(
         { db, dbWs: db, environment: 'test', offers },
         stripe
       );

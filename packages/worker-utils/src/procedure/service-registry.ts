@@ -72,13 +72,11 @@ import type { Bindings, CourseOfferCache } from '@codex/shared-types';
 import {
   ConnectAccountService,
   CoursePlanBillingService,
-  type CourseSubscriptionService,
+  CourseSubscriptionService,
   MembershipBillingService,
-  OfferBumpingCourseSubscriptionService,
-  OfferBumpingTierService,
   PRICE_NOTICE_TIMEOUT_MS,
   SubscriptionService,
-  type TierService,
+  TierService,
 } from '@codex/subscription';
 import {
   type AlertLedger,
@@ -1219,7 +1217,7 @@ export async function createServiceRegistry(
         // A price change records who is due in the save's own transaction
         // (Codex-2hxff.86); ecom-api's hourly step emails and moves them.
         // Its writes bump the offers of the org's courses (`course-offer-bumps`).
-        _tier = new OfferBumpingTierService(
+        _tier = new TierService(
           {
             db: getSharedDb(),
             // X7 (Codex-z9fzv): same per-request WebSocket client used
@@ -1267,7 +1265,7 @@ export async function createServiceRegistry(
         // moves them. The off-sale email stays fire-and-forget: the cancel
         // never waits on it.
         // Its plan writes bump their course's offer (`course-offer-bumps`).
-        _courseSubscription = new OfferBumpingCourseSubscriptionService(
+        _courseSubscription = new CourseSubscriptionService(
           {
             db: getSharedDb(),
             environment: getEnvironment(),

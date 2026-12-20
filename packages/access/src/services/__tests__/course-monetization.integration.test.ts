@@ -1006,20 +1006,34 @@ describe('Course monetization round-trip (WP-6)', () => {
       expect(offers.stored.has(missing)).toBe(false);
     });
 
-    it('bumps a course once its tier access is written, and not for a refused write', async () => {
+    it('bumps a course once its tier access is committed, and not for a write that rolls back', async () => {
       const courseId = await createCourse(db, orgAId, creatorId, {
         priceCents: null,
       });
-      const offers = createTestOfferCache();
+      // What another connection sees at the bump: the write has committed.
+      const seenAtBump: Promise<{ tierId: string }[]>[] = [];
+      const offers = createTestOfferCache({
+        onBump: () => {
+          seenAtBump.push(
+            db
+              .select({ tierId: courseTierAccess.tierId })
+              .from(courseTierAccess)
+              .where(eq(courseTierAccess.courseId, courseId))
+              .execute()
+          );
+        },
+      });
       const svc = new CourseAccessService({ db, environment: 'test', offers });
 
       await svc.setTierAccess(orgAId, courseId, [tierAId]);
       expect(offers.bumps.changed).toEqual([[courseId]]);
+      expect(await Promise.all(seenAtBump)).toEqual([[{ tierId: tierAId }]]);
       // The read after it sees the tier.
       expect((await svc.getCourseOffer(courseId, null)).paths).toEqual([
         'tier',
       ]);
 
+      // Refused inside its transaction, which rolls back: no bump.
       await expect(
         svc.setTierAccess(orgAId, courseId, [tierBId])
       ).rejects.toBeInstanceOf(ForbiddenError);

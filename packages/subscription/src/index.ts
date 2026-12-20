@@ -92,20 +92,20 @@ export {
   type MyStripeBalanceCause,
   type MyStripeBalanceTowards,
 } from './services/connect-account-service';
+// The course and tier services as every builder gets them: their writes
+// bump the course offers they change (Codex-4mxee.10.18 step 8).
+export {
+  CourseSubscriptionService,
+  TierService,
+} from './services/course-offer-bumps';
 // Your membership inside an org (Codex-4mxee.10.7): its Stripe reads, and a
 // course plan's change of billing
-// The course offers a plan or tier write changes, bumped (Codex-4mxee.10.18 step 8)
-export {
-  OfferBumpingCourseSubscriptionService,
-  OfferBumpingTierService,
-} from './services/course-offer-bumps';
 export { CoursePlanBillingService } from './services/course-plan-billing-service';
 // Account › Subscriptions' course cards (Codex-2hxff.52)
 export type { UserCourseSubscription } from './services/course-subscription-cards';
 export {
   COURSE_SUBSCRIPTION_METADATA_TYPE,
   type CourseSubscriptionCheckoutVerifyResult,
-  CourseSubscriptionService,
   type CourseSubscriptionWebhookResult,
 } from './services/course-subscription-service';
 export { MembershipBillingService } from './services/membership-billing-service';
@@ -175,4 +175,3 @@ export {
   SubscriptionService,
 } from './services/subscription-service';
 export { MOVE_TIER_ID_KEY } from './services/tier-move';
-export { TierService } from './services/tier-service';
