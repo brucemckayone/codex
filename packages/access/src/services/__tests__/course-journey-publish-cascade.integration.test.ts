@@ -55,7 +55,11 @@ describe('Journey publish/unpublish cascade (Codex-xzwl5)', () => {
 
   beforeAll(async () => {
     db = setupTestDatabase();
-    service = new CourseJourneyService({ db, environment: 'test' });
+    service = new CourseJourneyService({
+      db,
+      environment: 'test',
+      offers: undefined,
+    });
     [creatorId] = await seedTestUsers(db, 1);
   });
 

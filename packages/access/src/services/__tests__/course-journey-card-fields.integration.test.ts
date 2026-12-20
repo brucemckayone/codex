@@ -188,7 +188,11 @@ describe('CourseJourneyService portal card fields (Codex-4mxee.3.4)', () => {
 
   beforeAll(async () => {
     db = setupTestDatabase();
-    svc = new CourseJourneyService({ db, environment: 'test' });
+    svc = new CourseJourneyService({
+      db,
+      environment: 'test',
+      offers: undefined,
+    });
     const seeded = await seedTestUsers(db, 3);
     const [creator, member, outsider] = seeded;
     if (!creator || !member || !outsider)

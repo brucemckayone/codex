@@ -96,7 +96,11 @@ describe('portal last activity (Codex-zuied)', () => {
 
   beforeAll(async () => {
     db = setupTestDatabase();
-    journey = new CourseJourneyService({ db, environment: 'test' });
+    journey = new CourseJourneyService({
+      db,
+      environment: 'test',
+      offers: undefined,
+    });
     accessService = new ContentAccessService({
       db,
       environment: 'test',

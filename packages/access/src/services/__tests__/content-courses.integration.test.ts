@@ -126,7 +126,8 @@ describe('CourseJourneyService.getContentCourses (Codex-2pryk.3.10)', () => {
     await teardownTestDatabase();
   });
 
-  const svc = () => new CourseJourneyService({ db, environment: 'test' });
+  const svc = () =>
+    new CourseJourneyService({ db, environment: 'test', offers: undefined });
 
   it('returns the published course (id, slug, title, organizationSlug) a content item belongs to', async () => {
     const course = await createCourse(db, orgId, creatorId, {

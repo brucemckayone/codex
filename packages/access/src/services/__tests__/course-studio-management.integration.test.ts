@@ -60,7 +60,11 @@ describe('Studio journey management (Codex-isr02)', () => {
 
   beforeAll(async () => {
     db = setupTestDatabase();
-    service = new CourseJourneyService({ db, environment: 'test' });
+    service = new CourseJourneyService({
+      db,
+      environment: 'test',
+      offers: undefined,
+    });
     [creatorId] = await seedTestUsers(db, 1);
 
     const [orgA] = await db

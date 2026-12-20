@@ -57,7 +57,11 @@ describe('Member discovery (Codex-oi2w4)', () => {
 
   beforeAll(async () => {
     db = setupTestDatabase();
-    service = new CourseJourneyService({ db, environment: 'test' });
+    service = new CourseJourneyService({
+      db,
+      environment: 'test',
+      offers: undefined,
+    });
     [creatorId, otherUserId] = await seedTestUsers(db, 2);
   });
 

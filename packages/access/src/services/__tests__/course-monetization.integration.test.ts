@@ -287,7 +287,11 @@ describe('Course monetization round-trip (WP-6)', () => {
     const courseId = await createCourse(db, orgAId, creatorId, {
       priceCents: null,
     });
-    const svc = new CourseAccessService({ db, environment: 'test' });
+    const svc = new CourseAccessService({
+      db,
+      environment: 'test',
+      offers: undefined,
+    });
 
     await svc.setTierAccess(orgAId, courseId, [tierAId]);
 
@@ -306,7 +310,11 @@ describe('Course monetization round-trip (WP-6)', () => {
     const courseId = await createCourse(db, orgAId, creatorId, {
       priceCents: null,
     });
-    const svc = new CourseAccessService({ db, environment: 'test' });
+    const svc = new CourseAccessService({
+      db,
+      environment: 'test',
+      offers: undefined,
+    });
     await svc.setTierAccess(orgAId, courseId, [tierAId]);
     const [userId] = await seedTestUsers(db, 1);
     const [sub] = await db
@@ -332,7 +340,11 @@ describe('Course monetization round-trip (WP-6)', () => {
     const courseId = await createCourse(db, orgAId, creatorId, {
       priceCents: null,
     });
-    const svc = new CourseAccessService({ db, environment: 'test' });
+    const svc = new CourseAccessService({
+      db,
+      environment: 'test',
+      offers: undefined,
+    });
 
     // Service guard: tier B (org B) cannot unlock a course in org A.
     await expect(
@@ -356,7 +368,11 @@ describe('Course monetization round-trip (WP-6)', () => {
     const orgBCourseId = await createCourse(db, orgBId, creatorId, {
       priceCents: null,
     });
-    const svc = new CourseAccessService({ db, environment: 'test' });
+    const svc = new CourseAccessService({
+      db,
+      environment: 'test',
+      offers: undefined,
+    });
 
     // Seed a REAL grant in org B so absence below means "untouched", not "empty".
     await svc.setTierAccess(orgBId, orgBCourseId, [tierBId]);
@@ -427,7 +443,11 @@ describe('Course monetization round-trip (WP-6)', () => {
     const courseId = await createCourse(db, orgAId, creatorId, {
       priceCents: 7500,
     });
-    const svc = new CourseAccessService({ db, environment: 'test' });
+    const svc = new CourseAccessService({
+      db,
+      environment: 'test',
+      offers: undefined,
+    });
     await svc.setTierAccess(orgAId, courseId, [tierAId]);
 
     const anonOffer = await svc.getCourseOffer(courseId, null);
@@ -871,11 +891,11 @@ describe('Course monetization round-trip (WP-6)', () => {
     });
 
     // A tier subscription's DERIVED grant.
-    await new CourseAccessService({ db, environment: 'test' }).setTierAccess(
-      orgAId,
-      viaTier,
-      [tierAId]
-    );
+    await new CourseAccessService({
+      db,
+      environment: 'test',
+      offers: undefined,
+    }).setTierAccess(orgAId, viaTier, [tierAId]);
     const [tierSub] = await db
       .insert(subscriptions)
       .values(
@@ -940,11 +960,11 @@ describe('Course monetization round-trip (WP-6)', () => {
       const courseId = await createCourse(db, orgAId, creatorId, {
         priceCents: 7500,
       });
-      await new CourseAccessService({ db, environment: 'test' }).setTierAccess(
-        orgAId,
-        courseId,
-        [tierAId]
-      );
+      await new CourseAccessService({
+        db,
+        environment: 'test',
+        offers: undefined,
+      }).setTierAccess(orgAId, courseId, [tierAId]);
       const [holder] = await seedTestUsers(db, 1);
       if (!holder) throw new Error('failed to seed the holder');
       const { stripe } = makeStripeStub();
@@ -1007,9 +1027,7 @@ describe('Course monetization round-trip (WP-6)', () => {
     });
 
     it('bumps a course once its tier access is committed, and not for a write that rolls back', async () => {
-      const courseId = await createCourse(db, orgAId, creatorId, {
-        priceCents: null,
-      });
+      const courseId = await createCourse(db, orgAId, creatorId);
       // What another connection sees at the bump: the write has committed.
       const seenAtBump: Promise<{ tierId: string }[]>[] = [];
       const offers = createTestOfferCache({
@@ -1024,14 +1042,20 @@ describe('Course monetization round-trip (WP-6)', () => {
         },
       });
       const svc = new CourseAccessService({ db, environment: 'test', offers });
+      // Cached before the write: sold alone, in no tier.
+      expect((await svc.getCourseOffer(courseId, null)).paths).toEqual([
+        'purchase',
+      ]);
 
       await svc.setTierAccess(orgAId, courseId, [tierAId]);
       expect(offers.bumps.changed).toEqual([[courseId]]);
       expect(await Promise.all(seenAtBump)).toEqual([[{ tierId: tierAId }]]);
-      // The read after it sees the tier.
+      // The read after it re-reads, and sees the tier.
       expect((await svc.getCourseOffer(courseId, null)).paths).toEqual([
+        'purchase',
         'tier',
       ]);
+      expect(offers.fetches()).toBe(2);
 
       // Refused inside its transaction, which rolls back: no bump.
       await expect(

@@ -967,7 +967,8 @@ export class PlanAccessService extends BaseService {
       await this.afterTierAccessChange(orgId, [tierId]);
       return result;
     } catch (error) {
-      this.handleError(error, 'setTierItems');
+      // `throw`: with a `finally`, tsc no longer reads the `never` call as the catch's end.
+      throw this.handleError(error, 'setTierItems');
     } finally {
       // The courses it added or took out: their offers name it, or did.
       await this.offers?.changedInOrg(orgId);

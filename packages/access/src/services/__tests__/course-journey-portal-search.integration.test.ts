@@ -128,7 +128,11 @@ describe('CourseJourneyService.listPublishedJourneys q (Codex-4mxee.3.5)', () =>
 
   beforeAll(async () => {
     db = setupTestDatabase();
-    svc = new CourseJourneyService({ db, environment: 'test' });
+    svc = new CourseJourneyService({
+      db,
+      environment: 'test',
+      offers: undefined,
+    });
     const [creator] = await seedTestUsers(db, 1);
     if (!creator) throw new Error('failed to seed a test user');
     creatorId = creator;

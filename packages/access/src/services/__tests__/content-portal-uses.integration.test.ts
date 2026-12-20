@@ -163,7 +163,8 @@ describe('CourseJourneyService.getContentPortalUses (Codex-a6ofh.2.5)', () => {
     await teardownTestDatabase();
   });
 
-  const svc = () => new CourseJourneyService({ db, environment: 'test' });
+  const svc = () =>
+    new CourseJourneyService({ db, environment: 'test', offers: undefined });
 
   it('lists a draft portal by its page, with the stage’s place in it', async () => {
     const courseId = await createCourse(db, orgId, creatorId, {

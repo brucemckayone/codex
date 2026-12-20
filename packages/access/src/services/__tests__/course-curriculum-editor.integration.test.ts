@@ -197,7 +197,11 @@ describe('CourseJourneyService curriculum editor (Codex-03cwh)', () => {
   beforeAll(async () => {
     db = setupTestDatabase();
     [creatorId] = await seedTestUsers(db, 1);
-    service = new CourseJourneyService({ db, environment: 'test' });
+    service = new CourseJourneyService({
+      db,
+      environment: 'test',
+      offers: undefined,
+    });
 
     const [orgA] = await db
       .insert(organizations)

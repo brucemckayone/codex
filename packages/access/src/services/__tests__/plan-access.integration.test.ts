@@ -101,7 +101,11 @@ describe('plan access — decision, library, checklist (Codex-2hxff.91)', () => 
       contentApiBaseUrl: 'https://api.revelations.studio',
       hlsTokenSecret: 'test-worker-shared-secret',
     });
-    plans = new PlanAccessService({ db, environment: 'test' });
+    plans = new PlanAccessService({
+      db,
+      environment: 'test',
+      offers: undefined,
+    });
     contentService = new ContentService({ db, environment: 'test' });
   });
 
@@ -967,6 +971,7 @@ describe('plan access — decision, library, checklist (Codex-2hxff.91)', () => 
       const saving = new CourseAccessService({
         db,
         environment: 'test',
+        offers: undefined,
       }).setTierAccess(orgId, courseId, [basic, pro]);
       const early = await stateAfterAWhile(saving);
       deleting.release();

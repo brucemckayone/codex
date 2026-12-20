@@ -196,7 +196,11 @@ describe('course sales films (owner P10)', () => {
 
   beforeAll(async () => {
     db = setupTestDatabase();
-    journeys = new CourseJourneyService({ db, environment: 'test' });
+    journeys = new CourseJourneyService({
+      db,
+      environment: 'test',
+      offers: undefined,
+    });
     const r2 = new Proxy(
       {},
       {
