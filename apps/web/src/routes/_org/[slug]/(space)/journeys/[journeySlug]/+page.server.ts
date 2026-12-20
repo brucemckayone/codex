@@ -35,7 +35,7 @@ import {
 } from './journey-data';
 
 export const load: PageServerLoad = async (event) => {
-  const { params, setHeaders, depends, locals, platform, cookies, url } = event;
+  const { params, setHeaders, depends, locals, platform, url } = event;
 
   // The org resolves first, from this request's own read, never `parent()`
   // (part 10.11, the lead's call on the 10.11 finding, 2026-12-18): `parent()`
@@ -178,18 +178,30 @@ export const load: PageServerLoad = async (event) => {
   // trades a second of TTFB for a wrong page, so this is now a DELIBERATE
   // first-paint dependency, not an oversight.
   //
-  // THE REAL FIX, which does not belong in this file: the offer is auth-agnostic
-  // apart from its `entitled` flag, changes only through the three studio
-  // monetisation writes, and is keyed by a stable course id — the exact shape
-  // `@codex/cache` `VersionedCache` exists for. Cache it in the worker under a
-  // version key, or fold it into the `access.coursePage` read so it costs no
-  // extra hop, and the second goes away without moving it off the critical path.
+  // THE REAL FIX, made in the worker (Codex-4mxee.10.18 step 8): the offer's
+  // every-viewer part is cached by course id (`CacheType.COURSE_OFFER`) and
+  // bumped by each write to an input. Read without a session (below), the
+  // offer is only that part: a cache hit of ~15 ms.
   //
   // The same entitlement read also says, on a refusal, whether an open payment
   // dispute on the viewer's course purchase or subscription is why
   // (`disputeHold`, Codex-2hxff.60). Then no Buy or Join is offered: every such
   // slot shows the dispute notice (`kit/model/cta.ts`). A failed read is a
   // refusal with no hold, the join CTA, as before.
+  //
+  // ENTRY IS ASKED ONCE (Codex-4mxee.10.18 step 10). The offer is read WITHOUT
+  // the viewer's session: its paths and prices are every viewer's, the cached
+  // copy (step 8), and its `entitled` is then false for everyone. Whether this
+  // viewer holds the course is `entry`, the authoritative can-enter read. Sent
+  // with the session, the offer asked the same question again
+  // (`hasCourseEntitlement`, the predicate can-enter asks), and that per-viewer
+  // read set its time signed in (618–1101 ms). Nothing drawn changes:
+  // `isEnrolled` reads `enrolled || offer.entitled`, and the two were the same
+  // answer. A holder is redirected to the dashboard below on `enrolled` alone,
+  // and on a preview the page clears `entitled` for the visitor's view anyway
+  // (`offerAsVisitor`). The one change: a holder whose can-enter read FAILED is
+  // shown the join CTA, not "Continue" — the same doubt-means-sell rule the
+  // redirect already follows.
   const NOT_ENTERED = { canEnter: false, disputeHold: null } as const;
   const [entry, offer] = await Promise.all([
     user
@@ -197,7 +209,7 @@ export const load: PageServerLoad = async (event) => {
           () => NOT_ENTERED
         )
       : Promise.resolve(NOT_ENTERED),
-    createServerApi(platform, cookies)
+    createServerApi(platform)
       .courses.offer(coursePage.course.id)
       .catch(() => null),
   ]);

@@ -90,6 +90,7 @@ const {
   resolveSellPreviewMock,
   resolveCourseEntryMock,
   offerMock,
+  offerReads,
   getPublicInfoMock,
 } = vi.hoisted(() => ({
   getCoursePageMock: vi.fn(),
@@ -97,6 +98,10 @@ const {
   resolveSellPreviewMock: vi.fn(),
   resolveCourseEntryMock: vi.fn(),
   offerMock: vi.fn(),
+  // Each offer read: whether it was sent with the viewer's session, and
+  // whether that viewer holds the course (the worker's `entitled` is true only
+  // for a holder's own session, as `hasCourseEntitlement` answers it).
+  offerReads: { sessions: [] as boolean[], holder: false },
   // The org's public info, the request's own read of it (`readPlaceOrg`).
   // Unanswered by default: the load then takes the org layout's, as before.
   getPublicInfoMock: vi.fn(),
@@ -109,8 +114,15 @@ vi.mock('../journey-data', () => ({
 }));
 
 vi.mock('$lib/server/api', () => ({
-  createServerApi: () => ({
-    courses: { offer: offerMock },
+  createServerApi: (_platform: unknown, cookies?: unknown) => ({
+    courses: {
+      offer: async (courseId: string) => {
+        const session = cookies !== undefined;
+        offerReads.sessions.push(session);
+        const offer = await offerMock(courseId);
+        return offer && { ...offer, entitled: session && offerReads.holder };
+      },
+    },
     org: { getPublicInfo: getPublicInfoMock },
   }),
 }));
@@ -166,6 +178,8 @@ function makeEvent(
 describe('journey sales +page.server load', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    offerReads.sessions = [];
+    offerReads.holder = false;
     getCoursePageMock.mockResolvedValue(MOCK_COURSE_PAGE);
     getCoursePagePreviewMock.mockResolvedValue(null);
     resolveSellPreviewMock.mockResolvedValue(MOCK_SELL_PREVIEW);
@@ -623,6 +637,99 @@ describe('journey sales +page.server load', () => {
     const data = (await load(event)) as LoadData;
 
     expect(data.disputeHold).toBeNull();
+  });
+
+  // ── Entry is asked once (Codex-4mxee.10.18 step 10) ───────────────────────
+  // Sent with the viewer's session, the offer asked can-enter's question again
+  // (its `entitled` is `hasCourseEntitlement`), and that read set its time
+  // signed in. It is now read without the session (its every-viewer, cached
+  // part); entry comes from can-enter alone. What the page draws from them
+  // must not move: the hero CTA (and the floating bar, which reads the same
+  // resolution), the dispute notice, and the price the JSON-LD reads.
+  describe('entry is asked once', () => {
+    const viewers = [
+      {
+        who: 'an anonymous visitor',
+        user: null,
+        entry: null,
+        holder: false,
+        search: '',
+        cta: 'buy',
+      },
+      {
+        who: 'a follower who does not hold it',
+        user: { id: 'user-1' },
+        entry: REFUSED,
+        holder: false,
+        search: '',
+        cta: 'buy',
+      },
+      // A holder is sent to their dashboard, on can-enter alone (on a preview the
+      // page draws the visitor's view, `offerAsVisitor`, whatever the offer says).
+      {
+        who: 'a holder',
+        user: { id: 'user-1' },
+        entry: ENTERED,
+        holder: true,
+        search: '',
+        cta: 'dashboard',
+      },
+      {
+        who: 'one with a dispute hold',
+        user: { id: 'user-1' },
+        entry: { canEnter: false, disputeHold: 'purchase_dispute' as const },
+        holder: false,
+        search: '',
+        cta: 'paused',
+      },
+    ];
+
+    it.each(
+      viewers
+    )('$who: the offer is read without the session, and what is drawn is unchanged', async (viewer) => {
+      offerReads.holder = viewer.holder;
+      if (viewer.entry)
+        resolveCourseEntryMock.mockResolvedValueOnce(viewer.entry);
+      const { load } = await import('../+page.server');
+      const { buildPublicContext } = await import(
+        '$lib/page-builder/public-context'
+      );
+      const { resolvePrimaryCta } = await import(
+        '$lib/page-builder/kit/model/cta'
+      );
+      const { event } = makeEvent('rootwork', viewer.user, viewer.search);
+
+      if (viewer.cta === 'dashboard') {
+        await expect(load(event)).rejects.toMatchObject({
+          status: 303,
+          location: expect.stringContaining('/dashboard'),
+        });
+        expect(offerReads.sessions).toEqual([false]);
+        expect(resolveCourseEntryMock).toHaveBeenCalledTimes(1);
+        return;
+      }
+      const data = (await load(event)) as LoadData;
+
+      // The offer once, never with the session; entry once, from can-enter.
+      expect(offerReads.sessions).toEqual([false]);
+      expect(resolveCourseEntryMock).toHaveBeenCalledTimes(viewer.user ? 1 : 0);
+      // Every viewer's paths and prices: what the JSON-LD and the sections price from.
+      expect(data.offer).toEqual(MOCK_OFFER);
+      const cta = resolvePrimaryCta(
+        buildPublicContext({
+          coursePage: data.coursePage,
+          sellPreview: Promise.resolve(null),
+          enrolled: data.enrolled,
+          disputeHold: data.disputeHold,
+          offer: data.offer,
+          mediaBaseUrl: '',
+          url: new URL(
+            `http://acme.lvh.me:3000/journeys/rootwork${viewer.search ? `?${viewer.search}` : ''}`
+          ),
+        })
+      );
+      expect(cta.state).toBe(viewer.cta);
+    });
   });
 
   // ── Draft preview vs LIVE (Codex-xzwl5) ───────────────────────────────────

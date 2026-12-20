@@ -45,6 +45,7 @@ vi.mock('$app/server', () => {
     getRequestEvent: vi.fn(() => ({
       platform: { env: {} },
       cookies: {},
+      locals: {},
       url: new URL(host.url),
     })),
   };

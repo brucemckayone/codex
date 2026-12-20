@@ -46,6 +46,7 @@ vi.mock('$app/server', () => ({
   getRequestEvent: vi.fn(() => ({
     platform: { env: {} },
     cookies: { get: vi.fn(), set: vi.fn(), delete: vi.fn() },
+    locals: {},
     url: new URL('http://of-blood-and-bones.lvh.me:3000/studio/journeys'),
   })),
 }));

@@ -30,7 +30,8 @@ import {
   resolveCourseEntry,
 } from '../round-d-seam';
 
-const ctx = {} as Parameters<typeof fetchInCoursePractice>[0];
+// The request's read memo lives on `locals` (request-reads).
+const ctx = { locals: {} } as Parameters<typeof fetchInCoursePractice>[0];
 
 const basePractice: InCoursePracticeResponse = {
   course: {
