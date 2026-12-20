@@ -7,9 +7,10 @@
   a hold (`holdOf`), so a press is held only once both are in.
 
   Each kind's own page (a piece's, an inside's, a sales page's, For you's)
-  is read apart, and only where a place can open it (step 7, `wantFor`):
-  the kinds the place links to once it is drawn, and a link's own when a
-  pointer or the keyboard comes to it. For you's is For you itself, with
+  is read apart, and only where a place can open it (step 7, `wantOn`):
+  the kinds the place links to once it is drawn, and those of links drawn
+  after (a part streamed in), and a link's own when a pointer or the
+  keyboard comes to it. For you's is For you itself, with
   all its parts and its view of the org's sets. A press before its kind is
   in is not held (a plain move), and reads it.
 
@@ -56,12 +57,46 @@
     );
   }
 
-  /** Read the held pages a press on these links could open. */
+  /** Read the held pages a press on these links could open (none in a picture: a held page is inert). */
   export function wantFor(links: Iterable<Element>, here: URL, wide: boolean) {
     for (const link of links) {
+      if (link.closest('[inert]')) continue;
       const kind = heldPageOf(link, here, wide);
       if (kind) want(kind);
     }
+  }
+
+  const allAsked = () => (Object.keys(READ) as Page[]).every((kind) => reading[kind]);
+  let drawn: MutationObserver | null = null;
+  /**
+   * Read the held pages the links on the page open (`near`), now and as
+   * more are drawn: a part streamed in, a list read after the place, the
+   * next place. So a tap, which comes to a link only as it presses it, is
+   * held as a click is. Watched until every kind is asked for.
+   */
+  export function wantOn(
+    root: Document,
+    near: string,
+    at: () => { here: URL; wide: boolean }
+  ) {
+    const { here, wide } = at();
+    wantFor(root.querySelectorAll(near), here, wide);
+    if (drawn || allAsked()) return;
+    drawn = new MutationObserver((records) => {
+      const now = at();
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (!(node instanceof Element)) continue;
+          if (node.matches(near)) wantFor([node], now.here, now.wide);
+          wantFor(node.querySelectorAll(near), now.here, now.wide);
+        }
+      }
+      if (allAsked()) {
+        drawn?.disconnect();
+        drawn = null;
+      }
+    });
+    drawn.observe(root, { childList: true, subtree: true });
   }
 
   /** Hidden while a move pictures the screen it leaves. */

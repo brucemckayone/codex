@@ -65,8 +65,7 @@
   // The held page, once read; a failed read is asked again at the next link.
   let Held = $state.raw<typeof HeldPageModule | null>(null);
   let reading: Promise<typeof HeldPageModule> | null = null;
-  /** Read the held page, and each kind's that a press on these links could open. */
-  function readFor(links: Iterable<Element>) {
+  function read(then: (module: typeof HeldPageModule) => void) {
     reading ??= import('./HeldPage.svelte').then(
       (module) => {
         Held = module;
@@ -77,15 +76,20 @@
         throw error;
       }
     );
-    reading.then((module) => module.wantFor(links, page.url, wide.current)).catch(() => {});
+    reading.then(then).catch(() => {});
   }
+  /** Read the held page, and each kind's that a press on these links could open. */
+  const readFor = (links: Iterable<Element>) =>
+    read((module) => module.wantFor(links, page.url, wide.current));
 
   // In the background once each place is drawn, so a first press or tap is
   // held too: what its links open (the sidebar's portals, a card, Your
-  // portal). One streamed in later is read when it is come to.
+  // portal), and those drawn after it.
   $effect(() => {
     void page.url;
-    return inBackground(() => readFor(document.querySelectorAll(NEAR)));
+    return inBackground(() =>
+      read((module) => module.wantOn(document, NEAR, () => ({ here: page.url, wide: wide.current })))
+    );
   });
 
   // A pointer over such a link, or the keyboard on one: the press may be next.

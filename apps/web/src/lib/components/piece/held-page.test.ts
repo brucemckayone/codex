@@ -110,6 +110,28 @@ describe('HeldPage holdOf', () => {
     await vi.waitFor(() => expect(seen.reads).toEqual(['sales']));
   });
 
+  it('reads what the page links to, then what is drawn after it, and nothing a held page draws', async () => {
+    const { wantOn } = await import('./HeldPage.svelte');
+    const picture = document.createElement('div');
+    picture.setAttribute('inert', '');
+    picture.append(linkTo('piece'));
+    document.body.append(picture);
+    wantOn(document, 'a', () => ({ here: HERE, wide: true }));
+    // drawn later: a part streamed in, and a held page over it
+    const part = document.createElement('section');
+    part.append(linkTo('inside'));
+    document.body.append(part);
+    const held = document.createElement('div');
+    held.setAttribute('inert', '');
+    held.append(linkTo('piece'));
+    document.body.append(held);
+    await vi.waitFor(() => expect(seen.reads).toContain('inside'));
+    expect(seen.reads).not.toContain('piece');
+    picture.remove();
+    part.remove();
+    held.remove();
+  });
+
   it('holds no For you until its page is read, asking nothing of it before, then hands the frame on', async () => {
     const { holdOf } = await import('./HeldPage.svelte');
     seen.hold = { page: 'for-you', href: '/', at: 0 };

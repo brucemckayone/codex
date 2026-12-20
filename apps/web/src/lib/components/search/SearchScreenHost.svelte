@@ -73,7 +73,10 @@
   const warm = () => void want().catch(() => {});
 
   // Once the page has settled.
-  onMount(() => (have ? undefined : inBackground(warm)));
+  onMount(() => {
+    if (have) return;
+    return inBackground(warm);
+  });
 
   // Until it is in: a Search button pointed at, focused or pressed down on
   // reads it, the press that opens it (its click, which the button's own
