@@ -105,8 +105,19 @@
     }
   }
 
+  // Read once the track has been laid out: a ResizeObserver's first call
+  // comes after the frame's layout, before its paint, so the read forces
+  // nothing. Read in onMount, the scroll sizes forced the layout of the page
+  // around every carousel as it was drawn: For you's four, 14 ms at 1x once
+  // a node no longer restyled the whole page (Codex-4mxee.10.18 step 9).
   onMount(() => {
-    updateArrowVisibility();
+    if (!trackEl) return;
+    const observer = new ResizeObserver(() => {
+      observer.disconnect();
+      updateArrowVisibility();
+    });
+    observer.observe(trackEl);
+    return () => observer.disconnect();
   });
 </script>
 

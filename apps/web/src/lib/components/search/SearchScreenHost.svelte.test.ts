@@ -83,27 +83,49 @@ async function draw() {
 }
 
 describe('SearchScreenHost', () => {
-  it('reads nothing until the page has settled, then draws the screen shut', async () => {
-    const { target, settle, until } = await draw();
+  it('reads nothing until the page has settled, then reads it but draws nothing', async () => {
+    const { target, settle } = await draw();
     await settle();
     expect(seen.reads).toBe(0);
     expect(target.querySelector('.stub-screen')).toBeNull();
 
     idle?.();
     letIn();
+    await vi.waitFor(() => expect(seen.reads).toBe(1));
+    await settle();
+    await settle();
+    // In, but not drawn: shut, it is elements the page never shows (step 9).
+    expect(target.querySelector('.stub-screen')).toBeNull();
+    expect(target.querySelector('.srw')).toBeNull();
+  });
+
+  it('a Search button pointed at reads it at once, and draws it shut', async () => {
+    const { target, button, until } = await draw();
+    button?.dispatchEvent(new Event('pointerover', { bubbles: true }));
+    await until(() => expect(seen.reads).toBe(1));
+    letIn();
     await until(() =>
       expect(target.querySelector('.stub-screen')).not.toBeNull()
     );
-    expect(seen.reads).toBe(1);
     const screen = target.querySelector('.stub-screen');
     expect(screen?.hasAttribute('data-open')).toBe(false);
     expect(target.querySelector('.srw')).toBeNull();
   });
 
-  it('reads it at once when a Search button is pointed at', async () => {
-    const { button, until } = await draw();
-    button?.dispatchEvent(new Event('pointerover', { bubbles: true }));
-    await until(() => expect(seen.reads).toBe(1));
+  it('read in the background, it is drawn once a Search button is near', async () => {
+    const { target, button, settle, until } = await draw();
+    idle?.();
+    letIn();
+    await vi.waitFor(() => expect(seen.reads).toBe(1));
+    await settle();
+    expect(target.querySelector('.stub-screen')).toBeNull();
+    button?.dispatchEvent(new Event('focusin', { bubbles: true }));
+    await until(() =>
+      expect(target.querySelector('.stub-screen')).not.toBeNull()
+    );
+    expect(
+      target.querySelector('.stub-screen')?.hasAttribute('data-open')
+    ).toBe(false);
   });
 
   it('pressed before it is in: its frame waits, then it opens there, with the press', async () => {

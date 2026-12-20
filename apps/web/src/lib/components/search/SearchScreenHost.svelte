@@ -11,8 +11,10 @@
   - at once when a Search button is pointed at, focused or pressed, or a key
     that opens it is typed,
 
-  so it is nearly always in before it is asked for, and drawn shut, as the
-  frame drew it before. Asked for first, it waits as the shared wait does
+  so it is nearly always in before it is asked for. It is drawn shut only
+  once a Search button is near (pointed at, focused or pressed down on), not
+  on every place: shut, it is 63 elements the page never shows, and each
+  style pass walked them (step 9). Asked for first, it waits as the shared wait does
   (`Awaits`): its frame (`SearchScreenSkeleton`) comes in once the wait
   outlasts its threshold, and becomes the screen. The press it was opened by
   is handed on (`early`), so it starts where that button says ("Search
@@ -49,7 +51,9 @@
   let { open = $bindable(false), org, onleave }: Props = $props();
 
   let have = $state.raw(screen);
-  /** The press made before the screen was in: it never saw it. */
+  /** A Search button has been near: from then on the screen is drawn, shut or open. */
+  let near = $state(false);
+  /** The press made before the screen was drawn: it never saw it. */
   let early = $state.raw<EarlyPress | null>(null);
   const wide = new MediaQuery('(min-width: 64rem)');
 
@@ -78,21 +82,24 @@
     return inBackground(warm);
   });
 
-  // Until it is in: a Search button pointed at, focused or pressed down on
-  // reads it, the press that opens it (its click, which the button's own
-  // handler follows) is kept for it, and a key that opens it opens it here,
-  // and Esc closes it (once it is in, it does both).
+  // Until it is drawn: a Search button pointed at, focused or pressed down
+  // on reads it and draws it, the press that opens it (its click, which the
+  // button's own handler follows) is kept for it, and a key that opens it
+  // opens it here, and Esc closes it (once it is drawn, it does both).
   $effect(() => {
-    if (have) return;
+    if (have && near) return;
     const button = (event: Event) =>
       event.target instanceof Element ? event.target.closest(SEARCH_BUTTONS) : null;
-    const near = (event: Event) => {
-      if (button(event)) warm();
+    const nearButton = (event: Event) => {
+      if (!button(event)) return;
+      near = true;
+      warm();
     };
     const press = (event: Event) => {
       const el = button(event);
       if (!el) return;
       early = { el, at: performance.now() };
+      near = true;
       warm();
     };
     const key = (event: KeyboardEvent) => {
@@ -105,26 +112,27 @@
       if (open || !opensSearch(event) || event.repeat) return;
       event.preventDefault();
       early = { el: shownSearchButton(wide.current), at: performance.now() };
+      near = true;
       warm();
       open = true;
     };
     const capture = { capture: true, passive: true } as const;
-    window.addEventListener('pointerover', near, capture);
-    window.addEventListener('focusin', near, capture);
-    window.addEventListener('pointerdown', near, capture);
+    window.addEventListener('pointerover', nearButton, capture);
+    window.addEventListener('focusin', nearButton, capture);
+    window.addEventListener('pointerdown', nearButton, capture);
     window.addEventListener('click', press, capture);
     window.addEventListener('keydown', key);
     return () => {
-      window.removeEventListener('pointerover', near, capture);
-      window.removeEventListener('focusin', near, capture);
-      window.removeEventListener('pointerdown', near, capture);
+      window.removeEventListener('pointerover', nearButton, capture);
+      window.removeEventListener('focusin', nearButton, capture);
+      window.removeEventListener('pointerdown', nearButton, capture);
       window.removeEventListener('click', press, capture);
       window.removeEventListener('keydown', key);
     };
   });
 </script>
 
-{#if have || open}
+{#if (have && near) || open}
   <Awaits value={have ?? want()}>
     {#snippet waiting()}<SearchScreenSkeleton />{/snippet}
     {#snippet children(Screen)}
