@@ -166,7 +166,7 @@ export function rulesStyling(
   // a selector starts at its first non-space character: an at-rule's own `{` is not one's
   for (const m of code.matchAll(/(?:^|[{};])\s*([^{};@\s][^{};]*)\{/g)) {
     for (const selector of selectorsOf(m[1] ?? '')) {
-      const named = lastCompound(selector).match(/\.[\w-]+/g) ?? [];
+      const named: string[] = lastCompound(selector).match(/\.[\w-]+/g) ?? [];
       if (named.some((c) => classes.has(c.slice(1)))) found.push(selector);
     }
   }

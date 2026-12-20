@@ -114,17 +114,17 @@ describe('HeldPage holdOf', () => {
     const { wantOn } = await import('./HeldPage.svelte');
     const picture = document.createElement('div');
     picture.setAttribute('inert', '');
-    picture.append(linkTo('piece'));
-    document.body.append(picture);
+    picture.appendChild(linkTo('piece'));
+    document.body.appendChild(picture);
     wantOn(document, 'a', () => ({ here: HERE, wide: true }));
     // drawn later: a part streamed in, and a held page over it
     const part = document.createElement('section');
-    part.append(linkTo('inside'));
-    document.body.append(part);
+    part.appendChild(linkTo('inside'));
+    document.body.appendChild(part);
     const held = document.createElement('div');
     held.setAttribute('inert', '');
-    held.append(linkTo('piece'));
-    document.body.append(held);
+    held.appendChild(linkTo('piece'));
+    document.body.appendChild(held);
     await vi.waitFor(() => expect(seen.reads).toContain('inside'));
     expect(seen.reads).not.toContain('piece');
     picture.remove();
