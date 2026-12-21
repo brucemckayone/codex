@@ -263,6 +263,7 @@ The static-analysis job runs these too. The CI-GATES rule keeps this list and th
 | LOADER-RULE | A server load under the org sends its frame first, and names no more worker reads than its cap | `pnpm --filter web run check:loader-rule:test`<br>`pnpm --filter web run check:loader-rule` |
 | SKELETON-RULE | An org page draws a part it has not read yet with Awaits, and no other way | `pnpm --filter web run check:skeleton-rule:test`<br>`pnpm --filter web run check:skeleton-rule` |
 | HAS-RULE | No rule puts :has() before a subject the browser can't narrow, so a node put into the page restyles only what it can change | `pnpm --filter web run check:has-rule:test`<br>`pnpm --filter web run check:has-rule` |
+| SIDE-PANEL | A page with a panel down its right-hand side draws it with SidePanelPage, so the panel sits flush right and the action bar knows it is there | `pnpm --filter web run check:side-panel:test`<br>`pnpm --filter web run check:side-panel` |
 | SHADER | Every GLSL source compiles, and each compositor layer draws its input at amount 0 | `pnpm --filter web run shaders:check:test`<br>`pnpm --filter web run shaders:check` |
 | FILM-PASS | The Showreel's film passes, as text: no stray uniform, no shared pass id, no real clock in a flash | `pnpm --filter web run shaders:gate:test`<br>`pnpm --filter web run shaders:gate` |
 | E2E-PORTS | No hardcoded app or worker port under e2e/ | `pnpm --filter web run check:e2e-ports:test`<br>`pnpm --filter web run check:e2e-ports` |

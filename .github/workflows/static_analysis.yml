@@ -221,6 +221,23 @@ jobs:
       - name: "The :has() rule (no :has() before a subject that can't be narrowed)"
         run: pnpm --filter web run check:has-rule
 
+      # Codex-4mxee.10.18: the side-panel rule. The owner, 2026-12-21: "the
+      # library side bar is not on the far right". The kind views and the
+      # library each hand-built a column and a full-height panel, and the
+      # library's kept the page's cap, so from 1440 its panel stopped short
+      # of the window's edge while the action bar placed itself as if it
+      # were flush right. SidePanelPage now draws the column and the panel
+      # and tells the bar. Under routes/_org/ and lib/components/ (less the
+      # studio and the page builder), this fails a var(--container-drawer)
+      # grid column, a sticky 100dvh panel, or a claimSidePanel call outside
+      # the layout. Svelte's own CSS parser, no build. See
+      # apps/web/scripts/check-side-panel.mjs. Self-test first.
+      - name: 'The side-panel rule self-test'
+        run: pnpm --filter web run check:side-panel:test
+
+      - name: 'The side-panel rule (a side panel is drawn by SidePanelPage)'
+        run: pnpm --filter web run check:side-panel
+
       # Codex-1yd58 WP-8: the shader gate. A GLSL error is invisible to tsc,
       # biome and the unit tests (a shader is a string until a browser
       # compiles it, and fails as a black canvas), so every ShaderHero preset

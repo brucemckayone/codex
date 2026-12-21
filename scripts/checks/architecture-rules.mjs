@@ -247,6 +247,13 @@ export const GATES = [
     run: 'pnpm --filter web run check:has-rule',
   },
   {
+    id: 'SIDE-PANEL',
+    title:
+      'A page with a panel down its right-hand side draws it with SidePanelPage, so the panel sits flush right and the action bar knows it is there',
+    selfTest: 'pnpm --filter web run check:side-panel:test',
+    run: 'pnpm --filter web run check:side-panel',
+  },
+  {
     id: 'SHADER',
     title:
       'Every GLSL source compiles, and each compositor layer draws its input at amount 0',

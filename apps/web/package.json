@@ -36,6 +36,8 @@
     "check:skeleton-rule:test": "node --test scripts/check-skeleton-rule.test.mjs",
     "check:has-rule": "node scripts/check-has-rule.mjs",
     "check:has-rule:test": "node --test scripts/check-has-rule.test.mjs",
+    "check:side-panel": "node scripts/check-side-panel.mjs",
+    "check:side-panel:test": "node --test scripts/check-side-panel.test.mjs",
     "check:e2e-ports": "node scripts/check-e2e-ports.mjs",
     "check:e2e-ports:test": "node --test scripts/check-e2e-ports.test.mjs",
     "check:weight": "node scripts/check-weight.mjs",
