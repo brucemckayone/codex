@@ -36,6 +36,7 @@ import {
   namesUnservableAction,
 } from '$lib/server/form-action';
 import { frontCopyHook } from '$lib/server/front-copy';
+import { headPreloadsHook } from '$lib/server/head-preloads';
 import { validationErrorFor } from '$lib/server/validation-error';
 import { getSubdomainContext } from '$lib/utils/subdomain';
 
@@ -330,11 +331,18 @@ const cdnRewriteHook: Handle = async ({ event, resolve }) => {
 /**
  * Combine hooks in sequence
  *
- * junkHostHook MUST stay first: it is the cheap terminator for reserved-junk
- * hosts, and it defers (returns resolve(...)) for exactly the hosts the hooks
- * behind it serve — cdnAssetHook's public CDN hosts above all.
+ * headPreloadsHook MUST be first ($lib/server/head-preloads, Codex-4mxee.10.19):
+ * sequence() lets the OUTERMOST `preload` win and never calls an inner one,
+ * so any hook ahead of it that passed `preload` would put the page's whole
+ * script list back in the Link header. It does nothing before `resolve`.
+ *
+ * junkHostHook MUST stay the first hook that does any work: it is the cheap
+ * terminator for reserved-junk hosts, and it defers (returns resolve(...))
+ * for exactly the hosts the hooks behind it serve — cdnAssetHook's public CDN
+ * hosts above all.
  */
 export const handle = sequence(
+  headPreloadsHook,
   junkHostHook,
   cdnAssetHook,
   unservableActionHook,
