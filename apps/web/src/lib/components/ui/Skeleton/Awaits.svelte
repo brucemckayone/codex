@@ -136,7 +136,7 @@
   });
 </script>
 
-<svelte:element this={as} bind:this={root} class="awaits" aria-busy={shown.at === 'waiting'}>
+{#snippet body()}
   {#if shown.at === 'in'}
     {@render children(shown.value)}
   {:else if shown.at === 'failed'}
@@ -144,7 +144,22 @@
   {:else}
     {@render waiting?.()}
   {/if}
-</svelte:element>
+{/snippet}
+
+<!--
+  A plain span or div, never <svelte:element>. Svelte (5.55, `element()`)
+  re-inserts a hydrated svelte:element where it already stands
+  (`anchor.before(element)`), and Chromium, rebuilding the moved
+  `display: contents` box, judges a part's leading space to be the start of
+  a block and draws it no box: the library's "Your portals 1" drew as
+  "Your portals1" whenever its count was in at SSR (e2e/org/awaits-space.spec.ts).
+  These hydrate in place.
+-->
+{#if as === 'span'}
+  <span bind:this={root} class="awaits" aria-busy={shown.at === 'waiting'}>{@render body()}</span>
+{:else}
+  <div bind:this={root} class="awaits" aria-busy={shown.at === 'waiting'}>{@render body()}</div>
+{/if}
 
 <style>
   .awaits {
