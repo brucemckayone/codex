@@ -833,6 +833,11 @@
     .lb[data-tools] {
       grid-template-columns: minmax(0, 1fr) var(--container-drawer);
       column-gap: var(--space-8);
+      /* Against the WINDOW's right edge, not the column's: past
+         --container-max the capped column left a gap after the panel, and
+         the action bar (ActionBar `[data-pane]`) places itself as if the
+         panel were flush right. As KindView. */
+      max-inline-size: none;
       padding-inline-end: 0;
     }
 
