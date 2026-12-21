@@ -85,11 +85,16 @@ function makeKv() {
   const store = new Map<string, string>();
   const puts: string[] = [];
   let failReads = false;
+  let putMs = 5;
   return {
     store,
     puts,
     failReadsOnce: () => {
       failReads = true;
+    },
+    /** How long a write takes to land, ms. */
+    slowWrites: (ms: number) => {
+      putMs = ms;
     },
     get: vi.fn(async (key: string, type?: string) => {
       if (failReads && key.startsWith('cache:')) {
@@ -103,7 +108,7 @@ function makeKv() {
     // A write takes a moment, as KV's does: a bump the route does not wait
     // for has not landed when the route answers.
     put: vi.fn(async (key: string, value: string) => {
-      await new Promise((resolve) => setTimeout(resolve, 5));
+      await new Promise((resolve) => setTimeout(resolve, putMs));
       puts.push(key);
       store.set(key, value);
     }),
@@ -156,12 +161,14 @@ function buildApp() {
   return app;
 }
 
-/** One request; `beforeDrain` sees the KV as it stood when it answered. */
-async function send(
+/**
+ * One request, answered but NOT drained: its `waitUntil` work (a bump it did
+ * not wait for) may still be in flight until `drain()`.
+ */
+async function sendHeld(
   path: string,
-  init: RequestInit & { method?: string; as?: string } = {},
-  beforeDrain?: () => void
-): Promise<Response> {
+  init: RequestInit & { method?: string; as?: string } = {}
+): Promise<{ res: Response; drain: () => Promise<void> }> {
   const ec = createExecutionContext();
   const { as = PRIYA, ...rest } = init;
   const headers = new Headers(rest.headers);
@@ -171,8 +178,18 @@ async function send(
     testEnv,
     ec
   );
+  return { res, drain: () => waitOnExecutionContext(ec) };
+}
+
+/** One request; `beforeDrain` sees the KV as it stood when it answered. */
+async function send(
+  path: string,
+  init: RequestInit & { method?: string; as?: string } = {},
+  beforeDrain?: () => void
+): Promise<Response> {
+  const { res, drain } = await sendHeld(path, init);
   beforeDrain?.();
-  await waitOnExecutionContext(ec);
+  await drain();
   return res;
 }
 
@@ -485,5 +502,77 @@ describe('the access check reads its own membership, never the cached row', () =
     });
     expect(res.status).toBe(403);
     expect(orgSpies.removeMember).not.toHaveBeenCalled();
+  });
+});
+
+// ─── fresh=true only makes a read fresher ────────────────────────────────────
+
+describe('fresh=true can only make a read fresher', () => {
+  it('reads the caller’s own row, never another person’s cached one', async () => {
+    roles.set(`${ORG}:${PRIYA}`, 'admin');
+    await membership(ORG, PRIYA);
+    const james = await dataOf<{ role: null }>(
+      await membership(ORG, JAMES, true)
+    );
+    expect(james.role).toBeNull();
+    expect(orgSpies.findActiveMembership).toHaveBeenLastCalledWith(ORG, JAMES);
+  });
+
+  it('writes no slot, so it cannot put a value into anyone’s cache', async () => {
+    roles.set(`${ORG}:${PRIYA}`, 'admin');
+    const before = kv.puts.length;
+    await membership(ORG, PRIYA, true);
+    await membership(ORG, JAMES, true);
+    expect(kv.puts.length).toBe(before);
+    // So the next cached read is still a miss, read from the database.
+    await membership(ORG, JAMES);
+    expect(orgSpies.findActiveMembership).toHaveBeenCalledTimes(3);
+  });
+
+  it('is the database’s answer when the cache is behind it, and leaves the cache as it was', async () => {
+    roles.set(`${ORG}:${PRIYA}`, 'member');
+    await membership(ORG);
+    // The row changes with no bump (a lost one): the cache is behind.
+    roles.set(`${ORG}:${PRIYA}`, 'admin');
+    const fresh = await dataOf<{ role: string }>(
+      await membership(ORG, PRIYA, true)
+    );
+    const cached = await dataOf<{ role: string }>(await membership(ORG));
+    expect(fresh.role).toBe('admin');
+    expect(cached.role).toBe('member');
+  });
+});
+
+// ─── A removed member's next full load ───────────────────────────────────────
+
+describe('a member removed by an admin', () => {
+  it('the studio’s fresh read refuses them at once; the cached read drops them once the bump lands', async () => {
+    roles.set(`${ORG}:${PRIYA}`, 'admin');
+    expect((await dataOf<{ role: string }>(await membership(ORG))).role).toBe(
+      'admin'
+    );
+
+    // A write that takes longer than the route's own work, so the removal
+    // answers before its bump has landed, as it can in production.
+    kv.slowWrites(200);
+    const removal = await sendHeld(
+      `/api/organizations/${ORG}/members/${PRIYA}`,
+      { method: 'DELETE', as: ADMIN }
+    );
+    expect(removal.res.status).toBe(204);
+    // The removal has answered; the bump of Priya's version is still in
+    // flight (fire-and-forget). The studio guard's read does not wait for it.
+    expect(kv.store.has(versionKey(PRIYA))).toBe(false);
+    const studio = await dataOf<{ role: null }>(
+      await membership(ORG, PRIYA, true)
+    );
+    expect(studio.role).toBeNull();
+
+    // Once it has landed, the cached read (the For you gate's) has dropped
+    // them too.
+    await removal.drain();
+    expect(kv.store.has(versionKey(PRIYA))).toBe(true);
+    const gate = await dataOf<{ role: null }>(await membership(ORG));
+    expect(gate.role).toBeNull();
   });
 });
