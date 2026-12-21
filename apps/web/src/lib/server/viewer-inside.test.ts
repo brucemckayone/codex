@@ -284,3 +284,101 @@ describe('readViewerInside', () => {
     expect(await readViewerInside(asApi(api), ORG, signedIn)).toBe(true);
   });
 });
+
+/**
+ * The first answer that settles it (Codex-4mxee.10.18 step 12). following
+ * and member are cached per person in organization-api; the purchase reads
+ * are not. A follower's first byte waited for them all the same, as the gate
+ * waited for all four. Now one signal that is not a no settles it, and only
+ * four noes make a visitor.
+ */
+describe('readViewerInside answers as soon as it is known', () => {
+  type PurchasePage = ReturnType<typeof page<Purchase>>;
+  type PlanPage = ReturnType<typeof page<{ organizationId: string }>>;
+  /** A read that has not answered yet, answered by hand. */
+  function held<T>() {
+    let answer: (value: T) => void = () => {};
+    const promise = new Promise<T>((resolve) => {
+      answer = resolve;
+    });
+    return { promise, answer };
+  }
+  const settledWithin = async (promise: Promise<boolean>) => {
+    let value: boolean | 'pending' = 'pending';
+    void promise.then((v) => {
+      value = v;
+    });
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    return value;
+  };
+
+  it('a follower is inside while the purchase reads have not answered', async () => {
+    const api = fakeApi({ following: true });
+    const bought = held<PurchasePage>();
+    const plan = held<PlanPage>();
+    api.account.getPurchaseHistory.mockReturnValue(bought.promise);
+    api.subscription.listMyCourseSubscriptions.mockReturnValue(plan.promise);
+    expect(
+      await settledWithin(readViewerInside(asApi(api), ORG, signedIn))
+    ).toBe(true);
+  });
+
+  it('a member is inside while the purchase reads have not answered', async () => {
+    const api = fakeApi({ role: 'admin' });
+    const bought = held<PurchasePage>();
+    api.account.getPurchaseHistory.mockReturnValue(bought.promise);
+    expect(
+      await settledWithin(readViewerInside(asApi(api), ORG, signedIn))
+    ).toBe(true);
+  });
+
+  it('a visitor is not answered until the last no', async () => {
+    const api = fakeApi();
+    const plan = held<PlanPage>();
+    api.subscription.listMyCourseSubscriptions.mockReturnValue(plan.promise);
+    const answer = readViewerInside(asApi(api), ORG, signedIn);
+    expect(await settledWithin(answer)).toBe('pending');
+    plan.answer(page([]));
+    expect(await answer).toBe(false);
+  });
+
+  it('a buyer whose follow and membership are noes waits for the purchase', async () => {
+    const api = fakeApi();
+    const bought = held<PurchasePage>();
+    api.account.getPurchaseHistory.mockReturnValue(bought.promise);
+    const answer = readViewerInside(asApi(api), ORG, signedIn);
+    expect(await settledWithin(answer)).toBe('pending');
+    bought.answer(page([{ organizationId: ORG, status: 'completed' }]));
+    expect(await answer).toBe(true);
+  });
+
+  it('is isInside of all four, for every way each can answer', async () => {
+    const ways = [true, false, null] as const;
+    let cases = 0;
+    for (const following of ways)
+      for (const member of ways)
+        for (const bought of ways)
+          for (const plan of ways) {
+            const fail = Object.entries({ following, member, bought, plan })
+              .filter(([, v]) => v === null)
+              .map(([k]) => k);
+            const api = fakeApi({
+              following: following === true,
+              role: member === true ? 'member' : null,
+              purchases:
+                bought === true
+                  ? [{ organizationId: ORG, status: 'completed' }]
+                  : [],
+              plans: plan === true ? [{ organizationId: ORG }] : [],
+              fail,
+            });
+            const expected = isInside({ following, member, bought, plan });
+            expect(
+              await readViewerInside(asApi(api), ORG, signedIn),
+              JSON.stringify({ following, member, bought, plan })
+            ).toBe(expected);
+            cases++;
+          }
+    expect(cases).toBe(81);
+  });
+});

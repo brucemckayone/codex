@@ -75,11 +75,11 @@ function failed(signal: keyof InsideSignals, orgId: string) {
   };
 }
 
-/** The four signals, read in parallel. */
-export async function readInsideSignals(
+/** Each signal's read, started at once; none rejects (a failure is `null`). */
+function startInsideSignals(
   api: Pick<Api, 'org' | 'account' | 'subscription'>,
   orgId: string
-): Promise<InsideSignals> {
+): { [K in keyof InsideSignals]: Promise<boolean | null> } {
   // One row is the answer: is there any? Both lists are the person's own.
   const purchases = new URLSearchParams({
     organizationId: orgId,
@@ -93,26 +93,33 @@ export async function readInsideSignals(
   // Each read starts inside a promise, so even a throw before it is sent
   // reads as that signal's failure, never the whole load's.
   const read = <T>(send: () => Promise<T>) => Promise.resolve().then(send);
-  const [following, member, bought, plan] = await Promise.all<
-    [
-      Promise<boolean | null>,
-      Promise<boolean | null>,
-      Promise<boolean | null>,
-      Promise<boolean | null>,
-    ]
-  >([
-    read(() => api.org.isFollowing(orgId))
+  return {
+    following: read(() => api.org.isFollowing(orgId))
       .then((r) => r?.following === true)
       .catch(failed('following', orgId)),
-    read(() => api.org.getMyMembership(orgId))
+    member: read(() => api.org.getMyMembership(orgId))
       .then((r) => !!r?.role && r.status === 'active')
       .catch(failed('member', orgId)),
-    read(() => api.account.getPurchaseHistory(purchases))
+    bought: read(() => api.account.getPurchaseHistory(purchases))
       .then(any)
       .catch(failed('bought', orgId)),
-    read(() => api.subscription.listMyCourseSubscriptions(plans))
+    plan: read(() => api.subscription.listMyCourseSubscriptions(plans))
       .then(any)
       .catch(failed('plan', orgId)),
+  };
+}
+
+/** The four signals, read in parallel. */
+export async function readInsideSignals(
+  api: Pick<Api, 'org' | 'account' | 'subscription'>,
+  orgId: string
+): Promise<InsideSignals> {
+  const reads = startInsideSignals(api, orgId);
+  const [following, member, bought, plan] = await Promise.all([
+    reads.following,
+    reads.member,
+    reads.bought,
+    reads.plan,
   ]);
   return { following, member, bought, plan };
 }
@@ -121,6 +128,15 @@ export async function readInsideSignals(
  * The org layout's call, and each place's (`$lib/server/org-place`, through
  * the same request's memoised reads): false for anyone signed out (no read at
  * all), else whether any signal holds or is unknown.
+ *
+ * THE FIRST ANSWER THAT SETTLES IT (Codex-4mxee.10.18 step 12). The four are
+ * read in parallel, as always, but the answer is given once it is known: one
+ * signal that is not a no makes someone inside, so the gate stops waiting
+ * there; only four noes make a visitor, so a visitor still waits for all four.
+ * The same answer as `isInside` of all four, never later. It matters because
+ * following and member are cached per person (organization-api) and the
+ * purchase reads are not: before, a follower's first byte waited for them.
+ * The reads still running finish on their own, each caught as above.
  */
 export async function readViewerInside(
   api: Pick<Api, 'org' | 'account' | 'subscription'>,
@@ -128,5 +144,21 @@ export async function readViewerInside(
   user: { id: string } | null | undefined
 ): Promise<boolean> {
   if (!user) return false;
-  return isInside(await readInsideSignals(api, orgId));
+  const reads = startInsideSignals(api, orgId);
+  const names = Object.keys(reads) as (keyof InsideSignals)[];
+  const known: Partial<InsideSignals> = {};
+  return new Promise<boolean>((resolve) => {
+    for (const name of names) {
+      void reads[name]
+        // Unreachable (each read is caught), but a failure is unknown.
+        .catch(() => null)
+        .then((value) => {
+          known[name] = value;
+          if (value !== false) resolve(true);
+          else if (names.every((n) => n in known)) {
+            resolve(isInside(known as InsideSignals));
+          }
+        });
+    }
+  });
 }
