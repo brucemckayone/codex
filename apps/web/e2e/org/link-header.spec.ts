@@ -13,7 +13,8 @@
  * - the response header, as the browser received it, is at most HEADER_CAP;
  * - no `Link` entry is a modulepreload;
  * - the page's head has its scripts (`<link rel="modulepreload">`), before
- *   its first script.
+ *   its first script;
+ * - every font preload in the head carries `crossorigin`.
  * The page is loaded by the browser: Node's HTTP client refuses a header
  * over 16 kB outright, which would fail this for the wrong reason.
  *
@@ -53,6 +54,11 @@ async function readPlace(page: Page, path: string) {
       .filter((e) => /rel="?modulepreload/.test(e)).length,
     headPreloads: preloads.length,
     beforeFirstScript: preloads.every((at) => at < head.indexOf('<script')),
+    // A font is fetched in CORS mode: a preload without `crossorigin` is not
+    // the request the stylesheet makes, so the font is fetched twice.
+    fontsWithoutCors: [...head.matchAll(/<link [^>]*as="font"[^>]*>/g)].filter(
+      (m) => !/\scrossorigin\b/.test(m[0])
+    ).length,
   };
 }
 
@@ -71,6 +77,9 @@ function expectSmall(path: string, r: Awaited<ReturnType<typeof readPlace>>) {
     r.beforeFirstScript,
     `${path}: the head's preloads come before its first script`
   ).toBe(true);
+  expect(r.fontsWithoutCors, `${path}: font preloads without crossorigin`).toBe(
+    0
+  );
 }
 
 test.describe("A page's response header", () => {
