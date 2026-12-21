@@ -107,6 +107,15 @@ export {
   createStandardMiddlewareChain,
   type MiddlewareChainOptions,
 } from './middleware-chain';
+// A person's own standing at one org, cached (Codex-4mxee.10.18 step 12).
+export {
+  bumpPersonStanding,
+  PERSON_STANDING_TTL_S,
+  type PersonStandingContext,
+  readActiveMembership,
+  readFollowing,
+  writeCreatorMembership,
+} from './person-standing';
 // Procedure pattern (tRPC-style)
 export {
   type AuthLevel,

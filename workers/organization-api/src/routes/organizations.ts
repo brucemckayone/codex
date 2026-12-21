@@ -28,7 +28,7 @@ import {
   VersionedCache,
 } from '@codex/cache';
 import { BRAND_COLORS, CACHE_TTL } from '@codex/constants';
-import { createDbClient } from '@codex/database';
+import { createDbClient, toIso } from '@codex/database';
 import type { ObservabilityClient } from '@codex/observability';
 import type {
   CreateOrganizationResponse,
@@ -63,6 +63,7 @@ import {
   PaginatedResult,
   procedure,
   purgeOrgFront,
+  writeCreatorMembership,
 } from '@codex/worker-utils';
 import { Hono } from 'hono';
 import { z } from 'zod';
@@ -89,6 +90,16 @@ app.post(
         ctx.input.body,
         ctx.user.id
       );
+
+      // The owner's cached membership row, written before this answers: the
+      // creator's first read of the new org must find them its owner, never
+      // the database's first moments, which have missed the row
+      // (Codex-jko8i). Their row began with the org (`create`).
+      // (worker-utils person-standing.ts, Codex-4mxee.10.18 step 12.)
+      await writeCreatorMembership(ctx, org.id, {
+        role: 'owner',
+        joinedAt: toIso(org.createdAt),
+      });
 
       // Dev-only: provision a Cloudflare Custom Domain so the new org's
       // `{slug}.dev.revelations.studio` hostname gets a per-hostname TLS

@@ -2650,6 +2650,10 @@ export function createServerApi(
        * Used for access control and role-based UI rendering.
        *
        * @param id - Organization UUID
+       * @param options.fresh - Read the membership from the database, never
+       *   organization-api's cached copy (Codex-4mxee.10.18 step 12): for a
+       *   read that must see a write a moment old (the studio guard's retry,
+       *   membership-retry.ts)
        * @returns Membership data with role, status, joinedAt, and the caller's
        *   open ownership offer for this org (`pendingOwnershipOffer`, null when
        *   none — Codex-2hxff.2)
@@ -2662,10 +2666,10 @@ export function createServerApi(
        * }
        * ```
        */
-      getMyMembership: (id: string) =>
+      getMyMembership: (id: string, options?: { fresh?: boolean }) =>
         request<MyMembershipWithOwnership>(
           'org',
-          `/api/organizations/${id}/members/my-membership`
+          `/api/organizations/${id}/members/my-membership${options?.fresh ? '?fresh=true' : ''}`
         ),
 
       /**

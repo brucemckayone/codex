@@ -23,6 +23,7 @@ import {
   type InviteMemberInput,
   inviteMemberSchema,
   listMembersQuerySchema,
+  queryFlagSchema,
   updateMemberRoleSchema,
   userIdSchema,
   uuidSchema,
@@ -33,6 +34,7 @@ import {
   PaginatedResult,
   procedure,
   purgeOrgFront,
+  readActiveMembership,
   sendEmailToWorker,
 } from '@codex/worker-utils';
 import { Hono } from 'hono';
@@ -341,12 +343,24 @@ app.get(
     policy: { auth: 'required' }, // Note: NO requireOrgMembership - allows non-members to check
     input: {
       params: z.object({ id: uuidSchema }),
+      // `fresh=true` reads the row from the database, never the cache: the
+      // studio's guard re-reads it just after an org is created
+      // (web membership-retry.ts), and a cached answer would repeat itself.
+      query: z.object({ fresh: queryFlagSchema.optional() }),
     },
     handler: async (ctx) => {
-      return await ctx.services.organization.getMyMembership(
-        ctx.input.params.id,
-        ctx.user.id
-      );
+      // The row is cached per person and org, bumped by every write to it
+      // (worker-utils person-standing.ts, Codex-4mxee.10.18 step 12). The
+      // ownership offer beside it is read live.
+      const orgId = ctx.input.params.id;
+      const organization = ctx.services.organization;
+      const read = () => organization.findActiveMembership(orgId, ctx.user.id);
+      const membership = ctx.input.query.fresh
+        ? await read()
+        : await readActiveMembership(ctx, orgId, read);
+      return await organization.getMyMembership(orgId, ctx.user.id, {
+        membership,
+      });
     },
   })
 );

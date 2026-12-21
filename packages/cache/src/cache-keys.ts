@@ -126,6 +126,24 @@ export const CacheType = {
   COURSE_OFFER: 'course:offer',
 
   /**
+   * Whether a person follows one org (organization-api `GET /followers/me`,
+   * Codex-4mxee.10.18 step 12): a type, read under the person's own version
+   * `COLLECTION_USER_LIBRARY(userId)`. The user id is in the key's id and the
+   * org id in its type, so one person's answer, or one org's, is never
+   * another's. Every write to the follow and its bump: worker-utils
+   * `person-standing.ts`.
+   */
+  PERSON_FOLLOWING: (orgId: string): string => `person:following:${orgId}`,
+
+  /**
+   * A person's ACTIVE membership row at one org, its role and when it began
+   * (organization-api `GET /members/my-membership`, step 12), read like
+   * {@link PERSON_FOLLOWING}. Never the ownership offer beside it: that is
+   * read live, as it turns on the time and on the offerer's name.
+   */
+  PERSON_MEMBERSHIP: (orgId: string): string => `person:membership:${orgId}`,
+
+  /**
    * Stripe Connect account status (per-org).
    * Includes `requirements` payload for the studio monetisation page so the
    * UI can render `currently_due` + `current_deadline` + `errors` without

@@ -37,6 +37,16 @@ export interface OrganizationFilters {
 export type { Organization, NewOrganization };
 export type { PaginationParams, SortOrder };
 
+/**
+ * A person's ACTIVE membership row at one org (`findActiveMembership`): its
+ * role and when it began, ISO. Plain data, as organization-api caches it
+ * (Codex-4mxee.10.18 step 12).
+ */
+export interface ActiveMembership {
+  role: string;
+  joinedAt: string;
+}
+
 // ============================================================================
 // API Response Types
 // ============================================================================

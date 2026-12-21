@@ -202,3 +202,54 @@ describe('OrganizationService.getMyMembership', () => {
     expect(select).not.toHaveBeenCalled();
   });
 });
+
+/*
+ * The row handed in (Codex-4mxee.10.18 step 12): organization-api caches the
+ * membership row per person and org (`findActiveMembership`) and hands it to
+ * `getMyMembership`, which then reads only the offer. The answer is the one
+ * the method gives when it reads the row itself.
+ */
+describe('OrganizationService.getMyMembership with the row handed in', () => {
+  const row = { role: 'owner', joinedAt: JOINED_AT.toISOString() };
+
+  it('findActiveMembership is the row getMyMembership answers from', async () => {
+    const { service } = makeService();
+    expect(await service.findActiveMembership(ORG_ID, USER_ID)).toEqual(row);
+    const none = makeService({ noRow: true });
+    expect(await none.service.findActiveMembership(ORG_ID, USER_ID)).toBeNull();
+  });
+
+  it('answers as it does when it reads the row itself, and reads no row', async () => {
+    const read = makeService();
+    const handed = makeService();
+    const expected = await read.service.getMyMembership(ORG_ID, USER_ID);
+
+    const db = (
+      handed.service as unknown as {
+        db: { query: { organizationMemberships: { findFirst: unknown } } };
+      }
+    ).db;
+    const result = await handed.service.getMyMembership(ORG_ID, USER_ID, {
+      membership: row,
+    });
+
+    expect(result).toEqual(expected);
+    expect(db.query.organizationMemberships.findFirst).not.toHaveBeenCalled();
+    // The offer is still read, live.
+    expect(handed.select).toHaveBeenCalledTimes(1);
+  });
+
+  it('a handed-in "no member" reads neither the row nor the offer', async () => {
+    const { service, select } = makeService();
+    const result = await service.getMyMembership(ORG_ID, USER_ID, {
+      membership: null,
+    });
+    expect(result).toEqual({
+      role: null,
+      status: null,
+      joinedAt: null,
+      pendingOwnershipOffer: null,
+    });
+    expect(select).not.toHaveBeenCalled();
+  });
+});

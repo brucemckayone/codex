@@ -84,6 +84,7 @@ import {
   OwnershipTransferRequiredError,
 } from '../errors';
 import type {
+  ActiveMembership,
   Organization,
   OrganizationFilters,
   PaginationParams,
@@ -371,6 +372,10 @@ export class OrganizationService extends BaseService {
           userId,
           role: 'owner',
           status: 'active',
+          // The org's own instant (what `now()` gave both rows anyway), so
+          // organization-api can write the owner's cached row through from
+          // the org it holds (Codex-4mxee.10.18 step 12).
+          createdAt: newOrganization.createdAt,
         });
 
         // ...and their ownership period, in the same transaction: membership is
@@ -1034,13 +1039,19 @@ export class OrganizationService extends BaseService {
    * For you's team check, which read `status === 'active'`, counted no one as
    * a member: the org's own owner got the visitor's pages.
    *
+   * `known` hands in the membership row already read (organization-api's
+   * cached copy, Codex-4mxee.10.18 step 12), so only the offer is read here.
+   * Absent, the row is read too.
+   *
    * @param organizationId - Organization ID
    * @param userId - User ID to check membership for
+   * @param known - The caller's own read of {@link findActiveMembership}
    * @returns Membership lookup response with role, status and joinedAt (all null if not a member)
    */
   async getMyMembership(
     organizationId: string,
-    userId: string
+    userId: string,
+    known?: { membership: ActiveMembership | null }
   ): Promise<{
     role: string | null;
     /** `'active'` for a member (only active rows are read), else null. */
@@ -1054,22 +1065,14 @@ export class OrganizationService extends BaseService {
     } | null;
   }> {
     try {
-      const membership = await this.db.query.organizationMemberships.findFirst({
-        where: and(
-          eq(organizationMemberships.organizationId, organizationId),
-          eq(organizationMemberships.userId, userId),
-          eq(organizationMemberships.status, 'active')
-        ),
-        columns: {
-          role: true,
-          createdAt: true,
-        },
-      });
+      const membership = known
+        ? known.membership
+        : await this.findActiveMembership(organizationId, userId);
 
       return {
         role: membership?.role ?? null,
         status: membership ? 'active' : null,
-        joinedAt: toIso(membership?.createdAt),
+        joinedAt: membership?.joinedAt ?? null,
         pendingOwnershipOffer: membership
           ? await getPendingOwnershipOffer(
               this.db,
@@ -1092,6 +1095,36 @@ export class OrganizationService extends BaseService {
       };
     } catch (error) {
       this.handleError(error, 'getMyMembership');
+    }
+  }
+
+  /**
+   * The person's ACTIVE membership row at the org, its role and when it
+   * began, or null: what {@link getMyMembership} answers from, without the
+   * ownership offer. organization-api caches it per person and org
+   * (Codex-4mxee.10.18 step 12); a role, never an access decision.
+   */
+  async findActiveMembership(
+    organizationId: string,
+    userId: string
+  ): Promise<ActiveMembership | null> {
+    try {
+      const membership = await this.db.query.organizationMemberships.findFirst({
+        where: and(
+          eq(organizationMemberships.organizationId, organizationId),
+          eq(organizationMemberships.userId, userId),
+          eq(organizationMemberships.status, 'active')
+        ),
+        columns: {
+          role: true,
+          createdAt: true,
+        },
+      });
+      return membership
+        ? { role: membership.role, joinedAt: toIso(membership.createdAt) }
+        : null;
+    } catch (error) {
+      this.handleError(error, 'findActiveMembership');
     }
   }
 
