@@ -68,11 +68,6 @@ export interface BarTools {
    * `toolsHtml`, `sd-go`). A link, with a play mark.
    */
   go?: { label: string; href: string } | null;
-  /**
-   * The page has a side panel at the window's right edge from 1280: the bar
-   * centres on what is left of the page beside it.
-   */
-  pane?: boolean;
   /** Search's name here ("Search Ritual"); null keeps "Search everything". */
   searchLabel: string | null;
 }

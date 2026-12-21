@@ -27,6 +27,7 @@
   import { tick } from 'svelte';
   import { KIND_SEARCH } from '$lib/components/layout/ActionBar/action-bar';
   import { claimBarTools } from '$lib/components/layout/ActionBar/bar-tools.svelte';
+  import SidePanelPage from '$lib/components/layout/SidePanelPage/SidePanelPage.svelte';
   import { SlidersIcon } from '$lib/components/ui/Icon';
   import {
     FILTER_DEFAULTS,
@@ -151,7 +152,6 @@
     current: null,
     // Named for its place, as H's (kit/side.js `SCOPE`): "Search videos".
     searchLabel: KIND_SEARCH[data.type](),
-    pane: tools,
     actions: tools
       ? [
           ...(counts.length > 1
@@ -288,13 +288,65 @@
   </div>
 {/snippet}
 
-<div
-  class="kv"
+<!-- The side panel's content, from 1280 (SidePanelPage draws the panel). -->
+{#snippet kindPanel()}
+  {#if counts.length > 0}
+    <section class="kv-part" aria-labelledby="{panelId}-topics">
+      <header class="kv-part__head">
+        <h2 class="kv-part__h" id="{panelId}-topics">{m.kind_topics()}</h2>
+        <span class="kv-part__n">
+          {counts.length === 1 ? m.kind_topics_one() : m.kind_topics_other({ count: String(counts.length) })}
+        </span>
+      </header>
+      <ul class="kv-topics" data-cols={counts.length > LONG_TOPIC_LIST ? '2' : undefined}>
+        {#if pickedTopic && counts.length > 1}
+          <li class="kv-topics__wide">
+            <button type="button" class="kv-topic-item" onclick={() => pickTopic(null)}>
+              <span>{m.kind_all_topics()}</span><b class="kv-n">{refined.length}</b>
+            </button>
+          </li>
+        {/if}
+        {#each counts as count (count.topic.slug)}
+          {@const here = layout.mode === 'grid' ? pickedTopic === count.topic.slug : current === count.topic.slug}
+          <li>
+            <button
+              type="button"
+              class="kv-topic-item"
+              aria-current={here ? 'true' : undefined}
+              disabled={count.n === 0}
+              onclick={() =>
+                layout.mode === 'grid' ? pickTopic(count.topic.slug) : jumpTo(count.topic.slug)}
+            >
+              {@render dot(count.topic)}
+              <span class="kv-topic-item__name">{count.topic.name}</span>
+              <b class="kv-n">{count.n}</b>
+            </button>
+          </li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
+  <section class="kv-part" aria-labelledby="{panelId}-filters">
+    <header class="kv-part__head">
+      <h2 class="kv-part__h" id="{panelId}-filters">{m.kind_filters()}</h2>
+      {#if on}
+        <button type="button" class="kv-more" onclick={() => setFilters(NO_FILTERS)}>{m.kind_clear()}</button>
+      {/if}
+    </header>
+    <p class="kv-part__sum" aria-live="polite">{ofWord(refined.length, pieces.length)}</p>
+    <KindFilterGroups {pieces} {filters} {ctx} onchange={setFilters} id="{panelId}-f" />
+  </section>
+{/snippet}
+
+<SidePanelPage
   data-kind-view={data.kind}
   data-mode={layout.mode}
   data-tools={tools ? '' : undefined}
   data-ready={ready ? '' : undefined}
-  bind:this={top}
+  bind:element={top}
+  panel={tools ? kindPanel : null}
+  panelLabel={m.kind_panel_label()}
+  panelMarks={{ 'data-kind-panel': '' }}
 >
   <header class="kv-head">
     <h1 class="kv-title" tabindex="-1">{TITLE[data.type]()}</h1>
@@ -360,8 +412,7 @@
     </div>
   {/if}
 
-  <div class="kv-body">
-    <div class="kv-main">
+  <div class="kv-main">
       {#if !data.read.ok}
         <div class="kv-failed" role="status">
           <p>{m.kind_failed()}</p>
@@ -455,60 +506,8 @@
           />
         {/if}
       {/if}
-    </div>
-
-    {#if tools}
-      <aside class="kv-panel" data-kind-panel aria-label={m.kind_panel_label()}>
-        {#if counts.length > 0}
-          <section class="kv-part" aria-labelledby="{panelId}-topics">
-            <header class="kv-part__head">
-              <h2 class="kv-part__h" id="{panelId}-topics">{m.kind_topics()}</h2>
-              <span class="kv-part__n">
-                {counts.length === 1 ? m.kind_topics_one() : m.kind_topics_other({ count: String(counts.length) })}
-              </span>
-            </header>
-            <ul class="kv-topics" data-cols={counts.length > LONG_TOPIC_LIST ? '2' : undefined}>
-              {#if pickedTopic && counts.length > 1}
-                <li class="kv-topics__wide">
-                  <button type="button" class="kv-topic-item" onclick={() => pickTopic(null)}>
-                    <span>{m.kind_all_topics()}</span><b class="kv-n">{refined.length}</b>
-                  </button>
-                </li>
-              {/if}
-              {#each counts as count (count.topic.slug)}
-                {@const here = layout.mode === 'grid' ? pickedTopic === count.topic.slug : current === count.topic.slug}
-                <li>
-                  <button
-                    type="button"
-                    class="kv-topic-item"
-                    aria-current={here ? 'true' : undefined}
-                    disabled={count.n === 0}
-                    onclick={() =>
-                      layout.mode === 'grid' ? pickTopic(count.topic.slug) : jumpTo(count.topic.slug)}
-                  >
-                    {@render dot(count.topic)}
-                    <span class="kv-topic-item__name">{count.topic.name}</span>
-                    <b class="kv-n">{count.n}</b>
-                  </button>
-                </li>
-              {/each}
-            </ul>
-          </section>
-        {/if}
-        <section class="kv-part" aria-labelledby="{panelId}-filters">
-          <header class="kv-part__head">
-            <h2 class="kv-part__h" id="{panelId}-filters">{m.kind_filters()}</h2>
-            {#if on}
-              <button type="button" class="kv-more" onclick={() => setFilters(NO_FILTERS)}>{m.kind_clear()}</button>
-            {/if}
-          </header>
-          <p class="kv-part__sum" aria-live="polite">{ofWord(refined.length, pieces.length)}</p>
-          <KindFilterGroups {pieces} {filters} {ctx} onchange={setFilters} id="{panelId}-f" />
-        </section>
-      </aside>
-    {/if}
   </div>
-</div>
+</SidePanelPage>
 
 {#if tools}
   <KindTopicSheet
@@ -531,27 +530,7 @@
 {/if}
 
 <style>
-  /* The frame's page column, as For you and Explore draw it. */
-  .kv {
-    --_top: var(--space-8);
-    --_gutter: var(--space-8);
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-6);
-    inline-size: 100%;
-    max-inline-size: var(--container-max);
-    min-inline-size: 0;
-    margin-inline: auto;
-    padding: var(--_top) var(--_gutter) var(--space-16);
-  }
-
-  @media (--below-md) {
-    .kv {
-      --_top: var(--space-6);
-      --_gutter: var(--space-4);
-      padding-block-end: var(--space-12);
-    }
-  }
+  /* The page column and the side panel are SidePanelPage's. */
 
   /* The kind and how many, on one line (prototype H: "Watch 10 videos."). */
   .kv-head {
@@ -648,9 +627,9 @@
   @media (--below-lg) {
     .kv-row {
       inset-block-start: var(--frame-top-h, 0px);
-      margin-inline: calc(-1 * var(--_gutter));
-      margin-block-start: calc(-1 * var(--_top));
-      padding: var(--space-2) var(--_gutter);
+      margin-inline: calc(-1 * var(--side-page-gutter));
+      margin-block-start: calc(-1 * var(--side-page-top));
+      padding: var(--space-2) var(--side-page-gutter);
       border: 0;
       border-block-end: var(--border-width) var(--border-style) var(--color-border);
       border-radius: 0;
@@ -760,14 +739,7 @@
     object-fit: cover;
   }
 
-  /* ── The page and the side panel ─────────────────────────────────── */
-  .kv-body {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-8);
-    align-items: start;
-  }
-
+  /* ── The page (the side panel is SidePanelPage's) ────────────────── */
   /* One column that never grows past the page: a shelf's own min-content
      (its whole row of cards) would otherwise widen an auto track. */
   .kv-main {
@@ -777,57 +749,18 @@
     min-inline-size: 0;
   }
 
-  .kv-panel {
-    display: none;
-  }
-
   /* From 1024 the action bar holds Topic and Filters (to 1279), then the
-     side panel (prototype H, the owner's pick for 1024 to 1279). */
+     side panel (prototype H, the owner's pick for 1024 to 1279). The row is
+     drawn only with them. */
   @media (--breakpoint-lg) {
-    .kv[data-tools] .kv-row {
+    .kv-row {
       display: none;
     }
   }
 
-  /* THE SIDE PANEL, from 1280: a full-height column against the page's
-     right edge, behind a rule, on the page's surface (prototype H,
-     kit/app.css `.ap-pane`). It spans the view's rows and sticks at the
-     top, so it runs from the top of the window as you scroll. */
+  /* The panel's parts, from 1280 (the panel's only content). */
   @media (--breakpoint-xl) {
-    .kv[data-tools] {
-      grid-template-columns: minmax(0, 1fr) var(--container-drawer);
-      column-gap: var(--space-8);
-      max-inline-size: none;
-      padding-inline-end: 0;
-    }
-
-    .kv[data-tools] .kv-body {
-      display: contents;
-    }
-
-    .kv[data-tools] .kv-main {
-      grid-column: 1;
-    }
-
-    .kv-panel {
-      grid-column: 2;
-      grid-row: 1 / span 2;
-      align-self: start;
-      position: sticky;
-      inset-block-start: 0;
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-4);
-      block-size: 100dvh;
-      margin-block-start: calc(-1 * var(--_top));
-      overflow-y: auto;
-      overscroll-behavior: contain;
-      padding: var(--space-4) var(--space-3) var(--space-16);
-      border-inline-start: var(--border-width) var(--border-style) var(--color-border);
-      background: var(--color-surface);
-    }
-
-    .kv-panel .kv-part + .kv-part {
+    .kv-part + .kv-part {
       padding-block-start: var(--space-4);
       border-block-start: var(--border-width) var(--border-style) var(--color-border);
     }

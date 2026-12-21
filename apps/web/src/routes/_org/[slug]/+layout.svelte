@@ -35,7 +35,7 @@
   import { DockBannerHost } from '$lib/components/layout/DockBanner';
   import GlobalPlayer from '$lib/components/player/GlobalPlayer.svelte';
   import { player, setPlayerHost } from '$lib/components/player/global-player.svelte';
-  import { barTools } from '$lib/components/layout/ActionBar/bar-tools.svelte';
+  import { sidePanelShown } from '$lib/components/layout/SidePanelPage/side-panel.svelte';
   import { MobileBottomNav, MobileBottomSheet } from '$lib/components/layout/MobileNav';
   import { FrameTopBar } from '$lib/components/layout/FrameTopBar';
   import PieceHoldHost from '$lib/components/piece/PieceHoldHost.svelte';
@@ -223,7 +223,7 @@
   setPlayerHost(() => !isStudio);
   // Up next open beside the page (from 1280, UpNextPanel): a page with no side
   // panel of its own moves aside for it, as for that panel (prototype H).
-  const upNextBeside = $derived(inside && player.upNext && player.docked && !barTools()?.pane);
+  const upNextBeside = $derived(inside && player.upNext && player.docked && !sidePanelShown());
   // The sidebar's fold: what the server read from its cookie, until it is
   // changed here (then this page's choice, remembered for the next).
   let foldChosen = $state<SidebarFold | null>(null);

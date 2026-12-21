@@ -39,6 +39,7 @@
   import { getOrgInsideNav, isPlaceCurrent } from '$lib/config/navigation';
   import * as m from '$paraglide/messages';
   import { type BarJump, type BarTools, barTools, jumpTo } from './bar-tools.svelte';
+  import { sidePanelShown } from '../SidePanelPage/side-panel.svelte';
   import NowPlaying from '$lib/components/player/NowPlaying.svelte';
   import { player } from '$lib/components/player/global-player.svelte';
   import {
@@ -118,7 +119,7 @@
 <div
   class="action-bar"
   data-ready={ready ? '' : undefined}
-  data-pane={tools?.pane || (docked && player.upNext) ? '' : undefined}
+  data-pane={sidePanelShown() || (docked && player.upNext) ? '' : undefined}
 >
   {#if kinds || banner || held || docked}
     <div

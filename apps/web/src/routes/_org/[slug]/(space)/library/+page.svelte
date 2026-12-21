@@ -53,6 +53,7 @@
   import { libraryPageOf } from '$lib/org-copy/views/library';
   import { loadSavedFromServer, savedCollection } from '$lib/collections/saved';
   import { claimBarTools } from '$lib/components/layout/ActionBar/bar-tools.svelte';
+  import SidePanelPage from '$lib/components/layout/SidePanelPage/SidePanelPage.svelte';
   import LibraryFilterGroups from '$lib/components/library/LibraryFilterGroups.svelte';
   import LibraryFilterSheet from '$lib/components/library/LibraryFilterSheet.svelte';
   import LibraryRow from '$lib/components/library/LibraryRow.svelte';
@@ -307,7 +308,6 @@
         : [],
     current: part ?? 'everything',
     searchLabel: m.yl_search(),
-    pane: has,
     actions: has
       ? [
           {
@@ -404,12 +404,39 @@
   </div>
 {/snippet}
 
-<div
-  class="lb"
-  data-library
+<!-- The side panel's content, from 1280 (SidePanelPage draws the panel). -->
+{#snippet filtersPanel()}
+  <section class="lb-pane" aria-labelledby="{panelId}-filters">
+    <header class="lb-pane__head">
+      <h2 class="lb-pane__h" id="{panelId}-filters">{m.yl_filters()}</h2>
+      {#if on}
+        {@render clearButton(m.yl_clear())}
+      {/if}
+    </header>
+    <p class="lb-pane__sum" aria-live="polite">
+      {on && left !== scope.length
+        ? m.yl_of({ shown: String(left), things: thingsWord(scope.length) })
+        : thingsWord(scope.length)}
+    </p>
+    <LibraryFilterGroups
+      {groups}
+      {filters}
+      {part}
+      {topicName}
+      onchange={setFilters}
+      id="{panelId}-pf"
+    />
+  </section>
+{/snippet}
+
+<SidePanelPage
+  data-library=""
   data-part={part ?? undefined}
   data-tools={has ? '' : undefined}
   data-ready={ready ? '' : undefined}
+  panel={has ? filtersPanel : null}
+  panelLabel={m.yl_filters()}
+  panelMarks={{ 'data-library-panel': '' }}
 >
   <header class="lb-head">
     {#if part}
@@ -447,8 +474,7 @@
     </div>
   {/if}
 
-  <div class="lb-body">
-    <div class="lb-main">
+  <div class="lb-main">
       {#if failedLine}
         {@render failure(failedLine)}
       {/if}
@@ -558,35 +584,8 @@
           </p>
         {/if}
       {/if}
-    </div>
-
-    {#if has}
-      <aside class="lb-panel" data-library-panel aria-label={m.yl_filters()}>
-        <section class="lb-pane" aria-labelledby="{panelId}-filters">
-          <header class="lb-pane__head">
-            <h2 class="lb-pane__h" id="{panelId}-filters">{m.yl_filters()}</h2>
-            {#if on}
-              {@render clearButton(m.yl_clear())}
-            {/if}
-          </header>
-          <p class="lb-pane__sum" aria-live="polite">
-            {on && left !== scope.length
-              ? m.yl_of({ shown: String(left), things: thingsWord(scope.length) })
-              : thingsWord(scope.length)}
-          </p>
-          <LibraryFilterGroups
-            {groups}
-            {filters}
-            {part}
-            {topicName}
-            onchange={setFilters}
-            id="{panelId}-pf"
-          />
-        </section>
-      </aside>
-    {/if}
   </div>
-</div>
+</SidePanelPage>
 
 {#if has}
   <LibraryFilterSheet
@@ -602,27 +601,7 @@
 {/if}
 
 <style>
-  /* The frame's page column, as For you and the kind views draw it. */
-  .lb {
-    --_top: var(--space-8);
-    --_gutter: var(--space-8);
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-6);
-    inline-size: 100%;
-    max-inline-size: var(--container-max);
-    min-inline-size: 0;
-    margin-inline: auto;
-    padding: var(--_top) var(--_gutter) var(--space-16);
-  }
-
-  @media (--below-md) {
-    .lb {
-      --_top: var(--space-6);
-      --_gutter: var(--space-4);
-      padding-block-end: var(--space-12);
-    }
-  }
+  /* The page column and the side panel are SidePanelPage's. */
 
   .lb-head {
     display: grid;
@@ -707,9 +686,10 @@
   }
 
   /* Under 1280 wide, a part's page has the pinned bar's Everything (the
-     phone's row, or the action bar from 1024) for the way back, as H. */
+     phone's row, or the action bar from 1024) for the way back, as H. The
+     link is drawn only on a part's page. */
   @media (--below-xl) {
-    .lb[data-part] .lb-back {
+    .lb-back {
       display: none;
     }
   }
@@ -723,8 +703,8 @@
     align-items: center;
     gap: var(--space-2);
     min-inline-size: 0;
-    margin-inline: calc(-1 * var(--_gutter));
-    padding: var(--space-2) var(--_gutter);
+    margin-inline: calc(-1 * var(--side-page-gutter));
+    padding: var(--space-2) var(--side-page-gutter);
     border-block-end: var(--border-width) var(--border-style) var(--color-border);
     background: color-mix(in oklab, var(--color-background) 84%, transparent);
     -webkit-backdrop-filter: blur(var(--blur-xl)) saturate(1.8);
@@ -805,68 +785,13 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* ── The page and the side panel ─────────────────────────────────── */
-  .lb-body {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-8);
-    align-items: start;
-  }
-
+  /* ── The page (the side panel is SidePanelPage's) ────────────────── */
   .lb-main {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-6);
     min-inline-size: 0;
     align-content: start;
-  }
-
-  .lb-panel {
-    display: none;
-  }
-
-  /* THE SIDE PANEL, from 1280: a full-height column against the page's
-     right edge, behind a rule (the kind views' panel; prototype H,
-     kit/app.css `.ap-pane`). It spans the view's rows and sticks at the
-     top, so it runs from the top of the window as you scroll. */
-  @media (--breakpoint-xl) {
-    .lb[data-tools] {
-      grid-template-columns: minmax(0, 1fr) var(--container-drawer);
-      column-gap: var(--space-8);
-      /* Against the WINDOW's right edge, not the column's: past
-         --container-max the capped column left a gap after the panel, and
-         the action bar (ActionBar `[data-pane]`) places itself as if the
-         panel were flush right. As KindView. */
-      max-inline-size: none;
-      padding-inline-end: 0;
-    }
-
-    .lb[data-tools] .lb-body {
-      display: contents;
-    }
-
-    .lb[data-tools] .lb-head,
-    .lb[data-tools] .lb-main {
-      grid-column: 1;
-    }
-
-    .lb-panel {
-      grid-column: 2;
-      grid-row: 1 / span 3;
-      align-self: start;
-      position: sticky;
-      inset-block-start: 0;
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-4);
-      block-size: 100dvh;
-      margin-block-start: calc(-1 * var(--_top));
-      overflow-y: auto;
-      overscroll-behavior: contain;
-      padding: var(--space-4) var(--space-3) var(--space-16);
-      border-inline-start: var(--border-width) var(--border-style) var(--color-border);
-      background: var(--color-surface);
-    }
   }
 
   .lb-pane {
