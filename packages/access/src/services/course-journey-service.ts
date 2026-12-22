@@ -3011,6 +3011,10 @@ export class CourseJourneyService extends BaseService {
       oneOffPriceCents: number | null;
     }
   ): Promise<PageOffer> {
+    // The course whose price the write set, once its last statement has run:
+    // the bump runs then even if the commit's answer is an error (it may have
+    // landed). A save refused or rolled back inside it bumps nothing.
+    let priced: string | null = null;
     try {
       // An ENABLED path with no price is the silent-failure shape: the sales page
       // advertises a way in that the checkout cannot price, so it shows nothing.
@@ -3028,8 +3032,7 @@ export class CourseJourneyService extends BaseService {
         );
       }
 
-      // The offer saved, and the course whose price it wrote (for its bump).
-      const { saved, priced } = await this.txDb.transaction(async (tx) => {
+      const saved = await this.txDb.transaction(async (tx) => {
         let pricedCourse: string | null = null;
         const [existing] = await tx
           .select({
@@ -3122,13 +3125,15 @@ export class CourseJourneyService extends BaseService {
           pricedCourse = existing.subjectId;
         }
 
-        return { saved: offer, priced: pricedCourse };
+        priced = pricedCourse;
+        return offer;
       });
-      // Committed: the course's price is in its offer.
-      if (priced) this.offers?.changed([priced]);
       return saved;
     } catch (error) {
-      this.handleError(error, 'updateJourneyOffer');
+      return this.handleError(error, 'updateJourneyOffer');
+    } finally {
+      // The course's price is in its offer.
+      if (priced) this.offers?.changed([priced]);
     }
   }
 

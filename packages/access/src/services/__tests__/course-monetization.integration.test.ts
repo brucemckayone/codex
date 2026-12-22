@@ -1063,5 +1063,50 @@ describe('Course monetization round-trip (WP-6)', () => {
       ).rejects.toBeInstanceOf(ForbiddenError);
       expect(offers.bumps.changed).toEqual([[courseId]]);
     });
+
+    it('bumps a course whose tier access committed even when the commit’s answer is an error', async () => {
+      const courseId = await createCourse(db, orgAId, creatorId);
+      const offers = createTestOfferCache();
+      const svc = new CourseAccessService({
+        db: answerLostAfterCommit(db),
+        environment: 'test',
+        offers,
+      });
+
+      await expect(
+        svc.setTierAccess(orgAId, courseId, [tierAId])
+      ).rejects.toThrow();
+      // It landed, so the offer must be read again.
+      expect(
+        await db
+          .select({ tierId: courseTierAccess.tierId })
+          .from(courseTierAccess)
+          .where(eq(courseTierAccess.courseId, courseId))
+      ).toEqual([{ tierId: tierAId }]);
+      expect(offers.bumps.changed).toEqual([[courseId]]);
+    });
   });
 });
+
+/**
+ * The database, but each transaction's answer is lost once it has committed
+ * (a dropped connection on COMMIT's reply): the write landed, the caller is
+ * told it failed.
+ */
+function answerLostAfterCommit<D extends object>(real: D): D {
+  return new Proxy(real, {
+    get(target, prop) {
+      const value = Reflect.get(target, prop, target);
+      if (prop !== 'transaction') {
+        return typeof value === 'function' ? value.bind(target) : value;
+      }
+      return async (...args: unknown[]) => {
+        await (value as (...a: unknown[]) => Promise<unknown>).apply(
+          target,
+          args
+        );
+        throw new Error('the commit landed, and its answer was lost');
+      };
+    },
+  });
+}

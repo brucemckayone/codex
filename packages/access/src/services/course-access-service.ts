@@ -99,6 +99,10 @@ export class CourseAccessService extends BaseService {
     courseId: string,
     tierIds: string[]
   ): Promise<void> {
+    // Set once the write's last statement has run, so its commit is asked
+    // for: the bump runs then even if the commit's answer is an error (it
+    // may have landed). A write refused inside the transaction bumps nothing.
+    let written = false;
     try {
       const uniqueTierIds = [...new Set(tierIds)];
 
@@ -183,11 +187,13 @@ export class CourseAccessService extends BaseService {
             )
             .onConflictDoNothing();
         }
+        written = true;
       });
-      // Committed: the course's tiers are in its offer.
-      this.offers?.changed([courseId]);
     } catch (error) {
       this.handleError(error, 'setTierAccess');
+    } finally {
+      // The course's tiers are in its offer.
+      if (written) this.offers?.changed([courseId]);
     }
   }
 

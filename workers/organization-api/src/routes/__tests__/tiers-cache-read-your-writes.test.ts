@@ -382,6 +382,74 @@ describe('a failed refresh', () => {
   });
 });
 
+// ─── A tier write that rejects may still have committed ─────────────────────
+
+describe('a tier write that rejects', () => {
+  it.each([
+    {
+      name: 'POST / (create)',
+      spy: tierSpies.createTier,
+      request: (): [string, RequestInit & { method: string }] => [
+        TIERS_PATH,
+        {
+          method: 'POST',
+          ...jsonBody({
+            name: GOLD.name,
+            priceMonthly: GOLD.priceMonthly,
+            priceAnnual: GOLD.priceAnnual,
+            submissionId: '7e0000fd-0000-4000-8000-0000000000fd',
+          }),
+        },
+      ],
+    },
+    {
+      name: 'PATCH /:tierId (update)',
+      spy: tierSpies.updateTier,
+      request: (): [string, RequestInit & { method: string }] => [
+        `${TIERS_PATH}/${SILVER.id}`,
+        { method: 'PATCH', ...jsonBody({ name: 'Silver Plus' }) },
+      ],
+    },
+    {
+      // The delete commits, then archives the Stripe product.
+      name: 'DELETE /:tierId',
+      spy: tierSpies.deleteTier,
+      request: (): [string, RequestInit & { method: string }] => [
+        `${TIERS_PATH}/${GOLD.id}`,
+        { method: 'DELETE' },
+      ],
+    },
+    {
+      name: 'POST /reorder',
+      spy: tierSpies.reorderTiers,
+      request: (): [string, RequestInit & { method: string }] => [
+        `${TIERS_PATH}/reorder`,
+        { method: 'POST', ...jsonBody({ tierIds: [SILVER.id, BRONZE.id] }) },
+      ],
+    },
+  ])('$name still refreshes the plans and purges the Front', async ({
+    name,
+    spy,
+    request,
+  }) => {
+    spy.mockRejectedValueOnce(new Error('lost reply'));
+    tierSpies.listTiers.mockResolvedValueOnce([BRONZE, SILVER]);
+
+    const { res, ec } = await dispatch(...request());
+
+    expect(res.status).toBe(500);
+    expect(kv.puts).toContain(PLANS_VERSION_KEY);
+    expect(purgeOrgFront).toHaveBeenCalledTimes(1);
+    if (name.startsWith('DELETE')) {
+      expect(planAccessSpies.afterTierAccessChange).toHaveBeenCalledWith(
+        ORG_ID,
+        []
+      );
+    }
+    await waitOnExecutionContext(ec);
+  });
+});
+
 // The tier checklist turns a paid film members-only, or closes one it left in
 // no tier (plan-access-service setTierItems): the org's content and portals as
 // every cached list and the kept Front show them. So the save bumps the org's

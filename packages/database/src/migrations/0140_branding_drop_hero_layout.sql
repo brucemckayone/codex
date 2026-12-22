@@ -1,1 +1,0 @@
-ALTER TABLE "branding_settings" DROP COLUMN "hero_layout";

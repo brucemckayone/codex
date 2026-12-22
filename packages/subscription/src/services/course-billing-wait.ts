@@ -1,10 +1,11 @@
 /**
  * A course plan's waiting move to monthly (Codex-4mxee.10.7): set, called
- * off (Stay yearly), and let go by a Cancel. The move has no columns: its
- * record is the subscription's metadata (billing-change.ts), and the
- * renewal's flip is our subscription schedule, as for the membership's
- * waiting change of billing (Codex-2hxff.97). Functions over Stripe, given
- * what they need, so the service and the pinned course service share them.
+ * off (Stay yearly), and let go by a Cancel. Its record is the
+ * subscription's metadata (billing-change.ts), and the row's `pending_*`
+ * columns mirror it for the list. The renewal's flip is our subscription
+ * schedule, as for the membership's waiting change of billing
+ * (Codex-2hxff.97). Functions over Stripe, given what they need, so the
+ * service and the pinned course service share them.
  */
 
 import { BILLING_INTERVAL, STRIPE_ENV_METADATA_KEY } from '@codex/constants';

@@ -141,8 +141,11 @@ app.post(
     successStatus: 201,
     handler: async (ctx) => {
       const orgId = ctx.organizationId;
-      const tier = await ctx.services.tier.createTier(orgId, ctx.input.body);
-      await warmTierCache(ctx, orgId);
+      // On settle, not on success (warmTierCache never throws): a write can
+      // commit and still reject, as `setTierItems` below.
+      const tier = await ctx.services.tier
+        .createTier(orgId, ctx.input.body)
+        .finally(() => warmTierCache(ctx, orgId));
       if (ctx.input.body.copyAccessFromTierId) {
         // The copy changed which tiers the org's items are in (the public
         // list carries them). A new tier has no subscribers: catalogue only.
@@ -251,14 +254,16 @@ app.patch(
       const { tierId } = ctx.input.params;
       // A changed price records who is due in the save's transaction, with
       // the owner who saved it (Codex-2hxff.86); no waitUntil fan-out.
-      const tier = await ctx.services.tier.updateTier(
-        tierId,
-        orgId,
-        ctx.input.body,
-        ctx.user.id
-      );
-      await warmTierCache(ctx, orgId);
-      return tier;
+      try {
+        return await ctx.services.tier.updateTier(
+          tierId,
+          orgId,
+          ctx.input.body,
+          ctx.user.id
+        );
+      } finally {
+        await warmTierCache(ctx, orgId);
+      }
     },
   })
 );
@@ -284,14 +289,19 @@ app.delete(
       const orgId = ctx.organizationId;
       const { tierId } = ctx.input.params;
       const choice = ctx.input.query;
-      await ctx.services.tier.deleteTier(tierId, orgId, choice);
-      await warmTierCache(ctx, orgId);
-      // The deleted tier's ticks are gone and, on a move, its only-here
-      // items are in `moveTo`: bump the catalogue and those subscribers.
-      await ctx.services.planAccess.afterTierAccessChange(
-        orgId,
-        choice.onlyHere === 'move' ? (choice.moveTo ?? []) : []
-      );
+      // On settle (both never throw): the delete commits, then archives the
+      // Stripe product, which can fail after the commit.
+      try {
+        await ctx.services.tier.deleteTier(tierId, orgId, choice);
+      } finally {
+        await warmTierCache(ctx, orgId);
+        // The deleted tier's ticks are gone and, on a move, its only-here
+        // items are in `moveTo`: bump the catalogue and those subscribers.
+        await ctx.services.planAccess.afterTierAccessChange(
+          orgId,
+          choice.onlyHere === 'move' ? (choice.moveTo ?? []) : []
+        );
+      }
       return null;
     },
   })
@@ -400,8 +410,11 @@ app.post(
     successStatus: 204,
     handler: async (ctx) => {
       const orgId = ctx.organizationId;
-      await ctx.services.tier.reorderTiers(orgId, ctx.input.body.tierIds);
-      await warmTierCache(ctx, orgId);
+      try {
+        await ctx.services.tier.reorderTiers(orgId, ctx.input.body.tierIds);
+      } finally {
+        await warmTierCache(ctx, orgId);
+      }
       return null;
     },
   })
