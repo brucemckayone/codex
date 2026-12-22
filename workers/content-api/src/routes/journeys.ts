@@ -192,16 +192,12 @@ app.get(
  * both the member flow and public landings; no user data leaks. Returns `null`
  * when no such course exists.
  *
- * Cache: `private`, DELIBERATELY NOT `public`, and the reason is a scope
- * boundary rather than a doubt about the body. The handler was read: its inputs
- * are the two validated query params and nothing else, so `variesBySession:
- * false` would be a TRUE assertion and `public` would be safe. But this route
- * was NOT in the deleted CDN allow-list, so it has never been shared-cached;
- * turning it on is a new caching decision with its own invalidation question
- * (there is no KV cache-aside layer behind it — the 60s CDN window would be its
- * only cache and its only staleness), and that decision belongs to whoever owns
- * the CDN budget, not to a vocabulary migration. Declared rather than omitted so
- * the choice is visible as a choice.
+ * One course answers by WHO asks (Codex-ew28o): a course its creator has since
+ * unpublished is found only by someone who may enter it, so the people who
+ * bought it can still open its inside. Anyone else gets the same `null` as for
+ * a course that never was.
+ *
+ * Cache: `private`, and it must stay so: the answer varies by session.
  * @returns {JourneyCourseSummary | null}
  */
 app.get(
@@ -217,7 +213,15 @@ app.get(
     },
     handler: async (ctx): Promise<JourneyCourseSummary | null> => {
       const { organizationId, slug } = ctx.input.query;
-      return ctx.services.courseJourney.getCourseBySlug(organizationId, slug);
+      const { courseJourney, access } = ctx.services;
+      const onOffer = await courseJourney.getCourseBySlug(organizationId, slug);
+      if (onOffer || !ctx.user) return onOffer;
+      const kept = await courseJourney.getCourseBySlug(organizationId, slug, {
+        withdrawn: true,
+      });
+      return kept && (await access.canEnterCourse(ctx.user.id, kept.id))
+        ? kept
+        : null;
     },
   })
 );
@@ -237,9 +241,11 @@ app.get(
  *
  * Cache: `private` — session-invariant (the handler forwards only the validated
  * `contentId` param; `getContentCourses` takes no user), so `public` would be
- * safe, but this route was never in the deleted CDN allow-list. See
- * `/courses/by-slug` above for the full reasoning; widening is a separate,
- * owner-visible decision.
+ * safe, but this route was never in the deleted CDN allow-list, so it has never
+ * been shared-cached. Turning it on is a new caching decision with its own
+ * invalidation question (there is no KV cache-aside layer behind it — the 60s
+ * CDN window would be its only cache and its only staleness), for whoever owns
+ * the CDN budget. Declared rather than omitted so the choice is visible.
  * @returns {ContentCourseLinks}
  */
 app.get(
@@ -349,7 +355,8 @@ app.get(
  * Cache: `private` — session-invariant (the validated `courseId` param plus the
  * env-owned CDN base; the clip URLs are PUBLIC preview paths, never signed, so
  * they carry no per-user credential either), so `public` would be safe, but this
- * route was never in the deleted CDN allow-list. See `/courses/by-slug` above.
+ * route was never in the deleted CDN allow-list. See `/content/:contentId/courses`
+ * above.
  * @returns {CourseSellPreview | null}
  */
 app.get(

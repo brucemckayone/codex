@@ -36,6 +36,7 @@
   import ContentCard from '$lib/components/ui/ContentCard/ContentCard.svelte';
   import { LockIcon } from '$lib/components/ui/Icon';
   import { getCategories } from '$lib/remote/categories.remote';
+  import { getContentPortals } from '$lib/remote/content.remote';
   import type { ContentWithRelations } from '$lib/types';
   import { accessGroupToFlags, type ContentAccessKind } from '$lib/utils/content-access';
   import { focusIfLost } from '$lib/utils/focus-if-lost';
@@ -122,6 +123,17 @@
     onchange('access', { ...access, tierIds: selectFromTier(access.tierIds ?? [], tierId, reads.orgTiers) });
   }
 
+  /**
+   * A piece only a portal opens, that is in none now, is closed to everyone:
+   * the one time the choice is offered here. Until its portals are read, and
+   * if they can't be, it is taken to be in one. The save asks again.
+   */
+  const portals = $derived(content.courseOnly ? getContentPortals(content.id) : null);
+  const inNoPortal = $derived(portals?.current?.inPortal === false);
+  $effect(() => {
+    if (portals?.error != null) logReadFailure('studio_publish.portals_unread', portals.error, { contentId: content.id });
+  });
+
   /** What a save sends for the access group: what the card reads. */
   const flags = $derived(accessGroupToFlags(access, organizationId));
 
@@ -199,9 +211,12 @@
 
 <EditorSection headingId="{ids}-who" ordinal={1} title={m.studio_publish_who()}>
   <!-- Its portal decides before any choice here would: a price would sell nothing, and Subscribers is refused. -->
-  {#if content.courseOnly}
+  {#if content.courseOnly && !inNoPortal}
     <Alert variant="info">{m.studio_publish_portal_only()}</Alert>
   {:else}
+    {#if access.kind === 'portal'}
+      <Alert variant="warning">{m.studio_publish_portal_none()}</Alert>
+    {/if}
     <AccessSection
       {organizationId}
       tiers={reads.orgTiers}
@@ -245,7 +260,7 @@
         duration={reads.mediaRow?.durationSeconds ?? null}
         creator={{ displayName: authorName }}
         price={flags.priceCents == null ? null : { amount: flags.priceCents, currency: 'GBP' }}
-        contentAccessType={access.kind}
+        contentAccessType={access.kind === 'portal' ? null : access.kind}
       />
     </div>
     <div class="settings-card-words">

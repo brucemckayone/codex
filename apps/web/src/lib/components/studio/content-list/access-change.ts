@@ -125,6 +125,26 @@ function stopsSoldLine(
 }
 
 /**
+ * Portal-only pieces, which no change here opens (Codex-ttb4s): one in a
+ * portal must not, and one in none is opened in its editor, one at a time,
+ * so a change to many never gives away a practice.
+ */
+function staysPortalOnlyLine(
+  pieces: readonly AccessPiece[]
+): AccessLine | null {
+  const held = pieces.filter((piece) => piece.courseOnly);
+  const [only] = held;
+  if (!only) return null;
+  return {
+    tone: 'info',
+    text:
+      held.length === 1
+        ? m.studio_content_access_portal_only_one({ title: only.title })
+        : m.studio_content_access_portal_only({ count: held.length }),
+  };
+}
+
+/**
  * What the change does, in the mockup's words: a price that changes, pieces
  * that stop being sold, tiers kept, and (owner R1) the bought pieces a move
  * to Followers or Team only leaves alone, since both end a buyer's playback.
@@ -177,5 +197,6 @@ export function accessChangeLines(
     default:
       lines.push(stopsSoldLine(pieces, false));
   }
+  lines.push(staysPortalOnlyLine(pieces));
   return lines.filter((line): line is AccessLine => line !== null);
 }

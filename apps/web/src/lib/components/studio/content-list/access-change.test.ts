@@ -151,6 +151,20 @@ describe('accessChangeLines', () => {
     expect(lines.filter((line) => line.tone === 'warning')).toEqual([]);
   });
 
+  it('says a portal-only piece stays that way: no change here opens it (Codex-ttb4s)', () => {
+    const free = { kind: 'free', priceCents: 0, tierIds: null } as const;
+    const held = { courseOnly: true };
+    expect(accessChangeLines([piece('a', held), piece('b')], free)).toEqual([
+      {
+        tone: 'info',
+        text: m.studio_content_access_portal_only_one({ title: 'Piece a' }),
+      },
+    ]);
+    expect(
+      accessChangeLines([piece('a', held), piece('b', held)], free)[0]?.text
+    ).toBe(m.studio_content_access_portal_only({ count: 2 }));
+  });
+
   it('says nothing for a change that touches no price', () => {
     expect(
       accessChangeLines([piece('a')], {

@@ -439,10 +439,15 @@ export class CourseJourneyService extends BaseService {
    * Resolve the public course summary for `(organizationId, slug)`. Scoped to
    * PUBLISHED, non-deleted courses (member/public surface). Returns `null` when
    * no such course exists — the route maps that to `{ data: null }`.
+   *
+   * `withdrawn` finds one that was published and is not now, instead. Only for
+   * a caller that then asks `canEnterCourse` (Codex-ew28o): the public is never
+   * told what a creator took down.
    */
   async getCourseBySlug(
     organizationId: string,
-    slug: string
+    slug: string,
+    { withdrawn = false }: { withdrawn?: boolean } = {}
   ): Promise<JourneyCourseSummary | null> {
     try {
       const [row] = await this.db
@@ -458,7 +463,9 @@ export class CourseJourneyService extends BaseService {
           and(
             eq(courses.organizationId, organizationId),
             eq(courses.slug, slug),
-            eq(courses.status, CONTENT_STATUS.PUBLISHED),
+            withdrawn
+              ? isNotNull(courses.publishedAt)
+              : eq(courses.status, CONTENT_STATUS.PUBLISHED),
             isNull(courses.deletedAt)
           )
         )
@@ -649,7 +656,8 @@ export class CourseJourneyService extends BaseService {
    * view of the org's drafts, and coming back as an audience member (a
    * subscriber, which reactivates the same row) does not bring that view
    * back. Empty for a piece that is not the creator's, or has no org: a
-   * course always has one.
+   * course always has one. `inPortal` still says when their piece is held by
+   * a portal they may not see, and nothing more about it (Codex-ttb4s).
    *
    * A course may have more than one page (a duplicate copies its subject):
    * it is named and linked by its published one, else its oldest, so two
@@ -668,7 +676,22 @@ export class CourseJourneyService extends BaseService {
           and peer.deleted_at is null
           and peer.sort_order <= ${courseStages.sortOrder}
       )`;
-      const rows = await this.db
+      const held = this.db
+        .select({ courseId: courseStages.courseId })
+        .from(stagePractices)
+        .innerJoin(content, eq(content.id, stagePractices.contentId))
+        .innerJoin(courseStages, eq(courseStages.id, stagePractices.stageId))
+        .innerJoin(courses, eq(courses.id, courseStages.courseId))
+        .where(
+          and(
+            eq(stagePractices.contentId, contentId),
+            scopedNotDeleted(content, creatorId),
+            isNull(courseStages.deletedAt),
+            isNull(courses.deletedAt)
+          )
+        )
+        .limit(1);
+      const seen = this.db
         .select({
           courseId: courses.id,
           courseTitle: courses.title,
@@ -717,6 +740,7 @@ export class CourseJourneyService extends BaseService {
           asc(landingPages.id),
           asc(courseStages.sortOrder)
         );
+      const [rows, [holder]] = await Promise.all([seen, held]);
 
       const byCourse = new Map<string, ContentPortalUse>();
       for (const row of rows) {
@@ -731,7 +755,7 @@ export class CourseJourneyService extends BaseService {
         }
         byCourse.set(row.courseId, use);
       }
-      return { uses: [...byCourse.values()] };
+      return { uses: [...byCourse.values()], inPortal: holder !== undefined };
     } catch (error) {
       this.handleError(error, 'getContentPortalUses');
     }
@@ -4420,16 +4444,15 @@ export class CourseJourneyService extends BaseService {
             );
         }
 
-        // 6. UNGATE practices this save orphaned (the symmetric half of 5).
+        // 6. UNGATE the practices this save orphaned that have a way in of
+        // their own: a price, a plan, followers or the team (the symmetric half
+        // of 5). Without a portal, `courseOnly` would suppress that way in too.
         //
-        // Step 5 has only ever been a one-way door: `courseOnly` was set to
-        // true here and set to false NOWHERE in the codebase. So removing a
-        // practice from a curriculum left the flag set, and
-        // `content-access/access-decision.ts` checks it FIRST and suppresses
-        // EVERY standalone path — while the content is no longer reachable
-        // through the course either, because it is not in the curriculum any
-        // more. The content became permanently unreachable for everyone except
-        // org management, with no UI anywhere to undo it.
+        // One with NO way in of its own stays `courseOnly`: closed (Codex-ttb4s).
+        // Step 5 leaves `isFree` as it was, true by default, so lifting the gate
+        // opened a practice people pay for to everyone, unasked. The editor says
+        // it is in no portal and asks who can watch; that choice lifts the gate.
+        // Put back in a portal, it opens there again as it did.
         //
         // Orphaned means no LIVE link left anywhere — not just in this course.
         // The same content may be a practice in another stage here or in a
@@ -4440,10 +4463,6 @@ export class CourseJourneyService extends BaseService {
         // existence check on `stage_practices` therefore reports "still linked"
         // for a stage the editor just removed, and the gate would never lift.
         // Require the stage AND its course to be non-deleted.
-        //
-        // No standalone-shape filter here (unlike step 5). The flag means
-        // "reachable only via a course"; with no course left, the only correct
-        // value is false whatever the other access flags say.
         if (preLinkedContentIds.length > 0) {
           const stillLinked = await tx
             .select({ contentId: stagePractices.contentId })
@@ -4473,7 +4492,10 @@ export class CourseJourneyService extends BaseService {
                 and(
                   inArray(content.id, orphanedIds),
                   eq(content.organizationId, organizationId),
-                  eq(content.courseOnly, true)
+                  eq(content.courseOnly, true),
+                  // Raw `sql`, not `or()`: `and()` drops an undefined argument
+                  // silently, and losing this one opens the practice.
+                  sql`(${content.isPurchasable} OR COALESCE(${content.priceCents}, 0) > 0 OR ${content.isTierGated} OR ${content.isFollowerGated} OR ${content.isTeamOnly})`
                 )
               );
           }

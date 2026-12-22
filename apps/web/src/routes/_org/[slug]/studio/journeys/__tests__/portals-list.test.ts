@@ -200,12 +200,11 @@ describe('portals list — lifecycle row actions', () => {
   it('names the real consequence in the confirm copy — never "Are you sure?"', () => {
     const copy = confirmCopySource();
     expect(copy).not.toMatch(/are you sure/i);
-    // The non-obvious half: the course cascade removes an unpublished portal from
-    // an enrolled member's library, because `courses.status` gates the enrolled
-    // shelves and the course dashboard.
-    expect(copy).toContain('loses it from their library');
-    // …and what survives it, so the creator is not guessing.
-    expect(copy).toContain('progress are kept');
+    // The non-obvious half: the people already inside keep it, and go on paying
+    // for it if they pay monthly (Codex-ew28o).
+    expect(copy).toContain('keeps the portal and their progress');
+    expect(copy).toContain('monthly payments carry on until they stop them');
+    expect(copy).not.toContain('loses it');
     expect(copy).toMatch(/nothing is deleted/i);
     // A draft never resolved publicly, so its archive copy must not claim it did.
     expect(copy).toContain('so nothing changes for visitors');
@@ -301,7 +300,7 @@ describe('portals list — lifecycle row actions', () => {
     expect(copy).toMatch(/price is not copied/i);
     // Delete: the constraint, then what survives, then that it is one-way.
     expect(copy).toContain('A live portal cannot be deleted');
-    expect(copy).toMatch(/their purchase and their progress are kept/);
+    expect(copy).toMatch(/keeps the portal and their progress/);
     expect(copy).toMatch(/no Restore for a delete/);
     // Same register as the rest — never the empty question.
     expect(copy).not.toMatch(/are you sure/i);
