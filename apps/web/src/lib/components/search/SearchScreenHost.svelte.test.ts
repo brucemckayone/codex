@@ -46,10 +46,15 @@ beforeEach(() => {
   vi.stubGlobal('cancelIdleCallback', () => undefined);
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup?.();
   cleanup = null;
   document.body.replaceChildren();
+  // A test can end with the screen still being read. Let it finish: the next
+  // test's `resetModules` under a half-read module gives it a svelte with
+  // nothing in it ("from_html is not a function", on a slow machine).
+  letIn();
+  await vi.dynamicImportSettled();
   vi.unstubAllGlobals();
 });
 
