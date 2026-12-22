@@ -311,6 +311,7 @@ interface OwnData {
 /** Watch a move's own data answer (the leaf's `__data.json`), from the press. */
 function watchOwnData(page: Page, path: RegExp): () => Promise<OwnData> {
   const asked: string[] = [];
+  let address = '';
   let first: Promise<string> | null = null;
   const seen = (res: import('@playwright/test').Response) => {
     const url = new URL(res.url());
@@ -318,6 +319,7 @@ function watchOwnData(page: Page, path: RegExp): () => Promise<OwnData> {
       return;
     }
     asked.push(url.pathname);
+    address ||= res.url();
     // A body can be gone with the page it was for: then the next is the first.
     first = (first ?? Promise.resolve('')).then(
       (got) => got || res.text().catch(() => '')
@@ -327,7 +329,11 @@ function watchOwnData(page: Page, path: RegExp): () => Promise<OwnData> {
   return async () => {
     page.off('response', seen);
     if (!first) return { asked, usesParent: null };
-    const head = JSON.parse((await first).split('\n')[0] || '{}') as {
+    // Chromium can drop a streamed answer's body before it is read: the same
+    // address, asked again, says the same of its load.
+    const body =
+      (await first) || (await (await page.request.get(address)).text());
+    const head = JSON.parse(body.split('\n')[0] || '{}') as {
       nodes?: ({ type?: string; uses?: { parent?: unknown } } | null)[];
     };
     const leaf = head.nodes?.at(-1);

@@ -613,24 +613,15 @@ test.describe
       ).toHaveAttribute('aria-current', 'page');
     });
 
-    test('it shrinks as you scroll down', async ({
-      page,
-      baseURL,
-      createOrgMember,
-    }) => {
-      const stamp = Date.now();
-      const member = await createOrgMember({
-        email: `frame-shrink-${stamp}@test.com`,
-        password: 'Test123!@#',
-        orgRole: 'member',
-        orgName: `Shrink Org ${stamp}`,
-        orgSlug: `shrink-org-${stamp}`,
-      });
-      await signIn(page.context(), member.cookie);
-      await page.goto(
-        orgUrl(baseURL ?? '', member.organization.slug, '/explore')
-      );
+    test('it shrinks as you scroll down', async ({ page, baseURL }) => {
+      // An org with pieces: an empty one has no page to scroll, and the dock
+      // stays open near the top.
+      await loginAsSeedViewer(page, { navigateTo: null });
+      await page.goto(orgUrl(baseURL ?? '', 'of-blood-and-bones', '/watch'));
       await expect(dock(page)).toBeVisible();
+      await expect(
+        page.locator('main a[href*="/content/"]').first()
+      ).toBeVisible();
 
       await page.mouse.wheel(0, 600);
       await expect(
@@ -1434,12 +1425,13 @@ test.describe
 
       await page.setViewportSize({ width: 390, height: 844 });
       await expect(cards.first()).toHaveAttribute('data-layout', 'row');
-      // The page never scrolls sideways on a phone.
-      expect(
-        await page.evaluate(
-          () => document.body.scrollWidth <= window.innerWidth
+      // The page never scrolls sideways on a phone, once the shrink has
+      // settled (a transition holds it 6px wide for its first moments).
+      await expect
+        .poll(() =>
+          page.evaluate(() => document.body.scrollWidth - window.innerWidth)
         )
-      ).toBe(true);
+        .toBeLessThanOrEqual(0);
     });
 
     test('an unknown topic is the app’s 404 page, not an empty page', async ({
@@ -1846,20 +1838,32 @@ test.describe
     test('on a phone, a part opened cold shows its own chip, marked, in the pinned row', async ({
       page,
       baseURL,
+      browser,
     }) => {
-      // A fresh browser holds no library: the chip arrives with the read.
       await page.setViewportSize({ width: 390, height: 844 });
-      await openLibrary(page, baseURL, '?part=history');
-      await expect(
-        page.locator('[data-library-part="history"] [data-library-row]').first()
-      ).toBeVisible();
+      await openLibrary(page, baseURL);
       const row = page.locator('[data-library-bar] .lb-bar__chips');
-      const chip = row.locator('[data-part-chip="history"]');
+      // The last part they have: the furthest along the row.
+      const last = row.locator('a[data-part-chip]:not([data-part-chip=""])');
+      await expect(last.first()).toBeAttached();
+      const part = await last.last().getAttribute('data-part-chip');
+
+      // A fresh browser holds no library: the chip arrives with the read.
+      const fresh = await browser.newContext({
+        viewport: { width: 390, height: 844 },
+      });
+      const cold = await fresh.newPage();
+      await openLibrary(cold, baseURL, `?part=${part}`);
+      await expect(
+        cold.locator(`[data-library-part="${part}"] [data-library-row]`).first()
+      ).toBeVisible();
+      const coldRow = cold.locator('[data-library-bar] .lb-bar__chips');
+      const chip = coldRow.locator(`[data-part-chip="${part}"]`);
       await expect(chip).toHaveAttribute('aria-current', 'page');
       await expect
         .poll(async () => {
           const [r, c] = await Promise.all([
-            row.boundingBox(),
+            coldRow.boundingBox(),
             chip.boundingBox(),
           ]);
           return (
@@ -1867,6 +1871,7 @@ test.describe
           );
         })
         .toBe(true);
+      await fresh.close();
     });
 
     test('Search from Your library looks in your library', async ({
@@ -2134,8 +2139,14 @@ test.describe
         await expect(sheet(page).locator('#pcTitle')).toBeFocused();
         const chevron = sheet(page).locator('.piece-top__chevron');
         await expect(chevron).toBeVisible();
-        await chevron.click();
-        await expect(sheet(page)).toHaveAttribute('data-snap', 'peek');
+        // A press just after the pull is taken for its end (400 ms), so a
+        // press sooner than a person's is made again.
+        await expect(async () => {
+          await chevron.click({ timeout: 1_000 });
+          await expect(sheet(page)).toHaveAttribute('data-snap', 'peek', {
+            timeout: 1_000,
+          });
+        }).toPass();
       });
 
       test('a pull down, a tap above it, or Escape puts the peek away (9.1)', async ({
@@ -2241,11 +2252,13 @@ test.describe
           .first();
         await expect(play).toBeVisible();
         const at = page.url();
+        const pressed = await play.getAttribute('data-play-id');
+        expect(pressed).not.toBe('');
         await play.click();
-        await expect(page.locator('[data-player]')).toHaveAttribute(
-          'data-show',
-          ''
-        );
+        // A film floats; a recording joins the action bar.
+        await expect(
+          page.locator('[data-player]:is([data-show], [data-docked])')
+        ).toBeAttached();
         expect(page.url()).toBe(at);
       });
 
@@ -2530,11 +2543,10 @@ test.describe('H’s missing parts (Codex-4mxee.10.6)', () => {
       }
       // Picked's verb is never inside the card's link.
       await expect(page.locator('.fy-pick a .fy-pick__cta')).toHaveCount(0);
+      // A film or recording open to you plays; one still to buy says its price.
       await expect(
-        page
-          .locator('.fy-pick button.fy-pick__cta[data-pick-verb="play"]')
-          .first()
-      ).toHaveText(/^(Watch now|Listen now)$/);
+        page.locator('.fy-pick button.fy-pick__cta[data-pick-verb]').first()
+      ).toHaveText(/^\s*(Watch now|Listen now|Buy for £[\d.]+)\s*$/);
     });
 
     test('H’s words: Dark theme, Search portals, Search recordings', async ({
@@ -2561,41 +2573,44 @@ test.describe('H’s missing parts (Codex-4mxee.10.6)', () => {
       ).toBeVisible();
     });
 
-    test('a recording playing on its page offers Immersive; Escape and Back close it', async ({
-      page,
-      baseURL,
-    }) => {
-      await loginAsSeedViewer(page, { navigateTo: null });
-      await page.goto(orgUrl(baseURL ?? '', BONES, '/listen'));
-      await answers(page);
-      await page.locator('.sc[data-kind="audio"] .sc__link').first().click();
-      await page
-        .locator('.player-stage__start button, .player-stage__play')
-        .first()
-        .click();
-      const started = page.locator('.player-stage[data-started]');
-      // The seed's local R2 may hold no transcode: then nothing plays here.
-      test.skip(
-        !(await started.isVisible({ timeout: 15000 }).catch(() => false)),
-        'no playable recording in this environment'
-      );
-      // Its own icon is gone inside the org: the stage's Immersive is the way in.
-      await expect(
-        page.getByRole('button', { name: 'Enter immersive mode' })
-      ).toHaveCount(0);
-      const tool = page.locator('.player-stage__tool[data-pl="immersive"]');
-      await tool.click();
-      const view = page.locator('dialog.immersive[open]');
-      await expect(view).toBeVisible();
-      await page.keyboard.press('Escape');
-      await expect(view).toHaveCount(0);
+    test.describe('with its stream held', () => {
+      // The page's policy refuses the test workers' stream host before a route sees it.
+      test.use({ bypassCSP: true });
 
-      const url = page.url();
-      await tool.click();
-      await expect(view).toBeVisible();
-      await page.goBack();
-      await expect(view).toHaveCount(0);
-      await expect(page).toHaveURL(url);
+      test('a recording playing on its page offers Immersive; Escape and Back close it', async ({
+        page,
+        baseURL,
+      }) => {
+        // No stream plays here (the test workers name no reachable one), and a
+        // recording that failed has no immersive view: its own stays loading.
+        await page.route('**/hls/master.m3u8*', () => {});
+        await loginAsSeedViewer(page, { navigateTo: null });
+        await page.goto(orgUrl(baseURL ?? '', BONES, '/listen'));
+        await answers(page);
+        await page.locator('.sc[data-kind="audio"] .sc__link').first().click();
+        await page
+          .locator('.player-stage__start button, .player-stage__play')
+          .first()
+          .click();
+        await expect(page.locator('.player-stage[data-started]')).toBeVisible();
+        // Its own icon is gone inside the org: the stage's Immersive is the way in.
+        await expect(
+          page.getByRole('button', { name: 'Enter immersive mode' })
+        ).toHaveCount(0);
+        const tool = page.locator('.player-stage__tool[data-pl="immersive"]');
+        await tool.click();
+        const view = page.locator('dialog.immersive[open]');
+        await expect(view).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(view).toHaveCount(0);
+
+        const url = page.url();
+        await tool.click();
+        await expect(view).toBeVisible();
+        await page.goBack();
+        await expect(view).toHaveCount(0);
+        await expect(page).toHaveURL(url);
+      });
     });
   });
 
@@ -2949,7 +2964,15 @@ test.describe
       await expect(front(page)).toBeVisible();
       const pin = page.locator('.fr-pin');
       await expect(pin).toBeHidden();
-      await page.locator('[data-block="offer"]').scrollIntoViewIfNeeded();
+      // Down past the first ask, with the closing one still off the screen
+      // (the offer, on a tall screen, already shares it).
+      await page.locator('[data-block="taste"]').scrollIntoViewIfNeeded();
+      await page.locator('.fr-top .fr-ask').evaluate((ask) =>
+        window.scrollBy({
+          top: ask.getBoundingClientRect().bottom + 200,
+          behavior: 'instant',
+        })
+      );
       await expect(pin).toBeVisible();
       await page.locator('#close').scrollIntoViewIfNeeded();
       await expect(pin).toBeHidden();
@@ -3095,10 +3118,13 @@ test.describe
         await page.locator('.rail-portal').first().click();
         await expect(page).toHaveURL(/\/journeys\/.+\/dashboard$/);
         await insideReady(page);
-        // The path on the left: the portal's home, then its stages as folds,
-        // the progress in two parts.
+        // The path on the left: the portal's home with how far you are (and
+        // the time to go, where its practices have a length), then its stages
+        // as folds.
         const side = page.locator('#insSide');
-        await expect(side.locator('.ins-home .ins-two')).toBeVisible();
+        await expect(side.locator('.ins-home .ins-home__prog')).toHaveText(
+          /\d+ of \d+ practices/
+        );
         await expect(side.locator('.ins-stg details').first()).toBeAttached();
         await side.locator('[data-ins="back"]').click();
         await expect(page).toHaveURL(orgUrl(baseURL ?? '', BONES, '/'));
