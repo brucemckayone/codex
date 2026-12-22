@@ -89,7 +89,11 @@ export type OpenLiveProblem = ReadProblem | 'slow';
  * schema checks the flags together (`accessGroupToFlags`).
  */
 export interface DraftAccess {
-  kind: ContentAccessKind;
+  /**
+   * `portal`: only its portal opens it (`courseOnly`). Never picked, only
+   * read; picking another kind is what lets the piece out (`toPatch`).
+   */
+  kind: ContentAccessKind | 'portal';
   /** In pence; 0 when not for sale. */
   priceCents: number;
   /**
@@ -621,7 +625,12 @@ export function createDraftSession(options: DraftSessionOptions): DraftSession {
   /** The PATCH a set of changes is: the access group as the flags the API reads. */
   function toPatch({ access, ...rest }: Partial<DraftValues>) {
     if (!access) return rest;
-    return { ...rest, ...accessGroupToFlags(access, organizationId) };
+    return {
+      ...rest,
+      ...accessGroupToFlags(access, organizationId),
+      // Without this the choice is kept and opens nothing: `courseOnly` wins.
+      ...(baseline.access.kind === 'portal' ? { courseOnly: false } : {}),
+    };
   }
 
   /** What a save comes to once it went live elsewhere: nothing sent. */

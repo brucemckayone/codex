@@ -683,20 +683,33 @@ describe('CourseJourneyService curriculum editor (Codex-03cwh)', () => {
       expect((await readPolicy(db, practice)).courseOnly).toBe(true);
     });
 
-    it('UNGATES a practice removed from the curriculum — otherwise it is unreachable forever', async () => {
-      // `courseOnly` used to be a one-way door: set true here, set false
-      // nowhere in the codebase. access-decision.ts checks it FIRST and
-      // suppresses EVERY standalone path, and once the practice is out of the
-      // curriculum it is not reachable through the course either — so the
-      // content was permanently invisible to everyone but org management,
-      // with no UI to undo it.
+    it('keeps a removed practice CLOSED when nothing else opens it: lifting the gate gave it to everyone (Codex-ttb4s)', async () => {
+      // Step 5 leaves `isFree` true, so an ungated practice falls through to
+      // `grant('free')` at its standalone URL. The creator opens it, in the
+      // editor, by choosing who can watch.
       const courseId = await createCourse(db, orgAId, creatorId);
       const practice = await createContent(db, { creatorId, orgId: orgAId });
 
       await linkPractices(orgAId, courseId, [practice]);
+      await linkPractices(orgAId, courseId, []);
       expect((await readPolicy(db, practice)).courseOnly).toBe(true);
 
-      // Save the curriculum again with the practice removed.
+      // Put back, as an undo does, it opens in its portal as before.
+      await linkPractices(orgAId, courseId, [practice]);
+      expect((await readPolicy(db, practice)).courseOnly).toBe(true);
+    });
+
+    it.each([
+      ['a price', { isFree: false, isPurchasable: true, priceCents: 999 }],
+      ['a plan', { isFree: false, isTierGated: true }],
+      ['followers', { isFree: false, isFollowerGated: true }],
+      ['the team', { isFree: false, isTeamOnly: true }],
+    ])('UNGATES a removed practice that %s opens: the gate would shut that out too', async (_way, flags) => {
+      const courseId = await createCourse(db, orgAId, creatorId);
+      const practice = await createContent(db, { creatorId, orgId: orgAId });
+      await linkPractices(orgAId, courseId, [practice]);
+      await setAccessFlags(db, practice, { ...flags, courseOnly: true });
+
       await linkPractices(orgAId, courseId, []);
 
       expect((await readPolicy(db, practice)).courseOnly).toBe(false);
@@ -849,26 +862,19 @@ describe('CourseJourneyService curriculum editor (Codex-03cwh)', () => {
       expect((await readPolicy(db, foreign)).courseOnly).toBe(false);
     });
 
-    it('unlinking does NOT strand the practice gated with no course to reach it through', async () => {
+    it('sees through a dropped stage: its practice counts as in no portal', async () => {
       const courseId = await createCourse(db, orgAId, creatorId);
       const practice = await createContent(db, { creatorId, orgId: orgAId });
-
       await linkPractices(orgAId, courseId, [practice]);
-      expect((await readPolicy(db, practice)).courseOnly).toBe(true);
+      await setAccessFlags(db, practice, { isFree: false, isTeamOnly: true });
 
-      // Remove it from the curriculum entirely.
+      // This replaces the stage rather than emptying it: the old stage is
+      // SOFT-deleted, so its stage_practices row survives, and only the
+      // liveness join in step 6 sees through it.
       await service.saveCurriculum(orgAId, courseId, {
         stages: [{ id: null, name: 'Arriving', gloss: null, practices: [] }],
       });
 
-      // The follow-up fix this test was written to await (step 6 of
-      // saveCurriculum) has landed: the gate is lifted once no LIVE stage in
-      // any non-deleted course still links the practice, so the content is
-      // reachable at its standalone URL again instead of being stranded.
-      //
-      // Note this path replaces the stage rather than emptying it — the old
-      // stage is SOFT-deleted, so its stage_practices row survives and only
-      // the liveness join in step 6 sees through it.
       expect((await readPolicy(db, practice)).courseOnly).toBe(false);
     });
   });

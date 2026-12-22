@@ -163,11 +163,11 @@
   /*
     CONFIRM, but only where the PUBLIC is affected.
 
-    Unpublish and Archive both take a live page offline and — through the course
-    cascade in `saveJourneyPage` — remove it from the library of everyone already
-    enrolled, because `courses.status` is the only gate on the enrolled shelves
-    and the course dashboard. That is not what "unpublish" sounds like it does,
-    so both ask first and the copy names the consequence and what survives it,
+    Unpublish and Archive both take a live page off sale and out of every public
+    list, but the people already inside keep it (Codex-ew28o), and monthly
+    payments go on until they stop them. That is not all "unpublish" sounds like
+    it does, so both ask first and the copy names the consequence and what
+    survives it,
     in the register the builder's own panels set. Never "Are you sure?".
 
     Publish and Restore do NOT ask: they are the forward directions, neither one
@@ -394,7 +394,7 @@
       return {
         title: `Unpublish “${t.title}” before deleting it`,
         description: isCourse
-          ? `A live portal cannot be deleted. Its course is published too, and only unpublishing the page takes the course down with it — delete the page while it is live and the course stays in Explore and in enrolled libraries with no sales page behind it. Unpublishing now removes /journeys/${t.slug} and takes it out of everyone’s library until you publish again; purchases and progress are kept. Delete becomes available straight after.`
+          ? `A live portal cannot be deleted. Its course is published too, and only unpublishing the page takes the course down with it — delete the page while it is live and the course stays in Explore and in enrolled libraries with no sales page behind it. Unpublishing now removes /journeys/${t.slug}. Anyone already inside keeps the portal and their progress, and monthly payments carry on until they stop them. Delete becomes available straight after.`
           : `A live page cannot be deleted — a delete must never be the thing that takes something offline. Unpublishing now stops /journeys/${t.slug} resolving and returns the page to Draft; nothing is deleted. Delete becomes available straight after.`,
         confirmText: 'Unpublish',
         cancelText: 'Keep it published',
@@ -405,7 +405,7 @@
       return {
         title: `Delete “${t.title}”?`,
         description: isCourse
-          ? `This removes the sales page — its sections, its look and its SEO — and takes the portal off this list. It is offline already, so nobody loses access today: anyone who was enrolled lost it when the portal came down, and their purchase and their progress are kept, along with the course and its whole curriculum. There is no Restore for a delete, so archive it instead if you might want the page back.`
+          ? `This removes the sales page — its sections, its look and its SEO — and takes the portal off this list. It is offline already, so visitors lose nothing today. Anyone already inside keeps the portal and their progress, and the course and its whole curriculum stay. There is no Restore for a delete, so archive it instead if you might want the page back.`
           : `This removes the page — its sections, its look and its SEO — and takes it off this list. It is offline already, so no visitor loses anything today. There is no Restore for a delete, so archive it instead if you might want the page back.`,
         confirmText: isCourse ? 'Delete the sales page' : 'Delete the page',
         cancelText: 'Keep it',
@@ -415,7 +415,7 @@
     if (t.to === 'draft') {
       return {
         title: `Unpublish “${t.title}”?`,
-        description: `The sales page stops resolving at /journeys/${t.slug}, and the portal leaves the homepage rails and Explore. Anyone already enrolled loses it from their library until you publish again — their purchase and their progress are kept, and nothing is deleted.`,
+        description: `The sales page stops resolving at /journeys/${t.slug}, and the portal leaves the homepage rails and Explore. Anyone already inside keeps the portal and their progress, and monthly payments carry on until they stop them. Nothing is deleted.`,
         confirmText: 'Unpublish',
         cancelText: 'Keep it published',
         variant: 'destructive' as const,
@@ -424,7 +424,7 @@
     if (t.from === 'published') {
       return {
         title: `Archive “${t.title}”?`,
-        description: `Archiving takes the portal offline exactly as unpublishing does — /journeys/${t.slug} stops resolving, and anyone already enrolled loses it from their library — and shelves it out of the Draft and Published views. Purchases and progress are kept; Restore brings it back as a draft.`,
+        description: `Archiving takes the portal offline exactly as unpublishing does — /journeys/${t.slug} stops resolving, and anyone already inside keeps the portal and their progress — and shelves it out of the Draft and Published views. Restore brings it back as a draft.`,
         confirmText: 'Archive',
         cancelText: 'Keep it published',
         variant: 'destructive' as const,

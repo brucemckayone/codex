@@ -962,9 +962,9 @@ function contentItemLink(
 }
 
 /**
- * A course's dashboard on its org (`findItemLink`). Null when it has none:
- * the dashboard finds only a published course (`getCourseBySlug`), so one
- * archived or back in draft would be a 404.
+ * A course's dashboard on its org (`findItemLink`). Null when it may have
+ * none: one archived or back in draft opens only for someone who may still
+ * enter it, and a receipt can outlive that (a refund).
  */
 function courseItemLink(
   course: Live & {

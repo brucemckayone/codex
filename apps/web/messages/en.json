@@ -1709,6 +1709,7 @@
   "studio_live_connect_unread_again": "Still couldn’t check your payout setup. Update checks it again.",
   "studio_live_connect_checked": "Payout setup checked.",
   "studio_publish_portal_only": "This opens only inside its portal. Nobody can watch it or buy it on its own. To change that, take it out of the portal first.",
+  "studio_publish_portal_none": "This was made for a portal and isn’t in one now, so nobody can open it. Choose who can.",
   "studio_live_portal_in": "Also in the portal",
   "studio_live_portal_stage": "stage {number}",
   "studio_live_portal_stages": "stages {numbers}",

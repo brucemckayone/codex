@@ -106,7 +106,8 @@ export function deriveContentAccessKind(
  */
 export function accessGroupToFlags(
   access: {
-    kind: ContentAccessKind;
+    /** `portal` (the editor's) reads as free: the flags beside `courseOnly`, which is not here. */
+    kind: ContentAccessKind | 'portal';
     priceCents: number;
     tierIds: string[] | null;
   },
