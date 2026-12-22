@@ -96,8 +96,12 @@
     player.start(play, { queue: q.pieces, from: q.from });
   }
 
-  /** This piece's own checkout, one per card on the page. */
-  const buy = $derived(buyId ? createCheckout.for(buyId) : null);
+  /**
+   * This card's own checkout, keyed by the card and not the piece: a form
+   * object takes one `<form>`, and a move to For you draws the piece twice,
+   * held over the page as it lands (`ForYouHeld`). Sharing one threw there.
+   */
+  const buy = $derived(buyId ? createCheckout.for(titleId) : null);
 
   // A refused Buy says so in plain words, never the worker's message (the
   // paywall's rule, PreviewPlayer).

@@ -127,6 +127,16 @@ describe('ForYouPickCard verbs', () => {
     });
   });
 
+  test('one piece drawn twice (held over the landing page) takes two forms, never one shared', async () => {
+    await draw(toBuy, 'buy');
+    const first = component;
+    await draw(toBuy, 'buy');
+    if (first) unmount(first);
+    // Kit hands one form object per key, and it takes one `<form>`.
+    const keys = new Set(forId.mock.calls.map(([key]) => key));
+    expect(keys.size).toBe(2);
+  });
+
   test('Buy for is its own button, the piece’s checkout', async () => {
     await draw(toBuy, 'buy');
     const button = verbButton();
@@ -134,7 +144,6 @@ describe('ForYouPickCard verbs', () => {
     expect(button?.type).toBe('submit');
     expect(button?.textContent?.trim()).toBe('Buy for £6.00');
     const form = button?.closest('form');
-    expect(forId).toHaveBeenCalledWith('rec-1');
     expect(
       form?.querySelector<HTMLInputElement>('input[name="contentId"]')?.value
     ).toBe('rec-1');
