@@ -981,13 +981,6 @@
       "when": 1797463376478,
       "tag": "0139_branding_front",
       "breakpoints": true
-    },
-    {
-      "idx": 140,
-      "version": "7",
-      "when": 1797497398186,
-      "tag": "0140_branding_drop_hero_layout",
-      "breakpoints": true
     }
   ]
 }
