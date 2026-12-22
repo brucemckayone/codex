@@ -58,13 +58,20 @@ export default defineConfig({
   // output), so a hung run shows where it stopped. `html` alone is written at
   // the end, which left a 115-minute hang with no output at all (Codex-j7x4u).
   reporter: process.env.CI ? [['line'], ['html']] : 'list',
-  // A whole-run bound: the suite takes ~20 min. Hitting this FAILS the run
-  // rather than leaving the job to be cancelled, so failure() steps (worker
-  // logs, the html report) still upload (Codex-j7x4u).
-  globalTimeout: process.env.CI ? 45 * 60 * 1000 : 0,
+  // A whole-run bound: the suite takes 26 min on a quick runner and 44 on a
+  // slow one. Hitting this FAILS the run rather than leaving the job to be
+  // cancelled (its own limit is 90), so failure() steps (worker logs, the
+  // html report) still upload (Codex-j7x4u).
+  globalTimeout: process.env.CI ? 60 * 60 * 1000 : 0,
   // Authenticated tests create real users via DB (register→verify→session) which takes
   // 5-25s under parallel load (Neon DB latency). 90s accommodates auth + page load.
   timeout: 90000,
+  // How long an assertion may take to come true: a ceiling, never a wait. A
+  // runner can be half the speed of the last one (every request 1.8x slower,
+  // 2026-12-22: a library read p50 4.0 s, p90 6.2 s), and the default 5 s then
+  // fails pages that are right a moment later. Speed is judged by
+  // `src/lib/perf/budgets.json` and `check:weight`, not by this.
+  expect: { timeout: process.env.CI ? 15_000 : 5_000 },
   use: {
     trace: 'on-first-retry',
     // Most assertions need to wait for async operations to settle

@@ -91,8 +91,9 @@ test.describe('Brand studio: hero effects and the stack save', () => {
   async function saveAndReload(page: Page, control: string): Promise<void> {
     await expect(saveButton(page)).toBeEnabled();
     await saveButton(page).click();
-    // markSaved: nothing left to save once the write lands.
-    await expect(saveButton(page)).toBeDisabled({ timeout: 15_000 });
+    // markSaved: nothing left to save once the write lands and the page has
+    // read it back (10 s of requests on a slow runner).
+    await expect(saveButton(page)).toBeDisabled({ timeout: 30_000 });
     await page.evaluate(() => sessionStorage.clear());
     await openControl(page, control);
     // Nothing was restored from a draft: the editor opened clean.

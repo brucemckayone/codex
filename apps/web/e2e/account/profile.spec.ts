@@ -1,4 +1,4 @@
-import { expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import {
   cleanupSharedAuth,
   injectSharedAuth,
@@ -163,6 +163,22 @@ test.describe('Account Profile Page - Read-Only', () => {
   });
 });
 
+/**
+ * Saves a username the form refuses. A press before the page's script is on
+ * posts the form the browser's own way and reloads it with no inline error,
+ * so it is pressed again until the form answers.
+ */
+async function expectUsernameRefused(page: Page, username: string) {
+  const input = page.locator('input[name="username"]');
+  await expect(async () => {
+    await input.fill(username);
+    await page.click('[data-testid="profile-save"]', { noWaitAfter: true });
+    await expect(input).toHaveAttribute('aria-invalid', 'true', {
+      timeout: 2_000,
+    });
+  }).toPass({ timeout: 30_000 });
+}
+
 test.describe('Account Profile Page - Validation', () => {
   // These tests submit invalid data that gets rejected — state unchanged.
   test.describe.configure({ mode: 'serial' });
@@ -186,11 +202,7 @@ test.describe('Account Profile Page - Validation', () => {
   }) => {
     await navigateToAccountPage(page);
 
-    await page.fill('input[name="username"]', 'InvalidUser');
-    await page.click('[data-testid="profile-save"]', { noWaitAfter: true });
-
-    const usernameInput = page.locator('input[name="username"]');
-    await expect(usernameInput).toHaveAttribute('aria-invalid', 'true');
+    await expectUsernameRefused(page, 'InvalidUser');
   });
 
   test('shows validation error for invalid username with special characters', async ({
@@ -198,21 +210,13 @@ test.describe('Account Profile Page - Validation', () => {
   }) => {
     await navigateToAccountPage(page);
 
-    await page.fill('input[name="username"]', 'user@name');
-    await page.click('[data-testid="profile-save"]', { noWaitAfter: true });
-
-    const usernameInput = page.locator('input[name="username"]');
-    await expect(usernameInput).toHaveAttribute('aria-invalid', 'true');
+    await expectUsernameRefused(page, 'user@name');
   });
 
   test('shows validation error for username too short', async ({ page }) => {
     await navigateToAccountPage(page);
 
-    await page.fill('input[name="username"]', 'a');
-    await page.click('[data-testid="profile-save"]', { noWaitAfter: true });
-
-    const usernameInput = page.locator('input[name="username"]');
-    await expect(usernameInput).toHaveAttribute('aria-invalid', 'true');
+    await expectUsernameRefused(page, 'a');
   });
 
   test('shows validation error for username too long', async ({ page }) => {
