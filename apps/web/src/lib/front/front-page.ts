@@ -14,6 +14,7 @@ import type { IntroFilm } from '@codex/shared-types';
 import { readFront } from '@codex/validation/pure';
 import { parseStoredOverrides } from '$lib/front/stored-overrides';
 import type { OrganizationData } from '$lib/types';
+import { clock } from '$lib/utils/format';
 import {
   type FrontPortalRow,
   imageOf,
@@ -39,7 +40,7 @@ import {
   pictureOf,
   posterOf,
 } from './front-poster';
-import { clock, type FrontFilm, type FrontInput } from './front-view';
+import type { FrontFilm, FrontInput } from './front-view';
 
 /** The Front's load, as `lib/server/front.ts` returns it. */
 export interface FrontLoad {
@@ -98,7 +99,8 @@ export function frontPageOf(org: OrganizationData, load: FrontLoad): FrontPage {
   const frontFilm: FrontFilm | null = film
     ? {
         title: film.title,
-        length: clock(film.durationSeconds),
+        // H writes a film's length to the nearest second: "0:29", "1:04:10".
+        length: clock(Math.round(film.durationSeconds ?? 0)),
         poster: imageOf(film.posterUrl),
       }
     : null;

@@ -22,6 +22,8 @@
   of a kind that really has nothing.
 -->
 <script lang="ts">
+  import { reducedMotion } from '$lib/motion/view-transition';
+  import { firstLetter } from '$lib/utils/format';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { tick } from 'svelte';
@@ -53,6 +55,7 @@
   import type { KindViewData } from '$lib/org-copy/sets';
   import { applyFilterPatch } from '$lib/utils/filter-url';
   import { cappedSizes, getThumbnailUrl } from '$lib/utils/image';
+  import { onScrollFrame } from '$lib/utils/on-scroll-frame';
   import * as m from '$paraglide/messages';
   import KindFilterGroups from './KindFilterGroups.svelte';
   import KindFilterSheet from './KindFilterSheet.svelte';
@@ -178,11 +181,7 @@
       : [],
   }));
 
-  /** Reduce Motion: every scroll is instant. */
-  const instant = () =>
-    typeof window !== 'undefined' &&
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Reduce Motion: every scroll is instant (`reducedMotion`).
 
   function navigate(patch: Record<string, string | null>, push = false) {
     show = GRID_PAGE;
@@ -199,7 +198,7 @@
   async function pickTopic(slug: string | null) {
     await navigate({ topic: slug }, true);
     await tick();
-    top?.scrollIntoView({ block: 'start', behavior: instant() ? 'auto' : 'smooth' });
+    top?.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
     top?.querySelector<HTMLElement>('h1, h2')?.focus({ preventScroll: true });
   }
 
@@ -207,7 +206,7 @@
   function jumpTo(slug: string) {
     const shelf = document.getElementById(`kind-shelf-${slug}`);
     if (!shelf) return;
-    shelf.scrollIntoView({ block: 'start', behavior: instant() ? 'auto' : 'smooth' });
+    shelf.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
     shelf.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true });
   }
 
@@ -225,9 +224,7 @@
   let current = $state<string | null>(null);
   $effect(() => {
     if (layout.mode !== 'shelves') return;
-    let frame = 0;
-    const spy = () => {
-      frame = 0;
+    return onScrollFrame(() => {
       const shelves = document.querySelectorAll<HTMLElement>('[data-shelf]');
       const line = window.innerHeight * 0.35;
       let now: string | null = shelves.item(0)?.dataset.shelf ?? null;
@@ -235,16 +232,7 @@
         if (shelf.getBoundingClientRect().top <= line) now = shelf.dataset.shelf ?? now;
       }
       current = now || null;
-    };
-    const onScroll = () => {
-      if (!frame) frame = requestAnimationFrame(spy);
-    };
-    spy();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => {
-      window.removeEventListener('scroll', onScroll);
-      if (frame) cancelAnimationFrame(frame);
-    };
+    });
   });
 
   // The pinned row keeps the chosen chip in view, inside itself (a script
@@ -265,7 +253,6 @@
     ready = true;
   });
 
-  const initialOf = (name: string) => (Array.from(name.trim())[0] ?? '').toUpperCase();
   const gridSizes = cappedSizes(45, '20rem');
 </script>
 
@@ -274,7 +261,7 @@
     {#if topic.coverImageUrl}
       <img src={getThumbnailUrl(topic.coverImageUrl, 'sm')} alt="" loading="lazy" decoding="async" />
     {:else}
-      {initialOf(topic.name)}
+      {firstLetter(topic.name)}
     {/if}
   </span>
 {/snippet}

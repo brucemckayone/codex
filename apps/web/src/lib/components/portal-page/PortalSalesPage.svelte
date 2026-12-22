@@ -28,12 +28,12 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import { afterNavigate, goto } from '$app/navigation';
-  import { shaderTone } from '$lib/components/ui/ShaderHero/shader-tone';
   import type { PortalWorldId } from '$lib/components/ui/PortalWorld/world-model';
   import type { FullFilm } from '$lib/page-builder/kit/page-context';
   import type { SalesFilm, SellPreview } from '$lib/page-builder/render/types';
   import { arcAt } from '$lib/portals/sales/arc';
   import type { Chapter, Lead } from '$lib/portals/sales/chapters';
+  import { takeOverPage } from '$lib/portals/take-over';
   import { setMore } from './more-context';
   import SalesChapter from './SalesChapter.svelte';
   import SalesWorld from './SalesWorld.svelte';
@@ -330,18 +330,8 @@
 
   onMount(() => {
     const html = document.documentElement;
-    html.setAttribute('data-spp', '');
-    // What it covers is out of reach while it is open: Tab never leaves the page (H).
-    const inerted: Element[] = [];
-    for (let el: Element | null = root ?? null; el && el !== document.body; el = el.parentElement) {
-      for (const sibling of el.parentElement?.children ?? []) {
-        if (sibling === el || sibling.hasAttribute('inert') || sibling.matches('script, style, link')) continue;
-        sibling.setAttribute('inert', '');
-        inerted.push(sibling);
-      }
-    }
-    // The app's own moving background stands still under the page: it is covered.
-    const letGo = shaderTone.hold();
+    // Out of reach, and the background still, under it while it is open (H).
+    const restore = takeOverPage(root, { mark: 'data-spp' });
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
     reduce = motion.matches;
     const onMotion = () => {
@@ -394,10 +384,8 @@
     underSoon(200);
 
     return () => {
-      html.removeAttribute('data-spp');
+      restore();
       html.removeAttribute('data-spp-dock');
-      for (const el of inerted) el.removeAttribute('inert');
-      letGo();
       motion.removeEventListener('change', onMotion);
       observer?.disconnect();
       s?.removeEventListener('play', onPlay, true);

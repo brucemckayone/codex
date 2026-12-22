@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  clock,
   kindLine,
   moreFromMaker,
   NOBODY_ACCESS,
@@ -72,14 +71,6 @@ describe('resumeSeconds (H: under way between 2% and 95%)', () => {
         completed: false,
       })
     ).toBeNull();
-  });
-});
-
-describe('clock (H: "Resume from 10:19")', () => {
-  it('reads minutes and seconds, then hours', () => {
-    expect(clock(564)).toBe('9:24');
-    expect(clock(59.6)).toBe('0:59');
-    expect(clock(3723)).toBe('1:02:03');
   });
 });
 

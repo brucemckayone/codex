@@ -144,7 +144,7 @@ function encode(shot: Captured): Promise<Blob | null> {
  * laid out now. Null when the world cannot draw (no WebGL2) or a file cannot
  * be encoded.
  */
-export async function bakeShape(
+async function bakeShape(
   top: HTMLElement,
   shape: BakeShape
 ): Promise<Partial<Record<PosterFile, Blob>> | null> {

@@ -49,12 +49,7 @@
     describePreviewEnd,
   } from '$lib/components/player';
   import SubscribeButton from '$lib/components/subscription/SubscribeButton.svelte';
-  import {
-    formatPrice,
-    formatDurationHuman,
-    formatSentenceDate,
-    readingSeconds,
-  } from '$lib/utils/format';
+  import { formatPrice, formatDurationHuman, formatSentenceDate, readingSeconds, kindWord } from '$lib/utils/format';
   import { supportMailto } from '$lib/utils/support-mailto';
   import { PriceBadge } from '$lib/components/ui/PriceBadge';
   import {
@@ -356,11 +351,7 @@
   let cinemaMode = $state(false);
 
   const contentTypeBadge = $derived(
-    content.contentType === 'video'
-      ? m.content_type_video()
-      : content.contentType === 'audio'
-        ? m.content_type_audio()
-        : m.content_type_article()
+    kindWord(content.contentType === 'video' || content.contentType === 'audio' ? content.contentType : 'written')
   );
 
   const description = $derived(extractPlainText(content.description));

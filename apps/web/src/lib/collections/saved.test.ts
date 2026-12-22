@@ -58,7 +58,6 @@ vi.mock('$lib/remote/library.remote', () => ({
 
 import { USER_SCOPED_LOCAL_KEYS } from '$lib/client/user-scoped-state';
 import {
-  isSaved,
   loadSavedFromServer,
   SAVED_STORAGE_KEY,
   savePiece,
@@ -99,7 +98,7 @@ describe('collections/saved', () => {
   it('savePiece shows it at once, then saves it on the server', async () => {
     savePiece(piece('a'));
 
-    expect(isSaved('a')).toBe(true);
+    expect(mockCollection.state.has('a')).toBe(true);
     expect(mockCollection.state.get('a')?.savedAt).toEqual(expect.any(String));
     await vi.waitFor(() => expect(saveItem).toHaveBeenCalledWith('a'));
   });
@@ -117,7 +116,7 @@ describe('collections/saved', () => {
 
     unsavePiece('a');
 
-    expect(isSaved('a')).toBe(false);
+    expect(mockCollection.state.has('a')).toBe(false);
     await vi.waitFor(() => expect(unsaveItem).toHaveBeenCalledWith('a'));
   });
 
@@ -129,7 +128,9 @@ describe('collections/saved', () => {
     savePiece(piece('hidden'));
 
     await vi.waitFor(() => expect(getSavedItems).toHaveBeenCalled());
-    await vi.waitFor(() => expect(isSaved('hidden')).toBe(false));
+    await vi.waitFor(() =>
+      expect(mockCollection.state.has('hidden')).toBe(false)
+    );
   });
 
   it("loadSavedFromServer makes the store the server's: adds, updates, drops", async () => {

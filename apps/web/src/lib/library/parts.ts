@@ -23,7 +23,7 @@ import {
   getLibraryDisputeState,
 } from '$lib/subscription/library-access';
 import { isInProgress } from '$lib/utils/continue-watching';
-import { formatDurationHuman } from '$lib/utils/format';
+import { continueProgress, formatDurationHuman } from '$lib/utils/format';
 import * as m from '$paraglide/messages';
 import { historyFinishedAt } from './history';
 
@@ -196,15 +196,13 @@ export function libraryParts(source: LibSource): LibParts {
   const progress = here
     .filter(isInProgress)
     .map((item) => {
-      const total =
-        item.progress.durationSeconds || item.content.durationSeconds || 0;
-      const left =
-        total > 0 ? Math.max(0, total - item.progress.positionSeconds) : 0;
+      const { left, percent } = continueProgress(
+        item.progress.positionSeconds,
+        item.progress.durationSeconds,
+        item.content.durationSeconds
+      );
       const paused = pausedPiece(item);
-      const pct =
-        total > 0
-          ? (item.progress.positionSeconds / total) * 100
-          : item.progress.percentComplete;
+      const pct = percent ?? item.progress.percentComplete;
       return pieceEntry(item.content, links, {
         when: item.progress.updatedAt,
         pct: Math.max(1, Math.min(100, Math.round(pct))),

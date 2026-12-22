@@ -31,6 +31,7 @@ import {
   type Lead,
   type StoredFront,
 } from '@codex/validation/pure';
+import * as m from '$paraglide/messages';
 
 // ── The data the Front is drawn from (mapped from the API in front-data) ──
 
@@ -198,17 +199,13 @@ function list(parts: readonly string[]): string {
 export const n = (count: number, one: string, many = `${one}s`): string =>
   `${count} ${count === 1 ? one : many}`;
 
-export const KIND_WORD: Record<PieceKind, string> = {
-  video: 'Video',
-  audio: 'Recording',
-  article: 'Article',
-};
-
 /** A piece's length as H writes it: "14 min", "9 min read". */
 export function lengthOf(p: Pick<FrontPiece, 'kind' | 'seconds'>): string {
   if (!p.seconds) return '';
   const min = Math.max(1, Math.round(p.seconds / 60));
-  return p.kind === 'article' ? `${min} min read` : `${min} min`;
+  return p.kind === 'article'
+    ? m.card_meta_read_minutes({ minutes: min })
+    : m.card_meta_minutes({ minutes: min });
 }
 
 /**

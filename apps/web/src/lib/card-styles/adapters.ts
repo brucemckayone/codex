@@ -20,6 +20,7 @@ import {
   formatDuration,
   formatDurationHuman,
   formatPrice,
+  kindWord,
 } from '$lib/utils/format';
 import {
   cappedSizes,
@@ -96,12 +97,9 @@ export interface CardAccessAction {
 
 type TypeKind = Exclude<CardKind, 'creator'>;
 
-const KIND_WORD: Record<TypeKind, () => string> = {
-  video: m.content_type_video,
-  audio: m.content_type_audio,
-  article: m.content_type_article,
-  portal: m.card_kind_portal,
-};
+/** A card's kind in one word: a piece's (`kindWord`), or a portal. */
+const kindName = (kind: TypeKind): string =>
+  kind === 'portal' ? m.card_kind_portal() : kindWord(kind);
 
 const CONTENT_CTA: Record<'video' | 'audio' | 'article', () => string> = {
   video: m.card_cta_watch,
@@ -320,7 +318,7 @@ export function contentToCard(input: ContentCardInput): CardModel {
     input.progress != null && (!!input.progress.completed || percent > 0);
   const resume = variant === 'resume';
 
-  const kind = KIND_WORD[contentType]();
+  const kind = kindName(contentType);
   const showsDesc =
     variant === 'grid' || variant === 'featured' || contentType === 'article';
 
@@ -480,7 +478,7 @@ export function journeyToCard(props: JourneyEntryCardProps): CardModel {
     owned,
     dimmed,
     badge,
-    kicker: KIND_WORD[kind](),
+    kicker: kindName(kind),
     // An editorial kicker ("A twelve-practice descent") has no slot of its
     // own (the kicker is the type word), so it stands in for a missing
     // tagline.

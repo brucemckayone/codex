@@ -15,6 +15,7 @@
   task (`player.withdraw`), before the moment a browser would pause it.
 -->
 <script lang="ts">
+  import { clock } from '$lib/utils/format';
   import { onMount } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
   import { goto } from '$app/navigation';
@@ -29,7 +30,7 @@
   import { canShowImmersive } from '$lib/components/AudioPlayer/immersive-support';
   import { player, type PieceStream, type PlayablePiece, type Sleep } from './global-player.svelte';
   import { RotateCcwIcon } from '$lib/components/ui/Icon';
-  import { clock, waveOf } from '$lib/piece/piece-page';
+  import { waveOf } from '$lib/piece/piece-page';
   import { getThumbnailUrl } from '$lib/utils/image';
   import * as m from '$paraglide/messages';
   import UpNextList from './UpNextList.svelte';

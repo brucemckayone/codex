@@ -26,7 +26,7 @@
   import RichTextEditor from '$lib/components/editor/RichTextEditor.svelte';
   import { Button } from '$lib/components/ui';
   import { LockIcon, PlusIcon } from '$lib/components/ui/Icon';
-  import { formatDuration } from '$lib/utils/format';
+  import { formatDuration, kindWord } from '$lib/utils/format';
   import * as m from '$paraglide/messages';
   import { readingMinutes } from './canvas-text';
   import CoverLine from './CoverLine.svelte';
@@ -59,7 +59,6 @@
     session.set('thumbnailUrl', next);
   }
 
-  const TYPE = { video: m.content_type_video, audio: m.content_type_audio, written: m.content_type_article };
 
   /** The body the editor starts with: TipTap owns it from there, and reports each change. */
   const initialBody = untrack(() => session.values.contentBody ?? '');
@@ -140,7 +139,7 @@
     {/if}
 
     <div class="canvas-meta" role="group" aria-label={m.studio_editor_meta_label()}>
-      <span>{TYPE[contentType]()}</span>
+      <span>{kindWord(contentType)}</span>
       {#if minutes !== null}
         <span aria-hidden="true">·</span>
         <span>{m.studio_editor_meta_read({ minutes })}</span>

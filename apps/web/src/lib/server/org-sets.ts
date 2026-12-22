@@ -541,8 +541,12 @@ export async function readOrgVersions(
     keys.forEach((key, i) => {
       versions[key] = results[i] ?? null;
     });
-  } catch {
+  } catch (error) {
     // Graceful degradation: versions stay empty, no staleness detection.
+    logger.warn('Org versions not read; no staleness check', {
+      orgId: org.id,
+      error: error instanceof Error ? error.message : String(error),
+    });
   }
   return versions;
 }

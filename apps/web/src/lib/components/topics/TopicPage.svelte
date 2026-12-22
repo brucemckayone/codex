@@ -25,6 +25,7 @@
   and the jumps count them already. On a move the copy holds them.
 -->
 <script lang="ts">
+  import { reducedMotion } from '$lib/motion/view-transition';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { tick } from 'svelte';
@@ -45,8 +46,9 @@
     type TopicPortal,
   } from '$lib/topics/page';
   import { applyFilterPatch } from '$lib/utils/filter-url';
-  import { formatPrice } from '$lib/utils/format';
+  import { firstLetter, formatPrice } from '$lib/utils/format';
   import { cappedSizes, getThumbnailUrl } from '$lib/utils/image';
+  import { onScrollFrame } from '$lib/utils/on-scroll-frame';
   import { buildCreatorsUrl, buildJourneyUrl } from '$lib/utils/subdomain';
   import * as m from '$paraglide/messages';
   import PieceCard from '../kinds/PieceCard.svelte';
@@ -175,33 +177,19 @@
   // puts it. A handful of rectangles, on scroll.
   $effect(() => {
     const ids = order.map(partId);
-    let frame = 0;
-    const spy = () => {
-      frame = 0;
+    return onScrollFrame(() => {
       let at = ids[0] ?? null;
       for (const target of ids.slice(1)) {
         const el = document.getElementById(target);
         if (el && el.getBoundingClientRect().top < window.innerHeight * 0.25) at = target;
       }
       current = at;
-    };
-    const onScroll = () => {
-      if (!frame) frame = requestAnimationFrame(spy);
-    };
-    spy();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => {
-      window.removeEventListener('scroll', onScroll);
-      if (frame) cancelAnimationFrame(frame);
-    };
+    });
   });
 
   // ── Who makes it ────────────────────────────────────────────────────
   let allMakers = $state(false);
   const by = $derived(page.url.searchParams.get('by'));
-  const instant = () =>
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   /** A maker's tap narrows Everything to their work, in place, and goes there. */
   async function pickMaker(maker: Maker) {
@@ -209,13 +197,12 @@
     await goto(next, { replaceState: true, noScroll: true, keepFocus: true });
     await tick();
     const all = document.getElementById(partId('all'));
-    all?.scrollIntoView({ block: 'start', behavior: instant() ? 'auto' : 'smooth' });
+    all?.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
     (all?.querySelector<HTMLElement>('[data-by-chip]') ?? all?.querySelector<HTMLElement>('h2'))?.focus({
       preventScroll: true,
     });
   }
 
-  const initialOf = (name: string) => (Array.from(name.trim())[0] ?? '').toUpperCase();
   const makerCount = (n: number) =>
     n === 1 ? m.topic_maker_here_one() : m.topic_maker_here_other({ count: String(n) });
   const stagesWord = (n: number) =>
@@ -249,7 +236,7 @@
     {#if maker.avatarUrl}
       <img src={getThumbnailUrl(maker.avatarUrl, 'sm')} alt="" loading="lazy" decoding="async" />
     {:else}
-      {initialOf(maker.name)}
+      {firstLetter(maker.name)}
     {/if}
   </span>
 {/snippet}
@@ -285,7 +272,7 @@
                   decoding="async"
                 />
               {:else}
-                <span class="tpg-lead__mark">{initialOf(lead.title)}</span>
+                <span class="tpg-lead__mark">{firstLetter(lead.title)}</span>
               {/if}
             </a>
             <div class="tpg-lead__words">
@@ -335,7 +322,7 @@
                       {#if portal.coverImageUrl}
                         <img src={getThumbnailUrl(portal.coverImageUrl, 'sm')} alt="" loading="lazy" decoding="async" />
                       {:else}
-                        <span class="tpg-row__blank" aria-hidden="true">{initialOf(portal.title)}</span>
+                        <span class="tpg-row__blank" aria-hidden="true">{firstLetter(portal.title)}</span>
                       {/if}
                       <span class="tpg-row__words">
                         <b>{portal.title}</b>

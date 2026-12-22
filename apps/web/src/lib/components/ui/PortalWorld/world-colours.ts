@@ -203,7 +203,7 @@ export function cssColour(css: string): Rgb | null {
  * A custom property's colour where `el` sits: a token (`--color-brand-primary`)
  * resolved in that scope, painted and read; null when it is not a colour.
  */
-export function tokenColour(el: Element, property: string): Rgb | null {
+function tokenColour(el: Element, property: string): Rgb | null {
   const value = getComputedStyle(el).getPropertyValue(property).trim();
   return value ? cssColour(value) : null;
 }

@@ -15,6 +15,7 @@
   framed beside the words and never under them, prices only from the offer.
 -->
 <script lang="ts">
+  import { clock } from '$lib/utils/format';
   import Awaits from '$lib/components/ui/Skeleton/Awaits.svelte';
   import { flushSync } from 'svelte';
   import HeroLoopVideo from '$lib/components/ui/HeroLoopVideo/HeroLoopVideo.svelte';
@@ -70,7 +71,7 @@
   const filmLabel = $derived(film ? filmPressLabel(plays) : FILM_COPY.preview);
   const filmLength = $derived.by(() => {
     const s = plays?.seconds;
-    return s ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}` : '';
+    return s ? clock(Math.round(s)) : '';
   });
   function watch(): void {
     if (!film) return;

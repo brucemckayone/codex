@@ -12,16 +12,13 @@
  * visitor is sent to the org's own address. The page is this person's (their
  * last visit, what opens the cards), so it is never shared-cached.
  */
-import { CACHE_PRESETS } from '@codex/constants';
 import { redirect } from '@sveltejs/kit';
-import { ensureDrawn } from '$lib/org-copy/ensure-drawn';
+import { drawPlace } from '$lib/org-copy/ensure-drawn';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ parent, route, setHeaders }) => {
   const { org, inside, sets, setsLater } = await parent();
   if (!inside) redirect(303, '/');
-  // Only has an effect while the server draws the first page.
-  setHeaders({ 'Cache-Control': CACHE_PRESETS.private });
-  await ensureDrawn(org, route.id, { sets, setsLater });
+  await drawPlace({ route, setHeaders }, org, { sets, setsLater });
   return {};
 };

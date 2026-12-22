@@ -32,6 +32,7 @@
   import { claimBarTools } from '$lib/components/layout/ActionBar/bar-tools.svelte';
   import { portalCardWords } from '$lib/for-you/takes';
   import type { ForYouAccess, ForYouPortal, ForYouRead } from '$lib/for-you/types';
+  import { yoursIds } from '$lib/for-you/yours';
   import type { JourneyCardView } from '$lib/page-builder';
   import {
     morePortals,
@@ -74,9 +75,6 @@
       gone = true;
     };
   });
-
-  const yoursIds = (read: ForYouRead<ForYouPortal[]>) =>
-    new Set(read.ok ? read.value.map((card) => card.pageId) : []);
 
   // ── The heading's line and the chips (H `state`) ────────────────────
   const counts = $derived(access?.ok ? takeCounts(all, access.value) : null);

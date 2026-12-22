@@ -5,18 +5,6 @@
  * the full upload's length, not the cut that plays.
  */
 
-/** Seconds as `m:ss`, or `h:mm:ss` from the hour; `0:00` until there is a figure. */
-export function clock(seconds: number): string {
-  const whole =
-    Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : 0;
-  const hours = Math.floor(whole / 3600);
-  const minutes = Math.floor((whole % 3600) / 60);
-  const secs = String(whole % 60).padStart(2, '0');
-  return hours > 0
-    ? `${hours}:${String(minutes).padStart(2, '0')}:${secs}`
-    : `${minutes}:${secs}`;
-}
-
 /**
  * How far the film has loaded, as the scrubber's lighter band draws it: the
  * furthest end of any buffered range that starts at or before the playhead

@@ -13,7 +13,6 @@ import type {
 } from './front-model';
 import { catalogueOf } from './front-model';
 import {
-  clock,
   type FrontInput,
   frontView,
   insideOf,
@@ -381,14 +380,5 @@ describe('proofOf', () => {
       layout: 'one',
       quotes: [{ text: 'It changed my mornings.', by: 'Ana, a member' }],
     });
-  });
-});
-
-describe('clock', () => {
-  it('writes a film length as H does', () => {
-    expect(clock(29)).toBe('0:29');
-    expect(clock(134)).toBe('2:14');
-    expect(clock(3850)).toBe('1:04:10');
-    expect(clock(null)).toBe('0:00');
   });
 });

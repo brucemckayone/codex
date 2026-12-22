@@ -8,7 +8,9 @@
  * make the server call somewhere it chose.
  *
  * A logo that cannot be an icon (see `servesAsIcon`), or any failed read, is
- * `null`: the platform's icon stands in and the You page says less.
+ * `null`: the platform's icon stands in and the You page says less. A caller
+ * that caches its answer reads `readOrgAppIconOutcome`, which tells the two
+ * apart: only a definite "no icon" may be cached as one.
  */
 import { DOMAINS } from '@codex/constants';
 import type { RequestEvent } from '@sveltejs/kit';
@@ -44,17 +46,37 @@ export async function readOrgAppIcon(
   logoUrl: string | null | undefined,
   options: ReadOptions
 ): Promise<OrgAppIconBytes | null> {
-  if (!logoUrl) return null;
+  return (await readOrgAppIconOutcome(logoUrl, options)).icon;
+}
+
+/**
+ * What reading the logo as an icon came to: the icon; none, for certain (no
+ * logo, or one that cannot serve as an icon); or none because the read
+ * failed (`failed`), which says nothing about the logo.
+ */
+export type OrgAppIconOutcome =
+  | { icon: OrgAppIconBytes; failed: false }
+  | { icon: null; failed: boolean };
+
+export async function readOrgAppIconOutcome(
+  logoUrl: string | null | undefined,
+  options: ReadOptions
+): Promise<OrgAppIconOutcome> {
+  const none = { icon: null, failed: false } as const;
+  if (!logoUrl) return none;
   try {
     const response = await readLogo(new URL(logoUrl), options);
-    if (!response?.ok) return null;
+    if (!response) return none;
+    if (!response.ok) return { icon: null, failed: true };
     const bytes = new Uint8Array(await response.arrayBuffer());
     const size = pngSize(bytes);
-    return size && servesAsIcon(size) ? { bytes, ...size } : null;
+    return size && servesAsIcon(size)
+      ? { icon: { bytes, ...size }, failed: false }
+      : none;
   } catch (error) {
     logger.warn('org-app-icon: logo read failed', {
       error: error instanceof Error ? error.message : String(error),
     });
-    return null;
+    return { icon: null, failed: true };
   }
 }

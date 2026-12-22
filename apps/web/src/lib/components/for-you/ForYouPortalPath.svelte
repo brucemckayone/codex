@@ -38,7 +38,7 @@
   import type { PortalPathPractice } from '$lib/for-you/portal-path';
   import { startPracticeHref, startPracticeInTap } from '$lib/portals/inside/start';
   import type { ForYouPortal } from '$lib/for-you/types';
-  import { formatDurationHuman } from '$lib/utils/format';
+  import { formatDurationHuman, kindWord } from '$lib/utils/format';
   import { getThumbnailUrl } from '$lib/utils/image';
   import * as m from '$paraglide/messages';
   import PortalStageRows from './PortalStageRows.svelte';
@@ -69,15 +69,10 @@
       : m.for_you_portal_practices({ done, total });
   });
 
-  const KIND = {
-    video: m.content_type_video,
-    audio: m.content_type_audio,
-    written: m.content_type_article,
-  } as const;
 
   const nextMeta = $derived(
     next
-      ? [KIND[next.contentType](), formatDurationHuman(next.durationSeconds)]
+      ? [kindWord(next.contentType), formatDurationHuman(next.durationSeconds)]
           .filter(Boolean)
           .join(' · ')
       : ''

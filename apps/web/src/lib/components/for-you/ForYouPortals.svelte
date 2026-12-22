@@ -19,6 +19,7 @@
   read keeps its box and says so quietly.
 -->
 <script lang="ts">
+  import { reducedMotion } from '$lib/motion/view-transition';
   import { page } from '$app/state';
   import { portalsInOrder, portalsTally } from '$lib/for-you/yours';
   import type { ForYouPortal, ForYouRead } from '$lib/for-you/types';
@@ -91,7 +92,7 @@
   /** A tab chose: the slider goes there (at once, under reduced motion). */
   function choose(id: string, focus = false) {
     onId = id;
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reduce = reducedMotion();
     slideEls[id]?.scrollIntoView({
       behavior: reduce ? 'auto' : 'smooth',
       block: 'nearest',

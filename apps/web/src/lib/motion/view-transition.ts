@@ -46,6 +46,16 @@ export interface TransitionEnv {
 const REDUCE = '(prefers-reduced-motion: reduce)';
 
 /**
+ * Whether the reader asks for reduced motion, read when it is asked (a move,
+ * a jump, a scroll into view): a move then lands at once. False where there
+ * is nothing to ask (the server). Here, beside every move's own reading of
+ * it, so no place loads a module of its own for it.
+ */
+export function reducedMotion(): boolean {
+  return typeof matchMedia === 'function' && matchMedia(REDUCE).matches;
+}
+
+/**
  * A DOM update that outlasts this is shown without its fade: skipping
  * completes the transition at once, so the page never waits on Chrome's own
  * four-second timeout.

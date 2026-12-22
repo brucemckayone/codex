@@ -10,9 +10,10 @@
   and takes the `#inside` anchor the first screen points to.
 -->
 <script lang="ts">
+  import { kindWord } from '$lib/utils/format';
   import { PlayIcon } from '$lib/components/ui/Icon';
   import type { FrontPiece } from '$lib/front/front-model';
-  import { KIND_WORD, lengthOf } from '$lib/front/front-model';
+  import { lengthOf } from '$lib/front/front-model';
   import type { TasteView } from '$lib/front/front-view';
   import FrontCard from './FrontCard.svelte';
   import FrontImg from './FrontImg.svelte';
@@ -54,7 +55,7 @@
               {/if}
               <span class="fr-li__w">
                 <b class="fr-li__t">{p.title}</b>
-                <span class="fr-li__m">{[KIND_WORD[p.kind], lengthOf(p), p.topic].filter(Boolean).join(', ')}</span>
+                <span class="fr-li__m">{[kindWord(p.kind), lengthOf(p), p.topic].filter(Boolean).join(', ')}</span>
               </span>
             </a>
             {#if p.preview}

@@ -85,7 +85,8 @@
   import * as m from '$paraglide/messages';
   import { claim, displaced, mark, release, showing } from './now-playing.svelte';
   import { playErrorName, playNow, settleStart } from './start';
-  import { clock as timeText, loadedTo, type PlayerClock } from './timeline';
+  import { clock as timeText } from '$lib/utils/format';
+  import { loadedTo, type PlayerClock } from './timeline';
 
   interface CaptionTrack {
     src: string;

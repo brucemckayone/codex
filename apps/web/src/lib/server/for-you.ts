@@ -76,13 +76,13 @@ export function settle<T>(
 export async function readViewer(api: Api, orgId: string, withTiers = true) {
   // The subscription and the membership decide which welcome it is, so a
   // failure of either fails the standing (a member must never be offered a
-  // membership). Following only words it, and the plans only price the offer.
+  // membership). So does a failed follow read: the standing hydrates the
+  // browser's follow store, which must never take a guess. The plans only
+  // price the offer.
   const [current, membership, following, tiers] = await Promise.all([
     start(() => api.subscription.getCurrent(orgId)),
     start(() => api.org.getMyMembership(orgId)),
-    start(() => api.org.isFollowing(orgId))
-      .then((r) => r?.following === true)
-      .catch(() => false),
+    start(() => api.org.isFollowing(orgId)).then((r) => r?.following === true),
     withTiers
       ? start(() => api.tiers.list(orgId)).catch(() => [])
       : Promise.resolve([]),

@@ -571,6 +571,13 @@ describe('the parts part 10.10 adds (Codex-4mxee.10.10)', () => {
     });
   });
 
+  it('a failed follow read fails the standing: the follow store never takes a guess', async () => {
+    const api = fakeApi({});
+    api.org.isFollowing.mockRejectedValueOnce(new Error('down'));
+    const sets = await readOrgSets(api as never, ORG, ['standing']);
+    expect(sets.standing).toEqual({ ok: false });
+  });
+
   it('the activity: what is under way with its topics, your portals, the visit, your courses', async () => {
     const api = fakeApi({});
     const sets = await readOrgSets(api as never, ORG, ['activity'], {

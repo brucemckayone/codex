@@ -11,9 +11,10 @@
   boxes already the size of both.
 -->
 <script lang="ts">
+  import { kindWord } from '$lib/utils/format';
   import { ChevronDownIcon, PlayIcon } from '$lib/components/ui/Icon';
   import type { FrontPiece, FrontPortal, FrontTopic } from '$lib/front/front-model';
-  import { lengthOf, lenStep, KIND_WORD, n, gbp } from '$lib/front/front-model';
+  import { lengthOf, lenStep, n, gbp } from '$lib/front/front-model';
   import type { PosterUrls } from '$lib/front/front-poster';
   import type { FrontView } from '$lib/front/front-view';
   import { topWords } from '$lib/front/front-world';
@@ -136,7 +137,7 @@
             <span class="fr-feat__img fr-blank"><PlayIcon fill="currentColor" /></span>
           {/if}
           <span class="fr-feat__w">
-            <span class="fr-label">{KIND_WORD[p.kind]}{lengthOf(p) ? `, ${lengthOf(p)}` : ''}. Free once you join</span>
+            <span class="fr-label">{kindWord(p.kind)}{lengthOf(p) ? `, ${lengthOf(p)}` : ''}. Free once you join</span>
             <b class="fr-feat__t">{p.title}</b>
             <span class="fr-feat__go"><PlayIcon fill="currentColor" />{p.preview ? 'Play a 30-second preview' : 'Have a look'}</span>
           </span>

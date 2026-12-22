@@ -22,6 +22,7 @@
   the world (`FrontWorld`) is the page's only canvas.
 -->
 <script lang="ts">
+  import { reducedMotion } from '$lib/motion/view-transition';
   import { flushSync, onMount, tick } from 'svelte';
   import { invalidate } from '$app/navigation';
   import { page } from '$app/state';
@@ -201,7 +202,7 @@
     for (const el of [firstAsk, closeAsk]) if (el) pin.observe(el);
 
     let rising: IntersectionObserver | null = null;
-    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (!reducedMotion()) {
       rise = true;
       rising = new IntersectionObserver(
         (entries) => {

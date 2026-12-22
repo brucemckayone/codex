@@ -17,18 +17,15 @@
  * A visitor is sent to Explore filtered to the kind, as before. The page is
  * this person's (what opens the cards), so it is never shared-cached.
  */
-import { CACHE_PRESETS } from '@codex/constants';
 import { redirect } from '@sveltejs/kit';
 import { isKindRoute, KIND_ROUTES } from '$lib/kinds/view';
-import { ensureDrawn } from '$lib/org-copy/ensure-drawn';
+import { drawPlace } from '$lib/org-copy/ensure-drawn';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ params, parent, route, setHeaders }) => {
   const { org, inside, sets, setsLater } = await parent();
   if (!isKindRoute(params.kind)) redirect(303, '/explore');
   if (!inside) redirect(303, `/explore?type=${KIND_ROUTES[params.kind]}`);
-  // Only has an effect while the server draws the first page.
-  setHeaders({ 'Cache-Control': CACHE_PRESETS.private });
-  await ensureDrawn(org, route.id, { sets, setsLater });
+  await drawPlace({ route, setHeaders }, org, { sets, setsLater });
   return { kind: params.kind };
 };

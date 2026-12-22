@@ -4,11 +4,11 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { CourseDashboardData } from '$lib/journeys/types';
+import { hours } from '../hours';
 import {
   daysAway,
   doneLine,
   homeWay,
-  hours,
   insidePathOf,
   kindLen,
   landOf,

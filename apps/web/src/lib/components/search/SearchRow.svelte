@@ -10,6 +10,7 @@
   heading face, its description, and Enter on a desktop.
 -->
 <script lang="ts">
+  import { firstLetter } from '$lib/utils/format';
   import { LockIcon } from '$lib/components/ui/Icon';
   import { markParts, type RowTag, type SearchHit } from '$lib/search/screen';
   import { getThumbnailUrl } from '$lib/utils/image';
@@ -30,7 +31,7 @@
 
   const title = $derived(markParts(hit.title, tokens));
   const description = $derived(best && hit.description ? markParts(hit.description, tokens) : []);
-  const initial = $derived((Array.from(hit.title.trim())[0] ?? '·').toUpperCase());
+  const initial = $derived(firstLetter(hit.title) || '·');
 </script>
 
 <a

@@ -25,6 +25,7 @@
   players swap pieces on it themselves (Codex-1g5lh.12).
 -->
 <script lang="ts">
+  import { clock } from '$lib/utils/format';
   import { onMount, tick } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
   import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
@@ -353,10 +354,6 @@
   }
 
   const title = $derived(player.piece?.title ?? '');
-  const clock = (s: number) => {
-    const t = Math.max(0, Math.round(s));
-    return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
-  };
 </script>
 
 <!-- A press on the small player is followed on the window: the first move
@@ -452,7 +449,7 @@
         {#if player.refusal}{refusalWord(player.refusal)}{:else if player.loading}Loading…{:else}{piece.line}{/if}
       </span>
     </button>
-    <span class="gp__time" aria-hidden="true">{clock(player.time)} of {clock(player.duration)}</span>
+    <span class="gp__time" aria-hidden="true">{clock(Math.round(player.time))} of {clock(Math.round(player.duration))}</span>
     <button
       type="button"
       class="gp__btn gp__toggle"

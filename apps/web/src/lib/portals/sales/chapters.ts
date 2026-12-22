@@ -45,6 +45,8 @@ import { transformationDefinition } from '$lib/page-builder/kit/blocks/transform
 import { COPY } from '$lib/page-builder/kit/model/copy';
 import { pausedLine } from '$lib/page-builder/kit/model/cta';
 import { formatCleanPrice } from '$lib/page-builder/offer-paths';
+import { kindWord } from '$lib/utils/format';
+import { hours } from '../hours';
 import { AROUND } from './arc';
 
 /** Where a chapter stands in the world's story (its travel is its place). */
@@ -153,19 +155,8 @@ const WORDS = [
 export const countWord = (k: number): string => WORDS[k] ?? String(k);
 const plural = (k: number, one: string, many = `${one}s`) =>
   `${k} ${k === 1 ? one : many}`;
-/** H portal.js `hours`: "40 min", "2 h", "2 h 18 min". */
-export function hours(min: number): string {
-  if (min < 60) return `${min} min`;
-  const rest = min % 60;
-  return `${Math.floor(min / 60)} h${rest ? ` ${rest} min` : ''}`;
-}
 const minutesOf = (seconds: number | null | undefined) =>
   seconds ? Math.max(1, Math.round(seconds / 60)) : 0;
-const KIND_WORD = {
-  audio: 'Recording',
-  video: 'Video',
-  written: 'Article',
-} as const;
 const KINDS_WORD = {
   audio: 'recordings',
   video: 'videos',
@@ -176,7 +167,7 @@ export function kindLen(
   practice: Pick<JourneyPracticeView, 'contentType' | 'durationSeconds'>
 ): string {
   const min = minutesOf(practice.durationSeconds);
-  return [KIND_WORD[practice.contentType], min ? `${min} min` : null]
+  return [kindWord(practice.contentType), min ? `${min} min` : null]
     .filter(Boolean)
     .join(' · ');
 }

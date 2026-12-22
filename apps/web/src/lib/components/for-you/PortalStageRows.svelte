@@ -20,7 +20,7 @@
     PortalPathPractice,
     PortalPathStage,
   } from '$lib/for-you/portal-path';
-  import { formatDurationHuman } from '$lib/utils/format';
+  import { formatDurationHuman, kindWord } from '$lib/utils/format';
   import * as m from '$paraglide/messages';
 
   interface Props {
@@ -35,15 +35,10 @@
   const LONG_LIST = 6;
   const long = $derived(stage.practices.length > LONG_LIST);
 
-  const KIND = {
-    video: m.content_type_video,
-    audio: m.content_type_audio,
-    written: m.content_type_article,
-  } as const;
 
   const metaOf = (practice: PortalPathPractice) =>
     [
-      KIND[practice.contentType](),
+      kindWord(practice.contentType),
       practice.seconds ? formatDurationHuman(practice.seconds) : null,
     ]
       .filter(Boolean)

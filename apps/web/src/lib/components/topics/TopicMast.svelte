@@ -25,7 +25,7 @@
   import type { NextThing } from '$lib/topics/page';
   import { LONG_BLURB } from '$lib/topics/page';
   import type { ContinueWatchingItem } from '$lib/utils/continue-watching';
-  import { formatDuration, formatDurationHuman, formatPrice } from '$lib/utils/format';
+  import { formatDuration, formatDurationHuman, formatPrice, kindWord, continueProgress } from '$lib/utils/format';
   import { getThumbnailUrl } from '$lib/utils/image';
   import { buildContentUrl } from '$lib/utils/subdomain';
   import { page } from '$app/state';
@@ -56,11 +56,6 @@
     audio: m.frame_kind_listen,
     written: m.frame_kind_read,
   };
-  const KIND: Record<PieceType, () => string> = {
-    video: m.content_type_video,
-    audio: m.content_type_audio,
-    written: m.content_type_article,
-  };
   const hrefOf = (piece: { slug: string | null; id: string; organizationSlug?: string | null }) =>
     buildContentUrl(page.url, {
       slug: piece.slug,
@@ -75,25 +70,21 @@
     audio: m.library_resume_listening,
     article: m.library_resume_reading,
   };
-  const KIND_OF: Record<ContinueWatchingItem['contentType'], () => string> = {
-    video: m.content_type_video,
-    audio: m.content_type_audio,
-    article: m.content_type_article,
-  };
   /** A piece the topic lists, as Carry on names its kind (while its row is on its way). */
   const ITEM_KIND: Record<PieceType, ContinueWatchingItem['contentType']> = {
     video: 'video',
     audio: 'audio',
     written: 'article',
   };
-  const lengthOf = (item: ContinueWatchingItem) => item.progress.durationSeconds || item.duration;
+  const progressOf = (item: ContinueWatchingItem) =>
+    continueProgress(item.progress.positionSeconds ?? 0, item.progress.durationSeconds, item.duration);
   const leftOf = (item: ContinueWatchingItem) => {
-    const left = lengthOf(item) - (item.progress.positionSeconds ?? 0);
+    const { left } = progressOf(item);
     return left > 0 ? m.library_time_remaining({ time: formatDurationHuman(left) }) : null;
   };
   const percentOf = (item: ContinueWatchingItem) => {
-    const length = lengthOf(item);
-    return length > 0 ? Math.min(100, Math.round(((item.progress.positionSeconds ?? 0) / length) * 100)) : 0;
+    const { percent } = progressOf(item);
+    return percent === null ? 0 : Math.min(100, Math.round(percent));
   };
 </script>
 
@@ -198,7 +189,7 @@
                 {/if}
                 <span class="tm__piece-words">
                   <b>{item.title}</b>
-                  <span>{KIND_OF[item.contentType]()}{#if left}, {left}{/if}</span>
+                  <span>{kindWord(item.contentType)}{#if left}, {left}{/if}</span>
                   <span class="tm__track" aria-hidden="true">
                     <span class="tm__done" style:inline-size="{percentOf(item)}%"></span>
                   </span>
@@ -231,7 +222,7 @@
                 <span class="tm__piece-words">
                   <b>{piece.title}</b>
                   <span>
-                    {KIND[piece.contentType]()}{#if piece.durationSeconds}, {formatDuration(piece.durationSeconds)}{/if}
+                    {kindWord(piece.contentType)}{#if piece.durationSeconds}, {formatDuration(piece.durationSeconds)}{/if}
                   </span>
                 </span>
               </a>

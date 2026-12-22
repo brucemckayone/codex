@@ -17,6 +17,7 @@
   lifts it out of the dock into a corner (GlobalPlayer).
 -->
 <script lang="ts">
+  import { clock } from '$lib/utils/format';
   import { goto } from '$app/navigation';
   import { ListPlayIcon, PauseIcon, PlayIcon, XIcon } from '$lib/components/ui/Icon';
   import { getThumbnailUrl } from '$lib/utils/image';
@@ -37,11 +38,6 @@
   const pct = $derived(
     player.duration > 0 ? Math.min(100, (player.time / player.duration) * 100) : 0
   );
-  const clock = (s: number) => {
-    const t = Math.max(0, Math.round(s));
-    return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
-  };
-
   function open() {
     if (player.piece) void goto(player.piece.href);
   }
@@ -102,7 +98,7 @@
       >
         <b>{piece.title}</b><span>{sub}</span>
       </button>
-      <span class="np__time" aria-hidden="true">{clock(player.time)} of {clock(player.duration)}</span>
+      <span class="np__time" aria-hidden="true">{clock(Math.round(player.time))} of {clock(Math.round(player.duration))}</span>
       <button type="button" class="np__btn" data-pl="toggle" aria-label={player.paused ? 'Play' : 'Pause'} onclick={() => player.toggle()}>
         {#if player.paused}<PlayIcon fill="currentColor" />{:else}<PauseIcon fill="currentColor" />{/if}
       </button>

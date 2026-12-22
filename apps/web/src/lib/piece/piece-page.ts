@@ -14,17 +14,14 @@ import { romanOf } from '$lib/for-you/portal-path';
 import { portalTakesOf, takesLabel } from '$lib/for-you/takes';
 import type { ForYouAccess } from '$lib/for-you/types';
 import type { ContentCourseLink } from '$lib/journeys/types';
-import { formatDurationHuman } from '$lib/utils/format';
+import { formatDurationHuman, kindWord } from '$lib/utils/format';
 import { getDisplayThumbnail } from '$lib/utils/thumbnail';
 import * as m from '$paraglide/messages';
 
 export type PieceKind = 'video' | 'audio' | 'written';
 
-const KIND: Record<string, (() => string) | undefined> = {
-  video: m.piece_kind_video,
-  audio: m.piece_kind_audio,
-  written: m.piece_kind_written,
-};
+const isPieceKind = (kind: string): kind is PieceKind =>
+  kind === 'video' || kind === 'audio' || kind === 'written';
 
 /**
  * The kind and its length: "Video, 20 min", "Article, 6 min read". The
@@ -35,7 +32,7 @@ export function kindLine(
   kind: PieceKind | (string & {}),
   seconds: number | null | undefined
 ): string {
-  const name = KIND[kind]?.() ?? '';
+  const name = isPieceKind(kind) ? kindWord(kind) : '';
   const length = formatDurationHuman(seconds ? Math.round(seconds) : 0);
   if (!name || !length) return name || length;
   return kind === 'written'
@@ -57,15 +54,6 @@ export function resumeSeconds(
     return null;
   const percent = (progress.positionSeconds / progress.durationSeconds) * 100;
   return percent > 2 && percent < 95 ? progress.positionSeconds : null;
-}
-
-/** A position as a clock: "9:24", "1:02:03". */
-export function clock(seconds: number): string {
-  const s = Math.max(0, Math.floor(seconds));
-  const h = Math.floor(s / 3600);
-  const mm = Math.floor((s % 3600) / 60);
-  const ss = String(s % 60).padStart(2, '0');
-  return h > 0 ? `${h}:${String(mm).padStart(2, '0')}:${ss}` : `${mm}:${ss}`;
 }
 
 /** Where the piece sits in one portal: "Practice 4 of 11, in stage 2, Listening". */

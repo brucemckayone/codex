@@ -97,11 +97,6 @@ export async function loadSavedFromServer(): Promise<boolean> {
   }
 }
 
-/** Whether this piece is in the person's Saved on this device. */
-export function isSaved(contentId: string): boolean {
-  return savedCollection?.state.has(contentId) ?? false;
-}
-
 /** A refused or failed write: the server's Saved is the truth. */
 function settleFromServer(action: string, contentId: string, error: unknown) {
   logger.error(`Failed to ${action} Saved`, {

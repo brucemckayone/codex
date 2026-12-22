@@ -39,12 +39,12 @@ export interface MembershipPageData {
 }
 
 async function readPlan(api: Api, orgId: string): Promise<MembershipPlanRead> {
+  // A failed read of the plans fails the plan: read as none, the page would
+  // say no membership is on offer. `settle` logs it, and the page shows its
+  // failed box with Try again.
   const [current, tiers] = await Promise.all([
     api.subscription.getCurrent(orgId),
-    // The plans only price Change plan and the offer: their failure is none.
-    api.tiers
-      .list(orgId)
-      .catch(() => []),
+    api.tiers.list(orgId),
   ]);
   return { current: current ?? null, tiers: tiers ?? [] };
 }

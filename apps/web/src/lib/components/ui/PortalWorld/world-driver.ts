@@ -127,7 +127,7 @@ export interface WorldHandle {
 }
 
 /** A world's own clock: it runs only while its world is drawn frame after frame. */
-export function worldClock(
+function worldClock(
   pace = 1,
   from = START_S
 ): { (now: number): number; pace: number } {
@@ -143,7 +143,7 @@ export function worldClock(
 }
 
 /** Boxes of `elements` in the canvas's height units, y up, as the shader reads them. */
-export function boxesIn(
+function boxesIn(
   canvas: DOMRect,
   rects: readonly DOMRect[],
   slots: number
@@ -164,7 +164,7 @@ export function boxesIn(
 }
 
 /** The mean colour of every seventh pixel: what the world looks like, as a whole. */
-export function toneOf(shot: Captured): string {
+function toneOf(shot: Captured): string {
   const d = shot.pixels;
   let r = 0;
   let g = 0;

@@ -109,6 +109,20 @@ describe('GlobalPlayer — the piece changes under it', () => {
     unmount(host);
   });
 
+  test('its time reads hours past the hour, as the stage does', async () => {
+    const host = await mountHost();
+    player.start(
+      { ...piece('long', 'audio'), durationSeconds: 4503 },
+      { stream: stream('long') }
+    );
+    flushSync();
+    await started('long');
+    expect(document.querySelector('.gp__time')?.textContent).toBe(
+      '0:00 of 1:15:03'
+    );
+    unmount(host);
+  });
+
   test('closing it takes the player and its words away without a throw', async () => {
     const host = await mountHost();
     player.start(piece('a'), { stream: stream('a') });

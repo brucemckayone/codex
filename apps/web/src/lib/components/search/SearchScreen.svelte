@@ -31,6 +31,8 @@
     asked for first; the press it missed is handed on (`early`).
 -->
 <script lang="ts">
+  import { reducedMotion } from '$lib/motion/view-transition';
+  import { firstLetter } from '$lib/utils/format';
   import Awaits, { PENDING } from '$lib/components/ui/Skeleton/Awaits.svelte';
   import Skeleton from '$lib/components/ui/Skeleton/Skeleton.svelte';
   import {
@@ -346,7 +348,6 @@
 
   const backInto = () =>
     opener?.isConnected && opener.getClientRects().length > 0 ? opener : shownSearchButton(wide.current);
-  const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   function cover(on: boolean) {
     document.documentElement.toggleAttribute('data-search-open', on);
@@ -418,7 +419,7 @@
    */
   function grow() {
     if (!screen || !inner) return;
-    if (reduced()) {
+    if (reducedMotion()) {
       screen.animate([{ opacity: 0 }, { opacity: 1 }], { duration: calmMs(), easing: 'linear' });
       return;
     }
@@ -467,7 +468,7 @@
       visible = false;
       return;
     }
-    if (reduced()) {
+    if (reducedMotion()) {
       const fade = screen.animate([{ opacity: 1 }, { opacity: 0 }], { duration: calmMs(), easing: 'linear' });
       fade.onfinish = () => {
         if (!open) visible = false;
@@ -699,7 +700,6 @@
       .slice(0, 2)
       .map((word) => (Array.from(word)[0] ?? '').toUpperCase())
       .join('');
-  const firstOf = (name: string) => (Array.from(name.trim())[0] ?? '·').toUpperCase();
   const topicCoverOf = (slug: string): string | null =>
     startValue?.topics.ok ? (startValue.topics.value.find((t) => t.slug === slug)?.coverImageUrl ?? null) : null;
 
@@ -856,7 +856,7 @@
       {#if topic.coverImageUrl}
         <img src={getThumbnailUrl(topic.coverImageUrl, 'sm')} alt="" loading="lazy" />
       {:else}
-        <i>{firstOf(topic.name)}</i>
+        <i>{firstLetter(topic.name) || '·'}</i>
       {/if}
     </span>
     <span class="sr-cover__label">
@@ -1010,14 +1010,14 @@
                     {@const picture = topicCoverOf(topic.slug)}
                     <button type="button" class="sr-chip" onclick={() => narrowTo('topic', topic.slug, true)}>
                       <span class="sr-dot" aria-hidden="true">
-                        {#if picture}<img src={getThumbnailUrl(picture, 'sm')} alt="" />{:else}{firstOf(topic.name)}{/if}
+                        {#if picture}<img src={getThumbnailUrl(picture, 'sm')} alt="" />{:else}{firstLetter(topic.name) || '·'}{/if}
                       </span>
                       <span>{m.search_hint_topic()}{topic.name}</span>
                     </button>
                   {/each}
                   {#each hintMakers as [id, name] (id)}
                     <button type="button" class="sr-chip" onclick={() => narrowTo('maker', id, true)}>
-                      <span class="sr-dot sr-dot--who" aria-hidden="true">{firstOf(name)}</span>
+                      <span class="sr-dot sr-dot--who" aria-hidden="true">{firstLetter(name) || '·'}</span>
                       <span>{m.search_hint_maker()}{name}</span>
                     </button>
                   {/each}

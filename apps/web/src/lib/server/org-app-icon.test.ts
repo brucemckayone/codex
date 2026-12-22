@@ -5,7 +5,7 @@
  * or a read that fails, is no icon (the platform's stands in).
  */
 import { describe, expect, it, vi } from 'vitest';
-import { readOrgAppIcon } from './org-app-icon';
+import { readOrgAppIcon, readOrgAppIconOutcome } from './org-app-icon';
 
 vi.mock('$lib/observability', () => ({
   logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() },
@@ -137,5 +137,35 @@ describe('readOrgAppIcon', () => {
         local: true,
       })
     ).toBeNull();
+  });
+});
+
+describe('readOrgAppIconOutcome', () => {
+  const at = (fetch: typeof globalThis.fetch) =>
+    readOrgAppIconOutcome('http://localhost:4100/o/logo.png', {
+      platform: undefined,
+      fetch,
+      local: true,
+    });
+
+  it('tells a failed read apart from a logo that cannot be an icon', async () => {
+    const down = vi.fn(async () => {
+      throw new Error('down');
+    });
+    expect(await at(down)).toEqual({ icon: null, failed: true });
+    const missing = vi.fn(async () => new Response('no', { status: 503 }));
+    expect(await at(missing)).toEqual({ icon: null, failed: true });
+    const wordmark = vi.fn(async () => ok(png(600, 120)));
+    expect(await at(wordmark)).toEqual({ icon: null, failed: false });
+  });
+
+  it('is none, for certain, without a logo', async () => {
+    expect(
+      await readOrgAppIconOutcome(null, {
+        platform: undefined,
+        fetch: vi.fn(),
+        local: true,
+      })
+    ).toEqual({ icon: null, failed: false });
   });
 });

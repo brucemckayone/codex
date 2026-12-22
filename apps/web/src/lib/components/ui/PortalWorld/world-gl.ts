@@ -671,8 +671,3 @@ export function addWorldView(
     },
   };
 }
-
-/** Whether this module holds a context of its own now. */
-export function ownsContext(): boolean {
-  return Boolean(gpu?.own);
-}

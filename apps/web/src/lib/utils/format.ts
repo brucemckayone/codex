@@ -7,6 +7,7 @@ import {
   READING_MIN_SECONDS,
   READING_WORDS_PER_MINUTE,
 } from '@codex/constants';
+import * as m from '$paraglide/messages';
 
 const LOCALE = 'en-GB';
 
@@ -201,6 +202,11 @@ export function formatCount(count: number): string {
   return countFormatter.format(count);
 }
 
+/** A name's first letter, upper-cased: a topic's or a piece's initial tile (empty for no name). */
+export function firstLetter(name: string): string {
+  return (Array.from(name.trim())[0] ?? '').toUpperCase();
+}
+
 /**
  * Extract avatar initials from a display name with an optional fallback.
  *
@@ -244,4 +250,55 @@ export function getInitials(
   }
 
   return '??';
+}
+
+// The clock, the kind's word and a piece's progress, which every place
+// shows: here beside the other formatters, not in modules of their own, as
+// each module is one more file every place loads (check:weight counts them).
+
+/** Seconds as `m:ss`, or `h:mm:ss` from the hour; `0:00` until there is a figure. */
+export function clock(seconds: number): string {
+  const whole =
+    Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : 0;
+  const hours = Math.floor(whole / 3600);
+  const minutes = Math.floor((whole % 3600) / 60);
+  const secs = String(whole % 60).padStart(2, '0');
+  return hours > 0
+    ? `${hours}:${String(minutes).padStart(2, '0')}:${secs}`
+    : `${minutes}:${secs}`;
+}
+
+/**
+ * A piece's kind in one word, the app's own: "Video", "Recording", "Article"
+ * (the `content_type_*` messages). The one table for it: a page that names a
+ * kind with other words ("Reading", a plural) says so in its own. A written
+ * piece is `written` in the data and `article` on a card: one word.
+ */
+const WORD = {
+  video: m.content_type_video,
+  audio: m.content_type_audio,
+  written: m.content_type_article,
+  article: m.content_type_article,
+} as const;
+
+export function kindWord(kind: keyof typeof WORD): string {
+  return WORD[kind]();
+}
+
+/**
+ * Where a piece under way is: its length (the progress's own figure, else the
+ * piece's), the seconds left (never below 0), and how far through it is (a
+ * percent, unrounded; null with no length). Topic pages and Your library each
+ * word it and round it their own way.
+ */
+export function continueProgress(
+  positionSeconds: number,
+  ...lengths: (number | null | undefined)[]
+): { length: number; left: number; percent: number | null } {
+  const length = lengths.find((seconds) => !!seconds) ?? 0;
+  return {
+    length,
+    left: Math.max(0, length - positionSeconds),
+    percent: length > 0 ? (positionSeconds / length) * 100 : null,
+  };
 }

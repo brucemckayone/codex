@@ -239,3 +239,8 @@ export function portalsTally(cards: readonly PortalLike[]): {
     finished: by('completed'),
   };
 }
+
+/** The portals that are yours, by page: none until your portals are read. */
+export function yoursIds(yours: ForYouRead<{ pageId: string }[]>): Set<string> {
+  return new Set(yours.ok ? yours.value.map((card) => card.pageId) : []);
+}

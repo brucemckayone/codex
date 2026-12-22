@@ -14,6 +14,7 @@
   `data-topic-pic`), so the topic move grows it into the next page's top.
 -->
 <script lang="ts">
+  import { firstLetter } from '$lib/utils/format';
   import Carousel from '$lib/components/carousel/Carousel.svelte';
   import type { TopicItem } from '$lib/components/topic/topic-card.types';
   import { coverCropSizes, getThumbnailSrcset, getThumbnailUrl } from '$lib/utils/image';
@@ -38,7 +39,6 @@
       : topic.contentCount === 1
         ? m.for_you_topic_count_one()
         : m.for_you_topic_count_other({ count: String(topic.contentCount) });
-  const initialOf = (name: string) => (Array.from(name.trim())[0] ?? '').toUpperCase();
 </script>
 
 <section class="tpl" {id} data-part="others" aria-labelledby="{id}-h">
@@ -72,7 +72,7 @@
               decoding="async"
             />
           {:else}
-            <span class="tpl-plate__mark">{initialOf(topic.name)}</span>
+            <span class="tpl-plate__mark">{firstLetter(topic.name)}</span>
           {/if}
         </span>
         <span class="tpl-plate__label">

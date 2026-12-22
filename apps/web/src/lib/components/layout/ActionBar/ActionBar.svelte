@@ -27,6 +27,7 @@
   Filters after a rule.
 -->
 <script lang="ts">
+  import { reducedMotion } from '$lib/motion/view-transition';
   import { page } from '$app/state';
   import { leadsTo, markedUrl, pressedUrl } from '../marked-url';
   import {
@@ -84,9 +85,6 @@
   const searchLabel = $derived(tools?.searchLabel ?? m.frame_search_everything());
   /** The page's tools when they hold something: H draws no empty group. */
   const held = $derived(tools && barToolsHold(tools) ? tools : null);
-  const instant = () =>
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   // From the press, not the load (`marked-url.ts`).
   const current = $derived(currentKind(markedUrl().pathname, markedUrl().searchParams));
   /**
@@ -163,7 +161,7 @@
                 type="button"
                 class="action-bar__kind"
                 aria-current={own.current === jump.target ? 'location' : undefined}
-                onclick={() => jumpTo(jump.target, instant())}
+                onclick={() => jumpTo(jump.target, reducedMotion())}
               >
                 {jump.label}
               </button>

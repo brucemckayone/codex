@@ -9,6 +9,7 @@
   Filters sheet is.
 -->
 <script lang="ts">
+  import { firstLetter } from '$lib/utils/format';
   import { FilterDrawer } from '$lib/components/ui/FilterDrawer';
   import { getThumbnailUrl } from '$lib/utils/image';
   import * as m from '$paraglide/messages';
@@ -34,7 +35,6 @@
   const { open, onOpenChange, counts, all, picked, onpick }: Props = $props();
 
   const NONE = { topic: null as string | null };
-  const initialOf = (name: string) => (Array.from(name.trim())[0] ?? '').toUpperCase();
 </script>
 
 <FilterDrawer
@@ -88,7 +88,7 @@
                     decoding="async"
                   />
                 {:else}
-                  {initialOf(count.topic.name)}
+                  {firstLetter(count.topic.name)}
                 {/if}
               </span>
               <span class="kts__name">{count.topic.name}</span>

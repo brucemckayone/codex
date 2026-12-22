@@ -156,15 +156,6 @@ export interface FrontView {
   joinCount: number;
 }
 
-/** A film's length as H writes it, "0:29", "1:04:10". */
-export function clock(seconds: number | null | undefined): string {
-  const s = Math.max(0, Math.round(seconds ?? 0));
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const r = String(s % 60).padStart(2, '0');
-  return h ? `${h}:${String(m).padStart(2, '0')}:${r}` : `${m}:${r}`;
-}
-
 /** The first screen's media inputs, for the page and the head alike. */
 export function mediaData(i: FrontInput, lead: Lead): MediaData {
   return {

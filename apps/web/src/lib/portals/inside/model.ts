@@ -10,6 +10,7 @@
  */
 import { portalPathOf } from '$lib/for-you/portal-path';
 import type { CourseDashboardData } from '$lib/journeys/types';
+import { hours } from '../hours';
 
 /** A practice's kind, as H names them (a written practice is a reading). */
 export type InsideKind = 'video' | 'audio' | 'article';
@@ -181,13 +182,6 @@ export const stageName = (s: InsideStage): string =>
 /** A stage in full: "Stage I, Arriving", or "Stage III". */
 export const stageFull = (s: InsideStage): string =>
   s.named ? `Stage ${s.num}, ${s.name}` : `Stage ${s.num}`;
-
-/** H `hours`: "35 min", "1 h", "2 h 18 min". */
-export function hours(min: number): string {
-  if (min < 60) return `${min} min`;
-  const h = Math.floor(min / 60);
-  return min % 60 ? `${h} h ${min % 60} min` : `${h} h`;
-}
 
 /**
  * How far, in two parts, each kept whole (H `progressWords`; pace left out,

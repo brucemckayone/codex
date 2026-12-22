@@ -39,7 +39,6 @@
   import { player } from '$lib/components/player/global-player.svelte';
   import { resolveWorld } from '$lib/components/ui/PortalWorld';
   import { stageArc, type WorldArc } from '$lib/components/ui/PortalWorld/world-model';
-  import { shaderTone } from '$lib/components/ui/ShaderHero/shader-tone';
   import type { CourseDashboardData } from '$lib/journeys/types';
   import { AT_HOME, insideHref, practiceKey } from '$lib/portals/inside/address';
   import {
@@ -52,6 +51,7 @@
   } from '$lib/portals/inside/model';
   import { groundUnderHold } from '$lib/portals/inside/held-ground';
   import type { InsideAbout, InsidePracticePart, InsideRead } from '$lib/portals/inside/types';
+  import { takeOverPage } from '$lib/portals/take-over';
   import { readPracticeInside } from '$lib/remote/inside.remote';
   import { getThumbnailUrl } from '$lib/utils/image';
   import InsideHome from './InsideHome.svelte';
@@ -267,11 +267,17 @@
     }
   });
   let endedFor: string | null = null;
-  $effect(() => {
-    // A film or recording of this portal played to its end counts as done when it is your next.
+  // The piece that has played to its end, or null: read on every playback tick, but
+  // the effect below runs only when it changes, never per tick.
+  const endedPiece = $derived.by(() => {
     const id = player.piece?.id;
     const ended = player.started && player.paused && player.duration > 0 && player.time >= player.duration - 1;
-    if (!id || !ended) return;
+    return id && ended ? id : null;
+  });
+  $effect(() => {
+    // A film or recording of this portal played to its end counts as done when it is your next.
+    const id = endedPiece;
+    if (!id) return;
     untrack(() => {
       if (endedFor === id) return;
       const x = path.list.find((p) => p.contentId === id);
@@ -356,19 +362,6 @@
   onMount(() => {
     loadCourseCompletionsFromServer(dashboard.completions);
     hydrated = true;
-    const html = document.documentElement;
-    html.setAttribute('data-ins-open', '');
-    // What it covers is out of reach while it is open: Tab never leaves the page (H).
-    const inerted: Element[] = [];
-    for (let el: Element | null = root ?? null; el && el !== document.body; el = el.parentElement) {
-      for (const sibling of el.parentElement?.children ?? []) {
-        if (sibling === el || sibling.hasAttribute('inert') || sibling.matches('script, style, link')) continue;
-        sibling.setAttribute('inert', '');
-        inerted.push(sibling);
-      }
-    }
-    // The app's own moving background stands still under the page: it is covered.
-    const letGo = shaderTone.hold();
     // The keys meant for what it covers do not reach it (H round P8b): the
     // search's / and Cmd/Ctrl+K, the sidebar's [. Escape is the page's: its
     // path first (a phone), then Back. The frame listens on window as the
@@ -389,7 +382,8 @@
         e.stopImmediatePropagation();
       }
     };
-    addEventListener('keydown', onKey, true);
+    // Out of reach, and the background still, under it while it is open (H).
+    const restore = takeOverPage(root, { mark: 'data-ins-open', onKey });
     // The done line's completion is written as you leave, whichever way.
     const onHide = () => {
       if (document.visibilityState === 'hidden') commit();
@@ -399,10 +393,7 @@
     requestAnimationFrame(sideToHere);
     return () => {
       commit();
-      html.removeAttribute('data-ins-open');
-      for (const el of inerted) el.removeAttribute('inert');
-      letGo();
-      removeEventListener('keydown', onKey, true);
+      restore();
       removeEventListener('pagehide', commit);
       document.removeEventListener('visibilitychange', onHide);
       clearTimeout(sayTimer);

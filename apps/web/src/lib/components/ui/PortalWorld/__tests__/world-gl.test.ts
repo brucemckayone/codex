@@ -206,16 +206,14 @@ describe('one context per page', () => {
   });
 
   test('with nothing lent it makes one of its own, and gives it up the moment one is lent', async () => {
-    const { lendContext, addWorldView, stats, ownsContext } = await load();
+    const { lendContext, addWorldView, stats } = await load();
     aView(addWorldView).start();
     run(3);
     expect(stats.made).toBe(1);
-    expect(ownsContext()).toBe(true);
     const hero = readingGl();
     lendContext(hero.gl);
     expect(ownGl?.calls.lost).toBe(1);
     run(3);
-    expect(ownsContext()).toBe(false);
     expect(stats.made).toBe(1);
     expect(hero.fake.counts.sim).toBeGreaterThan(0);
   });

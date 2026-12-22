@@ -13,7 +13,7 @@
  */
 import type { TopicItem } from '$lib/components/topic/topic-card.types';
 import type { JourneyCardView } from '$lib/page-builder';
-import { formatDuration } from '$lib/utils/format';
+import { formatDuration, kindWord } from '$lib/utils/format';
 import * as m from '$paraglide/messages';
 import type { ForYouPiece, ForYouRead } from './types';
 
@@ -34,14 +34,6 @@ export const pieceKind = (
   piece: Pick<ForYouPiece, 'contentType'>
 ): 'video' | 'audio' | 'article' =>
   piece.contentType === 'written' ? 'article' : piece.contentType;
-
-/** The kinds' names, the app's own (content_type_*). */
-export const kindWord = (kind: 'video' | 'audio' | 'article'): string =>
-  ({
-    video: m.content_type_video,
-    audio: m.content_type_audio,
-    article: m.content_type_article,
-  })[kind]();
 
 /** A pick's verb, the cards' own words: Watch, Listen, Read, Look inside. */
 export function pickCta(pick: ForYouPick): string {

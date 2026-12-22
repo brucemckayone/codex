@@ -43,9 +43,11 @@
     continueShown,
     newSinceShown,
     startHereShows,
+    yoursIds,
   } from '$lib/for-you/yours';
   import { claimBarTools } from '$lib/components/layout/ActionBar/bar-tools.svelte';
   import type { EnrolledJourneyCard } from '$lib/page-builder';
+  import { onScrollFrame } from '$lib/utils/on-scroll-frame';
   import * as m from '$paraglide/messages';
   import ForYouContinuePart from './ForYouContinue.svelte';
   import ForYouLibrary from './ForYouLibrary.svelte';
@@ -109,10 +111,6 @@
   const portalsAndAccess = $derived(
     Promise.all([data.yours.portals, data.yours.access])
   );
-
-  /** The portals that are yours, by page. */
-  const yoursIds = (yours: ForYouRead<EnrolledJourneyCard[]>) =>
-    new Set(yours.ok ? yours.value.map((card) => card.pageId) : []);
 
   /** Each pick's line and button, once the access and your portals are read. */
   const pickWordsOf = $derived(
@@ -186,21 +184,10 @@
   // of the window. One rectangle, on scroll.
   $effect(() => {
     if (held) return;
-    let frame = 0;
-    const spy = () => {
-      frame = 0;
+    return onScrollFrame(() => {
       const top = document.getElementById(orgId)?.getBoundingClientRect().top;
       half = top !== undefined && top < window.innerHeight * 0.25 ? orgId : yoursId;
-    };
-    const onScroll = () => {
-      if (!frame) frame = requestAnimationFrame(spy);
-    };
-    spy();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => {
-      window.removeEventListener('scroll', onScroll);
-      if (frame) cancelAnimationFrame(frame);
-    };
+    });
   });
 
   /** Portals to start: neither yours nor already picked. */

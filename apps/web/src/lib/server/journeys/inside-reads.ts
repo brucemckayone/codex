@@ -48,12 +48,21 @@ export async function readInsidePractice(
       practiceSlug
     );
     if (!data) return { ok: false };
-    const media = data.practice.contentType !== 'written';
-    const viewable = media
-      ? await resolveCanView(ctx, null, data.practice.contentId).catch(
-          () => false
-        )
-      : true;
+    // Only an answered no withholds the stream: a check that failed is not a
+    // no, so the part fails, and the page offers Try again.
+    let viewable = true;
+    if (data.practice.contentType !== 'written') {
+      try {
+        viewable = await resolveCanView(ctx, null, data.practice.contentId);
+      } catch (err) {
+        logReadFailure(
+          'Inside: the view check was not read',
+          { courseId, contentId: data.practice.contentId },
+          err
+        );
+        return { ok: false };
+      }
+    }
     return {
       ok: true,
       value: {
