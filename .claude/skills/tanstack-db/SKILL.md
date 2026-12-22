@@ -24,8 +24,8 @@ is used for `useLiveQuery`**.
 > **The browser's copy of the org (part 10.9, merged).** `apps/web/src/lib/org-copy/` holds
 > the org's catalogue and the person's standing in localStorage, outside TanStack DB: see
 > §5. Today only Watch, Listen, Read and Browse draw from it. Lane P (part 10.10) is moving
-> more places onto it and is NOT merged; this file does not describe that work. The design
-> intent is perf/design.html in docs/handover/org-landing-sources/.
+> more places onto it and is NOT merged; this file does not describe that work. Its design is
+> written beside the code, in `apps/web/src/lib/org-copy/org-copy.svelte.ts`.
 
 ---
 
@@ -197,7 +197,7 @@ org-copy.svelte.ts:69-71). Set shapes: `lib/org-copy/sets.ts` (`OrgCatalogue`, `
   and refreshed by a version check. NO TIMERS in it.
 - Read today by Watch, Listen and Read (`(space)/[kind=kind]/+page.svelte:36`, drawn through
   `kindViewOf`) and Browse (`(space)/browse/+page.ts:24`). Those two places have NO server
-  load, so a move to them asks the server nothing (`e2e/org/moves.spec.ts` holds that);
+  load, so a move to them asks the server nothing (`apps/web/e2e/org/moves.spec.ts` holds that);
   only an empty copy asks, once (`[kind=kind]/+page.ts`). Other places still read the
   server. Lane P (part 10.10) is moving more places onto the copy and is unmerged.
 

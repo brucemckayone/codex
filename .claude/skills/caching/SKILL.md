@@ -18,8 +18,8 @@ contradicts. Collection internals live in the `tanstack-db` skill.
 > asks the server nothing on a move. Freshness is a version check on tab return or on the next
 > move after five minutes, with no timers (§6). Today only Watch, Listen, Read and Browse draw
 > from the copy. Lane P (part 10.10) is moving more places onto it and is unmerged; this file
-> does not describe that work. Design intent: perf/design.html in
-> docs/handover/org-landing-sources/.
+> does not describe that work. Its design is written
+> beside the code, in `apps/web/src/lib/org-copy/org-copy.svelte.ts`.
 
 ## 0. Read first
 
