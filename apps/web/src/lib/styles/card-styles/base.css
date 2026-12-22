@@ -29,6 +29,23 @@
      quieter; prod OBB's mid ink (l 0.48, no AA margin) barely moves — and
      the nudge then pulls it back to AA wherever quiet would fail. */
   --card-quiet: rgb(from oklch(from var(--color-text) calc(l + (0.5 - l) * 0.3) c h) var(--_gl-r) var(--_gl-g) var(--_gl-b));
+  /* The 20 styles at about the same size (round C1; the owner: "cards ...
+     of roughly similar dimensions showing roughly the same amount of
+     image"). Two ratios, both from the card's own cover shape, so a tile
+     in any style shows about as much picture as its neighbours:
+     - --card-pic-ratio, the PICTURE of a tile whose words sit under it: the
+       cover, never wider than square. A wide cover makes a short tile in a
+       phone grid or a narrow column, so a tile draws it square; a square or
+       tall cover is already tall enough. Cinema and album read it (they
+       size the picture, never the card, which would cover their words).
+     - --card-floor-ratio, the picture a tile whose words sit OVER it (the
+       glass styles) shows at least above them: the same square a wide
+       cover is drawn as. Their card shape stays the dial; this is only its
+       floor, read against the card's own width (`cqi` from StyledCard's
+       scope box), plus whatever the words take, so a narrow tile grows
+       instead of shrinking to a strip. */
+  --card-pic-ratio: min(var(--card-cover-ratio, 16 / 9), 1);
+  --card-floor-ratio: 1;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -89,17 +106,27 @@
 
 /* ── Body ────────────────────────────────────────────────────────────── */
 :where(.sc__body) { display: flex; flex: 1; flex-direction: column; gap: var(--space-1-5); min-inline-size: 0; padding-block: var(--space-3) 0; }
-:where(.sc__kicker) { font-size: var(--text-xs); font-weight: var(--font-semibold); letter-spacing: var(--tracking-wider); text-transform: uppercase; color: var(--card-quiet); }
+/* The kicker is a label: it takes the brand's own label case
+   (`--text-transform-label`; MARROW's is none), never a case of its own. */
+:where(.sc__kicker) { font-size: var(--text-xs); font-weight: var(--font-semibold); letter-spacing: var(--tracking-wider); text-transform: var(--text-transform-label, uppercase); color: var(--card-quiet); }
 /* (0,1,0) under :where — the org brand's heading colour backstop
    ([data-org-brand] :is(h1…h6)) would otherwise win; styles override at
    (0,2,0)+ anyway. */
 :where(.sc) .sc__title { color: inherit; font-family: var(--font-heading); font-weight: var(--heading-weight, var(--font-semibold)); font-size: var(--text-lg); line-height: var(--leading-tight); overflow-wrap: anywhere; text-wrap: balance; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 :where(.sc__desc) { font-size: var(--text-sm); line-height: var(--leading-snug); color: var(--card-quiet); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
-:where(.sc__meta) { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-1-5); font-size: var(--text-sm); line-height: var(--leading-snug); color: var(--card-quiet); }
-:where(.sc__meta > [data-m] + [data-m])::before { content: '·'; margin-inline-end: var(--space-1-5); }
+/* The meta's parts wrap, and a separator never starts a line ("7 min read /
+   · Luzura Peralta" at a 4-up grid's width). Each part after the first draws
+   its separator centred in a box exactly as wide as the gap
+   (`--card-meta-sep`) and is pulled back over that gap: on one line the
+   separator sits between two parts; a part that wraps starts its line with
+   the separator outside the meta's box, where `overflow-x: clip` hides it.
+   A style tunes the spacing with `--card-meta-sep`, never with `gap`. */
+:where(.sc__meta) { --card-meta-sep: calc(var(--space-1-5) * 2 + 0.25em); display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--card-meta-sep); overflow-x: clip; font-size: var(--text-sm); line-height: var(--leading-snug); color: var(--card-quiet); }
+:where(.sc__meta > [data-m] + [data-m]) { margin-inline-start: calc(-1 * var(--card-meta-sep)); }
+:where(.sc__meta > [data-m] + [data-m])::before { content: '·'; display: inline-block; inline-size: var(--card-meta-sep); text-align: center; }
 :where(.sc__meta [data-m='creator']) { display: inline-flex; align-items: center; gap: var(--space-1-5); }
-/* In the inline-flex creator item the gap already spaces the dot. */
-:where(.sc__meta > * + [data-m='creator'])::before { margin-inline-end: 0; }
+/* In the inline-flex creator item the gap would space the dot twice. */
+:where(.sc__meta > * + [data-m='creator'])::before { margin-inline-end: calc(-1 * var(--space-1-5)); }
 :where(.sc__avatar) { display: none; }
 :where(.sc__note) { font-size: var(--text-xs); color: var(--card-quiet); }
 
@@ -116,9 +143,24 @@
   mask-image: repeating-linear-gradient(to right, black 0 calc(100% / var(--n) - var(--border-width)), transparent calc(100% / var(--n) - var(--border-width)) calc(100% / var(--n)));
 }
 
+/* ── A list item that holds a card carries no prose margin ──────────────
+   base.css gives every `li` but the last a bottom margin, for lists in
+   words. A card grid spaces its cards with its own gap, and the margin made
+   the row holding the last card uneven: a grid stretches each item's margin
+   box, so a card with the margin stood shorter than the last one beside it
+   (Codex-4mxee.9, round 3: More, 262px beside 268px). */
+li:has(> .sc-scope) { margin-block-end: 0; }
+
 /* ── Foot: value + action on one line, pinned to the card's foot ─────── */
 :where(.sc__foot) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-2); margin-block-start: auto; }
 :where(.sc__price) { font-weight: var(--font-semibold); }
+/* Words in the price slot ("Included with membership") wrap: every style keeps
+   an amount on one line, and a narrow card clipped its words (Codex-4mxee.6).
+   As in prototype H, words too long for the line take it, and the arrow goes
+   to the line below (H measured: The cenote descent, words 150x40 at 283,
+   arrow at 326). The row keeps one height: see the list rule above and
+   StyledCard's `.sc-scope` (Codex-4mxee.9, round 3). */
+[data-card-style] .sc__price[data-words] { white-space: normal; min-inline-size: 0; }
 :where(.sc__status) { font-size: var(--text-sm); color: var(--card-quiet); }
 :where(.sc__cta) {
   display: inline-flex; align-items: center; gap: var(--space-1); margin-inline-start: auto;
@@ -138,6 +180,12 @@
 /* ── Paused: the image goes grey and recedes; the words stay AA ──────── */
 :where(.sc[data-dimmed] .sc__media) { filter: grayscale(1); }
 :where(.sc[data-dimmed] .sc__img) { opacity: var(--opacity-60); }
+
+/* The styles tuned their kicker's tracking (0.1em to 0.2em) for capitals;
+   in a brand's lower case that reads as holes between letters (prototype H,
+   cards/base.css, round B2). One value for all but editorial, whose small
+   caps are its own type. Weighted to beat each style's own kicker rule. */
+[data-card-style]:not([data-card-style='editorial']) .sc .sc__kicker { letter-spacing: var(--tracking-wide); }
 
 /* ── Motion: every style's transitions stop for reduced motion ───────── */
 @media (prefers-reduced-motion: reduce) {

@@ -120,6 +120,19 @@ jobs:
       - name: Public-bundle editor import boundary check
         run: pnpm --filter web run check:brand-boundary
 
+      # Codex-4mxee.10.15: the three known causes of a place's code growing
+      # (perf/weight-1.html, section 4): a layout importing a page, a layout
+      # importing $lib/collections, and a dynamic read of the messages
+      # namespace (m[key] keeps all 5,241 messages). Each loads on every
+      # place. See apps/web/scripts/check-weight-boundaries.mjs. Self-test
+      # first, as for the boundary gate above. The weight check itself reads
+      # the build, so it runs in testing.yml's test job, right after it.
+      - name: Code weight boundaries self-test
+        run: pnpm --filter web run check:weight-boundaries:test
+
+      - name: Code weight boundaries (no layout imports a page or $lib/collections; no m[key])
+        run: pnpm --filter web run check:weight-boundaries
+
       # Codex-vlphc.1 (epic Codex-2yvc8): every modal is built from the
       # shared Dialog parts. Dialog.Content clips at 85vh and only
       # Dialog.Body scrolls, so a page's own wrapper between the two hid the
@@ -164,6 +177,66 @@ jobs:
 
       - name: Output-door gate (ShaderHero draws through bindOutput)
         run: pnpm --filter web run check:output-door
+
+      # Codex-4mxee.10.14: the loader rule. Every server load under the org
+      # (studio excluded) sends its frame first: one that waits on more than
+      # one read must stream a part (CLAUDE.md, Shell + Stream), as /topics
+      # and /new did not before part 10.10. And each names no more distinct
+      # worker reads than its cap in src/lib/perf/budgets.json
+      # (workerCalls.perPlace.places; raising one needs the owner). Text
+      # only, with TypeScript's parser. See apps/web/scripts/check-loader-rule.mjs.
+      # Self-test first.
+      - name: Loader rule self-test
+        run: pnpm --filter web run check:loader-rule:test
+
+      - name: Loader rule (frame first, worker reads capped)
+        run: pnpm --filter web run check:loader-rule
+
+      # Codex-4mxee.10.18 step 6: the skeleton rule. An org page draws a part
+      # it has not read yet with Awaits (src/lib/components/ui/Skeleton) and
+      # no other way: no {#await}, no shape outside an Awaits's waiting
+      # snippet, no skeleton class drawn by hand, no shimmer or pulse
+      # keyframes of its own. Owner 2026-12-19: "its also not all skeletons
+      # ... feels like ther should be a shared component that handles all of
+      # this". Svelte's own parser, no build. See
+      # apps/web/scripts/check-skeleton-rule.mjs. Self-test first.
+      - name: Skeleton rule self-test
+        run: pnpm --filter web run check:skeleton-rule:test
+
+      - name: Skeleton rule (every org-page wait is an Awaits)
+        run: pnpm --filter web run check:skeleton-rule
+
+      # Codex-4mxee.10.18 step 9: the :has() rule. No `A:has(B) C` whose C
+      # names no class, id, attribute or tag. Chromium keeps one :has()
+      # invalidation set for the whole page, and the shell anchors :has() at
+      # <html> and <body>. So one such C made every node put into the page
+      # restyle all of it: each stylesheet a background read appends, each
+      # part that streams in. A dead utility did that on every org page. The
+      # topic page's style after usable went 170 → 52 ms without it. Svelte's
+      # own CSS parser, no build. See apps/web/scripts/check-has-rule.mjs.
+      # Self-test first.
+      - name: 'The :has() rule self-test'
+        run: pnpm --filter web run check:has-rule:test
+
+      - name: "The :has() rule (no :has() before a subject that can't be narrowed)"
+        run: pnpm --filter web run check:has-rule
+
+      # Codex-4mxee.10.18: the side-panel rule. The owner, 2026-12-21: "the
+      # library side bar is not on the far right". The kind views and the
+      # library each hand-built a column and a full-height panel, and the
+      # library's kept the page's cap, so from 1440 its panel stopped short
+      # of the window's edge while the action bar placed itself as if it
+      # were flush right. SidePanelPage now draws the column and the panel
+      # and tells the bar. Under routes/_org/ and lib/components/ (less the
+      # studio and the page builder), this fails a var(--container-drawer)
+      # grid column, a sticky 100dvh panel, or a claimSidePanel call outside
+      # the layout. Svelte's own CSS parser, no build. See
+      # apps/web/scripts/check-side-panel.mjs. Self-test first.
+      - name: 'The side-panel rule self-test'
+        run: pnpm --filter web run check:side-panel:test
+
+      - name: 'The side-panel rule (a side panel is drawn by SidePanelPage)'
+        run: pnpm --filter web run check:side-panel
 
       # Codex-1yd58 WP-8: the shader gate. A GLSL error is invisible to tsc,
       # biome and the unit tests (a shader is a string until a browser

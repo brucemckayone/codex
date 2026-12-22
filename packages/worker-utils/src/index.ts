@@ -17,11 +17,16 @@ export { createBodyParsingMiddleware } from './body-parsing-middleware';
 // thin/standalone). The membership fan-out is shared by organization-api and
 // admin-api (Codex-2hxff.44).
 export {
+  bumpOrgContentVersion,
+  bumpOrgJourneysVersion,
+  type CourseOfferCacheArgs,
+  courseOfferCache,
   dispatchOrgPublicInvalidation,
   dispatchOrgSlugInvalidation,
   type InvalidateOrgSlugCacheArgs,
   invalidateMemberCaches,
   invalidateMembershipCache,
+  invalidateOrgContentCaches,
   invalidateOrgSlugCache,
   type MemberCacheCtx,
 } from './cache-fanout';
@@ -42,6 +47,21 @@ export {
   createEnvValidationMiddleware,
   type EnvValidationConfig,
 } from './env-validation';
+// The Front's kept copy, the write side (Codex-4mxee.13.2): organization-api
+// purges, every other worker asks it over the worker HMAC.
+export {
+  FRONT_PURGE_AGAIN_MS,
+  FRONT_PURGE_LATER_MAX_URLS,
+  FRONT_PURGE_LATER_PATH,
+  FRONT_PURGE_ROUTE,
+  frontCopyUrl,
+  frontPurgePath,
+  type HeldFrontPurge,
+  isHeldFrontPurge,
+  purgeFrontAgain,
+  purgeOrgFront,
+  requestFrontPurge,
+} from './front-copy';
 // Health check utilities
 export {
   type HealthCheckResult,
@@ -87,6 +107,15 @@ export {
   createStandardMiddlewareChain,
   type MiddlewareChainOptions,
 } from './middleware-chain';
+// A person's own standing at one org, cached (Codex-4mxee.10.18 step 12).
+export {
+  bumpPersonStanding,
+  PERSON_STANDING_TTL_S,
+  type PersonStandingContext,
+  readActiveMembership,
+  readFollowing,
+  writeCreatorMembership,
+} from './person-standing';
 // Procedure pattern (tRPC-style)
 export {
   type AuthLevel,

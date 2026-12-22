@@ -122,7 +122,11 @@ describe('CourseJourneyService.updateJourneySellMedia as an attach path', () => 
 
   beforeAll(async () => {
     db = setupTestDatabase();
-    svc = new CourseJourneyService({ db, environment: 'test' });
+    svc = new CourseJourneyService({
+      db,
+      environment: 'test',
+      offers: undefined,
+    });
     [creatorId] = await seedTestUsers(db, 1);
     orgId = takeFirst(
       await db

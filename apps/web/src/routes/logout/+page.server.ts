@@ -11,7 +11,7 @@ export const actions: Actions = {
 
     // Invalidate session server-side (DB row + KV cache)
     if (sessionCookie) {
-      await invalidateAuthSession(platform, sessionCookie);
+      await invalidateAuthSession(platform, sessionCookie, url.origin);
     }
 
     // Delete cookie from SvelteKit response

@@ -37,6 +37,7 @@ import {
   createTestConnectAccountInput,
   createTestContentInput,
   createTestMoneyDeps,
+  createTestOfferCache,
   createTestSubscriptionInput,
   createTestTierInput,
   createUniqueSlug,
@@ -100,7 +101,11 @@ describe('plan access — decision, library, checklist (Codex-2hxff.91)', () => 
       contentApiBaseUrl: 'https://api.revelations.studio',
       hlsTokenSecret: 'test-worker-shared-secret',
     });
-    plans = new PlanAccessService({ db, environment: 'test' });
+    plans = new PlanAccessService({
+      db,
+      environment: 'test',
+      offers: undefined,
+    });
     contentService = new ContentService({ db, environment: 'test' });
   });
 
@@ -532,6 +537,39 @@ describe('plan access — decision, library, checklist (Codex-2hxff.91)', () => 
       expect(await ticksOf(b)).toEqual([]);
     });
 
+    it('bumps the offer of every course of the org once its courses change (Codex-4mxee.10.18 step 8)', async () => {
+      const orgId = await org('delta-offers');
+      const basic = await tier(orgId, 1);
+      const c = takeFirst(
+        await db
+          .insert(courses)
+          .values({
+            organizationId: orgId,
+            creatorId,
+            slug: createUniqueSlug('offer-course'),
+            title: 'Offer course',
+          })
+          .returning({ id: courses.id })
+      ).id;
+      const offers = createTestOfferCache();
+      const bumping = new PlanAccessService({
+        db,
+        environment: 'test',
+        offers,
+      });
+
+      await bumping.setTierItems(orgId, basic, {
+        add: { contentIds: [], courseIds: [c] },
+        remove: none,
+      });
+      expect(offers.bumps.changedInOrg).toEqual([orgId]);
+      await bumping.setTierItems(orgId, basic, {
+        add: none,
+        remove: { contentIds: [], courseIds: [c] },
+      });
+      expect(offers.bumps.changedInOrg).toEqual([orgId, orgId]);
+    });
+
     it('refuses ids it cannot include (free, followers, team, another org, deleted), naming them, and writes nothing', async () => {
       const orgId = await org('ineligible');
       const otherOrg = await org('ineligible-other');
@@ -933,6 +971,7 @@ describe('plan access — decision, library, checklist (Codex-2hxff.91)', () => 
       const saving = new CourseAccessService({
         db,
         environment: 'test',
+        offers: undefined,
       }).setTierAccess(orgId, courseId, [basic, pro]);
       const early = await stateAfterAWhile(saving);
       deleting.release();

@@ -22,9 +22,18 @@ import type {
 import { logger } from '$lib/observability';
 import { markPracticeCompleted } from '$lib/remote/journeys.remote';
 import {
+  dismissFromContinue,
   getPlaybackProgress,
+  restoreToContinue,
   savePlaybackProgress,
+  unfinishPlayback,
 } from '$lib/remote/library.remote';
+import {
+  markDismissed,
+  markFinished as markFinishedInLibrary,
+  markLibrarySent,
+  markPracticeDone,
+} from './library';
 import { purgeLocalCollection } from './purge-collection';
 
 /**
@@ -63,6 +72,12 @@ export interface PlaybackProgress {
   practiceCompletionSource?: CompletionSource | null;
   /** null = completion written locally but not yet persisted server-side. */
   practiceCompletionSyncedAt?: string | null;
+  /**
+   * When this person removed the piece from Continue on this device
+   * (`removeFromContinue`), or absent/null. A play here clears it, as the
+   * server's next save clears `dismissed_at` (Codex-4mxee.3.3).
+   */
+  dismissedAt?: string | null;
 }
 
 /**
@@ -130,6 +145,7 @@ export function updateLocalProgress(
       draft.percentComplete = percentComplete;
       draft.updatedAt = now;
       draft.syncedAt = null; // Mark as unsynced
+      draft.dismissedAt = null; // A play brings it back to Continue
     });
   } else {
     progressCollection.insert({
@@ -210,6 +226,8 @@ export async function syncProgressToServer(): Promise<void> {
       progressCollection.update(progress.contentId, (draft) => {
         draft.syncedAt = new Date().toISOString();
       });
+      // Your library's In progress reads the server's record of it.
+      markLibrarySent();
     } catch (error) {
       if (isForbiddenError(error)) {
         // Access was revoked (cancellation, refund, etc.). Stop retrying
@@ -231,6 +249,227 @@ export async function syncProgressToServer(): Promise<void> {
       // Will retry next sync
     }
   }
+}
+
+/**
+ * Write one row now, and answer the undo (Codex-4mxee.5.2): the row as it
+ * was, or no row when there was none. The undo stands down if something has
+ * written the row since (a play, say): that write is newer than the action
+ * being undone.
+ */
+function writeRowUndoably(
+  contentId: string,
+  write: (draft: PlaybackProgress) => void,
+  fresh: PlaybackProgress
+): () => void {
+  if (!progressCollection) return () => {};
+  const collection = progressCollection;
+  const found = collection.state.get(contentId);
+  const before = found ? { ...found } : null;
+  if (before) collection.update(contentId, write);
+  else collection.insert(fresh);
+  const mark = { ...(collection.state.get(contentId) ?? fresh) };
+  return () => {
+    const now = collection.state.get(contentId);
+    const untouched =
+      !!now &&
+      now.updatedAt === mark.updatedAt &&
+      now.dismissedAt === mark.dismissedAt;
+    if (!untouched) return;
+    if (!before) {
+      collection.delete(contentId);
+      return;
+    }
+    collection.update(contentId, (draft) => {
+      Object.assign(draft, before);
+      // A mark this row never had goes with the undo.
+      if (before.dismissedAt === undefined) draft.dismissedAt = undefined;
+    });
+  };
+}
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * Undo a Continue action (Codex-4mxee.10.6; prototype H's Undo, kit/app.js
+ * `data-ct-undo`): both stores are put back now, exactly as they were, then
+ * the server is asked. Answers whether the server took it back; when it
+ * refuses, the action stands here again, as it still does there.
+ */
+export type ContinueUndo = () => Promise<boolean>;
+
+/**
+ * The card's row as the server served it (For you's Continue): what an undo
+ * of "Mark as finished" puts back there, its position and its place.
+ */
+export interface ContinueWas {
+  positionSeconds: number;
+  durationSeconds: number;
+  /** The row's own time: it orders Continue, so it is the card's place. */
+  updatedAt: string;
+}
+
+/**
+ * Remove a piece from Continue (Codex-4mxee.3.3, D1 decision 3: with the
+ * account, so on every device). Optimistic: this store and the library's row
+ * are stamped now, so both rails drop it at once (`withoutDismissed`,
+ * `isInProgress`); then the server write. If the server refuses, both are
+ * put back and this answers null (For you's Continue menu, Codex-4mxee.5.2):
+ * the piece returns here rather than staying gone on this device alone. Once
+ * the server holds it, this answers its undo (Codex-4mxee.10.6).
+ *
+ * Any play this device has not sent yet goes first: the server's next save
+ * clears a removal, so a pending heartbeat landing after it would undo it.
+ * A row is inserted when this device holds none (the piece was played
+ * elsewhere), already synced: there is no play to send, only the mark.
+ */
+export async function removeFromContinue(
+  contentId: string
+): Promise<ContinueUndo | null> {
+  if (!progressCollection) return null;
+  const now = new Date().toISOString();
+
+  /** Stamp both stores; answers how to put them back. */
+  const apply = () => {
+    const undoRow = writeRowUndoably(
+      contentId,
+      (draft) => {
+        draft.dismissedAt = now;
+      },
+      {
+        contentId,
+        positionSeconds: 0,
+        durationSeconds: 0,
+        completed: false,
+        percentComplete: 0,
+        updatedAt: now,
+        syncedAt: now,
+        dismissedAt: now,
+      }
+    );
+    // The library's own row too: its Continue reads that store, not this one.
+    const undoLibrary = markDismissed(contentId, now);
+    return () => {
+      undoRow();
+      undoLibrary();
+    };
+  };
+  let putBack = apply();
+
+  try {
+    await syncProgressToServer();
+    await dismissFromContinue(contentId);
+  } catch (error) {
+    putBack();
+    logger.error('Failed to remove from Continue', {
+      contentId,
+      error: errorText(error),
+    });
+    return null;
+  }
+
+  return async () => {
+    putBack();
+    try {
+      await restoreToContinue(contentId);
+      return true;
+    } catch (error) {
+      putBack = apply();
+      logger.error('Failed to undo a removal from Continue', {
+        contentId,
+        error: errorText(error),
+      });
+      return false;
+    }
+  };
+}
+
+/**
+ * Mark a piece as finished, from For you's Continue menu (Codex-4mxee.5.2):
+ * played to its end, so it leaves Continue on every device. Optimistic, as
+ * `removeFromContinue` is: this store and the library's row are written now,
+ * then the end is saved with the server (which marks it completed at 95%,
+ * `VIDEO_PROGRESS.COMPLETION_THRESHOLD`). If the server refuses, both are put
+ * back and this answers null. Once the server holds it, this answers its undo
+ * (Codex-4mxee.10.6), which puts the server's row back as `was` says.
+ *
+ * @param durationSeconds - The piece's length; an article's is its reading
+ *   time, as the reader saves it. Never under one second, so the end is 100%.
+ * @param was - The card's row as the server served it.
+ */
+export async function markFinished(
+  contentId: string,
+  durationSeconds: number,
+  was: ContinueWas
+): Promise<ContinueUndo | null> {
+  if (!progressCollection) return null;
+  const now = new Date().toISOString();
+  const end = Math.max(1, Math.round(durationSeconds));
+  const finished = (draft: PlaybackProgress) => {
+    draft.positionSeconds = end;
+    draft.durationSeconds = end;
+    draft.completed = true;
+    draft.percentComplete = 100;
+    draft.updatedAt = now;
+    // This action sends the end itself; the periodic sync need not.
+    draft.syncedAt = now;
+  };
+
+  /** Write both stores as finished; answers how to put them back. */
+  const apply = () => {
+    const undoRow = writeRowUndoably(contentId, finished, {
+      contentId,
+      positionSeconds: end,
+      durationSeconds: end,
+      completed: true,
+      percentComplete: 100,
+      updatedAt: now,
+      syncedAt: now,
+    });
+    const undoLibrary = markFinishedInLibrary(contentId, now, end);
+    return () => {
+      undoRow();
+      undoLibrary();
+    };
+  };
+  let putBack = apply();
+
+  try {
+    await savePlaybackProgress({
+      contentId,
+      positionSeconds: end,
+      durationSeconds: end,
+    });
+  } catch (error) {
+    putBack();
+    logger.error('Failed to mark as finished', {
+      contentId,
+      error: errorText(error),
+    });
+    return null;
+  }
+
+  return async () => {
+    putBack();
+    try {
+      await unfinishPlayback({
+        contentId,
+        positionSeconds: Math.max(0, Math.round(was.positionSeconds)),
+        durationSeconds: Math.max(1, Math.round(was.durationSeconds || end)),
+        updatedAt: was.updatedAt,
+      });
+      return true;
+    } catch (error) {
+      putBack = apply();
+      logger.error('Failed to undo a finish', {
+        contentId,
+        error: errorText(error),
+      });
+      return false;
+    }
+  };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -286,6 +525,9 @@ export function markPracticeComplete(
       practiceCompletionSyncedAt: null,
     });
   }
+
+  // The library's own row too: its Continue reads that store, not this one.
+  markPracticeDone(contentId, now);
 
   // Fire the server write; retried on failure by syncCompletionsToServer.
   void syncCompletionsToServer();

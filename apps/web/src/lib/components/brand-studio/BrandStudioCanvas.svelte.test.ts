@@ -44,7 +44,11 @@ describe('BrandStudioCanvas', () => {
   let component: ReturnType<typeof mount> | null = null;
 
   function render(
-    props: { previewOrigin?: string; contentSlug?: string } = {}
+    props: {
+      previewOrigin?: string;
+      contentSlug?: string;
+      showFront?: boolean;
+    } = {}
   ) {
     component = mount(BrandStudioCanvas, {
       target: document.body,
@@ -87,6 +91,14 @@ describe('BrandStudioCanvas', () => {
     groupButton('Preview route', 'Detail').click();
     flushSync();
     expect(iframes()[0].getAttribute('src')).toBe(`/content/${SLUG}`);
+  });
+
+  test('Your selling page turns the preview to the Front as a visitor sees it (12.3)', () => {
+    render({ showFront: true });
+    expect(iframes()[0].getAttribute('src')).toBe('/brand-preview/front');
+    expect(
+      groupButton('Preview route', 'Selling page').getAttribute('aria-pressed')
+    ).toBe('true');
   });
 
   test('device switch re-targets the viewport width', () => {

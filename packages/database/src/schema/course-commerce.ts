@@ -142,6 +142,15 @@ export const courseSubscriptions = pgTable(
     // account card then shows no price rather than a guess from the plan.
     amountCents: integer('amount_cents'),
 
+    // A waiting change of billing (Codex-4mxee.10.7): leaving yearly waits
+    // for the end of the paid year, as the membership's does (Codex-2hxff.97).
+    // The interval it lands on and what each period bills from then, both or
+    // neither. Mirrored from the subscription's `codex_move_interval` /
+    // `codex_move_amount` on every `customer.subscription.updated`, and
+    // written at once by the change, Stay yearly and Cancel.
+    pendingBillingInterval: varchar('pending_billing_interval', { length: 10 }),
+    pendingAmountCents: integer('pending_amount_cents'),
+
     createdAt: timestamp('created_at', { withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -168,6 +177,14 @@ export const courseSubscriptions = pgTable(
     check(
       'check_course_subscription_billing_interval',
       sql`${table.billingInterval} IN ('month', 'year')`
+    ),
+    // A waiting change of billing: interval and amount together, onto a
+    // billing that exists, never a negative bill. Every branch is a boolean
+    // (IS NULL, or an OR whose NULL side is TRUE), so the CHECK can never
+    // evaluate to NULL and pass by default.
+    check(
+      'check_course_subscription_pending_billing',
+      sql`(${table.pendingBillingInterval} IS NULL) = (${table.pendingAmountCents} IS NULL) AND (${table.pendingBillingInterval} IS NULL OR ${table.pendingBillingInterval} IN ('month', 'year')) AND (${table.pendingAmountCents} IS NULL OR ${table.pendingAmountCents} >= 0)`
     ),
   ]
 );

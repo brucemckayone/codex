@@ -42,14 +42,12 @@
   import BrandEditorColors from '$lib/components/brand-editor/levels/BrandEditorColors.svelte';
   import BrandEditorFineTuneColors from '$lib/components/brand-editor/levels/BrandEditorFineTuneColors.svelte';
   import BrandEditorFineTuneTypography from '$lib/components/brand-editor/levels/BrandEditorFineTuneTypography.svelte';
-  import BrandEditorHeaderLayout from '$lib/components/brand-editor/levels/BrandEditorHeaderLayout.svelte';
+  import BrandEditorFront from '$lib/components/brand-editor/levels/BrandEditorFront.svelte';
   import BrandEditorHeroEffects from '$lib/components/brand-editor/levels/BrandEditorHeroEffects.svelte';
   import BrandEditorHeroFilm from '$lib/components/brand-editor/levels/BrandEditorHeroFilm.svelte';
-  import BrandEditorHeroDesigner from '$lib/components/brand-editor/levels/BrandEditorHeroDesigner.svelte';
   import BrandEditorHeroText from '$lib/components/brand-editor/levels/BrandEditorHeroText.svelte';
   import BrandEditorLogo from '$lib/components/brand-editor/levels/BrandEditorLogo.svelte';
   import BrandEditorShape from '$lib/components/brand-editor/levels/BrandEditorShape.svelte';
-  import BrandEditorTopics from '$lib/components/brand-editor/levels/BrandEditorTopics.svelte';
   import BrandEditorTypography from '$lib/components/brand-editor/levels/BrandEditorTypography.svelte';
   import * as m from '$paraglide/messages';
   import ChangeLedger from './rail/ChangeLedger.svelte';
@@ -83,6 +81,11 @@
      * the preview reload token (neither is a brand token).
      */
     onpreviewreload?: () => void;
+    /**
+     * The control the rail has open, or null on the list: the route turns the
+     * preview to the selling page while "Your selling page" is open.
+     */
+    onfocuschange?: (id: RailControlId | null) => void;
   }
 
   const {
@@ -92,6 +95,7 @@
     orgName = '',
     orgDescription = null,
     onpreviewreload,
+    onfocuschange,
   }: Props = $props();
 
   // ── Navigation state ──────────────────────────────────────────────────────
@@ -116,6 +120,10 @@
     if (brandEditor.level === 'fine-tune-colors') return 'Fine-tune colours';
     if (brandEditor.level === 'fine-tune-typography') return 'Fine-tune type';
     return null;
+  });
+
+  $effect(() => {
+    onfocuschange?.(focusedId);
   });
 
   function openControl(id: RailControlId): void {
@@ -319,20 +327,17 @@
       description={orgDescription}
       onsaved={onpreviewreload}
     />
-  {:else if id === 'hero-layout'}
-    <BrandEditorHeaderLayout />
   {:else if id === 'hero-effects'}
     <BrandEditorHeroEffects />
   {:else if id === 'hero-film'}
     <BrandEditorHeroFilm onsaved={onpreviewreload} />
   {:else if id === 'hero-colours'}
     <BrandEditorFineTuneColors section="hero" />
-  {:else if id === 'hero-designer'}
-    <BrandEditorHeroDesigner />
-  {:else if id === 'topics'}
-    <BrandEditorTopics />
   {:else if id === 'cards'}
     <BrandEditorCards />
+  {:else if id === 'front'}
+    <!-- Its picture is stored at once, as the logo is: the preview reloads. -->
+    <BrandEditorFront onsaved={onpreviewreload} />
   {/if}
 {/snippet}
 

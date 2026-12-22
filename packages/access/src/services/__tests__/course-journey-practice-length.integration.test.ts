@@ -87,7 +87,11 @@ describe('CourseJourneyService.getCoursePage practice lengths (Codex-61zsk.46)',
 
   beforeAll(async () => {
     db = setupTestDatabase();
-    svc = new CourseJourneyService({ db, environment: 'test' });
+    svc = new CourseJourneyService({
+      db,
+      environment: 'test',
+      offers: undefined,
+    });
     const [seeded] = await seedTestUsers(db, 1);
     if (!seeded) throw new Error('failed to seed a test user');
     creatorId = seeded;

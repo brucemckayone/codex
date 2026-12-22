@@ -100,12 +100,6 @@ describe('ContentCard: the switch', () => {
     expect(article?.querySelectorAll('.sc__link')).toHaveLength(1);
   });
 
-  test('a loading card keeps its own skeleton under any style', () => {
-    underStyle('glass-sheet', { content: { ...CONTENT, loading: true } });
-    expect(document.querySelector('.cc--loading')).not.toBeNull();
-    expect(document.querySelector('.sc')).toBeNull();
-  });
-
   test('a revoked card brings its way back, above the link', () => {
     underStyle('glass-sheet', {
       content: { ...CONTENT, accessState: 'revoked' },

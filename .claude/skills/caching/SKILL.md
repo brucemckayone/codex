@@ -9,447 +9,234 @@ allowed-tools: Read, Grep, Glob, Bash
 
 # Caching — Decision Framework & Workflow
 
-Use this skill when any work touches caching: adding a new cached entity, changing invalidation
-logic, wiring a new collection, setting HTTP headers, or debugging stale data.
+Rewritten 2026-12-16 (Codex-wl4ab) against tip e3b82294a. **The code wins over this file.**
+Claims carry a `path:line`; read that, not the prose. Fix or delete any claim the code
+contradicts. Collection internals live in the `tanstack-db` skill.
+
+> **The browser's copy (part 10.9, merged).** The browser keeps the org's catalogue and the
+> person's standing in localStorage (`apps/web/src/lib/org-copy/`); a place that draws from it
+> asks the server nothing on a move. Freshness is a version check on tab return or on the next
+> move after five minutes, with no timers (§6). Today only Watch, Listen, Read and Browse draw
+> from the copy. Lane P (part 10.10) is moving more places onto it and is unmerged; this file
+> does not describe that work. Its design is written
+> beside the code, in `apps/web/src/lib/org-copy/org-copy.svelte.ts`.
+
+## 0. Read first
+
+```
+docs/caching-strategy.md                     strategy doc (517 lines; check its date against the code)
+packages/cache/src/versioned-cache.ts        VersionedCache: get, getWithResult, set, invalidate, getVersion, delete
+packages/cache/src/cache-keys.ts             CacheType and the COLLECTION_* key builders
+packages/constants/src/limits.ts             CACHE_PRESETS (:312), CACHE_TTL (ORG_PUBLIC_INFO_* at :591, :603)
+apps/web/src/lib/server/cache.ts             CACHE_HEADERS (re-exports the presets)
+apps/web/src/lib/client/version-manifest.ts  getStaleKeys, resolveStaleCacheTargets, updateStoredVersions
+apps/web/src/lib/collections/                client collections (tanstack-db skill)
+```
+
+`docs/caching-optimization/` does not exist; an earlier version of this skill pointed at it.
 
 ---
 
-## 0. Before You Start — Read These
+## 1. The layers
 
-Read the files relevant to the layer you are working on. Do not assume names, TTLs, or
-key patterns from memory — read the source of truth.
-
-```
-docs/caching-strategy.md                         — Full strategy, design principles, layer overview
-docs/caching-optimization/                        — Planned optimizations (check status before implementing)
-packages/cache/src/cache-keys.ts                  — CacheType enum, TTL constants, key builders
-packages/cache/src/versioned-cache.ts             — VersionedCache API (get, invalidate, getVersion, etc.)
-apps/web/src/lib/client/version-manifest.ts       — Client staleness detection (getStaleKeys, updateStoredVersions)
-apps/web/src/lib/collections/                     — TanStack DB collections, hydration, live queries
-packages/constants/src/limits.ts                  — CACHE_PRESETS (the vocabulary)
-apps/web/src/lib/server/cache.ts                  — CACHE_HEADERS, re-exports the presets
-```
-
-The TanStack DB skill (`tanstack-db`) covers collection internals in depth. This skill covers
-the broader decision framework and how layers interact.
-
----
-
-## 1. The Five Cache Layers
-
-Each layer solves a different latency/scope tradeoff. Most features touch 2-3 layers.
-
-| Layer | Scope | Latency | Where |
-|-------|-------|---------|-------|
-| **HTTP headers** | Per-URL, all visitors | 0ms (edge hit) | SvelteKit `setHeaders()`, worker middleware |
-| **Edge KV** | Per-entity, server-side | ~10ms | `VersionedCache` or raw KV in workers |
-| **SvelteKit dedup** | Per-SSR-request | 0ms | `depends()` / `invalidate()` in layouts |
-| **Client collections** | Per-user, client-side | 0ms | TanStack DB (localStorage or QueryClient) |
-| **Version manifest** | Cross-device sync glue | 0ms | localStorage `codex-versions` ↔ KV version keys |
-
----
-
-## 2. Decision Framework
-
-### Step 1: Classify the Data
-
-| Question | Determines |
-|----------|-----------|
-| Who reads it? (all visitors / authenticated users / single user) | HTTP header scope + whether client caching needed |
-| Who writes it? (admin only / any user / webhooks / external) | Cache-aside vs write-through |
-| How stale can it be? (real-time / minutes / hours) | TTL choice |
-| Is it needed for SEO or first paint? | Await vs stream in server load |
-| Is it user-scoped? | Server KV vs client localStorage |
-| Does it need live queries? (filtering, sorting, joins) | Collection type choice |
-| Does it need cross-device sync? | Whether to add a version key |
-
-### Step 2: Pick Server-Side Pattern
-
-```
-Is the data on the CRITICAL RENDERING PATH for every page load?
-  |
-  +-- YES --> Are there a known, finite set of writers?
-  |     |
-  |     +-- YES --> WRITE-THROUGH
-  |     |     |
-  |     |     +-- Single entity (e.g. branding, membership flag)
-  |     |     |     --> Raw KV put() in mutation handler via waitUntil()
-  |     |     |
-  |     |     +-- Collection/query result (e.g. tier list)
-  |     |           --> VersionedCache invalidate() + get() re-warm in waitUntil()
-  |     |
-  |     +-- NO (many writers, webhooks) --> Cache-aside with SHORT TTL
-  |
-  +-- NO --> Is the read/write ratio high (>10:1)?
-        |
-        +-- YES --> CACHE-ASIDE
-        |     Read:  cache.get(id, type, fetcher, { ttl })
-        |     Write: cache.invalidate(id) via waitUntil()
-        |
-        +-- NO --> Probably doesn't need server-side caching
-              Consider client-side only
-```
-
-**TTL-only (no explicit invalidation):** Use for aggregate/derived data where no single
-mutation event exists. Short TTL (2-5 min) provides eventual consistency.
-
-### Step 3: Pick Client-Side Strategy
-
-```
-Is the data user-scoped?
-  |
-  +-- YES --> Does it need live queries (filtering, sorting, joins)?
-  |     |
-  |     +-- YES --> Should it survive page refresh?
-  |     |     |
-  |     |     +-- YES --> localStorage Collection (TanStack DB)
-  |     |     |     See tanstack-db skill for implementation details
-  |     |     |
-  |     |     +-- NO  --> QueryClient Collection (session cache)
-  |     |
-  |     +-- NO  --> Is it a simple boolean/scalar per entity?
-  |           |
-  |           +-- YES --> Lightweight Svelte 5 store + localStorage
-  |           |     $state + read/write/hydrate pattern
-  |           |
-  |           +-- NO  --> localStorage Collection (safer default)
-  |
-  +-- NO --> Server-side caching only (HTTP headers + KV)
-```
-
-### Step 4: Decide Await vs Stream
-
-```
-AWAIT in server load if:
-  - Needed for <svelte:head> (SEO title, OG tags, structured data)
-  - Needed for page layout structure (hero, above-fold grid)
-  - Needed to decide what components to render
-
-STREAM (return bare promise) if:
-  - Below-fold content (grids, related items)
-  - Personalized data (access checks, subscription status)
-  - Meta/sync data (version keys, tier badges)
-  - Data that feeds into localStorage on client
-```
-
-**Streaming rules:**
-- Every streamed promise MUST have `.catch()` with a typed fallback
-- Personalized streamed data MUST use a stale promise guard in `$effect` (prevents
-  navigation race where old promise resolves over new page's data)
-- Version keys should always be streamed (non-blocking, graceful degradation)
-
-### Step 5: Set HTTP Headers
-
-Presets come from `CACHE_PRESETS` in `@codex/constants` — ONE vocabulary shared by
-workers and `apps/web`. Never hand-write a `Cache-Control` value; the static-analysis
-gate (`scripts/checks/check-data-access-contract.mjs`) rejects it and has no waiver list.
-
-The question a preset answers is **who may store the body**, not how long. Ask:
-*would two different viewers get the same bytes?*
-
-```
-Body identical for every viewer          --> public      (60s browser + CDN)
-Crawler-read document (sitemap etc.)     --> static      (1h + SWR; the ONLY preset with SWR)
-Content-addressed asset (R2 media)       --> asset       (1h browser / 24h edge)
-Body MAY differ per viewer               --> per-viewer  (public, max-age=0, no-cache)
-Authenticated / personalised             --> private     (private, no-cache)  <-- the default
-Per-REQUEST body (presigned URL, token)  --> fresh       (private, no-store)
-```
-
-**`DYNAMIC_PUBLIC_REVALIDATE` WAS DELETED, AND THIS SECTION USED TO PRESCRIBE IT.**
-It was `public, max-age=0, s-maxage=300, stale-while-revalidate=3600`, and the advice
-here was to use it for "anything that branches on `locals.user`" — which is precisely
-where it leaks. `max-age=0` fixes only the BROWSER half. `s-maxage=300` still lets the
-edge store one viewer's rendered HTML and hand it to the next, because **shared caches
-key on URL and NEVER on Cookie.** CI reproduced this deterministically on 2026-05-28
-(`nav-redesign/a11y-responsive.spec.ts` — an anonymous visit poisoned the entry and the
-authenticated visit got the anonymous HTML, with the load function never running), and
-two routes were moved to `PRIVATE` by commit `bcc1841b`. The old text even described
-the mechanism as a benefit: *"`s-maxage=300` still lets the CDN serve the shared
-anonymous response"*.
-
-**What to use instead, for the real problem it was solving.** The underlying bug is
-genuine: a page whose HTML differs for anonymous vs signed-in visitors, cached in the
-BROWSER for 5 minutes, shows stale anonymous HTML after sign-in — the "sign in to watch
-after purchase" class of bug. The fix is `per-viewer`
-(`public, max-age=0, no-cache`), and the load-bearing directive is `no-cache`, not
-`max-age=0`: RFC 9111 lets a shared cache STORE a `no-cache` response but forbids
-serving it to any other request without revalidating at the origin. So an anonymous
-burst is still absorbed as 304s, and a signed-in viewer always gets their own body.
-If you do not want a shared cache holding a copy at all, use `private`.
-
-**Never put an `s-maxage` on a response that can vary by viewer.** That single rule
-replaces the whole of the deleted advice, and it is what the drift guard in
-`packages/constants/src/__tests__/cache-presets.test.ts` enforces.
-
-Decision rule: grep the server load for `locals.user`, `locals.userId` and
-`locals.session`. If any of those change the response, the body is viewer-varying —
-`per-viewer` or `private`, never `public`/`static`/`asset`.
-
-**Worker routes declare the preset on the policy, not in a header:**
-`procedure({ policy: { auth: 'none', cache: 'public' } })`. The auth level constrains
-which presets are legal, at the TYPE level: `auth: 'required' | 'worker' |
-'platform_owner'` may only be `private` or `fresh`, and `auth: 'optional'` may declare
-`public` only alongside an explicit `variesBySession: false` — an assertion that the
-handler ignores the session, which you must verify by reading it. Share a policy with
-`satisfies ProcedurePolicy`, never `: ProcedurePolicy`; the annotation widens the
-literals and switches the rule off.
-
-Never set Cache-Control in both a layout AND its child page — SvelteKit errors.
-
----
-
-## 3. Server-Side KV Patterns
-
-### Cache-Aside (Default)
-
-Read path uses `cache.get()` with a fetcher. Mutation path calls `cache.invalidate()`.
-First reader after mutation pays the DB cost; subsequent readers get KV hits.
-
-```typescript
-// READ: cache.get(id, type, fetcher, options)
-const data = await cache.get(entityId, CacheType.EXAMPLE, 
-  () => service.fetchFromDB(entityId), 
-  { ttl: CACHE_TTL.EXAMPLE_SECONDS }
-);
-
-// WRITE: invalidate after successful mutation
-ctx.executionCtx.waitUntil(
-  cache.invalidate(entityId).catch(() => {})
-);
-```
-
-### Write-Through (Raw KV)
-
-Mutation handler writes fresh data directly to KV. No reader ever hits a cold cache.
-Use for single entities on the critical path with known writers.
-
-```typescript
-// WRITE: fetch fresh from DB, write to KV
-async function updateEntityCache(env, entityId) {
-  const kv = env.ENTITY_KV;
-  if (!kv) return;
-  const fresh = await fetchFromDB(entityId);
-  await kv.put(`prefix:${key}`, JSON.stringify(fresh), { expirationTtl });
-}
-
-// Called from mutation handler
-ctx.executionCtx.waitUntil(updateEntityCache(ctx.env, id));
-```
-
-### Write-Through (Invalidate + Re-Warm)
-
-Mutation handler invalidates the version, then immediately re-reads to warm the cache.
-Use for collection/query results where you need a DB re-query to build the cache value.
-
-```typescript
-function warmCache(ctx, entityId) {
-  const cache = new VersionedCache({ kv: ctx.env.CACHE_KV });
-  ctx.executionCtx.waitUntil(
-    (async () => {
-      await cache.invalidate(entityId);
-      await cache.get(entityId, CacheType.EXAMPLE,
-        () => ctx.services.example.list(entityId),
-        { ttl: longTtl }
-      );
-    })().catch(() => {})
-  );
-}
-```
-
-### Key Rules
-
-- All invalidations are fire-and-forget via `waitUntil()` — never block the response
-- Exception: blocking `await cache.invalidate()` only when the next read in the SAME
-  request must miss (rare — e.g., avatar upload where redirect reads the new URL)
-- VersionedCache degrades gracefully — KV failure falls back to fetcher, no error thrown
-- TTL is a safety net, not the invalidation strategy. Real invalidation is explicit.
-- `cache.invalidate(id)` bumps a version key — all data entries with old versions become
-  unreachable and expire naturally via TTL. No need to enumerate and delete keys.
-
----
-
-## 4. Client-Side Patterns
-
-### localStorage Collection (TanStack DB)
-
-See the `tanstack-db` skill for full implementation details. Key caching concerns:
-
-- **Hydration:** `hydrateIfNeeded(key, data)` in `onMount()` — no-op on return visits
-  (localStorage already populated)
-- **Reconciliation:** Each collection needs a `loadFromServer()` function that
-  upserts fresh items and deletes removed keys
-- **Conflict resolution:** Decide per-collection — server-authoritative (upsert from server)
-  vs local-first (unsynced local wins, e.g., progress with `syncedAt` tracking)
-- **SSR bridge:** `useLiveQuery({ ssrData })` returns static data during SSR, switches
-  to live reactivity on client
-
-### QueryClient Collection (Session Cache)
-
-For shared/public data that shouldn't persist in per-user localStorage:
-
-- In-memory only — lost on refresh, re-hydrated from SSR
-- Bounded by `staleTime` and `gcTime` (check `query-client.ts` for defaults)
-- Invalidated via `queryClient.invalidateQueries({ queryKey })`
-- `queryClient` is `undefined` on server — prevents cross-request data leaks
-
-### Lightweight Store (Svelte 5 + localStorage)
-
-For simple boolean/scalar per-entity state:
-
-- `$state` at module level, read from localStorage on init
-- `get(id)`, `set(id, value)`, `hydrate(id, value)` API
-- `hydrate()` is a no-op if value already exists — prevents overwriting optimistic updates
-  with stale server data
-- No version key, no cross-device sync (by design)
-
-### Adding a New localStorage Collection — Checklist
-
-1. Create collection file with `localStorageCollectionOptions` + browser guard
-2. Write `loadFromServer()` reconciliation (upsert + delete removed)
-3. Wire into `hydration.ts` (hydrateCollection, isCollectionHydrated, invalidateCollection)
-4. Add storage key to `CODEX_STORAGE_KEYS` in `version-manifest.ts` for logout cleanup
-5. If cross-device sync needed: wire version key (see Section 5)
-6. Export from barrel index
-
----
-
-## 5. Cross-Device Sync (Version Manifest)
-
-The version manifest connects server KV to client localStorage. Only add this when
-cross-device consistency matters (purchases, subscriptions). Skip for user-initiated
-state (following, preferences).
-
-### The Flow
-
-```
-Server mutation
-  --> Worker bumps version key in CACHE_KV (cache.invalidate(versionKey))
-
-User returns to tab (visibilitychange)
-  --> SvelteKit invalidate('cache:...') re-runs layout server load
-  --> Layout reads version keys from KV via cache.getVersion()
-  --> Passes versions as streamed promise in return data
-
-Client $effect
-  --> getStaleKeys(data.versions) diffs SSR vs stored localStorage
-  --> Routes stale keys to the correct invalidation function
-  --> invalidateCollection() or custom loadFromServer()
-  --> updateStoredVersions() saves new versions
-```
-
-### Wiring a New Version Key
-
-1. **Define the key** in `cache-keys.ts` (CacheType constant or builder function)
-2. **Server: Bump on mutation** — `cache.invalidate(versionKey)` in the relevant worker
-3. **Server: Read in layout** — `cache.getVersion(versionKey)` in the layout server load,
-   return in the streamed `versions` object
-4. **Client: Handle staleness** — add a branch in the layout `$effect` that checks
-   `staleKeys.some(k => k.includes(':yourkey'))` and calls the right invalidation
-
-### Staleness Logic
-
-- Key missing from stored manifest = NOT stale (first visit, trust SSR data)
-- SSR version is null = NOT stale (no KV entry, nothing to invalidate)
-- Stored !== SSR version = STALE (server advanced, trigger re-sync)
-
----
-
-## 6. Anti-Patterns
-
-| Anti-Pattern | Why It's Bad | Do Instead |
+| Layer | Scope | Where |
 |---|---|---|
-| Hard-delete KV keys on mutation | Must enumerate all related keys | Bump version key (atomic, one write) |
-| TTL as primary invalidation | Stale data for entire TTL window | Explicit invalidation + TTL as safety net |
-| Cache in route handlers | Couples caching to HTTP layer | Cache in service layer or VersionedCache |
-| Skip `.catch()` on streamed promises | Unhandled rejection crashes server | Always `.catch(() => fallback)` with typed shape |
-| Set Cache-Control in layout + child | SvelteKit errors on duplicate headers | Set in one place only |
-| `queryClient` without browser guard | Cross-request data leak in SSR | Check `if (!queryClient) return` |
-| Update stored versions before invalidation | Masks mismatch on next check | Invalidate first, then update manifest |
-| Hydrate in `$effect` instead of `onMount` | Runs on every reactive update | `hydrateIfNeeded()` in `onMount()` only |
-| Overwrite optimistic state on hydrate | Server data is stale vs local click | `hydrate()` should no-op if value exists |
-| Write-through without waitUntil | Blocks mutation response for cache | Always fire-and-forget via `waitUntil()` |
-| A shared window (`public`/`static`/`asset`) on an auth-varying page | The EDGE stores one viewer's HTML and serves it to the next — shared caches key on URL, never on Cookie. Reproduced in CI 2026-05-28 | Use `per-viewer` (`public, max-age=0, no-cache`) or `private`. NEVER an `s-maxage` on a viewer-varying body |
-| `collection.update(key, () => newItem)` | TanStack DB's `update` callback is expected to MUTATE a draft — returned values are silently discarded, producing zero tracked changes and a no-op write. Fresh server data never lands. | `update(key, (draft) => { Object.assign(draft, newItem); })` — or `delete(key)` + `insert(newItem)` if the shape may drop keys |
-| Redirect success URL to a page that reads webhook-written data | Stripe redirects before the webhook lands; the destination page sees empty state | Redirect to a verify-before-handoff page (`/subscription/success`, `/checkout/success`) that polls a verify endpoint until the DB row appears, then hands off |
-| Dedup "already acquired" on `status='completed'` only | Pending Stripe rows slip through; the same content surfaces under two arms with conflicting accessType tags for seconds | Check `status IN ('completed', 'pending')` — cover the race window |
+| HTTP headers | per URL | `CACHE_PRESETS` via `setHeaders()` / `procedure({ policy: { cache } })` |
+| Edge KV | per entity, server | `VersionedCache` (workers and the SvelteKit server) |
+| Per-request memo | one request | `apps/web/src/lib/server/request-reads.ts` (§4) |
+| Client collections | per person, browser | TanStack DB, localStorage or in memory |
+| Version manifest | cross-device glue | localStorage `codex-versions` vs KV version keys |
+
+SvelteKit's `depends()`/`invalidate()` is how a client re-runs a server load
+(`cache:org-versions`, `cache:versions`); it is not a cache.
 
 ---
 
-## 7. Debugging Stale Data
+## 2. VersionedCache: the facts
 
-When data appears stale, trace through the layers:
+Rules (root CLAUDE.md, "Server-Side KV Caching"):
 
-1. **Is the HTTP response cached?** Check `Cache-Control` header in devtools.
-   Private pages should be `no-cache`. Public pages may serve CDN-cached responses.
+- **`waitUntil` is MANDATORY on a read path.** The data-slot put is deliberately not
+  awaited; workerd cancels an un-awaited promise when the response returns. Production once
+  held 62 version keys and 0 data keys, a 0% hit rate (Codex-e32xz).
+  `new VersionedCache({ kv, waitUntil: (p) => ctx.executionCtx.waitUntil(p) })`
+  (SvelteKit: `platform.context.waitUntil`, `lib/server/org-sets.ts:144`).
+- **The id comes FIRST:** `get(id, type, fetcher, { ttl })` (versioned-cache.ts:367).
+  Swapping them fragments the version namespace and the write-side `invalidate(id)` never lands.
+- **Never cache a class instance.** Values round-trip through JSON; a cached
+  `PaginatedResult` loses its identity and `procedure()` emits `{ data }` instead of the list
+  envelope. Cache `{ items, pagination }` and re-wrap.
+- **Money reads are never cached.**
 
-2. **Is the KV cache stale?** Check if the mutation handler calls `cache.invalidate()`
-   or the write-through function. Verify it runs in `waitUntil()` (check worker logs).
+What the code does (read these lines before reasoning about latency):
 
-3. **Is the version key bumped?** The layout server load reads version keys — check
-   if the relevant key is included in the streamed `versions` object.
+- A `get()` is **two `kv.get` calls IN SERIES**: the version key (`readVersion`,
+  versioned-cache.ts:303) then the data key (:319). Neither passes `cacheTtl`.
+- KV `cacheTtl` default is **60 s, minimum 30 s** (Cloudflare KV docs, `kv/api/read-key-value-pairs`,
+  checked 2026-12-16). So each read may come from a copy up to 60 s old, and a cold read goes
+  to the central store.
+- KV is **eventually consistent**: a write is usually visible where it was made, and "may take
+  up to 60 seconds or more" elsewhere; a location that recently read a key (including a
+  "not found") keeps that answer until its copy expires (`kv/concepts/how-kv-works`).
+- Version keys have NO expiry; data slots have `expirationTtl = ttl` (default 600 s,
+  `DEFAULT_TTL` :89). KV refuses an `expirationTtl` under 60.
+- `invalidate(id)` writes a new version (`Date.now()`) and registers the put on `waitUntil`
+  before awaiting (:558), so `void cache.invalidate(id)` is safe when `waitUntil` was supplied.
+  The read path never writes a version key.
+- KV failure degrades to the fetcher, logged at error; a fetcher failure propagates (does
+  not re-run the fetcher, :420-430).
+- `set(id, type, data, { ttl })` (:467) is the write-through for "I just mutated and hold the
+  new value": 1 read + 1 write, and it does NOT bump the version. Call `invalidate` when
+  sibling types sharing the id must go stale too.
+- The org's public info is held 4 h (`ORG_PUBLIC_INFO_SECONDS`), or only **60 s**
+  (`ORG_PUBLIC_INFO_PARTIAL_SECONDS`, limits.ts:603) when part of it failed and was served as
+  its fallback, so one failing part makes the home page re-query the database every minute.
+  Set at organization-api `routes/organizations.ts:477`.
 
-4. **Does the client detect staleness?** Add a `console.log` in the layout `$effect`
-   after `getStaleKeys()` — does the stale key appear?
+**Found, not chosen** (perf/plan.html, "Why the first answer swings"; none is a rule):
+passing a longer `cacheTtl` for write-rarely keys; collapsing the version and data reads
+into one; filling the cache on publish; linking workers directly. The page records them as
+causes that cannot be told apart from seven page loads and chooses none. Do not add
+`cacheTtl` to `VersionedCache` on the strength of this file.
 
-5. **Does invalidateCollection run?** Check the stale key routing — does the key
-   pattern match the `staleKeys.some()` check?
-
-6. **Does loadFromServer reconcile?** Check the reconciliation function —
-   does it upsert new items AND delete removed ones?
-
-7. **Does the live query re-render?** `useLiveQuery` should react automatically
-   when the underlying collection updates.
-
-8. **Is the `update()` callback actually mutating the draft?** TanStack DB's
-   `collection.update(key, cb)` expects `cb(draft)` to mutate the draft proxy;
-   the callback's *return value* is discarded. A callback that just returns
-   a new item (`() => freshItem`) is a **silent no-op** — no changes tracked,
-   the write is filtered out, and fresh server data never lands in localStorage.
-   Fix: `(draft) => { Object.assign(draft, freshItem); }` or `delete` + `insert`.
-
-9. **Did a CDN-cached response pin the pre-auth variant?** If the user sees
-   the anonymous response after signing in (and a hard refresh fixes it), the
-   page declares a shared window (`public`/`static`/`asset`) on a viewer-varying body
-   instead of `per-viewer` or `private` — see
-   Section 2 Step 5 and the anti-patterns table.
-
-10. **After a Stripe redirect, is the destination reading webhook-written
-    rows?** Stripe always redirects before the webhook lands. If the target
-    page queries a purchase/subscription row directly, the first load will
-    be empty and the client's localStorage may "lock in" that empty state.
-    Route Stripe success URLs to a verify-before-handoff page that polls a
-    verify endpoint (e.g. `/subscription/success` → `api.subscription.verify`)
-    until the row appears, then redirect to the final destination.
+**No service bindings.** The SvelteKit server calls workers with a plain `fetch(url)` to
+their public address (`apps/web/src/lib/server/api.ts:750`; `apps/web/wrangler.jsonc`
+declares none). Each call is a separate worker request and may wake a cold worker.
 
 ---
 
-## 8. Workflow for New Cached Features
+## 3. Choosing a server pattern
 
-### Phase 1: Classify
-Answer the questions in Section 2, Step 1. This determines which layers to touch.
+- **Cache-aside** (default; high read/write ratio): read `cache.get(id, type, fetcher, { ttl })`;
+  on mutation `waitUntil(cache.invalidate(id).catch(() => {}))`. The first reader after a
+  mutation pays the database.
+- **Write-through** (known writers, critical path): `cache.set(...)` from the mutation, or
+  `invalidate` then re-`get` (costlier: two writes and two reads, per the doc comment on `set`).
+- **TTL-only**: aggregate data with no mutation event; short TTL.
+- TTL is a safety net, not the invalidation strategy. A TTL may be a function of the value
+  so a fallback answer is kept briefly (types.ts:25).
+- Blocking `await cache.invalidate()` only when the next read in the SAME request must miss.
 
-### Phase 2: Server-Side (if needed)
-- Add CacheType in `cache-keys.ts`
-- Implement cache-aside or write-through in the worker
-- Add invalidation in mutation handlers
-- Use `waitUntil()` for fire-and-forget
+## 4. A request must not fan out
 
-### Phase 3: HTTP Headers
-- Choose a preset from `CACHE_PRESETS` (@codex/constants) — never hand-write a value
-- Set in `+page.server.ts` via `setHeaders()`
+`procedure()` enforces `policy.rateLimit`. Omitted means the **`api` preset: 100 requests a
+minute per person per worker**, not unlimited; `auth: 'worker'` is exempt (root CLAUDE.md).
+So a page's reads must not multiply. Measured 2026-12-16 (perf-e10f part 10.8): a move to
+For you made 6 calls to organization-api where 3 answer it, and the limiter tripped after 21
+moves; 10.8 brought six signed-in moves from 63 to 38 calls and the limit from 21 to 40 moves.
+The mechanisms, both enforced:
 
-### Phase 4: Streaming
-- Decide await vs stream for each data field
-- Add `.catch()` on every streamed promise
-- Add stale promise guard for personalized streamed data
+- `apps/web/src/lib/server/request-reads.ts`: `requestApi(event)` memoises the viewer reads
+  (`org.getPublicInfo`, `org.isFollowing`, `org.getMyMembership`) on this request's `locals`
+  (`locals.requestReads`). Nothing outlives the request; never KV, a cookie or module state.
+- `apps/web/src/lib/server/org-place.ts`: a place under the org layout reads its org and the
+  inside signals through the request, **never `parent()`** (a `parent()` await re-runs every
+  layout above it, ~0.5 s and six worker calls per move). A census test enforces it for
+  every place: `routes/_org/[slug]/(space)/__tests__/places-read-the-request.test.ts:133`.
 
-### Phase 5: Client-Side (if user-scoped)
-- Choose strategy: localStorage collection / QueryClient / lightweight store
-- Implement collection or store
-- Wire hydration and barrel exports
+---
 
-### Phase 6: Cross-Device Sync (if needed)
-- Add version key
-- Wire server bump, layout read, client staleness detection
-- Test: mutate on device A, switch tab on device B, verify data updates
+## 5. HTTP headers (verified current)
+
+Presets come from `CACHE_PRESETS` (@codex/constants, limits.ts:312), one vocabulary for workers
+and apps/web. Never hand-write a `Cache-Control`; `scripts/checks/check-data-access-contract.mjs`
+rejects it. Ask "would two different viewers get the same bytes?":
+
+| Body | Preset | Value |
+|---|---|---|
+| identical for every viewer | `public` | `public, max-age=60, s-maxage=60` |
+| crawler-read document | `static` | `public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400` |
+| content-addressed asset | `asset` | `public, max-age=3600, s-maxage=86400` |
+| MAY differ per viewer | `per-viewer` | `public, max-age=0, no-cache` |
+| authenticated / personalised (default) | `private` | `private, no-cache` |
+| per-request body (presigned URL) | `fresh` | `private, no-store` |
+
+**Never put an `s-maxage` on a body that can vary by viewer:** shared caches key on URL, never
+Cookie. (`DYNAMIC_PUBLIC_REVALIDATE` was deleted for exactly this; reproduced in CI 2026-05-28.)
+Decision rule: if the load reads `locals.user`, `locals.userId` or `locals.session` and it
+changes the response, use `per-viewer` or `private`.
+
+Workers declare it on the policy: `procedure({ policy: { auth: 'none', cache: 'public' } })`
+(`cache?: CachePresetName`, worker-utils `procedure/types.ts:329`). `auth: 'required' |
+'worker' | 'platform_owner'` may only be `private`/`fresh`; `auth: 'optional'` may be `public`
+only with `variesBySession: false` (:346). Share a policy with `satisfies ProcedurePolicy`,
+never `: ProcedurePolicy`. Never set `Cache-Control` in both a layout and its child page.
+
+## 6. Client side and cross-device sync
+
+- Collections, hydration and the exact per-collection flow: see the `tanstack-db` skill §5.
+- Collections are `undefined` on the server; `queryClient` is too (query-client.ts).
+- Light scalar state: `followingStore` (`lib/client/following.svelte.ts`): `hydrate()` is a no-op
+  when a value exists, so server data cannot overwrite an optimistic click (:81-85).
+- **The org copy** (`lib/org-copy/org-copy.svelte.ts`): two sets per org id in localStorage, the
+  catalogue (`codex-org-catalogue`, public) and the standing (`codex-org-standing`, this
+  person's, cleared on an identity change). `take()` never replaces a newer copy with an older
+  read, nor a good copy with a failed one. Filled on arrival from the org layout's awaited
+  `sets` (`lib/server/org-sets.ts` `readOrgSets`), refreshed with `orgCopy.refresh`. It has no
+  timers. Details and the places that read it: `tanstack-db` skill §5.
+- **The version manifest connects KV to the browser.** `lib/server/org-sets.ts:101`
+  `orgVersionKeys` lists the keys (pieces, topics, portals, people, plans, config, and for a
+  signed-in person library and subscription); `readOrgVersions` (:134) reads them with
+  `getVersion`. The client (`_org/[slug]/+layout.svelte` `applyVersions`, :495) diffs them
+  (`getStaleKeys`), maps them by exact key (`resolveStaleCacheTargets`, version-manifest.ts:106)
+  and refreshes only the set whose version moved. A key missing from the stored manifest, or a
+  null server version, is NOT stale.
+- **When it checks:** on arrival (the frame's load carries the versions), on a return to the
+  tab at most once a minute (`TAB_RETURN_CHECK_GAP_MS`, layout :546), and on the next move once
+  five minutes have passed (`MOVE_CHECK_GAP_MS`, :548). The check is its own small read
+  (`readOrgVersionsNow`, `lib/remote/org-sets.remote.ts:34`: KV only, no worker call), not a
+  re-run of the frame. No timer, no poll: an open tab nobody returns to or moves in asks nothing.
+  A moved `plans`, `config` or `portals` version re-runs the frame itself
+  (`invalidate('cache:org-versions')`, :504).
+- The (platform) layout is unchanged: library key only, `invalidate('cache:versions')` on tab
+  return (`(platform)/+layout.svelte:36-57`).
+- Update the stored versions only AFTER invalidating.
+- The state a person owns is cleared on an identity change by
+  `lib/client/user-scoped-state.ts` (`USER_SCOPED_LOCAL_KEYS`), not by version-manifest.ts.
+
+## 7. Await vs stream (SvelteKit loads)
+
+Await what the first paint and SEO need (`<svelte:head>`, page structure); stream the rest as
+bare promises with `.catch()` on every one and `{#await}` skeletons (root CLAUDE.md "Shell +
+Stream"). The org layout streams the versions (`_org/[slug]/+layout.server.ts:121-132`) and awaits the sets. A stale-promise guard for
+personalised streamed data was recommended by an earlier version of this skill and NOT
+re-verified; check how the page you touch handles a navigation race.
+
+---
+
+## 8. Anti-patterns
+
+| Anti-pattern | Why | Instead |
+|---|---|---|
+| Hard-delete KV keys on mutation | must enumerate keys | bump the version (`invalidate`) |
+| TTL as the only invalidation | stale for the window | explicit invalidation, TTL as backstop |
+| Read path without `waitUntil` | the cache write is cancelled, 0% hit rate | pass `waitUntil` |
+| `get(type, id, ...)` | version namespace fragments | id first |
+| Caching a `PaginatedResult` | loses its identity | cache `{ items, pagination }` |
+| Caching a money read | wrong price/balance | never |
+| A shared preset on a viewer-varying body | CDN serves one viewer's HTML to another | `per-viewer` or `private` |
+| A place awaiting `parent()` | re-runs the org layout's reads every move | `org-place.ts` + `requestApi` |
+| New reads per page with no memo | `api` preset is 100/min per person | memoise per request |
+| `collection.update(key, () => item)` (WRONG) | silent no-op (tanstack-db §2) | `upsert()` or mutate the draft |
+| Stripe success URL to a page reading webhook-written rows | the redirect beats the webhook | a verify-before-handoff page (`/checkout/success`, `/subscription/success`) |
+| "Already acquired" dedup on `status='completed'` only | pending rows slip through | include `pending` |
+| A new preset on a route without the worker's `ratelimits` binding | rate limit fails open and logs on every request | add the binding in the same change |
+
+## 9. Debugging stale data
+
+1. HTTP: look at `Cache-Control` in devtools; a signed-in user seeing anonymous HTML after
+   login is a shared preset on a viewer-varying body (§5).
+2. KV: did the mutation call `invalidate` (or `set`) inside `waitUntil`? Remember a second
+   location can serve the old copy for ~60 s (§2), and a fallback-served org info for 60 s.
+3. Version: is the key in `orgVersionKeys` AND in `resolveStaleCacheTargets`? An unmapped key
+   warns in dev and is dropped in prod.
+4. Client: did `applyVersions` run (`+layout.svelte:495`), did the loader reconcile (upsert
+   by mutating the draft, delete the missing)?
+5. After a Stripe redirect, the destination reads rows the webhook has not yet written.
+
+## 10. Workflow for a new cached feature
+
+Classify (who reads, who writes, how stale, first paint?) → server pattern (§3) → headers (§5)
+→ per-request reads (§4) → await/stream (§7) → client collection if it is a person's own
+(tanstack-db) → version key only if cross-device freshness matters (tanstack-db §6) → test:
+mutate on one device, return to the tab on another.

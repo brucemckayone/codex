@@ -167,6 +167,30 @@ describe('GET /api/content/public — list envelope survives a cache HIT', () =>
     expect(contentSpies.listPublic).toHaveBeenCalledTimes(1);
   });
 
+  // An article's reading time (Codex-4mxee.5) rides the wire as the service
+  // reads it, on a miss and on a cached hit alike: the card's "9 min read".
+  it('carries an article’s readingSeconds through, miss and hit', async () => {
+    const article = {
+      ...ROWS.items[0],
+      id: '4d000000-0000-4000-8000-000000000002',
+      slug: 'a-long-read',
+      contentType: 'written',
+      readingSeconds: 540,
+    };
+    contentSpies.listPublic.mockResolvedValue({
+      items: [article],
+      pagination: ROWS.pagination,
+    });
+    const miss = await dispatch(`/api/content/public?orgId=${ORG_ID}`);
+    const hit = await dispatch(`/api/content/public?orgId=${ORG_ID}`);
+    for (const res of [miss, hit]) {
+      const body = (await res.json()) as {
+        items: { readingSeconds?: number }[];
+      };
+      expect(body.items[0]?.readingSeconds).toBe(540);
+    }
+  });
+
   it('ORG ISOLATION: a second org is a miss, never a hit on the first org’s rows', async () => {
     await dispatch(`/api/content/public?orgId=${ORG_ID}`);
     await dispatch(`/api/content/public?orgId=${OTHER_ORG_ID}`);
@@ -195,6 +219,34 @@ describe('GET /api/content/public — list envelope survives a cache HIT', () =>
     });
     // `shouldCachePublicContentQuery` excludes search — both reads hit the DB.
     expect(contentSpies.listPublic).toHaveBeenCalledTimes(2);
+  });
+
+  // Codex-4mxee.3.5: New since's See all. One value per person, so it never
+  // reaches KV, and the service gets the instant itself.
+  it('a publishedAfter read bypasses the cache and reaches the service with the instant', async () => {
+    const path = `/api/content/public?orgId=${ORG_ID}&publishedAfter=2026-12-01T09:00:00.000Z`;
+    await dispatch(path);
+    const second = await dispatch(path);
+
+    expect(second.status).toBe(200);
+    expect(contentSpies.listPublic).toHaveBeenCalledTimes(2);
+    expect(contentSpies.listPublic).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        publishedAfter: new Date('2026-12-01T09:00:00.000Z'),
+      })
+    );
+  });
+
+  // Codex-4mxee.3.5: search's "a little of what is popular".
+  it('takes sort=popular and hands it to the service', async () => {
+    const res = await dispatch(
+      `/api/content/public?orgId=${ORG_ID}&sort=popular`
+    );
+
+    expect(res.status).toBe(200);
+    expect(contentSpies.listPublic).toHaveBeenLastCalledWith(
+      expect.objectContaining({ sort: 'popular' })
+    );
   });
 });
 
@@ -421,7 +473,36 @@ describe('GET /api/content/public/categories — cache write survives', () => {
     await dispatch(`/api/content/public/categories?orgId=${OTHER_ORG_ID}`);
 
     expect(categorySpies.listPublicForOrg).toHaveBeenCalledTimes(1);
-    expect(categorySpies.listPublicForOrg).toHaveBeenCalledWith(OTHER_ORG_ID);
+    expect(categorySpies.listPublicForOrg).toHaveBeenCalledWith(OTHER_ORG_ID, {
+      contentType: undefined,
+    });
+  });
+
+  // Codex-4mxee.3.5: a kind's topics are other topics with other counts, so
+  // each kind reads, and caches, apart from the all-kinds list.
+  it('a contentType read reaches the service with it, in a slot of its own', async () => {
+    categorySpies.listPublicForOrg.mockResolvedValue([]);
+
+    await dispatch(`/api/content/public/categories?orgId=${ORG_ID}`);
+    await dispatch(
+      `/api/content/public/categories?orgId=${ORG_ID}&contentType=audio`
+    );
+    await dispatch(
+      `/api/content/public/categories?orgId=${ORG_ID}&contentType=audio`
+    );
+
+    expect(categorySpies.listPublicForOrg).toHaveBeenCalledTimes(2);
+    expect(categorySpies.listPublicForOrg).toHaveBeenLastCalledWith(ORG_ID, {
+      contentType: 'audio',
+    });
+  });
+
+  it('refuses a contentType that is not a kind', async () => {
+    const res = await dispatch(
+      `/api/content/public/categories?orgId=${ORG_ID}&contentType=podcast`
+    );
+    expect(res.status).toBe(400);
+    expect(categorySpies.listPublicForOrg).not.toHaveBeenCalled();
   });
 
   it('keys an uppercase org id as the lowercase one for the content list too', async () => {

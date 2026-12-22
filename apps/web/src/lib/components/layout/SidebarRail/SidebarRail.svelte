@@ -1,14 +1,33 @@
 <script lang="ts">
 	import { AUTH_ROLES } from '@codex/constants';
+	import { MediaQuery } from 'svelte/reactivity';
 	import type { LayoutUser, LayoutOrganization } from '$lib/types';
 	import { page } from '$app/state';
-	import { PLATFORM_RAIL_NAV, getOrgRailNav } from '$lib/config/navigation';
-	import { RAIL_ICON_MAP } from '$lib/config/rail-icons';
-	import { SearchIcon, LayoutDashboardIcon } from '$lib/components/ui/Icon';
+	import { markedUrl } from '../marked-url';
+	import {
+		PLATFORM_RAIL_NAV,
+		getOrgInsideNav,
+		getOrgRailNav,
+		isPlaceCurrent,
+	} from '$lib/config/navigation';
+	import {
+		SearchIcon,
+		LayoutDashboardIcon,
+		PanelLeftIcon,
+		PinIcon,
+	} from '$lib/components/ui/Icon';
 	import { useStudioAccess } from '$lib/utils/studio-access.svelte';
 	import { getInitials } from '$lib/utils/format';
 	import SidebarRailItem from './SidebarRailItem.svelte';
 	import SidebarRailUserSection from './SidebarRailUserSection.svelte';
+	import SidebarRailPortals from './SidebarRailPortals.svelte';
+	import SidebarRailHistory from './SidebarRailHistory.svelte';
+	import {
+		DEFAULT_SIDEBAR_FOLD,
+		type SidebarFold,
+		withBandFolded,
+	} from './sidebar-fold';
+	import type { SidebarPortal } from './sidebar-lists';
 	import ThemeToggle from '$lib/components/ui/ThemeToggle/ThemeToggle.svelte';
 	import * as m from '$paraglide/messages';
 
@@ -17,19 +36,116 @@
 		user: LayoutUser | null;
 		org?: LayoutOrganization;
 		onSearchClick?: () => void;
+		/**
+		 * Someone inside the org (Codex-4mxee.4.2): the frame's sidebar. Its
+		 * places, Your portals, History; it folds to icons and remembers that,
+		 * opens over the page under a resting pointer, and can be kept open.
+		 * Everyone else keeps the rail as it was.
+		 */
+		inside?: boolean;
+		/** The org's id, for History (inside only). */
+		orgId?: string;
+		/** Your portals, streamed by the org layout (inside only). */
+		portals?: Promise<SidebarPortal[]>;
+		/** What it remembers: folded or open, per width band (inside only). */
+		fold?: SidebarFold;
+		onFoldChange?: (fold: SidebarFold) => void;
 	}
 
-	const { variant, user, org, onSearchClick }: Props = $props();
+	const {
+		variant,
+		user,
+		org,
+		onSearchClick,
+		inside = false,
+		orgId,
+		portals,
+		fold = DEFAULT_SIDEBAR_FOLD,
+		onFoldChange,
+	}: Props = $props();
+
+	// --breakpoint-xl (tokens/breakpoints.css): the wide band, open by default.
+	const wide = new MediaQuery('(min-width: 80rem)', false);
+	// Where the sidebar shows: --breakpoint-md for everyone else's rail, and
+	// --breakpoint-lg for someone inside (the frame switches at 1024px; the
+	// owner, 2026-12-13).
+	const fromMd = new MediaQuery('(min-width: 48rem)', false);
+	const fromLg = new MediaQuery('(min-width: 64rem)', false);
+	const shown = $derived(inside ? fromLg.current : fromMd.current);
+	/** Folded to icons where you are now (inside only). */
+	const folded = $derived(inside && (wide.current ? fold.wide : fold.narrow));
 
 	// ── Hover-expand logic ────────────────────────────────────────────
-	// JS-driven (not CSS :hover) for instant collapse + delayed expand
+	// JS-driven (not CSS :hover) for instant collapse + delayed expand.
+	// Inside, `expanded` is the sidebar opened OVER the page: only a folded
+	// one opens that way, as a pointer rests on it (or the keyboard enters it).
 	let expandTimer: ReturnType<typeof setTimeout> | null = null;
 	let expanded = $state(false);
 
+	// A client-only mark: the sidebar is hydrated and its handlers live (an
+	// end-to-end test waits for it before pressing anything).
+	let ready = $state(false);
+	$effect(() => {
+		ready = true;
+	});
+
 	function handleMouseEnter() {
+		if (inside && !folded) return;
 		expandTimer = setTimeout(() => {
 			expanded = true;
 		}, 200);
+	}
+
+	/** Fold or open the band you are in, and remember it. */
+	function setFolded(next: boolean) {
+		if (expandTimer) {
+			clearTimeout(expandTimer);
+			expandTimer = null;
+		}
+		expanded = false;
+		onFoldChange?.(withBandFolded(fold, wide.current ? 'wide' : 'narrow', next));
+	}
+
+	const foldLabel = $derived(
+		!folded
+			? m.frame_fold_sidebar()
+			: expanded
+				? m.frame_keep_sidebar_open()
+				: m.frame_open_sidebar()
+	);
+
+	// The keyboard opens a folded sidebar over the page as focus enters it,
+	// so its words show; it folds back as focus leaves (unless a pointer is
+	// resting on it).
+	function handleFocusIn(e: FocusEvent) {
+		if (!inside || !folded) return;
+		if (e.target instanceof Element && e.target.matches(':focus-visible')) expanded = true;
+	}
+
+	function handleFocusOut(e: FocusEvent & { currentTarget: HTMLElement }) {
+		if (!inside) return;
+		const nav = e.currentTarget;
+		if (e.relatedTarget instanceof Node && nav.contains(e.relatedTarget)) return;
+		if (!nav.matches(':hover')) expanded = false;
+	}
+
+	/** `[` folds and opens (as Linear's); Escape closes it over the page. */
+	function handleWindowKeydown(e: KeyboardEvent) {
+		if (!inside || !shown) return;
+		if (e.key === 'Escape') {
+			if (expanded) expanded = false;
+			return;
+		}
+		if (e.key !== '[' || e.metaKey || e.ctrlKey || e.altKey) return;
+		const t = e.target;
+		if (
+			t instanceof HTMLElement &&
+			(t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))
+		) {
+			return;
+		}
+		e.preventDefault();
+		setFolded(!folded);
 	}
 
 	function handleMouseLeave() {
@@ -79,14 +195,24 @@
 
 	// ── Derived nav items ─────────────────────────────────────────────
 	const navItems = $derived(
-		variant === 'platform' ? PLATFORM_RAIL_NAV : getOrgRailNav()
+		variant === 'platform'
+			? PLATFORM_RAIL_NAV
+			: inside
+				? getOrgInsideNav()
+				: getOrgRailNav()
 	);
 
-	function isActive(href: string): boolean {
-		const pathname = page.url.pathname;
+	// From the press, not the load (`marked-url.ts`).
+	function isActive(link: { href: string; match?: string | readonly string[] }): boolean {
+		const pathname = markedUrl().pathname;
+		if (inside) return isPlaceCurrent(link, pathname);
+		const { href } = link;
 		if (href === '/') return pathname === '/';
 		return pathname.startsWith(href);
 	}
+
+	/** Inside, the words are always drawn; folded, the rail's width hides them. */
+	const showWords = $derived(expanded || inside);
 
 	// ── Platform support (Codex-2hxff.28) ─────────────────────────────
 	const showSupport = $derived(
@@ -104,6 +230,8 @@
 	const orgInitials = $derived(getInitials(org?.name));
 </script>
 
+<svelte:window onkeydown={handleWindowKeydown} />
+
 <!--
   svelte-ignore a11y_no_noninteractive_element_interactions
   The keydown handler implements WCAG-compliant arrow-key roving focus
@@ -112,10 +240,14 @@
 <nav
 	class="sidebar-rail"
 	data-expanded={expanded}
+	data-inside={inside ? '' : undefined}
+	data-ready={ready ? '' : undefined}
 	aria-label={variant === 'platform' ? 'Main navigation' : 'Organization navigation'}
 	onmouseenter={handleMouseEnter}
 	onmouseleave={handleMouseLeave}
 	onkeydown={handleNavKeydown}
+	onfocusin={handleFocusIn}
+	onfocusout={handleFocusOut}
 >
 	<!-- Logo section -->
 	<div class="rail-logo">
@@ -134,24 +266,52 @@
 				<span class="rail-logo__name">{org.name}</span>
 			</a>
 		{/if}
+		{#if inside}
+			<!-- Open: folds it. Folded and open over the page: keeps it open (the
+			     pin). Folded: opens it; where a pointer can rest on the rail it
+			     needs no button, so CSS hides it there (owner, 30 November). -->
+			<button
+				type="button"
+				class="rail-fold"
+				data-pin={folded && expanded ? '' : undefined}
+				onclick={() => setFolded(!folded)}
+				aria-label={foldLabel}
+				aria-expanded={!folded}
+				aria-keyshortcuts="["
+				title="{foldLabel}  ["
+			>
+				{#if folded && expanded}
+					<PinIcon />
+				{:else}
+					<PanelLeftIcon />
+				{/if}
+			</button>
+		{/if}
 	</div>
 
-	<!-- Search button — prominent, top of sidebar -->
+	<!-- Search button — prominent, top of sidebar. Inside, it looks through
+	     everything; the action bar's looks through where you are. -->
 	<button
 		type="button"
 		class="rail-search-btn"
 		onclick={() => onSearchClick?.()}
-		aria-label={m.sidebar_search()}
+		aria-label={inside ? m.frame_search_everything() : m.sidebar_search()}
 	>
 		<SearchIcon />
-		{#if expanded}
-			<span class="rail-search-btn__label">{m.sidebar_search()}</span>
-			<kbd class="rail-search-btn__kbd">&#8984;K</kbd>
+		{#if showWords}
+			<span class="rail-search-btn__label">
+				{inside ? m.frame_search_everything() : m.sidebar_search()}
+			</span>
+			{#if !inside}
+				<kbd class="rail-search-btn__kbd">&#8984;K</kbd>
+			{/if}
 		{/if}
 	</button>
 
-	<!-- Divider -->
-	<div class="rail-divider"></div>
+	{#if !inside}
+		<!-- Divider -->
+		<div class="rail-divider"></div>
+	{/if}
 
 	<!-- Nav items -->
 	<div class="rail-nav">
@@ -160,8 +320,8 @@
 				href={link.href}
 				label={link.label}
 				icon={link.icon}
-				active={isActive(link.href)}
-				{expanded}
+				active={isActive(link)}
+				expanded={showWords}
 				index={i}
 			/>
 		{/each}
@@ -172,12 +332,23 @@
 				href="/admin"
 				label={m.support_nav_label()}
 				icon="life-buoy"
-				active={isActive('/admin')}
+				active={isActive({ href: '/admin' })}
 				{expanded}
 				index={navItems.length}
 			/>
 		{/if}
 	</div>
+
+	{#if inside && orgId}
+		<!-- Your portals, then History: they give way (History scrolls inside
+		     itself) so You and the theme stay at the foot. -->
+		<div class="rail-lists">
+			{#if portals}
+				<SidebarRailPortals {portals} />
+			{/if}
+			<SidebarRailHistory {orgId} />
+		</div>
+	{/if}
 
 	<!-- Spacer pushes bottom section down -->
 	<div class="rail-spacer"></div>
@@ -191,19 +362,30 @@
 			aria-label={m.nav_studio()}
 		>
 			<LayoutDashboardIcon />
-			{#if expanded}
+			{#if showWords}
 				<span class="rail-studio-btn__label">{m.nav_studio()}</span>
 			{/if}
 		</a>
 	{/if}
 
-	<!-- Theme toggle -->
-	<div class="rail-theme-toggle">
-		<ThemeToggle showLabel />
-	</div>
+	{#if inside}
+		<!-- The foot (prototype H, `.sd-foot`): You, then the theme as a
+		     button of its own beside it, behind a rule. -->
+		<div class="rail-foot">
+			<SidebarRailUserSection {user} expanded={showWords} inside {orgId} />
+			<div class="rail-foot__theme">
+				<ThemeToggle />
+			</div>
+		</div>
+	{:else}
+		<!-- Theme toggle -->
+		<div class="rail-theme-toggle">
+			<ThemeToggle showLabel />
+		</div>
 
-	<!-- User section (bottom) -->
-	<SidebarRailUserSection {user} {expanded} />
+		<!-- User section (bottom): You and your settings -->
+		<SidebarRailUserSection {user} expanded={showWords} />
+	{/if}
 </nav>
 
 <style>
@@ -247,6 +429,14 @@
 		view-transition-name: sidebar-nav;
 	}
 
+	/* Named only to morph into the studio's sidebar. A topic's move keeps the
+	   frame still, so the rail is not pictured apart there, and never shrinks
+	   (Codex-4mxee.10.18; prototype H, M1 section 3). A move between places
+	   starts no view transition at all (`$lib/motion/place-move`). */
+	:global(html[data-topic-move]) .sidebar-rail {
+		view-transition-name: none;
+	}
+
 	@media (prefers-reduced-motion: reduce) {
 		.sidebar-rail {
 			transition: background-color var(--duration-normal) var(--ease-default);
@@ -265,6 +455,14 @@
 
 	@media (--below-md) {
 		.sidebar-rail {
+			display: none;
+		}
+	}
+
+	/* Someone inside has the phone's dock to 1023px; the sidebar from 1024px
+	   (prototype H's 64rem). */
+	@media (--below-lg) {
+		.sidebar-rail[data-inside] {
 			display: none;
 		}
 	}
@@ -530,5 +728,320 @@
 	/* Spacer */
 	.rail-spacer {
 		flex: 1;
+	}
+
+	/* ── THE FRAME'S SIDEBAR, for someone inside (Codex-4mxee.4.2) ──────────
+	   Its width is the org layout's `--frame-sidebar`: open (240px) or folded
+	   to icons (64px), per width band and remembered (sidebar-fold.ts), so the
+	   page column beside it moves in step. Folded and opened over the page
+	   (`data-expanded`, a resting pointer or the keyboard) it takes the open
+	   width without moving the page, in the rail's glass (the rule above).
+	   Every look below is read from its OWN width, by a container query, never
+	   from a guess at the window: the server cannot know the window, and the
+	   first HTML must already be right. */
+	.sidebar-rail[data-inside] {
+		width: var(--frame-sidebar, var(--rail-width-expanded));
+		container: rail / inline-size;
+		/* The motion language's settle spring: what opens to you. */
+		transition:
+			width var(--duration-settle) var(--ease-settle),
+			background-color var(--duration-normal) var(--ease-default),
+			box-shadow var(--duration-normal) var(--ease-default),
+			border-radius var(--duration-normal) var(--ease-default);
+	}
+
+	.sidebar-rail[data-inside][data-expanded='true'] {
+		width: var(--rail-width-expanded);
+		/* Over the action bar at the foot, too. */
+		z-index: calc(var(--z-fixed) + 1);
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.sidebar-rail[data-inside] {
+			transition: background-color var(--duration-normal) var(--ease-default);
+		}
+	}
+
+	/* Inside, the words are always there; the folded rail hides them below. */
+	.sidebar-rail[data-inside]
+		:is(.rail-logo__name, .rail-search-btn__label, .rail-search-btn__kbd, .rail-studio-btn__label),
+	.sidebar-rail[data-inside] .rail-nav :global(.rail-item__label),
+	.sidebar-rail[data-inside] .rail-theme-toggle :global(.theme-toggle__label) {
+		opacity: 1;
+		transform: none;
+	}
+
+	/* THE FRAME'S LOOK (prototype H: kit/app.css `.ap-nav`, kit/side.css
+	   `.sd-*`, drail=bare). The places at the body's size in a hand's 44px
+	   row, the org's name in its heading type, the search a field on the
+	   page's ground, You and the theme behind a rule at the foot. A density
+	   below 1 (MARROW's 0.8) shrinks the scale, so the folded rail, each glyph
+	   and the logo take the real app's density-1 size as their floor, as
+	   --tap-target-min does. Open, each glyph's inline padding is derived
+	   from the folded rail, so it holds its place as the rail folds. */
+	.sidebar-rail[data-inside] {
+		--rail-folded: max(4rem, var(--app-sidebar-width));
+		--rail-glyph-nav: max(1.375rem, var(--space-5-5));
+		--rail-glyph: var(--rail-glyph-nav);
+		--rail-glyph-s: max(1.25rem, var(--space-5));
+		--rail-logo-size: max(2rem, var(--space-8));
+		--rail-inset: var(--space-3);
+		--rail-glyph-pad: max(
+			0px,
+			calc((var(--rail-folded) - var(--rail-glyph)) / 2 - var(--rail-inset))
+		);
+		padding: var(--space-4) var(--rail-inset);
+		gap: var(--space-1);
+	}
+
+	.sidebar-rail[data-inside] .rail-logo {
+		justify-content: space-between;
+		gap: var(--space-1);
+		min-height: var(--space-11);
+		margin: 0;
+		padding: 0;
+	}
+
+	.sidebar-rail[data-inside] .rail-logo__link {
+		min-inline-size: 0;
+		gap: var(--space-2);
+		padding: var(--space-1) var(--space-2);
+	}
+
+	.sidebar-rail[data-inside] .rail-logo__image,
+	.sidebar-rail[data-inside] .rail-logo__initial {
+		inline-size: var(--rail-logo-size);
+		block-size: var(--rail-logo-size);
+	}
+
+	.sidebar-rail[data-inside] .rail-logo__name {
+		font-family: var(--font-heading);
+		font-size: var(--text-lg);
+		font-weight: var(--heading-weight, var(--font-semibold));
+		color: var(--color-heading);
+	}
+
+	.sidebar-rail[data-inside] .rail-search-btn {
+		--rail-glyph: var(--rail-glyph-s);
+		gap: var(--space-2);
+		min-height: var(--space-10);
+		margin: var(--space-1) 0 var(--space-2);
+		padding-block: 0;
+		/* Its smaller glyph centred on the places' glyphs, inside its border. */
+		padding-inline: max(
+			0px,
+			calc(
+				var(--rail-glyph-pad) + (var(--rail-glyph-nav) - var(--rail-glyph-s)) / 2 -
+					var(--border-width)
+			)
+		);
+		border-color: var(--color-border-strong);
+		border-radius: var(--radius-input, var(--radius-md));
+		background: var(--color-background);
+		font-weight: var(--font-normal);
+	}
+
+	.sidebar-rail[data-inside] .rail-search-btn:hover {
+		border-color: var(--color-text);
+		background: var(--color-background);
+	}
+
+	.sidebar-rail[data-inside] .rail-nav {
+		gap: var(--space-0-5);
+		margin-block-end: var(--space-2);
+	}
+
+	.sidebar-rail[data-inside] .rail-nav :global(.rail-item) {
+		min-height: var(--tap-target-min);
+		margin: 0;
+		padding-block: 0;
+		padding-inline: var(--rail-glyph-pad) var(--space-3);
+		color: var(--color-text);
+		font-size: var(--text-base);
+	}
+
+	.sidebar-rail[data-inside] .rail-nav :global(.rail-item svg) {
+		color: var(--color-text-secondary);
+	}
+
+	.sidebar-rail[data-inside] .rail-nav :global(.rail-item:hover) {
+		background-color: var(--color-surface-secondary);
+	}
+
+	/* The place you are on: --color-link on the brand's pale tint (the
+	   prototype measured 5.12:1 where the brand's own red was 4.16). */
+	.sidebar-rail[data-inside] .rail-nav :global(.rail-item--active),
+	.sidebar-rail[data-inside] .rail-nav :global(.rail-item--active:hover) {
+		background-color: var(--color-interactive-subtle);
+		color: var(--color-link);
+	}
+
+	.sidebar-rail[data-inside] .rail-nav :global(.rail-item--active svg) {
+		color: currentColor;
+	}
+
+	/* You and the theme, at the foot, behind a rule. */
+	.rail-foot {
+		display: flex;
+		align-items: center;
+		gap: var(--space-1);
+		padding-block-start: var(--space-2);
+		border-block-start: var(--border-width) var(--border-style) var(--color-border);
+	}
+
+	.rail-foot__theme :global(.theme-toggle) {
+		display: grid;
+		place-items: center;
+		inline-size: var(--space-10);
+		block-size: var(--space-10);
+		min-height: 0;
+		padding: 0;
+		color: var(--color-text-secondary);
+	}
+
+	.rail-foot__theme :global(.theme-toggle:hover) {
+		background-color: var(--color-surface-secondary);
+	}
+
+	.rail-foot__theme :global(.theme-toggle:focus-visible) {
+		outline: var(--border-width-thick) solid var(--color-focus);
+		outline-offset: calc(-1 * var(--border-width-thick));
+	}
+
+	.rail-foot__theme :global(svg) {
+		flex-shrink: 0;
+		max-width: none;
+		width: var(--rail-glyph);
+		height: var(--rail-glyph);
+	}
+
+	.rail-fold {
+		flex: none;
+		display: grid;
+		place-items: center;
+		inline-size: var(--space-10);
+		block-size: var(--space-10);
+		padding: 0;
+		border: none;
+		border-radius: var(--radius-md);
+		background: none;
+		color: var(--color-text-secondary);
+		cursor: pointer;
+		transition: var(--transition-colors);
+	}
+
+	.rail-fold :global(svg) {
+		flex-shrink: 0;
+		max-width: none;
+		width: var(--space-5);
+		height: var(--space-5);
+	}
+
+	.rail-fold:hover {
+		background-color: var(--color-surface-secondary);
+		color: var(--color-text);
+	}
+
+	/* The pin, while it is open over the page: tinted, so it reads as the way
+	   to keep it. */
+	.rail-fold[data-pin] {
+		background-color: var(--color-interactive-subtle);
+		color: var(--color-link);
+	}
+
+	.rail-fold:focus-visible,
+	.rail-search-btn:focus-visible,
+	.rail-studio-btn:focus-visible,
+	.rail-logo__link:focus-visible {
+		outline: var(--border-width-thick) solid var(--color-focus);
+		outline-offset: calc(-1 * var(--border-width-thick));
+	}
+
+	/* Your portals and History share what room is left; History gives way. */
+	.rail-lists {
+		display: flex;
+		flex-direction: column;
+		flex: 0 1 auto;
+		min-block-size: 0;
+		overflow: hidden;
+	}
+
+	/* FOLDED: icons alone (the owner's D2 pick, "as the real app"); every
+	   word stays for a screen reader. Your portals keep their covers and bars
+	   of progress; History waits for the sidebar to open. */
+	@container rail (width < 10rem) {
+		.rail-logo {
+			flex-direction: column;
+		}
+
+		.rail-logo__name,
+		.rail-search-btn__label,
+		.rail-search-btn__kbd,
+		.rail-studio-btn__label,
+		.rail-nav :global(.rail-item__label),
+		.rail-theme-toggle :global(.theme-toggle__label),
+		.rail-lists :global(:is(.rail-portal__name, .rail-portals__all)),
+		.sidebar-rail :global(.user-trigger__details) {
+			position: absolute;
+			inline-size: 1px;
+			block-size: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+		}
+
+		.rail-lists :global(:is(.rail-history, .rail-group__head)) {
+			display: none;
+		}
+
+		.rail-lists :global(.rail-portal) {
+			grid-template-columns: minmax(0, 1fr);
+			justify-items: center;
+		}
+
+		.rail-lists :global(.rail-portal__words) {
+			inline-size: var(--space-10);
+		}
+
+		/* Inside, folded: each glyph centred on its row, You's initial above
+		   the theme (prototype H's drail=bare). */
+		.sidebar-rail[data-inside] .rail-logo__link {
+			justify-content: center;
+			padding: var(--space-1) 0;
+		}
+
+		.sidebar-rail[data-inside] .rail-nav :global(.rail-item),
+		.sidebar-rail[data-inside] .rail-search-btn {
+			justify-content: center;
+			padding: 0;
+		}
+
+		.sidebar-rail[data-inside] .rail-search-btn {
+			min-height: var(--tap-target-min);
+		}
+
+		.rail-foot {
+			flex-direction: column;
+			align-items: stretch;
+		}
+
+		.rail-foot :global(.user-trigger.user-trigger--inside) {
+			justify-content: center !important;
+			padding: 0 !important;
+		}
+
+		.rail-foot__theme {
+			align-self: center;
+		}
+	}
+
+	/* A pointer resting on the folded rail opens it, so there it needs no
+	   button; a touch screen keeps it, as its way in. */
+	@media (hover: hover) {
+		@container rail (width < 10rem) {
+			.rail-fold {
+				display: none;
+			}
+		}
 	}
 </style>

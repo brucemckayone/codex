@@ -65,6 +65,18 @@ export interface CourseFilmStreamResponse {
 export type OrgFilmStreamResponse = CourseFilmStreamResponse;
 
 /**
+ * A free piece's 30-second preview, for anyone (Codex-4mxee.12.4): its
+ * address on the public preview host, asked for on press and never kept in a
+ * page. `durationSeconds` is the clip's length (at most 30), or null when the
+ * piece's length is not known.
+ */
+export interface FreePreviewResponse {
+  previewUrl: string;
+  kind: 'video' | 'audio';
+  durationSeconds: number | null;
+}
+
+/**
  * Response for GET /api/media/:id/preview (Codex-a6ofh.1.5): a creator's OWN
  * media, signed for the studio's player whatever uses it, paid content
  * included. The content stream's shape, under the preview proxies.

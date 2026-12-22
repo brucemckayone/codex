@@ -315,6 +315,65 @@ describe('MediaItemService', () => {
     });
   });
 
+  // Codex-4mxee.13: an edited intro film's title is on its org's public info
+  // and its Front, so the edit names the orgs it is the intro of.
+  describe('introFilmOrgs', () => {
+    const film = (owner: string) =>
+      service.create(
+        {
+          title: 'Intro film',
+          mediaType: 'video',
+          mimeType: 'video/mp4',
+          r2Key: getOriginalKey(owner, crypto.randomUUID(), 'intro.mp4'),
+          fileSizeBytes: 1024,
+        },
+        owner
+      );
+    const orgWithIntro = async (mediaItemId: string | null) => {
+      const [org] = await db
+        .insert(organizations)
+        .values(createTestOrganizationInput())
+        .returning({ id: organizations.id, slug: organizations.slug });
+      if (!org) throw new Error('failed to seed the org');
+      await db.insert(platformSettings).values({ organizationId: org.id });
+      await db
+        .insert(brandingSettings)
+        .values({ organizationId: org.id, introVideoMediaItemId: mediaItemId });
+      return org;
+    };
+
+    it('names every live org whose intro film it is, by id and slug', async () => {
+      const intro = await film(creatorId);
+      const first = await orgWithIntro(intro.id);
+      const second = await orgWithIntro(intro.id);
+      await orgWithIntro(null);
+
+      const orgs = await service.introFilmOrgs(intro.id, creatorId);
+
+      expect([...orgs].sort((a, b) => a.id.localeCompare(b.id))).toEqual(
+        [first, second].sort((a, b) => a.id.localeCompare(b.id))
+      );
+    });
+
+    it('names none for media that is no intro, a deleted org, or another creator', async () => {
+      const unused = await film(creatorId);
+      expect(await service.introFilmOrgs(unused.id, creatorId)).toEqual([]);
+
+      const intro = await film(creatorId);
+      const org = await orgWithIntro(intro.id);
+      await db
+        .update(organizations)
+        .set({ deletedAt: new Date() })
+        .where(eq(organizations.id, org.id));
+      expect(await service.introFilmOrgs(intro.id, creatorId)).toEqual([]);
+
+      // Scoped to the creator, as the edit is: someone else's film names nothing.
+      const theirs = await film(otherCreatorId);
+      await orgWithIntro(theirs.id);
+      expect(await service.introFilmOrgs(theirs.id, creatorId)).toEqual([]);
+    });
+  });
+
   describe('recordClientDuration', () => {
     async function created(owner = creatorId) {
       return service.create(

@@ -16,8 +16,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   journeyInsightsQuerySchema,
+  listPublishedJourneysQuerySchema,
   orgJourneyRevenueQuerySchema,
   pageSectionSchema,
+  STAGE_ABOUT_MAX_LENGTH,
+  saveCurriculumStageSchema,
   saveJourneyPageBodySchema,
   sectionDesignSchema,
 } from '../journeys';
@@ -356,6 +359,42 @@ describe('pageSectionSchema', () => {
       }
     });
 
+    // Codex-4mxee.10.2 (the owner's answer 5 to prototype H's round P5): a
+    // guide's credentials are short facts, at most six of 60 characters.
+    describe('a guide’s credentials', () => {
+      const guide = (credentials: unknown) =>
+        pageSectionSchema.safeParse({
+          ...SECTION,
+          type: 'instructor',
+          props: { name: 'Ada', credentials },
+        });
+
+      it('accepts up to six of up to 60 characters', () => {
+        expect(guide(['x'.repeat(60), 'Teaches breath']).success).toBe(true);
+        expect(guide(Array.from({ length: 6 }, () => 'A fact')).success).toBe(
+          true
+        );
+      });
+
+      it('refuses one over 60 characters, and a seventh, saying which', () => {
+        const long = guide(['Fine', 'x'.repeat(61)]);
+        expect(long.success).toBe(false);
+        if (!long.success) {
+          expect(long.error.issues[0]?.path).toEqual([
+            'props',
+            'credentials',
+            1,
+          ]);
+          expect(long.error.issues[0]?.message).toBe(
+            'A credential can be at most 60 characters'
+          );
+        }
+        expect(guide(Array.from({ length: 7 }, () => 'A fact')).success).toBe(
+          false
+        );
+      });
+    });
+
     it('leaves every other type’s props alone, even one named action', () => {
       expect(
         pageSectionSchema.safeParse({
@@ -470,6 +509,67 @@ describe('saveJourneyPageBodySchema with structural sections', () => {
         sections: [{ ...SECTION, id: 'x'.repeat(101) }],
       }).success
     ).toBe(false);
+  });
+
+  describe("the page's world (Codex-4mxee.10.1)", () => {
+    it('a builder save keeps the world on the page design', () => {
+      const parsed = saveJourneyPageBodySchema.parse({
+        ...BODY,
+        design: { style: 'bold', world: 'night' },
+      });
+      expect(parsed.design).toEqual({ style: 'bold', world: 'night' });
+    });
+
+    it('refuses an unknown world, so it is never stored', () => {
+      expect(
+        saveJourneyPageBodySchema.safeParse({
+          ...BODY,
+          design: { style: 'bold', world: 'lava' },
+        }).success
+      ).toBe(false);
+    });
+
+    it('a section never carries one: its world is dropped, the section kept', () => {
+      const parsed = saveJourneyPageBodySchema.parse({
+        ...BODY,
+        sections: [{ ...SECTION, design: { scheme: 'base', world: 'night' } }],
+      });
+      expect(parsed.sections[0]?.design).toEqual({ scheme: 'base' });
+      expect(
+        sectionDesignSchema.parse({ scheme: 'base', world: 'night' })
+      ).toEqual({ scheme: 'base' });
+    });
+  });
+
+  describe("the page's lettered cover (Codex-4mxee.10.2)", () => {
+    it('a builder save keeps it on the page design', () => {
+      const parsed = saveJourneyPageBodySchema.parse({
+        ...BODY,
+        design: { style: 'bold', world: 'night', lettered: true },
+      });
+      expect(parsed.design).toEqual({
+        style: 'bold',
+        world: 'night',
+        lettered: true,
+      });
+    });
+
+    it('refuses anything but a boolean, so it is never stored', () => {
+      expect(
+        saveJourneyPageBodySchema.safeParse({
+          ...BODY,
+          design: { style: 'bold', lettered: 'yes' },
+        }).success
+      ).toBe(false);
+    });
+
+    it('a section never carries one: it is dropped, the section kept', () => {
+      const parsed = saveJourneyPageBodySchema.parse({
+        ...BODY,
+        sections: [{ ...SECTION, design: { scheme: 'base', lettered: true } }],
+      });
+      expect(parsed.sections[0]?.design).toEqual({ scheme: 'base' });
+    });
   });
 
   it('does not fail the whole page save over one unknown v2 value', () => {
@@ -622,5 +722,78 @@ describe("sectionDesignSchema · the page's Type (03 X73)", () => {
     expect(
       sectionDesignSchema.parse({ style: 'clean', facets: { type: 'studio' } })
     ).toEqual({ style: 'clean', facets: {} });
+  });
+});
+
+// Codex-4mxee.3.4: a stage's own words and picture (portal round P4).
+describe('saveCurriculumStageSchema · about and mediaId', () => {
+  const MEDIA_ID = '4d000000-0000-4000-8000-000000000001';
+  const base = { id: null, name: 'The descent', gloss: null, practices: [] };
+
+  it('leaves both out when the editor does not send them (keep what the stage has)', () => {
+    const parsed = saveCurriculumStageSchema.parse(base);
+    expect('about' in parsed).toBe(false);
+    expect('mediaId' in parsed).toBe(false);
+  });
+
+  it('takes an about of at most 320 characters, trimmed, and a media id', () => {
+    const parsed = saveCurriculumStageSchema.parse({
+      ...base,
+      about: `  ${'a'.repeat(STAGE_ABOUT_MAX_LENGTH)}  `,
+      mediaId: MEDIA_ID,
+    });
+    expect(STAGE_ABOUT_MAX_LENGTH).toBe(320);
+    expect(parsed.about).toHaveLength(320);
+    expect(parsed.mediaId).toBe(MEDIA_ID);
+  });
+
+  it('takes null for both, to clear them', () => {
+    const parsed = saveCurriculumStageSchema.parse({
+      ...base,
+      about: null,
+      mediaId: null,
+    });
+    expect(parsed.about).toBeNull();
+    expect(parsed.mediaId).toBeNull();
+  });
+
+  it('refuses an about past 320 characters and a media id that is not a uuid', () => {
+    expect(
+      saveCurriculumStageSchema.safeParse({
+        ...base,
+        about: 'a'.repeat(STAGE_ABOUT_MAX_LENGTH + 1),
+      }).success
+    ).toBe(false);
+    expect(
+      saveCurriculumStageSchema.safeParse({ ...base, mediaId: 'media-1' })
+        .success
+    ).toBe(false);
+  });
+});
+
+// Codex-4mxee.3.5: portals found by search.
+describe('listPublishedJourneysQuerySchema · q', () => {
+  it('takes a q, trimmed', () => {
+    expect(
+      listPublishedJourneysQuerySchema.parse({
+        organizationId: ORG_ID,
+        q: '  the descent ',
+      }).q
+    ).toBe('the descent');
+  });
+
+  it('leaves q out when not sent', () => {
+    expect(
+      listPublishedJourneysQuerySchema.parse({ organizationId: ORG_ID }).q
+    ).toBe(undefined);
+  });
+
+  it('refuses a q past the search limit', () => {
+    expect(
+      listPublishedJourneysQuerySchema.safeParse({
+        organizationId: ORG_ID,
+        q: 'a'.repeat(256),
+      }).success
+    ).toBe(false);
   });
 });

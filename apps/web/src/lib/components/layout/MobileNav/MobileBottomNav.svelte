@@ -20,37 +20,137 @@
   alone has to clear the indicator.
 -->
 <script lang="ts">
+  import type { SavedItem } from '@codex/access';
+  import { onMount } from 'svelte';
   import { page } from '$app/state';
+  import { markedUrl } from '../marked-url';
+  import { loadSavedFromServer, savedCollection } from '$lib/collections/saved';
+  import { useLiveQuery } from '$lib/collections';
+  import { NavBadge, savedHere } from '$lib/components/layout/NavBadge';
+  import { dueBadgeLabel } from '$lib/membership/payment-due';
+  import { usePaymentsDue } from '$lib/membership/payments-due.svelte';
+  import { freshSaved } from '$lib/piece/piece-page';
   import {
     claimDockBanner,
     currentDockBanner,
     DockBanner,
     dockShowsBanner,
   } from '$lib/components/layout/DockBanner';
+  import {
+    barShowsKinds,
+    currentKind,
+    FRAME_KINDS,
+    type FrameKind,
+    kindHref,
+  } from '$lib/components/layout/ActionBar/action-bar';
   import { MoreHorizontalIcon, SearchIcon } from '$lib/components/ui/Icon';
-  import { getOrgMobileNav, PLATFORM_MOBILE_NAV } from '$lib/config/navigation';
+  import {
+    getOrgInsideNav,
+    getOrgMobileNav,
+    isPlaceCurrent,
+    PLATFORM_MOBILE_NAV,
+  } from '$lib/config/navigation';
   import { RAIL_ICON_MAP } from '$lib/config/rail-icons';
+  import NowPlaying from '$lib/components/player/NowPlaying.svelte';
+  import { player } from '$lib/components/player/global-player.svelte';
+  import * as m from '$paraglide/messages';
 
   interface Props {
     variant: 'platform' | 'org';
     onSearchClick: () => void;
     onMoreClick: () => void;
+    /**
+     * Someone inside the org (Codex-4mxee.4.4): For you, Browse, Portals and
+     * Your library, with Search; Watch, Listen and Read in the slot on the
+     * kinds' views; the frame's glass at 88%. The More tab goes: its links
+     * move to You, in the phone's top bar (FrameTopBar), which opens the same
+     * sheet.
+     */
+    inside?: boolean;
+    /** The org someone is inside: Your library's dot counts its Saved. */
+    orgId?: string | null;
   }
 
-  const { variant, onSearchClick, onMoreClick }: Props = $props();
+  const {
+    variant,
+    onSearchClick,
+    onMoreClick,
+    inside = false,
+    orgId = null,
+  }: Props = $props();
+
+  /* YOUR LIBRARY'S DOT (Codex-4mxee.10.6; prototype H, kit/app.js `.ap-dot`):
+     while something of this org's is saved, read live from the browser's
+     Saved, so a save or an unsave anywhere moves it at once, with no
+     polling. A device that holds no Saved yet (a first visit here) reads it
+     once a visit, as the piece page does (`freshSaved`); after that the
+     layouts' version check keeps it. Found by its meaning, never its place:
+     `NavBadge`. */
+  const savedQuery = savedCollection
+    ? useLiveQuery((q) => q.from({ saved: savedCollection }), undefined, {
+        ssrData: [] as SavedItem[],
+      })
+    : null;
+  const savedShown = $derived(
+    inside && savedHere((savedQuery?.data ?? []) as SavedItem[], orgId)
+  );
+  const savedBadgeId = $props.id();
+
+  /* A FAILED PAYMENT'S DOT (Codex-4mxee.10.7; home-you U2): on the phone the
+     dock has no You (it is in the top bar, FrameTopBar, which carries the
+     dot), and the top bar slides away when the dock shrinks, so the shrunk
+     dock's bubble carries it then. The bubble only opens the dock, so its
+     dot says nothing to a screen reader (You does). Its own badge, found by
+     its meaning: Your library's saved dot is never touched by it. */
+  const payments = usePaymentsDue(() => (inside ? orgId : null));
+  const payBadgeId = `${savedBadgeId}-pay`;
+
+  onMount(() => {
+    if (!inside || !orgId) return;
+    if ((savedCollection?.state.size ?? 0) > 0) return;
+    if (freshSaved()) void loadSavedFromServer();
+  });
 
   const navItems = $derived(
-    variant === 'platform' ? PLATFORM_MOBILE_NAV : getOrgMobileNav()
+    variant === 'platform'
+      ? PLATFORM_MOBILE_NAV
+      : inside
+        ? getOrgInsideNav()
+        : getOrgMobileNav()
   );
+  /** The capsule's places: the tabs, and More for everyone not inside. */
+  const places = $derived(navItems.length + (inside ? 0 : 1));
 
-  function isActive(href: string): boolean {
-    const pathname = page.url.pathname;
+  // From the press, not the load (`marked-url.ts`): the marker sets off at once.
+  function isActive(link: { href: string; match?: string | readonly string[] }): boolean {
+    const pathname = markedUrl().pathname;
+    if (inside) return isPlaceCurrent(link, pathname);
+    const { href } = link;
     if (href === '/') return pathname === '/';
     return pathname.startsWith(href);
   }
 
   /** The current tab's index; -1 on a page that is no tab's (a content page). */
-  const current = $derived(navItems.findIndex((item) => isActive(item.href)));
+  const current = $derived(navItems.findIndex((item) => isActive(item)));
+
+  /* WATCH, LISTEN AND READ IN THE SLOT (inside): on the places that browse,
+     when no banner holds it. Offers keep the slot by priority, as today: a
+     playing recording, a page's call to action or Subscribe wins it. */
+  const kindsHere = $derived(inside && barShowsKinds(page.url.pathname));
+  const currentKindHere = $derived(
+    currentKind(markedUrl().pathname, markedUrl().searchParams)
+  );
+  const KIND_WORD: Record<FrameKind, () => string> = {
+    video: m.frame_kind_watch,
+    audio: m.frame_kind_listen,
+    written: m.frame_kind_read,
+  };
+
+  // A client-only mark: hydrated, its handlers live (e2e waits for it).
+  let ready = $state(false);
+  $effect(() => {
+    ready = true;
+  });
 
   /* Which way the lens last moved, and how many moves it has made. The edge
      heading for the new tab is the FAST one, so the direction must reach the
@@ -95,8 +195,13 @@
   /* THE BANNER SLOT (dock-banner.svelte.ts). While mounted the dock shows the
      page's one banner below md: attached on top while open, inside the gap
      between the bubble and Search while shrunk (iOS's tab-bar accessory). */
-  claimDockBanner();
-  const banner = $derived(dockShowsBanner() ? currentDockBanner() : null);
+  claimDockBanner(() => inside);
+  /* THE PLAYER IN THE DOCK (Codex-4mxee.8.2; prototype H, pdock=fuse): the
+     small player, docked, outranks every banner. On Watch, Listen and Read
+     its cover and play join the kinds as one shape; elsewhere it holds the
+     slot itself. Only the frame's dock (inside) hosts it. */
+  const docked = $derived(inside && player.docked);
+  const banner = $derived(docked ? null : dockShowsBanner() ? currentDockBanner() : null);
 
   let lastY = 0;
   let run = 0;
@@ -113,38 +218,51 @@
 
 <svelte:window onscroll={onScroll} />
 
-<div class="dock" data-compact={compact ? '' : undefined}>
+<div
+  class="dock"
+  data-compact={compact ? '' : undefined}
+  data-inside={inside ? '' : undefined}
+  data-ready={ready ? '' : undefined}
+>
   <nav class="dock__nav" aria-label="Mobile navigation">
     <div
       class="dock__bar"
       data-dir={lens.dir}
       data-squash={lens.squash}
       data-no-current={current < 0 ? '' : undefined}
-      style:--_n={navItems.length + 1}
+      style:--_n={places}
       style:--_i={lens.index}
     >
       <span class="dock__lens" aria-hidden="true"></span>
       {#each navItems as item, i (item.href)}
         {@const IconComponent = RAIL_ICON_MAP[item.icon]}
+        {@const dotted = savedShown && item.href === '/library'}
         <a
           href={item.href}
           class="dock__tab"
           aria-label={item.label}
           aria-current={i === current ? 'page' : undefined}
+          aria-describedby={dotted ? savedBadgeId : undefined}
           inert={compact}
         >
           <IconComponent size={24} />
+          <!-- An each of one, never an {#if} child (async mode). -->
+          {#each dotted ? [savedBadgeId] : [] as id (id)}
+            <NavBadge badge="saved" {id} label={m.frame_badge_saved()} />
+          {/each}
         </a>
       {/each}
-      <button
-        type="button"
-        class="dock__tab"
-        onclick={onMoreClick}
-        aria-label="More"
-        inert={compact}
-      >
-        <MoreHorizontalIcon size={24} />
-      </button>
+      {#if !inside}
+        <button
+          type="button"
+          class="dock__tab"
+          onclick={onMoreClick}
+          aria-label="More"
+          inert={compact}
+        >
+          <MoreHorizontalIcon size={24} />
+        </button>
+      {/if}
       <button
         type="button"
         class="dock__bubble"
@@ -153,6 +271,10 @@
         inert={!compact}
       >
         <BubbleIcon size={24} />
+        <!-- An each of one, never an {#if} child (async mode). -->
+        {#each payments.due.length > 0 ? [payBadgeId] : [] as id (id)}
+          <NavBadge badge="payment" {id} label={dueBadgeLabel(payments.due.length)} quiet />
+        {/each}
       </button>
     </div>
 
@@ -173,6 +295,31 @@
       <DockBanner offer={shown} {compact} />
     </div>
   {/each}
+  {#if docked && !kindsHere}
+    <div class="dock__banner dock__now">
+      <NowPlaying variant="slot" {compact} />
+    </div>
+  {/if}
+  {#if kindsHere && !banner}
+    <nav
+      class="dock__banner dock__kinds"
+      data-fused={docked ? '' : undefined}
+      aria-label={m.frame_kinds()}
+    >
+      {#if docked}
+        <NowPlaying variant="seg" />
+      {/if}
+      {#each FRAME_KINDS as kind (kind)}
+        <a
+          class="dock__kind"
+          href={kindHref(kind)}
+          aria-current={currentKindHere === kind ? 'page' : undefined}
+        >
+          {KIND_WORD[kind]()}
+        </a>
+      {/each}
+    </nav>
+  {/if}
 </div>
 
 <style>
@@ -220,7 +367,16 @@
     gap: var(--space-2);
   }
 
+  /* Everyone else's dock hides from md; for someone inside the frame
+     switches at lg (the owner, 2026-12-13; prototype H's 64rem), so their
+     dock stays to 1023px and the sidebar and the action bar take over. */
   @media (--breakpoint-md) {
+    .dock:not([data-inside]) {
+      display: none;
+    }
+  }
+
+  @media (--breakpoint-lg) {
     .dock {
       display: none;
     }
@@ -235,11 +391,13 @@
     inset-inline: 0;
     inset-block-end: calc(100% + var(--space-2));
     block-size: var(--space-12);
+    /* The motion language's quick spring: the dock shrinking is a small
+       thing answering a touch (Codex-4mxee.4.1). */
     transition:
-      inset-block-end calc(var(--duration-slow) * 1.4) var(--ease-spring),
-      inset-inline-start calc(var(--duration-slow) * 1.4) var(--ease-spring),
-      inset-inline-end calc(var(--duration-slow) * 1.4) var(--ease-spring),
-      block-size calc(var(--duration-slow) * 1.4) var(--ease-spring);
+      inset-block-end var(--duration-quick) var(--ease-quick),
+      inset-inline-start var(--duration-quick) var(--ease-quick),
+      inset-inline-end var(--duration-quick) var(--ease-quick),
+      block-size var(--duration-quick) var(--ease-quick);
   }
 
   .dock[data-compact] .dock__banner {
@@ -294,7 +452,7 @@
         transparent 55%
       ),
       color-mix(in oklab, var(--_surface) 76%, transparent);
-    transition: flex-basis calc(var(--duration-slow) * 1.4) var(--ease-spring);
+    transition: flex-basis var(--duration-quick) var(--ease-quick);
   }
 
   /* THE LENS moves to the current tab (--_i). Its two edges are separate
@@ -456,6 +614,100 @@
     scale: 1;
     pointer-events: auto;
     transition-delay: var(--duration-fast);
+  }
+
+  /* ── THE FRAME'S DOCK, for someone inside (Codex-4mxee.4.4) ──────────────
+     One glass with the desktop's action bar (tokens/materials.css
+     .frame-glass): the same ground, stepped away from the ink, at 88% here, a
+     little more of the page through than the bar's 94% (the owner's D3
+     "blend"). The dock keeps its own shape and lighter shadow, so it blends
+     rather than lifts. The place you are on is in --color-link, as the
+     sidebar and the bar mark theirs. */
+  .dock[data-inside] .dock__bar {
+    background:
+      linear-gradient(
+        to bottom,
+        oklch(from var(--_surface) calc(l + 0.25) c h / 0.16),
+        transparent 55%
+      ),
+      color-mix(in oklab, var(--_surface) 88%, transparent);
+  }
+
+  .dock[data-inside] .dock__tab[aria-current='page'] {
+    color: var(--color-link);
+  }
+
+  /* Its lens is the sidebar's and the bar's mark: the brand's pale tint
+     under --color-link (prototype H, kit/kit.css `.hp-dock__item`). */
+  .dock[data-inside] .dock__lens {
+    background: var(--color-interactive-subtle);
+  }
+
+  /* Watch, Listen and Read in the slot: where a banner would ride, on top
+     while the dock is open and in the gap while it is shrunk, in the same
+     glass. A banner offered here takes the slot instead (by priority). */
+  .dock__kinds {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: center;
+    gap: var(--space-1);
+    padding: var(--_pad);
+    border-radius: var(--dock-banner-radius);
+    border: var(--border-width) var(--border-style)
+      color-mix(in oklab, var(--color-border) 70%, transparent);
+    background: color-mix(in oklab, var(--_surface) 88%, transparent);
+    backdrop-filter: blur(var(--blur-xl)) saturate(1.8);
+    -webkit-backdrop-filter: blur(var(--blur-xl)) saturate(1.8);
+    box-shadow: var(--shadow-lg);
+  }
+
+  /* Fused (pdock=fuse): the player's cover and play lead, the kinds share
+     what is left. A row, as H's (kit/morph.css): stretched in a row of a
+     set height, the cover's and play's heights are definite, so each stays
+     a circle the row's height (a grid's auto track left them unresolved). */
+  .dock__kinds[data-fused] {
+    display: flex;
+    align-items: stretch;
+  }
+
+  .dock__kinds[data-fused] .dock__kind {
+    flex: 1 1 0;
+  }
+
+  .dock__now {
+    display: block;
+  }
+
+  .dock__kind {
+    display: grid;
+    place-items: center;
+    block-size: 100%;
+    min-inline-size: 0;
+    border-radius: max(0px, var(--dock-banner-radius) - var(--_pad));
+    color: var(--color-text);
+    font-size: var(--text-sm);
+    font-weight: var(--font-medium);
+    text-decoration: none;
+    white-space: nowrap;
+    -webkit-tap-highlight-color: transparent;
+    transition: var(--transition-colors);
+  }
+
+  .dock__kind[aria-current='page'] {
+    background: var(--color-interactive-subtle);
+    color: var(--color-link);
+    font-weight: var(--font-semibold);
+  }
+
+  .dock__kind:focus-visible {
+    outline: var(--border-width-thick) solid var(--color-focus);
+    outline-offset: calc(-1 * var(--border-width-thick));
+  }
+
+  /* Shrunk, the slot is the gap between the bubble and Search: the words
+     stay, a size smaller. */
+  .dock[data-compact] .dock__kind {
+    font-size: var(--text-xs);
   }
 
   /* REDUCED MOTION: every state still changes, nothing travels. The motion

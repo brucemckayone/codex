@@ -14,7 +14,7 @@ import {
   type PublishRefusalCode,
   requiresPayoutsToPublish,
 } from '@codex/constants';
-import { hasArticleBody } from '@codex/validation';
+import { hasArticleBody } from '@codex/validation/pure';
 import { accessGroupToFlags } from '$lib/utils/content-access';
 import { formatPrice } from '$lib/utils/format';
 import * as m from '$paraglide/messages';

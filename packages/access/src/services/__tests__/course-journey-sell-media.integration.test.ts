@@ -195,7 +195,11 @@ describe('CourseJourneyService sell media + cover (journey media write path)', (
 
   beforeAll(async () => {
     db = setupTestDatabase();
-    svc = new CourseJourneyService({ db, environment: 'test' });
+    svc = new CourseJourneyService({
+      db,
+      environment: 'test',
+      offers: undefined,
+    });
     [creatorId, outsiderId, invitedId] = await seedTestUsers(db, 3);
     if (!creatorId || !outsiderId || !invitedId) {
       throw new Error('failed to seed test users');

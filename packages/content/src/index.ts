@@ -99,6 +99,9 @@ export {
 // ============================================================================
 
 export type { ServiceConfig } from '@codex/service-errors';
+// An article's reading time ("9 min read"): the public list's cards and Your
+// library's rows (@codex/access) read it by this one rule.
+export { articleReadingSeconds } from './services/reading-time';
 export type {
   BulkTouchedPiece,
   CancelPublishRequestResponse,

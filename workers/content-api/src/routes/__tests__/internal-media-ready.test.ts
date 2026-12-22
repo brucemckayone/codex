@@ -110,6 +110,7 @@ const settlement = (
   retryLater: 0,
   more: false,
   liveOrgIds: [],
+  stageOrgIds: [],
   ...overrides,
 });
 
@@ -137,6 +138,8 @@ function cacheKv(): NonNullable<typeof env.CACHE_KV> {
 }
 const orgContentVersion = (orgId: string) =>
   cacheKv().get(`cache:version:org:${orgId}:content`);
+const orgJourneysVersion = (orgId: string) =>
+  cacheKv().get(`cache:version:org:${orgId}:journeys`);
 
 /**
  * The secret `.dev.vars.test` gives the worker. Thrown for when unset, so the
@@ -470,6 +473,29 @@ describe('POST /internal/content/media-ready', () => {
     );
     // The go-live's own refresh does not depend on it.
     expect(invalidateContentAccess).toHaveBeenCalledTimes(1);
+  });
+
+  // A portal stage showing the file: the org's sales pages carry its still
+  // and clip on a cached shell (Codex-4mxee.10.18). Only the journeys key
+  // moves for a stage-only org; an org already bumped with its content had
+  // its journeys key staled by that bump.
+  it('stales the journeys version of every org whose portal stages show the file', async () => {
+    const live = draft();
+    const stageOnly = '3d999999-9999-4999-8999-999999999002';
+    contentSpies.settleScheduledForMedia.mockImplementation(
+      settles({
+        liveOrgIds: [live.organizationId as string],
+        stageOrgIds: [live.organizationId as string, stageOnly],
+      })
+    );
+
+    await call({ mediaItemId: MEDIA_ID });
+
+    expect(await orgJourneysVersion(stageOnly)).not.toBeNull();
+    expect(await orgContentVersion(stageOnly)).toBeNull();
+    expect(
+      await orgJourneysVersion(live.organizationId as string)
+    ).not.toBeNull();
   });
 
   it('nothing settled: no email and no bump', async () => {

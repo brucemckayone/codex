@@ -75,6 +75,68 @@ describe('contentToCard: price and access', () => {
     expect(card.owned).toBe(false);
   });
 
+  test('the caller’s takes stand in for the badge, on a compact card too', () => {
+    const card = contentToCard(
+      content({
+        variant: 'compact',
+        takes: 'Members',
+        contentAccessType: 'subscribers',
+      })
+    );
+    expect(card.badge).toEqual({ label: 'Members' });
+    const open = contentToCard(
+      content({ takes: null, price: { amount: 1000, currency: 'GBP' } })
+    );
+    expect(open.badge).toBeNull();
+    expect(open.price).toBeNull();
+  });
+
+  // Prototype H, kit/card.js `foot`: an open card's foot says what it is.
+  test('an open card’s foot says what it is: the access line, never a badge', () => {
+    const open = contentToCard(
+      content({ takes: null, accessLine: 'Free for followers' })
+    );
+    expect(open.badge).toBeNull();
+    expect(open.price).toBe('Free for followers');
+    // What opens it, as H's d.access, when the card has no access type of its own.
+    const included = contentToCard(
+      content({
+        takes: null,
+        accessLine: 'Included with membership',
+        openAccess: 'members',
+      })
+    );
+    expect(included.access).toBe('members');
+    const taking = contentToCard(
+      content({ takes: 'Members', accessLine: null })
+    );
+    expect(taking.price).toBe('Members');
+  });
+
+  // The topic grid at 1024 clipped "Included with membersh": a style keeps an
+  // amount on one line, and drew an access line the same way. Words may wrap.
+  test('the foot marks an access line as words, an amount not', () => {
+    const line = contentToCard(
+      content({ takes: null, accessLine: 'Included with membership' })
+    );
+    expect(line.priceWords).toBe(true);
+    const amount = contentToCard(
+      content({ takes: null, price: { amount: 1000, currency: 'GBP' } })
+    );
+    expect(amount.priceWords).toBeFalsy();
+    const portal = journeyToCard(
+      journeyViewEntry(view(), '/j', undefined, {
+        priceCents: null,
+        membershipLabel: null,
+        accessLabel: 'Included with membership',
+      })
+    );
+    expect(portal.priceWords).toBe(true);
+    expect(
+      journeyToCard(journeyViewEntry(view(), '/j')).priceWords
+    ).toBeFalsy();
+  });
+
   test('bought: the badge says so and the foot drops the price', () => {
     const card = contentToCard(
       content({ price: { amount: 1000, currency: 'GBP' }, purchased: true })
@@ -277,6 +339,43 @@ describe('contentToCard: progress and resume', () => {
     expect(card.cta).toBe(cta());
   });
 
+  // Prototype H's Continue card (kit/cont.js): the time left under the title.
+  test('a resume card says the time left, in its meta', () => {
+    const card = contentToCard(
+      content({
+        variant: 'resume',
+        progress: { positionSeconds: 120, durationSeconds: 720 },
+      })
+    );
+    expect(card.meta).toContainEqual({
+      key: 'position',
+      text: m.library_time_remaining({ time: '10 min' }),
+    });
+    const done = contentToCard(
+      content({
+        variant: 'resume',
+        progress: { positionSeconds: 720, durationSeconds: 720 },
+      })
+    );
+    expect(done.meta?.some((item) => item.key === 'position')).toBe(false);
+  });
+
+  // H's Continue writes the time left for an article as for a film (kit/cont.js
+  // x.left); the reader writes the article's reading seconds as the length.
+  test('an article resume card says the time left from its reading length', () => {
+    const card = contentToCard(
+      content({
+        variant: 'resume',
+        contentType: 'article',
+        progress: { positionSeconds: 216, durationSeconds: 540 },
+      })
+    );
+    expect(card.meta).toContainEqual({
+      key: 'position',
+      text: m.library_time_remaining({ time: '5 min' }),
+    });
+  });
+
   test('an article resume card reads from a percent', () => {
     const card = contentToCard(
       content({
@@ -333,6 +432,22 @@ describe('contentToCard: words', () => {
     ).toBe('Slow down.');
   });
 
+  // Prototype H's card: "£6.00 · Buy →", never "Watch" on a piece still to
+  // buy (Codex-4mxee.6). The caller decides it, as it decides `takes`.
+  test('a card to buy says Buy; open, it says its kind’s verb', () => {
+    expect(contentToCard(content({ takes: '£6.00', buy: true })).cta).toBe(
+      m.card_cta_buy()
+    );
+    expect(
+      contentToCard(
+        content({ contentType: 'audio', takes: '£6.00', buy: true })
+      ).cta
+    ).toBe(m.card_cta_buy());
+    expect(contentToCard(content({ takes: null })).cta).toBe(
+      m.card_cta_watch()
+    );
+  });
+
   test('duration, read time and creator are meta; the creator is plain text', () => {
     const video = contentToCard(
       content({
@@ -341,7 +456,7 @@ describe('contentToCard: words', () => {
       })
     );
     expect(video.meta).toEqual([
-      { key: 'duration', text: '5m' },
+      { key: 'duration', text: '5 min' },
       { key: 'creator', text: 'Luzura' },
     ]);
     const article = contentToCard(
@@ -462,7 +577,7 @@ describe('journeyToCard: a portal to discover', () => {
       { key: 'practices', text: m.card_meta_practices({ count: 24 }) },
     ]);
     expect(card.action).toEqual({ href: '/journeys/stillness' });
-    expect(card.cta).toBe('View portal');
+    expect(card.cta).toBe(m.card_cta_view_portal());
   });
 
   test('singular counts', () => {
@@ -524,6 +639,46 @@ describe('journeyToCard: a portal to discover', () => {
     const card = journeyToCard(journeyViewEntry(view({ tagline: null }), '/j'));
     expect(card.kicker).toBe(m.card_kind_portal());
     expect(card.desc).toBe('Foundation course');
+  });
+});
+
+// A portal open to the person but not begun (bought, or in their plan) says so
+// where a price would sit, as a piece's access line does: most styles hide
+// the badge, so a badge-only line drew nothing (Codex-4mxee.5).
+describe('journeyToCard: an open portal not yet begun', () => {
+  test('its access line takes the price slot, not the badge', () => {
+    const card = journeyToCard(
+      journeyViewEntry(view(), '/j', undefined, {
+        priceCents: null,
+        membershipLabel: null,
+        accessLabel: 'Included with membership',
+      })
+    );
+    expect(card.owned).toBe(true);
+    expect(card.price).toBe('Included with membership');
+    expect(card.badge).toBeNull();
+  });
+
+  test('open on the plan, it is H’s members card (its line sized as H’s); bought, it is not', () => {
+    const included = journeyToCard(
+      journeyViewEntry(view(), '/j', undefined, {
+        priceCents: null,
+        membershipLabel: null,
+        accessLabel: 'Included with membership',
+        included: true,
+      })
+    );
+    expect(included.access).toBe('members');
+    expect(included.owned).toBe(true);
+    expect(included.price).toBe('Included with membership');
+    const bought = journeyToCard(
+      journeyViewEntry(view(), '/j', undefined, {
+        priceCents: null,
+        membershipLabel: null,
+        accessLabel: 'Bought',
+      })
+    );
+    expect(bought.access).toBeUndefined();
   });
 });
 

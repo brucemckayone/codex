@@ -32,6 +32,7 @@ import {
   isColourSchemeId,
   isLayoutOf,
   isPageStyleId,
+  isPortalWorldId,
   isSectionSpacingId,
   isSectionTypeId,
   type PageStyleId,
@@ -206,18 +207,27 @@ function resolveSectionStyle(rawDesign: unknown): SectionStyle | undefined {
 }
 
 /**
- * The page's v2 `PageDesign` (`{ style, dials?, facets? }`). Its dials pass
- * through, each kept only at a known step (03 X61), and its Type only where
- * its Style may take it (03 X73): this is the one place a stored page
- * reaches the kit, and the editor saves what it returns, so a key left out
- * here is dropped on load AND wiped on the next save.
+ * The page's v2 `PageDesign` (`{ style, dials?, facets?, world?, lettered? }`).
+ * Its dials pass through, each kept only at a known step (03 X61), its Type
+ * only where its Style may take it (03 X73), its world only when it is one of
+ * the four (Codex-4mxee.10.1), and `lettered` only as `true` (Codex-4mxee.10.2;
+ * absent is not lettered): this is the one place a stored page reaches the
+ * kit, and the editor saves what it returns, so a key left out here is
+ * dropped on load AND wiped on the next save.
  */
 function resolvePageDesign(rawDesign: unknown): PageDesign {
   const style = resolvePageStyle(rawDesign);
   const raw = isPlainObject(rawDesign) ? rawDesign : {};
   const dials = readPageDials(raw.dials);
   const facets = readPageFacets(raw.facets, style);
-  return { style, ...(dials && { dials }), ...(facets && { facets }) };
+  const world = isPortalWorldId(raw.world) ? raw.world : undefined;
+  return {
+    style,
+    ...(dials && { dials }),
+    ...(facets && { facets }),
+    ...(world && { world }),
+    ...(raw.lettered === true && { lettered: true }),
+  };
 }
 
 /**

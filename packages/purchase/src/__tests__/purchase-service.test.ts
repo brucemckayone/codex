@@ -4182,6 +4182,27 @@ describe('PurchaseService Integration', () => {
       expect(history.items.every((p) => p.status === 'completed')).toBe(true);
     });
 
+    // Your membership's receipts (Codex-4mxee.10.7): one organisation's only.
+    it('filters by organisation', async () => {
+      const here = await purchaseService.getPurchaseHistory(otherUserId, {
+        page: 1,
+        limit: 100,
+        organizationId,
+      });
+      const elsewhere = await purchaseService.getPurchaseHistory(otherUserId, {
+        page: 1,
+        limit: 100,
+        organizationId: crypto.randomUUID(),
+      });
+
+      expect(here.items.length).toBeGreaterThanOrEqual(3);
+      expect(here.items.every((p) => p.organizationId === organizationId)).toBe(
+        true
+      );
+      expect(elsewhere.items).toEqual([]);
+      expect(elsewhere.pagination.total).toBe(0);
+    });
+
     it('scoped to customerId only', async () => {
       // userId's history should not include otherUserId's purchases
       const creatorHistory = await purchaseService.getPurchaseHistory(userId, {

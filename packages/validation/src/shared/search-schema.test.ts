@@ -39,16 +39,16 @@ import {
   organizationQuerySchema,
   publicContentQuerySchema,
 } from '../content/content-schemas';
-import { listUserLibrarySchema } from '../schemas/access';
-import { listSubscribersQuerySchema } from '../schemas/subscription';
 import {
   boundSearchParam,
-  createSearchQuerySchema,
   gateSearchQuery,
   isSearchQueryBelowFloor,
   SEARCH_MAX_QUERY_LENGTH,
   SEARCH_MIN_QUERY_LENGTH,
-} from './search-schema';
+} from '../pure/search';
+import { listUserLibrarySchema } from '../schemas/access';
+import { listSubscribersQuerySchema } from '../schemas/subscription';
+import { createSearchQuerySchema } from './search-schema';
 
 const validUUID = 'a1b2c3d4-e5f6-4a90-b234-567890abcdef';
 

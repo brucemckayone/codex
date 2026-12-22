@@ -36,7 +36,12 @@
  */
 import { type Browser, expect, type Page, test } from '@playwright/test';
 import type { BrowserCookie } from '../helpers/auth-cookies';
-import { journeyFixture, journeyUrl, orgUrl } from '../helpers/journeys';
+import {
+  journeyFixture,
+  journeyUrl,
+  orgUrl,
+  parkedUntilKitDecision,
+} from '../helpers/journeys';
 import { captureSeededCreatorCookies } from '../helpers/subscription';
 
 const FIXTURES = [
@@ -214,6 +219,7 @@ test.beforeAll(async () => {
 });
 
 test('the fingerprint sees a width (negative control)', async ({ browser }) => {
+  parkedUntilKitDecision();
   const [fixture] = FIXTURES;
   const { context, page } = await openPublic(
     browser,
@@ -246,6 +252,7 @@ for (const fixture of FIXTURES)
     browser,
     baseURL,
   }) => {
+    parkedUntilKitDecision();
     const studioContext = await browser.newContext({
       viewport: { width: 1440, height: HEIGHT },
       reducedMotion: 'reduce',

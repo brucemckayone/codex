@@ -10,7 +10,7 @@
   reproduces the search.
 -->
 <script lang="ts">
-  import { SEARCH_MAX_QUERY_LENGTH } from '@codex/validation';
+  import { SEARCH_MAX_QUERY_LENGTH } from '@codex/validation/pure';
   import { SearchIcon, XIcon } from '$lib/components/ui/Icon';
 
   interface Props {

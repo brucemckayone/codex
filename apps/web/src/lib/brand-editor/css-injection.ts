@@ -1,17 +1,19 @@
 import {
   CARD_DIAL_KEY_PREFIX,
   CARD_STYLE_KEY,
+  FOCUS_KEY,
   isSafeCssValue,
+  LEAD_KEY,
   TOKEN_OVERRIDE_FONT_KEYS,
   TOKEN_OVERRIDE_MAX_ENTRIES,
   tokenOverrideEntryProblem,
   tokenOverrideText,
-} from '@codex/validation';
+} from '@codex/validation/pure';
 import { browser } from '$app/environment';
 import { PRESET_FX_KEYS } from '$lib/components/ui/ShaderHero/preset-fx-defaults';
-import { HERO_OPT_PREFIX } from '$lib/org-hero/hero-config';
 import { brandFontProperty, withFallback } from './font-fallbacks';
 import {
+  darkGround,
   GROUND_VAR_PROPS,
   groundLuminanceVars,
   paintableColour,
@@ -50,8 +52,6 @@ export const BRAND_PREFIX_KEYS = new Set([
   // paint as picked (Codex-mik4h)
   'focus',
   'focus-ring',
-  // Hero layout — logo scale consumed by hero CSS via var()
-  'hero-logo-scale',
   // Hero text and color tokens (WP-02)
   'hero-text',
   'hero-text-muted',
@@ -289,19 +289,23 @@ const CSS_VAR_MAPPINGS: CssVarMapping[] = [
  * fill under it, at rest and on hover, and no one saved colour is sure to
  * read on both for every brand, so a saved value is ignored rather than
  * half-applied.
+ *
+ * And the old landing hero's and topic selector's settings, retired with
+ * their studio controls (owner, 2026-12-17, "Remove them now"): Layout &
+ * visibility (`hero-hide-*`, `hero-logo-scale`), Composition (`hero-opt-*`)
+ * and Topics (`topics-*`). Nothing reads them since that hero and selector
+ * went, so a value an org saved before is ignored, never painted.
  */
-const RETIRED_OVERRIDE_KEYS = new Set(['text-on-brand']);
+const RETIRED_OVERRIDE_KEYS = new Set(['text-on-brand', 'hero-logo-scale']);
+const RETIRED_OVERRIDE_PREFIXES = ['hero-hide-', 'hero-opt-', 'topics-'];
 
 /**
- * Whether an override key becomes a CSS custom property: not an
- * attribute-only key (`hero-hide-*` drive data-* attributes, set by the org
- * layout), not a hero setting (`hero-opt-*`, read by the landing page's hero,
- * see `$lib/org-hero/hero-config.ts`), not a topics setting (`topics-*`, the
- * landing's topic-selector style, see `./topics-style.ts`), not the card
+ * Whether an override key becomes a CSS custom property: not the card
  * style or one of its dials (`card-style`, `card-dial-*`: whitelisted and
  * clamped by `$lib/card-styles/resolve.ts`, then written on each card, so a
  * raw stored dial never reaches CSS; NOT every `card-*`, since
- * `card-hover-scale` is a real brand token), not a retired
+ * `card-hover-scale` is a real brand token), not the Front's focus or lead
+ * (`org-focus`, `front-lead`: read by `$lib/front/front-model`), not a retired
  * one, and not a `shader-*`
  * key outside BRAND_PREFIX_KEYS. Every shader key a live preset or the shader
  * palette reads is in that set (`css-injection.test.ts` derives the reads from
@@ -313,12 +317,12 @@ const RETIRED_OVERRIDE_KEYS = new Set(['text-on-brand']);
  */
 function emitsCssVar(key: string): boolean {
   return (
-    !key.startsWith('hero-hide-') &&
-    !key.startsWith(HERO_OPT_PREFIX) &&
-    !key.startsWith('topics-') &&
     key !== CARD_STYLE_KEY &&
+    key !== FOCUS_KEY &&
+    key !== LEAD_KEY &&
     !key.startsWith(CARD_DIAL_KEY_PREFIX) &&
     !RETIRED_OVERRIDE_KEYS.has(key) &&
+    !RETIRED_OVERRIDE_PREFIXES.some((prefix) => key.startsWith(prefix)) &&
     (!key.startsWith('shader-') || BRAND_PREFIX_KEYS.has(key))
   );
 }
@@ -548,9 +552,18 @@ export function injectBrandVars(state: BrandEditorState): void {
   };
   for (const [field, prop] of Object.entries(darkVarMap)) {
     // Painted only as a hex, as the page's layouts do (`paintableColour`).
-    const darkVal = paintableColour(
-      state.darkOverrides?.[field as keyof typeof state.darkOverrides]
-    );
+    // The dark ground is the one the dark theme paints (`darkGround`): the
+    // org's own, else one made from its light ground (round B3), exactly as
+    // the org layout writes it on the server.
+    const darkVal =
+      field === 'backgroundColor'
+        ? darkGround({
+            background: state.backgroundColor,
+            backgroundDark: state.darkOverrides?.backgroundColor,
+          })
+        : paintableColour(
+            state.darkOverrides?.[field as keyof typeof state.darkOverrides]
+          );
     if (darkVal) {
       el.style.setProperty(prop, darkVal);
     } else {

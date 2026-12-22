@@ -22,6 +22,7 @@ import type {
   EnrolledCourseSummary,
 } from '$lib/journeys/types';
 import type { EnrolledJourneyCard, JourneyCardView } from '$lib/page-builder';
+import * as m from '$paraglide/messages';
 
 /**
  * The card's two silhouettes.
@@ -105,6 +106,12 @@ export interface JourneyEntryCardProps {
   membershipAccess?: 'free' | 'members';
   /** Access/source chip in the foot ("purchased", "via membership"). */
   accessLabel?: string | null;
+  /**
+   * `accessLabel` is the plan's "Included with membership": the card is H's
+   * members card (`data-access="members"`), its line sized as H's
+   * (Codex-4mxee.10.4 round 4).
+   */
+  included?: boolean;
   /** CTA verb. */
   cta?: string;
   /**
@@ -113,6 +120,16 @@ export interface JourneyEntryCardProps {
    * does; `accessLabel` stays at full strength, because it says why.
    */
   dimmed?: boolean;
+  /**
+   * The world its creator chose for the portal (Codex-4mxee.10.3): the card
+   * stands on it, or a tint of it, by the org's card style. Unset is Mist.
+   */
+  world?: string | null;
+  /**
+   * Its cover carries its own lettering (`design.lettered`, Codex-4mxee.10.2):
+   * on a world card the picture falls away less far, so its words stay whole.
+   */
+  lettered?: boolean;
 }
 
 /** Extras a call site layers on top of a DTO projection. */
@@ -210,19 +227,56 @@ export function resumeProgress(
 }
 
 /**
+ * A portal card's words for this person (For you's `portalCardWords`): a
+ * price, Members, or, open, Bought or "Included with membership", and
+ * whether that line is the plan's (`included`).
+ */
+export interface PortalCardWords {
+  priceCents: number | null;
+  membershipLabel: string | null;
+  accessLabel: string | null;
+  included?: boolean;
+}
+
+/**
+ * What {@link journeyViewEntry} reads of a `JourneyCardView`: every caller
+ * passes a whole row, and one that sends rows to the page may send only
+ * this (the Front, front.pageDataKb).
+ */
+export type JourneyCardRow = Pick<
+  JourneyCardView,
+  | 'title'
+  | 'kicker'
+  | 'tagline'
+  | 'coverImageUrl'
+  | 'world'
+  | 'lettered'
+  | 'featured'
+  | 'stageCount'
+  | 'practiceCount'
+  | 'priceCents'
+>;
+
+/**
  * `JourneyCardView` (the page-builder discovery projection) → tile props.
  * `progress`, when supplied, turns the tile into an enrolled one: the price
  * affordance becomes a status line and the cover earns its progress bar.
  */
 export function journeyViewEntry(
-  journey: JourneyCardView,
+  journey: JourneyCardRow,
   href: string,
   progress?: {
     percent: number;
     status: EnrolledJourneyCard['status'];
     completedPractices: number;
     totalPractices: number;
-  }
+  },
+  /**
+   * The caller's words for this person (For you's `portalCardWords`): a
+   * price, Members, or, open, Bought or "Included with membership". Left
+   * out, the card reads the portal's own price, or "Membership".
+   */
+  words?: PortalCardWords
 ): JourneyEntryCardProps {
   return {
     href,
@@ -230,6 +284,8 @@ export function journeyViewEntry(
     kicker: journey.kicker,
     tagline: journey.tagline,
     coverImageUrl: journey.coverImageUrl,
+    world: journey.world ?? null,
+    lettered: journey.lettered === true,
     layout: 'tile',
     featured: journey.featured,
     badge: 'Portal',
@@ -246,10 +302,17 @@ export function journeyViewEntry(
           total: progress.totalPractices,
         }
       : null,
-    priceCents: progress ? null : journey.priceCents,
-    membershipLabel: progress ? null : 'Membership',
+    priceCents: progress ? null : words ? words.priceCents : journey.priceCents,
+    membershipLabel: progress
+      ? null
+      : words
+        ? words.membershipLabel
+        : 'Membership',
+    ...(words && !progress && words.accessLabel
+      ? { accessLabel: words.accessLabel, included: words.included === true }
+      : {}),
     membershipAccess: 'members',
-    cta: progress ? enrolledCta(progress.status) : 'View portal',
+    cta: progress ? enrolledCta(progress.status) : m.card_cta_view_portal(),
   };
 }
 
@@ -278,15 +341,17 @@ export function courseSummaryEntry(
     meta: journey.guideName ? `Guided by ${journey.guideName}` : null,
     guideName: journey.guideName ?? null,
     coverImageUrl: journey.coverImageUrl,
+    world: journey.world ?? null,
+    lettered: journey.lettered === true,
     layout: 'tile',
     badge: 'Portal',
     priceCents: journey.priceCents,
     membershipLabel: 'Free',
     membershipAccess: 'free',
-    // 'View portal' — matches the badge this same mapper sets and the
-    // landing-page mapper's default. It previously read 'See the journey',
-    // so the explore card wore a PORTAL badge above journey copy.
-    cta: 'View portal',
+    // "Look inside" (the agreed name, Codex-4mxee.5.4): the same words as the
+    // landing-page mapper's. It once read 'See the journey', so the explore
+    // card wore a PORTAL badge above journey copy.
+    cta: m.card_cta_view_portal(),
   };
 }
 

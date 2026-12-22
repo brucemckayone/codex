@@ -26,10 +26,12 @@ import {
   loadLibraryFromServer,
 } from './library';
 import { queryClient } from './query-client';
+import { loadSavedFromServer } from './saved';
 import {
   loadSubscriptionFromServer,
   subscriptionCollection,
 } from './subscription';
+import { upsert } from './upsert';
 
 /**
  * Collection key resolvers. `content` is a function of orgId because
@@ -72,12 +74,7 @@ export function hydrateCollection<T>(
   if (target === 'library') {
     if (!libraryCollection) return;
     for (const item of data as LibraryItem[]) {
-      const key = item.content.id;
-      if (libraryCollection.state.has(key)) {
-        libraryCollection.update(key, () => item);
-      } else {
-        libraryCollection.insert(item);
-      }
+      upsert(libraryCollection, item.content.id, item);
     }
     return;
   }
@@ -135,7 +132,9 @@ export function hydrateIfNeeded<T>(
 /**
  * Invalidate and refetch a collection.
  *
- * For 'library': fetches fresh data from server and reconciles localStorage.
+ * For 'library': fetches fresh data from server and reconciles localStorage,
+ * the library's and the Saved store's: a save or removal bumps the same
+ * library version (Codex-4mxee.3.2).
  * For 'subscription': reconciles every tracked org subscription entry.
  * For content: invalidates the org-scoped QueryClient query.
  */
@@ -143,7 +142,7 @@ export async function invalidateCollection(
   target: CollectionTarget
 ): Promise<void> {
   if (target === 'library') {
-    await loadLibraryFromServer();
+    await Promise.all([loadLibraryFromServer(), loadSavedFromServer()]);
     return;
   }
   if (target === 'subscription') {

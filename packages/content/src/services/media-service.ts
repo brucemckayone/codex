@@ -32,7 +32,11 @@ import {
   withCreatorScope,
   withoutTranscodingDetail,
 } from '@codex/database';
-import { mediaItems } from '@codex/database/schema';
+import {
+  brandingSettings,
+  mediaItems,
+  organizations,
+} from '@codex/database/schema';
 import {
   BaseService,
   BusinessLogicError,
@@ -94,6 +98,7 @@ import {
   countMediaUses,
   listUsedMediaIds,
   readMediaUses,
+  readStageOrgIds,
   summariseMediaUsage,
 } from './media-usage';
 
@@ -513,6 +518,39 @@ export class MediaItemService extends BaseService {
     );
   }
 
+  /**
+   * The live orgs whose intro film this item is (Codex-376dl), by id and
+   * slug: its title is on their public info and their Front, so an edit to it
+   * refreshes both (Codex-4mxee.13). Scoped to the creator's own live media,
+   * as the edit is.
+   *
+   * @param id - Media item ID
+   * @param creatorId - Creator ID (for authorization)
+   */
+  async introFilmOrgs(
+    id: string,
+    creatorId: string
+  ): Promise<{ id: string; slug: string }[]> {
+    return await this.db
+      .select({ id: organizations.id, slug: organizations.slug })
+      .from(brandingSettings)
+      .innerJoin(
+        organizations,
+        eq(organizations.id, brandingSettings.organizationId)
+      )
+      .innerJoin(
+        mediaItems,
+        eq(mediaItems.id, brandingSettings.introVideoMediaItemId)
+      )
+      .where(
+        and(
+          eq(mediaItems.id, id),
+          scopedNotDeleted(mediaItems, creatorId),
+          isNull(organizations.deletedAt)
+        )
+      );
+  }
+
   /** One scoped write of the given columns; the row it wrote. */
   private async applyUpdate(
     id: string,
@@ -714,6 +752,20 @@ export class MediaItemService extends BaseService {
       );
     } catch (error) {
       this.handleError(error, 'restore');
+    }
+  }
+
+  /**
+   * The orgs whose live portal stages show this file (`readStageOrgIds`),
+   * for a write that changes what it lends to stale their cached sales
+   * pages. A restore is one: the stages show its still again
+   * (Codex-4mxee.10.18).
+   */
+  async listStageOrgIds(id: string, creatorId: string): Promise<string[]> {
+    try {
+      return await readStageOrgIds(this.db, id, creatorId);
+    } catch (error) {
+      this.handleError(error, 'listStageOrgIds');
     }
   }
 

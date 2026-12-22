@@ -34,7 +34,10 @@ const state = vi.hoisted(() => ({
   user: null as { id: string; role: string } | null,
   services: {} as Record<string, unknown>,
   policy: undefined as Policy | undefined,
+  // What the handler hands `ctx.background`, so a case can wait on it.
+  background: [] as Promise<unknown>[],
 }));
+const bumpOrgJourneysVersion = vi.hoisted(() => vi.fn());
 
 vi.mock('@codex/security', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@codex/security')>();
@@ -48,6 +51,7 @@ vi.mock('@codex/worker-utils', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@codex/worker-utils')>();
   return {
     ...actual,
+    bumpOrgJourneysVersion,
     procedure: (config: ProcedureConfig) => {
       return async (c: {
         req: { param: () => Record<string, string> };
@@ -73,6 +77,11 @@ vi.mock('@codex/worker-utils', async (importOriginal) => {
             user: state.user,
             input: { params: parsed.data },
             services: state.services,
+            env: { CACHE_KV: {} },
+            executionCtx: { waitUntil: () => undefined },
+            background: (work: Promise<unknown>) => {
+              state.background.push(work);
+            },
             obs: undefined,
           });
           return c.json({ data: result }, 200);
@@ -93,15 +102,27 @@ import app from './index';
 const MEDIA_ID = '823e4567-e89b-12d3-a456-426614174007';
 const PLATFORM_OWNER = { id: 'support_user', role: 'platform_owner' };
 
-let media: { restore: ReturnType<typeof vi.fn> };
+const CREATOR_ID = 'media_creator';
+
+let media: {
+  restore: ReturnType<typeof vi.fn>;
+  listStageOrgIds: ReturnType<typeof vi.fn>;
+};
 
 beforeEach(() => {
   media = {
-    restore: vi.fn().mockResolvedValue({ id: MEDIA_ID, deletedAt: null }),
+    restore: vi.fn().mockResolvedValue({
+      id: MEDIA_ID,
+      creatorId: CREATOR_ID,
+      deletedAt: null,
+    }),
+    listStageOrgIds: vi.fn().mockResolvedValue([]),
   };
   state.user = PLATFORM_OWNER;
   state.services = { media };
   state.policy = undefined;
+  state.background = [];
+  bumpOrgJourneysVersion.mockReset();
 });
 
 function restore(id = MEDIA_ID) {
@@ -129,7 +150,7 @@ describe('POST /api/admin/media/:id/restore', () => {
     const res = await restore();
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
-      data: { id: MEDIA_ID, deletedAt: null },
+      data: { id: MEDIA_ID, creatorId: CREATOR_ID, deletedAt: null },
     });
     expect(media.restore).toHaveBeenCalledWith(MEDIA_ID);
   });
@@ -158,5 +179,31 @@ describe('POST /api/admin/media/:id/restore', () => {
     );
     const res = await restore();
     expect(res.status).toBe(409);
+    expect(media.listStageOrgIds).not.toHaveBeenCalled();
+  });
+
+  // A portal stage showing the file shows its still again, so each org's
+  // cached sales pages go stale (Codex-4mxee.10.18).
+  it('stales the journeys version of each org whose portal stages show the file', async () => {
+    media.listStageOrgIds.mockResolvedValue(['org_a', 'org_b']);
+
+    expect((await restore()).status).toBe(200);
+    await Promise.all(state.background);
+
+    expect(media.listStageOrgIds).toHaveBeenCalledWith(MEDIA_ID, CREATOR_ID);
+    expect(bumpOrgJourneysVersion.mock.calls.map((call) => call[2])).toEqual([
+      'org_a',
+      'org_b',
+    ]);
+  });
+
+  it('a stage lookup that fails leaves the restore answered', async () => {
+    media.listStageOrgIds.mockRejectedValue(new Error('database went away'));
+
+    const res = await restore();
+    await Promise.all(state.background);
+
+    expect(res.status).toBe(200);
+    expect(bumpOrgJourneysVersion).not.toHaveBeenCalled();
   });
 });

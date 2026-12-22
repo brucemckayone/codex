@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { clock, loadedTo } from './timeline';
+import { clock } from '$lib/utils/format';
+import { loadedTo } from './timeline';
 
 /** A `TimeRanges` from `[start, end]` pairs. */
 function ranges(...spans: [number, number][]): TimeRanges {
@@ -19,6 +20,10 @@ describe('clock', () => {
     [3599, '59:59'],
     [3600, '1:00:00'],
     [3725, '1:02:05'],
+    // The piece page's and the Front's, before they read this one.
+    [564, '9:24'],
+    [59.6, '0:59'],
+    [3850, '1:04:10'],
   ])('%s s reads %s', (seconds, shown) => {
     expect(clock(seconds)).toBe(shown);
   });

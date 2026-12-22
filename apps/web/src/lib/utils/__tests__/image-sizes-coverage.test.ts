@@ -10,7 +10,7 @@
  * not count. A `srcset` needs its `sizes`: without one the browser assumes the
  * image is as wide as the viewport, which is the regression itself.
  */
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -23,11 +23,24 @@ const SIZE_HELPER = /\b(getThumbnailUrl|getShareImage|resolvePageImageUrl)\(/;
 const LOGO = /\blogoUrl\b/;
 
 /**
- * `src` values the file sizes where it declares them. Each names the
- * declaration that does it, which must still be in the file: a value put back
- * to the raw URL fails here, not only a value that is renamed.
+ * A declaration in another file: the code that makes the value the markup
+ * draws (the held page's picture is read at the press, before it is drawn).
  */
-const SIZED_AT_DECLARATION: Record<string, Record<string, RegExp[]>> = {
+interface DeclaredIn {
+  in: string;
+  is: RegExp;
+}
+
+/**
+ * `src` values the file sizes where it declares them. Each names the
+ * declaration that does it, which must still be in the file (or in the file
+ * it names): a value put back to the raw URL fails here, not only a value
+ * that is renamed.
+ */
+const SIZED_AT_DECLARATION: Record<
+  string,
+  Record<string, (RegExp | DeclaredIn)[]>
+> = {
   'lib/components/ui/Avatar/AvatarImage.svelte': {
     src: [
       /const src = \$derived\([^;]*getThumbnailUrl\(restProps\.src, 'sm'\)/,
@@ -46,6 +59,38 @@ const SIZED_AT_DECLARATION: Record<string, Record<string, RegExp[]>> = {
   },
   'lib/components/page-builder/editor/FocalPointField.svelte': {
     src: [/const src = \$derived\(resolvePageImageUrl\(image, 'md'/],
+  },
+  // You's face (Codex-4mxee.10.7): the saved picture is sized where it is
+  // declared; while editing, a picture just chosen is its own local file.
+  'lib/components/you/YouProfile.svelte': {
+    shown: [
+      /const saved = \$derived\([^;]*getThumbnailUrl\(user\.image, 'md'\)/,
+    ],
+  },
+  // The peek's waiting picture (Codex-4mxee.9.1) is the pressed card's own:
+  // the file the card's srcset and sizes already chose (`currentSrc`), so it
+  // shows at once from cache. The page's hero, sized for the sheet, replaces
+  // it when the page lands; a srcset here would fetch a second file first.
+  'lib/components/piece/PiecePeekHost.svelte': {
+    'one.card.image': [/image: card\.querySelector\('img'\)\?\.currentSrc/],
+  },
+  // The held page's picture (Codex-4mxee.10.18, a desktop card opens into
+  // its page) is the pressed card's own, as the peek's: the file the card's
+  // srcset and sizes already chose, read at the press (`hold-of.ts`), so the
+  // page grows out of the card with its picture at once, from cache. The
+  // page's hero replaces it when the page lands; a srcset here would fetch a
+  // second file first, and the held hero would stand empty while it came.
+  'lib/components/piece/PieceHeld.svelte': {
+    'held.image': [
+      {
+        in: 'lib/piece/hold-of.ts',
+        is: /const picture = card\.querySelector\('img\.sc__img'\)/,
+      },
+      {
+        in: 'lib/piece/hold-of.ts',
+        is: /image:\s*picture instanceof HTMLImageElement \? picture\.currentSrc/,
+      },
+    ],
   },
 };
 
@@ -155,12 +200,24 @@ const images = [...sources].flatMap(([file, source]) =>
   })
 );
 
+/** A code file's script without its comments, or nothing if it has gone. */
+function codeIn(file: string): string {
+  const path = join(SRC, file);
+  return existsSync(path)
+    ? codeWithoutComments(readFileSync(path, 'utf8'))
+    : '';
+}
+
 /** The declarations that size `src` in `file`, all still present; false if unlisted. */
 function sizedAtDeclaration(file: string, src: string): boolean {
   const declarations = SIZED_AT_DECLARATION[file]?.[src];
   const source = sources.get(file) ?? '';
   return (
-    declarations?.every((declaration) => declaration.test(source)) === true
+    declarations?.every((declaration) =>
+      declaration instanceof RegExp
+        ? declaration.test(source)
+        : declaration.is.test(codeIn(declaration.in))
+    ) === true
   );
 }
 

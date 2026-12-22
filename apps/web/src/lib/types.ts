@@ -16,8 +16,9 @@ export type {
 import type {
   Content,
   Organization,
+  PublicSubscriptionTier,
   ServedMediaItem,
-  SubscriptionTier,
+  SubscriptionTier as SubscriptionTierRow,
 } from '@codex/database/schema';
 import type {
   IntroFilm,
@@ -30,7 +31,6 @@ import type {
   SubscriberSubscription,
   UserCourseSubscription,
 } from '@codex/subscription';
-import type { HeroLayout } from '@codex/validation';
 
 /**
  * A content row as content-api serves it. `legacyIncludedInTierId` is the
@@ -219,7 +219,7 @@ export type { PendingTierChange, UserCourseSubscription };
  */
 export interface UserOrgSubscription
   extends DateAsString<SubscriberSubscription> {
-  tier: DateAsString<SubscriptionTier>;
+  tier: DateAsString<SubscriptionTierRow>;
   organization: {
     id: string;
     name: string;
@@ -237,7 +237,7 @@ export interface UserOrgSubscription
  */
 export interface CurrentSubscription
   extends DateAsString<SubscriberSubscription> {
-  tier: DateAsString<SubscriptionTier>;
+  tier: DateAsString<SubscriptionTierRow>;
   pendingTierChange?: PendingTierChange | null;
 }
 
@@ -320,7 +320,7 @@ export interface SubscriptionContext {
   /** The user's current subscription (null if none) */
   currentSubscription: CurrentSubscription | null;
   /** All active tiers for this org (for the subscribe modal) */
-  tiers: SubscriptionTier[];
+  tiers: PublicSubscriptionTier[];
 }
 
 /**
@@ -335,7 +335,7 @@ export interface SubscriptionContext {
  * shape.
  */
 export interface OrgTiersContext {
-  tiers: SubscriptionTier[];
+  tiers: PublicSubscriptionTier[];
 }
 
 /**
@@ -439,8 +439,11 @@ export interface SubscriptionCheckoutResponse {
   sessionId: string;
 }
 
-// Re-export for convenience
-export type { SubscriptionTier } from '@codex/database/schema';
+// The tier shape the web app handles is the PUBLIC one (seven columns, no
+// Stripe ids): `GET /organizations/:id/tiers` returns only these, and the
+// create/update responses are structurally assignable to it. A page that
+// reads a dropped column fails to typecheck rather than reading `undefined`.
+export type { PublicSubscriptionTier as SubscriptionTier } from '@codex/database/schema';
 
 // ─── Organization Member Types ────────────────────────────────────────────
 
@@ -657,15 +660,12 @@ export type MyMembershipWithOwnership = MyMembershipResponse & {
  *
  * Wire shape is the single source of truth in
  * `workers/organization-api/src/routes/organizations.ts` (`fetchPublicOrgInfo`):
- *   - `heroLayout` is the `HeroLayout` enum from `@codex/validation`
- *     (`HERO_LAYOUTS`); it drives the `data-hero-layout` attribute on
- *     `.org-layout` so the wrong value silently falls back to `'default'`.
  *   - `enableSubscriptions` comes from `FeatureSettingsResponse` and gates
  *     the subscription UI on the public storefront.
  *
- * Both fields MUST be present here so the org layout doesn't need to widen
- * the shape with a hand-written `as` cast — keeping the client and worker
- * contracts in lockstep.
+ * It MUST be present here so the org layout doesn't need to widen the shape
+ * with a hand-written `as` cast — keeping the client and worker contracts in
+ * lockstep.
  */
 export interface OrganizationData {
   id: string;
@@ -688,6 +688,14 @@ export interface OrganizationData {
    * cached before it existed has none, and draws no film until it expires.
    */
   introFilm?: IntroFilm | null;
-  heroLayout?: HeroLayout;
   enableSubscriptions?: boolean;
+  /**
+   * The Front's settings (Codex-4mxee.12.3): its look, words, blocks and
+   * uploads, a JSON string read through `readFront` (`@codex/validation`).
+   */
+  front?: string | null;
+  /** The host the Front's picture and poster keys resolve against. */
+  mediaBaseUrl?: string | null;
+  /** A part of this answer is its fallback (a failed read): never kept whole. */
+  partial?: boolean;
 }

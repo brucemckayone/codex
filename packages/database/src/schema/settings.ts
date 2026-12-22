@@ -91,11 +91,21 @@ export const brandingSettings = pgTable(
     // tokenOverrides; absent keys fall back to the light value via CSS.
     darkTokenOverrides: text('dark_token_overrides'), // JSON: Record<string, string | null>
 
-    // Hero layout variant (brand editor "Header Layout" section)
+    // Unused since the Org Home build (Codex-4mxee.12 took out the control
+    // that wrote it, and every reader). A follow-up migration drops it after
+    // that deploy: dropped in the same deploy, the old workers, which select
+    // whole rows, would fail until the new ones were out (expand and contract).
     heroLayout: varchar('hero_layout', { length: 20 }).default('default'),
 
     // Pricing FAQ (JSON string: PricingFaqItem[])
     pricingFaq: text('pricing_faq'),
+
+    // The Front's settings, the page that sells the org (Codex-4mxee.12.3,
+    // D2 decision 1): one JSON object beside tokenOverrides, with its own
+    // rules (`frontSettingsSchema` in @codex/validation). The org writes its
+    // look, layouts, words, switches and quotes through the brand save; the
+    // picture and poster uploads alone write `picture` and `poster`.
+    front: text('front'),
 
     createdAt: timestamp('created_at', { withTimezone: true })
       .defaultNow()

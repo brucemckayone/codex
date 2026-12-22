@@ -133,6 +133,11 @@ export const USER_SCOPED_LOCAL_KEYS = [
   /** `collections/subscription.ts` — THIS user's per-org subscription state. */
   'codex-subscription',
   /**
+   * `collections/subscription.ts` — THIS user's course plans per org, for the
+   * payment dot (Codex-4mxee.10.7).
+   */
+  'codex-org-course-plans',
+  /**
    * `collections/dismissals.ts` — THIS user's dismissed CTAs and banners
    * (`subscribe-cta:{orgId}`, `creator-onboarding-checklist`). Was missing
    * from the pre-fix key list, so a new user inherited the previous user's
@@ -150,6 +155,35 @@ export const USER_SCOPED_LOCAL_KEYS = [
    * from the pre-fix key list.
    */
   'codex-recent-searches',
+  /**
+   * `components/search/SearchScreen.svelte` (Codex-4mxee.7.1) — THIS
+   * user's recent searches on the search screen, with what each looked in.
+   */
+  'codex-search-recent',
+  /**
+   * `components/layout/SidebarRail/sidebar-groups.svelte.ts` — which of THIS
+   * user's sidebar lists (Your portals, History) are folded closed
+   * (Codex-4mxee.7.2 round 2; prototype H's `sec`).
+   */
+  'codex-sidebar-groups',
+  /**
+   * `collections/saved.ts` — THIS user's Saved (Codex-4mxee.3.2): a mirror
+   * of their `saved_items`, so a new user must never draw it.
+   */
+  'codex-saved',
+  /**
+   * `org-copy/org-copy.svelte.ts` — THIS user's standing in each org (what
+   * opens the cards: following, their plan, what they bought), the browser's
+   * copy Watch, Listen and Read draw from (Codex-4mxee.10.9). The org's
+   * catalogue beside it (`codex-org-catalogue`) is public and stays.
+   */
+  'codex-org-standing',
+  /**
+   * Your activity at each org (Codex-4mxee.10.10): what you have under way,
+   * the portals you are in and where "since" starts, kept for the places
+   * drawn from the browser's copy.
+   */
+  'codex-org-activity',
 ] as const;
 
 /**

@@ -22,13 +22,18 @@
  */
 
 import type { KVNamespace } from '@cloudflare/workers-types';
+import { courseEnrollments, videoPlayback } from '@codex/database/schema';
+import { ObservabilityClient } from '@codex/observability';
 import type { PurchaseService } from '@codex/purchase';
 import {
   BaseService as _BaseService,
   ForbiddenError,
+  NotFoundError,
   type ServiceConfig,
 } from '@codex/service-errors';
 import type { SavePlaybackProgressInput } from '@codex/validation';
+import type { SQL } from 'drizzle-orm';
+import { PgDialect } from 'drizzle-orm/pg-core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccessRevocation, type Revocation } from '../access-revocation';
 import { ContentAccessService } from '../ContentAccessService';
@@ -57,6 +62,9 @@ interface StubDb {
   mocks: QueryMocks;
   insert: ReturnType<typeof vi.fn>;
   insertSpy: InsertSpy;
+  /** `.update(table).set(...).where(...)`: the portal-activity stamp. */
+  update: ReturnType<typeof vi.fn>;
+  updateSet: ReturnType<typeof vi.fn>;
 }
 
 /**
@@ -95,10 +103,15 @@ function createStubDb(): StubDb {
   const values = vi.fn(() => ({ onConflictDoUpdate }));
   const insert = vi.fn(() => ({ values }));
 
+  const updateSet = vi.fn(() => ({ where: vi.fn(async () => undefined) }));
+  const update = vi.fn(() => ({ set: updateSet }));
+
   return {
     mocks,
     insert,
     insertSpy: { values, onConflictDoUpdate },
+    update,
+    updateSet,
   };
 }
 
@@ -109,6 +122,7 @@ function buildService(stub: StubDb, revocation?: AccessRevocation) {
     query: stub.mocks,
     insert: stub.insert,
     select: emptySelect,
+    update: stub.update,
   } as unknown as ServiceDb;
 
   const verifyPurchase = vi.fn(async () => false);
@@ -207,6 +221,77 @@ describe('ContentAccessService.savePlaybackProgress — access gate', () => {
     expect(stub.insertSpy.onConflictDoUpdate).toHaveBeenCalledTimes(1);
   });
 
+  it("stamps the person's portal activity with a save that passes (Codex-zuied)", async () => {
+    stub.mocks.content.findFirst.mockResolvedValue(subscribersContent);
+    stub.mocks.subscriptions.findFirst.mockResolvedValue(activeSub);
+
+    const { service } = buildService(stub);
+    await service.savePlaybackProgress(userId, progressInput);
+
+    // One UPDATE on the enrollments, whatever portal the piece is in: the
+    // portals are its subquery, so a piece in none matches no row.
+    expect(stub.update).toHaveBeenCalledTimes(1);
+    expect(stub.update).toHaveBeenCalledWith(courseEnrollments);
+    expect(stub.updateSet).toHaveBeenCalledWith({
+      lastActivityAt: expect.any(Date),
+    });
+  });
+
+  it('keeps the save when the portal activity stamp fails, and logs it (Codex-zuied)', async () => {
+    stub.mocks.content.findFirst.mockResolvedValue(subscribersContent);
+    stub.mocks.subscriptions.findFirst.mockResolvedValue(activeSub);
+    // The stamp only orders the person's portals: its failure must not fail
+    // the save of their progress.
+    stub.updateSet.mockReturnValueOnce({
+      where: vi.fn(async () => {
+        throw new Error('lock timeout');
+      }),
+    });
+    const logged = vi.spyOn(ObservabilityClient.prototype, 'error');
+
+    const { service } = buildService(stub);
+    await expect(
+      service.savePlaybackProgress(userId, progressInput)
+    ).resolves.toBeUndefined();
+
+    expect(stub.insertSpy.onConflictDoUpdate).toHaveBeenCalledTimes(1);
+    expect(logged).toHaveBeenCalledWith(
+      'Portal activity stamp failed',
+      expect.objectContaining({
+        contentId: progressInput.contentId,
+        error: 'lock timeout',
+      })
+    );
+    logged.mockRestore();
+  });
+
+  it('clears a removal from Continue: playing it again brings it back (Codex-4mxee.3.3)', async () => {
+    stub.mocks.content.findFirst.mockResolvedValue(subscribersContent);
+    stub.mocks.subscriptions.findFirst.mockResolvedValue(activeSub);
+
+    const { service } = buildService(stub);
+    await service.savePlaybackProgress(userId, progressInput);
+
+    expect(stub.insertSpy.onConflictDoUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        set: expect.objectContaining({ dismissedAt: null }),
+      })
+    );
+  });
+
+  it('still fails a save whose progress write fails', async () => {
+    stub.mocks.content.findFirst.mockResolvedValue(subscribersContent);
+    stub.mocks.subscriptions.findFirst.mockResolvedValue(activeSub);
+    stub.insertSpy.onConflictDoUpdate.mockRejectedValueOnce(
+      new Error('connection lost')
+    );
+
+    const { service } = buildService(stub);
+    await expect(
+      service.savePlaybackProgress(userId, progressInput)
+    ).rejects.toThrow('connection lost');
+  });
+
   it('rejects a cancelled user (no active subscription, no purchase)', async () => {
     stub.mocks.content.findFirst.mockResolvedValue(subscribersContent);
     // No active subscription row returned — user cancelled and it's lapsed.
@@ -223,6 +308,8 @@ describe('ContentAccessService.savePlaybackProgress — access gate', () => {
 
     // Upsert must NOT run — the gate short-circuits before the DB write.
     expect(stub.insert).not.toHaveBeenCalled();
+    // Nor the portal-activity stamp: a refused save is no activity.
+    expect(stub.update).not.toHaveBeenCalled();
   });
 
   it('rejects when a revocation key is present (even with a live sub record)', async () => {
@@ -386,5 +473,59 @@ describe('ContentAccessService.savePlaybackProgress — access gate', () => {
 
       expect(stub.insert).not.toHaveBeenCalled();
     });
+  });
+});
+
+// ─── Removed from Continue (Codex-4mxee.3.3) ──────────────────────────
+
+describe('ContentAccessService.dismissFromContinue', () => {
+  /** `.update(table).set(values).where(cond).returning(cols)` → `rows`. */
+  function stubDismiss(rows: Array<{ id: string }>) {
+    const stub = createStubDb();
+    const returning = vi.fn(async () => rows);
+    const where = vi.fn((_cond: SQL) => ({ returning }));
+    const set = vi.fn((_values: Record<string, unknown>) => ({ where }));
+    stub.update = vi.fn(() => ({ set }));
+    const { service } = buildService(stub);
+    return { stub, service, set, where };
+  }
+
+  it("stamps the removal on the person's own row, keeping updatedAt as last played", async () => {
+    const { stub, service, set, where } = stubDismiss([{ id: 'row_1' }]);
+
+    await expect(
+      service.dismissFromContinue(userId, contentId)
+    ).resolves.toBeUndefined();
+
+    expect(stub.update).toHaveBeenCalledWith(videoPlayback);
+    const values = set.mock.calls[0]?.[0];
+    expect(values?.dismissedAt).toBeInstanceOf(Date);
+    // Written back as itself, never now: a removal is not a play.
+    const kept = new PgDialect().sqlToQuery(values?.updatedAt as SQL);
+    expect(kept.sql).toBe('"video_playback"."updated_at"');
+
+    // Scoped to THIS person's row of THIS piece.
+    const scope = new PgDialect().sqlToQuery(where.mock.calls[0]?.[0] as SQL);
+    expect(scope.sql).toBe(
+      '("video_playback"."user_id" = $1 and "video_playback"."content_id" = $2)'
+    );
+    expect(scope.params).toEqual([userId, contentId]);
+  });
+
+  it('is a NotFoundError when the person has no progress on the piece', async () => {
+    const { service } = stubDismiss([]);
+
+    await expect(
+      service.dismissFromContinue(userId, contentId)
+    ).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it('asks no access question: it only hides the person their own row', async () => {
+    const { stub, service } = stubDismiss([{ id: 'row_1' }]);
+
+    await service.dismissFromContinue(userId, contentId);
+
+    expect(stub.mocks.content.findFirst).not.toHaveBeenCalled();
+    expect(stub.insert).not.toHaveBeenCalled();
   });
 });

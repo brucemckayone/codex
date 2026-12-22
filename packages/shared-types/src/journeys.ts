@@ -177,7 +177,21 @@ export interface SectionDesign {
   facets?: {
     type?: 'bold' | 'poster' | 'soft' | 'quiet';
   };
+  /**
+   * The world a portal stands on (Codex-4mxee.10.1); unset is Mist. Page-only:
+   * a save strips it from a section (`journeyPageDesignSchema`).
+   */
+  world?: PortalWorldId;
+  /**
+   * Whether the portal's cover carries its own lettering (Codex-4mxee.10.2;
+   * prototype H `lettered`); unset is false. Page-only, as `world` is: a save
+   * strips it from a section (`journeyPageDesignSchema`).
+   */
+  lettered?: boolean;
 }
+
+/** A portal's world. Mirrors `PORTAL_WORLD_IDS` in `@codex/validation` and `kit/model/ids.ts`. */
+export type PortalWorldId = 'mist' | 'depths' | 'water' | 'night';
 
 /**
  * A FULLY RESOLVED {@link SectionDesign} — every LEGACY axis populated,
@@ -277,7 +291,6 @@ export interface BrandTokenOverrides {
   } | null;
   /** Dark-theme fine-tune overrides (parallel to tokenOverrides). */
   darkTokenOverrides?: Record<string, string | null> | null;
-  heroLayout?: string;
 }
 
 /**
@@ -544,6 +557,35 @@ export interface CourseOffer {
   entitled: boolean;
 }
 
+/**
+ * A course's offer as every viewer sees it: all of {@link CourseOffer} but
+ * `entitled`, which is each viewer's own (Codex-4mxee.10.18 step 8). This is
+ * the part that may be cached; `entitled` never is.
+ */
+export type SharedCourseOffer = Omit<CourseOffer, 'entitled'>;
+
+/**
+ * The cache the shared offer is read through, keyed by the stable course id
+ * (Codex-4mxee.10.18 step 8; worker-utils `courseOfferCache`, which the
+ * service registry hands to every service that reads or writes an input of
+ * the offer). A structural contract, so a service needs no cache package.
+ *
+ * Every write to an input says so once it has committed:
+ * - `changed`: the courses whose offer it changed (a course's price, its
+ *   subscription plan, its tiers);
+ * - `changedInOrg`: every course of the org (a tier's name, prices or
+ *   contents, which any of the org's courses may carry). Awaited: it reads
+ *   the org's courses before the request's database is let go. Never throws.
+ */
+export interface CourseOfferCache {
+  read(
+    courseId: string,
+    fetch: () => Promise<SharedCourseOffer>
+  ): Promise<SharedCourseOffer>;
+  changed(courseIds: Iterable<string>): void;
+  changedInOrg(organizationId: string): Promise<void>;
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Member surfaces — dashboard + in-course player (SPEC §11 / §14, owned by WP-4)
 // ─────────────────────────────────────────────────────────────────────────────
@@ -601,7 +643,45 @@ export interface JourneyCourseSummary {
  * the primary (first) one.
  */
 export interface ContentCourseLinks {
-  courses: JourneyCourseSummary[];
+  courses: ContentCourseLink[];
+}
+
+/**
+ * One published course a piece is a practice in, with its cover and where the
+ * piece sits in it (Codex-4mxee.9, the piece page's portal rows: "Practice 5
+ * of 26, in stage III"). The fields past {@link JourneyCourseSummary} were
+ * added for that page; a reader of the summary alone is unaffected.
+ *
+ * Counted as the course's public page counts its curriculum: live
+ * (non-deleted) stages by their order, each holding its PUBLISHED,
+ * non-deleted practices by theirs. So a draft practice or a deleted stage
+ * never moves `position` or `total`, and a deleted stage's name never shows.
+ * The same for every session: nothing here is per viewer.
+ */
+export interface ContentCourseLink extends JourneyCourseSummary {
+  /** The course's cover (its `md` rendition on the public CDN), or null. */
+  coverImageUrl: string | null;
+  /**
+   * The live stage the piece first sits in: its place among the course's
+   * live stages, from 1, and its name. Null when the piece is not itself a
+   * published practice in a live stage of the course.
+   */
+  stage: { number: number; name: string } | null;
+  /** The piece's place among the course's published practices, from 1; null when `stage` is. */
+  position: number | null;
+  /** How many published practices the course's live stages hold. */
+  total: number;
+  /**
+   * One-off purchase price in GBP pence (`courses.priceCents`), as the
+   * portal card and the sales page show it; null when it is not sold alone.
+   */
+  priceCents: number | null;
+  /**
+   * The membership tiers that include the course (`course_tier_access`), by
+   * tier `sortOrder`, as {@link JourneyCardView.includedInTierIds}: what it
+   * takes, never whether it is open to you. A deleted tier is left out.
+   */
+  includedInTierIds: string[];
 }
 
 /**
@@ -661,6 +741,20 @@ export interface CourseCardSummary {
    * card MUST render its typographic fallback on null (Codex-eqh0z).
    */
   coverImageUrl: string | null;
+  /**
+   * The world the creator chose on the page that sells it
+   * (`landing_pages.design.world`, Codex-4mxee.10.3); null when none was
+   * chosen or there is no published page, which reads as Mist. The same for
+   * every viewer. OPTIONAL-additive: an older worker omits it.
+   */
+  world?: PortalWorldId | null;
+  /**
+   * Whether its cover carries its own lettering
+   * (`landing_pages.design.lettered`, Codex-4mxee.10.2): its title then stands
+   * below the picture in the brand's colour, and the picture fades less far.
+   * False when unset or there is no published page. OPTIONAL-additive.
+   */
+  lettered?: boolean;
 }
 
 /**
@@ -675,6 +769,14 @@ export interface JourneyPractice {
   durationSeconds: number | null;
   thumbnailUrl: string | null;
   sortOrder: number;
+  /**
+   * An article's reading time in seconds, by the public list's rule
+   * (`articleReadingSeconds`, @codex/content); null for any other kind or an
+   * article with nothing written. The dashboard's read alone sets it, so an
+   * article counts toward a portal's time to go (Codex-4mxee.10.4).
+   * OPTIONAL-additive: other reads and an older worker omit it.
+   */
+  readingSeconds?: number | null;
 }
 
 /** An ordered stage (a "gate") with its concurrent practice pool (SPEC §5). */
@@ -682,6 +784,18 @@ export interface JourneyStage {
   id: string;
   name: string;
   gloss: string | null;
+  /**
+   * The stage's "a little more" (`course_stages.about`, at most 320
+   * characters), or null (Codex-4mxee.3.4). OPTIONAL-additive: an older
+   * worker omits it.
+   */
+  about?: string | null;
+  /**
+   * The stage's picture: its media item's still (`thumbnailKey`) as a CDN
+   * URL, or null with no media, a deleted one or no CDN base. Never a raw
+   * key. OPTIONAL-additive, as {@link about}.
+   */
+  imageUrl?: string | null;
   sortOrder: number;
   practices: JourneyPractice[];
 }
@@ -880,6 +994,18 @@ export interface JourneyStageView {
   id: string;
   name: string;
   gloss: string | null;
+  /** As {@link JourneyStage.about}. OPTIONAL-additive. */
+  about?: string | null;
+  /** As {@link JourneyStage.imageUrl}. OPTIONAL-additive. */
+  imageUrl?: string | null;
+  /**
+   * The stage's clip (Codex-4mxee.10.2; prototype H P4): the PUBLIC 30 s
+   * preview playlist of its media item, never the full stream, when that item
+   * is a video whose preview has transcoded; else null. The sales page plays
+   * it muted and looped while its chapter is on screen, `imageUrl` its poster.
+   * OPTIONAL-additive.
+   */
+  clipUrl?: string | null;
   sortOrder: number;
   practices: JourneyPracticeView[];
 }
@@ -1081,6 +1207,16 @@ export interface EditorStageView {
   id: string;
   name: string;
   gloss: string | null;
+  /** As {@link JourneyStage.about}. OPTIONAL-additive. */
+  about?: string | null;
+  /**
+   * The stage's media item (`course_stages.media_id`), for the picker, or
+   * null. Kept when the item is deleted, as the course's own media refs are.
+   * OPTIONAL-additive.
+   */
+  mediaId?: string | null;
+  /** As {@link JourneyStage.imageUrl}. OPTIONAL-additive. */
+  imageUrl?: string | null;
   sortOrder: number;
   practices: EditorPracticeView[];
 }
@@ -1127,6 +1263,13 @@ export interface JourneyCardView {
   /** One-off purchase price in GBP pence; null = membership-only / not sold standalone. */
   priceCents: number | null;
   stageCount: number;
+  /**
+   * The live stages' names, in their order: exactly the stages `stageCount`
+   * counts (Codex-4mxee.12). The Front draws them under its lead portal (H
+   * `p.stages`). OPTIONAL-additive: absent from an older reader or a list
+   * cached before it, and empty for a journey with no stages.
+   */
+  stageNames?: string[];
   /** MEMBER-visible (published, non-deleted) practice count — matches the sell page. */
   practiceCount: number;
   /** Creator-flagged for the home "featured" rail (`landing_pages.featured`). */
@@ -1137,6 +1280,55 @@ export interface JourneyCardView {
    * card MUST render its typographic fallback on null (Codex-eqh0z).
    */
   coverImageUrl: string | null;
+  /**
+   * The membership tiers that include this portal (`course_tier_access`),
+   * by tier `sortOrder`; `[]` when none does (Codex-4mxee.3.4). Public, as a
+   * piece's `includedInTierIds` is: what a thing costs, never whether it is
+   * open to you. A deleted tier is left out.
+   *
+   * OPTIONAL-additive: an older worker omits it.
+   */
+  includedInTierIds?: string[];
+  /**
+   * The portal's topics, worked out from its practices (D1 decision 6): the
+   * slugs of the org's non-deleted categories that its PUBLISHED practices
+   * carry (the practices {@link practiceCount} counts), in the org's topic
+   * order. Nothing is stored. OPTIONAL-additive.
+   */
+  categorySlugs?: string[];
+  /**
+   * The world the creator chose for this portal (`landing_pages.design.world`
+   * of the page this card is, Codex-4mxee.10.3); null when none was chosen,
+   * which reads as Mist. The same for every viewer. OPTIONAL-additive.
+   */
+  world?: PortalWorldId | null;
+  /**
+   * Whether its cover carries its own lettering
+   * (`landing_pages.design.lettered`, Codex-4mxee.10.2): its title then stands
+   * below the picture in the brand's colour, and the picture fades less far.
+   * False when unset or there is no published page. OPTIONAL-additive.
+   */
+  lettered?: boolean;
+}
+
+/**
+ * The practice an enrolled person does next in a portal (Codex-4mxee.3.4):
+ * the first PUBLISHED practice, in course order (stage, then practice), that
+ * they have not completed. The same curriculum the card's counts read, so a
+ * "next" is always one of the practices counted.
+ */
+export interface JourneyNextPractice {
+  contentId: string;
+  /** Null for an unslugged piece; link by `contentId` then. */
+  slug: string | null;
+  title: string;
+  contentType: PracticeContentType;
+  /** Length of its media, or null (written, or never probed). */
+  durationSeconds: number | null;
+  stageId: string;
+  stageName: string;
+  /** 1-based position of its stage among the portal's stages ("Stage II"). */
+  stageNumber: number;
 }
 
 /**
@@ -1264,6 +1456,12 @@ export interface EnrolledJourneyCard extends JourneyCardView {
   lastActivityAt: string | null;
   /** Stamped when the enrollment is complete (drives the `completed` status). */
   completedAt: string | null;
+  /**
+   * What this person does next here, or null when every published practice
+   * is done or there are none (Codex-4mxee.3.4). OPTIONAL-additive: an older
+   * worker omits it.
+   */
+  nextPractice?: JourneyNextPractice | null;
 }
 
 /** Public sales/landing page envelope (SSR shell+stream). No `canView` on the shell. */

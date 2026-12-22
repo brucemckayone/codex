@@ -36,7 +36,7 @@
  * 200 too. Assert the rendered title and section count.
  */
 
-import { expect, type Page } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { orgUrl } from './origin';
 
 // Moved to origin.ts (the suite's one origin helper); re-exported here so
@@ -194,6 +194,30 @@ export function journeyFixture(org: string, pageSlug: string): JourneyFixture {
   return found;
 }
 
+/**
+ * Parks a test that opens a portal's PUBLIC page to check the page kit's look.
+ * That page is prototype H's now (Codex-4mxee.10.2, `PortalSalesPage`): it
+ * draws the creator's sections as chapters, and the kit draws only in the
+ * studio. Codex-ey65z decides what the kit's look controls are for; these
+ * tests go or come back with it. Call it where the test would open the page.
+ */
+export function parkedUntilKitDecision(): void {
+  test.fixme(
+    true,
+    'The public sales page is not drawn by the page kit since Codex-4mxee.10.2; parked until Codex-ey65z is decided'
+  );
+}
+
+/**
+ * The sales page's buttons work. Its quiet button and its list are drawn by
+ * the server, so visible is not pressable: the mark is set on mount.
+ */
+export async function salesPageReady(page: Page): Promise<void> {
+  await expect(page.locator('#pp[data-ready]')).toHaveCount(1, {
+    timeout: 15_000,
+  });
+}
+
 /** `orgUrl` bound to the spec's configured baseURL, for use inside a test. */
 export function journeyUrl(
   baseUrl: string,
@@ -265,13 +289,48 @@ export async function readJourneyHead(page: Page): Promise<JourneyHeadTags> {
       robots: contents('meta[name="robots"]'),
       ogDescriptions: contents('meta[property="og:description"]'),
       jsonLdDescription,
-      // `data-lp-type` (kit `SectionShell`), not the legacy renderer's
-      // `data-section-type` (Codex-61zsk.6 · WP-6).
-      sectionTypes: [...document.querySelectorAll('[data-lp-type]')].map(
-        (element) => (element as HTMLElement).dataset.lpType ?? ''
-      ),
+      // The sales page's chapters (Codex-4mxee.10.2), each named by the
+      // builder type it is drawn from (`data-kind`).
+      sectionTypes: [
+        ...document.querySelectorAll('#pp .pp-scroll > .pp-ch'),
+      ].map((element) => (element as HTMLElement).dataset.kind ?? ''),
     };
   });
+}
+
+/**
+ * The builder types the sales page draws a chapter for (prototype H's story,
+ * Codex-4mxee.10.2): every other stored type stays in the builder and draws
+ * nothing here. `preview` draws only with a reel attached, which no seeded
+ * page has, so it is not expected; `video` is never a chapter (its film plays
+ * from the first screen, H kit/portalpage.js:195).
+ */
+const CHAPTER_TYPES = new Set([
+  'problem',
+  'transformation',
+  'curriculum',
+  'benefits',
+  'instructor',
+  'testimonials',
+  'faq',
+]);
+
+/**
+ * The chapters a page's stored sections become, by builder type, with a run of
+ * stage chapters counted once: the hero opens and the pricing closes wherever
+ * they are stored; between them, the chapter types in stored order, each once;
+ * and the stages always come (H's page always has its path), before the guide
+ * or else last, when no curriculum section asks for them.
+ */
+function salesChaptersOf(sections: readonly string[]): string[] {
+  const middle = [
+    ...new Set(sections.filter((type) => CHAPTER_TYPES.has(type))),
+  ];
+  if (!middle.includes('curriculum')) {
+    const guide = middle.indexOf('instructor');
+    middle.splice(guide === -1 ? middle.length : guide, 0, 'curriculum');
+  }
+  return ['hero', ...middle, 'pricing'];
 }
 
 /**
@@ -281,8 +340,8 @@ export async function readJourneyHead(page: Page): Promise<JourneyHeadTags> {
  * HTTP 200 is not evidence here (a load-thrown 404 also returns 200), and an
  * entitled viewer is redirected to `/dashboard` with no error at all. Both
  * failure modes produce a page that *looks* fine to a status check and has no
- * sections. So: assert the URL is still the sell page and the stored sections
- * rendered, in order.
+ * chapters. So: assert the URL is still the sell page and the stored sections
+ * rendered as chapters, in order (`salesChaptersOf`).
  */
 export async function expectSellPageRendered(
   page: Page,
@@ -303,20 +362,20 @@ export async function expectSellPageRendered(
   await expect
     .poll(
       () =>
-        // `data-lp-type` (kit `SectionShell`), not the legacy renderer's
-        // `data-section-type` (Codex-61zsk.6 · WP-6): the public page now
-        // renders through the kit, which upgrades a stored row to v2 at the
-        // load choke point.
+        // Each chapter names the builder type it is drawn from (`data-kind`);
+        // a run of stages is one curriculum. The kit's `data-lp-type` is the
+        // studio canvas's now: the public page is the sales page
+        // (Codex-4mxee.10.2), drawn from the same stored sections.
         page.evaluate(() =>
-          [...document.querySelectorAll('[data-lp-type]')].map(
-            (element) => (element as HTMLElement).dataset.lpType
-          )
+          [...document.querySelectorAll('#pp .pp-scroll > .pp-ch')]
+            .map((element) => (element as HTMLElement).dataset.kind)
+            .filter((kind, i, all) => i === 0 || kind !== all[i - 1])
         ),
       {
-        message: 'the stored sections did not render in stored order',
+        message:
+          'the stored sections did not render as chapters in stored order',
         timeout: 15_000,
       }
     )
-    // Seeds store v2 types, which is exactly what the kit puts in the DOM.
-    .toEqual([...fixture.sections]);
+    .toEqual(salesChaptersOf(fixture.sections));
 }

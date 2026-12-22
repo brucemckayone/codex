@@ -57,7 +57,11 @@ describe('Member discovery (Codex-oi2w4)', () => {
 
   beforeAll(async () => {
     db = setupTestDatabase();
-    service = new CourseJourneyService({ db, environment: 'test' });
+    service = new CourseJourneyService({
+      db,
+      environment: 'test',
+      offers: undefined,
+    });
     [creatorId, otherUserId] = await seedTestUsers(db, 2);
   });
 
@@ -90,6 +94,8 @@ describe('Member discovery (Codex-oi2w4)', () => {
       priceCents?: number | null;
       kicker?: string;
       lede?: string;
+      /** The stages, as stored (default: one, "Stage 1"); the practices go on the first. */
+      stages?: Array<{ name: string; sortOrder: number; deleted?: boolean }>;
     } = {}
   ): Promise<{
     pageId: string;
@@ -137,11 +143,24 @@ describe('Member discovery (Codex-oi2w4)', () => {
         .where(eq(landingPages.id, pageId));
     }
 
-    const [stage] = await db
-      .insert(courseStages)
-      .values({ courseId, name: 'Stage 1', sortOrder: 0 })
-      .returning({ id: courseStages.id });
-    if (!stage) throw new Error('stage insert failed');
+    const stages = opts.stages ?? [{ name: 'Stage 1', sortOrder: 0 }];
+    const stageIds: string[] = [];
+    for (const s of stages) {
+      const [row] = await db
+        .insert(courseStages)
+        .values({
+          courseId,
+          name: s.name,
+          sortOrder: s.sortOrder,
+          deletedAt: s.deleted ? new Date() : null,
+        })
+        .returning({ id: courseStages.id });
+      if (!row) throw new Error('stage insert failed');
+      stageIds.push(row.id);
+    }
+    const stage = stageIds[0] ? { id: stageIds[0] } : null;
+    if (!stage && publishedCount + draftCount > 0)
+      throw new Error('practices need a stage');
 
     const practiceIds: string[] = [];
     for (let i = 0; i < publishedCount; i++) {
@@ -157,7 +176,7 @@ describe('Member discovery (Codex-oi2w4)', () => {
       if (!p) throw new Error('published practice insert failed');
       await db
         .insert(stagePractices)
-        .values({ stageId: stage.id, contentId: p.id, sortOrder: i });
+        .values({ stageId: stage!.id, contentId: p.id, sortOrder: i });
       practiceIds.push(p.id);
     }
     for (let i = 0; i < draftCount; i++) {
@@ -172,7 +191,7 @@ describe('Member discovery (Codex-oi2w4)', () => {
         .returning({ id: content.id });
       if (!p) throw new Error('draft practice insert failed');
       await db.insert(stagePractices).values({
-        stageId: stage.id,
+        stageId: stage!.id,
         contentId: p.id,
         sortOrder: publishedCount + i,
       });
@@ -207,6 +226,52 @@ describe('Member discovery (Codex-oi2w4)', () => {
       // loadPublishedCurriculumCounts vs loadCourseRollups distinction).
       expect(card.practiceCount).toBe(3);
       expect(card.featured).toBe(false);
+    });
+
+    // The stages by name, for the Front's lead portal (Codex-4mxee.12; H
+    // kit/front.js:410). A stage has no publish state of its own: it is live
+    // until it is soft-deleted, and it surfaces only on a published journey of
+    // a published course in this org, as the card itself does. So the names
+    // are exactly the stages `stageCount` counts.
+    it('names the stages in their order, whatever order they were stored in', async () => {
+      const orgId = await makeOrg('disc-stage-order');
+      await seedPublishedJourney(orgId, {
+        stages: [
+          { name: 'The far ones', sortOrder: 2 },
+          { name: 'The near ones', sortOrder: 0 },
+          { name: 'The thread forward', sortOrder: 5 },
+        ],
+      });
+      const [card] = await service.listPublishedJourneys(orgId);
+      expect(card?.stageNames).toEqual([
+        'The near ones',
+        'The far ones',
+        'The thread forward',
+      ]);
+      expect(card?.stageCount).toBe(3);
+    });
+
+    it('leaves a deleted stage out of the names, as out of the count', async () => {
+      const orgId = await makeOrg('disc-stage-deleted');
+      await seedPublishedJourney(orgId, {
+        stages: [
+          { name: 'Arrive', sortOrder: 0 },
+          { name: 'Taken out', sortOrder: 1, deleted: true },
+          { name: 'Stay', sortOrder: 2 },
+        ],
+      });
+      const [card] = await service.listPublishedJourneys(orgId);
+      expect(card?.stageNames).toEqual(['Arrive', 'Stay']);
+      expect(card?.stageCount).toBe(2);
+    });
+
+    it('gives a journey with no stages no names', async () => {
+      const orgId = await makeOrg('disc-stage-none');
+      await seedPublishedJourney(orgId, { stages: [], published: 0 });
+      const [card] = await service.listPublishedJourneys(orgId);
+      expect(card).toBeDefined();
+      expect(card?.stageNames ?? []).toEqual([]);
+      expect(card?.stageCount).toBe(0);
     });
 
     it('excludes a DRAFT journey and a journey whose subject course is unpublished', async () => {

@@ -35,7 +35,11 @@ describe('A page save named by its revision (Codex-61zsk.18)', () => {
 
   beforeAll(async () => {
     db = setupTestDatabase();
-    service = new CourseJourneyService({ db, environment: 'test' });
+    service = new CourseJourneyService({
+      db,
+      environment: 'test',
+      offers: undefined,
+    });
     [creatorId] = await seedTestUsers(db, 1);
   });
 

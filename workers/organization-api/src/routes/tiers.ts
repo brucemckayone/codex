@@ -32,7 +32,13 @@ import {
   updateTierSchema,
   uuidSchema,
 } from '@codex/validation';
-import { cachedRead, PaginatedResult, procedure } from '@codex/worker-utils';
+import {
+  cachedRead,
+  invalidateOrgContentCaches,
+  PaginatedResult,
+  procedure,
+  purgeOrgFront,
+} from '@codex/worker-utils';
 import { Hono } from 'hono';
 import { z } from 'zod';
 
@@ -57,9 +63,16 @@ import { z } from 'zod';
  * tier's account-wide 1,000 writes/day, halving the writes on every
  * create/update/delete/reorder is the point.
  *
- * The version is deliberately NOT bumped any more. A tier change does not
- * alter org members or org settings, which share this `id`, so staling them
- * only forced each to spend a write of its own on its next read.
+ * The org's version is deliberately NOT bumped any more. A tier change does
+ * not alter org members or org settings, which share this `id`, so staling
+ * them only forced each to spend a write of its own on its next read.
+ *
+ * The PLANS' OWN version is bumped instead (Codex-4mxee.10.9):
+ * `COLLECTION_ORG_TIERS(orgId)`, a signal key with no data under it, one
+ * write. Without it nothing told a reader the plans had changed: the browser's
+ * copy of the org's sets checks it on a tab return, and re-reads the frame's
+ * plans when it moved. Bumped even when the list could not be re-read: the
+ * write committed, so the plans did change.
  *
  * Never throws. The mutation has already committed, so a failed refresh must
  * not fail it: it is logged, and the slot keeps the old list until its TTL.
@@ -72,30 +85,38 @@ import { z } from 'zod';
  */
 async function warmTierCache(
   ctx: {
-    env: { CACHE_KV?: import('@cloudflare/workers-types').KVNamespace };
+    env: HonoEnv['Bindings'];
     executionCtx: { waitUntil: WaitUntilFn };
     obs?: ObservabilityClient;
     services: { tier: { listTiers(orgId: string): Promise<unknown> } };
   },
   orgId: string
 ): Promise<void> {
-  if (!ctx.env.CACHE_KV) return;
-  let tiers: unknown;
   try {
-    tiers = await ctx.services.tier.listTiers(orgId);
-  } catch (error) {
-    ctx.obs?.error('Tier cache refresh failed: the cached list is stale', {
-      organizationId: orgId,
-      error: error instanceof Error ? error.message : String(error),
+    if (!ctx.env.CACHE_KV) return;
+    const cache = new VersionedCache({
+      kv: ctx.env.CACHE_KV,
+      waitUntil: (promise) => ctx.executionCtx.waitUntil(promise),
+      obs: ctx.obs,
     });
-    return;
+    let tiers: unknown;
+    try {
+      tiers = await ctx.services.tier.listTiers(orgId);
+    } catch (error) {
+      ctx.obs?.error('Tier cache refresh failed: the cached list is stale', {
+        organizationId: orgId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      await cache.invalidate(CacheType.COLLECTION_ORG_TIERS(orgId));
+      return;
+    }
+    await cache.set(orgId, CacheType.ORG_TIERS, tiers, { ttl: 86400 });
+    await cache.invalidate(CacheType.COLLECTION_ORG_TIERS(orgId));
+  } finally {
+    // The Front shows the plans and their prices (Codex-4mxee.13.3): its
+    // copy is purged once the cached list is fresh, in waitUntil.
+    purgeOrgFront(ctx, orgId, ctx.obs);
   }
-  const cache = new VersionedCache({
-    kv: ctx.env.CACHE_KV,
-    waitUntil: (promise) => ctx.executionCtx.waitUntil(promise),
-    obs: ctx.obs,
-  });
-  await cache.set(orgId, CacheType.ORG_TIERS, tiers, { ttl: 86400 });
 }
 
 const app = new Hono<HonoEnv>();
@@ -120,8 +141,11 @@ app.post(
     successStatus: 201,
     handler: async (ctx) => {
       const orgId = ctx.organizationId;
-      const tier = await ctx.services.tier.createTier(orgId, ctx.input.body);
-      await warmTierCache(ctx, orgId);
+      // On settle, not on success (warmTierCache never throws): a write can
+      // commit and still reject, as `setTierItems` below.
+      const tier = await ctx.services.tier
+        .createTier(orgId, ctx.input.body)
+        .finally(() => warmTierCache(ctx, orgId));
       if (ctx.input.body.copyAccessFromTierId) {
         // The copy changed which tiers the org's items are in (the public
         // list carries them). A new tier has no subscribers: catalogue only.
@@ -230,14 +254,16 @@ app.patch(
       const { tierId } = ctx.input.params;
       // A changed price records who is due in the save's transaction, with
       // the owner who saved it (Codex-2hxff.86); no waitUntil fan-out.
-      const tier = await ctx.services.tier.updateTier(
-        tierId,
-        orgId,
-        ctx.input.body,
-        ctx.user.id
-      );
-      await warmTierCache(ctx, orgId);
-      return tier;
+      try {
+        return await ctx.services.tier.updateTier(
+          tierId,
+          orgId,
+          ctx.input.body,
+          ctx.user.id
+        );
+      } finally {
+        await warmTierCache(ctx, orgId);
+      }
     },
   })
 );
@@ -263,14 +289,19 @@ app.delete(
       const orgId = ctx.organizationId;
       const { tierId } = ctx.input.params;
       const choice = ctx.input.query;
-      await ctx.services.tier.deleteTier(tierId, orgId, choice);
-      await warmTierCache(ctx, orgId);
-      // The deleted tier's ticks are gone and, on a move, its only-here
-      // items are in `moveTo`: bump the catalogue and those subscribers.
-      await ctx.services.planAccess.afterTierAccessChange(
-        orgId,
-        choice.onlyHere === 'move' ? (choice.moveTo ?? []) : []
-      );
+      // On settle (both never throw): the delete commits, then archives the
+      // Stripe product, which can fail after the commit.
+      try {
+        await ctx.services.tier.deleteTier(tierId, orgId, choice);
+      } finally {
+        await warmTierCache(ctx, orgId);
+        // The deleted tier's ticks are gone and, on a move, its only-here
+        // items are in `moveTo`: bump the catalogue and those subscribers.
+        await ctx.services.planAccess.afterTierAccessChange(
+          orgId,
+          choice.onlyHere === 'move' ? (choice.moveTo ?? []) : []
+        );
+      }
       return null;
     },
   })
@@ -325,6 +356,12 @@ app.get(
  * POST /api/organizations/:id/tiers/:tierId/items
  * The tier checklist's save: a capped, idempotent delta of adds and removes.
  * The default `api` rate limit, which this worker binds.
+ *
+ * It turns a paid film members-only, or closes one it left in no tier
+ * (`setTierItems`), so it changes the org's content and portals as every
+ * cached list and the kept Front show them (Codex-4mxee.13): the caches are
+ * bumped, and the Front purged once they are fresh, in `waitUntil`. On
+ * settle, not on success: a save can commit and still reject.
  */
 app.post(
   '/:tierId/items',
@@ -335,12 +372,25 @@ app.post(
       rateLimit: 'api',
     },
     input: { params: orgTierParamSchema, body: planItemsDeltaSchema },
-    handler: async (ctx) =>
-      ctx.services.planAccess.setTierItems(
-        ctx.organizationId,
-        ctx.input.params.tierId,
-        ctx.input.body
-      ),
+    handler: async (ctx) => {
+      const orgId = ctx.organizationId;
+      try {
+        return await ctx.services.planAccess.setTierItems(
+          orgId,
+          ctx.input.params.tierId,
+          ctx.input.body
+        );
+      } finally {
+        ctx.executionCtx.waitUntil(
+          invalidateOrgContentCaches(
+            ctx.env,
+            ctx.executionCtx,
+            orgId,
+            ctx.obs
+          ).then(() => purgeOrgFront(ctx, orgId, ctx.obs))
+        );
+      }
+    },
   })
 );
 
@@ -360,8 +410,11 @@ app.post(
     successStatus: 204,
     handler: async (ctx) => {
       const orgId = ctx.organizationId;
-      await ctx.services.tier.reorderTiers(orgId, ctx.input.body.tierIds);
-      await warmTierCache(ctx, orgId);
+      try {
+        await ctx.services.tier.reorderTiers(orgId, ctx.input.body.tierIds);
+      } finally {
+        await warmTierCache(ctx, orgId);
+      }
       return null;
     },
   })

@@ -15,9 +15,12 @@ import {
   ORGANIZATION_TEAM_ROLES,
   PURCHASE_STATUS,
 } from '@codex/constants';
+import { articleReadingSeconds } from '@codex/content';
 import { type DatabaseClient, toIso } from '@codex/database';
 import {
+  categories,
   content,
+  contentCategories,
   contentTierAccess,
   courseStages,
   courses,
@@ -26,6 +29,8 @@ import {
   organizationFollowers,
   organizationMemberships,
   organizations,
+  orgVisits,
+  practiceCompletions,
   purchases,
   stagePractices,
   subscriptions,
@@ -35,6 +40,7 @@ import type { ObservabilityClient } from '@codex/observability';
 import type { ListUserLibraryInput } from '@codex/validation';
 import {
   and,
+  asc,
   desc,
   eq,
   gt,
@@ -66,6 +72,23 @@ function onOfferToSubscriptionPeriod(periodStart: Date): SQL {
 }
 
 /**
+ * An article's reading time from the body its row read, by the public list's
+ * own rule; null for any other kind. Saved's rows use it too.
+ */
+export function libraryReadingSeconds(row: {
+  contentType: string | null;
+  contentBody: string | null;
+  contentBodyJson: unknown;
+}): number | null {
+  if (row.contentType !== 'written') return null;
+  return articleReadingSeconds({
+    contentBody: row.contentBody,
+    contentBodyJson:
+      (row.contentBodyJson as Record<string, unknown> | null) ?? null,
+  });
+}
+
+/**
  * User library item with content, access type, purchase, and progress
  * information.
  *
@@ -88,6 +111,28 @@ export type UserLibraryItem = {
     durationSeconds: number;
     organizationId: string | null;
     organizationSlug: string | null;
+    /**
+     * The piece's topics (Codex-4mxee.3.5), as the public list's items carry
+     * them: the slugs of the live categories it is filed under in its own
+     * space (its org's, or a personal piece's creator's own), in topic order.
+     * For the library's topic filter and a topic's Carry on. Rows the
+     * browser stored before this field existed lack it; read it as `[]`.
+     */
+    categorySlugs?: string[];
+    /**
+     * When the piece was published (ISO), for Your library's Newest order
+     * (Codex-4mxee.7.2), as H's library has it. `null` for one never
+     * published (still listed while a subscription keeps an off-sale piece
+     * on offer). Rows the browser stored before this field existed lack it;
+     * `LIBRARY_SCHEMA_VERSION` refetches them.
+     */
+    publishedAt?: string | null;
+    /**
+     * An article's reading time in seconds ("6 min read"), by the public
+     * list's own rule (`articleReadingSeconds`, @codex/content); null for
+     * anything else, or an article with nothing written. Codex-4mxee.7.2.
+     */
+    readingSeconds?: number | null;
   };
   /**
    * How the user has access:
@@ -128,6 +173,22 @@ export type UserLibraryItem = {
     completed: boolean;
     percentComplete: number;
     updatedAt: string;
+    /**
+     * When this person marked the practice done (`practice_completions`, the
+     * source of truth for course progress), or `null`. Separate from
+     * `completed`, the 95% playback flag: a practice marked done half played
+     * is finished, so Continue skips it (Codex-bvctn). Rows the browser stored
+     * before this field existed lack it; read it as truthy or not.
+     */
+    practiceCompletedAt: string | null;
+    /**
+     * When this person removed the piece from Continue (`video_playback.
+     * dismissed_at`), or `null`; cleared by their next progress save
+     * (Codex-4mxee.3.3). Continue skips it; the `in_progress` filter still
+     * lists it, since it is still under way. Rows the browser stored before
+     * this field existed lack it; read it as truthy or not.
+     */
+    dismissedAt: string | null;
   } | null;
   /**
    * The portal(s) this practice sits inside, resolved through
@@ -145,6 +206,14 @@ export type UserLibraryItem = {
    * Ordered by title so the rendered badge is stable across requests.
    */
   journeys: Array<{ id: string; title: string; slug: string }>;
+  /**
+   * When this person last pressed "Clear your history" at the piece's org
+   * (`org_visits.history_cleared_at`, ISO), or `null`. Your library's History
+   * and the sidebar's list only what was finished after it (Codex-4mxee.7.2).
+   * Rows the browser stored before this field existed lack it; read it as
+   * never cleared.
+   */
+  historyClearedAt?: string | null;
 };
 
 /**
@@ -310,6 +379,14 @@ export async function listUserLibrary(
         eq(videoPlayback.completed, false)
       );
       if (notCompleted) conditions.push(notCompleted);
+      // A practice this person marked done is finished, however far its
+      // playback got (Codex-bvctn). Correlated on `content.id`, which every
+      // arm joins, so it holds in each arm's rows and count alike.
+      conditions.push(sql`NOT EXISTS (
+        SELECT 1 FROM ${practiceCompletions}
+        WHERE ${practiceCompletions.userId} = ${userId}
+          AND ${practiceCompletions.contentId} = ${content.id}
+      )`);
     } else if (input.filter === 'not_started') {
       const noProgress = or(
         isNull(videoPlayback.positionSeconds),
@@ -369,12 +446,21 @@ export async function listUserLibrary(
       AND ${liveGrantAsOf}
   ))`;
 
+  // The person's own visit row at the piece's org (one per person per org,
+  // so the join never repeats a row): when they last cleared their History
+  // there. A personal piece has no org, so no row (Codex-4mxee.7.2).
+  const historyClearedJoin = and(
+    eq(orgVisits.userId, userId),
+    eq(orgVisits.organizationId, content.organizationId)
+  );
+
   // ── Helper: map a row to UserLibraryItem ──────────────────────────
   const mapProgress = (row: {
     progressPositionSeconds: number | null;
     progressDurationSeconds: number | null;
     progressCompleted: boolean | null;
     progressUpdatedAt: Date | null;
+    progressDismissedAt: Date | null;
   }): UserLibraryItem['progress'] => {
     if (!row.progressUpdatedAt) return null;
     const pos = row.progressPositionSeconds ?? 0;
@@ -385,6 +471,9 @@ export async function listUserLibrary(
       completed: row.progressCompleted ?? false,
       percentComplete: dur > 0 ? Math.round((pos / dur) * 100) : 0,
       updatedAt: toIso(row.progressUpdatedAt),
+      // Set by `attachPracticeCompletions` once the page is final.
+      practiceCompletedAt: null,
+      dismissedAt: toIso(row.progressDismissedAt),
     };
   };
 
@@ -504,6 +593,9 @@ export async function listUserLibrary(
         mediaDurationSeconds: mediaItems.durationSeconds,
         orgId: content.organizationId,
         orgSlug: organizations.slug,
+        contentPublishedAt: content.publishedAt,
+        contentBody: content.contentBody,
+        contentBodyJson: content.contentBodyJson,
         purchasedAt: acquired.acquiredAt,
         amountPaidCents: acquired.amountPaidCents,
         disputedAt: acquired.disputedAt,
@@ -511,6 +603,8 @@ export async function listUserLibrary(
         progressDurationSeconds: videoPlayback.durationSeconds,
         progressCompleted: videoPlayback.completed,
         progressUpdatedAt: videoPlayback.updatedAt,
+        progressDismissedAt: videoPlayback.dismissedAt,
+        historyClearedAt: orgVisits.historyClearedAt,
       })
       .from(acquired)
       .innerJoin(content, eq(content.id, acquired.contentId))
@@ -522,7 +616,8 @@ export async function listUserLibrary(
           eq(videoPlayback.contentId, content.id),
           eq(videoPlayback.userId, userId)
         )
-      );
+      )
+      .leftJoin(orgVisits, historyClearedJoin);
 
     const countQuery = db
       .select({ count: sql<number>`count(*)::int` })
@@ -561,6 +656,8 @@ export async function listUserLibrary(
         durationSeconds: row.mediaDurationSeconds ?? 0,
         organizationId: row.orgId,
         organizationSlug: row.orgSlug ?? null,
+        publishedAt: toIso(row.contentPublishedAt),
+        readingSeconds: libraryReadingSeconds(row),
       },
       accessType: 'purchased' as const,
       // A grant reads as a £0 purchase made when it was granted.
@@ -570,6 +667,7 @@ export async function listUserLibrary(
         disputedAt: toIso(row.disputedAt),
       },
       progress: mapProgress(row),
+      historyClearedAt: toIso(row.historyClearedAt),
       // Populated by `attachJourneyProvenance` once the page is final — one
       // lookup for the page beats one per arm.
       journeys: [],
@@ -645,11 +743,16 @@ export async function listUserLibrary(
         mediaDurationSeconds: mediaItems.durationSeconds,
         orgId: content.organizationId,
         orgSlug: organizations.slug,
+        contentPublishedAt: content.publishedAt,
+        contentBody: content.contentBody,
+        contentBodyJson: content.contentBodyJson,
         contentCreatedAt: content.createdAt,
         progressPositionSeconds: videoPlayback.positionSeconds,
         progressDurationSeconds: videoPlayback.durationSeconds,
         progressCompleted: videoPlayback.completed,
         progressUpdatedAt: videoPlayback.updatedAt,
+        progressDismissedAt: videoPlayback.dismissedAt,
+        historyClearedAt: orgVisits.historyClearedAt,
       })
       .from(content)
       .leftJoin(mediaItems, eq(mediaItems.id, content.mediaItemId))
@@ -660,7 +763,8 @@ export async function listUserLibrary(
           eq(videoPlayback.contentId, content.id),
           eq(videoPlayback.userId, userId)
         )
-      );
+      )
+      .leftJoin(orgVisits, historyClearedJoin);
 
     const countQuery = db
       .select({ count: sql<number>`count(*)::int` })
@@ -698,10 +802,13 @@ export async function listUserLibrary(
         durationSeconds: row.mediaDurationSeconds ?? 0,
         organizationId: row.orgId,
         organizationSlug: row.orgSlug ?? null,
+        publishedAt: toIso(row.contentPublishedAt),
+        readingSeconds: libraryReadingSeconds(row),
       },
       accessType: 'membership' as const,
       purchase: null,
       progress: mapProgress(row),
+      historyClearedAt: toIso(row.historyClearedAt),
       // Populated by `attachJourneyProvenance` once the page is final — one
       // lookup for the page beats one per arm.
       journeys: [],
@@ -814,11 +921,16 @@ export async function listUserLibrary(
         mediaDurationSeconds: mediaItems.durationSeconds,
         orgId: content.organizationId,
         orgSlug: organizations.slug,
+        contentPublishedAt: content.publishedAt,
+        contentBody: content.contentBody,
+        contentBodyJson: content.contentBodyJson,
         contentCreatedAt: content.createdAt,
         progressPositionSeconds: videoPlayback.positionSeconds,
         progressDurationSeconds: videoPlayback.durationSeconds,
         progressCompleted: videoPlayback.completed,
         progressUpdatedAt: videoPlayback.updatedAt,
+        progressDismissedAt: videoPlayback.dismissedAt,
+        historyClearedAt: orgVisits.historyClearedAt,
       })
       .from(content)
       .leftJoin(mediaItems, eq(mediaItems.id, content.mediaItemId))
@@ -829,7 +941,8 @@ export async function listUserLibrary(
           eq(videoPlayback.contentId, content.id),
           eq(videoPlayback.userId, userId)
         )
-      );
+      )
+      .leftJoin(orgVisits, historyClearedJoin);
 
     const countQuery = db
       .select({ count: sql<number>`count(*)::int` })
@@ -867,10 +980,13 @@ export async function listUserLibrary(
         durationSeconds: row.mediaDurationSeconds ?? 0,
         organizationId: row.orgId,
         organizationSlug: row.orgSlug ?? null,
+        publishedAt: toIso(row.contentPublishedAt),
+        readingSeconds: libraryReadingSeconds(row),
       },
       accessType: 'subscription' as const,
       purchase: null,
       progress: mapProgress(row),
+      historyClearedAt: toIso(row.historyClearedAt),
       // Populated by `attachJourneyProvenance` once the page is final — one
       // lookup for the page beats one per arm.
       journeys: [],
@@ -1017,10 +1133,15 @@ export async function listUserLibrary(
         mediaDurationSeconds: mediaItems.durationSeconds,
         orgId: content.organizationId,
         orgSlug: organizations.slug,
+        contentPublishedAt: content.publishedAt,
+        contentBody: content.contentBody,
+        contentBodyJson: content.contentBodyJson,
         progressPositionSeconds: videoPlayback.positionSeconds,
         progressDurationSeconds: videoPlayback.durationSeconds,
         progressCompleted: videoPlayback.completed,
         progressUpdatedAt: videoPlayback.updatedAt,
+        progressDismissedAt: videoPlayback.dismissedAt,
+        historyClearedAt: orgVisits.historyClearedAt,
       })
       .from(content)
       .leftJoin(mediaItems, eq(mediaItems.id, content.mediaItemId))
@@ -1031,7 +1152,8 @@ export async function listUserLibrary(
           eq(videoPlayback.contentId, content.id),
           eq(videoPlayback.userId, userId)
         )
-      );
+      )
+      .leftJoin(orgVisits, historyClearedJoin);
 
     const countQuery = db
       .select({ count: sql<number>`count(*)::int` })
@@ -1069,10 +1191,13 @@ export async function listUserLibrary(
         durationSeconds: row.mediaDurationSeconds ?? 0,
         organizationId: row.orgId,
         organizationSlug: row.orgSlug ?? null,
+        publishedAt: toIso(row.contentPublishedAt),
+        readingSeconds: libraryReadingSeconds(row),
       },
       accessType: tag,
       purchase: null,
       progress: mapProgress(row),
+      historyClearedAt: toIso(row.historyClearedAt),
       // Populated by `attachJourneyProvenance` once the page is final — one
       // lookup for the page beats one per arm.
       journeys: [],
@@ -1171,6 +1296,96 @@ export async function listUserLibrary(
     });
   };
 
+  // ── Step 5c: Practice completions for the FINAL page ─────────────
+  //
+  // When this person marked each practice done (Codex-bvctn), one
+  // `IN (page ids)` lookup for the page, as provenance above. Only rows with
+  // progress carry the field. Sets it on each item's own `progress` object,
+  // which provenance's `{ ...item }` copy shares, so the two run in parallel.
+  const attachPracticeCompletions = async (
+    pageItems: UserLibraryItem[]
+  ): Promise<void> => {
+    const withProgress = pageItems.filter((i) => i.progress);
+    if (withProgress.length === 0) return;
+
+    const rows = await db
+      .select({
+        contentId: practiceCompletions.contentId,
+        completedAt: practiceCompletions.completedAt,
+      })
+      .from(practiceCompletions)
+      .where(
+        and(
+          eq(practiceCompletions.userId, userId),
+          inArray(
+            practiceCompletions.contentId,
+            withProgress.map((i) => i.content.id)
+          )
+        )
+      );
+
+    const completedAt = new Map(
+      rows.map((row) => [row.contentId, row.completedAt.toISOString()])
+    );
+    for (const { content: item, progress } of withProgress) {
+      if (progress)
+        progress.practiceCompletedAt = completedAt.get(item.id) ?? null;
+    }
+  };
+
+  // ── Step 5d: Topics for the FINAL page (Codex-4mxee.3.5) ─────────
+  //
+  // Each piece's topic slugs, one `IN (page ids)` lookup, as provenance
+  // above. Filed in its own space only, the rule the studio files by: its
+  // org's categories, or a personal piece's creator's own personal ones (a
+  // piece moved to another space keeps old join rows that name nothing).
+  // Sets `categorySlugs` on each item's own `content` object, which
+  // provenance's `{ ...item }` copy shares, so the three run in parallel.
+  const attachTopicSlugs = async (
+    pageItems: UserLibraryItem[]
+  ): Promise<void> => {
+    if (pageItems.length === 0) return;
+
+    const rows = await db
+      .select({ contentId: contentCategories.contentId, slug: categories.slug })
+      .from(contentCategories)
+      .innerJoin(content, eq(content.id, contentCategories.contentId))
+      .innerJoin(categories, eq(categories.id, contentCategories.categoryId))
+      .where(
+        and(
+          inArray(
+            contentCategories.contentId,
+            pageItems.map((i) => i.content.id)
+          ),
+          // `sql`, not and()/or(): those answer `SQL | undefined`, and and()
+          // drops an undefined argument silently.
+          sql`(${isNull(categories.deletedAt)} and (${eq(categories.organizationId, content.organizationId)} or (${content.organizationId} is null and ${categories.organizationId} is null and ${categories.creatorId} = ${content.creatorId})))`
+        )
+      )
+      .orderBy(asc(categories.sortOrder), asc(categories.name));
+
+    const slugsById = new Map<string, string[]>();
+    for (const row of rows) {
+      const list = slugsById.get(row.contentId);
+      if (list) list.push(row.slug);
+      else slugsById.set(row.contentId, [row.slug]);
+    }
+    for (const { content: item } of pageItems) {
+      item.categorySlugs = slugsById.get(item.id) ?? [];
+    }
+  };
+
+  const finishPage = async (
+    pageItems: UserLibraryItem[]
+  ): Promise<UserLibraryItem[]> => {
+    const [items] = await Promise.all([
+      attachJourneyProvenance(pageItems),
+      attachPracticeCompletions(pageItems),
+      attachTopicSlugs(pageItems),
+    ]);
+    return items;
+  };
+
   // ── Step 6: Merge, sort, and paginate ─────────────────────────────
   // Source priority (first-match-wins on overlap):
   //   purchased > membership > subscription > free > followers
@@ -1207,7 +1422,7 @@ export async function listUserLibrary(
               : followersResult
       : (activeSources[0] ?? purchaseResult);
     return {
-      items: await attachJourneyProvenance(result.items),
+      items: await finishPage(result.items),
       pagination: {
         page: input.page,
         limit: input.limit,
@@ -1250,9 +1465,7 @@ export async function listUserLibrary(
   }
 
   // Trim to page size (each source may have returned up to limit items)
-  const items = await attachJourneyProvenance(
-    dedupedItems.slice(0, input.limit)
-  );
+  const items = await finishPage(dedupedItems.slice(0, input.limit));
 
   return {
     items,

@@ -154,10 +154,17 @@ interface VariantBuffers {
  * bytes at a URL never change, and a cache may keep them for a year (owner,
  * 2026-10-21: "Cache forever"). The reasoning lives beside the constant.
  */
-const IMAGE_VARIANT_PUT_OPTIONS = {
-  contentType: 'image/webp',
-  cacheControl: R2_IMMUTABLE_OBJECT_CACHE_CONTROL,
-} as const;
+const IMAGE_VARIANT_PUT_OPTIONS = immutableImagePutOptions('image/webp');
+
+/**
+ * R2 put options for an image written once at a fresh key, of any type: the
+ * variants above, and the Front's share JPEG and poster shapes. The one place
+ * an image's `Cache-Control` is declared (denoise F4), so a new image path
+ * cannot drift from it.
+ */
+export function immutableImagePutOptions(contentType: string) {
+  return { contentType, cacheControl: R2_IMMUTABLE_OBJECT_CACHE_CONTROL };
+}
 
 /**
  * Upload the four WebP variants to R2 in parallel via `Promise.allSettled`.

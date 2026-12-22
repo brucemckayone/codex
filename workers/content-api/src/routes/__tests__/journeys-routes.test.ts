@@ -33,6 +33,8 @@ import {
   env,
   waitOnExecutionContext,
 } from 'cloudflare:test';
+import type { KVNamespace } from '@cloudflare/workers-types';
+import { CacheType, VersionedCache } from '@codex/cache';
 import { Hono } from 'hono';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -125,8 +127,21 @@ const COURSE_SUMMARY = {
   organizationSlug: 'studio-alpha',
 };
 
-// The `getContentCourses` projection (standalone content viewer cross-link).
-const CONTENT_COURSES = { courses: [COURSE_SUMMARY] };
+// The `getContentCourses` projection (standalone content viewer cross-link),
+// with the piece's place in the course (Codex-4mxee.9).
+const CONTENT_COURSES = {
+  courses: [
+    {
+      ...COURSE_SUMMARY,
+      coverImageUrl: 'http://localhost:4100/courses/c1/cover/1x1-n/md.webp',
+      stage: { number: 2, name: 'Stay' },
+      position: 5,
+      total: 26,
+      priceCents: 12000,
+      includedInTierIds: [],
+    },
+  ],
+};
 
 const DASHBOARD = {
   course: COURSE_SUMMARY,
@@ -694,6 +709,28 @@ describe('portal public reads — KV cache-aside through the real route', () => 
       ORG_ID,
       expect.objectContaining({ featured: false, limit: 12 })
     );
+  });
+
+  // Codex-4mxee.3.5: a search's value is unbounded and the slot type carries
+  // no `q`, so a search that reached KV would fill it, or answer the rail.
+  it('SEARCH SKIPS KV: a q read reaches the service every time, with its q, and caches nothing for the rail', async () => {
+    const search = `/api/journeys/published?organizationId=${ORG_ID}&q=descent`;
+    await dispatch(buildApp(USER), getReq(search));
+    const again = await dispatch(buildApp(USER), getReq(search));
+
+    expect(again.status).toBe(200);
+    expect(journeySpies.listPublishedJourneys).toHaveBeenCalledTimes(2);
+    expect(journeySpies.listPublishedJourneys).toHaveBeenLastCalledWith(
+      ORG_ID,
+      expect.objectContaining({ q: 'descent' })
+    );
+
+    // The unsearched rail is a miss: no search wrote its slot.
+    await dispatch(
+      buildApp(USER),
+      getReq(`/api/journeys/published?organizationId=${ORG_ID}`)
+    );
+    expect(journeySpies.listPublishedJourneys).toHaveBeenCalledTimes(3);
   });
 
   // Codex-yjyju: both lists cache cover URLs built from R2_PUBLIC_URL_BASE.
@@ -1305,14 +1342,18 @@ describe('GET /api/journeys/courses/by-slug — resolve summary', () => {
 // ─── GET /api/journeys/content/:contentId/courses ────────────────────────────
 
 describe('GET /api/journeys/content/:contentId/courses — cross-link (public)', () => {
-  it('found → 200 { data: links }, service called with contentId', async () => {
+  it('found → 200 { data: links }, service called with contentId and the CDN base', async () => {
     const res = await dispatch(
       buildApp(USER),
       getReq(`/api/journeys/content/${CONTENT_ID}/courses`)
     );
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ data: CONTENT_COURSES });
-    expect(journeySpies.getContentCourses).toHaveBeenCalledWith(CONTENT_ID);
+    // The base resolves each cover (Codex-4mxee.9); env, never the session.
+    expect(journeySpies.getContentCourses).toHaveBeenCalledWith(
+      CONTENT_ID,
+      R2_PUBLIC_URL_BASE
+    );
   });
 
   it('anonymous (no session) → 200 — the cross-link is fully public', async () => {
@@ -1322,7 +1363,11 @@ describe('GET /api/journeys/content/:contentId/courses — cross-link (public)',
     );
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ data: CONTENT_COURSES });
-    expect(journeySpies.getContentCourses).toHaveBeenCalledWith(CONTENT_ID);
+    // The same call as a signed-in viewer's: nothing per session.
+    expect(journeySpies.getContentCourses).toHaveBeenCalledWith(
+      CONTENT_ID,
+      R2_PUBLIC_URL_BASE
+    );
   });
 
   it('no parent course → 200 { data: { courses: [] } }', async () => {
@@ -1408,6 +1453,139 @@ describe('GET /api/journeys/pages/by-slug — public sales page (optional auth)'
     );
     expect(res.status).toBe(400);
     expect(journeySpies.getCoursePage).not.toHaveBeenCalled();
+  });
+});
+
+// ─── The sales page's shell, KV-cached (Codex-4mxee.10.18) ───────────────────
+
+describe('GET /api/journeys/pages/by-slug — the shell through the KV cache', () => {
+  const pageUrl = (orgId: string, slug = SLUG) =>
+    `/api/journeys/pages/by-slug?organizationId=${orgId}&slug=${slug}`;
+
+  /** What a write's `bumpOrgJourneysVersion` does to KV: one invalidate. */
+  async function bump(orgId: string) {
+    const kv = testEnv.CACHE_KV;
+    if (!kv) throw new Error('CACHE_KV must be bound for this suite');
+    // The test env's KV is the global workers type; the cache takes the
+    // package's (organizations-creators-cache-id.test.ts does the same).
+    await new VersionedCache({ kv: kv as unknown as KVNamespace }).invalidate(
+      CacheType.COLLECTION_ORG_JOURNEYS(orgId)
+    );
+  }
+
+  it('every viewer shares one answer: a repeat read, signed in or out, runs the service ONCE', async () => {
+    await dispatch(buildApp(null), getReq(pageUrl(ORG_ID)));
+    const second = await dispatch(buildApp(USER), getReq(pageUrl(ORG_ID)));
+
+    expect(second.status).toBe(200);
+    expect(await second.json()).toEqual({ data: COURSE_PAGE });
+    expect(journeySpies.getCoursePage).toHaveBeenCalledTimes(1);
+  });
+
+  it('a write bumps the key: the next read misses, then answers the new shell', async () => {
+    await dispatch(buildApp(null), getReq(pageUrl(ORG_ID)));
+    const retitled = {
+      ...COURSE_PAGE,
+      page: { ...COURSE_PAGE.page, title: 'Rootwork, renamed' },
+    };
+    journeySpies.getCoursePage.mockResolvedValue(retitled);
+
+    // Before the bump the old shell is still served.
+    const stale = await dispatch(buildApp(null), getReq(pageUrl(ORG_ID)));
+    expect(await stale.json()).toEqual({ data: COURSE_PAGE });
+
+    await bump(ORG_ID);
+    const fresh = await dispatch(buildApp(null), getReq(pageUrl(ORG_ID)));
+    expect(await fresh.json()).toEqual({ data: retitled });
+    expect(journeySpies.getCoursePage).toHaveBeenCalledTimes(2);
+  });
+
+  it('unpublished (or its slug changed) while cached: after the bump the read is null, and null is never stored', async () => {
+    await dispatch(buildApp(null), getReq(pageUrl(ORG_ID)));
+    journeySpies.getCoursePage.mockResolvedValue(null);
+    await bump(ORG_ID);
+
+    const gone = await dispatch(buildApp(null), getReq(pageUrl(ORG_ID)));
+    expect(await gone.json()).toEqual({ data: null });
+    // A null slot would be a miss forever, so none is written: the next read
+    // asks the service again.
+    await dispatch(buildApp(null), getReq(pageUrl(ORG_ID)));
+    expect(journeySpies.getCoursePage).toHaveBeenCalledTimes(3);
+  });
+
+  it('the same slug in two orgs never crosses', async () => {
+    const otherOrg = '3c222222-2222-4222-8222-222222222222';
+    const otherPage = {
+      ...COURSE_PAGE,
+      page: { ...COURSE_PAGE.page, organizationId: otherOrg, title: 'Other' },
+    };
+    journeySpies.getCoursePage.mockImplementation(async (orgId: string) =>
+      orgId === otherOrg ? otherPage : COURSE_PAGE
+    );
+    await dispatch(buildApp(null), getReq(pageUrl(ORG_ID)));
+    const other = await dispatch(buildApp(null), getReq(pageUrl(otherOrg)));
+    const first = await dispatch(buildApp(null), getReq(pageUrl(ORG_ID)));
+
+    expect(await other.json()).toEqual({ data: otherPage });
+    expect(await first.json()).toEqual({ data: COURSE_PAGE });
+    expect(journeySpies.getCoursePage).toHaveBeenCalledTimes(2);
+    // And one org's bump leaves the other's shell cached.
+    await bump(otherOrg);
+    await dispatch(buildApp(null), getReq(pageUrl(ORG_ID)));
+    expect(journeySpies.getCoursePage).toHaveBeenCalledTimes(2);
+  });
+
+  // Entry decides access, so it is never cached: with the shell served from
+  // KV, a refund and a dispute still reach the page on its next load.
+  it('can-enter reads live while the shell is cached: a refund refuses entry, a dispute shows its hold', async () => {
+    await dispatch(buildApp(USER), getReq(pageUrl(ORG_ID)));
+    accessSpies.getCourseEntry
+      .mockResolvedValueOnce({ canEnter: true, disputeHold: null })
+      .mockResolvedValueOnce({ canEnter: false, disputeHold: null })
+      .mockResolvedValueOnce({
+        canEnter: false,
+        disputeHold: 'purchase_dispute',
+      });
+
+    const answers: unknown[] = [];
+    for (let load = 0; load < 3; load++) {
+      await dispatch(buildApp(USER), getReq(pageUrl(ORG_ID)));
+      const entry = await dispatch(
+        buildApp(USER),
+        getReq(`/api/access/courses/${COURSE_ID}/can-enter`)
+      );
+      answers.push(await entry.json());
+    }
+
+    expect(answers).toEqual([
+      { data: { canEnter: true, disputeHold: null } },
+      { data: { canEnter: false, disputeHold: null } },
+      { data: { canEnter: false, disputeHold: 'purchase_dispute' } },
+    ]);
+    expect(accessSpies.getCourseEntry).toHaveBeenCalledTimes(3);
+    expect(journeySpies.getCoursePage).toHaveBeenCalledTimes(1);
+  });
+
+  it('a failed cache read falls back to the database, and no error reaches the page', async () => {
+    const brokenKv = {
+      get: vi.fn().mockRejectedValue(new Error('KV unreachable')),
+      put: vi.fn().mockRejectedValue(new Error('KV unreachable')),
+      delete: vi.fn(),
+      list: vi.fn(),
+      getWithMetadata: vi.fn(),
+    };
+    const res = await dispatch(buildApp(null), getReq(pageUrl(ORG_ID)), {
+      ...testEnv,
+      CACHE_KV: brokenKv,
+    } as unknown as typeof env);
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ data: COURSE_PAGE });
+    expect(journeySpies.getCoursePage).toHaveBeenCalledWith(
+      ORG_ID,
+      SLUG,
+      R2_PUBLIC_URL_BASE
+    );
   });
 });
 

@@ -68,10 +68,12 @@ import {
   PurchaseService,
 } from '@codex/purchase';
 import { StripeNotConfiguredError } from '@codex/service-errors';
-import type { Bindings } from '@codex/shared-types';
+import type { Bindings, CourseOfferCache } from '@codex/shared-types';
 import {
   ConnectAccountService,
+  CoursePlanBillingService,
   CourseSubscriptionService,
+  MembershipBillingService,
   PRICE_NOTICE_TIMEOUT_MS,
   SubscriptionService,
   TierService,
@@ -86,12 +88,14 @@ import {
   TranscodingService,
 } from '@codex/transcoding';
 import { buildServiceUrl } from '@codex/urls';
+import { courseOfferCache } from '../cache-fanout';
 import { contentApiUrlFor, WorkerContentReadyNotifier } from '../content-ready';
 import {
   type SendEmailToWorkerParams,
   sendEmailToWorker,
   sendEmailToWorkerAwaited,
 } from '../email/send-email';
+import { requestFrontPurge } from '../front-copy';
 import {
   DurableObjectMediaStatusFeed,
   WorkerMediaStatusPublisher,
@@ -431,6 +435,31 @@ export async function createServiceRegistry(
     return cache;
   }
 
+  /**
+   * The cache a course's shared offer is read through, and the bumps each
+   * write to one of its inputs makes (Codex-4mxee.10.18 step 8), one per
+   * request for every service that reads or writes an input. None without a
+   * KV binding or an ExecutionContext (unit tests): then the offer is read
+   * fresh, as before, and nothing is bumped. An org's courses are named
+   * through the stateless HTTP client, as content-api's cache bump does, so
+   * the read never waits on the request's pool.
+   */
+  let _courseOffers: CourseOfferCache | null | undefined;
+  function courseOffers(): CourseOfferCache | undefined {
+    if (_courseOffers === undefined) {
+      _courseOffers =
+        env.CACHE_KV && cacheWaitUntil
+          ? courseOfferCache({
+              cache: buildTrackedCache(env.CACHE_KV),
+              waitUntil: cacheWaitUntil,
+              db: () => createDbClient(env),
+              logger: _obs,
+            })
+          : null;
+    }
+    return _courseOffers ?? undefined;
+  }
+
   // Service instances (created on demand)
   let _content: ContentService | undefined;
   let _categories: CategoriesService | undefined;
@@ -457,6 +486,8 @@ export async function createServiceRegistry(
   let _tier: TierService | undefined;
   let _connectAccount: ConnectAccountService | undefined;
   let _courseSubscription: CourseSubscriptionService | undefined;
+  let _membershipBilling: MembershipBillingService | undefined;
+  let _coursePlanBilling: CoursePlanBillingService | undefined;
   let _courseAccess: CourseAccessService | undefined;
   let _planAccess: PlanAccessService | undefined;
   let _courseJourney: CourseJourneyService | undefined;
@@ -1185,6 +1216,7 @@ export async function createServiceRegistry(
       if (!_tier) {
         // A price change records who is due in the save's own transaction
         // (Codex-2hxff.86); ecom-api's hourly step emails and moves them.
+        // Its writes bump the offers of the org's courses (`course-offer-bumps`).
         _tier = new TierService(
           {
             db: getSharedDb(),
@@ -1195,6 +1227,7 @@ export async function createServiceRegistry(
             // the connection.
             dbWs: getSharedDb(),
             environment: getEnvironment(),
+            offers: courseOffers(),
           },
           getLazyStripeClient()
         );
@@ -1231,6 +1264,7 @@ export async function createServiceRegistry(
         // transaction (Codex-2hxff.86); ecom-api's hourly step emails and
         // moves them. The off-sale email stays fire-and-forget: the cancel
         // never waits on it.
+        // Its plan writes bump their course's offer (`course-offer-bumps`).
         _courseSubscription = new CourseSubscriptionService(
           {
             db: getSharedDb(),
@@ -1238,6 +1272,7 @@ export async function createServiceRegistry(
             feeConfig: registry.feeConfig,
             offSaleMailer: sendAfterResponse,
             webAppUrl: env.WEB_APP_URL,
+            offers: courseOffers(),
           },
           getLazyStripeClient()
         );
@@ -1245,13 +1280,39 @@ export async function createServiceRegistry(
       return _courseSubscription;
     },
 
+    get membershipBilling() {
+      if (!_membershipBilling) {
+        // Stripe reads only (Codex-4mxee.10.7): no cache, no mailer. The
+        // Stripe client is deferred, as for `courseSubscription`.
+        _membershipBilling = new MembershipBillingService(
+          { db: getSharedDb(), environment: getEnvironment() },
+          getLazyStripeClient()
+        );
+      }
+      return _membershipBilling;
+    },
+
+    get coursePlanBilling() {
+      if (!_coursePlanBilling) {
+        // Its writes' cache bumps ride the course webhook, as Cancel's do.
+        _coursePlanBilling = new CoursePlanBillingService(
+          { db: getSharedDb(), environment: getEnvironment() },
+          getLazyStripeClient()
+        );
+      }
+      return _coursePlanBilling;
+    },
+
     get courseAccess() {
       if (!_courseAccess) {
         // Pure DB (no Stripe). Uses the shared WS client because `setTierAccess`
-        // replaces a course's tier-access rows inside a transaction.
+        // replaces a course's tier-access rows inside a transaction. The
+        // offer's shared part is read through the offer cache, and a tier
+        // access write bumps it.
         _courseAccess = new CourseAccessService({
           db: getSharedDb(),
           environment: getEnvironment(),
+          offers: courseOffers(),
         });
       }
       return _courseAccess;
@@ -1269,6 +1330,8 @@ export async function createServiceRegistry(
           waitUntil: executionCtx
             ? executionCtx.waitUntil.bind(executionCtx)
             : undefined,
+          // A tier's contents are in every offer of the org that carries it.
+          offers: courseOffers(),
         });
       }
       return _planAccess;
@@ -1284,6 +1347,8 @@ export async function createServiceRegistry(
           environment: getEnvironment(),
           // Page images removed from a saved page are queued for the sweep.
           orphanedFileService: getOrphanedFileService(),
+          // The course's price is in its offer.
+          offers: courseOffers(),
         });
       }
       return _courseJourney;
@@ -1565,6 +1630,12 @@ export async function createServiceRegistry(
                   apiToken: env.CF_API_TOKEN,
                 })
               : undefined,
+          // The Front of each org that lists the person draws their card
+          // (Codex-4mxee.13): asked of organization-api, as every other
+          // write asks, in this request's waitUntil.
+          purgeFront: executionCtx
+            ? (orgId) => requestFrontPurge({ env, executionCtx }, orgId, _obs)
+            : undefined,
         });
       }
       return _identity;

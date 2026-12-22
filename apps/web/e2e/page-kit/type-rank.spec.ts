@@ -17,6 +17,7 @@ import {
   expectSellPageRendered,
   journeyFixture,
   journeyUrl,
+  parkedUntilKitDecision,
 } from '../helpers/journeys';
 
 test.describe.configure({ mode: 'default' });
@@ -41,6 +42,7 @@ async function sectionOf(
 
 test.describe('type at its rank · Ancestral Threads', () => {
   test.beforeEach(async ({ page, baseURL }) => {
+    parkedUntilKitDecision();
     await page.goto(journeyUrl(baseURL as string, ANCESTRAL));
     await expectSellPageRendered(page, ANCESTRAL);
   });

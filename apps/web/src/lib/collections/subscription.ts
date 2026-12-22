@@ -17,6 +17,7 @@ import { browser } from '$app/environment';
 import { registerUserScopedReset } from '$lib/client/user-scoped-state';
 import { logger } from '$lib/observability';
 import { purgeLocalCollection } from './purge-collection';
+import { upsert } from './upsert';
 
 export interface SubscriptionItem {
   /** The org this subscription belongs to — collection key */
@@ -110,6 +111,32 @@ export const subscriptionCollection = browser
 registerUserScopedReset(() => purgeLocalCollection(subscriptionCollection));
 
 /**
+ * THIS user's course plans at one org, for the payment dot (Codex-4mxee.10.7,
+ * home-you U2): "a plan at this org is past due" is the membership's status
+ * above OR any of these. Beside the membership's collection, not in it: an
+ * entry there needs a tier, and course plans are held with or without a
+ * membership. Filled by the same refresh, so no page pays a read for the dot;
+ * a course plan's webhook bumps the same version key. An org with none holds
+ * an empty list, so "known: none" is told apart from "never read".
+ */
+export interface OrgCoursePlansItem {
+  /** The org these plans' courses belong to — collection key. */
+  organizationId: string;
+  plans: Array<{ id: string; status: string; title: string }>;
+}
+
+export const orgCoursePlansCollection = browser
+  ? createCollection<OrgCoursePlansItem, string>(
+      localStorageCollectionOptions({
+        storageKey: 'codex-org-course-plans',
+        getKey: (item) => item.organizationId,
+      })
+    )
+  : undefined;
+
+registerUserScopedReset(() => purgeLocalCollection(orgCoursePlansCollection));
+
+/**
  * Fetch subscription from server and reconcile with localStorage.
  * Called on version staleness detection (cross-device sync)
  * and on first hydration from SSR data.
@@ -125,10 +152,31 @@ export async function loadSubscriptionFromServer(
   orgSlug?: string
 ): Promise<void> {
   if (!subscriptionCollection) return;
+  let remote: typeof import('$lib/remote/subscription.remote');
   try {
-    const { getCurrentSubscription } = await import(
-      '$lib/remote/subscription.remote'
-    );
+    remote = await import('$lib/remote/subscription.remote');
+  } catch (error) {
+    logger.error('Failed to refresh subscription from server', {
+      orgId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return;
+  }
+  // Apart, so a failed course-plan read never costs the membership's entry.
+  await Promise.all([
+    loadMembership(remote.getCurrentSubscription, orgId, orgSlug),
+    loadOrgCoursePlans(remote.getOrgCoursePlanStatuses, orgId),
+  ]);
+}
+
+/** The membership's entry, as this refresh has always written it. */
+async function loadMembership(
+  getCurrentSubscription: typeof import('$lib/remote/subscription.remote')['getCurrentSubscription'],
+  orgId: string,
+  orgSlug?: string
+): Promise<void> {
+  if (!subscriptionCollection) return;
+  try {
     const sub = await getCurrentSubscription(orgId);
 
     if (sub?.tier) {
@@ -160,11 +208,7 @@ export async function loadSubscriptionFromServer(
             }
           : null,
       };
-      if (subscriptionCollection.state.has(orgId)) {
-        subscriptionCollection.update(orgId, () => item);
-      } else {
-        subscriptionCollection.insert(item);
-      }
+      upsert(subscriptionCollection, orgId, item);
     } else {
       // No subscription — remove if it existed (cancelled, expired)
       if (subscriptionCollection.state.has(orgId)) {
@@ -173,6 +217,29 @@ export async function loadSubscriptionFromServer(
     }
   } catch (error) {
     logger.error('Failed to refresh subscription from server', {
+      orgId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
+/**
+ * The org's course plans' statuses, as the payment dot reads them. A failed
+ * read keeps what is stored, as the membership's does.
+ */
+async function loadOrgCoursePlans(
+  getOrgCoursePlanStatuses: typeof import('$lib/remote/subscription.remote')['getOrgCoursePlanStatuses'],
+  orgId: string
+): Promise<void> {
+  if (!orgCoursePlansCollection) return;
+  try {
+    const item: OrgCoursePlansItem = {
+      organizationId: orgId,
+      plans: await getOrgCoursePlanStatuses(orgId),
+    };
+    upsert(orgCoursePlansCollection, orgId, item);
+  } catch (error) {
+    logger.error('Failed to refresh course plans from server', {
       orgId,
       error: error instanceof Error ? error.message : String(error),
     });

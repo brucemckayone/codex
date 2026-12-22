@@ -29,6 +29,7 @@ import {
   MEDIA_TYPES,
   ORGANIZATION_TEAM_ROLES,
 } from '@codex/constants';
+import { articleReadingSeconds } from '@codex/content';
 import { scopedNotDeleted } from '@codex/database';
 import type { CourseGuide } from '@codex/database/schema';
 import {
@@ -63,11 +64,13 @@ import {
 import type {
   BrandTokenOverrides,
   CompletionSource,
+  ContentCourseLink,
   ContentCourseLinks,
   ContentPortalUse,
   ContentPortalUses,
   CourseCardSummary,
   CourseDashboardData,
+  CourseOfferCache,
   CourseSellPreview,
   CourseSellPreviewClip,
   EditorCurriculum,
@@ -83,6 +86,7 @@ import type {
   JourneyEnrollment,
   JourneyFilmsAttached,
   JourneyListItem,
+  JourneyNextPractice,
   JourneyPageRecord,
   JourneyPractice,
   JourneyProgressStatus,
@@ -95,11 +99,12 @@ import type {
   PageSeo,
   PageStatus,
   PlaylistEntry,
+  PortalWorldId,
   PracticeCompletionRecord,
   PracticeContentType,
   SectionDesign,
 } from '@codex/shared-types';
-import { PAGE_STYLE_IDS } from '@codex/validation';
+import { isPortalWorldId, PAGE_STYLE_IDS } from '@codex/validation';
 import {
   and,
   asc,
@@ -110,6 +115,7 @@ import {
   isNull,
   ne,
   or,
+  type SQL,
   sql,
 } from 'drizzle-orm';
 import { CourseMediaDeletedError, type CourseMediaSlot } from '../errors';
@@ -122,7 +128,15 @@ import {
   assertCourseCreatorCanBePaid,
   courseEarnsMoney,
 } from './course-payouts';
+import {
+  loadNextPractices,
+  loadPortalTierIds,
+  loadPortalTopicSlugs,
+  type NextPracticeRow,
+  type PickedNextPractice,
+} from './journey-card-fields';
 import { pageRevision } from './page-revision';
+import { touchPortalActivity } from './portal-activity';
 import { resolvePracticeThumbnail } from './practice-thumbnail';
 import { findPreviewOnlyMedia, fullFilmEligible } from './sales-films';
 
@@ -137,6 +151,50 @@ function toPracticeContentType(value: string | null): PracticeContentType {
 }
 
 /**
+ * A stage's own media item (`course_stages.media_id`), for the ON clause of a
+ * left join: a deleted item lends no picture and never drops its stage, as a
+ * practice's media does (Codex-4mxee.3.4).
+ */
+function stageMediaJoin() {
+  return and(
+    eq(mediaItems.id, courseStages.mediaId),
+    isNull(mediaItems.deletedAt)
+  );
+}
+
+/**
+ * A portal found by a search (Codex-4mxee.3.5): its title, a live stage's
+ * name or a published practice's title holds `q`, case-insensitively. Each
+ * EXISTS is correlated on the outer query's `courses` row, so only this
+ * portal's stages and practices are looked at. `q` is escaped for ILIKE (the
+ * backslash first, then `%` and `_`), so each matches only itself. Raw `sql`,
+ * never drizzle's `or()`, which is typed `SQL | undefined`: `and()` would drop
+ * a lost condition silently and answer every portal.
+ */
+function portalMatchesSearch(q: string): SQL {
+  const pattern = `%${q.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
+  return sql`(${landingPages.title} ILIKE ${pattern} OR EXISTS (SELECT 1 FROM ${courseStages} WHERE ${courseStages.courseId} = ${courses.id} AND ${courseStages.deletedAt} IS NULL AND ${courseStages.name} ILIKE ${pattern}) OR EXISTS (SELECT 1 FROM ${stagePractices} INNER JOIN ${courseStages} ON ${courseStages.id} = ${stagePractices.stageId} AND ${courseStages.deletedAt} IS NULL INNER JOIN ${content} ON ${content.id} = ${stagePractices.contentId} AND ${content.status} = ${CONTENT_STATUS.PUBLISHED} AND ${content.deletedAt} IS NULL WHERE ${courseStages.courseId} = ${courses.id} AND ${content.title} ILIKE ${pattern}))`;
+}
+
+/** A portal's picked next practice on the wire, or null (Codex-4mxee.3.4). */
+function toNextPractice(
+  picked: PickedNextPractice<NextPracticeRow> | undefined
+): JourneyNextPractice | null {
+  if (!picked) return null;
+  const { practice, stage } = picked;
+  return {
+    contentId: practice.contentId,
+    slug: practice.slug,
+    title: practice.title,
+    contentType: toPracticeContentType(practice.contentType),
+    durationSeconds: practice.durationSeconds ?? null,
+    stageId: stage.id,
+    stageName: stage.name,
+    stageNumber: stage.number,
+  };
+}
+
+/**
  * Narrow a stored `content.status` varchar to the shared {@link PageStatus}
  * union. The DB CHECK guarantees one of these; fall back to `'draft'` for any
  * legacy/unexpected value (defensive, mirrors {@link toPracticeContentType}).
@@ -144,6 +202,9 @@ function toPracticeContentType(value: string | null): PracticeContentType {
 function toPageStatus(value: string | null): PageStatus {
   return value === 'published' || value === 'archived' ? value : 'draft';
 }
+
+/** Where a piece sits in one course: {@link ContentCourseLink}'s place fields. */
+type CoursePlace = Pick<ContentCourseLink, 'stage' | 'position' | 'total'>;
 
 /**
  * Resolve a stored `courses.coverImageKey` to its public CDN URL (Codex-eqh0z).
@@ -244,6 +305,28 @@ function resolveFilmsAttached(
 }
 
 /**
+ * The world a portal's page chose (`landing_pages.design.world`,
+ * Codex-4mxee.10.3), read on the same row each card read already joins. A
+ * column expression, not the whole `design` bag, so a card list never ships
+ * every page's look. NULL when the page chose none (or, on a left join,
+ * there is no page).
+ */
+const pageWorld = sql<string | null>`(${landingPages.design} ->> 'world')`;
+
+/**
+ * Whether the page says its cover carries its own lettering
+ * (`landing_pages.design.lettered`, Codex-4mxee.10.2): true only for a stored
+ * JSON `true` (the save refuses anything but a boolean); false when unset or,
+ * on a left join, there is no page.
+ */
+const pageLettered = sql<boolean>`coalesce((${landingPages.design} -> 'lettered') = 'true'::jsonb, false)`;
+
+/** A stored world the platform knows, else null (which reads as Mist). */
+function readPortalWorld(value: string | null): PortalWorldId | null {
+  return isPortalWorldId(value) ? value : null;
+}
+
+/**
  * Whether a stored page `design` is the page kit's: a v2 Style id under
  * `style`. Anything else — the legacy axes object, or NULL from before the
  * column existed — is a legacy row.
@@ -323,14 +406,22 @@ interface CourseSellMediaSlots {
 
 interface CourseJourneyServiceConfig extends ServiceConfig {
   orphanedFileService?: OrphanedFileService;
+  /**
+   * A course's price is in its offer: {@link updateJourneyOffer} bumps it
+   * once it has committed (Codex-4mxee.10.18 step 8). Every builder says
+   * which: `undefined` bumps nothing (a unit test).
+   */
+  offers: CourseOfferCache | undefined;
 }
 
 export class CourseJourneyService extends BaseService {
   private orphanedFileService?: OrphanedFileService;
+  private readonly offers: CourseOfferCache | undefined;
 
   constructor(config: CourseJourneyServiceConfig) {
     super(config);
     this.orphanedFileService = config.orphanedFileService;
+    this.offers = config.offers;
   }
 
   /**
@@ -397,8 +488,18 @@ export class CourseJourneyService extends BaseService {
    * can appear in several stages of the same course, so rows are deduped by
    * course id. Returns `{ courses: [] }` when the item belongs to no published
    * course (→ the FE omits the cross-link).
+   *
+   * Each course also carries its cover and where the piece sits in it
+   * (Codex-4mxee.9, the piece page's portal rows), from
+   * {@link loadContentPlaces}, and what it takes as the portal card says it
+   * (its price and the tiers that include it, {@link loadPortalTierIds}).
+   * Still nothing per viewer: whether it is open to you is the page's call.
    */
-  async getContentCourses(contentId: string): Promise<ContentCourseLinks> {
+  async getContentCourses(
+    contentId: string,
+    /** Env-owned; resolves each course's cover. Omitted → no covers. */
+    r2PublicUrlBase?: string
+  ): Promise<ContentCourseLinks> {
     try {
       const rows = await this.db
         .select({
@@ -406,6 +507,9 @@ export class CourseJourneyService extends BaseService {
           slug: courses.slug,
           title: courses.title,
           organizationSlug: organizations.slug,
+          organizationId: courses.organizationId,
+          coverImageKey: courses.coverImageKey,
+          priceCents: courses.priceCents,
         })
         .from(stagePractices)
         .innerJoin(courseStages, eq(courseStages.id, stagePractices.stageId))
@@ -423,20 +527,117 @@ export class CourseJourneyService extends BaseService {
 
       // Dedup by course id (a practice may sit in >1 stage of one course),
       // preserving the first title-ordered occurrence for deterministic output.
-      const byId = new Map<string, JourneyCourseSummary>();
+      const byId = new Map<string, (typeof rows)[number]>();
       for (const row of rows) {
-        if (byId.has(row.id)) continue;
-        byId.set(row.id, {
-          id: row.id,
-          slug: row.slug,
-          title: row.title,
-          organizationSlug: row.organizationSlug ?? null,
-        });
+        if (!byId.has(row.id)) byId.set(row.id, row);
       }
-      return { courses: [...byId.values()] };
+      if (byId.size === 0) return { courses: [] };
+
+      // A piece's courses share its org (the space guard practices are added
+      // under), but the grant loader is per org, so group rather than assume.
+      const idsByOrg = new Map<string, string[]>();
+      for (const row of byId.values()) {
+        const ids = idsByOrg.get(row.organizationId);
+        if (ids) ids.push(row.id);
+        else idsByOrg.set(row.organizationId, [row.id]);
+      }
+      const [places, ...grants] = await Promise.all([
+        this.loadContentPlaces([...byId.keys()], contentId),
+        ...[...idsByOrg].map(([orgId, ids]) =>
+          loadPortalTierIds(this.db, orgId, ids)
+        ),
+      ]);
+      const tierIds = new Map(grants.flatMap((grant) => [...grant]));
+      return {
+        courses: [...byId.values()].map((row) => {
+          const place = places.get(row.id);
+          return {
+            id: row.id,
+            slug: row.slug,
+            title: row.title,
+            organizationSlug: row.organizationSlug ?? null,
+            coverImageUrl: resolveCourseCoverUrl(
+              row.coverImageKey,
+              r2PublicUrlBase
+            ),
+            stage: place?.stage ?? null,
+            position: place?.position ?? null,
+            total: place?.total ?? 0,
+            priceCents: row.priceCents,
+            includedInTierIds: tierIds.get(row.id) ?? [],
+          };
+        }),
+      };
     } catch (error) {
       this.handleError(error, 'getContentCourses');
     }
+  }
+
+  /**
+   * Where a piece sits in each of a set of courses, counted as the course's
+   * public page counts its curriculum ({@link loadPublicStages}): live
+   * (non-deleted) stages by `sortOrder`, each holding its PUBLISHED,
+   * non-deleted practices by `stage_practices.sortOrder`. `total` is the
+   * member's progress denominator ({@link loadPublishedCurriculumCounts}), and
+   * `stage` and `position` are the piece's first place in that order. So a
+   * draft practice or a deleted stage never moves them, and a deleted stage's
+   * name never shows. A piece that is not itself a published practice there
+   * has no place, only the total. A course with no live stage is absent.
+   */
+  private async loadContentPlaces(
+    courseIds: string[],
+    contentId: string
+  ): Promise<Map<string, CoursePlace>> {
+    const rows = await this.db
+      .select({
+        courseId: courseStages.courseId,
+        stageId: courseStages.id,
+        stageName: courseStages.name,
+        // Null when the stage holds no practice, or this one is a draft or
+        // deleted (the ON clause): the row then counts its stage, not a
+        // practice.
+        practiceId: content.id,
+      })
+      .from(courseStages)
+      .leftJoin(stagePractices, eq(stagePractices.stageId, courseStages.id))
+      .leftJoin(
+        content,
+        and(
+          eq(content.id, stagePractices.contentId),
+          eq(content.status, CONTENT_STATUS.PUBLISHED),
+          isNull(content.deletedAt)
+        )
+      )
+      .where(
+        and(
+          inArray(courseStages.courseId, courseIds),
+          isNull(courseStages.deletedAt)
+        )
+      )
+      .orderBy(
+        asc(courseStages.courseId),
+        asc(courseStages.sortOrder),
+        asc(stagePractices.sortOrder),
+        asc(stagePractices.contentId)
+      );
+
+    const walks = new Map<string, CoursePlace & { stages: Set<string> }>();
+    for (const row of rows) {
+      let walk = walks.get(row.courseId);
+      if (!walk) {
+        walk = { stages: new Set(), stage: null, position: null, total: 0 };
+        walks.set(row.courseId, walk);
+      }
+      // Rows come in stage order, so the set's size is the stage's number.
+      walk.stages.add(row.stageId);
+      if (row.practiceId === null) continue;
+      walk.total += 1;
+      if (row.practiceId === contentId && walk.position === null) {
+        walk.position = walk.total;
+        walk.stage = { number: walk.stages.size, name: row.stageName };
+      }
+    }
+    return walks;
   }
 
   /**
@@ -1214,6 +1415,10 @@ export class CourseJourneyService extends BaseService {
    * `uq_practice_completion_user_content` unique index makes a repeat a no-op:
    * `onConflictDoNothing()` inserts once, and a conflicting call reads back the
    * existing row so the caller always settles on the canonical record.
+   *
+   * A completion recorded is activity in every portal of the person's that
+   * holds the piece: their enrollments' `lastActivityAt` moves in the same
+   * transaction (Codex-zuied). A repeat records nothing and moves nothing.
    */
   async recordPracticeCompletion(
     userId: string,
@@ -1221,11 +1426,15 @@ export class CourseJourneyService extends BaseService {
     source: CompletionSource
   ): Promise<PracticeCompletionRecord> {
     try {
-      const [inserted] = await this.db
-        .insert(practiceCompletions)
-        .values({ userId, contentId, source })
-        .onConflictDoNothing()
-        .returning();
+      const inserted = await this.txDb.transaction(async (tx) => {
+        const [row] = await tx
+          .insert(practiceCompletions)
+          .values({ userId, contentId, source })
+          .onConflictDoNothing()
+          .returning();
+        if (row) await touchPortalActivity(tx, userId, contentId);
+        return row;
+      });
 
       if (inserted) {
         return {
@@ -1469,6 +1678,8 @@ export class CourseJourneyService extends BaseService {
           pageId: landingPages.id,
           pageSlug: landingPages.slug,
           coverImageKey: courses.coverImageKey,
+          world: pageWorld,
+          lettered: pageLettered,
         })
         .from(courses)
         .leftJoin(
@@ -1523,6 +1734,8 @@ export class CourseJourneyService extends BaseService {
             row.coverImageKey,
             r2PublicUrlBase
           ),
+          world: readPortalWorld(row.world),
+          lettered: row.lettered === true,
         }));
     } catch (error) {
       this.handleError(error, 'listPublishedCourses');
@@ -1548,6 +1761,8 @@ export class CourseJourneyService extends BaseService {
       featured?: boolean;
       limit?: number;
       r2PublicUrlBase?: string;
+      /** Find portals by title, stage name or practice title (Codex-4mxee.3.5). */
+      q?: string;
     } = {}
   ): Promise<JourneyCardView[]> {
     try {
@@ -1563,6 +1778,8 @@ export class CourseJourneyService extends BaseService {
           lede: courses.lede,
           priceCents: courses.priceCents,
           coverImageKey: courses.coverImageKey,
+          world: pageWorld,
+          lettered: pageLettered,
         })
         .from(landingPages)
         // Inner join guards the polymorphic subject (HARDENING §C): only a
@@ -1582,7 +1799,8 @@ export class CourseJourneyService extends BaseService {
             eq(landingPages.subjectType, 'course'),
             eq(landingPages.status, CONTENT_STATUS.PUBLISHED),
             isNull(landingPages.deletedAt),
-            opts.featured ? eq(landingPages.featured, true) : undefined
+            opts.featured ? eq(landingPages.featured, true) : undefined,
+            opts.q ? portalMatchesSearch(opts.q) : undefined
           )
         )
         .orderBy(
@@ -1604,9 +1822,12 @@ export class CourseJourneyService extends BaseService {
         return true;
       });
 
-      const counts = await this.loadPublishedCurriculumCounts(
-        unique.map((r) => r.courseId)
-      );
+      const courseIds = unique.map((r) => r.courseId);
+      const [counts, tierIds, topicSlugs] = await Promise.all([
+        this.loadPublishedCurriculumCounts(courseIds),
+        loadPortalTierIds(this.db, organizationId, courseIds),
+        loadPortalTopicSlugs(this.db, organizationId, courseIds),
+      ]);
 
       return unique.map((r) => {
         const count = counts.get(r.courseId);
@@ -1620,12 +1841,17 @@ export class CourseJourneyService extends BaseService {
           courseSlug: r.courseSlug,
           priceCents: r.priceCents,
           stageCount: count?.stageCount ?? 0,
+          stageNames: count?.stageNames ?? [],
           practiceCount: count?.practiceCount ?? 0,
           featured: r.featured,
           coverImageUrl: resolveCourseCoverUrl(
             r.coverImageKey,
             opts.r2PublicUrlBase
           ),
+          includedInTierIds: tierIds.get(r.courseId) ?? [],
+          categorySlugs: topicSlugs.get(r.courseId) ?? [],
+          world: readPortalWorld(r.world),
+          lettered: r.lettered === true,
         };
       });
     } catch (error) {
@@ -1677,6 +1903,9 @@ export class CourseJourneyService extends BaseService {
           enrolledAt: courseEnrollments.enrolledAt,
           lastActivityAt: courseEnrollments.lastActivityAt,
           completedAt: courseEnrollments.completedAt,
+          // From the page the dedupe below keeps, so it is the card's own.
+          world: pageWorld,
+          lettered: pageLettered,
           // Selected only so the dedupe below can PREFER a published page
           // (Codex-yo4px); never returned to the caller.
           pageStatus: landingPages.status,
@@ -1736,10 +1965,14 @@ export class CourseJourneyService extends BaseService {
       if (unique.length === 0) return [];
 
       const courseIds = unique.map((r) => r.courseId);
-      const [counts, completedByCourse] = await Promise.all([
-        this.loadPublishedCurriculumCounts(courseIds),
-        this.loadCompletedPracticeCounts(userId, courseIds),
-      ]);
+      const [counts, completedByCourse, tierIds, topicSlugs, nextByCourse] =
+        await Promise.all([
+          this.loadPublishedCurriculumCounts(courseIds),
+          this.loadCompletedPracticeCounts(userId, courseIds),
+          loadPortalTierIds(this.db, organizationId, courseIds),
+          loadPortalTopicSlugs(this.db, organizationId, courseIds),
+          loadNextPractices(this.db, userId, courseIds),
+        ]);
 
       return unique.map((r) => {
         const total = counts.get(r.courseId)?.practiceCount ?? 0;
@@ -1772,6 +2005,10 @@ export class CourseJourneyService extends BaseService {
             r.coverImageKey,
             r2PublicUrlBase
           ),
+          includedInTierIds: tierIds.get(r.courseId) ?? [],
+          categorySlugs: topicSlugs.get(r.courseId) ?? [],
+          world: readPortalWorld(r.world),
+          lettered: r.lettered === true,
           completedPractices: completed,
           totalPractices: total,
           percent,
@@ -1779,6 +2016,7 @@ export class CourseJourneyService extends BaseService {
           enrolledAt: r.enrolledAt.toISOString(),
           lastActivityAt: r.lastActivityAt?.toISOString() ?? null,
           completedAt: r.completedAt?.toISOString() ?? null,
+          nextPractice: toNextPractice(nextByCourse.get(r.courseId)),
         };
       });
     } catch (error) {
@@ -2773,6 +3011,10 @@ export class CourseJourneyService extends BaseService {
       oneOffPriceCents: number | null;
     }
   ): Promise<PageOffer> {
+    // The course whose price the write set, once its last statement has run:
+    // the bump runs then even if the commit's answer is an error (it may have
+    // landed). A save refused or rolled back inside it bumps nothing.
+    let priced: string | null = null;
     try {
       // An ENABLED path with no price is the silent-failure shape: the sales page
       // advertises a way in that the checkout cannot price, so it shows nothing.
@@ -2790,7 +3032,8 @@ export class CourseJourneyService extends BaseService {
         );
       }
 
-      return await this.txDb.transaction(async (tx) => {
+      const saved = await this.txDb.transaction(async (tx) => {
+        let pricedCourse: string | null = null;
         const [existing] = await tx
           .select({
             id: landingPages.id,
@@ -2879,12 +3122,18 @@ export class CourseJourneyService extends BaseService {
           if (updated.length === 0) {
             throw new NotFoundError('Journey course not found');
           }
+          pricedCourse = existing.subjectId;
         }
 
+        priced = pricedCourse;
         return offer;
       });
+      return saved;
     } catch (error) {
-      this.handleError(error, 'updateJourneyOffer');
+      return this.handleError(error, 'updateJourneyOffer');
+    } finally {
+      // The course's price is in its offer.
+      if (priced) this.offers?.changed([priced]);
     }
   }
 
@@ -3926,6 +4175,10 @@ export class CourseJourneyService extends BaseService {
         id: string | null;
         name: string;
         gloss: string | null;
+        /** Left out = keep the stage's own; null clears (Codex-4mxee.3.4). */
+        about?: string | null;
+        /** Left out = keep; null clears; else a media item of this org's. */
+        mediaId?: string | null;
         practices: Array<{ contentId: string }>;
       }>;
     }
@@ -3961,7 +4214,7 @@ export class CourseJourneyService extends BaseService {
 
       await this.txDb.transaction(async (tx) => {
         const existing = await tx
-          .select({ id: courseStages.id })
+          .select({ id: courseStages.id, mediaId: courseStages.mediaId })
           .from(courseStages)
           .where(
             and(
@@ -3970,6 +4223,26 @@ export class CourseJourneyService extends BaseService {
             )
           );
         const existingIds = new Set(existing.map((s) => s.id));
+
+        // A stage's media must be one of this org's members' items, as the
+        // course's own media refs are (Codex-4mxee.3.4). Only a CHANGED ref
+        // is checked: one the stage already holds goes back unchanged even
+        // when its item has since been deleted, as the sell media do.
+        const heldMediaByStage = new Map(
+          existing.map((s) => [s.id, s.mediaId])
+        );
+        await this.assertMediaItemsInOrg(
+          organizationId,
+          input.stages
+            .filter(
+              (s) =>
+                s.mediaId &&
+                (s.id === null || heldMediaByStage.get(s.id) !== s.mediaId)
+            )
+            .map((s) => s.mediaId ?? null),
+          [],
+          tx
+        );
 
         // Every content this course gates BEFORE the save, so step 6 can tell
         // which practices this save orphaned. Snapshotted here rather than
@@ -4007,10 +4280,15 @@ export class CourseJourneyService extends BaseService {
         const resolvedIds: string[] = []; // final real id per desired stage, in order
         let temp = TEMP_OFFSET;
         for (const s of input.stages) {
+          // A field left out keeps what the stage has; a blank `about` is none.
+          const own = {
+            ...(s.about !== undefined && { about: s.about || null }),
+            ...(s.mediaId !== undefined && { mediaId: s.mediaId }),
+          };
           if (s.id !== null && existingIds.has(s.id)) {
             await tx
               .update(courseStages)
-              .set({ name: s.name, gloss: s.gloss, sortOrder: temp })
+              .set({ name: s.name, gloss: s.gloss, ...own, sortOrder: temp })
               .where(eq(courseStages.id, s.id));
             resolvedIds.push(s.id);
           } else {
@@ -4020,6 +4298,7 @@ export class CourseJourneyService extends BaseService {
                 courseId,
                 name: s.name,
                 gloss: s.gloss,
+                ...own,
                 sortOrder: temp,
               })
               .returning({ id: courseStages.id });
@@ -4248,9 +4527,13 @@ export class CourseJourneyService extends BaseService {
         id: courseStages.id,
         name: courseStages.name,
         gloss: courseStages.gloss,
+        about: courseStages.about,
+        mediaId: courseStages.mediaId,
+        mediaThumbnailKey: mediaItems.thumbnailKey,
         sortOrder: courseStages.sortOrder,
       })
       .from(courseStages)
+      .leftJoin(mediaItems, stageMediaJoin())
       .where(
         and(eq(courseStages.courseId, courseId), isNull(courseStages.deletedAt))
       )
@@ -4321,6 +4604,13 @@ export class CourseJourneyService extends BaseService {
       id: stage.id,
       name: stage.name,
       gloss: stage.gloss,
+      about: stage.about,
+      mediaId: stage.mediaId,
+      imageUrl: resolvePracticeThumbnail(
+        null,
+        stage.mediaThumbnailKey,
+        r2PublicUrlBase
+      ),
       sortOrder: stage.sortOrder,
       practices: (byStage.get(stage.id) ?? []).sort(
         (a, b) => a.sortOrder - b.sortOrder
@@ -4444,13 +4734,23 @@ export class CourseJourneyService extends BaseService {
    * denominator) — distinct from {@link loadCourseRollups}, whose `practiceCount`
    * counts ALL stage→practice associations for the studio view regardless of the
    * content's publish state. Courses with no matching stage simply don't appear.
+   *
+   * `stageNames` (Codex-4mxee.12): the same stages by name, in their order, in
+   * the same statement — a subquery per course, as the stage x practice join
+   * would repeat each name once per practice. A stage has no publish state of
+   * its own: live until soft-deleted, as `stageCount` counts it.
    */
   private async loadPublishedCurriculumCounts(
     courseIds: string[]
-  ): Promise<Map<string, { stageCount: number; practiceCount: number }>> {
+  ): Promise<
+    Map<
+      string,
+      { stageCount: number; practiceCount: number; stageNames: string[] }
+    >
+  > {
     const map = new Map<
       string,
-      { stageCount: number; practiceCount: number }
+      { stageCount: number; practiceCount: number; stageNames: string[] }
     >();
     if (courseIds.length === 0) return map;
 
@@ -4461,6 +4761,11 @@ export class CourseJourneyService extends BaseService {
         // count(content.id) counts only the rows where the published-content
         // join matched — i.e. member-visible practices.
         practiceCount: sql<number>`count(${content.id})`,
+        // The inner stages are `s`, so the outer reference is the grouped
+        // course: its live stages, in the gate order (id breaks a tie).
+        stageNames: sql<
+          string[]
+        >`(SELECT coalesce(array_agg(s.name ORDER BY s.sort_order, s.id), ARRAY[]::varchar[]) FROM course_stages s WHERE s.course_id = ${courseStages.courseId} AND s.deleted_at IS NULL)`,
       })
       .from(courseStages)
       .leftJoin(stagePractices, eq(stagePractices.stageId, courseStages.id))
@@ -4484,6 +4789,7 @@ export class CourseJourneyService extends BaseService {
       map.set(r.courseId, {
         stageCount: Number(r.stageCount),
         practiceCount: Number(r.practiceCount),
+        stageNames: Array.isArray(r.stageNames) ? r.stageNames : [],
       });
     }
     return map;
@@ -4655,9 +4961,12 @@ export class CourseJourneyService extends BaseService {
         courseId: courseStages.courseId,
         name: courseStages.name,
         gloss: courseStages.gloss,
+        about: courseStages.about,
+        mediaThumbnailKey: mediaItems.thumbnailKey,
         sortOrder: courseStages.sortOrder,
       })
       .from(courseStages)
+      .leftJoin(mediaItems, stageMediaJoin())
       .where(
         and(
           inArray(courseStages.courseId, uniqueCourseIds),
@@ -4681,6 +4990,10 @@ export class CourseJourneyService extends BaseService {
         thumbnailUrl: content.thumbnailUrl,
         mediaThumbnailKey: mediaItems.thumbnailKey,
         mediaDurationSeconds: mediaItems.durationSeconds,
+        // An article's body, for its reading time (Codex-4mxee.10.4), as the
+        // library's rows read it; a film or recording has none to carry.
+        contentBody: content.contentBody,
+        contentBodyJson: content.contentBodyJson,
       })
       .from(stagePractices)
       .innerJoin(content, eq(content.id, stagePractices.contentId))
@@ -4720,6 +5033,14 @@ export class CourseJourneyService extends BaseService {
           r2PublicUrlBase
         ),
         sortOrder: row.sortOrder,
+        // By the public list's own rule, as the library's rows (part 7).
+        readingSeconds:
+          row.contentType === 'written'
+            ? articleReadingSeconds({
+                contentBody: row.contentBody,
+                contentBodyJson: row.contentBodyJson ?? null,
+              })
+            : null,
       };
       const list = practicesByStage.get(row.stageId);
       if (list) list.push(practice);
@@ -4733,6 +5054,12 @@ export class CourseJourneyService extends BaseService {
         id: stage.id,
         name: stage.name,
         gloss: stage.gloss,
+        about: stage.about,
+        imageUrl: resolvePracticeThumbnail(
+          null,
+          stage.mediaThumbnailKey,
+          r2PublicUrlBase
+        ),
         sortOrder: stage.sortOrder,
         practices: (practicesByStage.get(stage.id) ?? []).sort(
           (a, b) => a.sortOrder - b.sortOrder
@@ -4769,9 +5096,16 @@ export class CourseJourneyService extends BaseService {
         id: courseStages.id,
         name: courseStages.name,
         gloss: courseStages.gloss,
+        about: courseStages.about,
+        mediaThumbnailKey: mediaItems.thumbnailKey,
+        // The stage's clip (Codex-4mxee.10.2): its media's PUBLIC 30 s preview,
+        // the same public path the sell preview's clips resolve.
+        mediaPreviewKey: mediaItems.hlsPreviewKey,
+        mediaType: mediaItems.mediaType,
         sortOrder: courseStages.sortOrder,
       })
       .from(courseStages)
+      .leftJoin(mediaItems, stageMediaJoin())
       .where(
         and(eq(courseStages.courseId, courseId), isNull(courseStages.deletedAt))
       )
@@ -4837,6 +5171,20 @@ export class CourseJourneyService extends BaseService {
       id: stage.id,
       name: stage.name,
       gloss: stage.gloss,
+      about: stage.about,
+      imageUrl: resolvePracticeThumbnail(
+        null,
+        stage.mediaThumbnailKey,
+        r2PublicUrlBase
+      ),
+      // A video's preview only, never its full stream; an audio item's still
+      // stands alone (a stage clip plays on screen, silent).
+      clipUrl:
+        stage.mediaPreviewKey &&
+        stage.mediaType === MEDIA_TYPES.VIDEO &&
+        r2PublicUrlBase
+          ? `${r2PublicUrlBase}/${stage.mediaPreviewKey}`
+          : null,
       sortOrder: stage.sortOrder,
       practices: (practicesByStage.get(stage.id) ?? []).sort(
         (a, b) => a.sortOrder - b.sortOrder

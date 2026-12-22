@@ -40,7 +40,11 @@ describe('Legacy page archive on the first page-kit save', () => {
 
   beforeAll(async () => {
     db = setupTestDatabase();
-    journeys = new CourseJourneyService({ db, environment: 'test' });
+    journeys = new CourseJourneyService({
+      db,
+      environment: 'test',
+      offers: undefined,
+    });
     [creatorId] = await seedTestUsers(db, 1);
   });
 

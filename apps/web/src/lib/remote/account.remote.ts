@@ -448,6 +448,73 @@ export const openBillingPortal = command(billingPortalSchema, async (input) => {
   return result;
 });
 
+// ─────────────────────────────────────────────────────────────────────────────
+// A purchase's receipt, inside the org (Codex-4mxee.10.7)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Most purchases Your membership's receipts read at one org. */
+const ORG_PURCHASES_LIMIT = 50;
+
+/**
+ * What the user bought at one org, newest first, for Your membership's
+ * receipts (Codex-4mxee.10.7): one read per page. A money read: never cached.
+ */
+export const listOrgPurchases = query(
+  z.string().uuid(),
+  async (organizationId) => {
+    const { platform, cookies } = getRequestEvent();
+    const api = createServerApi(platform, cookies);
+    const page = await api.account.getPurchaseHistory(
+      new URLSearchParams({
+        organizationId,
+        limit: String(ORG_PURCHASES_LIMIT),
+      })
+    );
+    return page.items;
+  }
+);
+
+const purchaseReceiptSchema = z.object({
+  purchaseId: z.string().uuid(),
+  organizationId: z.string().uuid(),
+});
+
+/**
+ * Where one of the user's purchases' Stripe receipts is, read inside an org:
+ * the page sends the browser there. The worker answers only for the user's
+ * own purchase at that org (any other is its 404). The URL is checked as the
+ * portal's is, and more strictly (https, a Stripe host), so a bad answer can
+ * never become an open redirect.
+ */
+export const getPurchaseReceipt = query(
+  purchaseReceiptSchema,
+  async ({ purchaseId, organizationId }) => {
+    const { platform, cookies } = getRequestEvent();
+    const api = createServerApi(platform, cookies);
+    const { receiptUrl } = await api.account.getPurchaseReceipt(
+      purchaseId,
+      organizationId
+    );
+    if (!isStripeReceiptUrl(receiptUrl)) {
+      logger.error('getPurchaseReceipt: refused a non-Stripe receipt URL', {
+        host: hostOf(receiptUrl),
+      });
+      error(502, 'Invalid receipt URL');
+    }
+    return { receiptUrl };
+  }
+);
+
+/** A receipt the browser may be sent to: Stripe's, over https. */
+function isStripeReceiptUrl(href: string): boolean {
+  try {
+    const url = new URL(href);
+    return url.protocol === 'https:' && url.hostname.endsWith('.stripe.com');
+  } catch {
+    return false;
+  }
+}
+
 /** A URL's host for a log line, never the URL itself (it can carry a token). */
 function hostOf(href: string): string | undefined {
   try {

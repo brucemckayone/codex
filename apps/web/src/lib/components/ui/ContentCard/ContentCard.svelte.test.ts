@@ -186,6 +186,24 @@ describe('ContentCard — article title-in-cover', () => {
     expect(document.querySelector('.cc__flair-disc')).toBeNull();
   });
 
+  // Codex-gxe2p: the card sized the waveform by passing a class INTO
+  // AudioWaveform, whose own scoped `.waveform { width/height: 100% }`
+  // out-ranked it, so the bars filled the whole cover. The card now sizes a
+  // box of its own and the waveform fills that, as CataloguePreviewTile does.
+  test('audio flair: the waveform fills a wrapper the card sizes, never carries the card’s class', () => {
+    component = render({
+      contentType: 'audio',
+      shape: '3:4',
+      titleInCover: true,
+    });
+    const wave = document.querySelector('.cc__flair svg.waveform');
+    expect(wave).toBeTruthy();
+    expect(wave?.classList.contains('cc__flair-wave')).toBe(false);
+    expect(wave?.parentElement?.classList.contains('cc__flair-wave')).toBe(
+      true
+    );
+  });
+
   test('opt-in audio tile → play disc flair, and the below-cover audio overlay is suppressed', () => {
     component = render({
       contentType: 'audio',
@@ -262,5 +280,44 @@ describe('ContentCard — access state', () => {
     component = render({ href: HREF, accessState: 'active' });
     expect(card()?.classList.contains('cc--access-dimmed')).toBe(false);
     expect(cta()).toBeNull();
+  });
+});
+
+describe('ContentCard — takes (Codex-4mxee.5.4)', () => {
+  let component: ReturnType<typeof mount> | null = null;
+
+  afterEach(() => {
+    if (component) {
+      unmount(component);
+      component = null;
+    }
+    document.body.innerHTML = '';
+  });
+
+  test('says what it takes under the title, in place of the price badge', () => {
+    component = render({
+      takes: 'Members',
+      contentAccessType: 'subscribers',
+      price: { amount: 1200, currency: 'GBP' },
+    });
+    expect(document.querySelector('.cc__takes')?.textContent).toBe('Members');
+    expect(document.querySelector('.cc__price-badge')).toBeNull();
+  });
+
+  test('a compact card says it too', () => {
+    component = render({ variant: 'compact', takes: '£12.00' });
+    expect(document.querySelector('.cc__takes')?.textContent).toBe('£12.00');
+  });
+
+  test('null is open to you: nothing said, no badge', () => {
+    component = render({ takes: null, contentAccessType: 'paid' });
+    expect(document.querySelector('.cc__takes')).toBeNull();
+    expect(document.querySelector('.cc__price-badge')).toBeNull();
+  });
+
+  test('left out, the badge reads the access props as before', () => {
+    component = render({ contentAccessType: 'subscribers' });
+    expect(document.querySelector('.cc__takes')).toBeNull();
+    expect(document.querySelector('.cc__price-badge')).not.toBeNull();
   });
 });

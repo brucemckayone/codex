@@ -126,3 +126,42 @@ describe('studio membership gate', () => {
     expect(data).toMatchObject({ userRole: 'owner', org: { id: ORG.id } });
   });
 });
+
+/*
+ * The guard reads FRESH (Codex-4mxee.10.18 step 12). organization-api caches
+ * a person's membership row; the studio's guard asks past that cache on every
+ * attempt (`?fresh=true`), so a removed member is refused on their very next
+ * load, before their version's bump has landed, and the read-after-write
+ * retry above still sees a row a moment old.
+ */
+describe('studio membership gate reads past the cache', () => {
+  beforeEach(() => {
+    getMyMembership.mockReset();
+  });
+
+  it('asks every attempt fresh', async () => {
+    getMyMembership.mockResolvedValue({ role: null, joinedAt: null });
+
+    await thrownBy(runLoad);
+
+    expect(getMyMembership.mock.calls.length).toBeGreaterThan(1);
+    for (const call of getMyMembership.mock.calls) {
+      expect(call).toEqual([ORG.id, { fresh: true }]);
+    }
+  });
+
+  it('refuses a member removed a moment ago on their next load', async () => {
+    // Their cached row still says admin until the bump lands; the fresh read
+    // is the database's, which says no member.
+    getMyMembership.mockImplementation(
+      async (_id: string, options?: { fresh?: boolean }) =>
+        options?.fresh
+          ? { role: null, joinedAt: null }
+          : { role: 'admin', joinedAt: null }
+    );
+
+    const thrown = await thrownBy(runLoad);
+
+    expect(isRedirect(thrown) && thrown.location).toBe('/?error=access_denied');
+  });
+});

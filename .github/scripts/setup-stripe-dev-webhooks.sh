@@ -39,7 +39,7 @@ declare -a ENDPOINTS=(
   "STRIPE_WEBHOOK_SECRET_BOOKING|${DEV_BASE}/booking|checkout.session.completed|platform"
   "STRIPE_WEBHOOK_SECRET_PAYMENT|${DEV_BASE}/payment|charge.refunded refund.updated refund.failed|platform"
   "STRIPE_WEBHOOK_SECRET_DISPUTE|${DEV_BASE}/dispute|charge.dispute.created charge.dispute.updated charge.dispute.closed charge.dispute.funds_withdrawn charge.dispute.funds_reinstated radar.early_fraud_warning.created|platform"
-  "STRIPE_WEBHOOK_SECRET_SUBSCRIPTION|${DEV_BASE}/subscription|checkout.session.completed customer.subscription.updated customer.subscription.deleted customer.subscription.paused customer.subscription.resumed customer.subscription.trial_will_end invoice.payment_succeeded invoice.payment_failed product.updated price.created price.updated|platform"
+  "STRIPE_WEBHOOK_SECRET_SUBSCRIPTION|${DEV_BASE}/subscription|checkout.session.completed customer.subscription.updated customer.subscription.deleted customer.subscription.paused customer.subscription.resumed customer.subscription.trial_will_end invoice.payment_succeeded invoice.payment_failed product.updated price.created price.updated customer.updated|platform"
   "STRIPE_WEBHOOK_SECRET_CONNECT|${DEV_BASE}/connect|account.updated account.application.deauthorized|connect"
 )
 

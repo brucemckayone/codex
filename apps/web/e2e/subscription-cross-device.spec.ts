@@ -170,24 +170,55 @@ test.describe('Cross-device subscription sync via visibilitychange', () => {
     await expect(badgeA).toHaveText(/Cancelling/i, { timeout: 10_000 });
 
     // ── Tab B: simulate tab return via visibilitychange ────────────────────
-    // The org layout listens for visibilitychange and, on the first fire after
-    // mount (lastVersionCheck = 0), calls invalidate('cache:org-versions').
-    // That invalidate re-runs the layout server load which reads the fresh
-    // subscription context from KV/DB and re-renders the tier card.
+    // The org layout checks its versions on a return to the tab, at most once
+    // a minute, and the page's own load counts as the first check
+    // (Codex-4mxee.10.9). So this return comes a minute after it: the page's
+    // clock is moved on, then the event is dispatched on `document` (per the
+    // layout's listener), after the cancel is committed on the server.
+    // Playwright's page does NOT change visibility on its own.
     //
-    // We dispatch the event on `document` (per the layout's listener) after
-    // the cancel has been committed on the server. Playwright's page does
-    // NOT change visibility on its own — this `evaluate` makes the layout
-    // behave as if the user just refocused the tab.
+    // The version itself is supplied here. A deployed app's workers share one
+    // KV, where the cancel bumps it; this suite's workers each keep their own,
+    // so the web app's never moves. Everything after the answer is the app's.
+    await pageB.route(
+      /\/_app\/remote\/[^/]+\/readOrgVersionsNow/,
+      async (route) => {
+        const response = await route.fetch();
+        const answer = (await response.json()) as { result: string };
+        // The remote wire format (devalue): the values, then the map's indexes
+        // into them at the front.
+        const wire = JSON.parse(answer.result) as [
+          Record<string, number>,
+          ...unknown[],
+        ];
+        const key = Object.keys(wire[0]).find((k) =>
+          k.includes(':subscription:')
+        );
+        if (!key) throw new Error('the check reads no subscription version');
+        await pageB.evaluate((k) => {
+          const seen = JSON.parse(
+            localStorage.getItem('codex-versions') ?? '{}'
+          );
+          localStorage.setItem(
+            'codex-versions',
+            JSON.stringify({ ...seen, [k]: 'before the cancel' })
+          );
+        }, key);
+        wire[0][key] = wire.push('after the cancel') - 1;
+        await route.fulfill({
+          response,
+          json: { ...answer, result: JSON.stringify(wire) },
+        });
+      }
+    );
     await pageB.evaluate(() => {
+      const now = Date.now.bind(Date);
+      Date.now = () => now() + 61_000;
       document.dispatchEvent(new Event('visibilitychange'));
     });
 
-    // Assert: the Reactivate button appears (Tab B has caught up).
-    // The 60s cooldown on cache:org-versions invalidates (apps/web org
-    // layout) means the dispatched visibilitychange will only trigger a
-    // server load re-run on first fire — give the round-trip a generous
-    // budget for KV propagation + Svelte effect resolution.
+    // Assert: the Reactivate button appears (Tab B has caught up): the check
+    // finds the subscription's version moved, and the plan is read again.
     await expect(pageB.getByTestId('tier-cta-reactivate').first()).toBeVisible({
       timeout: 15_000,
     });

@@ -8,7 +8,9 @@
  *     guard that a tier must belong to the course's org.
  *   - {@link getCourseOffer} — the read that composes all three §7 paths + the
  *     viewer's entitlement into the frozen {@link CourseOffer} the sales/landing
- *     surfaces render.
+ *     surfaces render. The paths are every viewer's and are read through the
+ *     offer cache (`CourseOfferCache`, Codex-4mxee.10.18 step 8); the
+ *     entitlement is the viewer's own and is read on every request.
  *
  * Placement: `@codex/access` is downstream of purchase + subscription and is
  * where the entitlement READ side (`EntitlementsService`, the resolver) already
@@ -26,17 +28,36 @@ import {
   BaseService,
   ForbiddenError,
   NotFoundError,
+  type ServiceConfig,
 } from '@codex/service-errors';
 import type {
   CourseAccessPath,
   CourseOffer,
+  CourseOfferCache,
   CourseTierOffer,
+  SharedCourseOffer,
 } from '@codex/shared-types';
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import { hasCourseEntitlement } from './content-access/entitlements-resolver';
 import { assertCourseCreatorCanBePaid } from './course-payouts';
 
+export interface CourseAccessServiceConfig extends ServiceConfig {
+  /**
+   * The offer's shared part is read through it, and a tier access write
+   * bumps it (the registry's `courseOfferCache`). Every builder says which:
+   * `undefined` reads fresh, as before, and bumps nothing (a unit test).
+   */
+  offers: CourseOfferCache | undefined;
+}
+
 export class CourseAccessService extends BaseService {
+  private readonly offers: CourseOfferCache | undefined;
+
+  constructor(config: CourseAccessServiceConfig) {
+    super(config);
+    this.offers = config.offers;
+  }
+
   /** WebSocket-capable client for the delete+insert replace transaction. */
   private get txDb(): typeof import('@codex/database').dbWs {
     return this.db as typeof import('@codex/database').dbWs;
@@ -78,6 +99,10 @@ export class CourseAccessService extends BaseService {
     courseId: string,
     tierIds: string[]
   ): Promise<void> {
+    // Set once the write's last statement has run, so its commit is asked
+    // for: the bump runs then even if the commit's answer is an error (it
+    // may have landed). A write refused inside the transaction bumps nothing.
+    let written = false;
     try {
       const uniqueTierIds = [...new Set(tierIds)];
 
@@ -162,96 +187,119 @@ export class CourseAccessService extends BaseService {
             )
             .onConflictDoNothing();
         }
+        written = true;
       });
     } catch (error) {
       this.handleError(error, 'setTierAccess');
+    } finally {
+      // The course's tiers are in its offer.
+      if (written) this.offers?.changed([courseId]);
     }
   }
 
   /**
    * Build the complete monetization offer for a course (SPEC §7): every
    * available acquisition path + whether the viewer already holds access.
+   *
+   * The paths are the same for every viewer and are read through the offer
+   * cache by the course id (`readSharedOffer`); `entitled` is this viewer's
+   * and is read on every request, beside it, and never cached. So a viewer
+   * who holds the course can never hand `entitled: true` to anyone else, and
+   * an anonymous read never hands `false` to a viewer who holds it.
    */
   async getCourseOffer(
     courseId: string,
     userId: string | null
   ): Promise<CourseOffer> {
     try {
-      const course = await this.db.query.courses.findFirst({
-        where: and(eq(courses.id, courseId), isNull(courses.deletedAt)),
-        columns: { id: true, organizationId: true, priceCents: true },
-      });
-      if (!course) {
-        throw new NotFoundError('Course not found', { courseId });
-      }
-
-      const [plan, tierRows, entitled] = await Promise.all([
-        this.db.query.courseSubscriptionPlans.findFirst({
-          where: and(
-            eq(courseSubscriptionPlans.courseId, courseId),
-            eq(courseSubscriptionPlans.isActive, true),
-            isNull(courseSubscriptionPlans.deletedAt)
-          ),
-        }),
-        this.db
-          .select({
-            tierId: subscriptionTiers.id,
-            tierName: subscriptionTiers.name,
-            priceMonthly: subscriptionTiers.priceMonthly,
-            priceAnnual: subscriptionTiers.priceAnnual,
-          })
-          .from(courseTierAccess)
-          .innerJoin(
-            subscriptionTiers,
-            eq(subscriptionTiers.id, courseTierAccess.tierId)
-          )
-          .where(
-            and(
-              eq(courseTierAccess.courseId, courseId),
-              isNull(subscriptionTiers.deletedAt)
-            )
-          ),
+      const [shared, entitled] = await Promise.all([
+        this.offers
+          ? this.offers.read(courseId, () => this.readSharedOffer(courseId))
+          : this.readSharedOffer(courseId),
         userId
           ? hasCourseEntitlement(this.db, userId, courseId)
           : Promise.resolve(false),
       ]);
-
-      const paths: CourseAccessPath[] = [];
-
-      const purchase =
-        course.priceCents != null && course.priceCents > 0
-          ? { priceCents: course.priceCents }
-          : null;
-      if (purchase) paths.push('purchase');
-
-      const subscription = plan
-        ? {
-            planId: plan.id,
-            priceMonthly: plan.priceMonthly,
-            priceAnnual: plan.priceAnnual,
-          }
-        : null;
-      if (subscription) paths.push('subscription');
-
-      const tiers: CourseTierOffer[] = tierRows.map((t) => ({
-        tierId: t.tierId,
-        tierName: t.tierName,
-        priceMonthly: t.priceMonthly,
-        priceAnnual: t.priceAnnual,
-      }));
-      if (tiers.length > 0) paths.push('tier');
-
-      return {
-        courseId: course.id,
-        organizationId: course.organizationId,
-        paths,
-        purchase,
-        subscription,
-        tiers,
-        entitled,
-      };
+      return { ...shared, entitled };
     } catch (error) {
       this.handleError(error, 'getCourseOffer');
     }
+  }
+
+  /**
+   * The offer as every viewer sees it, from the database: the course's
+   * one-off price, its live subscription plan, and the org tiers that
+   * include it. A course not found throws (and so is never cached).
+   */
+  private async readSharedOffer(courseId: string): Promise<SharedCourseOffer> {
+    const course = await this.db.query.courses.findFirst({
+      where: and(eq(courses.id, courseId), isNull(courses.deletedAt)),
+      columns: { id: true, organizationId: true, priceCents: true },
+    });
+    if (!course) {
+      throw new NotFoundError('Course not found', { courseId });
+    }
+
+    const [plan, tierRows] = await Promise.all([
+      this.db.query.courseSubscriptionPlans.findFirst({
+        where: and(
+          eq(courseSubscriptionPlans.courseId, courseId),
+          eq(courseSubscriptionPlans.isActive, true),
+          isNull(courseSubscriptionPlans.deletedAt)
+        ),
+      }),
+      this.db
+        .select({
+          tierId: subscriptionTiers.id,
+          tierName: subscriptionTiers.name,
+          priceMonthly: subscriptionTiers.priceMonthly,
+          priceAnnual: subscriptionTiers.priceAnnual,
+        })
+        .from(courseTierAccess)
+        .innerJoin(
+          subscriptionTiers,
+          eq(subscriptionTiers.id, courseTierAccess.tierId)
+        )
+        .where(
+          and(
+            eq(courseTierAccess.courseId, courseId),
+            isNull(subscriptionTiers.deletedAt)
+          )
+        ),
+    ]);
+
+    const paths: CourseAccessPath[] = [];
+
+    const purchase =
+      course.priceCents != null && course.priceCents > 0
+        ? { priceCents: course.priceCents }
+        : null;
+    if (purchase) paths.push('purchase');
+
+    const subscription = plan
+      ? {
+          planId: plan.id,
+          priceMonthly: plan.priceMonthly,
+          priceAnnual: plan.priceAnnual,
+        }
+      : null;
+    if (subscription) paths.push('subscription');
+
+    const tiers: CourseTierOffer[] = tierRows.map((t) => ({
+      tierId: t.tierId,
+      tierName: t.tierName,
+      priceMonthly: t.priceMonthly,
+      priceAnnual: t.priceAnnual,
+    }));
+    if (tiers.length > 0) paths.push('tier');
+
+    return {
+      courseId: course.id,
+      organizationId: course.organizationId,
+      paths,
+      purchase,
+      subscription,
+      tiers,
+    };
   }
 }

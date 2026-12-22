@@ -3,6 +3,12 @@
  * Single source of truth for locale (en-GB) and currency (GBP).
  */
 
+import {
+  READING_MIN_SECONDS,
+  READING_WORDS_PER_MINUTE,
+} from '@codex/constants';
+import * as m from '$paraglide/messages';
+
 const LOCALE = 'en-GB';
 
 const gbpFormatter = new Intl.NumberFormat(LOCALE, {
@@ -26,13 +32,20 @@ export function formatDuration(seconds: number | null | undefined): string {
 }
 
 /**
- * An article's reading time, in seconds, from its plain text: 250 words a
- * minute, at least a minute once anything is written; 0 for none. The one
- * rule the public page, its cards and the studio editor read.
+ * An article's reading time, in seconds, from its plain text; 0 for none.
+ * The rule is `@codex/constants`' (READING_WORDS_PER_MINUTE, at least
+ * READING_MIN_SECONDS once anything is written), the one the public list
+ * counts each card's "N min read" by (`@codex/content` articleReadingSeconds).
+ * The public page's reader and the studio editor read it here.
  */
 export function readingSeconds(plainText: string): number {
   const words = plainText.split(/\s+/).filter(Boolean).length;
-  return words === 0 ? 0 : Math.max(60, Math.round((words / 250) * 60));
+  return words === 0
+    ? 0
+    : Math.max(
+        READING_MIN_SECONDS,
+        Math.round((words / READING_WORDS_PER_MINUTE) * 60)
+      );
 }
 
 /** Format bytes as `123 KB` or `4.5 MB`. Returns empty string for falsy input. */
@@ -45,13 +58,18 @@ export function formatFileSize(bytes: number | null | undefined): string {
   return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
 }
 
-/** Format seconds as human-readable `3s`, `5m`, `1h 5m`. Returns empty string for falsy input. */
+/**
+ * Format seconds as a length in prototype H's words: `3s`, `5 min`, `1h 5m`.
+ * The cards' one formatter, so a length reads "22 min" and a piece under way
+ * "10 min left" (the owner's pick over "12m left", Codex-4mxee.5). Returns an
+ * empty string for falsy input.
+ */
 export function formatDurationHuman(
   seconds: number | null | undefined
 ): string {
   if (!seconds) return '';
   if (seconds < 60) return `${seconds}s`;
-  if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;
+  if (seconds < 3600) return `${Math.floor(seconds / 60)} min`;
   return `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m`;
 }
 
@@ -84,6 +102,34 @@ const yearFormatter = new Intl.DateTimeFormat(LOCALE, {
   year: 'numeric',
   timeZone: SENTENCE_DATE_TIME_ZONE,
 });
+
+const weekdayFormatter = new Intl.DateTimeFormat(LOCALE, {
+  weekday: 'long',
+  timeZone: SENTENCE_DATE_TIME_ZONE,
+});
+
+const isoDayFormatter = new Intl.DateTimeFormat('en-CA', {
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  timeZone: SENTENCE_DATE_TIME_ZONE,
+});
+
+/**
+ * The calendar day an instant falls on in London, as `2026-12-13`: one day for
+ * one page wherever it renders (For you's "same as yesterday" picks).
+ */
+export function formatLondonDay(date: string | Date): string {
+  return isoDayFormatter.format(new Date(date));
+}
+
+/**
+ * A date's weekday, to sit inside a sentence: `Monday` ("New since Monday").
+ * London's, as the sentence dates are.
+ */
+export function formatSentenceWeekday(date: string | Date): string {
+  return weekdayFormatter.format(new Date(date));
+}
 
 /**
  * Format a date to sit inside a sentence: `12 November`, with the year only
@@ -156,6 +202,11 @@ export function formatCount(count: number): string {
   return countFormatter.format(count);
 }
 
+/** A name's first letter, upper-cased: a topic's or a piece's initial tile (empty for no name). */
+export function firstLetter(name: string): string {
+  return (Array.from(name.trim())[0] ?? '').toUpperCase();
+}
+
 /**
  * Extract avatar initials from a display name with an optional fallback.
  *
@@ -199,4 +250,55 @@ export function getInitials(
   }
 
   return '??';
+}
+
+// The clock, the kind's word and a piece's progress, which every place
+// shows: here beside the other formatters, not in modules of their own, as
+// each module is one more file every place loads (check:weight counts them).
+
+/** Seconds as `m:ss`, or `h:mm:ss` from the hour; `0:00` until there is a figure. */
+export function clock(seconds: number): string {
+  const whole =
+    Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : 0;
+  const hours = Math.floor(whole / 3600);
+  const minutes = Math.floor((whole % 3600) / 60);
+  const secs = String(whole % 60).padStart(2, '0');
+  return hours > 0
+    ? `${hours}:${String(minutes).padStart(2, '0')}:${secs}`
+    : `${minutes}:${secs}`;
+}
+
+/**
+ * A piece's kind in one word, the app's own: "Video", "Recording", "Article"
+ * (the `content_type_*` messages). The one table for it: a page that names a
+ * kind with other words ("Reading", a plural) says so in its own. A written
+ * piece is `written` in the data and `article` on a card: one word.
+ */
+const WORD = {
+  video: m.content_type_video,
+  audio: m.content_type_audio,
+  written: m.content_type_article,
+  article: m.content_type_article,
+} as const;
+
+export function kindWord(kind: keyof typeof WORD): string {
+  return WORD[kind]();
+}
+
+/**
+ * Where a piece under way is: its length (the progress's own figure, else the
+ * piece's), the seconds left (never below 0), and how far through it is (a
+ * percent, unrounded; null with no length). Topic pages and Your library each
+ * word it and round it their own way.
+ */
+export function continueProgress(
+  positionSeconds: number,
+  ...lengths: (number | null | undefined)[]
+): { length: number; left: number; percent: number | null } {
+  const length = lengths.find((seconds) => !!seconds) ?? 0;
+  return {
+    length,
+    left: Math.max(0, length - positionSeconds),
+    percent: length > 0 ? (positionSeconds / length) * 100 : null,
+  };
 }

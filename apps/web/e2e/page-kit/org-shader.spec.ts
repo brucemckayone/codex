@@ -31,6 +31,7 @@ import {
   expectSellPageRendered,
   journeyFixture,
   journeyUrl,
+  parkedUntilKitDecision,
 } from '../helpers/journeys';
 
 type Theme = 'light' | 'dark';
@@ -42,6 +43,7 @@ async function open(
   slug: string,
   theme: Theme
 ): Promise<Page> {
+  parkedUntilKitDecision();
   const fixture = journeyFixture(org, slug);
   const url = journeyUrl(baseURL, fixture);
   const context = await browser.newContext({

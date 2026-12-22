@@ -6,6 +6,7 @@ import {
   createSlugSchema,
   emailSchema,
   urlSchema,
+  uuidSchema,
 } from '../primitives';
 
 /**
@@ -126,6 +127,25 @@ export const deleteAccountSchema = z.object({
 });
 
 export type DeleteAccountInput = z.infer<typeof deleteAccountSchema>;
+
+/**
+ * Params of `POST /api/user/visits/:orgId`, the signed-in person's visit to an
+ * org's site (Codex-4mxee.3.1). The person is the session's, never a param.
+ */
+export const orgVisitParamsSchema = z.object({
+  orgId: uuidSchema,
+});
+
+/**
+ * Body of `POST /api/user/history/clear`, "Clear your history" in Your
+ * library (Codex-4mxee.7.2): the org whose History to clear. The person is
+ * the session's, never the body's.
+ */
+export const clearOrgHistorySchema = z.object({
+  organizationId: uuidSchema,
+});
+
+export type ClearOrgHistoryInput = z.infer<typeof clearOrgHistorySchema>;
 
 // Notification preferences schema is exported from './schemas/notifications.ts
 // to avoid duplicate exports

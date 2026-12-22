@@ -28,7 +28,7 @@ import {
   VersionedCache,
 } from '@codex/cache';
 import { BRAND_COLORS, CACHE_TTL } from '@codex/constants';
-import { createDbClient } from '@codex/database';
+import { createDbClient, toIso } from '@codex/database';
 import type { ObservabilityClient } from '@codex/observability';
 import type {
   CreateOrganizationResponse,
@@ -62,6 +62,8 @@ import {
   invalidateOrgSlugCacheEntry,
   PaginatedResult,
   procedure,
+  purgeOrgFront,
+  writeCreatorMembership,
 } from '@codex/worker-utils';
 import { Hono } from 'hono';
 import { z } from 'zod';
@@ -88,6 +90,16 @@ app.post(
         ctx.input.body,
         ctx.user.id
       );
+
+      // The owner's cached membership row, written before this answers: the
+      // creator's first read of the new org must find them its owner, never
+      // the database's first moments, which have missed the row
+      // (Codex-jko8i). Their row began with the org (`create`).
+      // (worker-utils person-standing.ts, Codex-4mxee.10.18 step 12.)
+      await writeCreatorMembership(ctx, org.id, {
+        role: 'owner',
+        joinedAt: toIso(org.createdAt),
+      });
 
       // Dev-only: provision a Cloudflare Custom Domain so the new org's
       // `{slug}.dev.revelations.studio` hostname gets a per-hostname TLS
@@ -210,7 +222,6 @@ app.get(
         fontHeading: info.brandFonts.heading ?? null,
         radiusValue: info.brandRadius ?? 0.5,
         densityValue: info.brandDensity ?? 1,
-        heroLayout: info.heroLayout ?? 'default',
       };
     },
   })
@@ -303,7 +314,7 @@ async function fetchPublicOrgInfo(
     tokenOverrides: string | null;
     darkModeOverrides: string | null;
     darkTokenOverrides: string | null;
-    heroLayout: string;
+    front: string | null;
   };
 
   const brandingDefaults: BrandingInfo = {
@@ -319,7 +330,7 @@ async function fetchPublicOrgInfo(
     tokenOverrides: null,
     darkModeOverrides: null,
     darkTokenOverrides: null,
-    heroLayout: 'default',
+    front: null,
   };
 
   let branding: BrandingInfo = brandingDefaults;
@@ -338,7 +349,7 @@ async function fetchPublicOrgInfo(
       tokenOverrides: b.tokenOverrides ?? null,
       darkModeOverrides: b.darkModeOverrides ?? null,
       darkTokenOverrides: b.darkTokenOverrides ?? null,
-      heroLayout: b.heroLayout ?? 'default',
+      front: b.front ?? null,
     };
   }
 
@@ -387,7 +398,6 @@ async function fetchPublicOrgInfo(
     brandRadius: branding.radiusValue,
     brandDensity: branding.densityValue,
     introFilm,
-    heroLayout: branding.heroLayout,
     brandFineTune: {
       // Fine-tune values (text/heading/body weight, shadow scale/color,
       // heading colour, etc.) are stored as keys inside tokenOverrides JSON.
@@ -397,8 +407,18 @@ async function fetchPublicOrgInfo(
       darkTokenOverrides: branding.darkTokenOverrides,
     },
     enableSubscriptions,
+    // The Front's settings (Codex-4mxee.12.3): its look, words, blocks and
+    // uploads, as a JSON string every reader takes through `readFront`.
+    front: branding.front,
+    // The host the Front's picture and poster keys resolve against (they are
+    // stored by key, as `getCoursePage` echoes its own), or null with none.
+    mediaBaseUrl: bases.assets ?? null,
   };
-  return { info, partial: failed.length > 0 || baseMissing };
+  // The answer says whether a part of it is its fallback (Codex-4mxee.13.1):
+  // the Front's kept copy is made only from a whole answer, so a missing logo
+  // or film is never served to every visitor for the copy's life.
+  const partial = failed.length > 0 || baseMissing;
+  return { info: { ...info, partial }, partial };
 }
 
 /**
@@ -689,6 +709,13 @@ app.patch(
         ctx.input.body
       );
 
+      // The Front shows the org's name and words (Codex-4mxee.13.3): its
+      // copy is purged, at the old address too on a rename, which the slugs
+      // in hand make one request and no slug read.
+      purgeOrgFront(ctx, updated.id, ctx.obs, {
+        slugs: oldSlug ? [updated.slug, oldSlug] : [updated.slug],
+      });
+
       // Invalidate VersionedCache for public org info (keyed by slug)
       if (ctx.env.CACHE_KV) {
         const cache = new VersionedCache({
@@ -784,6 +811,9 @@ app.delete(
 
       // Invalidate slug-keyed VersionedCache for public org info
       if (org) {
+        // A deleted org's Front must not go on being served from its copy
+        // (Codex-4mxee.13.3).
+        purgeOrgFront(ctx, org.id, ctx.obs, { slugs: [org.slug] });
         const invalidations: Promise<unknown>[] = [];
         if (ctx.env.CACHE_KV) {
           const cache = new VersionedCache({

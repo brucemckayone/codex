@@ -14,6 +14,20 @@ declare global {
       userId: string | null;
       /** Unique request ID for tracing */
       requestId: string;
+      /**
+       * This request's viewer-fact reads, each sent once and shared by the
+       * loads that ask it (`$lib/server/request-reads`). Per request only:
+       * never carried to another request or person.
+       */
+      requestReads?: Map<string, Promise<unknown>>;
+      /**
+       * Why this request's page may not be kept as its org's Front copy
+       * (Codex-4mxee.13.1): each read that failed and fell back to an empty
+       * value names itself here (`markNotKept`, `$lib/server/front-copy`).
+       * The edge step keeps a copy only when nothing is named by the time the
+       * page has finished streaming.
+       */
+      notKept?: string[];
     }
 
     interface Platform {
@@ -46,7 +60,8 @@ declare global {
         PLATFORM_BUCKET?: R2Bucket;
       };
       context: ExecutionContext;
-      caches: CacheStorage;
+      /** As the adapter types it: Workers' `caches.default` beside the DOM's. */
+      caches: CacheStorage & { default: Cache };
     }
 
     interface Error {
@@ -85,6 +100,18 @@ declare global {
        * new-piece page opens the draft rather than a blank editor.
        */
       editorDraftId?: string;
+      /**
+       * A sheet or the search open as a history step, for someone inside
+       * an org (Codex-4mxee.4.5): Back closes it before it leaves the page.
+       * See `$lib/components/layout/frame-steps`.
+       */
+      frame?: 'you' | 'search' | 'piece';
+      /**
+       * The immersive listening view open, as a history step
+       * (Codex-4mxee.10.6): Back closes it before it leaves the page.
+       * See `$lib/components/AudioPlayer/ImmersiveShaderPlayer.svelte`.
+       */
+      immersive?: boolean;
     }
   }
 }

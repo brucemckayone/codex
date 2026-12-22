@@ -25,7 +25,7 @@
     CARD_STYLES,
     type CardStyle,
     DEFAULT_CARD_STYLE,
-  } from '@codex/validation';
+  } from '@codex/validation/pure';
   import { brandEditor } from '$lib/brand-editor';
   import {
     CARD_STYLE_GROUPS,

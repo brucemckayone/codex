@@ -25,6 +25,7 @@ import {
 import {
   createMockStripe,
   createTestConnectAccountInput,
+  createTestOfferCache,
   createTestOrganizationInput,
   createTestSubscriptionInput,
   createUniqueSlug,
@@ -54,6 +55,7 @@ import {
   TierNotFoundError,
   YearlyPriceBelowMonthlyError,
 } from '../../errors';
+import { TierService as BumpingTierService } from '../course-offer-bumps';
 import { TierService } from '../tier-service';
 
 describe('TierService', () => {
@@ -1118,6 +1120,30 @@ describe('TierService', () => {
       expect(tiers[0]!.name).toBe('Active');
     });
 
+    it('returns only the seven page columns, never the Stripe ids (Codex-2emws)', async () => {
+      const org = await createOrgWithConnect('list-columns');
+      await service.createTier(org.id, {
+        submissionId: crypto.randomUUID(),
+        name: 'Narrow',
+        priceMonthly: 499,
+        priceAnnual: 4990,
+      });
+
+      const [tier] = await service.listTiers(org.id);
+
+      expect(Object.keys(tier as object).sort()).toEqual(
+        [
+          'description',
+          'id',
+          'isRecommended',
+          'name',
+          'priceAnnual',
+          'priceMonthly',
+          'sortOrder',
+        ].sort()
+      );
+    });
+
     it('should return empty array for org with no tiers', async () => {
       const org = await createOrgWithConnect('list-empty');
       const tiers = await service.listTiers(org.id);
@@ -1751,6 +1777,66 @@ describe('TierService', () => {
         '00000000-0000-0000-0000-000000000000'
       );
       expect(resolved).toBeNull();
+    });
+  });
+
+  describe('the course offers a tier write changes (Codex-4mxee.10.18 step 8)', () => {
+    const newTier = (
+      svc: TierService,
+      orgId: string,
+      name: string,
+      copyFrom?: string
+    ) =>
+      svc.createTier(orgId, {
+        submissionId: crypto.randomUUID(),
+        name,
+        priceMonthly: 499,
+        priceAnnual: 4990,
+        ...(copyFrom ? { copyAccessFromTierId: copyFrom } : {}),
+      });
+
+    it('bumps every course of the org after an update, a delete, and a create that copies access; not after a plain create', async () => {
+      const org = await createOrgWithConnect('offers-tier');
+      const offers = createTestOfferCache();
+      const bumping = new BumpingTierService(
+        { db, dbWs: db, environment: 'test', offers },
+        stripe
+      );
+
+      const source = await newTier(bumping, org.id, 'Source');
+      expect(offers.bumps.changedInOrg).toEqual([]);
+      const copy = await newTier(bumping, org.id, 'Copy', source.id);
+      expect(offers.bumps.changedInOrg).toEqual([org.id]);
+
+      await bumping.updateTier(copy.id, org.id, { name: 'Renamed' });
+      expect(offers.bumps.changedInOrg).toEqual([org.id, org.id]);
+      await bumping.deleteTier(copy.id, org.id);
+      expect(offers.bumps.changedInOrg).toEqual([org.id, org.id, org.id]);
+    });
+
+    it('bumps them after a Dashboard rename, and not for a replay that changes nothing', async () => {
+      const org = await createOrgWithConnect('offers-sync');
+      const offers = createTestOfferCache();
+      const bumping = new BumpingTierService(
+        { db, dbWs: db, environment: 'test', offers },
+        stripe
+      );
+      const tier = await newTier(bumping, org.id, 'Basic');
+      const product = (name: string) =>
+        ({
+          id: tier.stripeProductId ?? 'missing-product-id',
+          name,
+          description: null,
+          metadata: {
+            codex_type: 'subscription_tier',
+            codex_organization_id: org.id,
+          },
+        }) as unknown as import('stripe').default.Product;
+
+      await bumping.applyStripeProductUpdate(product('Basic, renamed'));
+      expect(offers.bumps.changedInOrg).toEqual([org.id]);
+      await bumping.applyStripeProductUpdate(product('Basic, renamed'));
+      expect(offers.bumps.changedInOrg).toEqual([org.id]);
     });
   });
 });

@@ -55,6 +55,7 @@ const VARIANCE: Record<CachePresetName, 'viewer-invariant' | 'viewer-variant'> =
     'per-viewer': 'viewer-variant',
     private: 'viewer-variant',
     fresh: 'viewer-variant',
+    front: 'viewer-invariant',
   };
 
 /**
@@ -76,12 +77,18 @@ const VARIANCE: Record<CachePresetName, 'viewer-invariant' | 'viewer-variant'> =
  *   change, so a stored copy can never be stale, only superseded. There is no
  *   invisible-publish window to bound; the number is an R2 egress-cost decision
  *   and matches the buckets' own `edgeTtl`.
+ * - `front` — 900s. The one window with a PURGE PATH: every write that changes
+ *   the Front drops its copy at once (Codex-4mxee.13.2), so 15 minutes is the
+ *   bound on a purge that did not land, not on a publish. It is viewer-invariant
+ *   because a copy is made only from a request with no session and no query,
+ *   with nothing marked, and nothing setting a cookie (apps/web's edge step).
  */
 const SHARED_WINDOW_CEILING_SECONDS: Partial<Record<CachePresetName, number>> =
   {
     public: 60,
     static: 3600,
     asset: 86400,
+    front: 900,
   };
 
 /**
@@ -114,7 +121,7 @@ function directiveSeconds(value: string, name: string): number | undefined {
 }
 
 describe('CACHE_PRESETS', () => {
-  it('covers exactly the six names in the contract', () => {
+  it('covers exactly the seven names in the contract', () => {
     expect(Object.keys(CACHE_PRESETS)).toEqual([
       'public',
       'static',
@@ -122,6 +129,7 @@ describe('CACHE_PRESETS', () => {
       'per-viewer',
       'private',
       'fresh',
+      'front',
     ]);
   });
 
@@ -218,6 +226,7 @@ describe('CACHE_PRESETS', () => {
     'public',
     'static',
     'asset',
+    'front',
   ] as const)('%s is addressed to shared caches as well as the browser', (name) => {
     const found = directives(CACHE_PRESETS[name]);
     expect(found).toContain('public');
@@ -240,6 +249,14 @@ describe('CACHE_PRESETS', () => {
     const found = directives(CACHE_PRESETS[name]);
     expect(found).toContain('private');
     expect(found).not.toContain('public');
+  });
+
+  it('keeps the Front copy 15 minutes at the edge and never in a browser', () => {
+    // The copy is stored with this header and never sent with it: a hit goes
+    // to the browser as `private`. `max-age=0` is for anything that fetches
+    // the copy's own address, so no browser keeps the signed-out page.
+    expect(directiveSeconds(CACHE_PRESETS.front, 's-maxage')).toBe(900);
+    expect(directiveSeconds(CACHE_PRESETS.front, 'max-age')).toBe(0);
   });
 
   it('stores nothing at all for fresh', () => {

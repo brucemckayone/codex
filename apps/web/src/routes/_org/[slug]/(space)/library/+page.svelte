@@ -1,1370 +1,1003 @@
 <!--
   @component OrgLibraryPage
 
-  The member library scoped to this organization (SPEC §8.4) — a candlelit
-  "room" that gathers the journeys you're on and the practices you've kept:
+  Your library, one page (Codex-4mxee.7.2; prototype H, kit/library.js,
+  rounds L1 and L2: lib=parts, lrow=rows, lhist=part). A part for each kind
+  of thing that is yours: In progress, Your portals, Saved, Bought, and
+  History last. Each shows its first few as compact rows (a phone, three),
+  and See all opens that part on its own page (`?part=`), its rows under a
+  stretch of time where they are in their own order.
 
-    • Header + toolbar (search + facet chips)
-    • "Jump back in" — a resume rail mixing in-progress JOURNEYS (→ the in-course
-      player) with resumeable standalone MEDIA (from the progress store).
-    • "Your journeys" — enrolled courses with a progress ring + access badge,
-      each linking to the journey dashboard.
-    • "Everything you own" — the owned-content grid, grouped Recent / Type /
-      Source, with access-source badges and the journey "seam" note.
-    • First-run onboarding when the member has no journeys and no content.
+  WHERE THINGS ARE (as Watch's, round L2):
+    - the parts: on a phone ONE pinned row (Filters at its start, then
+      Everything and each part as chips); from 1024 wide the action bar's
+      nav, with their counts. Opening a part from the whole adds a step to
+      the history; moving between parts replaces it, so Back always returns
+      to the whole library.
+    - the filters (Kind, Topic, Order): the side panel from 1280, the bar's
+      Filters from 1024, the phone's sheet. They apply to every part, stay
+      while you move between parts, count what each choice would leave, and
+      come only with six or more things. They live in the URL, so Search,
+      opened here, looks "In your library" with the kind and topic you chose.
 
-  Data seam: enrolled courses come from the server load (`data.enrolledCourses`,
-  worker-scoped to the session + org); owned content stays client-side in the
-  localStorage-backed `libraryCollection` (filtered to this org).
+  DATA. What you started, bought and finished, and what you saved, are the
+  browser's own stores (`libraryCollection`, `savedCollection`), drawn at
+  once from this device; the library is read again only when this browser
+  holds none or has sent playback since (`libraryNeedsRead`; a change made
+  elsewhere moves its version, which the frame checks). Your portals and the
+  topics' names come from the org's sets (Codex-4mxee.10.10: this place has
+  no server load, so a move here asks nothing). A part whose read failed says so and
+  keeps its place, never "Not here yet"; a part still being read holds a
+  skeleton of its rows.
+
+  A purchase or portal paused by an open payment dispute (Codex-2hxff.60)
+  is dimmed and says so in its line (LibraryRow).
+
+  CLEAR YOUR HISTORY is not here: History is your finished playback, which
+  has no way to be hidden without a new column (reported, Codex-4mxee.7.2).
 -->
 <script lang="ts">
+  import type { SavedItem } from '@codex/access';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import {
+    clearHistory,
     type LibraryItem,
     libraryCollection,
     loadLibraryFromServer,
     useLiveQuery,
   } from '$lib/collections';
-  import Carousel from '$lib/components/carousel/Carousel.svelte';
-  import JourneyEntryCard from '$lib/components/journeys/JourneyEntryCard.svelte';
-  import Skeleton from '$lib/components/ui/Skeleton/Skeleton.svelte';
+  import { libraryNeedsRead } from '$lib/collections/library';
+  import { placeSets } from '$lib/org-copy/place-sets';
+  import { libraryPageOf } from '$lib/org-copy/views/library';
+  import { loadSavedFromServer, savedCollection } from '$lib/collections/saved';
+  import { claimBarTools } from '$lib/components/layout/ActionBar/bar-tools.svelte';
+  import SidePanelPage from '$lib/components/layout/SidePanelPage/SidePanelPage.svelte';
+  import LibraryFilterGroups from '$lib/components/library/LibraryFilterGroups.svelte';
+  import LibraryFilterSheet from '$lib/components/library/LibraryFilterSheet.svelte';
+  import LibraryRow from '$lib/components/library/LibraryRow.svelte';
+  import { ChevronLeftIcon, SlidersIcon } from '$lib/components/ui/Icon';
+  import { Skeleton } from '$lib/components/ui/Skeleton';
+  import Awaits, { PENDING } from '$lib/components/ui/Skeleton/Awaits.svelte';
   import {
-    enrolledCoursePortalStripEntry,
-    enrolledCourseRowEntry,
-    resumeProgress,
-  } from '$lib/components/journeys/journey-entry-card';
-  import type { EnrolledCourseSummary } from '$lib/journeys/types';
-  import { filterLibraryItemsByOrg } from '$lib/library/filter-by-org';
-  import {
-    getEnrolledCourseAccessState,
-    getLibraryDisputeState,
-  } from '$lib/subscription/library-access';
-  import * as m from '$paraglide/messages';
+    everyOf,
+    GROUPED,
+    headLine,
+    LIB_PARTS,
+    type LibEntry,
+    type LibFilters,
+    type LibPart,
+    type LibWhen,
+    libFiltersOn,
+    libGroups,
+    libHas,
+    libHref,
+    libraryParts,
+    NO_LIB_FILTERS,
+    notYetOf,
+    PART_EMPTY,
+    PART_NAME,
+    PART_SEE_ALL_OVER,
+    PART_SHORT,
+    PART_SHOWN,
+    partLine,
+    passes,
+    readLibFilters,
+    readLibPart,
+    refine,
+    saidOf,
+    thingsWord,
+    WHEN_WORD,
+    whenOf,
+  } from '$lib/library/parts';
   import { buildContentUrl, buildJourneyUrl } from '$lib/utils/subdomain';
+  import * as m from '$paraglide/messages';
 
   let { data } = $props();
 
-  const orgName = $derived(data.org?.name ?? 'your library');
-  const orgId = $derived(data.org?.id);
-  const memberName = $derived(data.user?.name?.split(' ')[0]?.trim() || null);
-  const enrolledCourses = $derived(
-    (data.enrolledCourses ?? []) as EnrolledCourseSummary[]
-  );
+  const orgId = $derived(data.org.id);
+  // Your portals and the topics' names, from the org's sets.
+  const fromSets = $derived(libraryPageOf(placeSets(data.org, data)));
 
-  // Auth guard — redirect unauthenticated users client-side (parity with the
-  // prior page; the loader also returns [] for anonymous callers).
-  $effect(() => {
-    if (!data.user) {
-      goto(`/login?redirect=${encodeURIComponent(page.url.pathname)}`);
-    }
+  // ── The stores: drawn from this device at once, refreshed on mount ──────
+  const libraryQuery = useLiveQuery((q) => q.from({ item: libraryCollection }), undefined, {
+    ssrData: [] as LibraryItem[],
+  });
+  const savedQuery = useLiveQuery((q) => q.from({ saved: savedCollection }), undefined, {
+    ssrData: [] as SavedItem[],
+  });
+  const items = $derived((libraryQuery.data ?? []) as LibraryItem[]);
+  const saved = $derived((savedQuery.data ?? []) as SavedItem[]);
+
+  type Read = 'loading' | 'ok' | 'failed';
+  let libraryRead = $state<Read>('loading');
+  let savedRead = $state<Read>('loading');
+
+  /**
+   * Read what is not yet read (on mount: the library only when its store
+   * cannot be trusted yet, and Saved; a failed one, on Try again).
+   */
+  async function readStores() {
+    if (libraryRead === 'loading' && !libraryNeedsRead()) libraryRead = 'ok';
+    const library = libraryRead !== 'ok';
+    const save = savedRead !== 'ok';
+    if (library) libraryRead = 'loading';
+    if (save) savedRead = 'loading';
+    const [libraryOk, savedOk] = await Promise.all([
+      library ? loadLibraryFromServer() : Promise.resolve(true),
+      save ? loadSavedFromServer() : Promise.resolve(true),
+    ]);
+    libraryRead = libraryOk ? 'ok' : 'failed';
+    savedRead = savedOk ? 'ok' : 'failed';
+  }
+
+  onMount(() => {
+    void readStores();
   });
 
-  // ── Owned content — client-side, from the localStorage library collection ──
-  const libraryQuery = useLiveQuery(
-    (q) =>
-      q
-        .from({ item: libraryCollection })
-        .orderBy(({ item }) => item.progress?.updatedAt ?? '', 'desc'),
-    undefined,
-    { ssrData: [] as LibraryItem[] }
-  );
-  const ownedItems = $derived(
-    filterLibraryItemsByOrg((libraryQuery.data ?? []) as LibraryItem[], orgId)
-  );
-
-  /**
-   * Has the server refresh finished (either way)? Starts false — including on
-   * the server, where it can never be true.
-   */
-  let serverFetchSettled = $state(false);
-
-  onMount(async () => {
-    try {
-      await loadLibraryFromServer();
-    } catch {
-      // Non-fatal — an empty grid degrades gracefully.
-    } finally {
-      serverFetchSettled = true;
-    }
-  });
-
-  /**
-   * "We do not know what you own yet" — as distinct from "you own nothing".
-   *
-   * Derived rather than assigned in `onMount`, because the previous flag started
-   * `false` and only flipped to `true` inside `onMount`. That made the SSR pass —
-   * where `ssrData` is `[]` and no effect has run — indistinguishable from a
-   * settled empty library, so the server baked the first-run onboarding into the
-   * HTML for members who own plenty, and the real content replaced it a beat
-   * later. The library fetch takes several seconds, so that flash was very
-   * visible rather than theoretical.
-   *
-   * Any locally-cached item short-circuits this to `false`, so a return visit
-   * paints from localStorage immediately and never shows a skeleton — the
-   * skeleton is only for members with genuinely nothing cached yet.
-   */
-  const ownedPending = $derived(!serverFetchSettled && ownedItems.length === 0);
-
-  // ── Static maps ────────────────────────────────────────────────────────────
-  const TYPE_META: Record<string, { label: string; glyph: string }> = {
-    video: { label: 'video', glyph: '▷' },
-    audio: { label: 'audio', glyph: '♪' },
-    written: { label: 'article', glyph: '✎' },
-  };
-  const typeMeta = (t: string | null | undefined) =>
-    TYPE_META[t ?? ''] ?? { label: t ?? 'practice', glyph: '◆' };
-
-  const TONES = ['tone-0', 'tone-1', 'tone-2', 'tone-3'] as const;
-  const hashInt = (s: string) => {
-    let h = 0;
-    for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
-    return h;
-  };
-  const toneFor = (s: string) => TONES[hashInt(s) % TONES.length];
-
-  const fmtTime = (secs: number | null | undefined) => {
-    const s = Math.max(0, Math.round(secs ?? 0));
-    const m = Math.floor(s / 60);
-    return `${m}:${String(s % 60).padStart(2, '0')}`;
-  };
-
-  // Compact "last opened" relative label for owned rows (matches the prototype's
-  // "2h ago" / "Yesterday" / "3 days ago" / "Last week" cues).
-  const relativeTime = (iso: string | null | undefined): string => {
-    if (!iso) return '';
-    const then = new Date(iso).getTime();
-    if (Number.isNaN(then)) return '';
-    const diff = Date.now() - then;
-    const day = 86_400_000;
-    if (diff < 3_600_000) return `${Math.max(1, Math.round(diff / 60_000))}m ago`;
-    if (diff < day) return `${Math.round(diff / 3_600_000)}h ago`;
-    const days = Math.round(diff / day);
-    if (days === 1) return 'Yesterday';
-    if (days < 7) return `${days} days ago`;
-    if (days < 14) return 'Last week';
-    if (days < 30) return `${Math.round(days / 7)} weeks ago`;
-    const months = Math.round(days / 30);
-    return months <= 1 ? 'Last month' : `${months} months ago`;
-  };
-
-  // Access-source → badge. Owned content maps its `accessType`; portal cards
-  // map the enrollment `source`. Unknown sources render no badge (never guess).
-  type Badge = { cls: string; label: string };
-  const badgeFor = (via: string | null | undefined): Badge | null => {
-    if (!via) return null;
-    if (via.startsWith('course:')) {
-      return { cls: 'course', label: `part of ${via.slice(7)}` };
-    }
-    switch (via) {
-      case 'paid':
-      case 'purchased':
-      case 'course_purchase':
-        return { cls: 'purchased', label: 'purchased' };
-      case 'subscribers':
-      case 'members':
-      case 'membership':
-      case 'subscription':
-      case 'tier_subscription':
-        return { cls: 'member', label: 'via membership' };
-      case 'course_subscription':
-        return { cls: 'member', label: 'via subscription' };
-      case 'grant':
-        return { cls: 'member', label: 'included' };
-      case 'free':
-      case 'followers':
-        return { cls: 'free', label: 'free' };
-      default:
-        return null;
-    }
-  };
-  /**
-   * Is this owned item paused by an open payment dispute on its purchase? The
-   * platform library's rule (Codex-2hxff.60): the row stays, dimmed, and says
-   * so, and its link opens the item's page, which explains.
-   */
-  const isDisputePaused = (item: LibraryItem): boolean =>
-    getLibraryDisputeState({
-      accessType: item.accessType,
-      organizationSlug: item.content?.organizationSlug ?? null,
-      purchaseDisputedAt: item.purchase?.disputedAt ?? null,
-    }).kind === 'disputed';
-
-  /**
-   * The badge an owned row carries.
-   *
-   * A dispute pause wins over everything: the row will not open until the
-   * dispute is settled, and nothing else on it says so.
-   *
-   * Then portal PROVENANCE wins over access route. A practice inside a portal is
-   * almost always ALSO reachable some other way (an owner reaches everything
-   * "via membership"), so showing the access route there would bury the more
-   * useful fact — that opening this practice means stepping into a portal, and
-   * that its progress counts toward one. `+n` when a practice is shared by
-   * several portals, which `stage_practices` permits.
-   */
-  const ownedBadge = (item: LibraryItem): Badge | null => {
-    if (isDisputePaused(item)) {
-      return { cls: 'paused', label: m.access_paused_dispute_label() };
-    }
-    const portals = item.journeys ?? [];
-    const first = portals[0];
-    if (first) {
-      const extra = portals.length > 1 ? ` +${portals.length - 1}` : '';
-      return { cls: 'course', label: `part of ${first.title}${extra}` };
-    }
-    return badgeFor(item.accessType);
-  };
-
-  /**
-   * Bucket for `group by: source`. Exhaustive over the API's real `accessType`
-   * union — `purchased | membership | subscription | free | followers`.
-   *
-   * It previously also tested `'paid'`, `'subscribers'` and `'members'`, which
-   * the API has never returned for a library item. Those branches were
-   * invisible dead code while the published type under-declared the union (see
-   * `@codex/access` types.ts); with the type derived from the service, the
-   * compiler flags them, so they are gone.
-   */
-  const sourceGroup = (item: LibraryItem) => {
-    if ((item.journeys?.length ?? 0) > 0) return 'Part of a portal';
-    switch (item.accessType) {
-      case 'purchased':
-        return 'Purchased';
-      case 'membership':
-      case 'subscription':
-        return 'Included with membership';
-      default:
-        return 'Free';
-    }
-  };
-
-  // Routed through `buildJourneyUrl` rather than hand-built, so the slug→id
-  // fallback and the cross-org absolute form live in one place.
-  const journeyUrlTarget = (c: EnrolledCourseSummary) => ({
-    slug: c.course.slug,
-    id: c.course.id,
-    organizationSlug: c.course.organizationSlug,
-  });
-  const journeyDashboardHref = (c: EnrolledCourseSummary) =>
-    buildJourneyUrl(page.url, journeyUrlTarget(c), { surface: 'dashboard' });
-  // The deep `practice/[contentSlug]` surface is deliberately NOT one of
-  // `buildJourneyUrl`'s surfaces (`sales | checkout | dashboard`) — it takes a
-  // SECOND slug and is always same-origin from inside the course, so its own
-  // routes compose it. Composed onto the helper's org-resolved sales root so
-  // the org resolution still is not duplicated here.
-  const journeyResumeHref = (c: EnrolledCourseSummary) =>
-    c.progress.nextPracticeSlug
-      ? `${buildJourneyUrl(page.url, journeyUrlTarget(c))}/practice/${c.progress.nextPracticeSlug}`
-      : journeyDashboardHref(c);
-
-  /**
-   * A course whose purchase or subscription has an open payment dispute
-   * (Codex-2hxff.60): its card stays, dimmed, with the library's label, and
-   * the label replaces the access chip. The library's own rule decides it.
-   * It still opens the dashboard, which sends a refused reader to the sales
-   * page, where every Buy and Join slot shows the dispute notice instead.
-   */
-  const isCoursePaused = (c: EnrolledCourseSummary): boolean =>
-    getEnrolledCourseAccessState(c).kind === 'disputed';
-
-  // ── Filter state ─────────────────────────────────────────────────────────
-  let facetKind = $state<'all' | 'inprogress' | 'journeys' | 'type'>('all');
-  let facetType = $state<'video' | 'audio' | 'written' | null>(null);
-  let query = $state('');
-  let groupBy = $state<'recent' | 'type' | 'source'>('recent');
-
-  const q = $derived(query.trim().toLowerCase());
-  const matchQ = (t: string | null | undefined) =>
-    !q || (t ?? '').toLowerCase().includes(q);
-
-  const ownedTypes = $derived(
-    [
-      ...new Set(
-        ownedItems
-          .map((i) => i.content?.contentType)
-          .filter((t): t is 'video' | 'audio' | 'written' => Boolean(t))
-      ),
-    ].sort()
+  // ── The parts ────────────────────────────────────────────────────────────
+  const parts = $derived(
+    libraryParts({
+      orgId,
+      items,
+      saved,
+      portals: fromSets.portals.ok ? fromSets.portals.value : [],
+      links: {
+        content: (content) => buildContentUrl(page.url, content),
+        portal: (course) => buildJourneyUrl(page.url, course, { surface: 'dashboard' }),
+      },
+    })
   );
 
-  // Only claim "you have nothing" once the server has actually said so.
-  const isFirstRun = $derived(
-    !ownedPending && enrolledCourses.length === 0 && ownedItems.length === 0
-  );
+  const here = (list: readonly { content: { organizationId: string | null } }[]) =>
+    list.some((row) => row.content.organizationId === orgId);
 
-  const showContinue = $derived(facetKind === 'all' && !q);
-  const showJourneys = $derived(
-    (facetKind === 'all' ||
-      facetKind === 'journeys' ||
-      facetKind === 'inprogress') &&
-      enrolledCourses.length > 0
-  );
-  const showOwn = $derived(
-    facetKind !== 'journeys' && facetKind !== 'inprogress'
-  );
+  /** A part is known once its read is in, or this device already holds some of it. */
+  const readOf = (part: LibPart): Read =>
+    part === 'portals'
+      ? fromSets.portals.ok
+        ? 'ok'
+        : 'failed'
+      : part === 'saved'
+        ? savedRead === 'ok' || here(saved)
+          ? 'ok'
+          : savedRead
+        : libraryRead === 'ok' || here(items)
+          ? 'ok'
+          : libraryRead;
+  const reads = $derived(new Map(LIB_PARTS.map((part) => [part, readOf(part)])));
+  const known = $derived(new Set(LIB_PARTS.filter((part) => reads.get(part) === 'ok')));
+  const waiting = $derived(LIB_PARTS.filter((part) => reads.get(part) === 'loading'));
+  const failed = $derived(LIB_PARTS.filter((part) => reads.get(part) === 'failed'));
 
-  // Continue rail — in-progress journeys + resumeable standalone media.
-  const continueJourneys = $derived(
-    enrolledCourses.filter((c) => c.progress.status === 'in-progress')
-  );
-  const continueMedia = $derived(
-    ownedItems.filter(
-      (i) =>
-        i.progress &&
-        !i.progress.completed &&
-        (i.progress.positionSeconds ?? 0) > 0
+  // ── Where you are: a part, and the filters (both in the URL) ────────────
+  const part = $derived(readLibPart(page.url.searchParams));
+  const filters = $derived(readLibFilters(page.url.searchParams));
+  const has = $derived(libHas(parts));
+  const on = $derived(has ? libFiltersOn(filters) : 0);
+  const every = $derived(everyOf(parts));
+  /** What the filters look through: the part you are on, or everything. */
+  const scope = $derived(part ? parts[part] : every);
+  const left = $derived(has ? scope.filter((entry) => passes(entry, filters)).length : scope.length);
+
+  const topicNames = $derived(new Map(fromSets.topics.map((t) => [t.slug, t.name])));
+  const topicOrder = $derived(fromSets.topics.map((t) => t.slug));
+  const topicName = (slug: string): string | null => topicNames.get(slug) ?? null;
+  const groups = $derived(libGroups(scope, filters, topicOrder));
+  const said = $derived(saidOf(filters, topicName));
+
+  /** The parts that hold something, with what each holds under the filters. */
+  const navParts = $derived(
+    LIB_PARTS.filter((p) => parts[p].length > 0).map(
+      (p) => [p, has ? parts[p].filter((entry) => passes(entry, filters)).length : parts[p].length] as const
     )
   );
-  const hasContinue = $derived(
-    continueJourneys.length + continueMedia.length > 0
+  const total = $derived(has ? every.filter((entry) => passes(entry, filters)).length : every.length);
+  const partHref = (to: LibPart | null) => libHref(page.url, { part: to });
+
+  function setFilters(next: LibFilters) {
+    void goto(libHref(page.url, { filters: next }), {
+      replaceState: true,
+      noScroll: true,
+      keepFocus: true,
+    });
+  }
+
+  // ── The whole library ────────────────────────────────────────────────────
+  const held = $derived(LIB_PARTS.filter((p) => parts[p].length > 0));
+  const shown = $derived(
+    held
+      .map((p) => ({ part: p, all: parts[p], list: refine(parts[p], filters, has) }))
+      .filter((s) => on === 0 || s.list.length > 0)
+  );
+  const sections = $derived(
+    LIB_PARTS.flatMap((p) => {
+      const s = shown.find((x) => x.part === p);
+      if (s) return [{ key: p, part: p, wait: false, list: s.list }];
+      return waiting.includes(p) && on === 0 ? [{ key: p, part: p, wait: true, list: [] as LibEntry[] }] : [];
+    })
+  );
+  const gone = $derived(on ? [] : notYetOf(parts, known));
+  const first = $derived(known.size === LIB_PARTS.length && held.length === 0);
+  const line = $derived(
+    part
+      ? known.has(part)
+        ? partLine(parts, part)
+        : m.yl_loading()
+      : waiting.length === 0
+        ? headLine(parts)
+        : m.yl_loading()
   );
 
-  // Journeys shelf.
-  const journeysShown = $derived.by(() => {
-    let list = enrolledCourses.filter((c) => matchQ(c.course.title));
-    if (facetKind === 'inprogress') {
-      list = list.filter((c) => c.progress.status === 'in-progress');
-    }
-    return list;
+  /** The failure, said once: the library's store, or the parts that failed. */
+  const failedLine = $derived.by(() => {
+    const own = part ? failed.filter((p) => p === part) : failed;
+    if (own.length === 0) return null;
+    if (own.some((p) => p !== 'portals' && p !== 'saved')) return m.yl_failed_all();
+    const names = own.map((p) => PART_NAME[p]());
+    const [a, b] = names;
+    return m.yl_failed({ parts: b ? m.yl_and({ a: a ?? '', b }) : (a ?? '') });
   });
 
-  // Owned grid.
-  const ownedShown = $derived.by(() => {
-    let list = ownedItems.filter((i) => matchQ(i.content?.title));
-    if (facetKind === 'type' && facetType) {
-      list = list.filter((i) => i.content?.contentType === facetType);
+  async function retry() {
+    if (failed.includes('portals')) {
+      await goto(page.url, { invalidateAll: true, replaceState: true, noScroll: true, keepFocus: true });
     }
-    return list;
-  });
+    if (failed.some((p) => p !== 'portals')) await readStores();
+  }
 
-  const ownTitle = $derived(
-    facetKind === 'type' && facetType
-      ? `${typeMeta(facetType).label}s`
-      : 'Everything you own'
+  // ── Clear your history (H's foot of the History page; it does not ask) ──
+  let clearing = $state(false);
+  let clearFailed = $state(false);
+  let title = $state<HTMLHeadingElement>();
+
+  async function clearYourHistory() {
+    if (clearing) return;
+    clearing = true;
+    clearFailed = false;
+    // The store is stamped before the write leaves, so the rows, and this
+    // button, go at once: the heading keeps the place, never the body.
+    const done = clearHistory(orgId);
+    title?.focus();
+    const ok = await done;
+    clearing = false;
+    clearFailed = !ok;
+  }
+
+  // ── A part's own page: rows under a stretch of time ─────────────────────
+  const partList = $derived(part ? refine(parts[part], filters, has) : []);
+  const timed = $derived(
+    part !== null && GROUPED.has(part) && filters.ord === 'recent'
   );
-
-  type OwnGroup = { key: string; items: LibraryItem[] };
-  const ownedGroups = $derived.by<OwnGroup[]>(() => {
-    const list = ownedShown;
-    if (groupBy === 'type') {
-      return groupByKey(list, (i) => typeMeta(i.content?.contentType).label);
+  const runs = $derived.by(() => {
+    const now = Date.now();
+    const out: { key: string; when: LibWhen | null; rows: LibEntry[] }[] = [];
+    for (const entry of partList) {
+      const when = timed ? whenOf(entry.when, now) : null;
+      const last = out.at(-1);
+      if (last && last.when === when) last.rows.push(entry);
+      else out.push({ key: `${when ?? 'all'}-${out.length}`, when, rows: [entry] });
     }
-    if (groupBy === 'source') {
-      return groupByKey(list, (i) => sourceGroup(i), [
-        'Part of a portal',
-        'Included with membership',
-        'Purchased',
-        'Free',
-      ]);
-    }
-    return [{ key: '', items: list }];
+    return out;
   });
 
-  function groupByKey(
-    list: LibraryItem[],
-    keyFn: (i: LibraryItem) => string,
-    order?: string[]
-  ): OwnGroup[] {
-    const map = new Map<string, LibraryItem[]>();
-    for (const item of list) {
-      const k = keyFn(item);
-      const bucket = map.get(k);
-      if (bucket) bucket.push(item);
-      else map.set(k, [item]);
-    }
-    let keys = [...map.keys()];
-    if (order) keys = keys.sort((a, b) => order.indexOf(a) - order.indexOf(b));
-    return keys.map((k) => ({ key: k, items: map.get(k) ?? [] }));
-  }
+  // ── The action bar, from 1024: the parts, then Filters below 1280 ───────
+  let sheetOpen = $state(false);
+  claimBarTools(() => ({
+    label: m.yl_parts_label(),
+    jumps:
+      navParts.length > 0
+        ? [
+            {
+              target: 'everything',
+              label: m.yl_everything(),
+              href: partHref(null),
+              count: total,
+              replace: part !== null,
+            },
+            ...navParts.map(([p, n]) => ({
+              target: p,
+              label: PART_SHORT[p](),
+              href: partHref(p),
+              count: n,
+              disabled: n === 0,
+              replace: part !== null,
+            })),
+          ]
+        : [],
+    current: part ?? 'everything',
+    searchLabel: m.yl_search(),
+    actions: has
+      ? [
+          {
+            id: 'filters',
+            label: m.yl_filters(),
+            ariaLabel: on ? m.yl_filters_on({ count: String(on) }) : m.yl_filters(),
+            icon: 'filters' as const,
+            count: on,
+            open: sheetOpen,
+            onclick: () => (sheetOpen = true),
+          },
+        ]
+      : [],
+  }));
 
-  function selectType(t: 'video' | 'audio' | 'written') {
-    facetKind = 'type';
-    facetType = t;
-  }
-  function selectFacet(kind: 'all' | 'inprogress' | 'journeys') {
-    facetKind = kind;
-    facetType = null;
-  }
+  // The pinned row keeps the chosen chip in view, inside itself (a script
+  // scroll of the row alone: it has no snap to fight it).
+  let row = $state<HTMLElement | null>(null);
+  $effect(() => {
+    // Read the chips too: opened cold, a part's chip arrives with the library
+    // read, after the first paint, and must still come into view (H's row).
+    if (navParts.length === 0) return;
+    const chip = row?.querySelector<HTMLElement>(`[data-part-chip="${part ?? ''}"]`);
+    if (!row || !chip) return;
+    const at = chip.offsetLeft - row.offsetLeft;
+    if (at < row.scrollLeft || at + chip.offsetWidth > row.scrollLeft + row.clientWidth) {
+      row.scrollTo({ left: Math.max(0, at - row.clientWidth / 4), behavior: 'auto' });
+    }
+  });
+
+  const panelId = $props.id();
+
+  // A client-only mark: hydrated, its handlers live (e2e waits for it).
+  let ready = $state(false);
+  $effect(() => {
+    ready = true;
+  });
 </script>
 
 <svelte:head>
-  <title>Your {orgName} library</title>
-  <!-- Private authenticated page — never index a member's personal library. -->
-  <meta name="robots" content="noindex, follow" />
+  <title>{part ? PART_NAME[part]() : m.yl_title()} | {data.org.name}</title>
 </svelte:head>
 
-<!-- The owned-content ROWS' small type motif. The `big` variant went with the
-     resume strip, which now renders real covers via `JourneyEntryCard`. -->
-{#snippet motif(title: string, glyph: string)}
-  <span class="thumb {toneFor(title)}">
-    <span class="thumb__art"></span>
-    <span class="thumb__glyph">{glyph}</span>
-  </span>
-{/snippet}
-
-<!-- One portal in the "Your portals" carousel. A paused one says so in place
-     of its access chip (Codex-2hxff.60). -->
-{#snippet portalCard(c: EnrolledCourseSummary)}
-  {@const badge = badgeFor(c.enrollmentSource)}
-  {@const paused = isCoursePaused(c)}
-  <JourneyEntryCard
-    {...enrolledCoursePortalStripEntry(c, journeyDashboardHref(c), {
-      accessLabel: paused
-        ? m.access_paused_dispute_label()
-        : (badge?.label ?? null),
-      dimmed: paused,
-    })}
-  />
-{/snippet}
-
-<main class="library" data-testid="member-library">
-  {#if isFirstRun}
-    <div class="firstrun">
-      <p class="firstrun__kicker">Welcome to {orgName}</p>
-      <h1 class="firstrun__title">Your library will grow here.</h1>
-      <p class="firstrun__sub">
-        As you gather practices and enter portals, they'll live in this room —
-        the ones you're on, and the ones you've kept. For now, there's one clear
-        place to begin.
-      </p>
-      <a class="firstrun__card" href="/explore">
-        <span class="firstrun__cover">❋</span>
-        <span class="firstrun__body">
-          <span class="firstrun__ck">Start here</span>
-          <span class="firstrun__ct">Explore {orgName}</span>
-          <span class="firstrun__cd">
-            Browse the catalogue and find your first practice or portal.
-          </span>
-          <span class="firstrun__cta">Browse everything →</span>
-        </span>
-      </a>
-    </div>
+{#snippet partChip(to: LibPart | null, label: string, count: number)}
+  {#if count === 0 && part !== to}
+    <span class="lb-chip" aria-disabled="true" data-part-chip={to ?? ''}>
+      <span>{label}</span><b class="lb-n">{count}</b>
+    </span>
   {:else}
-    <header class="lib-head">
-      <p class="lib-head__kicker">Your library</p>
-      <h1 class="lib-head__title">
-        {memberName ? `Welcome back, ${memberName}` : 'Welcome back'}
-      </h1>
-      <p class="lib-head__sub">
-        Everything you've gathered lives here — portals you're on, and the
-        practices you've kept.
-      </p>
+    <a
+      class="lb-chip"
+      href={partHref(to)}
+      aria-current={part === to ? 'page' : undefined}
+      data-part-chip={to ?? ''}
+      data-sveltekit-replacestate={part !== null ? '' : undefined}
+    >
+      <span>{label}</span><b class="lb-n">{count}</b>
+    </a>
+  {/if}
+{/snippet}
+
+{#snippet clearButton(label: string)}
+  <button type="button" class="lb-more" onclick={() => setFilters(NO_LIB_FILTERS)}>{label}</button>
+{/snippet}
+
+{#snippet sumLine(count: number, of: number)}
+  <p class="lb-sum" aria-live="polite">
+    {said
+      ? m.yl_sum({ shown: String(count), things: thingsWord(of), said })
+      : m.yl_sum_plain({ shown: String(count), things: thingsWord(of) })}
+    {@render clearButton(m.yl_clear_filters())}
+  </p>
+{/snippet}
+
+{#snippet noneLeft()}
+  <p class="lb-empty">
+    {said ? m.yl_none_left({ said }) : m.yl_none_left_plain()}
+    {@render clearButton(m.yl_clear_filters())}
+  </p>
+{/snippet}
+
+{#snippet waitRows(count: number)}
+  <div class="lb-rows" aria-hidden="true">
+    {#each { length: count }, i (i)}
+      <Skeleton class="lb-skel" width="100%" height="100%" />
+    {/each}
+  </div>
+{/snippet}
+
+{#snippet failure(words: string)}
+  <div class="lb-failed" role="status">
+    <p>{words}</p>
+    <button type="button" class="lb-retry" onclick={retry}>{m.yl_retry()}</button>
+  </div>
+{/snippet}
+
+<!-- The side panel's content, from 1280 (SidePanelPage draws the panel). -->
+{#snippet filtersPanel()}
+  <section class="lb-pane" aria-labelledby="{panelId}-filters">
+    <header class="lb-pane__head">
+      <h2 class="lb-pane__h" id="{panelId}-filters">{m.yl_filters()}</h2>
+      {#if on}
+        {@render clearButton(m.yl_clear())}
+      {/if}
     </header>
+    <p class="lb-pane__sum" aria-live="polite">
+      {on && left !== scope.length
+        ? m.yl_of({ shown: String(left), things: thingsWord(scope.length) })
+        : thingsWord(scope.length)}
+    </p>
+    <LibraryFilterGroups
+      {groups}
+      {filters}
+      {part}
+      {topicName}
+      onchange={setFilters}
+      id="{panelId}-pf"
+    />
+  </section>
+{/snippet}
 
-    <div class="toolbar">
-      <label class="search">
-        <span class="search__icon" aria-hidden="true">⌕</span>
-        <input
-          type="search"
-          placeholder="Search your library…"
-          autocomplete="off"
-          aria-label="Search your library"
-          bind:value={query}
-        />
-      </label>
-      <div class="chips" role="tablist" aria-label="Library filters">
-        <button
-          class="chip"
-          class:chip--on={facetKind === 'all'}
-          onclick={() => selectFacet('all')}>All</button
+<SidePanelPage
+  data-library=""
+  data-part={part ?? undefined}
+  data-tools={has ? '' : undefined}
+  data-ready={ready ? '' : undefined}
+  panel={has ? filtersPanel : null}
+  panelLabel={m.yl_filters()}
+  panelMarks={{ 'data-library-panel': '' }}
+>
+  <header class="lb-head">
+    {#if part}
+      <p class="lb-back">
+        <a href={partHref(null)} data-sveltekit-replacestate
+          ><ChevronLeftIcon size={16} />{m.yl_title()}</a
         >
+      </p>
+    {/if}
+    <h1 class="lb-title" tabindex="-1" bind:this={title}>{part ? PART_NAME[part]() : m.yl_title()}</h1>
+    <p class="lb-line">{line}</p>
+  </header>
+
+  {#if navParts.length > 0}
+    <div class="lb-bar" data-library-bar>
+      {#if has}
         <button
-          class="chip"
-          class:chip--on={facetKind === 'inprogress'}
-          onclick={() => selectFacet('inprogress')}>In progress</button
+          type="button"
+          class="lb-chip lb-chip--filters"
+          aria-haspopup="dialog"
+          aria-expanded={sheetOpen}
+          aria-label={on ? m.yl_filters_on({ count: String(on) }) : m.yl_filters()}
+          onclick={() => (sheetOpen = true)}
         >
-        {#if enrolledCourses.length > 0}
-          <button
-            class="chip"
-            class:chip--on={facetKind === 'journeys'}
-            onclick={() => selectFacet('journeys')}>Portals</button
-          >
-        {/if}
-        {#if ownedTypes.length > 0}
-          <span class="chips__sep"></span>
-          {#each ownedTypes as t (t)}
-            <button
-              class="chip"
-              class:chip--on={facetKind === 'type' && facetType === t}
-              onclick={() => selectType(t)}>{typeMeta(t).label}</button
-            >
-          {/each}
-        {/if}
-      </div>
+          <SlidersIcon size={16} />
+          {#if on}<b class="lb-badge">{on}</b>{/if}
+        </button>
+      {/if}
+      <nav class="lb-bar__chips" aria-label={m.yl_parts_label()} bind:this={row}>
+        {@render partChip(null, m.yl_everything(), total)}
+        {#each navParts as [p, n] (p)}
+          {@render partChip(p, PART_SHORT[p](), n)}
+        {/each}
+      </nav>
     </div>
+  {/if}
 
-    <!-- Jump back in -->
-    {#if showContinue && hasContinue}
-      <section class="sec">
-        <div class="sec__head">
-          <h2>Jump back in</h2>
-          <span class="sec__ct">across your portals &amp; practices</span>
-        </div>
-        <!--
-          Journeys AND standalone practices render through the SAME card
-          (Codex-tnwnu). They sit in one rail, so componentising only the
-          journey half would have left two different-looking things side by
-          side — the exact inconsistency this closes, just relocated. The card
-          is a resume card, not a journey-only card: a cover, a kicker, a title,
-          a meta line and a determinate progress bar describe both.
-        -->
-        <div class="cont">
-          {#each continueJourneys as c (c.course.id)}
-            {@const paused = isCoursePaused(c)}
-            <JourneyEntryCard
-              {...enrolledCourseRowEntry(c, journeyResumeHref(c), {
-                accessLabel: paused ? m.access_paused_dispute_label() : null,
-                dimmed: paused,
-              })}
-            />
-          {/each}
-          {#each continueMedia as item (item.content?.id)}
-            {@const kind = typeMeta(item.content?.contentType)}
-            {@const pos = item.progress?.positionSeconds ?? 0}
-            {@const dur = item.progress?.durationSeconds ?? 0}
-            {@const href = buildContentUrl(page.url, item.content)}
-            {@const paused = isDisputePaused(item)}
-            <!--
-              `resumeProgress` returns NULL, not 0%, when the duration is
-              unknown — see its doc comment. Every item in this rail has been
-              started, so a determinate "0%" bar would be a false claim about
-              something demonstrably in progress.
+  <div class="lb-main">
+      {#if failedLine}
+        {@render failure(failedLine)}
+      {/if}
 
-              A purchase paused by a payment dispute stays, dimmed and labelled
-              (Codex-2hxff.60); its link opens the page that explains.
-            -->
-            <JourneyEntryCard
-              {href}
-              title={item.content?.title ?? ''}
-              kicker={kind.label}
-              meta={`${fmtTime(pos)}${dur > 0 ? ` of ${fmtTime(dur)}` : ''}`}
-              coverImageUrl={item.content?.thumbnailUrl ?? null}
-              layout="row"
-              cta="Resume"
-              progress={resumeProgress(pos, dur)}
-              accessLabel={paused ? m.access_paused_dispute_label() : null}
-              dimmed={paused}
-            />
-          {/each}
-        </div>
-      </section>
-    {/if}
-
-    <!-- Your journeys -->
-    {#if showJourneys}
-      <section class="sec">
-        <div class="sec__head">
-          <h2>Your portals</h2>
-          <span class="sec__ct">{journeysShown.length} in your library</span>
-        </div>
-        {#if journeysShown.length > 0}
-          <!--
-            A CAROUSEL, not a wrapping grid. The grid put five portals on two
-            rows and cost ~2x the vertical space for something the member scans
-            once — worst on mobile, where each row is a full card tall. One
-            scrolling row is a fixed height no matter how many portals you own.
-
-            The shared `Carousel` is used rather than a bare scroll container
-            precisely because the naive version of this is bad UX: it gives
-            prev/next arrows that auto-hide at the ends, a visible thin
-            scrollbar, scroll-snap, swipe, and roving focus that scrolls the
-            focused card into view. The rail this replaces hid its scrollbar and
-            offered no arrows, so there was nothing to tell you more existed.
-          -->
-          <!--
-            25rem for the same reason `.cont` (the resume rail) is 26rem: a row
-            card splits its width between cover and text, and at 22rem the text
-            column was ~200px, which wrapped both the title and the
-            "Next · <practice>" line. 25rem is also exactly the carousel item's
-            400px ceiling, so it asks for what it can actually get.
-          -->
-          <Carousel
-            items={journeysShown}
-            itemMinWidth="25rem"
-            ariaLabel="Your portals"
-            renderItem={portalCard}
-          />
-        {:else}
-          <p class="empty">No portals match — try another filter or search.</p>
-        {/if}
-      </section>
-    {/if}
-
-    <!-- Everything you own -->
-    {#if showOwn}
-      <section class="sec">
-        <div class="sec__head">
-          <h2>{ownTitle}</h2>
-          <!-- Suppressed while pending: "0 pieces" is a claim, not a placeholder. -->
-          {#if !ownedPending}
-            <span class="sec__ct">
-              {ownedShown.length}
-              {ownedShown.length === 1 ? 'piece' : 'pieces'}
-            </span>
-          {/if}
-          <div class="groupby">
-            <span class="groupby__lbl">Group by</span>
-            <div class="seg" role="group" aria-label="Group content by">
-              <button
-                class="seg__btn"
-                class:seg__btn--on={groupBy === 'recent'}
-                onclick={() => (groupBy = 'recent')}>Recent</button
-              >
-              <button
-                class="seg__btn"
-                class:seg__btn--on={groupBy === 'type'}
-                onclick={() => (groupBy = 'type')}>Type</button
-              >
-              <button
-                class="seg__btn"
-                class:seg__btn--on={groupBy === 'source'}
-                onclick={() => (groupBy = 'source')}>Source</button
-              >
-            </div>
-          </div>
-        </div>
-
-        {#if ownedPending}
-          <!--
-            Mirrors the real row silhouette (motif + two text lines + end chip)
-            in the same two-column grid, so the shelf does not reflow when the
-            data lands. Eight rows is roughly a viewport's worth — enough to read
-            as "a library is loading", not so many that it implies a count.
-          -->
-          <div class="rows" aria-hidden="true">
-            {#each { length: 8 } as _, i (i)}
-              <div class="row row--sk">
-                <Skeleton
-                  width="var(--space-12)"
-                  height="var(--space-12)"
-                  class="sk-thumb"
-                />
-                <div class="row--sk__t">
-                  <!--
-                    Title widths vary deterministically by index rather than
-                    randomly: a column of identical bars reads as a table, and
-                    Math.random() in a template would resample on every rerender
-                    and make the bars twitch. Fixed rem rather than % now that
-                    the text column is content-sized — a percentage of a
-                    content-sized box collapses to nothing.
-                  -->
-                  <Skeleton
-                    width="{9 + ((i * 17) % 7)}rem"
-                    height="var(--text-base)"
-                  />
-                  <Skeleton width="3.5rem" height="var(--text-sm)" />
-                </div>
-                <Skeleton width="6.5rem" height="1.5rem" class="sk-chip" />
-              </div>
-            {/each}
-          </div>
-          <p class="sr-only" role="status">Loading your library…</p>
-        {:else if ownedShown.length > 0}
-          {#each ownedGroups as group (group.key)}
-            <div class="grp">
-              {#if group.key}
-                <div class="grp__h">
-                  {group.key}<span class="grp__n">{group.items.length}</span>
-                </div>
-              {/if}
-              <div class="rows">
-                {#each group.items as item (item.content?.id)}
-                  {@const kind = typeMeta(item.content?.contentType)}
-                  {@const badge = ownedBadge(item)}
-                  {@const opened = relativeTime(
-                    item.progress?.updatedAt ?? item.purchase?.purchasedAt
-                  )}
-                  <a
-                    class="row"
-                    class:row--paused={isDisputePaused(item)}
-                    href={buildContentUrl(page.url, item.content)}
-                  >
-                    {@render motif(item.content?.title ?? '', kind.glyph)}
-                    <span class="row__t">
-                      <span class="row__title">{item.content?.title}</span>
-                      <span class="row__meta">{kind.label}</span>
-                    </span>
-                    {#if badge}
-                      <!-- Sits NEXT TO the title, not at the far right edge:
-                           "part of <portal>" describes the practice, so the two
-                           belong together, and pinning it to the edge of a
-                           full-width row opened a gutter wide enough to read as
-                           a layout mistake. `title` keeps a name clipped by the
-                           chip's max-width recoverable on hover. -->
-                      <span class="badge badge--{badge.cls}" title={badge.label}
-                        >{badge.label}</span
-                      >
-                    {/if}
-                    {#if opened}
-                      <!-- `margin-left: auto` — the only thing that earns the
-                           right edge, and only on rows that have been opened. -->
-                      <span class="row__opened">{opened}</span>
-                    {/if}
-                  </a>
+      {#if part}
+        <!-- A part's own page. -->
+        <section class="lb-part lb-part--page" data-library-part={part} aria-label={PART_NAME[part]()}>
+          <Awaits value={reads.get(part) === 'loading' ? PENDING : true}>
+          {#snippet waiting()}
+            {@render waitRows(4)}
+          {/snippet}
+          {#snippet children()}
+          {#if known.has(part) && parts[part].length === 0}
+            <p class="lb-empty">{PART_EMPTY[part]()}</p>
+          {:else if known.has(part)}
+            {#if on && partList.length > 0}
+              {@render sumLine(partList.length, parts[part].length)}
+            {/if}
+            {#if partList.length === 0}
+              {@render noneLeft()}
+            {:else}
+              <div class="lb-rows">
+                {#each runs as run (run.key)}
+                  {#if run.when}
+                    <p class="lb-when">{WHEN_WORD[run.when]()}</p>
+                  {/if}
+                  {#each run.rows as entry (entry.key)}
+                    <LibraryRow {entry} />
+                  {/each}
                 {/each}
               </div>
-            </div>
-          {/each}
-        {:else}
-          <p class="empty">Nothing matches — try another filter or search.</p>
+            {/if}
+            {#if part === 'history'}
+              <p class="lb-foot">
+                <button
+                  type="button"
+                  class="lb-more"
+                  data-library-clear-history
+                  disabled={clearing}
+                  onclick={clearYourHistory}>{m.yl_clear_history()}</button
+                >
+              </p>
+              {#if clearFailed}
+                <p class="lb-empty" role="status">{m.yl_clear_history_failed()}</p>
+              {/if}
+            {/if}
+          {/if}
+          {/snippet}
+          </Awaits>
+        </section>
+      {:else if first}
+        <!-- Nothing at all: what will live here, and one way in. -->
+        <section class="lb-first" aria-labelledby="{panelId}-first">
+          <h2 class="lb-first__h" id="{panelId}-first">{m.yl_first_heading()}</h2>
+          <p class="lb-first__line">{m.yl_first_line()}</p>
+          <ul class="lb-first__list">
+            {#each ['progress', 'saved', 'bought'] as const as p (p)}
+              <li><b>{PART_NAME[p]()}</b><span>{PART_EMPTY[p]()}</span></li>
+            {/each}
+          </ul>
+          <a class="lb-browse" href="/browse">{m.yl_first_browse({ org: data.org.name })}</a>
+        </section>
+      {:else}
+        {#if on && shown.length > 0}
+          {@render sumLine(total, every.length)}
+        {:else if on}
+          {@render sumLine(0, every.length)}
+          {@render noneLeft()}
         {/if}
+        {#each sections as s (s.key)}
+          <section class="lb-part" data-library-part={s.part} aria-labelledby="{panelId}-{s.part}">
+            <header class="lb-phead">
+              <h2 class="lb-h" id="{panelId}-{s.part}">
+                {PART_NAME[s.part]()}<Awaits value={s.wait ? PENDING : s.list.length} as="span">
+                  {#snippet children(n)}{' '}<span class="lb-h__n">{n}</span>{/snippet}
+                </Awaits>
+              </h2>
+              <Awaits value={s.wait ? PENDING : s.list.length}>
+                {#snippet children(n)}
+                  {#if n > PART_SEE_ALL_OVER}
+                    <a class="lb-see" href={partHref(s.part)}>
+                      {m.yl_see_all()}<span class="sr-only">: {PART_NAME[s.part]()}</span>
+                    </a>
+                  {/if}
+                {/snippet}
+              </Awaits>
+            </header>
+            <Awaits value={s.wait ? PENDING : s.list}>
+              {#snippet waiting()}
+                {@render waitRows(2)}
+              {/snippet}
+              {#snippet children(list)}
+                <div class="lb-rows">
+                  {#each list.slice(0, PART_SHOWN) as entry (entry.key)}
+                    <LibraryRow {entry} />
+                  {/each}
+                </div>
+              {/snippet}
+            </Awaits>
+          </section>
+        {/each}
+        {#if gone.length > 0}
+          <p class="lb-notyet">
+            <b>{m.yl_not_yet()}</b>
+            {gone.map((p) => PART_NAME[p]()).join(', ')}.
+            {gone.length === 1 && gone[0] ? PART_EMPTY[gone[0]]() : m.yl_not_yet_many()}
+          </p>
+        {/if}
+      {/if}
+  </div>
+</SidePanelPage>
 
-        <p class="seam">
-          <span class="seam__g" aria-hidden="true">↳</span>
-          Practices that belong to a portal open inside it, so you keep your
-          place and can mark them complete.
-        </p>
-      </section>
-    {/if}
-  {/if}
-</main>
+{#if has}
+  <LibraryFilterSheet
+    open={sheetOpen}
+    onOpenChange={(next) => (sheetOpen = next)}
+    {scope}
+    {filters}
+    {part}
+    {topicOrder}
+    {topicName}
+    onchange={setFilters}
+  />
+{/if}
 
 <style>
-  /*
-    Candlelit "room" (SPEC §8.4). The prototype palette is warm + dark; we
-    re-point the semantic --color-* on the page root, deriving each shade from
-    the org brand HUE via relative-color OKLCH — so the surface reads dark and
-    on-brand rather than copying the prototype's literal colours. The shared
-    `JourneyEntryCard`s in both rails inherit those tokens and adapt to the
-    room. (This used to name `ProgressRing`, which the page no longer renders —
-    the cards carry a progress BAR on the cover now, and the component was
-    deleted once Codex-tnwnu orphaned its last two importers.)
-  */
-  .library {
-    /*
-      Inherit the org's REAL theme — no forced palette, no per-page --color-*
-      re-point. studio-alpha resolves to dark (#0A0A0A surfaces) + green
-      (#4ADE80 interactive) via org-brand.css; a light org would render light.
-      The --lib-* helpers below are DERIVED from the semantic tokens (never
-      overriding them), so they follow whatever theme the org applies —
-      light-alpha hairlines / lifts on dark, dark-alpha on light.
-    */
-    --lib-ink: var(--color-surface);
-    --lib-ink-2: color-mix(in oklab, var(--color-text) 6%, var(--color-surface));
-    --lib-bone: var(--color-text);
-    --lib-accent: var(--color-interactive);
-    --lib-hair: color-mix(in oklab, var(--color-text) 12%, transparent);
-    --lib-hair-strong: color-mix(
-      in oklab,
-      var(--color-interactive) 45%,
-      transparent
-    );
+  /* The page column and the side panel are SidePanelPage's. */
 
-    /* Cover / motif variety, all from the brand-family accent (on-brand). */
-    --tone-0: var(--color-interactive);
-    --tone-1: var(--color-interactive-hover);
-    --tone-2: var(--color-success);
-    --tone-3: color-mix(in oklab, var(--color-interactive) 60%, var(--color-text));
-
-    min-height: 100%;
-    /*
-      The page SURFACE is full-bleed (the background fills `org-main`, so the
-      org's theme reaches every edge) but the CONTENT column is capped, the same
-      way the org landing page does it (`(space)/+page.svelte`). Those are two
-      separate things: the 2026-07-26 pass removed the cap to fix a narrow
-      centred column showing the wrong background past its edges — a background
-      problem, which `min-height`/`overflow-x` here already solve. Uncapped
-      content on a wide display stretched the shelves to ~2000px, which is what
-      this restores.
-
-      `--container-max` (80rem) is the platform's one content-width token; the
-      cap centres inside `org-main`, which is itself offset by the sidebar.
-    */
-    max-width: var(--container-max);
-    margin-inline: auto;
-    overflow-x: clip;
-    padding: clamp(var(--space-6), 4vw, var(--space-12))
-      clamp(var(--space-4), 4vw, var(--space-10)) var(--space-24);
+  .lb-head {
+    display: grid;
+    gap: var(--space-1);
   }
 
-  /* ── Header ── */
-  .lib-head {
-    margin-bottom: var(--space-5);
-  }
-  .lib-head__kicker {
+  .lb-title {
     margin: 0;
-    font-size: var(--text-xs);
-    letter-spacing: 0.24em;
-    text-transform: uppercase;
-    color: var(--lib-accent);
-  }
-  .lib-head__title {
-    margin: var(--space-1) 0 var(--space-1);
+    color: var(--color-heading);
     font-family: var(--font-heading);
-    font-weight: 300;
-    font-size: clamp(var(--text-3xl), 5vw, var(--text-5xl));
-    color: var(--color-text);
-  }
-  .lib-head__sub {
-    margin: 0;
-    color: var(--color-text-tertiary);
+    font-weight: var(--font-semibold);
+    font-size: var(--text-2xl);
+    line-height: var(--leading-tight);
+    letter-spacing: var(--tracking-tight);
   }
 
-  /* ── Toolbar ── */
-  .toolbar {
+  .lb-title:focus {
+    outline: none;
+  }
+
+  .lb-line {
+    margin: 0;
+    color: var(--color-text-secondary);
+    text-wrap: pretty;
+  }
+
+  .lb-back {
+    margin: 0;
+    font-size: var(--text-sm);
+  }
+
+  /* H's way back: a chevron, no underline until hover (topics.css .tp-back). */
+  .lb-back a {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    padding-block: var(--space-1);
+    color: var(--color-link);
+    font-size: var(--text-sm);
+    font-weight: var(--font-medium);
+    text-decoration: none;
+    text-underline-offset: var(--space-0-5);
+  }
+
+  .lb-back a:hover {
+    text-decoration: underline;
+  }
+
+  .lb-see,
+  .lb-more {
+    color: var(--color-link);
+    font: inherit;
+    font-size: var(--text-sm);
+    text-decoration: underline;
+    text-underline-offset: var(--space-0-5);
+  }
+
+  .lb-more {
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+  }
+
+  .lb-more:disabled {
+    cursor: progress;
+  }
+
+  /* The foot of a part's page, a step below its rows (H's `.lb-foot`). */
+  .lb-foot {
+    margin: var(--space-4) 0 0;
+  }
+
+  .lb-back a:focus-visible,
+  .lb-see:focus-visible,
+  .lb-more:focus-visible,
+  .lb-retry:focus-visible,
+  .lb-browse:focus-visible,
+  .lb-chip:focus-visible {
+    outline: var(--border-width-thick) solid var(--color-focus);
+    outline-offset: var(--space-0-5);
+  }
+
+  /* Under 1280 wide, a part's page has the pinned bar's Everything (the
+     phone's row, or the action bar from 1024) for the way back, as H. The
+     link is drawn only on a part's page. */
+  @media (--below-xl) {
+    .lb-back {
+      display: none;
+    }
+  }
+
+  /* ── The pinned row (the phone's frame, under 1024) ──────────────── */
+  .lb-bar {
+    position: sticky;
+    inset-block-start: var(--frame-top-h, 0px);
+    z-index: var(--z-sticky);
     display: flex;
     align-items: center;
-    gap: var(--space-3);
-    margin: var(--space-5) 0 var(--space-8);
+    gap: var(--space-2);
+    min-inline-size: 0;
+    margin-inline: calc(-1 * var(--side-page-gutter));
+    padding: var(--space-2) var(--side-page-gutter);
+    border-block-end: var(--border-width) var(--border-style) var(--color-border);
+    background: color-mix(in oklab, var(--color-background) 84%, transparent);
+    -webkit-backdrop-filter: blur(var(--blur-xl)) saturate(1.8);
+    backdrop-filter: blur(var(--blur-xl)) saturate(1.8);
   }
-  .search {
-    position: relative;
-    flex: 1 1 18rem;
-    max-width: 25rem;
-    display: block;
+
+  @media (--breakpoint-lg) {
+    .lb-bar {
+      display: none;
+    }
   }
-  .search__icon {
-    position: absolute;
-    left: var(--space-3);
-    top: 50%;
-    transform: translateY(-50%);
-    color: var(--color-text-tertiary);
+
+  /* The chips slide inside the row; the page never scrolls sideways. */
+  .lb-bar__chips {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: var(--space-2);
+    min-inline-size: 0;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    scrollbar-width: none;
+    padding-inline-end: var(--space-8);
+    -webkit-mask-image: linear-gradient(to right, black calc(100% - var(--space-8)), transparent);
+    mask-image: linear-gradient(to right, black calc(100% - var(--space-8)), transparent);
   }
-  .search input {
-    width: 100%;
-    background: color-mix(in oklab, var(--lib-ink-2) 60%, transparent);
-    border: var(--border-width) solid var(--lib-hair);
-    border-radius: var(--radius-full, 999px);
+
+  .lb-bar__chips::-webkit-scrollbar {
+    display: none;
+  }
+
+  .lb-chip {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-block-size: var(--space-11);
+    padding-inline: var(--space-3);
+    border: var(--border-width) var(--border-style) var(--color-border-strong);
+    border-radius: var(--radius-full);
+    background: transparent;
     color: var(--color-text);
     font: inherit;
-    padding: var(--space-2-5, 0.6rem) var(--space-4) var(--space-2-5, 0.6rem)
-      var(--space-8);
-  }
-  .search input::placeholder {
-    color: var(--color-text-tertiary);
-  }
-  .search input:focus {
-    outline: none;
-    border-color: var(--lib-hair-strong);
-  }
-
-  .chips {
-    display: flex;
-    gap: var(--space-2);
-    flex: 1 1 auto;
-    min-width: 0;
-    overflow-x: auto;
-    scrollbar-width: none;
-    padding-bottom: 2px;
-  }
-  .chips::-webkit-scrollbar {
-    display: none;
-  }
-  .chip {
-    flex-shrink: 0;
     font-size: var(--text-sm);
-    padding: var(--space-2) var(--space-4);
-    border-radius: var(--radius-full, 999px);
-    color: var(--color-text-secondary);
-    background: transparent;
-    border: var(--border-width) solid var(--lib-hair);
-    cursor: pointer;
-    transition: var(--transition-colors);
     white-space: nowrap;
-  }
-  /* Hover never repaints an active chip: its fill does not change, so neither
-     does its ink. */
-  .chip:not(.chip--on):hover {
-    color: var(--color-text);
-    border-color: var(--lib-hair-strong);
-  }
-  /* The active chip and group button take their fill's ink: the surface
-     colour they had fell to 1:1 on a white brand (Codex-mik4h). */
-  .chip--on {
-    color: var(--color-on-interactive);
-    background: var(--lib-accent);
-    border-color: var(--lib-accent);
-    font-weight: var(--font-semibold);
-  }
-  .chips__sep {
-    flex-shrink: 0;
-    width: 1px;
-    align-self: stretch;
-    margin: var(--space-1) var(--space-1);
-    background: var(--lib-hair);
+    text-decoration: none;
+    cursor: pointer;
   }
 
-  /* ── Sections ── */
-  .sec {
-    margin-top: var(--space-10);
-  }
-  .sec__head {
-    display: flex;
-    align-items: baseline;
-    gap: var(--space-3);
-    margin-bottom: var(--space-4);
-    flex-wrap: wrap;
-  }
-  .sec__head h2 {
-    margin: 0;
-    font-family: var(--font-heading);
-    font-weight: 400;
-    font-size: var(--text-2xl);
-    color: var(--color-text);
-  }
-  .sec__ct {
-    font-size: var(--text-sm);
-    color: var(--color-text-tertiary);
+  .lb-chip[aria-current='page'] {
+    border-color: var(--color-interactive);
+    background: var(--color-interactive);
+    color: var(--color-text-on-brand);
   }
 
-  /* ── Motif thumbnail ── */
-  .thumb {
-    position: relative;
-    flex-shrink: 0;
-    width: var(--space-12);
-    height: var(--space-12);
-    border-radius: var(--radius-md);
-    overflow: hidden;
+  .lb-chip[aria-disabled='true'] {
+    opacity: var(--opacity-50);
+    cursor: default;
   }
-  .thumb__art {
-    position: absolute;
-    inset: 0;
-    background: radial-gradient(
-      120% 120% at 30% 15%,
-      color-mix(in oklab, var(--tone) 60%, var(--lib-ink-2)),
-      var(--lib-ink)
-    );
+
+  .lb-chip--filters {
+    padding-inline: var(--space-2);
   }
-  .thumb__glyph {
-    position: absolute;
-    right: 3px;
-    bottom: 3px;
+
+  .lb-badge {
     display: grid;
     place-items: center;
-    width: 1.1rem;
-    height: 1.1rem;
-    border-radius: var(--radius-sm);
+    min-inline-size: var(--space-5);
+    block-size: var(--space-5);
+    border-radius: var(--radius-full);
+    background: var(--color-interactive);
+    color: var(--color-text-on-brand);
     font-size: var(--text-xs);
-    color: var(--lib-bone);
-    background: color-mix(in oklab, var(--lib-ink) 58%, transparent);
-    backdrop-filter: blur(4px);
-  }
-  .tone-0 {
-    --tone: var(--tone-0);
-  }
-  .tone-1 {
-    --tone: var(--tone-1);
-  }
-  .tone-2 {
-    --tone: var(--tone-2);
-  }
-  .tone-3 {
-    --tone: var(--tone-3);
   }
 
-  /*
-    Both shelves hold `JourneyEntryCard`s, so the per-shelf CARD styling that
-    used to live here is gone (Codex-tnwnu): `.contcard*` + `.track` (the resume
-    strip) and `.jc*` (the portals shelf, including its title-hash tone
-    gradient). What remains is the SCROLLER — a rail owns its own overflow and
-    snap behaviour; a card never does.
-
-    These styles are only "Jump back in" now. The portals shelf moved to the
-    shared `Carousel` component, which owns its own track, arrows and scrollbar
-    — this hand-rolled scroller stays for the resume rail alone. Worth
-    collapsing the two onto `Carousel` eventually; the resume rail mixes portals
-    with standalone practices and sizes its cards differently, so that is a
-    separate change rather than a drive-by.
-  */
-  .cont {
-    display: flex;
-    gap: var(--space-4);
-    overflow-x: auto;
-    padding: var(--space-1) 2px var(--space-4);
-    scroll-snap-type: x mandatory;
-    scrollbar-width: none;
-  }
-  .cont::-webkit-scrollbar {
-    display: none;
-  }
-  /*
-    26rem, up from 22rem: a resume card cannot do its job with the text
-    unreadable.
-
-    A row card spends its width on TWO columns, so the text gets whatever the
-    cover does not. At 22rem the split was 144px cover / 160px text — and a 160px
-    column wrapped the kicker to three lines, clamped the title to two, and
-    ellipsised the next-practice name. Two changes share the repair: the cover
-    came down to 7.5rem (`JourneyEntryCard`, row silhouette) and the track went
-    up to 26rem. Together the text column goes 160px → ~248px, which holds a
-    two-line title and the full practice name.
-
-    This costs NO height: a row's cover takes its height from the text beside it,
-    not from its own width, so a wider track makes the card shorter if anything.
-  */
-  .cont > :global(*) {
-    flex: 0 0 clamp(18rem, 86vw, 26rem);
-    scroll-snap-align: start;
-  }
-  /*
-    The portals carousel owns its own track/arrow/scrollbar styling; the page
-    only supplies the space beneath it before "Everything you own".
-  */
-  .sec :global(.carousel) {
-    padding-block-end: var(--space-2);
-  }
-
-  /* ── Group-by segmented control ── */
-  .groupby {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    margin-left: auto;
-  }
-  .groupby__lbl {
-    font-size: var(--text-xs);
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    color: var(--color-text-tertiary);
-  }
-  .seg {
-    display: flex;
-    padding: 3px;
-    border-radius: var(--radius-full, 999px);
-    background: color-mix(in oklab, var(--lib-ink-2) 65%, transparent);
-    border: var(--border-width) solid var(--lib-hair);
-  }
-  .seg__btn {
-    font-size: var(--text-sm);
-    padding: var(--space-1) var(--space-3);
-    border: none;
-    background: transparent;
-    border-radius: var(--radius-full, 999px);
-    color: var(--color-text-secondary);
-    cursor: pointer;
-    transition: var(--transition-colors);
-  }
-  .seg__btn--on {
-    background: var(--lib-accent);
-    color: var(--color-on-interactive);
+  .lb-n {
     font-weight: var(--font-semibold);
+    font-variant-numeric: tabular-nums;
   }
 
-  /* ── Owned rows ── */
-  .grp {
-    margin-top: var(--space-5);
-  }
-  .grp:first-child {
-    margin-top: 0;
-  }
-  .grp__h {
-    display: flex;
-    gap: var(--space-2);
-    align-items: baseline;
-    margin-bottom: var(--space-2);
-    font-size: var(--text-xs);
-    letter-spacing: 0.16em;
-    text-transform: uppercase;
-    color: var(--color-text-tertiary);
-  }
-  .grp__n {
-    opacity: 0.6;
-  }
-  /*
-    ONE row per line. Multi-column was tried and reverted: two columns of
-    title + chip forced the eye to scan in a Z rather than straight down a
-    single list of names, and every column boundary is another place a long
-    practice title or portal name can collide with a chip.
-
-    The dead-gutter problem that motivated columns is solved in the ROW instead
-    (see `.row__t` / `.row__opened`): the provenance chip now sits immediately
-    after the title rather than being flung to the far right edge, so the width
-    is spent on content adjacency instead of whitespace.
-  */
-  .rows {
+  /* ── The page (the side panel is SidePanelPage's) ────────────────── */
+  .lb-main {
     display: grid;
-    gap: var(--space-1);
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-6);
+    min-inline-size: 0;
+    align-content: start;
   }
-  .row {
-    display: flex;
-    align-items: center;
+
+  .lb-pane {
+    display: grid;
     gap: var(--space-3);
-    padding: var(--space-2-5, 0.65rem) var(--space-3);
-    border-radius: var(--radius-md);
-    border: var(--border-width) solid transparent;
-    text-decoration: none;
-    transition:
-      background-color var(--duration-fast, 0.15s) ease,
-      border-color var(--duration-fast, 0.15s) ease;
   }
-  .row:hover {
-    background: color-mix(in oklab, var(--lib-ink-2) 55%, transparent);
-    border-color: color-mix(in oklab, var(--lib-accent) 24%, transparent);
-  }
-  /*
-    Skeleton rows reuse `.row` for padding/gap so the placeholder and the real
-    row occupy identical boxes and nothing shifts when data lands. They are
-    `div`s, not `<a>`s — a placeholder must not be focusable or clickable.
-  */
-  .row--sk__t {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-  }
-  /* Match the real motif's and chip's silhouettes. */
-  .row--sk :global(.sk-thumb) {
-    border-radius: var(--radius-md);
-    flex-shrink: 0;
-  }
-  .row--sk :global(.sk-chip) {
-    border-radius: var(--radius-full, 999px);
-    flex-shrink: 0;
-  }
-  /*
-    `flex: 0 1 24rem` — a fixed BASIS that may shrink but never grows.
 
-    Three behaviours fall out of that, and all three are wanted:
-      - no grow, so the chip is not pushed to the far right edge (the dead
-        gutter that made a full-width row look like a mistake);
-      - a fixed basis, so every chip starts at the SAME x instead of trailing
-        each title at a different offset — adjacency without raggedness;
-      - shrink allowed (with `min-width: 0`), so a phone-width row compresses
-        the title rather than overflowing the card.
-
-    24rem clears the longest practice title in this catalogue
-    ("Working with Copal & Sacred Smoke") on one line at `--text-base`.
-  */
-  .row__t {
-    flex: 0 1 24rem;
-    min-width: 0;
+  .lb-pane__head {
     display: flex;
-    flex-direction: column;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-2);
   }
-  .row__title {
+
+  .lb-pane__h {
+    margin: 0;
+    color: var(--color-text);
     font-family: var(--font-heading);
-    font-weight: 400;
-    font-size: var(--text-base);
+    font-size: var(--text-lg);
     line-height: var(--leading-tight);
-    color: var(--color-text);
-  }
-  .row__meta {
-    margin-top: 2px;
-    font-size: var(--text-sm);
-    color: var(--color-text-tertiary);
-  }
-  .row__opened {
-    margin-left: auto;
-    padding-left: var(--space-3);
-    font-size: var(--text-sm);
-    color: var(--color-text-tertiary);
-    white-space: nowrap;
-    flex-shrink: 0;
   }
 
-  /*
-    Below md, a title and a provenance chip cannot share a line. At 390px the
-    row's content box is ~334px, and the chip alone may claim 14rem of it — the
-    title was squeezed under its own longest word and the chip pushed past the
-    viewport edge, clipped mid-word. So the chip takes its own line instead,
-    indented to the title's left edge (past the motif) so the row still reads as
-    one block rather than a stray pill under the artwork.
-  */
-  @media (--below-md) {
-    .row {
-      flex-wrap: wrap;
-      row-gap: var(--space-1);
-      /* Grid items default to `min-width: auto`, which lets a flex row's
-         min-content width force the single-column track wider than the
-         viewport. */
-      min-width: 0;
-    }
-    .row__t {
-      flex: 1 1 8rem;
-    }
-    .badge {
-      margin-left: calc(var(--space-12) + var(--space-3));
-    }
-  }
-
-  /* ── Badges ── */
-  .badge {
-    font-size: var(--text-xs);
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    padding: 0.26rem var(--space-2-5, 0.6rem);
-    border-radius: var(--radius-full, 999px);
-    border: var(--border-width) solid transparent;
-    white-space: nowrap;
-    /* `center`, not `flex-start`: the chip is now a direct child of the
-       centre-aligned `.row`, where top-aligning it against a two-line
-       title/type block left it visibly floating above the text baseline. */
-    align-self: center;
-  }
-  .badge--free {
-    color: var(--color-text-secondary);
-    border-color: color-mix(in oklab, var(--lib-bone) 20%, transparent);
-  }
-  .badge--purchased {
-    color: var(--color-text);
-    background: color-mix(in oklab, var(--lib-bone) 10%, transparent);
-    border-color: color-mix(in oklab, var(--lib-bone) 24%, transparent);
-  }
-  .badge--member {
-    color: var(--lib-accent);
-    background: color-mix(in oklab, var(--lib-accent) 12%, transparent);
-    border-color: color-mix(in oklab, var(--lib-accent) 30%, transparent);
-  }
-  /* Paused by a payment dispute (Codex-2hxff.60). The status tokens derive
-     from the page's own surface, so the chip reads on a light or dark org. */
-  .badge--paused {
-    color: var(--color-status-warning-text);
-    background: var(--color-status-warning-surface);
-    border-color: var(--color-status-warning-border);
-  }
-  /* Its row dims, as a paused library card does: opacity, not colour. The
-     badge stays at full strength, because it says why. */
-  .row--paused .thumb,
-  .row--paused .row__t,
-  .row--paused .row__opened {
-    opacity: var(--opacity-60);
-  }
-  /*
-    Provenance chips carry a PROPER NOUN — the portal's title — where every
-    other badge carries a short status word ("purchased", "free"). Two
-    consequences, both handled here rather than by shortening the label:
-
-    1. No uppercase/tracking. Capitalising a title costs ~15% width and reads
-       as shouting a name; "part of Ancestral Threads" is also simply easier to
-       read than "PART OF ANCESTRAL THREADS".
-    2. A hard `max-width` + ellipsis. Portal titles are author-supplied and
-       unbounded, so without a cap a long one crowds the practice name it is
-       meant to annotate. The cap makes that impossible regardless of how a
-       creator names a portal.
-  */
-  .badge--course {
-    color: var(--lib-accent);
-    background: color-mix(in oklab, var(--lib-accent) 12%, transparent);
-    border-color: color-mix(in oklab, var(--lib-accent) 32%, transparent);
-    text-transform: none;
-    letter-spacing: normal;
-    max-width: 14rem;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    flex-shrink: 0;
-  }
-
-  /* ── Seam + empty ── */
-  .seam {
-    margin-top: var(--space-6);
-    display: flex;
-    gap: var(--space-2);
-    align-items: baseline;
-    font-size: var(--text-sm);
-    color: var(--color-text-tertiary);
-  }
-  .seam__g {
-    color: var(--lib-accent);
-  }
-  .empty {
-    padding: var(--space-6) 0;
-    color: var(--color-text-tertiary);
-  }
-
-  /* ── First-run onboarding ── */
-  .firstrun {
-    max-width: 40rem;
-  }
-  .firstrun__kicker {
+  .lb-pane__sum {
     margin: 0;
-    font-size: var(--text-xs);
-    letter-spacing: 0.24em;
-    text-transform: uppercase;
-    color: var(--lib-accent);
-  }
-  .firstrun__title {
-    margin: var(--space-2) 0;
-    font-family: var(--font-heading);
-    font-weight: 300;
-    font-size: clamp(var(--text-3xl), 5vw, var(--text-4xl));
-    color: var(--color-text);
-  }
-  .firstrun__sub {
-    margin: 0 0 var(--space-6);
-    color: var(--color-text-tertiary);
-    line-height: var(--leading-relaxed);
-  }
-  .firstrun__card {
-    display: flex;
-    gap: var(--space-4);
-    align-items: flex-start;
-    padding: var(--space-5);
-    border-radius: var(--radius-lg);
-    border: var(--border-width) solid
-      color-mix(in oklab, var(--lib-accent) 30%, transparent);
-    background: color-mix(in oklab, var(--lib-accent) 7%, var(--lib-ink-2));
-    text-decoration: none;
-    transition:
-      border-color var(--duration-fast, 0.18s) ease,
-      transform var(--duration-fast, 0.15s) ease;
-  }
-  .firstrun__card:hover {
-    transform: translateY(-2px);
-    border-color: var(--lib-accent);
-  }
-  .firstrun__cover {
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: var(--space-16);
-    height: var(--space-16);
-    border-radius: var(--radius-lg);
-    font-size: var(--text-2xl);
-    color: var(--lib-bone);
-    background: radial-gradient(
-      130% 130% at 25% 0%,
-      color-mix(in oklab, var(--tone-0) 55%, var(--lib-ink-2)),
-      var(--lib-ink)
-    );
-  }
-  .firstrun__body {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
-  }
-  .firstrun__ck {
-    font-size: var(--text-xs);
-    letter-spacing: 0.18em;
-    text-transform: uppercase;
-    color: var(--lib-accent);
-  }
-  .firstrun__ct {
-    font-family: var(--font-heading);
-    font-size: var(--text-xl);
-    color: var(--color-text);
-  }
-  .firstrun__cd {
-    margin: var(--space-1) 0 var(--space-2);
     font-size: var(--text-sm);
     color: var(--color-text-secondary);
+  }
+
+  /* ── The parts ───────────────────────────────────────────────────── */
+  .lb-part {
+    display: grid;
+    gap: var(--space-3);
+    min-inline-size: 0;
+  }
+
+  /* A part's space before the next, and its head's before its rows, as H's
+     (`.lb-part + .lb-part`, `.ap-head`). */
+  .lb-part + .lb-part {
+    margin-block-start: var(--space-8);
+  }
+
+  .lb-phead {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-4);
+    margin-block-end: var(--space-3);
+  }
+
+  .lb-h {
+    margin: 0;
+    color: var(--color-heading);
+    font-family: var(--font-heading);
+    font-weight: var(--font-semibold);
+    font-size: var(--text-lg);
+    line-height: var(--leading-snug);
+  }
+
+  .lb-h__n {
+    margin-inline-start: var(--space-1);
+    color: var(--color-text-tertiary);
+    font-family: var(--font-sans);
+    font-size: var(--text-sm);
+    font-weight: var(--font-normal);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .lb-rows {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+  }
+
+  @media (--breakpoint-sm) {
+    .lb-rows {
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--container-sm) / 2)), 1fr));
+      column-gap: var(--space-4);
+    }
+  }
+
+  /* On a phone the whole library shows three of each part; See all has the
+     rest (its own page). */
+  @media (--below-sm) {
+    .lb-part:not(.lb-part--page) .lb-rows > :global(:nth-child(n + 4)) {
+      display: none;
+    }
+  }
+
+  .lb-rows > :global(.lb-skel) {
+    block-size: calc(var(--tap-target-min) * 1.3 + 2 * var(--space-2));
+    border-radius: var(--radius-md);
+  }
+
+  /* The time a group of rows shares, said once above them. */
+  .lb-when {
+    grid-column: 1 / -1;
+    margin: var(--space-2) 0 0;
+    color: var(--color-text-tertiary);
+    font-size: var(--text-xs);
+    font-weight: var(--font-semibold);
+  }
+
+  .lb-when:first-child {
+    margin-block-start: 0;
+  }
+
+  .lb-notyet,
+  .lb-empty,
+  .lb-sum {
+    margin: 0;
+    max-inline-size: 60ch;
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
     line-height: var(--leading-normal);
   }
-  .firstrun__cta {
-    font-size: var(--text-sm);
-    font-weight: var(--font-semibold);
-    color: var(--lib-accent);
+
+  /* After the last part, the room a part leaves before the next (H's
+     `.lb-notyet` margin, as `.lb-part + .lb-part`). */
+  .lb-part + .lb-notyet {
+    margin-block-start: var(--space-8);
   }
 
-  @media (max-width: 40rem) {
-    .toolbar {
-      flex-direction: column;
-      align-items: stretch;
-    }
-    /* Reset the row-layout flex so neither control grows on the column axis. */
-    .search {
-      flex: none;
-      max-width: none;
-    }
-    .chips {
-      flex: none;
-    }
-    .groupby {
-      width: 100%;
-      margin: var(--space-1) 0 0;
-    }
+  .lb-notyet b {
+    color: var(--color-text);
+    font-weight: var(--font-semibold);
+  }
+
+  /* A read that failed keeps its place and says so (never "Not here yet"). */
+  .lb-failed {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-4);
+    padding: var(--space-4);
+    border: var(--border-width) var(--border-style) var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface-secondary);
+  }
+
+  .lb-failed p {
+    margin: 0;
+    color: var(--color-text);
+    font-size: var(--text-sm);
+  }
+
+  .lb-retry,
+  .lb-browse {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: var(--tap-target-min);
+    padding-inline: var(--space-4);
+    border: var(--border-width) var(--border-style) var(--color-border-strong);
+    border-radius: var(--radius-full);
+    background: transparent;
+    color: var(--color-text);
+    font: inherit;
+    font-size: var(--text-sm);
+    font-weight: var(--font-medium);
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .lb-browse {
+    border-color: var(--color-interactive);
+    background: var(--color-interactive);
+    color: var(--color-text-on-brand);
+  }
+
+  /* Nothing at all: what will live here, and one way in. */
+  .lb-first {
+    display: grid;
+    justify-items: start;
+    gap: var(--space-3);
+    max-inline-size: var(--container-sm);
+    padding: var(--space-6);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface-secondary);
+  }
+
+  .lb-first__h {
+    margin: 0;
+    font-family: var(--font-heading);
+    font-size: var(--text-xl);
+    line-height: var(--leading-tight);
+  }
+
+  .lb-first__line {
+    margin: 0;
+    color: var(--color-text-secondary);
+  }
+
+  .lb-first__list {
+    display: grid;
+    gap: var(--space-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .lb-first__list li {
+    display: grid;
+    gap: var(--space-1);
+  }
+
+  .lb-first__list span {
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
   }
 </style>

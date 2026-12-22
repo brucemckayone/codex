@@ -2792,7 +2792,8 @@ describe('the org is the source — its tokens, drawn exactly unless a floor fai
     }
     for (const chain of [
       '--color-heading: var(--brand-heading-color, var(--color-text-primary));',
-      '--color-heading: var(--brand-heading-color-dark, var(--brand-heading-color, var(--color-text-primary)));',
+      // In dark, only a saved dark heading; never the light one (Codex-4mxee.2.3).
+      '--color-heading: var(--brand-heading-color-dark, var(--color-text-primary));',
       // A fine-tune focus colour is the input, ahead of the brand (Codex-mik4h).
       '--_focus-src: var(--brand-focus, var(--brand-color, var(--color-primary-500)));',
       '--_focus-src: var(--brand-focus, var(--brand-color-dark, var(--brand-color, var(--color-primary-400))));',

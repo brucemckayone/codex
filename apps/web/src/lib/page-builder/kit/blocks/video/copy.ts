@@ -4,7 +4,8 @@
  * takes them — it is outside this block's folder. Its play button's words
  * are every film block's (`primitives/film-copy.ts`, `filmPressLabel`).
  */
-import { clock } from '$lib/components/player/timeline';
+
+import { clock } from '$lib/utils/format';
 import type { FilmPlays } from '../../model/films';
 
 /**

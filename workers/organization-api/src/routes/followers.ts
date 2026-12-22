@@ -12,10 +12,13 @@
  * - GET    /count  - Get follower count (public)
  */
 
-import { invalidateUserLibrary } from '@codex/cache';
 import type { HonoEnv } from '@codex/shared-types';
 import { uuidSchema } from '@codex/validation';
-import { procedure } from '@codex/worker-utils';
+import {
+  bumpPersonStanding,
+  procedure,
+  readFollowing,
+} from '@codex/worker-utils';
 import { Hono } from 'hono';
 import { z } from 'zod';
 
@@ -40,13 +43,10 @@ app.post(
       );
       // Codex-c01do — follow unlocks follower-gated content; bump the
       // actor's library cache so their UI reflects access changes on next
-      // load.
-      invalidateUserLibrary({
-        kv: ctx.env.CACHE_KV,
-        waitUntil: ctx.executionCtx.waitUntil.bind(ctx.executionCtx),
-        userId: ctx.user.id,
-        logger: ctx.obs,
-      });
+      // load. The same version holds their cached follow (`GET /me`), and
+      // the Front reads that again the moment this answers, so the bump is
+      // written before it does (Codex-4mxee.10.18 step 12).
+      await bumpPersonStanding(ctx, ctx.user.id);
       return null;
     },
   })
@@ -69,13 +69,9 @@ app.delete(
         ctx.user.id
       );
       // Codex-c01do — unfollow revokes follower-gated access; bump the
-      // actor's library cache so their UI reflects the change.
-      invalidateUserLibrary({
-        kv: ctx.env.CACHE_KV,
-        waitUntil: ctx.executionCtx.waitUntil.bind(ctx.executionCtx),
-        userId: ctx.user.id,
-        logger: ctx.obs,
-      });
+      // actor's library cache so their UI reflects the change. Written
+      // before it answers, as for a follow (step 12).
+      await bumpPersonStanding(ctx, ctx.user.id);
       return null;
     },
   })
@@ -93,9 +89,11 @@ app.get(
     policy: { auth: 'required' },
     input: { params: z.object({ id: uuidSchema }) },
     handler: async (ctx) => {
-      const following = await ctx.services.organization.isFollowing(
-        ctx.input.params.id,
-        ctx.user.id
+      // Cached per person and org, bumped by every write to the follow
+      // (worker-utils person-standing.ts, Codex-4mxee.10.18 step 12).
+      const orgId = ctx.input.params.id;
+      const following = await readFollowing(ctx, orgId, () =>
+        ctx.services.organization.isFollowing(orgId, ctx.user.id)
       );
       return { following };
     },

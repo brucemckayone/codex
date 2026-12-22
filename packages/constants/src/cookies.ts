@@ -25,3 +25,25 @@ export interface CookieConfig {
 //
 // The `COOKIES` constants and `CookieConfig` type stay here — they're
 // pure constants/types, no logic.
+
+/**
+ * BetterAuth's session cookie, by each name it takes. BetterAuth prefixes
+ * every cookie with `__Secure-` when its `baseURL` is HTTPS (every deployed
+ * env); only local dev (http://lvh.me) uses the bare name.
+ */
+export const BETTER_AUTH_COOKIES = {
+  SESSION: 'better-auth.session_token',
+  SECURE_SESSION: '__Secure-better-auth.session_token',
+} as const;
+
+/**
+ * Every name the web app forwards a session token to the auth worker under
+ * (`buildAuthForwardingCookie`), and so every name the change-password limit
+ * counts: the platform's own, then BetterAuth's two. One list, so the two
+ * cannot drift apart.
+ */
+export const FORWARDED_SESSION_COOKIES = [
+  COOKIES.SESSION_NAME,
+  BETTER_AUTH_COOKIES.SECURE_SESSION,
+  BETTER_AUTH_COOKIES.SESSION,
+] as const;

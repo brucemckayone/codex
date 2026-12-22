@@ -224,7 +224,7 @@ export function liveUsesPhrase(usage: MediaUsage): string {
         ? m.media_why_intro({ count: intros })
         : null,
     unlisted > 0 ? m.media_why_more({ count: unlisted }) : null,
-  ].filter((part): part is string => part !== null);
+  ].filter((part) => part !== null);
 
   return parts.length > 0 ? listFormat.format(parts) : m.media_why_something();
 }

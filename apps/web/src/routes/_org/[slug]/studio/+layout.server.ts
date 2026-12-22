@@ -116,7 +116,9 @@ export const load: LayoutServerLoad = async ({
     // row can be momentarily invisible on the follow-up read right after org
     // creation, which would otherwise bounce them to access_denied. We call the
     // RAW api client (NOT the cached remote getMyMembership query(), which would
-    // dedupe repeat reads) so each retry attempt is a fresh DB read.
+    // dedupe repeat reads) so each retry attempt is a fresh DB read. `fresh`
+    // passes organization-api's own cached copy of the row too
+    // (Codex-4mxee.10.18 step 12): a cached answer would repeat itself.
     //
     // A FAILED read is a 503, not `role: null` (Codex-61zsk.22). The endpoint
     // admits non-members on purpose and answers them 200 with `role: null`, so
@@ -125,26 +127,26 @@ export const load: LayoutServerLoad = async ({
     // load; a 503 leaves them on an error page they can retry. A 401 is not
     // the backend failing but the session ending since the hook read it:
     // retrying cannot help, so it goes to sign in, as no session does above.
-    resolveMembershipWithRetry(() => api.org.getMyMembership(org.id)).catch(
-      (err: unknown) => {
-        const status = ApiError.isApiError(err) ? err.status : undefined;
-        logger.error('studio-layout:getMyMembership failed', {
-          orgId: org.id,
-          status,
-          error: String(err),
-        });
-        if (status === 401) {
-          redirect(
-            302,
-            `/login?redirect=${encodeURIComponent(_safeStudioRedirect(url))}`
-          );
-        }
-        error(
-          503,
-          'We could not check your access to this studio just now. Please try again.'
+    resolveMembershipWithRetry(() =>
+      api.org.getMyMembership(org.id, { fresh: true })
+    ).catch((err: unknown) => {
+      const status = ApiError.isApiError(err) ? err.status : undefined;
+      logger.error('studio-layout:getMyMembership failed', {
+        orgId: org.id,
+        status,
+        error: String(err),
+      });
+      if (status === 401) {
+        redirect(
+          302,
+          `/login?redirect=${encodeURIComponent(_safeStudioRedirect(url))}`
         );
       }
-    ),
+      error(
+        503,
+        'We could not check your access to this studio just now. Please try again.'
+      );
+    }),
     getMyOrganizations().catch((err: unknown) => {
       logger.error('studio-layout:getMyOrganizations failed', {
         orgId: org.id,

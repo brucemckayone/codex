@@ -241,10 +241,11 @@ export interface BrandingSettingsResponse {
   darkModeOverrides: string | null;
   /** Codex-wwedk: dark-theme tokenOverrides JSON (parallel to tokenOverrides). */
   darkTokenOverrides: string | null;
-  // Hero layout
-  heroLayout: string;
   // Pricing FAQ (JSON string: PricingFaqItem[])
   pricingFaq: string | null;
+  // The Front's settings (JSON string; read with `readFront` from
+  // @codex/validation). Codex-4mxee.12.3.
+  front: string | null;
 }
 
 /**
@@ -311,7 +312,6 @@ export interface PublicBrandingResponse {
   fontHeading: string | null;
   radiusValue: number;
   densityValue: number;
-  heroLayout: string;
 }
 
 /**

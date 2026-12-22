@@ -8,92 +8,48 @@
  * when it definitively answered "no such org" (see resolveOrgOrThrow).
  */
 
-import type { KVNamespace } from '@cloudflare/workers-types';
-import { CacheType, VersionedCache } from '@codex/cache';
+import type { Cookies } from '@sveltejs/kit';
 import { error } from '@sveltejs/kit';
+import { dev } from '$app/environment';
+import {
+  parseSidebarFold,
+  SIDEBAR_FOLD_COOKIE,
+} from '$lib/components/layout/SidebarRail/sidebar-fold';
+import {
+  type SidebarPortal,
+  toSidebarPortals,
+} from '$lib/components/layout/SidebarRail/sidebar-lists';
+import type { EnrolledCourseSummary } from '$lib/journeys/types';
 import { logger } from '$lib/observability';
-import { createServerApi } from '$lib/server/api';
+import { ALL_PARTS, type SetPart } from '$lib/org-copy/parts';
+import {
+  drawnForAnyoneSignedIn,
+  drawnOnceInside,
+  partsDrawnAt,
+} from '$lib/org-copy/places';
+import { lastKindOf, type SomeSets } from '$lib/org-copy/sets';
+import type { createServerApi } from '$lib/server/api';
 import { ApiError } from '$lib/server/errors';
+import { markNotKept } from '$lib/server/front-copy';
+import {
+  absorbKnownMissingSlug,
+  rememberMissingSlug,
+  resetMissingOrgSlugs,
+} from '$lib/server/missing-org-slugs';
+import { readOrgAppIcon } from '$lib/server/org-app-icon';
+import {
+  readOrgSets,
+  readOrgVersions,
+  type SetsContext,
+} from '$lib/server/org-sets';
+import { requestApi } from '$lib/server/request-reads';
+import { readViewerInside } from '$lib/server/viewer-inside';
 import type { SubscriptionTier } from '$lib/types';
 import type { LayoutServerLoad } from './$types';
 
-/**
- * Isolate-local negative cache for slugs that definitively do not resolve.
- *
- * The wildcard subdomain route is open-ended by design — ANY host reaches this
- * load — so an unknown slug is not an edge case. Under a subdomain scan it is
- * the majority of traffic: 6,937 Neon `/sql` calls in 24h against 239 real
- * visits (Codex-kgrdp.20). Every probe used to walk the whole chain — public
- * info → organization-api → Neon → 404, then the auth fallback → Neon → 404
- * again — and log at `error` on the way out.
- *
- * WHY MEMORY AND NOT KV. A KV-backed negative cache costs a WRITE per novel
- * slug, and KV's free tier allows 1,000 writes/day billed ACCOUNT-wide. A
- * scanner feeding random slugs would convert a read/DB problem into a
- * write-quota outage that also takes down the session cache and the rate
- * limiter — i.e. it would hand the attacker a cheaper weapon than the one
- * we're disarming. It would also be un-invalidatable: nothing in the
- * org-create path knows to clear a negative marker, so a slug probed a moment
- * before its org was created would keep 404-ing until the marker expired.
- * Module scope costs zero KV operations, zero subrequests and zero DB queries,
- * and a short TTL self-heals.
- *
- * WHAT IT BUYS, HONESTLY. An isolate is not shared across colos, so this
- * absorbs a burst rather than deduplicating globally. That matches the traffic
- * being defended against: a scan lands repeatedly on a small number of
- * isolates, and each pays exactly one probe per slug per TTL window before
- * going free. The first probe per isolate still costs the honest price of
- * answering correctly.
- */
-const MISSING_SLUG_TTL_MS = 60_000;
-
-/**
- * Hard bound on entries — random-slug scanning would otherwise grow the map
- * without limit inside a long-lived isolate. A negative cache is entirely
- * expendable, so eviction is deliberately crude: prune what has expired, then
- * drop the oldest insertions.
- */
-const MISSING_SLUG_MAX_ENTRIES = 256;
-
-/** slug → epoch ms at which its negative entry expires. */
-const missingSlugExpiry = new Map<string, number>();
-
-/**
- * Absorbed-probe counter, rolled up rather than logged per request.
- *
- * The old code emitted one `error`-level record per unknown slug, which is why
- * this route is the top source of production errors — a scan does not merely
- * cost subrequests, it costs log volume. One record per
- * {@link MISSING_SLUG_ROLLUP_EVERY} absorbed probes still tells an operator a
- * scan is in progress and being served for free, without reintroducing
- * per-request spam.
- */
-const MISSING_SLUG_ROLLUP_EVERY = 100;
-let missingSlugHits = 0;
-
-function isKnownMissingSlug(slug: string): boolean {
-  const expiresAt = missingSlugExpiry.get(slug);
-  if (expiresAt === undefined) return false;
-  if (expiresAt > Date.now()) return true;
-  missingSlugExpiry.delete(slug);
-  return false;
-}
-
-function rememberMissingSlug(slug: string): void {
-  const now = Date.now();
-  if (missingSlugExpiry.size >= MISSING_SLUG_MAX_ENTRIES) {
-    for (const [key, expiresAt] of missingSlugExpiry) {
-      if (expiresAt <= now) missingSlugExpiry.delete(key);
-    }
-    // Map iterates in insertion order, so the first key is the oldest.
-    while (missingSlugExpiry.size >= MISSING_SLUG_MAX_ENTRIES) {
-      const oldest = missingSlugExpiry.keys().next().value;
-      if (oldest === undefined) break;
-      missingSlugExpiry.delete(oldest);
-    }
-  }
-  missingSlugExpiry.set(slug, now + MISSING_SLUG_TTL_MS);
-}
+// The negative cache for slugs that do not resolve lives in
+// `$lib/server/missing-org-slugs` (moved for Codex-4mxee.10.8, so a place that
+// reads its org without `parent()` consults it too). Its reasoning is there.
 
 /**
  * Test seam — clears the negative cache between cases.
@@ -104,8 +60,7 @@ function rememberMissingSlug(slug: string): void {
  * `_`. That is the sanctioned escape hatch for a non-route export.
  */
 export function _resetMissingOrgSlugCache(): void {
-  missingSlugExpiry.clear();
-  missingSlugHits = 0;
+  resetMissingOrgSlugs();
 }
 
 export const load: LayoutServerLoad = async ({
@@ -114,27 +69,36 @@ export const load: LayoutServerLoad = async ({
   platform,
   cookies,
   depends,
+  route,
+  untrack,
+  fetch,
 }) => {
   // Enable invalidate('cache:org-versions') on the client.
   // Separate from platform 'cache:versions' to prevent cross-subdomain invalidation.
   depends('cache:org-versions');
+  // Who you are here decides the frame and its sets (`inside`), as it does the
+  // page under it (`org-place`): a follow, or a sign-in in another tab, re-runs
+  // both. The page alone drew For you with no sets: a blank page.
+  depends('app:auth');
   const { slug } = params;
 
   // Cheapest possible answer first: a slug this isolate already resolved as a
   // definitive 404 never reaches the network again inside the TTL window.
-  if (isKnownMissingSlug(slug)) {
-    missingSlugHits++;
-    if (missingSlugHits % MISSING_SLUG_ROLLUP_EVERY === 0) {
-      logger.warn('Org layout: absorbing unknown-slug probes', {
-        absorbedProbes: missingSlugHits,
-        distinctSlugs: missingSlugExpiry.size,
-      });
-    }
+  if (absorbKnownMissingSlug(slug)) {
     error(404, `Organization "${slug}" not found`);
   }
 
   const layoutTimer = logger.startTimer('org-layout', { threshold: 3000 });
-  const api = createServerApi(platform, cookies);
+  // This request's viewer facts are read once and shared with the place
+  // beside it (`$lib/server/request-reads`, Codex-4mxee.10.8).
+  const api = requestApi({ platform, cookies, locals });
+  // The studio draws none of the org's sets, and only a local-first place
+  // waits for them. Untracked: the route must not make this load re-run on
+  // every move (Kit re-runs a load that read it).
+  const studio = untrack(() => route.id?.includes('/studio') ?? false);
+  const drawn = untrack(() => partsDrawnAt(route.id));
+  const forSignedIn = untrack(() => drawnForAnyoneSignedIn(route.id));
+  const onceInside = untrack(() => drawnOnceInside(route.id));
 
   /**
    * Why control reached the bottom of this load, if it does.
@@ -169,14 +133,25 @@ export const load: LayoutServerLoad = async ({
 
     if (org && typeof org === 'object' && 'id' in org) {
       layoutTimer.end({ slug, path: 'public' });
+      // A part of the org the worker could not read (its brand, its film's
+      // host) fell back to empty: no copy of this page is kept
+      // (Codex-4mxee.13.1).
+      if (org.partial) markNotKept(locals, 'org');
 
       // Stream version keys for client-side staleness detection (non-blocking).
       // Versions don't affect first paint — only used by $effect after hydration.
-      const versions = readOrgVersions(platform, org.id, locals.user?.id);
+      const versions = readOrgVersions(platform, org, locals.user?.id);
 
       // Fetch tiers for "Included" badges (public, KV-cached ~10ms).
       // User subscription data is loaded client-side via subscriptionCollection.
-      const tiers = loadOrgTiers(api, org.id);
+      const tiers = loadOrgTiers(api, org.id, locals);
+      const frame = await loadFrame(api, org, locals.user, cookies, {
+        studio,
+        drawn,
+        forSignedIn,
+        onceInside,
+        context: setsContext(org, platform, fetch),
+      });
 
       return {
         org,
@@ -186,6 +161,7 @@ export const load: LayoutServerLoad = async ({
         subscriptionContext: tiers
           .then((t) => ({ tiers: t }))
           .catch(() => ({ tiers: [] as SubscriptionTier[] })),
+        ...frame,
       };
     }
   } catch (err) {
@@ -253,14 +229,25 @@ export const load: LayoutServerLoad = async ({
 
     if (org) {
       layoutTimer.end({ slug, path: 'auth-fallback' });
+      // The fallback's org has none of the public read's brand and settings:
+      // no copy of this page is kept (Codex-4mxee.13.1).
+      markNotKept(locals, 'org');
 
-      const versions = readOrgVersions(platform, org.id, locals.user?.id);
+      const versions = readOrgVersions(platform, org, locals.user?.id);
 
       // Fetch tiers for "Included" badges (public, KV-cached ~10ms).
       // User subscription data is loaded client-side via subscriptionCollection.
-      const tiers = loadOrgTiers(api, org.id);
+      const tiers = loadOrgTiers(api, org.id, locals);
+      const frame = await loadFrame(api, org, locals.user, cookies, {
+        studio,
+        drawn,
+        forSignedIn,
+        onceInside,
+        context: setsContext(org, platform, fetch),
+      });
 
       return {
+        ...frame,
         org: {
           id: org.id,
           slug: org.slug,
@@ -275,11 +262,10 @@ export const load: LayoutServerLoad = async ({
           // No intro film on this fallback: it is drawn only from the public
           // info, which reads it by its minter's own check (Codex-376dl).
           introFilm: null,
-          // Auth fallback doesn't carry branding/feature flags — fall back to
-          // the same defaults the public endpoint uses so consumers reading
-          // `data.org.heroLayout` / `data.org.enableSubscriptions` don't see
-          // `undefined` and silently render the wrong layout/UI.
-          heroLayout: 'default' as const,
+          // Auth fallback doesn't carry feature flags — fall back to the
+          // same default the public endpoint uses so consumers reading
+          // `data.org.enableSubscriptions` don't see `undefined` and
+          // silently render the wrong UI.
           enableSubscriptions: true,
         },
         // Auth fallback doesn't include feature flags — default to true
@@ -339,6 +325,126 @@ export const load: LayoutServerLoad = async ({
 };
 
 /**
+ * The app's frame (Org Home epic 4, Codex-4mxee.4.2): whether this person is
+ * inside (they get the sidebar, the action bar and the dock's places; see
+ * `$lib/server/viewer-inside`), the sidebar's remembered fold (a cookie, so
+ * the first HTML has the page column's width right), and the portals the
+ * sidebar lists. The gate is AWAITED: it sets the page's structure. The
+ * portals are STREAMED (secondary, under the sidebar's own skeleton) and read
+ * only for someone inside.
+ *
+ * THE SETS RIDE ALONG (Codex-4mxee.10.9): for someone inside, the org's
+ * catalogue and their standing here (`$lib/server/org-sets`), so the browser
+ * keeps them: every move to a local-first place after it is drawn from that
+ * copy and asks nothing. Only the PARTS a place draws are AWAITED
+ * (`$lib/org-copy/places`), read beside the gate (the standing shares the
+ * gate's own reads of who you are, `request-reads`), so its first page is
+ * drawn complete. Every other part is STREAMED (`setsLater`,
+ * Codex-4mxee.10.10): awaited, they held the first answer back on reads the
+ * place does not draw (whole sets cost Your library 62% and Watch 10% on
+ * their first answer, the lead's step 2, 2026-12-17). A visitor gets none (their pages are
+ * unchanged); the studio draws none. And the kind Browse opens (the last-kind
+ * cookie), so Browse goes straight to its place.
+ */
+async function loadFrame(
+  api: ReturnType<typeof createServerApi>,
+  org: { id: string; slug: string },
+  user: App.Locals['user'],
+  cookies: Cookies,
+  place: {
+    studio: boolean;
+    drawn: readonly SetPart[];
+    /** The place is for anyone signed in: its own sets are read for them too. */
+    forSignedIn: boolean;
+    /** Its sets wait for the gate: the address is the Front's for anyone else. */
+    onceInside: boolean;
+    context: SetsContext;
+  }
+): Promise<{
+  inside: boolean;
+  sidebarFold: ReturnType<typeof parseSidebarFold>;
+  yourPortals: Promise<SidebarPortal[]>;
+  sets: SomeSets | null;
+  setsLater: Promise<SomeSets | null> | null;
+  lastKind: string | null;
+}> {
+  const readSets = !!user && !place.studio;
+  // The parts this place draws its first page from are awaited, read beside
+  // the gate (the standing shares the gate's reads of who you are). Every
+  // other part is streamed once the gate has said you are inside: the
+  // browser still keeps it for the next move, and the first answer waits on
+  // none of it.
+  const drawn = readSets ? place.drawn : [];
+  const early =
+    drawn.length > 0 && !place.onceInside
+      ? readOrgSets(api, org, drawn, place.context)
+      : null;
+  const inside = await readViewerInside(api, org.id, user);
+  const awaited =
+    early ??
+    (inside && drawn.length > 0
+      ? readOrgSets(api, org, drawn, place.context)
+      : null);
+  const rest = ALL_PARTS.filter((name) => !drawn.includes(name));
+  // The rest is read once the parts drawn here are in. Started beside them,
+  // its dozen reads queued the first answer's own behind them on the same
+  // workers (Watch +16%, Your library +30% against the base, fair-2.json,
+  // 2026-12-17); after them, it costs the first answer nothing.
+  const later =
+    readSets && inside && rest.length > 0
+      ? (awaited ?? Promise.resolve(null))
+          .catch(() => null)
+          .then(() => readOrgSets(api, org, rest, place.context))
+          .catch(() => null)
+      : null;
+  const sets = (inside || place.forSignedIn) && awaited ? await awaited : null;
+  // The sidebar's portals are your activity's: read once, by it, awaited or
+  // streamed (its own read otherwise, as before).
+  const courses = (
+    sets?.activity?.courses ? Promise.resolve(sets) : later
+  )?.then((read) => read?.activity?.courses);
+  return {
+    inside,
+    sets,
+    setsLater: later,
+    lastKind: lastKindOf((name) => cookies.get(name)) ?? null,
+    sidebarFold: parseSidebarFold(cookies.get(SIDEBAR_FOLD_COOKIE)),
+    yourPortals: inside
+      ? (courses
+          ? courses.then((read) => {
+              if (!read?.ok) throw new Error('your portals were not read');
+              return read.value;
+            })
+          : api.access.listEnrolledCourses(org.id)
+        )
+          .then((rows: EnrolledCourseSummary[]) => toSidebarPortals(rows))
+          .catch(() => [] as SidebarPortal[])
+      : Promise.resolve([] as SidebarPortal[]),
+  };
+}
+
+/**
+ * What a read of the sets needs from this request: its time (where "since"
+ * starts on a first visit), and the app icon check (You's install row), which
+ * reads the logo through the request's own platform.
+ */
+function setsContext(
+  org: { logoUrl?: string | null },
+  platform: App.Platform | undefined,
+  fetch: typeof globalThis.fetch
+): SetsContext {
+  return {
+    now: new Date(),
+    appIcon: async () =>
+      (await readOrgAppIcon(org.logoUrl ?? null, {
+        platform,
+        fetch,
+        local: dev,
+      })) !== null,
+  };
+}
+
+/**
  * Load org tiers for badge display.
  *
  * Tiers are public and KV-cached (~10ms). User subscription data
@@ -347,64 +453,12 @@ export const load: LayoutServerLoad = async ({
  */
 async function loadOrgTiers(
   api: ReturnType<typeof createServerApi>,
-  orgId: string
-): Promise<SubscriptionTier[]> {
-  return api.tiers.list(orgId).catch(() => [] as SubscriptionTier[]);
-}
-
-/**
- * Read org-related version keys from KV for client-side staleness detection.
- * Optionally reads user library + subscription versions when userId is provided
- * (for post-purchase / cross-device invalidation).
- * Returns {} gracefully when KV is unavailable.
- *
- * Codex-kgrdp.6 — this used to read a fourth key, `org:config:{orgId}`, and
- * that read was dead on arrival: NOTHING on the platform ever calls
- * `cache.invalidate('org:config:{orgId}')`. The org worker caches public info
- * keyed by SLUG (`cache.get(slug, CacheType.ORG_CONFIG, …)` in
- * workers/organization-api/src/routes/organizations.ts), so the version key it
- * bumps is `cache:version:{slug}`, never `cache:version:org:config:{orgId}`.
- * `getVersion` therefore returned null on every request forever;
- * `getStaleKeys` drops null versions, `updateStoredVersions` skips them, and
- * `resolveStaleCacheTargets` maps that key to no client collection at all (it
- * is explicitly whitelisted out of the unmapped-key warning). Dropping it
- * removes 1 of 4 billed KV reads for a signed-in visitor and 1 of 2 for an
- * anonymous one, with provably no behaviour change.
- */
-async function readOrgVersions(
-  platform: App.Platform | undefined,
   orgId: string,
-  userId?: string
-): Promise<Record<string, string | null>> {
-  const versions: Record<string, string | null> = {};
-  if (!platform?.env?.CACHE_KV) return versions;
-
-  try {
-    const cache = new VersionedCache({
-      kv: platform.env.CACHE_KV as KVNamespace,
-      waitUntil: platform.context
-        ? (promise: Promise<unknown>) => platform.context.waitUntil(promise)
-        : undefined,
-    });
-    const orgContentKey = CacheType.COLLECTION_ORG_CONTENT(orgId);
-    const libraryKey = userId
-      ? CacheType.COLLECTION_USER_LIBRARY(userId)
-      : null;
-    const subscriptionKey = userId
-      ? CacheType.COLLECTION_USER_SUBSCRIPTION(userId, orgId)
-      : null;
-
-    const keys = [
-      orgContentKey,
-      ...(libraryKey ? [libraryKey] : []),
-      ...(subscriptionKey ? [subscriptionKey] : []),
-    ];
-    const results = await Promise.all(keys.map((k) => cache.getVersion(k)));
-    for (let i = 0; i < keys.length; i++) {
-      versions[keys[i]] = results[i];
-    }
-  } catch {
-    // Graceful degradation — versions stay empty, no staleness detection
-  }
-  return versions;
+  locals: App.Locals
+): Promise<SubscriptionTier[]> {
+  return api.tiers.list(orgId).catch(() => {
+    // Drawn with no plans: no copy of this page is kept (Codex-4mxee.13.1).
+    markNotKept(locals, 'tiers');
+    return [] as SubscriptionTier[];
+  });
 }

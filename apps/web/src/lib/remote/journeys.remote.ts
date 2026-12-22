@@ -50,6 +50,7 @@ import type { SellPreview } from '$lib/page-builder/render';
 import { createServerApi } from '$lib/server/api';
 import { ApiError } from '$lib/server/errors';
 import { persistPracticeCompletion } from '$lib/server/journeys/round-d-seam';
+import { requestApi } from '$lib/server/request-reads';
 import { getSubdomainContext } from '$lib/utils/subdomain';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -68,11 +69,13 @@ const coursePageSchema = z.object({ slug: z.string().min(1) });
 export const getCoursePage = query(
   coursePageSchema,
   async ({ slug }): Promise<JourneyCoursePage | null> => {
-    const { platform, cookies, url } = getRequestEvent();
-    const context = getSubdomainContext(url.hostname);
+    const event = getRequestEvent();
+    const context = getSubdomainContext(event.url.hostname);
     if (context.type !== 'organization') return null;
 
-    const api = createServerApi(platform, cookies);
+    // The request's own api: its org read is the org layout's, not a second
+    // one (Codex-4mxee.10.18 step 10).
+    const api = requestApi(event);
     const org = await api.org.getPublicInfo(context.slug);
     if (!org || typeof org !== 'object' || !('id' in org)) return null;
 
@@ -228,8 +231,9 @@ const discoverJourneysSchema = z
 export const listPublishedJourneys = query(
   discoverJourneysSchema,
   async (input): Promise<JourneyCardView[]> => {
-    const { platform, cookies, url } = getRequestEvent();
-    const api = createServerApi(platform, cookies);
+    const event = getRequestEvent();
+    const { url } = event;
+    const api = requestApi(event);
 
     // Caller-supplied org wins — it is already resolved, so skip the hop.
     let orgId = input?.organizationId;
@@ -280,13 +284,13 @@ export const listPublishedJourneys = query(
  */
 export const listEnrolledJourneys = query(
   async (): Promise<EnrolledJourneyCard[]> => {
-    const { platform, cookies, url, locals } = getRequestEvent();
-    if (!locals.user) return [];
+    const event = getRequestEvent();
+    if (!event.locals.user) return [];
 
-    const context = getSubdomainContext(url.hostname);
+    const context = getSubdomainContext(event.url.hostname);
     if (context.type !== 'organization') return [];
 
-    const api = createServerApi(platform, cookies);
+    const api = requestApi(event);
     const org = await api.org.getPublicInfo(context.slug);
     if (!org || typeof org !== 'object' || !('id' in org)) return [];
 
@@ -314,10 +318,10 @@ async function resolveStudioOrg(): Promise<{
   api: ReturnType<typeof createServerApi>;
   orgId: string;
 } | null> {
-  const { platform, cookies, url } = getRequestEvent();
-  const context = getSubdomainContext(url.hostname);
+  const event = getRequestEvent();
+  const context = getSubdomainContext(event.url.hostname);
   if (context.type !== 'organization') return null;
-  const api = createServerApi(platform, cookies);
+  const api = requestApi(event);
   const org = await api.org.getPublicInfo(context.slug);
   if (!org || typeof org !== 'object' || !('id' in org)) return null;
   return { api, orgId: (org as { id: string }).id };

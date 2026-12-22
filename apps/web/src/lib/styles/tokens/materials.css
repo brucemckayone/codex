@@ -32,3 +32,40 @@
   -webkit-backdrop-filter: blur(var(--blur-md));
   border: 1px solid var(--material-glass-border);
 }
+
+/* THE FRAME'S GLASS (Org Home epic 4; Codex-4mxee.4.3, 4.4): one material for
+   the desktop's action bar and the phone's dock. --material-glass always lifts
+   lightness, which on a mid-tone ground moves the glass toward its own light
+   ink (1.18:1 on #0F766E). So this ground is the page's, stepped AWAY FROM ITS
+   INK: mixed toward white or black by the same test that picks a ground's ink
+   (tokens/org-brand.css: lightness above 0.6 takes dark ink), the dock's
+   formula from #722. Declared on the element itself, so it reads the org's
+   own ground and ink wherever it sits; a :root token would freeze the
+   platform's. Blurred and saturated behind (Apple's glass, not frosted
+   plastic), a hairline edge drawn as a ring (no layout shift), a lit rim,
+   and a shadow.
+   --frame-glass-alpha: how much of the ground; 94% the bar (denser glass,
+   the owner's D2 pick), 88% the dock (the owner's D3 "blend").
+   --frame-glass-shadow: the bar takes the two largest shadows, so it stands
+   out from the page; the dock its lighter one. */
+.frame-glass {
+  --_frame-ground: color-mix(
+    in oklab,
+    var(--color-background) 72%,
+    oklch(from var(--color-background) clamp(0, (l - 0.6) * 1000, 1) 0 0)
+  );
+  background:
+    linear-gradient(
+      to bottom,
+      oklch(from var(--_frame-ground) calc(l + 0.25) c h / 0.16),
+      transparent 55%
+    ),
+    color-mix(in oklab, var(--_frame-ground) var(--frame-glass-alpha, 94%), transparent);
+  backdrop-filter: blur(var(--blur-xl)) saturate(1.8);
+  -webkit-backdrop-filter: blur(var(--blur-xl)) saturate(1.8);
+  box-shadow:
+    0 0 0 var(--border-width) color-mix(in oklab, var(--color-text) 12%, transparent),
+    inset 0 var(--border-width) 0
+      oklch(from var(--_frame-ground) calc(l + 0.35) calc(c * 0.5) h / 0.55),
+    var(--frame-glass-shadow, var(--shadow-xl), var(--shadow-lg));
+}

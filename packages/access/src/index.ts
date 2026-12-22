@@ -101,6 +101,10 @@ export {
   createContentAccessService,
   DEFAULT_STREAMING_URL_TTL_SECONDS,
 } from './services/ContentAccessService';
+export type {
+  SavedItem,
+  SavedItemsPage,
+} from './services/content-access/saved-items';
 // Course monetization: tier-access management (N1 guard) + offer read (WP-6).
 export { CourseAccessService } from './services/course-access-service';
 export type {
@@ -147,6 +151,7 @@ export type {
   ContentHeldBy,
   CourseEntryResponse,
   CourseFilmStreamResponse,
+  FreePreviewResponse,
   MediaPreviewResponse,
   OrgFilmStreamResponse,
   PlaybackProgressResponse,

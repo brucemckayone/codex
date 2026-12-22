@@ -22,28 +22,147 @@
   }
 }
 
-/* ── Page content dissolve (shader shows through) ── */
+/* ── A new place: a quick fade (the motion language, Codex-4mxee.4.1) ──
+   Moving between places is the quietest motion there is (Apple: "avoid adding
+   motion to UI interactions that occur frequently"): the old page goes and
+   the new one comes in the same quick fade, nothing travels and nothing
+   blurs. `$lib/motion/view-transition` skips the transition altogether
+   under Reduce Motion, so the gate below is only the fallback. */
 
 ::view-transition-old(page-content) {
-  animation: content-dissolve-out 600ms var(--ease-out, ease-out) both;
+  animation: content-fade-out var(--duration-fade) var(--ease-fade) both;
 }
 
 ::view-transition-new(page-content) {
-  animation: content-dissolve-in 600ms var(--ease-out, ease-out) 100ms both;
+  animation: content-fade-in var(--duration-fade) var(--ease-fade) both;
 }
 
-@keyframes content-dissolve-out {
+@keyframes content-fade-out {
   to {
     opacity: 0;
-    filter: blur(4px);
   }
 }
 
-@keyframes content-dissolve-in {
+@keyframes content-fade-in {
   from {
     opacity: 0;
-    filter: blur(4px);
   }
+}
+
+/* ── Into a topic, and between topics (Codex-4mxee.6.3, round TM1) ──
+   The way in grows into the topic's top: one box opening out from one into
+   the other on the travel spring, its picture travelling into the top's
+   picture, the words following once the box is most of the way. Back is the
+   same, reversed. Only while a move runs (`html[data-topic-move]`, set by
+   `$lib/motion/topic-move`), so every other navigation keeps its fade; under
+   Reduce Motion none is started, and the duration tokens are near zero. */
+
+html[data-topic-move]::view-transition-group(topic-card),
+html[data-topic-move]::view-transition-group(topic-pic) {
+  animation-duration: var(--duration-travel);
+  animation-timing-function: var(--ease-travel);
+}
+
+html[data-topic-move]::view-transition-image-pair(topic-card),
+html[data-topic-move]::view-transition-group(topic-pic) {
+  overflow: clip;
+}
+
+/* Each face at its own size, anchored at the box's corner (the motion
+   language's grow): a name never balloons, the top is revealed, not
+   squeezed. */
+html[data-topic-move]::view-transition-old(topic-card),
+html[data-topic-move]::view-transition-new(topic-card) {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: none;
+  object-position: left top;
+  mix-blend-mode: normal;
+  animation-duration: var(--duration-travel);
+  animation-timing-function: linear;
+}
+
+/* The picture travels as one picture: each view fills the box as it changes
+   shape, so a square thumbnail and the wide top read as one picture. */
+html[data-topic-move]::view-transition-old(topic-pic),
+html[data-topic-move]::view-transition-new(topic-pic) {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  animation-duration: var(--duration-travel);
+  animation-timing-function: var(--ease-travel);
+}
+
+/* The page under it crossfades on the quick time, old into new, so one
+   topic's colour hands over to the next with no white between them. */
+html[data-topic-move]::view-transition-old(page-content),
+html[data-topic-move]::view-transition-new(page-content) {
+  animation-duration: var(--duration-quick);
+  animation-timing-function: var(--ease-quick);
+}
+
+html[data-topic-move='in']::view-transition-old(topic-card) {
+  animation-name: topic-lead-out;
+}
+
+html[data-topic-move='in']::view-transition-new(topic-card) {
+  animation-name: topic-words-in;
+}
+
+html[data-topic-move='out']::view-transition-old(topic-card) {
+  animation-name: topic-words-out;
+}
+
+html[data-topic-move='out']::view-transition-new(topic-card) {
+  animation-name: topic-lead-in;
+}
+
+@keyframes topic-lead-out {
+  0% {
+    opacity: 1;
+  }
+  30%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes topic-words-in {
+  0%,
+  40% {
+    opacity: 0;
+  }
+  90%,
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes topic-words-out {
+  0% {
+    opacity: 1;
+  }
+  35%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes topic-lead-in {
+  0%,
+  55% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+/* A view transition's layer would take every tap until it ends, and that tap
+   is lost (the HIG: "Let people cancel motion"). The page under it keeps
+   them. */
+::view-transition {
+  pointer-events: none;
 }
 
 /* Respect reduced motion */
@@ -51,7 +170,13 @@
   ::view-transition-old(sidebar-nav),
   ::view-transition-new(sidebar-nav),
   ::view-transition-old(page-content),
-  ::view-transition-new(page-content) {
+  ::view-transition-new(page-content),
+  ::view-transition-group(topic-card),
+  ::view-transition-old(topic-card),
+  ::view-transition-new(topic-card),
+  ::view-transition-group(topic-pic),
+  ::view-transition-old(topic-pic),
+  ::view-transition-new(topic-pic) {
     animation-duration: 0.01ms !important;
   }
 }

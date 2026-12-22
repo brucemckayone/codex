@@ -102,15 +102,12 @@ function refusals(source: string, map: Record<string, unknown> | undefined) {
 }
 
 /**
- * The keys the fine-tune colour panel and the header-layout panel write.
- * They are declared inside the components (`{ key: '…' }` rows, and a
- * colour's `linkedKey`), so they are read from their source.
+ * The keys the fine-tune colour panel writes. They are declared inside the
+ * component (`{ key: '…' }` rows, and a colour's `linkedKey`), so they are
+ * read from its source.
  */
 function panelKeys(): string[] {
-  return [
-    'BrandEditorFineTuneColors.svelte',
-    'BrandEditorHeaderLayout.svelte',
-  ].flatMap((file) => {
+  return ['BrandEditorFineTuneColors.svelte'].flatMap((file) => {
     const source = readFileSync(
       join(import.meta.dirname, '../components/brand-editor/levels', file),
       'utf8'
@@ -154,7 +151,6 @@ describe('what the brand editor writes passes its own save rule (Codex-403d3)', 
   it('every key it can write fits under the entry limit, with room', () => {
     const colourKeys = panelKeys();
     expect(colourKeys.length).toBeGreaterThan(40);
-    expect(colourKeys).toContain('hero-hide-title');
     expect(colourKeys).toContain('hero-title-blend');
     // The Cards control's keys (Codex-7104r): the style, and every style's
     // dials, which are kept per style, so they all can be stored at once.

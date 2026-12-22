@@ -79,8 +79,9 @@
     `auto`: the panel lifts in and the overlay fades in, on open only.
     `drop`: the panel falls 20px into place over 200ms while the overlay
     fades over 150ms, and leaves the same way (a command palette). `rise`:
-    the panel rises 400px into place over 300ms while the overlay fades over
-    200ms, and leaves the same way (a bottom sheet). `none`: it appears and
+    the panel rises 400px into place on the settle spring while the overlay
+    fades (the motion language's fade), and leaves the same way (a bottom
+    sheet; Codex-4mxee.4.1). `none`: it appears and
     goes at once. Under reduced motion `drop` and `rise` are instant, as the
     duration tokens make `auto`.
 -->
@@ -91,6 +92,7 @@
   import { prefersReducedMotion } from 'svelte/motion';
   import { fade, fly } from 'svelte/transition';
   import { XIcon } from '$lib/components/ui/Icon';
+  import { FADE_MS, SPRINGS, springEasing } from '$lib/motion/springs';
   import { forwardBrandTokens } from '$lib/utils/portal-brand';
   import type { CssLength } from './css-length';
 
@@ -170,14 +172,19 @@
 
   /**
    * `drop` and `rise`: the panel's fly and the overlay's fade, both ways, in
-   * ms as Svelte's transitions take them. 200 is --duration-normal and 300
-   * --duration-slow; 150, between --duration-fast and --duration-normal, is
-   * the search palette's fade as it was measured. A token change does not
-   * reach them.
+   * ms as Svelte's transitions take them. 200 is --duration-normal; 150,
+   * between --duration-fast and --duration-normal, is the search palette's
+   * fade as it was measured. A sheet (`rise`) moves on the motion language's
+   * settle spring, the same curve as `--ease-settle` ($lib/motion/springs).
    */
   const TRAVEL = {
-    drop: { y: -20, duration: 200, overlay: 150 },
-    rise: { y: 400, duration: 300, overlay: 200 },
+    drop: { y: -20, duration: 200, easing: undefined, overlay: 150 },
+    rise: {
+      y: 400,
+      duration: SPRINGS.settle.duration,
+      easing: springEasing(SPRINGS.settle),
+      overlay: FADE_MS,
+    },
   } as const;
   const travel = $derived(
     !drawer && (motion === 'drop' || motion === 'rise') && !prefersReducedMotion.current
@@ -188,7 +195,9 @@
   // can't before the node is removed. Every other panel gets `{}`, which
   // Svelte finishes at once, so it still opens and closes synchronously.
   const panelMotion = (node: Element) =>
-    travel ? fly(node, { y: travel.y, duration: travel.duration }) : {};
+    travel
+      ? fly(node, { y: travel.y, duration: travel.duration, easing: travel.easing })
+      : {};
   const overlayMotion = (node: Element) => (travel ? fade(node, { duration: travel.overlay }) : {});
 </script>
 

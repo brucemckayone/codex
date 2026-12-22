@@ -44,25 +44,31 @@ import type {
   PracticeCompletionRecord,
 } from '$lib/journeys/types';
 import { logger } from '$lib/observability';
-import { createServerApi } from '$lib/server/api';
+import type { createServerApi } from '$lib/server/api';
+import { requestApi } from '$lib/server/request-reads';
 import { getSubdomainContext } from '$lib/utils/subdomain';
 
 /**
  * The request context each seam call needs. Structurally satisfied by both a
  * SvelteKit server-load event and a remote-function `getRequestEvent()`.
  * `platform` + `cookies` build the session-forwarding server API client; `url`
- * resolves the org host for the (org-scoped) course-by-slug lookup; `locals` is
- * carried for callers' convenience (unused by the calls themselves — the worker
- * derives the user from the session cookie).
+ * resolves the org host for the (org-scoped) course-by-slug lookup; `locals`
+ * holds the request's read memo (`request-reads`), so a read the org layout
+ * already made is shared. The worker still derives the user from the session
+ * cookie.
  */
 export type SeamContext = Pick<
   RequestEvent,
   'platform' | 'cookies' | 'locals' | 'url'
 >;
 
-/** Session-forwarding server API client, built from a seam context. */
+/**
+ * Session-forwarding server API client, built from a seam context: the
+ * request's own (`request-reads`), so its org read is the org layout's, not a
+ * second one (Codex-4mxee.10.18 step 10).
+ */
 function apiFor(ctx: SeamContext): ReturnType<typeof createServerApi> {
-  return createServerApi(ctx.platform, ctx.cookies);
+  return requestApi(ctx);
 }
 
 /**

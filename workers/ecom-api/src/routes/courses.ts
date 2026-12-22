@@ -24,6 +24,9 @@ const courses = new Hono<HonoEnv>();
  *
  * Optional auth: anonymous callers get the offer with `entitled: false`; an
  * authenticated caller additionally learns whether they already hold access.
+ * The paths and prices are every viewer's and come from the offer cache, by
+ * course id (`CacheType.COURSE_OFFER`, Codex-4mxee.10.18 step 8); `entitled`
+ * is read for this caller on every request and is never cached.
  */
 courses.get(
   '/:courseId/offer',

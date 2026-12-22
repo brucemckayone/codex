@@ -201,6 +201,13 @@ export const GATES = [
     run: 'pnpm --filter web run check:brand-boundary',
   },
   {
+    id: 'WEIGHT-BOUNDARIES',
+    title:
+      'No layout imports a page or $lib/collections, and no file reads the messages dynamically',
+    selfTest: 'pnpm --filter web run check:weight-boundaries:test',
+    run: 'pnpm --filter web run check:weight-boundaries',
+  },
+  {
     id: 'DIALOG-STRUCTURE',
     title: 'Dialogs are built from the shared Dialog parts',
     selfTest: 'pnpm --filter web run check:dialog-structure:test',
@@ -217,6 +224,34 @@ export const GATES = [
     title: 'A ShaderHero renderer reaches the screen only through bindOutput',
     selfTest: 'pnpm --filter web run check:output-door:test',
     run: 'pnpm --filter web run check:output-door',
+  },
+  {
+    id: 'LOADER-RULE',
+    title:
+      'A server load under the org sends its frame first, and names no more worker reads than its cap',
+    selfTest: 'pnpm --filter web run check:loader-rule:test',
+    run: 'pnpm --filter web run check:loader-rule',
+  },
+  {
+    id: 'SKELETON-RULE',
+    title:
+      'An org page draws a part it has not read yet with Awaits, and no other way',
+    selfTest: 'pnpm --filter web run check:skeleton-rule:test',
+    run: 'pnpm --filter web run check:skeleton-rule',
+  },
+  {
+    id: 'HAS-RULE',
+    title:
+      "No rule puts :has() before a subject the browser can't narrow, so a node put into the page restyles only what it can change",
+    selfTest: 'pnpm --filter web run check:has-rule:test',
+    run: 'pnpm --filter web run check:has-rule',
+  },
+  {
+    id: 'SIDE-PANEL',
+    title:
+      'A page with a panel down its right-hand side draws it with SidePanelPage, so the panel sits flush right and the action bar knows it is there',
+    selfTest: 'pnpm --filter web run check:side-panel:test',
+    run: 'pnpm --filter web run check:side-panel',
   },
   {
     id: 'SHADER',

@@ -25,7 +25,7 @@
     CONTENT_THUMBNAIL_MAX_BYTES,
     CONTENT_THUMBNAIL_MAX_MB,
     CONTENT_THUMBNAIL_MIME_TYPES,
-  } from '@codex/validation';
+  } from '@codex/validation/pure';
   import { tick } from 'svelte';
   import { Button } from '$lib/components/ui';
   import { ImageIcon, PlusIcon } from '$lib/components/ui/Icon';

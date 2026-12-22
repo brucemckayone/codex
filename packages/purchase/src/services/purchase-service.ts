@@ -190,6 +190,7 @@ import {
   writeContentPurchaseEntitlement,
   writeCoursePurchaseEntitlement,
 } from './entitlement-writer';
+import { purchaseHistoryConditions } from './purchase-history-filter';
 import { withStaleCustomerRecovery } from './resolve-customer';
 import {
   chargebackCarriesDebtOn,
@@ -3566,15 +3567,7 @@ export class PurchaseService extends BaseService {
     try {
       // Both kinds (Codex-2hxff.21). A row targets exactly one of content or a
       // course (the split-FK CHECK), so exactly one of the two joins is filled.
-      const conditions = [eq(purchases.customerId, customerId)];
-
-      if (validated.status) {
-        conditions.push(eq(purchases.status, validated.status));
-      }
-
-      if (validated.contentId) {
-        conditions.push(eq(purchases.contentId, validated.contentId));
-      }
+      const conditions = purchaseHistoryConditions(customerId, validated);
 
       const { limit, offset } = withPagination({
         page: validated.page,

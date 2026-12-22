@@ -41,12 +41,16 @@ import {
   updateJourneySellMediaBodySchema,
   userEnrollmentsQuerySchema,
 } from '@codex/validation';
-import { multipartProcedure, procedure } from '@codex/worker-utils';
+import {
+  bumpOrgContentVersion,
+  bumpOrgJourneysVersion,
+  multipartProcedure,
+  procedure,
+} from '@codex/worker-utils';
 import { Hono } from 'hono';
 import { warnOnMissingCdnBase } from './cdn-base-slot';
-import { bumpOrgContentVersion } from './content-invalidation';
 import {
-  bumpOrgJourneysVersion,
+  getCachedCoursePage,
   getCachedPublishedCourses,
   getCachedPublishedJourneys,
 } from './journeys-cache';
@@ -224,7 +228,9 @@ app.get(
  * The PUBLISHED course(s) that include a content item as a practice — the
  * standalone content page's journey cross-link (Codex-2pryk.3.10, F19/F20).
  * `auth: 'optional'` and fully PUBLIC: it reveals only published-course public
- * chrome (title/slug/org), never body or stream (NO `canView`), so it serves an
+ * chrome (title/slug/org, the cover, and the piece's stage, position and the
+ * published-practice total, Codex-4mxee.9), never body or stream (NO
+ * `canView`), so it serves an
  * anonymous visitor the same as an owner — mirroring the by-slug / sales-page
  * reads (HARDENING §E course-sell row). Returns `{ courses: [] }` when the item
  * belongs to no published course.
@@ -249,7 +255,12 @@ app.get(
     },
     handler: async (ctx): Promise<ContentCourseLinks> => {
       const { contentId } = ctx.input.params;
-      return ctx.services.courseJourney.getContentCourses(contentId);
+      // The CDN base resolves each course's cover (Codex-4mxee.9). Env, not
+      // session, so the answer stays the same for every viewer.
+      return ctx.services.courseJourney.getContentCourses(
+        contentId,
+        ctx.env.R2_PUBLIC_URL_BASE
+      );
     },
   })
 );
@@ -265,12 +276,13 @@ app.get(
  * Returns `null` when no published page/course matches (→ the load 404s). The
  * streamed sell-preview media is a separate read (`sell-preview` below).
  *
- * Cache: `private` — session-invariant (inputs are the two validated query
- * params plus the env-owned CDN base; `getCoursePage` takes no user), so `public`
- * would be safe, but this route was never in the deleted CDN allow-list. See
- * `/courses/by-slug` above. This is the highest-value widening candidate on the
- * router — it is the awaited shell of the public sales page — which is exactly
- * why it should be turned on deliberately rather than as a side effect.
+ * Cache: KV cache-aside under `COLLECTION_ORG_JOURNEYS(orgId)`
+ * (`getCachedCoursePage`, Codex-4mxee.10.18): the answer is every viewer's
+ * (inputs are the two validated query params plus the env-owned CDN base;
+ * `getCoursePage` takes no user), and every write that changes it bumps that
+ * key (the list is on `getCachedCoursePage`). A missing page is never stored.
+ * CDN: still `private`, as this route was never in the deleted CDN allow-list
+ * and a shared window could not be staled by the bump. See `/courses/by-slug`.
  * @returns {JourneyCoursePage | null}
  */
 app.get(
@@ -291,11 +303,30 @@ app.get(
       // The URL base is env-owned, so the ROUTE supplies it and the service
       // resolves `courses.coverImageKey` → the page's `og:image` (the sell
       // page's only share image; the hero still is on the STREAMED read).
-      return ctx.services.courseJourney.getCoursePage(
+      const cdnBase = ctx.env.R2_PUBLIC_URL_BASE;
+      const fetchPage = (base: string | undefined) =>
+        ctx.services.courseJourney.getCoursePage(organizationId, slug, base);
+
+      if (!ctx.env.CACHE_KV) return fetchPage(cdnBase);
+
+      // `waitUntil` is REQUIRED on every read path (Codex-e32xz): without it
+      // the data-slot put is cancelled when the response returns.
+      const cache = new VersionedCache({
+        kv: ctx.env.CACHE_KV,
+        waitUntil: (p) => ctx.executionCtx.waitUntil(p),
+        obs: ctx.obs,
+      });
+      const page = await getCachedCoursePage(
+        cache,
         organizationId,
         slug,
-        ctx.env.R2_PUBLIC_URL_BASE
+        cdnBase,
+        fetchPage
       );
+      if (ctx.obs) {
+        logCacheStats(cache, ctx.obs, { cacheType: 'journeys:page' });
+      }
+      return page;
     },
   })
 );
@@ -518,7 +549,7 @@ app.post(
 // ═══════════════════════════════════════════════════════════════════════════
 
 /**
- * GET /api/journeys/published?organizationId=&featured=true&limit=
+ * GET /api/journeys/published?organizationId=&featured=true&limit=&q=
  *
  * Published course-journeys as public discovery cards (SPEC §8.5) — the org home
  * "featured" rail (`featured=true`) + the Explore grid (all). Fully PUBLIC; no
@@ -554,7 +585,7 @@ app.get(
       query: listPublishedJourneysQuerySchema,
     },
     handler: async (ctx): Promise<JourneyCardView[]> => {
-      const { organizationId, featured, limit } = ctx.input.query;
+      const { organizationId, featured, limit, q } = ctx.input.query;
       const isFeatured = featured === 'true';
       const cdnBase = ctx.env.R2_PUBLIC_URL_BASE;
       warnOnMissingCdnBase(cdnBase, ctx.obs, 'journeys:published');
@@ -564,9 +595,14 @@ app.get(
           featured: isFeatured,
           limit,
           r2PublicUrlBase: base,
+          q,
         });
 
-      if (!ctx.env.CACHE_KV) return fetchJourneys(cdnBase);
+      // A search skips KV (Codex-4mxee.3.5): its value is unbounded, so a
+      // slot per search would fill the cache, and the slot type carries no
+      // `q`, so a cached search would answer the unsearched rail. The CDN
+      // still keys on it: it rides the query string.
+      if (!ctx.env.CACHE_KV || q) return fetchJourneys(cdnBase);
 
       // See `/courses` above — `waitUntil` is what makes the write survive.
       const cache = new VersionedCache({
@@ -784,19 +820,19 @@ app.put(
           'Path id does not match the page id in the body'
         );
       }
-      const saved = await ctx.services.courseJourney.saveJourneyPage(
-        ctx.organizationId,
-        ctx.input.body
-      );
       // A save can flip `status` to published (or away from it) and can rewrite
-      // the title the cards show, so the public rails must go stale.
-      bumpOrgJourneysVersion(
-        ctx.env,
-        ctx.executionCtx,
-        ctx.organizationId,
-        ctx.obs
-      );
-      return saved;
+      // the title the cards show, so the public rails must go stale. On a
+      // rejection too: the write may commit before its read-back fails.
+      return await ctx.services.courseJourney
+        .saveJourneyPage(ctx.organizationId, ctx.input.body)
+        .finally(() =>
+          bumpOrgJourneysVersion(
+            ctx.env,
+            ctx.executionCtx,
+            ctx.organizationId,
+            ctx.obs
+          )
+        );
     },
   })
 );
@@ -926,20 +962,23 @@ app.patch(
       body: updateJourneyOfferBodySchema,
     },
     handler: async (ctx): Promise<PageOffer> => {
-      const offer = await ctx.services.courseJourney.updateJourneyOffer(
-        ctx.organizationId,
-        ctx.input.params.pageId,
-        ctx.input.body
-      );
       // `priceCents` is on every portal card, so a price change that did not
       // reach the rails would advertise the OLD price for up to the cache TTL.
-      bumpOrgJourneysVersion(
-        ctx.env,
-        ctx.executionCtx,
-        ctx.organizationId,
-        ctx.obs
-      );
-      return offer;
+      // On a rejection too: the write may have committed.
+      return await ctx.services.courseJourney
+        .updateJourneyOffer(
+          ctx.organizationId,
+          ctx.input.params.pageId,
+          ctx.input.body
+        )
+        .finally(() =>
+          bumpOrgJourneysVersion(
+            ctx.env,
+            ctx.executionCtx,
+            ctx.organizationId,
+            ctx.obs
+          )
+        );
     },
   })
 );
@@ -1020,12 +1059,25 @@ app.patch(
       // to echo. One round-trip instead of two, and — the reason for the change —
       // the hero image would otherwise have needed the identical compensation
       // added here a second time.
-      ctx.services.courseJourney.updateJourneySellMedia(
-        ctx.organizationId,
-        ctx.input.params.pageId,
-        ctx.input.body,
-        ctx.env.R2_PUBLIC_URL_BASE
-      ),
+      ctx.services.courseJourney
+        .updateJourneySellMedia(
+          ctx.organizationId,
+          ctx.input.params.pageId,
+          ctx.input.body,
+          ctx.env.R2_PUBLIC_URL_BASE
+        )
+        // The sales page's cached shell says which films the stream carries
+        // (`filmsAttached`), so the write stales it (Codex-4mxee.10.18). On a
+        // rejection too: the write may commit before its read-back fails
+        // (Codex-kk9nv.16).
+        .finally(() =>
+          bumpOrgJourneysVersion(
+            ctx.env,
+            ctx.executionCtx,
+            ctx.organizationId,
+            ctx.obs
+          )
+        ),
   })
 );
 
@@ -1070,20 +1122,23 @@ app.patch(
       body: setJourneyFeaturedBodySchema,
     },
     handler: async (ctx): Promise<null> => {
-      await ctx.services.courseJourney.setJourneyFeatured(
-        ctx.organizationId,
-        ctx.input.params.pageId,
-        ctx.input.body.featured
-      );
       // `featured` decides which rail a card appears in AND leads the ordering of
       // both, so the featured and unfeatured slots must BOTH go stale. One bump
-      // on the shared org version key does that atomically.
-      bumpOrgJourneysVersion(
-        ctx.env,
-        ctx.executionCtx,
-        ctx.organizationId,
-        ctx.obs
-      );
+      // on the shared org version key does that atomically, on a rejection too.
+      await ctx.services.courseJourney
+        .setJourneyFeatured(
+          ctx.organizationId,
+          ctx.input.params.pageId,
+          ctx.input.body.featured
+        )
+        .finally(() =>
+          bumpOrgJourneysVersion(
+            ctx.env,
+            ctx.executionCtx,
+            ctx.organizationId,
+            ctx.obs
+          )
+        );
       return null;
     },
   })
@@ -1209,23 +1264,27 @@ app.delete(
         ctx.organizationId,
         ctx.input.params.pageId
       );
-      await ctx.services.courseJourney.setCourseCoverImageKey(
-        ctx.organizationId,
-        ctx.input.params.pageId,
-        null
-      );
-      await ctx.services.imageProcessing.deleteDroppedStill({
-        imageType: 'course_cover',
-        entityType: 'course',
-        entityId: course.courseId,
-        droppedKey: course.coverImageKey,
-      });
-      bumpOrgJourneysVersion(
-        ctx.env,
-        ctx.executionCtx,
-        ctx.organizationId,
-        ctx.obs
-      );
+      // Bumped on a rejection too: the clear may have committed.
+      try {
+        await ctx.services.courseJourney.setCourseCoverImageKey(
+          ctx.organizationId,
+          ctx.input.params.pageId,
+          null
+        );
+        await ctx.services.imageProcessing.deleteDroppedStill({
+          imageType: 'course_cover',
+          entityType: 'course',
+          entityId: course.courseId,
+          droppedKey: course.coverImageKey,
+        });
+      } finally {
+        bumpOrgJourneysVersion(
+          ctx.env,
+          ctx.executionCtx,
+          ctx.organizationId,
+          ctx.obs
+        );
+      }
       return null;
     },
   })
@@ -1367,23 +1426,27 @@ app.delete(
         ctx.organizationId,
         ctx.input.params.pageId
       );
-      await ctx.services.courseJourney.setCourseHeroImageKey(
-        ctx.organizationId,
-        ctx.input.params.pageId,
-        null
-      );
-      await ctx.services.imageProcessing.deleteDroppedStill({
-        imageType: 'course_hero',
-        entityType: 'course',
-        entityId: course.courseId,
-        droppedKey: course.heroImageKey,
-      });
-      bumpOrgJourneysVersion(
-        ctx.env,
-        ctx.executionCtx,
-        ctx.organizationId,
-        ctx.obs
-      );
+      // Bumped on a rejection too: the clear may have committed.
+      try {
+        await ctx.services.courseJourney.setCourseHeroImageKey(
+          ctx.organizationId,
+          ctx.input.params.pageId,
+          null
+        );
+        await ctx.services.imageProcessing.deleteDroppedStill({
+          imageType: 'course_hero',
+          entityType: 'course',
+          entityId: course.courseId,
+          droppedKey: course.heroImageKey,
+        });
+      } finally {
+        bumpOrgJourneysVersion(
+          ctx.env,
+          ctx.executionCtx,
+          ctx.organizationId,
+          ctx.obs
+        );
+      }
       return null;
     },
   })

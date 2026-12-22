@@ -550,6 +550,27 @@ describe('invalidatePlanSubscriberLibraries', () => {
     );
   });
 
+  // Codex-4mxee.3.4: a portal card names the tiers that include it, and a
+  // tier's checklist, delete or copy can change that list for a portal.
+  it('bumps the portals version too: a portal card carries its includedInTierIds', async () => {
+    const { cache, invalidate } = makeCache();
+    const { waitUntil, promises } = makeWaitUntil();
+
+    await invalidatePlanSubscriberLibraries({
+      db: makePlanDb(ORG_SLUG),
+      cache,
+      waitUntil,
+      organizationId: ORG_ID,
+      tierIds: [],
+      reason: 'plan_access_changed',
+    });
+    await Promise.all(promises);
+
+    expect(invalidate).toHaveBeenCalledWith(
+      CacheType.COLLECTION_ORG_JOURNEYS(ORG_ID)
+    );
+  });
+
   it('a failed slug lookup is logged and swallowed; the other bumps still land', async () => {
     const { cache, invalidate } = makeCache();
     const { waitUntil, promises } = makeWaitUntil();

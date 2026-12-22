@@ -38,11 +38,14 @@ set -e
 #   - RUNPOD_* (secrets, media-api only)
 #   - WORKER_SHARED_SECRET (secret, every worker that makes or receives a
 #     worker-to-worker HMAC call: auth, content-api, ecom-api, organization-api,
-#     identity-api, notifications-api, media-api — NOT admin-api)
+#     identity-api, notifications-api, media-api, and admin-api, which asks
+#     organization-api to purge an org's kept Front (Codex-4mxee.13.3))
 #   - RESEND_API_KEY (secret, notifications-api only)
-#   - CF_ZONE_ID, CF_API_TOKEN (secrets, identity-api and media-api — the CDN
-#     cache purge that takes a deleted account's avatars (Codex-kk9nv.15) and a
-#     purged media item's posters (Codex-9seq3) off the edge. The
+#   - CF_ZONE_ID, CF_API_TOKEN (secrets, identity-api, media-api and
+#     organization-api — the CDN cache purge that takes a deleted account's
+#     avatars (Codex-kk9nv.15) and a purged media item's posters (Codex-9seq3)
+#     off the edge, and drops an org's kept Front after a write that changes it
+#     (Codex-4mxee.13.2). The
 #     token needs only the zone's Cache Purge permission. Empty = purge skipped,
 #     logged at error in production. Set them here, never by `wrangler secret
 #     put`: every deploy re-uploads this JSON and would blank a manual value.)
@@ -205,7 +208,8 @@ EOF
     fi
     SECRETS_JSON=$(cat <<EOF
 {
-  "DATABASE_URL":"${DATABASE_URL}"${ADMIN_API_STRIPE_JSON}
+  "DATABASE_URL":"${DATABASE_URL}",
+  "WORKER_SHARED_SECRET":"${WORKER_SHARED_SECRET:-}"${ADMIN_API_STRIPE_JSON}
 }
 EOF
 )
@@ -232,7 +236,9 @@ EOF
   "CLOUDFLARE_API_TOKEN":"${CLOUDFLARE_API_TOKEN:-}",
   "CLOUDFLARE_ACCOUNT_ID":"${CLOUDFLARE_ACCOUNT_ID:-}",
   "STRIPE_SECRET_KEY":"${STRIPE_SECRET_KEY:?STRIPE_SECRET_KEY is required for organization-api subscription-tier creation}",
-  "WORKER_SHARED_SECRET":"${WORKER_SHARED_SECRET:-}"
+  "WORKER_SHARED_SECRET":"${WORKER_SHARED_SECRET:-}",
+  "CF_ZONE_ID":"${CF_ZONE_ID:-}",
+  "CF_API_TOKEN":"${CF_API_TOKEN:-}"
 }
 EOF
 )

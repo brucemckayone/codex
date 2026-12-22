@@ -1,0 +1,198 @@
+/*
+ * The inside of a portal (Codex-4mxee.11.1): prototype H round P8,
+ * `home/kit/portalspace.css`, ported rule for rule onto the app's tokens.
+ * H's own notes on each rule (which round, which review, which bug) are in
+ * that file; the ones that change what a person sees are kept here.
+ *
+ * - Full screen over the frame (its sidebar, bar, dock and player step
+ *   aside), in the portal's world; the words stand on it with no veil, scrim,
+ *   band or glow (round P3: only controls carry a ground).
+ * - Phone first; from 64rem the path is a sidebar on the left.
+ * - Everything that moves is in the MOTION block at the end, inside
+ *   prefers-reduced-motion: no-preference.
+ * The class prefix is H's `ins-`: the sales page owns `pp-`/`spp`.
+ */
+/* The inside's frame (its root, ground, top bar, side and the home's head) is
+   in `inside-frame.css`, imported first: its held page draws it too. */
+html[data-ins-open] { overflow: hidden; }
+.ins:not([data-canvas]) .ins-light { opacity: 0; }
+/* The progress words: each part kept whole, the dot between them only while
+   they share a line (each part's dot stands before it; the row is drawn a
+   dot's width to the left under a clip, so a part that starts a line has its
+   dot cut away). The slot is 1em, less than the page's edge gutter. */
+.ins-two { display: block; overflow-x: clip; }
+.ins-two__in { display: flex; flex-wrap: wrap; margin-inline-start: -1em; }
+.ins-two__in > span:not(.sr-only)::before { content: '·'; content: '·' / ''; display: inline-block; inline-size: 1em; text-align: center; }
+
+.ins-stgs, .ins-rows { list-style: none; margin: 0; padding: 0; }
+.ins-stgs[data-edge~='start'] { --ins-fade-top: var(--space-10); }
+.ins-stgs[data-edge~='end'] { --ins-fade-bot: var(--space-10); }
+/* A long path's stages fade at the list's top and foot once there is more
+   that way: a mask, not a veil. At rest at the top nothing fades. */
+.ins-stgs {
+  flex: 1 1 auto; min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; display: grid; align-content: start; gap: var(--space-1);
+  --ins-fade-top: 0px; --ins-fade-bot: 0px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, black var(--ins-fade-top), black calc(100% - var(--ins-fade-bot)), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, black var(--ins-fade-top), black calc(100% - var(--ins-fade-bot)), transparent 100%);
+  margin-inline: calc(-1 * var(--space-2)); padding: var(--space-1) var(--space-2) calc(var(--space-10) + env(safe-area-inset-bottom, 0px));
+}
+.ins-stgs li, .ins-rows li { margin: 0; }
+.ins-stg summary {
+  display: grid; grid-template-columns: max-content minmax(0, 1fr) auto var(--space-5); align-items: center; gap: var(--space-3);
+  min-block-size: var(--tap-target-min); padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); cursor: pointer; list-style: none;
+}
+.ins-stg summary::-webkit-details-marker { display: none; }
+.ins-stg summary svg { inline-size: 1.1rem; block-size: 1.1rem; justify-self: end; }
+.ins-stg details[open] > summary svg { rotate: 180deg; }
+.ins-num { inline-size: var(--ins-numw, 1.6em); font-family: var(--font-heading); font-size: var(--text-lg); line-height: var(--leading-none); color: var(--ins-ink-soft); white-space: nowrap; }
+.ins-stg__name { font-weight: var(--font-semibold); overflow-wrap: anywhere; }
+.ins-stg__count { font-size: var(--text-sm); color: var(--ins-ink-soft); white-space: nowrap; }
+.ins-stg[data-s='now'] .ins-num { color: var(--ins-ink); }
+.ins-rows { display: grid; gap: var(--space-0-5); padding-block-end: var(--space-2); }
+.ins-row {
+  display: grid; grid-template-columns: var(--space-8) minmax(0, 1fr); align-items: center; gap: var(--space-2); inline-size: 100%;
+  min-block-size: var(--tap-target-min); padding: var(--space-2) var(--space-3); border: 0; border-radius: var(--radius-md);
+  background: none; color: var(--ins-ink); text-align: start; font: inherit; cursor: pointer; text-decoration: none;
+}
+.ins-row[aria-current] { background: var(--ins-here); }
+.ins-row__mark {
+  display: inline-grid; place-items: center; inline-size: var(--space-6); block-size: var(--space-6); border-radius: 50%;
+  border: var(--border-width) solid var(--ins-line); font-size: var(--text-xs); color: var(--ins-ink-soft);
+}
+.ins-row__mark svg { inline-size: 70%; block-size: 70%; }
+.ins-row__mark b { font-weight: var(--font-medium); }
+.ins-row[data-s='done'] .ins-row__mark { border-color: transparent; background: color-mix(in oklab, var(--ins-ink) 22%, transparent); color: var(--ins-ink); }
+.ins-row[data-s='next'] .ins-row__mark, .ins-row[data-s='part'] .ins-row__mark { border: var(--border-width-thick) solid var(--color-interactive); }
+.ins-row__dot { inline-size: 40%; block-size: 40%; border-radius: 50%; background: var(--color-interactive); }
+.ins-row__half { inline-size: 64%; block-size: 64%; border-radius: 50%; background: linear-gradient(90deg, var(--color-interactive) 50%, transparent 50%); }
+.ins-row__words { display: grid; min-inline-size: 0; }
+.ins-row__words b { font-weight: var(--font-medium); overflow-wrap: anywhere; }
+.ins-row__words span { font-size: var(--text-sm); color: var(--ins-ink-soft); }
+.ins-why { margin: 0; font-family: var(--font-heading); font-style: italic; font-size: var(--text-lg); color: var(--ins-ink); }
+/* (the smallest phones, 320: a size down, so just bought the home's Begin is on the first screen) */
+.ins-meta { margin: 0; font-size: var(--text-sm); color: var(--ins-ink-soft); }
+.ins-back-line, .ins-said, .ins-aside { margin: 0; color: var(--ins-ink); }
+.ins-said { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-2); align-items: start; }
+.ins-tick { inline-size: 1.3em; block-size: 1.3em; flex: none; }
+.ins-tick path { stroke-dasharray: 1; stroke-dashoffset: 0; }
+.ins-link {
+  display: inline-flex; align-items: center; min-block-size: var(--space-6); padding: 0; border: 0; background: none; color: var(--ins-ink);
+  font: inherit; font-size: var(--text-sm); text-decoration: underline; text-underline-offset: 0.2em; cursor: pointer;
+}
+.ins-acts { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; }
+.ins-auto { display: flex; gap: var(--space-2); align-items: flex-start; margin: 0; font-size: var(--text-sm); color: var(--ins-ink-soft); }
+.ins-auto svg { inline-size: 1.1em; block-size: 1.1em; flex: none; margin-block-start: 0.15em; }
+.ins-then { margin: 0; font-size: var(--text-sm); color: var(--ins-ink-soft); }
+.ins .pay-line { margin: 0; color: var(--ins-ink); }
+
+/* The page's buttons (H `kit.css` .hp-btn): one shape, the brand's radius.
+   A long label wraps inside its button rather than run past the screen. */
+.ins-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+  min-block-size: var(--space-11); padding: var(--space-2) var(--space-5); max-inline-size: 100%;
+  border-radius: var(--radius-button); border: var(--border-width) var(--border-style) transparent;
+  font: inherit; font-size: var(--text-base); font-weight: var(--font-medium); line-height: var(--leading-tight); white-space: normal; text-align: start;
+  cursor: pointer; text-decoration: none; transition: var(--transition-colors);
+}
+.ins-btn svg { inline-size: 1.1em; block-size: 1.1em; flex: none; }
+.ins-btn[data-v='primary'] { background: var(--color-interactive); color: var(--color-on-interactive); }
+.ins-btn[data-v='primary']:hover { background: var(--color-interactive-hover); color: var(--color-on-interactive-hover); }
+.ins-btn[data-v='quiet'] { border-color: var(--color-border-strong); color: var(--ins-ink); background: transparent; }
+.ins-btn[data-v='quiet']:hover { background: color-mix(in oklab, var(--ins-ink) 8%, transparent); }
+.ins-btn[data-size='lg'] { min-block-size: var(--space-12); padding-inline: var(--space-6); font-size: var(--text-lg); }
+
+/* The film or the recording: the piece page's stage (PlayerStage), in the page,
+   at its peek (H: --pc-p is 0 in the inside): a recording's cover small, no
+   still wave, the box no taller than it needs. */
+.ins-stage { --pc-p: 0; border-radius: var(--radius-lg); overflow: clip; }
+/* A practice's part on its way (a move), or one that did not come: its box
+   kept, the size its stage or reading will be. */
+.ins-page .skeleton.ins-wait { aspect-ratio: 16 / 9; border-radius: var(--radius-lg); }
+.ins-wait[data-kind='article'] { aspect-ratio: auto; min-block-size: 12rem; }
+/* A recording's stage is its start at --pc-p 0 (PlayerStage `.player-stage__start`,
+   data-kind audio), as tall at every width: its padding, its cover (when it has a
+   picture), the still wave (no height), Play and its one line, with a gap
+   between each (Codex-4mxee.10.18: the 16:9 box was twice as tall, and what
+   was under it moved up when it came). 1lh is the line's, at its size. */
+.ins-wait[data-kind='audio'] {
+  aspect-ratio: auto; font-size: var(--text-sm);
+  block-size: calc(var(--space-5) + var(--space-24) + var(--space-2) * 3 + var(--space-16) + 1lh + var(--space-4));
+}
+.ins-wait[data-kind='audio']:not([data-cover]) { block-size: calc(var(--space-5) + var(--space-2) * 2 + var(--space-16) + 1lh + var(--space-4)); }
+.ins-unread { margin: 0; padding: var(--space-5); border-radius: var(--radius-lg); border: var(--border-width) solid var(--ins-line); color: var(--ins-ink); }
+/* The reading: the app's own long-form type (styles/prose.css), at a reading measure, in the page's inks. */
+.ins .ins-read { max-inline-size: 36rem; margin-inline: 0; padding: 0; font-size: var(--text-lg); color: var(--ins-ink); }
+.ins .ins-read :is(h1, h2, h3) { margin-block: var(--space-8) var(--space-3); font-family: var(--font-heading); font-weight: var(--font-normal); font-size: var(--text-2xl); color: var(--ins-ink); }
+.ins .ins-read :is(p, li) { color: var(--ins-ink); }
+.ins .ins-read ol { padding-inline-start: var(--space-6); display: grid; gap: var(--space-2); }
+/* (prose.css fills a blockquote; inside a portal it stands on the world with its rule only) */
+.ins .ins-read blockquote { margin: var(--space-8) 0 0; padding: 0 0 0 var(--space-5); background: none; border-radius: 0; border-inline-start: var(--border-width-thick) solid var(--color-interactive); font-family: var(--font-heading); font-style: italic; font-size: var(--text-xl); color: var(--ins-ink); }
+.ins .ins-read blockquote p { margin: 0; }
+/* The end of the path. */
+.ins-end { display: grid; gap: var(--space-3); padding-block-start: var(--space-6); border-block-start: var(--border-width) solid var(--ins-line); }
+.ins-end__mark { margin: 0; }
+.ins-end__mark svg { inline-size: var(--space-10); block-size: var(--space-10); color: var(--color-interactive); }
+.ins-end__title { margin: 0; font-family: var(--font-heading); font-weight: var(--font-normal); font-size: var(--text-3xl); line-height: var(--leading-tight); overflow-wrap: anywhere; }
+.ins-end__body { margin: 0; color: var(--ins-ink); }
+.ins-foot { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-4); padding-block-start: var(--space-4); border-block-start: var(--border-width) solid var(--ins-line); }
+.ins-foot__link {
+  display: grid; gap: var(--space-1); align-content: start; min-block-size: var(--tap-target-min); padding: var(--space-2) 0;
+  border: 0; background: none; color: var(--ins-ink); text-align: start; font: inherit; cursor: pointer; min-inline-size: 0; text-decoration: none;
+}
+.ins-foot__link--home { text-align: end; justify-items: end; }
+.ins-foot__link span { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--text-sm); color: var(--ins-ink-soft); }
+.ins-foot__link span svg { inline-size: 1em; block-size: 1em; }
+.ins-foot__link b { font-weight: var(--font-medium); overflow-wrap: anywhere; }
+
+/* The portal's home: what it is, how far, the way in, and the whole path. */
+.ins-lede { margin: 0; font-family: var(--font-heading); font-size: var(--text-xl); line-height: var(--leading-snug); color: var(--ins-ink); }
+.ins-prog { margin: var(--space-2) 0 0; font-size: var(--text-sm); color: var(--ins-ink-soft); }
+/* A phone: a small square picture beside the words, the button under both. */
+.ins-cont { display: grid; grid-template-columns: var(--space-20) minmax(0, 1fr); align-items: center; gap: var(--space-4); }
+.ins-cont > .ins-btn { grid-column: 1 / -1; justify-self: start; }
+.ins-cont__pic { position: relative; display: block; aspect-ratio: 1; border-radius: var(--radius-lg); overflow: clip; background: var(--color-surface-secondary); }
+.ins-cont__pic img { display: block; inline-size: 100%; block-size: 100%; object-fit: cover; }
+/* No cover: the portal's own colours, as its world has them. */
+.ins-cont__pic[data-blank] { background: radial-gradient(80% 90% at 20% 20%, var(--pp-l1, var(--color-interactive)), transparent 70%), radial-gradient(70% 80% at 85% 80%, var(--pp-l2, var(--color-surface-secondary)), transparent 70%), var(--pp-bg, var(--color-surface-secondary)); }
+.ins-cont__part { position: absolute; inset: auto 0 0 0; block-size: var(--space-1); background: linear-gradient(90deg, var(--color-interactive) var(--p), color-mix(in oklab, black 40%, transparent) var(--p)); }
+.ins-cont__words { display: grid; gap: var(--space-2); justify-items: start; }
+.ins-cont__title { margin: 0; font-family: var(--font-heading); font-size: var(--text-2xl); line-height: var(--leading-tight); overflow-wrap: anywhere; }
+.ins-h2 { margin: 0 0 var(--space-2); font-family: var(--font-heading); font-weight: var(--font-normal); font-size: var(--text-2xl); line-height: var(--leading-tight); }
+.ins-map ol, .ins-others ul { list-style: none; margin: 0; padding: 0; display: grid; }
+.ins-map li, .ins-others li { margin: 0; }
+.ins-mapstg a, .ins-other {
+  display: grid; grid-template-columns: max-content minmax(0, 1fr) var(--space-5); align-items: center; gap: var(--space-4); inline-size: 100%;
+  min-block-size: var(--tap-target-min); padding: var(--space-3) var(--space-1); border: 0; border-block-end: var(--border-width) solid var(--ins-line);
+  background: none; color: var(--ins-ink); text-align: start; font: inherit; cursor: pointer; text-decoration: none;
+}
+.ins-mapstg .ins-num { font-size: var(--text-3xl); }
+.ins-mapstg[data-s='now'] .ins-num { color: var(--ins-ink); }
+.ins-mapstg a svg { inline-size: 1.1rem; block-size: 1.1rem; }
+.ins-mapstg__words { display: grid; gap: var(--space-0-5); min-inline-size: 0; }
+.ins-mapstg__words b { font-weight: var(--font-semibold); overflow-wrap: anywhere; }
+.ins-mapstg__gloss { font-family: var(--font-heading); font-style: italic; color: var(--ins-ink); }
+.ins-mapstg__count { font-size: var(--text-sm); color: var(--ins-ink-soft); }
+.ins-other { grid-template-columns: minmax(0, 1fr) auto; }
+.ins-other b { font-weight: var(--font-medium); overflow-wrap: anywhere; }
+.ins-other span { font-size: var(--text-sm); color: var(--ins-ink-soft); white-space: nowrap; }
+.ins-others .ins-meta { margin-block-start: var(--space-2); }
+/* The page's status region: read out, not seen (the done line is). */
+.ins-say { position: absolute; inline-size: 1px; block-size: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ── A desktop, from 64rem: the path stands on the left, over the world ── */
+@media (min-width: 64rem) {
+  /* (its progress in two lines, with no dot: the lead's review) */
+  .ins-home__prog .ins-two__in > span:not(.sr-only) { flex-basis: 100%; }
+  .ins-cont { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto; align-items: end; gap: var(--space-4) var(--space-6); }
+  .ins-cont__pic { grid-row: 1 / span 2; align-self: center; aspect-ratio: 16 / 9; }
+  .ins-cont > .ins-btn { grid-column: 2; align-self: start; }
+}
+
+/* ── MOTION: the drawer sliding, a stage's fold turning, the done line's tick drawing once ── */
+@media (prefers-reduced-motion: no-preference) {
+  .ins-stg summary svg { transition: rotate var(--duration-fast) var(--ease-out); }
+  .ins-said[data-fresh] { animation: ins-rise 360ms var(--ease-out) both; }
+  .ins-said[data-fresh] .ins-tick path { animation: ins-draw 520ms var(--ease-out) 120ms both; }
+}
+@keyframes ins-rise { from { opacity: 0; translate: 0 var(--space-2); } to { opacity: 1; translate: 0 0; } }
+@keyframes ins-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }

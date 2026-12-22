@@ -1,4 +1,27 @@
 /* light.css */
+
+/* The ink chosen from the brand's fill is a registered colour, so it is
+   worked out once in each scope that declares it, not again at every element
+   that reads it (Codex-4mxee.10.18 step 11). Its value is luminance maths
+   (`rgb(from FILL S S S)`, S three pow() terms, below). An unregistered custom
+   property keeps that as text, and each element that uses it does the maths
+   again. The global `::selection` (base.css) reads it on EVERY element: each
+   restyle of any element did it, about 30 µs each. The page's breathing
+   shapes are restyled every frame the shader draws, so the piece page spent
+   ~175 ms of style by settled on it (8 shapes, 360 frames). Registered, a
+   shape's restyle is 39 → 14 µs, with every colour the same: var() is
+   substituted where a custom property is declared either way, so only where
+   the maths runs moves. Only the finished ink is registered: the fragments
+   (`--_lin-*`, `--_lum`, `--_on-fill-step`) read the `r g b` of the
+   `rgb(from …)` they are put in, and mean nothing on their own.
+   `currentcolor`: undeclared, a text colour that reads it inherits, as it did
+   unregistered. */
+@property --color-text-on-brand {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: currentcolor;
+}
+
 :root, [data-theme="light"] {
   /* Surfaces */
   --color-background: var(--color-neutral-50);
@@ -69,9 +92,6 @@
   /* Focus */
   --color-focus: var(--color-primary-500);
   --color-focus-ring: var(--color-primary-200);
-
-  /* Skeleton shimmer — dark sweep on light-gray surface-tertiary */
-  --color-skeleton-shimmer: hsl(0 0% 0% / 0.08);
 
   /* Brand defaults (overridden by [data-org-brand]) */
   --color-brand-secondary: var(--color-neutral-600);

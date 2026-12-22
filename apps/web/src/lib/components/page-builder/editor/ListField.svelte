@@ -56,15 +56,29 @@
     onAdd={() => void add()}
   >
     {#snippet row(index)}
-      <input
-        class="list__input"
-        type="text"
-        aria-label={lineLabel(index)}
-        value={lines[index]}
-        maxlength={field.maxLength ?? 160}
-        bind:this={inputs[index]}
-        oninput={(event) => write(lines.map((line, at) => (at === index ? event.currentTarget.value : line)))}
-      />
+      {@const length = lines[index]?.length ?? 0}
+      <span class="list__line">
+        <input
+          class="list__input"
+          type="text"
+          aria-label={lineLabel(index)}
+          aria-describedby={field.maxLength !== undefined ? `${id}-count-${index}` : undefined}
+          value={lines[index]}
+          maxlength={field.maxLength ?? 160}
+          bind:this={inputs[index]}
+          oninput={(event) => write(lines.map((line, at) => (at === index ? event.currentTarget.value : line)))}
+        />
+        <!-- A line's own limit, counted as every other field's is (FieldControl). -->
+        {#if field.maxLength !== undefined}
+          <span
+            class="list__count"
+            id="{id}-count-{index}"
+            data-near={length >= field.maxLength * 0.9 ? '' : undefined}
+          >
+            {m.studio_page_editor_char_count({ count: String(length), max: String(field.maxLength) })}
+          </span>
+        {/if}
+      </span>
     {/snippet}
   </SortableRows>
 </div>
@@ -98,6 +112,23 @@
     color: var(--color-text);
     font: inherit;
     font-size: var(--text-sm);
+  }
+
+  .list__line {
+    display: grid;
+    gap: var(--space-1);
+  }
+
+  .list__count {
+    justify-self: end;
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+    color: var(--color-text-secondary);
+  }
+
+  .list__count[data-near] {
+    color: var(--color-text);
+    font-weight: var(--font-medium);
   }
 
   .list__input:focus-visible {

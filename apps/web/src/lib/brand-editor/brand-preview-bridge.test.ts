@@ -11,16 +11,16 @@
  *     message and asserts nothing applied — the tests can fail).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { defaultOptions } from '$lib/org-hero/hero-config';
+import type { FrontFacts } from '$lib/front/front-editor';
 import { brandEditor } from './brand-editor-store.svelte';
 import {
   BRAND_PREVIEW_MESSAGE_TYPE,
-  BRAND_PREVIEW_RESOLVED_TYPE,
+  BRAND_PREVIEW_READY_TYPE,
   type BrandPreviewMessage,
-  type BrandPreviewResolved,
   createBrandPreviewSender,
+  FRONT_FACTS_TYPE,
   initBrandPreviewBridge,
-  reportPreviewResolved,
+  reportFrontFacts,
 } from './brand-preview-bridge';
 import type { BrandEditorState } from './types';
 
@@ -42,7 +42,6 @@ function makeState(
     tokenOverrides: {},
     darkOverrides: null,
     darkTokenOverrides: null,
-    heroLayout: 'default',
     ...overrides,
   };
 }
@@ -112,12 +111,18 @@ function makeTarget(origin = ORIGIN) {
       if (type === 'message') messageListeners.delete(cb);
     },
   } as unknown as Window & { parent: Window };
-  // Default: embedded (parent is a distinct window).
-  const parent = {} as Window;
+  // Default: embedded (parent is a distinct window), recording what it is sent.
+  const parentPosts: Array<{ message: unknown; targetOrigin: string }> = [];
+  const parent = {
+    postMessage: (message: unknown, targetOrigin: string) => {
+      parentPosts.push({ message, targetOrigin });
+    },
+  } as unknown as Window;
   target.parent = parent;
   return {
     target,
     parent,
+    parentPosts,
     /** Force standalone: parent === target (a real visitor's top window). */
     makeStandalone() {
       target.parent = target;
@@ -257,7 +262,17 @@ describe('initBrandPreviewBridge (iframe applier)', () => {
     expect(win.listenerCount()).toBe(0); // no listener attached at all
     // Even if a message somehow arrived, nothing could apply it.
     expect(brandEditor.pending).toBeNull();
+    expect(win.parentPosts).toEqual([]); // and it says nothing to anyone
     expect(() => teardown()).not.toThrow(); // no-op teardown
+  });
+
+  it('says once that it is listening, to its parent at its own origin', () => {
+    const win = makeTarget();
+    const teardown = initBrandPreviewBridge(win.target);
+    expect(win.parentPosts).toEqual([
+      { message: { type: BRAND_PREVIEW_READY_TYPE }, targetOrigin: ORIGIN },
+    ]);
+    teardown();
   });
 
   it('ignores a message from a DIFFERENT origin (cross-origin)', () => {
@@ -345,28 +360,7 @@ describe('initBrandPreviewBridge (iframe applier)', () => {
   });
 });
 
-// ── The frame's report of what its hero resolved to ─────────────────────────
-
-const RESOLVED: BrandPreviewResolved = {
-  options: defaultOptions('consume', {
-    hasShader: true,
-    hasLogo: true,
-    hasFilm: false,
-    hasFilmLoop: false,
-    hasFeatured: false,
-    hasLatest: true,
-    hasFeaturedImage: false,
-    hasLatestImage: true,
-    hasFacts: true,
-    hasDescription: true,
-    canJoin: false,
-    hideTitle: false,
-    hasReel: true,
-  }),
-  kind: 'listen',
-  chosen: { purpose: 'consume', options: { lead: 'name' } },
-  bandShows: false,
-};
+// ── The frames' reports back to the studio ──────────────────────────────────
 
 /** A studio window: records its message listeners so a test can deliver. */
 function makeStudio() {
@@ -390,56 +384,62 @@ function makeStudio() {
   };
 }
 
-describe('the resolved report (iframe → studio)', () => {
-  const report = { type: BRAND_PREVIEW_RESOLVED_TYPE, resolved: RESOLVED };
+describe("the sender's report listeners", () => {
+  it('stop listening on teardown and on destroy', () => {
+    const studio = makeStudio();
+    const sender = createBrandPreviewSender({ target: studio.target });
+    // From the start it hears a frame say it is listening (below).
+    expect(studio.count()).toBe(1);
+    const teardown = sender.onFrontFacts(() => {});
+    sender.onFrontFacts(() => {});
+    expect(studio.count()).toBe(3);
+    teardown();
+    expect(studio.count()).toBe(2);
+    sender.destroy();
+    expect(studio.count()).toBe(0);
+  });
+});
 
-  it('hears a report from a tracked frame, at its origin', () => {
+const FACTS: FrontFacts = {
+  film: true,
+  filmFrame: false,
+  picture: false,
+  pictures: { work: true, portal: false, person: false },
+  free: true,
+  portal: false,
+  subjects: false,
+  person: true,
+  several: true,
+};
+
+describe('the Front facts report (iframe → studio)', () => {
+  const report = { type: FRONT_FACTS_TYPE, facts: FACTS };
+
+  it('hears facts and a withdrawal from a tracked frame, at its origin', () => {
     const studio = makeStudio();
     const sender = createBrandPreviewSender({ target: studio.target });
     const frame = makeFrame();
     sender.register(frame.element, ORIGIN);
-    const heard: Array<BrandPreviewResolved | null> = [];
-    sender.onResolved((r) => heard.push(r));
+    const heard: Array<FrontFacts | null> = [];
+    sender.onFrontFacts((f) => heard.push(f));
+    const own = frame.element.contentWindow;
+    studio.deliver({ source: own, origin: ORIGIN, data: report });
     studio.deliver({
-      source: frame.element.contentWindow,
+      source: own,
       origin: ORIGIN,
-      data: report,
+      data: { type: FRONT_FACTS_TYPE, facts: null },
     });
-    expect(heard).toEqual([RESOLVED]);
+    expect(heard).toEqual([FACTS, null]);
     sender.destroy();
   });
 
-  it('hears a withdrawal (null) from a tracked frame, as the landing leaves', () => {
-    const studio = makeStudio();
-    const sender = createBrandPreviewSender({ target: studio.target });
-    const frame = makeFrame();
-    sender.register(frame.element, ORIGIN);
-    const heard: Array<BrandPreviewResolved | null> = [];
-    sender.onResolved((r) => heard.push(r));
-    const gone = { type: BRAND_PREVIEW_RESOLVED_TYPE, resolved: null };
-    studio.deliver({
-      source: frame.element.contentWindow,
-      origin: ORIGIN,
-      data: report,
-    });
-    studio.deliver({
-      source: frame.element.contentWindow,
-      origin: ORIGIN,
-      data: gone,
-    });
-    // From anyone else it is ignored, like any report.
-    studio.deliver({ source: {} as Window, origin: ORIGIN, data: gone });
-    expect(heard).toEqual([RESOLVED, null]);
-    sender.destroy();
-  });
-
-  it('ignores a report from another window, another origin, or of the wrong shape', () => {
+  it('ignores another window, another origin, and a fact that is not a yes or no', () => {
     const studio = makeStudio();
     const sender = createBrandPreviewSender({ target: studio.target });
     const frame = makeFrame();
     sender.register(frame.element, ORIGIN);
     const heard: unknown[] = [];
-    sender.onResolved((r) => heard.push(r));
+    sender.onFrontFacts((f) => heard.push(f));
     const own = frame.element.contentWindow;
     studio.deliver({ source: {} as Window, origin: ORIGIN, data: report });
     studio.deliver({
@@ -450,101 +450,122 @@ describe('the resolved report (iframe → studio)', () => {
     studio.deliver({
       source: own,
       origin: ORIGIN,
-      data: { ...report, type: BRAND_PREVIEW_MESSAGE_TYPE },
+      data: { type: FRONT_FACTS_TYPE, facts: { ...FACTS, film: 'yes' } },
     });
     studio.deliver({
       source: own,
       origin: ORIGIN,
-      data: {
-        type: BRAND_PREVIEW_RESOLVED_TYPE,
-        resolved: { options: RESOLVED.options, kind: 'dance' },
-      },
+      data: { type: FRONT_FACTS_TYPE, facts: { ...FACTS, pictures: null } },
     });
-    // No `chosen`: not a report the editor can judge as current.
+    // The studio's own preview message is not a facts report.
     studio.deliver({
       source: own,
       origin: ORIGIN,
-      data: {
-        type: BRAND_PREVIEW_RESOLVED_TYPE,
-        resolved: { options: RESOLVED.options, kind: 'listen' },
-      },
-    });
-    studio.deliver({
-      source: own,
-      origin: ORIGIN,
-      data: {
-        type: BRAND_PREVIEW_RESOLVED_TYPE,
-        resolved: { ...RESOLVED, chosen: { purpose: 7, options: {} } },
-      },
+      data: { type: BRAND_PREVIEW_MESSAGE_TYPE, facts: FACTS },
     });
     expect(heard).toEqual([]);
     sender.destroy();
   });
 
-  it('stops listening on teardown and on destroy', () => {
-    const studio = makeStudio();
-    const sender = createBrandPreviewSender({ target: studio.target });
-    const teardown = sender.onResolved(() => {});
-    sender.onResolved(() => {});
-    expect(studio.count()).toBe(2);
-    teardown();
-    expect(studio.count()).toBe(1);
-    sender.destroy();
-    expect(studio.count()).toBe(0);
-  });
-
-  describe('reportPreviewResolved (the framed landing)', () => {
+  describe('reportFrontFacts (the framed Front)', () => {
     beforeEach(() => brandEditor.close());
     afterEach(() => brandEditor.close());
 
-    /** A framed page whose parent records what it is sent. */
-    function framed() {
+    it('posts to its parent at its own origin, once per change, and only as the preview', () => {
       const posts: Array<{ message: unknown; targetOrigin: string }> = [];
-      const parent = {
-        postMessage: (message: unknown, targetOrigin: string) =>
-          posts.push({ message, targetOrigin }),
-      } as unknown as Window;
       const target = {
         location: { origin: ORIGIN },
-        parent,
+        parent: {
+          postMessage: (message: unknown, targetOrigin: string) =>
+            posts.push({ message, targetOrigin }),
+        },
       } as unknown as Window;
-      return { target, posts };
-    }
-
-    it('posts the report to its parent at its own origin, once per change', () => {
-      const page = framed();
+      reportFrontFacts(FACTS, target); // store closed: not the preview
+      expect(posts).toEqual([]);
       brandEditor.applyPreviewVars(makeState());
-      reportPreviewResolved(RESOLVED, page.target);
-      reportPreviewResolved(RESOLVED, page.target);
-      expect(page.posts).toEqual([{ message: report, targetOrigin: ORIGIN }]);
-      reportPreviewResolved({ ...RESOLVED, kind: 'read' }, page.target);
-      expect(page.posts).toHaveLength(2);
+      reportFrontFacts(FACTS, target);
+      reportFrontFacts({ ...FACTS }, target);
+      expect(posts).toEqual([{ message: report, targetOrigin: ORIGIN }]);
+      reportFrontFacts(null, target);
+      expect(posts).toHaveLength(2);
     });
+  });
+});
 
-    it('withdraws its report with null, once, and reports afresh after', () => {
-      const page = framed();
-      brandEditor.applyPreviewVars(makeState());
-      reportPreviewResolved(RESOLVED, page.target);
-      reportPreviewResolved(null, page.target);
-      reportPreviewResolved(null, page.target);
-      reportPreviewResolved(RESOLVED, page.target);
-      expect(page.posts.map((post) => post.message)).toEqual([
-        report,
-        { type: BRAND_PREVIEW_RESOLVED_TYPE, resolved: null },
-        report,
-      ]);
-    });
+// A frame's snapshot is posted at its `load`, which can come before the framed
+// app has hydrated and attached its listener: that post is lost, and the frame
+// shows the saved brand (and the Front reports nothing) until the next edit.
+describe('a frame that says it is listening (iframe → studio)', () => {
+  const ready = { type: BRAND_PREVIEW_READY_TYPE };
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
 
-    it('stays silent standalone, and in a frame that is not showing edits', () => {
-      const page = framed();
-      reportPreviewResolved(RESOLVED, page.target); // store closed: not a preview
-      const standalone = {
-        location: { origin: ORIGIN },
-      } as unknown as Window & { parent: Window };
-      standalone.parent = standalone;
-      brandEditor.applyPreviewVars(makeState());
-      reportPreviewResolved(RESOLVED, standalone);
-      expect(page.posts).toEqual([]);
+  it('is sent the latest snapshot again, at its origin', () => {
+    const studio = makeStudio();
+    const sender = createBrandPreviewSender({
+      debounceMs: 50,
+      target: studio.target,
     });
+    sender.send(makeState({ primaryColor: '#abcdef' }));
+    vi.advanceTimersByTime(50);
+    const frame = makeFrame();
+    sender.register(frame.element, ORIGIN); // the load-time post
+    studio.deliver({
+      source: frame.element.contentWindow,
+      origin: ORIGIN,
+      data: ready,
+    });
+    expect(frame.posts).toHaveLength(2);
+    expect(frame.posts[1].targetOrigin).toBe(ORIGIN);
+    expect(
+      (frame.posts[1].message as BrandPreviewMessage).vars.primaryColor
+    ).toBe('#abcdef');
+    sender.destroy();
+  });
+
+  it('is sent nothing from another window or origin, or with nothing pending', () => {
+    const studio = makeStudio();
+    const sender = createBrandPreviewSender({
+      debounceMs: 50,
+      target: studio.target,
+    });
+    const frame = makeFrame();
+    sender.register(frame.element, ORIGIN);
+    const own = frame.element.contentWindow;
+    studio.deliver({ source: own, origin: ORIGIN, data: ready });
+    expect(frame.posts).toHaveLength(0); // nothing pending yet
+    sender.send(makeState());
+    vi.advanceTimersByTime(50);
+    expect(frame.posts).toHaveLength(1);
+    studio.deliver({ source: {} as Window, origin: ORIGIN, data: ready });
+    studio.deliver({
+      source: own,
+      origin: 'https://evil.example',
+      data: ready,
+    });
+    expect(frame.posts).toHaveLength(1);
+    sender.destroy();
+  });
+
+  it('withdraws the facts its last document reported: a new one reports afresh', () => {
+    const studio = makeStudio();
+    const sender = createBrandPreviewSender({ target: studio.target });
+    const frame = makeFrame();
+    sender.register(frame.element, ORIGIN);
+    const heard: Array<FrontFacts | null> = [];
+    sender.onFrontFacts((f) => heard.push(f));
+    const own = frame.element.contentWindow;
+    studio.deliver({
+      source: own,
+      origin: ORIGIN,
+      data: { type: FRONT_FACTS_TYPE, facts: FACTS },
+    });
+    studio.deliver({ source: own, origin: ORIGIN, data: ready });
+    expect(heard).toEqual([FACTS, null]);
+    sender.destroy();
   });
 });

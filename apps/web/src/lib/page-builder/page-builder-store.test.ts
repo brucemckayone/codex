@@ -399,6 +399,70 @@ describe('pageBuilder — page-kit v2 actions (WP-7a)', () => {
     });
   });
 
+  describe('setPageWorld (Codex-4mxee.10.1)', () => {
+    it('sets the world on the page design, merged, and marks dirty', () => {
+      pageBuilder.setPageWorld('depths');
+      expect(pageBuilder.pending?.design).toEqual({
+        style: 'clean',
+        world: 'depths',
+      });
+      expect(pageBuilder.isDirty).toBe(true);
+    });
+
+    it('the default (Mist, undefined) deletes the key: nothing to save', () => {
+      pageBuilder.setPageWorld('night');
+      pageBuilder.setPageWorld(undefined);
+      expect(pageBuilder.pending?.design).not.toHaveProperty('world');
+      expect(pageBuilder.isDirty).toBe(false);
+    });
+
+    it('refuses a world nobody knows', () => {
+      pageBuilder.setPageWorld('lava' as never);
+      expect(pageBuilder.pending?.design).not.toHaveProperty('world');
+      expect(pageBuilder.canUndo).toBe(false);
+    });
+
+    it('is a no-op at the world it is on, and one undo step otherwise', () => {
+      pageBuilder.setPageWorld(undefined);
+      expect(pageBuilder.canUndo).toBe(false);
+      pageBuilder.setPageWorld('water');
+      pageBuilder.setPageWorld('night');
+      pageBuilder.undo();
+      expect(pageBuilder.pending?.design?.world).toBe('water');
+    });
+
+    it('stays when the Style changes or the look is reset', () => {
+      pageBuilder.setPageWorld('water');
+      pageBuilder.setPageStyle('path');
+      pageBuilder.resetPageLook();
+      expect(pageBuilder.pending?.design?.world).toBe('water');
+    });
+  });
+
+  describe('setPageLettered (Codex-4mxee.10.2)', () => {
+    it('sets it on the page design, merged, and marks dirty; off deletes it', () => {
+      pageBuilder.setPageLettered(true);
+      expect(pageBuilder.pending?.design).toEqual({
+        style: 'clean',
+        lettered: true,
+      });
+      expect(pageBuilder.isDirty).toBe(true);
+      pageBuilder.setPageLettered(false);
+      expect(pageBuilder.pending?.design).not.toHaveProperty('lettered');
+      expect(pageBuilder.isDirty).toBe(false);
+    });
+
+    it('is a no-op where it is, one undo step otherwise, and stays when the look is reset', () => {
+      pageBuilder.setPageLettered(false);
+      expect(pageBuilder.canUndo).toBe(false);
+      pageBuilder.setPageLettered(true);
+      pageBuilder.resetPageLook();
+      expect(pageBuilder.pending?.design?.lettered).toBe(true);
+      pageBuilder.undo();
+      expect(pageBuilder.pending?.design).not.toHaveProperty('lettered');
+    });
+  });
+
   describe('setSectionLayout', () => {
     it('sets a valid layout for the section’s type', () => {
       pageBuilder.setSectionLayout('sec-benefits', 'checklist');

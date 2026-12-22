@@ -10,7 +10,7 @@
  * and every file in it is at most as wide as the picture. A directory without
  * a size in its name (an older upload, a video poster) has sm/md/lg only.
  */
-import { readStillFolderName } from '@codex/validation';
+import { readStillFolderName } from '@codex/validation/pure';
 
 type ThumbnailSize = 'sm' | 'md' | 'lg' | 'xl';
 

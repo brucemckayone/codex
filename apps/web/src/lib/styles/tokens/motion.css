@@ -28,6 +28,46 @@
   /* Extended Easings */
   --ease-smooth: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-spring: cubic-bezier(0.22, 1.2, 0.36, 1);
+
+  /* THE MOTION LANGUAGE (Org Home rounds M1 to M5; Codex-4mxee.4.1). Three
+     springs named by what they are for, and a fade that never bounces:
+       quick   a small thing answering a touch (a marker, a chip, the dock
+               shrinking); feels done in about 170ms
+       settle  a thing you let go of, or that opens to you (a sheet, a
+               peek); about 210ms
+       travel  one thing becoming another (a card into its page); about 290ms
+       fade    what only appears or goes: a new place, a new card
+     The "about" times are each spring's time to 90% of the way
+     (docs/handover/org-landing-sources/home-motion/research.md:59). A
+     spring's tail is long but invisible, so each duration below is the time
+     its curve takes to rest. Each curve is the spring sampled as linear():
+     quick response 0.26s damping 1, settle 0.38s damping 0.86 (a little
+     settle), travel 0.46s damping 1. $lib/motion/springs.ts carries the same
+     points for script (Svelte transitions), and springs.test.ts holds the
+     two equal. */
+  --duration-quick: 352ms;
+  --duration-settle: 486ms;
+  --duration-travel: 620ms;
+  --duration-fade: 160ms;
+  --ease-quick: linear(0, 0.02, 0.068, 0.135, 0.21, 0.288, 0.365, 0.438, 0.507, 0.57, 0.627, 0.678, 0.723, 0.763, 0.797, 0.827, 0.853, 0.876, 0.895, 0.911, 0.925, 0.937, 0.947, 0.956, 0.963, 0.969, 0.974, 0.978, 0.982, 0.985, 0.987, 0.99, 0.991, 0.993, 0.994, 0.995, 0.996, 0.997, 0.997, 0.998, 1);
+  --ease-settle: linear(0, 0.018, 0.064, 0.129, 0.204, 0.284, 0.365, 0.445, 0.519, 0.589, 0.652, 0.708, 0.758, 0.802, 0.839, 0.871, 0.898, 0.921, 0.94, 0.955, 0.967, 0.977, 0.985, 0.991, 0.995, 0.999, 1.001, 1.003, 1.004, 1.005, 1.005, 1.005, 1.005, 1.005, 1.004, 1.004, 1.003, 1.003, 1.003, 1.002, 1);
+  --ease-travel: linear(0, 0.019, 0.068, 0.134, 0.208, 0.286, 0.363, 0.436, 0.505, 0.568, 0.625, 0.676, 0.721, 0.761, 0.795, 0.826, 0.852, 0.874, 0.894, 0.91, 0.924, 0.936, 0.946, 0.955, 0.962, 0.968, 0.974, 0.978, 0.982, 0.985, 0.987, 0.989, 0.991, 0.993, 0.994, 0.995, 0.996, 0.996, 0.997, 0.998, 1);
+  --ease-fade: var(--ease-out);
+
+  /* A wait shows only once it outlasts this (Codex-4mxee.10.18): the
+     loading line (FADE_MS in script) and the skeleton shapes. Not motion,
+     so Reduce Motion keeps it: a fast load never flashes the shapes. */
+  --delay-wait: 160ms;
+}
+
+/* A browser without linear() (before Safari 17.2 / Chrome 113) gets the
+   nearest curve from the tokens above. */
+@supports not (transition-timing-function: linear(0, 1)) {
+  :root {
+    --ease-quick: var(--ease-out);
+    --ease-settle: var(--ease-smooth);
+    --ease-travel: var(--ease-smooth);
+  }
 }
 
 /* Reduced Motion Support. The near-zero tokens time what the collapse in
@@ -42,5 +82,9 @@
     --duration-slow: 0.01ms;
     --duration-slower: 0.01ms;
     --duration-slowest: 0.01ms;
+    --duration-quick: 0.01ms;
+    --duration-settle: 0.01ms;
+    --duration-travel: 0.01ms;
+    --duration-fade: 0.01ms;
   }
 }

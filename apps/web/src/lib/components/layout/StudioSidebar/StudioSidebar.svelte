@@ -13,7 +13,7 @@
 <script lang="ts">
   import { navigating, page } from '$app/state';
   import { getThumbnailUrl } from '$lib/utils/image';
-  import { submitFormPost } from '$lib/utils/navigation';
+  import { signOut } from '$lib/auth/sign-out';
   import { buildPlatformUrl, buildOrgUrl, buildCreatorsUrl } from '$lib/utils/subdomain';
   import {
     SIDEBAR_BASE_LINKS,
@@ -398,7 +398,7 @@
           <button
             type="button"
             class="studio-rail__user-menu-logout"
-            onclick={() => submitFormPost('/logout')}
+            onclick={signOut}
           >
             <DropdownMenuItem
               class="studio-rail__user-menu-item studio-rail__user-menu-item--danger"

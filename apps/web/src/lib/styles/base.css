@@ -14,13 +14,21 @@ html {
   color: var(--color-text-primary);
   background-color: var(--color-background);
 
-  /* Smooth scrolling for anchor links */
-  scroll-behavior: smooth;
-
   /* NOTE: scrollbar-gutter: stable was removed — it creates a visible
      gap with the root background color that can't inherit org branding
      (org brand scopes to [data-org-brand], not :root). */
 
+}
+
+/* Smooth scrolling for in-page anchors ONLY (owner 2026-12-19: "we should
+   just start at the top if its a new page"). Set on the root it was also the
+   behaviour of SvelteKit's own scrollTo after a move: a new page glided up
+   to the top after its held page showed, and Back glided down to where you
+   were. A hash link scrolls the root with the root's scroll-behavior at the
+   moment it is followed, so the root is smooth only while a pointer or the
+   keyboard is on one. Reduce Motion's `auto !important` (reset.css) wins. */
+html:has(a[href^='#']:is(:hover, :focus-visible)) {
+  scroll-behavior: smooth;
 }
 
 body {

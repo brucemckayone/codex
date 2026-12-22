@@ -60,6 +60,7 @@ describe('Page image orphan scan (Codex-61zsk.10)', () => {
     serviceWithOrphanTracking = new CourseJourneyService({
       db,
       environment: 'test',
+      offers: undefined,
       orphanedFileService: new OrphanedFileService({ db, environment: 'test' }),
     });
     // Deliberately NO `orphanedFileService` — exercises the degraded warn-only
@@ -67,6 +68,7 @@ describe('Page image orphan scan (Codex-61zsk.10)', () => {
     serviceWithoutOrphanTracking = new CourseJourneyService({
       db,
       environment: 'test',
+      offers: undefined,
     });
     [creatorId] = await seedTestUsers(db, 1);
   });

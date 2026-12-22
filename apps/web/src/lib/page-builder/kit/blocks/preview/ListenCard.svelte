@@ -39,10 +39,10 @@
   and the card grows past it rather than clip a long line.
 -->
 <script lang="ts">
+  import { clock } from '$lib/utils/format';
   import { flushSync, type Snippet } from 'svelte';
   import { type PlayerCore, preloadPlayer } from '$lib/components/player/load-core';
   import type { PlayerClock } from '$lib/components/player/timeline';
-  import { clock } from '$lib/components/player/timeline';
   import { PauseIcon, PlayIcon, RefreshCwIcon, Volume2Icon } from '$lib/components/ui/Icon';
   import { coverCropSizes, getThumbnailSrcset, getThumbnailUrl } from '$lib/utils/image';
   import type { PreviewMedia } from '../../../render/types';

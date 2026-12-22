@@ -2,7 +2,7 @@
 	import type { LayoutUser } from '$lib/types';
 	import { page } from '$app/state';
 	import { createTooltip, melt } from '@melt-ui/svelte';
-	import { submitFormPost } from '$lib/utils/navigation';
+	import { signOut } from '$lib/auth/sign-out';
 	import { buildPlatformUrl } from '$lib/utils/subdomain';
 	import { useStudioAccess } from '$lib/utils/studio-access.svelte';
 	import {
@@ -19,14 +19,37 @@
 	import DropdownMenuContent from '$lib/components/ui/DropdownMenu/DropdownMenuContent.svelte';
 	import DropdownMenuItem from '$lib/components/ui/DropdownMenu/DropdownMenuItem.svelte';
 	import DropdownMenuSeparator from '$lib/components/ui/DropdownMenu/DropdownMenuSeparator.svelte';
+	import { NavBadge } from '$lib/components/layout/NavBadge';
+	import { dueBadgeLabel } from '$lib/membership/payment-due';
+	import { usePaymentsDue } from '$lib/membership/payments-due.svelte';
 	import * as m from '$paraglide/messages';
 
 	interface Props {
 		user: LayoutUser | null;
 		expanded?: boolean;
+		/**
+		 * The frame's foot, for someone inside (prototype H, kit/side.css
+		 * `.sd-foot`): the initial (or picture) and the name, in a place's
+		 * row that opens the You page (Codex-4mxee.10.5; H `data-go="you"`),
+		 * marked as the page you are on there. The theme is its own button
+		 * beside it. Everyone else keeps the account menu.
+		 */
+		inside?: boolean;
+		/**
+		 * The org someone is inside: a plan of its past due puts the payment
+		 * dot on the face (Codex-4mxee.10.7, home-you U2), with its words for
+		 * a screen reader on You.
+		 */
+		orgId?: string | null;
 	}
 
-	const { user, expanded = false }: Props = $props();
+	const { user, expanded = false, inside = false, orgId = null }: Props = $props();
+
+	const payments = usePaymentsDue(() => (inside ? orgId : null));
+	const payBadgeId = $props.id();
+	const dueCount = $derived(payments.due.length);
+
+	const onYou = $derived(page.url.pathname === '/you');
 
 	const studioAccess = useStudioAccess(() => ({ user, url: page.url }));
 	const canAccessStudio = $derived(studioAccess.canAccessStudio);
@@ -52,7 +75,35 @@
 	});
 </script>
 
-{#if user}
+{#if user && inside}
+	<!-- Someone inside: You, a place of its own (prototype H `.sd-me`). -->
+	<a
+		href="/you"
+		class="user-trigger user-trigger--inside"
+		class:user-trigger--current={onYou}
+		aria-current={onYou ? 'page' : undefined}
+		aria-label={expanded ? undefined : user.name}
+		aria-describedby={dueCount > 0 ? payBadgeId : undefined}
+	>
+		<span class="user-trigger__face">
+			<Avatar class="user-trigger__avatar">
+				{#if user.image}
+					<AvatarImage src={user.image} alt="" />
+				{/if}
+				<AvatarFallback>{user.name.trim().charAt(0).toUpperCase()}</AvatarFallback>
+			</Avatar>
+			<!-- An each of one, never an {#if} child (async mode). -->
+			{#each dueCount > 0 ? [payBadgeId] : [] as id (id)}
+				<NavBadge badge="payment" on="face" {id} label={dueBadgeLabel(dueCount)} />
+			{/each}
+		</span>
+		{#if expanded}
+			<div class="user-trigger__details">
+				<span class="user-trigger__name">{user.name}</span>
+			</div>
+		{/if}
+	</a>
+{:else if user}
 	<!-- Authenticated -->
 	<DropdownMenu positioning={{ placement: 'right-end', gutter: 12 }}>
 		<DropdownMenuTrigger class="user-trigger">
@@ -105,7 +156,7 @@
 				</a>
 			{/if}
 			<DropdownMenuSeparator />
-			<button type="button" class="user-dropdown__logout-btn" onclick={() => submitFormPost('/logout')}>
+			<button type="button" class="user-dropdown__logout-btn" onclick={signOut}>
 				<DropdownMenuItem class="user-dropdown__item user-dropdown__item--danger">
 					<LogInIcon size={16} />
 					<span>{m.nav_log_out()}</span>
@@ -158,10 +209,81 @@
 		background-color: color-mix(in oklch, var(--color-interactive) 12%, transparent) !important;
 	}
 
+	/* The face's host: the payment dot sits at its corner. */
+	.user-trigger__face {
+		position: relative;
+		display: inline-flex;
+		flex-shrink: 0;
+	}
+
 	:global(.user-trigger__avatar) {
 		width: var(--space-8) !important;
 		height: var(--space-8) !important;
 		flex-shrink: 0 !important;
+	}
+
+	/* Inside, the foot's row reads as one of the sidebar's places (prototype
+	   H, `.sd-me`): a hand's 44px, the body size, the initial tinted with the
+	   brand. The theme sits beside it, so the row takes what room is left. */
+	:global(.user-trigger.user-trigger--inside) {
+		flex: 1 !important;
+		min-inline-size: 0 !important;
+		min-height: var(--tap-target-min) !important;
+		margin: 0 !important;
+		padding: 0 var(--space-3) !important;
+		gap: var(--space-3) !important;
+		background: none;
+		border: none;
+		color: var(--color-text);
+		font: inherit;
+		font-weight: var(--font-medium);
+		text-align: start;
+	}
+
+	:global(.user-trigger.user-trigger--inside:hover) {
+		background-color: var(--color-surface-secondary) !important;
+	}
+
+	/* On You: marked as the sidebar's places are (`.rail-item--active`). */
+	:global(.user-trigger.user-trigger--inside.user-trigger--current) {
+		background-color: color-mix(in oklch, var(--color-interactive) 15%, transparent) !important;
+		color: var(--color-link);
+	}
+
+	:global(.user-trigger--current) .user-trigger__name {
+		color: inherit;
+	}
+
+	a.user-trigger {
+		text-decoration: none;
+	}
+
+	:global(.user-trigger.user-trigger--inside:focus-visible) {
+		outline: var(--border-width-thick) solid var(--color-focus);
+		outline-offset: calc(-1 * var(--border-width-thick));
+	}
+
+	:global(.user-trigger--inside .user-trigger__avatar) {
+		/* The org's logo size at the sidebar's top, floored at the real app's
+		   32px as the rail's glyphs are. */
+		width: max(2rem, var(--space-8)) !important;
+		height: max(2rem, var(--space-8)) !important;
+	}
+
+	:global(.user-trigger--inside .avatar-fallback) {
+		background-color: var(--color-interactive-subtle);
+		color: var(--color-link);
+		font-size: inherit;
+		font-weight: var(--font-semibold);
+	}
+
+	:global(.user-trigger--inside) .user-trigger__details {
+		opacity: 1;
+		transform: none;
+	}
+
+	:global(.user-trigger--inside) .user-trigger__name {
+		font-size: inherit;
 	}
 
 	.user-trigger__details {

@@ -3,9 +3,6 @@
    * Root layout - thin shell providing global styles, view transitions, and user context.
    * Each route group (platform, org, creators) owns its own header/footer chrome.
    */
-  // MUST be the first runtime import — silences a CSP violation Zod 4
-  // would otherwise emit on first object-schema parse. See zod-init.ts.
-  import '$lib/zod-init';
   import type { Snippet } from 'svelte';
   import { onMount } from 'svelte';
   import { afterNavigate, invalidate, onNavigate } from '$app/navigation';
@@ -17,6 +14,7 @@
   } from '$lib/auth/session-visibility-sync';
   import { shouldScrollToTopOnNav } from '$lib/auth/scroll-reset-on-nav';
   import { reconcileStateOwner } from '$lib/client/user-scoped-state';
+  import { pageTransition } from '$lib/motion/view-transition';
   import type { LayoutData } from './$types';
   import '../lib/styles/global.css';
 
@@ -171,34 +169,9 @@
     if (reset) requestAnimationFrame(() => window.scrollTo(0, 0));
   });
 
-  onNavigate((navigation) => {
-    if (!navigation.to) return;
-    if (!document.startViewTransition) return;
-
-    // Skip view transition for same-path navigations (query/hash changes)
-    if (navigation.from?.url?.pathname === navigation.to.url?.pathname) return;
-
-    return new Promise((resolve) => {
-      try {
-        const transition = document.startViewTransition(async () => {
-          resolve();
-          await navigation.complete;
-        });
-
-        // Safety valve: skip the visual transition if DOM update takes too long.
-        // skipTransition() completes the transition instantly (no animation),
-        // ensuring the DOM always updates without waiting for Chrome's 4s timeout.
-        const safety = setTimeout(() => transition.skipTransition(), 800);
-        transition.finished
-          .finally(() => clearTimeout(safety))
-          .catch(() => {});
-      } catch {
-        // startViewTransition throws DOMException if a transition is already active.
-        // Resolve immediately so SvelteKit proceeds with navigation.
-        resolve();
-      }
-    });
-  });
+  // A new place arrives with a quick fade, never under Reduce Motion
+  // ($lib/motion/view-transition, Codex-4mxee.4.1).
+  onNavigate((navigation) => pageTransition(navigation));
 
 </script>
 
@@ -211,7 +184,14 @@
   <meta name="description" content={metaDescription} />
   <meta property="og:site_name" content="Revelations" />
   <meta property="og:type" content={ogType} />
-  <link rel="manifest" href="/manifest.json" />
+  <!--
+    An org's address installs the org: its layout links its own manifest and
+    touch icon (Codex-4mxee.10.5), so the platform's are left off org routes.
+  -->
+  {#if !page.route.id?.startsWith('/_org/')}
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  {/if}
 </svelte:head>
 
 <SkipLink />

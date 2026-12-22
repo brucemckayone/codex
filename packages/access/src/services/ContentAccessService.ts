@@ -1,6 +1,12 @@
 import type { KVNamespace, R2Bucket } from '@cloudflare/workers-types';
 import { R2Service, type R2SigningConfig } from '@codex/cloudflare-clients';
-import { CONTENT_STATUS, ENV_NAMES, type Env } from '@codex/constants';
+import {
+  CONTENT_STATUS,
+  ENV_NAMES,
+  type Env,
+  isPublicContent,
+  MEDIA_STATUS,
+} from '@codex/constants';
 import {
   CATALOGUE_CONTENT_COLUMNS,
   PUBLIC_CREATOR_COLUMNS,
@@ -14,7 +20,7 @@ import {
   scopedNotDeleted,
   toIso,
 } from '@codex/database';
-import { content, mediaItems } from '@codex/database/schema';
+import { content, mediaItems, organizations } from '@codex/database/schema';
 import { verifyPurchase } from '@codex/purchase';
 import {
   BaseService,
@@ -26,12 +32,14 @@ import { buildServiceUrl } from '@codex/urls';
 import type {
   GetPlaybackProgressInput,
   GetStreamingUrlInput,
+  ListSavedItemsInput,
   ListUserLibraryInput,
   SalesFilm,
   SavePlaybackProgressInput,
+  UnfinishPlaybackInput,
   WithdrawnContentQuery,
 } from '@codex/validation';
-import { and, eq, isNotNull, isNull, ne } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, ne } from 'drizzle-orm';
 import { LOG_EVENTS, LOG_SEVERITY } from '../constants';
 import {
   AccessDeniedError,
@@ -69,10 +77,19 @@ import {
   type UserLibraryResponse,
 } from './content-access/library';
 import {
+  dismissFromContinue as dismissPlaybackFromContinue,
   getPlaybackProgress as fetchPlaybackProgress,
   savePlaybackProgress as persistPlaybackProgress,
+  restoreToContinue as restorePlaybackToContinue,
+  unfinishPlayback as rewindPlaybackFinish,
 } from './content-access/playback-progress';
 import { DevR2Signer, type R2Signer } from './content-access/r2-signer';
+import {
+  listSavedItems as buildSavedItems,
+  type SavedItemsPage,
+  saveItem as saveSavedItem,
+  unsaveItem as unsaveSavedItem,
+} from './content-access/saved-items';
 import {
   getFilmHlsMasterPlaylist as buildFilmMasterPlaylist,
   buildFilmStreamResponse,
@@ -903,6 +920,77 @@ export class ContentAccessService
   }
 
   /**
+   * A free piece's 30-second preview, for anyone (Codex-4mxee.12.4, D2
+   * decision 5): the clip the transcoder already cuts for every video and
+   * recording (`media_items.hls_preview_key`). The Front's "Play a 30-second
+   * preview" asks for it on press, so no address is ever kept in the page.
+   *
+   * PUBLIC. A preview is answered only for a published, live piece of a live
+   * org whose media is ready and has a preview, and which is PLAINLY free
+   * (`isPublicContent`: free, and no price, tier, follower, team or portal
+   * gate). Every refusal is the same `null`, whatever the reason, so the
+   * answer says nothing about a piece that is not free. Only the preview's
+   * key comes back, never the media's own keys: the caller resolves it on
+   * the public preview host.
+   *
+   * Called at workers/content-api/src/routes/content-access.ts as
+   * `ctx.services.access.getFreePreview`, a lazy registry getter that
+   * dead-code detection cannot resolve to this class.
+   */
+  // fallow-ignore-next-line unused-class-member
+  async getFreePreview(contentId: string): Promise<{
+    kind: 'video' | 'audio';
+    previewKey: string;
+    durationSeconds: number | null;
+  } | null> {
+    try {
+      const [row] = await this.db
+        .select({
+          contentType: content.contentType,
+          isFree: content.isFree,
+          isPurchasable: content.isPurchasable,
+          priceCents: content.priceCents,
+          isTierGated: content.isTierGated,
+          isFollowerGated: content.isFollowerGated,
+          isTeamOnly: content.isTeamOnly,
+          courseOnly: content.courseOnly,
+          previewKey: mediaItems.hlsPreviewKey,
+          durationSeconds: mediaItems.durationSeconds,
+        })
+        .from(content)
+        .innerJoin(mediaItems, eq(mediaItems.id, content.mediaItemId))
+        .innerJoin(organizations, eq(organizations.id, content.organizationId))
+        .where(
+          and(
+            eq(content.id, contentId),
+            eq(content.status, CONTENT_STATUS.PUBLISHED),
+            isNull(content.deletedAt),
+            inArray(content.contentType, ['video', 'audio']),
+            isNull(mediaItems.deletedAt),
+            eq(mediaItems.status, MEDIA_STATUS.READY),
+            isNotNull(mediaItems.hlsPreviewKey),
+            isNull(organizations.deletedAt)
+          )
+        )
+        .limit(1);
+      if (!row?.previewKey || !isPublicContent(row)) {
+        this.obs.info('Free preview refused', {
+          contentId,
+          reason: row ? 'not-free' : 'not-playable',
+        });
+        return null;
+      }
+      return {
+        kind: row.contentType === 'audio' ? 'audio' : 'video',
+        previewKey: row.previewKey,
+        durationSeconds: row.durationSeconds,
+      };
+    } catch (error) {
+      this.handleError(error, 'getFreePreview');
+    }
+  }
+
+  /**
    * The org intro film as the brand studio shows it (Codex-376dl): what was
    * picked and which version visitors get, read by the same
    * `resolveIntroFilm` the minter runs. Null when no film is picked.
@@ -1072,6 +1160,41 @@ export class ContentAccessService
   }
 
   /**
+   * Remove a piece from the person's Continue on every device, until the next
+   * progress save (Codex-4mxee.3.3). See `./content-access/playback-progress.ts`.
+   *
+   * @throws {NotFoundError} The person has no progress on this piece
+   */
+  async dismissFromContinue(userId: string, contentId: string): Promise<void> {
+    return dismissPlaybackFromContinue({ db: this.db }, userId, contentId);
+  }
+
+  /**
+   * Undo "Remove from Continue" (Codex-4mxee.10.6): back in the person's
+   * Continue on every device, in its own place. See
+   * `./content-access/playback-progress.ts`.
+   *
+   * @throws {NotFoundError} The person has no progress on this piece
+   */
+  async restoreToContinue(userId: string, contentId: string): Promise<void> {
+    return restorePlaybackToContinue({ db: this.db }, userId, contentId);
+  }
+
+  /**
+   * Undo "Mark as finished" (Codex-4mxee.10.6): the person's row back as it
+   * was, unfinished, at its position and in its place. See
+   * `./content-access/playback-progress.ts`.
+   *
+   * @throws {ConflictError} Nothing finished of theirs to undo
+   */
+  async unfinishPlayback(
+    userId: string,
+    input: UnfinishPlaybackInput
+  ): Promise<void> {
+    return rewindPlaybackFinish({ db: this.db }, userId, input);
+  }
+
+  /**
    * Get playback progress for specific content.
    *
    * @returns Progress object or null
@@ -1104,6 +1227,41 @@ export class ContentAccessService
         r2PublicUrlBase: this.r2PublicUrlBase,
         purchaseService: this.purchaseService,
       },
+      userId,
+      input
+    );
+  }
+
+  /**
+   * Save a piece to the person's Saved (Codex-4mxee.3.2). See
+   * `./content-access/saved-items.ts` for what may be saved.
+   *
+   * @returns Whether anything changed
+   * @throws {NotFoundError} Not a piece the person may save
+   */
+  async saveItem(userId: string, contentId: string): Promise<boolean> {
+    return saveSavedItem({ db: this.db }, userId, contentId);
+  }
+
+  /**
+   * Remove a piece from the person's Saved (soft delete; Codex-4mxee.3.2).
+   *
+   * @returns Whether anything changed
+   */
+  async unsaveItem(userId: string, contentId: string): Promise<boolean> {
+    return unsaveSavedItem({ db: this.db }, userId, contentId);
+  }
+
+  /**
+   * The person's Saved, newest first, only what they may still see
+   * (Codex-4mxee.3.2).
+   */
+  async listSavedItems(
+    userId: string,
+    input: ListSavedItemsInput
+  ): Promise<SavedItemsPage> {
+    return buildSavedItems(
+      { db: this.db, r2PublicUrlBase: this.r2PublicUrlBase },
       userId,
       input
     );

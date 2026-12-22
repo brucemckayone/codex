@@ -34,16 +34,21 @@ export {
   isCollectionHydrated,
 } from './hydration';
 export {
+  clearHistory,
   type LibraryItem,
   libraryCollection,
   loadLibraryFromServer,
 } from './library';
 export {
+  type ContinueUndo,
+  type ContinueWas,
   isPracticeComplete,
   loadCourseCompletionsFromServer,
+  markFinished,
   markPracticeComplete,
   type PlaybackProgress,
   progressCollection,
+  removeFromContinue,
   syncCompletionsToServer,
 } from './progress';
 // QueryClient is defined in ./query-client.ts to avoid circular dependencies.

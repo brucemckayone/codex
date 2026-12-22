@@ -32,6 +32,7 @@
   } from '$lib/brand-editor/ground-nudge';
   import { MoonIcon, SunIcon } from '$lib/components/ui/Icon';
   import * as m from '$paraglide/messages';
+  import type { LocalizedString } from '$paraglide/runtime';
   import {
     AA_CONTRAST_THRESHOLD,
     evaluateBrandContrast,
@@ -66,7 +67,7 @@
   );
 
   interface Row {
-    label: string;
+    label: LocalizedString;
     nudge: Nudge;
     floor: number;
   }

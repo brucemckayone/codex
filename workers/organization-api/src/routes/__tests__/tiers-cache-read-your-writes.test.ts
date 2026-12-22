@@ -65,6 +65,8 @@ vi.mock('@codex/subscription', async (importOriginal) => {
 const planAccessSpies = {
   // Called by the delete, and by a create that copies another tier's items.
   afterTierAccessChange: vi.fn(async () => undefined),
+  // The tier checklist's save.
+  setTierItems: vi.fn(),
 };
 
 vi.mock('@codex/access', async (importOriginal) => {
@@ -73,6 +75,13 @@ vi.mock('@codex/access', async (importOriginal) => {
     ...actual,
     PlanAccessService: vi.fn(() => planAccessSpies),
   };
+});
+
+// ─── Seam 1b: the Front's purge, recorded in order with the KV writes ───────
+const purgeOrgFront = vi.hoisted(() => vi.fn());
+vi.mock('@codex/worker-utils', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@codex/worker-utils')>();
+  return { ...actual, purgeOrgFront };
 });
 
 // ─── Seam 2: the DB clients ─────────────────────────────────────────────────
@@ -97,6 +106,7 @@ vi.mock('@codex/database', async (importOriginal) => {
 });
 
 // Imported AFTER the mocks so the real registry resolves the mocked classes.
+import { buildVersionKey, CacheType } from '@codex/cache';
 import { membershipCacheKey } from '@codex/worker-utils';
 import tiers from '../tiers';
 
@@ -198,6 +208,10 @@ const jsonBody = (body: unknown) => ({
 });
 
 const TIERS_PATH = `/api/organizations/${ORG_ID}/tiers`;
+/** The plans' own version key (Codex-4mxee.10.9): a signal with no data under it. */
+const PLANS_VERSION_KEY = buildVersionKey(
+  CacheType.COLLECTION_ORG_TIERS(ORG_ID)
+);
 
 /**
  * Warm the slot with `list` through the REAL reader, and return the key it
@@ -211,7 +225,7 @@ async function seedSlot(list: unknown[]): Promise<string> {
   await waitOnExecutionContext(ec);
   expect(kv.puts).toHaveLength(1);
   const slotKey = kv.puts[0] as string;
-  expect(slotKey).toContain(`org:tiers:${ORG_ID}`);
+  expect(slotKey).toContain(`${CacheType.ORG_TIERS}:${ORG_ID}`);
   kv.puts.length = 0;
   tierSpies.listTiers.mockClear();
   return slotKey;
@@ -321,11 +335,13 @@ describe('tier mutations: the slot holds the new list when the response returns'
     // been drained, yet the slot already holds the new list.
     expect(slotValue(slotKey)).toEqual(after);
 
-    // The write-through's cost is unchanged: one list, one put, into the slot
-    // the reader reads, and no version bump (Codex-kgrdp.8).
+    // The write-through's cost: one list, one put into the slot the reader
+    // reads, and no bump of the org's version (Codex-kgrdp.8). Then one put
+    // more: the plans' own version, the signal the browser's copy of the
+    // org's sets is checked against (Codex-4mxee.10.9).
     expect(tierSpies.listTiers).toHaveBeenCalledTimes(1);
     expect(tierSpies.listTiers).toHaveBeenCalledWith(ORG_ID);
-    expect(kv.puts).toEqual([slotKey]);
+    expect(kv.puts).toEqual([slotKey, PLANS_VERSION_KEY]);
 
     // The Studio's re-read, before anything is drained: served from the slot
     // (no second `listTiers`), and carrying the new list.
@@ -358,9 +374,137 @@ describe('a failed refresh', () => {
 
     expect(res.status).toBe(201);
     expect(await res.json()).toEqual({ data: GOLD });
-    expect(kv.puts).toEqual([]);
+    // The write committed, so the plans' version still moves (Codex-4mxee.10.9).
+    expect(kv.puts).toEqual([PLANS_VERSION_KEY]);
     expect(slotValue(slotKey)).toEqual([BRONZE, SILVER]);
 
     await waitOnExecutionContext(ec);
+  });
+});
+
+// ─── A tier write that rejects may still have committed ─────────────────────
+
+describe('a tier write that rejects', () => {
+  it.each([
+    {
+      name: 'POST / (create)',
+      spy: tierSpies.createTier,
+      request: (): [string, RequestInit & { method: string }] => [
+        TIERS_PATH,
+        {
+          method: 'POST',
+          ...jsonBody({
+            name: GOLD.name,
+            priceMonthly: GOLD.priceMonthly,
+            priceAnnual: GOLD.priceAnnual,
+            submissionId: '7e0000fd-0000-4000-8000-0000000000fd',
+          }),
+        },
+      ],
+    },
+    {
+      name: 'PATCH /:tierId (update)',
+      spy: tierSpies.updateTier,
+      request: (): [string, RequestInit & { method: string }] => [
+        `${TIERS_PATH}/${SILVER.id}`,
+        { method: 'PATCH', ...jsonBody({ name: 'Silver Plus' }) },
+      ],
+    },
+    {
+      // The delete commits, then archives the Stripe product.
+      name: 'DELETE /:tierId',
+      spy: tierSpies.deleteTier,
+      request: (): [string, RequestInit & { method: string }] => [
+        `${TIERS_PATH}/${GOLD.id}`,
+        { method: 'DELETE' },
+      ],
+    },
+    {
+      name: 'POST /reorder',
+      spy: tierSpies.reorderTiers,
+      request: (): [string, RequestInit & { method: string }] => [
+        `${TIERS_PATH}/reorder`,
+        { method: 'POST', ...jsonBody({ tierIds: [SILVER.id, BRONZE.id] }) },
+      ],
+    },
+  ])('$name still refreshes the plans and purges the Front', async ({
+    name,
+    spy,
+    request,
+  }) => {
+    spy.mockRejectedValueOnce(new Error('lost reply'));
+    tierSpies.listTiers.mockResolvedValueOnce([BRONZE, SILVER]);
+
+    const { res, ec } = await dispatch(...request());
+
+    expect(res.status).toBe(500);
+    expect(kv.puts).toContain(PLANS_VERSION_KEY);
+    expect(purgeOrgFront).toHaveBeenCalledTimes(1);
+    if (name.startsWith('DELETE')) {
+      expect(planAccessSpies.afterTierAccessChange).toHaveBeenCalledWith(
+        ORG_ID,
+        []
+      );
+    }
+    await waitOnExecutionContext(ec);
+  });
+});
+
+// The tier checklist turns a paid film members-only, or closes one it left in
+// no tier (plan-access-service setTierItems): the org's content and portals as
+// every cached list and the kept Front show them. So the save bumps the org's
+// content and portal caches, and purges the Front once they are fresh, as the
+// tier list's own writes do (Codex-4mxee.13). On settle: a save can commit and
+// still reject, as the curriculum's can.
+describe('the tier checklist save (POST /:tierId/items)', () => {
+  const ITEMS_PATH = `${TIERS_PATH}/${BRONZE.id}/items`;
+  const DELTA = {
+    add: {
+      contentIds: ['7e0000aa-0000-4000-8000-0000000000aa'],
+      courseIds: [],
+    },
+    remove: { contentIds: [], courseIds: [] },
+  };
+  const CONTENT_KEY = buildVersionKey(CacheType.COLLECTION_ORG_CONTENT(ORG_ID));
+  const PORTALS_KEY = buildVersionKey(
+    CacheType.COLLECTION_ORG_JOURNEYS(ORG_ID)
+  );
+
+  it('bumps the org content and portals, then purges the Front', async () => {
+    planAccessSpies.setTierItems.mockResolvedValueOnce({ added: 1 });
+    purgeOrgFront.mockImplementation(() => {
+      kv.puts.push('PURGE');
+    });
+    const { res, ec } = await dispatch(ITEMS_PATH, {
+      method: 'POST',
+      ...jsonBody(DELTA),
+    });
+    expect(res.status).toBe(200);
+    await waitOnExecutionContext(ec);
+    const content = kv.puts.indexOf(CONTENT_KEY);
+    const portals = kv.puts.indexOf(PORTALS_KEY);
+    const purge = kv.puts.indexOf('PURGE');
+    expect(content).toBeGreaterThanOrEqual(0);
+    expect(portals).toBeGreaterThanOrEqual(0);
+    expect(purge).toBeGreaterThan(Math.max(content, portals));
+    expect(purgeOrgFront).toHaveBeenCalledTimes(1);
+    expect(purgeOrgFront.mock.calls[0]?.[1]).toBe(ORG_ID);
+  });
+
+  it('a save that rejects still bumps them and purges: it may have committed', async () => {
+    planAccessSpies.setTierItems.mockRejectedValueOnce(new Error('lost reply'));
+    purgeOrgFront.mockImplementation(() => {
+      kv.puts.push('PURGE');
+    });
+    const { res, ec } = await dispatch(ITEMS_PATH, {
+      method: 'POST',
+      ...jsonBody(DELTA),
+    });
+    expect(res.status).toBe(500);
+    await waitOnExecutionContext(ec);
+    expect(kv.puts).toContain(CONTENT_KEY);
+    expect(kv.puts.indexOf('PURGE')).toBeGreaterThan(
+      kv.puts.indexOf(CONTENT_KEY)
+    );
   });
 });

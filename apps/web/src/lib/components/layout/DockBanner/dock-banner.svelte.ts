@@ -62,8 +62,16 @@ export const DOCK_BANNER_PRIORITY = {
 
 const offers = new SvelteMap<string, DockBannerOffer>();
 let docks = $state(0);
+/** The frame's docks, for someone inside (Codex-4mxee.4.4). */
+let frameDocks = $state(0);
 /** --breakpoint-md (styles/tokens/breakpoints.css): the dock hides from here. */
 const desktop = new MediaQuery('(min-width: 48rem)');
+/**
+ * --breakpoint-lg: for someone inside, the frame switches here (the owner,
+ * 2026-12-13; prototype H's 64rem): the dock to 1023px, the sidebar and the
+ * action bar from 1024px.
+ */
+const frameDesktop = new MediaQuery('(min-width: 64rem)');
 
 /**
  * Offer a banner for as long as `get` returns one and the calling component
@@ -93,17 +101,21 @@ export function currentDockBanner(): DockBannerOffer | null {
 
 /**
  * The phone dock claims the banner while it is mounted; below the md
- * breakpoint it then shows it and DockBannerHost stands down.
+ * breakpoint it then shows it and DockBannerHost stands down. The frame's
+ * dock (`inside` true, someone inside the org) shows below lg instead.
  */
-export function claimDockBanner(): void {
+export function claimDockBanner(inside: () => boolean = () => false): void {
   // untrack: `docks += 1` READS docks, and an effect that writes what it
   // read re-runs itself, forever.
   $effect(() => {
+    const frame = inside();
     untrack(() => {
-      docks += 1;
+      if (frame) frameDocks += 1;
+      else docks += 1;
     });
     return () => {
-      docks -= 1;
+      if (frame) frameDocks -= 1;
+      else docks -= 1;
     };
   });
 }
@@ -114,5 +126,31 @@ export function claimDockBanner(): void {
  * width: one region, one set of test ids, one entry animation.
  */
 export function dockShowsBanner(): boolean {
-  return docks > 0 && !desktop.current;
+  return (
+    (docks > 0 && !desktop.current) || (frameDocks > 0 && !frameDesktop.current)
+  );
+}
+
+let bars = $state(0);
+
+/**
+ * The desktop's action bar (Codex-4mxee.4.3), the dock's sibling, claims the
+ * banner while it is mounted: from lg up, where the frame's dock hides, it
+ * shows it as its Now playing (the audio player's offer wins by priority)
+ * and DockBannerHost stands down.
+ */
+export function claimBarBanner(): void {
+  $effect(() => {
+    untrack(() => {
+      bars += 1;
+    });
+    return () => {
+      bars -= 1;
+    };
+  });
+}
+
+/** Whether the action bar is showing the banner, so the host must not. */
+export function barShowsBanner(): boolean {
+  return bars > 0 && frameDesktop.current;
 }

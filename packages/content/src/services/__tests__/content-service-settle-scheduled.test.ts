@@ -15,7 +15,13 @@ import {
   MAX_TRANSCODING_ATTEMPTS,
   TRANSCODING_ERROR_CODES,
 } from '@codex/constants';
-import { content, mediaItems, organizations } from '@codex/database/schema';
+import {
+  content,
+  courseStages,
+  courses,
+  mediaItems,
+  organizations,
+} from '@codex/database/schema';
 import { ValidationError } from '@codex/service-errors';
 import {
   createTestContentInput,
@@ -52,6 +58,7 @@ describe('ContentService.settleScheduledForMedia', () => {
   const contentIds: string[] = [];
   const mediaIds: string[] = [];
   const orgIds: string[] = [];
+  const courseIds: string[] = [];
   /** Held row locks still open: a settle that hangs never releases its own. */
   const heldLocks: Array<() => Promise<void>> = [];
 
@@ -73,6 +80,12 @@ describe('ContentService.settleScheduledForMedia', () => {
     }
     if (mediaIds.length > 0) {
       await db.delete(mediaItems).where(inArray(mediaItems.id, mediaIds));
+    }
+    if (courseIds.length > 0) {
+      await db
+        .delete(courseStages)
+        .where(inArray(courseStages.courseId, courseIds));
+      await db.delete(courses).where(inArray(courses.id, courseIds));
     }
     if (orgIds.length > 0) {
       await db.delete(organizations).where(inArray(organizations.id, orgIds));
@@ -98,6 +111,39 @@ describe('ContentService.settleScheduledForMedia', () => {
     );
     mediaIds.push(row.id);
     return row;
+  }
+
+  /**
+   * A portal in `organizationId` whose one stage shows `mediaId`
+   * (Codex-4mxee.10.18). `deleted` soft-deletes the stage, or the course.
+   */
+  async function stageShowing(
+    organizationId: string,
+    mediaId: string,
+    deleted: 'none' | 'stage' | 'course' = 'none'
+  ) {
+    const course = takeFirst(
+      await db
+        .insert(courses)
+        .values({
+          organizationId,
+          creatorId,
+          slug: `stage-portal-${crypto.randomUUID().slice(0, 8)}`,
+          title: 'A portal',
+          status: 'published',
+          deletedAt: deleted === 'course' ? new Date() : null,
+        })
+        .returning()
+    );
+    courseIds.push(course.id);
+    await db.insert(courseStages).values({
+      courseId: course.id,
+      name: 'The first stage',
+      sortOrder: 0,
+      mediaId,
+      deletedAt: deleted === 'stage' ? new Date() : null,
+    });
+    return course;
   }
 
   /** A draft scheduled on `mediaItemId` when its media was still on its way. */
@@ -797,9 +843,37 @@ describe('ContentService.settleScheduledForMedia', () => {
 
       expect(settled.liveOrgIds).toEqual([team.id]);
     });
+
+    // A sales page's cached shell carries each stage's still and clip
+    // (Codex-4mxee.10.18): the file going ready changes them.
+    it('names the orgs whose live portal stages show the file', async () => {
+      const team = await org();
+      const film = await media('ready');
+      await stageShowing(team.id, film.id);
+      // A deleted stage, or a stage of a deleted portal, shows nothing.
+      await stageShowing((await org()).id, film.id, 'stage');
+      await stageShowing((await org()).id, film.id, 'course');
+
+      const settled = await service.settleScheduledForMedia(film.id);
+
+      expect(settled.stageOrgIds).toEqual([team.id]);
+    });
   });
 
   describe('media that will never be ready', () => {
+    // The drafts' branches return early; the stages showing a deleted file
+    // must still be named, or their pages keep its still (Codex-4mxee.10.18).
+    it('a deleted file with nothing waiting still names the orgs whose stages showed it', async () => {
+      const team = await org();
+      const film = await media('ready', { deletedAt: new Date() });
+      await stageShowing(team.id, film.id);
+
+      const settled = await service.settleScheduledForMedia(film.id);
+
+      expect(settled.wentLive).toEqual([]);
+      expect(settled.stageOrgIds).toEqual([team.id]);
+    });
+
     it.each([
       [
         'a file no attempt can cure',
@@ -955,6 +1029,8 @@ describe('ContentService.settleScheduledForMedia', () => {
     ])('%s', async (_case, make) => {
       const film = await make();
       const row = await scheduled(film.id);
+      // A stage showing it changes nothing yet: no still has arrived.
+      await stageShowing((await org()).id, film.id);
 
       const settled = await service.settleScheduledForMedia(film.id);
 
@@ -964,6 +1040,7 @@ describe('ContentService.settleScheduledForMedia', () => {
         retryLater: 0,
         more: false,
         liveOrgIds: [],
+        stageOrgIds: [],
       });
       const saved = await stored(row.id);
       expect(saved.publishRequestedAt).toEqual(row.publishRequestedAt);
@@ -979,6 +1056,7 @@ describe('ContentService.settleScheduledForMedia', () => {
         retryLater: 0,
         more: false,
         liveOrgIds: [],
+        stageOrgIds: [],
       });
     });
   });

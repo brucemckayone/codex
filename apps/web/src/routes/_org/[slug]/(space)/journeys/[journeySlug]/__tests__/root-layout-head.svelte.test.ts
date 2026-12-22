@@ -67,6 +67,9 @@ vi.mock('$app/state', () => ({
     get url() {
       return new URL('http://lvh.me:3010/');
     },
+    // SvelteKit's page always has a route (its id may be null). The layout
+    // reads it to leave the platform's manifest off org routes (10.5).
+    route: { id: '/' },
   },
 }));
 

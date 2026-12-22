@@ -14,17 +14,21 @@ import {
   content,
   courseStages,
   courses,
+  courseTierAccess,
   organizations,
   stagePractices,
+  subscriptionTiers,
 } from '@codex/database/schema';
 import {
   createTestContentInput,
+  createTestTierInput,
   createUniqueSlug,
   type Database,
   seedTestUsers,
   setupTestDatabase,
   teardownTestDatabase,
 } from '@codex/test-utils';
+import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CourseJourneyService } from '../course-journey-service';
 
@@ -72,14 +76,16 @@ async function createStage(
 async function createContent(
   db: Database,
   creatorId: string,
-  organizationId: string
+  organizationId: string,
+  overrides: { status?: string; deletedAt?: Date | null } = {}
 ): Promise<string> {
   const [row] = await db
     .insert(content)
     .values(
       createTestContentInput(creatorId, {
         organizationId,
-        status: 'published',
+        status: overrides.status ?? 'published',
+        deletedAt: overrides.deletedAt ?? null,
       })
     )
     .returning({ id: content.id });
@@ -120,7 +126,8 @@ describe('CourseJourneyService.getContentCourses (Codex-2pryk.3.10)', () => {
     await teardownTestDatabase();
   });
 
-  const svc = () => new CourseJourneyService({ db, environment: 'test' });
+  const svc = () =>
+    new CourseJourneyService({ db, environment: 'test', offers: undefined });
 
   it('returns the published course (id, slug, title, organizationSlug) a content item belongs to', async () => {
     const course = await createCourse(db, orgId, creatorId, {
@@ -138,8 +145,48 @@ describe('CourseJourneyService.getContentCourses (Codex-2pryk.3.10)', () => {
         slug: course.slug,
         title: 'Rootwork',
         organizationSlug: orgSlug,
+        // No cover key and no CDN base; the one practice in the one stage.
+        coverImageUrl: null,
+        stage: { number: 1, name: 'Stage 0' },
+        position: 1,
+        total: 1,
+        // Not sold alone, and no tier includes it.
+        priceCents: null,
+        includedInTierIds: [],
       },
     ]);
+  });
+
+  it('says what the course takes: its price and the live tiers that include it', async () => {
+    const course = await createCourse(db, orgId, creatorId);
+    await db
+      .update(courses)
+      .set({ priceCents: 12000 })
+      .where(eq(courses.id, course.id));
+    const [tier] = await db
+      .insert(subscriptionTiers)
+      .values(createTestTierInput(orgId, { sortOrder: 1 }))
+      .returning({ id: subscriptionTiers.id });
+    const [gone] = await db
+      .insert(subscriptionTiers)
+      .values(
+        createTestTierInput(orgId, { sortOrder: 2, deletedAt: new Date() })
+      )
+      .returning({ id: subscriptionTiers.id });
+    if (!tier || !gone) throw new Error('failed to create tiers');
+    await db.insert(courseTierAccess).values([
+      { courseId: course.id, tierId: tier.id, organizationId: orgId },
+      { courseId: course.id, tierId: gone.id, organizationId: orgId },
+    ]);
+    const stage = await createStage(db, course.id, 0);
+    const contentId = await createContent(db, creatorId, orgId);
+    await joinPractice(db, stage, contentId);
+
+    const [link] = (await svc().getContentCourses(contentId)).courses;
+
+    expect(link?.priceCents).toBe(12000);
+    // The deleted tier is left out, as the portal card leaves it out.
+    expect(link?.includedInTierIds).toEqual([tier.id]);
   });
 
   it('returns an empty list for content that belongs to no course', async () => {
@@ -212,5 +259,155 @@ describe('CourseJourneyService.getContentCourses (Codex-2pryk.3.10)', () => {
     const result = await svc().getContentCourses(contentId);
 
     expect(result.courses.map((c) => c.title)).toEqual(['Alpha', 'Beta']);
+  });
+
+  it('excludes an ARCHIVED course', async () => {
+    const archived = await createCourse(db, orgId, creatorId, {
+      status: 'archived',
+    });
+    const stage = await createStage(db, archived.id, 0);
+    const contentId = await createContent(db, creatorId, orgId);
+    await joinPractice(db, stage, contentId);
+
+    const result = await svc().getContentCourses(contentId);
+
+    expect(result.courses).toEqual([]);
+  });
+
+  // ── Where the piece sits (Codex-4mxee.9: "Practice 5 of 26, in stage III") ──
+
+  describe('the piece’s place in the course', () => {
+    /** A published practice joined to a stage, for the count. */
+    async function practice(stageId: string, sortOrder: number) {
+      const id = await createContent(db, creatorId, orgId);
+      await joinPractice(db, stageId, id, sortOrder);
+      return id;
+    }
+
+    it('counts every published practice before it, across stages, in their order', async () => {
+      const course = await createCourse(db, orgId, creatorId);
+      const first = await createStage(db, course.id, 0);
+      const second = await createStage(db, course.id, 1);
+      await practice(first, 0);
+      await practice(first, 1);
+      await practice(second, 0);
+      const contentId = await practice(second, 1);
+      await practice(second, 2);
+
+      const [link] = (await svc().getContentCourses(contentId)).courses;
+
+      expect(link?.stage).toEqual({ number: 2, name: 'Stage 1' });
+      expect(link?.position).toBe(4);
+      expect(link?.total).toBe(5);
+    });
+
+    it('a DRAFT or deleted practice moves neither the position nor the total', async () => {
+      const course = await createCourse(db, orgId, creatorId);
+      const stage = await createStage(db, course.id, 0);
+      const draft = await createContent(db, creatorId, orgId, {
+        status: 'draft',
+      });
+      const deleted = await createContent(db, creatorId, orgId, {
+        deletedAt: new Date(),
+      });
+      await joinPractice(db, stage, draft, 0);
+      await joinPractice(db, stage, deleted, 1);
+      const contentId = await practice(stage, 2);
+      const laterDraft = await createContent(db, creatorId, orgId, {
+        status: 'draft',
+      });
+      await joinPractice(db, stage, laterDraft, 3);
+
+      const [link] = (await svc().getContentCourses(contentId)).courses;
+
+      expect(link?.position).toBe(1);
+      expect(link?.total).toBe(1);
+    });
+
+    it('a deleted stage moves nothing, and its name never shows', async () => {
+      const course = await createCourse(db, orgId, creatorId);
+      const gone = await createStage(db, course.id, 0, new Date());
+      await db
+        .update(courseStages)
+        .set({ name: 'Hidden stage' })
+        .where(eq(courseStages.id, gone));
+      const live = await createStage(db, course.id, 1);
+      await practice(gone, 0);
+      await practice(gone, 1);
+      const contentId = await practice(live, 0);
+
+      const result = await svc().getContentCourses(contentId);
+      const [link] = result.courses;
+
+      expect(link?.stage).toEqual({ number: 1, name: 'Stage 1' });
+      expect(link?.position).toBe(1);
+      expect(link?.total).toBe(1);
+      expect(JSON.stringify(result)).not.toContain('Hidden stage');
+    });
+
+    it('an empty live stage still counts as a stage, as the course page shows it', async () => {
+      const course = await createCourse(db, orgId, creatorId);
+      await createStage(db, course.id, 0);
+      const second = await createStage(db, course.id, 1);
+      const contentId = await practice(second, 0);
+
+      const [link] = (await svc().getContentCourses(contentId)).courses;
+
+      expect(link?.stage).toEqual({ number: 2, name: 'Stage 1' });
+      expect(link?.position).toBe(1);
+    });
+
+    it('a piece in two stages takes its first place', async () => {
+      const course = await createCourse(db, orgId, creatorId);
+      const first = await createStage(db, course.id, 0);
+      const second = await createStage(db, course.id, 1);
+      const contentId = await practice(first, 0);
+      await joinPractice(db, second, contentId, 0);
+
+      const [link] = (await svc().getContentCourses(contentId)).courses;
+
+      expect(link?.stage).toEqual({ number: 1, name: 'Stage 0' });
+      expect(link?.position).toBe(1);
+      // The course page lists it in both stages, and so does the total.
+      expect(link?.total).toBe(2);
+    });
+
+    it('a DRAFT piece is listed with the total but no place', async () => {
+      const course = await createCourse(db, orgId, creatorId);
+      const stage = await createStage(db, course.id, 0);
+      await practice(stage, 0);
+      const contentId = await createContent(db, creatorId, orgId, {
+        status: 'draft',
+      });
+      await joinPractice(db, stage, contentId, 1);
+
+      const [link] = (await svc().getContentCourses(contentId)).courses;
+
+      expect(link?.id).toBe(course.id);
+      expect(link?.stage).toBeNull();
+      expect(link?.position).toBeNull();
+      expect(link?.total).toBe(1);
+    });
+
+    it('resolves the cover against the CDN base, and none without one', async () => {
+      const course = await createCourse(db, orgId, creatorId);
+      await db
+        .update(courses)
+        .set({ coverImageKey: `courses/${course.id}/cover/1600x900-n1` })
+        .where(eq(courses.id, course.id));
+      const stage = await createStage(db, course.id, 0);
+      const contentId = await practice(stage, 0);
+
+      const withBase = await svc().getContentCourses(
+        contentId,
+        'https://cdn.test'
+      );
+      const without = await svc().getContentCourses(contentId);
+
+      expect(withBase.courses[0]?.coverImageUrl).toBe(
+        `https://cdn.test/courses/${course.id}/cover/1600x900-n1/md.webp`
+      );
+      expect(without.courses[0]?.coverImageUrl).toBeNull();
+    });
   });
 });

@@ -60,7 +60,11 @@
     onClearAll: () => void;
     /** Section content. Receives reactive view state + setters + isMobile. */
     sections: Snippet<[SectionContext]>;
-    applyLabel: string;
+    /**
+     * The phone's Apply. A function reads the STAGED filters, so it can say
+     * what Apply would show ("Show 12 videos", Codex-4mxee.6.1).
+     */
+    applyLabel: string | ((staged: TFacets) => string);
     doneLabel: string;
     clearLabel: string;
     /** Number of non-default filters + sort delta. Surfaces as a header badge. */
@@ -216,7 +220,13 @@
 
   // Fade-swap the footer primary label across rotation rather than a
   // hard-pop on {#if} reflow.
-  const primaryLabel = $derived(isMobile ? applyLabel : doneLabel);
+  const primaryLabel = $derived(
+    !isMobile
+      ? doneLabel
+      : typeof applyLabel === 'function'
+        ? applyLabel(staged)
+        : applyLabel
+  );
 
   const sectionContext = $derived<SectionContext>({
     filters: viewFilters,

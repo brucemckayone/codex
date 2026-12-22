@@ -62,7 +62,9 @@ export type InvalidationReason =
   | 'tier_move_scheduled'
   | 'tier_move_kept'
   | 'tier_move_applied'
-  | 'subscription_updated';
+  | 'subscription_updated'
+  // A course plan's event (its buyer's library and the course org's plans).
+  | 'course_subscription';
 
 export interface InvalidateForUserArgs {
   /** User whose library + subscription caches should be bumped. Required. */

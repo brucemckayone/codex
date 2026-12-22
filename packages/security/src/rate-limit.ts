@@ -28,6 +28,7 @@ import type { DurableObjectId, RateLimit } from '@cloudflare/workers-types';
 import {
   CLOUDFLARE_EGRESS_PREFIXES,
   COOKIES,
+  FORWARDED_SESSION_COOKIES,
   HEADERS,
   RATE_LIMIT_PRESETS as PRESETS,
   RATE_LIMIT_DO_SHARDS,
@@ -42,7 +43,7 @@ import {
   type RateLimitDecision,
   type RateLimitNamespace,
 } from './rate-limit-do';
-import { extractSessionCookie } from './session-cookie';
+import { extractSessionCookie, presentedSessionTokens } from './session-cookie';
 
 const fallbackObs = new ObservabilityClient('rate-limit');
 
@@ -362,6 +363,26 @@ export function presentedSessionSubject(
     const token = extractSessionCookie(c.req.header('cookie'), cookieName);
     return token ? { kind: 'session', value: token } : null;
   };
+}
+
+/**
+ * Count against EVERY session token the caller presents under these names,
+ * each token once (`presentedSessionTokens`).
+ *
+ * `presentedSessionSubject` counts the first name it finds, which the caller
+ * chooses: a fresh `codex-session` beside the token BetterAuth authenticates
+ * with mints a new bucket per request while the real session is never
+ * charged. Charging every token closes that, and the web app's one session,
+ * forwarded under all three names, is still one bucket.
+ */
+export function presentedSessionsSubject(
+  names: readonly string[] = FORWARDED_SESSION_COOKIES
+): RateLimitSubjectResolver {
+  return (c) =>
+    presentedSessionTokens(c.req.header('cookie'), names).map((value) => ({
+      kind: 'session' as const,
+      value,
+    }));
 }
 
 /** Count against the transport address, and only where it is trustworthy. */

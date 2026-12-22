@@ -1,11 +1,14 @@
 import { z } from 'zod';
 import { createSlugSchema, priceCentsSchema, uuidSchema } from '../primitives';
+import { createSearchQuerySchema } from '../shared/search-schema';
 import {
   buttonActionSchema,
   COLOUR_SCHEME_IDS,
   PAGE_STYLE_IDS,
   pageDialsSchema,
   pageFacetsSchema,
+  pageLetteredSchema,
+  pageWorldSchema,
   SECTION_SPACING_IDS,
   SECTION_TYPE_IDS,
   type SectionTypeId,
@@ -113,12 +116,16 @@ export type RecordCompletionBody = z.infer<typeof recordCompletionBodySchema>;
  * `organizationId` is resolved web-side from the request host and passed here
  * (same as the sales-page reads). `featured` (accepted only as the literal
  * `'true'`, so no boolean-coercion ambiguity) narrows to the creator-featured
- * rail; `limit` caps the page size (1–50).
+ * rail; `limit` caps the page size (1–50). `q` (Codex-4mxee.3.5) finds
+ * portals by their title, a stage's name or a published practice's title,
+ * case-insensitively; a read carrying it skips the KV cache (an unbounded
+ * value, as a content search is).
  */
 export const listPublishedJourneysQuerySchema = z.object({
   organizationId: uuidSchema,
   featured: z.literal('true').optional(),
   limit: z.coerce.number().int().min(1).max(50).optional(),
+  q: createSearchQuerySchema(),
 });
 export type ListPublishedJourneysQuery = z.infer<
   typeof listPublishedJourneysQuerySchema
@@ -291,6 +298,20 @@ export const sectionDesignSchema = z.object({
 export type SectionDesignBody = z.infer<typeof sectionDesignSchema>;
 
 /**
+ * The PAGE's design on a save: the shared bag above plus the page-only
+ * `world` (Codex-4mxee.10.1), which REJECTS an unknown value
+ * (`landing-page.ts` `pageWorldSchema`), and `lettered` (Codex-4mxee.10.2),
+ * which refuses anything but a boolean. Kept off {@link sectionDesignSchema}
+ * so a section never carries either: they are stripped as unknown keys, like
+ * any key that schema never heard of.
+ */
+export const journeyPageDesignSchema = sectionDesignSchema.extend({
+  world: pageWorldSchema,
+  lettered: pageLetteredSchema,
+});
+export type JourneyPageDesignBody = z.infer<typeof journeyPageDesignSchema>;
+
+/**
  * A single page section — a REAL structural schema (contract amendment A5).
  *
  * This was `z.custom<PageSection>(v => typeof v === 'object' && v !== null)`: a
@@ -331,6 +352,22 @@ export type SectionDesignBody = z.infer<typeof sectionDesignSchema>;
  * declares `sections: PageSection[]`, so any drift between this schema and the
  * frozen contract fails `pnpm typecheck` at that call site.
  */
+/** A guide's credentials: the builder's `instructor` field (`CREDENTIAL_MAX` in the web kit). */
+const GUIDE_CREDENTIAL_MAX = 60;
+const guideCredentialsSchema = z
+  .array(
+    z
+      .unknown()
+      .refine(
+        (entry) =>
+          typeof entry !== 'string' ||
+          entry.trim().length <= GUIDE_CREDENTIAL_MAX,
+        `A credential can be at most ${GUIDE_CREDENTIAL_MAX} characters`
+      )
+  )
+  .max(6, 'At most six credentials')
+  .optional();
+
 export const pageSectionSchema = z
   .object({
     // Capped like every other string here; the builder mints uuids (36 chars).
@@ -365,6 +402,29 @@ export const pageSectionSchema = z
       ),
   })
   .superRefine((section, ctx) => {
+    // A guide's credentials are short facts (Codex-4mxee.10.2; the owner's
+    // answer 5 to prototype H's round P5): at most six, each at most 60
+    // characters, as the builder's field and its reader allow. A portal's
+    // page shows three at a glance.
+    if (section.type === 'instructor') {
+      const credentials = guideCredentialsSchema.safeParse(
+        section.props.credentials
+      );
+      if (!credentials.success) {
+        for (const issue of credentials.error.issues) {
+          ctx.addIssue({
+            code: 'custom',
+            message: issue.message,
+            path: [
+              'props',
+              'credentials',
+              ...issue.path.map((p) => (typeof p === 'number' ? p : String(p))),
+            ],
+          });
+        }
+      }
+      return;
+    }
     // The one prop this schema DOES shape (03 X64): a Button's action decides
     // where a visitor is sent, so a link that is not https, or an action
     // outside the proven set, is refused here rather than trusted to the
@@ -464,7 +524,6 @@ export const brandTokenOverridesSchema = z.object({
     .nullable()
     .optional(),
   darkTokenOverrides: brandTokenMapSchema.nullable().optional(),
-  heroLayout: z.string().max(64).optional(),
 });
 
 /**
@@ -527,7 +586,7 @@ export const saveJourneyPageBodySchema = z
     // catalogue, so a real page — the largest stored today has FOUR sections —
     // cannot hit it, while 500 duplicated sections now 400 instead of persisting.
     sections: z.array(pageSectionSchema).max(60),
-    design: sectionDesignSchema.optional(),
+    design: journeyPageDesignSchema.optional(),
     seo: pageSeoSchema.optional(),
     // The revision the copy was made from (Codex-61zsk.18): honoured, the
     // save is refused (412) once the stored page has moved on. Optional: a
@@ -656,6 +715,9 @@ export type SetJourneyFeaturedBody = z.infer<
  * text), so its only editable field here is which content it points at.
  */
 
+/** At most this many characters in a stage's `about` (portal round P4). */
+export const STAGE_ABOUT_MAX_LENGTH = 320;
+
 /** One practice in the save body — a reference to an existing content row. */
 export const saveCurriculumPracticeSchema = z.object({
   contentId: uuidSchema,
@@ -672,6 +734,13 @@ export const saveCurriculumStageSchema = z.object({
   id: uuidSchema.nullable(),
   name: z.string().trim().min(1).max(255),
   gloss: z.string().trim().max(2000).nullable(),
+  // A stage's own words and picture (portal round P4, Codex-4mxee.3.4). Left
+  // out = keep what the stage has, so an editor that does not send them yet
+  // never clears them; `null` clears. `about` is "a little more" than the
+  // gloss: 320 characters (the round's limit). `mediaId` must be a media item
+  // of this org's members (the service checks it, as the course's media).
+  about: z.string().trim().max(STAGE_ABOUT_MAX_LENGTH).nullable().optional(),
+  mediaId: uuidSchema.nullable().optional(),
   practices: z
     .array(saveCurriculumPracticeSchema)
     .max(200)

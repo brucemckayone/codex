@@ -8,8 +8,8 @@ import {
 } from '../helpers/studio';
 
 /**
- * Brand studio: Hero › Effects › Combine and Hero › Composition › Showreel
- * save, and a reload reads them back from the server.
+ * Brand studio: Hero › Effects › Combine saves, and a reload reads it back
+ * from the server.
  * Hero › Effects' presets and sliders keep the brand's overrides minimal on
  * the rail: a slider back at its default leaves nothing to save (Gotcha #2),
  * and "None" clears every shader key, so the preset comes back at its
@@ -53,7 +53,7 @@ async function setSlider(page: Page, label: string, value: number) {
 const sliderValue = async (page: Page, label: string) =>
   Number(await slider(page, label).inputValue());
 
-test.describe('Brand studio: hero effects, the stack and the Showreel save', () => {
+test.describe('Brand studio: hero effects and the stack save', () => {
   test.describe.configure({ mode: 'serial' });
 
   let auth: SharedStudioAuth;
@@ -91,8 +91,9 @@ test.describe('Brand studio: hero effects, the stack and the Showreel save', () 
   async function saveAndReload(page: Page, control: string): Promise<void> {
     await expect(saveButton(page)).toBeEnabled();
     await saveButton(page).click();
-    // markSaved: nothing left to save once the write lands.
-    await expect(saveButton(page)).toBeDisabled({ timeout: 15_000 });
+    // markSaved: nothing left to save once the write lands and the page has
+    // read it back (10 s of requests on a slow runner).
+    await expect(saveButton(page)).toBeDisabled({ timeout: 30_000 });
     await page.evaluate(() => sessionStorage.clear());
     await openControl(page, control);
     // Nothing was restored from a draft: the editor opened clean.
@@ -133,33 +134,6 @@ test.describe('Brand studio: hero effects, the stack and the Showreel save', () 
     await expect(after.locator('.combine__layer-name')).toHaveText([
       'Film grain',
     ]);
-  });
-
-  test('a Showreel option saves and comes back after a reload', async ({
-    page,
-  }) => {
-    await openControl(page, 'hero-designer');
-    await page.getByRole('button', { name: 'Try the new hero' }).click();
-
-    const field = (key: string) =>
-      page.locator(`.hero-designer__field[data-key="${key}"]`);
-    await field('comp').getByRole('radio', { name: 'Showreel' }).click();
-    await expect(page.locator('section[data-group="showreel"]')).toBeVisible();
-
-    const wide = field('reel-layout').getByRole('radio', {
-      name: 'Wide title',
-    });
-    await wide.click();
-    await expect(wide).toHaveAttribute('aria-checked', 'true');
-
-    await saveAndReload(page, 'hero-designer');
-
-    await expect(
-      field('comp').getByRole('radio', { name: 'Showreel' })
-    ).toHaveAttribute('aria-checked', 'true');
-    await expect(
-      field('reel-layout').getByRole('radio', { name: 'Wide title' })
-    ).toHaveAttribute('aria-checked', 'true');
   });
 
   test('a slider moved back to its default leaves nothing to save (Gotcha #2)', async ({

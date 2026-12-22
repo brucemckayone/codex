@@ -26,6 +26,7 @@ import {
   expectSellPageRendered,
   journeyFixture,
   journeyUrl,
+  parkedUntilKitDecision,
 } from '../helpers/journeys';
 
 test.describe.configure({ mode: 'default' });
@@ -47,6 +48,7 @@ for (const viewport of [
     baseURL,
   }) => {
     await page.setViewportSize(viewport);
+    parkedUntilKitDecision();
     await page.goto(journeyUrl(baseURL as string, SHORELINE));
     await expectSellPageRendered(page, SHORELINE);
     await expect(page.locator('.lp')).toHaveAttribute('data-lp-style', 'path');

@@ -33,7 +33,6 @@ function makePending(primaryColor = '#3B82F6'): BrandEditorState {
     tokenOverrides: {},
     darkOverrides: null,
     darkTokenOverrides: null,
-    heroLayout: 'default',
   };
 }
 

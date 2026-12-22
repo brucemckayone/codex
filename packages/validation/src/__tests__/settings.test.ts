@@ -14,7 +14,7 @@ import {
   staysInOneDeclaration,
   TOKEN_OVERRIDE_MAX_ENTRIES,
   TOKEN_OVERRIDE_VALUE_MAX,
-} from '../schemas/brand-tokens';
+} from '../pure/brand-tokens';
 import {
   ALLOWED_LOGO_MIME_TYPES,
   allSettingsSchema,
@@ -538,8 +538,8 @@ describe('response schemas', () => {
         tokenOverrides: null,
         darkModeOverrides: null,
         darkTokenOverrides: null,
-        heroLayout: 'default',
         pricingFaq: null,
+        front: null,
       };
       expect(brandingSettingsSchema.parse(valid)).toEqual(valid);
     });
@@ -559,8 +559,8 @@ describe('response schemas', () => {
         tokenOverrides: null,
         darkModeOverrides: null,
         darkTokenOverrides: null,
-        heroLayout: 'default',
         pricingFaq: null,
+        front: null,
       };
       expect(brandingSettingsSchema.parse(valid)).toEqual(valid);
     });
@@ -616,8 +616,8 @@ describe('response schemas', () => {
           tokenOverrides: null,
           darkModeOverrides: null,
           darkTokenOverrides: null,
-          heroLayout: 'default',
           pricingFaq: null,
+          front: null,
         },
         contact: {
           platformName: 'Test',
@@ -652,8 +652,8 @@ describe('default constants', () => {
       tokenOverrides: null,
       darkModeOverrides: null,
       darkTokenOverrides: null,
-      heroLayout: 'default',
       pricingFaq: null,
+      front: null,
     });
     expect(brandingSettingsSchema.parse(DEFAULT_BRANDING)).toEqual(
       DEFAULT_BRANDING

@@ -36,6 +36,7 @@ import {
   createMockStripe,
   createTestConnectAccountInput,
   createTestMoneyDeps,
+  createTestOfferCache,
   createUniqueSlug,
   type Database,
   seedTestUsers,
@@ -63,6 +64,7 @@ import {
   CreatorConnectRequiredError,
   YearlyPriceBelowMonthlyError,
 } from '../../errors';
+import { CourseSubscriptionService as BumpingCourseSubscriptionService } from '../course-offer-bumps';
 import { CourseSubscriptionService } from '../course-subscription-service';
 
 /**
@@ -1315,6 +1317,27 @@ describe('CourseSubscriptionService plan management (Codex-2pryk.2.4.1)', () => 
         keyedSpies.products.create.mock.calls.at(-1)?.[1]?.idempotencyKey
       ).toBe(`course-plan-product-test-${courseId}-0-2026-10-26T15`);
     });
+  });
+
+  it('bumps the course’s offer after each plan write: create, re-price, withdraw (Codex-4mxee.10.18 step 8)', async () => {
+    const courseId = await newCourse();
+    const offers = createTestOfferCache();
+    const bumping = new BumpingCourseSubscriptionService(
+      { db, environment: 'test', ...createTestMoneyDeps(), offers },
+      stripe
+    );
+
+    await bumping.upsertPlan(orgId, courseId, {
+      priceMonthly: 900,
+      priceAnnual: 9000,
+    });
+    await bumping.upsertPlan(orgId, courseId, {
+      priceMonthly: 1100,
+      priceAnnual: 11000,
+    });
+    await bumping.deactivatePlan(orgId, courseId);
+    expect(offers.bumps.changed).toEqual([[courseId], [courseId], [courseId]]);
+    expect(offers.bumps.changedInOrg).toEqual([]);
   });
 
   afterAll(async () => {

@@ -420,7 +420,7 @@ heroLayout: overrides.heroLayout as 'default' | 'centered' | 'logo-hero' | 'mini
 
 ### D3. Brand Editor UI
 
-**File:** `apps/web/src/lib/components/brand-editor/levels/BrandEditorHeaderLayout.svelte`
+**File:** `BrandEditorHeaderLayout.svelte` (removed in Codex-4mxee.12, with the hero layout it chose; migration 0140)
 
 Add to `LAYOUTS` array (~line 11):
 ```typescript
@@ -507,7 +507,7 @@ Each layout variant modifies these CSS properties on hero elements:
 
 ### E1. Brand Editor UI — Toggle Definition
 
-**File:** `apps/web/src/lib/components/brand-editor/levels/BrandEditorHeaderLayout.svelte`
+**File:** `BrandEditorHeaderLayout.svelte` (removed in Codex-4mxee.12, with the hero layout it chose; migration 0140)
 
 Add to `VISIBILITY_TOGGLES` array (~line 29):
 ```typescript
@@ -760,7 +760,7 @@ override, then reference it: `color: var(--brand-hero-tagline-color, var(--brand
 ```
 [ ] packages/validation/src/schemas/settings.ts — heroLayout enum
 [ ] apps/web/src/lib/remote/branding.remote.ts — heroLayout enum (must match)
-[ ] apps/web/src/lib/components/brand-editor/levels/BrandEditorHeaderLayout.svelte — LAYOUTS array
+[ ] (gone: `BrandEditorHeaderLayout.svelte` and its LAYOUTS array were removed in Codex-4mxee.12)
 [ ] apps/web/src/routes/_org/[slug]/(space)/+page.svelte — layout CSS rules (~line 960)
 [ ] Same file — mobile override in @media (--below-md) block (~line 1189)
 ```

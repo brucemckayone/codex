@@ -19,6 +19,7 @@ import type { Context } from 'hono';
 import type Stripe from 'stripe';
 import { handleCheckoutCompleted } from '../handlers/checkout';
 import { handleConnectWebhook } from '../handlers/connect-webhook';
+import { handleCustomerWebhook } from '../handlers/customer-webhook';
 import { handlePaymentWebhook } from '../handlers/payment-webhook';
 import { handleSubscriptionWebhook } from '../handlers/subscription-webhook';
 import type { StripeWebhookEnv } from '../types';
@@ -56,6 +57,13 @@ const EVENT_ROUTES: Array<{
       type.startsWith('price.'),
     label: 'Subscription',
     handler: handleSubscriptionWebhook,
+  },
+  {
+    // customer.updated → each plan with a card of its own follows a new
+    // default card. Production delivers it on the subscription endpoint.
+    match: (type) => type === STRIPE_EVENTS.CUSTOMER_UPDATED,
+    label: 'Customer',
+    handler: handleCustomerWebhook,
   },
   {
     // charge.*, refund.*, payment_intent.* and radar.* → payment handler.

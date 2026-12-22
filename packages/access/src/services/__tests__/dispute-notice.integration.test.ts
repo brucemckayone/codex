@@ -924,6 +924,7 @@ describe('paused by a payment dispute (Codex-2hxff.60)', () => {
         const shelf = await new CourseJourneyService({
           db,
           environment: 'test',
+          offers: undefined,
         }).listEnrolledCourses(userId, organizationId);
         const entry = shelf.find((e) => e.course.id === courseId);
         expect(entry).toBeDefined();

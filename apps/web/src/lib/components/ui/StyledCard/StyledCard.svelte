@@ -30,12 +30,13 @@
 -->
 <script lang="ts">
   import '$lib/styles/card-styles/base.css';
-  import { type CardStyle, isSafeCssValue } from '@codex/validation';
+  import { type CardStyle, isSafeCssValue } from '@codex/validation/pure';
   import type { Snippet } from 'svelte';
   import * as m from '$paraglide/messages';
   import type { CardAccessAction } from '$lib/card-styles/adapters';
   import { type CardModel, clampPercent } from '$lib/card-styles/card-model';
   import { ArrowRightIcon, PauseIcon, PlayIcon } from '$lib/components/ui/Icon';
+  import type { CardWorldState } from '$lib/components/ui/PortalWorld';
 
   interface Props {
     card: CardModel;
@@ -47,11 +48,35 @@
     /** A paused card's way back (D7), drawn above the card's link. */
     accessAction?: CardAccessAction;
     /**
+     * Drawn over the whole card, inside its own box and corners, above its
+     * link: a card that becomes its own menu (For you's Continue,
+     * Codex-4mxee.5.2). It positions itself; `article.sc` is its box.
+     */
+    overlay?: Snippet;
+    /**
      * The title's heading level in the page's outline: 3 under a section's
      * h2 (rails, grids), 2 where the cells sit straight under the page's h1
      * (the creators page), as each Today card already does.
      */
     headingLevel?: 2 | 3;
+    /**
+     * Watch or Listen plays it here, small (Codex-4mxee.8.2; prototype H,
+     * pgo=here): the action's words become a button above the card's link,
+     * which still opens the piece. `id` marks it for Up next (the cards
+     * after it in its row).
+     */
+    play?: { id: string; onclick: (from: HTMLElement) => void };
+    /**
+     * Drawn in the media box, after the cover's blur and before the cover:
+     * a portal's world (`ui/PortalWorld/CardWorld`, Codex-4mxee.10.3).
+     */
+    under?: Snippet;
+    /**
+     * What a portal card stands on, as its world drew it: written on the
+     * card for `card-world.css` (a world, or a tint of one), with the
+     * world's colour as `--pf-world`.
+     */
+    ground?: CardWorldState;
   }
 
   const {
@@ -60,7 +85,11 @@
     vars = {},
     actions,
     accessAction,
+    overlay,
     headingLevel = 3,
+    play,
+    under,
+    ground,
   }: Props = $props();
 
   const uid = $props.id();
@@ -141,7 +170,15 @@
     data-progress={percent ?? undefined}
     data-complete={percent === 100 ? '' : undefined}
     data-noimage={card.image ? undefined : ''}
+    data-world={ground?.world}
+    data-cworld={ground?.kind === 'world' ? '' : undefined}
+    data-lettered={ground?.lettered ? '' : undefined}
+    data-cworld-drawn={ground?.kind === 'world' && ground.drawn ? '' : undefined}
+    data-cworld-lift={ground?.measure}
+    data-ctint={ground?.kind === 'tint' ? '' : undefined}
+    data-ctint-drawn={ground?.kind === 'tint' && ground.drawn ? '' : undefined}
     style={varsStyle}
+    style:--pf-world={ground?.tone}
   >
     <div class="sc__media" data-ground="image" style:--card-img-ratio={card.image?.ratio}>
       {#if card.image}
@@ -155,6 +192,9 @@
           loading="lazy"
           decoding="async"
         />
+      {/if}
+      {#if under}{@render under()}{/if}
+      {#if card.image}
         <img
           class="sc__img"
           src={card.image.src}
@@ -278,15 +318,30 @@
 
       <div class="sc__foot">
         {#if card.price}
-          <span class="sc__price">{card.price}</span>
+          <span class="sc__price" data-words={card.priceWords ? '' : undefined}>{card.price}</span>
         {/if}
         {#if card.progress?.label}
           <span class="sc__status">{card.progress.label}</span>
         {/if}
-        <span class="sc__cta">
-          <span class="sc__cta-label">{card.cta}</span>
-          <ArrowRightIcon />
-        </span>
+        {#if play}
+          <!-- Pressed inside the tap, with no await before it: the player
+               mounts and plays (iOS's play-after-a-tap rule). -->
+          <button
+            type="button"
+            class="sc__cta"
+            data-play-id={play.id}
+            aria-describedby={titleId}
+            onclick={(e) => play.onclick(e.currentTarget)}
+          >
+            <span class="sc__cta-label">{card.cta}</span>
+            <ArrowRightIcon />
+          </button>
+        {:else}
+          <span class="sc__cta">
+            <span class="sc__cta-label">{card.cta}</span>
+            <ArrowRightIcon />
+          </span>
+        {/if}
       </div>
 
       {#if accessAction || actions}
@@ -302,6 +357,7 @@
         </div>
       {/if}
     </div>
+    {#if overlay}{@render overlay()}{/if}
   </article>
 </div>
 
@@ -313,10 +369,23 @@
      inline-size container, whose intrinsic width is zero), so it fills this
      one-cell grid in both axes: the cell's width, and the rail track's
      height for equal-height rails. No position or filter here, so the
-     stretched link's containing block stays the article. */
+     stretched link's containing block stays the article.
+
+     It is also an inline-size container (round C1), so a style's rule on
+     the article itself can read the card's own width in `cqi`: the glass
+     styles' tiles size themselves from it (base.css `--card-floor-ratio`).
+     That costs nothing in sizing: the article inside is already a container,
+     so this box's intrinsic width was already zero.
+
+     It fills its cell's height too (round 3, Codex-4mxee.9): a card is often
+     wrapped in a list item, and the item stretches to its grid row while a
+     card inside it kept its own height, so one card stood taller than the one
+     beside it. Where the cell has no set height this is `auto`, as before. */
   .sc-scope {
     display: grid;
     min-inline-size: 0;
+    block-size: 100%;
+    container-type: inline-size;
   }
 
   /* base.css resets an h3 title's margin; an h2 title (headingLevel 2)
@@ -339,6 +408,29 @@
     text-align: inherit;
     text-transform: inherit;
     cursor: pointer;
+  }
+
+  /* Watch or Listen as a button (it plays here): reads as the words did, and
+     sits above the stretched link. Zero specificity, so every style's own
+     `.sc__cta` rules (a pill, a round button, hidden) still win. */
+  :where(button.sc__cta) {
+    appearance: none;
+    position: relative;
+    z-index: 3;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    /* The family only: base.css's own `.sc__cta` sets its size and weight. */
+    font-family: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
+    cursor: pointer;
+  }
+
+  :where(button.sc__cta):focus-visible {
+    outline: var(--border-width-thick) solid var(--color-focus);
+    outline-offset: var(--focus-offset);
   }
 
   /* Above the stretched link (z 1) and any style's z-2 chrome, as a sibling

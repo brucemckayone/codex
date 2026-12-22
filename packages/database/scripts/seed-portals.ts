@@ -79,8 +79,9 @@ import {
   organizations,
   practiceCompletions,
   stagePractices,
+  users,
 } from '../src/schema';
-import { CATEGORIES } from './seed/constants';
+import { CATEGORIES, USERS } from './seed/constants';
 
 /** Practices attached per portal. */
 const PRACTICES_PER_PORTAL = 4;
@@ -500,6 +501,21 @@ async function seedOrgPortals(orgSlug: string): Promise<void> {
     await reconcileCover(courseId, spec);
     await reconcileEnrollment(userId, org.id, courseId, spec);
     await reconcileCompletions(userId, courseId, spec.completions);
+    // The e2e viewer owns one portal, so "Your portals" is seen by someone who
+    // is neither the org's owner nor its team. Not started: "Start practice".
+    if (orgSlug === 'of-blood-and-bones' && spec.slug === 'bone-deep') {
+      const viewer = await dbWs.query.users.findFirst({
+        where: eq(users.email, USERS.viewer.email),
+        columns: { id: true },
+      });
+      if (viewer) {
+        await reconcileEnrollment(viewer.id, org.id, courseId, {
+          ...spec,
+          source: 'course_purchase',
+          completions: 0,
+        });
+      }
+    }
   }
 
   console.log(`\n✓ Done. Sign in as the owner of "${org.name}" to see them.\n`);

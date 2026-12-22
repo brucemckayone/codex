@@ -6,12 +6,15 @@
  * Endpoints:
  * - POST /subscriptions/checkout     - Create subscription checkout session
  * - GET  /subscriptions/current      - Get user's subscription for an org
+ * - GET  /subscriptions/payment-method - Each of the user's plans' cards at an org
+ * - GET  /subscriptions/invoices     - The user's plans' invoices at an org
  * - GET  /subscriptions/mine         - Get all user's subscriptions
  * - POST /subscriptions/change-tier  - Upgrade/downgrade tier
  * - POST /subscriptions/keep-current-plan - Undo a waiting move to a cheaper plan
  * - POST /subscriptions/cancel       - Cancel at period end
  * - GET  /subscriptions/courses/mine - The user's course subscriptions
  * - POST /subscriptions/courses/:courseSubscriptionId/cancel|reactivate
+ * - POST /subscriptions/courses/:courseSubscriptionId/preview-billing-change|change-billing|keep-current-billing
  * - GET  /subscriptions/stats        - Subscriber stats (admin)
  */
 
@@ -21,6 +24,7 @@ import type { ObservabilityClient } from '@codex/observability';
 import type { HonoEnv } from '@codex/shared-types';
 import {
   cancelSubscriptionSchema,
+  changeCoursePlanBillingSchema,
   changeTierSchema,
   courseSubscriptionParamsSchema,
   createSubscriptionCheckoutSchema,
@@ -29,11 +33,15 @@ import {
   getPayoutSummaryQuerySchema,
   getPayoutsByCreatorBreakdownQuerySchema,
   getSubscriptionStatsQuerySchema,
+  keepCoursePlanBillingSchema,
   keepCurrentPlanSchema,
   listMyCourseSubscriptionsQuerySchema,
   listMyPayoutsQuerySchema,
   listPayoutsQuerySchema,
+  listPlanInvoicesQuerySchema,
   listSubscribersQuerySchema,
+  planPaymentMethodsQuerySchema,
+  previewCoursePlanBillingSchema,
   reactivateSubscriptionSchema,
   resumeSubscriptionSchema,
   verifyCheckoutSessionSchema,
@@ -182,6 +190,52 @@ subscriptions.get(
 );
 
 /**
+ * GET /subscriptions/payment-method?organizationId=
+ * The card each of the caller's live plans at the org pays with: the
+ * membership and every course plan, each its own (Your membership,
+ * Codex-4mxee.10.7). `{ data: PlanPaymentMethod[] }`. Stripe reads, never
+ * cached.
+ */
+subscriptions.get(
+  '/payment-method',
+  procedure({
+    // One Stripe read per plan.
+    policy: { auth: 'required', rateLimit: 'api' },
+    input: { query: planPaymentMethodsQuerySchema },
+    handler: async (ctx) => {
+      return await ctx.services.membershipBilling.getPlanPaymentMethods(
+        ctx.user.id,
+        ctx.input.query.organizationId
+      );
+    },
+  })
+);
+
+/**
+ * GET /subscriptions/invoices?organizationId=&limit=&cursor=
+ * The invoices of every plan the caller has held at the org, as one list,
+ * newest first (Codex-4mxee.10.7): `{ data: { items, nextCursor } }`.
+ * Stripe lists invoices by cursor and cannot count them, so this list has a
+ * cursor instead of page numbers. Stripe reads, never cached.
+ */
+subscriptions.get(
+  '/invoices',
+  procedure({
+    // One Stripe read per plan, and more for a long list.
+    policy: { auth: 'required', rateLimit: 'api' },
+    input: { query: listPlanInvoicesQuerySchema },
+    handler: async (ctx) => {
+      const { organizationId, limit, cursor } = ctx.input.query;
+      return await ctx.services.membershipBilling.listPlanInvoices(
+        ctx.user.id,
+        organizationId,
+        { limit, cursor }
+      );
+    },
+  })
+);
+
+/**
  * GET /subscriptions/mine
  * Get all active subscriptions for the authenticated user.
  */
@@ -281,6 +335,8 @@ subscriptions.post(
  * GET /subscriptions/courses/mine
  * The user's own course subscriptions for Account › Subscriptions
  * (Codex-2hxff.52, C1): live, not ended, not a duplicate, newest first.
+ * `organizationId` narrows it to the courses one org owns (Your
+ * membership, Codex-4mxee.10.7).
  */
 subscriptions.get(
   '/courses/mine',
@@ -311,6 +367,90 @@ subscriptions.post(
     handler: async (ctx) => {
       return await ctx.services.courseSubscription.cancelForUser(
         ctx.user.id,
+        ctx.input.params.courseSubscriptionId
+      );
+    },
+  })
+);
+
+/**
+ * POST /subscriptions/courses/:courseSubscriptionId/preview-billing-change
+ * What moving one of the caller's course plans to the other billing costs,
+ * by the membership's rules (Codex-4mxee.10.7): into yearly starts a new
+ * year today, charged now less what is left of the month; out of yearly
+ * waits for the year's end. Its `prorationDate`, `quote` and
+ * `newRecurringAmountCents` go back to /change-billing unchanged. The plan
+ * must be the caller's AND the org's; anything else is a 404.
+ */
+subscriptions.post(
+  '/courses/:courseSubscriptionId/preview-billing-change',
+  procedure({
+    // A Stripe invoice preview, as /preview-tier-change: the strict preset.
+    policy: { auth: 'required', rateLimit: 'strict' },
+    input: {
+      params: courseSubscriptionParamsSchema,
+      body: previewCoursePlanBillingSchema,
+    },
+    handler: async (ctx) => {
+      return await ctx.services.coursePlanBilling.previewBillingChange(
+        ctx.user.id,
+        ctx.input.body.organizationId,
+        ctx.input.params.courseSubscriptionId,
+        ctx.input.body.billingInterval
+      );
+    },
+  })
+);
+
+/**
+ * POST /subscriptions/courses/:courseSubscriptionId/change-billing
+ * Make the change the preview showed, answering with the plan's card.
+ * Refused before Stripe is written to with TIER_CHANGE_PREVIEW_EXPIRED
+ * (stale preview, a price that moved, figures that differ), and with its own
+ * code while a payment is due, set to cancel, disputed, or not sold both
+ * ways. A declined card is 402 PAYMENT_REQUIRED, nothing changed.
+ */
+subscriptions.post(
+  '/courses/:courseSubscriptionId/change-billing',
+  procedure({
+    // A Stripe write that can charge: the strict preset, as /change-tier.
+    policy: { auth: 'required', rateLimit: 'strict' },
+    input: {
+      params: courseSubscriptionParamsSchema,
+      body: changeCoursePlanBillingSchema,
+    },
+    handler: async (ctx) => {
+      const { organizationId, ...change } = ctx.input.body;
+      return await ctx.services.coursePlanBilling.changeBilling(
+        ctx.user.id,
+        organizationId,
+        ctx.input.params.courseSubscriptionId,
+        change
+      );
+    },
+  })
+);
+
+/**
+ * POST /subscriptions/courses/:courseSubscriptionId/keep-current-billing
+ * Stay yearly: call off a move to monthly that waits for the year's end,
+ * answering with the plan's card. Nothing waiting changes nothing. Allowed
+ * while a payment is due or the plan is set to cancel: it only takes a
+ * change away. The plan must be the caller's AND the org's; else a 404.
+ */
+subscriptions.post(
+  '/courses/:courseSubscriptionId/keep-current-billing',
+  procedure({
+    // A Stripe write, as /keep-current-plan: the strict preset.
+    policy: { auth: 'required', rateLimit: 'strict' },
+    input: {
+      params: courseSubscriptionParamsSchema,
+      body: keepCoursePlanBillingSchema,
+    },
+    handler: async (ctx) => {
+      return await ctx.services.coursePlanBilling.keepCurrentBilling(
+        ctx.user.id,
+        ctx.input.body.organizationId,
         ctx.input.params.courseSubscriptionId
       );
     },

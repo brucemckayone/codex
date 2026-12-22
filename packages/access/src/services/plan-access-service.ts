@@ -39,7 +39,10 @@ import {
   type ServiceConfig,
   ValidationError,
 } from '@codex/service-errors';
-import type { PaginatedListResponse } from '@codex/shared-types';
+import type {
+  CourseOfferCache,
+  PaginatedListResponse,
+} from '@codex/shared-types';
 import type {
   PlanItemsDeltaInput,
   PlanItemsQueryInput,
@@ -154,6 +157,12 @@ export interface PlanAccessServiceConfig extends ServiceConfig {
   /** For the post-write catalogue + library bumps; absent → no bumps. */
   cache?: InvalidatePlanSubscriberLibrariesArgs['cache'];
   waitUntil?: InvalidatePlanSubscriberLibrariesArgs['waitUntil'];
+  /**
+   * A tier's courses are in their offers: {@link setTierItems} bumps every
+   * course of the org once it is over (Codex-4mxee.10.18 step 8). Every
+   * builder says which: `undefined` bumps nothing (a unit test).
+   */
+  offers: CourseOfferCache | undefined;
 }
 
 /**
@@ -182,11 +191,13 @@ const escapeLike = (raw: string): string =>
 export class PlanAccessService extends BaseService {
   private readonly cache?: PlanAccessServiceConfig['cache'];
   private readonly waitUntil?: PlanAccessServiceConfig['waitUntil'];
+  private readonly offers: CourseOfferCache | undefined;
 
   constructor(config: PlanAccessServiceConfig) {
     super(config);
     this.cache = config.cache;
     this.waitUntil = config.waitUntil;
+    this.offers = config.offers;
   }
 
   private get txDb(): TxDb {
@@ -956,7 +967,11 @@ export class PlanAccessService extends BaseService {
       await this.afterTierAccessChange(orgId, [tierId]);
       return result;
     } catch (error) {
-      this.handleError(error, 'setTierItems');
+      // `throw`: with a `finally`, tsc no longer reads the `never` call as the catch's end.
+      throw this.handleError(error, 'setTierItems');
+    } finally {
+      // The courses it added or took out: their offers name it, or did.
+      await this.offers?.changedInOrg(orgId);
     }
   }
 

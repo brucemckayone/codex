@@ -61,6 +61,23 @@ export async function invalidateOrgPublicCaches(
 }
 
 /**
+ * Invalidate an org's plans after a tier write made outside the tier routes
+ * (ecom-api's Stripe Dashboard sync-back): the org's own version, which the
+ * tiers list (`ORG_TIERS`) is cached under with everything else of the org's,
+ * and the plans' own signal, `COLLECTION_ORG_TIERS(orgId)`, which the
+ * browser's copy of the org's sets is checked against (Codex-4mxee.10.9).
+ */
+export async function invalidateOrgPlans(
+  cache: VersionedCache,
+  orgId: string
+): Promise<void> {
+  await Promise.all([
+    cache.invalidate(orgId),
+    cache.invalidate(CacheType.COLLECTION_ORG_TIERS(orgId)),
+  ]);
+}
+
+/**
  * Arguments for {@link invalidateUserLibrary}.
  */
 export interface InvalidateUserLibraryArgs {
@@ -90,13 +107,17 @@ export function invalidateUserLibrary(args: InvalidateUserLibraryArgs): void {
   if (!kv || !userId) return;
   const cache = new VersionedCache({ kv, waitUntil });
   const key = CacheType.COLLECTION_USER_LIBRARY(userId);
+  // The cache never rejects: a refused bump reaches the caller's logger
+  // through `onError`, not a `.catch` that would never run.
   waitUntil(
-    cache.invalidate(key).catch((error: unknown) => {
-      logger?.warn('cache: user-library invalidate failed', {
-        userId,
-        key,
-        error: error instanceof Error ? error.message : String(error),
-      });
+    cache.invalidate(key, {
+      onError: (error: unknown) => {
+        logger?.warn('cache: user-library invalidate failed', {
+          userId,
+          key,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      },
     })
   );
 }

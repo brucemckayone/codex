@@ -9,7 +9,8 @@
  * CONTRACT (identical in shape to `public-cache.ts`): the `id` arg of
  * `cache.get` is ALWAYS `CacheType.COLLECTION_ORG_JOURNEYS(orgId)`, so every
  * read variant for an org shares ONE version key and a single
- * `bumpOrgJourneysVersion` stales them all in one atomic KV write. The `type`
+ * `bumpOrgJourneysVersion` (`@codex/worker-utils`) stales them all in one
+ * atomic KV write. The `type`
  * arg carries the per-variant differentiator. Getting this backwards is the bug
  * `public-cache.ts` documents: putting the variant in `id` fragments the version
  * namespace, and the write-side invalidate then never reaches the reader.
@@ -24,9 +25,7 @@
  * bump helper invalidates it too.
  */
 
-import { CacheType, VersionedCache } from '@codex/cache';
-import type { ObservabilityClient } from '@codex/observability';
-import type { HonoEnv } from '@codex/shared-types';
+import { CacheType, type VersionedCache } from '@codex/cache';
 import { cdnBaseSlot } from './cdn-base-slot';
 
 /**
@@ -70,6 +69,14 @@ const PUBLIC_JOURNEYS_CACHE_TTL = 7200;
  */
 
 /**
+ * The shape of a cached `JourneyCardView`. The slot holds the cards as the
+ * service built them, so a field added to the card must move this on, or a
+ * slot written before the deploy serves cards without it for the whole TTL.
+ * v2: `includedInTierIds` and `categorySlugs` (Codex-4mxee.3.4).
+ */
+const PUBLISHED_JOURNEYS_SHAPE_VERSION = 'v2';
+
+/**
  * Builds the per-variant cache `type` suffix for the portal discovery list.
  *
  * `featured` and `limit` both select a strict subset, so each distinct pair must
@@ -89,9 +96,9 @@ export function buildPublishedJourneysCacheType(
   query: { featured?: boolean | null; limit?: number | null },
   cdnBase: string | undefined
 ): string {
-  return `journeys:published:${query.featured ? 'featured' : 'all'}:${
-    query.limit ?? 'default'
-  }:${cdnBaseSlot(cdnBase)}`;
+  return `journeys:published:${PUBLISHED_JOURNEYS_SHAPE_VERSION}:${
+    query.featured ? 'featured' : 'all'
+  }:${query.limit ?? 'default'}:${cdnBaseSlot(cdnBase)}`;
 }
 
 /**
@@ -147,45 +154,54 @@ export async function getCachedPublishedCourses<T>(
 }
 
 /**
- * Bump the org's portal version in KV after a write that changes a portal card.
- * Fire-and-forget via `waitUntil` — mirrors `bumpOrgContentVersion` in
- * `content-invalidation.ts`, including its swallow-and-warn posture: a failed invalidation
- * costs at most `PUBLIC_JOURNEYS_CACHE_TTL` of staleness and must never fail the
- * write that already succeeded.
- *
- * Unlike `bumpOrgContentVersion` this does NOT touch the slug-keyed org caches
- * (public info / stats / creators) or the org content collection. For a cover
- * or page write that is right: a portal is a course plus a page, neither is
- * content, and invalidating them would throw away a 4-hour branding cache on
- * every cover upload for no gain. A CURRICULUM save is different: it sets
- * `courseOnly` on the practices it links, and the creators list and public
- * content reads exclude course-only practices (Codex-ot6vj, Codex-039vo), so
- * it does change them. That save needs the content fan-out too (Codex-u3vil).
- *
- * Call after the DB write, also when it throws: a write can commit and still
- * report failure (Codex-kk9nv.16). Never before it (@codex/cache rules).
+ * The shape of a cached `JourneyCoursePage`, the sales page's shell. As
+ * {@link PUBLISHED_JOURNEYS_SHAPE_VERSION}: a field added to the envelope
+ * moves this on, or a slot written before the deploy serves the old shape
+ * for the whole TTL.
  */
-export function bumpOrgJourneysVersion(
-  env: HonoEnv['Bindings'],
-  executionCtx: ExecutionContext,
-  organizationId: string | null | undefined,
-  obs?: ObservabilityClient
-): void {
-  if (!organizationId || !env.CACHE_KV) return;
-  // Given `obs`: the cache logs a failed invalidation only through its own
-  // client, so the `.catch` below never sees one.
-  const cache = new VersionedCache({
-    kv: env.CACHE_KV,
-    waitUntil: (promise) => executionCtx.waitUntil(promise),
-    obs,
-  });
-  executionCtx.waitUntil(
-    cache
-      .invalidate(CacheType.COLLECTION_ORG_JOURNEYS(organizationId))
-      .catch((err: unknown) => {
-        obs?.warn('Portal cache invalidation failed', {
-          error: err instanceof Error ? err.message : String(err),
-        });
-      })
+const COURSE_PAGE_SHAPE_VERSION = 'v1';
+
+/**
+ * The cache `type` for one sales page's shell: its org-scoped landing-page
+ * slug (`[a-z0-9-]`, so it cannot run into the next segment) and the CDN base
+ * its stills were resolved against (`cdnBaseSlot`, Codex-yjyju).
+ */
+export function buildCoursePageCacheType(
+  slug: string,
+  cdnBase: string | undefined
+): string {
+  return `journeys:page:${COURSE_PAGE_SHAPE_VERSION}:${slug}:${cdnBaseSlot(cdnBase)}`;
+}
+
+/**
+ * Cache-aside wrapper for the PUBLISHED sales page's shell
+ * (`GET /api/journeys/pages/by-slug`, Codex-4mxee.10.18).
+ *
+ * Every viewer's answer: `getCoursePage` takes no user, only the org, the
+ * slug and the env-owned CDN base. It shares the org's journeys version key,
+ * so each write that changes the shell stales it with one bump: the page
+ * save (sections, design, SEO, title, slug, publish and unpublish, and the
+ * course fields it carries), the offer, the cover and hero stills, the sell
+ * films, the curriculum, a content write (`bumpOrgContentVersion` carries
+ * this key), a member leaving, and a stage's file going ready, deleted or
+ * restored.
+ *
+ * A missing page (`null`) is never stored: `VersionedCache` writes no null
+ * slot, so an unpublished or unknown slug reads the database each time.
+ * The studio's draft preview (`getCoursePagePreview`) never comes here.
+ */
+export async function getCachedCoursePage<T>(
+  cache: VersionedCache,
+  orgId: string,
+  slug: string,
+  cdnBase: string | undefined,
+  fetcher: (cdnBase: string | undefined) => Promise<T>,
+  opts: { ttl?: number } = {}
+): Promise<T> {
+  return cache.get(
+    CacheType.COLLECTION_ORG_JOURNEYS(orgId),
+    buildCoursePageCacheType(slug, cdnBase),
+    () => fetcher(cdnBase),
+    { ttl: opts.ttl ?? PUBLIC_JOURNEYS_CACHE_TTL }
   );
 }

@@ -42,6 +42,16 @@ export const videoPlayback = pgTable(
     durationSeconds: integer('duration_seconds').notNull(),
     completed: boolean('completed').notNull().default(false), // Watched >= 95%
 
+    /**
+     * When the person removed this piece from Continue, or null (Codex-4mxee.3.3,
+     * D1 decision 3: it goes with the account, so it holds on every device).
+     * Set only by the dismiss route, which leaves `updatedAt` alone so it still
+     * means "last played"; cleared by the next progress save, so playing the
+     * piece again brings it back. Continue skips a dismissed row; the library's
+     * `in_progress` filter does not (the piece is still under way).
+     */
+    dismissedAt: timestamp('dismissed_at', { withTimezone: true }),
+
     // Timestamps
     updatedAt: timestamp('updated_at', { withTimezone: true })
       .notNull()

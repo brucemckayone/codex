@@ -156,6 +156,7 @@ interface PlayerProps {
   initialProgress: number;
   waveformUrl: string | null;
   title: string;
+  immersiveButton?: boolean;
 }
 
 function audioElement(): HTMLAudioElement {
@@ -833,6 +834,27 @@ describe('AudioPlayer — immersive mode', () => {
     unmount(component);
   });
 
+  // Codex-4mxee.10.6: inside the org the piece's stage offers H's labelled
+  // Immersive; the org's one player hosts this one without its own button
+  // and opens the same view through `openImmersive`, in the press.
+  test('without its own button, openImmersive opens the same view', async () => {
+    const { component } = await mountPlayer({ immersiveButton: false });
+    expect(
+      document.querySelector('button[aria-label="Enter immersive mode"]')
+    ).toBeNull();
+
+    const opener = document.createElement('button');
+    const opened = (
+      component as unknown as { openImmersive: (o: HTMLElement) => boolean }
+    ).openImmersive(opener);
+    flushSync();
+
+    expect(opened).toBe(true);
+    expect(document.querySelector('dialog.immersive[open]')).not.toBeNull();
+    expect(document.documentElement.requestFullscreen).toHaveBeenCalledTimes(1);
+    unmount(component);
+  });
+
   // A browser may refuse full screen: the player opens all the same.
   test('opens when full screen is refused', async () => {
     document.documentElement.requestFullscreen = vi.fn(() =>
@@ -916,6 +938,43 @@ describe('AudioPlayer — immersive mode', () => {
 
     expect(document.querySelector('dialog.immersive')).toBeNull();
     expect(document.activeElement).toBe(button);
+    unmount(component);
+  });
+});
+
+/**
+ * Speed is one saved preference for both players (Codex-4mxee.8.3;
+ * VideoPlayer/preferences.ts): a recording opens at the speed last chosen,
+ * a change is saved, and a speed set on the element itself (the one
+ * player's tools) is what the player's own control shows.
+ */
+describe('AudioPlayer — speed, the saved preference', () => {
+  afterEach(() => {
+    localStorage.removeItem('codex-player-prefs');
+  });
+
+  test('opens at the saved speed', async () => {
+    localStorage.setItem(
+      'codex-player-prefs',
+      JSON.stringify({ playbackRate: 1.5 })
+    );
+    const { component } = await mountPlayer();
+    expect(audioElement().playbackRate).toBe(1.5);
+    expect(document.body.textContent).toContain('1.5x');
+    unmount(component);
+  });
+
+  test('a speed set on the element is shown and saved', async () => {
+    const { component } = await mountPlayer();
+    const el = audioElement();
+    el.playbackRate = 2;
+    el.dispatchEvent(new Event('ratechange'));
+    flushSync();
+    expect(document.body.textContent).toContain('2x');
+    expect(
+      JSON.parse(localStorage.getItem('codex-player-prefs') ?? '{}')
+        .playbackRate
+    ).toBe(2);
     unmount(component);
   });
 });

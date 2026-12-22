@@ -96,6 +96,7 @@ import {
   asc,
   desc,
   eq,
+  gt,
   ilike,
   inArray,
   isNotNull,
@@ -162,6 +163,7 @@ import {
   syncLegacyIncludedInTierId,
   withTierWire,
 } from './content-tier-access';
+import { readStageOrgIds } from './media-usage';
 import {
   assertCanFileInOrg,
   assertCreatorCanBePaid,
@@ -172,6 +174,7 @@ import {
   NO_PUBLISH_REQUEST,
   type PublishOptions,
 } from './publish-gate';
+import { articleReadingSeconds } from './reading-time';
 
 /**
  * The media_items columns `listPublic` selects (Codex-ve5eh). It used to load
@@ -2106,6 +2109,7 @@ export class ContentService extends BaseService {
         retryLater: 0,
         more: false,
         liveOrgIds: [],
+        stageOrgIds: [],
       };
       const [media] = await this.db
         .select({
@@ -2125,6 +2129,25 @@ export class ContentService extends BaseService {
           ? ERROR_CODES.MEDIA_FAILED
           : null;
       if (!never && media.status !== MEDIA_STATUS.READY) return settlement;
+
+      // Read before the drafts, whose branches return early: a deleted file
+      // with nothing waiting still changes the stages showing it. Lost, those
+      // pages wait for their TTL (Codex-4mxee.10.18).
+      try {
+        settlement.stageOrgIds = await readStageOrgIds(
+          this.db,
+          mediaItemId,
+          media.creatorId
+        );
+      } catch (error) {
+        this.obs.error(
+          'Orgs showing a file on a stage not read; not refreshed',
+          {
+            mediaItemId,
+            error: messageForLog(error),
+          }
+        );
+      }
 
       const { drafts: waiting, more } = await this.waitingDrafts(
         mediaItemId,
@@ -3458,7 +3481,8 @@ export class ContentService extends BaseService {
    * Features:
    * - Optional contentType filter
    * - Optional text search on title/description
-   * - Sorting: newest, oldest, title
+   * - Sorting: newest, oldest, title, popular (most viewed)
+   * - Optional publishedAfter (strictly after)
    * - Pagination with offset/limit
    * - Includes media item and creator relations
    *
@@ -3476,6 +3500,8 @@ export class ContentService extends BaseService {
     creatorId?: string;
     featured?: boolean;
     category?: string;
+    /** Only pieces published strictly after this (Codex-4mxee.3.5). */
+    publishedAfter?: Date;
   }): Promise<PaginatedListResponse<PublicContentRow>> {
     // A topic is an org's, so only an org-scoped read can filter by one. The
     // public route refuses this already (publicContentQuerySchema); this is the
@@ -3545,6 +3571,13 @@ export class ContentService extends BaseService {
         whereConditions.push(eq(content.featured, params.featured));
       }
 
+      // Optional "published since" filter (Codex-4mxee.3.5): New since's See
+      // all, past the first 50. Strictly after, so the instant a person last
+      // saw is not shown again; a row with no publishedAt never matches.
+      if (params.publishedAfter) {
+        whereConditions.push(gt(content.publishedAt, params.publishedAfter));
+      }
+
       // Optional category (topic) filter: the studio list's semi-join
       // (`filedIn`), so the relational `findMany` below keeps its relations.
       // The org's own topics only (the guard above refuses a category with no
@@ -3576,12 +3609,26 @@ export class ContentService extends BaseService {
       // Determine sort order — use publishedAt for public listings (not createdAt).
       // Force NULLS LAST so any published rows with a missing publishedAt (legacy
       // or malformed data) don't dominate the head of the public catalogue.
-      const orderByClause =
-        params.sort === 'oldest'
-          ? sql`${content.publishedAt} ASC NULLS LAST`
+      //
+      // `popular` (Codex-4mxee.3.5) is most viewed first (`view_count`), then
+      // newest, so pieces with equal views keep the catalogue's own order.
+      //
+      // Every sort ends on the id, as the studio's list does (Codex-4mxee.10.10,
+      // 2026-12-17): the seed publishes 11 pieces at one instant, and with no
+      // tie-break Postgres may hand tied rows back in any order, page by
+      // page (a row repeated, another skipped). The org's sets sort the same
+      // pieces in the browser by `publishedAt`, then id, so both agree.
+      const newestFirst = sql`${content.publishedAt} DESC NULLS LAST`;
+      const orderByClauses = [
+        ...(params.sort === 'oldest'
+          ? [sql`${content.publishedAt} ASC NULLS LAST`]
           : params.sort === 'title'
-            ? asc(content.title)
-            : sql`${content.publishedAt} DESC NULLS LAST`;
+            ? [asc(content.title)]
+            : params.sort === 'popular'
+              ? [desc(content.viewCount), newestFirst]
+              : [newestFirst]),
+        asc(content.id),
+      ];
 
       const where = and(...whereConditions);
       const result = await paginatedQuery({
@@ -3592,7 +3639,7 @@ export class ContentService extends BaseService {
             where,
             limit,
             offset,
-            orderBy: [orderByClause],
+            orderBy: orderByClauses,
             // No sales count: see CATALOGUE_CONTENT_COLUMNS.
             columns: CATALOGUE_CONTENT_COLUMNS,
             with: {
@@ -3620,10 +3667,22 @@ export class ContentService extends BaseService {
         // carries one. Metadata (title, description, thumbnail, access-policy
         // flags, priceCents, creator, org, mediaItem) stays so cards and the
         // detail page shell render.
-        mapItem: (item) =>
-          params.slug && isPublicContent(item)
-            ? item
-            : { ...item, contentBody: null, contentBodyJson: null },
+        // An article's reading time is read here, from the body this read
+        // already holds, before a catalogue read drops it: so every card
+        // says "9 min read" from one list read, by the reader's own rule
+        // (Codex-4mxee.5). A length is public, as a video's is.
+        mapItem: (item) => {
+          const readingSeconds =
+            item.contentType === 'written' ? articleReadingSeconds(item) : null;
+          return params.slug && isPublicContent(item)
+            ? { ...item, readingSeconds }
+            : {
+                ...item,
+                readingSeconds,
+                contentBody: null,
+                contentBodyJson: null,
+              };
+        },
       });
 
       // Enrich each item with its category (topic) slugs so the landing

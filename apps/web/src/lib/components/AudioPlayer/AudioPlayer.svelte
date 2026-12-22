@@ -17,6 +17,8 @@
 -->
 <script lang="ts">
   import { onMount, onDestroy, untrack } from 'svelte';
+  import Awaits, { PENDING } from '$lib/components/ui/Skeleton/Awaits.svelte';
+  import Skeleton from '$lib/components/ui/Skeleton/Skeleton.svelte';
   import { prefersReducedMotion } from 'svelte/motion';
   import {
     DOCK_BANNER_PRIORITY,
@@ -24,6 +26,10 @@
   } from '$lib/components/layout/DockBanner';
   import { createHlsPlayer } from '$lib/components/VideoPlayer/hls';
   import { createProgressTracker } from '$lib/components/VideoPlayer/progress.svelte.ts';
+  import {
+    loadPlayerPreferences,
+    savePlayerPreferences,
+  } from '$lib/components/VideoPlayer/preferences';
   import { refreshStreamingUrl } from '$lib/remote/library.remote';
   import { AlertCircleIcon, PlayIcon, PauseIcon, Volume2Icon, VolumeXIcon, MaximizeIcon } from '$lib/components/ui/Icon';
   import {
@@ -53,6 +59,19 @@
      * Optional; omission falls back to reactive 403 recovery only.
      */
     expiresAt?: string | null;
+    /**
+     * Offer the mini-player banner while scrolled away (default). The org
+     * layout's one player (`player/GlobalPlayer.svelte`) is its own small
+     * player across every page, so it hosts this one with `mini={false}`.
+     */
+    mini?: boolean;
+    /**
+     * Its own immersive button (default). The org's one player hosts it with
+     * `false`: the piece's stage offers H's labelled Immersive instead
+     * (Codex-4mxee.10.6; `PlayerStage`), which opens this same view through
+     * `openImmersive`.
+     */
+    immersiveButton?: boolean;
   }
 
   const {
@@ -64,6 +83,8 @@
     title = '',
     shaderPreset = null,
     expiresAt = null,
+    mini = true,
+    immersiveButton = true,
   }: Props = $props();
 
   let audioEl: HTMLAudioElement | undefined = $state();
@@ -178,7 +199,7 @@
   const uid = $props.id();
 
   offerDockBanner(() =>
-    miniMode
+    miniMode && mini
       ? {
           id: `audio-mini-player-${uid}`,
           priority: DOCK_BANNER_PRIORITY.audio,
@@ -231,6 +252,37 @@
   $effect(() => {
     immersiveOffered = canShowImmersive();
   });
+  /**
+   * Open the immersive view, from a press: its own button, or the piece's
+   * stage (Codex-4mxee.10.6, through the org's one player). False where it
+   * cannot open, or with no element to play.
+   */
+  export function openImmersive(opener: HTMLElement | null): boolean {
+    if (!immersiveOffered || !audioEl || errorMessage) return false;
+    immersiveOpener = opener;
+    showImmersive = true;
+    // Fullscreen API requires fresh transient activation — must be
+    // requested synchronously from a user gesture, not from the
+    // overlay's onMount (which runs after several awaits). The
+    // page goes full screen a moment later: a player already gone
+    // by then (its showModal() threw, Escape came first, or this
+    // whole player left the page, as a Back does) takes it back
+    // out, or the page stays full screen with no player.
+    // Where the page has no unprefixed Fullscreen API (iPhone
+    // Safari; Safari 15.4–16.3 on macOS and iPadOS, which has
+    // showModal but only webkitRequestFullscreen) the player
+    // opens in the window, and nothing here may throw.
+    document.documentElement.requestFullscreen?.().then(
+      () => {
+        if ((!showImmersive || destroyed) && document.fullscreenElement) {
+          document.exitFullscreen().catch(() => {});
+        }
+      },
+      () => {}
+    );
+    return true;
+  }
+
   // Audio analysis for waveform reactivity
   let analyserHandle: AudioAnalyserHandle | null = null;
   let audioAnalysis: AudioAnalysis | null = $state(null);
@@ -393,10 +445,23 @@
     }
   }
 
+  /**
+   * Speed is the saved preference both players share (VideoPlayer's
+   * preferences.ts, Codex-4mxee.8.3). The default rate as well, so a load
+   * (a new piece, a rebuilt stream) keeps it rather than resetting to 1.
+   */
   function setPlaybackRate(rate: number) {
     if (!audioEl) return;
+    audioEl.defaultPlaybackRate = rate;
     audioEl.playbackRate = rate;
     playbackRate = rate;
+  }
+
+  /** The element's own speed, whoever set it (the one player's tools too). */
+  function handleRateChange() {
+    if (!audioEl) return;
+    playbackRate = audioEl.playbackRate;
+    savePlayerPreferences({ playbackRate });
   }
 
   function cyclePlaybackRate() {
@@ -762,6 +827,12 @@
   }
 
   onMount(() => {
+    const saved = loadPlayerPreferences().playbackRate;
+    if (audioEl && saved !== audioEl.playbackRate) {
+      audioEl.defaultPlaybackRate = saved;
+      audioEl.playbackRate = saved;
+      playbackRate = saved;
+    }
     initPlayer();
     loadWaveform();
 
@@ -951,6 +1022,7 @@
   onplay={handlePlay}
   onpause={handlePause}
   onended={handleEnded}
+  onratechange={handleRateChange}
   oncanplay={handleCanPlay}
   onerror={handleError}
 ></audio>
@@ -1010,20 +1082,23 @@
 
           <!-- Waveform / seek bar -->
           <div class="audio-player__waveform">
-            {#if loading}
-              <div class="audio-player__waveform-skeleton">
-                <div class="skeleton skeleton--waveform"></div>
-              </div>
-            {:else}
-              <Waveform
-                data={waveformData}
-                {currentTime}
-                {duration}
-                playing={isPlaying}
-                onseek={handleSeek}
-                {audioAnalysis}
-              />
-            {/if}
+            <Awaits value={loading ? PENDING : true}>
+              {#snippet waiting()}
+                <div class="audio-player__waveform-skeleton">
+                  <Skeleton height="100%" />
+                </div>
+              {/snippet}
+              {#snippet children()}
+                <Waveform
+                  data={waveformData}
+                  {currentTime}
+                  {duration}
+                  playing={isPlaying}
+                  onseek={handleSeek}
+                  {audioAnalysis}
+                />
+              {/snippet}
+            </Awaits>
           </div>
         </div>
 
@@ -1088,33 +1163,11 @@
 
           <!-- Immersive mode — wherever it can open; a piece with no shader
                of its own paints its org's brand shader, else flow. -->
-          {#if immersiveOffered}
+          {#if immersiveOffered && immersiveButton}
             <button
               type="button"
               class="audio-player__btn audio-player__btn--immersive"
-              onclick={(e) => {
-                immersiveOpener = e.currentTarget;
-                showImmersive = true;
-                // Fullscreen API requires fresh transient activation — must be
-                // requested synchronously from a user gesture, not from the
-                // overlay's onMount (which runs after several awaits). The
-                // page goes full screen a moment later: a player already gone
-                // by then (its showModal() threw, Escape came first, or this
-                // whole player left the page, as a Back does) takes it back
-                // out, or the page stays full screen with no player.
-                // Where the page has no unprefixed Fullscreen API (iPhone
-                // Safari; Safari 15.4–16.3 on macOS and iPadOS, which has
-                // showModal but only webkitRequestFullscreen) the player
-                // opens in the window, and nothing here may throw.
-                document.documentElement.requestFullscreen?.().then(
-                  () => {
-                    if ((!showImmersive || destroyed) && document.fullscreenElement) {
-                      document.exitFullscreen().catch(() => {});
-                    }
-                  },
-                  () => {}
-                );
-              }}
+              onclick={(e) => openImmersive(e.currentTarget)}
               aria-label="Enter immersive mode"
               title="Immersive shader mode"
             >
@@ -1174,28 +1227,12 @@
     min-width: 0;
   }
 
+  /* The waveform's shape, in the player's own surface (the shape's colour is the tertiary surface's). */
   .audio-player__waveform-skeleton {
+    --color-surface-tertiary: var(--color-player-surface);
     height: var(--waveform-height, var(--space-24, 96px));
     border-radius: var(--radius-md);
     overflow: hidden;
-  }
-
-  .skeleton--waveform {
-    width: 100%;
-    height: 100%;
-    background: linear-gradient(
-      90deg,
-      var(--color-player-surface) 25%,
-      var(--color-player-surface) 50%,
-      var(--color-player-surface) 75%
-    );
-    background-size: 200% 100%;
-    animation: shimmer 1.5s ease-in-out infinite;
-  }
-
-  @keyframes shimmer {
-    0% { background-position: 200% 0; }
-    100% { background-position: -200% 0; }
   }
 
   /* Controls inside the immersive area — light text on dark bg */
@@ -1503,15 +1540,8 @@
     }
   }
 
-  /* Reduced-motion guards — ref 05 §"Media elements" §5.
-     motion.css collapses --duration-* tokens under prefers-reduced-motion, but
-     @keyframes content (the infinite shimmer) still runs unless guarded. */
+  /* Reduced-motion guards — ref 05 §"Media elements" §5. */
   @media (prefers-reduced-motion: reduce) {
-    /* Shimmer: keep a subtle signal, don't silence (loading must stay visible). */
-    .skeleton--waveform {
-      animation-duration: 3s;
-    }
-
     /* Play-button scale transforms are "spring" feedback — no transform under reduce. */
     .audio-player__btn--play:hover,
     .audio-player__btn--play:active {

@@ -1,4 +1,6 @@
 export { ConnectAccountService } from './connect-account-service';
+// As every builder gets it: its writes bump the course offers they change.
+export { TierService } from './course-offer-bumps';
 export {
   calculateRevenueSplit,
   type RevenueSplit,
@@ -12,4 +14,3 @@ export {
   type WaitUntilFn,
 } from './subscription-invalidation';
 export { SubscriptionService } from './subscription-service';
-export { TierService } from './tier-service';

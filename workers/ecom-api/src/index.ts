@@ -26,6 +26,7 @@ import {
 } from '@codex/worker-utils';
 import { handleCheckoutCompleted } from './handlers/checkout';
 import { handleConnectWebhook } from './handlers/connect-webhook';
+import { withCustomerEvents } from './handlers/customer-webhook';
 import { handlePaymentWebhook } from './handlers/payment-webhook';
 import { dispatchScheduled } from './handlers/payouts-sweep';
 import { handleSubscriptionWebhook } from './handlers/subscription-webhook';
@@ -180,12 +181,16 @@ app.post(
 /**
  * Subscription events webhook
  * Handles: customer.subscription.*, invoice.*, product.updated, price.created,
- * price.updated
+ * price.updated, and customer.updated (a new default card: each plan with a
+ * card of its own follows it, handlers/customer-webhook.ts)
  */
 app.post(
   '/webhooks/stripe/subscription',
   verifyStripeSignature(),
-  createWebhookHandler('Subscription', handleSubscriptionWebhook)
+  createWebhookHandler(
+    'Subscription',
+    withCustomerEvents(handleSubscriptionWebhook)
+  )
 );
 
 /**

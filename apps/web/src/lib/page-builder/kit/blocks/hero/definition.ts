@@ -209,7 +209,7 @@ export const heroDefinition: BlockDefinition<HeroProps> = {
     {
       key: 'watchLabel',
       label: 'Play button text',
-      hint: 'Shown when the hero plays a clip. Leave empty for "Watch the film".',
+      hint: 'Shown when the hero plays a clip. Leave empty for "Play the preview".',
       control: 'text',
       maxLength: 40,
     },

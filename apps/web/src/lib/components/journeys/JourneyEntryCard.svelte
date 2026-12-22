@@ -68,6 +68,7 @@
 -->
 <script lang="ts">
   import { formatPrice } from '$lib/utils/format';
+  import * as m from '$paraglide/messages';
   import {
     cappedSizes,
     coverCropSizes,
@@ -76,6 +77,13 @@
   import { journeyToCard } from '$lib/card-styles/adapters';
   import { getCardStyleContext } from '$lib/card-styles/context';
   import { StyledCard } from '$lib/components/ui/StyledCard';
+  import {
+    CardWorld,
+    type CardWorldState,
+    cardGround,
+    resolveWorld,
+  } from '$lib/components/ui/PortalWorld';
+  import { themeState } from '$lib/theme.svelte';
   import type { JourneyEntryCardProps } from './journey-entry-card';
 
   const {
@@ -96,10 +104,13 @@
     membershipLabel = null,
     membershipAccess,
     accessLabel = null,
-    // No default here: Today's markup says 'View portal' itself, and the
-    // styled card falls back to its paraglide key (Codex-7104r).
+    included = false,
+    // No default here: Today's markup says the agreed name itself, and the
+    // styled card falls back to the same paraglide key (Codex-7104r).
     cta,
     dimmed = false,
+    world = null,
+    lettered = false,
   }: JourneyEntryCardProps = $props();
 
   // The org's card style (Codex-7104r, plan D4). Today is this component's
@@ -126,10 +137,45 @@
           membershipLabel,
           membershipAccess,
           accessLabel,
+          included,
           cta,
           dimmed,
         })
       : null
+  );
+
+  /**
+   * What the card stands on (Codex-4mxee.10.3): its portal's world, a tint
+   * of it, or its style's own ground, by the org's card style and the theme.
+   */
+  const ground = $derived(
+    styledCard ? cardGround(cardStyle.style, themeState.theme, styledCard.layout) : 'none'
+  );
+  const portalWorld = $derived(resolveWorld(world));
+  const stageCount = $derived(stats.find((segment) => segment.key === 'stages')?.value ?? 1);
+  /** One world per portal, ground and cover: a new one starts afresh. */
+  const worldKey = $derived(`${href}|${ground}|${portalWorld}|${coverImageUrl ?? ''}`);
+  /**
+   * What its world has drawn, merged as it reports (CardWorld `onground`),
+   * and kept for its key only: a new world's canvas is empty until its own
+   * first frame lands, and must not show before it.
+   */
+  let reported = $state<{ key?: string; drawn?: boolean; tone?: string; measure?: string }>({});
+  const drawnWorld = $derived(reported.key === worldKey ? reported : {});
+  function onground(patch: { drawn?: boolean; tone?: string; measure?: string }) {
+    reported = { ...drawnWorld, ...patch, key: worldKey };
+  }
+  const groundState = $derived<CardWorldState | undefined>(
+    ground === 'none'
+      ? undefined
+      : {
+          kind: ground,
+          world: portalWorld,
+          lettered,
+          drawn: Boolean(drawnWorld.drawn),
+          tone: drawnWorld.tone,
+          measure: drawnWorld.measure,
+        }
   );
 
   const priceLabel = $derived(
@@ -300,15 +346,39 @@
         <span class="jec__membership">{membershipLabel}</span>
       {/if}
       <span class="jec__go">
-        {cta ?? 'View portal'}
+        {cta ?? m.card_cta_view_portal()}
         <span class="jec__arrow" aria-hidden="true">&rarr;</span>
       </span>
     </div>
   </div>
 {/snippet}
 
+{#snippet worldUnder()}
+  {#if ground !== 'none'}
+    <!-- Keyed per portal and ground: a card reused for another portal, or
+         a new style, starts its world afresh (an {#if} child under async
+         mode re-renders with the old props, #724). -->
+    {#key worldKey}
+      <CardWorld
+        {ground}
+        world={portalWorld}
+        cover={coverImageUrl}
+        stages={stageCount}
+        name={`A card: ${title}`}
+        {onground}
+      />
+    {/key}
+  {/if}
+{/snippet}
+
 {#if styledCard}
-<StyledCard card={styledCard} style={cardStyle.style} vars={cardStyle.vars} />
+<StyledCard
+  card={styledCard}
+  style={cardStyle.style}
+  vars={cardStyle.vars}
+  under={ground !== 'none' ? worldUnder : undefined}
+  ground={groundState}
+/>
 {:else}
 <a
   class="jec"

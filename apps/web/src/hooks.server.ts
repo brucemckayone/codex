@@ -6,6 +6,8 @@
  * 2. Serve public CDN assets that the wildcard route shadows off R2
  * 3. Refuse a POST naming a form action no page can have (?/default,
  *    ?/valueOf, …) with a 404, before any session work
+ * 3a. Send a signed-out visitor an org's kept Front, or keep the page drawn
+ *    for one ($lib/server/front-copy)
  * 4. Generate request ID for tracing and validate session with Auth Worker
  * 5. Apply security headers
  * 6. Handle global errors
@@ -33,6 +35,8 @@ import {
   namedFormAction,
   namesUnservableAction,
 } from '$lib/server/form-action';
+import { frontCopyHook } from '$lib/server/front-copy';
+import { headPreloadsHook } from '$lib/server/head-preloads';
 import { validationErrorFor } from '$lib/server/validation-error';
 import { getSubdomainContext } from '$lib/utils/subdomain';
 
@@ -327,14 +331,24 @@ const cdnRewriteHook: Handle = async ({ event, resolve }) => {
 /**
  * Combine hooks in sequence
  *
- * junkHostHook MUST stay first: it is the cheap terminator for reserved-junk
- * hosts, and it defers (returns resolve(...)) for exactly the hosts the hooks
- * behind it serve — cdnAssetHook's public CDN hosts above all.
+ * headPreloadsHook MUST be first ($lib/server/head-preloads, Codex-4mxee.10.19):
+ * sequence() lets the OUTERMOST `preload` win and never calls an inner one,
+ * so any hook ahead of it that passed `preload` would put the page's whole
+ * script list back in the Link header. It does nothing before `resolve`.
+ *
+ * junkHostHook MUST stay the first hook that does any work: it is the cheap
+ * terminator for reserved-junk hosts, and it defers (returns resolve(...))
+ * for exactly the hosts the hooks behind it serve — cdnAssetHook's public CDN
+ * hosts above all.
  */
 export const handle = sequence(
+  headPreloadsHook,
   junkHostHook,
   cdnAssetHook,
   unservableActionHook,
+  // The Front's kept copy (Codex-4mxee.13.4): after the cheap refusals and
+  // before the session step, so a hit costs one cache lookup and nothing else.
+  frontCopyHook,
   sessionHook,
   securityHook,
   cdnRewriteHook

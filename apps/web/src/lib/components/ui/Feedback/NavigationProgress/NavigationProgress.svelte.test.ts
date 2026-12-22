@@ -29,12 +29,14 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'svelte/compiler';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { FADE_MS } from '$lib/motion/springs';
 import {
   flushSync,
   mount,
   unmount,
 } from '$tests/utils/component-test-utils.svelte';
 import NavigationProgress from './NavigationProgress.svelte';
+import { wait } from './navigation-progress-scope.svelte';
 
 // The bar shows while `navigating.to` is set. A getter, so each case can point
 // it before mounting.
@@ -50,11 +52,27 @@ vi.mock('$app/state', () => ({
 type Mounted = ReturnType<typeof mount>;
 let mounted: Mounted[] = [];
 
-function mountBar(placement: 'root' | 'brand', target: Element): Mounted {
+/**
+ * Mount a bar. By default the wait has outlasted the place's fade by then
+ * (Codex-4mxee.10.18), so a bar in flight shows; `waited: false` mounts it
+ * at the press.
+ */
+function mountBar(
+  placement: 'root' | 'brand',
+  target: Element,
+  { waited = true } = {}
+): Mounted {
   const component = mount(NavigationProgress, { target, props: { placement } });
   mounted.push(component);
   flushSync();
+  if (waited) pass(FADE_MS);
   return component;
+}
+
+/** Let `ms` of the wait pass. */
+function pass(ms: number): void {
+  vi.advanceTimersByTime(ms);
+  flushSync();
 }
 
 /** Tear one bar down mid-test, as a layout swap does. */
@@ -77,6 +95,7 @@ function orgLayout({ branded }: { branded: boolean }): HTMLElement {
 const bars = () => [...document.querySelectorAll('[role="progressbar"]')];
 
 beforeEach(() => {
+  vi.useFakeTimers();
   nav.to = { url: new URL('http://of-blood-and-bones.lvh.me:3000/explore') };
 });
 
@@ -85,6 +104,9 @@ afterEach(() => {
   mounted = [];
   flushSync();
   document.body.innerHTML = '';
+  // One wait per document: forget this case's before the next.
+  wait.end();
+  vi.useRealTimers();
 });
 
 describe('NavigationProgress: one bar, drawn inside the brand scope', () => {
@@ -162,6 +184,29 @@ describe('NavigationProgress: one bar, drawn inside the brand scope', () => {
 
     expect(bars()).toHaveLength(1);
     expect(bars()[0].closest('.org-layout')).toBeNull();
+  });
+
+  test('shows no bar for a wait shorter than the place’s fade, and one after it', () => {
+    mountBar('brand', orgLayout({ branded: true }), { waited: false });
+    expect(bars()).toHaveLength(0);
+
+    pass(FADE_MS - 1);
+    expect(bars()).toHaveLength(0);
+
+    pass(1);
+    expect(bars()).toHaveLength(1);
+  });
+
+  test('a bar a layout swap mounts mid-wait does not count the wait again', () => {
+    const org = mountBar('brand', orgLayout({ branded: true }), {
+      waited: false,
+    });
+    pass(FADE_MS - 40);
+    unmountBar(org);
+    mountBar('brand', orgLayout({ branded: true }), { waited: false });
+
+    pass(40);
+    expect(bars()).toHaveLength(1);
   });
 
   test('draws nothing while no navigation is in flight', () => {
