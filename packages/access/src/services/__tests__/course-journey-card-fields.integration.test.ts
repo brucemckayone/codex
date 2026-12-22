@@ -624,6 +624,8 @@ describe('CourseJourneyService portal card fields (Codex-4mxee.3.4)', () => {
         .set({
           hlsPreviewKey: `${creatorId}/hls/${audio}/preview/preview.m3u8`,
           mediaType: 'audio',
+          // A ready audio item carries its waveform (`status_ready_requires_keys`).
+          waveformKey: `${creatorId}/waveforms/${audio}/waveform.json`,
         })
         .where(eq(mediaItems.id, audio));
       const bare = await seedMedia(creatorId);

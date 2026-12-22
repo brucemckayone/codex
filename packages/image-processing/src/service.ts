@@ -6,7 +6,6 @@
  */
 
 import type { R2Service } from '@codex/cloudflare-clients';
-import { R2_IMMUTABLE_OBJECT_CACHE_CONTROL } from '@codex/constants';
 import {
   and,
   eq,
@@ -55,6 +54,7 @@ import {
 import { CALLER_OWNED_STILL_BASE } from './still-bases';
 import {
   deleteStillFiles,
+  immutableImagePutOptions,
   newStillFolder,
   ownedStillFolder,
   recordOrphansOrLog,
@@ -1373,10 +1373,7 @@ export class ImageProcessingService extends BaseService {
         frontShareKey(key),
         share,
         {},
-        {
-          contentType: 'image/jpeg',
-          cacheControl: R2_IMMUTABLE_OBJECT_CACHE_CONTROL,
-        }
+        immutableImagePutOptions('image/jpeg')
       );
     } catch (error) {
       await this.deleteFrontPicture(key);
@@ -1453,7 +1450,7 @@ export class ImageProcessingService extends BaseService {
           key,
           bytes,
           {},
-          { contentType, cacheControl: R2_IMMUTABLE_OBJECT_CACHE_CONTROL }
+          immutableImagePutOptions(contentType)
         )
       )
     );

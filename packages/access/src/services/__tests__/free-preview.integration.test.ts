@@ -28,6 +28,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ContentAccessService } from '../ContentAccessService';
 
 type R2 = ConstructorParameters<typeof ContentAccessService>[0]['r2'];
+type Purchases = ConstructorParameters<
+  typeof ContentAccessService
+>[0]['purchaseService'];
 
 describe('getFreePreview: whose preview anyone may play', () => {
   let db: Database;
@@ -95,7 +98,18 @@ describe('getFreePreview: whose preview anyone may play', () => {
         },
       }
     ) as R2;
-    svc = new ContentAccessService({ db, environment: 'test', r2 });
+    // Nor a purchase check: a free piece's preview asks no one for a grant.
+    const purchaseService: Purchases = {
+      verifyPurchase: async () => {
+        throw new Error('a purchase check ran: the preview checks no purchase');
+      },
+    };
+    svc = new ContentAccessService({
+      db,
+      environment: 'test',
+      r2,
+      purchaseService,
+    });
 
     const [org, dead] = await db
       .insert(organizations)
