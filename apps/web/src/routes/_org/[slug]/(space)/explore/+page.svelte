@@ -26,8 +26,8 @@
   import { filterContentItemsByOrg } from '$lib/content/filter-by-org';
   import { followingStore } from '$lib/client/following.svelte';
   import { buildContentUrl, buildJourneyUrl } from '$lib/utils/subdomain';
-  import JourneyRailCard from '$lib/components/explore/JourneyRailCard.svelte';
-  import type { CourseCardSummary } from '$lib/journeys/types';
+  import JourneyCard from '$lib/components/journeys/JourneyCard.svelte';
+  import type { JourneyCardView } from '$lib/page-builder';
   import type { PublicContentOrganization } from '@codex/shared-types';
   import type { CatalogueHiddenField, ContentWithRelations } from '$lib/types';
   import { getDisplayThumbnail } from '$lib/utils/thumbnail';
@@ -217,9 +217,9 @@
   // utility, so five portals produced a ragged 3+2 row 1269px tall (141% of a
   // 1440×900 viewport) and pushed the first content card 1.94 viewports down.
   // A rail shows every portal in 520px and scrolls its own track.
-  const journeys = $derived<CourseCardSummary[]>(data.journeys ?? []);
+  const journeys = $derived<JourneyCardView[]>(data.journeys ?? []);
 
-  // Search narrows portals client-side by title/kicker/lede (mirrors the
+  // Search narrows portals client-side by title/kicker/tagline (mirrors the
   // prototype's title match); the content grid is narrowed server-side.
   const filteredJourneys = $derived.by(() => {
     const q = filters.q?.trim().toLowerCase();
@@ -228,7 +228,7 @@
       (j) =>
         j.title.toLowerCase().includes(q) ||
         (j.kicker?.toLowerCase().includes(q) ?? false) ||
-        (j.lede?.toLowerCase().includes(q) ?? false)
+        (j.tagline?.toLowerCase().includes(q) ?? false)
     );
   });
 
@@ -250,15 +250,11 @@
   // resolves `landing_pages.slug`, so linking by `courses.slug` — which drifts
   // from the page's after a rename — resolved to a different URL than the
   // org-landing rail (which links by the page). Both surfaces now derive the
-  // same identity; the course slug/id stay only as the last-resort fallback for
-  // a published course with no published page found.
-  function journeyHref(journey: CourseCardSummary): string {
+  // same identity: this list's `slug` and `pageId` are the page's.
+  function journeyHref(journey: JourneyCardView): string {
     return buildJourneyUrl(
       page.url,
-      {
-        slug: journey.pageSlug ?? journey.slug,
-        id: journey.pageId ?? journey.id,
-      },
+      { slug: journey.slug, id: journey.pageId },
       { surface: 'sales' }
     );
   }
@@ -655,7 +651,7 @@
         ariaLabel={m.explore_portals_rail_label()}
       >
         {#snippet renderItem(journey)}
-          <JourneyRailCard {journey} href={journeyHref(journey)} />
+          <JourneyCard {journey} href={journeyHref(journey)} />
         {/snippet}
       </Carousel>
     </section>

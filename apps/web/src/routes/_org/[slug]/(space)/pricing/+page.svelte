@@ -23,7 +23,7 @@
   } from '$lib/components/ui/Icon';
   import * as Accordion from '$lib/components/ui/Accordion';
   import Carousel from '$lib/components/carousel/Carousel.svelte';
-  import JourneyRailCard from '$lib/components/explore/JourneyRailCard.svelte';
+  import JourneyCard from '$lib/components/journeys/JourneyCard.svelte';
   import ContentMarquee from '$lib/components/pricing/ContentMarquee.svelte';
   import CataloguePreviewTile from '$lib/components/pricing/CataloguePreviewTile.svelte';
   import { invalidate, invalidateAll } from '$app/navigation';
@@ -44,7 +44,7 @@
     SubscriptionTier,
     TierChangePreview,
   } from '$lib/types';
-  import type { CourseCardSummary } from '$lib/journeys/types';
+  import type { JourneyCardView } from '$lib/page-builder';
   import type { PricingFaqItem } from '@codex/validation';
   import {
     formatDate,
@@ -642,21 +642,16 @@
   // ── Portals rail ──────────────────────────────────────────────────
   // The org's PUBLISHED portals, streamed. Unlike a content item, each portal
   // has a PUBLIC sales page — a conversion surface, not a paywall — which is
-  // why this rail is interactive (shared `Carousel` + `JourneyRailCard`,
+  // why this rail is interactive (shared `Carousel` + `JourneyCard`,
   // exactly as /explore renders the same DTO) while the catalogue band above
   // it is not.
   //
-  // Link by the SELL PAGE, not the course: `/journeys/:slug` resolves
-  // `landing_pages.slug`, so linking by `courses.slug` — which drifts from the
-  // page's after a rename — would resolve to a different URL than the org
-  // landing and /explore rails. Mirrors explore/+page.svelte.
-  function journeyHref(journey: CourseCardSummary): string {
+  // `slug` and `pageId` are the SELL PAGE's, not the course's: `/journeys/:slug`
+  // resolves `landing_pages.slug`. Mirrors explore/+page.svelte.
+  function journeyHref(journey: JourneyCardView): string {
     return buildJourneyUrl(
       page.url,
-      {
-        slug: journey.pageSlug ?? journey.slug,
-        id: journey.pageId ?? journey.id,
-      },
+      { slug: journey.slug, id: journey.pageId },
       { surface: 'sales' }
     );
   }
@@ -2198,7 +2193,7 @@
     <!-- ═══ PORTALS RAIL ═════════════════════════════════════════════════
          The org's published portals. Interactive, unlike the band above,
          because every portal has a PUBLIC sales page. Rendered with the same
-         `Carousel` + `JourneyRailCard` pair /explore uses, at the same 17rem
+         `Carousel` + `JourneyCard` pair /explore uses, at the same 17rem
          item width, so the two surfaces read as one system. Absent entirely
          for an org with no published portals.
          ═══════════════════════════════════════════════════════════════════ -->
@@ -2224,7 +2219,7 @@
             ariaLabel={m.pricing_portals_rail_label()}
           >
             {#snippet renderItem(journey)}
-              <JourneyRailCard {journey} href={journeyHref(journey)} />
+              <JourneyCard {journey} href={journeyHref(journey)} />
             {/snippet}
           </Carousel>
         </section>
@@ -3793,7 +3788,7 @@
 
   /* ══════════════════════════════════════════════════════════════════
      PORTALS RAIL — the interactive counterpart to the catalogue band.
-     The cards and the scroll track are `JourneyRailCard` + `Carousel`;
+     The cards and the scroll track are `JourneyCard` + `Carousel`;
      only the heading block is local.
      ══════════════════════════════════════════════════════════════════ */
 

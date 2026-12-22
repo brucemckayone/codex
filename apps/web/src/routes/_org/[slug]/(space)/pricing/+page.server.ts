@@ -34,6 +34,7 @@
  * tampered one only changes a highlight.
  */
 import { publicContentSlugSchema } from '@codex/validation';
+import { PORTALS_PAGE_LIMIT } from '$lib/org-copy/sets';
 import { createServerApi } from '$lib/server/api';
 import { CACHE_HEADERS } from '$lib/server/cache';
 import { logReadFailure } from '$lib/server/read-failure';
@@ -166,8 +167,10 @@ export const load: PageServerLoad = async ({
     // The org's PUBLISHED portals (streamed). Each portal has a PUBLIC sales
     // page, so unlike a content item this is a conversion surface — which is
     // why the portals rail is interactive while the catalogue band is not.
+    // The Portals page's own list, so each card says how many stages and
+    // practices the portal has.
     portals: api.access
-      .listPublishedCourses(org.id)
+      .listPublishedJourneys(org.id, { limit: PORTALS_PAGE_LIMIT })
       .then((result) => result ?? [])
       .catch(() => []),
 

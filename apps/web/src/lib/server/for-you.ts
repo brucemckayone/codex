@@ -17,7 +17,7 @@
  * answer.
  */
 import { subscriptionStatusGrantsAccess } from '@codex/constants';
-import { type PortalPath, portalPathOf } from '$lib/for-you/portal-path';
+import { portalPathOf } from '$lib/for-you/portal-path';
 import type {
   ForYouAccess,
   ForYouPortal,
@@ -141,22 +141,27 @@ export async function readCardAccess(
   return accessOf(viewer, bought);
 }
 
-/** One portal's path; null when its dashboard is not read (the card stays). */
+/**
+ * One portal's path, or why there is none (the card stays, and says so): a
+ * null dashboard is the worker's answer that it no longer opens for them.
+ */
 async function readPath(
   api: Api,
   orgId: string,
   courseId: string
-): Promise<PortalPath | null> {
+): Promise<Pick<ForYouPortal, 'path' | 'noPath'>> {
   try {
     const dashboard = await api.access.courseDashboard(courseId);
-    return dashboard ? portalPathOf(dashboard) : null;
+    return dashboard
+      ? { path: portalPathOf(dashboard) }
+      : { path: null, noPath: 'closed' };
   } catch (error) {
     logger.warn('For you: a portal path was not read', {
       orgId,
       courseId,
       error: error instanceof Error ? error.message : String(error),
     });
-    return null;
+    return { path: null, noPath: 'failed' };
   }
 }
 
@@ -177,9 +182,9 @@ export async function readYourPortals(
   return Promise.all(
     cards.map(async (card) => ({
       ...card,
-      path: pathed.has(card.courseId)
+      ...(pathed.has(card.courseId)
         ? await readPath(api, orgId, card.courseId)
-        : null,
+        : { path: null }),
     }))
   );
 }

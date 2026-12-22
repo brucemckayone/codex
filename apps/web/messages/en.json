@@ -4881,6 +4881,8 @@
   "for_you_portal_finished": "Finished",
   "for_you_portals_failed": "Your portals couldn’t load just now.",
   "for_you_path_left": "{done} of {total} practices · about {time} to go",
+  "for_you_path_failed": "Its stages couldn’t load just now. Open the portal to carry on.",
+  "for_you_path_closed": "It isn’t open to you at the moment. See how to get back in.",
   "for_you_path_walked": "You have walked the whole path.",
   "for_you_path_stage_count": "{done} of {total}",
   "for_you_path_next": "Next · Stage {numeral}, {name}",
