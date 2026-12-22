@@ -138,6 +138,13 @@ class GlobalPlayer {
   /** The frame it sits in (GlobalPlayer keeps it): a phone's, a dock to join. */
   frame = $state<Frame>({ narrow: true, docks: false });
 
+  /**
+   * A press asked for it, and nothing has closed it since. Its stream's
+   * address read (`loading` over), the film itself still loads, or fails to:
+   * the small player stays through both, and says so, rather than going.
+   */
+  #asked = $state(false);
+
   #host: Host | null = null;
   /** Play as soon as the element can (a press, or Up next playing on). */
   #wantPlay = false;
@@ -165,7 +172,7 @@ class GlobalPlayer {
     return (
       !!this.piece &&
       !this.big &&
-      (this.started || this.loading || !!this.refusal)
+      (this.#asked || this.started || this.loading || !!this.refusal)
     );
   }
 
@@ -206,6 +213,7 @@ class GlobalPlayer {
     }
     this.refusal = null;
     this.upNext = false;
+    this.#asked = true;
     if (same) {
       // Already loaded: play it, in the tap.
       this.#wantPlay = false;
@@ -248,7 +256,7 @@ class GlobalPlayer {
     const holds =
       this.piece &&
       this.piece.id !== stage.piece.id &&
-      (this.started || this.loading);
+      (this.started || this.loading || (this.#asked && !this.refusal));
     if (holds) {
       // Another piece holds the player: it carries on small, and the page
       // offers its own Play (PlayerStage), never a second player.
@@ -260,6 +268,7 @@ class GlobalPlayer {
       // and the player stands on the page as the page's own did.
       this.#clearSleep(true);
       this.piece = stage.piece;
+      this.#asked = false;
       this.started = false;
       this.paused = true;
       this.time = 0;
@@ -309,6 +318,7 @@ class GlobalPlayer {
     this.stage = null;
     this.loading = false;
     this.refusal = null;
+    this.#asked = false;
     this.started = false;
     this.paused = true;
     this.time = 0;

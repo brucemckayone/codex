@@ -130,6 +130,35 @@ describe('a press', () => {
     expect(player.loading).toBe(true);
   });
 
+  test('it stays small from the press, while its film loads and when it cannot, until it is closed', async () => {
+    vi.mocked(getStreamingUrl).mockResolvedValue({
+      streamingUrl: 'https://cdn.test/a/index.m3u8',
+    } as never);
+    player.start(piece('a'));
+    expect(player.small).toBe(true);
+    await vi.waitFor(() => expect(player.stream).not.toBeNull());
+    // The address is read; the film has not played, and may never.
+    expect(player.loading).toBe(false);
+    expect(player.started).toBe(false);
+    expect(player.small).toBe(true);
+    player.close();
+    expect(player.small).toBe(false);
+  });
+
+  test('the page it was pressed on does not take the player back while the film loads', async () => {
+    vi.mocked(getStreamingUrl).mockResolvedValue({
+      streamingUrl: 'https://cdn.test/b/index.m3u8',
+    } as never);
+    const stage = stageOf('a');
+    player.present(stage);
+    player.start(piece('b'));
+    await vi.waitFor(() => expect(player.stream).not.toBeNull());
+    await vi.waitFor(() => expect(player.loading).toBe(false));
+    player.present(stage);
+    expect(player.piece?.id).toBe('b');
+    expect(player.small).toBe(true);
+  });
+
   test('a refused read says why, from its status and what the piece takes', async () => {
     vi.mocked(getStreamingUrl).mockRejectedValue({ status: 403 } as never);
     player.start(piece('a', { takes: 'buy' }));
