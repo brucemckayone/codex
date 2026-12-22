@@ -2,7 +2,7 @@
  * Security domain constants
  */
 
-import { COOKIES } from './cookies';
+import { BETTER_AUTH_COOKIES, COOKIES } from './cookies';
 
 export const CSP_DIRECTIVES = {
   DEFAULT: {
@@ -40,7 +40,7 @@ export const CSP_DIRECTIVES = {
 
 export const AUTH_COOKIES = {
   SESSION: COOKIES.SESSION_NAME,
-  BETTER_AUTH: 'better-auth.session_token',
+  BETTER_AUTH: BETTER_AUTH_COOKIES.SESSION,
 } as const;
 
 export const AUTH_ROLES = {

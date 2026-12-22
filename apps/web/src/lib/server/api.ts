@@ -62,6 +62,7 @@ import type {
 import {
   COOKIES,
   type ContentAttentionCounts,
+  FORWARDED_SESSION_COOKIES,
   HEADERS,
   MIME_TYPES,
 } from '@codex/constants';
@@ -544,17 +545,17 @@ export function serverApiUrl(
  * restrictions (those only govern `Set-Cookie` storage), so this is safe.
  *
  * Non-auth workers (content/identity/...) validate via `@codex/security`,
- * which reads `codex-session` (`COOKIES.SESSION_NAME`) — included first.
+ * which reads `codex-session` (`COOKIES.SESSION_NAME`) — included first. The
+ * names are `FORWARDED_SESSION_COOKIES`, which the auth worker's
+ * change-password limit counts too.
  *
  * IMPORTANT: the value is forwarded verbatim (no encoding) to avoid corrupting
  * the `token.hmac` signature (URL-safe base64: A-Z a-z 0-9 - _ .).
  */
 export function buildAuthForwardingCookie(sessionToken: string): string {
-  return (
-    `${COOKIES.SESSION_NAME}=${sessionToken}; ` +
-    `__Secure-better-auth.session_token=${sessionToken}; ` +
-    `better-auth.session_token=${sessionToken}`
-  );
+  return FORWARDED_SESSION_COOKIES.map(
+    (name) => `${name}=${sessionToken}`
+  ).join('; ');
 }
 
 /**

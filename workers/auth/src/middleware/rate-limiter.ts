@@ -15,11 +15,13 @@
 import {
   BETTERAUTH_CHANGE_PASSWORD_PATH,
   BETTERAUTH_RATE_LIMITED_PATHS_SET,
+  FORWARDED_SESSION_COOKIES,
 } from '@codex/constants';
 import {
   combineSubjects,
   credentialSubject,
-  presentedSessionSubject,
+  presentedSessionsSubject,
+  presentedSessionTokens,
   type RateLimitSubjectResolver,
   rateLimit,
   trustedIpSubject,
@@ -32,15 +34,16 @@ import type { AuthEnv } from '../types';
  *
  * The four signed-out surfaces count the submitted credential (the email
  * under attack), with the client address beside it where it can be believed.
- * Change-password carries no email: it is counted on the session the caller
- * PRESENTS (the SvelteKit remote forwards it on every call), so one session
- * guessing at its current password gets one budget. Counted on the address
- * alone it would name nothing over the worker hop and fail open, loudly, on
- * every password change.
+ * Change-password carries no email: it is counted on EVERY session token the
+ * caller presents, under each name the web app forwards it by
+ * (`FORWARDED_SESSION_COOKIES`), so one session guessing at its current
+ * password gets one budget, and a decoy `codex-session` beside the token
+ * BetterAuth reads charges that token too. Counted on the address alone it
+ * would name nothing over the worker hop and fail open on every change.
  */
 export function authLimitSubject(path: string): RateLimitSubjectResolver {
   return path === BETTERAUTH_CHANGE_PASSWORD_PATH
-    ? combineSubjects(presentedSessionSubject(), trustedIpSubject())
+    ? combineSubjects(presentedSessionsSubject(), trustedIpSubject())
     : combineSubjects(credentialSubject(), trustedIpSubject());
 }
 
@@ -77,6 +80,17 @@ export function createAuthRateLimiter() {
     ) {
       await next();
       return undefined;
+    }
+
+    // A password change without a session cannot succeed, so it is refused
+    // before BetterAuth runs: with no token there is nothing to count it on,
+    // and the limiter would otherwise let it through uncounted.
+    if (
+      c.req.path === BETTERAUTH_CHANGE_PASSWORD_PATH &&
+      presentedSessionTokens(c.req.header('cookie'), FORWARDED_SESSION_COOKIES)
+        .length === 0
+    ) {
+      return c.json({ error: 'Unauthorized' }, 401);
     }
 
     const { RATE_LIMIT_DO } = c.env;

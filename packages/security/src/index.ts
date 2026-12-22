@@ -23,6 +23,7 @@ export {
   credentialSubject,
   isCloudflareEgressIp,
   presentedSessionSubject,
+  presentedSessionsSubject,
   RATE_LIMIT_PRESETS,
   type RateLimitOptions,
   type RateLimitPresetName,
@@ -52,7 +53,10 @@ export {
   type SessionAuthRow,
   type UserAuthRow,
 } from './session-auth';
-export { extractSessionCookie } from './session-cookie';
+export {
+  extractSessionCookie,
+  presentedSessionTokens,
+} from './session-cookie';
 export {
   generateWorkerSignature,
   type WorkerAuthOptions,

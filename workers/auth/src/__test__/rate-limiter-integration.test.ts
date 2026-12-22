@@ -55,6 +55,8 @@
 
 import { SELF } from 'cloudflare:test';
 import {
+  BETTER_AUTH_COOKIES,
+  BETTERAUTH_CHANGE_PASSWORD_PATH,
   BETTERAUTH_RATE_LIMITED_PATHS,
   COOKIES,
   HEADERS,
@@ -64,6 +66,11 @@ import { describe, expect, it } from 'vitest';
 
 // RATE_LIMIT_PRESETS.auth = 5 requests / 15 minutes.
 const BUDGET = PRESETS.AUTH.maxRequests;
+// The four signed-out surfaces, counted on the credential and the address.
+// Change-password, counted on the session, has its own cases below.
+const SIGNED_OUT_PATHS = BETTERAUTH_RATE_LIMITED_PATHS.filter(
+  (path) => path !== BETTERAUTH_CHANGE_PASSWORD_PATH
+);
 
 interface PostInit {
   ip: string;
@@ -90,7 +97,7 @@ describe('createAuthRateLimiter — integration (Codex-ttavz.7)', () => {
     // Each canonical path gets its own positive-path assertion so the
     // test fails loudly if any one of the four surfaces drops out of
     // the Set.
-    for (const path of BETTERAUTH_RATE_LIMITED_PATHS) {
+    for (const path of SIGNED_OUT_PATHS) {
       it(`tags ${path} responses with X-RateLimit-* headers`, async () => {
         // Unique IP per case → fresh KV budget, no cross-test bleed.
         const ip = `198.51.100.${BETTERAUTH_RATE_LIMITED_PATHS.indexOf(path) + 10}`;
@@ -110,7 +117,7 @@ describe('createAuthRateLimiter — integration (Codex-ttavz.7)', () => {
   describe('negative path — budget exhaustion returns 429 with Retry-After', () => {
     // Each canonical path is verified independently — proof that none
     // is left unrate-limited (the original bug).
-    for (const path of BETTERAUTH_RATE_LIMITED_PATHS) {
+    for (const path of SIGNED_OUT_PATHS) {
       it(`returns 429 after ${BUDGET} POSTs to ${path}`, async () => {
         const ip = `198.51.100.${BETTERAUTH_RATE_LIMITED_PATHS.indexOf(path) + 30}`;
 
@@ -187,12 +194,16 @@ describe('createAuthRateLimiter — integration (Codex-ttavz.7)', () => {
     // The SvelteKit remote calls it server-side, so the address is withheld
     // (the worker hop); the session it forwards is what is counted.
     const changePassword = (session: string) =>
+      changePasswordWith(`${COOKIES.SESSION_NAME}=${session}`);
+    // A direct caller: any cookies, and a worker signature that withholds the
+    // address (nothing verifies it before the limiter).
+    const changePasswordWith = (cookie: string | null) =>
       SELF.fetch('http://localhost/api/auth/change-password', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           [HEADERS.WORKER_SIGNATURE]: 'forwarded-by-a-worker',
-          cookie: `${COOKIES.SESSION_NAME}=${session}`,
+          ...(cookie === null ? {} : { cookie }),
         },
         body: JSON.stringify({
           currentPassword: 'not-it',
@@ -215,6 +226,56 @@ describe('createAuthRateLimiter — integration (Codex-ttavz.7)', () => {
       const other = await changePassword('session-other');
       expect(other.status).not.toBe(429);
       await other.text();
+    });
+
+    /** BUDGET tries pass, and the next is refused. */
+    async function spendsOneBudget(cookieFor: (i: number) => string) {
+      for (let i = 0; i < BUDGET; i++) {
+        const res = await changePasswordWith(cookieFor(i));
+        expect(res.status, `try ${i + 1}`).not.toBe(429);
+        await res.text();
+      }
+      const blocked = await changePasswordWith(cookieFor(BUDGET));
+      expect(blocked.status).toBe(429);
+      await blocked.text();
+    }
+
+    it(`counts the token BetterAuth reads on HTTPS (${BETTER_AUTH_COOKIES.SECURE_SESSION}) alone`, async () => {
+      await spendsOneBudget(
+        () => `${BETTER_AUTH_COOKIES.SECURE_SESSION}=secure-only.sig`
+      );
+    });
+
+    it(`counts the token BetterAuth reads on http (${BETTER_AUTH_COOKIES.SESSION}) alone`, async () => {
+      await spendsOneBudget(
+        () => `${BETTER_AUTH_COOKIES.SESSION}=bare-only.sig`
+      );
+    });
+
+    it('charges one session forwarded under all three names once per try', async () => {
+      await spendsOneBudget(
+        () =>
+          `${COOKIES.SESSION_NAME}=all-three.sig; ` +
+          `${BETTER_AUTH_COOKIES.SECURE_SESSION}=all-three.sig; ` +
+          `${BETTER_AUTH_COOKIES.SESSION}=all-three.sig`
+      );
+    });
+
+    it('charges the real token when a fresh codex-session decoy rides beside it', async () => {
+      await spendsOneBudget(
+        (i) =>
+          `${COOKIES.SESSION_NAME}=decoy-${i}; ` +
+          `${BETTER_AUTH_COOKIES.SECURE_SESSION}=decoyed-real.sig`
+      );
+    });
+
+    it('refuses a change with no session cookie with 401, before any limit', async () => {
+      for (const cookie of [null, 'theme=dark']) {
+        const res = await changePasswordWith(cookie);
+        expect(res.status).toBe(401);
+        expect(res.headers.get('X-RateLimit-Limit')).toBeNull();
+        await res.text();
+      }
     });
 
     it('does NOT rate-limit a signed-in path that is not listed (update-user)', async () => {
