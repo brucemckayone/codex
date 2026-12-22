@@ -318,13 +318,16 @@ function watchOwnData(page: Page, path: RegExp): () => Promise<OwnData> {
       return;
     }
     asked.push(url.pathname);
-    first ??= res.text();
+    // A body can be gone with the page it was for: then the next is the first.
+    first = (first ?? Promise.resolve('')).then(
+      (got) => got || res.text().catch(() => '')
+    );
   };
   page.on('response', seen);
   return async () => {
     page.off('response', seen);
     if (!first) return { asked, usesParent: null };
-    const head = JSON.parse((await first).split('\n')[0] ?? '{}') as {
+    const head = JSON.parse((await first).split('\n')[0] || '{}') as {
       nodes?: ({ type?: string; uses?: { parent?: unknown } } | null)[];
     };
     const leaf = head.nodes?.at(-1);

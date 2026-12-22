@@ -8,6 +8,7 @@ import { test } from '../fixtures/auth';
 import { aliasSessionCookies } from '../helpers/auth-cookies';
 import { orgUrl } from '../helpers/origin';
 import { loginAsSeedViewer } from '../helpers/seed-auth';
+import { workerUrl } from '../helpers/workers';
 
 /**
  * Organization Member E2E Tests
@@ -387,7 +388,9 @@ test.describe
       await expect(rail).toBeVisible();
       await expect(rail).not.toHaveAttribute('data-inside', '');
       await expect(rail.getByRole('link', { name: 'Explore' })).toBeVisible();
-      await expect(rail.getByRole('link', { name: 'For you' })).toHaveCount(0);
+      await expect(
+        rail.getByRole('link', { name: 'For you', exact: true })
+      ).toHaveCount(0);
     });
   });
 
@@ -584,7 +587,7 @@ test.describe
       await page.goto(orgUrl(baseURL ?? '', member.organization.slug, '/'));
       await expect(dock(page)).toBeVisible();
 
-      await page.getByRole('link', { name: 'You' }).tap();
+      await page.getByRole('link', { name: 'You', exact: true }).tap();
       await expect(page).toHaveURL(/\/you$/);
       await expect(page.getByRole('dialog', { name: 'You' })).toHaveCount(0);
       await expect(
@@ -596,10 +599,9 @@ test.describe
       await expect(
         page.getByRole('button', { name: 'Sign out' })
       ).toBeVisible();
-      await expect(page.getByRole('link', { name: 'You' })).toHaveAttribute(
-        'aria-current',
-        'page'
-      );
+      await expect(
+        page.getByRole('link', { name: 'You', exact: true })
+      ).toHaveAttribute('aria-current', 'page');
     });
 
     test('it shrinks as you scroll down', async ({
@@ -653,7 +655,9 @@ test.describe
       });
       await expect(nav).toBeVisible();
       await expect(nav.getByRole('link', { name: 'Browse' })).toBeVisible();
-      await expect(page.getByRole('link', { name: 'You' })).toBeVisible();
+      await expect(
+        page.getByRole('link', { name: 'You', exact: true })
+      ).toBeVisible();
       await expect(
         page.getByRole('navigation', { name: 'Organization navigation' })
       ).toBeHidden();
@@ -758,7 +762,7 @@ test.describe
       createOrgMember,
     }) => {
       await memberOn(page, baseURL, createOrgMember, 'you');
-      await page.getByRole('link', { name: 'You' }).tap();
+      await page.getByRole('link', { name: 'You', exact: true }).tap();
       await expect(page).toHaveURL(/\/you$/);
 
       await page.goBack();
@@ -854,7 +858,7 @@ test.describe
       await expect(page.locator('[data-hero-root]')).toHaveCount(0);
       // The sidebar's For you is the page you are on.
       await expect(
-        insideSidebar(page).getByRole('link', { name: 'For you' })
+        insideSidebar(page).getByRole('link', { name: 'For you', exact: true })
       ).toHaveAttribute('aria-current', 'page');
     });
 
@@ -920,11 +924,13 @@ test.describe
       });
       await expect(continueHeading).toBeVisible();
 
+      // One button, named for what it does next: More for…, then Close….
       const dots = page.getByRole('button', {
-        name: 'More for Intro to TypeScript',
+        name: /^(More for|Close the menu for) Intro to TypeScript$/,
       });
       await dots.click();
       await expect(dots).toHaveAttribute('aria-expanded', 'true');
+      await expect(dots).toHaveAccessibleName(/^Close the menu for /);
       const menu = page.getByRole('group', { name: 'Intro to TypeScript' });
       for (const action of ['Remove from Continue', 'Mark as finished']) {
         await expect(menu.getByRole('button', { name: action })).toBeVisible();
@@ -1016,7 +1022,7 @@ test.describe
       baseURL,
     }) => {
       await loginAsSeedViewer(page, { navigateTo: null });
-      await page.context().clearCookies({ name: 'codex-fy-picks' });
+      await page.context().clearCookies({ name: 'codex-fy-picked' });
       await page.goto(orgUrl(baseURL ?? '', 'studio-alpha', '/'));
 
       await expect(
@@ -1038,18 +1044,22 @@ test.describe
       baseURL,
     }) => {
       await loginAsSeedViewer(page, { navigateTo: null });
-      await page.context().clearCookies({ name: 'codex-fy-picks' });
+      await page.context().clearCookies({ name: 'codex-fy-picked' });
       const home = orgUrl(baseURL ?? '', 'studio-alpha', '/');
       await page.goto(home);
       await expect(page.locator('[data-part="picked"]')).toBeVisible();
 
-      // First sight remembers today's picks; make that an earlier day.
-      const memory = (await page.context().cookies(home)).find(
-        (cookie) => cookie.name === 'codex-fy-picks'
-      );
-      expect(memory?.value).toMatch(/^\d{4}-\d{2}-\d{2}\.[0-9a-z]+$/);
-      expect(memory?.httpOnly).toBe(true);
-      if (!memory) return;
+      // First sight remembers today's picks; make that an earlier day. The
+      // browser writes the memory once For you is drawn there (part 10.10).
+      const memoryOf = async () =>
+        (await page.context().cookies(home)).find(
+          (cookie) => cookie.name === 'codex-fy-picked'
+        );
+      await expect
+        .poll(async () => (await memoryOf())?.value ?? '')
+        .toMatch(/^\d{4}-\d{2}-\d{2}\.[0-9a-z]+$/);
+      const memory = await memoryOf();
+      if (!memory) throw new Error('the picks memory went away');
       await page
         .context()
         .addCookies([
@@ -1147,6 +1157,9 @@ test.describe
 
       // Browse remembers the kind you were last in.
       await page.goto(orgUrl(baseURL ?? '', 'studio-alpha', '/read'));
+      await expect(
+        page.locator('[data-kind-view="read"][data-ready]')
+      ).toBeVisible();
       await page.goto(orgUrl(baseURL ?? '', 'studio-alpha', '/browse'));
       await expect(page).toHaveURL(/\/read$/);
     });
@@ -1744,7 +1757,14 @@ test.describe
   .serial('Your library, one page (Codex-4mxee.7.2)', () => {
     test.use({ viewport: { width: 1440, height: 900 } });
     const BONES = 'of-blood-and-bones';
-    const ORDER = ['progress', 'portals', 'saved', 'bought', 'history'];
+    const ORDER = [
+      'progress',
+      'portals',
+      'saved',
+      'bought',
+      'finished',
+      'history',
+    ];
 
     async function openLibrary(
       page: Page,
@@ -1961,7 +1981,10 @@ test.describe
         await shell(page).evaluate((el) => {
           (window as unknown as { __e8: Element }).__e8 = el;
         });
-        await page.getByRole('link', { name: 'For you' }).first().click();
+        await page
+          .getByRole('link', { name: 'For you', exact: true })
+          .first()
+          .click();
         await expect(page).not.toHaveURL(/\/watch$/);
         await expect(shell(page)).toHaveAttribute('data-show', '');
         expect(
@@ -1976,7 +1999,10 @@ test.describe
         await expect(shell(page)).toHaveAttribute('data-show', '');
         await shell(page).locator('[data-pl="stop"]').click();
         await expect(shell(page)).not.toHaveAttribute('data-show', '');
-        await page.getByRole('link', { name: 'For you' }).first().click();
+        await page
+          .getByRole('link', { name: 'For you', exact: true })
+          .first()
+          .click();
         await expect(page).not.toHaveURL(/\/watch$/);
         await expect(shell(page)).not.toHaveAttribute('data-show', '');
         await expect(page.locator('[data-now-playing]')).toHaveCount(0);
@@ -2352,7 +2378,10 @@ test.describe('You and New since (Codex-4mxee.10.5)', () => {
     await expect(
       page.getByRole('heading', { level: 1, name: /^New (since|this week)/ })
     ).toBeVisible();
-    await page.getByRole('link', { name: 'For you' }).first().click();
+    await page
+      .getByRole('link', { name: 'For you', exact: true })
+      .first()
+      .click();
     await expect(page).toHaveURL(/\/$/);
 
     // When something came in since the last visit, the bar's count is a way
@@ -2679,6 +2708,7 @@ test.describe
     }) => {
       await loginAsSeedViewer(page, { navigateTo: null });
       await page.goto(orgUrl(baseURL ?? '', 'studio-alpha', '/you'));
+      await expect(page.locator('.action-bar[data-ready]')).toBeVisible();
       await page.getByRole('button', { name: 'Edit your profile' }).click();
       const form = page.locator('form.mem-edit');
       await expect(form.getByLabel('Your name')).not.toHaveValue('');
@@ -2780,8 +2810,29 @@ test.describe
       // The frame's sets bring the person's standing, kept on this origin.
       await expect.poll(() => held(page)).toContain('codex-org-standing');
 
+      const session = async () =>
+        (await page.context().cookies()).find(
+          (cookie) => cookie.name === 'codex-session'
+        )?.value;
+      const token = (await session()) ?? '';
+      const alive = async () => {
+        const res = await page.request.get(
+          `${workerUrl('AUTH')}/api/auth/get-session`,
+          { headers: { cookie: `better-auth.session_token=${token}` } }
+        );
+        return !!((await res.json()) as { user?: unknown } | null)?.user;
+      };
+      expect(await alive(), 'signed in, so there is a session to end').toBe(
+        true
+      );
+
+      // It lands on the platform's login page where `form-action` lists this
+      // host (production does; this suite's port is not listed), so the end
+      // of the session is what is asked, not the landing.
       await page.locator('[data-row="signout"] button').click();
-      await page.waitForURL(/\/login\?logout=1/);
+      await expect.poll(session).toBeUndefined();
+      // Ended on the server too: the token it left behind opens nothing.
+      await expect.poll(alive).toBe(false);
 
       await page.goto(
         orgUrl(baseURL ?? '', 'of-blood-and-bones', '/robots.txt')

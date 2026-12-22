@@ -328,7 +328,11 @@
     });
   });
 
+  /** Its buttons work: client-only, as the frame's own `data-ready`. */
+  let ready = $state(false);
+
   onMount(() => {
+    ready = true;
     const html = document.documentElement;
     // Out of reach, and the background still, under it while it is open (H).
     const restore = takeOverPage(root, { mark: 'data-spp' });
@@ -435,6 +439,7 @@
   data-shade="cover"
   data-lock="always"
   data-world={world}
+  data-ready={ready ? '' : undefined}
   data-canvas={drawn ? '' : undefined}
   data-still={still ? '' : undefined}
   data-touch={touch ? '' : undefined}

@@ -21,6 +21,7 @@ import {
   expectSellPageRendered,
   journeyFixture,
   journeyUrl,
+  parkedUntilKitDecision,
 } from '../helpers/journeys';
 
 test.use({ viewport: { width: 1440, height: 900 } });
@@ -31,6 +32,7 @@ test('the corners dial wins over the Style, and the page draws it', async ({
   page,
   baseURL,
 }) => {
+  parkedUntilKitDecision();
   await page.goto(journeyUrl(baseURL as string, ANCESTRAL));
   await expectSellPageRendered(page, ANCESTRAL);
 
@@ -93,6 +95,7 @@ test('the type dial multiplies every headline size by its factor', async ({
   page,
   baseURL,
 }) => {
+  parkedUntilKitDecision();
   await page.goto(journeyUrl(baseURL as string, ANCESTRAL));
   await expectSellPageRendered(page, ANCESTRAL);
 
@@ -148,6 +151,7 @@ test('the motion dial: gentle stops what follows the scroll or loops; still stop
   page,
   baseURL,
 }) => {
+  parkedUntilKitDecision();
   await page.goto(journeyUrl(baseURL as string, ANCESTRAL));
   await expectSellPageRendered(page, ANCESTRAL);
 

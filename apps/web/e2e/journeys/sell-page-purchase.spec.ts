@@ -37,6 +37,7 @@ import {
   expectSellPageRendered,
   journeyFixture,
   journeyUrl,
+  salesPageReady,
 } from '../helpers/journeys';
 
 const PURCHASABLE = journeyFixture('of-blood-and-bones', 'ancestral-threads');
@@ -78,6 +79,7 @@ test.describe('journey sell page · a purchasable course', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(journeyUrl(baseURL as string, PURCHASABLE));
     await expectSellPageRendered(page, PURCHASABLE);
+    await salesPageReady(page);
 
     const quiet = page.locator(QUIET);
     await expect(
@@ -128,6 +130,7 @@ test.describe('journey sell page · a purchasable course', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(journeyUrl(baseURL as string, PURCHASABLE));
     await expectSellPageRendered(page, PURCHASABLE);
+    await salesPageReady(page);
 
     await page.locator(QUIET).click();
     await hereIs(page, 'price');
@@ -170,6 +173,7 @@ test.describe('journey sell page · a course with no way in', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(journeyUrl(baseURL as string, NOT_PURCHASABLE));
     await expectSellPageRendered(page, NOT_PURCHASABLE);
+    await salesPageReady(page);
 
     // H's sample has free portals and draws "Free" here; the app has none, so
     // a course with no open path has no lead and its price has no way in.
@@ -222,6 +226,7 @@ test.describe('journey sell page · a course with no way in', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(journeyUrl(baseURL as string, NOT_PURCHASABLE));
     await expectSellPageRendered(page, NOT_PURCHASABLE);
+    await salesPageReady(page);
 
     const checkoutLinks = await page.evaluate(() =>
       [...document.querySelectorAll('a[href*="/checkout"]')].map((element) => ({

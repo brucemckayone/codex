@@ -34,6 +34,7 @@ import {
   journeyFixture,
   journeyUrl,
   orgUrl,
+  salesPageReady,
 } from '../helpers/journeys';
 
 const SHIFT_GOOD = 0.1;
@@ -229,6 +230,7 @@ test.describe('the sales page holds still', () => {
     try {
       await page.goto(journeyUrl(baseURL as string, fixture));
       await expectSellPageRendered(page, fixture);
+      await salesPageReady(page);
       // The second chapter: the page's own list, opened from "n of N".
       await page.locator('#pp [data-pp-list]').click();
       await page.locator('#ppList button[data-i="1"]').click();
@@ -264,6 +266,7 @@ test.describe('the sales page holds still', () => {
     try {
       await page.goto(journeyUrl(baseURL as string, fixture));
       await expectSellPageRendered(page, fixture);
+      await salesPageReady(page);
       await expect(page.locator('#pp [data-pp-still]')).toBeHidden();
     } finally {
       await context.close();

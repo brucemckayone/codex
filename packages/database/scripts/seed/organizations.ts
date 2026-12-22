@@ -340,6 +340,8 @@ export async function seedOrganizations(db: typeof DbClient) {
         'heading-color': '#A62B0C',
         'heading-weight': '400',
         'body-weight': '400',
+        // The card it wears in production: the org's pages draw it everywhere.
+        'card-style': 'smoke',
         'shadow-scale': '0.5',
       }),
       createdAt: now,

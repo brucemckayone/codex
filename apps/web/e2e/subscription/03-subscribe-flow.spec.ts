@@ -61,6 +61,11 @@ test.describe('Subscribe flow (Codex-x0pa step 5)', () => {
     // A no-sub user sees a Subscribe CTA on every tier card.
     const cta = page.locator('[data-testid="tier-cta-subscribe"]').first();
     await expect(cta).toBeVisible({ timeout: 30_000 });
+    // Drawn by the server, so visible is not pressable: the frame's own
+    // client-only mark says the page answers a press.
+    await expect(page.locator('nav.sidebar-rail[data-ready]')).toBeVisible({
+      timeout: 30_000,
+    });
 
     // Block the real redirect to Stripe so the test never navigates into the
     // hosted checkout. Two interception layers (defence in depth — see 1.b):

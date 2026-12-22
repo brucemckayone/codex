@@ -36,7 +36,7 @@
  * 200 too. Assert the rendered title and section count.
  */
 
-import { expect, type Page } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { orgUrl } from './origin';
 
 // Moved to origin.ts (the suite's one origin helper); re-exported here so
@@ -192,6 +192,30 @@ export function journeyFixture(org: string, pageSlug: string): JourneyFixture {
     );
   }
   return found;
+}
+
+/**
+ * Parks a test that opens a portal's PUBLIC page to check the page kit's look.
+ * That page is prototype H's now (Codex-4mxee.10.2, `PortalSalesPage`): it
+ * draws the creator's sections as chapters, and the kit draws only in the
+ * studio. Codex-ey65z decides what the kit's look controls are for; these
+ * tests go or come back with it. Call it where the test would open the page.
+ */
+export function parkedUntilKitDecision(): void {
+  test.fixme(
+    true,
+    'The public sales page is not drawn by the page kit since Codex-4mxee.10.2; parked until Codex-ey65z is decided'
+  );
+}
+
+/**
+ * The sales page's buttons work. Its quiet button and its list are drawn by
+ * the server, so visible is not pressable: the mark is set on mount.
+ */
+export async function salesPageReady(page: Page): Promise<void> {
+  await expect(page.locator('#pp[data-ready]')).toHaveCount(1, {
+    timeout: 15_000,
+  });
 }
 
 /** `orgUrl` bound to the spec's configured baseURL, for use inside a test. */
