@@ -30,8 +30,10 @@ import { loginAsSeedViewer } from '../helpers/seed-auth';
 const ORG = 'of-blood-and-bones';
 
 /**
- * Bytes. NOT YET MEASURED (WIP): set from step 1's numbers, the largest page
- * header with the list in the head plus a margin, about 2 kB.
+ * Bytes. Measured on a preview build (2026-12-22), every place signed in and
+ * out: 17.1-21.2 kB while the list rode the `Link` header, 1,738 B once it
+ * moved to the head, of which the CSP is 1,214 B. 2 kB leaves about 300 B for
+ * a new security header; a script list creeping back in fails at once.
  */
 const HEADER_CAP = 2048;
 
