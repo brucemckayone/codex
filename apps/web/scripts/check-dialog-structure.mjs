@@ -255,6 +255,27 @@ export const ALLOWLIST = [
     reason:
       "Permanent: a full-screen video player, outside the Dialog by the owner's decision",
   },
+  {
+    file: 'src/lib/components/piece/PiecePeek.svelte',
+    rule: 'own-dialog',
+    expect: 2,
+    reason:
+      "Permanent: a phone's sheet you pull between a peek and the whole page, outside the Dialog by the owner's decision; what it covers is inert (coverFrame)",
+  },
+  {
+    file: 'src/lib/components/player/UpNextPanel.svelte',
+    rule: 'own-dialog',
+    expect: 2,
+    reason:
+      "Permanent: a native dialog, a live side column from 1280 up and a modal sheet below, outside the Dialog by the owner's decision",
+  },
+  {
+    file: 'src/lib/components/search/SearchScreen.svelte',
+    rule: 'own-dialog',
+    expect: 2,
+    reason:
+      "Permanent: a full screen that grows out of its button, outside the Dialog by the owner's decision; what it covers is inert (coverFrame)",
+  },
 ];
 
 /** Classes the Dialog family renders. Outside ui/Dialog/ none is restyled. */

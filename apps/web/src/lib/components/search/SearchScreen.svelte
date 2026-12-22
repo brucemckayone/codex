@@ -46,6 +46,7 @@
   import { page } from '$app/state';
   import { libraryCollection } from '$lib/collections';
   import { savedCollection } from '$lib/collections/saved';
+  import { coverFrame } from '$lib/components/layout/cover-frame';
   import { FilterDrawer } from '$lib/components/ui/FilterDrawer';
   import { CheckIcon, ClockIcon, GlobeIcon, LockIcon, SearchIcon, SlidersIcon, XIcon } from '$lib/components/ui/Icon';
   import type { ForYouAccess, ForYouRead } from '$lib/for-you/types';
@@ -344,15 +345,15 @@
   }
 
   // ── Opening and closing ──────────────────────────────────────────────
-  const COVER = '.org-main, .org-footer, .action-bar, .dock, .frame-top';
-
   const backInto = () =>
     opener?.isConnected && opener.getClientRects().length > 0 ? opener : shownSearchButton(wide.current);
 
   function cover(on: boolean) {
     document.documentElement.toggleAttribute('data-search-open', on);
-    for (const el of document.querySelectorAll(COVER)) el.toggleAttribute('inert', on);
+    coverFrame('search', on);
   }
+  // Gone while open (the frame left with it): the page is not left covered.
+  $effect(() => () => cover(false));
 
   /** The last Search button pressed: what the screen grows out of, fresh. */
   function notePress(event: Event) {
@@ -899,7 +900,7 @@
   bind:this={screen}
   hidden={!(open || visible)}
   role="dialog"
-  aria-modal="true"
+  aria-modal={wide.current ? undefined : 'true'}
   aria-label={m.search_screen()}
   data-results={showResults ? '' : undefined}
   data-search-screen

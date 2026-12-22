@@ -12,12 +12,14 @@
   - Back closes it: it is a history step (`page.state.frame === 'piece'`).
   - Reduce Motion: it opens and closes with no movement (a fade), and a pull
     moves nothing until it lets go.
-  - Focus moves into it (its first action, or Play) and back to the card.
+  - Focus moves into it (its first action, or Play) and back to the card;
+    what it covers is inert meanwhile (`coverFrame`), the phone's bars too.
   - The frame stays under its scrim; pulled up, the sheet covers it.
 -->
 <script lang="ts">
   import { onMount, tick, type Snippet } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
+  import { coverFrame } from '$lib/components/layout/cover-frame';
   import { player } from '$lib/components/player/global-player.svelte';
   import { FADE_MS, SPRINGS, springEasing } from '$lib/motion/springs';
   import { peekHeight, type Snap, snapAfterDrag } from '$lib/piece/peek';
@@ -84,8 +86,7 @@
   }
 
   onMount(() => {
-    const main = document.getElementById('main-content');
-    main?.setAttribute('inert', '');
+    coverFrame('peek', true);
     document.documentElement.setAttribute('data-peek-open', '');
     measure();
     // Two frames: the sheet is drawn below the screen, then rises.
@@ -100,7 +101,7 @@
     if (inner) ro.observe(inner);
     return () => {
       ro.disconnect();
-      main?.removeAttribute('inert');
+      coverFrame('peek', false);
       document.documentElement.removeAttribute('data-peek-open');
       if (open.from?.isConnected) open.from.focus({ preventScroll: true });
     };

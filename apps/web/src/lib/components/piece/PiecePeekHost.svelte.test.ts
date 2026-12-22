@@ -167,3 +167,42 @@ describe('PiecePeekHost: the piece page is read when a peek first opens', () => 
     back.mockRestore();
   });
 });
+
+describe('PiecePeekHost: an open peek is modal, as its aria-modal says', () => {
+  const BEHIND = [
+    'skip-link',
+    'org-main',
+    'org-footer',
+    'action-bar',
+    'dock',
+    'frame-top',
+  ];
+
+  test('everything behind it is inert while it is open, and live again once it goes', async () => {
+    nav.preloadData.mockReturnValue(new Promise(() => {}));
+    render(() => new Promise<View>(() => {}));
+    for (const name of BEHIND) {
+      const el = document.createElement('div');
+      el.className = name;
+      document.body.appendChild(el);
+    }
+    const covered = () =>
+      BEHIND.filter((name) =>
+        document.querySelector(`.${name}`)?.hasAttribute('inert')
+      );
+    expect(covered()).toEqual([]);
+
+    card.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 })
+    );
+    await settle();
+    expect(document.querySelector('.piece-peek[aria-modal="true"]')).not.toBe(
+      null
+    );
+    expect(covered()).toEqual(BEHIND);
+
+    if (component) await unmount(component);
+    component = null;
+    expect(covered()).toEqual([]);
+  });
+});
