@@ -22,6 +22,7 @@
                              before it saves the whole set (Publish)
 -->
 <script lang="ts">
+  import { CONTENT_MAX_CATEGORIES } from '@codex/constants';
   import TagsInput from './TagsInput.svelte';
   import CategorySelect from './CategorySelect.svelte';
   import { Button } from '$lib/components/ui';
@@ -135,6 +136,7 @@
           onToggle={toggleCategory}
           onCreate={createCategory}
           creating={creatingCategory}
+          max={CONTENT_MAX_CATEGORIES}
         />
       {/if}
     </div>

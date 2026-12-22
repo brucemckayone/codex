@@ -13,6 +13,7 @@
   @prop onCreate  Called with a trimmed name when the create affordance fires.
   @prop creating  True while a create-on-the-fly request is in flight.
   @prop disabled  Disables all interaction.
+  @prop max       The most that can be picked: at it, only taking one off is offered.
 -->
 <script lang="ts">
   export interface CategoryOption {
@@ -27,6 +28,7 @@
     onCreate: (name: string) => void;
     creating?: boolean;
     disabled?: boolean;
+    max?: number;
   }
 
   const {
@@ -36,6 +38,7 @@
     onCreate,
     creating = false,
     disabled = false,
+    max = Number.POSITIVE_INFINITY,
   }: Props = $props();
 
   const MAX_NAME = 100;
@@ -43,10 +46,12 @@
   let newName = $state('');
 
   const selectedSet = $derived(new Set(selected));
+  /** A save past the limit is refused whole, every other change with it. */
+  const full = $derived(selected.length >= max);
 
   function submitCreate() {
     const trimmed = newName.trim();
-    if (!trimmed || creating || disabled) return;
+    if (!trimmed || creating || disabled || full) return;
     onCreate(trimmed);
     newName = '';
   }
@@ -75,7 +80,7 @@
           data-category-id={option.id}
           data-selected={isSelected || undefined}
           aria-pressed={isSelected}
-          {disabled}
+          disabled={disabled || (full && !isSelected)}
           onclick={() => onToggle(option.id)}
         >
           {option.name}
@@ -94,21 +99,25 @@
       bind:value={newName}
       placeholder="Create a new topic…"
       maxlength={MAX_NAME}
-      disabled={disabled || creating}
+      disabled={disabled || creating || full}
       onkeydown={handleKeydown}
     />
     <button
       type="button"
       class="create-button"
       onclick={submitCreate}
-      disabled={disabled || creating || !newName.trim()}
+      disabled={disabled || creating || full || !newName.trim()}
     >
       {creating ? 'Adding…' : 'Add'}
     </button>
   </div>
 
-  <span class="field-hint">
-    Group this content under one or more topics shown on your landing page.
+  <span class="field-hint" role="status">
+    {#if full}
+      That’s the most a piece can have ({max}). Take one off to choose another.
+    {:else}
+      Group this content under one or more topics shown on your landing page.
+    {/if}
   </span>
 </div>
 
