@@ -76,4 +76,14 @@ describe('signOut', () => {
 
     expect(localStorage.getItem('codex-org-catalogue')).toBe('{"org-1":{}}');
   });
+
+  it('clears again as the page goes: a read that lands meanwhile leaves nothing', () => {
+    signOut();
+    // The answer is on its way; Saved comes in and is kept again.
+    localStorage.setItem('codex-saved', '{"s:piece":{}}');
+
+    window.dispatchEvent(new Event('pagehide'));
+
+    expect(localStorage.getItem('codex-saved')).toBeNull();
+  });
 });

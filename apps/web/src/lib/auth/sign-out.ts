@@ -8,7 +8,9 @@
  * library, progress and dismissals after they signed out. The root layout's
  * owner check cannot catch that, as a null user is not a sign-out signal
  * (`reconcileStateOwner` in `$lib/client/user-scoped-state.ts`). The press is
- * the signal, so the clear happens here, before the form posts.
+ * the signal, so the clear happens here, before the form posts, and once more
+ * as the page goes: the answer takes a moment, and a read that lands in it
+ * (Saved, your plans) would write the person's things back after the clear.
  *
  * An org origin visited earlier in the session and not signed out from keeps
  * its copy until the next user's first visit there clears it (the `switched`
@@ -27,5 +29,6 @@ export function signOut(): void {
   // the clear removes it, and the page-hide beacon would then find nothing.
   sendUnsyncedProgressNow();
   clearUserScopedState();
+  addEventListener('pagehide', clearUserScopedState, { once: true });
   submitFormPost(SIGN_OUT_ACTION);
 }
