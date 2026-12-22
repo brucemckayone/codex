@@ -23,6 +23,7 @@
 -->
 <script lang="ts">
   import { reducedMotion } from '$lib/motion/view-transition';
+  import { whenSeen } from '$lib/motion/when-seen';
   import { flushSync, onMount, tick } from 'svelte';
   import { invalidate } from '$app/navigation';
   import { page } from '$app/state';
@@ -201,33 +202,18 @@
     });
     for (const el of [firstAsk, closeAsk]) if (el) pin.observe(el);
 
-    let rising: IntersectionObserver | null = null;
+    // Each block rises as it is first seen, one that streams in later too.
+    let stopRising = () => {};
     if (!reducedMotion()) {
       rise = true;
-      rising = new IntersectionObserver(
-        (entries) => {
-          for (const en of entries) {
-            if (!en.isIntersecting) continue;
-            en.target.setAttribute('data-in', '');
-            rising?.unobserve(en.target);
-          }
-        },
-        { rootMargin: '0px 0px -8% 0px' }
-      );
-      // A block that streams in later is watched when it lands.
-      const watch = () => {
-        for (const sec of fr.querySelectorAll('.fr-sec:not([data-in])')) rising?.observe(sec);
-      };
-      watch();
-      const later = new MutationObserver(watch);
-      later.observe(fr.querySelector('.fr-main') ?? fr, { childList: true });
-      return () => {
-        pin.disconnect();
-        rising?.disconnect();
-        later.disconnect();
-      };
+      stopRising = whenSeen(fr, '.fr-sec', (sec) => sec.setAttribute('data-in', ''), {
+        rootMargin: '0px 0px -8% 0px',
+      });
     }
-    return () => pin.disconnect();
+    return () => {
+      pin.disconnect();
+      stopRising();
+    };
   });
 
   const media = $derived(view.top.plan.media);

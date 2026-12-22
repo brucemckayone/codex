@@ -1,5 +1,6 @@
 <script lang="ts">
   import Awaits, { PENDING } from '$lib/components/ui/Skeleton/Awaits.svelte';
+  import { whenSeen } from '$lib/motion/when-seen';
   import Skeleton from '$lib/components/ui/Skeleton/Skeleton.svelte';
   import { page } from '$app/state';
   import { onMount, tick, untrack } from 'svelte';
@@ -1369,12 +1370,8 @@
   }
 
   // ── Lifecycle ──────────────────────────────────────────────────────
-  /**
-   * Set by `onMount` once the reveal `IntersectionObserver` exists, cleared on
-   * unmount. Plain `let`, not `$state`: only the `$effect` below calls it and it
-   * must not itself be a reactive dependency of anything.
-   */
-  let sweepReveals: (() => void) | null = null;
+  /** The page: its below-fold sections are revealed as they are first seen. */
+  let pageRef = $state<HTMLElement>();
 
   onMount(() => {
     // Post-login return: `tiers` is resolved server-side now, so the tier the
@@ -1431,72 +1428,22 @@
       });
     });
 
-    // Generic scroll-reveal for below-fold sections (preview, faq, trust).
-    // Sections that haven't entered the viewport stay at reduced opacity;
-    // adding `.reveal--visible` triggers the CSS transition.
-    const revealObserver = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            entry.target.classList.add('reveal--visible');
-            revealObserver.unobserve(entry.target);
-          }
-        }
-      },
-      { threshold: 0.12, rootMargin: '0px 0px -8% 0px' }
-    );
-
-    // Published so the `$effect` below can re-sweep. The observer itself is
-    // owned by this mount so it is created and torn down exactly once.
-    sweepReveals = () => {
-      const revealEls = document.querySelectorAll<HTMLElement>(
-        '[data-reveal]:not(.reveal--visible)'
-      );
-      revealEls.forEach((el) => revealObserver.observe(el));
-    };
-
-    // Initial sweep picks up static sections (faq, trust).
-    sweepReveals();
+    // Generic scroll-reveal for below-fold sections (preview, portals, faq,
+    // trust). `.reveal` starts at `opacity: 0` and only this clears it, so every
+    // section must be watched, the streamed ones too, and again when an
+    // `invalidateAll()` draws them afresh: `whenSeen` watches the page itself.
+    const stopReveals = pageRef
+      ? whenSeen(pageRef, '[data-reveal]', (el) => el.classList.add('reveal--visible'), {
+          threshold: 0.12,
+          rootMargin: '0px 0px -8% 0px',
+        })
+      : null;
 
     return () => {
       tierObserver?.disconnect();
       trustObserver?.disconnect();
-      revealObserver.disconnect();
-      sweepReveals = null;
+      stopReveals?.();
       unwatch();
-    };
-  });
-
-  /**
-   * Re-sweep after each STREAMED section lands in the DOM. `.reveal` starts at
-   * `opacity: 0` and is only ever cleared by the reveal observer, so a streamed
-   * section that no sweep covers renders permanently invisible while still
-   * occupying its layout box.
-   *
-   * This is an `$effect`, not a one-shot loop in `onMount`, because the promises
-   * are RE-MINTED: `invalidateAll()` runs on `TIER_NOT_FOUND` in both
-   * `handleSubscribe` and `handleSwitchTier`, which hands the template three new
-   * promise identities. Each `{#await}` then tears its `then` branch down and
-   * builds fresh nodes — nodes a mount-time loop has long since stopped caring
-   * about, which left the catalogue band and the portals rail invisible for the
-   * rest of the session. Reading the three promises here registers them as
-   * dependencies, so a new identity re-runs the sweep.
-   *
-   * Per-promise rather than `allSettled` so the fastest section reveals first,
-   * and `tick()` waits for Svelte to flush the post-promise DOM update so the
-   * element exists by the time the sweep runs.
-   */
-  $effect(() => {
-    const streamed = [data.contentPreview, data.stats, data.portals];
-    let stale = false;
-    for (const promise of streamed) {
-      Promise.resolve(promise).finally(async () => {
-        await tick();
-        if (!stale) sweepReveals?.();
-      });
-    }
-    return () => {
-      stale = true;
     };
   });
 </script>
@@ -1506,7 +1453,7 @@
   <meta name="description" content={m.subscription_pricing_subtitle()} />
 </svelte:head>
 
-<div class="pricing-page">
+<div class="pricing-page" bind:this={pageRef}>
   {#if !enableSubscriptions}
     <EmptyState
       title={m.subscription_disabled_title()}
