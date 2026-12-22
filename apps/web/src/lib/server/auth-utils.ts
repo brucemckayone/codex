@@ -40,22 +40,39 @@ export function extractSessionToken(res: Response): string | null {
 /**
  * Invalidate a session server-side by calling BetterAuth's sign-out endpoint.
  * Deletes the session from PostgreSQL and KV cache.
- * Fails silently if the auth worker is unreachable.
+ *
+ * `origin` is the page's own (`url.origin`). BetterAuth answers 403 to a
+ * request that carries a session cookie and no trusted Origin, and a fetch
+ * from the server sends none by itself: without it the browser forgot the
+ * cookie while the session it named stayed usable until it ran out.
+ *
+ * Never throws: the person is signed out here either way. A refusal is
+ * logged, as an unreachable worker is.
  */
 export async function invalidateAuthSession(
   platform: App.Platform | undefined,
-  sessionCookie: string
+  sessionCookie: string,
+  origin: string
 ): Promise<void> {
   try {
     const authUrl = serverApiUrl(platform, 'auth');
-    await fetch(`${authUrl}/api/auth/sign-out`, {
+    const response = await fetch(`${authUrl}/api/auth/sign-out`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Cookie: buildAuthForwardingCookie(sessionCookie),
+        Origin: origin,
       },
       body: '{}',
     });
+    if (!response.ok) {
+      logger.error(
+        'Sign-out refused by the auth worker; the session lives on',
+        {
+          status: response.status,
+        }
+      );
+    }
   } catch (err) {
     logger.warn('Failed to invalidate auth session server-side', {
       error: err instanceof Error ? err.message : 'unknown',
