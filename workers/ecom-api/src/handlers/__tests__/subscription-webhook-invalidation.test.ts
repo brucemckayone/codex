@@ -605,6 +605,20 @@ describe('handleSubscriptionWebhook — course subscription events', () => {
     return bundle.kv.put.mock.calls.map(([key]) => String(key));
   }
 
+  /**
+   * The course path bumps through the membership's own helper, the course
+   * service having no cache hook of its own: the real helper runs for the
+   * one call, so the keys it writes are the proof.
+   */
+  async function realHelperOnce() {
+    const actual = await vi.importActual<typeof import('@codex/subscription')>(
+      '@codex/subscription'
+    );
+    vi.mocked(invalidateForUser).mockImplementationOnce(
+      actual.invalidateForUser
+    );
+  }
+
   beforeEach(() => {
     vi.clearAllMocks();
     (createPerRequestDbClient as ReturnType<typeof vi.fn>).mockReturnValue({
@@ -615,6 +629,7 @@ describe('handleSubscriptionWebhook — course subscription events', () => {
 
   it("bumps the buyer's subscription key at the course's org, beside the library", async () => {
     courseHandlerResolving({ userId: 'user_c1', organizationId: 'org_c1' });
+    await realHelperOnce();
     const bundle = buildContext();
 
     await handleSubscriptionWebhook(
@@ -628,12 +643,13 @@ describe('handleSubscriptionWebhook — course subscription events', () => {
       keys.some((key) => key.includes('user:user_c1:subscription:org_c1'))
     ).toBe(true);
     expect(keys.some((key) => key.includes('user:user_c1:library'))).toBe(true);
-    // Still not the membership's helper: that one is the service's own.
-    expect(invalidateForUser).not.toHaveBeenCalled();
+    // Once, through the shared helper (no hand copy beside it).
+    expect(invalidateForUser).toHaveBeenCalledTimes(1);
   });
 
   it('a result with no org bumps the library only', async () => {
     courseHandlerResolving({ userId: 'user_c2', organizationId: '' });
+    await realHelperOnce();
     const bundle = buildContext();
 
     await handleSubscriptionWebhook(
@@ -658,5 +674,18 @@ describe('handleSubscriptionWebhook — course subscription events', () => {
     );
 
     expect(await writtenKeys(bundle)).toEqual([]);
+  });
+
+  it('no CACHE_KV: the helper is never called', async () => {
+    courseHandlerResolving({ userId: 'user_c3', organizationId: 'org_c3' });
+    const bundle = buildContext({ CACHE_KV: undefined });
+
+    await handleSubscriptionWebhook(
+      courseEvent(),
+      {} as Stripe,
+      bundle.context
+    );
+
+    expect(invalidateForUser).not.toHaveBeenCalled();
   });
 });

@@ -76,7 +76,10 @@ vi.mock('@codex/worker-utils', async (importOriginal) => {
   };
 });
 
-import { applyDuePendingPriceChange } from '@codex/subscription';
+import {
+  applyDuePendingPriceChange,
+  invalidateForUser,
+} from '@codex/subscription';
 import { createWebhookServices, sendEmailToWorker } from '@codex/worker-utils';
 import { handleSubscriptionWebhook } from '../subscription-webhook';
 
@@ -719,7 +722,16 @@ describe('handleSubscriptionWebhook', () => {
         ).rejects.toBe(failure);
 
         expect(mockHandleCourseInvoiceSuccess).toHaveBeenCalled();
-        expect(context.executionCtx.waitUntil).toHaveBeenCalled();
+        expect(invalidateForUser).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.any(Function),
+          expect.objectContaining({
+            userId: 'user_1',
+            orgId: 'org_1',
+            reason: 'course_subscription',
+          }),
+          expect.anything()
+        );
         expect(mock._obs.info).toHaveBeenCalledWith(
           'Course subscription invoice payment succeeded',
           expect.objectContaining({ invoiceId: 'in_course_after_commit' })
