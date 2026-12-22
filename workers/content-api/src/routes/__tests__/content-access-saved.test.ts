@@ -112,6 +112,17 @@ describe('PUT /api/access/user/saved/:id', () => {
     expect(invalidateUserLibrary).not.toHaveBeenCalled();
   });
 
+  it('a save that fails, not refused, may have landed: it still bumps', async () => {
+    accessSpies.saveItem.mockRejectedValue(new Error('connection reset'));
+
+    const res = await call('PUT', `/user/saved/${CONTENT_ID}`);
+
+    expect(res.status).toBe(500);
+    expect(invalidateUserLibrary).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: USER.id })
+    );
+  });
+
   it('refuses a visitor who is not signed in, and an id that is not a uuid', async () => {
     expect((await call('PUT', `/user/saved/${CONTENT_ID}`, false)).status).toBe(
       401

@@ -118,6 +118,19 @@ describe('POST /api/access/content/:id/progress/dismiss (Codex-4mxee.3.3)', () =
     expect(invalidateUserLibrary).not.toHaveBeenCalled();
   });
 
+  it('a write that fails, not refused, may have landed: it still bumps', async () => {
+    accessSpies.dismissFromContinue.mockRejectedValue(
+      new Error('connection reset')
+    );
+
+    const res = await dismiss(CONTENT_ID);
+
+    expect(res.status).toBe(500);
+    expect(invalidateUserLibrary).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: USER.id })
+    );
+  });
+
   it('refuses a visitor who is not signed in', async () => {
     const res = await dismiss(CONTENT_ID, false);
 

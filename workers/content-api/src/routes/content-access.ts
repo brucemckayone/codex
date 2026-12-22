@@ -17,7 +17,10 @@ import {
   verifyMediaPreviewToken,
   verifyOrgFilmToken,
 } from '@codex/access';
-import { invalidateUserLibrary } from '@codex/cache';
+import {
+  type InvalidateUserLibraryArgs,
+  invalidateUserLibrary,
+} from '@codex/cache';
 import { CACHE_PRESETS } from '@codex/constants';
 import {
   combineSubjects,
@@ -25,6 +28,7 @@ import {
   rateLimit,
   trustedIpSubject,
 } from '@codex/security';
+import { isServiceError } from '@codex/service-errors';
 import type { HonoEnv } from '@codex/shared-types';
 import {
   canEnterCourseParamsSchema,
@@ -992,6 +996,46 @@ app.post(
   })
 );
 
+/** The signed-in person's library bump, from a route's context. */
+function libraryBumpOf(ctx: {
+  env: { CACHE_KV?: InvalidateUserLibraryArgs['kv'] };
+  executionCtx: { waitUntil(promise: Promise<unknown>): void };
+  user: { id: string };
+  obs?: InvalidateUserLibraryArgs['logger'];
+}): InvalidateUserLibraryArgs {
+  return {
+    kv: ctx.env.CACHE_KV,
+    waitUntil: ctx.executionCtx.waitUntil.bind(ctx.executionCtx),
+    userId: ctx.user.id,
+    logger: ctx.obs,
+  };
+}
+
+/**
+ * A Your-library write, then the person's library version bump, so another
+ * device's library store refetches. A write that throws may still have
+ * landed, so the bump runs then too (review S7); a refusal (a 4xx: the
+ * service checked and wrote nothing) bumps nothing. `changed` says whether an
+ * answered write moved anything.
+ */
+async function writeThenBumpLibrary<T>(
+  bump: InvalidateUserLibraryArgs,
+  write: () => Promise<T>,
+  changed: (result: T) => boolean = () => true
+): Promise<T> {
+  let moved = true;
+  try {
+    const result = await write();
+    moved = changed(result);
+    return result;
+  } catch (error) {
+    if (isServiceError(error) && error.statusCode < 500) moved = false;
+    throw error;
+  } finally {
+    if (moved) invalidateUserLibrary(bump);
+  }
+}
+
 /**
  * POST /api/access/content/:id/progress/dismiss
  *
@@ -1013,20 +1057,12 @@ app.post(
     },
     successStatus: 204,
     handler: async (ctx): Promise<null> => {
-      // A write that throws may still have landed: the bump runs either way.
-      try {
-        await ctx.services.access.dismissFromContinue(
+      await writeThenBumpLibrary(libraryBumpOf(ctx), () =>
+        ctx.services.access.dismissFromContinue(
           ctx.user.id,
           ctx.input.params.id
-        );
-      } finally {
-        invalidateUserLibrary({
-          kv: ctx.env.CACHE_KV,
-          waitUntil: ctx.executionCtx.waitUntil.bind(ctx.executionCtx),
-          userId: ctx.user.id,
-          logger: ctx.obs,
-        });
-      }
+        )
+      );
       return null;
     },
   })
@@ -1053,20 +1089,9 @@ app.post(
     },
     successStatus: 204,
     handler: async (ctx): Promise<null> => {
-      // A write that throws may still have landed: the bump runs either way.
-      try {
-        await ctx.services.access.restoreToContinue(
-          ctx.user.id,
-          ctx.input.params.id
-        );
-      } finally {
-        invalidateUserLibrary({
-          kv: ctx.env.CACHE_KV,
-          waitUntil: ctx.executionCtx.waitUntil.bind(ctx.executionCtx),
-          userId: ctx.user.id,
-          logger: ctx.obs,
-        });
-      }
+      await writeThenBumpLibrary(libraryBumpOf(ctx), () =>
+        ctx.services.access.restoreToContinue(ctx.user.id, ctx.input.params.id)
+      );
       return null;
     },
   })
@@ -1094,20 +1119,12 @@ app.post(
     },
     successStatus: 204,
     handler: async (ctx): Promise<null> => {
-      // A write that throws may still have landed: the bump runs either way.
-      try {
-        await ctx.services.access.unfinishPlayback(ctx.user.id, {
+      await writeThenBumpLibrary(libraryBumpOf(ctx), () =>
+        ctx.services.access.unfinishPlayback(ctx.user.id, {
           contentId: ctx.input.params.id,
           ...ctx.input.body,
-        });
-      } finally {
-        invalidateUserLibrary({
-          kv: ctx.env.CACHE_KV,
-          waitUntil: ctx.executionCtx.waitUntil.bind(ctx.executionCtx),
-          userId: ctx.user.id,
-          logger: ctx.obs,
-        });
-      }
+        })
+      );
       return null;
     },
   })
@@ -1201,24 +1218,12 @@ app.put(
     input: { params: createIdParamsSchema() },
     successStatus: 204,
     handler: async (ctx): Promise<null> => {
-      // Unchanged when it was already so; a write that throws may still have
-      // landed, so the bump runs then too.
-      let changed = true;
-      try {
-        changed = await ctx.services.access.saveItem(
-          ctx.user.id,
-          ctx.input.params.id
-        );
-      } finally {
-        if (changed) {
-          invalidateUserLibrary({
-            kv: ctx.env.CACHE_KV,
-            waitUntil: ctx.executionCtx.waitUntil.bind(ctx.executionCtx),
-            userId: ctx.user.id,
-            logger: ctx.obs,
-          });
-        }
-      }
+      // Unchanged when it was already so: no bump.
+      await writeThenBumpLibrary(
+        libraryBumpOf(ctx),
+        () => ctx.services.access.saveItem(ctx.user.id, ctx.input.params.id),
+        (changed) => changed
+      );
       return null;
     },
   })
@@ -1236,24 +1241,12 @@ app.delete(
     input: { params: createIdParamsSchema() },
     successStatus: 204,
     handler: async (ctx): Promise<null> => {
-      // Unchanged when it was already so; a write that throws may still have
-      // landed, so the bump runs then too.
-      let changed = true;
-      try {
-        changed = await ctx.services.access.unsaveItem(
-          ctx.user.id,
-          ctx.input.params.id
-        );
-      } finally {
-        if (changed) {
-          invalidateUserLibrary({
-            kv: ctx.env.CACHE_KV,
-            waitUntil: ctx.executionCtx.waitUntil.bind(ctx.executionCtx),
-            userId: ctx.user.id,
-            logger: ctx.obs,
-          });
-        }
-      }
+      // Unchanged when it was already so: no bump.
+      await writeThenBumpLibrary(
+        libraryBumpOf(ctx),
+        () => ctx.services.access.unsaveItem(ctx.user.id, ctx.input.params.id),
+        (changed) => changed
+      );
       return null;
     },
   })
