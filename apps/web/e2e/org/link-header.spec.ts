@@ -87,6 +87,21 @@ function expectSmall(path: string, r: Awaited<ReturnType<typeof readPlace>>) {
 test.describe("A page's response header", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
+  // Locally Playwright's webServer is `pnpm dev`, where Kit never calls
+  // `preload`: the head has no list, and every case would fail for the wrong
+  // reason. A dev server's head imports Kit's client from its source; a build
+  // imports `_app/immutable/entry/start.*.js`. (Vite's `/@vite/client` is not
+  // in the HTML: the entry imports it.) Skip only on that positive mark, so a
+  // broken build still fails here rather than skipping.
+  test.beforeEach(async ({ page }) => {
+    const sent = await page.goto(orgUrl(E2E_BASE_URL, ORG, '/'));
+    const html = (await sent?.text()) ?? '';
+    test.skip(
+      html.includes('@sveltejs/kit/src/runtime/client/entry.js'),
+      'preload is a build-time option: this runs on the build CI serves'
+    );
+  });
+
   test('stays under the cap, its scripts in the head: signed out', async ({
     page,
   }) => {
