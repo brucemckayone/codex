@@ -2924,6 +2924,47 @@ test.describe
       );
     });
 
+    test('every section shows once it is scrolled to, the ones that load late too', async ({
+      page,
+      baseURL,
+    }) => {
+      // Sections start at opacity 0, which `toBeVisible` calls visible: what
+      // is measured is the opacity itself.
+      const shows = async (sections: string, faint: string) => {
+        for (const section of await page.locator(sections).all()) {
+          await section.evaluate((el) =>
+            el.scrollIntoView({ block: 'center', behavior: 'instant' })
+          );
+          await expect
+            .poll(() =>
+              section.evaluate(
+                (el, inner) =>
+                  Math.min(
+                    ...[el, ...el.querySelectorAll(inner)].map(
+                      (e) => +getComputedStyle(e).opacity
+                    )
+                  ),
+                faint
+              )
+            )
+            .toBe(1);
+        }
+      };
+      await page.goto(orgUrl(baseURL ?? '', BONES, '/'));
+      await expect(page.locator('.fr[data-ready][data-rise]')).toBeVisible();
+      for (const late of ['inside', 'who']) {
+        await expect(
+          page.locator(`.fr-sec[data-block="${late}"] h2`)
+        ).toBeAttached();
+      }
+      await shows('.fr-sec', '.fr-head, .fr-head ~ *');
+
+      await page.goto(orgUrl(baseURL ?? '', BONES, '/pricing'));
+      await expect(page.locator('section.preview[data-reveal]')).toBeAttached();
+      await expect(page.locator('section.portals[data-reveal]')).toBeAttached();
+      await shows('[data-reveal]', 'h2');
+    });
+
     test('the head shares the org, its site and its portals in pounds', async ({
       page,
       baseURL,
