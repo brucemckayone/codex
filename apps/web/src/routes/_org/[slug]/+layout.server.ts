@@ -76,6 +76,10 @@ export const load: LayoutServerLoad = async ({
   // Enable invalidate('cache:org-versions') on the client.
   // Separate from platform 'cache:versions' to prevent cross-subdomain invalidation.
   depends('cache:org-versions');
+  // Who you are here decides the frame and its sets (`inside`), as it does the
+  // page under it (`org-place`): a follow, or a sign-in in another tab, re-runs
+  // both. The page alone drew For you with no sets: a blank page.
+  depends('app:auth');
   const { slug } = params;
 
   // Cheapest possible answer first: a slug this isolate already resolved as a

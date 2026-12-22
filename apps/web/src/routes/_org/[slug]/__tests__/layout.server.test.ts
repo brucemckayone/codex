@@ -462,6 +462,16 @@ describe('org layout load — not-found vs unavailable', () => {
 });
 
 // ─── (d) version-read budget ────────────────────────────────────────────────
+describe('org layout load — who you are here', () => {
+  it('re-runs with the page on a follow or a sign-in, so the two never disagree', async () => {
+    getPublicInfoMock.mockResolvedValue({ id: 'org-1', slug: ORG_SLUG });
+    const input = baseInput();
+    await runLoad(input);
+    // The page picks For you on `app:auth` and draws it from this load's sets.
+    expect(input.depends).toHaveBeenCalledWith('app:auth');
+  });
+});
+
 describe('org layout load — version read budget', () => {
   // Part 10.9 (Codex-4mxee.10.9) checks the browser's copy against each set's
   // own version: the org's six (pieces, topics, portals, people, plans, its
