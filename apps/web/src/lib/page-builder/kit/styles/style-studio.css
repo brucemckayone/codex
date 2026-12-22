@@ -416,25 +416,29 @@
    reaches (the step, its twentieth and the tilt's spill): none on a wide
    screen, whose margin holds it. A centred print keeps the same room on a
    phone. */
-:is(.lp, #lp-style)[data-lp-style='studio'] .guide-split > .guide__portrait {
+:is(.lp, #lp-style)[data-lp-style='studio'] .guide-split > .guide__portrait,
+:is(.lp, #lp-style)[data-lp-style='studio'] .guide-split > .awaits > .guide__portrait {
   padding-inline: max(
     0rem,
     var(--space-7) + 7% - max(var(--lp-gutter), (100cqi - var(--lp-container)) / 2)
   );
 }
 
-:is(.lp, #lp-style)[data-lp-style='studio'] .guide-centered > .guide__portrait {
+:is(.lp, #lp-style)[data-lp-style='studio'] .guide-centered > .guide__portrait,
+:is(.lp, #lp-style)[data-lp-style='studio'] .guide-centered > .awaits > .guide__portrait {
   max-inline-size: calc(100% - 2 * var(--space-8));
 }
 
 /* Stacked over the words (below the split's two columns), the portrait
    keeps the frame's foot clear of the heading under it. */
 @container (width < 52rem) {
-  :is(.lp, #lp-style)[data-lp-style='studio'] .guide-split > .guide__portrait {
+  :is(.lp, #lp-style)[data-lp-style='studio'] .guide-split > .guide__portrait,
+  :is(.lp, #lp-style)[data-lp-style='studio'] .guide-split > .awaits > .guide__portrait {
     margin-block-end: max(0rem, var(--space-7) + 8% - var(--lp-gap));
   }
 
-  :is(.lp, #lp-style)[data-lp-style='studio'] .guide-centered > .guide__portrait {
+  :is(.lp, #lp-style)[data-lp-style='studio'] .guide-centered > .guide__portrait,
+  :is(.lp, #lp-style)[data-lp-style='studio'] .guide-centered > .awaits > .guide__portrait {
     margin-block-end: max(0rem, var(--space-12) - var(--lp-gap));
   }
 }

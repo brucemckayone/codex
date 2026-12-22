@@ -29,7 +29,7 @@
  */
 
 import { AccessRevocation, type RevocationReason } from '@codex/access';
-import { invalidateUserLibrary, VersionedCache } from '@codex/cache';
+import { invalidateOrgPlans, VersionedCache } from '@codex/cache';
 import { STRIPE_EVENTS } from '@codex/constants';
 import { ServiceError } from '@codex/service-errors';
 import type {
@@ -49,6 +49,7 @@ import { createWebhookServices, sendEmailToWorker } from '@codex/worker-utils';
 import type { Context } from 'hono';
 import type Stripe from 'stripe';
 import type { StripeWebhookEnv } from '../types';
+import { bumpCourseBuyerCaches } from '../utils/course-buyer-invalidation';
 import {
   isTransientError,
   rethrowIfTransient,
@@ -314,26 +315,21 @@ export async function handleSubscriptionWebhook(
     const courseSubService = services.courseSubscription;
 
     /**
-     * Bump a course-sub buyer's library version (their entitlement + enrollment
-     * just changed). Fire-and-forget, mirrors the content checkout handler.
+     * Bump a course-sub buyer's library and their subscription at the
+     * course's org (course-buyer-invalidation.ts). Fire-and-forget.
      */
     const invalidateCourseBuyer = (
       result: CourseSubscriptionWebhookResult | undefined
     ): void => {
-      if (!result?.userId) return;
-      invalidateUserLibrary({
-        kv: c.env.CACHE_KV,
-        waitUntil,
-        userId: result.userId,
-        logger: obs,
-      });
+      const kv = c.env.CACHE_KV;
+      bumpCourseBuyerCaches({ kv, cache, waitUntil, result, obs });
     };
 
     /**
      * Fire-and-forget org-level cache invalidation after a Stripe
-     * Dashboard sync-back write. Bumps the org's version key which
-     * stales `ORG_TIERS` + `ORG_CONFIG` + every other org-scoped cache
-     * in one KV write. No-op when CACHE_KV is absent or the sync-back
+     * Dashboard sync-back write. Bumps the org's version key (it stales
+     * `ORG_TIERS` and every other org-scoped cache) and the plans' own
+     * (Codex-4mxee.10.9). No-op when CACHE_KV is absent or the sync-back
      * reported `changed: false` (idempotent replay).
      */
     const invalidateOrgAfterSyncBack = (
@@ -346,7 +342,7 @@ export async function handleSubscriptionWebhook(
       if (!cache || !result?.changed) return;
       try {
         c.executionCtx.waitUntil(
-          cache.invalidate(result.organizationId).catch((error) => {
+          invalidateOrgPlans(cache, result.organizationId).catch((error) => {
             obs?.warn(
               'subscription-webhook: org cache invalidation failed after Dashboard sync-back',
               {

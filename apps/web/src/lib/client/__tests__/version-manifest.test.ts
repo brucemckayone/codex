@@ -305,4 +305,33 @@ describe('resolveStaleCacheTargets (exact-key dispatch)', () => {
   it('returns an empty set when nothing is stale', () => {
     expect(resolveStaleCacheTargets([], IDS)).toEqual(new Set());
   });
+
+  // Part 10.9 (Codex-4mxee.10.9): the catalogue's other versions and the
+  // frame's, from `orgVersionKeys` in $lib/server/org-sets.
+  it('maps topics, portals, people, plans and the org config, each to its own target', () => {
+    const withSlug = { ...IDS, slug: 'bones' };
+    const pairs: Array<[string, string]> = [
+      ['categories:org:org-1', 'topics'],
+      ['org:org-1:journeys', 'portals'],
+      ['org:bones:creators', 'people'],
+      ['org:org-1:tiers', 'plans'],
+      ['bones', 'config'],
+    ];
+    for (const [key, target] of pairs) {
+      expect(resolveStaleCacheTargets([key], withSlug), key).toEqual(
+        new Set([target])
+      );
+    }
+  });
+
+  it('keys people and the org config by THIS org slug only', () => {
+    const withSlug = { ...IDS, slug: 'bones' };
+    expect(
+      resolveStaleCacheTargets(['org:other:creators', 'other'], withSlug)
+    ).toEqual(new Set());
+    // Without the slug, the slug-keyed versions cannot be dispatched.
+    expect(
+      resolveStaleCacheTargets(['org:bones:creators', 'bones'], IDS)
+    ).toEqual(new Set());
+  });
 });

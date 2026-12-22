@@ -300,6 +300,13 @@ export interface JourneyCardView {
   /** One-off purchase price in GBP pence; null = membership-only. */
   priceCents: number | null;
   stageCount: number;
+  /**
+   * The live stages' names, in their order: exactly the stages `stageCount`
+   * counts (Codex-4mxee.12). The Front draws them under its lead portal (H
+   * `p.stages`). OPTIONAL-additive: absent from an older reader or a list
+   * cached before it, and empty for a journey with no stages.
+   */
+  stageNames?: string[];
   practiceCount: number;
   featured: boolean;
   /**
@@ -308,6 +315,23 @@ export interface JourneyCardView {
    * fallback on null, with no layout shift (Codex-eqh0z).
    */
   coverImageUrl: string | null;
+  /**
+   * The membership tiers that include this portal, as `@codex/shared-types`
+   * has it (Codex-4mxee.3.4): what a card reads to say "Included with
+   * membership" rather than a price. OPTIONAL-additive.
+   */
+  includedInTierIds?: string[];
+  /**
+   * The world its creator chose for the portal (Codex-4mxee.10.1): `mist`,
+   * `depths`, `water` or `night`. Null or absent is Mist, the default.
+   * OPTIONAL-additive: an older worker omits it.
+   */
+  world?: string | null;
+  /**
+   * Its cover carries its own lettering (`design.lettered`, Codex-4mxee.10.2).
+   * Absent is false. OPTIONAL-additive: an older worker omits it.
+   */
+  lettered?: boolean;
 }
 
 /**

@@ -913,8 +913,9 @@ export async function seedCommerce(
   }: SeededSubscriber) {
     // Default to synthetic IDs (used when STRIPE_SECRET_KEY is absent —
     // preserves zero-config seed behaviour for fresh clones and CI).
-    let stripeSubscriptionId: string = SYNTHETIC_STRIPE_SUBSCRIPTION_ID;
-    let stripeCustomerId: string = SYNTHETIC_STRIPE_CUSTOMER_ID;
+    // One per subscriber: the column is unique, and there are two.
+    let stripeSubscriptionId: string = `${SYNTHETIC_STRIPE_SUBSCRIPTION_ID}_${user.id.slice(0, 8)}`;
+    let stripeCustomerId: string = `${SYNTHETIC_STRIPE_CUSTOMER_ID}_${user.id.slice(0, 8)}`;
     let currentPeriodStart: Date = now;
     let currentPeriodEnd: Date = new Date(
       Date.now() + 30 * 24 * 60 * 60 * 1000

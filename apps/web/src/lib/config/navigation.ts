@@ -85,10 +85,18 @@ export type RailIcon =
   | 'library'
   | 'search'
   | 'users'
-  | 'life-buoy';
+  | 'life-buoy'
+  | 'route';
 
 interface RailNavLink extends NavLink {
   icon: RailIcon;
+  /**
+   * The path prefix that marks this place as the one you are on, when it is
+   * not the link's own path (two places can share a page until epics 5 to 7
+   * build their own), or the prefixes when a place spans several (Browse:
+   * the kinds' views, a topic's page and Explore).
+   */
+  match?: string | readonly string[];
 }
 
 /** Platform sidebar rail navigation */
@@ -107,6 +115,54 @@ export function getOrgRailNav(): RailNavLink[] {
     { href: '/pricing', label: 'Pricing', icon: 'tag' },
     { href: '/library', label: 'Library', icon: 'library' },
   ];
+}
+
+/**
+ * The places of someone INSIDE the org (Org Home epic 4, Codex-4mxee.4.2):
+ * the sidebar's and the phone dock's, the same four in the same order.
+ * Watch, Listen and Read are the action bar's (and the dock's slot), not
+ * places of their own. Each is its own page, as prototype H draws it:
+ * - For you: the org's home page, For you inside (epic 5).
+ * - Browse: the last kind view you were in, or the first with pieces
+ *   (`/browse` redirects, Codex-4mxee.6.1); current in Watch, Listen, Read, a
+ *   topic's page and Explore.
+ * - Portals: the Portals page (Codex-4mxee.10.4, prototype H `view=portal`);
+ *   it is marked current there and on a portal's own pages.
+ * - Your library: the library and its History (epic 7).
+ */
+export function getOrgInsideNav(): RailNavLink[] {
+  return [
+    { href: '/', label: 'For you', icon: 'home' },
+    {
+      href: '/browse',
+      label: 'Browse',
+      icon: 'compass',
+      match: ['/browse', '/watch', '/listen', '/read', '/topics', '/explore'],
+    },
+    {
+      href: '/portals',
+      label: 'Portals',
+      icon: 'route',
+      match: ['/portals', '/journeys'],
+    },
+    { href: '/library', label: 'Your library', icon: 'library' },
+  ];
+}
+
+/** Whether a place is the one at `pathname`: For you only at the root. */
+export function isPlaceCurrent(
+  link: Pick<RailNavLink, 'href' | 'match'>,
+  pathname: string
+): boolean {
+  const paths =
+    typeof link.match === 'string'
+      ? [link.match]
+      : (link.match ?? [link.href.split('#')[0] ?? link.href]);
+  return paths.some((path) =>
+    path === '/'
+      ? pathname === '/'
+      : pathname === path || pathname.startsWith(`${path}/`)
+  );
 }
 
 /** Platform mobile bottom nav (subset — search + more handled separately) */

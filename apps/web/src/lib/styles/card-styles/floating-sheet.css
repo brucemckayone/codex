@@ -155,6 +155,15 @@
   }
 }
 
+/* ── Tile: the card shape is a floor, not a fixed box (round C1; see
+      frost.css): the cover shows at least base.css --card-floor-ratio
+      above the sheet, and the shape still wins where it is taller. ──── */
+[data-card-style='floating-sheet'] .sc[data-layout='tile'] {
+  aspect-ratio: auto;
+  min-block-size: calc(100cqi / (var(--card-cover-ratio)));
+  grid-template-rows: [cover] minmax(calc(100cqi / (var(--card-floor-ratio))), 1fr) [sheet] auto var(--card-inset);
+}
+
 /* ── Featured: a wider float, more words ───────────────────────────── */
 [data-card-style='floating-sheet'] .sc[data-layout='featured'] { --card-inset: var(--space-3); }
 [data-card-style='floating-sheet'] .sc[data-layout='featured'] .sc__body { padding: var(--space-4) var(--space-4) var(--space-4) var(--space-5); gap: var(--space-1-5); }

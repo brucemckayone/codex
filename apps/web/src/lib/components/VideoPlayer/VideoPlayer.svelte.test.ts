@@ -737,3 +737,36 @@ describe('VideoPlayer — unmount', () => {
     expect(loadSpy).toHaveBeenCalled();
   });
 });
+
+/**
+ * The film's picture is shown until the stream fails (Codex-4mxee.8.1).
+ * `<media-controller>` renders before media-chrome is defined (the player
+ * imports it lazily), and Svelte writes a prop on an element it does not yet
+ * know as an attribute: `hidden={false}` became `hidden="false"`, which
+ * `media-controller[hidden] { display: none }` reads as hidden. The film
+ * played on, unseen, with no controls. jsdom never defines media-chrome
+ * (mocked above), which is exactly the lazy state.
+ */
+describe('VideoPlayer — the picture', () => {
+  test('media-controller carries no hidden attribute while the stream is fine', async () => {
+    const { component } = await mountPlayer();
+    const controller = document.body.querySelector('media-controller');
+    expect(controller).not.toBeNull();
+    expect(controller?.hasAttribute('hidden')).toBe(false);
+    unmount(component);
+  });
+
+  test('a failed stream hides it, for the error card', async () => {
+    const { component } = await mountPlayer();
+    recorded[0]?.onError?.(
+      'This could not be loaded. Please try again.',
+      'network',
+      0
+    );
+    flushSync();
+    expect(
+      document.body.querySelector('media-controller')?.hasAttribute('hidden')
+    ).toBe(true);
+    unmount(component);
+  });
+});

@@ -9,7 +9,7 @@
  * Today's cards use, and new paraglide keys for the words only the card
  * styles say (D12).
  */
-import { extractPlainText } from '@codex/validation';
+import { extractPlainText } from '@codex/validation/pure';
 import type { JourneyEntryCardProps } from '$lib/components/journeys/journey-entry-card';
 import {
   isHybridPrice,
@@ -20,6 +20,7 @@ import {
   formatDuration,
   formatDurationHuman,
   formatPrice,
+  kindWord,
 } from '$lib/utils/format';
 import {
   cappedSizes,
@@ -68,6 +69,24 @@ export interface ContentCardInput {
   accessState?: 'active' | 'cancelling' | 'past_due' | 'revoked' | 'disputed';
   accessStatePeriodEnd?: string | null;
   accessStateActionHref?: string;
+  /** What it takes, decided by the caller (ContentCard's `takes`). */
+  takes?: string | null;
+  /**
+   * Still to buy, decided by the caller with `takes`: the card's verb is Buy
+   * ("£6.00 · Buy →", prototype H), never Watch, Listen or Read.
+   */
+  buy?: boolean;
+  /**
+   * What an open piece is, for the foot where it takes nothing ("Free",
+   * "Free for followers", "Included with membership"; prototype H's card).
+   */
+  accessLine?: string | null;
+  /**
+   * What opens it, with `accessLine` (prototype H's `d.access`): the card's
+   * access when it has no access type of its own, so a style sizes the line
+   * as H's (Codex-4mxee.10.4 round 4).
+   */
+  openAccess?: CardAccess | null;
 }
 
 /** A control the card draws above its one link (StyledCard's `accessAction`). */
@@ -78,12 +97,9 @@ export interface CardAccessAction {
 
 type TypeKind = Exclude<CardKind, 'creator'>;
 
-const KIND_WORD: Record<TypeKind, () => string> = {
-  video: m.content_type_video,
-  audio: m.content_type_audio,
-  article: m.content_type_article,
-  portal: m.card_kind_portal,
-};
+/** A card's kind in one word: a piece's (`kindWord`), or a portal. */
+const kindName = (kind: TypeKind): string =>
+  kind === 'portal' ? m.card_kind_portal() : kindWord(kind);
 
 const CONTENT_CTA: Record<'video' | 'audio' | 'article', () => string> = {
   video: m.card_cta_watch,
@@ -243,7 +259,13 @@ export function contentToCard(input: ContentCardInput): CardModel {
       !!input.purchased ||
       !!input.included ||
       input.contentAccessType != null);
-  const priceLabel = showsPrice ? priceBadgeLabel(priceInput) : '';
+  // The caller's own words, given, stand in for the badge on every variant.
+  const priceLabel =
+    input.takes !== undefined
+      ? (input.takes ?? '')
+      : showsPrice
+        ? priceBadgeLabel(priceInput)
+        : '';
   // Bought outright OR on a plan: ContentCard's stacked two-line badge.
   const hybrid = isHybridPrice({ ...priceInput, stacked: true });
 
@@ -255,19 +277,38 @@ export function contentToCard(input: ContentCardInput): CardModel {
   else if (priceLabel) badge = { label: priceLabel };
 
   let price: string | null = null;
+  let priceWords = false;
   if (priceLabel && !owned) {
     price =
       hybrid && input.tierName
         ? m.card_price_or_plan({ price: priceLabel, plan: input.tierName })
         : priceLabel;
+  } else if (!priceLabel && input.accessLine) {
+    price = input.accessLine;
+    priceWords = true;
   }
 
   const meta: CardMetaItem[] = [];
   if (contentType !== 'article' && input.duration && variant !== 'resume') {
     meta.push({ key: 'duration', text: formatDurationHuman(input.duration) });
   }
+  // Continue's card says the time left under its title (prototype H,
+  // kit/cont.js), an article's as a film's: the reader writes its reading
+  // seconds as the length. The resume line stays the foot's status.
+  if (variant === 'resume' && input.progress) {
+    const length = input.progress?.durationSeconds || input.duration || 0;
+    const left = length - (input.progress?.positionSeconds ?? 0);
+    if (length > 0 && left > 0 && !input.progress?.completed) {
+      meta.push({
+        key: 'position',
+        text: m.library_time_remaining({ time: formatDurationHuman(left) }),
+      });
+    }
+  }
   const readTime =
-    contentType === 'article' ? readTimeLabel(input.duration) : '';
+    contentType === 'article' && variant !== 'resume'
+      ? readTimeLabel(input.duration)
+      : '';
   if (readTime) meta.push({ key: 'read', text: readTime });
   const creatorName = input.creator?.displayName ?? input.creator?.username;
   if (creatorName) meta.push({ key: 'creator', text: creatorName });
@@ -277,7 +318,7 @@ export function contentToCard(input: ContentCardInput): CardModel {
     input.progress != null && (!!input.progress.completed || percent > 0);
   const resume = variant === 'resume';
 
-  const kind = KIND_WORD[contentType]();
+  const kind = kindName(contentType);
   const showsDesc =
     variant === 'grid' || variant === 'featured' || contentType === 'article';
 
@@ -287,7 +328,7 @@ export function contentToCard(input: ContentCardInput): CardModel {
     title: input.title,
     action: { href: input.href ?? '#' },
     image: cardImage(input.thumbnail, input.sizes ?? DEFAULT_SIZES),
-    access: contentAccess(input),
+    access: contentAccess(input) ?? input.openAccess ?? undefined,
     owned,
     dimmed,
     badge,
@@ -306,7 +347,12 @@ export function contentToCard(input: ContentCardInput): CardModel {
         }
       : null,
     price,
-    cta: resume ? resumeCta(contentType) : CONTENT_CTA[contentType](),
+    priceWords,
+    cta: resume
+      ? resumeCta(contentType)
+      : input.buy
+        ? m.card_cta_buy()
+        : CONTENT_CTA[contentType](),
   };
 }
 
@@ -381,8 +427,15 @@ export function journeyToCard(props: JourneyEntryCardProps): CardModel {
       ? formatPrice(props.priceCents)
       : (props.membershipLabel ?? null);
 
+  // Open but not begun (bought, or in the plan): the access line sits where
+  // a price would, as a piece's does; most styles hide the badge. Begun, it
+  // stays the badge (the library strip's chip).
+  const openLine =
+    owned && !progress && !dimmed ? (props.accessLabel ?? null) : null;
+
   let badge: CardModel['badge'] = null;
   if (dimmed) badge = { label: m.card_badge_paused(), paused: true };
+  else if (openLine) badge = null;
   else if (owned && props.accessLabel) badge = { label: props.accessLabel };
   else if (!owned && priceText) badge = { label: priceText };
 
@@ -413,15 +466,19 @@ export function journeyToCard(props: JourneyEntryCardProps): CardModel {
     title: props.title,
     action: { href: props.href },
     image: cardImage(props.coverImageUrl, JOURNEY_SIZES[slot]),
+    // Open on the plan, it is H's members card (kit/card.js: access 'members',
+    // its line "Included with membership"); bought or begun, no access.
     access: owned
-      ? undefined
+      ? openLine && props.included
+        ? 'members'
+        : undefined
       : props.priceCents != null
         ? 'paid'
         : props.membershipAccess,
     owned,
     dimmed,
     badge,
-    kicker: KIND_WORD[kind](),
+    kicker: kindName(kind),
     // An editorial kicker ("A twelve-practice descent") has no slot of its
     // own (the kicker is the type word), so it stands in for a missing
     // tagline.
@@ -440,7 +497,9 @@ export function journeyToCard(props: JourneyEntryCardProps): CardModel {
       !progress && kind === 'portal' && !owned && stages > 0
         ? { stages }
         : null,
-    price: owned ? null : priceText,
+    price: owned ? openLine : priceText,
+    // Words, not an amount: an access line, or "Membership" with no price.
+    priceWords: owned ? !!openLine : props.priceCents == null && !!priceText,
     cta: props.cta ?? m.card_cta_view_portal(),
   };
 }

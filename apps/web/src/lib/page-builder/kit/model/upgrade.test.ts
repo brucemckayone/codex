@@ -9,6 +9,7 @@
  * the axis→SectionStyle conversion — none of which any sampled real row uses.
  */
 import { describe, expect, it } from 'vitest';
+import { resolveWorld } from '$lib/components/ui/PortalWorld/world-model';
 import { isSectionTypeId } from './ids';
 import { mapLegacyProps } from './legacy/prop-mappers';
 import { upgradePage } from './upgrade';
@@ -1137,5 +1138,81 @@ describe("upgradePage · the page's Type (03 X73)", () => {
       dials: { drama: 'louder' },
       facets: { type: 'poster' },
     });
+  });
+});
+
+describe("upgradePage · a portal page's lettered cover (Codex-4mxee.10.2)", () => {
+  // The editor saves what upgradePage returns, so a flag dropped here is
+  // dropped on load AND wiped on the next save.
+  it('keeps a lettered cover, idempotently, beside the world', () => {
+    const page = {
+      design: { style: 'bold', world: 'night', lettered: true },
+      sections: [],
+    };
+    const upgraded = upgradePage(page);
+    expect(upgraded.design).toEqual(page.design);
+    expect(
+      upgradePage(upgraded as unknown as { design: unknown; sections: unknown })
+    ).toEqual(upgraded);
+  });
+
+  it('absent, false or anything but true is not lettered, and saves nothing', () => {
+    for (const lettered of [undefined, false, 'true', 1, null])
+      expect(
+        upgradePage({ design: { style: 'bold', lettered }, sections: [] })
+          .design
+      ).toEqual({ style: 'bold' });
+  });
+});
+
+describe("upgradePage · a portal page's world (Codex-4mxee.10.1)", () => {
+  // The editor saves what upgradePage returns, so a world dropped here is
+  // dropped on load AND wiped on the next save.
+  it('a builder save keeps the world: carried through, and again (idempotent)', () => {
+    const page = {
+      design: { style: 'bold', dials: { drama: 'louder' }, world: 'water' },
+      sections: [],
+    };
+    const upgraded = upgradePage(page);
+    expect(upgraded.design).toEqual(page.design);
+    expect(
+      upgradePage(upgraded as unknown as { design: unknown; sections: unknown })
+    ).toEqual(upgraded);
+  });
+
+  it('a page saved before the world existed has none, and reads as Mist', () => {
+    const upgraded = upgradePage({ design: { style: 'bold' }, sections: [] });
+    expect(upgraded.design).toEqual({ style: 'bold' });
+    expect(resolveWorld(upgraded.design.world)).toBe('mist');
+  });
+
+  it('keeps the world on a page whose look is still a legacy bundle', () => {
+    expect(
+      upgradePage({ design: { density: 'airy', world: 'night' }, sections: [] })
+        .design.world
+    ).toBe('night');
+  });
+
+  it('drops a world nobody knows, so the next save does not store it', () => {
+    for (const world of ['lava', '', 3, null, { id: 'mist' }])
+      expect(
+        upgradePage({ design: { style: 'bold', world }, sections: [] }).design
+      ).toEqual({ style: 'bold' });
+  });
+
+  it('a section never carries one', () => {
+    const upgraded = upgradePage({
+      design: { style: 'bold' },
+      sections: [
+        {
+          id: 's1',
+          type: 'hero',
+          enabled: true,
+          design: { scheme: 'base', world: 'night' },
+          props: {},
+        },
+      ],
+    });
+    expect(upgraded.sections[0]?.design).toEqual({ scheme: 'base' });
   });
 });

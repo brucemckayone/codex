@@ -1,8 +1,14 @@
 import { describe, expect, test } from 'vitest';
-import type { EnrolledCourseSummary } from '$lib/journeys/types';
+import type {
+  CourseCardSummary,
+  EnrolledCourseSummary,
+} from '$lib/journeys/types';
+import type { JourneyCardView } from '$lib/page-builder/journey-queries';
 import {
+  courseSummaryEntry,
   enrolledCoursePortalStripEntry,
   enrolledCourseRowEntry,
+  journeyViewEntry,
   resumeProgress,
 } from './journey-entry-card';
 
@@ -216,5 +222,100 @@ describe('enrolledCoursePortalStripEntry', () => {
     });
     expect(paused.dimmed).toBe(true);
     expect(paused.accessLabel).toBe('Paused: payment dispute');
+  });
+});
+
+// For you's portal cards say what this person has (Codex-4mxee.6): the caller's
+// words replace the portal's own price, and an access line rides along.
+describe('journeyViewEntry: the caller\u2019s words', () => {
+  const journey: JourneyCardView = {
+    pageId: 'p1',
+    slug: 'bone-deep',
+    title: 'Bone Deep',
+    kicker: null,
+    tagline: null,
+    courseId: 'course-1',
+    courseSlug: 'bone-deep',
+    priceCents: 87600,
+    stageCount: 3,
+    practiceCount: 9,
+    featured: false,
+    coverImageUrl: null,
+  };
+
+  test('left out, the card reads the portal\u2019s own price', () => {
+    const props = journeyViewEntry(journey, '/j');
+    expect(props.priceCents).toBe(87600);
+    expect(props.membershipLabel).toBe('Membership');
+    expect('accessLabel' in props).toBe(false);
+  });
+
+  test('given, they replace the price, and the access line shows', () => {
+    const props = journeyViewEntry(journey, '/j', undefined, {
+      priceCents: null,
+      membershipLabel: null,
+      accessLabel: 'Included with membership',
+    });
+    expect(props.priceCents).toBeNull();
+    expect(props.membershipLabel).toBeNull();
+    expect(props.accessLabel).toBe('Included with membership');
+  });
+});
+
+// Each portal card stands on its portal's world (Codex-4mxee.10.3): the world
+// its creator chose rides from the read to the card; none chosen is unset,
+// which the card draws as Mist.
+describe('the portal card carries its world', () => {
+  const view: JourneyCardView = {
+    pageId: 'p1',
+    slug: 'bone-deep',
+    title: 'Bone Deep',
+    kicker: null,
+    tagline: null,
+    courseId: 'course-1',
+    courseSlug: 'bone-deep',
+    priceCents: null,
+    stageCount: 3,
+    practiceCount: 9,
+    featured: false,
+    coverImageUrl: null,
+  };
+  const summary: CourseCardSummary = {
+    id: 'course-1',
+    slug: 'bone-deep',
+    title: 'Bone Deep',
+    kicker: null,
+    lede: null,
+    guideName: null,
+    priceCents: null,
+    pageId: 'p1',
+    pageSlug: 'bone-deep',
+    coverImageUrl: null,
+  };
+
+  test('For you, search and the landing page (the journeys read)', () => {
+    expect(journeyViewEntry({ ...view, world: 'night' }, '/j').world).toBe(
+      'night'
+    );
+    expect(journeyViewEntry(view, '/j').world).toBeNull();
+  });
+
+  test('the Portals view and pricing (the courses read)', () => {
+    expect(courseSummaryEntry({ ...summary, world: 'water' }, '/j').world).toBe(
+      'water'
+    );
+    expect(courseSummaryEntry(summary, '/j').world).toBeNull();
+  });
+
+  // A lettered cover falls away less far on its world card (Codex-4mxee.10.2).
+  test('and whether its cover is lettered, false when the read says nothing', () => {
+    expect(journeyViewEntry({ ...view, lettered: true }, '/j').lettered).toBe(
+      true
+    );
+    expect(journeyViewEntry(view, '/j').lettered).toBe(false);
+    expect(
+      courseSummaryEntry({ ...summary, lettered: true }, '/j').lettered
+    ).toBe(true);
+    expect(courseSummaryEntry(summary, '/j').lettered).toBe(false);
   });
 });

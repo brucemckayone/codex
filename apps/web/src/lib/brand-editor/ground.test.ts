@@ -6,11 +6,14 @@ import { describe, expect, test } from 'vitest';
 import {
   bindingLuminance,
   CHIP_LUMINANCE,
+  darkGround,
   glassLuminance,
   groundLuminance,
   groundLuminanceVars,
+  madeDarkGround,
   ORG_SURFACE_STEPS,
   oklchStep,
+  PLATFORM_DARK_PAGE,
   PLATFORM_GROUND_LUMINANCE,
   paintableColour,
 } from './ground';
@@ -146,17 +149,21 @@ describe('the inputs an org’s backgrounds write', () => {
     expect(groundLuminanceVars({ background: 'not-a-colour' })).toEqual({});
   });
 
-  test('each theme’s hardest surface, from the dark background, else the light one', () => {
+  test('each theme’s hardest surface, from the dark background, else the one made from the light one', () => {
     // White's hardest light surface is its brand-primary chip, at its bound
-    // (0.826, under the #ebebeb tertiary panel's 0.831); in dark its panels
-    // all clip to white and the chip binds again, below the sticky glass
-    // (#f0f0f0). Black's hardest dark surface is the dark chip's bound, over
-    // both the glass (#0f0f0f) and the tertiary panel (#020202).
+    // (0.826, under the #ebebeb tertiary panel's 0.831). With no dark
+    // background of its own, dark paints the one made from white (round B3),
+    // and binds where that ground does. Black's hardest dark surface is the
+    // dark chip's bound, over both the glass (#0f0f0f) and the tertiary panel
+    // (#020202).
     expect(luminance('#ebebeb')).toBeGreaterThan(CHIP_LUMINANCE.light);
     expect(luminance('#0f0f0f')).toBeLessThan(CHIP_LUMINANCE.dark);
     expect(groundLuminanceVars({ background: '#ffffff' })).toEqual({
       '--brand-ground-y': CHIP_LUMINANCE.light.toFixed(4),
-      '--brand-ground-dark-y': CHIP_LUMINANCE.light.toFixed(4),
+      '--brand-ground-dark-y': groundLuminance(
+        madeDarkGround('#ffffff'),
+        'dark'
+      ),
     });
     expect(
       groundLuminanceVars({ background: '#FFFFFF', backgroundDark: '#000000' })
@@ -172,6 +179,8 @@ describe('the inputs an org’s backgrounds write', () => {
   });
 
   test('reads only a background the page would paint', () => {
+    // An unpaintable dark background is not painted, so dark binds on the
+    // ground made from the light one, as it would with none saved.
     expect(groundLuminance(' #000000 ', 'dark')).toBe(
       groundLuminance('#000000', 'dark')
     );
@@ -179,6 +188,73 @@ describe('the inputs an org’s backgrounds write', () => {
     expect(
       groundLuminanceVars({ background: '#FFFFFF', backgroundDark: '101418' })
     ).toEqual(groundLuminanceVars({ background: '#FFFFFF' }));
+  });
+});
+
+// Round B3, decision 2 (Codex-4mxee.2.3): an org with a light ground of its
+// own gets, in dark, a much darker ground of the same hue, until it picks its
+// own. Every writer of `--brand-bg-dark` paints `darkGround`.
+describe('the dark ground made from an org’s ground', () => {
+  test('takes the depth of the platform’s own dark page', () => {
+    expect(PLATFORM_DARK_PAGE).toBe(
+      paletteHex(platformSurfaces('dark')['--color-background'])
+    );
+  });
+
+  test.each([
+    '#F6EFE6',
+    '#E8E0D0',
+    '#DCEBFF',
+    '#0F766E',
+    '#FDE68A',
+    '#FFB4C8',
+    '#3355FF',
+  ])('%s: the same hue, much darker, less colour', (ground) => {
+    const own = hexToOklch(ground);
+    const made = hexToOklch(madeDarkGround(ground) ?? '');
+    const page = hexToOklch(PLATFORM_DARK_PAGE);
+    if (!own || !made || !page) throw new Error('unreadable colour');
+    expect(Math.abs(made.l - page.l)).toBeLessThan(0.005);
+    expect(made.c).toBeLessThan(own.c);
+    // The hue, to the 8-bit hex's rounding: wider on a near-grey ground,
+    // where a step of one in a channel turns the hue furthest.
+    const turn = Math.abs(((made.h - own.h + 540) % 360) - 180);
+    expect(turn).toBeLessThan(own.c < 0.02 ? 15 : 5);
+  });
+
+  test('a grey ground makes the platform’s own dark page', () => {
+    for (const grey of ['#FFFFFF', '#FAFAFA', '#6B6B6B']) {
+      expect(madeDarkGround(grey), grey).toBe(PLATFORM_DARK_PAGE);
+    }
+  });
+
+  test('a ground already that dark is its own dark ground', () => {
+    expect(madeDarkGround('#200000')).toBe('#200000');
+    expect(madeDarkGround(' #0b0b14 ')).toBe(paintableColour('#0b0b14'));
+  });
+
+  test('none for a ground the page would not paint', () => {
+    expect(madeDarkGround(null)).toBeUndefined();
+    expect(madeDarkGround('rgb(255 255 255)')).toBeUndefined();
+    expect(madeDarkGround('fff')).toBeUndefined();
+  });
+
+  test('the org’s own dark ground wins; else the made one; else none', () => {
+    expect(
+      darkGround({ background: '#F6EFE6', backgroundDark: '#102030' })
+    ).toBe('#102030');
+    expect(darkGround({ background: '#F6EFE6' })).toBe(
+      madeDarkGround('#F6EFE6')
+    );
+    // A dark ground the page would not paint is dropped, as before.
+    expect(
+      darkGround({ background: '#F6EFE6', backgroundDark: 'rgb(20 20 20)' })
+    ).toBe(madeDarkGround('#F6EFE6'));
+    // No light ground: the dark one alone, as it always was.
+    expect(darkGround({ background: null, backgroundDark: '#102030' })).toBe(
+      '#102030'
+    );
+    expect(darkGround({})).toBeUndefined();
   });
 });
 

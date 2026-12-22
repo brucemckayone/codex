@@ -74,8 +74,14 @@ const UPDATED_ROW = {
   socialLinks: null,
 };
 
-function harness({ withCache = true, existingUsername = 'alice2' } = {}) {
+function harness({
+  withCache = true,
+  existingUsername = 'alice2',
+  withFront = false,
+  rows = SLUGS.map((slug) => ({ id: `id-${slug}`, slug })),
+} = {}) {
   const invalidated: string[] = [];
+  const purgeFront = vi.fn();
   const cache = {
     invalidate: vi.fn(async (id: string) => {
       invalidated.push(id);
@@ -96,7 +102,7 @@ function harness({ withCache = true, existingUsername = 'alice2' } = {}) {
               { cause: new Error('neon unavailable') }
             )
           )
-        : Promise.resolve(isLookup ? SLUGS.map((slug) => ({ slug })) : []);
+        : Promise.resolve(isLookup ? rows : []);
     const where = (clause: SQL) => {
       if (isLookup) lookup.where = clause;
       const rows = answer();
@@ -143,6 +149,7 @@ function harness({ withCache = true, existingUsername = 'alice2' } = {}) {
     r2PublicUrlBase: 'https://cdn.codex.test',
     // biome-ignore lint/suspicious/noExplicitAny: cache double
     cache: withCache ? (cache as any) : undefined,
+    purgeFront: withFront ? purgeFront : undefined,
   });
   const warn = vi.spyOn(
     (service as unknown as { obs: { warn: (m: string) => void } }).obs,
@@ -154,7 +161,16 @@ function harness({ withCache = true, existingUsername = 'alice2' } = {}) {
     return new PgDialect().sqlToQuery(lookup.where);
   };
 
-  return { service, invalidated, cache, select, lookup, warn, whereQuery };
+  return {
+    service,
+    invalidated,
+    cache,
+    select,
+    lookup,
+    warn,
+    whereQuery,
+    purgeFront,
+  };
 }
 
 const avatarFile = () =>
@@ -374,6 +390,87 @@ describe('IdentityService — user card writes invalidate every surface', () => 
       expect(invalidated).toEqual(
         expect.arrayContaining([USER_ID, 'username:alice', 'username:alice2'])
       );
+    });
+  });
+
+  describe("each listing org's Front, which draws the card (Codex-4mxee.13)", () => {
+    const writes: [string, (s: IdentityService) => Promise<unknown>][] = [
+      ['uploadAvatar', (s) => s.uploadAvatar(USER_ID, avatarFile())],
+      ['deleteAvatar', (s) => s.deleteAvatar(USER_ID)],
+      ['updateProfile', (s) => s.updateProfile(USER_ID, { displayName: 'N' })],
+      [
+        'upgradeToCreator',
+        (s) => s.upgradeToCreator(USER_ID, { username: 'alice2' }),
+      ],
+      ['deleteAccount', (s) => s.deleteAccount(USER_ID)],
+    ];
+
+    it.each(
+      writes
+    )('%s purges each listing org once, after its caches', async (operation, run) => {
+      const { service, purgeFront, cache } = harness({
+        withFront: true,
+        existingUsername: operation === 'upgradeToCreator' ? '' : 'alice2',
+      });
+
+      await run(service);
+
+      expect(purgeFront.mock.calls).toEqual([['id-org-a'], ['id-org-b']]);
+      // After the creators lists are fresh (and, for a deletion, the org's
+      // own caches), or the redrawn Front reads the old card from them.
+      const listsAt = cache.invalidate.mock.calls.flatMap(([id], i) =>
+        id === USER_ID || id.startsWith('username:')
+          ? []
+          : [cache.invalidate.mock.invocationCallOrder[i] ?? 0]
+      );
+      expect(listsAt.length).toBeGreaterThan(0);
+      const firstPurge = purgeFront.mock.invocationCallOrder[0] ?? 0;
+      expect(firstPurge).toBeGreaterThan(Math.max(...listsAt));
+    });
+
+    it('purges an org once, however many rows name it', async () => {
+      const { service, purgeFront } = harness({
+        withFront: true,
+        rows: [
+          { id: 'id-org-a', slug: 'org-a' },
+          { id: 'id-org-a', slug: 'org-a' },
+        ],
+      });
+
+      await service.updateProfile(USER_ID, { displayName: 'N' });
+
+      expect(purgeFront.mock.calls).toEqual([['id-org-a']]);
+    });
+
+    it('purges with no cache injected: the copy is kept either way', async () => {
+      const { service, purgeFront } = harness({
+        withCache: false,
+        withFront: true,
+      });
+
+      await service.deleteAvatar(USER_ID);
+
+      expect(purgeFront.mock.calls).toEqual([['id-org-a'], ['id-org-b']]);
+    });
+
+    it('purges nothing when the org lookup fails, and the write still succeeds', async () => {
+      const { service, purgeFront, lookup } = harness({ withFront: true });
+      lookup.fails = true;
+
+      await expect(
+        service.updateProfile(USER_ID, { displayName: 'N' })
+      ).resolves.not.toThrow();
+
+      expect(purgeFront).not.toHaveBeenCalled();
+    });
+
+    it('purges nothing when deleteAccount rolls back', async () => {
+      const { service, purgeFront, lookup } = harness({ withFront: true });
+      lookup.fails = true;
+
+      await expect(service.deleteAccount(USER_ID)).rejects.toThrow();
+
+      expect(purgeFront).not.toHaveBeenCalled();
     });
   });
 

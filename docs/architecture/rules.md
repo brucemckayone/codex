@@ -256,9 +256,14 @@ The static-analysis job runs these too. The CI-GATES rule keeps this list and th
 | TYPECHECK | TypeScript across the monorepo | `pnpm typecheck`<br>reads `tsconfig.json`<br>reads `tsconfig.build.json`<br>reads `config/tsconfig.json`<br>reads `config/tsconfig/base.json`<br>reads `config/tsconfig/package.json`<br>reads `config/tsconfig/package-typecheck.json`<br>reads `config/tsconfig/worker.json`<br>reads `apps/web/svelte.config.js` |
 | SETUP-ORDER | Every workflow sets up pnpm before setup-node | `node --test scripts/checks/check-workflow-setup-order.test.mjs`<br>`node scripts/checks/check-workflow-setup-order.mjs` |
 | BRAND-BOUNDARY | The public bundle never imports the brand editor | `pnpm --filter web run check:brand-boundary:test`<br>`pnpm --filter web run check:brand-boundary` |
+| WEIGHT-BOUNDARIES | No layout imports a page or $lib/collections, and no file reads the messages dynamically | `pnpm --filter web run check:weight-boundaries:test`<br>`pnpm --filter web run check:weight-boundaries` |
 | DIALOG-STRUCTURE | Dialogs are built from the shared Dialog parts | `pnpm --filter web run check:dialog-structure:test`<br>`pnpm --filter web run check:dialog-structure` |
 | LOAD-RETRY | A load failure renders the shared LoadFailedAlert with Retry | `pnpm --filter web run check:load-retry:test`<br>`pnpm --filter web run check:load-retry` |
 | OUTPUT-DOOR | A ShaderHero renderer reaches the screen only through bindOutput | `pnpm --filter web run check:output-door:test`<br>`pnpm --filter web run check:output-door` |
+| LOADER-RULE | A server load under the org sends its frame first, and names no more worker reads than its cap | `pnpm --filter web run check:loader-rule:test`<br>`pnpm --filter web run check:loader-rule` |
+| SKELETON-RULE | An org page draws a part it has not read yet with Awaits, and no other way | `pnpm --filter web run check:skeleton-rule:test`<br>`pnpm --filter web run check:skeleton-rule` |
+| HAS-RULE | No rule puts :has() before a subject the browser can't narrow, so a node put into the page restyles only what it can change | `pnpm --filter web run check:has-rule:test`<br>`pnpm --filter web run check:has-rule` |
+| SIDE-PANEL | A page with a panel down its right-hand side draws it with SidePanelPage, so the panel sits flush right and the action bar knows it is there | `pnpm --filter web run check:side-panel:test`<br>`pnpm --filter web run check:side-panel` |
 | SHADER | Every GLSL source compiles, and each compositor layer draws its input at amount 0 | `pnpm --filter web run shaders:check:test`<br>`pnpm --filter web run shaders:check` |
 | FILM-PASS | The Showreel's film passes, as text: no stray uniform, no shared pass id, no real clock in a flash | `pnpm --filter web run shaders:gate:test`<br>`pnpm --filter web run shaders:gate` |
 | E2E-PORTS | No hardcoded app or worker port under e2e/ | `pnpm --filter web run check:e2e-ports:test`<br>`pnpm --filter web run check:e2e-ports` |

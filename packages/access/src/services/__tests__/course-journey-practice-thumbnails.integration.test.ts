@@ -92,7 +92,11 @@ describe('CourseJourneyService practice thumbnails (Codex-61zsk.52, Codex-e140e)
 
   beforeAll(async () => {
     db = setupTestDatabase();
-    svc = new CourseJourneyService({ db, environment: 'test' });
+    svc = new CourseJourneyService({
+      db,
+      environment: 'test',
+      offers: undefined,
+    });
     const [seeded] = await seedTestUsers(db, 1);
     if (!seeded) throw new Error('failed to seed a test user');
     creatorId = seeded;

@@ -11,6 +11,11 @@
  */
 
 import { VIDEO_PROGRESS } from '@codex/constants';
+import {
+  clearOrgHistorySchema,
+  listSavedItemsSchema,
+  listUserLibrarySchema,
+} from '@codex/validation';
 import { z } from 'zod';
 import { command, getRequestEvent, query } from '$app/server';
 import { logger } from '$lib/observability';
@@ -25,12 +30,21 @@ import {
 // User Library Query
 // ─────────────────────────────────────────────────────────────────────────────
 
+// The worker's own filter fields (`listUserLibrarySchema`), each `unwrap()`ped
+// off its default: the same names and values by construction, and a filter
+// left unset is not sent, so the worker applies its own default.
+const workerFilters = listUserLibrarySchema.shape;
+
 const libraryQuerySchema = z
   .object({
     page: z.number().int().positive().optional(),
     limit: z.number().int().positive().max(100).optional(),
-    sortBy: z.enum(['addedAt', 'title', 'lastPlayed']).optional(),
-    sortOrder: z.enum(['asc', 'desc']).optional(),
+    organizationId: workerFilters.organizationId,
+    filter: workerFilters.filter.unwrap(),
+    sortBy: workerFilters.sortBy.unwrap(),
+    contentType: workerFilters.contentType.unwrap(),
+    accessType: workerFilters.accessType.unwrap(),
+    search: workerFilters.search.unwrap(),
   })
   .optional();
 
@@ -70,15 +84,71 @@ export const getUserLibrary = query(libraryQuerySchema, async (params) => {
 
   const api = createServerApi(platform, cookies);
 
+  // Every key of the schema is the worker's query name, so each set value is
+  // forwarded as is. A blank search (trimmed to '') is not a filter.
   const searchParams = new URLSearchParams();
-  if (params?.page) searchParams.set('page', String(params.page));
-  if (params?.limit) searchParams.set('limit', String(params.limit));
-  if (params?.sortBy) searchParams.set('sortBy', params.sortBy);
-  if (params?.sortOrder) searchParams.set('sortOrder', params.sortOrder);
+  for (const [key, value] of Object.entries(params ?? {})) {
+    if (value !== undefined && value !== '') {
+      searchParams.set(key, String(value));
+    }
+  }
 
   return api.access.getUserLibrary(
     searchParams.toString() ? searchParams : undefined
   );
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Saved (Codex-4mxee.3.2): the person's Saved, with the account
+// ─────────────────────────────────────────────────────────────────────────────
+
+const savedQuerySchema = z
+  .object({
+    page: z.number().int().positive().optional(),
+    limit: z.number().int().positive().max(100).optional(),
+    organizationId: listSavedItemsSchema.shape.organizationId,
+  })
+  .optional();
+
+/**
+ * The person's Saved, newest first: only pieces they may still see. A guest
+ * has none (no throw), as `getUserLibrary`. Read by the Saved store
+ * (`$lib/collections/saved.ts`), which pages through it.
+ */
+export const getSavedItems = query(savedQuerySchema, async (params) => {
+  const { platform, cookies, locals } = getRequestEvent();
+  if (!locals.user) {
+    return {
+      items: [],
+      pagination: {
+        page: 1,
+        limit: params?.limit ?? 20,
+        total: 0,
+        totalPages: 0,
+      },
+    };
+  }
+
+  const api = createServerApi(platform, cookies);
+  const searchParams = new URLSearchParams();
+  for (const [key, value] of Object.entries(params ?? {})) {
+    if (value !== undefined) searchParams.set(key, String(value));
+  }
+  return api.access.getSavedItems(
+    searchParams.toString() ? searchParams : undefined
+  );
+});
+
+/** Save a piece to the person's Saved. 404 for a piece they may not see. */
+export const saveItem = command(z.string().uuid(), async (contentId) => {
+  const { platform, cookies } = getRequestEvent();
+  return createServerApi(platform, cookies).access.saveItem(contentId);
+});
+
+/** Remove a piece from the person's Saved. */
+export const unsaveItem = command(z.string().uuid(), async (contentId) => {
+  const { platform, cookies } = getRequestEvent();
+  return createServerApi(platform, cookies).access.unsaveItem(contentId);
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -265,6 +335,69 @@ export const savePlaybackProgress = command(
   }
 );
 
+/**
+ * Remove a piece from the person's Continue on every device, until they next
+ * play it (Codex-4mxee.3.3). The browser's `removeFromContinue` (progress
+ * store) calls it after writing both stores, so the rail is already updated.
+ */
+export const dismissFromContinue = command(
+  z.string().uuid(),
+  async (contentId) => {
+    const { platform, cookies } = getRequestEvent();
+    const api = createServerApi(platform, cookies);
+    return api.access.dismissFromContinue(contentId);
+  }
+);
+
+/**
+ * Undo "Remove from Continue" (Codex-4mxee.10.6; prototype H's Undo): the
+ * piece is back in the person's Continue on every device, in its own place.
+ * The browser's undo (progress store) calls it after putting both stores back.
+ */
+export const restoreToContinue = command(
+  z.string().uuid(),
+  async (contentId) => {
+    const { platform, cookies } = getRequestEvent();
+    const api = createServerApi(platform, cookies);
+    return api.access.restoreToContinue(contentId);
+  }
+);
+
+/**
+ * Undo "Mark as finished" (Codex-4mxee.10.6): the person's row back as the
+ * card showed it, so the piece returns to its place at its position. The
+ * worker's `unfinishPlaybackSchema` is the authority; this is its shape.
+ */
+const unfinishSchema = z.object({
+  contentId: z.string().uuid(),
+  positionSeconds: z.number().int().nonnegative(),
+  durationSeconds: z.number().int().positive(),
+  updatedAt: z.string().datetime(),
+});
+
+export const unfinishPlayback = command(
+  unfinishSchema,
+  async ({ contentId, ...was }) => {
+    const { platform, cookies } = getRequestEvent();
+    const api = createServerApi(platform, cookies);
+    return api.access.unfinishPlayback(contentId, was);
+  }
+);
+
+/**
+ * "Clear your history" at an org, on every device (Codex-4mxee.7.2). The
+ * browser's `clearHistory` (library store) calls it after stamping its rows,
+ * so both Histories have already dropped what was finished before it.
+ */
+export const clearOrgHistory = command(
+  clearOrgHistorySchema,
+  async ({ organizationId }) => {
+    const { platform, cookies } = getRequestEvent();
+    const api = createServerApi(platform, cookies);
+    return api.account.clearOrgHistory(organizationId);
+  }
+);
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Batched Progress Query (for library list)
 // ─────────────────────────────────────────────────────────────────────────────
@@ -319,8 +452,18 @@ export const getPlaybackProgressBatch = query.batch(
 const continueWatchingQuerySchema = z
   .object({
     limit: z.number().int().positive().max(50).optional(),
+    /** On an org's site: only that org's pieces (owner, 2026-12-09). */
+    organizationId: workerFilters.organizationId,
   })
   .optional();
+
+/**
+ * The read's pool: the worker's largest page. The worker orders rows by when
+ * each piece was acquired, not last played, so a smaller pool could miss a
+ * piece played recently but acquired long ago. The read runs server to
+ * server; only the selector's capped rail reaches the browser.
+ */
+const CONTINUE_POOL = '100';
 
 /**
  * Get the authenticated user's cross-device "continue watching" items.
@@ -355,12 +498,17 @@ export const getContinueWatching = query(
     try {
       const api = createServerApi(platform, cookies);
 
-      // Pull a generous pool (max page) so scattered in-progress items are not
-      // stranded past page 1; the pure selector does the authoritative recency
-      // sort + cap. We omit `sortBy` deliberately — the frontend exposes
-      // 'lastPlayed' but the backend enum only accepts 'recent' | 'title' |
-      // 'duration', so its default ('recent') is used.
-      const searchParams = new URLSearchParams({ limit: '100' });
+      // The worker keeps only pieces under way (its `in_progress` filter is
+      // `isInProgress`), scoped to the org on an org's site. The pure selector
+      // does the authoritative recency sort + cap: the backend has no
+      // last-played sort, so its default ('recent') is used.
+      const searchParams = new URLSearchParams({
+        filter: 'in_progress',
+        limit: CONTINUE_POOL,
+      });
+      if (params?.organizationId) {
+        searchParams.set('organizationId', params.organizationId);
+      }
       const library = await api.access.getUserLibrary(searchParams);
 
       return selectContinueWatching(library?.items ?? [], {
@@ -368,6 +516,7 @@ export const getContinueWatching = query(
       });
     } catch (error) {
       logger.error('Failed to load continue-watching items', {
+        organizationId: params?.organizationId ?? null,
         error: error instanceof Error ? error.message : String(error),
       });
       return [];

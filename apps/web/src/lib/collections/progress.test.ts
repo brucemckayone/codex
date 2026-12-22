@@ -12,9 +12,11 @@ import {
   getUnsyncedCompletions,
   isPracticeComplete,
   loadCourseCompletionsFromServer,
+  markFinished as markFinishedNow,
   markPracticeComplete,
   mergeServerProgress,
   progressCollection,
+  removeFromContinue,
   syncProgressToServer,
   updateLocalProgress,
 } from './progress';
@@ -62,8 +64,23 @@ vi.mock('$app/environment', () => ({
   version: 'test',
 }));
 
+// Hoisted so the removal tests can read the order of the two server writes.
+const {
+  savePlaybackProgress,
+  dismissFromContinue,
+  restoreToContinue,
+  unfinishPlayback,
+} = vi.hoisted(() => ({
+  savePlaybackProgress: vi.fn(async (_input: { contentId: string }) => ({})),
+  dismissFromContinue: vi.fn(async (_contentId: string) => null),
+  restoreToContinue: vi.fn(async (_contentId: string) => null),
+  unfinishPlayback: vi.fn(async (_input: { contentId: string }) => null),
+}));
 vi.mock('$lib/remote/library.remote', () => ({
-  savePlaybackProgress: vi.fn(async () => ({})),
+  savePlaybackProgress,
+  dismissFromContinue,
+  restoreToContinue,
+  unfinishPlayback,
   getPlaybackProgress: vi.fn(async () => ({
     positionSeconds: 0,
     durationSeconds: 0,
@@ -81,6 +98,21 @@ vi.mock('$lib/remote/journeys.remote', () => ({
     source: 'manual' as const,
   })),
 }));
+
+// The library store is its own collection; here only the call into it is
+// checked (library.test.ts covers what it writes).
+const { markPracticeDone, markDismissed, markFinished, undoLibrary } =
+  vi.hoisted(() => {
+    // Each library mark answers its undo; one spy, so a test can see it ran.
+    const undoLibrary = vi.fn();
+    return {
+      markPracticeDone: vi.fn(),
+      markDismissed: vi.fn(() => undoLibrary),
+      markFinished: vi.fn(() => undoLibrary),
+      undoLibrary,
+    };
+  });
+vi.mock('./library', () => ({ markPracticeDone, markDismissed, markFinished }));
 
 describe('collections/progress', () => {
   describe('progressCollection', () => {
@@ -193,6 +225,19 @@ describe('collections/progress', () => {
       expect(row?.practiceCompletionSyncedAt).toBeNull();
     });
 
+    it('stamps the library row too, so its Continue drops the practice at once (Codex-bvctn)', () => {
+      markPracticeDone.mockClear();
+      markPracticeComplete(ID, 'manual');
+      expect(markPracticeDone).toHaveBeenCalledTimes(1);
+      expect(markPracticeDone).toHaveBeenCalledWith(
+        ID,
+        getProgress(ID)?.practiceCompletedAt
+      );
+      // Idempotent: a second mark writes nothing anywhere.
+      markPracticeComplete(ID, 'manual');
+      expect(markPracticeDone).toHaveBeenCalledTimes(1);
+    });
+
     it('records the completion source (auto for media finish)', () => {
       markPracticeComplete(ID, 'auto');
       expect(getProgress(ID)?.practiceCompletionSource).toBe('auto');
@@ -246,6 +291,219 @@ describe('collections/progress', () => {
       const row = getProgress(ID);
       expect(row?.positionSeconds).toBe(42);
       expect(row?.practiceCompletedAt).toBe('2026-07-01T00:00:00.000Z');
+    });
+  });
+
+  // ── Removed from Continue (Codex-4mxee.3.3) ────────────────────────────────
+  describe('removeFromContinue', () => {
+    const ID = 'aaaaaaaa-0000-4000-8000-000000000002';
+    beforeEach(() => {
+      clearAllProgress();
+      savePlaybackProgress.mockClear();
+      dismissFromContinue.mockClear();
+      markDismissed.mockClear();
+    });
+
+    it("stamps this device's row and the library's, at once", () => {
+      updateLocalProgress(ID, 120, 600);
+      removeFromContinue(ID);
+
+      const row = getProgress(ID);
+      expect(row?.dismissedAt).toEqual(expect.any(String));
+      // The play itself is untouched: still under way, at 120 s.
+      expect(row?.positionSeconds).toBe(120);
+      expect(markDismissed).toHaveBeenCalledWith(ID, row?.dismissedAt);
+    });
+
+    it('sends a play not yet sent BEFORE the removal, so it cannot undo it', async () => {
+      updateLocalProgress(ID, 120, 600); // unsynced
+      removeFromContinue(ID);
+
+      await vi.waitFor(() => expect(dismissFromContinue).toHaveBeenCalled());
+      expect(dismissFromContinue).toHaveBeenCalledWith(ID);
+      expect(savePlaybackProgress).toHaveBeenCalledWith(
+        expect.objectContaining({ contentId: ID, positionSeconds: 120 })
+      );
+      const saveOrder = savePlaybackProgress.mock.invocationCallOrder[0];
+      const dismissOrder = dismissFromContinue.mock.invocationCallOrder[0];
+      expect(saveOrder).toBeLessThan(dismissOrder ?? 0);
+    });
+
+    it('holds a mark for a piece played only elsewhere, without queueing a save', async () => {
+      removeFromContinue(ID);
+
+      const row = getProgress(ID);
+      expect(row?.dismissedAt).toEqual(expect.any(String));
+      // Already synced: there is no play here to send, only the mark.
+      expect(row?.syncedAt).toEqual(expect.any(String));
+      await vi.waitFor(() => expect(dismissFromContinue).toHaveBeenCalled());
+      expect(savePlaybackProgress).not.toHaveBeenCalled();
+    });
+
+    it('a play on this device clears the mark, as the next save does on the server', () => {
+      updateLocalProgress(ID, 120, 600);
+      removeFromContinue(ID);
+      updateLocalProgress(ID, 130, 600);
+
+      expect(getProgress(ID)?.dismissedAt).toBeNull();
+    });
+
+    // Codex-4mxee.5.2: For you's Continue menu. Optimistic, and undone when
+    // the server refuses, so the piece comes back rather than vanishing here
+    // while staying on every other device.
+    it('answers its undo once the server holds the removal', async () => {
+      updateLocalProgress(ID, 120, 600);
+
+      await expect(removeFromContinue(ID)).resolves.toEqual(
+        expect.any(Function)
+      );
+      expect(getProgress(ID)?.dismissedAt).toEqual(expect.any(String));
+      expect(undoLibrary).not.toHaveBeenCalled();
+    });
+
+    it('rolls both stores back, and answers false, when the server refuses', async () => {
+      undoLibrary.mockClear();
+      updateLocalProgress(ID, 120, 600);
+      dismissFromContinue.mockRejectedValueOnce(new Error('content-api 500'));
+
+      await expect(removeFromContinue(ID)).resolves.toBeNull();
+      expect(getProgress(ID)?.dismissedAt ?? null).toBeNull();
+      expect(getProgress(ID)?.positionSeconds).toBe(120);
+      expect(undoLibrary).toHaveBeenCalledTimes(1);
+    });
+
+    it('a refused removal of a piece played only elsewhere leaves no row behind', async () => {
+      dismissFromContinue.mockRejectedValueOnce(new Error('content-api 500'));
+
+      await expect(removeFromContinue(ID)).resolves.toBeNull();
+      expect(getProgress(ID)).toBeNull();
+    });
+
+    // Codex-4mxee.10.6 (H's Undo): EXACTLY what was there, in both stores,
+    // then the server; a refused undo leaves it removed, and says so.
+    it('its undo puts the row back as it was, then tells the server', async () => {
+      updateLocalProgress(ID, 120, 600);
+      await syncProgressToServer();
+      const before = getProgress(ID);
+      undoLibrary.mockClear();
+      restoreToContinue.mockClear();
+
+      const undo = await removeFromContinue(ID);
+      await expect(undo?.()).resolves.toBe(true);
+
+      expect(getProgress(ID)).toEqual(before);
+      expect(undoLibrary).toHaveBeenCalledTimes(1);
+      expect(restoreToContinue).toHaveBeenCalledWith(ID);
+    });
+
+    it('a refused undo removes it here again, and answers false', async () => {
+      updateLocalProgress(ID, 120, 600);
+      const undo = await removeFromContinue(ID);
+      markDismissed.mockClear();
+      restoreToContinue.mockRejectedValueOnce(new Error('content-api 500'));
+
+      await expect(undo?.()).resolves.toBe(false);
+
+      expect(getProgress(ID)?.dismissedAt).toEqual(expect.any(String));
+      expect(getProgress(ID)?.positionSeconds).toBe(120);
+      expect(markDismissed).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  // ── Continue's "Mark as finished" (Codex-4mxee.5.2) ────────────────────────
+  describe('markFinished', () => {
+    const ID = 'aaaaaaaa-0000-4000-8000-000000000003';
+    /** The card's row as the server served it: what an undo puts back there. */
+    const WAS = {
+      positionSeconds: 120,
+      durationSeconds: 600,
+      updatedAt: '2026-12-10T09:00:00.000Z',
+    };
+    beforeEach(() => {
+      clearAllProgress();
+      savePlaybackProgress.mockClear();
+      markFinished.mockClear();
+      undoLibrary.mockClear();
+    });
+
+    it("writes this device's row and the library's as played to the end, at once", () => {
+      updateLocalProgress(ID, 120, 600);
+      void markFinishedNow(ID, 600, WAS);
+
+      const row = getProgress(ID);
+      expect(row).toMatchObject({
+        positionSeconds: 600,
+        durationSeconds: 600,
+        completed: true,
+        percentComplete: 100,
+      });
+      expect(markFinished).toHaveBeenCalledWith(ID, row?.updatedAt, 600);
+    });
+
+    it('saves the end with the server, and answers its undo', async () => {
+      updateLocalProgress(ID, 120, 600);
+
+      await expect(markFinishedNow(ID, 600, WAS)).resolves.toEqual(
+        expect.any(Function)
+      );
+      expect(savePlaybackProgress).toHaveBeenCalledWith({
+        contentId: ID,
+        positionSeconds: 600,
+        durationSeconds: 600,
+      });
+      expect(getProgress(ID)?.completed).toBe(true);
+    });
+
+    it('rolls both stores back, and answers false, when the server refuses', async () => {
+      updateLocalProgress(ID, 120, 600);
+      const before = getProgress(ID);
+      savePlaybackProgress.mockRejectedValueOnce(new Error('content-api 500'));
+
+      await expect(markFinishedNow(ID, 600, WAS)).resolves.toBeNull();
+      expect(getProgress(ID)).toEqual(before);
+      expect(undoLibrary).toHaveBeenCalledTimes(1);
+    });
+
+    it('a refused finish of a piece played only elsewhere leaves no row behind', async () => {
+      savePlaybackProgress.mockRejectedValueOnce(new Error('content-api 500'));
+
+      await expect(markFinishedNow(ID, 600, WAS)).resolves.toBeNull();
+      expect(getProgress(ID)).toBeNull();
+    });
+
+    // Codex-4mxee.10.6 (H's Undo): its position in the piece and its place
+    // (the card's own time) come back, here and on the server.
+    it('its undo puts back the position and the place, here and on the server', async () => {
+      updateLocalProgress(ID, 120, 600);
+      const before = getProgress(ID);
+      undoLibrary.mockClear();
+      unfinishPlayback.mockClear();
+
+      const undo = await markFinishedNow(ID, 600, WAS);
+      expect(getProgress(ID)?.completed).toBe(true);
+      await expect(undo?.()).resolves.toBe(true);
+
+      expect(getProgress(ID)).toEqual(before);
+      expect(undoLibrary).toHaveBeenCalledTimes(1);
+      expect(unfinishPlayback).toHaveBeenCalledWith({
+        contentId: ID,
+        positionSeconds: 120,
+        durationSeconds: 600,
+        updatedAt: WAS.updatedAt,
+      });
+    });
+
+    it('a refused undo leaves it finished here too, and answers false', async () => {
+      updateLocalProgress(ID, 120, 600);
+      const undo = await markFinishedNow(ID, 600, WAS);
+      unfinishPlayback.mockRejectedValueOnce(new Error('content-api 409'));
+
+      await expect(undo?.()).resolves.toBe(false);
+
+      expect(getProgress(ID)).toMatchObject({
+        positionSeconds: 600,
+        completed: true,
+      });
     });
   });
 });

@@ -87,7 +87,12 @@ export const COPY = {
     },
   },
   hero: {
-    watch: 'Watch the film',
+    /**
+     * A hero press plays its clip's 30 s preview, never the full film (its
+     * InlineFilm is given no film to ask for), so the default says what plays
+     * (Codex-0hkkt; `FILM_COPY.preview`). A creator's own label stands.
+     */
+    watch: 'Play the preview',
     /** The facts line's price when there are several (`model/facts.ts`). */
     from: (price: string) => `from ${price}`,
   },

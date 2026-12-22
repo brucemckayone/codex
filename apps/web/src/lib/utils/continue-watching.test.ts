@@ -13,6 +13,8 @@ import {
   CONTINUE_WATCHING_LIMIT,
   isInProgress,
   selectContinueWatching,
+  withoutDismissed,
+  withoutDonePractices,
 } from './continue-watching';
 
 type LibraryItem = UserLibraryResponse['items'][number];
@@ -81,6 +83,8 @@ function makeProgress(
       overrides.percentComplete ??
       Math.round((positionSeconds / durationSeconds) * 100),
     updatedAt: overrides.updatedAt ?? '2026-07-16T10:00:00.000Z',
+    practiceCompletedAt: overrides.practiceCompletedAt ?? null,
+    dismissedAt: overrides.dismissedAt ?? null,
   };
 }
 
@@ -298,5 +302,118 @@ describe('isInProgress', () => {
     expect(
       isInProgress(makeItem({ progress: makeProgress({ completed: true }) }))
     ).toBe(false);
+  });
+});
+
+describe('a practice marked done leaves Continue (Codex-bvctn)', () => {
+  const DONE_AT = '2026-12-11T09:00:00.000Z';
+  /** Half played: short of the 95% `completed` flag. */
+  const halfPlayed = (overrides: Partial<LibraryProgress> = {}) =>
+    makeProgress({ positionSeconds: 300, durationSeconds: 600, ...overrides });
+
+  it('is not in progress once its practice is marked done', () => {
+    const item = makeItem({
+      progress: halfPlayed({ practiceCompletedAt: DONE_AT }),
+    });
+
+    expect(isInProgress(item)).toBe(false);
+  });
+
+  it('leaves the server selection, after a reload', () => {
+    const items = [
+      makeItem({
+        id: 'done-practice',
+        progress: halfPlayed({
+          practiceCompletedAt: DONE_AT,
+          updatedAt: '2026-12-11T08:59:00.000Z',
+        }),
+      }),
+      makeItem({ id: 'under-way', progress: halfPlayed() }),
+    ];
+
+    expect(selectContinueWatching(items).map((item) => item.id)).toEqual([
+      'under-way',
+    ]);
+  });
+
+  it('leaves the rail at once, from this device, before the server knows', () => {
+    // Selected by the server before the completion reached it.
+    const served = selectContinueWatching([
+      makeItem({ id: 'practice', progress: halfPlayed() }),
+      makeItem({ id: 'other', progress: halfPlayed() }),
+    ]);
+    // The local progress store after Mark as done (`markPracticeComplete`).
+    const local = [
+      { contentId: 'practice', practiceCompletedAt: DONE_AT },
+      { contentId: 'other', practiceCompletedAt: null },
+      { contentId: 'elsewhere' },
+    ];
+
+    expect(served.map((item) => item.id)).toEqual(['practice', 'other']);
+    expect(withoutDonePractices(served, local).map((item) => item.id)).toEqual([
+      'other',
+    ]);
+  });
+
+  it('keeps the whole rail when nothing is marked done on this device', () => {
+    const served = selectContinueWatching([
+      makeItem({ id: 'a', progress: halfPlayed() }),
+    ]);
+
+    expect(withoutDonePractices(served, [])).toEqual(served);
+  });
+});
+
+describe('removed from Continue stays removed (Codex-4mxee.3.3)', () => {
+  const PLAYED = '2026-12-11T09:00:00.000Z';
+  const REMOVED = '2026-12-11T10:00:00.000Z';
+  const LATER = '2026-12-11T11:00:00.000Z';
+  const underWay = (overrides: Partial<LibraryProgress> = {}) =>
+    makeProgress({ updatedAt: PLAYED, ...overrides });
+
+  it('is not in progress once removed from Continue', () => {
+    const item = makeItem({ progress: underWay({ dismissedAt: REMOVED }) });
+
+    expect(isInProgress(item)).toBe(false);
+  });
+
+  it("leaves the server's selection, on every device", () => {
+    const items = [
+      makeItem({ id: 'removed', progress: underWay({ dismissedAt: REMOVED }) }),
+      makeItem({ id: 'under-way', progress: underWay() }),
+    ];
+
+    expect(selectContinueWatching(items).map((item) => item.id)).toEqual([
+      'under-way',
+    ]);
+  });
+
+  it('leaves the rail at once, from this device, before the server knows', () => {
+    const served = selectContinueWatching([
+      makeItem({ id: 'removed', progress: underWay() }),
+      makeItem({ id: 'other', progress: underWay() }),
+    ]);
+    // The local progress store after `removeFromContinue`.
+    const local = [
+      { contentId: 'removed', dismissedAt: REMOVED },
+      { contentId: 'other', dismissedAt: null },
+      { contentId: 'elsewhere' },
+    ];
+
+    expect(withoutDismissed(served, local).map((item) => item.id)).toEqual([
+      'other',
+    ]);
+  });
+
+  it('comes back when the server saw a play after the removal (another device)', () => {
+    const served = selectContinueWatching([
+      makeItem({ id: 'replayed', progress: underWay({ updatedAt: LATER }) }),
+    ]);
+
+    expect(
+      withoutDismissed(served, [
+        { contentId: 'replayed', dismissedAt: REMOVED },
+      ])
+    ).toEqual(served);
   });
 });

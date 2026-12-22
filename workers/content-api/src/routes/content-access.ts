@@ -3,10 +3,12 @@ import {
   type CourseFilmStreamResponse,
   createContentAccessService,
   type FilmTokenPayload,
+  type FreePreviewResponse,
   type MediaPreviewTokenPayload,
   type OrgFilmStreamResponse,
   type OrgFilmTokenPayload,
   type PlaybackProgressResponse,
+  publicUrl,
   type StreamingUrlResponse,
   type TokenRefusal,
   type UpdatePlaybackProgressResponse,
@@ -15,6 +17,10 @@ import {
   verifyMediaPreviewToken,
   verifyOrgFilmToken,
 } from '@codex/access';
+import {
+  type InvalidateUserLibraryArgs,
+  invalidateUserLibrary,
+} from '@codex/cache';
 import { CACHE_PRESETS } from '@codex/constants';
 import {
   combineSubjects,
@@ -22,6 +28,7 @@ import {
   rateLimit,
   trustedIpSubject,
 } from '@codex/security';
+import { isServiceError } from '@codex/service-errors';
 import type { HonoEnv } from '@codex/shared-types';
 import {
   canEnterCourseParamsSchema,
@@ -33,11 +40,13 @@ import {
   createIdParamsSchema,
   hlsProxyQuerySchema,
   hlsVariantParamsSchema,
+  listSavedItemsSchema,
   listUserLibrarySchema,
   orgFilmParamsSchema,
   orgFilmVariantParamsSchema,
   savePlaybackProgressSchema,
   streamingUrlQuerySchema,
+  unfinishPlaybackSchema,
   withdrawnContentQuerySchema,
 } from '@codex/validation';
 import { PaginatedResult, procedure } from '@codex/worker-utils';
@@ -46,6 +55,9 @@ import { createMiddleware } from 'hono/factory';
 import { resolveR2PublicBases, toPublicItem } from './r2-public-urls';
 
 const app = new Hono<HonoEnv>();
+
+/** The preview clip's length, as the transcoder cuts it (runpod handler). */
+const FREE_PREVIEW_SECONDS = 30;
 
 /**
  * Headers for every proxied playlist response (RFC 8216 §4 content type).
@@ -400,6 +412,64 @@ app.get(
         contentType: result.contentType,
         readyVariants: result.readyVariants,
         body: result.body,
+      };
+    },
+  })
+);
+
+/**
+ * GET /api/access/content/:id/preview
+ *
+ * A free piece's 30-second preview, for anyone (Codex-4mxee.12.4, D2
+ * decision 5): the Front's "Play a 30-second preview", pressed by someone
+ * signed out. The clip is the one the transcoder already cuts; the answer is
+ * its address on the public preview host, the host the catalogue's own
+ * `hlsPreviewUrl` uses (`resolveR2PublicBases`).
+ *
+ * `auth: 'none'`, so nothing here depends on who asks. The gate is the piece,
+ * re-checked on every call (`getFreePreview`): published, live, in a live org,
+ * ready, with a preview, and plainly free. Otherwise `{ data: null }`, the
+ * same for every reason, so a paid or gated piece's preview is never
+ * answered here and the answer says nothing about why. Null data, not a 404,
+ * as the film routes above answer "nothing here".
+ *
+ * `streaming` (60/min), chosen on purpose for an anonymous route: the
+ * tightest preset any public play-address route uses (the two film minters
+ * above), well below `api`'s 100, and the binding exists in this worker. A
+ * press asks once; nothing polls it. `fresh` (`private, no-store`): the
+ * answer must follow the piece's access at the moment of the press, never a
+ * cached one from before it stopped being free.
+ * @returns {FreePreviewResponse | null}
+ */
+app.get(
+  '/content/:id/preview',
+  procedure({
+    policy: {
+      auth: 'none',
+      rateLimit: 'streaming', // 60 req/min - one answer per press
+      cache: 'fresh',
+    },
+    input: { params: createIdParamsSchema() },
+    handler: async (ctx): Promise<FreePreviewResponse | null> => {
+      const preview = await ctx.services.access.getFreePreview(
+        ctx.input.params.id
+      );
+      if (!preview) return null;
+      const previewUrl = publicUrl(
+        resolveR2PublicBases(ctx.env).mediaPreview,
+        preview.previewKey
+      );
+      if (!previewUrl) {
+        ctx.obs?.warn('r2_public_base.missing', { route: 'free-preview' });
+        return null;
+      }
+      return {
+        previewUrl,
+        kind: preview.kind,
+        durationSeconds:
+          preview.durationSeconds === null
+            ? null
+            : Math.min(FREE_PREVIEW_SECONDS, preview.durationSeconds),
       };
     },
   })
@@ -926,6 +996,140 @@ app.post(
   })
 );
 
+/** The signed-in person's library bump, from a route's context. */
+function libraryBumpOf(ctx: {
+  env: { CACHE_KV?: InvalidateUserLibraryArgs['kv'] };
+  executionCtx: { waitUntil(promise: Promise<unknown>): void };
+  user: { id: string };
+  obs?: InvalidateUserLibraryArgs['logger'];
+}): InvalidateUserLibraryArgs {
+  return {
+    kv: ctx.env.CACHE_KV,
+    waitUntil: ctx.executionCtx.waitUntil.bind(ctx.executionCtx),
+    userId: ctx.user.id,
+    logger: ctx.obs,
+  };
+}
+
+/**
+ * A Your-library write, then the person's library version bump, so another
+ * device's library store refetches. A write that throws may still have
+ * landed, so the bump runs then too (review S7); a refusal (a 4xx: the
+ * service checked and wrote nothing) bumps nothing. `changed` says whether an
+ * answered write moved anything.
+ */
+async function writeThenBumpLibrary<T>(
+  bump: InvalidateUserLibraryArgs,
+  write: () => Promise<T>,
+  changed: (result: T) => boolean = () => true
+): Promise<T> {
+  let moved = true;
+  try {
+    const result = await write();
+    moved = changed(result);
+    return result;
+  } catch (error) {
+    if (isServiceError(error) && error.statusCode < 500) moved = false;
+    throw error;
+  } finally {
+    if (moved) invalidateUserLibrary(bump);
+  }
+}
+
+/**
+ * POST /api/access/content/:id/progress/dismiss
+ *
+ * Remove a piece from the signed-in person's Continue, on every device, until
+ * their next progress save for it (Codex-4mxee.3.3, D1 decision 3). Only their
+ * own row: the service scopes by `ctx.user.id`. 404 when they have no progress
+ * on it. Bumps their library version so another device's library store, whose
+ * Continue reads the row's `dismissedAt`, refetches.
+ */
+app.post(
+  '/content/:id/progress/dismiss',
+  procedure({
+    policy: {
+      auth: 'required',
+      rateLimit: 'api',
+    },
+    input: {
+      params: createIdParamsSchema(),
+    },
+    successStatus: 204,
+    handler: async (ctx): Promise<null> => {
+      await writeThenBumpLibrary(libraryBumpOf(ctx), () =>
+        ctx.services.access.dismissFromContinue(
+          ctx.user.id,
+          ctx.input.params.id
+        )
+      );
+      return null;
+    },
+  })
+);
+
+/**
+ * POST /api/access/content/:id/progress/restore
+ *
+ * Undo "Remove from Continue" (Codex-4mxee.10.6; prototype H's Undo): the
+ * piece is back in the signed-in person's Continue on every device, in its
+ * own place (its last play's time is kept). Only their own row: the service
+ * scopes by `ctx.user.id`. 404 when they have no progress on it. Bumps their
+ * library version, as the removal does.
+ */
+app.post(
+  '/content/:id/progress/restore',
+  procedure({
+    policy: {
+      auth: 'required',
+      rateLimit: 'api',
+    },
+    input: {
+      params: createIdParamsSchema(),
+    },
+    successStatus: 204,
+    handler: async (ctx): Promise<null> => {
+      await writeThenBumpLibrary(libraryBumpOf(ctx), () =>
+        ctx.services.access.restoreToContinue(ctx.user.id, ctx.input.params.id)
+      );
+      return null;
+    },
+  })
+);
+
+/**
+ * POST /api/access/content/:id/progress/unfinish
+ *
+ * Undo "Mark as finished" (Codex-4mxee.10.6): the signed-in person's row back
+ * as the card showed it, its position, unfinished, at its own time, so the
+ * piece returns to its place in Continue. Only their own, finished row, and
+ * only back in time; 409 when there is nothing finished to undo. Bumps their
+ * library version.
+ */
+app.post(
+  '/content/:id/progress/unfinish',
+  procedure({
+    policy: {
+      auth: 'required',
+      rateLimit: 'api',
+    },
+    input: {
+      params: createIdParamsSchema(),
+      body: unfinishPlaybackSchema.omit({ contentId: true }),
+    },
+    successStatus: 204,
+    handler: async (ctx): Promise<null> => {
+      await writeThenBumpLibrary(libraryBumpOf(ctx), () =>
+        ctx.services.access.unfinishPlayback(ctx.user.id, {
+          contentId: ctx.input.params.id,
+          ...ctx.input.body,
+        })
+      );
+      return null;
+    },
+  })
+);
+
 /**
  * GET /api/access/content/:id/progress
  *
@@ -987,6 +1191,81 @@ app.get(
     },
     handler: async (ctx) => {
       const result = await ctx.services.access.listUserLibrary(
+        ctx.user.id,
+        ctx.input.query
+      );
+      return new PaginatedResult(result.items, result.pagination);
+    },
+  })
+);
+
+// ── Saved, with the account (Codex-4mxee.3.2, D1 decision 3) ────────────
+// The signed-in person's own rows only: the service scopes by `ctx.user.id`.
+// A save or a removal that changed something bumps their library version, so
+// another device's Saved store refetches.
+
+/**
+ * PUT /api/access/user/saved/:id
+ *
+ * Save a piece. 204; saving one already saved changes nothing. A piece the
+ * person may not see (a draft, deleted, in a deleted org, or no such id) is
+ * the same 404, so a save reveals nothing.
+ */
+app.put(
+  '/user/saved/:id',
+  procedure({
+    policy: { auth: 'required', rateLimit: 'api' },
+    input: { params: createIdParamsSchema() },
+    successStatus: 204,
+    handler: async (ctx): Promise<null> => {
+      // Unchanged when it was already so: no bump.
+      await writeThenBumpLibrary(
+        libraryBumpOf(ctx),
+        () => ctx.services.access.saveItem(ctx.user.id, ctx.input.params.id),
+        (changed) => changed
+      );
+      return null;
+    },
+  })
+);
+
+/**
+ * DELETE /api/access/user/saved/:id
+ *
+ * Remove a piece from Saved (soft delete). 204, also when it was not saved.
+ */
+app.delete(
+  '/user/saved/:id',
+  procedure({
+    policy: { auth: 'required', rateLimit: 'api' },
+    input: { params: createIdParamsSchema() },
+    successStatus: 204,
+    handler: async (ctx): Promise<null> => {
+      // Unchanged when it was already so: no bump.
+      await writeThenBumpLibrary(
+        libraryBumpOf(ctx),
+        () => ctx.services.access.unsaveItem(ctx.user.id, ctx.input.params.id),
+        (changed) => changed
+      );
+      return null;
+    },
+  })
+);
+
+/**
+ * GET /api/access/user/saved
+ *
+ * The person's Saved, newest first: only pieces they may still see (one
+ * unpublished, deleted or in a deleted org since is left out, and saved
+ * again if it comes back). `?organizationId=` keeps one org's pieces.
+ */
+app.get(
+  '/user/saved',
+  procedure({
+    policy: { auth: 'required', rateLimit: 'api' },
+    input: { query: listSavedItemsSchema },
+    handler: async (ctx) => {
+      const result = await ctx.services.access.listSavedItems(
         ctx.user.id,
         ctx.input.query
       );

@@ -2,7 +2,8 @@
   @component ContinueWatching
 
   Displays a horizontal row of in-progress content items using the Carousel component.
-  Filters items where positionSeconds > 0 and not completed, sorted by updatedAt desc.
+  Filters to in-progress items (`isInProgress`: started, not completed, not a
+  practice marked done), sorted by updatedAt desc.
   Shows up to 4 items. Does not render if no in-progress items exist.
 
   @prop {import('$lib/collections').LibraryItem[]} items - All library items
@@ -25,6 +26,7 @@
     indexSubscriptionsBySlug,
   } from '$lib/subscription/library-access';
   import { cappedSizes } from '$lib/utils/image';
+  import { isInProgress } from '$lib/utils/continue-watching';
 
   interface Props {
     items: LibraryItem[];
@@ -35,17 +37,8 @@
 
   const continueWatchingItems = $derived.by(() => {
     return items
-      .filter(
-        (item) =>
-          item.progress &&
-          item.progress.positionSeconds > 0 &&
-          !item.progress.completed
-      )
-      .sort((a, b) => {
-        const aTime = a.progress?.updatedAt ?? '';
-        const bTime = b.progress?.updatedAt ?? '';
-        return bTime.localeCompare(aTime);
-      })
+      .filter(isInProgress)
+      .sort((a, b) => b.progress.updatedAt.localeCompare(a.progress.updatedAt))
       .slice(0, 4);
   });
 

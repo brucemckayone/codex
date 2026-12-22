@@ -26,7 +26,8 @@
   import { MediaQuery } from 'svelte/reactivity';
   import { type ContentAttentionKind, CONTENT_STATUS, ERROR_CODES } from '@codex/constants';
   import type { ContentBulkAction } from '@codex/shared-types';
-  import { boundSearchParam, type ContentQueryInput, gateSearchQuery } from '@codex/validation';
+  import { boundSearchParam, gateSearchQuery } from '@codex/validation/pure';
+  import type { ContentQueryInput } from '@codex/validation';
   import { page } from '$app/state';
   import { Button } from '$lib/components/ui';
   import EmptyState from '$lib/components/ui/EmptyState/EmptyState.svelte';

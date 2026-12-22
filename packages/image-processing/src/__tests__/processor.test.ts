@@ -65,6 +65,10 @@ vi.mock('../photon-wrapper', () => {
     getBytesWebP() {
       return new Uint8Array([this.image.width % 256]);
     }
+    // Marked so a test can tell the JPEG encoder from the WebP one.
+    getBytesJpeg(quality: number) {
+      return new Uint8Array([0xff, quality, this.image.width % 256]);
+    }
     free() {
       if (!this.image.freed) events.push(`free ${this.image.width}`);
       this.image.freed = true;
@@ -73,7 +77,12 @@ vi.mock('../photon-wrapper', () => {
   return { SafePhotonImage: FakePhoton };
 });
 
-const { XL_WIDTH, processStillVariants } = await import('../processor');
+const {
+  XL_WIDTH,
+  processExactPicture,
+  processShareJpeg,
+  processStillVariants,
+} = await import('../processor');
 const { InvalidImageError, UNREADABLE_IMAGE_MESSAGE } = await import(
   '../errors'
 );
@@ -283,5 +292,36 @@ describe('EXIF orientation (Codex-kk9nv.11)', () => {
 
     expect(orients).toEqual([1, 1, 1, 1]);
     expect(made).toHaveLength(5);
+  });
+});
+
+describe('the Front picture share copy and the poster (Codex-4mxee.12.3)', () => {
+  it('makes one JPEG at 1200 wide, never upscaled, and frees everything', () => {
+    source = { width: 1950, height: 1300 };
+    const share = processShareJpeg(new Uint8Array([1]));
+    expect(resizes).toEqual([{ width: 1200, height: 800 }]);
+    expect(share[0]).toBe(0xff);
+    expect(made.every((image) => image.freed)).toBe(true);
+
+    resizes.length = 0;
+    source = { width: 800, height: 600 };
+    processShareJpeg(new Uint8Array([1]));
+    expect(resizes).toEqual([{ width: 800, height: 600 }]);
+  });
+
+  it('re-encodes a poster shape at exactly its size, in the format asked', () => {
+    source = { width: 720, height: 450 };
+    const webp = processExactPicture(new Uint8Array([1]), [720, 450], 'webp');
+    expect(webp).toEqual(new Uint8Array([720 % 256]));
+    const jpeg = processExactPicture(new Uint8Array([1]), [720, 450], 'jpeg');
+    expect(jpeg?.[0]).toBe(0xff);
+  });
+
+  it('refuses a poster shape that is not its size, before decoding it', () => {
+    source = { width: 721, height: 450 };
+    expect(processExactPicture(new Uint8Array([1]), [720, 450], 'webp')).toBe(
+      null
+    );
+    expect(made).toHaveLength(0);
   });
 });

@@ -7,14 +7,12 @@
 import { SHORT_LOSS_STAGES } from '@codex/constants';
 import { z } from 'zod';
 import { uuidSchema } from '../primitives';
+import { SUPPORT_NOTE_MAX_LENGTH } from '../pure/limits';
+import { hasNoNul, stripNul } from '../pure/search';
 import { paginationSchema } from '../shared/pagination-schema';
-import { hasNoNul, stripNul } from '../shared/search-schema';
 
 /** The most rows one page of a support list holds. */
 export const SUPPORT_LIST_MAX_LIMIT = 50;
-
-/** The longest note support can write on a settlement. */
-export const SUPPORT_NOTE_MAX_LENGTH = 500;
 
 const supportPaginationSchema = paginationSchema.extend({
   limit: z.coerce

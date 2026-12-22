@@ -19,6 +19,18 @@ export const CONTENT_LIST_SCOPE = {
 } as const;
 
 /**
+ * An article's reading time (Codex-4mxee.5): this many words a minute, and
+ * at least `READING_MIN_SECONDS` once anything is written. The one rule: the
+ * reader writes it as the length of what it has read (Continue's "5 min
+ * left"), and the public list reads it from each article's body for its card
+ * ("9 min read").
+ */
+export const READING_WORDS_PER_MINUTE = 250;
+
+/** The shortest reading time an article with anything written in it has. */
+export const READING_MIN_SECONDS = 60;
+
+/**
  * The most categories one piece can be filed in (Codex-a6ofh.3.3): the
  * editor's save sets at most this many, and adding to a piece's set refuses
  * past it, so the two writes keep one limit.

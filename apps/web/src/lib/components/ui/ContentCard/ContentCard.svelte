@@ -19,7 +19,6 @@
   @prop {{ username?; displayName?; avatar? }} creator - Creator info (shown in grid/featured)
   @prop {Snippet} actions - Custom action buttons
   @prop {string} href - Link URL
-  @prop {boolean} loading - Show skeleton loading state
   @prop {object | null} progress - Playback progress data
   @prop {{ amount; currency } | null} price - Price info (null = hidden, 0 = Free)
   @prop {boolean} purchased - Whether user has purchased this content
@@ -44,14 +43,20 @@
   import { formatDuration, formatDurationHuman } from '$lib/utils/format';
   import { calculateProgressPercent } from '$lib/utils/progress';
   import { Avatar, AvatarImage, AvatarFallback } from '../Avatar';
-  import { Skeleton } from '../Skeleton';
   import { PriceBadge } from '../PriceBadge';
   import { PlayIcon, MusicIcon, FileTextIcon, ArrowRightIcon, SparkleIcon } from '$lib/components/ui/Icon';
-  import { extractPlainText } from '@codex/validation';
+  import { extractPlainText } from '@codex/validation/pure';
   import { contentAccessAction, contentToCard } from '$lib/card-styles/adapters';
+  import type { CardAccess } from '$lib/card-styles/card-model';
   import { getCardStyleContext } from '$lib/card-styles/context';
   import { StyledCard } from '../StyledCard';
   import AudioWaveform from './AudioWaveform.svelte';
+  import {
+    hasPlayerHost,
+    player,
+    type PlayablePiece,
+  } from '$lib/components/player/global-player.svelte';
+  import { offerPlayable, queueFrom } from '$lib/components/player/queue';
 
   /**
    * Format a duration (in seconds) as a human-readable reading-time label
@@ -102,8 +107,42 @@
       avatar?: string | null;
     };
     actions?: Snippet;
+    /**
+     * Drawn over the whole card, inside its own box and corners, above its
+     * link: a card that becomes its own menu (For you's Continue,
+     * Codex-4mxee.5.2). Optional; it positions itself.
+     */
+    overlay?: Snippet;
+    /**
+     * The whole card plays it here, small, rather than opening its page
+     * (For you's Continue, Codex-4mxee.10.6; prototype H, kit/app.js
+     * `ct-item`: "a tap on a Continue card RESUMES"). Only where it would
+     * play here at all (an open film or recording, the org hosting the
+     * player); an article, or one it cannot play, still opens its page. The
+     * page stays one tap away in the card's own menu (Details).
+     */
+    bodyPlays?: boolean;
+    /**
+     * What it takes, in words, when the caller has decided it (For you,
+     * Codex-4mxee.5.4): "Members", a price, "Bought". Given, it stands in for
+     * the price badge, on every variant, under the title; `null` is open to
+     * you and says nothing. Left out, the badge reads the access props.
+     */
+    takes?: string | null;
+    /**
+     * Still to buy, decided by the caller with `takes` (For you's and the
+     * kind views' `cardTakes`): a styled card's verb is Buy, as prototype H.
+     */
+    buy?: boolean;
+    /**
+     * What an open piece is, in the foot of a styled card where it takes
+     * nothing ("Free", "Free for followers", "Included with membership";
+     * prototype H's card). The Today card does not draw it.
+     */
+    accessLine?: string | null;
+    /** With `accessLine`: what opens it (H's `d.access`), for a styled card. */
+    openAccess?: CardAccess | null;
     href?: string;
-    loading?: boolean;
     progress?: {
       positionSeconds?: number;
       durationSeconds?: number;
@@ -223,8 +262,13 @@
     duration,
     creator,
     actions,
+    overlay,
+    bodyPlays = false,
+    takes,
+    buy = false,
+    accessLine = null,
+    openAccess = null,
     href = '#',
-    loading = false,
     progress = null,
     price = null,
     purchased = false,
@@ -247,10 +291,10 @@
 
   // The org's card style (Codex-7104r, plan D4). Today is this component's
   // own markup, below, untouched; any other style draws the same props as
-  // the card styles' one card. A loading card keeps its own skeleton (D12).
+  // the card styles' one card.
   const cardStyle = getCardStyleContext();
   const styledCard = $derived(
-    cardStyle.style !== 'today' && !loading
+    cardStyle.style !== 'today'
       ? contentToCard({
           variant,
           layout,
@@ -275,6 +319,10 @@
           accessState,
           accessStatePeriodEnd,
           accessStateActionHref,
+          takes,
+          buy,
+          accessLine,
+          openAccess,
         })
       : null
   );
@@ -282,6 +330,84 @@
     styledCard
       ? contentAccessAction({ accessState, accessStateActionHref, href })
       : undefined
+  );
+
+  /* WATCH OR LISTEN PLAYS IT HERE (Codex-4mxee.8.2; prototype H, pgo=here):
+     where the org layout hosts the one player, an open video or recording's
+     action starts it small, where you are; the rest of the card still opens
+     its page. Read still opens the article. Not for a piece still to buy or
+     one that takes something (the caller's `takes`), nor a paused one. */
+  const hosted = hasPlayerHost();
+  const playable = $derived<PlayablePiece | null>(
+    hosted &&
+      styledCard &&
+      (contentType === 'video' || contentType === 'audio') &&
+      !buy &&
+      !takes &&
+      accessState !== 'revoked' &&
+      accessState !== 'disputed' &&
+      href !== '#'
+      ? {
+          id,
+          kind: contentType,
+          title,
+          href,
+          poster: thumbnail ?? null,
+          durationSeconds: duration ?? null,
+          line: [
+            contentType === 'audio' ? m.content_type_audio() : m.content_type_video(),
+            formatDurationHuman(duration),
+          ]
+            .filter(Boolean)
+            .join(', '),
+          takes:
+            contentAccessType === 'paid'
+              ? 'buy'
+              : contentAccessType === 'followers'
+                ? 'follow'
+                : contentAccessType === 'subscribers' || contentAccessType === 'team'
+                  ? 'members'
+                  : null,
+        }
+      : null
+  );
+
+  // On the page, for Up next: the cards after the pressed one in its row.
+  $effect(() => {
+    if (playable) return offerPlayable(playable);
+  });
+
+  const styledPlay = $derived(
+    playable
+      ? {
+          id: playable.id,
+          onclick: (from: HTMLElement) => {
+            const piece = playable;
+            if (!piece) return;
+            const q = queueFrom(from, piece.id);
+            player.start(piece, { queue: q.pieces, from: q.from });
+          },
+        }
+      : undefined
+  );
+
+  /**
+   * The card as StyledCard draws it: with `bodyPlays`, its one action (the
+   * title, stretched over the card) is a button that plays it here, named
+   * as H's play is ("Continue <title>"). A button, not a link that does not
+   * go where it says.
+   */
+  const styledShown = $derived(
+    styledCard && bodyPlays && styledPlay
+      ? {
+          ...styledCard,
+          action: {
+            onclick: (event: MouseEvent) =>
+              styledPlay.onclick(event.currentTarget as HTMLElement),
+            ariaLabel: m.card_play_here({ title }),
+          },
+        }
+      : styledCard
   );
 
   const titleId = $derived(`cc-title-${id}`);
@@ -435,6 +561,7 @@
   const captionName = $derived(creator?.displayName ?? creator?.username ?? '');
   const showCaption = $derived(showTitleInCover && !!captionName);
   const showPriceBadge = $derived(
+    takes === undefined &&
     variant !== 'compact' && variant !== 'resume' &&
     (price != null || purchased || included || contentAccessType != null)
   );
@@ -549,18 +676,19 @@
   });
 </script>
 
-{#if styledCard}
+{#if styledShown}
 <StyledCard
-  card={styledCard}
+  card={styledShown}
   style={cardStyle.style}
   vars={cardStyle.vars}
   {actions}
   accessAction={styledAccessAction}
+  {overlay}
+  play={styledPlay}
 />
 {:else}
 <article
   class="cc {className ?? ''}"
-  class:cc--loading={loading}
   class:cc--access-dimmed={isDimmed}
   class:cc--audio-row={isAudioRow}
   class:cc--title-in-cover={showTitleInCover}
@@ -572,19 +700,9 @@
   data-shape={resolvedShape}
   data-chrome={chromeAttr}
   data-access-state={accessState !== 'active' ? accessState : undefined}
-  aria-labelledby={!loading ? titleId : undefined}
+  aria-labelledby={titleId}
   {...rest}
 >
-  {#if loading}
-    <div class="cc__thumb cc__thumb--skeleton">
-      <Skeleton width="100%" height="100%" />
-    </div>
-    <div class="cc__body">
-      <Skeleton width="75%" height="1.25rem" />
-      <Skeleton width="50%" height="1rem" />
-      <Skeleton width="60%" height="1rem" />
-    </div>
-  {:else}
     <!-- Thumbnail -->
     <div
       class="cc__thumb"
@@ -618,7 +736,11 @@
         {/if}
         <div class="cc__flair" aria-hidden="true">
           {#if contentType === 'audio'}
-            <AudioWaveform {id} bars={40} class="cc__flair-wave" />
+            <!-- The card sizes its OWN box and the waveform fills it at its
+                 own 100% (Codex-gxe2p), as CataloguePreviewTile does: a
+                 class passed into AudioWaveform loses to its scoped
+                 `.waveform` size rule. -->
+            <span class="cc__flair-wave"><AudioWaveform {id} bars={40} /></span>
             <span class="cc__flair-disc"><PlayIcon size={26} /></span>
           {:else if contentType === 'video'}
             <span class="cc__flair-ring"><PlayIcon size={26} /></span>
@@ -791,6 +913,9 @@
       <h3 class="cc__title" id={titleId}>
         <a href={href}>{title}</a>
       </h3>
+      {#if takes}
+        <p class="cc__takes">{takes}</p>
+      {/if}
 
       {#if coverExcerpt}
         <!-- Cover excerpt — a short preview inside the scrim, under the title,
@@ -899,7 +1024,7 @@
     {#if actions}
       <div class="cc__actions">{@render actions()}</div>
     {/if}
-  {/if}
+  {#if overlay}{@render overlay()}{/if}
 </article>
 {/if}
 
@@ -940,10 +1065,6 @@
     outline-offset: var(--space-0-5);
   }
 
-  .cc--loading {
-    pointer-events: none;
-  }
-
   /* Full-card click target — title link expands via ::after to cover the
      whole card. Single anchor, single focus target, no aria-hidden hack.
      Sibling links (.cc__creator-link, .cc__access-cta) escape via their
@@ -966,11 +1087,6 @@
     overflow: hidden;
     flex-shrink: 0;
     /* Rounded corners on the image — soft inset look */
-    border-radius: var(--radius-lg);
-  }
-
-  .cc__thumb--skeleton {
-    background: var(--color-surface);
     border-radius: var(--radius-lg);
   }
 
@@ -1280,6 +1396,17 @@
     flex-direction: column;
     gap: var(--space-2);
     flex: 1;
+  }
+
+  /* What it takes (For you): quiet, on one line, under the title. */
+  .cc__takes {
+    margin: 0;
+    font-size: var(--text-xs);
+    font-weight: var(--font-semibold);
+    color: var(--color-text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .cc__title {
@@ -2017,6 +2144,29 @@
     border-color: color-mix(in srgb, var(--color-border) 50%, transparent);
   }
 
+  /* A BRAND'S OWN CARD SURFACE (Codex-kx0no). A `surface-card` token
+     override is written inline on `.org-layout`, and the filled card painted
+     it while keeping the PAGE's inks: prod OBB's near-black #180001 card
+     under its #3F1F1D heading read 1.3:1 on a light page. Where the brand
+     sets the surface by hand, the filled card takes its words from that
+     surface, by the same derivation an org's own ground gets
+     (tokens/org-brand.css `[data-org-bg]`): its pole for the text and the
+     heading, the secondary mixed back towards it. Only the cards that paint
+     the surface: not the title-in-cover tile, the compact or audio row, a
+     transparent chrome, or an article that has no fill of its own. */
+  :global(.org-layout[style*='--color-surface-card:'])
+    .cc:not(.cc--title-in-cover):not(.cc--audio-row):not([data-variant='compact']):not([data-chrome='transparent']):not([data-content-type='article']),
+  :global(.org-layout[style*='--color-surface-card:']) .cc[data-chrome='solid']:not(.cc--title-in-cover),
+  :global(.org-layout[style*='--color-surface-card:'])
+    .cc[data-content-type='article'][data-variant='featured']:not(.cc--title-in-cover):not([data-chrome='transparent']) {
+    --color-text: oklch(from var(--color-surface-card) clamp(0.05, (0.6 - l) * 1000, 0.9) 0 0);
+    --color-text-primary: var(--color-text);
+    --color-heading: var(--color-text);
+    --color-text-secondary: color-mix(in oklab, var(--color-text) 62%, var(--color-surface-card));
+    --color-text-tertiary: oklch(from var(--color-surface-card) clamp(0.35, abs(0.5 - l) + 0.35, 0.6) 0 0);
+    --color-text-muted: oklch(from var(--color-surface-card) clamp(0.3, abs(0.5 - l) + 0.3, 0.55) 0 0);
+  }
+
   /* ═══════════════════════════════════════════
      FEATURED ITEM SURFACE (creator-flagged `featured` prop)
      Featured tiles must POP, not fade — so they keep a PERSISTENT
@@ -2081,6 +2231,11 @@
     border-color: transparent;
     overflow: visible;
     row-gap: var(--space-2);
+    /* Queryable by its OWN width, so the title can follow it (round C1):
+       `--text-3xl` follows the viewport, and split a word on a 150px tile.
+       Safe for the reason JourneyEntryCard gives: every caller sizes this
+       tile from outside (a grid cell, a rail or Carousel track). */
+    container-type: inline-size;
   }
 
   /* Media tile carries its own shadow (the card is transparent). */
@@ -2174,9 +2329,12 @@
      inside the requested range at every width without a container step. The
      selector mirrors the article-title rule's specificity (0,6,0) and is
      declared later so it wins; scoped to article so a non-article caller that
-     opts into title-in-cover keeps the neutral size. */
+     opts into title-in-cover keeps the neutral size.
+     Bounded by the TILE too (round C1, and B3's finding at the sliders' ends,
+     "Wha/t" at 320): 3xl on a 150px tile broke words in the middle, so the
+     title follows the tile's width (11cqi), between text-lg and text-3xl. */
   .cc--title-in-cover[data-content-type]:not([data-variant='compact']):not([data-variant='resume']):not([data-variant='featured']) .cc__title {
-    font-size: var(--text-3xl);
+    font-size: clamp(var(--text-lg), 11cqi, var(--text-3xl));
     line-height: var(--leading-tight);
   }
 
@@ -2242,29 +2400,38 @@
     position: relative;
   }
 
-  /* Shared imageless cover — a brand-tinted gradient standing in for a
-     photograph on ANY title-in-cover tile (audio/video/article). Warm brand
-     tint at the top fades to the scrim anchor at the bottom so the near-white
-     title always reads; the flair layer draws the type signature on top.
-     Re-themes per org via the brand + scrim tokens. (Codex-p7wc8) */
+  /* Shared imageless cover — a brand plate standing in for a photograph on
+     ANY title-in-cover tile (audio/video/article); the flair layer draws the
+     type signature on top. (Codex-p7wc8)
+     A LIGHTNESS-PINNED brand tone, the journey card's measured fix
+     (JourneyEntryCard `.jec__cover-brand`, Codex-tnwnu), byte for byte so a
+     journey and a content cover on one page read as one system
+     (Codex-ixe2c). It was a mix into `--color-surface-card`, near-white on a
+     light org, which left four faults from one pale base: a 1.015:1 dropcap,
+     a grey-mud composite under the scrim, a hard dark edge on a light page,
+     and the ramp's safe zone 0.3% under the title. Pinned, the plate is the
+     same depth in both themes, as a photograph is, which `--media-glyph`
+     (near-white in both themes) already assumes. The scrim is untouched:
+     the plate was too pale, never the ramp. It shows only with no photo,
+     which is drawn over it. */
   .cc__cover--brand {
     background: linear-gradient(
       158deg,
-      color-mix(in oklab, var(--color-brand-primary) 26%, var(--color-surface-card)) 0%,
-      color-mix(in oklab, var(--color-brand-primary) 12%, var(--color-surface-card)) 34%,
-      color-mix(in oklab, var(--media-scrim) 40%, var(--color-surface-card)) 66%,
-      var(--media-scrim) 100%
+      oklch(from var(--color-brand-primary) 0.32 calc(c * 0.64) h) 0%,
+      oklch(from var(--color-brand-primary) 0.26 calc(c * 0.55) h) 48%,
+      oklch(from var(--color-brand-primary) 0.17 calc(c * 0.4) h) 100%
     );
   }
-  /* Soft off-centre accent glow so the cover reads as lit, not a flat ramp. */
+  /* Soft off-centre accent glow so the plate reads as LIT, not a flat ramp;
+     pinned for the same reason (the journey card's glow). */
   .cc__cover--brand::after {
     content: '';
     position: absolute;
     inset: 0;
     background: radial-gradient(
-      90% 60% at 78% 8%,
-      color-mix(in srgb, var(--color-brand-accent) 26%, transparent),
-      transparent 60%
+      92% 62% at 78% 6%,
+      oklch(from var(--color-brand-accent) 0.58 calc(c * 0.95) h / 0.45),
+      transparent 62%
     );
   }
 
@@ -2283,8 +2450,10 @@
     border-radius: inherit;
   }
 
-  /* AUDIO — a waveform field with a centred play disc over it. */
-  :global(.cc__flair-wave) {
+  /* AUDIO — a waveform field with a centred play disc over it. The box is
+     the card's own span; AudioWaveform fills it (Codex-gxe2p). */
+  .cc__flair-wave {
+    display: block;
     position: absolute;
     left: 50%;
     top: 38%;
@@ -2336,7 +2505,10 @@
     font-weight: var(--font-bold);
     font-size: calc(var(--text-display) * 1.7);
     line-height: var(--leading-none);
-    color: color-mix(in srgb, var(--media-glyph) 26%, transparent);
+    /* 42%, the journey tile's ink on the same pinned plate (Codex-ixe2c):
+       26% over the old pale base measured 1.015:1, no letterform at all.
+       One alpha serves both themes because the plate is pinned. */
+    color: color-mix(in srgb, var(--media-glyph) 42%, transparent);
     user-select: none;
   }
 

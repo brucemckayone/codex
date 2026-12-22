@@ -54,6 +54,7 @@ export type {
   BrandTokenOverrides,
   CompletionSource,
   ContentAccessPolicy,
+  ContentCourseLink,
   ContentCourseLinks,
   ContentPortalUse,
   ContentPortalUses,
@@ -61,6 +62,7 @@ export type {
   CourseCardSummary,
   CourseDashboardData,
   CourseOffer,
+  CourseOfferCache,
   CourseSectionType,
   CourseSellPreview,
   CourseSellPreviewClip,
@@ -82,6 +84,7 @@ export type {
   JourneyEnrollment,
   JourneyFilmsAttached,
   JourneyListItem,
+  JourneyNextPractice,
   JourneyPageRecord,
   JourneyPractice,
   JourneyPracticeView,
@@ -96,12 +99,14 @@ export type {
   PageSeo,
   PageStatus,
   PlaylistEntry,
+  PortalWorldId,
   PracticeCompletionRecord,
   PracticeContentType,
   ResolvedSectionDesign,
   ResourceType,
   SectionDesign,
   SectionProps,
+  SharedCourseOffer,
   StoredEntitlementSource,
 } from './journeys';
 // The media library's whole-library numbers (Codex-a6ofh.1.6)
@@ -119,6 +124,16 @@ export type {
 } from './media-usage';
 // Organization and Member types
 export type { OrgMemberContext, OrgMemberRole } from './member-types';
+// Your membership inside the org: the billing reads (Codex-4mxee.10.7)
+export type {
+  CoursePlanBillingPreview,
+  PlanCard,
+  PlanInvoice,
+  PlanInvoicePage,
+  PlanPaymentMethod,
+  PurchaseReceipt,
+  WaitingPlanBilling,
+} from './membership-billing';
 
 // Studio UI filter primitives (lookback windows, etc.)
 export type { DateRange } from './studio-filters';

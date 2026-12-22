@@ -103,8 +103,45 @@ export const CacheType = {
   /** Content access control data */
   CONTENT_ACCESS: 'content:access',
 
-  /** Organization subscription tiers (sorted list, public) */
-  ORG_TIERS: 'org:tiers',
+  /**
+   * Organization subscription tiers (sorted list, public). `v2` since the
+   * list carries only its seven public columns (Codex-2emws): the bump keeps
+   * old slots, which still hold Stripe product and price ids, from being read
+   * for their 24h TTL.
+   */
+  ORG_TIERS: 'org:tiers:v2',
+
+  /**
+   * A course's offer as every viewer sees it (Codex-4mxee.10.18 step 8): its
+   * one-off price, its subscription plan and the org tiers that include it
+   * (`SharedCourseOffer`). Keyed by the stable course id, never a slug.
+   * Never the viewer's `entitled`: that is read per request.
+   *
+   * Every write to an input bumps the course's version once it has
+   * committed (worker-utils `courseOfferCache`): the course's price, its
+   * plan, its tiers, and any tier's name, prices or contents (every course
+   * of the org). TTL: 1 hour, a bound if a bump is ever lost, never the
+   * invalidation itself.
+   */
+  COURSE_OFFER: 'course:offer',
+
+  /**
+   * Whether a person follows one org (organization-api `GET /followers/me`,
+   * Codex-4mxee.10.18 step 12): a type, read under the person's own version
+   * `COLLECTION_USER_LIBRARY(userId)`. The user id is in the key's id and the
+   * org id in its type, so one person's answer, or one org's, is never
+   * another's. Every write to the follow and its bump: worker-utils
+   * `person-standing.ts`.
+   */
+  PERSON_FOLLOWING: (orgId: string): string => `person:following:${orgId}`,
+
+  /**
+   * A person's ACTIVE membership row at one org, its role and when it began
+   * (organization-api `GET /members/my-membership`, step 12), read like
+   * {@link PERSON_FOLLOWING}. Never the ownership offer beside it: that is
+   * read live, as it turns on the time and on the offerer's name.
+   */
+  PERSON_MEMBERSHIP: (orgId: string): string => `person:membership:${orgId}`,
 
   /**
    * Stripe Connect account status (per-org).
@@ -239,6 +276,18 @@ export const CacheType = {
    * every completion, so it is read live.
    */
   COLLECTION_ORG_JOURNEYS: (orgId: string): string => `org:${orgId}:journeys`,
+
+  /**
+   * The version of an org's plans (its subscription tiers): a SIGNAL key, with
+   * no data under it (Codex-4mxee.10.9). The tiers list itself is cached under
+   * the org's id (`ORG_TIERS`), and a tier write puts the new list straight
+   * into that slot without moving the org's version (Codex-kgrdp.8: the org's
+   * members and settings share that version). So nothing told a reader the
+   * plans had changed. Every tier write (organization-api `warmTierCache`) and
+   * the Stripe Dashboard sync-back (ecom-api) bump this; the browser's copy of
+   * the org's sets is checked against it.
+   */
+  COLLECTION_ORG_TIERS: (orgId: string): string => `org:${orgId}:tiers`,
 } as const;
 
 /**

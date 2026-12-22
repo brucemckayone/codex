@@ -38,6 +38,7 @@ import type { Handle } from '@sveltejs/kit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { logger } from '$lib/observability';
 import { isPublicCdnHost } from '$lib/server/cdn-proxy';
+import { FRONT_BUILD_HEADER } from '$lib/server/front-copy';
 import {
   handle,
   handleError,
@@ -47,30 +48,71 @@ import {
   unservableActionHook,
 } from './hooks.server';
 
+// The shared mock of `$app/environment` (src/tests/mocks.ts), plus the build
+// a kept Front copy names (Kit's compiled-in version).
+const version = vi.hoisted(() => 'build-under-test');
+vi.mock('$app/environment', () => ({
+  browser: true,
+  dev: false,
+  building: false,
+  version,
+}));
+
 // The real `sequence()` enters SvelteKit's per-request tracing store, which
 // only exists inside a live request — `handle` cannot be driven from vitest
 // directly. This mock reimplements its documented chaining (each hook's
 // `resolve` is the next hook; the last resolves the input's own resolve),
 // which is all the ordering tests need: the hooks arrive in the exact
 // argument order of `sequence(...)` in hooks.server.ts, so reordering or
-// deleting one there fails these tests.
+// deleting one there fails these tests. Resolve options merge as Kit's own
+// do (`exports/hooks/sequence.js`): the OUTER hook's `preload` wins, and the
+// inner hook's `transformPageChunk` runs before the outer one's.
 vi.mock('@sveltejs/kit/hooks', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@sveltejs/kit/hooks')>();
+  type Options = {
+    preload?: (input: { type: string; path: string }) => boolean;
+    transformPageChunk?: (input: { html: string; done: boolean }) => unknown;
+  };
+  const merged = (parent: Options, own: Options | undefined): Options => ({
+    preload: parent.preload ?? own?.preload,
+    transformPageChunk: async ({ html, done }) => {
+      let out = html;
+      if (own?.transformPageChunk)
+        out =
+          ((await own.transformPageChunk({ html: out, done })) as string) ?? '';
+      if (parent.transformPageChunk)
+        out =
+          ((await parent.transformPageChunk({ html: out, done })) as string) ??
+          '';
+      return out;
+    },
+  });
   const sequence =
     (...hooks: Handle[]) =>
     async (input: Parameters<Handle>[0]): Promise<Response> => {
       // `resolve` receives the EVENT (plus optional resolve options), exactly
       // as SvelteKit's own sequence passes it — hooks call `resolve(event)`.
-      type Chained = (
-        event: Parameters<Handle>[0]['event']
+      type Event = Parameters<Handle>[0]['event'];
+      type Chained = (event: Event, parent: Options) => Promise<Response>;
+      const router = input.resolve as unknown as (
+        event: Event,
+        options: Options
       ) => Promise<Response>;
-      let next: Chained = input.resolve as unknown as Chained;
+      let next: Chained = (event, parent) => router(event, parent);
       for (let i = hooks.length - 1; i >= 0; i -= 1) {
         const downstream = next;
         const hook = hooks[i];
-        next = async (event) => await hook({ event, resolve: downstream });
+        next = async (event, parent) =>
+          await hook({
+            event,
+            resolve: ((e: Event, own?: Options) =>
+              downstream(
+                e,
+                merged(parent, own)
+              )) as Parameters<Handle>[0]['resolve'],
+          });
       }
-      return next(input.event);
+      return next(input.event, {});
     };
   return { ...actual, sequence };
 });
@@ -391,6 +433,70 @@ describe('handle — the assembled sequence', () => {
   });
 });
 
+// Codex-4mxee.10.19: the router is handed headPreloads' options through the
+// whole sequence, so SvelteKit puts no file in the Link header and the page's
+// scripts land in its head. The stand-in router offers files as Kit's render
+// does, then runs the transform it was given on an app.html-shaped page.
+describe('handle — the page script list goes in its head, not the Link header', () => {
+  const PAGE =
+    '<!doctype html><html><head><meta charset="utf-8" /><script nonce="n">theme()</script>HEAD</head><body>BODY<script type="module">start()</script></body></html>';
+
+  it('every preload is refused, and the scripts and fonts are written before the first script', async () => {
+    stubCaches();
+    const { input } = makeSequenceInput({ host: 'app.revelations.studio' });
+    const answers: boolean[] = [];
+    const router = vi.fn(
+      async (
+        _event: unknown,
+        options: {
+          preload: (o: { type: string; path: string }) => boolean;
+          transformPageChunk: (i: {
+            html: string;
+            done: boolean;
+          }) => Promise<string>;
+        }
+      ) => {
+        for (const offered of [
+          { type: 'css', path: '/_app/immutable/assets/0.css' },
+          { type: 'font', path: '/_app/immutable/assets/serif.woff2' },
+          { type: 'js', path: '/_app/immutable/entry/start.js' },
+          { type: 'js', path: '/_app/immutable/chunks/a.js' },
+        ])
+          answers.push(options.preload(offered));
+        const html = await options.transformPageChunk({
+          html: PAGE,
+          done: true,
+        });
+        return new Response(html, { headers: { 'content-type': 'text/html' } });
+      }
+    );
+    Object.assign(input, { resolve: router });
+
+    const response = await handle(input);
+    const html = await response.text();
+
+    expect(answers).toEqual([false, false, false, false]);
+    expect(response.headers.has('link')).toBe(false);
+    const tags = html.slice(
+      html.indexOf('<meta charset'),
+      html.indexOf('<script')
+    );
+    expect(tags).toContain(
+      '<link href="/_app/immutable/assets/serif.woff2" rel="preload" as="font" type="font/woff2" crossorigin>'
+    );
+    expect(
+      [...tags.matchAll(/<link href="([^"]+)" rel="modulepreload">/g)].map(
+        (m) => m[1]
+      )
+    ).toEqual([
+      '/_app/immutable/entry/start.js',
+      '/_app/immutable/chunks/a.js',
+    ]);
+    // The stylesheet's head link is the page's own; none is added for it.
+    expect(html).not.toContain('0.css');
+  });
+});
+
 // A remote function cannot set a header (Kit's `setHeaders` throws inside
 // one), and Kit marks only a remote call's error `no-store`: a successful one,
 // such as a refreshed signed stream URL, carried no Cache-Control at all.
@@ -426,6 +532,116 @@ describe('handle — a remote function response is never stored (Codex-877bi)', 
     const response = await handle(input);
 
     expect(response.headers.get('cache-control')).toBe(CACHE_PRESETS.private);
+  });
+});
+
+// The Front's kept copy (Codex-4mxee.13.4): the edge step sits after the
+// cheap refusals and BEFORE the session step, so a hit costs one cache
+// lookup and nothing else. The step's own rules are in
+// `$lib/server/front-copy.test.ts`; this pins its place in the sequence.
+describe('handle — the Front copy is sent before the session step', () => {
+  function withPlatform(copy: Response | undefined) {
+    const { input, resolve, event } = makeSequenceInput({
+      host: 'acme.revelations.studio',
+      path: '/',
+    });
+    const match = vi.fn(async () => copy);
+    Object.assign(event, {
+      isDataRequest: false,
+      platform: {
+        env: { ENVIRONMENT: 'production' },
+        caches: { default: { match, put: vi.fn(async () => {}) } },
+        context: { waitUntil: vi.fn() },
+      },
+    });
+    Object.assign(event.cookies, { getAll: vi.fn(() => []) });
+    return { input, resolve, event, match };
+  }
+
+  it('a hit is sent with no session work and no drawing', async () => {
+    const { input, resolve, event, match } = withPlatform(
+      new Response('the kept front', {
+        headers: {
+          'content-type': 'text/html',
+          [FRONT_BUILD_HEADER]: version,
+        },
+      })
+    );
+
+    const response = await handle(input);
+
+    expect(match).toHaveBeenCalledTimes(1);
+    expect(await response.text()).toBe('the kept front');
+    expect(response.headers.get('cache-control')).toBe(CACHE_PRESETS.private);
+    expect(resolve).not.toHaveBeenCalled();
+    // sessionHook's first write: it never ran.
+    expect(event.locals.requestId).toBeUndefined();
+  });
+
+  it('a miss goes on through the session step to the page', async () => {
+    const { input, resolve, event } = withPlatform(undefined);
+
+    await handle(input);
+
+    expect(resolve).toHaveBeenCalledTimes(1);
+    expect(event.locals.requestId).toEqual(expect.any(String));
+  });
+
+  // Codex-4mxee.10.19: the copy keeps the drawn response's headers with its
+  // body, so with the script list in the head it is kept with the links in
+  // its body and no Link header, and is served so.
+  it('a miss is kept with its scripts in its body and no Link header', async () => {
+    const { input, event } = withPlatform(undefined);
+    const put = vi.fn(async (_key: Request, _copy: Response) => {});
+    const waits: Promise<unknown>[] = [];
+    Object.assign(event, {
+      platform: {
+        env: { ENVIRONMENT: 'production' },
+        caches: { default: { match: vi.fn(async () => undefined), put } },
+        context: { waitUntil: (p: Promise<unknown>) => waits.push(p) },
+      },
+    });
+    const page =
+      '<!doctype html><html><head><meta charset="utf-8" /><script nonce="n">theme()</script></head><body></body></html>';
+    Object.assign(input, {
+      resolve: vi.fn(
+        async (
+          _event: unknown,
+          options: {
+            preload: (o: { type: string; path: string }) => boolean;
+            transformPageChunk: (i: {
+              html: string;
+              done: boolean;
+            }) => Promise<string>;
+          }
+        ) => {
+          options.preload({
+            type: 'js',
+            path: '/_app/immutable/entry/start.js',
+          });
+          const html = await options.transformPageChunk({
+            html: page,
+            done: true,
+          });
+          return new Response(html, {
+            status: 200,
+            headers: { 'content-type': 'text/html' },
+          });
+        }
+      ),
+    });
+
+    const sent = await handle(input);
+    await sent.text();
+    await Promise.all(waits);
+
+    expect(put).toHaveBeenCalledTimes(1);
+    const kept = put.mock.calls[0]?.[1];
+    expect(kept?.headers.has('link')).toBe(false);
+    expect(kept?.headers.get(FRONT_BUILD_HEADER)).toBe(version);
+    expect(await kept?.text()).toContain(
+      '<link href="/_app/immutable/entry/start.js" rel="modulepreload">'
+    );
   });
 });
 

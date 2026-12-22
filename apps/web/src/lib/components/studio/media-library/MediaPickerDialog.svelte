@@ -18,7 +18,11 @@
   content editor's media slot does (Codex-a6ofh.2.3). The rules stay here.
 -->
 <script lang="ts">
-  import { boundSearchParam, gateSearchQuery, SEARCH_MAX_QUERY_LENGTH } from '@codex/validation';
+  import {
+    boundSearchParam,
+    gateSearchQuery,
+    SEARCH_MAX_QUERY_LENGTH,
+  } from '@codex/validation/pure';
   import { type Snippet, untrack } from 'svelte';
   import { type MediaStatusConnection, mediaStatus } from '$lib/client/media-status.svelte';
   import { type UploadItem, uploadQueue } from '$lib/client/upload-queue.svelte';

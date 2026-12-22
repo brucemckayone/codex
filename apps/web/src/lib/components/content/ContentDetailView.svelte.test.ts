@@ -740,7 +740,7 @@ describe('withdrawn from sale, still the reader’s (Codex-ov2ii)', () => {
     expect(note()?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
       'This is no longer on sale. It stays in your library because you bought it.'
     );
-    expect(bodyText()).toContain('Purchased');
+    expect(bodyText()).toContain(m.content_price_purchased());
   });
 
   test('a subscriber is told until when, and sees Included, never Purchased', () => {
@@ -756,7 +756,7 @@ describe('withdrawn from sale, still the reader’s (Codex-ov2ii)', () => {
       "It's included in your subscription until 12 November"
     );
     expect(bodyText()).toContain('Included');
-    expect(bodyText()).not.toContain('Purchased');
+    expect(bodyText()).not.toContain(m.content_price_purchased());
   });
 
   test('a course owner is told it stays in their course', () => {
@@ -1136,8 +1136,8 @@ describe('the paywall names the plans that include it (Codex-2hxff.91)', () => {
     });
     expect(subGate()?.textContent).toContain('Subscribe to Watch');
     expect(line()).toBeUndefined();
-    expect(subGate()?.querySelector('.skeleton--plan-line')).not.toBeNull();
-    expect(player().querySelector('.skeleton--plan-line')).not.toBeNull();
+    expect(subGate()?.querySelector('.skeleton')).not.toBeNull();
+    expect(player().querySelector('.skeleton')).not.toBeNull();
   });
 
   test('the plans failed to load: no plan named, still a way to subscribe', () => {
@@ -1488,5 +1488,195 @@ describe('the studio preview of the creator’s own piece (Codex-a6ofh.2.11)', (
         ?.textContent?.trim()
     ).not.toBe('');
     expect(bodyText()).toContain(m.content_price_purchased());
+  });
+});
+
+describe('the piece look (Codex-4mxee.9.2; prototype H, kit/piece.js)', () => {
+  const actionNames = () =>
+    [...document.querySelectorAll('.piece-actions button')].map((b) =>
+      b.textContent?.trim()
+    );
+
+  test('one hero, the title, its kind and length, one row of actions', () => {
+    render({ content: makeContent(), hasAccess: true, look: 'piece' });
+    expect(
+      document.querySelector('[data-look="piece"] .pc-grid')
+    ).not.toBeNull();
+    expect(
+      document.querySelectorAll('.pc-col .content-detail__player')
+    ).toHaveLength(1);
+    expect(document.querySelector('h1.pc-title')?.textContent).toBe(
+      'Morning Somatic Flow'
+    );
+    expect(document.querySelector('.pc-meta')?.textContent).toContain(
+      'Video, 12 min'
+    );
+    // No Saved (signed out) and nothing to play yet: Share alone.
+    expect(actionNames()).toEqual(['Share']);
+  });
+
+  test('the gate keeps its place and its offer, after the actions', () => {
+    render({ content: makeContent(SELLABLE), hasAccess: false, look: 'piece' });
+    const actions = document.querySelector('.piece-actions');
+    const form = document.querySelector(`.${PURCHASE_FORM}`);
+    expect(actions && form).toBeTruthy();
+    expect(actions?.compareDocumentPosition(form as Node) ?? 0).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING
+    );
+  });
+
+  test('About is a box with "more", and opened it names the maker', () => {
+    render({
+      content: makeContent(),
+      hasAccess: true,
+      look: 'piece',
+      bio: { name: 'Luzura', text: 'Keeps the old ways.' },
+    });
+    const more =
+      document.querySelector<HTMLButtonElement>('.piece-about__more');
+    expect(more?.textContent?.trim()).toBe('more');
+    expect(bodyText()).not.toContain('Keeps the old ways.');
+    more?.click();
+    flushSync();
+    expect(bodyText()).toContain('Keeps the old ways.');
+    expect(more?.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  test('Up next and More sit beside it, in the page’s aside', () => {
+    render({
+      content: makeContent(),
+      hasAccess: true,
+      look: 'piece',
+      aside: createRawSnippet(() => ({
+        render: () => '<p class="test-aside">More</p>',
+      })),
+    });
+    expect(document.querySelector('aside.pc-aside .test-aside')).not.toBeNull();
+  });
+
+  test('a locked film shows its still and one glass pill; the press plays the preview', () => {
+    // jsdom has no scrollIntoView; the press brings the hero into view.
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    render({
+      content: makeContent({
+        ...SELLABLE,
+        mediaItem: {
+          id: 'm1',
+          durationSeconds: 754,
+          thumbnailUrl: null,
+          hlsPreviewUrl: 'https://cdn.test/p.m3u8',
+        },
+      }),
+      hasAccess: false,
+      look: 'piece',
+    });
+    const pill = document.querySelector<HTMLButtonElement>(
+      '.pc-preview-start__pill'
+    );
+    expect(pill?.textContent?.trim()).toBe('Play a 30-second preview');
+    expect(document.querySelector('.preview-player')).toBeNull();
+    pill?.click();
+    flushSync();
+    expect(document.querySelector('.preview-player')).not.toBeNull();
+    expect(scrolled).toHaveBeenCalledWith({ block: 'nearest' });
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+  });
+
+  test('while access is read, the film keeps its picture, not a grey box', () => {
+    const waiting = {
+      content: makeContent({ thumbnailUrl: 'https://cdn.test/still.jpg' }),
+      hasAccess: true,
+      accessLoading: true,
+    };
+    render({ ...waiting, look: 'piece' });
+    expect(
+      document.querySelector('[data-pc="hero-waiting"] img')
+    ).not.toBeNull();
+    expect(
+      document.querySelector('.content-detail__player-skeleton')
+    ).toBeNull();
+  });
+
+  // H's crumb (kit/piece.js `crumb`): the portal, then the kind; else the
+  // topic. A piece in a portal names its topic in the meta line instead.
+  const RITUAL = { name: 'Ritual', href: '/topics/ritual' };
+  const words = (selector: string) =>
+    document.querySelector(selector)?.textContent?.replace(/\s+/g, ' ').trim();
+
+  test('a piece in a portal: the crumb names the portal, the meta line its topic', () => {
+    render({
+      content: makeContent(),
+      hasAccess: true,
+      look: 'piece',
+      topic: RITUAL,
+      journeyLink: { title: 'Bone Deep', salesHref: '/journeys/bone-deep' },
+    });
+    expect(words('.pc-crumb')).toBe('Bone Deep › Video');
+    expect(words('.pc-meta')).toContain('Video, 12 min, in Ritual');
+    expect(
+      document
+        .querySelector('.pc-meta a[data-pc="topic"]')
+        ?.getAttribute('href')
+    ).toBe('/topics/ritual');
+  });
+
+  test('a piece in no portal: the crumb names its topic, linked; the meta line does not', () => {
+    render({
+      content: makeContent(),
+      hasAccess: true,
+      look: 'piece',
+      topic: RITUAL,
+    });
+    expect(
+      document
+        .querySelector('.pc-crumb a[data-pc="topic"]')
+        ?.getAttribute('href')
+    ).toBe('/topics/ritual');
+    expect(words('.pc-crumb')).toBe('Ritual');
+    expect(words('.pc-meta')).not.toContain('in Ritual');
+  });
+
+  test('until the course read lands, the crumb keeps its line and names nothing', () => {
+    render({
+      content: makeContent(),
+      hasAccess: true,
+      look: 'piece',
+      topic: RITUAL,
+      journeyPending: true,
+    });
+    expect(document.querySelector('[data-pc="crumb-waiting"]')).not.toBeNull();
+    expect(document.querySelector('a[data-pc="topic"]')).toBeNull();
+  });
+
+  test('the piece look draws no Bought badge (H); the default look keeps it', () => {
+    render({ content: makeContent(SELLABLE), hasAccess: true, look: 'piece' });
+    expect(document.querySelector('.pc-meta .price-badge')).toBeNull();
+    expect(document.querySelector('.pc-meta')?.textContent).not.toContain(
+      'Bought'
+    );
+    if (component) unmount(component);
+    component = null;
+    document.body.innerHTML = '';
+    render({ content: makeContent(SELLABLE), hasAccess: true });
+    expect(document.querySelector('.price-badge')).not.toBeNull();
+  });
+
+  test('the default look still waits on its skeleton', () => {
+    render({
+      content: makeContent({ thumbnailUrl: 'https://cdn.test/still.jpg' }),
+      hasAccess: true,
+      accessLoading: true,
+    });
+    expect(document.querySelector('[data-pc="hero-waiting"]')).toBeNull();
+    expect(
+      document.querySelector('.content-detail__player-skeleton')
+    ).not.toBeNull();
+  });
+
+  test('the default look draws none of it', () => {
+    render({ content: makeContent(), hasAccess: true });
+    expect(document.querySelector('.pc-grid')).toBeNull();
+    expect(document.querySelector('.piece-actions')).toBeNull();
   });
 });

@@ -27,9 +27,11 @@ const EXPIRES_AT = new Date('2026-11-01T00:00:00.000Z');
 interface StubOptions {
   membershipError?: Error;
   offerError?: Error;
+  /** No active membership row: the caller is not a member. */
+  noRow?: boolean;
 }
 
-function makeService({ membershipError, offerError }: StubOptions = {}) {
+function makeService({ membershipError, offerError, noRow }: StubOptions = {}) {
   const limit = vi.fn(() =>
     offerError
       ? Promise.reject(offerError)
@@ -54,7 +56,9 @@ function makeService({ membershipError, offerError }: StubOptions = {}) {
         findFirst: vi.fn(() =>
           membershipError
             ? Promise.reject(membershipError)
-            : Promise.resolve({ role: 'owner', createdAt: JOINED_AT })
+            : Promise.resolve(
+                noRow ? undefined : { role: 'owner', createdAt: JOINED_AT }
+              )
         ),
       },
     },
@@ -79,6 +83,7 @@ describe('OrganizationService.getMyMembership', () => {
 
     expect(result).toEqual({
       role: 'owner',
+      status: 'active',
       joinedAt: JOINED_AT.toISOString(),
       pendingOwnershipOffer: {
         offerId: 'offer-1',
@@ -87,6 +92,44 @@ describe('OrganizationService.getMyMembership', () => {
       },
     });
     expect(error).not.toHaveBeenCalled();
+  });
+
+  /*
+   * THE RESPONSE SHAPE, pinned (Codex-4mxee.10.8). `MyMembershipResponse`
+   * (`@codex/shared-types`) promises `status`, and the web's inside gate and
+   * For you's team check read `status === 'active'`. This method never sent
+   * it, so no one counted as a member and the org's own owner got the
+   * visitor's pages; the web tests faked a `status` the API never sent. These
+   * two cases pin what the route returns, since the route returns this method's
+   * answer as it is (workers/organization-api/src/routes/members.ts).
+   */
+  it("answers status 'active' for a member: the read admits only active rows", async () => {
+    const { service } = makeService();
+
+    const result = await service.getMyMembership(ORG_ID, USER_ID);
+
+    expect(Object.keys(result).sort()).toEqual([
+      'joinedAt',
+      'pendingOwnershipOffer',
+      'role',
+      'status',
+    ]);
+    expect(result.status).toBe('active');
+  });
+
+  it('answers role, status and joinedAt null, and no offer, for someone who is not a member', async () => {
+    const { service, select } = makeService({ noRow: true });
+
+    const result = await service.getMyMembership(ORG_ID, USER_ID);
+
+    expect(result).toEqual({
+      role: null,
+      status: null,
+      joinedAt: null,
+      pendingOwnershipOffer: null,
+    });
+    // No membership, so no banner read.
+    expect(select).not.toHaveBeenCalled();
   });
 
   it('a failed offer read still answers the membership, with no offer, and logs it', async () => {
@@ -98,6 +141,7 @@ describe('OrganizationService.getMyMembership', () => {
 
     expect(result).toEqual({
       role: 'owner',
+      status: 'active',
       joinedAt: JOINED_AT.toISOString(),
       pendingOwnershipOffer: null,
     });
@@ -155,6 +199,57 @@ describe('OrganizationService.getMyMembership', () => {
     await expect(
       service.getMyMembership(ORG_ID, USER_ID)
     ).rejects.toBeInstanceOf(InternalServiceError);
+    expect(select).not.toHaveBeenCalled();
+  });
+});
+
+/*
+ * The row handed in (Codex-4mxee.10.18 step 12): organization-api caches the
+ * membership row per person and org (`findActiveMembership`) and hands it to
+ * `getMyMembership`, which then reads only the offer. The answer is the one
+ * the method gives when it reads the row itself.
+ */
+describe('OrganizationService.getMyMembership with the row handed in', () => {
+  const row = { role: 'owner', joinedAt: JOINED_AT.toISOString() };
+
+  it('findActiveMembership is the row getMyMembership answers from', async () => {
+    const { service } = makeService();
+    expect(await service.findActiveMembership(ORG_ID, USER_ID)).toEqual(row);
+    const none = makeService({ noRow: true });
+    expect(await none.service.findActiveMembership(ORG_ID, USER_ID)).toBeNull();
+  });
+
+  it('answers as it does when it reads the row itself, and reads no row', async () => {
+    const read = makeService();
+    const handed = makeService();
+    const expected = await read.service.getMyMembership(ORG_ID, USER_ID);
+
+    const db = (
+      handed.service as unknown as {
+        db: { query: { organizationMemberships: { findFirst: unknown } } };
+      }
+    ).db;
+    const result = await handed.service.getMyMembership(ORG_ID, USER_ID, {
+      membership: row,
+    });
+
+    expect(result).toEqual(expected);
+    expect(db.query.organizationMemberships.findFirst).not.toHaveBeenCalled();
+    // The offer is still read, live.
+    expect(handed.select).toHaveBeenCalledTimes(1);
+  });
+
+  it('a handed-in "no member" reads neither the row nor the offer', async () => {
+    const { service, select } = makeService();
+    const result = await service.getMyMembership(ORG_ID, USER_ID, {
+      membership: null,
+    });
+    expect(result).toEqual({
+      role: null,
+      status: null,
+      joinedAt: null,
+      pendingOwnershipOffer: null,
+    });
     expect(select).not.toHaveBeenCalled();
   });
 });

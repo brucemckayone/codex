@@ -10,7 +10,6 @@
 import { publicContentSlugSchema } from '@codex/validation';
 import { error } from '@sveltejs/kit';
 import { hasStoredText, renderContentBody } from '$lib/editor/render';
-import { createServerApi } from '$lib/server/api';
 import { CACHE_HEADERS } from '$lib/server/cache';
 import {
   ACCESS_CHECK_FAILED_RESULT,
@@ -27,7 +26,11 @@ import {
   subscriptionContextFault,
   withoutRawBody,
 } from '$lib/server/content-detail';
+import { readAccess, readTopics } from '$lib/server/kind-view';
+import { readPlaceOrg } from '$lib/server/org-place';
+import { loadPieceMaker, pieceTopic } from '$lib/server/piece';
 import { logReadFailure } from '$lib/server/read-failure';
+import { requestApi } from '$lib/server/request-reads';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({
@@ -38,10 +41,34 @@ export const load: PageServerLoad = async ({
   platform,
   cookies,
   depends,
+  isDataRequest,
 }) => {
   depends('app:auth');
-  const parentData = await parent();
-  const { org } = parentData;
+  // The org (part 10.11, the lead's call on the 10.11 finding, 2026-12-18):
+  // - on a move (a data request), from this request's own read, never
+  //   `parent()`: there `parent()` re-ran the whole org layout (its inside
+  //   check and every part of the org's sets, streamed and thrown away). An
+  //   unknown org still goes through `parent()` and its 404 (`readPlaceOrg`);
+  // - on a first page, `parent()`: the org layout runs beside this load
+  //   anyway, so it costs nothing, and this page's reads wait for the frame's
+  //   inside check as they always did. Started beside it, they cost a signed-in
+  //   first answer 59% (658 -> 1046 ms as a follower, median of 5 against the
+  //   build; signed out unchanged), the same queueing on the same workers
+  //   part 10.10 found for the frame's streamed sets.
+  const { org } = isDataRequest
+    ? await readPlaceOrg({ params, locals, platform, cookies, depends, parent })
+    : await parent();
+  // What `parent()` re-ran this load for, depended on directly. The org
+  // layout re-runs on `cache:org-versions` alone, when the org's plans, its
+  // info or its portals move (its version check, `+layout.svelte`): this page
+  // gates and words a members' piece by the plans (the subscription context,
+  // `$lib/utils/subscription-context.svelte` counts on this re-run) and lists
+  // the portals the piece is in. The viewer's access follows `app:auth`
+  // (above), the root layout's own. Content changes never re-ran it: the
+  // check refreshes the browser's collections for them, not a load.
+  depends('cache:org-versions');
+  // Bought, or a plan changed, in another tab: the same check re-reads it.
+  depends('cache:standing');
   const { contentSlug } = params;
 
   // This page renders auth-aware HTML — the org layout injects `user`, and the
@@ -75,7 +102,15 @@ export const load: PageServerLoad = async ({
   // (`__sveltekit_*.data`), so the remote form shipped this row, body and all,
   // whatever the load returned. Measured live: the row's contentBodyJson sat
   // in that cache while the returned `content` had it nulled.
-  const api = createServerApi(platform, cookies);
+  // The request's own api (`request-reads`, Codex-4mxee.10.18 step 10): the
+  // viewer reads below (`readAccess`) and the org's topics are the org
+  // layout's, read once, not a second time beside it.
+  const api = requestApi({ platform, cookies, locals });
+  // The org's topics, to name the piece's in its meta line (Codex-4mxee.9.2,
+  // H: "in Ritual"). Started beside the content read, not after it: the
+  // read is KV-cached and never rejects, so awaiting it below adds no wait
+  // in the usual case, and the line draws in the first paint with no shift.
+  const topicsPromise = readTopics(api, org.id);
   const contentParams = new URLSearchParams();
   contentParams.set('orgId', org.id);
   contentParams.set('slug', contentSlug);
@@ -124,8 +159,28 @@ export const load: PageServerLoad = async ({
   const publicBodyUnavailable =
     isPublic && hasStoredText(content) && publicBodyHtml == null;
 
-  // Fetch related content — returned as a bare promise (streamed, below fold)
-  const relatedPromise = loadRelatedContent(api, { orgId: org.id });
+  // More from the same maker, in this org (Codex-4mxee.9.2: "More from
+  // {name}", beside the piece) — a bare promise (streamed, below the hero).
+  const relatedPromise = loadRelatedContent(api, {
+    orgId: org.id,
+    creatorId: content.creator?.id,
+  });
+  // Who made it (their face and their line), and what opens the cards beside
+  // it: the viewer's own standing (their plan, team, following, purchases),
+  // as Watch reads it, for someone signed in only; a visitor's cards say no
+  // access line (`{ ok: false }`), and no subscription is read for them.
+  // Streamed; neither rejects.
+  const makerPromise = loadPieceMaker(
+    api,
+    org.slug,
+    content.creator?.id ?? null
+  );
+  const cardAccessPromise: ReturnType<typeof readAccess> = locals.user
+    ? readAccess(api, org.id)
+    : Promise.resolve({ ok: false });
+  // A piece withdrawn from sale comes without the public row's topics, so
+  // it names none.
+  const topic = pieceTopic(await topicsPromise, publicRow?.categorySlugs);
 
   // Journey cross-link (Codex-2pryk.3.10, F19/F20): the PUBLISHED course(s) this
   // item belongs to. Streamed — it's below-the-fold context (breadcrumb signpost
@@ -170,6 +225,9 @@ export const load: PageServerLoad = async ({
       subscriptionContext: Promise.resolve(EMPTY_SUB_CONTEXT),
       relatedContent: relatedPromise,
       parentCourses: parentCoursesPromise,
+      maker: makerPromise,
+      cardAccess: cardAccessPromise,
+      topic,
     };
   }
 
@@ -206,6 +264,9 @@ export const load: PageServerLoad = async ({
       subscriptionContext,
       relatedContent: relatedPromise,
       parentCourses: parentCoursesPromise,
+      maker: makerPromise,
+      cardAccess: cardAccessPromise,
+      topic,
     };
   }
 
@@ -235,6 +296,9 @@ export const load: PageServerLoad = async ({
       subscriptionContext,
       relatedContent: relatedPromise,
       parentCourses: parentCoursesPromise,
+      maker: makerPromise,
+      cardAccess: cardAccessPromise,
+      topic,
     };
   }
 
@@ -277,6 +341,9 @@ export const load: PageServerLoad = async ({
     subscriptionContext,
     relatedContent: relatedPromise,
     parentCourses: parentCoursesPromise,
+    maker: makerPromise,
+    cardAccess: cardAccessPromise,
+    topic,
   };
 };
 

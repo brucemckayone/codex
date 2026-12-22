@@ -8,16 +8,22 @@
 	import { Spinner } from '$lib/components/ui/Feedback/Spinner';
 	import { buildContentUrl, buildCreatorsUrl } from '$lib/utils/subdomain';
 	import { logger } from '$lib/observability';
-	import { gateSearchQuery } from '@codex/validation';
+	import { gateSearchQuery } from '@codex/validation/pure';
 	import * as m from '$paraglide/messages';
 
 	interface Props {
 		scope: 'platform' | 'org';
 		orgSlug?: string;
 		open?: boolean;
+		/**
+		 * A result is about to open its page (Codex-4mxee.4.5). Where the search
+		 * is a history step, the step then stays under the new page, so Back
+		 * comes back to the search.
+		 */
+		onleave?: () => void;
 	}
 
-	let { scope, orgSlug, open = $bindable(false) }: Props = $props();
+	let { scope, orgSlug, open = $bindable(false), onleave }: Props = $props();
 
 	// ── Constants ─────────────────────────────────────────────
 	const RECENT_KEY = 'codex-recent-searches';
@@ -208,6 +214,7 @@
 	// another org's, a creator's profile on the creators host. Those need a full
 	// page load (Codex-ynktj).
 	function navigate(href: string) {
+		onleave?.();
 		const target = new URL(href, page.url);
 		if (target.origin === page.url.origin) {
 			// A guard's cancel and an overtaking navigation both RESOLVE goto()

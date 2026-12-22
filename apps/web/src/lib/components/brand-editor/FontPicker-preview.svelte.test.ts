@@ -192,7 +192,6 @@ describe('the font picker leaves the organisation font as it found it', () => {
       tokenOverrides: {},
       darkOverrides: null,
       darkTokenOverrides: null,
-      heroLayout: 'default',
     };
     brandEditor.open(ORG_ID, saved);
     component = mount(BrandEditorTypography, { target: layout });

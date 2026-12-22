@@ -9,10 +9,10 @@ import {
   CLIENT_LOG_PER_HOUR,
   CLIENT_LOG_PER_MINUTE,
   CLIENT_LOG_REPEAT_MS,
-  clientLogEntrySchema,
   createClientLogSink,
   describeThrown,
 } from './client-log';
+import { clientLogEntrySchema } from './server/client-log-entry';
 
 function sink(start = 1_800_000_000_000) {
   let now = start;

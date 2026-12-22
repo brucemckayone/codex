@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { navigating } from '$app/state';
-  import { brandBars } from './navigation-progress-scope.svelte';
+  import { brandBars, wait } from './navigation-progress-scope.svelte';
 
   interface Props {
     /**
@@ -36,8 +36,15 @@
   let completing = $state(false);
   let hideTimer: ReturnType<typeof setTimeout> | undefined;
 
+  // The wait shows only once it outlasts the place's fade (`wait`).
+  $effect(() => {
+    if (navigating.to) wait.begin();
+    else wait.end();
+  });
+
   $effect(() => {
     if (navigating.to) {
+      if (!wait.shown) return;
       clearTimeout(hideTimer);
       completing = false;
       visible = true;
@@ -59,11 +66,17 @@
 {/if}
 
 <style>
+  /* On the place (Codex-4mxee.10.18, idea 5): along the top of the org's
+     place (the element anchored `--place`, under the phone's top bar), so it
+     reads as this place loading. Where there is no place, or no anchor
+     positioning, the window's width, as before. */
   .navigation-progress {
     position: fixed;
-    top: 0;
+    top: var(--frame-top-h, 0px);
     left: 0;
     right: 0;
+    left: anchor(--place left, 0px);
+    right: anchor(--place right, 0px);
     height: 3px;
     z-index: var(--z-toast);
     pointer-events: none;

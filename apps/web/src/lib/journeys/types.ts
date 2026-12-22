@@ -45,7 +45,26 @@ export interface JourneyCourseSummary {
  * cross-link is then omitted); the FE renders the primary (first) course.
  */
 export interface ContentCourseLinks {
-  courses: JourneyCourseSummary[];
+  courses: ContentCourseLink[];
+}
+
+/**
+ * One published course a piece is in, with its cover and the piece's place
+ * in it (Codex-4mxee.9). FE mirror of `@codex/shared-types`'
+ * `ContentCourseLink` (must stay equal): counted as the course's public page
+ * counts its curriculum, so a draft practice or a deleted stage never moves
+ * `position` or `total`. `stage` and `position` are null when the piece is
+ * not itself a published practice there.
+ */
+export interface ContentCourseLink extends JourneyCourseSummary {
+  coverImageUrl: string | null;
+  stage: { number: number; name: string } | null;
+  position: number | null;
+  total: number;
+  /** One-off price in pence, as the portal card shows it; null when not sold alone. */
+  priceCents: number | null;
+  /** The tiers that include the course; what it takes, never whether it is open to you. */
+  includedInTierIds: string[];
 }
 
 /**
@@ -82,6 +101,16 @@ export interface CourseCardSummary {
    * fallback on null, with no layout shift (Codex-eqh0z).
    */
   coverImageUrl: string | null;
+  /**
+   * The world its creator chose (Codex-4mxee.10.1), from its sales page's
+   * look; null or absent is Mist. OPTIONAL-additive.
+   */
+  world?: string | null;
+  /**
+   * Its cover carries its own lettering (Codex-4mxee.10.2), from its sales
+   * page's design; absent is false. OPTIONAL-additive.
+   */
+  lettered?: boolean;
 }
 
 /**
@@ -96,6 +125,14 @@ export interface JourneyPractice {
   durationSeconds: number | null;
   thumbnailUrl: string | null;
   sortOrder: number;
+  /**
+   * An article's reading time in seconds, by the public list's rule
+   * (`articleReadingSeconds`, @codex/content); null for any other kind or an
+   * article with nothing written. The dashboard's read alone sets it, so an
+   * article counts toward a portal's time to go (Codex-4mxee.10.4).
+   * OPTIONAL-additive: other reads and an older worker omit it.
+   */
+  readingSeconds?: number | null;
 }
 
 /** An ordered stage (a "gate") with its concurrent practice pool (SPEC §5). */

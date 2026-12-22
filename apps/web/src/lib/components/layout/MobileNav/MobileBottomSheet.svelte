@@ -5,7 +5,7 @@
 	import { buildPlatformUrl } from '$lib/utils/subdomain';
 	import { useStudioAccess } from '$lib/utils/studio-access.svelte';
 	import { getInitials } from '$lib/utils/format';
-	import { submitFormPost } from '$lib/utils/navigation';
+	import { signOut } from '$lib/auth/sign-out';
 	import {
 		LifeBuoyIcon,
 		LogInIcon,
@@ -26,9 +26,26 @@
 		open: boolean;
 		variant: 'platform' | 'org';
 		user: LayoutUser | null;
+		/**
+		 * A link in the sheet is about to open its page (Codex-4mxee.4.5): the
+		 * sheet closes, but its history step stays under the new page, so Back
+		 * comes back to it. Called before the sheet closes.
+		 */
+		onleave?: () => void;
 	}
 
-	let { open = $bindable(false), variant, user }: Props = $props();
+	let {
+		open = $bindable(false),
+		variant,
+		user,
+		onleave,
+	}: Props = $props();
+
+	/** A link opens its page: say so, then close. */
+	function leave() {
+		onleave?.();
+		open = false;
+	}
 
 	const studioAccess = useStudioAccess(() => ({ user, url: page.url }));
 	const showSupport = $derived(
@@ -67,6 +84,9 @@
 	function handleTouchStart(e: TouchEvent & { currentTarget: HTMLElement }) {
 		startY = currentY = e.touches[0].clientY;
 		dragged = scrolledDown(e.target, e.currentTarget) ? null : e.currentTarget;
+		// The panel follows the finger itself, frame by frame: no spring may
+		// lag behind it (one may still be running from the last release).
+		if (dragged) dragged.style.transition = '';
 	}
 
 	function handleTouchMove(e: TouchEvent) {
@@ -96,6 +116,10 @@
 			released = dragged;
 			open = false;
 		} else {
+			// Let go short of closing: it springs back up on the settle
+			// spring (the motion language, Codex-4mxee.4.1). The duration token
+			// collapses under Reduce Motion, so there it is back at once.
+			dragged.style.transition = 'transform var(--duration-settle) var(--ease-settle)';
 			dragged.style.transform = '';
 		}
 		dragged = null;
@@ -137,9 +161,7 @@
 						<a
 							href="/creators"
 							class="sheet__link"
-							onclick={() => {
-								open = false;
-							}}
+							onclick={leave}
 						>
 							<UsersIcon size={20} />
 							<span>{m.sidebar_creators()}</span>
@@ -148,9 +170,7 @@
 					<a
 						href="/pricing"
 						class="sheet__link"
-						onclick={() => {
-							open = false;
-						}}
+						onclick={leave}
 					>
 						<TagIcon size={20} />
 						<span>{m.sidebar_pricing()}</span>
@@ -159,9 +179,7 @@
 						<a
 							href={studioAccess.studioHref}
 							class="sheet__link"
-							onclick={() => {
-								open = false;
-							}}
+							onclick={leave}
 						>
 							<LayoutDashboardIcon size={20} />
 							<span>{m.nav_studio()}</span>
@@ -199,7 +217,7 @@
 								<span>{m.support_nav_label()}</span>
 							</a>
 						{/if}
-						<button class="sheet__link sheet__link--danger" onclick={() => submitFormPost('/logout')}>
+						<button class="sheet__link sheet__link--danger" onclick={signOut}>
 							<LogInIcon size={20} />
 							<span>{m.nav_log_out()}</span>
 						</button>

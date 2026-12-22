@@ -136,7 +136,57 @@ function external(css: string): string[] {
   return [...imports, ...urls];
 }
 
+/**
+ * A style's rules that would re-space the meta line by hand: a `gap` on the
+ * meta, or a margin on a part after the first (or its separator). base.css
+ * pulls each later part back over the gap by exactly `--card-meta-sep`, so a
+ * hand-set gap or margin shows a separator over a word, or lets one start a
+ * line again. A style tunes the spacing with `--card-meta-sep` alone.
+ */
+function metaRespacing(css: string): string[] {
+  const out: string[] = [];
+  const walk = (nodes: ReadonlyArray<CssNode>) => {
+    for (const node of nodes) {
+      if (node.type === 'Rule') {
+        const selectors = node.prelude.children.map((s) =>
+          uncommented(css.slice(s.start, s.end)).trim()
+        );
+        const meta = selectors.some((s) => /\.sc__meta$/.test(s));
+        const part = selectors.some((s) =>
+          /\.sc__meta >[^,]*\+ \[data-m[^\]]*\](::before)?$/.test(s)
+        );
+        for (const decl of node.block.children) {
+          if (decl.type !== 'Declaration') continue;
+          if (meta && /^(?:column-)?gap$/.test(decl.property))
+            out.push(`${selectors.join(', ')} { ${decl.property} }`);
+          if (part && /^margin/.test(decl.property))
+            out.push(`${selectors.join(', ')} { ${decl.property} }`);
+        }
+      } else if (
+        node.type === 'Atrule' &&
+        node.block &&
+        node.name !== 'keyframes'
+      ) {
+        walk(node.block.children);
+      }
+    }
+  };
+  walk(parseCss(css).children);
+  return out;
+}
+
 describe('the checks catch what they guard', () => {
+  test("a hand-set meta gap or a later part's margin is caught; the separator width is not", () => {
+    const css = `[data-card-style='x'] .sc__meta { gap: 0 4px; --card-meta-sep: 1em; }
+@container (max-width: 13rem) { [data-card-style='x'] .sc__meta > [data-m] + [data-m]::before { margin-inline-end: 4px; } }
+[data-card-style='x'] .sc__meta > [data-m]:first-child::before { margin-inline-end: 4px; }
+[data-card-style='x'] .sc__meta > [data-m='creator'] { display: none; }`;
+    expect(metaRespacing(css)).toEqual([
+      "[data-card-style='x'] .sc__meta { gap }",
+      "[data-card-style='x'] .sc__meta > [data-m] + [data-m]::before { margin-inline-end }",
+    ]);
+  });
+
   test('a selector list splits only at its top-level commas, inside at-rules too', () => {
     const css = `[data-card-style='x'] .sc:is(.a, .b), .sc { color: red; }
 @container (max-width: 13rem) { [data-card-style='x'] .sc, .stray { top: 0; } }
@@ -232,11 +282,83 @@ describe('card style sheets', () => {
     expect(missing).toEqual([]);
   });
 
+  test('a separator never starts a line: base.css hides it past the meta, and no style re-spaces the parts by hand', () => {
+    const squashed = uncommented(base).replace(/\s+/g, ' ');
+    expect(squashed).toContain(
+      'gap: 0 var(--card-meta-sep); overflow-x: clip;'
+    );
+    expect(squashed).toContain(
+      ':where(.sc__meta > [data-m] + [data-m]) { margin-inline-start: calc(-1 * var(--card-meta-sep)); }'
+    );
+    expect(squashed).toContain(
+      'display: inline-block; inline-size: var(--card-meta-sep); text-align: center;'
+    );
+    expect(
+      SHEET_IDS.flatMap((id) =>
+        metaRespacing(sheet(`${id}.css`)).map((hit) => `${id}.css: ${hit}`)
+      )
+    ).toEqual([]);
+  });
+
   test('no sheet imports another file or reaches off-site', () => {
     expect(
       files.flatMap((file) =>
         external(sheet(file)).map((hit) => `${file}: ${hit}`)
       )
     ).toEqual([]);
+  });
+});
+
+/**
+ * The 20 styles at about the same size (round C1, Codex-4mxee.2.1). Measured
+ * in Chromium on these sheets at 138-360px tiles: before, cinema's tile was
+ * 67-73% of the median style's height (and 139% under 13rem, its old poster)
+ * and the glass trio's 2-up phone tile 62-74%; after, every style 85-123%.
+ * These pins keep the two techniques in place: the glass tiles' card shape
+ * is a floor over a picture floor, never a fixed box; cinema and album size
+ * the picture, never the card.
+ */
+describe('tiles at about the same size (round C1)', () => {
+  const sheet = (id: string) =>
+    uncommented(readFileSync(join(SHEETS, `${id}.css`), 'utf8'));
+  const squash = (s: string) => s.replace(/\s+/g, ' ');
+
+  test('base.css derives both ratios from the card’s own cover shape', () => {
+    const base = squash(sheet('base'));
+    expect(base).toContain(
+      '--card-pic-ratio: min(var(--card-cover-ratio, 16 / 9), 1);'
+    );
+    expect(base).toMatch(/--card-floor-ratio: [\d./ ]+;/);
+  });
+
+  test.each([
+    'frost',
+    'floating-sheet',
+    'clear-glass',
+  ])('%s: the tile drops its fixed shape for a floor over the picture floor', (id) => {
+    const tile = squash(sheet(id)).match(
+      new RegExp(
+        `\\[data-card-style='${id}'\\] \\.sc\\[data-layout='tile'\\] \\{([^}]*)\\}`
+      )
+    )?.[1];
+    expect(tile, `${id}.css tile rule`).toBeDefined();
+    expect(tile).toContain('aspect-ratio: auto;');
+    expect(tile).toContain(
+      'min-block-size: calc(100cqi / (var(--card-cover-ratio)));'
+    );
+    expect(tile).toMatch(
+      /minmax\(calc\(100cqi \/ \(var\(--card-floor-ratio\)\)\), 1fr\)/
+    );
+  });
+
+  test('cinema and album: a tile sizes its picture from --card-pic-ratio', () => {
+    expect(squash(sheet('cinema'))).toContain(
+      "[data-card-style='cinema'] .sc[data-layout='tile'] .sc__media { aspect-ratio: var(--card-pic-ratio); }"
+    );
+    const album = squash(sheet('album'));
+    expect(album).toContain(
+      "[data-card-style='album'] .sc[data-layout='tile'] { --_art-ratio: var(--card-pic-ratio); }"
+    );
+    expect(album).toContain('aspect-ratio: var(--_art-ratio);');
   });
 });

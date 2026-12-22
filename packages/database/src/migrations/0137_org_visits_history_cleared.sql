@@ -1,0 +1,1 @@
+ALTER TABLE "org_visits" ADD COLUMN "history_cleared_at" timestamp with time zone;

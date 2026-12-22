@@ -26,6 +26,7 @@ import {
   type JourneyFixture,
   journeyFixture,
   journeyUrl,
+  parkedUntilKitDecision,
 } from '../helpers/journeys';
 
 test.describe.configure({ mode: 'default' });
@@ -49,6 +50,7 @@ async function openSubject(
   type: string,
   layout: string
 ): Promise<Locator> {
+  parkedUntilKitDecision();
   await page.goto(journeyUrl(baseURL as string, fixture));
   await expectSellPageRendered(page, fixture);
   const section = page.locator(

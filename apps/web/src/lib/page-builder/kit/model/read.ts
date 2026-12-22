@@ -21,18 +21,23 @@ export function readText(
   return max ? trimmed.slice(0, max) : trimmed;
 }
 
-/** Non-empty trimmed strings; absent when none survive. */
+/**
+ * Non-empty trimmed strings, each capped at `maxLength` characters as
+ * `readText` caps one; absent when none survive.
+ */
 export function readTextList(
   raw: Raw,
   key: string,
-  maxItems?: number
+  maxItems?: number,
+  maxLength?: number
 ): string[] | undefined {
   const value = raw[key];
   if (!Array.isArray(value)) return undefined;
   const out = value
     .filter((entry): entry is string => typeof entry === 'string')
     .map((entry) => entry.trim())
-    .filter((entry) => entry.length > 0);
+    .filter((entry) => entry.length > 0)
+    .map((entry) => (maxLength ? entry.slice(0, maxLength).trim() : entry));
   const capped = maxItems ? out.slice(0, maxItems) : out;
   return capped.length > 0 ? capped : undefined;
 }

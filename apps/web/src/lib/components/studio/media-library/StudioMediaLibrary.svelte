@@ -20,7 +20,8 @@
 <script lang="ts">
   import { onDestroy, onMount, untrack } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
-  import { boundSearchParam, gateSearchQuery, type MediaQueryInput } from '@codex/validation';
+  import { boundSearchParam, gateSearchQuery } from '@codex/validation/pure';
+  import type { MediaQueryInput } from '@codex/validation';
   import { page } from '$app/state';
   import { mediaStatus } from '$lib/client/media-status.svelte';
   import { uploadQueue } from '$lib/client/upload-queue.svelte';

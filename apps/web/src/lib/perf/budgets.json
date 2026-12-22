@@ -1,0 +1,209 @@
+{
+  "about": "The Org Home speed budgets (Codex-4mxee.10.12): every number in the performance plan's table 'The bar, as numbers', each with its reason and the check that reads it. This file fails nothing itself; every check reads it. Numbers only get tighter. Raising a limit (or one place's), removing a budget (or one of its places) or making a blocking budget report-only needs the OWNER's countersign, as the architecture gate's exceptions already work: a trailer 'G0-RAISE: BUDGET <id>@<hash> - <reason>' in a commit with no Claude Co-Authored-By line. An agent trailer never counts. budgets.test.ts prints the line to sign. Counts block; timings report (owner, 2026-12-16).",
+  "measured": "Today's numbers: the performance session, 2026-12-16, a production build of c28925c61 on the owner's Mac (perf/browser.html and perf/browser-baseline-2026-12-16.json). The three code-weight budgets (script.perPlaceKb, style.perPlaceKb, script.sharedKb) are counted by the weight check from the production build since part 10.15 (2026-12-17).",
+  "budgets": {
+    "move.requests": {
+      "limit": 0,
+      "unit": "requests",
+      "better": "lower",
+      "blocks": true,
+      "today": "1 or 2 (For you to Browse is 2: /browse answered a redirect, then /watch was asked)",
+      "reason": "A place drawn from the browser's copy has nothing to wait for (owner, 2026-12-16). A count never flickers: requests and bytes per move were identical across three runs of every move, so it can block. A move that asks nothing also cannot trip the 100-a-minute rate limit by browsing (40 moves in a row locked a person out today).",
+      "scope": "a move to a local-first place: Watch, Listen and Read since part 10.9; Portals, You, New since, a topic and Your library since part 10.10. Not For you: it keeps its server load because the Front's kept copy needs one, so its move asks 1 request, its own data, which reads no worker beyond the org (part 10.10, the lead's option 1, 2026-12-17)",
+      "readers": ["apps/web/e2e/org/moves.spec.ts"]
+    },
+    "back.requests": {
+      "limit": 0,
+      "unit": "requests",
+      "better": "lower",
+      "blocks": true,
+      "today": "1 (the back button asked the server again)",
+      "reason": "Going back is the same as moving: the place you left is still in the browser's copy, so the back button asks nothing (owner, 2026-12-16).",
+      "scope": "the back button onto a local-first place",
+      "readers": ["apps/web/e2e/org/moves.spec.ts"]
+    },
+    "move.drawnMs": {
+      "limit": 100,
+      "unit": "ms",
+      "better": "lower",
+      "blocks": false,
+      "today": "1,200 to 2,200 ms (the server's wait, then a 0.3-0.4 s cross-fade)",
+      "reason": "Under 0.1 s from the click to the place drawn, local or deployed (the owner decided this). Timed to the FIRST frame of the new place, never the end of a stream. A timing spreads by up to 1.3 s on a busy machine, so it is reported and charted for two weeks, then reviewed by the owner; it never blocks.",
+      "scope": "a move to a local-first place",
+      "readers": ["apps/web/e2e/org/moves.spec.ts"]
+    },
+    "back.drawnMs": {
+      "limit": 100,
+      "unit": "ms",
+      "better": "lower",
+      "blocks": false,
+      "today": "1,500 ms",
+      "reason": "The back button draws the place you left as fast as a move does. Reported, never blocking, as move.drawnMs.",
+      "scope": "the back button onto a local-first place",
+      "readers": ["apps/web/e2e/org/moves.spec.ts"]
+    },
+    "firstVisit.onScreenMs": {
+      "limit": 1000,
+      "unit": "ms",
+      "better": "lower",
+      "blocks": false,
+      "today": "700 to 2,700 ms",
+      "reason": "A first visit shows something within a second on every place (accepted as a start, owner 2026-12-16). A timing: reported, never blocking.",
+      "scope": "every place, a first visit",
+      "readers": [
+        "perf/measure-browser.mjs (the performance session's measuring tool; the first-visit test will read this when it is wired in)"
+      ]
+    },
+    "firstVisit.usableMs": {
+      "limit": 1500,
+      "unit": "ms",
+      "better": "lower",
+      "blocks": false,
+      "today": "900 to 3,100 ms",
+      "reason": "A first visit is usable (its links work) within 1.5 s on every place (accepted as a start, owner 2026-12-16). A timing: reported, never blocking.",
+      "scope": "every place, a first visit",
+      "readers": [
+        "perf/measure-browser.mjs (the performance session's measuring tool; the first-visit test will read this when it is wired in)"
+      ]
+    },
+    "script.perPlaceKb": {
+      "limit": 391,
+      "target": 350,
+      "unit": "kB (1,024 bytes) of script at brotli 5, as the weight check counts it (apps/web/scripts/check-weight.mjs): what a place loads before it starts (Kit's two entries, the root layout, the route's layouts and its page, with every file they import statically; a dynamic import() is a later read and is not counted), read from the production build's client manifest, each file once, rounded to the nearest kB",
+      "better": "lower",
+      "blocks": true,
+      "today": "316 to 389 kB as the weight check counts it (For you is the heaviest), each place's cap 1 kB over its own: a production build of 58dd36dd7, the search screen read in the background (part 10.18 step 6, 2026-12-19). At the end of part 10.18 before it it was 335 to 408 kB (6ca591b16). After part 10.17 it was 333 to 405 kB: a production build of the build branch after part 10.17 (no place loads zod or the validation barrel: browser code takes the package's zod-free entry), 2026-12-18. After part 10.16 (Paraglide 3, the words in modules of 16 messages) the same count was 363 to 435 kB; after part 10.15's cuts (2026-12-17) the same count was 425 to 493 kB, and 513 to 572 kB before them. The browser's count on c28925c61 (everything fetched until the network went quiet, the dynamic imports too) was 555 to 736 kB (perf/browser-baseline-2026-12-16.json).",
+      "reason": "No worse from day one, then under 350 kB (accepted as a start, owner 2026-12-16). A byte count does not flicker, so it can block. 350 kB of it is shared by every place (416 kB before part 10.16 split the one-file wording into modules; perf/weight-1.html sizes the cuts still to come). Each place is capped at its own number: today's, before any cut (owner, 2026-12-16: 'Yes, cap it at today'), then lowered to the weight check's count once part 10.15's cuts landed (lead, 2026-12-17: every cap to the check's own new numbers), and again once parts 10.16 and 10.17 landed, so no place can grow into the room a heavier place leaves. Raised by 3 kB, every place and the limit, for part 10.18 while it builds (owner, 2026-12-18: room for all of 10.18); the caps drop to the final sizes after 10.18. The piece page's raised again, from 399 to 400 kB (owner 2026-12-19: hash-rename noise swings the piece page by about ±50 B; idea 4 adds no piece code): a change to any file read later renames the hashed files the page names, and their names compress a few dozen bytes better or worse, which was more than the page's room. The final caps (owner 2026-12-19: 10.18's room ends; each cap is its measured size + 1 kB, so hash-rename noise never fails a build): its measured size at the end of part 10.18 (a production build of 6ca591b16, 2026-12-19, brotli bytes / 1,024) plus 1 kB, rounded up to a whole kB, and the limit the loosest place's. Lowered by the same rule once the search screen left every place's first script (owner 2026-12-19, part 10.18 step 6: 'load search in the background'; a production build of 58dd36dd7).",
+      "scope": "the script one place sends on a first visit",
+      "readers": ["apps/web/scripts/check-weight.mjs"],
+      "places": {
+        "/": 391,
+        "/watch": 339,
+        "/listen": 339,
+        "/read": 339,
+        "/topics/healing": 346,
+        "/portals": 340,
+        "/new": 328,
+        "/you": 317,
+        "/library": 323,
+        "/content/morning-somatic-flow": 382,
+        "/journeys/bone-deep/dashboard": 333
+      }
+    },
+    "style.perPlaceKb": {
+      "limit": 58,
+      "unit": "kB (1,024 bytes) of styles at brotli 5, as the weight check counts it (apps/web/scripts/check-weight.mjs): what a place loads before it starts (Kit's two entries, the root layout, the route's layouts and its page, with the CSS files those chunks list; a dynamic import() is a later read and is not counted), read from the production build's client manifest, each file once, rounded to the nearest kB",
+      "better": "lower",
+      "blocks": true,
+      "today": "36 to 56 kB as the weight check counts it (For you is the heaviest), each place's cap 1 kB over its own: the same build as the script, the search screen read in the background (2026-12-19); 39 to 60 kB at the end of part 10.18 before it; 39 to 60 kB after part 10.17. Before the cuts the same count was 53 to 69 kB. The browser's count on c28925c61 was 60 to 92 kB.",
+      "reason": "The owner capped code weight at today's size before any cut. Styles count beside script: the frame's styles load on every place, and a byte count does not flicker, so it can block. Each place is capped at its own number: today's, before any cut (owner, 2026-12-16: 'Yes, cap it at today'), then lowered to the weight check's count once part 10.15's cuts landed (lead, 2026-12-17: every cap to the check's own new numbers), so no place can grow into the room a heavier place leaves. Raised by 1 kB, every place and the limit, for part 10.18 while it builds (owner, 2026-12-18: room for all of 10.18); the caps drop to the final sizes after 10.18. The final caps (owner 2026-12-19: 10.18's room ends; each cap is its measured size + 1 kB, so hash-rename noise never fails a build): its measured size at the end of part 10.18 (a production build of 6ca591b16, 2026-12-19, brotli bytes / 1,024) plus 1 kB, rounded up to a whole kB, and the limit the loosest place's. Lowered by the same rule once the search screen's styles left every place's first load (part 10.18 step 6; a production build of 58dd36dd7).",
+      "scope": "the styles one place sends on a first visit, on the show org",
+      "places": {
+        "/": 58,
+        "/watch": 46,
+        "/listen": 46,
+        "/read": 46,
+        "/topics/healing": 47,
+        "/portals": 42,
+        "/new": 41,
+        "/you": 38,
+        "/library": 38,
+        "/content/morning-somatic-flow": 51,
+        "/journeys/bone-deep/dashboard": 41
+      },
+      "readers": ["apps/web/scripts/check-weight.mjs"]
+    },
+    "script.sharedKb": {
+      "limit": 303,
+      "unit": "kB (1,024 bytes) at brotli 5, as the weight check counts it (apps/web/scripts/check-weight.mjs)",
+      "better": "lower",
+      "blocks": true,
+      "today": "301 kB in 167 files once the search screen is read in the background (part 10.18 step 6, 58dd36dd7, 2026-12-19); 321 kB in 180 files at the end of part 10.18 before it (6ca591b16); 319 kB in 177 files after part 10.17 (no zod and no validation barrel; 350 kB in 178 files just before it, after part 10.16, the words in modules of 16 messages; 412 kB in 153 files before that, 2026-12-18); 416 kB in 155 files after part 10.15's cuts (a production build of the build branch, 2026-12-17); 513 kB in 200 files before them on the same branch, over the 504 kB the plan counted on c28925c61 (the frame had grown by about 25 kB since: HealthBanner, the subscription store, payments due).",
+      "reason": "Every place pays this before its own script, so growth here moves every place at once. Capped at today before any cut (owner, 2026-12-16), then lowered to the count after part 10.15's cuts (the piece page read on the first peek, the messages called by name); perf/weight-1.html sizes the cuts still to come. Raised by 3 kB for part 10.18 while it builds (owner, 2026-12-18: room for all of 10.18); the cap drops to the final size after 10.18. The final cap (owner 2026-12-19: 10.18's room ends; each cap is its measured size + 1 kB, so hash-rename noise never fails a build): the measured size at the end of part 10.18 (321.34 kB, a production build of 6ca591b16, 2026-12-19) plus 1 kB, rounded up to a whole kB. Lowered by the same rule once the search screen left it (owner 2026-12-19: 'load search in the background'): 301.44 kB (58dd36dd7) plus 1 kB.",
+      "scope": "the script every place shares: the files that every place in script.perPlaceKb loads before it starts (the static-import closure of Kit's two entries, the root layout, the frame and the place's page), read from .svelte-kit/output/client/.vite/manifest.json",
+      "readers": ["apps/web/scripts/check-weight.mjs"]
+    },
+    "freeze.slowCpuMs": {
+      "limit": 200,
+      "unit": "ms",
+      "better": "lower",
+      "blocks": false,
+      "today": "500 ms on For you, with the processor slowed four times",
+      "reason": "On a slower phone or laptop the longest freeze stays under 0.2 s, so a tap is answered (accepted as a start, owner 2026-12-16). A timing: reported, never blocking.",
+      "scope": "every place, a first visit, the processor slowed four times",
+      "readers": ["perf/measure-browser.mjs (--throttle 4)"]
+    },
+    "layoutShift": {
+      "limit": 0.1,
+      "unit": "layout shift score",
+      "better": "lower",
+      "blocks": false,
+      "today": "0.06 at worst",
+      "reason": "Things do not jump as the page loads: 'good' is under 0.1, and it stays there. A measurement that moves with timing, so it is reported.",
+      "scope": "every place, a first visit",
+      "readers": ["perf/measure-browser.mjs"]
+    },
+    "workerCalls.perPlace": {
+      "limit": 22,
+      "unit": "worker calls",
+      "better": "lower",
+      "blocks": true,
+      "today": "8 to 22 calls at run time (For you is 18 to 22; part 10.8 took six moves from 63 calls to 38). The loader rule counts the distinct reads each load names: 0 to 17 after part 10.10 (the frame 17; the org's address 11, the Front's reads and the org read, since For you reads nothing there). Part 10.11 (2026-12-18): the org read itself (org.getPublicInfo through org-place's readPlace and readPlaceOrg) is no longer counted, as parent()'s never was, so the piece page and the sales page could swap parent() for readPlaceOrg without a raise; the places that already used them each count one fewer, and their caps are lowered to it: the org's address 11 -> 10, the Front's preview 7 -> 6, the dashboard 8 -> 7, membership 8 -> 7",
+      "reason": "The loader rule caps what one place asks of the workers. A start: no place asks more than the most any place asks today; the loader rule sets each place's own cap and only ever lowers it.",
+      "scope": "one place's server load: the distinct worker reads it names, followed through the app's own modules (apps/web/scripts/check-loader-rule.mjs)",
+      "places": {
+        "/": 10,
+        "/ (frame)": 17,
+        "/brand-preview/front": 6,
+        "/checkout/success": 2,
+        "/content/[contentSlug]": 12,
+        "/creators": 1,
+        "/explore": 5,
+        "/journeys/[journeySlug]": 5,
+        "/journeys/[journeySlug]/checkout": 2,
+        "/journeys/[journeySlug]/checkout/success": 7,
+        "/journeys/[journeySlug]/dashboard": 7,
+        "/journeys/[journeySlug]/practice/[contentSlug]": 0,
+        "/membership": 7,
+        "/pricing": 5,
+        "/subscription/success": 1
+      },
+      "readers": [
+        "apps/web/scripts/check-loader-rule.mjs",
+        "Codex-4mxee.10.14 (the loader rule, lands with parts 10.10 and 10.11)"
+      ]
+    },
+    "firstPage.frameDataKb": {
+      "limit": 24,
+      "unit": "kB of the frame's data, uncompressed, on the show org",
+      "better": "lower",
+      "blocks": true,
+      "today": "5.1 kB (1.7 kB brotli) before part 10.9; 23.3 kB (5.5 kB brotli) after it, on Of Blood & Bones as a follower, of which the org's sets are 18.7 kB for its 29 pieces (7 videos, 7 recordings, 15 articles), about 0.6 kB a piece. Measured 2026-12-16 on the local dev stack. Measured as BOTH the follower and the member since 2026-12-17: a topic is 22.9 kB as the follower (priya) and 23.3 kB as the member with portals under way (viewer), once it streams the member's own rows (it was 27.2 kB for the member while it awaited them; the owner, 2026-12-17: \"Stream it too\").",
+      "reason": "The design's second open point, settled by part 10.9: the catalogue rides along once, on the first page, so every move after it asks nothing. On the show org that costs 18 kB more on a first page (3.8 kB brotli) and saves Watch's own 6.2 kB answer on every move. It grows with the catalogue, about 0.6 kB a piece, up to the kind view's cap of 300 a kind: an org near the cap would carry about half a megabyte, which is the case to review before one exists.",
+      "scope": "the org layout's server data on a first page, for someone inside",
+      "readers": [
+        "the lane's weight tool (weight-e10g.mjs, kept with the performance handover); the first-visit test will read this when it is wired in"
+      ]
+    },
+    "front.loadCalls": {
+      "limit": 6,
+      "unit": "worker calls",
+      "better": "lower",
+      "blocks": true,
+      "today": "6 (Codex-4mxee.12.1): the catalogue, the portals, the counts, the plans, the subjects and the people, each with no session; the org read is the layout's, made once per request.",
+      "reason": "The Front asks the same six lists for everyone and nothing about the person looking (D2 figure 1, its first rule): a new block draws from these lists, or argues its own call here.",
+      "scope": "the Front's own server load, for a visitor at the org's address (lib/server/front.ts)",
+      "readers": ["apps/web/src/lib/server/front.test.ts"]
+    },
+    "front.pageDataKb": {
+      "limit": 8,
+      "unit": "kB of the Front's page data (its __data.json node, streamed parts included), uncompressed, on the show org",
+      "better": "lower",
+      "blocks": true,
+      "today": "7.4 kB on Of Blood & Bones (29 pieces, 4 portals, 6 subjects, 1 person), signed out, on the local dev stack, 2026-12-17; 25.6 kB before the Front sent only what it draws. The first figure, 5.6 kB, was the org layout's node: the gate asked for that node alone.",
+      "reason": "The Front sends only what it draws (lib/server/front.ts): at most six pieces, mapped, with the counts and the offer summed on the server over the 50 it reads; each portal row as its card reads it. So the data no longer grows with the catalogue, but it does with the portals (up to 12), the subjects and the people (up to 12) and their words. A byte count does not flicker, so it can block.",
+      "scope": "the Front's page data on a first visit, for a visitor",
+      "readers": ["apps/web/e2e/org/member.spec.ts"]
+    }
+  }
+}

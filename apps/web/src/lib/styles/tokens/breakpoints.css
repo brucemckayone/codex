@@ -19,3 +19,4 @@
 @custom-media --below-sm (max-width: 39.9375rem);   /* 639px */
 @custom-media --below-md (max-width: 47.9375rem);   /* 767px */
 @custom-media --below-lg (max-width: 63.9375rem);   /* 1023px */
+@custom-media --below-xl (max-width: 79.9375rem);   /* 1279px */

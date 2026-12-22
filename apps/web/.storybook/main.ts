@@ -1,38 +1,10 @@
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname } from 'node:path';
 import type { StorybookConfig } from '@storybook/sveltekit';
+import type { Plugin } from 'vite';
 
 const require = createRequire(import.meta.url);
-
-// Swallow build-tool PostHog shutdown-timeout rejections.
-//
-// `@inlang/paraglide-js` (transitively via `@inlang/paraglide-sveltekit/vite`,
-// loaded by `apps/web/vite.config.ts`) constructs a `posthog-node` client at
-// module load time with no env-var gate. When `storybook build` finishes the
-// transform phase and Node tears the process down, PostHog's flush can hang
-// (offline, slow DNS, blocked egress) and its internal 1s shutdown timeout
-// rejects with no `.catch()` handler. Under Node 20's strict mode the orphan
-// rejection crashes the build with exit 7 *after* Storybook has already
-// emitted the static bundle.
-//
-// We do NOT want to suppress real rejections — only the well-known PostHog
-// telemetry shutdown. Match the exact message string from posthog-node@4.x
-// (see node_modules/.pnpm/posthog-node@*/lib/node/index.cjs).
-if (typeof process !== 'undefined' && !('__codexPosthogSilencer' in process)) {
-  Object.defineProperty(process, '__codexPosthogSilencer', { value: true });
-  process.on('unhandledRejection', (reason: unknown) => {
-    const message =
-      typeof reason === 'string' ? reason : (reason as Error)?.message;
-    if (
-      typeof message === 'string' &&
-      message.includes('Timeout while shutting down PostHog')
-    ) {
-      return; // build-tool telemetry — safe to drop
-    }
-    // Re-throw everything else so we keep crash-on-rejection semantics for real bugs.
-    throw reason;
-  });
-}
 
 const config: StorybookConfig = {
   stories: ['../src/**/*.stories.@(js|ts|svelte)'],
@@ -43,10 +15,73 @@ const config: StorybookConfig = {
     getAbsolutePath('@storybook/addon-svelte-csf'),
     getAbsolutePath('@storybook/addon-interactions'),
   ],
+  viteFinal: (vite) => ({
+    ...vite,
+    plugins: [remoteFunctionStubs(), ...(vite.plugins ?? [])],
+  }),
 };
 
 export default config;
 
 function getAbsolutePath(value: string): string {
   return dirname(require.resolve(`${value}/package.json`));
+}
+
+const REMOTE_FILE = /\.remote\.(ts|js)$/;
+const REMOTE_IMPORT = /\.remote(\.(ts|js))?$/;
+const STUB = '\0storybook-remote-stub:';
+// Not a `.remote.*` id, or SvelteKit's remote plugin would empty it again.
+const STUB_END = '.stub.js';
+
+/**
+ * A remote module's functions, by name, as stubs. Storybook builds the
+ * client alone, and SvelteKit learns a remote module's exports only from
+ * the server build (or a dev server), so here it emits each one empty and
+ * a component importing a remote function by name fails the build. A stub
+ * throws if a story calls it: remote functions run on the server.
+ */
+function remoteFunctionStubs(): Plugin {
+  return {
+    name: 'storybook-remote-function-stubs',
+    enforce: 'pre',
+    async resolveId(source, importer, options) {
+      if (source.startsWith(STUB) || !REMOTE_IMPORT.test(source)) return null;
+      const resolved = await this.resolve(source, importer, {
+        ...options,
+        skipSelf: true,
+      });
+      if (!resolved || !REMOTE_FILE.test(resolved.id)) return null;
+      return `${STUB}${resolved.id}${STUB_END}`;
+    },
+    load(id) {
+      if (!id.startsWith(STUB)) return null;
+      const file = id.slice(STUB.length, -STUB_END.length);
+      this.addWatchFile(file);
+      const names = remoteExports(readFileSync(file, 'utf8'));
+      return [
+        'const stub = (name) => () => {',
+        "  throw new Error(name + ' is a remote function: it runs on the server, not in Storybook');",
+        '};',
+        ...names.map((name) => `export const ${name} = stub('${name}');`),
+      ].join('\n');
+    },
+  };
+}
+
+/** The names a remote module exports: its functions, and those it hands on. */
+function remoteExports(source: string): string[] {
+  const names = new Set<string>();
+  for (const [, name] of source.matchAll(/^export\s+const\s+(\w+)\s*=/gm)) {
+    if (name) names.add(name);
+  }
+  for (const [, list] of source.matchAll(/^export\s*\{([^}]*)\}\s*from\b/gm)) {
+    for (const part of list?.split(',') ?? []) {
+      const name = part
+        .trim()
+        .split(/\s+as\s+/)
+        .pop();
+      if (name) names.add(name);
+    }
+  }
+  return [...names];
 }

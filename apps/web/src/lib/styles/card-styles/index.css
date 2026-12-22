@@ -31,9 +31,14 @@
   --_r: min(calc(var(--radius-md) * var(--card-radius-scale)), var(--space-4));
   /* Paper pushed AWAY from the ink (toward white under a dark ink, black
      under a light one): on a mid-tone ground (Tidewater's teal) the org's
-     surface-card is lighter than the ground and white ink fell to 4.0:1. */
+     surface-card is lighter than the ground and white ink fell to 4.0:1.
+     A very dark paper is lifted a little, but never past the card it is
+     made from (round B3): the link is nudged against the org's grounds,
+     the card among them, and the uncapped lift read its CTA at 4.48:1 in
+     dark. Mixed 12% toward black, a paper's l is 88% of the card's, so the
+     card's own l is 12/88 of the paper's above it. */
   --_away: oklch(from var(--card-ink) clamp(0, (0.6 - l) * 1000, 1) 0 0);
-  --_paper: oklch(from color-mix(in oklab, var(--color-surface-card), var(--_away) 12%) calc(l + 0.05 * clamp(0, (0.3 - l) * 1000, 1)) c h);
+  --_paper: oklch(from color-mix(in oklab, var(--color-surface-card), var(--_away) 12%) calc(l + min(0.05, l * 12 / 88) * clamp(0, (0.3 - l) * 1000, 1)) c h);
   --_hair: var(--border-width) solid var(--card-rule);
   border: var(--_hair);
   border-radius: var(--_r);

@@ -3,9 +3,9 @@ name: Storybook Build Gate
 # Fast-feedback gate that catches Storybook build regressions before they
 # hide in the slower E2E Web Tests suite (which takes 6+ min). Runs on
 # PRs that touch the Storybook config, story files, the components those
-# stories consume, or the Vite/Paraglide config that historically pulled
-# in PostHog and crashed the build (see apps/web/.storybook/main.ts
-# PostHog rejection-filter comment for context).
+# stories consume, or the Vite/Paraglide config (Paraglide 1.x pulled in
+# PostHog, whose shutdown timeout crashed the build; 3.x has no telemetry,
+# Codex-4mxee.10.16).
 
 on:
   pull_request:

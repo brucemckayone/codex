@@ -42,6 +42,8 @@ const hostRef = vi.hoisted(() => ({
 const getRequestEventMock = vi.hoisted(() =>
   vi.fn(() => ({
     platform: { env: {} },
+    // The request's read memo lives here (request-reads), as on a real event.
+    locals: {},
     cookies: {
       get: vi.fn(() => ({ value: 'session-cookie' })),
       set: vi.fn(),

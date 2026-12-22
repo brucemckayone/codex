@@ -28,6 +28,7 @@ import {
   journeyFixture,
   journeyUrl,
   orgUrl,
+  parkedUntilKitDecision,
 } from '../helpers/journeys';
 import { captureSeededCreatorCookies } from '../helpers/subscription';
 
@@ -38,6 +39,7 @@ async function open(
   baseURL: string,
   theme: Theme
 ): Promise<Page> {
+  parkedUntilKitDecision();
   const fixture = journeyFixture('studio-alpha', 'tending-the-grief');
   const url = journeyUrl(baseURL, fixture);
   const context = await browser.newContext({

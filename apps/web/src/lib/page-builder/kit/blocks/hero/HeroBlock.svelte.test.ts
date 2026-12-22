@@ -294,6 +294,27 @@ describe('HeroBlock', () => {
       expect(document.body.querySelector('img, video')).toBeNull();
     });
 
+    // Codex-0hkkt: a hero press only ever plays the 30 s preview (InlineFilm
+    // is given no film to ask for in full), so its default says so.
+    it('says "Play the preview" by default, and the creator\'s own label when set', async () => {
+      const context = sampleContext({
+        media: { heroClip: { playlistUrl: '/clip.m3u8' } },
+        mediaBaseUrl: CDN,
+      });
+      await render(
+        { heading: 'H', image, media: 'video' },
+        { layout: 'split', context }
+      );
+      expect(document.body.textContent).toContain('Play the preview');
+      expect(document.body.textContent).not.toContain('Watch the film');
+      unmount(app);
+      await render(
+        { heading: 'H', image, media: 'video', watchLabel: 'See the opening' },
+        { layout: 'split', context }
+      );
+      expect(document.body.textContent).toContain('See the opening');
+    });
+
     // Codex-61zsk.13: one 800px image across a cover band upscales. The
     // centred hero's frame is the reading measure (Codex-61zsk.73).
     const DRAWN_AT: Record<string, string> = {

@@ -14,7 +14,7 @@
 -->
 <script lang="ts">
   import type { PageSection } from '@codex/shared-types';
-  import { tick } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import PageMediaPanel from '$lib/components/page-builder/PageMediaPanel.svelte';
   import PagePricingPanel from '$lib/components/page-builder/PagePricingPanel.svelte';
   import PageSeoPanel from '$lib/components/page-builder/PageSeoPanel.svelte';
@@ -61,9 +61,14 @@
     orgDomain: string;
     /** The tab it opens on (a `?tab=` deep link); the Page tab by default. */
     initialTab?: EditorTab;
+    /**
+     * The section it opens on (a `?section=` deep link: a portal's page's
+     * "Open in the builder", Codex-4mxee.10.2), selected and scrolled to.
+     */
+    initialSection?: string | null;
   }
 
-  const { session, orgDomain, initialTab = 'page' }: Props = $props();
+  const { session, orgDomain, initialTab = 'page', initialSection = null }: Props = $props();
 
   /** The inspector's width, in rem — shared by the grid and the placement rule. */
   const INSPECTOR_REM = 20;
@@ -192,6 +197,12 @@
     select(id);
     reveal(id);
   }
+
+  // Opened on one section (`?section=`): once, when the canvas is there, if the page has it.
+  onMount(() => {
+    const id = initialSection;
+    if (id && pageBuilder.pending?.sections.some((s) => s.id === id)) selectAndReveal(id);
+  });
 
   /*
    * A section picked by the creator is inspected too (contract §7), so with

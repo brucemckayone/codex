@@ -48,6 +48,11 @@
     follow?: { following: boolean; busy: boolean; onfollow: () => void };
     /** When true, attempts muted autoplay after HLS init. Default: false */
     autoplay?: boolean;
+    /**
+     * Mounted by a press (the piece page's "Play a 30-second preview",
+     * Codex-4mxee.9.2): it starts with sound, as a press may.
+     */
+    pressed?: boolean;
     /** An audio item: the replay says "Listen", as the paywall does (C2-W4). */
     audio?: boolean;
   }
@@ -60,6 +65,7 @@
     end,
     follow,
     autoplay = false,
+    pressed = false,
     audio = false,
   }: Props = $props();
 
@@ -135,7 +141,7 @@
     src={previewUrl}
     {poster}
     title={contentTitle ?? m.player_preview_label()}
-    start={autoplay ? 'muted' : 'paused'}
+    start={pressed ? 'sound' : autoplay ? 'muted' : 'paused'}
     limit={PREVIEW_TIME_LIMIT}
     badge
     controls

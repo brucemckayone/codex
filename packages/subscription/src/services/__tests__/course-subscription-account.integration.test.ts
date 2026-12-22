@@ -62,6 +62,8 @@ describe('course subscriptions on the account page (Codex-2hxff.52)', () => {
   let orgSlug: string;
   const userIds: string[] = [];
   const courseIds: string[] = [];
+  /** Organisations a test makes beside this file's own. */
+  const otherOrgIds: string[] = [];
 
   beforeAll(async () => {
     db = setupTestDatabase();
@@ -140,6 +142,11 @@ describe('course subscriptions on the account page (Codex-2hxff.52)', () => {
     await db
       .delete(schema.organizations)
       .where(eq(schema.organizations.id, orgId));
+    if (otherOrgIds.length > 0) {
+      await db
+        .delete(schema.organizations)
+        .where(inArray(schema.organizations.id, otherOrgIds));
+    }
     await db.delete(schema.users).where(inArray(schema.users.id, userIds));
     await teardownTestDatabase();
   });
@@ -309,6 +316,34 @@ describe('course subscriptions on the account page (Codex-2hxff.52)', () => {
       });
     });
 
+    it('says whether the portal sells both billings, from its live plan only (Codex-4mxee.10.7)', async () => {
+      const me = await subscriber();
+      const target = await course();
+      await created(stripeSub(me, target));
+      // A deleted plan row beside the live one: the card is read once, from the live one.
+      await db.insert(schema.courseSubscriptionPlans).values({
+        courseId: target.course.id,
+        priceMonthly: 100,
+        priceAnnual: 1000,
+        stripeProductId: `prod_${randomUUID().slice(0, 8)}`,
+        stripePriceMonthlyId: `price_m_${randomUUID().slice(0, 8)}`,
+        stripePriceAnnualId: null,
+        isActive: false,
+        deletedAt: new Date(),
+      });
+
+      const before = await service.listForUser(me, { page: 1, limit: 20 });
+      expect(before.items).toHaveLength(1);
+      expect(before.items[0]).toMatchObject({ sellsBoth: true });
+
+      await db
+        .update(schema.courseSubscriptionPlans)
+        .set({ isActive: false })
+        .where(eq(schema.courseSubscriptionPlans.id, target.plan.id));
+      const after = await service.listForUser(me, { page: 1, limit: 20 });
+      expect(after.items[0]).toMatchObject({ sellsBoth: false });
+    });
+
     it('pages: limit 2, page 2 is the oldest one, the total counts all three', async () => {
       const me = await subscriber();
       const ids: string[] = [];
@@ -325,6 +360,197 @@ describe('course subscriptions on the account page (Codex-2hxff.52)', () => {
         total: 3,
         totalPages: 2,
       });
+    });
+
+    // Your membership inside the org (Codex-4mxee.10.7).
+    it("organizationId: only the courses that org owns, judged by the course, not the row's copy", async () => {
+      const me = await subscriber();
+      const otherOrgId = takeFirst(
+        await db
+          .insert(schema.organizations)
+          .values({ name: 'Elsewhere', slug: createUniqueSlug('cs-else') })
+          .returning({ id: schema.organizations.id })
+      ).id;
+      otherOrgIds.push(otherOrgId);
+      const here = await course('Here');
+      const there = await course('There');
+      await db
+        .update(schema.courses)
+        .set({ organizationId: otherOrgId })
+        .where(eq(schema.courses.id, there.course.id));
+      const { row: mine } = await created(stripeSub(me, here));
+      // Its metadata, and so the row's organization_id, still names this
+      // file's org: the course's own organisation must decide.
+      const { row: theirs } = await created(stripeSub(me, there));
+
+      const atHere = await service.listForUser(me, {
+        page: 1,
+        limit: 20,
+        organizationId: orgId,
+      });
+      const atThere = await service.listForUser(me, {
+        page: 1,
+        limit: 20,
+        organizationId: otherOrgId,
+      });
+
+      expect(atHere.items.map((item) => item.id)).toEqual([mine.id]);
+      expect(atHere.pagination.total).toBe(1);
+      expect(atThere.items.map((item) => item.id)).toEqual([theirs.id]);
+      expect(atThere.pagination.total).toBe(1);
+    });
+  });
+
+  // ─── A waiting change of billing (Codex-4mxee.10.7, migration 0138) ─────
+
+  describe('a waiting move to monthly on the row', () => {
+    const RECORD = {
+      codex_move_interval: 'month',
+      codex_move_price_id: 'price_monthly',
+      codex_move_amount: '5000',
+    };
+
+    /** The same subscription billed yearly, with `metadata` added to its own. */
+    function yearly(
+      sub: Stripe.Subscription,
+      metadata: Record<string, string> = {},
+      interval: 'month' | 'year' = 'year'
+    ): Stripe.Subscription {
+      const item = takeFirst(sub.items.data);
+      return {
+        ...sub,
+        metadata: { ...sub.metadata, ...metadata },
+        items: {
+          ...sub.items,
+          data: [
+            {
+              ...item,
+              price: {
+                ...item.price,
+                unit_amount: interval === 'year' ? 50000 : 5000,
+                recurring: { ...item.price.recurring, interval },
+              },
+            },
+          ],
+        },
+      } as Stripe.Subscription;
+    }
+
+    it('the list reads it from the row, landing at the period end', async () => {
+      const me = await subscriber();
+      const { row } = await created(stripeSub(me, await course()));
+      await db
+        .update(schema.courseSubscriptions)
+        .set({
+          billingInterval: 'year',
+          pendingBillingInterval: 'month',
+          pendingAmountCents: 5000,
+        })
+        .where(eq(schema.courseSubscriptions.id, row.id));
+
+      const listed = await service.listForUser(me, {
+        page: 1,
+        limit: 20,
+        organizationId: orgId,
+      });
+
+      expect(listed.items[0]?.waitingBilling).toEqual({
+        interval: 'month',
+        amountCents: 5000,
+        effectiveAt: row.currentPeriodEnd.toISOString(),
+      });
+    });
+
+    it('nothing waiting: null on the card', async () => {
+      const me = await subscriber();
+      await created(stripeSub(me, await course()));
+
+      const listed = await service.listForUser(me, { page: 1, limit: 20 });
+
+      expect(listed.items[0]?.waitingBilling).toBeNull();
+    });
+
+    it('customer.subscription.updated mirrors the record, clears it once gone, and drops one that has landed', async () => {
+      const me = await subscriber();
+      const sub = stripeSub(me, await course());
+      const { row } = await created(sub);
+
+      await service.handleCourseSubscriptionUpdated(yearly(sub, RECORD));
+      expect(await rowOf(row.id)).toMatchObject({
+        billingInterval: 'year',
+        amountCents: 50000,
+        pendingBillingInterval: 'month',
+        pendingAmountCents: 5000,
+      });
+
+      // Stay yearly cleared the record at Stripe.
+      await service.handleCourseSubscriptionUpdated(
+        yearly(sub, {
+          codex_move_interval: '',
+          codex_move_price_id: '',
+          codex_move_amount: '',
+        })
+      );
+      expect(await rowOf(row.id)).toMatchObject({
+        pendingBillingInterval: null,
+        pendingAmountCents: null,
+      });
+
+      // The renewal flipped the item before its metadata was cleared.
+      await service.handleCourseSubscriptionUpdated(
+        yearly(sub, RECORD, 'month')
+      );
+      expect(await rowOf(row.id)).toMatchObject({
+        billingInterval: 'month',
+        amountCents: 5000,
+        pendingBillingInterval: null,
+        pendingAmountCents: null,
+      });
+    });
+
+    it('cancel clears it with the record (the helper called the move off)', async () => {
+      const me = await subscriber();
+      const { row } = await created(stripeSub(me, await course()));
+      await db
+        .update(schema.courseSubscriptions)
+        .set({
+          billingInterval: 'year',
+          pendingBillingInterval: 'month',
+          pendingAmountCents: 5000,
+        })
+        .where(eq(schema.courseSubscriptions.id, row.id));
+
+      await service.cancelForUser(me, row.id);
+
+      expect(await rowOf(row.id)).toMatchObject({
+        cancelAtPeriodEnd: true,
+        pendingBillingInterval: null,
+        pendingAmountCents: null,
+      });
+    });
+
+    it.each([
+      ['an interval without an amount', { pendingBillingInterval: 'month' }],
+      ['an amount without an interval', { pendingAmountCents: 5000 }],
+      [
+        'a billing that is not one',
+        { pendingBillingInterval: 'week', pendingAmountCents: 5000 },
+      ],
+      [
+        'a negative bill',
+        { pendingBillingInterval: 'month', pendingAmountCents: -1 },
+      ],
+    ])('the database refuses %s (check_course_subscription_pending_billing)', async (_, values) => {
+      const me = await subscriber();
+      const { row } = await created(stripeSub(me, await course()));
+
+      const write = async () =>
+        await db
+          .update(schema.courseSubscriptions)
+          .set(values)
+          .where(eq(schema.courseSubscriptions.id, row.id));
+
+      await expect(write()).rejects.toThrow();
     });
   });
 

@@ -25,13 +25,11 @@ export type RailControlId =
   | 'typography'
   | 'logo'
   | 'hero-text'
-  | 'hero-layout'
   | 'hero-effects'
   | 'hero-film'
   | 'hero-colours'
-  | 'hero-designer'
-  | 'topics'
-  | 'cards';
+  | 'cards'
+  | 'front';
 
 export interface RailControlMeta {
   readonly id: RailControlId;
@@ -151,24 +149,6 @@ export const RAIL_GROUPS: readonly RailGroupMeta[] = [
     icon: '⊞',
     controls: [
       {
-        id: 'hero-layout',
-        label: 'Layout & visibility',
-        icon: '⊞',
-        keywords: [
-          'hero',
-          'layout',
-          'arrangement',
-          'visibility',
-          'show',
-          'hide',
-          'title',
-          'stats',
-          'pills',
-          'logo size',
-        ],
-        affects: ['Hero section'],
-      },
-      {
         id: 'hero-effects',
         label: 'Effects',
         icon: '◈',
@@ -216,29 +196,6 @@ export const RAIL_GROUPS: readonly RailGroupMeta[] = [
         ],
         affects: ['Hero section'],
       },
-      {
-        // The purpose-first hero ($lib/org-hero/hero-config.ts): what the
-        // hero is for, and the composition that serves it. Last in the group,
-        // with words no other control uses, so it never takes a search match
-        // from Layout, Effects or Film.
-        id: 'hero-designer',
-        label: 'Composition',
-        icon: '✦',
-        keywords: [
-          'purpose',
-          'composition',
-          'spotlight',
-          'showcase',
-          'showreel',
-          // the Showreel's own options (WP-9)
-          'reel',
-          'transition',
-          'between pieces',
-          'pointer',
-          'loop',
-        ],
-        affects: ['Hero section'],
-      },
     ],
   },
   {
@@ -249,28 +206,8 @@ export const RAIL_GROUPS: readonly RailGroupMeta[] = [
     icon: '▦',
     controls: [
       {
-        // The topic selector inside Browse everything: One bar, Windows or
-        // Channels, stored as tokenOverrides['topics-style'].
-        id: 'topics',
-        label: 'Topics',
-        icon: '▦',
-        keywords: [
-          'topics',
-          'categories',
-          'category',
-          'browse',
-          'selector',
-          'filter',
-          'chips',
-          'windows',
-          'channels',
-        ],
-        affects: ['Browse everything'],
-      },
-      {
         // The one card style every card on the site draws in, plus its dials
         // (Codex-7104r): tokenOverrides['card-style'] and 'card-dial-*'.
-        // After Topics, so 'windows' and 'chips' still find Topics first.
         id: 'cards',
         label: 'Cards',
         icon: '▤',
@@ -288,6 +225,32 @@ export const RAIL_GROUPS: readonly RailGroupMeta[] = [
           'corners',
         ],
         affects: ['Content cards', 'Portal cards', 'Creator cards'],
+      },
+      {
+        // The Front, the page that sells the org (Codex-4mxee.12.3): its
+        // look, words, button, picture, each block's layout and the quotes,
+        // with what the org mainly makes and what the page opens with. Last,
+        // so its words never take a search match
+        // from an earlier control ('headline' still finds Hero text).
+        id: 'front',
+        label: 'Your selling page',
+        icon: '◧',
+        keywords: [
+          'selling page',
+          'front',
+          'visitor',
+          'look',
+          'world',
+          'stage',
+          'letter',
+          'quotes',
+          'testimonial',
+          'opens with',
+          'focus',
+          'lead',
+          'blocks',
+        ],
+        affects: ['The selling page'],
       },
     ],
   },
@@ -374,7 +337,7 @@ export const FIELD_LABELS: Record<keyof BrandEditorState, string> = {
   tokenOverrides: 'Fine-tune & hero overrides',
   darkOverrides: 'Dark colour overrides',
   darkTokenOverrides: 'Dark fine-tune overrides',
-  heroLayout: 'Hero layout',
+  front: 'Your selling page',
 };
 
 const LEDGER_FIELD_ORDER = Object.keys(

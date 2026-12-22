@@ -3,16 +3,16 @@
    Idea: artwork first, edge to edge, and almost no chrome. The card IS the
      artwork: no box, no border, no surface. A deep scrim at the artwork's
      foot carries one small-caps line (the type); the title sits BELOW it,
-     quiet, with one meta line and the value. Landscape where the card is
-     wide, a poster where it is narrow. The featured card is a hero: the
+     quiet, with one meta line and the value. A tile draws the artwork no
+     wider than square (base.css --card-pic-ratio, round C1), so it stands
+     as tall as the other styles' tiles. The featured card is a hero: the
      title in display type over a deep, measured scrim.
    Inspiration: Apple TV (artwork-led rails, quiet titles under the art, a
      restrained hero) https://www.webdesignhot.com/design.md/apple-tv/ ;
      MasterClass (cinematic portrait posters, dark scrims, luxurious
      restraint) https://www.webdesignhot.com/design.md/masterclass/ .
    Dials (brand-editor candidates), with defaults:
-     --card-cover-ratio:  16 / 9  the artwork when the card is wide.
-     --card-poster-ratio: 2 / 3   the artwork when the card is narrow (≤ 13rem).
+     --card-cover-ratio:  16 / 9  the artwork (a tile draws it square).
      --card-hero-ratio:   4 / 5   the featured hero.
      --card-scrim-depth:  84%     the scrim under the words on the art. The
                                   checker proves AA at this value; below ~80%
@@ -26,7 +26,6 @@
 
 [data-card-style='cinema'] .sc {
   --card-cover-ratio: 16 / 9;
-  --card-poster-ratio: 2 / 3;
   --card-hero-ratio: 4 / 5;
   --card-scrim-depth: 84%;
   --card-radius-scale: 1;
@@ -46,7 +45,11 @@
 /* ── The artwork ───────────────────────────────────────────────────── */
 [data-card-style='cinema'] .sc__media { grid-area: 1 / 1; border-radius: var(--_r); background: var(--_stage); box-shadow: var(--card-shadow); }
 [data-card-style='cinema'] .sc__media::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(to top, var(--_deep) 0%, var(--_deep) 30%, transparent 62%); }
-@container (max-width: 13rem) { [data-card-style='cinema'] .sc:not([data-layout='row']) .sc__media { aspect-ratio: var(--card-poster-ratio); } }
+/* A tile sizes its PICTURE, never the card (round C1): wide art at 16:9
+   left a tile at 67-73% of its neighbours' height, and the old 2:3 poster
+   under 13rem jumped it to 139%. A forced card height would cover the
+   title below. */
+[data-card-style='cinema'] .sc[data-layout='tile'] .sc__media { aspect-ratio: var(--card-pic-ratio); }
 [data-card-style='cinema'] .sc__glyph { z-index: 0; color: color-mix(in srgb, var(--media-glyph) 70%, transparent); }
 [data-card-style='cinema'] .sc:not([data-noimage]) .sc__glyph { display: none; }
 [data-card-style='cinema'] .sc__glyph[data-glyph='initial'] b { font-weight: var(--font-normal); font-size: 34cqi; line-height: 1; letter-spacing: var(--tracking-tight); opacity: var(--opacity-50); }
@@ -138,7 +141,7 @@
    track. Everything else is this style's own rules, unchanged.
    Here: a MasterClass-style poster wherever the card sits; the role on the deep scrim, the name quiet below.
    Dial: --card-creator-ratio: 2 / 3  the portrait's shape (a face, not a cover). */
-[data-card-style='cinema'] .sc[data-kind='creator'] { --card-creator-ratio: 2 / 3; --card-cover-ratio: var(--card-creator-ratio); --card-poster-ratio: var(--card-creator-ratio); }
+[data-card-style='cinema'] .sc[data-kind='creator'] { --card-creator-ratio: 2 / 3; --card-cover-ratio: var(--card-creator-ratio); }
 /* Aim the crop at the face: portraits frame the head in the upper third. */
 [data-card-style='cinema'] .sc[data-kind='creator'] .sc__img { object-position: 50% 30%; }
 /* The bio shows on every creator card (a tile hides other kinds' descriptions). */

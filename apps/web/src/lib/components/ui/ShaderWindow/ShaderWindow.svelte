@@ -16,6 +16,10 @@
   - A still shader (reduced motion) draws one frame and stops, so the window
     asks for it again as it comes near and once a scroll settles: its patch is
     the one behind it at rest.
+  - `levels`: the copy's own light and shade is stretched to the full range
+    (read about once a second from a tiny sample, eased; at most 4x), for a
+    window whose veil shades it (For you's welcome): a soft, pale shader
+    copied as it is reads as a flat panel there.
 -->
 <script lang="ts">
   import type { Snippet } from 'svelte';
@@ -25,22 +29,33 @@
     onShaderFrame,
     requestShaderFrame,
   } from '../ShaderHero/shader-frame.svelte';
-  import { computeShaderPatch } from './shader-window-math';
+  import {
+    computeShaderPatch,
+    levelsFilter,
+    shaderLevels,
+  } from './shader-window-math';
 
   interface Props {
     /** At most this many copies a second. */
     fps?: number;
     /** Shown while there is no live shader to copy, or no copy yet. */
     fallback?: Snippet;
+    /** Stretch the copy's light and shade to the full range. */
+    levels?: boolean;
     class?: string;
   }
 
-  const { fps = 30, fallback, class: className }: Props = $props();
+  const { fps = 30, fallback, levels = false, class: className }: Props = $props();
 
   /** How far off screen it starts copying, so it shows its patch as it scrolls in. */
   const NEAR_MARGIN = '200px 0px';
   /** How long a scroll must rest before a still shader is asked for its frame again. */
   const SCROLL_SETTLE_MS = 150;
+  /** How often the copy's levels are read, and the sample they are read from. */
+  const LEVELS_EVERY_MS = 1000;
+  const LEVELS_SAMPLE = { width: 32, height: 8 };
+  /** How far each reading moves the levels: the shader drifts, so they ease. */
+  const LEVELS_EASE = 0.35;
 
   let canvasEl: HTMLCanvasElement | undefined = $state();
   /** On or near the screen. */
@@ -73,6 +88,30 @@
       return;
     }
     let lastCopy = Number.NEGATIVE_INFINITY;
+    let lastLevels = Number.NEGATIVE_INFINITY;
+    let eased: { lo: number; hi: number } | null = null;
+    const sample = levels ? document.createElement('canvas') : null;
+    const sampleCtx = sample?.getContext('2d', { willReadFrequently: true }) ?? null;
+    if (sample) {
+      sample.width = LEVELS_SAMPLE.width;
+      sample.height = LEVELS_SAMPLE.height;
+    }
+
+    /** Reads the copy's light and shade and stretches it to the full range. */
+    const level = (now: number) => {
+      if (!sampleCtx || !sample || now - lastLevels < LEVELS_EVERY_MS) return;
+      lastLevels = now;
+      sampleCtx.drawImage(canvas, 0, 0, sample.width, sample.height);
+      const read = shaderLevels(sampleCtx.getImageData(0, 0, sample.width, sample.height).data);
+      if (!read) return;
+      eased = eased
+        ? {
+            lo: eased.lo + (read.lo - eased.lo) * LEVELS_EASE,
+            hi: eased.hi + (read.hi - eased.hi) * LEVELS_EASE,
+          }
+        : read;
+      canvas.style.filter = levelsFilter(eased);
+    };
 
     const copy = (source: HTMLCanvasElement) => {
       const now = performance.now();
@@ -99,6 +138,7 @@
       }
       const { sx, sy, sw, sh, dx, dy, dw, dh } = patch;
       ctx.drawImage(source, sx, sy, sw, sh, dx, dy, dw, dh);
+      level(now);
       painted = true;
     };
 

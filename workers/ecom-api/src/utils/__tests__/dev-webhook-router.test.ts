@@ -18,6 +18,9 @@ vi.mock('../../handlers/checkout', () => ({
 vi.mock('../../handlers/connect-webhook', () => ({
   handleConnectWebhook: vi.fn(),
 }));
+vi.mock('../../handlers/customer-webhook', () => ({
+  handleCustomerWebhook: vi.fn(),
+}));
 vi.mock('../../handlers/payment-webhook', () => ({
   handlePaymentWebhook: vi.fn(),
 }));
@@ -27,6 +30,7 @@ vi.mock('../../handlers/subscription-webhook', () => ({
 
 import { handleCheckoutCompleted } from '../../handlers/checkout';
 import { handleConnectWebhook } from '../../handlers/connect-webhook';
+import { handleCustomerWebhook } from '../../handlers/customer-webhook';
 import { handlePaymentWebhook } from '../../handlers/payment-webhook';
 import { handleSubscriptionWebhook } from '../../handlers/subscription-webhook';
 import type { StripeWebhookEnv } from '../../types';
@@ -35,6 +39,7 @@ import { routeDevWebhook } from '../dev-webhook-router';
 const HANDLERS = {
   checkout: handleCheckoutCompleted,
   connect: handleConnectWebhook,
+  customer: handleCustomerWebhook,
   payment: handlePaymentWebhook,
   subscription: handleSubscriptionWebhook,
 } as const;
@@ -83,7 +88,17 @@ describe('routeDevWebhook', () => {
     expect(handlePaymentWebhook).toHaveBeenCalledWith(event, stripe, c);
   });
 
-  // The customer endpoint is gone: its events have no handler anywhere.
+  // Production's subscription endpoint takes it (Codex-4mxee.10.7).
+  it('sends customer.updated to the customer handler only', async () => {
+    const event = eventOf(STRIPE_EVENTS.CUSTOMER_UPDATED);
+
+    await routeDevWebhook(event, stripe, c);
+
+    expect(calledHandlers()).toEqual(['customer']);
+    expect(handleCustomerWebhook).toHaveBeenCalledWith(event, stripe, c);
+  });
+
+  // The customer endpoint is gone: its other events have no handler anywhere.
   it('sends customer.created to no handler', async () => {
     await routeDevWebhook(eventOf('customer.created'), stripe, c);
 

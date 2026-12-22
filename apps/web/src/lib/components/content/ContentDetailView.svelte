@@ -35,6 +35,7 @@
   import { page } from '$app/state';
   import { browser } from '$app/environment';
   import { invalidate } from '$app/navigation';
+  import { couldNotReach } from '$lib/utils/could-not-reach';
   import * as m from '$paraglide/messages';
   // PreviewPlayer must stay statically imported: it imports from
   // $lib/remote/checkout.remote, and SvelteKit's experimental remote
@@ -48,12 +49,7 @@
     describePreviewEnd,
   } from '$lib/components/player';
   import SubscribeButton from '$lib/components/subscription/SubscribeButton.svelte';
-  import {
-    formatPrice,
-    formatDurationHuman,
-    formatSentenceDate,
-    readingSeconds,
-  } from '$lib/utils/format';
+  import { formatPrice, formatDurationHuman, formatSentenceDate, readingSeconds, kindWord } from '$lib/utils/format';
   import { supportMailto } from '$lib/utils/support-mailto';
   import { PriceBadge } from '$lib/components/ui/PriceBadge';
   import {
@@ -64,6 +60,8 @@
     LibraryIcon,
   } from '$lib/components/ui/Icon';
   import { Alert } from '$lib/components/ui';
+  import Awaits, { PENDING } from '$lib/components/ui/Skeleton/Awaits.svelte';
+  import Skeleton from '$lib/components/ui/Skeleton/Skeleton.svelte';
   import { AccessRevokedOverlay } from '$lib/components/AccessRevokedOverlay';
   import type {
     AccessRevocationReason,
@@ -75,9 +73,19 @@
   import { followingStore } from '$lib/client/following.svelte';
   import { followOrganization } from '$lib/remote/org.remote';
   import { MediaLiveRegion } from '$lib/components/media-a11y';
-  import { extractPlainText } from '@codex/validation';
+  import { extractPlainText } from '@codex/validation/pure';
   import { canBeSold } from '@codex/constants';
   import { updateLocalProgress } from '$lib/collections/progress';
+  import PlayerStage from '$lib/components/player/PlayerStage.svelte';
+  import type { SavedItem } from '@codex/access';
+  import PieceAbout from '$lib/components/piece/PieceAbout.svelte';
+  import PieceActions from '$lib/components/piece/PieceActions.svelte';
+  import { kindLine, resumeSeconds } from '$lib/piece/piece-page';
+  import {
+    hasPlayerHost,
+    type PieceStream,
+    type PlayablePiece,
+  } from '$lib/components/player/global-player.svelte';
   import type { CatalogueHiddenField, ContentWithRelations } from '$lib/types';
   import {
     describePlanPaywall,
@@ -214,6 +222,12 @@
      */
     journeyLink?: { title: string; salesHref: string } | null;
     /**
+     * The piece look: the course read has not landed, so whether the piece is
+     * in a portal is not known yet. Its crumb (the portal, else the topic)
+     * keeps its line and waits.
+     */
+    journeyPending?: boolean;
+    /**
      * Set when this item is no longer on sale but the reader still has it
      * (Codex-ov2ii): how they hold it. Drives the note above the item, the
      * badge, and keeps every purchase offer off the page.
@@ -240,6 +254,24 @@
      * progress under the piece and renew through its stream, never mount.
      */
     player?: Snippet;
+    /**
+     * The org's piece page (Codex-4mxee.9.2; prototype H): `piece` draws it
+     * as H's page. Left out, today's page (a creator's, a practice's, the
+     * studio's preview).
+     */
+    look?: 'page' | 'piece';
+    /** The piece look: who made it, under the title. */
+    maker?: Snippet;
+    /** The piece look: every portal it is part of, after About. */
+    portals?: Snippet;
+    /** The piece look: Up next and More, beside the piece on a wide page. */
+    aside?: Snippet;
+    /** The piece look: the maker's line about themselves, in About opened. */
+    bio?: { name: string; text: string } | null;
+    /** The piece look: what Save keeps; null without a Saved (signed out). */
+    save?: SavedItem['content'] | null;
+    /** The piece look: its topic, after its kind and length ("in Ritual"), linked to the topic's page. */
+    topic?: { name: string; href: string } | null;
   }
 
   const {
@@ -269,12 +301,20 @@
     accessCheckFailed = false,
     onaccessrestored,
     journeyLink = null,
+    journeyPending = false,
     withdrawnHeld = null,
     contentBodyUnavailable = false,
     creatorAttribution,
     purchaseForm,
     preview = false,
     player,
+    look = 'page',
+    maker,
+    portals,
+    aside,
+    bio = null,
+    save = null,
+    topic = null,
   }: Props = $props();
 
   // Show the overlay only when the user lost access they previously had —
@@ -311,11 +351,7 @@
   let cinemaMode = $state(false);
 
   const contentTypeBadge = $derived(
-    content.contentType === 'video'
-      ? m.content_type_video()
-      : content.contentType === 'audio'
-        ? m.content_type_audio()
-        : m.content_type_article()
+    kindWord(content.contentType === 'video' || content.contentType === 'audio' ? content.contentType : 'written')
   );
 
   const description = $derived(extractPlainText(content.description));
@@ -511,7 +547,11 @@
       followingStore.set(orgId, false);
       toast.error(
         m.org_follow(),
-        error instanceof Error ? error.message : undefined
+        couldNotReach(error)
+          ? m.offline_could_not_reach()
+          : error instanceof Error
+            ? error.message
+            : undefined
       );
     } finally {
       followInFlight = false;
@@ -711,9 +751,87 @@
   let VideoPlayer = $state<VideoPlayerModule | null>(null);
   let AudioPlayer = $state<AudioPlayerModule | null>(null);
 
+  // The org layout hosts the one player (Codex-4mxee.8.1): the page presents
+  // a stage to it and draws no player of its own, so what plays here carries
+  // on when you leave. Elsewhere (a creator's own page) the page plays its
+  // own, as before.
+  const hosted = hasPlayerHost();
+  const stagePiece = $derived<PlayablePiece | null>(
+    content.contentType === 'video' || content.contentType === 'audio'
+      ? {
+          id: content.id,
+          kind: content.contentType,
+          title: content.title,
+          href: page.url.pathname,
+          poster: thumbnailUrl ?? null,
+          durationSeconds: duration || null,
+          line: [contentTypeBadge, formatDurationHuman(duration)].filter(Boolean).join(', '),
+        }
+      : null
+  );
+  /** Where the piece look picks up, past 2% and short of 95% (H's rule); null starts over. */
+  const resumeAt = $derived(resumeSeconds(progress));
+  const stageStream = $derived<PieceStream | null>(
+    streamingUrl
+      ? {
+          src: streamingUrl,
+          waveformUrl: waveformUrl ?? null,
+          readyVariants: readyVariants ?? null,
+          expiresAt: streamingExpiresAt ?? null,
+          captions: content.mediaItem?.captions ?? [],
+          // The piece look picks up only where it says it will (Resume from,
+          // H's rule); barely begun or nearly done starts over.
+          initialProgress:
+            look === 'piece' ? (resumeAt ?? 0) : (progress?.positionSeconds ?? 0),
+          shaderPreset: content.shaderPreset ?? null,
+          poster: (content.contentType === 'video' ? largestThumbnailUrl : audioPosterUrl) ?? null,
+        }
+      : null
+  );
+
+  // The hero waits while access is read, or while the player that plays it
+  // is (Awaits: its shapes become what lands; a picture held meanwhile
+  // stays). Read in the hero's own order: what wins over a wait wins first.
+  const staged = $derived(hosted && stagePiece !== null && stageStream !== null);
+  const videoWaits = $derived(
+    !showRevokedOverlay &&
+      (hasAccess && streamingUrl
+        ? !staged && !VideoPlayer
+        : !(previewUrl && accessState.status === 'preview') && accessLoading)
+  );
+  const audioWaits = $derived(
+    !showRevokedOverlay && (hasAccess && streamingUrl ? !staged && !AudioPlayer : accessLoading)
+  );
+
+  // ── The piece look (Codex-4mxee.9.2; prototype H, kit/piece.js) ──
+  /** The stage's start: its length, or Resume from (the piece look only). */
+  const stageStart = $derived(
+    look === 'piece'
+      ? { length: formatDurationHuman(duration), resumeAt }
+      : undefined
+  );
+  /** About, as paragraphs (the description keeps its line breaks). */
+  const aboutParagraphs = $derived(
+    description
+      .split(/\n+/)
+      .map((p) => p.trim())
+      .filter(Boolean)
+  );
+  /** Locked with a preview (a video's, on its picture): the row's Preview plays it again. */
+  const canPreview = $derived(
+    !!previewUrl && accessState.status === 'preview' && content.contentType === 'video'
+  );
+  let previewRun = $state(0);
+  let heroEl = $state<HTMLElement | null>(null);
+  function startPreview() {
+    previewRun += 1;
+    heroEl?.scrollIntoView({ block: 'nearest' });
+  }
+
   $effect(() => {
-    // A player was handed in: the content players are never needed.
-    if (!browser || player) return;
+    // A player was handed in, or the layout's plays: the content players
+    // are never needed here.
+    if (!browser || player || hosted) return;
     if (content.contentType === 'video' && !VideoPlayer) {
       void import('$lib/components/VideoPlayer/VideoPlayer.svelte').then(
         (mod) => { VideoPlayer = mod.default; }
@@ -971,43 +1089,18 @@
 
 <!-- The lock's second line; a skeleton pill while the plan names load. -->
 {#snippet lockSubtext()}
-  {#if lockCtaSubtext}
-    <p class="content-detail__cta-subtext">{lockCtaSubtext}</p>
-  {:else}
-    <span class="skeleton skeleton--plan-line" aria-hidden="true"></span>
-  {/if}
+  <Awaits value={lockCtaSubtext ?? PENDING}>
+    {#snippet waiting()}
+      <Skeleton class="skeleton-circle" width="var(--space-32)" height="var(--text-sm)" />
+    {/snippet}
+    {#snippet children(line)}
+      <p class="content-detail__cta-subtext">{line}</p>
+    {/snippet}
+  </Awaits>
 {/snippet}
 
-<!--
-  Root is an <article> (Codex-jo819 O1) — this is the semantic owner of the
-  content page. The nested live region announces access-state transitions to
-  AT without visual noise (O3).
--->
-<article class="content-detail" data-access={hasAccess ? 'full' : 'preview'}>
-  <div
-    class="content-detail__player-status sr-only"
-    role="status"
-    aria-live="polite"
-    aria-atomic="true"
-  >
-    {accessAnnouncement}
-  </div>
-
-  <!--
-    Breadcrumb signpost (Codex-2pryk.3.10 · F19) — when this piece belongs to a
-    published course, name that journey in the trail and link to its sales page.
-    Omitted entirely for standalone (non-course) content.
-  -->
-  {#if journeyLink}
-    <nav class="content-detail__breadcrumb" aria-label="Breadcrumb">
-      <a class="content-detail__breadcrumb-link" href={journeyLink.salesHref}>
-        {journeyLink.title}
-      </a>
-      <span class="content-detail__breadcrumb-sep" aria-hidden="true">›</span>
-      <span class="content-detail__breadcrumb-current">{contentTypeBadge}</span>
-    </nav>
-  {/if}
-
+<!-- The page's parts, drawn in place by either look (Codex-4mxee.9.2). -->
+{#snippet withdrawnNote()}
   <!--
     Withdrawn from sale, still the reader's (Codex-ov2ii): a note, not a lock.
     Above the player, or above an article's title.
@@ -1021,13 +1114,32 @@
       </p>
     </Alert>
   {/if}
+{/snippet}
 
+{#snippet videoHero()}
   <!-- Video Player / Preview — renders FIRST (hero position) -->
   {#if content.contentType === 'video'}
-  <div class="content-detail__player" class:content-detail__player--cinema={cinemaMode} data-content-type="video" tabindex="-1">
+  <div class="content-detail__player" class:content-detail__player--cinema={cinemaMode} data-content-type="video" tabindex="-1" bind:this={heroEl}>
     {#if player}
       {@render player()}
-    {:else if showRevokedOverlay}
+    {:else}
+      <Awaits value={videoWaits ? PENDING : true}>
+        {#snippet waiting()}
+          {#if accessLoading && look === 'piece' && thumbnailUrl}
+            <!-- The piece look keeps its picture while access is read (H draws
+                 the still at once; a peek rises with the card's picture). -->
+            <div class="pc-preview-start" data-pc="hero-waiting" aria-busy="true">
+              {@render thumbnailImage(false)}
+              <span class="pc-preview-start__shade" aria-hidden="true"></span>
+            </div>
+          {:else}
+            <div class="content-detail__player-skeleton">
+              <Skeleton height="100%" />
+            </div>
+          {/if}
+        {/snippet}
+        {#snippet children()}
+    {#if showRevokedOverlay}
       <!-- Revoked overlay sits over the poster / preview so the user sees
            "why" without losing the thumbnail context (Codex-zdf2u). -->
       {#if thumbnailUrl}
@@ -1039,7 +1151,16 @@
         onreactivated={onaccessrestored}
       />
     {:else if hasAccess && streamingUrl}
-      {#if VideoPlayer}
+      {#if hosted && stagePiece && stageStream}
+        <PlayerStage
+          piece={stagePiece}
+          stream={stageStream}
+          cinema={cinemaMode}
+          oncinemachange={(v) => (cinemaMode = v)}
+          start={stageStart}
+          upNext={look !== 'piece' || !aside}
+        />
+      {:else if VideoPlayer}
         <VideoPlayer
           src={streamingUrl}
           contentId={content.id}
@@ -1051,12 +1172,22 @@
           {cinemaMode}
           oncinemachange={(v) => (cinemaMode = v)}
         />
-      {:else}
-        <div class="content-detail__player-skeleton">
-          <div class="skeleton skeleton--player"></div>
-        </div>
       {/if}
+    {:else if previewUrl && accessState.status === 'preview' && look === 'piece' && previewRun === 0}
+      <!-- The piece look (H): the still picture and one glass pill; the
+           press plays the 30-second preview, with sound. -->
+      <div class="pc-preview-start">
+        {#if thumbnailUrl}
+          {@render thumbnailImage(false)}
+        {/if}
+        <span class="pc-preview-start__shade" aria-hidden="true"></span>
+        <button type="button" class="pc-preview-start__pill" data-pc="preview-start" onclick={startPreview}>
+          <PlayIcon size={20} fill="currentColor" /><span>{m.piece_preview_line()}</span>
+        </button>
+      </div>
     {:else if previewUrl && accessState.status === 'preview'}
+      <!-- Keyed on the piece look's Preview, which plays it again. -->
+      {#key previewRun}
       <svelte:boundary>
         <PreviewPlayer
           previewUrl={previewUrl}
@@ -1070,7 +1201,8 @@
             busy: followInFlight,
             onfollow: handleFollow,
           }}
-          autoplay={true}
+          autoplay={look !== 'piece'}
+          pressed={look === 'piece'}
         />
         {#snippet failed(_error, _reset)}
           <div class="content-detail__preview">
@@ -1086,10 +1218,7 @@
           </div>
         {/snippet}
       </svelte:boundary>
-    {:else if accessLoading}
-      <div class="content-detail__player-skeleton">
-        <div class="skeleton skeleton--player"></div>
-      </div>
+      {/key}
     {:else if showUnplayable}
       <!-- Access passed, nothing to play: a poster and a plain note, no lock
            and no paywall copy (Codex-h3ipg). -->
@@ -1118,55 +1247,14 @@
         </div>
       </div>
     {/if}
+        {/snippet}
+      </Awaits>
+    {/if}
   </div>
   {/if}
+{/snippet}
 
-  <!-- Content Info Section (title, meta, creator) -->
-  <div class="content-detail__info">
-    <div class="content-detail__header">
-      <h1 class="content-detail__title">{content.title}</h1>
-      <div class="content-detail__meta">
-        <span class="content-detail__badge">{contentTypeBadge}</span>
-        {#if duration > 0}
-          <span class="content-detail__duration">
-            {m.content_duration()}: {formatDurationHuman(duration)}
-          </span>
-        {/if}
-        {#if withdrawnHeld}
-          <!-- Bought: Purchased. Any other hold (subscription, course, a
-               grant): Included, never "Purchased". -->
-          <PriceBadge
-            amount={priceCents}
-            purchased={withdrawnHeld.by === 'purchase'}
-            included={withdrawnHeld.by !== 'purchase'}
-          />
-        {:else if hasAccess && isPaid && !preview}
-          <!-- The creator previewing their own piece bought nothing. -->
-          <PriceBadge amount={priceCents} purchased={true} />
-        {/if}
-      </div>
-    </div>
-
-    {#if creatorAttribution}
-      {@render creatorAttribution()}
-    {:else if creatorName}
-      <p class="content-detail__creator">
-        {m.content_detail_by_creator({ creator: creatorName })}
-      </p>
-    {/if}
-
-    <!--
-      Short description (lede) — lifted above the gate CTAs so browsers see
-      what the content IS before the sales pitch. Codex-8i22f.
-    -->
-    {#if shortDescription}
-      <p class="content-detail__short-description">{shortDescription}</p>
-    {/if}
-
-    {#if progress?.completed}
-      <span class="content-detail__completed-badge">{m.content_progress_completed()}</span>
-    {/if}
-
+{#snippet audioHero()}
     <!--
       Audio Player — positioned below title/meta, above purchase/about.
       Codex-066ye: for LOCKED audio content we render a symmetric locked-state
@@ -1174,10 +1262,18 @@
       copy), instead of leaving the audio slot empty above the fold.
     -->
     {#if content.contentType === 'audio'}
-      <div class="content-detail__player content-detail__player--audio" data-content-type="audio" tabindex="-1">
+      <div class="content-detail__player content-detail__player--audio" data-content-type="audio" tabindex="-1" bind:this={heroEl}>
         {#if player}
           {@render player()}
-        {:else if showRevokedOverlay}
+        {:else}
+          <Awaits value={audioWaits ? PENDING : true}>
+            {#snippet waiting()}
+              <div class="audio-player-skeleton">
+                <Skeleton height="var(--player-height-audio)" />
+              </div>
+            {/snippet}
+            {#snippet children()}
+        {#if showRevokedOverlay}
           <div class="content-detail__audio-locked">
             {#if thumbnailUrl}
               {@render thumbnailImage(true)}
@@ -1189,7 +1285,9 @@
             />
           </div>
         {:else if hasAccess && streamingUrl}
-          {#if AudioPlayer}
+          {#if hosted && stagePiece && stageStream}
+            <PlayerStage piece={stagePiece} stream={stageStream} start={stageStart} upNext={look !== 'piece' || !aside} />
+          {:else if AudioPlayer}
             <AudioPlayer
               src={streamingUrl}
               contentId={content.id}
@@ -1200,15 +1298,7 @@
               shaderPreset={content.shaderPreset ?? null}
               expiresAt={streamingExpiresAt ?? null}
             />
-          {:else}
-            <div class="audio-player-skeleton">
-              <div class="skeleton skeleton--audio"></div>
-            </div>
           {/if}
-        {:else if accessLoading}
-          <div class="audio-player-skeleton">
-            <div class="skeleton skeleton--audio"></div>
-          </div>
         {:else if showUnplayable}
           <!-- Access passed, nothing to play (Codex-h3ipg): the locked card's
                frame without the lock or the paywall copy. -->
@@ -1234,9 +1324,14 @@
             </div>
           </div>
         {/if}
+            {/snippet}
+          </Awaits>
+        {/if}
       </div>
     {/if}
+{/snippet}
 
+{#snippet gates()}
     <!--
       Unified gate-CTA chain (Codex-ledjq). Previously FIVE parallel {#if}
       blocks — overlapping conditions (e.g. follower-gated + paid content)
@@ -1244,7 +1339,8 @@
       exactly ONE gate renders. Each gate is a <section> labelled by its
       price amount span (Codex-jo819 O2).
     -->
-    {#if !accessLoading}
+    <Awaits value={accessLoading ? PENDING : true}>
+      {#snippet children()}
       {#if disputeReason}
         <!-- Paused by a payment dispute: no Buy, Subscribe or Upgrade. Video
              and audio say why in the player's overlay; a written item has
@@ -1324,14 +1420,17 @@
             <span id="purchase-label-sub" class="content-detail__price-amount">
               {planCopy.title}
             </span>
-            {#if planCopy.full}
+            <Awaits value={planCopy.full ? true : PENDING}>
+              {#snippet waiting()}
+                <Skeleton class="skeleton-circle" width="var(--space-32)" height="var(--text-sm)" />
+              {/snippet}
+              {#snippet children()}
               <span class="content-detail__price-label" data-testid="plan-paywall-line">{planCopy.full}</span>
               {#if planCopy.timing}
                 <span class="content-detail__price-label" data-testid="plan-paywall-timing">{planCopy.timing}</span>
               {/if}
-            {:else}
-              <span class="skeleton skeleton--plan-line" aria-hidden="true"></span>
-            {/if}
+              {/snippet}
+            </Awaits>
           </div>
 
           {#if isAuthenticated && content.organizationId}
@@ -1502,7 +1601,226 @@
           </div>
         </section>
       {/if}
+      {/snippet}
+    </Awaits>
+{/snippet}
+
+{#snippet bodyBlock()}
+    {#if contentBodyHtml}
+      <Awaits value={!hasAccess && accessLoading ? PENDING : true}>
+      {#snippet waiting()}
+        <div class="content-detail__body content-detail__body--locked">
+          <div class="content-detail__body-skeleton">
+            <Skeleton height="var(--text-base)" />
+            <Skeleton width="60%" height="var(--text-base)" order={1} />
+          </div>
+        </div>
+      {/snippet}
+      {#snippet children()}
+      {#if hasAccess}
+        <div class="content-detail__body" bind:this={articleBodyEl}>
+          <ProseContent html={contentBodyHtml} />
+        </div>
+      {:else}
+        <!--
+          Paywall-masked teaser (Codex-79g3m). Renders the first ~400 chars of
+          body with a bottom fade hand-off to the lock CTA — users see real
+          value before the purchase ask, instead of a tiny lock box alone.
+        -->
+        <div class="content-detail__body content-detail__body--locked">
+          {#if bodyTeaserParagraphs}
+            <div class="content-detail__body-teaser" aria-hidden="true">
+              {#each bodyTeaserParagraphs as paragraph, i (i)}
+                <p>{paragraph}</p>
+              {/each}
+            </div>
+          {/if}
+          <div class="content-detail__body-lock">
+            <LockIcon size={24} class="content-detail__body-lock-icon" />
+            <p class="content-detail__body-lock-text">{bodyLockText}</p>
+          </div>
+        </div>
+      {/if}
+      {/snippet}
+      </Awaits>
+    {:else if contentBodyUnavailable}
+      <!-- Stored text that failed to render (Codex-uuz1g): said, not blank. -->
+      <Alert variant="warning" class="content-detail__body-unavailable">
+        <p>{m.content_detail_body_unavailable()}</p>
+      </Alert>
     {/if}
+{/snippet}
+
+<!--
+  The piece's own page, the org's look (Codex-4mxee.9.2; prototype H,
+  kit/piece.js `pageHtml`). One hero: the film's picture, or the recording's
+  cover over its own blur, with the play on it (the player's stage, so play
+  happens in place). Then the portal it sits in, the title and its kind, who
+  made it, one row of actions, the gate (the same chain, in its order),
+  About, every portal it is part of, and an article's body. Up next and More
+  sit beside it on a wide page (`aside`), under it on a narrow one. The page
+  lays itself out by its own width (container `pc`), so the same markup is a
+  phone's peek or a desktop's page.
+-->
+{#snippet pieceLook()}
+  <div class="pc-grid" data-kind={content.contentType}>
+    <div class="pc-col">
+      {@render withdrawnNote()}
+      {#if content.contentType === 'video'}
+        {@render videoHero()}
+      {:else if content.contentType === 'audio'}
+        {@render audioHero()}
+      {:else if thumbnailUrl}
+        <div class="pc-picture">{@render thumbnailImage(false)}</div>
+      {/if}
+      <div class="pc-words">
+        <!-- H's crumb (kit/piece.js `crumb`): the portal it is in, then its
+             kind; else its topic, a way in. A piece in a portal names its
+             topic in the meta line instead. Until the course read lands, a
+             piece with a topic keeps the crumb's line, empty, so nothing
+             jumps or swaps. -->
+        <Awaits value={topic && journeyPending ? PENDING : true}>
+          {#snippet waiting()}
+            <p class="content-detail__breadcrumb pc-crumb" data-pc="crumb-waiting" aria-hidden="true"><Skeleton words={14} /></p>
+          {/snippet}
+          {#snippet children()}
+        {#if journeyLink}
+          <nav class="content-detail__breadcrumb pc-crumb" aria-label="Breadcrumb">
+            <a class="content-detail__breadcrumb-link" href={journeyLink.salesHref}>
+              {journeyLink.title}
+            </a>
+            <span class="content-detail__breadcrumb-sep" aria-hidden="true">›</span>
+            <span class="content-detail__breadcrumb-current">{contentTypeBadge}</span>
+          </nav>
+        {:else if topic}
+          <nav class="content-detail__breadcrumb pc-crumb" aria-label="Breadcrumb">
+            <a class="content-detail__breadcrumb-link" data-pc="topic" href={topic.href}>{topic.name}</a>
+          </nav>
+        {/if}
+          {/snippet}
+        </Awaits>
+        <h1 class="content-detail__title pc-title" id="pcTitle" tabindex="-1">{content.title}</h1>
+        <!-- No price or Bought badge here (H): access shows in the hero, Play
+             against the gate, and "Bought" was wrong for a piece a
+             membership opens. The default look keeps its badge. -->
+        <p class="pc-meta">
+          <span
+            >{kindLine(content.contentType, isArticleContent ? estimatedReadSeconds : duration)}{#if topic && journeyLink},
+              {m.piece_meta_in()}
+              <a class="pc-meta__topic" data-pc="topic" href={topic.href}>{topic.name}</a>{/if}</span
+          >
+          {#if progress?.completed}
+            <span class="pc-badge" data-done><CheckIcon size={16} />{m.content_progress_completed()}</span>
+          {/if}
+        </p>
+        {@render maker?.()}
+        <PieceActions
+          {save}
+          playable={hasAccess && stagePiece && stageStream ? { piece: stagePiece, stream: stageStream } : null}
+          onpreview={canPreview ? startPreview : undefined}
+          shareUrl={canonicalUrl}
+        />
+        {@render gates()}
+        {#if aboutParagraphs.length > 0}
+          <PieceAbout paragraphs={aboutParagraphs} kind={contentTypeBadge.toLowerCase()} {bio} />
+        {/if}
+        {@render portals?.()}
+        {@render bodyBlock()}
+      </div>
+    </div>
+    {#if aside}
+      <aside class="pc-aside" aria-label={m.piece_aside_label()}>{@render aside()}</aside>
+    {/if}
+  </div>
+{/snippet}
+
+<!--
+  Root is an <article> (Codex-jo819 O1) — this is the semantic owner of the
+  content page. The nested live region announces access-state transitions to
+  AT without visual noise (O3).
+-->
+<article class="content-detail" data-look={look} data-access={hasAccess ? 'full' : 'preview'}>
+  <div
+    class="content-detail__player-status sr-only"
+    role="status"
+    aria-live="polite"
+    aria-atomic="true"
+  >
+    {accessAnnouncement}
+  </div>
+
+
+  {#if look === 'piece'}
+    {@render pieceLook()}
+  {:else}
+  <!--
+    Breadcrumb signpost (Codex-2pryk.3.10 · F19) — when this piece belongs to a
+    published course, name that journey in the trail and link to its sales page.
+    Omitted entirely for standalone (non-course) content.
+  -->
+  {#if journeyLink}
+    <nav class="content-detail__breadcrumb" aria-label="Breadcrumb">
+      <a class="content-detail__breadcrumb-link" href={journeyLink.salesHref}>
+        {journeyLink.title}
+      </a>
+      <span class="content-detail__breadcrumb-sep" aria-hidden="true">›</span>
+      <span class="content-detail__breadcrumb-current">{contentTypeBadge}</span>
+    </nav>
+  {/if}
+
+  {@render withdrawnNote()}
+
+  {@render videoHero()}
+
+  <!-- Content Info Section (title, meta, creator) -->
+  <div class="content-detail__info">
+    <div class="content-detail__header">
+      <h1 class="content-detail__title">{content.title}</h1>
+      <div class="content-detail__meta">
+        <span class="content-detail__badge">{contentTypeBadge}</span>
+        {#if duration > 0}
+          <span class="content-detail__duration">
+            {m.content_duration()}: {formatDurationHuman(duration)}
+          </span>
+        {/if}
+        {#if withdrawnHeld}
+          <!-- Bought: Purchased. Any other hold (subscription, course, a
+               grant): Included, never "Purchased". -->
+          <PriceBadge
+            amount={priceCents}
+            purchased={withdrawnHeld.by === 'purchase'}
+            included={withdrawnHeld.by !== 'purchase'}
+          />
+        {:else if hasAccess && isPaid && !preview}
+          <!-- The creator previewing their own piece bought nothing. -->
+          <PriceBadge amount={priceCents} purchased={true} />
+        {/if}
+      </div>
+    </div>
+
+    {#if creatorAttribution}
+      {@render creatorAttribution()}
+    {:else if creatorName}
+      <p class="content-detail__creator">
+        {m.content_detail_by_creator({ creator: creatorName })}
+      </p>
+    {/if}
+
+    <!--
+      Short description (lede) — lifted above the gate CTAs so browsers see
+      what the content IS before the sales pitch. Codex-8i22f.
+    -->
+    {#if shortDescription}
+      <p class="content-detail__short-description">{shortDescription}</p>
+    {/if}
+
+    {#if progress?.completed}
+      <span class="content-detail__completed-badge">{m.content_progress_completed()}</span>
+    {/if}
+
+    {@render audioHero()}
+
+    {@render gates()}
 
     <!--
       Journey cross-link (Codex-2pryk.3.10). When this piece is a practice in a
@@ -1551,45 +1869,9 @@
       </div>
     {/if}
 
-    {#if contentBodyHtml}
-      {#if hasAccess}
-        <div class="content-detail__body" bind:this={articleBodyEl}>
-          <ProseContent html={contentBodyHtml} />
-        </div>
-      {:else if accessLoading}
-        <div class="content-detail__body content-detail__body--locked">
-          <div class="content-detail__body-skeleton">
-            <div class="skeleton skeleton--body-line"></div>
-            <div class="skeleton skeleton--body-line skeleton--body-line--short"></div>
-          </div>
-        </div>
-      {:else}
-        <!--
-          Paywall-masked teaser (Codex-79g3m). Renders the first ~400 chars of
-          body with a bottom fade hand-off to the lock CTA — users see real
-          value before the purchase ask, instead of a tiny lock box alone.
-        -->
-        <div class="content-detail__body content-detail__body--locked">
-          {#if bodyTeaserParagraphs}
-            <div class="content-detail__body-teaser" aria-hidden="true">
-              {#each bodyTeaserParagraphs as paragraph, i (i)}
-                <p>{paragraph}</p>
-              {/each}
-            </div>
-          {/if}
-          <div class="content-detail__body-lock">
-            <LockIcon size={24} class="content-detail__body-lock-icon" />
-            <p class="content-detail__body-lock-text">{bodyLockText}</p>
-          </div>
-        </div>
-      {/if}
-    {:else if contentBodyUnavailable}
-      <!-- Stored text that failed to render (Codex-uuz1g): said, not blank. -->
-      <Alert variant="warning" class="content-detail__body-unavailable">
-        <p>{m.content_detail_body_unavailable()}</p>
-      </Alert>
-    {/if}
+    {@render bodyBlock()}
   </div>
+  {/if}
 </article>
 
 <style>
@@ -1657,6 +1939,16 @@
     margin-bottom: var(--space-6);
   }
 
+  /* The one player's stage (Codex-4mxee.8.3): its tools and Up next sit
+     under the picture, so this box sizes to them; the stage frames and clips
+     its own picture (PlayerStage). */
+  .content-detail__player:has(> :global(.player-stage)) {
+    aspect-ratio: auto;
+    overflow: visible;
+    border-radius: 0;
+    background: none;
+  }
+
   /* tabindex="-1" lets the page load programmatically move focus here after
      access is granted (e.g. subscribe/follow flow completes). A visible focus
      ring for keyboard users satisfies WCAG 2.4.7 — R14 of the design system. */
@@ -1693,23 +1985,6 @@
   .audio-player-skeleton {
     border-radius: var(--radius-lg);
     overflow: hidden;
-  }
-
-  /* Skeleton height matches the live AudioPlayer so the skeleton → player
-     swap doesn't CLS (Codex-qlvth). The player body composes to ~12rem:
-     body padding (2 × --space-5) + waveform (--space-24) + controls row. */
-  .skeleton--audio {
-    width: 100%;
-    height: var(--player-height-audio);
-    background: linear-gradient(
-      90deg,
-      var(--color-surface-secondary) 25%,
-      var(--color-surface-tertiary) 50%,
-      var(--color-surface-secondary) 75%
-    );
-    background-size: 200% 100%;
-    animation: shimmer calc(var(--duration-slower) * 3) infinite;
-    border-radius: var(--radius-lg);
   }
 
   /* Locked audio preview card (Codex-066ye) — mirrors the video preview
@@ -2380,59 +2655,11 @@
     height: 100%;
   }
 
-  .skeleton--player {
-    width: 100%;
-    height: 100%;
-    background: linear-gradient(
-      90deg,
-      var(--color-surface-secondary) 25%,
-      var(--color-surface-tertiary) 50%,
-      var(--color-surface-secondary) 75%
-    );
-    background-size: 200% 100%;
-    animation: shimmer calc(var(--duration-slower) * 3) infinite;
-  }
-
   .content-detail__body-skeleton {
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
     padding: var(--space-6) var(--space-4);
-  }
-
-  .skeleton--body-line {
-    height: var(--text-base);
-    border-radius: var(--radius-sm);
-    background: linear-gradient(
-      90deg,
-      var(--color-surface-secondary) 25%,
-      var(--color-surface-tertiary) 50%,
-      var(--color-surface-secondary) 75%
-    );
-    background-size: 200% 100%;
-    animation: shimmer calc(var(--duration-slower) * 3) infinite;
-    width: 100%;
-  }
-
-  .skeleton--body-line--short {
-    width: 60%;
-  }
-
-  /* The paywall's plan line while the plan names load (Codex-2hxff.91). */
-  .skeleton--plan-line {
-    display: block;
-    width: var(--space-32);
-    max-width: 100%;
-    height: var(--text-sm);
-    border-radius: var(--radius-full);
-    background: linear-gradient(
-      90deg,
-      var(--color-surface-secondary) 25%,
-      var(--color-surface-tertiary) 50%,
-      var(--color-surface-secondary) 75%
-    );
-    background-size: 200% 100%;
-    animation: shimmer calc(var(--duration-slower) * 3) infinite;
   }
 
   .content-detail__signin-link {
@@ -2448,25 +2675,6 @@
     color: var(--color-text);
   }
 
-  @keyframes shimmer {
-    0% { background-position: 200% 0; }
-    100% { background-position: -200% 0; }
-  }
-
-  /* Keyframe animations run at full amplitude under reduced-motion because
-     motion.css only collapses --duration-* tokens, not @keyframes bodies
-     (Ref 05 §Media §5). Silencing only the three shimmers here — not a
-     blanket `*` rule — keeps the lock-pulse signal for users who still need
-     to see that content is loading. Codex-9xh1k. */
-  @media (prefers-reduced-motion: reduce) {
-    .skeleton--audio,
-    .skeleton--player,
-    .skeleton--body-line,
-    .skeleton--plan-line {
-      animation: none;
-    }
-  }
-
   /* Responsive — title size is fluid via clamp() above, so no breakpoint
      override is needed here (Codex-27w37). */
   @media (--breakpoint-md) {
@@ -2476,6 +2684,252 @@
 
     :global(.content-detail__purchase-btn) {
       width: auto;
+    }
+  }
+
+  /* ── The piece look (Codex-4mxee.9.2; prototype H, kit/piece.css): it lays
+     itself out by its own width (container pc), so the same markup is a
+     phone's peek or a desktop's page. ── */
+  .content-detail[data-look='piece'] {
+    container: pc / inline-size;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .pc-grid {
+    display: grid;
+    gap: var(--space-8);
+    max-inline-size: 60rem;
+    margin-inline: auto;
+    padding: var(--space-4) var(--space-4) calc(var(--space-16) + env(safe-area-inset-bottom, 0px));
+  }
+
+  .pc-col,
+  .pc-words,
+  .pc-aside {
+    display: grid;
+    align-content: start;
+    min-inline-size: 0;
+  }
+
+  .pc-col {
+    gap: var(--space-5);
+  }
+
+  .pc-words {
+    gap: var(--space-4);
+  }
+
+  .pc-aside {
+    gap: var(--space-8);
+  }
+
+  /* The hero: the stage frames its own picture; the box adds nothing. */
+  .pc-col > .content-detail__player {
+    margin: 0;
+    min-height: 0;
+  }
+
+  .pc-picture {
+    overflow: clip;
+    aspect-ratio: 21 / 9;
+    border-radius: var(--radius-lg);
+    background: var(--color-surface-secondary);
+  }
+
+  .pc-picture :global(img) {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+  }
+
+  /* A locked film's hero (H, kit/piece.css .pc-glass--pill): its still
+     picture and one glass pill. Light ink over a picture in either theme. */
+  .pc-preview-start {
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    place-items: center;
+    aspect-ratio: 16 / 9;
+    overflow: clip;
+    border-radius: var(--radius-lg);
+    background: var(--color-surface-secondary);
+    color: white;
+  }
+
+  .pc-preview-start .content-detail__preview-image {
+    position: absolute;
+    inset: 0;
+    z-index: -2;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+  }
+
+  .pc-preview-start__shade {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(
+      to top,
+      color-mix(in oklab, black 55%, transparent),
+      transparent 45%,
+      color-mix(in oklab, black 25%, transparent)
+    );
+  }
+
+  .pc-preview-start__pill {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    block-size: var(--space-12);
+    padding-inline: var(--space-5);
+    border: var(--border-width) var(--border-style) color-mix(in oklab, white 24%, transparent);
+    border-radius: var(--radius-full);
+    background: color-mix(in oklab, black 36%, transparent);
+    backdrop-filter: blur(var(--blur-lg)) saturate(1.6);
+    -webkit-backdrop-filter: blur(var(--blur-lg)) saturate(1.6);
+    box-shadow:
+      inset 0 1px 0 color-mix(in oklab, white 42%, transparent),
+      0 var(--space-1) var(--space-4) color-mix(in oklab, black 25%, transparent);
+    color: inherit;
+    font: inherit;
+    font-weight: var(--font-semibold);
+    cursor: pointer;
+  }
+
+  .pc-preview-start__pill:focus-visible {
+    outline: var(--border-width-thick) solid var(--color-focus);
+    outline-offset: var(--space-0-5);
+  }
+
+  .pc-crumb {
+    margin: 0;
+  }
+
+  /* H's crumb link (kit/piece.css `.pc-link`): underlined and semibold, so
+     it reads as a way in. The default look's breadcrumb keeps its own. */
+  .pc-crumb .content-detail__breadcrumb-link {
+    font-weight: var(--font-semibold);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  .pc-title {
+    font-family: var(--font-heading, inherit);
+    font-size: var(--text-3xl);
+    font-weight: var(--font-bold);
+    line-height: var(--leading-tight);
+    color: var(--color-heading, var(--color-text));
+  }
+
+  .pc-title:focus {
+    outline: none;
+  }
+
+  .pc-title:focus-visible {
+    outline: var(--border-width-thick) solid var(--color-focus);
+    outline-offset: var(--space-1);
+    border-radius: var(--radius-sm);
+  }
+
+  .pc-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    margin: calc(-1 * var(--space-2)) 0 0;
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+  }
+
+  .pc-meta__topic {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  .pc-meta__topic:hover {
+    color: var(--color-text);
+  }
+
+  .pc-meta__topic:focus-visible {
+    outline: var(--border-width-thick) solid var(--color-focus);
+    outline-offset: var(--space-0-5);
+    border-radius: var(--radius-sm);
+  }
+
+  .pc-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    padding: 0 var(--space-2);
+    border-radius: var(--radius-full);
+    background: var(--color-surface-secondary);
+    color: var(--color-text);
+    font-weight: var(--font-semibold);
+    line-height: var(--space-6);
+  }
+
+  .pc-badge[data-done] {
+    background: var(--color-interactive-subtle);
+    color: var(--color-link);
+  }
+
+  @container pc (min-width: 40rem) {
+    .pc-title {
+      font-size: var(--text-4xl);
+    }
+  }
+
+  @container pc (min-width: 48rem) {
+    .pc-grid {
+      padding-inline: var(--space-6);
+    }
+  }
+
+  /* A wide page: the piece, with Up next and More beside it (H's plook=side). */
+  @container pc (min-width: 64rem) {
+    .pc-grid:has(> .pc-aside) {
+      max-inline-size: 84rem;
+      grid-template-columns: minmax(0, 1fr) 22rem;
+      column-gap: var(--space-10);
+    }
+
+    /* align-self: start, or the stretched item fills its row and sticky has nowhere to move. */
+    .pc-aside {
+      position: sticky;
+      inset-block-start: var(--space-4);
+      align-self: start;
+    }
+
+    .pc-grid[data-kind='written'] .pc-words {
+      max-inline-size: 42rem;
+    }
+  }
+
+  /* Narrow: the hero runs edge to edge. */
+  @container pc (max-width: 47.9375rem) {
+    .pc-col {
+      display: contents;
+    }
+
+    .pc-grid {
+      row-gap: var(--space-5);
+      padding-block-start: 0;
+    }
+
+    .pc-col > .content-detail__player,
+    .pc-picture {
+      inline-size: auto;
+      margin-inline: calc(-1 * var(--space-4));
+    }
+
+    .pc-picture,
+    .pc-col > .content-detail__player :global(:is(.player-stage__box, .player-stage__start, .content-detail__preview)) {
+      border-radius: 0;
     }
   }
 </style>

@@ -355,7 +355,10 @@ describe('StudioContentList: the three states', () => {
     expect(text()).toContain(
       m.studio_content_list_no_match_named({
         filters: [
-          m.studio_content_list_filter_named({ title: 'Type', value: 'Audio' }),
+          m.studio_content_list_filter_named({
+            title: 'Type',
+            value: m.content_type_audio(),
+          }),
           m.studio_content_list_filter_named({
             title: 'Access',
             value: 'Paid',

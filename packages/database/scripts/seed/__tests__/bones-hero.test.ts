@@ -1,15 +1,8 @@
 /**
- * The seeded Of Blood & Bones stores the hero the Showreel's browser suite
- * reads from the server's HTML (Codex-1yd58): the Showreel, Wide, with the
- * featured peek on. A landing with no `hero-opt-purpose` draws the classic
- * hero instead, so every cell reading the served reel failed on a fresh seed
- * while it passed on a local row that stores the hero.
- *
- * What the landing resolves from these keys and these facts is the web app's
- * `hero-config.test.ts` ("the seeded OBB's stored hero"): consume with a reel
- * is the Showreel, and the peek stays on while a featured piece exists. Here,
- * the seed's half: the keys, the brand the other suites pin, the logo the top
- * bar draws, and the featured rows the peek and the reel are made of.
+ * The seeded Of Blood & Bones: the brand the other suites pin, the logo the
+ * top bar draws, and the featured rows its pages are made of. It stores none
+ * of the old landing hero's settings (`hero-opt-*`, `hero-hide-*`,
+ * `hero-logo-scale`), retired with their studio controls (2026-12-17).
  *
  * The database is a fake that records each insert's rows: no DB, no network.
  */
@@ -47,20 +40,16 @@ async function bonesBranding(): Promise<Row> {
   return row;
 }
 
-describe("the seeded of-blood-and-bones' stored hero", () => {
-  it('stores the Showreel, Wide, as the Showreel suite reads it', async () => {
+describe("the seeded of-blood-and-bones' brand", () => {
+  it("stores none of the old hero's retired settings", async () => {
     const row = await bonesBranding();
     const overrides = JSON.parse(String(row.tokenOverrides)) as Row;
-    const hero = Object.fromEntries(
-      Object.entries(overrides).filter(([key]) => key.startsWith('hero-opt-'))
-    );
-    expect(hero).toEqual({
-      'hero-opt-purpose': 'consume',
-      'hero-opt-comp': 'showreel',
-      'hero-opt-reel-layout': 'wide',
-      'hero-opt-reel-pointer': 'none',
-      'hero-opt-second': 'auto',
-    });
+    expect(
+      Object.keys(overrides).filter((key) =>
+        /^(hero-opt-|hero-hide-|hero-logo-scale$)/.test(key)
+      )
+    ).toEqual([]);
+    expect(row).not.toHaveProperty('heroLayout');
   });
 
   it('keeps the brand the other suites pin: shadow scale 0.5, no shader, no intro film, no dark background', async () => {

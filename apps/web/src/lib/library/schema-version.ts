@@ -27,6 +27,13 @@
  *   - v2 — `LibraryItem` gained `journeys` (portal provenance). Migrated
  *     in place from v1 by defaulting the field to `[]`; see
  *     `librarySchemaMigrations`.
+ *   - v3 — a piece's `content` gained `publishedAt`, for Your library's
+ *     Newest order, and `readingSeconds`, an article's "6 min read"; the
+ *     item gained `historyClearedAt`, when its org's History was last
+ *     cleared (all Codex-4mxee.7.2). A date cannot be made up, so a v2
+ *     payload has no migration: it is discarded and read again from the
+ *     server. (A v1 payload still takes its v1 migration; its rows read as
+ *     undated, untimed and never cleared until that read lands.)
  *
  * @see $lib/collections/library.ts — the collection this guards.
  * @see $lib/library/filter-by-org.ts — the cross-org filter that trusts the
@@ -58,7 +65,7 @@ export const LIBRARY_SCHEMA_STORAGE_KEY = 'codex-library-schema';
  * derived from the old one, register a migration in `librarySchemaMigrations`
  * instead of relying on discard.
  */
-export const LIBRARY_SCHEMA_VERSION = 2;
+export const LIBRARY_SCHEMA_VERSION = 3;
 
 /**
  * The version at which schema-stamping was introduced. Used to distinguish

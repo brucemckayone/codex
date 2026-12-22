@@ -28,7 +28,6 @@ function state(overrides: Partial<BrandEditorState> = {}): BrandEditorState {
     tokenOverrides: {},
     darkOverrides: null,
     darkTokenOverrides: null,
-    heroLayout: 'default',
     ...overrides,
   };
 }

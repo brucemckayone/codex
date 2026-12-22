@@ -1,0 +1,38 @@
+/*
+ * A portal's sales page, its frame (Codex-4mxee.10.18 step 7): the rules for
+ * what its first frame draws before a word is read, its root, its ground and
+ * glow, and Back in its bar. Both the page (`PortalSalesPage`, before
+ * `portal-page.css`) and its held page (`SalesHeld`) import it, so the held
+ * page is the page's own first frame by construction, and the held page's
+ * background read carries these rules alone, not the whole page's.
+ * `sales-held.test.ts` fails a rule for an element the held page draws that is
+ * left in `portal-page.css`. Moved here by `lanes/tools/split-held-css-e10k.cjs`
+ * in their order; the notes on each are in `portal-page.css`'s sources (H).
+ */
+html[data-spp] { overflow: hidden; }
+.spp { --pp-left: 0px; position: fixed; inset: 0 0 0 var(--pp-left); z-index: calc(var(--z-fixed) + 5); color: var(--color-text); }
+.spp[hidden] { display: none; }
+.pp-in { --pp-ink: var(--color-text); --pp-ink-soft: color-mix(in oklab, var(--color-text) 90%, var(--color-background)); --pp-line: color-mix(in oklab, var(--color-text) 16%, transparent); --pp-glass: color-mix(in oklab, var(--color-background) 72%, transparent); --pp-top-h: calc(var(--tap-target-min) + var(--space-6)); --pp-foot-h: calc(var(--tap-target-min) + var(--space-10) + env(safe-area-inset-bottom, 0px)); --pp-quiet-at: calc(var(--space-5) + env(safe-area-inset-bottom, 0px)); --pp-gut: var(--space-5); position: absolute; inset: 0; overflow: hidden; container: ppin / size; background: var(--pp-bg, var(--color-background)); color: var(--pp-ink); font-family: var(--font-body); }
+.pp-light, .pp-glow { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; display: block; }
+.pp-glow { background: radial-gradient(60% 46% at 24% 18%, var(--pp-g1, transparent), transparent 72%), radial-gradient(52% 44% at 86% 62%, var(--pp-g2, transparent), transparent 72%), radial-gradient(70% 48% at 40% 108%, var(--pp-g3, transparent), transparent 72%), var(--pp-bg, var(--color-background)); }
+.spp[data-canvas] .pp-glow { opacity: 0; }
+.pp-top { position: absolute; z-index: 3; inset: 0 0 auto 0; container: ppbar / inline-size; display: grid; gap: var(--space-2); padding: calc(env(safe-area-inset-top, 0px) + var(--space-3)) var(--space-4) var(--space-3); pointer-events: none; }
+.pp-top__row { display: flex; align-items: center; gap: var(--space-2); }
+.pp-top__row > * { pointer-events: auto; }
+.pp-icon, .pp-where, .pp-skip { min-block-size: var(--tap-target-min); border-radius: var(--radius-full); border: var(--border-width) solid var(--pp-line); background: var(--pp-glass); color: var(--pp-ink); font: inherit; font-size: var(--text-sm); cursor: pointer; -webkit-backdrop-filter: blur(var(--blur-md)); backdrop-filter: blur(var(--blur-md)); }
+.pp-icon { inline-size: var(--tap-target-min); flex: none; display: inline-grid; place-items: center; padding: 0; }
+.pp-icon svg { inline-size: 45%; block-size: 45%; }
+.pp-icon[hidden], .pp-skip[hidden] { display: none; }
+@container ppin (max-height: 36rem) {
+  .pp-in { --pp-foot-h: calc(var(--tap-target-min) + var(--space-6) + env(safe-area-inset-bottom, 0px)); }
+}
+@container ppin (min-width: 64rem) {
+  .pp-in { --pp-gut: var(--space-8); }
+  .pp-top__row { justify-content: space-between; }
+}
+.pp-glow { filter: brightness(calc(1 - var(--pp-depth, 0.1) * 0.55)); }
+.pp-glow::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(90% 60% at 50% 105%, var(--pp-g3, transparent), transparent 70%); opacity: var(--pp-dawn, 0); }
+@media (prefers-reduced-motion: no-preference) {
+  .pp-glow, .pp-glow::after { transition: filter var(--duration-slowest) var(--ease-in-out), opacity var(--duration-slowest) var(--ease-in-out); }
+}
+.spp :is(.spp-btn, .pp-icon, .pp-where, .pp-skip, .pp-quiet, .pp-on, .pp-list button, .pp-builder):focus-visible { outline: var(--border-width-thick) solid var(--color-focus); outline-offset: var(--border-width-thick); }

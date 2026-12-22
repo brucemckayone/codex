@@ -83,3 +83,50 @@ export function computeShaderPatch({
     dh: (bottom - top) * toTargetY,
   };
 }
+
+/** A patch's light and shade, 0 to 1. */
+interface ShaderLevels {
+  lo: number;
+  hi: number;
+}
+
+/** The share of pixels each end may pass: the odd bright or dark one. */
+const LEVELS_TAIL = 0.05;
+
+/**
+ * The light and shade of a copied patch (RGBA bytes): its pixels' lightness
+ * (Rec. 709 weights on the encoded channels) at the 5th and the 95th
+ * percentile. Null for no pixels.
+ */
+export function shaderLevels(rgba: ArrayLike<number>): ShaderLevels | null {
+  const count = Math.floor(rgba.length / 4);
+  if (count === 0) return null;
+  const light: number[] = [];
+  for (let i = 0; i < count; i++) {
+    const at = i * 4;
+    light.push(
+      (0.2126 * rgba[at] + 0.7152 * rgba[at + 1] + 0.0722 * rgba[at + 2]) / 255
+    );
+  }
+  light.sort((a, b) => a - b);
+  const pick = (share: number) =>
+    light[Math.min(count - 1, Math.max(0, Math.round(share * (count - 1))))];
+  return { lo: pick(LEVELS_TAIL), hi: pick(1 - LEVELS_TAIL) };
+}
+
+/**
+ * A CSS filter that stretches a patch's levels to the full range: brightness
+ * `a`, then contrast `k` about mid-grey, so `k(a·lo − ½) + ½ = 0` and
+ * `k(a·hi − ½) + ½ = 1`. It never stretches by more than `maxGain`: a
+ * narrower range is widened about its middle (kept inside 0 to 1) first, so a
+ * flat patch stays soft rather than banding. The stretch multiplies the
+ * channels' differences, so the colour too; `saturate` takes that back.
+ */
+export function levelsFilter({ lo, hi }: ShaderLevels, maxGain = 4): string {
+  const span = Math.max(hi - lo, 1 / maxGain);
+  const from = Math.min(Math.max((lo + hi - span) / 2, 0), 1 - span);
+  const contrast = 1 + (2 * from) / span;
+  const brightness = 1 / (contrast * span);
+  const saturation = span;
+  return `brightness(${brightness.toFixed(3)}) contrast(${contrast.toFixed(3)}) saturate(${saturation.toFixed(3)})`;
+}

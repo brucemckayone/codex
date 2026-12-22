@@ -738,7 +738,8 @@ export const CONTENT = {
   // A balanced mix across video / audio / written so every browse type and
   // every category has several items. All org-scoped to ORGS.bones, owned by
   // USERS.luzura, published with a publishedAt spread over recent dates.
-  // Video items (no real media — browse/thumbnail enrichment only).
+  // Video items (no real media — browse/thumbnail enrichment only — but the
+  // two a page plays from: the newest free one and a featured one).
   morningSomaticFlow: {
     id: seedUuid('seed-content-morning-somatic-flow'),
     title: 'Morning Somatic Flow',
@@ -748,7 +749,7 @@ export const CONTENT = {
     status: 'published' as const,
     publishedDaysAgo: 2,
     orgId: ORGS.bones.id,
-    mediaId: null,
+    mediaId: MEDIA.cacaoCeremony.id, // reuse media: it plays, with a preview
     creatorId: USERS.luzura.id,
     viewCount: 640,
     purchaseCount: 0,
@@ -763,7 +764,7 @@ export const CONTENT = {
     status: 'published' as const,
     publishedDaysAgo: 5,
     orgId: ORGS.bones.id,
-    mediaId: null,
+    mediaId: MEDIA.cacaoCeremony.id, // reuse media: it plays, with a preview
     creatorId: USERS.luzura.id,
     viewCount: 410,
     purchaseCount: 28,
@@ -837,7 +838,7 @@ export const CONTENT = {
     status: 'published' as const,
     publishedDaysAgo: 3,
     orgId: ORGS.bones.id,
-    mediaId: null,
+    mediaId: MEDIA.soundBowls.id, // reuse media: it plays, with a preview
     creatorId: USERS.luzura.id,
     viewCount: 710,
     purchaseCount: 0,
@@ -852,7 +853,7 @@ export const CONTENT = {
     status: 'published' as const,
     publishedDaysAgo: 7,
     orgId: ORGS.bones.id,
-    mediaId: null,
+    mediaId: MEDIA.soundBowls.id, // reuse media: it plays, with a preview
     creatorId: USERS.luzura.id,
     viewCount: 430,
     purchaseCount: 41,

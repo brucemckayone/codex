@@ -58,7 +58,7 @@ export const actions: Actions = {
     // Account soft-deleted — invalidate + clear the session like logout.
     const sessionCookie = cookies.get(COOKIES.SESSION_NAME);
     if (sessionCookie) {
-      await invalidateAuthSession(platform, sessionCookie);
+      await invalidateAuthSession(platform, sessionCookie, url.origin);
     }
     const host = request.headers.get('host') ?? undefined;
     const cookieConfig = getCookieConfig(platform?.env, host);

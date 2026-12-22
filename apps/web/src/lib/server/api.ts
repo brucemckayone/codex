@@ -13,9 +13,11 @@ import type {
   ContentHeld,
   CourseEntryResponse,
   CourseFilmStreamResponse,
+  FreePreviewResponse,
   MediaPreviewResponse,
   OrgFilmStreamResponse,
   PlaybackProgressResponse,
+  SavedItemsPage,
   StreamingUrlResponse,
   UpdatePlaybackProgressResponse,
   UserLibraryResponse,
@@ -60,6 +62,7 @@ import type {
 import {
   COOKIES,
   type ContentAttentionCounts,
+  FORWARDED_SESSION_COOKIES,
   HEADERS,
   MIME_TYPES,
 } from '@codex/constants';
@@ -87,17 +90,21 @@ import type {
   ContentPortalUses,
   ContentWhereCounts,
   CourseOffer,
+  CoursePlanBillingPreview,
   FeatureSettingsResponse,
   MediaLibrarySummary,
   MediaUsage,
   OrganizationPublicStatsResponse,
   OrganizationWithRole,
   PaginatedListResponse,
+  PlanInvoicePage,
+  PlanPaymentMethod,
   PublicBrandingResponse,
   PublicContentCreator,
   PublicContentOrganization,
   PublicCreatorProfile,
   PublicMediaItem,
+  PurchaseReceipt,
   SessionData,
   StudioIntroFilm,
   UserData,
@@ -122,6 +129,7 @@ import {
 } from '@codex/urls';
 import type {
   CancelSubscriptionInput,
+  ChangeCoursePlanBillingInput,
   ChangeTierInput,
   ConnectMeOnboardInput,
   ContentBulkAccessInput,
@@ -278,6 +286,13 @@ export type PublicContentListItem = Omit<
   isTierGated: boolean;
   /** Ordered by tier `sortOrder`; inactive tiers included; `[]` when not gated. */
   includedInTierIds: string[];
+  /**
+   * An article's reading time in seconds, read from its body by the reader's
+   * rule (`@codex/content` `articleReadingSeconds`, Codex-4mxee.5); null for
+   * any other kind. Optional: a content-api older than it, and a list entry
+   * cached before it, omit it; a card then shows no length.
+   */
+  readingSeconds?: number | null;
 };
 
 // ── Plan access (Codex-2hxff.91): the studio's tier-contents reads ──────────
@@ -530,17 +545,17 @@ export function serverApiUrl(
  * restrictions (those only govern `Set-Cookie` storage), so this is safe.
  *
  * Non-auth workers (content/identity/...) validate via `@codex/security`,
- * which reads `codex-session` (`COOKIES.SESSION_NAME`) — included first.
+ * which reads `codex-session` (`COOKIES.SESSION_NAME`) — included first. The
+ * names are `FORWARDED_SESSION_COOKIES`, which the auth worker's
+ * change-password limit counts too.
  *
  * IMPORTANT: the value is forwarded verbatim (no encoding) to avoid corrupting
  * the `token.hmac` signature (URL-safe base64: A-Z a-z 0-9 - _ .).
  */
 export function buildAuthForwardingCookie(sessionToken: string): string {
-  return (
-    `${COOKIES.SESSION_NAME}=${sessionToken}; ` +
-    `__Secure-better-auth.session_token=${sessionToken}; ` +
-    `better-auth.session_token=${sessionToken}`
-  );
+  return FORWARDED_SESSION_COOKIES.map(
+    (name) => `${name}=${sessionToken}`
+  ).join('; ');
 }
 
 /**
@@ -573,21 +588,34 @@ async function forwardMultipartUpload<T>(options: {
   sessionCookie: string | undefined;
   failureMessage: string;
 }): Promise<T> {
-  const {
-    url,
-    fieldName,
-    file,
-    fallbackFilename,
-    sessionCookie,
-    failureMessage,
-  } = options;
-
-  const bytes = await file.arrayBuffer();
-  const forwardFile = new File([bytes], file.name || fallbackFilename, {
-    type: file.type || 'application/octet-stream',
+  const { fieldName, file, fallbackFilename, ...rest } = options;
+  return forwardMultipartParts<T>({
+    ...rest,
+    parts: [{ fieldName, file, fallbackFilename }],
   });
+}
+
+/**
+ * {@link forwardMultipartUpload} for a body of several files (the world's
+ * poster: its two shapes and its share picture), each re-made and appended
+ * with its filename by the same rule.
+ */
+async function forwardMultipartParts<T>(options: {
+  url: string;
+  parts: readonly { fieldName: string; file: File; fallbackFilename: string }[];
+  sessionCookie: string | undefined;
+  failureMessage: string;
+}): Promise<T> {
+  const { url, parts, sessionCookie, failureMessage } = options;
+
   const formData = new FormData();
-  formData.append(fieldName, forwardFile, forwardFile.name);
+  for (const { fieldName, file, fallbackFilename } of parts) {
+    const bytes = await file.arrayBuffer();
+    const forwardFile = new File([bytes], file.name || fallbackFilename, {
+      type: file.type || 'application/octet-stream',
+    });
+    formData.append(fieldName, forwardFile, forwardFile.name);
+  }
 
   const res = await fetch(url, {
     method: 'POST',
@@ -985,6 +1013,32 @@ export function createServerApi(
         }),
 
       /**
+       * Record the signed-in person's visit to an org's site, and read where
+       * its "New since you were last here" starts (Codex-4mxee.3.1). One row
+       * per person per org: `sinceAt` moves on after six hours or more away,
+       * and is null with no earlier visit to count from. ISO strings. For
+       * you's load calls it (Codex-4mxee.5.2).
+       */
+      recordOrgVisit: (organizationId: string) =>
+        request<{ sinceAt: string | null; lastSeenAt: string }>(
+          'identity',
+          `/api/user/visits/${encodeURIComponent(organizationId)}`,
+          { method: 'POST' }
+        ),
+
+      /**
+       * "Clear your history" in Your library (Codex-4mxee.7.2): set when the
+       * signed-in person last cleared their History at an org. History there
+       * then lists only what they finish after it; nothing is deleted. ISO.
+       */
+      clearOrgHistory: (organizationId: string) =>
+        request<{ historyClearedAt: string }>(
+          'identity',
+          '/api/user/history/clear',
+          { method: 'POST', body: JSON.stringify({ organizationId }) }
+        ),
+
+      /**
        * Upgrade customer account to creator
        */
       upgradeToCreator: (data: UpgradeToCreatorInput) =>
@@ -1096,6 +1150,20 @@ export function createServerApi(
         request<PaginatedListResponse<PurchaseListItem>>(
           'ecom',
           `/purchases${params ? `?${params}` : ''}`
+        ),
+
+      /**
+       * Where one of the user's purchases' Stripe receipts is, read inside
+       * an org (Codex-4mxee.10.7): the page redirects there. Anyone else's
+       * purchase, or one at another org, is a 404.
+       */
+      getPurchaseReceipt: (purchaseId: string, organizationId: string) =>
+        request<PurchaseReceipt>(
+          'ecom',
+          withOrg(
+            `/purchases/${encodeURIComponent(purchaseId)}/receipt`,
+            organizationId
+          )
         ),
     },
 
@@ -1534,6 +1602,46 @@ export function createServerApi(
         ),
 
       /**
+       * Remove a piece from the person's Continue on every device, until they
+       * next play it (Codex-4mxee.3.3). 404 when they have no progress on it.
+       */
+      dismissFromContinue: (contentId: string) =>
+        request<null>(
+          'access',
+          `/api/access/content/${contentId}/progress/dismiss`,
+          { method: 'POST' }
+        ),
+
+      /**
+       * Undo a removal from Continue (Codex-4mxee.10.6): back on every
+       * device, in its own place. 404 when they have no progress on it.
+       */
+      restoreToContinue: (contentId: string) =>
+        request<null>(
+          'access',
+          `/api/access/content/${contentId}/progress/restore`,
+          { method: 'POST' }
+        ),
+
+      /**
+       * Undo "Mark as finished" (Codex-4mxee.10.6): the row back as the card
+       * showed it. 409 when nothing finished is there to undo.
+       */
+      unfinishPlayback: (
+        contentId: string,
+        data: {
+          positionSeconds: number;
+          durationSeconds: number;
+          updatedAt: string;
+        }
+      ) =>
+        request<null>(
+          'access',
+          `/api/access/content/${contentId}/progress/unfinish`,
+          { method: 'POST', body: JSON.stringify(data) }
+        ),
+
+      /**
        * Get user library (purchased + free content)
        *
        * Query parameters (standard pagination):
@@ -1547,6 +1655,28 @@ export function createServerApi(
           'access',
           `/api/access/user/library${params ? `?${params}` : ''}`
         ),
+
+      /**
+       * The person's Saved, newest first, only what they may still see
+       * (Codex-4mxee.3.2). `page`, `limit`, `organizationId`.
+       */
+      getSavedItems: (params?: URLSearchParams) =>
+        request<SavedItemsPage>(
+          'access',
+          `/api/access/user/saved${params ? `?${params}` : ''}`
+        ),
+
+      /** Save a piece (204). 404 for a piece the person may not see. */
+      saveItem: (contentId: string) =>
+        request<null>('access', `/api/access/user/saved/${contentId}`, {
+          method: 'PUT',
+        }),
+
+      /** Remove a piece from Saved (204, also when it was not saved). */
+      unsaveItem: (contentId: string) =>
+        request<null>('access', `/api/access/user/saved/${contentId}`, {
+          method: 'DELETE',
+        }),
 
       // ── Course journeys (Codex-2pryk Round-D) ─────────────────────────────
       // Journey reads/writes hit content-api (ServiceName 'access' → port 4001,
@@ -1660,6 +1790,18 @@ export function createServerApi(
        * when it may only play its 30s preview (paid content uses it, it is
        * not ready, or its creator left). Public; the worker re-checks.
        */
+      /**
+       * A plainly free piece's 30-second preview, for anyone (Codex-4mxee.12.4):
+       * the Front's "Play a preview". Null for a piece that is not free, has no
+       * preview, or does not exist. The answer is the same for everyone: the
+       * Front asks it with no session (`requestFreePreview`).
+       */
+      freePreview: (contentId: string) =>
+        request<FreePreviewResponse | null>(
+          'access',
+          `/api/access/content/${encodeURIComponent(contentId)}/preview`
+        ),
+
       orgFilmStream: (organizationId: string) =>
         request<OrgFilmStreamResponse | null>(
           'access',
@@ -1674,7 +1816,9 @@ export function createServerApi(
        */
       listPublishedJourneys: (
         organizationId: string,
-        opts: { featured?: boolean; limit?: number } = {}
+        // `q` (Codex-4mxee.3.5): a portal whose title, a live stage's name or
+        // a published practice's title holds it; such a read skips KV.
+        opts: { featured?: boolean; limit?: number; q?: string } = {}
       ) =>
         request<JourneyCardView[]>(
           'access',
@@ -1682,7 +1826,7 @@ export function createServerApi(
             organizationId
           )}${opts.featured ? '&featured=true' : ''}${
             opts.limit ? `&limit=${opts.limit}` : ''
-          }`
+          }${opts.q ? `&q=${encodeURIComponent(opts.q)}` : ''}`
         ),
 
       /**
@@ -2335,6 +2479,51 @@ export function createServerApi(
         ),
 
       /**
+       * Upload (or replace) the Front's own picture (Codex-4mxee.12.3):
+       * raster only, stored at four widths and a share size by the worker.
+       */
+      uploadFrontPicture: (
+        id: string,
+        file: File
+      ): Promise<BrandingSettingsResponse> =>
+        forwardMultipartUpload<BrandingSettingsResponse>({
+          url: `${serverApiUrl(platform, 'org')}/api/organizations/${id}/settings/branding/front-picture`,
+          fieldName: 'picture',
+          file,
+          fallbackFilename: 'picture',
+          sessionCookie,
+          failureMessage: 'Picture upload failed',
+        }),
+
+      /**
+       * The world's poster the studio baked (Codex-4mxee.12.3): its two
+       * shapes and its share picture, under the colours it was drawn in.
+       */
+      uploadFrontPoster: (
+        id: string,
+        colours: string,
+        files: { wide: File; tall: File; share: File }
+      ): Promise<BrandingSettingsResponse> =>
+        forwardMultipartParts<BrandingSettingsResponse>({
+          url: `${serverApiUrl(platform, 'org')}/api/organizations/${id}/settings/branding/front-poster?colours=${encodeURIComponent(colours)}`,
+          parts: (['wide', 'tall', 'share'] as const).map((field) => ({
+            fieldName: field,
+            file: files[field],
+            fallbackFilename: `${field}.webp`,
+          })),
+          sessionCookie,
+          failureMessage: 'Poster upload failed',
+        }),
+
+      /** Take the Front's own picture away. */
+      deleteFrontPicture: (id: string) =>
+        request<BrandingSettingsResponse>(
+          'org',
+          `/api/organizations/${id}/settings/branding/front-picture`,
+          { method: 'DELETE' }
+        ),
+
+      /**
        * Link a media item as the org's intro video
        */
       linkIntroVideo: (id: string, mediaItemId: string) =>
@@ -2462,6 +2651,10 @@ export function createServerApi(
        * Used for access control and role-based UI rendering.
        *
        * @param id - Organization UUID
+       * @param options.fresh - Read the membership from the database, never
+       *   organization-api's cached copy (Codex-4mxee.10.18 step 12): for a
+       *   read that must see a write a moment old (the studio guard's retry,
+       *   membership-retry.ts)
        * @returns Membership data with role, status, joinedAt, and the caller's
        *   open ownership offer for this org (`pendingOwnershipOffer`, null when
        *   none — Codex-2hxff.2)
@@ -2474,10 +2667,10 @@ export function createServerApi(
        * }
        * ```
        */
-      getMyMembership: (id: string) =>
+      getMyMembership: (id: string, options?: { fresh?: boolean }) =>
         request<MyMembershipWithOwnership>(
           'org',
-          `/api/organizations/${id}/members/my-membership`
+          `/api/organizations/${id}/members/my-membership${options?.fresh ? '?fresh=true' : ''}`
         ),
 
       /**
@@ -3964,6 +4157,82 @@ export function createServerApi(
           'ecom',
           `/subscriptions/courses/${encodeURIComponent(courseSubscriptionId)}/reactivate`,
           { method: 'POST' }
+        ),
+
+      // ── Your membership inside the org (Codex-4mxee.10.7) ───────────────
+
+      /**
+       * The card each of the user's live plans at the org pays with: the
+       * membership and each course plan, one each (two plans can pay with
+       * two cards), and when Stripe next retries a payment that is due.
+       * Stripe reads: never cached.
+       */
+      getPlanPaymentMethods: (organizationId: string) =>
+        request<PlanPaymentMethod[]>(
+          'ecom',
+          withOrg('/subscriptions/payment-method', organizationId)
+        ),
+
+      /**
+       * Every plan's invoices at the org, as one list, newest first. Pass a
+       * page's `nextCursor` back as `cursor` for the next (Stripe cannot
+       * count them, so there are no page numbers).
+       */
+      listPlanInvoices: (
+        organizationId: string,
+        page: { limit?: number; cursor?: string } = {}
+      ) => {
+        const params = new URLSearchParams();
+        if (page.limit) params.set('limit', String(page.limit));
+        if (page.cursor) params.set('cursor', page.cursor);
+        return request<PlanInvoicePage>(
+          'ecom',
+          withOrg('/subscriptions/invoices', organizationId, params)
+        );
+      },
+
+      /**
+       * What moving a course plan to the other billing costs. Pass its
+       * `prorationDate`, `quote` and `newRecurringAmountCents` back to
+       * `changeCoursePlanBilling` unchanged.
+       */
+      previewCoursePlanBillingChange: (
+        courseSubscriptionId: string,
+        data: { organizationId: string; billingInterval: 'month' | 'year' }
+      ) =>
+        request<CoursePlanBillingPreview>(
+          'ecom',
+          `/subscriptions/courses/${encodeURIComponent(courseSubscriptionId)}/preview-billing-change`,
+          { method: 'POST', body: JSON.stringify(data) }
+        ),
+
+      /**
+       * Make the change the preview showed; answers with the plan's card.
+       * 409 `TIER_CHANGE_PREVIEW_EXPIRED` when the preview went stale, 402
+       * `PAYMENT_REQUIRED` when the card was declined (nothing changed).
+       */
+      changeCoursePlanBilling: (
+        courseSubscriptionId: string,
+        data: ChangeCoursePlanBillingInput
+      ) =>
+        request<UserCourseSubscription>(
+          'ecom',
+          `/subscriptions/courses/${encodeURIComponent(courseSubscriptionId)}/change-billing`,
+          { method: 'POST', body: JSON.stringify(data) }
+        ),
+
+      /**
+       * Stay yearly: call off a waiting move to monthly; answers with the
+       * plan's card. Nothing waiting changes nothing.
+       */
+      keepCoursePlanBilling: (
+        courseSubscriptionId: string,
+        data: { organizationId: string }
+      ) =>
+        request<UserCourseSubscription>(
+          'ecom',
+          `/subscriptions/courses/${encodeURIComponent(courseSubscriptionId)}/keep-current-billing`,
+          { method: 'POST', body: JSON.stringify(data) }
         ),
     },
 

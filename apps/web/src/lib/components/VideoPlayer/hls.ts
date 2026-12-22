@@ -36,6 +36,8 @@ import type Hls from 'hls.js';
 import type { ErrorData } from 'hls.js';
 import { playErrorName } from '$lib/components/player/start';
 import { logger } from '$lib/observability';
+import { couldNotReach } from '$lib/utils/could-not-reach';
+import * as m from '$paraglide/messages';
 
 /**
  * Return type of `createHlsPlayer`.
@@ -289,8 +291,18 @@ export async function createHlsPlayer(
           break;
         }
         const at = stop();
-        // Media-neutral: AudioPlayer shows it as it stands.
-        onError?.('This could not be loaded. Please try again.', 'network', at);
+        // Media-neutral: AudioPlayer shows it as it stands. A request that
+        // got no answer at all (no status) could not reach the server, which
+        // it says, as follow and buy do. The status is the sign to trust: a
+        // dropped connection fails the requests in flight before the browser
+        // reports itself offline (seen in Chromium, Codex-4mxee.10.9).
+        onError?.(
+          couldNotReach() || !responseCode
+            ? m.offline_could_not_reach()
+            : 'This could not be loaded. Please try again.',
+          'network',
+          at
+        );
         break;
       }
 

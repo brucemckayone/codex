@@ -529,7 +529,11 @@ describe('Round-D read services (Codex-776gg)', () => {
 
   describe('CourseJourneyService member reads (WP-11)', () => {
     it('getCourseBySlug: org-scoped, published-only, non-deleted', async () => {
-      const journey = new CourseJourneyService({ db, environment: 'test' });
+      const journey = new CourseJourneyService({
+        db,
+        environment: 'test',
+        offers: undefined,
+      });
       const sharedSlug = `xorg-${randomUUID()}`;
 
       // SAME slug in two orgs → two different courses (org-scoped uniqueness).
@@ -562,7 +566,11 @@ describe('Round-D read services (Codex-776gg)', () => {
     });
 
     it('getCourseDashboard: a never-released draft or a deleted course → null; synthesises a transient enrollment', async () => {
-      const journey = new CourseJourneyService({ db, environment: 'test' });
+      const journey = new CourseJourneyService({
+        db,
+        environment: 'test',
+        offers: undefined,
+      });
       const course = await createCourse(db, orgAId, creatorId, {
         status: 'published',
       });
@@ -599,7 +607,11 @@ describe('Round-D read services (Codex-776gg)', () => {
     // cleared by unpublishing) opens with its released practices, while a
     // never-released draft course or practice still does not appear.
     it('a course taken off sale after release still opens for its buyer, with every released practice', async () => {
-      const journey = new CourseJourneyService({ db, environment: 'test' });
+      const journey = new CourseJourneyService({
+        db,
+        environment: 'test',
+        offers: undefined,
+      });
       const released = daysAgo(30);
       const course = await createCourse(db, orgAId, creatorId, {
         status: 'draft',
@@ -648,7 +660,11 @@ describe('Round-D read services (Codex-776gg)', () => {
     });
 
     it('getInCoursePractice: resolves a slug ONLY within the given course (IDOR guard)', async () => {
-      const journey = new CourseJourneyService({ db, environment: 'test' });
+      const journey = new CourseJourneyService({
+        db,
+        environment: 'test',
+        offers: undefined,
+      });
 
       const c1 = await createCourse(db, orgAId, creatorId, {
         status: 'published',
@@ -698,7 +714,11 @@ describe('Round-D read services (Codex-776gg)', () => {
     // The editor writes TipTap JSON to contentBodyJson and leaves contentBody
     // null; the player read only contentBody, so it rendered empty.
     it('getInCoursePractice: a written practice carries its stored body, editor JSON included (Codex-woj7k)', async () => {
-      const journey = new CourseJourneyService({ db, environment: 'test' });
+      const journey = new CourseJourneyService({
+        db,
+        environment: 'test',
+        offers: undefined,
+      });
       const course = await createCourse(db, orgAId, creatorId, {
         status: 'published',
       });
@@ -769,7 +789,11 @@ describe('Round-D read services (Codex-776gg)', () => {
     // reaches its reader through this read alone, so a deleted org's course
     // must stop here, for the dashboard and the player both.
     it("a deleted organisation's course opens for no one: dashboard and player both null", async () => {
-      const journey = new CourseJourneyService({ db, environment: 'test' });
+      const journey = new CourseJourneyService({
+        db,
+        environment: 'test',
+        offers: undefined,
+      });
       const [doomedOrg] = await db
         .insert(organizations)
         .values({ name: 'Doomed Org', slug: createUniqueSlug('doomed') })
@@ -803,7 +827,11 @@ describe('Round-D read services (Codex-776gg)', () => {
     });
 
     it('listEnrolledCourses: strictly scoped to the caller — user A never sees user B enrollments (IDOR)', async () => {
-      const journey = new CourseJourneyService({ db, environment: 'test' });
+      const journey = new CourseJourneyService({
+        db,
+        environment: 'test',
+        offers: undefined,
+      });
       const courseX = await createCourse(db, orgAId, creatorId, {
         status: 'published',
       });
@@ -838,7 +866,11 @@ describe('Round-D read services (Codex-776gg)', () => {
     });
 
     it('listEnrolledCourses: org-scoped, published-only, with a per-course progress rollup', async () => {
-      const journey = new CourseJourneyService({ db, environment: 'test' });
+      const journey = new CourseJourneyService({
+        db,
+        environment: 'test',
+        offers: undefined,
+      });
       const course = await createCourse(db, orgAId, creatorId, {
         status: 'published',
       });
@@ -916,7 +948,11 @@ describe('Round-D read services (Codex-776gg)', () => {
       //   2. completions not narrowed per course    -> `lastCompletedAt` bleeds
       //      across cards, because rollUpEnrollment reduces over everything it
       //      is handed.
-      const journey = new CourseJourneyService({ db, environment: 'test' });
+      const journey = new CourseJourneyService({
+        db,
+        environment: 'test',
+        offers: undefined,
+      });
 
       // Deliberately DIFFERENT practice counts so a grouping mix-up cannot
       // produce a coincidentally-correct total.
@@ -1006,7 +1042,11 @@ describe('Round-D read services (Codex-776gg)', () => {
     });
 
     it('recordPracticeCompletion is idempotent (repeat is a no-op returning the canonical row)', async () => {
-      const journey = new CourseJourneyService({ db, environment: 'test' });
+      const journey = new CourseJourneyService({
+        db,
+        environment: 'test',
+        offers: undefined,
+      });
       const course = await createCourse(db, orgAId, creatorId, {
         status: 'published',
       });

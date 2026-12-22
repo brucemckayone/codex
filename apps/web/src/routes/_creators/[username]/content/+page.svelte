@@ -6,7 +6,10 @@
 -->
 <script lang="ts">
   import { getDisplayThumbnail } from '$lib/utils/thumbnail';
-  import { gateSearchQuery, isSearchQueryBelowFloor } from '@codex/validation';
+  import {
+    gateSearchQuery,
+    isSearchQueryBelowFloor,
+  } from '@codex/validation/pure';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import * as m from '$paraglide/messages';

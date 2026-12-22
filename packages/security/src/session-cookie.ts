@@ -65,3 +65,39 @@ export function extractSessionCookie(
 
   return decodedValue;
 }
+
+/**
+ * Every session token a raw Cookie header presents under exactly these names,
+ * each token once.
+ *
+ * Unlike `extractSessionCookie`, which takes the first name it finds, this
+ * reads every name, and every occurrence of one: a caller choosing which
+ * cookie a reader sees must not choose which token is counted. Names match
+ * whole (`better-auth.session_token` is not read out of
+ * `__Secure-better-auth.session_token`). A value is read as its token half,
+ * as `extractSessionCookie` reads it, so the same session forwarded under
+ * three names is one token.
+ */
+export function presentedSessionTokens(
+  cookieHeader: string | undefined,
+  names: readonly string[]
+): string[] {
+  if (!cookieHeader) return [];
+  const wanted = new Set(names);
+  const tokens = new Set<string>();
+  for (const pair of cookieHeader.split(';')) {
+    const at = pair.indexOf('=');
+    if (at < 0 || !wanted.has(pair.slice(0, at).trim())) continue;
+    const raw = pair.slice(at + 1).trim();
+    let value = raw;
+    try {
+      value = decodeURIComponent(raw);
+    } catch {
+      // a malformed escape is counted as sent
+    }
+    const dot = value.indexOf('.');
+    const token = dot > 0 ? value.slice(0, dot) : value;
+    if (token) tokens.add(token);
+  }
+  return [...tokens];
+}

@@ -17,6 +17,8 @@
   const session = createBuilderSession({ pageId: () => page.params.id ?? '' });
   // `?tab=settings` opens on Settings → Media: the media library's Replace (Codex-6sbn1).
   const initialTab = editorTabFromParam(page.url.searchParams.get('tab'));
+  // A portal page's "Open in the builder" names the section it was on.
+  const initialSection = page.url.searchParams.get('section');
   const orgName = $derived(data.org?.name ?? 'Studio');
   const orgDomain = $derived(data.org?.slug ?? 'your-space');
 </script>
@@ -27,7 +29,7 @@
 </svelte:head>
 
 {#if session.load === 'ready'}
-  <BuilderShell {session} {orgDomain} {initialTab} />
+  <BuilderShell {session} {orgDomain} {initialTab} {initialSection} />
 {:else if session.load === 'error'}
   <div class="state" role="alert" data-studio-fullbleed>
     <p class="state__title">{m.studio_builder_error_title()}</p>

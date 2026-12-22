@@ -43,6 +43,7 @@ import {
   expectSellPageRendered,
   journeyFixture,
   journeyUrl,
+  parkedUntilKitDecision,
 } from '../helpers/journeys';
 
 type Theme = 'light' | 'dark';
@@ -300,6 +301,7 @@ async function openAs(
   item: Case,
   theme: Theme
 ): Promise<Page> {
+  parkedUntilKitDecision();
   const fixture = journeyFixture(item.org, item.slug);
   const url = journeyUrl(baseURL, fixture);
   const context = await browser.newContext({
@@ -741,6 +743,7 @@ for (const theme of ['light', 'dark'] as const) {
     browser,
     baseURL,
   }) => {
+    parkedUntilKitDecision();
     const url = journeyUrl(
       baseURL as string,
       journeyFixture('of-blood-and-bones', 'return-to-the-shoreline')

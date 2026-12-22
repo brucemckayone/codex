@@ -36,7 +36,7 @@
     PLAN_ITEMS_DELTA_LIST_MAX,
     PLAN_ITEMS_DELTA_MAX,
     PLAN_ITEMS_PAGE_MAX,
-  } from '@codex/validation';
+  } from '@codex/validation/pure';
   import { beforeNavigate, goto } from '$app/navigation';
   import { page } from '$app/state';
   import * as m from '$paraglide/messages';
@@ -369,7 +369,7 @@
   }
 
   function subLine(row: PlanItemRow): string[] {
-    const parts = [row.kind === 'film' ? m.plan_item_kind_film() : m.plan_item_kind_course()];
+    const parts: string[] = [row.kind === 'film' ? m.plan_item_kind_film() : m.plan_item_kind_course()];
     const length = lengthLabel(row);
     if (length) parts.push(length);
     if (row.priceCents) {

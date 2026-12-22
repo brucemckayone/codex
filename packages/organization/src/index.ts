@@ -80,6 +80,7 @@ export {
 
 export type { ServiceConfig } from '@codex/service-errors';
 export type {
+  ActiveMembership,
   CreateOrganizationResponse,
   Database,
   NewOrganization,

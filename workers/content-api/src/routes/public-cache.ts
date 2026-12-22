@@ -123,6 +123,7 @@ interface PublicContentCacheQuery {
   creatorId?: string | null;
   category?: string | null;
   featured?: boolean | null;
+  publishedAfter?: Date | null;
 }
 
 /**
@@ -165,10 +166,27 @@ export function buildPublicContentCacheType(
 }
 
 /**
+ * The topics slot for one read. `contentType` selects a different answer
+ * (other topics, other counts), so it MUST be in the slot, or a kind's
+ * topics would answer the all-kinds read, or the reverse. Appended only when
+ * present, so the all-kinds slot keeps its name. Three kinds at most:
+ * bounded, so the read stays cached.
+ */
+export function buildPublicTopicsCacheType(contentType?: string): string {
+  return contentType
+    ? `public:topics:v3:type:${contentType}`
+    : 'public:topics:v3';
+}
+
+/**
  * Returns true when the query is eligible for KV caching.
  *
- * Search and creatorId are bypassed:
+ * Search, creatorId and publishedAfter are bypassed:
  * - search: unbounded variant space, would pollute KV
+ * - publishedAfter (Codex-4mxee.3.5): the instant a person last visited, so
+ *   one value per person; in the key it would write a slot per visitor, and
+ *   left out of the key it would serve one person's "since" to everyone. Its
+ *   60s CDN window (it rides the query string) is its only cache.
  * - creatorId: a correctness rule, not tuning. The data-slot key carries no
  *   creator, so a creator-filtered org read cached here would collide with
  *   the org-wide slot and serve the whole org's list (or seed that slot with
@@ -190,7 +208,7 @@ export function buildPublicContentCacheType(
 export function shouldCachePublicContentQuery(
   query: PublicContentCacheQuery
 ): boolean {
-  return !query.search && !query.creatorId;
+  return !query.search && !query.creatorId && !query.publishedAfter;
 }
 
 /**

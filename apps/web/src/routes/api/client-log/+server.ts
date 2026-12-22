@@ -19,8 +19,9 @@
  */
 
 import type { RequestHandler } from '@sveltejs/kit';
-import { CLIENT_LOG_MAX_BYTES, clientLogEntrySchema } from '$lib/client-log';
+import { CLIENT_LOG_MAX_BYTES } from '$lib/client-log';
 import { logger } from '$lib/observability';
+import { clientLogEntrySchema } from '$lib/server/client-log-entry';
 
 const REFUSAL_LOG_INTERVAL_MS = 60_000;
 let refusalLoggedAt = -Infinity;

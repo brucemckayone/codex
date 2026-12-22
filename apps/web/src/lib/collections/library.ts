@@ -20,7 +20,7 @@ import {
   reconcileLibrarySchemaVersion,
 } from '$lib/library/schema-version';
 import { logger } from '$lib/observability';
-import { getUserLibrary } from '$lib/remote/library.remote';
+import { clearOrgHistory, getUserLibrary } from '$lib/remote/library.remote';
 import { purgeLocalCollection } from './purge-collection';
 
 /**
@@ -109,10 +109,15 @@ async function fetchEntireLibrary(): Promise<LibraryItem[]> {
   const collected: LibraryItem[] = [];
 
   for (let page = 1; page <= LIBRARY_FETCH_PAGE_CAP; page++) {
-    const result = await getUserLibrary({
-      page,
-      limit: LIBRARY_FETCH_PAGE_SIZE,
-    });
+    const query = getUserLibrary({ page, limit: LIBRARY_FETCH_PAGE_SIZE });
+    // Kit keeps a query while something on the page uses it (the sidebar's
+    // History, the page's own mount read) and answers this call from that
+    // copy. This is a read FROM the server, so a settled one is read again;
+    // one still on its first read is awaited. One request either way. A held
+    // answer is how a cleared History came back (Codex-4mxee.7.2).
+    const settled = query.ready || query.error !== undefined;
+    if (settled && !query.loading) await query.refresh();
+    const result = await query;
     const items = result?.items ?? [];
     collected.push(...items);
 
@@ -126,14 +131,48 @@ async function fetchEntireLibrary(): Promise<LibraryItem[]> {
 }
 
 /**
+ * Whether this device has sent playback since the library was last read
+ * (Codex-4mxee.10.10): the one change to it this device makes that the
+ * store does not take at once (a dismissal or a finish is written into the
+ * store as it is made; a purchase or a plan reads the store again). A
+ * change made elsewhere moves the library's version, which the org's frame
+ * checks on arrival, on a return to the tab and on a move after five
+ * minutes.
+ */
+let sentSinceRead = false;
+
+/** This device sent playback to the server: Your library reads its store again. */
+export function markLibrarySent(): void {
+  sentSinceRead = true;
+}
+
+/**
+ * Whether Your library must read its store before it can be trusted: this
+ * browser holds none yet, or has sent playback since the last read. Else a
+ * move to it draws from the store and asks nothing.
+ */
+export function libraryNeedsRead(): boolean {
+  return (libraryCollection?.state.size ?? 0) === 0 || sentSinceRead;
+}
+
+/**
  * Fetch library from server and reconcile with localStorage collection.
  *
  * Called by invalidateCollection('library') when the server-side version
- * bumps (e.g. a purchase completes on another device).
+ * bumps (e.g. a purchase completes on another device), by the sidebar's
+ * History when this browser holds no library yet, and by Your library when
+ * `libraryNeedsRead`.
+ *
+ * Resolves `true` when the read landed and `false` when it failed (it is
+ * logged, never thrown), so a caller can tell a failed read from an empty
+ * library.
  */
-export async function loadLibraryFromServer(): Promise<void> {
-  if (!libraryCollection) return;
+export async function loadLibraryFromServer(): Promise<boolean> {
+  if (!libraryCollection) return false;
   try {
+    // Cleared before the read: playback sent while it is on its way may not
+    // be in its answer, so it marks the store again.
+    sentSinceRead = false;
     const freshItems = await fetchEntireLibrary();
 
     // Track existing keys to detect removals (access revoked, etc.)
@@ -177,10 +216,13 @@ export async function loadLibraryFromServer(): Promise<void> {
     for (const key of existingKeys) {
       libraryCollection.delete(key);
     }
+    return true;
   } catch (error) {
+    sentSinceRead = true;
     logger.error('Failed to refresh library from server', {
       error: error instanceof Error ? error.message : String(error),
     });
+    return false;
   }
 }
 
@@ -215,6 +257,10 @@ export function updateProgress(
       completed,
       percentComplete,
       updatedAt: new Date().toISOString(),
+      // A practice marked done stays done: playback never unmarks it.
+      practiceCompletedAt: draft.progress?.practiceCompletedAt ?? null,
+      // A play brings it back to Continue, as the server's save does.
+      dismissedAt: null,
     };
   });
 }
@@ -237,8 +283,159 @@ export function markAsCompleted(
       completed: true,
       percentComplete: 100,
       updatedAt: new Date().toISOString(),
+      practiceCompletedAt: draft.progress?.practiceCompletedAt ?? null,
+      dismissedAt: null,
     };
   });
+}
+
+/**
+ * Stamp a practice marked done on its library row, so the library's Continue
+ * drops it at once, before the library next refetches (Codex-bvctn). Called by
+ * the progress store's `markPracticeComplete`. A row with no progress was
+ * never in Continue, so it is left alone.
+ */
+export function markPracticeDone(contentId: string, completedAt: string): void {
+  if (!libraryCollection?.state.get(contentId)?.progress) return;
+  libraryCollection.update(contentId, (draft) => {
+    if (draft.progress) draft.progress.practiceCompletedAt = completedAt;
+  });
+}
+
+/** Puts a library row's progress back as a mark found it (see below). */
+export type UndoLibraryMark = () => void;
+
+const NOTHING_TO_UNDO: UndoLibraryMark = () => {};
+
+/**
+ * The undo for a mark on one row's progress (Codex-4mxee.5.2): puts the
+ * progress back as it was, unless something has written the row since (a
+ * play, say), which then stands. For you's Continue menu marks optimistically
+ * and calls this when the server refuses, so both rails agree with the server.
+ */
+function undoFor(
+  contentId: string,
+  before: NonNullable<LibraryItem['progress']>
+): UndoLibraryMark {
+  const mark = libraryCollection?.state.get(contentId)?.progress;
+  return () => {
+    if (!libraryCollection) return;
+    const now = libraryCollection.state.get(contentId)?.progress;
+    const untouched =
+      !!now &&
+      now.updatedAt === mark?.updatedAt &&
+      now.dismissedAt === mark?.dismissedAt;
+    if (!untouched) return;
+    libraryCollection.update(contentId, (draft) => {
+      draft.progress = { ...before };
+    });
+  };
+}
+
+/**
+ * Stamp a removal from Continue on its library row, so the library's Continue
+ * drops it at once, before the library next refetches (Codex-4mxee.3.3).
+ * Called by the progress store's `removeFromContinue`. A row with no progress
+ * was never in Continue, so it is left alone. Answers its undo.
+ */
+export function markDismissed(
+  contentId: string,
+  dismissedAt: string
+): UndoLibraryMark {
+  const found = libraryCollection?.state.get(contentId)?.progress;
+  if (!libraryCollection || !found) return NOTHING_TO_UNDO;
+  const before = { ...found };
+  libraryCollection.update(contentId, (draft) => {
+    if (draft.progress) draft.progress.dismissedAt = dismissedAt;
+  });
+  return undoFor(contentId, before);
+}
+
+/**
+ * Write a piece as played to its end on its library row, so the library's
+ * Continue drops it at once (For you's "Mark as finished", Codex-4mxee.5.2).
+ * Called by the progress store's `markFinished`. A row with no progress was
+ * never in Continue, so it is left alone. Answers its undo.
+ */
+export function markFinished(
+  contentId: string,
+  finishedAt: string,
+  durationSeconds: number
+): UndoLibraryMark {
+  const found = libraryCollection?.state.get(contentId)?.progress;
+  if (!libraryCollection || !found) return NOTHING_TO_UNDO;
+  const before = { ...found };
+  libraryCollection.update(contentId, (draft) => {
+    if (!draft.progress) return;
+    draft.progress.positionSeconds = durationSeconds;
+    draft.progress.durationSeconds = durationSeconds;
+    draft.progress.completed = true;
+    draft.progress.percentComplete = 100;
+    draft.progress.updatedAt = finishedAt;
+  });
+  return undoFor(contentId, before);
+}
+
+/**
+ * Stamp "Clear your history" on every library row of an org (Codex-4mxee.7.2),
+ * so Your library's History and the sidebar's drop what was finished before it
+ * at once, before the library is read again. Answers its undo: each row's date
+ * put back, unless something has stamped the row since (a read from the
+ * server, say), which then stands.
+ */
+export function markHistoryCleared(
+  organizationId: string,
+  clearedAt: string
+): UndoLibraryMark {
+  if (!libraryCollection) return NOTHING_TO_UNDO;
+  const before = new Map<string, string | null>();
+  for (const [key, item] of libraryCollection.state) {
+    if (item.content.organizationId !== organizationId) continue;
+    before.set(key, item.historyClearedAt ?? null);
+  }
+  // One write for every row (TanStack DB's array form): the store is
+  // persisted, and the page and the sidebar re-drawn, once, not per row.
+  if (before.size === 0) return NOTHING_TO_UNDO;
+  libraryCollection.update([...before.keys()], (drafts) => {
+    for (const draft of drafts) draft.historyClearedAt = clearedAt;
+  });
+  return () => {
+    const collection = libraryCollection;
+    if (!collection) return;
+    const untouched = [...before.keys()].filter(
+      (key) => collection.state.get(key)?.historyClearedAt === clearedAt
+    );
+    if (untouched.length === 0) return;
+    collection.update(untouched, (drafts) => {
+      for (const draft of drafts) {
+        draft.historyClearedAt = before.get(draft.content.id) ?? null;
+      }
+    });
+  };
+}
+
+/**
+ * "Clear your history" at an org, on every device (Codex-4mxee.7.2): stamped
+ * on this device's rows at once, then written; a refused write is undone.
+ * Then the library is read again, so the rows carry the server's own date
+ * (the server has moved the library's version on for the person's other
+ * devices). Answers whether it was cleared; a failed read again still was.
+ */
+export async function clearHistory(organizationId: string): Promise<boolean> {
+  if (!libraryCollection) return false;
+  const undo = markHistoryCleared(organizationId, new Date().toISOString());
+  try {
+    await clearOrgHistory({ organizationId });
+  } catch (error) {
+    undo();
+    logger.error('Failed to clear history', {
+      organizationId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return false;
+  }
+  await loadLibraryFromServer();
+  return true;
 }
 
 /**
@@ -255,6 +452,8 @@ export function resetProgress(contentId: string): void {
       completed: false,
       percentComplete: 0,
       updatedAt: new Date().toISOString(),
+      practiceCompletedAt: draft.progress?.practiceCompletedAt ?? null,
+      dismissedAt: null,
     };
   });
 }

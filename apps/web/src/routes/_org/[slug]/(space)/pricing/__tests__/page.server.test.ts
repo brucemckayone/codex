@@ -60,6 +60,7 @@ describe('pricing page server load', () => {
       platform: { env: {} },
       cookies: {},
       setHeaders: vi.fn(),
+      depends: vi.fn(),
       url: new URL(`http://demo.lvh.me:3000/pricing${search}`),
     }) as unknown as LoadInput;
 
@@ -69,6 +70,13 @@ describe('pricing page server load', () => {
     contentMock.mockResolvedValue({ items: [] });
     statsMock.mockResolvedValue(null);
     portalsMock.mockResolvedValue([]);
+  });
+
+  it("re-reads when what you hold moves in another tab (the layout's `cache:standing`)", async () => {
+    const { load } = await import('../+page.server');
+    const input = baseInput(null);
+    await load(input);
+    expect(input.depends).toHaveBeenCalledWith('cache:standing');
   });
 
   describe('currentSubscription envelope', () => {

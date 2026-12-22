@@ -10,10 +10,14 @@
   @prop {string} viewAllHref - URL for "View All" link
   @prop {string} viewAllLabel - Label for "View All" link
   @prop {string} itemMinWidth - Minimum width for each item (CSS value)
+  @prop {string} [itemMaxWidth] - The widest an item grows (CSS value; 400px by default)
   @prop {string} gap - Gap between items (design token reference)
   @prop {boolean} showArrows - Show navigation arrows
   @prop {'page' | number} scrollAmount - Scroll distance per arrow click
   @prop {string} ariaLabel - Accessible label for the carousel region
+  @prop {Snippet<[Snippet | null]>} [head] - The row's own head, handed the row's
+    arrows to place in it (prototype H: a row's arrows sit in its head, beside
+    its link, never over a card). With it, no arrows are drawn over the row.
 -->
 <script lang="ts" generics="T">
   import type { Snippet } from 'svelte';
@@ -29,6 +33,8 @@
     viewAllHref?: string;
     viewAllLabel?: string;
     itemMinWidth?: string;
+    /** The widest an item grows (a viewport cap still applies); 400px by default. */
+    itemMaxWidth?: string;
     gap?: string;
     showArrows?: boolean;
     scrollAmount?: 'page' | number;
@@ -39,6 +45,13 @@
      * section leads with a "hero" tile (Netflix-style row anchor).
      */
     firstItemHero?: boolean;
+    /**
+     * The row's own head, handed its arrows (null when `showArrows` is off)
+     * to place in it, as prototype H places a row's arrows (kit/app.js
+     * `title`): beside the head's link, never over a card. With it, the
+     * arrows are not drawn over the row.
+     */
+    head?: Snippet<[Snippet | null]>;
   }
 
   const {
@@ -48,11 +61,13 @@
     viewAllHref,
     viewAllLabel = m.carousel_view_all(),
     itemMinWidth = '280px',
+    itemMaxWidth,
     gap = 'var(--space-4)',
     showArrows = true,
     scrollAmount = 'page',
     ariaLabel,
     firstItemHero = false,
+    head,
     class: className,
     ...restProps
   }: Props = $props();
@@ -90,8 +105,19 @@
     }
   }
 
+  // Read once the track has been laid out: a ResizeObserver's first call
+  // comes after the frame's layout, before its paint, so the read forces
+  // nothing. Read in onMount, the scroll sizes forced the layout of the page
+  // around every carousel as it was drawn: For you's four, 14 ms at 1x once
+  // a node no longer restyled the whole page (Codex-4mxee.10.18 step 9).
   onMount(() => {
-    updateArrowVisibility();
+    if (!trackEl) return;
+    const observer = new ResizeObserver(() => {
+      observer.disconnect();
+      updateArrowVisibility();
+    });
+    observer.observe(trackEl);
+    return () => observer.disconnect();
   });
 </script>
 
@@ -103,7 +129,9 @@
     aria-label={ariaLabel ?? title ?? m.carousel_default_label()}
     {...restProps}
   >
-    {#if title}
+    {#if head}
+      {@render head(showArrows ? headArrows : null)}
+    {:else if title}
       <div class="carousel__header">
         <h2 class="carousel__title">{title}</h2>
         {#if viewAllHref}
@@ -122,6 +150,7 @@
         onscroll={updateArrowVisibility}
         onfocusin={handleFocusIn}
         style:--carousel-item-min-width={itemMinWidth}
+        style:--carousel-item-max-width={itemMaxWidth}
         style:--carousel-gap={gap}
       >
         {#each items as item, index (index)}
@@ -131,7 +160,7 @@
         {/each}
       </div>
 
-      {#if showArrows}
+      {#if showArrows && !head}
         <button
           class="carousel__arrow carousel__arrow--left"
           hidden={!canScrollLeft}
@@ -153,11 +182,38 @@
   </div>
 {/if}
 
+<!-- The arrows a head places (H: dimmed at the row's end, still there; from
+     lg up, where a row is not swiped). -->
+{#snippet headArrows()}
+  <span class="carousel__steps">
+    <button
+      type="button"
+      class="carousel__step"
+      aria-disabled={!canScrollLeft}
+      onclick={() => canScrollLeft && scrollByDirection('left')}
+      aria-label={m.carousel_scroll_left()}
+    >
+      <ChevronLeftIcon size={16} />
+    </button>
+    <button
+      type="button"
+      class="carousel__step"
+      aria-disabled={!canScrollRight}
+      onclick={() => canScrollRight && scrollByDirection('right')}
+      aria-label={m.carousel_scroll_right()}
+    >
+      <ChevronRightIcon size={16} />
+    </button>
+  </span>
+{/snippet}
+
 <style>
   .carousel {
     display: flex;
     flex-direction: column;
-    gap: var(--space-4);
+    /* A row whose part spaced its own head keeps that spacing once the head
+       moves inside (`head`). */
+    gap: var(--carousel-head-gap, var(--space-4));
   }
 
   .carousel__header {
@@ -229,7 +285,7 @@
        so a phone shows one card plus a peek of the next; the cap wins only
        below a ~488px viewport, leaving tablet/desktop at the intended size. */
     flex: 0 0 min(var(--carousel-item-min-width, 280px), 82vw);
-    max-width: min(400px, 82vw);
+    max-width: min(var(--carousel-item-max-width, 400px), 82vw);
     scroll-snap-align: start;
     /* Pass the stretched track height down to the card. The flex track
        stretches every item to the tallest card; without this the `.cc` inside
@@ -299,6 +355,46 @@
 
   .carousel__arrow[hidden] {
     display: none;
+  }
+
+  /* The head's arrows (prototype H, kit/app.css .ap-arrows). */
+  .carousel__steps {
+    display: none;
+    gap: var(--space-1);
+  }
+
+  @media (--breakpoint-lg) {
+    .carousel__steps {
+      display: inline-flex;
+    }
+  }
+
+  .carousel__step {
+    display: grid;
+    place-items: center;
+    inline-size: var(--space-8);
+    block-size: var(--space-8);
+    padding: 0;
+    border-radius: var(--radius-full);
+    border: var(--border-width) var(--border-style) var(--color-border-strong);
+    background: var(--color-surface);
+    color: var(--color-text);
+    cursor: pointer;
+    transition: var(--transition-colors);
+  }
+
+  .carousel__step:hover:not([aria-disabled='true']) {
+    background: var(--color-surface-secondary);
+  }
+
+  .carousel__step[aria-disabled='true'] {
+    opacity: var(--opacity-40);
+    cursor: default;
+  }
+
+  .carousel__step:focus-visible {
+    outline: var(--border-width-thick) solid var(--color-focus);
+    outline-offset: var(--space-0-5);
   }
 
   /* Hide arrows on touch devices where swipe is natural */

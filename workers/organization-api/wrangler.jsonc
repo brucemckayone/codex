@@ -64,6 +64,26 @@
     }
   ],
 
+  // The second purge of an org's kept Front (Codex-4mxee.13): one
+  // FrontPurgeLater object per org, whose alarm purges again a minute after
+  // the write. The class is exported from src/index.ts. `migrations` inherits
+  // into every env; the `durable_objects` bindings do NOT, so each env below
+  // repeats them (the binding is optional in Bindings, and a missing one is
+  // logged at error in production by purgeOrgFront).
+  "durable_objects": {
+    "bindings": [
+      { "name": "FRONT_PURGE_LATER", "class_name": "FrontPurgeLater" }
+    ]
+  },
+
+  // new_sqlite_classes: the only Durable Object backend the free plan supports.
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["FrontPurgeLater"]
+    }
+  ],
+
   // KV Namespaces
   "kv_namespaces": [
     {
@@ -110,6 +130,11 @@
     // (NEON_BRANCH in CI, LOCAL_PROXY locally)
     "test": {
       "name": "organization-api-test",
+      "durable_objects": {
+        "bindings": [
+          { "name": "FRONT_PURGE_LATER", "class_name": "FrontPurgeLater" }
+        ]
+      },
       "vars": {
         "ENVIRONMENT": "test",
         "DB_METHOD": "LOCAL_PROXY",
@@ -165,6 +190,11 @@
     // Production environment
     "production": {
       "name": "organization-api-production",
+      "durable_objects": {
+        "bindings": [
+          { "name": "FRONT_PURGE_LATER", "class_name": "FrontPurgeLater" }
+        ]
+      },
       // Hyperdrive (Codex-s1i7h). PRODUCTION ONLY, on purpose: `wrangler dev`
       // resolves a Hyperdrive binding to a DIRECT connection string, so
       // binding it in `test` would exercise neither pooling nor query caching
@@ -283,4 +313,9 @@
   //     pass — this is how Codex-1g5lh.1 shipped unnoticed. The production
   //     deploy provisions it (.github/scripts/upload-worker-secrets.sh);
   //     this line documents the requirement for manual/recovery setup.
+  //   - CF_ZONE_ID, CF_API_TOKEN: the Front copy's purge by URL
+  //     (Codex-4mxee.13.2), a token with only the zone's Cache Purge
+  //     permission. Optional: unset, the purge is skipped and logged at error
+  //     in production. Provisioned by the same deploy script; never by
+  //     `wrangler secret put`, which the next deploy would blank.
 }

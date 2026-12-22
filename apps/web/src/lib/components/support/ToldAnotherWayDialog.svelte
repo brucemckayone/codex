@@ -29,7 +29,7 @@
 <script lang="ts">
   import type { FeeChangeCard, FeeNoticeItem } from '@codex/admin';
   import type { CreateDialogProps } from '@melt-ui/svelte';
-  import { SUPPORT_NOTE_MAX_LENGTH } from '@codex/validation';
+  import { SUPPORT_NOTE_MAX_LENGTH } from '@codex/validation/pure';
   import { tick, untrack } from 'svelte';
   import * as m from '$paraglide/messages';
   import { Alert, Button, Label } from '$lib/components/ui';

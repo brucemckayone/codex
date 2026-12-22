@@ -3,9 +3,10 @@
  * (Codex-61zsk.11; 01-contract §1). Every seeded page — four Styles across
  * three org brands — signed out, as a buyer meets it:
  *
- *   axe      no violation of a WCAG 2.2 A or AA rule inside the page (`.lp`),
- *            light and dark, at 1440 and 390 (reduced motion: the final state);
- *            contrast everywhere but a Moving background's band (`helpers/axe`)
+ *   axe      no violation of a WCAG 2.2 A or AA rule inside the page (`#pp`,
+ *            the portal's sales page, Codex-4mxee.10.2), with the site light
+ *            and dark (the page is dark like a film either way), at 1440 and
+ *            390 (reduced motion: the final state)
  *   one h1   exactly one on the whole document, and no heading inside the
  *            page skips a level going down
  *   still    the layout shift as it loads (motion on), at 1440 and 390:
@@ -30,8 +31,10 @@ import { kitAxe } from '../helpers/axe';
 import {
   expectSellPageRendered,
   JOURNEY_FIXTURES,
+  journeyFixture,
   journeyUrl,
   orgUrl,
+  salesPageReady,
 } from '../helpers/journeys';
 
 const SHIFT_GOOD = 0.1;
@@ -86,7 +89,7 @@ function observe() {
             ? source.node
             : source.node?.parentElement;
         const type =
-          node?.closest<HTMLElement>('[data-lp-type]')?.dataset.lpType ??
+          node?.closest<HTMLElement>('.pp-ch')?.dataset.kind ??
           node?.tagName ??
           '?';
         state.sources.push(`${type} ${entry.value.toFixed(4)}`);
@@ -123,13 +126,13 @@ for (const fixture of JOURNEY_FIXTURES)
             await page.evaluate(() => document.fonts.ready);
 
             expect
-              .soft((await kitAxe(page)).violations, `${at}: axe`)
+              .soft((await kitAxe(page, '#pp')).violations, `${at}: axe`)
               .toEqual([]);
 
             const headings = await page.evaluate(() => ({
               h1: document.querySelectorAll('h1').length,
               levels: [
-                ...document.querySelectorAll('.lp :is(h1, h2, h3, h4, h5, h6)'),
+                ...document.querySelectorAll('#pp :is(h1, h2, h3, h4, h5, h6)'),
               ]
                 .filter((h) => h.getClientRects().length > 0)
                 .map((h) => Number(h.tagName[1])),
@@ -185,7 +188,7 @@ for (const fixture of JOURNEY_FIXTURES)
                 shift: state.shift,
                 sources: state.sources,
                 largest: state.largest
-                  ? `${state.largest.closest<HTMLElement>('[data-lp-type]')?.dataset.lpType ?? '-'} ${state.largest.tagName}`
+                  ? `${state.largest.closest<HTMLElement>('.pp-ch')?.dataset.kind ?? '-'} ${state.largest.tagName}`
                   : null,
               };
             });
@@ -204,3 +207,69 @@ for (const fixture of JOURNEY_FIXTURES)
         }
     });
   });
+
+/*
+ * The sales page as prototype H draws it (Codex-4mxee.10.2, rounds P5b): on a
+ * phone it holds still while the browser's bar collapses (its screens are
+ * measured once, not re-fitted to every new window height), and under reduced
+ * motion there is nothing to pause, so no pause is drawn.
+ */
+test.describe('the sales page holds still', () => {
+  const fixture = journeyFixture('of-blood-and-bones', 'ancestral-threads');
+
+  test('on a phone, the chapter stays put as the browser bar collapses', async ({
+    browser,
+    baseURL,
+  }) => {
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 758 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    const page = await context.newPage();
+    try {
+      await page.goto(journeyUrl(baseURL as string, fixture));
+      await expectSellPageRendered(page, fixture);
+      await salesPageReady(page);
+      // The second chapter: the page's own list, opened from "n of N".
+      await page.locator('#pp [data-pp-list]').click();
+      await page.locator('#ppList button[data-i="1"]').click();
+      const heading = page
+        .locator('#pp .pp-ch[data-i="1"] :is(h2, .pp-over)')
+        .first();
+      await expect(heading).toBeInViewport();
+      await page.waitForTimeout(800);
+      const before = await heading.evaluate((h) =>
+        Math.round(h.getBoundingClientRect().top)
+      );
+      // Safari's bar collapsing: the window 86 px taller, nothing pressed.
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.waitForTimeout(700);
+      const after = await heading.evaluate((h) =>
+        Math.round(h.getBoundingClientRect().top)
+      );
+      expect(after, 'the chapter moved when the window grew').toBe(before);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('under reduced motion, there is no pause to press', async ({
+    browser,
+    baseURL,
+  }) => {
+    const context = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      reducedMotion: 'reduce',
+    });
+    const page = await context.newPage();
+    try {
+      await page.goto(journeyUrl(baseURL as string, fixture));
+      await expectSellPageRendered(page, fixture);
+      await salesPageReady(page);
+      await expect(page.locator('#pp [data-pp-still]')).toBeHidden();
+    } finally {
+      await context.close();
+    }
+  });
+});

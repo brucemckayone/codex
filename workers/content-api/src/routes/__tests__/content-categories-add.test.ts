@@ -41,9 +41,8 @@ vi.mock('@codex/content', async (importOriginal) => {
 });
 
 const bumpOrgContentVersion = vi.hoisted(() => vi.fn());
-vi.mock('../content-invalidation', async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import('../content-invalidation')>();
+vi.mock('@codex/worker-utils', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@codex/worker-utils')>();
   return { ...actual, bumpOrgContentVersion };
 });
 

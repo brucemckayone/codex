@@ -15,7 +15,7 @@
 -->
 <script lang="ts">
   import { tick } from 'svelte';
-  import { brandEditor, previewResolved } from '$lib/brand-editor';
+  import { brandEditor } from '$lib/brand-editor';
   import {
     createStackWriter,
     type KeptLayerItem,
@@ -166,8 +166,6 @@
       ? [...presetFxControls(stack.second), ...(HERO_FX_PRESET_CONTROLS[stack.second]?.controls ?? [])]
       : []
   );
-  // The preview reports when the logo leads alone: no name for a frame.
-  const nameHidden = $derived(previewResolved.current?.options.lead === 'logo');
 
   const write = createStackWriter({
     setOverride: brandEditor.setThemeTokenOverride,
@@ -384,9 +382,6 @@
         onSelect={(id) => write.frame(id)}
       />
       <p class="combine__hint">{FRAME_WORDS[stack.frame].desc()}</p>
-      {#if stack.frame !== PASSTHROUGH_FRAME && nameHidden}
-        <p class="combine__note">{m.branding_combine_frame_no_name()}</p>
-      {/if}
     </div>
   </div>
 </section>

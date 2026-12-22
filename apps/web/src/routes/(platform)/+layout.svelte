@@ -15,10 +15,14 @@
   import type { LayoutUser } from '$lib/types';
   import type { LayoutData } from './$types';
   import { getStaleKeys, updateStoredVersions } from '$lib/client/version-manifest';
-  import { invalidateCollection } from '$lib/collections';
-  import { initProgressSync, cleanupProgressSync, forceSync } from '$lib/collections/progress-sync';
 
   const { data, children }: { data: LayoutData; children: Snippet } = $props();
+
+  // A layout loads on every page under it, so the collections and progress
+  // sync are read when they are needed, never with it (Codex-4mxee.10.15):
+  // the library refreshes when its version moves, and progress sync runs
+  // only for someone signed in.
+  let progressSync: Promise<typeof import('$lib/collections/progress-sync')> | null = null;
 
   let searchOpen = $state(false);
   let moreOpen = $state(false);
@@ -35,14 +39,14 @@
   $effect(() => {
     const staleKeys = getStaleKeys(data.versions ?? {});
     if (staleKeys.some((k) => k.includes(':library'))) {
-      void invalidateCollection('library');
+      void import('$lib/collections').then((c) => c.invalidateCollection('library'));
     }
     updateStoredVersions(data.versions ?? {});
   });
 
   // Flush unsynced playback progress before navigation so server loads see it
   beforeNavigate(() => {
-    void forceSync();
+    void progressSync?.then((sync) => sync.forceSync());
   });
 
   onMount(() => {
@@ -56,13 +60,19 @@
     document.addEventListener('visibilitychange', handleVisibility);
 
     // Activate progress sync: 30s periodic flush, visibility sync, beforeunload beacon.
+    let left = false;
     if (data.user?.id) {
-      initProgressSync(data.user.id);
+      const userId = data.user.id;
+      progressSync ??= import('$lib/collections/progress-sync');
+      void progressSync.then((sync) => {
+        if (!left) sync.initProgressSync(userId);
+      });
     }
 
     return () => {
+      left = true;
       document.removeEventListener('visibilitychange', handleVisibility);
-      cleanupProgressSync();
+      void progressSync?.then((sync) => sync.cleanupProgressSync());
     };
   });
 </script>

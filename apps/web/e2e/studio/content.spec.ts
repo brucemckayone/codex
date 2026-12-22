@@ -120,7 +120,7 @@ test.describe('Studio Content - List Page', () => {
     await page.getByRole('button', { name: 'New', exact: true }).click();
     for (const [name, type] of [
       [/^Video/, 'video'],
-      [/^Audio/, 'audio'],
+      [/^Recording/, 'audio'],
       [/^Article/, 'written'],
     ] as const) {
       await expect(page.getByRole('menuitem', { name })).toHaveAttribute(

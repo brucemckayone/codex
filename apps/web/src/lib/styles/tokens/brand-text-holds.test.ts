@@ -3,14 +3,12 @@
  * Brand-tinted text that must stay readable holds AA for every brand
  * (Codex-mik4h).
  *
- * Two derivations tint text from the org's brand colour, and both failed for
- * a pale or a dark brand until each was held at an OKLCH lightness:
- *   - the org hero's default button label, the brand mixed 75% with black on
- *     the white default button (2.22:1 for a white brand; 1 222 of the
- *     lattice under AA), held at `min(l, X)`;
- *   - `--color-text-tertiary` for an org without its own background, held at
- *     `min(…, X)` in light (1.78:1 for a white brand) and `max(…, X)` in dark
- *     (studio-beta 3.45:1 on the surface).
+ * `--color-text-tertiary` for an org without its own background is tinted
+ * from the org's brand colour, and failed for a pale or a dark brand until it
+ * was held at an OKLCH lightness: `min(…, X)` in light (1.78:1 for a white
+ * brand) and `max(…, X)` in dark (studio-beta 3.45:1 on the surface). (The
+ * old landing hero's button label was held here too; that hero went with the
+ * landing, Codex-4mxee.12.1.)
  *
  * The holds are read from the stylesheets and run through a model of the
  * engines' resolution (OKLCH to sRGB, clipped to the gamut). The model was
@@ -29,7 +27,6 @@ type Rgb = [number, number, number];
 const here = dirname(fileURLToPath(import.meta.url));
 const read = (path: string) => readFileSync(join(here, path), 'utf8');
 const ORG_BRAND = read('org-brand.css');
-const LANDING = read('../../../routes/_org/[slug]/(space)/+page.svelte');
 
 const lin = (c: number) =>
   c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
@@ -110,23 +107,6 @@ const DARK_GROUNDS: Rgb[] = [
 ];
 
 describe('brand-tinted text that must stay readable', () => {
-  test('the hero’s default button label clears AA on the white button for every brand', () => {
-    const x = hold(
-      LANDING,
-      /--brand-hero-cta-text, oklch\(from color-mix\(in oklch, var\(--color-brand-primary\) 75%, black\) min\(l, ([\d.]+)\) c h\)\)/,
-      'the hero label hold'
-    );
-    const label = (unheld: boolean) => (brand: Rgb) => {
-      const [L, C, H] = toOklch(brand);
-      return toRgb([unheld ? 0.75 * L : Math.min(0.75 * L, x), 0.75 * C, H]);
-    };
-    // The mix alone failed, so the model can see the defect.
-    expect(sweep(label(true), [WHITE]).under).toBeGreaterThan(1000);
-    const held = sweep(label(false), [WHITE]);
-    expect(held.under).toBe(0);
-    expect(held.worst).toBeGreaterThanOrEqual(4.5);
-  });
-
   test('tertiary text clears AA on the light page and surface for every brand', () => {
     const x = hold(
       ORG_BRAND,

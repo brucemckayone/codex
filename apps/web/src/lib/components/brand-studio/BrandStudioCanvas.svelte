@@ -72,6 +72,12 @@
      */
     fullscreen?: boolean;
     onToggleFullscreen?: () => void;
+    /**
+     * "Your selling page" is open (Codex-4mxee.12.3): the preview turns to the
+     * selling page as a visitor sees it (H: "every change here shows it to a
+     * visitor in the preview"). Leaving the control keeps whatever is shown.
+     */
+    showFront?: boolean;
   }
 
   const {
@@ -81,6 +87,7 @@
     reloadToken = 0,
     fullscreen = false,
     onToggleFullscreen,
+    showFront = false,
   }: Props = $props();
 
   // Canvas view state. Route + device are local; the light/dark choice is NOT —
@@ -89,6 +96,9 @@
   // switch: flipping it here or in the rail moves the palette-you-edit AND this
   // preview together (the old split control let them drift out of sync).
   let route = $state<PreviewRouteId>('landing');
+  $effect(() => {
+    if (showFront) route = 'front';
+  });
   let device = $state<PreviewDeviceId>('desktop');
   // Side-by-side is a canvas-only VIEW augmentation (compare light + dark at
   // once); it does not change which theme you're editing.

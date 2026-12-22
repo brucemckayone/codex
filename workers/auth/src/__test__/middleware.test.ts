@@ -1,6 +1,11 @@
-import { BETTERAUTH_RATE_LIMITED_PATHS_SET, COOKIES } from '@codex/constants';
-import type { Context, Next } from 'hono';
+import {
+  BETTERAUTH_RATE_LIMITED_PATHS_SET,
+  COOKIES,
+  HEADERS,
+} from '@codex/constants';
+import { type Context, Hono, type Next } from 'hono';
 import { describe, expect, it, vi } from 'vitest';
+import { authLimitSubject } from '../middleware/rate-limiter';
 
 describe('Auth Worker Middleware - Unit Tests', () => {
   describe('Sequence Handler', () => {
@@ -116,12 +121,13 @@ describe('Auth Worker Middleware - Unit Tests', () => {
     // `@codex/constants` so this test fails loudly if the path Set is
     // ever truncated or stale literals creep back in.
     // See Codex-ttavz.7 / denoise iter-002 F1.
-    it('matches the four canonical BetterAuth POST surfaces', () => {
+    it('matches the five canonical BetterAuth POST surfaces', () => {
       const canonical = [
         '/api/auth/sign-up/email',
         '/api/auth/sign-in/email',
         '/api/auth/request-password-reset',
         '/api/auth/reset-password',
+        '/api/auth/change-password',
       ];
       for (const path of canonical) {
         const isRateLimited =
@@ -184,5 +190,60 @@ describe('Auth Worker Middleware - Unit Tests', () => {
       ]);
       expect(trustedOrigins.length).toBe(2);
     });
+  });
+});
+
+/**
+ * Who each canonical surface is counted against (Codex-4mxee.10.7). The
+ * signed-out surfaces count the submitted email; change-password carries
+ * none, so it counts the session the caller presents. Over a worker hop the
+ * address is withheld, so without the session it would name nothing and
+ * fail open on every password change.
+ */
+describe('authLimitSubject', () => {
+  const subjectsOf = async (path: string, init: RequestInit) => {
+    const app = new Hono();
+    app.post('*', async (c) => c.json(await authLimitSubject(c.req.path)(c)));
+    const res = await app.request(`http://localhost${path}`, {
+      method: 'POST',
+      ...init,
+    });
+    return res.json();
+  };
+  const overAWorkerHop = {
+    [HEADERS.WORKER_SIGNATURE]: 'signed',
+    'Content-Type': 'application/json',
+  };
+
+  it('counts change-password on the session presented, over a worker hop', async () => {
+    const subjects = await subjectsOf('/api/auth/change-password', {
+      headers: {
+        ...overAWorkerHop,
+        cookie: `${COOKIES.SESSION_NAME}=session-token-1`,
+      },
+      body: JSON.stringify({ currentPassword: 'x', newPassword: 'y' }),
+    });
+    expect(subjects).toEqual([{ kind: 'session', value: 'session-token-1' }]);
+  });
+
+  it('names nothing for change-password with no session (the limiter then says so)', async () => {
+    const subjects = await subjectsOf('/api/auth/change-password', {
+      headers: overAWorkerHop,
+      body: JSON.stringify({ currentPassword: 'x', newPassword: 'y' }),
+    });
+    expect(subjects).toEqual([]);
+  });
+
+  it('counts sign-in on the submitted email, not the session', async () => {
+    const subjects = await subjectsOf('/api/auth/sign-in/email', {
+      headers: {
+        ...overAWorkerHop,
+        cookie: `${COOKIES.SESSION_NAME}=session-token-1`,
+      },
+      body: JSON.stringify({ email: 'Ada@Example.com', password: 'x' }),
+    });
+    expect(subjects).toEqual([
+      { kind: 'credential', value: 'ada@example.com' },
+    ]);
   });
 });

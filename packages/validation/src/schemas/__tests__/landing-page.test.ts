@@ -11,8 +11,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   COLOUR_SCHEME_IDS,
+  isPortalWorldId,
   PAGE_DIALS,
   PAGE_STYLE_IDS,
+  PORTAL_WORLD_IDS,
   pageDesignSchema,
   pageDialsSchema,
   pageFacetsSchema,
@@ -158,5 +160,60 @@ describe('pageFacetsSchema (03 X73)', () => {
     expect(
       pageDesignSchema.parse({ style: 'clean', facets: { type: 'poster' } })
     ).toEqual({ style: 'clean', facets: { type: 'poster' } });
+  });
+});
+
+describe("a portal page's world (Codex-4mxee.10.1)", () => {
+  it('the four worlds, in the picker order', () => {
+    expect(PORTAL_WORLD_IDS).toEqual(['mist', 'depths', 'water', 'night']);
+  });
+
+  it.each(PORTAL_WORLD_IDS)('keeps %s', (world) => {
+    expect(pageDesignSchema.parse({ style: 'bold', world })).toEqual({
+      style: 'bold',
+      world,
+    });
+  });
+
+  it('absent stays absent (the page reads as Mist)', () => {
+    expect(pageDesignSchema.parse({ style: 'bold' })).toEqual({
+      style: 'bold',
+    });
+  });
+
+  it('refuses an unknown world rather than storing it', () => {
+    expect(pageDesignSchema.safeParse({ world: 'lava' }).success).toBe(false);
+    expect(pageDesignSchema.safeParse({ world: 3 }).success).toBe(false);
+  });
+
+  it('isPortalWorldId knows exactly the four', () => {
+    for (const world of PORTAL_WORLD_IDS)
+      expect(isPortalWorldId(world)).toBe(true);
+    for (const value of ['lava', '', null, undefined, 1, {}])
+      expect(isPortalWorldId(value)).toBe(false);
+  });
+});
+
+describe("a portal page's lettered cover (Codex-4mxee.10.2)", () => {
+  it('keeps whether the cover carries its own lettering', () => {
+    expect(pageDesignSchema.parse({ style: 'bold', lettered: true })).toEqual({
+      style: 'bold',
+      lettered: true,
+    });
+    expect(pageDesignSchema.parse({ style: 'bold', lettered: false })).toEqual({
+      style: 'bold',
+      lettered: false,
+    });
+  });
+
+  it('absent stays absent (the cover is not lettered)', () => {
+    expect(pageDesignSchema.parse({ style: 'bold' })).toEqual({
+      style: 'bold',
+    });
+  });
+
+  it('refuses anything but a boolean rather than storing it', () => {
+    for (const lettered of ['true', 1, null, {}])
+      expect(pageDesignSchema.safeParse({ lettered }).success).toBe(false);
   });
 });

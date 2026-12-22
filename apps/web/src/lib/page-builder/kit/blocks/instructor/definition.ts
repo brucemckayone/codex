@@ -42,6 +42,9 @@ export function guideStill(
 export const INSTRUCTOR_PROMPT =
   'Add your photo as the guide portrait in Settings → Media.';
 
+/** A credential's most characters: a short fact, never a paragraph. */
+export const CREDENTIAL_MAX = 60;
+
 export const instructorDefinition: BlockDefinition<InstructorProps> = {
   type: 'instructor',
   label: 'About you',
@@ -87,9 +90,12 @@ export const instructorDefinition: BlockDefinition<InstructorProps> = {
     {
       key: 'credentials',
       label: 'Credentials',
-      hint: 'Short facts about you, like "12 years teaching".',
+      hint: 'Short facts about you, like "12 years teaching". At most 60 characters each.',
       control: 'list',
       maxItems: 6,
+      // Each one a short fact (the owner's answer 5 to prototype H's round P5;
+      // Codex-4mxee.10.2): a portal's page shows three at a glance.
+      maxLength: CREDENTIAL_MAX,
     },
     {
       key: 'quote',
@@ -144,7 +150,7 @@ export const instructorDefinition: BlockDefinition<InstructorProps> = {
       note: readText(raw, 'note', 120),
       name: readText(raw, 'name', 80),
       role: readText(raw, 'role', 80),
-      credentials: readTextList(raw, 'credentials', 6),
+      credentials: readTextList(raw, 'credentials', 6, CREDENTIAL_MAX),
       quote: readText(raw, 'quote', 240),
       stillFocus: readStillFocus(raw.stillFocus),
     }),

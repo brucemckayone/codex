@@ -8,7 +8,6 @@
   import * as m from '$paraglide/messages';
   import { ACCOUNT_NAV } from '$lib/config/navigation';
   import { getStaleKeys, updateStoredVersions } from '$lib/client/version-manifest';
-  import { invalidateCollection } from '$lib/collections';
 
   const { children, data }: { children: Snippet; data: LayoutData } = $props();
 
@@ -16,8 +15,9 @@
     const staleKeys = getStaleKeys(data.versions ?? {});
 
     // User entity stale → library items may have changed (purchase/access updates)
+    // Read only then: a layout never carries the collections (Codex-4mxee.10.15).
     if (staleKeys.some((k) => k.startsWith('user:'))) {
-      invalidateCollection('library');
+      void import('$lib/collections').then((c) => c.invalidateCollection('library'));
     }
 
     updateStoredVersions(data.versions ?? {});

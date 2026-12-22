@@ -35,6 +35,7 @@
   import type { PageDesign } from '$lib/page-builder/kit/model/types';
   import { pageBuilder } from '$lib/page-builder/page-builder-store.svelte';
   import { brandOverridesToStyleAttr } from '$lib/page-builder/render/brand-overrides';
+  import type { Message } from '$lib/utils/message';
   import * as m from '$paraglide/messages';
 
   interface Props {
@@ -64,7 +65,6 @@
   const uid = $props.id();
   let root = $state<HTMLElement>();
 
-  type Message = (inputs?: Record<string, string>) => string;
   /** A dial with three steps, `null` being the Style's own. */
   interface Dial {
     id: Exclude<PageDialId, 'drama'>;
@@ -109,7 +109,7 @@
     'motion:gentle': m.studio_page_editor_dial_motion_gentle,
   };
 
-  const NOTES: Record<string, Message> = {
+  const NOTES: Record<string, Message<{ style: string; voice: string }>> = {
     'colour:muted': m.studio_page_editor_dial_colour_muted_note,
     'colour:vivid': m.studio_page_editor_dial_colour_vivid_note,
     'colour:': m.studio_page_editor_dial_colour_own_note,
@@ -126,7 +126,7 @@
     'motion:': m.studio_page_editor_dial_motion_own_note,
   };
 
-  const NO_EFFECT: Record<DialNoEffect, (step: string) => Message> = {
+  const NO_EFFECT: Record<DialNoEffect, (step: string) => Message<{ style: string }>> = {
     'no-tints': () => m.studio_page_editor_dial_none_no_tints,
     'no-coloured-bands': () => m.studio_page_editor_dial_none_no_coloured_bands,
     'no-bands': () => m.studio_page_editor_dial_none_no_bands,

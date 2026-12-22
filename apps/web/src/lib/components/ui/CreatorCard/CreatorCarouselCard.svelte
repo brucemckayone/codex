@@ -233,8 +233,8 @@
        carousel track, so an unclamped name stretched every sibling to match the
        longest one in the org — a 38-character name took the row from 435px to
        510px, and no skeleton can reserve a height that depends on data it has
-       not loaded yet. With the clamp, SkeletonCreatorCard reserves the exact
-       same box and the carousel resolves with no shift at all. */
+       not loaded yet. With the clamp, a waiting card's shapes can reserve the
+       exact same box and the carousel resolves with no shift at all. */
     display: -webkit-box;
     -webkit-line-clamp: 2;
     line-clamp: 2;

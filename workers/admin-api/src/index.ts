@@ -74,11 +74,14 @@ import {
   upsertCreatorOverrideSchema,
 } from '@codex/validation';
 import {
+  bumpOrgContentVersion,
+  bumpOrgJourneysVersion,
   createKvCheck,
   createWorker,
   invalidateMemberCaches,
   PaginatedResult,
   procedure,
+  requestFrontPurge,
   standardDatabaseCheck,
 } from '@codex/worker-utils';
 import type { AdminApiEnv } from './types';
@@ -412,10 +415,19 @@ app.post(
     },
     input: { params: adminContentIdParamsSchema },
     handler: async (ctx) => {
-      return await ctx.services.adminContent.publishContent(
+      const published = await ctx.services.adminContent.publishContent(
         ctx.organizationId,
         ctx.input.params.contentId
       );
+      // The service clears the catalogue only; the org's lists, slug caches,
+      // topics and portals are cleared here, as content-api's routes do.
+      bumpOrgContentVersion(
+        ctx.env,
+        ctx.executionCtx,
+        ctx.organizationId,
+        ctx.obs
+      );
+      return published;
     },
   })
 );
@@ -434,10 +446,19 @@ app.post(
     },
     input: { params: adminContentIdParamsSchema },
     handler: async (ctx) => {
-      return await ctx.services.adminContent.unpublishContent(
+      const unpublished = await ctx.services.adminContent.unpublishContent(
         ctx.organizationId,
         ctx.input.params.contentId
       );
+      // The service clears the catalogue only; the org's lists, slug caches,
+      // topics and portals are cleared here, as content-api's routes do.
+      bumpOrgContentVersion(
+        ctx.env,
+        ctx.executionCtx,
+        ctx.organizationId,
+        ctx.obs
+      );
+      return unpublished;
     },
   })
 );
@@ -460,6 +481,12 @@ app.delete(
       await ctx.services.adminContent.deleteContent(
         ctx.organizationId,
         ctx.input.params.contentId
+      );
+      bumpOrgContentVersion(
+        ctx.env,
+        ctx.executionCtx,
+        ctx.organizationId,
+        ctx.obs
       );
       return null;
     },
@@ -882,6 +909,9 @@ app.post(
         [change.ownerUserId, change.previousOwnerUserId],
         ctx.obs
       );
+      // The org's kept Front shows its people: organization-api purges it
+      // (Codex-4mxee.13.3).
+      requestFrontPurge(ctx, orgId, ctx.obs);
       return change;
     },
   })
@@ -1379,6 +1409,29 @@ app.post(
         mediaItemId: media.id,
         actorUserId: ctx.user.id,
       });
+      // A portal stage showing the file shows its still again, so each org's
+      // cached sales pages go stale (Codex-4mxee.10.18). After the restore
+      // commits, and never its failure: the restore stands either way.
+      ctx.background(
+        ctx.services.media
+          .listStageOrgIds(media.id, media.creatorId)
+          .then((orgIds) => {
+            for (const organizationId of orgIds) {
+              bumpOrgJourneysVersion(
+                ctx.env,
+                ctx.executionCtx,
+                organizationId,
+                ctx.obs
+              );
+            }
+          })
+          .catch((error: unknown) => {
+            ctx.obs?.warn('Stages showing a restored file not refreshed', {
+              mediaItemId: media.id,
+              error: error instanceof Error ? error.message : String(error),
+            });
+          })
+      );
       return media;
     },
   })

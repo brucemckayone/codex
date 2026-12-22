@@ -23,17 +23,20 @@
   import { beforeNavigate, invalidate } from '$app/navigation';
   import { page } from '$app/state';
   import {
-    type HeroLayout,
+    readFront,
     TOKEN_OVERRIDE_KEY,
     TOKEN_OVERRIDE_MAX_ENTRIES,
     tokenOverrideEntryProblem,
     tokenOverrideText,
-  } from '@codex/validation';
+  } from '@codex/validation/pure';
   import type { BrandingSettingsResponse } from '@codex/shared-types';
+  import { frontToSave, ownFront } from '$lib/front/front-editor';
+  import { posterToBake } from '$lib/front/front-poster';
+  import FrontPosterBake from '$lib/components/brand-studio/FrontPosterBake.svelte';
   import {
     brandEditor,
     createBrandPreviewSender,
-    previewResolved,
+    previewFrontFacts,
   } from '$lib/brand-editor';
   import type { BrandEditorState } from '$lib/brand-editor';
   import { getBrandingSettings, updateBrandingCommand } from '$lib/remote/branding.remote';
@@ -56,6 +59,7 @@
     resolveInitialMode,
     writeStoredMode,
     type PreviewFrameLoad,
+    type RailControlId,
   } from '$lib/components/brand-studio';
   import * as m from '$paraglide/messages';
   import type { PageData } from './$types';
@@ -206,11 +210,36 @@
   // The seam (register frame + push snapshot) lives in a pure, unit-tested
   // helper so a dropped call can't ship green — see preview-wiring.ts.
   const previewWiring = createPreviewWiring(previewSender);
-  // What the framed landing's hero resolved to: the Composition and
-  // Effects controls show a hint where it differs from the choice.
-  const stopResolved = previewSender.onResolved((resolved) => {
-    previewResolved.current = resolved;
+  // What the framed Front has to draw from: "Your selling page" greys the
+  // choices that would break (Codex-4mxee.12.3).
+  const stopFacts = previewSender.onFrontFacts((facts) => {
+    previewFrontFacts.current = facts;
   });
+  // The rail's open control: the selling page's turns the preview to it.
+  let railFocus = $state<RailControlId | null>(null);
+
+  // The world's poster (Codex-4mxee.12.3, D2 figure 6): while the saved one
+  // is not for the saved colours (none yet, or a save changed them), bake one
+  // in a hidden frame and upload it. Once per set of colours a visit: a bake
+  // that fails is not tried again until the colours change.
+  const posterWanted = $derived(
+    brandingQuery?.current ? posterToBake(brandingQuery.current) : null
+  );
+  const postersTried = new Set<string>();
+  let baking = $state<string | null>(null);
+  $effect(() => {
+    if (!posterWanted || baking || postersTried.has(posterWanted)) return;
+    postersTried.add(posterWanted);
+    baking = posterWanted;
+  });
+  function bakeDone(outcome: 'uploaded' | 'current' | 'failed'): void {
+    baking = null;
+    if (outcome === 'uploaded') {
+      brandingQuery?.refresh().catch(() => {
+        /* non-critical: the next visit reads the poster */
+      });
+    }
+  }
 
   // Push pending on every change. $state.snapshot deep-reads pending, so this
   // $effect re-runs on any nested field change; the sender debounces the post
@@ -223,16 +252,17 @@
 
   // Register each (re)loaded frame + immediately sync it to current pending, so
   // a route change / reload in the canvas reflects in-progress edits at once.
+  // A new document's facts start afresh when it says it is listening (the
+  // sender withdraws them then): clearing them here, at `load`, could land
+  // after the new document's own report and wipe it.
   function handleFrameLoad(detail: PreviewFrameLoad): void {
-    // A new document reports afresh (only the landing reports at all).
-    previewResolved.current = null;
     previewWiring.registerFrame(detail);
   }
 
   onDestroy(() => {
-    stopResolved();
+    stopFacts();
     previewSender.destroy();
-    previewResolved.current = null;
+    previewFrontFacts.current = null;
   });
 
   let saving = $state(false);
@@ -294,7 +324,7 @@
         darkTokenOverrides: hasDarkOverrides
           ? JSON.stringify(darkOverrides)
           : (unreadableRaw.darkTokenOverrides ?? ''),
-        heroLayout: payload.heroLayout as HeroLayout,
+        front: frontToSave(payload.front),
       });
       // What it sent: an edit made while it was in flight stays unsaved.
       brandEditor.markSaved(payload);
@@ -364,7 +394,8 @@
         'darkTokenOverrides',
         unreadable
       ),
-      heroLayout: b.heroLayout || 'default',
+      // The org's own part: the picture and the poster are their uploads'.
+      front: ownFront(readFront(b.front)),
     };
   }
 
@@ -495,6 +526,7 @@
               orgName={data.org?.name ?? ''}
               orgDescription={data.org?.description ?? null}
               onpreviewreload={handleHeroPreviewReload}
+              onfocuschange={(id) => (railFocus = id)}
             />
           {/if}
         </div>
@@ -529,9 +561,16 @@
       reloadToken={previewReloadToken}
       {fullscreen}
       onToggleFullscreen={toggleFullscreen}
+      showFront={mode === 'advanced' && railFocus === 'front'}
     />
   {/snippet}
 </BrandStudioLayout>
+
+{#if baking && orgId}
+  {#key baking}
+    <FrontPosterBake {orgId} ondone={bakeDone} />
+  {/key}
+{/if}
 
 <style>
   /* Rail-region wrapper: a fixed mode toggle above the active mode's view. The

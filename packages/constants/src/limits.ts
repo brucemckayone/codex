@@ -226,7 +226,7 @@ export const RATE_LIMIT_PRESETS = {
  * `c.header('Cache-Control', CACHE_PRESETS.public)`, apps/web with
  * `setHeaders({ 'Cache-Control': CACHE_PRESETS.private })`.
  *
- * The six names, and what each one asserts about the RESPONSE BODY.
+ * The seven names, and what each one asserts about the RESPONSE BODY.
  *
  * VIEWER-INVARIANT — the body is identical for every viewer, so any shared
  * cache may store it and serve it to anyone for the freshness window. These
@@ -239,6 +239,9 @@ export const RATE_LIMIT_PRESETS = {
  *   Documents read by CRAWLERS on their own cadence (the two sitemaps).
  * - `asset` — 1h browser, 24h CDN. Content-addressed bytes streamed through
  *   the R2 proxies, where the KEY changes when the bytes change.
+ * - `front` — 15 minutes at the edge, never in a browser: the kept copy of an
+ *   org's Front, stored by apps/web's edge step and purged on every write that
+ *   changes it. No route may declare it (see its entry).
  *
  * VIEWER-VARIANT — the body may differ per viewer, so no shared cache may
  * reuse a stored copy:
@@ -259,8 +262,8 @@ export const RATE_LIMIT_PRESETS = {
  *
  * Which auth levels may declare which preset is enforced by the procedure
  * types, NOT here. The short version: `auth: 'required' | 'worker' |
- * 'platform_owner'` may only be `private` or `fresh`; all three
- * viewer-invariant presets are open to `auth: 'none'`; and `auth: 'optional'`
+ * 'platform_owner'` may only be `private` or `fresh`; `public`, `static` and
+ * `asset` are open to `auth: 'none'` (`front` is open to no route at all); and `auth: 'optional'`
  * may be `public` only alongside an explicit `variesBySession: false`, because
  * `optional` covers both routes that ignore the session entirely (the journeys
  * portal reads) and routes that branch on it, and no type can tell them apart.
@@ -415,9 +418,32 @@ export const CACHE_PRESETS = {
    * Byte-identical to what that route already emits.
    */
   fresh: 'private, no-store',
+
+  /**
+   * Front - the kept copy of an org's Front, at the edge alone (Codex-4mxee.13).
+   *
+   * NOT A RESPONSE POLICY ANY ROUTE MAY DECLARE: no auth level's
+   * `CachePresetForAuth` in worker-utils admits it, and apps/web's
+   * `CACHE_HEADERS` has no entry for it. It is written by one caller, the edge
+   * step in apps/web's `hooks.server.ts`, on the copy it stores with
+   * `cache.put()` under the org's fixed key (`FRONT_COPY_PATH`), and a copy is
+   * sent to a browser as `private` instead.
+   *
+   * VIEWER-INVARIANT BY CONSTRUCTION: a copy is made only from a GET of `/`
+   * with no session cookie and no query, when no cookie was read, no read was
+   * marked as failed, and nothing set a cookie.
+   *
+   * THE 900s IS THE ONE SHARED WINDOW WITH A PURGE PATH, which is what lets it
+   * be 15 times `public`'s: every write that changes the Front purges the copy
+   * by URL (`purgeOrgFront`, `requestFrontPurge` in worker-utils), so the
+   * window bounds a purge that did not land, not a publish.
+   * `max-age=0` keeps the signed-out page out of any browser that fetches the
+   * copy's own address.
+   */
+  front: 'public, max-age=0, s-maxage=900',
 } as const;
 
-/** The six preset names, as authors write them in a route declaration. */
+/** The seven preset names, as authors write them in a route declaration. */
 export type CachePresetName = keyof typeof CACHE_PRESETS;
 
 /**
@@ -552,7 +578,7 @@ export const CACHE_TTL = {
    *   `invalidateOrgPublicCaches(slug)` stales all three together. A listed
    *   member's profile write stales only the creators list.
    * - Every mutation path that changes these reads bumps that key: content
-   *   publish/unpublish/delete (`bumpOrgContentVersion` -> `invalidateOrgSlugCache`),
+   *   publish/unpublish/delete (`bumpOrgContentVersion` in `@codex/worker-utils` -> `invalidateOrgSlugCache`),
    *   org settings + branding (`settings.ts`), membership (`members.ts`), and
    *   slug rename (`invalidateOrgSlugCacheEntry`).
    *

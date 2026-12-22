@@ -46,7 +46,8 @@ import {
   hasBeenLive,
   type PublicationState,
 } from '@codex/constants';
-import { type CreateContentInput, extractPlainText } from '@codex/validation';
+import type { CreateContentInput } from '@codex/validation';
+import { extractPlainText } from '@codex/validation/pure';
 import { untrack } from 'svelte';
 import { beforeNavigate, goto, invalidateAll } from '$app/navigation';
 import { describeThrown } from '$lib/client-log';
@@ -599,7 +600,7 @@ export function createDraftSession(options: DraftSessionOptions): DraftSession {
       action === 'publish'
         ? m.studio_editor_publish_failed()
         : m.studio_content_draft_save_failed();
-    let message = failed;
+    let message: string = failed;
     if (status === 401) message = m.studio_content_draft_signed_out();
     else if (refused) message = queryErrorMessage(err, failed) ?? failed;
     return { ok: false, message, code: remoteErrorCode(err) };

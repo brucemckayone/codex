@@ -15,6 +15,9 @@
  *   4. A foreign / soft-deleted page is `NotFoundError` — never a cross-org write.
  *   5. A soft-deleted subject course rolls the whole thing back, rather than
  *      leaving an offer bag claiming a price no course row carries.
+ *   6. A saved price bumps its course's cached offer once it has committed,
+ *      and a refused or rolled-back save bumps nothing (Codex-4mxee.10.18
+ *      step 8).
  *
  * Falsifiability: every assertion re-reads the persisted rows, so dropping any
  * clause of the scope, the price mirror, or a guard fails the test.
@@ -23,6 +26,7 @@
 import { courses, landingPages, organizations } from '@codex/database/schema';
 import { NotFoundError, ValidationError } from '@codex/service-errors';
 import {
+  createTestOfferCache,
   createUniqueSlug,
   type Database,
   seedTestUsers,
@@ -131,7 +135,11 @@ describe('CourseJourneyService.updateJourneyOffer (journey pricing write path)',
 
   beforeAll(async () => {
     db = setupTestDatabase();
-    svc = new CourseJourneyService({ db, environment: 'test' });
+    svc = new CourseJourneyService({
+      db,
+      environment: 'test',
+      offers: undefined,
+    });
     [creatorId] = await seedTestUsers(db, 1);
 
     const [orgA] = await db
@@ -399,4 +407,88 @@ describe('CourseJourneyService.updateJourneyOffer (journey pricing write path)',
       .limit(1);
     expect(aCourse?.priceCents).not.toBe(999);
   });
+
+  it('bumps the course’s offer once its price has committed, and nothing for a save that is refused or rolled back', async () => {
+    // What another connection sees at the bump: the price has committed.
+    const seenAtBump: Promise<number | null | undefined>[] = [];
+    const offers = createTestOfferCache({
+      onBump: () => {
+        seenAtBump.push(readPrice(courseId));
+      },
+    });
+    const bumping = new CourseJourneyService({
+      db,
+      environment: 'test',
+      offers,
+    });
+
+    await bumping.updateJourneyOffer(
+      orgAId,
+      pageId,
+      offerBag({ oneOffEnabled: true, oneOffPriceCents: 2400 })
+    );
+    expect(offers.bumps.changed).toEqual([[courseId]]);
+    expect(await Promise.all(seenAtBump)).toEqual([2400]);
+
+    // Refused before it writes: an enabled path with no price.
+    await expect(
+      bumping.updateJourneyOffer(
+        orgAId,
+        pageId,
+        offerBag({ oneOffEnabled: true, oneOffPriceCents: null })
+      )
+    ).rejects.toBeInstanceOf(ValidationError);
+    // Rolled back: the page's course is gone.
+    await expect(
+      bumping.updateJourneyOffer(
+        orgAId,
+        orphanPageId,
+        offerBag({ oneOffEnabled: true, oneOffPriceCents: 900 })
+      )
+    ).rejects.toBeInstanceOf(NotFoundError);
+    expect(offers.bumps.changed).toEqual([[courseId]]);
+  });
+
+  it('bumps the course’s offer when its price committed even if the commit’s answer is an error', async () => {
+    const offers = createTestOfferCache();
+    const bumping = new CourseJourneyService({
+      db: answerLostAfterCommit(db),
+      environment: 'test',
+      offers,
+    });
+
+    await expect(
+      bumping.updateJourneyOffer(
+        orgAId,
+        pageId,
+        offerBag({ oneOffEnabled: true, oneOffPriceCents: 2600 })
+      )
+    ).rejects.toThrow();
+    // It landed, so the offer must be read again.
+    expect(await readPrice(courseId)).toBe(2600);
+    expect(offers.bumps.changed).toEqual([[courseId]]);
+  });
 });
+
+/**
+ * The database, but each transaction's answer is lost once it has committed
+ * (a dropped connection on COMMIT's reply): the write landed, the caller is
+ * told it failed.
+ */
+function answerLostAfterCommit<D extends object>(real: D): D {
+  return new Proxy(real, {
+    get(target, prop) {
+      const value = Reflect.get(target, prop, target);
+      if (prop !== 'transaction') {
+        return typeof value === 'function' ? value.bind(target) : value;
+      }
+      return async (...args: unknown[]) => {
+        await (value as (...a: unknown[]) => Promise<unknown>).apply(
+          target,
+          args
+        );
+        throw new Error('the commit landed, and its answer was lost');
+      };
+    },
+  });
+}

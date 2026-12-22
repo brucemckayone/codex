@@ -64,8 +64,16 @@ describe('course payouts gate (Codex-2hxff.14)', () => {
 
   beforeAll(async () => {
     db = setupTestDatabase();
-    journeys = new CourseJourneyService({ db, environment: 'test' });
-    courseAccess = new CourseAccessService({ db, environment: 'test' });
+    journeys = new CourseJourneyService({
+      db,
+      environment: 'test',
+      offers: undefined,
+    });
+    courseAccess = new CourseAccessService({
+      db,
+      environment: 'test',
+      offers: undefined,
+    });
     [creatorId] = await seedTestUsers(db, 1);
 
     const [org] = await db

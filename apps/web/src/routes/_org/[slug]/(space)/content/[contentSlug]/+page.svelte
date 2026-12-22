@@ -11,12 +11,32 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { enhance } from '$app/forms';
-  import { invalidate } from '$app/navigation';
-  import { page } from '$app/state';
+  import { afterNavigate, goto, invalidate } from '$app/navigation';
+  import { navigating, page } from '$app/state';
+  import { purchaseOutcome } from '$lib/utils/could-not-reach';
   import * as m from '$paraglide/messages';
-  import { ContentDetailView, RelatedContent } from '$lib/components/content';
+  import { ContentDetailView } from '$lib/components/content';
+  import PieceCard from '$lib/components/kinds/PieceCard.svelte';
+  import PieceMaker from '$lib/components/piece/PieceMaker.svelte';
+  import PiecePortals from '$lib/components/piece/PiecePortals.svelte';
+  import PieceTop from '$lib/components/piece/PieceTop.svelte';
+  import PayLine from '$lib/components/membership/PayLine.svelte';
+  import { player } from '$lib/components/player/global-player.svelte';
+  import UpNextList from '$lib/components/player/UpNextList.svelte';
+  import Awaits, { PENDING } from '$lib/components/ui/Skeleton/Awaits.svelte';
+  import Skeleton from '$lib/components/ui/Skeleton/Skeleton.svelte';
+  import { pieceOf } from '$lib/kinds/filters';
+  import {
+    backWord,
+    moreFromMaker,
+    NOBODY_ACCESS,
+    portalRows,
+    savedOf,
+  } from '$lib/piece/piece-page';
+  import type { PieceMakerInfo } from '$lib/server/piece';
   import { formatPrice } from '$lib/utils/format';
-  import { buildContentUrl, buildJourneyUrl } from '$lib/utils/subdomain';
+  import { cappedSizes } from '$lib/utils/image';
+  import { buildCreatorsUrl, buildJourneyUrl } from '$lib/utils/subdomain';
   import { useSubscriptionContext } from '$lib/utils/subscription-context.svelte';
   import type { AccessRevocationReason } from '$lib/server/content-detail';
   import type { PageData } from './$types';
@@ -35,6 +55,8 @@
   const content = $derived(data.content);
 
   let purchasing = $state(false);
+  /** The last buy press could not reach the server: said in the page's own error box. */
+  let purchaseUnreachable = $state(false);
 
   /** Feature flag from org layout — when false, subscription UI is hidden */
   const enableSubscriptions = $derived(data.enableSubscriptions ?? true);
@@ -83,6 +105,20 @@
     // svelte-ignore state_referenced_locally
     loading: !!data.accessAndProgress,
   });
+
+  /**
+   * The membership is what opens this piece: a members' piece, the viewer's
+   * plan covers it, and it is open to them (home-you U2: the calm line says
+   * a failed payment only here, never on a free piece). A purchase opens it
+   * on its own, so a piece bought outright is not the plan's: the template
+   * asks the cards' access read (streamed) for that.
+   */
+  const opensWithMembership = $derived(
+    accessState.hasAccess &&
+      subscription.subCtx.requiresSubscription &&
+      subscription.subCtx.hasSubscription &&
+      subscription.subCtx.subscriptionCoversContent
+  );
 
   // Track which promise we've already resolved to prevent re-triggering
   let resolvedPromise: Promise<unknown> | null = null;
@@ -136,6 +172,10 @@
   // a cross-org absolute URL). Null → no journey chrome renders.
   let parentCourse = $state<{ title: string; salesHref: string } | null>(null);
   let resolvedParentCourses: Promise<unknown> | null = null;
+  // Whether the piece is in a portal is not known until the read lands, and
+  // it decides the crumb (H: the portal, else the topic), so the crumb waits
+  // for it (round 3). True from the first render, the server's included.
+  let parentCoursePending = $state(untrack(() => data.parentCourses != null));
 
   $effect(() => {
     const promise = data.parentCourses;
@@ -143,19 +183,89 @@
       if (promise && promise !== resolvedParentCourses) {
         resolvedParentCourses = promise;
         parentCourse = null; // clear any stale link while the new one resolves
+        parentCoursePending = true;
         promise.then((links) => {
           if (resolvedParentCourses !== promise) return;
           const course = links?.courses?.[0] ?? null;
           parentCourse = course
             ? { title: course.title, salesHref: buildJourneyUrl(page.url, course) }
             : null;
+          parentCoursePending = false;
         });
       } else if (!promise) {
         parentCourse = null;
+        parentCoursePending = false;
         resolvedParentCourses = null;
       }
     });
   });
+
+  // ── The piece look (Codex-4mxee.9.2; prototype H, kit/piece.js) ──
+  // Who made it: the row's name at once; their face and line once streamed.
+  let makerInfo = $state<PieceMakerInfo | null>(null);
+  let resolvedMaker: Promise<unknown> | null = null;
+  $effect(() => {
+    const promise = data.maker;
+    untrack(() => {
+      if (promise === resolvedMaker) return;
+      resolvedMaker = promise;
+      makerInfo = null;
+      void promise?.then((info) => {
+        if (resolvedMaker === promise) makerInfo = info;
+      });
+    });
+  });
+  const bio = $derived(
+    makerInfo?.bio ? { name: makerInfo.name, text: makerInfo.bio } : null
+  );
+
+  // Every portal it is in, with how far you are in yours (the sidebar's
+  // read) and what the others take (the cards' access read: a visitor's is
+  // nobody's; a signed-in read that failed says nothing, never a guess).
+  // Null: the course read failed, and the block says so.
+  const portalsRead = $derived(
+    Promise.all([
+      data.parentCourses,
+      (data.yourPortals ?? Promise.resolve([])).catch(() => []),
+      data.cardAccess,
+    ])
+      .then(([links, yours, access]) => {
+        if (links === null) return null;
+        const theirs = data.accessAndProgress ? (access.ok ? access.value : null) : NOBODY_ACCESS;
+        return portalRows(links.courses, yours, theirs);
+      })
+      .catch(() => null)
+  );
+  // More from who made it, streamed: its shapes stand until it is read.
+  const moreRead = $derived(
+    Promise.all([data.relatedContent, data.cardAccess]).then(([items, access]) => ({ items, access }))
+  );
+  // Free, or free for followers: the block upsells its portal (H).
+  const freePiece = $derived(!content.priceCents && !content.isTierGated && !content.isTeamOnly);
+
+  // What Save keeps: signed in only (a visitor has no Saved).
+  const save = $derived(
+    data.accessAndProgress ? savedOf(content, content.organization?.slug ?? data.org?.slug ?? null) : null
+  );
+
+  // Up next beside it while this piece plays (the stage leaves it to the aside).
+  const upNextHere = $derived(
+    player.piece?.id === content.id && player.started && player.queue.length > 0
+  );
+
+  // Back says where it goes (H: "Back to For you"): the place you came from;
+  // a direct link goes to For you. Read from the move that draws this page,
+  // so its first frame already says it (a card held open into this page
+  // drew it so, Codex-4mxee.10.18); `afterNavigate` keeps it for later moves.
+  let cameFrom = $state<string | null>(navigating.from?.url.pathname ?? null);
+  afterNavigate(({ from, type }) => {
+    if (type !== 'enter') cameFrom = from?.url.pathname ?? null;
+  });
+  const backLabel = $derived(backWord(cameFrom));
+  function back() {
+    if (cameFrom !== null && player.inApp) history.back();
+    else void goto('/');
+  }
 
   // Name only: the public list carries no email (it is anonymous).
   const creatorName = $derived(content.creator?.name ?? '');
@@ -169,10 +279,18 @@
 
   function handlePurchase() {
     purchasing = true;
+    purchaseUnreachable = false;
     return async ({ result, update }: { result: any; update: () => Promise<void> }) => {
       purchasing = false;
-      if (result.type === 'success' && result.data?.sessionUrl) {
+      const outcome = purchaseOutcome(result);
+      if (outcome === 'checkout') {
         window.location.href = result.data.sessionUrl;
+        return;
+      }
+      // Offline: keep the page (update() would swap in the error page) and
+      // say so where a checkout error goes (Codex-4mxee.10.9).
+      if (outcome === 'unreachable') {
+        purchaseUnreachable = true;
         return;
       }
       await update();
@@ -186,6 +304,7 @@
   params, and internal $state/$effect from the previous item can persist.
 -->
 {#key data.content.id}
+<PieceTop label={backLabel} onback={back} />
 <ContentDetailView
   content={content}
   contentBodyHtml={data.contentBodyHtml}
@@ -208,10 +327,11 @@
   }}
   progress={accessState.progress}
   isAuthenticated={!!data.accessAndProgress}
-  formResult={form}
+  formResult={purchaseUnreachable ? { checkoutError: m.offline_could_not_reach() } : form}
   {creatorName}
   {titleSuffix}
   journeyLink={parentCourse}
+  journeyPending={parentCoursePending}
   requiresSubscription={subscription.subCtx.requiresSubscription}
   hasSubscription={subscription.subCtx.hasSubscription}
   subscriptionCoversContent={subscription.subCtx.subscriptionCoversContent}
@@ -222,14 +342,87 @@
     currentPeriodEnd: subscription.subCtx.currentPeriodEnd,
     pendingPlan: subscription.subCtx.pendingPlan,
   }}
+  look="piece"
+  {bio}
+  {save}
+  topic={data.topic ? { name: data.topic.name, href: `/topics/${encodeURIComponent(data.topic.slug)}` } : null}
 >
+  {#snippet maker()}
+    <!-- A payment that did not go through, when the membership is what opens
+         this piece (Codex-4mxee.10.7, home-you U2): the calm line under its
+         title, in place of SubscribeButton's "Payment failed" and Stripe's
+         page; it goes to Your membership. -->
+    {#if opensWithMembership && content.organizationId}
+      {@const orgId = content.organizationId}
+      <Awaits value={data.cardAccess}>
+        {#snippet children(access)}
+          {#if !(access.ok && access.value.bought.includes(content.id))}
+            <PayLine {orgId} where="piece" />
+          {/if}
+        {/snippet}
+      </Awaits>
+    {/if}
+    {#if creatorName}
+      <PieceMaker
+        name={creatorName}
+        avatarUrl={makerInfo?.avatarUrl ?? null}
+        href={makerInfo?.username ? buildCreatorsUrl(page.url, `/${makerInfo.username}`) : null}
+        line={makerInfo ? (makerInfo.contentCount === 1 ? m.piece_maker_piece_one() : m.piece_maker_pieces({ count: String(makerInfo.contentCount) })) : null}
+      />
+    {/if}
+  {/snippet}
+  {#snippet portals()}
+    <PiecePortals portals={portalsRead} free={freePiece} />
+  {/snippet}
+  {#snippet aside()}
+    {#if upNextHere}
+      <UpNextList headingId="piece-up-next" />
+    {/if}
+    <Awaits value={moreRead}>
+      {#snippet waiting()}
+        <!-- The shelf as it will stand: its heading, and a row of card frames. -->
+        <section class="piece-more" aria-hidden="true">
+          <h2><Skeleton words={24} /></h2>
+          <ul class="piece-more__row">
+            {#each [1, 2, 3, 4] as order}
+              <li><Skeleton class="piece-more__card" height="auto" {order} /></li>
+            {/each}
+          </ul>
+        </section>
+      {/snippet}
+      {#snippet children(shelf)}
+      {@const more = moreFromMaker(shelf.items.map(pieceOf), { id: content.id, creatorId: content.creator?.id })}
+      {#if more.length > 0}
+        <section class="piece-more" aria-labelledby="piece-more-h">
+          <h2 id="piece-more-h">{m.piece_more_from({ name: creatorName })}</h2>
+          <ul class="piece-more__row" data-queue>
+            {#each more as piece (piece.id)}
+              <li>
+                <PieceCard
+                  {piece}
+                  access={shelf.access}
+                  orgSlug={data.org?.slug ?? ''}
+                  sizes={cappedSizes(50, '11rem')}
+                  shape="1:1"
+                />
+              </li>
+            {/each}
+          </ul>
+        </section>
+      {/if}
+      {/snippet}
+      <!-- Never rejects (+page.server.ts); were it to, its shapes go. -->
+    </Awaits>
+  {/snippet}
   {#snippet purchaseForm()}
-    {#if accessState.loading}
-      <div class="access-skeleton">
-        <div class="skeleton skeleton--wide"></div>
-        <div class="skeleton skeleton--button"></div>
-      </div>
-    {:else}
+    <Awaits value={accessState.loading ? PENDING : true}>
+      {#snippet waiting()}
+        <div class="access-skeleton">
+          <Skeleton height="var(--space-6)" />
+          <Skeleton class="access-skeleton__button" height="var(--space-12)" order={1} />
+        </div>
+      {/snippet}
+      {#snippet children()}
       <form method="POST" action="?/purchase" use:enhance={handlePurchase}>
         <input type="hidden" name="contentId" value={content.id} />
         <button
@@ -244,91 +437,18 @@
           {/if}
         </button>
       </form>
-    {/if}
+      {/snippet}
+    </Awaits>
   {/snippet}
 </ContentDetailView>
 
-<!-- Streamed related content section (below fold) -->
-{#await data.relatedContent}
-  <section class="content-detail__related content-detail__related--streamed">
-    <div class="related-skeleton__header">
-      <div class="skeleton skeleton--heading"></div>
-    </div>
-    <div class="related-skeleton__grid">
-      {#each Array(3) as _, i (i)}
-        <div class="related-skeleton__card">
-          <div class="skeleton skeleton--thumbnail"></div>
-          <div class="skeleton skeleton--title"></div>
-          <div class="skeleton skeleton--meta"></div>
-        </div>
-      {/each}
-    </div>
-  </section>
-{:then relatedItems}
-  {#if relatedItems && relatedItems.length > 0}
-    {@const filtered = relatedItems
-      .filter((item) => item.id !== content.id && item.creator?.id === content.creator?.id)
-      .slice(0, 4)}
-    <RelatedContent
-      items={filtered}
-      {creatorName}
-      hrefBuilder={(item) =>
-        buildContentUrl(page.url, {
-          slug: item.slug,
-          id: item.id,
-          organizationSlug: item.organization?.slug,
-        })}
-      class="content-detail__related--streamed"
-    />
-  {/if}
-{/await}
 {/key}
 
 <style>
-  /* ── Skeleton Loading States ── */
-  .skeleton {
-    background: linear-gradient(
-      90deg,
-      var(--color-surface-secondary) 25%,
-      var(--color-surface-tertiary) 50%,
-      var(--color-surface-secondary) 75%
-    );
-    background-size: 200% 100%;
-    animation: shimmer 1.5s infinite;
-    border-radius: var(--radius-md);
-  }
-
-  .skeleton--wide {
-    width: 100%;
-    height: var(--space-6);
-  }
-
-  .skeleton--button {
-    width: 100%;
-    height: var(--space-12);
-    border-radius: var(--radius-md);
+  /* ── While access is read: the buy box's line and its button ── */
+  .access-skeleton :global(.access-skeleton__button) {
     margin-top: var(--space-3);
-  }
-
-  .skeleton--heading {
-    width: 240px;
-    height: var(--text-lg);
-  }
-
-  .skeleton--thumbnail {
-    width: 100%;
-    aspect-ratio: 16 / 9;
-    border-radius: var(--radius-lg);
-  }
-
-  .skeleton--title {
-    width: 80%;
-    height: var(--text-base);
-  }
-
-  .skeleton--meta {
-    width: 50%;
-    height: var(--text-sm);
+    border-radius: var(--radius-md);
   }
 
   .access-skeleton {
@@ -338,55 +458,26 @@
     border-radius: var(--radius-lg);
   }
 
-  /* ── Streamed Related Content ── */
-  .content-detail__related--streamed {
-    width: 100%;
-    max-width: 960px;
-    margin: 0 auto;
-    padding: 0 var(--space-4) var(--space-8);
+  /* ── More from the maker, beside the piece (Codex-4mxee.9.2; prototype H,
+     kit/piece.css .pc-more): one card size per row, two across, beside the
+     piece or under it (H's side look keeps two at every width). ── */
+  .piece-more h2 {
+    margin: 0 0 var(--space-3);
+    font-size: var(--text-lg);
   }
 
-  /* Skeleton row layout used by the {#await} pending state — the resolved
-     state renders via the shared <RelatedContent> component, so only the
-     skeleton selectors remain here. */
-  .related-skeleton__header {
-    padding-top: var(--space-6);
-    margin-bottom: var(--space-4);
-    border-top: var(--border-width) var(--border-style) var(--color-border);
-  }
-
-  .related-skeleton__grid {
+  .piece-more__row {
     display: grid;
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--space-4);
+    margin: 0;
+    padding: 0;
+    list-style: none;
   }
 
-  .related-skeleton__card {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-  }
-
-  @media (--breakpoint-sm) {
-    .related-skeleton__grid {
-      grid-template-columns: repeat(2, 1fr);
-    }
-  }
-
-  @media (--breakpoint-md) {
-    .content-detail__related--streamed {
-      padding: 0 var(--space-6) var(--space-10);
-    }
-  }
-
-  @media (--breakpoint-lg) {
-    .related-skeleton__grid {
-      grid-template-columns: repeat(4, 1fr);
-    }
-  }
-
-  @keyframes shimmer {
-    0% { background-position: 200% 0; }
-    100% { background-position: -200% 0; }
+  /* While it is read: each card at the shelf's shape (its 1:1 picture and the words under it). */
+  .piece-more__row :global(.piece-more__card) {
+    aspect-ratio: 2 / 3;
+    border-radius: min(var(--radius-md), var(--space-4));
   }
 </style>

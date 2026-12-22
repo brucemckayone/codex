@@ -1,0 +1,146 @@
+/* ═══════════════════════════════════════════════════════════════════════
+   A portal card's world (Codex-4mxee.10.3; prototype H rounds B2, P6, P6b,
+   P6c: kit/portalfade.css). The card writes what CardWorld drew on itself:
+     data-cworld           it carries a world (a canvas under its cover)
+     data-cworld-drawn     the world's first lifted frame has landed
+     data-ctint-drawn      a tint card's colour is read
+     --pf-world            the world's colour as drawn (or the tint)
+   Before any of that, and with no WebGL2, the style's own ground shows.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* The canvas: in the media box, after the cover's blur and before the cover,
+   so the world runs on under the picture's foot. Hidden until its first
+   lifted frame lands. */
+.sc[data-cworld] .sc__world {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  max-inline-size: none;
+  display: block;
+  pointer-events: none;
+  opacity: 0;
+}
+.sc[data-cworld][data-cworld-drawn] .sc__world {
+  opacity: 1;
+}
+
+/* Smoke: the world takes the smoke's place, which fades out as it comes in.
+   No brand under the world: the smoke's near-black loses its breath of hue
+   (the card's ground, which the world stands on), and the vignette over the
+   cover takes the world's own colour. */
+[data-card-style='smoke'] .sc[data-cworld] {
+  --_smoke: oklch(from var(--color-brand-primary) 0.14 0 h);
+}
+[data-card-style='smoke'] .sc[data-cworld][data-cworld-drawn]::before {
+  opacity: 0;
+}
+[data-card-style='smoke'] .sc[data-cworld] .sc__media::after {
+  --_smoke: oklch(from var(--pf-world, oklch(from var(--color-brand-primary) 0.14 0 h)) 0.14 min(c, 0.06) h);
+}
+
+/* Under a drawn world the cover's blur is not painted at all: it is the
+   dearest thing on the card, and none of it would show. */
+.sc[data-cworld][data-cworld-drawn] .sc__backdrop {
+  visibility: hidden;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sc[data-cworld] .sc__world,
+  [data-card-style='smoke'] .sc[data-cworld]::before {
+    transition: opacity var(--duration-fade) var(--ease-fade);
+  }
+  .sc[data-cworld] .sc__backdrop {
+    transition: visibility 0s linear var(--duration-fade);
+  }
+}
+
+/* The cover falls away into its world: its own alpha, never a layer over
+   anything (round P3). The ramp is smoke's own melt as alpha, so the fade
+   has no line where it begins; it reaches up the style's melt. No repeat:
+   past the picture's own box there is nothing of it. The vignette over the
+   cover is the picture's own, so it falls away with it. */
+.sc[data-cworld] {
+  --pf-fade: var(--card-melt, var(--space-10));
+}
+/* A cover with lettering of its own falls away less far: its words must stay
+   whole (H portalfade.css, `.card[data-cworld][data-lettered]`). */
+.sc[data-cworld][data-lettered] {
+  --pf-fade: 18%;
+}
+.sc[data-cworld] .sc__img,
+.sc[data-cworld] .sc__media::after {
+  --pf-mask: linear-gradient(
+    to top,
+    transparent 0,
+    rgb(0 0 0 / 0.12) calc(var(--pf-fade) * 0.3),
+    rgb(0 0 0 / 0.45) calc(var(--pf-fade) * 0.6),
+    rgb(0 0 0 / 0.85) calc(var(--pf-fade) * 0.85),
+    #000 var(--pf-fade)
+  );
+  -webkit-mask-image: var(--pf-mask);
+  mask-image: var(--pf-mask);
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+}
+
+/* The glass styles: their glass is a veil in front of the world, so each
+   one's own density dial is let down while its card carries one (the
+   world's lift, not the glass, now holds the words). */
+[data-card-style='glass-sheet'] .sc[data-cworld] {
+  --card-glass-opacity: 40%;
+}
+[data-card-style='prism'] .sc[data-cworld] {
+  --card-glass-opacity: 0.4;
+}
+[data-card-style='stained'] .sc[data-cworld] {
+  --card-glass-opacity: 0.5;
+}
+
+/* The soft styles take a TINT of the world, no canvas: each makes its fill
+   from the brand's colour; here the same fill is made from the world's, so
+   the inks each style derives from its own fill keep their contrast. */
+[data-card-style='soft'] .sc[data-ctint-drawn] {
+  --_surf: color-mix(in oklab, var(--_pole) calc(100% - var(--card-tint) * 1.4), var(--pf-world));
+}
+[data-card-style='tonal'] .sc[data-ctint-drawn] {
+  --_surf: oklch(
+    from color-mix(in oklab, var(--color-background) calc(100% - var(--_tone) * 1.4), var(--pf-world))
+      calc(clamp(0.17, l, 0.3) + clamp(0, (l - 0.6) * 1000, 1) * (clamp(0.86, l, 0.965) - clamp(0.17, l, 0.3)))
+      min(c, 0.03) h
+  );
+}
+[data-card-style='bento'] .sc[data-ctint-drawn] {
+  --_tile: color-mix(
+    in oklab,
+    oklch(from var(--color-surface-secondary) calc(l + 0.07 * clamp(0, (0.3 - l) * 1000, 1)) c h),
+    var(--pf-world) 20%
+  );
+}
+[data-card-style='hard-shadow'] .sc[data-ctint-drawn] {
+  --_surface: color-mix(in oklab, color-mix(in oklab, var(--color-surface-card), var(--_away) 12%), var(--pf-world) 20%);
+}
+/* Frost and floating-sheet in the light theme (the owner, 2026-12-02): the
+   glass's own tone with a quarter of the world's colour, dark words kept.
+   In the dark theme they carry the world (card-ground.ts). */
+[data-card-style='frost'] .sc[data-ctint-drawn] {
+  --_frost: color-mix(
+    in oklab,
+    oklch(from var(--color-background) calc(0.975 - clamp(0, (0.45 - l) * 1000, 1) * 0.755) calc(min(c, 0.04) * 0.6) h),
+    var(--pf-world) 24%
+  );
+}
+[data-card-style='floating-sheet'] .sc[data-ctint-drawn] {
+  --_tone: color-mix(
+    in oklab,
+    oklch(from var(--color-background) calc(0.985 - clamp(0, (0.45 - l) * 1000, 1) * 0.79) 0 0),
+    var(--pf-world) 24%
+  );
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sc[data-ctint] {
+    transition: background-color var(--duration-fade) var(--ease-fade);
+  }
+}

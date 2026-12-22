@@ -25,7 +25,10 @@ import {
   type DockBannerOffer,
   offerDockBanner,
 } from '$lib/components/layout/DockBanner';
-import { setPage } from '$lib/components/support/__fixtures__/app-state.mock.svelte';
+import {
+  setNavigating,
+  setPage,
+} from '$lib/components/support/__fixtures__/app-state.mock.svelte';
 import MobileBottomNav from './MobileBottomNav.svelte';
 
 let component: ReturnType<typeof mount> | null = null;
@@ -34,6 +37,7 @@ const onSearchClick = vi.fn();
 const onMoreClick = vi.fn();
 
 afterEach(() => {
+  setNavigating(null);
   withdraw?.();
   withdraw = null;
   if (component) unmount(component);
@@ -187,6 +191,21 @@ describe('MobileBottomNav', () => {
     expect(bar().dataset.squash).not.toBe(first);
   });
 
+  test('the pressed tab is marked, and the lens sets off, at the press, before the place loads', () => {
+    mountDock('/explore');
+    setNavigating('/library');
+    flushSync();
+
+    expect(control('Library').getAttribute('aria-current')).toBe('page');
+    expect(control('Explore').hasAttribute('aria-current')).toBe(false);
+    expect(bar().style.getPropertyValue('--_i')).toBe('2');
+
+    // A press that goes nowhere hands the mark back.
+    setNavigating(null);
+    flushSync();
+    expect(control('Explore').getAttribute('aria-current')).toBe('page');
+  });
+
   test('a run of scrolling down shrinks it; jitter does not; scrolling up or the top opens it', () => {
     mountDock('/');
 
@@ -248,5 +267,102 @@ describe('MobileBottomNav', () => {
     withdraw = null;
     flushSync();
     expect(banner()).toBeNull();
+  });
+});
+
+// The frame's dock, for someone inside (Codex-4mxee.4.4).
+describe('MobileBottomNav, inside', () => {
+  function mountInside(path: string) {
+    setPage(path);
+    component = mount(MobileBottomNav, {
+      target: document.body,
+      props: {
+        variant: 'org',
+        onSearchClick,
+        onMoreClick,
+        inside: true,
+      },
+    });
+    flushSync();
+  }
+
+  function kinds(): HTMLElement | null {
+    return document.querySelector<HTMLElement>(
+      'nav[aria-label="Watch, Listen or Read"]'
+    );
+  }
+
+  test('For you, Browse, Portals and Your library, with Search, and no More', () => {
+    mountInside('/explore');
+    for (const name of [
+      'For you',
+      'Browse',
+      'Portals',
+      'Your library',
+      'Search',
+    ]) {
+      expect(control(name)).toBeTruthy();
+    }
+    expect(nav().querySelector('[aria-label="More"]')).toBeNull();
+    expect(control('Browse').getAttribute('aria-current')).toBe('page');
+    // Four places in the capsule, so the lens divides it in four.
+    expect(bar().style.getPropertyValue('--_n')).toBe('4');
+  });
+
+  // You moved to the phone's top bar (FrameTopBar): the dock holds places only.
+  test('You is not in the dock', () => {
+    mountInside('/');
+    expect(document.querySelector('button[aria-label="You"]')).toBeNull();
+  });
+
+  test('Watch, Listen and Read ride in the slot on the places that browse, not on For you', () => {
+    mountInside('/');
+    expect(kinds()).toBeNull();
+    navigate('/explore');
+    const slot = kinds();
+    expect(slot).not.toBeNull();
+    expect(
+      [...(slot?.querySelectorAll('a') ?? [])].map((a) => a.textContent?.trim())
+    ).toEqual(['Watch', 'Listen', 'Read']);
+    // Codex-4mxee.6.1: each leads to its own view, and rides there too.
+    expect(
+      [...(slot?.querySelectorAll('a') ?? [])].map((a) =>
+        a.getAttribute('href')
+      )
+    ).toEqual(['/watch', '/listen', '/read']);
+    navigate('/listen');
+    expect(
+      kinds()?.querySelector('a[aria-current="page"]')?.textContent?.trim()
+    ).toBe('Listen');
+    expect(control('Browse').getAttribute('aria-current')).toBe('page');
+    navigate('/library');
+    expect(kinds()).toBeNull();
+  });
+
+  test('Listen, pressed in the slot, is marked at the press', () => {
+    mountInside('/watch');
+    setNavigating('/listen');
+    flushSync();
+    expect(
+      kinds()?.querySelector('a[aria-current="page"]')?.textContent?.trim()
+    ).toBe('Listen');
+  });
+
+  test('an offer keeps the slot by priority: the banner, not the kinds', () => {
+    mountInside('/explore');
+    offer(SUBSCRIBE);
+    expect(banner()).not.toBeNull();
+    expect(kinds()).toBeNull();
+    withdraw?.();
+    withdraw = null;
+    flushSync();
+    expect(kinds()).not.toBeNull();
+  });
+
+  test("everyone not inside keeps today's dock, More and all", () => {
+    mountDock('/');
+    expect(control('More')).toBeTruthy();
+    expect(kinds()).toBeNull();
+    expect(document.querySelector('button[aria-label="You"]')).toBeNull();
   });
 });

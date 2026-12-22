@@ -15,7 +15,7 @@ import {
   tokenOverrideStyle,
   tokenOverridesToCssVars,
 } from './css-injection';
-import { groundLuminance } from './ground';
+import { groundLuminance, madeDarkGround } from './ground';
 import type { BrandEditorState } from './types';
 
 /**
@@ -24,10 +24,10 @@ import type { BrandEditorState } from './types';
  * same prefix logic and the same filter for attribute-only keys, so testing
  * the pure helper covers the behaviour for both.
  *
- * Codex-rwci4: hero-hide-* keys drive data-hero-hide-* ATTRIBUTES on the
- * org layout (set in _org/[slug]/+layout.svelte). They have no CSS
- * custom-property consumer, so emitting --color-hero-hide-* would just
- * pollute the inline style. The helper must skip them.
+ * The old landing hero's and topic selector's keys (`hero-hide-*`,
+ * `hero-logo-scale`, `hero-opt-*`, `topics-*`) are retired with their studio
+ * controls (2026-12-17): nothing reads them, so a value an org saved before
+ * must never be painted. The helper must skip them.
  */
 describe('tokenOverridesToCssVars', () => {
   it('emits --brand-* prefix for keys in BRAND_PREFIX_KEYS', () => {
@@ -115,7 +115,7 @@ describe('tokenOverridesToCssVars', () => {
     expect(missing).toEqual([]);
   });
 
-  it('skips hero-hide-* keys (attribute-only, no CSS consumer)', () => {
+  it('skips the retired hero-hide-* keys', () => {
     const result = tokenOverridesToCssVars({
       'hero-hide-title': '1',
       'hero-hide-logo': '1',
@@ -132,6 +132,22 @@ describe('tokenOverridesToCssVars', () => {
     expect(Object.keys(result)).toHaveLength(0);
   });
 
+  it('skips the retired hero-logo-scale and hero-opt-* keys', () => {
+    expect(
+      tokenOverridesToCssVars({
+        'hero-logo-scale': '1.2',
+        'hero-opt-purpose': 'consume',
+        'hero-opt-comp': 'showreel',
+      })
+    ).toEqual({});
+    expect(
+      darkTokenOverridesToCssVars({
+        'hero-logo-scale': '1.2',
+        'hero-opt-lead': 'logo',
+      })
+    ).toEqual({});
+  });
+
   it('mixed input: emits brand/color tokens, skips hero-hide-*', () => {
     const result = tokenOverridesToCssVars({
       'shader-preset': 'ether',
@@ -146,9 +162,8 @@ describe('tokenOverridesToCssVars', () => {
     expect(Object.keys(result)).toHaveLength(2);
   });
 
-  // Codex-8swlj.2: the landing's topic-selector style is read by
-  // resolveTopicsStyle, never through CSS, so it paints no
-  // `--color-topics-style`, light or dark.
+  // The landing's topic-selector style (Codex-8swlj.2), retired with its
+  // control: it paints no `--color-topics-style`, light or dark.
   it('skips topics-* keys, light and dark', () => {
     const stored = {
       'topics-style': 'windows',
@@ -187,6 +202,23 @@ describe('tokenOverridesToCssVars', () => {
         {}
       )
     ).toBeUndefined();
+  });
+
+  // Codex-4mxee.12.3: what the org mainly makes and what its Front opens
+  // with are read by the Front (`$lib/front/front-model` focusAndLead),
+  // never painted on the layout.
+  it('skips the Front focus and lead keys', () => {
+    const stored = {
+      'org-focus': 'watch',
+      'front-lead': 'work',
+      'glass-tint': '0.4',
+    };
+    expect(Object.keys(tokenOverridesToCssVars(stored))).toEqual([
+      '--brand-glass-tint',
+    ]);
+    expect(Object.keys(darkTokenOverridesToCssVars(stored))).toEqual([
+      '--brand-glass-tint-dark',
+    ]);
   });
 
   it('skips null and undefined values', () => {
@@ -230,7 +262,7 @@ describe('darkTokenOverridesToCssVars', () => {
     expect(result['--color-surface-secondary']).toBeUndefined();
   });
 
-  it('skips hero-hide-* keys (attribute-only, no CSS consumer)', () => {
+  it('skips the retired hero-hide-* keys', () => {
     const result = darkTokenOverridesToCssVars({
       'hero-hide-title': '1',
       'hero-hide-stats': '1',
@@ -307,11 +339,11 @@ describe('tokenOverrideStyle', () => {
   it('joins the light and dark mappings into one inline style', () => {
     expect(
       tokenOverrideStyle(
-        { 'hero-logo-scale': '2' },
+        { 'heading-color': '#A62B0C' },
         { 'surface-secondary': '#0a0a0a' }
       )
     ).toBe(
-      '--brand-hero-logo-scale: 2; --color-surface-secondary-dark: #0a0a0a'
+      '--brand-heading-color: #A62B0C; --color-surface-secondary-dark: #0a0a0a'
     );
   });
 
@@ -344,7 +376,6 @@ describe('brand fonts do not self-reference --font-sans (no CSS var cycle)', () 
     tokenOverrides: {},
     darkOverrides: null,
     darkTokenOverrides: null,
-    heroLayout: 'default',
   };
 
   function makeOrgLayout(): HTMLElement {
@@ -464,7 +495,6 @@ describe('the token overrides and the preview keep what the org layout binds', (
     tokenOverrides: {},
     darkOverrides: null,
     darkTokenOverrides: null,
-    heroLayout: 'default',
   };
 
   afterEach(() => {
@@ -572,7 +602,6 @@ describe('applyLayoutBrandInputs writes the layout back after the editor', () =>
     tokenOverrides: {},
     darkOverrides: null,
     darkTokenOverrides: null,
-    heroLayout: 'default',
   };
   // What the layout binds for an org with a background and no fine-tune
   // overrides: the case that lost its brand.
@@ -651,7 +680,6 @@ describe('injectBrandVars paints only a background it can measure', () => {
     tokenOverrides: {},
     darkOverrides: null,
     darkTokenOverrides: null,
-    heroLayout: 'default',
   };
 
   afterEach(() => {
@@ -675,7 +703,7 @@ describe('injectBrandVars paints only a background it can measure', () => {
     expect(el.style.getPropertyValue('--brand-color')).toBe('#3355ff');
   });
 
-  it('drops a dark background it cannot measure, so dark reads the light one', () => {
+  it('drops a dark background it cannot measure, so dark paints the one made from the light one', () => {
     const el = layout();
     injectBrandVars({
       ...state,
@@ -685,10 +713,11 @@ describe('injectBrandVars paints only a background it can measure', () => {
 
     expect(el.hasAttribute('data-org-bg')).toBe(true);
     expect(el.style.getPropertyValue('--brand-bg')).toBe('#ffffff');
-    expect(el.style.getPropertyValue('--brand-bg-dark')).toBe('');
-    // In dark, white binds at the sticky glass over dark content (ground.test.ts).
+    expect(el.style.getPropertyValue('--brand-bg-dark')).toBe(
+      madeDarkGround('#ffffff')
+    );
     expect(el.style.getPropertyValue('--brand-ground-dark-y')).toBe(
-      groundLuminance('#ffffff', 'dark')
+      groundLuminance(madeDarkGround('#ffffff'), 'dark')
     );
   });
 
@@ -708,6 +737,80 @@ describe('injectBrandVars paints only a background it can measure', () => {
     expect(el.style.getPropertyValue('--brand-color-dark')).toBe('');
     expect(el.style.getPropertyValue('--brand-secondary-dark')).toBe('');
     expect(el.style.getPropertyValue('--brand-accent-dark')).toBe('#aabbcc');
+  });
+});
+
+// Round B3, decision 2 (Codex-4mxee.2.3): with no dark ground saved, the
+// dark theme paints one made from the light ground, same hue, much darker;
+// a saved one is painted as it is. The org layout writes the same on the
+// server (routes/_org/[slug]/__tests__/layout-dark-ground.test.ts).
+describe('injectBrandVars writes the dark ground', () => {
+  const state: BrandEditorState = {
+    primaryColor: '#3355ff',
+    secondaryColor: null,
+    accentColor: null,
+    backgroundColor: '#F6EFE6',
+    fontBody: null,
+    fontHeading: null,
+    radius: 0.5,
+    density: 1,
+    logoUrl: null,
+    tokenOverrides: {},
+    darkOverrides: null,
+    darkTokenOverrides: null,
+  };
+
+  afterEach(() => {
+    for (const el of document.querySelectorAll('.org-layout')) el.remove();
+  });
+
+  function inject(next: BrandEditorState): HTMLElement {
+    const el = document.createElement('div');
+    el.className = 'org-layout';
+    document.body.appendChild(el);
+    injectBrandVars(next);
+    return el;
+  }
+
+  it('made from the light ground when none is saved', () => {
+    const el = inject(state);
+    const made = madeDarkGround('#F6EFE6');
+
+    expect(made).toBeDefined();
+    expect(made).not.toBe('#F6EFE6');
+    expect(el.style.getPropertyValue('--brand-bg-dark')).toBe(made);
+    // The dark links and focus colours are nudged against the ground painted.
+    expect(el.style.getPropertyValue('--brand-ground-dark-y')).toBe(
+      groundLuminance(made, 'dark')
+    );
+  });
+
+  it('the saved one when it is', () => {
+    const el = inject({
+      ...state,
+      darkOverrides: { backgroundColor: '#102030' },
+    });
+
+    expect(el.style.getPropertyValue('--brand-bg-dark')).toBe('#102030');
+    expect(el.style.getPropertyValue('--brand-ground-dark-y')).toBe(
+      groundLuminance('#102030', 'dark')
+    );
+  });
+
+  it('none when the org paints no ground of its own', () => {
+    const el = inject({ ...state, backgroundColor: null });
+
+    expect(el.hasAttribute('data-org-bg')).toBe(false);
+    expect(el.style.getPropertyValue('--brand-bg-dark')).toBe('');
+  });
+
+  it('follows the light ground as it is edited, until one is saved', () => {
+    const el = inject(state);
+    injectBrandVars({ ...state, backgroundColor: '#DCEBFF' });
+
+    expect(el.style.getPropertyValue('--brand-bg-dark')).toBe(
+      madeDarkGround('#DCEBFF')
+    );
   });
 });
 
@@ -733,7 +836,6 @@ describe('injectBrandVars paints the canonical hex', () => {
       tokenOverrides: {},
       darkOverrides: { backgroundColor: ' #000000 ' },
       darkTokenOverrides: null,
-      heroLayout: 'default',
     });
 
     expect(el.style.getPropertyValue('--brand-bg-dark')).toBe('#000000');

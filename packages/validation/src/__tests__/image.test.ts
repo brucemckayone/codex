@@ -2,11 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   detectImageMimeType,
   isSniffableImageMimeType,
-  readStillFolderName,
-  stillFolderName,
   validateImageSignature,
   validateImageUpload,
 } from '../image';
+import { readStillFolderName, stillFolderName } from '../pure/image';
 
 describe('Image Validation', () => {
   describe('validateImageSignature', () => {

@@ -26,6 +26,8 @@
  * `$state.raw` and reassignment, never `push`: a deep `$state` array would wrap
  * its entries, and `draws()` compares them by identity.
  */
+import { FADE_MS } from '$lib/motion/springs';
+
 let mountedBrandBars = $state.raw<readonly symbol[]>([]);
 
 export const brandBars = {
@@ -43,5 +45,34 @@ export const brandBars = {
     return () => {
       mountedBrandBars = mountedBrandBars.filter((b) => b !== bar);
     };
+  },
+};
+
+/**
+ * Whether the wait has lasted long enough to show (Codex-4mxee.10.18, idea
+ * 5): a move that lands within the place's own fade (`FADE_MS`) shows no bar,
+ * so the moves that wait on nothing show none. One per document, like the
+ * claim above, so a bar a layout swap mounts mid-navigation picks the wait up
+ * where it was instead of counting again. Every bar calls `begin` and `end`
+ * from its effect; both are idempotent.
+ */
+let waitShown = $state(false);
+let waitTimer: ReturnType<typeof setTimeout> | undefined;
+
+export const wait = {
+  get shown(): boolean {
+    return waitShown;
+  },
+  /** A navigation is in flight: start counting, once. */
+  begin(): void {
+    waitTimer ??= setTimeout(() => {
+      waitShown = true;
+    }, FADE_MS);
+  },
+  /** None is in flight: stop counting, and forget the wait. */
+  end(): void {
+    clearTimeout(waitTimer);
+    waitTimer = undefined;
+    waitShown = false;
   },
 };

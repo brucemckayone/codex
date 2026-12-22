@@ -43,7 +43,11 @@ vi.mock('$app/server', () => {
     command: vi.fn(remote('command')),
     form: vi.fn(remote('form')),
     query: vi.fn(remote('query')),
-    getRequestEvent: vi.fn(() => ({ platform: { env: {} }, cookies: {} })),
+    getRequestEvent: vi.fn(() => ({
+      platform: { env: {} },
+      cookies: {},
+      locals: {},
+    })),
   };
 });
 

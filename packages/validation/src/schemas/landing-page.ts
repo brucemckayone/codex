@@ -68,6 +68,20 @@ export const PAGE_DIALS = {
 export const TYPE_FACETS = ['bold', 'poster', 'soft', 'quiet'] as const;
 
 /**
+ * The world a portal stands on (Codex-4mxee.10.1): its cards, Your portal and
+ * its own page draw it in the cover's colours. A PAGE key only; unset is Mist.
+ */
+export const PORTAL_WORLD_IDS = ['mist', 'depths', 'water', 'night'] as const;
+export type PortalWorldId = (typeof PORTAL_WORLD_IDS)[number];
+
+export function isPortalWorldId(value: unknown): value is PortalWorldId {
+  return (
+    typeof value === 'string' &&
+    (PORTAL_WORLD_IDS as readonly string[]).includes(value)
+  );
+}
+
+/**
  * Every section type and its hand-designed layouts. The FIRST layout of each
  * type is its fallback when neither the section nor the Style names one.
  * Twin of `ids.ts` `SECTION_LAYOUTS` — `ids.parity.test.ts` asserts equality.
@@ -230,12 +244,38 @@ export const pageFacetsSchema = z
   .catch(undefined);
 
 /**
+ * A portal page's world (Codex-4mxee.10.1). REJECTS an unknown value, as
+ * `style` does: degrading it would silently put every card of the portal in
+ * Mist, a visible change nobody made; a refused save the editor reports keeps
+ * the creator's edits. Absent passes and reads as Mist.
+ */
+export const pageWorldSchema = z
+  .enum(PORTAL_WORLD_IDS, {
+    error: 'Unknown world. Refresh and choose a world again.',
+  })
+  .optional();
+
+/**
+ * Whether a portal's cover carries its own lettering (Codex-4mxee.10.2;
+ * prototype H `lettered`). Page-only, beside `world`: the sales page's first
+ * screen shows such a cover whole rather than filling the screen with it, and
+ * a portal's title stands below it in the brand's colour. REJECTS anything but
+ * a boolean, as `world` refuses an unknown value: a stored string would read
+ * as a different page than the one saved. Absent passes and reads as false.
+ */
+export const pageLetteredSchema = z
+  .boolean({ error: 'Whether the cover is lettered must be yes or no.' })
+  .optional();
+
+/**
  * A PAGE's v2 look (`landing_pages.design`, contract §2/§3). See note above.
  *
  * `style` REJECTS an unrecognised value instead of degrading — same
  * exception as `journeys.ts`'s `sectionDesignSchema.style` (owner decision
  * 2026-09-28, Codex-61zsk.29), kept in sync even though this schema isn't
- * wired to a live route yet.
+ * wired to a live route yet. `world` is page-only: the live route's page
+ * design is `journeys.ts`'s `journeyPageDesignSchema`, which adds it to the
+ * section bag a section's design shares.
  */
 export const pageDesignSchema = z.object({
   style: z
@@ -245,5 +285,7 @@ export const pageDesignSchema = z.object({
     .optional(),
   dials: pageDialsSchema,
   facets: pageFacetsSchema,
+  world: pageWorldSchema,
+  lettered: pageLetteredSchema,
 });
 export type PageDesignBody = z.infer<typeof pageDesignSchema>;

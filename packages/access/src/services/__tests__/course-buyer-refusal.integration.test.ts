@@ -71,7 +71,11 @@ describe('when a course refuses a buyer of it (Codex-z1t3c)', () => {
       contentApiBaseUrl: 'https://api.revelations.studio',
       hlsTokenSecret: 'test-worker-shared-secret',
     });
-    journey = new CourseJourneyService({ db, environment: 'test' });
+    journey = new CourseJourneyService({
+      db,
+      environment: 'test',
+      offers: undefined,
+    });
     [creatorId] = await seedTestUsers(db, 1);
   });
 

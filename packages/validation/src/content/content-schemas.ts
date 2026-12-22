@@ -13,30 +13,27 @@ import {
   MEDIA_STATUS_GROUPS,
   MEDIA_TYPES,
   type MediaStatusGroup,
-  MIME_TYPES,
   VISIBILITY,
 } from '@codex/constants';
 import { z } from 'zod';
-import { MAX_IMAGE_SIZE_BYTES } from '../image';
 import {
   createOptionalTextSchema,
   createSanitizedStringSchema,
   createSlugSchema,
+  isoDateSchema,
   priceCentsSchema,
   queryFlagSchema,
   urlSchema,
   userIdSchema,
   uuidSchema,
 } from '../primitives';
+import { CONTENT_DESCRIPTION_MAX, CONTENT_TITLE_MAX } from '../pure/limits';
+import { hasNoNul, SEARCH_MAX_QUERY_LENGTH } from '../pure/search';
 import {
   PAGINATION_MAX_PAGE,
   paginationSchema,
 } from '../shared/pagination-schema';
-import {
-  createSearchQuerySchema,
-  hasNoNul,
-  SEARCH_MAX_QUERY_LENGTH,
-} from '../shared/search-schema';
+import { createSearchQuerySchema } from '../shared/search-schema';
 
 /**
  * Content Management Validation Schemas
@@ -363,35 +360,6 @@ const mixesLegacyTierInput = (data: {
 }): boolean =>
   data.includedInTierId !== undefined &&
   (data.isTierGated !== undefined || data.includedInTierIds !== undefined);
-
-/** A content title's limit: the editor's field stops where a save would be refused. */
-export const CONTENT_TITLE_MAX = 500;
-
-/** A content description's limit. */
-export const CONTENT_DESCRIPTION_MAX = 10_000;
-
-/**
- * What a content thumbnail (its cover) may be: the upload's own check and
- * every field that takes one, so a field never offers what the upload refuses.
- */
-export const CONTENT_THUMBNAIL_MIME_TYPES = [
-  MIME_TYPES.IMAGE.PNG,
-  MIME_TYPES.IMAGE.JPEG,
-  MIME_TYPES.IMAGE.WEBP,
-] as const;
-
-/**
- * The largest cover the upload takes: the content-api thumbnail routes' own
- * `maxSize`, so a field never offers what the route refuses (Codex-a6ofh.2.5).
- * It was 10 MB here against the route's 5, and a shrunk photo between the two
- * passed every studio check only to be refused by the worker.
- */
-export const CONTENT_THUMBNAIL_MAX_BYTES = MAX_IMAGE_SIZE_BYTES;
-
-/** The same limit in whole megabytes, for the words that state it, so they never drift from it. */
-export const CONTENT_THUMBNAIL_MAX_MB = Math.round(
-  CONTENT_THUMBNAIL_MAX_BYTES / (1024 * 1024)
-);
 
 /**
  * Base content schema (without refinements)
@@ -1184,8 +1152,17 @@ export const topicSlugSchema = z
   .max(TOPIC_SLUG_MAX)
   .regex(/^[\p{L}\p{N}-]+$/u, 'Invalid category slug');
 
-/** The orders a public list can sort by. */
-const publicContentSortSchema = z.enum(['newest', 'oldest', 'title']);
+/**
+ * The orders a public list can sort by. `popular` is most viewed first
+ * (`content.view_count`, then newest), for search's "a little of what is
+ * popular" (Codex-4mxee.3.5).
+ */
+const publicContentSortSchema = z.enum([
+  'newest',
+  'oldest',
+  'title',
+  'popular',
+]);
 
 /**
  * The most items one page of a public list holds. The API caps a larger
@@ -1218,6 +1195,11 @@ export const publicContentQuerySchema = paginationSchema
     // false excludes them. Undefined (default) returns all published items.
     // Accepts boolean or stringified boolean (URL query strings).
     featured: z.union([z.boolean(), queryFlagSchema]).optional(),
+    // Only pieces published AFTER this instant (strictly), for New since's
+    // See all past the first 50 (Codex-4mxee.3.5). An ISO 8601 date-time.
+    // A per-person value, so a read carrying it skips the KV cache, as a
+    // search does (`shouldCachePublicContentQuery`).
+    publishedAfter: isoDateSchema.optional(),
   })
   .refine((data) => data.orgId || data.creatorId || data.slug, {
     message: 'One of orgId, creatorId or slug must be provided',

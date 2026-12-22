@@ -22,7 +22,7 @@ import {
   MAX_IMAGE_PIXELS,
   MAX_IMAGE_SIZE_BYTES,
   MAX_IMAGE_WIDTH,
-} from '@codex/validation';
+} from '@codex/validation/pure';
 
 /** The formats the server decodes, and so the ones worth redrawing. */
 const REDRAWN_TYPES = new Set([

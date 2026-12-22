@@ -35,6 +35,7 @@
   import ErrorBanner from '$lib/components/ui/Feedback/ErrorBanner.svelte';
   import EmptyState from '$lib/components/ui/EmptyState/EmptyState.svelte';
   import { ContentCard } from '$lib/components/ui/ContentCard';
+  import Skeleton from '$lib/components/ui/Skeleton/Skeleton.svelte';
   import { ShoppingBagIcon, SearchXIcon } from '$lib/components/ui/Icon';
   import LibraryToolbar from './LibraryToolbar.svelte';
   import ContinueWatching from './ContinueWatching.svelte';
@@ -184,7 +185,13 @@
   {:else if isLoading && items.length === 0}
     <div class="content-grid content-grid--compact">
       {#each Array(6) as _, i (i)}
-        <ContentCard id="" title="" loading={true} />
+        <!-- A card's shapes: its picture, its title and two lines. -->
+        <div class="library-card-shape" aria-hidden="true">
+          <Skeleton class="library-card-shape__thumb" height="auto" order={i} />
+          <Skeleton width="75%" height="1.25rem" order={i} />
+          <Skeleton width="50%" height="1rem" order={i} />
+          <Skeleton width="60%" height="1rem" order={i} />
+        </div>
       {/each}
     </div>
   {:else if items.length === 0 && !hasActiveFilters}
@@ -264,6 +271,19 @@
 <BackToTop />
 
 <style>
+  /* While the library is read: a card's box (ContentCard's), as shapes. */
+  .library-card-shape {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .library-card-shape :global(.library-card-shape__thumb) {
+    aspect-ratio: 16 / 9;
+    margin-block-end: var(--space-2);
+    border-radius: var(--radius-lg);
+  }
+
   .library {
     padding: var(--space-8) var(--space-6);
     max-width: 1200px;

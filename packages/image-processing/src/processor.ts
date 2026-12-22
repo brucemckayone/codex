@@ -73,7 +73,9 @@ function assertDecodable(inputBuffer: Uint8Array): void {
  */
 function withVariants<K extends string>(
   inputBuffer: Uint8Array,
-  widths: Readonly<Record<K, number>>
+  widths: Readonly<Record<K, number>>,
+  encode: (image: SafePhotonImage) => Uint8Array = (image) =>
+    image.getBytesWebP()
 ): { variants: Record<K, Uint8Array>; width: number; height: number } {
   assertDecodable(inputBuffer);
   const orientation = readJpegOrientation(inputBuffer);
@@ -106,9 +108,9 @@ function withVariants<K extends string>(
     /** `image` turned upright and encoded; a turned copy is freed at once. */
     const upright = (image: SafePhotonImage): Uint8Array => {
       const turned = image.orient(orientation);
-      if (turned === image) return image.getBytesWebP();
+      if (turned === image) return encode(image);
       track(turned);
-      const bytes = turned.getBytesWebP();
+      const bytes = encode(turned);
       turned.free();
       return bytes;
     };
@@ -166,4 +168,44 @@ function withVariants<K extends string>(
  */
 export function processStillVariants(inputBuffer: Uint8Array): StillVariants {
   return withVariants(inputBuffer, { ...VARIANT_WIDTHS, xl: XL_WIDTH });
+}
+
+/**
+ * The width a link preview's picture is drawn at (Open Graph's 1200), and the
+ * JPEG quality it is saved at.
+ */
+export const SHARE_WIDTH = 1200;
+const SHARE_JPEG_QUALITY = 85;
+
+/**
+ * One JPEG of a picture at `min(1200, width)`, upright, for a link preview
+ * (Codex-4mxee.12.3, D2 figure 5): the app writes WebP everywhere else, and
+ * not every app that shows link previews reads WebP.
+ */
+export function processShareJpeg(inputBuffer: Uint8Array): Uint8Array {
+  return withVariants(inputBuffer, { share: SHARE_WIDTH }, (image) =>
+    image.getBytesJpeg(SHARE_JPEG_QUALITY)
+  ).variants.share;
+}
+
+/**
+ * A drawn picture re-encoded at exactly `size`, or null when it is not that
+ * size: the world's poster, drawn in the studio's browser at its own sizes
+ * (D2 figure 6). Decoding it here proves it is a picture, whatever the
+ * upload claimed, and the re-encode keeps nothing but its pixels.
+ */
+export function processExactPicture(
+  inputBuffer: Uint8Array,
+  size: readonly [number, number],
+  format: 'webp' | 'jpeg'
+): Uint8Array | null {
+  const decoded = readImageDimensions(inputBuffer);
+  if (!decoded || decoded.width !== size[0] || decoded.height !== size[1]) {
+    return null;
+  }
+  return withVariants(inputBuffer, { one: size[0] }, (image) =>
+    format === 'jpeg'
+      ? image.getBytesJpeg(SHARE_JPEG_QUALITY)
+      : image.getBytesWebP()
+  ).variants.one;
 }
