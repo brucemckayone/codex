@@ -75,6 +75,7 @@ import {
 } from '@codex/validation';
 import {
   bumpOrgContentVersion,
+  bumpOrgJourneysVersion,
   createKvCheck,
   createWorker,
   invalidateMemberCaches,
@@ -1408,6 +1409,29 @@ app.post(
         mediaItemId: media.id,
         actorUserId: ctx.user.id,
       });
+      // A portal stage showing the file shows its still again, so each org's
+      // cached sales pages go stale (Codex-4mxee.10.18). After the restore
+      // commits, and never its failure: the restore stands either way.
+      ctx.background(
+        ctx.services.media
+          .listStageOrgIds(media.id, media.creatorId)
+          .then((orgIds) => {
+            for (const organizationId of orgIds) {
+              bumpOrgJourneysVersion(
+                ctx.env,
+                ctx.executionCtx,
+                organizationId,
+                ctx.obs
+              );
+            }
+          })
+          .catch((error: unknown) => {
+            ctx.obs?.warn('Stages showing a restored file not refreshed', {
+              mediaItemId: media.id,
+              error: error instanceof Error ? error.message : String(error),
+            });
+          })
+      );
       return media;
     },
   })

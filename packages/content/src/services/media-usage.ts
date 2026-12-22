@@ -22,10 +22,11 @@
  * delete through.
  */
 
-import { scopedNotDeleted } from '@codex/database';
+import { scopedNotDeleted, withCreatorScope } from '@codex/database';
 import {
   brandingSettings,
   content,
+  courseStages,
   courses,
   landingPages,
   mediaItems,
@@ -239,6 +240,35 @@ export async function listUsedMediaIds(
     sql`SELECT DISTINCT u.media_id FROM (${usesQuery(owned)}) u`
   );
   return (result.rows as { media_id: string }[]).map((row) => row.media_id);
+}
+
+/**
+ * The orgs whose live portal stages show this file's still or clip
+ * (`course_stages.media_id`; Codex-4mxee.10.18). A sales page's shell is
+ * KV-cached under the org's journeys version and carries each stage's
+ * picture, so a write that changes what the file lends (it goes ready, is
+ * deleted or restored) must stale those orgs. Not a use above: a stage's
+ * file never blocks a delete, and "a deleted media item is left in place
+ * and lends nothing" (the schema's own words).
+ *
+ * Scoped to the file's creator. The file may be deleted (a delete is one of
+ * the writes it answers for), so it is not filtered on `deletedAt`.
+ */
+export async function readStageOrgIds(
+  db: SqlExecutor,
+  mediaItemId: string,
+  creatorId: string
+): Promise<string[]> {
+  const result = await db.execute(sql`
+    SELECT DISTINCT ${courses.organizationId} AS org_id
+      FROM ${courseStages}
+      JOIN ${courses} ON ${courses.id} = ${courseStages.courseId}
+      JOIN ${mediaItems} ON ${mediaItems.id} = ${courseStages.mediaId}
+     WHERE ${courseStages.mediaId} = ${mediaItemId}
+       AND ${withCreatorScope(mediaItems, creatorId)}
+       AND ${courseStages.deletedAt} IS NULL
+       AND ${courses.deletedAt} IS NULL`);
+  return (result.rows as { org_id: string }[]).map((row) => row.org_id);
 }
 
 /**

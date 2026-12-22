@@ -397,6 +397,13 @@ export interface ScheduleSettlement {
    * just went ready changes (Codex-1szw2). Empty unless the media is ready.
    */
   liveOrgIds: string[];
+  /**
+   * Orgs whose live portal stages show this media (`readStageOrgIds`), whose
+   * cached sales pages it changes once it is ready or never will be: ready,
+   * the still or clip appears; deleted, it lends nothing. Empty while the
+   * media is still on its way (Codex-4mxee.10.18).
+   */
+  stageOrgIds: string[];
 }
 
 /** A draft that stopped waiting, and why (`publish_blocked_reason`). */

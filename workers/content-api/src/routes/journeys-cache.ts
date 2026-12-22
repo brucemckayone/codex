@@ -152,3 +152,56 @@ export async function getCachedPublishedCourses<T>(
     { ttl: opts.ttl ?? PUBLIC_JOURNEYS_CACHE_TTL }
   );
 }
+
+/**
+ * The shape of a cached `JourneyCoursePage`, the sales page's shell. As
+ * {@link PUBLISHED_JOURNEYS_SHAPE_VERSION}: a field added to the envelope
+ * moves this on, or a slot written before the deploy serves the old shape
+ * for the whole TTL.
+ */
+const COURSE_PAGE_SHAPE_VERSION = 'v1';
+
+/**
+ * The cache `type` for one sales page's shell: its org-scoped landing-page
+ * slug (`[a-z0-9-]`, so it cannot run into the next segment) and the CDN base
+ * its stills were resolved against (`cdnBaseSlot`, Codex-yjyju).
+ */
+export function buildCoursePageCacheType(
+  slug: string,
+  cdnBase: string | undefined
+): string {
+  return `journeys:page:${COURSE_PAGE_SHAPE_VERSION}:${slug}:${cdnBaseSlot(cdnBase)}`;
+}
+
+/**
+ * Cache-aside wrapper for the PUBLISHED sales page's shell
+ * (`GET /api/journeys/pages/by-slug`, Codex-4mxee.10.18).
+ *
+ * Every viewer's answer: `getCoursePage` takes no user, only the org, the
+ * slug and the env-owned CDN base. It shares the org's journeys version key,
+ * so each write that changes the shell stales it with one bump: the page
+ * save (sections, design, SEO, title, slug, publish and unpublish, and the
+ * course fields it carries), the offer, the cover and hero stills, the sell
+ * films, the curriculum, a content write (`bumpOrgContentVersion` carries
+ * this key), a member leaving, and a stage's file going ready, deleted or
+ * restored.
+ *
+ * A missing page (`null`) is never stored: `VersionedCache` writes no null
+ * slot, so an unpublished or unknown slug reads the database each time.
+ * The studio's draft preview (`getCoursePagePreview`) never comes here.
+ */
+export async function getCachedCoursePage<T>(
+  cache: VersionedCache,
+  orgId: string,
+  slug: string,
+  cdnBase: string | undefined,
+  fetcher: (cdnBase: string | undefined) => Promise<T>,
+  opts: { ttl?: number } = {}
+): Promise<T> {
+  return cache.get(
+    CacheType.COLLECTION_ORG_JOURNEYS(orgId),
+    buildCoursePageCacheType(slug, cdnBase),
+    () => fetcher(cdnBase),
+    { ttl: opts.ttl ?? PUBLIC_JOURNEYS_CACHE_TTL }
+  );
+}

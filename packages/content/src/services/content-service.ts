@@ -163,6 +163,7 @@ import {
   syncLegacyIncludedInTierId,
   withTierWire,
 } from './content-tier-access';
+import { readStageOrgIds } from './media-usage';
 import {
   assertCanFileInOrg,
   assertCreatorCanBePaid,
@@ -2108,6 +2109,7 @@ export class ContentService extends BaseService {
         retryLater: 0,
         more: false,
         liveOrgIds: [],
+        stageOrgIds: [],
       };
       const [media] = await this.db
         .select({
@@ -2127,6 +2129,25 @@ export class ContentService extends BaseService {
           ? ERROR_CODES.MEDIA_FAILED
           : null;
       if (!never && media.status !== MEDIA_STATUS.READY) return settlement;
+
+      // Read before the drafts, whose branches return early: a deleted file
+      // with nothing waiting still changes the stages showing it. Lost, those
+      // pages wait for their TTL (Codex-4mxee.10.18).
+      try {
+        settlement.stageOrgIds = await readStageOrgIds(
+          this.db,
+          mediaItemId,
+          media.creatorId
+        );
+      } catch (error) {
+        this.obs.error(
+          'Orgs showing a file on a stage not read; not refreshed',
+          {
+            mediaItemId,
+            error: messageForLog(error),
+          }
+        );
+      }
 
       const { drafts: waiting, more } = await this.waitingDrafts(
         mediaItemId,

@@ -117,7 +117,9 @@ describe('DELETE /api/media/:id?usage=', () => {
       wentLive: [],
       stopped: [],
       retryLater: 0,
+      more: false,
       liveOrgIds: [],
+      stageOrgIds: [],
     });
   });
 
@@ -129,7 +131,14 @@ describe('DELETE /api/media/:id?usage=', () => {
     });
     contentSpies.settleScheduledForMedia.mockImplementation(async () => {
       order.push('settle');
-      return { wentLive: [], stopped: [], retryLater: 0, liveOrgIds: [] };
+      return {
+        wentLive: [],
+        stopped: [],
+        retryLater: 0,
+        more: false,
+        liveOrgIds: [],
+        stageOrgIds: [],
+      };
     });
 
     const res = await call('DELETE', `/${MEDIA_ID}?usage=abc123`);
@@ -137,6 +146,30 @@ describe('DELETE /api/media/:id?usage=', () => {
     expect(res.status).toBe(204);
     expect(contentSpies.settleScheduledForMedia).toHaveBeenCalledWith(MEDIA_ID);
     expect(order).toEqual(['delete', 'settle']);
+  });
+
+  // A portal stage showing the file lends nothing once it is deleted, so
+  // each org's cached sales pages go stale (Codex-4mxee.10.18).
+  it('stales the journeys version of each org whose portal stages showed the file', async () => {
+    const stageOrg = '3d999999-9999-4999-8999-999999999003';
+    mediaSpies.delete.mockResolvedValue({ drafts: 0 });
+    contentSpies.settleScheduledForMedia.mockResolvedValue({
+      wentLive: [],
+      stopped: [],
+      retryLater: 0,
+      more: false,
+      liveOrgIds: [],
+      stageOrgIds: [stageOrg],
+    });
+    const kv = env.CACHE_KV;
+    if (!kv) throw new Error('CACHE_KV must be bound for this suite');
+
+    const res = await call('DELETE', `/${MEDIA_ID}`);
+
+    expect(res.status).toBe(204);
+    expect(
+      await kv.get(`cache:version:org:${stageOrg}:journeys`)
+    ).not.toBeNull();
   });
 
   it('a settle that fails leaves the delete answered', async () => {

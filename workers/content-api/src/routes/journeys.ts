@@ -50,6 +50,7 @@ import {
 import { Hono } from 'hono';
 import { warnOnMissingCdnBase } from './cdn-base-slot';
 import {
+  getCachedCoursePage,
   getCachedPublishedCourses,
   getCachedPublishedJourneys,
 } from './journeys-cache';
@@ -275,12 +276,13 @@ app.get(
  * Returns `null` when no published page/course matches (→ the load 404s). The
  * streamed sell-preview media is a separate read (`sell-preview` below).
  *
- * Cache: `private` — session-invariant (inputs are the two validated query
- * params plus the env-owned CDN base; `getCoursePage` takes no user), so `public`
- * would be safe, but this route was never in the deleted CDN allow-list. See
- * `/courses/by-slug` above. This is the highest-value widening candidate on the
- * router — it is the awaited shell of the public sales page — which is exactly
- * why it should be turned on deliberately rather than as a side effect.
+ * Cache: KV cache-aside under `COLLECTION_ORG_JOURNEYS(orgId)`
+ * (`getCachedCoursePage`, Codex-4mxee.10.18): the answer is every viewer's
+ * (inputs are the two validated query params plus the env-owned CDN base;
+ * `getCoursePage` takes no user), and every write that changes it bumps that
+ * key (the list is on `getCachedCoursePage`). A missing page is never stored.
+ * CDN: still `private`, as this route was never in the deleted CDN allow-list
+ * and a shared window could not be staled by the bump. See `/courses/by-slug`.
  * @returns {JourneyCoursePage | null}
  */
 app.get(
@@ -301,11 +303,30 @@ app.get(
       // The URL base is env-owned, so the ROUTE supplies it and the service
       // resolves `courses.coverImageKey` → the page's `og:image` (the sell
       // page's only share image; the hero still is on the STREAMED read).
-      return ctx.services.courseJourney.getCoursePage(
+      const cdnBase = ctx.env.R2_PUBLIC_URL_BASE;
+      const fetchPage = (base: string | undefined) =>
+        ctx.services.courseJourney.getCoursePage(organizationId, slug, base);
+
+      if (!ctx.env.CACHE_KV) return fetchPage(cdnBase);
+
+      // `waitUntil` is REQUIRED on every read path (Codex-e32xz): without it
+      // the data-slot put is cancelled when the response returns.
+      const cache = new VersionedCache({
+        kv: ctx.env.CACHE_KV,
+        waitUntil: (p) => ctx.executionCtx.waitUntil(p),
+        obs: ctx.obs,
+      });
+      const page = await getCachedCoursePage(
+        cache,
         organizationId,
         slug,
-        ctx.env.R2_PUBLIC_URL_BASE
+        cdnBase,
+        fetchPage
       );
+      if (ctx.obs) {
+        logCacheStats(cache, ctx.obs, { cacheType: 'journeys:page' });
+      }
+      return page;
     },
   })
 );
@@ -1035,12 +1056,25 @@ app.patch(
       // to echo. One round-trip instead of two, and — the reason for the change —
       // the hero image would otherwise have needed the identical compensation
       // added here a second time.
-      ctx.services.courseJourney.updateJourneySellMedia(
-        ctx.organizationId,
-        ctx.input.params.pageId,
-        ctx.input.body,
-        ctx.env.R2_PUBLIC_URL_BASE
-      ),
+      ctx.services.courseJourney
+        .updateJourneySellMedia(
+          ctx.organizationId,
+          ctx.input.params.pageId,
+          ctx.input.body,
+          ctx.env.R2_PUBLIC_URL_BASE
+        )
+        // The sales page's cached shell says which films the stream carries
+        // (`filmsAttached`), so the write stales it (Codex-4mxee.10.18). On a
+        // rejection too: the write may commit before its read-back fails
+        // (Codex-kk9nv.16).
+        .finally(() =>
+          bumpOrgJourneysVersion(
+            ctx.env,
+            ctx.executionCtx,
+            ctx.organizationId,
+            ctx.obs
+          )
+        ),
   })
 );
 

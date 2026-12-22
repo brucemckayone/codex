@@ -98,6 +98,7 @@ import {
   countMediaUses,
   listUsedMediaIds,
   readMediaUses,
+  readStageOrgIds,
   summariseMediaUsage,
 } from './media-usage';
 
@@ -751,6 +752,20 @@ export class MediaItemService extends BaseService {
       );
     } catch (error) {
       this.handleError(error, 'restore');
+    }
+  }
+
+  /**
+   * The orgs whose live portal stages show this file (`readStageOrgIds`),
+   * for a write that changes what it lends to stale their cached sales
+   * pages. A restore is one: the stages show its still again
+   * (Codex-4mxee.10.18).
+   */
+  async listStageOrgIds(id: string, creatorId: string): Promise<string[]> {
+    try {
+      return await readStageOrgIds(this.db, id, creatorId);
+    } catch (error) {
+      this.handleError(error, 'listStageOrgIds');
     }
   }
 

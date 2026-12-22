@@ -25,6 +25,7 @@ import { buildOrgUrlFromEnv, type EnvName, isEnvName } from '@codex/urls';
 import { mediaReadyBodySchema } from '@codex/validation';
 import {
   bumpOrgContentVersion,
+  bumpOrgJourneysVersion,
   CONTENT_MEDIA_READY_ROUTE,
   procedure,
   sendEmailToWorker,
@@ -233,6 +234,19 @@ app.post(
           if (bumped.has(organizationId)) continue;
           bumped.add(organizationId);
           bumpOrgContentVersion(
+            ctx.env,
+            ctx.executionCtx,
+            organizationId,
+            ctx.obs
+          );
+        }
+        // And every org whose portal stages show it: their sales pages' cached
+        // shells carry each stage's still and clip (Codex-4mxee.10.18). An org
+        // bumped above already had its journeys version staled with its content.
+        for (const organizationId of settled.stageOrgIds) {
+          if (bumped.has(organizationId)) continue;
+          bumped.add(organizationId);
+          bumpOrgJourneysVersion(
             ctx.env,
             ctx.executionCtx,
             organizationId,

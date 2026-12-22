@@ -18,6 +18,7 @@ import type { CdnPurgeResult, R2Service } from '@codex/cloudflare-clients';
 import {
   brandingSettings,
   content,
+  courseStages,
   courses,
   courseTestimonials,
   landingPages,
@@ -54,6 +55,7 @@ import { ContentService } from '../content-service';
 import { MediaItemService } from '../media-service';
 import {
   readMediaUses,
+  readStageOrgIds,
   type SqlExecutor,
   summariseMediaUsage,
 } from '../media-usage';
@@ -253,6 +255,42 @@ describe('media in use (Codex-6sbn1)', () => {
       }
     }
     await teardownTestDatabase();
+  });
+
+  // A sales page's cached shell carries each stage's still and clip, so the
+  // writes that change what a file lends stale these orgs (Codex-4mxee.10.18).
+  describe('the orgs whose portal stages show a file', () => {
+    it("names each org with a live stage on it, scoped to the file's creator, a deleted file included", async () => {
+      const film = await seedMedia(ownerId);
+      const shown = await seedCourse(
+        orgAId,
+        ownerId,
+        { status: 'published' },
+        { page: false }
+      );
+      const hidden = await seedCourse(orgBId, ownerId, {}, { page: false });
+      await db.insert(courseStages).values([
+        { courseId: shown.courseId, name: 'One', sortOrder: 0, mediaId: film },
+        {
+          courseId: hidden.courseId,
+          name: 'Gone',
+          sortOrder: 0,
+          mediaId: film,
+          deletedAt: new Date(),
+        },
+      ]);
+
+      expect(await media.listStageOrgIds(film, ownerId)).toEqual([orgAId]);
+      // Another creator's id finds nothing.
+      expect(await readStageOrgIds(db, film, otherId)).toEqual([]);
+      // A deleted file is still found: a delete is one of the writes it
+      // answers for.
+      await db
+        .update(mediaItems)
+        .set({ deletedAt: new Date() })
+        .where(eq(mediaItems.id, film));
+      expect(await readStageOrgIds(db, film, ownerId)).toEqual([orgAId]);
+    });
   });
 
   describe('the lookup', () => {

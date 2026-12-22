@@ -43,6 +43,7 @@ import type { HonoEnv, MediaLibrarySummary } from '@codex/shared-types';
 import { createIdParamsSchema, uploadCompleteSchema } from '@codex/validation';
 import {
   binaryUploadProcedure,
+  bumpOrgJourneysVersion,
   dispatchOrgPublicInvalidation,
   PaginatedResult,
   procedure,
@@ -507,9 +508,21 @@ app.delete(
       // (Codex-a6ofh.2.8). Settled after the delete commits, never inside it:
       // the delete locks media first, publish content first. No email: the
       // creator deleted it themselves (owner, 2026-11-07).
+      // A portal stage showing it lends nothing now, so each org's cached
+      // sales pages go stale (Codex-4mxee.10.18).
       ctx.background(
         ctx.services.content
           .settleScheduledForMedia(ctx.input.params.id)
+          .then((settled) => {
+            for (const organizationId of settled.stageOrgIds) {
+              bumpOrgJourneysVersion(
+                ctx.env,
+                ctx.executionCtx,
+                organizationId,
+                ctx.obs
+              );
+            }
+          })
           .catch((error: unknown) => {
             ctx.obs?.warn('Scheduled drafts on a deleted file not settled', {
               mediaId: ctx.input.params.id,
