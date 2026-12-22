@@ -20,10 +20,31 @@ export function withKind(
   return { kind, priceCents: 0, tierIds: access.tierIds === null ? null : [] };
 }
 
-/** A price as typed, in pounds, in pence: the form's rule, so what cannot be read is £0. */
+/** `1,000` or `12,345.50`: commas between whole groups of three. */
+const GROUPED = /^[1-9]\d{0,2}(?:,\d{3})+(?:\.\d*)?$/;
+/** `12,50`: a comma as the decimal point. Never three digits after it: that is a group. */
+const DECIMAL_COMMA = /^\d+,\d{0,2}$/;
+/** `12`, `12.50`, `.50`, and `12.` while it is being typed. */
+const PLAIN = /^(?:\d+\.?\d*|\.\d+)$/;
+
+/**
+ * A price as typed, in pounds, in pence; blank is £0. `null` when it cannot
+ * be read, so the field can say so: `parseFloat` stopped at the first comma
+ * and read "1,000" as £1, which is a price the server accepts.
+ */
+export function readPrice(text: string): number | null {
+  const typed = text.replace(/\s/g, '').replace(/^£/, '');
+  if (typed === '') return 0;
+  let plain = typed;
+  if (GROUPED.test(typed)) plain = typed.replaceAll(',', '');
+  else if (DECIMAL_COMMA.test(typed)) plain = typed.replace(',', '.');
+  if (!PLAIN.test(plain)) return null;
+  return Math.round(Number(plain) * 100);
+}
+
+/** {@link readPrice} for a save: what cannot be read is £0, which nothing is sold at. */
 export function priceCentsOf(text: string): number {
-  const pounds = parseFloat(text || '0');
-  return Number.isNaN(pounds) ? 0 : Math.round(pounds * 100);
+  return readPrice(text) ?? 0;
 }
 
 /** The price as typed: {@link priceCentsOf}. */

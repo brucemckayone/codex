@@ -558,6 +558,13 @@ describe('PublishStep · what is missing', () => {
 });
 
 describe('PublishStep · who can watch', () => {
+  test('a piece only its portal opens says so, and offers no choice that would do nothing', () => {
+    render(draft({ courseOnly: true }));
+    expect(text()).toContain(m.studio_publish_portal_only());
+    expect(document.querySelector('input[value="paid"]')).toBeNull();
+    expect(publishButton()?.disabled).toBe(false);
+  });
+
   test('a price under £1 is listed; once set, the button names it and the choice saves', async () => {
     render();
     choose('paid');
@@ -602,6 +609,27 @@ describe('PublishStep · who can watch', () => {
       document.querySelector<HTMLInputElement>('input[value="paid"]')?.disabled
     ).toBe(true);
     expect(publishButton()?.disabled).toBe(true);
+  });
+
+  test('a price with a thousands comma is the price published and saved', async () => {
+    render(draft({ isFree: false, isPurchasable: true, priceCents: 1200 }));
+    typePrice('1,000');
+    expect(text()).toContain(
+      m.studio_publish_button_price({ price: '£1,000.00' })
+    );
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
+    expect(remotes.saveContent).toHaveBeenLastCalledWith({
+      id: 'c1',
+      asDraft: true,
+      patch: expect.objectContaining({ priceCents: 100_000 }),
+    });
+  });
+
+  test('a price that can’t be read says so, and is never published', () => {
+    render(draft({ isFree: false, isPurchasable: true, priceCents: 1200 }));
+    typePrice('1.2.3');
+    expect(text()).toContain(m.studio_content_form_price_unreadable());
+    expect(text()).toContain(m.studio_publish_gap_price({ price: '£1.00' }));
   });
 
   test('going back to free clears the price', async () => {

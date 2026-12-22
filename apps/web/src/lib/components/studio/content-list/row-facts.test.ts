@@ -48,6 +48,17 @@ describe('accessWords', () => {
     });
   });
 
+  it('says Portal only for a piece only its portal opens, whatever else it holds', () => {
+    // As a curriculum save leaves it: `courseOnly` on, `isFree` untouched.
+    const portalOnly = { label: 'Portal only', detail: null };
+    expect(accessWords(draftRow({ courseOnly: true }), known)).toEqual(
+      portalOnly
+    );
+    expect(accessWords(draftRow({ ...PAID, courseOnly: true }), known)).toEqual(
+      portalOnly
+    );
+  });
+
   it('gives a one-time purchase its price in pounds', () => {
     expect(accessWords(draftRow({ ...PAID, priceCents: 499 }), known)).toEqual({
       label: '£4.99',

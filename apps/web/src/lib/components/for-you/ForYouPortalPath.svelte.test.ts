@@ -188,3 +188,28 @@ describe('ForYouPortalPath stages', () => {
     expect(rows()).toHaveLength(0);
   });
 });
+
+describe('ForYouPortalPath with no stages read', () => {
+  const words = (over: Partial<ForYouPortal>) => {
+    host = mount(ForYouPortalPath, {
+      target: document.body,
+      props: {
+        card: { ...card, path: null, ...over },
+        href: '/journeys/bone-deep',
+      },
+    });
+    flushSync();
+    return document.querySelector('.pp__words')?.textContent ?? '';
+  };
+
+  test('still says how big the portal is', () => {
+    expect(words({})).toContain('2 stages · 4 practices');
+  });
+
+  test('says why, when the read failed or the portal no longer opens', () => {
+    expect(words({ noPath: 'failed' })).toContain('stages couldn’t load');
+    if (host) unmount(host);
+    document.body.innerHTML = '';
+    expect(words({ noPath: 'closed' })).toContain('isn’t open to you');
+  });
+});

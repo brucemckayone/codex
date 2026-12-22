@@ -18,8 +18,10 @@
     and length, the stage's gloss, and Start practice (Start reading for an
     article), straight into it inside the portal.
 
-  With no path (past the first few, or its read failed) the head stands alone,
-  so the card never claims stages it did not read. Two columns when the card
+  With no path (past the first few, its read failed, or it no longer opens for
+  them) the head stands alone, so the card never claims stages it did not
+  read; it still says how big the portal is, and why its stages are missing
+  (`noPath`). Two columns when the card
   is wide enough (a container query: it sits in For you's column, not the
   viewport).
 
@@ -69,6 +71,26 @@
       : m.for_you_portal_practices({ done, total });
   });
 
+  /** With no stages to show: how big it is (the list says), and why not. */
+  const size = $derived(
+    path || card.practiceCount === 0
+      ? null
+      : [
+          card.stageCount === 1
+            ? m.card_meta_stages_one({ count: card.stageCount })
+            : m.card_meta_stages({ count: card.stageCount }),
+          card.practiceCount === 1
+            ? m.card_meta_practices_one({ count: card.practiceCount })
+            : m.card_meta_practices({ count: card.practiceCount }),
+        ].join(' · ')
+  );
+  const why = $derived(
+    card.noPath === 'failed'
+      ? m.for_you_path_failed()
+      : card.noPath === 'closed'
+        ? m.for_you_path_closed()
+        : null
+  );
 
   const nextMeta = $derived(
     next
@@ -143,6 +165,8 @@
       <span class="pp__words">
         <span class="pp__title">{card.title}</span>
         <span class="pp__far">{howFar}</span>
+        {#if size}<span class="pp__far">{size}</span>{/if}
+        {#if why}<span class="pp__far">{why}</span>{/if}
         <span
           class="pp__bar"
           role="progressbar"

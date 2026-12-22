@@ -1,11 +1,7 @@
 import { describe, expect, test } from 'vitest';
-import type {
-  CourseCardSummary,
-  EnrolledCourseSummary,
-} from '$lib/journeys/types';
+import type { EnrolledCourseSummary } from '$lib/journeys/types';
 import type { JourneyCardView } from '$lib/page-builder/journey-queries';
 import {
-  courseSummaryEntry,
   enrolledCoursePortalStripEntry,
   enrolledCourseRowEntry,
   journeyViewEntry,
@@ -280,31 +276,12 @@ describe('the portal card carries its world', () => {
     featured: false,
     coverImageUrl: null,
   };
-  const summary: CourseCardSummary = {
-    id: 'course-1',
-    slug: 'bone-deep',
-    title: 'Bone Deep',
-    kicker: null,
-    lede: null,
-    guideName: null,
-    priceCents: null,
-    pageId: 'p1',
-    pageSlug: 'bone-deep',
-    coverImageUrl: null,
-  };
 
-  test('For you, search and the landing page (the journeys read)', () => {
+  test('For you, search, Explore, pricing and the landing page', () => {
     expect(journeyViewEntry({ ...view, world: 'night' }, '/j').world).toBe(
       'night'
     );
     expect(journeyViewEntry(view, '/j').world).toBeNull();
-  });
-
-  test('the Portals view and pricing (the courses read)', () => {
-    expect(courseSummaryEntry({ ...summary, world: 'water' }, '/j').world).toBe(
-      'water'
-    );
-    expect(courseSummaryEntry(summary, '/j').world).toBeNull();
   });
 
   // A lettered cover falls away less far on its world card (Codex-4mxee.10.2).
@@ -313,9 +290,5 @@ describe('the portal card carries its world', () => {
       true
     );
     expect(journeyViewEntry(view, '/j').lettered).toBe(false);
-    expect(
-      courseSummaryEntry({ ...summary, lettered: true }, '/j').lettered
-    ).toBe(true);
-    expect(courseSummaryEntry(summary, '/j').lettered).toBe(false);
   });
 });

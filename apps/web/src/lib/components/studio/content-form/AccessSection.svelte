@@ -38,6 +38,7 @@
   import PlanGuidanceNote from '$lib/components/studio/plan-picker/PlanGuidanceNote.svelte';
   import { itemGaps, joinNames } from '$lib/components/studio/plan-picker/select-from-tier';
   import { payoutSetupHref } from '$lib/utils/connect-readiness';
+  import { readPrice } from '../editor/publish-access';
 
   interface Props {
     organizationId: string | null;
@@ -89,9 +90,11 @@
     offerPaidTiers = true,
   }: Props = $props();
 
-  // The worker refuses 1p–99p (Codex-2hxff.32); warn before the save does.
-  const priceNum = $derived(parseFloat(priceVal || '0') || 0);
-  const belowMinimum = $derived(Math.round(priceNum * 100) < PRICE_LIMITS.MIN_CENTS);
+  // Read as the save reads it, so a warning never disagrees with the price
+  // kept. The worker refuses 1p–99p (Codex-2hxff.32); warn before the save does.
+  const priceRead = $derived(readPrice(priceVal));
+  const priceCents = $derived(priceRead ?? 0);
+  const belowMinimum = $derived(priceCents < PRICE_LIMITS.MIN_CENTS);
 
   const hasOrg = $derived(organizationId !== null);
   const tiersLoaded = $derived(tiersState === 'loaded');
@@ -265,9 +268,11 @@
             placeholder={m.studio_content_form_price_placeholder()}
           />
         </div>
-        {#if accessTypeVal === 'paid' && belowMinimum}
+        {#if priceRead === null}
+          <span class="field-warning">{m.studio_content_form_price_unreadable()}</span>
+        {:else if accessTypeVal === 'paid' && belowMinimum}
           <span class="field-warning">Paid content requires a price of at least &pound;1.00</span>
-        {:else if accessTypeVal === 'subscribers' && priceNum > 0 && belowMinimum}
+        {:else if accessTypeVal === 'subscribers' && priceCents > 0 && belowMinimum}
           <span class="field-warning">A price must be at least &pound;1.00, or &pound;0 if only available via subscription.</span>
         {:else if accessTypeVal === 'subscribers'}
           <span class="field-hint">Optional. Leave at &pound;0 if only available via subscription.</span>

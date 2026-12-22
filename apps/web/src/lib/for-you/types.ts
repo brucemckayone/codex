@@ -18,9 +18,13 @@ import type { PortalPath } from './portal-path';
 /**
  * A portal this person is in, with its path when it was read (Your portal's
  * stages and next practice, prototype H's path card); null past the first
- * few, or when that portal's read failed.
+ * few. `noPath` says why one that was asked for is null: its read failed, or
+ * the portal no longer opens for them (the shelf keeps it after access ends).
  */
-export type ForYouPortal = EnrolledJourneyCard & { path: PortalPath | null };
+export type ForYouPortal = EnrolledJourneyCard & {
+  path: PortalPath | null;
+  noPath?: 'failed' | 'closed';
+};
 
 /**
  * One published piece of the org's, as For you draws it: the fields of the

@@ -29,7 +29,7 @@ vi.mock('$lib/server/api', () => ({
     subscription: { getCurrent: getCurrentMock },
     content: { getPublicContent: contentMock },
     org: { getPublicStats: statsMock },
-    access: { listPublishedCourses: portalsMock },
+    access: { listPublishedJourneys: portalsMock },
   })),
 }));
 
@@ -238,8 +238,16 @@ describe('pricing page server load', () => {
   });
 
   describe('portals (streamed)', () => {
-    it('streams the org published courses for the rail', async () => {
-      const portal = { id: 'p1', title: 'Bone Deep', slug: 'bone-deep' };
+    // The Portals page's own list. The rail once read the courses list, which
+    // carries no counts, so its cards were a title and a price.
+    it('streams the org portals for the rail, each with its stages and practices', async () => {
+      const portal = {
+        pageId: 'p1',
+        title: 'Bone Deep',
+        slug: 'bone-deep',
+        stageCount: 3,
+        practiceCount: 12,
+      };
       portalsMock.mockResolvedValueOnce([portal]);
 
       const { load } = await import('../+page.server');
@@ -247,7 +255,7 @@ describe('pricing page server load', () => {
 
       if (!result) throw new Error('load returned void');
       await expect(result.portals).resolves.toEqual([portal]);
-      expect(portalsMock).toHaveBeenCalledWith('org-1');
+      expect(portalsMock).toHaveBeenCalledWith('org-1', { limit: 48 });
     });
 
     it('resolves to an empty array when the access API fails, so the rail is simply absent', async () => {

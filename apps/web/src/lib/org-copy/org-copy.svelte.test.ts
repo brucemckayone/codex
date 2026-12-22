@@ -177,6 +177,34 @@ describe('parts as they come', () => {
   });
 });
 
+describe('your portals’ stages', () => {
+  const portal = (over: object) =>
+    ({ courseId: 'c1', path: null, ...over }) as never;
+  const take = (at: number, over: object) =>
+    orgCopy.take({
+      orgId: ORG.id,
+      at,
+      activity: { yours: { ok: true, value: [portal(over)] } },
+    });
+  const held = () => {
+    const yours = orgCopy.sets(ORG.id)?.activity?.yours;
+    return yours?.ok ? yours.value[0] : null;
+  };
+  const path = { stages: [], done: 1, total: 4, minutesLeft: null, next: null };
+
+  it('keeps the good ones when a newer read of them failed', () => {
+    take(1, { path, percent: 25 });
+    take(2, { path: null, noPath: 'failed', percent: 50 });
+    expect(held()).toEqual({ courseId: 'c1', path, percent: 50 });
+  });
+
+  it('lets them go when the portal no longer opens', () => {
+    take(1, { path });
+    take(2, { path: null, noPath: 'closed' });
+    expect(held()).toEqual({ courseId: 'c1', path: null, noPath: 'closed' });
+  });
+});
+
 describe('a copy kept in 10.9’s shape (Codex-4mxee.10.10)', () => {
   it('is not held: a place drawn from its new parts never reads one as none', async () => {
     const old = { catalogue: catalogue(['a']), standing: standing(true) };
