@@ -257,6 +257,15 @@ async function signIn(context: BrowserContext, cookie: string) {
 const insideSidebar = (page: Page) =>
   page.locator('nav.sidebar-rail[data-inside][data-ready]');
 
+/** The frame answers a press, at any width: the action bar's or the dock's client-only mark. */
+const answers = (page: Page) =>
+  expect(
+    page
+      .locator('.action-bar[data-ready], .dock[data-ready]')
+      .filter({ visible: true })
+      .first()
+  ).toBeVisible();
+
 test.describe
   .serial('The frame: the desktop sidebar (Codex-4mxee.4.2)', () => {
     test.use({ viewport: { width: 1440, height: 900 } });
@@ -1155,13 +1164,14 @@ test.describe
         page.getByRole('heading', { level: 1, name: word })
       ).toBeVisible();
 
-      // Browse remembers the kind you were last in.
-      await page.goto(orgUrl(baseURL ?? '', 'studio-alpha', '/read'));
+      // Browse remembers the kind you were last in, while it has pieces here
+      // (this org has no article, so Read would not be kept).
+      await page.goto(orgUrl(baseURL ?? '', 'studio-alpha', '/listen'));
       await expect(
-        page.locator('[data-kind-view="read"][data-ready]')
+        page.locator('[data-kind-view="listen"][data-ready]')
       ).toBeVisible();
       await page.goto(orgUrl(baseURL ?? '', 'studio-alpha', '/browse'));
-      await expect(page).toHaveURL(/\/read$/);
+      await expect(page).toHaveURL(/\/listen$/);
     });
 
     test('a kind by topic: the side panel lists each topic with the count its shelf states', async ({
@@ -1220,10 +1230,7 @@ test.describe
       const sum = panel.locator('.kv-part__sum');
       const all = lead(await sum.innerText());
       const length = panel.getByRole('group', { name: 'Length' });
-      const choice = length
-        .getByRole('button')
-        .filter({ hasNot: page.locator('[disabled]') })
-        .first();
+      const choice = length.locator('button:not([disabled])').first();
       const leaves = lead(await choice.locator('.kf__n').innerText());
       await choice.click();
       await expect(page).toHaveURL(/[?&]len=(short|mid|long)/);
@@ -1567,6 +1574,8 @@ test.describe
       const other = page
         .locator('[data-part="others"] a.tpl-plate[data-topic-way]')
         .first();
+      // Pressed before the page answers, a link is a whole new page: no move.
+      await expect(page.locator('.action-bar[data-ready]')).toBeVisible();
       await other.scrollIntoViewIfNeeded();
       await recordMoves(page);
       await other.click();
@@ -1575,11 +1584,16 @@ test.describe
         page.locator('[data-topic-page] [data-topic-top]')
       ).toBeVisible();
       expect((await recorded(page)).moves).toEqual(['in']);
+      // Let it land: gone back from mid-move, the page goes with no move.
+      await expect(page.locator('html[data-topic-move]')).toHaveCount(0);
 
       await recordMoves(page);
       await page.goBack();
       await expect(page).toHaveURL(/\/topics\/healing$/);
-      expect((await recorded(page)).moves).toEqual(['in']);
+      // Going back, the address changes first and the move is marked after.
+      await expect
+        .poll(async () => (await recorded(page)).moves)
+        .toEqual(['in']);
       await expect.poll(() => namedNow(page)).toBe(0);
     });
 
@@ -1806,7 +1820,7 @@ test.describe
         nav.getByRole('link', { name: /^Everything/ })
       ).toHaveAttribute('aria-current', 'page');
       const links = nav.locator('a[href*="part="]');
-      expect(await links.count()).toBeGreaterThan(1);
+      await expect.poll(() => links.count()).toBeGreaterThan(1);
       await links.nth(0).click();
       await expect(page).toHaveURL(/part=/);
       const first = page.url();
@@ -1952,6 +1966,7 @@ test.describe
     ) {
       await loginAsSeedViewer(page, { navigateTo: null });
       await page.goto(orgUrl(baseURL ?? '', BONES, path));
+      await answers(page);
       await expect(firstPlay(page)).toBeVisible();
       const at = page.url();
       await firstPlay(page).click();
@@ -2067,6 +2082,7 @@ test.describe
     async function onWatch(page: Page, baseURL: string | undefined) {
       await loginAsSeedViewer(page, { navigateTo: null });
       await page.goto(orgUrl(baseURL ?? '', BONES, '/watch'));
+      await answers(page);
       await expect(cardLink(page)).toBeVisible();
     }
 
@@ -2420,6 +2436,7 @@ test.describe('H’s missing parts (Codex-4mxee.10.6)', () => {
     }) => {
       await loginAsSeedViewer(page, { navigateTo: null });
       await page.goto(orgUrl(baseURL ?? '', BONES, '/'));
+      await answers(page);
       const card = page.locator('.pp').first();
       const stage = card.locator('button.pp__stage').first();
       await expect(stage).toHaveAttribute('aria-expanded', 'false');
@@ -2470,6 +2487,7 @@ test.describe('H’s missing parts (Codex-4mxee.10.6)', () => {
     }) => {
       await loginAsSeedViewer(page, { navigateTo: null });
       await page.goto(orgUrl(baseURL ?? '', BONES, '/'));
+      await answers(page);
       const cards = page.locator('[data-part="continue"] .sc');
       const first = cards.first();
       await expect(first).toBeVisible();
@@ -2502,6 +2520,7 @@ test.describe('H’s missing parts (Codex-4mxee.10.6)', () => {
     }) => {
       await loginAsSeedViewer(page, { navigateTo: null });
       await page.goto(orgUrl(baseURL ?? '', BONES, '/'));
+      await answers(page);
       const played = page.locator(
         '[data-part="continue"] .sc:is([data-kind="video"], [data-kind="audio"]) .sc__link'
       );
@@ -2548,6 +2567,7 @@ test.describe('H’s missing parts (Codex-4mxee.10.6)', () => {
     }) => {
       await loginAsSeedViewer(page, { navigateTo: null });
       await page.goto(orgUrl(baseURL ?? '', BONES, '/listen'));
+      await answers(page);
       await page.locator('.sc[data-kind="audio"] .sc__link').first().click();
       await page
         .locator('.player-stage__start button, .player-stage__play')
@@ -2588,6 +2608,7 @@ test.describe('H’s missing parts (Codex-4mxee.10.6)', () => {
     }) => {
       await loginAsSeedViewer(page, { navigateTo: null });
       await page.goto(orgUrl(baseURL ?? '', BONES, '/watch'));
+      await answers(page);
       const library = page.locator('.dock a.dock__tab[href="/library"]');
       const dot = library.locator('[data-badge="saved"]');
       const hadOne = (await dot.count()) > 0;
@@ -2725,6 +2746,7 @@ test.describe
     }) => {
       await loginAsSeedViewer(page, { navigateTo: null });
       await page.goto(orgUrl(baseURL ?? '', 'studio-alpha', '/you'));
+      await answers(page);
       await page
         .locator('[data-row="pw"]')
         .getByRole('button', { name: 'Change' })
@@ -2810,11 +2832,10 @@ test.describe
       // The frame's sets bring the person's standing, kept on this origin.
       await expect.poll(() => held(page)).toContain('codex-org-standing');
 
-      const session = async () =>
+      const token =
         (await page.context().cookies()).find(
           (cookie) => cookie.name === 'codex-session'
-        )?.value;
-      const token = (await session()) ?? '';
+        )?.value ?? '';
       const alive = async () => {
         const res = await page.request.get(
           `${workerUrl('AUTH')}/api/auth/get-session`,
@@ -2826,13 +2847,24 @@ test.describe
         true
       );
 
-      // It lands on the platform's login page where `form-action` lists this
-      // host (production does; this suite's port is not listed), so the end
-      // of the session is what is asked, not the landing.
+      // Signing out leaves the page, and lands on the platform's login. This
+      // suite's port is not in `form-action`, which would hold the page here,
+      // reading and keeping things after the clear: so the answer is asked
+      // for, and a blank page of this origin stands in for the landing.
+      await page.route('**/logout', async (route) => {
+        const answer = await route.fetch({ maxRedirects: 0 });
+        expect(answer.headers().location).toMatch(/\/login\?logout=1$/);
+        await route.fulfill({
+          contentType: 'text/html',
+          body: '<h1>Signed out</h1>',
+        });
+      });
       await page.locator('[data-row="signout"] button').click();
-      await expect.poll(session).toBeUndefined();
-      // Ended on the server too: the token it left behind opens nothing.
-      await expect.poll(alive).toBe(false);
+      await expect(
+        page.getByRole('heading', { name: 'Signed out' })
+      ).toBeVisible();
+      // Ended on the server too: the token left behind opens nothing.
+      expect(await alive()).toBe(false);
 
       await page.goto(
         orgUrl(baseURL ?? '', 'of-blood-and-bones', '/robots.txt')
@@ -3032,6 +3064,7 @@ test.describe
       }) => {
         await loginAsSeedViewer(page, { navigateTo: null });
         await page.goto(orgUrl(baseURL ?? '', BONES, '/'));
+        await answers(page);
         const card = page.locator('.pp').first();
         const named = (
           (await card.locator('.pp__next-title').textContent()) ?? ''
