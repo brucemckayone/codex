@@ -36,7 +36,7 @@
   import * as m from '$paraglide/messages';
   import AccessSection from '../content-form/AccessSection.svelte';
   import type { DraftAccess } from '../editor/draft-session.svelte';
-  import { priceCentsOf, priceText } from '../editor/publish-access';
+  import { priceText, readPrice } from '../editor/publish-access';
   import { accessGaps } from '../editor/publish-gaps';
   import { logReadFailure } from '../media-library/log-read-failure';
   import { selectFromTier, toggleTierId } from '../plan-picker/select-from-tier';
@@ -96,7 +96,8 @@
   let picked = $derived(start.tierIds);
 
   const tierIds = $derived(picked ?? tiers.map((tier) => tier.id));
-  const priceCents = $derived(priceCentsOf(typedPrice));
+  const priceRead = $derived(readPrice(typedPrice));
+  const priceCents = $derived(priceRead ?? 0);
 
   /** Kinds that belong to an org fall back to Free when the selection has none. */
   const effectiveKind = $derived<ContentAccessKind>(
@@ -112,9 +113,11 @@
   const lines = $derived(accessChangeLines(selected, choice));
 
   // What the Publish step refuses before asking, here too, by its own rule;
-  // and Subscribers waits for the tiers it ticks.
+  // Subscribers waits for the tiers it ticks; and a price that can't be read
+  // never takes the price off every piece.
   const blocked = $derived(
     accessGaps(choice, organizationId, connectReady).length > 0 ||
+      ((effectiveKind === 'paid' || effectiveKind === 'subscribers') && priceRead === null) ||
       (effectiveKind === 'subscribers' && tiersState !== 'loaded')
   );
 

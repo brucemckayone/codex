@@ -115,6 +115,33 @@ describe('CategorySelect', () => {
     expect(addButton?.disabled).toBe(true);
   });
 
+  test('at the most a piece can have, offers only taking one off', () => {
+    const onToggle = vi.fn();
+    component = mount(CategorySelect, {
+      target: document.body,
+      props: {
+        options,
+        selected: [options[1].id],
+        onToggle,
+        onCreate: noop,
+        max: 1,
+      },
+    });
+
+    const chip = (id: string) =>
+      document.querySelector<HTMLButtonElement>(`[data-category-id="${id}"]`);
+    expect(chip(options[0].id)?.disabled).toBe(true);
+    expect(chip(options[1].id)?.disabled).toBe(false);
+    expect(
+      document.querySelector<HTMLInputElement>('.create-input')?.disabled
+    ).toBe(true);
+    expect(document.body.textContent).toContain('Take one off');
+
+    chip(options[1].id)?.click();
+    flushSync();
+    expect(onToggle).toHaveBeenCalledWith(options[1].id);
+  });
+
   test('renders the empty hint and no chips when there are no options', () => {
     component = mount(CategorySelect, {
       target: document.body,

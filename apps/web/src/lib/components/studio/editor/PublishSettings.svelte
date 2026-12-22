@@ -198,20 +198,25 @@
 </script>
 
 <EditorSection headingId="{ids}-who" ordinal={1} title={m.studio_publish_who()}>
-  <AccessSection
-    {organizationId}
-    tiers={reads.orgTiers}
-    tiersState={reads.tiersState}
-    onRetryTiers={reads.rereadTiers}
-    accessTypeVal={access.kind}
-    priceVal={typedPrice}
-    selectedTierIds={access.tierIds ?? []}
-    connectReady={reads.connectReady}
-    onAccessChange={changeKind}
-    onPriceChange={changePrice}
-    onTierToggle={toggleTier}
-    onSelectFromTier={selectTiersFrom}
-  />
+  <!-- Its portal decides before any choice here would: a price would sell nothing, and Subscribers is refused. -->
+  {#if content.courseOnly}
+    <Alert variant="info">{m.studio_publish_portal_only()}</Alert>
+  {:else}
+    <AccessSection
+      {organizationId}
+      tiers={reads.orgTiers}
+      tiersState={reads.tiersState}
+      onRetryTiers={reads.rereadTiers}
+      accessTypeVal={access.kind}
+      priceVal={typedPrice}
+      selectedTierIds={access.tierIds ?? []}
+      connectReady={reads.connectReady}
+      onAccessChange={changeKind}
+      onPriceChange={changePrice}
+      onTierToggle={toggleTier}
+      onSelectFromTier={selectTiersFrom}
+    />
+  {/if}
   <!-- The Publish step says this in its checklist; a live piece has none, so here, by the options it affects. -->
   {#if live && reads.connectUnread}
     <Alert variant="warning">

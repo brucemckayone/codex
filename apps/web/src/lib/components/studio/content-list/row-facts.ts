@@ -48,12 +48,16 @@ function tierNames(
  * Mockup L1 note 7: the price and the tiers in plain words, never the raw
  * access kind. "£4.99 · One-time purchase", "Subscribers · Pro",
  * "£9.99 or Standard · Purchase + tier", "Followers · Free to follow".
- * Off sale, a paid piece says its buyers keep it.
+ * Off sale, a paid piece says its buyers keep it. A piece that opens only
+ * inside a portal says that alone: the access decision asks it first, so its
+ * other flags (often still "free") say nothing true about who can watch.
  */
 export function accessWords(
   row: ContentWithRelations,
   tierName: TierName
 ): AccessWords {
+  if (row.courseOnly)
+    return { label: m.studio_content_list_access_course(), detail: null };
   const kind = deriveContentAccessKind(row);
   switch (kind) {
     case 'team':

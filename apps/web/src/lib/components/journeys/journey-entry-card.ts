@@ -4,11 +4,10 @@
  * Five surfaces used to render a journey with five different card treatments
  * (org landing carousel, /explore rail, library "Your journeys", library "Jump
  * back in", the dashboard threshold). They now all render through ONE component
- * — but they read three structurally incompatible DTOs (`JourneyCardView`,
- * `CourseCardSummary`, `EnrolledCourseSummary`) plus the dashboard's practice
- * vocabulary.
+ * — but they read two structurally incompatible DTOs (`JourneyCardView`,
+ * `EnrolledCourseSummary`) plus the dashboard's practice vocabulary.
  *
- * Rather than teach the component three shapes, each DTO is PROJECTED onto the
+ * Rather than teach the component two shapes, each DTO is PROJECTED onto the
  * single presentational contract here. The component knows only about covers,
  * kickers, stats and progress; the DTOs stay owned by their producers.
  *
@@ -17,10 +16,7 @@
  * TS2614 when a `.ts` file imports it.
  */
 
-import type {
-  CourseCardSummary,
-  EnrolledCourseSummary,
-} from '$lib/journeys/types';
+import type { EnrolledCourseSummary } from '$lib/journeys/types';
 import type { EnrolledJourneyCard, JourneyCardView } from '$lib/page-builder';
 import * as m from '$paraglide/messages';
 
@@ -313,45 +309,6 @@ export function journeyViewEntry(
       : {}),
     membershipAccess: 'members',
     cta: progress ? enrolledCta(progress.status) : m.card_cta_view_portal(),
-  };
-}
-
-/**
- * `CourseCardSummary` (the public /explore rail read) → tile props. Fully
- * public: no entitlement, so never a progress bar. `guideName` becomes the meta
- * line, matching the credit the rail carried before.
- *
- * NOTE: this mapper passes no `stats`, so the /explore card omits the single
- * most portal-defining fact — "N stages · M practices" — which its landing-page
- * sibling `journeyViewEntry` does show. That is a DTO gap, not a mapper gap:
- * `CourseCardSummary` carries no count fields and `listPublishedCourses`
- * (packages/access) doesn't select them. Closing it needs two correlated
- * subqueries plus widening the type in `packages/shared-types` (including the
- * barrel re-export), so it is deliberately a follow-up rather than faked here.
- */
-export function courseSummaryEntry(
-  journey: CourseCardSummary,
-  href: string
-): JourneyEntryCardProps {
-  return {
-    href,
-    title: journey.title,
-    kicker: journey.kicker,
-    tagline: journey.lede,
-    meta: journey.guideName ? `Guided by ${journey.guideName}` : null,
-    guideName: journey.guideName ?? null,
-    coverImageUrl: journey.coverImageUrl,
-    world: journey.world ?? null,
-    lettered: journey.lettered === true,
-    layout: 'tile',
-    badge: 'Portal',
-    priceCents: journey.priceCents,
-    membershipLabel: 'Free',
-    membershipAccess: 'free',
-    // "Look inside" (the agreed name, Codex-4mxee.5.4): the same words as the
-    // landing-page mapper's. It once read 'See the journey', so the explore
-    // card wore a PORTAL badge above journey copy.
-    cta: m.card_cta_view_portal(),
   };
 }
 

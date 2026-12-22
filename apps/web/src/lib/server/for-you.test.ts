@@ -108,8 +108,9 @@ describe('the visit New since counts from', () => {
 
 describe('the portals you are in', () => {
   it('reads them, and a failure stays a failure', async () => {
+    // The fake dashboard answers null: listed, but it no longer opens.
     expect(await readYourPortals(api as never, ORG.id)).toEqual([
-      { pageId: 'p1', courseId: 'c1', path: null },
+      { pageId: 'p1', courseId: 'c1', path: null, noPath: 'closed' },
     ]);
     api.access.listEnrolledJourneys.mockRejectedValueOnce(new Error('500'));
     await expect(readYourPortals(api as never, ORG.id)).rejects.toThrow();
@@ -146,7 +147,16 @@ describe('the portals you are in', () => {
 
     api.access.courseDashboard.mockRejectedValueOnce(new Error('500'));
     expect(await readYourPortals(api as never, ORG.id)).toEqual([
-      { pageId: 'p1', courseId: 'c1', path: null },
+      { pageId: 'p1', courseId: 'c1', path: null, noPath: 'failed' },
+    ]);
+  });
+
+  // The shelf keeps a portal after its access ends (the enrolment stays, the
+  // entitlement goes), and its dashboard then answers null: not a failure.
+  it('says a portal that no longer opens is closed, never that it failed', async () => {
+    api.access.courseDashboard.mockResolvedValueOnce(null as never);
+    expect(await readYourPortals(api as never, ORG.id)).toEqual([
+      { pageId: 'p1', courseId: 'c1', path: null, noPath: 'closed' },
     ]);
   });
 });

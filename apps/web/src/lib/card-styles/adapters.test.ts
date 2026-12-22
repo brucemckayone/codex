@@ -5,15 +5,11 @@
  */
 import { describe, expect, test } from 'vitest';
 import {
-  courseSummaryEntry,
   enrolledCoursePortalStripEntry,
   enrolledCourseRowEntry,
   journeyViewEntry,
 } from '$lib/components/journeys/journey-entry-card';
-import type {
-  CourseCardSummary,
-  EnrolledCourseSummary,
-} from '$lib/journeys/types';
+import type { EnrolledCourseSummary } from '$lib/journeys/types';
 import type { JourneyCardView } from '$lib/page-builder';
 import { formatPrice } from '$lib/utils/format';
 import * as m from '$paraglide/messages';
@@ -611,28 +607,6 @@ describe('journeyToCard: a portal to discover', () => {
     expect(card.price).toBe('Membership');
     expect(card.badge).toEqual({ label: 'Membership' });
     expect(card.access).toBe('members');
-  });
-
-  test('the explore rail: the guide is the creator, free when unpriced', () => {
-    const summary: CourseCardSummary = {
-      id: 'c-2',
-      slug: 'rootwork',
-      title: 'Rootwork',
-      kicker: null,
-      lede: 'Bone, breath and smoke.',
-      guideName: 'Luzura',
-      priceCents: null,
-      pageId: null,
-      pageSlug: null,
-      coverImageUrl: null,
-    };
-    const card = journeyToCard(
-      courseSummaryEntry(summary, '/journeys/rootwork')
-    );
-    expect(card.meta).toEqual([{ key: 'creator', text: 'Luzura' }]);
-    expect(card.access).toBe('free');
-    expect(card.price).toBe('Free');
-    expect(card.desc).toBe('Bone, breath and smoke.');
   });
 
   test('an editorial kicker stands in for a missing tagline', () => {

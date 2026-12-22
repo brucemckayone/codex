@@ -12,8 +12,9 @@ import {
   clampPageParam,
   topicSlugSchema,
 } from '@codex/validation';
-import type { CourseCardSummary } from '$lib/journeys/types';
 import { logger } from '$lib/observability';
+import { PORTALS_PAGE_LIMIT } from '$lib/org-copy/sets';
+import type { JourneyCardView } from '$lib/page-builder';
 import { getPublicCategories } from '$lib/remote/categories.remote';
 import { getPublicContent } from '$lib/remote/content.remote';
 import { getPublicCreators } from '$lib/remote/org.remote';
@@ -330,10 +331,14 @@ export const load: PageServerLoad = async ({
   // empty rail and NEVER interferes with the content-path cache headers above
   // (which own the poisoning guard). Runs AFTER the content fetch/setHeaders, so
   // it cannot reorder or gate them.
-  let journeys: CourseCardSummary[] = [];
+  // The Portals page's own list: each card says its stages and practices.
+  let journeys: JourneyCardView[] = [];
   try {
     const journeysApi = createServerApi(platform, cookies);
-    journeys = (await journeysApi.access.listPublishedCourses(org.id)) ?? [];
+    journeys =
+      (await journeysApi.access.listPublishedJourneys(org.id, {
+        limit: PORTALS_PAGE_LIMIT,
+      })) ?? [];
   } catch (err) {
     logReadFailure('Explore journeys rail not loaded', { orgId: org.id }, err);
     journeys = [];

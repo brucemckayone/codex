@@ -26,7 +26,7 @@
  */
 import { browser } from '$app/environment';
 import { registerUserScopedReset } from '$lib/client/user-scoped-state';
-import type { ForYouRead } from '$lib/for-you/types';
+import type { ForYouPortal, ForYouRead } from '$lib/for-you/types';
 import { readOrgSetsNow } from '$lib/remote/org-sets.remote';
 import type { SetPart } from './parts';
 import type {
@@ -130,6 +130,25 @@ const isRead = (value: unknown): value is ForYouRead<unknown> =>
   typeof value === 'object' && value !== null && 'ok' in value;
 
 /**
+ * Your portals from a newer read, each keeping the stages held when its own
+ * read of them failed: that read is inside the part, so the part is `ok`.
+ */
+function keepStages(held: unknown, next: unknown): unknown {
+  const was = held as ForYouRead<ForYouPortal[]>;
+  const now = next as ForYouRead<ForYouPortal[]>;
+  if (!was.ok || !now.ok) return next;
+  return {
+    ok: true,
+    value: now.value.map((portal) => {
+      if (portal.noPath !== 'failed') return portal;
+      const path = was.value.find((p) => p.courseId === portal.courseId)?.path;
+      const { noPath: _, ...rest } = portal;
+      return path ? { ...rest, path } : portal;
+    }),
+  };
+}
+
+/**
  * One set's parts (the catalogue's or your activity's), merged with a newer
  * or an older read. A part the copy lacks is taken from either (the frame
  * streams what a place does not draw, and the stream may have been read a
@@ -155,7 +174,9 @@ function merge(prev: Parts | undefined, next: Parts, newer: boolean): Parts {
               : held
             : isRead(value) && !value.ok && isRead(held) && held.ok
               ? held
-              : value;
+              : part === 'yours'
+                ? keepStages(held, value)
+                : value;
   }
   return out;
 }

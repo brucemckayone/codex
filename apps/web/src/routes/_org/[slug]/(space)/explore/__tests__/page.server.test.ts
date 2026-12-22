@@ -22,7 +22,7 @@ const {
   getPublicContentMock,
   getPublicCreatorsMock,
   getPublicCategoriesMock,
-  listPublishedCoursesMock,
+  listPublishedJourneysMock,
   cacheGetMock,
   VersionedCacheMock,
 } = vi.hoisted(() => {
@@ -53,7 +53,7 @@ const {
     getPublicContentMock: vi.fn(),
     getPublicCreatorsMock: vi.fn(),
     getPublicCategoriesMock: vi.fn(),
-    listPublishedCoursesMock: vi.fn(),
+    listPublishedJourneysMock: vi.fn(),
     cacheGetMock,
     VersionedCacheMock,
   };
@@ -67,7 +67,7 @@ vi.mock('$lib/server/api', () => ({
     content: { browse: browseMock },
     // Journeys rail (SPEC §8.5) — the org's published courses, fetched as a
     // separate public read after the content path.
-    access: { listPublishedCourses: listPublishedCoursesMock },
+    access: { listPublishedJourneys: listPublishedJourneysMock },
   })),
 }));
 
@@ -147,7 +147,7 @@ describe('explore +page.server.ts — cache wiring', () => {
     });
     getPublicCreatorsMock.mockResolvedValue({ items: [], pagination: {} });
     getPublicCategoriesMock.mockResolvedValue([]);
-    listPublishedCoursesMock.mockResolvedValue([]);
+    listPublishedJourneysMock.mockResolvedValue([]);
     // Default: cache.get passes through to the fetcher so list/getPublicContent
     // is called normally. Individual tests override to simulate hits.
     cacheGetMock.mockImplementation(
@@ -508,18 +508,19 @@ describe('explore +page.server.ts — cache wiring', () => {
 
   describe('journeys rail fetch (SPEC §8.5)', () => {
     it('fetches the org journeys and returns them in the load data', async () => {
-      const courses = [
+      const portals = [
         {
-          id: 'course-1',
+          pageId: 'page-1',
           slug: 'rootwork',
           title: 'Rootwork',
           kicker: 'A guided descent',
-          lede: 'Return to the body.',
-          guideName: 'Alex Creator',
+          tagline: 'Return to the body.',
           priceCents: 4900,
+          stageCount: 3,
+          practiceCount: 12,
         },
       ];
-      listPublishedCoursesMock.mockResolvedValueOnce(courses);
+      listPublishedJourneysMock.mockResolvedValueOnce(portals);
 
       const { load } = await import('../+page.server');
       const result = await load(
@@ -529,12 +530,16 @@ describe('explore +page.server.ts — cache wiring', () => {
       // Narrow out the `void` half of the PageServerLoad return union.
       if (!result) throw new Error('load returned no data');
 
-      expect(listPublishedCoursesMock).toHaveBeenCalledWith(ORG_ID);
-      expect(result.journeys).toEqual(courses);
+      expect(listPublishedJourneysMock).toHaveBeenCalledWith(ORG_ID, {
+        limit: 48,
+      });
+      expect(result.journeys).toEqual(portals);
     });
 
     it('degrades to an empty rail when the journeys read rejects', async () => {
-      listPublishedCoursesMock.mockRejectedValueOnce(new Error('upstream 500'));
+      listPublishedJourneysMock.mockRejectedValueOnce(
+        new Error('upstream 500')
+      );
 
       const { load } = await import('../+page.server');
       const result = await load(
@@ -556,8 +561,8 @@ describe('explore +page.server.ts — cache wiring', () => {
         callOrder.push('getPublicContent');
         return { items: [], pagination: { total: 0 } };
       });
-      listPublishedCoursesMock.mockImplementationOnce(async () => {
-        callOrder.push('listPublishedCourses');
+      listPublishedJourneysMock.mockImplementationOnce(async () => {
+        callOrder.push('listPublishedJourneys');
         return [];
       });
 
@@ -578,7 +583,7 @@ describe('explore +page.server.ts — cache wiring', () => {
       expect(callOrder).toEqual([
         'getPublicContent',
         'setHeaders',
-        'listPublishedCourses',
+        'listPublishedJourneys',
       ]);
     });
 
@@ -594,7 +599,7 @@ describe('explore +page.server.ts — cache wiring', () => {
 
       // The content path throws before the journeys read is reached, so the
       // rail fetch never fires (and cannot mask the content error).
-      expect(listPublishedCoursesMock).not.toHaveBeenCalled();
+      expect(listPublishedJourneysMock).not.toHaveBeenCalled();
     });
   });
 
@@ -748,7 +753,7 @@ describe('explore +page.server.ts — cache wiring', () => {
       [
         'the journeys rail',
         () =>
-          listPublishedCoursesMock.mockRejectedValueOnce(
+          listPublishedJourneysMock.mockRejectedValueOnce(
             new Error('access 503')
           ),
         'Explore journeys rail not loaded',
