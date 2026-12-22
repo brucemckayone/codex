@@ -110,6 +110,7 @@ import {
 import {
   ContentAlreadyLiveError,
   ContentHasBuyersError,
+  ContentInPortalError,
   ContentNotFoundError,
   ContentTypeMismatchError,
   InternalServiceError,
@@ -164,6 +165,7 @@ import {
   withTierWire,
 } from './content-tier-access';
 import { readStageOrgIds } from './media-usage';
+import { isHeldByPortal } from './portal-hold';
 import {
   assertCanFileInOrg,
   assertCreatorCanBePaid,
@@ -1389,6 +1391,17 @@ export class ContentService extends BaseService {
           restValidated.isFollowerGated ?? existing.isFollowerGated;
         const effIsTeamOnly = restValidated.isTeamOnly ?? existing.isTeamOnly;
         const effCourseOnly = restValidated.courseOnly ?? existing.courseOnly;
+        // The editor offers this only for a piece in no portal, but it may
+        // have read that long ago, or before the piece was put in one. Lifted
+        // while a portal holds it, the piece opens past everyone who pays for
+        // the portal (Codex-ttb4s).
+        if (
+          existing.courseOnly &&
+          !effCourseOnly &&
+          (await isHeldByPortal(tx as DatabaseTransaction, id))
+        ) {
+          throw new ContentInPortalError({ contentId: id });
+        }
         // Create's org rules, on the EFFECTIVE row (owner R3): followers and
         // the team are an org's, so either gate on a personal piece shuts
         // everyone out. Only create's schema has them; for an update this is

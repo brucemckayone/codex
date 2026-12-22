@@ -160,6 +160,7 @@ export {
   ContentAlreadyLiveError,
   ContentBodyRequiredError,
   ContentHasBuyersError,
+  ContentInPortalError,
   ContentNotFoundError,
   ContentServiceError,
   ContentTypeMismatchError,

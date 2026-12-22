@@ -656,7 +656,8 @@ export class CourseJourneyService extends BaseService {
    * view of the org's drafts, and coming back as an audience member (a
    * subscriber, which reactivates the same row) does not bring that view
    * back. Empty for a piece that is not the creator's, or has no org: a
-   * course always has one.
+   * course always has one. `inPortal` still says when their piece is held by
+   * a portal they may not see, and nothing more about it (Codex-ttb4s).
    *
    * A course may have more than one page (a duplicate copies its subject):
    * it is named and linked by its published one, else its oldest, so two
@@ -675,7 +676,22 @@ export class CourseJourneyService extends BaseService {
           and peer.deleted_at is null
           and peer.sort_order <= ${courseStages.sortOrder}
       )`;
-      const rows = await this.db
+      const held = this.db
+        .select({ courseId: courseStages.courseId })
+        .from(stagePractices)
+        .innerJoin(content, eq(content.id, stagePractices.contentId))
+        .innerJoin(courseStages, eq(courseStages.id, stagePractices.stageId))
+        .innerJoin(courses, eq(courses.id, courseStages.courseId))
+        .where(
+          and(
+            eq(stagePractices.contentId, contentId),
+            scopedNotDeleted(content, creatorId),
+            isNull(courseStages.deletedAt),
+            isNull(courses.deletedAt)
+          )
+        )
+        .limit(1);
+      const seen = this.db
         .select({
           courseId: courses.id,
           courseTitle: courses.title,
@@ -724,6 +740,7 @@ export class CourseJourneyService extends BaseService {
           asc(landingPages.id),
           asc(courseStages.sortOrder)
         );
+      const [rows, [holder]] = await Promise.all([seen, held]);
 
       const byCourse = new Map<string, ContentPortalUse>();
       for (const row of rows) {
@@ -738,7 +755,7 @@ export class CourseJourneyService extends BaseService {
         }
         byCourse.set(row.courseId, use);
       }
-      return { uses: [...byCourse.values()] };
+      return { uses: [...byCourse.values()], inPortal: holder !== undefined };
     } catch (error) {
       this.handleError(error, 'getContentPortalUses');
     }

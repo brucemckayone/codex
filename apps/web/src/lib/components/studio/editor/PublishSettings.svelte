@@ -126,10 +126,10 @@
   /**
    * A piece only a portal opens, that is in none now, is closed to everyone:
    * the one time the choice is offered here. Until its portals are read, and
-   * if they can't be, it is taken to be in one.
+   * if they can't be, it is taken to be in one. The save asks again.
    */
   const portals = $derived(content.courseOnly ? getContentPortals(content.id) : null);
-  const inNoPortal = $derived(portals?.current?.uses.length === 0);
+  const inNoPortal = $derived(portals?.current?.inPortal === false);
   $effect(() => {
     if (portals?.error != null) logReadFailure('studio_publish.portals_unread', portals.error, { contentId: content.id });
   });
