@@ -554,6 +554,9 @@
       updateStoredVersions(versions);
       return;
     }
+    // A page that draws what you hold from its own load (the plans, a piece,
+    // a portal's sales page) reads it again; every other page asks nothing.
+    if (stale.has('library') || stale.has('subscription')) void invalidate('cache:standing');
     void readCopy().then((orgCopy) => {
       const parts: OrgSetName[] = [];
       if (orgCopy.has(data.org.id, 'catalogue')) {

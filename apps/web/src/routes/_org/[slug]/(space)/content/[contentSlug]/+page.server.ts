@@ -67,6 +67,8 @@ export const load: PageServerLoad = async ({
   // (above), the root layout's own. Content changes never re-ran it: the
   // check refreshes the browser's collections for them, not a load.
   depends('cache:org-versions');
+  // Bought, or a plan changed, in another tab: the same check re-reads it.
+  depends('cache:standing');
   const { contentSlug } = params;
 
   // This page renders auth-aware HTML — the org layout injects `user`, and the

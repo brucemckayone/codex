@@ -53,6 +53,8 @@ export const load: PageServerLoad = async (event) => {
   //     portal's, and its offer prices the plans that include it.
   const { user } = await readPlaceOrg(event);
   depends('cache:org-versions');
+  //   - `cache:standing`: bought, or a plan changed, in another tab.
+  depends('cache:standing');
 
   // AWAIT: the SEO-critical, first-paint envelope. Null → no PUBLISHED page.
   let coursePage = await getCoursePage({ slug: params.journeySlug });

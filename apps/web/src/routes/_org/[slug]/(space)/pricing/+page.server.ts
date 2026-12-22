@@ -70,7 +70,11 @@ export const load: PageServerLoad = async ({
   cookies,
   setHeaders,
   url,
+  depends,
 }) => {
+  // Your plan is this load's own: bought, moved or cancelled in another tab,
+  // the layout's version check re-reads it here (`applyVersions`).
+  depends('cache:standing');
   const { org } = await parent();
 
   // Auth-varying HTML: the payload carries the viewer's subscription state and
