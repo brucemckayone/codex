@@ -39,6 +39,7 @@ import {
   linkIntroVideoSchema,
   MAX_IMAGE_SIZE_BYTES,
   MAX_LOGO_FILE_SIZE_BYTES,
+  readFront,
   SUPPORTED_IMAGE_MIME_TYPES,
   updateBrandingSchema,
   updateContactSchema,
@@ -110,6 +111,39 @@ async function invalidateBrandAndCache(
     //    Also without CACHE_KV, which says nothing about the edge copy.
     purgeOrgFront(ctx, orgId, obs);
   }
+}
+
+/**
+ * After a Front picture save that reported failure, delete the new upload's
+ * files only if the row does not name them, as the stills'
+ * `discardUnlessAddressed` does: a save can commit and still report failure
+ * (a COMMIT whose reply was lost), and deleting then breaks the picture the
+ * row now shows. If the row cannot be read either, the files are kept, and
+ * this line is what names them.
+ */
+async function dropFrontPictureUnlessNamed(
+  ctx: {
+    services: {
+      settings: { getBranding(): Promise<{ front?: string | null }> };
+      imageProcessing: { deleteFrontPicture(key: string): Promise<void> };
+    };
+    obs?: ObservabilityClient;
+  },
+  key: string
+): Promise<void> {
+  let named: boolean;
+  try {
+    named =
+      readFront((await ctx.services.settings.getBranding()).front).picture
+        ?.key === key;
+  } catch (error) {
+    ctx.obs?.error(
+      'Front picture save failed and its row could not be read; its files are kept',
+      { key, error: error instanceof Error ? error.message : String(error) }
+    );
+    return;
+  }
+  if (!named) await ctx.services.imageProcessing.deleteFrontPicture(key);
 }
 
 const app = new Hono<HonoEnv>();
@@ -305,28 +339,32 @@ app.post(
         new File([upload.buffer], upload.name, { type: upload.type })
       );
 
-      let result: Awaited<
-        ReturnType<typeof ctx.services.settings.setFrontPicture>
-      >;
+      // The brand's caches go stale on settle: a failed save may have landed.
       try {
-        result = await ctx.services.settings.setFrontPicture({
-          key: stored.key,
-          w: stored.w,
-          h: stored.h,
-        });
-      } catch (error) {
-        await ctx.services.imageProcessing.deleteFrontPicture(stored.key);
-        throw error;
-      }
+        let result: Awaited<
+          ReturnType<typeof ctx.services.settings.setFrontPicture>
+        >;
+        try {
+          result = await ctx.services.settings.setFrontPicture({
+            key: stored.key,
+            w: stored.w,
+            h: stored.h,
+          });
+        } catch (error) {
+          await dropFrontPictureUnlessNamed(ctx, stored.key);
+          throw error;
+        }
 
-      const { replaced } = result;
-      if (replaced) {
-        ctx.executionCtx.waitUntil(
-          ctx.services.imageProcessing.deleteFrontPicture(replaced.key)
-        );
+        const { replaced } = result;
+        if (replaced) {
+          ctx.executionCtx.waitUntil(
+            ctx.services.imageProcessing.deleteFrontPicture(replaced.key)
+          );
+        }
+        return result.branding;
+      } finally {
+        await invalidateBrandAndCache(ctx, orgId, ctx.obs);
       }
-      await invalidateBrandAndCache(ctx, orgId, ctx.obs);
-      return result.branding;
     },
   })
 );
@@ -347,15 +385,19 @@ app.delete(
     },
     input: { params: orgIdParamSchema },
     handler: async (ctx): Promise<BrandingSettingsResponse> => {
-      const { branding, replaced } =
-        await ctx.services.settings.clearFrontPicture();
-      if (replaced) {
-        ctx.executionCtx.waitUntil(
-          ctx.services.imageProcessing.deleteFrontPicture(replaced.key)
-        );
+      // On settle: a clear that reports failure may have landed.
+      try {
+        const { branding, replaced } =
+          await ctx.services.settings.clearFrontPicture();
+        if (replaced) {
+          ctx.executionCtx.waitUntil(
+            ctx.services.imageProcessing.deleteFrontPicture(replaced.key)
+          );
+        }
+        return branding;
+      } finally {
+        await invalidateBrandAndCache(ctx, ctx.input.params.id, ctx.obs);
       }
-      await invalidateBrandAndCache(ctx, ctx.input.params.id, ctx.obs);
-      return branding;
     },
   })
 );
@@ -403,9 +445,12 @@ app.post(
           share: asFile(ctx.files.share),
         }
       );
-      const result = await ctx.services.settings.setFrontPoster(poster);
-      await invalidateBrandAndCache(ctx, orgId, ctx.obs);
-      return result;
+      // On settle: a save that reports failure may have landed.
+      try {
+        return await ctx.services.settings.setFrontPoster(poster);
+      } finally {
+        await invalidateBrandAndCache(ctx, orgId, ctx.obs);
+      }
     },
   })
 );

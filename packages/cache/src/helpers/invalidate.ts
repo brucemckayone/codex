@@ -107,13 +107,17 @@ export function invalidateUserLibrary(args: InvalidateUserLibraryArgs): void {
   if (!kv || !userId) return;
   const cache = new VersionedCache({ kv, waitUntil });
   const key = CacheType.COLLECTION_USER_LIBRARY(userId);
+  // The cache never rejects: a refused bump reaches the caller's logger
+  // through `onError`, not a `.catch` that would never run.
   waitUntil(
-    cache.invalidate(key).catch((error: unknown) => {
-      logger?.warn('cache: user-library invalidate failed', {
-        userId,
-        key,
-        error: error instanceof Error ? error.message : String(error),
-      });
+    cache.invalidate(key, {
+      onError: (error: unknown) => {
+        logger?.warn('cache: user-library invalidate failed', {
+          userId,
+          key,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      },
     })
   );
 }

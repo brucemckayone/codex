@@ -820,19 +820,19 @@ app.put(
           'Path id does not match the page id in the body'
         );
       }
-      const saved = await ctx.services.courseJourney.saveJourneyPage(
-        ctx.organizationId,
-        ctx.input.body
-      );
       // A save can flip `status` to published (or away from it) and can rewrite
-      // the title the cards show, so the public rails must go stale.
-      bumpOrgJourneysVersion(
-        ctx.env,
-        ctx.executionCtx,
-        ctx.organizationId,
-        ctx.obs
-      );
-      return saved;
+      // the title the cards show, so the public rails must go stale. On a
+      // rejection too: the write may commit before its read-back fails.
+      return await ctx.services.courseJourney
+        .saveJourneyPage(ctx.organizationId, ctx.input.body)
+        .finally(() =>
+          bumpOrgJourneysVersion(
+            ctx.env,
+            ctx.executionCtx,
+            ctx.organizationId,
+            ctx.obs
+          )
+        );
     },
   })
 );
@@ -962,20 +962,23 @@ app.patch(
       body: updateJourneyOfferBodySchema,
     },
     handler: async (ctx): Promise<PageOffer> => {
-      const offer = await ctx.services.courseJourney.updateJourneyOffer(
-        ctx.organizationId,
-        ctx.input.params.pageId,
-        ctx.input.body
-      );
       // `priceCents` is on every portal card, so a price change that did not
       // reach the rails would advertise the OLD price for up to the cache TTL.
-      bumpOrgJourneysVersion(
-        ctx.env,
-        ctx.executionCtx,
-        ctx.organizationId,
-        ctx.obs
-      );
-      return offer;
+      // On a rejection too: the write may have committed.
+      return await ctx.services.courseJourney
+        .updateJourneyOffer(
+          ctx.organizationId,
+          ctx.input.params.pageId,
+          ctx.input.body
+        )
+        .finally(() =>
+          bumpOrgJourneysVersion(
+            ctx.env,
+            ctx.executionCtx,
+            ctx.organizationId,
+            ctx.obs
+          )
+        );
     },
   })
 );
@@ -1119,20 +1122,23 @@ app.patch(
       body: setJourneyFeaturedBodySchema,
     },
     handler: async (ctx): Promise<null> => {
-      await ctx.services.courseJourney.setJourneyFeatured(
-        ctx.organizationId,
-        ctx.input.params.pageId,
-        ctx.input.body.featured
-      );
       // `featured` decides which rail a card appears in AND leads the ordering of
       // both, so the featured and unfeatured slots must BOTH go stale. One bump
-      // on the shared org version key does that atomically.
-      bumpOrgJourneysVersion(
-        ctx.env,
-        ctx.executionCtx,
-        ctx.organizationId,
-        ctx.obs
-      );
+      // on the shared org version key does that atomically, on a rejection too.
+      await ctx.services.courseJourney
+        .setJourneyFeatured(
+          ctx.organizationId,
+          ctx.input.params.pageId,
+          ctx.input.body.featured
+        )
+        .finally(() =>
+          bumpOrgJourneysVersion(
+            ctx.env,
+            ctx.executionCtx,
+            ctx.organizationId,
+            ctx.obs
+          )
+        );
       return null;
     },
   })
@@ -1258,23 +1264,27 @@ app.delete(
         ctx.organizationId,
         ctx.input.params.pageId
       );
-      await ctx.services.courseJourney.setCourseCoverImageKey(
-        ctx.organizationId,
-        ctx.input.params.pageId,
-        null
-      );
-      await ctx.services.imageProcessing.deleteDroppedStill({
-        imageType: 'course_cover',
-        entityType: 'course',
-        entityId: course.courseId,
-        droppedKey: course.coverImageKey,
-      });
-      bumpOrgJourneysVersion(
-        ctx.env,
-        ctx.executionCtx,
-        ctx.organizationId,
-        ctx.obs
-      );
+      // Bumped on a rejection too: the clear may have committed.
+      try {
+        await ctx.services.courseJourney.setCourseCoverImageKey(
+          ctx.organizationId,
+          ctx.input.params.pageId,
+          null
+        );
+        await ctx.services.imageProcessing.deleteDroppedStill({
+          imageType: 'course_cover',
+          entityType: 'course',
+          entityId: course.courseId,
+          droppedKey: course.coverImageKey,
+        });
+      } finally {
+        bumpOrgJourneysVersion(
+          ctx.env,
+          ctx.executionCtx,
+          ctx.organizationId,
+          ctx.obs
+        );
+      }
       return null;
     },
   })
@@ -1416,23 +1426,27 @@ app.delete(
         ctx.organizationId,
         ctx.input.params.pageId
       );
-      await ctx.services.courseJourney.setCourseHeroImageKey(
-        ctx.organizationId,
-        ctx.input.params.pageId,
-        null
-      );
-      await ctx.services.imageProcessing.deleteDroppedStill({
-        imageType: 'course_hero',
-        entityType: 'course',
-        entityId: course.courseId,
-        droppedKey: course.heroImageKey,
-      });
-      bumpOrgJourneysVersion(
-        ctx.env,
-        ctx.executionCtx,
-        ctx.organizationId,
-        ctx.obs
-      );
+      // Bumped on a rejection too: the clear may have committed.
+      try {
+        await ctx.services.courseJourney.setCourseHeroImageKey(
+          ctx.organizationId,
+          ctx.input.params.pageId,
+          null
+        );
+        await ctx.services.imageProcessing.deleteDroppedStill({
+          imageType: 'course_hero',
+          entityType: 'course',
+          entityId: course.courseId,
+          droppedKey: course.heroImageKey,
+        });
+      } finally {
+        bumpOrgJourneysVersion(
+          ctx.env,
+          ctx.executionCtx,
+          ctx.organizationId,
+          ctx.obs
+        );
+      }
       return null;
     },
   })

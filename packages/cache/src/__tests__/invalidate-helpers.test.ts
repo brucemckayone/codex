@@ -63,7 +63,7 @@ describe('invalidateUserLibrary', () => {
     expect(tasks).toHaveLength(0);
   });
 
-  it('stays non-throwing when the KV put fails, and registers both sinks', async () => {
+  it('stays non-throwing when the KV put fails, tells its logger, and registers both sinks', async () => {
     const baseKv = createMockKVNamespace();
     const failingKv = {
       ...baseKv,
@@ -95,14 +95,13 @@ describe('invalidateUserLibrary', () => {
     // safe elsewhere (Codex-mhoaz).
     expect(tasks).toHaveLength(2);
 
-    // The helper is non-throwing, which is the property that matters here.
-    //
-    // NOT via `logger.warn`, despite what this case used to be called:
-    // `invalidate()` catches its own failure and deliberately does not rethrow
-    // ("invalidation failures are not critical"), so the helper's `.catch` is
-    // unreachable for a put error and `warn` is never called. The logger stays
-    // in the signature for the resolve-then-invalidate helpers that CAN throw.
-    expect(warn).not.toHaveBeenCalled();
+    // Non-throwing, and the refused bump is told: `invalidate()` never
+    // rejects, so the logger hears of it through its `onError` hook (a
+    // `.catch` on the promise would never run).
+    expect(warn).toHaveBeenCalledWith(
+      'cache: user-library invalidate failed',
+      expect.objectContaining({ userId: 'user-1', error: 'KV down' })
+    );
   });
 });
 

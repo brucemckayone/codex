@@ -29,6 +29,7 @@ import { Hono } from 'hono';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const settingsSpies = {
+  getBranding: vi.fn(),
   updateBranding: vi.fn(),
   setFrontPicture: vi.fn(),
   clearFrontPicture: vi.fn(),
@@ -54,6 +55,13 @@ vi.mock('@codex/database', async (importOriginal) => {
       },
     })),
   };
+});
+
+// The kept Front's purge, the last step of every brand write's invalidation.
+const purgeOrgFront = vi.hoisted(() => vi.fn());
+vi.mock('@codex/worker-utils', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@codex/worker-utils')>();
+  return { ...actual, purgeOrgFront };
 });
 
 // Imported AFTER the mocks so the real registry resolves the mocked classes.
@@ -110,18 +118,21 @@ async function as(
   body?: BodyInit
 ): Promise<Response> {
   const kv = makeKv();
+  // Its own rate-limit bucket per request: `singleWorker` shares one
+  // limiter, and `procedure()` counts the user, so each request is a caller
+  // of its own (the file's requests outrun the strict 20 a minute).
+  const caller = { ...CALLER, id: `${CALLER.id}${n++}` };
   if (role) {
     kv.store.set(
-      membershipCacheKey(ORG_ID, CALLER.id),
+      membershipCacheKey(ORG_ID, caller.id),
       JSON.stringify({ role, status: 'active', joinedAt: '2026-01-01' })
     );
   }
   const app = new Hono<{ Variables: Record<string, unknown> }>();
   app.use('*', async (c, next) => {
     if (role) {
-      c.set('user', CALLER);
-      // Its own rate-limit bucket per request: `singleWorker` shares one limiter.
-      c.set('session', { id: `sess_front_${n++}`, userId: CALLER.id });
+      c.set('user', caller);
+      c.set('session', { id: `sess_${caller.id}`, userId: caller.id });
     }
     await next();
   });
@@ -278,6 +289,7 @@ async function plantOld(): Promise<void> {
 beforeEach(() => {
   vi.clearAllMocks();
   objects.clear();
+  settingsSpies.getBranding.mockResolvedValue(BRANDING);
   settingsSpies.updateBranding.mockResolvedValue(BRANDING);
   settingsSpies.setFrontPicture.mockResolvedValue({
     branding: BRANDING,
@@ -438,6 +450,67 @@ describe('POST /branding/front-picture', () => {
     expect(await keysUnder(PICTURES)).toEqual(
       FILES.map((f) => `${OLD_KEY}/${f}`)
     );
+  });
+});
+
+describe('a Front picture save that fails may have landed', () => {
+  it('keeps the new files when the row names them after all', async () => {
+    settingsSpies.setFrontPicture.mockRejectedValue(new Error('lost reply'));
+    settingsSpies.getBranding.mockImplementation(async () => {
+      const call = settingsSpies.setFrontPicture.mock.calls[0]?.[0] as {
+        key: string;
+        w: number;
+        h: number;
+      };
+      return { ...BRANDING, front: JSON.stringify({ picture: call }) };
+    });
+    const res = await as(
+      'owner',
+      'POST',
+      '/branding/front-picture',
+      pictureForm()
+    );
+    expect(res.status).toBe(500);
+    const fresh = (
+      settingsSpies.setFrontPicture.mock.calls[0]?.[0] as { key: string }
+    ).key;
+    expect(await keysUnder(fresh)).toHaveLength(5);
+  });
+
+  it('keeps the new files when the row cannot be read either', async () => {
+    settingsSpies.setFrontPicture.mockRejectedValue(new Error('lost reply'));
+    settingsSpies.getBranding.mockRejectedValue(new Error('db down'));
+    const res = await as(
+      'owner',
+      'POST',
+      '/branding/front-picture',
+      pictureForm()
+    );
+    expect(res.status).toBe(500);
+    expect(await keysUnder(PICTURES)).toHaveLength(5);
+  });
+
+  it.each([
+    ['the picture', 'setFrontPicture', 'POST', '/branding/front-picture'],
+    ['its removal', 'clearFrontPicture', 'DELETE', '/branding/front-picture'],
+    [
+      'the poster',
+      'setFrontPoster',
+      'POST',
+      '/branding/front-poster?colours=abcdef0123456789',
+    ],
+  ] as const)('%s still purges the Front when its write rejects', async (_name, write, method, path) => {
+    settingsSpies[write].mockRejectedValue(new Error('lost reply'));
+    const body =
+      write === 'setFrontPoster'
+        ? await posterForm()
+        : write === 'setFrontPicture'
+          ? pictureForm()
+          : undefined;
+    const res = await as('owner', method, path, body);
+    expect(res.status).toBe(500);
+    expect(purgeOrgFront).toHaveBeenCalledTimes(1);
+    expect(purgeOrgFront.mock.calls[0]?.[1]).toBe(ORG_ID);
   });
 });
 

@@ -1013,16 +1013,20 @@ app.post(
     },
     successStatus: 204,
     handler: async (ctx): Promise<null> => {
-      await ctx.services.access.dismissFromContinue(
-        ctx.user.id,
-        ctx.input.params.id
-      );
-      invalidateUserLibrary({
-        kv: ctx.env.CACHE_KV,
-        waitUntil: ctx.executionCtx.waitUntil.bind(ctx.executionCtx),
-        userId: ctx.user.id,
-        logger: ctx.obs,
-      });
+      // A write that throws may still have landed: the bump runs either way.
+      try {
+        await ctx.services.access.dismissFromContinue(
+          ctx.user.id,
+          ctx.input.params.id
+        );
+      } finally {
+        invalidateUserLibrary({
+          kv: ctx.env.CACHE_KV,
+          waitUntil: ctx.executionCtx.waitUntil.bind(ctx.executionCtx),
+          userId: ctx.user.id,
+          logger: ctx.obs,
+        });
+      }
       return null;
     },
   })
@@ -1049,16 +1053,20 @@ app.post(
     },
     successStatus: 204,
     handler: async (ctx): Promise<null> => {
-      await ctx.services.access.restoreToContinue(
-        ctx.user.id,
-        ctx.input.params.id
-      );
-      invalidateUserLibrary({
-        kv: ctx.env.CACHE_KV,
-        waitUntil: ctx.executionCtx.waitUntil.bind(ctx.executionCtx),
-        userId: ctx.user.id,
-        logger: ctx.obs,
-      });
+      // A write that throws may still have landed: the bump runs either way.
+      try {
+        await ctx.services.access.restoreToContinue(
+          ctx.user.id,
+          ctx.input.params.id
+        );
+      } finally {
+        invalidateUserLibrary({
+          kv: ctx.env.CACHE_KV,
+          waitUntil: ctx.executionCtx.waitUntil.bind(ctx.executionCtx),
+          userId: ctx.user.id,
+          logger: ctx.obs,
+        });
+      }
       return null;
     },
   })
@@ -1086,16 +1094,20 @@ app.post(
     },
     successStatus: 204,
     handler: async (ctx): Promise<null> => {
-      await ctx.services.access.unfinishPlayback(ctx.user.id, {
-        contentId: ctx.input.params.id,
-        ...ctx.input.body,
-      });
-      invalidateUserLibrary({
-        kv: ctx.env.CACHE_KV,
-        waitUntil: ctx.executionCtx.waitUntil.bind(ctx.executionCtx),
-        userId: ctx.user.id,
-        logger: ctx.obs,
-      });
+      // A write that throws may still have landed: the bump runs either way.
+      try {
+        await ctx.services.access.unfinishPlayback(ctx.user.id, {
+          contentId: ctx.input.params.id,
+          ...ctx.input.body,
+        });
+      } finally {
+        invalidateUserLibrary({
+          kv: ctx.env.CACHE_KV,
+          waitUntil: ctx.executionCtx.waitUntil.bind(ctx.executionCtx),
+          userId: ctx.user.id,
+          logger: ctx.obs,
+        });
+      }
       return null;
     },
   })
@@ -1189,17 +1201,23 @@ app.put(
     input: { params: createIdParamsSchema() },
     successStatus: 204,
     handler: async (ctx): Promise<null> => {
-      const changed = await ctx.services.access.saveItem(
-        ctx.user.id,
-        ctx.input.params.id
-      );
-      if (changed) {
-        invalidateUserLibrary({
-          kv: ctx.env.CACHE_KV,
-          waitUntil: ctx.executionCtx.waitUntil.bind(ctx.executionCtx),
-          userId: ctx.user.id,
-          logger: ctx.obs,
-        });
+      // Unchanged when it was already so; a write that throws may still have
+      // landed, so the bump runs then too.
+      let changed = true;
+      try {
+        changed = await ctx.services.access.saveItem(
+          ctx.user.id,
+          ctx.input.params.id
+        );
+      } finally {
+        if (changed) {
+          invalidateUserLibrary({
+            kv: ctx.env.CACHE_KV,
+            waitUntil: ctx.executionCtx.waitUntil.bind(ctx.executionCtx),
+            userId: ctx.user.id,
+            logger: ctx.obs,
+          });
+        }
       }
       return null;
     },
@@ -1218,17 +1236,23 @@ app.delete(
     input: { params: createIdParamsSchema() },
     successStatus: 204,
     handler: async (ctx): Promise<null> => {
-      const changed = await ctx.services.access.unsaveItem(
-        ctx.user.id,
-        ctx.input.params.id
-      );
-      if (changed) {
-        invalidateUserLibrary({
-          kv: ctx.env.CACHE_KV,
-          waitUntil: ctx.executionCtx.waitUntil.bind(ctx.executionCtx),
-          userId: ctx.user.id,
-          logger: ctx.obs,
-        });
+      // Unchanged when it was already so; a write that throws may still have
+      // landed, so the bump runs then too.
+      let changed = true;
+      try {
+        changed = await ctx.services.access.unsaveItem(
+          ctx.user.id,
+          ctx.input.params.id
+        );
+      } finally {
+        if (changed) {
+          invalidateUserLibrary({
+            kv: ctx.env.CACHE_KV,
+            waitUntil: ctx.executionCtx.waitUntil.bind(ctx.executionCtx),
+            userId: ctx.user.id,
+            logger: ctx.obs,
+          });
+        }
       }
       return null;
     },

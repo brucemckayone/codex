@@ -100,6 +100,7 @@ function buildApp() {
       }),
       setCourseCoverImageKey: vi.fn().mockResolvedValue(undefined),
       setCourseHeroImageKey: vi.fn().mockResolvedValue(undefined),
+      setJourneyFeatured: vi.fn().mockResolvedValue(undefined),
     },
     imageProcessing: {
       processCourseCover: vi
@@ -179,6 +180,61 @@ describe('the studio writes that change a sales page shell', () => {
       return c.json({ error: 'failed' }, 500);
     });
     const res = await send(app, 'PATCH', '/media', { introVideoMediaId: null });
+
+    expect(res.status).toBe(500);
+    expect(thrown).toBe(failure);
+    expect(bumpOrgJourneysVersion).toHaveBeenCalledTimes(1);
+    expect(bumpOrgJourneysVersion.mock.calls[0]?.[2]).toBe(ORG_ID);
+  });
+
+  // A write can commit and still reject (a lost reply, a read-back that
+  // fails), so each one bumps on its rejection too, keeping its error.
+  it.each([
+    [
+      'the page save',
+      'PUT',
+      '',
+      { id: PAGE_ID, sections: [] },
+      'saveJourneyPage',
+    ],
+    [
+      'the offer',
+      'PATCH',
+      '/offer',
+      { priceCents: 4900 },
+      'updateJourneyOffer',
+    ],
+    [
+      'the featured flag',
+      'PATCH',
+      '/featured',
+      { featured: true },
+      'setJourneyFeatured',
+    ],
+    [
+      'the cover removed',
+      'DELETE',
+      '/cover',
+      undefined,
+      'setCourseCoverImageKey',
+    ],
+    [
+      'the hero still removed',
+      'DELETE',
+      '/hero-image',
+      undefined,
+      'setCourseHeroImageKey',
+    ],
+  ] as const)('%s still bumps when its write rejects', async (_name, method, path, body, write) => {
+    const { app, services } = buildApp();
+    const failure = new InternalServiceError('lost reply');
+    services.courseJourney[write].mockRejectedValueOnce(failure);
+    let thrown: unknown;
+    app.onError((error, c) => {
+      thrown = error;
+      return c.json({ error: 'failed' }, 500);
+    });
+    const res = await send(app, method, path, body);
 
     expect(res.status).toBe(500);
     expect(thrown).toBe(failure);
