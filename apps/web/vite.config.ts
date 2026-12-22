@@ -44,6 +44,16 @@ export default defineConfig(({ command }) => ({
       }),
     },
   ],
+  build: {
+    rollupOptions: {
+      // Built files are named by a hash alone. The default alphabet has `-` and
+      // `_`, so a name can spell what a firewall blocks: on 2026-12-22 one came
+      // out as `_yzvGwp-.js`, the zone's rule against `wp-` answered it 403, and
+      // the studio's Content and Media pages could not open. Letters and digits
+      // only, a hash never holds a `-`.
+      output: { hashCharacters: 'base36' },
+    },
+  },
   server: {
     // Bind to 0.0.0.0 so lvh.me and nip.io (LAN wildcard DNS) can reach the server.
     host: true,
