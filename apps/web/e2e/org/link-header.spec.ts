@@ -91,13 +91,21 @@ test.describe("A page's response header", () => {
   // `preload`: the head has no list, and every case would fail for the wrong
   // reason. A dev server's head imports Kit's client from its source; a build
   // imports `_app/immutable/entry/start.*.js`. (Vite's `/@vite/client` is not
-  // in the HTML: the entry imports it.) Skip only on that positive mark, so a
-  // broken build still fails here rather than skipping.
+  // in the HTML: the entry imports it.) Skip only on that positive mark, and
+  // never in CI: CI serves the build, so a dev page there is a broken setup
+  // and fails here, or a misfiring skip would turn the guard off unseen.
   test.beforeEach(async ({ page }) => {
     const sent = await page.goto(orgUrl(E2E_BASE_URL, ORG, '/'));
     const html = (await sent?.text()) ?? '';
+    const servedByDev = html.includes(
+      '@sveltejs/kit/src/runtime/client/entry.js'
+    );
+    expect(
+      servedByDev && Boolean(process.env.CI),
+      'CI served this page from a dev server: the header guard needs the build (preload is a build-time option)'
+    ).toBe(false);
     test.skip(
-      html.includes('@sveltejs/kit/src/runtime/client/entry.js'),
+      servedByDev,
       'preload is a build-time option: this runs on the build CI serves'
     );
   });
