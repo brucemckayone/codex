@@ -86,18 +86,28 @@ describe('listUserLibrary — when History was last cleared', () => {
 
     clearedOrgId = await seedOrg('Library cleared org');
     elsewhereOrgId = await seedOrg('Library elsewhere org');
-    // Owner memberships put each org's content in both libraries.
-    await db.insert(organizationMemberships).values(
-      [
-        { userId: viewerId, organizationId: clearedOrgId },
-        { userId: viewerId, organizationId: elsewhereOrgId },
-        { userId: otherId, organizationId: clearedOrgId },
-      ].map((m) => ({
-        ...m,
-        role: 'owner' as const,
-        status: 'active' as const,
-      }))
-    );
+    // Team memberships put each org's content in both libraries (an org has
+    // one active owner, so the other person is an admin).
+    await db.insert(organizationMemberships).values([
+      {
+        userId: viewerId,
+        organizationId: clearedOrgId,
+        role: 'owner',
+        status: 'active',
+      },
+      {
+        userId: viewerId,
+        organizationId: elsewhereOrgId,
+        role: 'owner',
+        status: 'active',
+      },
+      {
+        userId: otherId,
+        organizationId: clearedOrgId,
+        role: 'admin',
+        status: 'active',
+      },
+    ]);
 
     await seedPiece(clearedOrgId);
     await seedPiece(clearedOrgId);

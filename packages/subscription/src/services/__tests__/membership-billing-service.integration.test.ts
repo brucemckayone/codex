@@ -77,7 +77,13 @@ describe('MembershipBillingService scoping (Codex-4mxee.10.7)', () => {
     const id = takeFirst(
       await db
         .insert(schema.subscriptionTiers)
-        .values(createTestTierInput(orgId, { name: 'Circle' }))
+        .values(
+          // Its own place in the org's order (one tier per place).
+          createTestTierInput(orgId, {
+            name: 'Circle',
+            sortOrder: tierIds.length + 1,
+          })
+        )
         .returning({ id: schema.subscriptionTiers.id })
     ).id;
     tierIds.push(id);
@@ -241,7 +247,10 @@ describe('MembershipBillingService scoping (Codex-4mxee.10.7)', () => {
       status: 'cancelled',
       endedAt: new Date(Date.now() - 5 * DAY),
     });
+    // As the webhook records one: cancelled at once, beside the live plan.
     await coursePlan(me, hereCourse, ids.myDuplicateCoursePlan, {
+      status: 'cancelled',
+      cancelledAt: new Date(),
       duplicateOfCourseSubscriptionId: live.id,
     });
     await coursePlan(me, elsewhereCourse, ids.myCoursePlanElsewhere);
