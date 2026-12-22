@@ -932,6 +932,45 @@ describe('CoursePlanBillingService.changeBilling, out of yearly', () => {
     expect(stripe.subscriptionSchedules.update).not.toHaveBeenCalled();
   });
 
+  it('set to cancel, and the cancel cannot be put back: support told, the error stands, no record-only undo', async () => {
+    const live = liveSub('year');
+    const { svc, stripe } = build({
+      live,
+      made: { end_behavior: 'cancel' },
+      update: async (...args: unknown[]) => {
+        const options = args[2] as { idempotencyKey?: string } | undefined;
+        if (options?.idempotencyKey?.startsWith('course-billing-recancel_')) {
+          throw new Error('stripe is down');
+        }
+        return live;
+      },
+    });
+    const alert = vi.spyOn(
+      (svc as unknown as { obs: { error: (m: string) => void } }).obs,
+      'error'
+    );
+
+    await expect(
+      svc.changeBilling(USER_ID, ORG_ID, PLAN_ID, confirm())
+    ).rejects.toThrow();
+
+    expect(alert).toHaveBeenCalledWith(
+      expect.stringContaining('course_billing.cancel_restore_failed'),
+      expect.objectContaining({
+        errorId: expect.any(String),
+        stripeSubscriptionId: 'sub_course',
+        stripeScheduleId: 'sub_sched_new',
+      })
+    );
+    // The put-back was the last write: not followed by the metadata-only undo.
+    expect(stripe.subscriptions.update).toHaveBeenLastCalledWith(
+      'sub_course',
+      { cancel_at_period_end: true, metadata: CLEARED },
+      { idempotencyKey: 'course-billing-recancel_sub_sched_new' }
+    );
+    expect(stripe.subscriptionSchedules.update).not.toHaveBeenCalled();
+  });
+
   it('the schedule cannot be set: the one made is let go, the record put back, the error stands', async () => {
     const live = liveSub('year');
     const { svc, stripe, writes } = build({

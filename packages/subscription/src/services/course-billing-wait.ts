@@ -163,24 +163,44 @@ export async function writeOutOfYearly(
           { from_subscription: row.stripeSubscriptionId },
           { idempotencyKey: `course-billing-sched_${row.id}_${stamp}` }
         );
-    // Set to cancel since our read: `from_subscription` moved the cancel
-    // onto the schedule (the membership's proof P10). Let it go, put the
-    // cancel and the record back, and refuse.
-    if (created?.end_behavior === 'cancel') {
-      const madeId = created.id;
+  } catch (error) {
+    await undoOutOfYearly(deps, row, null, earlier, stamp, error);
+    throw error;
+  }
+  // Set to cancel since our read: `from_subscription` moved the cancel onto
+  // the schedule (the membership's proof P10). Let it go, put the cancel and
+  // the record back, and refuse. Its own try, as the membership's
+  // `setBillingSchedule`: a put-back that fails is not "undone" with the
+  // record alone, which would leave the cancel lost and the member renewing.
+  if (created?.end_behavior === 'cancel') {
+    const madeId = created.id;
+    try {
       await stripe.subscriptionSchedules.release(
         madeId,
         {},
         { idempotencyKey: `course-billing-undo-cancelled_${madeId}` }
       );
-      created = null;
       await stripe.subscriptions.update(
         row.stripeSubscriptionId,
         { cancel_at_period_end: true, metadata: earlier },
         { idempotencyKey: `course-billing-recancel_${madeId}` }
       );
-      throw new TierChangeCancellingError(organizationId);
+    } catch (error) {
+      deps.obs.error(
+        'course_billing.cancel_restore_failed: a schedule was made from a course subscription set to cancel, and putting the cancel back failed; the member may now renew (support: release the schedule if still attached, and set the subscription to cancel at its period end)',
+        {
+          errorId: crypto.randomUUID(),
+          courseSubscriptionId: row.id,
+          stripeSubscriptionId: row.stripeSubscriptionId,
+          stripeScheduleId: madeId,
+          error: describeThrown(error),
+        }
+      );
+      throw error;
     }
+    throw new TierChangeCancellingError(organizationId);
+  }
+  try {
     const base = plan.schedule ?? created;
     if (!base) {
       throw new InternalServiceError('No subscription schedule to update', {
@@ -202,7 +222,6 @@ export async function writeOutOfYearly(
       }
     );
   } catch (error) {
-    if (error instanceof TierChangeCancellingError) throw error;
     await undoOutOfYearly(deps, row, created, earlier, stamp, error);
     throw error;
   }
