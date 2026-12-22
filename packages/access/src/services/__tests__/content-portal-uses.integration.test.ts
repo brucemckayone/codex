@@ -254,7 +254,7 @@ describe('CourseJourneyService.getContentPortalUses (Codex-a6ofh.2.5)', () => {
 
     const result = await svc().getContentPortalUses(contentId, creatorId);
 
-    expect(result.uses).toEqual([]);
+    expect(result).toEqual({ uses: [], inPortal: false });
   });
 
   it('leaves out a course in another org', async () => {
@@ -279,7 +279,7 @@ describe('CourseJourneyService.getContentPortalUses (Codex-a6ofh.2.5)', () => {
 
     // Really in a portal, so the empty answer is the scope's.
     expect(mine.uses).toHaveLength(1);
-    expect(theirs.uses).toEqual([]);
+    expect(theirs).toEqual({ uses: [], inPortal: false });
   });
 
   it('answers nothing to a creator who is no longer an active member of the org', async () => {
@@ -296,7 +296,8 @@ describe('CourseJourneyService.getContentPortalUses (Codex-a6ofh.2.5)', () => {
       .where(eq(organizationMemberships.organizationId, leftOrg));
     const back = await svc().getContentPortalUses(contentId, creatorId);
 
-    expect(gone.uses).toEqual([]);
+    // That a portal holds it, and nothing about which (Codex-ttb4s).
+    expect(gone).toEqual({ uses: [], inPortal: true });
     // The same rows answer once the membership is active again.
     expect(back.uses).toHaveLength(1);
   });
@@ -317,7 +318,7 @@ describe('CourseJourneyService.getContentPortalUses (Codex-a6ofh.2.5)', () => {
       .where(eq(organizationMemberships.organizationId, audienceOrg));
     const team = await svc().getContentPortalUses(contentId, creatorId);
 
-    expect(audience.uses).toEqual([]);
+    expect(audience).toEqual({ uses: [], inPortal: true });
     // The same rows answer once the role is a team one.
     expect(team.uses).toHaveLength(1);
   });

@@ -565,6 +565,31 @@ describe('Round-D read services (Codex-776gg)', () => {
       expect(await journey.getCourseBySlug(orgAId, deleted.slug)).toBeNull();
     });
 
+    it('getCourseBySlug withdrawn: one that was published, never a draft or a deleted one', async () => {
+      const journey = new CourseJourneyService({
+        db,
+        environment: 'test',
+        offers: undefined,
+      });
+      const make = (values: Parameters<typeof createCourse>[3]) =>
+        createCourse(db, orgAId, creatorId, values);
+      const taken = await make({ status: 'draft', publishedAt: new Date() });
+      const draft = await make({ status: 'draft' });
+      const deleted = await make({
+        status: 'draft',
+        publishedAt: new Date(),
+        deletedAt: new Date(),
+      });
+      const find = (slug: string) =>
+        journey.getCourseBySlug(orgAId, slug, { withdrawn: true });
+
+      expect((await find(taken.slug))?.id).toBe(taken.id);
+      expect(await find(draft.slug)).toBeNull();
+      expect(await find(deleted.slug)).toBeNull();
+      // The public read still does not know it.
+      expect(await journey.getCourseBySlug(orgAId, taken.slug)).toBeNull();
+    });
+
     it('getCourseDashboard: a never-released draft or a deleted course → null; synthesises a transient enrollment', async () => {
       const journey = new CourseJourneyService({
         db,

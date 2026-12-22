@@ -702,6 +702,11 @@ export interface ContentPortalUse {
 
 export interface ContentPortalUses {
   uses: ContentPortalUse[];
+  /**
+   * Whether any portal holds it, also one the creator may not see (they left
+   * the org's team), so `uses` being empty never reads as "in none".
+   */
+  inPortal: boolean;
 }
 
 /**

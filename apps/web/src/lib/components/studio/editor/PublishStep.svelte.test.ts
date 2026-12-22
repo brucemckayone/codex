@@ -35,8 +35,14 @@ const remotes = vi.hoisted(() => ({
   deleteThumbnailCommand: vi.fn(),
   checkContentSlug: vi.fn(),
 }));
+/** Whether a portal holds the piece, read for a portal-only one; `null` is a read that failed. */
+const portals = vi.hoisted(() => ({ held: true as boolean | null }));
 vi.mock('$lib/remote/content.remote', () => ({
   ...remotes,
+  getContentPortals: () =>
+    portals.held === null
+      ? { current: undefined, error: new Error('down') }
+      : { current: { uses: [], inPortal: portals.held }, error: undefined },
   uploadThumbnailForm: {
     for: () => ({
       result: undefined,
@@ -300,6 +306,7 @@ beforeEach(() => {
   moving.to = null;
   nav.goto.mockResolvedValue(undefined);
   remotes.saveContent.mockResolvedValue({});
+  portals.held = true;
   remotes.publishContent.mockResolvedValue({});
   remotes.publishContentWhenReady.mockResolvedValue({});
   remotes.checkContentSlug.mockResolvedValue({ available: true });
@@ -563,6 +570,38 @@ describe('PublishStep · who can watch', () => {
     expect(text()).toContain(m.studio_publish_portal_only());
     expect(document.querySelector('input[value="paid"]')).toBeNull();
     expect(publishButton()?.disabled).toBe(false);
+  });
+
+  // Codex-ttb4s: taken out of its last portal it is closed, and only the
+  // creator's choice here opens it.
+  test('one in no portal now says nobody can open it; the choice lets it out', async () => {
+    portals.held = false;
+    render(draft({ courseOnly: true }));
+    expect(text()).toContain(m.studio_publish_portal_none());
+    // Not "Free" already chosen: `isFree` is only what the gate left behind.
+    expect(document.querySelector('input[type="radio"]:checked')).toBeNull();
+
+    choose('free');
+    expect(text()).not.toContain(m.studio_publish_portal_none());
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
+    expect(remotes.saveContent).toHaveBeenLastCalledWith({
+      id: 'c1',
+      asDraft: true,
+      patch: expect.objectContaining({ isFree: true, courseOnly: false }),
+    });
+  });
+
+  test('one in a portal its creator may not see is still in one', () => {
+    // `uses` is empty in this stand-in, as it is for someone off the team.
+    render(draft({ courseOnly: true }));
+    expect(text()).not.toContain(m.studio_publish_portal_none());
+  });
+
+  test('while its portals cannot be read, it is taken to be in one', () => {
+    portals.held = null;
+    render(draft({ courseOnly: true }));
+    expect(text()).toContain(m.studio_publish_portal_only());
+    expect(document.querySelector('input[value="paid"]')).toBeNull();
   });
 
   test('a price under £1 is listed; once set, the button names it and the choice saves', async () => {

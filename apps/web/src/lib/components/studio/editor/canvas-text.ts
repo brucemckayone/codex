@@ -58,7 +58,7 @@ export function savedDraftValues(content: ContentWithRelations): DraftValues {
     tags: content.tags ?? [],
     featured: content.featured ?? false,
     access: {
-      kind: deriveContentAccessKind(content),
+      kind: content.courseOnly ? 'portal' : deriveContentAccessKind(content),
       priceCents: content.priceCents ?? 0,
       // Absent is "not read", never "in no plan" (`includedInTierIds`).
       tierIds: content.includedInTierIds ?? null,

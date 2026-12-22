@@ -262,6 +262,20 @@ export class ContentHasBuyersError extends ConflictError {
   }
 }
 
+/**
+ * 409: the piece was asked to open on its own (`courseOnly: false`) while a
+ * portal holds it (Codex-ttb4s). The editor asks only for one it read as in
+ * none, so what it read was out of date, or not all of it.
+ */
+export class ContentInPortalError extends ConflictError {
+  constructor(context: { contentId: string }) {
+    super(
+      'This is in a portal, so only the portal opens it. Take it out of the portal first.',
+      context
+    );
+  }
+}
+
 export class SlugConflictError extends ConflictError {
   constructor(slug: string) {
     super('Content with this slug already exists', { slug });

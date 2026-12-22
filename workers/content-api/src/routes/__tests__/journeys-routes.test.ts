@@ -1329,6 +1329,40 @@ describe('GET /api/journeys/courses/by-slug — resolve summary', () => {
     expect(await res.json()).toEqual({ data: null });
   });
 
+  // Codex-ew28o: unpublishing a portal answered 404 inside it to the people
+  // who had bought it. Only they are told it exists.
+  describe('a course its creator has unpublished', () => {
+    const path = `/api/journeys/courses/by-slug?organizationId=${ORG_ID}&slug=${SLUG}`;
+    beforeEach(() => {
+      journeySpies.getCourseBySlug.mockImplementation(
+        async (_org: string, _slug: string, opts?: { withdrawn?: boolean }) =>
+          opts?.withdrawn ? COURSE_SUMMARY : null
+      );
+    });
+
+    it('is found by someone who may enter it', async () => {
+      const res = await dispatch(buildApp(USER), getReq(path));
+      expect(await res.json()).toEqual({ data: COURSE_SUMMARY });
+      expect(accessSpies.canEnterCourse).toHaveBeenCalledWith(
+        USER.id,
+        COURSE_SUMMARY.id
+      );
+    });
+
+    it('is not found by someone who may not', async () => {
+      accessSpies.canEnterCourse.mockResolvedValue(false);
+      const res = await dispatch(buildApp(USER), getReq(path));
+      expect(await res.json()).toEqual({ data: null });
+    });
+
+    it('is not found by a visitor, and is not even looked for', async () => {
+      const res = await dispatch(buildApp(null), getReq(path));
+      expect(await res.json()).toEqual({ data: null });
+      expect(journeySpies.getCourseBySlug).toHaveBeenCalledTimes(1);
+      expect(accessSpies.canEnterCourse).not.toHaveBeenCalled();
+    });
+  });
+
   it('missing organizationId → 400, service NOT called', async () => {
     const res = await dispatch(
       buildApp(USER),

@@ -30,7 +30,13 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { content, organizations } from '@codex/database/schema';
+import {
+  content,
+  courseStages,
+  courses,
+  organizations,
+  stagePractices,
+} from '@codex/database/schema';
 import {
   createUniqueSlug,
   type Database,
@@ -38,6 +44,7 @@ import {
   setupTestDatabase,
   teardownTestDatabase,
 } from '@codex/test-utils';
+import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ContentService } from '../content-service';
 
@@ -211,5 +218,52 @@ describe('ContentService — courseOnly catalogue exclusion (Codex-0biug)', () =
     );
 
     expect(result.items.map((i) => i.id)).toContain(gated.id);
+  });
+
+  // Codex-ttb4s: the editor opens a piece it read as in no portal. That read
+  // can be out of date (another tab put it back in one), so the save asks.
+  describe('letting a course-only piece open on its own', () => {
+    const open = { courseOnly: false, isFree: true };
+
+    async function putInPortal(contentId: string): Promise<string> {
+      const [course] = await db
+        .insert(courses)
+        .values({
+          organizationId: orgId,
+          creatorId,
+          slug: createUniqueSlug('course'),
+          title: 'Holds it',
+          status: 'draft',
+        })
+        .returning({ id: courses.id });
+      if (!course) throw new Error('failed to create course');
+      const [stage] = await db
+        .insert(courseStages)
+        .values({ courseId: course.id, name: 'One', sortOrder: 0 })
+        .returning({ id: courseStages.id });
+      if (!stage) throw new Error('failed to create stage');
+      await db
+        .insert(stagePractices)
+        .values({ stageId: stage.id, contentId, sortOrder: 0 });
+      return stage.id;
+    }
+
+    it('is refused while a portal holds it, a draft one too, and lands once none does', async () => {
+      const { id } = await seedPractice({ title: 'Held', courseOnly: true });
+      const stageId = await putInPortal(id);
+
+      await expect(service.update(id, open, creatorId)).rejects.toMatchObject({
+        code: 'CONFLICT',
+      });
+      // Its other fields still save: only opening it is refused.
+      await service.update(id, { title: 'Held, renamed' }, creatorId);
+
+      await db
+        .update(courseStages)
+        .set({ deletedAt: new Date() })
+        .where(eq(courseStages.id, stageId));
+      const opened = await service.update(id, open, creatorId);
+      expect(opened).toMatchObject({ courseOnly: false, isFree: true });
+    });
   });
 });
