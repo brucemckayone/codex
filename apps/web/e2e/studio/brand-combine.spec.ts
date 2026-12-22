@@ -58,6 +58,11 @@ test.describe('Brand studio: hero effects and the stack save', () => {
 
   let auth: SharedStudioAuth;
 
+  // Each case loads the brand page up to three times, and it draws several
+  // live shaders: without a graphics chip a click takes 11-14 s and a save 20 s
+  // (CI, 2026-12-22), so two saves and reloads do not fit in the usual 90 s.
+  test.slow();
+
   test.beforeAll(async () => {
     auth = await registerSharedStudioUser({ orgRole: 'owner' });
   });
