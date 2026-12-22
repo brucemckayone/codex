@@ -2316,6 +2316,7 @@ test.describe('The portals’ world (Codex-4mxee.10.3)', () => {
  * and For you's "See all N" open New since, and a visitor reaches neither.
  */
 test.describe('You and New since (Codex-4mxee.10.5)', () => {
+  const BONES = 'of-blood-and-bones';
   test.use({ viewport: { width: 1440, height: 900 } });
 
   test('the sidebar’s foot opens You, marked as the page you are on', async ({
