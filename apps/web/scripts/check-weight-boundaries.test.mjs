@@ -126,7 +126,7 @@ test('finds each dynamic form, and passes reads by name, arrow parameters named 
   assert.deepEqual(reads('const all = { ...m };'), ['...m']);
   assert.deepEqual(reads('const keys = Object.keys(m);'), ['Object.keys(m)']);
   assert.deepEqual(reads('const words = m;'), ['= m;']);
-  assert.deepEqual(reads('{m[`org_${k}`]()}'), ['m[']);
+  assert.deepEqual(reads(`{m[\`org_\${k}\`]()}`), ['m[']);
   assert.deepEqual(
     reads(
       `const a = m.org_error_go_back();

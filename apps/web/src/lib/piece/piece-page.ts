@@ -15,6 +15,7 @@ import { portalTakesOf, takesLabel } from '$lib/for-you/takes';
 import type { ForYouAccess } from '$lib/for-you/types';
 import type { ContentCourseLink } from '$lib/journeys/types';
 import { formatDurationHuman } from '$lib/utils/format';
+import { getDisplayThumbnail } from '$lib/utils/thumbnail';
 import * as m from '$paraglide/messages';
 
 export type PieceKind = 'video' | 'audio' | 'written';
@@ -290,7 +291,7 @@ export function savedOf(
     slug: row.slug ?? row.id,
     title: row.title,
     description: row.description ?? '',
-    thumbnailUrl: row.thumbnailUrl || row.mediaItem?.thumbnailUrl || null,
+    thumbnailUrl: getDisplayThumbnail(row),
     contentType: row.contentType,
     durationSeconds: row.mediaItem?.durationSeconds ?? 0,
     organizationId: row.organizationId,

@@ -66,6 +66,11 @@ const profileSchema = z.object({
 
 export type ProfileSaveResult = { ok: true } | { ok: false };
 
+/**
+ * Save the name and picture from You. A form(), not a command(): the picture
+ * is a File, which devalue cannot carry, so the browser submits the form as
+ * multipart FormData and the server reads the File from it.
+ */
 export const saveYourProfile = form(
   profileSchema,
   async ({ name, avatar, removeAvatar }): Promise<ProfileSaveResult> => {

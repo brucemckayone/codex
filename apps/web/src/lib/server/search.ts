@@ -293,7 +293,8 @@ export interface SearchRead {
 
 export interface SearchInput {
   orgId: string;
-  q: string;
+  /** The words, trimmed; absent when none were typed (gateSearchQuery reads both). */
+  q?: string;
   /**
    * With no words, a pick (H's "picked": a maker pressed, a filter chosen)
    * lists what is in it, newest first. With words these are ignored: the

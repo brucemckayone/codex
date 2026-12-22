@@ -14,6 +14,7 @@
  */
 import { takesOf } from '$lib/for-you/takes';
 import type { ForYouAccess, ForYouRead } from '$lib/for-you/types';
+import { getDisplayThumbnail } from '$lib/utils/thumbnail';
 
 /** The content types the public list reads (Explore's `type` values). */
 export type PieceType = 'video' | 'audio' | 'written';
@@ -315,7 +316,7 @@ export function pieceOf(row: {
     slug: row.slug ?? null,
     title: row.title,
     contentType: row.contentType,
-    thumbnail: row.thumbnailUrl || row.mediaItem?.thumbnailUrl || null,
+    thumbnail: getDisplayThumbnail(row),
     durationSeconds: pieceLength(row),
     publishedAt: Number.isFinite(at) ? new Date(at).toISOString() : null,
     featured: row.featured === true,

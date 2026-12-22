@@ -77,13 +77,13 @@ function writeNew(dir, bodies) {
 
 const OLD = {
   greeting: '`Hello`',
-  welcome: '`Welcome to ${params.orgName}`',
-  count: '`${params.count} items`',
+  welcome: `\`Welcome to \${params.orgName}\``,
+  count: `\`\${params.count} items\``,
 };
 const NEW = {
   greeting: '`Hello`',
-  welcome: '`Welcome to ${i?.orgName}`',
-  count: '`${i?.count} items`',
+  welcome: `\`Welcome to \${i?.orgName}\``,
+  count: `\`\${i?.count} items\``,
 };
 const params = paramsByKey(SOURCE);
 
@@ -99,7 +99,7 @@ test('the same words in both shapes: no difference, every param run called', asy
 test('a planted change to one message fails, naming that key only', async () => {
   const oldFns = await loadCatalogue(writeOld('old', OLD));
   const newFns = await loadCatalogue(
-    writeNew('new', { ...NEW, welcome: '`Welcome, ${i?.orgName}`' })
+    writeNew('new', { ...NEW, welcome: `\`Welcome, \${i?.orgName}\`` })
   );
   const { diffs } = compareCatalogues(oldFns, newFns, params);
   assert.deepEqual([...new Set(diffs.map((d) => d.key))], ['welcome']);
@@ -111,8 +111,7 @@ test('a number written differently fails on the number run only', async () => {
   const newFns = await loadCatalogue(
     writeNew('new', {
       ...NEW,
-      count:
-        "`${typeof i?.count === 'number' ? i.count.toFixed(1) : i?.count} items`",
+      count: `\`\${typeof i?.count === 'number' ? i.count.toFixed(1) : i?.count} items\``,
     })
   );
   const { diffs } = compareCatalogues(oldFns, newFns, params);

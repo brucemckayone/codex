@@ -25,7 +25,8 @@ vi.mock('$lib/components/ui/Skeleton/arrive', () => ({
   },
 }));
 
-const { default: Awaits, PENDING } = await import('./Awaits.svelte');
+const { default: Awaits } = await import('./Awaits.svelte');
+const { PENDING } = await import('./pending');
 
 const waiting = createRawSnippet(() => ({
   render: () => '<i class="skeleton"></i>',

@@ -104,14 +104,14 @@ describe('HeldPage holdOf', () => {
     ] as const;
 
   it('reads no kind’s page until a link that opens it is wanted, and only those', async () => {
-    const { wantFor } = await import('./HeldPage.svelte');
+    const { wantFor } = await import('./held-page.svelte');
     expect(seen.reads).toEqual([]);
     wantFor([linkTo('sales'), linkTo(null), linkTo('sales')], HERE, true);
     await vi.waitFor(() => expect(seen.reads).toEqual(['sales']));
   });
 
   it('reads what the page links to, then what is drawn after it, and nothing a held page draws', async () => {
-    const { wantOn } = await import('./HeldPage.svelte');
+    const { wantOn } = await import('./held-page.svelte');
     const picture = document.createElement('div');
     picture.setAttribute('inert', '');
     picture.appendChild(linkTo('piece'));
@@ -133,7 +133,7 @@ describe('HeldPage holdOf', () => {
   });
 
   it('holds no For you until its page is read, asking nothing of it before, then hands the frame on', async () => {
-    const { holdOf } = await import('./HeldPage.svelte');
+    const { holdOf } = await import('./held-page.svelte');
     seen.hold = { page: 'for-you', href: '/', at: 0 };
     // the press reads it, and is a plain move
     expect(holdOf(...press())).toBeNull();
@@ -150,7 +150,7 @@ describe('HeldPage holdOf', () => {
   });
 
   it('starts the world move for a press it holds, with the gate that hides the held page, and none for one it does not', async () => {
-    const { holdOf, wantFor } = await import('./HeldPage.svelte');
+    const { holdOf, wantFor } = await import('./held-page.svelte');
     expect(seen.listening).toBe(1);
     const held = { page: 'sales', href: '/journeys/bone-deep', at: 0 };
     seen.hold = held;

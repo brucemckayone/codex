@@ -34,9 +34,10 @@
 -->
 <script lang="ts" module>
   import { browser } from '$app/environment';
+  import { PENDING } from './pending';
 
-  /** Waiting on a read the page makes itself (a flag, not a promise). */
-  export const PENDING: unique symbol = Symbol('pending');
+  /** Waiting on a read the page makes itself (`pending.ts`). */
+  export { PENDING };
 
   type Helper = typeof import('./arrive');
   // The arrival is read after the page: a part already in never needs it.
