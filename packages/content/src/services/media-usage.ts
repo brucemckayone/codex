@@ -73,6 +73,10 @@ export const MEDIA_REFERENCE_COLUMNS: Readonly<
   'course_testimonials.avatar_media_id': {
     ignored: 'Nothing in the packages or the web app reads or writes it.',
   },
+  'course_stages.media_id': {
+    ignored:
+      "A portal stage's picture: a deleted item is left in place and lends nothing, so it never blocks a delete. The sales pages showing it are restaled through readStageOrgIds (Codex-4mxee.10.18).",
+  },
 };
 
 /** Media ids held in JSON, with no foreign key: listed by hand. */
