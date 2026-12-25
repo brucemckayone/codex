@@ -233,9 +233,11 @@
     color: var(--color-text-secondary);
   }
 
+  /* The tracks are the frame's own size: an automatic one grows with a tall
+     picture, whose top and bottom are then cut off. */
   .picture__frame {
     display: grid;
-    place-items: center;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     aspect-ratio: 16 / 9;
     overflow: hidden;
     border: var(--border-width) var(--border-style) var(--color-border);
