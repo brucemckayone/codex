@@ -34,8 +34,8 @@ function shutWords(shut: readonly Piece[], access: ForYouAccess): string {
   );
 }
 
-/** An order by name or by length is kept, but none of the five ever begins a list. */
-function quietNotFirst(pieces: readonly Piece[]): Piece[] {
+/** The order is kept, but none of the five ever begins it while there is another. */
+export function quietNotFirst(pieces: readonly Piece[]): Piece[] {
   const at = pieces.findIndex((piece) => !isQuiet(piece));
   return at > 0
     ? [pieces[at] as Piece, ...pieces.slice(0, at), ...pieces.slice(at + 1)]

@@ -139,9 +139,23 @@ function group<K extends Narrow>(
   return { key, title, choices, ...more };
 }
 
+/** How many are open to them, with the other choices as they are; null when that is not known. */
+export const openCount = (of: Choosing): number | null => {
+  const { access } = of.ground;
+  if (!access.ok) return null;
+  return counter(
+    of,
+    'who'
+  )((piece) => waysOf(piece, access.value).includes('open'));
+};
+
+/** How many pass everything but a length, because they give none. */
+export const unsaid = (of: Choosing): number =>
+  counter(of, 'len')((piece) => piece.durationSeconds === null);
+
 /** "Three give no length.", for what the list of lengths cannot place. */
 function noLength(of: Choosing): string | null {
-  const n = counter(of, 'len')((piece) => piece.durationSeconds === null);
+  const n = unsaid(of);
   if (n === 0) return null;
   return n === 1
     ? m.drawn_explore_unknown_one()

@@ -16,7 +16,7 @@
   interface Props {
     items: readonly T[];
     key: (item: T) => string;
-    /** One line: an `<li>`. */
+    /** One line: an `<li>`. A card in it says its own `data-id`, and the `<li>` then has none. */
     line: Snippet<[T]>;
     /** Its own on the page, where an address has more than one. */
     name?: string;
@@ -41,7 +41,7 @@
     const from = count;
     showUpTo(id, count + step);
     await tick();
-    const come = [...(root?.querySelectorAll<HTMLElement>('li[data-id]') ?? [])].slice(from);
+    const come = [...(root?.querySelectorAll<HTMLElement>(':scope > ul > li') ?? [])].slice(from);
     come[0]?.querySelector<HTMLElement>('a, button')?.focus({ preventScroll: true });
     if (reducedMotion()) return;
     come.slice(0, 12).forEach((item, i) => {
