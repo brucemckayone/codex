@@ -26,6 +26,7 @@
   import { startPracticeInTap } from '$lib/portals/inside/start';
   import { createWalk, type WalkOpened } from '$lib/portals/inside/walk.svelte';
   import * as m from '$paraglide/messages';
+  import { createSteps } from '../move/steps';
   import Finished from '../portal/Finished.svelte';
   import Home from '../portal/Home.svelte';
   import Practice from '../portal/Practice.svelte';
@@ -38,10 +39,15 @@
   const hosted = hasPlayerHost();
 
   let root = $state<HTMLElement>();
+  /** A move inside it is no navigation: the look is asked to draw it here. */
+  const steps = createSteps();
+  onMount(steps.watch);
 
   const walk = createWalk(
     props,
     {
+      leaving: (next, { back, event }) =>
+        steps.leave({ from: walk.hrefOf(walk.view), to: walk.hrefOf(next), back, event }),
       moved,
       marked,
       // Finished somewhere else: told here once, from its last practice on.
@@ -84,6 +90,7 @@
       // One that is done and stands still does not follow them about.
       const over = was !== null && was !== onScreen && player.piece?.id === was && player.paused;
       if (over && walk.path.list.some((x) => x.contentId === was && x.state === 'done')) player.close();
+      steps.land();
     });
   }
 
