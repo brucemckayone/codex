@@ -2010,6 +2010,10 @@ export function createServerApi(
             id: string | null;
             name: string;
             gloss: string | null;
+            /** Left out: what the stage has is kept. `null` clears it. */
+            about?: string | null;
+            /** As `about`. */
+            mediaId?: string | null;
             practices: Array<{ contentId: string }>;
           }>;
         }

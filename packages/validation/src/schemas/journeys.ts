@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { createSlugSchema, priceCentsSchema, uuidSchema } from '../primitives';
 import { COVER_ENGRAVING_INKS } from '../pure/cover-engraving';
+import { STAGE_ABOUT_MAX_LENGTH } from '../pure/limits';
 import { createSearchQuerySchema } from '../shared/search-schema';
 import {
   buttonActionSchema,
@@ -739,9 +740,6 @@ export type SetJourneyFeaturedBody = z.infer<
  * course from the page. A practice is a JOIN to a `content` row (never free
  * text), so its only editable field here is which content it points at.
  */
-
-/** At most this many characters in a stage's `about` (portal round P4). */
-export const STAGE_ABOUT_MAX_LENGTH = 320;
 
 /** One practice in the save body — a reference to an existing content row. */
 export const saveCurriculumPracticeSchema = z.object({
