@@ -92,6 +92,19 @@ const SIZED_AT_DECLARATION: Record<
       },
     ],
   },
+  // A portal's red engraving is one file, 960 wide, on paper and in the dark:
+  // like a logo, there is no other to choose. The photograph it stands in for
+  // until it is made has every size, and its `<img>` has a srcset.
+  'lib/look/drawn/parts/Engraving.svelte': {
+    paper: [/const paper = \$derived\(ok\(engraving\?\.paper\)\)/],
+    dark: [/const dark = \$derived\(ok\(engraving\?\.dark\)\)/],
+  },
+  // The same two files, shown to the creator in the studio.
+  'lib/components/studio/cover-engraving/CoverDrawings.svelte': {
+    'drawings[ground]': [
+      /const drawings = \$derived\(sellMedia\.coverEngraving\)/,
+    ],
+  },
 };
 
 function svelteFiles(dir: string): string[] {
