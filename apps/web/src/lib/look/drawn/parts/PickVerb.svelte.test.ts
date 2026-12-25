@@ -24,6 +24,7 @@ vi.mock('$lib/components/player/global-player.svelte', () => ({
 }));
 const said = vi.hoisted(() => ({ error: vi.fn() }));
 vi.mock('$lib/components/ui/Toast', () => ({ toast: said }));
+vi.mock('$lib/components/ui/Toast/toast-store', () => ({ toast: said }));
 
 const shop = vi.hoisted(() => ({
   keys: [] as string[],
@@ -169,7 +170,7 @@ describe('what one press does under a pick', () => {
     draw(PIECE);
     button().click();
     await vi.waitFor(() =>
-      expect(said.error).toHaveBeenCalledWith(m.checkout_refusal_problem())
+      expect(said.error).toHaveBeenCalledWith(m.offline_could_not_reach())
     );
     expect(shop.errorPage).not.toHaveBeenCalled();
     expect(words()).toBe(KEEP);
