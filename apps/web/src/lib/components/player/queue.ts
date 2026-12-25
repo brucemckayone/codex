@@ -29,8 +29,15 @@ export function playableOf(id: string): PlayablePiece | undefined {
 const HOLDER = '[data-queue], section, ol, ul';
 const MAX = 8;
 
-/** A heading's own words, without a count after them ("Continue 4"). */
+/**
+ * What Up next says it came from: the name the list was given
+ * (`data-queue="Carry on"`), for a list whose heading stands outside it and
+ * whose cards have headings of their own. Else its heading's own words,
+ * without a count after them ("Continue 4").
+ */
 function nameOf(holder: HTMLElement): string {
+  const given = holder.dataset.queue?.trim();
+  if (given) return given;
   const h = holder.querySelector('h2, h3');
   const first = h?.firstChild;
   const text =
