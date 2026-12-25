@@ -75,7 +75,7 @@ vi.mock('$lib/components/ui/PortalWorld/world-driver', () => ({
 }));
 
 import { loadPlayerCore } from '$lib/components/player/load-core';
-import { countsOf, personOf, pieceOf } from '$lib/front/front-data';
+import { countsOf, pieceOf } from '$lib/front/front-data';
 import { catalogueOf } from '$lib/front/front-model';
 import type { FrontLoad } from '$lib/front/front-page';
 import { frontPageOf } from '$lib/front/front-page';
@@ -271,15 +271,14 @@ describe('the Front: who is looking, after load', () => {
 
 describe('the Front: who makes this', () => {
   it('leads to what each has made here, at an address this space has', async () => {
-    const person = (name: string, username: string | null) =>
-      personOf({
-        id: name,
-        name,
-        username,
-        avatarUrl: null,
-        bio: 'Teaches breath.',
-        contentCount: 3,
-      });
+    const person = (name: string, username: string | null) => ({
+      id: name,
+      name,
+      username,
+      avatarUrl: null,
+      bio: 'Teaches breath.',
+      contentCount: 3,
+    });
     const people = [person('Luna Moss', 'luna'), person('Sam', null)];
     component = mount(Front, {
       target: document.body,
