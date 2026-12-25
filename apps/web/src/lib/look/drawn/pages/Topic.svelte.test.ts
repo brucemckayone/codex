@@ -250,6 +250,45 @@ describe("a topic's page, drawn", () => {
     );
   });
 
+  describe('one of theirs that is closed to them now', () => {
+    const ground = async (more: Pick<ForYouPortal, 'disputeHold'>) => {
+      const mine = {
+        ...PORTAL,
+        status: 'in-progress',
+        completedPractices: 2,
+        totalPractices: 5,
+        open: false,
+        path: null,
+        noPath: 'closed',
+        ...more,
+      } as unknown as ForYouPortal;
+      await show(data({ yours: { ok: true, value: [mine] } }));
+      const found = root.querySelector('.tp-u');
+      return {
+        says: found?.textContent ?? '',
+        way: found?.querySelector('a.dr-btn')?.getAttribute('href') ?? null,
+      };
+    };
+
+    it('says how to get back in, when nothing holds it back', async () => {
+      const { says, way } = await ground({ disputeHold: null });
+      expect(says).toContain(m.drawn_portals_closed());
+      expect(says).toContain('£49');
+      expect(way).not.toBeNull();
+      expect(way).not.toContain('dashboard');
+    });
+
+    it.each([
+      ['a payment holds it back', { disputeHold: 'purchase_dispute' }],
+      ['nobody said why', {}],
+    ] as const)('asks nothing and leads nowhere: %s', async (_, more) => {
+      const { says, way } = await ground(more);
+      expect(says).toContain('Come home');
+      expect(says).not.toContain('£');
+      expect(way).toBeNull();
+    });
+  });
+
   it('keeps the ground for a portal on its way, and none where there is none', async () => {
     const portals = new Promise<never>(() => {});
     await show(data({ portals }), '/topics/healing', { portalCount: 1 });
