@@ -45,9 +45,11 @@ describe('leavingWords', () => {
 
   test('nobody can join yet: it says who can still open them', () => {
     expect(leavingWords(['X', 'Y'], false)).toBe(
-      'Saving takes 2 pieces out of your library and topics: X and Y. Nobody new can join this portal yet, so only your team, and anyone already in it, can open them.'
+      'Saving takes 2 pieces out of your library and topics: X and Y. Nobody new can join this portal yet, so only your team, and anyone who already has it, can open them.'
     );
-    expect(leavingWords(['X'], false)).toMatch(/already in it, can open it\.$/);
+    expect(leavingWords(['X'], false)).toMatch(
+      /already has it, can open it\.$/
+    );
   });
 
   test('the server did not say: nothing is claimed about who can open them', () => {
