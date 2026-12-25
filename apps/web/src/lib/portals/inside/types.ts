@@ -19,6 +19,12 @@ export interface InsidePracticePart {
   bodyHtml: string | null;
   /** A reading's text that did not render: the page says it did not load. */
   bodyUnavailable: boolean;
+  /**
+   * On the path, and it does not open: it is for the team and you are not in
+   * it, or its film is not ready to play yet. No text and no stream, and it can
+   * still be ticked. Absent from an older worker.
+   */
+  shut?: 'team' | 'notReady' | null;
   /** Where you were in it, in seconds. */
   initialProgressSeconds: number;
   /** How often you started it again; absent from an older worker. */

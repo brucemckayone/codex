@@ -936,6 +936,12 @@ export interface InCoursePracticeData {
    * (Codex-sb3sr).
    */
   bodyHtml: string | null;
+  /**
+   * It is on the path and does not open: it is for the team and they are not
+   * in it, or its film is not ready to play yet. No text and no stream. Absent
+   * or null otherwise, and from an older worker.
+   */
+  shut?: 'team' | 'notReady' | null;
   /** Resume position for media (seconds). */
   initialProgressSeconds: number;
   /** How often they started it again; an older worker omits it. */

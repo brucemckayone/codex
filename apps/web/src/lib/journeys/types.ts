@@ -193,6 +193,8 @@ export interface InCoursePracticeData {
   waveformUrl: string | null;
   /** Rendered body HTML for `written` practices; null for media. */
   bodyHtml: string | null;
+  /** For the team, or a film not ready to play: no text and no stream. */
+  shut?: 'team' | 'notReady' | null;
   /**
    * The practice has stored text that did not render (the render failed and
    * logged why). The pane says so, rather than "no written guidance", and
