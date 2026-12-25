@@ -365,8 +365,10 @@
   // page of the org, so it shows the look, tried on or saved (`$lib/look/preview`).
   const look = $derived(isStudio ? null : data.look);
   const hasBranding = $derived(!!brandPrimary && !look);
-  // Its frame, for someone inside: an each of one, never an {#if} child (async mode).
-  const drawnFrame = $derived(look?.Start && inside && !bare ? [look] : []);
+  // Its frame, for someone inside, or a visitor's on a page drawn for them: an
+  // each of one, never an {#if} child (async mode).
+  const drawnFrame = $derived(look?.Start && !bare ? [look] : []);
+  const visiting = $derived(!inside && drawnFrame.length > 0);
   // Today's stands wherever the look draws neither a frame nor the whole window.
   const todaysFrame = $derived(drawnFrame.length === 0 && !drawnSales);
   // The shared styles, then the page's own: it comes with the page (`drawnPage`)
@@ -782,7 +784,7 @@
   data-org-brand={brandInputAttributes['data-org-brand'] ? '' : undefined}
   data-org-bg={brandInputAttributes['data-org-bg'] ? '' : undefined}
   data-hero-shader-active={shaderActive && !look ? '' : undefined}
-  data-frame={framed ? 'inside' : undefined}
+  data-frame={framed ? 'inside' : visiting ? 'visit' : undefined}
   data-look={look ? 'drawn' : undefined}
   data-land={look?.landOf?.(page.route.id)}
   data-ground={look?.groundOf?.(page.route.id)}
@@ -861,7 +863,7 @@
     id="main-content"
     class="org-main"
     class:org-main--studio={isStudio}
-    class:org-main--front={bare}
+    class:org-main--front={bare || visiting}
     class:org-main--cover={salesPage}
     data-leaving={leaving && !arriving ? '' : undefined}
     data-arriving={arriving && !ownMoves() ? '' : undefined}
@@ -878,7 +880,7 @@
 
   <!-- Visitors keep the org footer; inside the org it is hidden, as H
        (owner, 2026-12-16: "Hide it inside, as H"). -->
-  {#if showsOrgFooter({ studio: isStudio, inside }) && !bare}
+  {#if showsOrgFooter({ studio: isStudio, inside }) && !bare && !visiting}
     <footer class="org-footer">
       <div class="footer-inner">
         <p class="powered-by">
@@ -895,7 +897,13 @@
   {/if}
 
   {#each drawnFrame as frame (frame.End)}
-    <frame.End orgId={data.org.id} onSearch={() => setShown('search', true)} {covered} />
+    <frame.End
+      orgId={data.org.id}
+      onSearch={() => setShown('search', true)}
+      {covered}
+      membership={data.enableSubscriptions}
+      signedIn={!!data.user}
+    />
   {/each}
   {#if inside && todaysFrame}
     <!-- The desktop's action bar, at the foot of the main panel (md up):

@@ -23,6 +23,10 @@ vi.mock(
 vi.mock('./drawn/frame/Start.svelte', part('start', { default: 'Start' }));
 vi.mock('./drawn/frame/End.svelte', part('end', { default: 'End' }));
 vi.mock('./drawn/frame/ripple', part('ripple', { ripple: {} }));
+vi.mock(
+  './drawn/visit',
+  part('visit', { visit: async () => ({ fonts: 'f', Start: 'Bar' }) })
+);
 
 let lookHere: typeof import('./frame').lookHere;
 beforeEach(async () => {
@@ -45,6 +49,7 @@ const OTHERS = [
 ];
 const HOME = '/_org/[slug]/(space)';
 const SALES = '/_org/[slug]/(space)/journeys/[journeySlug]';
+const PIECE = '/_org/[slug]/(space)/content/[contentSlug]';
 const at = (id: string) => ({ depends: vi.fn(), route: { id } });
 
 describe('the frame', () => {
@@ -78,7 +83,14 @@ describe('the frame', () => {
     );
   });
 
-  it('is the typeface alone for a visitor, on a page drawn for visitors', async () => {
+  it('is a bar, a Menu and a foot for a visitor on a page drawn for them, and none of the inside', async () => {
+    const look = await lookHere(at(PIECE), MARROW, false);
+    expect(look).toMatchObject({ Start: 'Bar' });
+    expect(await lookHere(at(PIECE), MARROW, false)).toBe(look);
+    expect(read.parts).toEqual(['visit']);
+  });
+
+  it('is the typeface alone on one that is the whole window by itself', async () => {
     const look = await lookHere(at(SALES), MARROW, false);
     expect(look).toEqual({ fonts: 'f' });
     expect(read.parts).toEqual(['fonts']);
@@ -89,7 +101,6 @@ describe('the frame', () => {
       HOME,
       '/_org/[slug]/(space)/explore',
       '/_org/[slug]/(space)/pricing',
-      '/_org/[slug]/(space)/content/[contentSlug]',
       '/_org/[slug]/(space)/journeys/[journeySlug]/checkout',
     ]) {
       expect(await lookHere(at(id), MARROW, false)).toBeNull();
