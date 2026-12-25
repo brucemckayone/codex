@@ -12,6 +12,15 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FrontFacts } from '$lib/front/front-editor';
+
+const tryLook = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock('./look-preview', async (original) => ({
+  ...(await original<typeof import('./look-preview')>()),
+  tryLook,
+}));
+const ORG = vi.hoisted(() => ({ slug: 'acme' }));
+vi.mock('$app/state', () => ({ page: { data: { org: ORG } } }));
+
 import { brandEditor } from './brand-editor-store.svelte';
 import {
   BRAND_PREVIEW_MESSAGE_TYPE,
@@ -228,6 +237,7 @@ describe('createBrandPreviewSender (studio → iframe)', () => {
 describe('initBrandPreviewBridge (iframe applier)', () => {
   beforeEach(() => {
     brandEditor.close(); // reset the module-singleton store: pending → null
+    tryLook.mockClear();
   });
   afterEach(() => {
     brandEditor.close();
@@ -251,6 +261,24 @@ describe('initBrandPreviewBridge (iframe applier)', () => {
     // Applied through the store → drives the WP-1.1 injection seam.
     expect(brandEditor.pending?.primaryColor).toBe('#123456');
     expect(brandEditor.isOpen).toBe(true);
+    teardown();
+  });
+
+  it('has the page try on the look the draft holds, from its parent only', () => {
+    const win = makeTarget();
+    const teardown = initBrandPreviewBridge(win.target);
+    const data = {
+      type: BRAND_PREVIEW_MESSAGE_TYPE,
+      vars: makeState({ tokenOverrides: { 'org-look': 'drawn' } }),
+    };
+    win.dispatch({
+      source: win.parent,
+      origin: 'https://evil.example',
+      data,
+    });
+    expect(tryLook).not.toHaveBeenCalled();
+    win.dispatch({ source: win.parent, origin: ORIGIN, data });
+    expect(tryLook.mock.calls).toEqual([[ORG, { 'org-look': 'drawn' }]]);
     teardown();
   });
 

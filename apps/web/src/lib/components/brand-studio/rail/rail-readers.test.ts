@@ -13,7 +13,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { RAIL_GROUPS, type RailControlId } from './rail-model';
+import { type RailControlId, railGroups } from './rail-model';
 
 const SRC = join(__dirname, '..', '..', '..', '..');
 const LAYOUT = 'routes/_org/[slug]/+layout.svelte';
@@ -46,6 +46,7 @@ const READERS: Partial<Record<RailControlId, readonly Reader[]>> = {
   front: [
     { file: 'lib/front/front-page.ts', reads: /readFront\(org\.front\)/ },
   ],
+  look: [{ file: 'lib/look/pages.ts', reads: /lookOf\(org\)/ }],
 };
 
 /**
@@ -103,7 +104,8 @@ function isLive(file: string): boolean {
   return SOURCES.some((s) => s.file !== file && from.test(s.code));
 }
 
-const CONTROLS = RAIL_GROUPS.flatMap((group) =>
+// Every control any org can be offered.
+const CONTROLS = railGroups(true).flatMap((group) =>
   group.controls.map((control) => control.id)
 );
 

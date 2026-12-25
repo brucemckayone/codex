@@ -73,11 +73,13 @@
     fullscreen?: boolean;
     onToggleFullscreen?: () => void;
     /**
-     * "Your selling page" is open (Codex-4mxee.12.3): the preview turns to the
-     * selling page as a visitor sees it (H: "every change here shows it to a
-     * visitor in the preview"). Leaving the control keeps whatever is shown.
+     * The page the rail's open control is about: the preview turns to it as the
+     * control opens. "Your selling page" turns it to that page as a visitor
+     * sees it (Codex-4mxee.12.3; H: "every change here shows it to a visitor
+     * in the preview"), the look to a member's. Null, as when the control is
+     * left, keeps whatever is shown.
      */
-    showFront?: boolean;
+    turnTo?: PreviewRouteId | null;
   }
 
   const {
@@ -87,7 +89,7 @@
     reloadToken = 0,
     fullscreen = false,
     onToggleFullscreen,
-    showFront = false,
+    turnTo = null,
   }: Props = $props();
 
   // Canvas view state. Route + device are local; the light/dark choice is NOT —
@@ -97,7 +99,7 @@
   // preview together (the old split control let them drift out of sync).
   let route = $state<PreviewRouteId>('landing');
   $effect(() => {
-    if (showFront) route = 'front';
+    if (turnTo) route = turnTo;
   });
   let device = $state<PreviewDeviceId>('desktop');
   // Side-by-side is a canvas-only VIEW augmentation (compare light + dark at
