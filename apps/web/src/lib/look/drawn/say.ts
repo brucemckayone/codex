@@ -150,6 +150,35 @@ export const countPieces = (n: number): string =>
 export const numberWord = (n: number): string =>
   m.drawn_numbers().split(' ')[n - 1] ?? String(n);
 
+/** What is counted: a piece by its kind, a portal, or things of any kind. */
+export type Counted = 'video' | 'audio' | 'written' | 'portal' | 'thing';
+
+const COUNTED: Record<
+  Counted,
+  {
+    one: (n: { count: string }) => string;
+    some: (n: { count: string }) => string;
+  }
+> = {
+  video: { one: m.drawn_count_film_one, some: m.drawn_count_film },
+  audio: { one: m.drawn_count_recording_one, some: m.drawn_count_recording },
+  written: { one: m.drawn_count_read_one, some: m.drawn_count_read },
+  portal: { one: m.drawn_count_portal_one, some: m.drawn_count_portal },
+  thing: { one: m.drawn_count_thing_one, some: m.drawn_count_thing },
+};
+
+/** "two films", "one recording". `figures` for a button or a line of them: "2 films". */
+export function countOf(
+  what: Counted,
+  n: number,
+  { figures = false } = {}
+): string {
+  const { one, some } = COUNTED[what];
+  return (n === 1 ? one : some)({
+    count: figures || n === 0 ? String(n) : numberWord(n),
+  });
+}
+
 /** The first letter of a sentence. */
 export const capital = (words: string): string =>
   words.charAt(0).toLocaleUpperCase('en-GB') + words.slice(1);
