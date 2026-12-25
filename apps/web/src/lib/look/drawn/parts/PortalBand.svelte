@@ -14,7 +14,7 @@
   import { startPracticeHref, startPracticeInTap } from '$lib/portals/inside/start';
   import { formatDurationHuman } from '$lib/utils/format';
   import * as m from '$paraglide/messages';
-  import { countPractices, countStages, whatIs } from '../say';
+  import { holdsWords, whatIs } from '../say';
   import Engraving from './Engraving.svelte';
   import Icon from './Icon.svelte';
   import Line from './Line.svelte';
@@ -57,9 +57,7 @@
     if (path) return null;
     if (card.status === 'completed') return m.for_you_portal_finished();
     if (card.status === 'not-started') {
-      return card.practiceCount > 0
-        ? m.drawn_gate_holds({ practices: countPractices(card.practiceCount), stages: countStages(card.stageCount) })
-        : null;
+      return card.practiceCount > 0 ? holdsWords(card.practiceCount, card.stageCount) : null;
     }
     return m.for_you_portal_practices({ done: String(card.completedPractices), total: String(card.totalPractices) });
   });

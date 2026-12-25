@@ -68,7 +68,7 @@
   import Waiting from '../parts/Waiting.svelte';
   import { cardOf, choicesFor, choicesUnderWay, pieceHref, playableUnderWay } from '../piece';
   import { quietLast } from '../quiet';
-  import { countPieces, farOf, howPiece, howPortal } from '../say';
+  import { capital, countPieces, farOf, howPiece, howPortal } from '../say';
   import Sky from '../sky/Sky.svelte';
   import {
     beginWith,
@@ -190,7 +190,7 @@
   }
   const day = (piece: ForYouPiece) => {
     const words = piece.publishedAt ? sinceWords(piece.publishedAt, now) : '';
-    return words ? words.charAt(0).toLocaleUpperCase('en-GB') + words.slice(1) : '';
+    return words ? capital(words) : '';
   };
 
   // ── The bar at the foot: the two halves, and how many are new ────────

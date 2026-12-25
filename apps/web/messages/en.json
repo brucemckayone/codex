@@ -5430,5 +5430,6 @@
   "drawn_topics_fewer": "Fewer topics",
   "drawn_place_renews": "It renews on {date}.",
   "drawn_path_left": "{done} of {total} practices done, about {time} to go.",
-  "drawn_path_done": "{done} of {total} practices done."
+  "drawn_path_done": "{done} of {total} practices done.",
+  "drawn_numbers": "one two three four five six seven eight nine ten"
 }

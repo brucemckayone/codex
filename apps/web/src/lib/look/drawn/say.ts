@@ -14,7 +14,7 @@ import type { JourneyCardView } from '$lib/page-builder';
 import {
   continueProgress,
   formatDurationHuman,
-  formatPrice,
+  formatPriceSaid,
 } from '$lib/utils/format';
 import * as m from '$paraglide/messages';
 
@@ -93,7 +93,7 @@ function howWords(
     case 'members':
       return member ? m.drawn_how_other_plan() : m.drawn_how_member();
     case 'price': {
-      const price = formatPrice(takes.cents);
+      const price = formatPriceSaid(takes.cents);
       return onPlan && !member
         ? m.drawn_how_either({ price })
         : m.drawn_how_keep({ price });
@@ -146,12 +146,29 @@ export function howPortal(
 export const countPieces = (n: number): string =>
   n === 1 ? m.drawn_pieces_one() : m.drawn_pieces({ count: String(n) });
 
+/** A number inside a sentence: up to ten in words, then in figures. */
+export const numberWord = (n: number): string =>
+  m.drawn_numbers().split(' ')[n - 1] ?? String(n);
+
+/** The first letter of a sentence. */
+export const capital = (words: string): string =>
+  words.charAt(0).toLocaleUpperCase('en-GB') + words.slice(1);
+
 export const countPractices = (n: number): string =>
   n === 1
-    ? m.card_meta_practices_one({ count: n })
-    : m.card_meta_practices({ count: n });
+    ? m.card_meta_practices_one({ count: numberWord(n) })
+    : m.card_meta_practices({ count: numberWord(n) });
 
 export const countStages = (n: number): string =>
   n === 1
-    ? m.card_meta_stages_one({ count: n })
-    : m.card_meta_stages({ count: n });
+    ? m.card_meta_stages_one({ count: numberWord(n) })
+    : m.card_meta_stages({ count: numberWord(n) });
+
+/** What a portal holds: "Four practices, in three stages." */
+export const holdsWords = (practices: number, stages: number): string =>
+  capital(
+    m.drawn_gate_holds({
+      practices: countPractices(practices),
+      stages: countStages(stages),
+    })
+  );
