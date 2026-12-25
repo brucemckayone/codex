@@ -227,6 +227,13 @@ export const PORTALS = {
       }),
     ],
   },
+  /** One way in, at a long price, and one long word where a row of them would be. */
+  dear: {
+    ...base,
+    course: course({ title: 'Transformation' }),
+    stages: THREE.map((s) => ({ ...s, gloss: 'Transformation, slowly.' })),
+    offer: { ...ONCE, purchase: { priceCents: 124999 } },
+  },
   /** The price could not be read. */
   unread: { ...base, course: course(), stages: THREE, offer: null },
   /** Read, and there is no way in. */

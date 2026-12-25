@@ -34,6 +34,8 @@ export interface Moment {
   giving: Giving;
   /** How far the first opening has opened, 0 to 1. */
   opened: number;
+  /** Less motion: a picture that comes late is there at once. */
+  still: boolean;
 }
 
 const NO_TREE: Four = [0, 0, 100, 0];
@@ -443,7 +445,7 @@ export function makeScene(
     }
     const sight = L.sights.get(o.id);
     if (sight) outThere(L, o, n, sight, moment);
-    if (n.pic?.ready)
+    if (n.pic?.ready && !moment.still)
       n.much = (n.much ?? 1) * smooth(0, 500, performance.now() - n.pic.since);
     if (giving.el === o.el && giving.amt > 0.5) {
       n.give = [giving.at, giving.w, giving.amt, L.H * 0.2];

@@ -32,10 +32,11 @@
   } from '$lib/portals/sales/facts';
   import type { DocStage } from '$lib/portals/sales/document';
   import Cover from '../Cover.svelte';
+  import { keepDrawn } from '../keep-drawn.svelte';
   import { type DrawnPageProps, OFFER_PARAM } from '../props';
   import BigWords from './BigWords.svelte';
   import { hex, touchColours } from './colours';
-  import { startTouch, type TouchPage } from './touch';
+  import { startTouch } from './touch';
   import TwoInk from './TwoInk.svelte';
   import { opennessOf, type Wall, wallsOf } from './words';
 
@@ -66,21 +67,16 @@
   const way = $derived(ways?.find((one) => one.pathId === picked) ?? ways?.[0]);
 
   let root: HTMLElement | undefined = $state();
-  let page: TouchPage | null = null;
-  $effect(() => {
-    if (!root || !doc.stages.length) return;
-    // What was chosen before the page was ready counts.
-    const chosen = root.querySelector<HTMLInputElement>(`[name=${OFFER_PARAM}]:checked`);
-    if (chosen) picked = chosen.value;
-    page = startTouch(root, brand);
-    return () => {
-      page?.destroy();
-      page = null;
-    };
-  });
-  $effect(() => {
-    void guideImage;
-    page?.refresh();
+  keepDrawn({
+    // A portal with no stages yet has no wall to open.
+    root: () => (doc.stages.length ? root : null),
+    start(on) {
+      // What was chosen before the page was ready counts.
+      const chosen = on.querySelector<HTMLInputElement>(`[name=${OFFER_PARAM}]:checked`);
+      if (chosen) picked = chosen.value;
+      return startTouch(on, brand);
+    },
+    news: () => [doc, guideImage],
   });
 
   const sideOf = (i: number, wall: Wall) => {
@@ -130,7 +126,7 @@
         <BigWords id="n{n}" alone text={stage.name} {track} />
       {/if}
       {#if wall === 'shut'}
-        <button class="press rest" type="button" data-rest>Rest your hand here</button>
+        <button class="press rest" type="button" data-rest data-hand>Rest your hand here</button>
       {/if}
       <div class="about">
         {#if stage.about}<p>{stage.about}</p>{/if}
@@ -167,8 +163,6 @@
   style:--head-weight={brand.head.weight}
   style:--track="{track}em"
 >
-  {#if doc.stages.length}<canvas class="view" aria-hidden="true"></canvas>{/if}
-
   <section id="start" data-part="start" aria-labelledby="title" tabindex="-1">
     <i class="open" data-open="start"></i>
     <nav class="top" aria-label={doc.org}>
