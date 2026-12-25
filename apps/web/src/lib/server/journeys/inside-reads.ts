@@ -50,8 +50,9 @@ export async function readInsidePractice(
     if (!data) return { ok: false };
     // Only an answered no withholds the stream: a check that failed is not a
     // no, so the part fails, and the page offers Try again.
-    let viewable = true;
-    if (data.practice.contentType !== 'written') {
+    const shut = data.shut ?? null;
+    let viewable = shut === null;
+    if (viewable && data.practice.contentType !== 'written') {
       try {
         viewable = await resolveCanView(ctx, null, data.practice.contentId);
       } catch (err) {
@@ -71,6 +72,7 @@ export async function readInsidePractice(
         waveformUrl: viewable ? data.waveformUrl : null,
         bodyHtml: data.bodyHtml,
         bodyUnavailable: data.bodyUnavailable,
+        shut,
         initialProgressSeconds: data.initialProgressSeconds,
         restarts: data.restarts,
       },

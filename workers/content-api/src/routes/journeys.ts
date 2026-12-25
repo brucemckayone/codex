@@ -1,4 +1,8 @@
-import { DEFAULT_STREAMING_URL_TTL_SECONDS } from '@codex/access';
+import {
+  AccessDeniedError,
+  DEFAULT_STREAMING_URL_TTL_SECONDS,
+  MediaNotReadyForStreamingError,
+} from '@codex/access';
 import { logCacheStats, VersionedCache } from '@codex/cache';
 import type {
   DroppedEngraving,
@@ -498,13 +502,28 @@ app.get(
 );
 
 /**
+ * Why a practice on the path does not open, when it is something to say and
+ * not a fault: it is for the team, or its film has no playable file yet (which
+ * is only found once access is granted). Trying again would change neither.
+ */
+function shutFor(error: unknown): 'team' | 'notReady' | null {
+  if (error instanceof MediaNotReadyForStreamingError) return 'notReady';
+  return error instanceof AccessDeniedError &&
+    error.context?.reason === 'team_only'
+    ? 'team'
+    : null;
+}
+
+/**
  * GET /api/journeys/courses/:courseId/practices/:contentSlug
  *
  * In-course player payload (SPEC §14): the practice + ordered playlist +
  * server-known completions + resume position, plus a SIGNED streaming URL for
  * media (minted by `ContentAccessService.getStreamingUrl`, which enforces
  * `canView` + signs — the single authority). Written practices carry `body`
- * and null stream URLs. Gated on `canEnterCourse` — deny → `null`.
+ * and null stream URLs. Gated on `canEnterCourse` — deny → `null`. A practice
+ * for the team, to anybody else, comes with `shut: 'team'` and neither; a film
+ * with no playable file yet with `shut: 'notReady'`.
  * @returns {InCoursePracticeData | null}
  */
 app.get(
@@ -538,10 +557,11 @@ app.get(
       );
       if (!data) return null;
 
-      // Media practices get a signed HLS URL from the SAME signing authority the
-      // /stream route uses (getStreamingUrl also re-checks canView). Written
-      // practices render from body — no stream, URLs stay null.
-      if (data.practice.contentType !== 'written') {
+      // Being in the portal opens the page, not every piece on its path: one for
+      // the team is there and closed to everybody else. So each practice asks
+      // the authority /stream asks, a reading too: its words are its film.
+      // (A reading has nothing to sign, and its URLs come back null.)
+      try {
         const stream = await ctx.services.access.getStreamingUrl(userId, {
           contentId: data.practice.contentId,
           expirySeconds: DEFAULT_STREAMING_URL_TTL_SECONDS,
@@ -551,9 +571,13 @@ app.get(
           streamingUrl: stream.streamingUrl,
           waveformUrl: stream.waveformUrl,
         };
+      } catch (error) {
+        // The page keeps its name and says why it is shut. Every other refusal
+        // is the error it was.
+        const shut = shutFor(error);
+        if (!shut) throw error;
+        return { ...data, body: null, bodyHtml: null, shut };
       }
-
-      return data;
     },
   })
 );

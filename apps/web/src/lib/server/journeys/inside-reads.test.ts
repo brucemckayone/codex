@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from 'vitest';
 const seen = vi.hoisted(() => ({
   canView: (async () => true) as () => Promise<boolean>,
   logged: [] as string[],
+  part: {} as object,
 }));
 
 vi.mock('$lib/server/journeys/round-d-seam', () => ({
@@ -18,6 +19,7 @@ vi.mock('$lib/server/journeys/round-d-seam', () => ({
     bodyHtml: null,
     bodyUnavailable: false,
     initialProgressSeconds: 0,
+    ...seen.part,
   }),
   resolveCanView: () => seen.canView(),
 }));
@@ -55,6 +57,22 @@ describe('readInsidePractice: the view check', () => {
     };
     expect(await read()).toEqual({ ok: false });
     expect(seen.logged).toEqual(['Inside: the view check was not read']);
+  });
+});
+
+describe('readInsidePractice: one for the team', () => {
+  it('is shut, with no stream, and nothing more is asked', async () => {
+    seen.part = { shut: 'team', streamingUrl: null };
+    seen.canView = async () => {
+      throw new Error('asked');
+    };
+    expect(await read()).toMatchObject({
+      ok: true,
+      value: { shut: 'team', streamingUrl: null, bodyHtml: null },
+    });
+    seen.part = {};
+    seen.canView = async () => true;
+    expect(await read()).toMatchObject({ ok: true, value: { shut: null } });
   });
 });
 
