@@ -607,6 +607,23 @@ describe('brandEditor — crash recovery (Codex-0keaj)', () => {
   });
 });
 
+describe('brandEditor.isDirty', () => {
+  it('is not raised by a choice taken back and made again', () => {
+    brandEditor.close();
+    sessionStorage.clear();
+    const kept = { 'org-look': 'drawn', 'card-style': 'frost' };
+    brandEditor.open(ORG_ID, makeSaved({ tokenOverrides: kept }));
+    brandEditor.updateField('tokenOverrides', { 'card-style': 'frost' });
+    expect(brandEditor.isDirty).toBe(true);
+    // The key goes back at the end of the map, not where it was.
+    brandEditor.updateField('tokenOverrides', {
+      'card-style': 'frost',
+      'org-look': 'drawn',
+    });
+    expect(brandEditor.isDirty).toBe(false);
+  });
+});
+
 describe('brandEditor.markSaved (Codex-0keaj)', () => {
   beforeEach(() => {
     brandEditor.close();

@@ -124,6 +124,17 @@
     transition: var(--transition-colors);
   }
 
+  /* The whole choice is ringed, below, so the button inside it is not. */
+  .look__opt input {
+    flex: none;
+    align-self: flex-start;
+    margin: var(--space-0-5) 0 0;
+  }
+
+  .look__opt input:focus-visible {
+    outline: none;
+  }
+
   .look__opt:has(input:checked) {
     border-color: var(--color-interactive);
     background: var(--color-interactive-subtle);

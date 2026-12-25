@@ -201,9 +201,13 @@ const isOpen = $derived(state.panel === 'open');
 const isMinimized = $derived(state.panel === 'minimized');
 const isClosed = $derived(state.panel === 'closed');
 
+/**
+ * Compared whatever the order of the keys: a choice taken back and made again
+ * goes to the end of its map, and the same brand is not an unsaved one.
+ */
 const isDirty = $derived.by(() => {
   if (!state.saved || !state.pending) return false;
-  return JSON.stringify(state.saved) !== JSON.stringify(state.pending);
+  return canonicalJson(state.saved) !== canonicalJson(state.pending);
 });
 
 /** Moves only when `saved` does, never once per edit. */
