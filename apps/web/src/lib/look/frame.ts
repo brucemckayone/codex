@@ -21,6 +21,8 @@ const FOR_VISITORS: Readonly<Record<string, 'framed' | 'whole'>> = {
   '/_org/[slug]/(space)/journeys/[journeySlug]': 'whole',
   '/_org/[slug]/(space)/content/[contentSlug]': 'framed',
   '/_org/[slug]/(space)/explore': 'framed',
+  // An address that is not there.
+  '/_org/[slug]/(space)/[...lost=address]': 'framed',
   // Back from paying. Somebody who bought for the first time is still a
   // visitor as they land: our record of it comes after them.
   '/_org/[slug]/(space)/checkout/success': 'framed',

@@ -105,6 +105,11 @@ describe('the frame', () => {
     }
   });
 
+  it('is the same where there is nothing at an address', async () => {
+    const lost = at(`${HOME}/[...lost=address]`);
+    expect(await lookHere(lost, MARROW, false)).toMatchObject({ Start: 'Bar' });
+  });
+
   it('is the typeface alone on one that is the whole window by itself', async () => {
     const look = await lookHere(at(SALES), MARROW, false);
     expect(look).toEqual({ fonts: 'f' });
