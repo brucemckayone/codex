@@ -198,3 +198,12 @@ export function fieldOf({ mask, n }: { mask: Uint8Array; n: number }): Field {
     eye: [((eye % n) + 0.5) / n, 1 - (((eye / n) | 0) + 0.5) / n],
   };
 }
+
+/** The same, from the highest row down: how the shader reads a word. */
+export function fromTheTop({ out, n, eye }: Field): Field {
+  const turned = new Float32Array(out.length);
+  const row = n * 4;
+  for (let v = 0; v < n; v++)
+    turned.set(out.subarray((n - 1 - v) * row, (n - v) * row), v * row);
+  return { out: turned, n, eye };
+}

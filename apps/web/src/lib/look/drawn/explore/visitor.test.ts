@@ -10,6 +10,7 @@ import {
   saidOf,
   type VisitorChosen,
   visitorAddress,
+  visitorDoors,
   visitorRows,
 } from './visitor';
 
@@ -112,7 +113,7 @@ describe('the rows with nothing chosen', () => {
   const rows = visitorRows(pieces, ways, ({ id }) => id !== 'film 0');
 
   it('begin with the newest, and never with one of the quiet five', () => {
-    expect(rows.fresh).toHaveLength(8);
+    expect(rows.fresh).toHaveLength(6);
     expect(rows.fresh[0]?.id).toBe('film 0');
     expect(rows.fresh).not.toContain(quiet);
   });
@@ -120,13 +121,43 @@ describe('the rows with nothing chosen', () => {
   it('give each piece its turn, and hold only what is free where that is said', () => {
     // What "New here" had no room for comes before what it showed.
     expect(rows.free.slice(0, 4).map(({ id }) => id)).toEqual([
+      'film 6',
+      'film 7',
       'film 8',
       'film 9',
-      'film 10',
-      'film 11',
     ]);
     expect(rows.free.map(({ id }) => id)).not.toContain('film 0');
     expect(rows.kinds.written).toEqual([]);
-    expect(rows.topics[0]?.pieces).toHaveLength(8);
+    expect(rows.topics[0]?.pieces).toHaveLength(4);
+  });
+});
+
+describe('the portals of the space', () => {
+  it('are all there, however many, and what opens to them comes first', () => {
+    const portals = Array.from(
+      { length: 11 },
+      (_, i) =>
+        ({
+          pageId: `p${i}`,
+          courseId: `c${i}`,
+          title: `Portal ${i}`,
+          priceCents: 4900,
+        }) as TopicPortal
+    );
+    const doors = visitorDoors(portals, {
+      ok: true,
+      value: { team: true, tierId: null, following: false, bought: [] },
+    });
+    expect(doors).toHaveLength(11);
+    expect(doors.map(({ how }) => how)).toEqual(Array(11).fill(null));
+    const sold = visitorDoors(portals, {
+      ok: true,
+      value: { team: false, tierId: null, following: false, bought: ['c9'] },
+    });
+    expect(new Set(sold.map(({ portal }) => portal.pageId)).size).toBe(11);
+    // One they have bought says no price, and stands first.
+    expect(sold[0]?.how).toBeNull();
+    expect(sold[0]?.portal.pageId).toBe('p9');
+    expect(sold[1]?.how).toContain('£49');
   });
 });

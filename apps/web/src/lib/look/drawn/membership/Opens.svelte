@@ -11,7 +11,6 @@
   import type { PlaceSets } from '$lib/org-copy/place-sets';
   import { accessOf } from '$lib/org-copy/views/common';
   import { forYouPieceOf } from '$lib/org-copy/views/for-you';
-  import { formatPriceSaid } from '$lib/utils/format';
   import * as m from '$paraglide/messages';
   import PortalCard from '../explore/PortalCard.svelte';
   import Card from '../parts/Card.svelte';
@@ -19,7 +18,7 @@
   import Failed from '../parts/Failed.svelte';
   import { cardOf, choicesFor, pieceHref } from '../piece';
   import { planHolds } from '../plan-holds';
-  import { memberLead, opensReads, theirPortals } from './opens';
+  import { keepPiece, keepPortal, memberLead, opensReads, theirPortals } from './opens';
 
   interface Props {
     sets: PlaceSets;
@@ -36,7 +35,8 @@
   let all = $state(false);
 
   const reads = $derived(opensReads(sets));
-  let yours = $state.raw<ForYouPortal[]>([]);
+  /** Null until they are in, and when they could not be read. */
+  let yours = $state.raw<ForYouPortal[] | null>(null);
   $effect(() => {
     let gone = false;
     void theirPortals(sets).then((portals) => {
@@ -46,9 +46,6 @@
       gone = true;
     };
   });
-  /** Every one of them comes with it: only the other way to have it is worth saying. */
-  const orKeep = (cents: number | null | undefined) =>
-    cents ? m.drawn_mb_or_keep({ price: formatPriceSaid(cents) }) : null;
 </script>
 
 <section {id} aria-labelledby="{id}-h">
@@ -82,10 +79,11 @@
         {@const total = holds.portals.length + holds.pieces.length}
         {@const room = all ? total : SHOWN}
         {#if lead}<p class="mb__s">{lead}</p>{/if}
+        <!-- Every one of them comes with the plan: only the other way to have it is worth saying. -->
         <ul class="mb__all" id="{id}-all">
           {#each holds.portals.slice(0, room) as portal (portal.pageId)}
             <li>
-              <PortalCard door={{ portal, mine: yours.find((one) => one.pageId === portal.pageId) ?? null, how: orKeep(portal.priceCents) }} />
+              <PortalCard door={{ portal, mine: yours?.find((one) => one.pageId === portal.pageId) ?? null, how: keepPortal(portal, access, yours) }} />
             </li>
           {/each}
           {#each holds.pieces.slice(0, Math.max(0, room - holds.portals.length)) as piece (piece.id)}
@@ -95,7 +93,7 @@
               <Card
                 {...cardOf(row)}
                 {href}
-                how={piece.isPurchasable ? orKeep(piece.priceCents) : null}
+                how={keepPiece(piece, access)}
                 sizes="(max-width: 47.99rem) 46vw, 20rem"
               >
                 {#snippet menu()}

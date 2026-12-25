@@ -17,7 +17,7 @@
  *
  *   onMount(() =>
  *     oncePainted(async () => {
- *       const { startWater } = await import('../explore/water');
+ *       const { startWater } = await (its own file, imported here);
  *       return startWater(root);          // it answers what startScene does
  *     })
  *   );
@@ -25,7 +25,7 @@
  *   export const startWater = (root: HTMLElement) =>
  *     startScene({
  *       canvas,
- *       shader: async () => (await import('./water.frag')).FRAG,
+ *       shader: async () => (await (its file, imported here)).FRAG,
  *       maps: ['u_words'],                // the shader's sampler2D names
  *       async begin({ picture, still, gone, wake }) {
  *         // maps first: picture.map('u_words', 'bytes2', w, h, numbers)

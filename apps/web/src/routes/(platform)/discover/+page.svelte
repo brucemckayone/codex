@@ -102,10 +102,7 @@
           thumbnail={getDisplayThumbnail(item)}
           contentType={(item.contentType === 'written' ? 'article' : item.contentType) as 'video' | 'audio' | 'article'}
           duration={item.mediaItem?.durationSeconds ?? null}
-          creator={item.creator ? {
-            username: item.creator.name ?? undefined,
-            displayName: item.creator.name ?? undefined,
-          } : undefined}
+          creator={item.creator?.name ? { displayName: item.creator.name } : undefined}
           href={buildContentUrl(page.url, { slug: item.slug, id: item.id, organizationSlug: item.organization?.slug })}
           price={item.priceCents != null ? {
             amount: item.priceCents,

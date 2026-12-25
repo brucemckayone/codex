@@ -252,7 +252,7 @@ export function createScenes(ask: SceneAsk) {
     const down = ([a, b]: Point): Point => [a, b - top];
     const s = fig.H / 1000;
     const [field, map] = await Promise.all([
-      work('field', { mask: letters.mask, n: letters.n }),
+      work('word', { mask: letters.mask, n: letters.n }),
       work('ending', {
         W: vw,
         H,
@@ -283,12 +283,7 @@ export function createScenes(ask: SceneAsk) {
       }),
     ]);
     if (!field || !map) return;
-    // The shader reads this one from the top down.
-    const { n, out } = field;
-    const turned = new Float32Array(out.length);
-    for (let v = 0; v < n; v++)
-      turned.set(out.subarray((n - 1 - v) * n * 4, (n - v) * n * 4), v * n * 4);
-    picture.map('u_word', 'fine4', n, n, turned);
+    picture.map('u_word', 'fine4', field.n, field.n, field.out);
     picture.map('u_end', 'fine4', map.gw, map.gh, map.out);
     ready.end = [0, top, vw, H];
     ready.word = letters.box;

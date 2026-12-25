@@ -321,3 +321,40 @@ describe('ContentCard — takes (Codex-4mxee.5.4)', () => {
     expect(document.querySelector('.cc__price-badge')).not.toBeNull();
   });
 });
+
+// No list says where a maker's own page is, so a card has their name and no
+// link (Codex-dx07q). It was a link to "#", or to an address that is not
+// there, and it lay over the card's own.
+describe('ContentCard — who made it', () => {
+  let component: ReturnType<typeof mount> | null = null;
+  const HREF = '/content/breathwork-for-deep-sleep';
+
+  afterEach(() => {
+    if (component) {
+      unmount(component);
+      component = null;
+    }
+    document.body.innerHTML = '';
+  });
+
+  test.each([
+    ['under the title', { variant: 'grid' }],
+    ['under a cover that holds the title', { titleInCover: true }],
+  ])('is a name %s, and the only way on is the piece', (_, props) => {
+    component = render({
+      href: HREF,
+      thumbnail: 'https://cdn.test/a/md.webp',
+      contentType: 'video',
+      creator: { username: 'luna', displayName: 'Luna Moss' },
+      ...props,
+    });
+    expect(card()?.querySelector('.cc__creator-name')?.textContent).toContain(
+      'Luna Moss'
+    );
+    const links = [...(card()?.querySelectorAll('a') ?? [])];
+    expect(links.length).toBeGreaterThan(0);
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(
+      links.map(() => HREF)
+    );
+  });
+});

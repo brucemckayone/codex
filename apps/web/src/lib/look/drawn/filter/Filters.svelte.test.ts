@@ -237,3 +237,99 @@ describe('what is on', () => {
     expect(document.querySelectorAll('.fl-w a')).toHaveLength(1);
   });
 });
+
+describe('for a page that goes there itself', () => {
+  const taken = [
+    { key: 'kind', label: 'Films', href: '/library?topic=ritual' },
+    { key: 'topic', label: 'Ritual', href: '/library?kind=video' },
+  ];
+  /** A press as the browser makes it; answers whether the browser still follows the link. */
+  function follows(el: Element | null | undefined, how: MouseEventInit = {}) {
+    const event = new MouseEvent('click', {
+      bubbles: true,
+      cancelable: true,
+      ...how,
+    });
+    // jsdom follows nothing: what it was told is what is read.
+    let left = true;
+    const last = (e: Event) => {
+      left = !e.defaultPrevented;
+      e.preventDefault();
+    };
+    window.addEventListener('click', last, { once: true });
+    el?.dispatchEvent(event);
+    flushSync();
+    return left;
+  }
+  const links = () => [
+    choices()[0],
+    document.querySelector('.fl__t a'),
+    ...document.querySelectorAll('.fl-w a'),
+  ];
+
+  it('each press hands it the address, and the browser stays where it is', () => {
+    const go = vi.fn();
+    draw({ taken, go });
+    press(button());
+    expect(links().map((link) => follows(link))).toEqual(
+      links().map(() => false)
+    );
+    expect(go.mock.calls.flat()).toEqual([
+      '/library?kind=video',
+      '/library',
+      '/library?topic=ritual',
+      '/library?kind=video',
+      '/library',
+    ]);
+  });
+
+  it('in the sheet too, which still counts it as one step', async () => {
+    wide = false;
+    const go = vi.fn();
+    draw({ go });
+    press(button());
+    await vi.waitFor(() =>
+      expect(document.querySelector('[role="dialog"]')).not.toBeNull()
+    );
+    expect(follows(choices()[0])).toBe(false);
+    expect(go).toHaveBeenCalledExactlyOnceWith('/library?kind=video');
+    expect(choices()[0]?.hasAttribute('data-sveltekit-replacestate')).toBe(
+      true
+    );
+  });
+
+  it.each([
+    ['Command', { metaKey: true }],
+    ['Ctrl', { ctrlKey: true }],
+    ['Shift', { shiftKey: true }],
+    ['the middle button', { button: 1 }],
+  ])('with %s it is an ordinary link', (_, how) => {
+    const go = vi.fn();
+    draw({ taken, go });
+    press(button());
+    for (const link of links()) expect(follows(link, how)).toBe(true);
+    expect(go).not.toHaveBeenCalled();
+  });
+
+  it('not given, every one of them is an ordinary link', () => {
+    draw({ taken });
+    press(button());
+    for (const link of links()) expect(follows(link)).toBe(true);
+  });
+
+  it('put away, the focus goes to its own button, not to another filter’s on the page', () => {
+    const beneath = document.body.appendChild(document.createElement('button'));
+    beneath.dataset.filters = '';
+    draw({ go: vi.fn() });
+    const own = [
+      ...document.querySelectorAll<HTMLElement>('[data-filters]'),
+    ][1];
+    press(own);
+    column()?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
+    );
+    flushSync();
+    expect(column()).toBeNull();
+    expect(document.activeElement).toBe(own);
+  });
+});

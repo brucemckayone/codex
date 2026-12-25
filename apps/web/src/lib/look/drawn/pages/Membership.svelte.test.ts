@@ -67,6 +67,7 @@ vi.mock('$lib/collections/saved', () => ({
   loadSavedFromServer: vi.fn(),
 }));
 
+import { barTools } from '$lib/components/layout/ActionBar/bar-tools.svelte';
 import { aPiece, SOLD, WITH_PLAN } from '../explore/__fixtures__/pieces';
 import Membership from './Membership.svelte';
 
@@ -155,12 +156,13 @@ const catalogueOf = (pieces = PIECES, capped = false) => ({
 const STANDING = { ok: true, value: { team: false, tierId: null, bought: [] } };
 function setsOf(
   catalogue: unknown = catalogueOf(),
-  standing: unknown = STANDING
+  standing: unknown = STANDING,
+  yours: unknown = { ok: true, value: [] }
 ): PlaceSets {
   const sets: Record<string, unknown> = {
     catalogue,
     standing,
-    activity: { yours: { ok: true, value: [] } },
+    activity: { yours },
   };
   return {
     now: (name: string) => sets[name],
@@ -248,6 +250,92 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/**
+ * A price beside what a plan opens is the other way to have it. It is asked of
+ * nobody who has it already, and of nobody whose holdings are not known.
+ */
+describe.each([
+  ['to a member', () => current()],
+  ['to somebody with no plan', () => null],
+])('"or its price, to keep", %s', (_, plan) => {
+  const SOLD_PORTAL = { ...PORTAL, priceCents: 2400 };
+  const catalogue = {
+    ...catalogueOf([aPiece('two', { ...WITH_PLAN, ...SOLD })]),
+    portals: { ok: true, value: [SOLD_PORTAL] },
+  };
+  const standing = (over: object) => ({
+    ok: true,
+    value: { ...STANDING.value, ...over },
+  });
+  const asks = async (holds?: unknown, yours?: unknown) => {
+    await show(plan(), { sets: setsOf(catalogue, holds, yours) });
+    return {
+      piece: said().includes('£12.99'),
+      portal: said().includes('£24'),
+    };
+  };
+
+  it('is said of a piece and of a portal they do not have', async () => {
+    expect(await asks()).toEqual({ piece: true, portal: true });
+  });
+
+  it('is not said of what they bought', async () => {
+    expect(await asks(standing({ bought: ['two', 'c1'] }))).toEqual({
+      piece: false,
+      portal: false,
+    });
+  });
+
+  it('is not said to the team', async () => {
+    expect(await asks(standing({ team: true }))).toEqual({
+      piece: false,
+      portal: false,
+    });
+  });
+
+  it('is not said while what they hold was not read', async () => {
+    expect(await asks({ ok: false })).toEqual({ piece: false, portal: false });
+  });
+
+  it.each([
+    ['could not be read', { ok: false }],
+    ['are not in yet', undefined],
+  ])('is not said of a portal while theirs %s', async (_, yours) => {
+    const sets = setsOf(catalogue, undefined, null);
+    (sets as { later: unknown }).later = async (name: string) =>
+      name === 'activity'
+        ? yours
+          ? { yours }
+          : NEVER
+        : sets.now(name as 'standing');
+    (sets as { now: unknown }).now = (
+      (now) => (name: string) =>
+        name === 'activity' ? undefined : now(name as 'standing')
+    )(sets.now);
+    await show(plan(), { sets });
+    expect(said()).toContain('£12.99');
+    expect(said()).not.toContain('£24');
+  });
+
+  it.each([
+    ['open', { open: true }],
+    [
+      'held back by a payment',
+      { open: false, disputeHold: 'purchase_dispute' },
+    ],
+  ])('is not said of a portal of theirs, %s', async (_, how) => {
+    const mine = {
+      ...SOLD_PORTAL,
+      completedPractices: 1,
+      totalPractices: 4,
+      ...how,
+    };
+    expect((await asks(undefined, { ok: true, value: [mine] })).portal).toBe(
+      false
+    );
+  });
+});
+
 describe('where a membership stands', () => {
   it('renews: its price said whole, and the day', async () => {
     await show(current());
@@ -296,6 +384,26 @@ describe('where a membership stands', () => {
       returnUrl: 'http://space.test/membership',
     });
     expect(toasts.error).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    null,
+    'year',
+  ] as const)('a payment is due: the card first, and no word of a year (sent here with: %s)', async (choose) => {
+    await show(current({ status: 'past_due' }), { choose });
+    expect(headings()).toEqual([
+      'Your membership',
+      'What it opens',
+      'Your card',
+      'Receipts',
+    ]);
+    expect(buttons(/^Move to a year$/)).toHaveLength(0);
+    expect(said()).not.toContain('£150');
+    expect(subscription.previewSubscriptionTierChange).not.toHaveBeenCalled();
+    expect(barTools()?.jumps.map(({ label }) => label)).toEqual([
+      'What it opens',
+      'Receipts',
+    ]);
   });
 
   it('a year that moves to a month: says when, and can be stayed on', async () => {

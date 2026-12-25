@@ -238,6 +238,7 @@ import type {
   UserOrgSubscription,
 } from '../types';
 import { ApiError } from './errors';
+import { orLastGoodOrg } from './last-good-org';
 
 /**
  * The session user's own Stripe balance, as Studio reads it (Codex-2hxff.29,
@@ -2708,11 +2709,16 @@ export function createServerApi(
        *
        * Returns org identity + branding for the org layout.
        * Works across subdomains without session cookies.
+       *
+       * Not read, or only a part of it: the last good answer this isolate
+       * has, marked `partial` (`last-good-org`).
        */
       getPublicInfo: (slug: string) =>
-        request<OrganizationData>(
-          'org',
-          `/api/organizations/public/${encodeURIComponent(slug)}/info`
+        orLastGoodOrg(slug, () =>
+          request<OrganizationData>(
+            'org',
+            `/api/organizations/public/${encodeURIComponent(slug)}/info`
+          )
         ),
 
       /**

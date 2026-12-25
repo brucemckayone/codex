@@ -5,7 +5,8 @@
 */
 .org-layout[data-look='drawn'][data-frame='visit'][data-joining]{--jn-yh:clamp(16.5rem,36.5svh,25rem);--jn-r:clamp(5rem,min(15.4svh,9.6vw),9.5rem);--jn-fw:25rem;--jn-pr:clamp(var(--side),9.4vw,12rem);--jn-up:-.64;--color-heading:#f7ecd9;isolation:isolate;min-height:100svh;background:#2a0d0f}
 .org-layout[data-look='drawn'][data-frame='visit'][data-joining=day]{--color-text:#2a0d0f;--color-text-secondary:#5e3430;--color-heading:#a80d14;--color-line:#a80d14;--color-focus:#e11d48;background:#f4e8d2}
-.org-layout[data-joining] .org-main{padding:0;background:none}.org-layout[data-joining] .org-main>.dr-page,.org-layout[data-joining] .org-main .dr-page{margin-top:0}
+/* The page is the whole window: it makes no room for the bar, which lies on the sky. */
+.org-layout[data-look='drawn'][data-frame='visit'][data-joining] .org-main{padding:0;background:none}
 .org-layout[data-joining] .vb nav .dr-btn{display:none}.org-layout[data-joining] .vf{padding-top:1.5rem;padding-bottom:1.8rem}.org-layout[data-joining] .vf nav{font-size:1rem}.org-layout[data-joining] .vf p{margin-top:1rem}
 .org-layout[data-joining] :is(.vb,.vf,.jn){transition:opacity .28s ease}.org-layout[data-joining=turning] :is(.vb,.vf,.jn){opacity:0;pointer-events:none}
 
@@ -20,8 +21,8 @@
 .jn{position:relative;display:grid;min-height:100svh;padding:0 var(--jn-pr) 3rem var(--side);grid-template-columns:minmax(0,1fr) var(--jn-fw);grid-template-rows:var(--jn-yh) auto;column-gap:clamp(3rem,7vw,8rem);align-content:start}
 .jn h1{grid-column:1/-1;align-self:end;max-width:7.7em;padding-bottom:.17em;font-size:clamp(3.2rem,7.5vw,8rem);line-height:.98;letter-spacing:-.034em;text-wrap:balance}.jn h1:focus{outline:none}
 .jn-say{grid-column:1;padding-top:clamp(2.2rem,5.4svh,3.6rem);max-width:33rem}.jn-lead{font-size:clamp(1.25rem,1.7vw,1.6rem);line-height:1.45;overflow-wrap:anywhere}
-.jn-gives{list-style:none;margin:0;padding:0;display:grid;gap:1.15rem;font:500 clamp(1.3rem,1.95vw,1.9rem)/1.25 var(--font-heading);letter-spacing:-.012em}.jn-card{margin-top:1.8rem}
-.jn-form{grid-column:2;grid-row:2;align-self:start;padding-top:clamp(2.4rem,6svh,4rem)}
+.jn-gives{list-style:none;margin:0;padding:0;display:grid;gap:1.15rem;font:500 clamp(1.3rem,1.95vw,1.9rem)/1.25 var(--font-heading);letter-spacing:-.012em}.jn-gives li{text-wrap:balance}.jn-card{margin-top:1.8rem}
+.jn-form>p+form{margin-top:1.4rem}.jn-form{grid-column:2;grid-row:2;align-self:start;padding-top:clamp(2.4rem,6svh,4rem)}
 /* With no script it is all there. With one, the sun comes up before "You are in" is said; if it never does, the words come by themselves. */
 @media (scripting:enabled) and (prefers-reduced-motion:no-preference){[data-joining=night] .jn[data-first]{animation:jn-late .4s ease 5s both}@keyframes jn-late{from{opacity:0}}}
 

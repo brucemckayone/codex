@@ -542,5 +542,26 @@ export const draw: OwnMoves = (navigation): TakenMove | null => {
   return mine ? { land: () => safely(() => mine.land()) } : {};
 };
 
+/**
+ * Reading a colour needs a canvas, which takes a moment to make: the first
+ * move of a visit had to wait for it. So it is made while nothing is wanted.
+ */
+function makeReady(): () => void {
+  const ready = () => {
+    groundOf(document.documentElement);
+  };
+  if (!window.requestIdleCallback) {
+    const later = setTimeout(ready, 1500);
+    return () => clearTimeout(later);
+  }
+  const later = window.requestIdleCallback(ready);
+  return () => window.cancelIdleCallback(later);
+}
+
 /** Draw the space's moves from here on. Returns how to stop. */
-export const attach = (): (() => void) => takeMoves(draw);
+export function attach(): () => void {
+  const ends = [makeReady(), takeMoves(draw)];
+  return () => {
+    for (const end of ends) end();
+  };
+}

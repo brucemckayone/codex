@@ -4,11 +4,7 @@
  * Over the real library: what it does with a query that is switched off is
  * what this is about.
  */
-import {
-  createCollection,
-  localOnlyCollectionOptions,
-  type QueryBuilder,
-} from '@tanstack/db';
+import { createCollection, localOnlyCollectionOptions } from '@tanstack/db';
 import { flushSync } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -34,10 +30,9 @@ function asked(on: () => boolean) {
   let query: { data: unknown[] } | undefined;
   stop = $effect.root(() => {
     query = useLiveQuerySSR(
-      (q) =>
-        on()
-          ? q.from({ item: songs })
-          : (undefined as unknown as QueryBuilder<never>),
+      // As the callers have it: nothing, while it is off.
+      ((q: InitialQueryBuilder) =>
+        on() ? q.from({ item: songs }) : undefined) as never,
       [on],
       { ssrData: [] }
     ) as unknown as { data: unknown[] };

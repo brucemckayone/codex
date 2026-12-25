@@ -322,12 +322,19 @@
    */
   function portalOf({ id, line: say, href, paused }: Held['entry']): { say: string; href: string | null } {
     const row = courses.get(id);
-    const course = row?.course;
-    const closed = row && course
+    const closed = row
       ? closedOf(
-          { ...row, pageId: course.id, courseId: course.id },
-          access,
-          buildJourneyUrl(page.url, { slug: course.slug, id: course.id }, { surface: 'sales' })
+          {
+            open: row.open,
+            disputeHold: row.disputeHold,
+            pageId: id,
+            courseId: id,
+            priceCents: row.priceCents ?? null,
+            includedInTierIds: row.includedInTierIds,
+          },
+          // With its price not said, nothing is said of how it is had.
+          row.priceCents === undefined ? { ok: false } : access,
+          buildJourneyUrl(page.url, { slug: row.course.slug, id: row.course.id }, { surface: 'sales' })
         )
       : null;
     if (paused) return { say: m.drawn_held(), href: null };
