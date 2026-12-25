@@ -3,16 +3,10 @@
  * from the same sums (`shape.ts`), painted flat. The mist is a wash of light,
  * the stone is one colour, and the tree is the same tree.
  */
+import { withBitmap } from '../bitmap';
 import { hex, mixed, type Rgb, scaled, type TouchColours } from './colours';
 import { outline, type Pair, through } from './shape';
-import {
-  ART,
-  bitmapOf,
-  lie,
-  type Picture,
-  type Shown,
-  type TouchView,
-} from './view';
+import { ART, lie, type Picture, type Shown, type TouchView } from './view';
 
 interface Loaded extends Picture {
   image: HTMLImageElement | null;
@@ -53,7 +47,8 @@ export function makePlain(
   let H = 0;
   let sharp = 1;
   let trees: HTMLCanvasElement | null = null;
-  let gone = false;
+  /** Over when this is let go: what is still on its way is not waited for. */
+  const life = new AbortController();
 
   const trace = (points: readonly Pair[], y: number, dx = 0): Path2D => {
     const path = new Path2D();
@@ -219,10 +214,10 @@ export function makePlain(
     ahead: () => 0,
     face: () => Promise.resolve(''),
     async grow(tell) {
-      const image = await bitmapOf(ART.tree);
-      trees = cutOut(image, colours.drawn);
-      image.close();
-      if (!gone) tell();
+      trees = await withBitmap(ART.tree, life.signal, (image) =>
+        cutOut(image, colours.drawn)
+      );
+      tell();
     },
     get(url, tell) {
       const known = pictures.get(url);
@@ -235,6 +230,8 @@ export function makePlain(
       };
       pictures.set(url, loaded);
       const image = new Image();
+      // Without an address it stops loading.
+      life.signal.addEventListener('abort', () => image.removeAttribute('src'));
       image.onload = () => {
         Object.assign(loaded, {
           image,
@@ -242,7 +239,7 @@ export function makePlain(
           ready: true,
           since: performance.now() - 900,
         });
-        if (!gone) tell();
+        tell();
       };
       image.src = url;
       return loaded;
@@ -259,7 +256,7 @@ export function makePlain(
       return 0;
     },
     destroy() {
-      gone = true;
+      life.abort();
     },
   };
 }

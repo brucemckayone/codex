@@ -8,7 +8,8 @@
  *
  * - The words are the creator's, read through each section's own definition
  *   (its fields and their limits). A thing nobody wrote is null or empty, and
- *   its part is left out.
+ *   its part is left out. So are the words a section was made with that nobody
+ *   has changed: the page would print them large, as the creator's own.
  * - Kinds, lengths and totals come from the curriculum. A length is said only
  *   when all of it is known: a stage with one practice nobody has timed says
  *   none, rather than a sum that is too small.
@@ -38,6 +39,8 @@ import { voices as voicesOf } from '$lib/page-builder/kit/blocks/testimonials/vo
 import { transformationDefinition } from '$lib/page-builder/kit/blocks/transformation/definition';
 import { COPY } from '$lib/page-builder/kit/model/copy';
 import { pausedLine } from '$lib/page-builder/kit/model/cta';
+import { withoutStarterWords } from '$lib/page-builder/kit/model/starter-words';
+import type { BlockDefinition } from '$lib/page-builder/kit/model/types';
 import {
   deriveOfferPaths,
   type OfferPath,
@@ -86,6 +89,8 @@ export interface DocWay {
   /** The checkout's own id for it (`offer-paths.ts`). */
   pathId: string;
   name: string;
+  /** The name is the creator's, not one of ours that says how it is paid. */
+  own: boolean;
   price: string;
   /** "once", "a month", "a year". */
   per: string;
@@ -169,6 +174,17 @@ function propsOf(sections: readonly KitSection[], type: SectionTypeId) {
   return sections.find((s) => s.type === type && s.enabled !== false)?.props;
 }
 
+/** What the creator wrote in it: nothing, when there is none or they have hidden it. */
+const writtenIn = <P extends object>(
+  { sections, course }: Pick<SalesInput, 'sections' | 'course'>,
+  definition: BlockDefinition<P>
+): P =>
+  definition.coerce(
+    withoutStarterWords(definition, propsOf(sections, definition.type) ?? {}, {
+      courseTitle: course.title,
+    })
+  );
+
 const minutes = (practice: JourneyPracticeView): number | null =>
   practice.durationSeconds
     ? Math.max(1, Math.round(practice.durationSeconds / 60))
@@ -222,7 +238,7 @@ const STOP = 'Stop any time, and your place is kept.';
 /** One real way in, in these pages' words. A name the creator gave it stays. */
 function wayOf(path: OfferPath, named: boolean): DocWay {
   const price = path.priceLabel;
-  const common = { pathId: path.id, price };
+  const common = { pathId: path.id, own: named, price };
   if (path.kind === 'purchase')
     return {
       ...common,
@@ -242,6 +258,7 @@ function wayOf(path: OfferPath, named: boolean): DocWay {
       id: 'member',
       // A membership is the space's own: its name is never the page's to change.
       name: path.name,
+      own: true,
       per,
       keep: 'Open for as long as you are a member.',
       button: `Join for ${short}`,
@@ -304,10 +321,8 @@ export function offerOf(
  * them for the two, so nothing written is lost and nothing is said twice.
  */
 function openingOf(input: SalesInput): Pick<PortalDocument, 'line' | 'forYou'> {
-  const hero = heroDefinition.coerce(propsOf(input.sections, 'hero') ?? {});
-  const problem = problemDefinition.coerce(
-    propsOf(input.sections, 'problem') ?? {}
-  );
+  const hero = writtenIn(input, heroDefinition);
+  const problem = writtenIn(input, problemDefinition);
   const short = text(hero.eyebrow) ?? text(input.course.kicker);
   const long = text(hero.body) ?? text(extractPlainText(input.course.lede));
   const head = text(problem.heading);
@@ -318,10 +333,8 @@ function openingOf(input: SalesInput): Pick<PortalDocument, 'line' | 'forYou'> {
   return { line: long ?? short, forYou: null };
 }
 
-function guideOf(sections: readonly KitSection[]): PortalDocument['guide'] {
-  const guide = instructorDefinition.coerce(
-    propsOf(sections, 'instructor') ?? {}
-  );
+function guideOf(input: SalesInput): PortalDocument['guide'] {
+  const guide = writtenIn(input, instructorDefinition);
   const name = text(guide.name);
   if (!name) return null;
   const body = text(guide.body);
@@ -347,11 +360,8 @@ export function portalDocumentOf(input: SalesInput): PortalDocument {
   const { course, sections } = input;
   const stages = stagesOf(input.stages);
   const practices = stages.flatMap((stage) => stage.practices);
-  const change = transformationDefinition.coerce(
-    propsOf(sections, 'transformation') ?? {}
-  );
-  const asked = faqDefinition.coerce(propsOf(sections, 'faq') ?? {});
-  const heard = propsOf(sections, 'testimonials');
+  const change = writtenIn(input, transformationDefinition);
+  const asked = writtenIn(input, faqDefinition);
   const cover = course.coverImageUrl
     ? getShareImage(course.coverImageUrl)
     : null;
@@ -361,7 +371,7 @@ export function portalDocumentOf(input: SalesInput): PortalDocument {
     title: text(course.title) ?? 'Untitled',
     ...openingOf(input),
     after: (change.after ?? []).flatMap((line) => text(line) ?? []),
-    guide: guideOf(sections),
+    guide: guideOf(input),
     film: filmOf(input),
     stages,
     totals: {
@@ -369,10 +379,10 @@ export function portalDocumentOf(input: SalesInput): PortalDocument {
       practices: practices.length,
       min: sumOf(practices.map((p) => p.min)),
     },
-    voices: heard
+    voices: propsOf(sections, 'testimonials')
       ? voicesOf(
           input.testimonials,
-          testimonialsDefinition.coerce(heard).items
+          writtenIn(input, testimonialsDefinition).items
         ).map((voice) => ({
           text: voice.quote,
           by: [voice.name, voice.detail].filter(Boolean).join(', '),

@@ -99,7 +99,7 @@
   {/each}
 </svelte:head>
 
-<div class="dp">
+<div class="dp" style:--dp-dark={MARROW.ink} style:--dp-light={MARROW.paper}>
   {#if builder}
     <a class="dp-draft" href={builder} data-sveltekit-reload>A draft. Open it in the builder</a>
   {/if}

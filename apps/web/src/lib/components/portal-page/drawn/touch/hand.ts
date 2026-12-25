@@ -6,16 +6,13 @@
  * In the dark, a hand that rests brings the wall up; nobody has to touch it,
  * because it also comes up for someone who only stops there, or reads on.
  */
+import type { HandAt } from '../hands';
 import type { Layout, Place } from './measure';
 import type { Scene } from './scene';
 import { type Edge, smooth } from './shape';
 
-/** Where a hand is, on the screen. */
-export interface Hand {
-  x: number;
-  y: number;
-  /** A thumb: the wall gives way a little above it, so it can be seen. */
-  touch?: boolean;
+/** Where a hand is. For a thumb the wall gives way a little above it, so it can be seen. */
+export interface Hand extends HandAt {
   /** Put there with the button in the dark: it stays until it is taken away. */
   stuck?: boolean;
 }
@@ -117,6 +114,9 @@ export function darkUnder(
     : null;
 }
 
+/** For how long a hand has to rest before the wall is all the way up. */
+const RISEN = 4600;
+
 /** Rest a hand there and stay, and the wall comes up: first where the hand is, and then the light runs along the ground from there to the tree. It hardly moves for a hand that hurries. held: for how long it has been still. */
 export function rise(
   L: Layout,
@@ -126,7 +126,7 @@ export function rise(
   still: boolean
 ): Wish {
   const { W, phone } = L;
-  const k = still ? 1 : 0.14 + 0.86 * smooth(300, 4600, held);
+  const k = still ? 1 : 0.14 + 0.86 * smooth(300, RISEN, held);
   const off = L.tree.x * W - hand.x;
   const go = still ? 1 : smooth(900, 4300, held);
   return {
@@ -137,6 +137,7 @@ export function rise(
       W * (phone ? 0.3 + 0.2 * k : 0.13 + 0.12 * k) + Math.abs(off) * 0.42 * go,
     amt: o.lift * k,
     slow: true,
+    waits: !still && held < RISEN,
   };
 }
 

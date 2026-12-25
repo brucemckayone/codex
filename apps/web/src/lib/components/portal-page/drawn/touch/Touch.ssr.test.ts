@@ -14,6 +14,7 @@ import {
   type PortalState,
 } from '$lib/portals/sales/__fixtures__/portals';
 import type { SalesInput } from '$lib/portals/sales/chapters';
+import { portalDocumentOf } from '$lib/portals/sales/document';
 import { NOT_YET, UNREAD } from '$lib/portals/sales/facts';
 
 vi.mock('$app/environment', () => ({ browser: false, dev: true }));
@@ -103,6 +104,29 @@ describe.each(
     expect(empty.map((el) => el.outerHTML)).toEqual([]);
   });
 
+  it('prints everything the document holds', () => {
+    const doc = portalDocumentOf(input);
+    const ways = doc.offer.state === 'open' ? doc.offer.ways : [];
+    // Not words, or said in the page's own way.
+    const other = ['offer', 'cover', 'film', 'totals', 'image', 'num', 'kind'];
+    const held: string[] = [];
+    const read = (value: unknown): void => {
+      if (typeof value === 'string') held.push(value);
+      else if (value && typeof value === 'object')
+        for (const [key, own] of Object.entries(value))
+          if (!other.includes(key)) read(own);
+    };
+    read(doc);
+    // With one way in, its own name is said only when somebody gave it one.
+    read(
+      ways.filter((way) => ways.length > 1 || way.own).map((way) => way.name)
+    );
+    const said = shown.text();
+    expect(
+      held.filter((text) => !said.includes(text.replace(/\s+/g, ' ').trim()))
+    ).toEqual([]);
+  });
+
   it('names every stage and every practice, in order', () => {
     const { stages } = input;
     expect(shown.all('.stage')).toHaveLength(stages.length);
@@ -140,13 +164,44 @@ describe('the price and the way in', () => {
   });
 
   it('follows the offer: another price is another page', () => {
+    const { purchase, ...others } = PORTALS.full.offer;
     const { offers } = ways({
-      ...PORTALS.two,
-      offer: { ...PORTALS.two.offer, purchase: { priceCents: 1234 } },
+      ...PORTALS.full,
+      offer: { ...others, purchase: { ...purchase, priceCents: 1234 } },
     });
-    expect(offers).toHaveLength(1);
-    expect(offers[0]?.says).toContain('£12.34');
-    expect(offers[0]?.says).not.toContain('£69');
+    const said = offers.map((one) => one.says).join(' | ');
+    expect(said).toContain('£12.34 once');
+    expect(said).not.toContain('£898');
+  });
+
+  it('says the price once when there is one way in, and still sends which it is', () => {
+    const shown = page(PORTALS.dear);
+    expect(shown.text('#ways').match(/£/g)).toHaveLength(2);
+    expect(shown.text('.cost')).toBe('£1,249.99 once');
+    expect(shown.text('.pay button')).toBe('Begin for £1,249.99');
+    const [offer, ...more] = ways(PORTALS.dear).offers;
+    expect(more).toEqual([]);
+    expect(offer?.value).toBeTruthy();
+    // A membership has a name, and somebody who joins it is told which.
+    const { tiers } = PORTALS.full.offer;
+    const member = page({
+      ...PORTALS.two,
+      offer: { ...PORTALS.closed.offer, paths: ['tier'], tiers },
+    });
+    expect(member.text('#ways')).toContain('Soul Path');
+  });
+
+  it('knows how wide its price is, so that none runs off a phone', () => {
+    const wide = (input: SalesInput) =>
+      Number(
+        page(input)
+          .document.querySelector('.cost b')
+          ?.getAttribute('style')
+          ?.match(/--em:\s*([\d.]+)/)?.[1]
+      );
+    expect(wide(PORTALS.dear)).toBeGreaterThan(1.4 * wide(PORTALS.two));
+    // On a screen of 320, with 20 on either side, in letters of 24 or more.
+    expect(280 / wide(PORTALS.dear)).toBeGreaterThan(24);
   });
 
   it.each([
@@ -183,6 +238,22 @@ describe('a portal with little or much in it', () => {
     expect(page(PORTALS.closed).all('nav.bar')).toHaveLength(1);
     const { stages } = PORTALS.bare;
     expect(page({ ...PORTALS.two, stages }).all('nav.bar')).toHaveLength(1);
+  });
+
+  it('marks each stage in the bar while there is room for a thumb on each', () => {
+    const { stages } = PORTALS.many;
+    const bar = (n: number) => {
+      const shown = page({ ...PORTALS.many, stages: stages.slice(0, n) });
+      return [
+        shown.all('nav.bar ol:not(.roomy) a').length,
+        shown.all('nav.bar ol.roomy a').length,
+        shown.text('nav.bar .count'),
+      ];
+    };
+    expect(bar(4)).toEqual([4, 0, '']);
+    // On a phone they give way to a count, and with more of them everywhere.
+    expect(bar(6)).toEqual([0, 6, 'six stages']);
+    expect(bar(12)).toEqual([0, 0, 'twelve stages']);
   });
 
   it('counts the stages only when there is more than one to count', () => {
@@ -224,12 +295,21 @@ describe('a portal with little or much in it', () => {
         course: { ...PORTALS.two.course, coverImageUrl: cover, coverEngraving },
       })
         .all('.cover img')
-        .map((img) => [img.getAttribute('src'), img.getAttribute('alt')]);
+        .map((img) => [
+          img.getAttribute('src'),
+          img.getAttribute('alt'),
+          img.getAttribute('srcset')?.split(', ').length ?? 0,
+          img.hasAttribute('sizes'),
+        ]);
     const paper = 'https://cdn.example/ink1-00000000-paper.webp';
     const dark = 'https://cdn.example/ink1-00000000-dark.webp';
     const alt = 'The cover of Stillness';
-    expect(shown({ paper, dark, inks: 'ink1' })).toEqual([[paper, alt]]);
-    expect(shown(null)).toEqual([[cover.replace('/md.', '/xl.'), alt]]);
+    expect(shown({ paper, dark, inks: 'ink1' })).toEqual([
+      [paper, alt, 0, false],
+    ]);
+    expect(shown(null)).toEqual([
+      [cover.replace('/md.', '/xl.'), alt, 4, true],
+    ]);
     expect(page(PORTALS.two).all('.cover')).toHaveLength(0);
   });
 

@@ -1,14 +1,14 @@
 /**
- * Starts "Where you touch" on a page whose words are already there, and stops
- * it. The page scrolls as any page does; this reads where it is, draws what is
- * open there (`scene.ts`, painted by `inside.ts`), and gives way to a hand
- * (`hand.ts`).
+ * "Where you touch" on a page whose words are already there. The page scrolls
+ * as any page does; this reads where it is, draws what is open there
+ * (`scene.ts`, painted by `inside.ts`), and gives way to a hand (`hand.ts`).
+ * When it draws, and when it starts and ends, is `../run.ts`'s.
  *
- * It draws only while something can move: a frame is asked for by the page
- * scrolling, a hand, or an opening on the screen, whose mist drifts thirty
- * times a second. With reduced motion nothing moves by itself.
+ * With reduced motion nothing moves by itself.
  */
 import type { DrawnBrand } from '../brand';
+import { hands } from '../hands';
+import { type Drawing, type Life, type Next, type Running, run } from '../run';
 import { hex, touchColours } from './colours';
 import { darkUnder, type Hand, itself, rise, towards, type Wish } from './hand';
 import { makeInside } from './inside';
@@ -23,60 +23,43 @@ import {
   shapeOf,
 } from './measure';
 import { makePlain } from './plain';
-import { type Giving, makeScene, type Scene } from './scene';
+import { type Giving, makeScene, type Scene, stirs } from './scene';
 import { meets, trail } from './shape';
 import type { TouchView } from './view';
 import { fitOf } from './words';
 
-export interface TouchPage {
-  /** Something on the page is new (a picture has come): read it again. */
-  refresh: () => void;
-  /** Lets everything go: listeners, frames, and the graphics card. */
-  destroy: () => void;
-}
-
 /** Nothing of the second ink is shown. */
 const NOTHING = 'polygon(0 0,0 0,0 0)';
-/** A press that comes this soon after a thumb was dragged over the wall was not meant. */
-const DRAGGED = 350;
 /** The mist drifts at thirty frames a second; only a moving page needs more. */
-const DRIFT = 31;
+const DRIFT = 24;
+/** A mouse that moved less than this, in pixels, is one on a table that was knocked. */
+const KNOCKED = 3;
 
 /** Towards a value, quickly at first; there when it is close enough. */
 const ease = (a: number, to: number, speed: number, dt: number): number =>
   Math.abs(to - a) < 0.0015 ? to : a + (to - a) * (1 - Math.exp(-speed * dt));
 
-export function startTouch(root: HTMLElement, brand: DrawnBrand): TouchPage {
+/** at: told which part of the page is being read, whenever that changes. */
+export const startTouch = (
+  root: HTMLElement,
+  brand: DrawnBrand,
+  at: (part: string) => void
+): Running => run(root, (life) => touch(root, brand, at, life));
+
+function touch(
+  root: HTMLElement,
+  brand: DrawnBrand,
+  at: (part: string) => void,
+  { signal, still, wake }: Life
+): Drawing {
   const colours = touchColours(brand);
-  const life = new AbortController();
-  const { signal } = life;
-  const calm = matchMedia('(prefers-reduced-motion: reduce)');
-  let still = calm.matches;
   const all = (query: string) => [...root.querySelectorAll<HTMLElement>(query)];
   const bar = root.querySelector<HTMLElement>('.bar');
 
   /* ── What paints it: WebGL, or a flat canvas where there is none ── */
-  let canvas = root.querySelector<HTMLCanvasElement>('canvas.view');
+  let canvas: HTMLCanvasElement | null = null;
+  let view: TouchView | null = null;
   let sharp = true;
-  function painter(): TouchView | null {
-    if (!canvas) return null;
-    try {
-      const inside = sharp ? makeInside(canvas, colours) : null;
-      if (inside) return inside;
-    } catch {
-      // The shaders would not compile: that canvas can no longer be painted flat.
-      freshCanvas();
-    }
-    sharp = false;
-    return canvas && makePlain(canvas, colours);
-  }
-  function freshCanvas(): void {
-    if (!canvas) return;
-    const next = canvas.cloneNode() as HTMLCanvasElement;
-    canvas.replaceWith(next);
-    canvas = next;
-  }
-  let view = painter();
   let scene: Scene | null = null;
 
   let L: Layout | null = null;
@@ -89,17 +72,9 @@ export function startTouch(root: HTMLElement, brand: DrawnBrand): TouchPage {
   let hand: Hand | null = null;
   /** The practice or the stage someone points at. */
   let over: Line | BandHere | null = null;
-  let drag: {
-    id: number;
-    x: number;
-    y: number;
-    on: boolean;
-    t: number;
-  } | null = null;
-  let dragged = -1e9;
-  let opened = still ? 1 : 0;
+  let opened = still() ? 1 : 0;
   let opening = false;
-  let clock = still ? 9 : 0;
+  let clock = still() ? 9 : 0;
   const giving: Giving = { el: null, side: 0, at: 0, w: 1, amt: 0 };
 
   const where = () => -root.getBoundingClientRect().top;
@@ -129,6 +104,7 @@ export function startTouch(root: HTMLElement, brand: DrawnBrand): TouchPage {
 
   /* ── Read once, and again when the page changes size ── */
   function readPage(): void {
+    fitNames();
     L = measure(root, L, () => opened);
     if (!L || !view) return;
     const { W, H, phone, margin } = L;
@@ -184,13 +160,11 @@ export function startTouch(root: HTMLElement, brand: DrawnBrand): TouchPage {
   /** Says how many pieces of stone had to be made for it. */
   function draw(y: number): number {
     if (!L || !view || !scene || !canvas) return 0;
-    const open = scene.now(L, { y, giving, opened });
+    const open = scene.now(L, { y, giving, opened, still: still() });
     ink(y);
     const top = y - L.margin;
     canvas.style.transform = `translate3d(0,${top}px,0)`;
     const wall = (at: number) => colours.wall(depthAt(L?.depths ?? [], at));
-    // From here on there is light behind the words (`touch.css`).
-    root.dataset.painted = '';
     return view.draw({
       open,
       time: clock,
@@ -200,8 +174,6 @@ export function startTouch(root: HTMLElement, brand: DrawnBrand): TouchPage {
   }
 
   /* ── One frame ── */
-  let raf = 0;
-  let was = 0;
   let drawn = 0;
   let wasY = -1;
   let moved = 0;
@@ -210,11 +182,6 @@ export function startTouch(root: HTMLElement, brand: DrawnBrand): TouchPage {
   let resting = { x: 0, y: 0, t: 0 };
   let lastHand = 0;
 
-  function wake(): void {
-    if (raf || document.hidden || signal.aborted) return;
-    was = 0;
-    raf = requestAnimationFrame(frame);
-  }
   /** What the wall wants to do for a hand, or by itself. */
   function wish(y: number, t: number): { wish: Wish | null; dark: boolean } {
     if (!L || !scene) return { wish: null, dark: false };
@@ -226,17 +193,18 @@ export function startTouch(root: HTMLElement, brand: DrawnBrand): TouchPage {
       )
         resting = { x: hand.x, y: hand.y, t };
       lastHand = t;
-      return { wish: rise(L, low, hand, t - resting.t, still), dark: true };
+      return { wish: rise(L, low, hand, t - resting.t, still()), dark: true };
     }
     return {
       wish:
         (hand && towards(L, scene, hand, y)) ??
-        itself(L, scene, y, t - moved, still),
+        itself(L, scene, y, t - moved, still()),
       dark: false,
     };
   }
   /** Moves the wall towards what is wished. True while it is still on its way. */
   function give(y: number, t: number, dt: number): boolean {
+    const now = still();
     const { wish: to, dark } = wish(y, t);
     if (rested && !dark) unrest();
     if (!to) {
@@ -246,9 +214,7 @@ export function startTouch(root: HTMLElement, brand: DrawnBrand): TouchPage {
         !giving.side &&
         L?.places.some((o) => o.kind === 'shut' && o.el === giving.el);
       giving.amt =
-        still || giving.amt < 0.6
-          ? 0
-          : ease(giving.amt, 0, low ? 0.8 : 1.9, dt);
+        now || giving.amt < 0.6 ? 0 : ease(giving.amt, 0, low ? 0.8 : 1.9, dt);
       return true;
     }
     // One place lets go before another gives way.
@@ -257,27 +223,27 @@ export function startTouch(root: HTMLElement, brand: DrawnBrand): TouchPage {
       (giving.el !== to.el || giving.side !== to.side) &&
       giving.amt > 4
     ) {
-      giving.amt = still ? 0 : ease(giving.amt, 0, 11, dt);
+      giving.amt = now ? 0 : ease(giving.amt, 0, 11, dt);
       return true;
     }
     if (giving.amt < 4)
       Object.assign(giving, { el: to.el, side: to.side, at: to.at, w: to.w });
-    const at = ease(giving.at, to.at, still ? 99 : to.slow ? 2.6 : 9, dt);
+    const at = ease(giving.at, to.at, now ? 99 : to.slow ? 2.6 : 9, dt);
     const slow = to.amt > giving.amt ? 1.9 : 0.9;
-    const amt = ease(giving.amt, to.amt, still ? 99 : to.slow ? slow : 5.5, dt);
+    const amt = ease(giving.amt, to.amt, now ? 99 : to.slow ? slow : 5.5, dt);
     const going =
       Math.abs(at - giving.at) > 0.05 || Math.abs(amt - giving.amt) > 0.05;
-    giving.w = ease(giving.w, to.w, still ? 99 : 5, dt);
+    giving.w = ease(giving.w, to.w, now ? 99 : 5, dt);
     giving.at = at;
     giving.amt = amt;
-    return going || dark || to.waits === true;
+    return going || to.waits === true;
   }
   /** Opens a little what someone points at, and what they have reached. True while anything is on its way. */
   function open(y: number, dt: number): boolean {
     if (!L) return false;
     let going = false;
     const to = (it: { k: number }, on: boolean, speed: number) => {
-      const k = still ? Number(on) : ease(it.k, on ? 1 : 0, speed, dt);
+      const k = still() ? Number(on) : ease(it.k, on ? 1 : 0, speed, dt);
       if (k === it.k) return;
       it.k = k;
       going = true;
@@ -286,7 +252,7 @@ export function startTouch(root: HTMLElement, brand: DrawnBrand): TouchPage {
       // It takes its time, but not from somebody who goes on: the next words stand in its light.
       const passed = y / (L.H * 0.7);
       const next = Math.max(passed, opening ? opened + dt / 2.6 : opened);
-      const now = still && next > 0 ? 1 : Math.min(1, next);
+      const now = still() && next > 0 ? 1 : Math.min(1, next);
       going = now !== opened;
       opened = now;
     }
@@ -298,14 +264,11 @@ export function startTouch(root: HTMLElement, brand: DrawnBrand): TouchPage {
     for (const line of L.lines) to(line, line === reached, 5.5);
     return going;
   }
-  function frame(t: number): void {
-    raf = 0;
-    if (!L || !view) return;
+  function frame(t: number, dt: number): Next {
+    if (!L || !view) return 'resting';
     const { W, H, places } = L;
-    const dt = was ? Math.min(0.04, (t - was) / 1000) : 1 / 60;
     const y = where();
-    was = t;
-    if (!still) clock += dt;
+    if (!still()) clock += dt;
     if (y !== wasY) {
       down = y > wasY;
       wasY = y;
@@ -317,13 +280,13 @@ export function startTouch(root: HTMLElement, brand: DrawnBrand): TouchPage {
     const gives = give(y, t, dt);
     let going = opens || gives;
     const screen = { l: 0, r: W, t: y, b: y + H };
-    const alive =
-      !still &&
+    // Asked of what was last drawn, and asked again once this frame is.
+    const alive = () =>
+      !still() &&
       sharp &&
-      (going ||
-        places.some((o) => meets({ l: 0, r: W, t: o.t, b: o.b }, screen)));
+      [...(scene?.current.values() ?? [])].some((n) => stirs(n, screen));
     let made = 0;
-    if (dirty || going || (alive && t - drawn > DRIFT)) {
+    if (dirty || going || (t - drawn > DRIFT && alive())) {
       drawn = t;
       dirty = false;
       made = draw(y);
@@ -343,12 +306,12 @@ export function startTouch(root: HTMLElement, brand: DrawnBrand): TouchPage {
       )
         going = true;
     }
-    if (!document.hidden && (going || alive || dirty || hand))
-      raf = requestAnimationFrame(frame);
-    else was = 0;
+    if (going || dirty) return 'moving';
+    return alive() ? 'drifting' : 'resting';
   }
 
   /* ── Where you are ── */
+  let read = '';
   function whereNow(y: number): void {
     if (!L || !bar) return;
     const { H, parts, price, places } = L;
@@ -363,9 +326,10 @@ export function startTouch(root: HTMLElement, brand: DrawnBrand): TouchPage {
       '--barwall',
       light ? '' : hex(colours.wall(depthAt(L.depths, y + H * 0.95)))
     );
-    for (const a of bar.querySelectorAll<HTMLElement>('[data-at]'))
-      if (a.dataset.at === here?.id) a.setAttribute('aria-current', 'step');
-      else a.removeAttribute('aria-current');
+    if (here?.id !== read) {
+      read = here?.id ?? '';
+      at(read);
+    }
   }
 
   /** Where the page stops to show something: a stage from its top, the ways to pay with their button, anything else a third of the way down. */
@@ -391,7 +355,7 @@ export function startTouch(root: HTMLElement, brand: DrawnBrand): TouchPage {
     hand = null;
     window.scrollTo({
       top: restOf(to) + scrollY - where(),
-      behavior: still ? 'instant' : 'smooth',
+      behavior: still() ? 'instant' : 'smooth',
     });
     // The keyboard and a screen reader go there too.
     to.focus({ preventScroll: true });
@@ -414,6 +378,7 @@ export function startTouch(root: HTMLElement, brand: DrawnBrand): TouchPage {
       hand = {
         x: L.phone ? L.W * 0.5 : Math.min(L.W * 0.62, r.left),
         y: r.top + r.height / 2,
+        touch: false,
         stuck: true,
       };
     }
@@ -428,16 +393,10 @@ export function startTouch(root: HTMLElement, brand: DrawnBrand): TouchPage {
     return (item && L?.bands.find((b) => b.el === item)) || null;
   }
 
-  const on = { signal };
-  const quiet = { signal, passive: true };
   root.addEventListener(
     'click',
     (e) => {
       const target = e.target as Element;
-      if (performance.now() - dragged < DRAGGED) {
-        e.preventDefault();
-        return;
-      }
       const button = target.closest<HTMLElement>('[data-rest]');
       if (button) {
         rest(button);
@@ -450,79 +409,34 @@ export function startTouch(root: HTMLElement, brand: DrawnBrand): TouchPage {
       e.preventDefault();
       go(to);
     },
-    on
+    { signal }
   );
-  addEventListener(
-    'pointermove',
-    (e) => {
-      const target = e.target instanceof Element ? e.target : root;
-      if (e.pointerType === 'mouse') {
-        over = pointedAt(target);
-        if (rested && Math.hypot(e.movementX, e.movementY) < 3) return;
-        unrest();
-        const busy =
-          over ||
-          !root.contains(target) ||
-          target.closest('a,button:not([data-rest]),label,summary,.bar');
-        hand = busy ? null : { x: e.clientX, y: e.clientY };
-        wakeUp();
-        return;
-      }
-      if (drag?.id !== e.pointerId) return;
-      if (Math.abs(e.clientX - drag.x) > 7) drag.on = true;
-      hand = { x: e.clientX, y: e.clientY, touch: true };
-      wake();
-    },
-    quiet
-  );
-  // A thumb counts from the moment it lands. If it was only starting to scroll, the browser takes it back and the wall settles.
-  root.addEventListener(
-    'pointerdown',
-    (e) => {
-      if (e.pointerType === 'mouse') return;
-      drag = {
-        id: e.pointerId,
-        x: e.clientX,
-        y: e.clientY,
-        on: false,
-        t: performance.now(),
-      };
-      if (
-        (e.target as Element).closest('a,label,summary,button:not([data-rest])')
-      )
-        return;
+  let mouse = { x: -99, y: -99 };
+  hands(root, signal, (lies, target) => {
+    if (lies?.touch) {
+      // A thumb on "Take it away" has come to take it away.
+      if (rested && target?.closest('[data-rest]')) return;
       unrest();
-      hand = { x: e.clientX, y: e.clientY, touch: true };
+      hand = lies;
       wake();
-    },
-    quiet
-  );
-  const drop = (e: PointerEvent) => {
-    if (drag?.id !== e.pointerId) return;
-    const now = performance.now();
-    if (drag.on || now - drag.t > DRAGGED) dragged = now;
-    if (hand?.touch) hand = null;
-    drag = null;
-    wake();
-  };
-  addEventListener('pointerup', drop, quiet);
-  addEventListener('pointercancel', drop, quiet);
-  root.addEventListener(
-    'contextmenu',
-    (e) => {
-      if (drag) e.preventDefault();
-    },
-    on
-  );
-  document.addEventListener(
-    'mouseleave',
-    () => {
+      return;
+    }
+    over = target && pointedAt(target);
+    if (!target) {
+      // Gone: a hand that was put there with the button stays.
       if (!hand?.stuck) hand = null;
-      over = null;
       wake();
-    },
-    quiet
-  );
+      return;
+    }
+    const knocked =
+      lies && Math.hypot(lies.x - mouse.x, lies.y - mouse.y) < KNOCKED;
+    if (rested && knocked) return;
+    if (lies) mouse = lies;
+    unrest();
+    hand = over || target.closest('.bar') ? null : lies;
+    wakeUp();
+  });
+  const quiet = { signal, passive: true };
   root.addEventListener(
     'focusin',
     (e) => {
@@ -541,97 +455,48 @@ export function startTouch(root: HTMLElement, brand: DrawnBrand): TouchPage {
     },
     quiet
   );
-  addEventListener('scroll', wake, quiet);
-  document.addEventListener('visibilitychange', wakeUp, quiet);
-  calm.addEventListener(
-    'change',
-    () => {
-      still = calm.matches;
-      wakeUp();
-    },
-    quiet
-  );
-
   /* ── Begin ── */
   function ready(): void {
     opening = true;
     wake();
   }
-  function begin(): void {
-    if (!view) return;
-    const own = view;
-    scene = makeScene(own, (url) => own.get(url, wakeUp));
-    sized = drawnFor = '';
-    readPage();
-    if (!L) return;
-    for (const place of [...L.places, ...(L.beside ? [L.beside] : [])])
-      if (place.pic) own.get(place.pic, wakeUp);
-    // The place without its tree is still the place.
-    own.grow(wakeUp).then(ready, ready);
-    const stoneSoon = () => {
-      own.face().then((css) => {
-        if (signal.aborted || view !== own) return;
-        stone = css;
-        paint();
-      });
-    };
-    if ('requestIdleCallback' in window) requestIdleCallback(stoneSoon);
-    else setTimeout(stoneSoon, 200);
-    // The graphics card can be taken away at any moment (a phone does it to a page in the background). The page goes on, painted flat.
-    canvas?.addEventListener(
-      'webglcontextlost',
-      () => {
-        if (signal.aborted) return;
-        own.destroy();
-        stone = '';
-        sharp = false;
-        freshCanvas();
-        view = painter();
-        begin();
-      },
-      on
-    );
-  }
-  fitNames();
-  begin();
-  whereNow(where());
-  wakeUp();
   // The place is worth waiting for, but not for long.
-  const patience = setTimeout(ready, 1500);
-  document.fonts.ready.then(() => {
-    if (signal.aborted) return;
-    fitNames();
-    readPage();
-    wake();
-  });
-  const watch = new ResizeObserver(() => {
-    readPage();
-    whereNow(where());
-    wake();
-  });
-  watch.observe(root);
-  addEventListener('resize', () => watch.observe(root), quiet);
-
-  // Where the browser itself brings something into view (Tab), it stays clear of the bar.
-  const { scrollPadding } = document.documentElement.style;
-  document.documentElement.style.scrollPadding = '12px 0 96px';
+  setTimeout(ready, 1500);
 
   return {
-    refresh() {
-      readPage();
-      if (view && L)
-        for (const place of L.places)
-          if (place.pic) view.get(place.pic, wakeUp);
-      wakeUp();
+    take(next, how) {
+      sharp = how === 'webgl';
+      const own = sharp ? makeInside(next, colours) : makePlain(next, colours);
+      if (!own) return false;
+      canvas = next;
+      view = own;
+      scene = makeScene(own, (url) => own.get(url, wakeUp));
+      sized = drawnFor = stone = '';
+      // The place without its tree is still the place.
+      own.grow(wakeUp).then(ready, ready);
+      const stoneSoon = () => {
+        if (view !== own) return;
+        own.face().then((css) => {
+          if (view !== own) return;
+          stone = css;
+          paint();
+        });
+      };
+      if ('requestIdleCallback' in window) requestIdleCallback(stoneSoon);
+      else setTimeout(stoneSoon, 200);
+      return true;
     },
-    destroy() {
-      life.abort();
-      cancelAnimationFrame(raf);
-      clearTimeout(patience);
-      watch.disconnect();
+    measure() {
+      readPage();
+      if (!L || !view) return;
+      whereNow(where());
+      for (const { pic } of [...L.places, ...(L.beside ? [L.beside] : [])])
+        if (pic) view.get(pic, wakeUp);
+    },
+    frame,
+    release() {
       view?.destroy();
-      view = null;
-      document.documentElement.style.scrollPadding = scrollPadding;
+      view = scene = null;
     },
   };
 }

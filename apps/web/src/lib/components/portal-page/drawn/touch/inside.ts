@@ -7,11 +7,11 @@
  * the page's own: mist, leaves on the ground, and the tree. A creator's
  * pictures lie in it.
  */
+import { withBitmap } from '../bitmap';
 import { hex, lum, type Rgb, type TouchColours } from './colours';
 import { BAKE, COUNT, LIVE, MOVED, STONE, VERT } from './shaders';
 import {
   ART,
-  bitmapOf,
   lie,
   type Picture,
   type Shown,
@@ -292,7 +292,8 @@ export function makeInside(
   let H = 0;
   let W = 0;
   let deep = 1;
-  let gone = false;
+  /** Over when this is let go: what is still on its way is not waited for. */
+  const life = new AbortController();
   let queue: Promise<void> = Promise.resolve();
   let span: readonly [number, number] = [0, 1];
   const faces: string[] = [];
@@ -442,37 +443,36 @@ export function makeInside(
   }
 
   /** Decoded away from the page's own thread, in its quiet moments, so a picture arriving never holds up a frame. */
-  async function fetchPicture(url: string, into: Held): Promise<boolean> {
-    const answer = await fetch(url);
-    if (!answer.ok) throw new Error(`${answer.status}`);
-    const data = await answer.blob();
-    const whole = await createImageBitmap(data);
-    const most = W > 760 ? 1440 : 1000;
-    const tiny = await createImageBitmap(data, {
-      resizeWidth: 48,
-      resizeHeight: 48,
+  const fetchPicture = (url: string, into: Held): Promise<void> =>
+    withBitmap(url, life.signal, async (whole, data) => {
+      const small: ImageBitmap[] = [];
+      const cut = async (options: ImageBitmapOptions) => {
+        const image = await createImageBitmap(data, options);
+        small.push(image);
+        return image;
+      };
+      try {
+        const most = W > 760 ? 1440 : 1000;
+        const tiny = await cut({ resizeWidth: 48, resizeHeight: 48 });
+        const image =
+          whole.width > most
+            ? await cut({ resizeWidth: most, resizeQuality: 'high' })
+            : whole;
+        await quiet();
+        const exposure = meter(tiny);
+        await quiet();
+        life.signal.throwIfAborted();
+        Object.assign(into, {
+          texture: textureOf(image),
+          exposure,
+          shape: image.width / image.height,
+          ready: true,
+          since: performance.now(),
+        });
+      } finally {
+        for (const image of small) image.close();
+      }
     });
-    const image =
-      whole.width > most
-        ? await createImageBitmap(data, {
-            resizeWidth: most,
-            resizeQuality: 'high',
-          })
-        : whole;
-    await quiet();
-    const exposure = meter(tiny);
-    await quiet();
-    if (gone) return false;
-    Object.assign(into, {
-      texture: textureOf(image),
-      exposure,
-      shape: image.width / image.height,
-      ready: true,
-      since: performance.now(),
-    });
-    for (const bitmap of new Set([whole, tiny, image])) bitmap.close();
-    return true;
-  }
 
   return {
     async grow(tell) {
@@ -481,10 +481,9 @@ export function makeInside(
         [UNIT.u_ground, ART.ground, gl.REPEAT],
         [UNIT.u_others, ART.others, gl.REPEAT],
       ] as const) {
-        const image = await bitmapOf(url);
-        if (gone) return;
-        hold(unit, textureOf(image, wrap));
-        image.close();
+        await withBitmap(url, life.signal, (image) =>
+          hold(unit, textureOf(image, wrap))
+        );
       }
       tell();
     },
@@ -535,14 +534,10 @@ export function makeInside(
       };
       pictures.set(url, held);
       // One at a time. A picture that does not come is left out: the place stands without it.
-      queue = queue.then(() =>
-        fetchPicture(url, held).then(
-          (arrived) => {
-            if (arrived) tell();
-          },
-          () => {}
-        )
-      );
+      queue = queue.then(async () => {
+        if (life.signal.aborted) return;
+        await fetchPicture(url, held).then(tell, () => {});
+      });
       return held;
     },
     lie,
@@ -565,7 +560,7 @@ export function makeInside(
       const urls = await stoneFaces(pixels, colours);
       if (!urls) return '';
       faces.push(...urls.all);
-      if (gone) {
+      if (life.signal.aborted) {
         for (const url of faces) URL.revokeObjectURL(url);
         return '';
       }
@@ -619,10 +614,8 @@ export function makeInside(
       return drew;
     },
     destroy() {
-      gone = true;
+      life.abort();
       for (const url of faces) URL.revokeObjectURL(url);
-      // A browser keeps only a few of these alive: hand it back now, not when the garbage is collected.
-      gl.getExtension('WEBGL_lose_context')?.loseContext();
     },
   };
 }

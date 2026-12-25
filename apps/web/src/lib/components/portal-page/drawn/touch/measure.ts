@@ -687,6 +687,7 @@ function sightsOf(
   const { W, H, phone, beside, sill, tree, price } = layout;
   const { inked } = read;
   const sights = new Map<string, Sight>();
+  const spots: [HTMLElement, Partial<CSSStyleDeclaration>][] = [];
   type Seen = Omit<Sight, 'view' | 'pic' | 'el' | 'mid'> & {
     view: readonly [number, number, number, number];
   };
@@ -803,12 +804,15 @@ function sightsOf(
     const spot = el.querySelector<HTMLElement>('.pic');
     if (spot) {
       const at = read.box(el);
-      Object.assign(spot.style, {
-        left: `${l - at.l}px`,
-        top: `${t - at.t}px`,
-        width: `${r - l}px`,
-        height: `${b - t}px`,
-      });
+      spots.push([
+        spot,
+        {
+          left: `${l - at.l}px`,
+          top: `${t - at.t}px`,
+          width: `${r - l}px`,
+          height: `${b - t}px`,
+        },
+      ]);
     }
     sights.set(o.id, {
       ...seen,
@@ -818,6 +822,8 @@ function sightsOf(
       view: { l, t: t - H * 0.05, r, b: b + H * 0.05 },
     });
   }
+  // After the last box is read: one written among them lays the page out again for each stage.
+  for (const [spot, lies] of spots) Object.assign(spot.style, lies);
   return sights;
 }
 

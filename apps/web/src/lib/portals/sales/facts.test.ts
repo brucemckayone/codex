@@ -16,6 +16,7 @@ const way = (id: WayId, short: string): DocWay => ({
   id,
   pathId: id,
   name: id,
+  own: false,
   price: short,
   per: '',
   keep: '',

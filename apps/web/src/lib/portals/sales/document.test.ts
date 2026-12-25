@@ -5,6 +5,7 @@
  */
 import type { CourseOffer, JourneyStageView } from '@codex/shared-types';
 import { describe, expect, it } from 'vitest';
+import { SECTION_TYPE_IDS, starterSection } from '$lib/page-builder/kit';
 import { upgradePage } from '$lib/page-builder/kit/model/upgrade';
 import { deriveOfferPaths } from '$lib/page-builder/offer-paths';
 import type { SalesInput } from './chapters';
@@ -450,6 +451,37 @@ describe('a half-filled page', () => {
     ] as Raw[];
     expect(() => read(odd)).not.toThrow();
     expect(read(odd).title).toBe('Bone Deep');
+  });
+});
+
+describe('words nobody chose', () => {
+  const about = { courseTitle: COURSE.title, courseLede: null };
+  const made = SECTION_TYPE_IDS.map((type) => starterSection(type, about));
+
+  it('are left out: a page made and never written in is the portal alone', () => {
+    const doc = portalDocumentOf({ ...page([]), sections: made });
+    expect(doc).toEqual(portalDocumentOf(page([])));
+    expect(doc.stages).toHaveLength(2);
+    expect(doc.offer.state).toBe('open');
+  });
+
+  it('go one by one: what the creator changed stays', () => {
+    const doc = portalDocumentOf({
+      ...page([]),
+      sections: made.map((section) =>
+        section.type === 'problem'
+          ? {
+              ...section,
+              props: { ...section.props, heading: 'You are tired' },
+            }
+          : section.type === 'instructor'
+            ? { ...section, props: { ...section.props, name: 'Nell' } }
+            : section
+      ),
+    });
+    expect(doc.forYou).toEqual({ say: 'You are tired', more: null });
+    expect(doc.guide).toEqual({ name: 'Nell', role: null, words: null });
+    expect(doc.after).toEqual([]);
   });
 });
 
