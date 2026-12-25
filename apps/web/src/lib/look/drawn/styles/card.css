@@ -3,9 +3,11 @@
 .cd{position:relative;min-width:0;container-type:inline-size}.cd__a{display:block}.cd__a:is(button,:any-link){color:inherit;text-decoration:none}
 /* The link is the title, and is stretched over the card: the picture and the words under it are pressed with it, and are still read. The menu comes after it, so it is on top. */
 .cd__a,.cd__a::after{touch-action:manipulation}.cd__a::after{content:'';position:absolute;inset:0}
+/* As a part arrives its words are boxed in (Skeleton's `contain: paint`): the press would be the title alone until it had. */
+:is(.cd__t,.it__t)[data-arrive]{contain:none}
 .cd__p{aspect-ratio:16/10;margin-inline:-.35rem;background:var(--color-line-faint)}.cd--square .cd__p{aspect-ratio:1}.cd--tall .cd__p{aspect-ratio:4/5}.cd__p--art{display:block;background:none}
 .cd__p img{width:100%;height:100%;object-fit:cover;transition:scale .8s var(--ease)}.cd:has(.cd__a:hover) .cd__p:not(.cd__p--art) img{scale:1.025}
-.cd .ink-line{margin-top:.3rem}.cd__t{margin:.55rem 0 0;font-family:var(--font-heading);font-weight:500;color:var(--color-heading);text-wrap:balance;font-size:var(--text-card);line-height:1.24;letter-spacing:-.012em}.cd__at{display:block}.cd__at+.cd__t{margin-top:.2rem}
+.cd .ink-line{margin-top:.3rem}.cd__t{margin:.55rem 0 0;font-family:var(--font-heading);font-weight:500;color:var(--color-heading);text-wrap:balance;font-size:var(--text-card);line-height:1.24;letter-spacing:-.012em}.cd__at{display:flow-root}.cd__at+.cd__t{margin-top:.2rem}
 .cd__a:is(button,:any-link):hover{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.2em}
 .cd__none{display:grid;place-items:center;height:100%;background:var(--color-surface);color:var(--color-line)}.cd__none .ink-i{width:26%;height:auto;min-width:1.6rem}
 .cd__m,.cd__how,.cd__go{display:block;margin-top:.3rem;font-size:var(--text-sm);line-height:1.42;color:var(--color-text)}.cd__how{margin-top:.1rem;font-weight:600}

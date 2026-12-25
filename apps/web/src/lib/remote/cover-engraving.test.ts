@@ -103,6 +103,7 @@ describe('uploadCoverEngraving', () => {
     [409, 'changed', 'The cover has changed since this was drawn.'],
     [400, 'refused', 'The dark drawing is too heavy to put on a page.'],
     [404, 'refused', 'This portal has no cover'],
+    [429, 'busy', 'Too many requests'],
   ])("a %i is '%s', in the worker's words", async (status, why, message) => {
     workerAnswers(status, { error: { code: 'X', message } });
     expect(await uploadCoverEngraving(SENT)).toEqual({

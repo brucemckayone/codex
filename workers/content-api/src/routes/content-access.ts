@@ -17,10 +17,6 @@ import {
   verifyMediaPreviewToken,
   verifyOrgFilmToken,
 } from '@codex/access';
-import {
-  type InvalidateUserLibraryArgs,
-  invalidateUserLibrary,
-} from '@codex/cache';
 import { CACHE_PRESETS } from '@codex/constants';
 import {
   combineSubjects,
@@ -28,7 +24,6 @@ import {
   rateLimit,
   trustedIpSubject,
 } from '@codex/security';
-import { isServiceError } from '@codex/service-errors';
 import type { HonoEnv } from '@codex/shared-types';
 import {
   canEnterCourseParamsSchema,
@@ -52,6 +47,7 @@ import {
 import { PaginatedResult, procedure } from '@codex/worker-utils';
 import { type Context, Hono } from 'hono';
 import { createMiddleware } from 'hono/factory';
+import { libraryBumpOf, writeThenBumpLibrary } from './library-bump';
 import { resolveR2PublicBases, toPublicItem } from './r2-public-urls';
 
 const app = new Hono<HonoEnv>();
@@ -995,46 +991,6 @@ app.post(
     },
   })
 );
-
-/** The signed-in person's library bump, from a route's context. */
-function libraryBumpOf(ctx: {
-  env: { CACHE_KV?: InvalidateUserLibraryArgs['kv'] };
-  executionCtx: { waitUntil(promise: Promise<unknown>): void };
-  user: { id: string };
-  obs?: InvalidateUserLibraryArgs['logger'];
-}): InvalidateUserLibraryArgs {
-  return {
-    kv: ctx.env.CACHE_KV,
-    waitUntil: ctx.executionCtx.waitUntil.bind(ctx.executionCtx),
-    userId: ctx.user.id,
-    logger: ctx.obs,
-  };
-}
-
-/**
- * A Your-library write, then the person's library version bump, so another
- * device's library store refetches. A write that throws may still have
- * landed, so the bump runs then too (review S7); a refusal (a 4xx: the
- * service checked and wrote nothing) bumps nothing. `changed` says whether an
- * answered write moved anything.
- */
-async function writeThenBumpLibrary<T>(
-  bump: InvalidateUserLibraryArgs,
-  write: () => Promise<T>,
-  changed: (result: T) => boolean = () => true
-): Promise<T> {
-  let moved = true;
-  try {
-    const result = await write();
-    moved = changed(result);
-    return result;
-  } catch (error) {
-    if (isServiceError(error) && error.statusCode < 500) moved = false;
-    throw error;
-  } finally {
-    if (moved) invalidateUserLibrary(bump);
-  }
-}
 
 /**
  * POST /api/access/content/:id/progress/dismiss

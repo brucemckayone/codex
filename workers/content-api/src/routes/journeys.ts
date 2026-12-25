@@ -4,7 +4,7 @@ import type {
   DroppedEngraving,
   ImageProcessingService,
 } from '@codex/image-processing';
-import { ValidationError } from '@codex/service-errors';
+import { ForbiddenError, ValidationError } from '@codex/service-errors';
 import type {
   ContentCourseLinks,
   CourseCardSummary,
@@ -23,7 +23,8 @@ import type {
   JourneyPageRecord,
   JourneySellMedia,
   PageOffer,
-  PracticeCompletionRecord,
+  PortalEntry,
+  PracticeTick,
 } from '@codex/shared-types';
 import {
   COVER_ENGRAVING_MAX_UPLOAD_BYTES,
@@ -61,6 +62,7 @@ import {
   getCachedPublishedCourses,
   getCachedPublishedJourneys,
 } from './journeys-cache';
+import { libraryBumpOf, writeThenBumpLibrary } from './library-bump';
 
 /**
  * Journey member-surface routes (Codex-2pryk · Round-D · Codex-776gg).
@@ -426,6 +428,39 @@ app.get(
 );
 
 /**
+ * POST /api/journeys/courses/:courseId/entry
+ *
+ * Somebody goes into a portal: the first time writes them down in it
+ * (`first_access`), once. The service asks `canEnterCourse` itself, before it
+ * writes. 403 when the portal is closed to them, and the same 403 when it is
+ * not there. The person's library version moves only when something was
+ * written, so their other tabs and devices list the portal as theirs.
+ * @returns {PortalEntry}
+ */
+app.post(
+  '/courses/:courseId/entry',
+  procedure({
+    policy: {
+      auth: 'required',
+      rateLimit: 'api', // 100 req/min
+    },
+    input: {
+      params: courseParamsSchema,
+    },
+    handler: async (ctx): Promise<PortalEntry> =>
+      writeThenBumpLibrary(
+        libraryBumpOf(ctx),
+        () =>
+          ctx.services.courseJourney.enterPortal(
+            ctx.user.id,
+            ctx.input.params.courseId
+          ),
+        (entry) => entry.first || entry.finished.length > 0
+      ),
+  })
+);
+
+/**
  * GET /api/journeys/user/enrollments?organizationId=
  *
  * The member LIBRARY "Your journeys" shelf (SPEC §8.4): every course the CALLER
@@ -525,11 +560,13 @@ app.get(
 /**
  * POST /api/journeys/practices/completions
  *
- * Record a practice completion, idempotently (SPEC §11 / D-E). The
+ * Tick a practice off, idempotently (SPEC §11 / D-E). The
  * `uq_practice_completion_user_content` unique index makes a repeat a no-op;
  * the service reads back the canonical row on conflict. Scoped to the
- * authenticated user — the body carries no userId.
- * @returns {PracticeCompletionRecord}
+ * authenticated user — the body carries no userId. 403 unless the piece is
+ * open to them, or is on the path of a portal that is. A new tick moves the
+ * person's library version, so their other tabs and devices read it again.
+ * @returns {PracticeTick}
  */
 app.post(
   '/practices/completions',
@@ -541,12 +578,20 @@ app.post(
     input: {
       body: recordCompletionBodySchema,
     },
-    handler: async (ctx): Promise<PracticeCompletionRecord> => {
+    handler: async (ctx): Promise<PracticeTick> => {
       const { contentId, source } = ctx.input.body;
-      return ctx.services.courseJourney.recordPracticeCompletion(
-        ctx.user.id,
-        contentId,
-        source
+      if (!(await ctx.services.access.mayTick(ctx.user.id, contentId))) {
+        throw new ForbiddenError('This practice is not open to you');
+      }
+      return writeThenBumpLibrary(
+        libraryBumpOf(ctx),
+        () =>
+          ctx.services.courseJourney.recordPracticeCompletion(
+            ctx.user.id,
+            contentId,
+            source
+          ),
+        (tick) => tick.first
       );
     },
   })
