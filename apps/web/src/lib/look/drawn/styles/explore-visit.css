@@ -14,6 +14,8 @@
   `.xv .xp-g`, and no row could change it.)
 */
 .xv{position:relative;overflow-x:clip}.xv>.dr-wrap{position:relative}.xv-sky{position:absolute;inset:0 0 auto;height:calc(100% + var(--xv-foot,0px));overflow:clip;pointer-events:none}.xv-world{position:absolute;inset:0 auto auto 0;display:block;width:100%;height:124lvh;opacity:0;transition:opacity .6s;will-change:transform}.xv[data-drawn] .xv-world{opacity:1}
+/* The page is a layer of its own (`.org-main`, the org layout), and its drawing goes on under the foot: the foot is one more, over it. */
+.org-layout[data-look='drawn'][data-frame='visit'] .vf{z-index:1}
 
 /* ── the top: the water comes down between the words ── */
 .xv-top{position:relative}.xv-top .dr-wrap{position:relative;z-index:1;padding-top:7.6rem}.xv .xp-s{-webkit-mask:none;mask:none}
@@ -56,7 +58,7 @@
 .xv-night::before{content:'';position:absolute;z-index:-1;inset:0 calc(50% - 50vw);background:linear-gradient(transparent,#f3a050 22svh,#a80d14 38svh,#2a0d0f 54svh,#2a0d0f calc(100% - 34svh),#a80d14 calc(100% - 22svh),#f3a050 calc(100% - 10svh),transparent);transition:opacity .6s}.xv[data-drawn] .xv-night::before{opacity:0}[data-theme='dark'] .xv-night::before{display:none}
 
 /* ── all the water comes in here ── */
-.xv-come{padding-top:60svh;padding-bottom:20svh}.xv-come h2{font-size:clamp(3.4rem,9.4vw,9rem);line-height:.99;letter-spacing:-.034em}.xv-come>p{max-width:22em;margin-top:1.4rem;font-size:clamp(1.2rem,1.6vw,1.55rem);line-height:1.5}.xv-come>div{display:flex;flex-wrap:wrap;align-items:center;gap:1rem 2rem;margin-top:2rem}.xv-come>div a:not(.dr-btn){display:inline-flex;align-items:center;min-height:var(--tap);color:inherit}.xv-come .xv-no{margin-top:1rem;font-size:1rem}.xv[data-still] .xv-come{padding-top:12rem;padding-bottom:var(--gap-10)}
+.xv-come{padding-top:60svh;padding-bottom:20svh}.xv-come h2{font-size:clamp(3.4rem,9.4vw,9rem);line-height:.99;letter-spacing:-.034em}.xv-come>p{max-width:22em;text-wrap:balance;margin-top:1.4rem;font-size:clamp(1.2rem,1.6vw,1.55rem);line-height:1.5}.xv-come>div{display:flex;flex-wrap:wrap;align-items:center;gap:1rem 2rem;margin-top:2rem}.xv-come>div a:not(.dr-btn){display:inline-flex;align-items:center;min-height:var(--tap);color:inherit}.xv-come .xv-no{margin-top:1rem;font-size:1rem}.xv[data-still] .xv-come{padding-top:12rem;padding-bottom:var(--gap-10)}
 
 /* ── wide: a row under the streams, one picture to each ── */
 @media (min-width:83.75rem){
@@ -98,7 +100,7 @@
  .xv .cd__t{font-size:1.12rem;line-height:1.22;letter-spacing:-.012em}.xv .xv-g .cd__t{font-size:min(1.5rem,7vw)}.xv-m .cd__p{aspect-ratio:8/7}.xv-sh--free .xv-r>li:nth-child(n+8):not(.xv-join),:is(.xv-m,.xv-b)>li:nth-child(n+7),.xv-topic>li:nth-child(n+4){display:none}.xv-join .dr-btn{padding-inline:.8rem}
  .xv-l{--n:1;row-gap:1.6rem;padding-right:2.6rem}.xv-l>li{grid-template-columns:5.6rem minmax(0,1fr);column-gap:1rem}.xv-l .cd__t{font-size:1.35rem;line-height:1.14}.xv-l .xv-d{display:none}
  .xv-night{padding:44svh 0 30svh}.xv-come{padding-top:56svh;padding-bottom:16svh}.xv-come h2{font-size:16vw}
- .xv-pin:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:1rem;height:3.9rem;margin-bottom:-3.9rem;padding:0 var(--space-page);background:var(--color-background) var(--grain) 0 0/420px;color:var(--color-text)}.xv-pin::after{content:'';position:absolute;left:0;right:0;bottom:-.45rem;height:.9rem;background:var(--color-line);-webkit-mask:var(--ink-rule) 0 50%/60rem 100% repeat-x;mask:var(--ink-rule) 0 50%/60rem 100% repeat-x;pointer-events:none}.xv-pin button:first-child{min-width:0;min-height:var(--tap);padding:0;border:0;background:none;color:inherit;font:600 var(--text-base)/1.3 var(--font-body);text-align:left;cursor:pointer}.xv-pin button:first-child span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.xv-pin .dr-btn{flex:none;min-height:2.6rem;padding:.4rem 1.1rem}
+ .xv-pin:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:1rem;height:3.9rem;margin-bottom:-3.9rem;padding:0 var(--space-page);background:var(--color-background) var(--grain) 0 0/420px;color:var(--color-text)}.xv-pin::after{content:'';position:absolute;left:0;right:0;bottom:-.45rem;height:.9rem;background:var(--color-line);-webkit-mask:var(--ink-rule) 0 50%/60rem 100% repeat-x;mask:var(--ink-rule) 0 50%/60rem 100% repeat-x;pointer-events:none}.xv-pin button:first-child{min-width:0;min-height:var(--tap);padding:0;border:0;background:none;color:inherit;font:600 var(--text-base)/1.3 var(--font-body);text-align:left;cursor:pointer}.xv-pin small{margin-left:.35em;font-size:var(--text-sm);font-weight:400}.xv-pin button:first-child span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.xv-pin .dr-btn{flex:none;min-height:2.6rem;padding:.4rem 1.1rem}
 }
 /* very large text on a narrow screen: one picture across, and the water at the right */
 @media (max-width:19rem){.xv-r,.xv .xp-g{--n:1}.xv-r>li:nth-child(n),.xv .xp-g>li:nth-child(n){margin-left:0}}

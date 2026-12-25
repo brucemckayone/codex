@@ -27,6 +27,8 @@ vi.mock('$app/environment', () => ({ browser: true, dev: true }));
 vi.mock('$app/state', () => ({ page: here }));
 vi.mock('$app/navigation', () => ({ afterNavigate: vi.fn(), goto }));
 vi.mock('$lib/piece/join', () => ({ joinSpace: vi.fn() }));
+const { startWater } = vi.hoisted(() => ({ startWater: vi.fn() }));
+vi.mock('../water/start', () => ({ startWater }));
 
 import {
   aPiece,
@@ -320,6 +322,26 @@ describe('Explore, for a visitor', () => {
     close();
     await show({}, '/explore', { membership: false });
     expect(link(m.topic_see_membership())).toBeUndefined();
+  });
+
+  it('turns the water to the topic that is chosen, lets go of it, and stands still where there is none', async () => {
+    const stop = vi.fn();
+    startWater.mockReturnValue({ stop, again: vi.fn() });
+    await show({}, '/explore?category=breath');
+    await vi.waitFor(() => expect(startWater).toHaveBeenCalled());
+    const [, ask] = startWater.mock.calls[0] ?? [];
+    const slugs = [...root.querySelectorAll('.xv-t')].map((way) =>
+      way.getAttribute('href')
+    );
+    expect(ask.turned()).toBe(slugs.indexOf('/explore?category=breath'));
+    expect(root.querySelector('.xv-top .st')).toBeNull();
+    // It cannot be drawn after all: the streams are.
+    ask.onstill();
+    flushSync();
+    expect(root.querySelector('.xv')?.hasAttribute('data-still')).toBe(true);
+    expect(root.querySelectorAll('.xv-top .st')).toHaveLength(slugs.length);
+    close();
+    expect(stop).toHaveBeenCalledTimes(1);
   });
 
   it('says what was not read, keeps the rest, and never calls it empty', async () => {

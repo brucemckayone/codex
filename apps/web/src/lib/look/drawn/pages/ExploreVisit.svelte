@@ -278,7 +278,7 @@
       {#snippet join()}<Join orgId={org.id} {signedIn} href={way} />{/snippet}
     </VisitorFind>
     <div class="xv-pin" class:in-dark={dark} hidden={!past || ending}>
-      <button type="button" onclick={back}><span class="ink-under">{name}</span></button>
+      <button type="button" onclick={back}><span>{name} <small>{asList ? found.length || gatesFound.length : all.length}</small></span></button>
       <Join orgId={org.id} {signedIn} href={way} />
     </div>
   {/if}

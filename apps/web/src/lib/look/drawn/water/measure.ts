@@ -14,7 +14,7 @@ const LIST =
 const TOP = '.xv-top h1 span, .xv-say, .xv-t > *';
 const END = '.xv-come :is(h2, p, a, button)';
 /** Whole things, not words: their own box is where they are. */
-const WHOLE = '.dr-btn, input, .fl-b, .ink-edge, .cd__p';
+const WHOLE = '.dr-btn, .fl-q, .fl-b, .ink-edge, .cd__p';
 const HEADS =
   '.xv-h, .xp-r > header, .xp-r > .fl-un, .xv-by, .fl-long > .fl-un';
 const ROWS = '.xv-r, .xp-g';
@@ -168,7 +168,7 @@ export function measurer(root: HTMLElement) {
         ...every(`${TOP}, ${LIST}, ${END}`),
         ...(line
           ? line.querySelectorAll<HTMLElement>(
-              '.xp-c a, .xp-c .xp-0, input, .fl-b'
+              '.xp-c a, .xp-c .xp-0, .fl-q, .fl-b'
             )
           : []),
         ...document.querySelectorAll<HTMLElement>(

@@ -55,18 +55,21 @@ function page(over: Partial<Measured> = {}): Measured {
   };
 }
 
-/** Each stream's edges at a height. */
-function at(measured: Measured, y: number, share?: number[]) {
+/** Where each stream is at a height: its left edge and its right. */
+function flowing(measured: Measured, share?: number[]) {
   const water = streams(layOut(measured, SOURCE).plan);
   const out = water.edges(share ?? Array(water.N).fill(1 / water.N), 26);
-  const i = Math.round((y - water.y0) / STEP);
-  const o =
-    (Math.floor(i / water.per) * water.cols + (i % water.per) * water.N) * 4;
-  return Array.from({ length: water.N }, (_, j) => ({
-    l: out[o + j * 4],
-    r: out[o + j * 4 + 1],
-  }));
+  return (y: number) => {
+    const i = Math.round((y - water.y0) / STEP);
+    const row = Math.floor(i / water.per) * water.cols;
+    const o = (row + (i % water.per) * water.N) * 4;
+    return Array.from({ length: water.N }, (_, j) => ({
+      l: out[o + j * 4],
+      r: out[o + j * 4 + 1],
+    }));
+  };
 }
+const at = (measured: Measured, y: number) => flowing(measured)(y);
 
 describe('on a wide window', () => {
   it('comes down between the words of the title as one', () => {
@@ -94,11 +97,14 @@ describe('on a wide window', () => {
     for (const turned of [-1, 0, 3, 5]) {
       const share = shares(6, false, turned);
       expect(share.reduce((sum, s) => sum + s)).toBeCloseTo(1);
-      for (let y = 140; y < 7000; y += 37) {
-        const all = at(page(), y, share);
-        for (let j = 1; j < all.length; j++)
-          expect(all[j].l).toBeGreaterThanOrEqual(all[j - 1].r - 0.41);
-      }
+      const all = flowing(page(), share);
+      let over = 0;
+      for (let y = 140; y < 7000; y += 12)
+        all(y).forEach(({ l }, j, row) => {
+          if (j) over = Math.max(over, row[j - 1].r - l);
+        });
+      // An edge is never nearer its other than this.
+      expect(over).toBeLessThan(0.41);
     }
   });
 
