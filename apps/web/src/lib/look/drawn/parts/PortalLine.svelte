@@ -1,7 +1,8 @@
 <!--
   @component A portal of theirs in one line, for a list (`<ul class="list">`):
   its rings, its name, that it is theirs, and how far they are. It opens the
-  inside of it.
+  inside of it, or its own page where the way back in is. It opens nothing when
+  it is closed and nothing may be offered (`../closed`).
 
   A ring for each stage; where its stages are not known, one ring, inked as
   far as they are. `stages` null is "not read yet": the place is kept.
@@ -14,7 +15,8 @@
     /** The course's id: what travels into it goes by that. */
     id: string;
     title: string;
-    href: string;
+    /** Null: it leads nowhere, and its name is words. */
+    href: string | null;
     /** How far, in words: "2 of 4 practices". */
     say: string;
     stages: readonly { done: number; total: number }[] | null;
@@ -36,7 +38,7 @@
     </span>
     <div class="it__w">
       <svelte:element this={`h${level}`} class="it__t">
-        <a class="it__l" {href} data-travels="words:portal/{id}" aria-describedby="{uid}-m">{title}</a>
+        {#if href}<a class="it__l" {href} data-travels="words:portal/{id}" aria-describedby="{uid}-m">{title}</a>{:else}{title}{/if}
       </svelte:element>
       <span class="it__m" id="{uid}-m"><Yours /> <span class="ink-far">{say}</span></span>
     </div>

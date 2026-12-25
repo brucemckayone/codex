@@ -81,7 +81,7 @@ const press = (el: Element | null | undefined) => {
   flushSync();
 };
 const column = () => document.querySelector<HTMLElement>('aside.fl');
-const choices = (root: ParentNode = document) => [
+const choices = (root: Element = document.body) => [
   ...root.querySelectorAll<HTMLElement>('.fl__c'),
 ];
 
