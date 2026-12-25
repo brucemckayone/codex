@@ -209,6 +209,12 @@ export const journeyOrgQuerySchema = z.object({
 });
 export type JourneyOrgQuery = z.infer<typeof journeyOrgQuerySchema>;
 
+/** The caller's portals in one space; `paths=true` asks for their paths too. */
+export const enrolledJourneysQuerySchema = journeyOrgQuerySchema.extend({
+  paths: z.literal('true').optional(),
+});
+export type EnrolledJourneysQuery = z.infer<typeof enrolledJourneysQuerySchema>;
+
 /**
  * A cover's drawings, sent for one cover. How they were drawn, and the key of
  * the cover they were drawn from: drawings of a cover that has changed since

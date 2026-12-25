@@ -108,57 +108,61 @@ describe('the visit New since counts from', () => {
 });
 
 describe('the portals you are in', () => {
-  it('reads them, and a failure stays a failure', async () => {
-    // The fake dashboard answers null: listed, but it no longer opens.
-    expect(await readYourPortals(api as never, ORG.id)).toEqual([
-      { pageId: 'p1', courseId: 'c1', path: null, noPath: 'closed' },
-    ]);
-    api.access.listEnrolledJourneys.mockRejectedValueOnce(new Error('500'));
-    await expect(readYourPortals(api as never, ORG.id)).rejects.toThrow();
-  });
+  const card = { pageId: 'p1', courseId: 'c1' };
+  const answer = (...cards: object[]) =>
+    api.access.listEnrolledJourneys.mockResolvedValueOnce(cards as never);
 
   // Prototype H's path card (Codex-4mxee.5): each portal's stages and next
-  // practice, from its dashboard; a failed path keeps the card, without them.
-  it('reads each portal’s path, and a failed path keeps its card', async () => {
-    api.access.courseDashboard.mockResolvedValueOnce({
-      stages: [
-        {
-          id: 's1',
-          name: 'Arriving',
-          gloss: null,
-          sortOrder: 1,
-          practices: [
-            {
-              contentId: 'x',
-              slug: 'x',
-              title: 'X',
-              contentType: 'audio',
-              durationSeconds: 60,
-              thumbnailUrl: null,
-              sortOrder: 0,
-            },
-          ],
-        },
-      ],
+  // practice. All of them in the one read, however many there are.
+  it('reads every portal with its path, in one read', async () => {
+    const practice = {
+      contentId: 'x',
+      slug: 'x',
+      title: 'X',
+      contentType: 'audio',
+      durationSeconds: 60,
+      thumbnailUrl: null,
+      sortOrder: 0,
+    };
+    const stage = { id: 's1', name: 'Arriving', gloss: null, sortOrder: 1 };
+    const path = {
+      stages: [{ ...stage, practices: [practice] }],
       completions: [],
-    });
+    };
+    answer(
+      ...Array.from({ length: 6 }, (_, n) => ({
+        ...card,
+        courseId: `c${n}`,
+        open: true,
+        path,
+      }))
+    );
     const read = await readYourPortals(api as never, ORG.id);
-    expect(api.access.courseDashboard).toHaveBeenCalledWith('c1');
-    expect(read[0]?.path?.next?.contentId).toBe('x');
-
-    api.access.courseDashboard.mockRejectedValueOnce(new Error('500'));
-    expect(await readYourPortals(api as never, ORG.id)).toEqual([
-      { pageId: 'p1', courseId: 'c1', path: null, noPath: 'failed' },
-    ]);
+    expect(read.map((p) => p.path?.next?.contentId)).toEqual(
+      Array(6).fill('x')
+    );
+    expect(api.access.listEnrolledJourneys).toHaveBeenCalledWith(ORG.id, {
+      paths: true,
+    });
+    expect(api.access.courseDashboard).not.toHaveBeenCalled();
   });
 
   // The shelf keeps a portal after its access ends (the enrolment stays, the
-  // entitlement goes), and its dashboard then answers null: not a failure.
-  it('says a portal that no longer opens is closed, never that it failed', async () => {
-    api.access.courseDashboard.mockResolvedValueOnce(null as never);
+  // entitlement goes).
+  it('says one that has closed to them is closed, and an older worker’s silence is not that', async () => {
+    const shut = { ...card, open: false, path: null };
+    const held = { ...shut, disputeHold: 'purchase_dispute' };
+    answer(shut, held, card);
     expect(await readYourPortals(api as never, ORG.id)).toEqual([
-      { pageId: 'p1', courseId: 'c1', path: null, noPath: 'closed' },
+      { ...shut, noPath: 'closed' },
+      { ...held, noPath: 'closed' },
+      { ...card, path: null },
     ]);
+  });
+
+  it('a failure stays a failure', async () => {
+    api.access.listEnrolledJourneys.mockRejectedValueOnce(new Error('500'));
+    await expect(readYourPortals(api as never, ORG.id)).rejects.toThrow();
   });
 });
 

@@ -186,6 +186,7 @@ import type {
   InCoursePracticeData,
   JourneyCourseSummary,
   PortalEntry,
+  PortalOnTheShelf,
   PracticeTick,
 } from '$lib/journeys/types';
 import { logger } from '$lib/observability';
@@ -1831,14 +1832,18 @@ export function createServerApi(
        * The session user's ENROLLED journeys in this org, with a progress rollup
        * (the library "Your journeys" shelf + continue rail). Auth-scoped — the
        * content-api reads `userId` from the forwarded session; `organizationId`
-       * scopes results to the browsed space.
+       * scopes results to the browsed space. `paths` adds whether each is open
+       * to them now, and the path of those that are.
        */
-      listEnrolledJourneys: (organizationId: string) =>
-        request<EnrolledJourneyCard[]>(
+      listEnrolledJourneys: (
+        organizationId: string,
+        opts: { paths?: boolean } = {}
+      ) =>
+        request<(EnrolledJourneyCard & PortalOnTheShelf)[]>(
           'access',
           `/api/journeys/enrolled?organizationId=${encodeURIComponent(
             organizationId
-          )}`
+          )}${opts.paths ? '&paths=true' : ''}`
         ),
 
       /** Dashboard payload (enrollment + curriculum + progress rollup). */

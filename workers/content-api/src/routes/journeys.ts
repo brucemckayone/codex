@@ -38,6 +38,7 @@ import {
   courseParamsSchema,
   coverEngravingQuerySchema,
   createJourneyBodySchema,
+  enrolledJourneysQuerySchema,
   inCoursePracticeParamsSchema,
   journeyOrgQuerySchema,
   journeyPageParamsSchema,
@@ -787,7 +788,8 @@ app.get(
  * library "Your journeys" shelf + "Jump back in" continue rail (SPEC §8.4/§11).
  * `auth: 'required'`; `userId` from the session, `organizationId` scopes results
  * to the browsed space (a user only ever sees their OWN enrollments). Returns
- * `[]` for a user with no enrollments in the org.
+ * `[]` for a user with no enrollments in the org. `paths=true` adds whether
+ * each is open to them now, and the path of those that are.
  * @returns {EnrolledJourneyCard[]}
  */
 app.get(
@@ -798,13 +800,14 @@ app.get(
       rateLimit: 'api', // 100 req/min
     },
     input: {
-      query: journeyOrgQuerySchema,
+      query: enrolledJourneysQuerySchema,
     },
     handler: async (ctx): Promise<EnrolledJourneyCard[]> => {
       return ctx.services.courseJourney.listEnrolledJourneys(
         ctx.user.id,
         ctx.input.query.organizationId,
-        ctx.env.R2_PUBLIC_URL_BASE
+        ctx.env.R2_PUBLIC_URL_BASE,
+        { paths: ctx.input.query.paths === 'true' }
       );
     },
   })
