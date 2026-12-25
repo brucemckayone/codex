@@ -1,0 +1,1548 @@
+/*
+  "Where you touch", a drawn sales page (`Touch.svelte`). Its own file, linked
+  only where the page is drawn (`../index.ts`), and everything in it is inside
+  the page's one element.
+
+  The wall is the page. On it lies the light (1), and on that every word (2).
+  Nothing leans, nothing is boxed, nothing has a frame. `.open` says where an
+  opening lies; most run far off the screen on three sides, so one worn edge is
+  all that is ever seen. The colours come from the brand, on the element
+  (`Touch.svelte`): --wall, --pale and --soft on the wall; --left (small words)
+  and --words (big ones) on the paper.
+
+  The class is written three times so that this page outranks the look's own
+  rules for headings and paragraphs (`$lib/look/drawn/styles/tokens.css`).
+
+  Sizes of type are in rem, so they follow the reader's own text size.
+*/
+.dp-touch.dp-touch.dp-touch {
+  --g: clamp(20px, 3.9vw, 76px);
+  --soft: color-mix(in oklab, var(--pale) 91%, var(--wall));
+  --off: 60vw;
+  position: relative;
+  overflow: clip;
+  color: var(--pale);
+  background: var(--wall);
+  touch-action: pan-y pinch-zoom;
+  font: 400 1rem / 1.55 var(--font-body);
+  letter-spacing: normal;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+
+  &,
+  & *,
+  & *::before,
+  & *::after {
+    box-sizing: border-box;
+  }
+  h1,
+  h2,
+  h3,
+  p,
+  ol,
+  ul,
+  figure,
+  blockquote {
+    margin: 0;
+    padding: 0;
+  }
+  h1,
+  h2,
+  h3 {
+    color: inherit;
+    font-family: var(--font-head);
+    font-weight: var(--head-weight);
+    letter-spacing: var(--track);
+    line-height: 1.02;
+    text-wrap: balance;
+  }
+  ol,
+  ul {
+    list-style: none;
+  }
+  img {
+    display: block;
+    max-width: 100%;
+  }
+  button {
+    font: inherit;
+    color: inherit;
+    background: none;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+  }
+  a,
+  label,
+  legend {
+    color: inherit;
+  }
+  :focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 4px;
+    border-radius: 2px;
+  }
+  /* A part that a link has brought the reader to: the page is there, and says so by itself. */
+  [tabindex='-1']:focus {
+    outline: none;
+  }
+  .num {
+    font-variant-numeric: tabular-nums lining-nums;
+  }
+  & > .view {
+    position: absolute;
+    left: 0;
+    top: 0;
+    z-index: 1;
+    pointer-events: none;
+  }
+  section,
+  footer {
+    position: relative;
+  }
+  section > *:not(.open),
+  footer > * {
+    position: relative;
+    z-index: 2;
+  }
+  /* Where a stage's picture is seen. It paints nothing: it is there so a creator can press the picture. */
+  .open {
+    position: absolute;
+    pointer-events: none;
+  }
+  .stage > .pic {
+    position: absolute;
+    z-index: 1;
+  }
+  .shut > .pic {
+    z-index: 3;
+  }
+  .head,
+  .rows {
+    pointer-events: none;
+  }
+  .head > *,
+  .row {
+    pointer-events: auto;
+  }
+  h1,
+  h2,
+  h3,
+  p,
+  li,
+  span,
+  legend,
+  blockquote {
+    overflow-wrap: break-word;
+  }
+  h2,
+  h3,
+  p {
+    text-wrap: pretty;
+  }
+  .go {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    justify-content: center;
+    min-height: 62px;
+    padding: 10px 20px;
+    border-radius: var(--radius);
+    background: var(--primary);
+    color: var(--on-primary);
+    font-weight: 600;
+    font-size: 1.125rem;
+    text-decoration: none;
+    text-align: center;
+    transition: filter 0.2s;
+  }
+  .go:hover {
+    filter: brightness(1.1);
+  }
+  .play {
+    padding: 9px 0;
+    color: inherit;
+    white-space: nowrap;
+  }
+  .play,
+  .play :is(.o, .i) {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .play i + span {
+    border-bottom: 1px solid currentColor;
+    padding-bottom: 3px;
+  }
+  .play i {
+    width: 0;
+    height: 0;
+    border: 6px solid transparent;
+    border-left: 10px solid currentColor;
+    border-right: 0;
+  }
+  /* The film is still on its way: its button keeps its room. */
+  .play[data-wait] {
+    visibility: hidden;
+  }
+  .play:hover i + span {
+    border-bottom-width: 2px;
+    padding-bottom: 2px;
+  }
+
+  /* Names, as wide as the wall. On the wall they are pale; in a bright place they are the wall's own colour, as if it were the wall left standing. */
+  .big {
+    text-wrap: wrap;
+    font-family: var(--font-head);
+    font-weight: var(--head-weight);
+    letter-spacing: var(--track);
+    line-height: 0.95;
+    --fit: calc((100vw - 2 * var(--g)) / var(--em-d, 6.7));
+  }
+  .big h1,
+  .big h2,
+  .big p {
+    font-size: inherit;
+    font-weight: inherit;
+    letter-spacing: inherit;
+    line-height: inherit;
+    text-wrap: inherit;
+  }
+  .big .rw {
+    display: block;
+    white-space: nowrap;
+  }
+  .two {
+    display: grid;
+  }
+  .top .two {
+    width: max-content;
+  }
+  .name .two {
+    max-width: 62vw;
+  }
+  .two > * {
+    grid-area: 1 / 1;
+    min-width: 0;
+  }
+  .two .i {
+    pointer-events: none;
+    color: var(--pale);
+  }
+  .two.deep .i {
+    color: var(--left);
+  }
+  .big.deep .i,
+  .big.there .o {
+    color: var(--words);
+  }
+  .there .o {
+    color: var(--left);
+  }
+  .two .i {
+    clip-path: polygon(0 0, 0 0, 0 0);
+  }
+
+  /* 1. The wall is in front of you. */
+  #start {
+    min-height: 100svh;
+    display: flex;
+    flex-direction: column;
+    padding: 26px var(--g) 38px;
+  }
+  #start .open {
+    left: 0;
+    right: 0;
+    top: -60svh;
+    bottom: -24svh;
+  }
+  .top {
+    display: flex;
+    justify-content: space-between;
+    font-size: 1.0625rem;
+  }
+  .top,
+  #start .under {
+    color: color-mix(in oklab, var(--pale) 25%, #fff);
+  }
+  .top a {
+    text-decoration: none;
+    padding: 6px 0;
+  }
+  #start .big,
+  .again .big {
+    font-size: min(var(--fit), 24svh, 47svh / var(--r, 2));
+  }
+  #start .big {
+    margin-top: clamp(30px, 11.5svh, 150px);
+  }
+  #start .under,
+  .again .under {
+    --side: calc(25.5vw - var(--g) - 40px);
+    margin-top: auto;
+    padding-top: 30px;
+    display: grid;
+    grid-template-columns: var(--side) clamp(300px, 25vw, 400px) var(--side);
+    justify-content: space-between;
+    align-items: end;
+  }
+  .line {
+    font-size: clamp(1.0625rem, 1.45vw, 1.625rem);
+    line-height: 1.4;
+    text-wrap: balance;
+  }
+  .facts {
+    font-size: clamp(0.9375rem, 1.2vw, 1.25rem);
+    line-height: 1.6;
+  }
+  .also {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 4px 16px;
+    margin-top: 14px;
+    font-size: 1rem;
+  }
+
+  /* Where someone is, before anything has happened. Large, and alone with the tree. */
+  .why {
+    min-height: 90svh;
+    padding: 8svh var(--g) 8svh 19vw;
+    color: var(--words);
+  }
+  .for,
+  .after li {
+    font-family: var(--font-head);
+    font-weight: var(--head-weight);
+    letter-spacing: calc(var(--track) * 0.8);
+    font-size: min(5.1vw, 9svh);
+    line-height: 1.12;
+    text-wrap: balance;
+  }
+  .for {
+    max-width: 63vw;
+  }
+  .for.much,
+  .after .much li {
+    font-size: min(4vw, 7svh);
+    line-height: 1.16;
+  }
+  /* What the creator wrote after it. */
+  .more-of {
+    max-width: min(34em, 46vw);
+    margin-top: 4.5svh;
+    color: var(--left);
+    font-size: clamp(1.125rem, 1.4vw, 1.4375rem);
+    line-height: 1.55;
+  }
+
+  /* The whole of it in one look: beside what you do there, how open the wall is. `shape.ts` gives the first opening that course. */
+  .whole {
+    padding: 24svh var(--g) 13svh;
+  }
+  .whole:has(+ .shut) {
+    padding-bottom: 40svh;
+  }
+  .whole h2 {
+    font-size: clamp(1.125rem, 1.4vw, 1.4375rem);
+    font-weight: 400;
+    letter-spacing: 0;
+    font-family: var(--font-body);
+    line-height: 1.4;
+  }
+  .whole ol {
+    margin-top: 2svh;
+    --row: min(15.5svh, calc(66svh / var(--n, 4)));
+  }
+  .whole a {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: var(--row);
+    width: min(100%, 38vw);
+    text-decoration: none;
+  }
+  .an {
+    font-weight: 600;
+    font-size: clamp(1.0625rem, 1.3vw, 1.3125rem);
+    line-height: 1.4;
+  }
+  .ag {
+    font-family: var(--font-head);
+    font-weight: var(--head-weight);
+    letter-spacing: calc(var(--track) * 0.6);
+    font-size: clamp(1.4375rem, 2vw, 1.8125rem);
+    line-height: 1.22;
+    text-wrap: balance;
+  }
+  .am {
+    font-size: clamp(1.0625rem, 1.2vw, 1.1875rem);
+    color: var(--soft);
+    margin-top: 0.25em;
+  }
+  .whole a:hover .ag {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.2em;
+  }
+  .whole.many ol {
+    --row: 0px;
+  }
+  .whole.many a {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 18px;
+    padding: 7px 0 8px;
+  }
+  .whole.many .ag {
+    grid-column: 1 / -1;
+    font-size: clamp(1.25rem, 1.6vw, 1.5rem);
+  }
+  .whole.many .am {
+    margin: 0;
+    font-size: 1.0625rem;
+  }
+  .whole.many .an {
+    font-size: clamp(1.0625rem, 1.2vw, 1.1875rem);
+  }
+  .foot {
+    padding-top: 3svh;
+    font-size: clamp(1.0625rem, 1.25vw, 1.25rem);
+    line-height: 1.5;
+    color: var(--soft);
+    max-width: min(100%, 37vw);
+  }
+  /* The stages. */
+  .name {
+    font-size: clamp(1.25rem, 1.95vw, 1.8125rem);
+    letter-spacing: calc(var(--track) * 0.5);
+    line-height: 1.3;
+    grid-column: 1 / -1;
+  }
+  .stage .big {
+    font-size: min(var(--fit), 24svh);
+  }
+  .stage .say {
+    font-size: min(var(--fit), 16.6svh, 50svh / var(--r, 3));
+    line-height: 0.98;
+    margin-top: 1.6svh;
+  }
+  .about {
+    font-size: clamp(1.125rem, 1.4vw, 1.4375rem);
+    line-height: 1.55;
+  }
+  .sum {
+    font-size: clamp(1.0625rem, 1.2vw, 1.1875rem);
+    margin-top: 1em;
+    color: var(--soft);
+  }
+  .head {
+    display: grid;
+    align-content: start;
+    column-gap: 24px;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    padding: 0 var(--g);
+  }
+  .head .big {
+    grid-column: 1 / -1;
+  }
+  .rows {
+    padding: 0 var(--g);
+  }
+  .row {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 30px;
+    align-items: baseline;
+    padding: 20px 0 21px;
+    transition: color 0.3s;
+  }
+  .row h3 {
+    font-size: clamp(1.375rem, 1.9vw, 1.8125rem);
+    letter-spacing: calc(var(--track) * 0.5);
+    line-height: 1.2;
+  }
+  .kind {
+    font-size: clamp(1rem, 1.2vw, 1.1875rem);
+    white-space: nowrap;
+    text-align: right;
+  }
+  .row.lit {
+    color: var(--left);
+  }
+  .more > summary {
+    display: inline-block;
+    list-style: none;
+    cursor: pointer;
+    margin: 16px var(--g) 10px;
+    padding: 6px 0;
+    font-size: clamp(1.0625rem, 1.25vw, 1.25rem);
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.3em;
+  }
+  .more > summary::-webkit-details-marker {
+    display: none;
+  }
+  .more > summary:hover {
+    text-decoration-thickness: 2px;
+  }
+  .more[open] > summary > :first-child,
+  .more:not([open]) > summary > :last-child {
+    display: none;
+  }
+  .stage .more .rows {
+    padding-top: 0;
+  }
+
+  /* 2. Cross over. The sentence crosses the edge, and then the edge crosses the screen. */
+  .beside {
+    padding-bottom: 13svh;
+  }
+  .beside .head {
+    min-height: 96svh;
+    padding-top: 11svh;
+    padding-bottom: 5svh;
+    align-content: space-between;
+  }
+  .beside .about {
+    grid-column: 1 / span 5;
+    max-width: 33vw;
+  }
+  .beside .rows {
+    padding-right: 39vw;
+  }
+  /* 3. Go down. What you came through is above you now, and it goes up and away. With more stages than one, it is lower every time. */
+  .over {
+    --o: calc(44svh * (1 - 0.72 * var(--low, 0)));
+  }
+  .over .head {
+    padding-top: calc(var(--o) + 7svh);
+    padding-bottom: 4svh;
+  }
+  .over .say .rw + .rw {
+    padding-left: 7vw;
+  }
+  .over .say {
+    --fit: calc((100vw - 2 * var(--g) - 7vw) / var(--em-d, 6.7));
+  }
+  .over .about {
+    grid-column: 7 / span 6;
+    margin-top: 9svh;
+  }
+  .over .rows {
+    padding-top: 4svh;
+    padding-bottom: 5svh;
+  }
+  .over .row {
+    padding-left: 4vw;
+    margin-right: 26vw;
+  }
+  .over .row:nth-child(3n + 2) {
+    margin-left: 7vw;
+    margin-right: 19vw;
+  }
+  .over .row:nth-child(3n) {
+    margin-left: 14vw;
+    margin-right: 12vw;
+  }
+  .over .open {
+    left: calc(-1 * var(--off));
+    right: calc(-1 * var(--off));
+    top: -4svh;
+    height: calc(var(--o) + 4svh);
+  }
+  .over .more > summary {
+    margin-left: calc(var(--g) + 4vw);
+  }
+  /* Many stages: each is short, and they take turns at which side they stand on. */
+  .short {
+    --o: calc(33svh * (1 - 0.66 * var(--low)));
+  }
+  .short .head {
+    padding-top: calc(var(--o) + 9.5svh);
+    padding-bottom: 3svh;
+  }
+  .short .say {
+    font-size: min(5.3vw, 8.8svh);
+    margin-top: 0.6svh;
+  }
+  .short .say :is(.rw, .wd) {
+    display: inline;
+    white-space: normal;
+  }
+  .short .say .rw + .rw {
+    padding: 0;
+  }
+  .short .about {
+    grid-column: 1 / span 9;
+    margin-top: 2.2svh;
+  }
+  .short .about p {
+    max-width: 44em;
+  }
+  .short .rows {
+    padding-top: 0;
+    padding-bottom: 8svh;
+  }
+  .short .row,
+  .short .row:nth-child(3n + 2),
+  .short .row:nth-child(3n) {
+    margin: 0;
+    padding: 11px 0 12px;
+    grid-template-columns: minmax(0, 19vw) minmax(0, 1fr) auto;
+  }
+  .short .row h3 {
+    font-size: clamp(1.25rem, 1.5vw, 1.5rem);
+  }
+  .short .row .kind {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .short .more > summary {
+    margin: 12px var(--g) 8px;
+  }
+  .short.odd :is(.head, .rows) {
+    padding-left: calc(var(--g) + 25vw);
+  }
+  .short.odd .more > summary {
+    margin-left: calc(var(--g) + 25vw);
+  }
+  .short.even :is(.head, .rows) {
+    padding-right: calc(var(--g) + 14vw);
+  }
+  /* 4. Stay. All round you, and one line of light along the ground. */
+  .shut .open {
+    left: 0;
+    right: 0;
+    top: 74svh;
+    height: 4.5px;
+  }
+  .shut .head {
+    padding-top: 9svh;
+    min-height: 100svh;
+  }
+  .shut .big {
+    min-height: 66svh;
+  }
+  .shut .say {
+    font-size: min(var(--fit), 17svh, 42svh / var(--r, 2));
+    align-content: start;
+  }
+  .shut .about {
+    grid-column: 1 / -1;
+    width: min(34em, 46vw);
+    margin-top: 1.5svh;
+  }
+  .shut .sum {
+    margin-top: 0.5em;
+  }
+  .shut .rows {
+    padding: 5svh var(--g) 4svh 27vw;
+  }
+  .shut .row.lit {
+    color: inherit;
+  }
+  .shut .more > summary {
+    margin-left: 27vw;
+  }
+  /* Rest a hand here, and stay. */
+  .rest {
+    position: absolute !important;
+    right: var(--g);
+    top: 80svh;
+    font-size: clamp(1.0625rem, 1.4vw, 1.4375rem);
+    padding: 4px 0;
+    border-bottom: 1px solid color-mix(in oklab, currentColor 55%, transparent);
+  }
+  @media (pointer: coarse) {
+    .shut .head {
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+    }
+  }
+  /* 5. Someone went first. */
+  .guide {
+    min-height: 96svh;
+    padding: 15svh var(--g) 11svh;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .guide .open {
+    left: 50vw;
+    right: calc(-1 * var(--off));
+    top: 4svh;
+    bottom: 3svh;
+  }
+  .guide blockquote {
+    font-family: var(--font-head);
+    font-weight: var(--head-weight);
+    letter-spacing: calc(var(--track) * 0.7);
+    font-size: min(3.35vw, 6svh);
+    line-height: 1.22;
+    width: 39vw;
+    text-wrap: balance;
+  }
+  .guide h2 {
+    font-size: clamp(1.25rem, 1.95vw, 1.8125rem);
+  }
+  .by p {
+    font-size: clamp(1.0625rem, 1.25vw, 1.25rem);
+    color: var(--soft);
+    margin-top: 0.2em;
+  }
+  /* 6. Come back up. From here on the words stand in the place, and there is no more wall below. */
+  .lifting,
+  .after {
+    color: var(--left);
+    --soft: var(--left);
+  }
+  .lifting .open {
+    left: calc(-1 * var(--off));
+    right: calc(-1 * var(--off));
+    top: 17svh;
+    bottom: 0;
+    background: var(--pale);
+  }
+  .lifting .head {
+    padding-top: 33svh;
+    padding-bottom: 4svh;
+  }
+  :is(.after, .price) > .open {
+    left: calc(-1 * var(--off));
+    right: calc(-1 * var(--off));
+    top: -7svh;
+    bottom: 0;
+  }
+  /* The tree has the right side to itself here, so no small words pass over it. */
+  .lifting .about {
+    grid-column: 1 / span 7;
+    margin-top: 5svh;
+  }
+  .lifting .rows {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+    column-gap: 5vw;
+    padding-right: 27vw;
+    padding-bottom: 6svh;
+  }
+  .lifting .row {
+    align-content: start;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lifting .kind {
+    text-align: left;
+    margin-top: 2px;
+  }
+  /* What will be different: it comes true here. From the return to the end the big words are the colour of the words, on paper. */
+  .after li,
+  .lifting .big,
+  .price .big,
+  .cost,
+  .mine h3,
+  .faq h2,
+  .voices blockquote,
+  #end .org {
+    color: var(--words);
+  }
+  .after {
+    min-height: 86svh;
+    padding: 11svh var(--g) 9svh;
+    display: flex;
+    align-items: center;
+  }
+  .after li {
+    max-width: 56vw;
+  }
+  .after li + li {
+    margin-top: 0.5em;
+  }
+  /* 7. No wall. The same place as the first screen, and the title in the same spot, and the reader stands beside the tree. Then the morning goes on, and what it costs stands in it as large as a sentence. */
+  .price {
+    color: var(--left);
+    --soft: var(--left);
+  }
+  .again {
+    min-height: 97svh;
+    display: flex;
+    flex-direction: column;
+    padding: 26px var(--g) 38px;
+  }
+  .again .facts {
+    margin-top: 0.6em;
+  }
+  .again .big {
+    margin-top: calc(37px + clamp(30px, 11.5svh, 150px));
+  }
+  .ground {
+    padding: 6svh var(--g) 9svh;
+  }
+  .deal {
+    display: grid;
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    column-gap: 7vw;
+    align-items: start;
+  }
+  .deal h3,
+  .ways legend {
+    font-family: var(--font-body);
+    font-size: 1.125rem;
+    font-weight: 600;
+    letter-spacing: 0;
+    line-height: 1.5;
+    padding: 0;
+  }
+  .cost {
+    grid-column: 1;
+    grid-row: 1;
+    align-self: end;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 0.9vw;
+    line-height: 0.95;
+  }
+  .cost b {
+    font-family: var(--font-head);
+    font-weight: var(--head-weight);
+    letter-spacing: var(--track);
+    font-size: min(16vw, 27svh);
+  }
+  .cost span {
+    font-family: var(--font-head);
+    font-weight: var(--head-weight);
+    font-size: clamp(1.5rem, 2vw, 1.8125rem);
+  }
+  .cover {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: end;
+  }
+  .cover img {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-height: 44svh;
+    object-fit: contain;
+    object-position: left bottom;
+  }
+  .ways {
+    grid-column: 1;
+    grid-row: 2 / span 3;
+    border: 0;
+    margin: 5svh 0 0;
+    padding: 0;
+    min-width: 0;
+  }
+  .pay {
+    grid-column: 2;
+    grid-row: 2;
+    margin-top: 5svh;
+  }
+  .then {
+    grid-column: 2;
+    grid-row: 3;
+    margin-top: 3.4svh;
+  }
+  .unsure {
+    grid-column: 2;
+    grid-row: 4;
+    margin-top: 3svh;
+  }
+  .ways label {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 24px;
+    align-items: baseline;
+    padding: 15px 0 14px;
+    border-bottom: 1px solid color-mix(in oklab, currentColor 45%, transparent);
+    cursor: pointer;
+    position: relative;
+  }
+  .ways input {
+    position: absolute;
+    opacity: 0;
+    width: 100%;
+    height: 100%;
+    inset: 0;
+    margin: 0;
+    cursor: pointer;
+  }
+  .wn {
+    font-size: clamp(1.3125rem, 1.75vw, 1.8125rem);
+  }
+  .wp {
+    font-size: clamp(1.0625rem, 1.4vw, 1.375rem);
+    text-align: right;
+  }
+  .wp b {
+    font-weight: 600;
+  }
+  .wk {
+    grid-column: 1 / -1;
+    font-size: 1.0625rem;
+    line-height: 1.5;
+    max-width: 36em;
+    padding-top: 3px;
+  }
+  .ways label:has(:checked) {
+    border-bottom: 4px solid currentColor;
+  }
+  .ways label:has(:checked) :is(.wn, .wp) {
+    font-weight: 700;
+  }
+  .ways label:has(:focus-visible) {
+    outline: 2px solid currentColor;
+    outline-offset: 6px;
+    border-radius: 4px;
+  }
+  .ground .go {
+    min-height: 68px;
+    font-size: 1.3125rem;
+  }
+  .stripe {
+    font-size: 1.0625rem;
+    margin-top: 12px;
+  }
+  .then li,
+  .unsure p {
+    font-size: 1.125rem;
+    line-height: 1.5;
+  }
+  .then ol {
+    margin-top: 4px;
+  }
+  .then li + li {
+    margin-top: 0.25em;
+  }
+  .unsure p {
+    margin-top: 4px;
+  }
+  .mine {
+    max-width: 34em;
+    font-size: clamp(1.125rem, 1.4vw, 1.375rem);
+  }
+  .mine h3 {
+    font-family: var(--font-head);
+    font-weight: var(--head-weight);
+    letter-spacing: calc(var(--track) * 0.8);
+    font-size: min(5.1vw, 9svh);
+    line-height: 1.12;
+    margin-bottom: 0.4em;
+  }
+  .mine .go {
+    margin-top: 28px;
+    max-width: 320px;
+  }
+  .voices,
+  .faq,
+  #end {
+    color: var(--left);
+  }
+  .voices {
+    padding: 0 40vw 7svh var(--g);
+    display: grid;
+    gap: 4svh;
+  }
+  .voices blockquote {
+    font-family: var(--font-head);
+    font-weight: var(--head-weight);
+    letter-spacing: calc(var(--track) * 0.6);
+    font-size: clamp(1.5rem, 2vw, 1.8125rem);
+    line-height: 1.25;
+    max-width: 20em;
+  }
+  .voices figcaption {
+    margin-top: 0.8em;
+    font-size: 1.0625rem;
+  }
+  .faq {
+    padding: 0 48vw 6svh var(--g);
+    display: grid;
+    gap: 3.4svh;
+  }
+  .faq h2 {
+    font-size: clamp(1.375rem, 1.95vw, 1.8125rem);
+  }
+  .faq h3 {
+    font-family: var(--font-body);
+    font-size: clamp(1.25rem, 1.6vw, 1.625rem);
+    font-weight: 600;
+    letter-spacing: 0;
+    line-height: 1.4;
+  }
+  .faq p {
+    font-size: clamp(1.0625rem, 1.25vw, 1.3125rem);
+    line-height: 1.6;
+    margin-top: 0.5em;
+    max-width: 34em;
+  }
+  #end {
+    padding: 4svh var(--g) 92px;
+    font-size: 1.125rem;
+  }
+  #end p + p {
+    margin-top: 0.5em;
+  }
+  #end .org {
+    font-family: var(--font-head);
+    font-weight: var(--head-weight);
+    font-size: clamp(1.5rem, 1.95vw, 1.8125rem);
+    letter-spacing: var(--track);
+  }
+  #end .org a {
+    text-decoration: none;
+  }
+
+  /* What stays: how open the wall is at each stage, very small and on its side, and the way to the price. */
+  .bar {
+    --ground: var(--barwall, color-mix(in oklab, var(--pale) 95%, var(--words)));
+    position: fixed;
+    z-index: 6;
+    right: calc(var(--g) - 14px);
+    bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    padding: 7px;
+    color: var(--pale);
+    background: var(--ground);
+    border-radius: calc(var(--radius) + 7px);
+    transition:
+      opacity 0.4s,
+      translate 0.4s,
+      color 0.4s,
+      visibility 0.4s,
+      background 0.5s;
+  }
+  .bar.plain ol {
+    visibility: hidden;
+  }
+  @media (min-width: 761px) {
+    .bar.plain {
+      background: none;
+    }
+  }
+  @media (min-width: 761px) {
+    .bar ol {
+      padding-left: 12px;
+    }
+  }
+  .bar.light {
+    color: var(--left);
+  }
+  .bar.away {
+    opacity: 0;
+    translate: 0 16px;
+    visibility: hidden;
+  }
+  .bar ol {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    height: 34px;
+  }
+  .bar.many ol {
+    gap: 4px;
+  }
+  .bar.many li a {
+    width: 17px;
+  }
+  .bar li a {
+    display: flex;
+    align-items: center;
+    width: 30px;
+    height: 34px;
+  }
+  .bar li i {
+    display: block;
+    width: 100%;
+    height: calc(2px + var(--open) * 18px);
+    background: currentColor;
+    opacity: 0.42;
+    transition: opacity 0.3s;
+  }
+  .bar li a:hover i {
+    opacity: 0.8;
+  }
+  .bar li a[aria-current] i {
+    opacity: 1;
+  }
+  #where {
+    display: none;
+  }
+  .way {
+    display: flex;
+    align-items: center;
+    min-height: 46px;
+    padding: 6px 18px;
+    border-radius: var(--radius);
+    background: var(--primary);
+    color: var(--on-primary);
+    font-weight: 600;
+    font-size: 1rem;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  /* A phone. */
+  @media (max-width: 760px) {
+    .big {
+      --fit: calc((100vw - 2 * var(--g)) / var(--em-p, 4.4));
+      line-height: 0.93;
+    }
+    .big .wd {
+      display: block;
+    }
+    .big.many :is(.rw, .wd) {
+      display: inline;
+      white-space: normal;
+    }
+    .big.many {
+      text-wrap: balance;
+      line-height: 1.02;
+      --fit: calc((100vw - 2 * var(--g)) * 0.78 / var(--em-p, 4.4));
+    }
+    .big.say :is(.rw, .wd) {
+      display: inline;
+      white-space: normal;
+    }
+    .stage .big.say {
+      text-wrap: balance;
+      line-height: 1.02;
+      font-size: min(13.2vw, 7.2svh);
+      margin-top: 1svh;
+    }
+    .stage .big.say.l2 {
+      font-size: min(10.6vw, 5.6svh);
+    }
+    .stage .big.say.l3 {
+      font-size: min(8.2vw, 4.4svh);
+      line-height: 1.08;
+    }
+    .for.much,
+    .after .much li {
+      font-size: min(6.9vw, 3.7svh);
+      line-height: 1.2;
+    }
+    .more-of {
+      max-width: none;
+      margin-top: 3svh;
+      font-size: 1.125rem;
+    }
+    .over .say .rw + .rw {
+      padding: 0;
+    }
+    #start {
+      padding: 14px var(--g) 22px;
+    }
+    .top {
+      font-size: 1rem;
+    }
+    #start .big,
+    .again .big {
+      font-size: min(var(--fit), 10.6svh);
+    }
+    #start .big {
+      margin-top: clamp(18px, 4.4svh, 50px);
+    }
+    #start .under,
+    .again .under {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      padding-top: 16px;
+    }
+    .line {
+      font-size: 1.125rem;
+      line-height: 1.42;
+      max-width: 17em;
+    }
+    .door {
+      order: 2;
+      margin-top: 16px;
+    }
+    .facts {
+      order: 3;
+      margin-top: 10px;
+      font-size: 1rem;
+    }
+    .go {
+      min-height: 58px;
+      font-size: 1.0625rem;
+    }
+    .also {
+      margin-top: 8px;
+    }
+    .why {
+      min-height: 78svh;
+      padding: 7svh 11vw 4svh 13vw;
+    }
+    .for,
+    .after li {
+      font-size: min(8.5vw, 4.5svh);
+      line-height: 1.16;
+    }
+    .for {
+      max-width: none;
+    }
+    .whole {
+      padding: 15svh var(--g) 9svh;
+    }
+    .whole h2 {
+      font-size: 1.125rem;
+      max-width: 9.6em;
+    }
+    .whole ol {
+      margin-top: 10px;
+      --row: 14svh;
+    }
+    .whole a {
+      width: 60vw;
+    }
+    .whole.many ol {
+      --row: 0px;
+    }
+    .whole.many a {
+      display: flex;
+      padding: 6px 0;
+    }
+    .whole.many .ag {
+      font-size: 1.1875rem;
+    }
+    .whole.many .am {
+      display: none;
+    }
+    .an {
+      font-size: 1rem;
+    }
+    .ag {
+      font-size: 1.3125rem;
+    }
+    .am {
+      font-size: 1rem;
+      margin-top: 2px;
+    }
+    .foot {
+      font-size: 1rem;
+      max-width: 52vw;
+      padding-top: 10px;
+    }
+    .name {
+      font-size: 1.375rem;
+    }
+    .stage .big {
+      font-size: min(var(--fit), 13svh);
+    }
+    .about {
+      font-size: 1.125rem;
+    }
+    .sum {
+      font-size: 1.0625rem;
+    }
+    .head {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+    }
+    .row {
+      display: block;
+      padding: 15px 0 15px;
+    }
+    .row h3 {
+      font-size: 1.4375rem;
+    }
+    .kind {
+      text-align: left;
+      font-size: 1rem;
+      margin-top: 3px;
+    }
+    .beside .head {
+      padding-top: 9svh;
+      padding-bottom: 3svh;
+      min-height: 0;
+    }
+    .beside .about {
+      max-width: none;
+      margin-top: 44svh;
+    }
+    .beside .rows {
+      padding-right: var(--g);
+    }
+    .over {
+      --o: calc(38svh * (1 - 0.66 * var(--low, 0)));
+    }
+    .over .head {
+      padding-top: calc(var(--o) + 8svh);
+    }
+    .short {
+      --o: calc(28svh * (1 - 0.6 * var(--low)));
+    }
+    .short .head,
+    .short.odd .head,
+    .short.even .head {
+      padding: calc(var(--o) + 7.5svh) var(--g) 1.5svh;
+    }
+    .stage.short .big.say {
+      font-size: min(9.6vw, 5svh);
+    }
+    .short.odd .rows,
+    .short.even .rows {
+      padding: 0 var(--g) 2.5svh;
+    }
+    .short.odd .more > summary,
+    .over .more > summary,
+    .shut .more > summary {
+      margin-left: var(--g);
+    }
+    .short .row,
+    .short .row:nth-child(3n + 2),
+    .short .row:nth-child(3n) {
+      padding: 10px 0;
+    }
+    .short .row h3 {
+      font-size: 1.3125rem;
+    }
+    .over .about {
+      margin-top: 4svh;
+    }
+    .over .rows {
+      padding-top: 2svh;
+      padding-bottom: 4svh;
+    }
+    .over .row,
+    .over .row:nth-child(3n + 2),
+    .over .row:nth-child(3n) {
+      padding-left: 0;
+      margin-left: 0;
+      margin-right: 0;
+    }
+    .over .open {
+      top: -3svh;
+      height: calc(var(--o) + 3svh);
+    }
+    .shut .open {
+      top: 66svh;
+    }
+    .shut .head {
+      padding-top: 12svh;
+    }
+    .shut .big {
+      min-height: calc(65svh - 36px);
+    }
+    .shut .about {
+      width: auto;
+      margin-top: 0;
+    }
+    .shut .about .sum {
+      display: none;
+    }
+    .shut .rows {
+      padding: 5svh var(--g) 3svh;
+    }
+    .rest {
+      right: auto;
+      left: var(--g);
+      top: 70svh;
+      font-size: 1.125rem;
+    }
+    .guide {
+      min-height: 0;
+      padding: 58svh var(--g) 6svh;
+      display: block;
+    }
+    .guide .open {
+      left: calc(-1 * var(--off));
+      right: calc(-1 * var(--off));
+      top: 5svh;
+      bottom: auto;
+      height: 46svh;
+    }
+    .voices {
+      padding: 0 var(--g) 5svh;
+    }
+    .guide blockquote {
+      width: auto;
+      font-size: 1.6875rem;
+    }
+    .by {
+      margin-top: 20px;
+    }
+    .guide h2 {
+      font-size: 1.375rem;
+    }
+    .lifting .open {
+      top: 7svh;
+    }
+    .lifting .head {
+      padding-top: 47svh;
+    }
+    .lifting .about {
+      margin-top: 3svh;
+    }
+    .lifting .rows {
+      display: block;
+      padding-top: 0;
+      padding-right: var(--g);
+      padding-bottom: 3svh;
+    }
+    .after {
+      min-height: 86svh;
+      padding: 9svh var(--g) 0;
+      align-items: flex-start;
+    }
+    .after li {
+      max-width: none;
+    }
+    .again {
+      padding: 14px var(--g) 22px;
+      min-height: 94svh;
+    }
+    .again .big {
+      margin-top: calc(34px + clamp(18px, 4.4svh, 50px));
+    }
+    .again .line {
+      max-width: 9.6em;
+    }
+    .again .facts {
+      margin-top: 6px;
+      max-width: 10em;
+    }
+    .again .under > div:first-child {
+      order: 0;
+    }
+    .ground {
+      padding: 4svh var(--g) 5svh;
+    }
+    .deal {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 17px;
+    }
+    .cost {
+      gap: 0 8px;
+      align-self: flex-start;
+    }
+    .cost b {
+      font-size: min(31.5vw, 17svh);
+    }
+    .cost span {
+      font-size: 1.5625rem;
+    }
+    .ways,
+    .pay,
+    .then,
+    .unsure {
+      margin-top: 0;
+    }
+    .wn {
+      font-size: 1.25rem;
+    }
+    .wk {
+      font-size: 1rem;
+    }
+    .ground .go {
+      min-height: 62px;
+      font-size: 1.125rem;
+    }
+    .then li,
+    .unsure p {
+      font-size: 1.0625rem;
+    }
+    .mine h3 {
+      font-size: min(8.5vw, 4.5svh);
+    }
+    /* Not at the end, as in the columns: a tall one would stand at the right by itself. */
+    .deal .cover {
+      align-self: stretch;
+    }
+    .faq {
+      display: block;
+      padding: 0 var(--g) 5svh;
+    }
+    .faq h2 {
+      font-size: 1.5rem;
+      margin-bottom: 16px;
+    }
+    .faq div + div {
+      margin-top: 20px;
+    }
+    #end {
+      padding: 2svh var(--g) 96px;
+    }
+    #end p + p {
+      margin-top: 12px;
+    }
+    .bar {
+      left: 0;
+      right: 0;
+      bottom: 0;
+      padding: 9px var(--g) calc(9px + env(safe-area-inset-bottom));
+      justify-content: space-between;
+      border-radius: 0;
+    }
+    .bar {
+      gap: 12px;
+    }
+    .bar .way {
+      margin-left: auto;
+    }
+    .bar li a {
+      width: 27px;
+    }
+    .bar.many ol {
+      flex: 1;
+      gap: 3px;
+      min-width: 0;
+    }
+    .bar.many li {
+      flex: 1;
+      min-width: 0;
+    }
+    .bar.many li a {
+      width: 100%;
+    }
+    .bar .way {
+      font-size: 0.9688rem;
+      padding: 6px 14px;
+    }
+  }
+  /* A portal with no stages yet has no wall to open: its words stand on the paper. */
+  &.bare {
+    color: var(--left);
+    background: var(--pale);
+    --soft: var(--left);
+    .open {
+      display: none;
+    }
+    .two .o {
+      color: inherit;
+    }
+    .big .o {
+      color: var(--words);
+    }
+    #start :is(.top, .under) {
+      color: inherit;
+    }
+    .why {
+      min-height: 0;
+    }
+    .guide blockquote {
+      width: auto;
+      max-width: 60vw;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    & * {
+      transition-duration: 0.01s !important;
+    }
+  }
+}

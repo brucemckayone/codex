@@ -18,6 +18,7 @@ import type {
   PageDials,
   PageFacets,
   PageStyleId,
+  PortalPageId,
   PortalWorldId,
   SectionSpacingId,
   SectionTypeId,
@@ -42,6 +43,8 @@ export interface PageDesign {
   world?: PortalWorldId;
   /** Its cover carries its own lettering (Codex-4mxee.10.2); unset is false. */
   lettered?: boolean;
+  /** Which drawn page sells the portal; unset is Through (`PORTAL_PAGE_IDS`). */
+  page?: PortalPageId;
 }
 
 /** A persisted section in kit vocabulary. `variant` is the layout id. */

@@ -10,7 +10,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { resolveWorld } from '$lib/components/ui/PortalWorld/world-model';
-import { isSectionTypeId } from './ids';
+import { isSectionTypeId, PORTAL_PAGE_IDS } from './ids';
 import { mapLegacyProps } from './legacy/prop-mappers';
 import { upgradePage } from './upgrade';
 
@@ -1161,6 +1161,33 @@ describe("upgradePage · a portal page's lettered cover (Codex-4mxee.10.2)", () 
       expect(
         upgradePage({ design: { style: 'bold', lettered }, sections: [] })
           .design
+      ).toEqual({ style: 'bold' });
+  });
+});
+
+describe('upgradePage · which drawn page sells a portal', () => {
+  // The editor saves what upgradePage returns, so a choice dropped here is
+  // dropped on load AND wiped on the next save.
+  it('keeps every page on the list, idempotently, beside the world', () => {
+    for (const id of PORTAL_PAGE_IDS) {
+      const page = {
+        design: { style: 'bold', world: 'night', page: id },
+        sections: [],
+      };
+      const upgraded = upgradePage(page);
+      expect(upgraded.design).toEqual(page.design);
+      expect(
+        upgradePage(
+          upgraded as unknown as { design: unknown; sections: unknown }
+        )
+      ).toEqual(upgraded);
+    }
+  });
+
+  it('drops anything that is not on the list, and saves nothing', () => {
+    for (const page of [undefined, null, 'Touch', 'toString', '', 1, ['touch']])
+      expect(
+        upgradePage({ design: { style: 'bold', page }, sections: [] }).design
       ).toEqual({ style: 'bold' });
   });
 });

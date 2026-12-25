@@ -32,6 +32,7 @@ import {
   isColourSchemeId,
   isLayoutOf,
   isPageStyleId,
+  isPortalPageId,
   isPortalWorldId,
   isSectionSpacingId,
   isSectionTypeId,
@@ -221,12 +222,14 @@ function resolvePageDesign(rawDesign: unknown): PageDesign {
   const dials = readPageDials(raw.dials);
   const facets = readPageFacets(raw.facets, style);
   const world = isPortalWorldId(raw.world) ? raw.world : undefined;
+  const page = isPortalPageId(raw.page) ? raw.page : undefined;
   return {
     style,
     ...(dials && { dials }),
     ...(facets && { facets }),
     ...(world && { world }),
     ...(raw.lettered === true && { lettered: true }),
+    ...(page && { page }),
   };
 }
 
