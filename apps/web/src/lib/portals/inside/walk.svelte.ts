@@ -80,6 +80,11 @@ export interface WalkWays {
 
 /** What the page does for itself when something has happened. */
 export interface WalkEvents {
+  /** They are about to move to `next`, and are still where they were. `back`: by the browser; else by `event`. */
+  leaving?: (
+    next: InsideView,
+    how: { back: boolean; event?: MouseEvent }
+  ) => void;
   /** They have moved: the page's own scroll, focus and drawer follow. `back`: by the browser. */
   moved?: (how: { back: boolean }) => void;
   /** Practice `n` is marked done (the path says so already), its Undo open. `was`: the path before. */
@@ -277,6 +282,7 @@ export function createWalk(
     // A press on where they are is not a step.
     if (ways.steps && atOf(next) === atOf(view)) return;
     commit();
+    events.leaving?.(next, { back: false, event: e });
     view = next;
     if (ways.steps) {
       step = atOf(next);
@@ -296,7 +302,9 @@ export function createWalk(
         if (at === step) return;
         step = at;
         commit();
-        view = viewAt(at) ?? begun;
+        const next = viewAt(at) ?? begun;
+        events.leaving?.(next, { back: true });
+        view = next;
         if (here) want(here);
         events.moved?.({ back: true });
       });

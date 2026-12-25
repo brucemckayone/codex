@@ -201,6 +201,7 @@ html :where(.org-layout[data-look='drawn']) :is(h1, h2, h3, h4) {
   background: var(--color-interactive);
   color: var(--color-on-interactive);
   font: 600 1.0625rem / 1.2 var(--font-body);
+  text-align: center;
   text-decoration: none;
   cursor: pointer;
 }

@@ -74,27 +74,24 @@
   import { followOrganization } from '$lib/remote/org.remote';
   import { MediaLiveRegion } from '$lib/components/media-a11y';
   import { extractPlainText } from '@codex/validation/pure';
-  import { canBeSold } from '@codex/constants';
-  import { updateLocalProgress } from '$lib/collections/progress';
   import PlayerStage from '$lib/components/player/PlayerStage.svelte';
   import type { SavedItem } from '@codex/access';
   import PieceAbout from '$lib/components/piece/PieceAbout.svelte';
   import PieceActions from '$lib/components/piece/PieceActions.svelte';
   import { kindLine, resumeSeconds } from '$lib/piece/piece-page';
+  import { keepReadingPlace } from '$lib/piece/reading';
   import {
     hasPlayerHost,
     type PieceStream,
     type PlayablePiece,
   } from '$lib/components/player/global-player.svelte';
-  import type { CatalogueHiddenField, ContentWithRelations } from '$lib/types';
   import {
-    describePlanPaywall,
-    planPaywallCopy,
-    type PendingPlan,
-    type PlanListStatus,
-    type PlanOption,
-    type ViewerPlan,
-  } from '$lib/utils/plan-label';
+    pieceGate,
+    piecePaywall,
+    type PiecePlans,
+  } from '$lib/piece/gate';
+  import type { CatalogueHiddenField, ContentWithRelations } from '$lib/types';
+  import { planPaywallCopy } from '$lib/utils/plan-label';
 
   /**
    * The media item fields this view reads. The public content API sends the
@@ -182,17 +179,7 @@
      * its price and when a move would start (owner decision U9). Omitted, no
      * plan is named.
      */
-    plans?: {
-      tiers: readonly PlanOption[];
-      status: PlanListStatus;
-      currentPlan: ViewerPlan | null;
-      currentPeriodEnd: string | null;
-      /**
-       * Where the viewer's waiting move to a cheaper plan goes
-       * (Codex-2hxff.16): the paywall says when an item in it opens.
-       */
-      pendingPlan?: PendingPlan | null;
-    };
+    plans?: PiecePlans;
     /** True while the access check is still resolving (skeleton state) */
     accessLoading?: boolean;
     /**
@@ -321,15 +308,6 @@
   // never for first-time paywall encounters (those render the purchase /
   // subscribe gates below). A non-null revocation reason is the signal.
   const showRevokedOverlay = $derived(!hasAccess && !!revocationReason);
-  // An open payment dispute pauses access (Codex-2hxff.60). There is nothing
-  // to buy or subscribe to until it is settled, so it takes the gate slot.
-  const disputeReason = $derived(
-    !hasAccess &&
-      (revocationReason === 'purchase_dispute' ||
-        revocationReason === 'subscription_dispute')
-      ? revocationReason
-      : null
-  );
 
   // Checkout-error dismiss state (Codex-8aibi). Resets whenever a fresh
   // formResult identity lands, so a new error shows even if the previous
@@ -443,12 +421,6 @@
   const priceCents = $derived(content.priceCents ?? null);
   const isPaid = $derived(!!priceCents && priceCents > 0);
   const isFree = $derived(!priceCents || priceCents === 0);
-  // Buy is offered only when a purchase would open the content
-  // (Codex-2hxff.14). A price alone is not enough: course-only, team-only and
-  // followers-only content ignore a purchase, so the buyer paid and got nothing.
-  // Nor is an item withdrawn from sale (Codex-ov2ii), even if a later access
-  // refresh comes back denied.
-  const isSellable = $derived(!withdrawnHeld && canBeSold(content));
 
   /** The second sentence of the withdrawn note: how the reader holds it. */
   function withdrawnNoteDetail(held: ContentHeld): string {
@@ -471,16 +443,7 @@
    * `includedInTierIds` absent (an older content-api) names no plan and is
    * never read as closed.
    */
-  const planPaywall = $derived(
-    describePlanPaywall({
-      includedInTierIds: content.includedInTierIds ?? null,
-      tiers: plans.tiers,
-      tiersStatus: plans.status,
-      currentPlan: hasSubscription ? plans.currentPlan : null,
-      currentPeriodEnd: plans.currentPeriodEnd,
-      pendingPlan: hasSubscription ? (plans.pendingPlan ?? null) : null,
-    })
-  );
+  const planPaywall = $derived(piecePaywall(content, plans, !!hasSubscription));
   const planCopy = $derived(planPaywallCopy(planPaywall, formatSentenceDate));
   /**
    * A plan can still open it. A closed item (gated, no plan anyone can join)
@@ -490,32 +453,39 @@
   const subscriptionPathOpen = $derived(
     !!requiresSubscription && planPaywall.kind !== 'closed'
   );
-  const needsPurchase = $derived(
-    !hasAccess && isSellable && !subscriptionPathOpen
-  );
-  const isClosed = $derived(
-    !hasAccess &&
-      !!requiresSubscription &&
-      planPaywall.kind === 'closed' &&
-      !isSellable
-  );
+  /**
+   * Why it is shut, as one answer (`$lib/piece/gate`): the lock, the panel
+   * under it, the text's own lock and the preview's end all read this, so no
+   * two of them can give a different reason. Why somebody lost it is said in
+   * the player (`showRevokedOverlay`); under that, this page offers them what
+   * it offers anybody.
+   */
+  const gate = $derived.by(() => {
+    const told = pieceGate({
+      content,
+      hasAccess,
+      accessCheckFailed,
+      revocationReason,
+      withdrawnHeld,
+      isAuthenticated,
+      requiresSubscription: !!requiresSubscription,
+      subscriptionCoversContent: !!subscriptionCoversContent,
+      paywall: planPaywall,
+    });
+    return told.kind === 'lost' ? told.under : told;
+  });
+  const disputeReason = $derived(gate.kind === 'paused' ? gate.by : null);
+  const isTeamOnly = $derived(gate.kind === 'team');
+  // A priced practice that only opens inside its course gets a plain note in
+  // place of Buy, like the team-only one.
+  const isCourseOnly = $derived(gate.kind === 'portalOnly' && gate.priced);
+  const isFollowersOnly = $derived(gate.kind === 'followers');
+  const isClosed = $derived(gate.kind === 'closed');
+  const needsSubscription = $derived(gate.kind === 'plan');
+  const needsPurchase = $derived(gate.kind === 'buy');
   /** Pricing, with the item marked on each plan card (owner decision U10). */
   const pricingHref = $derived(
     `/pricing?for=${encodeURIComponent(content.slug)}&returnTo=${encodeURIComponent(page.url.pathname)}`
-  );
-  // A priced practice that only opens inside its course gets a plain note in
-  // place of Buy, like the team-only one.
-  const isCourseOnly = $derived(
-    !hasAccess && content.courseOnly === true && isPaid
-  );
-  const needsSubscription = $derived(
-    !hasAccess && subscriptionPathOpen && !subscriptionCoversContent
-  );
-  const isFollowersOnly = $derived(
-    !hasAccess && content.isFollowerGated === true
-  );
-  const isTeamOnly = $derived(
-    !hasAccess && content.isTeamOnly === true
   );
 
   // Follow state — read from the localStorage-backed store hydrated by the
@@ -844,24 +814,7 @@
     }
   });
 
-  // ── Article reading progress ────────────────────────────────────
-  // Written content has no media element, so we synthesise a progress
-  // signal from scroll depth over the article body: positionSeconds =
-  // scrollRatio * estimatedReadSeconds. The estimated read time comes
-  // from the pre-computed `durationSeconds` on the media item when
-  // set (editor-authored), falling back to a 250 wpm word-count pass
-  // on the extracted plaintext body. Writes land in the shared
-  // progressCollection via `updateLocalProgress`, matching the video
-  // / audio path — so Continue Watching picks articles up the same
-  // way the other content types do.
-  //
-  // Throttling: scroll fires at up to 60Hz, so we gate save() behind
-  // a `requestAnimationFrame` latch (one save per animation frame at
-  // most) AND a 1000ms minimum floor between saves. The `scrollend`
-  // event would be nicer but Safari still lacks support (2026-04);
-  // the rAF + floor pattern gives a similar calm signal on all
-  // browsers. Reduced motion doesn't need special handling — we're
-  // not animating anything, just listening to native scroll.
+  // ── A read keeps its place (`$lib/piece/reading`) ────────────────
   let articleBodyEl = $state<HTMLDivElement | undefined>();
   const isArticleContent = $derived(content.contentType === 'written');
 
@@ -879,72 +832,10 @@
   });
 
   $effect(() => {
-    if (!browser) return;
     // A preview is the creator reading their own piece, not progress.
     if (!isArticleContent || !hasAccess || preview) return;
-    if (!articleBodyEl) return;
-    if (estimatedReadSeconds <= 0) return;
-
-    const bodyEl = articleBodyEl;
-    const contentId = content.id;
-    const dur = estimatedReadSeconds;
-    const MIN_SAVE_INTERVAL_MS = 1000;
-
-    let rafId = 0;
-    let lastSaveAt = 0;
-
-    function computeScrollRatio(): number {
-      // Ratio of the article body already scrolled past. Uses the
-      // element's bounding rect relative to the viewport: when the
-      // top is still below the viewport, ratio = 0; when the bottom
-      // is above the viewport, ratio = 1; in between, linear.
-      const rect = bodyEl.getBoundingClientRect();
-      const viewport = window.innerHeight || document.documentElement.clientHeight;
-      const bodyHeight = rect.height;
-      // Distance already scrolled past the top of the article body,
-      // clamped to [0, bodyHeight - viewport].
-      const scrolledPast = Math.max(0, -rect.top);
-      const scrollable = Math.max(1, bodyHeight - viewport);
-      const ratio = scrolledPast / scrollable;
-      return Math.min(1, Math.max(0, ratio));
-    }
-
-    function save(): void {
-      const ratio = computeScrollRatio();
-      const positionSeconds = Math.round(ratio * dur);
-      updateLocalProgress(contentId, positionSeconds, dur);
-      lastSaveAt = Date.now();
-    }
-
-    function handleScroll(): void {
-      if (rafId) return;
-      rafId = requestAnimationFrame(() => {
-        rafId = 0;
-        const now = Date.now();
-        if (now - lastSaveAt < MIN_SAVE_INTERVAL_MS) return;
-        save();
-      });
-    }
-
-    function handleVisibilityChange(): void {
-      if (document.visibilityState === 'hidden') save();
-    }
-
-    // Initial save so the progress entry exists (starts at 0 unless
-    // the user entered via an anchor that auto-scrolled mid-body).
-    save();
-
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-
-    return () => {
-      window.removeEventListener('scroll', handleScroll);
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-      if (rafId) cancelAnimationFrame(rafId);
-      // Final save on teardown — matches VideoPlayer's tracker.detach()
-      // final save pattern.
-      save();
-    };
+    if (!articleBodyEl || estimatedReadSeconds <= 0) return;
+    return keepReadingPlace(articleBodyEl, content.id, estimatedReadSeconds);
   });
 
   // ── SEO ─────────────────────────────────────────────────────────
@@ -1468,7 +1359,7 @@
             </a>
           {/if}
 
-          {#if isSellable}
+          {#if gate.kind === 'plan' && gate.buyCents !== null}
             <span class="content-detail__or-divider">or purchase for {displayPrice(priceCents)}</span>
             {#if isAuthenticated && purchaseForm}
               {@render purchaseForm()}

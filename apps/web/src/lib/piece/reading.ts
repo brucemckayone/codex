@@ -1,0 +1,64 @@
+/**
+ * A read keeps its place as it is scrolled. Written content has no player to
+ * say how far somebody is, so the scroll does: the share of the text that has
+ * gone past the top, of its reading time. It lands in the same store as a
+ * film's place, so Continue and the library take up a read as they do a film.
+ */
+import { updateLocalProgress } from '$lib/collections/progress';
+
+/** Scrolling asks many times a second; the place is kept once in this long. */
+const SAVE_EVERY_MS = 1000;
+
+/** How far through the text the top of the screen is: 0 above it, 1 when its end is in sight. */
+export function readSoFar(
+  body: Pick<DOMRect, 'top' | 'height'>,
+  screen: number
+): number {
+  const past = Math.max(0, -body.top);
+  const whole = Math.max(1, body.height - screen);
+  return Math.min(1, past / whole);
+}
+
+/**
+ * Keep the place in this read until it is let go of: at once, as it scrolls,
+ * when the page is hidden, and as it goes.
+ *
+ * @param seconds - How long it takes to read.
+ * @returns How to let go.
+ */
+export function keepReadingPlace(
+  body: HTMLElement,
+  contentId: string,
+  seconds: number
+): () => void {
+  let frame = 0;
+  let savedAt = 0;
+
+  function save() {
+    const screen = window.innerHeight || document.documentElement.clientHeight;
+    const far = readSoFar(body.getBoundingClientRect(), screen);
+    updateLocalProgress(contentId, Math.round(far * seconds), seconds);
+    savedAt = Date.now();
+  }
+  function onScroll() {
+    if (frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      if (Date.now() - savedAt >= SAVE_EVERY_MS) save();
+    });
+  }
+  function onHide() {
+    if (document.visibilityState === 'hidden') save();
+  }
+
+  // So there is a row for it from the start, at 0 unless they came in part way.
+  save();
+  window.addEventListener('scroll', onScroll, { passive: true });
+  document.addEventListener('visibilitychange', onHide);
+  return () => {
+    window.removeEventListener('scroll', onScroll);
+    document.removeEventListener('visibilitychange', onHide);
+    if (frame) cancelAnimationFrame(frame);
+    save();
+  };
+}

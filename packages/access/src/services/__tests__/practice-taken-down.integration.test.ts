@@ -256,6 +256,31 @@ describe('a practice for followers that is out', () => {
   });
 });
 
+it('a reading for the team is refused to a member of its portal, as a film is', async () => {
+  const { stageId } = await portal();
+  const member = await person();
+  for (const contentType of ['written', 'video'] as const) {
+    const contentId = await practice(stageId, {
+      contentType,
+      isFree: false,
+      isTeamOnly: true,
+    });
+    const ask = { contentId, expirySeconds: 600 };
+    // The reason is what the practice's own page is told by.
+    await expect(access.getStreamingUrl(member, ask)).rejects.toMatchObject({
+      context: { reason: 'team_only' },
+    });
+    const team = await person('none');
+    await db.insert(organizationMemberships).values({
+      organizationId: orgId,
+      userId: team,
+      role: 'creator',
+      status: 'active',
+    });
+    await expect(access.getStreamingUrl(team, ask)).resolves.toBeDefined();
+  }
+});
+
 describe.each(KINDS.slice(0, 2))('one that was %s', (...kind) => {
   it('never out, or deleted: shut in its portal too', async () => {
     const member = await person();

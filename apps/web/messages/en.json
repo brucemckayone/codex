@@ -5491,5 +5491,8 @@
   "drawn_inside_up": "Come back up",
   "drawn_inside_whole_say": "That is all {count} practices. Come back to any of them, in any order.",
   "drawn_inside_whole_say_one": "That is the one practice in it. Come back to it whenever you like.",
-  "drawn_inside_is_finished": "{title}, finished"
+  "drawn_inside_is_finished": "{title}, finished",
+  "drawn_inside_team_film": "This film is for the team. You can go on without it.",
+  "drawn_inside_team_recording": "This recording is for the team. You can go on without it.",
+  "drawn_inside_team_read": "This read is for the team. You can go on without it."
 }

@@ -68,7 +68,7 @@
           <li class="pw-p" class:is-near={near === x.n} data-n={x.n + 1} data-s={x.state} data-up={up} data-dn={down}>
             <i class="pw-b" aria-hidden="true">{x.n + 1}</i>
             <a href={hrefOf(view)} aria-current={here === x.n ? 'page' : undefined} onclick={(event) => onGo(view, event)}>
-              <b><span class="ink-under">{x.title}</span></b>
+              <b data-travels="words:practice/{x.contentId}"><span class="ink-under">{x.title}</span></b>
               <span class="pw-m">{words(x)}</span>
             </a>
           </li>

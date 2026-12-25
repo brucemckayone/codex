@@ -29,7 +29,7 @@ export interface Stood {
   words: string;
   set: Setting | null;
   /** Its own copy, taken while it was still there. */
-  copy: HTMLElement | null;
+  copy: HTMLElement | SVGElement | null;
 }
 
 const onScreen = (r: DOMRect) =>
@@ -58,18 +58,23 @@ export function lightOf(colour: string): number {
   return r * 0.3 + g * 0.6 + b * 0.1;
 }
 
+/** How words are set, from the words themselves: what holds them can be wider, or padded. */
 function settingOf(el: Element): Setting | null {
   const range = document.createRange();
-  range.selectNodeContents(el);
-  const all = [...range.getClientRects()].filter((r) => r.width > 0);
-  const line = all[0];
+  const all: DOMRect[] = [];
+  const words = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  while (words.nextNode()) {
+    range.selectNodeContents(words.currentNode);
+    all.push(...range.getClientRects());
+  }
+  const lines = all.filter((r) => r.width > 0);
+  const line = lines[0];
   if (!line) return null;
   const style = getComputedStyle(el);
   return {
     line,
     size: Number.parseFloat(style.fontSize),
-    lines: new Set(all.map((r) => Math.round(r.top / 6))).size,
-    light: lightOf(style.color),
+    lines: new Set(lines.map((r) => Math.round(r.top / 6))).size,
   };
 }
 
@@ -77,6 +82,22 @@ function roundOf(el: Element, box: Box): number {
   const radius = getComputedStyle(el).borderTopLeftRadius;
   const n = Number.parseFloat(radius) || 0;
   return Math.min(50, radius.includes('%') ? n : (n / (box.width || 1)) * 100);
+}
+
+const drawingIn = (el: Element): Element | null =>
+  el.localName === 'svg' ? el : el.querySelector('svg');
+
+/** As it is seen where it stands: a part can be left out there, and only there. */
+function seen(drawing: Element): SVGElement {
+  const copy = copyDrawing(drawing) as SVGElement;
+  const parts = copy.querySelectorAll<SVGElement>('*');
+  for (const [i, part] of [...drawing.querySelectorAll('*')].entries()) {
+    const there = parts[i];
+    if (there && getComputedStyle(part).display === 'none') {
+      there.style.display = 'none';
+    }
+  }
+  return copy;
 }
 
 /** The first picture in it, as a copy that needs nothing round it. */
@@ -98,6 +119,41 @@ function pictureOf(el: Element): HTMLElement | null {
   return copy;
 }
 
+/** How words are set, for a copy that stands outside what they stand in. */
+const TYPE = [
+  'font',
+  'letterSpacing',
+  'lineHeight',
+  'color',
+  'textAlign',
+  'textTransform',
+  'textWrap',
+  'whiteSpace',
+  'wordSpacing',
+  'overflowWrap',
+  'hyphens',
+] as const;
+function wordsOf(el: Element, set: Setting | null): HTMLElement {
+  const copy = document.createElement('div');
+  copy.textContent = el.textContent;
+  const style = getComputedStyle(el);
+  for (const name of TYPE) copy.style[name] = style[name];
+  // In a box just as wide as its words a rounding would break the line.
+  if (set?.lines === 1) copy.style.whiteSpace = 'nowrap';
+  return copy;
+}
+
+function copyOf(
+  el: Element,
+  how: How,
+  set: Setting | null
+): HTMLElement | SVGElement | null {
+  if (how === 'words') return wordsOf(el, set);
+  if (how === 'picture') return pictureOf(el);
+  const drawing = drawingIn(el);
+  return drawing && seen(drawing);
+}
+
 /** Everything in `within` that can travel and is on the screen, in the page's order. */
 export function stoodIn(within: Iterable<Element>, keep: boolean): Stood[] {
   const out: Stood[] = [];
@@ -105,7 +161,9 @@ export function stoodIn(within: Iterable<Element>, keep: boolean): Stood[] {
     const mark = el.getAttribute(MARK);
     const how = howOf(mark);
     if (!mark || !how) return;
-    const box = el.getBoundingClientRect();
+    // A drawing is where its lines are: what holds it can be wider.
+    const drawing = how === 'drawing' ? drawingIn(el) : null;
+    const box = (drawing ?? el).getBoundingClientRect();
     if (!onScreen(box)) return;
     const set = how === 'words' ? settingOf(el) : null;
     if (
@@ -131,7 +189,7 @@ export function stoodIn(within: Iterable<Element>, keep: boolean): Stood[] {
       round: how === 'picture' ? roundOf(el, box) : 0,
       words: how === 'words' ? (el.textContent ?? '') : '',
       set,
-      copy: keep && how === 'picture' ? pictureOf(el) : null,
+      copy: keep ? copyOf(el, how, set) : null,
     });
   };
   for (const root of within) {
@@ -145,67 +203,121 @@ export function stoodIn(within: Iterable<Element>, keep: boolean): Stood[] {
 export const holderOf = (link: Element): Element =>
   link.closest('article, li') ?? link;
 
-export interface Flying extends Flight {
+/** One copy, and the way it goes. */
+interface Going extends Flight {
   copy: HTMLElement | SVGElement;
-  /** Comes in as the other goes: the two do not look alike. */
-  melts: boolean;
+}
+
+export interface Flying extends Going {
+  /**
+   * What it was, on the same way: the one goes over into the other, so that
+   * it begins as it stood and ends as it will stand. None for a picture,
+   * which is the same at both ends.
+   */
+  was: Going | null;
+  /** It comes nearer. What is larger, and so has more in it, is seen on the way. */
+  grows: boolean;
+  /** Copy it again, as it is now: it may be drawn once more when it knows its size. */
+  again: (() => void) | null;
   /** Going to a film: it gives way to what stands there. */
   yields: boolean;
 }
 
-/** How the words of an element are set, for a copy that stands outside it. */
-const TYPE = [
-  'font',
-  'letterSpacing',
-  'lineHeight',
-  'color',
-  'textAlign',
-  'textTransform',
-  'textWrap',
-  'whiteSpace',
-  'wordSpacing',
-  'overflowWrap',
-  'hyphens',
-] as const;
+export interface Way {
+  back: boolean;
+  /** Where the copies lie. */
+  sheet: HTMLElement;
+  /** What stood there stays until the next page is uncovered, so it is not on its way too. */
+  stays: boolean;
+}
 
 /** From where it stood to where it stands now. Null when there is nothing fit to show on the way. */
-export function flying(from: Stood, to: Stood, back: boolean): Flying | null {
-  let copy: HTMLElement | SVGElement;
-  let flight: Flight;
-  let melts = false;
+export function flying(from: Stood, to: Stood, way: Way): Flying | null {
+  const { sheet, back } = way;
+  const old = way.stays ? null : from.copy;
+  const lay = (
+    copy: HTMLElement | SVGElement,
+    width: number,
+    height: number
+  ) => {
+    copy.classList.add('dr-fly', `dr-fly--${from.how}`);
+    if (to.el.closest('.in-dark')) copy.classList.add('in-dark');
+    copy.style.width = `${width}px`;
+    copy.style.height = `${height}px`;
+    sheet.appendChild(copy);
+  };
+  /** The same way, for the copy that has the size of where it began. */
+  const turned = (copy: HTMLElement | SVGElement, there: Flight): Going => {
+    const [end, start] = there.frames;
+    return { ...there, copy, frames: [start, end] };
+  };
+
   if (from.how === 'words') {
-    if (!from.set || !to.set || plain(from.words) !== plain(to.words))
-      return null;
-    copy = document.createElement('div');
-    copy.textContent = to.words;
-    const style = getComputedStyle(to.el);
-    for (const name of TYPE) copy.style[name] = style[name];
-    // In a box just as wide as its words a rounding would break the line.
-    if (to.set.lines === 1) copy.style.whiteSpace = 'nowrap';
-    const words = flyWords(from.set, { ...to.set, box: to.box });
-    melts = words.melts;
-    flight = words;
-  } else if (from.how === 'drawing') {
-    const drawing =
-      to.el.localName === 'svg' ? to.el : to.el.querySelector('svg');
-    if (!drawing) return null;
-    copy = copyDrawing(drawing) as SVGElement;
-    flight = flyDrawing(from.box, to.box);
-  } else {
-    // The card's own picture, both ways: the film's place may have none yet.
-    const picture = back ? (pictureOf(to.el) ?? from.copy) : from.copy;
-    if (!picture) return null;
-    copy = picture;
-    flight = flyPicture(
+    const [a, b] = [from.set, to.set];
+    if (!a || !b || plain(from.words) !== plain(to.words)) return null;
+    /** Where its first line lies in it is asked, not worked out. */
+    const inner = (copy: HTMLElement | SVGElement, set: Setting, box: Box) => {
+      lay(copy, box.width, box.height);
+      return (
+        settingOf(copy)?.line ?? {
+          ...boxOf(set.line),
+          left: set.line.left - box.left,
+          top: set.line.top - box.top,
+        }
+      );
+    };
+    const copy = wordsOf(to.el, b);
+    const flight = flyWords(a, { ...b, box: to.box }, inner(copy, b, to.box));
+    return {
+      ...flight,
+      copy,
+      was:
+        old &&
+        turned(
+          old,
+          flyWords(b, { ...a, box: from.box }, inner(old, a, from.box))
+        ),
+      grows: b.size >= a.size,
+      again: null,
+      yields: false,
+    };
+  }
+
+  if (from.how === 'drawing') {
+    const copy = copyOf(to.el, 'drawing', null);
+    if (!copy) return null;
+    lay(copy, to.box.width, to.box.height);
+    if (old) lay(old, from.box.width, from.box.height);
+    return {
+      ...flyDrawing(from.box, to.box),
+      copy,
+      was: old && turned(old, flyDrawing(to.box, from.box)),
+      grows: to.box.width >= from.box.width,
+      again: () => {
+        const now = copyOf(to.el, 'drawing', null);
+        if (!now) return;
+        copy.setAttribute('viewBox', now.getAttribute('viewBox') ?? '');
+        copy.replaceChildren(...now.childNodes);
+      },
+      yields: false,
+    };
+  }
+
+  // The card's own picture, both ways: the film's place may have none yet.
+  const copy = back ? (pictureOf(to.el) ?? from.copy) : from.copy;
+  if (!copy) return null;
+  lay(copy, to.box.width, to.box.height);
+  return {
+    ...flyPicture(
       { ...boxOf(from.box), round: from.round },
       { ...boxOf(to.box), round: to.round }
-    );
-  }
-  copy.classList.add('dr-fly', `dr-fly--${from.how}`);
-  if (to.el.closest('.in-dark')) copy.classList.add('in-dark');
-  copy.style.width = `${flight.width}px`;
-  copy.style.height = `${flight.height}px`;
-  return { ...flight, copy, melts, yields: from.how === 'picture' && !back };
+    ),
+    copy,
+    was: null,
+    grows: !back,
+    again: null,
+    yields: !back,
+  };
 }
 
 /** A DOMRect does not spread. */

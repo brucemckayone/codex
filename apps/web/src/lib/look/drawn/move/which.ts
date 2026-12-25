@@ -12,6 +12,8 @@ const SPACE = /^\/_org\/\[slug\]\/\(space\)(?!\/brand-preview)(?:\/|$)/;
 
 export interface Which {
   back: boolean;
+  /** A step within one page (a portal, from its home to a practice), so what is on both is the same thing. */
+  within: boolean;
   /** The browser has moved the page itself (a swipe back on an iPhone). */
   seen: boolean;
 }
@@ -28,6 +30,7 @@ export function whichMove(
   const popped = type === 'popstate';
   return {
     back: popped && delta < 0,
+    within: !!from && !!to && pathOf(from.url) === pathOf(to.url),
     seen:
       popped &&
       (event as { hasUAVisualTransition?: boolean } | undefined)
@@ -74,6 +77,10 @@ export function pairs<A extends { mark: string }, B extends { mark: string }>(
 /** An address as the ways to it are compared: its path, without a last slash. */
 export const pathOf = (url: Pick<URL, 'pathname'>): string =>
   url.pathname.length > 1 ? url.pathname.replace(/\/$/, '') : url.pathname;
+
+/** Within one page the query tells its places apart. */
+export const placeOf = (url: Pick<URL, 'pathname' | 'search'>): string =>
+  pathOf(url) + url.search;
 
 /**
  * The same page can be opened from three rows. Which way in was pressed is

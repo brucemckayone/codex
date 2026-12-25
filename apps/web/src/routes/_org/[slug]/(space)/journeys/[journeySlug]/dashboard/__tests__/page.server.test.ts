@@ -359,6 +359,8 @@ describe('the inside of a portal: its load', () => {
         value: {
           guide: 'Ada',
           cover: 'https://cdn.test/c.jpg',
+          engraving: null,
+          kicker: null,
           world: 'night',
           byMembership: true,
           others: [

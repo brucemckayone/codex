@@ -56,6 +56,11 @@
   inset: 0;
 }
 
+/* Between the two pages: seen only where the one that leaves has opened. */
+.dr-moving--under {
+  z-index: calc(var(--z-fixed) - 1);
+}
+
 .dr-fly {
   position: absolute;
   top: 0;

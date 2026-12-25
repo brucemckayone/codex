@@ -23,7 +23,10 @@ export interface Still {
   open: () => void;
 }
 
-/** Never copied: it runs, loads or plays, or it is only read by its parent. */
+/**
+ * Never copied: it runs, loads or plays, or it is only read by its parent. And
+ * a dialog, which is over the page and not in it: its copy would lie in it.
+ */
 const LEFT_OUT = new Set([
   'script',
   'template',
@@ -32,6 +35,7 @@ const LEFT_OUT = new Set([
   'source',
   'track',
   'noscript',
+  'dialog',
 ]);
 /** What it would be found by, or would do something with. */
 const TAKEN_OFF = ['id', 'name', 'form', 'autofocus', 'data-testid', 'for'];
@@ -323,6 +327,15 @@ function inDrawing(
   return copy.querySelectorAll('*')[at];
 }
 
+/** A dialog lies over the whole of it. */
+export const isCovered = (main: Element): boolean =>
+  [...main.querySelectorAll('dialog[open]')].some((one) => {
+    const { left, top, right, bottom } = one.getBoundingClientRect();
+    return (
+      left < 1 && top < 1 && right > innerWidth - 1 && bottom > innerHeight - 1
+    );
+  });
+
 /** The paper the page stood on, lying where it lay. */
 function paper(el: HTMLElement, layout: Element, left: number): void {
   const style = getComputedStyle(layout);
@@ -383,7 +396,8 @@ export function takeStill(main: HTMLElement, layout: HTMLElement): Still {
   const copying = new Copying();
   const page = document.createElement('div');
   page.className = 'dr-was__page';
-  const originals = [...main.children];
+  // Under a dialog that hides all of it there was no page to be seen: only its paper leaves.
+  const originals = isCovered(main) ? [] : [...main.children];
   for (const node of originals) {
     const copy = copying.of(node);
     if (copy) page.appendChild(copy);
