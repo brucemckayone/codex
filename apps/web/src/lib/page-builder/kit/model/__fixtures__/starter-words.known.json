@@ -1,0 +1,252 @@
+[
+  {
+    "type": "hero",
+    "words": {
+      "body": "Everything you need to begin {title}, one clear step at a time."
+    }
+  },
+  {
+    "type": "video",
+    "words": {
+      "heading": "A first look at {title}",
+      "body": "A short film about how the course works, who it is for and what your first week looks like."
+    }
+  },
+  {
+    "type": "video",
+    "words": {
+      "heading": "See what {title} is like",
+      "body": "A short film about how the course works and who it is for."
+    }
+  },
+  {
+    "type": "problem",
+    "words": {
+      "heading": "You already know something has to change",
+      "body": "Most people try to fix it alone, in the gaps between everything else. It rarely lasts, and that is not a failing.",
+      "points": [
+        "You start strong, then life gets in the way.",
+        "You know what to do, but it never quite sticks.",
+        "You want a clear path, not another list of tips."
+      ]
+    }
+  },
+  {
+    "type": "problem",
+    "words": {
+      "body": "Most people try to fix it alone, in the gaps between everything else. It rarely lasts.",
+      "points": ["You know what to do but cannot make it stick."]
+    }
+  },
+  {
+    "type": "transformation",
+    "words": {
+      "heading": "Where {title} takes you",
+      "beforeLabel": "Where you are now",
+      "afterLabel": "After {title}",
+      "before": [
+        "Starting over every Monday",
+        "Unsure what to do next",
+        "Figuring it out alone"
+      ],
+      "after": [
+        "A routine that holds",
+        "A clear next step every day",
+        "Guidance whenever you need it"
+      ]
+    }
+  },
+  {
+    "type": "transformation",
+    "words": {
+      "heading": "How {title} changes things",
+      "beforeLabel": "Before",
+      "afterLabel": "After",
+      "before": ["Doing it all alone"],
+      "after": ["Guidance along the way"]
+    }
+  },
+  {
+    "type": "benefits",
+    "words": {
+      "heading": "What is included in {title}",
+      "items": [
+        {
+          "title": "Step-by-step lessons",
+          "detail": "Follow along at a pace that suits you."
+        },
+        {
+          "title": "Practices to keep",
+          "detail": "Short exercises to use between lessons."
+        },
+        {
+          "title": "Everything in one place",
+          "detail": "Pick up where you left off on any device."
+        }
+      ]
+    }
+  },
+  {
+    "type": "curriculum",
+    "words": {
+      "heading": "How {title} unfolds",
+      "body": "Each stage builds on the one before, so you always know what comes next."
+    }
+  },
+  {
+    "type": "curriculum",
+    "words": {
+      "heading": "Inside {title}",
+      "body": "Here is how the course unfolds, stage by stage."
+    }
+  },
+  {
+    "type": "preview",
+    "words": {
+      "heading": "A taste of {title}",
+      "body": "A short excerpt from one of the practices, so you know exactly what you are joining."
+    }
+  },
+  {
+    "type": "preview",
+    "words": {
+      "body": "Watch a short excerpt from one of the lessons."
+    }
+  },
+  {
+    "type": "instructor",
+    "words": {
+      "heading": "Meet your guide",
+      "body": "I created {title} to share what has helped the people I work with most."
+    }
+  },
+  {
+    "type": "testimonials",
+    "words": {
+      "heading": "What people say about {title}"
+    }
+  },
+  {
+    "type": "testimonials",
+    "words": {
+      "heading": "What members say"
+    }
+  },
+  {
+    "type": "faq",
+    "words": {
+      "heading": "Questions, answered",
+      "items": [
+        {
+          "question": "Who is {title} for?",
+          "answer": "Anyone ready to begin. You do not need any experience, and each stage builds on the one before it."
+        },
+        {
+          "question": "How much time will it take?",
+          "answer": "Each practice is short, so the course fits around a busy week. Go at whatever pace suits you."
+        },
+        {
+          "question": "What do I need to start?",
+          "answer": "Somewhere quiet and a few minutes to yourself. Everything else is inside the course."
+        }
+      ]
+    }
+  },
+  {
+    "type": "faq",
+    "words": {
+      "heading": "Questions",
+      "items": [
+        {
+          "question": "Who is {title} for?",
+          "answer": "Anyone ready to take the first step. You do not need any experience to begin."
+        },
+        {
+          "question": "How much time will it take?",
+          "answer": "Each lesson is short, so it fits around a busy week."
+        }
+      ]
+    }
+  },
+  {
+    "type": "pricing",
+    "words": {
+      "heading": "Start {title}",
+      "body": "Choose the way to join that suits you best."
+    }
+  },
+  {
+    "type": "cta",
+    "words": {
+      "heading": "Ready to begin {title}?",
+      "body": "Join today and take the first step this week."
+    }
+  },
+  {
+    "type": "stats",
+    "words": {
+      "heading": "{title} at a glance"
+    }
+  },
+  {
+    "type": "text",
+    "words": {
+      "heading": "Why I made {title}",
+      "body": "I created {title} to share what has helped the people I work with most.\n\nIt is the course I wish I had been given when I started."
+    }
+  },
+  {
+    "type": "story",
+    "words": {
+      "eyebrow": "Your way through",
+      "heading": "What changes for you",
+      "steps": [
+        {
+          "heading": "You arrive as you are.",
+          "body": "No experience needed: the first session asks for twenty quiet minutes and nothing else."
+        },
+        {
+          "heading": "It starts to feel like yours.",
+          "body": "Somewhere in the middle, the practice stops being something you follow and becomes something you do."
+        },
+        {
+          "heading": "You leave with it.",
+          "body": "What you learn here keeps going after the last session: a practice you can come back to on your own."
+        }
+      ]
+    }
+  },
+  {
+    "type": "story",
+    "words": {
+      "heading": "How {title} unfolds",
+      "steps": [
+        {
+          "heading": "Where you begin",
+          "body": "Arrive as you are. The first stage meets you there."
+        },
+        {
+          "heading": "What starts to shift",
+          "body": "Small practices, repeated, begin to change how the days feel."
+        },
+        {
+          "heading": "Where you arrive",
+          "body": "You leave with a practice of your own, and the way back to it."
+        }
+      ]
+    }
+  },
+  {
+    "type": "gallery",
+    "words": {
+      "heading": "Inside {title}"
+    }
+  },
+  {
+    "type": "inside",
+    "words": {
+      "heading": "What's inside",
+      "body": "Every practice in {title}, in the order you'll meet them."
+    }
+  }
+]
