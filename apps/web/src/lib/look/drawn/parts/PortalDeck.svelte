@@ -14,6 +14,7 @@
   import { reducedMotion } from '$lib/motion/view-transition';
   import type { ForYouPortal } from '$lib/for-you/types';
   import * as m from '$paraglide/messages';
+  import type { Closed } from '../closed';
   import { clamp, mix } from '../draw/pen';
   import PortalBand from './PortalBand.svelte';
   import PortalRings from './PortalRings.svelte';
@@ -23,13 +24,13 @@
     hrefOf: (card: ForYouPortal) => string;
     /** How far they are in a portal's next practice, 0 to 1. */
     atOf: (card: ForYouPortal) => number;
-    /** For one that is closed to them now: its way back in (`PortalBand`). */
-    backOf?: (card: ForYouPortal) => { href: string; how: string | null; held?: boolean } | null;
+    /** What one says when it is closed to them now (`../closed`). Never left out. */
+    closedOf: (card: ForYouPortal) => Closed | null;
     /** The one in view, for the heading's arrows. */
     index?: number;
   }
 
-  let { cards, hrefOf, atOf, backOf, index = $bindable(0) }: Props = $props();
+  let { cards, hrefOf, atOf, closedOf, index = $bindable(0) }: Props = $props();
   const uid = $props.id();
   const last = $derived(cards.length - 1);
 
@@ -196,8 +197,8 @@
   });
 
   function howFar(card: ForYouPortal): string {
-    const back = backOf?.(card);
-    if (back) return back.held ? m.drawn_held() : m.drawn_portals_closed_short();
+    const closed = closedOf(card);
+    if (closed) return closed.short;
     if (card.status === 'completed') return m.for_you_portal_finished();
     if (card.status === 'not-started') return m.for_you_portal_not_started();
     return m.drawn_stage_some({ done: String(card.completedPractices), total: String(card.totalPractices) });
@@ -244,7 +245,7 @@
         hidden={between(i)}
         bind:this={panels[i]}
       >
-        {#if isDrawn(i)}<PortalBand {card} href={hrefOf(card)} at={atOf(card)} eager={i === 0} back={backOf?.(card)} />{/if}
+        {#if isDrawn(i)}<PortalBand {card} href={hrefOf(card)} at={atOf(card)} eager={i === 0} closed={closedOf(card)} />{/if}
       </div>
     {/each}
   </div>

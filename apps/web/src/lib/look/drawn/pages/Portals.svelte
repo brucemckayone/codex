@@ -25,12 +25,12 @@
   import { player } from '$lib/components/player/global-player.svelte';
   import Awaits, { PENDING } from '$lib/components/ui/Skeleton/Awaits.svelte';
   import type { ForYouAccess, ForYouPortal, ForYouRead } from '$lib/for-you/types';
-  import { wayBackOf } from '$lib/for-you/way-back';
   import type { JourneyCardView } from '$lib/page-builder';
   import type { PortalsPageData } from '$lib/portals/page';
   import { onScrollFrame } from '$lib/utils/on-scroll-frame';
   import { buildJourneyUrl } from '$lib/utils/subdomain';
   import * as m from '$paraglide/messages';
+  import { closedOf } from '../closed';
   import { closesUp } from '../filter/close-up.svelte';
   import type { Taken } from '../filter/filter.svelte';
   import LongList from '../filter/LongList.svelte';
@@ -99,17 +99,7 @@
     buildJourneyUrl(page.url, { slug: card.slug, id: card.pageId }, { surface: 'dashboard' });
   const salesOf = (portal: { slug: string; pageId: string }) =>
     buildJourneyUrl(page.url, { slug: portal.slug, id: portal.pageId }, { surface: 'sales' });
-  /**
-   * One that is closed to them now: its sales page, and how it is had, only
-   * where nothing holds it back. Somebody whose payment is being looked into
-   * has paid, and is asked for nothing.
-   */
-  const backOf = (card: ForYouPortal) => {
-    const back = wayBackOf(card);
-    if (!back) return null;
-    const how = back.kind === 'offer' && known ? howPortal(card, known.access, new Set()).words : null;
-    return { href: salesOf(card), how, held: back.kind === 'held' };
-  };
+  const closed = (card: ForYouPortal) => closedOf(card, known?.access ?? { ok: false }, salesOf(card));
 
   // ── From eight on: what is asked for ────────────────────────────────
   // What is typed shows at once; the address follows when they stop.
@@ -118,8 +108,8 @@
   const asked = $derived.by(() => {
     if (!searchable) return NOTHING_ASKED;
     const { who } = askedOf(page.url.searchParams);
-    // What opens each one was not read: the choice stands aside, and is not said to be on.
-    return { words: typed.words, who: known && !known.access.ok ? null : who };
+    // Theirs, or what opens each one, was not read: the choice stands aside, and is not said to be on.
+    return { words: typed.words, who: known && !(known.access.ok && known.yours.ok) ? null : who };
   });
   const asking = $derived(isAsking(asked));
 
@@ -127,7 +117,7 @@
   const restShown = $derived(known ? askedFor(rest, asked, known.access) : []);
   const counts = $derived.by(() => {
     const access = known?.access;
-    if (!access?.ok) return null;
+    if (!access?.ok || !known?.yours.ok) return null;
     const of = (who: typeof asked.who) => {
       const one = { words: asked.words, who };
       return askedFor(cards, one, access).length + askedFor(rest, one, access).length;
@@ -205,20 +195,21 @@
 
 {#snippet line(card: Mine)}
   <li data-id={card.pageId}>
-    <MineLine {card} href={insideOf(card)} at={atOf(card)} back={backOf(card)} level={asking ? 3 : 4} />
+    <MineLine {card} href={insideOf(card)} at={atOf(card)} closed={closed(card)} level={asking ? 3 : 4} />
   </li>
 {/snippet}
 
 {#snippet gate(portal: JourneyCardView, big: boolean, i: number, level: 3 | 4)}
   {#if known}
     {@const has = howPortal(portal, known.access, ids)}
-    <!-- Theirs not read: it may be one they are in, so nobody is asked to begin it. -->
+    <!-- Theirs not read: it may be one they are in, or one a payment holds back.
+         Nobody is asked to begin it, and no price is said. -->
     <PortalGate
       {portal}
       href={salesOf(portal)}
       open={has.open && known.yours.ok}
       bought={known.yours.ok && known.access.ok && known.access.value.bought.includes(portal.courseId)}
-      how={has.words}
+      how={known.yours.ok ? has.words : null}
       {big}
       side={i % 2 ? 'r' : 'l'}
       {level}
@@ -226,8 +217,8 @@
   {/if}
 {/snippet}
 
-{#snippet small(portal: JourneyCardView, i: number)}
-  <li data-id={portal.pageId}>{@render gate(portal, false, i, asking ? 3 : 4)}</li>
+{#snippet small(portal: JourneyCardView)}
+  <li data-id={portal.pageId}>{@render gate(portal, false, 0, asking ? 3 : 4)}</li>
 {/snippet}
 
 <div class="dr-page dr-portals">
@@ -281,9 +272,9 @@
                 <!-- An each of one, never an {#if}: its child would be drawn once
                      more with the next page's null before it goes (async mode). -->
                 {#each own.deck.length === 1 ? own.deck : [] as card (card.pageId)}
-                  <PortalBand {card} href={insideOf(card)} at={atOf(card)} back={backOf(card)} alone eager />
+                  <PortalBand {card} href={insideOf(card)} at={atOf(card)} closed={closed(card)} alone eager />
                 {:else}
-                  <PortalDeck cards={own.deck} hrefOf={insideOf} {atOf} {backOf} bind:index={deckAt} bind:this={deck} />
+                  <PortalDeck cards={own.deck} hrefOf={insideOf} {atOf} closedOf={closed} bind:index={deckAt} bind:this={deck} />
                 {/each}
                 {#if own.finished.length > 0}
                   <h3 class="pp-and">{m.for_you_portal_finished()}</h3>

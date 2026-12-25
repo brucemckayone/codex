@@ -197,18 +197,17 @@ describe('what is asked of the page', () => {
     expect(whoOpens(portal('b', { priceCents: null }), access)).toBe('member');
     expect(whoOpens(portal('c'), access)).toBe('open');
     expect(whoOpens(mine('d'), access)).toBe('open');
-    expect(whoOpens(mine('e', { open: false, path: null }), access)).toBe(
-      'keep'
-    );
   });
 
-  it('has one a payment holds back under none of them: it is paid for', () => {
+  it('has one that nothing may be offered for under none of them', () => {
     const held = mine('a', {
       open: false,
       path: null,
       disputeHold: 'purchase_dispute',
     });
     expect(whoOpens(held, NOBODY)).toBeNull();
+    expect(whoOpens({ ...held, disputeHold: undefined }, NOBODY)).toBeNull();
+    expect(whoOpens({ ...held, disputeHold: null }, NOBODY)).toBe('keep');
     const list = [held];
     for (const who of ['open', 'keep', 'member'] as const)
       expect(asked(list, { words: '', who }, ok())).toEqual([]);
@@ -247,6 +246,12 @@ describe('the bar’s next practice', () => {
   it('is not there while something of that portal plays', () => {
     expect(nextUp([mine('a')], 'a-1')).toBeNull();
     expect(nextUp([mine('a')], 'something-else')).not.toBeNull();
+  });
+
+  it('is not there for one that is closed, whatever else came with it', () => {
+    expect(nextUp([mine('a', { open: false })], null)).toBeNull();
+    const held = mine('a', { disputeHold: 'purchase_dispute' });
+    expect(nextUp([held, mine('b')], null)?.href).toContain('/b/');
   });
 
   it('is not there when no path was read', () => {

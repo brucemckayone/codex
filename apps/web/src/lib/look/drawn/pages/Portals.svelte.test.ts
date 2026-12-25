@@ -289,32 +289,48 @@ describe('Portals, drawn', () => {
     expect(text()).not.toContain(m.drawn_portals_all_yours_one());
   });
 
-  it('asks nothing of somebody whose payment is being looked into', async () => {
+  it.each([
+    ['one', 1],
+    ['more than one', 2],
+  ])('asks nothing of somebody whose payment is being looked into, with %s', async (_, n) => {
     const held = {
-      open: false,
-      path: null,
+      // One that is held is closed, whatever else is said of it.
+      open: true,
       disputeHold: 'purchase_dispute' as const,
+      includedInTierIds: ['t'],
     };
     await draw({
-      portals: ok(some(2)),
-      yours: ok([mine('p0', held), mine('p1', held)]),
+      portals: ok(some(n)),
+      yours: ok(some(n).map((p) => mine(p.pageId, held))),
     });
-    // In the names over the slider, and on the band itself.
-    expect(said('[role=tab] span span')).toEqual([
-      m.drawn_held(),
-      m.drawn_held(),
-    ]);
-    expect(said('.ps-b')[0]).toContain(m.drawn_held());
-    expect(text()).not.toContain('£');
-    expect(text()).not.toContain(m.drawn_portals_back());
+    expect(said('.ps-b')[0]).toContain(`1 of 2 practices ${m.drawn_held()}`);
+    expect(said('[role=tab] span span')).toEqual(
+      n > 1 ? Array(n).fill(m.drawn_held()) : []
+    );
+    // No price, no plan, and no way to either: not one link or button on it.
+    expect(all('.ps-b :is(a, button)')).toHaveLength(0);
+    expect(text()).not.toMatch(/£|membership|get back in/i);
+    expect(barTools()?.go).toBeNull();
   });
 
-  it('offers no price for one that is closed where nobody said why', async () => {
+  it('says it is closed, and offers nothing, where nobody said why', async () => {
     await draw({
       portals: ok(some(1)),
       yours: ok([mine('p0', { open: false, path: null })]),
     });
-    expect(text()).toContain(m.drawn_portals_closed());
+    expect(said('.ps-b')[0]).toContain(m.drawn_portals_closed());
+    expect(all('.ps-b :is(a, button)')).toHaveLength(0);
+    expect(text()).not.toMatch(/£|membership|get back in/i);
+  });
+
+  it('is as quiet about one that is held in the lines, when it is searched for', async () => {
+    at.url.searchParams.set('q', 'p0');
+    await draw({
+      portals: ok(some(9)),
+      yours: ok([mine('p0', { disputeHold: 'subscription_dispute' })]),
+    });
+    expect(said('.pp-i .pp-nx')).toEqual([m.drawn_held()]);
+    expect(all('.pp-i :is(a, button)')).toHaveLength(0);
     expect(text()).not.toContain('£');
   });
 
@@ -378,6 +394,14 @@ describe('Portals, drawn: a read that failed is not an empty one', () => {
     expect(said('.pp h2')).toEqual([`${m.portals_page_all()} 2`]);
     expect(text()).not.toContain(m.drawn_gate_open());
     expect(text()).not.toContain(m.drawn_portals_begin());
+  });
+
+  it('theirs, for somebody who is no member: one may be held, so no price is said', async () => {
+    at.url.searchParams.set('who', 'keep');
+    await draw({ portals: ok(some(9)), yours: FAILED });
+    expect(all('a.px')).toHaveLength(9);
+    expect(text()).not.toMatch(/£|membership/i);
+    expect(all('[data-who] a, .fl-w')).toHaveLength(0);
   });
 
   it('theirs, in a space that shows none: not "no portals yet"', async () => {

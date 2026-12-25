@@ -120,9 +120,9 @@ const WHO_OF: Record<PortalState, Who> = {
 };
 
 /**
- * Whose it is to open: theirs is open to them, unless it has closed. One that
- * a payment being looked into holds back is under none: they have paid for it,
- * so it is not to be had, and it does not open either.
+ * Whose it is to open: theirs is open to them, unless it has closed. A closed
+ * one that nothing may be offered for (`$lib/for-you/way-back`) is under none:
+ * To keep and With membership are both an offer.
  */
 export function whoOpens(
   portal: JourneyCardView | Mine,
@@ -131,7 +131,7 @@ export function whoOpens(
   if ('path' in portal) {
     const back = wayBackOf(portal);
     if (!back) return 'open';
-    if (back.kind === 'held') return null;
+    if (back.kind !== 'offer') return null;
   }
   return WHO_OF[portalStateOf(portal, access)];
 }
@@ -197,7 +197,9 @@ export function nextUp(
   cards: readonly Mine[],
   playing: string | null
 ): { title: string; href: string } | null {
-  const card = portalsInOrder(cards).find((one) => one.path?.next);
+  const card = portalsInOrder(cards).find(
+    (one) => one.path?.next && !isClosed(one)
+  );
   if (!card) return null;
   const plays = card.path?.stages.some((stage) =>
     stage.practices.some((practice) => practice.contentId === playing)

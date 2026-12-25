@@ -30,6 +30,7 @@
   import { continueActions } from '$lib/for-you/continue-actions';
   import { libraryRow, liveTopics } from '$lib/for-you/org';
   import type {
+    ForYouAccess,
     ForYouContinue,
     ForYouData,
     ForYouNewSince,
@@ -52,6 +53,7 @@
   import { onScrollFrame } from '$lib/utils/on-scroll-frame';
   import { buildContentUrl, buildJourneyUrl } from '$lib/utils/subdomain';
   import * as m from '$paraglide/messages';
+  import { closedOf } from '../closed';
   import Card from '../parts/Card.svelte';
   import CardMenu from '../parts/CardMenu.svelte';
   import Failed from '../parts/Failed.svelte';
@@ -169,6 +171,20 @@
     buildJourneyUrl(page.url, { slug: card.slug, id: card.pageId }, { surface: 'dashboard' });
   const salesOf = (portal: { slug: string; pageId: string }) =>
     buildJourneyUrl(page.url, { slug: portal.slug, id: portal.pageId }, { surface: 'sales' });
+
+  // Their portals never wait for what opens things: only one that is closed
+  // needs it, to say how it is had, and that joins when it is in.
+  let opens = $state.raw<ForYouRead<ForYouAccess>>({ ok: false });
+  $effect(() => {
+    let live = true;
+    void data.yours.access.then((read) => {
+      if (live) opens = read;
+    });
+    return () => {
+      live = false;
+    };
+  });
+  const closed = (card: ForYouPortal) => closedOf(card, opens, salesOf(card));
 
   /** Held while a payment on it is looked into: it says so and does not play. */
   const isHeld = (item: ContinueWatchingItem) =>
@@ -393,9 +409,9 @@
             <!-- An each of one, never an {#if}: its child would be drawn once more
                  with the next page's null before it goes (async mode). -->
             {#each only ? [only] : [] as card (card.pageId)}
-              <PortalBand {card} href={insideOf(card)} at={atOf(card)} alone />
+              <PortalBand {card} href={insideOf(card)} at={atOf(card)} closed={closed(card)} alone />
             {:else}
-              <PortalDeck {cards} hrefOf={insideOf} {atOf} bind:index={deckAt} bind:this={deck} />
+              <PortalDeck {cards} hrefOf={insideOf} {atOf} closedOf={closed} bind:index={deckAt} bind:this={deck} />
             {/each}
           </section>
         {/if}
