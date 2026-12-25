@@ -77,7 +77,7 @@
     "WEB_APP_URL": "http://lvh.me:3000",
     "API_URL": "http://localhost:8787",
     "FROM_EMAIL": "noreply@codex.local",
-    "FROM_NAME": "Codex",
+    "FROM_NAME": "Revelations",
     "USE_MOCK_EMAIL": "true"
   },
 
@@ -180,7 +180,7 @@
         // No API_URL: only ever a CORS/trusted-origin entry for the dead host
         // api.revelations.studio (no worker owns it).
         "FROM_EMAIL": "noreply@revelations.studio",
-        "FROM_NAME": "Codex"
+        "FROM_NAME": "Revelations"
       },
       "kv_namespaces": [
         {
@@ -215,7 +215,7 @@
   //
   // Email Provider Variables (set in env blocks or as secrets):
   //   - RESEND_API_KEY: Resend API key for production email delivery
-  //   - FROM_EMAIL: Sender email address (e.g., "noreply@codex.io")
-  //   - FROM_NAME: Sender display name (e.g., "Codex Platform")
+  //   - FROM_EMAIL: Sender email address (e.g., "noreply@revelations.studio")
+  //   - FROM_NAME: Sender display name (e.g., "Revelations")
   //   - REPLY_TO_EMAIL: Reply-to address (optional)
 }

@@ -7,13 +7,13 @@
 </script>
 
 <svelte:head>
-  <title>Codex - Transform Your Content Journey</title>
+  <title>Revelations - Transform Your Content Journey</title>
   <meta name="description" content="Discover transformative content from independent creators. Stream premium video courses, tutorials, and educational content." />
-  <meta property="og:title" content="Codex - Transform Your Content Journey" />
+  <meta property="og:title" content="Revelations - Transform Your Content Journey" />
   <meta property="og:description" content="Discover transformative content from independent creators." />
   <meta property="og:type" content="website" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Codex - Transform Your Content Journey" />
+  <meta name="twitter:title" content="Revelations - Transform Your Content Journey" />
   <meta name="twitter:description" content="Discover transformative content from independent creators." />
 </svelte:head>
 

@@ -6,7 +6,10 @@
   import Label from '$lib/components/ui/Label/Label.svelte';
   import { resetPasswordForm } from '$lib/remote/auth.remote';
   import { keepPage } from '$lib/utils/remote-form';
+  import { pageTitle } from '$lib/utils/page-title';
   import * as m from '$paraglide/messages';
+
+  const { data } = $props();
 
   const token = $derived(page.url.searchParams.get('token'));
   const result = $derived(resetPasswordForm.result);
@@ -15,7 +18,7 @@
 </script>
 
 <svelte:head>
-  <title>{m.auth_reset_password_title()}</title>
+  <title>{pageTitle(m.auth_reset_password_title(), data.branding)}</title>
 </svelte:head>
 
 <AuthLayout title={m.auth_reset_password_title()}>

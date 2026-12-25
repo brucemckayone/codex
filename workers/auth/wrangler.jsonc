@@ -71,7 +71,7 @@
     "WEB_APP_URL": "http://lvh.me:3000",
     "API_URL": "http://localhost:8787",
     "FROM_EMAIL": "noreply@codex.local",
-    "FROM_NAME": "Codex",
+    "FROM_NAME": "Revelations",
     "USE_MOCK_EMAIL": "true"
   },
 
@@ -96,7 +96,7 @@
         "WEB_APP_URL": "http://lvh.me:3000",
         "API_URL": "http://localhost:8787",
         "FROM_EMAIL": "noreply@codex.local",
-        "FROM_NAME": "Codex",
+        "FROM_NAME": "Revelations",
         "USE_MOCK_EMAIL": "true"
       },
       "kv_namespaces": [
@@ -150,7 +150,7 @@
         // No API_URL: it was only a CORS trusted-origin entry for the dead host
         // api.revelations.studio (no worker owns it), so it added nothing.
         "FROM_EMAIL": "noreply@revelations.studio",
-        "FROM_NAME": "Codex"
+        "FROM_NAME": "Revelations"
       },
       "kv_namespaces": [
         {

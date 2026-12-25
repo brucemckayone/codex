@@ -37,6 +37,9 @@ export const DOMAINS = {
  */
 export const PLATFORM_SUPPORT_EMAIL = 'support@revelations.studio';
 
+/** What the platform is called where people read it. Codex is only the code's name. */
+export const PLATFORM_NAME = 'Revelations';
+
 // ---------------------------------------------------------------------------
 // Infrastructure hostname axes
 // ---------------------------------------------------------------------------

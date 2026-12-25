@@ -28,6 +28,7 @@
 -->
 <script lang="ts">
   import { invalidate } from '$app/navigation';
+  import { ownerName } from '$lib/utils/page-title';
   import * as m from '$paraglide/messages';
   import {
     invalidateCollection,
@@ -87,7 +88,7 @@
     );
     void invalidateCollection('library');
   });
-  const orgName = $derived(data.org?.name ?? 'Codex');
+  const orgName = $derived(ownerName(data.org));
   const libraryUrl = '/library';
 
   // A second subscription to this org: it names the one the user keeps.

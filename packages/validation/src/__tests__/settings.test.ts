@@ -662,7 +662,7 @@ describe('default constants', () => {
 
   it('should have valid DEFAULT_CONTACT', () => {
     expect(DEFAULT_CONTACT).toEqual({
-      platformName: 'Codex Platform',
+      platformName: 'Revelations',
       supportEmail: 'support@example.com',
       contactUrl: null,
       timezone: 'UTC',
