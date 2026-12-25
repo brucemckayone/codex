@@ -29,6 +29,7 @@ vi.mock('$paraglide/messages', () => ({
   branding_logo_upload: () => 'Upload Logo',
   branding_logo_delete: () => 'Remove Logo',
   common_loading: () => 'Loading…',
+  offline_could_not_reach: () => 'Couldn’t reach the server',
 }));
 
 vi.mock(
@@ -36,9 +37,11 @@ vi.mock(
   () => import('./__fixtures__/branding-logo.mock.svelte')
 );
 
+import { toast } from '$lib/components/ui/Toast/toast-store';
 import {
   deleteCalls,
   reset,
+  sendAndLose,
   setDeleteRejection,
   setUploadPending,
   setUploadResult,
@@ -108,6 +111,29 @@ describe('BrandEditorLogo', () => {
     flushSync();
 
     expect(brandEditor.pending?.logoUrl).toBe('https://cdn.test/new-logo.png');
+  });
+
+  test('an upload that never got through says so, and the same file can be picked again', async () => {
+    const said = vi.spyOn(toast, 'error');
+    brandEditor.open(ORG_ID, makeSaved({ logoUrl: null }));
+    component = mount(BrandEditorLogo, { target: document.body });
+    flushSync();
+    const input = document.querySelector<HTMLInputElement>('input[type=file]');
+    if (!input) throw new Error('no file input');
+    // A browser fires `change` only for a different value: it has to be emptied.
+    let value = 'C:\\fakepath\\logo.png';
+    Object.defineProperty(input, 'value', {
+      get: () => value,
+      set: (next: string) => {
+        value = next;
+      },
+    });
+
+    await sendAndLose();
+
+    expect(value).toBe('');
+    expect(said).toHaveBeenCalledExactlyOnceWith('Couldn’t reach the server');
+    said.mockRestore();
   });
 
   test('Remove deletes on the server then clears the store field', async () => {

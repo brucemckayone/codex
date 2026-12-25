@@ -43,6 +43,7 @@
   import { goto } from '$app/navigation';
   import * as m from '$paraglide/messages';
   import { getContactSettings, updateContactForm } from '$lib/remote/settings.remote';
+  import { sent } from '$lib/utils/remote-form';
   import { queryErrorMessage } from '$lib/remote/query-result';
   import { Alert, Button, Card, Label, Select } from '$lib/components/ui';
   import Skeleton from '$lib/components/ui/Skeleton/Skeleton.svelte';
@@ -186,7 +187,7 @@
    */
   const enhanced = $derived(
     updateContactForm.enhance(async ({ submit }) => {
-      await submit();
+      await sent(submit);
       await tick();
       restoreFocusToSave();
     })

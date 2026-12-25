@@ -4,7 +4,10 @@
   import Input from '$lib/components/ui/Input/Input.svelte';
   import Label from '$lib/components/ui/Label/Label.svelte';
   import { forgotPasswordForm } from '$lib/remote/auth.remote';
+  import { keepPage } from '$lib/utils/remote-form';
   import * as m from '$paraglide/messages';
+
+  const formAttrs = keepPage(forgotPasswordForm);
 </script>
 
 <svelte:head>
@@ -25,7 +28,7 @@
       <a href="/login" class="auth-link">{m.auth_signin_link()}</a>
     </p>
   {:else}
-    <form {...forgotPasswordForm} class="auth-form">
+    <form {...formAttrs} class="auth-form">
       <div class="auth-field">
         <Label for="email">{m.auth_email_label()}</Label>
         <Input

@@ -41,6 +41,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // ─── Service spies (replace the real @codex/access classes) ──────────────────
 
 const accessSpies = {
+  refuseIfForTeam: vi.fn(),
   canEnterCourse: vi.fn(),
   getCourseEntry: vi.fn(),
   canView: vi.fn(),
@@ -1755,6 +1756,11 @@ describe('GET /api/journeys/courses/:courseId/practices/:contentSlug — in-cour
     };
     expect(payload.data.streamingUrl).toBeNull();
     expect(payload.data.body).toEqual(WRITTEN_PRACTICE.body);
+    // Its own rule is asked: practice-words.test.ts has who that refuses.
+    expect(accessSpies.refuseIfForTeam).toHaveBeenCalledWith(
+      USER.id,
+      WRITTEN_PRACTICE.practice.contentId
+    );
     expect(accessSpies.getStreamingUrl).not.toHaveBeenCalled();
     // A stored body (or, for media, an HLS token) is stored nowhere, as
     // /stream's (Codex-hyz1c).

@@ -51,7 +51,7 @@
   } from '$lib/components/ui';
   import { PlusIcon, UploadIcon } from '$lib/components/ui/Icon';
   import { toast } from '$lib/components/ui/Toast/toast-store';
-  import { keepValuesOnSave } from '$lib/utils/remote-form';
+  import { keepPage, keepValuesOnSave, sayLost } from '$lib/utils/remote-form';
   import { shrinkPhotoInput } from '$lib/utils/shrink-photo';
 
   let { data } = $props();
@@ -102,6 +102,7 @@
    * `keepValuesOnSave`)
    */
   const updateFormAttrs = keepValuesOnSave(updateCategoryForm);
+  const createFormAttrs = keepPage(createCategoryForm);
 
   // ── Delete confirmation ─────────────────────────────────────────────
   let deleteTarget = $state<StudioCategory | null>(null);
@@ -302,6 +303,10 @@
   const createPending = $derived(createCategoryForm.pending > 0);
   const updatePending = $derived(updateCategoryForm.pending > 0);
   const coverPending = $derived(uploadCategoryCoverForm.pending > 0);
+  const coverAttrs = keepPage(uploadCategoryCoverForm, (thrown) => {
+    if (coverInput) coverInput.value = '';
+    sayLost(thrown);
+  });
 </script>
 
 <svelte:head>
@@ -461,7 +466,7 @@
                 </Button>
                 <form
                   bind:this={coverFormEl}
-                  {...uploadCategoryCoverForm}
+                  {...coverAttrs}
                   enctype="multipart/form-data"
                   class="hidden-form"
                 >
@@ -483,7 +488,7 @@
                   {createCategoryForm.result.error ?? 'Failed to create category'}
                 </Alert>
               {/if}
-              <form {...createCategoryForm} class="category-form" novalidate>
+              <form {...createFormAttrs} class="category-form" novalidate>
                 <input type="hidden" name="organizationId" value={orgId} />
                 <!--
                   Append at the end. The service defaults a new category to

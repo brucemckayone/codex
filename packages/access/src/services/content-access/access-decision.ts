@@ -908,6 +908,33 @@ export async function resolveDisputePause(
 }
 
 /**
+ * TEAM adapter: is this piece closed to this person because it is for the
+ * team? The SAME decision core, asked directly: a stream's refusal names a
+ * revocation before it comes to this, so it can't be read off one. `null` when
+ * it is not (it opens, or is gone, or is closed for another reason); else what
+ * the refusal carries.
+ */
+export async function refusedAsTeamOnly(
+  deps: { db: DatabaseClient; purchaseService: PurchaseVerifier },
+  userId: string,
+  contentId: string
+): Promise<{ organizationId: string | null } | null> {
+  const contentRecord = await findPolicyRow(deps.db, contentId);
+  if (!contentRecord?.isTeamOnly) return null;
+  const decision = await decideContentAccess(
+    deps,
+    userId,
+    contentId,
+    contentRecord
+  );
+  const forTheTeam =
+    !decision.granted &&
+    (decision.reason === 'team_only' ||
+      decision.reason === 'team_only_requires_org');
+  return forTheTeam ? { organizationId: contentRecord.organizationId } : null;
+}
+
+/**
  * GRANT adapter — backs `getWithdrawnContent` (Codex-ov2ii). Runs the SAME
  * decision core against the read-only transaction snapshot and returns the
  * grant itself, so the caller can say how the reader holds the item, or the

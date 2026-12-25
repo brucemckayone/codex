@@ -63,6 +63,7 @@ import {
   type GrantVia,
   isOfDeletedOrg,
   type PurchaseVerifier,
+  refusedAsTeamOnly,
   resolveContentGrant,
   resolveCourseDisputePauses,
   resolveHasContentAccess,
@@ -284,6 +285,27 @@ export class ContentAccessService
       userId,
       contentId
     );
+  }
+
+  /**
+   * Refuse a piece that is for the team to anybody else, as its stream would:
+   * for a read that hands out a piece without asking for its stream.
+   *
+   * @throws {AccessDeniedError} (403, `team_only`) They are not on its team
+   */
+  async refuseIfForTeam(userId: string, contentId: string): Promise<void> {
+    const refusal = await refusedAsTeamOnly(
+      { db: this.db, purchaseService: this.purchaseService },
+      userId,
+      contentId
+    );
+    if (!refusal) return;
+    throw new AccessDeniedError(userId, contentId, {
+      reason: 'team_only',
+      ...(refusal.organizationId
+        ? { organizationId: refusal.organizationId }
+        : {}),
+    });
   }
 
   /**
