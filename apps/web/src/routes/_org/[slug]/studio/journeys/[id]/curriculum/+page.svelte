@@ -578,8 +578,7 @@
                 <div class="gate" aria-hidden="true">
                   <span class="gate__line"></span>
                   <span class="gate__txt">
-                    the gate — {next?.name || 'the next stage'} opens once
-                    {stage.name || 'this stage'} settles
+                    then {next?.name || 'the next stage'}
                   </span>
                 </div>
               {/if}
@@ -706,13 +705,9 @@
                 </p>
               </div>
               <p class="insp__callout">
-                <b>The gate.</b> This stage's practices are a free pool — members move
-                among them in any order.
-                {#if stages.findIndex((s) => s.key === stage.key) < stages.length - 1}
-                  The next stage opens once this one has been sat with.
-                {:else}
-                  This is the final stage.
-                {/if}
+                <b>Guided, not locked.</b> The portal leads people through the stages in
+                this order, and brings them back to where they left off. They can open any
+                practice, in any stage, whenever they like.
               </p>
               <div class="insp__foot">
                 <button

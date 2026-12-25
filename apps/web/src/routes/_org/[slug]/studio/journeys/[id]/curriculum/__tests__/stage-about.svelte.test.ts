@@ -139,3 +139,13 @@ describe('a stage’s "A little more"', () => {
     expect(sent.about).toBeUndefined();
   });
 });
+
+describe('the order of the stages', () => {
+  test('is said as it is: the portal leads, and nothing is locked', () => {
+    open(stage(1), stage(2, { name: 'Listening' }));
+    const page = document.body.textContent?.replace(/\s+/g, ' ') ?? '';
+    expect(page).toContain('then Listening');
+    expect(page).toContain('can open any practice, in any stage');
+    expect(page).not.toMatch(/opens once|the gate/i);
+  });
+});
