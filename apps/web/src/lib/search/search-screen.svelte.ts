@@ -86,6 +86,11 @@ export interface SearchOf {
    * server's answer is ranked as it comes.
    */
   readonly find?: SearchFind;
+  /**
+   * A look's own words to begin with, when no button was pressed and nothing
+   * is kept: those in the address the page was opened at.
+   */
+  begins?(): { words: string; scope: SearchScope } | null;
 }
 
 export type SearchFind = (asked: {
@@ -462,6 +467,8 @@ export function createSearch(of: SearchOf) {
       picked = false;
       listShown = LIST_PAGE;
       kept = null;
+      const given = press ? null : of.begins?.();
+      if (given) seek(given.words, given.scope);
     }
     opener = press ?? shownSearchButton(wide.current);
     cover(true);
@@ -691,6 +698,12 @@ export function createSearch(of: SearchOf) {
     picked = of.find
       ? scopeOn(next)
       : !!gated || !!(next.kind || next.topic || next.maker);
+  }
+
+  /** Words and where to look at once: a link that says both. */
+  function seek(words: string, next: SearchScope) {
+    q = words;
+    setScope(next);
   }
 
   function dropChip(facet: ScopeFacet) {
@@ -1019,6 +1032,7 @@ export function createSearch(of: SearchOf) {
     dropChip,
     searchAll,
     setScope,
+    seek,
     narrowTo,
     seeKind,
     showMore() {
