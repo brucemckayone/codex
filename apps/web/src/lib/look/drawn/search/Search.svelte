@@ -160,9 +160,11 @@
   let line = $state<HTMLElement | null>(null);
   /** The smallest phones, and large text: no room for the whole question. */
   const narrow = new MediaQuery('(max-width: 23rem)', false);
+  /** One order from the start: the server's own, coming later, would move them under the pointer. */
+  const topicOrder = $derived(heldTopics.length > 0 ? heldTopics.map((topic) => topic.slug) : search.topicOrder);
   const groups = $derived(
     choiceGroups(
-      filterGroups(search.hits, search.scope, search.ctx, search.topicOrder, search.started?.who ?? null),
+      filterGroups(search.hits, search.scope, search.ctx, topicOrder, search.started?.who ?? null),
       words,
       search.scope,
       names

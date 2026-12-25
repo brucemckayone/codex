@@ -550,6 +550,26 @@ describe('where it looks', () => {
     expect(found()).toContain('smoke-low');
   });
 
+  it('keeps the topics in one order when the server’s answer comes', async () => {
+    const later = Promise.withResolvers<SearchStart>();
+    app.start.mockImplementation(() =>
+      Object.assign(later.promise, { refresh: () => Promise.resolve() })
+    );
+    draw();
+    await open();
+    await type('smoke');
+    await openFilters();
+    const order = () =>
+      all('.fl [data-g=topic] .fl__c').map((el) =>
+        el.textContent?.replace(/\W*\d+$/, '').trim()
+      );
+    const before = order();
+    expect(before).toEqual(['Healing', 'Ceremony']);
+    later.resolve(start({ names: [...start().names].reverse() }));
+    await settle();
+    expect(order()).toEqual(before);
+  });
+
   it('shows what is elsewhere when there is nothing where it looks', async () => {
     app.page.url = new URL('http://localhost:3000/topics/breathwork');
     draw();
