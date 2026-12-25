@@ -552,6 +552,25 @@ describe('a stage closes', () => {
     expect(finish()).not.toBeNull();
   });
 
+  it('with no line the day draws back, and the way up can be pressed again', async () => {
+    let comes: () => void = () => {};
+    nav.goto.mockClear();
+    nav.goto.mockReturnValueOnce(
+      new Promise<void>((_, no) => {
+        comes = () => no(new Error('no line'));
+      })
+    );
+    await open(['read', 'film', 'sound'], 3);
+    await press(doneButton());
+    await press(one('.mo .dr-btn'));
+    expect(one('.mo__sun').hidden).toBe(false);
+    comes();
+    await settle();
+    expect(one('.mo__sun').hidden).toBe(true);
+    await press(one('.mo .dr-btn'));
+    expect(nav.goto).toHaveBeenCalledTimes(2);
+  });
+
   it('finished somewhere else is told here, once going in has settled it', async () => {
     entry.goIn.mockResolvedValueOnce({
       ok: true,

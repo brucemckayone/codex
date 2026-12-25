@@ -10,7 +10,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { onMount } from 'svelte';
-  import { page } from '$app/state';
+  import { navigating, page } from '$app/state';
   import { NavigationProgress } from '$lib/components/ui/Feedback/NavigationProgress';
   import type { OrganizationData } from '$lib/types';
   import * as m from '$paraglide/messages';
@@ -53,9 +53,10 @@
     if (going.who && !going.through) way?.focus({ preventScroll: true });
   });
   function straight(event: MouseEvent) {
-    // The page is on its way already: it is only let through.
     if (!going.who || event.metaKey || event.ctrlKey || event.shiftKey) return;
-    event.preventDefault();
+    // The page is on its way already: it is only let through. With none on its
+    // way (there was no line) the link goes again, as any link does.
+    if (navigating.to) event.preventDefault();
     going.release();
   }
 

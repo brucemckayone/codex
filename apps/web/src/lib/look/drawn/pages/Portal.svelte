@@ -199,9 +199,9 @@
     return momentOf(was, path, x, 0, false);
   }
 
-  function answer(what: 'on' | 'up' | 'stay', event?: MouseEvent) {
+  async function answer(what: 'on' | 'up' | 'stay', event?: MouseEvent) {
     // It stands over the page until the next one is there.
-    if (what === 'up') void goto('/portals');
+    if (what === 'up') await goto('/portals').catch(() => {});
     else if (what === 'on' && moment?.next && event) start(moment.next.n, event);
     else moment = null;
   }

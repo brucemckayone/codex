@@ -13,7 +13,7 @@ import {
   unmount,
 } from '$tests/utils/component-test-utils.svelte';
 
-const { here, goto, navigations, submitted } = vi.hoisted(() => ({
+const { here, navigating, goto, navigations, submitted } = vi.hoisted(() => ({
   here: {
     url: new URL('http://of-blood-and-bones.lvh.me:3000/login'),
     route: { id: '/(auth)/login' },
@@ -22,11 +22,13 @@ const { here, goto, navigations, submitted } = vi.hoisted(() => ({
     data: {} as unknown,
   },
   goto: vi.fn(async () => {}),
+  /** A page is on its way, unless a test says that none is. */
+  navigating: { to: {} as object | null },
   navigations: [] as ((move: unknown) => unknown)[],
   submitted: { by: null as null | ((sent: unknown) => unknown) },
 }));
 vi.mock('$app/environment', () => ({ browser: true, dev: true }));
-vi.mock('$app/state', () => ({ page: here, navigating: { to: null } }));
+vi.mock('$app/state', () => ({ page: here, navigating }));
 vi.mock('$app/navigation', () => ({
   goto,
   afterNavigate: vi.fn(),
@@ -429,6 +431,40 @@ describe('check your email, and the link in it', () => {
     void Promise.resolve(navigations[0]?.({ type: 'popstate' })).then(back);
     await vi.advanceTimersByTimeAsync(0);
     expect(back).toHaveBeenCalledOnce();
+  });
+});
+
+describe('with no line, once they are in', () => {
+  afterEach(() => {
+    navigating.to = {};
+  });
+
+  it('“Go straight in” goes again, for the page that never came', async () => {
+    const data = {
+      status: 'success',
+      next: '/',
+      signedIn: true,
+      followed: false,
+    };
+    await show('Check', { data });
+    /** Whether the link was left to go by itself. */
+    const goes = () => {
+      const press = new MouseEvent('click', {
+        bubbles: true,
+        cancelable: true,
+      });
+      let prevented = false;
+      const seen = (event: Event) => {
+        prevented = event.defaultPrevented;
+        event.preventDefault();
+      };
+      window.addEventListener('click', seen, { once: true });
+      way()?.dispatchEvent(press);
+      return !prevented;
+    };
+    expect(goes()).toBe(false);
+    navigating.to = null;
+    expect(goes()).toBe(true);
   });
 });
 
