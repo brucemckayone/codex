@@ -134,6 +134,7 @@ export type SellMediaSlots = Record<JourneySellMediaSlot, string | null>;
 type UploadedStillsOnTheWire = {
   heroImageUrl?: string | null;
   signatureImageUrl?: string | null;
+  guidePictureUrl?: string | null;
 };
 
 const EMPTY_SLOTS: SellMediaSlots = {
@@ -173,6 +174,9 @@ class SellMediaStore {
    * removes nothing.
    */
   #heroImageUrl = $state<string | null>(null);
+
+  /** The guide's photograph, `null` for none, undefined while not known. */
+  #guidePictureUrl = $state<string | null | undefined>(undefined);
   /**
    * Resolved UPLOADED signature-image CDN URL, or null when none is uploaded
    * (Codex-wqxv4's named-slot half).
@@ -261,6 +265,11 @@ class SellMediaStore {
   get coverEngraving(): CoverEngraving | null {
     return this.#coverEngraving;
   }
+  /** The guide's photograph, `null` for none, undefined while not known. */
+  get guidePictureUrl(): string | null | undefined {
+    return this.#guidePictureUrl;
+  }
+
   /** The UPLOADED hero image's URL, or null — see {@link #heroImageUrl}. */
   get heroImageUrl(): string | null {
     return this.#heroImageUrl;
@@ -414,6 +423,9 @@ class SellMediaStore {
         // loosened, so it is normalised HERE, once, at the wire boundary.
         this.#signatureImageUrl = media.signatureImageUrl ?? null;
         // Optional-additive too: an older worker omits it, and no note shows.
+        // Left as it is, `undefined` when omitted: "not known" is not "none".
+        const stills: UploadedStillsOnTheWire = media;
+        this.#guidePictureUrl = stills.guidePictureUrl;
         this.#previewOnly = new Set(media.previewOnlyMediaIds ?? []);
         // Optional-additive: an older worker omits it, and no slot says missing.
         this.#missing = toMissing(media.missingMedia ?? []);
@@ -478,6 +490,8 @@ class SellMediaStore {
     const echoed: UploadedStillsOnTheWire = persisted;
     this.#heroImageUrl = echoed.heroImageUrl ?? null;
     this.#signatureImageUrl = echoed.signatureImageUrl ?? null;
+    if (echoed.guidePictureUrl !== undefined)
+      this.#guidePictureUrl = echoed.guidePictureUrl;
     // The echo names the deleted slot media of the row just written; an older
     // worker's omits it, and then what `open()` read stands.
     if (persisted.missingMedia)
@@ -534,6 +548,11 @@ class SellMediaStore {
     coverEngraving: CoverEngraving | null
   ): void {
     if (this.#pageId === pageId) this.#coverEngraving = coverEngraving;
+  }
+
+  /** The guide's photograph changed, on the portal it was sent from. */
+  applyGuidePicture(pageId: string, url: string | null): void {
+    if (this.#pageId === pageId) this.#guidePictureUrl = url;
   }
 
   /** Clear the cover — the journey card falls back to its typographic form. */
@@ -617,6 +636,7 @@ class SellMediaStore {
     this.applyCoverUrl(null);
     this.#heroImageUrl = null;
     this.#signatureImageUrl = null;
+    this.#guidePictureUrl = undefined;
     this.#previewOnly = new Set();
     this.#missing = new Map();
     this.#loading = false;

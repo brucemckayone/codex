@@ -106,6 +106,8 @@ export interface EditorStageView {
   gloss: string | null;
   /** Its longer words for the sales page, or null. OPTIONAL-additive. */
   about?: string | null;
+  /** Its own picture for the sales page, or null. OPTIONAL-additive. */
+  pictureUrl?: string | null;
   sortOrder: number;
   practices: EditorPracticeView[];
 }

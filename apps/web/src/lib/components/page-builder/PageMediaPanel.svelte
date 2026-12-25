@@ -57,6 +57,7 @@
   import * as m from '$paraglide/messages';
   import { coverDrawings } from '$lib/components/studio/cover-engraving/cover-drawings.svelte';
   import CoverDrawings from '$lib/components/studio/cover-engraving/CoverDrawings.svelte';
+  import PictureBox from '$lib/components/studio/portal-picture/PictureBox.svelte';
   import MediaPickerDialog from '$lib/components/studio/media-library/MediaPickerDialog.svelte';
   import { UnlinkIcon } from '$lib/components/ui/Icon';
   import { toast } from '$lib/components/ui/Toast/toast-store';
@@ -559,6 +560,19 @@
     {#each SLOTS as entry (entry.slot)}
       {@const slotLabelId = `jm-${entry.slot}`}
       {@const missing = sellMedia.missingTitle(entry.slot)}
+      <!-- Above the guide's still, which it comes before on a drawn page. -->
+      {#if drawsCovers && sellMedia.pageId && entry.slot === 'guidePortraitMediaId'}
+        <PictureBox
+          pageId={sellMedia.pageId}
+          title={m.studio_portal_picture_guide_title()}
+          choose={m.studio_portal_picture_guide_choose()}
+          empty={sellMedia.slot(entry.slot)
+            ? m.studio_portal_picture_guide_stand_in()
+            : m.studio_portal_picture_guide_empty()}
+          url={sellMedia.guidePictureUrl}
+          onChange={(url, from) => sellMedia.applyGuidePicture(from.pageId, url)}
+        />
+      {/if}
       <!--
         `role="group"` + `aria-labelledby`: the picker renders a Choose (or
         Change) button plus a Remove button, so a `<label>` wrapping it would

@@ -26,6 +26,8 @@
     leavingWords,
     titlesLeaving,
   } from '$lib/components/studio/curriculum/leaving-library';
+  import PictureBox from '$lib/components/studio/portal-picture/PictureBox.svelte';
+  import { mayChooseLook } from '$lib/look/look';
   import * as m from '$paraglide/messages';
   import {
     ChevronUpIcon,
@@ -68,6 +70,8 @@
     gloss: string;
     /** Undefined when the server did not send it: then a save leaves it alone. */
     about: string | undefined;
+    /** Kept apart from the save: `null` for none, undefined when not said. */
+    pictureUrl: string | null | undefined;
     practices: LocalPractice[];
   }
 
@@ -115,6 +119,7 @@
       name: s.name,
       gloss: s.gloss ?? '',
       about: s.about === undefined ? undefined : (s.about ?? ''),
+      pictureUrl: s.pictureUrl,
       practices: s.practices.map((p) => ({
         key: uid(),
         contentId: p.contentId,
@@ -166,9 +171,18 @@
     return t === 'audio' ? MusicIcon : t === 'written' ? FileTextIcon : VideoIcon;
   }
 
+  /**
+   * A stage's picture is saved on its own, not with the curriculum. Found by
+   * its id, because a save meanwhile replaces every stage here.
+   */
+  function setPicture(stageId: string | undefined, url: string | null): void {
+    const stage = stages.find((s) => s.id === stageId);
+    if (stage) stage.pictureUrl = url;
+  }
+
   // ── Stage mutations ─────────────────────────────────────────────────────────
   function addStage(): void {
-    const stage: LocalStage = { key: uid(), id: null, name: '', gloss: '', about: '', practices: [] };
+    const stage: LocalStage = { key: uid(), id: null, name: '', gloss: '', about: '', pictureUrl: null, practices: [] };
     stages.push(stage);
     sel = { stageKey: stage.key, practiceKey: null };
     markDirty();
@@ -732,6 +746,25 @@
                   {STAGE_ABOUT_MAX_LENGTH} letters.
                 </p>
               </div>
+              <!-- Only the drawn pages show it, so only a space that may have them is asked. -->
+              {#if mayChooseLook(data.org?.slug)}
+                {@const first = stage.practices[0]?.thumbnailUrl ?? null}
+                <div class="fld">
+                  <PictureBox
+                    {pageId}
+                    stageId={stage.id ?? undefined}
+                    title={m.studio_portal_picture_stage_title()}
+                    choose={m.studio_portal_picture_stage_choose()}
+                    empty={first
+                      ? m.studio_portal_picture_stage_stand_in()
+                      : m.studio_portal_picture_stage_empty()}
+                    url={stage.pictureUrl}
+                    standIn={first}
+                    blocked={stage.id ? null : m.studio_portal_picture_stage_unsaved()}
+                    onChange={(url, from) => setPicture(from.stageId, url)}
+                  />
+                </div>
+              {/if}
               <p class="insp__callout">
                 <b>Guided, not locked.</b> The portal leads people through the stages in
                 this order, and brings them back to where they left off. They can open any
