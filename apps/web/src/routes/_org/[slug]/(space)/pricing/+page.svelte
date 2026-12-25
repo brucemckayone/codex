@@ -56,6 +56,12 @@
   } from '$lib/pricing/offer';
   import { ourQuestions, readQuestions } from '$lib/pricing/questions';
   import {
+    describeRefusal,
+    failureOf,
+    type Refusal,
+    standingUnknown,
+  } from '$lib/pricing/refusal';
+  import {
     formatDate,
     formatPrice,
     formatPriceCompact,
@@ -80,145 +86,6 @@
   } from './status';
 
   let { data } = $props();
-
-  /**
-   * What a subscriber is told when Subscribe or Change plan is refused
-   * (Codex-2hxff.69; owner decision 2026-10-26, "Plain message + right
-   * action").
-   */
-  interface Refusal {
-    message: string;
-    /** A real failure, headed "Something went wrong"; a refusal is not. */
-    failed: boolean;
-    /** A retry can work: no answer, a server error or too many requests. */
-    retryable: boolean;
-    /** Already subscribed: the way to manage it. */
-    manage: boolean;
-    /**
-     * The page is out of date (the plan has gone, or the subscription
-     * changed elsewhere): it reads its plans and subscription again.
-     */
-    refreshPlans: boolean;
-  }
-
-  /**
-   * Keyed on `details.code` first: most subscription errors put their own
-   * code there, under a class code (NOT_FOUND, CONFLICT,
-   * BUSINESS_LOGIC_ERROR) at the top level. The worker's own message is
-   * shown for one case only, PAYMENT_REQUIRED, whose text the subscription
-   * service writes for subscribers. Every other one is written for
-   * developers ("Stripe Price not configured for this tier and interval").
-   */
-  /** A refused command as the page reads it (`toCommandFailure`'s fields). */
-  type CommandFailure = {
-    code?: string;
-    detailsCode?: string;
-    /** The id support was alerted with (SUBSCRIPTION_SCHEDULED_ELSEWHERE). */
-    errorId?: string;
-    status?: number;
-    message?: string;
-  };
-
-  function describeRefusal(
-    failure: CommandFailure,
-    action: 'checkout' | 'change'
-  ): Refusal {
-    const status = failure.status ?? 500;
-    const retryable =
-      failure.code === undefined ||
-      status >= 500 ||
-      status === 408 ||
-      status === 429;
-    const refusal = {
-      failed: false,
-      retryable: false,
-      manage: false,
-      refreshPlans: false,
-    };
-    switch (failure.detailsCode ?? failure.code) {
-      // A plan with an open chargeback is refused under a top-level
-      // CONFLICT (Codex-2hxff.60). Retrying can't help.
-      case 'SUBSCRIPTION_DISPUTED':
-        return { ...refusal, message: m.subscription_tier_change_disputed() };
-      case 'ALREADY_SUBSCRIBED':
-        return {
-          ...refusal,
-          message: m.pricing_refusal_already_subscribed({ org: data.org.name }),
-          manage: true,
-        };
-      case 'TIER_NOT_FOUND':
-        return {
-          ...refusal,
-          message: m.pricing_refusal_plan_gone(),
-          refreshPlans: true,
-        };
-      case 'CONNECT_ACCOUNT_NOT_READY':
-      case 'CONNECT_ACCOUNT_NOT_FOUND':
-        return {
-          ...refusal,
-          message: m.pricing_refusal_not_taking_subscriptions({
-            org: data.org.name,
-          }),
-        };
-      // Refused because the subscription is not what this page shows: set
-      // to cancel (Q2), or with a move to a cheaper plan waiting that the
-      // page doesn't know about (Codex-2hxff.16). A page that knows of the
-      // move opens the dialog's own step instead (`stepForRefusal`). The
-      // page reads the subscription again, so the cards and the notice
-      // behind the dialog come right.
-      case 'TIER_CHANGE_CANCELLING':
-        return {
-          ...refusal,
-          message: m.pricing_refusal_change_cancelling(),
-          refreshPlans: true,
-        };
-      case 'PENDING_MOVE_KEEP_FIRST':
-        return {
-          ...refusal,
-          message: m.pricing_refusal_change_keep_first(),
-          refreshPlans: true,
-        };
-      case 'TIER_CHANGE_INTERVAL_WHILE_MOVING':
-        return {
-          ...refusal,
-          message: m.pricing_refusal_change_interval_while_moving(),
-          refreshPlans: true,
-        };
-      // A Stripe schedule that isn't ours (Codex-2hxff.97): nothing was
-      // written, support has been alerted, and a retry can't help.
-      case 'SUBSCRIPTION_SCHEDULED_ELSEWHERE':
-        return {
-          ...refusal,
-          message:
-            scheduledElsewhereLine(failure) ??
-            m.subscription_refusal_scheduled_elsewhere_no_ref(),
-        };
-      // Stripe declined the proration invoice during an upgrade. The price
-      // update was reverted on Stripe's side — the user is still on their
-      // existing tier, and a retry fails until the card is updated.
-      case 'PAYMENT_REQUIRED':
-        return {
-          ...refusal,
-          failed: true,
-          message: failure.message || m.pricing_refusal_payment_declined(),
-        };
-      // "Please try again" only where Try again is offered.
-      default:
-        return {
-          ...refusal,
-          failed: true,
-          retryable,
-          message:
-            action === 'checkout'
-              ? retryable
-                ? m.pricing_refusal_checkout_problem()
-                : m.pricing_refusal_checkout_refused()
-              : retryable
-                ? m.subscription_checkout_error()
-                : m.pricing_refusal_change_refused(),
-        };
-    }
-  }
 
   // ── Billing Interval ──────────────────────────────────────────────
   const initialInterval = page.url.searchParams.get('billingInterval');
@@ -650,13 +517,7 @@
     // tell whether this user is already subscribed. Refuse the click rather
     // than race into an AlreadySubscribedError on the checkout worker.
     if (subscriptionLoadError) {
-      checkoutRefusal = {
-        message: m.pricing_refusal_subscription_unknown(),
-        failed: true,
-        retryable: false,
-        manage: false,
-        refreshPlans: false,
-      };
+      checkoutRefusal = standingUnknown();
       return;
     }
 
@@ -675,11 +536,7 @@
     });
     if (!result.success) {
       retryCount += 1;
-      // `in` narrows to the failure: apps/web is not `strict`.
-      checkoutRefusal = describeRefusal(
-        'code' in result ? result : {},
-        'checkout'
-      );
+      checkoutRefusal = describeRefusal(failureOf(result), 'checkout', data.org.name);
       checkoutLoading = null;
       if (checkoutRefusal.refreshPlans) {
         invalidateAll();
@@ -724,7 +581,7 @@
         currentStatus = previousStatus;
         currentCancelAtPeriodEnd = previousCancelAtPeriodEnd;
         reactivateError =
-          scheduledElsewhereLine('code' in result ? result : {}) ??
+          scheduledElsewhereLine(failureOf(result)) ??
           (result.message || 'Failed to reactivate subscription');
         return;
       }
@@ -912,13 +769,13 @@
         return;
       }
       if (!result.success) {
-        const failure: CommandFailure = 'code' in result ? result : {};
+        const failure = failureOf(result);
         const step = stepForRefusal(failure.detailsCode);
         if (step) {
           tierChangeStep = step;
           return;
         }
-        const refusal = describeRefusal(failure, 'change');
+        const refusal = describeRefusal(failure, 'change', data.org.name);
         tierChangePreviewError = refusal.message;
         tierChangePreviewRetryable = refusal.retryable;
         if (refusal.refreshPlans) invalidateAll();
@@ -969,7 +826,7 @@
     try {
       const result = await keepCurrentPlan({ organizationId: data.org.id });
       if (!result.success) {
-        const failure: CommandFailure = 'code' in result ? result : {};
+        const failure = failureOf(result);
         // The renewal it waited for has happened: the member is on the
         // cheaper plan now, so the page reads it again (data design §4).
         // A failure with no API answer may have kept it: read it again too.
@@ -1178,7 +1035,7 @@
           );
           return;
         }
-        const failure: CommandFailure = 'code' in result ? result : {};
+        const failure = failureOf(result);
         const step = stepForRefusal(failure.detailsCode);
         if (step) {
           // A move was made elsewhere since the preview: ask its question.
@@ -1186,7 +1043,7 @@
           tierChangeStep = step;
           return;
         }
-        const refusal = describeRefusal(failure, 'change');
+        const refusal = describeRefusal(failure, 'change', data.org.name);
         // A waiting move's confirm that a retry can fix keeps the plain
         // "We couldn't change your plan." beside Switch on… (page 1 state 3):
         // nothing was written, so pressing it again is safe.
