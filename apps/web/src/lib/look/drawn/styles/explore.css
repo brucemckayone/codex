@@ -36,7 +36,7 @@
  .xp-t{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 .5rem;min-height:var(--tap);padding:.68rem 0 .6rem}.xp-t b{font-size:1.18rem;line-height:1.25}.xp-t span{margin:0}
  .xp-or{display:none!important}.xp-find{margin-top:.1rem}.xp-find .dr-wrap{flex-wrap:nowrap;gap:.9rem}.xp-c{flex:1 1 0;flex-wrap:nowrap;min-width:0;justify-content:flex-start;gap:1.35rem;overflow-x:auto;scrollbar-width:none;margin-left:calc(var(--space-page)*-1);padding-inline:var(--space-page) 1.6rem;-webkit-mask:linear-gradient(90deg,#000 calc(100% - 1.8rem),transparent);mask:linear-gradient(90deg,#000 calc(100% - 1.8rem),transparent)}.xp-c::-webkit-scrollbar{display:none}.xp-c span{gap:1.35rem}.xp-c a{flex:none}.xp-g{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
-@media (max-width:43.75rem){.xp-g{grid-template-columns:repeat(2,minmax(0,1fr));gap:1.7rem 1.1rem}.xp-l>.row:first-child{margin-top:.9rem}}
+@media (max-width:43.75rem){.xp-l .row__h :is(h2,h3){font-size:min(var(--text-h2),13.5vw)}.xp-g{grid-template-columns:repeat(2,minmax(0,1fr));gap:1.7rem 1.1rem}.xp-l>.row:first-child{margin-top:.9rem}}
 /* Up next stands at the right : the same shape as on a phone. `measure.ts` draws for it by the same measure */
 @media (min-width:64rem) and (max-width:99.99rem){
  .org-layout[data-up-next] .xp-top .dr-wrap{padding-left:calc(var(--space-page) + 4.2rem)}.org-layout[data-up-next] .xp-h{min-height:0;padding-bottom:1.6rem}.org-layout[data-up-next] .xp-h h1{max-width:none}.org-layout[data-up-next] .xp-s{-webkit-mask:none;mask:none}
