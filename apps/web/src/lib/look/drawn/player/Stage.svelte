@@ -8,13 +8,14 @@
   other carries on, small, until it is pressed.
 -->
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, type Snippet } from 'svelte';
   import { type PieceStream, type PlayablePiece, player } from '$lib/components/player/global-player.svelte';
   import * as m from '$paraglide/messages';
   import type { Step } from '../piece/step';
   import { SKIP } from './far';
   import Film from './Film.svelte';
   import { keyOf } from './keys';
+  import Listen from './Listen.svelte';
   import { room } from './room.svelte';
   import { startOf } from './start';
 
@@ -30,9 +31,14 @@
     from?: string;
     /** Something can wait to play here. */
     upNext?: boolean;
+    /**
+     * A recording's page is its room: the page's title and what goes with it
+     * stand in it, beside the mark. A film's stand under it, on the page.
+     */
+    head?: Snippet;
   }
 
-  const { piece, stream, step, start, queue, from }: Props = $props();
+  const { piece, stream, step, start, queue, from, head }: Props = $props();
 
   let slot = $state<HTMLDivElement | null>(null);
   let box = $state<HTMLElement | null>(null);
@@ -83,7 +89,11 @@
 <svelte:window {onkeydown} />
 
 <div class="pl" data-kind={piece.kind}>
-  <Film {piece} poster={stream.poster} start={begins} {here} onplay={play} bind:slot bind:box />
+  {#if piece.kind === 'audio'}
+    <Listen {piece} start={begins} {here} from={stream.initialProgress} onplay={play} {head} bind:slot bind:box />
+  {:else}
+    <Film {piece} poster={stream.poster} start={begins} {here} onplay={play} bind:slot bind:box />
+  {/if}
   {#if failed}
     <p class="film__bad" role="alert">{failed} <button type="button" class="ink-under" onclick={() => player.face?.retry()}>{m.drawn_try_again()}</button></p>
   {:else if here && player.slept}
