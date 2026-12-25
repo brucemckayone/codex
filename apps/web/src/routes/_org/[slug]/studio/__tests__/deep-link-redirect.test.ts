@@ -116,6 +116,13 @@ describe('_safeStudioRedirect — the rejection cases, by name', () => {
     expect(_safeStudioRedirect(url)).toBe('/studio');
   });
 
+  it('rejects a path that only becomes one of those once it is tidied', () => {
+    // A `URL` tidies its own pathname, so this shape is handed over by hand,
+    // as a proxy might: the guard must not depend on how it arrived.
+    const url = { pathname: '/.//evil.example/x', search: '' } as URL;
+    expect(_safeStudioRedirect(url)).toBe('/studio');
+  });
+
   it('rejects a bare "/" — nothing to deep-link to, and it is not the studio', () => {
     expect(_safeStudioRedirect(new URL('/', ORIGIN))).toBe('/studio');
   });
