@@ -72,6 +72,7 @@ describe('a section nobody has written in', () => {
         fields: [],
         items: {},
         untouched: false,
+        written: false,
       });
     }
   });
@@ -83,6 +84,7 @@ describe('the hero', () => {
       fields: ['body'],
       items: {},
       untouched: false,
+      written: true,
     });
     const read = DEFINITIONS.hero.coerce(starter('hero', title)) as Props;
     expect(ask('hero', read, title).fields).not.toContain('heading');
@@ -100,6 +102,7 @@ describe('the hero', () => {
       fields: [],
       items: { steps: [0, 1, 2] },
       untouched: false,
+      written: true,
     });
   });
 });
@@ -161,6 +164,7 @@ describe('the creator’s own words', () => {
       fields: [],
       items: {},
       untouched: false,
+      written: true,
     });
     expect(without(type, props)).toEqual(props);
   });
@@ -201,6 +205,7 @@ describe('the creator’s own words', () => {
       fields: ['heading'],
       items: {},
       untouched: false,
+      written: true,
     });
   });
 

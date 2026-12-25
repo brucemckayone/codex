@@ -32,6 +32,8 @@ export interface StarterWords {
   readonly items: Readonly<Record<string, readonly number[]>>;
   /** Whether there are such words and nothing at all of the creator's. */
   readonly untouched: boolean;
+  /** Whether anything in it is the creator's: words, a picture or a link. */
+  readonly written: boolean;
 }
 
 type Props = Readonly<Record<string, unknown>>;
@@ -228,6 +230,7 @@ export function starterWordsIn(
     fields,
     items,
     untouched: !theirs && (fields.length > 0 || Object.keys(items).length > 0),
+    written: theirs,
   };
 }
 

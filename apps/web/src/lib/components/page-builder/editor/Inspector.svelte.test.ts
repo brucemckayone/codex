@@ -64,7 +64,8 @@ afterEach(() => {
 
 function render(
   sections: PageSection[],
-  selectedId: string | null = sections[0]?.id ?? null
+  selectedId: string | null = sections[0]?.id ?? null,
+  drawnNote: string | null = null
 ) {
   pageBuilder.open(PAGE_ID, {
     pageType: 'course',
@@ -90,6 +91,7 @@ function render(
       return pageBuilder.selectedSectionId;
     },
     context: sampleContext(),
+    drawnNote,
     onDuplicate: vi.fn(),
     onToggle: vi.fn(),
     onDelete: vi.fn(),
@@ -522,5 +524,27 @@ describe('Inspector — page', () => {
     expect(line()).toBe(
       'Adjusted: Less colour · Rounder corners · Quiet’s headlines.'
     );
+  });
+});
+
+describe('the Drawn page’s note', () => {
+  const NOTE = 'Your Drawn page has no place for this part yet.';
+  const said = () => document.querySelector('[data-note="drawn"]');
+  const problem = (enabled: boolean): PageSection[] => [
+    { id: 'p', type: 'problem', enabled, props: { body: 'Mine.' } },
+  ];
+
+  it('stands last in the panel, below every box, so none moves when it goes', () => {
+    render(problem(true), 'p', NOTE);
+    expect(said()?.textContent).toBe(NOTE);
+    expect(el('.section-inspector').lastElementChild).toBe(said());
+  });
+
+  it('gives way to "hidden", and is not there with nothing to say', () => {
+    render(problem(false), 'p', NOTE);
+    expect(said()).toBeNull();
+    if (app) unmount(app);
+    render(problem(true), 'p');
+    expect(said()).toBeNull();
   });
 });
