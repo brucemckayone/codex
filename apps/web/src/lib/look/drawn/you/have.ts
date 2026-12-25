@@ -1,5 +1,5 @@
 /**
- * What somebody has here, in the drawn look's words: they follow, they own,
+ * What somebody has here, in the drawn look's words: they have joined, they own,
  * they are a member, each with a tick, or an open ring where there is
  * something to say. Where they stand is the app's (`$lib/you/place`); the
  * counts and the names are from the same sets, and a number is said only when
