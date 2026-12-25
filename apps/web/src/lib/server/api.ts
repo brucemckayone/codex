@@ -185,6 +185,7 @@ import type {
   EnrolledCourseSummary,
   InCoursePracticeData,
   JourneyCourseSummary,
+  PortalEntry,
   PracticeCompletionRecord,
 } from '$lib/journeys/types';
 import { logger } from '$lib/observability';
@@ -1835,6 +1836,14 @@ export function createServerApi(
         request<CourseDashboardData | null>(
           'access',
           `/api/journeys/courses/${courseId}/dashboard`
+        ),
+
+      /** Go into a portal: the first time writes the caller down in it. */
+      enterPortal: (courseId: string) =>
+        request<PortalEntry>(
+          'access',
+          `/api/journeys/courses/${courseId}/entry`,
+          { method: 'POST' }
         ),
 
       /**

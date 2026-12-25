@@ -41,6 +41,7 @@
   import { stageArc, type WorldArc } from '$lib/components/ui/PortalWorld/world-model';
   import type { CourseDashboardData } from '$lib/journeys/types';
   import { AT_HOME, insideHref, practiceKey } from '$lib/portals/inside/address';
+  import { goIn } from '$lib/portals/inside/entry';
   import {
     daysAway,
     doneLine,
@@ -362,6 +363,7 @@
   onMount(() => {
     loadCourseCompletionsFromServer(dashboard.completions);
     hydrated = true;
+    void goIn(dashboard, orgId);
     // The keys meant for what it covers do not reach it (H round P8b): the
     // search's / and Cmd/Ctrl+K, the sidebar's [. Escape is the page's: its
     // path first (a phone), then Back. The frame listens on window as the

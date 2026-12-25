@@ -227,13 +227,19 @@ export async function revokeCourseSubscriptionEntitlement(
  * Auto-create the `course_enrollments` side-record for a course grant (D-G).
  * Idempotent via `uq_course_enrollment_user_course`. Enrollment is the
  * library/progress shelf, NOT the access gate.
+ *
+ * Somebody whose membership opens the portal is already recorded in it, from
+ * the first time they went in (`first_access`, content-api). When they then
+ * buy it, or take its own plan, the record says so: the member pages read
+ * `source` to know a portal was bought. No other source is ever replaced, so
+ * a bought portal stays bought.
  */
 export async function autoEnroll(
   client: EntitlementWriteClient,
   params: {
     userId: string;
     courseId: string;
-    source: StoredEntitlementSource | 'tier_subscription' | 'first_access';
+    source: StoredEntitlementSource;
   }
 ): Promise<void> {
   await client
@@ -243,5 +249,9 @@ export async function autoEnroll(
       courseId: params.courseId,
       source: params.source,
     })
-    .onConflictDoNothing();
+    .onConflictDoUpdate({
+      target: [courseEnrollments.userId, courseEnrollments.courseId],
+      set: { source: params.source, updatedAt: new Date() },
+      setWhere: eq(courseEnrollments.source, 'first_access'),
+    });
 }

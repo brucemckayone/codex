@@ -23,6 +23,7 @@ import type {
   JourneyPageRecord,
   JourneySellMedia,
   PageOffer,
+  PortalEntry,
   PracticeCompletionRecord,
 } from '@codex/shared-types';
 import {
@@ -61,6 +62,7 @@ import {
   getCachedPublishedCourses,
   getCachedPublishedJourneys,
 } from './journeys-cache';
+import { libraryBumpOf, writeThenBumpLibrary } from './library-bump';
 
 /**
  * Journey member-surface routes (Codex-2pryk · Round-D · Codex-776gg).
@@ -422,6 +424,39 @@ app.get(
         ctx.env.R2_PUBLIC_URL_BASE
       );
     },
+  })
+);
+
+/**
+ * POST /api/journeys/courses/:courseId/entry
+ *
+ * Somebody goes into a portal: the first time writes them down in it
+ * (`first_access`), once. The service asks `canEnterCourse` itself, before it
+ * writes. 403 when the portal is closed to them, and the same 403 when it is
+ * not there. The person's library version moves only when something was
+ * written, so their other tabs and devices list the portal as theirs.
+ * @returns {PortalEntry}
+ */
+app.post(
+  '/courses/:courseId/entry',
+  procedure({
+    policy: {
+      auth: 'required',
+      rateLimit: 'api', // 100 req/min
+    },
+    input: {
+      params: courseParamsSchema,
+    },
+    handler: async (ctx): Promise<PortalEntry> =>
+      writeThenBumpLibrary(
+        libraryBumpOf(ctx),
+        () =>
+          ctx.services.courseJourney.enterPortal(
+            ctx.user.id,
+            ctx.input.params.courseId
+          ),
+        (entry) => entry.first || entry.finished.length > 0
+      ),
   })
 );
 

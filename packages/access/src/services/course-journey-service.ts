@@ -56,6 +56,7 @@ import {
   BaseService,
   ConflictError,
   ForbiddenError,
+  InternalServiceError,
   NotFoundError,
   PreconditionFailedError,
   type ServiceConfig,
@@ -100,6 +101,7 @@ import type {
   PageSeo,
   PageStatus,
   PlaylistEntry,
+  PortalEntry,
   PortalWorldId,
   PracticeCompletionRecord,
   PracticeContentType,
@@ -130,6 +132,7 @@ import {
   type DisputeHold,
   resolveCourseDisputePauses,
 } from './content-access/access-decision';
+import { hasCourseEntitlement } from './content-access/entitlements-resolver';
 import {
   assertCourseCreatorCanBePaid,
   courseEarnsMoney,
@@ -143,6 +146,7 @@ import {
 } from './journey-card-fields';
 import { pageRevision } from './page-revision';
 import { touchPortalActivity } from './portal-activity';
+import { settleFinishedPortals } from './portal-finished';
 import { resolvePracticeThumbnail } from './practice-thumbnail';
 import { findPreviewOnlyMedia, fullFilmEligible } from './sales-films';
 
@@ -1366,11 +1370,12 @@ export class CourseJourneyService extends BaseService {
    * deleted or was never released (see {@link loadCourseSummaryById}). The route has already confirmed the caller
    * `canEnterCourse` (entitlement gate), so this only projects the data.
    *
-   * NOTE (Round-D): if the entitled user has no `course_enrollments` row yet, a
-   * TRANSIENT enrollment (enrolledAt = now) is synthesised so the dashboard
-   * renders — SPEC §11 says an enrollment is created "on entitlement grant OR
-   * first dashboard access". Persisting that row is owned by WP-6's grant path
-   * (and a Phase-2 first-access write); this read never writes.
+   * Somebody a membership lets in has no `course_enrollments` row until they
+   * have been in once (SPEC §11: "on entitlement grant OR first dashboard
+   * access"). This read never writes one: SvelteKit runs a page's load when a
+   * pointer rests on its link, and that is not going in. It answers an
+   * enrollment of now, with `needsEntry`, and the page asks
+   * {@link enterPortal} once it is on screen.
    */
   async getCourseDashboard(
     userId: string,
@@ -1406,18 +1411,102 @@ export class CourseJourneyService extends BaseService {
             enrolledAt: enrollmentRow.enrolledAt.toISOString(),
             lastActivityAt: enrollmentRow.lastActivityAt?.toISOString() ?? null,
             completedAt: enrollmentRow.completedAt?.toISOString() ?? null,
+            needsEntry:
+              !enrollmentRow.completedAt &&
+              everyPracticeDone(stages, completions),
           }
         : {
-            // Transient first-access enrollment — see method NOTE.
+            // Not written down yet: see above.
             courseId,
             enrolledAt: new Date().toISOString(),
             lastActivityAt: null,
             completedAt: null,
+            needsEntry: true,
           };
 
       return { course, enrollment, stages, completions };
     } catch (error) {
       this.handleError(error, 'getCourseDashboard');
+    }
+  }
+
+  /**
+   * Somebody goes into a portal: the first time writes them down in it, as
+   * used now, and a portal they had finished without a tick to say so gets
+   * its day (a practice they hadn't done was taken out, or they had done
+   * everything before they were ever recorded).
+   *
+   * It asks {@link hasCourseEntitlement} itself, which is `canEnterCourse`,
+   * rather than trust its route to: a row written for somebody the portal is
+   * closed to would stay. The row is never read by that gate, so it can never
+   * let anybody in. A portal that is not there, was never released or belongs
+   * to a deleted org is refused in the same words, so the answer tells nobody
+   * what exists.
+   *
+   * Going in again writes nothing, and never moves the last activity: a tick
+   * or a saved place does that. Two at once write one row, and only one of
+   * them is `first`.
+   */
+  async enterPortal(userId: string, courseId: string): Promise<PortalEntry> {
+    try {
+      const [entitled, course] = await Promise.all([
+        hasCourseEntitlement(this.db, userId, courseId),
+        this.loadCourseSummaryById(courseId),
+      ]);
+      if (!entitled || !course) {
+        throw new ForbiddenError('This portal is not open to you');
+      }
+
+      return await this.txDb.transaction(async (tx) => {
+        const now = new Date();
+        const [written] = await tx
+          .insert(courseEnrollments)
+          .values({
+            userId,
+            courseId,
+            source: 'first_access',
+            enrolledAt: now,
+            lastActivityAt: now,
+          })
+          .onConflictDoNothing({
+            target: [courseEnrollments.userId, courseEnrollments.courseId],
+          })
+          .returning({ enrolledAt: courseEnrollments.enrolledAt });
+
+        const finished = await settleFinishedPortals(tx, userId, [courseId]);
+        if (written) {
+          return {
+            enrolledAt: written.enrolledAt.toISOString(),
+            first: true,
+            finished,
+          };
+        }
+
+        const [there] = await tx
+          .select({ enrolledAt: courseEnrollments.enrolledAt })
+          .from(courseEnrollments)
+          .where(
+            and(
+              eq(courseEnrollments.userId, userId),
+              eq(courseEnrollments.courseId, courseId)
+            )
+          )
+          .limit(1);
+        // The insert above found it, so it can only have been removed since.
+        if (!there) {
+          throw new InternalServiceError('The enrollment found was not there', {
+            userId,
+            courseId,
+          });
+        }
+        return {
+          enrolledAt: there.enrolledAt.toISOString(),
+          first: false,
+          finished,
+        };
+      });
+    } catch (error) {
+      this.handleError(error, 'enterPortal');
     }
   }
 
@@ -5505,6 +5594,21 @@ function slugifyTitle(title: string): string {
       .trim()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-+|-+$/g, '') || 'untitled'
+  );
+}
+
+/**
+ * Whether every practice on the path is ticked. The path's own copy of the
+ * rule in `portal-finished.ts`: a portal with no practices is never done.
+ */
+function everyPracticeDone(
+  stages: readonly JourneyStage[],
+  completions: readonly PracticeCompletionRecord[]
+): boolean {
+  const practices = stages.flatMap((s) => s.practices);
+  const ticked = new Set(completions.map((c) => c.contentId));
+  return (
+    practices.length > 0 && practices.every((p) => ticked.has(p.contentId))
   );
 }
 

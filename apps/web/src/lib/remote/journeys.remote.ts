@@ -56,6 +56,7 @@ import { ApiError } from '$lib/server/errors';
 import { persistPracticeCompletion } from '$lib/server/journeys/round-d-seam';
 import { requestApi } from '$lib/server/request-reads';
 import { getSubdomainContext } from '$lib/utils/subdomain';
+import { whyNot } from './why-not';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // WP-3 · Public course sales page (awaited shell + streamed preview)
@@ -1246,7 +1247,7 @@ const drawing = drawnPicture(
 /** What became of a cover's drawings; `message` is the worker's own words. */
 type CoverEngravingResult =
   | { ok: true; coverEngraving: CoverEngraving | null }
-  | { ok: false; why: 'changed' | 'refused'; message: string };
+  | { ok: false; why: 'changed' | 'busy' | 'refused'; message: string };
 
 /**
  * Keep a cover's two drawings, made in this browser from the cover whose
@@ -1255,7 +1256,8 @@ type CoverEngravingResult =
  * their size and weight, and keeps both or neither.
  *
  * `changed` means the cover is another one by now: load it, and draw that.
- * Every other refusal is `refused`, in words the creator can act on. Anything
+ * `busy` means too many at once: wait, and send the same pair again. Every
+ * other refusal is `refused`, in words the creator can act on. Anything
  * that isn't a refusal throws, as the cover's own upload does.
  */
 export const uploadCoverEngraving = command(
@@ -1291,7 +1293,8 @@ export const uploadCoverEngraving = command(
       return { ok: true, coverEngraving };
     } catch (err) {
       if (ApiError.isApiError(err) && err.status >= 400 && err.status < 500) {
-        const why = err.status === 409 ? 'changed' : 'refused';
+        const known = whyNot(err);
+        const why = known === 'changed' || known === 'busy' ? known : 'refused';
         return { ok: false, why, message: err.message };
       }
       throw err;
