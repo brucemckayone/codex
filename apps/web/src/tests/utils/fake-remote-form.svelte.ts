@@ -18,6 +18,8 @@
  * - a request that failed: `submit()` rejects with `result` undefined (lines
  *   245-250), and what a callback lets through puts kit's error page in place
  *   of the page (`set_nearest_error_page`, lines 159-170): `errorPages` here.
+ * - `pending`, counted as the form is submitted and taken back when `submit()`
+ *   ends: a callback that never sends leaves it counted (lines 116, 251).
  * - `enhance(callback)`, returning a COMPLETE replacement spread —
  *   `{ method, action, [attachment] }` — that runs `callback` instead of the
  *   default one, and therefore never resets (lines 569-578).
@@ -141,7 +143,6 @@ export function createFakeRemoteForm(
   async function submit(form: HTMLFormElement): Promise<void> {
     const data = readFormData(form);
     submissions.push(data);
-    pending++;
     // One microtask stands in for the network turn, so `pending` is observable.
     await Promise.resolve();
     try {
@@ -160,6 +161,9 @@ export function createFakeRemoteForm(
     return async (event: Event) => {
       event.preventDefault();
       const form = event.target as HTMLFormElement;
+      // Counted before the callback, and taken back only by `submit()` (kit's
+      // lines 116 and 251): one that returns without sending stays pending.
+      pending++;
       try {
         await callback({
           form,

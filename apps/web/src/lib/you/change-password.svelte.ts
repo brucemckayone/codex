@@ -32,7 +32,8 @@ export function createPasswordChange(deps: PasswordChangeDeps) {
   let open = $state(false);
   let show = $state(false);
   let failed = $state<PasswordRefusal>('');
-  const busy = $derived(changeYourPassword.pending > 0);
+  /** It is on its way: ours, as the profile's is (`./edit-profile.svelte`). */
+  let busy = $state(false);
 
   function setOpen(next: boolean) {
     open = next;
@@ -52,8 +53,10 @@ export function createPasswordChange(deps: PasswordChangeDeps) {
       return;
     }
     failed = '';
+    busy = true;
     // Not sent: there is no result, which the form says below.
     await sent(submit, () => {});
+    busy = false;
     const result = changeYourPassword.result;
     if (result?.ok) {
       setOpen(false);

@@ -218,6 +218,10 @@ describe('name and picture', () => {
     await press(/^Save$/);
     expect(saveYourProfile.submissions).toHaveLength(0);
     expect(said()).toContain('Your name cannot be empty.');
+    // Nothing is on its way: it can be mended and saved.
+    type('name', 'Sam');
+    await press(/^Save$/);
+    expect(saveYourProfile.submissions.map((s) => s.name)).toEqual(['Sam']);
   });
 
   it('Escape puts the form away, and nothing is sent', async () => {
@@ -297,6 +301,11 @@ describe('the password', () => {
     expect(root.querySelector('.yu__err:not(:empty)')?.textContent).toContain(
       words
     );
+    // Nothing is on its way: it can be mended and sent.
+    type(NOW, 'Test1234!');
+    type(NEW, 'a-new-password');
+    await press(/^Change password$/);
+    expect(changeYourPassword.submissions).toHaveLength(1);
   });
 
   it('is sent with the others signed out, closes, and says it is done', async () => {
