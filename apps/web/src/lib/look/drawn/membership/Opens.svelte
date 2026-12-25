@@ -7,6 +7,7 @@
   import { page } from '$app/state';
   import { Skeleton } from '$lib/components/ui/Skeleton';
   import Awaits from '$lib/components/ui/Skeleton/Awaits.svelte';
+  import type { ForYouPortal } from '$lib/for-you/types';
   import type { PlaceSets } from '$lib/org-copy/place-sets';
   import { accessOf } from '$lib/org-copy/views/common';
   import { forYouPieceOf } from '$lib/org-copy/views/for-you';
@@ -18,7 +19,7 @@
   import Failed from '../parts/Failed.svelte';
   import { cardOf, choicesFor, pieceHref } from '../piece';
   import { planHolds } from '../plan-holds';
-  import { memberLead, opensReads } from './opens';
+  import { memberLead, opensReads, theirPortals } from './opens';
 
   interface Props {
     sets: PlaceSets;
@@ -35,6 +36,16 @@
   let all = $state(false);
 
   const reads = $derived(opensReads(sets));
+  let yours = $state.raw<ForYouPortal[]>([]);
+  $effect(() => {
+    let gone = false;
+    void theirPortals(sets).then((portals) => {
+      if (!gone) yours = portals;
+    });
+    return () => {
+      gone = true;
+    };
+  });
   /** Every one of them comes with it: only the other way to have it is worth saying. */
   const orKeep = (cents: number | null | undefined) =>
     cents ? m.drawn_mb_or_keep({ price: formatPriceSaid(cents) }) : null;
@@ -59,10 +70,9 @@
         </ul>
       </div>
     {/snippet}
-    {#snippet children({ catalogue, standing, activity })}
+    {#snippet children({ catalogue, standing })}
       {@const holds = planHolds(catalogue, tier.id)}
       {@const access = accessOf(standing)}
-      {@const yours = activity?.yours?.ok ? activity.yours.value : []}
       {#if !holds}
         <Failed say={would ? m.drawn_mb_opens_failed_would() : m.drawn_mb_opens_failed()} />
       {:else if holds.portals.length + holds.pieces.length === 0}

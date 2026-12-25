@@ -1,16 +1,12 @@
 /**
  * What Membership reads of the space to say what a plan opens: the frame's
- * three sets, held already after any move inside it, else as they stream in.
+ * sets, held already after any move inside it, else as they stream in.
  * Nothing of its own is asked of the server.
  */
 
-import type { ForYouRead } from '$lib/for-you/types';
+import type { ForYouPortal, ForYouRead } from '$lib/for-you/types';
 import type { PlaceSets } from '$lib/org-copy/place-sets';
-import type {
-  OrgActivity,
-  OrgCatalogue,
-  OrgStanding,
-} from '$lib/org-copy/sets';
+import type { OrgCatalogue, OrgStanding } from '$lib/org-copy/sets';
 import * as m from '$paraglide/messages';
 import { countedWords, planHolds } from '../plan-holds';
 import { capital } from '../say';
@@ -19,21 +15,27 @@ import { capital } from '../say';
 export interface OpensReads {
   catalogue: OrgCatalogue | undefined;
   standing: ForYouRead<OrgStanding> | undefined;
-  activity: OrgActivity | undefined;
 }
 
 export function opensReads(sets: PlaceSets): OpensReads | Promise<OpensReads> {
   const catalogue = sets.now('catalogue');
   const standing = sets.now('standing');
-  const activity = sets.now('activity');
-  if (catalogue?.kinds && catalogue.portals && standing && activity?.yours) {
-    return { catalogue, standing, activity };
+  if (catalogue?.kinds && catalogue.portals && standing) {
+    return { catalogue, standing };
   }
-  return Promise.all([
-    sets.later('catalogue'),
-    sets.later('standing'),
-    sets.later('activity'),
-  ]).then(([c, s, a]) => ({ catalogue: c, standing: s, activity: a }));
+  return Promise.all([sets.later('catalogue'), sets.later('standing')]).then(
+    ([c, s]) => ({ catalogue: c, standing: s })
+  );
+}
+
+/**
+ * The portals they are in, for how far they are in each. It is the last of
+ * what streams, so the list never waits for it: none until it is in.
+ */
+export async function theirPortals(sets: PlaceSets): Promise<ForYouPortal[]> {
+  const held =
+    sets.now('activity')?.yours ?? (await sets.later('activity'))?.yours;
+  return held?.ok ? held.value : [];
 }
 
 /** Free once they follow: how many; null when it is not known for certain. */
