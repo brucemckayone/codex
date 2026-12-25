@@ -9,10 +9,9 @@
   the button once this one is.
 -->
 <script lang="ts">
-  import { type InsidePractice, type InsideView, stageName } from '$lib/portals/inside/model';
+  import { type InsidePractice, stageName } from '$lib/portals/inside/model';
   import type { Walk } from '$lib/portals/inside/walk.svelte';
   import PayLine from '$lib/components/membership/PayLine.svelte';
-  import * as Dialog from '$lib/components/ui/Dialog';
   import * as m from '$paraglide/messages';
   import Icon from '../parts/Icon.svelte';
   import Rings from '../parts/Rings.svelte';
@@ -29,9 +28,11 @@
     orgId: string | null;
     calm: boolean;
     ondone: (n: number) => void;
+    /** On a phone the path is a drawer, over the page and not in it. */
+    onpath: (opener: HTMLElement) => void;
   }
 
-  const { walk, practice: x, course, orgId, calm, ondone }: Props = $props();
+  const { walk, practice: x, course, orgId, calm, ondone, onpath }: Props = $props();
   const uid = $props.id();
 
   const path = $derived(walk.path);
@@ -74,31 +75,7 @@
     if (after.stage === x.stage) return late ? m.drawn_inside_still() : m.drawn_inside_next();
     return late ? m.drawn_inside_still_in({ stage: there }) : m.drawn_inside_next_in({ stage: there });
   });
-
-  // ── The path, on a phone: a drawer, from the left ──
-  let drawer = $state(false);
-  let opener = $state<HTMLElement>();
-  /** Gone somewhere: the place they went has the focus, not the button that opened this. */
-  let went = false;
-  function leaveBy(view: InsideView, event: MouseEvent) {
-    walk.go(view, event);
-    // One opened in another tab leaves this one as it was.
-    if (!event.defaultPrevented) return;
-    went = view.kind === 'home' || view.n !== x.n;
-    drawer = false;
-  }
-  /** The one they are at is in the middle of it. */
-  function middle(node: HTMLElement) {
-    const here = node.querySelector<HTMLElement>('[aria-current]');
-    if (!here) return;
-    const by = here.getBoundingClientRect().top - node.getBoundingClientRect().top;
-    node.scrollTop = by - (node.clientHeight - here.offsetHeight) / 2;
-  }
 </script>
-
-{#snippet list(onGo: (view: InsideView, event: MouseEvent) => void)}
-  <PathList {path} {part} here={x.n} hrefOf={walk.hrefOf} {onGo} />
-{/snippet}
 
 <article class="pa dr-wrap" data-kind={x.kind} aria-labelledby="{uid}-h">
   <aside class="pa-s" aria-label={course.title} {@attach keepsPlace(course.id)}>
@@ -109,11 +86,11 @@
       <b data-travels="words:portal/{course.id}"><span class="ink-under">{course.title}</span></b>
       <span class="pa-c">{count}</span>
     </a>
-    <nav aria-label={m.drawn_inside_path()}>{@render list(walk.go)}</nav>
+    <nav aria-label={m.drawn_inside_path()}><PathList {path} {part} here={x.n} hrefOf={walk.hrefOf} onGo={walk.go} /></nav>
   </aside>
 
   <div class="pa-m">
-    <button class="pa-o" type="button" aria-haspopup="dialog" bind:this={opener} onclick={() => (drawer = true)}>
+    <button class="pa-o" type="button" aria-haspopup="dialog" onclick={(event) => onpath(event.currentTarget)}>
       <Rings stages={ringsOf(path)} width={48} travels="drawing:portal/{course.id}" />
       <span><b data-travels="words:portal/{course.id}">{course.title}</b>{m.drawn_inside_practice_of({ n: String(x.n + 1), total: String(path.total) })}</span>
       <Icon name="right" />
@@ -159,21 +136,4 @@
       </nav>
     </footer>
   </div>
-
-  <Dialog.Root bind:open={drawer} closeFocus={() => (went ? null : opener)}>
-    <Dialog.Content variant="drawer" side="left" maxWidth="min(23rem, 100vw - 3rem)" flush edge={false} closeButton={false} surface="base" overlay="dark">
-      <Dialog.Header><Dialog.Title class="sr-only">{m.drawn_inside_path()}</Dialog.Title></Dialog.Header>
-      <Dialog.Body>
-        <div class="pa-dr dr-over in-dark">
-          <div class="pa-dr__s" {@attach middle}>
-            <div class="pa-dr__h">
-              <a href={walk.hrefOf(home)} onclickcapture={(event) => leaveBy(home, event)}>{course.title}</a>
-              <button type="button" aria-label={m.common_close()} onclick={() => (drawer = false)}><Icon name="close" /></button>
-            </div>
-            <nav aria-label={m.drawn_inside_path()}>{@render list(leaveBy)}</nav>
-          </div>
-        </div>
-      </Dialog.Body>
-    </Dialog.Content>
-  </Dialog.Root>
 </article>

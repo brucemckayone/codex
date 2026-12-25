@@ -29,6 +29,7 @@
   import { createSteps } from '../move/steps';
   import Finished from '../portal/Finished.svelte';
   import Home from '../portal/Home.svelte';
+  import PathDrawer from '../portal/PathDrawer.svelte';
   import Practice from '../portal/Practice.svelte';
   import { finishedBy, onwardFrom, type PathRing, ringsOf } from '../portal/words';
 
@@ -112,6 +113,14 @@
       hosted
     );
     walk.go({ kind: 'practice', n }, event);
+  }
+
+  // ── The path, on a phone ──
+  let drawer = $state(false);
+  let opener = $state<HTMLElement>();
+  function onpath(from: HTMLElement) {
+    opener = from;
+    drawer = true;
   }
 
   // ── Done, and not done ──
@@ -201,7 +210,7 @@
 <div class="dr-page dr-portal" bind:this={root}>
   <!-- An each of one, never an {#if}: in async mode its child would read the next view first. -->
   {#each walk.here ? [walk.here] : [] as here (here.contentId)}
-    <Practice {walk} practice={here} {course} orgId={props.orgId} calm={moment !== null} ondone={toggle} />
+    <Practice {walk} practice={here} {course} orgId={props.orgId} calm={moment !== null} ondone={toggle} {onpath} />
   {:else}
     <Home {walk} {course} orgId={props.orgId} {more} calm={moment !== null} onstart={start} onsee={() => (moment = lastOf(walk.path))} />
   {/each}
@@ -218,5 +227,6 @@
       onanswer={answer}
     />
   {/each}
+  <PathDrawer {walk} {course} bind:open={drawer} {opener} />
   <p class="hid" id="{uid}-say" role="status">{say}</p>
 </div>

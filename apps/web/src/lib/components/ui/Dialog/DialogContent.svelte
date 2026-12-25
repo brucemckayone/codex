@@ -80,17 +80,19 @@
     `blur`: `--color-surface-overlay` over a `--blur-md` blur. `dim`:
     `--color-overlay` at half strength, no blur. `dark`: `--color-overlay`,
     no blur.
-  @prop {'auto' | 'drop' | 'rise' | 'none' | 'fade'} [motion='auto'] - dialog
-    only, but for `fade`, which is a drawer's only: it fades in where it
-    stands, for one that covers the whole screen and comes from no side.
+  @prop {'auto' | 'drop' | 'rise' | 'none' | 'fade' | 'slide'} [motion='auto'] -
+    dialog only, but for two that are a drawer's only. `fade`: it fades in
+    where it stands, for one that covers the whole screen and comes from no
+    side. `slide`: it comes in from its side and leaves the same way, where
+    `auto` leaves at once.
     `auto`: the panel lifts in and the overlay fades in, on open only.
     `drop`: the panel falls 20px into place over 200ms while the overlay
     fades over 150ms, and leaves the same way (a command palette). `rise`:
     the panel rises 400px into place on the settle spring while the overlay
     fades (the motion language's fade), and leaves the same way (a bottom
     sheet; Codex-4mxee.4.1). `none`: it appears and
-    goes at once. Under reduced motion `drop` and `rise` are instant, as the
-    duration tokens make `auto`.
+    goes at once. Under reduced motion `drop`, `rise` and `slide` are instant,
+    as the duration tokens make `auto`.
 -->
 <script lang="ts">
   import { type createDialog, melt } from '@melt-ui/svelte';
@@ -123,7 +125,7 @@
     radius?: 'modal' | 'lg';
     surface?: 'elevated' | 'base' | 'glass';
     overlay?: 'blur' | 'dim' | 'dark';
-    motion?: 'auto' | 'drop' | 'rise' | 'none' | 'fade';
+    motion?: 'auto' | 'drop' | 'rise' | 'none' | 'fade' | 'slide';
   }
 
   const {
@@ -168,8 +170,10 @@
   /** A dialog-only prop as a data attribute: absent at its default. */
   const dialogValue = <T extends string>(value: T, fallback: T) =>
     !drawer && value !== fallback ? value : undefined;
-  /** `fade` is a drawer's, and every other motion a dialog's. */
-  const dialogMotion = $derived(dialogValue(motion === 'fade' ? 'auto' : motion, 'auto'));
+  /** `fade` and `slide` are a drawer's, and every other motion a dialog's. */
+  const drawerMotion = $derived(motion === 'fade' || motion === 'slide' ? motion : undefined);
+  const dialogMotion = $derived(dialogValue(drawerMotion ? 'auto' : motion, 'auto'));
+  const slides = $derived(drawer && motion === 'slide');
   /**
    * What scrolls: `dialog` and `floating` scroll Body, `drawer` the whole
    * panel. Body, Form, Toolbar and Footer read it; in `drawer` Body and
@@ -188,32 +192,41 @@
   const fill = $derived(surface ?? (drawer && floating ? 'glass' : 'elevated'));
 
   /**
-   * `drop` and `rise`: the panel's fly and the overlay's fade, both ways, in
+   * `drop`, `rise` and `slide`: the panel's fly and the overlay's fade, both ways, in
    * ms as Svelte's transitions take them. 200 is --duration-normal; 150,
    * between --duration-fast and --duration-normal, is the search palette's
    * fade as it was measured. A sheet (`rise`) moves on the motion language's
    * settle spring, the same curve as `--ease-settle` ($lib/motion/springs).
    */
   const TRAVEL = {
-    drop: { y: -20, duration: 200, easing: undefined, overlay: 150 },
+    drop: { x: 0, y: -20, duration: 200, easing: undefined, overlay: 150 },
     rise: {
+      x: 0,
       y: 400,
       duration: SPRINGS.settle.duration,
       easing: springEasing(SPRINGS.settle),
       overlay: FADE_MS,
     },
   } as const;
-  const travel = $derived(
-    !drawer && (motion === 'drop' || motion === 'rise') && !prefersReducedMotion.current
-      ? TRAVEL[motion]
-      : undefined
-  );
+  // From outside its own edge, and never past it: this spring does not overshoot.
+  const SLIDE = {
+    y: 0,
+    duration: SPRINGS.quick.duration,
+    easing: springEasing(SPRINGS.quick),
+    overlay: FADE_MS,
+  } as const;
+  const travel = $derived.by(() => {
+    if (prefersReducedMotion.current) return undefined;
+    if (slides) return { ...SLIDE, x: side === 'left' ? '-100%' : '100%', opacity: 1 };
+    if (!drawer && (motion === 'drop' || motion === 'rise')) return { ...TRAVEL[motion], opacity: 0 };
+    return undefined;
+  });
   // A JS transition, not a keyframe: it plays on close as well, which CSS
   // can't before the node is removed. Every other panel gets `{}`, which
   // Svelte finishes at once, so it still opens and closes synchronously.
   const panelMotion = (node: Element) =>
     travel
-      ? fly(node, { y: travel.y, duration: travel.duration, easing: travel.easing })
+      ? fly(node, { x: travel.x, y: travel.y, opacity: travel.opacity, duration: travel.duration, easing: travel.easing })
       : {};
   const overlayMotion = (node: Element) => (travel ? fade(node, { duration: travel.overlay }) : {});
 </script>
@@ -226,7 +239,7 @@
       data-variant={variant}
       data-floating={drawerFlag(floating)}
       data-overlay={overlayStyle === 'blur' ? undefined : overlayStyle}
-      data-motion={dialogMotion}
+      data-motion={slides ? motion : dialogMotion}
       transition:overlayMotion
     ></div>
     <div class="dialog-content-wrapper" data-placement={dialogValue(placement, 'center')}>
@@ -245,7 +258,7 @@
         data-placement={dialogValue(placement, 'center')}
         data-radius={dialogValue(radius, 'modal')}
         data-surface={fill}
-        data-motion={drawer && motion === 'fade' ? motion : dialogMotion}
+        data-motion={drawer ? drawerMotion : dialogMotion}
         style:max-width={maxWidth}
         style:--dialog-max-height={maxHeight}
         style:max-height={maxHeight ? 'var(--dialog-max)' : undefined}
@@ -391,8 +404,8 @@
     border-radius: var(--radius-lg);
   }
 
-  /* `drop`, `rise` and `none` run no keyframe: drop and rise are Svelte
-     transitions, so they play on close as well. */
+  /* `drop`, `rise`, `slide` and `none` run no keyframe: the first three are
+     Svelte transitions, so they play on close as well. */
   .dialog-overlay[data-motion],
   .dialog-content[data-motion] {
     animation: none;
@@ -449,6 +462,10 @@
   /* It stands where it is and comes out of nothing, as its overlay does. */
   .dialog-content[data-variant='drawer'][data-motion='fade'] {
     animation: overlay-in var(--duration-slow) var(--ease-out) both;
+  }
+
+  .dialog-content[data-variant='drawer'][data-motion='slide'] {
+    animation: none;
   }
 
   .dialog-overlay[data-variant='drawer']:not([data-floating]) {
