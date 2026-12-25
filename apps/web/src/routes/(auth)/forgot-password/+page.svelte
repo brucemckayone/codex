@@ -7,6 +7,8 @@
   import { keepPage } from '$lib/utils/remote-form';
   import * as m from '$paraglide/messages';
 
+  const { data } = $props();
+
   const formAttrs = keepPage(forgotPasswordForm);
 </script>
 
@@ -14,6 +16,9 @@
   <title>{m.auth_forgot_password()} | Codex</title>
 </svelte:head>
 
+{#if data.joining}
+  <data.joining.Forgotten />
+{:else}
 <AuthLayout
   title={m.auth_forgot_password()}
   subtitle={forgotPasswordForm.result?.success
@@ -49,3 +54,4 @@
     </form>
   {/if}
 </AuthLayout>
+{/if}

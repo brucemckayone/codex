@@ -1,0 +1,141 @@
+/**
+ * Going in: the words leave, the sun comes up, and the next page is there.
+ *
+ * THE NEXT PAGE IS ASKED FOR AT ONCE, by whoever calls `arrive`, and only
+ * held back until the sun is up. So the sunrise costs what is left of it once
+ * the page is ready, and nothing more. With less movement, or where the water
+ * is not drawn, nobody waits for a picture.
+ *
+ * The shell makes one, and the forms in it ask for it (`joiningOf`).
+ */
+import { getContext, onDestroy, setContext } from 'svelte';
+import { onNavigate } from '$app/navigation';
+import { takeMoves } from '$lib/motion/own-moves';
+import { reducedMotion } from '$lib/motion/view-transition';
+
+/** The water, as going in needs it (`./lake`). */
+export interface Water {
+  /** The words are gone, or are back: 0 or 1. */
+  hush(to: number): void;
+  rise(ms: number): Promise<void>;
+  /** The light opens, and leaves clean paper. */
+  open(ms: number): Promise<void>;
+  /** A field needs them: a ring comes back to it. */
+  back(field: Element): void;
+}
+
+/**
+ * From the press to the next page, in milliseconds: the one place to change
+ * it. The whole sunrise is for the day somebody joins; the same one, quicker,
+ * for every day after.
+ */
+const TAKES = { back: 3000, first: 8000 };
+/** The words take this long to go. */
+const WORDS_GO = 300;
+/** Whoever opened the link from their email may wait this long for the water to be read. */
+const WATER_COMES = 2500;
+/** Without a sunrise, "You are in" stands this long. */
+const READ = 3000;
+
+/** Night: the forms. Turning: no words. Day: "You are in". */
+export type Light = 'night' | 'turning' | 'day';
+
+const KEY = Symbol('joining');
+
+export type GoingIn = ReturnType<typeof createGoingIn>;
+
+const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+
+export function createGoingIn() {
+  let light = $state<Light>('night');
+  let who = $state<keyof typeof TAKES | null>(null);
+  let late = $state(false);
+  let water: Water | null = null;
+  let gone = false;
+  let giveBack: (() => void) | undefined;
+
+  let comes: () => void = () => {};
+  const watered = new Promise<void>((done) => {
+    comes = done;
+  });
+  let held: Promise<void> | null = null;
+  let let_go: () => void = () => {};
+
+  /** On, now: "Go straight in", the end of it, or they left another way. */
+  const release = () => let_go();
+
+  onNavigate(({ type }) => {
+    // Back is theirs to press at any moment.
+    if (type === 'popstate') release();
+    return held ?? undefined;
+  });
+  onDestroy(() => {
+    gone = true;
+    release();
+    giveBack?.();
+  });
+
+  async function sunrise(kind: keyof typeof TAKES) {
+    if (kind === 'first') await Promise.race([watered, wait(WATER_COMES)]);
+    if (gone) return;
+    if (!water || reducedMotion()) {
+      // Signing in, there is nothing to read that the next page does not say.
+      if (kind === 'back') return;
+      light = 'day';
+      return wait(READ);
+    }
+    light = 'turning';
+    water.hush(0);
+    await wait(WORDS_GO);
+    const ms = TAKES[kind] - WORDS_GO;
+    const up = water.rise(ms * 0.61);
+    await Promise.race([up, wait(ms * 0.49)]);
+    light = 'day';
+    water.hush(1);
+    await wait(ms * 0.25);
+    // Only as the day is whole does the light open.
+    await Promise.race([up, wait(ms * 0.2)]);
+    if (gone) return;
+    light = 'turning';
+    water.hush(0);
+    await water.open(ms * 0.26);
+  }
+
+  return {
+    get light() {
+      return light;
+    },
+    /** Who is going in: somebody back again, or on the day they joined. */
+    get who() {
+      return who;
+    },
+    /** The sun is up and the page is not here yet. */
+    get late() {
+      return late;
+    },
+    /** The water can be drawn on now, or no more. */
+    watered(now: Water | null) {
+      water = now;
+      if (now) comes();
+    },
+    wrong: (field: Element) => water?.back(field),
+    /** They are in. Ask for the next page straight after: it is held, not waited for. */
+    arrive(kind: keyof typeof TAKES) {
+      if (who) return;
+      who = kind;
+      held = new Promise((done) => {
+        let_go = done;
+      });
+      // The sunrise is this move, so nothing else pictures it.
+      giveBack = takeMoves(() => ({}));
+      void sunrise(kind).then(() => {
+        release();
+        late = true;
+      });
+    },
+    release,
+  };
+}
+
+export const shareJoining = (going: GoingIn) => setContext(KEY, going);
+export const joiningOf = () => getContext<GoingIn>(KEY);

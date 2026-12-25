@@ -15,6 +15,9 @@
   <title>{m.auth_signup_title()} | Codex</title>
 </svelte:head>
 
+{#if data.joining}
+  <data.joining.Join {data} {form} />
+{:else}
 <AuthLayout title={m.auth_signup_title()}>
   <form method="POST" use:enhance={sending.submit} class="auth-form" data-testid="register-form">
     {#if data.redirect}
@@ -96,3 +99,4 @@
     </p>
   {/snippet}
 </AuthLayout>
+{/if}

@@ -8,6 +8,8 @@
   import { keepPage } from '$lib/utils/remote-form';
   import * as m from '$paraglide/messages';
 
+  const { data } = $props();
+
   const token = $derived(page.url.searchParams.get('token'));
   const result = $derived(resetPasswordForm.result);
 
@@ -18,6 +20,9 @@
   <title>{m.auth_reset_password_title()}</title>
 </svelte:head>
 
+{#if data.joining}
+  <data.joining.Fresh />
+{:else}
 <AuthLayout title={m.auth_reset_password_title()}>
   {#if !token && !result?.success}
     <div class="auth-error">
@@ -69,3 +74,4 @@
     </form>
   {/if}
 </AuthLayout>
+{/if}
