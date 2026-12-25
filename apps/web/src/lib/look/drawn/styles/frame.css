@@ -662,6 +662,11 @@
   gap: 0.2rem;
 }
 
+/* The app's space under every item: the look's reset is for what is inside the layout. */
+.dr-menu li {
+  margin: 0;
+}
+
 .dr-menu nav a {
   display: block;
   padding: 0.55rem 0;

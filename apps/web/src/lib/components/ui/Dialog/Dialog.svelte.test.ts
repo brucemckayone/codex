@@ -884,6 +884,25 @@ describe('DialogContent', () => {
     ).toBe('drawer');
   });
 
+  test('a drawer has its edge line unless it says it has none; a dialog has none to drop', () => {
+    const edgeless = (props: object) => {
+      component = mount(DialogHarness, {
+        target: document.body,
+        props: { open: true, ...props },
+      });
+      flushSync();
+      const has = document
+        .querySelector('.dialog-content')
+        ?.hasAttribute('data-edgeless');
+      unmount(component);
+      component = null;
+      return has;
+    };
+    expect(edgeless({ variant: 'drawer' })).toBe(false);
+    expect(edgeless({ variant: 'drawer', edge: false })).toBe(true);
+    expect(edgeless({ edge: false })).toBe(false);
+  });
+
   test('a drawer marks a Dialog.Form too', () => {
     component = mount(DialogHarness, {
       target: document.body,

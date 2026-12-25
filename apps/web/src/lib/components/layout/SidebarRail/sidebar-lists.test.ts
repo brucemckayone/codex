@@ -146,9 +146,16 @@ describe('toSidebarPortals', () => {
       ],
     } as unknown as PortalPath;
     const list = toSidebarPortals(
-      [course('a', 'a', 60), course('b', 'b', 0), course('c', 'c', 0)],
+      [
+        course('a', 'a', 60),
+        course('b', 'b', 0),
+        course('c', 'c', 0),
+        course('d', 'd', 0),
+      ],
       [
         { courseId: 'b', path: null },
+        // A portal with nothing in it yet.
+        { courseId: 'd', path: { stages: [] } as unknown as PortalPath },
         { courseId: 'a', path },
       ]
     );
@@ -159,6 +166,7 @@ describe('toSidebarPortals', () => {
     ]);
     expect(list[1]).not.toHaveProperty('stages');
     expect(list[2]).not.toHaveProperty('stages');
+    expect(list[3]).not.toHaveProperty('stages');
   });
 
   it('drops a portal with no page to open', () => {

@@ -204,12 +204,12 @@ describe('their portals', () => {
 
   it('one is Your portal; four are all there, with no way to more', async () => {
     await drawWith(list(1));
-    expect(group()?.querySelector('h2')?.textContent).toContain(
+    expect(group()?.querySelector('h2')?.textContent?.trim()).toBe(
       m.for_you_portal_title()
     );
     if (component) unmount(component);
     await drawWith(list(4));
-    expect(group()?.querySelector('h2')?.textContent).toContain(
+    expect(group()?.querySelector('h2')?.textContent?.trim()).toBe(
       m.frame_your_portals()
     );
     expect(rows()).toHaveLength(4);

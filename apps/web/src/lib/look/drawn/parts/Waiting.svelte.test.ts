@@ -39,7 +39,7 @@ afterEach(() => {
 });
 function draw(component: unknown, props: Record<string, unknown>): Element {
   const target = document.createElement('div');
-  document.body.append(target);
+  document.body.appendChild(target);
   drawn.push(mount(component as never, { target, props: props as never }));
   flushSync();
   return target;
@@ -151,7 +151,7 @@ describe('what waits', () => {
 
   it('for what is new: lines, and for the topics: topics, three across', () => {
     const list = document.createElement('ul');
-    document.body.append(list);
+    document.body.appendChild(list);
     drawn.push(
       mount(ListItem as never, {
         target: list,

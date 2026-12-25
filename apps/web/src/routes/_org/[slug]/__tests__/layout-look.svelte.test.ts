@@ -27,7 +27,7 @@ const parts = vi.hoisted(() => {
     const el = document.createElement('i');
     el.dataset.part = name;
     given[name] = props as Record<string, unknown>;
-    anchor.before(el);
+    anchor.parentNode?.insertBefore(el, anchor);
   };
   return { given, part };
 });
@@ -46,6 +46,12 @@ vi.mock('$lib/collections', () => ({
   subscriptionCollection: undefined,
   loadSubscriptionFromServer: vi.fn(),
   invalidateCollection: vi.fn(),
+}));
+// Read by the frame once somebody signed in is there.
+vi.mock('$lib/collections/progress-sync', () => ({
+  initProgressSync: vi.fn(),
+  cleanupProgressSync: vi.fn(),
+  forceSync: vi.fn(),
 }));
 vi.mock('$lib/org-copy/org-copy.svelte', () => ({
   orgCopy: { take: vi.fn(), has: () => false, refresh: vi.fn() },
@@ -125,10 +131,13 @@ let component: ReturnType<typeof mount> | null = null;
 beforeEach(() => {
   for (const name of Object.keys(parts.given)) delete parts.given[name];
 });
-afterEach(() => {
+afterEach(async () => {
   if (component) unmount(component);
   component = null;
   document.body.innerHTML = '';
+  // What the frame reads after it is drawn: one still coming when the file
+  // ends fails the run, with every test in it passed.
+  await vi.dynamicImportSettled();
 });
 
 interface At {
