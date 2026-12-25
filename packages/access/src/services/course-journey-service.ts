@@ -164,6 +164,7 @@ import {
   type StoredPortalPicture,
   writePortalPicture,
 } from './portal-pictures';
+import { practiceNamesOfPortals } from './portal-practice-names';
 import { resolvePracticeThumbnail } from './practice-thumbnail';
 import { findPreviewOnlyMedia, fullFilmEligible } from './sales-films';
 
@@ -2154,6 +2155,17 @@ export class CourseJourneyService extends BaseService {
       });
     } catch (error) {
       this.handleError(error, 'listPublishedJourneys');
+    }
+  }
+
+  /** The practices of the space's published portals, by name ({@link practiceNamesOfPortals}). */
+  async listPortalPracticeNames(
+    organizationId: string
+  ): Promise<PortalPracticeNames[]> {
+    try {
+      return await practiceNamesOfPortals(this.db, organizationId);
+    } catch (error) {
+      this.handleError(error, 'listPortalPracticeNames');
     }
   }
 

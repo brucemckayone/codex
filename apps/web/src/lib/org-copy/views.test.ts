@@ -956,7 +956,11 @@ describe('For you (its load reads nothing since part 10.10)', () => {
     const other = await forYou({}, { following: true })?.data.yours.standing;
     expect(other).toMatchObject({
       ok: true,
-      value: { kind: 'other', following: true, offer: { monthlyCents: 1000 } },
+      value: {
+        kind: 'other',
+        following: true,
+        offer: { tierName: 'Circle', monthlyCents: 1000 },
+      },
     });
     const failed = forYou({ standing: { ok: false } });
     expect(await failed?.data.yours.standing).toEqual({ ok: false });

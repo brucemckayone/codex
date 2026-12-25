@@ -146,8 +146,9 @@ function part<T>(
 
 /**
  * What a portal card draws, and so what the catalogue sends of a portal row:
- * a field the worker adds is not sent until a place draws it. Every field of the card's type is named here, so a field
- * added to the type fails the type check until it is decided.
+ * a field the worker adds is not sent until a place draws it. Every field of
+ * the card's type is named here, so a field added to the type fails the type
+ * check until it is decided.
  */
 const PORTAL_FIELDS = {
   pageId: true,

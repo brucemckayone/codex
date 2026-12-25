@@ -101,6 +101,7 @@ import type {
   PaginatedListResponse,
   PlanInvoicePage,
   PlanPaymentMethod,
+  PortalPracticeNames,
   PublicBrandingResponse,
   PublicContentCreator,
   PublicContentOrganization,
@@ -1841,6 +1842,15 @@ export function createServerApi(
           )}${opts.featured ? '&featured=true' : ''}${
             opts.limit ? `&limit=${opts.limit}` : ''
           }${opts.q ? `&q=${encodeURIComponent(opts.q)}` : ''}`
+        ),
+
+      /** The practices of each published portal, by name. Public. */
+      listPortalPracticeNames: (organizationId: string) =>
+        request<PortalPracticeNames[]>(
+          'access',
+          `/api/journeys/published/practice-names?organizationId=${encodeURIComponent(
+            organizationId
+          )}`
         ),
 
       /**
