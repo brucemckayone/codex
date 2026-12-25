@@ -9,14 +9,17 @@
  * everything a page can import, dynamic imports too, so one would reach every
  * space (`$lib/look/pages`).
  */
-import type { Component } from 'svelte';
-import { browser } from '$app/environment';
-import { lookOf } from '$lib/look/look';
+
 import {
   DEFAULT_PORTAL_PAGE,
   isPortalPageId,
   type PortalPageId,
-} from '$lib/page-builder/kit/model/ids';
+} from '@codex/validation/pure';
+import type { Component } from 'svelte';
+import { browser } from '$app/environment';
+import type { lookOf } from '$lib/look/look';
+import { shownLook } from '$lib/look/pages';
+import { LOOK_PREVIEW } from '$lib/look/preview';
 import type { DrawnPageProps } from './props';
 
 type Parts = () => Promise<{
@@ -71,12 +74,17 @@ function sheetReady(href: string): Promise<void> {
   });
 }
 
-/** The page that draws this portal, or null for today's. */
+/**
+ * The page that draws this portal, or null for today's. It follows the look
+ * being tried on in the brand page, as every drawn page does.
+ */
 export async function drawnSalesPage(
+  { depends }: { depends: (dep: `${string}:${string}`) => void },
   org: Parameters<typeof lookOf>[0],
   design: unknown
 ): Promise<DrawnSalesPage | null> {
-  if (lookOf(org) !== 'drawn') return null;
+  depends(LOOK_PREVIEW);
+  if (shownLook(org) !== 'drawn') return null;
   const wanted = pageIdOf(design);
   const id = PAGES[wanted] ? wanted : FALLBACK;
   const parts = PAGES[id];

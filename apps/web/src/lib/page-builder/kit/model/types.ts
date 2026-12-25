@@ -11,6 +11,7 @@
  */
 
 import type { PageSection } from '@codex/shared-types';
+import type { PortalPageId } from '@codex/validation/pure';
 import type { JourneySalesContext, SellPreview } from '../../render/types';
 import type { JourneySellMediaSlot } from '../../sell-media-store.svelte';
 import type {
@@ -18,7 +19,6 @@ import type {
   PageDials,
   PageFacets,
   PageStyleId,
-  PortalPageId,
   PortalWorldId,
   SectionSpacingId,
   SectionTypeId,

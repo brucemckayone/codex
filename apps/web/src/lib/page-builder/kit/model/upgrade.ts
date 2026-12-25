@@ -28,11 +28,11 @@
  *   - `legacy/axis-style-map.ts` section design axes → v2 `SectionStyle`.
  *   - `legacy/look-map.ts`      page design axes (as a 9-axis tuple) → v2 Style.
  */
+import { isPortalPageId } from '@codex/validation/pure';
 import {
   isColourSchemeId,
   isLayoutOf,
   isPageStyleId,
-  isPortalPageId,
   isPortalWorldId,
   isSectionSpacingId,
   isSectionTypeId,

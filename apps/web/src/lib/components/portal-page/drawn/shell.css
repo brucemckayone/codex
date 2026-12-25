@@ -13,7 +13,11 @@
   padding: 0.5rem 1.2rem;
   border-radius: var(--radius);
   background: var(--color-surface);
-  color: var(--color-text);
   box-shadow: 0 0 0 1px var(--color-border);
   font: 600 1rem / 1.3 var(--font-body);
+  text-decoration: none;
+}
+
+.dp-draft:any-link {
+  color: var(--color-text);
 }

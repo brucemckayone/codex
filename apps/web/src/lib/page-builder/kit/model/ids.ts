@@ -98,32 +98,6 @@ export function isPortalWorldId(value: unknown): value is PortalWorldId {
 }
 
 /**
- * Which drawn page sells a portal, in a space whose look is drawn
- * (`$lib/look`): a PAGE key only, `design.page`. The studio picks it, the
- * sales page draws it; any other space ignores it. In the order they are
- * offered. The first is what an unset or unknown choice draws.
- */
-export const PORTAL_PAGE_IDS = [
-  'through',
-  'gathering',
-  'light',
-  'touch',
-  'around',
-  'between',
-  'unfold',
-  'letters',
-] as const;
-export type PortalPageId = (typeof PORTAL_PAGE_IDS)[number];
-export const DEFAULT_PORTAL_PAGE: PortalPageId = 'through';
-
-export function isPortalPageId(value: unknown): value is PortalPageId {
-  return (
-    typeof value === 'string' &&
-    (PORTAL_PAGE_IDS as readonly string[]).includes(value)
-  );
-}
-
-/**
  * The Types each Style may take: the allow-list (03 X73), as measured (X74).
  * A pair is listed only once it is proven (its hero fit, its entrance's clip,
  * the louder sweep), so a pair not listed is never offered and never drawn.

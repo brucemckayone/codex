@@ -238,7 +238,7 @@
         {#if doc.guide.words}<blockquote><p>{doc.guide.words}</p></blockquote>{:else}<span></span>{/if}
         <div class="by">
           <h2 id="gn">{doc.guide.name}</h2>
-          <p>{#if doc.guide.role}{doc.guide.role}. {/if}Leads you through.</p>
+          <p>{doc.guide.role ? `${doc.guide.role}. ` : ''}Leads you through.</p>
         </div>
       </section>
     {/if}
@@ -267,8 +267,7 @@
             <a class="press go" href="#ways">
               {ways.length > 1 ? `See the ${plural(ways.length, 'way')} to join` : 'See how to join'}
             </a>
-          {:else if act}<a class="press go" href="#ways">{act.label}</a>
-          {:else if stands}<p>{stands.head}</p>{/if}
+          {:else if act}<a class="press go" href="#ways">{act.label}</a>{/if}
         </div>
       </div>
     </div>
@@ -365,8 +364,8 @@
     <p><a href="#start">Back to the beginning</a></p>
   </footer>
 
-  <!-- The small thing that stays: where you are, and the way to the price. -->
-  {#if doc.stages.length}
+  <!-- The small thing that stays: where you are, and the way to the price. One stage and nothing to buy is neither. -->
+  {#if doc.stages.length > 1 || (doc.stages.length && act)}
     <nav class={['bar', 'away', many && 'many']} aria-label="Where you are">
       <ol>
         {#each doc.stages as stage, i (i)}

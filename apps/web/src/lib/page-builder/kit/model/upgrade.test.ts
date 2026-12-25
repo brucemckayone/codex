@@ -8,9 +8,10 @@
  * fixtures further down are what exercise retired ids, garbage input, and
  * the axis→SectionStyle conversion — none of which any sampled real row uses.
  */
+import { PORTAL_PAGE_IDS } from '@codex/validation/pure';
 import { describe, expect, it } from 'vitest';
 import { resolveWorld } from '$lib/components/ui/PortalWorld/world-model';
-import { isSectionTypeId, PORTAL_PAGE_IDS } from './ids';
+import { isSectionTypeId } from './ids';
 import { mapLegacyProps } from './legacy/prop-mappers';
 import { upgradePage } from './upgrade';
 

@@ -62,6 +62,12 @@
   ul {
     list-style: none;
   }
+  /* The app draws every quotation in grey italics with a bar beside it. */
+  blockquote {
+    border: 0;
+    color: inherit;
+    font-style: normal;
+  }
   img {
     display: block;
     max-width: 100%;
@@ -330,7 +336,10 @@
     font-size: min(4vw, 7svh);
     line-height: 1.16;
   }
-  /* What the creator wrote after it. */
+  /* What the creator wrote after it. The wall starts to close below here, so these words end sooner. */
+  .why:has(.more-of) {
+    padding-bottom: 19svh;
+  }
   .more-of {
     max-width: min(34em, 46vw);
     margin-top: 4.5svh;
@@ -1186,6 +1195,9 @@
     .why {
       min-height: 78svh;
       padding: 7svh 11vw 4svh 13vw;
+    }
+    .why:has(.more-of) {
+      padding-bottom: 19svh;
     }
     .for,
     .after li {

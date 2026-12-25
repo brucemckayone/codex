@@ -94,7 +94,12 @@ describe.each(
   it('has no empty heading, link, button or row', () => {
     const empty = shown
       .all('h1, h2, h3, a, button, li, summary, blockquote, figcaption')
-      .filter((el) => !shown.read(el) && !el.getAttribute('aria-label'));
+      .filter(
+        (el) =>
+          !shown.read(el) &&
+          !el.matches('[aria-label]') &&
+          !el.querySelector('[aria-label]')
+      );
     expect(empty.map((el) => el.outerHTML)).toEqual([]);
   });
 
@@ -150,6 +155,7 @@ describe('the price and the way in', () => {
   ] as const)('sells nothing when there is no way in: %s', (state) => {
     const shown = page(PORTALS[state]);
     expect(shown.text('#ways')).toContain(NOT_YET);
+    expect(shown.text('#price').split(NOT_YET)).toHaveLength(2);
     expect(shown.all('form')).toHaveLength(0);
     expect(shown.all(`[href^="${CHECKOUT}"]`)).toHaveLength(0);
     expect(shown.text()).not.toContain('£');
@@ -172,6 +178,19 @@ describe('the price and the way in', () => {
 });
 
 describe('a portal with little or much in it', () => {
+  it('has a small bar to say where you are, or to buy; not when it can do neither', () => {
+    expect(page(PORTALS.bare).all('nav.bar')).toHaveLength(0);
+    expect(page(PORTALS.closed).all('nav.bar')).toHaveLength(1);
+    const { stages } = PORTALS.bare;
+    expect(page({ ...PORTALS.two, stages }).all('nav.bar')).toHaveLength(1);
+  });
+
+  it('names the guide, and what they are, in a sentence', () => {
+    expect(page(PORTALS.full).text('.by p')).toBe(
+      'Somatic guide. Leads you through.'
+    );
+  });
+
   it('has no wall, and no bar, before it has a stage; it still sells', () => {
     const shown = page(PORTALS.empty);
     expect(shown.all('canvas, nav.bar, #whole')).toHaveLength(0);
