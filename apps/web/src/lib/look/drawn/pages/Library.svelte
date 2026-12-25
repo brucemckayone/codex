@@ -367,7 +367,7 @@
     jumps:
       nav.length > 0
         ? [
-            { target: 'everything', label: m.drawn_library_all(), href: partHref(null), count: total, replace: part !== null },
+            { target: 'everything', label: m.drawn_library_all(), href: partHref(null), count: failed.length + reading.length > 0 ? undefined : total, replace: part !== null },
             ...nav.map(({ part: p, count }) => ({
               target: p,
               label: PART_SAID[p](),
@@ -491,7 +491,7 @@
       <p class="lib__say">
         <Awaits value={finishedRead === 'loading' ? PENDING : ringCount} as="span">
           {#snippet waiting()}<Skeleton words={62} />{/snippet}
-          {#snippet children(count)}{count === null ? m.drawn_library_failed() : treeSays(count, parts.finished[0]?.title)}{/snippet}
+          {#snippet children(count)}{count === null ? m.drawn_library_tree_unread() : treeSays(count, parts.finished[0]?.title)}{/snippet}
         </Awaits>
       </p>
       <div class="lib__tree"><Tree rings={ringCount} lit={near} /></div>

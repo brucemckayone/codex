@@ -418,11 +418,13 @@ describe('three answers for each read', () => {
     calls.library.mockResolvedValue(false);
     live.saved = [saved('kept')];
     await open();
-    expect(text('.lib__say')).toBe(m.drawn_library_failed());
+    expect(text('.lib__say')).toBe(m.drawn_library_tree_unread());
     expect(one('.tr')?.dataset.rings).toBeUndefined();
     expect(one('.dr-quiet')?.textContent).toContain(m.drawn_library_failed());
     expect(one('.lib__not')?.textContent ?? '').not.toContain('Carry on');
     expect(partsShown()).toEqual(['saved']);
+    // "All" has no number while there is a part nobody could count.
+    expect(barTools()?.jumps.map((jump) => jump.count)).toEqual([undefined, 1]);
     calls.library.mockImplementation(async () => {
       live.items = [finished('done', 18)];
       return true;

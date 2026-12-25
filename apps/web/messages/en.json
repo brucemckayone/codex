@@ -5889,5 +5889,6 @@
   "drawn_mb_offer_or_year_plain": "Or {year} for a year.",
   "drawn_mb_offer_as_month": "That is {month} a month, {percent}% less.",
   "drawn_mb_offer_opens": "It opens {held}.",
-  "drawn_mb_offer_see": "See them, and join"
+  "drawn_mb_offer_see": "See them, and join",
+  "drawn_library_tree_unread": "How many rings your tree has could not be read just now."
 }
