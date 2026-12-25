@@ -47,6 +47,15 @@
   import type { JourneyCardView } from '$lib/page-builder';
   import type { PricingFaqItem } from '@codex/validation';
   import {
+    maxAnnualSavings,
+    recommendedOf,
+    runtimeLabel,
+    runtimeOf,
+    savingsPercent,
+    signInToSubscribe,
+    tierPrice,
+  } from '$lib/pricing/offer';
+  import {
     formatDate,
     formatPrice,
     formatPriceCompact,
@@ -521,19 +530,10 @@
   const manageUrl = $derived(buildPlatformUrl(page.url, '/account/subscriptions'));
 
   // ── Recommended Tier ──────────────────────────────────────────────
-  const recommendedTier = $derived.by(() => {
-    if (tiers.length === 0) return null;
-    const explicit = tiers.find((t) => t.isRecommended);
-    if (explicit) return explicit;
-    const sorted = [...tiers].sort((a, b) => a.sortOrder - b.sortOrder);
-    return sorted[Math.floor(sorted.length / 2)] ?? sorted[0];
-  });
+  const recommendedTier = $derived(recommendedOf(tiers));
 
   // Max annual savings across all tiers — used as the hero lure.
-  const maxAnnualSavings = $derived.by(() => {
-    if (tiers.length === 0) return 0;
-    return Math.max(0, ...tiers.map((t) => savingsPercent(t)));
-  });
+  const mostSaved = $derived(maxAnnualSavings(tiers));
 
   // ── FAQ ────────────────────────────────────────────────────────────
   const DEFAULT_FAQ: PricingFaqItem[] = [
@@ -617,7 +617,7 @@
       id: 'pricing-sticky',
       priority: DOCK_BANNER_PRIORITY.pageCta,
       region: 'Subscribe to the recommended plan',
-      title: `${tier.name} · ${formatPrice(tierPrice(tier))}/${per}`,
+      title: `${tier.name} · ${formatPrice(tierPrice(tier, billingInterval))}/${per}`,
       subtitle:
         billingInterval === 'year' && tier.priceAnnual > 0
           ? `£${(tier.priceAnnual / 1200).toFixed(2)}/mo · billed annually`
@@ -656,58 +656,7 @@
     );
   }
 
-  // ── Helpers ────────────────────────────────────────────────────────
-  function savingsPercent(tier: SubscriptionTier): number {
-    const monthlyTotal = tier.priceMonthly * 12;
-    if (monthlyTotal <= 0) return 0;
-    return Math.round(((monthlyTotal - tier.priceAnnual) / monthlyTotal) * 100);
-  }
-
-  function tierPrice(tier: SubscriptionTier): number {
-    return billingInterval === 'month' ? tier.priceMonthly : tier.priceAnnual;
-  }
-
-  /**
-   * The runtime stat, split into a bare NUMBER and the unit that names it.
-   *
-   * The previous `formatHoursShort` returned a value that carried its own unit
-   * ("55m") and was rendered under a hardcoded "Hours" label, so the flagship
-   * org's pricing page read literally "55m / HOURS". Under an hour the unit is
-   * now minutes and the label says so; the caller renders `unit`, never a
-   * fixed word.
-   */
-  function formatDurationStat(totalSeconds: number): {
-    value: string;
-    unit: 'hours' | 'minutes';
-  } {
-    const hours = totalSeconds / 3600;
-    if (hours < 1) {
-      return {
-        value: String(Math.max(1, Math.round(totalSeconds / 60))),
-        unit: 'minutes',
-      };
-    }
-    return {
-      value: hours % 1 === 0 ? String(Math.round(hours)) : hours.toFixed(1),
-      unit: 'hours',
-    };
-  }
-
-  /** Label for the runtime stat — singular only at exactly one whole unit. */
-  function durationStatLabel(stat: {
-    value: string;
-    unit: 'hours' | 'minutes';
-  }): string {
-    if (stat.unit === 'minutes') {
-      return stat.value === '1'
-        ? m.pricing_catalogue_stat_minutes_one()
-        : m.pricing_catalogue_stat_minutes_other();
-    }
-    return stat.value === '1'
-      ? m.pricing_catalogue_stat_hours_one()
-      : m.pricing_catalogue_stat_hours_other();
-  }
-
+  // ── Checkout ───────────────────────────────────────────────────────
   function handleCheckoutRetry() {
     const tier = tiers.find((t) => t.id === lastAttemptedTierId);
     if (tier) handleSubscribe(tier);
@@ -742,8 +691,7 @@
 
   async function handleSubscribe(tier: SubscriptionTier) {
     if (!data.isAuthenticated) {
-      const returnPath = `${page.url.pathname}?tierId=${encodeURIComponent(tier.id)}&billingInterval=${encodeURIComponent(billingInterval)}`;
-      window.location.href = `/login?redirect=${encodeURIComponent(returnPath)}`;
+      window.location.href = signInToSubscribe(page.url.pathname, tier.id, billingInterval);
       return;
     }
 
@@ -1532,9 +1480,9 @@
               repeats it ("Save N% when billed annually"), and the selected
               annual card shows "−N%".
             -->
-            {#if billingInterval === 'month' && maxAnnualSavings > 0}
+            {#if billingInterval === 'month' && mostSaved > 0}
               <span class="savings-pill" aria-hidden="true">
-                {m.pricing_save_percent({ percent: maxAnnualSavings })}
+                {m.pricing_save_percent({ percent: mostSaved })}
               </span>
             {/if}
           </button>
@@ -1765,7 +1713,7 @@
 
               <div class="card__pricing">
                 <div class="card__price-row">
-                  <span class="card__price-amount">{formatPrice(tierPrice(tier))}</span>
+                  <span class="card__price-amount">{formatPrice(tierPrice(tier, billingInterval))}</span>
                   <span class="card__price-interval">
                     {billingInterval === 'month' ? m.pricing_per_month() : m.pricing_per_year()}
                   </span>
@@ -1961,10 +1909,10 @@
                 {:else if currentTierId && effectiveStatus === 'active'}
                   {@const currentTier = tiers.find((t) => t.id === currentTierId)}
                   {@const isUpgrade = currentTier
-                    ? tierPrice(tier) > tierPrice(currentTier)
+                    ? tierPrice(tier, billingInterval) > tierPrice(currentTier, billingInterval)
                     : false}
                   {@const isDowngrade = currentTier
-                    ? tierPrice(tier) < tierPrice(currentTier)
+                    ? tierPrice(tier, billingInterval) < tierPrice(currentTier, billingInterval)
                     : false}
                   <Button
                     variant={isRecommended ? 'primary' : 'secondary'}
@@ -2156,11 +2104,11 @@
                     </div>
                   {/if}
                   {#if (stats?.totalDurationSeconds ?? 0) > 0}
-                    {@const runtime = formatDurationStat(stats.totalDurationSeconds)}
+                    {@const runtime = runtimeOf(stats.totalDurationSeconds)}
                     <div class="preview__stat" role="listitem">
                       <span class="preview__stat-number">{runtime.value}</span>
                       <span class="preview__stat-label">
-                        {durationStatLabel(runtime)}
+                        {runtimeLabel(runtime)}
                       </span>
                     </div>
                   {/if}
