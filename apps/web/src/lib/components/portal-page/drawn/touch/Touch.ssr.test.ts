@@ -207,6 +207,23 @@ describe('a portal with little or much in it', () => {
     expect(more[0]?.querySelectorAll('.row')).toHaveLength(10);
   });
 
+  it('shows the drawing made from the cover, on paper; the photograph without one', () => {
+    const cover = 'https://cdn.example/c/covers/1600x900-0a1b2c3d/md.webp';
+    const shown = (coverEngraving: SalesInput['course']['coverEngraving']) =>
+      page({
+        ...PORTALS.two,
+        course: { ...PORTALS.two.course, coverImageUrl: cover, coverEngraving },
+      })
+        .all('.cover img')
+        .map((img) => [img.getAttribute('src'), img.getAttribute('alt')]);
+    const paper = 'https://cdn.example/ink1-00000000-paper.webp';
+    const dark = 'https://cdn.example/ink1-00000000-dark.webp';
+    const alt = 'The cover of Stillness';
+    expect(shown({ paper, dark, inks: 'ink1' })).toEqual([[paper, alt]]);
+    expect(shown(null)).toEqual([[cover.replace('/md.', '/xl.'), alt]]);
+    expect(page(PORTALS.two).all('.cover')).toHaveLength(0);
+  });
+
   it('writes what a creator typed as words, never as part of the page', () => {
     const title = '<img src=x onerror=alert(1)> & "quotes"';
     const shown = page({

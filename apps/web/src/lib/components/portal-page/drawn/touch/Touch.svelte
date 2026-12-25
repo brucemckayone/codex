@@ -31,6 +31,7 @@
     word,
   } from '$lib/portals/sales/facts';
   import type { DocStage } from '$lib/portals/sales/document';
+  import Cover from '../Cover.svelte';
   import { type DrawnPageProps, OFFER_PARAM } from '../props';
   import BigWords from './BigWords.svelte';
   import { hex, touchColours } from './colours';
@@ -324,13 +325,7 @@
   {#snippet cover()}
     {#if doc.cover}
       <figure class="cover">
-        <img
-          src={doc.cover.src}
-          width={doc.cover.width}
-          height={doc.cover.height}
-          alt="The cover of {doc.title}"
-          loading="lazy"
-        />
+        <Cover cover={doc.cover} title={doc.title} />
       </figure>
     {/if}
   {/snippet}

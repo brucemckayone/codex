@@ -129,7 +129,13 @@ export interface PortalDocument {
   totals: { stages: number; practices: number; min: number | null };
   voices: { text: string; by: string }[];
   faq: { q: string; a: string }[];
-  cover: { src: string; width: number | null; height: number | null } | null;
+  cover: {
+    src: string;
+    width: number | null;
+    height: number | null;
+    /** The drawing made from it, for a paper ground and for a dark one. */
+    drawn: { paper: string; dark: string } | null;
+  } | null;
   offer: DocOffer;
 }
 
@@ -349,6 +355,7 @@ export function portalDocumentOf(input: SalesInput): PortalDocument {
   const cover = course.coverImageUrl
     ? getShareImage(course.coverImageUrl)
     : null;
+  const { paper, dark } = course.coverEngraving ?? {};
   return {
     org: input.orgName,
     title: text(course.title) ?? 'Untitled',
@@ -381,6 +388,7 @@ export function portalDocumentOf(input: SalesInput): PortalDocument {
           src: cover.url,
           width: cover.width ?? null,
           height: cover.height ?? null,
+          drawn: paper && dark ? { paper, dark } : null,
         }
       : null,
     offer: offerOf(input),

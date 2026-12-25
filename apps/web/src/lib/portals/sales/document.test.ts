@@ -459,12 +459,23 @@ describe('the cover', () => {
       src: `${CDN}/1600x900-0a1b2c3d/xl.webp`,
       width: 1600,
       height: 900,
+      drawn: null,
     });
     const plain = { ...COURSE, coverImageUrl: `${CDN}/portal/md.webp` };
     expect(read([], { course: plain }).cover).toEqual({
       src: `${CDN}/portal/lg.webp`,
       width: null,
       height: null,
+      drawn: null,
     });
+  });
+
+  it('brings the drawing made from it, for either ground, or neither', () => {
+    const pair = { paper: `${CDN}/p.webp`, dark: `${CDN}/d.webp` };
+    const drawn = (coverEngraving: SalesInput['course']['coverEngraving']) =>
+      read([], { course: { ...COURSE, coverEngraving } }).cover?.drawn;
+    expect(drawn({ ...pair, inks: 'ink1' })).toEqual(pair);
+    expect(drawn(null)).toBeNull();
+    expect(drawn({ ...pair, dark: '', inks: 'ink1' })).toBeNull();
   });
 });
