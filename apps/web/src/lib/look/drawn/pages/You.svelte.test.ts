@@ -177,6 +177,21 @@ describe('name and picture', () => {
     expect(root.querySelector('.yu__mark image')).not.toBeNull();
   });
 
+  it.each([
+    'animationend',
+    'animationcancel',
+  ])('the mark is drawn in once: after %s it stands by itself', (over) => {
+    show();
+    const svg = root.querySelector('.yu__mark svg');
+    expect(svg?.querySelector('mask')).not.toBeNull();
+    svg
+      ?.querySelector('path')
+      ?.dispatchEvent(new Event(over, { bubbles: true }));
+    flushSync();
+    expect(svg?.querySelector('mask')).toBeNull();
+    expect(svg?.querySelector('image')?.hasAttribute('mask')).toBe(false);
+  });
+
   it('sends the name, says so, and the frame reads it again', async () => {
     show();
     await press(/^Edit name and picture$/);
