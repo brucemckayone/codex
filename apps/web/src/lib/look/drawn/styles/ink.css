@@ -36,5 +36,6 @@ a.bead{cursor:pointer;outline:0}a.bead:is(:hover,:focus-visible) path{scale:1.5}
 @media (prefers-reduced-motion:reduce){.ink-line,.ink-line::after,.ink-under::after,.bead path{transition:none!important;animation:none!important}}
 /* Less movement, asked for on You: everything is at once as it ends. It still
    ends, so whoever waits for the end of a move hears of it. */
-:root[data-still] *,:root[data-still] *::before,:root[data-still] *::after{animation-duration:1ms!important;animation-delay:0s!important;animation-iteration-count:1!important;animation-timeline:auto!important;transition-duration:1ms!important;transition-delay:0s!important;scroll-behavior:auto!important}
+:root[data-still]{--at-once:1ms}
+:root[data-still] *,:root[data-still] *::before,:root[data-still] *::after{animation-duration:var(--at-once)!important;animation-delay:0s!important;animation-iteration-count:1!important;animation-timeline:auto!important;transition-duration:var(--at-once)!important;transition-delay:0s!important;scroll-behavior:auto!important}
 /* in the dark a portal's picture glows: covers.css, written by tools/covers.mjs */

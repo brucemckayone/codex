@@ -36,7 +36,7 @@ describe('less movement, once it was asked for', () => {
     const rule = read('../look/drawn/styles/ink.css').match(
       /:root\[data-still\] \*,:root\[data-still\] \*::before,:root\[data-still\] \*::after\{([^}]*)\}/
     )?.[1];
-    expect(rule).toContain('animation-duration:1ms!important');
-    expect(rule).toContain('transition-duration:1ms!important');
+    expect(rule).toContain('animation-duration:var(--at-once)!important');
+    expect(rule).toContain('transition-duration:var(--at-once)!important');
   });
 });

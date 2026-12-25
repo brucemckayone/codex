@@ -135,6 +135,17 @@ const SIZED_AT_DECLARATION: Record<
       /const drawing = \$derived\(drawn === lost \? null : drawn\)/,
     ],
   },
+  // A maker's face at the top of what they made, sized where it is declared.
+  'lib/look/drawn/explore/VisitorMaker.svelte': {
+    face: [
+      /const face = \$derived\([^;]*getThumbnailUrl\(maker\.avatarUrl, 'sm'\)/,
+    ],
+  },
+  // The space's own mark in the sun over the lake, shipped with the look: one
+  // file, drawn at the size it is shown.
+  'lib/look/drawn/joining/Shell.svelte': {
+    MARK: [/import MARK from '\.\.\/art\/mark-288\.webp\?url'/],
+  },
   // The guide's photograph is painted behind the wall, and this `<img>` is the
   // same file for a screen reader. It is sized where the page is handed it; a
   // srcset here would fetch a second file for a picture that is not shown.
