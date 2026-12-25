@@ -399,12 +399,23 @@
     clip-path: inset(50%);
   }
 
-  .dr-panel :is(.dr-panel__h, .dr-panel__all, .dr-panel__fold, .dr-panel__theme, .dr-panel__wait, [data-list='history']) {
+  .dr-panel :is(.dr-panel__h, .dr-panel__all, .dr-panel__theme, .dr-panel__wait, [data-list='history']) {
     display: none;
   }
 
   .dr-panel__in {
     padding-inline: 1.1rem 0.9rem;
+  }
+
+  /* Its button under the mark: the only way in for a finger (below). */
+  .dr-panel__top {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  /* Under the signs' own middle, which is a little left of 44px. */
+  .dr-panel__fold {
+    margin: 0 0 0 -0.35rem;
   }
 
   .dr-panel .dr-me {
@@ -415,12 +426,28 @@
     margin-top: 1.2rem;
   }
 
+  /* A payment's dot over their name's sign, each with its own 44px. */
+  .dr-panel__me {
+    flex-direction: column-reverse;
+    align-items: flex-start;
+  }
+
+  .dr-panel__me .dr-panel__a {
+    min-width: var(--tap);
+  }
+
   .dr-panel__due {
-    position: absolute;
-    left: 1.45rem;
-    top: -0.1rem;
-    width: 1.7rem;
-    height: 1.7rem;
+    margin: 0 0 0 -0.35rem;
+  }
+}
+
+/* A pointer that rests on the folded panel opens it, so there it needs no
+   button. A touch screen keeps it. */
+@media (hover: hover) {
+  @container panel (max-width: 9rem) {
+    .dr-panel__fold {
+      display: none;
+    }
   }
 }
 
@@ -486,7 +513,8 @@
 
 /* ── The phone's top bar ── */
 @media (max-width: 63.99rem) {
-  .org-layout[data-look='drawn'][data-frame='inside'] {
+  /* Twice the look: the layout's own rule for it is as strong as one, and later. */
+  .org-layout[data-look='drawn'][data-frame='inside'][data-look] {
     --frame-top-h: var(--bar);
   }
 

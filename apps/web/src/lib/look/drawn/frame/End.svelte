@@ -94,10 +94,6 @@
   $effect(() => {
     ready = true;
   });
-
-  function onfocusin(event: FocusEvent) {
-    if (event.target instanceof Element && event.target.matches(':focus-visible')) drawIn.open();
-  }
 </script>
 
 {#snippet slot()}
@@ -124,7 +120,7 @@
   data-ready={ready ? '' : undefined}
   data-pane={sidePanelShown() || (docked && player.upNext) ? '' : undefined}
   bind:this={foot}
-  {onfocusin}
+  onfocusin={drawIn.onfocusin}
   {@attach drawIn.follow}
 >
   <div class="dr-act">

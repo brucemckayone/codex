@@ -1,7 +1,8 @@
 <!--
   @component The phone's top bar (below 1024): the mark and name, which lead
   to For you, and the Menu. It lies on the page, takes paper of its own once
-  the page is scrolled, and leaves as the dock draws in.
+  the page is scrolled, and leaves as the dock draws in. A Tab into it brings
+  it back.
 -->
 <script lang="ts">
   import { dueBadgeLabel } from '$lib/membership/payment-due';
@@ -24,7 +25,12 @@
   const uid = $props.id();
 </script>
 
-<header class="dr-bar" data-lifted={drawIn.lifted ? '' : undefined} {@attach drawIn.follow}>
+<header
+  class="dr-bar"
+  data-lifted={drawIn.lifted ? '' : undefined}
+  onfocusin={drawIn.onfocusin}
+  {@attach drawIn.follow}
+>
   <a class="dr-me" href="/"><Mark /><span>{org.name}</span></a>
   <button
     type="button"

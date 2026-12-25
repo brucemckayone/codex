@@ -85,6 +85,14 @@ export const drawIn = {
     lifted = y > LIFTED;
     paint(0);
   },
+  /** The keyboard has come into a part of the frame: it is there to be seen. */
+  onfocusin(event: FocusEvent): void {
+    if (
+      event.target instanceof Element &&
+      event.target.matches(':focus-visible')
+    )
+      drawIn.open();
+  },
   /** Open it where they can see it: the bubble was pressed. */
   unfold(): void {
     cancelAnimationFrame(frame);
