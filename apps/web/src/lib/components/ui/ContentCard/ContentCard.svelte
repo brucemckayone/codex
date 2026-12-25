@@ -411,7 +411,6 @@
   );
 
   const titleId = $derived(`cc-title-${id}`);
-  const profileHref = $derived(creator?.username ? `/@${creator.username}` : '#');
   const progressPercent = $derived(calculateProgressPercent(progress));
   const hasProgress = $derived(progress != null && (progress.completed || progressPercent > 0));
   const isCompleted = $derived(progress?.completed ?? false);
@@ -988,7 +987,7 @@
 
       {#if showCreator && creator}
         <div class="cc__creator">
-          <a href={profileHref} class="cc__creator-link">
+          <span class="cc__byline">
             <Avatar src={creator.avatar} class="cc__creator-avatar">
               <AvatarImage src={creator.avatar} alt={creator.displayName ?? 'Creator'} />
               <AvatarFallback>{creator.displayName?.charAt(0).toUpperCase() ?? '?'}</AvatarFallback>
@@ -996,7 +995,7 @@
             <span class="cc__creator-name">
               {creator.displayName ?? creator.username ?? '?'}
             </span>
-          </a>
+          </span>
         </div>
       {/if}
     </div>
@@ -1007,13 +1006,13 @@
            the same media-plus-byline baseline articles already had. The title
            lives INSIDE the cover and is NOT repeated here. (Codex-p7wc8) -->
       <div class="cc__article-caption">
-        <a href={profileHref} class="cc__creator-link">
+        <span class="cc__byline">
           <Avatar src={creator?.avatar} class="cc__creator-avatar">
             <AvatarImage src={creator?.avatar} alt={captionName} />
             <AvatarFallback>{captionName.charAt(0).toUpperCase()}</AvatarFallback>
           </Avatar>
           <span class="cc__creator-name">{captionName}</span>
-        </a>
+        </span>
         {#if isArticle && articleReadTime}
           <span class="cc__article-sep" aria-hidden="true">·</span>
           <span class="cc__article-read-time">{articleReadTime}</span>
@@ -1067,7 +1066,7 @@
 
   /* Full-card click target — title link expands via ::after to cover the
      whole card. Single anchor, single focus target, no aria-hidden hack.
-     Sibling links (.cc__creator-link, .cc__access-cta) escape via their
+     Sibling links (.cc__access-cta) escape via their
      own position: relative + higher z-index. */
   .cc__title a::after {
     content: '';
@@ -1493,23 +1492,17 @@
     margin-top: auto;
   }
 
-  .cc__creator-link {
+  /* A name and no link: no list says where a maker's own page is, and a press
+     on it is a press on the card. */
+  .cc__byline {
     display: flex;
     align-items: center;
     gap: var(--space-2);
-    text-decoration: none;
-    position: relative;
-    z-index: 2;
-  }
-
-  .cc__creator-link:hover .cc__creator-name {
-    color: var(--color-link);
   }
 
   .cc__creator-name {
     font-size: var(--text-sm);
     color: var(--color-text-secondary);
-    transition: color var(--duration-fast) var(--ease-default);
   }
 
   :global(.cc__creator-avatar) {
