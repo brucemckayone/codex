@@ -6,6 +6,7 @@
  * Every list here is the same for everyone: nothing about the person looking
  * is read or kept (D2's first rule).
  */
+import { coverEngravingAt } from '@codex/validation/pure';
 import type { JourneyCardRow } from '$lib/components/journeys/journey-entry-card';
 import { deriveContentAccessKind } from '$lib/utils/content-access';
 import { getThumbnailDimensions } from '$lib/utils/image';
@@ -128,9 +129,14 @@ export interface PortalRow {
 export type FrontPortalRow = PortalRow &
   JourneyCardRow & {
     courseId?: string;
-    /** The cover as an engraving, once there is one: a look may draw it. */
-    coverEngraving?: { paper: string; dark: string } | null;
+    /** The word of the cover's engraving, once there is one ({@link engravingOf}). */
+    engraving?: string;
   };
+
+/** A portal's cover as an engraving, once there is one: a look may draw it. */
+export const engravingOf = (
+  row: Pick<FrontPortalRow, 'coverImageUrl' | 'engraving'>
+) => coverEngravingAt(row.coverImageUrl, row.engraving);
 
 export function portalOf(row: PortalRow): FrontPortal {
   return {

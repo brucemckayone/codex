@@ -3107,7 +3107,13 @@ test.describe
         orgUrl(baseURL ?? '', BONES, '/__data.json')
       );
       expect(res.ok()).toBe(true);
-      const kb = pageDataBytes(await res.text()) / 1024;
+      const body = await res.text();
+      // The seed gives each of its portals an engraved cover, so they are
+      // weighed: without them this passed a page that broke its budget.
+      expect(new Set(body.match(/"ink1-[0-9a-f]{8}"/g)).size).toBeGreaterThan(
+        3
+      );
+      const kb = pageDataBytes(body) / 1024;
       expect(kb).toBeLessThanOrEqual(limit);
     });
   });
