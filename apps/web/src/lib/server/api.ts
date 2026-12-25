@@ -1869,6 +1869,18 @@ export function createServerApi(
           )}`
         ),
 
+      /**
+       * The pieces in this org that the caller's portals open to them (ids),
+       * of those a card would ask money, a membership or a follow for.
+       */
+      listPiecesOpenedByPortals: (organizationId: string) =>
+        request<string[]>(
+          'access',
+          `/api/journeys/user/opened-pieces?organizationId=${encodeURIComponent(
+            organizationId
+          )}`
+        ),
+
       /** In-course player payload (practice + playlist + signed stream URL). */
       inCoursePractice: (courseId: string, contentSlug: string) =>
         request<InCoursePracticeResponse | null>(

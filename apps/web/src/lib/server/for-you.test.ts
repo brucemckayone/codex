@@ -48,6 +48,7 @@ function fakeApi() {
       ]),
     },
     access: {
+      listPiecesOpenedByPortals: vi.fn(async (_orgId: string) => ['in-1']),
       listEnrolledJourneys: vi.fn(async () => [
         { pageId: 'p1', courseId: 'c1' },
       ]),
@@ -181,7 +182,9 @@ describe('what opens the cards (Codex-4mxee.5.4)', () => {
       following: true,
       // A bought portal counts too: its card says bought, never its price.
       bought: ['bought-1', 'course-1'],
+      inPortals: ['in-1'],
     });
+    expect(api.access.listPiecesOpenedByPortals).toHaveBeenCalledWith(ORG.id);
     const params = api.account.getPurchaseHistory.mock.calls[0]?.[0];
     expect(params?.get('status')).toBe('completed');
     // The cards need no plans list.
@@ -198,6 +201,13 @@ describe('what opens the cards (Codex-4mxee.5.4)', () => {
 
   it('a failed purchases read fails the labels, never prices what was bought', async () => {
     api.account.getPurchaseHistory.mockRejectedValueOnce(new Error('500'));
+    await expect(readCardAccess(api as never, ORG.id)).rejects.toThrow();
+  });
+
+  it('so does a failed read of what their portals open: never a price on what is open', async () => {
+    api.access.listPiecesOpenedByPortals.mockRejectedValueOnce(
+      new Error('500')
+    );
     await expect(readCardAccess(api as never, ORG.id)).rejects.toThrow();
   });
 });

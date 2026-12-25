@@ -118,6 +118,11 @@ export interface ForYouAccess {
   following: boolean;
   /** What they bought: the pieces' content ids and the portals' course ids. */
   bought: string[];
+  /**
+   * The pieces their portals open to them (content ids), of those a card
+   * would ask something for. Absent on a copy kept from before it was read.
+   */
+  inPortals?: string[];
 }
 
 /** Continue: what this person is part-way through here, and how many. */

@@ -503,6 +503,33 @@ app.get(
 );
 
 /**
+ * GET /api/journeys/user/opened-pieces?organizationId=
+ *
+ * The ids of the pieces in one space that the CALLER's portals open to them,
+ * so that no card asks them for money, a membership or a follow it does not
+ * need. The person is the session's, never a parameter. `[]` when their
+ * portals open none.
+ * @returns {string[]}
+ */
+app.get(
+  '/user/opened-pieces',
+  procedure({
+    policy: {
+      auth: 'required',
+      rateLimit: 'api', // 100 req/min
+    },
+    input: {
+      query: userEnrollmentsQuerySchema,
+    },
+    handler: async (ctx): Promise<string[]> =>
+      ctx.services.access.listPiecesOpenedByPortals(
+        ctx.user.id,
+        ctx.input.query.organizationId
+      ),
+  })
+);
+
+/**
  * Why a practice on the path does not open, when it is something to say and
  * not a fault: it is for the team, or its film has no playable file yet (which
  * is only found once access is granted). Trying again would change neither.

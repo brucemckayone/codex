@@ -573,6 +573,7 @@
   "card_play_here": "Continue {title}",
   "card_access_followers": "Free for followers",
   "card_access_included": "Included with membership",
+  "card_access_portal": "In a portal of yours",
   "card_cta_view_profile": "View profile",
   "card_progress_label": "{title} progress",
   "card_badge_paused": "Paused",
