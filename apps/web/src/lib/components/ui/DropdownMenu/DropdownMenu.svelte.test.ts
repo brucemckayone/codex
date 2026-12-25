@@ -62,6 +62,17 @@ describe('DropdownMenu', () => {
     ).toBeNull();
   });
 
+  test('takes no focus as the page is drawn, whether or not it is told how it starts', async () => {
+    for (const props of [{ open: false }, {}, { defaultOpen: false }]) {
+      component = mount(DropdownMenuHarness, { target: document.body, props });
+      flushSync();
+      await new Promise((done) => setTimeout(done, 5));
+      expect(document.activeElement).toBe(document.body);
+      unmount(component);
+      component = null;
+    }
+  });
+
   test('renders menu content when open', () => {
     component = mount(DropdownMenuHarness, {
       target: document.body,

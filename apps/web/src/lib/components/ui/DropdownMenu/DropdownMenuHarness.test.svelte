@@ -19,7 +19,7 @@
 
   let {
     open = $bindable(false),
-    defaultOpen = false,
+    defaultOpen,
     onOpenChange,
     onKeep,
     contentAttrs = {},
