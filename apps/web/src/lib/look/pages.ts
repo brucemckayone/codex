@@ -47,14 +47,10 @@ export async function drawnPage<K extends DrawnName>(
   return page.default as DrawnPage<K>;
 }
 
-/**
- * The frame round every page, for the look: its styles, its typeface, and what
- * stands before the page (`Start`: the panel, the top bar) and after it
- * (`End`: the dock, the bar at the foot). Null for today's.
- */
-export async function drawnFrame({ depends }: { depends: Depends }, org: Org) {
-  depends(LOOK_PREVIEW);
-  if (shownLook(org) !== 'drawn') return null;
+/** The frame's parts, read once and then the same object: a move redraws nothing. */
+let frame: ReturnType<typeof readFrame> | null = null;
+
+async function readFrame() {
   const [{ FONTS, SHEETS }, { landOf }, start, end, { ripple }] =
     await Promise.all([
       import('./drawn/sheets'),
@@ -72,4 +68,32 @@ export async function drawnFrame({ depends }: { depends: Depends }, org: Org) {
     /** How Search comes out of its button. */
     searchMotion: ripple,
   };
+}
+
+/** The studio keeps the platform's own dress, whatever its space wears. */
+const STUDIO = '/_org/[slug]/studio';
+
+/**
+ * The frame round every page, for the look: its styles, its typeface, and what
+ * stands before the page (`Start`: the panel, the top bar) and after it
+ * (`End`: the dock, the bar at the foot). Null for today's, and in the studio,
+ * which sits under the same layout and never draws it.
+ *
+ * THE LOOK IS ASKED FIRST. Kit runs a load again on every move once it has
+ * read `route.id`, and this is the load of every page of every space: only
+ * the space with the look may get as far as its route.
+ */
+export async function drawnFrame(
+  event: { depends: Depends; route: { id: string | null } },
+  org: Org
+) {
+  event.depends(LOOK_PREVIEW);
+  if (shownLook(org) !== 'drawn') return null;
+  if (event.route.id?.startsWith(STUDIO)) return null;
+  // A read that failed is asked again at the next move.
+  frame ??= readFrame().catch((error: unknown) => {
+    frame = null;
+    throw error;
+  });
+  return frame;
 }

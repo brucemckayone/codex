@@ -447,6 +447,16 @@ describe('DropdownMenuTrigger', () => {
     document.body.innerHTML = '';
   });
 
+  test('says that it opens a menu, open or shut', () => {
+    component = mount(DropdownMenuHarness, {
+      target: document.body,
+      props: { open: false },
+    });
+    flushSync();
+    const trigger = document.querySelector('[data-testid="dropdown-trigger"]');
+    expect(trigger?.getAttribute('aria-haspopup')).toBe('menu');
+  });
+
   test('has aria-expanded reflecting open state', () => {
     component = mount(DropdownMenuHarness, {
       target: document.body,

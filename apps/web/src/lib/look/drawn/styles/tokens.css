@@ -123,6 +123,14 @@ html :where(.org-layout[data-look='drawn']) small {
   color: inherit;
 }
 
+html :where(.org-layout[data-look='drawn']) blockquote {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  font-style: normal;
+}
+
 html :where(.org-layout[data-look='drawn']) :is(h1, h2, h3, h4) {
   font-family: var(--font-heading);
   font-weight: 500;
