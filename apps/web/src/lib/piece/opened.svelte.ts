@@ -174,6 +174,21 @@ export function createOpenedPiece<Item>(read: () => PieceOpened<Item>) {
     });
   });
 
+  // ── What they hold in this space ──
+  let held = $state<ForYouAccess | null>(null);
+  let heldAsked: unknown = null;
+  $effect(() => {
+    const promise = read().cardAccess;
+    untrack(() => {
+      if (promise === heldAsked) return;
+      heldAsked = promise;
+      void promise.then((answer) => {
+        // The same person on every piece: what is known stays until it is known again.
+        if (heldAsked === promise && answer.ok) held = answer.value;
+      });
+    });
+  });
+
   /**
    * Every portal it is in, with how far they are in theirs and what the
    * others take. A stranger's access is nobody's; theirs, when it could not
@@ -256,6 +271,10 @@ export function createOpenedPiece<Item>(read: () => PieceOpened<Item>) {
     get maker() {
       return maker;
     },
+    /** What they hold here. Null until it is read, and when it could not be. */
+    get held() {
+      return held;
+    },
     get portals() {
       return portals;
     },
@@ -283,4 +302,6 @@ export function createOpenedPiece<Item>(read: () => PieceOpened<Item>) {
   };
 }
 
-export type OpenedPiece = ReturnType<typeof createOpenedPiece>;
+export type OpenedPiece<Item = unknown> = ReturnType<
+  typeof createOpenedPiece<Item>
+>;

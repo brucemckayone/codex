@@ -358,3 +358,23 @@ it('knows what waits after it only while it is the one playing', () => {
   player.piece = { id: 'one' };
   expect(opened.upNext).toBe(true);
 });
+
+describe('what they hold here', () => {
+  it('is nothing known until it is read, and stays from one piece to the next', async () => {
+    const opened = open(piece('one'));
+    expect(opened.held).toBeNull();
+    await settle();
+    expect(opened.held).toEqual(VISITOR);
+    go(piece('two', { cardAccess: NEVER }));
+    await settle();
+    expect(opened.held).toEqual(VISITOR);
+  });
+
+  it('is not taken for nothing when it could not be read', async () => {
+    const opened = open(
+      piece('one', { cardAccess: Promise.resolve({ ok: false }) })
+    );
+    await settle();
+    expect(opened.held).toBeNull();
+  });
+});
