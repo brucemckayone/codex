@@ -37,6 +37,7 @@
     onceJoined,
     piecesIn,
     portalsFound,
+    type MakerSays,
     readVisitor,
     saidOf,
     visitorAddress,
@@ -44,6 +45,7 @@
   } from '../explore/visitor';
   import { visitorField } from '../explore/visitor-field.svelte';
   import VisitorCard from '../explore/VisitorCard.svelte';
+  import VisitorMaker from '../explore/VisitorMaker.svelte';
   import VisitorFind from '../explore/VisitorFind.svelte';
   import VisitorRows from '../explore/VisitorRows.svelte';
   import { closesUp } from '../filter/close-up.svelte';
@@ -59,13 +61,14 @@
     shelves: ExploreShelves;
     portals: ForYouRead<TopicPortal[]>;
     about: Readonly<Record<string, string>>;
+    makers: Readonly<Record<string, MakerSays>>;
     org: { id: string; slug: string; name: string };
     signedIn: boolean;
     /** The space sells one. */
     membership: boolean;
   }
 
-  const { shelves, portals, about, org, signedIn, membership }: Props = $props();
+  const { shelves, portals, about, makers, org, signedIn, membership }: Props = $props();
 
   // ── What there is ───────────────────────────────────────────────────
   const { people } = $derived(shelves);
@@ -189,6 +192,10 @@
     </Row>
   {/if}
 {/snippet}
+{#snippet before()}
+  {#each people.filter(({ id }) => id === chosen.by) as maker (maker.id)}<VisitorMaker {maker} says={makers[maker.id]} />{/each}
+  {@render gateRow()}
+{/snippet}
 {#snippet card(piece: (typeof all)[number])}
   <VisitorCard {piece} {org} {access} {signedIn} sizes="(max-width: 43.75rem) 44vw, 17rem" />
 {/snippet}
@@ -247,7 +254,7 @@
             capped={capped ? all.length : null}
             clear="/explore"
             {card}
-            before={gateRow}
+            {before}
             others={portals.ok ? gatesFound.length : null}
           />
         {:else}

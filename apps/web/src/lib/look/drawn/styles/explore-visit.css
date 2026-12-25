@@ -10,6 +10,8 @@
 /* a list with portals in it: they stand first, then the pieces under a name of their own */
 .xv .xp-r .row h2{font-size:var(--text-h2)}.xv .xp-r>.fl-un+.fl-long>.xp-g:first-child{margin-top:var(--gap-4)}.xv .xp-r>.fl-un+.fl-long>.fl-un:first-child{margin-top:var(--gap-4);font-size:var(--text-lg)}
 .xv-d{margin-top:.3rem;font-size:var(--text-sm);line-height:1.45}
+/* who made them, over their list */
+.xv-by{display:flex;flex-wrap:wrap;align-items:flex-start;gap:var(--gap-4) var(--gap-5);margin-top:var(--gap-5)}.xv-by>.ink-edge{flex:none;width:7rem;height:7rem}.xv-by img{display:block;width:100%;height:100%;object-fit:cover}.xv-by>div{flex:1 1 16rem;max-width:38rem;line-height:1.55;overflow-wrap:break-word}.xv-by__l{display:flex;flex-wrap:wrap;gap:0 1.5rem;margin-top:var(--gap-2)}.xv-by__l a{display:inline-flex;align-items:center;min-height:var(--tap)}
 /* the way in, at the end of what is free */
 .xv-join{display:grid;align-content:center;justify-items:start;gap:.7rem;aspect-ratio:270/169;padding:0 1rem}.xv-join p{font-size:var(--text-sm)}
 /* and at the end of the page */

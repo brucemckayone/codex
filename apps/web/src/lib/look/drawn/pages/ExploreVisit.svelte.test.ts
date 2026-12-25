@@ -126,6 +126,12 @@ async function show(
       },
       portals: more.portals ?? { ok: true, value: [PORTAL] },
       about: { 'film 1': 'Slow work with the breath.' },
+      makers: {
+        luzura: {
+          bio: 'Sits with people.',
+          links: [{ to: 'website', href: 'https://luzura.example' }],
+        },
+      },
       org: { id: 'o', slug: 'of-blood-and-bones', name: 'MARROW' },
       signedIn: more.signedIn ?? false,
       membership: more.membership ?? true,
@@ -271,6 +277,19 @@ describe('Explore, for a visitor', () => {
     );
     expect(text()).not.toContain(m.drawn_explore_none());
     expect(text()).not.toContain(m.drawn_menu_explore());
+  });
+
+  it('says who made them, once one maker is asked for', async () => {
+    await show();
+    expect(text()).not.toContain('Sits with people.');
+    close();
+    await show({}, '/explore?creator=luzura');
+    expect(root.querySelector('.xp-r')?.textContent).toContain(
+      'Sits with people.'
+    );
+    const away = link(m.account_social_website());
+    expect(away?.getAttribute('href')).toBe('https://luzura.example');
+    expect(away?.textContent).toContain('Luzura Peralta');
   });
 
   it('sifts by a letter or two, and never puts them in the address', async () => {

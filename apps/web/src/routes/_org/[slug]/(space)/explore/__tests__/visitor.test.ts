@@ -113,6 +113,34 @@ describe('Explore, read for a visitor', () => {
     });
   });
 
+  it('sends what a maker says, of those who made something here, and only links that leave for the web', async () => {
+    const person = {
+      id: 'u1',
+      name: 'Luzura Peralta',
+      username: 'luzura',
+      avatarUrl: null,
+      bio: 'Sits with people.',
+      socialLinks: {
+        twitter: '@luzura',
+        website: 'https://luzura.example',
+        youtube: 'javascript:alert(1)',
+      },
+    };
+    getPublicCreators.mockResolvedValue({
+      items: [person, { ...person, id: 'u2' }],
+    });
+    expect((await read()).makers).toEqual({
+      u1: {
+        bio: 'Sits with people.',
+        links: [{ to: 'website', href: 'https://luzura.example' }],
+      },
+    });
+    getPublicCreators.mockResolvedValue({
+      items: [{ ...person, bio: null, socialLinks: null }],
+    });
+    expect((await read()).makers).toEqual({});
+  });
+
   it('knows a stranger has nothing, and what somebody signed in has bought', async () => {
     expect((await read()).shelves.access).toMatchObject({
       ok: true,

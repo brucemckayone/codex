@@ -611,7 +611,7 @@
 <drawn.Page data={drawn.sets} kind={null} org={data.org} again={readAgain} />
 {:else}
 {#each visiting ? [visiting] : [] as visit ('visit')}
-<visit.Page shelves={visit.shelves} portals={visit.portals} about={visit.about} org={data.org} signedIn={!!data.user} membership={data.enableSubscriptions} />
+<visit.Page shelves={visit.shelves} portals={visit.portals} about={visit.about} makers={visit.makers} org={data.org} signedIn={!!data.user} membership={data.enableSubscriptions} />
 {:else}
 <div class="explore">
   <!--
