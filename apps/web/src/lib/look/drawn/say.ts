@@ -1,0 +1,143 @@
+/**
+ * What the drawn look says about a piece or a portal, in its own words. The
+ * facts are the app's (`$lib/for-you/takes` decides what something takes);
+ * only the wording is here, so every page says the same thing the same way.
+ */
+import {
+  portalTakesOf,
+  type Takes,
+  type TakesItem,
+  takesOf,
+} from '$lib/for-you/takes';
+import type { ForYouAccess, ForYouRead } from '$lib/for-you/types';
+import type { JourneyCardView } from '$lib/page-builder';
+import {
+  continueProgress,
+  formatDurationHuman,
+  formatPrice,
+} from '$lib/utils/format';
+import * as m from '$paraglide/messages';
+
+export type Kind = 'video' | 'audio' | 'written' | 'article';
+
+export function kindName(kind: Kind): string {
+  if (kind === 'video') return m.drawn_kind_film();
+  if (kind === 'audio') return m.drawn_kind_recording();
+  return m.drawn_kind_read();
+}
+
+/** "Film, 20 min". With no length known, only the kind: never a guess. */
+export function whatIs(kind: Kind, seconds: number | null | undefined): string {
+  const time = formatDurationHuman(seconds);
+  return time
+    ? m.drawn_kind_long({ kind: kindName(kind), time })
+    : kindName(kind);
+}
+
+/** "Portal, 4 practices". */
+export function whatPortal(practices: number): string {
+  if (practices === 0) return m.drawn_kind_portal();
+  return practices === 1
+    ? m.drawn_portal_practices_one()
+    : m.drawn_portal_practices({ count: String(practices) });
+}
+
+/** How far in: a percent under way, and what is left of it, in words. */
+export interface Far {
+  /** 0 to 1. */
+  at: number;
+  /** "12 min left", or how far through when it has no length. */
+  left: string;
+}
+
+export function farOf(
+  progress: { positionSeconds: number; durationSeconds: number },
+  length: number | null
+): Far {
+  const p = continueProgress(
+    progress.positionSeconds,
+    progress.durationSeconds,
+    length
+  );
+  const at = Math.min(0.995, Math.max(0.001, (p.percent ?? 0) / 100));
+  // Under a minute is still "1 min left": it has not ended.
+  const time = p.length > 0 ? formatDurationHuman(Math.max(60, p.left)) : '';
+  if (time) return { at, left: m.library_time_remaining({ time }) };
+  return { at, left: p.percent === null ? m.drawn_far_begun() : roughly(at) };
+}
+
+function roughly(at: number): string {
+  if (at < 0.3) return m.drawn_far_begun();
+  if (at < 0.56) return m.drawn_far_half();
+  if (at < 0.8) return m.drawn_far_past();
+  return m.drawn_far_nearly();
+}
+
+/** What something takes, in words; null when it is open, bought or unknown. */
+function howWords(takes: Takes, onPlan: boolean): string | null {
+  switch (takes.kind) {
+    case 'open':
+    case 'bought':
+      return null;
+    case 'followers':
+      return m.drawn_how_join();
+    case 'members':
+      return m.drawn_how_member();
+    case 'price': {
+      const price = formatPrice(takes.cents);
+      return onPlan
+        ? m.drawn_how_either({ price })
+        : m.drawn_how_keep({ price });
+    }
+  }
+}
+
+/**
+ * How a piece is had, for its card: "£12.99 to keep", "With membership", or
+ * both ways. Nothing when it is open to them. Nothing either when what they
+ * hold could not be read: a wrong "with membership" is worse than silence,
+ * and the piece's own page always says.
+ */
+export function howPiece(
+  item: TakesItem,
+  access: ForYouRead<ForYouAccess>
+): string | null {
+  if (!access.ok) return null;
+  return howWords(
+    takesOf(item, access.value),
+    item.isTierGated === true && (item.includedInTierIds ?? []).length > 0
+  );
+}
+
+/** The same for a portal, and whether it is open to them already. */
+export function howPortal(
+  portal: Pick<
+    JourneyCardView,
+    'pageId' | 'courseId' | 'priceCents' | 'includedInTierIds'
+  >,
+  access: ForYouRead<ForYouAccess>,
+  yours: ReadonlySet<string>
+): { open: boolean; words: string | null } {
+  if (!access.ok) return { open: false, words: null };
+  const takes = portalTakesOf(portal, access.value, yours);
+  const open = takes.kind === 'open' || takes.kind === 'bought';
+  return {
+    open,
+    words: open
+      ? null
+      : howWords(takes, (portal.includedInTierIds ?? []).length > 0),
+  };
+}
+
+export const countPieces = (n: number): string =>
+  n === 1 ? m.drawn_pieces_one() : m.drawn_pieces({ count: String(n) });
+
+export const countPractices = (n: number): string =>
+  n === 1
+    ? m.card_meta_practices_one({ count: n })
+    : m.card_meta_practices({ count: n });
+
+export const countStages = (n: number): string =>
+  n === 1
+    ? m.card_meta_stages_one({ count: n })
+    : m.card_meta_stages({ count: n });

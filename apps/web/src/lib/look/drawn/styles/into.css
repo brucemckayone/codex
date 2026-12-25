@@ -2,7 +2,6 @@
 .px{display:block;color:inherit;text-decoration:none}.px__p{position:relative;display:block}.px__p img{display:block;width:100%;height:auto;aspect-ratio:3/2;transition:scale 1.6s var(--ease);transform-origin:var(--ox,50%) var(--oy,50%)}
 /* the light: over the opening in its drawing, and only the pale part takes it */
 .px__p i{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse var(--rx,20%) var(--ry,44%) at var(--ox,50%) var(--oy,50%),var(--color-glow),#f3a05099 45%,transparent);mix-blend-mode:multiply;opacity:.22;transition:opacity .9s ease}.px:is(:hover,:focus-visible) .px__p i,.px__p[data-lit] i{opacity:1}.px:is(:hover,:focus-visible) .px__p img{scale:1.035}
-.px[data-p=bone-deep]{--ox:59%;--oy:27%;--rx:34%;--ry:26%}.px[data-p=tending-the-grief]{--ox:49%;--oy:45%;--rx:22%;--ry:44%}.px[data-p=ancestral-threads]{--ox:50%;--oy:49%;--rx:20%;--ry:50%}.px[data-p=return-to-the-shoreline]{--ox:59%;--oy:50%;--rx:24%;--ry:49%}
 .px__w,.px__w>span{display:block}.px h4{margin-bottom:0}.px .px__w :is(h3,h4){font:500 min(clamp(2.1rem,3.7vw,3.3rem),11.5vw)/1.04 var(--font-heading);letter-spacing:-.03em;color:var(--color-heading);margin-top:.35rem}.px__l{margin-top:var(--gap-4);font-size:var(--text-lg);line-height:1.5}.px .px__s{margin-top:var(--gap-4);display:grid;gap:.15rem}.px__s b{font-weight:600}.px__s i{font-style:normal}.px__n{margin-top:var(--gap-4)}.px__n b{display:block;font-weight:600}
 .px .px__go{display:inline-flex;align-items:center;gap:.45rem;min-height:var(--tap);margin-top:var(--gap-2);color:var(--color-heading);font-weight:600;font-size:var(--text-lg)}.px__go .ink-under::after{clip-path:inset(0)}.px__go .ink-i{width:1.15rem;height:1.15rem;margin-top:.15rem;transition:translate .4s var(--ease)}.px:is(:hover,:focus-visible) .px__go .ink-i{translate:.35rem 0}
 .px:not(.px--big) .px__w :is(h3,h4){font-size:1.9rem}.px:not(.px--big) .px__p{margin-inline:max(-.8rem,var(--space-page)*-.7)}.px:not(.px--big) .px__l{font-size:var(--text-base);margin-top:var(--gap-2)}.px:not(.px--big) .px__n{margin-top:var(--gap-2)}.px:not(.px--big) .px__go{font-size:var(--text-base);margin-top:0}
@@ -12,4 +11,4 @@
 [data-theme=dark] .px__p i{mix-blend-mode:soft-light}
 .px:hover .px__w :is(h3,h4){text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.2em}
 /* Up next stands at the right, on a small computer: one under the other */
-@media (min-width:64rem) and (max-width:79.99rem){:root[data-side] .px--big{grid-template-columns:minmax(0,1fr);gap:.4rem}:root[data-side] .px--big .px__p{order:0;margin:0}}
+@media (min-width:64rem) and (max-width:79.99rem){.org-layout[data-side] .px--big{grid-template-columns:minmax(0,1fr);gap:.4rem}.org-layout[data-side] .px--big .px__p{order:0;margin:0}}

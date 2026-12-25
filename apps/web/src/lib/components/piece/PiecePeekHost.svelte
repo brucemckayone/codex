@@ -60,7 +60,7 @@
 
   function cardLink(e: MouseEvent): { link: HTMLAnchorElement; href: string } | null {
     if (e.defaultPrevented || wide.current) return null;
-    const link = e.target instanceof Element ? e.target.closest('a.sc__link') : null;
+    const link = e.target instanceof Element ? e.target.closest('a.sc__link, a[data-peek]') : null;
     if (!(link instanceof HTMLAnchorElement)) return null;
     const href = peekHref(link.href, page.url, e);
     return href ? { link, href } : null;

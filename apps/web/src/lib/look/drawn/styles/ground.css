@@ -12,6 +12,9 @@
   --land: none;
   --land-h: clamp(9rem, 24vw, 21rem);
   position: relative;
+  /* The app's body is one screen tall and squeezes this box to fit it, with
+     the page running out below. The paper has to reach the end of the page. */
+  flex: none;
   background: var(--color-background) var(--grain) 0 0 / 420px;
 }
 
@@ -50,3 +53,15 @@
 [data-theme='dark'] .org-layout[data-land='forest'] { --land: url('../art/ground/forest-dark.webp'); }
 [data-theme='dark'] .org-layout[data-land='mist'] { --land: url('../art/ground/mist-dark.webp'); }
 [data-theme='dark'] .org-layout[data-land='moon'] { --land: url('../art/ground/moon-dark.webp'); }
+
+/* What takes the focus, or is jumped to, stops clear of the dock at the foot
+   and of the phone's bar at the top. */
+:root {
+  scroll-padding-block: 1.5rem 6.5rem;
+}
+
+@media (max-width: 63.99rem) {
+  :root {
+    scroll-padding-block: 5.4rem 7.5rem;
+  }
+}

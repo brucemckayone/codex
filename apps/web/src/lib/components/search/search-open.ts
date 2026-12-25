@@ -5,15 +5,21 @@
  * button a key grows it out of, read by the frame and the screen alike.
  */
 
-/** Every Search button: the action bar's, the dock's, the sidebar's. */
+/**
+ * Every Search button: the action bar's, the dock's, the sidebar's; and a
+ * look's own frame's (`$lib/look`), which say which of the three they are.
+ */
 export const SEARCH_BUTTONS =
-  '.action-bar__search, .dock__search, .rail-search-btn';
+  '.action-bar__search, .dock__search, .rail-search-btn, [data-seek]';
+
+/** The one that looks through everything, wherever it is pressed: the sidebar's. */
+export const SEARCH_EVERYTHING = '.rail-search-btn, [data-seek="panel"]';
 
 /** The Search button a key opens it from: the bar's or the sidebar's on a desktop, the dock's on a phone. */
 export function shownSearchButton(wide: boolean): Element | null {
   const selector = wide
-    ? '.action-bar__search, .rail-search-btn'
-    : '.dock__search';
+    ? '.action-bar__search, .rail-search-btn, [data-seek="bar"], [data-seek="panel"]'
+    : '.dock__search, [data-seek="dock"]';
   return (
     [...document.querySelectorAll(selector)].find(
       (el) => el.getClientRects().length > 0
