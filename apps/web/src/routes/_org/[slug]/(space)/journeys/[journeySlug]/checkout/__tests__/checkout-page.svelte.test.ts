@@ -233,8 +233,10 @@ describe('the button', () => {
     open();
     choose('subscription-monthly');
     await pay();
+    // `id` is the form's own key, which Kit adds and the server's schema
+    // drops: which portal it is comes from the slug alone.
     expect(form.submissions).toEqual([
-      { journeySlug: 'deep', offerId: 'subscription-monthly' },
+      { journeySlug: 'deep', offerId: 'subscription-monthly', id: 'c' },
     ]);
   });
 
@@ -255,6 +257,54 @@ describe('the button', () => {
     expect(text(button())).toContain('Taking you to checkout…');
     await new Promise((resolve) => setTimeout(resolve, 0));
     flushSync();
+    expect(button()?.disabled).toBe(false);
+  });
+});
+
+describe('from one portal’s checkout to another’s', () => {
+  const OTHER = { id: 'd', slug: 'other', title: 'Out of the dark' };
+  /** The page is kept, and given the next portal. */
+  function goOn(over: Data = {}) {
+    props.data = given({ course: OTHER, ...over });
+    flushSync();
+  }
+
+  it('what they chose there does not beat what this address asks for', () => {
+    open();
+    choose('tier:t1');
+    goOn({ preselectedOfferId: 'subscription-monthly' });
+    expect(chosen()).toBe('subscription-monthly');
+    expect(page()).toContain('Billed £9 per month for Out of the dark');
+  });
+
+  it('a refusal stays with the portal it was about', async () => {
+    form.__reset({
+      respond: () => ({
+        result: {
+          success: false,
+          error: 'That way in is no longer available.',
+        },
+      }),
+    });
+    open();
+    await pay();
+    expect(page()).toContain('That way in is no longer available.');
+    goOn();
+    expect(document.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('and so does a press that never got through', async () => {
+    form.__reset({
+      respond: () => {
+        throw new Error('Failed to fetch');
+      },
+    });
+    open();
+    await pay();
+    expect(document.querySelector('[role="alert"]')).not.toBeNull();
+    goOn();
+    expect(document.querySelector('[role="alert"]')).toBeNull();
+    // It can be pressed, and sends the portal that is on the screen.
     expect(button()?.disabled).toBe(false);
   });
 });

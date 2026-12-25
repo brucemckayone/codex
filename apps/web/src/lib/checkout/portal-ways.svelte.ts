@@ -4,7 +4,7 @@
  * look draws that; none works it out again.
  *
  * WHAT IS SENT: the portal's slug and the chosen way's id, by the form's own
- * fields (`journeySlug`, `offerId`), and nothing else. No price, plan or
+ * fields (`journeySlug`, `offerId`), and nothing else (Kit adds the form's key). No price, plan or
  * course leaves the page: the server resolves them again from those two, so
  * nothing drawn here can change what is charged. It is a real form post, so
  * it works with no script as well.
@@ -30,8 +30,15 @@ export interface PortalWaysGiven {
 export type PortalWays = ReturnType<typeof portalWays>;
 
 export function portalWays(given: () => PortalWaysGiven) {
+  /**
+   * The page is kept as somebody goes from one portal's checkout to another's,
+   * so what was chosen, sent and refused on one is held by its portal: none of
+   * it is the next one's.
+   */
+  const portal = $derived(given().course.id);
   /** Their own choice. It stays theirs when the page is read again. */
-  let picked = $state<string | null>(null);
+  let choice = $state<{ portal: string; way: string } | null>(null);
+  const picked = $derived(choice?.portal === portal ? choice.way : null);
   const there = (id: string | null): OfferPath | undefined =>
     given().offers.find((offer) => offer.id === id);
   /**
@@ -52,10 +59,16 @@ export function portalWays(given: () => PortalWaysGiven) {
    * here, and a request that never got through is said in the form instead of
    * taking the page.
    */
-  let lost = $state(false);
-  const attrs = startJourneyCheckout.enhance(async ({ submit }) => {
-    lost = false;
-    lost = !(await sent(submit, () => {}));
+  let lostAt = $state<string | null>(null);
+  // Kit keeps a form apart by its key, and sends that along as `id`: the
+  // server's schema has no such field and drops it.
+  const form = $derived(startJourneyCheckout.for(portal));
+  const attrs = $derived.by(() => {
+    const at = portal;
+    return form.enhance(async ({ submit }) => {
+      lostAt = null;
+      if (!(await sent(submit, () => {}))) lostAt = at;
+    });
   });
 
   const to = (surface: 'sales' | 'dashboard') => {
@@ -65,7 +78,9 @@ export function portalWays(given: () => PortalWaysGiven) {
 
   return {
     /** For the `<form>`: spread it. */
-    attrs,
+    get attrs() {
+      return attrs;
+    },
     /** Undefined only where nothing is on sale. */
     get chosen() {
       return chosen;
@@ -78,16 +93,16 @@ export function portalWays(given: () => PortalWaysGiven) {
       return !!asked && !!chosen && !there(asked);
     },
     choose(way: string) {
-      picked = way;
+      choice = { portal, way };
     },
     /** A press is out: the next one waits. */
     get sending() {
-      return startJourneyCheckout.pending > 0;
+      return form.pending > 0;
     },
     /** What did not work, to be read out: the server's own words, or that it never got through. */
     get problem(): string | null {
-      if (lost) return m.checkout_refusal_problem();
-      const { result } = startJourneyCheckout;
+      if (lostAt === portal) return m.checkout_refusal_problem();
+      const { result } = form;
       return result?.success === false ? result.error : null;
     },
     /** The portal's own page. */
