@@ -9,21 +9,14 @@
   and one banner for every failed payment), then two columns from 1024 (the
   plan and the portal plans; Payment and Receipts), one on a phone.
 
-  READS. The plan is the load's (awaited). The card, the receipts, what was
-  bought here and the portal plans are read here once the page is drawn
-  (`startMembershipReads`, each settled), into boxes already drawn; a failed
-  one keeps its box, says so, and offers Try again (that read alone).
-
-  WRITES answer with the plan's new row; the page takes it (`onplan`), and
-  For you's welcome follows on its next load. Change card is Stripe's own
-  page (`openBillingPortal`), which brings the person back here, read fresh.
+  What it reads, asks again and hands on is `$lib/membership/opened.svelte`,
+  shared with the drawn look: the plan is the load's (awaited), the rest is
+  read once the page is drawn, into boxes already drawn; a failed one keeps
+  its box, says so, and offers Try again (that read alone). WRITES answer with
+  the plan's new row; the page takes it (`onplan`), and For you's welcome
+  follows on its next load.
 -->
 <script lang="ts">
-  import type {
-    PlanInvoice,
-    PlanPaymentMethod,
-  } from '@codex/shared-types';
-  import { onMount } from 'svelte';
   import { page } from '$app/state';
   import {
     AlertCircleIcon,
@@ -31,27 +24,10 @@
     ChevronLeftIcon,
     CreditCardIcon,
   } from '$lib/components/ui/Icon';
-  import { toast } from '$lib/components/ui/Toast';
-  import type { ForYouRead } from '$lib/for-you/types';
-  import { retryOf } from '$lib/membership/course-plans';
-  import { bannerOf, type Failure } from '$lib/membership/payment-due';
-  import { headLine, planOf } from '$lib/membership/plan';
-  import { nextInvoices, settled, startMembershipReads } from '$lib/membership/reads';
-  import {
-    RECEIPTS_SHOWN,
-    type Receipt,
-    receiptDate,
-    receiptsOf,
-    stateWords,
-  } from '$lib/membership/receipts';
-  import { getPurchaseReceipt, listOrgPurchases, openBillingPortal } from '$lib/remote/account.remote';
-  import {
-    getMembershipCards,
-    listMembershipInvoices,
-    listOrgCoursePlans,
-  } from '$lib/remote/subscription.remote';
-  import type { MembershipPageData, PortalLook } from '$lib/server/membership-page';
-  import type { CurrentSubscription, PurchaseListItem, UserCourseSubscription } from '$lib/types';
+  import { brandName, openMembership } from '$lib/membership/opened.svelte';
+  import { headLine } from '$lib/membership/plan';
+  import { RECEIPTS_SHOWN, receiptDate, stateWords } from '$lib/membership/receipts';
+  import type { MembershipPageData } from '$lib/server/membership-page';
   import { formatPrice } from '$lib/utils/format';
   import * as m from '$paraglide/messages';
   import MembershipPlan from './MembershipPlan.svelte';
@@ -68,176 +44,12 @@
 
   const uid = $props.id();
 
-  // ── The plan (awaited) ─────────────────────────────────────────────
-  const planRead = data.plan;
-  let current = $state<CurrentSubscription | null>(planRead.ok ? planRead.value.current : null);
-  const tiers = planRead.ok ? planRead.value.tiers : [];
-  const plan = $derived(planOf({ current, tiers }));
-  const member = $derived(plan.kind === 'member' ? plan : null);
-
-  // ── The reads made here (streamed into their boxes) ────────────────
-  let cards = $state<ForYouRead<PlanPaymentMethod[]> | null>(null);
-  let purchases = $state<ForYouRead<PurchaseListItem[]> | null>(null);
-  let coursePlans = $state<ForYouRead<UserCourseSubscription[]> | null>(null);
-  let looks = $state<readonly PortalLook[]>([]);
-  let invoices = $state<PlanInvoice[]>([]);
-  let cursor = $state<string | null>(null);
-  let invoicesRead = $state<'wait' | 'ok' | 'failed'>('wait');
-  let loadingMore = $state(false);
-  let showAll = $state(false);
-
-  function takeInvoices(read: ForYouRead<{ items: PlanInvoice[]; nextCursor: string | null }>) {
-    if (!read.ok) {
-      invoicesRead = 'failed';
-      return;
-    }
-    invoices = read.value.items;
-    cursor = read.value.nextCursor;
-    invoicesRead = 'ok';
-  }
-
-  onMount(() => {
-    const reads = startMembershipReads(orgId);
-    void reads.cards.then((read) => (cards = read));
-    void reads.purchases.then((read) => (purchases = read));
-    void reads.plans.then((read) => (coursePlans = read));
-    void reads.invoices.then(takeInvoices);
-    void data.looks.then((read) => (looks = read.ok ? read.value : []));
-  });
-
-  // Try again: that read alone.
-  async function retryCards() {
-    cards = null;
-    cards = await settled('cards', () => getMembershipCards(orgId));
-  }
-  async function retryReceipts() {
-    invoicesRead = 'wait';
-    const [inv, bought] = await Promise.all([
-      settled('invoices', () =>
-        listMembershipInvoices({ organizationId: orgId, limit: RECEIPTS_SHOWN })
-      ),
-      purchases?.ok ? Promise.resolve(purchases) : settled('purchases', () => listOrgPurchases(orgId)),
-    ]);
-    purchases = bought;
-    takeInvoices(inv);
-  }
-  // Money moved (into yearly, paid today): that payment's receipt is new, so
-  // the first page of receipts is read again. The list stays as it was until
-  // the read lands, and stays if it fails (the move itself is done).
-  async function paid() {
-    const read = await settled('invoices', () =>
-      listMembershipInvoices({ organizationId: orgId, limit: RECEIPTS_SHOWN })
-    );
-    if (!read.ok) return;
-    showAll = false;
-    takeInvoices(read);
-  }
-  async function retryPlans() {
-    coursePlans = null;
-    coursePlans = await settled('portal plans', () => listOrgCoursePlans(orgId));
-  }
-
-  // ── What was bought here ───────────────────────────────────────────
-  const bought = $derived(purchases?.ok ? purchases.value : []);
-  const boughtTitles = $derived(
-    bought
-      .filter((purchase) => purchase.status === 'completed')
-      .map((purchase) => purchase.contentTitle ?? purchase.courseTitle ?? '')
-      .filter((title) => title !== '')
-  );
-  const plansHeld = $derived(coursePlans?.ok ? coursePlans.value : []);
-
-  // ── A failed payment, once for every plan ──────────────────────────
-  const cardList = $derived(cards?.ok ? cards.value : null);
-  const failures = $derived.by((): Failure[] => {
-    const out: Failure[] = [];
-    if (member?.standing === 'due' && current) {
-      out.push({
-        kind: 'membership',
-        name: member.tierName,
-        cents: member.priceCents,
-        retryAt: retryOf(cardList, 'membership', current.id),
-      });
-    }
-    for (const held of plansHeld) {
-      if (held.status === 'past_due') {
-        out.push({
-          kind: 'course',
-          name: held.course.title,
-          cents: held.amountCents ?? 0,
-          retryAt: retryOf(cardList, 'course', held.id),
-        });
-      }
-    }
-    return out;
-  });
-  const banner = $derived(bannerOf(failures));
-  const membershipRetry = $derived(current ? retryOf(cardList, 'membership', current.id) : null);
-
-  // ── Change card: Stripe's own page, then back here ─────────────────
-  let cardOpening = $state(false);
-  async function changeCard() {
-    cardOpening = true;
-    try {
-      const { url } = await openBillingPortal({ returnUrl: page.url.href });
-      window.location.assign(url);
-    } catch {
-      cardOpening = false;
-      toast.error(m.membership_card_open_failed());
-    }
-  }
-
-  // ── The cards, one row each (two plans can pay with two cards) ─────
-  type CardRow = { key: string; card: NonNullable<PlanPaymentMethod['card']>; plans: string[]; failing: boolean };
-  const cardRows = $derived.by((): CardRow[] => {
-    const rows = new Map<string, CardRow>();
-    for (const held of cardList ?? []) {
-      if (!held.card) continue;
-      const key = `${held.card.brand}:${held.card.last4}:${held.card.expMonth}:${held.card.expYear}`;
-      const row = rows.get(key) ?? { key, card: held.card, plans: [], failing: false };
-      row.plans.push(held.planName);
-      if (held.status === 'past_due') row.failing = true;
-      rows.set(key, row);
-    }
-    return [...rows.values()];
-  });
-  const brandName = (brand: string) => brand.charAt(0).toUpperCase() + brand.slice(1);
-  const showPayment = $derived(member !== null || plansHeld.length > 0 || bought.length > 0);
-
-  // ── Receipts: one list, newest first ───────────────────────────────
-  const receipts = $derived(receiptsOf(invoices, cursor !== null, bought));
-  const receiptsKnown = $derived(invoicesRead === 'ok' && purchases !== null);
-  const receiptsShown = $derived(showAll ? receipts : receipts.slice(0, RECEIPTS_SHOWN));
-
-  async function more() {
-    if (cursor) {
-      loadingMore = true;
-      const read = await nextInvoices(orgId, cursor);
-      loadingMore = false;
-      if (!read.ok) {
-        toast.error(m.membership_rc_failed());
-        return;
-      }
-      invoices = [...invoices, ...read.value.items];
-      cursor = read.value.nextCursor;
-      showAll = true;
-      return;
-    }
-    showAll = !showAll;
-  }
-
-  let receiptOpening = $state<string | null>(null);
-  async function openPurchaseReceipt(receipt: Receipt) {
-    if (receipt.source.type !== 'purchase') return;
-    receiptOpening = receipt.key;
-    try {
-      const { receiptUrl } = await getPurchaseReceipt({ purchaseId: receipt.source.id, organizationId: orgId });
-      window.location.assign(receiptUrl);
-    } catch {
-      receiptOpening = null;
-      toast.error(m.membership_receipt_failed());
-    }
-  }
+  const opened = openMembership({ data, orgId: () => orgId });
+  const { tiers, changeCard } = opened;
+  const plan = $derived(opened.plan);
+  const member = $derived(opened.member);
+  const bought = $derived(opened.bought);
+  const receipts = $derived(opened.receipts);
 
   const offer = $derived(plan.kind === 'none' ? plan.offer : null);
 </script>
@@ -248,15 +60,15 @@
       <p class="mem-back"><a href="/you"><ChevronLeftIcon />{m.membership_back()}</a></p>
       <div>
         <h1 class="mem-title">{member ? m.membership_page_title() : m.membership_title_none()}</h1>
-        {#if planRead.ok}
+        {#if opened.planRead}
           <p class="mem-line">{headLine(plan, bought.length > 0)}</p>
         {/if}
       </div>
-      {#each banner ? [banner] : [] as said (said)}
+      {#each opened.banner ? [opened.banner] : [] as said (said)}
         <p class="mem-banner" role="status">
           <AlertCircleIcon /><span>{said}</span>
-          <button type="button" class="mem-btn" data-v="primary" disabled={cardOpening} onclick={changeCard}>
-            {cardOpening ? m.membership_card_opening() : m.membership_change_card()}
+          <button type="button" class="mem-btn" data-v="primary" disabled={opened.cardOpening} onclick={changeCard}>
+            {opened.cardOpening ? m.membership_card_opening() : m.membership_change_card()}
           </button>
         </p>
       {/each}
@@ -264,7 +76,7 @@
 
     <div class="mem-cols">
       <div class="mem-col">
-        {#if !planRead.ok}
+        {#if !opened.planRead}
           <p class="mem-failed" role="status">{m.membership_plan_failed()}
             <a class="mem-more" href={page.url.pathname}>{m.membership_try_again()}</a></p>
         {:else}
@@ -274,11 +86,11 @@
               {tiers}
               {orgId}
               {orgName}
-              retryAt={membershipRetry}
-              {boughtTitles}
+              retryAt={opened.membershipRetry}
+              boughtTitles={opened.boughtTitles}
               choose={data.choose}
-              onplan={(next) => (current = next)}
-              onpaid={paid}
+              onplan={opened.take}
+              onpaid={opened.paid}
             />
           {:else}
             <section class="mem-part" aria-labelledby="{uid}-offer">
@@ -312,47 +124,47 @@
           {/each}
         {/if}
 
-        {#if coursePlans && !coursePlans.ok}
+        {#if opened.coursePlans && !opened.coursePlans.ok}
           <p class="mem-failed" role="status">{m.membership_pp_failed()}
-            <button type="button" class="mem-more" onclick={retryPlans}>{m.membership_try_again()}</button></p>
-        {:else if plansHeld.length > 0}
+            <button type="button" class="mem-more" onclick={opened.retryPlans}>{m.membership_try_again()}</button></p>
+        {:else if opened.plansHeld.length > 0}
           <PortalPlans
-            plans={plansHeld}
-            {looks}
-            cards={cardList}
+            plans={opened.plansHeld}
+            looks={opened.looks}
+            cards={opened.cardList}
             member={member !== null}
             {orgId}
             onchangecard={changeCard}
-            onpaid={paid}
-            {cardOpening}
+            onpaid={opened.paid}
+            cardOpening={opened.cardOpening}
           />
         {/if}
       </div>
 
       <div class="mem-col">
-        {#if showPayment}
+        {#if opened.showPayment}
           <section class="mem-part" aria-labelledby="{uid}-pay">
             <h2 class="mem-h" id="{uid}-pay">{m.membership_payment()}</h2>
-            {#if member === null && plansHeld.length === 0}
+            {#if member === null && opened.plansHeld.length === 0}
               <ul class="mem-rows">
                 <li class="mem-row"><CreditCardIcon /><div><b class="mem-row__head">{m.membership_card_none()}</b><p>{m.membership_card_none_line()}</p></div><span></span></li>
               </ul>
-            {:else if cards === null}
+            {:else if opened.cards === null}
               <ul class="mem-rows" aria-busy="true">
                 <li class="mem-row" data-wait><CreditCardIcon /><div><span class="mem-spin" aria-hidden="true"></span></div><span></span></li>
               </ul>
-            {:else if !cards.ok || cardRows.length === 0}
+            {:else if !opened.cards.ok || opened.cardRows.length === 0}
               <ul class="mem-rows">
                 <li class="mem-row" data-row="card-failed">
                   <CreditCardIcon />
                   <div><b class="mem-row__head">{m.membership_card_failed()}</b>
-                    {#if !cards.ok}<p><button type="button" class="mem-more" onclick={retryCards}>{m.membership_try_again()}</button></p>{/if}</div>
-                  <button type="button" class="mem-more" disabled={cardOpening} onclick={changeCard}>{cardOpening ? m.membership_card_opening() : m.membership_card_change()}</button>
+                    {#if !opened.cards.ok}<p><button type="button" class="mem-more" onclick={opened.retryCards}>{m.membership_try_again()}</button></p>{/if}</div>
+                  <button type="button" class="mem-more" disabled={opened.cardOpening} onclick={changeCard}>{opened.cardOpening ? m.membership_card_opening() : m.membership_card_change()}</button>
                 </li>
               </ul>
             {:else}
               <ul class="mem-rows">
-                {#each cardRows as row (row.key)}
+                {#each opened.cardRows as row (row.key)}
                   <li class="mem-row" data-row="card" data-alert={row.failing ? '' : undefined}>
                     <CreditCardIcon />
                     <div>
@@ -361,11 +173,11 @@
                         {row.failing
                           ? m.membership_card_declined()
                           : m.membership_card_expires({ month: String(row.card.expMonth).padStart(2, '0'), year: String(row.card.expYear) })}
-                        {#if cardRows.length > 1}{' '}{m.membership_card_pays({ plans: row.plans.join(', ') })}{/if}
+                        {#if opened.cardRows.length > 1}{' '}{m.membership_card_pays({ plans: row.plans.join(', ') })}{/if}
                       </p>
                     </div>
-                    <button type="button" class="mem-more" disabled={cardOpening} onclick={changeCard}>
-                      {cardOpening ? m.membership_card_opening() : m.membership_card_change()}
+                    <button type="button" class="mem-more" disabled={opened.cardOpening} onclick={changeCard}>
+                      {opened.cardOpening ? m.membership_card_opening() : m.membership_card_change()}
                     </button>
                   </li>
                 {/each}
@@ -377,12 +189,12 @@
 
         <section class="mem-part mem-part--rc" aria-labelledby="{uid}-rc">
           <h2 class="mem-h" id="{uid}-rc">
-            {m.membership_receipts()}{#if receiptsKnown && cursor === null && receipts.length > 0}{' '}<span class="mem-count">{receipts.length}</span>{/if}
+            {m.membership_receipts()}{#if opened.receiptsKnown && !opened.moreReceipts && receipts.length > 0}{' '}<span class="mem-count">{receipts.length}</span>{/if}
           </h2>
-          {#if invoicesRead === 'failed' || (purchases && !purchases.ok)}
+          {#if opened.receiptsFailed}
             <p class="mem-failed" role="status">{m.membership_rc_failed()}
-              <button type="button" class="mem-more" onclick={retryReceipts}>{m.membership_try_again()}</button></p>
-          {:else if !receiptsKnown}
+              <button type="button" class="mem-more" onclick={opened.retryReceipts}>{m.membership_try_again()}</button></p>
+          {:else if !opened.receiptsKnown}
             <ol class="mem-rcs" aria-busy="true">
               {#each [0, 1, 2] as row (row)}
                 <li class="mem-rc" data-wait><span class="mem-spin" aria-hidden="true"></span></li>
@@ -392,7 +204,7 @@
             <p class="mem-empty">{m.membership_rc_empty({ org: orgName })}</p>
           {:else}
             <ol class="mem-rcs">
-              {#each receiptsShown as receipt (receipt.key)}
+              {#each opened.receiptsShown as receipt (receipt.key)}
                 {@const when = receiptDate(receipt.at)}
                 <li class="mem-rc" data-state={receipt.state}>
                   <span class="mem-rc__when">{when}</span>
@@ -409,11 +221,11 @@
                         <button
                           type="button"
                           class="mem-more"
-                          disabled={receiptOpening === receipt.key}
+                          disabled={opened.receiptOpening === receipt.key}
                           aria-label={m.membership_receipt_label({ what: receipt.what, date: when })}
-                          onclick={() => openPurchaseReceipt(receipt)}
+                          onclick={() => opened.openPurchaseReceipt(receipt)}
                         >
-                          {receiptOpening === receipt.key ? m.membership_card_opening() : m.membership_receipt()}
+                          {opened.receiptOpening === receipt.key ? m.membership_card_opening() : m.membership_receipt()}
                         </button>
                       {/if}
                     {/if}
@@ -421,14 +233,14 @@
                 </li>
               {/each}
             </ol>
-            {#if cursor !== null || receipts.length > RECEIPTS_SHOWN}
+            {#if opened.moreReceipts || receipts.length > RECEIPTS_SHOWN}
               <p class="mem-back">
-                <button type="button" class="mem-more" aria-expanded={showAll} disabled={loadingMore} onclick={more}>
-                  {cursor !== null
-                    ? showAll
+                <button type="button" class="mem-more" aria-expanded={opened.showAll} disabled={opened.loadingMore} onclick={opened.more}>
+                  {opened.moreReceipts
+                    ? opened.showAll
                       ? m.membership_rc_more()
                       : m.membership_rc_all()
-                    : showAll
+                    : opened.showAll
                       ? m.membership_rc_fewer()
                       : `${m.membership_rc_all()} ${receipts.length}`}
                 </button>
