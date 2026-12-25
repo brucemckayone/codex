@@ -294,33 +294,36 @@
   <article class="dr-wrap pc" data-kind={kind} data-shut={beside ? '' : undefined} data-quiet={isQuiet(content) ? '' : undefined} aria-labelledby={named}>
     {#if !reads || shut}
       <div class="pc-stage">
-        {#if plays && hosted}
+        <!-- One, by its name: moving on, an {#if} would read it once more with nothing in it. -->
+        {#each hosted && plays ? [plays] : [] as playing (playing.piece.id)}
           <div class="pc-play" data-travels="picture:piece/{content.id}">
-            <PlayerStage {...plays} start={{ length: formatDurationHuman(seconds), resumeAt: resumeSeconds(place) }} upNext={false} />
-          </div>
-        {:else if taste && tasting}
-          <div class="pc-play">
-            {#each step ? [step] : [] as now}
-              <PreviewPlayer
-                previewUrl={taste}
-                poster={image ?? undefined}
-                contentId={content.id}
-                contentTitle={content.title}
-                end={endOf(now, signIn)}
-                follow={{ following: opened.held?.following ?? false, busy, onfollow: () => act('join') }}
-                pressed
-                audio={kind === 'audio'}
-              />
-            {/each}
+            <PlayerStage {...playing} start={{ length: formatDurationHuman(seconds), resumeAt: resumeSeconds(place) }} upNext={false} />
           </div>
         {:else}
-          <div class="pc-shut__box">
-            {@render picture()}
-            {#if taste}
-              <button class="pc-taste" type="button" onclick={() => (tasting = true)}><Icon name="play" />{m.piece_preview_line()}</button>
-            {/if}
-          </div>
-        {/if}
+          {#if taste && tasting}
+            <div class="pc-play">
+              {#each step ? [step] : [] as now}
+                <PreviewPlayer
+                  previewUrl={taste}
+                  poster={image ?? undefined}
+                  contentId={content.id}
+                  contentTitle={content.title}
+                  end={endOf(now, signIn)}
+                  follow={{ following: opened.held?.following ?? false, busy, onfollow: () => act('join') }}
+                  pressed
+                  audio={kind === 'audio'}
+                />
+              {/each}
+            </div>
+          {:else}
+            <div class="pc-shut__box">
+              {@render picture()}
+              {#if taste}
+                <button class="pc-taste" type="button" onclick={() => (tasting = true)}><Icon name="play" />{m.piece_preview_line()}</button>
+              {/if}
+            </div>
+          {/if}
+        {/each}
       </div>
     {/if}
 
@@ -350,7 +353,7 @@
       {/if}
       <!-- What plays has its own button on it. -->
       {#if reads || shut || !here}
-        <Step {step} contentId={content.id} {busy} onact={act} />
+        <Step {step} contentId={content.id} {url} {busy} onact={act} />
       {/if}
       <Doing title={content.title} {url} save={opened.save} {plays} />
     </header>
@@ -371,24 +374,26 @@
       </div>
     {/if}
 
-    <aside class="pc-n">
-      {#each queued ? [queued] : [] as item (item.id)}
-        <h2>{m.drawn_piece_up_next()}</h2>
+    {#each queued ? [queued] : [] as item (item.id)}
+      <aside class="pc-n" aria-labelledby="{named}-n">
+        <h2 id="{named}-n">{m.drawn_piece_up_next()}</h2>
         <a class="pc-nx" href={item.href}>
           <Photo src={item.poster} kind={item.kind} sizes="19rem" />
           <span><b>{item.title}</b>{item.line}</span>
         </a>
-      {:else}
-        {#each after && !opened.upNext ? [after] : [] as piece (piece.id)}
-          {@const card = cardOf(forYouPieceOf(piece))}
-          <h2>{m.drawn_piece_after()}</h2>
+      </aside>
+    {:else}
+      {#each after && !opened.upNext ? [after] : [] as piece (piece.id)}
+        {@const card = cardOf(forYouPieceOf(piece))}
+        <aside class="pc-n" aria-labelledby="{named}-n">
+          <h2 id="{named}-n">{m.drawn_piece_after()}</h2>
           <a class="pc-nx" href={hrefOf(piece)}>
             <Photo src={card.image} kind={card.kind} sizes="19rem" travels="picture:piece/{piece.id}" />
             <span><b data-travels="words:piece/{piece.id}">{card.title}</b>{card.what}</span>
           </a>
-        {/each}
+        </aside>
       {/each}
-    </aside>
+    {/each}
   </article>
 
   {#if near.length > 0}

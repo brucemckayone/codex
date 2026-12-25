@@ -117,6 +117,31 @@ describe('what would open it', () => {
     expect(next({ kind: 'plan', buyCents: null }).second).toBeNull();
   });
 
+  it('a plan, to somebody signed out who may have one: the way in is there', () => {
+    const out = { signedIn: false };
+    expect(way(next({ kind: 'plan', buyCents: null }, out).second)).toEqual([
+      'Sign in',
+      TO.signIn,
+    ]);
+    expect(
+      way(
+        next(
+          { kind: 'plan', buyCents: null },
+          {
+            ...out,
+            paywall: { kind: 'loading', member: false },
+            planCents: null,
+          }
+        ).second
+      )
+    ).toEqual(['or sign in', TO.signIn]);
+    // Two ways and no more: where it can be kept, that is the second.
+    expect(way(next({ kind: 'plan', buyCents: 2999 }, out).second)).toEqual([
+      'or keep it for £29.99',
+      'buy',
+    ]);
+  });
+
   it('says what else the plan opens, when all of it was counted', () => {
     const line = (planRest: string | null) =>
       next({ kind: 'plan', buyCents: null }, { planRest }).line;

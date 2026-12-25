@@ -12,19 +12,21 @@
     /** Null while it is not known what is open to them. */
     step: Step | null;
     contentId: string;
+    /** The piece's own address, for whoever turns back from paying. */
+    url: string;
     /** What was asked for is on its way: said, and a second press asks for nothing. */
     busy?: boolean;
     onact: (act: Act, event: MouseEvent) => void;
   }
 
-  const { step, contentId, busy = false, onact }: Props = $props();
+  const { step, contentId, url, busy = false, onact }: Props = $props();
 </script>
 
 {#snippet way(one: Way, look: string)}
   {#if 'href' in one}
     <a class={look} href={one.href}>{one.words}</a>
   {:else if one.act === 'buy'}
-    <Buy {contentId} words={one.words} class={look} />
+    <Buy {contentId} words={one.words} class={look} back={url} />
   {:else}
     {@const { act } = one}
     <button class={look} type="button" aria-disabled={busy} onclick={(event) => !busy && onact(act, event)}>{one.words}</button>

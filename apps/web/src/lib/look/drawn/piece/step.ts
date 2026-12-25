@@ -147,7 +147,7 @@ export function stepOf(facts: StepFacts): Step {
     case 'closed':
       return say(m.drawn_step_closed());
     case 'plan':
-      return withPlan(facts, gate.buyCents);
+      return withPlan(facts, gate.buyCents, signIn);
     case 'buy':
       return say(m.drawn_step_keep_line(), keep(facts, gate.cents), signIn);
     case 'locked':
@@ -162,11 +162,16 @@ function keep({ signedIn, to }: StepFacts, cents: number): Way {
   return signedIn ? { words, act: 'buy' } : { words, href: to.register };
 }
 
-function withPlan(facts: StepFacts, buyCents: number | null): Step {
+function withPlan(
+  facts: StepFacts,
+  buyCents: number | null,
+  /** Somebody with a plan may only be signed out. */
+  signIn: Way | null
+): Step {
   const { paywall, planCents, to } = facts;
-  const orKeep: Way | null =
+  const second: Way | null =
     buyCents === null
-      ? null
+      ? signIn
       : {
           ...keep(facts, buyCents),
           words: m.drawn_step_or_keep({ price: formatPriceSaid(buyCents) }),
@@ -189,7 +194,7 @@ function withPlan(facts: StepFacts, buyCents: number | null): Step {
               words: m.drawn_step_join({ price: formatPriceSaid(planCents) }),
               href: to.pricing,
             },
-        orKeep
+        second
       );
     case 'upgrade':
     case 'change':
@@ -199,7 +204,7 @@ function withPlan(facts: StepFacts, buyCents: number | null): Step {
           current: paywall.currentPlan,
         }),
         see,
-        orKeep
+        second
       );
     case 'moving':
       return say(
@@ -213,7 +218,7 @@ function withPlan(facts: StepFacts, buyCents: number | null): Step {
               href: to.pricing,
             }
           : null,
-        orKeep
+        second
       );
     case 'loading':
       return say(
@@ -221,7 +226,7 @@ function withPlan(facts: StepFacts, buyCents: number | null): Step {
         paywall.member
           ? see
           : { words: m.drawn_pick_member(), href: to.pricing },
-        orKeep
+        second
       );
     // The plans could not be read, or none is named: the way to them is.
     default:
@@ -230,7 +235,7 @@ function withPlan(facts: StepFacts, buyCents: number | null): Step {
         paywall.kind === 'unnamed' && paywall.member
           ? see
           : { words: m.drawn_pick_member(), href: to.pricing },
-        orKeep
+        second
       );
   }
 }

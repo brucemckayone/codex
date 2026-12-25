@@ -585,7 +585,7 @@ describe('what goes with it', () => {
   it('with nothing beside it has no row, no heading and no bones', async () => {
     await draw(dataOf(), beside([]));
     expect(find('.pc-near')).toBeNull();
-    expect(words('.pc-n')).toBe('');
+    expect(find('aside')).toBeNull();
   });
 
   it('offers nothing after a piece that is not open to them', async () => {
@@ -593,7 +593,7 @@ describe('what goes with it', () => {
       ...beside([row('one')]),
       access: { ...OPEN, ...SHUT },
     } as Opened);
-    expect(words('.pc-n')).toBe('');
+    expect(find('aside')).toBeNull();
     expect(words('.pc-near')).toContain('Piece one');
   });
 
@@ -610,6 +610,10 @@ describe('what goes with it', () => {
     ];
     await draw(dataOf(), beside([row('one')], { upNext: true }));
     expect(words('.pc-n h2')).toBe(m.drawn_piece_up_next());
+    const named = find('aside')?.getAttribute('aria-labelledby');
+    expect(document.getElementById(named ?? '')?.textContent).toBe(
+      m.drawn_piece_up_next()
+    );
     expect(words('.pc-nx b')).toBe('Lined Up');
     expect(document.querySelectorAll('.pc-nx')).toHaveLength(1);
   });
@@ -634,6 +638,16 @@ describe('in a phone’s peek, over another page', () => {
     expect(button(m.drawn_pick_join())?.getAttribute('href')).toBe(
       '/register?redirect=%2Fcontent%2Fanother-song'
     );
+  });
+
+  it('brings somebody who turns back from paying to it, not to the page under it', async () => {
+    peek.controls = { toFull: vi.fn() };
+    await draw(
+      dataOf({ slug: 'another-song', priceCents: 799 }),
+      openedOf(SHUT)
+    );
+    const back = find<HTMLInputElement>('.pc-a form [name="cancelUrl"]')?.value;
+    expect(new URL(back ?? '').pathname).toBe('/content/another-song');
   });
 
   it('comes up whole when they begin to read, and it is the sheet that moves', async () => {
