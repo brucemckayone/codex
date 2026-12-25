@@ -54,6 +54,7 @@
     signInToSubscribe,
     tierPrice,
   } from '$lib/pricing/offer';
+  import { planState } from '$lib/pricing/plan-state';
   import { ourQuestions, readQuestions } from '$lib/pricing/questions';
   import {
     describeRefusal,
@@ -648,73 +649,67 @@
         bind:this={tierCardsRef}
       >
         {#each tiers as tier, i (tier.id)}
-          {@const isCurrentPlan = standing.tierId === tier.id}
+          {@const stands = planState(tier, tiers, standing, billingInterval)}
           {@const isRecommended = recommendedTier?.id === tier.id}
           {@const savings = savingsPercent(tier)}
-          {@const isMoveTarget =
-            standing.moveShown !== null &&
-            standing.moveShown.tierId === tier.id &&
-            standing.moveShown.billingInterval === billingInterval}
           <article
             class="card"
-            class:card--featured={isRecommended && !isCurrentPlan}
-            class:card--current={isCurrentPlan}
+            class:card--featured={isRecommended && !stands.current}
+            class:card--current={stands.current}
             style:--card-index={i}
           >
             <!-- Glow layer + floating ribbon for recommended -->
-            {#if isRecommended && !isCurrentPlan}
+            {#if isRecommended && !stands.current}
               <div class="card__glow" aria-hidden="true"></div>
               <span class="card__ribbon">Most Popular</span>
             {/if}
 
             <div class="card__inner">
-              {#if isMoveTarget && standing.moveShown}
+              {#if stands.move}
                 <!-- A quiet label in the slot "Current Plan" uses (waiting
                      move, state 1). On the plan they're on, billing alone
                      waits: "Monthly from 12 March" in its place (E1). -->
                 <span class="card__label card__label--moving" data-testid="tier-move-badge">
-                  {standing.moveShown.kind === 'billing'
-                    ? m.pricing_billing_from_month({ date: formatSentenceDate(standing.moveShown.effectiveAt) })
-                    : m.pricing_move_from({ date: formatSentenceDate(standing.moveShown.effectiveAt) })}
+                  {stands.move.kind === 'billing'
+                    ? m.pricing_billing_from_month({ date: formatSentenceDate(stands.move.effectiveAt) })
+                    : m.pricing_move_from({ date: formatSentenceDate(stands.move.effectiveAt) })}
                 </span>
               {/if}
-              {#if isCurrentPlan}
-                {#if standing.effective === 'cancelling'}
-                  <span
-                    id="tier-cancelling-label"
-                    class="card__label card__label--warning"
-                    data-testid="tier-status-badge"
-                    data-status="cancelling"
-                  >
-                    {standing.periodEnd
-                      ? m.pricing_plan_ends_on({ date: formatDate(standing.periodEnd) })
-                      : m.subscription_status_cancelling()}
-                  </span>
-                {:else if standing.effective === 'past_due'}
-                  <span
-                    class="card__label card__label--danger"
-                    data-testid="tier-status-badge"
-                    data-status="past_due"
-                  >
-                    {m.pricing_payment_failed()}
-                  </span>
-                {:else if standing.effective === 'paused'}
-                  <span
-                    class="card__label card__label--warning"
-                    data-testid="tier-status-badge"
-                    data-status="paused"
-                  >
-                    {m.pricing_plan_paused()}
-                  </span>
-                {:else if !isMoveTarget}
-                  <span
-                    class="card__label card__label--current"
-                    data-testid="tier-status-badge"
-                    data-status="active"
-                  >
-                    {m.pricing_current_plan()}
-                  </span>
-                {/if}
+              {#if stands.label === 'cancelling'}
+                <span
+                  id="tier-cancelling-label"
+                  class="card__label card__label--warning"
+                  data-testid="tier-status-badge"
+                  data-status="cancelling"
+                >
+                  {standing.periodEnd
+                    ? m.pricing_plan_ends_on({ date: formatDate(standing.periodEnd) })
+                    : m.subscription_status_cancelling()}
+                </span>
+              {:else if stands.label === 'past_due'}
+                <span
+                  class="card__label card__label--danger"
+                  data-testid="tier-status-badge"
+                  data-status="past_due"
+                >
+                  {m.pricing_payment_failed()}
+                </span>
+              {:else if stands.label === 'paused'}
+                <span
+                  class="card__label card__label--warning"
+                  data-testid="tier-status-badge"
+                  data-status="paused"
+                >
+                  {m.pricing_plan_paused()}
+                </span>
+              {:else if stands.label === 'active'}
+                <span
+                  class="card__label card__label--current"
+                  data-testid="tier-status-badge"
+                  data-status="active"
+                >
+                  {m.pricing_current_plan()}
+                </span>
               {/if}
 
               <header class="card__header">
@@ -795,7 +790,7 @@
               </ul>
 
               <div class="card__action" data-testid="tier-action">
-                {#if isCurrentPlan && standing.effective === 'cancelling'}
+                {#if stands.act.kind === 'reactivate'}
                   <Button
                     variant="primary"
                     onclick={standing.reactivate}
@@ -806,14 +801,7 @@
                   >
                     {m.pricing_reactivate_plan()}
                   </Button>
-                  <a
-                    href={manageUrl}
-                    class="tier-secondary"
-                    data-testid="tier-cta-manage"
-                  >
-                    {m.pricing_manage_plan()}
-                  </a>
-                {:else if isCurrentPlan && standing.effective === 'past_due'}
+                {:else if stands.act.kind === 'update-payment'}
                   <Button
                     variant="primary"
                     onclick={standing.updatePayment}
@@ -824,14 +812,7 @@
                   >
                     {m.pricing_update_payment()}
                   </Button>
-                  <a
-                    href={manageUrl}
-                    class="tier-secondary"
-                    data-testid="tier-cta-manage"
-                  >
-                    {m.pricing_manage_plan()}
-                  </a>
-                {:else if isCurrentPlan && standing.effective === 'paused'}
+                {:else if stands.act.kind === 'resume'}
                   <Button
                     variant="primary"
                     onclick={standing.resume}
@@ -842,74 +823,11 @@
                   >
                     {m.pricing_resume_plan()}
                   </Button>
-                  <a
-                    href={manageUrl}
-                    class="tier-secondary"
-                    data-testid="tier-cta-manage"
-                  >
-                    {m.pricing_manage_plan()}
-                  </a>
-                {:else if isCurrentPlan}
-                  {@const intervalMismatch =
-                    standing.billingInterval !== null &&
-                    standing.billingInterval !== billingInterval}
-                  {#if isMoveTarget && standing.moveShown}
-                    <!-- Monthly billing on this plan is already chosen: it
-                         starts at the year's end (E1, Codex-2hxff.97). The
-                         notice above offers Keep yearly billing. -->
-                    <Button
-                      variant="secondary"
-                      disabled
-                      class="tier-cta"
-                      data-testid="tier-cta-moving"
-                      aria-describedby="plan-move-notice-text"
-                    >
-                      {m.pricing_move_starts({ date: formatSentenceDate(standing.moveShown.effectiveAt) })}
-                    </Button>
-                    <a
-                      href={manageUrl}
-                      class="tier-secondary"
-                      data-testid="tier-cta-manage"
-                    >
-                      {m.pricing_manage_plan()}
-                    </a>
-                  {:else if intervalMismatch}
-                    <Button
-                      variant="primary"
-                      onclick={() => change.chooseInterval(tier)}
-                      class="tier-cta"
-                      data-testid="tier-cta-switch-interval"
-                      aria-label="Switch to {billingInterval === 'year' ? 'annual' : 'monthly'} billing"
-                    >
-                      Switch to {billingInterval === 'year' ? 'annual' : 'monthly'} billing
-                    </Button>
-                    <a
-                      href={manageUrl}
-                      class="tier-secondary"
-                      data-testid="tier-cta-manage"
-                    >
-                      {m.pricing_manage_plan()}
-                    </a>
-                  {:else}
-                    <Button
-                      variant="secondary"
-                      disabled
-                      class="tier-cta"
-                      data-testid="tier-cta-current"
-                    >
-                      {m.pricing_current_plan()}
-                    </Button>
-                    <a
-                      href={manageUrl}
-                      class="tier-secondary"
-                      data-testid="tier-cta-manage"
-                    >
-                      {m.pricing_manage_plan()}
-                    </a>
-                  {/if}
-                {:else if isMoveTarget && standing.moveShown}
-                  <!-- Already chosen: it starts at the renewal. The notice
-                       above says so, and offers Keep current plan. -->
+                {:else if stands.act.kind === 'moving' && stands.move}
+                  <!-- Already chosen: it starts at the renewal, or, monthly
+                       billing on the plan they have, at the year's end (E1,
+                       Codex-2hxff.97). The notice above says so, and offers
+                       to keep what they have. -->
                   <Button
                     variant="secondary"
                     disabled
@@ -917,30 +835,43 @@
                     data-testid="tier-cta-moving"
                     aria-describedby="plan-move-notice-text"
                   >
-                    {m.pricing_move_starts({ date: formatSentenceDate(standing.moveShown.effectiveAt) })}
+                    {m.pricing_move_starts({ date: formatSentenceDate(stands.move.effectiveAt) })}
                   </Button>
-                {:else if standing.tierId && standing.effective === 'active'}
-                  {@const currentTier = tiers.find((t) => t.id === standing.tierId)}
-                  {@const isUpgrade = currentTier
-                    ? tierPrice(tier, billingInterval) > tierPrice(currentTier, billingInterval)
-                    : false}
-                  {@const isDowngrade = currentTier
-                    ? tierPrice(tier, billingInterval) < tierPrice(currentTier, billingInterval)
-                    : false}
+                {:else if stands.act.kind === 'switch-interval'}
+                  <Button
+                    variant="primary"
+                    onclick={() => change.chooseInterval(tier)}
+                    class="tier-cta"
+                    data-testid="tier-cta-switch-interval"
+                    aria-label="Switch to {billingInterval === 'year' ? 'annual' : 'monthly'} billing"
+                  >
+                    Switch to {billingInterval === 'year' ? 'annual' : 'monthly'} billing
+                  </Button>
+                {:else if stands.act.kind === 'current'}
+                  <Button
+                    variant="secondary"
+                    disabled
+                    class="tier-cta"
+                    data-testid="tier-cta-current"
+                  >
+                    {m.pricing_current_plan()}
+                  </Button>
+                {:else if stands.act.kind === 'switch'}
+                  {@const way = stands.act.way}
                   <Button
                     variant={isRecommended ? 'primary' : 'secondary'}
-                    onclick={() => change.chooseTier(tier, isUpgrade)}
+                    onclick={() => change.chooseTier(tier, way === 'up')}
                     class="tier-cta"
                     data-testid="tier-cta-switch"
                     aria-label="Switch to {tier.name}"
                   >
-                    {isUpgrade
+                    {way === 'up'
                       ? `Upgrade to ${tier.name}`
-                      : isDowngrade
+                      : way === 'down'
                         ? `Downgrade to ${tier.name}`
                         : `Switch to ${tier.name}`}
                   </Button>
-                {:else if standing.tierId && standing.effective === 'cancelling'}
+                {:else if stands.act.kind === 'reactivate-first'}
                   <!-- Set to cancel (Q2): picking a plan never reactivates
                        it, so other plans wait for Reactivate, as the
                        blocked button below does for a payment problem. -->
@@ -953,7 +884,7 @@
                   >
                     {m.pricing_reactivate_to_change()}
                   </Button>
-                {:else if standing.tierId}
+                {:else if stands.act.kind === 'blocked'}
                   <!--
                     Cross-tier swap blocked while the current subscription is
                     paused or past_due — the user must resolve that state on
@@ -969,13 +900,6 @@
                   >
                     Resolve current plan first
                   </Button>
-                  <a
-                    href={manageUrl}
-                    class="tier-secondary"
-                    data-testid="tier-cta-manage"
-                  >
-                    {m.pricing_manage_plan()}
-                  </a>
                 {:else}
                   <Button
                     variant={isRecommended ? 'primary' : 'secondary'}
@@ -988,8 +912,17 @@
                     {m.pricing_subscribe()}
                   </Button>
                 {/if}
+                {#if stands.manage}
+                  <a
+                    href={manageUrl}
+                    class="tier-secondary"
+                    data-testid="tier-cta-manage"
+                  >
+                    {m.pricing_manage_plan()}
+                  </a>
+                {/if}
               </div>
-              {#if isCurrentPlan && standing.reactivateError}
+              {#if stands.current && standing.reactivateError}
                 <p
                   class="card__status-error"
                   role="alert"
@@ -998,7 +931,7 @@
                   {standing.reactivateError}
                 </p>
               {/if}
-              {#if isCurrentPlan && standing.resumeError}
+              {#if stands.current && standing.resumeError}
                 <p
                   class="card__status-error"
                   role="alert"
