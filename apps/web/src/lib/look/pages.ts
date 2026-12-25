@@ -78,14 +78,18 @@ const STUDIO = '/_org/[slug]/studio';
  * stands before the page (`Start`: the panel, the top bar) and after it
  * (`End`: the dock, the bar at the foot). Null for today's, and in the studio,
  * which sits under the same layout and never draws it.
+ *
+ * THE LOOK IS ASKED FIRST. Kit runs a load again on every move once it has
+ * read `route.id`, and this is the load of every page of every space: only
+ * the space with the look may get as far as its route.
  */
 export async function drawnFrame(
-  { depends, route }: { depends: Depends; route: { id: string | null } },
+  event: { depends: Depends; route: { id: string | null } },
   org: Org
 ) {
-  depends(LOOK_PREVIEW);
-  if (route.id?.startsWith(STUDIO)) return null;
+  event.depends(LOOK_PREVIEW);
   if (shownLook(org) !== 'drawn') return null;
+  if (event.route.id?.startsWith(STUDIO)) return null;
   // A read that failed is asked again at the next move.
   frame ??= readFrame().catch((error: unknown) => {
     frame = null;
