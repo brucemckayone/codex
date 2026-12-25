@@ -1820,6 +1820,8 @@ describe('GET /api/journeys/courses/:courseId/practices/:contentSlug — in-cour
         ...WRITTEN_PRACTICE,
         body: { contentBody: 'for the team’s eyes', contentBodyJson: null },
         bodyHtml: 'for the team’s eyes',
+        description: 'what the team’s eyes will find',
+        topics: [{ name: 'Seeing', slug: 'eyes' }],
       },
     ],
   ])('%s its own access check refuses', (_kind, practice) => {
@@ -1843,6 +1845,8 @@ describe('GET /api/journeys/courses/:courseId/practices/:contentSlug — in-cour
       expect(data).toMatchObject({
         shut: 'team',
         practice: { title: practice.practice.title },
+        description: null,
+        topics: [],
         body: null,
         bodyHtml: null,
         streamingUrl: null,

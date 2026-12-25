@@ -604,7 +604,14 @@ app.get(
         // is the error it was.
         const shut = shutFor(error);
         if (!shut) throw error;
-        return { ...data, body: null, bodyHtml: null, shut };
+        return {
+          ...data,
+          body: null,
+          bodyHtml: null,
+          shut,
+          // What it says of itself is for the team as well.
+          ...(shut === 'team' && { description: null, topics: [] }),
+        };
       }
     },
   })

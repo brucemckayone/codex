@@ -195,6 +195,10 @@ export interface InCoursePracticeData {
   bodyHtml: string | null;
   /** For the team, or a film not ready to play: no text and no stream. */
   shut?: 'team' | 'notReady' | null;
+  /** The piece's description, as stored; an older worker omits it. */
+  description?: string | null;
+  /** The live topics of its own space it is in; an older worker omits it. */
+  topics?: { name: string; slug: string }[];
   /**
    * The practice has stored text that did not render (the render failed and
    * logged why). The pane says so, rather than "no written guidance", and

@@ -910,6 +910,12 @@ export interface PlaylistEntry {
   sortOrder: number;
 }
 
+/** A topic a practice is in, by its name and its address in the space. */
+export interface PracticeTopic {
+  name: string;
+  slug: string;
+}
+
 /**
  * Everything the in-course player needs after `canEnterCourse` (+ `canView` for
  * the stream) pass. `streamingUrl` / `waveformUrl` are signed R2 URLs for media;
@@ -942,6 +948,13 @@ export interface InCoursePracticeData {
    * or null otherwise, and from an older worker.
    */
   shut?: 'team' | 'notReady' | null;
+  /**
+   * The piece's own description, as stored, and the live topics of its own
+   * space it is in. Withheld with its words when it is for the team. An older
+   * worker omits both.
+   */
+  description?: string | null;
+  topics?: PracticeTopic[];
   /** Resume position for media (seconds). */
   initialProgressSeconds: number;
   /** How often they started it again; an older worker omits it. */

@@ -107,6 +107,7 @@ export type {
   PracticeCompletionRecord,
   PracticeContentType,
   PracticeTick,
+  PracticeTopic,
   ResolvedSectionDesign,
   ResourceType,
   SectionDesign,

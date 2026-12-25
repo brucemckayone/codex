@@ -25,6 +25,10 @@ export interface InsidePracticePart {
    * still be ticked. Absent from an older worker.
    */
   shut?: 'team' | 'notReady' | null;
+  /** The piece's description in plain words, as its own page has it; null when it has none. */
+  description?: string | null;
+  /** The space's topics it is in, in their order. */
+  topics?: { name: string; slug: string }[];
   /** Where you were in it, in seconds. */
   initialProgressSeconds: number;
   /** How often you started it again; absent from an older worker. */

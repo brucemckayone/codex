@@ -142,6 +142,7 @@ import {
 } from './course-payouts';
 import {
   loadNextPractices,
+  loadPieceTopics,
   loadPortalTierIds,
   loadPortalTopicSlugs,
   type NextPracticeRow,
@@ -1571,18 +1572,16 @@ export class CourseJourneyService extends BaseService {
       }
       if (!stageMatch || !practiceMatch) return null;
 
-      const [completions, place, body] = await Promise.all([
+      const [completions, place, own, topics] = await Promise.all([
         this.loadCompletions(userId, stages),
         this.loadPlace(userId, practiceMatch.contentId),
-        practiceMatch.contentType === 'written'
-          ? this.loadContentBody(practiceMatch.contentId)
-          : Promise.resolve(null),
+        this.loadPracticeWords(practiceMatch.contentId),
+        loadPieceTopics(this.db, practiceMatch.contentId),
       ]);
-      // A written practice's row deleted between the curriculum read and this
-      // one is gone, not "a practice with no text": the player 404s.
-      if (practiceMatch.contentType === 'written' && body === null) {
-        return null;
-      }
+      // A practice's row deleted between the curriculum read and this one is
+      // gone, not "a practice with no text": the player 404s.
+      if (!own) return null;
+      const body = practiceMatch.contentType === 'written' ? own.body : null;
 
       return {
         course,
@@ -1596,6 +1595,8 @@ export class CourseJourneyService extends BaseService {
         bodyHtml: body?.contentBody ?? null,
         initialProgressSeconds: place.positionSeconds,
         restarts: place.restarts,
+        description: own.description,
+        topics,
         playlist: flattenPlaylist(stages),
         completions,
       };
@@ -5648,23 +5649,28 @@ export class CourseJourneyService extends BaseService {
   }
 
   /**
-   * Stored body for a `written` practice: BOTH columns, because the editor
+   * A practice's own words: its description, and its stored body, which only a
+   * `written` one has. The body is BOTH columns, because the editor
    * writes TipTap JSON to `contentBodyJson` and leaves `contentBody` null, so
    * the markdown column alone rendered an editor-written practice empty
    * (Codex-woj7k). Returned as stored; the web renders and sanitises it with
    * the standalone content page's `renderContentBody`.
    */
-  private async loadContentBody(
-    contentId: string
-  ): Promise<InCoursePracticeData['body']> {
+  private async loadPracticeWords(contentId: string): Promise<{
+    description: string | null;
+    body: NonNullable<InCoursePracticeData['body']>;
+  } | null> {
     const row = await this.db.query.content.findFirst({
       where: and(eq(content.id, contentId), isNull(content.deletedAt)),
-      columns: { contentBody: true, contentBodyJson: true },
+      columns: { description: true, contentBody: true, contentBodyJson: true },
     });
     if (!row) return null;
     return {
-      contentBody: row.contentBody,
-      contentBodyJson: row.contentBodyJson,
+      description: row.description,
+      body: {
+        contentBody: row.contentBody,
+        contentBodyJson: row.contentBodyJson,
+      },
     };
   }
 }
