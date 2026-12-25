@@ -1,0 +1,504 @@
+/**
+ * The plans in the drawn look, in every state: for a visitor, for somebody
+ * with a plan and each way it can stand, with one plan and with several, and
+ * with each read missing. What a press comes to is tested where it is decided
+ * (`$lib/pricing`); here, that each button asks for the one thing it says.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const at = vi.hoisted(() => ({
+  url: new URL('http://of-blood-and-bones.lvh.me:3000/pricing'),
+}));
+const server = vi.hoisted(() => ({
+  createSubscriptionCheckoutSession: vi.fn(),
+  previewSubscriptionTierChange: vi.fn(),
+  changeSubscriptionTier: vi.fn(),
+  keepCurrentPlan: vi.fn(),
+  reactivateSubscription: vi.fn(),
+  resumeSubscription: vi.fn(),
+  openBillingPortal: vi.fn(),
+  getPricingFaq: vi.fn(),
+}));
+vi.mock('$app/environment', () => ({ browser: true, dev: true }));
+vi.mock('$app/state', () => ({
+  page: {
+    get url() {
+      return at.url;
+    },
+    state: {},
+    data: {},
+  },
+}));
+vi.mock('$app/navigation', () => ({
+  goto: vi.fn(),
+  invalidate: vi.fn(async () => {}),
+  invalidateAll: vi.fn(async () => {}),
+  afterNavigate: vi.fn(),
+  beforeNavigate: vi.fn(),
+}));
+vi.mock('$lib/remote/subscription.remote', () => server);
+vi.mock('$lib/remote/account.remote', () => ({
+  openBillingPortal: server.openBillingPortal,
+}));
+vi.mock('$lib/remote/branding.remote', () => ({
+  getPricingFaq: server.getPricingFaq,
+}));
+vi.mock('$lib/collections', () => ({
+  invalidateCollection: vi.fn(async () => {}),
+}));
+vi.mock('$lib/piece/join', () => ({ joinSpace: vi.fn() }));
+
+import type { JourneyCardView } from '$lib/page-builder';
+import type { SubscriptionTier } from '$lib/types';
+import * as m from '$paraglide/messages';
+import {
+  flushSync,
+  mount,
+  unmount,
+} from '$tests/utils/component-test-utils.svelte';
+import type { PlansRead } from '../plans/read';
+import Plans from './Plans.svelte';
+
+const tier = (
+  id: string,
+  priceMonthly: number,
+  more: Partial<SubscriptionTier> = {}
+) =>
+  ({
+    id,
+    name: id,
+    description: `What ${id} is`,
+    priceMonthly,
+    priceAnnual: priceMonthly * 10,
+    sortOrder: priceMonthly,
+    isRecommended: false,
+    ...more,
+  }) as SubscriptionTier;
+const SOUL = tier('Soul Path', 1500, { priceAnnual: 14400 });
+const SEVERAL = [
+  tier('Root', 500),
+  tier('Trunk', 1500, { isRecommended: true }),
+  tier('Crown', 3000),
+];
+const portal = (pageId: string, more: Partial<JourneyCardView> = {}) =>
+  ({
+    pageId,
+    slug: pageId,
+    title: `Portal ${pageId}`,
+    kicker: null,
+    tagline: `What ${pageId} is for`,
+    courseId: `course-${pageId}`,
+    courseSlug: pageId,
+    priceCents: null,
+    stageCount: 3,
+    practiceCount: 4,
+    featured: false,
+    coverImageUrl: null,
+    ...more,
+  }) as JourneyCardView;
+
+const holds = (
+  tierId: string,
+  more: Record<string, unknown> = {}
+): PlansRead['currentSubscription'] => ({
+  loadError: false,
+  data: {
+    tierId,
+    tier: { name: tierId },
+    status: 'active',
+    cancelAtPeriodEnd: false,
+    currentPeriodEnd: '2027-01-12T00:00:00.000Z',
+    billingInterval: 'month',
+    pendingTierChange: null,
+    ...more,
+  },
+});
+const NOTHING = { data: null, loadError: false };
+
+let page: Record<string, unknown> | null = null;
+let root: HTMLElement;
+
+async function show(more: Partial<PlansRead> = {}, inside = false) {
+  root = document.createElement('div');
+  document.body.appendChild(root);
+  page = mount(Plans, {
+    target: root,
+    props: {
+      inside,
+      data: {
+        org: { id: 'org', slug: 'marrow', name: 'MARROW' },
+        tiers: [SOUL],
+        currentSubscription: NOTHING,
+        isAuthenticated: false,
+        enableSubscriptions: true,
+        forContent: Promise.resolve(null),
+        portals: Promise.resolve([]),
+        stats: Promise.resolve(null),
+        ...more,
+      },
+    },
+  });
+  await settle();
+}
+async function settle() {
+  for (let i = 0; i < 8; i++) {
+    flushSync();
+    await Promise.resolve();
+    await new Promise((done) => setTimeout(done, 0));
+  }
+  flushSync();
+}
+const text = () => root.textContent?.replace(/\s+/g, ' ') ?? '';
+const test = (id: string, from: ParentNode = document) => [
+  ...from.querySelectorAll<HTMLElement>(`[data-testid="${id}"]`),
+];
+const heart = () => root.querySelector<HTMLElement>('.pn-heart');
+const plan = (id: string) =>
+  root.querySelector<HTMLElement>(`[data-plan="${id}"]`);
+const asked = () =>
+  Object.entries(server)
+    .filter(([name, fn]) => name !== 'getPricingFaq' && fn.mock.calls.length)
+    .map(([name]) => name);
+function choose(name: string) {
+  const input = [...root.querySelectorAll('label')]
+    .find((label) => label.textContent?.trim() === name)
+    ?.querySelector('input');
+  if (!input) throw new Error(`no choice called ${name}`);
+  input.click();
+  flushSync();
+}
+
+beforeEach(() => {
+  at.url = new URL('http://of-blood-and-bones.lvh.me:3000/pricing');
+  for (const fn of Object.values(server)) fn.mockReset();
+  server.getPricingFaq.mockResolvedValue([]);
+  // Kept on their way: a press shows what was asked, and nothing lands.
+  for (const name of [
+    'createSubscriptionCheckoutSession',
+    'previewSubscriptionTierChange',
+    'reactivateSubscription',
+    'resumeSubscription',
+    'openBillingPortal',
+    'keepCurrentPlan',
+  ] as const) {
+    server[name].mockReturnValue(new Promise(() => {}));
+  }
+  Element.prototype.scrollIntoView = vi.fn();
+});
+afterEach(async () => {
+  if (page) await unmount(page);
+  page = null;
+  document.body.replaceChildren();
+});
+
+describe('for somebody who has no plan', () => {
+  it('tells a year, says the price, and asks nothing by itself', async () => {
+    await show({ isAuthenticated: true });
+    expect(root.querySelector('h1')?.textContent).toBe(m.drawn_plans_stay());
+    expect(root.querySelectorAll('.pn-turn')).toHaveLength(5);
+    expect(heart()?.querySelector('.pn-price b')?.textContent).toBe('£15');
+    expect(text()).toContain('Soul Path, the MARROW membership');
+    expect(asked()).toEqual([]);
+  });
+
+  it('says the year’s price when that is pressed, and joins on it', async () => {
+    await show({ isAuthenticated: true });
+    choose(m.drawn_mb_offer_a_year());
+    expect(heart()?.querySelector('.pn-price b')?.textContent).toBe('£144');
+    test('tier-cta-subscribe')[0]?.click();
+    expect(server.createSubscriptionCheckoutSession.mock.calls).toEqual([
+      [
+        {
+          tierId: 'Soul Path',
+          billingInterval: 'year',
+          organizationId: 'org',
+        },
+      ],
+    ]);
+  });
+
+  it('opens one checkout, however often and wherever it is pressed', async () => {
+    await show({ isAuthenticated: true, tiers: SEVERAL });
+    const [first] = test('tier-cta-subscribe', heart() ?? root);
+    first?.click();
+    flushSync();
+    first?.click();
+    test('tier-cta-subscribe', plan('Crown') ?? root)[0]?.click();
+    expect(server.createSubscriptionCheckoutSession).toHaveBeenCalledTimes(1);
+    expect(first?.getAttribute('aria-disabled')).toBe('true');
+    expect(first?.textContent?.trim()).toBe(m.drawn_plans_joining());
+  });
+
+  it('says a refusal under the price, with the way on that helps', async () => {
+    server.createSubscriptionCheckoutSession.mockResolvedValue({
+      success: false,
+      code: 'ALREADY_SUBSCRIBED',
+      status: 409,
+    });
+    await show({ isAuthenticated: true });
+    test('tier-cta-subscribe')[0]?.click();
+    await settle();
+    const [no] = test('checkout-refusal', heart() ?? root);
+    expect(no?.textContent).toContain('MARROW');
+    expect(no?.querySelector('a')?.getAttribute('href')).toBe('/membership');
+    [...(no?.querySelectorAll('button') ?? [])].at(-1)?.click();
+    flushSync();
+    expect(test('checkout-refusal')).toEqual([]);
+  });
+
+  it('sends nobody to pay while it is not known what they have', async () => {
+    await show({
+      isAuthenticated: true,
+      currentSubscription: { data: null, loadError: true },
+    });
+    expect(test('tier-cta-subscribe')).toEqual([]);
+    expect(root.querySelectorAll('.pn button.dr-btn')).toHaveLength(0);
+    expect(heart()?.textContent).toContain(m.drawn_plans_unknown());
+  });
+
+  it('comes back from signing in to the plan that was pressed', async () => {
+    at.url = new URL(`${at.url}?tierId=Crown&billingInterval=year`);
+    await show({ isAuthenticated: true, tiers: SEVERAL });
+    expect(
+      server.createSubscriptionCheckoutSession.mock.calls[0]?.[0]
+    ).toMatchObject({ tierId: 'Crown', billingInterval: 'year' });
+  });
+
+  it('offers joining free to a stranger, and not to somebody inside', async () => {
+    await show();
+    expect(text()).toContain(m.drawn_plans_free_say());
+    if (page) await unmount(page);
+    await show({ isAuthenticated: true }, true);
+    expect(text()).not.toContain(m.drawn_plans_free_say());
+  });
+});
+
+describe('with several plans', () => {
+  it('shows the one its creator suggests, and says each of the others whole', async () => {
+    await show({ tiers: SEVERAL });
+    expect(heart()?.textContent).toContain('Trunk, the MARROW membership');
+    expect(heart()?.textContent).toContain(
+      m.drawn_plans_first({ org: 'MARROW' })
+    );
+    expect(plan('Root')?.textContent).toContain('£5 a month, or £50 a year');
+    expect(plan('Crown')?.textContent).toContain('What Crown is');
+    expect(plan('Trunk')).toBeNull();
+  });
+
+  it('puts another in the middle when its name is pressed', async () => {
+    await show({ tiers: SEVERAL });
+    choose('Crown');
+    expect(heart()?.querySelector('.pn-price b')?.textContent).toBe('£30');
+    expect(plan('Crown')).toBeNull();
+    expect(plan('Trunk')).not.toBeNull();
+  });
+});
+
+describe('for somebody who has one', () => {
+  it('begins with theirs, and tells no story', async () => {
+    await show(
+      {
+        isAuthenticated: true,
+        tiers: SEVERAL,
+        currentSubscription: holds('Root'),
+      },
+      true
+    );
+    expect(root.querySelector('h1')?.textContent).toBe(m.drawn_plans_yours());
+    expect(root.querySelectorAll('.pn-turn')).toHaveLength(0);
+    expect(text()).not.toContain(m.drawn_plans_not_yet());
+    expect(heart()?.textContent).toContain('Root, the MARROW membership');
+    expect(heart()?.textContent).toContain(m.drawn_plans_is_yours());
+    expect(
+      test('tier-cta-manage', heart() ?? root)[0]?.getAttribute('href')
+    ).toBe('/membership');
+  });
+
+  it.each([
+    [{ cancelAtPeriodEnd: true }, 'reactivate', 'reactivateSubscription'],
+    [{ status: 'past_due' }, 'update-payment', 'openBillingPortal'],
+    [{ status: 'paused' }, 'resume', 'resumeSubscription'],
+  ] as const)('puts it right by one press, and asks only that: %o', async (more, cta, call) => {
+    await show(
+      {
+        isAuthenticated: true,
+        tiers: SEVERAL,
+        currentSubscription: holds('Root', more),
+      },
+      true
+    );
+    const [press] = test(`tier-cta-${cta}`);
+    press?.click();
+    press?.click();
+    expect(asked()).toEqual([call]);
+    expect(server[call]).toHaveBeenCalledTimes(1);
+    // The others say what comes first, and have nothing to press.
+    expect(plan('Crown')?.querySelector('button')).toBeNull();
+  });
+
+  it('asks what another plan costs before anything else, in the dialog', async () => {
+    await show(
+      {
+        isAuthenticated: true,
+        tiers: SEVERAL,
+        currentSubscription: holds('Root'),
+      },
+      true
+    );
+    test('tier-cta-switch', plan('Crown') ?? root)[0]?.click();
+    await settle();
+    expect(asked()).toEqual(['previewSubscriptionTierChange']);
+    expect(document.body.textContent).toContain(
+      m.pricing_change_title_upgrade({ plan: 'Crown' })
+    );
+    // Nothing to confirm until the figures are in.
+    expect(test('tier-change-dialog-confirm')).toEqual([]);
+  });
+
+  it('shows the figures as they were answered, and sends them back', async () => {
+    server.previewSubscriptionTierChange.mockResolvedValue({
+      success: true,
+      data: {
+        amountDueCents: 725,
+        prorationLineItems: [{ description: null, amountCents: -175 }],
+        newRecurringAmountCents: 3000,
+        newRecurringInterval: 'month',
+        prorationDate: 77,
+        isUpgrade: true,
+        takesEffect: 'now',
+        currentPeriodEnd: '2027-01-12T00:00:00.000Z',
+        billingChange: null,
+        replaces: null,
+      },
+    });
+    server.changeSubscriptionTier.mockReturnValue(new Promise(() => {}));
+    await show(
+      {
+        isAuthenticated: true,
+        tiers: SEVERAL,
+        currentSubscription: holds('Root'),
+      },
+      true
+    );
+    test('tier-cta-switch', plan('Crown') ?? root)[0]?.click();
+    await settle();
+    expect(document.body.textContent).toContain('£7.25');
+    expect(document.body.textContent).toContain('−£1.75');
+    const [confirm] = test('tier-change-dialog-confirm');
+    expect(confirm?.textContent?.trim()).toBe(
+      m.pricing_change_confirm_pay({ amount: '£7.25' })
+    );
+    confirm?.click();
+    flushSync();
+    confirm?.click();
+    expect(server.changeSubscriptionTier.mock.calls).toEqual([
+      [
+        {
+          organizationId: 'org',
+          newTierId: 'Crown',
+          billingInterval: 'month',
+          prorationDate: 77,
+          newRecurringAmountCents: 3000,
+        },
+      ],
+    ]);
+  });
+
+  it('says a move that waits, and its Keep asks for that alone', async () => {
+    await show(
+      {
+        isAuthenticated: true,
+        tiers: SEVERAL,
+        currentSubscription: holds('Trunk', {
+          pendingTierChange: {
+            kind: 'tier',
+            tierId: 'Root',
+            tierName: 'Root',
+            billingInterval: 'month',
+            amountCents: 500,
+            effectiveAt: '2027-01-12T00:00:00.000Z',
+          },
+        }),
+      },
+      true
+    );
+    expect(test('plan-move-notice')[0]?.textContent).toContain('Root');
+    expect(test('tier-cta-moving', plan('Root') ?? root)).toHaveLength(1);
+    server.keepCurrentPlan.mockResolvedValue({
+      success: false,
+      code: 'INTERNAL_ERROR',
+      status: 500,
+    });
+    test('plan-move-keep')[0]?.click();
+    await settle();
+    expect(asked()).toEqual(['keepCurrentPlan']);
+    const [line] = test('plan-move-outcome');
+    expect(line?.dataset.outcome).toBe('failed');
+    expect(document.activeElement).toBe(line);
+  });
+});
+
+describe('what else it reads', () => {
+  it('names the plans that have the piece somebody came from', async () => {
+    await show({
+      tiers: SEVERAL,
+      forContent: Promise.resolve({
+        title: 'Bone Deep',
+        slug: 'bone-deep',
+        includedInTierIds: ['Trunk'],
+      }),
+    });
+    const lines = test('tier-content-line').map((el) => el.dataset.includes);
+    expect(lines).toEqual(['true', 'false', 'false']);
+    expect(test('pricing-for-content-back')[0]?.getAttribute('href')).toBe(
+      '/content/bone-deep'
+    );
+  });
+
+  it('lists the portals that come with the plan, and sells the ones that are sold', async () => {
+    await show({
+      portals: Promise.resolve([
+        portal('held', { includedInTierIds: ['Soul Path'] }),
+        portal('sold', { priceCents: 3500 }),
+      ]),
+    });
+    const names = (place: string) =>
+      [...root.querySelectorAll(`${place} a[href*="journeys"]`)].map(
+        (a) => a.querySelector('h3')?.textContent ?? a.textContent
+      );
+    expect(names('.pn-gives')).toEqual(['Portal held']);
+    expect(names('.pn-ways')).toEqual(['Portal sold']);
+    expect(root.querySelector('.pn-ways')?.textContent).toContain('£35');
+  });
+
+  it('leaves out what was not read, and stands whole', async () => {
+    await show();
+    expect(root.querySelector('.pn-list')).toBeNull();
+    expect(text()).toContain(m.drawn_plans_gives_all({ plan: 'Soul Path' }));
+    expect(text()).not.toContain('here so far');
+    expect(text()).not.toContain(m.drawn_plans_keep_say());
+  });
+
+  it('answers the space’s own questions when it has some', async () => {
+    server.getPricingFaq.mockResolvedValue([
+      { id: 'q', question: 'Is it for me?', answer: 'Yes.', order: 1 },
+    ]);
+    await show();
+    expect(
+      [...root.querySelectorAll('dt')].map((dt) => dt.textContent)
+    ).toEqual(['Is it for me?']);
+  });
+
+  it('says so when there is no plan, and when plans are switched off', async () => {
+    await show({ tiers: [] });
+    expect(text()).toContain(m.drawn_plans_none());
+    expect(heart()).toBeNull();
+    if (page) await unmount(page);
+    document.body.replaceChildren();
+    await show({ enableSubscriptions: false });
+    expect(root.querySelector('h1')?.textContent).toBe(
+      m.drawn_plans_off({ org: 'MARROW' })
+    );
+    expect(heart()).toBeNull();
+  });
+});

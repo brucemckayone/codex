@@ -115,6 +115,7 @@ export function forYouStandingOf(
     following: following ?? standing.following,
     offer: cheapest
       ? {
+          tierName: cheapest.name,
           monthlyCents: cheapest.priceMonthly,
           saving: yearSaving(cheapest.priceMonthly, cheapest.priceAnnual),
         }

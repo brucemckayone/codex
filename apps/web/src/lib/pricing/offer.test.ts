@@ -46,8 +46,9 @@ describe('what a plan costs', () => {
 
 describe('the recommended plan', () => {
   it('is the one its creator chose', () => {
+    // Neither the middle one nor the first.
     const chosen = tier('c', { isRecommended: true, sortOrder: 9 });
-    expect(recommendedOf([tier('a'), chosen])?.id).toBe('c');
+    expect(recommendedOf([tier('a'), tier('b'), chosen])?.id).toBe('c');
   });
 
   it('is else the middle one, in their order and not the list’s', () => {

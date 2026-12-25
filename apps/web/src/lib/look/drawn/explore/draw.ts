@@ -42,6 +42,8 @@ export interface TopInput {
   narrow: boolean;
   /** On a phone, where the mark is. Without it they come in at the top. */
   source: Source | null;
+  /** Where they rise, side by side: the foot of a mark, and where they part. Without it, at the right, from over the page. */
+  rises?: { x: number; y: number; parts: number } | null;
   /** How much of each topic they have been through, 0 to 1. */
   share: readonly number[];
 }
@@ -96,9 +98,9 @@ function downTheSide({ width, words, say, source, share }: TopInput): Bundle[] {
 }
 
 /** In at the top, dividing under the title, one coming down beside each topic. */
-function across({ width, height, words, share }: TopInput): Bundle[] {
-  const from = width * 0.75;
-  const top = 66;
+function across({ width, height, words, share, rises }: TopInput): Bundle[] {
+  const from = rises?.x ?? width * 0.75;
+  const top = rises?.parts ?? 66;
   const roomy = width > 1050;
   const far = Math.max(1, ...words.map((box) => Math.abs(box.l - 20 - from)));
   return words.map((box, i) => {
@@ -109,7 +111,10 @@ function across({ width, height, words, share }: TopInput): Bundle[] {
     const apart = (i - (words.length - 1) / 2) * 8;
     return bundle(
       [
-        [from + apart * 0.75 + 5, -16],
+        [
+          from + apart * (rises ? 0.2 : 0.75) + (rises ? 0 : 5),
+          rises?.y ?? -16,
+        ],
         ...bezier(
           [from + apart, top],
           [from + apart, top + (0.46 + 0.5 * near) * h],

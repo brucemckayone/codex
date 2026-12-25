@@ -25,6 +25,7 @@
   import Confirm from './Confirm.svelte';
   import { focusOn } from './focus';
   import Opens from './Opens.svelte';
+  import { otherWay, waitsForTheCard } from './pay-line';
   import Quiet from './Quiet.svelte';
   import Ticks from './Ticks.svelte';
 
@@ -53,7 +54,8 @@
     plan: () => plan,
     tiers: () => opened.tiers,
     orgId: () => org.id,
-    choose: () => choose,
+    // While a payment is due the card is put right first, and only then the year (`footOf`).
+    choose: () => (plan.standing === 'due' ? null : choose),
     onplan: (next) => opened.take(next),
     onpaid: () => void opened.paid(),
     say: formatPriceSaid,
@@ -80,11 +82,7 @@
 
   // ── How it is paid ──
   /** One plan here, and theirs: the only change there is, is the other way to pay. */
-  const other = $derived.by((): PlanOption | null => {
-    const [one, two, more] = held.options;
-    if (!one || !two || more) return null;
-    return one.mine ? two : one;
-  });
+  const other = $derived(otherWay(held.options));
   const payTitle = $derived(
     !other ? m.membership_change_plan() : other.interval === 'year' ? m.drawn_mb_year() : m.drawn_mb_month()
   );
@@ -193,61 +191,63 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="mb__lines" {onkeydown}>
-  <Quiet id={ids.pay} title={payTitle}>
-    {#if held.foot?.action === 'stay'}
-      <!-- Already moving to the month: it is said, with the way to stay. -->
-      <p>{statusLine(plan, null, formatPriceSaid)} {held.foot?.text}</p>
-      <div class="mb__act">
-        <button type="button" class="mb__q ink-under" disabled={held.busy === 'stay'} onclick={stay}>{m.membership_stay_yearly()}</button>
-      </div>
-    {:else}
-      <p>{payLine}</p>
-    {/if}
-    {#if other}
-      {#if held.locked}
-        <p class="mb__note">{m.drawn_mb_locked()}</p>
-      {:else if held.open === 'change'}
-        {@render confirm(other)}
-      {:else if held.foot?.action !== 'stay'}
+  {#if !waitsForTheCard(plan, held.options)}
+    <Quiet id={ids.pay} title={payTitle}>
+      {#if held.foot?.action === 'stay'}
+        <!-- Already moving to the month: it is said, with the way to stay. -->
+        <p>{statusLine(plan, null, formatPriceSaid)} {held.foot?.text}</p>
         <div class="mb__act">
-          <button type="button" class="mb__q ink-under" id={askPay} aria-expanded="false" onclick={askToPay}>
-            {other.interval === 'year' ? m.drawn_mb_year_go() : m.drawn_mb_month_go()}
-          </button>
+          <button type="button" class="mb__q ink-under" disabled={held.busy === 'stay'} onclick={stay}>{m.membership_stay_yearly()}</button>
         </div>
+      {:else}
+        <p>{payLine}</p>
       {/if}
-    {:else}
-      <div class="mb__act">
-        <button type="button" class="mb__q ink-under" id={askPay} aria-expanded={held.open === 'change'} aria-controls="{uid}-plans" onclick={askToPay}>
-          {held.open === 'change' ? m.membership_close() : m.membership_see_plans()}
-        </button>
-        {#if held.foot?.action === 'year' && held.open !== 'change'}
-          <button type="button" class="mb__q ink-under" onclick={() => held.switchToYearly()}>{m.membership_switch_yearly()}</button>
+      {#if other}
+        {#if held.locked}
+          <p class="mb__note">{m.drawn_mb_locked()}</p>
+        {:else if held.open === 'change'}
+          {@render confirm(other)}
+        {:else if held.foot?.action !== 'stay'}
+          <div class="mb__act">
+            <button type="button" class="mb__q ink-under" id={askPay} aria-expanded="false" onclick={askToPay}>
+              {other.interval === 'year' ? m.drawn_mb_year_go() : m.drawn_mb_month_go()}
+            </button>
+          </div>
         {/if}
-      </div>
-      {#if held.open === 'change'}
-        <ul class="mb__opts" id="{uid}-plans">
-          {#each held.options as option (option.id)}
-            {@const chosen = change.chosen?.id === option.id}
-            <li>
-              <div class="mb__opt">
-                <span><b>{option.name}</b><span class="mb__soft">{option.cost}</span></span>
-                {#if option.mine}
-                  <span class="mb__soft">{m.membership_your_tag()}</span>
-                {:else if held.locked}
-                  <span class="mb__soft">{m.membership_keep_first()}</span>
-                {:else}
-                  <button type="button" class="mb__q ink-under" aria-pressed={chosen} onclick={() => change.choose(option)}>
-                    {m.membership_choose()}<span class="hid">, {option.name}</span>
-                  </button>
-                {/if}
-              </div>
-              {#if chosen}{@render confirm(option)}{/if}
-            </li>
-          {/each}
-        </ul>
+      {:else}
+        <div class="mb__act">
+          <button type="button" class="mb__q ink-under" id={askPay} aria-expanded={held.open === 'change'} aria-controls="{uid}-plans" onclick={askToPay}>
+            {held.open === 'change' ? m.membership_close() : m.membership_see_plans()}
+          </button>
+          {#if held.foot?.action === 'year' && held.open !== 'change'}
+            <button type="button" class="mb__q ink-under" onclick={() => held.switchToYearly()}>{m.membership_switch_yearly()}</button>
+          {/if}
+        </div>
+        {#if held.open === 'change'}
+          <ul class="mb__opts" id="{uid}-plans">
+            {#each held.options as option (option.id)}
+              {@const chosen = change.chosen?.id === option.id}
+              <li>
+                <div class="mb__opt">
+                  <span><b>{option.name}</b><span class="mb__soft">{option.cost}</span></span>
+                  {#if option.mine}
+                    <span class="mb__soft">{m.membership_your_tag()}</span>
+                  {:else if held.locked}
+                    <span class="mb__soft">{m.membership_keep_first()}</span>
+                  {:else}
+                    <button type="button" class="mb__q ink-under" aria-pressed={chosen} onclick={() => change.choose(option)}>
+                      {m.membership_choose()}<span class="hid">, {option.name}</span>
+                    </button>
+                  {/if}
+                </div>
+                {#if chosen}{@render confirm(option)}{/if}
+              </li>
+            {/each}
+          </ul>
+        {/if}
       {/if}
-    {/if}
-  </Quiet>
+    </Quiet>
+  {/if}
 
   {@render lines()}
 

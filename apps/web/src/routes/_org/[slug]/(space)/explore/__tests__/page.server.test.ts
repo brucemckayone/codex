@@ -644,6 +644,31 @@ describe('explore +page.server.ts — cache wiring', () => {
       ]);
     });
 
+    it('says the chosen topic in its own words, and none for one that is not there', async () => {
+      const ritual = {
+        id: 'c4',
+        name: 'Ritual',
+        slug: 'ritual',
+        description: 'Small things, done on purpose.',
+        coverImageUrl: 'https://cdn.test/ritual/md.webp',
+      };
+      const { load } = await import('../+page.server');
+      const topicAt = async (address: string) => {
+        getPublicCategoriesMock.mockResolvedValueOnce([...TAXONOMY, ritual]);
+        const url = `http://lvh.me:3000/explore${address}`;
+        const result = await load(baseInput({ user: null, url }));
+        if (!result) throw new Error('load returned no data');
+        return result.topic;
+      };
+      expect(await topicAt('?category=ritual')).toEqual({
+        name: 'Ritual',
+        description: 'Small things, done on purpose.',
+        coverImageUrl: 'https://cdn.test/ritual/md.webp',
+      });
+      expect(await topicAt('?category=no-such-topic')).toBeNull();
+      expect(await topicAt('')).toBeNull();
+    });
+
     it('every slug the strip can write survives the public query schema charset', async () => {
       // The exact guard from content.remote.ts. A display name would fail this
       // for two of the three fixtures; a slug passes for all three.

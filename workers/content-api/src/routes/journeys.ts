@@ -29,6 +29,7 @@ import type {
   JourneySellMedia,
   PageOffer,
   PortalEntry,
+  PortalPracticeNames,
   PracticeTick,
 } from '@codex/shared-types';
 import {
@@ -67,6 +68,7 @@ import { Hono } from 'hono';
 import { warnOnMissingCdnBase } from './cdn-base-slot';
 import {
   getCachedCoursePage,
+  getCachedPortalPracticeNames,
   getCachedPublishedCourses,
   getCachedPublishedJourneys,
 } from './journeys-cache';
@@ -778,6 +780,41 @@ app.get(
         logCacheStats(cache, ctx.obs, { cacheType: 'journeys:published' });
       }
       return journeys;
+    },
+  })
+);
+
+/**
+ * GET /api/journeys/published/practice-names?organizationId=
+ *
+ * The practices of each published portal, by name, for Search. Public, as the
+ * list above: these are the names each portal's sales page shows to anyone,
+ * and nothing here depends on who asks.
+ * @returns {PortalPracticeNames[]}
+ */
+app.get(
+  '/published/practice-names',
+  procedure({
+    policy: {
+      auth: 'optional',
+      rateLimit: 'api', // 100 req/min
+      cache: 'public',
+      variesBySession: false,
+    },
+    input: {
+      query: journeyOrgQuerySchema,
+    },
+    handler: async (ctx): Promise<PortalPracticeNames[]> => {
+      const { organizationId } = ctx.input.query;
+      const read = () =>
+        ctx.services.courseJourney.listPortalPracticeNames(organizationId);
+      if (!ctx.env.CACHE_KV) return read();
+      const cache = new VersionedCache({
+        kv: ctx.env.CACHE_KV,
+        waitUntil: (p) => ctx.executionCtx.waitUntil(p),
+        obs: ctx.obs,
+      });
+      return getCachedPortalPracticeNames(cache, organizationId, read);
     },
   })
 );

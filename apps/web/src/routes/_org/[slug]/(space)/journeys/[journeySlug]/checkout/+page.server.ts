@@ -45,9 +45,13 @@ import { asString } from '$lib/page-builder/render/coerce';
 import { createServerApi } from '$lib/server/api';
 import { CACHE_HEADERS } from '$lib/server/cache';
 import { ApiError } from '$lib/server/errors';
+import { standingAtCheckout } from '$lib/server/journeys/checkout-standing';
 import { getCoursePage } from '../journey-data';
 import type { PageServerLoad } from './$types';
 import { deriveCourseSummary } from './checkout-offer-model';
+
+const NOT_LOADED =
+  'We could not load the ways into this course just now. Please try again in a moment.';
 
 export const load: PageServerLoad = async (event) => {
   const { params, parent, url, setHeaders, platform, cookies } = event;
@@ -82,13 +86,25 @@ export const load: PageServerLoad = async (event) => {
     if (ApiError.isApiError(err) && err.status === 404) {
       throw error(404, 'This portal could not be found.');
     }
-    throw error(
-      503,
-      'We could not load the ways into this course just now. Please try again in a moment.'
-    );
+    throw error(503, NOT_LOADED);
   }
 
-  const offers = deriveOfferPathsForPage(offer, course, page.sections);
+  // Whether they may be sold it at all, asked again as they press
+  // (`checkout-standing.ts`). No answer refuses the page, as an offer that was
+  // not read does.
+  const standing = await standingAtCheckout(
+    api,
+    offer,
+    course.id,
+    Boolean(user)
+  );
+  if (standing.is === 'unread') throw error(503, NOT_LOADED);
+  const hold = standing.is === 'held' ? standing.hold : null;
+
+  // Held: no way in is given to the page at all, so nothing can draw one.
+  const offers = hold
+    ? []
+    : deriveOfferPathsForPage(offer, course, page.sections);
   const summary = deriveCourseSummary(course, stages);
 
   const invite = page.sections.find(
@@ -100,13 +116,15 @@ export const load: PageServerLoad = async (event) => {
     brandOverrides: page.brandOverrides,
     offers,
     summary,
-    headNote: buildHeadNote(offer),
+    headNote: hold ? undefined : buildHeadNote(offer),
+    /** Which payment is in dispute, for somebody it holds back; else null. */
+    disputeHold: hold,
     // Risk-reversal fine print authored on the invite section (else undefined).
     priceNote: invite ? asString(invite.props, 'priceNote') : undefined,
     // Social proof — the first testimonial, or null (renders conditionally).
     testimonial: testimonials[0] ?? null,
     // Already holds access ⇒ nothing to buy; the CTA re-targets to the journey.
-    enrolled: offer.entitled,
+    enrolled: standing.is === 'theirs',
     // Labels the pay CTA honestly for an anonymous buyer ("Sign in to continue").
     // The submit works either way — it redirects to login and back with the same
     // `?offer=` — but an unexplained detour mid-payment loses people.

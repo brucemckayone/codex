@@ -54,15 +54,17 @@
 @media (display-mode:standalone){.yu__phone{display:none}}
 
 /* The switch: the inked line, its bead at one end or the other. Drawn by the
-   page's theme and not by the button's state, which the server cannot know. */
+   page's theme, or its mark for less movement, and not by the button's state,
+   which the server cannot know. */
 .yu__w{display:grid;grid-template-columns:3.8rem 1.9rem;gap:.8rem;align-items:center}
 .yu__w small{font-size:var(--text-sm)}
 .yu__w .ink-line{--at:.12;transition:--at .32s var(--ease)}
 .yu__w .ink-line::after{width:1.15rem;height:1.15rem;margin:-.575rem;background:var(--color-background);box-shadow:inset 0 0 0 .15rem var(--color-line)}
 .yu__w .ink-line::before{background:var(--color-line-faint)}
-[data-theme='dark'] .yu__w .ink-line{--at:.88}
-[data-theme='dark'] .yu__w .ink-line::after{background:var(--color-line);box-shadow:none}
-[data-theme='dark'] .yu__w .ink-line::before{background:linear-gradient(90deg,var(--color-line) var(--_x),var(--color-line-faint) 0)}
+:is([data-theme='dark'] .yu__w:not(.yu__w--less),:root[data-still] .yu__w--less) .ink-line{--at:.88}
+:is([data-theme='dark'] .yu__w:not(.yu__w--less),:root[data-still] .yu__w--less) .ink-line::after{background:var(--color-line);box-shadow:none}
+:is([data-theme='dark'] .yu__w:not(.yu__w--less),:root[data-still] .yu__w--less) .ink-line::before{background:linear-gradient(90deg,var(--color-line) var(--_x),var(--color-line-faint) 0)}
+:root[data-still] .yu__w--less small>:first-child,:root:not([data-still]) .yu__w--less small>:last-child{display:none}
 
 /* ── The forms: a field is a word, and a drawn line under what is typed ── */
 .yu__e{display:grid;gap:.3rem;max-width:30rem}

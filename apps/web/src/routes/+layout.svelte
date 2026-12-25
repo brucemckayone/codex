@@ -15,6 +15,7 @@
   import { shouldScrollToTopOnNav } from '$lib/auth/scroll-reset-on-nav';
   import { reconcileStateOwner } from '$lib/client/user-scoped-state';
   import { pageTransition } from '$lib/motion/view-transition';
+  import { ownerName } from '$lib/utils/page-title';
   import type { LayoutData } from './$types';
   import '../lib/styles/global.css';
 
@@ -53,6 +54,22 @@
    * Remaining: ContentDetailView, the org landing/explore/creators/pricing pages,
    * the four `(platform)` pages and `_creators/[username]`.
    */
+  /**
+   * Whose site this is, for the card a shared link makes: the space's on its
+   * own pages, and on the sign-in pages at its address (`branding`), which
+   * every space shares. The platform's everywhere else, and where the space
+   * could not be read.
+   */
+  const siteName = $derived.by(() => {
+    const { org, branding } = page.data as Record<
+      string,
+      { name?: string } | null | undefined
+    >;
+    const route = page.route.id ?? '';
+    if (route.startsWith('/_org/')) return ownerName(org);
+    return ownerName(route.startsWith('/(auth)/') ? branding : null);
+  });
+
   interface PageMeta {
     /** The page's own meta description. Empty/absent → the platform default. */
     description?: string;
@@ -178,11 +195,11 @@
 <svelte:head>
   <!--
     ONE of each, from the page's own data — see `pageMeta` above for the
-    duplication this replaces. `og:site_name` stays a literal: it names the
-    platform, not the page, so no page has cause to override it.
+    duplication this replaces. `og:site_name` is whose site it is (`siteName`),
+    never the page's to say.
   -->
   <meta name="description" content={metaDescription} />
-  <meta property="og:site_name" content="Revelations" />
+  <meta property="og:site_name" content={siteName} />
   <meta property="og:type" content={ogType} />
   <!--
     An org's address installs the org: its layout links its own manifest and

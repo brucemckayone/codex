@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { pageTitle } from '$lib/utils/page-title';
+  import * as m from '$paraglide/messages';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import AuthLayout from '$lib/components/auth/AuthLayout.svelte';
@@ -12,7 +14,8 @@
 
   // `invalidateAll`: the layout was drawn before this page signed them in.
   onMount(() => {
-    if (data.status !== 'success' || !data.signedIn) return;
+    // A look goes on by itself, with the sun.
+    if (data.joining || data.status !== 'success' || !data.signedIn) return;
     const { next } = data;
     const timer = setTimeout(() => goto(next, { invalidateAll: true }), 3000);
     return () => clearTimeout(timer);
@@ -22,9 +25,12 @@
 </script>
 
 <svelte:head>
-  <title>Email Verification | Codex</title>
+  <title>{pageTitle(m.auth_verify_email_title(), data.branding)}</title>
 </svelte:head>
 
+{#if data.joining && data.branding}
+  <data.joining.Check {data} org={data.branding} />
+{:else}
 <AuthLayout title={data.status === 'success' ? 'Email Verified' : data.status === 'pending' ? 'Check Your Email' : 'Verification Failed'}>
   {#if data.status === 'success'}
     <div class="auth-success" role="status">
@@ -92,3 +98,4 @@
     </p>
   {/if}
 </AuthLayout>
+{/if}

@@ -14,7 +14,15 @@ import {
   unmount,
 } from '$tests/utils/component-test-utils.svelte';
 
-const { here, live } = vi.hoisted(() => ({
+const {
+  here,
+  live,
+  words: about,
+} = vi.hoisted(() => ({
+  words: {
+    held: null as null | { lines: Record<string, string>; portals: object },
+    ask: vi.fn(),
+  },
   here: {
     url: new URL('http://of-blood-and-bones.lvh.me:3000/new'),
     state: {},
@@ -28,6 +36,9 @@ vi.mock('$app/navigation', () => ({ goto: vi.fn(), afterNavigate: vi.fn() }));
 vi.mock('$lib/collections', () => ({
   progressCollection: {},
   useLiveQuery: () => ({ data: live.rows }),
+}));
+vi.mock('$lib/org-copy/words.svelte', () => ({
+  orgWords: { of: () => about.held, ask: about.ask },
 }));
 vi.mock('$lib/collections/saved', () => ({
   savedCollection: undefined,
@@ -133,6 +144,8 @@ afterEach(() => {
   shown = null;
   root?.remove();
   live.rows = [];
+  about.held = null;
+  about.ask.mockClear();
 });
 
 const words = (of: Element | null | undefined) =>
@@ -194,6 +207,31 @@ describe('New, drawn', () => {
     root.remove();
     show({ access: { ok: false } });
     expect(said('Moon Milk')).toBe('Recording, 20 min');
+  });
+
+  it('says what each is about; one with no description has no gap for it', () => {
+    about.held = {
+      lines: { 'Bone Song': 'A slow song for the bones.' },
+      portals: {},
+    };
+    show();
+    expect(about.ask).toHaveBeenCalledWith(ORG);
+    const [first, second] = all('.nw__day .it');
+    expect(words(first?.querySelector('.it__s'))).toBe(
+      'A slow song for the bones.'
+    );
+    expect(second?.querySelector('.it__s')).toBeNull();
+    expect(all('.nw__was .it__s')).toEqual([]);
+  });
+
+  it('until that is here its place is kept, and it is read to nobody', () => {
+    show();
+    const places = all('.nw__day .it__s');
+    expect(places).toHaveLength(3);
+    expect(places.every((p) => p.getAttribute('aria-hidden') === 'true')).toBe(
+      true
+    );
+    expect(all('.nw__was .it__s')).toEqual([]);
   });
 
   it('says how far they are, and ticks what they have finished', () => {

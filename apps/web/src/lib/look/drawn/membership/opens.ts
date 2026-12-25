@@ -4,9 +4,15 @@
  * Nothing of its own is asked of the server.
  */
 
-import type { ForYouPortal, ForYouRead } from '$lib/for-you/types';
+import { portalTakesOf, type Takes, takesOf } from '$lib/for-you/takes';
+import type {
+  ForYouAccess,
+  ForYouPortal,
+  ForYouRead,
+} from '$lib/for-you/types';
 import type { PlaceSets } from '$lib/org-copy/place-sets';
 import type { OrgCatalogue, OrgStanding } from '$lib/org-copy/sets';
+import { formatPriceSaid } from '$lib/utils/format';
 import * as m from '$paraglide/messages';
 import { countedWords, planHolds } from '../plan-holds';
 import { capital } from '../say';
@@ -30,13 +36,53 @@ export function opensReads(sets: PlaceSets): OpensReads | Promise<OpensReads> {
 
 /**
  * The portals they are in, for how far they are in each. It is the last of
- * what streams, so the list never waits for it: none until it is in.
+ * what streams, so the list never waits for it. Null when it was not read:
+ * then any portal may be one of theirs.
  */
-export async function theirPortals(sets: PlaceSets): Promise<ForYouPortal[]> {
+export async function theirPortals(
+  sets: PlaceSets
+): Promise<ForYouPortal[] | null> {
   const held =
     sets.now('activity')?.yours ?? (await sets.later('activity'))?.yours;
-  return held?.ok ? held.value : [];
+  return held?.ok ? held.value : null;
 }
+
+/**
+ * The other way to have what a plan opens: its own price, to keep. It is what
+ * the app says the thing takes of them WITHOUT a plan (`$lib/for-you/takes`),
+ * so it is asked of nobody who bought it, is on the team, or has it in a
+ * portal of theirs. Null too where what they hold was not read.
+ */
+const withoutPlan = (access: ForYouAccess): ForYouAccess => ({
+  ...access,
+  tierId: null,
+});
+const orKeep = (takes: Takes): string | null =>
+  takes.kind === 'price'
+    ? m.drawn_mb_or_keep({ price: formatPriceSaid(takes.cents) })
+    : null;
+
+export const keepPiece = (
+  piece: Parameters<typeof takesOf>[0],
+  access: ForYouRead<ForYouAccess>
+): string | null =>
+  access.ok ? orKeep(takesOf(piece, withoutPlan(access.value))) : null;
+
+/** A portal's, once theirs were read: one of theirs, open or held back, is asked nothing for. */
+export const keepPortal = (
+  portal: Parameters<typeof portalTakesOf>[0],
+  access: ForYouRead<ForYouAccess>,
+  yours: readonly ForYouPortal[] | null
+): string | null =>
+  access.ok && yours
+    ? orKeep(
+        portalTakesOf(
+          portal,
+          withoutPlan(access.value),
+          new Set(yours.map((mine) => mine.pageId))
+        )
+      )
+    : null;
 
 /** Free once they follow: how many; null when it is not known for certain. */
 export function freeCount(catalogue: OrgCatalogue | undefined): number | null {

@@ -31,6 +31,13 @@ interface DeclaredIn {
   is: RegExp;
 }
 
+/** Your saved picture on You, sized by the module that edits it. */
+const YOUR_PICTURE: DeclaredIn = {
+  in: 'lib/you/edit-profile.svelte.ts',
+  is: /const saved = \$derived\.by\([^;]*;\s*return image \? getThumbnailUrl\(image, 'md'\) : null;/,
+};
+
+/** The guide’s photograph on a drawn sales page, sized where the page is handed it. */
 const GUIDE_ON_A_DRAWN_PAGE: DeclaredIn = {
   in: 'lib/components/portal-page/drawn/SalesPage.svelte',
   is: /const guideImage = \$derived\(guideFrom \? getThumbnailUrl\(guideFrom, 'lg'\)/,
@@ -72,11 +79,20 @@ const SIZED_AT_DECLARATION: Record<
       /const STILLS = import\.meta\.glob<string>\('\.\/sales-page-stills\/\*\.webp'/,
     ],
   },
-  // You's face (Codex-4mxee.10.7): the saved picture is sized where it is
-  // declared; while editing, a picture just chosen is its own local file.
+  // You's face (Codex-4mxee.10.7), in today's look and in the drawn one: the
+  // saved picture is sized where it is declared, in the module both share;
+  // while editing, a picture just chosen is its own local file.
   'lib/components/you/YouProfile.svelte': {
+    'edit.shown': [YOUR_PICTURE],
+  },
+  'lib/look/drawn/you/Face.svelte': {
     shown: [
-      /const saved = \$derived\([^;]*getThumbnailUrl\(user\.image, 'md'\)/,
+      /const shown = \$derived\(src && src !== failed \? src : null\)/,
+      {
+        in: 'lib/look/drawn/you/Who.svelte',
+        is: /<Face src=\{edit\.shown\} \/>/,
+      },
+      YOUR_PICTURE,
     ],
   },
   // The peek's waiting picture (Codex-4mxee.9.1) is the pressed card's own:
@@ -124,6 +140,17 @@ const SIZED_AT_DECLARATION: Record<
       /const drawn = \$derived\(cover\.drawn\?\.\[on\] \?\? null\)/,
       /const drawing = \$derived\(drawn === lost \? null : drawn\)/,
     ],
+  },
+  // A maker's face at the top of what they made, sized where it is declared.
+  'lib/look/drawn/explore/VisitorMaker.svelte': {
+    face: [
+      /const face = \$derived\([^;]*getThumbnailUrl\(maker\.avatarUrl, 'sm'\)/,
+    ],
+  },
+  // The space's own mark in the sun over the lake, shipped with the look: one
+  // file, drawn at the size it is shown.
+  'lib/look/drawn/joining/Shell.svelte': {
+    MARK: [/import MARK from '\.\.\/art\/mark-288\.webp\?url'/],
   },
   // The guide's photograph is drawn on the page, and this `<img>` is the same
   // file for a screen reader. It is sized where the page is handed it; a srcset

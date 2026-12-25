@@ -80,7 +80,7 @@ test.describe('Account Profile Page - Read-Only', () => {
     await navigateToAccountPage(page);
 
     // Check page title
-    await expect(page).toHaveTitle(/Profile.*Codex/i);
+    await expect(page).toHaveTitle(/Profile.*Revelations/i);
 
     // Check main heading (wrapper class is `.account-page` in (platform)/account/+page.svelte)
     await expect(page.locator('.account-page h1')).toContainText('Profile');

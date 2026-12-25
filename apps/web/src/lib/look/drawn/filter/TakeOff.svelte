@@ -9,6 +9,7 @@
   import { tick } from 'svelte';
   import * as m from '$paraglide/messages';
   import Icon from '../parts/Icon.svelte';
+  import { carry, type Go } from './carry';
   import type { Taken } from './filter.svelte';
 
   interface Props {
@@ -17,12 +18,18 @@
     clear: string;
     replace?: boolean;
     after?: () => HTMLElement | null | undefined;
+    /** The page goes there itself. */
+    go?: Go;
   }
 
-  const { taken, clear, replace = false, after }: Props = $props();
+  const { taken, clear, replace = false, after, go }: Props = $props();
 
   let row = $state<HTMLElement | null>(null);
   let pressed = false;
+  function press(event: MouseEvent, href: string) {
+    pressed = true;
+    carry(event, href, go);
+  }
   $effect(() => {
     void taken;
     if (!pressed) return;
@@ -42,7 +49,7 @@
         data-sveltekit-noscroll
         data-sveltekit-keepfocus
         data-sveltekit-replacestate={replace ? '' : undefined}
-        onclick={() => (pressed = true)}
+        onclick={(event) => press(event, one.href)}
       ><span class="hid">{m.drawn_filter_off()}</span>{' '}{one.label}<Icon name="close" /></a>
     {/each}
     {#if taken.length > 1}
@@ -52,7 +59,7 @@
         data-sveltekit-noscroll
         data-sveltekit-keepfocus
         data-sveltekit-replacestate={replace ? '' : undefined}
-        onclick={() => (pressed = true)}
+        onclick={(event) => press(event, clear)}
       >{m.yl_clear()}</a>
     {/if}
   </p>

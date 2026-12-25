@@ -4,6 +4,7 @@
 -->
 <script lang="ts">
   import { page } from '$app/state';
+  import { engravingOf } from '$lib/front/front-data';
   import { buildJourneyUrl } from '$lib/utils/subdomain';
   import * as m from '$paraglide/messages';
   import type { ShownPortal } from '../pages/front';
@@ -21,13 +22,13 @@
   /** What the page it leads to shows too (`../move/which.ts`). */
   const travels = (what: 'drawing' | 'words', { row }: ShownPortal) =>
     row.courseId ? `${what}:portal/${row.courseId}` : undefined;
-  const pictured = ({ row }: ShownPortal) => !!(row.coverEngraving || row.coverImageUrl);
+  const pictured = ({ row }: ShownPortal) => !!row.coverImageUrl;
   /** As many as the prototype's longest name, before it steps down a size. */
   const LONG = 30;
 </script>
 
 {#snippet picture(one: ShownPortal, sizes: string)}
-  <Engraving engraving={one.row.coverEngraving} cover={one.row.coverImageUrl} {sizes} />
+  <Engraving engraving={engravingOf(one.row)} cover={one.row.coverImageUrl} {sizes} />
 {/snippet}
 
 {#each first ? [first] : [] as flag (flag.portal.id)}

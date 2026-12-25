@@ -372,6 +372,32 @@
     block-size: var(--space-5);
   }
 
+  /* On a very small phone the time gives way to the title. */
+  .np--slot {
+    container-type: inline-size;
+  }
+
+  @container (max-width: 19.5rem) {
+    .np__time {
+      display: none;
+    }
+  }
+
+  /* A whole finger's room, past the 40px that are seen. */
+  .np--slot :is(.np__btn, .np__words) {
+    position: relative;
+  }
+
+  .np--slot :is(.np__btn, .np__words)::after {
+    content: '';
+    position: absolute;
+    inset: calc((100% - max(100%, var(--tap-target-min))) / 2) 0;
+  }
+
+  .np--slot .np__btn::after {
+    inset: calc((100% - max(100%, var(--tap-target-min))) / 2);
+  }
+
   .np__line {
     position: absolute;
     inset-inline: var(--space-6);

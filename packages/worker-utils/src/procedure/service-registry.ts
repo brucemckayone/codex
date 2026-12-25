@@ -32,7 +32,7 @@ import {
   R2Service,
   type R2SigningConfig,
 } from '@codex/cloudflare-clients';
-import type { CachePresetName } from '@codex/constants';
+import { type CachePresetName, PLATFORM_NAME } from '@codex/constants';
 // Service imports
 import {
   CategoriesService,
@@ -1544,7 +1544,7 @@ export async function createServiceRegistry(
           db: getSharedDb(),
           emailProvider,
           fromEmail: env.FROM_EMAIL || 'noreply@example.com',
-          fromName: env.FROM_NAME || 'Codex',
+          fromName: env.FROM_NAME || PLATFORM_NAME,
           environment: getEnvironment(),
           // Inject brand token resolver so NotificationsService doesn't
           // create ad-hoc BrandingSettingsService/ContactSettingsService

@@ -1,6 +1,7 @@
 <!-- @component The filter's groups of choices, the same in the column and in the sheet. -->
 <script lang="ts">
   import * as m from '$paraglide/messages';
+  import { carry, type Go } from './carry';
   import { type ChoiceGroup, fullest } from './filter.svelte';
 
   interface Props {
@@ -8,9 +9,11 @@
     /** A choice takes the place of the page before it in history. */
     replace: boolean;
     onchoose?: () => void;
+    /** The page goes there itself. */
+    go?: Go;
   }
 
-  const { groups, replace, onchoose }: Props = $props();
+  const { groups, replace, onchoose, go }: Props = $props();
 
   const id = $props.id();
   let every = $state<Record<string, boolean>>({});
@@ -34,7 +37,10 @@
               data-sveltekit-noscroll
               data-sveltekit-keepfocus
               data-sveltekit-replacestate={replace ? '' : undefined}
-              onclick={onchoose}
+              onclick={(event) => {
+                onchoose?.();
+                carry(event, choice.href, go);
+              }}
             ><span class="ink-under">{choice.label}</span>{#if choice.count !== null}{' '}<small>{choice.count}</small>{/if}</a>
           {/if}
         </li>

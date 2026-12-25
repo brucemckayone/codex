@@ -17,10 +17,16 @@ export interface Frame {
   narrow: boolean;
   /** A dock to join here: the phone's dock, or the desktop's action bar. */
   docks: boolean;
+  /**
+   * All four corners, whether or not there is a dock: a look whose dock takes
+   * only what is let go over it, so a throw is always to a corner.
+   */
+  corners?: boolean;
 }
 
 /** The spots there are on this screen, in a stable order. */
-export function pipSpots({ narrow, docks }: Frame): PlaySpot[] {
+export function pipSpots({ narrow, docks, corners }: Frame): PlaySpot[] {
+  if (docks && corners) return ['tl', 'tr', 'bl', 'br', 'dock'];
   if (!docks) return ['tl', 'tr', 'bl', 'br'];
   return narrow ? ['tl', 'tr', 'br', 'dock'] : ['tl', 'tr', 'dock'];
 }
@@ -30,6 +36,8 @@ export function pipSpots({ narrow, docks }: Frame): PlaySpot[] {
  * of the way (in the dock where there is one, else bottom right).
  */
 export function pipStart(kind: 'video' | 'audio', frame: Frame): PlaySpot {
+  // With every corner a film on a desktop keeps off what is read first.
+  if (kind === 'video' && frame.corners) return frame.narrow ? 'tr' : 'br';
   if (kind === 'video' && (frame.narrow || frame.docks)) return 'tr';
   return frame.docks ? 'dock' : 'br';
 }

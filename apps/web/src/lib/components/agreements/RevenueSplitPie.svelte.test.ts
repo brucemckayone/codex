@@ -5,7 +5,7 @@
  * over-allocation warning, mode-driven anonymisation, and idempotent onChange.
  *
  * The bar is the POST-PLATFORM pool (Codex-2hxff.20 AGR-11): 100% is what's
- * left after Codex's fee, there is no fee slice, and the budget for the
+ * left after Revelations' fee, there is no fee slice, and the budget for the
  * slices is the whole 100%. These tests used to pass a 10% fee and assert
  * against a 90% budget, the defect itself.
  *
@@ -66,7 +66,7 @@ describe('RevenueSplitPie', () => {
     expect(document.body.textContent).not.toContain('Platform fee');
   });
 
-  test("says what the bar is: what is left after Codex's fee", () => {
+  test("says what the bar is: what is left after Revelations' fee", () => {
     component = mount(RevenueSplitPie, {
       target: document.body,
       props: { mode: 'owner', slices: makeSlices(), readOnly: true },

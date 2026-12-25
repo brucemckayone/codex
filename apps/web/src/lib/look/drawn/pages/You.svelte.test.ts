@@ -4,6 +4,7 @@
  * its settings. The words of what they have are `../you/have.test.ts`.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { reducedMotion } from '$lib/motion/view-transition';
 import type { PlaceSets } from '$lib/org-copy/place-sets';
 import type { YouPageData, YouPlace } from '$lib/you/place';
 import {
@@ -175,6 +176,21 @@ describe('name and picture', () => {
     flushSync();
     expect(root.querySelector('.yu__pic')).toBeNull();
     expect(root.querySelector('.yu__mark image')).not.toBeNull();
+  });
+
+  it.each([
+    'animationend',
+    'animationcancel',
+  ])('the mark is drawn in once: after %s it stands by itself', (over) => {
+    show();
+    const svg = root.querySelector('.yu__mark svg');
+    expect(svg?.querySelector('mask')).not.toBeNull();
+    svg
+      ?.querySelector('path')
+      ?.dispatchEvent(new Event(over, { bubbles: true }));
+    flushSync();
+    expect(svg?.querySelector('mask')).toBeNull();
+    expect(svg?.querySelector('image')?.hasAttribute('mask')).toBe(false);
   });
 
   it('sends the name, says so, and the frame reads it again', async () => {
@@ -374,6 +390,21 @@ describe('settings', () => {
     expect(document.documentElement.dataset.theme).toBe('dark');
     await press(/^Dark/);
     expect(toggle?.getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('less movement is another: everything that moves asks for it, and it is kept', async () => {
+    show();
+    const toggle = [...root.querySelectorAll('[role="switch"]')][1];
+    expect(toggle?.getAttribute('aria-checked')).toBe('false');
+    expect(reducedMotion()).toBe(false);
+    await press(/^Less movement/);
+    expect(toggle?.getAttribute('aria-checked')).toBe('true');
+    expect(reducedMotion()).toBe(true);
+    expect(document.cookie).toContain('motion=less');
+    await press(/^Less movement/);
+    expect(toggle?.getAttribute('aria-checked')).toBe('false');
+    expect(reducedMotion()).toBe(false);
+    expect(document.cookie).not.toContain('motion=less');
   });
 
   it('says it brings its own icon only when it does', () => {

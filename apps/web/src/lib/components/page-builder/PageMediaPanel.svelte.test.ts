@@ -52,6 +52,8 @@ vi.mock('$lib/remote/journeys.remote', async () => {
     deleteJourneyHeroImage: vi.fn(),
     uploadJourneySignatureImageForm: createFakeRemoteForm(),
     deleteJourneySignatureImage: vi.fn(),
+    uploadPortalPictureForm: { for: () => createFakeRemoteForm() },
+    removePortalPicture: vi.fn(),
   };
 });
 
@@ -72,6 +74,8 @@ const PageMediaPanel = (await import('./PageMediaPanel.svelte')).default;
 
 const PAGE_ID = '00000000-0000-4000-8000-0000000000b0';
 const REEL_ID = '00000000-0000-4000-8000-000000000002';
+
+const MARROW = 'of-blood-and-bones';
 
 const MEDIA: JourneySellMedia = {
   courseId: '00000000-0000-4000-8000-0000000000c0',
@@ -235,5 +239,65 @@ describe('PageMediaPanel · the cover’s drawings', () => {
     sellMedia.applyCoverUrl('https://cdn.test/third/md.webp');
     flushSync();
     expect(document.querySelector('.drawings [role="alert"]')).toBeNull();
+  });
+});
+
+describe('PageMediaPanel · the guide’s photograph', () => {
+  const PHOTO = 'https://cdn.test/guide/md.webp';
+  const box = () => document.querySelector('.picture');
+  const says = () => box()?.textContent?.replace(/\s+/g, ' ') ?? '';
+
+  async function show(over: Record<string, unknown>, slug = MARROW) {
+    getJourneySellMedia.mockResolvedValue({
+      ...MEDIA,
+      ...over,
+    } as JourneySellMedia);
+    await sellMedia.open(PAGE_ID);
+    component = mount(PageMediaPanel, {
+      target: document.body,
+      props: { orgSlug: slug },
+    });
+    flushSync();
+  }
+
+  test('stands right above the guide’s still, and only in a space that may choose its look', async () => {
+    await show({ guidePictureUrl: PHOTO });
+    expect(box()?.querySelector('img')?.getAttribute('src')).toBe(PHOTO);
+    expect(box()?.nextElementSibling).toBe(field('Guide portrait'));
+    if (component) unmount(component);
+    await show({ guidePictureUrl: PHOTO }, 'hollow-oak');
+    expect(field('Guide portrait')).toBeDefined();
+    expect(box()).toBeNull();
+  });
+
+  test('with none: says what the page shows instead', async () => {
+    await show({ guidePictureUrl: null });
+    expect(says()).toContain('shows your name and your words');
+    if (component) unmount(component);
+    await show({ guidePictureUrl: null, guidePortraitMediaId: REEL_ID });
+    expect(says()).toContain('still from your guide portrait video');
+  });
+
+  test('not said, or not read: never "no photograph yet"', async () => {
+    await show({});
+    expect(says()).not.toContain('No photograph yet');
+    if (component) unmount(component);
+    getJourneySellMedia.mockRejectedValue(new Error('down'));
+    await sellMedia.open(PAGE_ID);
+    component = mount(PageMediaPanel, {
+      target: document.body,
+      props: { orgSlug: MARROW },
+    });
+    flushSync();
+    expect(says()).not.toContain('No photograph yet');
+  });
+
+  test('an answer for another portal changes nothing here', async () => {
+    await show({ guidePictureUrl: null });
+    sellMedia.applyGuidePicture('another', PHOTO);
+    expect(sellMedia.guidePictureUrl).toBeNull();
+    sellMedia.applyGuidePicture(PAGE_ID, PHOTO);
+    flushSync();
+    expect(box()?.querySelector('img')?.getAttribute('src')).toBe(PHOTO);
   });
 });

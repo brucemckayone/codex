@@ -13,19 +13,21 @@
   interface Props {
     /** What would be good after it, where nothing waits to play. */
     after: Start['after'];
+    /** The page has its own finish: only what it says comes after is offered. */
+    leads?: boolean;
     /** A recording draws its own mark. */
     mark?: boolean;
     onagain: () => void;
   }
 
-  const { after, mark = false, onagain }: Props = $props();
+  const { after, leads = false, mark = false, onagain }: Props = $props();
 
   const path = MARK.map((line) => {
     let d = 'M';
     for (let i = 0; i < line.length; i += 2) d += `${i ? 'L' : ''}${line[i]} ${line[i + 1]}`;
     return d;
   });
-  const next = $derived(player.queue[0] ?? null);
+  const next = $derived(leads ? null : (player.queue[0] ?? null));
 </script>
 
 <div class="fin" class:fin--now={player.coming} role="status">

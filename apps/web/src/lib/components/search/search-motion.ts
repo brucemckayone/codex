@@ -1,3 +1,5 @@
+import type SearchScreen from './SearchScreen.svelte';
+
 /**
  * How the search screen comes out of its button and goes back into it, where
  * an org's look (`$lib/look`) has a way of its own. The screen keeps every
@@ -9,4 +11,11 @@ export interface SearchMotion {
   open(screen: HTMLElement, from: Element): void;
   /** Back into `to`; done when it has gone. */
   close(screen: HTMLElement, to: Element): Promise<void>;
+  /** The look's own search screen, read when it is wanted; without it, today's. */
+  screen?(): Promise<typeof SearchScreen>;
+  /**
+   * The look keeps a search in the address: `open` is asked when a page is
+   * entered at one. Called while the screen's host is made.
+   */
+  onSought?(open: () => void): void;
 }

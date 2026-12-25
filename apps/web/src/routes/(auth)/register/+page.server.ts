@@ -24,7 +24,8 @@ export const actions: Actions = {
     const name = data.get('name') ?? undefined;
     const email = data.get('email');
     const password = data.get('password');
-    const confirmPassword = data.get('confirmPassword');
+    // A form with one password field, which can be shown, asks for it once.
+    const confirmPassword = data.get('confirmPassword') ?? password;
 
     // 1. Validate Input
     const result = authRegisterSchema.safeParse({

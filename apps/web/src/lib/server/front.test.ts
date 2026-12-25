@@ -3,6 +3,7 @@
  * structure awaited and the depth streamed, every failure caught and marked.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { engravingOf } from '$lib/front/front-data';
 import budgets from '../perf/budgets.json';
 
 vi.mock('./api', () => ({ createServerApi: vi.fn() }));
@@ -207,7 +208,12 @@ describe('loadFront', () => {
   });
 
   it('sends on the stage names of the lead portal only (H kit/front.js:165, 410)', async () => {
-    const drawn = { paper: 'p.png', dark: 'd.png', inks: 'ink1' };
+    const at = 'https://cdn.test/courses/c/cover/1400x933-0a1b2c3d';
+    const drawn = {
+      paper: `${at}/ink1-9f3a2b1c-paper.webp`,
+      dark: `${at}/ink1-9f3a2b1c-dark.webp`,
+      inks: 'ink1',
+    };
     const row = (pageId: string, featured: boolean, stageNames?: string[]) => ({
       pageId,
       slug: pageId,
@@ -221,8 +227,9 @@ describe('loadFront', () => {
       ...(stageNames ? { stageNames } : {}),
       practiceCount: 1,
       featured,
-      coverImageUrl: null,
-      coverEngraving: featured ? drawn : null,
+      coverImageUrl: pageId === 'older' ? null : `${at}/md.webp`,
+      // One without a cover it leads back to is not sent.
+      coverEngraving: pageId === 'first' ? null : drawn,
       // No card draws these: never sent on.
       includedInTierIds: ['t1'],
       categorySlugs: ['breath'],
@@ -246,11 +253,12 @@ describe('loadFront', () => {
     expect(byId.get('first')?.stageCount).toBe(2);
     expect(byId.get('older')).not.toHaveProperty('stageNames');
     for (const p of load.portals) {
-      // Its cover as the creator had it drawn, and none said when there is none.
+      // Its engraving is one word, which the page turns back into the two
+      // addresses, and nothing is said when there is none.
       expect(p).toMatchObject({ courseId: `c-${p.pageId}` });
-      if (p.pageId === 'lead')
-        expect(p).toMatchObject({ coverEngraving: drawn });
-      else expect(p).not.toHaveProperty('coverEngraving');
+      expect(JSON.stringify(p)).not.toContain('-paper.webp');
+      expect(engravingOf(p)).toEqual(p.pageId === 'lead' ? drawn : null);
+      expect('engraving' in p).toBe(p.pageId === 'lead');
       for (const field of [
         'courseSlug',
         'includedInTierIds',

@@ -101,6 +101,7 @@ import type {
   PaginatedListResponse,
   PlanInvoicePage,
   PlanPaymentMethod,
+  PortalPracticeNames,
   PublicBrandingResponse,
   PublicContentCreator,
   PublicContentOrganization,
@@ -237,6 +238,7 @@ import type {
   UserOrgSubscription,
 } from '../types';
 import { ApiError } from './errors';
+import { orLastGoodOrg } from './last-good-org';
 
 /**
  * The session user's own Stripe balance, as Studio reads it (Codex-2hxff.29,
@@ -1843,6 +1845,15 @@ export function createServerApi(
           }${opts.q ? `&q=${encodeURIComponent(opts.q)}` : ''}`
         ),
 
+      /** The practices of each published portal, by name. Public. */
+      listPortalPracticeNames: (organizationId: string) =>
+        request<PortalPracticeNames[]>(
+          'access',
+          `/api/journeys/published/practice-names?organizationId=${encodeURIComponent(
+            organizationId
+          )}`
+        ),
+
       /**
        * The session user's ENROLLED journeys in this org, with a progress rollup
        * (the library "Your journeys" shelf + continue rail). Auth-scoped — the
@@ -2698,11 +2709,16 @@ export function createServerApi(
        *
        * Returns org identity + branding for the org layout.
        * Works across subdomains without session cookies.
+       *
+       * Not read, or only a part of it: the last good answer this isolate
+       * has, marked `partial` (`last-good-org`).
        */
       getPublicInfo: (slug: string) =>
-        request<OrganizationData>(
-          'org',
-          `/api/organizations/public/${encodeURIComponent(slug)}/info`
+        orLastGoodOrg(slug, () =>
+          request<OrganizationData>(
+            'org',
+            `/api/organizations/public/${encodeURIComponent(slug)}/info`
+          )
         ),
 
       /**

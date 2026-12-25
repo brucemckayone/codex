@@ -27,6 +27,7 @@
   import { type FrameSets, placeSets } from '$lib/org-copy/place-sets';
   import { piecesOf } from '$lib/org-copy/views/common';
   import { forYouPieceOf } from '$lib/org-copy/views/for-you';
+  import { orgWords } from '$lib/org-copy/words.svelte';
   import * as m from '$paraglide/messages';
   import { whereOf } from '../explore/been';
   import LongList from '../filter/LongList.svelte';
@@ -63,6 +64,12 @@
     return whereOf(underWay?.ok ? underWay.value.items : [], (progress.data ?? []) as PlaybackProgress[]);
   });
 
+  // What each is about, in its first sentence: never waited for, and kept in
+  // this browser. One without a description has none, and no gap for one.
+  const words = $derived(orgWords.of(org.id));
+  $effect(() => orgWords.ask(org));
+  const aboutOf = (piece: Piece) => (words ? (words.lines[piece.id] ?? '') : null);
+
   /** The day in a line's own words: a date is never broken in two. */
   const dayIn = (piece: Piece) => dayOf(piece.publishedAt, now)?.replaceAll(' ', '\u00a0') ?? null;
 
@@ -79,6 +86,7 @@
   <ListItem
     {...drawn}
     {href}
+    about={large === undefined ? undefined : aboutOf(piece)}
     say={day ? m.drawn_new_day({ what: said, day }) : said}
     how={howPiece(row, data.access)}
     at={where.begun.get(piece.id) ?? null}

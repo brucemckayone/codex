@@ -2,7 +2,8 @@
   @component OrgErrorBoundary
 
   Reusable error boundary component for organization routes.
-  Provides consistent error display with org-aware navigation links.
+  Home is the space's own front, `/` on its subdomain: these routes are only
+  ever reached there. A fault on our side offers Try again before Home.
 
   @prop {OrganizationData | null} org - Organization data for context
 -->
@@ -13,8 +14,6 @@
   import { AlertTriangleIcon, SearchMinusIcon, LockIcon } from '$lib/components/ui/Icon';
 
   const { org }: { org?: OrganizationData | null } = $props();
-
-  const homeUrl = $derived(`/${org?.slug ?? ''}`);
 
   // Each status's words as message functions, called by name: a dynamic
   // `m[key]` read keeps every message in the bundle (Codex-4mxee.10.15).
@@ -49,7 +48,16 @@
       icon: 'warning',
       action: m.org_error_go_home,
     },
+    503: {
+      title: m.org_error_unavailable,
+      description: m.org_error_unavailable_description,
+      icon: 'warning',
+      action: m.org_error_go_home,
+    },
   };
+
+  /** Ours, and it may well work a moment later. */
+  const canRetry = $derived(page.status >= 500);
 
   const config = $derived<ErrorWords>(
     statusConfig[page.status] ?? {
@@ -88,8 +96,13 @@
     <div class="error-actions">
       {#if page.status === 401 || page.status === 403}
         <a href="/login" class="btn btn-primary">{config.action()}</a>
+      {:else if canRetry}
+        <button class="btn btn-primary" onclick={() => location.reload()}>
+          {m.errors_try_again()}
+        </button>
+        <a href="/" class="btn btn-secondary">{config.action()}</a>
       {:else}
-        <a href={homeUrl} class="btn btn-primary">{config.action()}</a>
+        <a href="/" class="btn btn-primary">{config.action()}</a>
       {/if}
 
       <button class="btn btn-secondary" onclick={() => history.back()}>

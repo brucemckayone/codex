@@ -1034,7 +1034,8 @@ export async function listUserLibrary(
   // Free and followers buckets are both gated by *relationship*, not
   // engagement. The relationship is "user has a follower row OR an active
   // in-period subscription to the org" — i.e. the user has explicitly opted
-  // in to seeing this org's content. Differences between the two buckets:
+  // in to seeing this org's content — or, for the pieces it holds, a portal
+  // that is open to them. Differences between the two buckets:
   //
   //   - free arm:        content.accessType = 'free'
   //   - followers arm:   content.accessType = 'followers'
@@ -1049,7 +1050,7 @@ export async function listUserLibrary(
   // that "I follow this org → its content shows in my library."
   //
   // Volume guard: relationship-bound — if you don't follow / subscribe to
-  // any org, both buckets are empty for non-management orgs.
+  // any org and are in no portal, both buckets are empty for non-management orgs.
   //
   // THE PERIOD BOUND IS A PARAMETER, NOT `NOW()`, AND THE REASON IS NOT STYLE.
   // Hyperdrive decides whether a query may be cached by TEXT-MATCHING it for
@@ -1109,18 +1110,26 @@ export async function listUserLibrary(
                   AND ${subscriptions.currentPeriodEnd} > ${asOf}
                   AND ${content.offSaleAt} >= ${subscriptions.currentPeriodStart}))`;
 
-  // The decision's `course_only` arm (`contentReachableViaOwnedCourse`): in a
-  // stage that is still there, of any portal open to them.
-  const notShutInAPortal =
+  // In a portal open to them, as the decision has it: in a stage that is still
+  // there, of one that is not deleted (`contentInOpenPortal`), or of any when
+  // the piece opens only in portals (`contentReachableViaOwnedCourse`).
+  const inTheirPortal =
     openCourses.length === 0
-      ? eq(content.courseOnly, false)
-      : sql`(${content.courseOnly} = false OR EXISTS (
+      ? sql`false`
+      : sql`EXISTS (
           SELECT 1 FROM ${stagePractices}
           INNER JOIN ${courseStages} ON ${courseStages.id} = ${stagePractices.stageId}
+          INNER JOIN ${courses} ON ${courses.id} = ${courseStages.courseId}
           WHERE ${stagePractices.contentId} = ${content.id}
             AND ${courseStages.deletedAt} IS NULL
             AND ${inArray(courseStages.courseId, openCourses)}
-        ))`;
+            AND (${content.courseOnly} OR ${courses.deletedAt} IS NULL)
+        )`;
+  const notShutInAPortal = sql`(${content.courseOnly} = false OR ${inTheirPortal})`;
+  // Being in a portal that holds the piece is a relationship too: somebody who
+  // bought one may have stopped following the space, and what they are part-way
+  // through in it is still theirs to carry on with.
+  const theirs = sql`(${relationshipPredicate} OR ${inTheirPortal})`;
 
   const buildRelationshipQuery = async (
     bucketAccessType:
@@ -1137,8 +1146,8 @@ export async function listUserLibrary(
       // is also on offer to a subscriber while it is off sale within their
       // period (see `offSaleWithinSubscribedPeriod`).
       bucketAccessType === CONTENT_ACCESS_TYPE.FREE
-        ? sql`(${content.status} = ${CONTENT_STATUS.PUBLISHED} AND ${relationshipPredicate})`
-        : sql`((${content.status} = ${CONTENT_STATUS.PUBLISHED} AND ${relationshipPredicate}) OR ${offSaleWithinSubscribedPeriod})`,
+        ? sql`(${content.status} = ${CONTENT_STATUS.PUBLISHED} AND ${theirs})`
+        : sql`((${content.status} = ${CONTENT_STATUS.PUBLISHED} AND ${theirs}) OR ${offSaleWithinSubscribedPeriod})`,
       isNull(content.deletedAt),
       sql`${content.organizationId} IS NOT NULL`,
       // Cross-arm exclusion — see `notAcquired`. Defensive here:

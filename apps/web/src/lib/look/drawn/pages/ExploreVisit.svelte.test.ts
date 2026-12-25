@@ -27,6 +27,8 @@ vi.mock('$app/environment', () => ({ browser: true, dev: true }));
 vi.mock('$app/state', () => ({ page: here }));
 vi.mock('$app/navigation', () => ({ afterNavigate: vi.fn(), goto }));
 vi.mock('$lib/piece/join', () => ({ joinSpace: vi.fn() }));
+const { startWater } = vi.hoisted(() => ({ startWater: vi.fn() }));
+vi.mock('../water/start', () => ({ startWater }));
 
 import {
   aPiece,
@@ -126,6 +128,12 @@ async function show(
       },
       portals: more.portals ?? { ok: true, value: [PORTAL] },
       about: { 'film 1': 'Slow work with the breath.' },
+      makers: {
+        luzura: {
+          bio: 'Sits with people.',
+          links: [{ to: 'website', href: 'https://luzura.example' }],
+        },
+      },
       org: { id: 'o', slug: 'of-blood-and-bones', name: 'MARROW' },
       signedIn: more.signedIn ?? false,
       membership: more.membership ?? true,
@@ -244,6 +252,46 @@ describe('Explore, for a visitor', () => {
     }
   });
 
+  it('counts the portals that were found by themselves, and each kind of thing under its name', async () => {
+    const more = {
+      portals: {
+        ok: true as const,
+        value: [PORTAL, { ...PORTAL, pageId: 'p2', categorySlugs: [] }],
+      },
+    };
+    await show({}, '/explore?category=healing', more);
+    const list = root.querySelector('.xp-r');
+    const names = [...(list?.querySelectorAll('h2') ?? [])].map(
+      (h) => h.textContent
+    );
+    expect(names.slice(1)).toEqual([m.drawn_gates(), m.drawn_menu_explore()]);
+    expect(list?.querySelector('header p')?.textContent).toMatch(
+      /things here.* And one portal\.$/
+    );
+    close();
+
+    // No piece is found, and a portal is: it is counted as what it is.
+    await show({}, '/explore?q=bone', more);
+    expect(root.querySelector('.xp-r header p')?.textContent).toBe(
+      'Two portals here.'
+    );
+    expect(text()).not.toContain(m.drawn_explore_none());
+    expect(text()).not.toContain(m.drawn_menu_explore());
+  });
+
+  it('says who made them, once one maker is asked for', async () => {
+    await show();
+    expect(text()).not.toContain('Sits with people.');
+    close();
+    await show({}, '/explore?creator=luzura');
+    expect(root.querySelector('.xp-r')?.textContent).toContain(
+      'Sits with people.'
+    );
+    const away = link(m.account_social_website());
+    expect(away?.getAttribute('href')).toBe('https://luzura.example');
+    expect(away?.textContent).toContain('Luzura Peralta');
+  });
+
   it('sifts by a letter or two, and never puts them in the address', async () => {
     vi.useFakeTimers();
     try {
@@ -262,15 +310,38 @@ describe('Explore, for a visitor', () => {
 
   it('has the way in where what is free ends, and at the end of the page', async () => {
     await show();
-    const ways = [...root.querySelectorAll('a.dr-btn')];
-    expect(ways).toHaveLength(2);
-    expect(ways[0]?.getAttribute('href')).toBe('/register?redirect=%2Fexplore');
+    for (const where of ['.xv-join', '.xv-find', '.xv-pin', '.xv-come']) {
+      const way = root.querySelector(`${where} a.dr-btn`);
+      expect(way?.getAttribute('href'), where).toBe(
+        '/register?redirect=%2Fexplore'
+      );
+    }
     expect(link(m.topic_see_membership())?.getAttribute('href')).toBe(
       '/pricing'
     );
     close();
     await show({}, '/explore', { membership: false });
     expect(link(m.topic_see_membership())).toBeUndefined();
+  });
+
+  it('turns the water to the topic that is chosen, lets go of it, and stands still where there is none', async () => {
+    const stop = vi.fn();
+    startWater.mockReturnValue({ stop, again: vi.fn() });
+    await show({}, '/explore?category=breath');
+    await vi.waitFor(() => expect(startWater).toHaveBeenCalled());
+    const [, ask] = startWater.mock.calls[0] ?? [];
+    const slugs = [...root.querySelectorAll('.xv-t')].map((way) =>
+      way.getAttribute('href')
+    );
+    expect(ask.turned()).toBe(slugs.indexOf('/explore?category=breath'));
+    expect(root.querySelector('.xv-top .st')).toBeNull();
+    // It cannot be drawn after all: the streams are.
+    ask.onstill();
+    flushSync();
+    expect(root.querySelector('.xv')?.hasAttribute('data-still')).toBe(true);
+    expect(root.querySelectorAll('.xv-top .st')).toHaveLength(slugs.length);
+    close();
+    expect(stop).toHaveBeenCalledTimes(1);
   });
 
   it('says what was not read, keeps the rest, and never calls it empty', async () => {

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { PageData } from './$types';
+	import { pageTitle } from '$lib/utils/page-title';
 	import * as m from '$paraglide/messages';
 	import * as Table from '$lib/components/ui/Table';
 	import Badge from '$lib/components/ui/Badge/Badge.svelte';
@@ -134,7 +135,7 @@
 </script>
 
 <svelte:head>
-	<title>{m.account_payments_title()} - Codex</title>
+	<title>{pageTitle(m.account_payments_title())}</title>
 	<meta name="robots" content="noindex" />
 </svelte:head>
 

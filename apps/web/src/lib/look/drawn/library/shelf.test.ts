@@ -125,8 +125,7 @@ describe('the whole library as one list', () => {
         }),
       ],
       { saved: [{ savedAt: day(23), content: item('begun').content }] }
-    ),
-    []
+    )
   );
 
   it('has everything in it once, by what they did with it last, the most recent first', () => {

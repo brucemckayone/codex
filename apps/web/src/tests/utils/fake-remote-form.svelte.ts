@@ -97,6 +97,12 @@ export interface FakeRemoteForm {
   enhance: (
     callback: (args: FakeEnhanceArgs) => void | Promise<void>
   ) => FakeFormAttrs;
+  /**
+   * The same form kept apart by a key: its own fields, result and `pending`.
+   * What it sends has the key as `id`. The counts below are the base's, with
+   * every keyed one's in them.
+   */
+  for: (key: string | number) => FakeRemoteForm;
   /** Every payload submitted so far, oldest first. */
   readonly submissions: SubmittedData[];
   /** How many times the DEFAULT attachment called `HTMLFormElement.reset()`. */
@@ -128,25 +134,57 @@ function readFormData(form: HTMLFormElement): SubmittedData {
   return data;
 }
 
+/** What the forms of one `form()` have in common: how it answers, and the counts. */
+interface Shared {
+  config: FakeRemoteFormOptions;
+  submissions: SubmittedData[];
+  resetCount: number;
+  errorPages: number;
+}
+
 export function createFakeRemoteForm(
   options: FakeRemoteFormOptions = {}
 ): FakeRemoteForm {
-  let config = options;
+  const shared: Shared = {
+    config: options,
+    submissions: [],
+    resetCount: 0,
+    errorPages: 0,
+  };
+  const keyed = new Map<string | number, FakeRemoteForm>();
+  const base = createInstance(shared, keyed);
+  Object.defineProperty(base, 'for', {
+    value: (key: string | number) => {
+      const own = keyed.get(key) ?? createInstance(shared, keyed, key);
+      keyed.set(key, own);
+      return own;
+    },
+  });
+  return base;
+}
+
+function createInstance(
+  shared: Shared,
+  keyed: Map<string | number, FakeRemoteForm>,
+  key?: string | number
+): FakeRemoteForm {
+  const options = shared.config;
   let input = $state<SubmittedData>({ ...(options.initial ?? {}) });
   let issues = $state.raw<Record<string, { message: string }[]>>({});
   let result = $state.raw<unknown>(undefined);
   let pending = $state(0);
-  let submissions: SubmittedData[] = [];
-  let resetCount = 0;
-  let errorPages = 0;
 
   async function submit(form: HTMLFormElement): Promise<void> {
     const data = readFormData(form);
-    submissions.push(data);
+    // As kit's `convert` does, unless the form has an `id` of its own.
+    if (key !== undefined && !('id' in data)) data.id = String(key);
+    shared.submissions.push(data);
     // One microtask stands in for the network turn, so `pending` is observable.
     await Promise.resolve();
     try {
-      const response = config.respond?.(data) ?? { result: { success: true } };
+      const response = shared.config.respond?.(data) ?? {
+        result: { success: true },
+      };
       issues = flattenIssues(response.issues);
       result = 'result' in response ? response.result : { success: true };
     } catch (thrown) {
@@ -171,7 +209,7 @@ export function createFakeRemoteForm(
           submit: () => submit(form),
         });
       } catch {
-        errorPages++;
+        shared.errorPages++;
       }
     };
   }
@@ -238,7 +276,7 @@ export function createFakeRemoteForm(
     onsubmit(({ submit: doSubmit, form }) =>
       doSubmit().then(() => {
         if (!issues.$) {
-          resetCount++;
+          shared.resetCount++;
           form.reset();
         }
       })
@@ -258,19 +296,21 @@ export function createFakeRemoteForm(
         [createAttachmentKey()]: createAttachment(onsubmit(callback)),
       }),
     },
-    submissions: { get: () => submissions },
-    resetCount: { get: () => resetCount },
-    errorPages: { get: () => errorPages },
+    submissions: { get: () => shared.submissions },
+    resetCount: { get: () => shared.resetCount },
+    errorPages: { get: () => shared.errorPages },
     __reset: {
       value: (next: FakeRemoteFormOptions = {}) => {
-        config = { ...config, ...next };
-        input = { ...(next.initial ?? config.initial ?? {}) };
+        shared.config = { ...shared.config, ...next };
+        input = { ...(next.initial ?? shared.config.initial ?? {}) };
         issues = {};
         result = undefined;
         pending = 0;
-        submissions = [];
-        resetCount = 0;
-        errorPages = 0;
+        shared.submissions = [];
+        shared.resetCount = 0;
+        shared.errorPages = 0;
+        // Kit forgets a keyed one once nothing on the page has it.
+        keyed.clear();
       },
     },
   });

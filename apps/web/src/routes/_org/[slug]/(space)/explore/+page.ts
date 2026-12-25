@@ -1,7 +1,8 @@
 /**
  * Explore's own part of its load: where the org's look draws this page, that
- * page. For somebody inside it is made from the org's sets (`drawn`); for
- * somebody who has not joined, from what the server read once (`visiting`).
+ * page (`drawn`: the org's layout links its stylesheet by that name). For
+ * somebody inside it is made from the org's sets; for somebody who has not
+ * joined, from what the server read once (`visitor`, null for everybody else).
  * Everybody else has what the server load read, as before.
  *
  * Today's Explore asks its questions in its own words (`?type=`,
@@ -9,7 +10,6 @@
  * them. Somebody inside is sent on, once, to the address that shows the same.
  */
 import { redirect } from '@sveltejs/kit';
-import { browser } from '$app/environment';
 import { drawnPage } from '$lib/look/pages';
 import { placeSets } from '$lib/org-copy/place-sets';
 import type { PageLoad } from './$types';
@@ -20,11 +20,11 @@ export const load: PageLoad = async (event) => {
   const params = event.url.searchParams;
 
   if (visitor) {
-    const visiting = await drawnPage(
+    const drawn = await drawnPage(
       event,
       () => import('$lib/look/drawn/pages/ExploreVisit.svelte')
     );
-    if (visiting) {
+    if (drawn) {
       const { headOf } = await import('$lib/look/drawn/explore/visitor');
       const { total, creator, filters } = headOf(
         visitor.shelves,
@@ -33,8 +33,8 @@ export const load: PageLoad = async (event) => {
       );
       return {
         ...data,
-        drawn: null,
-        visiting,
+        drawn,
+        visitor,
         content: { ...data.content, total },
         creator,
         filters,
@@ -48,16 +48,10 @@ export const load: PageLoad = async (event) => {
         event,
         () => import('$lib/look/drawn/pages/Explore.svelte')
       );
-  if (!drawn) {
-    // The server took it that the look draws this page, and this tab does
-    // not: the look was saved while it stood open, or today's is being tried
-    // on in the brand page. A whole document has everything today's page reads.
-    if (data.notRead && browser) {
-      location.assign(event.url.href);
-      return new Promise<never>(() => {});
-    }
-    return { ...data, drawn, visiting: null };
-  }
+  // Nothing was read for today's page (`notRead`), and this tab draws it: the
+  // page opens its address afresh. Not here: a load also runs for a link that
+  // somebody only passes over.
+  if (!drawn) return { ...data, drawn, visitor: null };
 
   const { fromToday } = await import('$lib/look/drawn/explore/choose');
   if (fromToday(params) !== null) {
@@ -69,5 +63,5 @@ export const load: PageLoad = async (event) => {
     const to = fromToday(params, people?.ok ? people.value : []);
     if (to !== null) redirect(307, to);
   }
-  return { ...data, drawn, visiting: null };
+  return { ...data, drawn, visitor: null };
 };

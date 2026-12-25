@@ -19,7 +19,8 @@
   export interface CanvasNotice {
     id: string;
     message: string;
-    action: { label: string; run: () => void };
+    /** What mends it. A note with nothing to mend has none, and is no alert. */
+    action?: { label: string; run: () => void };
     /** Present when the creator may put the notice away. */
     onDismiss?: () => void;
   }
@@ -407,12 +408,19 @@
   {#if notices.length > 0}
     <div class="canvas__notices">
       {#each notices as notice (notice.id)}
-        <div class="canvas__notice" role="alert" data-notice={notice.id}>
-          <AlertTriangleIcon size={16} />
+        <div
+          class="canvas__notice"
+          role={notice.action ? 'alert' : undefined}
+          data-notice={notice.id}
+          data-calm={notice.action ? undefined : ''}
+        >
+          {#if notice.action}<AlertTriangleIcon size={16} />{/if}
           <p class="canvas__notice-text">{notice.message}</p>
-          <button type="button" class="canvas__notice-action" onclick={notice.action.run}>
-            {notice.action.label}
-          </button>
+          {#if notice.action}
+            <button type="button" class="canvas__notice-action" onclick={notice.action.run}>
+              {notice.action.label}
+            </button>
+          {/if}
           {#if notice.onDismiss}
             <button
               type="button"
@@ -544,6 +552,13 @@
     color: var(--color-warning-700);
     font-size: var(--text-sm);
     line-height: var(--leading-snug);
+  }
+
+  /* Nothing is wrong, so it wears the studio's own colours. */
+  .canvas__notice[data-calm] {
+    border-color: var(--color-border);
+    background-color: var(--color-surface);
+    color: var(--color-text-secondary);
   }
 
   .canvas__notice :global(svg) {

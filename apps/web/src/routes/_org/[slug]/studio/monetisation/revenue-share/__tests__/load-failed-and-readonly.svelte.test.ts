@@ -8,7 +8,7 @@
  *   "We couldn't load your …" with Retry in place of what depends on it.
  * - admins get the page read-only (Codex-2hxff.20 AGR-14): every share, name
  *   and thread, no owner-only action.
- * - the bar is what's left after Codex's fee (Codex-2hxff.20 AGR-11).
+ * - the bar is what's left after Revelations' fee (Codex-2hxff.20 AGR-11).
  *
  * Mounts the real `+page.svelte`, AgreementCard and pie; the remote modules
  * and `$app/navigation` are mocked. The members read is a plain object a
@@ -262,7 +262,7 @@ describe('the members read failed', () => {
 });
 
 describe('the bar', () => {
-  test("is what's left after Codex's fee: no fee slice, the rest is the organisation's", () => {
+  test("is what's left after Revelations' fee: no fee slice, the rest is the organisation's", () => {
     setActiveAgreements([agreementRow({ creatorSharePercent: 3000 })]);
     setPendingProposals([]);
     mountPage();

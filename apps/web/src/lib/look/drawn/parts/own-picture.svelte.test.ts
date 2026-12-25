@@ -37,9 +37,9 @@ describe('a picture the server drew for another piece', () => {
     const img = document.createElement('img');
     img.setAttribute('src', OWN);
     let writes = 0;
-    img.setAttribute = () => {
+    img.setAttribute = (() => {
       writes += 1;
-    };
+    }) as unknown as typeof img.setAttribute;
     ownPicture(OWN)(img);
     expect(writes).toBe(0);
   });

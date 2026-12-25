@@ -12,6 +12,7 @@
   import { enhance } from '$app/forms';
   import { page } from '$app/state';
   import { purchaseOutcome } from '$lib/utils/could-not-reach';
+  import { ownerName } from '$lib/utils/page-title';
   import * as m from '$paraglide/messages';
   import { ContentDetailView } from '$lib/components/content';
   import PieceCard from '$lib/components/kinds/PieceCard.svelte';
@@ -56,7 +57,7 @@
   // Free, or free for followers: the block upsells its portal (H).
   const freePiece = $derived(!content.priceCents && !content.isTierGated && !content.isTeamOnly);
 
-  const titleSuffix = $derived(data.org?.name ?? 'Codex');
+  const titleSuffix = $derived(ownerName(data.org));
   const priceCents = $derived(content.priceCents ?? null);
 
   function displayPrice(cents: number | null): string {

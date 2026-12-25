@@ -111,7 +111,11 @@ export type ForYouStanding =
       kind: 'other';
       following: boolean;
       /** The cheapest plan on sale, or null when there is none. */
-      offer: { monthlyCents: number; saving: YearSaving | null } | null;
+      offer: {
+        tierName: string;
+        monthlyCents: number;
+        saving: YearSaving | null;
+      } | null;
     };
 
 /**

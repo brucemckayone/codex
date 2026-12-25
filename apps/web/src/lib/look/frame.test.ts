@@ -89,7 +89,20 @@ describe('the frame', () => {
     expect(await lookHere(at(PIECE), MARROW, false)).toBe(look);
     const explore = at('/_org/[slug]/(space)/explore');
     expect(await lookHere(explore, MARROW, false)).toBe(look);
+    // The front page: at the same address somebody inside has For you.
+    expect(await lookHere(at(HOME), MARROW, false)).toBe(look);
     expect(read.parts).toEqual(['visit']);
+  });
+
+  it('is the same on the page after paying: whoever buys for the first time is still a visitor there', async () => {
+    const look = await lookHere(at(PIECE), MARROW, false);
+    for (const paying of [
+      `${SALES}/checkout/success`,
+      `${HOME}/checkout/success`,
+      `${HOME}/subscription/success`,
+    ]) {
+      expect(await lookHere(at(paying), MARROW, false), paying).toBe(look);
+    }
   });
 
   it('is the typeface alone on one that is the whole window by itself', async () => {
@@ -100,9 +113,10 @@ describe('the frame', () => {
 
   it('leaves a visitor today’s page and the org’s brand everywhere else', async () => {
     for (const id of [
-      HOME,
       '/_org/[slug]/(space)/pricing',
-      '/_org/[slug]/(space)/journeys/[journeySlug]/checkout',
+      '/_org/[slug]/(space)/creators',
+      // Drawn, and not looked at as a visitor yet.
+      `${SALES}/checkout`,
     ]) {
       expect(await lookHere(at(id), MARROW, false)).toBeNull();
     }
@@ -119,7 +133,8 @@ describe('the frame', () => {
 
 it('is asked for by the org layout alone', () => {
   // A second way in, and Rollup takes what the frame shares with today's
-  // layout out into files of their own, on every page of every space.
+  // layout out into files of their own, on every page of every space. A type
+  // is no way in: nothing of it is left once it is built.
   const src = join(import.meta.dirname, '..', '..');
   const asks = readdirSync(src, { recursive: true })
     .map(String)
@@ -127,7 +142,7 @@ it('is asked for by the org layout alone', () => {
     .filter((file) => /^(lib|routes)/.test(file))
     .filter((file) =>
       /from '[^']*look\/frame'|from '\.\/frame'/.test(
-        readFileSync(join(src, file), 'utf8')
+        readFileSync(join(src, file), 'utf8').replace(/import type [^;]*;/g, '')
       )
     );
   expect(asks).toEqual([join('routes', '_org', '[slug]', '+layout.ts')]);

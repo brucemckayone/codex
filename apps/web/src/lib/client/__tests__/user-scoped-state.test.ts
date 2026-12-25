@@ -25,6 +25,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('$app/environment', () => ({ browser: true, dev: false }));
 
 import {
+  LIBRARY_SCHEMA_STORAGE_KEY,
+  LIBRARY_STORAGE_KEY,
+  reconcileLibrarySchemaVersion,
+} from '$lib/library/schema-version';
+import {
   __clearUserScopedResetsForTest,
   clearUserScopedState,
   DEVICE_SCOPED_KEYS_NOT_CLEARED,
@@ -75,7 +80,6 @@ describe('user-scoped-state', () => {
       // identity change because it was absent.
       expect(USER_SCOPED_LOCAL_KEYS).toContain('codex-dismissals');
       expect(USER_SCOPED_LOCAL_KEYS).toContain('codex-recent-searches');
-      expect(USER_SCOPED_LOCAL_KEYS).toContain('codex-library-schema');
       // sessionStorage was not cleared AT ALL before this module existed.
       expect(USER_SCOPED_SESSION_KEYS.length).toBeGreaterThan(0);
     });
@@ -87,6 +91,13 @@ describe('user-scoped-state', () => {
           expect(userKey.startsWith(literal) && literal.length > 0).toBe(false);
         }
       }
+    });
+
+    it('does not list the library’s schema stamp: it says which code wrote, not whose rows', () => {
+      expect(USER_SCOPED_LOCAL_KEYS).toContain(LIBRARY_STORAGE_KEY);
+      expect(USER_SCOPED_LOCAL_KEYS as readonly string[]).not.toContain(
+        LIBRARY_SCHEMA_STORAGE_KEY
+      );
     });
 
     it('does not list the owner marker as state (it describes the state)', () => {
@@ -211,6 +222,21 @@ describe('user-scoped-state', () => {
 
       expect(localStorage.getItem('codex-following')).toBeNull();
       expect(localStorage.getItem(STATE_OWNER_KEY)).toBe(USER_B);
+    });
+
+    it('leaves the library a new person just kept readable at the next load', () => {
+      // A new device, in the order a load runs: the collection's module stamps
+      // the store, the root layout sees who is here and clears, and then their
+      // library is kept. Without the stamp the next load threw it all away.
+      reconcileLibrarySchemaVersion(localStorage);
+      expect(reconcileStateOwner(USER_A)).toBe('claimed');
+      localStorage.setItem(LIBRARY_STORAGE_KEY, '{"content-1":{}}');
+
+      expect(reconcileLibrarySchemaVersion(localStorage)).toBe('current');
+      expect(reconcileStateOwner(USER_A)).toBe('unchanged');
+      expect(localStorage.getItem(LIBRARY_STORAGE_KEY)).toBe(
+        '{"content-1":{}}'
+      );
     });
 
     it('keeps state for the SAME user across loads', () => {

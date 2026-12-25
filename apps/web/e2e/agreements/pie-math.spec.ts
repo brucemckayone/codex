@@ -3,11 +3,11 @@
  *
  * Three creators with subscription agreements at 30 / 20 / 10 % each
  * (60% total to creators, 40% org residual), all of what's left after
- * Codex's fee.
+ * Revelations' fee.
  *
  * The owner's revenue-share page renders a RevenueSplitPie with four
  * slices (3 creators + org residual) and no fee slice: 100% is what's
- * left after Codex's fee (owner decision 2026-10-26, "Only what's left";
+ * left after Revelations' fee (owner decision 2026-10-26, "Only what's left";
  * Codex-2hxff.20). The pie copy explicitly references "post-platform"
  * math (Decision Q1 / C1).
  *

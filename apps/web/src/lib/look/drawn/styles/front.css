@@ -9,6 +9,8 @@
 */
 .org-layout[data-look='drawn'][data-front] {
   --fp-m: clamp(1.25rem, 5vw, 4.5rem);
+  /* the page lies over the paper's own grain, so it is not fetched */
+  --grain: none;
   --color-background: #f4e8d2;
   --color-text: #2a0d0f;
   --color-text-secondary: #5e3430;
@@ -707,11 +709,11 @@
    nothing has come for it, it is there. */
 .fp .fp-mark {
   position: absolute;
-  top: 68%;
+  top: 74%;
   left: 50%;
-  width: min(50svh, 80vw);
+  width: min(46svh, 76vw);
   height: auto;
-  translate: -50% -68%;
+  translate: -50% -74%;
   color: #d5170e;
   animation: fp-still 1.2s 6s both;
 }
@@ -756,6 +758,12 @@
   }
   .fp .fp-rail li:nth-child(3) {
     margin-top: -14svh;
+  }
+}
+/* Between a desk and a tablet the mark comes close: its words keep off it. */
+@media (min-width: 62.5625rem) and (max-width: 75rem) {
+  .fp-top__r {
+    max-width: 23.5vw;
   }
 }
 @media (max-width: 62.5rem) {
@@ -958,7 +966,7 @@
   .fp-top__r {
     max-width: calc(100vw - 2 * var(--fp-m));
   }
-  .fp :is(.fp-liq, .fp-flag) {
+  .fp :is(.fp-liq, .fp-flag, .fp-foot .vf nav) {
     grid-template-columns: minmax(0, 1fr);
   }
   .fp-try h2 {

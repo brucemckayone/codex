@@ -13,15 +13,17 @@
 
   URL writes are BATCHED through `updateFilters` — see its comment for why.
 
-  Where the org's look draws this page, it stands in the place of all of that:
-  for somebody inside from the org's sets (`data.drawn`), for a visitor from
-  what the load read once (`data.visiting`). The title and the tags are the
-  same for each.
+  Where the org's look draws this page (`data.drawn`), it stands in the place
+  of all of that: for somebody inside from the org's sets, for a visitor from
+  what the load read once (`data.visitor`). The title and the tags are the same
+  for each.
 -->
 <script lang="ts">
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
+  import { extractPlainText } from '@codex/validation/pure';
+  import { pageTitle } from '$lib/utils/page-title';
   import * as m from '$paraglide/messages';
   import { ContentCard } from '$lib/components/ui/ContentCard';
   import { deriveContentAccessKind } from '$lib/utils/content-access';
@@ -91,7 +93,7 @@
   // so cross-org cache contamination cannot mask the org catalogue.
   onMount(() => {
     // The drawn page has its own sets, and a move to it reads no list here.
-    if (data.drawn || data.visiting) return;
+    if (data.drawn) return;
     if (data.content?.items && data.org?.id) {
       hydrateCollection(
         { kind: 'content', orgId: data.org.id },
@@ -111,7 +113,7 @@
   // svelte-ignore state_referenced_locally
   let prevSignature = signatureOf(data.content?.items);
   $effect(() => {
-    if (data.drawn || data.visiting) return;
+    if (data.drawn) return;
     const currentItems = data.content?.items;
     const currentSignature = signatureOf(currentItems);
     if (currentItems && currentSignature !== prevSignature && data.org?.id) {
@@ -139,8 +141,9 @@
   // Reactive query over the org-scoped collection for client-side filtering.
   // Re-runs when the org changes (cross-subdomain navigation) — deps is an
   // array of getter functions, not a single getter returning an array.
+  // A drawn page has no use for it: a query that hands back nothing asks nothing.
   const contentQuery = useLiveQuery(
-    (q) => q.from({ item: orgContentCollection }),
+    (q) => (data.drawn ? (undefined as never) : q.from({ item: orgContentCollection })),
     [() => data.org?.id],
     // ssrData is only read for the initial SSR render, so a one-time snapshot
     // is the intent here rather than a tracked dependency.
@@ -534,9 +537,22 @@
   // remain indexable since they link the canonical catalogue shape.
   const noindex = $derived(!!filters.q);
 
+  // The topic this address shows, in its own words: whichever page is drawn,
+  // it is found in what that page already has. None for a topic that is not
+  // there, nor beside a maker, whose page it then is.
+  const topic = $derived.by(() => {
+    if (!filters.category || data.creator) return null;
+    if (data.topic) return data.topic;
+    const drawn = data.drawn ? (visiting?.shelves ?? inside?.sets)?.topics : null;
+    return (drawn?.ok && drawn.value.find(({ slug }) => slug === filters.category)) || null;
+  });
+  const title = $derived(pageTitle(topic?.name ?? m.explore_title(), { name: orgName }));
+
   // Build a human-friendly description that reflects the active filter
   // state. Generic fallback when browsing the full catalogue.
   const pageDescription = $derived.by(() => {
+    const said = extractPlainText(topic?.description).trim();
+    if (said) return said;
     const parts: string[] = [];
     if (filters.type) parts.push(filters.type);
     // The category's display name, not its URL slug — this is prose a human
@@ -554,7 +570,7 @@
   const collectionSchema = $derived<Record<string, unknown>>({
     '@context': 'https://schema.org',
     '@type': 'CollectionPage',
-    name: `${m.explore_title()} | ${orgName}`,
+    name: title,
     description: pageDescription,
     url: canonicalUrl,
     isPartOf: {
@@ -571,30 +587,48 @@
   });
 
   // ── Drawn by the org's look ──
-  const drawnSets = $derived(
-    data.drawn
-      ? exploreOf(
-          placeSets(data.org, data),
-          browser && followingStore.has(data.org.id) ? followingStore.get(data.org.id) : undefined
-        )
+  const inside = $derived(
+    data.drawn && !data.visitor
+      ? {
+          ...data.drawn,
+          sets: exploreOf(
+            placeSets(data.org, data),
+            browser && followingStore.has(data.org.id) ? followingStore.get(data.org.id) : undefined
+          ),
+        }
       : null
   );
+  const visiting = $derived(data.drawn && data.visitor ? { ...data.drawn, ...data.visitor } : null);
+  /**
+   * The server took it that the look draws this page, and this tab does not:
+   * the look was saved while it stood open, or today's is being tried on in
+   * the brand page. A whole document has everything today's page reads. It
+   * says so of itself (`notRead` is only ever a move's), so this is once.
+   */
+  const bare = $derived(data.notRead && !data.drawn);
+  $effect(() => {
+    if (bare) location.replace(page.url.href);
+  });
   const readAgain = () => orgCopy.refresh({ id: data.org.id, slug: data.org.slug }, ['catalogue', 'standing']);
 </script>
 
 <svelte:head>
-  <title>{m.explore_title()} | {orgName}</title>
+  <title>{title}</title>
   <link rel="canonical" href={canonicalUrl} />
   {#if noindex}
     <meta name="robots" content="noindex, follow" />
   {/if}
   <meta name="description" content={pageDescription} />
-  <meta property="og:title" content="{m.explore_title()} | {orgName}" />
+  <meta property="og:title" content={title} />
   <meta property="og:description" content={pageDescription} />
   <meta property="og:type" content="website" />
   <meta property="og:url" content={canonicalUrl} />
-  <meta name="twitter:card" content="summary" />
-  <meta name="twitter:title" content="{m.explore_title()} | {orgName}" />
+  {#if topic?.coverImageUrl}
+    <meta property="og:image" content={topic.coverImageUrl} />
+    <meta name="twitter:image" content={topic.coverImageUrl} />
+  {/if}
+  <meta name="twitter:card" content={topic?.coverImageUrl ? 'summary_large_image' : 'summary'} />
+  <meta name="twitter:title" content={title} />
   <meta name="twitter:description" content={pageDescription} />
 </svelte:head>
 
@@ -602,12 +636,13 @@
 
 <!-- An each of one, never an {#if}: its child would be drawn once more with the
      next page's null before it goes (async mode). -->
-{#each data.drawn && drawnSets ? [{ ...data.drawn, sets: drawnSets }] : [] as drawn ('drawn')}
+{#each inside ? [inside] : [] as drawn ('drawn')}
 <drawn.Page data={drawn.sets} kind={null} org={data.org} again={readAgain} />
 {:else}
-{#each data.visiting && data.visitor ? [{ ...data.visiting, ...data.visitor }] : [] as visit ('visit')}
-<visit.Page shelves={visit.shelves} portals={visit.portals} about={visit.about} org={data.org} signedIn={!!data.user} membership={data.enableSubscriptions} />
+{#each visiting ? [visiting] : [] as visit ('visit')}
+<visit.Page shelves={visit.shelves} portals={visit.portals} about={visit.about} makers={visit.makers} org={data.org} signedIn={!!data.user} membership={data.enableSubscriptions} />
 {:else}
+{#if !bare}
 <div class="explore">
   <!--
     Creator feature banner — rendered only when the page is filtered by
@@ -749,10 +784,7 @@
           description={item.description}
           contentType={(item.contentType === 'written' ? 'article' : item.contentType) as 'video' | 'audio' | 'article'}
           duration={item.mediaItem?.durationSeconds ?? null}
-          creator={item.creator ? {
-            username: item.creator.name ?? undefined,
-            displayName: item.creator.name ?? undefined,
-          } : undefined}
+          creator={item.creator?.name ? { displayName: item.creator.name } : undefined}
           href={buildContentUrl(page.url, item)}
           price={item.priceCents != null ? {
             amount: item.priceCents,
@@ -804,6 +836,7 @@
 />
 
 <BackToTop />
+{/if}
 {/each}
 {/each}
 

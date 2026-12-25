@@ -42,15 +42,14 @@ describe('which Explore', () => {
     expect(assign).not.toHaveBeenCalled();
   });
 
-  it("opens the address afresh, and never today's page with nothing read for it", async () => {
+  it("says that nothing was read for today's page, and goes nowhere by itself: a link passed over runs it too", async () => {
     drawnPage.mockResolvedValue(null);
-    const loading = open('/explore?type=video', { notRead: true });
-    const first = await Promise.race([
-      loading,
-      new Promise((done) => setTimeout(() => done('waits'), 20)),
-    ]);
-    expect(first).toBe('waits');
-    expect(assign).toHaveBeenCalledWith('http://a.lvh.me/explore?type=video');
+    expect(await open('/explore?type=video', { notRead: true })).toMatchObject({
+      drawn: null,
+      visitor: null,
+      notRead: true,
+    });
+    expect(assign).not.toHaveBeenCalled();
   });
 
   it('brings the drawn page, with nothing read for the other', async () => {
@@ -107,8 +106,9 @@ describe('which Explore', () => {
     drawnPage.mockResolvedValue(DRAWN);
     const address = '/explore?type=video&category=breath&creator=luzura';
     expect(await open(address, { visitor: VISITOR })).toMatchObject({
-      drawn: null,
-      visiting: DRAWN,
+      // Under the name the org's layout links a page's stylesheet by.
+      drawn: DRAWN,
+      visitor: VISITOR,
       content: { total: 1 },
       creator: { name: 'Luzura' },
       filters: { type: 'video', category: 'breath', q: '', page: 1 },
@@ -123,10 +123,11 @@ describe('which Explore', () => {
     });
   });
 
-  it("opens the address afresh for a visitor's tab that draws today's page", async () => {
+  it("says the same to a visitor's tab that draws today's page", async () => {
     drawnPage.mockResolvedValue(null);
-    void open('/explore', { visitor: VISITOR, notRead: true });
-    await new Promise((done) => setTimeout(done, 5));
-    expect(assign).toHaveBeenCalledTimes(1);
+    expect(
+      await open('/explore', { visitor: VISITOR, notRead: true })
+    ).toMatchObject({ drawn: null, visitor: null, notRead: true });
+    expect(assign).not.toHaveBeenCalled();
   });
 });

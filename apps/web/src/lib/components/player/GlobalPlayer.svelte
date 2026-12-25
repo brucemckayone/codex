@@ -18,6 +18,10 @@
   move it; a tap on it opens the piece; let go over the stop mark and it
   stops. Reduced motion: it moves, it does not fly.
 
+  A LOOK may draw it (`drawn.ts`): then what stands on it, the stop mark and
+  Up next are the look's, in its own styles, and it can be drawn out of the
+  dock and let go into it again. All that moves it is the same.
+
   Async mode: the players sit in an each of one keyed on the KIND, never an
   {#if}: a navigation can re-run an {#if} child with its value already null
   (prod froze, #724). Keyed on the kind, not the piece, so the same element
@@ -26,7 +30,7 @@
 -->
 <script lang="ts">
   import { clock } from '$lib/utils/format';
-  import { onMount, tick } from 'svelte';
+  import { flushSync, onMount, tick } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
   import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
   import { page } from '$app/state';
@@ -35,6 +39,7 @@
   import { PauseIcon, PlayIcon, XIcon } from '$lib/components/ui/Icon';
   import { getThumbnailUrl } from '$lib/utils/image';
   import { SPRINGS } from '$lib/motion/springs';
+  import type { DrawnPlayer } from './drawn';
   import { player } from './global-player.svelte';
   import { refusalWord } from './refusal';
   import UpNextPanel from './UpNextPanel.svelte';
@@ -58,13 +63,18 @@
     covered?: boolean;
     /**
      * A look draws the player: the film and the recording show no controls of
-     * their own (`face.ts`), and the next in Up next waits a few seconds.
-     * Fixed for the visit: changing it would stop what plays.
+     * their own (`face.ts`). Fixed for the visit: changing it would stop what
+     * plays.
      */
     bare?: boolean;
+    /**
+     * What the look draws of the small player and of what comes next. None on
+     * a page the look does not draw: there today's stands round the same film.
+     */
+    drawn?: DrawnPlayer | null;
   }
 
-  const { inside, covered = false, bare = false }: Props = $props();
+  const { inside, covered = false, bare = false, drawn = null }: Props = $props();
 
   type VideoModule = typeof import('$lib/components/VideoPlayer/VideoPlayer.svelte').default;
   type AudioModule = typeof import('$lib/components/AudioPlayer').AudioPlayer;
@@ -96,6 +106,7 @@
   const frame = $derived<Frame>({
     narrow: !wide.current,
     docks: inside && !(covered && !wide.current),
+    corners: !!drawn,
   });
 
   /** What the players draw: a snapshot, kept by each item until it goes. */
@@ -111,7 +122,7 @@
     player.frame = frame;
   });
   $effect(() => {
-    player.waits = bare;
+    player.drawn = !!drawn;
   });
 
   /** Where the small player sits now. */
@@ -150,15 +161,18 @@
     if (from && from.width > 0) flyFrom(box, from);
   }
 
-  /** Grow or shrink into the new place: the travel spring, or no move at all. */
-  function flyFrom(el: HTMLElement, from: DOMRect): void {
+  /**
+   * Grow or shrink into the new place: the travel spring, or no move at all.
+   * `whole`: into a place of another shape, it keeps its own.
+   */
+  function flyFrom(el: Element, from: DOMRect, whole = false): void {
     if (reduce.current || typeof el.animate !== 'function') return;
     const to = el.getBoundingClientRect();
     if (!to.width || !to.height) return;
-    const dx = from.left - to.left;
-    const dy = from.top - to.top;
     const sx = from.width / to.width;
-    const sy = from.height / to.height;
+    const sy = whole ? sx : from.height / to.height;
+    const dx = from.left - to.left;
+    const dy = from.top + from.height / 2 - to.top - (to.height * sy) / 2;
     if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(sx - 1) < 0.01) return;
     el.animate(
       [
@@ -241,9 +255,10 @@
   );
 
   // Up next opens from the action bar's Now playing: only while it is there.
-  const upNextOpen = $derived(player.upNext && docked && !frame.narrow);
+  // Drawn by a look, from wherever what plays is.
+  const upNextOpen = $derived(!drawn && player.upNext && docked && !frame.narrow);
   $effect(() => {
-    if (player.upNext && !(docked && !frame.narrow)) player.upNext = false;
+    if (!drawn && player.upNext && !(docked && !frame.narrow)) player.upNext = false;
   });
 
   // A press needs its player now, not after an idle callback.
@@ -257,7 +272,10 @@
   let dx = $state(0);
   let dy = $state(0);
   let overBin = $state(false);
-  let bin = $state<HTMLSpanElement | null>(null);
+  let bin = $state<HTMLElement | null>(null);
+  /** Letting go here puts it in the dock (drawn by a look; else a throw does). */
+  let overDock = $state(false);
+  let dock: DOMRect | null = null;
   let swallowClick = 0;
   const samples: { x: number; y: number; t: number }[] = [];
 
@@ -270,6 +288,10 @@
     return { x: (b.x - a.x) / dt, y: (b.y - a.y) / dt };
   }
 
+  /** In the dock the frame draws it: held there, it comes out (`comeOut`). */
+  const inDock = (e: Event) =>
+    !!drawn && docked && e.target instanceof Element && !!e.target.closest('[data-now-playing]');
+
   function onPointerDown(e: PointerEvent) {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     if ((e.target as Element).closest('[data-pl-ctl]')) return;
@@ -278,19 +300,33 @@
     samples.push({ x: e.clientX, y: e.clientY, t: e.timeStamp });
   }
 
+  /** Out of the dock: the small player is under the finger from here on. */
+  function comeOut(e: PointerEvent) {
+    if (!drag || !shell) return;
+    player.spot = 'br';
+    flushSync();
+    const at = shell.getBoundingClientRect();
+    drag.x0 = at.left + at.width / 2;
+    drag.y0 = at.top + at.height / 2;
+    if (!reduce.current) shell.animate?.([{ scale: 0.4 }, { scale: 1 }], { duration: 180, easing: 'ease-out' });
+  }
+
   function onPointerMove(e: PointerEvent) {
     if (!drag || e.pointerId !== drag.id) return;
-    const mx = e.clientX - drag.x0;
-    const my = e.clientY - drag.y0;
     if (!drag.moved) {
-      if (Math.hypot(mx, my) < 8) return;
+      if (Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 8) return;
       drag.moved = true;
       try {
+        // Before the dock's row goes: what a finger holds must not leave the page.
         shell?.setPointerCapture(e.pointerId);
       } catch {
         // The pointer went; pointerup ends the drag anyway.
       }
+      dock = drawn && frame.docks ? drawn.dock() : null;
+      if (docked) comeOut(e);
     }
+    const mx = e.clientX - drag.x0;
+    const my = e.clientY - drag.y0;
     e.preventDefault();
     samples.push({ x: e.clientX, y: e.clientY, t: e.timeStamp });
     if (samples.length > 12) samples.shift();
@@ -300,25 +336,50 @@
       const r = bin.getBoundingClientRect();
       overBin = Math.hypot(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2)) < r.width / 2 + 20;
     }
+    // A little above it counts too; wherever it is let go under that is in it.
+    overDock =
+      !!dock && !overBin && e.clientX > dock.left - 12 && e.clientX < dock.right + 12 && e.clientY > dock.top - 14;
+  }
+
+  /** Let go over the mark: it goes into it, and stops. */
+  async function stopIt() {
+    if (!drawn) return player.close();
+    if (shell && bin && !reduce.current && shell.animate) {
+      const from = shell.getBoundingClientRect();
+      const to = bin.getBoundingClientRect();
+      const x = dx + to.left + to.width / 2 - from.left - from.width / 2;
+      const y = dy + to.top + to.height / 2 - from.top - from.height / 2;
+      await shell
+        .animate([{}, { translate: `${x}px ${y}px`, scale: 0.1, opacity: 0 }], { duration: 200, easing: 'ease-in', fill: 'forwards' })
+        .finished.then((all) => all.cancel())
+        .catch(() => {});
+    }
+    drawn.stop();
   }
 
   async function onPointerUp(e: PointerEvent) {
     if (!drag || e.pointerId !== drag.id) return;
     const was = drag;
-    drag = null;
-    if (!was.moved) return;
-    swallowClick = performance.now() + 450;
-    if (overBin && e.type === 'pointerup') {
+    if (was.moved) swallowClick = performance.now() + 450;
+    if (was.moved && overBin && e.type === 'pointerup') {
+      // It stays where it was let go until the mark has it; no finger holds it.
+      was.id = -1;
+      await stopIt();
+      if (drag === was) drag = null;
       overBin = false;
       dx = dy = 0;
-      player.close();
       return;
     }
-    overBin = false;
+    drag = null;
+    if (!was.moved) return;
+    const into = overDock && e.type === 'pointerup';
+    overBin = overDock = false;
     const from = shell?.getBoundingClientRect();
     const v = velocity(e.timeStamp);
     const spots = pipSpots(frame);
-    const next = from
+    const next = into
+      ? 'dock'
+      : from
       ? nearestSpot(
           from.left + from.width / 2 + project(v.x),
           from.top + from.height / 2 + project(v.y),
@@ -330,7 +391,18 @@
     dx = dy = 0;
     player.spot = next;
     await tick();
-    if (from && shell && !(next === 'dock' && frame.docks)) flyFrom(shell, from);
+    if (from) settle(next, from);
+  }
+
+  /** From where it was let go, or stood, to its new place. */
+  function settle(next: PlaySpot, from: DOMRect) {
+    if (next !== 'dock' || !frame.docks) {
+      if (shell) flyFrom(shell, from);
+      return;
+    }
+    // Into the dock's own picture of it.
+    const there = drawn && document.querySelector('[data-now-playing] [data-pl-pic]');
+    if (there) flyFrom(there, from, true);
   }
 
   function swallow(e: MouseEvent) {
@@ -353,9 +425,8 @@
     await tick();
     if (next === 'dock' && frame.docks) {
       document.querySelector<HTMLElement>('[data-now-playing] [data-pl="open"]')?.focus();
-      return;
     }
-    if (from && shell) flyFrom(shell, from);
+    if (from) settle(next, from);
   }
 
   function open() {
@@ -370,6 +441,8 @@
      of a quick throw can leave it before the drag has begun (capturing the
      pointer at the press would take a tap's click away from its button). -->
 <svelte:window
+  onpointerdown={(e) => inDock(e) && onPointerDown(e)}
+  onclickcapture={(e) => inDock(e) && swallow(e)}
   onpointermove={onPointerMove}
   onpointerup={onPointerUp}
   onpointercancel={onPointerUp}
@@ -378,7 +451,7 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div
   bind:this={shell}
-  class="gp"
+  class={drawn ? 'small in-dark' : 'gp'}
   role="region"
   aria-label="Now playing"
   data-player
@@ -390,13 +463,14 @@
   data-narrow={frame.narrow ? '' : undefined}
   data-slot={slotTaken ? '' : undefined}
   data-inside={inside ? '' : undefined}
+  data-over={drag?.moved ? (overBin ? 'bin' : overDock ? 'dock' : undefined) : undefined}
   style:translate={drag?.moved ? `${dx}px ${dy}px` : undefined}
   onpointerdown={onPointerDown}
   onclickcapture={swallow}
   onkeydown={onKey}
 >
   <!-- The media's home while small: the picture of a video. -->
-  <div class="gp__home" bind:this={home}>
+  <div class={drawn ? 'small__home ink-edge' : 'gp__home'} bind:this={home}>
     <div class="gp__media" bind:this={box}>
       {#each current ? [current] : [] as cur (cur.kind)}
         {#if cur.kind === 'video' && Video}
@@ -436,68 +510,78 @@
   </div>
 
   {#each player.piece ? [player.piece] : [] as piece (piece.id)}
-    {#if piece.kind === 'video'}
+    {#if drawn}
+      <drawn.Tile {piece} />
+    {:else}
+      {#if piece.kind === 'video'}
+        <button
+          type="button"
+          class="gp__open gp__open--pic"
+          aria-label="Open {piece.title}. Arrow keys move it."
+          onclick={open}
+        ></button>
+      {:else}
+        {#if art}
+          <img class="gp__art" src={getThumbnailUrl(art, 'sm')} alt="" />
+        {:else}
+          <span class="gp__art" data-blank></span>
+        {/if}
+      {/if}
       <button
         type="button"
-        class="gp__open gp__open--pic"
-        aria-label="Open {piece.title}. Arrow keys move it."
+        class="gp__words"
+        aria-label={piece.kind === 'video' ? undefined : `Open ${piece.title}. Arrow keys move it.`}
+        aria-hidden={piece.kind === 'video' ? 'true' : undefined}
+        tabindex={piece.kind === 'video' ? -1 : undefined}
         onclick={open}
-      ></button>
-    {:else}
-      {#if art}
-        <img class="gp__art" src={getThumbnailUrl(art, 'sm')} alt="" />
-      {:else}
-        <span class="gp__art" data-blank></span>
-      {/if}
+      >
+        <b>{title}</b>
+        <span>
+          {#if player.refusal}{refusalWord(player.refusal)}{:else if player.loading}Loading…{:else}{piece.line}{/if}
+        </span>
+      </button>
+      <span class="gp__time" aria-hidden="true">{clock(Math.round(player.time))} of {clock(Math.round(player.duration))}</span>
+      <button
+        type="button"
+        class="gp__btn gp__toggle"
+        data-pl-ctl
+        data-pl="toggle"
+        aria-label={player.paused ? 'Play' : 'Pause'}
+        onclick={() => player.toggle()}
+      >
+        {#if player.paused}<PlayIcon fill="currentColor" />{:else}<PauseIcon fill="currentColor" />{/if}
+      </button>
+      <button
+        type="button"
+        class="gp__btn gp__stop"
+        data-pl-ctl
+        data-pl="stop"
+        aria-label="Stop"
+        onclick={() => player.close()}
+      >
+        <XIcon />
+      </button>
+      <i class="gp__line" aria-hidden="true"><b style:inline-size="{pct}%"></b></i>
     {/if}
-    <button
-      type="button"
-      class="gp__words"
-      aria-label={piece.kind === 'video' ? undefined : `Open ${piece.title}. Arrow keys move it.`}
-      aria-hidden={piece.kind === 'video' ? 'true' : undefined}
-      tabindex={piece.kind === 'video' ? -1 : undefined}
-      onclick={open}
-    >
-      <b>{title}</b>
-      <span>
-        {#if player.refusal}{refusalWord(player.refusal)}{:else if player.loading}Loading…{:else}{piece.line}{/if}
-      </span>
-    </button>
-    <span class="gp__time" aria-hidden="true">{clock(Math.round(player.time))} of {clock(Math.round(player.duration))}</span>
-    <button
-      type="button"
-      class="gp__btn gp__toggle"
-      data-pl-ctl
-      data-pl="toggle"
-      aria-label={player.paused ? 'Play' : 'Pause'}
-      onclick={() => player.toggle()}
-    >
-      {#if player.paused}<PlayIcon fill="currentColor" />{:else}<PauseIcon fill="currentColor" />{/if}
-    </button>
-    <button
-      type="button"
-      class="gp__btn gp__stop"
-      data-pl-ctl
-      data-pl="stop"
-      aria-label="Stop"
-      onclick={() => player.close()}
-    >
-      <XIcon />
-    </button>
-    <i class="gp__line" aria-hidden="true"><b style:inline-size="{pct}%"></b></i>
   {/each}
+  {#if drawn && overDock}<p class="small__let">{drawn.letIn()}</p>{/if}
   <p class="gp__said" aria-live="polite">{said}</p>
 </div>
 
 {#if upNextOpen}
   <UpNextPanel />
 {/if}
+{#if drawn}<drawn.Next />{/if}
 
 <!-- The stop mark, while you hold it. -->
-<div class="gp-bin" hidden={!drag?.moved} data-hot={overBin ? '' : undefined} aria-hidden="true">
-  <span bind:this={bin}><XIcon /></span>
-  <b>Let go to stop</b>
-</div>
+{#if drawn}
+  {#if drag?.moved}<drawn.Bin hot={overBin} bind:el={bin} />{/if}
+{:else}
+  <div class="gp-bin" hidden={!drag?.moved} data-hot={overBin ? '' : undefined} aria-hidden="true">
+    <span bind:this={bin}><XIcon /></span>
+    <b>Let go to stop</b>
+  </div>
+{/if}
 
 <style>
   /* Hidden until it has something to show small; the home stays in the

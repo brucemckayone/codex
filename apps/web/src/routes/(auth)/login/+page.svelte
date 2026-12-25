@@ -2,15 +2,17 @@
   import { onMount } from 'svelte';
   import { enhance } from '$app/forms';
   import { page } from '$app/state';
+  import { createSending } from '$lib/auth/form-sending.svelte';
   import { clearUserScopedState } from '$lib/client/user-scoped-state';
   import AuthLayout from '$lib/components/auth/AuthLayout.svelte';
   import Button from '$lib/components/ui/Button/Button.svelte';
   import Input from '$lib/components/ui/Input/Input.svelte';
   import Label from '$lib/components/ui/Label/Label.svelte';
+  import { pageTitle } from '$lib/utils/page-title';
   import * as m from '$paraglide/messages';
 
   const { data, form } = $props();
-  let loading = $state(false);
+  const sending = createSending();
 
   // Clear client caches after a logout redirect. This is the DEFINITIVE
   // sign-out signal, so it fires immediately rather than waiting for the next
@@ -24,25 +26,17 @@
       clearUserScopedState();
     }
   });
-
-  function handleSubmit() {
-    loading = true;
-    return async ({ update }) => {
-      loading = false;
-      // update() handles both cases correctly:
-      // - redirect: calls invalidateAll() then goto() — refreshes data.user in root layout
-      // - error: updates form state with validation errors
-      await update();
-    };
-  }
 </script>
 
 <svelte:head>
-  <title>{m.auth_signin_title()} | Codex</title>
+  <title>{pageTitle(m.auth_signin_title(), data.branding)}</title>
 </svelte:head>
 
+{#if data.joining}
+  <data.joining.SignIn {data} {form} />
+{:else}
 <AuthLayout title={m.auth_signin_title()}>
-  <form method="POST" use:enhance={handleSubmit} class="auth-form" data-testid="login-form">
+  <form method="POST" use:enhance={sending.submit} class="auth-form" data-testid="login-form">
     {#if data.redirect}
       <input type="hidden" name="redirect" value={data.redirect} />
     {/if}
@@ -78,8 +72,8 @@
       />
     </div>
 
-    <Button type="submit" {loading} class="auth-submit" data-testid="login-submit-button">
-      {loading ? m.common_loading() : m.auth_signin_button()}
+    <Button type="submit" loading={sending.sending} class="auth-submit" data-testid="login-submit-button">
+      {sending.sending ? m.common_loading() : m.auth_signin_button()}
     </Button>
 
     <a href="/forgot-password" class="auth-back-link">
@@ -100,3 +94,4 @@
     </p>
   {/snippet}
 </AuthLayout>
+{/if}

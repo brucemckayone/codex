@@ -33,36 +33,33 @@
     counts: Readonly<Record<PieceType, number>>;
     /** How many are open to them; null when that is not known. */
     open: number | null;
-    /** For somebody who has not joined: a topic is a choice on this page, and what is open is free. */
-    visitor?: { hrefOf: (slug: string) => string; topic: string | null; portals: number } | null;
     root?: HTMLElement | null;
   }
 
-  let { ways, share, topics, listed, counts, open, visitor = null, root = $bindable(null) }: Props = $props();
+  let { ways, share, topics, listed, counts, open, root = $bindable(null) }: Props = $props();
 
   const way = whichWay();
   const total = $derived(KINDS.reduce((sum, kind) => sum + counts[kind], 0));
   const here = $derived(KINDS.filter((kind) => counts[kind] > 0));
-  const kinds = $derived(new Intl.ListFormat('en-GB').format(here.map((kind) => kindWords(kind).toLocaleLowerCase('en-GB'))));
-  const what = $derived.by(() => {
-    const count = capital(numberWord(total));
-    if (visitor && visitor.portals > 0) {
-      return m.drawn_explore_say_with({ count, kinds, portals: countOf('portal', visitor.portals) });
-    }
-    return here.length === 1 ? capital(countOf(here[0] as PieceType, total)) : m.drawn_explore_say({ count, kinds });
-  });
-  const opens = $derived.by(() => {
-    if (open === null) return '';
-    const count = capital(numberWord(open));
-    if (visitor) {
-      if (open === 0) return '';
-      if (open === total) return m.drawn_explore_free_every();
-      return open === 1 ? m.drawn_explore_free_one() : m.drawn_explore_free_some({ count });
-    }
-    if (open === total) return m.drawn_explore_all_open();
-    if (open === 0) return m.drawn_explore_none_open();
-    return open === 1 ? m.drawn_explore_one_open() : m.drawn_explore_some_open({ count });
-  });
+  const what = $derived(
+    here.length === 1
+      ? capital(countOf(here[0] as PieceType, total))
+      : m.drawn_explore_say({
+          count: capital(numberWord(total)),
+          kinds: new Intl.ListFormat('en-GB').format(here.map((kind) => kindWords(kind).toLocaleLowerCase('en-GB'))),
+        })
+  );
+  const opens = $derived(
+    open === null
+      ? ''
+      : open === total
+        ? m.drawn_explore_all_open()
+        : open === 0
+          ? m.drawn_explore_none_open()
+          : open === 1
+            ? m.drawn_explore_one_open()
+            : m.drawn_explore_some_open({ count: capital(numberWord(open)) })
+  );
 
   let say = $state<HTMLElement>();
   let list = $state<HTMLElement>();
@@ -118,13 +115,7 @@
         <ul class="xp-ts" style:--xp-n={Math.max(3, ways.length)} bind:this={list}>
           {#each ways as topic, i (topic.slug)}
             <li>
-              <a
-                class="xp-t"
-                href={visitor ? visitor.hrefOf(topic.slug) : `/topics/${topic.slug}`}
-                data-i={i}
-                aria-current={visitor?.topic === topic.slug ? 'true' : undefined}
-                data-sveltekit-noscroll={visitor ? '' : undefined}
-              >
+              <a class="xp-t" href="/topics/{topic.slug}" data-i={i}>
                 <b data-travels="words:topic/{topic.slug}">{topic.head}</b>
                 <span>{#if topic.name}{topic.name}&nbsp;<small>{topic.count}</small>{:else}{countPieces(topic.count)}{/if}</span>
               </a>

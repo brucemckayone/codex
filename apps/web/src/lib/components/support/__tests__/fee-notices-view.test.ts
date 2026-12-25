@@ -52,7 +52,7 @@ const DATED = feeChangeCard({
 describe('a fee change card', () => {
   test('F1 the first morning: what changes, for whom, who saved it, how many are told', () => {
     const card = feeChangeCard();
-    expect(changeTitle(card)).toBe("Codex's fee: 10% → 12% of each sale");
+    expect(changeTitle(card)).toBe("Revelations' fee: 10% → 12% of each sale");
     expect(changeSub(card)).toBe(
       'Everyone without their own fee setting · saved 2 Nov 2026, 14:20 by Jordan Reid'
     );
@@ -141,7 +141,7 @@ describe('a person not told yet', () => {
       'Creator · Hollow Oak Films, Northlight Collective'
     );
     expect(noticeRise(item, feeChangeCard())).toEqual({
-      text: "Codex's fee 10% → 12%",
+      text: "Revelations' fee 10% → 12%",
       sub: 'saved 2 Nov',
     });
     expect(noticeWhat(item)).toBe(
@@ -234,7 +234,7 @@ describe('marking someone told another way', () => {
     const words = markWords(feeNotice(), LAST, NOW);
     expect(words.title).toBe('Mark Jonah Reyes as told?');
     expect(words.description).toBe(
-      "Codex's fee: 10% → 12% of each sale · saved 2 Nov"
+      "Revelations' fee: 10% → 12% of each sale · saved 2 Nov"
     );
     expect(words.counts).toBe(
       "Use this when you've told Jonah about the rise another way, for example on the phone. It counts as their notice from now, 4 Nov at 10:42."

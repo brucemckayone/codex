@@ -1,33 +1,17 @@
 /**
- * The page's one WebGL2 picture: compiled without holding the page up, its
- * maps put where the shader reads them, and all of it given back at the end.
+ * One WebGL2 picture: compiled without holding the page up, its maps put
+ * where the shader reads them, and all of it given back at the end. A page
+ * asks for a scene (`./scene`), which opens one of these.
  */
 import { logger } from '$lib/observability';
 
 const VERT = `#version 300 es
 void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0,1);}`;
 
-/** Where the shader reads each map. */
-export const UNITS = {
-  u_field: 0,
-  u_film: 1,
-  u_pics: 2,
-  u_net: 3,
-  u_quiet: 4,
-  u_fig: 5,
-  u_thr: 6,
-  u_word: 7,
-  u_end: 8,
-  u_land: 9,
-  u_nma: 10,
-  u_nmb: 11,
-} as const;
-export type MapName = keyof typeof UNITS;
-
-/** How a map's numbers are kept: how many a point, and how fine. */
+/** How a map's numbers are kept: how many a point, and how fine. The fine ones may come as halves (`./halves`). */
 type Kind = 'fine4' | 'exact4' | 'fine2' | 'bytes4' | 'bytes2';
 
-export interface Picture {
+export interface Picture<M extends string = string> {
   readonly gl: WebGL2RenderingContext;
   /** Device pixels to one of the page's, as it was last sized. */
   readonly dpr: number;
@@ -38,19 +22,24 @@ export interface Picture {
   /** A number by its name, or 2, 3 or 4 of them, or a list of fours. */
   set(name: string, value: number | ArrayLike<number>, list?: boolean): void;
   map(
-    name: MapName,
+    name: M,
     kind: Kind,
     w: number,
     h: number,
     numbers: ArrayBufferView | null
   ): void;
-  photograph(image: HTMLImageElement): void;
+  /** A photograph as a map, the right way up. Throws where it was not lent out to be drawn. */
+  photograph(name: M, image: HTMLImageElement): void;
+  /** Where the shader reads one, for a kind of map that is not made here. */
+  unit(name: M): number;
   draw(): void;
   end(): void;
 }
 
-export interface PictureAsk {
-  /** At most this many device pixels to one, wide and on a phone. */
+export interface PictureAsk<M extends string> {
+  /** The names of its maps. */
+  maps: readonly M[];
+  /** At most this many device pixels to one of the page's. */
   most: number;
   gone: AbortSignal;
   /** Its context was taken away: nothing more is drawn. */
@@ -60,11 +49,11 @@ export interface PictureAsk {
 const turn = () => new Promise((done) => setTimeout(done, 8));
 
 /** Null where there is no WebGL2, or this shader does not run here. The shader is read only once it is known that it can be drawn. */
-export async function openPicture(
+export async function openPicture<M extends string>(
   canvas: HTMLCanvasElement,
   read: () => Promise<string>,
-  { most, gone, onlost }: PictureAsk
-): Promise<Picture | null> {
+  { maps: names, most, gone, onlost }: PictureAsk<M>
+): Promise<Picture<M> | null> {
   const gl = canvas.getContext('webgl2', {
     alpha: false,
     antialias: false,
@@ -77,7 +66,7 @@ export async function openPicture(
   const ready = gl.getExtension('KHR_parallel_shader_compile');
   gl.getExtension('OES_texture_float_linear');
   const shader = await read().catch((error: unknown) => {
-    logger.warn('land.shader_not_read', { error: String(error) });
+    logger.warn('scene.shader_not_read', { error: String(error) });
     return null;
   });
   if (shader === null || gone.aborted) {
@@ -105,7 +94,7 @@ export async function openPicture(
     }
   if (gone.aborted || !gl.getProgramParameter(program, gl.LINK_STATUS)) {
     if (!gone.aborted)
-      logger.warn('land.shader_failed', {
+      logger.warn('scene.shader_failed', {
         said: (gl.getAttachedShaders(program) ?? [])
           .map((part) => gl.getShaderInfoLog(part))
           .join(' ')
@@ -127,8 +116,8 @@ export async function openPicture(
     }
     return at;
   };
-  for (const [name, unit] of Object.entries(UNITS))
-    gl.uniform1i(place(name), unit);
+  for (const [unit, name] of names.entries()) gl.uniform1i(place(name), unit);
+  const unit = (name: M) => names.indexOf(name);
 
   const KINDS: Record<Kind, [number, number, number]> = {
     fine4: [gl.RGBA16F, gl.RGBA, gl.FLOAT],
@@ -137,12 +126,12 @@ export async function openPicture(
     bytes4: [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE],
     bytes2: [gl.RG8, gl.RG, gl.UNSIGNED_BYTE],
   };
-  const maps = new Map<MapName, WebGLTexture>();
+  const maps = new Map<M, WebGLTexture>();
   /** Its own map, on its own unit, and how it is read between points. */
-  function take(name: MapName, kind: Kind) {
+  function take(name: M, kind: Kind) {
     const at = maps.get(name) ?? gl.createTexture();
     maps.set(name, at);
-    gl.activeTexture(gl.TEXTURE0 + UNITS[name]);
+    gl.activeTexture(gl.TEXTURE0 + unit(name));
     gl.bindTexture(gl.TEXTURE_2D, at);
     const between = kind === 'exact4' ? gl.NEAREST : gl.LINEAR;
     for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER])
@@ -150,13 +139,6 @@ export async function openPicture(
     for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T])
       gl.texParameteri(gl.TEXTURE_2D, p, gl.CLAMP_TO_EDGE);
   }
-
-  // The shader can print a row of pictures too. This page has none in the
-  // drawing, and it is never read, but it must be there to be bound.
-  const row = gl.createTexture();
-  gl.activeTexture(gl.TEXTURE0 + UNITS.u_pics);
-  gl.bindTexture(gl.TEXTURE_2D_ARRAY, row);
-  gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, 1, 1, 1);
 
   let lost = false;
   let dpr = 1;
@@ -200,10 +182,13 @@ export async function openPicture(
       const [inner, format, type] = KINDS[kind];
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-      gl.texImage2D(gl.TEXTURE_2D, 0, inner, w, h, 0, format, type, numbers);
+      // Already as they are kept: nothing to turn them into on the way.
+      const given = numbers instanceof Uint16Array ? gl.HALF_FLOAT : type;
+      gl.texImage2D(gl.TEXTURE_2D, 0, inner, w, h, 0, format, given, numbers);
     },
-    photograph(image) {
-      take('u_film', 'bytes4');
+    unit,
+    photograph(name, image) {
+      take(name, 'bytes4');
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
       gl.texImage2D(
         gl.TEXTURE_2D,
@@ -221,7 +206,6 @@ export async function openPicture(
       canvas.removeEventListener('webglcontextlost', taken);
       lost = true;
       for (const map of maps.values()) gl.deleteTexture(map);
-      gl.deleteTexture(row);
       gl.deleteProgram(program);
       giveBack();
     },

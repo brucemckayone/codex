@@ -103,6 +103,7 @@ export type {
   PlaylistEntry,
   PortalEntry,
   PortalPageId,
+  PortalPracticeNames,
   PortalWorldId,
   PracticeCompletionRecord,
   PracticeContentType,

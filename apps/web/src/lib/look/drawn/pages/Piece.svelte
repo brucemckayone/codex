@@ -34,6 +34,7 @@
   import Skeleton from '$lib/components/ui/Skeleton/Skeleton.svelte';
   import { toast } from '$lib/components/ui/Toast';
   import { type Piece, pieceOf } from '$lib/kinds/filters';
+  import { reducedMotion } from '$lib/motion/view-transition';
   import { orgCopy } from '$lib/org-copy/org-copy.svelte';
   import { piecesOf } from '$lib/org-copy/views/common';
   import { forYouPieceOf } from '$lib/org-copy/views/for-you';
@@ -48,6 +49,7 @@
   import { buildCreatorsUrl } from '$lib/utils/subdomain';
   import { supportMailto } from '$lib/utils/support-mailto';
   import { getDisplayThumbnail } from '$lib/utils/thumbnail';
+  import { ownerName } from '$lib/utils/page-title';
   import * as m from '$paraglide/messages';
   import Card from '../parts/Card.svelte';
   import CardMenu from '../parts/CardMenu.svelte';
@@ -248,7 +250,7 @@
     const from = sheet ? sheet.scrollTop - sheet.getBoundingClientRect().top : scrollY;
     (sheet ?? window).scrollTo({
       top: from + box.top + (far ? readTo(box, innerHeight, far) : -clear),
-      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+      behavior: reducedMotion() ? 'instant' : 'smooth',
     });
     words.focus({ preventScroll: true });
   }
@@ -282,7 +284,7 @@
   const until = $derived(data.withdrawnHeld?.by === 'subscription' ? formatSentenceDate(data.withdrawnHeld.until) : null);
 </script>
 
-<PieceHead {content} {url} titleSuffix={data.org?.name ?? 'Codex'} creatorName={opened.makerName} />
+<PieceHead {content} {url} titleSuffix={ownerName(data.org)} creatorName={opened.makerName} />
 
 {#snippet picture()}
   <Photo class="pc-shut" src={image} {kind} eager sizes="(max-width: 64rem) 100vw, 40rem" travels="picture:piece/{content.id}" />

@@ -16,7 +16,7 @@ import type { TopicPortal } from '$lib/topics/page';
 import * as m from '$paraglide/messages';
 import { found, wordsIn } from '../filter/find';
 import { isQuiet, quietLast } from '../quiet';
-import { howPiece } from '../say';
+import { howPiece, howPortal } from '../say';
 import {
   type Chosen,
   inOrderOf,
@@ -26,11 +26,21 @@ import {
   readChosen,
   stays,
 } from './choose';
-import { ROW, type TopicWay } from './order';
+import type { Door } from './doors';
+import type { TopicWay } from './order';
 
 export interface VisitorChosen extends Chosen {
   /** Words they typed. */
   q: string;
+}
+
+/** What a maker says of themselves, and where else they are. */
+export interface MakerSays {
+  bio: string | null;
+  links: {
+    to: 'website' | 'instagram' | 'youtube' | 'twitter';
+    href: string;
+  }[];
 }
 
 type People = readonly { id: string; username: string | null }[];
@@ -188,11 +198,36 @@ export function foundIn(
 export const asksList = (chosen: VisitorChosen): boolean =>
   isList(chosen) || chosen.q !== '';
 
+/** The most each has: whole rows on a wide window. What is free has the way in at its end. */
+const MOST = {
+  fresh: 6,
+  free: 23,
+  video: 8,
+  audio: 8,
+  written: 10,
+  topic: 4,
+};
+
 export interface VisitorRows {
   fresh: Piece[];
   free: Piece[];
   kinds: Record<Piece['contentType'], Piece[]>;
   topics: { way: TopicWay; pieces: Piece[] }[];
+}
+
+/** Every portal as a card, those that open to them first. All of them: a visitor has no page of portals but this. */
+export function visitorDoors(
+  portals: readonly TopicPortal[],
+  access: ForYouRead<ForYouAccess>
+): Door[] {
+  const all = portals.map((portal) => ({
+    portal,
+    ...howPortal(portal, access, new Set()),
+  }));
+  return [
+    ...all.filter(({ open }) => open),
+    ...all.filter(({ open }) => !open),
+  ].map(({ portal, words }) => ({ portal, mine: null, how: words }));
 }
 
 /**
@@ -207,19 +242,22 @@ export function visitorRows(
 ): VisitorRows {
   const newest = inOrderOf(pieces, 'new');
   const shown = new Map<string, number>();
-  const row = (from: readonly Piece[]): Piece[] => {
+  const row = (from: readonly Piece[], most: number): Piece[] => {
     const at = (piece: Piece) => shown.get(piece.id) ?? 0;
     const out = [...from]
       .sort((a, b) => Number(isQuiet(a)) - Number(isQuiet(b)) || at(a) - at(b))
-      .slice(0, ROW);
+      .slice(0, most);
     for (const piece of out) shown.set(piece.id, at(piece) + 1);
     return quietLast(out);
   };
   const of = (type: Piece['contentType']) =>
-    row(newest.filter((piece) => piece.contentType === type));
+    row(
+      newest.filter((piece) => piece.contentType === type),
+      MOST[type]
+    );
   return {
-    fresh: row(newest),
-    free: row(newest.filter(isFree)),
+    fresh: row(newest, MOST.fresh),
+    free: row(newest.filter(isFree), MOST.free),
     kinds: {
       video: of('video'),
       audio: of('audio'),
@@ -227,7 +265,10 @@ export function visitorRows(
     },
     topics: ways.map((way) => ({
       way,
-      pieces: row(newest.filter((piece) => way.pieces.includes(piece))),
+      pieces: row(
+        newest.filter((piece) => way.pieces.includes(piece)),
+        MOST.topic
+      ),
     })),
   };
 }

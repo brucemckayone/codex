@@ -19,6 +19,7 @@
   import LiveRings from './LiveRings.svelte';
   import PathList from './PathList.svelte';
   import PracticeStage from './PracticeStage.svelte';
+  import { keepsPlace } from './stood';
   import { kindWords, onwardFrom, ringsOf } from './words';
 
   interface Props {
@@ -93,15 +94,6 @@
     const by = here.getBoundingClientRect().top - node.getBoundingClientRect().top;
     node.scrollTop = by - (node.clientHeight - here.offsetHeight) / 2;
   }
-
-  /** The one on screen is in sight in the list beside it. */
-  function sight(node: HTMLElement) {
-    const here = node.querySelector('[aria-current]')?.getBoundingClientRect();
-    const box = node.getBoundingClientRect();
-    if (here && here.bottom > box.top + node.clientHeight - 60) {
-      node.scrollTop = Math.max(0, here.top - box.top - node.clientHeight * 0.45);
-    }
-  }
 </script>
 
 {#snippet list(onGo: (view: InsideView, event: MouseEvent) => void)}
@@ -109,7 +101,7 @@
 {/snippet}
 
 <article class="pa dr-wrap" data-kind={x.kind} aria-labelledby="{uid}-h">
-  <aside class="pa-s" aria-label={course.title} {@attach sight}>
+  <aside class="pa-s" aria-label={course.title} {@attach keepsPlace(course.id)}>
     <a class="pa-t" href={walk.hrefOf(home)} onclick={(event) => walk.go(home, event)}>
       <div class="pa-rings" data-travels="drawing:portal/{course.id}">
         <LiveRings stages={ringsOf(path)} width={200} names={false} next={done ? (path.next ? path.next.n + 1 : null) : x.n + 1} {at} {calm} />

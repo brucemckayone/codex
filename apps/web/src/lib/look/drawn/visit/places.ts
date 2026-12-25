@@ -39,12 +39,29 @@ export function publicPlaces(membership: boolean): PublicPlace[] {
 export const isAt = (place: PublicPlace, pathname: string): boolean =>
   !place.href.includes('#') && isPlaceCurrent(place, pathname);
 
-/** To sign in or to join, and then back to where they are. */
+/** Signing in itself, where nobody comes back to. */
+const SIGNING_IN: ReadonlySet<string> = new Set([
+  '/login',
+  '/register',
+  '/forgot-password',
+  '/reset-password',
+  '/verify-email',
+]);
+export const isSigningIn = (pathname: string): boolean =>
+  SIGNING_IN.has(pathname);
+
+/**
+ * To sign in or to join, and then back to where they are. From one of those
+ * pages it is back to where they were before it, and For you if that was nowhere.
+ */
 export function doors(url: Pick<URL, 'pathname' | 'search'>): {
   signIn: string;
   join: string;
 } {
-  const back = encodeURIComponent(url.pathname + url.search);
+  const here = isSigningIn(url.pathname)
+    ? (new URLSearchParams(url.search).get('redirect') ?? '/')
+    : url.pathname + url.search;
+  const back = encodeURIComponent(here);
   return {
     signIn: `/login?redirect=${back}`,
     join: `/register?redirect=${back}`,

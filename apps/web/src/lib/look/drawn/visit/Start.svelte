@@ -48,7 +48,7 @@
     {#each places as place (place.href)}
       <a href={place.href} aria-current={current(isAt(place, page.url.pathname))}><span class="ink-under">{place.label}</span></a>
     {/each}
-    {#if !user}<a href={to.signIn}><span class="ink-under">{m.drawn_visit_sign_in()}</span></a>{/if}
+    {#if !user}<a href={to.signIn} aria-current={current(page.url.pathname === '/login')}><span class="ink-under">{m.drawn_visit_sign_in()}</span></a>{/if}
     <Join orgId={org.id} signedIn={!!user} href={to.join} />
   </nav>
   <button type="button" class="dr-burger" aria-haspopup="dialog" aria-expanded={menuOpen} aria-controls={menuId} onclick={() => onMenuChange(true)}>
@@ -74,7 +74,7 @@
         <nav aria-label={m.drawn_places()}>
           <ul>
             {#each places as place (place.href)}{@render way(place.href, place.label, place.line, isAt(place, page.url.pathname))}{/each}
-            {#if !user}{@render way(to.signIn, m.drawn_visit_sign_in(), m.drawn_visit_sign_in_line(), false)}{/if}
+            {#if !user}{@render way(to.signIn, m.drawn_visit_sign_in(), m.drawn_visit_sign_in_line(), page.url.pathname === '/login')}{/if}
           </ul>
         </nav>
         <div class="dr-menu__end">
