@@ -9,7 +9,7 @@
   const D = MARK.map((line, k) => {
     const points: Point[] = [];
     for (let i = 0; i + 1 < line.length; i += 2) points.push([line[i] ?? 0, line[i + 1] ?? 0]);
-    return stroke(points, { w: 9, seed: k + 2, swell: 0.4, taper: 0.05, every: 12, places: 1 });
+    return stroke(points, { w: 5.6, seed: k + 2, swell: 0.4, taper: 0.05, every: 12, places: 1 });
   }).join('');
 </script>
 
@@ -17,4 +17,4 @@
   const { class: className = '' }: { class?: string } = $props();
 </script>
 
-<svg class="dr-mark {className}" viewBox="-106 -106 212 212" aria-hidden="true"><path d={D} /></svg>
+<svg class="dr-mark {className}" viewBox="-99 -99 198 198" aria-hidden="true"><path d={D} /></svg>

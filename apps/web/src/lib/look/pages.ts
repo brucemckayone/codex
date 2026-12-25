@@ -1,75 +1,66 @@
 /**
- * The pages an org's look draws in place of today's, each read only when the
- * org has that look: a dynamic `import()` in a route's load, so an org
+ * The pages a look draws, read only when a page of an org with that look is
+ * opened: each is a dynamic import made in the page's own load, so an org
  * without it downloads none of it, and the server still draws the page whole.
  *
- * To move a page over: draw it in `./drawn/pages`, name it here, and have
- * the route's load return `drawn: await drawnPage(event, org, '<name>')`; its
- * `+page.svelte` draws `data.drawn` with the SAME data it hands today's.
+ * To move a page over: draw it in `./drawn/pages`, with its stylesheet, and
+ * in ITS OWN `+page.ts` return
+ *   `drawn: await drawnPage(event, () => import('$lib/look/drawn/pages/<Name>.svelte'))`.
+ * Its `+page.svelte` draws `data.drawn.Page` with the SAME data it hands
+ * today's. The import is written in the route, never in a list here: Kit links
+ * the styles of a load's dynamic imports for every org, one level deep, so a
+ * list here would bring every page's to each of them.
  *
- * A drawn component has NO `<style>`: Kit links the styles of everything a
- * page imports, dynamic imports too, so one would reach every org. Its
- * styles are files in `./drawn/styles`, linked by the frame (`./drawn/sheets`).
+ * The frame round the page is `./frame`, for the org layout alone. A page never
+ * imports it (`./shown` says why).
+ *
+ * A drawn component has NO `<style>`, for the same reason. The look's styles
+ * are files in `./drawn/styles`: the shared ones as one (`look.css`), each
+ * page's own beside its component (`sheet`), linked by the org layout.
  */
 import type { Component } from 'svelte';
-import { lookOf, mayChooseLook } from './look';
-import { LOOK_PREVIEW, previewLook } from './preview';
+import { mayChooseLook } from './look';
+import { LOOK_PREVIEW } from './preview';
+import { sheetIsHere } from './sheet-is-here';
+import { type Depends, type Org, shownLook } from './shown';
 
-type Org = Parameters<typeof lookOf>[0];
-type Depends = (dep: `${string}:${string}`) => void;
-
-/**
- * The look to draw now: the one being tried on in the brand page, else the
- * saved one. A load that asks this calls `depends(LOOK_PREVIEW)` first.
- */
-export function shownLook(org: Org) {
-  return (mayChooseLook(org?.slug) ? previewLook() : null) ?? lookOf(org);
+/** What a drawn page's file gives: the page, and the address of its stylesheet. */
+interface DrawnModule<C> {
+  default: C;
+  /** `export { default as sheet } from '../styles/<name>.css?url'`. */
+  sheet: string;
 }
 
-const PAGES = {
-  forYou: () => import('./drawn/pages/ForYou.svelte'),
-} as const;
-
-export type DrawnName = keyof typeof PAGES;
-type DrawnPage<K extends DrawnName> = Awaited<
-  ReturnType<(typeof PAGES)[K]>
->['default'];
-
-/** The page as the org's look draws it, or null for today's. */
-export async function drawnPage<K extends DrawnName>(
-  { depends }: { depends: Depends },
-  org: Org,
-  name: K
-): Promise<DrawnPage<K> | null> {
-  depends(LOOK_PREVIEW);
-  if (shownLook(org) !== 'drawn') return null;
-  const page: { default: Component<never> } = await PAGES[name]();
-  return page.default as DrawnPage<K>;
+/** A page as the look draws it. */
+export interface Drawn<C> {
+  Page: C;
+  /** Linked by the org layout, after the shared one. */
+  sheet: string;
 }
 
 /**
- * The frame round every page, for the look: its styles, its typeface, and what
- * stands before the page (`Start`: the panel, the top bar) and after it
- * (`End`: the dock, the bar at the foot). Null for today's.
+ * The page as the org's look draws it, or null for today's. Its file is asked
+ * for before the org is known, beside the frame's and not after it, but only
+ * in a space that may have a look: nobody else waits here at all.
+ *
+ * And only where the org layout draws the look for this person too (`look`):
+ * a page of the look with none of its styles round it is no page.
  */
-export async function drawnFrame({ depends }: { depends: Depends }, org: Org) {
-  depends(LOOK_PREVIEW);
-  if (shownLook(org) !== 'drawn') return null;
-  const [{ FONTS, SHEETS }, { landOf }, start, end, { ripple }] =
-    await Promise.all([
-      import('./drawn/sheets'),
-      import('./drawn/lands'),
-      import('./drawn/frame/Start.svelte'),
-      import('./drawn/frame/End.svelte'),
-      import('./drawn/frame/ripple'),
-    ]);
-  return {
-    sheets: SHEETS,
-    fonts: FONTS,
-    landOf,
-    Start: start.default,
-    End: end.default,
-    /** How Search comes out of its button. */
-    searchMotion: ripple,
-  };
+export async function drawnPage<C extends Component<never>>(
+  event: {
+    depends: Depends;
+    params: { slug: string };
+    parent: () => Promise<{ org: Org; look?: unknown }>;
+  },
+  read: () => Promise<DrawnModule<C>>
+): Promise<Drawn<C> | null> {
+  if (!mayChooseLook(event.params.slug)) return null;
+  event.depends(LOOK_PREVIEW);
+  const reading = read();
+  // Its failure is told below, once it is known that the page is wanted.
+  reading.catch(() => {});
+  const { org, look } = await event.parent();
+  if (shownLook(org) !== 'drawn' || look === null) return null;
+  const { default: Page, sheet } = await reading;
+  return { Page, sheet: await sheetIsHere(sheet) };
 }

@@ -101,6 +101,7 @@
     SEARCH_EVERYTHING,
     shownSearchButton,
   } from './search-open';
+  import type { SearchMotion } from './search-motion';
 
   interface Props {
     open?: boolean;
@@ -112,9 +113,11 @@
      * that press, which this screen never saw.
      */
     early?: EarlyPress | null;
+    /** A look's own way out of the button and back into it; else the screen's. */
+    motion?: SearchMotion;
   }
 
-  let { open = $bindable(false), org, onleave, early = null }: Props = $props();
+  let { open = $bindable(false), org, onleave, early = null, motion }: Props = $props();
 
   // ── What the screen holds ────────────────────────────────────────────
   let q = $state('');
@@ -432,6 +435,10 @@
     }
     const from = opener;
     if (!from || from.getClientRects().length === 0) return;
+    if (motion) {
+      motion.open(screen, from);
+      return;
+    }
     const style = getComputedStyle(screen);
     const duration = msOf(style.getPropertyValue('--duration-travel'));
     const easing = style.getPropertyValue('--ease-travel').trim() || 'ease-out';
@@ -480,6 +487,10 @@
       fade.onfinish = () => {
         if (!open) visible = false;
       };
+    } else if (back && motion) {
+      void motion.close(screen, back).then(() => {
+        if (!open) visible = false;
+      });
     } else if (back) {
       const style = getComputedStyle(screen);
       const duration = msOf(style.getPropertyValue('--duration-quick'));

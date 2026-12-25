@@ -29,6 +29,7 @@
 	use:trigger
 	class={className}
 	type="button"
+	aria-haspopup="menu"
 	{...rest}
 	id={$trigger.id}
 	aria-controls={$trigger['aria-controls']}

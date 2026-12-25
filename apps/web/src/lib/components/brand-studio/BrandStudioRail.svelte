@@ -46,9 +46,11 @@
   import BrandEditorHeroEffects from '$lib/components/brand-editor/levels/BrandEditorHeroEffects.svelte';
   import BrandEditorHeroFilm from '$lib/components/brand-editor/levels/BrandEditorHeroFilm.svelte';
   import BrandEditorHeroText from '$lib/components/brand-editor/levels/BrandEditorHeroText.svelte';
+  import BrandEditorLook from '$lib/components/brand-editor/levels/BrandEditorLook.svelte';
   import BrandEditorLogo from '$lib/components/brand-editor/levels/BrandEditorLogo.svelte';
   import BrandEditorShape from '$lib/components/brand-editor/levels/BrandEditorShape.svelte';
   import BrandEditorTypography from '$lib/components/brand-editor/levels/BrandEditorTypography.svelte';
+  import { mayChooseLook } from '$lib/look/look';
   import * as m from '$paraglide/messages';
   import ChangeLedger from './rail/ChangeLedger.svelte';
   import EditingThemeContrast from './rail/EditingThemeContrast.svelte';
@@ -56,7 +58,7 @@
     controlMatchesQuery,
     firstControlMatch,
     flattenControls,
-    RAIL_GROUPS,
+    railGroups,
     type RailControlId,
     type RailControlMeta,
     type RailGroupMeta,
@@ -74,6 +76,8 @@
      * rail can still mount without org data (e.g. in unit tests).
      */
     orgName?: string;
+    /** The org's slug: whether it may choose how its pages look. */
+    orgSlug?: string;
     /** Current org description (hero subheading); null when unset. */
     orgDescription?: string | null;
     /**
@@ -93,10 +97,14 @@
     isDirty = false,
     onsave,
     orgName = '',
+    orgSlug = '',
     orgDescription = null,
     onpreviewreload,
     onfocuschange,
   }: Props = $props();
+
+  // What this org is offered: the look's control only where it may choose one.
+  const groups = $derived(railGroups(mayChooseLook(orgSlug)));
 
   // ── Navigation state ──────────────────────────────────────────────────────
   // focusedId === null → BROWSE; otherwise the FOCUS view for that control.
@@ -106,7 +114,7 @@
   const searching = $derived(query.trim() !== '');
 
   const focusedControl = $derived<RailControlMeta | null>(
-    focusedId ? (flattenControls().find((c) => c.id === focusedId) ?? null) : null
+    focusedId ? (flattenControls(groups).find((c) => c.id === focusedId) ?? null) : null
   );
 
   // The store's `level` still drives the fine-tune sub-drills. In the focus
@@ -146,7 +154,7 @@
   function onSearchKeydown(event: KeyboardEvent): void {
     if (event.key !== 'Enter') return;
     event.preventDefault();
-    const match = firstControlMatch(query);
+    const match = firstControlMatch(query, groups);
     if (match) openControl(match.control.id);
   }
 
@@ -160,7 +168,7 @@
   }
 
   const noMatches = $derived(
-    searching && RAIL_GROUPS.every((g) => visibleControls(g).length === 0)
+    searching && groups.every((g) => visibleControls(g).length === 0)
   );
 </script>
 
@@ -233,7 +241,7 @@
     </header>
 
     <div class="brand-rail__browse">
-      {#each RAIL_GROUPS as group (group.id)}
+      {#each groups as group (group.id)}
         {@const controls = visibleControls(group)}
         {#if controls.length > 0}
           <section class="brand-rail__group">
@@ -338,6 +346,8 @@
   {:else if id === 'front'}
     <!-- Its picture is stored at once, as the logo is: the preview reloads. -->
     <BrandEditorFront onsaved={onpreviewreload} />
+  {:else if id === 'look'}
+    <BrandEditorLook slug={orgSlug} />
   {/if}
 {/snippet}
 

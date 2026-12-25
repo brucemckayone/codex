@@ -41,6 +41,7 @@ vi.mock('$lib/components/membership/PayLine.svelte', () => ({
 vi.mock('../sky/Sky.svelte', () => ({ default: () => {} }));
 
 import ForYou from './ForYou.svelte';
+import { EXPLORE } from './foryou';
 
 const NOW = '2026-12-25T09:00:00.000Z';
 const ok = <T>(value: T) => Promise.resolve({ ok: true as const, value });
@@ -179,6 +180,7 @@ const dataOf = ({ yours = {}, fromOrg = {} }: Parts): ForYouData => ({
     portals: [],
     portalsAtCap: false,
     topics: ok([]),
+    unread: { pieces: false, portals: false },
     ...fromOrg,
   },
 });
@@ -226,7 +228,11 @@ const FULL: Parts = {
   },
   fromOrg: {
     picks: [
-      { kind: 'piece', piece: piece('p', PAID), topUp: false },
+      {
+        kind: 'piece',
+        piece: piece('p', { ...PAID, featured: true }),
+        topUp: false,
+      },
       { kind: 'piece', piece: piece('n'), topUp: false },
     ],
     newest: [piece('a'), piece('n'), piece('p', PAID), piece('z')],
@@ -244,6 +250,91 @@ describe('For you, drawn', () => {
     expect(
       [...document.querySelectorAll('.px')].map((a) => a.getAttribute('href'))
     ).toEqual([expect.stringContaining('out')]);
+  });
+
+  describe('a portal of theirs that is closed to them now', () => {
+    const shut = (
+      more: Pick<ForYouPortal, 'disputeHold'>,
+      ids = ['in']
+    ): Parts => ({
+      yours: {
+        portals: ok(
+          ids.map((id) => ({
+            ...mine(id),
+            open: false,
+            path: null,
+            noPath: 'closed' as const,
+            ...more,
+          }))
+        ),
+      },
+    });
+    const band = () =>
+      document.querySelector('.ps-b')?.textContent?.replace(/\s+/g, ' ') ?? '';
+    const ways = () =>
+      [...document.querySelectorAll('.ps-b a')].map((a) =>
+        a.getAttribute('href')
+      );
+
+    it('says how it is had, and leads there, when nothing holds it back', async () => {
+      await draw(shut({ disputeHold: null }));
+      expect(band()).toContain(m.drawn_portals_closed());
+      expect(band()).toContain('£49 to keep.');
+      expect(band()).toContain(m.drawn_portals_back());
+      expect(ways()).toHaveLength(2);
+      for (const way of ways()) expect(way).not.toContain('dashboard');
+    });
+
+    it.each([
+      ['one', ['in']],
+      ['a slider', ['in', 'too']],
+    ])('asks nothing of them while a payment holds it back: %s', async (_, ids) => {
+      await draw(shut({ disputeHold: 'purchase_dispute' }, ids));
+      expect(band()).toContain(m.drawn_held());
+      expect(band()).not.toMatch(/£|membership|get back in/i);
+      expect(ways()).toEqual([]);
+      const tabs = [...document.querySelectorAll('[role=tab] span span')];
+      expect(tabs.map((tab) => tab.textContent)).toEqual(
+        ids.length > 1 ? ids.map(() => m.drawn_held()) : []
+      );
+    });
+
+    it('offers nothing where nobody said why', async () => {
+      await draw(shut({}));
+      expect(band()).toContain(m.drawn_portals_closed());
+      expect(band()).not.toMatch(/£|membership|get back in/i);
+      expect(ways()).toEqual([]);
+    });
+  });
+
+  it('stands whole while nothing is in yet, each part in its own shape', async () => {
+    const never = () => new Promise<never>(() => {});
+    await draw({
+      yours: {
+        standing: never(),
+        continue: never(),
+        portals: never(),
+        newSince: never(),
+        access: never(),
+      },
+      fromOrg: { ...FULL.fromOrg, topics: never() },
+    });
+    expect(
+      [...document.querySelectorAll('.dr-wait')].map(
+        (e) => /dr-wait--(\w+)/.exec(e.className)?.[1]
+      )
+    ).toEqual(['carry', 'band', 'new', 'picked', 'topics', 'cards', 'gates']);
+    // As many picks as are coming.
+    expect(document.querySelectorAll('.dr-wait--picked .cd')).toHaveLength(2);
+  });
+
+  it('keeps the focus on a portals arrow that has come to its end', async () => {
+    await draw({ yours: { portals: ok([mine('one'), mine('two')]) } });
+    const back = document.querySelector<HTMLButtonElement>(
+      `.fy-portal [aria-label="${m.drawn_portal_before()}"]`
+    );
+    expect(back?.getAttribute('aria-disabled')).toBe('true');
+    expect(back?.disabled).toBe(false);
   });
 
   it('says what could not be read, and never that there is nothing', async () => {
@@ -274,11 +365,135 @@ describe('For you, drawn', () => {
     expect(ids()).toContain('z');
   });
 
+  it('asks nobody to begin a portal while it is not known which they are in', async () => {
+    const access = ok({ ...NOBODY, team: true });
+    await draw({ ...FULL, yours: { ...FULL.yours, access } });
+    expect(text()).toContain(m.drawn_gate_open());
+    if (component) unmount(component);
+    await draw({
+      ...FULL,
+      yours: { ...FULL.yours, access, portals: failed() },
+    });
+    expect(document.querySelectorAll('.px')).toHaveLength(2);
+    expect(text()).not.toContain(m.drawn_gate_open());
+  });
+
   it('promises nothing about a paid piece when what they hold was not read', async () => {
     await draw({ ...FULL, yours: { ...FULL.yours, access: failed() } });
     const way = document.querySelector('.fy-picked .fy-v');
     expect(way?.textContent).toContain(m.drawn_pick_page());
     expect(way?.textContent).not.toContain('£');
+  });
+
+  it('says that the library or the portals were not read, and never that there are none', async () => {
+    await draw({ fromOrg: { unread: { pieces: true, portals: true } } });
+    expect(text()).toContain(m.drawn_pieces_failed());
+    expect(text()).toContain(m.drawn_gates_failed());
+    expect(text()).not.toContain(m.drawn_empty());
+    if (component) unmount(component);
+    // One of the two: what is above is not "everything here".
+    await draw({
+      fromOrg: {
+        newest: [piece('only')],
+        unread: { pieces: false, portals: true },
+      },
+    });
+    expect(text()).toContain(m.drawn_gates_failed());
+    expect(text()).not.toContain('everything here so far');
+  });
+
+  it('says Picked only of what was picked', async () => {
+    const at = (own: boolean) =>
+      draw({
+        fromOrg: {
+          picks: [
+            {
+              kind: 'piece',
+              piece: piece('p', { featured: own }),
+              topUp: false,
+            },
+            { kind: 'piece', piece: piece('q'), topUp: own },
+          ],
+        },
+      });
+    await at(false);
+    expect(headings()).toContain(m.for_you_picked_newest({ org: 'MARROW' }));
+    expect(headings()).not.toContain(m.drawn_picked({ org: 'MARROW' }));
+    if (component) unmount(component);
+    await at(true);
+    expect(headings()).toContain(m.drawn_picked({ org: 'MARROW' }));
+    const says = (id: string) =>
+      document.querySelector(`[data-id="${id}"] .cd__m`)?.textContent?.trim();
+    expect(says('p')).not.toMatch(/^New/);
+    expect(says('q')).toMatch(/^New/);
+  });
+
+  it('opens every topic in place, and Explore is the panel’s', async () => {
+    const topics = Array.from({ length: 8 }, (_, i) => ({
+      id: `t${i}`,
+      slug: `t${i}`,
+      name: `Topic ${i}`,
+      contentCount: 2,
+    }));
+    await draw({
+      fromOrg: { newest: [piece('z')], topics: ok(topics as never) },
+    });
+    const shown = () => document.querySelectorAll('.fy-t').length;
+    expect(shown()).toBe(6);
+    const all = [...document.querySelectorAll('button')].find((b) =>
+      b.textContent?.includes(m.drawn_topics_all({ count: '8' }))
+    );
+    all?.click();
+    flushSync();
+    expect(shown()).toBe(8);
+    expect(all?.getAttribute('aria-expanded')).toBe('true');
+    const ways = [...document.querySelectorAll('a')].map((a) =>
+      a.getAttribute('href')
+    );
+    expect(ways).not.toContain('/browse');
+    const { drawnPlaces } = await import('../frame/places');
+    expect(drawnPlaces().map((place) => place.href)).toContain(EXPLORE);
+  });
+
+  it('names each thing that also stands on the page it leads to', async () => {
+    const topics = ['breath', 'grief'].map((slug) => ({
+      id: `id-${slug}`,
+      slug,
+      name: slug,
+      contentCount: 2,
+    }));
+    await draw({
+      ...FULL,
+      fromOrg: { ...FULL.fromOrg, topics: ok(topics as never) },
+    });
+    /** What is named beside a way in: a move looks nowhere else (`move/travel.ts`). */
+    const named = (way: string) =>
+      [
+        ...(document
+          .querySelector(way)
+          ?.closest('article, li')
+          ?.querySelectorAll('[data-travels]') ?? []),
+      ].map((el) => el.getAttribute('data-travels'));
+    // A line, a card, a topic, a portal.
+    expect(named('a.it__l')).toEqual(['picture:piece/n', 'words:piece/n']);
+    expect(named('.cd[data-id="p"] a')).toEqual([
+      'picture:piece/p',
+      'words:piece/p',
+    ]);
+    expect(named('a.fy-t')).toEqual([
+      'picture:topic/breath',
+      'words:topic/breath',
+    ]);
+    // By its course: that is what every page about it knows.
+    expect(named('.ps-t a')).toEqual([
+      'drawing:portal/course-in',
+      'words:portal/course-in',
+    ]);
+  });
+
+  it('says how far they are in their only portal', async () => {
+    await draw({ yours: { portals: ok([mine('in')]) } });
+    expect(document.querySelector('.ps-far')?.textContent).toContain('1 of 2');
   });
 
   it('is one line in an empty space', async () => {

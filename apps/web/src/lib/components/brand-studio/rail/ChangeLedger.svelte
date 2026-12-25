@@ -7,22 +7,25 @@
   itself is the pure `diffBrandState` helper; this component is the disclosure +
   the reset wiring.
 
-  Object-valued fields (the override maps) surface as a single ledger entry;
-  resetting one reverts the whole map, matching resetField's top-level contract.
+  The dark maps surface as a single entry each, and resetting one reverts the
+  whole map (resetField's contract). `tokenOverrides` holds whole choices too,
+  such as how the pages look: each has its own line, and its Reset puts back
+  only the keys that line covers (`resetOverrides`).
 
   Epic: Codex-cijzb · WP-1.5.
 -->
 <script lang="ts">
   import { brandEditor } from '$lib/brand-editor';
-  import { diffBrandState } from './rail-model';
+  import { diffBrandState, type FieldChange } from './rail-model';
 
   let open = $state(false);
 
   const changes = $derived(diffBrandState(brandEditor.saved, brandEditor.pending));
   const count = $derived(changes.length);
 
-  function reset(field: (typeof changes)[number]['field']) {
-    brandEditor.resetField(field);
+  function reset(change: FieldChange) {
+    if (change.keys) brandEditor.resetOverrides(change.keys);
+    else brandEditor.resetField(change.field);
   }
 </script>
 
@@ -46,13 +49,14 @@
     </button>
 
     <ul id="change-ledger-list" class="ledger__list" hidden={!open}>
-      {#each changes as change (change.field)}
+      {#each changes as change (change.id)}
         <li class="ledger__item">
           <span class="ledger__label">{change.label}</span>
           <button
             type="button"
             class="ledger__reset"
-            onclick={() => reset(change.field)}
+            aria-label="Reset {change.label}"
+            onclick={() => reset(change)}
           >
             Reset
           </button>

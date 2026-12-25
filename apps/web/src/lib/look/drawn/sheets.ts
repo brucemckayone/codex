@@ -1,37 +1,9 @@
 /**
- * The drawn look's stylesheets, in the order they apply. Each is its own
- * hashed file (`?url`, as the card styles' are), linked by the org layout
- * only for an org that has the look.
+ * The look's shared styles, as one file: every page inside needs all of it,
+ * so it is one request and not thirteen. The org layout links it only for an
+ * org with the look. A page's own styles come with the page (`../pages.ts`).
  */
-const URLS = import.meta.glob<string>('./styles/*.css', {
-  query: '?url',
-  import: 'default',
-  eager: true,
-});
+import look from './styles/look.css?url';
 
-/** First the tokens, then the drawing kit, the frame, then the parts and the pages. */
-const ORDER = [
-  'tokens',
-  'ink-art',
-  'dock-art',
-  'ink',
-  'ground',
-  'frame',
-  'dock',
-  'card',
-  'rings',
-  'band',
-  'into',
-  'parts',
-  'foryou',
-] as const;
-
-export const SHEETS: readonly string[] = ORDER.map((name) => {
-  const url = URLS[`./styles/${name}.css`];
-  if (!url) throw new Error(`The drawn look has no stylesheet "${name}"`);
-  return url;
-});
-
-/** The look's one typeface. */
-export const FONTS =
-  'https://fonts.googleapis.com/css2?family=Libre+Baskerville:ital,wght@0,400..700;1,400&display=swap';
+export const SHEETS: readonly string[] = [look];
+export { FONTS } from './fonts';

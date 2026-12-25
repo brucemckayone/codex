@@ -1,7 +1,8 @@
 /*
-  The drawn frame: the panel at the side (from 1024), the phone's top bar and
-  Menu (below it), and the room the page keeps for them. The dock and the bar
-  at the foot are in dock.css. See `../frame/`.
+  The drawn frame: the panel at the side (from 1024), the phone's top bar
+  (below it), and the room the page keeps for them. The dock and the bar at
+  the foot are in dock.css, and the name and the Menu, which a visitor has
+  too, in menu.css. See `../frame/`.
 
   The app's own names for the frame's sizes are given their drawn values here
   (`--app-sidebar-width…`, `--frame-top-h`), so the page's column, its pinned
@@ -22,12 +23,6 @@
   }
 }
 
-.org-layout[data-look='drawn'] :focus-visible {
-  outline: 2.5px solid var(--color-focus);
-  outline-offset: 5px;
-  border-radius: 13px 17px 12px 19px / 18px 12px 20px 13px;
-}
-
 /* The page stands on the layout's own paper, and keeps clear of the dock. */
 .org-layout[data-look='drawn'][data-frame='inside'][data-look] .org-main:not(.org-main--studio) {
   background: none;
@@ -36,29 +31,6 @@
 
 .org-layout[data-look='drawn'][data-frame='inside'][data-land] .org-main:not(.org-main--studio) {
   padding-bottom: calc(max(var(--land-h), var(--dock)) + var(--gap-8) + env(safe-area-inset-bottom, 0px));
-}
-
-/* ── The mark and the name ── */
-.dr-me {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.65rem;
-  min-height: 3.1rem;
-  font: 600 1.2rem / 1 var(--font-heading);
-  letter-spacing: 0.01em;
-  color: inherit;
-  text-decoration: none;
-}
-
-.dr-mark {
-  flex: none;
-  width: 2.25rem;
-  height: 2.25rem;
-  overflow: visible;
-}
-
-.dr-mark path {
-  fill: var(--color-line);
 }
 
 /* ── A small dot: something is saved, or a payment needs them ── */
@@ -75,12 +47,6 @@
   width: 0.75rem;
   height: 0.75rem;
   background: var(--color-interactive);
-}
-
-/* What fits the light they are in: both are in the page (ThemeButton). */
-[data-theme='dark'] .dr-when-light,
-:root:not([data-theme='dark']) .dr-when-dark {
-  display: none;
 }
 
 /* ── The panel ── */
@@ -141,6 +107,10 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+}
+
+.dr-panel__top,
+.dr-panel .dr-me {
   min-height: 3.1rem;
 }
 
@@ -208,8 +178,7 @@
   color: var(--color-heading);
 }
 
-.dr-panel__a:is(:hover, [aria-current]) .ink-under::after,
-.dr-menu [aria-current] .ink-under::after {
+.dr-panel__a:is(:hover, [aria-current]) .ink-under::after {
   clip-path: inset(0);
 }
 
@@ -300,6 +269,7 @@
   display: inline-flex;
   align-items: center;
   min-height: var(--tap);
+  min-width: var(--tap);
   margin-left: 0.35rem;
   font-size: var(--text-sm);
   color: inherit;
@@ -377,10 +347,14 @@
 
 .dr-panel__due {
   display: grid;
-  place-items: center;
+  place-items: center end;
+  padding-right: 0.1rem;
+  /* Its 44px are its own, whatever the name beside it takes; they lie over
+     the end of the name, so an ordinary one is whole. */
+  flex: none;
   width: var(--tap);
   height: var(--tap);
-  margin: 0 auto 0 -0.3rem;
+  margin: 0 auto 0 -1.6rem;
 }
 
 /* Folded to signs: by the panel's own width, so the server's paint is right. */
@@ -395,12 +369,23 @@
     clip-path: inset(50%);
   }
 
-  .dr-panel :is(.dr-panel__h, .dr-panel__all, .dr-panel__fold, .dr-panel__theme, .dr-panel__wait, [data-list='history']) {
+  .dr-panel :is(.dr-panel__h, .dr-panel__all, .dr-panel__theme, .dr-panel__wait, .dr-panel__none, [data-list='history']) {
     display: none;
   }
 
   .dr-panel__in {
     padding-inline: 1.1rem 0.9rem;
+  }
+
+  /* Its button under the mark: the only way in for a finger (below). */
+  .dr-panel__top {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  /* Under the signs' own middle, which is a little left of 44px. */
+  .dr-panel__fold {
+    margin: 0 0 0 -0.35rem;
   }
 
   .dr-panel .dr-me {
@@ -411,78 +396,37 @@
     margin-top: 1.2rem;
   }
 
+  /* A payment's dot over their name's sign, each with its own 44px. */
+  .dr-panel__me {
+    flex-direction: column-reverse;
+    align-items: flex-start;
+  }
+
+  .dr-panel__me .dr-panel__a {
+    min-width: var(--tap);
+  }
+
   .dr-panel__due {
-    position: absolute;
-    left: 1.45rem;
-    top: -0.1rem;
-    width: 1.7rem;
-    height: 1.7rem;
+    place-items: center;
+    padding: 0;
+    margin: 0 0 0 -0.35rem;
   }
 }
 
-/* ── The Menu button: two strokes ── */
-.dr-burger {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.6rem;
-  min-height: var(--tap);
-  padding: 0 0.2rem;
-  border: 0;
-  background: none;
-  font: 500 1.0625rem / 1 var(--font-body);
-  color: inherit;
-  cursor: pointer;
-}
-
-.dr-burger i {
-  position: relative;
-  width: 1.35rem;
-  height: 0.7rem;
-}
-
-.dr-burger i::before,
-.dr-burger i::after {
-  content: '';
-  position: absolute;
-  inset-inline: 0;
-  height: 2px;
-  border-radius: 2px;
-  background: currentColor;
-}
-
-.dr-burger i::before {
-  top: 0;
-  transform: rotate(-1.5deg);
-}
-
-.dr-burger i::after {
-  bottom: 0;
-  right: 22%;
-  transform: rotate(1.2deg);
-}
-
-.dr-burger[data-shut] i::before {
-  top: 50%;
-  transform: rotate(43deg);
-}
-
-.dr-burger[data-shut] i::after {
-  top: 50%;
-  right: 0;
-  bottom: auto;
-  transform: rotate(-46deg);
-}
-
-.dr-burger .dr-dot {
-  position: absolute;
-  top: 0.35rem;
-  right: -0.3rem;
+/* A pointer that rests on the folded panel opens it, so there it needs no
+   button. A touch screen keeps it. */
+@media (hover: hover) {
+  @container panel (max-width: 9rem) {
+    .dr-panel__fold {
+      display: none;
+    }
+  }
 }
 
 /* ── The phone's top bar ── */
 @media (max-width: 63.99rem) {
-  .org-layout[data-look='drawn'][data-frame='inside'] {
+  /* Twice the look: the layout's own rule for it is as strong as one, and later. */
+  .org-layout[data-look='drawn'][data-frame='inside'][data-look] {
     --frame-top-h: var(--bar);
   }
 
@@ -556,118 +500,19 @@
   }
 }
 
-/* ── The Menu: a whole screen of the places ── */
-.dr-menu {
+/* ── The ring that goes ahead of Search as it opens (ripple.ts) ── */
+.dr-ripple {
   position: fixed;
   inset: 0;
+  z-index: calc(var(--z-fixed) + 2);
   width: 100%;
-  height: 100dvh;
-  max-width: none;
-  max-height: none;
-  margin: 0;
-  padding: 0.9rem var(--space-page) 1.6rem;
-  border: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
-  background: var(--color-background) var(--grain) 0 0 / 420px;
-  color: var(--color-text);
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
 }
 
-.dr-menu[open] {
-  display: flex;
-  flex-direction: column;
-  animation: dr-menu 0.32s var(--ease);
-}
-
-.dr-menu::backdrop {
-  background: var(--color-background);
-}
-
-@keyframes dr-menu {
-  from {
-    opacity: 0;
-    transform: translateY(-1.2rem);
-  }
-}
-
-.dr-menu__top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.dr-menu .dr-me {
-  color: var(--color-heading);
-}
-
-.dr-menu nav {
-  margin: auto 0;
-}
-
-.dr-menu ul {
-  display: grid;
-  gap: 0.2rem;
-}
-
-.dr-menu nav a {
-  display: block;
-  padding: 0.55rem 0;
-  color: inherit;
-  text-decoration: none;
-}
-
-.dr-menu nav b {
-  display: flex;
-  align-items: flex-start;
-  width: fit-content;
-  font: 500 clamp(1.9rem, 9.4vw, 2.7rem) / 1.02 var(--font-heading);
-  letter-spacing: -0.03em;
-  color: var(--color-heading);
-}
-
-.dr-menu nav .dr-dot {
-  margin: 0.5rem 0 0 0.6rem;
-}
-
-.dr-menu nav a > span {
-  display: block;
-  margin-top: 0.2rem;
-  font-size: var(--text-sm);
-}
-
-.dr-menu__end {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 2rem;
-  padding-top: 1rem;
-}
-
-.dr-menu__out,
-.dr-menu__out > span[class] {
-  align-items: center;
-  gap: 0.7rem;
-}
-
-.dr-menu__out {
-  display: inline-flex;
-  min-height: var(--tap);
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  color: inherit;
-  cursor: pointer;
-}
-
-:root:not([data-theme='dark']) .dr-menu__out .dr-when-light,
-[data-theme='dark'] .dr-menu__out .dr-when-dark {
-  display: inline-flex;
-}
-
-@media (max-width: 17em) {
-  .dr-menu nav b {
-    font-size: 1.6rem;
-  }
+.dr-ripple path {
+  fill: var(--color-line);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -679,7 +524,6 @@
     transition: none;
   }
 
-  .dr-menu[open],
   .dr-panel__wait {
     animation: none;
   }

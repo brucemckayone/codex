@@ -150,7 +150,8 @@ describe('a kind view', () => {
   it('draws from the sets the frame brought, asking nothing, and is never shared-cached', async () => {
     const e = event('listen', {});
     env.browser = true;
-    expect(await kindLoad(e as never)).toEqual({ kind: 'listen' });
+    // `drawn` is a look's own page: null here, so today's is drawn.
+    expect(await kindLoad(e as never)).toEqual({ kind: 'listen', drawn: null });
     expect(copy.refresh).not.toHaveBeenCalled();
     expect(e.setHeaders).toHaveBeenCalledWith({
       'Cache-Control': 'private, no-cache',
@@ -371,6 +372,7 @@ describe('a topic', () => {
     copy.sets.mockReturnValueOnce(TOPICS as never);
     expect(await topicLoad(topicEvent('healing') as never)).toEqual({
       slug: 'healing',
+      drawn: null,
     });
     expect(copy.refresh).not.toHaveBeenCalled();
   });

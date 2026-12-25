@@ -38,6 +38,7 @@
     getThumbnailDimensions,
     getThumbnailSrcset,
   } from '$lib/utils/image';
+  import { keepPage } from '$lib/utils/remote-form';
   import * as m from '$paraglide/messages';
 
   interface Props {
@@ -102,6 +103,9 @@
    * held over the page as it lands (`ForYouHeld`). Sharing one threw there.
    */
   const buy = $derived(buyId ? createCheckout.for(titleId) : null);
+  const buyAttrs = $derived(
+    buy ? keepPage(buy, () => toast.error(m.checkout_refusal_problem())) : {}
+  );
 
   // A refused Buy says so in plain words, never the worker's message (the
   // paywall's rule, PreviewPlayer).
@@ -160,7 +164,7 @@
           <PlayIcon />{cta}
         </button>
       {:else if verb === 'buy' && buy}
-        <form class="fy-pick__buy" {...buy}>
+        <form class="fy-pick__buy" {...buyAttrs}>
           <input type="hidden" name="contentId" value={buyId} />
           <input type="hidden" name="cancelUrl" value={page.url.href} />
           <button

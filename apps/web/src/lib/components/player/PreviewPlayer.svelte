@@ -24,6 +24,7 @@
   import { tick } from 'svelte';
   import * as m from '$paraglide/messages';
   import { createCheckout } from '$lib/remote/checkout.remote';
+  import { sent } from '$lib/utils/remote-form';
   import { page } from '$app/state';
   import SubscribeButton from '$lib/components/subscription/SubscribeButton.svelte';
   import { RotateCcwIcon } from '$lib/components/ui/Icon';
@@ -112,15 +113,22 @@
   // creators host (Codex-2hxff.78).
   const cancelUrl = $derived(page.url.href);
 
+  /** The last Buy never got through: said where a refusal is said. */
+  let lost = $state(false);
+  const buyAttrs = createCheckout.enhance(async ({ submit }) => {
+    lost = false;
+    lost = !(await sent(submit, () => {}));
+  });
+
   // A refused Buy says so in plain words, never the worker's message (the
   // pricing page's rule, Codex-2hxff.69): already owned, then reload; a
   // failure a retry can fix, then the Buy button is the retry; anything else,
   // plainly, with no "try again". The remote logs it.
   const refusal = $derived.by(() => {
     const result = createCheckout.result;
-    if (!result || result.success !== false || createCheckout.pending > 0) {
-      return null;
-    }
+    if (createCheckout.pending > 0) return null;
+    if (lost) return { message: m.checkout_refusal_problem(), reload: false };
+    if (!result || result.success !== false) return null;
     if (result.code === 'ALREADY_PURCHASED') {
       return { message: m.checkout_refusal_owned(), reload: true };
     }
@@ -195,7 +203,7 @@
           {follow.following ? m.org_following() : m.org_follow()}
         </button>
       {:else if action.kind === 'buy'}
-        <form {...createCheckout}>
+        <form {...buyAttrs}>
           <input type="hidden" name="contentId" value={contentId} />
           {#if successUrl}
             <input type="hidden" name="successUrl" value={successUrl} />

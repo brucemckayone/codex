@@ -85,6 +85,14 @@ export const drawIn = {
     lifted = y > LIFTED;
     paint(0);
   },
+  /** The keyboard has come into a part of the frame: it is there to be seen. */
+  onfocusin(event: FocusEvent): void {
+    if (
+      event.target instanceof Element &&
+      event.target.matches(':focus-visible')
+    )
+      drawIn.open();
+  },
   /** Open it where they can see it: the bubble was pressed. */
   unfold(): void {
     cancelAnimationFrame(frame);
@@ -114,8 +122,7 @@ export const drawIn = {
       y = now;
       lifted = now > LIFTED;
       if (!dy || !can() || performance.now() < heldUntil) return;
-      // Behind an open Menu, and past either end of the page, nothing moves.
-      if (root.style.overflow === 'hidden') return;
+      // Past either end of the page (a phone's page springs there) nothing moves.
       if (now < 0 || now > root.scrollHeight - window.innerHeight + 1) return;
       direction = Math.sign(dy);
       cancelAnimationFrame(frame);

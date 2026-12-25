@@ -14,6 +14,7 @@
  * a field.
  */
 import type { BrandEditorState } from '$lib/brand-editor';
+import { overrideChanges } from './override-changes';
 
 // ── Group + control identity ────────────────────────────────────────────────
 
@@ -29,7 +30,8 @@ export type RailControlId =
   | 'hero-film'
   | 'hero-colours'
   | 'cards'
-  | 'front';
+  | 'front'
+  | 'look';
 
 export interface RailControlMeta {
   readonly id: RailControlId;
@@ -256,11 +258,39 @@ export const RAIL_GROUPS: readonly RailGroupMeta[] = [
   },
 ];
 
+/**
+ * How the org's pages are drawn: today's, or a look (`$lib/look/look`). Not in
+ * {@link RAIL_GROUPS}, since only some spaces may choose one: the rail asks
+ * {@link railGroups} what this org is offered.
+ */
+export const LOOK_CONTROL: RailControlMeta = {
+  id: 'look',
+  label: 'How your pages look',
+  icon: '✎',
+  keywords: ['look', 'drawn', 'today', 'style', 'paper', 'ink', 'members'],
+  affects: ['Member pages', 'Portal pages'],
+};
+
+/**
+ * The groups an org's rail shows. The look leads Page, before the controls it
+ * can overrule, so a search for "look" lands on it first.
+ */
+export function railGroups(mayChooseLook: boolean): readonly RailGroupMeta[] {
+  if (!mayChooseLook) return RAIL_GROUPS;
+  return RAIL_GROUPS.map((group) =>
+    group.id === 'page'
+      ? { ...group, controls: [LOOK_CONTROL, ...group.controls] }
+      : group
+  );
+}
+
 // ── Lookups ──────────────────────────────────────────────────────────────────
 
-/** Flat list of every control across all groups, in display order. */
-export function flattenControls(): readonly RailControlMeta[] {
-  return RAIL_GROUPS.flatMap((group) => group.controls);
+/** Flat list of every control across the groups given, in display order. */
+export function flattenControls(
+  groups: readonly RailGroupMeta[] = RAIL_GROUPS
+): readonly RailControlMeta[] {
+  return groups.flatMap((group) => group.controls);
 }
 
 /** The group a control belongs to, or null when the id is unknown. */
@@ -304,9 +334,12 @@ export interface RailControlLocation {
  * target when the admin presses Enter in the search box. Returns null when the
  * query is empty or nothing matches.
  */
-export function firstControlMatch(query: string): RailControlLocation | null {
+export function firstControlMatch(
+  query: string,
+  groups: readonly RailGroupMeta[] = RAIL_GROUPS
+): RailControlLocation | null {
   if (normalise(query) === '') return null;
-  for (const group of RAIL_GROUPS) {
+  for (const group of groups) {
     for (const control of group.controls) {
       if (controlMatchesQuery(control, query)) {
         return { groupId: group.id, control };
@@ -345,8 +378,12 @@ const LEDGER_FIELD_ORDER = Object.keys(
 ) as (keyof BrandEditorState)[];
 
 export interface FieldChange {
+  /** Which line this is: the field, or one choice kept inside the override map. */
+  readonly id: string;
   readonly field: keyof BrandEditorState;
   readonly label: string;
+  /** The override keys this line covers, when it is not the whole field. */
+  readonly keys?: readonly string[];
 }
 
 /** Deep value-equality for a single field via canonical JSON. */
@@ -368,6 +405,9 @@ export function isFieldDirty(
  * The change ledger: every field whose pending value differs from saved, with
  * its display label, in stable order. Empty array when nothing changed (or the
  * editor is closed). Drives the "N changes" count and the per-field Reset list.
+ *
+ * `tokenOverrides` gives a line for each choice kept inside it, by that
+ * choice's own name, and one for the fine-tunes (`override-changes.ts`).
  */
 export function diffBrandState(
   saved: BrandEditorState | null,
@@ -376,8 +416,16 @@ export function diffBrandState(
   if (!saved || !pending) return [];
   const changes: FieldChange[] = [];
   for (const field of LEDGER_FIELD_ORDER) {
-    if (!fieldEquals(saved[field], pending[field])) {
-      changes.push({ field, label: FIELD_LABELS[field] });
+    if (field === 'tokenOverrides') {
+      for (const change of overrideChanges(
+        saved.tokenOverrides ?? {},
+        pending.tokenOverrides ?? {},
+        FIELD_LABELS.tokenOverrides
+      )) {
+        changes.push({ field, ...change });
+      }
+    } else if (!fieldEquals(saved[field], pending[field])) {
+      changes.push({ id: field, field, label: FIELD_LABELS[field] });
     }
   }
   return changes;

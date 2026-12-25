@@ -34,6 +34,7 @@
   import Bar from './Bar.svelte';
   import Dock from './Dock.svelte';
   import { drawIn } from './draw-in.svelte';
+  import { nearEnd } from './near-end';
   import { hasChoice, kindParts, pageParts, partsOf } from './parts';
 
   interface Props {
@@ -89,9 +90,11 @@
   // A new page begins open.
   afterNavigate(() => drawIn.open());
 
-  function onfocusin(event: FocusEvent) {
-    if (event.target instanceof Element && event.target.matches(':focus-visible')) drawIn.open();
-  }
+  // A client-only mark: awake, its handlers live (an end-to-end test waits for it).
+  let ready = $state(false);
+  $effect(() => {
+    ready = true;
+  });
 </script>
 
 {#snippet slot()}
@@ -108,6 +111,9 @@
   {/each}
 {/snippet}
 
+<!-- Where the page ends: its land is fetched as this comes near. -->
+<i class="dr-end" aria-hidden="true" {@attach nearEnd}></i>
+
 <div
   class="dr-foot"
   data-bar={shown ? '' : undefined}
@@ -115,9 +121,10 @@
   data-song={song ? '' : undefined}
   data-small={drawIn.small ? '' : undefined}
   data-covered={covered ? '' : undefined}
+  data-ready={ready ? '' : undefined}
   data-pane={sidePanelShown() || (docked && player.upNext) ? '' : undefined}
   bind:this={foot}
-  {onfocusin}
+  onfocusin={drawIn.onfocusin}
   {@attach drawIn.follow}
 >
   <div class="dr-act">

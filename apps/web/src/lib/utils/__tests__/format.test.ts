@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   formatDurationHuman,
   formatLocalClockTime,
+  formatPriceSaid,
   formatSentenceDate,
   getInitials,
   readingSeconds,
@@ -179,5 +180,19 @@ describe('readingSeconds', () => {
   it('is at least a minute once anything is written, and none for nothing', () => {
     expect(readingSeconds('a few words')).toBe(60);
     expect(readingSeconds('   ')).toBe(0);
+  });
+});
+
+describe('formatPriceSaid', () => {
+  it('leaves the pence off a whole number of pounds, and only there', () => {
+    expect(formatPriceSaid(900)).toBe('£9');
+    expect(formatPriceSaid(1299)).toBe('£12.99');
+    expect(formatPriceSaid(1290)).toBe('£12.90');
+    expect(formatPriceSaid(120000)).toBe('£1,200');
+  });
+
+  it('says nothing for a price nobody gave', () => {
+    expect(formatPriceSaid(null)).toBe('');
+    expect(formatPriceSaid(0)).toBe('£0');
   });
 });

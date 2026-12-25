@@ -17,6 +17,7 @@
 <script lang="ts">
   import { UploadIcon } from '$lib/components/ui/Icon';
   import { Button } from '$lib/components/ui';
+  import { keepPage, sayLost } from '$lib/utils/remote-form';
   import { useDropZone } from '$lib/utils/use-drop-zone.svelte';
   import * as m from '$paraglide/messages';
 
@@ -46,6 +47,12 @@
 
   // The form is uploading while there are pending submissions.
   const loading = $derived(uploadLogoForm.pending > 0);
+  const uploadAttrs = $derived(
+    keepPage(uploadLogoForm, (thrown) => {
+      if (fileInput) fileInput.value = '';
+      sayLost(thrown);
+    })
+  );
 
   // Surface a server-side error returned by the upload, if any.
   const uploadError = $derived(
@@ -187,7 +194,7 @@
   <!-- Hidden upload form (native FormData for File serialization) -->
   <form
     bind:this={uploadFormEl}
-    {...uploadLogoForm}
+    {...uploadAttrs}
     enctype="multipart/form-data"
     class="hidden-form"
   >

@@ -1,0 +1,527 @@
+/**
+ * The drawn inside of a portal, as somebody meets it: each of its reads has
+ * three answers, any practice can be done and taken back, and what closes is
+ * told once. How it is walked is the walk's own test
+ * (`$lib/portals/inside/walk.svelte.test.ts`).
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PlaybackProgress } from '$lib/collections';
+import type {
+  InsideAbout,
+  InsidePracticePart,
+  InsideRead,
+} from '$lib/portals/inside/types';
+import type { WalkOpened } from '$lib/portals/inside/walk.svelte';
+import * as m from '$paraglide/messages';
+import {
+  flushSync,
+  mount,
+  unmount,
+} from '$tests/utils/component-test-utils.svelte';
+import { dashboardWith } from '../portal/__fixtures__/dashboard';
+
+/** What this browser holds, and which step of history it is on. */
+let rows = $state<Partial<PlaybackProgress>[]>([]);
+const kit = $state<{ state: { insideAt?: string }; url: URL }>({
+  state: {},
+  url: new URL('http://space.test/journeys/bone-deep/dashboard'),
+});
+const player = $state({
+  piece: null as { id: string } | null,
+  started: false,
+  paused: true,
+  time: 0,
+  duration: 0,
+  toggle: vi.fn(),
+  start: vi.fn(),
+  close: vi.fn(),
+});
+
+const nav = vi.hoisted(() => ({
+  goto: vi.fn(async () => {}),
+  pushState: vi.fn(),
+  replaceState: vi.fn(),
+}));
+vi.mock('$app/environment', () => ({ browser: true, dev: false }));
+vi.mock('$app/navigation', () => ({ afterNavigate: () => {}, ...nav }));
+vi.mock('$app/state', () => ({
+  get page() {
+    return kit;
+  },
+}));
+vi.mock('$lib/collections', () => ({
+  learnPlace: vi.fn(),
+  loadCourseCompletionsFromServer: vi.fn(),
+  progressCollection: {},
+  useLiveQuery: () => ({
+    get data() {
+      return rows;
+    },
+  }),
+}));
+vi.mock('$lib/components/player/global-player.svelte', () => ({
+  get player() {
+    return player;
+  },
+  hasPlayerHost: () => true,
+}));
+vi.mock('$lib/components/player/PlayerStage.svelte', () => ({
+  default: () => {},
+}));
+vi.mock('$lib/components/membership/PayLine.svelte', () => ({
+  default: () => {},
+}));
+const toast = vi.hoisted(() => ({ add: vi.fn(), error: vi.fn() }));
+vi.mock('$lib/components/ui/Toast', () => ({ toast }));
+const readPracticeInside = vi.hoisted(() => vi.fn());
+vi.mock('$lib/remote/inside.remote', () => ({ readPracticeInside }));
+const entry = vi.hoisted(() => ({
+  goIn: vi.fn(async (): Promise<unknown> => null),
+  tickOff: vi.fn(async () => []),
+  takeBack: vi.fn(async (): Promise<(() => Promise<boolean>) | null> => null),
+}));
+vi.mock('$lib/portals/inside/entry', () => entry);
+
+const { default: Portal } = await import('./Portal.svelte');
+
+type Part = InsideRead<InsidePracticePart>;
+const NEVER = new Promise<never>(() => {});
+const part = (over: Partial<InsidePracticePart> = {}): Part => ({
+  ok: true,
+  value: {
+    contentId: 'x',
+    streamingUrl: null,
+    waveformUrl: null,
+    bodyHtml: null,
+    bodyUnavailable: false,
+    initialProgressSeconds: 0,
+    ...over,
+  },
+});
+const ABOUT: InsideAbout = {
+  guide: 'Luzura Peralta',
+  cover: null,
+  world: null,
+  byMembership: false,
+  others: [],
+};
+
+let component: ReturnType<typeof mount> | null = null;
+/** Opened with these done, at this practice (from 0) or at its home. */
+async function open(
+  done: string[],
+  at: number | 'home' = 'home',
+  over: Partial<WalkOpened> = {}
+) {
+  rows = done.map((contentId) => ({
+    contentId,
+    practiceCompletedAt: '2026-12-10T00:00:00Z',
+  }));
+  // The app's root is a box in the body, and a dialog stands beside it.
+  component = mount(Portal, {
+    target: document.body.appendChild(document.createElement('div')),
+    props: {
+      course: {
+        id: 'course',
+        slug: 'bone-deep',
+        title: 'Bone Deep',
+        lede: 'Slow work.',
+      },
+      dashboard: dashboardWith(...done),
+      view: at === 'home' ? { kind: 'home' } : { kind: 'practice', n: at },
+      nextRead: null,
+      viewRead: null,
+      about: Promise.resolve({ ok: true, value: ABOUT }),
+      now: '2026-12-25T01:00:00Z',
+      orgId: 'org',
+      backHref: '/',
+      ...over,
+    },
+  });
+  await settle();
+}
+const leave = () => {
+  if (component) unmount(component);
+  component = null;
+};
+const settle = async () => {
+  for (let i = 0; i < 3; i++) {
+    flushSync();
+    await new Promise((ok) => setTimeout(ok));
+  }
+  flushSync();
+};
+const words = (el: Element | null | undefined) =>
+  el?.textContent?.replace(/\s+/g, ' ').trim() ?? null;
+const one = <T extends HTMLElement>(css: string) => {
+  const el = document.querySelector<T>(css);
+  if (!el) throw new Error(`no ${css}`);
+  return el;
+};
+const press = async (el: HTMLElement) => {
+  el.click();
+  await settle();
+};
+const doneButton = () => one<HTMLButtonElement>('.pa-x');
+const finish = () => document.querySelector<HTMLElement>('.mo');
+/** What the panel that is open is called, as it is read aloud. */
+const panelName = () => {
+  const id = document
+    .querySelector('[role="dialog"]')
+    ?.getAttribute('aria-labelledby');
+  return id ? words(document.getElementById(id)) : null;
+};
+/** The shared Dialog gives the focus back a moment after it has gone. */
+const soon = () => new Promise((ok) => setTimeout(ok, 20));
+
+beforeEach(() => {
+  // Less motion: what a move ends as, at once.
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query.includes('reduce'),
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+  vi.stubGlobal('scrollTo', vi.fn());
+  kit.state = {};
+  Object.assign(player, {
+    piece: null,
+    started: false,
+    paused: true,
+    time: 0,
+    duration: 0,
+  });
+  vi.clearAllMocks();
+  readPracticeInside.mockImplementation(() => NEVER);
+  nav.pushState.mockImplementation((_url: string, state: object) => {
+    kit.state = state;
+  });
+});
+afterEach(() => {
+  leave();
+  document.body.innerHTML = '';
+  vi.unstubAllGlobals();
+});
+
+describe('its home', () => {
+  it('leads with the one practice to do now, and names every other in its stage', async () => {
+    await open(['read']);
+    expect(words(one('.pt-n'))).toBe(
+      'Next, in Arriving 2The film Film, 20 min Start practice'
+    );
+    expect(
+      [...document.querySelectorAll('.pw-p')].map((row) => words(row))
+    ).toEqual([
+      '1 The read Read, 5 min. Done',
+      '2 The film Film, 20 min. Next',
+      '3 The sound Recording, 20 min',
+      '4 The last Read, 5 min',
+    ]);
+    // The rings are the same path, as links that a keyboard need not walk twice.
+    expect(
+      [...document.querySelectorAll('.pt-rings a.pr-bead')].map((dot) => [
+        dot.getAttribute('data-s'),
+        dot.getAttribute('tabindex'),
+      ])
+    ).toEqual([
+      ['done', '-1'],
+      ['next', '-1'],
+      ['later', '-1'],
+      ['later', '-1'],
+    ]);
+  });
+
+  it('stands whole while what is said about the portal is on its way, or was not read', async () => {
+    await open(['read'], 'home', { about: NEVER });
+    expect(words(one('h1'))).toBe('Bone Deep');
+    expect(document.querySelector('.pt-g')).toBeNull();
+    leave();
+    await open(['read'], 'home', { about: Promise.resolve({ ok: false }) });
+    expect(document.querySelectorAll('.pw-p')).toHaveLength(4);
+    leave();
+    await open(['read']);
+    expect(words(one('.pt-g'))).toBe('Guided by Luzura Peralta');
+  });
+
+  it('starts a film in the press itself, then opens it', async () => {
+    await open(['read']);
+    await press(one('.pt-n .dr-btn'));
+    expect(player.start).toHaveBeenCalledTimes(1);
+    expect(nav.pushState).toHaveBeenCalledWith(
+      '/journeys/bone-deep/dashboard?at=film',
+      { insideAt: 'film' }
+    );
+    expect(words(one('h1'))).toBe('The film');
+  });
+
+  it('finished, says so and shows the way to the others', async () => {
+    await open(['read', 'film', 'sound', 'last']);
+    expect(words(one('.pt-n'))).toContain('You have done all four practices.');
+    expect(one('.pt-n .dr-btn').getAttribute('href')).toBe('/portals');
+    // Told when it happened, and not again by coming back to it.
+    expect(finish()).toBeNull();
+    await press(one('.pt-n .mo__q'));
+    expect(words(finish()?.querySelector('h2'))).toBe(
+      'Bone Deep.All the way round.'
+    );
+  });
+
+  it('finished once and added to since, it says there is more, not that they are behind', async () => {
+    const dashboard = dashboardWith('read', 'film', 'sound');
+    dashboard.enrollment.completedAt = '2026-12-11T00:00:00Z';
+    await open(['read', 'film', 'sound'], 'home', { dashboard });
+    expect(words(one('.pt-more'))).toBe(m.drawn_inside_more_now());
+  });
+
+  it('with nothing in it yet, says so and draws no rings', async () => {
+    await open([], 'home', { dashboard: { ...dashboardWith(), stages: [] } });
+    expect(words(one('p.pt-n'))).toBe(m.drawn_inside_empty());
+    expect(document.querySelector('.pt-rings')).toBeNull();
+    expect(finish()).toBeNull();
+  });
+
+  it('a finger is told which one a dot is first, and opens it with a second press', async () => {
+    await open(['read']);
+    const dot = () => {
+      const el = document.querySelectorAll('.pt-rings a.pr-bead .hit')[2];
+      if (!el) throw new Error('no dot');
+      return el;
+    };
+    const tap = async () => {
+      for (const name of ['pointerdown', 'pointerup']) {
+        dot().dispatchEvent(
+          new PointerEvent(name, {
+            bubbles: true,
+            pointerType: 'touch',
+            pointerId: 1,
+          })
+        );
+      }
+      dot().dispatchEvent(
+        new MouseEvent('click', { bubbles: true, cancelable: true })
+      );
+      await settle();
+    };
+    await tap();
+    expect(nav.pushState).not.toHaveBeenCalled();
+    expect(words(one('.pt-n'))).toContain('Still to come, in Listening');
+    expect(document.querySelector('.pr-pick')).not.toBeNull();
+    await tap();
+    expect(words(one('h1'))).toBe('The sound');
+  });
+});
+
+describe('a practice’s own part', () => {
+  it('waits as its own shape, then is itself', async () => {
+    let come: (read: Part) => void = () => {};
+    const viewRead = new Promise<Part>((ok) => {
+      come = ok;
+    });
+    await open(['film'], 3, { viewRead });
+    expect(document.querySelector('.pa-wait')).not.toBeNull();
+    come(part({ bodyHtml: '<p>Lie down.</p>' }));
+    await settle();
+    expect(words(document.querySelector('.dr-read'))).toBe('Lie down.');
+  });
+
+  it('not read, says so and asks again for that part alone', async () => {
+    await open(['film'], 3, { viewRead: Promise.resolve({ ok: false }) });
+    expect(words(one('.pa-st .dr-quiet'))).toContain(
+      m.drawn_inside_failed_read()
+    );
+    readPracticeInside.mockResolvedValueOnce(
+      part({ bodyHtml: '<p>Here.</p>' })
+    );
+    await press(one('.pa-st .dr-quiet a'));
+    expect(words(document.querySelector('.dr-read'))).toBe('Here.');
+  });
+
+  it('with nothing in it, says that and offers nothing that would not help', async () => {
+    await open(['film'], 3, { viewRead: Promise.resolve(part()) });
+    expect(words(one('.pa-st'))).toBe(m.drawn_inside_no_words());
+    leave();
+    await open(['film'], 2, { viewRead: Promise.resolve(part()) });
+    expect(words(one('.pa-st'))).toBe(m.drawn_inside_not_ready_recording());
+    // It can still be done, or nobody could go on.
+    expect(doneButton().disabled).toBe(false);
+  });
+
+  it.each([
+    [1, 'team', m.drawn_inside_team_film()],
+    [2, 'team', m.drawn_inside_team_recording()],
+    [3, 'team', m.drawn_inside_team_read()],
+    [1, 'notReady', m.drawn_inside_not_ready_film()],
+    [2, 'notReady', m.drawn_inside_not_ready_recording()],
+  ] as const)('shut (%i, %s), says why, does not ask again, and can be done', async (at, shut, say) => {
+    const viewRead = Promise.resolve(part({ shut }));
+    // The first practice is done, so the one at 1 is their next.
+    await open(['read'], at, { viewRead, nextRead: viewRead });
+    expect(words(one('.pa-st'))).toBe(say);
+    expect(document.querySelector('.pa-st a, .pa-st button')).toBeNull();
+    expect(doneButton().disabled).toBe(false);
+  });
+});
+
+describe('done, and not done', () => {
+  it('one in the middle of the path: the button says it, and the way on becomes the button', async () => {
+    await open([], 2);
+    expect(doneButton().getAttribute('aria-pressed')).toBe('false');
+    await press(doneButton());
+    // Its stage has no other, so it closed.
+    await press(one('.mo .mo__q'));
+    expect(doneButton().getAttribute('aria-pressed')).toBe('true');
+    const on = one('.pa-v [data-on]');
+    expect(on.hasAttribute('data-main')).toBe(true);
+    expect(words(on.querySelector('small'))).toBe('Next, in Staying');
+    expect(words(on.querySelector('b'))).toBe('The last');
+  });
+
+  it('what plays stops when they say it is done', async () => {
+    Object.assign(player, {
+      piece: { id: 'film' },
+      started: true,
+      paused: false,
+    });
+    await open([], 1);
+    await press(doneButton());
+    expect(player.toggle).toHaveBeenCalledTimes(1);
+  });
+
+  it('pressed again it is not done, and it says when the server would not', async () => {
+    await open(['read'], 0);
+    await press(doneButton());
+    expect(toast.error).toHaveBeenCalledWith(m.drawn_inside_not_taken());
+    entry.takeBack.mockResolvedValueOnce(async () => true);
+    await press(doneButton());
+    expect(toast.add).toHaveBeenCalledWith(
+      expect.objectContaining({ title: m.drawn_inside_not_done() })
+    );
+  });
+
+  it('the last one still to do leads home when nothing else is left, and claims nothing', async () => {
+    await open(['read', 'film', 'sound'], 3);
+    expect(words(one('.pa-v [data-on]'))).toBe('The portal Back to Bone Deep');
+  });
+});
+
+describe('a stage closes', () => {
+  it('is told over everything, with the way on under the hand', async () => {
+    await open(['read'], 1);
+    await press(doneButton());
+    expect(panelName()).toBe('Arriving, finished');
+    expect(words(finish()?.querySelector('.mo__w'))).toBe(
+      'Arriving, all the way round. Next is Listening. What Listening is. Go on to Listening Stay here'
+    );
+    await soon();
+    // In it. Which of its buttons is a browser's to say: nothing has a size here.
+    expect(one('[role="dialog"]').contains(document.activeElement)).toBe(true);
+    await press(one('.mo .dr-btn'));
+    expect(finish()).toBeNull();
+    expect(words(one('h1'))).toBe('The sound');
+  });
+
+  it.each([
+    ['its button', () => press(one('.mo .mo__q'))],
+    [
+      'Escape',
+      async () => {
+        one('.mo .dr-btn').dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
+        );
+        await settle();
+      },
+    ],
+  ])('%s stays where they were, on what they had pressed', async (_, leaveIt) => {
+    await open(['read'], 1);
+    doneButton().focus();
+    await press(doneButton());
+    await leaveIt();
+    await soon();
+    expect(finish()).toBeNull();
+    expect(words(one('h1'))).toBe('The film');
+    expect(document.activeElement).toBe(doneButton());
+  });
+
+  it('is not told while its stage has another to do', async () => {
+    await open([], 0);
+    await press(doneButton());
+    expect(finish()).toBeNull();
+    expect(words(document.querySelector('[role="status"].hid'))).toBe('');
+  });
+
+  it('the last of all is the portal finished, and leads up to the others', async () => {
+    await open(['read', 'film', 'sound'], 3);
+    await press(doneButton());
+    expect(panelName()).toBe('Bone Deep, finished');
+    await press(one('.mo .dr-btn'));
+    expect(nav.goto).toHaveBeenCalledWith('/portals');
+    // It stands over the page until the next one is there.
+    expect(finish()).not.toBeNull();
+  });
+
+  it('finished somewhere else is told here, once going in has settled it', async () => {
+    entry.goIn.mockResolvedValueOnce({
+      ok: true,
+      enrolledAt: '',
+      first: false,
+      finished: [{ courseId: 'course', title: '', completedAt: '' }],
+    });
+    await open(['read', 'film', 'sound', 'last']);
+    expect(panelName()).toBe('Bone Deep, finished');
+  });
+});
+
+describe('the path beside a practice', () => {
+  const drawer = () => document.querySelector<HTMLElement>('.pa-dr');
+
+  it('marks where they are, and is a drawer on a phone', async () => {
+    await open(['read'], 1);
+    await press(one('.pa-o'));
+    expect(panelName()).toBe(m.drawn_inside_path());
+    const lists = document.querySelectorAll('.pw');
+    expect(lists).toHaveLength(2);
+    for (const list of lists) {
+      expect(words(list.querySelector('[aria-current="page"] b'))).toBe(
+        'The film'
+      );
+    }
+  });
+
+  it('goes there in one press, and the focus goes with them', async () => {
+    await open(['read'], 1);
+    await press(one('.pa-o'));
+    await press(one('.pa-dr [data-n="4"] a'));
+    await soon();
+    expect(drawer()).toBeNull();
+    expect(words(one('h1'))).toBe('The last');
+    expect(document.activeElement).toBe(one('h1'));
+  });
+
+  it('no link in it is followed as well: Kit listens on <html>, and it is told in time', async () => {
+    const told: boolean[] = [];
+    const kitHears = (event: Event) => told.push(event.defaultPrevented);
+    document.documentElement.addEventListener('click', kitHears);
+    await open(['read'], 1);
+    for (const link of [
+      '[aria-current="page"]',
+      '[data-n="4"] a',
+      '.pa-dr__h a',
+    ]) {
+      await press(one('.pa-o'));
+      told.length = 0;
+      await press(one(`.pa-dr ${link}`));
+      expect(told, link).toEqual([true]);
+      if (!document.querySelector('.pa-o')) break;
+    }
+    document.documentElement.removeEventListener('click', kitHears);
+  });
+
+  it('the one they are at, pressed there, puts it away', async () => {
+    await open(['read'], 1);
+    await press(one('.pa-o'));
+    await press(one('.pa-dr [aria-current="page"]'));
+    await soon();
+    expect(drawer()).toBeNull();
+    expect(nav.pushState).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(one('.pa-o'));
+  });
+});

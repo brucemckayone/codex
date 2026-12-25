@@ -25,7 +25,8 @@
   import { SIDEBAR_PORTALS_SHOWN, type SidebarPortal } from './sidebar-lists';
 
   interface Props {
-    portals: Promise<SidebarPortal[]>;
+    /** Null when they could not be read: nothing is said, as with none. */
+    portals: Promise<SidebarPortal[] | null>;
   }
 
   const { portals }: Props = $props();
@@ -41,7 +42,8 @@
     <Skeleton class="rail-portals__shape" height="var(--space-10)" order={1} />
   </div>
   {/snippet}
-  {#snippet children(list)}
+  {#snippet children(read)}
+  {@const list = read ?? []}
   {#if list.length > 0}
     <section class="rail-portals" aria-labelledby="rail-portals-head">
       <SidebarRailGroupHead

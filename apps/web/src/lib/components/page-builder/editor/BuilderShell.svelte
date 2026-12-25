@@ -15,6 +15,7 @@
 <script lang="ts">
   import type { PageSection } from '@codex/shared-types';
   import { onMount, tick } from 'svelte';
+  import { page as appPage } from '$app/state';
   import PageMediaPanel from '$lib/components/page-builder/PageMediaPanel.svelte';
   import PagePricingPanel from '$lib/components/page-builder/PagePricingPanel.svelte';
   import PageSeoPanel from '$lib/components/page-builder/PageSeoPanel.svelte';
@@ -26,6 +27,7 @@
     SunIcon,
   } from '$lib/components/ui/Icon';
   import * as Tabs from '$lib/components/ui/Tabs';
+  import { lookOf } from '$lib/look/look';
   import {
     isSectionTypeId,
     resolveStyle,
@@ -33,10 +35,12 @@
     STYLES,
   } from '$lib/page-builder/kit';
   import { pageBuilder } from '$lib/page-builder/page-builder-store.svelte';
+  import { DRAWN_PRINTS } from '$lib/portals/sales/drawn-prints';
   import { themeState } from '$lib/theme.svelte';
   import * as m from '$paraglide/messages';
   import type { BuilderSession } from './builder-session.svelte';
   import Canvas, { type CanvasNotice } from './Canvas.svelte';
+  import { drawnNotes, drawnNoteWords, unwrittenIds } from './drawn-notes';
   import EmptyPage from './EmptyPage.svelte';
   import {
     type Device,
@@ -115,6 +119,20 @@
 
   const sections = $derived(pageBuilder.sections);
   const selectedId = $derived(pageBuilder.selectedSectionId);
+  // What the space's Drawn page does otherwise with this page's sections.
+  const notes = $derived(
+    drawnNotes(
+      appPage.data.org?.slug,
+      session.page?.sections ?? [],
+      session.context.course.title,
+      DRAWN_PRINTS
+    )
+  );
+  const unwritten = $derived(unwrittenIds(notes));
+  const drawnNote = $derived.by(() => {
+    const note = selectedId ? notes.get(selectedId) : undefined;
+    return note ? drawnNoteWords(note, lookOf(appPage.data.org) === 'drawn') : null;
+  });
   const pageStyle = $derived(resolveStyle(session.page?.design));
   const styleLabel = $derived(STYLES[pageStyle].label);
   const theme = $derived(previewTheme ?? themeState.theme);
@@ -381,6 +399,7 @@
           <SectionOutline
             {sections}
             {selectedId}
+            {unwritten}
             onSelect={pickInOutline}
             onToggle={(id) => pageBuilder.toggleSection(id)}
             onDuplicate={(id) => reveal(pageBuilder.duplicateSection(id))}
@@ -409,7 +428,7 @@
           <PagePricingPanel />
         </Tabs.Content>
         <Tabs.Content value="settings">
-          <PageMediaPanel />
+          <PageMediaPanel orgSlug={orgDomain} />
           <PageSeoPanel {orgDomain} />
         </Tabs.Content>
       </div>
@@ -516,6 +535,7 @@
             brandOverrides={pageBuilder.pending?.brandOverrides ?? null}
             {theme}
             offerRead={session.offerRead}
+            {drawnNote}
             onDuplicate={(id) => reveal(pageBuilder.duplicateSection(id))}
             onToggle={(id) => pageBuilder.toggleSection(id)}
             onDelete={remove}

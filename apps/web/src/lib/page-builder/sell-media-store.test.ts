@@ -432,6 +432,76 @@ describe('sell-media store · the uploaded stills', () => {
   });
 });
 
+/** The cover's two drawings are always the drawings of the cover shown. */
+describe('sell-media store · the cover’s drawings', () => {
+  const DRAWN = { paper: 'p.webp', dark: 'd.webp', inks: 'ink1' };
+  const COVERED: JourneySellMedia = {
+    ...PERSISTED,
+    coverImageUrl: STILL_URLS.coverImageUrl,
+    coverEngraving: DRAWN,
+  };
+
+  async function openWith(media: JourneySellMedia) {
+    getJourneySellMedia.mockResolvedValue(media);
+    await sellMedia.open(PAGE_ID);
+  }
+
+  /** Save one slot, answered by `echo`. */
+  async function saveAnswered(echo: Partial<JourneySellMedia>) {
+    updateJourneySellMedia.mockResolvedValue({
+      ...COVERED,
+      heroMediaId: null,
+      ...echo,
+    });
+    sellMedia.setSlot('heroMediaId', null);
+    await sellMedia.save();
+  }
+
+  it('are read with the cover, and null from a worker that omits them', async () => {
+    await openWith(COVERED);
+    expect(sellMedia.coverEngraving).toEqual(DRAWN);
+    await openWith({ ...PERSISTED });
+    expect(sellMedia.coverEngraving).toBeNull();
+  });
+
+  it('go with the cover: a new one, none, or a closed page', async () => {
+    await openWith(COVERED);
+    sellMedia.applyCoverUrl('https://cdn.example/new/md.webp');
+    expect(sellMedia.coverEngraving).toBeNull();
+
+    await openWith(COVERED);
+    await sellMedia.clearCover();
+    expect(sellMedia.coverEngraving).toBeNull();
+
+    await openWith(COVERED);
+    sellMedia.close();
+    expect(sellMedia.coverEngraving).toBeNull();
+  });
+
+  it('finished after the page was closed or switched: not put on another page', async () => {
+    await openWith({ ...COVERED, coverEngraving: null });
+    sellMedia.applyCoverEngraving('another-page', DRAWN);
+    expect(sellMedia.coverEngraving).toBeNull();
+    sellMedia.applyCoverEngraving(PAGE_ID, DRAWN);
+    expect(sellMedia.coverEngraving).toEqual(DRAWN);
+  });
+
+  it('a save read before they were kept does not take them away', async () => {
+    await openWith(COVERED);
+    await saveAnswered({ coverEngraving: null });
+    expect(sellMedia.coverEngraving).toEqual(DRAWN);
+  });
+
+  it('a save that answers with another cover takes that cover’s drawings', async () => {
+    await openWith(COVERED);
+    await saveAnswered({
+      coverImageUrl: 'https://cdn.example/elsewhere/md.webp',
+      coverEngraving: null,
+    });
+    expect(sellMedia.coverEngraving).toBeNull();
+  });
+});
+
 /**
  * A FAILED read — the state the builder had no treatment for anywhere.
  *

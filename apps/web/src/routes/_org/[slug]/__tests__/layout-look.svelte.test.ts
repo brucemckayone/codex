@@ -1,0 +1,387 @@
+/**
+ * What the org layout stands round a page, with a look and without one. The
+ * layout itself is mounted, with a marker for each of its parts, so this says
+ * which of them are there, not how they look.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  createRawSnippet,
+  flushSync,
+  mount,
+  unmount,
+} from '$tests/utils/component-test-utils.svelte';
+
+const here = vi.hoisted(() => ({
+  page: {
+    url: new URL('http://of-blood-and-bones.lvh.me:3000/'),
+    route: { id: null as string | null },
+    state: {},
+    data: {},
+  },
+  navigating: { to: null },
+}));
+/** A part that only says it is there, and what it was given. */
+const parts = vi.hoisted(() => {
+  const given: Record<string, Record<string, unknown>> = {};
+  const part = (name: string) => (anchor: Comment, props: object) => {
+    const el = document.createElement('i');
+    el.dataset.part = name;
+    given[name] = props as Record<string, unknown>;
+    anchor.parentNode?.insertBefore(el, anchor);
+  };
+  return { given, part };
+});
+
+vi.mock('$app/state', () => here);
+vi.mock('$app/navigation', () => ({
+  afterNavigate: () => {},
+  beforeNavigate: () => {},
+  onNavigate: () => {},
+  invalidate: vi.fn(),
+  pushState: vi.fn(),
+  replaceState: vi.fn(),
+  goto: vi.fn(),
+}));
+vi.mock('$lib/collections', () => ({
+  subscriptionCollection: undefined,
+  loadSubscriptionFromServer: vi.fn(),
+  invalidateCollection: vi.fn(),
+}));
+// Read by the frame once somebody signed in is there.
+vi.mock('$lib/collections/progress-sync', () => ({
+  initProgressSync: vi.fn(),
+  cleanupProgressSync: vi.fn(),
+  forceSync: vi.fn(),
+}));
+vi.mock('$lib/org-copy/org-copy.svelte', () => ({
+  orgCopy: { take: vi.fn(), has: () => false, refresh: vi.fn() },
+}));
+vi.mock('$lib/remote/org.remote', () => ({
+  getFollowingStatus: () => Promise.resolve(false),
+}));
+vi.mock('$lib/remote/org-sets.remote', () => ({
+  readOrgVersionsNow: () => Promise.resolve({}),
+}));
+vi.mock('$lib/components/layout/SidebarRail', () => ({
+  SidebarRail: parts.part('SidebarRail'),
+}));
+vi.mock('$lib/components/layout/FrameTopBar', () => ({
+  FrameTopBar: parts.part('FrameTopBar'),
+}));
+vi.mock('$lib/components/layout/ActionBar', () => ({
+  ActionBar: parts.part('ActionBar'),
+}));
+vi.mock('$lib/components/layout/MobileNav', () => ({
+  MobileBottomNav: parts.part('MobileBottomNav'),
+  MobileBottomSheet: parts.part('MobileBottomSheet'),
+}));
+vi.mock('$lib/components/layout/DockBanner', () => ({
+  DockBannerHost: parts.part('DockBannerHost'),
+}));
+vi.mock('$lib/components/player/GlobalPlayer.svelte', () => ({
+  default: parts.part('GlobalPlayer'),
+}));
+vi.mock('$lib/components/piece/PieceHoldHost.svelte', () => ({
+  default: parts.part('PieceHoldHost'),
+}));
+vi.mock('$lib/components/piece/PiecePeekHost.svelte', () => ({
+  default: parts.part('PiecePeekHost'),
+}));
+vi.mock('$lib/components/search/CommandPaletteSearch.svelte', () => ({
+  default: parts.part('CommandPaletteSearch'),
+}));
+vi.mock('$lib/components/search/SearchScreenHost.svelte', () => ({
+  default: parts.part('SearchScreenHost'),
+}));
+vi.mock('$lib/components/ui/ShaderHero', () => ({
+  ShaderHero: parts.part('ShaderHero'),
+}));
+vi.mock('$lib/components/ui/Feedback/NavigationProgress', () => ({
+  NavigationProgress: parts.part('NavigationProgress'),
+}));
+vi.mock('$lib/components/subscription/HealthBanner.svelte', () => ({
+  default: parts.part('HealthBanner'),
+}));
+
+import { takeMoves } from '$lib/motion/own-moves';
+import Layout from '../+layout.svelte';
+
+const FOR_YOU = '/_org/[slug]/(space)';
+const PIECE = '/_org/[slug]/(space)/content/[contentSlug]';
+const SALES = '/_org/[slug]/(space)/journeys/[journeySlug]';
+const INSIDE_OF_ONE = `${SALES}/dashboard`;
+const PATHS: Record<string, string> = {
+  [FOR_YOU]: '/',
+  [PIECE]: '/content/breath',
+  [SALES]: '/journeys/source',
+  [INSIDE_OF_ONE]: '/journeys/source/dashboard',
+};
+
+const DRAWN = {
+  fonts: 'https://fonts.example/drawn',
+  sheets: ['/look.css'],
+  landOf: () => undefined,
+  Start: parts.part('look.Start'),
+  End: parts.part('look.End'),
+  searchMotion: { open: vi.fn(), close: vi.fn() },
+};
+/** What a visitor gets on a page drawn for them: the typeface alone. */
+const TYPEFACE = { fonts: DRAWN.fonts };
+
+let component: ReturnType<typeof mount> | null = null;
+beforeEach(() => {
+  for (const name of Object.keys(parts.given)) delete parts.given[name];
+});
+afterEach(async () => {
+  if (component) unmount(component);
+  component = null;
+  document.body.innerHTML = '';
+  // What the frame reads after it is drawn: one still coming when the file
+  // ends fails the run, with every test in it passed.
+  await vi.dynamicImportSettled();
+});
+
+interface At {
+  route: string;
+  inside?: boolean;
+  look?: object | null;
+  /** The org's saved brand asks for a moving background. */
+  shader?: boolean;
+}
+function stand({ route, inside = true, look = null, shader = false }: At) {
+  here.page.route.id = route;
+  here.page.url = new URL(
+    PATHS[route],
+    'http://of-blood-and-bones.lvh.me:3000'
+  );
+  component = mount(Layout, {
+    target: document.body,
+    props: {
+      data: {
+        org: {
+          id: 'org',
+          slug: 'of-blood-and-bones',
+          name: 'MARROW',
+          brandFineTune: {
+            tokenOverrides: shader
+              ? JSON.stringify({ 'shader-preset': 'flow' })
+              : null,
+          },
+        },
+        user: { id: 'u', name: 'Sam Viewer' },
+        inside,
+        look,
+        sidebarFold: { wide: false, narrow: true },
+        yourPortals: Promise.resolve([]),
+        versions: {},
+      },
+      children: createRawSnippet(() => ({
+        render: () => '<p data-part="page"></p>',
+      })),
+    } as never,
+  });
+  flushSync();
+}
+
+const FRAME = [
+  'SidebarRail',
+  'FrameTopBar',
+  'ActionBar',
+  'MobileBottomNav',
+  'MobileBottomSheet',
+  'look.Start',
+  'look.End',
+];
+const drawn = () =>
+  [...document.querySelectorAll<HTMLElement>('[data-part]')].map(
+    (el) => el.dataset.part ?? ''
+  );
+const frame = () => drawn().filter((name) => FRAME.includes(name));
+const root = () => document.querySelector<HTMLElement>('.org-layout');
+const main = () => document.querySelector<HTMLElement>('main');
+
+describe('the frame round a page', () => {
+  it('is today’s in a space without a look, and the look’s in one that has it', () => {
+    stand({ route: FOR_YOU });
+    expect(frame()).toEqual([
+      'SidebarRail',
+      'FrameTopBar',
+      'ActionBar',
+      'MobileBottomNav',
+      'MobileBottomSheet',
+    ]);
+    if (component) unmount(component);
+    stand({ route: FOR_YOU, look: DRAWN });
+    expect(frame()).toEqual(['look.Start', 'look.End']);
+  });
+});
+
+describe('a press held open into today’s page', () => {
+  it('is there without a look, and not with one: there it is a plain move', () => {
+    stand({ route: FOR_YOU });
+    expect(drawn()).toContain('PieceHoldHost');
+    if (component) unmount(component);
+    stand({ route: FOR_YOU, look: DRAWN });
+    expect(drawn()).not.toContain('PieceHoldHost');
+    // A phone's peek stays.
+    expect(drawn()).toContain('PiecePeekHost');
+  });
+});
+
+describe('a portal’s sales page', () => {
+  it('drawn by the look is the whole window, for a member and a visitor alike', () => {
+    for (const [inside, look] of [
+      [true, DRAWN],
+      [false, TYPEFACE],
+    ] as const) {
+      stand({ route: SALES, inside, look });
+      expect(frame()).toEqual([]);
+      expect(drawn()).not.toContain('ShaderHero');
+      expect(document.querySelector('.org-footer')).toBeNull();
+      expect(main()?.classList.contains('org-main--front')).toBe(true);
+      // Not lifted over the frame: there is none, and it scrolls with the window.
+      expect(main()?.classList.contains('org-main--cover')).toBe(false);
+      // No room left for a panel or a dock.
+      expect(root()?.hasAttribute('data-frame')).toBe(false);
+      // With no bar for it to stand in, what plays floats.
+      expect(parts.given.GlobalPlayer?.inside).toBe(false);
+      if (component) unmount(component);
+      component = null;
+    }
+  });
+
+  it('is as it was in a space without a look', () => {
+    stand({ route: SALES });
+    expect(frame()).toContain('SidebarRail');
+    expect(main()?.classList.contains('org-main--cover')).toBe(true);
+    expect(main()?.classList.contains('org-main--front')).toBe(false);
+    expect(root()?.dataset.frame).toBe('inside');
+    expect(parts.given.GlobalPlayer?.inside).toBe(true);
+    if (component) unmount(component);
+    stand({ route: SALES, inside: false });
+    expect(frame()).toEqual([
+      'SidebarRail',
+      'MobileBottomNav',
+      'MobileBottomSheet',
+    ]);
+    expect(document.querySelector('.org-footer')).not.toBeNull();
+    expect(main()?.classList.contains('org-main--cover')).toBe(true);
+  });
+
+  it('and nothing else is: a portal’s inside and a piece keep the look’s frame', () => {
+    for (const route of [INSIDE_OF_ONE, PIECE]) {
+      stand({ route, look: DRAWN });
+      expect(frame()).toEqual(['look.Start', 'look.End']);
+      expect(main()?.classList.contains('org-main--front')).toBe(false);
+      if (component) unmount(component);
+      component = null;
+    }
+  });
+
+  it('a portal’s inside is a page of the space in the look, and covers the frame without it', () => {
+    stand({ route: INSIDE_OF_ONE, look: DRAWN });
+    expect(parts.given['look.Start']?.covered).toBe(false);
+    expect(parts.given['look.End']?.covered).toBe(false);
+    expect(main()?.classList.contains('org-main--cover')).toBe(false);
+    if (component) unmount(component);
+    stand({ route: INSIDE_OF_ONE });
+    expect(parts.given.GlobalPlayer?.covered).toBe(true);
+    expect(main()?.classList.contains('org-main--cover')).toBe(true);
+    expect(frame()).not.toContain('MobileBottomNav');
+  });
+});
+
+describe('a move from one page to the next', () => {
+  const BROWSE = '/_org/[slug]/(space)/explore';
+  const end = (path: string, id: string) => ({
+    url: new URL(path, 'http://of-blood-and-bones.lvh.me:3000'),
+    route: { id },
+  });
+  type End = ReturnType<typeof end>;
+  let at = $state.raw<{ url: URL; data: object }>({
+    url: end('/', FOR_YOU).url,
+    data: {},
+  });
+  let going = $state.raw<{ from: End | null; to: End | null }>({
+    from: null,
+    to: null,
+  });
+  const still = { page: { ...here.page }, navigating: { ...here.navigating } };
+  beforeEach(() => {
+    at = { url: end('/', FOR_YOU).url, data: {} };
+    going = { from: null, to: null };
+    Object.defineProperties(here.page, {
+      url: { configurable: true, get: () => at.url, set: () => {} },
+      data: { configurable: true, get: () => at.data },
+    });
+    Object.defineProperties(here.navigating, {
+      from: { configurable: true, get: () => going.from },
+      to: { configurable: true, get: () => going.to },
+    });
+  });
+  afterEach(() => {
+    for (const [on, was] of [
+      [here.page, still.page],
+      [here.navigating, still.navigating],
+    ]) {
+      for (const [name, value] of Object.entries(was)) {
+        Object.defineProperty(on, name, {
+          configurable: true,
+          writable: true,
+          value,
+        });
+      }
+    }
+  });
+  const sheets = () =>
+    [...document.head.querySelectorAll('link[rel="stylesheet"]')]
+      .map((link) => link.getAttribute('href'))
+      .filter((href) => href?.startsWith('/look') || href?.startsWith('/page'));
+
+  it('leaves the sheet of the page that goes: it is still seen for a moment', () => {
+    stand({ route: FOR_YOU, look: DRAWN });
+    expect(sheets()).toEqual(['/look.css']);
+    const to = (data: object) => {
+      at = { ...at, data };
+      flushSync();
+    };
+    to({ drawn: { sheet: '/page-one.css' } });
+    to({ drawn: { sheet: '/page-two.css' } });
+    expect(sheets()).toEqual(['/look.css', '/page-one.css', '/page-two.css']);
+    // One not drawn yet, then back: each is there once.
+    to({});
+    to({ drawn: { sheet: '/page-one.css' } });
+    expect(sheets()).toEqual(['/look.css', '/page-one.css', '/page-two.css']);
+  });
+
+  const move = () => {
+    going = { from: end('/', FOR_YOU), to: end('/explore', BROWSE) };
+    flushSync();
+    const pressed = main()?.hasAttribute('data-leaving');
+    at = { url: end('/explore', BROWSE).url, data: {} };
+    flushSync();
+    return { pressed, fades: main()?.hasAttribute('data-arriving') };
+  };
+
+  it('answers the press and fades the next page in', () => {
+    stand({ route: FOR_YOU });
+    expect(move()).toEqual({ pressed: true, fades: true });
+  });
+
+  it('answers the press the same where a look draws the move, and leaves the rest to it', () => {
+    const giveBack = takeMoves(() => ({}));
+    stand({ route: FOR_YOU, look: DRAWN });
+    expect(move()).toEqual({ pressed: true, fades: false });
+    giveBack();
+  });
+});
+
+describe('the org’s moving background', () => {
+  it('is never claimed under a look, which draws none: see-through over nothing', () => {
+    stand({ route: SALES, shader: true });
+    expect(root()?.hasAttribute('data-hero-shader-active')).toBe(true);
+    if (component) unmount(component);
+    stand({ route: SALES, shader: true, look: DRAWN });
+    expect(root()?.hasAttribute('data-hero-shader-active')).toBe(false);
+  });
+});

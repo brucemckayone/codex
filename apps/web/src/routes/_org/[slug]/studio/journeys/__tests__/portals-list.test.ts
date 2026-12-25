@@ -395,4 +395,13 @@ describe('portals list — lifecycle row actions', () => {
     const styles = ROUTE.slice(ROUTE.indexOf('<style>'));
     expect(styles).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
   });
+
+  it('offers to draw the covers only to a space that may choose its look, and never swaps the list for it', () => {
+    const at = codeOnly().indexOf('<DrawCovers');
+    expect(at).toBeGreaterThan(0);
+    const before = codeOnly().slice(0, at).trimEnd();
+    expect(before.endsWith('{#if mayChooseLook(data.org.slug)}')).toBe(true);
+    // Above the loading/error/rows arms, so a refresh can't take it away.
+    expect(at).toBeLessThan(codeOnly().indexOf('{#if loading}'));
+  });
 });

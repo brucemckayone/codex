@@ -11,6 +11,7 @@ button.cd__a {
   border: 0;
   background: none;
   font: inherit;
+  letter-spacing: inherit;
   text-align: left;
   cursor: pointer;
 }
@@ -22,6 +23,16 @@ button.fy-v {
   font: inherit;
   font-weight: 600;
   cursor: pointer;
+}
+
+/* On its way to the checkout. */
+button.fy-v[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.fy-v__buy {
+  display: contents;
 }
 
 /* The little menu. It is the platform's (`ui/DropdownMenu`), at the end of the
@@ -103,71 +114,50 @@ div.dropdown-content.cmenu {
   text-underline-offset: 0.2em;
 }
 
-/* What stands where a part is still being read, each the size of the part. */
-.dr-wait {
-  margin-top: var(--gap-8);
+/* What stands where a part is still being read (Waiting.svelte). It is made of
+   the part's own bones, so it has the part's size from the part's own rules;
+   here is only what a shape does not have. Nothing shows but the grey shapes:
+   those keep the wait's threshold, and a ground or a line would not. */
+.dr-wait :is(.cd__p, .fy-t__p) {
+  background: none;
 }
 
-.dr-wait__h {
+.dr-wait__line {
+  visibility: hidden;
+}
+
+/* The room a menu takes from a title, and from a line. */
+.dr-wait .cd__t {
+  padding-right: 2.1rem;
+}
+
+.dr-wait .it {
+  padding-right: var(--tap);
+}
+
+.dr-wait .row__r {
+  overflow: hidden;
+}
+
+.dr-wait__verb {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  font-weight: 600;
+}
+
+.dr-wait .dr-wait__band {
   display: block;
-  margin-bottom: 1.1rem;
-}
-
-.dr-wait__r {
-  display: grid;
-  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
-  gap: 1.6rem;
-}
-
-.dr-wait__b {
-  display: block;
-  aspect-ratio: 16 / 13.4;
-}
-
-.dr-wait--lines .dr-wait__b {
-  aspect-ratio: auto;
-  height: 5.6rem;
-}
-
-.dr-wait--lines .dr-wait__r {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.dr-wait--band .dr-wait__r {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.dr-wait--band .dr-wait__b {
-  aspect-ratio: auto;
   height: 27rem;
+  padding: 0;
 }
 
-@media (max-width: 63.99rem) {
-  .dr-wait--cards .dr-wait__r {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    overflow: hidden;
-  }
-
-  .dr-wait--cards .dr-wait__b:nth-child(n + 4) {
-    display: none;
-  }
+.dr-wait__band::before {
+  display: none;
 }
 
 @media (max-width: 43.75rem) {
-  .dr-wait--cards .dr-wait__r {
-    grid-template-columns: 74% 74%;
-    gap: 1.05rem;
-  }
-
-  .dr-wait--cards .dr-wait__b:nth-child(n + 3) {
-    display: none;
-  }
-
-  .dr-wait--lines .dr-wait__r {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .dr-wait--band .dr-wait__b {
+  .dr-wait .dr-wait__band {
     height: 36rem;
   }
 }
@@ -189,4 +179,69 @@ div.dropdown-content.cmenu {
   padding-top: var(--gap-5);
   background: linear-gradient(var(--color-line), var(--color-line)) 0 0 / 5rem
     2px no-repeat;
+}
+
+/* What comes up from the foot of a phone (Sheet.svelte), in the app's Dialog. */
+.dr-over:is(.dr-sheet__t, .dr-sheet__in, .dr-sheet__f) {
+  background: var(--color-background);
+  padding-inline: var(--space-page);
+}
+
+.dr-sheet__t {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 1.4rem;
+  padding-block: 1.1rem 0.3rem;
+}
+
+.dr-over.dr-sheet__t .dr-sheet__h {
+  margin: 0 auto 0 0;
+  font: 500 var(--text-lg) / 1.3 var(--font-heading);
+  letter-spacing: -0.012em;
+  color: var(--color-heading);
+}
+
+.dr-sheet__t button {
+  display: grid;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  margin-right: -0.7rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+/* The finger's hold. */
+.dr-sheet__g {
+  position: absolute;
+  left: calc(50% - 1.4rem);
+  top: 0.55rem;
+  width: 2.8rem;
+  height: 0.4rem;
+  border-radius: 47% 53% 50% 50% / 52% 48% 53% 47%;
+  background: var(--color-line-faint);
+}
+
+.dr-sheet__in {
+  padding-block: 0.2rem 0.4rem;
+}
+
+.dr-sheet__f {
+  padding-block: 0.8rem calc(1rem + env(safe-area-inset-bottom, 0px));
+}
+
+.dr-sheet__f .dr-btn {
+  width: 100%;
+}
+
+/* A portal of theirs in a line (PortalLine.svelte): its rings, where a
+   picture would be. */
+.it__p--rings {
+  display: grid;
+  place-items: center;
+  aspect-ratio: auto;
+  min-height: 3.75rem;
 }

@@ -21,3 +21,4 @@
 @container band (min-width:43.01rem) and (max-width:58rem){.ps-b--st .ps-w{padding-right:0}}
 .ps-sw{width:100%}.ps-all:any-link{display:inline-flex;align-items:center;min-height:var(--tap);margin-top:.35rem;color:var(--color-heading);font-weight:600;text-decoration:none}.ps-all .ink-under::after{clip-path:inset(0)}
 @container band (max-width:43rem){.ps-b .pr-n{display:none} /* the rings are drawn small here: a number would be 8px */.ps-b--st{gap:1rem}.ps-b--st .ps-r{width:min(11.5rem,52vw)}.ps-b--st .dr-btn{margin-top:1rem}.ps-st{grid-template-columns:minmax(0,1fr);gap:0;margin-top:.3rem}.ps-st>li{display:block}.ps-st .ps-sb{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto;gap:0 1rem;padding:.4rem 0}.ps-st .ps-sb>span{grid-column:1/3;grid-row:2;padding:0}.ps-st .ps-sb small{grid-column:2;grid-row:1}.ps-st .ps-sb .ink-line{grid-column:1/3;grid-row:3;height:.6rem}.ps-st .ps-o{padding:.1rem 0 .7rem}}
+.ps-far{margin-bottom:var(--gap-3)}

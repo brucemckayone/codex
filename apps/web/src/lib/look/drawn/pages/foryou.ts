@@ -43,12 +43,23 @@ export function beginWith(
   return quietLast([...first, ...rest].slice(0, BEGIN_SHOWN));
 }
 
-/** The pieces the org picked. Its picked portals lead the portals instead. */
+/** Everything the org has, first to last: the panel's Explore. */
+export const EXPLORE = '/explore';
+
+/** The pieces to show as picked. Its picked portals lead the portals instead. */
 export function pickedPieces(picks: readonly ForYouPick[]): ForYouPiece[] {
   return quietLast(
     picks.flatMap((pick) => (pick.kind === 'piece' ? [pick.piece] : []))
   );
 }
+
+/**
+ * Whether the org picked any of these itself. Where it picked fewer than fill
+ * the part, the newest top it up (`picksOf`): beside its own they say New, and
+ * with none of its own they are the newest and nobody's pick.
+ */
+export const isPicked = (pieces: readonly ForYouPiece[]): boolean =>
+  pieces.some((piece) => piece.featured);
 
 /**
  * The portals somebody is not in: the org's picks first, then those open to

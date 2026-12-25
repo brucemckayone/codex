@@ -19,6 +19,8 @@
     auto` actions row or a sticky bar sits exactly where it would as a direct
     child. The built-in close button stays pinned at the top right while it
     scrolls. Below the sm breakpoint it fills the screen.
+  @prop {'right' | 'left'} [side='right'] - drawer only: the edge it stands on
+    and slides in from. A floating one is always on the right.
   @prop {boolean} [sheet=false] - drawer only: below the sm breakpoint, a
     bottom sheet instead (full width, at most 90dvh, rounded top, slides up),
     padded `--space-5 --space-4`. A sheet at every width, not only on a
@@ -29,6 +31,9 @@
     rule, tray or flex layout of their own (Body still takes the rest of the
     panel and scrolls), so each holds one row the page lays out itself: a
     command palette's search row, results and key hints.
+  @prop {boolean} [edge=true] - drawer only: false leaves out the line down
+    its side, for one that covers the whole screen (`maxWidth="100vw"`): there
+    is nothing beside it to be parted from.
   @prop {boolean} [floating=false] - drawer only: a glass panel that floats
     `--space-3` in from the edge, `--container-drawer` wide, rounded and
     shadowed. Only Dialog.Body scrolls, as in a dialog, so Header and Footer
@@ -75,7 +80,9 @@
     `blur`: `--color-surface-overlay` over a `--blur-md` blur. `dim`:
     `--color-overlay` at half strength, no blur. `dark`: `--color-overlay`,
     no blur.
-  @prop {'auto' | 'drop' | 'rise' | 'none'} [motion='auto'] - dialog only.
+  @prop {'auto' | 'drop' | 'rise' | 'none' | 'fade'} [motion='auto'] - dialog
+    only, but for `fade`, which is a drawer's only: it fades in where it
+    stands, for one that covers the whole screen and comes from no side.
     `auto`: the panel lifts in and the overlay fades in, on open only.
     `drop`: the panel falls 20px into place over 200ms while the overlay
     fades over 150ms, and leaves the same way (a command palette). `rise`:
@@ -97,11 +104,17 @@
   import type { CssLength } from './css-length';
 
   interface Props extends HTMLAttributes<HTMLDivElement> {
+    /**
+     * Drawn under <body>, outside the app's root. A link in here that stops
+     * its own press needs `onclickcapture`: Kit follows it before a plain `onclick` runs.
+     */
     children: Snippet;
     size?: 'sm' | 'md' | 'lg';
     variant?: 'dialog' | 'drawer';
+    side?: 'right' | 'left';
     sheet?: boolean;
     flush?: boolean;
+    edge?: boolean;
     floating?: boolean;
     closeButton?: boolean;
     placement?: 'center' | 'top' | 'bottom';
@@ -110,15 +123,17 @@
     radius?: 'modal' | 'lg';
     surface?: 'elevated' | 'base' | 'glass';
     overlay?: 'blur' | 'dim' | 'dark';
-    motion?: 'auto' | 'drop' | 'rise' | 'none';
+    motion?: 'auto' | 'drop' | 'rise' | 'none' | 'fade';
   }
 
   const {
     children,
     size = 'md',
     variant = 'dialog',
+    side = 'right',
     sheet = false,
     flush = false,
+    edge = true,
     floating = false,
     closeButton = true,
     placement = 'center',
@@ -153,6 +168,8 @@
   /** A dialog-only prop as a data attribute: absent at its default. */
   const dialogValue = <T extends string>(value: T, fallback: T) =>
     !drawer && value !== fallback ? value : undefined;
+  /** `fade` is a drawer's, and every other motion a dialog's. */
+  const dialogMotion = $derived(dialogValue(motion === 'fade' ? 'auto' : motion, 'auto'));
   /**
    * What scrolls: `dialog` and `floating` scroll Body, `drawer` the whole
    * panel. Body, Form, Toolbar and Footer read it; in `drawer` Body and
@@ -209,7 +226,7 @@
       data-variant={variant}
       data-floating={drawerFlag(floating)}
       data-overlay={overlayStyle === 'blur' ? undefined : overlayStyle}
-      data-motion={dialogValue(motion, 'auto')}
+      data-motion={dialogMotion}
       transition:overlayMotion
     ></div>
     <div class="dialog-content-wrapper" data-placement={dialogValue(placement, 'center')}>
@@ -220,13 +237,15 @@
         class={['dialog-content', className]}
         data-size={size}
         data-variant={variant}
+        data-side={drawer && side === 'left' ? side : undefined}
         data-sheet={drawerFlag(sheet)}
         data-flush={drawerFlag(flush)}
+        data-edgeless={drawerFlag(!edge)}
         data-floating={drawerFlag(floating)}
         data-placement={dialogValue(placement, 'center')}
         data-radius={dialogValue(radius, 'modal')}
         data-surface={fill}
-        data-motion={dialogValue(motion, 'auto')}
+        data-motion={drawer && motion === 'fade' ? motion : dialogMotion}
         style:max-width={maxWidth}
         style:--dialog-max-height={maxHeight}
         style:max-height={maxHeight ? 'var(--dialog-max)' : undefined}
@@ -415,6 +434,23 @@
     gap: normal;
   }
 
+  .dialog-content[data-variant='drawer'][data-side='left'] {
+    right: auto;
+    left: 0;
+    border-left: none;
+    border-right: var(--border-width) var(--border-style) var(--color-border);
+    animation-name: drawer-in-left;
+  }
+
+  .dialog-content[data-variant='drawer'][data-edgeless] {
+    border-inline: none;
+  }
+
+  /* It stands where it is and comes out of nothing, as its overlay does. */
+  .dialog-content[data-variant='drawer'][data-motion='fade'] {
+    animation: overlay-in var(--duration-slow) var(--ease-out) both;
+  }
+
   .dialog-overlay[data-variant='drawer']:not([data-floating]) {
     animation-duration: var(--duration-slow);
   }
@@ -575,6 +611,20 @@
     0% {
       opacity: 0;
       transform: translateX(100%);
+    }
+    60% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+
+  @keyframes drawer-in-left {
+    0% {
+      opacity: 0;
+      transform: translateX(-100%);
     }
     60% {
       opacity: 1;

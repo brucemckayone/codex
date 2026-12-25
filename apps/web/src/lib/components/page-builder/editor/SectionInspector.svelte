@@ -77,6 +77,8 @@
     theme?: 'light' | 'dark';
     /** Whether the offer read has answered (`BuilderSession.offerRead`). */
     offerRead?: 'read' | 'loading' | 'failed';
+    /** What the space's Drawn page does otherwise with it (`drawn-notes`). */
+    drawnNote?: string | null;
     onDuplicate: (id: string) => void;
     onToggle: (id: string) => void;
     onDelete: (id: string) => void;
@@ -89,6 +91,7 @@
     brandOverrides = null,
     theme,
     offerRead = 'read',
+    drawnNote = null,
     onDuplicate,
     onToggle,
     onDelete,
@@ -500,6 +503,12 @@
       {m.studio_builder_inspector_delete()}
     </button>
   </footer>
+
+  <!-- At the foot, and pinned there: a note above the boxes would go as the
+       creator types, and take the box they type in with it. -->
+  {#if drawnNote && !hidden}
+    <p class="section-inspector__drawn" data-note="drawn">{drawnNote}</p>
+  {/if}
 </div>
 
 <style>
@@ -583,6 +592,18 @@
     border-radius: var(--radius-md);
     background: color-mix(in oklab, var(--color-text) 7%, transparent);
     font-size: var(--text-sm);
+  }
+
+  /* Later in the tree than the controls, so it paints over them as they pass. */
+  .section-inspector__drawn {
+    position: sticky;
+    inset-block-end: 0;
+    margin: 0 calc(-1 * var(--space-4)) calc(-1 * var(--space-4));
+    padding: var(--space-3) var(--space-4);
+    border-block-start: var(--border-width) var(--border-style) var(--color-border);
+    background: var(--color-surface);
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal);
   }
 
   .section-inspector__group {

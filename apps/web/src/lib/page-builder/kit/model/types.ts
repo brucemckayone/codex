@@ -11,6 +11,7 @@
  */
 
 import type { PageSection } from '@codex/shared-types';
+import type { PortalPageId } from '@codex/validation/pure';
 import type { JourneySalesContext, SellPreview } from '../../render/types';
 import type { JourneySellMediaSlot } from '../../sell-media-store.svelte';
 import type {
@@ -42,6 +43,8 @@ export interface PageDesign {
   world?: PortalWorldId;
   /** Its cover carries its own lettering (Codex-4mxee.10.2); unset is false. */
   lettered?: boolean;
+  /** Which drawn page sells the portal; unset is Through (`PORTAL_PAGE_IDS`). */
+  page?: PortalPageId;
 }
 
 /** A persisted section in kit vocabulary. `variant` is the layout id. */

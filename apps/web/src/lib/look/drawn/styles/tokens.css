@@ -4,33 +4,46 @@
   the paper in the right ink. Linked only for an org with the look
   (`../sheets.ts`), so nothing here touches anyone else.
 
-  On <html> for the page's ground, and on the org layout, which is where the
+  On <html> for the page's ground and for what stands at the end of the page
+  (a menu, a dialog, a toast), as `html:root` because the app's own `:root`
+  comes later and would win a tie. And on the org layout, which is where the
   app sets an org's brand: the look brings its own ink and takes its place.
 
   Anything dark (the dark theme, a portal, `.in-dark`) is the same names with
   the second set of values, so a part never needs to know where it stands.
 */
-:root,
+html:root,
 .org-layout[data-look='drawn'] {
+  /* What the app's own shades are worked out from (`styles/tokens/colors.css`):
+     without these a shared part, and what waits, came in the platform's grey. */
+  --brand-bg: #f4e8d2;
+  --brand-color: #e11d48;
+  --brand-accent: #f3a050;
   --color-background: #f4e8d2;
   --color-surface: #fbf3e2;
   --color-surface-secondary: #efdfc4;
+  --color-surface-tertiary: #e9d3b3;
+  --color-surface-elevated: #fbf3e2;
   --color-surface-glass: #ead7b9d9;
   --color-lens: #fbf3e2;
   --color-text: #2a0d0f;
   --color-text-secondary: #5e3430;
   --color-text-muted: #5e3430;
+  --color-text-tertiary: #5e3430;
+  --color-text-inverse: #fff5e6;
   --color-heading: #a80d14;
   --color-line: #a80d14;
   --color-line-faint: #d9b39a;
   --color-border: #d9b39a;
+  --color-border-subtle: #e6cfb2;
+  --color-border-strong: #b98468;
   --color-interactive: #e11d48;
   --color-interactive-hover: #c4173d;
   --color-on-interactive: #fff;
   --color-focus: #e11d48;
   --color-deep: #1a0304;
   --color-glow: #f3a050;
-  --font-body: 'Libre Baskerville', Georgia, serif;
+  --font-body: 'Libre Baskerville', 'Libre Baskerville-fallback', Georgia, serif;
   --font-heading: var(--font-body);
   --font-sans: var(--font-body);
   --text-sm: 0.95rem;
@@ -61,28 +74,37 @@
   color-scheme: light;
 }
 
-:root[data-theme='dark'],
+html:root[data-theme='dark'],
 [data-theme='dark'] .org-layout[data-look='drawn'],
-.org-layout[data-look='drawn'] .in-dark {
+.org-layout[data-look='drawn'][data-ground='dark'],
+.org-layout[data-look='drawn'] .in-dark,
+.dr-over.in-dark {
+  --brand-bg: #1a0304;
   --color-background: #1a0304;
   --color-surface: #2b0b0c;
   --color-surface-secondary: #35100f;
+  --color-surface-tertiary: #421816;
+  --color-surface-elevated: #2b0b0c;
   --color-surface-glass: #3a1213d9;
   --color-lens: #6b2a22;
   --color-text: #f7ecd9;
   --color-text-secondary: #dcc3b0;
   --color-text-muted: #dcc3b0;
+  --color-text-tertiary: #dcc3b0;
+  --color-text-inverse: #1a0304;
   --color-heading: #f9dcc0;
   --color-line: #e8604a;
   --color-line-faint: #6a2a26;
   --color-border: #6a2a26;
+  --color-border-subtle: #4a1c19;
+  --color-border-strong: #94473d;
   --color-focus: #ffb27a;
   --color-glow: #ffc98a;
   color-scheme: dark;
 }
 
 /* The portal is still the darkest thing. */
-:root[data-theme='dark'],
+html:root[data-theme='dark'],
 [data-theme='dark'] .org-layout[data-look='drawn'] {
   --color-deep: #0d0102;
 }
@@ -91,8 +113,18 @@
   --color-background: #0d0102;
 }
 
-/* What every drawn page is set in. */
-.org-layout[data-look='drawn'] {
+/* The reader's own text size. The app sets 16px, so a larger one was lost. */
+html:root {
+  font-size: 100%;
+}
+
+/*
+  What every drawn page is set in, and what stands over one: a panel the app's
+  shared Dialog holds is drawn at the end of the page, outside the layout, so
+  what is in it says `dr-over` (and `in-dark` over a dark page).
+*/
+.org-layout[data-look='drawn'],
+.dr-over {
   font: 400 var(--text-base) / var(--leading-normal) var(--font-body);
   color: var(--color-text);
   background: none;
@@ -105,25 +137,37 @@
   --color-link-active: currentcolor;
 }
 
+.dr-over {
+  background: var(--color-background);
+}
+
 /*
   The bare elements. The app gives every `p` and `li` a space under it, and a
   `p` a width. `html :where(…)` weighs two elements: more than those rules in
   whatever order the sheets come, and less than any class of the look's.
 */
-html :where(.org-layout[data-look='drawn']) :is(p, li, h1, h2, h3, h4) {
+html :where(.org-layout[data-look='drawn'], .dr-over) :is(p, li, h1, h2, h3, h4) {
   margin: 0;
 }
 
-html :where(.org-layout[data-look='drawn']) p {
+html :where(.org-layout[data-look='drawn'], .dr-over) p {
   max-width: none;
   text-wrap: pretty;
 }
 
-html :where(.org-layout[data-look='drawn']) small {
+html :where(.org-layout[data-look='drawn'], .dr-over) small {
   color: inherit;
 }
 
-html :where(.org-layout[data-look='drawn']) :is(h1, h2, h3, h4) {
+html :where(.org-layout[data-look='drawn'], .dr-over) blockquote {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  font-style: normal;
+}
+
+html :where(.org-layout[data-look='drawn'], .dr-over) :is(h1, h2, h3, h4) {
   font-family: var(--font-heading);
   font-weight: 500;
   color: var(--color-heading);
@@ -167,6 +211,7 @@ html :where(.org-layout[data-look='drawn']) :is(h1, h2, h3, h4) {
   background: var(--color-interactive);
   color: var(--color-on-interactive);
   font: 600 1.0625rem / 1.2 var(--font-body);
+  text-align: center;
   text-decoration: none;
   cursor: pointer;
 }

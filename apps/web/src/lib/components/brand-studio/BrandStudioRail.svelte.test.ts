@@ -188,6 +188,52 @@ describe('BrandStudioRail', () => {
     ]);
   });
 
+  test('a space that may choose its look has a row for it, whose switch writes the draft', () => {
+    const seen: (string | null)[] = [];
+    component = mount(BrandStudioRail, {
+      target: document.body,
+      props: {
+        saving: false,
+        isDirty: false,
+        onsave: () => {},
+        orgSlug: 'of-blood-and-bones',
+        onfocuschange: (id: string | null) => seen.push(id),
+      },
+    });
+    flushSync();
+    expect(visibleRowLabels()).toHaveLength(11);
+    openRow('How your pages look');
+    expect(seen.at(-1)).toBe('look');
+    document
+      .querySelector<HTMLInputElement>('input[type="radio"][value="drawn"]')
+      ?.click();
+    flushSync();
+    expect(brandEditor.pending?.tokenOverrides['org-look']).toBe('drawn');
+
+    // The last thing read before a save says what it is, and its Reset takes
+    // back that alone.
+    brandEditor.setThemeTokenOverride('heading-color', '#a80d14');
+    flushSync();
+    const lines = () =>
+      [...document.querySelectorAll('.ledger__label')].map(
+        (el) => el.textContent
+      );
+    expect(lines()).toEqual([
+      'How your pages look: Drawn',
+      'Fine-tune & hero overrides',
+    ]);
+    document
+      .querySelector<HTMLButtonElement>(
+        '[aria-label="Reset How your pages look: Drawn"]'
+      )
+      ?.click();
+    flushSync();
+    expect(lines()).toEqual(['Fine-tune & hero overrides']);
+    expect(brandEditor.pending?.tokenOverrides).toEqual({
+      'heading-color': '#a80d14',
+    });
+  });
+
   test('opening Your selling page tells the route, which turns the preview to it (12.3)', () => {
     const seen: (string | null)[] = [];
     component = mount(BrandStudioRail, {

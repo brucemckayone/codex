@@ -12,6 +12,10 @@
   filter combination shareable, bookmarkable and reload-safe.
 
   URL writes are BATCHED through `updateFilters` — see its comment for why.
+
+  Where the org's look draws this page (`data.drawn`, somebody inside only), it
+  stands in the place of all of that, drawn from the org's sets. The title and
+  the tags are the same for both.
 -->
 <script lang="ts">
   import { onMount } from 'svelte';
@@ -50,6 +54,10 @@
   import { useAccessContext } from '$lib/utils/access-context.svelte';
   import { StructuredData } from '$lib/components/seo';
   import ExploreFilterDrawer from '$lib/components/explore/ExploreFilterDrawer.svelte';
+  import { browser } from '$app/environment';
+  import { orgCopy } from '$lib/org-copy/org-copy.svelte';
+  import { placeSets } from '$lib/org-copy/place-sets';
+  import { exploreOf } from '$lib/org-copy/views/explore';
   import type { PageData } from './$types';
 
   // Both reads behind this grid, the public list and the signed-in browse
@@ -81,6 +89,8 @@
   // the org-scoped ['content', orgId] cache on mount with the SSR payload
   // so cross-org cache contamination cannot mask the org catalogue.
   onMount(() => {
+    // The drawn page has its own sets, and a move to it reads no list here.
+    if (data.drawn) return;
     if (data.content?.items && data.org?.id) {
       hydrateCollection(
         { kind: 'content', orgId: data.org.id },
@@ -100,6 +110,7 @@
   // svelte-ignore state_referenced_locally
   let prevSignature = signatureOf(data.content?.items);
   $effect(() => {
+    if (data.drawn) return;
     const currentItems = data.content?.items;
     const currentSignature = signatureOf(currentItems);
     if (currentItems && currentSignature !== prevSignature && data.org?.id) {
@@ -557,6 +568,17 @@
       },
     }),
   });
+
+  // ── Drawn by the org's look ──
+  const drawnSets = $derived(
+    data.drawn
+      ? exploreOf(
+          placeSets(data.org, data),
+          browser && followingStore.has(data.org.id) ? followingStore.get(data.org.id) : undefined
+        )
+      : null
+  );
+  const readAgain = () => orgCopy.refresh({ id: data.org.id, slug: data.org.slug }, ['catalogue', 'standing']);
 </script>
 
 <svelte:head>
@@ -577,6 +599,11 @@
 
 <StructuredData data={collectionSchema} />
 
+<!-- An each of one, never an {#if}: its child would be drawn once more with the
+     next page's null before it goes (async mode). -->
+{#each data.drawn && drawnSets ? [{ ...data.drawn, sets: drawnSets }] : [] as drawn ('drawn')}
+<drawn.Page data={drawn.sets} kind={null} org={data.org} again={readAgain} />
+{:else}
 <div class="explore">
   <!--
     Creator feature banner — rendered only when the page is filtered by
@@ -773,6 +800,7 @@
 />
 
 <BackToTop />
+{/each}
 
 <style>
   /* ── Layout ──

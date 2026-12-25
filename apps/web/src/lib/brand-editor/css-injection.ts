@@ -494,10 +494,21 @@ function removeOverrideVars(el: HTMLElement, excludeProps?: Set<string>): void {
 /**
  * Inject brand editor state as CSS custom properties on the org layout element.
  * The CSS engine (org-brand.css) derives the full palette automatically.
+ *
+ * A page in a look (`data-look`, `$lib/look`) brings its own ink and does not
+ * wear the brand, so neither does its preview: the marks org-brand.css hangs
+ * on and the fine-tunes come off, as the org layout leaves them off.
  */
 export function injectBrandVars(state: BrandEditorState): void {
   const el = getOrgLayoutElement();
   if (!el) return;
+
+  if (el.hasAttribute('data-look')) {
+    el.removeAttribute('data-org-brand');
+    el.removeAttribute('data-org-bg');
+    removeOverrideVars(el, LAYOUT_OWNED_PROPS);
+    return;
+  }
 
   // Ensure the brand attribute is set so org-brand.css rules activate
   if (!el.hasAttribute('data-org-brand')) {

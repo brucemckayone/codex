@@ -1,7 +1,7 @@
 <!-- @component Under the greeting: where they stand here, in one quiet line, and one way on from it. -->
 <script lang="ts">
   import type { ForYouStanding } from '$lib/for-you/types';
-  import { formatPrice, formatSentenceDate } from '$lib/utils/format';
+  import { formatPriceSaid, formatSentenceDate } from '$lib/utils/format';
   import * as m from '$paraglide/messages';
 
   const { standing, orgName }: { standing: ForYouStanding; orgName: string } = $props();
@@ -23,8 +23,9 @@
           go: { href: '/membership', label: m.drawn_place_keep() },
         };
       }
-      if (s.yearly) return { words: m.drawn_place_yearly({ tier: s.tierName }) };
-      const words = m.drawn_place_member({ tier: s.tierName });
+      const renews = s.periodEnd && !s.due ? ` ${m.drawn_place_renews({ date: formatSentenceDate(s.periodEnd) })}` : '';
+      if (s.yearly) return { words: m.drawn_place_yearly({ tier: s.tierName }) + renews };
+      const words = m.drawn_place_member({ tier: s.tierName }) + renews;
       // No offer of a year while a payment is due: the line above says that first.
       return s.saving && !s.due
         ? { words, go: { href: '/membership?change=year', label: m.drawn_place_year({ percent: String(s.saving.percent) }) } }
@@ -34,7 +35,7 @@
     return {
       words: `${words}.`,
       go: s.offer
-        ? { href: '/pricing', label: m.drawn_place_offer({ price: formatPrice(s.offer.monthlyCents) }) }
+        ? { href: '/pricing', label: m.drawn_place_offer({ price: formatPriceSaid(s.offer.monthlyCents) }) }
         : undefined,
     };
   });

@@ -11,6 +11,12 @@
   What streams stands as its own waiting shape until it is in, and a read that
   failed says so: it never looks like "nothing here".
 -->
+<script module lang="ts">
+  import sheet from '../styles/foryou.css?url';
+
+  export { sheet };
+</script>
+
 <script lang="ts">
   import { page } from '$app/state';
   import {
@@ -24,6 +30,7 @@
   import { continueActions } from '$lib/for-you/continue-actions';
   import { libraryRow, liveTopics } from '$lib/for-you/org';
   import type {
+    ForYouAccess,
     ForYouContinue,
     ForYouData,
     ForYouNewSince,
@@ -46,6 +53,7 @@
   import { onScrollFrame } from '$lib/utils/on-scroll-frame';
   import { buildContentUrl, buildJourneyUrl } from '$lib/utils/subdomain';
   import * as m from '$paraglide/messages';
+  import { closedOf } from '../closed';
   import Card from '../parts/Card.svelte';
   import CardMenu from '../parts/CardMenu.svelte';
   import Failed from '../parts/Failed.svelte';
@@ -62,13 +70,15 @@
   import Waiting from '../parts/Waiting.svelte';
   import { cardOf, choicesFor, choicesUnderWay, pieceHref, playableUnderWay } from '../piece';
   import { quietLast } from '../quiet';
-  import { countPieces, farOf, howPiece, howPortal } from '../say';
+  import { capital, countPieces, farOf, howPiece, howPortal } from '../say';
   import Sky from '../sky/Sky.svelte';
   import {
     beginWith,
     CARRY_SHOWN,
+    EXPLORE,
     GATES_SHOWN,
     gatesOf,
+    isPicked,
     NEW_SHOWN,
     pickedPieces,
     TOPICS_SHOWN,
@@ -162,6 +172,20 @@
   const salesOf = (portal: { slug: string; pageId: string }) =>
     buildJourneyUrl(page.url, { slug: portal.slug, id: portal.pageId }, { surface: 'sales' });
 
+  // Their portals never wait for what opens things: only one that is closed
+  // needs it, to say how it is had, and that joins when it is in.
+  let opens = $state.raw<ForYouRead<ForYouAccess>>({ ok: false });
+  $effect(() => {
+    let live = true;
+    void data.yours.access.then((read) => {
+      if (live) opens = read;
+    });
+    return () => {
+      live = false;
+    };
+  });
+  const closed = (card: ForYouPortal) => closedOf(card, opens, salesOf(card));
+
   /** Held while a payment on it is looked into: it says so and does not play. */
   const isHeld = (item: ContinueWatchingItem) =>
     getLibraryDisputeState({
@@ -182,7 +206,7 @@
   }
   const day = (piece: ForYouPiece) => {
     const words = piece.publishedAt ? sinceWords(piece.publishedAt, now) : '';
-    return words ? words.charAt(0).toLocaleUpperCase('en-GB') + words.slice(1) : '';
+    return words ? capital(words) : '';
   };
 
   // ── The bar at the foot: the two halves, and how many are new ────────
@@ -217,9 +241,14 @@
 
   let deck = $state<PortalDeck>();
   let deckAt = $state(0);
+  let allTopics = $state(false);
 
   // ── The org's half, in a line ───────────────────────────────────────
-  const nothing = $derived(pool.length === 0 && data.fromOrg.portals.length === 0);
+  // Empty because it has none, and never because it was not read.
+  const unread = $derived(data.fromOrg.unread);
+  const nothing = $derived(
+    pool.length === 0 && data.fromOrg.portals.length === 0 && !unread.pieces && !unread.portals
+  );
   /** A small library: everything in it is above already, and nothing is left for here. */
   let allAbove = $state(false);
   $effect(() => {
@@ -228,6 +257,8 @@
       if (!live) return;
       allAbove =
         pool.length > 0 &&
+        !unread.pieces &&
+        !unread.portals &&
         reads.every((read) => read.ok) &&
         pickedShown(reads).length + also(reads).length === 0 &&
         topics.ok &&
@@ -256,15 +287,17 @@
 {#snippet pickedRow()}
   {#if picked.length > 0}
     <Awaits value={newReads}>
-      {#snippet waiting()}<Waiting count={Math.min(picked.length, 3)} cols={3} />{/snippet}
+      {#snippet waiting()}<Waiting shape="picked" count={picked.length} />{/snippet}
       {#snippet children(reads)}
         {@const shown = pickedShown(reads)}
         {@const tall = shown.length > 2}
         {#if shown.length > 0}
-          <Row class="fy-picked" title={m.drawn_picked({ org: org.name })} level={3} cols={tall ? 3 : 2} items={shown} key={(piece) => piece.id}>
+          {@const own = isPicked(shown)}
+          <Row class="fy-picked" title={own ? m.drawn_picked({ org: org.name }) : m.for_you_picked_newest({ org: org.name })} level={3} cols={tall ? 3 : 2} items={shown} key={(piece) => piece.id}>
             {#snippet card(piece)}
               {@const href = hrefOf(piece)}
-              <Card {...cardOf(piece)} {href} level={4} shape={tall ? 'tall' : 'wide'} sizes="(max-width: 43.75rem) 74vw, 34rem" finished={finished.has(piece.id)}>
+              {@const drawn = cardOf(piece)}
+              <Card {...drawn} what={own && !piece.featured ? m.drawn_new_what({ what: drawn.what }) : drawn.what} {href} level={4} shape={tall ? 'tall' : 'wide'} sizes="(max-width: 43.75rem) 74vw, 34rem" finished={finished.has(piece.id)}>
                 {#snippet menu()}{@render more(piece, reads[3])}{/snippet}
               </Card>
               <PickVerb {piece} {href} access={reads[3]} />
@@ -293,7 +326,7 @@
     </Awaits>
 
     <Awaits value={carryReads}>
-      {#snippet waiting()}<Waiting />{/snippet}
+      {#snippet waiting()}<Waiting shape="carry" />{/snippet}
       {#snippet children([cont, access])}
         {@const items = underWay(cont)}
         {#if !cont.ok}
@@ -352,7 +385,7 @@
     </Awaits>
 
     <Awaits value={data.yours.portals}>
-      {#snippet waiting()}<Waiting shape="band" count={1} />{/snippet}
+      {#snippet waiting()}<Waiting shape="band" />{/snippet}
       {#snippet children(read)}
         {#if !read.ok}
           <Failed say={m.for_you_portals_failed()} />
@@ -362,8 +395,8 @@
           <section class="fy-portal" aria-labelledby="{uid}-p">
             {#snippet arrows()}
               <span class="row__b">
-                <button type="button" aria-label={m.drawn_portal_before()} disabled={deckAt === 0} onclick={() => void deck?.go(deckAt - 1)}><Icon name="left" /></button>
-                <button type="button" aria-label={m.drawn_portal_after()} disabled={deckAt >= cards.length - 1} onclick={() => void deck?.go(deckAt + 1)}><Icon name="right" /></button>
+                <button type="button" aria-label={m.drawn_portal_before()} aria-disabled={deckAt === 0} onclick={() => void deck?.go(deckAt - 1)}><Icon name="left" /></button>
+                <button type="button" aria-label={m.drawn_portal_after()} aria-disabled={deckAt >= cards.length - 1} onclick={() => void deck?.go(deckAt + 1)}><Icon name="right" /></button>
               </span>
             {/snippet}
             <Head
@@ -373,18 +406,20 @@
               link={{ href: '/portals', label: only ? m.for_you_portals_all() : m.drawn_portals_all({ count: String(cards.length) }) }}
               arrows={only ? undefined : arrows}
             />
-            {#if only}
-              <PortalBand card={only} href={insideOf(only)} at={atOf(only)} />
+            <!-- An each of one, never an {#if}: its child would be drawn once more
+                 with the next page's null before it goes (async mode). -->
+            {#each only ? [only] : [] as card (card.pageId)}
+              <PortalBand {card} href={insideOf(card)} at={atOf(card)} closed={closed(card)} alone />
             {:else}
-              <PortalDeck {cards} hrefOf={insideOf} {atOf} bind:index={deckAt} bind:this={deck} />
-            {/if}
+              <PortalDeck {cards} hrefOf={insideOf} {atOf} closedOf={closed} bind:index={deckAt} bind:this={deck} />
+            {/each}
           </section>
         {/if}
       {/snippet}
     </Awaits>
 
     <Awaits value={newReads}>
-      {#snippet waiting()}<Waiting shape="lines" />{/snippet}
+      {#snippet waiting()}<Waiting shape="new" count={NEW_SHOWN} />{/snippet}
       {#snippet children(reads)}
         {@const [since, , , access] = reads}
         {@const shown = arrived(reads)}
@@ -426,10 +461,11 @@
       <p>{theirsLine}</p>
     </div>
 
+    {#if unread.pieces}<Failed say={m.drawn_pieces_failed()} />{/if}
     {#if !data.fromOrg.pickedAtFoot}{@render pickedRow()}{/if}
 
     <Awaits value={data.fromOrg.topics}>
-      {#snippet waiting()}<Waiting shape="lines" count={6} cols={3} />{/snippet}
+      {#snippet waiting()}<Waiting shape="topics" count={TOPICS_SHOWN} />{/snippet}
       {#snippet children(read)}
         {@const topics = read.ok ? liveTopics(read.value) : []}
         {#if !read.ok}
@@ -440,15 +476,23 @@
               id="{uid}-t"
               level={3}
               title={m.drawn_topics()}
-              link={{ href: '/browse', label: topics.length > TOPICS_SHOWN ? m.for_you_topics_all({ count: String(topics.length) }) : m.drawn_topics_explore() }}
+              link={{ href: EXPLORE, label: m.drawn_topics_explore() }}
+              more={topics.length > TOPICS_SHOWN
+                ? {
+                    label: allTopics ? m.drawn_topics_fewer() : m.drawn_topics_all({ count: String(topics.length) }),
+                    open: allTopics,
+                    list: `${uid}-tl`,
+                    press: () => (allTopics = !allTopics),
+                  }
+                : null}
             />
-            <ul>
-              {#each topics.slice(0, TOPICS_SHOWN) as topic (topic.id)}
+            <ul id="{uid}-tl">
+              {#each allTopics ? topics : topics.slice(0, TOPICS_SHOWN) as topic (topic.id)}
                 <li>
                   <a class="fy-t" href="/topics/{topic.slug}" data-topic-way={topic.slug}>
-                    <Photo class="fy-t__p" src={topic.coverImageUrl} kind="written" sizes="6rem" />
+                    <Photo class="fy-t__p" src={topic.coverImageUrl} kind="written" sizes="6rem" travels="picture:topic/{topic.slug}" />
                     <span>
-                      <b>{topic.name}</b>
+                      <b data-travels="words:topic/{topic.slug}">{topic.name}</b>
                       {#if topic.contentCount !== undefined}<small>{countPieces(topic.contentCount)}</small>{/if}
                     </span>
                   </a>
@@ -465,7 +509,7 @@
       {#snippet children(reads)}
         {@const shown = also(reads)}
         {#if shown.length > 0}
-          <Row title={m.drawn_also()} level={3} link={{ href: '/browse', label: m.drawn_topics_explore() }} items={shown} key={(piece) => piece.id}>
+          <Row title={m.drawn_also()} level={3} link={{ href: EXPLORE, label: m.drawn_topics_explore() }} items={shown} key={(piece) => piece.id}>
             {#snippet card(piece)}
               <Card {...cardOf(piece)} href={hrefOf(piece)} level={4} how={howPiece(piece, reads[3])} finished={finished.has(piece.id)}>
                 {#snippet menu()}{@render more(piece, reads[3])}{/snippet}
@@ -478,9 +522,11 @@
 
     {#if data.fromOrg.pickedAtFoot}{@render pickedRow()}{/if}
 
-    {#if data.fromOrg.portals.length > 0}
+    {#if unread.portals}
+      <Failed say={m.drawn_gates_failed()} />
+    {:else if data.fromOrg.portals.length > 0}
       <Awaits value={gateReads}>
-        {#snippet waiting()}<Waiting count={2} cols={2} />{/snippet}
+        {#snippet waiting()}<Waiting shape="gates" count={2} />{/snippet}
         {#snippet children([mine, access])}
           {@const yours = yoursIds(mine)}
           {@const gates = gatesOf(data.fromOrg.portals, data.fromOrg.picks, yours, (portal) => howPortal(portal, access, yours).open)}
@@ -499,7 +545,8 @@
                   {@const has = howPortal(portal, access, yours)}
                   {@const big = i === 0 && shown.length % 2 === 1}
                   <li class={big ? 'fy-gate--big' : undefined}>
-                    <PortalGate {portal} href={salesOf(portal)} open={has.open} how={has.words} {big} level={4} />
+                    <!-- Theirs not read: it may be one they are in, so nobody is asked to begin it. -->
+                    <PortalGate {portal} href={salesOf(portal)} open={has.open && mine.ok} how={has.words} {big} level={4} />
                   </li>
                 {/each}
               </ul>

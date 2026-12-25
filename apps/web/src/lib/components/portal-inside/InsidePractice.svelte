@@ -88,6 +88,7 @@
   const isPart = $derived(part?.n === x.n);
   const left = $derived(minutesLeft(x, part));
   const media = $derived(x.kind !== 'article');
+  const noun = $derived(x.kind === 'video' ? 'film' : x.kind === 'audio' ? 'recording' : 'reading');
   const meta = $derived([kindLen(x), isPart ? left : null, done ? 'Done' : null].filter(Boolean).join(' · '));
   const welcome = $derived(
     back != null && (isPart || isNext)
@@ -108,6 +109,10 @@
   );
 </script>
 
+{#snippet shutNote(why: 'team' | 'notReady')}
+  <p class="ins-unread">This {noun} {why === 'team' ? 'is for the team. You can go on without it.' : 'is not ready yet.'}</p>
+{/snippet}
+
 <article class="ins-page ins-practice" data-kind={x.kind} data-n={x.n}>
   <header class="ins-head">
     <p class="ins-over">{stageFull(s)}</p>
@@ -125,7 +130,10 @@
     {/snippet}
     {#snippet children(read)}
     {#if !read.ok}
-      <p class="ins-unread" role="status">This {x.kind === 'video' ? 'film' : 'recording'} didn't load. <button class="ins-link" type="button" onclick={onRetry}>Try again</button></p>
+      <p class="ins-unread" role="status">This {noun} didn't load. <button class="ins-link" type="button" onclick={onRetry}>Try again</button></p>
+    {:else if read.value.shut}
+      <!-- On the path, and it does not open: asking again would not help. -->
+      {@render shutNote(read.value.shut)}
     {:else if read.value.streamingUrl && hosted}
       <div class="ins-stage">
         <PlayerStage
@@ -155,7 +163,7 @@
         />
       </div>
     {:else}
-      <p class="ins-unread" role="status">This {x.kind === 'video' ? 'film' : 'recording'} isn't available to stream right now.</p>
+      <p class="ins-unread" role="status">This {noun} isn't available to stream right now.</p>
     {/if}
     {/snippet}
     </Awaits>
@@ -165,7 +173,9 @@
       <Skeleton class="ins-wait" height={null} data-kind="article" />
     {/snippet}
     {#snippet children(read)}
-  {#if read.ok && read.value.bodyHtml}
+  {#if read.ok && read.value.shut}
+    {@render shutNote(read.value.shut)}
+  {:else if read.ok && read.value.bodyHtml}
     <!-- Rendered and sanitised on the server (renderContentBody), as the content page's. -->
     <div class="prose-content ins-read" id="insRead">{@html read.value.bodyHtml}</div>
   {:else if read.ok && !read.value.bodyUnavailable}
@@ -194,7 +204,7 @@
         data-ins="done:{x.n}"
         disabled={!media && read?.ok !== true}
         onclick={() => onDone(x.n)}
-      >{media ? 'Mark as done' : 'I have read it: mark as done'}</button>
+      >{media || own?.shut ? 'Mark as done' : 'I have read it: mark as done'}</button>
     {/if}
     {#if z && next}
       <a

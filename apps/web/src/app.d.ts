@@ -90,6 +90,11 @@ declare global {
 
     interface PageData {
       user: UserData | null;
+      /**
+       * The page as the org's look draws it, when it has one and this page is
+       * drawn (`$lib/look/pages`): the org layout links its stylesheet.
+       */
+      drawn?: { sheet: string } | null;
     }
 
     /** Shallow-routing state (`pushState`/`replaceState`), restored on Back and Forward. */
@@ -106,6 +111,12 @@ declare global {
        * See `$lib/components/layout/frame-steps`.
        */
       frame?: 'you' | 'search' | 'piece';
+      /**
+       * Where they are inside a portal, as its address says it (`home`, or a
+       * practice's), when each move there is a step in history
+       * (`$lib/portals/inside/walk.svelte`): Back goes to the one before.
+       */
+      insideAt?: string;
       /**
        * The immersive listening view open, as a history step
        * (Codex-4mxee.10.6): Back closes it before it leaves the page.

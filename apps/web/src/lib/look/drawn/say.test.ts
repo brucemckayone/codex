@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { ForYouAccess } from '$lib/for-you/types';
-import { farOf, howPiece, howPortal, whatIs, whatPortal } from './say';
+import {
+  farOf,
+  holdsWords,
+  howPiece,
+  howPortal,
+  numberWord,
+  whatIs,
+  whatPortal,
+} from './say';
 
 const NOBODY: ForYouAccess = {
   team: false,
@@ -27,6 +35,18 @@ describe('what something is', () => {
   });
 });
 
+describe('what a portal holds', () => {
+  it('is said as a sentence, its small numbers in words', () => {
+    expect(holdsWords(4, 3)).toBe('Four practices, in three stages.');
+    expect(holdsWords(1, 1)).toBe('One practice, in one stage.');
+  });
+
+  it('is in figures past ten, and never a word that is not a number', () => {
+    expect(holdsWords(24, 10)).toBe('24 practices, in ten stages.');
+    expect([0, 1, 10, 11].map(numberWord)).toEqual(['0', 'one', 'ten', '11']);
+  });
+});
+
 describe('how far in', () => {
   it('says what is left', () => {
     const far = farOf({ positionSeconds: 300, durationSeconds: 1200 }, 1200);
@@ -47,6 +67,20 @@ describe('how a piece is had', () => {
     const either = howPiece(both, read(NOBODY));
     expect(either).toContain('£12.99');
     expect(either).not.toBe(howPiece(paid, read(NOBODY)));
+  });
+
+  it('never offers a member the membership they have', () => {
+    const member = read({ ...NOBODY, tierId: 'other' });
+    const words = howPiece(both, member);
+    expect(words).toContain('£12.99');
+    expect(words).not.toMatch(/membership/i);
+    const onlyPlan = {
+      id: 'm',
+      isTierGated: true,
+      includedInTierIds: ['soul'],
+    };
+    expect(howPiece(onlyPlan, read(NOBODY))).toMatch(/membership/i);
+    expect(howPiece(onlyPlan, member)).not.toMatch(/membership/i);
   });
 
   it('says nothing once it is open to them', () => {

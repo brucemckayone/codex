@@ -3,17 +3,19 @@
   rings, what is next and one way on, and its stages; press a stage and its
   practices open under it, one stage at a time.
 
-  With no path (it is past the few that were read, its read failed, or it no
-  longer opens for them) the band stands without rings or stages and says
-  why, so it never claims what it did not read.
+  With no path (it is closed to them, or it was not read) the band stands
+  without rings or stages and says why, so it never claims what it did not
+  read.
 -->
 <script lang="ts">
   import { hasPlayerHost } from '$lib/components/player/global-player.svelte';
   import type { PortalPathPractice, PortalPathStage } from '$lib/for-you/portal-path';
   import type { ForYouPortal } from '$lib/for-you/types';
   import { startPracticeHref, startPracticeInTap } from '$lib/portals/inside/start';
+  import { formatDurationHuman } from '$lib/utils/format';
   import * as m from '$paraglide/messages';
-  import { countPractices, countStages, whatIs } from '../say';
+  import type { Closed } from '../closed';
+  import { holdsWords, whatIs } from '../say';
   import Engraving from './Engraving.svelte';
   import Icon from './Icon.svelte';
   import Line from './Line.svelte';
@@ -27,9 +29,13 @@
     at?: number;
     level?: 2 | 3;
     eager?: boolean;
+    /** Their only one: no list above it says how far they are, so it does. */
+    alone?: boolean;
+    /** What it says when it is closed to them now (`../closed`); null when it is not. Never left out. */
+    closed: Closed | null;
   }
 
-  const { card, href, at = 0, level = 3, eager = false }: Props = $props();
+  const { card, href, at = 0, level = 3, eager = false, alone = false, closed }: Props = $props();
   const uid = $props.id();
   // Read while the band is made: the player's host is a context.
   const hosted = hasPlayerHost();
@@ -37,8 +43,10 @@
   /** More stages than this: the one they are in, the one before and the one after. */
   const MOST = 4;
 
-  const path = $derived(card.path);
+  const path = $derived(closed ? null : card.path);
   const next = $derived(path?.next ?? null);
+  /** Where it leads: inside, or the way back in. Nowhere, when nothing may be offered. */
+  const way = $derived(closed ? (closed.offer?.href ?? null) : href);
   const stages = $derived.by(() => {
     const all = path?.stages ?? [];
     if (all.length <= MOST) return all;
@@ -48,17 +56,24 @@
   });
 
   const why = $derived(
-    card.noPath === 'closed' ? m.for_you_path_closed() : card.noPath === 'failed' ? m.for_you_path_failed() : null
+    closed ? closed.say : card.noPath === 'failed' ? m.for_you_path_failed() : null
   );
   const far = $derived.by(() => {
     if (path) return null;
     if (card.status === 'completed') return m.for_you_portal_finished();
     if (card.status === 'not-started') {
-      return card.practiceCount > 0
-        ? m.drawn_gate_holds({ practices: countPractices(card.practiceCount), stages: countStages(card.stageCount) })
-        : null;
+      return card.practiceCount > 0 ? holdsWords(card.practiceCount, card.stageCount) : null;
     }
     return m.for_you_portal_practices({ done: String(card.completedPractices), total: String(card.totalPractices) });
+  });
+
+  /** "1 of 4 practices done, about 20 min to go." */
+  const howFar = $derived.by(() => {
+    if (!alone || !path || !path.next || path.done === 0) return null;
+    const done = { done: String(path.done), total: String(path.total) };
+    return path.minutesLeft
+      ? m.drawn_path_left({ ...done, time: formatDurationHuman(path.minutesLeft * 60) })
+      : m.drawn_path_done(done);
   });
 
   /** The stage that is open, if any. */
@@ -104,10 +119,11 @@
   <article class="ps-b in-dark" class:ps-b--st={stages.length > 0} class:ps-b--bare={!path}>
     <div class="ps-a"><Engraving engraving={card.coverEngraving} cover={card.coverImageUrl} on="dark" {eager} /></div>
     {#if path && path.total > 0}
-      <a class="ps-r" {href} tabindex="-1" aria-hidden="true"><PortalRings {path} width={330} {at} /></a>
+      <a class="ps-r" {href} tabindex="-1" aria-hidden="true" data-travels="drawing:portal/{card.courseId}"><PortalRings {path} width={330} {at} /></a>
     {/if}
     <div class="ps-w">
-      <svelte:element this={`h${level}`} class="ps-t"><a {href}>{card.title}</a></svelte:element>
+      <svelte:element this={`h${level}`} class="ps-t" data-travels="words:portal/{card.courseId}">{#if way}<a href={way}>{card.title}</a>{:else}{card.title}{/if}</svelte:element>
+      {#if howFar}<p class="ps-n ps-far">{howFar}</p>{/if}
       {#if next}
         <p class="ps-n">{m.drawn_portal_next_in({ stage: next.stageName })}</p>
         <p class="ps-q">{next.title}</p>
@@ -123,9 +139,10 @@
         {#if path && path.total > 0}<p class="ps-n">{m.drawn_portal_done()}</p>{/if}
         {#if far}<p class="ps-n">{far}</p>{/if}
         {#if why}<p class="ps-n" role={card.noPath === 'failed' ? 'status' : undefined}>{why}</p>{/if}
-        <a class="dr-btn" {href}>
-          {path ? m.drawn_portal_back_in() : m.drawn_portal_open()}<span class="hid">{m.drawn_portal_of({ title: card.title })}</span>
-        </a>
+        {#if closed?.offer?.how}<p class="ps-n"><b>{closed.offer.how}.</b></p>{/if}
+        {#if way}<a class="dr-btn" href={way}>
+          {closed ? m.drawn_portals_back() : path ? m.drawn_portal_back_in() : m.drawn_portal_open()}<span class="hid">{m.drawn_portal_of({ title: card.title })}</span>
+        </a>{/if}
       {/if}
     </div>
     {#if path && stages.length > 0}

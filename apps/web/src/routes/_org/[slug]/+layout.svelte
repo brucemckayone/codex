@@ -16,6 +16,7 @@
   import { browser } from '$app/environment';
   import { afterNavigate, beforeNavigate, invalidate, pushState, replaceState } from '$app/navigation';
   import { navigating, page } from '$app/state';
+  import { ownMoves } from '$lib/motion/own-moves';
   import { isPlaceMove } from '$lib/motion/place-move';
   import { buildPlatformUrl } from '$lib/utils/subdomain';
   import type { LayoutData } from './$types';
@@ -39,6 +40,7 @@
   import { MobileBottomNav, MobileBottomSheet } from '$lib/components/layout/MobileNav';
   import { FrameTopBar } from '$lib/components/layout/FrameTopBar';
   import PieceHoldHost from '$lib/components/piece/PieceHoldHost.svelte';
+  import { peekState } from '$lib/piece/peek-state.svelte';
   import PiecePeekHost from '$lib/components/piece/PiecePeekHost.svelte';
   import { pieceHold } from '$lib/piece/piece-hold.svelte';
   import type { PageData as PiecePageData } from './(space)/content/[contentSlug]/$types';
@@ -132,6 +134,8 @@
   // it, so a press that goes nowhere never replays it. A held press
   // (PieceHoldHost: a card growing into its page, a portal's inside or sales
   // page, For you) does neither: its held page is the new one's first frame.
+  // Where a look draws its own moves the dim is the same, and the arrival is
+  // the look's (`$lib/motion/own-moves`).
   const leaving = $derived(
     isPlaceMove(navigating.from, navigating.to) && !pieceHold.current
   );
@@ -205,19 +209,30 @@
   // its scrim; pulled up, its sheet covers it.)
   // The inside of a portal is a page of its own over the whole window
   // (Codex-4mxee.11.1; prototype H round P8), as the sales page below is.
+  // A look draws it as a page of the space, with the frame round it.
   const portalInside = $derived(
-    page.route.id === '/_org/[slug]/(space)/journeys/[journeySlug]/dashboard'
+    !data.look && page.route.id === '/_org/[slug]/(space)/journeys/[journeySlug]/dashboard'
   );
   const covered = $derived(
-    inside && (page.route.id === '/_org/[slug]/(space)/content/[contentSlug]' || portalInside)
+    inside &&
+      ((!data.look && page.route.id === '/_org/[slug]/(space)/content/[contentSlug]') ||
+        portalInside)
   );
   // A portal's sales page covers the whole window (Codex-4mxee.10.2; prototype
   // H `pdesk=window`), over the sidebar and the dock. It is fixed inside the
   // main column, which is its own stacking context (z-index 1, below), so the
   // column is lifted over them while it shows.
-  const salesPage = $derived(
-    page.route.id === '/_org/[slug]/(space)/journeys/[journeySlug]' || portalInside
-  );
+  // Drawn by a look, it is the whole window by itself and scrolls with it, as
+  // the Front does: no frame round it, ours or today's, and nothing to lift
+  // over. So the player floats there, with no bar to stand in.
+  const onSalesPage = $derived(page.route.id === '/_org/[slug]/(space)/journeys/[journeySlug]');
+  const drawnSales = $derived(!!data.look && onSalesPage);
+  // The Front as a look draws it stands under the visitors' bar, and has an
+  // ending and a foot of its own.
+  const drawnFront = $derived(!!data.look && isFront);
+  const bare = $derived((isFront && !drawnFront) || drawnSales);
+  const framed = $derived(inside && !drawnSales);
+  const salesPage = $derived((onSalesPage && !drawnSales) || portalInside);
   // The one player that carries on between pages (Codex-4mxee.8.1): every
   // page of the org's space plays in it; the studio's previews play their own.
   setPlayerHost(() => !isStudio);
@@ -353,8 +368,26 @@
   // page of the org, so it shows the look, tried on or saved (`$lib/look/preview`).
   const look = $derived(isStudio ? null : data.look);
   const hasBranding = $derived(!!brandPrimary && !look);
-  // Its frame, for someone inside: an each of one, never an {#if} child (async mode).
-  const drawnFrame = $derived(look && inside && !isFront ? [look] : []);
+  // Its frame, for someone inside, or a visitor's on a page drawn for them: an
+  // each of one, never an {#if} child (async mode).
+  const drawnFrame = $derived(look?.Start && !bare ? [look] : []);
+  const visiting = $derived(!inside && drawnFrame.length > 0);
+  // Today's stands wherever the look draws neither a frame nor the whole window.
+  const todaysFrame = $derived(drawnFrame.length === 0 && !drawnSales);
+  // The shared styles, then the page's own: it comes with the page (`drawnPage`)
+  // and stays for the visit. The page that leaves is still seen for a moment
+  // (`$lib/look/drawn/move`) and would be undressed; and Back finds it here.
+  // Each page's names begin with its own letters, so no two sheets meet.
+  const opened: string[] = [];
+  const lookSheets = $derived.by(() => {
+    if (!look?.sheets) return [];
+    // And the piece's in a phone's peek: it is drawn over the page, by its own data.
+    const peeked = peekState.open?.data as { drawn?: App.PageData['drawn'] } | null | undefined;
+    for (const own of [page.data.drawn?.sheet, peeked?.drawn?.sheet]) {
+      if (own && !opened.includes(own)) opened.push(own);
+    }
+    return [...look.sheets, ...opened];
+  });
 
   // Every input this element binds with `style:`, and its two brand
   // attributes, each in one place (Codex-q01h8). The markup renders them, and
@@ -741,7 +774,7 @@
   {#if cardStylesheet}
     <link rel="stylesheet" href={cardStylesheet} />
   {/if}
-  {#each look?.sheets ?? [] as sheet (sheet)}
+  {#each lookSheets as sheet (sheet)}
     <link rel="stylesheet" href={sheet} />
   {/each}
 </svelte:head>
@@ -753,10 +786,12 @@
   class:org-layout--landing={isLanding}
   data-org-brand={brandInputAttributes['data-org-brand'] ? '' : undefined}
   data-org-bg={brandInputAttributes['data-org-bg'] ? '' : undefined}
-  data-hero-shader-active={shaderActive ? '' : undefined}
-  data-frame={inside ? 'inside' : undefined}
+  data-hero-shader-active={shaderActive && !look ? '' : undefined}
+  data-frame={framed ? 'inside' : visiting ? 'visit' : undefined}
   data-look={look ? 'drawn' : undefined}
-  data-land={look?.landOf(page.route.id)}
+  data-front={drawnFront ? '' : undefined}
+  data-land={look?.landOf?.(page.route.id)}
+  data-ground={look?.groundOf?.(page.route.id)}
   data-up-next={upNextBeside ? '' : undefined}
   data-sidebar-wide={sidebarFold.wide ? 'fold' : 'open'}
   data-sidebar-narrow={sidebarFold.narrow ? 'fold' : 'open'}
@@ -807,7 +842,7 @@
       {covered}
     />
   {/each}
-  {#if !isStudio && !isFront && drawnFrame.length === 0}
+  {#if !isStudio && !isFront && todaysFrame}
     <SidebarRail
       variant="org"
       user={data.user}
@@ -821,7 +856,7 @@
     />
   {/if}
 
-  {#if inside && drawnFrame.length === 0}
+  {#if inside && todaysFrame}
     <!-- The phone's top bar (below lg): the org's name and You. -->
     {#if !covered}
       <FrameTopBar org={previewOrg} user={data.user} orgId={data.org.id} />
@@ -832,10 +867,10 @@
     id="main-content"
     class="org-main"
     class:org-main--studio={isStudio}
-    class:org-main--front={isFront}
+    class:org-main--front={bare || visiting}
     class:org-main--cover={salesPage}
     data-leaving={leaving && !arriving ? '' : undefined}
-    data-arriving={arriving ? '' : undefined}
+    data-arriving={arriving && !ownMoves() ? '' : undefined}
     onanimationend={arrived}
   >
     <!-- Inside the org a failed payment is the dot on You and the calm lines
@@ -849,7 +884,7 @@
 
   <!-- Visitors keep the org footer; inside the org it is hidden, as H
        (owner, 2026-12-16: "Hide it inside, as H"). -->
-  {#if showsOrgFooter({ studio: isStudio, inside }) && !isFront}
+  {#if showsOrgFooter({ studio: isStudio, inside }) && !bare && !visiting}
     <footer class="org-footer">
       <div class="footer-inner">
         <p class="powered-by">
@@ -865,17 +900,23 @@
     </footer>
   {/if}
 
-  {#each drawnFrame as frame (frame.End)}
-    <frame.End orgId={data.org.id} onSearch={() => setShown('search', true)} {covered} />
+  {#each drawnFront ? [] : drawnFrame as frame (frame.End)}
+    <frame.End
+      orgId={data.org.id}
+      onSearch={() => setShown('search', true)}
+      {covered}
+      membership={data.enableSubscriptions}
+      signedIn={!!data.user}
+    />
   {/each}
-  {#if inside && drawnFrame.length === 0}
+  {#if inside && todaysFrame}
     <!-- The desktop's action bar, at the foot of the main panel (md up):
          the place's tools, Now playing, Search. -->
     <ActionBar onSearchClick={() => setShown('search', true)} search={!covered} />
   {/if}
 
   {#if !isStudio}
-    {#if !covered && !isFront && drawnFrame.length === 0}
+    {#if !covered && !isFront && todaysFrame}
       <MobileBottomNav
         variant="org"
         onSearchClick={() => setShown('search', true)}
@@ -884,7 +925,7 @@
         orgId={data.org.id}
       />
     {/if}
-    {#if drawnFrame.length === 0}
+    {#if todaysFrame}
       <MobileBottomSheet
         bind:open={() => shown.you, (next) => setShown('you', next)}
         variant="org"
@@ -900,6 +941,7 @@
         org={{ id: data.org.id, slug: data.org.slug, name: data.org.name }}
         bind:open={() => shown.search, (next) => setShown('search', next)}
         onleave={noteLeavingStep}
+        motion={drawnFrame[0]?.searchMotion}
       />
     {:else}
       <CommandPaletteSearch
@@ -913,11 +955,12 @@
   {#if !isStudio}
     <!-- The one player (Codex-4mxee.8.1): in the layout, so it carries on
          as you move about. Inside the brand scope, so it wears the brand. -->
-    <GlobalPlayer {inside} {covered} />
+    <GlobalPlayer inside={framed} {covered} />
     <!-- On a phone a card opens its page as a peek (Codex-4mxee.9.1). -->
     <!-- On a desktop a card opens into its page, and a portal's inside is
-         there at the press (Codex-4mxee.10.18). -->
-    {#if inside}
+         there at the press (Codex-4mxee.10.18). What it holds is today's page,
+         so a space with a look has a plain move. -->
+    {#if inside && !look}
       <PieceHoldHost frame={data} />
     {/if}
     <PiecePeekHost loadPage={readPiecePage}>

@@ -14,7 +14,7 @@ import type { JourneyCardView } from '$lib/page-builder';
 import {
   continueProgress,
   formatDurationHuman,
-  formatPrice,
+  formatPriceSaid,
 } from '$lib/utils/format';
 import * as m from '$paraglide/messages';
 
@@ -73,8 +73,17 @@ function roughly(at: number): string {
   return m.drawn_far_nearly();
 }
 
-/** What something takes, in words; null when it is open, bought or unknown. */
-function howWords(takes: Takes, onPlan: boolean): string | null {
+/**
+ * What something takes, in words; null when it is open or bought. "With
+ * membership" is said only to somebody who has none here: to a member, a plan
+ * that would open it is another one, and theirs plainly does not.
+ */
+function howWords(
+  takes: Takes,
+  onPlan: boolean,
+  { tierId }: ForYouAccess
+): string | null {
+  const member = tierId !== null;
   switch (takes.kind) {
     case 'open':
     case 'bought':
@@ -82,10 +91,10 @@ function howWords(takes: Takes, onPlan: boolean): string | null {
     case 'followers':
       return m.drawn_how_join();
     case 'members':
-      return m.drawn_how_member();
+      return member ? m.drawn_how_other_plan() : m.drawn_how_member();
     case 'price': {
-      const price = formatPrice(takes.cents);
-      return onPlan
+      const price = formatPriceSaid(takes.cents);
+      return onPlan && !member
         ? m.drawn_how_either({ price })
         : m.drawn_how_keep({ price });
     }
@@ -105,7 +114,8 @@ export function howPiece(
   if (!access.ok) return null;
   return howWords(
     takesOf(item, access.value),
-    item.isTierGated === true && (item.includedInTierIds ?? []).length > 0
+    item.isTierGated === true && (item.includedInTierIds ?? []).length > 0,
+    access.value
   );
 }
 
@@ -125,19 +135,69 @@ export function howPortal(
     open,
     words: open
       ? null
-      : howWords(takes, (portal.includedInTierIds ?? []).length > 0),
+      : howWords(
+          takes,
+          (portal.includedInTierIds ?? []).length > 0,
+          access.value
+        ),
   };
 }
 
 export const countPieces = (n: number): string =>
   n === 1 ? m.drawn_pieces_one() : m.drawn_pieces({ count: String(n) });
 
+/** A number inside a sentence: up to ten in words, then in figures. */
+export const numberWord = (n: number): string =>
+  m.drawn_numbers().split(' ')[n - 1] ?? String(n);
+
+/** What is counted: a piece by its kind, a portal, or things of any kind. */
+export type Counted = 'video' | 'audio' | 'written' | 'portal' | 'thing';
+
+const COUNTED: Record<
+  Counted,
+  {
+    one: (n: { count: string }) => string;
+    some: (n: { count: string }) => string;
+  }
+> = {
+  video: { one: m.drawn_count_film_one, some: m.drawn_count_film },
+  audio: { one: m.drawn_count_recording_one, some: m.drawn_count_recording },
+  written: { one: m.drawn_count_read_one, some: m.drawn_count_read },
+  portal: { one: m.drawn_count_portal_one, some: m.drawn_count_portal },
+  thing: { one: m.drawn_count_thing_one, some: m.drawn_count_thing },
+};
+
+/** "two films", "one recording". `figures` for a button or a line of them: "2 films". */
+export function countOf(
+  what: Counted,
+  n: number,
+  { figures = false } = {}
+): string {
+  const { one, some } = COUNTED[what];
+  return (n === 1 ? one : some)({
+    count: figures || n === 0 ? String(n) : numberWord(n),
+  });
+}
+
+/** The first letter of a sentence. */
+export const capital = (words: string): string =>
+  words.charAt(0).toLocaleUpperCase('en-GB') + words.slice(1);
+
 export const countPractices = (n: number): string =>
   n === 1
-    ? m.card_meta_practices_one({ count: n })
-    : m.card_meta_practices({ count: n });
+    ? m.card_meta_practices_one({ count: numberWord(n) })
+    : m.card_meta_practices({ count: numberWord(n) });
 
 export const countStages = (n: number): string =>
   n === 1
-    ? m.card_meta_stages_one({ count: n })
-    : m.card_meta_stages({ count: n });
+    ? m.card_meta_stages_one({ count: numberWord(n) })
+    : m.card_meta_stages({ count: numberWord(n) });
+
+/** What a portal holds: "Four practices, in three stages." */
+export const holdsWords = (practices: number, stages: number): string =>
+  capital(
+    m.drawn_gate_holds({
+      practices: countPractices(practices),
+      stages: countStages(stages),
+    })
+  );

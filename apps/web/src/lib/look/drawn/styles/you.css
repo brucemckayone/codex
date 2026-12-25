@@ -1,0 +1,116 @@
+/* You: who is signed in, what they have here, their account and the settings
+   (pages/You.svelte). From the prototype's own sheet. */
+
+/* ── Who: the mark or their picture, and the name ── */
+.yu__top{display:grid;grid-template-columns:clamp(9rem,17vw,14rem) minmax(0,1fr);gap:clamp(1.4rem,4vw,3.4rem);align-items:center}
+.yu__top>div:last-child{container-type:inline-size}
+/* As large as its longest word leaves room for. */
+.org-layout[data-look='drawn'] .dr-top.yu__top h1:not(.hid){font-size:clamp(1.15rem,calc(100cqw/(var(--yu-long)*.64)),var(--text-h1));overflow-wrap:break-word}
+.yu__say{margin-top:var(--gap-4);font-size:var(--text-lg);max-width:30rem}
+.yu__top .yu__q{margin-top:.3rem}
+.yu__mark{position:relative;isolation:isolate}
+.yu__mark svg{display:block;width:100%;height:auto;overflow:visible}
+/* The pen that draws the mark in, once, from its middle out. */
+.yu__mark mask path{fill:none;stroke:#fff;stroke-width:66;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;animation:yu-draw 2.1s cubic-bezier(.4,.1,.3,1) both}
+@keyframes yu-draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+.yu__pic{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:47% 53% 50% 50%/52% 48% 53% 47%}
+/* In the dark the mark has the sun behind it. A picture has its own colours. */
+[data-theme='dark'] .yu__mark:not(.yu__mark--own)::before{content:'';position:absolute;inset:-3%;z-index:-1;border-radius:50%;background:radial-gradient(closest-side,#f8d3a0,#f0b878 72%,#d9824a 93%,transparent)}
+
+/* ── The two columns ── */
+.yu__two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap-8) clamp(2.5rem,6vw,5.5rem);margin-top:var(--gap-8)}
+.dr-page.yu h2{font-size:var(--text-h2)}
+.dr-page.yu ul{list-style:none;margin:var(--gap-4) 0 0;padding:0}
+.dr-page.yu .yu__set{margin-top:var(--gap-2)}
+.yu b{font-weight:600}
+.yu__p{display:block;color:var(--color-text-secondary)}
+.yu .dr-quiet{margin-top:var(--gap-4)}
+
+/* ── What they have here ── */
+.yu__have{display:grid;gap:var(--gap-5)}
+.yu__have li{display:grid;grid-template-columns:1.5rem minmax(0,1fr);gap:.9rem}
+.yu__have .ink-i{color:var(--color-line);margin-top:.05rem}
+.yu__have p{margin-top:.2rem;max-width:30rem}
+.yu__have a:any-link{display:inline-flex;align-items:center;min-height:var(--tap);color:var(--color-heading)}
+.yu__have a::after{bottom:.4rem;clip-path:inset(0)}
+.yu__o{width:1rem;height:1rem;margin:.3rem 0 0 .25rem;box-shadow:inset 0 0 0 .14rem var(--color-line);border-radius:47% 53% 50% 50%/52% 48% 53% 47%}
+
+/* ── A row that is pressed whole ── */
+.yu__acc{margin-top:var(--gap-8)}
+.yu__s,.yu__s:any-link{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:1.4rem;align-items:center;width:100%;min-height:4.6rem;padding:.6rem 0;border:0;background:none;color:inherit;font:inherit;text-align:left;text-decoration:none;cursor:pointer;list-style:none}
+.yu__s::-webkit-details-marker{display:none}
+.yu__s>span:first-child{min-width:0;overflow-wrap:anywhere}
+.yu__s:hover b{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.2em}
+.yu__s--in,.yu__s--in:hover{cursor:default}
+.yu__s--in:hover b{text-decoration:none}
+.yu__go{display:inline-flex;align-items:center;gap:.5rem;color:var(--color-heading);font-weight:600}
+.yu__go .ink-i{width:1.2rem;height:1.2rem;transition:rotate .25s}
+.yu [open] .yu__go .ink-i,[aria-expanded='true']>.yu__go .ink-i{rotate:180deg}
+.yu dl{margin:0;padding:.2rem 0 var(--gap-4)}
+.yu dl div+div{margin-top:var(--gap-3)}
+.yu dt{font-weight:600}
+.yu dd{margin:0}
+/* It runs as an app already. */
+@media (display-mode:standalone){.yu__phone{display:none}}
+
+/* The switch: the inked line, its bead at one end or the other. Drawn by the
+   page's theme and not by the button's state, which the server cannot know. */
+.yu__w{display:grid;grid-template-columns:3.8rem 1.9rem;gap:.8rem;align-items:center}
+.yu__w small{font-size:var(--text-sm)}
+.yu__w .ink-line{--at:.12;transition:--at .32s var(--ease)}
+.yu__w .ink-line::after{width:1.15rem;height:1.15rem;margin:-.575rem;background:var(--color-background);box-shadow:inset 0 0 0 .15rem var(--color-line)}
+.yu__w .ink-line::before{background:var(--color-line-faint)}
+[data-theme='dark'] .yu__w .ink-line{--at:.88}
+[data-theme='dark'] .yu__w .ink-line::after{background:var(--color-line);box-shadow:none}
+[data-theme='dark'] .yu__w .ink-line::before{background:linear-gradient(90deg,var(--color-line) var(--_x),var(--color-line-faint) 0)}
+
+/* ── The forms: a field is a word, and a drawn line under what is typed ── */
+.yu__e{display:grid;gap:.3rem;max-width:30rem}
+.yu__q{display:inline-flex;align-items:center;min-height:var(--tap);margin:0;padding:.55rem 0;border:0;background:none;color:var(--color-heading);font:600 var(--text-base)/1.2 var(--font-body);text-align:left;cursor:pointer}
+.yu__q::after{bottom:.35rem;clip-path:inset(0)}
+.yu__q:has(:focus-visible){outline:2.5px solid var(--color-focus);outline-offset:3px;border-radius:.8rem}
+.yu__q[data-off]{opacity:.5;pointer-events:none}
+.yu .yu__f{position:relative;display:block;margin:.7rem 0 0;font:inherit;color:inherit}
+.yu__f>span{display:block;font-weight:600}
+.dr-page .yu__f input{width:100%;height:3rem;padding:0 .2rem;border:0;border-radius:0;background:none;box-shadow:none;color:inherit;font:400 var(--text-lg)/1.3 var(--font-body);outline-offset:2px}
+.yu__f::after{content:'';position:absolute;left:0;right:0;bottom:-.1rem;height:.55rem;background:var(--color-line);-webkit-mask:var(--ink-line) 0 50%/100% 100% no-repeat;mask:var(--ink-line) 0 50%/100% 100% no-repeat;pointer-events:none}
+.yu__f:has([aria-invalid])::after{background:var(--color-interactive);height:.8rem}
+.yu__f+.yu__p{margin-top:.3rem}
+.yu__pics,.yu__act{display:flex;flex-wrap:wrap;align-items:center;gap:0 1.6rem}
+.yu__act{margin-top:.5rem}
+.yu__act .dr-btn{min-height:var(--tap)}
+.yu__act .dr-btn[aria-disabled='true']{opacity:.6;cursor:progress}
+.yu__err{color:var(--color-heading);font-weight:600}
+.yu__err:empty{display:none}
+.yu .yu__c{position:relative;display:grid;grid-template-columns:1.5rem minmax(0,1fr);gap:.7rem;align-items:center;min-height:var(--tap);margin:0;font:inherit;color:inherit;cursor:pointer}
+.yu__c input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.yu__c i{display:grid;place-items:center;width:1.5rem;height:1.5rem;box-shadow:inset 0 0 0 .13rem var(--color-line);border-radius:.4rem .5rem .35rem .45rem;color:var(--color-line)}
+.yu__c .ink-i{width:1.15rem;height:1.15rem}
+.yu__c input:not(:checked)+i .ink-i{display:none}
+.yu__c:has(:focus-visible) i{outline:2.5px solid var(--color-focus);outline-offset:3px}
+.yu__pw:has(form){padding-bottom:var(--gap-5)}
+
+/* ── Narrower ── */
+@media (max-width:52rem){.yu__two{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:43.75rem){
+  .yu__top{grid-template-columns:7rem minmax(0,1fr);gap:1.3rem}
+  .yu__say{margin-top:var(--gap-2);font-size:var(--text-base)}
+  .yu__two{margin-top:var(--gap-6)}
+}
+/* A 320 to 360 phone, or an ordinary one with larger text: a smaller mark, so
+   the words beside it keep to one line. */
+@media (max-width:23.5rem){
+  .yu__top{grid-template-columns:5rem minmax(0,1fr);gap:.8rem}
+  .yu__top .yu__mark{width:5rem}
+}
+/* Very large text on a narrow screen (big.css): one thing under another. */
+@media (max-width:19rem){
+  .yu__top{grid-template-columns:minmax(0,1fr)}
+  .yu__s,.yu__s:any-link{grid-template-columns:minmax(0,1fr);gap:.3rem}
+}
+
+@media (prefers-reduced-motion:reduce){
+  .yu__mark mask path{animation:none}
+  .yu__mark image{mask:none}
+  .yu__w .ink-line,.yu__go .ink-i{transition:none}
+}

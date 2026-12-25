@@ -10,14 +10,22 @@
  * H gives a visitor no Portals page (its `view=portal` draws the Front), so a
  * visitor is sent to the org's own address. The page is this person's, so it
  * is never shared-cached.
+ *
+ * Where the org's look draws this page, its load brings it (`drawn`): the same
+ * page over the same sets, never another read.
  */
 import { redirect } from '@sveltejs/kit';
+import { drawnPage } from '$lib/look/pages';
 import { drawPlace } from '$lib/org-copy/ensure-drawn';
 import type { PageLoad } from './$types';
 
-export const load: PageLoad = async ({ parent, route, setHeaders }) => {
+export const load: PageLoad = async (event) => {
+  const { parent, route, setHeaders } = event;
   const { org, inside, sets, setsLater } = await parent();
   if (!inside) redirect(303, '/');
-  await drawPlace({ route, setHeaders }, org, { sets, setsLater });
-  return {};
+  const [drawn] = await Promise.all([
+    drawnPage(event, () => import('$lib/look/drawn/pages/Portals.svelte')),
+    drawPlace({ route, setHeaders }, org, { sets, setsLater }),
+  ]);
+  return { drawn };
 };

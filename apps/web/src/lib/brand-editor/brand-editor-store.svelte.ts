@@ -8,6 +8,7 @@
  * An unsaved brand is kept in sessionStorage for crash recovery (see below).
  */
 
+import { LOOK_KEY, type Look } from '@codex/validation/pure';
 import { browser } from '$app/environment';
 import { logger } from '$lib/observability';
 import { canonicalJson, hash } from '$lib/utils/fingerprint';
@@ -18,6 +19,7 @@ import {
 } from './css-injection';
 import { migrateSharedFx } from './hero-fx-helpers';
 import { getBreadcrumb, isLevelId, LEVELS } from './levels';
+import { withLook } from './look-choice';
 import type {
   BrandEditorState,
   BrandPreset,
@@ -199,9 +201,13 @@ const isOpen = $derived(state.panel === 'open');
 const isMinimized = $derived(state.panel === 'minimized');
 const isClosed = $derived(state.panel === 'closed');
 
+/**
+ * Compared whatever the order of the keys: a choice taken back and made again
+ * goes to the end of its map, and the same brand is not an unsaved one.
+ */
 const isDirty = $derived.by(() => {
   if (!state.saved || !state.pending) return false;
-  return JSON.stringify(state.saved) !== JSON.stringify(state.pending);
+  return canonicalJson(state.saved) !== canonicalJson(state.pending);
 });
 
 /** Moves only when `saved` does, never once per edit. */
@@ -673,6 +679,22 @@ function resetField<K extends keyof BrandEditorState>(field: K): void {
   ) as BrandEditorState[K];
 }
 
+/**
+ * Put some of the override map's keys back to what is saved, leaving the rest
+ * of the draft as it is: the map holds whole choices beside the fine-tunes, and
+ * undoing one of them must not undo the others.
+ */
+function resetOverrides(keys: readonly string[]): void {
+  if (!state.pending || !state.saved) return;
+  const saved = state.saved.tokenOverrides ?? {};
+  const next = { ...(state.pending.tokenOverrides ?? {}) };
+  for (const key of keys) {
+    if (key in saved) next[key] = saved[key] ?? null;
+    else delete next[key];
+  }
+  state.pending.tokenOverrides = next;
+}
+
 function getSavePayload(): BrandEditorState | null {
   return state.pending
     ? ($state.snapshot(state.pending) as BrandEditorState)
@@ -683,10 +705,26 @@ function getSavePayload(): BrandEditorState | null {
  * The save landed: `saved` becomes `sent`, the payload the save read
  * (`getSavePayload`). An edit made while the save was in flight is not in it,
  * so it stays unsaved, rather than being counted saved and never sent.
+ *
+ * `look` is the one the server kept (`lookKept`). A save that did not change
+ * the look keeps whatever was stored, so when another tab chose one since, this
+ * tab takes it rather than go on showing the old. A look picked here while the
+ * save was in flight is an unsaved edit like any other, and stands.
  */
-function markSaved(sent: BrandEditorState): void {
+function markSaved(sent: BrandEditorState, look?: Look): void {
   if (!state.pending) return;
   state.saved = $state.snapshot(sent) as BrandEditorState;
+  if (look !== undefined) {
+    const picked =
+      state.pending.tokenOverrides[LOOK_KEY] !== sent.tokenOverrides[LOOK_KEY];
+    state.saved.tokenOverrides = withLook(state.saved.tokenOverrides, look);
+    if (!picked) {
+      state.pending.tokenOverrides = withLook(
+        state.pending.tokenOverrides,
+        look
+      );
+    }
+  }
   clearStorage();
 }
 
@@ -774,6 +812,7 @@ export const brandEditor = {
   discard,
   // Codex-cijzb · WP-1.5: per-field revert for the control-rail change-ledger.
   resetField,
+  resetOverrides,
   getSavePayload,
   markSaved,
 };
