@@ -71,7 +71,7 @@ export interface DocStage {
   named: boolean;
   gloss: string | null;
   about: string | null;
-  /** Its picture, or its first practice's. */
+  /** The picture chosen for it, else a frame of its film, else its first practice's that has one. */
   image: string | null;
   practices: DocPractice[];
   /** All its minutes, or null when any of them is not known. */
@@ -214,7 +214,9 @@ export function stagesOf(stages: readonly JourneyStageView[]): DocStage[] {
     const { depth, dawn } = stageArc(i, all.length);
     const name = text(stage.name);
     const image =
-      stage.imageUrl ?? own.find((p) => p.thumbnailUrl)?.thumbnailUrl;
+      stage.pictureUrl ??
+      stage.imageUrl ??
+      own.find((p) => p.thumbnailUrl)?.thumbnailUrl;
     return {
       i,
       num: romanOf(i + 1),

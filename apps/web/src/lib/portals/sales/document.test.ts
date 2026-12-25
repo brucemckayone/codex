@@ -210,9 +210,14 @@ describe('the stages', () => {
     expect(one).toMatchObject({ name: 'Stage I', named: false });
   });
 
-  it('show their own picture, else their first practice that has one', () => {
+  it('show the picture chosen for them, else a frame of their film, else their first practice that has one', () => {
     const thumb = `${CDN}/p/md.webp`;
-    const [own, first, none] = stagesOf([
+    const [chosen, own, first, none] = stagesOf([
+      stage('z', [practice('p', { thumbnailUrl: thumb })], {
+        pictureUrl: `${CDN}/chosen/lg.webp`,
+        imageUrl: `${CDN}/own/md.webp`,
+        sortOrder: -1,
+      }),
       stage('a', [practice('p', { thumbnailUrl: thumb })], {
         imageUrl: `${CDN}/own/md.webp`,
       }),
@@ -223,6 +228,7 @@ describe('the stages', () => {
       ),
       stage('c', [practice('p')], { sortOrder: 2 }),
     ]);
+    expect(chosen?.image).toBe(`${CDN}/chosen/lg.webp`);
     expect(own?.image).toBe(`${CDN}/own/lg.webp`);
     expect(first?.image).toBe(`${CDN}/p/lg.webp`);
     expect(none?.image).toBeNull();

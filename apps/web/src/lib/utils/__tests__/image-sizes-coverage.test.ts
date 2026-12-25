@@ -31,6 +31,11 @@ interface DeclaredIn {
   is: RegExp;
 }
 
+const GUIDE_ON_A_DRAWN_PAGE: DeclaredIn = {
+  in: 'lib/components/portal-page/drawn/SalesPage.svelte',
+  is: /const guideImage = \$derived\(guideFrom \? getThumbnailUrl\(guideFrom, 'lg'\)/,
+};
+
 /**
  * `src` values the file sizes where it declares them. Each names the
  * declaration that does it, which must still be in the file (or in the file
@@ -120,16 +125,14 @@ const SIZED_AT_DECLARATION: Record<
       /const drawing = \$derived\(drawn === lost \? null : drawn\)/,
     ],
   },
-  // The guide's photograph is painted behind the wall, and this `<img>` is the
-  // same file for a screen reader. It is sized where the page is handed it; a
-  // srcset here would fetch a second file for a picture that is not shown.
+  // The guide's photograph is drawn on the page, and this `<img>` is the same
+  // file for a screen reader. It is sized where the page is handed it; a srcset
+  // here would fetch a second file for a picture that is not shown.
   'lib/components/portal-page/drawn/touch/Touch.svelte': {
-    guideImage: [
-      {
-        in: 'lib/components/portal-page/drawn/SalesPage.svelte',
-        is: /const guideImage = \$derived\([^;]*getThumbnailUrl\(streamed\.guidePortraitUrl, 'lg'\)/,
-      },
-    ],
+    guideImage: [GUIDE_ON_A_DRAWN_PAGE],
+  },
+  'lib/components/portal-page/drawn/gathering/Gathering.svelte': {
+    guideImage: [GUIDE_ON_A_DRAWN_PAGE],
   },
 };
 

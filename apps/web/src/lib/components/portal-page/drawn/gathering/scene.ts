@@ -459,7 +459,8 @@ export function makeScene(of: SceneOf): {
         T.line
       );
     });
-    const reach = clamp(ease(at(`x${i}`)), 0.03);
+    const crossed = ease(at(`x${i}`));
+    const reach = clamp(crossed, 0.03);
     line(
       `me${i}`,
       part(P, 0, reach),
