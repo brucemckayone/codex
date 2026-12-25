@@ -229,6 +229,14 @@ describe('Canvas', () => {
     expect(retry).not.toHaveBeenCalled();
   });
 
+  it('says a note with nothing to mend quietly: no alert, nothing to press', async () => {
+    await render({ notices: [{ id: 'drawn', message: 'Today’s page.' }] });
+    const note = document.querySelector('.canvas__notice');
+    expect(note?.textContent?.trim()).toBe('Today’s page.');
+    expect(note?.hasAttribute('role')).toBe(false);
+    expect(note?.querySelector('button, svg')).toBeNull();
+  });
+
   it('has no notice area when there is nothing to say', async () => {
     await render();
     expect(document.querySelector('.canvas__notices')).toBeNull();

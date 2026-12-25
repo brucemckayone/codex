@@ -37,12 +37,14 @@ export function titlesLeaving(
 /**
  * What is said at the Save, or '' when nothing would leave.
  *
- * `joinable` is whether anybody can join the portal now. Undefined when the
- * server did not say: then nothing is claimed about who can still open them.
+ * `joinable` is whether the portal has a way in, and `draft` whether it is
+ * still one: nobody new can join a draft, whatever it costs. Either is
+ * undefined when it was not read, and then nothing is claimed that hangs on it.
  */
 export function leavingWords(
   titles: readonly string[],
-  joinable: boolean | undefined
+  joinable: boolean | undefined,
+  draft: boolean | undefined
 ): string {
   if (titles.length === 0) return '';
   const one = titles.length === 1;
@@ -54,7 +56,13 @@ export function leavingWords(
           titles: namesOf(titles),
         }),
   ];
-  if (joinable === true) {
+  if (draft) {
+    words.push(
+      one
+        ? m.studio_curriculum_leaving_draft_one()
+        : m.studio_curriculum_leaving_draft()
+    );
+  } else if (joinable === true && draft === false) {
     words.push(
       one
         ? m.studio_curriculum_leaving_stays_one()

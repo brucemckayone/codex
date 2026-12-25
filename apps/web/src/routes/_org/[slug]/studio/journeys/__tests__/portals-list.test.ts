@@ -297,7 +297,12 @@ describe('portals list — lifecycle row actions', () => {
     // The whole reason duplicate asks at all: "duplicate portal" reads as
     // "duplicate the journey", and the copy shares one course with the original.
     expect(copy).toContain('It does NOT copy the course');
-    expect(copy).toMatch(/price is not copied/i);
+    // Its cover and prices are the course's, so they are shared: that a copy
+    // "starts with nothing on sale" sent creators to change the original's.
+    expect(copy).toContain('The cover and the prices belong to the course too');
+    expect(ROUTE).not.toMatch(/(price|curriculum)[^.`"]* not copied/i);
+    // A page with no course shares nothing.
+    expect(copy).toContain('the copy starts with nothing on sale, so you set');
     // Delete: the constraint, then what survives, then that it is one-way.
     expect(copy).toContain('A live portal cannot be deleted');
     expect(copy).toMatch(/keeps the portal and their progress/);

@@ -120,6 +120,7 @@
   const sections = $derived(pageBuilder.sections);
   const selectedId = $derived(pageBuilder.selectedSectionId);
   // What the space's Drawn page does otherwise with this page's sections.
+  const drawn = $derived(lookOf(appPage.data.org) === 'drawn');
   const notes = $derived(
     drawnNotes(
       appPage.data.org?.slug,
@@ -131,7 +132,7 @@
   const unwritten = $derived(unwrittenIds(notes));
   const drawnNote = $derived.by(() => {
     const note = selectedId ? notes.get(selectedId) : undefined;
-    return note ? drawnNoteWords(note, lookOf(appPage.data.org) === 'drawn') : null;
+    return note ? drawnNoteWords(note, drawn) : null;
   });
   const pageStyle = $derived(resolveStyle(session.page?.design));
   const styleLabel = $derived(STYLES[pageStyle].label);
@@ -180,6 +181,10 @@
         },
         onDismiss: () => session.dismissContextError(),
       });
+    }
+    // The canvas draws today's page, whatever the space's visitors are shown.
+    if (drawn && sections.length > 0) {
+      shown.push({ id: 'drawn', message: m.studio_page_editor_canvas_today() });
     }
     return shown;
   });
