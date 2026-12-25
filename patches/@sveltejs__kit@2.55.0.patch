@@ -1,3 +1,39 @@
+diff --git a/src/runtime/client/client.js b/src/runtime/client/client.js
+index d6ece57..4d0a25c 100644
+--- a/src/runtime/client/client.js
++++ b/src/runtime/client/client.js
+@@ -407,7 +407,6 @@ async function _invalidate(include_load_functions = true, reset_page_state = tru
+ 	}
+ 
+ 	if (include_load_functions) {
+-		const prev_state = page.state;
+ 		const navigation_result = intent && (await load_route(intent));
+ 		if (!navigation_result || nav_token !== token) return;
+ 
+@@ -422,7 +421,9 @@ async function _invalidate(include_load_functions = true, reset_page_state = tru
+ 
+ 		// This is a bit hacky but allows us not having to pass that boolean around, making things harder to reason about
+ 		if (!reset_page_state) {
+-			navigation_result.props.page.state = prev_state;
++			// Codex patch (Codex-1w6d0): the state as it is now. It was read before
++			// the loads ran, so a step made while they did was undone by them.
++			navigation_result.props.page.state = page.state;
+ 		}
+ 		update(navigation_result.props.page);
+ 		current = { ...navigation_result.state, nav: current.nav };
+@@ -2223,7 +2224,11 @@ export function invalidate(resource) {
+ 
+ 	push_invalidated(resource);
+ 
+-	return _invalidate();
++	// Codex patch (Codex-1w6d0): a load run again is not a move, so what is open
++	// on this history step stays open. 2.x emptied `page.state` here, and a
++	// search or a peek shut by itself (sveltejs/kit#11783). Kit 3 does it only
++	// when asked, `invalidate(resource, true)`: ask for it on upgrade.
++	return _invalidate(true, false);
+ }
+ 
+ /**
 diff --git a/src/runtime/server/page/render.js b/src/runtime/server/page/render.js
 index ff11a9c..daeaa43 100644
 --- a/src/runtime/server/page/render.js
