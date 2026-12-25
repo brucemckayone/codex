@@ -27,6 +27,8 @@
           || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
         document.documentElement.setAttribute('data-theme', theme);
         document.documentElement.classList.add(theme);
+        // "Less movement", from You ($lib/motion/less-motion).
+        if (/(^|; )motion=less/.test(document.cookie)) document.documentElement.setAttribute('data-still', '');
       })();
     </script>
     %sveltekit.head%

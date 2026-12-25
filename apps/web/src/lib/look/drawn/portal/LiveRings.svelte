@@ -10,6 +10,7 @@
 -->
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
+  import { reducedMotion } from '$lib/motion/view-transition';
   import { ringStep, ringsOpening } from '../draw/rings';
   import Rings from '../parts/Rings.svelte';
   import { doneIn, type PathRing } from './words';
@@ -58,7 +59,6 @@
   let busy: Promise<void> = Promise.resolve();
   let gone = false;
 
-  const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const soft = (t: number) => t * t * (3 - 2 * t);
   const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
   const svg = () => box?.querySelector<SVGSVGElement>('svg.pr') ?? null;
@@ -84,7 +84,7 @@
       const more = !calm && doneIn(to.stages) > doneIn(asked.stages);
       asked = to;
       busy = busy.then(async () => {
-        if (more && !gone && !still()) {
+        if (more && !gone && !reducedMotion()) {
           await walk(to.stages);
           turn += 1;
         }
@@ -159,7 +159,7 @@
   export async function open() {
     await settled();
     const drawing = svg();
-    if (drawing && !gone && !still()) {
+    if (drawing && !gone && !reducedMotion()) {
       const count = drawn.stages.length;
       const to = ringsOpening(count, size);
       drawing.classList.add('lit');
@@ -176,7 +176,7 @@
     if (gone) return;
     drawn = { ...drawn, whole: true };
     await tick();
-    if (!still()) svg()?.classList.add('settled');
+    if (!reducedMotion()) svg()?.classList.add('settled');
   }
 
   onMount(() => () => {
