@@ -116,7 +116,7 @@ afterEach(() => {
 const text = () => root.textContent?.replace(/\s+/g, ' ') ?? '';
 const headings = () =>
   [...root.querySelectorAll('h2')].map((h) => h.textContent?.trim());
-const titles = (of: ParentNode = root) =>
+const titles = (of: Element = root) =>
   [...of.querySelectorAll('.cd__t')].map((t) => t.textContent?.trim());
 const link = (words: string) =>
   [...root.querySelectorAll('a')].find((a) => a.textContent?.includes(words));

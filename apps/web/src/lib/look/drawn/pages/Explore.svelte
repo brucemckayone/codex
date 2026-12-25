@@ -26,7 +26,7 @@
   }
 
   const { data, kind, org, again }: Props = $props();
-  const type = $derived(kind && KIND_ROUTES[kind]);
+  const type = $derived(kind ? KIND_ROUTES[kind] : null);
 </script>
 
 <div class="dr-page dr-explore">

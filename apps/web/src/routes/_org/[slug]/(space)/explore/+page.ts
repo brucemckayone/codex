@@ -8,6 +8,7 @@
  * to the address that shows the same.
  */
 import { redirect } from '@sveltejs/kit';
+import { browser } from '$app/environment';
 import { drawnPage } from '$lib/look/pages';
 import { placeSets } from '$lib/org-copy/place-sets';
 import type { PageLoad } from './$types';
@@ -17,7 +18,16 @@ export const load: PageLoad = async (event) => {
     event,
     () => import('$lib/look/drawn/pages/Explore.svelte')
   );
-  if (!drawn) return { ...event.data, drawn };
+  if (!drawn) {
+    // The server took it that the look draws this page, and this tab does
+    // not: the look was saved while it stood open, or today's is being tried
+    // on in the brand page. A whole document has everything today's page reads.
+    if (event.data.notRead && browser) {
+      location.assign(event.url.href);
+      return new Promise<never>(() => {});
+    }
+    return { ...event.data, drawn };
+  }
 
   const params = event.url.searchParams;
   const { fromToday } = await import('$lib/look/drawn/explore/choose');

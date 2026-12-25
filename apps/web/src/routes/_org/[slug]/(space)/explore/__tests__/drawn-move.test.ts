@@ -76,7 +76,10 @@ describe('Explore, moved to in a space with the drawn look', () => {
   it('reads none of the lists for somebody inside, and is never shared', async () => {
     const { data, setHeaders } = await open();
     expect(reads()).toEqual([0, 0, 0]);
-    expect(data).toMatchObject({ content: { items: [], total: 0 }, limit: 12 });
+    expect(data).toMatchObject({
+      content: { items: [], total: 0 },
+      notRead: true,
+    });
     expect(setHeaders).toHaveBeenCalledTimes(1);
   });
 

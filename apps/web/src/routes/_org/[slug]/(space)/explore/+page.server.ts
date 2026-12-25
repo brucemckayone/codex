@@ -72,8 +72,13 @@ async function fetchAuthContent(
   return api.content.browse(params);
 }
 
-/** What the page is handed where nobody would look at what this load reads. */
+/**
+ * What the page is handed where nobody would look at what this load reads. It
+ * says so (`notRead`): a page that finds it must draw today's Explore after
+ * all opens the address afresh (`+page.ts`), and never shows it empty.
+ */
 const NOT_ASKED = {
+  notRead: true,
   content: { items: [] as BrowseContentItem[], total: 0 },
   journeys: [] as JourneyCardView[],
   categoryOptions: [] as Array<{ name: string; slug: string }>,
@@ -385,6 +390,7 @@ export const load: PageServerLoad = async (event) => {
   const categoryOptions = await categoryOptionsPromise;
 
   return {
+    notRead: false,
     content: {
       items: contentResult?.items ?? [],
       total: contentResult?.pagination?.total ?? 0,
