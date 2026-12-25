@@ -29,7 +29,7 @@
 
   const places = $derived(publicPlaces(membership));
   const to = $derived(doors(page.url));
-  const current = (at: boolean) => (at ? 'page' : undefined);
+  const current = (at: boolean): 'page' | undefined => (at ? 'page' : undefined);
 
   // The bar says all of it from here up, and an open Menu closes.
   const wide = new MediaQuery('(min-width: 53.76rem)', false);
