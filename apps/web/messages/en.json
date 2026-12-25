@@ -6033,5 +6033,21 @@
   "drawn_joining_no_email": "Write your email address, like name@example.com.",
   "drawn_joining_no_password": "Write your password.",
   "drawn_joining_long_name": "That name is too long.",
-  "drawn_joining_not_same": "The two are not the same."
+  "drawn_joining_not_same": "The two are not the same.",
+  "drawn_paid_yours": "It is yours.",
+  "drawn_paid_kept": "You will find it in your library, and it keeps your place on any device.",
+  "drawn_paid_sum": "You paid {price}.",
+  "drawn_paid_opening": "Opening it for you now.",
+  "drawn_paid_finding": "Finding your payment.",
+  "drawn_paid_finding_say": "It takes a few seconds. Please stay on this page.",
+  "drawn_paid_not_yet": "Not there yet.",
+  "drawn_paid_not_yet_say": "Your payment is still on its way to us. What you paid for should be in your library within a few minutes.",
+  "drawn_paid_expired": "That payment was not finished.",
+  "drawn_paid_expired_say": "It ran out of time, and no money was taken. You can start again whenever you like.",
+  "drawn_paid_unread": "We could not check your payment.",
+  "drawn_paid_unread_say": "Look in your library: what you paid for should be there soon.",
+  "drawn_paid_watch": "Watch it",
+  "drawn_paid_listen": "Listen to it",
+  "drawn_paid_read": "Read it",
+  "drawn_paid_explore": "See what else is here"
 }
