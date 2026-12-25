@@ -5821,7 +5821,7 @@
   "drawn_front_play_failed": "It could not be played just now.",
   "drawn_front_one_head": "It begins with one person.",
   "drawn_front_one_label": "Who carries this",
-  "drawn_front_one_with": "With {names}.",
+  "drawn_front_one_with": "With",
   "drawn_front_one_failed": "Who carries this could not be read just now.",
   "drawn_front_ripple_head": "It ripples outward.",
   "drawn_front_ripple_say": "When you are steadier, the people near you can feel it. That is where connection starts.",
