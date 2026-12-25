@@ -27,8 +27,11 @@ export const ORPHANED_IMAGE_TYPES = [
   'course_cover',
   'course_hero',
   'course_signature',
+  // A portal's cover drawn as an engraving (`courses.cover_engraving`): two
+  // files beside the cover's own, under names the cover's clean-up can't guess.
+  'course_engraving',
   // Free-placement landing-page images (Codex-61zsk.10, contract amendment
-  // A3). UNLIKE the seven types above, this one has no DB column at all —
+  // A3). UNLIKE the types above, this one has no DB column at all —
   // `imageId` is a fresh uuid per upload, so there is nothing to overwrite in
   // place, and a key becomes orphaned only when `CourseJourneyService.
   // saveJourneyPage` finds it no longer referenced anywhere in the page's
@@ -157,7 +160,7 @@ export const orphanedImageFiles = pgTable(
     // CHECK constraints
     check(
       'check_image_type',
-      sql`${table.imageType} IN ('avatar', 'logo', 'content_thumbnail', 'transcoding_artifact', 'category_cover', 'course_cover', 'course_hero', 'course_signature', 'page_image')`
+      sql`${table.imageType} IN ('avatar', 'logo', 'content_thumbnail', 'transcoding_artifact', 'category_cover', 'course_cover', 'course_hero', 'course_signature', 'course_engraving', 'page_image')`
     ),
     check(
       'check_entity_type',
