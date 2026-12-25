@@ -26,6 +26,8 @@
 
 import {
   CONTENT_STATUS,
+  closesWhenInPortal,
+  leavesLibraryOnSave,
   MEDIA_TYPES,
   ORGANIZATION_TEAM_ROLES,
 } from '@codex/constants';
@@ -161,6 +163,15 @@ import { findPreviewOnlyMedia, fullFilmEligible } from './sales-films';
 function toPracticeContentType(value: string | null): PracticeContentType {
   return value === 'audio' || value === 'written' ? value : 'video';
 }
+
+/** What {@link closesWhenInPortal} reads of a piece. */
+const ACCESS_FLAG_COLUMNS = {
+  courseOnly: content.courseOnly,
+  isPurchasable: content.isPurchasable,
+  isTierGated: content.isTierGated,
+  isFollowerGated: content.isFollowerGated,
+  isTeamOnly: content.isTeamOnly,
+};
 
 /**
  * A stage's own media item (`course_stages.media_id`), for the ON clause of a
@@ -4749,33 +4760,37 @@ export class CourseJourneyService extends BaseService {
         // safe — so do not restore the old claim: the safety lives in the
         // CONSUMER, not in `courseOnly` winning.
         //
-        // SURGICAL BY DESIGN — the predicate gates ONLY content with no
-        // deliberately-configured standalone path. Content that is independently
-        // purchasable, tier-gated, follower-gated or team-only already has its
-        // own paywall, and selling it both standalone AND inside a course is a
-        // legitimate creator choice this must not silently revoke. Filtering on
-        // `courseOnly = false` also keeps the write idempotent, so re-saving an
-        // existing curriculum heals practices linked before this landed without
-        // re-writing rows that are already gated.
+        // SURGICAL BY DESIGN: only a practice with no gate of its own, which is
+        // `closesWhenInPortal`'s to say (@codex/constants); the editor tells the
+        // creator beforehand by the same rule. It leaves out one that is closed
+        // already, so a re-save heals practices linked before this landed and
+        // writes no others. Locked, so a price set in the same moment is seen
+        // here or waits for this save.
         if (desiredContentIds.length > 0) {
-          await tx
-            .update(content)
-            .set({ courseOnly: true })
+          const linked = await tx
+            .select({ id: content.id, ...ACCESS_FLAG_COLUMNS })
+            .from(content)
             .where(
               and(
                 inArray(content.id, desiredContentIds),
                 eq(content.organizationId, organizationId),
-                isNull(content.deletedAt),
-                eq(content.courseOnly, false),
-                eq(content.isPurchasable, false),
-                // Keyed on the tier SWITCH, never on "has ticks": a closed
-                // (gated, untick) practice must not become course-only by
-                // surprise (Codex-2hxff.91).
-                eq(content.isTierGated, false),
-                eq(content.isFollowerGated, false),
-                eq(content.isTeamOnly, false)
+                isNull(content.deletedAt)
               )
-            );
+            )
+            .orderBy(asc(content.id))
+            .for('update');
+          const closing = linked.filter(closesWhenInPortal).map((c) => c.id);
+          if (closing.length > 0) {
+            await tx
+              .update(content)
+              .set({ courseOnly: true })
+              .where(
+                and(
+                  inArray(content.id, closing),
+                  eq(content.organizationId, organizationId)
+                )
+              );
+          }
         }
 
         // 6. UNGATE the practices this save orphaned that have a way in of
@@ -4908,6 +4923,7 @@ export class CourseJourneyService extends BaseService {
         title: content.title,
         contentType: content.contentType,
         status: content.status,
+        ...ACCESS_FLAG_COLUMNS,
         thumbnailUrl: content.thumbnailUrl,
         mediaThumbnailKey: mediaItems.thumbnailKey,
         mediaDurationSeconds: mediaItems.durationSeconds,
@@ -4949,6 +4965,7 @@ export class CourseJourneyService extends BaseService {
         // From the already-joined media item — null for a written practice, or
         // media whose duration was never probed.
         durationSeconds: row.mediaDurationSeconds ?? null,
+        leavesLibrary: leavesLibraryOnSave(row),
         sortOrder: row.sortOrder,
       };
       const list = byStage.get(row.stageId);

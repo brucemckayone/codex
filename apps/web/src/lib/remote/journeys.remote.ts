@@ -15,6 +15,7 @@
  */
 
 import type { CourseFilmStreamResponse } from '@codex/access';
+import { leavesLibraryOnSave } from '@codex/constants';
 import type { CoverEngraving } from '@codex/shared-types';
 import {
   COVER_ENGRAVING_INKS,
@@ -1609,6 +1610,7 @@ export const listCurriculumContentOptions = query(
           ? c.status
           : 'draft',
       thumbnailUrl: c.thumbnailUrl ?? null,
+      leavesLibrary: leavesLibraryOnSave(c),
     }));
   }
 );

@@ -18,6 +18,7 @@ import { STAGE_ABOUT_MAX_LENGTH } from '@codex/validation/pure';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const saveCurriculum = vi.hoisted(() => vi.fn());
+const listContent = vi.hoisted(() => vi.fn());
 
 vi.mock('$lib/server/api', () => ({
   createServerApi: vi.fn(() => ({
@@ -27,6 +28,7 @@ vi.mock('$lib/server/api', () => ({
       })),
     },
     access: { saveCourseCurriculum: saveCurriculum },
+    content: { list: listContent },
   })),
 }));
 
@@ -60,7 +62,9 @@ vi.mock('$app/server', () => {
   };
 });
 
-const { saveCourseCurriculum } = await import('./journeys.remote');
+const { listCurriculumContentOptions, saveCourseCurriculum } = await import(
+  './journeys.remote'
+);
 
 const PAGE_ID = '11111111-1111-4111-8111-111111111111';
 const STAGE_ID = '22222222-2222-4222-8222-222222222222';
@@ -113,5 +117,39 @@ describe("a stage's words and picture, on their way to be saved", () => {
       })
     ).rejects.toThrow();
     expect(saveCurriculum).not.toHaveBeenCalled();
+  });
+});
+
+describe('a piece that can still be added', () => {
+  it('says whether adding it and saving would take it out of the library', async () => {
+    const open = {
+      contentType: 'video',
+      status: 'published',
+      courseOnly: false,
+      isPurchasable: false,
+      isTierGated: false,
+      isFollowerGated: false,
+      isTeamOnly: false,
+    };
+    listContent.mockResolvedValue({
+      items: [
+        { ...open, id: 'free', title: 'Free' },
+        { ...open, id: 'draft', title: 'Draft', status: 'draft' },
+        { ...open, id: 'sold', title: 'Sold', isPurchasable: true },
+        { ...open, id: 'inside', title: 'Inside', courseOnly: true },
+      ],
+    });
+    const options = await listCurriculumContentOptions({});
+    expect(
+      options.map((option) => [
+        option.contentId,
+        (option as { leavesLibrary?: boolean }).leavesLibrary,
+      ])
+    ).toEqual([
+      ['free', true],
+      ['draft', false],
+      ['sold', false],
+      ['inside', false],
+    ]);
   });
 });

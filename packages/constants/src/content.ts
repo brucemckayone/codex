@@ -470,6 +470,47 @@ export function contentAccessBranch(
 }
 
 /**
+ * Does saving a portal with this piece in it close the piece to everybody
+ * outside a portal (`courseOnly`)? Only one with no gate of its own: a price,
+ * the plan switch, followers or the team each guard it already, and selling a
+ * piece by itself as well as in a portal is the creator's to choose. Keyed on
+ * the plan SWITCH, never on "has a plan ticked": a closed piece must not
+ * become portal-only by surprise (Codex-2hxff.91).
+ *
+ * The one rule for it: the save asks it (`saveCurriculum`, @codex/access), and
+ * so does what the editor is told beforehand ({@link leavesLibraryOnSave}).
+ */
+export function closesWhenInPortal(
+  c: Pick<
+    ContentAccessFlags,
+    | 'courseOnly'
+    | 'isPurchasable'
+    | 'isTierGated'
+    | 'isFollowerGated'
+    | 'isTeamOnly'
+  >
+): boolean {
+  return !(
+    c.courseOnly ||
+    c.isPurchasable ||
+    c.isTierGated ||
+    c.isFollowerGated ||
+    c.isTeamOnly
+  );
+}
+
+/**
+ * Would saving a portal with this piece in it take it out of the public
+ * library? It has to be there today: such a piece is in the public list
+ * exactly when it is published, so a draft leaves nothing.
+ */
+export function leavesLibraryOnSave(
+  c: Parameters<typeof closesWhenInPortal>[0] & { status: string }
+): boolean {
+  return c.status === CONTENT_STATUS.PUBLISHED && closesWhenInPortal(c);
+}
+
+/**
  * Published now, or once: the access decision's publication rule. A row
  * never published was never offered, so no arm reaches it, a buyer's included
  * (Codex-nacky). Content detached from its organisation lands here too:

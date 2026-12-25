@@ -1,3 +1,4 @@
+import type { CourseAccessService } from '@codex/access';
 import {
   AccessDeniedError,
   DEFAULT_STREAMING_URL_TTL_SECONDS,
@@ -1901,6 +1902,15 @@ app.post(
   })
 );
 
+/** Could somebody new join this portal today? By its offer's own ways in. */
+async function isJoinable(
+  courseAccess: Pick<CourseAccessService, 'getCourseOffer'>,
+  courseId: string
+): Promise<boolean> {
+  const { paths } = await courseAccess.getCourseOffer(courseId, null);
+  return paths.length > 0;
+}
+
 /**
  * GET /api/journeys/studio/journeys/:pageId/curriculum?organizationId=
  *
@@ -1930,12 +1940,16 @@ app.get(
         ctx.organizationId,
         ctx.input.params.pageId
       );
-      return ctx.services.courseJourney.getCourseCurriculumForEditor(
-        ctx.organizationId,
-        courseId,
-        // The canvas draws each practice's picture (Codex-e140e, -61zsk.52).
-        ctx.env.R2_PUBLIC_URL_BASE
-      );
+      const [curriculum, joinable] = await Promise.all([
+        ctx.services.courseJourney.getCourseCurriculumForEditor(
+          ctx.organizationId,
+          courseId,
+          // The canvas draws each practice's picture (Codex-e140e, -61zsk.52).
+          ctx.env.R2_PUBLIC_URL_BASE
+        ),
+        isJoinable(ctx.services.courseAccess, courseId),
+      ]);
+      return { ...curriculum, joinable };
     },
   })
 );
@@ -1982,7 +1996,11 @@ app.put(
       // curriculum back, so it can reject after the flags have flipped
       // (Codex-kk9nv.16; review r3). The bump never throws, so it cannot
       // replace the save's own error.
-      return ctx.services.courseJourney
+      //
+      // Read first: the save changes no way in, and a read that fails after it
+      // would report a save that worked as one that did not.
+      const joinable = await isJoinable(ctx.services.courseAccess, courseId);
+      const curriculum = await ctx.services.courseJourney
         .saveCurriculum(ctx.organizationId, courseId, ctx.input.body)
         .finally(() =>
           bumpOrgContentVersion(
@@ -1992,6 +2010,7 @@ app.put(
             ctx.obs
           )
         );
+      return { ...curriculum, joinable };
     },
   })
 );
