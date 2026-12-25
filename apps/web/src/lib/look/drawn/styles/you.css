@@ -66,7 +66,7 @@
 
 /* ── The forms: a field is a word, and a drawn line under what is typed ── */
 .yu__e{display:grid;gap:.3rem;max-width:30rem}
-.yu__q{display:inline-flex;align-items:center;min-height:var(--tap);margin:0;padding:0;border:0;background:none;color:var(--color-heading);font:600 var(--text-base)/1.2 var(--font-body);text-align:left;cursor:pointer}
+.yu__q{display:inline-flex;align-items:center;min-height:var(--tap);margin:0;padding:.55rem 0;border:0;background:none;color:var(--color-heading);font:600 var(--text-base)/1.2 var(--font-body);text-align:left;cursor:pointer}
 .yu__q::after{bottom:.35rem;clip-path:inset(0)}
 .yu__q:has(:focus-visible){outline:2.5px solid var(--color-focus);outline-offset:3px;border-radius:.8rem}
 .yu__q[data-off]{opacity:.5;pointer-events:none}
