@@ -675,6 +675,22 @@ function resetField<K extends keyof BrandEditorState>(field: K): void {
   ) as BrandEditorState[K];
 }
 
+/**
+ * Put some of the override map's keys back to what is saved, leaving the rest
+ * of the draft as it is: the map holds whole choices beside the fine-tunes, and
+ * undoing one of them must not undo the others.
+ */
+function resetOverrides(keys: readonly string[]): void {
+  if (!state.pending || !state.saved) return;
+  const saved = state.saved.tokenOverrides ?? {};
+  const next = { ...(state.pending.tokenOverrides ?? {}) };
+  for (const key of keys) {
+    if (key in saved) next[key] = saved[key] ?? null;
+    else delete next[key];
+  }
+  state.pending.tokenOverrides = next;
+}
+
 function getSavePayload(): BrandEditorState | null {
   return state.pending
     ? ($state.snapshot(state.pending) as BrandEditorState)
@@ -792,6 +808,7 @@ export const brandEditor = {
   discard,
   // Codex-cijzb · WP-1.5: per-field revert for the control-rail change-ledger.
   resetField,
+  resetOverrides,
   getSavePayload,
   markSaved,
 };

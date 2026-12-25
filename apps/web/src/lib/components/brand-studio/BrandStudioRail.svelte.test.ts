@@ -209,6 +209,29 @@ describe('BrandStudioRail', () => {
       ?.click();
     flushSync();
     expect(brandEditor.pending?.tokenOverrides['org-look']).toBe('drawn');
+
+    // The last thing read before a save says what it is, and its Reset takes
+    // back that alone.
+    brandEditor.setThemeTokenOverride('heading-color', '#a80d14');
+    flushSync();
+    const lines = () =>
+      [...document.querySelectorAll('.ledger__label')].map(
+        (el) => el.textContent
+      );
+    expect(lines()).toEqual([
+      'How your pages look: Drawn',
+      'Fine-tune & hero overrides',
+    ]);
+    document
+      .querySelector<HTMLButtonElement>(
+        '[aria-label="Reset How your pages look: Drawn"]'
+      )
+      ?.click();
+    flushSync();
+    expect(lines()).toEqual(['Fine-tune & hero overrides']);
+    expect(brandEditor.pending?.tokenOverrides).toEqual({
+      'heading-color': '#a80d14',
+    });
   });
 
   test('opening Your selling page tells the route, which turns the preview to it (12.3)', () => {

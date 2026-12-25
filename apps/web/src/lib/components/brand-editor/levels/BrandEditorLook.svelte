@@ -15,6 +15,7 @@
   import { brandEditor } from '$lib/brand-editor';
   import { withLook } from '$lib/brand-editor/look-choice';
   import { lookIn } from '$lib/look/look';
+  import { LOOK_WORDS } from './look-words';
 
   interface Props {
     /** The org's slug: what its look is depends on whether it may have one. */
@@ -24,17 +25,6 @@
   const { slug }: Props = $props();
 
   const uid = $props.id();
-
-  const WORDS: Record<Look, { label: string; says: string }> = {
-    today: {
-      label: 'Today’s pages',
-      says: 'The pages you have now, in your own colours and fonts.',
-    },
-    drawn: {
-      label: 'Drawn',
-      says: 'Paper, red ink and drawings made by hand.',
-    },
-  };
 
   const overrides = $derived(brandEditor.pending?.tokenOverrides ?? {});
   const look = $derived(lookIn(slug, overrides));
@@ -62,7 +52,7 @@
             aria-describedby="{uid}-help"
             onchange={() => choose(value)}
           />
-          <span><b>{WORDS[value].label}</b><i>{WORDS[value].says}</i></span>
+          <span><b>{LOOK_WORDS[value].label}</b><i>{LOOK_WORDS[value].says}</i></span>
         </label>
       {/each}
     </div>

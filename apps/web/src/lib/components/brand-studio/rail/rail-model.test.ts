@@ -6,6 +6,7 @@
  */
 import { describe, expect, test } from 'vitest';
 import type { BrandEditorState } from '$lib/brand-editor';
+import { CARD_STYLE_REGISTRY } from '$lib/card-styles/registry';
 import {
   controlMatchesQuery,
   diffBrandState,
@@ -206,6 +207,57 @@ describe('diffBrandState + isFieldDirty (change ledger)', () => {
     const pending = makeState({ tokenOverrides: { 'shader-preset': 'flow' } });
     const changes = diffBrandState(saved, pending);
     expect(changes.map((c) => c.field)).toContain('tokenOverrides');
+  });
+
+  describe('the choices kept in the override map', () => {
+    const labels = (
+      saved: Record<string, string | null>,
+      pending: Record<string, string | null>
+    ) =>
+      diffBrandState(
+        makeState({ tokenOverrides: saved }),
+        makeState({ tokenOverrides: pending })
+      ).map((c) => c.label);
+
+    test('are each named, with what they were changed to', () => {
+      expect(labels({}, { 'org-look': 'drawn' })).toEqual([
+        'How your pages look: Drawn',
+      ]);
+      expect(labels({ 'org-look': 'drawn' }, {})).toEqual([
+        'How your pages look: Today’s pages',
+      ]);
+      expect(labels({}, { 'card-style': 'frost' })).toEqual([
+        `Card style: ${CARD_STYLE_REGISTRY.frost.name}`,
+      ]);
+      expect(labels({}, { 'org-focus': 'watch' })).toEqual([
+        'What you mainly make: Mostly videos',
+      ]);
+      expect(labels({}, { 'front-lead': 'portal' })).toEqual([
+        'Your selling page opens with: The main portal',
+      ]);
+    });
+
+    test('stand beside the fine-tunes, which keep one line between them', () => {
+      expect(
+        labels(
+          { 'heading-color': '#111111' },
+          {
+            'heading-color': '#222222',
+            'shader-preset': 'flow',
+            'org-look': 'drawn',
+            'card-dial-frost-blur': '12',
+          }
+        )
+      ).toEqual([
+        'How your pages look: Drawn',
+        'Card style adjustments',
+        FIELD_LABELS.tokenOverrides,
+      ]);
+    });
+
+    test('say nothing when only the order of the map changed', () => {
+      expect(labels({ a: '1', b: '2' }, { b: '2', a: '1' })).toEqual([]);
+    });
   });
 
   test('isFieldDirty targets a single field', () => {

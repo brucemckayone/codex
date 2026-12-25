@@ -14,6 +14,7 @@
  * a field.
  */
 import type { BrandEditorState } from '$lib/brand-editor';
+import { overrideChanges } from './override-changes';
 
 // ── Group + control identity ────────────────────────────────────────────────
 
@@ -377,8 +378,12 @@ const LEDGER_FIELD_ORDER = Object.keys(
 ) as (keyof BrandEditorState)[];
 
 export interface FieldChange {
+  /** Which line this is: the field, or one choice kept inside the override map. */
+  readonly id: string;
   readonly field: keyof BrandEditorState;
   readonly label: string;
+  /** The override keys this line covers, when it is not the whole field. */
+  readonly keys?: readonly string[];
 }
 
 /** Deep value-equality for a single field via canonical JSON. */
@@ -400,6 +405,9 @@ export function isFieldDirty(
  * The change ledger: every field whose pending value differs from saved, with
  * its display label, in stable order. Empty array when nothing changed (or the
  * editor is closed). Drives the "N changes" count and the per-field Reset list.
+ *
+ * `tokenOverrides` gives a line for each choice kept inside it, by that
+ * choice's own name, and one for the fine-tunes (`override-changes.ts`).
  */
 export function diffBrandState(
   saved: BrandEditorState | null,
@@ -408,8 +416,16 @@ export function diffBrandState(
   if (!saved || !pending) return [];
   const changes: FieldChange[] = [];
   for (const field of LEDGER_FIELD_ORDER) {
-    if (!fieldEquals(saved[field], pending[field])) {
-      changes.push({ field, label: FIELD_LABELS[field] });
+    if (field === 'tokenOverrides') {
+      for (const change of overrideChanges(
+        saved.tokenOverrides ?? {},
+        pending.tokenOverrides ?? {},
+        FIELD_LABELS.tokenOverrides
+      )) {
+        changes.push({ field, ...change });
+      }
+    } else if (!fieldEquals(saved[field], pending[field])) {
+      changes.push({ id: field, field, label: FIELD_LABELS[field] });
     }
   }
   return changes;
