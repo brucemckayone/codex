@@ -38,6 +38,21 @@
   const buy = $derived(access.ok && takes.kind === 'price' ? createCheckout.for(uid) : null);
   const buying = $derived((buy?.pending ?? 0) > 0);
 
+  /**
+   * Kit puts its error page in place of the whole page when a form's request
+   * fails: on a line that dropped, For you was gone. Said here, and they are
+   * where they were.
+   */
+  const form = $derived(
+    buy?.enhance(async ({ submit }) => {
+      try {
+        await submit();
+      } catch {
+        toast.error(m.checkout_refusal_problem());
+      }
+    })
+  );
+
   // A refusal in plain words, never the worker's own message.
   $effect(() => {
     const result = buy?.result;
@@ -59,7 +74,7 @@
     {here.playing ? m.drawn_pause() : way.words}<span class="hid">{m.drawn_portal_of({ title: piece.title })}</span>
   </button>
 {:else if buy}
-  <form class="fy-v__buy" {...buy}>
+  <form class="fy-v__buy" {...form}>
     <input type="hidden" name="contentId" value={piece.id} />
     <input type="hidden" name="cancelUrl" value={page.url.href} />
     <!-- Said to be off while it waits, never `disabled`: that would drop the focus. A second press asks for nothing. -->

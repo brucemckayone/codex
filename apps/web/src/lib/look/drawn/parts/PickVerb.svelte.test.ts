@@ -29,7 +29,10 @@ const shop = vi.hoisted(() => ({
   keys: [] as string[],
   pending: 0,
   result: undefined as { success: false; code?: string } | undefined,
-  asked: vi.fn(),
+  /** The request itself; it rejects when the line drops. */
+  asked: vi.fn<() => Promise<void>>(),
+  /** What Kit does when a form's own function throws: its error page. */
+  errorPage: vi.fn(),
   changed: () => {},
   read: () => {},
 }));
@@ -40,10 +43,16 @@ vi.mock('$lib/remote/checkout.remote', () => ({
       return {
         method: 'POST',
         action: '?/remote=checkout',
-        onsubmit: (event: SubmitEvent) => {
-          event.preventDefault();
-          shop.asked();
-        },
+        enhance: (
+          run: (form: { submit: () => Promise<void> }) => Promise<void>
+        ) => ({
+          method: 'POST',
+          action: '?/remote=checkout',
+          onsubmit: (event: SubmitEvent) => {
+            event.preventDefault();
+            run({ submit: async () => shop.asked() }).catch(shop.errorPage);
+          },
+        }),
         get pending() {
           shop.read();
           return shop.pending;
@@ -152,6 +161,17 @@ describe('what one press does under a pick', () => {
     now({ pending: 0 });
     expect(said.error).toHaveBeenCalledTimes(1);
     expect(said.error).toHaveBeenCalledWith(refusal);
+    expect(words()).toBe(KEEP);
+  });
+
+  it('a line that drops leaves the page where it was, and says so', async () => {
+    shop.asked.mockRejectedValueOnce(new Error('Failed to fetch'));
+    draw(PIECE);
+    button().click();
+    await vi.waitFor(() =>
+      expect(said.error).toHaveBeenCalledWith(m.checkout_refusal_problem())
+    );
+    expect(shop.errorPage).not.toHaveBeenCalled();
     expect(words()).toBe(KEEP);
   });
 
