@@ -8,7 +8,7 @@
 -->
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { drawRings, type RingStage } from '../draw/rings';
+  import { drawRings, type RingStage, roundDot } from '../draw/rings';
 
   interface Props {
     stages: readonly RingStage[];
@@ -21,6 +21,8 @@
     whole?: boolean;
     href?: (n: number) => string;
     label?: string;
+    /** The dot that was pressed, counted from 1: a line is drawn round it. */
+    picked?: number | null;
   }
 
   const {
@@ -33,6 +35,7 @@
     whole = false,
     href,
     label,
+    picked = null,
   }: Props = $props();
 
   const id = $props.id();
@@ -48,6 +51,7 @@
   const drawing = $derived(
     drawRings(stages, { width, next, at, names, numbers: numbers ?? !!href, whole, text })
   );
+  const pick = $derived(picked === null ? null : (drawing.dots.find((d) => d.n === picked) ?? null));
 </script>
 
 {#snippet dot(d: (typeof drawing.dots)[number])}
@@ -102,4 +106,5 @@
     {/if}
   {/each}
   {#if drawing.place}<path class="pr-place" d={drawing.place} />{/if}
+  {#if pick}<path class="pr-pick" d={roundDot(pick)} />{/if}
 </svg>

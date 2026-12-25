@@ -3,10 +3,10 @@
   tests make it inside one and are handed what it answered.
 -->
 <script lang="ts">
-  import { createWalk, type Walk, type WalkEvents, type WalkOpened } from '../walk.svelte';
+  import { createWalk, type Walk, type WalkEvents, type WalkOpened, type WalkWays } from '../walk.svelte';
 
-  const props: WalkOpened & { events?: WalkEvents; give: (walk: Walk) => void } = $props();
-  const walk = createWalk(props, props.events);
+  const props: WalkOpened & { events?: WalkEvents; ways?: WalkWays; give: (walk: Walk) => void } = $props();
+  const walk = createWalk(props, props.events, props.ways);
   props.give(walk);
 </script>
 

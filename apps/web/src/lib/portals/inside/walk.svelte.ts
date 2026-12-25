@@ -17,13 +17,15 @@
  *  - where they are, its address kept in step, and Back to where they came from.
  *
  * It does not hold focus, scrolling, words or a drawer: those are the page's,
- * through `WalkEvents`. Going in and ticking go through `./entry` only.
+ * through `WalkEvents`. Going in, ticking and taking back go through `./entry`
+ * only. Where two looks walk differently, `WalkWays` says how.
  *
  * Call it while the page's component is being made: it follows its life.
  */
 import { onMount, untrack } from 'svelte';
 import { browser } from '$app/environment';
-import { afterNavigate, goto, replaceState } from '$app/navigation';
+import { afterNavigate, goto, pushState, replaceState } from '$app/navigation';
+import { page } from '$app/state';
 import {
   learnPlace,
   loadCourseCompletionsFromServer,
@@ -35,9 +37,10 @@ import { player } from '$lib/components/player/global-player.svelte';
 import type { CourseDashboardData } from '$lib/journeys/types';
 import { readPracticeInside } from '$lib/remote/inside.remote';
 import { AT_HOME, insideHref, practiceKey } from './address';
-import { goIn, tickOff } from './entry';
+import { goIn, takeBack, tickOff } from './entry';
 import {
   daysAway,
+  type InsidePath,
   type InsidePractice,
   type InsideView,
   insidePathOf,
@@ -64,14 +67,27 @@ export interface WalkOpened {
   backHref: string;
 }
 
+/** How a look walks, where it is not as today's page does. */
+export interface WalkWays {
+  /**
+   * Each move is a step in history: Back goes to the one before, and out of
+   * the portal from the first. Without it one Back leaves, from anywhere.
+   */
+  steps?: boolean;
+  /** Any practice can be marked done, in any order. Without it, their next one only. */
+  anyOrder?: boolean;
+}
+
 /** What the page does for itself when something has happened. */
 export interface WalkEvents {
-  /** They have moved: the page's own scroll, focus and drawer follow. */
-  moved?: () => void;
-  /** Practice `n` is marked done (the path says so already), its Undo open. */
-  marked?: (n: number) => void;
+  /** They have moved: the page's own scroll, focus and drawer follow. `back`: by the browser. */
+  moved?: (how: { back: boolean }) => void;
+  /** Practice `n` is marked done (the path says so already), its Undo open. `was`: the path before. */
+  marked?: (n: number, was: InsidePath) => void;
   /** The Undo was pressed: `n` is as it was, and nothing was written. */
   unmarked?: (n: number) => void;
+  /** Going in is what settled that they have finished it: the last of it was done elsewhere. */
+  finished?: () => void;
 }
 
 /** Marked done here and not yet written. */
@@ -85,13 +101,23 @@ interface Just {
 
 const FRESH_MS = 900;
 
+/**
+ * The film or recording they took back while it stood at its end. It is still
+ * there when they come back to it, and must not tick itself again.
+ */
+let takenBackAtEnd: string | null = null;
+
 const plainClick = (e?: MouseEvent) =>
   !e || !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0);
 
 export type Walk = ReturnType<typeof createWalk>;
 
 /** @param opened - The page's props, whole: taken apart they stop following the load. */
-export function createWalk(opened: WalkOpened, events: WalkEvents = {}) {
+export function createWalk(
+  opened: WalkOpened,
+  events: WalkEvents = {},
+  ways: WalkWays = {}
+) {
   // ── What is done: the server's, then this browser's own (the progress store) ──
   let hydrated = $state(false);
   const progress = useLiveQuery(
@@ -218,15 +244,23 @@ export function createWalk(opened: WalkOpened, events: WalkEvents = {}) {
   });
 
   // ── The view, and moving ──
-  let view = $state<InsideView>(untrack(() => opened.view));
+  /** The view an address names; null for one that names none of this path. */
+  function viewAt(at: string | undefined): InsideView | null {
+    if (at === AT_HOME) return { kind: 'home' };
+    const x = at ? path.list.find((p) => practiceKey(p) === at) : undefined;
+    return x ? { kind: 'practice', n: x.n } : null;
+  }
+  /** The first step's view: its address may name none. */
+  const begun = untrack(() => opened.view);
+  /** The step they stand on. A page come back to stands on the one it was left at. */
+  let step = untrack(() => (ways.steps ? page.state.insideAt : undefined));
+  let view = $state<InsideView>(untrack(() => viewAt(step) ?? begun));
   const here = $derived(
     view.kind === 'practice' ? (path.list[view.n] ?? null) : null
   );
-  const hrefOf = (v: InsideView) =>
-    insideHref(
-      opened.course.slug,
-      v.kind === 'home' ? AT_HOME : practiceKey(path.list[v.n])
-    );
+  const atOf = (v: InsideView) =>
+    v.kind === 'home' ? AT_HOME : practiceKey(path.list[v.n]);
+  const hrefOf = (v: InsideView) => insideHref(opened.course.slug, atOf(v));
   const portalHref = (slug: string) => insideHref(slug);
 
   /** Write the done line's completion: it belonged to the page it was said on. */
@@ -240,28 +274,66 @@ export function createWalk(opened: WalkOpened, events: WalkEvents = {}) {
   function go(next: InsideView, e?: MouseEvent) {
     if (!plainClick(e)) return;
     e?.preventDefault();
+    // A press on where they are is not a step.
+    if (ways.steps && atOf(next) === atOf(view)) return;
     commit();
     view = next;
-    replaceState(hrefOf(next), {});
+    if (ways.steps) {
+      step = atOf(next);
+      pushState(hrefOf(next), { insideAt: step });
+    } else {
+      replaceState(hrefOf(next), {});
+    }
     if (next.kind === 'practice') want(path.list[next.n]);
-    events.moved?.();
+    events.moved?.({ back: false });
+  }
+
+  if (ways.steps) {
+    // The browser's own Back and Forward: Kit says which step it is now.
+    $effect(() => {
+      const at = page.state.insideAt;
+      untrack(() => {
+        if (at === step) return;
+        step = at;
+        commit();
+        view = viewAt(at) ?? begun;
+        if (here) want(here);
+        events.moved?.({ back: true });
+      });
+    });
   }
 
   // ── Mark as done, Undo, and a film played to its end ──
   function markDone(n: number, source: 'manual' | 'auto' = 'manual') {
     const x = path.list[n];
-    if (!x || path.next?.n !== n) return;
+    if (!x || (ways.anyOrder ? x.state === 'done' : path.next?.n !== n)) return;
+    const was = path;
     commit();
     hold({ contentId: x.contentId, n, source, fresh: true });
     first = false;
     // (`path` reads the done line's practice as done now)
-    events.marked?.(n);
+    events.marked?.(n, was);
   }
   function undo() {
     const j = unwritten;
     if (!j) return;
     hold(null);
     events.unmarked?.(j.n);
+  }
+  /**
+   * A practice that is done is not done any more. Gone here at once; false
+   * when the server would not take it back, and then it stands again.
+   */
+  async function markNotDone(n: number): Promise<boolean> {
+    const x = path.list[n];
+    if (!x) return true;
+    if (endedPiece === x.contentId) takenBackAtEnd = endedFor = x.contentId;
+    if (unwritten?.contentId === x.contentId) {
+      undo();
+      return true;
+    }
+    const putBack = await takeBack(opened.dashboard, opened.orgId, x.contentId);
+    return putBack !== null;
   }
   /** What Undo is about: the same one until it changes, however often it is read. */
   const said = $derived(just && { n: just.n, fresh: just.fresh });
@@ -275,7 +347,7 @@ export function createWalk(opened: WalkOpened, events: WalkEvents = {}) {
       return () => clearTimeout(t);
     }
   });
-  let endedFor: string | null = null;
+  let endedFor = takenBackAtEnd;
   // The piece that has played to its end, or null: read on every playback tick, but
   // the effect below runs only when it changes, never per tick.
   const endedPiece = $derived.by(() => {
@@ -290,13 +362,19 @@ export function createWalk(opened: WalkOpened, events: WalkEvents = {}) {
   $effect(() => {
     // A film or recording of this portal played to its end counts as done when it is your next.
     const id = endedPiece;
-    if (!id) return;
+    if (!id) {
+      // Playing again: its next end is a new one.
+      if (ways.anyOrder) endedFor = takenBackAtEnd = null;
+      return;
+    }
     untrack(() => {
       if (endedFor === id) return;
       const x = path.list.find((p) => p.contentId === id);
       if (!x) return;
       endedFor = id;
-      if (path.next?.n === x.n) markDone(x.n, 'auto');
+      takenBackAtEnd = null;
+      // (`markDone` keeps the rule: their next, or any that is not done yet)
+      markDone(x.n, 'auto');
     });
   });
 
@@ -326,7 +404,15 @@ export function createWalk(opened: WalkOpened, events: WalkEvents = {}) {
       at: now,
     });
     hydrated = true;
-    void goIn(dashboard, orgId);
+    // Come back to by the browser, on a practice the load did not read.
+    if (here) want(here);
+    void goIn(dashboard, orgId).then((answer) => {
+      if (
+        answer?.ok === true &&
+        answer.finished.some((one) => one.courseId === dashboard.course.id)
+      )
+        events.finished?.();
+    });
     // The done line's completion is written as you leave, whichever way.
     const onHide = () => {
       if (document.visibilityState === 'hidden') commit();
@@ -380,6 +466,7 @@ export function createWalk(opened: WalkOpened, events: WalkEvents = {}) {
     goBack,
     toPortal,
     markDone,
+    markNotDone,
     undo,
     /** Ask again for the part on screen. */
     readAgain() {

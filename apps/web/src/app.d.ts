@@ -112,6 +112,12 @@ declare global {
        */
       frame?: 'you' | 'search' | 'piece';
       /**
+       * Where they are inside a portal, as its address says it (`home`, or a
+       * practice's), when each move there is a step in history
+       * (`$lib/portals/inside/walk.svelte`): Back goes to the one before.
+       */
+      insideAt?: string;
+      /**
        * The immersive listening view open, as a history step
        * (Codex-4mxee.10.6): Back closes it before it leaves the page.
        * See `$lib/components/AudioPlayer/ImmersiveShaderPlayer.svelte`.

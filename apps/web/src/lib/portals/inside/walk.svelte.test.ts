@@ -9,7 +9,7 @@ import type { PlaybackProgress } from '$lib/collections';
 import type { CourseDashboardData } from '$lib/journeys/types';
 import { mount, unmount } from '$tests/utils/component-test-utils.svelte';
 import type { InsidePracticePart, InsideRead } from './types';
-import type { Walk, WalkEvents, WalkOpened } from './walk.svelte';
+import type { Walk, WalkEvents, WalkOpened, WalkWays } from './walk.svelte';
 
 type Read = InsideRead<InsidePracticePart>;
 type Piece = { id: string } | null;
@@ -25,9 +25,13 @@ const STILL = {
 let rows = $state<Partial<PlaybackProgress>[]>([]);
 const player = $state({ ...STILL });
 
+/** The step of history they stand on, as Kit says it. */
+const kit = $state<{ state: { insideAt?: string } }>({ state: {} });
+
 const nav = vi.hoisted(() => ({
   arrived: null as ((at: { from: { url: URL } | null }) => void) | null,
   goto: vi.fn(),
+  pushState: vi.fn(),
   replaceState: vi.fn(),
 }));
 vi.mock('$app/environment', () => ({ browser: true, dev: false }));
@@ -36,7 +40,13 @@ vi.mock('$app/navigation', () => ({
     nav.arrived = fn;
   },
   goto: nav.goto,
+  pushState: nav.pushState,
   replaceState: nav.replaceState,
+}));
+vi.mock('$app/state', () => ({
+  get page() {
+    return kit;
+  },
 }));
 const store = vi.hoisted(() => ({
   learnPlace: vi.fn(),
@@ -59,8 +69,9 @@ vi.mock('$lib/components/player/global-player.svelte', () => ({
 const readPracticeInside = vi.hoisted(() => vi.fn());
 vi.mock('$lib/remote/inside.remote', () => ({ readPracticeInside }));
 const entry = vi.hoisted(() => ({
-  goIn: vi.fn(async () => null),
+  goIn: vi.fn(async (): Promise<unknown> => null),
   tickOff: vi.fn(async () => []),
+  takeBack: vi.fn(async (): Promise<(() => Promise<boolean>) | null> => null),
 }));
 vi.mock('./entry', () => entry);
 
@@ -137,7 +148,11 @@ const partAt = (contentId: string, seconds: number, restarts = 0): Read => ({
 const never = new Promise<never>(() => {});
 
 let page: ReturnType<typeof mount> | null = null;
-function open(over: Partial<WalkOpened> = {}, events?: WalkEvents): Walk {
+function open(
+  over: Partial<WalkOpened> = {},
+  events?: WalkEvents,
+  ways?: WalkWays
+): Walk {
   let walk: Walk | undefined;
   page = mount(WalkHarness, {
     target: document.body,
@@ -153,6 +168,7 @@ function open(over: Partial<WalkOpened> = {}, events?: WalkEvents): Walk {
       backHref: '/',
       ...over,
       events,
+      ways,
       give: (made: Walk) => {
         walk = made;
       },
@@ -176,6 +192,7 @@ const written = () => entry.tickOff.mock.calls.map((c) => c.slice(2));
 beforeEach(() => {
   rows = [isDone('a')];
   Object.assign(player, STILL);
+  kit.state = {};
   nav.arrived = null;
   vi.clearAllMocks();
   readPracticeInside.mockImplementation(() => never);
@@ -513,5 +530,145 @@ describe('moving, and Back', () => {
     expect(nav.goto).toHaveBeenCalledWith('/journeys/soft-belly/dashboard', {
       replaceState: true,
     });
+  });
+});
+
+describe('any order', () => {
+  const ANY = { anyOrder: true };
+
+  it('any practice can be marked done, and the page is given the path before', () => {
+    const marked = vi.fn();
+    const walk = open({}, { marked }, ANY);
+    walk.markDone(3);
+    flushSync();
+    expect(walk.path.done).toBe(2);
+    expect(walk.path.next?.contentId).toBe('b');
+    expect(marked).toHaveBeenCalledWith(
+      3,
+      expect.objectContaining({ done: 1 })
+    );
+    // One that is done already is not marked twice.
+    walk.markDone(0);
+    expect(marked).toHaveBeenCalledTimes(1);
+  });
+
+  it('one played to its end is done wherever it is on the path', () => {
+    const walk = open({}, {}, ANY);
+    Object.assign(player, {
+      piece: { id: 'd' },
+      started: true,
+      time: LENGTH,
+      duration: LENGTH,
+    });
+    flushSync();
+    expect(walk.just?.n).toBe(3);
+  });
+
+  it('one marked a moment ago is simply not marked: nothing is written', async () => {
+    const walk = open({}, {}, ANY);
+    walk.markDone(1);
+    expect(await walk.markNotDone(1)).toBe(true);
+    leave();
+    expect(entry.tickOff).not.toHaveBeenCalled();
+    expect(entry.takeBack).not.toHaveBeenCalled();
+  });
+
+  it('one done before is taken back through the server, and says when it was not', async () => {
+    const walk = open({}, {}, ANY);
+    entry.takeBack.mockResolvedValueOnce(async () => true);
+    expect(await walk.markNotDone(0)).toBe(true);
+    expect(entry.takeBack).toHaveBeenCalledWith(dashboardWith('a'), 'o1', 'a');
+    expect(await walk.markNotDone(0)).toBe(false);
+  });
+
+  it('one taken back at its end is not ticked again by coming back to it, and is by playing it again', async () => {
+    rows = [isDone('a'), isDone('b')];
+    Object.assign(player, {
+      piece: { id: 'b' },
+      started: true,
+      time: LENGTH,
+      duration: LENGTH,
+    });
+    const walk = open({}, {}, ANY);
+    entry.takeBack.mockResolvedValueOnce(async () => true);
+    await walk.markNotDone(1);
+    rows = [isDone('a')];
+    flushSync();
+    expect(walk.just).toBeNull();
+    leave();
+
+    const again = open({}, {}, ANY);
+    expect(again.just).toBeNull();
+    player.time = 10;
+    flushSync();
+    player.time = LENGTH;
+    flushSync();
+    expect(again.just?.n).toBe(1);
+  });
+});
+
+describe('a step in history for each move', () => {
+  const STEPS = { steps: true };
+  /** The browser went to another step: Kit says which. */
+  const step = (insideAt?: string) => {
+    kit.state = insideAt ? { insideAt } : {};
+    flushSync();
+  };
+
+  it('is made by a move, and not by a press on where they are', () => {
+    const walk = open({}, {}, STEPS);
+    walk.go({ kind: 'practice', n: 1 });
+    expect(nav.pushState).not.toHaveBeenCalled();
+    walk.go({ kind: 'home' });
+    expect(nav.pushState).toHaveBeenCalledWith(
+      '/journeys/bone-deep/dashboard?at=home',
+      { insideAt: 'home' }
+    );
+    expect(nav.replaceState).not.toHaveBeenCalled();
+  });
+
+  it('is gone back to by the browser, down to the one it was opened at', () => {
+    const moved = vi.fn();
+    const walk = open({}, { moved }, STEPS);
+    walk.go({ kind: 'practice', n: 2 });
+    step('c-slug');
+    walk.markDone(1);
+    expect(moved).toHaveBeenCalledTimes(1);
+    step();
+    expect(walk.view).toEqual({ kind: 'practice', n: 1 });
+    expect(moved).toHaveBeenLastCalledWith({ back: true });
+    // It left the practice, so what was marked on it is written.
+    expect(written()).toEqual([['b', 'manual']]);
+  });
+
+  it('is where they stand when they come back to the page, and its part is asked for', () => {
+    kit.state = { insideAt: 'd-slug' };
+    const walk = open({}, {}, STEPS);
+    expect(walk.view).toEqual({ kind: 'practice', n: 3 });
+    expect(readPracticeInside).toHaveBeenCalledWith({
+      courseId: 'c1',
+      practice: 'd-slug',
+    });
+  });
+});
+
+describe('finished somewhere else', () => {
+  it('is told once going in has settled it, for this portal only', async () => {
+    const finished = vi.fn();
+    const settled = (courseId: string) => ({
+      ok: true,
+      enrolledAt: DONE,
+      first: false,
+      finished: [{ courseId, title: '', completedAt: DONE }],
+    });
+    entry.goIn.mockResolvedValueOnce(settled('another'));
+    open({}, { finished });
+    await settle();
+    expect(finished).not.toHaveBeenCalled();
+    leave();
+    entry.goIn.mockResolvedValueOnce(settled('c1'));
+    open({}, { finished });
+    await settle();
+    expect(finished).toHaveBeenCalledTimes(1);
   });
 });
