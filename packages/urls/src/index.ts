@@ -23,4 +23,5 @@ export {
   SERVICE_SUBDOMAIN,
 } from './env-hosts';
 export { parseHost } from './parse-host';
+export { safeReturnPath } from './return-path';
 export type { EnvName, HostInfo, ServiceName } from './types';
