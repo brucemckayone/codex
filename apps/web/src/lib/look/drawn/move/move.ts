@@ -150,7 +150,7 @@ class Move {
     private readonly which: Which,
     navigation: Moving
   ) {
-    // Under the finish of a portal, or the menu of a phone, nothing of the page is seen, so nothing of it leaves.
+    // Under the finish of a portal nothing of the page is seen, so nothing of it leaves.
     const page = isCovered() ? [] : pageOf(main);
     this.addressOf = which.within ? placeOf : pathOf;
     this.from = navigation.from ? this.addressOf(navigation.from.url) : '';

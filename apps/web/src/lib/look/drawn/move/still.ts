@@ -328,8 +328,9 @@ function inDrawing(
 }
 
 /**
- * A dialog lies over the whole screen: the menu of a phone, the finish of a
- * portal. The app's shared one stands under the body, not in the page.
+ * A dialog lies over the whole screen: the finish of a portal. The app's
+ * shared one stands under the body, not in the page. (The menu of a phone
+ * shuts itself in the press, before the page is copied.)
  */
 export const isCovered = (): boolean =>
   [
