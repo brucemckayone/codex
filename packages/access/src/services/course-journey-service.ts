@@ -56,6 +56,7 @@ import {
   BaseService,
   ConflictError,
   ForbiddenError,
+  InternalServiceError,
   NotFoundError,
   PreconditionFailedError,
   type ServiceConfig,
@@ -100,9 +101,11 @@ import type {
   PageSeo,
   PageStatus,
   PlaylistEntry,
+  PortalEntry,
   PortalWorldId,
   PracticeCompletionRecord,
   PracticeContentType,
+  PracticeTick,
   SectionDesign,
 } from '@codex/shared-types';
 import {
@@ -130,6 +133,7 @@ import {
   type DisputeHold,
   resolveCourseDisputePauses,
 } from './content-access/access-decision';
+import { hasCourseEntitlement } from './content-access/entitlements-resolver';
 import {
   assertCourseCreatorCanBePaid,
   courseEarnsMoney,
@@ -143,6 +147,8 @@ import {
 } from './journey-card-fields';
 import { pageRevision } from './page-revision';
 import { touchPortalActivity } from './portal-activity';
+import { settleFinishedPortals } from './portal-finished';
+import { onThePath, portalsHolding } from './portal-path';
 import { resolvePracticeThumbnail } from './practice-thumbnail';
 import { findPreviewOnlyMedia, fullFilmEligible } from './sales-films';
 
@@ -396,6 +402,21 @@ function isPageKitDesign(design: unknown): boolean {
 const MAX_PAGE_IMAGES_NOMINATED_PER_SAVE = 100;
 
 /**
+ * How far somebody is in a portal, for every card of it. Finished stays
+ * finished when practices are added later, so it can be `completed` with one
+ * still to do; and one with everything done is `completed` before its day is
+ * written (`portal-finished.ts`).
+ */
+function progressStatus(
+  finishedOn: Date | null,
+  done: number,
+  total: number
+): JourneyProgressStatus {
+  if (finishedOn || (total > 0 && done >= total)) return 'completed';
+  return done > 0 ? 'in-progress' : 'not-started';
+}
+
+/**
  * Summarise the member-library journey-card rollup from the SAME curriculum +
  * completion shapes the dashboard uses (`practice_completions ⋈ stage_practices`,
  * SPEC §11). Flattens the curriculum in course order (stage → practice
@@ -403,7 +424,8 @@ const MAX_PAGE_IMAGES_NOMINATED_PER_SAVE = 100;
  */
 function rollUpEnrollment(
   stages: readonly JourneyStage[],
-  completions: readonly PracticeCompletionRecord[]
+  completions: readonly PracticeCompletionRecord[],
+  finishedOn: Date | null
 ): EnrolledCourseProgress {
   const completedIds = new Set(completions.map((c) => c.contentId));
   const ordered = [...stages]
@@ -413,12 +435,7 @@ function rollUpEnrollment(
   const total = ordered.length;
   const done = ordered.filter((p) => completedIds.has(p.contentId)).length;
   const percent = total > 0 ? Math.round((done / total) * 100) : 0;
-  const status: EnrolledCourseProgress['status'] =
-    total === 0 || done === 0
-      ? 'not-started'
-      : done >= total
-        ? 'completed'
-        : 'in-progress';
+  const status = progressStatus(finishedOn, done, total);
 
   const next = ordered.find((p) => !completedIds.has(p.contentId)) ?? null;
   // ISO-8601 strings sort lexicographically, so a string max == the latest date.
@@ -637,7 +654,7 @@ export class CourseJourneyService extends BaseService {
    * public page counts its curriculum ({@link loadPublicStages}): live
    * (non-deleted) stages by `sortOrder`, each holding its PUBLISHED,
    * non-deleted practices by `stage_practices.sortOrder`. `total` is the
-   * member's progress denominator ({@link loadPublishedCurriculumCounts}), and
+   * member's progress denominator ({@link loadCurriculumCounts}), and
    * `stage` and `position` are the piece's first place in that order. So a
    * draft practice or a deleted stage never moves them, and a deleted stage's
    * name never shows. A piece that is not itself a published practice there
@@ -1366,11 +1383,12 @@ export class CourseJourneyService extends BaseService {
    * deleted or was never released (see {@link loadCourseSummaryById}). The route has already confirmed the caller
    * `canEnterCourse` (entitlement gate), so this only projects the data.
    *
-   * NOTE (Round-D): if the entitled user has no `course_enrollments` row yet, a
-   * TRANSIENT enrollment (enrolledAt = now) is synthesised so the dashboard
-   * renders — SPEC §11 says an enrollment is created "on entitlement grant OR
-   * first dashboard access". Persisting that row is owned by WP-6's grant path
-   * (and a Phase-2 first-access write); this read never writes.
+   * Somebody a membership lets in has no `course_enrollments` row until they
+   * have been in once (SPEC §11: "on entitlement grant OR first dashboard
+   * access"). This read never writes one: SvelteKit runs a page's load when a
+   * pointer rests on its link, and that is not going in. It answers an
+   * enrollment of now, with `needsEntry`, and the page asks
+   * {@link enterPortal} once it is on screen.
    */
   async getCourseDashboard(
     userId: string,
@@ -1406,18 +1424,102 @@ export class CourseJourneyService extends BaseService {
             enrolledAt: enrollmentRow.enrolledAt.toISOString(),
             lastActivityAt: enrollmentRow.lastActivityAt?.toISOString() ?? null,
             completedAt: enrollmentRow.completedAt?.toISOString() ?? null,
+            needsEntry:
+              !enrollmentRow.completedAt &&
+              everyPracticeDone(stages, completions),
           }
         : {
-            // Transient first-access enrollment — see method NOTE.
+            // Not written down yet: see above.
             courseId,
             enrolledAt: new Date().toISOString(),
             lastActivityAt: null,
             completedAt: null,
+            needsEntry: true,
           };
 
       return { course, enrollment, stages, completions };
     } catch (error) {
       this.handleError(error, 'getCourseDashboard');
+    }
+  }
+
+  /**
+   * Somebody goes into a portal: the first time writes them down in it, as
+   * used now, and a portal they had finished without a tick to say so gets
+   * its day (a practice they hadn't done was taken out, or they had done
+   * everything before they were ever recorded).
+   *
+   * It asks {@link hasCourseEntitlement} itself, which is `canEnterCourse`,
+   * rather than trust its route to: a row written for somebody the portal is
+   * closed to would stay. The row is never read by that gate, so it can never
+   * let anybody in. A portal that is not there, was never released or belongs
+   * to a deleted org is refused in the same words, so the answer tells nobody
+   * what exists.
+   *
+   * Going in again writes nothing, and never moves the last activity: a tick
+   * or a saved place does that. Two at once write one row, and only one of
+   * them is `first`.
+   */
+  async enterPortal(userId: string, courseId: string): Promise<PortalEntry> {
+    try {
+      const [entitled, course] = await Promise.all([
+        hasCourseEntitlement(this.db, userId, courseId),
+        this.loadCourseSummaryById(courseId),
+      ]);
+      if (!entitled || !course) {
+        throw new ForbiddenError('This portal is not open to you');
+      }
+
+      return await this.txDb.transaction(async (tx) => {
+        const now = new Date();
+        const [written] = await tx
+          .insert(courseEnrollments)
+          .values({
+            userId,
+            courseId,
+            source: 'first_access',
+            enrolledAt: now,
+            lastActivityAt: now,
+          })
+          .onConflictDoNothing({
+            target: [courseEnrollments.userId, courseEnrollments.courseId],
+          })
+          .returning({ enrolledAt: courseEnrollments.enrolledAt });
+
+        const finished = await settleFinishedPortals(tx, userId, [courseId]);
+        if (written) {
+          return {
+            enrolledAt: written.enrolledAt.toISOString(),
+            first: true,
+            finished,
+          };
+        }
+
+        const [there] = await tx
+          .select({ enrolledAt: courseEnrollments.enrolledAt })
+          .from(courseEnrollments)
+          .where(
+            and(
+              eq(courseEnrollments.userId, userId),
+              eq(courseEnrollments.courseId, courseId)
+            )
+          )
+          .limit(1);
+        // The insert above found it, so it can only have been removed since.
+        if (!there) {
+          throw new InternalServiceError('The enrollment found was not there', {
+            userId,
+            courseId,
+          });
+        }
+        return {
+          enrolledAt: there.enrolledAt.toISOString(),
+          first: false,
+          finished,
+        };
+      });
+    } catch (error) {
+      this.handleError(error, 'enterPortal');
     }
   }
 
@@ -1491,36 +1593,51 @@ export class CourseJourneyService extends BaseService {
   }
 
   /**
-   * Record a practice completion, idempotently. The
+   * Tick a practice off: record its completion, idempotently. The
    * `uq_practice_completion_user_content` unique index makes a repeat a no-op:
    * `onConflictDoNothing()` inserts once, and a conflicting call reads back the
    * existing row so the caller always settles on the canonical record.
    *
    * A completion recorded is activity in every portal of the person's that
    * holds the piece: their enrollments' `lastActivityAt` moves in the same
-   * transaction (Codex-zuied). A repeat records nothing and moves nothing.
+   * transaction (Codex-zuied). A portal it was the last practice of is
+   * finished, and answered in `finished`: usually none or one, and two when
+   * the piece is in two. A repeat records nothing, moves nothing and answers
+   * none, so the moment is told once, on whichever device it happened.
+   *
+   * The route has asked `mayTick` first.
    */
   async recordPracticeCompletion(
     userId: string,
     contentId: string,
     source: CompletionSource
-  ): Promise<PracticeCompletionRecord> {
+  ): Promise<PracticeTick> {
     try {
-      const inserted = await this.txDb.transaction(async (tx) => {
+      const recorded = await this.txDb.transaction(async (tx) => {
         const [row] = await tx
           .insert(practiceCompletions)
           .values({ userId, contentId, source })
           .onConflictDoNothing()
           .returning();
-        if (row) await touchPortalActivity(tx, userId, contentId);
-        return row;
+        if (!row) return null;
+        const held = await portalsHolding(tx, contentId);
+        // Before the activity: this takes the records' locks in id order.
+        const finished = await settleFinishedPortals(
+          tx,
+          userId,
+          held.map((p) => p.courseId)
+        );
+        await touchPortalActivity(tx, userId, contentId);
+        return { row, finished };
       });
 
-      if (inserted) {
+      if (recorded) {
         return {
-          contentId: inserted.contentId,
-          completedAt: inserted.completedAt.toISOString(),
-          source: inserted.source as CompletionSource,
+          contentId: recorded.row.contentId,
+          completedAt: recorded.row.completedAt.toISOString(),
+          source: recorded.row.source as CompletionSource,
+          first: true,
+          finished: recorded.finished,
         };
       }
 
@@ -1533,16 +1650,19 @@ export class CourseJourneyService extends BaseService {
         columns: { contentId: true, completedAt: true, source: true },
       });
       if (!existing) {
-        // onConflictDoNothing suppressed the insert but no row is present — a
-        // concurrent delete raced us. Surface it rather than fabricate a record.
-        throw new Error(
-          'practice completion insert suppressed but no existing row found'
+        // onConflictDoNothing suppressed the insert but no row is present — it
+        // was taken back meanwhile. Surface it rather than fabricate a record.
+        throw new InternalServiceError(
+          'The completion found was taken back meanwhile',
+          { userId, contentId }
         );
       }
       return {
         contentId: existing.contentId,
         completedAt: existing.completedAt.toISOString(),
         source: existing.source as CompletionSource,
+        first: false,
+        finished: [],
       };
     } catch (error) {
       this.handleError(error, 'recordPracticeCompletion');
@@ -1682,7 +1802,7 @@ export class CourseJourneyService extends BaseService {
             completedAt: row.completedAt?.toISOString() ?? null,
           },
           enrollmentSource: row.source,
-          progress: rollUpEnrollment(stages, completions),
+          progress: rollUpEnrollment(stages, completions, row.completedAt),
           disputeHold: pauses.get(row.courseId) ?? null,
         });
       }
@@ -1909,7 +2029,7 @@ export class CourseJourneyService extends BaseService {
 
       const courseIds = unique.map((r) => r.courseId);
       const [counts, tierIds, topicSlugs] = await Promise.all([
-        this.loadPublishedCurriculumCounts(courseIds),
+        this.loadCurriculumCounts(courseIds, 'today'),
         loadPortalTierIds(this.db, organizationId, courseIds),
         loadPortalTopicSlugs(this.db, organizationId, courseIds),
       ]);
@@ -1949,16 +2069,16 @@ export class CourseJourneyService extends BaseService {
    * List the journeys the given user is ENROLLED in, within `organizationId`,
    * as enrolled cards with a progress rollup (SPEC §8.4 / §11). Scoped to the
    * user's `course_enrollments` whose course is a non-deleted course in the org
-   * with a non-deleted landing page. Progress = completed vs total PUBLISHED
-   * practices; `status` derives from the enrollment's `completedAt`
+   * with a non-deleted landing page. Progress = completed vs total of the
+   * practices on the path; `status` derives from the enrollment's `completedAt`
    * (authoritative) then the completion count. Newest activity first.
    *
    * Neither the course nor its page has to be PUBLISHED (Codex-yo4px): an
    * enrollment is sufficient authority for an owned read, and requiring
    * publication here emptied the shelf of everyone who had paid the moment a
-   * creator withdrew the sales page. Note the PRACTICE count deliberately
-   * still counts only published practices — that denominator is about the
-   * curriculum currently on offer, and the clamp below depends on it.
+   * creator withdrew the sales page. Nor does a PRACTICE: one taken down after
+   * it was out stays on the path of everybody in the portal, so it stays in
+   * their count (`path` in {@link loadCurriculumCounts}).
    *
    * `userId` is the SESSION user (the route never trusts a client id); the org
    * scopes the shelf to the space being browsed. Returns `[]` for a user with no
@@ -2054,7 +2174,7 @@ export class CourseJourneyService extends BaseService {
       const courseIds = unique.map((r) => r.courseId);
       const [counts, completedByCourse, tierIds, topicSlugs, nextByCourse] =
         await Promise.all([
-          this.loadPublishedCurriculumCounts(courseIds),
+          this.loadCurriculumCounts(courseIds, 'path'),
           this.loadCompletedPracticeCounts(userId, courseIds),
           loadPortalTierIds(this.db, organizationId, courseIds),
           loadPortalTopicSlugs(this.db, organizationId, courseIds),
@@ -2064,18 +2184,14 @@ export class CourseJourneyService extends BaseService {
       return unique.map((r) => {
         const total = counts.get(r.courseId)?.practiceCount ?? 0;
         const stageCount = counts.get(r.courseId)?.stageCount ?? 0;
-        // Clamp: a completion of a since-unpublished practice must never push the
-        // numerator past the (published) denominator.
+        // Clamp: the two counts are separate statements, so a curriculum saved
+        // between them must never show more done than there is.
         const completed = Math.min(
           completedByCourse.get(r.courseId) ?? 0,
           total
         );
         const percent = total > 0 ? Math.round((completed / total) * 100) : 0;
-        const status: JourneyProgressStatus = r.completedAt
-          ? 'completed'
-          : completed > 0
-            ? 'in-progress'
-            : 'not-started';
+        const status = progressStatus(r.completedAt, completed, total);
         return {
           pageId: r.pageId,
           slug: r.slug,
@@ -4925,20 +5041,23 @@ export class CourseJourneyService extends BaseService {
   }
 
   /**
-   * Batched MEMBER-visible curriculum counts for a set of courses (no N+1):
-   * non-deleted stages and their PUBLISHED, non-deleted practices. This is the
-   * count a member actually sees (matches the public sales page + the progress
-   * denominator) — distinct from {@link loadCourseRollups}, whose `practiceCount`
-   * counts ALL stage→practice associations for the studio view regardless of the
-   * content's publish state. Courses with no matching stage simply don't appear.
+   * Batched curriculum counts for a set of courses (no N+1), over non-deleted
+   * stages. `today` counts the practices published now, as the public card and
+   * the sales page show them. `path` counts what somebody in the portal sees on
+   * its path (`portal-path.ts`), a practice since taken down included, so their
+   * card, the path and the day they finished all agree. Distinct from
+   * {@link loadCourseRollups}, whose `practiceCount` counts ALL stage→practice
+   * associations for the studio view, whatever the content's publish state.
+   * Courses with no matching stage simply don't appear.
    *
    * `stageNames` (Codex-4mxee.12): the same stages by name, in their order, in
    * the same statement — a subquery per course, as the stage x practice join
    * would repeat each name once per practice. A stage has no publish state of
    * its own: live until soft-deleted, as `stageCount` counts it.
    */
-  private async loadPublishedCurriculumCounts(
-    courseIds: string[]
+  private async loadCurriculumCounts(
+    courseIds: string[],
+    counted: 'today' | 'path'
   ): Promise<
     Map<
       string,
@@ -4955,8 +5074,8 @@ export class CourseJourneyService extends BaseService {
       .select({
         courseId: courseStages.courseId,
         stageCount: sql<number>`count(distinct ${courseStages.id})`,
-        // count(content.id) counts only the rows where the published-content
-        // join matched — i.e. member-visible practices.
+        // count(content.id) counts only the rows where the content join
+        // matched, so a draft in the curriculum is not counted.
         practiceCount: sql<number>`count(${content.id})`,
         // The inner stages are `s`, so the outer reference is the grouped
         // course: its live stages, in the gate order (id breaks a tie).
@@ -4970,8 +5089,12 @@ export class CourseJourneyService extends BaseService {
         content,
         and(
           eq(content.id, stagePractices.contentId),
-          eq(content.status, CONTENT_STATUS.PUBLISHED),
-          isNull(content.deletedAt)
+          counted === 'path'
+            ? onThePath()
+            : and(
+                eq(content.status, CONTENT_STATUS.PUBLISHED),
+                isNull(content.deletedAt)
+              )
         )
       )
       .where(
@@ -4993,10 +5116,10 @@ export class CourseJourneyService extends BaseService {
   }
 
   /**
-   * Batched count of a user's completed practices per course (no N+1). A
-   * completion counts only when its content is a PUBLISHED, non-deleted practice
-   * of a non-deleted stage in one of `courseIds` — so the numerator can never
-   * exceed {@link loadPublishedCurriculumCounts}'s denominator. Keyed by courseId;
+   * Batched count of a user's completed practices per course (no N+1), of the
+   * same practices {@link loadCurriculumCounts} counts for a `path`: one in two
+   * stages counts twice in both, as the path lists it twice. So it can never
+   * pass that count, and reaches it when everything is done. Keyed by courseId;
    * a course with no completions simply doesn't appear.
    */
   private async loadCompletedPracticeCounts(
@@ -5009,7 +5132,7 @@ export class CourseJourneyService extends BaseService {
     const rows = await this.db
       .select({
         courseId: courseStages.courseId,
-        completed: sql<number>`count(distinct ${practiceCompletions.contentId})`,
+        completed: sql<number>`count(*)`,
       })
       .from(practiceCompletions)
       .innerJoin(
@@ -5025,11 +5148,7 @@ export class CourseJourneyService extends BaseService {
       )
       .innerJoin(
         content,
-        and(
-          eq(content.id, practiceCompletions.contentId),
-          eq(content.status, CONTENT_STATUS.PUBLISHED),
-          isNull(content.deletedAt)
-        )
+        and(eq(content.id, practiceCompletions.contentId), onThePath())
       )
       .where(
         and(
@@ -5204,16 +5323,7 @@ export class CourseJourneyService extends BaseService {
           isNull(mediaItems.deletedAt)
         )
       )
-      .where(
-        and(
-          inArray(stagePractices.stageId, stageIds),
-          or(
-            eq(content.status, CONTENT_STATUS.PUBLISHED),
-            isNotNull(content.publishedAt)
-          ),
-          isNull(content.deletedAt)
-        )
-      )
+      .where(and(inArray(stagePractices.stageId, stageIds), onThePath()))
       .orderBy(asc(stagePractices.sortOrder));
 
     const practicesByStage = new Map<string, JourneyPractice[]>();
@@ -5505,6 +5615,21 @@ function slugifyTitle(title: string): string {
       .trim()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-+|-+$/g, '') || 'untitled'
+  );
+}
+
+/**
+ * Whether every practice on the path is ticked. The path's own copy of the
+ * rule in `portal-finished.ts`: a portal with no practices is never done.
+ */
+function everyPracticeDone(
+  stages: readonly JourneyStage[],
+  completions: readonly PracticeCompletionRecord[]
+): boolean {
+  const practices = stages.flatMap((s) => s.practices);
+  const ticked = new Set(completions.map((c) => c.contentId));
+  return (
+    practices.length > 0 && practices.every((p) => ticked.has(p.contentId))
   );
 }
 

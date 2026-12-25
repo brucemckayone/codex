@@ -106,8 +106,32 @@ export interface JourneyEnrollment {
   courseId: string;
   enrolledAt: string;
   lastActivityAt: string | null;
-  /** Stamped when every required practice is complete. */
+  /** The day of the tick that finished it; it stays when practices are added. */
   completedAt: string | null;
+  /**
+   * On the dashboard's read only: going in would write something, because
+   * nobody has recorded this person in the portal yet, or because everything
+   * in it is done and it has no finished day. The inside asks for the entry
+   * when this is true, once it is on screen. Absent: an older worker, or
+   * another read. Do not ask.
+   */
+  needsEntry?: boolean;
+}
+
+/** A portal somebody has just finished, and the day of their last tick in it. */
+export interface FinishedPortal {
+  courseId: string;
+  title: string;
+  completedAt: string;
+}
+
+/** What going into a portal answers. */
+export interface PortalEntry {
+  enrolledAt: string;
+  /** True once: this was the first time they went in. */
+  first: boolean;
+  /** This portal, when going in is what settled that it was finished. */
+  finished: FinishedPortal[];
 }
 
 /**
@@ -119,6 +143,14 @@ export interface PracticeCompletionRecord {
   contentId: string;
   completedAt: string;
   source: CompletionSource;
+}
+
+/** What ticking a practice off answers. An older worker sends neither field. */
+export interface PracticeTick extends PracticeCompletionRecord {
+  /** False for a repeat: it was ticked already, here or on another device. */
+  first?: boolean;
+  /** The portals this tick has just finished: none for a repeat. */
+  finished?: FinishedPortal[];
 }
 
 /**

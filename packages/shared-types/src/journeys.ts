@@ -842,8 +842,32 @@ export interface JourneyEnrollment {
   courseId: string;
   enrolledAt: string;
   lastActivityAt: string | null;
-  /** Stamped when every required practice is complete. */
+  /** The day of the tick that finished it; it stays when practices are added. */
   completedAt: string | null;
+  /**
+   * On the dashboard's read only: going in would write something, because
+   * nobody has recorded this person in the portal yet, or because everything
+   * in it is done and it has no finished day. The inside asks for the entry
+   * when this is true, once it is on screen. Absent: an older worker, or
+   * another read. Do not ask.
+   */
+  needsEntry?: boolean;
+}
+
+/** A portal somebody has just finished, and the day of their last tick in it. */
+export interface FinishedPortal {
+  courseId: string;
+  title: string;
+  completedAt: string;
+}
+
+/** What going into a portal answers. */
+export interface PortalEntry {
+  enrolledAt: string;
+  /** True once: this was the first time they went in. */
+  first: boolean;
+  /** This portal, when going in is what settled that it was finished. */
+  finished: FinishedPortal[];
 }
 
 /**
@@ -854,6 +878,14 @@ export interface PracticeCompletionRecord {
   contentId: string;
   completedAt: string;
   source: CompletionSource;
+}
+
+/** What ticking a practice off answers. */
+export interface PracticeTick extends PracticeCompletionRecord {
+  /** False for a repeat: it was ticked already, here or on another device. */
+  first: boolean;
+  /** The portals this tick has just finished: none for a repeat. */
+  finished: FinishedPortal[];
 }
 
 /**
@@ -1492,24 +1524,27 @@ export interface JourneySellMedia {
  * A journey the CURRENT USER is enrolled in (Codex-oi2w4 — the library "Your
  * journeys" shelf + "Jump back in" continue rail). The discovery card plus the
  * user's progress rollup and status. Per-user: the route reads `userId` from the
- * session, never the client. `percent`/`completedPractices` are scoped to the
- * SAME published curriculum as {@link JourneyCardView.practiceCount}, so the
- * numerator can never exceed the denominator.
+ * session, never the client. Its counts, `practiceCount` included, are of the
+ * practices on their path: a practice taken down after it was out stays there
+ * for somebody in the portal, while the public card counts what is out today.
  */
 export interface EnrolledJourneyCard extends JourneyCardView {
   /** Completed practices (from `practice_completions`) for this user. */
   completedPractices: number;
-  /** Total published, non-deleted practices in the course. */
+  /** Every practice on their path; the same number as `practiceCount`. */
   totalPractices: number;
-  /** 0–100, integer; 0 when the course has no published practices yet. */
+  /** 0–100, integer; 0 when there are no practices on it yet. */
   percent: number;
   status: JourneyProgressStatus;
   enrolledAt: string;
   lastActivityAt: string | null;
-  /** Stamped when the enrollment is complete (drives the `completed` status). */
+  /**
+   * The day they finished (drives the `completed` status). It stays when
+   * practices are added, so there can be one still to do.
+   */
   completedAt: string | null;
   /**
-   * What this person does next here, or null when every published practice
+   * What this person does next here, or null when every practice on the path
    * is done or there are none (Codex-4mxee.3.4). OPTIONAL-additive: an older
    * worker omits it.
    */

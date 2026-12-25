@@ -842,6 +842,28 @@ export async function resolveHasContentAccess(
 }
 
 /**
+ * May the user tick this piece off as done? Whoever may open it; and whoever
+ * may enter a portal it is on the path of. The second is not the first: a
+ * free or a followers' practice opens to nobody once it is taken down
+ * ({@link GRANT_SURVIVES_UNPUBLICATION}), and it stays on the path
+ * (`portal-path.ts`). Were its tick refused, nobody could finish the portal.
+ */
+export async function resolveMayTick(
+  deps: {
+    db: DatabaseClient;
+    purchaseService: PurchaseVerifier;
+    obs: ObservabilityClient;
+  },
+  userId: string,
+  contentId: string
+): Promise<boolean> {
+  if (await resolveHasContentAccess(deps, userId, contentId)) return true;
+  const row = await findPolicyRow(deps.db, contentId);
+  if (!row || !isContentReleased(row)) return false;
+  return contentReachableViaOwnedCourse(deps.db, userId, contentId);
+}
+
+/**
  * The policy row the boolean adapters read, or `undefined` for missing or
  * soft-deleted content, or content of a deleted organisation.
  *

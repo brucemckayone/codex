@@ -35,7 +35,7 @@ import {
 import { error } from '@sveltejs/kit';
 import { z } from 'zod';
 import { command, form, getRequestEvent, query } from '$app/server';
-import type { PracticeCompletionRecord } from '$lib/journeys/types';
+import type { PracticeTick } from '$lib/journeys/types';
 import { logger } from '$lib/observability';
 import type {
   CourseOffer,
@@ -56,6 +56,7 @@ import { ApiError } from '$lib/server/errors';
 import { persistPracticeCompletion } from '$lib/server/journeys/round-d-seam';
 import { requestApi } from '$lib/server/request-reads';
 import { getSubdomainContext } from '$lib/utils/subdomain';
+import { whyNot } from './why-not';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // WP-3 · Public course sales page (awaited shell + streamed preview)
@@ -173,11 +174,13 @@ const markCompleteSchema = z.object({
  * SELF-SCOPED, and that is the whole authorisation story: `contentId` is the only
  * input, the worker derives the user from the FORWARDED SESSION (the seam's
  * `_userId` parameter is vestigial and unused), and the row is unique per
- * (user, content) — so no caller can record a completion for anyone else.
+ * (user, content) — so no caller can record a completion for anyone else. The
+ * worker refuses a piece that is not open to them (403), and answers the portals
+ * this tick finished.
  */
 export const markPracticeCompleted = command(
   markCompleteSchema,
-  async ({ contentId, source }): Promise<PracticeCompletionRecord> => {
+  async ({ contentId, source }): Promise<PracticeTick> => {
     const event = getRequestEvent();
     const userId = event.locals.user?.id;
     if (!userId) error(401, 'Sign in to record progress');
@@ -1246,7 +1249,7 @@ const drawing = drawnPicture(
 /** What became of a cover's drawings; `message` is the worker's own words. */
 type CoverEngravingResult =
   | { ok: true; coverEngraving: CoverEngraving | null }
-  | { ok: false; why: 'changed' | 'refused'; message: string };
+  | { ok: false; why: 'changed' | 'busy' | 'refused'; message: string };
 
 /**
  * Keep a cover's two drawings, made in this browser from the cover whose
@@ -1255,7 +1258,8 @@ type CoverEngravingResult =
  * their size and weight, and keeps both or neither.
  *
  * `changed` means the cover is another one by now: load it, and draw that.
- * Every other refusal is `refused`, in words the creator can act on. Anything
+ * `busy` means too many at once: wait, and send the same pair again. Every
+ * other refusal is `refused`, in words the creator can act on. Anything
  * that isn't a refusal throws, as the cover's own upload does.
  */
 export const uploadCoverEngraving = command(
@@ -1291,7 +1295,8 @@ export const uploadCoverEngraving = command(
       return { ok: true, coverEngraving };
     } catch (err) {
       if (ApiError.isApiError(err) && err.status >= 400 && err.status < 500) {
-        const why = err.status === 409 ? 'changed' : 'refused';
+        const known = whyNot(err);
+        const why = known === 'changed' || known === 'busy' ? known : 'refused';
         return { ok: false, why, message: err.message };
       }
       throw err;

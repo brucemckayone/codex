@@ -29,7 +29,7 @@
 import type { DatabaseClient } from '@codex/database';
 import { courseEnrollments, entitlements } from '@codex/database/schema';
 import type { StoredEntitlementSource } from '@codex/shared-types';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, isNull, ne, sql } from 'drizzle-orm';
 
 /**
  * A write-capable query client. Both the base `DatabaseClient` and a transaction
@@ -227,13 +227,21 @@ export async function revokeCourseSubscriptionEntitlement(
  * Auto-create the `course_enrollments` side-record for a course grant (D-G).
  * Idempotent via `uq_course_enrollment_user_course`. Enrollment is the
  * library/progress shelf, NOT the access gate.
+ *
+ * Somebody may be recorded in it already, and the record then says the
+ * strongest way in they have had: the member pages read `source` to know a
+ * portal was bought.
+ * - Bought wins over everything, a plan of the portal's own included, and
+ *   nothing is ever said over it.
+ * - Anything else is said only over `first_access`: a membership opened it,
+ *   and they had been in (content-api).
  */
 export async function autoEnroll(
   client: EntitlementWriteClient,
   params: {
     userId: string;
     courseId: string;
-    source: StoredEntitlementSource | 'tier_subscription' | 'first_access';
+    source: StoredEntitlementSource;
   }
 ): Promise<void> {
   await client
@@ -243,5 +251,12 @@ export async function autoEnroll(
       courseId: params.courseId,
       source: params.source,
     })
-    .onConflictDoNothing();
+    .onConflictDoUpdate({
+      target: [courseEnrollments.userId, courseEnrollments.courseId],
+      set: { source: params.source, updatedAt: new Date() },
+      setWhere:
+        params.source === 'course_purchase'
+          ? ne(courseEnrollments.source, 'course_purchase')
+          : eq(courseEnrollments.source, 'first_access'),
+    });
 }
