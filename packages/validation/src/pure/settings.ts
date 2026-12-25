@@ -26,6 +26,19 @@ export type Look = (typeof LOOKS)[number];
 export const DEFAULT_LOOK: Look = 'today';
 export const LOOK_KEY = 'org-look';
 
+/**
+ * The spaces that may wear a look other than today's, by their slug (the
+ * owner, 2026-12-25: MARROW only for now; its slug is its first name). The one
+ * list: the brand save refuses a look from any other space, and the web app
+ * offers the choice and reads the saved value for these alone.
+ */
+const MAY_CHOOSE_LOOK: ReadonlySet<string> = new Set(['of-blood-and-bones']);
+
+/** Whether this space may choose its look. */
+export function mayChooseLook(slug: string | null | undefined): boolean {
+  return !!slug && MAY_CHOOSE_LOOK.has(slug);
+}
+
 // ============================================================================
 // Card Style
 // ============================================================================
