@@ -11,6 +11,7 @@
   @prop {string} text
   @prop {'h1' | 'h2' | 'p'} [tag] - The element that is read out
   @prop {boolean} [sentence] - A sentence, not a name: it breaks where it breathes
+  @prop {boolean} [alone] - A short name may stand on one row
 -->
 <script lang="ts">
   import { letterWidth } from '../letters';
@@ -21,12 +22,13 @@
     text: string;
     tag?: 'h1' | 'h2' | 'p';
     sentence?: boolean;
+    alone?: boolean;
     track: number;
   }
 
-  const { id, text, tag = 'h2', sentence = false, track }: Props = $props();
+  const { id, text, tag = 'h2', sentence = false, alone = false, track }: Props = $props();
 
-  const rows = $derived(sentence ? sentenceRows(text) : nameRows(text, tag === 'h2'));
+  const rows = $derived(sentence ? sentenceRows(text) : nameRows(text, alone));
   const fit = $derived(fitOf(rows, (words) => letterWidth(words, track)));
 </script>
 

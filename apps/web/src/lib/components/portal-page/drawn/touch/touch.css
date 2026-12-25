@@ -996,6 +996,9 @@
     font-size: clamp(1.5rem, 1.95vw, 1.8125rem);
     letter-spacing: var(--track);
   }
+  #end a {
+    text-decoration: underline;
+  }
   #end .org a {
     text-decoration: none;
   }

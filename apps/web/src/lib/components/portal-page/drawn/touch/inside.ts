@@ -366,6 +366,8 @@ export function makeInside(
   /** What of the canvas this opening can touch, in its own pixels from its foot: left, bottom, width, height. Null for none. */
   function cutOf(o: Shown, y: number) {
     const m = o.amp * 2.6 + (o.bow ?? 0) + (o.give?.[2] ?? 0) * 1.3 + 4;
+    // The light on the ground fades out this far past the ends of its line (`ends` in LIVE).
+    const past = o.ground ? 60 : 0;
     const lit = o.ground
       ? o.ground >= 1
         ? H * 2
@@ -373,11 +375,11 @@ export function makeInside(
       : o.b + m - y;
     const x0 = Math.max(
       0,
-      Math.floor((o.side ? 0 : o.l + (o.dx ?? 0) - m) * sharp)
+      Math.floor((o.side ? 0 : o.l + (o.dx ?? 0) - m - past) * sharp)
     );
     const x1 = Math.min(
       canvas.width,
-      Math.ceil((o.side ? W : o.r + m) * sharp)
+      Math.ceil((o.side ? W : o.r + m + past) * sharp)
     );
     const y0 = Math.max(0, Math.floor((H - lit) * sharp));
     const y1 = Math.min(

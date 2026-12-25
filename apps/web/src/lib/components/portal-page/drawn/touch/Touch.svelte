@@ -126,7 +126,7 @@
         </h2>
         <BigWords id="g{n}" tag="p" sentence text={stage.gloss} {track} />
       {:else}
-        <BigWords id="n{n}" text={stage.name} {track} />
+        <BigWords id="n{n}" alone text={stage.name} {track} />
       {/if}
       {#if wall === 'shut'}
         <button class="press rest" type="button" data-rest aria-pressed="false">Rest your hand here</button>
