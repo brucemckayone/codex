@@ -4,7 +4,7 @@
   description that matched where nothing else says why it is here.
 
   `best`: the first of them. It stands larger, and always says a little of
-  what it is.
+  what it is. One of the quiet pictures (`../quiet`) stays small there too.
 -->
 <script lang="ts">
   import { portalTakesOf, takesOf } from '$lib/for-you/takes';
@@ -14,6 +14,7 @@
   import Icon from '../parts/Icon.svelte';
   import Photo from '../parts/Photo.svelte';
   import Yours from '../parts/Yours.svelte';
+  import { isQuiet } from '../quiet';
   import { howPiece, howPortal, whatIs, whatPortal } from '../say';
   import { partOf, saidAlready, type TopicWords } from './find';
 
@@ -62,13 +63,15 @@
         : partOf(hit.description, tokens)
   );
 
+  const small = $derived(!best || (!!hit.piece && isQuiet(hit.piece)));
+
   let lost = $state(false);
   const drawing = $derived(!lost && !!hit.portal && !!(hit.portal.coverEngraving || hit.portal.coverImageUrl));
 </script>
 
 {#snippet marked(text: string)}{#each markParts(text, tokens) as part, i (i)}{#if part.mark}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}{/snippet}
 
-<li class={['it', best && 'sr__b']}>
+<li class={['it', best && 'sr__b']} data-small={best && small ? '' : undefined}>
   <div class="it__a">
     {#if hit.portal}
       <span class="it__p it__p--art" data-travels="drawing:portal/{hit.portal.courseId}">
@@ -79,7 +82,7 @@
         {/if}
       </span>
     {:else if hit.kind !== 'portal'}
-      <Photo class="it__p" src={hit.thumbnail} kind={hit.kind} sizes={best ? '(max-width: 43.75rem) 40vw, 17rem' : '5rem'} travels="picture:piece/{hit.piece?.id}" />
+      <Photo class="it__p" src={hit.thumbnail} kind={hit.kind} sizes={small ? '5rem' : '(max-width: 43.75rem) 40vw, 17rem'} travels="picture:piece/{hit.piece?.id}" />
     {/if}
     <div class="it__w">
       <svelte:element this={`h${level}`} class="it__t">

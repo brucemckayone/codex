@@ -37,6 +37,7 @@
   import type { IconName } from '../draw/icons';
   import Failed from '../parts/Failed.svelte';
   import Icon from '../parts/Icon.svelte';
+  import { isQuiet } from '../quiet';
   import { countPieces } from '../say';
   import { addressOf, soughtIn } from './address';
   import { soughtNow } from './at';
@@ -94,6 +95,7 @@
     onleave: () => onleave?.(),
     find: ({ tokens, server, place }) => find({ tokens, server, place, held, topicWords }),
     begins: () => soughtIn(soughtNow()),
+    label: (scope) => m.search_in({ where: takenOf('', scope, names).map((one) => one.label).join(', ') }),
   });
 
   const typed = $derived(wordsIn(search.q));
@@ -139,11 +141,17 @@
   });
   const restWays = $derived(foundWays.filter((way) => way !== leadWay));
 
+  /** Three things in a topic, none of the quiet pictures before the others. */
+  const nearestIn = (slug: string) => {
+    const there = held.filter((hit) => hit.piece && hit.topics.includes(slug));
+    const quiet = (hit: SearchHit) => !!hit.piece && isQuiet(hit.piece);
+    return [...there.filter((hit) => !quiet(hit)), ...there.filter(quiet)].slice(0, 3);
+  };
   /** Nothing answers: the topic nearest to a feeling, and three things in it. */
   const nearest = $derived.by(() => {
     const slug = topicForFeeling(typed, ways.map((way) => way.slug));
     const way = ways.find((one) => one.slug === slug);
-    return way ? { way, hits: held.filter((hit) => hit.piece && hit.topics.includes(way.slug)).slice(0, 3) } : null;
+    return way ? { way, hits: nearestIn(way.slug) } : null;
   });
 
   // ── The filter ───────────────────────────────────────────────────────
@@ -290,7 +298,7 @@
         {#if taken.length > 0}
           <TakeOff {taken} {go} clear={everywhere} after={() => search.field} />
           <p class="sr__else">
-            <a class="ink-under" href={everywhere} onclick={(event) => carry(event, everywhere, go)}>
+            <a href={everywhere} onclick={(event) => carry(event, everywhere, go)}>
               {outside.length === 0
                 ? m.search_all({ org: org.name })
                 : outside.length === 1

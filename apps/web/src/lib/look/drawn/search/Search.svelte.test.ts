@@ -449,6 +449,18 @@ describe('finding', () => {
     expect(found()).toEqual(expect.arrayContaining(['held', 'bone']));
   });
 
+  it('keeps a quiet picture small, the best match or not', async () => {
+    draw();
+    await open();
+    await type('held');
+    const best = one('.sr [data-sr-best]')?.closest('li');
+    expect(best?.hasAttribute('data-small')).toBe(true);
+    await type('copal');
+    expect(
+      one('.sr [data-sr-best]')?.closest('li')?.hasAttribute('data-small')
+    ).toBe(false);
+  });
+
   it('says that a slip was read as another word', async () => {
     draw();
     await open();
@@ -528,6 +540,10 @@ describe('where it looks', () => {
     expect(location.hash).toBe('#search=smoke&kind=video');
     expect(found()).not.toContain('smoke-low');
     expect(says()).toContain('One more in all of Bones');
+    // Said in the look's words, to somebody who only hears it as well.
+    expect(one('.sr [role=status]')?.textContent).toBe(
+      '2 results for “smoke” in Films'
+    );
     press(button(/^Take off Films$/));
     await settle(400);
     expect(location.hash).toBe('#search=smoke');

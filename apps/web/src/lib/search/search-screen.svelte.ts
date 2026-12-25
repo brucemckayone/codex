@@ -91,6 +91,8 @@ export interface SearchOf {
    * is kept: those in the address the page was opened at.
    */
   begins?(): { words: string; scope: SearchScope } | null;
+  /** A look's own words for where it looks ("in Reads"), said in the count and beside a recent search. */
+  readonly label?: (scope: SearchScope) => string;
 }
 
 export type SearchFind = (asked: {
@@ -235,10 +237,10 @@ export function createSearch(of: SearchOf) {
   const chips = $derived(scopeChips(scope, names));
   const placeholder = $derived(placeholderOf(scope, names, of.org.name));
   const filtersOnCount = $derived(scopeCount(scope));
+  const labelOf = (on: SearchScope): string =>
+    of.label?.(on) ?? scopeLabel(on, names);
   const where = $derived(
-    scopeOn(scope)
-      ? scopeLabel(scope, names)
-      : m.search_in_all({ org: of.org.name })
+    scopeOn(scope) ? labelOf(scope) : m.search_in_all({ org: of.org.name })
   );
 
   /** A topic or a maker whose name you typed: one tap narrows to it. */
@@ -412,7 +414,7 @@ export function createSearch(of: SearchOf) {
         recents,
         gated,
         scope,
-        scopeOn(scope) ? scopeLabel(scope, names) : ''
+        scopeOn(scope) ? labelOf(scope) : ''
       )
     );
   }
