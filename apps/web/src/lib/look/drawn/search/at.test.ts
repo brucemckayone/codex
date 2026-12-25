@@ -8,13 +8,18 @@ import {
 const app = vi.hoisted(() => ({
   page: { state: {} as { frame?: string } },
   landed: null as ((navigation: { type: string }) => void) | null,
+  up: false,
 }));
 vi.mock('$app/state', () => ({ page: app.page }));
 vi.mock('$app/navigation', () => ({
   afterNavigate: (fn: (navigation: { type: string }) => void) => {
     app.landed = fn;
   },
-  replaceState: (url: string) => history.replaceState(null, '', url),
+  replaceState: (url: string) => {
+    // As Kit does: refused until its router is up, which is after "enter".
+    if (!app.up) throw new Error('before router is initialized');
+    history.replaceState(null, '', url);
+  },
 }));
 
 import Harness from './AtHarness.test.svelte';
@@ -27,6 +32,9 @@ function draw() {
   const open = vi.fn();
   mounted = mount(Harness, { target: document.body, props: { open } });
   flushSync();
+  // Kit, as the first page is drawn: it says so, and then its router is up.
+  app.landed?.({ type: 'enter' });
+  app.up = true;
   return open;
 }
 
@@ -35,6 +43,7 @@ beforeEach(() => {
   at('/');
   soughtNow();
   app.page.state = {};
+  app.up = false;
 });
 afterEach(async () => {
   if (mounted) await unmount(mounted);
@@ -45,7 +54,6 @@ afterEach(async () => {
 describe('a page entered at the address of a search', () => {
   it('opens Search with it, and keeps an address of its own', () => {
     at('/explore?kind=video#search=smoke');
-    // Drawn after Kit has said that the page was entered: nobody tells it.
     const open = draw();
     vi.runAllTimers();
     expect(open).toHaveBeenCalledOnce();
@@ -53,14 +61,6 @@ describe('a page entered at the address of a search', () => {
     expect(soughtNow()).toBe('#search=smoke');
     // Once: opened again from its button, it begins afresh.
     expect(soughtNow()).toBe('');
-  });
-
-  it('opens it once, when it is told as well', () => {
-    at('/explore#search=smoke');
-    const open = draw();
-    app.landed?.({ type: 'enter' });
-    vi.runAllTimers();
-    expect(open).toHaveBeenCalledOnce();
   });
 
   it('opens it after a move to such an address', () => {

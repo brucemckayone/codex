@@ -18,6 +18,7 @@
 -->
 <script lang="ts">
   import { SEARCH_MIN_QUERY_LENGTH } from '@codex/validation/pure';
+  import { MediaQuery } from 'svelte/reactivity';
   import { replaceState } from '$app/navigation';
   import { page } from '$app/state';
   import type { EarlyPress } from '$lib/components/search/search-open';
@@ -157,6 +158,8 @@
   // ── The filter ───────────────────────────────────────────────────────
   const filter = createFilter('search');
   let line = $state<HTMLElement | null>(null);
+  /** The smallest phones, and large text: no room for the whole question. */
+  const narrow = new MediaQuery('(max-width: 23rem)', false);
   const groups = $derived(
     choiceGroups(
       filterGroups(search.hits, search.scope, search.ctx, search.topicOrder, search.started?.who ?? null),
@@ -285,7 +288,7 @@
         autocapitalize="off"
         spellcheck="false"
         maxlength={80}
-        placeholder={m.drawn_search_ask()}
+        placeholder={narrow.current ? m.drawn_search_ask_short() : m.drawn_search_ask()}
         oninput={search.typed}
       />
       {#if search.q}<button type="button" class="ink-under" onclick={search.clearWords}>{m.drawn_search_clear()}</button>{/if}

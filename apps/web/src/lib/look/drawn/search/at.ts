@@ -25,15 +25,16 @@ export function onSought(open: () => void) {
     replaceState(location.pathname + location.search, page.state);
     open();
   };
-  // The first page is entered before this is in it: Kit says so one microtask
-  // after it begins to draw, and the app draws in parts. So it is asked here
-  // too, a turn later, when the router is up.
+  // The first page is asked a turn after this is drawn, not as Kit says
+  // "enter": it says so before its router is up, and an address written then is
+  // refused, which leaves the router down for good. The app draws in parts, so
+  // it may also have been said before this was here.
   onMount(() => {
     const soon = setTimeout(ask);
     return () => clearTimeout(soon);
   });
   afterNavigate(({ type }) => {
-    if (type !== 'popstate') ask();
+    if (type !== 'enter' && type !== 'popstate') ask();
   });
 }
 

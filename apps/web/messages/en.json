@@ -6127,7 +6127,7 @@
   "drawn_plans_choose": "See the prices",
   "drawn_plans_inside": "See what is in it",
   "drawn_plans_yours": "Your plan.",
-  "drawn_plans_yours_say": "{plan}, the {org} membership. What it is, what else there is, and how to change it.",
+  "drawn_plans_yours_say": "What you have, what else there is, and how to change it.",
   "drawn_plans_turns": "What a year is like",
   "drawn_plans_night": "The first night.",
   "drawn_plans_night_say": "You turn out the light, lie down, and listen.",
@@ -6207,5 +6207,6 @@
   "drawn_player_small_sec": "Stops in {n} sec",
   "drawn_player_small_slept": "The sleep timer stopped it",
   "drawn_player_small_playing": "Playing",
-  "drawn_player_small_paused": "Paused"
+  "drawn_player_small_paused": "Paused",
+  "drawn_search_ask_short": "A word, or a feeling"
 }
