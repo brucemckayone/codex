@@ -71,4 +71,62 @@ describe('which Explore', () => {
       location: '/explore?by=u1',
     });
   });
+
+  const VISITOR = {
+    about: {},
+    portals: { ok: true, value: [] },
+    shelves: {
+      kinds: {
+        video: {
+          ok: true,
+          pieces: [
+            {
+              id: 'a',
+              title: 'A film',
+              contentType: 'video',
+              categorySlugs: ['breath'],
+              creator: { id: 'u1', name: 'Luzura' },
+            },
+          ],
+        },
+        audio: { ok: true, pieces: [] },
+        written: { ok: true, pieces: [] },
+      },
+      topics: { ok: true, value: [{ slug: 'breath', name: 'Breath' }] },
+      people: [
+        { id: 'u1', name: 'Luzura', username: 'luzura', avatarUrl: null },
+      ],
+      access: {
+        ok: true,
+        value: { team: false, tierId: null, following: false, bought: [] },
+      },
+    },
+  };
+
+  it('brings a visitor their page, with what the title and the tags are made from', async () => {
+    drawnPage.mockResolvedValue(DRAWN);
+    const address = '/explore?type=video&category=breath&creator=luzura';
+    expect(await open(address, { visitor: VISITOR })).toMatchObject({
+      drawn: null,
+      visiting: DRAWN,
+      content: { total: 1 },
+      creator: { name: 'Luzura' },
+      filters: { type: 'video', category: 'breath', q: '', page: 1 },
+    });
+    // Their links are kept: nobody is sent on.
+    expect(
+      await open('/explore?type=audio', { visitor: VISITOR })
+    ).toMatchObject({
+      content: { total: 0 },
+      filters: { type: 'audio' },
+      creator: null,
+    });
+  });
+
+  it("opens the address afresh for a visitor's tab that draws today's page", async () => {
+    drawnPage.mockResolvedValue(null);
+    void open('/explore', { visitor: VISITOR, notRead: true });
+    await new Promise((done) => setTimeout(done, 5));
+    expect(assign).toHaveBeenCalledTimes(1);
+  });
 });

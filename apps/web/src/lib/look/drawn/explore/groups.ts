@@ -40,9 +40,9 @@ export const kindWords = (kind: PieceType): string =>
     written: m.drawn_filter_reads,
   })[kind]();
 
-const wayWords = (way: Way): string =>
+const wayWords = (way: Way, visitor = false): string =>
   ({
-    open: m.drawn_explore_open,
+    open: visitor ? m.drawn_explore_free : m.drawn_explore_open,
     member: m.drawn_how_member,
     buy: m.drawn_explore_keep,
   })[way]();
@@ -67,6 +67,11 @@ export interface Choosing {
   chosen: Chosen;
   /** All that could be shown here, before any choice. */
   pieces: readonly Piece[];
+  /**
+   * The same before any words were typed: a choice stays where it was while
+   * they type, and says that it leaves nothing.
+   */
+  all?: readonly Piece[];
   ground: Ground;
   /** Those that hold something, in the curator's order. None in a topic's own page. */
   topics: readonly { slug: string; name: string }[];
@@ -75,19 +80,27 @@ export interface Choosing {
   org: string;
   /** The topic whose page this is: the kind is then a choice, and the topic is not. */
   inTopic?: string;
+  /** Somebody who has not joined: what is open to them once they do is "free". */
+  visitor?: boolean;
+  /** Where a set of choices is, when it is not where those inside have it. */
+  address?: (chosen: Chosen) => string;
 }
+
+/** The address of a set of choices, on this page. */
+export const addressIn = (of: Choosing, chosen: Chosen): string =>
+  of.address?.(chosen) ?? addressOf(chosen, of.inTopic);
 
 const OFF = { topic: null, who: null, len: null, by: null, pick: false };
 
 /** The same with one choice changed. A list of every topic is left behind. */
 const withOne = (
-  { chosen, inTopic }: Choosing,
-  name: Narrow | 'ord',
+  of: Choosing,
+  name: Narrow | 'ord' | 'kind',
   value: unknown
 ): string =>
-  addressOf(
-    Object.assign({ ...chosen, topics: false }, { [name]: value }),
-    inTopic
+  addressIn(
+    of,
+    Object.assign({ ...of.chosen, topics: false }, { [name]: value })
   );
 
 /** How many each value of one choice would leave, with the others as they are. */
@@ -113,9 +126,8 @@ function group<K extends Narrow>(
 ): ChoiceGroup | null {
   const count = counter(of, key);
   const { kind } = of.chosen;
-  const all = kind
-    ? of.pieces.filter((piece) => piece.contentType === kind)
-    : of.pieces;
+  const here = of.all ?? of.pieces;
+  const all = kind ? here.filter((piece) => piece.contentType === kind) : here;
   // What nothing here is, whatever else is chosen, is no choice; and one that
   // everything is leaves nothing out.
   const real = options.filter(
@@ -162,6 +174,23 @@ function noLength(of: Choosing): string | null {
     : m.drawn_explore_unknown({ count: capital(numberWord(n)) });
 }
 
+/** The kinds there are, each with what it would leave: for a page that has them nowhere else. */
+export function kindsOf(of: Choosing): Choice[] {
+  const count = counter(of, 'kind');
+  return KINDS.filter((kind) =>
+    (of.all ?? of.pieces).some((piece) => piece.contentType === kind)
+  ).map((kind) => {
+    const on = of.chosen.kind === kind;
+    return {
+      key: kind,
+      label: kindWords(kind),
+      on,
+      count: count((piece) => piece.contentType === kind),
+      href: withOne(of, 'kind', on ? null : kind),
+    };
+  });
+}
+
 export function groupsOf(of: Choosing): ChoiceGroup[] {
   const { chosen, ground, topics, makers, org } = of;
   const { access } = ground;
@@ -203,7 +232,7 @@ export function groupsOf(of: Choosing): ChoiceGroup[] {
           m.drawn_explore_who(),
           WAYS.map((way) => ({
             value: way,
-            label: wayWords(way),
+            label: wayWords(way, of.visitor),
             is: (piece: Piece) => waysOf(piece, access.value).includes(way),
           }))
         )
@@ -259,7 +288,7 @@ function says(of: Choosing, name: Narrow): string {
             chosen.topic ??
             '');
     case 'who':
-      return wayWords(chosen.who ?? 'open');
+      return wayWords(chosen.who ?? 'open', of.visitor);
     case 'len':
       return lengthWords(chosen.len ?? 'short', chosen.kind);
     case 'by':
@@ -299,17 +328,37 @@ export function nameOf(of: Choosing): string {
         (chosen.by && says(of, 'by')) ||
         (chosen.pick && says(of, 'pick'));
   if (what) {
-    return chosen.who === 'open' ? m.drawn_explore_what_open({ what }) : what;
+    if (chosen.who !== 'open') return what;
+    return of.visitor
+      ? m.drawn_explore_what_free({ what })
+      : m.drawn_explore_what_open({ what });
   }
   if (chosen.who) return says(of, 'who');
   if (chosen.len) return says(of, 'len');
   return m.drawn_explore_everything();
 }
 
-/** "Twelve things here, four open to you." With what they hold not read, only how many. */
-export function hereWords(count: number, open: number | null): string {
+/**
+ * "Twelve things here, four open to you." With what they hold not read, only
+ * how many. To a visitor they are "free", and that none is goes unsaid.
+ */
+export function hereWords(
+  count: number,
+  open: number | null,
+  visitor = false
+): string {
   const things = capital(countOf('thing', count));
-  if (open === null) return m.drawn_explore_here({ things });
+  if (open === null || (visitor && open === 0)) {
+    return m.drawn_explore_here({ things });
+  }
+  if (visitor) {
+    if (open < count) {
+      return m.drawn_explore_here_free({ things, open: numberWord(open) });
+    }
+    return count === 1
+      ? m.drawn_explore_here_free_one()
+      : m.drawn_explore_here_free_all({ things });
+  }
   if (open === count) {
     return count === 1
       ? m.drawn_explore_here_one()

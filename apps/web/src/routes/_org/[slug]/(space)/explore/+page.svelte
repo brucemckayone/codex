@@ -13,9 +13,10 @@
 
   URL writes are BATCHED through `updateFilters` — see its comment for why.
 
-  Where the org's look draws this page (`data.drawn`, somebody inside only), it
-  stands in the place of all of that, drawn from the org's sets. The title and
-  the tags are the same for both.
+  Where the org's look draws this page, it stands in the place of all of that:
+  for somebody inside from the org's sets (`data.drawn`), for a visitor from
+  what the load read once (`data.visiting`). The title and the tags are the
+  same for each.
 -->
 <script lang="ts">
   import { onMount } from 'svelte';
@@ -90,7 +91,7 @@
   // so cross-org cache contamination cannot mask the org catalogue.
   onMount(() => {
     // The drawn page has its own sets, and a move to it reads no list here.
-    if (data.drawn) return;
+    if (data.drawn || data.visiting) return;
     if (data.content?.items && data.org?.id) {
       hydrateCollection(
         { kind: 'content', orgId: data.org.id },
@@ -110,7 +111,7 @@
   // svelte-ignore state_referenced_locally
   let prevSignature = signatureOf(data.content?.items);
   $effect(() => {
-    if (data.drawn) return;
+    if (data.drawn || data.visiting) return;
     const currentItems = data.content?.items;
     const currentSignature = signatureOf(currentItems);
     if (currentItems && currentSignature !== prevSignature && data.org?.id) {
@@ -604,6 +605,9 @@
 {#each data.drawn && drawnSets ? [{ ...data.drawn, sets: drawnSets }] : [] as drawn ('drawn')}
 <drawn.Page data={drawn.sets} kind={null} org={data.org} again={readAgain} />
 {:else}
+{#each data.visiting && data.visitor ? [{ ...data.visiting, ...data.visitor }] : [] as visit ('visit')}
+<visit.Page shelves={visit.shelves} portals={visit.portals} about={visit.about} org={data.org} signedIn={!!data.user} membership={data.enableSubscriptions} />
+{:else}
 <div class="explore">
   <!--
     Creator feature banner — rendered only when the page is filtered by
@@ -800,6 +804,7 @@
 />
 
 <BackToTop />
+{/each}
 {/each}
 
 <style>

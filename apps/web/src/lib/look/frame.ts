@@ -18,6 +18,7 @@ const FOR_VISITORS: Readonly<Record<string, 'framed' | 'whole'>> = {
   // A portal's sales page (portal-sales).
   '/_org/[slug]/(space)/journeys/[journeySlug]': 'whole',
   '/_org/[slug]/(space)/content/[contentSlug]': 'framed',
+  '/_org/[slug]/(space)/explore': 'framed',
 };
 
 /** Never drawn, whoever looks: the studio, and its previews of today's public pages. */

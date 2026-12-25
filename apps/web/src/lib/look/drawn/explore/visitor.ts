@@ -7,10 +7,26 @@
  *
  * A visitor has no page for a kind or a topic: both are choices here. Pure.
  */
+import { gateSearchQuery } from '@codex/validation/pure';
+import { takesOf } from '$lib/for-you/takes';
+import type { ForYouAccess, ForYouRead } from '$lib/for-you/types';
 import type { Piece } from '$lib/kinds/filters';
+import type { ExploreShelves } from '$lib/org-copy/views/explore';
 import type { TopicPortal } from '$lib/topics/page';
+import * as m from '$paraglide/messages';
 import { found, wordsIn } from '../filter/find';
-import { type Chosen, NOTHING, type Order, readChosen } from './choose';
+import { isQuiet, quietLast } from '../quiet';
+import { howPiece } from '../say';
+import {
+  type Chosen,
+  inOrderOf,
+  isList,
+  NOTHING,
+  type Order,
+  readChosen,
+  stays,
+} from './choose';
+import { ROW, type TopicWay } from './order';
 
 export interface VisitorChosen extends Chosen {
   /** Words they typed. */
@@ -56,18 +72,22 @@ export function visitorAddress(
   chosen: Chosen & { q?: string },
   people: People = []
 ): string {
-  const query = new URLSearchParams();
-  if (chosen.kind) query.set('type', chosen.kind);
-  if (chosen.topic) query.set('category', chosen.topic);
-  if (chosen.who) query.set('who', chosen.who);
-  if (chosen.len) query.set('len', chosen.len);
+  const params = new URLSearchParams();
+  if (chosen.kind) params.set('type', chosen.kind);
+  if (chosen.topic) params.set('category', chosen.topic);
+  if (chosen.who) params.set('who', chosen.who);
+  if (chosen.len) params.set('len', chosen.len);
   const maker = people.find(({ id }) => id === chosen.by)?.username;
-  if (maker) query.set('creator', maker);
-  if (chosen.pick) query.set('featured', 'true');
+  if (maker) params.set('creator', maker);
+  if (chosen.pick) params.set('featured', 'true');
   const sort = SORT[chosen.ord];
-  if (sort) query.set('sort', sort);
-  if (chosen.q) query.set('q', chosen.q);
-  return query.size > 0 ? `/explore?${query}` : '/explore';
+  if (sort) params.set('sort', sort);
+  // The words are looked for here, among what the page holds. This route has
+  // a server read that takes them too, for today's page, so one or two
+  // letters never get into an address: the page sifts by those alone.
+  const q = gateSearchQuery(chosen.q);
+  if (q) params.set('q', q);
+  return params.size > 0 ? `/explore?${params}` : '/explore';
 }
 
 /** What a typed word is looked for in: the title, its line, its topics, its maker. */
@@ -115,4 +135,137 @@ export function portalsFound(
         ...(portal.stageNames ?? []),
       ])
   );
+}
+
+/**
+ * What would be open to them once they had joined: what "free" is counted by,
+ * and what comes before the rest. What they have bought is theirs already.
+ */
+export const onceJoined = (
+  access: ForYouRead<ForYouAccess>
+): ForYouRead<ForYouAccess> =>
+  access.ok
+    ? { ok: true, value: { ...access.value, following: true } }
+    : access;
+
+/**
+ * How a piece is had, for a visitor's card. A free read opens to anybody, and
+ * so does a free film for somebody signed in; a stranger joins first, because
+ * a stream is signed for a person. Not known, nothing is said.
+ */
+export function visitorHow(
+  piece: Piece,
+  access: ForYouRead<ForYouAccess>,
+  signedIn: boolean
+): string | null {
+  if (!access.ok) return null;
+  const { kind } = takesOf(piece, access.value);
+  if (kind === 'bought') return m.drawn_explore_yours();
+  if (kind !== 'open') return howPiece(piece, access);
+  return signedIn || piece.contentType === 'written'
+    ? m.drawn_explore_free()
+    : m.drawn_how_join();
+}
+
+/** Every piece that was read. */
+export const piecesIn = (kinds: ExploreShelves['kinds']): Piece[] =>
+  Object.values(kinds).flatMap((read) => (read.ok ? read.pieces : []));
+
+/** Those that pass everything chosen, the words among it. */
+export function foundIn(
+  shelves: ExploreShelves,
+  about: Readonly<Record<string, string>>,
+  chosen: VisitorChosen
+): Piece[] {
+  const topics = shelves.topics.ok ? shelves.topics.value : [];
+  const passes = stays(chosen, { access: onceJoined(shelves.access), topics });
+  return piecesIn(shelves.kinds).filter(
+    (piece) => passes(piece) && holds(chosen.q, saidOf(piece, about, topics))
+  );
+}
+
+/** Whether a list is asked for, and not the rows. */
+export const asksList = (chosen: VisitorChosen): boolean =>
+  isList(chosen) || chosen.q !== '';
+
+export interface VisitorRows {
+  fresh: Piece[];
+  free: Piece[];
+  kinds: Record<Piece['contentType'], Piece[]>;
+  topics: { way: TopicWay; pieces: Piece[] }[];
+}
+
+/**
+ * The rows with nothing chosen. Each prefers what the rows before it have not
+ * shown, so all of it gets its turn; the newest first among equals, and the
+ * quiet five last in each.
+ */
+export function visitorRows(
+  pieces: readonly Piece[],
+  ways: readonly TopicWay[],
+  isFree: (piece: Piece) => boolean
+): VisitorRows {
+  const newest = inOrderOf(pieces, 'new');
+  const shown = new Map<string, number>();
+  const row = (from: readonly Piece[]): Piece[] => {
+    const at = (piece: Piece) => shown.get(piece.id) ?? 0;
+    const out = [...from]
+      .sort((a, b) => Number(isQuiet(a)) - Number(isQuiet(b)) || at(a) - at(b))
+      .slice(0, ROW);
+    for (const piece of out) shown.set(piece.id, at(piece) + 1);
+    return quietLast(out);
+  };
+  const of = (type: Piece['contentType']) =>
+    row(newest.filter((piece) => piece.contentType === type));
+  return {
+    fresh: row(newest),
+    free: row(newest.filter(isFree)),
+    kinds: {
+      video: of('video'),
+      audio: of('audio'),
+      written: of('written'),
+    },
+    topics: ways.map((way) => ({
+      way,
+      pieces: row(newest.filter((piece) => way.pieces.includes(piece))),
+    })),
+  };
+}
+
+/**
+ * What today's title, canonical address and tags are made from, for this
+ * address: they are the same for either look.
+ */
+export function headOf(
+  shelves: ExploreShelves,
+  about: Readonly<Record<string, string>>,
+  params: URLSearchParams
+) {
+  const { people } = shelves;
+  const chosen = readVisitor(params, people);
+  const maker = people.find(({ id }) => id === chosen.by) ?? null;
+  const type: Piece['contentType'] | '' = chosen.kind ?? '';
+  const sort: 'newest' | 'oldest' | 'title' =
+    chosen.ord === 'old' ? 'oldest' : chosen.ord === 'az' ? 'title' : 'newest';
+  return {
+    total: foundIn(shelves, about, chosen).length,
+    creator: maker && {
+      ...maker,
+      bio: null,
+      socialLinks: null,
+      role: 'creator',
+      contentCount: piecesIn(shelves.kinds).filter(
+        (piece) => piece.creator.id === maker.id
+      ).length,
+    },
+    filters: {
+      q: chosen.q,
+      type,
+      sort,
+      category: chosen.topic ?? '',
+      creator: maker?.username ?? '',
+      featured: chosen.pick,
+      page: 1,
+    },
+  };
 }

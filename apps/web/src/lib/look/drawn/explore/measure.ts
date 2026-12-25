@@ -25,7 +25,7 @@ export function boxIn(root: DOMRect): (el: Element) => Box {
 /** The mark in the phone's top bar. */
 export function markIn(root: DOMRect): Source | null {
   const mark = document
-    .querySelector('.dr-bar .dr-me .dr-mark')
+    .querySelector(':is(.dr-bar, .vb) .dr-me .dr-mark')
     ?.getBoundingClientRect();
   return mark?.width
     ? { x: mark.left + mark.width / 2 - root.left, w: mark.width }
