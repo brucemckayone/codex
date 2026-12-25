@@ -411,12 +411,13 @@ describe('for somebody who has one', () => {
         tiers: SEVERAL,
         currentSubscription: holds('Trunk', {
           pendingTierChange: {
-            kind: 'tier',
+            kind: 'plan',
             tierId: 'Root',
             tierName: 'Root',
             billingInterval: 'month',
             amountCents: 500,
             effectiveAt: '2027-01-12T00:00:00.000Z',
+            laterPrice: null,
           },
         }),
       },

@@ -32,13 +32,15 @@ import type { Standing } from './standing.svelte';
 const tier = (id: string) => ({ id, name: id }) as SubscriptionTier;
 const basic = tier('basic');
 const top = tier('top');
-const MOVE = {
-  kind: 'tier',
+const MOVE: PendingTierChange = {
+  kind: 'plan',
   tierId: 'basic',
   tierName: 'Basic',
+  amountCents: 500,
   billingInterval: 'month',
   effectiveAt: '2027-01-12T00:00:00.000Z',
-} as PendingTierChange;
+  laterPrice: null,
+};
 
 const preview = (over: Partial<TierChangePreview> = {}): TierChangePreview => ({
   amountDueCents: 700,

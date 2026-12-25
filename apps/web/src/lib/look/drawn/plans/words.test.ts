@@ -35,14 +35,16 @@ const portal = (pageId: string, more: Partial<JourneyCardView> = {}) =>
     practiceCount: 4,
     ...more,
   }) as JourneyCardView;
-const move = (more: Partial<PendingTierChange> = {}) =>
-  ({
-    kind: 'tier',
-    tierId: 'soul',
-    tierName: 'Soul Path',
-    effectiveAt: '2027-01-12T00:00:00.000Z',
-    ...more,
-  }) as PendingTierChange;
+const move = (more: Partial<PendingTierChange> = {}): PendingTierChange => ({
+  kind: 'plan',
+  tierId: 'soul',
+  tierName: 'Soul Path',
+  amountCents: 1500,
+  billingInterval: 'month',
+  effectiveAt: '2027-01-12T00:00:00.000Z',
+  laterPrice: null,
+  ...more,
+});
 const date = formatSentenceDate('2027-01-12T00:00:00.000Z');
 
 describe('a plan’s price', () => {

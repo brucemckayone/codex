@@ -66,6 +66,12 @@ function readSubscription(envelope: SubscriptionEnvelope | undefined) {
   };
 }
 
+/** What a refusal says of itself: the server's own words, as shown until now. */
+const messageOf = (result: object): string =>
+  'message' in result && typeof result.message === 'string'
+    ? result.message
+    : '';
+
 export interface StandingDeps {
   /** The page's read, followed as its load runs again. */
   read: () => SubscriptionEnvelope | undefined;
@@ -173,7 +179,7 @@ export function createStanding(deps: StandingDeps) {
         cancelAtPeriodEnd = previousCancelAtPeriodEnd;
         reactivateError =
           scheduledElsewhereLine(failureOf(result)) ??
-          (result.message || 'Failed to reactivate subscription');
+          (messageOf(result) || 'Failed to reactivate subscription');
         return;
       }
       await tellTheRest();
@@ -207,7 +213,7 @@ export function createStanding(deps: StandingDeps) {
       const result = await resumeSubscription({ organizationId: deps.orgId() });
       if (!result.success) {
         status = previousStatus;
-        resumeError = result.message || 'Failed to resume subscription';
+        resumeError = messageOf(result) || 'Failed to resume subscription';
         return;
       }
       await tellTheRest();

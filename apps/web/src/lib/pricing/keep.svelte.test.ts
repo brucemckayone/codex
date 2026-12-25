@@ -19,13 +19,15 @@ import type { PendingTierChange } from '$lib/types';
 import { createKeep } from './keep.svelte';
 import type { Standing } from './standing.svelte';
 
-const MOVE = {
-  kind: 'tier',
+const MOVE: PendingTierChange = {
+  kind: 'plan',
   tierId: 'basic',
   tierName: 'Basic',
+  amountCents: 500,
   billingInterval: 'month',
   effectiveAt: '2027-01-12T00:00:00.000Z',
-} as PendingTierChange;
+  laterPrice: null,
+};
 
 /** Taking the kept plan clears the move, and the plan's name with it. */
 function holding() {
