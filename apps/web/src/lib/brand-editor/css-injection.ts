@@ -4,6 +4,7 @@ import {
   FOCUS_KEY,
   isSafeCssValue,
   LEAD_KEY,
+  LOOK_KEY,
   TOKEN_OVERRIDE_FONT_KEYS,
   TOKEN_OVERRIDE_MAX_ENTRIES,
   tokenOverrideEntryProblem,
@@ -305,8 +306,8 @@ const RETIRED_OVERRIDE_PREFIXES = ['hero-hide-', 'hero-opt-', 'topics-'];
  * clamped by `$lib/card-styles/resolve.ts`, then written on each card, so a
  * raw stored dial never reaches CSS; NOT every `card-*`, since
  * `card-hover-scale` is a real brand token), not the Front's focus or lead
- * (`org-focus`, `front-lead`: read by `$lib/front/front-model`), not a retired
- * one, and not a `shader-*`
+ * (`org-focus`, `front-lead`: read by `$lib/front/front-model`), not the look
+ * (`org-look`: read by `$lib/look/look`), not a retired one, and not a `shader-*`
  * key outside BRAND_PREFIX_KEYS. Every shader key a live preset or the shader
  * palette reads is in that set (`css-injection.test.ts` derives the reads from
  * `shader-config.ts`), so one outside it is a cut preset's param saved before
@@ -320,6 +321,7 @@ function emitsCssVar(key: string): boolean {
     key !== CARD_STYLE_KEY &&
     key !== FOCUS_KEY &&
     key !== LEAD_KEY &&
+    key !== LOOK_KEY &&
     !key.startsWith(CARD_DIAL_KEY_PREFIX) &&
     !RETIRED_OVERRIDE_KEYS.has(key) &&
     !RETIRED_OVERRIDE_PREFIXES.some((prefix) => key.startsWith(prefix)) &&
