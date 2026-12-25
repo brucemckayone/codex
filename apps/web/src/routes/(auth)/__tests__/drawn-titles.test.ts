@@ -46,12 +46,14 @@ const PAGES = [
   ['verify-email', 'Email Verification | Codex', 'Email Verification | MARROW'],
 ] as const;
 const routes = import.meta.glob<{ default: Component<never> }>(
-  '../*/+page.svelte'
+  '../*/+page.svelte',
+  // Read before a test begins: the first one is slow, and is no part of it.
+  { eager: true }
 );
 
-async function tab(page: string, joining: unknown): Promise<string> {
+function tab(page: string, joining: unknown): string {
   const { default: Page } =
-    (await routes[`../${page}/+page.svelte`]?.()) ?? expect.fail(page);
+    routes[`../${page}/+page.svelte`] ?? expect.fail(page);
   const { head } = render(Page, {
     props: {
       data: {
@@ -68,9 +70,9 @@ async function tab(page: string, joining: unknown): Promise<string> {
 }
 
 describe('the tab', () => {
-  it.each(PAGES)('of %s', async (page, before, drawn) => {
+  it.each(PAGES)('of %s', (page, before, drawn) => {
     // A space with no look of its own has a name too, and it is not said.
-    expect(await tab(page, null)).toBe(before);
-    expect(await tab(page, THEIRS)).toBe(drawn);
+    expect(tab(page, null)).toBe(before);
+    expect(tab(page, THEIRS)).toBe(drawn);
   });
 });
