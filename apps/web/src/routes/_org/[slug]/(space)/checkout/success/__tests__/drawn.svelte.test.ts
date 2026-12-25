@@ -214,6 +214,24 @@ describe('back from paying for a piece, drawn', () => {
     expect(document.activeElement).toBe(document.querySelector('h1'));
   });
 
+  test('and whoever has gone on to something else meanwhile keeps it', async () => {
+    vi.useFakeTimers();
+    open({ verification: read('recording'), unlock: Promise.resolve(null) });
+    await theMinute();
+    invalidateMock.mockImplementation(async () =>
+      given({ verification: UNLOCKED })
+    );
+    const elsewhere = document.body.appendChild(
+      document.createElement('input')
+    );
+    button()?.click();
+    elsewhere.focus();
+    await vi.advanceTimersByTimeAsync(10);
+    flushSync();
+    expect(title()).toBe('It is yours.');
+    expect(document.activeElement).toBe(elsewhere);
+  });
+
   test("nothing will record it: we're on it, support with the reference, and it never asks", async () => {
     vi.useFakeTimers();
     open({

@@ -6,6 +6,7 @@
 -->
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { focusIfLost } from '$lib/utils/focus-if-lost';
   import * as m from '$paraglide/messages';
 
   interface Props {
@@ -39,13 +40,14 @@
   }: Props = $props();
 
   // What was pressed goes when its answer comes: the title takes the focus,
-  // so nobody on a keyboard is put back at the top of the page.
+  // so nobody on a keyboard is put back at the top of the page. An answer can
+  // take seconds: whoever has gone on to something else since keeps it.
   let name = $state<HTMLElement | null>(null);
   let pressed = false;
   $effect(() => {
     if (again || !pressed) return;
     pressed = false;
-    name?.focus({ preventScroll: true });
+    focusIfLost(name, null, { preventScroll: true });
   });
 
   function press() {
