@@ -118,8 +118,16 @@ div.dropdown-content.cmenu {
    the part's own bones, so it has the part's size from the part's own rules;
    here is only what a shape does not have. Nothing shows but the grey shapes:
    those keep the wait's threshold, and a ground or a line would not. */
-.dr-wait :is(.cd__p, .fy-t__p) {
+.dr-wait :is(.cd__p, .it__p, .fy-t__p) {
+  position: relative;
   background: none;
+}
+
+/* A picture's shape fills its box by its edges: the box has its height from
+   its width (`aspect-ratio`), and a height of 100% of that can come to none. */
+.dr-wait :is(.cd__p, .it__p, .fy-t__p) > .skeleton {
+  position: absolute;
+  inset: 0;
 }
 
 .dr-wait__line {
