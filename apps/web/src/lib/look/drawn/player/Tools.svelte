@@ -16,7 +16,7 @@
   interface Props {
     kind: PlayKind;
     /** Opens what waits to play; left out where nothing can. */
-    onnext?: (button: HTMLElement) => void;
+    onnext?: () => void;
     nextOpen?: boolean;
   }
 
@@ -82,7 +82,7 @@
   </Choice>
 {/if}
 {#if onnext}
-  <button type="button" data-tool="next" aria-label={nextLabel} title={nextLabel} aria-haspopup="dialog" aria-expanded={nextOpen} onclick={(event) => onnext(event.currentTarget)}>
+  <button type="button" data-tool="next" aria-label={nextLabel} title={nextLabel} aria-haspopup="dialog" aria-expanded={nextOpen} onclick={onnext}>
     <Icon name="list" /><b>{kind === 'audio' ? m.drawn_player_next() : ''}{waiting ? ` ${waiting}` : ''}</b>
   </button>
 {/if}

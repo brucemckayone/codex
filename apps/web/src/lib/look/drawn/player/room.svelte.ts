@@ -49,6 +49,8 @@ function alone(el: HTMLElement): void {
       if (beside === at || !(beside instanceof HTMLElement) || beside.inert) {
         continue;
       }
+      // Up next stands open beside it, on the whole screen too.
+      if (beside.dataset.overRoom !== undefined) continue;
       beside.inert = true;
       undo.push(() => {
         beside.inert = false;

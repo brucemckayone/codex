@@ -44,6 +44,14 @@
   opacity: 0;
   pointer-events: none;
 }
+/* Pulled down on a phone, it goes small along the finger (`../player/pull.ts`). */
+.film[data-pulled] {
+  z-index: var(--z-fixed);
+  transform-origin: 0 0;
+}
+.film[data-pulled] > :not(.film__p) {
+  opacity: 0;
+}
 .film[data-on]:not([data-awake]),
 .film[data-on]:not([data-awake]) * {
   cursor: none;

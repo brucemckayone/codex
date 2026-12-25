@@ -33,18 +33,21 @@
     /** Where they were in it, in seconds, before the player has it. */
     from: number;
     onplay: (from?: number) => void;
-    onnext?: (button: HTMLElement) => void;
+    onnext?: () => void;
     nextOpen?: boolean;
+    /** The page leads on itself when it ends. */
+    leads?: boolean;
     /** The page's own title and what goes with it: the room is its page. */
     head?: Snippet;
     slot: HTMLDivElement | null;
     box: HTMLElement | null;
   }
 
-  let { piece, start, here, from, onplay, onnext, nextOpen, head, slot = $bindable(), box = $bindable() }: Props = $props();
+  let { piece, start, here, from, onplay, onnext, nextOpen, leads = false, head, slot = $bindable(), box = $bindable() }: Props = $props();
 
   const begun = $derived(here && player.started && !player.ended);
-  const on = $derived(begun && !player.paused);
+  // One that failed was playing as far as its element ever said.
+  const on = $derived(begun && !player.paused && !player.face?.failed);
   const ended = $derived(here && player.ended);
   const waits = $derived(begun && !!player.face?.waiting);
   const length = $derived((here && player.duration) || piece.durationSeconds || 0);
@@ -264,7 +267,7 @@
     </div>
     {#if waits}<p class="hid" role="status">{m.drawn_player_loading()}</p>{/if}
     {#if ended}
-      <Ending after={start.after} onagain={() => onplay(0)} />
+      <Ending after={start.after} {leads} onagain={() => onplay(0)} />
     {:else if !begun}
       <p class="listen__l">
         <b>{start.words}.</b>

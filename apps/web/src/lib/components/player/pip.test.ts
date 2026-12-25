@@ -86,3 +86,34 @@ describe('a throw', () => {
     expect(nearestSpot(100, 700, 400, 800, pipSpots(visitor))).toBe('bl');
   });
 });
+
+describe('a look with every corner', () => {
+  const its = (narrow: boolean, docks = true) => ({
+    narrow,
+    docks,
+    corners: true,
+  });
+  test('the four corners and the dock, on a phone and on a desktop', () => {
+    const all = ['tl', 'tr', 'bl', 'br', 'dock'];
+    expect(pipSpots(its(true))).toEqual(all);
+    expect(pipSpots(its(false))).toEqual(all);
+    // Where there is no dock, there is none to go to.
+    expect(pipSpots(its(false, false))).toEqual(all.slice(0, 4));
+  });
+  test('a film begins top right on a phone, bottom right on a desktop', () => {
+    expect(pipStart('video', its(true))).toBe('tr');
+    expect(pipStart('video', its(false))).toBe('br');
+    expect(pipStart('audio', its(false))).toBe('dock');
+  });
+  test('a throw is always to a corner, over the dock too', () => {
+    const spots = pipSpots(its(true));
+    expect(nearestSpot(100, 700, 400, 800, spots)).toBe('bl');
+    expect(nearestSpot(300, 790, 400, 800, spots)).toBe('br');
+  });
+  test('the keys go down into the dock from either corner, and up to one', () => {
+    const spots = pipSpots(its(false));
+    expect(pipMove('tl', 'ArrowDown', spots)).toBe('bl');
+    expect(pipMove('bl', 'ArrowDown', spots)).toBe('dock');
+    expect(pipMove('dock', 'ArrowUp', spots)).toBe('br');
+  });
+});

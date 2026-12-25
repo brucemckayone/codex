@@ -29,8 +29,11 @@
     /** Up next the page knows (a portal's next practices). */
     queue?: PlayablePiece[];
     from?: string;
-    /** Something can wait to play here. */
-    upNext?: boolean;
+    /**
+     * The page leads on itself when it ends (a portal's inside has its own
+     * finish): nothing waits to play here, and nothing begins by itself.
+     */
+    leads?: boolean;
     /**
      * A recording's page is its room: the page's title and what goes with it
      * stand in it, beside the mark. A film's stand under it, on the page.
@@ -38,7 +41,7 @@
     head?: Snippet;
   }
 
-  const { piece, stream, step, start, queue, from, head }: Props = $props();
+  const { piece, stream, step, start, queue, from, leads = false, head }: Props = $props();
 
   let slot = $state<HTMLDivElement | null>(null);
   let box = $state<HTMLElement | null>(null);
@@ -52,7 +55,7 @@
     // page's own link is signed again.
     void player.piece?.id;
     void player.started;
-    if (slot) player.present({ piece, stream, el: slot, queue, from });
+    if (slot) player.present({ piece, stream, el: slot, queue, from, leads });
   });
   onMount(() => {
     const el = slot;
@@ -79,10 +82,14 @@
     else if (key === 'back') player.skip(-SKIP);
     else if (key === 'on') player.skip(SKIP);
     else if (key === 'sound') player.toggleSound();
-    else if (key === 'next') player.goOn();
+    else if (key === 'next') {
+      if (!leads) player.goOn();
+    }
     else room.toggle(key);
   }
 
+  /** What waits to play, opened from its own button. */
+  const next = $derived(leads ? {} : { onnext: () => (player.upNext = !player.upNext), nextOpen: player.upNext });
   const failed = $derived(here ? (player.face?.failed ?? null) : null);
 </script>
 
@@ -90,9 +97,9 @@
 
 <div class="pl" data-kind={piece.kind}>
   {#if piece.kind === 'audio'}
-    <Listen {piece} start={begins} {here} from={stream.initialProgress} onplay={play} {head} bind:slot bind:box />
+    <Listen {piece} start={begins} {here} from={stream.initialProgress} onplay={play} {...next} {leads} {head} bind:slot bind:box />
   {:else}
-    <Film {piece} poster={stream.poster} start={begins} {here} onplay={play} bind:slot bind:box />
+    <Film {piece} poster={stream.poster} start={begins} {here} onplay={play} {...next} {leads} bind:slot bind:box />
   {/if}
   {#if failed}
     <p class="film__bad" role="alert">{failed} <button type="button" class="ink-under" onclick={() => player.face?.retry()}>{m.drawn_try_again()}</button></p>

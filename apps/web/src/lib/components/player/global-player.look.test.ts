@@ -57,13 +57,13 @@ beforeEach(() => {
   vi.spyOn(media, 'pause').mockImplementation(() => {});
   Object.defineProperty(media, 'duration', { value: 600, configurable: true });
   detach = player.attach({ media: () => media, home: () => {} });
-  player.waits = true;
+  player.drawn = true;
 });
 afterEach(() => {
   player.close();
   player.onFace('video', null);
   player.onFace('audio', null);
-  player.waits = false;
+  player.drawn = false;
   detach();
   vi.useRealTimers();
 });
@@ -252,5 +252,115 @@ describe('what the player says of itself', () => {
     expect(player.face).toBe(recording);
     player.onFace('audio', null);
     expect(player.face).toBeNull();
+  });
+});
+
+describe('a page that leads on itself', () => {
+  const stage = (leads: boolean) => ({
+    piece: piece('a'),
+    stream: stream('a'),
+    el: document.createElement('div'),
+    leads,
+  });
+
+  test('nothing begins by itself on it, whatever waited from before', () => {
+    player.present(stage(true));
+    plays('a', ['b']);
+    player.onEnded();
+    expect(player.coming).toBeNull();
+    vi.advanceTimersByTime(NEXT_MS * 2);
+    expect(player.piece?.id).toBe('a');
+    expect(player.ended).toBe(true);
+  });
+
+  test('away from that page, the next one waits as ever', () => {
+    const its = stage(true);
+    player.present(its);
+    plays('a', ['b']);
+    player.withdraw(its.el);
+    player.onEnded();
+    expect(player.coming?.id).toBe('b');
+  });
+});
+
+describe('Up next, open beside what plays', () => {
+  test('it stands open when another is played, and goes when it is stopped', () => {
+    plays('a', ['b', 'c']);
+    player.upNext = true;
+    player.jump('b');
+    expect(player.upNext).toBe(true);
+    player.close();
+    expect(player.upNext).toBe(false);
+  });
+
+  test('one pressed on its own page takes the page along', () => {
+    const went = vi.fn();
+    const heard = (e: Event) => went((e as CustomEvent<string>).detail);
+    window.addEventListener('player:follow', heard);
+    plays('a', ['b', 'c', 'd']);
+    player.jump('b');
+    expect(went).not.toHaveBeenCalled();
+    player.present({
+      piece: piece('b'),
+      stream: stream('b'),
+      el: document.createElement('div'),
+    });
+    player.jump('d');
+    window.removeEventListener('player:follow', heard);
+    expect(went).toHaveBeenCalledWith('/content/d');
+    // What was before it went.
+    expect(ids()).toEqual([]);
+  });
+
+  test('without a look, it closes and the page stays, as it always has', () => {
+    player.drawn = false;
+    const went = vi.fn();
+    window.addEventListener('player:follow', went);
+    player.present({
+      piece: piece('a'),
+      stream: stream('a'),
+      el: document.createElement('div'),
+    });
+    plays('a', ['b']);
+    player.upNext = true;
+    player.jump('b');
+    window.removeEventListener('player:follow', went);
+    expect(player.upNext).toBe(false);
+    expect(went).not.toHaveBeenCalled();
+  });
+});
+
+describe('where the small player was put', () => {
+  const recording = (id: string): PlayablePiece => ({
+    ...piece(id),
+    kind: 'audio',
+  });
+  afterEach(() => {
+    player.frame = { narrow: true, docks: false };
+  });
+
+  test('a film and a recording each keep a place of their own', () => {
+    player.frame = { narrow: false, docks: true, corners: true };
+    plays('a');
+    expect(player.at).toBe('br');
+    player.spot = 'tl';
+    player.start(recording('r'), { stream: stream('r') });
+    expect(player.at).toBe('dock');
+    player.spot = 'tr';
+    plays('b');
+    expect(player.at).toBe('tl');
+    // As they came, for the tests after this one.
+    player.spot = null;
+    player.start(recording('r'), { stream: stream('r') });
+    player.spot = null;
+  });
+
+  test('without a look, one place is for both', () => {
+    player.frame = { narrow: false, docks: true };
+    plays('a');
+    player.spot = 'tl';
+    player.start(recording('r'), { stream: stream('r') });
+    expect(player.at).toBe('tl');
+    player.spot = null;
   });
 });

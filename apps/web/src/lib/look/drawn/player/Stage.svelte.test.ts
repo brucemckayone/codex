@@ -80,7 +80,7 @@ beforeEach(() => {
   play = vi.spyOn(media, 'play').mockResolvedValue();
   vi.spyOn(media, 'pause').mockImplementation(() => {});
   detach = player.attach({ media: () => media, home: () => {} });
-  player.waits = true;
+  player.drawn = true;
   vi.stubGlobal('scrollTo', vi.fn());
 });
 afterEach(() => {
@@ -88,7 +88,7 @@ afterEach(() => {
   component = null;
   player.close();
   player.onFace('video', null);
-  player.waits = false;
+  player.drawn = false;
   detach();
   document.body.innerHTML = '';
   vi.unstubAllGlobals();
