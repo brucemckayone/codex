@@ -1,9 +1,15 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  flushSync,
+  mount,
+  unmount,
+} from '$tests/utils/component-test-utils.svelte';
 
 const app = vi.hoisted(() => ({
+  page: { state: {} as { frame?: string } },
   landed: null as ((navigation: { type: string }) => void) | null,
 }));
-vi.mock('$app/state', () => ({ page: { state: {} } }));
+vi.mock('$app/state', () => ({ page: app.page }));
 vi.mock('$app/navigation', () => ({
   afterNavigate: (fn: (navigation: { type: string }) => void) => {
     app.landed = fn;
@@ -11,37 +17,78 @@ vi.mock('$app/navigation', () => ({
   replaceState: (url: string) => history.replaceState(null, '', url),
 }));
 
-import { onSought, soughtNow } from './at';
+import Harness from './AtHarness.test.svelte';
+import { soughtNow } from './at';
 
-const enter = (address: string, type = 'enter') => {
-  history.replaceState(null, '', address);
+const at = (address: string) => history.replaceState(null, '', address);
+const here = () => location.pathname + location.search + location.hash;
+let mounted: ReturnType<typeof mount> | null = null;
+function draw() {
   const open = vi.fn();
-  onSought(open);
-  app.landed?.({ type });
+  mounted = mount(Harness, { target: document.body, props: { open } });
+  flushSync();
   return open;
-};
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  at('/');
+  soughtNow();
+  app.page.state = {};
+});
+afterEach(async () => {
+  if (mounted) await unmount(mounted);
+  mounted = null;
+  vi.useRealTimers();
+});
 
 describe('a page entered at the address of a search', () => {
-  beforeEach(() => void soughtNow());
-
   it('opens Search with it, and keeps an address of its own', () => {
-    const open = enter('/explore?kind=video#search=smoke');
+    at('/explore?kind=video#search=smoke');
+    // Drawn after Kit has said that the page was entered: nobody tells it.
+    const open = draw();
+    vi.runAllTimers();
     expect(open).toHaveBeenCalledOnce();
-    expect(location.pathname + location.search + location.hash).toBe(
-      '/explore?kind=video'
-    );
+    expect(here()).toBe('/explore?kind=video');
     expect(soughtNow()).toBe('#search=smoke');
     // Once: opened again from its button, it begins afresh.
     expect(soughtNow()).toBe('');
   });
 
+  it('opens it once, when it is told as well', () => {
+    at('/explore#search=smoke');
+    const open = draw();
+    app.landed?.({ type: 'enter' });
+    vi.runAllTimers();
+    expect(open).toHaveBeenCalledOnce();
+  });
+
+  it('opens it after a move to such an address', () => {
+    const open = draw();
+    vi.runAllTimers();
+    expect(open).not.toHaveBeenCalled();
+    at('/watch#search=bone');
+    app.landed?.({ type: 'link' });
+    expect(open).toHaveBeenCalledOnce();
+  });
+
   it('opens nothing at any other address, and leaves its mark alone', () => {
-    expect(enter('/explore#comments')).not.toHaveBeenCalled();
+    at('/explore#comments');
+    const open = draw();
+    vi.runAllTimers();
+    expect(open).not.toHaveBeenCalled();
     expect(location.hash).toBe('#comments');
   });
 
   it('is not for Back: the step it lands on opens what was open', () => {
-    expect(enter('/explore#search=smoke', 'popstate')).not.toHaveBeenCalled();
+    const open = draw();
+    vi.runAllTimers();
+    at('/explore#search=smoke');
+    app.landed?.({ type: 'popstate' });
+    expect(open).not.toHaveBeenCalled();
+    app.page.state = { frame: 'search' };
+    app.landed?.({ type: 'link' });
+    expect(open).not.toHaveBeenCalled();
     expect(location.hash).toBe('#search=smoke');
   });
 });
