@@ -12,13 +12,13 @@ import {
 } from '$tests/utils/component-test-utils.svelte';
 import type { FakeRemoteForm } from '$tests/utils/fake-remote-form.svelte';
 
+const { address } = vi.hoisted(() => ({
+  address: new URL(
+    'http://of-blood-and-bones.lvh.me:3000/journeys/deep/checkout'
+  ),
+}));
 vi.mock('$app/state', () => ({
-  page: {
-    url: new URL(
-      'http://of-blood-and-bones.lvh.me:3000/journeys/deep/checkout'
-    ),
-    params: { journeySlug: 'deep' },
-  },
+  page: { url: address, params: { journeySlug: 'deep' } },
 }));
 vi.mock('$lib/remote/journey-checkout.remote', async () => {
   const { createFakeRemoteForm } = await import(
@@ -94,6 +94,7 @@ afterEach(() => {
   component = null;
   document.body.innerHTML = '';
   form.__reset({ respond: undefined });
+  address.search = '';
 });
 
 function open(over: Data = {}) {
@@ -112,6 +113,8 @@ const radio = (id: string) =>
   document.querySelector(`input[value="${id}"]`) as HTMLInputElement;
 const button = () =>
   document.querySelector<HTMLButtonElement>('button[type="submit"]');
+/** What is read out about the way they asked for. */
+const told = () => text(document.querySelector('form [role="status"]'));
 const chosen = () =>
   document.querySelector<HTMLInputElement>('input[name="offerId"]:checked')
     ?.value;
@@ -153,6 +156,37 @@ describe('which way in', () => {
     props.data = given({ preselectedOfferId: 'subscription-monthly' });
     flushSync();
     expect(page()).toContain('Billed £9 per month for Bone Deep');
+  });
+
+  it('gone while the page was open: one that is there is marked, said and sent, and they are told', async () => {
+    open();
+    choose('subscription-monthly');
+    expect(told()).toBe('');
+    props.data = given({ offers: [ONCE, TIER] });
+    flushSync();
+    expect(told()).toBe(m.checkout_way_gone());
+    expect(chosen()).toBe('purchase');
+    expect(page()).toContain('One payment. Bone Deep stays in your library');
+    await pay();
+    expect(form.submissions[0]?.offerId).toBe('purchase');
+  });
+
+  it('gone before they came back to it from signing in: the same', () => {
+    address.searchParams.set('offer', 'subscription-annual');
+    open();
+    expect(told()).toBe(m.checkout_way_gone());
+    // Another of their own choosing, and there is no more to say.
+    choose('tier:t1');
+    expect(told()).toBe('');
+  });
+
+  it('says nothing of it where the address names one that is there, or none', () => {
+    open();
+    expect(told()).toBe('');
+    if (component) unmount(component);
+    address.searchParams.set('offer', 'subscription-monthly');
+    open({ preselectedOfferId: 'subscription-monthly' });
+    expect(told()).toBe('');
   });
 
   it('says each one’s name, price and cadence, and what the creator says of it', () => {

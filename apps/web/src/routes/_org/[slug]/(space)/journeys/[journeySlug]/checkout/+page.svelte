@@ -179,19 +179,21 @@
               name="journeySlug"
               value={page.params.journeySlug}
             />
+            <!-- There from the start, so a line that comes is read out. -->
+            <p class="co-gone" role="status">{#if ways.gone}{m.checkout_way_gone()}{/if}</p>
             <div
               class="offers"
               role="radiogroup"
               aria-label="Choose how to join {course.title}"
             >
             {#each offers as offer (offer.id)}
-              <label class="offer" class:offer--selected={ways.chosenId === offer.id}>
+              <label class="offer" class:offer--selected={selectedOffer?.id === offer.id}>
                 <input
                   class="offer__input"
                   type="radio"
                   name="offerId"
                   value={offer.id}
-                  checked={ways.chosenId === offer.id}
+                  checked={selectedOffer?.id === offer.id}
                   onchange={() => ways.choose(offer.id)}
                 />
                 {#if offer.best}
@@ -768,6 +770,16 @@
 
   .co-note a:hover {
     text-decoration: underline;
+  }
+
+  .co-gone {
+    margin: 0;
+    color: var(--color-text-primary);
+  }
+
+  /* Kept while it is empty, or its first words are not read out: only its gap goes. */
+  .co-gone:empty {
+    margin-block-end: calc(-1 * var(--space-6));
   }
 
   /* A payment being looked into: said where the ways in would be. */

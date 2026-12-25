@@ -23,7 +23,7 @@ export interface PortalWaysGiven {
   course: { id: string; slug: string };
   /** From the offer read alone (`offer-paths.ts`). Empty: it is not on sale. */
   offers: readonly OfferPath[];
-  /** `?offer=` where it names a real one, else the creator's best, else the first. */
+  /** `?offer=` where it names a real one, else the one recommended, else the first. */
   preselectedOfferId: string | null;
 }
 
@@ -32,11 +32,18 @@ export type PortalWays = ReturnType<typeof portalWays>;
 export function portalWays(given: () => PortalWaysGiven) {
   /** Their own choice. It stays theirs when the page is read again. */
   let picked = $state<string | null>(null);
-  const chosenId = $derived(picked ?? given().preselectedOfferId);
-  const chosen = $derived.by((): OfferPath | undefined => {
-    const { offers } = given();
-    return offers.find((offer) => offer.id === chosenId) ?? offers[0];
-  });
+  const there = (id: string | null): OfferPath | undefined =>
+    given().offers.find((offer) => offer.id === id);
+  /**
+   * Theirs where it is still offered, else the one recommended, else the
+   * first: always one that is there, so the one marked is the one that is
+   * said and the one that is sent.
+   */
+  const chosen = $derived(
+    there(picked) ?? there(given().preselectedOfferId) ?? given().offers[0]
+  );
+  /** What they asked for, here or in the address they came by. */
+  const asked = $derived(picked ?? page.url.searchParams.get('offer'));
 
   /**
    * Not the bare form object: it cleared the form after every answer. Refused
@@ -59,15 +66,19 @@ export function portalWays(given: () => PortalWaysGiven) {
   return {
     /** For the `<form>`: spread it. */
     attrs,
-    get chosenId() {
-      return chosenId;
-    },
     /** Undefined only where nothing is on sale. */
     get chosen() {
       return chosen;
     },
-    choose(id: string) {
-      picked = id;
+    /**
+     * The way they asked for is no longer offered, and another stands in its
+     * place at another price: to be said, and read out.
+     */
+    get gone() {
+      return !!asked && !!chosen && !there(asked);
+    },
+    choose(way: string) {
+      picked = way;
     },
     /** A press is out: the next one waits. */
     get sending() {
