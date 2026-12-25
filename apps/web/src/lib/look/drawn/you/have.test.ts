@@ -152,9 +152,15 @@ describe('a membership', () => {
     expect(
       one('member', { fromMonthlyCents: null }, { plan: null })
     ).toBeUndefined();
-    const team = one('member', { team: true });
-    expect(team?.on).toBe(true);
-    expect(team?.go).toBeUndefined();
+    const team = have({ team: true, following: false });
+    expect(team).toEqual([
+      {
+        id: 'member',
+        on: true,
+        head: 'You are on the team.',
+        text: 'Everything here is open to you.',
+      },
+    ]);
   });
 });
 

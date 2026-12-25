@@ -235,7 +235,10 @@ export function haveOf(place: YouPlace, more: HaveMore, org: string): Have[] {
     memberOf(place, more),
     ownOf(place, more),
     followOf(place, more.whole, org),
-  ].filter((one): one is Have => one !== null);
+  ]
+    .filter((one): one is Have => one !== null)
+    // Everything is open to the team: nothing is left to say of the rest.
+    .filter((one) => one.on || place.member || !place.team);
   // What is not theirs goes last; a payment that needs them stays first.
   const later = (one: Have) =>
     !one.on && !(one.id === 'member' && place.member);
