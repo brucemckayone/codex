@@ -29,6 +29,9 @@ export interface Words {
   last: Edges | null;
 }
 
+/** There is room between them to go through. On a tablet they stand one above the other. */
+const apart = (left: Edges, right: Edges) => left.r < right.l;
+
 /** Goes down the page, a point at a time, and never closer than a few pixels. */
 function downward(first: Point) {
   const points: Way = [first];
@@ -72,7 +75,7 @@ export function rootsWay(
   past(w.alive);
   to(l.burn + vh * 0.45, vw * 0.5);
   past(w.needs);
-  if (phone || !w.shot || !w.try_) past(w.try_);
+  if (phone || !w.shot || !w.try_ || !apart(w.shot, w.try_)) past(w.try_);
   else
     past(
       {
@@ -106,7 +109,8 @@ export function riverWay(
   past(w.jour);
   if (w.flag && w.flagPicture) {
     const t = Math.min(w.flag.t, w.flagPicture.t);
-    if (phone) past({ ...w.flag, t: w.flagPicture.t });
+    if (phone || !apart(w.flag, w.flagPicture))
+      past({ ...w.flag, t: w.flagPicture.t });
     else
       past(
         { ...w.flag, t, b: Math.max(w.flag.b, w.flagPicture.b) },
