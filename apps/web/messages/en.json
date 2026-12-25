@@ -2165,7 +2165,7 @@
   "checkout_checking": "Checking…",
   "checkout_inactive_title": "This purchase is no longer active.",
   "checkout_inactive_payment_history": "See your payment history",
-  "checkout_refusal_owned": "You already own this. Reload the page to watch it.",
+  "checkout_refusal_owned": "This is already open to you. Reload the page to see it.",
   "checkout_refusal_reload": "Reload",
   "checkout_refusal_problem": "We couldn't start checkout. Please try again.",
   "checkout_refusal_refused": "We couldn't start checkout for this item.",

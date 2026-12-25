@@ -2,7 +2,7 @@
  * A refused Buy on the paywall says so (review M7). The button used to flip
  * back from "Loading" and nothing else happened. Now a plain line, never the
  * worker's message (the pricing page's rule, Codex-2hxff.69):
- * - already owned: "You already own this", with Reload;
+ * - already theirs: "This is already open to you", with Reload;
  * - no answer, a server error, a timeout or too many requests: "Please try
  *   again", where the Buy button is the retry;
  * - any other refusal: plainly, with no "try again".

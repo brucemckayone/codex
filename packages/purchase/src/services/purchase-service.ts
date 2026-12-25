@@ -439,6 +439,7 @@ import type {
   SalesStats,
 } from '../types';
 import type { FeeResolver } from './fee-config-service';
+import { ownsPiece } from './piece-ownership';
 import {
   applyMinPlatformFeeFloor,
   calculateRevenueSplit,
@@ -1025,7 +1026,7 @@ export class PurchaseService extends BaseService {
    *
    * Business Logic:
    * - Verifies content exists, is published, and has price > 0
-   * - Checks for existing completed purchase (throws AlreadyPurchasedError)
+   * - Refuses what is theirs already, bought or in a portal they bought
    * - Creates Stripe Checkout session with metadata
    * - Returns session URL for redirect
    *
@@ -1038,7 +1039,7 @@ export class PurchaseService extends BaseService {
    * @param customerId - ID of the customer making purchase
    * @returns Checkout session URL and session ID
    * @throws {ContentNotPurchasableError} If content is free, not published, or deleted
-   * @throws {AlreadyPurchasedError} If customer already purchased content
+   * @throws {AlreadyPurchasedError} If they bought it, or a portal it is in
    * @throws {PaymentProcessingError} If Stripe session creation fails
    *
    * @example
@@ -1127,16 +1128,8 @@ export class PurchaseService extends BaseService {
         throw new ContentNotPurchasableError(validated.contentId, 'deleted');
       }
 
-      // Step 2: Check for existing purchase
-      const existingPurchase = await this.db.query.purchases.findFirst({
-        where: and(
-          eq(purchases.customerId, customerId),
-          eq(purchases.contentId, validated.contentId),
-          eq(purchases.status, PURCHASE_STATUS.COMPLETED)
-        ),
-      });
-
-      if (existingPurchase) {
+      // Step 2: Nothing to sell them when it is theirs already
+      if (await ownsPiece(this.db, customerId, validated.contentId)) {
         throw new AlreadyPurchasedError(validated.contentId, customerId);
       }
 
