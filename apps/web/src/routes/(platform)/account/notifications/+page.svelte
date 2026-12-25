@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
+	import { pageTitle } from '$lib/utils/page-title';
 	import * as m from '$paraglide/messages';
 	import { updateNotificationsForm } from '$lib/remote/account.remote';
 	import Button from '$lib/components/ui/Button/Button.svelte';
@@ -40,7 +41,7 @@
 </script>
 
 <svelte:head>
-	<title>{m.account_notifications_title()} - Codex</title>
+	<title>{pageTitle(m.account_notifications_title())}</title>
 	<meta name="robots" content="noindex" />
 </svelte:head>
 

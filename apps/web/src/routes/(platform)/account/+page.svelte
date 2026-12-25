@@ -1,5 +1,6 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
+  import { pageTitle } from '$lib/utils/page-title';
   import * as m from '$paraglide/messages';
   import { Alert, Button } from '$lib/components/ui';
   import ProfileForm from '$lib/components/ProfileForm.svelte';
@@ -13,7 +14,7 @@
 </script>
 
 <svelte:head>
-  <title>{m.account_profile_title()} - Codex</title>
+  <title>{pageTitle(m.account_profile_title())}</title>
   <meta name="robots" content="noindex" />
 </svelte:head>
 
@@ -26,7 +27,7 @@
       {#if data.user?.role === 'customer'}
         <div class="upgrade-banner">
           <div class="upgrade-content">
-            <h2>Start creating on Codex</h2>
+            <h2>Start creating on Revelations</h2>
             <p>Set up your creator profile, upload content, and build your audience.</p>
           </div>
           <a href="/become-creator">

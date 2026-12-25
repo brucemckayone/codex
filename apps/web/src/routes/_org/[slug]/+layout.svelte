@@ -63,6 +63,7 @@
   import { readOrgVersionsNow } from '$lib/remote/org-sets.remote';
   import type { OrgSetName, SomeSets } from '$lib/org-copy/sets';
   import { showsOrgFooter } from '$lib/components/layout/org-footer';
+  import { PLATFORM_NAME } from '@codex/constants';
   import * as m from '$paraglide/messages';
   import { followLayoutBackground } from '$lib/utils/root-background';
   import { DEFAULT_CARD_STYLE } from '@codex/validation/pure';
@@ -902,7 +903,7 @@
           <a href={platformTermsUrl}>{m.footer_terms()}</a>
           <a href={platformPrivacyUrl}>{m.footer_privacy()}</a>
         </nav>
-        <p class="copyright">&copy; {new Date().getFullYear()} Codex. All rights reserved.</p>
+        <p class="copyright">&copy; {new Date().getFullYear()} {PLATFORM_NAME}. All rights reserved.</p>
       </div>
     </footer>
   {/if}
