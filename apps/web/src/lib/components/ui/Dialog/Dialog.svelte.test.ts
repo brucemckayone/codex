@@ -1,5 +1,6 @@
 import type { Component, Snippet } from 'svelte';
 import { afterEach, describe, expect, expectTypeOf, test, vi } from 'vitest';
+import { lessMotion } from '$lib/motion/less-motion.svelte';
 import {
   createRawSnippet,
   flushSync,
@@ -1206,6 +1207,34 @@ describe('DialogContent', () => {
     };
     expect(left()).toBe(false);
     expect(left('slide')).toBe(true);
+  });
+
+  test('nothing is seen leaving once somebody asked for less movement here', () => {
+    const left = (variant: 'dialog' | 'drawer', motion: 'rise' | 'slide') => {
+      const props = $state({ open: true, variant, motion });
+      component = mount(DialogHarness, { target: document.body, props });
+      flushSync();
+      props.open = false;
+      flushSync();
+      const still = document.querySelector('.dialog-content') !== null;
+      unmount(component);
+      component = null;
+      document.body.innerHTML = '';
+      return still;
+    };
+    expect([left('dialog', 'rise'), left('drawer', 'slide')]).toEqual([
+      true,
+      true,
+    ]);
+    lessMotion.toggle();
+    try {
+      expect([left('dialog', 'rise'), left('drawer', 'slide')]).toEqual([
+        false,
+        false,
+      ]);
+    } finally {
+      lessMotion.toggle();
+    }
   });
 
   // A drawer that scrolls as a whole pins its close button (sticky, keyed

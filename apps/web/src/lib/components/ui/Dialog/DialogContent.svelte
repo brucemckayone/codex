@@ -91,8 +91,9 @@
     the panel rises 400px into place on the settle spring while the overlay
     fades (the motion language's fade), and leaves the same way (a bottom
     sheet; Codex-4mxee.4.1). `none`: it appears and
-    goes at once. Under reduced motion `drop`, `rise` and `slide` are instant,
-    as the duration tokens make `auto`.
+    goes at once. Under reduced motion, the device's or the reader's own
+    (`lessMotion`), `drop`, `rise` and `slide` are instant, as the duration
+    tokens make `auto`.
 -->
 <script lang="ts">
   import { type createDialog, melt } from '@melt-ui/svelte';
@@ -101,6 +102,7 @@
   import { prefersReducedMotion } from 'svelte/motion';
   import { fade, fly } from 'svelte/transition';
   import { XIcon } from '$lib/components/ui/Icon';
+  import { lessMotion } from '$lib/motion/less-motion.svelte';
   import { FADE_MS, SPRINGS, springEasing } from '$lib/motion/springs';
   import { forwardBrandTokens } from '$lib/utils/portal-brand';
   import type { CssLength } from './css-length';
@@ -216,9 +218,12 @@
     overlay: FADE_MS,
   } as const;
   const travel = $derived.by(() => {
-    if (prefersReducedMotion.current) return undefined;
-    if (slides) return { ...SLIDE, x: side === 'left' ? '-100%' : '100%', opacity: 1 };
-    if (!drawer && (motion === 'drop' || motion === 'rise')) return { ...TRAVEL[motion], opacity: 0 };
+    // Asked for here, beside what the device asks for: a stylesheet's rule reaches no JS transition.
+    if (lessMotion.on) return undefined;
+    if (!drawer && (motion === 'drop' || motion === 'rise') && !prefersReducedMotion.current)
+      return { ...TRAVEL[motion], opacity: 0 };
+    if (slides && !prefersReducedMotion.current)
+      return { ...SLIDE, x: side === 'left' ? '-100%' : '100%', opacity: 1 };
     return undefined;
   });
   // A JS transition, not a keyframe: it plays on close as well, which CSS
