@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ForYouAccess, ForYouRead } from '$lib/for-you/types';
 import type { Piece } from '$lib/kinds/filters';
 import type { ExploreData, ExploreShelves } from '$lib/org-copy/views/explore';
+import type { TopicPortal } from '$lib/topics/page';
 import * as m from '$paraglide/messages';
 import {
   flushSync,
@@ -197,6 +198,54 @@ describe('Explore, drawn', () => {
     await show(data({ portals: { ok: false } }));
     expect(text()).toContain(m.drawn_gates_failed());
     expect(headings()).toContain('Breath');
+  });
+});
+
+describe('what a portal asks for', () => {
+  const portal = {
+    pageId: 'p1',
+    slug: 'bone-deep',
+    title: 'Bone Deep',
+    kicker: null,
+    tagline: null,
+    courseId: 'c1',
+    courseSlug: 'bone-deep',
+    priceCents: 87600,
+    stageCount: 3,
+    practiceCount: 4,
+    featured: true,
+    coverImageUrl: '/cover.webp',
+  } as TopicPortal;
+  const portals = { ok: true as const, value: [portal] };
+
+  it('is said once it is known that it is not theirs', async () => {
+    await show(data({ portals }));
+    expect(text()).toContain(m.drawn_how_keep({ price: '£876' }));
+  });
+
+  it('is nothing at all when theirs were not read, or are not in yet', async () => {
+    await show(data({ portals, yours: { ok: false } }));
+    expect(titles()).toContain('Bone Deep');
+    expect(text()).not.toContain('£876');
+    unmount(shown as NonNullable<typeof shown>);
+    root.remove();
+    await show(data({ portals, yours: new Promise(() => {}) }));
+    expect(headings()).toContain('To mend');
+    expect(text()).not.toContain('£876');
+  });
+
+  it('has a toned place until its picture is in, and a sign where there is none', async () => {
+    await show(data({ portals }));
+    const place = () => root.querySelector<HTMLElement>('.cd__p--art');
+    expect(place()?.dataset.waits).toBe('');
+    place()?.querySelector('img')?.dispatchEvent(new Event('load'));
+    flushSync();
+    expect(place()?.dataset.waits).toBeUndefined();
+    unmount(shown as NonNullable<typeof shown>);
+    root.remove();
+    const bare = { ...portal, coverImageUrl: null };
+    await show(data({ portals: { ok: true, value: [bare] } }));
+    expect(place()?.querySelector('.cd__none svg')).not.toBeNull();
   });
 });
 

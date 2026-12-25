@@ -206,6 +206,21 @@ describe("a topic's page, drawn", () => {
     expect(link('Breath')?.getAttribute('href')).toBe('/topics/breath');
   });
 
+  it('asks no price for it when theirs were not read, or are not in yet', async () => {
+    await show(data({ yours: { ok: false } }));
+    const ground = root.querySelector('.tp-u');
+    expect(ground?.textContent).toContain('Come home');
+    expect(ground?.textContent).not.toContain('£');
+    expect(ground?.textContent).not.toContain(m.drawn_gate_open());
+    unmount(shown as NonNullable<typeof shown>);
+    root.remove();
+    await show(data({ yours: new Promise(() => {}) }), '/topics/healing', {
+      portalCount: 1,
+    });
+    expect(root.querySelector('.tp-u')).not.toBeNull();
+    expect(root.querySelector('.tp-u')?.textContent).not.toContain('£');
+  });
+
   it('carries on in one of theirs, and says how far they are', async () => {
     const mine = {
       ...PORTAL,

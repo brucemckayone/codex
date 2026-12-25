@@ -27,6 +27,7 @@
 
   const theirs = $derived(yours.ok ? yours.value : []);
   const mine = $derived(theirs.find((portal) => portal.pageId === lead.pageId) ?? null);
+  /** How it is had. Said only where theirs were read: else it may be one they have. */
   const has = $derived(howPortal(lead, access, new Set(theirs.map((portal) => portal.pageId))));
   const isTheirs = (portal: TopicPortal) => theirs.some((one) => one.pageId === portal.pageId);
   const hrefOf = (portal: TopicPortal) =>
@@ -54,8 +55,8 @@
       <p>
         {#if lead.practiceCount > 0}{holdsWords(lead.practiceCount, lead.stageCount)}{/if}
         {#if mine}<b>{m.topic_you_are_in({ done: String(mine.completedPractices), total: String(mine.totalPractices) })}.</b>
-        {:else if has.open && yours.ok}<b>{m.drawn_gate_open()}</b>
-        {:else if has.words}<b>{has.words}.</b>{/if}
+        {:else if yours.ok && has.open}<b>{m.drawn_gate_open()}</b>
+        {:else if yours.ok && has.words}<b>{has.words}.</b>{/if}
       </p>
       <a class="dr-btn" href={hrefOf(lead)}>{press}<span class="hid">, {lead.title}</span></a>
       {#if rest.length > 0}

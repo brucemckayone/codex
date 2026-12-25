@@ -16,7 +16,10 @@ export interface Door {
   portal: TopicPortal;
   /** How far they are, where it is theirs. */
   mine: ForYouPortal | null;
-  /** How it is had; null when it is open, theirs, or not known. */
+  /**
+   * How it is had; null when it is open, theirs, or not known. Theirs not
+   * read, it may be one they have: nothing is asked for it.
+   */
   how: string | null;
 }
 
@@ -39,6 +42,10 @@ export function doorsOf(
     ...[
       ...others.filter(({ open }) => open),
       ...others.filter(({ open }) => !open),
-    ].map(({ portal, words }) => ({ portal, mine: null, how: words })),
+    ].map(({ portal, words }) => ({
+      portal,
+      mine: null,
+      how: yours.ok ? words : null,
+    })),
   ].slice(0, ROW);
 }
