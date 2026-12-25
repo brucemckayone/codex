@@ -399,7 +399,7 @@
     clip-path: inset(50%);
   }
 
-  .dr-panel :is(.dr-panel__h, .dr-panel__all, .dr-panel__theme, .dr-panel__wait, [data-list='history']) {
+  .dr-panel :is(.dr-panel__h, .dr-panel__all, .dr-panel__theme, .dr-panel__wait, .dr-panel__none, [data-list='history']) {
     display: none;
   }
 
