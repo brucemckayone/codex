@@ -107,6 +107,7 @@ import type {
   PageStatus,
   PlaylistEntry,
   PortalEntry,
+  PortalPracticeNames,
   PortalWorldId,
   PracticeCompletionRecord,
   PracticeContentType,
