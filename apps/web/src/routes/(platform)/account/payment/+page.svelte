@@ -11,6 +11,7 @@
 	import { goto, invalidate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { portalSessionForm } from '$lib/remote/account.remote';
+	import { keepPage } from '$lib/utils/remote-form';
 	import { formatPrice, formatDate } from '$lib/utils/format';
 
 	/**
@@ -128,6 +129,8 @@
 			key: data.purchases,
 		})
 	);
+
+	const portalAttrs = keepPage(portalSessionForm);
 </script>
 
 <svelte:head>
@@ -146,7 +149,7 @@
 			<Card.Description>{m.account_payments_billing_description()}</Card.Description>
 		</Card.Header>
 		<Card.Content>
-			<form {...portalSessionForm} class="portal-form">
+			<form {...portalAttrs} class="portal-form">
 				<Button type="submit" variant="secondary" loading={portalSessionForm.pending > 0}>
 					{portalSessionForm.pending > 0 ? m.common_loading() : m.account_payments_manage_billing()}
 				</Button>

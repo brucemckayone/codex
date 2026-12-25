@@ -49,6 +49,7 @@
   } from '$lib/front/front-editor';
   import { focusAndLead, frames, lookOf, type MediaKind } from '$lib/front/front-model';
   import { deleteFrontPicture, uploadFrontPictureForm } from '$lib/remote/branding.remote';
+  import { keepPage, sayLost } from '$lib/utils/remote-form';
   import { shrinkPhotoInput } from '$lib/utils/shrink-photo';
 
   interface Props {
@@ -148,6 +149,10 @@
   let pictureError = $state<string | null>(null);
   let removing = $state(false);
   const uploading = $derived(uploadFrontPictureForm.pending > 0);
+  const pictureAttrs = keepPage(uploadFrontPictureForm, (thrown) => {
+    if (fileInput) fileInput.value = '';
+    sayLost(thrown);
+  });
   let sent = false;
   $effect(() => {
     const result = uploadFrontPictureForm.result;
@@ -382,7 +387,7 @@
       {#if orgId}
         <form
           bind:this={pictureForm}
-          {...uploadFrontPictureForm}
+          {...pictureAttrs}
           enctype="multipart/form-data"
           class="fe__upload"
         >

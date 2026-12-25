@@ -19,7 +19,12 @@ vi.mock('$app/environment', () => ({ browser: true, dev: true }));
 // Still to buy, a pick's verb is its checkout (Codex-4mxee.10.6).
 vi.mock('$lib/remote/checkout.remote', () => ({
   createCheckout: {
-    for: () => ({ method: 'POST', action: '?/checkout', pending: 0 }),
+    for: () => ({
+      method: 'POST',
+      action: '?/checkout',
+      pending: 0,
+      enhance: () => ({ method: 'POST', action: '?/checkout' }),
+    }),
   },
 }));
 vi.mock('$app/state', () => ({

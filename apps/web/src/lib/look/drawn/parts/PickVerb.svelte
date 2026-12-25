@@ -12,6 +12,7 @@
   import type { ForYouAccess, ForYouPiece, ForYouRead } from '$lib/for-you/types';
   import { createCheckout } from '$lib/remote/checkout.remote';
   import { formatPriceSaid } from '$lib/utils/format';
+  import { keepPage } from '$lib/utils/remote-form';
   import * as m from '$paraglide/messages';
   import { HOLDS_NOTHING, opensTo, playableOf } from '../piece';
   import { playsHere } from './playing.svelte';
@@ -38,20 +39,8 @@
   const buy = $derived(access.ok && takes.kind === 'price' ? createCheckout.for(uid) : null);
   const buying = $derived((buy?.pending ?? 0) > 0);
 
-  /**
-   * Kit puts its error page in place of the whole page when a form's request
-   * fails: on a line that dropped, For you was gone. Said here, and they are
-   * where they were.
-   */
-  const form = $derived(
-    buy?.enhance(async ({ submit }) => {
-      try {
-        await submit();
-      } catch {
-        toast.error(m.checkout_refusal_problem());
-      }
-    })
-  );
+  /** On a line that drops, they keep the page and are told. */
+  const form = $derived(buy ? keepPage(buy) : undefined);
 
   // A refusal in plain words, never the worker's own message.
   $effect(() => {

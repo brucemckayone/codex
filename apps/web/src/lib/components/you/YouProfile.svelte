@@ -21,6 +21,7 @@
   import { AlertCircleIcon } from '$lib/components/ui/Icon';
   import { toast } from '$lib/components/ui/Toast';
   import { saveYourProfile } from '$lib/remote/you-profile.remote';
+  import { sent } from '$lib/utils/remote-form';
   import type { LayoutUser } from '$lib/types';
   import { getThumbnailUrl } from '$lib/utils/image';
   import * as m from '$paraglide/messages';
@@ -111,7 +112,8 @@
       return;
     }
     failed = '';
-    await submit();
+    // Not sent: there is no result, which the form says below.
+    await sent(submit, () => {});
     if (saveYourProfile.result?.ok) {
       stopEditing();
       toast.success(m.you_saved());

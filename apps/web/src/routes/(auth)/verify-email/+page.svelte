@@ -6,6 +6,7 @@
   import Input from '$lib/components/ui/Input/Input.svelte';
   import Label from '$lib/components/ui/Label/Label.svelte';
   import { resendVerificationEmailForm } from '$lib/remote/auth.remote';
+  import { keepPage } from '$lib/utils/remote-form';
 
   const { data } = $props();
 
@@ -16,6 +17,8 @@
     const timer = setTimeout(() => goto(next, { invalidateAll: true }), 3000);
     return () => clearTimeout(timer);
   });
+
+  const formAttrs = keepPage(resendVerificationEmailForm);
 </script>
 
 <svelte:head>
@@ -59,7 +62,7 @@
       <p class="auth-footer" style="margin-bottom: var(--space-4);">
         Didn't receive it? Check your spam folder, or request a new link below.
       </p>
-      <form {...resendVerificationEmailForm} class="auth-form">
+      <form {...formAttrs} class="auth-form">
         {#if data.redirect}
           <input type="hidden" name="redirect" value={data.redirect} />
         {/if}
