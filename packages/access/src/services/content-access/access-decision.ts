@@ -352,9 +352,9 @@ async function decidePolicyAccess(
     return contentReachableViaOwnedCourse(db, userId, contentId);
   };
 
-  // Asked of a free or a followers' practice that was taken down. It stays on
-  // the path of its portal, so it opens to whoever the portal is open to now,
-  // and to nobody else.
+  // Everything on a portal's path, but a piece for the team, opens to whoever
+  // the portal is open to now. Asked of a followers' practice, and of a free
+  // one that was taken down; taken down, either opens to nobody else.
   const viaOpenPortal = async (): Promise<boolean> => {
     if (userId == null) return false;
     return contentInOpenPortal(db, userId, contentId);
@@ -393,7 +393,8 @@ async function decidePolicyAccess(
         ? grant('team_management')
         : deny('team_only');
 
-    // ── followers-only — active subscription OR follower row OR management.
+    // ── followers-only — active subscription OR follower row OR a portal that
+    // holds it and is open to them OR management.
     // (Codex-xybr3: subscribers ⊇ followers.) Checked SEQUENTIALLY,
     // subscription FIRST: an active subscriber is granted without the follower
     // lookup ever running (the short-circuit the WP-1 streaming tree + its
@@ -405,6 +406,7 @@ async function decidePolicyAccess(
       if (!onOffer && (await viaOpenPortal())) return grant('followers_course');
       if (sub) return grantBySubscription('followers_subscription', sub);
       if (await hasFollower()) return grant('followers_follower');
+      if (onOffer && (await viaOpenPortal())) return grant('followers_course');
       return (await hasManagementMembership())
         ? grant('followers_management')
         : deny('followers_only');
@@ -616,7 +618,7 @@ export type DisputeHold = Extract<
  *   `disputed_at` (the one `verifyPurchase` refuses because of the mark),
  *   where the branch reads a purchase (tier-gated or paid); or a disputed
  *   purchase of a course holding the item, where it reads the course arm
- *   (course-only, tier-gated or paid, and any practice taken down).
+ *   (all but team-only, and a free one only once it is taken down).
  * - `'subscription_dispute'`: a tier-gated or followers-only item that a
  *   subscription would grant but for its `disputed_at`, publication rule
  *   included; or, through the course arm, a course grant a disputed course
@@ -648,9 +650,8 @@ async function disputeHold(
   const followersOnly = branch === 'followers_only';
   const tierGated = branch === 'subscribers';
   const paid = branch === 'paid';
-  const takenDown =
-    policy.status !== CONTENT_STATUS.PUBLISHED &&
-    (followersOnly || branch === 'free');
+  // A free item on offer is never refused, so this is one taken down.
+  const free = branch === 'free';
 
   if (tierGated || paid) {
     const disputed = await db.query.purchases.findFirst({
@@ -684,7 +685,7 @@ async function disputeHold(
     }
   }
 
-  return tierGated || paid || takenDown
+  return tierGated || paid || followersOnly || free
     ? courseDisputeHold(db, userId, contentId)
     : null;
 }
@@ -869,9 +870,8 @@ export async function resolveHasContentAccess(
 /**
  * May the user tick this piece off as done? Whoever may open it; and whoever
  * may enter a portal it is on the path of. The second is not the first: a
- * piece for followers opens to somebody in the portal only if they follow, and
- * one for the team to nobody else there, and both are on the path
- * (`portal-path.ts`). Were its tick refused, they could never finish it.
+ * piece for the team opens to nobody else there, and is on the path all the
+ * same (`portal-path.ts`). Were its tick refused, they could never finish it.
  */
 export async function resolveMayTick(
   deps: {

@@ -5,6 +5,7 @@
  *
  * Real DB. Every row hangs off this file's own organisations and people.
  */
+import { randomUUID } from 'node:crypto';
 import { CategoriesService, ContentService } from '@codex/content';
 import {
   content,
@@ -16,6 +17,7 @@ import {
   mediaItems,
   organizationFollowers,
   organizationMemberships,
+  purchases,
   subscriptions,
 } from '@codex/database/schema';
 import {
@@ -183,6 +185,74 @@ describe.each(KINDS)('a practice that was %s, taken down', (...kind) => {
       .set({ currentPeriodEnd: new Date(Date.now() - DAY) })
       .where(eq(subscriptions.userId, member));
     expect(await doors(member, film)).toEqual(SHUT);
+  });
+});
+
+describe('a practice for followers that is out', () => {
+  const out = async () =>
+    filmIn(['for followers', { isFree: false, isFollowerGated: true }]);
+  const plays = { opens: true, film: 'plays', address: 'not found' };
+
+  it('opens to somebody who bought its portal and does not follow', async () => {
+    const film = await out();
+    const buyer = await person('none');
+    await db.insert(entitlements).values({
+      userId: buyer,
+      courseId: film.courseId,
+      organizationId: orgId,
+      source: 'course_purchase',
+    });
+    // Its address is the public list's while it is out, not the withdrawn read.
+    expect(await doors(buyer, film)).toEqual(plays);
+    const there = await journey.getInCoursePractice(
+      buyer,
+      film.courseId,
+      film.slug
+    );
+    expect(there?.practice.contentId).toBe(film.contentId);
+
+    await db
+      .update(entitlements)
+      .set({ revokedAt: new Date() })
+      .where(eq(entitlements.userId, buyer));
+    expect(await doors(buyer, film)).toEqual(SHUT);
+  });
+
+  it('opens to a follower outside the portal, and to nobody else outside it', async () => {
+    const film = await out();
+    expect(await doors(await follower('none'), film)).toEqual(plays);
+    expect(await doors(await person('none'), film)).toEqual(SHUT);
+    expect(await doors(await person('ended'), film)).toEqual(SHUT);
+    expect(await access.canView(null, film.contentId)).toBe(false);
+  });
+
+  it('says a dispute over the portal is why it is shut', async () => {
+    const film = await out();
+    const buyer = await person('none');
+    await db.insert(purchases).values({
+      customerId: buyer,
+      courseId: film.courseId,
+      organizationId: orgId,
+      amountPaidCents: 900,
+      currency: 'gbp',
+      platformFeeCents: 0,
+      organizationFeeCents: 0,
+      creatorPayoutCents: 900,
+      stripePaymentIntentId: `pi_${randomUUID()}`,
+      status: 'completed',
+      purchasedAt: new Date(),
+      disputedAt: new Date(),
+    });
+    try {
+      await expect(
+        access.getStreamingUrl(buyer, {
+          contentId: film.contentId,
+          expirySeconds: 600,
+        })
+      ).rejects.toMatchObject({ context: { reason: 'purchase_dispute' } });
+    } finally {
+      await db.delete(purchases).where(eq(purchases.customerId, buyer));
+    }
   });
 });
 

@@ -53,7 +53,7 @@ for access. Never add a reader; it is due for removal.
 | Priced (sold on its own) | A purchase, a `content_purchase` or `grant` entitlement, a course that contains it, or a management role |
 | In a tier | A subscription to any tier ticked for it, a purchase if it is also sold on its own, or a management role |
 | Closed (gated, nothing ticked) | A purchase if it has a one-time price, or a management role. Without a price it is hidden from Explore and the landing page, and its link says it isn't available right now |
-| Followers-only | A subscription, following the organisation, or a management role |
+| Followers-only | A subscription, following the organisation, an entitlement to a course that holds it, or a management role |
 | Team-only | A management role |
 | Course-only | A course entitlement, or a management role |
 
