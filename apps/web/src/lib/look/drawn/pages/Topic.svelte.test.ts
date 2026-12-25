@@ -221,6 +221,20 @@ describe("a topic's page, drawn", () => {
     expect(text()).toContain(m.topic_you_are_in({ done: '2', total: '5' }));
   });
 
+  it('goes back into a finished one, whether its path was read or not', async () => {
+    const mine = {
+      ...PORTAL,
+      status: 'completed',
+      completedPractices: 5,
+      totalPractices: 5,
+      path: null,
+    } as unknown as ForYouPortal;
+    await show(data({ yours: { ok: true, value: [mine] } }));
+    expect(root.querySelector('.tp-u a.dr-btn')?.textContent).toContain(
+      m.drawn_portal_back_in()
+    );
+  });
+
   it('keeps the ground for a portal on its way, and none where there is none', async () => {
     const portals = new Promise<never>(() => {});
     await show(data({ portals }), '/topics/healing', { portalCount: 1 });

@@ -33,6 +33,12 @@
   const hrefOf = (portal: TopicPortal) =>
     buildJourneyUrl(page.url, { slug: portal.slug, id: portal.pageId }, { surface: isTheirs(portal) ? 'dashboard' : 'sales' });
   let lost = $state(false);
+  /** As the Portals page says it: a finished one is gone back into, its path read or not. */
+  const press = $derived.by(() => {
+    if (!mine) return m.drawn_gate_see();
+    if (mine.path?.next) return m.drawn_portal_carry();
+    return mine.path || mine.status === 'completed' ? m.drawn_portal_back_in() : m.drawn_portal_open();
+  });
 </script>
 
 <section class="tp-u in-dark" {id} aria-labelledby="{id}-h">
@@ -52,7 +58,7 @@
         {:else if has.open && yours.ok}<b>{m.drawn_gate_open()}</b>
         {:else if has.words}<b>{has.words}.</b>{/if}
       </p>
-      <a class="dr-btn" href={hrefOf(lead)}>{mine ? (mine.path?.next ? m.drawn_portal_carry() : m.drawn_portal_back_in()) : m.drawn_gate_see()}<span class="hid">, {lead.title}</span></a>
+      <a class="dr-btn" href={hrefOf(lead)}>{press}<span class="hid">, {lead.title}</span></a>
       {#if rest.length > 0}
         <p class="tp-ur">{m.drawn_topic_also()} {#each rest as portal, i (portal.pageId)}{i > 0 ? ', ' : ''}<a href={hrefOf(portal)}>{portal.title}</a>{/each}.</p>
       {/if}

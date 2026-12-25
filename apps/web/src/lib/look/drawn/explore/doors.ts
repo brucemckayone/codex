@@ -30,15 +30,12 @@ export function doorsOf(
 ): Door[] {
   const theirs = yours.ok ? portalsInOrder(yours.value) : [];
   const ids = new Set(theirs.map((portal) => portal.pageId));
-  const goingOn = [
-    ...theirs.filter((portal) => portal.path?.next),
-    ...theirs.filter((portal) => !portal.path?.next),
-  ].slice(0, MINE);
   const others = portals
     .filter((portal) => !ids.has(portal.pageId))
     .map((portal) => ({ portal, ...howPortal(portal, access, ids) }));
   return [
-    ...goingOn.map((mine) => ({ portal: mine, mine, how: null })),
+    // In their order: under way, not begun, finished.
+    ...theirs.slice(0, MINE).map((mine) => ({ portal: mine, mine, how: null })),
     ...[
       ...others.filter(({ open }) => open),
       ...others.filter(({ open }) => !open),

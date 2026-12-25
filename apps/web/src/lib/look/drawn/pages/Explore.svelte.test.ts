@@ -222,11 +222,11 @@ describe('a kind, and what is chosen', () => {
     const off = [...root.querySelectorAll('.fl-w a')].map((a) =>
       a.getAttribute('href')
     );
-    expect(off).toEqual([
-      '/explore?who=open',
-      '/explore?topic=breath',
-      '/explore',
-    ]);
+    // "Open to you" is marked in the line above, and comes off there.
+    expect(off).toEqual(['/explore?who=open']);
+    expect(
+      root.querySelector('.xp-c a[aria-current]')?.getAttribute('href')
+    ).toBe('/explore?topic=breath');
   });
 
   it('says when nothing is all of what was chosen, with a way back', async () => {

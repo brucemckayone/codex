@@ -107,6 +107,12 @@
   const found = $derived(asList ? pieces.filter(stays(chosen, choosing.ground)) : []);
   const taken = $derived(takenOf(choosing));
   const name = $derived(nameOf(choosing));
+  /** What the finding line already marks is not said again over the list. */
+  const over = $derived(
+    taken.filter(
+      ({ key }) => !(key === 'who' && chosen.who === 'open') && !(key === 'ord' && chosen.ord === 'az' && filter.wide)
+    )
+  );
 
   /** So little that one stream holds it all. */
   const small = $derived(pieces.length > 0 && pieces.length <= 8 && unread.length === 0 && !asList);
@@ -236,7 +242,7 @@
           <section class="xp-r"><h2>{name}</h2><p class="xp-no">{EMPTY[kind]()}</p></section>
         {:else if asList}
           {#if !kind}{@render failures()}{/if}
-          <List of={choosing} {name} {found} {taken} {isOpen} {org} {access} {where} {capped} />
+          <List of={choosing} {name} {found} taken={over} {isOpen} {org} {access} {where} {capped} />
         {:else if asTopics}
           <Topics {ways} {where} />
         {:else}
