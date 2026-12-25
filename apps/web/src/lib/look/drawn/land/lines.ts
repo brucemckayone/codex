@@ -18,7 +18,7 @@ const round = (boxes: readonly Box[]): Edges | null =>
 
 /** `whole`: what is not words but a thing, a button or a picture: its own box is where it is. */
 export function linesIn(root: HTMLElement, whole: string) {
-  const every = (selector: string, from: ParentNode = root) => [
+  const every = (selector: string, from: HTMLElement | Document = root) => [
     ...from.querySelectorAll<HTMLElement>(selector),
   ];
   /** In the window, from the corner of `root`. */
