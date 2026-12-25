@@ -56,9 +56,15 @@
      * dock to dock into, so the small player floats.
      */
     covered?: boolean;
+    /**
+     * A look draws the player: the film and the recording show no controls of
+     * their own (`face.ts`), and the next in Up next waits a few seconds.
+     * Fixed for the visit: changing it would stop what plays.
+     */
+    bare?: boolean;
   }
 
-  const { inside, covered = false }: Props = $props();
+  const { inside, covered = false, bare = false }: Props = $props();
 
   type VideoModule = typeof import('$lib/components/VideoPlayer/VideoPlayer.svelte').default;
   type AudioModule = typeof import('$lib/components/AudioPlayer').AudioPlayer;
@@ -103,6 +109,9 @@
   // the dock or the action bar draws it instead).
   $effect(() => {
     player.frame = frame;
+  });
+  $effect(() => {
+    player.waits = bare;
   });
 
   /** Where the small player sits now. */
@@ -194,6 +203,7 @@
       timeupdate: (el) => player.onTime(el),
       durationchange: (el) => player.onTime(el),
       ratechange: (el) => player.onRate(el),
+      volumechange: (el) => player.onVolume(el),
       canplay: (el) => player.onReady(el),
       ended: () => player.onEnded(),
     };
@@ -401,6 +411,8 @@
             readyVariants={cur.stream.readyVariants}
             cinemaMode={player.stage?.cinema ?? false}
             oncinemachange={(v) => player.stage?.oncinemachange?.(v)}
+            {bare}
+            onface={(face) => player.onFace('video', face)}
           />
         {:else if cur.kind === 'audio' && Audio}
           <Audio
@@ -415,6 +427,8 @@
             expiresAt={cur.stream.expiresAt}
             mini={false}
             immersiveButton={false}
+            {bare}
+            onface={(face) => player.onFace('audio', face)}
           />
         {/if}
       {/each}

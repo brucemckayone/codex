@@ -14,6 +14,9 @@
   @prop {string | null} [waveformUrl] - Signed URL to waveform.json
   @prop {string | null} [poster] - Cover art / thumbnail URL
   @prop {string} [title] - Content title (for the mini-player banner)
+  @prop {boolean} [bare=false] - Draw nothing: no wave, no controls. A look draws those itself,
+    from the element and from what `onface` is given. Fixed while it is mounted.
+  @prop {OnFace} [onface] - Is it waiting, did it fail (`player/face.ts`)
 -->
 <script lang="ts">
   import { onMount, onDestroy, untrack } from 'svelte';
@@ -24,6 +27,7 @@
     DOCK_BANNER_PRIORITY,
     offerDockBanner,
   } from '$lib/components/layout/DockBanner';
+  import { AUTO_PICTURE, type OnFace } from '$lib/components/player/face';
   import { createHlsPlayer } from '$lib/components/VideoPlayer/hls';
   import { createProgressTracker } from '$lib/components/VideoPlayer/progress.svelte.ts';
   import {
@@ -72,6 +76,9 @@
      * `openImmersive`.
      */
     immersiveButton?: boolean;
+    /** Nothing but the sound, for a look that draws the rest. */
+    bare?: boolean;
+    onface?: OnFace;
   }
 
   const {
@@ -85,6 +92,8 @@
     expiresAt = null,
     mini = true,
     immersiveButton = true,
+    bare = false,
+    onface,
   }: Props = $props();
 
   let audioEl: HTMLAudioElement | undefined = $state();
@@ -258,7 +267,7 @@
    * cannot open, or with no element to play.
    */
   export function openImmersive(opener: HTMLElement | null): boolean {
-    if (!immersiveOffered || !audioEl || errorMessage) return false;
+    if (!immersiveOffered || !audioEl || errorMessage || bare) return false;
     immersiveOpener = opener;
     showImmersive = true;
     // Fullscreen API requires fresh transient activation — must be
@@ -497,11 +506,12 @@
     }
     isPlaying = true;
     // Lazily create audio analyser on first play (requires user gesture for AudioContext)
-    if (audioEl && !analyserHandle) {
+    // Only today's wave is drawn from it: for a look the sound goes straight out.
+    if (audioEl && !analyserHandle && !bare) {
       analyserHandle = createAudioAnalyser(audioEl);
       analyserHandle.resume();
     }
-    startAnalysisLoop();
+    if (!bare) startAnalysisLoop();
     scheduleRefresh();
   }
 
@@ -546,7 +556,7 @@
     // Use the local `currentWaveformUrl` so handleUrlExpired can re-fetch
     // the waveform against a fresh signed URL after a refresh.
     const url = currentWaveformUrl;
-    if (!url || waveformLoaded) return;
+    if (!url || waveformLoaded || bare) return;
     waveformLoaded = true;
     try {
       const res = await fetch(url);
@@ -827,7 +837,24 @@
   }
 
   onMount(() => {
-    const saved = loadPlayerPreferences().playbackRate;
+    onface?.({
+      get waiting() {
+        return loading && !errorMessage;
+      },
+      get failed() {
+        return errorMessage || null;
+      },
+      retry: () => void retry(),
+      pictures: [],
+      picture: AUTO_PICTURE,
+      setPicture: () => {},
+    });
+    const { playbackRate: saved, volume: loud, muted } = loadPlayerPreferences();
+    // Drawn by a look, how loud is one thing for a film and a recording.
+    if (audioEl && bare) {
+      audioEl.volume = loud;
+      audioEl.muted = muted;
+    }
     if (audioEl && saved !== audioEl.playbackRate) {
       audioEl.defaultPlaybackRate = saved;
       audioEl.playbackRate = saved;
@@ -967,6 +994,7 @@
   });
 
   onDestroy(() => {
+    onface?.(null);
     destroyed = true;
     // Flush against the id the element's media actually belongs to, not
     // whatever the props answer with at teardown time.
@@ -1027,6 +1055,7 @@
   onerror={handleError}
 ></audio>
 
+{#if !bare}
 <!--
   Wrapper carries scoped `onkeydown` (ref 05 §"Media elements" §3) so shortcuts
   only fire when a player-owned element has focus; `tabindex="-1"` lets us
@@ -1189,6 +1218,7 @@
     opener={immersiveOpener}
     onclose={() => { showImmersive = false; }}
   />
+{/if}
 {/if}
 
 <style>
