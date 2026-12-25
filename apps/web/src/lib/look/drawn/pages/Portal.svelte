@@ -122,6 +122,8 @@
       walk.markDone(n);
       return;
     }
+    // What was said of it is no longer so; the toast says what is.
+    tell('');
     if (await walk.markNotDone(n)) toast.add({ variant: 'neutral', title: m.drawn_inside_not_done() });
     else toast.error(m.drawn_inside_not_taken());
   }
