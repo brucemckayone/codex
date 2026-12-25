@@ -25,3 +25,5 @@
 @media (max-width:63.99rem){.row__r,.row__r[data-long]{--gap:1.2rem;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none;margin-inline:calc(var(--space-page)*-1);padding-inline:var(--space-page);scroll-padding-inline:var(--space-page);grid-auto-columns:calc((100% - 2*var(--gap))/2.6);overscroll-behavior-x:contain}}
 @media (max-width:43.75rem){.row__h{column-gap:.7rem}.row__n span{display:none}.row{margin-top:2.5rem}.row__r,.row__r[data-long]{--gap:1.05rem;grid-auto-columns:74%}.row__r[style*="--cols:6"]{grid-auto-columns:44%}.row__b{display:none}}
 @media (prefers-reduced-motion:reduce){.cd__p img{transition:none}.cd__a:hover .cd__p img{scale:none!important}}
+/* Very narrow, or very large text: the way on goes under the name, and lines up with it. */
+@media (max-width:22rem){.row__m{text-align:left}}

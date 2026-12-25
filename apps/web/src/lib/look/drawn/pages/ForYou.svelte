@@ -433,7 +433,7 @@
       {#snippet children(read)}
         {@const topics = read.ok ? liveTopics(read.value) : []}
         {#if !read.ok}
-          <Failed say={m.for_you_topics_failed()} />
+          <Failed say={m.drawn_topics_failed()} />
         {:else if topics.length > 1}
           <section class="row fy-topics" aria-labelledby="{uid}-t">
             <Head

@@ -18,8 +18,11 @@ import { LOOK_PREVIEW, previewLook } from './preview';
 type Org = Parameters<typeof lookOf>[0];
 type Depends = (dep: `${string}:${string}`) => void;
 
-/** The look to draw now: the one being tried on in the brand page, else the saved one. */
-function shownLook(org: Org) {
+/**
+ * The look to draw now: the one being tried on in the brand page, else the
+ * saved one. A load that asks this calls `depends(LOOK_PREVIEW)` first.
+ */
+export function shownLook(org: Org) {
   return (mayChooseLook(org?.slug) ? previewLook() : null) ?? lookOf(org);
 }
 
@@ -52,17 +55,21 @@ export async function drawnPage<K extends DrawnName>(
 export async function drawnFrame({ depends }: { depends: Depends }, org: Org) {
   depends(LOOK_PREVIEW);
   if (shownLook(org) !== 'drawn') return null;
-  const [{ FONTS, SHEETS }, { landOf }, start, end] = await Promise.all([
-    import('./drawn/sheets'),
-    import('./drawn/lands'),
-    import('./drawn/frame/Start.svelte'),
-    import('./drawn/frame/End.svelte'),
-  ]);
+  const [{ FONTS, SHEETS }, { landOf }, start, end, { ripple }] =
+    await Promise.all([
+      import('./drawn/sheets'),
+      import('./drawn/lands'),
+      import('./drawn/frame/Start.svelte'),
+      import('./drawn/frame/End.svelte'),
+      import('./drawn/frame/ripple'),
+    ]);
   return {
     sheets: SHEETS,
     fonts: FONTS,
     landOf,
     Start: start.default,
     End: end.default,
+    /** How Search comes out of its button. */
+    searchMotion: ripple,
   };
 }

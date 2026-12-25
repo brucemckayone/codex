@@ -43,7 +43,10 @@
 		// `overflow:hidden` flex column would otherwise displace the layout).
 		portal = 'body',
 		forceVisible = true,
-		defaultOpen,
+		// Melt's own default. Left `undefined`, a page that binds `open` to false
+		// moved it from undefined to false as the menu was made, Melt took that
+		// for a close, and the trigger took the focus while the page loaded.
+		defaultOpen = false,
 		open = $bindable(),
 		onOpenChange,
 		disabled = false,

@@ -261,7 +261,7 @@ describe('For you, drawn', () => {
       m.drawn_carry_failed(),
       m.for_you_portals_failed(),
       m.drawn_new_failed(),
-      m.for_you_topics_failed(),
+      m.drawn_topics_failed(),
     ]) {
       expect(text()).toContain(words);
     }

@@ -53,3 +53,15 @@
 [data-theme='dark'] .org-layout[data-land='forest'] { --land: url('../art/ground/forest-dark.webp'); }
 [data-theme='dark'] .org-layout[data-land='mist'] { --land: url('../art/ground/mist-dark.webp'); }
 [data-theme='dark'] .org-layout[data-land='moon'] { --land: url('../art/ground/moon-dark.webp'); }
+
+/* What takes the focus, or is jumped to, stops clear of the dock at the foot
+   and of the phone's bar at the top. */
+:root {
+  scroll-padding-block: 1.5rem 6.5rem;
+}
+
+@media (max-width: 63.99rem) {
+  :root {
+    scroll-padding-block: 5.4rem 7.5rem;
+  }
+}
