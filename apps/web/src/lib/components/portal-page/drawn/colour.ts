@@ -47,21 +47,34 @@ export function lch([r, g, b]: Rgb): Rgb {
     Math.atan2(k, a),
   ];
 }
-/** Back again. A colour no screen can show is held above nothing, or it would turn to magenta when light is added to it. */
-export function fromLch(L: number, C: number, h: number): Rgb {
+/** Back again, whether a screen can show it or not. */
+function shown(L: number, C: number, h: number): Rgb {
   const a = C * Math.cos(h);
   const b = C * Math.sin(h);
   const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
   const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
   const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
-  return each(
-    [
-      4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
-      -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
-      -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
-    ],
-    (v) => Math.max(0.0004, v)
-  );
+  return [
+    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+    -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+  ];
+}
+/** A colour no screen can show is held above nothing, or it would turn to magenta when light is added to it. */
+export const fromLch = (L: number, C: number, h: number): Rgb =>
+  each(shown(L, C, h), (v) => Math.max(0.0004, v));
+/** The nearest a screen can show of the same lightness and hue: it gives up colourfulness before it clips. */
+export function fittedLch(L: number, C: number, h: number): Rgb {
+  for (let i = 0, c = C; i < 40; i++, c *= 0.95) {
+    const colour = shown(L, c, h);
+    if (colour.every((v) => v > -0.0005 && v < 1.0005)) return colour;
+  }
+  return shown(L, 0, h);
+}
+/** How well one is read on the other: 1 not at all, 21 black on white. */
+export function contrast(a: Rgb, b: Rgb): number {
+  const [x, y] = [lum(a), lum(b)];
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
 /** From one colour to another, as an eye would go. */
 export function blended(a: Rgb, b: Rgb, k: number): Rgb {
