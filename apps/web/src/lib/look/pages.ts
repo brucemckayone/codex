@@ -69,8 +69,7 @@ export async function drawnPage<C extends Component<never>>(
   const { org } = await event.parent();
   if (shownLook(org) !== 'drawn') return null;
   const { default: Page, sheet } = await reading;
-  await sheetIsHere(sheet);
-  return { Page, sheet };
+  return { Page, sheet: await sheetIsHere(sheet) };
 }
 
 // ── The frame round every page ────────────────────────────────────────
@@ -114,10 +113,9 @@ async function readInside() {
       import('./drawn/frame/End.svelte'),
       import('./drawn/frame/ripple'),
     ]);
-  await Promise.all(SHEETS.map(sheetIsHere));
   return {
     fonts: FONTS,
-    sheets: SHEETS,
+    sheets: await Promise.all(SHEETS.map(sheetIsHere)),
     landOf,
     /** What stands before the page (the panel, the top bar) and after it (the dock, the foot). */
     Start: start.default,

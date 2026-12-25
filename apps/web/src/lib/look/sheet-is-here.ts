@@ -6,31 +6,49 @@
  *
  * It is only fetched here (`preload`), never applied: until the move is made,
  * the page they are leaving keeps its own dress.
+ *
+ * It answers the address to link, which is not always the one asked for. A
+ * preload that failed (one dropped request, on a train) is final for its
+ * address: Chromium and WebKit both hand that failure to the `<link>` too,
+ * and to every one after it, without asking again. So it is asked for once
+ * more by an address of its own, and the layout links the one that came.
  */
 import { browser } from '$app/environment';
 
-const asked = new Map<string, Promise<void>>();
+const asked = new Map<string, Promise<string>>();
+/** Counts every address made up here: none is ever used twice. */
+let again = 0;
 
-export function sheetIsHere(url: string): Promise<void> | undefined {
-  if (!browser) return;
+const fetched = (href: string) =>
+  new Promise<boolean>((done) => {
+    const link = document.createElement('link');
+    link.rel = 'preload';
+    link.as = 'style';
+    link.href = href;
+    link.onload = () => done(true);
+    link.onerror = () => done(false);
+    document.head.appendChild(link);
+  });
+
+async function bring(url: string): Promise<string> {
+  if (await fetched(url)) return url;
+  const second = `${url}?again=${++again}`;
+  if (await fetched(second)) return second;
+  // Not worth a page that never comes: the `<link>` tries once more itself,
+  // and the next page that needs it starts afresh.
+  asked.delete(url);
+  return `${url}?again=${++again}`;
+}
+
+export function sheetIsHere(url: string): string | Promise<string> {
+  if (!browser) return url;
+  const before = asked.get(url);
+  if (before) return before;
   const href = new URL(url, location.href).href;
-  if ([...document.styleSheets].some((sheet) => sheet.href === href)) return;
-  let wait = asked.get(href);
-  if (!wait) {
-    wait = new Promise((done) => {
-      const link = document.createElement('link');
-      link.rel = 'preload';
-      link.as = 'style';
-      link.href = href;
-      // One that cannot be read is not worth a page that never comes.
-      link.onload = () => done();
-      link.onerror = () => {
-        asked.delete(href);
-        done();
-      };
-      document.head.appendChild(link);
-    });
-    asked.set(href, wait);
+  if ([...document.styleSheets].some((sheet) => sheet.href === href)) {
+    return url;
   }
+  const wait = bring(url);
+  asked.set(url, wait);
   return wait;
 }

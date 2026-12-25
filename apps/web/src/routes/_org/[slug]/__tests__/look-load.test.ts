@@ -9,7 +9,9 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('$app/environment', () => ({ browser: true, dev: true }));
 // A test's document fetches nothing, so nothing would ever be here.
-vi.mock('$lib/look/sheet-is-here', () => ({ sheetIsHere: () => undefined }));
+vi.mock('$lib/look/sheet-is-here', () => ({
+  sheetIsHere: (url: string) => url,
+}));
 vi.mock('$lib/look/drawn/sheets', () => ({ FONTS: 'f', SHEETS: ['s'] }));
 vi.mock('$lib/look/drawn/lands', () => ({ landOf: () => 'sea' }));
 vi.mock('$lib/look/drawn/frame/Start.svelte', () => ({ default: 'Start' }));
