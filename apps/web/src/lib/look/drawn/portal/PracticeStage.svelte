@@ -91,7 +91,7 @@
     {:else if x.kind === 'article'}
       {#if part.value.bodyHtml}
         <!-- Rendered and sanitised on the server (renderContentBody), as the piece's own page. -->
-        <div class="prose-content pa-read">{@html underATitle(part.value.bodyHtml)}</div>
+        <div class="prose-content dr-read">{@html underATitle(part.value.bodyHtml)}</div>
         <i class="pa-end" aria-hidden="true" {@attach lastLine}></i>
       {:else if part.value.bodyUnavailable}
         <Failed say={failed} {href} {onagain} />

@@ -320,7 +320,7 @@ describe('a practice’s own part', () => {
     expect(document.querySelector('.pa-wait')).not.toBeNull();
     come(part({ bodyHtml: '<p>Lie down.</p>' }));
     await settle();
-    expect(words(document.querySelector('.pa-read'))).toBe('Lie down.');
+    expect(words(document.querySelector('.dr-read'))).toBe('Lie down.');
   });
 
   it('not read, says so and asks again for that part alone', async () => {
@@ -332,7 +332,7 @@ describe('a practice’s own part', () => {
       part({ bodyHtml: '<p>Here.</p>' })
     );
     await press(one('.pa-st .dr-quiet a'));
-    expect(words(document.querySelector('.pa-read'))).toBe('Here.');
+    expect(words(document.querySelector('.dr-read'))).toBe('Here.');
   });
 
   it('with nothing in it, says that and offers nothing that would not help', async () => {

@@ -1,0 +1,8 @@
+/* The words of a read: inside a portal, and on its own page. What is written there is the creator's, so any of it has to stand well. */
+.dr-read.prose-content{max-width:40rem;margin-inline:0;padding:0;font-size:1.125rem;line-height:1.7;color:var(--color-text)}
+/* its own headings stand under the page's title, in the look's hand */
+.dr-read.prose-content :is(h2,h3,h4){margin:var(--gap-6) 0 var(--gap-3);padding:0;border:0;font:500 1.5rem/1.25 var(--font-heading);letter-spacing:-.018em;color:var(--color-heading)}.dr-read.prose-content h3{font-size:1.25rem}.dr-read.prose-content h4{font-size:1.125rem}.dr-read.prose-content>:first-child{margin-top:0}
+.dr-read.prose-content :is(p,li){margin:0 0 .9em;color:inherit}.dr-read.prose-content li{margin-bottom:.35em}
+.dr-read.prose-content blockquote{margin:var(--gap-5) 0;padding:.1rem 0 .1rem 1.4rem;border:0;border-radius:0;background:linear-gradient(var(--color-line),var(--color-line)) 0 0/2px 100% no-repeat;color:var(--color-heading);font-style:italic;font-size:1.25rem}
+.dr-read.prose-content hr{height:.875rem;margin:var(--gap-6) 0;border:0;background:var(--color-line);opacity:.6;-webkit-mask:var(--ink-line) 0 50%/100% 100% no-repeat;mask:var(--ink-line) 0 50%/100% 100% no-repeat}
+.dr-read.prose-content a:any-link{color:var(--color-heading);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.2em}
