@@ -7,14 +7,12 @@
  * So it is offered only when it was said that nothing holds it back. A copy
  * from before the server said so has no word for it, and then nothing is.
  */
-import * as m from '$paraglide/messages';
-
 type Hold = 'purchase_dispute' | 'subscription_dispute';
 
 export type WayBack =
   /** Nothing holds it: its price, or the plans that have it, may be shown. */
   | { kind: 'offer' }
-  /** A payment for it is being looked into. */
+  /** A payment for it is being looked into. Each look has its words for that. */
   | { kind: 'held'; by: Hold }
   /** It is closed, and why was not said. */
   | { kind: 'unsaid' };
@@ -34,6 +32,3 @@ export function wayBackOf(portal: MaybeClosed): WayBack | null {
   if (portal.open !== false && portal.noPath !== 'closed') return null;
   return { kind: disputeHold === null ? 'offer' : 'unsaid' };
 }
-
-/** What one that is held back says for itself, as the Library has always said it. */
-export const heldWords = (): string => m.access_paused_dispute_label();

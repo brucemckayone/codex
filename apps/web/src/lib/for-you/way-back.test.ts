@@ -1,6 +1,6 @@
 /** A price or a plan is offered for a closed portal only when nothing holds it back. */
 import { describe, expect, it } from 'vitest';
-import { heldWords, wayBackOf } from './way-back';
+import { wayBackOf } from './way-back';
 
 describe('a portal that is closed to them', () => {
   it('has a way back in when it was said that nothing holds it', () => {
@@ -34,8 +34,4 @@ it('is nothing for a portal that is open, or of which nothing was said', () => {
   expect(wayBackOf({})).toBeNull();
   // Its path was not read: that is no word about whether it is open.
   expect(wayBackOf({ noPath: 'failed' })).toBeNull();
-});
-
-it('says what the Library has always said', () => {
-  expect(heldWords()).toBe('Paused: payment dispute');
 });
