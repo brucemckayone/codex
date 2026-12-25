@@ -200,12 +200,12 @@
   .drawings__failed {
     margin: 0;
     padding: var(--space-3);
-    border: var(--border-width) var(--border-style) var(--color-warning-200);
+    border: var(--border-width) var(--border-style) var(--color-status-warning-border);
     border-radius: var(--radius-md);
-    background-color: var(--color-warning-50);
+    background-color: var(--color-status-warning-surface);
     font-size: var(--text-xs);
     line-height: var(--leading-normal);
-    color: var(--color-warning-700);
+    color: var(--color-status-warning-text);
   }
 
   @keyframes drawings-wait {
