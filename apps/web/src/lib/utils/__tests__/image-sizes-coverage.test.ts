@@ -134,6 +134,12 @@ const SIZED_AT_DECLARATION: Record<
   'lib/components/portal-page/drawn/gathering/Gathering.svelte': {
     guideImage: [GUIDE_ON_A_DRAWN_PAGE],
   },
+  'lib/components/portal-page/drawn/around/Around.svelte': {
+    guideImage: [GUIDE_ON_A_DRAWN_PAGE],
+  },
+  'lib/components/portal-page/drawn/light/Light.svelte': {
+    guideImage: [GUIDE_ON_A_DRAWN_PAGE],
+  },
 };
 
 function svelteFiles(dir: string): string[] {

@@ -16,6 +16,7 @@
   import { flushSync } from 'svelte';
   import IntroVideoModal from '$lib/components/ui/IntroVideoModal/IntroVideoModal.svelte';
   import { filmPlays } from '$lib/page-builder/kit/model/films';
+  import { isPortalWorldId } from '$lib/page-builder/kit/model/ids';
   import type { FullFilm } from '$lib/page-builder/kit/page-context';
   import { filmPressLabel } from '$lib/page-builder/kit/primitives/film-copy';
   import {
@@ -44,9 +45,11 @@
     builder: string | null;
     /** This page's own path, to come back to after signing in. */
     path: string;
+    /** The weather its design names, if it names any. */
+    world?: unknown;
   }
 
-  const { drawn, input, signedIn, checkout, sellPreview, requestFilm, builder, path }: Props =
+  const { drawn, input, signedIn, checkout, sellPreview, requestFilm, builder, path, world }: Props =
     $props();
 
   const Page = $derived(drawn.Page);
@@ -106,7 +109,15 @@
   {#if builder}
     <a class="dp-draft" href={builder} data-sveltekit-reload>A draft. Open it in the builder</a>
   {/if}
-  <Page {doc} brand={MARROW} {signedIn} {links} {guideImage} {film} />
+  <Page
+    {doc}
+    brand={MARROW}
+    {signedIn}
+    {links}
+    {guideImage}
+    {film}
+    world={isPortalWorldId(world) ? world : null}
+  />
 </div>
 
 {#if clip && source}

@@ -27,6 +27,9 @@ const { CHECKOUT, serverPage } = await import('./__fixtures__/server-page');
 const PAGES: Record<string, Component<DrawnPageProps>> = {
   touch: (await import('./touch/Touch.svelte')).default,
   gathering: (await import('./gathering/Gathering.svelte')).default,
+  around: (await import('./around/Around.svelte')).default,
+  light: (await import('./light/Light.svelte')).default,
+  through: (await import('./through/Through.svelte')).default,
 };
 const STATES = Object.keys(PORTALS) as PortalState[];
 
