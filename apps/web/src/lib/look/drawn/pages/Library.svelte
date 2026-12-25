@@ -48,6 +48,7 @@
   import { selectContinueWatching } from '$lib/utils/continue-watching';
   import { buildJourneyUrl } from '$lib/utils/subdomain';
   import * as m from '$paraglide/messages';
+  import { closedOf } from '../closed';
   import { closesUp } from '../filter/close-up.svelte';
   import FilterButton from '../filter/FilterButton.svelte';
   import Filters from '../filter/Filters.svelte';
@@ -315,17 +316,27 @@
     return walked ? [{ done: walked.done, total: Math.max(1, walked.total) }] : [];
   }
   /**
-   * Its line and where it leads. Closed to them for now, it says so, and
-   * leads to its own page, where the way back in is. Not while a payment on it
-   * is looked into: the line says that, and the inside explains it.
+   * Its line and where it leads. Closed to them for now, it says so: with how
+   * it is had, and its own page, only where that may be offered. While a
+   * payment on it is looked into it says that, and leads nowhere.
    */
-  function portalOf({ id, line: say, href, paused }: Held['entry']) {
-    const course = courses.get(id)?.course;
-    if (paused || !course?.slug || courses.get(id)?.open !== false) return { say: paused ? m.drawn_held() : say, href };
-    return {
-      say: `${say}. ${m.drawn_portals_closed_short()}`,
-      href: buildJourneyUrl(page.url, { slug: course.slug, id: course.id }, { surface: 'sales' }),
-    };
+  function portalOf({ id, line: say, href, paused }: Held['entry']): { say: string; href: string | null } {
+    const row = courses.get(id);
+    const course = row?.course;
+    const closed = row && course
+      ? closedOf(
+          { ...row, pageId: course.id, courseId: course.id },
+          access,
+          buildJourneyUrl(page.url, { slug: course.slug, id: course.id }, { surface: 'sales' })
+        )
+      : null;
+    if (paused) return { say: m.drawn_held(), href: null };
+    if (!closed) return { say, href };
+    const { offer } = closed;
+    const how = offer?.how ? `. ${offer.how}` : '';
+    return offer
+      ? { say: `${say}. ${closed.short}${how}`, href: offer.href }
+      : { say: `${say}. ${closed.say}`, href: null };
   }
 
   // ── Where they are ──────────────────────────────────────────────────

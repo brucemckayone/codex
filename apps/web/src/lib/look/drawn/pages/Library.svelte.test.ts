@@ -364,14 +364,42 @@ describe('the whole library', () => {
 describe('a portal that is not open to them now', () => {
   const line = () => one('[data-library-part="portals"] .it');
 
-  it('says that it is closed, and leads to its own page', async () => {
+  it('says how it is had, and leads to its own page, where nothing holds it', async () => {
     await open({
-      courses: { ok: true, value: [portal('deep', { open: false })] },
+      courses: {
+        ok: true,
+        value: [
+          portal('deep', { open: false, disputeHold: null, priceCents: 4900 }),
+        ],
+      },
     });
-    expect(line()?.textContent).toContain('2 of 4 practices. Closed for now');
+    expect(line()?.textContent).toContain(
+      '2 of 4 practices. Closed for now. £49 to keep'
+    );
     expect(line()?.querySelector('a')?.getAttribute('href')).toBe(
       '/journeys/deep'
     );
+  });
+
+  it('offers nothing where why it is closed was not said', async () => {
+    await open({
+      courses: {
+        ok: true,
+        value: [
+          // As a copy from before the server said so.
+          portal('deep', {
+            open: false,
+            disputeHold: undefined,
+            priceCents: 4900,
+          }),
+        ],
+      },
+    });
+    expect(line()?.textContent).toContain(
+      `2 of 4 practices. ${m.drawn_portals_closed()}`
+    );
+    expect(line()?.textContent).not.toContain('£');
+    expect(line()?.querySelector('a')).toBeNull();
   });
 
   it('claims nothing where that was not said', async () => {
@@ -384,15 +412,18 @@ describe('a portal that is not open to them now', () => {
       courses: {
         ok: true,
         value: [
-          portal('deep', { open: false, disputeHold: 'purchase_dispute' }),
+          portal('deep', {
+            open: false,
+            disputeHold: 'purchase_dispute',
+            priceCents: 4900,
+          }),
         ],
       },
     });
     expect(line()?.textContent).toContain(m.drawn_held());
     expect(line()?.textContent).not.toContain('Closed');
-    expect(line()?.querySelector('a')?.getAttribute('href')).toBe(
-      '/journeys/deep/dashboard'
-    );
+    expect(line()?.textContent).not.toContain('£');
+    expect(line()?.querySelector('a')).toBeNull();
   });
 });
 

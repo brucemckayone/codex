@@ -21,6 +21,7 @@
   import { onMount } from 'svelte';
   import { page } from '$app/state';
   import FrontHead from '$lib/components/front/FrontHead.svelte';
+  import { toast } from '$lib/components/ui/Toast';
   import type { PersonRow, TopicRow } from '$lib/front/front-data';
   import type { FrontPage } from '$lib/front/front-page';
   import { createFrontPlayer } from '$lib/front/front-player.svelte';
@@ -79,7 +80,7 @@
       if (gone.signal.aborted || !root) return;
       land = startLand(root);
       // Ready before a press: a player read after it may lose its sound.
-      if (front.film || shown.lead?.preview) void readPlayer();
+      if (front.film || shown.lead?.preview) readPlayer().catch(() => {});
     });
     return () => {
       gone.abort();
@@ -91,8 +92,11 @@
   $effect(() => land?.cover(player.playing !== null));
 
   function play(open: () => void) {
-    void readPlayer();
     open();
+    readPlayer().catch(() => {
+      toast.error(m.drawn_front_play_failed());
+      void player.close();
+    });
   }
 </script>
 

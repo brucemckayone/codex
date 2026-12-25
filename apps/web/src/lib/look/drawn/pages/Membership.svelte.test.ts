@@ -480,6 +480,34 @@ describe('what it opens', () => {
     expect(said()).not.toContain('With membership');
   });
 
+  it('never waits for how far they are in a portal; that comes when it is read', async () => {
+    let land: (value: unknown) => void = () => {};
+    const held = setsOf();
+    const late = {
+      now: (name: string) =>
+        name === 'activity' ? undefined : held.now(name as 'catalogue'),
+      later: () =>
+        new Promise((done) => {
+          land = done;
+        }),
+    } as unknown as PlaceSets;
+    await show(current(), { sets: late });
+    expect(root.querySelectorAll('.mb__all > li')).toHaveLength(3);
+    expect(root.querySelector('.mb__all [role=progressbar]')).toBeNull();
+    land({
+      yours: {
+        ok: true,
+        value: [{ ...PORTAL, completedPractices: 1, totalPractices: 4 }],
+      },
+    });
+    await settle();
+    expect(root.querySelector('.mb__all [role=progressbar]')).not.toBeNull();
+    // One of theirs opens inside.
+    expect(
+      root.querySelector('.mb__all a[href$="/bone-deep/dashboard"]')
+    ).not.toBeNull();
+  });
+
   it('says no number when the list was cut short', async () => {
     await show(current(), { sets: setsOf(catalogueOf(PIECES, true)) });
     expect(root.querySelectorAll('.mb__all > li')).toHaveLength(3);
@@ -613,6 +641,7 @@ describe('somebody with none', () => {
       }),
     });
     expect(said()).toContain('You are on the team.');
+    expect(said()).not.toContain('You are not a member yet.');
   });
 });
 

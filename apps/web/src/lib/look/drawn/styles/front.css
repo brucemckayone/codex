@@ -9,6 +9,8 @@
 */
 .org-layout[data-look='drawn'][data-front] {
   --fp-m: clamp(1.25rem, 5vw, 4.5rem);
+  /* the page lies over the paper's own grain, so it is not fetched */
+  --grain: none;
   --color-background: #f4e8d2;
   --color-text: #2a0d0f;
   --color-text-secondary: #5e3430;
@@ -20,6 +22,10 @@
 .org-layout[data-look='drawn'][data-front] .org-main {
   padding-top: 0;
   background: #f4e8d2;
+}
+/* It begins at the very top, beneath the bar, at every width. */
+.org-layout[data-look='drawn'][data-front] .org-main > .dr-page {
+  margin-top: 0;
 }
 .org-layout[data-look='drawn'][data-front] .vb {
   padding-inline: var(--fp-m);
@@ -40,13 +46,18 @@
   font-size: 1.0625rem;
   line-height: 1.6;
 }
-.fp a {
+.fp a:not(.dr-btn) {
   color: inherit;
 }
 .fp :focus-visible {
   outline: 3px solid currentcolor;
   outline-offset: 4px;
   border-radius: 2px;
+}
+/* its words are white, and it stands on paper */
+.fp .dr-btn:focus-visible {
+  outline-color: var(--fp-dark);
+  border-radius: var(--radius);
 }
 .fp-sky {
   position: absolute;
@@ -141,7 +152,7 @@
     background 0.2s,
     color 0.2s;
 }
-.fp a.fp-btn3:hover {
+.fp a.fp-btn3:not(.dr-btn):hover {
   background: var(--fp-dark);
   color: var(--fp-paper);
 }
@@ -439,7 +450,6 @@
   margin-top: 44svh;
 }
 .fp-flag .fp-print {
-  aspect-ratio: 16 / 9;
   margin-right: calc(var(--fp-m) * -0.45);
 }
 .fp-flag h3 {
@@ -479,9 +489,11 @@
   min-width: 0.8em;
   opacity: 0.7;
 }
+/* the shape an engraving is made in: its torn edges are part of it */
 .fp-print {
   position: relative;
   display: block;
+  aspect-ratio: 3 / 2;
 }
 .fp-print .dr-eng {
   position: absolute;
@@ -518,9 +530,6 @@
   display: block;
   scroll-snap-align: start;
   text-decoration: none;
-}
-.fp-rail .fp-print {
-  aspect-ratio: 16 / 10;
 }
 .fp-rail b {
   display: block;

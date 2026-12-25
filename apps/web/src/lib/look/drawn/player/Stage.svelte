@@ -1,0 +1,92 @@
+<!--
+  @component What plays, on its own page: the app's one player, drawn. It
+  takes what `PlayerStage` takes, so a page changes by its import. The layout
+  holds the film or the recording and moves it in here (`player.present`), and
+  back out as the page goes, so it never stops on the way.
+
+  Where another piece holds the player, this one offers its own Play and the
+  other carries on, small, until it is pressed.
+-->
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { type PieceStream, type PlayablePiece, player } from '$lib/components/player/global-player.svelte';
+  import * as m from '$paraglide/messages';
+  import type { Step } from '../piece/step';
+  import { SKIP } from './far';
+  import Film from './Film.svelte';
+  import { keyOf } from './keys';
+  import { room } from './room.svelte';
+  import { startOf } from './start';
+
+  interface Props {
+    piece: PlayablePiece;
+    stream: PieceStream;
+    /** The one thing to do with it now: its words stand on it. */
+    step?: Step | null;
+    /** Where there is no step: where they were in it, and whether it may begin again. */
+    start?: { length: string; resumeAt: number | null; again?: boolean };
+    /** Up next the page knows (a portal's next practices). */
+    queue?: PlayablePiece[];
+    from?: string;
+    /** Something can wait to play here. */
+    upNext?: boolean;
+  }
+
+  const { piece, stream, step, start, queue, from }: Props = $props();
+
+  let slot = $state<HTMLDivElement | null>(null);
+  let box = $state<HTMLElement | null>(null);
+
+  /** The one player is here: it is this piece's, and stands in the slot. */
+  const here = $derived(player.big && player.piece?.id === piece.id);
+  const begins = $derived(startOf(step, start?.resumeAt ?? null, start?.again));
+
+  $effect(() => {
+    // Again when the player is free (the other piece stopped), and when the
+    // page's own link is signed again.
+    void player.piece?.id;
+    void player.started;
+    if (slot) player.present({ piece, stream, el: slot, queue, from });
+  });
+  onMount(() => {
+    const el = slot;
+    return () => {
+      if (el) player.withdraw(el);
+    };
+  });
+
+  $effect(() => {
+    if (box) return room.stand(box, piece.kind === 'video');
+  });
+
+  /** In the press: nothing is awaited before the player has it. */
+  function play(at?: number) {
+    player.start(piece, { stream, queue, from, at });
+  }
+
+  function onkeydown(event: KeyboardEvent) {
+    if (!here || !player.started) return;
+    const key = keyOf(event);
+    if (!key || (key === 'cinema' && piece.kind !== 'video')) return;
+    event.preventDefault();
+    if (key === 'toggle') player.toggle();
+    else if (key === 'back') player.skip(-SKIP);
+    else if (key === 'on') player.skip(SKIP);
+    else if (key === 'sound') player.toggleSound();
+    else if (key === 'next') player.goOn();
+    else room.toggle(key);
+  }
+
+  const failed = $derived(here ? (player.face?.failed ?? null) : null);
+</script>
+
+<svelte:window {onkeydown} />
+
+<div class="pl" data-kind={piece.kind}>
+  <Film {piece} poster={stream.poster} start={begins} {here} onplay={play} bind:slot bind:box />
+  {#if failed}
+    <p class="film__bad" role="alert">{failed} <button type="button" class="ink-under" onclick={() => player.face?.retry()}>{m.drawn_try_again()}</button></p>
+  {:else if here && player.slept}
+    <p class="film__bad" role="status">{player.slept === 'end' ? m.drawn_player_slept_end() : m.drawn_player_slept()}</p>
+  {/if}
+</div>

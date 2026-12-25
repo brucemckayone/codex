@@ -4,8 +4,11 @@
   panel says all of it, and an open Menu closes.
 
   It is a step of the browser's history (the org layout's `setShown`), so Back
-  puts it away before it leaves the page. A place that is pressed takes that
-  step's place: Back from there goes to the page they were on, not to the Menu.
+  puts it away before it leaves the page. A place that is pressed goes on top,
+  and the Menu is taken off the step under it (`leaveMenu`): Back from there
+  goes to the page they were on, not to the Menu. Never `replacestate`: Kit
+  counts a pushed step and the page that replaces it as one page, and Back then
+  changed the address and left the page as it was.
 
   The app's shared Dialog holds it (the keyboard stays in it, Escape closes it,
   the focus goes back to its button), as wide as the screen. That is drawn at
@@ -89,7 +92,7 @@
 
 {#snippet way(href: string, label: string, line: string, current: boolean, dotted = false)}
   <li>
-    <a {href} aria-current={current ? 'page' : undefined} data-sveltekit-replacestate onclick={leave}>
+    <a {href} aria-current={current ? 'page' : undefined} onclick={leave}>
       <b><span class="ink-under">{label}</span>{#if dotted}<Dot kind="due" />{/if}</b>
       <span>{line}</span>
     </a>

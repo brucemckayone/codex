@@ -25,6 +25,28 @@ const NOT_A_STILL: Record<string, string> = {
   'routes/shader-gallery/+page.svelte': 'an audio file for a dev-only page',
 };
 
+/**
+ * Modules that take a picked photo for whichever component draws the input,
+ * and shrink it there. The component must make one and hand its input's
+ * `change` to it (`wired`); the module is held to the call itself, below.
+ */
+const SHRINKS_FOR_IT: Record<string, { wired: RegExp[]; call: RegExp }> = {
+  // You's picture, in today's look and in the drawn one.
+  'lib/you/edit-profile.svelte.ts': {
+    wired: [
+      /\bimport \{[^}]*\bcreateProfileEdit\b[^}]*\} from '\$lib\/you\/edit-profile\.svelte'/,
+      /\bconst edit = createProfileEdit\(/,
+      /\bonchange=\{edit\.picked\}/,
+    ],
+    call: /\basync function picked\([^)]*\) \{[\s\S]*?\bconst file = await shrinkPhotoInput\(input\);[\s\S]*?\bURL\.createObjectURL\(file\)/,
+  },
+};
+
+const shrinksThroughAModule = (source: string): boolean =>
+  Object.values(SHRINKS_FOR_IT).some(({ wired }) =>
+    wired.every((part) => part.test(source))
+  );
+
 function svelteFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);
@@ -55,8 +77,21 @@ describe('every still upload shrinks the photo first', () => {
   for (const { file, source } of inputs) {
     if (file in NOT_A_STILL) continue;
     it(file, () => {
+      if (shrinksThroughAModule(source)) return;
       expect(source).toMatch(
         /\bshrinkPhoto(Input|AndSubmit)?\(|\{shrinkPhotoAndSubmit\}/
+      );
+    });
+  }
+
+  for (const [module, { call }] of Object.entries(SHRINKS_FOR_IT)) {
+    it(`${module} shrinks what it is handed, and shows that one`, () => {
+      expect(withoutComments(readFileSync(join(SRC, module), 'utf8'))).toMatch(
+        call
+      );
+      // And somebody hands it theirs, so the entry cannot go stale.
+      expect(inputs.some(({ source }) => shrinksThroughAModule(source))).toBe(
+        true
       );
     });
   }

@@ -5,7 +5,7 @@
  */
 
 /** Capitals and small letters of the look's one typeface, near enough. */
-const CAPITAL = 0.9467;
+const CAPITAL = 0.917;
 const SMALL = 0.58;
 
 export const widthOf = (name: string): string =>

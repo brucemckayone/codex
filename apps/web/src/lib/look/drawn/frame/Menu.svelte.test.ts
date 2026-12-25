@@ -99,10 +99,10 @@ describe('the places', () => {
     ).toEqual(['/portals']);
   });
 
-  it('take the Menu’s step in the history: it is left, then shut', async () => {
+  it('go on top in the history, never in the Menu’s place: it is left, then shut', async () => {
     const calls = await draw();
     const library = link('/library');
-    expect(library?.hasAttribute('data-sveltekit-replacestate')).toBe(true);
+    expect(library?.hasAttribute('data-sveltekit-replacestate')).toBe(false);
     library?.addEventListener('click', (event) => event.preventDefault());
     library?.click();
     expect(calls).toEqual(['leave', 'shut']);

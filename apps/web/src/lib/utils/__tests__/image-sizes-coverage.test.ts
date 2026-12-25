@@ -31,6 +31,12 @@ interface DeclaredIn {
   is: RegExp;
 }
 
+/** Your saved picture on You, sized by the module that edits it. */
+const YOUR_PICTURE: DeclaredIn = {
+  in: 'lib/you/edit-profile.svelte.ts',
+  is: /const saved = \$derived\.by\([^;]*;\s*return image \? getThumbnailUrl\(image, 'md'\) : null;/,
+};
+
 /**
  * `src` values the file sizes where it declares them. Each names the
  * declaration that does it, which must still be in the file (or in the file
@@ -67,11 +73,20 @@ const SIZED_AT_DECLARATION: Record<
       /const STILLS = import\.meta\.glob<string>\('\.\/sales-page-stills\/\*\.webp'/,
     ],
   },
-  // You's face (Codex-4mxee.10.7): the saved picture is sized where it is
-  // declared; while editing, a picture just chosen is its own local file.
+  // You's face (Codex-4mxee.10.7), in today's look and in the drawn one: the
+  // saved picture is sized where it is declared, in the module both share;
+  // while editing, a picture just chosen is its own local file.
   'lib/components/you/YouProfile.svelte': {
+    'edit.shown': [YOUR_PICTURE],
+  },
+  'lib/look/drawn/you/Face.svelte': {
     shown: [
-      /const saved = \$derived\([^;]*getThumbnailUrl\(user\.image, 'md'\)/,
+      /const shown = \$derived\(src && src !== failed \? src : null\)/,
+      {
+        in: 'lib/look/drawn/you/Who.svelte',
+        is: /<Face src=\{edit\.shown\} \/>/,
+      },
+      YOUR_PICTURE,
     ],
   },
   // The peek's waiting picture (Codex-4mxee.9.1) is the pressed card's own:

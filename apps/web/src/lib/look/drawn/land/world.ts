@@ -15,6 +15,7 @@
  * (`data-still`, `styles/front.css`).
  */
 import { reducedMotion } from '$lib/motion/view-transition';
+import { logger } from '$lib/observability';
 import MARK_URL from '../art/mark-288.webp?url';
 import { beginButton } from './begin';
 import { BOX } from './body';
@@ -481,7 +482,11 @@ export function startLand(root: HTMLElement): Land {
     };
   }
 
-  if (canvas) void open(canvas);
+  if (canvas)
+    open(canvas).catch((error: unknown) => {
+      logger.warn('land.not_opened', { error: String(error) });
+      if (!gone.aborted) keepStill();
+    });
   else keepStill();
 
   return {

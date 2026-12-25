@@ -7,14 +7,13 @@
  * forget to ask: somebody whose payment is being looked into would be sent to
  * a price.
  */
-import type {
-  ForYouAccess,
-  ForYouPortal,
-  ForYouRead,
-} from '$lib/for-you/types';
-import { wayBackOf } from '$lib/for-you/way-back';
+import type { ForYouAccess, ForYouRead } from '$lib/for-you/types';
+import { type MaybeClosed, wayBackOf } from '$lib/for-you/way-back';
 import * as m from '$paraglide/messages';
 import { howPortal } from './say';
+
+/** A card of theirs, or a row in the Library: what the rule and the price read. */
+type MaybeClosedPortal = MaybeClosed & Parameters<typeof howPortal>[0];
 
 export interface Closed {
   /** In a few words, where how far they are is said. */
@@ -33,7 +32,7 @@ const NOT_THEIRS: ReadonlySet<string> = new Set();
 
 /** Null for one that is open to them, as far as was said. */
 export function closedOf(
-  card: ForYouPortal,
+  card: MaybeClosedPortal,
   access: ForYouRead<ForYouAccess>,
   salesHref: string
 ): Closed | null {

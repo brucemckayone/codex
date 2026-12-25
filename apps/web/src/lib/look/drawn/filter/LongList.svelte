@@ -25,7 +25,7 @@
     step?: number;
     class?: string;
     /** The heading over a stretch. */
-    level?: 3 | 4;
+    level?: 2 | 3 | 4;
   }
 
   const { items, key, line, name = '', heading, first = 24, step = 24, class: className = 'list', level = 3 }: Props = $props();

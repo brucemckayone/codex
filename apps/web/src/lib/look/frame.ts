@@ -15,9 +15,12 @@ import { type Depends, type Org, shownLook } from './shown';
  *   'whole'    it is the whole window by itself, and brings its own styles
  */
 const FOR_VISITORS: Readonly<Record<string, 'framed' | 'whole'>> = {
+  // The front page. The same address is For you for somebody inside.
+  '/_org/[slug]/(space)': 'framed',
   // A portal's sales page (portal-sales).
   '/_org/[slug]/(space)/journeys/[journeySlug]': 'whole',
   '/_org/[slug]/(space)/content/[contentSlug]': 'framed',
+  '/_org/[slug]/(space)/explore': 'framed',
 };
 
 /** Never drawn, whoever looks: the studio, and its previews of today's public pages. */

@@ -200,7 +200,7 @@ describe('what they own', () => {
   });
 });
 
-describe('following', () => {
+describe('joining: never “follow”, which nothing inside says', () => {
   it.each([
     [25, true, '25 pieces are open to you, and your place'],
     [7, true, 'Seven pieces are open to you, and your place'],
@@ -210,13 +210,14 @@ describe('following', () => {
   ])('%i open, the whole list read: %s', (freeCount, whole, text) => {
     const said = one('follow', { freeCount }, { whole });
     expect(said?.on).toBe(true);
+    expect(said?.head).toBe('You have joined MARROW.');
     expect(said?.text).toContain(text);
   });
 
   it('they do not: what it would open, with an open ring', () => {
     expect(one('follow', { following: false })).toMatchObject({
       on: false,
-      head: 'You do not follow MARROW.',
+      head: 'You have not joined MARROW.',
       text: '25 pieces open once you do.',
     });
   });

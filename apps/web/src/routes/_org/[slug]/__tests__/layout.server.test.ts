@@ -37,7 +37,6 @@ const {
   listMyCourseSubscriptionsMock,
   listEnrolledCoursesMock,
   listEnrolledJourneysMock,
-  courseDashboardMock,
   listPublishedJourneysMock,
   getPublicContentMock,
   getPublicCategoriesMock,
@@ -55,7 +54,6 @@ const {
   listEnrolledCoursesMock: vi.fn(),
   // For you's portals, whose paths have the stages the drawn panel's rings show.
   listEnrolledJourneysMock: vi.fn(),
-  courseDashboardMock: vi.fn(),
   // The catalogue's portals (Codex-4mxee.10.10): one read, counts and rows.
   listPublishedJourneysMock: vi.fn(),
   // The org's sets (Codex-4mxee.10.9): the catalogue's lists.
@@ -78,7 +76,6 @@ vi.mock('$lib/server/api', () => ({
       getUserLibrary: getUserLibraryMock,
       listEnrolledCourses: listEnrolledCoursesMock,
       listEnrolledJourneys: listEnrolledJourneysMock,
-      courseDashboard: courseDashboardMock,
       listPublishedJourneys: listPublishedJourneysMock,
     },
     content: {
@@ -605,16 +602,14 @@ describe('org layout load — the frame', () => {
           progress: { percent: 33, done: 1, total: 3 },
         },
       ]);
-      listEnrolledJourneysMock.mockResolvedValue([
-        { pageId: 'p1', courseId: 'c1', slug: 'source', title: 'Source' },
-      ]);
       const practice = (contentId: string, sortOrder: number) => ({
         contentId,
         sortOrder,
         title: contentId,
         contentType: 'video',
       });
-      courseDashboardMock.mockResolvedValue({
+      // Every portal of theirs brings its own path, in the one read.
+      const path = {
         completions: [{ contentId: 'a' }],
         stages: [
           {
@@ -630,7 +625,10 @@ describe('org layout load — the frame', () => {
             practices: [practice('b', 0), practice('c', 1)],
           },
         ],
-      });
+      };
+      listEnrolledJourneysMock.mockResolvedValue([
+        { pageId: 'p1', courseId: 'c1', slug: 'source', title: 'Source', path },
+      ]);
     });
     const stagesAt = async (look: string, routeId?: string) => {
       getPublicInfoMock.mockResolvedValue(withLook(look));

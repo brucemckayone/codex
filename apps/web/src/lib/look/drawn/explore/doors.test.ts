@@ -45,14 +45,18 @@ describe('the portals on Explore', () => {
     expect(doors[3]?.how).toBe(m.drawn_how_keep({ price: '£49' }));
   });
 
-  it('shows them all the same when theirs were not read', () => {
-    const doors = doorsOf(
-      [portal('a'), portal('b')],
-      { ok: false },
-      ok(FOLLOWER)
-    );
-    expect(ids(doors)).toEqual(['a', 'b']);
-    expect(doors.every(({ mine }) => mine === null)).toBe(true);
+  it('says no price and no way to pay when theirs were not read', () => {
+    const all = [
+      portal('sold'),
+      portal('planned', { includedInTierIds: ['soul-path'] }),
+    ];
+    const doors = doorsOf(all, { ok: false }, ok(FOLLOWER));
+    // One of them may be theirs: it is shown, and nothing is asked for it.
+    expect(ids(doors)).toEqual(['sold', 'planned']);
+    expect(doors.map(({ mine, how }) => [mine, how])).toEqual([
+      [null, null],
+      [null, null],
+    ]);
   });
 
   it('holds eight, and no more than four of theirs', () => {

@@ -9,14 +9,12 @@
   them hanging from it.
 -->
 <script lang="ts">
-  import { afterNavigate } from '$app/navigation';
   import { page } from '$app/state';
   import { type PlaybackProgress, progressCollection, useLiveQuery } from '$lib/collections';
   import { KIND_SEARCH } from '$lib/components/layout/ActionBar/action-bar';
   import { claimBarTools } from '$lib/components/layout/ActionBar/bar-tools.svelte';
   import type { PieceType } from '$lib/kinds/filters';
   import { FEW } from '$lib/kinds/view';
-  import { reducedMotion } from '$lib/motion/view-transition';
   import type { ExploreData, ExploreShelves } from '$lib/org-copy/views/explore';
   import { makersOf } from '$lib/topics/page';
   import * as m from '$paraglide/messages';
@@ -32,10 +30,10 @@
   import { type Choosing, groupsOf, KINDS, nameOf, takenOf } from './groups';
   import { landed } from './landed.svelte';
   import List from './List.svelte';
-  import { isNarrow } from './measure';
   import { followed, leading, rowsOf, waysIn } from './order';
   import Rows from './Rows.svelte';
   import Stream from './Stream.svelte';
+  import { toTheList } from './to-the-list.svelte';
   import Top from './Top.svelte';
   import Topics from './Topics.svelte';
   import { whichWay } from './which-way.svelte';
@@ -168,27 +166,11 @@
     return () => seen.disconnect();
   });
 
-  /** What was chosen comes into sight: up to just under the bar on a phone. Never as Back is pressed, nor as the page is opened. */
-  function toTheList() {
-    if (!top) return;
-    const narrow = isNarrow();
-    const bar = narrow ? (document.querySelector<HTMLElement>('.dr-bar')?.offsetHeight ?? 0) : 0;
-    const at = window.scrollY + top.getBoundingClientRect().bottom - bar;
-    const under = (narrow || asTopics) && (asList || asTopics) && window.scrollY < at - 30;
-    if (under) window.scrollTo({ top: at, behavior: reducedMotion() ? 'instant' : 'smooth' });
-    else if (window.scrollY > at) window.scrollTo({ top: at, behavior: 'instant' });
-  }
-  let waits = false;
-  afterNavigate(({ type }) => {
-    if (type === 'enter' || type === 'popstate') return;
-    // The page does not move under a sheet: it is there when the sheet goes.
-    if (filter.sheet) waits = true;
-    else toTheList();
-  });
-  $effect(() => {
-    if (filter.sheet || !waits) return;
-    waits = false;
-    toTheList();
+  toTheList({
+    top: () => top,
+    chosen: () => asList || asTopics,
+    far: () => asTopics,
+    sheet: () => filter.sheet,
   });
 
   const way = whichWay();

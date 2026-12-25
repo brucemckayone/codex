@@ -14,6 +14,10 @@
     exactly one should carry `default`. Ref 05 §"Media elements" §2.
   @prop {boolean} [cinemaMode=false] - Whether parent has activated cinema layout
   @prop {(cinema: boolean) => void} [oncinemachange] - Notify parent when cinema toggles
+  @prop {boolean} [bare=false] - Draw the film alone: no controls, no picture before it, no
+    words. A look draws those itself, from what `onface` is given. Fixed while it is mounted:
+    changing it would make a new `<video>`, and stop what plays.
+  @prop {OnFace} [onface] - Is it waiting, did it fail, which pictures are there (`player/face.ts`)
   @prop {string} [class] - Forward an additional class onto the wrapper root (R13)
 
   @example
@@ -38,6 +42,7 @@
     DropdownMenuItem,
   } from '$lib/components/ui/DropdownMenu';
   import { refreshStreamingUrl } from '$lib/remote/library.remote';
+  import { AUTO_PICTURE, type OnFace } from '$lib/components/player/face';
   import './styles.css';
 
   import type Hls from 'hls.js';
@@ -83,6 +88,9 @@
      * `hls.levels[i].height` at runtime.
      */
     readyVariants?: string[] | null;
+    /** The film alone, for a look that draws its own controls. */
+    bare?: boolean;
+    onface?: OnFace;
   }
 
   const {
@@ -97,6 +105,8 @@
     class: className,
     expiresAt,
     readyVariants = null,
+    bare = false,
+    onface,
   }: Props = $props();
 
   let videoEl: HTMLVideoElement | undefined = $state();
@@ -259,7 +269,7 @@
    * MANIFEST_PARSED and stable for the lifetime of the HLS instance — the
    * master playlist doesn't change without a full rebuild.
    */
-  let manualLevel = $state(-1);
+  let manualLevel = $state(AUTO_PICTURE);
   let autoLevel = $state<number>(-1);
   let levelLabels = $state<string[]>([]);
   let qualityMenuOpen = $state(false);
@@ -627,7 +637,8 @@
    * controls and the preferences.
    */
   async function wireElement(el: HTMLVideoElement) {
-    await import('media-chrome');
+    // Its controls: a film drawn alone has none.
+    if (!bare) await import('media-chrome');
     if (wiredEl === el) return;
     wiredEl = el;
 
@@ -1024,6 +1035,27 @@
   }
 
   onMount(() => {
+    onface?.({
+      get waiting() {
+        return !errorMessage && (loading || buffering);
+      },
+      get failed() {
+        return errorMessage || null;
+      },
+      retry: () => void retry(),
+      get pictures() {
+        // Read, so that this follows the stream: its levels come with it.
+        const levels = levelLabels.length > 0 ? (hlsInstance?.levels ?? []) : [];
+        return sortedVariants.flatMap((label) => {
+          const level = variantToLevelIndex(label, levels);
+          return level === null ? [] : [{ label, level }];
+        });
+      },
+      get picture() {
+        return manualLevel;
+      },
+      setPicture: selectQuality,
+    });
     initPlayer();
     document.addEventListener('fullscreenchange', handleFullscreenChange);
   });
@@ -1110,6 +1142,7 @@
   });
 
   onDestroy(() => {
+    onface?.(null);
     // Flush against the id the element's media actually belongs to, not
     // whatever the props answer with at teardown time.
     tracker.detach(lastInitialisedContentId);
@@ -1212,6 +1245,38 @@
   }
 </script>
 
+<!-- The one element, whoever draws the controls. -->
+{#snippet film()}
+  <video
+    bind:this={videoEl}
+    slot="media"
+    aria-label={contentTitle ?? 'Video'}
+    crossorigin="anonymous"
+    playsinline
+    preload="metadata"
+    poster={bare ? undefined : poster}
+    oncanplay={handleCanPlay}
+    onloadeddata={handleLoadedData}
+    onerror={handleError}
+    onplay={handlePlay}
+    onpause={handlePause}
+    onwaiting={handleWaiting}
+    onplaying={handlePlaying}
+  >
+    {#if captions && captions.length > 0}
+      {#each captions as track (track.srclang)}
+        <track
+          kind="captions"
+          src={track.src}
+          srclang={track.srclang}
+          label={track.label}
+          default={track.default ?? false}
+        />
+      {/each}
+    {/if}
+  </video>
+{/snippet}
+
 <!--
   The wrapper carries the scoped `onkeydown` (ref 05 §"Media elements" §3) plus
   hover tracking that drives `controlsVisible`. Svelte flags this combo on a
@@ -1222,6 +1287,9 @@
   region put focus into the subtree; `tabindex="-1"` lets `focus()` target the
   wrapper after a mouse click on the <video> so subsequent keys are captured.
 -->
+{#if bare}
+  {@render film()}
+{:else}
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div
   bind:this={wrapperEl}
@@ -1314,34 +1382,7 @@
     autohide="-1"
     hidden={errorMessage ? true : undefined}
   >
-    <video
-      bind:this={videoEl}
-      slot="media"
-      aria-label={contentTitle ?? 'Video'}
-      crossorigin="anonymous"
-      playsinline
-      preload="metadata"
-      poster={poster}
-      oncanplay={handleCanPlay}
-      onloadeddata={handleLoadedData}
-      onerror={handleError}
-      onplay={handlePlay}
-      onpause={handlePause}
-      onwaiting={handleWaiting}
-      onplaying={handlePlaying}
-    >
-      {#if captions && captions.length > 0}
-        {#each captions as track (track.srclang)}
-          <track
-            kind="captions"
-            src={track.src}
-            srclang={track.srclang}
-            label={track.label}
-            default={track.default ?? false}
-          />
-        {/each}
-      {/if}
-    </video>
+    {@render film()}
 
     <!-- Unified tap/click zone. aria-hidden decorative overlay; owns ALL
          single-tap play/pause + double-tap seek. Single path prevents the
@@ -1557,3 +1598,4 @@
     ></media-time-range>
   </media-controller>
 </div>
+{/if}

@@ -378,6 +378,29 @@ describe('For you, drawn', () => {
     expect(text()).not.toContain(m.drawn_gate_open());
   });
 
+  it('says no price on a portal until theirs are read: it may be one of them', async () => {
+    const prices = () =>
+      [...document.querySelectorAll('.px')].filter((gate) =>
+        /£|membership/i.test(gate.textContent ?? '')
+      ).length;
+    // Read: the other one is for sale, and says so.
+    await draw(FULL);
+    expect(prices()).toBe(1);
+    if (component) unmount(component);
+    // Refused: both stand, and neither says a price.
+    await draw({ ...FULL, yours: { ...FULL.yours, portals: failed() } });
+    expect(document.querySelectorAll('a.px')).toHaveLength(2);
+    expect(prices()).toBe(0);
+    if (component) unmount(component);
+    // Not in yet: shapes, and no portal at all.
+    await draw({
+      ...FULL,
+      yours: { ...FULL.yours, portals: new Promise<never>(() => {}) },
+    });
+    expect(document.querySelectorAll('a.px')).toHaveLength(0);
+    expect(prices()).toBe(0);
+  });
+
   it('promises nothing about a paid piece when what they hold was not read', async () => {
     await draw({ ...FULL, yours: { ...FULL.yours, access: failed() } });
     const way = document.querySelector('.fy-picked .fy-v');

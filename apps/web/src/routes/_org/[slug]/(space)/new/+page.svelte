@@ -5,6 +5,9 @@
   Drawn from the org's sets (Codex-4mxee.10.10): the browser's copy once it
   has one, else the sets the frame brought (the server's first paint reads
   these). A refresh of the copy redraws the place in place.
+
+  Where the org's look draws this page (`data.drawn`), it is given the same
+  view, and the same sets for what came before.
 -->
 <script lang="ts">
   import { browser } from '$app/environment';
@@ -32,4 +35,8 @@
   <title>{m.new_since_page_title()} | {data.org.name}</title>
 </svelte:head>
 
-<NewSincePage data={view} orgSlug={data.org.slug} />
+{#if data.drawn}
+  <data.drawn.Page data={view} frame={data} org={data.org} />
+{:else}
+  <NewSincePage data={view} orgSlug={data.org.slug} />
+{/if}
