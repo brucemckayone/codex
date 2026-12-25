@@ -11,6 +11,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 interface ProcedureConfig {
   policy: { auth?: string };
+  successStatus?: number;
   handler: (ctx: unknown) => Promise<unknown>;
 }
 interface ShimRequest {
@@ -28,7 +29,7 @@ const policyOf = vi.hoisted(() => ({ last: undefined as unknown }));
 vi.mock('@codex/worker-utils', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@codex/worker-utils')>();
   const shim = (config: ProcedureConfig) => async (c: ShimRequest) => {
-    policyOf.last = config.policy;
+    policyOf.last = { ...config.policy, status: config.successStatus };
     return c.json({
       data: await config.handler({
         user: { id: 'the-session-user' },
@@ -75,11 +76,16 @@ const tick = (first: boolean, finished: (typeof DONE)[] = []) => ({
 const enterPortal = vi.fn();
 const recordPracticeCompletion = vi.fn();
 const mayTick = vi.fn();
-function post(path: string, body?: unknown) {
+const takeBackPractice = vi.fn();
+function send(method: 'POST' | 'DELETE', path: string, body?: unknown) {
   const app = new Hono<{ Variables: Record<string, unknown> }>();
   app.use('*', async (c, next) => {
     c.set('__testServices', {
-      courseJourney: { enterPortal, recordPracticeCompletion },
+      courseJourney: {
+        enterPortal,
+        recordPracticeCompletion,
+        takeBackPractice,
+      },
       access: { mayTick },
     });
     await next();
@@ -89,19 +95,25 @@ function post(path: string, body?: unknown) {
     c.json({}, (error as unknown as { statusCode: 403 | 500 }).statusCode)
   );
   return app.request(`/api/journeys${path}`, {
-    method: 'POST',
+    method,
     headers: { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 }
-const goIn = () => post(`/courses/${COURSE_ID}/entry`);
-const tickOff = () =>
-  post('/practices/completions', { contentId: CONTENT_ID, source: 'manual' });
+const goIn = () => send('POST', `/courses/${COURSE_ID}/entry`);
+const tickOff = (completedAt?: string) =>
+  send('POST', '/practices/completions', {
+    contentId: CONTENT_ID,
+    source: 'manual',
+    completedAt,
+  });
+const takeBack = () => send('DELETE', `/practices/completions/${CONTENT_ID}`);
 
 beforeEach(() => {
   enterPortal.mockReset();
   recordPracticeCompletion.mockReset();
   mayTick.mockReset().mockResolvedValue(true);
+  takeBackPractice.mockReset();
   invalidateUserLibrary.mockReset();
 });
 
@@ -149,7 +161,7 @@ describe('POST /practices/completions', () => {
     const res = await tickOff();
     expect(await res.json()).toEqual({ data: tick(true, [DONE]) });
     expect(recordPracticeCompletion.mock.calls).toEqual([
-      ['the-session-user', CONTENT_ID, 'manual'],
+      ['the-session-user', CONTENT_ID, 'manual', undefined],
     ]);
     expect(invalidateUserLibrary).toHaveBeenCalledTimes(1);
   });
@@ -165,6 +177,35 @@ describe('POST /practices/completions', () => {
     expect((await tickOff()).status).toBe(403);
     expect(mayTick.mock.calls).toEqual([['the-session-user', CONTENT_ID]]);
     expect(recordPracticeCompletion).not.toHaveBeenCalled();
+    expect(invalidateUserLibrary).not.toHaveBeenCalled();
+  });
+});
+
+describe('a tick put back on the day it had', () => {
+  it('carries that day to the service', async () => {
+    recordPracticeCompletion.mockResolvedValue(tick(true));
+    await tickOff('2026-03-04T10:00:00.000Z');
+    expect(recordPracticeCompletion.mock.calls[0]?.[3]).toEqual(
+      new Date('2026-03-04T10:00:00Z')
+    );
+  });
+});
+
+describe('DELETE /practices/completions/:contentId', () => {
+  it("takes the signed-in person's own tick back, without asking for access", async () => {
+    takeBackPractice.mockResolvedValue(true);
+    expect((await takeBack()).status).toBe(200); // (the shim's; 204 is declared)
+    expect(policyOf.last).toMatchObject({ auth: 'required', status: 204 });
+    expect(takeBackPractice.mock.calls).toEqual([
+      ['the-session-user', CONTENT_ID],
+    ]);
+    expect(mayTick).not.toHaveBeenCalled();
+    expect(invalidateUserLibrary).toHaveBeenCalledTimes(1);
+  });
+
+  it('is no mistake when there was none, and moves nothing', async () => {
+    takeBackPractice.mockResolvedValue(false);
+    expect((await takeBack()).status).toBe(200);
     expect(invalidateUserLibrary).not.toHaveBeenCalled();
   });
 });

@@ -21,6 +21,7 @@ const sample: StudioCategory[] = [
     name: 'Interviews',
     slug: 'interviews',
     description: 'Long-form conversations',
+    leadIn: 'To listen to',
     // Still stored on the row (the column is untouched) — the list must NOT
     // render it; the emoji is exactly what this redesign removes.
     icon: '🎙️',
@@ -33,6 +34,7 @@ const sample: StudioCategory[] = [
     name: 'Essays',
     slug: 'essays',
     description: null,
+    leadIn: null,
     icon: null,
     coverImageKey: null,
     coverImageUrl: null,

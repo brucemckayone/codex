@@ -1812,7 +1812,8 @@ describe('POST /api/journeys/practices/completions — idempotent write', () => 
     expect(journeySpies.recordPracticeCompletion).toHaveBeenCalledWith(
       USER.id,
       CONTENT_ID,
-      'manual'
+      'manual',
+      undefined
     );
   });
 
@@ -1842,7 +1843,8 @@ describe('POST /api/journeys/practices/completions — idempotent write', () => 
     expect(journeySpies.recordPracticeCompletion).toHaveBeenCalledWith(
       USER.id,
       CONTENT_ID,
-      'auto'
+      'auto',
+      undefined
     );
   });
 

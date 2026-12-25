@@ -212,7 +212,7 @@ export async function fetchInCoursePractice(
 export async function persistPracticeCompletion(
   ctx: SeamContext,
   _userId: string,
-  input: { contentId: string; source: CompletionSource }
+  input: { contentId: string; source: CompletionSource; completedAt?: string }
 ): Promise<PracticeTick> {
   return apiFor(ctx).access.persistCompletion(input);
 }

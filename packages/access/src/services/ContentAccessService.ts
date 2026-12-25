@@ -54,6 +54,7 @@ import type {
   CourseFilmStreamResponse,
   MediaPreviewResponse,
   OrgFilmStreamResponse,
+  UpdatePlaybackProgressResponse,
   WithdrawnContent,
 } from '../types';
 import { AccessRevocation } from './access-revocation';
@@ -83,6 +84,7 @@ import {
   savePlaybackProgress as persistPlaybackProgress,
   restoreToContinue as restorePlaybackToContinue,
   unfinishPlayback as rewindPlaybackFinish,
+  restartPlayback as startPlaybackAgain,
 } from './content-access/playback-progress';
 import { DevR2Signer, type R2Signer } from './content-access/r2-signer';
 import {
@@ -1158,12 +1160,13 @@ export class ContentAccessService
    * (`hasContentAccess`), then the upsert. See
    * `./content-access/playback-progress.ts` for the full contract.
    *
+   * @returns Whether it was kept, and where the piece really is now
    * @throws {ForbiddenError} Access revoked, or user lacks access to content
    */
   async savePlaybackProgress(
     userId: string,
     input: SavePlaybackProgressInput
-  ): Promise<void> {
+  ): Promise<UpdatePlaybackProgressResponse> {
     return persistPlaybackProgress(
       {
         db: this.db,
@@ -1174,6 +1177,17 @@ export class ContentAccessService
       userId,
       input
     );
+  }
+
+  /**
+   * Start a piece again: the person's place goes to 0 on every device, and
+   * stays there. See `./content-access/playback-progress.ts`.
+   */
+  async restartPlayback(
+    userId: string,
+    contentId: string
+  ): Promise<{ restarts: number; written: boolean }> {
+    return startPlaybackAgain({ db: this.db }, userId, contentId);
   }
 
   /**
@@ -1224,6 +1238,7 @@ export class ContentAccessService
     durationSeconds: number;
     completed: boolean;
     updatedAt: Date;
+    restarts: number;
   } | null> {
     return fetchPlaybackProgress({ db: this.db }, userId, input);
   }

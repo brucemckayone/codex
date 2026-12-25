@@ -66,6 +66,13 @@ export const savePlaybackProgressSchema = z.object({
   positionSeconds: nonNegativeIntSchema,
   durationSeconds: positiveIntSchema,
   completed: z.boolean().optional().default(false),
+  /**
+   * How often this piece had been started again, as far as the browser knows
+   * (`video_playback.restarts`): 0 until the server has told it otherwise. A
+   * save from before the last restart is not kept. An older page leaves it
+   * out, and its save is kept.
+   */
+  restarts: nonNegativeIntSchema.optional(),
 });
 
 /**

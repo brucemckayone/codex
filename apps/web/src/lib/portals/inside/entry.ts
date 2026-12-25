@@ -1,10 +1,15 @@
 /**
  * What the inside of a portal writes down, in either look: that somebody has
- * gone in, and each practice they tick off. After either, this tab's copy of
- * their activity here is read again: For you and the frame draw their portals
- * from it, and the version that moved is for their other tabs.
+ * gone in, each practice they tick off, and each they take back. After any of
+ * them, this tab's copy of their activity here is read again: For you and the
+ * frame draw their portals from it, and the version that moved is for their
+ * other tabs.
  */
-import { markPracticeComplete } from '$lib/collections';
+import {
+  type ContinueUndo,
+  markPracticeComplete,
+  takeBackPractice,
+} from '$lib/collections';
 import type {
   CompletionSource,
   CourseDashboardData,
@@ -61,4 +66,24 @@ export async function tickOff(
   const finished = await markPracticeComplete(contentId, source);
   readActivityAgain(dashboard, orgId);
   return finished;
+}
+
+/**
+ * Take a practice back. Gone here at once; null when the server could not
+ * take it, and then it stands. The undo puts it back on the day it had, and
+ * answers whether the server did.
+ */
+export async function takeBack(
+  dashboard: CourseDashboardData,
+  orgId: string | null,
+  contentId: string
+): Promise<ContinueUndo | null> {
+  const undo = await takeBackPractice(contentId);
+  if (!undo) return null;
+  readActivityAgain(dashboard, orgId);
+  return async () => {
+    const back = await undo();
+    readActivityAgain(dashboard, orgId);
+    return back;
+  };
 }

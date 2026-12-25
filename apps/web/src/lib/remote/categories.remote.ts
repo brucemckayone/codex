@@ -31,6 +31,7 @@ import type { TopicItem } from '$lib/components/topic/topic-card.types';
 import { createServerApi } from '$lib/server/api';
 import { forwardClientErrors } from '$lib/server/forward-client-errors';
 import { logRefusedRead } from '$lib/server/read-failure';
+import { toTopicItem } from '$lib/server/topic-item';
 import { type StudioCategory, toStudioCategory } from './categories.types';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -100,16 +101,7 @@ export const getPublicCategories = query(
     const api = createServerApi(platform, cookies);
 
     const rows = await api.content.getPublicCategories(orgId);
-    // `row.icon` is intentionally dropped: the endpoint still serves the emoji
-    // column, but `TopicItem` no longer carries it (see topic-card.types.ts).
-    return rows.map((row) => ({
-      id: row.id,
-      name: row.name,
-      slug: row.slug,
-      description: row.description,
-      coverImageUrl: row.coverImageUrl,
-      contentCount: row.contentCount,
-    }));
+    return rows.map(toTopicItem);
   }
 );
 
@@ -128,6 +120,13 @@ const optionalTextField = z
   .default('')
   .transform((v) => (v.trim() === '' ? null : v.trim()));
 
+/**
+ * As it came: an empty one clears the field (`categorySchema` reads it as
+ * null), and a MISSING one stays missing, so the stored words are kept. The
+ * box is not on every studio page, nor in a tab opened before it existed.
+ */
+const keptWhenMissingField = z.string().optional();
+
 /** Empty string → undefined (omit); otherwise coerce to a number. */
 const optionalSortField = z
   .string()
@@ -139,6 +138,7 @@ const createCategoryFormSchema = z.object({
   organizationId: z.string().uuid(),
   name: z.string().trim(),
   description: optionalTextField,
+  leadIn: keptWhenMissingField,
   icon: optionalTextField,
   sortOrder: optionalSortField,
 });
@@ -158,11 +158,12 @@ function refreshCategories(organizationId: string): void {
 
 export const createCategoryForm = form(
   createCategoryFormSchema,
-  async ({ organizationId, name, description, icon, sortOrder }) => {
+  async ({ organizationId, name, description, leadIn, icon, sortOrder }) => {
     // Domain validation authority (mirrors the content-api route body schema).
     const parsed = createCategorySchema.safeParse({
       name,
       description,
+      leadIn,
       icon,
       sortOrder,
     });
@@ -235,12 +236,14 @@ export const updateCategoryForm = form(
     organizationId,
     name,
     description,
+    leadIn,
     icon,
     sortOrder,
   }) => {
     const parsed = updateCategorySchema.safeParse({
       name,
       description,
+      leadIn,
       icon,
       sortOrder,
     });

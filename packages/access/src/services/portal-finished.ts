@@ -24,35 +24,55 @@ import { and, asc, eq, inArray, isNull, max, sql } from 'drizzle-orm';
 import { onThePath, type Tx } from './portal-path';
 
 /**
+ * Lock this person's records in these portals until the transaction ends.
+ * Every write that adds or removes a tick takes it, after the tick and before
+ * it looks at the day. Two at once in two tabs are two transactions, and
+ * neither sees the other's tick:
+ *  - two last practices ticked: both would find one still to do, and the day
+ *    would never be written;
+ *  - the last one ticked while another is taken back: the first would still
+ *    see the other, and write a day for a portal with one to do. So taking
+ *    back locks them whether or not there is a day to clear.
+ * The second waits here for the first to end, and then sees what it did. In
+ * id order, so two that hold several can't wait for each other.
+ */
+async function lockRecords(
+  tx: Tx,
+  userId: string,
+  courseIds: readonly string[]
+): Promise<{ courseId: string; completedAt: Date | null }[]> {
+  if (courseIds.length === 0) return [];
+  return tx
+    .select({
+      courseId: courseEnrollments.courseId,
+      completedAt: courseEnrollments.completedAt,
+    })
+    .from(courseEnrollments)
+    .where(
+      and(
+        eq(courseEnrollments.userId, userId),
+        inArray(courseEnrollments.courseId, [...courseIds])
+      )
+    )
+    .orderBy(asc(courseEnrollments.id))
+    .for('update');
+}
+
+/**
  * Write the day on those of `courseIds` this person has finished and that
  * have none yet, and answer them. Nothing for a portal they aren't recorded
  * in, one that has its day already, or one with a practice still to do.
  *
- * In a transaction, because of the lock. Two last practices ticked at once in
- * two tabs are two transactions, and neither sees the other's tick: both
- * would find one still to do, and the day would never be written. The second
- * waits here for the first to finish, and then sees its tick. In id order, so
- * two that hold several can't wait for each other.
+ * After the tick is written, in its transaction, because of the lock.
  */
 export async function settleFinishedPortals(
   tx: Tx,
   userId: string,
   courseIds: readonly string[]
 ): Promise<FinishedPortal[]> {
-  if (courseIds.length === 0) return [];
-
-  const open = await tx
-    .select({ courseId: courseEnrollments.courseId })
-    .from(courseEnrollments)
-    .where(
-      and(
-        eq(courseEnrollments.userId, userId),
-        inArray(courseEnrollments.courseId, [...courseIds]),
-        isNull(courseEnrollments.completedAt)
-      )
-    )
-    .orderBy(asc(courseEnrollments.id))
-    .for('update');
+  const open = (await lockRecords(tx, userId, courseIds)).filter(
+    (record) => record.completedAt === null
+  );
   if (open.length === 0) return [];
 
   const done = await tx
@@ -106,4 +126,31 @@ export async function settleFinishedPortals(
     finished.push({ courseId, title, completedAt: lastTick.toISOString() });
   }
   return finished;
+}
+
+/**
+ * Take the day off these portals, for this person: a practice in them is not
+ * done any more. After its tick is removed, in the same transaction.
+ */
+export async function unfinishPortals(
+  tx: Tx,
+  userId: string,
+  courseIds: readonly string[]
+): Promise<void> {
+  const finished = (await lockRecords(tx, userId, courseIds)).filter(
+    (record) => record.completedAt !== null
+  );
+  if (finished.length === 0) return;
+  await tx
+    .update(courseEnrollments)
+    .set({ completedAt: null })
+    .where(
+      and(
+        eq(courseEnrollments.userId, userId),
+        inArray(
+          courseEnrollments.courseId,
+          finished.map((record) => record.courseId)
+        )
+      )
+    );
 }

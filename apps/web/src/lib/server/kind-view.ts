@@ -24,6 +24,7 @@ import type { TopicItem } from '$lib/components/topic/topic-card.types';
 import type { ForYouAccess, ForYouRead } from '$lib/for-you/types';
 import { type Piece, pieceOf } from '$lib/kinds/filters';
 import { logger } from '$lib/observability';
+import { toTopicItem } from '$lib/server/topic-item';
 import type { createServerApi } from './api';
 import { readCardAccess } from './for-you';
 
@@ -99,14 +100,7 @@ export async function readTopics(
     const rows = await api.content.getPublicCategories(orgId);
     return {
       ok: true,
-      value: (rows ?? []).map((row) => ({
-        id: row.id,
-        name: row.name,
-        slug: row.slug,
-        description: row.description,
-        coverImageUrl: row.coverImageUrl,
-        contentCount: row.contentCount,
-      })),
+      value: (rows ?? []).map(toTopicItem),
     };
   } catch (error) {
     warn('topics', orgId, error);

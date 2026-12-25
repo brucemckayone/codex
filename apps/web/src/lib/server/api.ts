@@ -1415,6 +1415,8 @@ export function createServerApi(
             name: string;
             slug: string;
             description: string | null;
+            /** Absent from an older content-api, or a CDN copy of its answer. */
+            leadIn?: string | null;
             icon: string | null;
             sortOrder: number;
             coverImageUrl: string | null;
@@ -1600,6 +1602,14 @@ export function createServerApi(
             method: 'POST',
             body: JSON.stringify(data),
           }
+        ),
+
+      /** Start a piece again: the person's place goes to 0 on every device. */
+      restartPlayback: (contentId: string) =>
+        request<{ restarts: number }>(
+          'access',
+          `/api/access/content/${contentId}/progress/restart`,
+          { method: 'POST' }
         ),
 
       /**
@@ -1868,10 +1878,22 @@ export function createServerApi(
           )}`
         ),
 
-      /** Record a practice completion (idempotent — repeat is a no-op). */
+      /** Take a practice's tick back (a repeat is a no-op). */
+      takeBackCompletion: (contentId: string) =>
+        request<null>(
+          'access',
+          `/api/journeys/practices/completions/${contentId}`,
+          { method: 'DELETE' }
+        ),
+
+      /**
+       * Record a practice completion (idempotent — repeat is a no-op).
+       * `completedAt` puts one that was taken back on the day it had.
+       */
       persistCompletion: (input: {
         contentId: string;
         source: CompletionSource;
+        completedAt?: string;
       }) =>
         request<PracticeTick>('access', `/api/journeys/practices/completions`, {
           method: 'POST',
@@ -1988,6 +2010,10 @@ export function createServerApi(
             id: string | null;
             name: string;
             gloss: string | null;
+            /** Left out: what the stage has is kept. `null` clears it. */
+            about?: string | null;
+            /** As `about`. */
+            mediaId?: string | null;
             practices: Array<{ contentId: string }>;
           }>;
         }
