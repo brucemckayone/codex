@@ -71,6 +71,23 @@ describe('a stylesheet before its page', () => {
     }
   });
 
+  it('that dresses the page already is not fetched again under the browser build’s name', () => {
+    const linked = (href: string) =>
+      vi
+        .spyOn(document, 'styleSheets', 'get')
+        .mockReturnValue([{ href }] as unknown as StyleSheetList);
+    const here = `${location.origin}/_app/immutable/assets/`;
+    linked(`${here}look.etltfc5n.css`);
+    expect(sheetIsHere('/_app/immutable/assets/look.fffrnrgu.css')).toBe(
+      '/_app/immutable/assets/look.fffrnrgu.css'
+    );
+    expect(preloads()).toHaveLength(0);
+    // Another sheet is not taken for it.
+    void sheetIsHere('/_app/immutable/assets/foryou.oiy2rt1t.css');
+    expect(preloads()).toHaveLength(1);
+    vi.restoreAllMocks();
+  });
+
   it('is only fetched: the page being left keeps its own dress', () => {
     void sheetIsHere('/c.css');
     expect(

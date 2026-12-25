@@ -22,6 +22,14 @@ const asked = new Map<string, Promise<string>>();
  * same request, still on its way.
  */
 const LONGEST_MS = 3000;
+/**
+ * A sheet's address without its build's mark (`look.etltfc5n.css`). The server's
+ * build and the browser's each name the same sheet differently, and the page
+ * keeps the server's link (`card-styles/stylesheets.ts` says why): asked for by
+ * its whole address, one that dressed the page already was fetched again, and
+ * the page waited for it before anything in it worked.
+ */
+const unmarked = (href: string) => href.replace(/\.[\w-]+\.css$/, '.css');
 /** Counts every address made up here: none is ever used twice. */
 let again = 0;
 
@@ -51,8 +59,12 @@ export function sheetIsHere(url: string): string | Promise<string> {
   if (!browser) return url;
   const before = asked.get(url);
   if (before) return before;
-  const href = new URL(url, location.href).href;
-  if ([...document.styleSheets].some((sheet) => sheet.href === href)) {
+  const name = unmarked(new URL(url, location.href).href);
+  if (
+    [...document.styleSheets].some(
+      (sheet) => sheet.href && unmarked(sheet.href) === name
+    )
+  ) {
     return url;
   }
   const wait = bring(url);
