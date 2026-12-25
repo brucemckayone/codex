@@ -8,6 +8,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PlaybackProgress } from '$lib/collections/progress';
 import type { ForYouAccess } from '$lib/for-you/types';
+import { pieceOf } from '$lib/kinds/filters';
 import * as m from '$paraglide/messages';
 import {
   flushSync,
@@ -102,6 +103,12 @@ const peek = vi.hoisted(() => ({
 }));
 vi.mock('$lib/piece/peek-state.svelte', () => ({
   getPeekControls: () => peek.controls,
+}));
+
+/** What this browser holds of the space: nothing, for a visitor. */
+const copy = vi.hoisted(() => ({ catalogue: undefined as unknown }));
+vi.mock('$lib/org-copy/org-copy.svelte', () => ({
+  orgCopy: { sets: () => ({ catalogue: copy.catalogue }) },
 }));
 
 const { default: Piece } = await import('./Piece.svelte');
@@ -234,6 +241,7 @@ beforeEach(() => {
   given.stage = null;
   given.taste = null;
   peek.controls = undefined;
+  copy.catalogue = undefined;
   rows = [];
   Object.assign(player, { piece: null, started: false, queue: [] });
   vi.clearAllMocks();
@@ -512,21 +520,70 @@ describe('what goes with it', () => {
       ...over,
     } as Partial<Opened>);
 
-  it('waits as bones, then is what is near, with one of them after it', async () => {
+  it('waits as bones, then is more from who made it, with one of them after it', async () => {
     await draw(dataOf(), openedOf({}, { more: NEVER }));
     expect(find('.pc-near__w')).not.toBeNull();
     if (component) unmount(component);
-    await draw(dataOf(), beside([row('one'), row('two')]));
+    await draw(
+      dataOf(),
+      beside([row('one'), row('far', { categorySlugs: [] })])
+    );
     expect(find('.pc-near__w')).toBeNull();
     expect(words('.pc-n h2')).toBe(m.drawn_piece_after());
     expect(words('.pc-nx b')).toBe('Piece one');
-    expect(words('.pc-near h2')).toBe('More in Healing');
+    expect(words('.pc-near h2')).toBe('More from Luzura Peralta');
+    expect(words('.pc-near')).toContain('Piece far');
     // The one beside it is not said twice.
     expect(words('.pc-near')).not.toContain('Piece one');
   });
 
-  it('with nothing near has no row, no heading and no bones', async () => {
-    await draw(dataOf(), beside([row('far', { categorySlugs: [] })]));
+  it('is more in its topic where the whole space is held, and says every topic it has', async () => {
+    const held = [
+      row('one'),
+      row('two'),
+      row('far', { categorySlugs: ['money'] }),
+    ].map((piece) => pieceOf(piece));
+    copy.catalogue = {
+      kinds: {
+        video: { ok: true, pieces: held },
+        audio: { ok: true, pieces: [] },
+        written: { ok: true, pieces: [] },
+      },
+      topics: {
+        ok: true,
+        value: [
+          { id: 't2', name: 'Somatics', slug: 'somatics' },
+          { id: 't1', name: 'Healing', slug: 'healing' },
+          { id: 't3', name: 'Money', slug: 'money' },
+        ],
+      },
+    };
+    await draw(
+      dataOf({ categorySlugs: ['somatics', 'healing'] }),
+      openedOf({}, { more: NEVER })
+    );
+    expect(words('.pc-near h2')).toBe('More in Healing');
+    expect(words('.pc-near')).not.toContain('Piece far');
+    expect(words('.pc-what')).toBe('Film, 20 min. In Healing, Somatics.');
+  });
+
+  it('tells a stranger what each takes: they hold nothing, and that is known', async () => {
+    await draw(
+      dataOf({ isFollowerGated: true }),
+      beside(
+        [row('one', { isFree: false, isPurchasable: true, priceCents: 1299 })],
+        {
+          held: null,
+          signedIn: false,
+          access: { ...OPEN, ...SHUT },
+        } as Partial<Opened>
+      )
+    );
+    expect(words('.pc-near')).toContain('£12.99 to keep');
+  });
+
+  it('with nothing beside it has no row, no heading and no bones', async () => {
+    await draw(dataOf(), beside([]));
     expect(find('.pc-near')).toBeNull();
     expect(words('.pc-n')).toBe('');
   });

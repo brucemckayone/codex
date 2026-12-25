@@ -167,6 +167,10 @@
 .rd__m {
   position: relative;
   grid-column: 1;
+  grid-row: 1 / span 2;
+}
+.rd > .dr-read {
+  grid-column: 2;
 }
 .rd__m svg {
   display: block;
@@ -276,7 +280,7 @@
   margin-top: var(--gap-4);
 }
 .skeleton.pc-near__c {
-  aspect-ratio: 1;
+  aspect-ratio: 5 / 4;
   border-radius: var(--radius);
 }
 
@@ -302,7 +306,7 @@
     font-size: 1.125rem;
   }
   .pc-near__w {
-    grid-template-columns: repeat(2, 74vw);
+    grid-template-columns: repeat(4, 66vw);
     overflow: clip;
   }
 }

@@ -18,17 +18,26 @@
   --panel: 0px;
   --bar: 5.05rem;
   --dock: 0px;
+  /* No panel beside it: the page has the whole window, and stands in its middle. */
+  --width-page: 84rem;
+  --side: max(var(--space-page), (100% - var(--width-page)) / 2);
+}
+.org-layout[data-look='drawn'][data-frame='visit'] .dr-wrap {
+  margin-inline: auto;
 }
 
-/* A drawn page begins at the very top, beneath the bar, as inside on a phone. */
+/* Below the bar. A drawn page makes its own room for one on a narrow window,
+   as inside, so there it begins at the very top. */
 .org-layout[data-look='drawn'][data-frame='visit'] .org-main {
   padding-top: var(--bar);
 }
-.org-layout[data-look='drawn'][data-frame='visit'] .org-main > .dr-page {
-  margin-top: 0;
-}
-.org-layout[data-look='drawn'][data-frame='visit'] .dr-page .dr-top {
-  padding-top: 0.4rem;
+@media (max-width: 63.99rem) {
+  .org-layout[data-look='drawn'][data-frame='visit'] .org-main > .dr-page {
+    margin-top: calc(-1 * var(--bar));
+  }
+  .org-layout[data-look='drawn'][data-frame='visit'] .dr-page .dr-top {
+    padding-top: calc(var(--bar) + 0.4rem);
+  }
 }
 
 /* ── The bar: on the page, in its ink, and it goes with the page ── */
@@ -40,7 +49,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  padding: 1.15rem var(--space-page);
+  padding: 1.15rem var(--side);
   container-type: inline-size;
 }
 .vb nav {
@@ -80,7 +89,7 @@
 /* ── The foot: the same ways once more, and who runs the platform ── */
 .vf {
   position: relative;
-  padding: 0 var(--space-page) 2.4rem;
+  padding: var(--gap-8) var(--side) 2.4rem;
 }
 .vf nav {
   display: flex;

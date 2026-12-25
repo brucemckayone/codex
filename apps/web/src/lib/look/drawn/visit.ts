@@ -6,17 +6,10 @@
  */
 import { sheetIsHere } from '../sheet-is-here';
 import { FONTS } from './fonts';
-import { landOf } from './lands';
 import sheet from './styles/visit.css?url';
 import End from './visit/End.svelte';
 import Start from './visit/Start.svelte';
 
 export async function visit() {
-  return {
-    fonts: FONTS,
-    sheets: [await sheetIsHere(sheet)],
-    landOf,
-    Start,
-    End,
-  };
+  return { fonts: FONTS, sheets: [await sheetIsHere(sheet)], Start, End };
 }

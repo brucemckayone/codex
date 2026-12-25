@@ -55,15 +55,15 @@
   import Icon from '../parts/Icon.svelte';
   import Photo from '../parts/Photo.svelte';
   import Row from '../parts/Row.svelte';
-  import { cardOf, choicesFor, opensTo, pieceHref } from '../piece';
-  import { afterThis, nearThis } from '../piece/beside';
+  import { cardOf, choicesFor, HOLDS_NOTHING, opensTo, pieceHref } from '../piece';
+  import { afterThis, NEAR, nearThis } from '../piece/beside';
   import Doing from '../piece/Doing.svelte';
   import type { DrawnPieceProps } from '../piece/props';
   import PartOf from '../piece/PartOf.svelte';
   import Read from '../piece/Read.svelte';
   import { type Act, endOf, type Had, type StepFacts, stepOf } from '../piece/step';
   import Step from '../piece/Step.svelte';
-  import { isQuiet } from '../quiet';
+  import { isQuiet, quietLast } from '../quiet';
   import { howPiece, whatIs } from '../say';
 
   const { data, opened }: DrawnPieceProps = $props();
@@ -160,14 +160,22 @@
   });
   const engravingOf = (courseId: string) =>
     (catalogue?.portals?.ok ? catalogue.portals.value.find((portal) => portal.courseId === courseId) : null)?.coverEngraving ?? null;
-  const access = $derived(opened.held ? ({ ok: true, value: opened.held } as const) : ({ ok: false } as const));
+  /** A stranger holds nothing, and that is known. */
+  const holding = $derived(opened.held ?? (opened.signedIn ? null : HOLDS_NOTHING));
+  const access = $derived(holding ? ({ ok: true, value: holding } as const) : ({ ok: false } as const));
   const isOpen = (piece: Piece) => opensTo(forYouPieceOf(piece), access);
   const of = $derived({ id: content.id, contentType: kind, topics: content.categorySlugs ?? [] });
   const hrefOf = (piece: Piece) => pieceHref(page.url, forYouPieceOf(piece), data.org?.slug ?? '');
   const after = $derived(open && !beside && all ? afterThis(of, all, isOpen, finished) : null);
   /** What waits to play after this one, while this one plays. */
   const queued = $derived(opened.upNext ? player.queue[0] : null);
-  const near = $derived(all ? nearThis(of, all, isOpen, after?.id ?? null) : []);
+  /** In its topic, when every piece of the space is held; else the few the page read of who made it. */
+  const inTopic = $derived(!!catalogue?.kinds && topics.length > 0);
+  const near = $derived.by(() => {
+    if (!all) return [];
+    if (inTopic) return nearThis(of, all, isOpen, after?.id ?? null);
+    return quietLast(all.filter(({ id }) => id !== content.id && id !== after?.id)).slice(0, NEAR);
+  });
 
   const register = $derived(`/register?redirect=${encodeURIComponent(path)}`);
   const signIn = $derived(`/login?redirect=${encodeURIComponent(path)}`);
@@ -379,8 +387,8 @@
   {#if near.length > 0}
     <div class="dr-wrap pc-near">
       <Row
-        title={data.topic ? m.drawn_piece_more_in({ topic: data.topic.name }) : m.drawn_piece_more_from({ name: opened.makerName })}
-        link={data.topic ? { href: `/topics/${encodeURIComponent(data.topic.slug)}`, label: m.drawn_piece_all_of({ topic: data.topic.name }) } : null}
+        title={inTopic && topics[0] ? m.drawn_piece_more_in({ topic: topics[0].name }) : m.drawn_piece_more_from({ name: opened.makerName })}
+        link={topics[0] ? { href: `/topics/${encodeURIComponent(topics[0].slug)}`, label: m.drawn_piece_all_of({ topic: topics[0].name }) } : null}
         items={near}
         key={(piece) => piece.id}
       >

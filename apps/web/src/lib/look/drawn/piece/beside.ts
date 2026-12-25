@@ -3,7 +3,7 @@ import type { Piece } from '$lib/kinds/filters';
 import { isQuiet, quietLast } from '../quiet';
 
 /** As many as the row holds before "All of Healing". */
-const NEAR = 8;
+export const NEAR = 8;
 
 interface About {
   id: string;

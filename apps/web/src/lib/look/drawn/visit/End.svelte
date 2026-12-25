@@ -1,13 +1,11 @@
 <!--
-  @component What stands after a public page: the same ways once more, the
-  platform's own pages, and the light. A read of the land the page ends in
-  begins as this comes near.
+  @component What stands after a public page: the same ways once more, and the
+  platform's own pages.
 -->
 <script lang="ts">
   import { page } from '$app/state';
   import { buildPlatformUrl } from '$lib/utils/subdomain';
   import * as m from '$paraglide/messages';
-  import { nearEnd } from '../frame/near-end';
   import { doors, publicPlaces } from './places';
 
   interface Props {

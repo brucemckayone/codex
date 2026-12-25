@@ -227,7 +227,10 @@
   // over. So the player floats there, with no bar to stand in.
   const onSalesPage = $derived(page.route.id === '/_org/[slug]/(space)/journeys/[journeySlug]');
   const drawnSales = $derived(!!data.look && onSalesPage);
-  const bare = $derived(isFront || drawnSales);
+  // The Front as a look draws it stands under the visitors' bar, and has an
+  // ending and a foot of its own.
+  const drawnFront = $derived(!!data.look && isFront);
+  const bare = $derived((isFront && !drawnFront) || drawnSales);
   const framed = $derived(inside && !drawnSales);
   const salesPage = $derived((onSalesPage && !drawnSales) || portalInside);
   // The one player that carries on between pages (Codex-4mxee.8.1): every
@@ -896,7 +899,7 @@
     </footer>
   {/if}
 
-  {#each drawnFrame as frame (frame.End)}
+  {#each drawnFront ? [] : drawnFrame as frame (frame.End)}
     <frame.End
       orgId={data.org.id}
       onSearch={() => setShown('search', true)}
