@@ -104,6 +104,10 @@
   import type { CssLength } from './css-length';
 
   interface Props extends HTMLAttributes<HTMLDivElement> {
+    /**
+     * Drawn under <body>, outside the app's root. A link in here that stops
+     * its own press needs `onclickcapture`: Kit follows it before a plain `onclick` runs.
+     */
     children: Snippet;
     size?: 'sm' | 'md' | 'lg';
     variant?: 'dialog' | 'drawer';
