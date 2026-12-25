@@ -13,10 +13,10 @@
 
   URL writes are BATCHED through `updateFilters` — see its comment for why.
 
-  Where the org's look draws this page, it stands in the place of all of that:
-  for somebody inside from the org's sets (`data.drawn`), for a visitor from
-  what the load read once (`data.visiting`). The title and the tags are the
-  same for each.
+  Where the org's look draws this page (`data.drawn`), it stands in the place
+  of all of that: for somebody inside from the org's sets, for a visitor from
+  what the load read once (`data.visitor`). The title and the tags are the same
+  for each.
 -->
 <script lang="ts">
   import { onMount } from 'svelte';
@@ -91,7 +91,7 @@
   // so cross-org cache contamination cannot mask the org catalogue.
   onMount(() => {
     // The drawn page has its own sets, and a move to it reads no list here.
-    if (data.drawn || data.visiting) return;
+    if (data.drawn) return;
     if (data.content?.items && data.org?.id) {
       hydrateCollection(
         { kind: 'content', orgId: data.org.id },
@@ -111,7 +111,7 @@
   // svelte-ignore state_referenced_locally
   let prevSignature = signatureOf(data.content?.items);
   $effect(() => {
-    if (data.drawn || data.visiting) return;
+    if (data.drawn) return;
     const currentItems = data.content?.items;
     const currentSignature = signatureOf(currentItems);
     if (currentItems && currentSignature !== prevSignature && data.org?.id) {
@@ -139,8 +139,9 @@
   // Reactive query over the org-scoped collection for client-side filtering.
   // Re-runs when the org changes (cross-subdomain navigation) — deps is an
   // array of getter functions, not a single getter returning an array.
+  // A drawn page has no use for it: a query that hands back nothing asks nothing.
   const contentQuery = useLiveQuery(
-    (q) => q.from({ item: orgContentCollection }),
+    (q) => (data.drawn ? (undefined as never) : q.from({ item: orgContentCollection })),
     [() => data.org?.id],
     // ssrData is only read for the initial SSR render, so a one-time snapshot
     // is the intent here rather than a tracked dependency.
@@ -571,14 +572,18 @@
   });
 
   // ── Drawn by the org's look ──
-  const drawnSets = $derived(
-    data.drawn
-      ? exploreOf(
-          placeSets(data.org, data),
-          browser && followingStore.has(data.org.id) ? followingStore.get(data.org.id) : undefined
-        )
+  const inside = $derived(
+    data.drawn && !data.visitor
+      ? {
+          ...data.drawn,
+          sets: exploreOf(
+            placeSets(data.org, data),
+            browser && followingStore.has(data.org.id) ? followingStore.get(data.org.id) : undefined
+          ),
+        }
       : null
   );
+  const visiting = $derived(data.drawn && data.visitor ? { ...data.drawn, ...data.visitor } : null);
   const readAgain = () => orgCopy.refresh({ id: data.org.id, slug: data.org.slug }, ['catalogue', 'standing']);
 </script>
 
@@ -602,10 +607,10 @@
 
 <!-- An each of one, never an {#if}: its child would be drawn once more with the
      next page's null before it goes (async mode). -->
-{#each data.drawn && drawnSets ? [{ ...data.drawn, sets: drawnSets }] : [] as drawn ('drawn')}
+{#each inside ? [inside] : [] as drawn ('drawn')}
 <drawn.Page data={drawn.sets} kind={null} org={data.org} again={readAgain} />
 {:else}
-{#each data.visiting && data.visitor ? [{ ...data.visiting, ...data.visitor }] : [] as visit ('visit')}
+{#each visiting ? [visiting] : [] as visit ('visit')}
 <visit.Page shelves={visit.shelves} portals={visit.portals} about={visit.about} org={data.org} signedIn={!!data.user} membership={data.enableSubscriptions} />
 {:else}
 <div class="explore">

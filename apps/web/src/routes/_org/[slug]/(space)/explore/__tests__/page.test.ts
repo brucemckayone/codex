@@ -107,8 +107,9 @@ describe('which Explore', () => {
     drawnPage.mockResolvedValue(DRAWN);
     const address = '/explore?type=video&category=breath&creator=luzura';
     expect(await open(address, { visitor: VISITOR })).toMatchObject({
-      drawn: null,
-      visiting: DRAWN,
+      // Under the name the org's layout links a page's stylesheet by.
+      drawn: DRAWN,
+      visitor: VISITOR,
       content: { total: 1 },
       creator: { name: 'Luzura' },
       filters: { type: 'video', category: 'breath', q: '', page: 1 },

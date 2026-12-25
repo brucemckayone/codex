@@ -1,7 +1,8 @@
 /**
  * Explore's own part of its load: where the org's look draws this page, that
- * page. For somebody inside it is made from the org's sets (`drawn`); for
- * somebody who has not joined, from what the server read once (`visiting`).
+ * page (`drawn`: the org's layout links its stylesheet by that name). For
+ * somebody inside it is made from the org's sets; for somebody who has not
+ * joined, from what the server read once (`visitor`, null for everybody else).
  * Everybody else has what the server load read, as before.
  *
  * Today's Explore asks its questions in its own words (`?type=`,
@@ -20,11 +21,11 @@ export const load: PageLoad = async (event) => {
   const params = event.url.searchParams;
 
   if (visitor) {
-    const visiting = await drawnPage(
+    const drawn = await drawnPage(
       event,
       () => import('$lib/look/drawn/pages/ExploreVisit.svelte')
     );
-    if (visiting) {
+    if (drawn) {
       const { headOf } = await import('$lib/look/drawn/explore/visitor');
       const { total, creator, filters } = headOf(
         visitor.shelves,
@@ -33,8 +34,8 @@ export const load: PageLoad = async (event) => {
       );
       return {
         ...data,
-        drawn: null,
-        visiting,
+        drawn,
+        visitor,
         content: { ...data.content, total },
         creator,
         filters,
@@ -56,7 +57,7 @@ export const load: PageLoad = async (event) => {
       location.assign(event.url.href);
       return new Promise<never>(() => {});
     }
-    return { ...data, drawn, visiting: null };
+    return { ...data, drawn, visitor: null };
   }
 
   const { fromToday } = await import('$lib/look/drawn/explore/choose');
@@ -69,5 +70,5 @@ export const load: PageLoad = async (event) => {
     const to = fromToday(params, people?.ok ? people.value : []);
     if (to !== null) redirect(307, to);
   }
-  return { ...data, drawn, visiting: null };
+  return { ...data, drawn, visitor: null };
 };
