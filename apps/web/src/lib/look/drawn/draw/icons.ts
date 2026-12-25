@@ -134,6 +134,30 @@ const DRAW = {
       { seed: 6 }
     ),
   ],
+  // The Studio: a pencil, the place where things are made.
+  studio: () => [
+    pen(
+      flat([
+        [16.1, 3.9],
+        [20.2, 7.9],
+        [8.4, 19.5],
+        [3.8, 20.4],
+        [4.8, 15.6],
+        [16.1, 3.9],
+      ]),
+      { seed: 6 }
+    ),
+    pen(
+      flat(
+        [
+          [13.3, 6.8],
+          [17.3, 10.8],
+        ],
+        4
+      ),
+      { seed: 3, w: 1.6 }
+    ),
+  ],
   search: () => [
     pen(arc(10.4, 10.4, 6.4, 0.38, 1.38, { seed: 2 }), { seed: 2, w: 1.9 }),
     pen(

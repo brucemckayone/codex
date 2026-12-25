@@ -43,7 +43,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.65rem;
-  min-height: 3.1rem;
+  min-height: var(--tap);
   font: 600 1.2rem / 1 var(--font-heading);
   letter-spacing: 0.01em;
   color: inherit;
@@ -141,6 +141,10 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+}
+
+.dr-panel__top,
+.dr-panel .dr-me {
   min-height: 3.1rem;
 }
 
@@ -556,38 +560,41 @@
   }
 }
 
-/* ── The Menu: a whole screen of the places ── */
-.dr-menu {
+/* ── The ring that goes ahead of Search as it opens (ripple.ts) ── */
+.dr-ripple {
   position: fixed;
   inset: 0;
+  z-index: calc(var(--z-fixed) + 2);
   width: 100%;
-  height: 100dvh;
-  max-width: none;
-  max-height: none;
-  margin: 0;
-  padding: 0.9rem var(--space-page) 1.6rem;
-  border: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
-  background: var(--color-background) var(--grain) 0 0 / 420px;
-  color: var(--color-text);
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
 }
 
-.dr-menu[open] {
+.dr-ripple path {
+  fill: var(--color-line);
+}
+
+/* ── The Menu: a whole screen of the places, on its own paper (Menu.svelte) ── */
+.dr-menu {
+  --grain: url('../art/ground/grain-paper.webp');
   display: flex;
   flex-direction: column;
-  animation: dr-menu 0.32s var(--ease);
+  min-height: 100dvh;
+  padding: 0.9rem var(--space-page) 1.6rem;
+  background: var(--color-background) var(--grain) 0 0 / 420px;
+  color: var(--color-text);
+  font: 400 var(--text-base) / var(--leading-normal) var(--font-body);
 }
 
-.dr-menu::backdrop {
-  background: var(--color-background);
+[data-theme='dark'] .dr-menu {
+  --grain: url('../art/ground/grain-dark.webp');
 }
 
-@keyframes dr-menu {
-  from {
-    opacity: 0;
-    transform: translateY(-1.2rem);
-  }
+.dr-menu :focus-visible {
+  outline: 2.5px solid var(--color-focus);
+  outline-offset: 5px;
+  border-radius: 13px 17px 12px 19px / 18px 12px 20px 13px;
 }
 
 .dr-menu__top {
@@ -679,7 +686,6 @@
     transition: none;
   }
 
-  .dr-menu[open],
   .dr-panel__wait {
     animation: none;
   }

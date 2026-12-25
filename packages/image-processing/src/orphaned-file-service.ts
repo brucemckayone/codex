@@ -30,7 +30,7 @@ import {
   getContentThumbnailBaseKey,
   getUserAvatarBaseKey,
 } from '@codex/transcoding';
-import { uuidSchema } from '@codex/validation';
+import { coverEngravingOfObject, uuidSchema } from '@codex/validation';
 import { pageIdOfPageImageKey } from './page-image-keys';
 import { CALLER_OWNED_STILL_BASE } from './still-bases';
 import { stillVariantKeys, variantKeyList } from './utils/upload-pipeline';
@@ -228,6 +228,39 @@ export async function isStillFolderReferenced(
         eq(table.id, entityId),
         whereNotDeleted(table),
         addressesFolder(column, folder)
+      )
+    )
+    .limit(1);
+  return references.length > 0;
+}
+
+/**
+ * Whether a live portal still names this drawing of its cover. A drawing sits
+ * in the COVER'S folder, so asking whether the row addresses the folder would
+ * keep a dropped one for as long as the cover lives: the row must name both
+ * the cover and the word. A word is never used twice, so one the row does not
+ * name now is dropped for good.
+ *
+ * @returns `null` when it cannot be placed: not a drawing's key, or no course
+ *   id to look under.
+ */
+export async function isCoverEngravingReferenced(
+  db: DatabaseClient,
+  orphan: Pick<OrphanedFileRecord, 'r2Key' | 'originalEntityId'>
+): Promise<boolean | null> {
+  const drawing = coverEngravingOfObject(orphan.r2Key);
+  const courseId = uuidSchema.safeParse(orphan.originalEntityId);
+  if (!drawing || !courseId.success) return null;
+  const { courses } = schema;
+  const references = await db
+    .select({ id: courses.id })
+    .from(courses)
+    .where(
+      and(
+        eq(courses.id, courseId.data),
+        whereNotDeleted(courses),
+        eq(courses.coverImageKey, drawing.coverImageKey),
+        eq(courses.coverEngraving, drawing.word)
       )
     )
     .limit(1);
@@ -590,6 +623,13 @@ export class OrphanedFileService extends BaseService {
     folder: string
   ): Promise<boolean | null> {
     return isStillFolderReferenced(this.db, orphan, folder);
+  }
+
+  /** {@link isCoverEngravingReferenced}, on this service's database. */
+  isCoverEngravingReferenced(
+    orphan: Pick<OrphanedFileRecord, 'r2Key' | 'originalEntityId'>
+  ): Promise<boolean | null> {
+    return isCoverEngravingReferenced(this.db, orphan);
   }
 
   /**

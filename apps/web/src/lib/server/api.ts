@@ -91,6 +91,7 @@ import type {
   ContentWhereCounts,
   CourseOffer,
   CoursePlanBillingPreview,
+  CoverEngraving,
   FeatureSettingsResponse,
   MediaLibrarySummary,
   MediaUsage,
@@ -2211,6 +2212,35 @@ export function createServerApi(
           fallbackFilename: 'cover',
           sessionCookie,
           failureMessage: 'Cover upload failed',
+        }),
+
+      /**
+       * Keep a cover's two drawings, made in the studio from the cover whose
+       * stored key is `coverKey`: 409 when it has changed since.
+       */
+      uploadCoverEngraving: (
+        organizationId: string,
+        pageId: string,
+        drawing: { inks: string; coverKey: string; paper: File; dark: File }
+      ): Promise<{ coverEngraving: CoverEngraving | null }> =>
+        forwardMultipartParts<{ coverEngraving: CoverEngraving | null }>({
+          url: `${serverApiUrl(
+            platform,
+            'access'
+          )}/api/journeys/studio/journeys/${encodeURIComponent(
+            pageId
+          )}/cover/engraving?${new URLSearchParams({
+            organizationId,
+            inks: drawing.inks,
+            coverKey: drawing.coverKey,
+          })}`,
+          parts: (['paper', 'dark'] as const).map((field) => ({
+            fieldName: field,
+            file: drawing[field],
+            fallbackFilename: `${field}.webp`,
+          })),
+          sessionCookie,
+          failureMessage: 'The drawings could not be saved',
         }),
 
       /** Clear the journey's cover — the card falls back to its typographic form. */

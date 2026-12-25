@@ -17,7 +17,11 @@
  * INERT + public-bundle safe: types only, no component imports — lives under
  * `$lib/page-builder` (CE-4 boundary gate scanned root).
  */
-import type { PageBuilderState, PageStatus } from '@codex/shared-types';
+import type {
+  CoverEngraving,
+  PageBuilderState,
+  PageStatus,
+} from '@codex/shared-types';
 
 // ── Shared read-model atoms ──────────────────────────────────────────────────
 
@@ -145,6 +149,8 @@ export interface JourneyCourseView {
    * worker deployment simply omits it and the head emits no `og:image`.
    */
   coverImageUrl?: string | null;
+  /** That cover drawn as an engraving, or null. OPTIONAL-additive. */
+  coverEngraving?: CoverEngraving | null;
   /**
    * UPLOADED hero-image CDN URL (`courses.heroImageKey` → `lg.webp`), null
    * when unset (Codex-490z7, A32). Rides the AWAITED envelope (Codex-61zsk.6
@@ -274,6 +280,8 @@ export interface JourneyListItem {
    * one-sided addition now fails the gate instead of shipping.
    */
   coverImageUrl?: string | null;
+  /** That cover drawn as an engraving, or null. OPTIONAL-additive. */
+  coverEngraving?: CoverEngraving | null;
 }
 
 /**
@@ -316,12 +324,11 @@ export interface JourneyCardView {
    */
   coverImageUrl: string | null;
   /**
-   * The cover as the drawn look shows it (`$lib/look`): an engraving made from
-   * it when it was uploaded, for paper and for the dark, each a public CDN
-   * URL. Null or absent: not engraved, and the cover itself stands in.
-   * OPTIONAL-additive: an older worker omits it.
+   * That cover drawn as an engraving, for a paper ground and a dark one; null
+   * until it has been, and then the photograph shows. OPTIONAL-additive: an
+   * older worker omits it.
    */
-  coverEngraving?: { paper: string; dark: string } | null;
+  coverEngraving?: CoverEngraving | null;
   /**
    * The membership tiers that include this portal, as `@codex/shared-types`
    * has it (Codex-4mxee.3.4): what a card reads to say "Included with
@@ -366,6 +373,13 @@ export interface JourneySellMedia {
   heroMediaId: string | null;
   signatureMediaId: string | null;
   coverImageUrl: string | null;
+  /**
+   * That cover's stored key: drawings are sent with the key of the cover they
+   * were drawn from. OPTIONAL-additive.
+   */
+  coverKey?: string | null;
+  /** That cover drawn as an engraving, or null. OPTIONAL-additive. */
+  coverEngraving?: CoverEngraving | null;
   /**
    * The UPLOADED hero image's CDN URL (`courses.heroImageKey` → `lg.webp`), or
    * null when none is uploaded (A32).

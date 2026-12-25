@@ -900,6 +900,7 @@
         org={{ id: data.org.id, slug: data.org.slug, name: data.org.name }}
         bind:open={() => shown.search, (next) => setShown('search', next)}
         onleave={noteLeavingStep}
+        motion={drawnFrame[0]?.searchMotion}
       />
     {:else}
       <CommandPaletteSearch

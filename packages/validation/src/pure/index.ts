@@ -8,6 +8,7 @@
  */
 export * from '../text';
 export * from './brand-tokens';
+export * from './cover-engraving';
 export * from './front';
 export * from './ids';
 export * from './image';

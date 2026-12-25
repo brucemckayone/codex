@@ -163,6 +163,7 @@ const PORTAL_FIELDS = {
   practiceCount: true,
   featured: true,
   coverImageUrl: true,
+  coverEngraving: true,
   includedInTierIds: true,
   world: true,
   lettered: true,

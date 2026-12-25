@@ -195,6 +195,18 @@ export interface SectionDesign {
   page?: PortalPageId;
 }
 
+/**
+ * A portal's cover drawn as an engraving, for a paper ground and a dark one:
+ * two public addresses, each 960 by 640 with a clear ground. Both, or null
+ * when the cover has not been drawn, and then the photograph is shown. A new
+ * cover starts with none. `inks` says how they were drawn, for the studio.
+ */
+export interface CoverEngraving {
+  paper: string;
+  dark: string;
+  inks: string;
+}
+
 /** A portal's sales page. Mirrors `PORTAL_PAGE_IDS` in `@codex/validation`. */
 export type PortalPageId =
   | 'through'
@@ -677,6 +689,8 @@ export interface ContentCourseLinks {
 export interface ContentCourseLink extends JourneyCourseSummary {
   /** The course's cover (its `md` rendition on the public CDN), or null. */
   coverImageUrl: string | null;
+  /** The cover drawn as an engraving ({@link CoverEngraving}). OPTIONAL-additive. */
+  coverEngraving?: CoverEngraving | null;
   /**
    * The live stage the piece first sits in: its place among the course's
    * live stages, from 1, and its name. Null when the piece is not itself a
@@ -762,6 +776,8 @@ export interface CourseCardSummary {
    * card MUST render its typographic fallback on null (Codex-eqh0z).
    */
   coverImageUrl: string | null;
+  /** The cover drawn as an engraving ({@link CoverEngraving}). OPTIONAL-additive. */
+  coverEngraving?: CoverEngraving | null;
   /**
    * The world the creator chose on the page that sells it
    * (`landing_pages.design.world`, Codex-4mxee.10.3); null when none was
@@ -955,6 +971,8 @@ export interface EnrolledCourseSummary {
      * photo and were permanently stuck on the typographic fallback.
      */
     coverImageUrl: string | null;
+    /** The cover drawn as an engraving ({@link CoverEngraving}). OPTIONAL-additive. */
+    coverEngraving?: CoverEngraving | null;
   };
   enrollment: JourneyEnrollment;
   /**
@@ -1058,6 +1076,8 @@ export interface JourneyCourseView {
    * worker deployment simply omits it and the head emits no `og:image`.
    */
   coverImageUrl?: string | null;
+  /** The cover drawn as an engraving ({@link CoverEngraving}). OPTIONAL-additive. */
+  coverEngraving?: CoverEngraving | null;
   /**
    * UPLOADED hero-image CDN URL (`courses.heroImageKey` → `lg.webp`), or null
    * when the creator has uploaded no hero image (Codex-490z7, A32). Rides the
@@ -1187,6 +1207,8 @@ export interface JourneyListItem {
    * broken `<img>`. Readers therefore treat `undefined` as "no cover" (`?? null`).
    */
   coverImageUrl?: string | null;
+  /** The cover drawn as an engraving ({@link CoverEngraving}). OPTIONAL-additive. */
+  coverEngraving?: CoverEngraving | null;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1301,6 +1323,8 @@ export interface JourneyCardView {
    * card MUST render its typographic fallback on null (Codex-eqh0z).
    */
   coverImageUrl: string | null;
+  /** The cover drawn as an engraving ({@link CoverEngraving}). OPTIONAL-additive. */
+  coverEngraving?: CoverEngraving | null;
   /**
    * The membership tiers that include this portal (`course_tier_access`),
    * by tier `sortOrder`; `[]` when none does (Codex-4mxee.3.4). Public, as a
@@ -1394,6 +1418,13 @@ export interface JourneySellMedia {
   signatureMediaId: string | null;
   /** Cover CDN URL (`md.webp`), or null when no cover is uploaded. */
   coverImageUrl: string | null;
+  /**
+   * The stored key of that cover, for the studio alone: drawings are sent with
+   * the key of the cover they were drawn from. OPTIONAL-additive.
+   */
+  coverKey?: string | null;
+  /** The cover drawn as an engraving ({@link CoverEngraving}). OPTIONAL-additive. */
+  coverEngraving?: CoverEngraving | null;
   /**
    * UPLOADED hero-image CDN URL (`courses.heroImageKey` → `lg.webp`), or null
    * when the creator has uploaded no hero image (Codex-490z7, A32).
