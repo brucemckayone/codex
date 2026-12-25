@@ -64,7 +64,7 @@
     org: () => data.org,
     interval: () => by,
     signedIn: () => data.isAuthenticated,
-    pathname: () => page.url.pathname,
+    at: () => page.url,
     refused: () => into(document.getElementById('pn-refused')),
   });
   const keep = createKeep(standing, () => data.org.id);
