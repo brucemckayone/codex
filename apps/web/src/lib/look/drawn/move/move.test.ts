@@ -785,6 +785,30 @@ describe('it is over', () => {
   });
 });
 
+it('has what reads a colour ready before the first press, made while nothing is wanted', async () => {
+  vi.resetModules();
+  const fresh = await import('./move');
+  let ready = () => {};
+  const cancel = vi.fn();
+  vi.stubGlobal('requestIdleCallback', (run: () => void) => {
+    ready = run;
+    return 7;
+  });
+  vi.stubGlobal('cancelIdleCallback', cancel);
+  const made = vi.mocked(HTMLCanvasElement.prototype.getContext);
+  made.mockClear();
+  const stop = fresh.attach();
+  expect(made).not.toHaveBeenCalled();
+  ready();
+  expect(made).toHaveBeenCalledTimes(1);
+  stand(HOME);
+  fresh.draw(go('/', '/portals'));
+  expect(made).toHaveBeenCalledTimes(1);
+  fresh.landNow();
+  stop();
+  expect(cancel).toHaveBeenCalledWith(7);
+});
+
 describe('it is not drawn', () => {
   it('to the studio: that move stays the app’s', () => {
     stand(HOME);
