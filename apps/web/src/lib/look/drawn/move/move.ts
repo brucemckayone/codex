@@ -144,10 +144,17 @@ class Move {
     addEventListener('resize', () => innerWidth !== wide && this.end(), on);
   }
 
-  /** Over after this long, if nothing else ends it first. */
-  private hold(): void {
+  /**
+   * Over after this long, if nothing else ends it first. In two halves: a
+   * browser that was busy with the next page for a whole second has waited
+   * for nothing yet, and Kit is about to say that the page is there.
+   */
+  private hold(halves = 2): void {
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.end(), HOLD_MS);
+    this.timer = setTimeout(
+      () => (halves > 1 ? this.hold(halves - 1) : this.end()),
+      HOLD_MS / 2
+    );
   }
 
   /** The link that was pressed; with the browser's Forward, the one that leads there. */
@@ -367,17 +374,36 @@ interface Block {
 
 /** Whole things: these come and go as one, however tall they are. */
 const WHOLE = 'svg, canvas, img, video, article, li';
-/** A page is not taken apart into more than this. */
+/** Past this many parts nothing more is taken apart: what is left goes whole. */
 const MOST = 60;
 
 /** Clear is written in several ways: `rgba(0, 0, 0, 0)`, `oklab(0 0 0 / 0)`. */
-const hasGround = ({ backgroundImage, backgroundColor }: CSSStyleDeclaration) =>
-  /url\(|gradient/.test(backgroundImage) ||
-  !/^$|transparent|[,/]\s*0\)$/.test(backgroundColor);
+const CLEAR = /^$|transparent|[,/]\s*0\)$/;
+const EDGES = ['Top', 'Right', 'Bottom', 'Left'] as const;
+/** It has something of its own to show: a ground, an edge, a shadow. */
+function paints(style: CSSStyleDeclaration): boolean {
+  return (
+    /url\(|gradient/.test(style.backgroundImage) ||
+    !CLEAR.test(style.backgroundColor) ||
+    !/^$|none/.test(style.boxShadow) ||
+    EDGES.some(
+      (edge) =>
+        Number.parseFloat(style[`border${edge}Width`]) > 0 &&
+        !CLEAR.test(style[`border${edge}Color`])
+    )
+  );
+}
+/** The same of what the styles draw before and after it. */
+const hasPainted = (el: Element, style: CSSStyleDeclaration): boolean =>
+  paints(style) ||
+  ['::before', '::after'].some((name) => {
+    const part = getComputedStyle(el, name);
+    return !/^$|none|normal/.test(part.content ?? '') && paints(part);
+  });
 
 /**
- * The parts of a page that are on the screen. Something tall with no ground
- * of its own is looked into; anything else is one part. What travels is none.
+ * The parts of a page that are on the screen. Something tall that paints
+ * nothing itself is looked into; anything else is one part. What travels is none.
  */
 export function blocksOf(roots: Iterable<Element>): Block[] {
   const out: Block[] = [];
@@ -389,15 +415,15 @@ export function blocksOf(roots: Iterable<Element>): Block[] {
     if (el.style.opacity === '0' || style.visibility === 'hidden') return;
     if (!box.width || !box.height || box.bottom < 0 || box.top > innerHeight)
       return;
-    if (out.length >= MOST) return;
     const open =
+      out.length < MOST &&
       box.height > innerHeight * 0.34 &&
       el.children.length > 0 &&
       !el.matches(WHOLE) &&
-      !hasGround(style) &&
       ![...el.childNodes].some(
         (n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim()
-      );
+      ) &&
+      !hasPainted(el, style);
     if (open) return [...el.children].forEach(look);
     const says = el.textContent?.trim().slice(0, 300) ?? '';
     out.push({

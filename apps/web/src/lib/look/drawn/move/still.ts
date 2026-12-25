@@ -276,8 +276,8 @@ class Copying {
       if (one) copy.appendChild(one);
     }
     // What was typed or ticked comes along by itself; what was chosen does not.
-    if (original instanceof HTMLSelectElement) {
-      (copy as HTMLSelectElement).selectedIndex = original.selectedIndex;
+    if (original instanceof HTMLSelectElement && 'selectedIndex' in copy) {
+      copy.selectedIndex = original.selectedIndex;
     }
     return copy;
   }

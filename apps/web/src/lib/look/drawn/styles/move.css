@@ -78,8 +78,13 @@
 }
 
 /* The phone's bar keeps its paper while a page that was scrolled leaves: its
-   words would stand on the old page's. */
+   words would stand on the old page's. If it was away it slides in, as the
+   next page is at its top at once. */
 @media (max-width: 63.99rem) {
+  .org-layout[data-was] .dr-bar {
+    transition: translate 0.2s var(--ease);
+  }
+
   .org-layout[data-was] .dr-bar::before {
     opacity: 1;
     transition: none;

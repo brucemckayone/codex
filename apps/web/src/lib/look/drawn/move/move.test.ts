@@ -424,6 +424,20 @@ describe('it is over', () => {
     nothingIsLeft();
   });
 
+  it('not because the browser was busy: a late timer is no wait', () => {
+    stand(HOME);
+    const due: (() => void)[] = [];
+    vi.stubGlobal('setTimeout', (then: () => void) => due.push(then));
+    const taken = draw(go('/', '/portals'));
+    change(PLAIN);
+    // Building the page took longer than the whole wait, so its timer is
+    // overdue, and runs before Kit gets to say that the page is there.
+    due.shift()?.();
+    expect(was()).not.toBeNull();
+    taken?.land?.();
+    expect(ran.length).toBeGreaterThan(0);
+  });
+
   it('when the navigation is given up', async () => {
     stand(HOME);
     draw(
@@ -525,6 +539,50 @@ it('keeps the page where it is when Back is pressed: Safari would move it first'
   stand(HOME);
   draw(go('/', '/portals'));
   expect(history.scrollRestoration).toBe('manual');
+});
+
+it.each([
+  ['a ground', 'background-color: rgb(1, 2, 3)'],
+  ['an edge', 'border: 1px solid rgb(1, 2, 3)'],
+  ['one edge', 'border-top: 1px solid rgb(1, 2, 3)'],
+  ['a shadow', 'box-shadow: 0 0 4px red'],
+])('keeps a tall thing whole when it paints %s, or that would stay behind', (_, style) => {
+  stand(
+    `<div class="dr-page" data-box="0 0 1000 1400"><a style="${style}" data-box="0 0 300 500"><b data-box="0 0 300 40">Bone Deep</b></a></div>`
+  );
+  expect(blocksOf(main().children).map(({ el }) => el.localName)).toEqual([
+    'a',
+  ]);
+});
+
+it('leaves nothing out on a page of very many parts: that would stay behind', () => {
+  const many = (n: number, tag: string) =>
+    `<${tag} data-box="0 0 90 9"></${tag}>`.repeat(n);
+  stand(
+    `<div class="dr-page" data-box="0 0 1000 1400">${many(70, 'b')}<section data-box="0 400 1000 400">${many(5, 'i')}</section></div>`
+  );
+  const names = blocksOf(main().children).map(({ el }) => el.localName);
+  expect(names.filter((name) => name === 'b')).toHaveLength(70);
+  expect(names.at(-1)).toBe('section');
+});
+
+it('keeps it whole for what the styles draw before or after it, too', () => {
+  const real = getComputedStyle;
+  vi.stubGlobal('getComputedStyle', (el: Element, part?: string) =>
+    part === '::after' && el.localName === 'a'
+      ? {
+          content: '""',
+          backgroundColor: 'rgb(1, 2, 3)',
+          backgroundImage: 'none',
+        }
+      : real(el, part)
+  );
+  stand(
+    '<div class="dr-page" data-box="0 0 1000 1400"><a data-box="0 0 300 500"><b data-box="0 0 300 40">Bone Deep</b></a></div>'
+  );
+  expect(blocksOf(main().children).map(({ el }) => el.localName)).toEqual([
+    'a',
+  ]);
 });
 
 it('looks into a tall thing with no ground of its own, and never into a card', () => {
