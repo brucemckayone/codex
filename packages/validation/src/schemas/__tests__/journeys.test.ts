@@ -20,6 +20,7 @@ import {
   listPublishedJourneysQuerySchema,
   orgJourneyRevenueQuerySchema,
   pageSectionSchema,
+  portalPictureQuerySchema,
   saveCurriculumStageSchema,
   saveJourneyPageBodySchema,
   sectionDesignSchema,
@@ -816,5 +817,30 @@ describe('listPublishedJourneysQuerySchema · q', () => {
         q: 'a'.repeat(256),
       }).success
     ).toBe(false);
+  });
+});
+
+describe('portalPictureQuerySchema: which picture of a portal', () => {
+  const organizationId = ORG_ID;
+
+  it('is the guide’s, or a stage’s that is named', () => {
+    const guide = { organizationId, for: 'guide' };
+    const stage = { organizationId, for: 'stage', stageId: PAGE_ID };
+    expect(portalPictureQuerySchema.parse(guide)).toEqual(guide);
+    expect(portalPictureQuerySchema.parse(stage)).toEqual(stage);
+    // The guide's is the portal's: a stage beside it says nothing.
+    expect(
+      portalPictureQuerySchema.parse({ ...guide, stageId: PAGE_ID })
+    ).toEqual(guide);
+  });
+
+  it.each([
+    ['a stage that is not named', { organizationId, for: 'stage' }],
+    ['a stage by no id', { organizationId, for: 'stage', stageId: 'first' }],
+    ['the cover, which has its own route', { organizationId, for: 'cover' }],
+    ['no picture at all', { organizationId }],
+    ['no space', { for: 'guide' }],
+  ])('refuses %s', (_what, query) => {
+    expect(portalPictureQuerySchema.safeParse(query).success).toBe(false);
   });
 });

@@ -54,6 +54,8 @@ import {
   droppedPageImageKeys,
   pageIdOfPageImageKey,
   pageImageObjectKeys,
+  recordOrphansOrLog,
+  stagePictureFiles,
 } from '@codex/image-processing';
 import {
   BaseService,
@@ -156,6 +158,12 @@ import { pageRevision } from './page-revision';
 import { touchPortalActivity } from './portal-activity';
 import { settleFinishedPortals, unfinishPortals } from './portal-finished';
 import { onThePath, portalsHolding } from './portal-path';
+import {
+  type PortalPictureTarget,
+  readPortalPicture,
+  type StoredPortalPicture,
+  writePortalPicture,
+} from './portal-pictures';
 import { resolvePracticeThumbnail } from './practice-thumbnail';
 import { findPreviewOnlyMedia, fullFilmEligible } from './sales-films';
 
@@ -1231,6 +1239,7 @@ export class CourseJourneyService extends BaseService {
           // give a frame of a film, which the sign-off drew as a photo where a
           // mark belongs. The column stays, and keeps what a creator picked.
           signatureImageKey: courses.signatureImageKey,
+          guidePictureKey: courses.guidePictureKey,
           // The portrait ref lives INSIDE the `guide` jsonb bag, not in a column
           // of its own — `updateJourneySellMedia` read-then-merges it there.
           guide: courses.guide,
@@ -1349,6 +1358,11 @@ export class CourseJourneyService extends BaseService {
         // — the builder's pickers persisted them and no public read projected
         // them, so the guide section could never show a portrait or a clip.
         guidePortraitUrl: toStill(guidePortraitMediaId),
+        // Their photograph, uploaded: beside the film's frame, never instead.
+        guidePictureUrl: resolveCourseHeroUrl(
+          courseRow.guidePictureKey,
+          r2PublicUrlBase
+        ),
         guideClip: toFilm(courseRow.guideVideoMediaId),
         // Contract amendment A27 (Codex-wqxv4) + A32 (Codex-490z7): the hero
         // image, resolved down A32's FALLBACK CHAIN, uploaded first:
@@ -3854,6 +3868,7 @@ export class CourseJourneyService extends BaseService {
             coverEngraving: courses.coverEngraving,
             heroImageKey: courses.heroImageKey,
             signatureImageKey: courses.signatureImageKey,
+            guidePictureKey: courses.guidePictureKey,
           })
           .from(courses)
           .where(
@@ -3889,6 +3904,10 @@ export class CourseJourneyService extends BaseService {
         heroImageUrl: resolveCourseHeroUrl(row.heroImageKey, r2PublicUrlBase),
         signatureImageUrl: resolveCourseSignatureUrl(
           row.signatureImageKey,
+          r2PublicUrlBase
+        ),
+        guidePictureUrl: resolveCourseHeroUrl(
+          row.guidePictureKey,
           r2PublicUrlBase
         ),
         previewOnlyMediaIds,
@@ -4087,6 +4106,7 @@ export class CourseJourneyService extends BaseService {
             coverEngraving: courses.coverEngraving,
             heroImageKey: courses.heroImageKey,
             signatureImageKey: courses.signatureImageKey,
+            guidePictureKey: courses.guidePictureKey,
           });
 
         // Zero rows ⇒ the course was soft-deleted between the resolve and the
@@ -4125,6 +4145,10 @@ export class CourseJourneyService extends BaseService {
           heroImageUrl: resolveCourseHeroUrl(row.heroImageKey, r2PublicUrlBase),
           signatureImageUrl: resolveCourseSignatureUrl(
             row.signatureImageKey,
+            r2PublicUrlBase
+          ),
+          guidePictureUrl: resolveCourseHeroUrl(
+            row.guidePictureKey,
             r2PublicUrlBase
           ),
         };
@@ -4511,6 +4535,60 @@ export class CourseJourneyService extends BaseService {
     }
   }
 
+  /**
+   * One of a portal's own pictures: the guide's, or a stage's. Asked before an
+   * upload is stored, so a page of another space, or a stage that is not in
+   * this portal, is refused before any file exists.
+   *
+   * @throws {NotFoundError} No such portal here, or no such stage in it.
+   */
+  async getPortalPicture(
+    organizationId: string,
+    pageId: string,
+    target: PortalPictureTarget
+  ): Promise<StoredPortalPicture> {
+    try {
+      const courseId = await this.resolveCourseIdForPage(
+        organizationId,
+        pageId
+      );
+      return await readPortalPicture(this.db, {
+        organizationId,
+        courseId,
+        target,
+      });
+    } catch (error) {
+      this.handleError(error, 'getPortalPicture');
+    }
+  }
+
+  /**
+   * Write that picture's key, or clear it with null: the DB half of
+   * `ImageProcessingService.processPortalPicture`.
+   *
+   * @returns The key it replaced, read with the row held. When two uploads
+   *   meet it is the other's, not the one read before: its files then go
+   *   (`ImageProcessingService.deleteDroppedStill`).
+   */
+  async setPortalPicture(
+    organizationId: string,
+    pageId: string,
+    target: PortalPictureTarget,
+    key: string | null
+  ): Promise<{ replaced: string | null }> {
+    try {
+      const courseId = await this.resolveCourseIdForPage(
+        organizationId,
+        pageId
+      );
+      return await this.txDb.transaction((tx) =>
+        writePortalPicture(tx, { organizationId, courseId, target }, key)
+      );
+    } catch (error) {
+      this.handleError(error, 'setPortalPicture');
+    }
+  }
+
   // ── Curriculum editor (Codex-03cwh — admin two-pane editor) ────────────────
 
   /**
@@ -4639,6 +4717,10 @@ export class CourseJourneyService extends BaseService {
    * naive reorder — a mid-swap collision — so stage sort values are first parked
    * at a high temporary offset, then written to their final `0..n-1` positions
    * within the same tx. Returns the freshly-persisted curriculum.
+   *
+   * A stage keeps its picture (`pictureKey`) whatever the editor sends, which
+   * says nothing of it: only its own upload writes it. The pictures of dropped
+   * stages are handed to the sweep, which deletes what no stage holds.
    */
   async saveCurriculum(
     organizationId: string,
@@ -4654,7 +4736,9 @@ export class CourseJourneyService extends BaseService {
         mediaId?: string | null;
         practices: Array<{ contentId: string }>;
       }>;
-    }
+    },
+    /** Env-owned; resolves the answer's pictures, as the read's. */
+    r2PublicUrlBase?: string
   ): Promise<EditorCurriculum> {
     try {
       await this.assertCourseInOrg(organizationId, courseId);
@@ -4685,7 +4769,7 @@ export class CourseJourneyService extends BaseService {
         }
       }
 
-      await this.txDb.transaction(async (tx) => {
+      const dropped = await this.txDb.transaction(async (tx) => {
         const existing = await tx
           .select({ id: courseStages.id, mediaId: courseStages.mediaId })
           .from(courseStages)
@@ -4740,12 +4824,19 @@ export class CourseJourneyService extends BaseService {
             .filter((id): id is string => id !== null && existingIds.has(id))
         );
         const toDelete = [...existingIds].filter((id) => !keptIds.has(id));
-        if (toDelete.length > 0) {
-          await tx
-            .update(courseStages)
-            .set({ deletedAt: new Date() })
-            .where(inArray(courseStages.id, toDelete));
-        }
+        // Their pictures as they stand at this write: one uploaded since the
+        // read above is among them.
+        const droppedStages =
+          toDelete.length > 0
+            ? await tx
+                .update(courseStages)
+                .set({ deletedAt: new Date() })
+                .where(inArray(courseStages.id, toDelete))
+                .returning({
+                  id: courseStages.id,
+                  pictureKey: courseStages.pictureKey,
+                })
+            : [];
 
         // 2. Park every surviving/new stage at a disjoint temporary sort offset,
         //    vacating the final 0..n-1 range so step 3 cannot collide.
@@ -4955,12 +5046,46 @@ export class CourseJourneyService extends BaseService {
               );
           }
         }
+        return droppedStages;
       });
 
-      return await this.getCourseCurriculumForEditor(organizationId, courseId);
+      await this.giveUpStagePictures(courseId, dropped);
+      return await this.getCourseCurriculumForEditor(
+        organizationId,
+        courseId,
+        r2PublicUrlBase
+      );
     } catch (error) {
       this.handleError(error, 'saveCurriculum');
     }
+  }
+
+  /**
+   * Hand the files of dropped stages' pictures to the sweep. The save has
+   * committed, so nothing here may fail it: what cannot be recorded is logged,
+   * with its keys.
+   */
+  private async giveUpStagePictures(
+    courseId: string,
+    dropped: readonly { id: string; pictureKey: string | null }[]
+  ): Promise<void> {
+    const files = stagePictureFiles(dropped);
+    if (files.length === 0) return;
+    if (!this.orphanedFileService) {
+      // As a page's images: the registry always gives one.
+      this.obs.warn('Stage picture(s) dropped, no orphan service configured', {
+        context: 'stage-picture',
+        courseId,
+        r2Keys: files.map((file) => file.r2Key),
+      });
+      return;
+    }
+    await recordOrphansOrLog(
+      this.orphanedFileService,
+      files,
+      this.obs,
+      'stage-picture-dropped'
+    );
   }
 
   // ── Private read helpers ──────────────────────────────────────────────────
@@ -5006,6 +5131,7 @@ export class CourseJourneyService extends BaseService {
         gloss: courseStages.gloss,
         about: courseStages.about,
         mediaId: courseStages.mediaId,
+        pictureKey: courseStages.pictureKey,
         mediaThumbnailKey: mediaItems.thumbnailKey,
         sortOrder: courseStages.sortOrder,
       })
@@ -5085,6 +5211,7 @@ export class CourseJourneyService extends BaseService {
       gloss: stage.gloss,
       about: stage.about,
       mediaId: stage.mediaId,
+      pictureUrl: resolveCourseHeroUrl(stage.pictureKey, r2PublicUrlBase),
       imageUrl: resolvePracticeThumbnail(
         null,
         stage.mediaThumbnailKey,
@@ -5574,6 +5701,7 @@ export class CourseJourneyService extends BaseService {
         name: courseStages.name,
         gloss: courseStages.gloss,
         about: courseStages.about,
+        pictureKey: courseStages.pictureKey,
         mediaThumbnailKey: mediaItems.thumbnailKey,
         // The stage's clip (Codex-4mxee.10.2): its media's PUBLIC 30 s preview,
         // the same public path the sell preview's clips resolve.
@@ -5649,6 +5777,7 @@ export class CourseJourneyService extends BaseService {
       name: stage.name,
       gloss: stage.gloss,
       about: stage.about,
+      pictureUrl: resolveCourseHeroUrl(stage.pictureKey, r2PublicUrlBase),
       imageUrl: resolvePracticeThumbnail(
         null,
         stage.mediaThumbnailKey,

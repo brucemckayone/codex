@@ -58,6 +58,8 @@ const ent = {
   deletedCategory: crypto.randomUUID(),
   org: crypto.randomUUID(),
   course: crypto.randomUUID(),
+  stage: crypto.randomUUID(),
+  droppedStage: crypto.randomUUID(),
   content: crypto.randomUUID(),
   noContent: crypto.randomUUID(),
 };
@@ -76,7 +78,11 @@ const keys = {
   courseHero: `courses/${ent.course}/hero/1600x900-44444444/lg.webp`,
   courseCover: `courses/${ent.course}/cover/1200x630-99999999/lg.webp`,
   courseSignature: `courses/${ent.course}/signature/600x200-aaaaaaaa/md.webp`,
+  guidePicture: `courses/${ent.course}/guide/900x1200-bbbbbbbb/lg.webp`,
+  stagePicture: `course-stages/${ent.stage}/picture/1600x900-cccccccc/lg.webp`,
   content: `${ent.user}/content-thumbnails/${ent.content}/1600x900-88888888/md.webp`,
+  // One a stage names that a save of the curriculum dropped.
+  droppedStage: `course-stages/${ent.droppedStage}/picture/1600x900-dddddddd/lg.webp`,
   // One a soft-deleted category names, and one no row can be found for.
   deletedRow: `categories/${ent.deletedCategory}/cover/800x600-22222222/lg.webp`,
   unplaced: `${prefix}/content-thumbnails/unplaced/1600x900-55555555/lg.webp`,
@@ -257,7 +263,25 @@ describe('OrphanedFileCleanupDO sweep (Codex-r85jo.6)', () => {
       coverImageKey: folderOf(keys.courseCover),
       heroImageKey: folderOf(keys.courseHero),
       signatureImageKey: folderOf(keys.courseSignature),
+      guidePictureKey: folderOf(keys.guidePicture),
     });
+    await db.insert(schema.courseStages).values([
+      {
+        id: ent.stage,
+        courseId: ent.course,
+        name: 'A stage',
+        sortOrder: 0,
+        pictureKey: folderOf(keys.stagePicture),
+      },
+      {
+        id: ent.droppedStage,
+        courseId: ent.course,
+        name: 'A dropped stage',
+        sortOrder: 1,
+        pictureKey: folderOf(keys.droppedStage),
+        deletedAt: new Date(),
+      },
+    ]);
 
     // A genuine orphan: its bytes were written long before the key was
     // orphaned. R2's `uploaded` cannot be backdated, so the ROW is dated
@@ -326,6 +350,27 @@ describe('OrphanedFileCleanupDO sweep (Codex-r85jo.6)', () => {
           orphanedAt: hourAgo,
         },
         {
+          r2Key: keys.guidePicture,
+          imageType: 'course_guide',
+          originalEntityId: ent.course,
+          originalEntityType: 'course',
+          orphanedAt: hourAgo,
+        },
+        {
+          r2Key: keys.stagePicture,
+          imageType: 'stage_picture',
+          originalEntityId: ent.stage,
+          originalEntityType: 'course_stage',
+          orphanedAt: hourAgo,
+        },
+        {
+          r2Key: keys.droppedStage,
+          imageType: 'stage_picture',
+          originalEntityId: ent.droppedStage,
+          originalEntityType: 'course_stage',
+          orphanedAt: hourAgo,
+        },
+        {
           r2Key: keys.deletedRow,
           imageType: 'category_cover',
           originalEntityId: ent.deletedCategory,
@@ -388,6 +433,9 @@ describe('OrphanedFileCleanupDO sweep (Codex-r85jo.6)', () => {
       'courseHero',
       'courseCover',
       'courseSignature',
+      'guidePicture',
+      'stagePicture',
+      'droppedStage',
       'content',
       'deletedRow',
       'unplaced',
@@ -523,6 +571,8 @@ describe('OrphanedFileCleanupDO sweep (Codex-r85jo.6)', () => {
       'courseHero',
       'courseCover',
       'courseSignature',
+      'guidePicture',
+      'stagePicture',
       'content',
     ] as const;
     for (const name of keptReferenced) {
@@ -532,7 +582,7 @@ describe('OrphanedFileCleanupDO sweep (Codex-r85jo.6)', () => {
       });
       expect(await testEnv.ASSETS_BUCKET.head(keys[name])).not.toBeNull();
     }
-    for (const name of ['fresh', 'deletedRow'] as const) {
+    for (const name of ['fresh', 'deletedRow', 'droppedStage'] as const) {
       expect(await outcomeOf(ids[name])).toMatchObject({ status: 'deleted' });
       expect(await testEnv.ASSETS_BUCKET.head(keys[name])).toBeNull();
     }

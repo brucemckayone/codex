@@ -226,6 +226,19 @@ export const coverEngravingQuerySchema = journeyOrgQuerySchema.extend({
 });
 export type CoverEngravingQuery = z.infer<typeof coverEngravingQuerySchema>;
 
+/**
+ * One of a portal's own pictures: the guide's photograph, or a stage's own,
+ * which has to say which stage. The cover and the hero have routes of theirs.
+ */
+export const portalPictureQuerySchema = z.discriminatedUnion('for', [
+  journeyOrgQuerySchema.extend({ for: z.literal('guide') }),
+  journeyOrgQuerySchema.extend({
+    for: z.literal('stage'),
+    stageId: uuidSchema,
+  }),
+]);
+export type PortalPictureQuery = z.infer<typeof portalPictureQuerySchema>;
+
 /** Studio index list query — org + optional status filter. */
 export const journeyStudioListQuerySchema = z.object({
   organizationId: uuidSchema,

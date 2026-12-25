@@ -211,6 +211,36 @@ describe('Cache-Control on fresh image keys (Codex-p3rre, Codex-kk9nv.5)', () =>
     }
   });
 
+  it.each([
+    [
+      { imageType: 'course_guide', entityType: 'course', entityId: 'course-1' },
+      'courses/course-1/guide',
+    ],
+    [
+      {
+        imageType: 'stage_picture',
+        entityType: 'course_stage',
+        entityId: 'stage-1',
+      },
+      'course-stages/stage-1/picture',
+    ],
+  ] as const)('a $imageType is a new folder of its own, cached forever', async (owner, base) => {
+    const result = await service.processPortalPicture(owner, pngFile());
+
+    const headers = putHeaders();
+    const folder = expectOneNewFolder(
+      headers.map((h) => h.key),
+      base
+    );
+    expect(result).toEqual({
+      key: folder,
+      url: `https://test.r2.dev/${folder}/lg.webp`,
+    });
+    for (const { key, cacheControl } of headers) {
+      expectCachedForever(cacheControl, key);
+    }
+  });
+
   it('page image files are cached forever (a fresh uuid per upload)', async () => {
     await service.processPageImage('page-1', 'image-1', pngFile());
 

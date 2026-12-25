@@ -1437,6 +1437,93 @@ export const deleteJourneyHeroImage = command(
   }
 );
 
+/** Which of a portal's own pictures: the guide's, or a stage's by its id. */
+const portalPictureSchema = z.object({
+  pageId: z.string().uuid(),
+  for: z.enum(['stage', 'guide']),
+  stageId: z.string().uuid().optional(),
+});
+type PortalPictureInput = z.infer<typeof portalPictureSchema>;
+const saysWhichStage = (input: PortalPictureInput) =>
+  input.for === 'guide' || input.stageId !== undefined;
+const WHICH_STAGE = { message: 'Say which stage', path: ['stageId'] };
+
+const pictureTargetOf = (input: PortalPictureInput) =>
+  input.for === 'stage' && input.stageId
+    ? { for: 'stage' as const, stageId: input.stageId }
+    : { for: 'guide' as const };
+
+/** A refusal is an answer, in the worker's words; a failure is thrown. */
+async function pictureAnswer<T>(run: () => Promise<T>) {
+  try {
+    return await run();
+  } catch (err) {
+    if (ApiError.isApiError(err) && err.status >= 400 && err.status < 500) {
+      return { outcome: 'failed' as const, message: err.message };
+    }
+    throw err;
+  }
+}
+const NO_SPACE = {
+  outcome: 'failed' as const,
+  message: 'A picture can only be set within an organization',
+};
+
+/**
+ * Upload (or replace) one of a portal's own pictures: a stage's, or the
+ * guide's photograph. A `form()`, as {@link uploadJourneyCoverForm}: a command's
+ * arguments go through devalue, which has no form for a `File`.
+ * A page with several at once takes one each: `.for(stageId ?? 'guide')`.
+ */
+export const uploadPortalPictureForm = form(
+  portalPictureSchema
+    .extend({
+      picture: z
+        .instanceof(File)
+        .refine(
+          (file) => !file.type || SUPPORTED_IMAGE_MIME_TYPES.has(file.type),
+          'Use a JPG, PNG, WebP, or GIF image — HEIC and other formats are not supported.'
+        )
+        .refine(
+          (file) => file.size <= MAX_IMAGE_SIZE_BYTES,
+          `The picture must be ${Math.round(
+            MAX_IMAGE_SIZE_BYTES / 1024 / 1024
+          )}MB or smaller.`
+        ),
+    })
+    .refine(saysWhichStage, WHICH_STAGE),
+  async (input) => {
+    const ctx = await resolveStudioOrg();
+    if (!ctx) return NO_SPACE;
+    return pictureAnswer(async () => {
+      const { pictureUrl } = await ctx.api.access.uploadPortalPicture(
+        ctx.orgId,
+        input.pageId,
+        pictureTargetOf(input),
+        input.picture
+      );
+      return { outcome: 'uploaded' as const, pictureUrl };
+    });
+  }
+);
+
+/** Take one of those pictures away. `removed` when there was none, too. */
+export const removePortalPicture = command(
+  portalPictureSchema.refine(saysWhichStage, WHICH_STAGE),
+  async (input) => {
+    const ctx = await resolveStudioOrg();
+    if (!ctx) return NO_SPACE;
+    return pictureAnswer(async () => {
+      await ctx.api.access.deletePortalPicture(
+        ctx.orgId,
+        input.pageId,
+        pictureTargetOf(input)
+      );
+      return { outcome: 'removed' as const };
+    });
+  }
+);
+
 /**
  * Upload the course's SIGNATURE image — the mark `guide.letter` signs off with
  * (Codex-wqxv4 option A, contract A32).

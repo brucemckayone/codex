@@ -17,6 +17,7 @@ import type {
   MediaPreviewResponse,
   OrgFilmStreamResponse,
   PlaybackProgressResponse,
+  PortalPictureTarget,
   SavedItemsPage,
   StreamingUrlResponse,
   UpdatePlaybackProgressResponse,
@@ -675,6 +676,20 @@ export interface CreatorOnboardingResponse {
   completedAt: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+/** The worker's address of one of a portal's own pictures. */
+function portalPicturePath(
+  organizationId: string,
+  pageId: string,
+  picture: PortalPictureTarget
+): string {
+  const query = new URLSearchParams({
+    organizationId,
+    for: picture.for,
+    ...(picture.for === 'stage' && { stageId: picture.stageId }),
+  });
+  return `/api/journeys/studio/journeys/${encodeURIComponent(pageId)}/pictures?${query}`;
 }
 
 /** How long `request()` waits on a worker before it aborts with a 408. */
@@ -2346,6 +2361,42 @@ export function createServerApi(
           `/api/journeys/studio/journeys/${encodeURIComponent(
             pageId
           )}/hero-image?organizationId=${encodeURIComponent(organizationId)}`,
+          { method: 'DELETE' }
+        ),
+
+      /**
+       * Upload one of a portal's own pictures: the guide's photograph, or a
+       * stage's. `fieldName` is the worker's `files` key (its `pictures`
+       * route); the re-forward goes this way for the hero's reason.
+       */
+      uploadPortalPicture: (
+        organizationId: string,
+        pageId: string,
+        picture: PortalPictureTarget,
+        file: File
+      ): Promise<{ pictureUrl: string }> =>
+        forwardMultipartUpload<{ pictureUrl: string }>({
+          url: `${serverApiUrl(platform, 'access')}${portalPicturePath(
+            organizationId,
+            pageId,
+            picture
+          )}`,
+          fieldName: 'picture',
+          file,
+          fallbackFilename: 'picture',
+          sessionCookie,
+          failureMessage: 'Picture upload failed',
+        }),
+
+      /** Take that picture away; the same answer when there is none. */
+      deletePortalPicture: (
+        organizationId: string,
+        pageId: string,
+        picture: PortalPictureTarget
+      ) =>
+        request<void>(
+          'access',
+          portalPicturePath(organizationId, pageId, picture),
           { method: 'DELETE' }
         ),
 

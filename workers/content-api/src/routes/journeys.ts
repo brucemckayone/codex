@@ -46,6 +46,7 @@ import {
   listPublishedCoursesQuerySchema,
   listPublishedJourneysQuerySchema,
   MAX_IMAGE_SIZE_BYTES,
+  portalPictureQuerySchema,
   practiceCompletionParamsSchema,
   recordCompletionBodySchema,
   SUPPORTED_IMAGE_MIME_TYPES,
@@ -1559,6 +1560,137 @@ app.post(
 );
 
 /**
+ * POST /api/journeys/studio/journeys/:pageId/pictures?organizationId=&for=guide
+ * POST /api/journeys/studio/journeys/:pageId/pictures?organizationId=&for=stage&stageId=
+ *
+ * Upload (or replace) one of the portal's own pictures: the guide's photograph,
+ * or a stage's. Content-Type: multipart/form-data. Form field: `picture`.
+ *
+ * The page, and the stage in it, are resolved in this space BEFORE anything is
+ * stored, as the cover's are. A picture that another upload put there meanwhile
+ * is the one this write replaced, so its files go too.
+ * @returns {{ pictureUrl: string }}
+ */
+app.post(
+  '/studio/journeys/:pageId/pictures',
+  multipartProcedure({
+    policy: {
+      auth: 'required',
+      requireOrgManagement: true,
+      rateLimit: 'api',
+    },
+    input: {
+      params: journeyPageParamsSchema,
+      query: portalPictureQuerySchema,
+    },
+    files: {
+      picture: {
+        required: true,
+        maxSize: MAX_IMAGE_SIZE_BYTES,
+        allowedMimeTypes: Array.from(SUPPORTED_IMAGE_MIME_TYPES),
+      },
+    },
+    handler: async (ctx): Promise<{ pictureUrl: string }> => {
+      const { courseJourney, imageProcessing } = ctx.services;
+      const { pageId } = ctx.input.params;
+      const target = ctx.input.query;
+      const { owner, key: storedKey } = await courseJourney.getPortalPicture(
+        ctx.organizationId,
+        pageId,
+        target
+      );
+      const { picture } = ctx.files;
+      const stored = await imageProcessing.processPortalPicture(
+        owner,
+        new File([picture.buffer], picture.name, { type: picture.type })
+      );
+      const { replaced } = await imageProcessing
+        .persistStillWithOrphanCleanup(
+          { ...owner, key: stored.key, storedKey },
+          () =>
+            courseJourney.setPortalPicture(
+              ctx.organizationId,
+              pageId,
+              target,
+              stored.key
+            )
+        )
+        // On a failure too: the write may have landed.
+        .finally(() =>
+          bumpOrgJourneysVersion(
+            ctx.env,
+            ctx.executionCtx,
+            ctx.organizationId,
+            ctx.obs
+          )
+        );
+      if (replaced !== storedKey) {
+        await imageProcessing.deleteDroppedStill({
+          ...owner,
+          droppedKey: replaced,
+        });
+      }
+      return { pictureUrl: stored.url };
+    },
+  })
+);
+
+/**
+ * DELETE /api/journeys/studio/journeys/:pageId/pictures?organizationId=&for=guide
+ * DELETE /api/journeys/studio/journeys/:pageId/pictures?organizationId=&for=stage&stageId=
+ *
+ * Take that picture away, and its files with it. The same answer when there is
+ * none: what was asked for is so.
+ * @returns {null} 204
+ */
+app.delete(
+  '/studio/journeys/:pageId/pictures',
+  procedure({
+    policy: {
+      auth: 'required',
+      requireOrgManagement: true,
+      rateLimit: 'api',
+    },
+    input: {
+      params: journeyPageParamsSchema,
+      query: portalPictureQuerySchema,
+    },
+    successStatus: 204,
+    handler: async (ctx): Promise<null> => {
+      const { courseJourney, imageProcessing } = ctx.services;
+      const { pageId } = ctx.input.params;
+      const target = ctx.input.query;
+      const { owner } = await courseJourney.getPortalPicture(
+        ctx.organizationId,
+        pageId,
+        target
+      );
+      // Bumped on a rejection too: the clear may have committed.
+      try {
+        const { replaced } = await courseJourney.setPortalPicture(
+          ctx.organizationId,
+          pageId,
+          target,
+          null
+        );
+        await imageProcessing.deleteDroppedStill({
+          ...owner,
+          droppedKey: replaced,
+        });
+      } finally {
+        bumpOrgJourneysVersion(
+          ctx.env,
+          ctx.executionCtx,
+          ctx.organizationId,
+          ctx.obs
+        );
+      }
+      return null;
+    },
+  })
+);
+
+/**
  * POST /api/journeys/studio/journeys/:pageId/hero-image?organizationId=
  *
  * Upload (or replace) the journey's HERO IMAGE — the still the sales page's
@@ -2038,7 +2170,12 @@ app.put(
       // would report a save that worked as one that did not.
       const joinable = await isJoinable(ctx.services.courseAccess, courseId);
       const curriculum = await ctx.services.courseJourney
-        .saveCurriculum(ctx.organizationId, courseId, ctx.input.body)
+        .saveCurriculum(
+          ctx.organizationId,
+          courseId,
+          ctx.input.body,
+          ctx.env.R2_PUBLIC_URL_BASE
+        )
         .finally(() =>
           bumpOrgContentVersion(
             ctx.env,
