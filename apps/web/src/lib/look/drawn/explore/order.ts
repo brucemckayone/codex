@@ -96,10 +96,15 @@ export interface TopicWay {
   count: number;
 }
 
-/** Every topic that holds something, in the curator's order. */
+/**
+ * Every topic that holds something, in the curator's order. How many it holds
+ * is how many are here to list; only where some could not be read, or the
+ * list was cut short (`partly`), is it the server's own count.
+ */
 export function waysIn(
   topics: readonly TopicItem[],
-  pieces: readonly Piece[]
+  pieces: readonly Piece[],
+  partly = false
 ): TopicWay[] {
   return topics.flatMap((topic) => {
     const own = pieces.filter((piece) =>
@@ -114,7 +119,9 @@ export function waysIn(
         name: lead ? topic.name : null,
         topic,
         pieces: own,
-        count: Math.max(topic.contentCount ?? 0, own.length),
+        count: partly
+          ? Math.max(topic.contentCount ?? 0, own.length)
+          : own.length,
       },
     ];
   });

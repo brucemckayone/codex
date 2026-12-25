@@ -1,0 +1,70 @@
+/**
+ * What this person has begun and finished, from the two places that know:
+ * what the server has under way for them, and this browser's own rows, which
+ * are written first. Pure.
+ *
+ * A piece they finished in another browser is not known here: no page reads
+ * the whole of their history, and nothing is guessed.
+ */
+import type { PlaybackProgress } from '$lib/collections';
+import { continueShown } from '$lib/for-you/yours';
+import type { ContinueWatchingItem } from '$lib/utils/continue-watching';
+import { type Far, farOf } from '../say';
+import type { Been } from './order';
+
+export interface Where extends Been {
+  /** What is left of each begun one, in words ("12 min left"). */
+  left: ReadonlyMap<string, string>;
+}
+
+type Row = Pick<
+  PlaybackProgress,
+  | 'contentId'
+  | 'positionSeconds'
+  | 'durationSeconds'
+  | 'completed'
+  | 'updatedAt'
+  | 'practiceCompletedAt'
+  | 'dismissedAt'
+>;
+
+const time = (iso: string | null | undefined): number =>
+  (iso && Date.parse(iso)) || 0;
+
+export function whereOf(
+  served: readonly ContinueWatchingItem[],
+  local: readonly Row[]
+): Where {
+  const begun = new Map<string, { at: number; far: Far }>();
+  for (const item of continueShown(served, local)) {
+    begun.set(item.id, {
+      at: time(item.progress.updatedAt),
+      far: farOf(item.progress, item.duration || null),
+    });
+  }
+  const done: { id: string; at: number }[] = [];
+  for (const row of local) {
+    const at = time(row.updatedAt);
+    const known = begun.get(row.contentId);
+    if (row.completed || row.practiceCompletedAt) {
+      // Played again since, and that play is under way.
+      if (!known) {
+        done.push({
+          id: row.contentId,
+          at: Math.max(at, time(row.practiceCompletedAt)),
+        });
+      }
+      continue;
+    }
+    // Taken off Carry on: it is not offered as the place they are.
+    if (row.dismissedAt || row.positionSeconds <= 0) continue;
+    if (known && known.at > at) continue;
+    begun.set(row.contentId, { at, far: farOf(row, null) });
+  }
+  const latest = [...begun].sort(([, a], [, b]) => b.at - a.at);
+  return {
+    begun: new Map(latest.map(([id, { far }]) => [id, far.at])),
+    left: new Map(latest.map(([id, { far }]) => [id, far.left])),
+    finished: new Set(done.sort((a, b) => b.at - a.at).map(({ id }) => id)),
+  };
+}
