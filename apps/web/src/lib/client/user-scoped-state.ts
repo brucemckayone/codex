@@ -117,12 +117,6 @@ export const USER_SCOPED_LOCAL_KEYS = [
    */
   'codex-library',
   /**
-   * `library/schema-version.ts` — the schema stamp for `codex-library`. An
-   * attribute of that payload, so it is cleared with it rather than left as an
-   * orphan stamp describing data that no longer exists.
-   */
-  'codex-library-schema',
-  /**
    * `collections/progress.ts` — THIS user's playback positions and course
    * completions. Worse than a display leak: `collections/progress-sync.ts`
    * flushes unsynced rows to the server through a remote function that derives
@@ -218,6 +212,11 @@ export const USER_SCOPED_SESSION_KEYS = [
  * and a future audit does not "helpfully" add them. Wiping a device
  * preference on sign-in is its own regression.
  *
+ *  - `codex-library-schema` (`library/schema-version.ts`) — which code wrote
+ *    `codex-library`, not whose rows they are. It is written once, when the
+ *    collection's module loads, which is before the root layout clears. Taken
+ *    away here, what the next person keeps has no stamp, and the load after
+ *    throws their library away (Codex-rbt4k).
  *  - `theme` (`theme.svelte.ts:20`) — light/dark belongs to the screen, not
  *    the account. It is also mirrored into a non-`httpOnly` `theme` cookie for
  *    SSR; clearing one side desyncs them and produces a first-paint flash.
@@ -239,6 +238,7 @@ export const USER_SCOPED_SESSION_KEYS = [
  *    silently undoing an explicit choice.
  */
 export const DEVICE_SCOPED_KEYS_NOT_CLEARED = [
+  'codex-library-schema',
   'theme',
   'codex-player-prefs',
   'codex-payout-rail-count:*',
