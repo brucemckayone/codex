@@ -19,6 +19,7 @@
 <script lang="ts">
   import { claimBarTools } from '$lib/components/layout/ActionBar/bar-tools.svelte';
   import { openMembership } from '$lib/membership/opened.svelte';
+  import { optionsOf } from '$lib/membership/plan';
   import type { PlaceSets } from '$lib/org-copy/place-sets';
   import type { MembershipPageData } from '$lib/server/membership-page';
   import type { TopicPortal } from '$lib/topics/page';
@@ -28,6 +29,7 @@
   import Member from '../membership/Member.svelte';
   import Offer from '../membership/Offer.svelte';
   import { opensReads } from '../membership/opens';
+  import { waitsForTheCard } from '../membership/pay-line';
   import PortalPlans from '../membership/PortalPlans.svelte';
   import Receipts from '../membership/Receipts.svelte';
   import YourCard from '../membership/YourCard.svelte';
@@ -69,7 +71,7 @@
     opened.member
       ? [
           { target: ids.opens, label: m.drawn_mb_way_opens() },
-          { target: ids.pay, label: m.drawn_mb_way_pay() },
+          ...(waitsForTheCard(opened.member, optionsOf(opened.member, opened.tiers)) ? [] : [{ target: ids.pay, label: m.drawn_mb_way_pay() }]),
           { target: ids.receipts, label: m.drawn_mb_way_receipts() },
           ...(opened.member.standing === 'renews' ? [{ target: ids.stop, label: m.drawn_mb_way_stop() }] : []),
         ]
