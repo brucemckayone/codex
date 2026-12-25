@@ -592,7 +592,6 @@ function gathering(
       leaving?.cancel();
       naming.hush();
       painter.release();
-      clear();
       delete root.dataset.placed;
       page = null;
     },

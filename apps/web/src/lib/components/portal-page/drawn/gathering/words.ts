@@ -183,40 +183,48 @@ export function titleOf(title: string, track: number): Title {
     };
   }
   const halves = even(words, 2, track);
-  const set = (room: Room, least: number) => {
+  const sizeOf = (room: Room, lines: readonly Words[], each: number) =>
+    Math.min(
+      room.full,
+      room.line / Math.max(...lines.map((line) => wide(line, track))),
+      room.tall / (each * room.leading)
+    );
+  /** How many lines in each place let it be largest. */
+  const linesIn = (room: Room, least: number): number => {
     let best = { size: 0, lines: least };
     for (let lines = least; lines <= room.most; lines++) {
-      const widest = Math.max(
-        ...halves.flatMap((half) =>
-          even(half, lines, track).map((line) => wide(line, track))
-        )
-      );
-      const size = Math.min(
-        room.full,
-        room.line / widest,
-        room.tall / (lines * room.leading)
-      );
+      const all = halves.flatMap((half) => even(half, lines, track));
+      const size = sizeOf(room, all, lines);
       if (size > best.size * 1.04) best = { size, lines };
       if (lines === least && size >= room.full * room.enough) break;
     }
-    return best;
+    return best.lines;
   };
-  const onWide = set(WIDE, 1);
+  const onWide = linesIn(WIDE, 1);
   // A line on a wide screen is one or more of a phone's: the same words, in the page once.
-  const onPhone = set(PHONE, onWide.lines);
+  const onPhone = linesIn(PHONE, onWide);
+  const places = halves.map((half) => {
+    const lines = even(half, onPhone, track).map((line) => line.join(' '));
+    if (onWide < 2 || lines.length < 2) return [lines];
+    if (lines.length === 2) return lines.map((line) => [line]);
+    const [a, b, c] = lines;
+    return wide([a, b], track) < wide([b, c], track)
+      ? [[a, b], [c]]
+      : [[a], [b, c]];
+  });
+  const phone = sizeOf(
+    PHONE,
+    places.flat(2).map((line) => [line]),
+    onPhone
+  );
   return {
     one: false,
-    places: halves.map((half) => {
-      const lines = even(half, onPhone.lines, track).map((l) => l.join(' '));
-      if (onWide.lines < 2 || lines.length < 2) return [lines];
-      if (lines.length === 2) return lines.map((line) => [line]);
-      const [a, b, c] = lines;
-      return a.length < c.length ? [[a, b], [c]] : [[a], [b, c]];
-    }),
-    wide: onWide.size,
-    phone: onPhone.size,
-    many: onWide.lines > 1,
-    roomy: onPhone.size === PHONE.full,
+    places,
+    // Of the lines as they are set: two of a phone's can be wider than the best cut.
+    wide: sizeOf(WIDE, places.flat(), onWide),
+    phone,
+    many: onWide > 1,
+    roomy: phone === PHONE.full,
   };
 }
 
