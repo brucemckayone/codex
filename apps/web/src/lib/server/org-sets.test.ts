@@ -306,10 +306,11 @@ describe('the catalogue sends what the places draw, once', () => {
       world: null,
       lettered: false,
       categorySlugs: ['ritual'],
+      stageNames: ['One', 'Two', 'Three'],
     };
     api.access.listPublishedJourneys.mockResolvedValueOnce([
-      // The Front's stage names, and whatever a worker adds next: not drawn here.
-      { ...card, stageNames: ['One', 'Two', 'Three'], addedLater: 1 },
+      // Whatever a worker adds next is not drawn here.
+      { ...card, addedLater: 1 },
     ] as never);
     const { portals } = await readCatalogue(api as never, ORG);
     expect(portals).toEqual({ ok: true, value: [card] });

@@ -146,8 +146,7 @@ function part<T>(
 
 /**
  * What a portal card draws, and so what the catalogue sends of a portal row:
- * a field the worker adds (the Front's stage names) is not sent until a
- * place draws it. Every field of the card's type is named here, so a field
+ * a field the worker adds is not sent until a place draws it. Every field of the card's type is named here, so a field
  * added to the type fails the type check until it is decided.
  */
 const PORTAL_FIELDS = {
@@ -168,9 +167,9 @@ const PORTAL_FIELDS = {
   world: true,
   lettered: true,
   categorySlugs: true,
-  // The Front's lead portal draws these ($lib/server/front.ts); no place in
-  // the frame does, and the worker adds them to every row.
-  stageNames: false,
+  // The large card names its stages. Some 95 bytes over the wire for four
+  // portals, 1.3 kB for a full page of 48.
+  stageNames: true,
 } satisfies Record<keyof TopicPortal, boolean>;
 
 /** Each topic's number of the org's first portals, as a topic's page reads them. */
