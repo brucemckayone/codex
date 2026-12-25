@@ -16,10 +16,11 @@ import {
   type PortalPageId,
 } from '@codex/validation/pure';
 import type { Component } from 'svelte';
-import { browser } from '$app/environment';
-import type { lookOf } from '$lib/look/look';
+import { mayChooseLook } from '$lib/look/look';
 import { shownLook } from '$lib/look/pages';
 import { LOOK_PREVIEW } from '$lib/look/preview';
+import { sheetIsHere } from '$lib/look/sheet-is-here';
+import { logger } from '$lib/observability';
 import type { DrawnPageProps } from './props';
 
 type Parts = () => Promise<{
@@ -54,37 +55,7 @@ export function pageIdOf(design: unknown): PortalPageId {
   return isPortalPageId(chosen) ? chosen : DEFAULT_PORTAL_PAGE;
 }
 
-/**
- * Its stylesheet is there before the page is drawn: without this a move from
- * another place shows the words unstyled for a moment. On the server the
- * page's own `<link>` does it. A sheet that does not come is not waited for.
- */
-function sheetReady(href: string): Promise<void> {
-  const there = [...document.querySelectorAll('link')].some(
-    (link) => link.getAttribute('href') === href
-  );
-  if (there) return Promise.resolve();
-  return new Promise((ok) => {
-    const link = document.createElement('link');
-    link.rel = 'stylesheet';
-    link.href = href;
-    link.onload = link.onerror = () => ok();
-    document.head.appendChild(link);
-    setTimeout(ok, 3000);
-  });
-}
-
-/**
- * The page that draws this portal, or null for today's. It follows the look
- * being tried on in the brand page, as every drawn page does.
- */
-export async function drawnSalesPage(
-  { depends }: { depends: (dep: `${string}:${string}`) => void },
-  org: Parameters<typeof lookOf>[0],
-  design: unknown
-): Promise<DrawnSalesPage | null> {
-  depends(LOOK_PREVIEW);
-  if (shownLook(org) !== 'drawn') return null;
+async function partsOf(design: unknown): Promise<DrawnSalesPage | null> {
   const wanted = pageIdOf(design);
   const id = PAGES[wanted] ? wanted : FALLBACK;
   const parts = PAGES[id];
@@ -95,11 +66,38 @@ export async function drawnSalesPage(
     parts(),
   ]);
   const sheets = [shellSheet.default, sheet.default];
-  if (browser) await Promise.all(sheets.map(sheetReady));
-  return {
-    id,
-    Shell: shell.default,
-    Page: page.default,
-    sheets,
-  };
+  await Promise.all(sheets.map(sheetIsHere));
+  return { id, Shell: shell.default, Page: page.default, sheets };
+}
+
+interface LoadEvent {
+  depends: (dep: `${string}:${string}`) => void;
+  params: { slug?: string };
+  parent: () => Promise<{ org: Parameters<typeof shownLook>[0] }>;
+}
+
+/**
+ * The page that draws this portal, or null for today's. It follows the look
+ * being tried on in the brand page, as every drawn page does.
+ *
+ * Where the space may have the look, its parts are asked for before the
+ * layout has answered: one wait, not two. When they do not come (a new
+ * version went out while the tab was open), today's page sells the portal: an
+ * error page would sell nothing.
+ */
+export async function drawnSalesPage(
+  { depends, params, parent }: LoadEvent,
+  design: unknown
+): Promise<DrawnSalesPage | null> {
+  if (!mayChooseLook(params.slug)) return null;
+  depends(LOOK_PREVIEW);
+  const parts = partsOf(design).catch((error: unknown) => {
+    logger.warn('A drawn sales page did not load', {
+      page: pageIdOf(design),
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return null;
+  });
+  const { org } = await parent();
+  return shownLook(org) === 'drawn' ? parts : null;
 }

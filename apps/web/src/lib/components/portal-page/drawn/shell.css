@@ -1,5 +1,28 @@
 /* What every drawn sales page has round it (`SalesPage.svelte`). */
 
+/*
+  The app dresses plain elements for its own pages, in colours that follow the
+  theme (`$lib/styles/base.css`). A drawn page keeps its own ground in either
+  theme, so here they start undressed and say what the page says. Two classes:
+  more than the app's rules, less than any page's own.
+*/
+.dp.dp {
+  color-scheme: light;
+}
+
+.dp.dp :is(blockquote, figcaption, label, legend, small) {
+  margin: 0;
+  color: inherit;
+  font-size: inherit;
+  font-style: normal;
+  text-align: inherit;
+}
+
+.dp.dp blockquote {
+  padding: 0;
+  border: 0;
+}
+
 /* A draft, seen by the one who manages it: how to go on writing it. */
 .dp-draft {
   position: fixed;

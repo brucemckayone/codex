@@ -62,12 +62,6 @@
   ul {
     list-style: none;
   }
-  /* The app draws every quotation in grey italics with a bar beside it. */
-  blockquote {
-    border: 0;
-    color: inherit;
-    font-style: normal;
-  }
   img {
     display: block;
     max-width: 100%;
@@ -371,6 +365,8 @@
     flex-direction: column;
     justify-content: center;
     min-height: var(--row);
+    /* Only felt where the words are longer than the row is tall. */
+    padding: 11px 0;
     width: min(100%, 38vw);
     text-decoration: none;
   }
@@ -624,6 +620,13 @@
   .short.even :is(.head, .rows) {
     padding-right: calc(var(--g) + 14vw);
   }
+  /* A name with nothing said under it is as wide as the room on its own side. */
+  .short.odd .big {
+    --fit: calc((75vw - 2 * var(--g)) / var(--em-d, 6.7));
+  }
+  .short.even .big {
+    --fit: calc((86vw - 2 * var(--g)) / var(--em-d, 6.7));
+  }
   /* 4. Stay. All round you, and one line of light along the ground. */
   .shut .open {
     left: 0;
@@ -664,8 +667,13 @@
     position: absolute !important;
     right: var(--g);
     top: 80svh;
-    font-size: clamp(1.0625rem, 1.4vw, 1.4375rem);
+    /* On one row, however large the letters: eleven of them fit across. */
+    font-size: min(
+      clamp(1.0625rem, 1.4vw, 1.4375rem),
+      calc((100vw - 2 * var(--g)) / 11)
+    );
     padding: 4px 0;
+    white-space: nowrap;
     border-bottom: 1px solid color-mix(in oklab, currentColor 55%, transparent);
   }
   @media (pointer: coarse) {
@@ -682,6 +690,7 @@
     display: flex;
     flex-direction: column;
     justify-content: space-between;
+    gap: 5svh;
   }
   .guide .open {
     left: 50vw;
@@ -697,6 +706,10 @@
     line-height: 1.22;
     width: 39vw;
     text-wrap: balance;
+  }
+  /* As wide as what they say, and clear of the rock. */
+  .by {
+    max-width: 39vw;
   }
   .guide h2 {
     font-size: clamp(1.25rem, 1.95vw, 1.8125rem);
@@ -864,9 +877,10 @@
     grid-row: 4;
     margin-top: 3svh;
   }
+  /* The price stands beside the name, or under it where the letters are too large for both. */
   .ways label {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    display: flex;
+    flex-wrap: wrap;
     column-gap: 24px;
     align-items: baseline;
     padding: 15px 0 14px;
@@ -884,9 +898,11 @@
     cursor: pointer;
   }
   .wn {
+    flex: 1 1 6.5em;
     font-size: clamp(1.3125rem, 1.75vw, 1.8125rem);
   }
   .wp {
+    margin-left: auto;
     font-size: clamp(1.0625rem, 1.4vw, 1.375rem);
     text-align: right;
   }
@@ -894,7 +910,7 @@
     font-weight: 600;
   }
   .wk {
-    grid-column: 1 / -1;
+    flex: 0 0 100%;
     font-size: 1.0625rem;
     line-height: 1.5;
     max-width: 36em;
@@ -1140,7 +1156,7 @@
     }
     .for.much,
     .after .much li {
-      font-size: min(6.9vw, 3.7svh);
+      font-size: max(min(6.9vw, 3.7svh), 1.35rem);
       line-height: 1.2;
     }
     .more-of {
@@ -1201,7 +1217,7 @@
     }
     .for,
     .after li {
-      font-size: min(8.5vw, 4.5svh);
+      font-size: max(min(8.5vw, 4.5svh), 1.5rem);
       line-height: 1.16;
     }
     .for {
@@ -1219,7 +1235,7 @@
       --row: 14svh;
     }
     .whole a {
-      width: 60vw;
+      width: min(100%, max(60vw, 9.5rem));
     }
     .whole.many ol {
       --row: 0px;
@@ -1303,6 +1319,10 @@
     .short.odd .head,
     .short.even .head {
       padding: calc(var(--o) + 7.5svh) var(--g) 1.5svh;
+    }
+    .short.odd .big,
+    .short.even .big {
+      --fit: calc((100vw - 2 * var(--g)) / var(--em-p, 4.4));
     }
     .stage.short .big.say {
       font-size: min(9.6vw, 5svh);
@@ -1388,6 +1408,7 @@
     }
     .by {
       margin-top: 20px;
+      max-width: none;
     }
     .guide h2 {
       font-size: 1.375rem;
@@ -1525,8 +1546,24 @@
       width: 100%;
     }
     .bar .way {
+      min-width: 0;
       font-size: 0.9688rem;
       padding: 6px 14px;
+      text-align: center;
+      white-space: normal;
+    }
+  }
+  /*
+    Until the first frame is painted there is no light behind the words that
+    stand in it: the script may be slow, or never come, or find nothing to
+    paint with. Plain paper stands in for it, and nothing moves when it goes.
+  */
+  &:not([data-painted]) {
+    :is(.why, .lifting, .after, .price, .voices, .faq, #end) {
+      background: var(--pale);
+    }
+    .rest {
+      visibility: hidden;
     }
   }
   /* A portal with no stages yet has no wall to open: its words stand on the paper. */

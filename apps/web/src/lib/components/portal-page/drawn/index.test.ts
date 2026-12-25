@@ -7,10 +7,16 @@ import { describe, expect, it, vi } from 'vitest';
 import { LOOK_PREVIEW } from '$lib/look/preview';
 import { drawnSalesPage, pageIdOf } from './index';
 
-// The theatre brings the whole film player with it, and is not what this is about.
-vi.mock('$lib/components/ui/IntroVideoModal/IntroVideoModal.svelte', () => ({
-  default: () => {},
+const { warn } = vi.hoisted(() => ({ warn: vi.fn() }));
+// A sheet is waited for in a browser, and this one would never load it.
+vi.mock('$app/environment', () => ({ browser: false, dev: true }));
+vi.mock('$lib/observability', () => ({
+  logger: { warn, error: vi.fn(), info: vi.fn(), debug: vi.fn() },
 }));
+// Which page is chosen is asked here, not what it draws (`Touch.ssr.test.ts`,
+// and the route's own test, read the real ones).
+vi.mock('./SalesPage.svelte', () => ({ default: () => {} }));
+vi.mock('./touch/Touch.svelte', () => ({ default: () => {} }));
 
 const space = (slug: string, look?: string) => ({
   slug,
@@ -19,7 +25,12 @@ const space = (slug: string, look?: string) => ({
   },
 });
 const MARROW = 'of-blood-and-bones';
-const event = { depends: vi.fn() };
+/** Opening a portal's page in this space, as the route's load is told of it. */
+const visit = (org: ReturnType<typeof space> | null, slug = org?.slug) => ({
+  depends: vi.fn(),
+  params: { slug },
+  parent: vi.fn(async () => ({ org })),
+});
 
 describe('the page a portal names', () => {
   it.each(PORTAL_PAGE_IDS)('knows %s', (page) => {
@@ -40,15 +51,14 @@ describe('the page a portal names', () => {
 
 describe('who gets a drawn page', () => {
   it('gives a drawn space its page, its shell and both stylesheets', async () => {
-    const drawn = await drawnSalesPage(event, space(MARROW, 'drawn'), {
+    const drawn = await drawnSalesPage(visit(space(MARROW, 'drawn')), {
       page: 'touch',
     });
     expect(drawn?.id).toBe('touch');
     expect(drawn?.Page).toBeTypeOf('function');
     expect(drawn?.Shell).toBeTypeOf('function');
     expect(drawn?.sheets).toHaveLength(2);
-    // It reads the page's whole code, which a busy machine is slow at.
-  }, 60_000);
+  });
 
   it.each([
     ['no look', space(MARROW)],
@@ -57,12 +67,31 @@ describe('who gets a drawn page', () => {
     ['another space that asks for it', space('somebody-else', 'drawn')],
     ['no space at all', null],
   ])('gives null for %s', async (_, org) => {
-    expect(await drawnSalesPage(event, org, { page: 'touch' })).toBeNull();
+    expect(await drawnSalesPage(visit(org), { page: 'touch' })).toBeNull();
+  });
+
+  it('asks nothing of a space that may not have the look, not even which it has', async () => {
+    const elsewhere = visit(space('somebody-else', 'drawn'));
+    await drawnSalesPage(elsewhere, { page: 'touch' });
+    expect(elsewhere.parent).not.toHaveBeenCalled();
   });
 
   it('is asked again when the brand page tries a look on', async () => {
-    event.depends.mockClear();
-    await drawnSalesPage(event, space(MARROW), {});
-    expect(event.depends).toHaveBeenCalledWith(LOOK_PREVIEW);
+    const here = visit(space(MARROW));
+    await drawnSalesPage(here, {});
+    expect(here.depends).toHaveBeenCalledWith(LOOK_PREVIEW);
+  });
+
+  it("leaves the portal to today's page when its parts do not come", async () => {
+    vi.resetModules();
+    vi.doMock('./touch/Touch.svelte', () => {
+      throw new Error('That version is gone');
+    });
+    const later = await import('./index');
+    expect(
+      await later.drawnSalesPage(visit(space(MARROW, 'drawn')), {})
+    ).toBeNull();
+    expect(warn).toHaveBeenCalledOnce();
+    vi.doUnmock('./touch/Touch.svelte');
   });
 });

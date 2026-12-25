@@ -16,7 +16,7 @@ export interface DrawnBrand {
   onPrimary: string;
   /** Three lights, for a sunrise or an evening. */
   lights: readonly [string, string, string];
-  /** The type the big words are set in, as a canvas measures it. */
+  /** The type the big words are set in, as a canvas measures it. With the app's own stand-in, which is as wide: nothing moves when the letters arrive. */
   head: { family: string; weight: number; track: number };
   /** And the small ones. */
   body: string;
@@ -31,10 +31,10 @@ export const MARROW: DrawnBrand = {
   onPrimary: '#ffffff',
   lights: ['#e11d48', '#f97316', '#fbbf24'],
   head: {
-    family: "'Libre Baskerville', Georgia, serif",
+    family: "'Libre Baskerville', 'Libre Baskerville-fallback', Georgia, serif",
     weight: 600,
     track: -0.035,
   },
-  body: "'Libre Baskerville', Georgia, serif",
+  body: "'Libre Baskerville', 'Libre Baskerville-fallback', Georgia, serif",
   radius: '0.95rem',
 };

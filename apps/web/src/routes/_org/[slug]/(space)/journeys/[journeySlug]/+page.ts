@@ -6,10 +6,7 @@
 import { drawnSalesPage } from '$lib/components/portal-page/drawn';
 import type { PageLoad } from './$types';
 
-export const load: PageLoad = async (event) => {
-  const { org } = await event.parent();
-  return {
-    ...event.data,
-    drawn: await drawnSalesPage(event, org, event.data.coursePage.page.design),
-  };
-};
+export const load: PageLoad = async (event) => ({
+  ...event.data,
+  drawn: await drawnSalesPage(event, event.data.coursePage.page.design),
+});

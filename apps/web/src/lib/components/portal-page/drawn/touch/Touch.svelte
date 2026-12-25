@@ -130,12 +130,13 @@
         <BigWords id="n{n}" alone text={stage.name} {track} />
       {/if}
       {#if wall === 'shut'}
-        <button class="press rest" type="button" data-rest aria-pressed="false">Rest your hand here</button>
+        <button class="press rest" type="button" data-rest>Rest your hand here</button>
       {/if}
       <div class="about">
         {#if stage.about}<p>{stage.about}</p>{/if}
         <p class="sum num">
-          The {ordinal(stage.i)} of {plural(doc.stages.length, 'stage')}. {holds(stage)}.
+          {#if doc.stages.length > 1}The {ordinal(stage.i)} of {plural(doc.stages.length, 'stage')}.{/if}
+          {holds(stage)}.
         </p>
       </div>
     </div>
@@ -209,7 +210,7 @@
 
   {#if doc.stages.length}
     <section id="whole" class="whole" class:many data-part="whole" aria-labelledby="wt" tabindex="-1">
-      <h2 id="wt" class="num">{total}</h2>
+      <h2 id="wt" class="num"><TwoInk text={total ?? ''} /></h2>
       <ol style:--n={doc.stages.length}>
         {#each doc.stages as stage, i (i)}
           <li data-open={opennessOf(stage, walls[i] ?? 'over').toFixed(2)}>

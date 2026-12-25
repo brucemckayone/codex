@@ -189,6 +189,8 @@ export function startTouch(root: HTMLElement, brand: DrawnBrand): TouchPage {
     const top = y - L.margin;
     canvas.style.transform = `translate3d(0,${top}px,0)`;
     const wall = (at: number) => colours.wall(depthAt(L?.depths ?? [], at));
+    // From here on there is light behind the words (`touch.css`).
+    root.dataset.painted = '';
     return view.draw({
       open,
       time: clock,
@@ -280,9 +282,13 @@ export function startTouch(root: HTMLElement, brand: DrawnBrand): TouchPage {
       it.k = k;
       going = true;
     };
-    if (opening && opened < 1) {
-      opened = still ? 1 : Math.min(1, opened + dt / 2.6);
-      going = true;
+    if (opened < 1) {
+      // It takes its time, but not from somebody who goes on: the next words stand in its light.
+      const passed = y / (L.H * 0.7);
+      const next = Math.max(passed, opening ? opened + dt / 2.6 : opened);
+      const now = still && next > 0 ? 1 : Math.min(1, next);
+      going = now !== opened;
+      opened = now;
     }
     for (const band of L.bands) to(band, over === band, 6);
     const middle = y + L.H * 0.52;
@@ -395,7 +401,6 @@ export function startTouch(root: HTMLElement, brand: DrawnBrand): TouchPage {
   let rested: HTMLElement | null = null;
   function unrest(): void {
     if (!rested) return;
-    rested.setAttribute('aria-pressed', 'false');
     rested.textContent = 'Rest your hand here';
     rested = null;
     if (hand?.stuck) hand = null;
@@ -405,7 +410,6 @@ export function startTouch(root: HTMLElement, brand: DrawnBrand): TouchPage {
     else if (L) {
       const r = button.getBoundingClientRect();
       rested = button;
-      button.setAttribute('aria-pressed', 'true');
       button.textContent = 'Take it away';
       hand = {
         x: L.phone ? L.W * 0.5 : Math.min(L.W * 0.62, r.left),

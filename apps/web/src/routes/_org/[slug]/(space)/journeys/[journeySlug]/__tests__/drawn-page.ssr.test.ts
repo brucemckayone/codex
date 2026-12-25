@@ -35,9 +35,14 @@ const drawnSpace = {
     tokenOverrides: JSON.stringify({ 'org-look': 'drawn' }),
   },
 };
-const drawn = await drawnSalesPage({ depends: () => {} }, drawnSpace, {
-  page: 'touch',
-});
+const drawn = await drawnSalesPage(
+  {
+    depends: () => {},
+    params: { slug: drawnSpace.slug },
+    parent: async () => ({ org: drawnSpace }),
+  },
+  { page: 'touch' }
+);
 const { full } = PORTALS;
 
 function open(over: Record<string, unknown> = {}) {

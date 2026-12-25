@@ -33,7 +33,10 @@ describe("MARROW's brand is the look's", () => {
   });
 
   it('its type and its corners', () => {
-    expect(token('--font-body')).toBe(MARROW.body);
+    // The stand-in worn until the letters arrive is not part of the brand.
+    const own = (family: string | undefined) =>
+      family?.replace(" 'Libre Baskerville-fallback',", '');
+    expect(own(token('--font-body'))).toBe(own(MARROW.body));
     expect(token('--font-heading')).toBe('var(--font-body)');
     expect(MARROW.head.family).toBe(MARROW.body);
     expect(token('--radius')).toBe(MARROW.radius);

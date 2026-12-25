@@ -99,11 +99,12 @@
   {/each}
 </svelte:head>
 
-{#if builder}
-  <a class="dp-draft" href={builder} data-sveltekit-reload>A draft. Open it in the builder</a>
-{/if}
-
-<Page {doc} brand={MARROW} {signedIn} {links} {guideImage} {film} />
+<div class="dp">
+  {#if builder}
+    <a class="dp-draft" href={builder} data-sveltekit-reload>A draft. Open it in the builder</a>
+  {/if}
+  <Page {doc} brand={MARROW} {signedIn} {links} {guideImage} {film} />
+</div>
 
 {#if clip && source}
   <IntroVideoModal

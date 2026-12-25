@@ -185,6 +185,15 @@ describe('a portal with little or much in it', () => {
     expect(page({ ...PORTALS.two, stages }).all('nav.bar')).toHaveLength(1);
   });
 
+  it('counts the stages only when there is more than one to count', () => {
+    expect(page(PORTALS.two).text('#stage-1 .sum')).toBe(
+      'The first of two stages. Two practices.'
+    );
+    expect(page(PORTALS.bare).text('#stage-1 .sum')).toBe(
+      'One practice, 9 min.'
+    );
+  });
+
   it('names the guide, and what they are, in a sentence', () => {
     expect(page(PORTALS.full).text('.by p')).toBe(
       'Somatic guide. Leads you through.'
