@@ -5894,5 +5894,14 @@
   "drawn_step_opens": "{plans} opens this, {rest}. Stop whenever you like.",
   "drawn_step_opens_only": "{plans} opens this. Stop whenever you like.",
   "drawn_step_other_one": "one other piece",
-  "drawn_step_others": "{count} other pieces"
+  "drawn_step_others": "{count} other pieces",
+  "drawn_new_today": "Today",
+  "drawn_new_yesterday": "Yesterday",
+  "drawn_new_newest": "The newest work",
+  "drawn_new_none": "Nothing new since {when}",
+  "drawn_new_before": "This is what came before.",
+  "drawn_new_here": "You were last here.",
+  "drawn_new_older": "Before that",
+  "drawn_new_back": "Back to For you",
+  "drawn_new_unread": "What is new did not load. Nothing here is lost."
 }
