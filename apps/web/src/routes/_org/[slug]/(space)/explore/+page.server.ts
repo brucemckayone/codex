@@ -12,6 +12,7 @@ import {
   clampPageParam,
   topicSlugSchema,
 } from '@codex/validation';
+import type { TopicItem } from '$lib/components/topic/topic-card.types';
 import { lookOf, mayChooseLook } from '$lib/look/look';
 import { logger } from '$lib/observability';
 import { PORTALS_PAGE_LIMIT } from '$lib/org-copy/sets';
@@ -73,6 +74,9 @@ async function fetchAuthContent(
   return api.content.browse(params);
 }
 
+/** The topic the address names, for the page's title and the card its link makes. */
+type ExploreTopic = Pick<TopicItem, 'name' | 'description' | 'coverImageUrl'>;
+
 /**
  * What today's fields hold where the look draws the page and nothing was read
  * for them. It says so (`notRead`): a page that finds it must draw today's
@@ -83,6 +87,7 @@ const NOT_ASKED = {
   content: { items: [] as BrowseContentItem[], total: 0 },
   journeys: [] as JourneyCardView[],
   categoryOptions: [] as Array<{ name: string; slug: string }>,
+  topic: null as ExploreTopic | null,
   creator: null,
   filters: {
     q: '',
@@ -265,15 +270,12 @@ export const load: PageServerLoad = async (event) => {
   // rejection would otherwise be in flight, unhandled, for the whole duration of
   // the content fetch. A taxonomy failure degrades to no strip and can never
   // fail the page — the content read owns that.
-  const categoryOptionsPromise: Promise<Array<{ name: string; slug: string }>> =
-    getPublicCategories(org.id)
-      .then((rows) =>
-        (rows ?? []).map((row) => ({ name: row.name, slug: row.slug }))
-      )
-      .catch((err) => {
-        logReadFailure('Explore topics not loaded', { orgId: org.id }, err);
-        return [];
-      });
+  const topicsPromise = getPublicCategories(org.id)
+    .then((rows) => rows ?? [])
+    .catch((err) => {
+      logReadFailure('Explore topics not loaded', { orgId: org.id }, err);
+      return [];
+    });
 
   // Fork API call: authenticated endpoint for popularity/sales sort, public otherwise
   // Both reads send the same catalogue item (a public-list item carries its
@@ -399,7 +401,17 @@ export const load: PageServerLoad = async (event) => {
   // chip's label resolves from it — a streamed strip would pop in after first
   // paint and briefly render the slug instead of the name. The round trip was
   // already started above, so this await costs only whatever is left of it.
-  const categoryOptions = await categoryOptionsPromise;
+  const topics = await topicsPromise;
+  const categoryOptions = topics.map(({ name, slug }) => ({ name, slug }));
+  // The one that is chosen, in its own words. None for a topic that is not there.
+  const chosen = topics.find(({ slug }) => slug === category);
+  const topic: ExploreTopic | null = chosen
+    ? {
+        name: chosen.name,
+        description: chosen.description,
+        coverImageUrl: chosen.coverImageUrl,
+      }
+    : null;
 
   return {
     notRead: false,
@@ -410,6 +422,7 @@ export const load: PageServerLoad = async (event) => {
     },
     journeys,
     categoryOptions,
+    topic,
     creator,
     filters: {
       q: q ?? '',
