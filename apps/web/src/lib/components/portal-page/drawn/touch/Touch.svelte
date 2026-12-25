@@ -33,6 +33,7 @@
   import type { DocStage } from '$lib/portals/sales/document';
   import Cover from '../Cover.svelte';
   import { keepDrawn } from '../keep-drawn.svelte';
+  import { letterWidth } from '../letters';
   import { type DrawnPageProps, OFFER_PARAM } from '../props';
   import BigWords from './BigWords.svelte';
   import { hex, touchColours } from './colours';
@@ -46,6 +47,8 @@
   const FEW = 5;
   /** More stages than this are set short, and take turns at which side they stand on. */
   const MANY = 6;
+  /** Past this many, a mark for each would lie over the words: on a phone, and on any screen. */
+  const MARKS = { phone: 4, wide: MANY };
 
   const colours = $derived(touchColours(brand));
   const track = $derived(brand.head.track);
@@ -66,6 +69,10 @@
   let picked = $state<string | null>(null);
   const way = $derived(ways?.find((one) => one.pathId === picked) ?? ways?.[0]);
 
+  /** The part of the page that is being read. */
+  let here = $state('');
+  const at = $derived(doc.stages.findIndex((_, i) => here === `stage-${i + 1}`));
+
   let root: HTMLElement | undefined = $state();
   keepDrawn({
     // A portal with no stages yet has no wall to open.
@@ -74,7 +81,9 @@
       // What was chosen before the page was ready counts.
       const chosen = on.querySelector<HTMLInputElement>(`[name=${OFFER_PARAM}]:checked`);
       if (chosen) picked = chosen.value;
-      return startTouch(on, brand);
+      return startTouch(on, brand, (part) => {
+        here = part;
+      });
     },
     news: () => [doc, guideImage],
   });
@@ -231,6 +240,10 @@
     {#if doc.guide}
       <section id="guide" class="guide" data-part="guide" aria-labelledby="gn" tabindex="-1">
         <i class="open" data-open="guide" data-pic={guideImage}></i>
+        {#if guideImage}
+          <!-- What is painted behind the wall, for a screen reader, and for everybody until it is painted. -->
+          <img class="portrait" src={guideImage} alt={doc.guide.name} crossorigin="anonymous" />
+        {/if}
         {#if doc.guide.words}<blockquote><p>{doc.guide.words}</p></blockquote>{:else}<span></span>{/if}
         <div class="by">
           <h2 id="gn">{doc.guide.name}</h2>
@@ -270,25 +283,34 @@
     <div id="ways" class="ground" tabindex="-1">
       {#if ways && way}
         <form class="deal" method="get" action={links.checkout}>
-          <p class="cost num" aria-live="polite"><b>{way.price}</b> <span>{way.per}</span></p>
+          <p class="cost num" aria-live="polite">
+            <b class="dp-fit" style:--em={letterWidth(way.price, track).toFixed(3)}>{way.price}</b>
+            <span>{way.per}</span>
+          </p>
           {@render cover()}
-          <fieldset class="ways">
-            <legend>{ways.length > 1 ? 'Choose how to join' : 'How to join'}</legend>
-            {#each ways as one (one.pathId)}
-              <label>
-                <input
-                  type="radio"
-                  name={OFFER_PARAM}
-                  value={one.pathId}
-                  checked={one === way}
-                  onchange={() => (picked = one.pathId)}
-                />
-                <span class="wn">{one.name}</span>
-                <span class="wp num"><b>{one.price}</b> {one.per}</span>
-                <span class="wk">{one.keep}</span>
-              </label>
-            {/each}
-          </fieldset>
+          {#if ways.length > 1}
+            <fieldset class="ways">
+              <legend>Choose how to join</legend>
+              {#each ways as one (one.pathId)}
+                <label>
+                  <input
+                    type="radio"
+                    name={OFFER_PARAM}
+                    value={one.pathId}
+                    checked={one === way}
+                    onchange={() => (picked = one.pathId)}
+                  />
+                  <span class="wn">{one.name}</span>
+                  <span class="wp num"><b>{one.price}</b> {one.per}</span>
+                  <span class="wk">{one.keep}</span>
+                </label>
+              {/each}
+            </fieldset>
+          {:else}
+            <!-- One way in: its price stands above, and what it brings beside it. -->
+            <input type="hidden" name={OFFER_PARAM} value={way.pathId} />
+            {#if way.own}<p class="ways wn">{way.name}</p>{/if}
+          {/if}
           <div class="pay">
             <button class="go" type="submit">{way.button}</button>
             <p class="stripe">{STRIPE}</p>
@@ -356,16 +378,24 @@
 
   <!-- The small thing that stays: where you are, and the way to the price. One stage and nothing to buy is neither. -->
   {#if doc.stages.length > 1 || (doc.stages.length && act)}
-    <nav class={['bar', 'away', many && 'many']} aria-label="Where you are">
-      <ol>
-        {#each doc.stages as stage, i (i)}
-          <li>
-            <a href="#stage-{i + 1}" data-at="stage-{i + 1}" aria-label={stage.name}>
-              <i style:--open={opennessOf(stage, walls[i] ?? 'over').toFixed(2)}></i>
-            </a>
-          </li>
-        {/each}
-      </ol>
+    {@const n = doc.stages.length}
+    <nav class="bar away" aria-label="Where you are">
+      {#if n <= MARKS.wide}
+        <ol class:roomy={n > MARKS.phone}>
+          {#each doc.stages as stage, i (i)}
+            <li>
+              <a href="#stage-{i + 1}" aria-current={i === at ? 'step' : undefined} aria-label={stage.name}>
+                <i style:--open={opennessOf(stage, walls[i] ?? 'over').toFixed(2)}></i>
+              </a>
+            </li>
+          {/each}
+        </ol>
+      {/if}
+      {#if n > MARKS.phone}
+        <a class={['count', 'num', n <= MARKS.wide && 'narrow']} href="#whole">
+          {at < 0 ? plural(n, 'stage') : `${at + 1} of ${n}`}
+        </a>
+      {/if}
       {#if act}
         <a class="way" href="#ways">
           {ways ? `${ways.length > 1 ? 'From ' : ''}${ways[0].short}` : act.label}

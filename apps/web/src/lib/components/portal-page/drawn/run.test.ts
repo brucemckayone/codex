@@ -4,7 +4,7 @@
  * once, comes back when the graphics card was taken away, and lets go.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { type Drawing, type Life, type Next, run } from './run';
+import { type Drawing, type Life, type Next, type Running, run } from './run';
 
 /** The frames that were asked for and have not come yet. */
 let asked: FrameRequestCallback[] = [];
@@ -12,6 +12,14 @@ let resized: () => void = () => {};
 let hidden = false;
 let fontsCame: () => Promise<void>;
 let root: HTMLElement;
+let open: Running[] = [];
+
+/** Starts a page, which is left when its test is over. */
+function start(make: (life: Life) => Drawing): Running {
+  const page = run(root, make);
+  open.push(page);
+  return page;
+}
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -54,9 +62,11 @@ beforeEach(() => {
   });
   vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden);
   root = document.createElement('div');
-  document.body.append(root);
+  document.body.appendChild(root);
 });
 afterEach(() => {
+  for (const page of open) page.destroy();
+  open = [];
   root.remove();
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -108,7 +118,7 @@ function picture(
 describe('starting', () => {
   it('makes its own canvas, reads the page and draws it in one go', () => {
     const p = picture();
-    run(root, p.make);
+    start(p.make);
     expect(p.log).toEqual(['webgl', 'measure', 'frame']);
     expect(root.querySelectorAll('canvas.view[aria-hidden]')).toHaveLength(1);
     expect(root.dataset.painted).toBe('');
@@ -116,7 +126,7 @@ describe('starting', () => {
 
   it('paints flat, on another canvas, where WebGL is not to be had', () => {
     const p = picture('resting', ['flat']);
-    run(root, p.make);
+    start(p.make);
     expect(p.log).toEqual(['webgl', 'flat', 'measure', 'frame']);
     expect(p.canvases[0]).not.toBe(p.canvases[1]);
     expect(root.querySelector('canvas')).toBe(p.canvases[1]);
@@ -128,13 +138,13 @@ describe('starting', () => {
       getExtension: () => ({ loseContext }),
     } as never);
     const p = picture('resting', ['flat']);
-    run(root, p.make);
+    start(p.make);
     expect(loseContext).toHaveBeenCalledOnce();
   });
 
   it('leaves the page as it is when nothing can be painted', () => {
     const p = picture('resting', []);
-    run(root, p.make);
+    start(p.make);
     expect(root.querySelector('canvas')).toBeNull();
     expect(root.dataset.painted).toBeUndefined();
     p.life?.wake();
@@ -145,7 +155,7 @@ describe('starting', () => {
 describe('its frames', () => {
   it('asks for none while nothing moves', () => {
     const p = picture('resting');
-    run(root, p.make);
+    start(p.make);
     vi.advanceTimersByTime(5000);
     expect(asked).toHaveLength(0);
     p.life?.wake();
@@ -155,7 +165,7 @@ describe('its frames', () => {
 
   it('asks for every one while something is on its way, until it is there', () => {
     const p = picture('moving');
-    run(root, p.make);
+    start(p.make);
     expect(asked).toHaveLength(1);
     frames();
     expect(asked).toHaveLength(1);
@@ -166,7 +176,7 @@ describe('its frames', () => {
 
   it('waits between two when only the air moves', () => {
     const p = picture('drifting');
-    run(root, p.make);
+    start(p.make);
     expect(asked).toHaveLength(0);
     vi.advanceTimersByTime(30);
     expect(asked).toHaveLength(1);
@@ -174,7 +184,7 @@ describe('its frames', () => {
 
   it('asks for none in a tab nobody sees, and goes on when it is seen', () => {
     const p = picture('drifting');
-    run(root, p.make);
+    start(p.make);
     hidden = true;
     document.dispatchEvent(new Event('visibilitychange'));
     vi.advanceTimersByTime(5000);
@@ -189,7 +199,7 @@ describe('its frames', () => {
     const steps: number[] = [];
     let next: Next = 'moving';
     let wake = () => {};
-    run(root, (life) => {
+    start((life) => {
       wake = life.wake;
       return {
         take: () => true,
@@ -213,7 +223,7 @@ describe('its frames', () => {
 describe('a page that changes', () => {
   it('reads new words without starting again', () => {
     const p = picture();
-    const page = run(root, p.make);
+    const page = start(p.make);
     page.refresh();
     expect(p.log).toEqual(['webgl', 'measure', 'frame', 'measure', 'frame']);
     expect(p.canvases).toHaveLength(1);
@@ -221,7 +231,7 @@ describe('a page that changes', () => {
 
   it('draws a new size before it can be seen, and an old one not at all', () => {
     const p = picture();
-    run(root, p.make);
+    start(p.make);
     p.log.length = 0;
     resized();
     expect(p.log).toEqual([]);
@@ -232,7 +242,7 @@ describe('a page that changes', () => {
 
   it('reads the page again when its letters have come', async () => {
     const p = picture();
-    run(root, p.make);
+    start(p.make);
     p.log.length = 0;
     await fontsCame();
     expect(p.log).toEqual(['measure', 'frame']);
@@ -245,7 +255,7 @@ describe('the graphics card is taken away', () => {
 
   it('starts afresh on a new canvas, with WebGL', () => {
     const p = picture();
-    run(root, p.make);
+    start(p.make);
     p.log.length = 0;
     lose(p);
     expect(p.log).toEqual(['release', 'webgl', 'measure', 'frame']);
@@ -255,7 +265,7 @@ describe('the graphics card is taken away', () => {
 
   it('waits until somebody looks, and the words stand on paper until then', () => {
     const p = picture();
-    run(root, p.make);
+    start(p.make);
     p.log.length = 0;
     hidden = true;
     lose(p);
@@ -268,7 +278,7 @@ describe('the graphics card is taken away', () => {
 
   it('paints flat when it is taken away again and again', () => {
     const p = picture();
-    run(root, p.make);
+    start(p.make);
     for (let i = 0; i < 3; i++) lose(p);
     expect(p.log.filter((what) => what === 'flat')).toHaveLength(1);
     expect(p.log.at(-1)).toBe('frame');
@@ -278,7 +288,7 @@ describe('the graphics card is taken away', () => {
 describe('leaving', () => {
   it('lets go of everything, once', async () => {
     const p = picture('moving');
-    const page = run(root, p.make);
+    const page = start(p.make);
     page.destroy();
     page.destroy();
     expect(p.log.filter((what) => what === 'release')).toHaveLength(1);

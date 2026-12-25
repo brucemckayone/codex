@@ -54,7 +54,7 @@ export interface Running {
 }
 
 /** With the wait for the next frame after it, a drifting picture is drawn every 33 ms. */
-const DRIFT = 25;
+const DRIFT = 28;
 /** The card is asked for again this many times in one visit; then the page is painted flat. */
 const LOSSES = 3;
 
@@ -87,7 +87,7 @@ export function run(root: HTMLElement, make: (life: Life) => Drawing): Running {
     const next = document.createElement('canvas');
     next.className = 'view';
     next.setAttribute('aria-hidden', 'true');
-    root.prepend(next);
+    root.insertBefore(next, root.firstChild);
     canvas = next;
     let fine = false;
     try {

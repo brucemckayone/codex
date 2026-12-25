@@ -79,15 +79,6 @@
   legend {
     color: inherit;
   }
-  :focus-visible {
-    outline: 2px solid currentColor;
-    outline-offset: 4px;
-    border-radius: 2px;
-  }
-  /* A part that a link has brought the reader to: the page is there, and says so by itself. */
-  [tabindex='-1']:focus {
-    outline: none;
-  }
   .num {
     font-variant-numeric: tabular-nums lining-nums;
   }
@@ -250,7 +241,7 @@
     min-height: 100svh;
     display: flex;
     flex-direction: column;
-    padding: 26px var(--g) 38px;
+    padding: 23px var(--g) 38px;
   }
   #start .open {
     left: 0;
@@ -269,7 +260,6 @@
   }
   .top a {
     text-decoration: none;
-    padding: 6px 0;
   }
   #start .big,
   .again .big {
@@ -363,8 +353,9 @@
   .whole a {
     display: flex;
     flex-direction: column;
+    align-items: stretch;
     justify-content: center;
-    min-height: var(--row);
+    min-height: max(44px, var(--row));
     /* Only felt where the words are longer than the row is tall. */
     padding: 11px 0;
     width: min(100%, 38vw);
@@ -399,6 +390,8 @@
   .whole.many a {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    align-content: center;
     gap: 0 18px;
     padding: 7px 0 8px;
   }
@@ -480,11 +473,9 @@
     color: var(--left);
   }
   .more > summary {
-    display: inline-block;
     list-style: none;
     cursor: pointer;
-    margin: 16px var(--g) 10px;
-    padding: 6px 0;
+    margin: 13px var(--g) 7px;
     font-size: clamp(1.0625rem, 1.25vw, 1.25rem);
     text-decoration: underline;
     text-decoration-thickness: 1px;
@@ -668,7 +659,8 @@
     right: var(--g);
     top: 80svh;
     font-size: clamp(1.0625rem, 1.4vw, 1.4375rem);
-    padding: 4px 0;
+    padding-bottom: 4px;
+    align-items: flex-end;
     white-space: nowrap;
     border-bottom: 1px solid color-mix(in oklab, currentColor 55%, transparent);
   }
@@ -693,6 +685,23 @@
     right: calc(-1 * var(--off));
     top: 4svh;
     bottom: 3svh;
+  }
+  /* It is painted behind the wall, and stands here plainly until then. */
+  .guide > .portrait {
+    position: absolute;
+    z-index: 1;
+    left: 54vw;
+    right: 0;
+    top: 8svh;
+    bottom: 8svh;
+    width: 46vw;
+    max-width: none;
+    height: calc(100% - 16svh);
+    object-fit: cover;
+    pointer-events: none;
+  }
+  &[data-painted] .portrait {
+    opacity: 0;
   }
   .guide blockquote {
     font-family: var(--font-head);
@@ -827,10 +836,11 @@
     line-height: 0.95;
   }
   .cost b {
+    --large: min(16vw, 27svh);
+    --room: calc((100vw - 2 * var(--g) - 7vw) * 7 / 12);
     font-family: var(--font-head);
     font-weight: var(--head-weight);
     letter-spacing: var(--track);
-    font-size: min(16vw, 27svh);
   }
   .cost span {
     font-family: var(--font-head);
@@ -918,11 +928,6 @@
   .ways label:has(:checked) :is(.wn, .wp) {
     font-weight: 700;
   }
-  .ways label:has(:focus-visible) {
-    outline: 2px solid currentColor;
-    outline-offset: 6px;
-    border-radius: 4px;
-  }
   .ground .go {
     min-height: 68px;
     font-size: 1.3125rem;
@@ -1008,9 +1013,6 @@
     padding: 4svh var(--g) 92px;
     font-size: 1.125rem;
   }
-  #end p + p {
-    margin-top: 0.5em;
-  }
   #end .org {
     font-family: var(--font-head);
     font-weight: var(--head-weight);
@@ -1045,7 +1047,7 @@
       visibility 0.4s,
       background 0.5s;
   }
-  .bar.plain ol {
+  .bar.plain :is(ol, .count) {
     visibility: hidden;
   }
   @media (min-width: 761px) {
@@ -1069,24 +1071,27 @@
   .bar ol {
     display: flex;
     align-items: center;
-    gap: 5px;
-    height: 34px;
-  }
-  .bar.many ol {
-    gap: 4px;
-  }
-  .bar.many li a {
-    width: 17px;
   }
   .bar li a {
-    display: flex;
-    align-items: center;
-    width: 30px;
-    height: 34px;
+    justify-content: center;
+  }
+  /* With more stages than there is room for: which of them this is. */
+  .count {
+    font-size: 1rem;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  @media (min-width: 761px) {
+    .count {
+      padding-left: 14px;
+    }
+    .count.narrow {
+      display: none;
+    }
   }
   .bar li i {
     display: block;
-    width: 100%;
+    width: 30px;
     height: calc(2px + var(--open) * 18px);
     background: currentColor;
     opacity: 0.42;
@@ -1138,16 +1143,18 @@
       white-space: normal;
     }
     .stage .big.say {
+      /* No word of it is wider than the page. */
+      --fit: calc((100vw - 2 * var(--g)) / var(--em-p, 4.4));
       text-wrap: balance;
       line-height: 1.02;
-      font-size: min(13.2vw, 7.2svh);
+      font-size: min(13.2vw, 7.2svh, var(--fit));
       margin-top: 1svh;
     }
     .stage .big.say.l2 {
-      font-size: min(10.6vw, 5.6svh);
+      font-size: min(10.6vw, 5.6svh, var(--fit));
     }
     .stage .big.say.l3 {
-      font-size: min(8.2vw, 4.4svh);
+      font-size: min(8.2vw, 4.4svh, var(--fit));
       line-height: 1.08;
     }
     .for.much,
@@ -1399,6 +1406,12 @@
     .voices {
       padding: 0 var(--g) 5svh;
     }
+    .guide > .portrait {
+      left: 0;
+      top: 8svh;
+      width: 100%;
+      height: 40svh;
+    }
     .guide blockquote {
       width: auto;
       font-size: 1.6875rem;
@@ -1464,7 +1477,8 @@
       align-self: flex-start;
     }
     .cost b {
-      font-size: min(31.5vw, 17svh);
+      --large: min(31.5vw, 17svh);
+      --room: calc(100vw - 2 * var(--g));
     }
     .cost span {
       font-size: 1.5625rem;
@@ -1510,9 +1524,6 @@
     #end {
       padding: 2svh var(--g) 96px;
     }
-    #end p + p {
-      margin-top: 12px;
-    }
     .bar {
       left: 0;
       right: 0;
@@ -1527,20 +1538,11 @@
     .bar .way {
       margin-left: auto;
     }
-    .bar li a {
-      width: 27px;
+    .bar ol {
+      margin-left: -7px;
     }
-    .bar.many ol {
-      flex: 1;
-      gap: 3px;
-      min-width: 0;
-    }
-    .bar.many li {
-      flex: 1;
-      min-width: 0;
-    }
-    .bar.many li a {
-      width: 100%;
+    .bar ol.roomy {
+      display: none;
     }
     .bar .way {
       min-width: 0;

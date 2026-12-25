@@ -86,6 +86,8 @@ export interface DocWay {
   /** The checkout's own id for it (`offer-paths.ts`). */
   pathId: string;
   name: string;
+  /** The name is the creator's, not one of ours that says how it is paid. */
+  own: boolean;
   price: string;
   /** "once", "a month", "a year". */
   per: string;
@@ -222,7 +224,7 @@ const STOP = 'Stop any time, and your place is kept.';
 /** One real way in, in these pages' words. A name the creator gave it stays. */
 function wayOf(path: OfferPath, named: boolean): DocWay {
   const price = path.priceLabel;
-  const common = { pathId: path.id, price };
+  const common = { pathId: path.id, own: named, price };
   if (path.kind === 'purchase')
     return {
       ...common,
@@ -242,6 +244,7 @@ function wayOf(path: OfferPath, named: boolean): DocWay {
       id: 'member',
       // A membership is the space's own: its name is never the page's to change.
       name: path.name,
+      own: true,
       per,
       keep: 'Open for as long as you are a member.',
       button: `Join for ${short}`,

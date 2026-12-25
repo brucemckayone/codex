@@ -39,12 +39,17 @@ const KNOCKED = 3;
 const ease = (a: number, to: number, speed: number, dt: number): number =>
   Math.abs(to - a) < 0.0015 ? to : a + (to - a) * (1 - Math.exp(-speed * dt));
 
-export const startTouch = (root: HTMLElement, brand: DrawnBrand): Running =>
-  run(root, (life) => touch(root, brand, life));
+/** at: told which part of the page is being read, whenever that changes. */
+export const startTouch = (
+  root: HTMLElement,
+  brand: DrawnBrand,
+  at: (part: string) => void
+): Running => run(root, (life) => touch(root, brand, at, life));
 
 function touch(
   root: HTMLElement,
   brand: DrawnBrand,
+  at: (part: string) => void,
   { signal, still, wake }: Life
 ): Drawing {
   const colours = touchColours(brand);
@@ -305,6 +310,7 @@ function touch(
   }
 
   /* ── Where you are ── */
+  let read = '';
   function whereNow(y: number): void {
     if (!L || !bar) return;
     const { H, parts, price, places } = L;
@@ -319,9 +325,10 @@ function touch(
       '--barwall',
       light ? '' : hex(colours.wall(depthAt(L.depths, y + H * 0.95)))
     );
-    for (const a of bar.querySelectorAll<HTMLElement>('[data-at]'))
-      if (a.dataset.at === here?.id) a.setAttribute('aria-current', 'step');
-      else a.removeAttribute('aria-current');
+    if (here?.id !== read) {
+      read = here?.id ?? '';
+      at(read);
+    }
   }
 
   /** Where the page stops to show something: a stage from its top, the ways to pay with their button, anything else a third of the way down. */
@@ -404,12 +411,12 @@ function touch(
     { signal }
   );
   let mouse = { x: -99, y: -99 };
-  hands(root, signal, (at, target) => {
-    if (at?.touch) {
+  hands(root, signal, (lies, target) => {
+    if (lies?.touch) {
       // A thumb on "Take it away" has come to take it away.
       if (rested && target?.closest('[data-rest]')) return;
       unrest();
-      hand = at;
+      hand = lies;
       wake();
       return;
     }
@@ -420,11 +427,12 @@ function touch(
       wake();
       return;
     }
-    const knocked = at && Math.hypot(at.x - mouse.x, at.y - mouse.y) < KNOCKED;
+    const knocked =
+      lies && Math.hypot(lies.x - mouse.x, lies.y - mouse.y) < KNOCKED;
     if (rested && knocked) return;
-    if (at) mouse = at;
+    if (lies) mouse = lies;
     unrest();
-    hand = over || target.closest('.bar') ? null : at;
+    hand = over || target.closest('.bar') ? null : lies;
     wakeUp();
   });
   const quiet = { signal, passive: true };

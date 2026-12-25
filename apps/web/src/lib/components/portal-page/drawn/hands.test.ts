@@ -19,7 +19,7 @@ beforeEach(() => {
       <button id="pay">Begin for £49</button></form>
     <details><summary id="more">Show the other</summary></details>
     <button id="rest" data-hand>Rest your hand here</button>`;
-  document.body.append(root);
+  document.body.appendChild(root);
   life = new AbortController();
   tell.mockReset();
   hands(root, life.signal, tell);
