@@ -2,19 +2,26 @@
 import { body } from './body';
 import type { Asked } from './crew';
 import { ending } from './ending';
-import { fieldOf } from './field-of';
+import { fieldOf, fromTheTop } from './field-of';
+import { halvesOf } from './halves';
 import { hills } from './hills';
 import type { Jobs } from './jobs';
 import { press } from './pressed';
 import { roots } from './roots';
 
+const halved = <A extends { out: Float32Array<ArrayBuffer> }>(answer: A) => ({
+  ...answer,
+  out: halvesOf(answer.out),
+});
+
 const JOBS: Jobs = {
   field: fieldOf,
+  word: (plan) => halved(fromTheTop(fieldOf(plan))),
   press,
-  roots,
-  hills,
-  someone: ({ n, way }) => body(n, way),
-  ending,
+  roots: (plan) => halved(roots(plan)),
+  hills: (plan) => halved(hills(plan)),
+  someone: ({ n, way }) => halved(body(n, way)),
+  ending: (plan) => halved(ending(plan)),
 };
 
 addEventListener('message', ({ data }: MessageEvent<Asked<Jobs>>) => {

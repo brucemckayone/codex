@@ -8,7 +8,7 @@ import { logger } from '$lib/observability';
 const VERT = `#version 300 es
 void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0,1);}`;
 
-/** How a map's numbers are kept: how many a point, and how fine. */
+/** How a map's numbers are kept: how many a point, and how fine. The fine ones may come as halves (`./halves`). */
 type Kind = 'fine4' | 'exact4' | 'fine2' | 'bytes4' | 'bytes2';
 
 export interface Picture<M extends string = string> {
@@ -182,7 +182,9 @@ export async function openPicture<M extends string>(
       const [inner, format, type] = KINDS[kind];
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-      gl.texImage2D(gl.TEXTURE_2D, 0, inner, w, h, 0, format, type, numbers);
+      // Already as they are kept: nothing to turn them into on the way.
+      const given = numbers instanceof Uint16Array ? gl.HALF_FLOAT : type;
+      gl.texImage2D(gl.TEXTURE_2D, 0, inner, w, h, 0, format, given, numbers);
     },
     unit,
     photograph(name, image) {
