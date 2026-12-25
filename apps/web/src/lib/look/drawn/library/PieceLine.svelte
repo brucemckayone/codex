@@ -68,9 +68,9 @@
         {/if}
       </svelte:element>
       <span class="it__m" id="{uid}-m">
-        {#if said.done}<Icon name="check" /><span class="hid">{m.drawn_finished()}</span>{/if}
-        {#if here.playing}<b>{m.drawn_playing()}</b>{/if}
-        {said.say}{#if how}. {how}{/if}
+        {#if said.done}<Icon name="check" /><span class="hid">{m.drawn_finished()}</span>{/if}<!--
+     -->{#if here.playing}<b>{m.drawn_playing()}</b>{' '}{/if}<!--
+     -->{said.say}{#if how}. {how}{/if}
       </span>
       {#if said.at !== null}
         <span

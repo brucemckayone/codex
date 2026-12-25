@@ -74,29 +74,18 @@ const noTopic = () => null;
 
 describe('where a thing stands', () => {
   it('ticked and never played, it is finished, and in History', () => {
-    const parts = drawnParts(source([item('read')]), [
-      { contentId: 'read', practiceCompletedAt: day(21) },
-    ]);
+    const parts = drawnParts(
+      source([item('read', { practiceCompletedAt: day(21) })])
+    );
     expect(ids(parts.finished)).toEqual(['read']);
     expect(ids(parts.history)).toEqual(['read']);
     expect(parts.finished[0]?.when).toBe(day(21));
     expect(parts.progress).toEqual([]);
   });
 
-  it('the row’s own date stands before this browser’s', () => {
-    const own = item('a', {
-      progress: { ...PLAYED, practiceCompletedAt: day(10) },
-    });
-    const parts = drawnParts(source([own]), [
-      { contentId: 'a', practiceCompletedAt: day(21) },
-    ]);
-    expect(parts.finished[0]?.when).toBe(day(10));
-  });
-
   it('taken off For you’s list, it is still under way here', () => {
     const parts = drawnParts(
-      source([item('a', { progress: { ...PLAYED, dismissedAt: day(21) } })]),
-      []
+      source([item('a', { progress: { ...PLAYED, dismissedAt: day(21) } })])
     );
     expect(ids(parts.progress)).toEqual(['a']);
   });
@@ -113,8 +102,7 @@ describe('where a thing stands', () => {
           progress: { ...done, updatedAt: day(18) },
           historyClearedAt: day(15),
         }),
-      ]),
-      []
+      ])
     );
     expect(ids(parts.finished)).toEqual(['after', 'before']);
     expect(ids(parts.history)).toEqual(['after']);
@@ -162,8 +150,7 @@ describe('the whole library as one list', () => {
             progress: PLAYED,
             content: { title: 'Ocean Breath', contentType: 'audio' },
           }),
-        ]),
-        []
+        ])
       ),
       'progress'
     );
@@ -200,8 +187,7 @@ describe('what there is to choose from', () => {
           progress: PLAYED,
           content: { contentType: 'audio', categorySlugs: ['sound'] },
         }),
-      ]),
-      []
+      ])
     ),
     'progress'
   );
@@ -239,7 +225,7 @@ describe('what is said of a thing', () => {
     as: Held['as'],
     over: Partial<Parameters<typeof saidOf>[2]> = {}
   ) => {
-    const parts = drawnParts(source([it]), []);
+    const parts = drawnParts(source([it]));
     const [held] = heldAs(parts, as);
     const behind = behindOf([it], []).get(it.content.id);
     if (!held || !behind) throw new Error('not there');
@@ -265,9 +251,10 @@ describe('what is said of a thing', () => {
 
   it('finished, it says when, with a tick', () => {
     const done = item('a', { progress: { ...PLAYED, completed: true } });
-    const said = say(done, 'finished', { finished: new Date().toISOString() });
+    const yesterday = new Date(Date.now() - 86_400_000).toISOString();
+    const said = say(done, 'finished', { finished: yesterday });
     expect(said.done).toBe(true);
-    expect(said.say).toMatch(/^Film, 10 min\. Finished /);
+    expect(said.say).toBe('Film, 10 min. Yesterday');
   });
 
   it('paused by a payment question, it says so and nothing of how far', () => {

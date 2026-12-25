@@ -183,7 +183,7 @@ div.dropdown-content.cmenu {
 
 /* What comes up from the foot of a phone (Sheet.svelte), in the app's Dialog. */
 .dr-over:is(.dr-sheet__t, .dr-sheet__in, .dr-sheet__f) {
-  background: var(--color-background) var(--grain) 0 0 / 420px;
+  background: var(--color-background);
   padding-inline: var(--space-page);
 }
 

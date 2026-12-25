@@ -23,7 +23,6 @@
   import { tick } from 'svelte';
   import { afterNavigate } from '$app/navigation';
   import { page } from '$app/state';
-  import { type PlaybackProgress, progressCollection, useLiveQuery } from '$lib/collections';
   import { savePiece, unsavePiece } from '$lib/collections/saved';
   import type { SidebarPortal } from '$lib/components/layout/SidebarRail/sidebar-lists';
   import { claimBarTools } from '$lib/components/layout/ActionBar/bar-tools.svelte';
@@ -47,6 +46,7 @@
   import { accessOf } from '$lib/org-copy/views/common';
   import { forYouPieceOf, newestOf } from '$lib/org-copy/views/for-you';
   import { selectContinueWatching } from '$lib/utils/continue-watching';
+  import { buildJourneyUrl } from '$lib/utils/subdomain';
   import * as m from '$paraglide/messages';
   import { closesUp } from '../filter/close-up.svelte';
   import FilterButton from '../filter/FilterButton.svelte';
@@ -93,12 +93,6 @@
   const org = $derived(props.data.org);
 
   // ── What is theirs ──────────────────────────────────────────────────
-  // This device's progress: a practice ticked and never played is in it.
-  const progress = useLiveQuery((q) => q.from({ item: progressCollection }), undefined, {
-    ssrData: [] as PlaybackProgress[],
-  });
-  const ticks = $derived((progress.data ?? []) as PlaybackProgress[]);
-
   /** Taken out of Saved here, just now: the line stays where it is, so it can be put back. */
   let letGo = $state.raw<ReadonlyMap<string, SavedItem>>(new Map());
   const withLetGo = (saved: readonly SavedItem[]): SavedItem[] => {
@@ -110,7 +104,7 @@
   };
 
   const lib = createLibraryPage(props, {
-    partsOf: (source) => drawnParts({ ...source, saved: withLetGo(source.saved) }, ticks),
+    partsOf: (source) => drawnParts({ ...source, saved: withLetGo(source.saved) }),
   });
   const { parts, part, filters, has, failed, known } = $derived(lib);
   /** Still being read. (Not `waiting`: an `Awaits` has a snippet of that name.) */
@@ -311,13 +305,27 @@
       live = false;
     };
   });
+  const courses = $derived(new Map(lib.portals.ok ? lib.portals.value.map((one) => [one.course.id, one]) : []));
   /** With no stages known, one ring, inked as far as they are. */
   function ringsOf(id: string) {
     if (!stages) return null;
     const own = stages.get(id);
     if (own?.length) return own;
-    const walked = lib.portals.ok ? lib.portals.value.find((one) => one.course.id === id)?.progress : undefined;
+    const walked = courses.get(id)?.progress;
     return walked ? [{ done: walked.done, total: Math.max(1, walked.total) }] : [];
+  }
+  /**
+   * Its line and where it leads. Closed to them for now, it says so, and
+   * leads to its own page, where the way back in is. Not while a payment on it
+   * is looked into: the line says that, and the inside explains it.
+   */
+  function portalOf({ id, line: say, href, paused }: Held['entry']) {
+    const course = courses.get(id)?.course;
+    if (paused || !course?.slug || courses.get(id)?.open !== false) return { say: paused ? m.drawn_held() : say, href };
+    return {
+      say: `${say}. ${m.drawn_portals_closed_short()}`,
+      href: buildJourneyUrl(page.url, { slug: course.slug, id: course.id }, { surface: 'sales' }),
+    };
   }
 
   // ── Where they are ──────────────────────────────────────────────────
@@ -415,7 +423,8 @@
   {@const { entry, as } = one}
   {@const row = behind.get(entry.id)}
   {#if entry.kind === 'portal'}
-    <PortalLine id={entry.id} title={entry.title} href={entry.href} say={entry.line} stages={ringsOf(entry.id)} {level} />
+    {@const its = portalOf(entry)}
+    <PortalLine id={entry.id} title={entry.title} href={its.href} say={its.say} stages={ringsOf(entry.id)} {level} />
   {:else if row}
     {@const its = rings.get(entry.id)}
     {@const kind = kindOf(row.content)}

@@ -17,7 +17,7 @@
  *   </Filters>
  *
  * From 1024 the choices are a column beside the list; below that, a sheet.
- * The page's stylesheet brings theirs: `@import './filter.css'`.
+ * The page's stylesheet brings theirs: it imports `filter.css`.
  *
  * Every choice is an ordinary link, and what is chosen is in the address. By
  * default each is a step in history; `replace` has each take the place of the

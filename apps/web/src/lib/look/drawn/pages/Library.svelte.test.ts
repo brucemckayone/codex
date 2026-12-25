@@ -32,7 +32,6 @@ const HOME = 'http://of-blood-and-bones.lvh.me:3000/library';
 const live = $state({
   items: [] as LibraryItem[],
   saved: [] as SavedItem[],
-  progress: [] as { contentId: string; practiceCompletedAt?: string | null }[],
   url: HOME,
 });
 
@@ -52,36 +51,26 @@ vi.mock('$app/state', () => ({
 vi.mock('$lib/collections', () => ({
   clearHistory: calls.clearHistory,
   libraryCollection: {},
-  progressCollection: {},
   loadLibraryFromServer: calls.library,
   removeFromContinue: vi.fn(),
   markFinished: vi.fn(),
   useLiveQuery: (
     query: (q: { from: (s: Record<string, unknown>) => unknown }) => unknown
   ) => {
-    let what = '';
-    // The library's rows and the progress rows are both called `item`: the
-    // one asked for second on this page is the library's.
+    let of = '';
     query({
       from: (source) => {
-        what = 'saved' in source ? 'saved' : '';
+        of = Object.keys(source)[0] ?? '';
         return {};
       },
     });
-    const progress = what === '' && first;
-    if (what === '') first = false;
     return {
       get data() {
-        return what === 'saved'
-          ? live.saved
-          : progress
-            ? live.progress
-            : live.items;
+        return of === 'saved' ? live.saved : live.items;
       },
     };
   },
 }));
-let first = true;
 vi.mock('$lib/collections/library', () => ({ libraryNeedsRead: () => true }));
 vi.mock('$lib/collections/saved', () => ({
   savedCollection: { state: new Map() },
@@ -204,7 +193,6 @@ const piece = (id: string, over: Partial<Piece> = {}): Piece => ({
 
 let shown: ReturnType<typeof mount> | null = null;
 beforeEach(() => {
-  first = true;
   calls.moved.length = 0;
   for (const fn of [calls.library, calls.saved, calls.clearHistory])
     fn.mockResolvedValue(true);
@@ -226,7 +214,7 @@ afterEach(() => {
   if (shown) unmount(shown);
   shown = null;
   document.body.innerHTML = '';
-  Object.assign(live, { items: [], saved: [], progress: [], url: HOME });
+  Object.assign(live, { items: [], saved: [], url: HOME });
   vi.clearAllMocks();
   vi.unstubAllGlobals();
 });
@@ -373,6 +361,41 @@ describe('the whole library', () => {
   });
 });
 
+describe('a portal that is not open to them now', () => {
+  const line = () => one('[data-library-part="portals"] .it');
+
+  it('says that it is closed, and leads to its own page', async () => {
+    await open({
+      courses: { ok: true, value: [portal('deep', { open: false })] },
+    });
+    expect(line()?.textContent).toContain('2 of 4 practices. Closed for now');
+    expect(line()?.querySelector('a')?.getAttribute('href')).toBe(
+      '/journeys/deep'
+    );
+  });
+
+  it('claims nothing where that was not said', async () => {
+    await open({ courses: { ok: true, value: [portal('deep')] } });
+    expect(line()?.textContent).not.toContain('Closed');
+  });
+
+  it('held by a payment question, says that and not that it is closed', async () => {
+    await open({
+      courses: {
+        ok: true,
+        value: [
+          portal('deep', { open: false, disputeHold: 'purchase_dispute' }),
+        ],
+      },
+    });
+    expect(line()?.textContent).toContain(m.drawn_held());
+    expect(line()?.textContent).not.toContain('Closed');
+    expect(line()?.querySelector('a')?.getAttribute('href')).toBe(
+      '/journeys/deep/dashboard'
+    );
+  });
+});
+
 describe('three answers for each read', () => {
   it('still being read, each part has its bones and the tree counts nothing', () => {
     calls.library.mockReturnValue(new Promise(() => {}));
@@ -497,7 +520,6 @@ describe('a part by itself', () => {
       )
     ).toBe(false);
     if (shown) unmount(shown);
-    first = true;
     await open({}, '?part=progress');
     expect(
       one('.lib__find a[href="/library?part=finished"]')?.hasAttribute(
@@ -659,8 +681,9 @@ describe('the tree', () => {
   });
 
   it('counts a practice that was ticked and never played', async () => {
-    live.items = [item('read', { progress: null })];
-    live.progress = [{ contentId: 'read', practiceCompletedAt: day(20) }];
+    live.items = [
+      item('read', { progress: null, practiceCompletedAt: day(20) }),
+    ];
     await open();
     expect(one('.tr')?.dataset.rings).toBe('1');
     expect(text('.lib__say')).toBe(

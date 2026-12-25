@@ -20,7 +20,7 @@ import {
 import { formatRelativeTime } from '$lib/utils/format';
 import * as m from '$paraglide/messages';
 import { found } from '../filter/find';
-import { type Far, farOf, type Kind, kindName, whatIs } from '../say';
+import { capital, type Far, farOf, type Kind, kindName, whatIs } from '../say';
 
 /** How many of each part the whole library shows. */
 export const SHOWN: Record<LibPart, number> = {
@@ -32,62 +32,21 @@ export const SHOWN: Record<LibPart, number> = {
   history: 4,
 };
 
-/** A practice this browser knows was ticked (its progress rows). */
-export interface Tick {
-  contentId: string;
-  practiceCompletedAt?: string | null;
-}
-
 /**
- * A row as this look reads it:
- *  - ticked and never played, it is finished all the same. The row says so
- *    itself once the server does; until then this browser's own rows do;
- *  - taken off For you's list, it is still under way here. That list says
- *    "It is still in your library".
+ * Taken off For you's list, a piece is still under way here: that list says
+ * "It is still in your library".
  */
-function asHeld(item: LibraryItem, tickedAt: string | undefined): LibraryItem {
-  const { progress } = item;
-  if (progress) {
-    return {
-      ...item,
-      progress: {
-        ...progress,
-        practiceCompletedAt: progress.practiceCompletedAt ?? tickedAt ?? null,
-        dismissedAt: null,
-      },
-    };
-  }
-  if (!tickedAt) return item;
-  return {
-    ...item,
-    progress: {
-      positionSeconds: 0,
-      durationSeconds: 0,
-      completed: false,
-      percentComplete: 0,
-      updatedAt: tickedAt,
-      practiceCompletedAt: tickedAt,
-      dismissedAt: null,
-    },
-  };
-}
+const stillUnderWay = (item: LibraryItem): LibraryItem =>
+  item.progress?.dismissedAt
+    ? { ...item, progress: { ...item.progress, dismissedAt: null } }
+    : item;
 
 /**
  * What is in each part. Clearing History empties History: what they finished
  * stays in Finished, and the tree keeps its rings.
  */
-export function drawnParts(
-  source: LibSource,
-  ticks: readonly Tick[]
-): LibParts {
-  const at = new Map(
-    ticks.flatMap(({ contentId, practiceCompletedAt }) =>
-      practiceCompletedAt ? [[contentId, practiceCompletedAt] as const] : []
-    )
-  );
-  const items = source.items.map((item) =>
-    asHeld(item, at.get(item.content.id))
-  );
+export function drawnParts(source: LibSource): LibParts {
+  const items = source.items.map(stillUnderWay);
   const { finished } = libraryParts({
     ...source,
     saved: [],
@@ -266,9 +225,8 @@ export function saidOf(
   const what = whatIs(kind, seconds);
   const done = finished !== null;
   if (done && (as === 'finished' || as === 'history')) {
-    const when = m.frame_history_finished_when({
-      when: formatRelativeTime(finished),
-    });
+    // Its tick says that it is finished: the words say when.
+    const when = capital(formatRelativeTime(finished));
     return { say: sentences(what, when), at, done };
   }
   const why =
