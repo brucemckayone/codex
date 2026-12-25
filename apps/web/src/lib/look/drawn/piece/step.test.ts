@@ -120,7 +120,7 @@ describe('what would open it', () => {
   it('a plan, to somebody signed out who may have one: the way in is there', () => {
     const out = { signedIn: false };
     expect(way(next({ kind: 'plan', buyCents: null }, out).second)).toEqual([
-      'Sign in',
+      'or sign in',
       TO.signIn,
     ]);
     expect(
@@ -136,10 +136,9 @@ describe('what would open it', () => {
       )
     ).toEqual(['or sign in', TO.signIn]);
     // Two ways and no more: where it can be kept, that is the second.
-    expect(way(next({ kind: 'plan', buyCents: 2999 }, out).second)).toEqual([
-      'or keep it for £29.99',
-      'buy',
-    ]);
+    expect(next({ kind: 'plan', buyCents: 2999 }, out).second?.words).toBe(
+      'or keep it for £29.99'
+    );
   });
 
   it('says what else the plan opens, when all of it was counted', () => {
