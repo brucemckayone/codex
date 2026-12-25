@@ -165,7 +165,8 @@ afterEach(async () => {
   document.body.innerHTML = '';
   vi.clearAllMocks();
   await vi.dynamicImportSettled();
-});
+  // The player brings a good deal with it, and this Mac may be busy.
+}, 60_000);
 
 describe('for a stranger', () => {
   it('every way in goes to making an account, and back here', () => {

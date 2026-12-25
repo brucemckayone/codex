@@ -40,13 +40,18 @@
   font-size: 1.0625rem;
   line-height: 1.6;
 }
-.fp a {
+.fp a:not(.dr-btn) {
   color: inherit;
 }
 .fp :focus-visible {
   outline: 3px solid currentcolor;
   outline-offset: 4px;
   border-radius: 2px;
+}
+/* its words are white, and it stands on paper */
+.fp .dr-btn:focus-visible {
+  outline-color: var(--fp-dark);
+  border-radius: var(--radius);
 }
 .fp-sky {
   position: absolute;
@@ -141,7 +146,7 @@
     background 0.2s,
     color 0.2s;
 }
-.fp a.fp-btn3:hover {
+.fp a.fp-btn3:not(.dr-btn):hover {
   background: var(--fp-dark);
   color: var(--fp-paper);
 }
@@ -439,7 +444,6 @@
   margin-top: 44svh;
 }
 .fp-flag .fp-print {
-  aspect-ratio: 16 / 9;
   margin-right: calc(var(--fp-m) * -0.45);
 }
 .fp-flag h3 {
@@ -479,9 +483,11 @@
   min-width: 0.8em;
   opacity: 0.7;
 }
+/* the shape an engraving is made in: its torn edges are part of it */
 .fp-print {
   position: relative;
   display: block;
+  aspect-ratio: 3 / 2;
 }
 .fp-print .dr-eng {
   position: absolute;
@@ -518,9 +524,6 @@
   display: block;
   scroll-snap-align: start;
   text-decoration: none;
-}
-.fp-rail .fp-print {
-  aspect-ratio: 16 / 10;
 }
 .fp-rail b {
   display: block;
