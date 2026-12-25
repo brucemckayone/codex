@@ -92,15 +92,19 @@ export function variantKeyList(keys: StillKeys): string[] {
   return [keys.sm, keys.md, keys.lg, keys.xl];
 }
 
+/** 8 hex characters no earlier upload has: what makes a new name new. */
+export function newNonce(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(4)), (byte) =>
+    byte.toString(16).padStart(2, '0')
+  ).join('');
+}
+
 /** A new folder for one upload under `base`: `{base}/{w}x{h}-{8 hex}`. */
 export function newStillFolder(
   base: string,
   size: { width: number; height: number }
 ): string {
-  const nonce = Array.from(crypto.getRandomValues(new Uint8Array(4)), (byte) =>
-    byte.toString(16).padStart(2, '0')
-  ).join('');
-  return `${base}/${stillFolderName(size, nonce)}`;
+  return `${base}/${stillFolderName(size, newNonce())}`;
 }
 
 /** A variant's file name at the end of a stored URL. */

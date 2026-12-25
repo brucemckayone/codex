@@ -10,5 +10,5 @@
 @media (prefers-reduced-motion:reduce){.px__p :is(img,i),.px__go .ink-i{transition:none}.px:is(:hover,:focus-visible) .px__p img{scale:none}}
 [data-theme=dark] .px__p i{mix-blend-mode:soft-light}
 .px:hover .px__w :is(h3,h4){text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.2em}
-/* Up next stands at the right, on a small computer: one under the other */
-@media (min-width:64rem) and (max-width:79.99rem){.org-layout[data-side] .px--big{grid-template-columns:minmax(0,1fr);gap:.4rem}.org-layout[data-side] .px--big .px__p{order:0;margin:0}}
+/* Up next stands at the right, which leaves the page narrow: one under the other */
+@media (min-width:80rem) and (max-width:99.99rem){.org-layout[data-up-next] .px--big{grid-template-columns:minmax(0,1fr);gap:.4rem}.org-layout[data-up-next] .px--big .px__p{order:0;margin:0}}

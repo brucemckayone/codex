@@ -7,12 +7,14 @@
     title: string;
     count?: string | null;
     link?: { href: string; label: string } | null;
+    /** Instead of a link: it opens the rest here, in the list with this id. */
+    more?: { label: string; open: boolean; list: string; press: () => void } | null;
     lead?: string | null;
     arrows?: Snippet;
     level?: 2 | 3;
   }
 
-  const { id, title, count = null, link = null, lead = null, arrows, level = 2 }: Props = $props();
+  const { id, title, count = null, link = null, more = null, lead = null, arrows, level = 2 }: Props = $props();
 </script>
 
 <header class="row__h">
@@ -20,6 +22,8 @@
   {#if count}<span class="row__n">{count}</span>{/if}
   <span class="row__s"></span>
   {@render arrows?.()}
-  {#if link}<a class="row__m ink-under" href={link.href}>{link.label}</a>{/if}
+  {#if more}
+    <button class="row__m ink-under" type="button" aria-expanded={more.open} aria-controls={more.list} onclick={more.press}>{more.label}</button>
+  {:else if link}<a class="row__m ink-under" href={link.href}>{link.label}</a>{/if}
   {#if lead}<p>{lead}</p>{/if}
 </header>

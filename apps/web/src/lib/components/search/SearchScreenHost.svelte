@@ -39,6 +39,7 @@
   import Awaits from '$lib/components/ui/Skeleton/Awaits.svelte';
   import { inBackground } from '$lib/utils/in-background';
   import SearchScreenSkeleton from './SearchScreenSkeleton.svelte';
+  import type { SearchMotion } from './search-motion';
   import { type EarlyPress, SEARCH_BUTTONS, opensSearch, shownSearchButton } from './search-open';
 
   interface Props {
@@ -46,9 +47,11 @@
     org: { id: string; slug: string; name: string };
     /** A result or a topic is about to open its page: the step stays under it. */
     onleave?: () => void;
+    /** A look's own way out of the button and back into it. */
+    motion?: SearchMotion;
   }
 
-  let { open = $bindable(false), org, onleave }: Props = $props();
+  let { open = $bindable(false), org, onleave, motion }: Props = $props();
 
   let have = $state.raw(screen);
   /** A Search button has been near: from then on the screen is drawn, shut or open. */
@@ -136,7 +139,7 @@
   <Awaits value={have ?? want()}>
     {#snippet waiting()}<SearchScreenSkeleton />{/snippet}
     {#snippet children(Screen)}
-      <Screen {org} bind:open {onleave} early={open ? early : null} />
+      <Screen {org} bind:open {onleave} early={open ? early : null} {motion} />
     {/snippet}
   </Awaits>
 {/if}

@@ -36,6 +36,7 @@ export {
   pageImageObjectKeys,
 } from './page-image-keys';
 export {
+  type DroppedEngraving,
   type ImageProcessingResult,
   ImageProcessingService,
   // `ContentService.update` needs it too (Codex-kk9nv.5): a thumbnail URL in

@@ -89,9 +89,11 @@
   // A new page begins open.
   afterNavigate(() => drawIn.open());
 
-  function onfocusin(event: FocusEvent) {
-    if (event.target instanceof Element && event.target.matches(':focus-visible')) drawIn.open();
-  }
+  // A client-only mark: awake, its handlers live (an end-to-end test waits for it).
+  let ready = $state(false);
+  $effect(() => {
+    ready = true;
+  });
 </script>
 
 {#snippet slot()}
@@ -115,9 +117,10 @@
   data-song={song ? '' : undefined}
   data-small={drawIn.small ? '' : undefined}
   data-covered={covered ? '' : undefined}
+  data-ready={ready ? '' : undefined}
   data-pane={sidePanelShown() || (docked && player.upNext) ? '' : undefined}
   bind:this={foot}
-  {onfocusin}
+  onfocusin={drawIn.onfocusin}
   {@attach drawIn.follow}
 >
   <div class="dr-act">

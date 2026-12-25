@@ -8,10 +8,14 @@ import type { PageLoad } from './$types';
 
 export const load: PageLoad = async (event) => {
   const { data } = event;
-  const { org } = await event.parent();
   return {
     ...data,
     drawn:
-      data.view === 'for-you' ? await drawnPage(event, org, 'forYou') : null,
+      data.view === 'for-you'
+        ? await drawnPage(
+            event,
+            () => import('$lib/look/drawn/pages/ForYou.svelte')
+          )
+        : null,
   };
 };

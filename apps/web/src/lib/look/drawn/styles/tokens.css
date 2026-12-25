@@ -4,13 +4,15 @@
   the paper in the right ink. Linked only for an org with the look
   (`../sheets.ts`), so nothing here touches anyone else.
 
-  On <html> for the page's ground, and on the org layout, which is where the
+  On <html> for the page's ground and for what stands at the end of the page
+  (a menu, a dialog, a toast), as `html:root` because the app's own `:root`
+  comes later and would win a tie. And on the org layout, which is where the
   app sets an org's brand: the look brings its own ink and takes its place.
 
   Anything dark (the dark theme, a portal, `.in-dark`) is the same names with
   the second set of values, so a part never needs to know where it stands.
 */
-:root,
+html:root,
 .org-layout[data-look='drawn'] {
   --color-background: #f4e8d2;
   --color-surface: #fbf3e2;
@@ -30,7 +32,7 @@
   --color-focus: #e11d48;
   --color-deep: #1a0304;
   --color-glow: #f3a050;
-  --font-body: 'Libre Baskerville', Georgia, serif;
+  --font-body: 'Libre Baskerville', 'Libre Baskerville-fallback', Georgia, serif;
   --font-heading: var(--font-body);
   --font-sans: var(--font-body);
   --text-sm: 0.95rem;
@@ -61,7 +63,7 @@
   color-scheme: light;
 }
 
-:root[data-theme='dark'],
+html:root[data-theme='dark'],
 [data-theme='dark'] .org-layout[data-look='drawn'],
 .org-layout[data-look='drawn'] .in-dark {
   --color-background: #1a0304;
@@ -82,13 +84,18 @@
 }
 
 /* The portal is still the darkest thing. */
-:root[data-theme='dark'],
+html:root[data-theme='dark'],
 [data-theme='dark'] .org-layout[data-look='drawn'] {
   --color-deep: #0d0102;
 }
 
 [data-theme='dark'] .org-layout[data-look='drawn'] .in-dark {
   --color-background: #0d0102;
+}
+
+/* The reader's own text size. The app sets 16px, so a larger one was lost. */
+html:root {
+  font-size: 100%;
 }
 
 /* What every drawn page is set in. */
@@ -121,6 +128,14 @@ html :where(.org-layout[data-look='drawn']) p {
 
 html :where(.org-layout[data-look='drawn']) small {
   color: inherit;
+}
+
+html :where(.org-layout[data-look='drawn']) blockquote {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  font-style: normal;
 }
 
 html :where(.org-layout[data-look='drawn']) :is(h1, h2, h3, h4) {

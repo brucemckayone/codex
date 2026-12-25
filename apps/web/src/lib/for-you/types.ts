@@ -166,6 +166,11 @@ export interface ForYouData {
     portals: JourneyCardView[];
     /** The portals read stopped at its limit: there may be more. */
     portalsAtCap: boolean;
+    /**
+     * What of the org's could not be read. Its list above is empty then, and
+     * that is not the same as the org having none: a page says so.
+     */
+    unread: { pieces: boolean; portals: boolean };
     topics: Promise<ForYouRead<TopicItem[]>>;
   };
 }

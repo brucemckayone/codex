@@ -25,6 +25,12 @@ import {
   getUserAvatarBaseKey,
 } from '@codex/transcoding';
 import {
+  COVER_ENGRAVING_GROUNDS,
+  COVER_ENGRAVING_MAX_STORED_BYTES,
+  COVER_ENGRAVING_SIZE,
+  type CoverEngravingGround,
+  coverEngravingKeys,
+  coverEngravingWord,
   extractMimeType,
   FRONT_POSTER_SIZES,
   type FrontPicture,
@@ -37,6 +43,7 @@ import {
   validateImageSignature,
 } from '@codex/validation';
 import {
+  isCoverEngravingReferenced,
   isStillFolderReferenced,
   type OrphanedFileService,
 } from './orphaned-file-service';
@@ -55,6 +62,7 @@ import { CALLER_OWNED_STILL_BASE } from './still-bases';
 import {
   deleteStillFiles,
   immutableImagePutOptions,
+  newNonce,
   newStillFolder,
   ownedStillFolder,
   recordOrphansOrLog,
@@ -183,6 +191,13 @@ export function ownContentThumbnailFolder(
     getContentThumbnailBaseKey(content.creatorId, content.contentId),
     publicBase
   );
+}
+
+/** A pair of drawings a portal named: which portal, which cover, which word. */
+export interface DroppedEngraving {
+  courseId: string;
+  coverImageKey: string;
+  word: string;
 }
 
 /** A Front picture's link-preview copy, beside its four WebP widths. */
@@ -765,6 +780,140 @@ export class ImageProcessingService extends BaseService {
       size: still.variants.md.byteLength,
       mimeType: 'image/webp',
     };
+  }
+
+  /**
+   * Keep a cover's two drawings and point its portal at them.
+   *
+   * The studio's browser drew them (`engrave`, apps/web), so nothing about
+   * them is taken on trust: each is decoded and saved again here, which keeps
+   * pixels and nothing else, and must be exactly {@link COVER_ENGRAVING_SIZE}
+   * and light enough to serve on a card. Both are checked before either is
+   * stored.
+   *
+   * `write` is the caller's: it names the new pair on the row and answers the
+   * pair it replaced, whose files then go ({@link dropCoverEngraving}). When
+   * it fails, both the new pair and the one stored before are put to that
+   * question: it may have landed all the same, and only the row can say which
+   * of the two is the portal's.
+   *
+   * @param cover - The portal, its cover's key AS STORED (never as sent: the
+   *   files are written under it), and the word it had then.
+   * @returns The word that names the new pair.
+   */
+  async keepCoverEngraving(
+    cover: {
+      courseId: string;
+      coverImageKey: string;
+      coverEngraving: string | null;
+    },
+    inks: string,
+    files: Record<CoverEngravingGround, File>,
+    write: (word: string) => Promise<{ replaced: DroppedEngraving | null }>
+  ): Promise<string> {
+    const drawings = await Promise.all(
+      COVER_ENGRAVING_GROUNDS.map(async (ground) => {
+        const { buffer } = await validateImageFile(files[ground]);
+        const bytes = processExactPicture(
+          new Uint8Array(buffer),
+          COVER_ENGRAVING_SIZE,
+          'webp'
+        );
+        if (!bytes) {
+          throw new ValidationError(
+            `The ${ground} drawing must be ${COVER_ENGRAVING_SIZE[0]} by ${COVER_ENGRAVING_SIZE[1]} pixels`
+          );
+        }
+        if (bytes.byteLength > COVER_ENGRAVING_MAX_STORED_BYTES) {
+          throw new ValidationError(
+            `The ${ground} drawing is too heavy to put on a page. Draw it with fewer inks.`
+          );
+        }
+        return { ground, bytes };
+      })
+    );
+
+    const { courseId, coverImageKey, coverEngraving } = cover;
+    const word = coverEngravingWord(inks, newNonce());
+    const keys = coverEngravingKeys(coverImageKey, word);
+    let replaced: DroppedEngraving | null;
+    try {
+      // Both settled first: a file still on its way when the other failed
+      // would land after the clean-up, and nothing would name it.
+      const puts = await Promise.allSettled(
+        drawings.map(({ ground, bytes }) =>
+          this.r2Service.put(
+            keys[ground],
+            bytes,
+            {},
+            immutableImagePutOptions('image/webp')
+          )
+        )
+      );
+      const failed = puts.find((put) => put.status === 'rejected');
+      if (failed) throw failed.reason;
+      ({ replaced } = await write(word));
+    } catch (error) {
+      for (const pair of [word, coverEngraving]) {
+        if (pair)
+          await this.dropCoverEngraving({
+            courseId,
+            coverImageKey,
+            word: pair,
+          });
+      }
+      throw error;
+    }
+    if (replaced) await this.dropCoverEngraving(replaced);
+    return word;
+  }
+
+  /**
+   * Delete a pair of drawings, unless its portal still names it. The one way a
+   * drawing is ever deleted: after a new pair, a new or cleared cover, and a
+   * write that failed (it may have landed all the same, and then the pair is
+   * the portal's own). When the row can't be read, the sweep is left to ask
+   * again. Never throws: every caller has its own outcome to deliver.
+   */
+  async dropCoverEngraving(drawing: DroppedEngraving): Promise<void> {
+    const { courseId, coverImageKey, word } = drawing;
+    const keys = Object.values(coverEngravingKeys(coverImageKey, word));
+    const target: StillOrphanTarget = {
+      imageType: 'course_engraving',
+      entityType: 'course',
+      entityId: courseId,
+    };
+    const context = 'course_engraving-dropped';
+    try {
+      const named = await isCoverEngravingReferenced(this.db, {
+        r2Key: keys[0] ?? '',
+        originalEntityId: courseId,
+      });
+      if (named) return;
+    } catch (error) {
+      this.obs.warn('Cover drawing left to the sweep; its row was not read', {
+        context,
+        resourceId: courseId,
+        error: messageForLog(error),
+      });
+      if (this.orphanedFileService) {
+        await recordOrphansOrLog(
+          this.orphanedFileService,
+          keys.map((r2Key) => ({ r2Key, ...target })),
+          this.obs,
+          context
+        );
+      }
+      return;
+    }
+    await deleteStillFiles({
+      keys,
+      target,
+      r2: this.r2Service,
+      obs: this.obs,
+      orphanedFileService: this.orphanedFileService,
+      context,
+    });
   }
 
   /**

@@ -67,6 +67,7 @@ export type {
   CourseSellPreview,
   CourseSellPreviewClip,
   CourseTierOffer,
+  CoverEngraving,
   EditorCurriculum,
   EditorPracticeView,
   EditorStageView,

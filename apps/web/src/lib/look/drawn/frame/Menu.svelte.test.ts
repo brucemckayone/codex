@@ -1,0 +1,146 @@
+/**
+ * The drawn Menu: what it says of a membership, and that a place pressed in it
+ * takes the Menu's own step in the history. How it looks, and the keyboard
+ * staying in it, are the shared Dialog's and are checked in a browser.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as m from '$paraglide/messages';
+import {
+  flushSync,
+  mount,
+  unmount,
+} from '$tests/utils/component-test-utils.svelte';
+
+const held = vi.hoisted(() => ({ subscriptions: [] as unknown[] }));
+vi.mock('$app/state', () => ({
+  page: {
+    url: new URL('http://of-blood-and-bones.lvh.me:3000/portals'),
+    state: {},
+  },
+  navigating: { to: null },
+}));
+vi.mock('$lib/collections', () => ({
+  subscriptionCollection: {},
+  useLiveQuery: () => ({ data: held.subscriptions }),
+}));
+
+import Menu from './Menu.svelte';
+
+let component: ReturnType<typeof mount> | null = null;
+let wide = false;
+
+beforeEach(() => {
+  held.subscriptions = [];
+  wide = false;
+  vi.spyOn(window, 'matchMedia').mockImplementation(
+    (query) =>
+      ({
+        matches: query.includes('min-width: 64rem') && wide,
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }) as unknown as MediaQueryList
+  );
+});
+afterEach(() => {
+  if (component) unmount(component);
+  component = null;
+  document.body.innerHTML = '';
+  vi.restoreAllMocks();
+});
+
+async function draw(props: Record<string, unknown> = {}) {
+  const calls: string[] = [];
+  component = mount(Menu, {
+    target: document.body,
+    props: {
+      id: 'menu',
+      org: { id: 'org', name: 'MARROW' },
+      open: true,
+      onOpenChange: (open: boolean) => calls.push(open ? 'open' : 'shut'),
+      onleave: () => calls.push('leave'),
+      ...props,
+    } as never,
+  });
+  for (let i = 0; i < 4; i++) {
+    await Promise.resolve();
+    flushSync();
+  }
+  return calls;
+}
+const link = (href: string) =>
+  document.querySelector<HTMLAnchorElement>(`.dr-menu a[href="${href}"]`);
+const says = (href: string) => link(href)?.textContent ?? '';
+
+const TIERS = [
+  { name: 'Inner Circle', priceMonthly: 2500 },
+  { name: 'Kindred', priceMonthly: 900 },
+];
+const plans = Promise.resolve({ tiers: TIERS });
+
+describe('the places', () => {
+  it('are all there, with the one they are at marked', async () => {
+    await draw();
+    const hrefs = [...document.querySelectorAll('.dr-menu li a')].map((a) =>
+      a.getAttribute('href')
+    );
+    expect(hrefs).toEqual([
+      '/',
+      '/explore',
+      '/portals',
+      '/library',
+      '/membership',
+      '/you',
+    ]);
+    expect(
+      [...document.querySelectorAll('.dr-menu [aria-current="page"]')].map(
+        (a) => a.getAttribute('href')
+      )
+    ).toEqual(['/portals']);
+  });
+
+  it('take the Menu’s step in the history: it is left, then shut', async () => {
+    const calls = await draw();
+    const library = link('/library');
+    expect(library?.hasAttribute('data-sveltekit-replacestate')).toBe(true);
+    library?.addEventListener('click', (event) => event.preventDefault());
+    library?.click();
+    expect(calls).toEqual(['leave', 'shut']);
+  });
+});
+
+describe('Membership', () => {
+  it('says what the cheapest one costs, to somebody without one', async () => {
+    await draw({ plans });
+    expect(says('/membership')).toContain('Kindred');
+    expect(says('/membership')).not.toContain('Inner Circle');
+  });
+
+  it('says their own, once they have one', async () => {
+    held.subscriptions = [
+      { organizationId: 'other', tier: { name: 'Elsewhere' } },
+      { organizationId: 'org', tier: { name: 'Inner Circle' } },
+    ];
+    await draw({ plans });
+    expect(says('/membership')).toContain('Inner Circle');
+    expect(says('/membership')).not.toContain('Kindred');
+  });
+
+  it('says first that a payment did not go through', async () => {
+    held.subscriptions = [
+      { organizationId: 'org', tier: { name: 'Inner Circle' } },
+    ];
+    await draw({ plans, due: true });
+    expect(says('/membership')).toContain(m.drawn_due());
+  });
+
+  it('is not there where the space sells none', async () => {
+    await draw({ membership: false });
+    expect(link('/membership')).toBeNull();
+  });
+});
+
+it('shuts when the screen becomes wide enough for the panel', async () => {
+  wide = true;
+  expect(await draw()).toEqual(['shut']);
+});

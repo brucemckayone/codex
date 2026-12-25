@@ -98,6 +98,8 @@ export function isFreshStillObject(r2Key: string): boolean {
 const LEFT_FOR_REVIEW = {
   notPageImage: 'not a page-image object key; left for review',
   unplacedFolder: 'sized folder with no owning row to check; left for review',
+  unplacedEngraving:
+    'not a cover engraving of a course to check; left for review',
 } as const;
 const REVIEW_REASONS: ReadonlySet<string> = new Set(
   Object.values(LEFT_FOR_REVIEW)
@@ -131,6 +133,14 @@ export async function reasonToKeep(
     return (await orphanedFileService.isPageImageReferenced(baseKey))
       ? 'still referenced by a landing page'
       : null;
+  }
+  // A drawing sits in its cover's sized folder, which the cover's row goes on
+  // naming, so the folder check below would keep every dropped one for good.
+  if (orphan.imageType === 'course_engraving') {
+    const referenced =
+      await orphanedFileService.isCoverEngravingReferenced(orphan);
+    if (referenced === null) return LEFT_FOR_REVIEW.unplacedEngraving;
+    return referenced ? 'its portal still names this drawing' : null;
   }
   if (isFreshStillObject(orphan.r2Key)) {
     const folder = orphan.r2Key.slice(0, orphan.r2Key.lastIndexOf('/'));

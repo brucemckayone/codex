@@ -11,6 +11,7 @@
  * Universal module (no server-only imports) so both the server seam and the
  * client components / progress store can import it.
  */
+import type { CoverEngraving } from '@codex/shared-types';
 
 /**
  * Practice content type (SPEC §14.3). Drives the D-E completion boundary:
@@ -58,6 +59,8 @@ export interface ContentCourseLinks {
  */
 export interface ContentCourseLink extends JourneyCourseSummary {
   coverImageUrl: string | null;
+  /** That cover drawn as an engraving, or null. OPTIONAL-additive. */
+  coverEngraving?: CoverEngraving | null;
   stage: { number: number; name: string } | null;
   position: number | null;
   total: number;
@@ -223,6 +226,8 @@ export interface EnrolledCourseSummary {
      * surface permanently stuck on the typographic fallback.
      */
     coverImageUrl: string | null;
+    /** That cover drawn as an engraving, or null. OPTIONAL-additive. */
+    coverEngraving?: CoverEngraving | null;
   };
   enrollment: JourneyEnrollment;
   /** `course_enrollments.source` (e.g. `course_purchase`) → access badge. */

@@ -41,6 +41,7 @@ vi.mock('$lib/components/membership/PayLine.svelte', () => ({
 vi.mock('../sky/Sky.svelte', () => ({ default: () => {} }));
 
 import ForYou from './ForYou.svelte';
+import { EXPLORE } from './foryou';
 
 const NOW = '2026-12-25T09:00:00.000Z';
 const ok = <T>(value: T) => Promise.resolve({ ok: true as const, value });
@@ -179,6 +180,7 @@ const dataOf = ({ yours = {}, fromOrg = {} }: Parts): ForYouData => ({
     portals: [],
     portalsAtCap: false,
     topics: ok([]),
+    unread: { pieces: false, portals: false },
     ...fromOrg,
   },
 });
@@ -226,7 +228,11 @@ const FULL: Parts = {
   },
   fromOrg: {
     picks: [
-      { kind: 'piece', piece: piece('p', PAID), topUp: false },
+      {
+        kind: 'piece',
+        piece: piece('p', { ...PAID, featured: true }),
+        topUp: false,
+      },
       { kind: 'piece', piece: piece('n'), topUp: false },
     ],
     newest: [piece('a'), piece('n'), piece('p', PAID), piece('z')],
@@ -279,6 +285,81 @@ describe('For you, drawn', () => {
     const way = document.querySelector('.fy-picked .fy-v');
     expect(way?.textContent).toContain(m.drawn_pick_page());
     expect(way?.textContent).not.toContain('£');
+  });
+
+  it('says that the library or the portals were not read, and never that there are none', async () => {
+    await draw({ fromOrg: { unread: { pieces: true, portals: true } } });
+    expect(text()).toContain(m.drawn_pieces_failed());
+    expect(text()).toContain(m.drawn_gates_failed());
+    expect(text()).not.toContain(m.drawn_empty());
+    if (component) unmount(component);
+    // One of the two: what is above is not "everything here".
+    await draw({
+      fromOrg: {
+        newest: [piece('only')],
+        unread: { pieces: false, portals: true },
+      },
+    });
+    expect(text()).toContain(m.drawn_gates_failed());
+    expect(text()).not.toContain('everything here so far');
+  });
+
+  it('says Picked only of what was picked', async () => {
+    const at = (own: boolean) =>
+      draw({
+        fromOrg: {
+          picks: [
+            {
+              kind: 'piece',
+              piece: piece('p', { featured: own }),
+              topUp: false,
+            },
+            { kind: 'piece', piece: piece('q'), topUp: own },
+          ],
+        },
+      });
+    await at(false);
+    expect(headings()).toContain(m.for_you_picked_newest({ org: 'MARROW' }));
+    expect(headings()).not.toContain(m.drawn_picked({ org: 'MARROW' }));
+    if (component) unmount(component);
+    await at(true);
+    expect(headings()).toContain(m.drawn_picked({ org: 'MARROW' }));
+    const says = (id: string) =>
+      document.querySelector(`[data-id="${id}"] .cd__m`)?.textContent?.trim();
+    expect(says('p')).not.toMatch(/^New/);
+    expect(says('q')).toMatch(/^New/);
+  });
+
+  it('opens every topic in place, and Explore is the panel’s', async () => {
+    const topics = Array.from({ length: 8 }, (_, i) => ({
+      id: `t${i}`,
+      slug: `t${i}`,
+      name: `Topic ${i}`,
+      contentCount: 2,
+    }));
+    await draw({
+      fromOrg: { newest: [piece('z')], topics: ok(topics as never) },
+    });
+    const shown = () => document.querySelectorAll('.fy-t').length;
+    expect(shown()).toBe(6);
+    const all = [...document.querySelectorAll('button')].find((b) =>
+      b.textContent?.includes(m.drawn_topics_all({ count: '8' }))
+    );
+    all?.click();
+    flushSync();
+    expect(shown()).toBe(8);
+    expect(all?.getAttribute('aria-expanded')).toBe('true');
+    const ways = [...document.querySelectorAll('a')].map((a) =>
+      a.getAttribute('href')
+    );
+    expect(ways).not.toContain('/browse');
+    const { drawnPlaces } = await import('../frame/places');
+    expect(drawnPlaces().map((place) => place.href)).toContain(EXPLORE);
+  });
+
+  it('says how far they are in their only portal', async () => {
+    await draw({ yours: { portals: ok([mine('in')]) } });
+    expect(document.querySelector('.ps-far')?.textContent).toContain('1 of 2');
   });
 
   it('is one line in an empty space', async () => {

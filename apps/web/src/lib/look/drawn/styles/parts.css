@@ -11,6 +11,7 @@ button.cd__a {
   border: 0;
   background: none;
   font: inherit;
+  letter-spacing: inherit;
   text-align: left;
   cursor: pointer;
 }
@@ -22,6 +23,16 @@ button.fy-v {
   font: inherit;
   font-weight: 600;
   cursor: pointer;
+}
+
+/* On its way to the checkout. */
+button.fy-v[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.fy-v__buy {
+  display: contents;
 }
 
 /* The little menu. It is the platform's (`ui/DropdownMenu`), at the end of the
