@@ -33,7 +33,7 @@
 .jn-f:focus-within label{color:#ffd9a3}.jn-f:has(.jn-see) input{padding-right:4.6rem!important}.jn-see{position:absolute;right:-.6rem;top:1.55rem;min-width:3.4rem;min-height:var(--tap);padding:0 .6rem;border:0;background:none;color:inherit;font:inherit;font-size:1rem;text-decoration:underline;text-underline-offset:.28em;cursor:pointer}
 .jn-under{margin-top:.5rem;font-size:.95rem;line-height:1.45}.jn-f--bad .jn-under{font-weight:600}.jn-f--bad label::after{content:'';display:inline-block;width:.55rem;height:.55rem;margin-left:.5rem;border-radius:50%;background:#f3a050}
 .jn-acts{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem 1.6rem;margin-top:1.7rem}.jn-turn{margin-top:1.5rem}.jn-turn span{display:block}.jn-sent{margin-top:1.4rem;font-weight:600}
-.jn :is(.jn-turn,.jn-acts,.jn-straight,.jn-err) a:not(.dr-btn){display:inline-block;padding:.6rem 0;color:inherit;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.28em}.jn-err a+a{margin-left:1.4rem}.jn-straight{margin-top:1.4rem}
+.jn :is(.jn-turn,.jn-acts,.jn-straight,.jn-err) a:not(.dr-btn){display:inline-block;padding:.6rem 0;color:inherit;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.28em}.org-layout[data-joining] .jn-err a{display:inline}.jn-err a+a{margin-left:1.4rem}.jn-straight{margin-top:1.4rem}
 .jn-err{margin-bottom:1.3rem;padding-left:1.1rem;border-left:4px solid #f3a050;font-size:1.0625rem;line-height:1.5}
 
 @media (max-height:760px) and (min-width:901px){.org-layout[data-look='drawn'][data-frame='visit'][data-joining]{--jn-yh:15.2rem}.jn-f{margin-bottom:.9rem}.jn-acts{margin-top:1.2rem}.jn-turn{margin-top:.9rem}.jn h1{font-size:clamp(3.2rem,6.4vw,6rem)}}

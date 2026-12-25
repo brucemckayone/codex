@@ -189,6 +189,24 @@ describe('sign in', () => {
     expect(update).not.toHaveBeenCalled();
   });
 
+  it('the bar’s own way to sign in keeps where they came from, and says they are there', async () => {
+    here.url = new URL('/login?redirect=%2Fcontent%2Fmoon', here.url);
+    await show('SignIn', SIGN_IN);
+    const way = [...root.querySelectorAll('.vb nav a')].find(
+      (a) => words(a) === m.drawn_visit_sign_in()
+    );
+    expect(way?.getAttribute('href')).toBe('/login?redirect=%2Fcontent%2Fmoon');
+    expect(way?.getAttribute('aria-current')).toBe('page');
+    leave();
+    here.url = new URL('/register', here.url);
+    await show('Join', SIGN_IN);
+    expect(
+      [...root.querySelectorAll('.vf a')]
+        .find((a) => words(a) === m.drawn_visit_sign_in())
+        ?.getAttribute('href')
+    ).toBe('/login?redirect=%2F');
+  });
+
   it('the password can be shown, and hidden again', async () => {
     await show('SignIn', SIGN_IN);
     const see = one<HTMLButtonElement>('.jn-see');
