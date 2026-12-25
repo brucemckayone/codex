@@ -188,7 +188,23 @@ export interface SectionDesign {
    * strips it from a section (`journeyPageDesignSchema`).
    */
   lettered?: boolean;
+  /**
+   * Which sales page the portal draws; unset is 'through'. Page-only, as
+   * `world` is: a save strips it from a section (`journeyPageDesignSchema`).
+   */
+  page?: PortalPageId;
 }
+
+/** A portal's sales page. Mirrors `PORTAL_PAGE_IDS` in `@codex/validation`. */
+export type PortalPageId =
+  | 'through'
+  | 'gathering'
+  | 'light'
+  | 'touch'
+  | 'around'
+  | 'between'
+  | 'unfold'
+  | 'letters';
 
 /** A portal's world. Mirrors `PORTAL_WORLD_IDS` in `@codex/validation` and `kit/model/ids.ts`. */
 export type PortalWorldId = 'mist' | 'depths' | 'water' | 'night';

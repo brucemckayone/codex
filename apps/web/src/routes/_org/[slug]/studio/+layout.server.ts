@@ -10,6 +10,7 @@
  * a retryable 503, never that redirect: a failure is not an answer.
  */
 import { CONTENT_LIFECYCLE } from '@codex/constants';
+import { safeReturnPath } from '@codex/urls';
 import { error, redirect } from '@sveltejs/kit';
 import { ApiError } from '$lib/api/errors';
 import { logger } from '$lib/observability';
@@ -30,21 +31,12 @@ import type { LayoutServerLoad } from './$types';
  * dashboard and had to navigate back. Every creator who bookmarks a builder URL,
  * and every agent driving that surface, paid for it.
  *
- * WHY IT VALIDATES SOMETHING IT BUILT ITSELF. The target is assembled from
- * `url.pathname` + `url.search`, so it is same-origin and path-only BY
- * CONSTRUCTION — but `pathname` is attacker-influenced, and a request for
- * `//evil.example/x` on this host parses to the pathname `//evil.example/x`,
- * which a browser reads as a PROTOCOL-RELATIVE URL. Handing that to a login page
- * that redirects to it is an open redirect, and an open redirect on the sign-in
- * path is a credential-phishing primitive. So the shape is re-checked here rather
- * than trusted: a leading `/` followed by a character that is neither `/` nor
- * `\` (some browsers treat `/\host` as protocol-relative too). Nothing else is
- * allowed — no absolute URL, no scheme, no host.
- *
- * The login action applies its own `startsWith('/') && !startsWith('//')` check
- * before it redirects. That is defence in depth, deliberately duplicated: this
- * function must be correct on its own, because it is what puts the value into a
- * URL in the first place.
+ * WHY IT CHECKS SOMETHING IT BUILT ITSELF. The target is assembled from
+ * `url.pathname` + `url.search`, so it is a path by construction, but a path is
+ * not always a page of this address: a request for `//name/x` on this host has
+ * the pathname `//name/x`, which a browser reads as another site's address. So
+ * it is asked of `safeReturnPath` (`@codex/urls`), the one rule for where a
+ * person is sent on to, which the login action asks again of what it is given.
  *
  * THE SEARCH STRING IS KEPT. The builder's own "View live" uses `?preview=1`, and
  * a future builder deep link may carry state; dropping the query would send the
@@ -55,12 +47,9 @@ import type { LayoutServerLoad } from './$types';
  * `_org/[slug]/+layout.server.ts` uses for `_resetMissingOrgSlugCache`.
  */
 export function _safeStudioRedirect(url: URL): string {
-  const target = `${url.pathname}${url.search}`;
-  // A single regex, and each part of it earns its place: `^\/` a path, `[^/\\]`
-  // not protocol-relative in any browser's reading of it, and no `i` flag or
-  // alternation that could be widened by accident.
-  if (!/^\/[^/\\]/.test(target)) return '/studio';
-  return target;
+  // A bare `/` is a page of ours, but not one of the studio's.
+  if (url.pathname === '/') return '/studio';
+  return safeReturnPath(`${url.pathname}${url.search}`) ?? '/studio';
 }
 
 export const load: LayoutServerLoad = async ({

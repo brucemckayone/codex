@@ -29,13 +29,8 @@
 <script lang="ts">
   import { page } from '$app/state';
   import { ContentCard } from '$lib/components/ui/ContentCard';
-  import { toast } from '$lib/components/ui/Toast';
   import Carousel from '$lib/components/carousel/Carousel.svelte';
-  import {
-    type ContinueUndo,
-    markFinished,
-    removeFromContinue,
-  } from '$lib/collections';
+  import { continueActions } from '$lib/for-you/continue-actions';
   import {
     continueCount,
     continueShown,
@@ -91,62 +86,8 @@
       organizationSlug: item.organizationSlug,
     });
 
-  /** The Undo on screen: one at a time, as H's one toast. */
-  let undoToastId: string | null = null;
-
-  /**
-   * Say what was done and offer its Undo at once (H shows it as the card
-   * leaves). Undo waits for the action to land; a refused action takes its
-   * toast away and says so instead.
-   */
-  async function offerUndo(
-    pending: Promise<ContinueUndo | null>,
-    words: { done: string; failed: string; undoFailed: string }
-  ) {
-    if (undoToastId) toast.dismiss(undoToastId);
-    const shown = toast.add({
-      variant: 'neutral',
-      title: words.done,
-      action: {
-        label: m.for_you_undo(),
-        onPress: () => {
-          undoToastId = null;
-          void pending.then(async (undo) => {
-            if (undo && !(await undo())) toast.error(words.undoFailed);
-          });
-        },
-      },
-    });
-    undoToastId = shown.id;
-    if (!(await pending)) {
-      toast.dismiss(shown.id);
-      if (undoToastId === shown.id) undoToastId = null;
-      toast.error(words.failed);
-    }
-  }
-
-  function remove(item: ContinueWatchingItem) {
-    void offerUndo(removeFromContinue(item.id), {
-      done: m.for_you_removed_undo({ title: item.title }),
-      failed: m.for_you_remove_failed(),
-      undoFailed: m.for_you_undo_remove_failed({ title: item.title }),
-    });
-  }
-
-  function finish(item: ContinueWatchingItem) {
-    const length = item.progress.durationSeconds || item.duration;
-    // The card as served: what an undo puts back on the server.
-    const was = {
-      positionSeconds: item.progress.positionSeconds,
-      durationSeconds: item.progress.durationSeconds || item.duration,
-      updatedAt: item.progress.updatedAt,
-    };
-    void offerUndo(markFinished(item.id, length, was), {
-      done: m.for_you_finished_undo({ title: item.title }),
-      failed: m.for_you_finish_failed(),
-      undoFailed: m.for_you_undo_finish_failed({ title: item.title }),
-    });
-  }
+  /** Remove and Mark as finished, each with its Undo (shared with every look). */
+  const { remove, finish } = continueActions();
 
   /** The card's three kinds; the list says articles 'written'. */
   const kindOf = (piece: ForYouPiece) =>

@@ -94,7 +94,13 @@
   import { buildContentUrl, buildJourneyUrl } from '$lib/utils/subdomain';
   import * as m from '$paraglide/messages';
   import SearchRow from './SearchRow.svelte';
-  import { type EarlyPress, SEARCH_BUTTONS, opensSearch, shownSearchButton } from './search-open';
+  import {
+    type EarlyPress,
+    opensSearch,
+    SEARCH_BUTTONS,
+    SEARCH_EVERYTHING,
+    shownSearchButton,
+  } from './search-open';
 
   interface Props {
     open?: boolean;
@@ -377,7 +383,7 @@
     if (!press && kept) {
       ({ q, scope, place, picked, listShown } = kept);
     } else {
-      const everything = !!press?.closest('.rail-search-btn');
+      const everything = !!press?.closest(SEARCH_EVERYTHING);
       q = '';
       scope = everything ? { ...NO_SCOPE } : carriedScope(page.url);
       place = everything ? null : placeOf(page.url.pathname);

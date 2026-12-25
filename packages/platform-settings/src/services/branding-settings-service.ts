@@ -21,6 +21,7 @@ import {
 import {
   BaseService,
   BusinessLogicError,
+  ForbiddenError,
   InternalServiceError,
   NotFoundError,
   ValidationError,
@@ -33,6 +34,7 @@ import {
   type FrontPoster,
   type FrontSettings,
   frontSettingsSchema,
+  mayChooseLook,
   pricingFaqSchema,
   readFront,
   type StoredFront,
@@ -40,6 +42,7 @@ import {
 } from '@codex/validation';
 import { and, eq } from 'drizzle-orm';
 import { InvalidFileTypeError, SettingsUpsertError } from '../errors';
+import { overridesToStore, readOverrides } from './overrides-to-store';
 
 /**
  * Configuration for BrandingSettingsService
@@ -115,6 +118,19 @@ function withUploads(
     ...(stored.picture ? { picture: stored.picture } : {}),
     ...(stored.poster ? { poster: stored.poster } : {}),
   };
+}
+
+/** The Front's value as the column keeps it: nothing at all is null. */
+function frontText(front: StoredFront): string | null {
+  return Object.keys(front).length > 0 ? JSON.stringify(front) : null;
+}
+
+/** What a locked brand write works from. */
+interface LockedBrand {
+  front: StoredFront;
+  /** The override map's text, as stored: it may not be readable. */
+  tokenOverrides: string | null;
+  slug: string | null;
 }
 
 /**
@@ -314,20 +330,47 @@ export class BrandingSettingsService extends BaseService {
       }
     }
 
+    // The look lives in the override map, which a save sends whole.
+    const { look, tokenOverrides } = input;
+    const writesMap = look !== undefined || tokenOverrides !== undefined;
+
     // If no updates, just return current state
-    if (Object.keys(updateValues).length === 0 && input.front === undefined) {
+    if (
+      Object.keys(updateValues).length === 0 &&
+      input.front === undefined &&
+      !writesMap
+    ) {
       return this.get();
     }
 
-    // The Front's settings replace the org's part and keep the uploads the
-    // row already holds: one locked read and the write, in one transaction,
-    // so an upload landing between them is never written over.
-    if (input.front !== undefined) {
-      const settings = parseOrgFront(input.front);
-      const { branding } = await this.writeFront(
-        (stored) => withUploads(settings, stored),
-        updateValues
+    // Two values are worked out from what the row already holds: the Front's
+    // settings keep its uploads, and the override map keeps its look. One
+    // locked read and the write, in one transaction, so an upload or a look
+    // landing between them is never written over.
+    if (input.front !== undefined || writesMap) {
+      const settings =
+        input.front !== undefined ? parseOrgFront(input.front) : undefined;
+      const { branding } = await this.writeLocked(
+        ({ front, tokenOverrides: stored, slug }) => ({
+          ...updateValues,
+          ...(settings
+            ? { front: frontText(withUploads(settings, front)) }
+            : {}),
+          ...(writesMap
+            ? {
+                tokenOverrides: this.nextOverrides(slug, {
+                  stored,
+                  sent: tokenOverrides,
+                  look,
+                }),
+              }
+            : {}),
+        })
       );
+      this.obs.info('Branding settings updated', {
+        organizationId: this.organizationId,
+        updatedFields: Object.keys(input),
+      });
       return branding;
     }
 
@@ -741,38 +784,86 @@ export class BrandingSettingsService extends BaseService {
   }
 
   /**
-   * The one writer of `front`. Reads the stored value under a row lock,
-   * hands it to `next`, and writes what comes back (with any other brand
-   * fields in `extra`) in the same transaction. An empty value is stored as
-   * null.
+   * The override map to store: what was sent, wearing the look that stands.
+   * Only a space that may choose its look may send one.
+   *
+   * A stored map that can't be read is said in the log, without its text: the
+   * org has silently lost every fine setting in it, and nothing else tells.
    */
+  private nextOverrides(
+    slug: string | null,
+    save: Parameters<typeof overridesToStore>[0]
+  ): string | null {
+    if (save.look !== undefined && !mayChooseLook(slug)) {
+      throw new ForbiddenError("This space can't choose its look yet");
+    }
+    if (!readOverrides(save.stored)) {
+      this.obs.error('Stored brand overrides cannot be read', {
+        organizationId: this.organizationId,
+      });
+    }
+    return overridesToStore(save);
+  }
+
+  /** The one writer of `front` alone: see {@link writeLocked}. */
   private async writeFront(
-    next: (stored: StoredFront) => StoredFront,
-    extra: Record<string, unknown> = {}
+    next: (stored: StoredFront) => StoredFront
   ): Promise<{ branding: BrandingSettingsResponse; before: StoredFront }> {
+    const { branding, before } = await this.writeLocked(({ front }) => ({
+      front: frontText(next(front)),
+    }));
+    return { branding, before: before.front };
+  }
+
+  /**
+   * Write brand fields worked out from what the row holds. Reads it under a
+   * lock, hands it to `next`, and writes what comes back in the same
+   * transaction, so two saves can't each work from the other's old value.
+   *
+   * The lock is taken on the settings hub row too: on a space's first brand
+   * save there is no branding row yet, and `FOR UPDATE` on a row that isn't
+   * there holds nobody back.
+   */
+  private async writeLocked(
+    next: (stored: LockedBrand) => Record<string, unknown>
+  ): Promise<{ branding: BrandingSettingsResponse; before: LockedBrand }> {
     const result = await (this.db as typeof dbWs).transaction(async (tx) => {
       await tx
         .insert(schema.platformSettings)
         .values({ organizationId: this.organizationId })
         .onConflictDoNothing();
+      await tx
+        .select({ organizationId: schema.platformSettings.organizationId })
+        .from(schema.platformSettings)
+        .where(eq(schema.platformSettings.organizationId, this.organizationId))
+        .for('update');
       const [current] = await tx
-        .select({ front: schema.brandingSettings.front })
+        .select({
+          front: schema.brandingSettings.front,
+          tokenOverrides: schema.brandingSettings.tokenOverrides,
+        })
         .from(schema.brandingSettings)
         .where(eq(schema.brandingSettings.organizationId, this.organizationId))
         .limit(1)
         .for('update');
-      const before = readFront(current?.front);
-      const after = next(before);
-      const front =
-        Object.keys(after).length > 0 ? JSON.stringify(after) : null;
-      const values = { ...extra, front };
+      const [org] = await tx
+        .select({ slug: schema.organizations.slug })
+        .from(schema.organizations)
+        .where(eq(schema.organizations.id, this.organizationId))
+        .limit(1);
+      const before: LockedBrand = {
+        front: readFront(current?.front),
+        tokenOverrides: current?.tokenOverrides ?? null,
+        slug: org?.slug ?? null,
+      };
+      const values = next(before);
       const [row] = await tx
         .insert(schema.brandingSettings)
         .values({
           ...(values as Partial<typeof schema.brandingSettings.$inferInsert>),
           organizationId: this.organizationId,
           primaryColorHex:
-            (extra.primaryColorHex as string | undefined) ??
+            (values.primaryColorHex as string | undefined) ??
             DEFAULT_BRANDING.primaryColorHex,
         })
         .onConflictDoUpdate({
@@ -783,7 +874,7 @@ export class BrandingSettingsService extends BaseService {
       return { row, before };
     });
     if (!result.row) {
-      throw new SettingsUpsertError('branding', this.organizationId, 'front');
+      throw new SettingsUpsertError('branding', this.organizationId);
     }
     return { branding: this.mapRow(result.row), before: result.before };
   }

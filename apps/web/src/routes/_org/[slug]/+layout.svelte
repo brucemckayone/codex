@@ -346,7 +346,15 @@
   const previewOrg = $derived(
     data.org ? { ...data.org, logoUrl: brandLogoUrl } : data.org
   );
-  const hasBranding = $derived(!!brandPrimary);
+  // ── The look (`$lib/look`) ────────────────────────────────────────
+  // How this org's pages are drawn. Null is the platform's own; a look brings
+  // its own ink, so the brand's colours, fonts and tokens stand aside for it.
+  // Never in the studio itself; the brand page's framed preview is a real
+  // page of the org, so it shows the look, tried on or saved (`$lib/look/preview`).
+  const look = $derived(isStudio ? null : data.look);
+  const hasBranding = $derived(!!brandPrimary && !look);
+  // Its frame, for someone inside: an each of one, never an {#if} child (async mode).
+  const drawnFrame = $derived(look && inside && !isFront ? [look] : []);
 
   // Every input this element binds with `style:`, and its two brand
   // attributes, each in one place (Codex-q01h8). The markup renders them, and
@@ -373,7 +381,7 @@
   });
   const brandInputAttributes = $derived({
     'data-org-brand': hasBranding,
-    'data-org-bg': !!brandBackground,
+    'data-org-bg': !!brandBackground && !look,
   });
 
   // Shader-active flag (`data-hero-shader-active`). The page kit's see-through
@@ -469,7 +477,7 @@
   // Built by tokenOverrideStyle alone: the hero logo's source test pins this
   // line, since what the style may carry is what that function emits.
   const serverTokenOverrideStyle = $derived(
-    brandEditor.isClosed
+    brandEditor.isClosed && !look
       ? tokenOverrideStyle(serverTokenOverrides, serverDarkTokenOverrides)
       : undefined
   );
@@ -485,6 +493,7 @@
     const overrides = serverTokenOverrides;
     const darkOverrides = serverDarkTokenOverrides;
     const editorOpen = !brandEditor.isClosed;
+    const drawn = !!look;
 
     const el = document.querySelector('.org-layout') as HTMLElement | null;
     if (!el) return;
@@ -494,6 +503,7 @@
     // clearTokenOverrides drops every --brand-* / --color-* (including
     // -dark suffixed) override, so re-injection below restores both buckets.
     clearTokenOverrides(el);
+    if (drawn) return; // The look has its own ink
     if (overrides) injectTokenOverrides(el, overrides);
     if (darkOverrides) injectDarkTokenOverrides(el, darkOverrides);
   });
@@ -508,6 +518,7 @@
   // so load it — otherwise every such org falls back to the one-weight
   // Arial-based 'Inter-fallback' face and a heading can never be bold.
   const googleFontsUrl = $derived.by(() => {
+    if (look) return look.fonts;
     const families = [...new Set([brandFontBody ?? 'Inter', brandFontHeading ?? 'Inter'])];
     const params = families
       .map((f) => `family=${encodeURIComponent(f)}:wght@400;500;600;700`)
@@ -730,6 +741,9 @@
   {#if cardStylesheet}
     <link rel="stylesheet" href={cardStylesheet} />
   {/if}
+  {#each look?.sheets ?? [] as sheet (sheet)}
+    <link rel="stylesheet" href={sheet} />
+  {/each}
 </svelte:head>
 
 <div
@@ -741,6 +755,8 @@
   data-org-bg={brandInputAttributes['data-org-bg'] ? '' : undefined}
   data-hero-shader-active={shaderActive ? '' : undefined}
   data-frame={inside ? 'inside' : undefined}
+  data-look={look ? 'drawn' : undefined}
+  data-land={look?.landOf(page.route.id)}
   data-up-next={upNextBeside ? '' : undefined}
   data-sidebar-wide={sidebarFold.wide ? 'fold' : 'open'}
   data-sidebar-narrow={sidebarFold.narrow ? 'fold' : 'open'}
@@ -772,10 +788,26 @@
        where its motion buys nothing and every frame is a full-viewport render.
        `tone`: it reports what it draws to a page kit's live veil (03 X54).
        `publishFrames`: it hands each frame to the page's shader windows. -->
-  {#if !isFront}
+  {#if !isFront && !look}
     <ShaderHero class="shader-hero--fullpage" still={isStudio} tone publishFrames />
   {/if}
-  {#if !isStudio && !isFront}
+  {#each drawnFrame as frame (frame.Start)}
+    <frame.Start
+      org={data.org}
+      user={data.user}
+      portals={data.yourPortals}
+      plans={data.subscriptionContext}
+      membership={data.enableSubscriptions}
+      fold={sidebarFold}
+      onFoldChange={changeSidebarFold}
+      onSearch={() => setShown('search', true)}
+      menuOpen={shown.you}
+      onMenuChange={(next) => setShown('you', next)}
+      onleave={noteLeavingStep}
+      {covered}
+    />
+  {/each}
+  {#if !isStudio && !isFront && drawnFrame.length === 0}
     <SidebarRail
       variant="org"
       user={data.user}
@@ -789,7 +821,7 @@
     />
   {/if}
 
-  {#if inside}
+  {#if inside && drawnFrame.length === 0}
     <!-- The phone's top bar (below lg): the org's name and You. -->
     {#if !covered}
       <FrameTopBar org={previewOrg} user={data.user} orgId={data.org.id} />
@@ -833,14 +865,17 @@
     </footer>
   {/if}
 
-  {#if inside}
+  {#each drawnFrame as frame (frame.End)}
+    <frame.End orgId={data.org.id} onSearch={() => setShown('search', true)} {covered} />
+  {/each}
+  {#if inside && drawnFrame.length === 0}
     <!-- The desktop's action bar, at the foot of the main panel (md up):
          the place's tools, Now playing, Search. -->
     <ActionBar onSearchClick={() => setShown('search', true)} search={!covered} />
   {/if}
 
   {#if !isStudio}
-    {#if !covered && !isFront}
+    {#if !covered && !isFront && drawnFrame.length === 0}
       <MobileBottomNav
         variant="org"
         onSearchClick={() => setShown('search', true)}
@@ -849,12 +884,14 @@
         orgId={data.org.id}
       />
     {/if}
-    <MobileBottomSheet
-      bind:open={() => shown.you, (next) => setShown('you', next)}
-      variant="org"
-      user={data.user}
-      onleave={noteLeavingStep}
-    />
+    {#if drawnFrame.length === 0}
+      <MobileBottomSheet
+        bind:open={() => shown.you, (next) => setShown('you', next)}
+        variant="org"
+        user={data.user}
+        onleave={noteLeavingStep}
+      />
+    {/if}
     {#if inside}
       <!-- Someone inside gets the search screen (Codex-4mxee.7.1); everyone
            else keeps the command popover. Its code is read in the background

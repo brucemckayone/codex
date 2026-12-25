@@ -207,6 +207,14 @@ export const courses = pgTable(
     // or clearing a cover deletes the old one (Codex-kk9nv.5).
     coverImageKey: varchar('cover_image_key', { length: 500 }),
 
+    // The cover drawn as an engraving, for a paper ground and a dark one: null
+    // until it has been. The word names both files in the COVER'S OWN folder,
+    // `{coverImageKey}/{word}-paper.webp` and `-dark.webp`, as
+    // `{inks}-{8 hex}`: how it was drawn, and a nonce, so drawing it again
+    // never reuses an address a browser has kept. It says nothing about any
+    // other cover, so every write of `coverImageKey` clears it.
+    coverEngraving: varchar('cover_engraving', { length: 40 }),
+
     // Still-image HERO — an UPLOADED image, the same shape as `coverImageKey`
     // above and for the same reason (Codex-490z7, contract amendment A32).
     //

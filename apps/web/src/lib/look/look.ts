@@ -13,13 +13,19 @@ import {
   LOOK_KEY,
   LOOKS,
   type Look,
+  mayChooseLook,
 } from '@codex/validation/pure';
 import { parseStoredOverrides } from '$lib/front/stored-overrides';
 
+/** Whether this space may choose its look: the server's own rule, asked here too. */
+export { mayChooseLook };
+
 /** The look in one overrides map: anything unknown is the default. */
 export function lookIn(
+  slug: string | null | undefined,
   overrides: Readonly<Record<string, unknown>> | null | undefined
 ): Look {
+  if (!mayChooseLook(slug)) return DEFAULT_LOOK;
   const value = overrides?.[LOOK_KEY];
   return LOOKS.find((look) => look === value) ?? DEFAULT_LOOK;
 }
@@ -27,9 +33,15 @@ export function lookIn(
 /** The look an org saved. */
 export function lookOf(
   org:
-    | { brandFineTune?: { tokenOverrides?: string | null } | null }
+    | {
+        slug?: string | null;
+        brandFineTune?: { tokenOverrides?: string | null } | null;
+      }
     | null
     | undefined
 ): Look {
-  return lookIn(parseStoredOverrides(org?.brandFineTune?.tokenOverrides));
+  return lookIn(
+    org?.slug,
+    parseStoredOverrides(org?.brandFineTune?.tokenOverrides)
+  );
 }
