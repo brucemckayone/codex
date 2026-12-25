@@ -37,10 +37,10 @@
 
 <li class="it" data-id={id}>
   <div class="it__a">
-    <Photo class="it__p" src={image} {kind} {sizes} />
+    <Photo class="it__p" src={image} {kind} {sizes} travels="picture:piece/{id}" />
     <div class="it__w">
       <svelte:element this={`h${level}`} class="it__t">
-        <a class="it__l" {href} data-peek aria-describedby="{uid}-m">{title}</a>
+        <a class="it__l" {href} data-travels="words:piece/{id}" data-peek aria-describedby="{uid}-m">{title}</a>
       </svelte:element>
       <span class="it__m" id="{uid}-m">{say}{#if how}. {how}{/if}</span>
       {#if at !== null}

@@ -5,10 +5,12 @@
   of today's sidebar and top bar, for someone inside.
 -->
 <script lang="ts">
+  import { onMount } from 'svelte';
   import type { SidebarFold } from '$lib/components/layout/SidebarRail/sidebar-fold';
   import type { SidebarPortal } from '$lib/components/layout/SidebarRail/sidebar-lists';
   import { usePaymentsDue } from '$lib/membership/payments-due.svelte';
   import type { LayoutUser, SubscriptionTier } from '$lib/types';
+  import { drawMoves } from '../move/while-it-stands';
   import Menu from './Menu.svelte';
   import Panel from './Panel.svelte';
   import TopBar from './TopBar.svelte';
@@ -47,6 +49,9 @@
 
   const menuId = $props.id();
   const payments = usePaymentsDue(() => org.id);
+
+  // While this stands, the look draws the moves between the pages.
+  onMount(drawMoves);
 </script>
 
 <Panel {org} {user} {portals} {fold} {onFoldChange} {onSearch} {membership} />

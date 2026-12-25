@@ -7,6 +7,7 @@
  */
 import MARK_URL from '../art/mark-288.webp?url';
 import { clamp, mix } from '../draw/pen';
+import { drawsAgain } from '../move/redraw';
 import { HORIZON_FRAG } from './horizon.frag';
 import { type Light, lightAt, sunIn } from './hour';
 
@@ -184,6 +185,8 @@ export async function drawHorizon(
 
   /** `risenBy`: 0 under the horizon, 1 where it is at this hour. */
   function draw(risenBy: number) {
+    // The page that leaves keeps a copy of it, as it is now.
+    drawsAgain(canvas, () => draw(risenBy));
     const { x, y, r } = sunIn(size, light);
     const under = Math.max(y, size.horizon + r * 1.25);
     gl.uniform3f(at('u_sun'), x, mix(under, y, risenBy), r);

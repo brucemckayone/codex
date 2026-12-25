@@ -88,7 +88,7 @@
   data-id={id}
   data-live={here.live ? '' : undefined}
 >
-  <Photo class="cd__p" src={image} {kind} {sizes} {eager} />
+  <Photo class="cd__p" src={image} {kind} {sizes} {eager} travels="picture:piece/{id}" />
   {#if at !== null}
     <span
       class="cd__at"
@@ -106,7 +106,7 @@
       <!-- A button, not a link: it plays here, and never goes where a link would say. -->
       <button class="cd__a" type="button" data-play-id={here.id} aria-label={name} aria-describedby={said} onclick={(event) => here.press(event)}>{title}</button>
     {:else}
-      <a class="cd__a" {href} data-peek={carry ? undefined : ''} aria-label={name} aria-describedby={said}>{title}</a>
+      <a class="cd__a" {href} data-travels="words:piece/{id}" data-peek={carry ? undefined : ''} aria-label={name} aria-describedby={said}>{title}</a>
     {/if}
   </svelte:element>
   {#if carry}
