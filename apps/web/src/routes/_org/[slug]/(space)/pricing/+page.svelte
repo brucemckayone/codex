@@ -3,7 +3,7 @@
   import { whenSeen } from '$lib/motion/when-seen';
   import Skeleton from '$lib/components/ui/Skeleton/Skeleton.svelte';
   import { page } from '$app/state';
-  import { onMount, tick, untrack } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
   import * as m from '$paraglide/messages';
   import {
@@ -26,19 +26,14 @@
   import JourneyCard from '$lib/components/journeys/JourneyCard.svelte';
   import ContentMarquee from '$lib/components/pricing/ContentMarquee.svelte';
   import CataloguePreviewTile from '$lib/components/pricing/CataloguePreviewTile.svelte';
-  import { invalidate, invalidateAll } from '$app/navigation';
+  import { invalidateAll } from '$app/navigation';
   import {
     changeSubscriptionTier,
     createSubscriptionCheckoutSession,
     keepCurrentPlan,
     previewSubscriptionTierChange,
-    reactivateSubscription,
-    resumeSubscription,
   } from '$lib/remote/subscription.remote';
-  import { openBillingPortal } from '$lib/remote/account.remote';
-  import { invalidateCollection } from '$lib/collections';
   import type {
-    CurrentSubscription,
     PendingTierChange,
     SubscriptionTier,
     TierChangePreview,
@@ -62,6 +57,8 @@
     type Refusal,
     standingUnknown,
   } from '$lib/pricing/refusal';
+  import { createStanding } from '$lib/pricing/standing.svelte';
+  import { tellTheRest } from '$lib/pricing/tell-the-rest';
   import {
     formatDate,
     formatPrice,
@@ -80,10 +77,6 @@
   } from '$lib/utils/plan-label';
   import { scheduledElsewhereLine } from '$lib/utils/scheduled-elsewhere';
   import { logger } from '$lib/observability';
-  import {
-    getEffectiveStatus,
-    type SubscriptionStatus,
-  } from './status';
 
   let { data } = $props();
 
@@ -130,76 +123,14 @@
   const tiers = $derived<SubscriptionTier[]>(data.tiers ?? []);
 
   // ── Current subscription ──────────────────────────────────────────
-  // Also awaited. Held as `$state` rather than `$derived` because the
-  // reactivate / resume / switch-tier handlers flip it OPTIMISTICALLY before
-  // the server confirms, and a derived value cannot be written to.
-  type SubscriptionEnvelope = {
-    data: {
-      tierId?: string;
-      tier?: { name?: string } | null;
-      status?: SubscriptionStatus | string;
-      cancelAtPeriodEnd?: boolean;
-      currentPeriodEnd?: string | Date;
-      billingInterval?: 'month' | 'year' | string;
-      /** A move to a cheaper plan waiting for the renewal (Codex-2hxff.16). */
-      pendingTierChange?: PendingTierChange | null;
-    } | null;
-    loadError: boolean;
-  };
-
-  /**
-   * Normalise one server envelope into the flat local state shape. Shared by
-   * the initial seed and the re-sync effect so the two can never drift.
-   */
-  function readSubscription(envelope: SubscriptionEnvelope | undefined) {
-    const sub = envelope?.data ?? null;
-    const rawStatus = (sub?.status as SubscriptionStatus | undefined) ?? null;
-    const periodEnd = sub?.currentPeriodEnd;
-    const interval = sub?.billingInterval;
-    return {
-      loadError: envelope?.loadError ?? false,
-      tierId: sub?.tierId ?? null,
-      tierName: sub?.tier?.name ?? null,
-      status: (rawStatus ?? (sub ? 'active' : null)) as SubscriptionStatus | null,
-      cancelAtPeriodEnd: sub?.cancelAtPeriodEnd ?? false,
-      periodEnd:
-        periodEnd instanceof Date
-          ? periodEnd.toISOString()
-          : (periodEnd ?? null),
-      billingInterval:
-        interval === 'month' || interval === 'year' ? interval : null,
-      pendingMove: sub?.pendingTierChange ?? null,
-    };
-  }
-
-  // `untrack` because this reads the INITIAL payload only, deliberately: it
-  // seeds MUTABLE state, and re-seeding on a fresh payload is the job of the
-  // identity-guarded effect below. Without it the compiler (correctly) warns
-  // that a bare `data.x` in a non-reactive position captures one value.
-  const seed = untrack(() => readSubscription(data.currentSubscription));
-  let currentTierId = $state<string | null>(seed.tierId);
-  let currentStatus = $state<SubscriptionStatus | null>(seed.status);
-  let currentCancelAtPeriodEnd = $state(seed.cancelAtPeriodEnd);
-  let currentPeriodEnd = $state<string | null>(seed.periodEnd);
-  let currentBillingInterval = $state<'month' | 'year' | null>(
-    seed.billingInterval
-  );
-  let currentTierName = $state<string | null>(seed.tierName);
-  // A move to a cheaper plan that waits for the renewal (Codex-2hxff.16).
-  // The member keeps `currentTierId`, and its access, until then.
-  let currentPendingMove = $state<PendingTierChange | null>(seed.pendingMove);
-  // True when we don't know the user's subscription state because the API
-  // errored. While set, the CTA is disabled and a retry alert is shown —
-  // previously the catch() swallowed the error and a subscribed user saw
-  // "Subscribe", clicked it, and hit AlreadySubscribedError.
-  let subscriptionLoadError = $state(seed.loadError);
-
-  // Reactivate / payment-update / resume flow state
-  let reactivateLoading = $state(false);
-  let reactivateError = $state('');
-  let paymentPortalLoading = $state(false);
-  let resumeLoading = $state(false);
-  let resumeError = $state('');
+  // Also awaited. Flipped before the server has answered by Reactivate, Resume
+  // and a change of plan, so it is state of its own (`standing.svelte`).
+  const standing = createStanding({
+    read: () => data.currentSubscription,
+    tiers: () => tiers,
+    orgId: () => data.org.id,
+    returnUrl: () => page.url.href,
+  });
 
   // Tier-switch flow state. The confirmation dialog opens preview-first:
   // we call `previewSubscriptionTierChange` to show the user the exact
@@ -252,9 +183,9 @@
    * wins, T2), so the dialog says "instead of Basic" (page 1 state 5).
    */
   const replacingMove = $derived(
-    currentPendingMove !== null &&
+    standing.pendingMove !== null &&
       tierChangeDialogTier !== null &&
-      currentPendingMove.tierId !== tierChangeDialogTier.id
+      standing.pendingMove.tierId !== tierChangeDialogTier.id
   );
   const tierChangeTitle = $derived.by(() => {
     const tier = tierChangeDialogTier;
@@ -273,7 +204,7 @@
     // Leaving yearly billing waits for the year's end (Codex-2hxff.97): the
     // same plan is a billing switch, another plan is "billed monthly".
     if (preview?.billingChange && preview.takesEffect === 'period_end') {
-      return tier.id === currentTierId
+      return tier.id === standing.tierId
         ? m.pricing_change_title_billing_month()
         : m.pricing_change_title_two_steps_month({ plan: tier.name });
     }
@@ -298,67 +229,6 @@
   const tierChangeRefusedForGood = $derived(
     (tierChangePreviewError !== '' && !tierChangePreviewRetryable) ||
       (switchTierError !== '' && !switchTierRetryable)
-  );
-
-  // Re-sync when a genuinely NEW server payload arrives — an `invalidateAll()`
-  // after TIER_NOT_FOUND, or a client-side navigation back to this route.
-  // Identity-guarded and `untrack`ed so a re-run against the SAME payload
-  // cannot clobber the optimistic flips above; without the guard, a
-  // reactivate would visibly snap back to "cancelling" on the next flush.
-  let syncedEnvelope: SubscriptionEnvelope | undefined = untrack(
-    () => data.currentSubscription
-  );
-  $effect(() => {
-    const envelope = data.currentSubscription;
-    untrack(() => {
-      if (envelope === syncedEnvelope) return;
-      syncedEnvelope = envelope;
-      applySubscription(readSubscription(envelope));
-    });
-  });
-
-  /**
-   * Show a subscription as the server sent it: a fresh page payload, or the
-   * row a command answered with (Keep and change-tier return it, and this
-   * page's own load doesn't re-run on their invalidations).
-   */
-  function applySubscription(next: ReturnType<typeof readSubscription>) {
-    subscriptionLoadError = next.loadError;
-    currentTierId = next.tierId;
-    currentTierName = next.tierName;
-    currentStatus = next.status;
-    currentCancelAtPeriodEnd = next.cancelAtPeriodEnd;
-    currentPeriodEnd = next.periodEnd;
-    currentBillingInterval = next.billingInterval;
-    currentPendingMove = next.pendingMove;
-  }
-
-  function applyCommandSubscription(sub: CurrentSubscription | null) {
-    if (sub) applySubscription(readSubscription({ data: sub, loadError: false }));
-  }
-
-  // Derived effective state per the UX matrix — implemented in ./status.ts
-  // as a pure function so it can be unit-tested without rendering the page.
-  const effectiveStatus = $derived<SubscriptionStatus | null>(
-    getEffectiveStatus({
-      currentTierId,
-      status: currentStatus,
-      cancelAtPeriodEnd: currentCancelAtPeriodEnd,
-    })
-  );
-
-  /**
-   * The waiting move as this page shows it: on an active plan only. Set to
-   * cancel, the "Plan ends" state takes over the cards (the move survives a
-   * cancel, T4, and the account page says so); a payment problem has its
-   * own state.
-   */
-  const moveShown = $derived(
-    effectiveStatus === 'active' ? currentPendingMove : null
-  );
-  /** The member's plan by name, for "You keep Pro until…". */
-  const currentPlanName = $derived(
-    tiers.find((t) => t.id === currentTierId)?.name ?? currentTierName ?? ''
   );
 
   // ── Keep current plan (Codex-2hxff.16, data design §4) ────────────
@@ -420,7 +290,7 @@
       !trustStripInView &&
       !dismissedStickyCta &&
       tiers.length > 0 &&
-      !currentTierId
+      !standing.tierId
   );
 
   // The CTA is a banner OFFER (Codex-r9ws7), not a bar of the page's own:
@@ -516,7 +386,7 @@
     // Guard: if we never resolved the current-subscription state, we can't
     // tell whether this user is already subscribed. Refuse the click rather
     // than race into an AlreadySubscribedError on the checkout worker.
-    if (subscriptionLoadError) {
+    if (standing.loadError) {
       checkoutRefusal = standingUnknown();
       return;
     }
@@ -555,90 +425,7 @@
     window.location.href = result.sessionUrl;
   }
 
-  // ── Lifecycle actions (reactivate + update payment) ───────────────
-  // Mirrors the optimistic pattern from account/subscriptions/+page.svelte.
-  // Melt echo guard: early return if the local state already matches the
-  // target ("active" for reactivate) so re-entry doesn't re-fire effects.
-  async function handleReactivate() {
-    if (reactivateLoading) return;
-    if (effectiveStatus === 'active') return; // echo guard
-
-    const previousStatus = currentStatus;
-    const previousCancelAtPeriodEnd = currentCancelAtPeriodEnd;
-
-    reactivateLoading = true;
-    reactivateError = '';
-
-    // Optimistic flip — only mutate if different (echo-safe).
-    if (currentStatus !== 'active') currentStatus = 'active';
-    if (currentCancelAtPeriodEnd) currentCancelAtPeriodEnd = false;
-
-    try {
-      const result = await reactivateSubscription({
-        organizationId: data.org.id,
-      });
-      if (!result.success) {
-        currentStatus = previousStatus;
-        currentCancelAtPeriodEnd = previousCancelAtPeriodEnd;
-        reactivateError =
-          scheduledElsewhereLine(failureOf(result)) ??
-          (result.message || 'Failed to reactivate subscription');
-        return;
-      }
-      await Promise.all([
-        invalidate('account:subscriptions'),
-        invalidateCollection('library'),
-        invalidateCollection('subscription'),
-      ]);
-    } catch (err) {
-      // Rollback
-      currentStatus = previousStatus;
-      currentCancelAtPeriodEnd = previousCancelAtPeriodEnd;
-      reactivateError =
-        err instanceof Error ? err.message : 'Failed to reactivate subscription';
-    } finally {
-      reactivateLoading = false;
-    }
-  }
-
-  // Resume flow (Codex-7h4vo) — user-initiated resume of a PAUSED
-  // subscription. Parallel pattern to reactivate: optimistic flip, echo
-  // guard, rollback on error, parallel invalidation of the three version
-  // keys (account subscriptions depend, library, subscription).
-  async function handleResume() {
-    if (resumeLoading) return;
-    if (effectiveStatus === 'active') return; // echo guard
-
-    const previousStatus = currentStatus;
-
-    resumeLoading = true;
-    resumeError = '';
-
-    // Optimistic flip — paused → active. Only mutate if different (echo-safe).
-    if (currentStatus !== 'active') currentStatus = 'active';
-
-    try {
-      const result = await resumeSubscription({ organizationId: data.org.id });
-      if (!result.success) {
-        currentStatus = previousStatus;
-        resumeError = result.message || 'Failed to resume subscription';
-        return;
-      }
-      await Promise.all([
-        invalidate('account:subscriptions'),
-        invalidateCollection('library'),
-        invalidateCollection('subscription'),
-      ]);
-    } catch (err) {
-      // Rollback
-      currentStatus = previousStatus;
-      resumeError =
-        err instanceof Error ? err.message : 'Failed to resume subscription';
-    } finally {
-      resumeLoading = false;
-    }
-  }
-
+  // ── The change dialog ──────────────────────────────────────────────
   /** The button that opened the change dialog, for `tierChangeCloseFocus`. */
   let tierChangeOpener: HTMLElement | null = null;
 
@@ -695,7 +482,7 @@
     keepOutcome = null;
     upgradeClearedMove = null;
     tierChangeDialogUpgrade = isUpgrade;
-    if (moveShown && isUpgrade) {
+    if (standing.moveShown && isUpgrade) {
       resetTierChangeDialog(tier);
       tierChangeStep = 'keep_first';
       return;
@@ -713,7 +500,7 @@
     keepOutcome = null;
     upgradeClearedMove = null;
     tierChangeDialogUpgrade = false;
-    if (moveShown && billingInterval === 'year') {
+    if (standing.moveShown && billingInterval === 'year') {
       resetTierChangeDialog(tier);
       tierChangeStep = 'interval_while_moving';
       return;
@@ -732,9 +519,9 @@
       case 'TIER_CHANGE_TWO_STEPS':
         return 'two_steps';
       case 'PENDING_MOVE_KEEP_FIRST':
-        return currentPendingMove ? 'keep_first' : null;
+        return standing.pendingMove ? 'keep_first' : null;
       case 'TIER_CHANGE_INTERVAL_WHILE_MOVING':
-        return currentPendingMove ? 'interval_while_moving' : null;
+        return standing.pendingMove ? 'interval_while_moving' : null;
       default:
         return null;
     }
@@ -822,7 +609,7 @@
    * once). Says what it came to; the caller decides where to show it.
    */
   async function runKeep(): Promise<KeepOutcome> {
-    const move = currentPendingMove;
+    const move = standing.pendingMove;
     try {
       const result = await keepCurrentPlan({ organizationId: data.org.id });
       if (!result.success) {
@@ -848,18 +635,14 @@
         });
         return { kind: 'failed' };
       }
-      const plan = currentPlanName;
-      applyCommandSubscription(result.data);
-      await Promise.all([
-        invalidate('account:subscriptions'),
-        invalidateCollection('library'),
-        invalidateCollection('subscription'),
-      ]);
+      const plan = standing.planName;
+      standing.take(result.data);
+      await tellTheRest();
       return {
         kind: 'kept',
         move,
         plan,
-        date: currentPeriodEnd,
+        date: standing.periodEnd,
         amountCents: result.data?.amountCents ?? null,
       };
     } catch (error) {
@@ -898,7 +681,7 @@
   /** The notice's Keep current plan (waiting-move states 2-4). */
   async function handleKeepFromNotice() {
     if (keepLoading) return;
-    const move = currentPendingMove;
+    const move = standing.pendingMove;
     keepLoading = true;
     keepOutcome = null;
     try {
@@ -916,7 +699,7 @@
   async function handleKeepFromDialog(tier: SubscriptionTier) {
     if (tierChangeKeepLoading) return;
     const step = tierChangeStep;
-    const move = currentPendingMove;
+    const move = standing.pendingMove;
     tierChangeKeepLoading = true;
     tierChangeKeepError = '';
     let outcome: KeepOutcome;
@@ -953,7 +736,7 @@
   /** "We couldn't keep Pro just now, so your move to Basic is still set…" */
   function keepFailedLine(move: PendingTierChange | null): string {
     return move
-      ? waitingMoveKeepFailedLine(move, currentPlanName, formatSentenceDate)
+      ? waitingMoveKeepFailedLine(move, standing.planName, formatSentenceDate)
       : m.pricing_refusal_change_refused();
   }
 
@@ -971,8 +754,6 @@
   async function handleSwitchTier(tier: SubscriptionTier) {
     if (switchTierLoading) return;
 
-    const previousTierId = currentTierId;
-    const previousBillingInterval = currentBillingInterval;
     // A move to a cheaper plan waits for the renewal: the member keeps the
     // plan they have, so nothing on the page flips until the server says.
     const waits = tierChangePreview?.takesEffect === 'period_end';
@@ -988,10 +769,10 @@
     // Optimistic flip — both tier and interval may change in a single swap.
     // A change never touches a pending cancellation: the page refuses one
     // while set to cancel (Q2), and so does the server.
-    if (!waits) {
-      currentTierId = tier.id;
-      if (!billingWaits) currentBillingInterval = billingInterval;
-    }
+    const putBack = standing.flip({
+      tierId: waits ? null : tier.id,
+      billingInterval: waits || billingWaits ? null : billingInterval,
+    });
 
     try {
       const result = await changeSubscriptionTier({
@@ -1020,8 +801,7 @@
         }),
       });
       if (!result.success) {
-        currentTierId = previousTierId;
-        currentBillingInterval = previousBillingInterval;
+        putBack();
         // `in` narrows to the failure: apps/web is not `strict`, so the
         // `!result.success` above does not.
         if ('code' in result && result.code === 'TIER_CHANGE_PREVIEW_EXPIRED') {
@@ -1059,18 +839,14 @@
       }
       if (waits || billingWaits) {
         // The server's row carries what waits, for the notice and the cards.
-        applyCommandSubscription(result.data);
+        standing.take(result.data);
       } else {
         // A change now replaces any waiting move (a same-price switch, Q4);
         // the optimistic flip above stands, as before.
-        currentPendingMove = null;
+        standing.moveReplaced();
       }
       closeTierChangeDialog();
-      await Promise.all([
-        invalidate('account:subscriptions'),
-        invalidateCollection('library'),
-        invalidateCollection('subscription'),
-      ]);
+      await tellTheRest();
     } catch (error) {
       logger.warn('pricing: a plan change got no answer', {
         error: error instanceof Error ? error.message : String(error),
@@ -1099,24 +875,6 @@
       }
     } finally {
       switchTierLoading = null;
-    }
-  }
-
-  async function handleUpdatePayment() {
-    if (paymentPortalLoading) return;
-    paymentPortalLoading = true;
-    try {
-      const result = await openBillingPortal({ returnUrl: page.url.href });
-      if (result?.url) {
-        window.location.href = result.url;
-        return;
-      }
-      // No portal available — fall through to account subscriptions page.
-      window.location.href = '/account/subscriptions';
-    } catch {
-      window.location.href = '/account/subscriptions';
-    } finally {
-      paymentPortalLoading = false;
     }
   }
 
@@ -1357,15 +1115,15 @@
     <!-- A move to a cheaper plan waiting for the renewal (Codex-2hxff.16,
          T3: on screen only, no email). Read from the subscription this page
          already loads, so nothing re-checks in the background. -->
-    {#if moveShown || keepOutcome}
+    {#if standing.moveShown || keepOutcome}
     <div class="plan-move">
-    {#if moveShown}
+    {#if standing.moveShown}
       <div data-testid="plan-move-notice">
         <Alert variant="info">
           <div class="plan-move-notice">
             <span class="plan-move-notice__text" id="plan-move-notice-text">
-              <b>{waitingMoveTitle(moveShown, formatSentenceDate)}</b>
-              <span>{waitingMoveBody(moveShown, currentPlanName, formatSentenceDate)}</span>
+              <b>{waitingMoveTitle(standing.moveShown, formatSentenceDate)}</b>
+              <span>{waitingMoveBody(standing.moveShown, standing.planName, formatSentenceDate)}</span>
             </span>
             <Button
               variant="secondary"
@@ -1374,7 +1132,7 @@
               onclick={handleKeepFromNotice}
               data-testid="plan-move-keep"
             >
-              {waitingMoveKeepLabel(moveShown)}
+              {waitingMoveKeepLabel(standing.moveShown)}
             </Button>
           </div>
         </Alert>
@@ -1439,13 +1197,13 @@
         bind:this={tierCardsRef}
       >
         {#each tiers as tier, i (tier.id)}
-          {@const isCurrentPlan = currentTierId === tier.id}
+          {@const isCurrentPlan = standing.tierId === tier.id}
           {@const isRecommended = recommendedTier?.id === tier.id}
           {@const savings = savingsPercent(tier)}
           {@const isMoveTarget =
-            moveShown !== null &&
-            moveShown.tierId === tier.id &&
-            moveShown.billingInterval === billingInterval}
+            standing.moveShown !== null &&
+            standing.moveShown.tierId === tier.id &&
+            standing.moveShown.billingInterval === billingInterval}
           <article
             class="card"
             class:card--featured={isRecommended && !isCurrentPlan}
@@ -1459,29 +1217,29 @@
             {/if}
 
             <div class="card__inner">
-              {#if isMoveTarget && moveShown}
+              {#if isMoveTarget && standing.moveShown}
                 <!-- A quiet label in the slot "Current Plan" uses (waiting
                      move, state 1). On the plan they're on, billing alone
                      waits: "Monthly from 12 March" in its place (E1). -->
                 <span class="card__label card__label--moving" data-testid="tier-move-badge">
-                  {moveShown.kind === 'billing'
-                    ? m.pricing_billing_from_month({ date: formatSentenceDate(moveShown.effectiveAt) })
-                    : m.pricing_move_from({ date: formatSentenceDate(moveShown.effectiveAt) })}
+                  {standing.moveShown.kind === 'billing'
+                    ? m.pricing_billing_from_month({ date: formatSentenceDate(standing.moveShown.effectiveAt) })
+                    : m.pricing_move_from({ date: formatSentenceDate(standing.moveShown.effectiveAt) })}
                 </span>
               {/if}
               {#if isCurrentPlan}
-                {#if effectiveStatus === 'cancelling'}
+                {#if standing.effective === 'cancelling'}
                   <span
                     id="tier-cancelling-label"
                     class="card__label card__label--warning"
                     data-testid="tier-status-badge"
                     data-status="cancelling"
                   >
-                    {currentPeriodEnd
-                      ? m.pricing_plan_ends_on({ date: formatDate(currentPeriodEnd) })
+                    {standing.periodEnd
+                      ? m.pricing_plan_ends_on({ date: formatDate(standing.periodEnd) })
                       : m.subscription_status_cancelling()}
                   </span>
-                {:else if effectiveStatus === 'past_due'}
+                {:else if standing.effective === 'past_due'}
                   <span
                     class="card__label card__label--danger"
                     data-testid="tier-status-badge"
@@ -1489,7 +1247,7 @@
                   >
                     {m.pricing_payment_failed()}
                   </span>
-                {:else if effectiveStatus === 'paused'}
+                {:else if standing.effective === 'paused'}
                   <span
                     class="card__label card__label--warning"
                     data-testid="tier-status-badge"
@@ -1586,11 +1344,11 @@
               </ul>
 
               <div class="card__action" data-testid="tier-action">
-                {#if isCurrentPlan && effectiveStatus === 'cancelling'}
+                {#if isCurrentPlan && standing.effective === 'cancelling'}
                   <Button
                     variant="primary"
-                    onclick={handleReactivate}
-                    loading={reactivateLoading}
+                    onclick={standing.reactivate}
+                    loading={standing.reactivating}
                     class="tier-cta"
                     data-testid="tier-cta-reactivate"
                     aria-label="Reactivate {tier.name} plan"
@@ -1604,11 +1362,11 @@
                   >
                     {m.pricing_manage_plan()}
                   </a>
-                {:else if isCurrentPlan && effectiveStatus === 'past_due'}
+                {:else if isCurrentPlan && standing.effective === 'past_due'}
                   <Button
                     variant="primary"
-                    onclick={handleUpdatePayment}
-                    loading={paymentPortalLoading}
+                    onclick={standing.updatePayment}
+                    loading={standing.openingPayment}
                     class="tier-cta"
                     data-testid="tier-cta-update-payment"
                     aria-label="Update payment method"
@@ -1622,11 +1380,11 @@
                   >
                     {m.pricing_manage_plan()}
                   </a>
-                {:else if isCurrentPlan && effectiveStatus === 'paused'}
+                {:else if isCurrentPlan && standing.effective === 'paused'}
                   <Button
                     variant="primary"
-                    onclick={handleResume}
-                    loading={resumeLoading}
+                    onclick={standing.resume}
+                    loading={standing.resuming}
                     class="tier-cta"
                     data-testid="tier-cta-resume"
                     aria-label="Resume {tier.name} plan"
@@ -1642,9 +1400,9 @@
                   </a>
                 {:else if isCurrentPlan}
                   {@const intervalMismatch =
-                    currentBillingInterval !== null &&
-                    currentBillingInterval !== billingInterval}
-                  {#if isMoveTarget && moveShown}
+                    standing.billingInterval !== null &&
+                    standing.billingInterval !== billingInterval}
+                  {#if isMoveTarget && standing.moveShown}
                     <!-- Monthly billing on this plan is already chosen: it
                          starts at the year's end (E1, Codex-2hxff.97). The
                          notice above offers Keep yearly billing. -->
@@ -1655,7 +1413,7 @@
                       data-testid="tier-cta-moving"
                       aria-describedby="plan-move-notice-text"
                     >
-                      {m.pricing_move_starts({ date: formatSentenceDate(moveShown.effectiveAt) })}
+                      {m.pricing_move_starts({ date: formatSentenceDate(standing.moveShown.effectiveAt) })}
                     </Button>
                     <a
                       href={manageUrl}
@@ -1698,7 +1456,7 @@
                       {m.pricing_manage_plan()}
                     </a>
                   {/if}
-                {:else if isMoveTarget && moveShown}
+                {:else if isMoveTarget && standing.moveShown}
                   <!-- Already chosen: it starts at the renewal. The notice
                        above says so, and offers Keep current plan. -->
                   <Button
@@ -1708,10 +1466,10 @@
                     data-testid="tier-cta-moving"
                     aria-describedby="plan-move-notice-text"
                   >
-                    {m.pricing_move_starts({ date: formatSentenceDate(moveShown.effectiveAt) })}
+                    {m.pricing_move_starts({ date: formatSentenceDate(standing.moveShown.effectiveAt) })}
                   </Button>
-                {:else if currentTierId && effectiveStatus === 'active'}
-                  {@const currentTier = tiers.find((t) => t.id === currentTierId)}
+                {:else if standing.tierId && standing.effective === 'active'}
+                  {@const currentTier = tiers.find((t) => t.id === standing.tierId)}
                   {@const isUpgrade = currentTier
                     ? tierPrice(tier, billingInterval) > tierPrice(currentTier, billingInterval)
                     : false}
@@ -1731,7 +1489,7 @@
                         ? `Downgrade to ${tier.name}`
                         : `Switch to ${tier.name}`}
                   </Button>
-                {:else if currentTierId && effectiveStatus === 'cancelling'}
+                {:else if standing.tierId && standing.effective === 'cancelling'}
                   <!-- Set to cancel (Q2): picking a plan never reactivates
                        it, so other plans wait for Reactivate, as the
                        blocked button below does for a payment problem. -->
@@ -1744,7 +1502,7 @@
                   >
                     {m.pricing_reactivate_to_change()}
                   </Button>
-                {:else if currentTierId}
+                {:else if standing.tierId}
                   <!--
                     Cross-tier swap blocked while the current subscription is
                     paused or past_due — the user must resolve that state on
@@ -1780,22 +1538,22 @@
                   </Button>
                 {/if}
               </div>
-              {#if isCurrentPlan && reactivateError}
+              {#if isCurrentPlan && standing.reactivateError}
                 <p
                   class="card__status-error"
                   role="alert"
                   data-testid="tier-reactivate-error"
                 >
-                  {reactivateError}
+                  {standing.reactivateError}
                 </p>
               {/if}
-              {#if isCurrentPlan && resumeError}
+              {#if isCurrentPlan && standing.resumeError}
                 <p
                   class="card__status-error"
                   role="alert"
                   data-testid="tier-resume-error"
                 >
-                  {resumeError}
+                  {standing.resumeError}
                 </p>
               {/if}
             </div>
@@ -2047,17 +1805,17 @@
           {tierChangeNotice}
         </Alert>
       {/if}
-      {#if tierChangeStep === 'keep_first' && tierChangeDialogTier && currentPendingMove}
+      {#if tierChangeStep === 'keep_first' && tierChangeDialogTier && standing.pendingMove}
         <!-- A dearer plan while a move waits, step 1 (page 1 state 6):
              Continue keeps the current plan (no money moves), then the
              usual upgrade preview is fair to the penny. -->
         <p class="tier-change-wait" data-testid="tier-change-keep-first">
-          {#if currentPendingMove.kind === 'billing'}
+          {#if standing.pendingMove.kind === 'billing'}
             {@render emphasised(
               emphasise(
                 m.pricing_change_keep_first_billing,
                 {
-                  date: formatSentenceDate(currentPendingMove.effectiveAt),
+                  date: formatSentenceDate(standing.pendingMove.effectiveAt),
                   plan: tierChangeDialogTier.name,
                 },
                 ['date']
@@ -2068,8 +1826,8 @@
               emphasise(
                 m.pricing_change_keep_first,
                 {
-                  movingTo: currentPendingMove.tierName,
-                  date: formatSentenceDate(currentPendingMove.effectiveAt),
+                  movingTo: standing.pendingMove.tierName,
+                  date: formatSentenceDate(standing.pendingMove.effectiveAt),
                   plan: tierChangeDialogTier.name,
                 },
                 ['movingTo']
@@ -2080,13 +1838,13 @@
         {#if tierChangeKeepError}
           <Alert variant="error">{tierChangeKeepError}</Alert>
         {/if}
-      {:else if tierChangeStep === 'interval_while_moving' && currentPendingMove}
+      {:else if tierChangeStep === 'interval_while_moving' && standing.pendingMove}
         <!-- A billing switch while a move waits (Q3, page 1 state 12). -->
         <Alert variant="info" data-testid="tier-change-interval-while-moving">
           {m.pricing_change_interval_while_moving({
-            movingTo: currentPendingMove.tierName,
-            date: formatSentenceDate(currentPendingMove.effectiveAt),
-            currentPlan: currentPlanName,
+            movingTo: standing.pendingMove.tierName,
+            date: formatSentenceDate(standing.pendingMove.effectiveAt),
+            currentPlan: standing.planName,
           })}
         </Alert>
         {#if tierChangeKeepError}
@@ -2106,8 +1864,8 @@
                 m.pricing_change_two_steps_first,
                 {
                   target: m.pricing_change_plan_on_billing_month({ plan: tierChangeDialogTier.name }),
-                  currentPlan: currentPlanName,
-                  date: currentPeriodEnd ? formatSentenceDate(currentPeriodEnd) : '',
+                  currentPlan: standing.planName,
+                  date: standing.periodEnd ? formatSentenceDate(standing.periodEnd) : '',
                 },
                 ['target', 'date']
               )
@@ -2186,7 +1944,7 @@
                (Codex-2hxff.97, states A1, B1, C1, D1): nothing is credited. -->
           {@const billing = tierChangePreview.billingChange}
           {@const replaces = tierChangePreview.replaces}
-          {@const samePlan = tierChangeDialogTier.id === currentTierId}
+          {@const samePlan = tierChangeDialogTier.id === standing.tierId}
           <p class="tier-change-wait" data-testid="tier-change-wait">
             {#if tierChangePreview.takesEffect === 'now'}
               {@render emphasised(
@@ -2219,7 +1977,7 @@
                 emphasise(
                   m.pricing_change_wait_billing_instead,
                   {
-                    currentPlan: currentPlanName,
+                    currentPlan: standing.planName,
                     date: formatSentenceDate(billing.effectiveAt),
                     plan: tierChangeDialogTier.name,
                     price: priceInWords(billing.amountCents),
@@ -2233,7 +1991,7 @@
                 emphasise(
                   m.pricing_change_wait_plan_and_billing_month,
                   {
-                    currentPlan: currentPlanName,
+                    currentPlan: standing.planName,
                     date: formatSentenceDate(billing.effectiveAt),
                     plan: tierChangeDialogTier.name,
                     price: priceInWords(billing.amountCents),
@@ -2247,22 +2005,22 @@
             <p class="tier-change-aside">
               {samePlan
                 ? m.pricing_change_wait_aside_billing()
-                : m.pricing_change_wait_aside({ currentPlan: currentPlanName })}
+                : m.pricing_change_wait_aside({ currentPlan: standing.planName })}
             </p>
           {/if}
         {:else if tierChangePreview.takesEffect === 'period_end'}
           <!-- The decided line (T3): the member keeps what they paid for
                until the renewal, so there is no credit to mention. -->
           <p class="tier-change-wait" data-testid="tier-change-wait">
-            {#if replacingMove && currentPendingMove}
+            {#if replacingMove && standing.pendingMove}
               {@render emphasised(
                 emphasise(
                   m.pricing_change_wait_instead,
                   {
-                    currentPlan: currentPlanName,
+                    currentPlan: standing.planName,
                     date: formatSentenceDate(tierChangePreview.currentPeriodEnd),
                     plan: tierChangeDialogTier.name,
-                    movingTo: currentPendingMove.tierName,
+                    movingTo: standing.pendingMove.tierName,
                   },
                   ['currentPlan', 'date', 'plan']
                 )
@@ -2272,7 +2030,7 @@
                 emphasise(
                   m.pricing_change_wait,
                   {
-                    currentPlan: currentPlanName,
+                    currentPlan: standing.planName,
                     date: formatSentenceDate(tierChangePreview.currentPeriodEnd),
                   },
                   ['currentPlan', 'date']
@@ -2282,7 +2040,7 @@
           </p>
           {#if !switchTierError && !replacingMove}
             <p class="tier-change-aside">
-              {m.pricing_change_wait_aside({ currentPlan: currentPlanName })}
+              {m.pricing_change_wait_aside({ currentPlan: standing.planName })}
             </p>
           {/if}
         {:else if !tierChangePreview.isUpgrade && tierChangePreview.amountDueCents <= 0 && tierChangePreview.prorationLineItems.length > 0}
@@ -2298,10 +2056,10 @@
             <p class="tier-change-aside" data-testid="tier-change-move-cleared">
               {upgradeClearedMove.kind === 'billing'
                 ? m.pricing_change_declined_after_keep_billing({
-                    currentPlan: currentPlanName,
+                    currentPlan: standing.planName,
                   })
                 : m.pricing_change_declined_after_keep({
-                    currentPlan: currentPlanName,
+                    currentPlan: standing.planName,
                     movingTo: upgradeClearedMove.tierName,
                   })}
             </p>
@@ -2346,7 +2104,7 @@
           data-testid="tier-change-dialog-keep"
           onclick={() => handleKeepFromDialog(tier)}
         >
-          {m.pricing_change_keep_plan({ plan: currentPlanName })}
+          {m.pricing_change_keep_plan({ plan: standing.planName })}
         </Button>
       {:else if tierChangeStep === 'two_steps' && tierChangeDialogTier}
         {@const tier = tierChangeDialogTier}
