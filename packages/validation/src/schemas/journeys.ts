@@ -37,6 +37,11 @@ import {
  * (`courses.slug` varchar(160), `content.slug` varchar(500)).
  */
 
+/** `contentId` path param (uuid): the practice whose tick is taken back. */
+export const practiceCompletionParamsSchema = z.object({
+  contentId: uuidSchema,
+});
+
 /** `courseId` path param (uuid) — course dashboard + can-enter routes. */
 export const courseParamsSchema = z.object({
   courseId: uuidSchema,
@@ -109,6 +114,11 @@ export type InCoursePracticeParams = z.infer<
 export const recordCompletionBodySchema = z.object({
   contentId: uuidSchema,
   source: z.enum(['auto', 'manual']),
+  /**
+   * The day it was first ticked, when a tick that was taken back is put back
+   * (Undo). The service never takes one that is still to come.
+   */
+  completedAt: z.string().datetime().optional(),
 });
 export type RecordCompletionBody = z.infer<typeof recordCompletionBodySchema>;
 

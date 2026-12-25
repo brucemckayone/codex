@@ -201,6 +201,8 @@ export interface InCoursePracticeData {
   bodyUnavailable: boolean;
   /** Resume position for media (seconds). */
   initialProgressSeconds: number;
+  /** How often they started it again; an older worker omits it. */
+  restarts?: number;
   /** The whole course sequence, for the playlist rail + prev/next. */
   playlist: PlaylistEntry[];
   /** Server-known completions across the course (hydrates the store). */

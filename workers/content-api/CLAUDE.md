@@ -91,7 +91,7 @@ fetcher. All three log `r2_public_base.missing` on every request with no base
 |---|---|---|---|---|
 | GET | `/api/access/content/:id/stream` | `auth: 'required'` | `streaming` (60/min) | Returns signed streaming URL + waveformUrl + contentType; `private, no-store`. `?include=body` also returns `body: { contentBody, contentBodyJson }` once access is granted (a row never released is granted to no one, Codex-nacky): the detail pages' body for a gated piece (Codex-039vo). No `body` means not returned; a piece with no body is both fields null. Never pass it from a remote query or the player refresh |
 | GET | `/api/access/content/withdrawn` | `auth: 'required'` | `api` | `?slug` + exactly one of `orgId` or `creatorId` (`withdrawnContentQuerySchema`, strict). An item withdrawn from sale that this reader still has: `{ content, held }`, `content` the public list's item (`toPublicItem` in `r2-public-urls.ts`, from the same `PUBLIC_*_COLUMNS` select), never the row, and no body. Every other case is the same 404; `private, no-store`. The detail pages ask for it when the public lookup misses for a signed-in reader (Codex-ov2ii) |
-| POST | `/api/access/content/:id/progress` | `auth: 'required'` | `api` | Save playback progress; 204 |
+| POST | `/api/access/content/:id/progress[/restart]` | `auth: 'required'` | `api` | Save playback progress, answering the place kept; or start again from the beginning |
 | GET | `/api/access/content/:id/progress` | `auth: 'required'` | `api` | Get playback progress |
 | GET | `/api/access/user/library` | `auth: 'required'` | `api` | User's purchased content (paginated) |
 
@@ -122,8 +122,7 @@ GET /api/access/content/:id/stream[?include=body]
   → mint an HLS token + master-playlist proxy URL; presign the waveform
   → return { streamingUrl, waveformUrl, expiresAt, contentType, readyVariants? }
     (+ body: { contentBody, contentBodyJson } with include=body, from the row
-    the access decision read, after it granted; a row never released is
-    granted to no one);
+    the access decision read, after it granted);
     Cache-Control private, no-store
 ```
 

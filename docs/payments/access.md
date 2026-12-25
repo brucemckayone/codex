@@ -159,6 +159,15 @@ Saving playback progress (`savePlaybackProgress`) requires current access to the
 content. Without the check, someone whose access had ended could keep posting
 progress and bring back "continue watching" entries that look like access.
 
+A saved place only moves forward. Starting a piece again (`restartPlayback`)
+puts it back to 0 and counts one restart; a save that names a lower count is
+from before that and is not kept, so a device that was offline cannot bring the
+old place back. Neither starting again nor taking a practice back
+(`takeBackPractice`) checks access: each only changes the person's own record.
+
+Ticking a practice off asks `mayTick`: the piece is open to them, or it is on
+the path of a portal that is.
+
 ## Support grants
 
 Support can give a customer complimentary access to one item of the

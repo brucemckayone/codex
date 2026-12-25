@@ -119,7 +119,13 @@ const { markPracticeDone, markDismissed, markFinished, undoLibrary } =
       undoLibrary,
     };
   });
-vi.mock('./library', () => ({ markPracticeDone, markDismissed, markFinished }));
+vi.mock('./library', () => ({
+  markPracticeDone,
+  markDismissed,
+  markFinished,
+  markLibrarySent: vi.fn(),
+  onLibraryRead: vi.fn(),
+}));
 
 describe('collections/progress', () => {
   describe('progressCollection', () => {
@@ -515,6 +521,7 @@ describe('collections/progress', () => {
         contentId: ID,
         positionSeconds: 600,
         durationSeconds: 600,
+        restarts: 0,
       });
       expect(getProgress(ID)?.completed).toBe(true);
     });

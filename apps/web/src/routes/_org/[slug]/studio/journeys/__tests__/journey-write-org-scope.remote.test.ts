@@ -525,6 +525,7 @@ describe('completeness', () => {
    */
   const EXEMPT_OR_PROVEN_ELSEWHERE: Record<string, string> = {
     markPracticeCompleted: 'session-scoped member write — no org dimension',
+    unmarkPracticeCompleted: 'its reverse, scoped the same way',
     setJourneyStatus: 'proven in portals-lifecycle.remote.test.ts',
     duplicateJourney: 'proven in portals-manage.remote.test.ts',
     deleteJourney: 'proven in portals-manage.remote.test.ts',

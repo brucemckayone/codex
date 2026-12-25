@@ -54,9 +54,10 @@ import { createServerApi } from '$lib/server/api';
 import { drawnPicture, fileFromDataUrl } from '$lib/server/data-url-file';
 import { ApiError } from '$lib/server/errors';
 import { persistPracticeCompletion } from '$lib/server/journeys/round-d-seam';
+import { logReadFailure } from '$lib/server/read-failure';
 import { requestApi } from '$lib/server/request-reads';
 import { getSubdomainContext } from '$lib/utils/subdomain';
-import { whyNot } from './why-not';
+import { type WhyNot, whyNot } from './why-not';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // WP-3 · Public course sales page (awaited shell + streamed preview)
@@ -154,6 +155,8 @@ export const requestCourseFilm = command(
 const markCompleteSchema = z.object({
   contentId: z.string().uuid(),
   source: z.enum(['manual', 'auto']),
+  /** The day it had, when one that was taken back is put back (Undo). */
+  completedAt: z.string().datetime().optional(),
 });
 
 /**
@@ -180,12 +183,35 @@ const markCompleteSchema = z.object({
  */
 export const markPracticeCompleted = command(
   markCompleteSchema,
-  async ({ contentId, source }): Promise<PracticeTick> => {
+  async (tick): Promise<PracticeTick> => {
     const event = getRequestEvent();
     const userId = event.locals.user?.id;
     if (!userId) error(401, 'Sign in to record progress');
 
-    return persistPracticeCompletion(event, userId, { contentId, source });
+    return persistPracticeCompletion(event, userId, tick);
+  }
+);
+
+/**
+ * Take a practice's tick back, in every portal that holds it, and the finished
+ * day with it. Done too when there was none to take back. A page calls the
+ * store's `takeBackPractice` (`$lib/collections`), which has the Undo.
+ */
+export const unmarkPracticeCompleted = command(
+  z.object({ contentId: z.string().uuid() }),
+  async ({ contentId }): Promise<{ ok: true } | { ok: false; why: WhyNot }> => {
+    const event = getRequestEvent();
+    if (!event.locals.user) return { ok: false, why: 'signedOut' };
+    try {
+      await requestApi(event).access.takeBackCompletion(contentId);
+      return { ok: true };
+    } catch (err) {
+      const why = whyNot(err);
+      if (why === 'failed') {
+        logReadFailure('A practice was not taken back', { contentId }, err);
+      }
+      return { ok: false, why };
+    }
   }
 );
 

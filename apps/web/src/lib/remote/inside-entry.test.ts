@@ -44,11 +44,14 @@ const orgCopy = vi.hoisted(() => ({
 }));
 vi.mock('$lib/org-copy/org-copy.svelte', () => ({ orgCopy }));
 
-const markPracticeComplete = vi.hoisted(() => vi.fn());
-vi.mock('$lib/collections', () => ({ markPracticeComplete }));
+const { markPracticeComplete, takeBackPractice } = vi.hoisted(() => ({
+  markPracticeComplete: vi.fn(),
+  takeBackPractice: vi.fn(),
+}));
+vi.mock('$lib/collections', () => ({ markPracticeComplete, takeBackPractice }));
 
 const { enterPortal } = await import('./inside.remote');
-const { goIn, tickOff } = await import('$lib/portals/inside/entry');
+const { goIn, takeBack, tickOff } = await import('$lib/portals/inside/entry');
 
 const COURSE = '2c000000-0000-4000-8000-000000000001';
 const ORG = '33333333-3333-4333-8333-333333333333';
@@ -187,6 +190,23 @@ describe('tickOff', () => {
   it('reads it only once the server has the tick', () => {
     markPracticeComplete.mockReturnValue(new Promise(() => {}));
     void tickOff(dashboard(), ORG, 'piece');
+    expect(orgCopy.refresh).not.toHaveBeenCalled();
+  });
+});
+
+describe('takeBack', () => {
+  it("reads this tab's activity again once it is gone, and once it is back", async () => {
+    takeBackPractice.mockResolvedValue(async () => true);
+    const undo = await takeBack(dashboard(), ORG, 'piece');
+    expect(takeBackPractice).toHaveBeenCalledWith('piece');
+    expect(orgCopy.refresh).toHaveBeenCalledTimes(1);
+    expect(await undo?.()).toBe(true);
+    expect(orgCopy.refresh).toHaveBeenCalledTimes(2);
+  });
+
+  it('answers null, and reads nothing, when it could not be taken back', async () => {
+    takeBackPractice.mockResolvedValue(null);
+    expect(await takeBack(dashboard(), ORG, 'piece')).toBeNull();
     expect(orgCopy.refresh).not.toHaveBeenCalled();
   });
 });

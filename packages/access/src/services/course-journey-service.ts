@@ -147,7 +147,7 @@ import {
 } from './journey-card-fields';
 import { pageRevision } from './page-revision';
 import { touchPortalActivity } from './portal-activity';
-import { settleFinishedPortals } from './portal-finished';
+import { settleFinishedPortals, unfinishPortals } from './portal-finished';
 import { onThePath, portalsHolding } from './portal-path';
 import { resolvePracticeThumbnail } from './practice-thumbnail';
 import { findPreviewOnlyMedia, fullFilmEligible } from './sales-films';
@@ -1560,9 +1560,9 @@ export class CourseJourneyService extends BaseService {
       }
       if (!stageMatch || !practiceMatch) return null;
 
-      const [completions, progressSeconds, body] = await Promise.all([
+      const [completions, place, body] = await Promise.all([
         this.loadCompletions(userId, stages),
-        this.loadResumeSeconds(userId, practiceMatch.contentId),
+        this.loadPlace(userId, practiceMatch.contentId),
         practiceMatch.contentType === 'written'
           ? this.loadContentBody(practiceMatch.contentId)
           : Promise.resolve(null),
@@ -1583,7 +1583,8 @@ export class CourseJourneyService extends BaseService {
         body,
         // For one release only, for a web older than this worker (Codex-sb3sr).
         bodyHtml: body?.contentBody ?? null,
-        initialProgressSeconds: progressSeconds,
+        initialProgressSeconds: place.positionSeconds,
+        restarts: place.restarts,
         playlist: flattenPlaylist(stages),
         completions,
       };
@@ -1605,23 +1606,30 @@ export class CourseJourneyService extends BaseService {
    * the piece is in two. A repeat records nothing, moves nothing and answers
    * none, so the moment is told once, on whichever device it happened.
    *
+   * `on` is the day it was first ticked, when one that was taken back is put
+   * back: a slip undone must not move a practice from March to today. One
+   * still to come counts as now.
+   *
    * The route has asked `mayTick` first.
    */
   async recordPracticeCompletion(
     userId: string,
     contentId: string,
-    source: CompletionSource
+    source: CompletionSource,
+    on?: Date
   ): Promise<PracticeTick> {
     try {
       const recorded = await this.txDb.transaction(async (tx) => {
+        const now = new Date();
+        const completedAt = on && on < now ? on : now;
         const [row] = await tx
           .insert(practiceCompletions)
-          .values({ userId, contentId, source })
+          .values({ userId, contentId, source, completedAt })
           .onConflictDoNothing()
           .returning();
         if (!row) return null;
         const held = await portalsHolding(tx, contentId);
-        // Before the activity: this takes the records' locks in id order.
+        // Before the activity: this locks the records, in id order.
         const finished = await settleFinishedPortals(
           tx,
           userId,
@@ -1666,6 +1674,45 @@ export class CourseJourneyService extends BaseService {
       };
     } catch (error) {
       this.handleError(error, 'recordPracticeCompletion');
+    }
+  }
+
+  /**
+   * Take a practice back: remove this person's tick, and with it the day from
+   * every portal of theirs that holds the piece. They are finished again when
+   * every practice on the path is done again, so with one added since, not by
+   * putting this one back.
+   *
+   * The row is removed, not hidden, as unfollowing and unsaving do: it is a
+   * switch, not a document. It leaves the piece's own place alone, so a film
+   * played to its end is still finished. No access check: somebody whose
+   * membership has ended may still correct their own record.
+   *
+   * @returns Whether there was a tick to take back.
+   */
+  async takeBackPractice(userId: string, contentId: string): Promise<boolean> {
+    try {
+      return await this.txDb.transaction(async (tx) => {
+        const [gone] = await tx
+          .delete(practiceCompletions)
+          .where(
+            and(
+              eq(practiceCompletions.userId, userId),
+              eq(practiceCompletions.contentId, contentId)
+            )
+          )
+          .returning({ id: practiceCompletions.id });
+        if (!gone) return false;
+        const held = await portalsHolding(tx, contentId);
+        await unfinishPortals(
+          tx,
+          userId,
+          held.map((p) => p.courseId)
+        );
+        return true;
+      });
+    } catch (error) {
+      this.handleError(error, 'takeBackPractice');
     }
   }
 
@@ -5566,19 +5613,19 @@ export class CourseJourneyService extends BaseService {
     }));
   }
 
-  /** Resume position (seconds) for the user's playback of one content item. */
-  private async loadResumeSeconds(
+  /** Where the person is in one piece, and how often they started it again. */
+  private async loadPlace(
     userId: string,
     contentId: string
-  ): Promise<number> {
+  ): Promise<{ positionSeconds: number; restarts: number }> {
     const row = await this.db.query.videoPlayback.findFirst({
       where: and(
         eq(videoPlayback.userId, userId),
         eq(videoPlayback.contentId, contentId)
       ),
-      columns: { positionSeconds: true },
+      columns: { positionSeconds: true, restarts: true },
     });
-    return row?.positionSeconds ?? 0;
+    return row ?? { positionSeconds: 0, restarts: 0 };
   }
 
   /**
