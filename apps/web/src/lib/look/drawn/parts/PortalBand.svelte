@@ -30,9 +30,11 @@
     eager?: boolean;
     /** Their only one: no list above it says how far they are, so it does. */
     alone?: boolean;
+    /** It is closed to them now: where the way back in is, and how it is had (null: not known). */
+    back?: { href: string; how: string | null } | null;
   }
 
-  const { card, href, at = 0, level = 3, eager = false, alone = false }: Props = $props();
+  const { card, href, at = 0, level = 3, eager = false, alone = false, back = null }: Props = $props();
   const uid = $props.id();
   // Read while the band is made: the player's host is a context.
   const hosted = hasPlayerHost();
@@ -40,7 +42,7 @@
   /** More stages than this: the one they are in, the one before and the one after. */
   const MOST = 4;
 
-  const path = $derived(card.path);
+  const path = $derived(back ? null : card.path);
   const next = $derived(path?.next ?? null);
   const stages = $derived.by(() => {
     const all = path?.stages ?? [];
@@ -51,7 +53,7 @@
   });
 
   const why = $derived(
-    card.noPath === 'closed' ? m.for_you_path_closed() : card.noPath === 'failed' ? m.for_you_path_failed() : null
+    back ? m.drawn_portals_closed() : card.noPath === 'closed' ? m.for_you_path_closed() : card.noPath === 'failed' ? m.for_you_path_failed() : null
   );
   const far = $derived.by(() => {
     if (path) return null;
@@ -117,7 +119,7 @@
       <a class="ps-r" {href} tabindex="-1" aria-hidden="true" data-travels="drawing:portal/{card.courseId}"><PortalRings {path} width={330} {at} /></a>
     {/if}
     <div class="ps-w">
-      <svelte:element this={`h${level}`} class="ps-t" data-travels="words:portal/{card.courseId}"><a {href}>{card.title}</a></svelte:element>
+      <svelte:element this={`h${level}`} class="ps-t" data-travels="words:portal/{card.courseId}"><a href={back?.href ?? href}>{card.title}</a></svelte:element>
       {#if howFar}<p class="ps-n ps-far">{howFar}</p>{/if}
       {#if next}
         <p class="ps-n">{m.drawn_portal_next_in({ stage: next.stageName })}</p>
@@ -134,8 +136,9 @@
         {#if path && path.total > 0}<p class="ps-n">{m.drawn_portal_done()}</p>{/if}
         {#if far}<p class="ps-n">{far}</p>{/if}
         {#if why}<p class="ps-n" role={card.noPath === 'failed' ? 'status' : undefined}>{why}</p>{/if}
-        <a class="dr-btn" {href}>
-          {path ? m.drawn_portal_back_in() : m.drawn_portal_open()}<span class="hid">{m.drawn_portal_of({ title: card.title })}</span>
+        {#if back?.how}<p class="ps-n"><b>{back.how}.</b></p>{/if}
+        <a class="dr-btn" href={back?.href ?? href}>
+          {back ? m.drawn_portals_back() : path ? m.drawn_portal_back_in() : m.drawn_portal_open()}<span class="hid">{m.drawn_portal_of({ title: card.title })}</span>
         </a>
       {/if}
     </div>

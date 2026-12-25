@@ -10,6 +10,7 @@
   import { holdsWords } from '../say';
   import Engraving from './Engraving.svelte';
   import Icon from './Icon.svelte';
+  import Yours from './Yours.svelte';
 
   interface Props {
     portal: JourneyCardView;
@@ -18,12 +19,14 @@
     /** Open to them already, or the words for how it is had (null: not known). */
     open?: boolean;
     how?: string | null;
+    /** They have bought it and never gone in: it says that it is theirs. */
+    bought?: boolean;
     big?: boolean;
     side?: 'l' | 'r';
     level?: 2 | 3 | 4;
   }
 
-  const { portal, href, open = false, how = null, big = false, side = 'l', level = 3 }: Props = $props();
+  const { portal, href, open = false, how = null, bought = false, big = false, side = 'l', level = 3 }: Props = $props();
   const uid = $props.id();
 
   const holds = $derived(portal.practiceCount > 0 ? holdsWords(portal.practiceCount, portal.stageCount) : null);
@@ -72,7 +75,8 @@
     {/if}
     <span class="px__n">
       {holds}
-      {#if open}<b>{m.drawn_gate_open()}</b>{:else if how}<b>{how}.</b>{/if}
+      {#if bought}<b><Yours /> <span>{m.drawn_portals_begin()}</span></b>
+      {:else if open}<b>{m.drawn_gate_open()}</b>{:else if how}<b>{how}.</b>{/if}
     </span>
     <span class="px__go"><span class="ink-under" id="{uid}-go">{m.drawn_gate_see()}</span><Icon name="right" /></span>
   </span>
