@@ -264,6 +264,8 @@ describe('PageMediaPanel · the guide’s photograph', () => {
     await show({ guidePictureUrl: PHOTO });
     expect(box()?.querySelector('img')?.getAttribute('src')).toBe(PHOTO);
     expect(box()?.nextElementSibling).toBe(field('Guide portrait'));
+    // A page with no name in "About you" leaves the guide out, picture and all.
+    expect(says()).toContain('Shown with “About you”, once that section has');
     if (component) unmount(component);
     await show({ guidePictureUrl: PHOTO }, 'hollow-oak');
     expect(field('Guide portrait')).toBeDefined();
@@ -272,7 +274,7 @@ describe('PageMediaPanel · the guide’s photograph', () => {
 
   test('with none: says what the page shows instead', async () => {
     await show({ guidePictureUrl: null });
-    expect(says()).toContain('shows your name and your words');
+    expect(says()).toContain('your name and your words stand alone');
     if (component) unmount(component);
     await show({ guidePictureUrl: null, guidePortraitMediaId: REEL_ID });
     expect(says()).toContain('still from your guide portrait video');

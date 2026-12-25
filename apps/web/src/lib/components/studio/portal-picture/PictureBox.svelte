@@ -29,6 +29,8 @@
     /** The stage it is of; left out, it is the guide's photograph. */
     stageId?: string;
     title: string;
+    /** Where on the page it is shown, when that is not plain from where the box stands. */
+    where?: string | null;
     /** What it says with no picture: what the page shows instead. */
     empty: string;
     /** The label of the button that chooses the first one. */
@@ -50,6 +52,7 @@
     pageId,
     stageId,
     title,
+    where = null,
     empty,
     choose,
     url,
@@ -116,6 +119,7 @@
 
 <div class="picture" role="group" aria-labelledby="{id}-label">
   <span class="picture__label" id="{id}-label">{title}</span>
+  {#if where}<p class="picture__words" data-note="where">{where}</p>{/if}
 
   {#if shown && shown !== broken}
     <div class="picture__frame" data-stand-in={url ? undefined : ''}>
