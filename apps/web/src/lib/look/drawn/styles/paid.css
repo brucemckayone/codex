@@ -1,0 +1,25 @@
+/* Back from paying: what was bought, beside the words of `parts/OneWord`. It
+   is a small opening until it is theirs, and then it opens. */
+.ow__art .ink-edge {
+  display: block;
+  aspect-ratio: 16 / 10;
+  clip-path: circle(75%);
+  transition: clip-path 1.1s var(--ease);
+}
+
+.ow__art img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.ow__art[data-ajar] .ink-edge {
+  clip-path: circle(27%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ow__art .ink-edge {
+    transition: none;
+  }
+}

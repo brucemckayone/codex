@@ -8,6 +8,8 @@ const LANDS: Readonly<Record<string, string>> = {
   new: 'mist',
   'content/[contentSlug]': 'mist',
   membership: 'mist',
+  // Back from paying: the land of the page it leads to.
+  'checkout/success': 'mist',
   you: 'moon',
 };
 
