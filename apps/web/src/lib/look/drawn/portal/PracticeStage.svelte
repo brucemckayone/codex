@@ -11,6 +11,7 @@
   import Awaits, { PENDING } from '$lib/components/ui/Skeleton/Awaits.svelte';
   import Skeleton from '$lib/components/ui/Skeleton/Skeleton.svelte';
   import { resumeSeconds } from '$lib/piece/piece-page';
+  import { underATitle } from '$lib/piece/reading';
   import type { InsidePractice } from '$lib/portals/inside/model';
   import type { InsidePracticePart, InsideRead } from '$lib/portals/inside/types';
   import { formatDurationHuman } from '$lib/utils/format';
@@ -90,7 +91,7 @@
     {:else if x.kind === 'article'}
       {#if part.value.bodyHtml}
         <!-- Rendered and sanitised on the server (renderContentBody), as the piece's own page. -->
-        <div class="prose-content pa-read">{@html part.value.bodyHtml}</div>
+        <div class="prose-content pa-read">{@html underATitle(part.value.bodyHtml)}</div>
         <i class="pa-end" aria-hidden="true" {@attach lastLine}></i>
       {:else if part.value.bodyUnavailable}
         <Failed say={failed} {href} {onagain} />

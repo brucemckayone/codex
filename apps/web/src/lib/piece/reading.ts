@@ -62,3 +62,19 @@ export function keepReadingPlace(
     save();
   };
 }
+
+/**
+ * A piece's own words, under the page's one title. Text that opens with a
+ * first-level heading would give the page two: then every heading in it goes
+ * down a level, so they stand to each other as they were written.
+ *
+ * @param html - Rendered and sanitised on the server: whatever looks like a
+ *   tag in it is one, for a `<` somebody wrote is `&lt;`.
+ */
+export const underATitle = (html: string): string =>
+  /<h1[\s>]/i.test(html)
+    ? html.replace(
+        /<(\/?)h([1-5])(?=[\s>])/gi,
+        (_tag, end: string, level: string) => `<${end}h${Number(level) + 1}`
+      )
+    : html;

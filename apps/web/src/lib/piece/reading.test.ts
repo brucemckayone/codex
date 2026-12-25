@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const updateLocalProgress = vi.hoisted(() => vi.fn());
 vi.mock('$lib/collections/progress', () => ({ updateLocalProgress }));
 
-import { keepReadingPlace, readSoFar } from './reading';
+import { keepReadingPlace, readSoFar, underATitle } from './reading';
 
 describe('how far through a read somebody is', () => {
   it('is the share of the text that has gone past the top', () => {
@@ -80,5 +80,24 @@ describe('a read keeps its place', () => {
     await scroll(-900);
     document.dispatchEvent(new Event('visibilitychange'));
     expect(updateLocalProgress).not.toHaveBeenCalled();
+  });
+});
+
+describe('its words, under the page’s one title', () => {
+  it('leaves text that has no heading of the first level as it is', () => {
+    const html = '<h2>One</h2><p>Lie down.</p><h3>Two</h3>';
+    expect(underATitle(html)).toBe(html);
+    // `<hr>` and `<header>` are no headings.
+    expect(underATitle('<hr><h2>One</h2>')).toBe('<hr><h2>One</h2>');
+  });
+
+  it('puts every heading down a level when there is one, and nothing else', () => {
+    expect(
+      underATitle(
+        '<h1 id="a">One</h1><hr><h2>Two</h2><p>An &lt;h1&gt; in words.</p><h6>Six</h6>'
+      )
+    ).toBe(
+      '<h2 id="a">One</h2><hr><h3>Two</h3><p>An &lt;h1&gt; in words.</p><h6>Six</h6>'
+    );
   });
 });
