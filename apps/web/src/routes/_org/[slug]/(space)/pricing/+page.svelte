@@ -27,20 +27,13 @@
   import ContentMarquee from '$lib/components/pricing/ContentMarquee.svelte';
   import CataloguePreviewTile from '$lib/components/pricing/CataloguePreviewTile.svelte';
   import { invalidateAll } from '$app/navigation';
-  import {
-    changeSubscriptionTier,
-    createSubscriptionCheckoutSession,
-    previewSubscriptionTierChange,
-  } from '$lib/remote/subscription.remote';
-  import type {
-    PendingTierChange,
-    SubscriptionTier,
-    TierChangePreview,
-  } from '$lib/types';
+  import { createSubscriptionCheckoutSession } from '$lib/remote/subscription.remote';
+  import type { SubscriptionTier } from '$lib/types';
   import type { JourneyCardView } from '$lib/page-builder';
   import type { PricingFaqItem } from '@codex/validation';
   import { emphasise, type MessagePart } from '$lib/pricing/emphasis';
-  import { createKeep, type KeepOutcome } from '$lib/pricing/keep.svelte';
+  import { createChange } from '$lib/pricing/change.svelte';
+  import { createKeep } from '$lib/pricing/keep.svelte';
   import {
     maxAnnualSavings,
     recommendedOf,
@@ -58,7 +51,6 @@
     standingUnknown,
   } from '$lib/pricing/refusal';
   import { createStanding } from '$lib/pricing/standing.svelte';
-  import { tellTheRest } from '$lib/pricing/tell-the-rest';
   import {
     formatDate,
     formatPrice,
@@ -74,7 +66,6 @@
     waitingMoveLandedLine,
     waitingMoveTitle,
   } from '$lib/utils/plan-label';
-  import { logger } from '$lib/observability';
 
   let { data } = $props();
 
@@ -130,65 +121,30 @@
     returnUrl: () => page.url.href,
   });
 
-  // Tier-switch flow state. The confirmation dialog opens preview-first:
-  // we call `previewSubscriptionTierChange` to show the user the exact
-  // proration charge BEFORE they commit, then thread the same
-  // `prorationDate` into `changeSubscriptionTier` so Stripe charges
-  // exactly what the dialog showed.
-  let switchTierLoading = $state<string | null>(null);
-  let switchTierError = $state('');
-  // A retry of the switch can work (Codex-2hxff.69): otherwise the dialog
-  // offers Close, not Confirm again.
-  let switchTierRetryable = $state(true);
-  // Dialog state.
-  let tierChangeDialogOpen = $state(false);
-  let tierChangeDialogTier = $state<SubscriptionTier | null>(null);
-  let tierChangePreview = $state<TierChangePreview | null>(null);
-  let tierChangePreviewLoading = $state(false);
-  let tierChangePreviewError = $state('');
-  // A retry of the preview can work; otherwise Close, not Try again.
-  let tierChangePreviewRetryable = $state(true);
-  // Shown above a preview fetched again because the confirmed one had
-  // expired (Codex-2hxff.15), or, in the info tone, because step 1 of an
-  // upgrade cleared a waiting move (Codex-2hxff.16).
-  let tierChangeNotice = $state('');
-  let tierChangeNoticeTone = $state<'warning' | 'info'>('warning');
-  /**
-   * The card the dialog was opened from called it an upgrade: its title
-   * while the preview loads.
-   */
-  let tierChangeDialogUpgrade = $state(false);
-  /**
-   * A dialog that asks something before any preview (Codex-2hxff.16):
-   * - `keep_first`: a dearer plan while a move waits. Continue keeps the
-   *   current plan, then shows the usual upgrade preview (T2, page 1
-   *   states 6-8): the item carries the cheaper Price until then, so a
-   *   preview would credit the wrong amount.
-   * - `interval_while_moving`: a billing switch while a move waits (Q3).
-   * - `two_steps`: a cheaper plan on yearly billing, from monthly (T1, Q1).
-   */
-  type TierChangeStep = 'keep_first' | 'interval_while_moving' | 'two_steps';
-  let tierChangeStep = $state<TierChangeStep | null>(null);
-  let tierChangeKeepLoading = $state(false);
-  let tierChangeKeepError = $state('');
-  /**
-   * Step 1 of an upgrade cleared this waiting change: a declined charge in
-   * step 2 says so, and nothing puts it back by itself.
-   */
-  let upgradeClearedMove = $state<PendingTierChange | null>(null);
-  /**
-   * Another cheaper plan while a move waits: it replaces the move (latest
-   * wins, T2), so the dialog says "instead of Basic" (page 1 state 5).
-   */
-  const replacingMove = $derived(
-    standing.pendingMove !== null &&
-      tierChangeDialogTier !== null &&
-      standing.pendingMove.tierId !== tierChangeDialogTier.id
-  );
+  // ── Keep current plan (Codex-2hxff.16, data design §4) ────────────
+  const keep = createKeep(standing, () => data.org.id);
+
+  // ── The change dialog ─────────────────────────────────────────────
+  const at = (place: string) => () => document.querySelector<HTMLElement>(place);
+  const change = createChange({
+    standing,
+    keep,
+    org: () => data.org,
+    interval: () => billingInterval,
+    showBy: (interval) => {
+      billingInterval = interval;
+    },
+    places: {
+      outcome: at('[data-testid="plan-move-outcome"]'),
+      keep: at('[data-testid="plan-move-keep"]'),
+      manage: at('.card--current [data-testid="tier-cta-manage"]'),
+    },
+  });
+
   const tierChangeTitle = $derived.by(() => {
-    const tier = tierChangeDialogTier;
+    const tier = change.tier;
     if (!tier) return '';
-    switch (tierChangeStep) {
+    switch (change.step) {
       case 'keep_first':
         return m.pricing_change_title_upgrade({ plan: tier.name });
       case 'interval_while_moving':
@@ -198,7 +154,7 @@
       case 'two_steps':
         return m.pricing_change_title_two_steps_year({ plan: tier.name });
     }
-    const preview = tierChangePreview;
+    const preview = change.preview;
     // Leaving yearly billing waits for the year's end (Codex-2hxff.97): the
     // same plan is a billing switch, another plan is "billed monthly".
     if (preview?.billingChange && preview.takesEffect === 'period_end') {
@@ -207,11 +163,11 @@
         : m.pricing_change_title_two_steps_month({ plan: tier.name });
     }
     if (preview?.takesEffect === 'period_end') {
-      return replacingMove
+      return change.replacing
         ? m.pricing_change_title_instead({ plan: tier.name })
         : m.pricing_change_title_switch({ plan: tier.name });
     }
-    return (preview ? preview.isUpgrade : tierChangeDialogUpgrade)
+    return (preview ? preview.isUpgrade : change.upgrade)
       ? m.pricing_change_title_upgrade({ plan: tier.name })
       : m.pricing_change_title_switch({ plan: tier.name });
   });
@@ -223,14 +179,6 @@
   function priceInWords(cents: number): string {
     return cents % 100 === 0 ? formatPriceCompact(cents) : formatPrice(cents);
   }
-  /** Refused for a reason that won't change: the dialog offers Close only. */
-  const tierChangeRefusedForGood = $derived(
-    (tierChangePreviewError !== '' && !tierChangePreviewRetryable) ||
-      (switchTierError !== '' && !switchTierRetryable)
-  );
-
-  // ── Keep current plan (Codex-2hxff.16, data design §4) ────────────
-  const keep = createKeep(standing, () => data.org.id);
   /**
    * Each outcome takes focus as it appears: the button pressed may have
    * gone with the notice, and the line is what changed.
@@ -401,364 +349,6 @@
     }
     retryCount = 0;
     window.location.href = result.sessionUrl;
-  }
-
-  // ── The change dialog ──────────────────────────────────────────────
-  /** The button that opened the change dialog, for `tierChangeCloseFocus`. */
-  let tierChangeOpener: HTMLElement | null = null;
-
-  /**
-   * Where focus goes as the change dialog closes (W6): Keep's outcome line
-   * when the dialog's own Keep set one (it took focus as it appeared, and
-   * Melt calls this a moment later; `chooseTier` and `chooseIntervalSwitch`
-   * clear it on every open, so a line set now came from this dialog), else
-   * back to the button that opened it while it can still take focus
-   * (Cancel, Escape, a change refused), else the notice's Keep (a change set
-   * to wait swaps the button for a disabled "Starts {date}"), else the
-   * current plan's Manage plan link: an upgrade, or a switch into yearly,
-   * turns the card's button into a disabled "Current plan" in another branch,
-   * and nothing waits (C2-W2). Without it, focus fell to <body>.
-   */
-  function tierChangeCloseFocus(): HTMLElement | null {
-    if (keep.outcome) {
-      return document.querySelector<HTMLElement>('[data-testid="plan-move-outcome"]');
-    }
-    const back = tierChangeOpener;
-    if (back?.isConnected && !back.matches(':disabled')) return back;
-    return (
-      document.querySelector<HTMLElement>('[data-testid="plan-move-keep"]') ??
-      document.querySelector<HTMLElement>('.card--current [data-testid="tier-cta-manage"]')
-    );
-  }
-
-  /** The dialog opened afresh on `tier`, with nothing loaded yet. */
-  function resetTierChangeDialog(tier: SubscriptionTier) {
-    // A step inside the dialog opens it again: keep the first opener.
-    if (!tierChangeDialogOpen) {
-      tierChangeOpener =
-        document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    }
-    tierChangeDialogTier = tier;
-    tierChangeDialogOpen = true;
-    tierChangePreview = null;
-    tierChangePreviewError = '';
-    tierChangePreviewRetryable = true;
-    tierChangePreviewLoading = false;
-    switchTierError = '';
-    switchTierRetryable = true;
-    tierChangeNotice = '';
-    tierChangeNoticeTone = 'warning';
-    tierChangeStep = null;
-    tierChangeKeepError = '';
-  }
-
-  /**
-   * A plan card's button. While a move waits, a dearer plan asks first
-   * (`keep_first`); everything else opens the preview.
-   */
-  function chooseTier(tier: SubscriptionTier, isUpgrade: boolean) {
-    keep.clear();
-    upgradeClearedMove = null;
-    tierChangeDialogUpgrade = isUpgrade;
-    if (standing.moveShown && isUpgrade) {
-      resetTierChangeDialog(tier);
-      tierChangeStep = 'keep_first';
-      return;
-    }
-    openTierChangeDialog(tier);
-  }
-
-  /**
-   * The current plan's billing switch. Into yearly it is refused while
-   * anything waits (Q3): it starts a new period today. Into monthly it waits
-   * for the year's end too, so it joins what waits (Codex-2hxff.97, Q2): the
-   * preview says so.
-   */
-  function chooseIntervalSwitch(tier: SubscriptionTier) {
-    keep.clear();
-    upgradeClearedMove = null;
-    tierChangeDialogUpgrade = false;
-    if (standing.moveShown && billingInterval === 'year') {
-      resetTierChangeDialog(tier);
-      tierChangeStep = 'interval_while_moving';
-      return;
-    }
-    openTierChangeDialog(tier);
-  }
-
-  /**
-   * The dialog step a refusal asks for, when the page can show it: the
-   * server enforces the same rules, so a stale page or another client meets
-   * them as refusals. Without the move in hand there's nothing to name, so
-   * those fall through to a plain refusal and a re-read.
-   */
-  function stepForRefusal(detailsCode: string | undefined): TierChangeStep | null {
-    switch (detailsCode) {
-      case 'TIER_CHANGE_TWO_STEPS':
-        return 'two_steps';
-      case 'PENDING_MOVE_KEEP_FIRST':
-        return standing.pendingMove ? 'keep_first' : null;
-      case 'TIER_CHANGE_INTERVAL_WHILE_MOVING':
-        return standing.pendingMove ? 'interval_while_moving' : null;
-      default:
-        return null;
-    }
-  }
-
-  /**
-   * Open the tier-change confirmation dialog and fetch a fresh proration
-   * preview from Stripe. The dialog stays open while loading so the user
-   * sees a skeleton instead of a flash; the preview's `prorationDate` is
-   * pinned and threaded back into the commit so Stripe charges exactly
-   * the amount we display. `notice` says why the dialog is asking again.
-   */
-  async function openTierChangeDialog(
-    tier: SubscriptionTier,
-    notice = '',
-    noticeTone: 'warning' | 'info' = 'warning'
-  ) {
-    resetTierChangeDialog(tier);
-    tierChangePreviewLoading = true;
-    tierChangeNotice = notice;
-    tierChangeNoticeTone = noticeTone;
-
-    try {
-      const result = await previewSubscriptionTierChange({
-        organizationId: data.org.id,
-        newTierId: tier.id,
-        billingInterval,
-      });
-      // Guard against a stale preview landing after the user closed the
-      // dialog or opened a different tier — drop the result silently.
-      if (!tierChangeDialogOpen || tierChangeDialogTier?.id !== tier.id) {
-        return;
-      }
-      if (!result.success) {
-        const failure = failureOf(result);
-        const step = stepForRefusal(failure.detailsCode);
-        if (step) {
-          tierChangeStep = step;
-          return;
-        }
-        const refusal = describeRefusal(failure, 'change', data.org.name);
-        tierChangePreviewError = refusal.message;
-        tierChangePreviewRetryable = refusal.retryable;
-        if (refusal.refreshPlans) invalidateAll();
-        return;
-      }
-      tierChangePreview = result.data;
-    } catch (error) {
-      logger.warn('pricing: a plan-change preview got no answer', {
-        error: error instanceof Error ? error.message : String(error),
-      });
-      if (!tierChangeDialogOpen || tierChangeDialogTier?.id !== tier.id) {
-        return;
-      }
-      // No answer (the network dropped): fixed copy, never the error's own
-      // text, and a retry can work: a preview changes nothing.
-      tierChangePreviewError = m.subscription_checkout_error();
-      tierChangePreviewRetryable = true;
-    } finally {
-      if (tierChangeDialogTier?.id === tier.id) {
-        tierChangePreviewLoading = false;
-      }
-    }
-  }
-
-  function closeTierChangeDialog() {
-    tierChangeDialogOpen = false;
-    tierChangeDialogTier = null;
-    tierChangePreview = null;
-    tierChangePreviewError = '';
-    tierChangePreviewRetryable = true;
-    switchTierError = '';
-    switchTierRetryable = true;
-    tierChangePreviewLoading = false;
-    tierChangeNotice = '';
-    tierChangeNoticeTone = 'warning';
-    tierChangeStep = null;
-    tierChangeKeepError = '';
-    upgradeClearedMove = null;
-  }
-
-  /**
-   * The dialog's Keep: Continue in `keep_first` goes on to the upgrade
-   * preview; Keep Pro in `interval_while_moving` stops there (Q3: "keep Pro
-   * first and then switch" is two things the member does).
-   */
-  async function handleKeepFromDialog(tier: SubscriptionTier) {
-    if (tierChangeKeepLoading) return;
-    const step = tierChangeStep;
-    const move = standing.pendingMove;
-    tierChangeKeepLoading = true;
-    tierChangeKeepError = '';
-    let outcome: KeepOutcome;
-    try {
-      outcome = await keep.run();
-    } finally {
-      tierChangeKeepLoading = false;
-    }
-    if (!tierChangeDialogOpen || tierChangeDialogTier?.id !== tier.id) return;
-    if (outcome.kind === 'failed') {
-      tierChangeKeepError = keep.failedLine(move);
-      return;
-    }
-    if (outcome.kind === 'refused') {
-      tierChangeKeepError = outcome.message;
-      return;
-    }
-    if (outcome.kind === 'kept' && step === 'keep_first' && move) {
-      const plan = outcome.plan;
-      upgradeClearedMove = move;
-      await openTierChangeDialog(
-        tier,
-        move.kind === 'billing'
-          ? m.pricing_change_billing_cancelled({ currentPlan: plan })
-          : m.pricing_change_move_cancelled({ movingTo: move.tierName, currentPlan: plan }),
-        'info'
-      );
-      return;
-    }
-    closeTierChangeDialog();
-    keep.show(outcome, move);
-  }
-
-  /**
-   * The first of two steps (T1): the plan first, on the monthly billing the
-   * member has now. Two steps are asked only from monthly (contract
-   * 90bef17e), so this holds even before the page knows their billing.
-   */
-  function startFirstStep(tier: SubscriptionTier) {
-    billingInterval = 'month';
-    tierChangeDialogUpgrade = false;
-    openTierChangeDialog(tier);
-  }
-
-  async function handleSwitchTier(tier: SubscriptionTier) {
-    if (switchTierLoading) return;
-
-    // A move to a cheaper plan waits for the renewal: the member keeps the
-    // plan they have, so nothing on the page flips until the server says.
-    const waits = tierChangePreview?.takesEffect === 'period_end';
-    // A dearer plan on monthly, from yearly (C(b), Codex-2hxff.97): the plan
-    // changes now, on yearly billing, and monthly billing waits for the
-    // year's end.
-    const billingWaits = tierChangePreview?.billingChange != null;
-
-    switchTierLoading = tier.id;
-    switchTierError = '';
-    switchTierRetryable = true;
-
-    // Optimistic flip — both tier and interval may change in a single swap.
-    // A change never touches a pending cancellation: the page refuses one
-    // while set to cancel (Q2), and so does the server.
-    const putBack = standing.flip({
-      tierId: waits ? null : tier.id,
-      billingInterval: waits || billingWaits ? null : billingInterval,
-    });
-
-    try {
-      const result = await changeSubscriptionTier({
-        organizationId: data.org.id,
-        newTierId: tier.id,
-        billingInterval,
-        // Thread the preview's prorationDate through so Stripe charges
-        // exactly what the dialog displayed. Stripe re-runs the calc
-        // against Date.now() if omitted — meaning a slow-clicking user
-        // could be charged a different amount than they confirmed.
-        prorationDate: tierChangePreview?.prorationDate,
-        // A switch into yearly billing cannot be pinned that way, and a plan
-        // change that leaves yearly billing (C(b)) charges at a yearly price
-        // the price check never reads: either one's figures go back to be
-        // re-checked, and a difference is refused as an expired preview
-        // below (Codex-2hxff.96, .103).
-        ...(tierChangePreview?.quote && { quote: tierChangePreview.quote }),
-        // Every change bills the price read at confirm: a change that waits at
-        // the renewal with no notice, and one that a price saved since turned
-        // into an upgrade charges its part-period now. So the price the
-        // dialog showed always goes back, and a different one is refused as
-        // an expired preview below (on a billing wait it is
-        // `billingChange.amountCents`; review C1 cycle 2 L4, cycle 3 L4-a).
-        ...(tierChangePreview && {
-          newRecurringAmountCents: tierChangePreview.newRecurringAmountCents,
-        }),
-      });
-      if (!result.success) {
-        putBack();
-        // `in` narrows to the failure: apps/web is not `strict`, so the
-        // `!result.success` above does not.
-        if ('code' in result && result.code === 'TIER_CHANGE_PREVIEW_EXPIRED') {
-          // The preview is only good for 10 minutes, or a switch to yearly
-          // billing's figures moved since it (Codex-2hxff.15, .96), and nothing
-          // changed: show a fresh one and ask again, so the subscriber pays
-          // what they confirmed.
-          await openTierChangeDialog(
-            tier,
-            m.subscription_tier_change_preview_expired()
-          );
-          return;
-        }
-        const failure = failureOf(result);
-        const step = stepForRefusal(failure.detailsCode);
-        if (step) {
-          // A move was made elsewhere since the preview: ask its question.
-          tierChangePreview = null;
-          tierChangeStep = step;
-          return;
-        }
-        const refusal = describeRefusal(failure, 'change', data.org.name);
-        // A waiting move's confirm that a retry can fix keeps the plain
-        // "We couldn't change your plan." beside Switch on… (page 1 state 3):
-        // nothing was written, so pressing it again is safe.
-        switchTierError =
-          waits && refusal.retryable
-            ? m.pricing_refusal_change_refused()
-            : refusal.message;
-        switchTierRetryable = refusal.retryable;
-        if (refusal.refreshPlans) {
-          invalidateAll();
-        }
-        return;
-      }
-      if (waits || billingWaits) {
-        // The server's row carries what waits, for the notice and the cards.
-        standing.take(result.data);
-      } else {
-        // A change now replaces any waiting move (a same-price switch, Q4);
-        // the optimistic flip above stands, as before.
-        standing.moveReplaced();
-      }
-      closeTierChangeDialog();
-      await tellTheRest();
-    } catch (error) {
-      logger.warn('pricing: a plan change got no answer', {
-        error: error instanceof Error ? error.message : String(error),
-      });
-      // No answer is not "it failed": the change, and its proration charge,
-      // may have gone through. So neither roll back nor offer a retry that
-      // could charge again: say so, and re-read the plan, which the page
-      // re-seeds from the fresh payload. Fixed copy (Codex-2hxff.69).
-      switchTierError = m.pricing_refusal_change_unconfirmed();
-      switchTierRetryable = false;
-      // Whether the upgrade went through is unknown, so the line saying
-      // the member is still on their plan would not be true.
-      upgradeClearedMove = null;
-      try {
-        await invalidateAll();
-      } catch (refreshError) {
-        // The re-read failed too: still "couldn't confirm", but the page was
-        // not refreshed, so the copy asks for a reload instead of saying so.
-        logger.warn('pricing: re-reading the plan after an unconfirmed change failed', {
-          error:
-            refreshError instanceof Error
-              ? refreshError.message
-              : String(refreshError),
-        });
-        switchTierError = m.pricing_refusal_change_unconfirmed_reload();
-      }
-    } finally {
-      switchTierLoading = null;
-    }
   }
 
   // ── Lifecycle ──────────────────────────────────────────────────────
@@ -1308,7 +898,7 @@
                   {:else if intervalMismatch}
                     <Button
                       variant="primary"
-                      onclick={() => chooseIntervalSwitch(tier)}
+                      onclick={() => change.chooseInterval(tier)}
                       class="tier-cta"
                       data-testid="tier-cta-switch-interval"
                       aria-label="Switch to {billingInterval === 'year' ? 'annual' : 'monthly'} billing"
@@ -1361,7 +951,7 @@
                     : false}
                   <Button
                     variant={isRecommended ? 'primary' : 'secondary'}
-                    onclick={() => chooseTier(tier, isUpgrade)}
+                    onclick={() => change.chooseTier(tier, isUpgrade)}
                     class="tier-cta"
                     data-testid="tier-cta-switch"
                     aria-label="Switch to {tier.name}"
@@ -1672,23 +1262,23 @@
      commits using the same prorationDate so Stripe charges what we displayed.
      A move to a cheaper plan waits for the renewal instead (Codex-2hxff.16):
      nothing is charged and the dialog says until when the plan is kept. Some
-     choices ask a question before any preview (`tierChangeStep`).
+     choices ask a question before any preview (`change.step`).
      ═══════════════════════════════════════════════════════════════════ -->
 {#snippet emphasised(parts: MessagePart[])}{#each parts as part, i (i)}{#if part.strong}<b>{part.text}</b>{:else}{part.text}{/if}{/each}{/snippet}
 
-<Dialog.Root bind:open={tierChangeDialogOpen} closeFocus={tierChangeCloseFocus}>
+<Dialog.Root bind:open={change.open} closeFocus={change.closeFocus}>
   <Dialog.Content size="sm">
     <Dialog.Header>
       <Dialog.Title>{tierChangeTitle}</Dialog.Title>
     </Dialog.Header>
 
     <Dialog.Body>
-      {#if tierChangeNotice && !(tierChangeNoticeTone === 'info' && switchTierError)}
-        <Alert variant={tierChangeNoticeTone} data-testid="tier-change-notice">
-          {tierChangeNotice}
+      {#if change.notice && !(change.noticeTone === 'info' && change.switchError)}
+        <Alert variant={change.noticeTone} data-testid="tier-change-notice">
+          {change.notice}
         </Alert>
       {/if}
-      {#if tierChangeStep === 'keep_first' && tierChangeDialogTier && standing.pendingMove}
+      {#if change.step === 'keep_first' && change.tier && standing.pendingMove}
         <!-- A dearer plan while a move waits, step 1 (page 1 state 6):
              Continue keeps the current plan (no money moves), then the
              usual upgrade preview is fair to the penny. -->
@@ -1699,7 +1289,7 @@
                 m.pricing_change_keep_first_billing,
                 {
                   date: formatSentenceDate(standing.pendingMove.effectiveAt),
-                  plan: tierChangeDialogTier.name,
+                  plan: change.tier.name,
                 },
                 ['date']
               )
@@ -1711,17 +1301,17 @@
                 {
                   movingTo: standing.pendingMove.tierName,
                   date: formatSentenceDate(standing.pendingMove.effectiveAt),
-                  plan: tierChangeDialogTier.name,
+                  plan: change.tier.name,
                 },
                 ['movingTo']
               )
             )}
           {/if}
         </p>
-        {#if tierChangeKeepError}
-          <Alert variant="error">{tierChangeKeepError}</Alert>
+        {#if change.keepError}
+          <Alert variant="error">{change.keepError}</Alert>
         {/if}
-      {:else if tierChangeStep === 'interval_while_moving' && standing.pendingMove}
+      {:else if change.step === 'interval_while_moving' && standing.pendingMove}
         <!-- A billing switch while a move waits (Q3, page 1 state 12). -->
         <Alert variant="info" data-testid="tier-change-interval-while-moving">
           {m.pricing_change_interval_while_moving({
@@ -1730,10 +1320,10 @@
             currentPlan: standing.planName,
           })}
         </Alert>
-        {#if tierChangeKeepError}
-          <Alert variant="error">{tierChangeKeepError}</Alert>
+        {#if change.keepError}
+          <Alert variant="error">{change.keepError}</Alert>
         {/if}
-      {:else if tierChangeStep === 'two_steps' && tierChangeDialogTier}
+      {:else if change.step === 'two_steps' && change.tier}
         <!-- A cheaper plan on yearly billing, from monthly (T1, page 1
              state 10): the plan first, on the monthly billing the member
              has now. Only that way round takes two steps (contract
@@ -1746,7 +1336,7 @@
               emphasise(
                 m.pricing_change_two_steps_first,
                 {
-                  target: m.pricing_change_plan_on_billing_month({ plan: tierChangeDialogTier.name }),
+                  target: m.pricing_change_plan_on_billing_month({ plan: change.tier.name }),
                   currentPlan: standing.planName,
                   date: standing.periodEnd ? formatSentenceDate(standing.periodEnd) : '',
                 },
@@ -1759,7 +1349,7 @@
               emphasise(
                 m.pricing_change_two_steps_second_to_year,
                 {
-                  plan: tierChangeDialogTier.name,
+                  plan: change.tier.name,
                   billing: m.pricing_change_billing_year(),
                 },
                 ['billing']
@@ -1768,7 +1358,7 @@
           </li>
         </ol>
       {:else}
-        <Awaits value={tierChangePreviewLoading ? PENDING : true}>
+        <Awaits value={change.previewLoading ? PENDING : true}>
         {#snippet waiting()}
           <div class="tier-change-skeleton" aria-busy="true">
             <Skeleton height="var(--space-5)" />
@@ -1777,19 +1367,19 @@
           </div>
         {/snippet}
         {#snippet children()}
-        {#if tierChangePreviewError}
-        <Alert variant="error">{tierChangePreviewError}</Alert>
-      {:else if tierChangePreview && tierChangeDialogTier}
+        {#if change.previewError}
+        <Alert variant="error">{change.previewError}</Alert>
+      {:else if change.preview && change.tier}
         <dl class="tier-change-summary">
           <div class="tier-change-summary__line tier-change-summary__line--head">
             <dt>{m.pricing_change_charged_today()}</dt>
             <dd class="tier-change-summary__amount">
-              {formatPrice(tierChangePreview.amountDueCents)}
+              {formatPrice(change.preview.amountDueCents)}
             </dd>
           </div>
-          {#if tierChangePreview.prorationLineItems.length > 0}
+          {#if change.preview.prorationLineItems.length > 0}
             <ul class="tier-change-summary__lines">
-              {#each tierChangePreview.prorationLineItems as line, idx (idx)}
+              {#each change.preview.prorationLineItems as line, idx (idx)}
                 <li>
                   <span>{line.description ?? 'Proration adjustment'}</span>
                   <span
@@ -1802,41 +1392,41 @@
             </ul>
           {/if}
           <div class="tier-change-summary__line tier-change-summary__line--recurring">
-            {#if tierChangePreview.billingChange}
+            {#if change.preview.billingChange}
               <!-- The monthly bill waits for the year's end (Codex-2hxff.97). -->
               <dt>
-                {m.pricing_change_then_month({ price: formatPrice(tierChangePreview.billingChange.amountCents) })}
+                {m.pricing_change_then_month({ price: formatPrice(change.preview.billingChange.amountCents) })}
               </dt>
               <dd class="tier-change-summary__period">
-                {m.pricing_change_starting({ date: formatSentenceDate(tierChangePreview.billingChange.effectiveAt) })}
+                {m.pricing_change_starting({ date: formatSentenceDate(change.preview.billingChange.effectiveAt) })}
               </dd>
             {:else}
               <dt>
-                {tierChangePreview.newRecurringInterval === 'month'
-                  ? m.pricing_change_then_month({ price: formatPrice(tierChangePreview.newRecurringAmountCents) })
-                  : m.pricing_change_then_year({ price: formatPrice(tierChangePreview.newRecurringAmountCents) })}
+                {change.preview.newRecurringInterval === 'month'
+                  ? m.pricing_change_then_month({ price: formatPrice(change.preview.newRecurringAmountCents) })
+                  : m.pricing_change_then_year({ price: formatPrice(change.preview.newRecurringAmountCents) })}
               </dt>
               <dd class="tier-change-summary__period">
-                {m.pricing_change_starting({ date: formatSentenceDate(tierChangePreview.currentPeriodEnd) })}
+                {m.pricing_change_starting({ date: formatSentenceDate(change.preview.currentPeriodEnd) })}
               </dd>
             {/if}
           </div>
         </dl>
-        {#if tierChangePreview.billingChange}
+        {#if change.preview.billingChange}
           <!-- Leaving yearly billing waits for the end of the year paid for
                (Codex-2hxff.97, states A1, B1, C1, D1): nothing is credited. -->
-          {@const billing = tierChangePreview.billingChange}
-          {@const replaces = tierChangePreview.replaces}
-          {@const samePlan = tierChangeDialogTier.id === standing.tierId}
+          {@const billing = change.preview.billingChange}
+          {@const replaces = change.preview.replaces}
+          {@const samePlan = change.tier.id === standing.tierId}
           <p class="tier-change-wait" data-testid="tier-change-wait">
-            {#if tierChangePreview.takesEffect === 'now'}
+            {#if change.preview.takesEffect === 'now'}
               {@render emphasised(
                 emphasise(
-                  tierChangePreview.amountDueCents > 0
+                  change.preview.amountDueCents > 0
                     ? m.pricing_change_upgrade_then_billing_month
                     : m.pricing_change_same_price_then_billing_month,
                   {
-                    plan: tierChangeDialogTier.name,
+                    plan: change.tier.name,
                     date: formatSentenceDate(billing.effectiveAt),
                   },
                   ['plan', 'date']
@@ -1853,7 +1443,7 @@
                   ['date', 'price']
                 )
               )}
-            {:else if replaces && replaces.tierId === tierChangeDialogTier.id && replaces.interval === 'year'}
+            {:else if replaces && replaces.tierId === change.tier.id && replaces.interval === 'year'}
               <!-- The same plan, waiting on yearly billing (D1): "instead of
                    £50 a year". -->
               {@render emphasised(
@@ -1862,7 +1452,7 @@
                   {
                     currentPlan: standing.planName,
                     date: formatSentenceDate(billing.effectiveAt),
-                    plan: tierChangeDialogTier.name,
+                    plan: change.tier.name,
                     price: priceInWords(billing.amountCents),
                     movingPrice: priceInWords(replaces.amountCents),
                   },
@@ -1876,7 +1466,7 @@
                   {
                     currentPlan: standing.planName,
                     date: formatSentenceDate(billing.effectiveAt),
-                    plan: tierChangeDialogTier.name,
+                    plan: change.tier.name,
                     price: priceInWords(billing.amountCents),
                   },
                   ['currentPlan', 'date', 'plan', 'price']
@@ -1884,25 +1474,25 @@
               )}
             {/if}
           </p>
-          {#if tierChangePreview.takesEffect === 'period_end' && !switchTierError && !replaces}
+          {#if change.preview.takesEffect === 'period_end' && !change.switchError && !replaces}
             <p class="tier-change-aside">
               {samePlan
                 ? m.pricing_change_wait_aside_billing()
                 : m.pricing_change_wait_aside({ currentPlan: standing.planName })}
             </p>
           {/if}
-        {:else if tierChangePreview.takesEffect === 'period_end'}
+        {:else if change.preview.takesEffect === 'period_end'}
           <!-- The decided line (T3): the member keeps what they paid for
                until the renewal, so there is no credit to mention. -->
           <p class="tier-change-wait" data-testid="tier-change-wait">
-            {#if replacingMove && standing.pendingMove}
+            {#if change.replacing && standing.pendingMove}
               {@render emphasised(
                 emphasise(
                   m.pricing_change_wait_instead,
                   {
                     currentPlan: standing.planName,
-                    date: formatSentenceDate(tierChangePreview.currentPeriodEnd),
-                    plan: tierChangeDialogTier.name,
+                    date: formatSentenceDate(change.preview.currentPeriodEnd),
+                    plan: change.tier.name,
                     movingTo: standing.pendingMove.tierName,
                   },
                   ['currentPlan', 'date', 'plan']
@@ -1914,36 +1504,36 @@
                   m.pricing_change_wait,
                   {
                     currentPlan: standing.planName,
-                    date: formatSentenceDate(tierChangePreview.currentPeriodEnd),
+                    date: formatSentenceDate(change.preview.currentPeriodEnd),
                   },
                   ['currentPlan', 'date']
                 )
               )}
             {/if}
           </p>
-          {#if !switchTierError && !replacingMove}
+          {#if !change.switchError && !change.replacing}
             <p class="tier-change-aside">
               {m.pricing_change_wait_aside({ currentPlan: standing.planName })}
             </p>
           {/if}
-        {:else if !tierChangePreview.isUpgrade && tierChangePreview.amountDueCents <= 0 && tierChangePreview.prorationLineItems.length > 0}
+        {:else if !change.preview.isUpgrade && change.preview.amountDueCents <= 0 && change.preview.prorationLineItems.length > 0}
           <p class="tier-change-summary__note">
             {m.pricing_change_credit_note()}
           </p>
         {/if}
-        {#if switchTierError}
-          <Alert variant="error">{switchTierError}</Alert>
-          {#if upgradeClearedMove}
+        {#if change.switchError}
+          <Alert variant="error">{change.switchError}</Alert>
+          {#if change.clearedMove}
             <!-- Step 2 refused after step 1 cleared the move (page 1 state
                  8): it is not put back by itself. -->
             <p class="tier-change-aside" data-testid="tier-change-move-cleared">
-              {upgradeClearedMove.kind === 'billing'
+              {change.clearedMove.kind === 'billing'
                 ? m.pricing_change_declined_after_keep_billing({
                     currentPlan: standing.planName,
                   })
                 : m.pricing_change_declined_after_keep({
                     currentPlan: standing.planName,
-                    movingTo: upgradeClearedMove.tierName,
+                    movingTo: change.clearedMove.tierName,
                   })}
             </p>
           {/if}
@@ -1955,64 +1545,64 @@
     </Dialog.Body>
 
     <Dialog.Footer>
-      {#if tierChangeStep === 'keep_first' && tierChangeDialogTier}
-        {@const tier = tierChangeDialogTier}
+      {#if change.step === 'keep_first' && change.tier}
+        {@const tier = change.tier}
         <Button
           variant="ghost"
           data-testid="tier-change-dialog-cancel"
-          onclick={closeTierChangeDialog}
+          onclick={change.close}
         >
           {m.pricing_change_cancel()}
         </Button>
         <Button
           variant="primary"
-          loading={tierChangeKeepLoading}
+          loading={change.keeping}
           data-testid="tier-change-dialog-continue"
-          onclick={() => handleKeepFromDialog(tier)}
+          onclick={() => change.keepPlan(tier)}
         >
           {m.pricing_change_continue()}
         </Button>
-      {:else if tierChangeStep === 'interval_while_moving' && tierChangeDialogTier}
-        {@const tier = tierChangeDialogTier}
+      {:else if change.step === 'interval_while_moving' && change.tier}
+        {@const tier = change.tier}
         <Button
           variant="ghost"
           data-testid="tier-change-dialog-close"
-          onclick={closeTierChangeDialog}
+          onclick={change.close}
         >
           {m.pricing_refusal_close()}
         </Button>
         <Button
           variant="secondary"
-          loading={tierChangeKeepLoading}
+          loading={change.keeping}
           data-testid="tier-change-dialog-keep"
-          onclick={() => handleKeepFromDialog(tier)}
+          onclick={() => change.keepPlan(tier)}
         >
           {m.pricing_change_keep_plan({ plan: standing.planName })}
         </Button>
-      {:else if tierChangeStep === 'two_steps' && tierChangeDialogTier}
-        {@const tier = tierChangeDialogTier}
+      {:else if change.step === 'two_steps' && change.tier}
+        {@const tier = change.tier}
         <Button
           variant="ghost"
           data-testid="tier-change-dialog-close"
-          onclick={closeTierChangeDialog}
+          onclick={change.close}
         >
           {m.pricing_refusal_close()}
         </Button>
         <Button
           variant="primary"
           data-testid="tier-change-dialog-first-step"
-          onclick={() => startFirstStep(tier)}
+          onclick={() => change.startFirstStep(tier)}
         >
           {m.pricing_change_start_first_step_month({ plan: tier.name })}
         </Button>
-      {:else if tierChangeRefusedForGood}
+      {:else if change.refusedForGood}
         <!-- Refused for a reason a retry won't change (Codex-2hxff.69): the
              reason above, and a single Close in place of Cancel and Try
              again or Confirm. -->
         <Button
           variant="primary"
           data-testid="tier-change-dialog-close"
-          onclick={closeTierChangeDialog}
+          onclick={change.close}
         >
           {m.pricing_refusal_close()}
         </Button>
@@ -2020,35 +1610,35 @@
       <Button
         variant="ghost"
         data-testid="tier-change-dialog-cancel"
-        onclick={closeTierChangeDialog}
+        onclick={change.close}
       >
         {m.pricing_change_cancel()}
       </Button>
-      {#if tierChangePreview && tierChangeDialogTier}
+      {#if change.preview && change.tier}
         <Button
           variant="primary"
-          onclick={() => tierChangeDialogTier && handleSwitchTier(tierChangeDialogTier)}
-          loading={switchTierLoading === tierChangeDialogTier.id}
+          onclick={() => change.tier && change.confirm(change.tier)}
+          loading={change.switching === change.tier.id}
           data-testid="tier-change-dialog-confirm"
         >
-          {tierChangePreview.takesEffect === 'period_end'
+          {change.preview.takesEffect === 'period_end'
             ? m.pricing_change_confirm_on({
                 date: formatSentenceDate(
-                  tierChangePreview.billingChange?.effectiveAt ??
-                    tierChangePreview.currentPeriodEnd
+                  change.preview.billingChange?.effectiveAt ??
+                    change.preview.currentPeriodEnd
                 ),
               })
-            : tierChangePreview.amountDueCents > 0
+            : change.preview.amountDueCents > 0
               ? m.pricing_change_confirm_pay({
-                  amount: formatPrice(tierChangePreview.amountDueCents),
+                  amount: formatPrice(change.preview.amountDueCents),
                 })
               : m.pricing_change_confirm_switch()}
         </Button>
-      {:else if tierChangePreviewError}
+      {:else if change.previewError}
         <Button
           variant="primary"
           data-testid="tier-change-dialog-retry"
-          onclick={() => tierChangeDialogTier && openTierChangeDialog(tierChangeDialogTier)}
+          onclick={() => change.tier && change.ask(change.tier)}
         >
           {m.pricing_change_try_again()}
         </Button>
