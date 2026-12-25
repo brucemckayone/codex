@@ -39,6 +39,7 @@ function countingApi({ failFollowing = false } = {}) {
         items: [],
         pagination: { page: 1, limit: 1, total: 0, totalPages: 0 },
       })),
+      listPiecesOpenedByPortals: vi.fn(async () => []),
     },
     subscription: {
       getCurrent: vi.fn(async () => null),
@@ -172,8 +173,11 @@ describe('one request: the frame and a place ask once', () => {
       readViewerInside(place, ORG, { id: 'u1' }),
       frame.tiers.list(ORG),
       readCardAccess(place, ORG),
+      readCardAccess(frame, ORG),
       readViewer(place, ORG),
     ]);
+
+    expect(fake.access.listPiecesOpenedByPortals).toHaveBeenCalledTimes(1);
 
     expect(fake.org.isFollowing).toHaveBeenCalledTimes(1);
     expect(fake.org.getMyMembership).toHaveBeenCalledTimes(1);

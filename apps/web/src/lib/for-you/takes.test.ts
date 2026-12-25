@@ -283,6 +283,35 @@ function takesOf2(
 
 // The card's foot, where it takes nothing (prototype H, kit/card.js `foot`):
 // the piece's own access, in words, so an open card still says what it is.
+// A followers', a members' and a paid piece in a portal they are in: the
+// card asked for a follow, a membership and money for what they can open.
+describe('a piece in a portal of theirs', () => {
+  const NOBODY: ForYouAccess = { ...OUTSIDE, following: false };
+
+  it.each([
+    ['for sale', forSale, '£12.00'],
+    ['for members', onCircle, 'Members'],
+    ['for members or for sale', hybrid, '£8.00'],
+    ['for followers', followers, 'Followers'],
+  ])('%s: takes nothing, and has no Buy', (_kind, item, asks) => {
+    expect(say(item, NOBODY)).toBe(asks);
+    // A copy kept from before the read, and a portal that holds another piece.
+    expect(say(item, { ...NOBODY, inPortals: ['another'] })).toBe(asks);
+
+    const theirs = { ...NOBODY, inPortals: [item.id] };
+    expect(say(item, theirs)).toBeNull();
+    expect(cardTakes(item, { ok: true, value: theirs })).not.toHaveProperty(
+      'buy'
+    );
+  });
+
+  it('one they bought by itself still says Bought', () => {
+    expect(
+      say(forSale, { ...NOBODY, bought: ['sale'], inPortals: ['sale'] })
+    ).toBe('Bought');
+  });
+});
+
 describe('accessLineOf: what an open piece is, in its foot', () => {
   it('says Free, Free for followers, or Included with membership', () => {
     expect(accessLineOf(free, OUTSIDE)).toBe('Free');
@@ -295,6 +324,23 @@ describe('accessLineOf: what an open piece is, in its foot', () => {
     expect(accessLineOf(onCircle, OUTSIDE)).toBeNull();
     expect(accessLineOf(forSale, OUTSIDE)).toBeNull();
     expect(accessLineOf(forSale, { ...OUTSIDE, bought: ['sale'] })).toBeNull();
+  });
+
+  it('says a portal of theirs opens it, only where nothing else does', () => {
+    const inside = {
+      ...OUTSIDE,
+      following: false,
+      inPortals: ['sale', 'circle-only', 'hybrid', 'followers'],
+    };
+    for (const item of [forSale, onCircle, hybrid, followers]) {
+      expect(accessLineOf(item, inside)).toBe('In a portal of yours');
+    }
+    expect(accessLineOf(followers, { ...inside, following: true })).toBe(
+      'Free for followers'
+    );
+    expect(accessLineOf(hybrid, { ...inside, tierId: 'circle' })).toBe(
+      'Included with membership'
+    );
   });
 
   it('rides with a card’s takes, and never guesses with the access unread', () => {

@@ -324,22 +324,32 @@ export async function readCatalogue(
 }
 
 /**
- * Your standing: what opens the cards and the membership behind it. Both
+ * Your standing: what opens the cards and the membership behind it. All
  * or nothing, as the cards' access always was: a card must never price
- * what was bought, nor say Members to a member.
+ * what was bought or what a portal of theirs opens, nor say Members to a
+ * member.
+ *
+ * WHAT MAKES IT STALE. Their library version moves with what they bought, a
+ * refund, a dispute opened, won or lost, a portal's subscription begun or
+ * ended, and a support grant given or taken back; their membership moves its
+ * own; a portal changed, or a practice added to one, moves the org's portals
+ * version. What simply runs out on its date (a membership, a portal's
+ * subscription, a grant) moves none of them until its event arrives, so its
+ * cards wait for that or for the next read.
  */
 export function readStanding(
   api: Api,
   orgId: string
 ): Promise<ForYouRead<OrgStanding>> {
   return part('standing', orgId, async () => {
-    const [viewer, bought] = await Promise.all([
+    const [viewer, bought, inPortals] = await Promise.all([
       readViewer(api, orgId, false),
       readBought(api),
+      api.access.listPiecesOpenedByPortals(orgId),
     ]);
     const member = viewer.member;
     return {
-      ...accessOf(viewer, bought),
+      ...accessOf(viewer, bought, inPortals),
       membership: member
         ? {
             tierId: member.tier.id,

@@ -116,29 +116,36 @@ export async function readBought(api: Api): Promise<string[]> {
 }
 
 /** What opens the cards for this person (5.4): a label, never a gate. */
-export function accessOf(viewer: Viewer, bought: string[]): ForYouAccess {
+export function accessOf(
+  viewer: Viewer,
+  bought: string[],
+  inPortals: string[]
+): ForYouAccess {
   return {
     team: viewer.team,
     tierId: viewer.member?.tier.id ?? null,
     following: viewer.following,
     bought,
+    inPortals,
   };
 }
 
 /**
  * What opens the cards, alone (Codex-4mxee.6: the kind views and a topic's
- * page say what each card takes, and filter by it). Both or nothing, as For
- * you's: a card must never price what was bought, nor say Members to a member.
+ * page say what each card takes, and filter by it). All or nothing, as For
+ * you's: a card must never price what was bought or what a portal of theirs
+ * opens, nor say Members to a member.
  */
 export async function readCardAccess(
   api: Api,
   orgId: string
 ): Promise<ForYouAccess> {
-  const [viewer, bought] = await Promise.all([
+  const [viewer, bought, inPortals] = await Promise.all([
     readViewer(api, orgId, false),
     readBought(api),
+    api.access.listPiecesOpenedByPortals(orgId),
   ]);
-  return accessOf(viewer, bought);
+  return accessOf(viewer, bought, inPortals);
 }
 
 /**

@@ -1282,6 +1282,12 @@ export interface EditorPracticeView {
    * flat 0 while this field was absent — an under-claim on every course.
    */
   durationSeconds: number | null;
+  /**
+   * Saving this curriculum would take the piece out of the public library: it
+   * is there today, and the save closes it to everybody outside a portal
+   * (`leavesLibraryOnSave`, @codex/constants). OPTIONAL-additive.
+   */
+  leavesLibrary?: boolean;
   sortOrder: number;
 }
 
@@ -1312,6 +1318,12 @@ export interface EditorStageView {
  */
 export interface EditorCurriculum {
   courseId: string;
+  /**
+   * Somebody new could join today: the portal has a price, a plan on sale, or
+   * a membership that includes it. It says nothing of people already in it.
+   * OPTIONAL-additive.
+   */
+  joinable?: boolean;
   stages: EditorStageView[];
 }
 
