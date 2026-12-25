@@ -127,7 +127,7 @@ export function layOut(page: Measured, { eye, from, going }: Source): Laid {
       put(title.t - 6, mid);
       put(title.b + 10, mid);
       // Past the line under the title, which on this window reaches the middle.
-      put(page.say + 34, mid);
+      put(page.say + 64, mid);
       if (topics.length) put(topics[0].t - 104, x0 + 26);
     }
     for (const { t } of topics.slice(0, 1)) put(t, x0);
@@ -156,7 +156,7 @@ export function layOut(page: Measured, { eye, from, going }: Source): Laid {
     widths = [
       [y0, phone ? 0.9 : 0.012 * S],
       [y0 + 60, phone ? 5 : 8],
-      ...((phone ? [[title.b, 11]] : []) as Way),
+      phone ? [title.b, 11] : [Math.max(page.say, title.b + 10), 11],
       [first - (phone ? 70 : 110), phone ? 22 : 34],
       [Math.max(down, first + 1), phone ? 13 : 20],
       [end - 220, phone ? 14 : 30],
