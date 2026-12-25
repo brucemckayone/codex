@@ -34,6 +34,7 @@ function page(over: Partial<Measured> = {}): Measured {
     narrow: false,
     mark: edges(672, 18, 96, 96),
     halves: [edges(48, 120, 600, 120), edges(800, 120, 420, 120)],
+    say: 310,
     topics,
     find: { t: 800, b: 860 },
     passed: [
@@ -151,6 +152,21 @@ describe('on a phone', () => {
     // They lie from the last topic to the first.
     expect(share.indexOf(Math.max(...share))).toBe(3);
   });
+});
+
+it('on a tablet, comes down past the line under the title before it goes to the left', () => {
+  const tablet = page({
+    vw: 768,
+    narrow: true,
+    mark: edges(346, 70, 76, 76),
+    halves: [edges(26, 165, 320, 60), edges(436, 165, 230, 60)],
+    say: 295,
+    topics: [0, 1, 2].map((i) => edges(122, 560 + i * 108, 200, 60)),
+    boxes: [[26, 248, 340, 47]],
+  });
+  // Beside the last of its words, and not over them.
+  for (const { l } of at(tablet, 285)) expect(l).toBeGreaterThan(366);
+  expect(at(tablet, 550)[0].r).toBeLessThan(122);
 });
 
 describe('with less on the page', () => {

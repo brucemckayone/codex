@@ -43,7 +43,7 @@ export const FRAG = [
   `if(u_touch.z>0.){float l=length(P-u_touch.xy);v+=sin(l*.05/u_k-T*5.)*exp(-l/(320.*u_k))*u_touch.z*.6;}`,
   `v+=(noise(vec2(P.x*.0040/u_k+T*.045,v*.17-T*.12))-.5)*2.6+(noise(vec2(P.x*.0125/u_k-T*.12,v*.45+T*.07))-.5)*.8;`,
   `float id=floor(v),h=hash(vec2(id,1.)),n=noise(vec2(P.x*.0052/u_k+h*50.+T*(.07+.10*h),id*1.3)),x=(P.x-u_lake.z)/(u_lake.w*(.7+d/(u_vh*.9))),path=exp(-x*x),spark=smoothstep(.26,.74,noise(vec2(P.x*.021/u_k+h*31.,id*2.3-T*.55))),a=lines(v,.27*smoothstep(.34,.86,n)*(1.+.6*path),sp);`,
-  `col=mix(col,vec3(1.,.855,.63),path*mix(.60,.16,t)*on);a*=1.-path*spark*.92;return mix(col,mix(mix(RED,vec3(.78,.27,.17),t),MARK,path),a*.62*hush*on*(1.-smoothstep(u_lake.y-u_vh*.35,u_lake.y,P.y)));`,
+  `col=mix(col,mix(vec3(1.,.855,.63),vec3(.66,.17,.08),t),path*mix(.60,.34,t)*on);a*=1.-path*spark*.92;return mix(col,mix(mix(RED,vec3(.78,.27,.17),t),MARK,path),a*.62*hush*on*(1.-smoothstep(u_lake.y-u_vh*.35,u_lake.y,P.y)));`,
   `}`,
   `void main(){`,
   `vec2 P=vec2(gl_FragCoord.x/u_dpr,u_top+u_css.y-gl_FragCoord.y/u_dpr);vec2 q=textureLod(u_quiet,P/u_page,0.).rg;`,

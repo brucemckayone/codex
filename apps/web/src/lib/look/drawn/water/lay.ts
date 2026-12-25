@@ -36,6 +36,8 @@ export interface Measured {
   mark: Edges;
   /** The words of the title, on either side of the water; one where it is not parted. */
   halves: readonly Edges[];
+  /** The foot of the line under the title. */
+  say: number;
   /** Round each topic's words, in their order. */
   topics: readonly Edges[];
   /** The finding line. */
@@ -124,6 +126,8 @@ export function layOut(page: Measured, { eye, from, going }: Source): Laid {
     } else {
       put(title.t - 6, mid);
       put(title.b + 10, mid);
+      // Past the line under the title, which on this window reaches the middle.
+      put(page.say + 34, mid);
       if (topics.length) put(topics[0].t - 104, x0 + 26);
     }
     for (const { t } of topics.slice(0, 1)) put(t, x0);

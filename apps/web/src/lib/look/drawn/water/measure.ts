@@ -136,6 +136,7 @@ export function measurer(root: HTMLElement) {
           b: lies.bottom - corner.top,
         },
         halves,
+        say: wordsIn('.xv-say')?.b ?? 0,
         topics,
         find: find && {
           t: rectOf(find).y,

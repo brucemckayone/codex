@@ -85,7 +85,7 @@
 
 /* ── narrow: the water keeps to the left, and one leaves it above each topic ── */
 @media (max-width:63.99rem){
- .xv-top .dr-wrap{padding-top:10.4rem}.xv-mark{top:4.4rem;width:5rem;height:5rem;margin-left:-2.5rem}.xv-ts{display:block;margin-top:clamp(9rem,20svh,12rem)}.xv-ts li{padding:0 0 2.9rem 6rem}.xv-t b{font-size:2.1rem}.xv-t__n{margin-top:.25rem}.xv-t__d{display:none!important}
+ .xv-top .dr-wrap{padding-top:10.4rem}.xv-mark{top:4.4rem;width:5rem;height:5rem;margin-left:-2.5rem}.xv-ts{display:block;margin-top:clamp(13rem,26svh,17rem)}.xv-ts li{padding:0 0 2.9rem 6rem}.xv-t b{font-size:2.1rem}.xv-t__n{margin-top:.25rem}.xv-t__d{display:none!important}
  .xv-find{margin-top:1rem}.xv-find .xv-k{display:none!important}.xv-find .dr-wrap{flex-wrap:wrap}.xv-find .fl-q{flex:1 0 100%}.xv-find__j{display:none!important}
  .xv-sh--new{padding-top:4rem}.xv-r,.xv .xp-g{--river:2rem}.xv-one>li:nth-child(n+5){display:none}.xv-l{--n:1;padding-right:2rem}.xv-r>.xv-tp{width:100%}
 }
