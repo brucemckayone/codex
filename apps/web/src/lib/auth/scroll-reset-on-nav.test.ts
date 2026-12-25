@@ -77,7 +77,10 @@ describe('shouldScrollToTopOnNav', () => {
     ).toBe(true);
   });
 
-  it('scrolls to top on fresh enter (no fromPathname)', () => {
+  // The scripts can arrive long after the page does, on a phone above all. A
+  // person who has scrolled by then, or whose place a reload brought back,
+  // stays where they are.
+  it('leaves a page that has just been opened where it is', () => {
     expect(
       shouldScrollToTopOnNav({
         type: 'enter',
@@ -85,6 +88,6 @@ describe('shouldScrollToTopOnNav', () => {
         toPathname: '/',
         toHash: '',
       })
-    ).toBe(true);
+    ).toBe(false);
   });
 });
