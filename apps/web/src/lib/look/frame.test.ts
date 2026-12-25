@@ -94,9 +94,10 @@ describe('the frame', () => {
     expect(read.parts).toEqual(['visit']);
   });
 
-  it('is the same on the page after paying: whoever buys for the first time is still a visitor there', async () => {
+  it('is the same from the last step into a portal to the page after paying: whoever buys for the first time is still a visitor there', async () => {
     const look = await lookHere(at(PIECE), MARROW, false);
     for (const paying of [
+      `${SALES}/checkout`,
       `${SALES}/checkout/success`,
       `${HOME}/checkout/success`,
       `${HOME}/subscription/success`,
@@ -120,8 +121,6 @@ describe('the frame', () => {
     for (const id of [
       '/_org/[slug]/(space)/pricing',
       '/_org/[slug]/(space)/creators',
-      // Drawn, and not looked at as a visitor yet.
-      `${SALES}/checkout`,
     ]) {
       expect(await lookHere(at(id), MARROW, false)).toBeNull();
     }
