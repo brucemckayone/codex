@@ -25,6 +25,8 @@ export interface PortalWaysGiven {
   offers: readonly OfferPath[];
   /** `?offer=` where it names a real one, else the one recommended, else the first. */
   preselectedOfferId: string | null;
+  /** They have it already: no way in is theirs to choose. */
+  enrolled: boolean;
 }
 
 export type PortalWays = ReturnType<typeof portalWays>;
@@ -90,7 +92,7 @@ export function portalWays(given: () => PortalWaysGiven) {
      * place at another price: to be said, and read out.
      */
     get gone() {
-      return !!asked && !!chosen && !there(asked);
+      return !given().enrolled && !!asked && !!chosen && !there(asked);
     },
     choose(way: string) {
       choice = { portal, way };

@@ -180,6 +180,12 @@ describe('which way in', () => {
     expect(told()).toBe('');
   });
 
+  it('is not said to somebody who has it already', () => {
+    address.searchParams.set('offer', 'subscription-annual');
+    open({ enrolled: true });
+    expect(told()).toBe('');
+  });
+
   it('says nothing of it where the address names one that is there, or none', () => {
     open();
     expect(told()).toBe('');
