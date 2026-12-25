@@ -55,9 +55,12 @@
 <script lang="ts">
   import { MAX_IMAGE_SIZE_BYTES } from '@codex/validation/pure';
   import * as m from '$paraglide/messages';
+  import { coverDrawings } from '$lib/components/studio/cover-engraving/cover-drawings.svelte';
+  import CoverDrawings from '$lib/components/studio/cover-engraving/CoverDrawings.svelte';
   import MediaPickerDialog from '$lib/components/studio/media-library/MediaPickerDialog.svelte';
   import { UnlinkIcon } from '$lib/components/ui/Icon';
   import { toast } from '$lib/components/ui/Toast/toast-store';
+  import { mayChooseLook } from '$lib/look/look';
   import { sellMedia } from '$lib/page-builder/sell-media-store.svelte';
   import { shrinkPhotoAndSubmit } from '$lib/utils/shrink-photo';
   import { PAGE_MEDIA_SLOTS } from './page-media-slots';
@@ -72,6 +75,27 @@
     uploadJourneyHeroImageForm,
     uploadJourneySignatureImageForm,
   } from '$lib/remote/journeys.remote';
+
+  interface Props {
+    /** The space's slug: only one that may choose its look has its covers drawn. */
+    orgSlug?: string;
+  }
+
+  const { orgSlug }: Props = $props();
+
+  const drawsCovers = $derived(mayChooseLook(orgSlug));
+
+  /**
+   * Draw the cover just uploaded. Not awaited: it takes a while, the creator
+   * can go on, and `CoverDrawings` says how it is going.
+   */
+  function drawCover(): void {
+    const pageId = sellMedia.pageId;
+    if (!drawsCovers || !pageId) return;
+    void coverDrawings.draw(pageId).then((outcome) => {
+      if (outcome.ok) sellMedia.applyCoverEngraving(pageId, outcome.coverEngraving);
+    });
+  }
 
   const MAX_COVER_MB = Math.round(MAX_IMAGE_SIZE_BYTES / 1024 / 1024);
 
@@ -224,6 +248,7 @@
             const result = uploadJourneyCoverForm.result;
             if (result?.outcome === 'uploaded') {
               sellMedia.applyCoverUrl(result.coverImageUrl);
+              drawCover();
               toast.success(m.studio_builder_media_toast_cover_updated());
             } else {
               // The server's own message (an unsupported format, most commonly)
@@ -290,7 +315,10 @@
             disabled={coverBusy}
             onclick={() =>
             onClear(
-              () => sellMedia.clearCover(),
+              async () => {
+                await sellMedia.clearCover();
+                if (sellMedia.pageId) coverDrawings.forget(sellMedia.pageId);
+              },
               m.studio_builder_media_toast_cover_removed(),
               m.studio_builder_media_toast_cover_remove_failed()
             )}
@@ -301,6 +329,10 @@
         <span class="panel__hint">{m.studio_builder_media_formats({ mb: MAX_COVER_MB })}</span>
       </form>
     </div>
+
+    {#if drawsCovers && sellMedia.pageId && sellMedia.coverImageUrl}
+      <CoverDrawings pageId={sellMedia.pageId} />
+    {/if}
   </section>
 
   <!-- ── Hero image (Codex-490z7 · A32) ────────────────────────────────── -->
