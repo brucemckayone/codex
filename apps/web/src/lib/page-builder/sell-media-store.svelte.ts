@@ -23,6 +23,7 @@
  * public bundle. The editor components import THIS, never the reverse.
  */
 
+import type { CoverEngraving } from '@codex/shared-types';
 import {
   deleteJourneyCover,
   deleteJourneyHeroImage,
@@ -160,6 +161,8 @@ class SellMediaStore {
   #saved = $state<SellMediaSlots>({ ...EMPTY_SLOTS });
   /** Resolved cover CDN URL, or null when there is none. */
   #coverImageUrl = $state<string | null>(null);
+  /** That cover drawn for both grounds, or null: always this cover's own. */
+  #coverEngraving = $state<CoverEngraving | null>(null);
   /**
    * Resolved UPLOADED hero-image CDN URL, or null when none is uploaded
    * (Codex-490z7, A32).
@@ -253,6 +256,10 @@ class SellMediaStore {
   }
   get coverImageUrl(): string | null {
     return this.#coverImageUrl;
+  }
+  /** The cover's two drawings, or null while it has none. */
+  get coverEngraving(): CoverEngraving | null {
+    return this.#coverEngraving;
   }
   /** The UPLOADED hero image's URL, or null — see {@link #heroImageUrl}. */
   get heroImageUrl(): string | null {
@@ -393,6 +400,8 @@ class SellMediaStore {
         this.#pending = { ...slots };
         this.#saved = { ...slots };
         this.#coverImageUrl = media.coverImageUrl;
+        // Optional-additive: an older worker omits it, and no drawing shows.
+        this.#coverEngraving = media.coverEngraving ?? null;
         // `?? null` because `heroImageUrl` is OPTIONAL-additive on the wire: a
         // worker deployment predating A32 omits the key entirely, and `undefined`
         // must read as "no uploaded hero", never leak into the DOM as a src.
@@ -461,7 +470,11 @@ class SellMediaStore {
     // service echoes all three resolved from the row it just wrote — so this is a
     // refresh, not a clobber. `?? null` for the same optional-additive reason as
     // `open()`.
-    this.#coverImageUrl = persisted.coverImageUrl;
+    if (persisted.coverImageUrl !== this.#coverImageUrl)
+      this.applyCoverUrl(persisted.coverImageUrl);
+    // An echo without drawings may have been read before they were kept, so
+    // only another cover takes them away.
+    this.#coverEngraving = persisted.coverEngraving ?? this.#coverEngraving;
     const echoed: UploadedStillsOnTheWire = persisted;
     this.#heroImageUrl = echoed.heroImageUrl ?? null;
     this.#signatureImageUrl = echoed.signatureImageUrl ?? null;
@@ -503,9 +516,24 @@ class SellMediaStore {
    *
    * Immediate, and deliberately NOT part of the page save: a multipart upload
    * has a different failure mode from a JSON patch.
+   *
+   * The drawings go with the cover they were made from, as they do in the row.
    */
   applyCoverUrl(url: string | null): void {
     this.#coverImageUrl = url;
+    this.#coverEngraving = null;
+  }
+
+  /**
+   * Record the drawings just made of this page's cover. Drawing takes a while
+   * and goes on without the panel, so a page closed or switched since is left
+   * alone.
+   */
+  applyCoverEngraving(
+    pageId: string,
+    coverEngraving: CoverEngraving | null
+  ): void {
+    if (this.#pageId === pageId) this.#coverEngraving = coverEngraving;
   }
 
   /** Clear the cover — the journey card falls back to its typographic form. */
@@ -515,7 +543,7 @@ class SellMediaStore {
     this.#coverBusy = true;
     try {
       await deleteJourneyCover({ pageId });
-      this.#coverImageUrl = null;
+      this.applyCoverUrl(null);
     } finally {
       this.#coverBusy = false;
     }
@@ -586,7 +614,7 @@ class SellMediaStore {
     this.#pageId = null;
     this.#pending = { ...EMPTY_SLOTS };
     this.#saved = { ...EMPTY_SLOTS };
-    this.#coverImageUrl = null;
+    this.applyCoverUrl(null);
     this.#heroImageUrl = null;
     this.#signatureImageUrl = null;
     this.#previewOnly = new Set();

@@ -15,9 +15,19 @@ import {
   unmount,
 } from '$tests/utils/component-test-utils.svelte';
 
-const { getJourneySellMedia } = vi.hoisted(() => ({
-  getJourneySellMedia:
-    vi.fn<(input: { pageId: string }) => Promise<JourneySellMedia | null>>(),
+const { getJourneySellMedia, drawCover, uploadCoverEngraving } = vi.hoisted(
+  () => ({
+    getJourneySellMedia:
+      vi.fn<(input: { pageId: string }) => Promise<JourneySellMedia | null>>(),
+    drawCover: vi.fn(),
+    uploadCoverEngraving: vi.fn(),
+  })
+);
+
+vi.mock('$lib/portals/engraving/draw-cover', () => ({ drawCover }));
+vi.mock('$lib/remote/query-result', async (original) => ({
+  ...(await original<typeof import('$lib/remote/query-result')>()),
+  readFreshQuery: (query: Promise<unknown>) => query,
 }));
 
 vi.mock('$lib/remote/journeys.remote', async () => {
@@ -28,7 +38,15 @@ vi.mock('$lib/remote/journeys.remote', async () => {
     getJourneySellMedia: (input: { pageId: string }) =>
       getJourneySellMedia(input),
     updateJourneySellMedia: vi.fn(),
-    uploadJourneyCoverForm: createFakeRemoteForm(),
+    uploadJourneyCoverForm: createFakeRemoteForm({
+      respond: () => ({
+        result: {
+          outcome: 'uploaded',
+          coverImageUrl: 'https://cdn.test/new/md.webp',
+        },
+      }),
+    }),
+    uploadCoverEngraving,
     deleteJourneyCover: vi.fn(),
     uploadJourneyHeroImageForm: createFakeRemoteForm(),
     deleteJourneyHeroImage: vi.fn(),
@@ -127,5 +145,95 @@ describe('PageMediaPanel · media missing', () => {
     sellMedia.setSlot('previewVideoMediaId', null);
     flushSync();
     expect(document.querySelector('.panel__missing')).toBeNull();
+  });
+});
+
+describe('PageMediaPanel · the cover’s drawings', () => {
+  const DRAWN = {
+    paper: 'https://cdn.test/new/p.webp',
+    dark: 'https://cdn.test/new/d.webp',
+    inks: 'ink1',
+  };
+  const COVERED = {
+    ...MEDIA,
+    coverImageUrl: 'https://cdn.test/old/md.webp',
+    coverKey: 'old',
+  };
+
+  async function show(orgSlug: string, media: JourneySellMedia = COVERED) {
+    getJourneySellMedia.mockResolvedValue(media);
+    await sellMedia.open(PAGE_ID);
+    component = mount(PageMediaPanel, {
+      target: document.body,
+      props: { orgSlug },
+    });
+    flushSync();
+  }
+
+  const drawings = () =>
+    [...document.querySelectorAll<HTMLImageElement>('.drawings img')].map(
+      (img) => img.src
+    );
+  const upload = () =>
+    document
+      .querySelector('form')
+      ?.dispatchEvent(new Event('submit', { cancelable: true }));
+
+  test('any other space: no drawings, and an upload draws nothing', async () => {
+    await show('another-space');
+    expect(document.querySelector('.drawings')).toBeNull();
+    upload();
+    await vi.waitFor(() =>
+      expect(sellMedia.coverImageUrl).toBe('https://cdn.test/new/md.webp')
+    );
+    expect(drawCover).not.toHaveBeenCalled();
+  });
+
+  test('no cover yet: nothing to draw, so nothing is said of it', async () => {
+    await show('of-blood-and-bones', { ...COVERED, coverImageUrl: null });
+    expect(document.querySelector('.drawings')).toBeNull();
+  });
+
+  test('a cover chosen is drawn and sent by itself, and both are shown', async () => {
+    drawCover.mockResolvedValue({
+      ok: true,
+      drawings: { paper: 'P', dark: 'D' },
+    });
+    uploadCoverEngraving.mockResolvedValue({ ok: true, coverEngraving: DRAWN });
+    await show('of-blood-and-bones');
+    getJourneySellMedia.mockResolvedValue({
+      ...COVERED,
+      coverImageUrl: 'https://cdn.test/new/md.webp',
+      coverKey: 'new',
+    });
+    upload();
+    await vi.waitFor(() =>
+      expect(drawings()).toEqual([DRAWN.paper, DRAWN.dark])
+    );
+    expect(uploadCoverEngraving).toHaveBeenCalledWith({
+      pageId: PAGE_ID,
+      coverKey: 'new',
+      inks: 'ink1',
+      paper: 'P',
+      dark: 'D',
+    });
+  });
+
+  test('a cover removed takes its drawings and any failure with it', async () => {
+    drawCover.mockResolvedValue({ ok: false, why: 'unreadable' });
+    await show('of-blood-and-bones');
+    document.querySelector<HTMLButtonElement>('.drawings button')?.click();
+    await vi.waitFor(() =>
+      expect(document.querySelector('.drawings [role="alert"]')).not.toBeNull()
+    );
+    [...document.querySelectorAll<HTMLButtonElement>('.cover button')]
+      .find((el) => el.textContent?.trim() === 'Remove')
+      ?.click();
+    await vi.waitFor(() =>
+      expect(document.querySelector('.drawings')).toBeNull()
+    );
+    sellMedia.applyCoverUrl('https://cdn.test/third/md.webp');
+    flushSync();
+    expect(document.querySelector('.drawings [role="alert"]')).toBeNull();
   });
 });

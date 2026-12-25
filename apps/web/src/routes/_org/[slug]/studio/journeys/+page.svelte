@@ -14,6 +14,7 @@
   import { page } from '$app/state';
   import { goto } from '$app/navigation';
   import type { PageStatus } from '@codex/shared-types';
+  import DrawCovers from '$lib/components/studio/cover-engraving/DrawCovers.svelte';
   import EmptyState from '$lib/components/ui/EmptyState/EmptyState.svelte';
   import ConfirmDialog from '$lib/components/ui/Feedback/ConfirmDialog.svelte';
   import { CompassIcon, PlusIcon } from '$lib/components/ui/Icon';
@@ -26,6 +27,7 @@
     setJourneyFeatured,
     setJourneyStatus,
   } from '$lib/remote/journeys.remote';
+  import { mayChooseLook } from '$lib/look/look';
   import { queryErrorMessage } from '$lib/remote/query-result';
   import { getThumbnailUrl } from '$lib/utils/image';
 
@@ -561,6 +563,10 @@
     {/if}
     {#if manageError}
       <p class="journeys__action-error" role="alert">{manageError}</p>
+    {/if}
+    {#if mayChooseLook(data.org.slug)}
+      <!-- A failed read of the list is the list's own to say (`loadError`). -->
+      <DrawCovers portals={items} />
     {/if}
     {#if loading}
       <ul class="journeys__rows" role="list">
