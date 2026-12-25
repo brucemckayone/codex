@@ -49,7 +49,9 @@ async function run(data: object, id: string) {
 const FOR_YOU = '/_org/[slug]/(space)';
 const NEW = '/_org/[slug]/(space)/new';
 const STUDIO = '/_org/[slug]/studio';
-const EXPLORE = '/_org/[slug]/(space)/explore';
+/** Pages no look draws for a visitor (`FOR_VISITORS`, $lib/look/frame). */
+const PEOPLE = '/_org/[slug]/(space)/creators';
+const CHECKOUT = '/_org/[slug]/(space)/journeys/[journeySlug]/checkout';
 
 describe('the org layout’s load', () => {
   it('never reads where it is in a space without a look, so no move runs it again', async () => {
@@ -76,7 +78,7 @@ describe('the org layout’s load', () => {
       ...dataOf('of-blood-and-bones', 'drawn'),
       inside: false,
     };
-    for (const place of [FOR_YOU, EXPLORE]) {
+    for (const place of [PEOPLE, CHECKOUT]) {
       expect((await run(data, place)).given).toMatchObject({ look: null });
     }
   });
