@@ -44,7 +44,7 @@ import {
   setupTestDatabase,
   teardownTestDatabase,
 } from '@codex/test-utils';
-import { and, asc, eq, isNull } from 'drizzle-orm';
+import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CourseJourneyService } from '../course-journey-service';
 
@@ -777,6 +777,46 @@ describe('CourseJourneyService curriculum editor (Codex-03cwh)', () => {
       });
       await saving;
       expect((await readPolicy(db, piece)).courseOnly).toBe(false);
+    });
+
+    it('two portals take the same piece in the same moment, and both are saved', async () => {
+      const [first, second] = [
+        await createCourse(db, orgAId, creatorId),
+        await createCourse(db, orgAId, creatorId),
+      ];
+      const piece = await createContent(db, { creatorId, orgId: orgAId });
+      const waiting = async () => {
+        const { rows } = await db.execute(
+          sql`SELECT count(*)::int AS n FROM pg_stat_activity
+              WHERE datname = current_database() AND wait_event_type = 'Lock'`
+        );
+        return Number(rows[0]?.n ?? 0);
+      };
+
+      // Held until both have linked it and stand waiting for it: each then
+      // holds a link's share of the lock that the other asks for.
+      let saves: Promise<PromiseSettledResult<unknown>[]> | undefined;
+      await db.transaction(async (tx) => {
+        await tx
+          .select({ id: content.id })
+          .from(content)
+          .where(eq(content.id, piece))
+          .for('no key update');
+        saves = Promise.allSettled([
+          linkPractices(orgAId, first, [piece]),
+          linkPractices(orgAId, second, [piece]),
+        ]);
+        for (let i = 0; i < 100 && (await waiting()) < 2; i++) {
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+        expect(await waiting()).toBeGreaterThanOrEqual(2);
+      });
+
+      expect((await saves)?.map((save) => save.status)).toEqual([
+        'fulfilled',
+        'fulfilled',
+      ]);
+      expect((await readPolicy(db, piece)).courseOnly).toBe(true);
     });
   });
 

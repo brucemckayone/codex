@@ -4765,7 +4765,9 @@ export class CourseJourneyService extends BaseService {
         // creator beforehand by the same rule. It leaves out one that is closed
         // already, so a re-save heals practices linked before this landed and
         // writes no others. Locked, so a price set in the same moment is seen
-        // here or waits for this save.
+        // here or waits for this save. NO KEY UPDATE and never UPDATE: a link
+        // inserted above already shares a lock on its piece, and with UPDATE two
+        // portals taking the same piece would each wait for the other's.
         if (desiredContentIds.length > 0) {
           const linked = await tx
             .select({ id: content.id, ...ACCESS_FLAG_COLUMNS })
@@ -4778,7 +4780,7 @@ export class CourseJourneyService extends BaseService {
               )
             )
             .orderBy(asc(content.id))
-            .for('update');
+            .for('no key update');
           const closing = linked.filter(closesWhenInPortal).map((c) => c.id);
           if (closing.length > 0) {
             await tx
