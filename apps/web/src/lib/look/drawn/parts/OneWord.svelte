@@ -58,9 +58,6 @@
       {#each lines as line (line)}<p class="ow__p">{line}</p>{/each}
       {#if waiting}<span class="ow__wait" aria-hidden="true"></span>{/if}
     </header>
-    {#each picture ? [picture] : [] as draw}
-      <div class="ow__art" data-ajar={ajar || undefined}>{@render draw()}</div>
-    {/each}
     <div class="ow__go">
       {#each about ? [about] : [] as one}
         <p class="ow__what"><b>{one.name}</b>{#if one.note}<span>{one.note}</span>{/if}</p>
@@ -75,5 +72,9 @@
         {@render children?.()}
       </div>
     </div>
+    <!-- After the way in: on a small phone the button would be behind the dock. -->
+    {#each picture ? [picture] : [] as draw}
+      <div class="ow__art" data-ajar={ajar || undefined}>{@render draw()}</div>
+    {/each}
   </div>
 </div>

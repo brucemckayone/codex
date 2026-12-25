@@ -270,6 +270,7 @@ div.dropdown-content.cmenu {
   max-width: 34rem;
   font-size: var(--text-lg);
   line-height: 1.5;
+  text-wrap: pretty;
 }
 
 /* It draws itself for as long as something is on its way. */

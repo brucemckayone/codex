@@ -122,7 +122,7 @@
     <a class="dr-btn" href={contentUrl}>{verb}</a>
     <a class="ow__q ink-under" href={browseUrl}>{m.drawn_paid_explore()}</a>
   {:else if view === 'arriving'}
-    <!-- Its place is kept, so nothing jumps when it opens. -->
+    <!-- Here already, and it opens with the picture. -->
     <span class="dr-btn" aria-disabled="true">{verb}</span>
   {:else if view === 'unrecorded'}
     <!-- The subject has the reference, so support can match it. -->
