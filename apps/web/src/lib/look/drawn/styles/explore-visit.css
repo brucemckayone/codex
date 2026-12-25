@@ -9,9 +9,11 @@
 
   Every row leaves the water a place, `--river` wide: between two of its
   pictures, and between another two in the next. It is room before one of
-  them, so a row is still one list that wraps, whatever the window.
+  them, so a row is still one list that wraps, whatever the window. (No `:is()`
+  round `.xv-r` where it sets what a row is: it would weigh as much as
+  `.xv .xp-g`, and no row could change it.)
 */
-.xv{position:relative;overflow-x:clip}.xv-sky{position:absolute;inset:0 0 auto;height:calc(100% + var(--xv-foot,0px));overflow:clip;pointer-events:none}.xv-world{position:absolute;inset:0 auto auto 0;display:block;width:100%;height:124lvh;opacity:0;transition:opacity .6s;will-change:transform}.xv[data-drawn] .xv-world{opacity:1}
+.xv{position:relative;overflow-x:clip}.xv>.dr-wrap{position:relative}.xv-sky{position:absolute;inset:0 0 auto;height:calc(100% + var(--xv-foot,0px));overflow:clip;pointer-events:none}.xv-world{position:absolute;inset:0 auto auto 0;display:block;width:100%;height:124lvh;opacity:0;transition:opacity .6s;will-change:transform}.xv[data-drawn] .xv-world{opacity:1}
 
 /* ── the top: the water comes down between the words ── */
 .xv-top{position:relative}.xv-top .dr-wrap{position:relative;z-index:1;padding-top:7.6rem}.xv .xp-s{-webkit-mask:none;mask:none}
@@ -24,15 +26,15 @@
 
 /* ── the finding line, and the short one a phone has in its place ── */
 .xv-find{z-index:4;margin-top:2.6rem;color:var(--color-text)}.xv-find .fl-q{flex:0 1 13.4rem}.xv-find .xp-c{flex:1 1 auto}.xv-find .xp-c .xv-k{gap:clamp(1rem,1.6vw,1.5rem)}
-.xv-find__j{display:none}.xv-find[data-stuck] .xv-find__j{display:block}.xv-find__j .dr-btn{min-height:2.5rem;padding:.35rem 1.1rem}
+.xv :is(.xv-find,.xv-pin).in-dark{--grain:none}.xv-find__j{display:none}.xv-find[data-stuck] .xv-find__j{display:block}.xv-find__j .dr-btn{min-height:2.5rem;padding:.35rem 1.1rem}
 .xv-pin{position:sticky;top:0;z-index:4;display:none}
 
 /* ── the rows ── */
 .xv-sh{padding-top:clamp(5rem,13svh,7.5rem);scroll-margin-top:5rem}.xv-sh--new{padding-top:1.5rem}.xv-sh--free{padding-top:4.2rem}
 .xv-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:.5rem 1.6rem}.xv-h h2{font-size:clamp(2.3rem,4.1vw,4rem);line-height:var(--leading-tight)}.xv-h p{flex-basis:100%;max-width:34em;font-size:1.15rem;line-height:1.5}.xv-sh--free h2{font-size:clamp(2.7rem,5.1vw,5.4rem)}
 :is(.xv-h,.xv-tp) a:any-link,.xv-all:any-link{display:inline-flex;align-items:center;min-height:var(--tap);color:inherit;font-weight:600}.xv-all{margin-top:1.4rem}
-:is(.xv-r,.xv .xp-g){--n:4;--river:3.4rem;--gap:clamp(1rem,1.7vw,1.7rem);--w:calc((100% - var(--river) - var(--n)*var(--gap))/var(--n) - .1px);list-style:none;display:flex;flex-wrap:wrap;align-items:flex-start;gap:3rem var(--gap);margin:2.6rem 0 0;padding:0}
-:is(.xv-r,.xv .xp-g)>li{flex:none;width:var(--w);min-width:0}.xv-sh--new .xv-r{margin-top:1rem}.xv-sh--free .xv-r{margin-top:1.5rem}
+.xv-r,.xv .xp-g{--n:4;--river:3.4rem;--gap:clamp(1rem,1.7vw,1.7rem);--w:calc((100% - var(--river) - var(--n)*var(--gap))/var(--n) - .1px);list-style:none;display:flex;flex-wrap:wrap;align-items:flex-start;gap:3rem var(--gap);margin:2.6rem 0 0;padding:0}
+.xv-r>li,.xv .xp-g>li{flex:none;width:var(--w);min-width:0}.xv-sh--new .xv-r{margin-top:1rem}.xv-sh--free .xv-r{margin-top:1.5rem}
 .xv-s .cd__p{aspect-ratio:8/7}.xv-m .cd__p{aspect-ratio:16/11}.xv-g .cd__p{aspect-ratio:4/5}.xv-b .cd__p{aspect-ratio:3/4}.xv .xp-g .cd__p{aspect-ratio:1}
 :is(.xv-m,.xv-b,.xv .xp-g) .cd__t{font-size:clamp(1.25rem,1.6vw,1.6rem);line-height:1.16;letter-spacing:-.018em}.xv-g .cd__t{font-size:clamp(1.6rem,2.35vw,2.5rem);line-height:1.05;letter-spacing:-.028em}
 .xv-d{margin-top:.5rem;font-size:1rem;line-height:1.5}
@@ -47,6 +49,8 @@
 /* who made them, over their list */
 .xv-by{display:flex;flex-wrap:wrap;align-items:flex-start;gap:var(--gap-4) var(--gap-5);margin-top:var(--gap-5)}.xv-by>.ink-edge{flex:none;width:7rem;height:7rem}.xv-by img{display:block;width:100%;height:100%;object-fit:cover}.xv-by>div{flex:1 1 16rem;max-width:38rem;line-height:1.55;overflow-wrap:break-word}.xv-by__l{display:flex;flex-wrap:wrap;gap:0 1.5rem;margin-top:var(--gap-2)}.xv-by__l a{display:inline-flex;align-items:center;min-height:var(--tap)}
 
+/* The list cuts off what is over its edge, for the choices to slide in from; here the page does that. */
+.xv .fl-g{overflow-x:visible}
 /* ── the night: drawn by the water, and a plain one until that is there ── */
 .xv-night{position:relative;isolation:isolate;padding:50svh 0 32svh;color:var(--color-text)}.xv-night>.xv-sh:nth-child(2){padding-top:0}.xv-night__in{position:absolute;inset:32svh 0 16svh;width:1px;pointer-events:none}
 .xv-night::before{content:'';position:absolute;z-index:-1;inset:0 calc(50% - 50vw);background:linear-gradient(transparent,#f3a050 22svh,#a80d14 38svh,#2a0d0f 54svh,#2a0d0f calc(100% - 34svh),#a80d14 calc(100% - 22svh),#f3a050 calc(100% - 10svh),transparent);transition:opacity .6s}.xv[data-drawn] .xv-night::before{opacity:0}[data-theme='dark'] .xv-night::before{display:none}
@@ -57,11 +61,11 @@
 /* ── wide: a row under the streams, one picture to each ── */
 @media (min-width:83.75rem){
  .xv-u{display:grid;grid-template-columns:repeat(var(--xv-n,6),minmax(0,1fr));column-gap:0}.xv-u>li{width:auto;padding-left:3.3rem}.xv-sh--new h2{padding-left:3.3rem;font-size:clamp(1.6rem,2.02vw,2.15rem)}.xv-sh--free .xv-h{padding-left:3.3rem}
- .xv-topic{--n:6}.xv-tp{width:calc(2*var(--w) + var(--gap))}
+ .xv-topic{--n:6}.xv-r>.xv-tp{width:calc(2*var(--w) + var(--gap))}
  .xv-sh:nth-of-type(4n+1)>.xv-topic>li:nth-child(4),.xv-sh:nth-of-type(4n+2)>.xv-topic>li:nth-child(3),.xv-sh:nth-of-type(4n+3)>.xv-topic>li:nth-child(2),.xv-sh:nth-of-type(4n)>.xv-topic>li:nth-child(3){margin-left:calc(var(--river) + var(--gap))}
 }
 @media (max-width:83.74rem) and (min-width:64rem){
- .xv-ts li{padding-left:2.6rem}.xv-t__d{display:none!important}.xv-sh--new{padding-top:11rem}.xv-sh--free{padding-top:8rem}.xv-s{--n:5}.xv-tp{width:calc(2*var(--w) + var(--gap))}.xv-topic>li:nth-child(n+5){display:none}
+ .xv-ts li{padding-left:2.6rem}.xv-t__d{display:none!important}.xv-sh--new{padding-top:11rem}.xv-sh--free{padding-top:8rem}.xv-s{--n:5}.xv-r>.xv-tp{width:calc(2*var(--w) + var(--gap))}.xv-topic>li:nth-child(n+5){display:none}
  .xv-sh:nth-of-type(3n+1)>.xv-topic>li:nth-child(3),.xv-sh:nth-of-type(3n+2)>.xv-topic>li:nth-child(2),.xv-sh:nth-of-type(3n)>.xv-topic>li:nth-child(4){margin-left:calc(var(--river) + var(--gap))}
  .xv-find[data-stuck] .xp-or{display:none}
 }
@@ -81,7 +85,7 @@
 @media (max-width:63.99rem){
  .xv-top .dr-wrap{padding-top:10.4rem}.xv-mark{top:4.4rem;width:5rem;height:5rem;margin-left:-2.5rem}.xv-ts{display:block;margin-top:clamp(9rem,20svh,12rem)}.xv-ts li{padding:0 0 2.9rem 6rem}.xv-t b{font-size:2.1rem}.xv-t__n{margin-top:.25rem}.xv-t__d{display:none!important}
  .xv-find{margin-top:1rem}.xv-find .xv-k{display:none!important}.xv-find .dr-wrap{flex-wrap:wrap}.xv-find .fl-q{flex:1 0 100%}.xv-find__j{display:none!important}
- .xv-sh--new{padding-top:4rem}:is(.xv-r,.xv .xp-g){--river:2rem}.xv-one>li:nth-child(n+5){display:none}.xv-l{--n:1;padding-right:2rem}.xv-tp{width:100%}
+ .xv-sh--new{padding-top:4rem}.xv-r,.xv .xp-g{--river:2rem}.xv-one>li:nth-child(n+5){display:none}.xv-l{--n:1;padding-right:2rem}.xv-r>.xv-tp{width:100%}
 }
 @media (max-width:63.99rem) and (min-width:43.76rem){:is(.xv-g,.xv-b,.xv .xp-g,.xv-s:not(.xv-topic))>li:is(:nth-child(16n+4),:nth-child(16n+7),:nth-child(16n+10),:nth-child(16n+15)),.xv-m>li:is(:nth-child(16n+3),:nth-child(16n+6),:nth-child(16n+11),:nth-child(16n+16)),.xv-topic>li:nth-child(4){margin-left:calc(var(--river) + var(--gap))}}
 @media (min-width:43.76rem){.xv-all--phone:any-link{display:none}}
@@ -90,12 +94,12 @@
  .org-layout[data-look='drawn'] .xv-top h1{display:block;font-size:min(3.4rem,13.4vw,(100vw - 6.7rem)/5.5);line-height:1.02;white-space:normal}.xv-top h1 span{display:block;text-align:left!important}.xv-say{margin-top:.8rem;max-width:17em;font-size:1.05rem}
  .xv-ts{margin-top:4.7rem}.xv-ts li{padding:0 0 2.75rem}.xv-ts li:last-child{padding-bottom:.5rem}.xv-t b{font-size:min(1.72rem,9vw)}
  .xv-sh,.xv-sh--new{padding-top:4.6rem}.xv-sh--free{padding-top:5.6rem}.xv-h{padding-right:2.4rem}:is(.xv-h,.xv-tp) h2{font-size:min(3rem,11.4vw)!important}.xv-sh--free h2{font-size:min(3.2rem,12.4vw)!important}.xv-h p{font-size:var(--text-base)}
- :is(.xv-r,.xv .xp-g){--n:2;--river:1.15rem;--gap:.55rem;row-gap:2.2rem;margin-top:1.7rem}:is(.xv-r:not(.xv-l,.xv-topic),.xv .xp-g)>li:nth-child(2n),.xv-topic>li:nth-child(2n+3){margin-left:calc(var(--river) + var(--gap))}
- .xv .cd__t{font-size:1.12rem;line-height:1.22;letter-spacing:-.012em}.xv .xv-g .cd__t{font-size:min(1.5rem,7vw)}.xv-m .cd__p{aspect-ratio:8/7}.xv-sh--free .xv-r>li:nth-child(n+8):not(.xv-join){display:none}.xv-join .dr-btn{padding-inline:.8rem}
+ .xv-r,.xv .xp-g{--n:2;--river:1.15rem;--gap:.55rem;row-gap:2.2rem;margin-top:1.7rem}:is(.xv-r:not(.xv-l,.xv-topic),.xv .xp-g)>li:nth-child(2n),.xv-topic>li:nth-child(2n+3){margin-left:calc(var(--river) + var(--gap))}
+ .xv .cd__t{font-size:1.12rem;line-height:1.22;letter-spacing:-.012em}.xv .xv-g .cd__t{font-size:min(1.5rem,7vw)}.xv-m .cd__p{aspect-ratio:8/7}.xv-sh--free .xv-r>li:nth-child(n+8):not(.xv-join),:is(.xv-m,.xv-b)>li:nth-child(n+7),.xv-topic>li:nth-child(n+4){display:none}.xv-join .dr-btn{padding-inline:.8rem}
  .xv-l{--n:1;row-gap:1.6rem;padding-right:2.6rem}.xv-l>li{grid-template-columns:5.6rem minmax(0,1fr);column-gap:1rem}.xv-l .cd__t{font-size:1.35rem;line-height:1.14}.xv-l .xv-d{display:none}
  .xv-night{padding:44svh 0 30svh}.xv-come{padding-top:56svh;padding-bottom:16svh}.xv-come h2{font-size:16vw}
  .xv-pin:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:1rem;height:3.9rem;margin-bottom:-3.9rem;padding:0 var(--space-page);background:var(--color-background) var(--grain) 0 0/420px;color:var(--color-text)}.xv-pin::after{content:'';position:absolute;left:0;right:0;bottom:-.45rem;height:.9rem;background:var(--color-line);-webkit-mask:var(--ink-rule) 0 50%/60rem 100% repeat-x;mask:var(--ink-rule) 0 50%/60rem 100% repeat-x;pointer-events:none}.xv-pin button:first-child{min-width:0;min-height:var(--tap);padding:0;border:0;background:none;color:inherit;font:600 var(--text-base)/1.3 var(--font-body);text-align:left;cursor:pointer}.xv-pin button:first-child span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.xv-pin .dr-btn{flex:none;min-height:2.6rem;padding:.4rem 1.1rem}
 }
 /* very large text on a narrow screen: one picture across, and the water at the right */
-@media (max-width:19rem){:is(.xv-r,.xv .xp-g){--n:1}.xv-r>li:nth-child(n),.xv .xp-g>li:nth-child(n){margin-left:0}}
+@media (max-width:19rem){.xv-r,.xv .xp-g{--n:1}.xv-r>li:nth-child(n),.xv .xp-g>li:nth-child(n){margin-left:0}}
 @media (prefers-reduced-motion:reduce){.xv-world,.xv-mark,.xv-night::before{transition:none}}

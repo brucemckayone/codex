@@ -14,6 +14,7 @@
 </script>
 
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { page } from '$app/state';
   import type { PieceType } from '$lib/kinds/filters';
   import { FEW } from '$lib/kinds/view';
@@ -48,6 +49,8 @@
   import VisitorFind from '../explore/VisitorFind.svelte';
   import VisitorRows from '../explore/VisitorRows.svelte';
   import VisitorTop from '../explore/VisitorTop.svelte';
+  import { oncePainted } from '../land/after-paint';
+  import type { Water } from '../water/start';
   import { closesUp } from '../filter/close-up.svelte';
   import { createFilter } from '../filter/filter.svelte';
   import Filters from '../filter/Filters.svelte';
@@ -151,8 +154,31 @@
   // ── Where the page stands ───────────────────────────────────────────
   let root = $state<HTMLElement | null>(null);
   let night = $state<HTMLElement | null>(null);
-  /** No water is drawn behind the page. */
-  let still = $state(true);
+  /** No water can be drawn behind the page: the streams stand still at its top. */
+  let still = $state(false);
+  let water = $state.raw<Water | null>(null);
+  onMount(() =>
+    oncePainted(async (gone) => {
+      try {
+        const { startWater } = await import('../water/start');
+        // They may have left while it was read.
+        if (gone.aborted || !root) return undefined;
+        water = startWater(root, {
+          turned: () => lead.findIndex(({ slug }) => slug === chosen.topic),
+          onstill: () => (still = true),
+        });
+      } catch (error) {
+        still = true;
+        throw error;
+      }
+      return water ?? undefined;
+    })
+  );
+  // Something else is chosen: the water turns to it, and goes round what stands there now.
+  $effect(() => {
+    void page.url.search;
+    water?.again();
+  });
   let top = $state<HTMLElement | null>(null);
   let line = $state<HTMLElement | null>(null);
   let host = $state<HTMLElement | null>(null);
@@ -211,7 +237,7 @@
         {#if !asList}<p>{m.drawn_gates_say()}</p>{/if}
       </header>
       <ul class="xv-r {asList ? 'xv-m' : 'xv-g'}">
-        {#each doors as door (door.portal.pageId)}<li><PortalCard {door} /></li>{/each}
+        {#each doors as door (door.portal.pageId)}<li><PortalCard {door} on={asList ? 'page' : 'dark'} /></li>{/each}
       </ul>
     </section>
   {/if}
@@ -225,6 +251,7 @@
 {/snippet}
 
 <div class="dr-page dr-explore xv" data-still={still ? '' : undefined} bind:this={root}>
+  <div class="xv-sky" aria-hidden="true"><canvas class="xv-world"></canvas></div>
   <VisitorTop
     ways={lead}
     {counts}
