@@ -105,6 +105,25 @@ const SIZED_AT_DECLARATION: Record<
       /const drawings = \$derived\(sellMedia\.coverEngraving\)/,
     ],
   },
+  // And the same two on a drawn sales page. The photograph beside it is another
+  // `<img>`, with a srcset.
+  'lib/components/portal-page/drawn/Cover.svelte': {
+    drawing: [
+      /const drawn = \$derived\(cover\.drawn\?\.\[on\] \?\? null\)/,
+      /const drawing = \$derived\(drawn === lost \? null : drawn\)/,
+    ],
+  },
+  // The guide's photograph is painted behind the wall, and this `<img>` is the
+  // same file for a screen reader. It is sized where the page is handed it; a
+  // srcset here would fetch a second file for a picture that is not shown.
+  'lib/components/portal-page/drawn/touch/Touch.svelte': {
+    guideImage: [
+      {
+        in: 'lib/components/portal-page/drawn/SalesPage.svelte',
+        is: /const guideImage = \$derived\([^;]*getThumbnailUrl\(streamed\.guidePortraitUrl, 'lg'\)/,
+      },
+    ],
+  },
 };
 
 function svelteFiles(dir: string): string[] {
@@ -291,14 +310,26 @@ describe('no sizes value uses a math function', () => {
   /** A length in the arguments, written out or after a `${…}`, or a `${…}` itself. */
   const LENGTH = /[\d}](r?em|px|[sdl]?v[whib]|vmin|vmax|ch|ex|cq[whib]|%)|\$\{/;
 
+  /** A template literal, with what is written into it. */
+  const TEMPLATE = /`(?:\\[\s\S]|\$\{(?:[^{}`]|`[^`]*`)*\}|[^`\\])*`/g;
+  /** What only a shader has: the function the graphics card starts it at. */
+  const SHADER = /\bvoid\s+main\s*\(/;
+
   /**
-   * The code a `sizes` value can be written in: no styles, no comments. Nor
+   * The code a `sizes` value can be written in: no styles, no comments. No
+   * shader either: its `min(…)` runs on the graphics card, and a number written
+   * into it (`${2 * NEAR}`) looks like a length here. Only the shader's own
+   * text goes: a `sizes` beside it in the same file is still read. Nor
    * Dialog.Content's `maxWidth="…"` and `maxHeight="…"`: the panel writes
    * them straight into its own `max-width`/`max-height`, so they are CSS
    * lengths, as a `style` attribute is, and never reach an image.
    */
   function sizesCode(source: string, isTs: boolean): string {
-    if (isTs) return codeWithoutComments(source);
+    if (isTs) {
+      return codeWithoutComments(source).replace(TEMPLATE, (text) =>
+        SHADER.test(text) ? '``' : text
+      );
+    }
     return withoutComments(source)
       .replace(CODE_BLOCK, (block, open: string, tag: string) =>
         tag === 'style' ? open : block
@@ -353,6 +384,17 @@ describe('no sizes value uses a math function', () => {
       'min(100vw, 52rem)',
       'min(90vw, 40rem)',
     ]);
+  });
+
+  it('passes over a shader, and still reads what stands beside it', () => {
+    const shader = `const A = \`\${HEAD}
+      void main(){ o = min(a, b/\${2 * NEAR}.); }\`;`;
+    const before = `const one = \`min(\${w}px, 60vw)\`;`;
+    const after = "const two = 'clamp(16rem, 34vw, 28rem)';";
+    expect(mathFunctions(sizesCode(shader, true))).toEqual([]);
+    expect(
+      mathFunctions(sizesCode([before, shader, after].join('\n'), true))
+    ).toEqual([`min(\${w}px, 60vw)`, 'clamp(16rem, 34vw, 28rem)']);
   });
 
   it('finds none', () => {

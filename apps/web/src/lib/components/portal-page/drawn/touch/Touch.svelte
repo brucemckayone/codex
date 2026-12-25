@@ -342,7 +342,7 @@
   {#snippet cover()}
     {#if doc.cover}
       <figure class="cover">
-        <Cover cover={doc.cover} title={doc.title} />
+        <Cover cover={doc.cover} title={doc.title} sizes="(max-width: 760px) 100vw, 40vw" />
       </figure>
     {/if}
   {/snippet}

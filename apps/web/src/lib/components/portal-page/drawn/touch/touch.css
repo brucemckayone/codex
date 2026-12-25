@@ -1590,10 +1590,4 @@
       max-width: 60vw;
     }
   }
-
-  @media (prefers-reduced-motion: reduce) {
-    & * {
-      transition-duration: 0.01s !important;
-    }
-  }
 }

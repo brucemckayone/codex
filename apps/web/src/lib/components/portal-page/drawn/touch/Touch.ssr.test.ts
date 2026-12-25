@@ -295,12 +295,21 @@ describe('a portal with little or much in it', () => {
         course: { ...PORTALS.two.course, coverImageUrl: cover, coverEngraving },
       })
         .all('.cover img')
-        .map((img) => [img.getAttribute('src'), img.getAttribute('alt')]);
+        .map((img) => [
+          img.getAttribute('src'),
+          img.getAttribute('alt'),
+          img.getAttribute('srcset')?.split(', ').length ?? 0,
+          img.hasAttribute('sizes'),
+        ]);
     const paper = 'https://cdn.example/ink1-00000000-paper.webp';
     const dark = 'https://cdn.example/ink1-00000000-dark.webp';
     const alt = 'The cover of Stillness';
-    expect(shown({ paper, dark, inks: 'ink1' })).toEqual([[paper, alt]]);
-    expect(shown(null)).toEqual([[cover.replace('/md.', '/xl.'), alt]]);
+    expect(shown({ paper, dark, inks: 'ink1' })).toEqual([
+      [paper, alt, 0, false],
+    ]);
+    expect(shown(null)).toEqual([
+      [cover.replace('/md.', '/xl.'), alt, 4, true],
+    ]);
     expect(page(PORTALS.two).all('.cover')).toHaveLength(0);
   });
 
