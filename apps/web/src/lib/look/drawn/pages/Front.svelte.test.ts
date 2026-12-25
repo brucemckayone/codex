@@ -217,6 +217,23 @@ describe('for a stranger', () => {
   });
 });
 
+describe('the others who make things here', () => {
+  it('each lead to what they made, or to all of it', () => {
+    const one = { ...people[0], bio: null };
+    open({
+      people: [
+        ...people,
+        { ...one, id: 'q', name: 'Bo Reed', username: 'bo reed' },
+        { ...one, id: 'r', name: 'Cy Lund', username: null },
+      ],
+    });
+    expect(link('Bo Reed')?.getAttribute('href')).toBe(
+      '/explore?creator=bo%20reed'
+    );
+    expect(link('Cy Lund')?.getAttribute('href')).toBe('/explore');
+  });
+});
+
 describe('for somebody signed in', () => {
   it('Begin joins, here and now', async () => {
     pageData.user = { name: 'Sam' };

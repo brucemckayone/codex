@@ -182,7 +182,7 @@ export function createScenes(ask: SceneAsk) {
 
   /** The two mountainsides. */
   async function land(): Promise<void> {
-    const { vw, vh, k, water, pool, gapW, phone } = layout();
+    const { vw, vh, water, pool, gapW, phone } = layout();
     const [horizon, lip] = water;
     if (isMade('land', [vw, vh, horizon, lip, pool])) return;
     const step = phone ? 2 : 4;
@@ -190,7 +190,6 @@ export function createScenes(ask: SceneAsk) {
     const map = await work('hills', {
       vw,
       vh,
-      k,
       horizon,
       lip,
       pool,
