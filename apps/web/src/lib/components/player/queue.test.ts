@@ -37,6 +37,24 @@ describe('Up next', () => {
     expect(q.from).toBe('Healing');
   });
 
+  test("a list whose heading stands outside it gives its own name, not its first card's title", () => {
+    offer(p('a'), p('b'));
+    const list = (name: string) =>
+      `<section><h2>Carry on</h2><ul${name}><li><h3>Sound Therapy</h3>${btn('a')}</li><li><h3>Moon</h3>${btn('b')}</li></ul></section>`;
+    const from = () =>
+      queueFrom(
+        document.querySelector('[data-play-id="a"]') as HTMLElement,
+        'a'
+      ).from;
+    document.body.innerHTML = list(' data-queue="Carry on"');
+    expect(from()).toBe('Carry on');
+    // Marked and not named, or not marked: the first heading in it, as ever.
+    document.body.innerHTML = list(' data-queue');
+    expect(from()).toBe('Sound Therapy');
+    document.body.innerHTML = list('');
+    expect(from()).toBe('Sound Therapy');
+  });
+
   test('pressed mid-row: only what comes after it, at most eight', () => {
     const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k'];
     offer(...ids.map((id) => p(id)));

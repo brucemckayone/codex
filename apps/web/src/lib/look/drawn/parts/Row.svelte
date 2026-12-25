@@ -2,6 +2,9 @@
   @component A titled row of cards. `cols` across on a computer; what does not
   fit goes sideways, with arrows. On a phone it always goes sideways, with the
   next one showing. Every card in a row is the same size.
+
+  Up next is named after the row (`data-queue`): its heading stands outside
+  the list, and the first heading in it is a card's.
 -->
 <script lang="ts" generics="T">
   import type { Snippet } from 'svelte';
@@ -67,15 +70,17 @@
     {#if count}<span class="row__n">{count}</span>{/if}
     <span class="row__s"></span>
     {#if long}
+      <!-- At an end an arrow is said to be off and is not `disabled`: that
+           would drop the focus of whoever pressed it to get there. -->
       <span class="row__b">
-        <button type="button" aria-controls="{uid}-r" aria-label={m.drawn_row_back({ title })} disabled={start} onclick={() => go(-1)}><Icon name="left" /></button>
-        <button type="button" aria-controls="{uid}-r" aria-label={m.drawn_row_on({ title })} disabled={end} onclick={() => go(1)}><Icon name="right" /></button>
+        <button type="button" aria-controls="{uid}-r" aria-label={m.drawn_row_back({ title })} aria-disabled={start} onclick={() => start || go(-1)}><Icon name="left" /></button>
+        <button type="button" aria-controls="{uid}-r" aria-label={m.drawn_row_on({ title })} aria-disabled={end} onclick={() => end || go(1)}><Icon name="right" /></button>
       </span>
     {/if}
     {#if link}<a class="row__m ink-under" href={link.href}>{link.label}</a>{/if}
     {#if lead}<p>{lead}</p>{/if}
   </header>
-  <ul class="row__r" id="{uid}-r" style:--cols={cols} data-long={long ? '' : undefined} bind:this={track} onscroll={look}>
+  <ul class="row__r" id="{uid}-r" data-queue={title} style:--cols={cols} data-long={long ? '' : undefined} bind:this={track} onscroll={look}>
     {#each items as item, i (key(item))}
       <li>{@render card(item, i)}</li>
     {/each}

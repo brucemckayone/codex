@@ -1,0 +1,65 @@
+/*
+  A narrow screen with very large text: somebody has set their own text to
+  twice the size, or zoomed in a long way. One column, nothing wider than the
+  screen, and no word broken for want of room. In rem on purpose: it follows
+  the reader's own text size, so an ordinary phone never gets here. Last of
+  the sheets, and `.dr-page` in front, so it wins over a page's own.
+*/
+@media (max-width: 19rem) {
+  html:root,
+  .org-layout[data-look='drawn'] {
+    --text-h1: min(2.35rem, 12.5vw);
+    --text-h2: min(1.6rem, 9.5vw);
+    --text-lg: min(1.25rem, 7vw);
+    --text-card: min(1.16rem, 6.8vw);
+    --space-page: 0.7rem;
+    --gap-5: 1rem;
+    --gap-6: 1.3rem;
+    --gap-8: 1.8rem;
+  }
+
+  .dr-page {
+    hyphens: auto;
+    overflow-wrap: break-word;
+  }
+
+  .dr-page h1 {
+    hyphens: manual;
+  }
+
+  .dr-page :is(h1, h2, h3, h4) {
+    max-width: 100%;
+  }
+
+  /* A line of a list: its words need the picture's room. */
+  .dr-page .list .it__a {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dr-page .list .it__p {
+    display: none;
+  }
+
+  /* The dark band: each stage's count goes under its name, not beside it. */
+  .dr-page .ps-st .ps-sb {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dr-page .ps-st .ps-sb > * {
+    grid-column: 1;
+  }
+
+  .dr-page .ps-st .ps-sb small {
+    grid-row: 4;
+  }
+
+  .dr-page .ps-o a {
+    grid-template-columns: 1.7rem minmax(0, 1fr);
+    gap: 0.2rem 0.6rem;
+  }
+
+  .dr-page .ps-v {
+    grid-column: 2;
+    justify-self: start;
+  }
+}

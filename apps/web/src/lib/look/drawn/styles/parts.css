@@ -11,6 +11,7 @@ button.cd__a {
   border: 0;
   background: none;
   font: inherit;
+  letter-spacing: inherit;
   text-align: left;
   cursor: pointer;
 }
@@ -22,6 +23,16 @@ button.fy-v {
   font: inherit;
   font-weight: 600;
   cursor: pointer;
+}
+
+/* On its way to the checkout. */
+button.fy-v[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.fy-v__buy {
+  display: contents;
 }
 
 /* The little menu. It is the platform's (`ui/DropdownMenu`), at the end of the
@@ -103,71 +114,50 @@ div.dropdown-content.cmenu {
   text-underline-offset: 0.2em;
 }
 
-/* What stands where a part is still being read, each the size of the part. */
-.dr-wait {
-  margin-top: var(--gap-8);
+/* What stands where a part is still being read (Waiting.svelte). It is made of
+   the part's own bones, so it has the part's size from the part's own rules;
+   here is only what a shape does not have. Nothing shows but the grey shapes:
+   those keep the wait's threshold, and a ground or a line would not. */
+.dr-wait :is(.cd__p, .fy-t__p) {
+  background: none;
 }
 
-.dr-wait__h {
+.dr-wait__line {
+  visibility: hidden;
+}
+
+/* The room a menu takes from a title, and from a line. */
+.dr-wait .cd__t {
+  padding-right: 2.1rem;
+}
+
+.dr-wait .it {
+  padding-right: var(--tap);
+}
+
+.dr-wait .row__r {
+  overflow: hidden;
+}
+
+.dr-wait__verb {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  font-weight: 600;
+}
+
+.dr-wait .dr-wait__band {
   display: block;
-  margin-bottom: 1.1rem;
-}
-
-.dr-wait__r {
-  display: grid;
-  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
-  gap: 1.6rem;
-}
-
-.dr-wait__b {
-  display: block;
-  aspect-ratio: 16 / 13.4;
-}
-
-.dr-wait--lines .dr-wait__b {
-  aspect-ratio: auto;
-  height: 5.6rem;
-}
-
-.dr-wait--lines .dr-wait__r {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.dr-wait--band .dr-wait__r {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.dr-wait--band .dr-wait__b {
-  aspect-ratio: auto;
   height: 27rem;
+  padding: 0;
 }
 
-@media (max-width: 63.99rem) {
-  .dr-wait--cards .dr-wait__r {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    overflow: hidden;
-  }
-
-  .dr-wait--cards .dr-wait__b:nth-child(n + 4) {
-    display: none;
-  }
+.dr-wait__band::before {
+  display: none;
 }
 
 @media (max-width: 43.75rem) {
-  .dr-wait--cards .dr-wait__r {
-    grid-template-columns: 74% 74%;
-    gap: 1.05rem;
-  }
-
-  .dr-wait--cards .dr-wait__b:nth-child(n + 3) {
-    display: none;
-  }
-
-  .dr-wait--lines .dr-wait__r {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .dr-wait--band .dr-wait__b {
+  .dr-wait .dr-wait__band {
     height: 36rem;
   }
 }

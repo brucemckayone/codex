@@ -12,6 +12,7 @@
   import type { PortalPathPractice, PortalPathStage } from '$lib/for-you/portal-path';
   import type { ForYouPortal } from '$lib/for-you/types';
   import { startPracticeHref, startPracticeInTap } from '$lib/portals/inside/start';
+  import { formatDurationHuman } from '$lib/utils/format';
   import * as m from '$paraglide/messages';
   import { countPractices, countStages, whatIs } from '../say';
   import Engraving from './Engraving.svelte';
@@ -27,9 +28,11 @@
     at?: number;
     level?: 2 | 3;
     eager?: boolean;
+    /** Their only one: no list above it says how far they are, so it does. */
+    alone?: boolean;
   }
 
-  const { card, href, at = 0, level = 3, eager = false }: Props = $props();
+  const { card, href, at = 0, level = 3, eager = false, alone = false }: Props = $props();
   const uid = $props.id();
   // Read while the band is made: the player's host is a context.
   const hosted = hasPlayerHost();
@@ -59,6 +62,15 @@
         : null;
     }
     return m.for_you_portal_practices({ done: String(card.completedPractices), total: String(card.totalPractices) });
+  });
+
+  /** "1 of 4 practices done, about 20 min to go." */
+  const howFar = $derived.by(() => {
+    if (!alone || !path || !path.next || path.done === 0) return null;
+    const done = { done: String(path.done), total: String(path.total) };
+    return path.minutesLeft
+      ? m.drawn_path_left({ ...done, time: formatDurationHuman(path.minutesLeft * 60) })
+      : m.drawn_path_done(done);
   });
 
   /** The stage that is open, if any. */
@@ -108,6 +120,7 @@
     {/if}
     <div class="ps-w">
       <svelte:element this={`h${level}`} class="ps-t"><a {href}>{card.title}</a></svelte:element>
+      {#if howFar}<p class="ps-n ps-far">{howFar}</p>{/if}
       {#if next}
         <p class="ps-n">{m.drawn_portal_next_in({ stage: next.stageName })}</p>
         <p class="ps-q">{next.title}</p>

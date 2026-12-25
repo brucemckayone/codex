@@ -71,7 +71,7 @@
     <!-- Null only while a move waits for the catalogue (it beat the stream):
          nothing is drawn rather than a part that would read as "none". -->
     {#if view && shown.drawn}
-      <shown.drawn data={view.data} org={shown.org} user={shown.user} />
+      <shown.drawn.Page data={view.data} org={shown.org} user={shown.user} />
     {:else if view}
       <ForYou data={view.data} org={shown.org} user={shown.user} />
     {/if}

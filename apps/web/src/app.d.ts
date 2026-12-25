@@ -90,6 +90,11 @@ declare global {
 
     interface PageData {
       user: UserData | null;
+      /**
+       * The page as the org's look draws it, when it has one and this page is
+       * drawn (`$lib/look/pages`): the org layout links its stylesheet.
+       */
+      drawn?: { sheet: string } | null;
     }
 
     /** Shallow-routing state (`pushState`/`replaceState`), restored on Back and Forward. */

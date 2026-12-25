@@ -73,8 +73,17 @@ function roughly(at: number): string {
   return m.drawn_far_nearly();
 }
 
-/** What something takes, in words; null when it is open, bought or unknown. */
-function howWords(takes: Takes, onPlan: boolean): string | null {
+/**
+ * What something takes, in words; null when it is open or bought. "With
+ * membership" is said only to somebody who has none here: to a member, a plan
+ * that would open it is another one, and theirs plainly does not.
+ */
+function howWords(
+  takes: Takes,
+  onPlan: boolean,
+  { tierId }: ForYouAccess
+): string | null {
+  const member = tierId !== null;
   switch (takes.kind) {
     case 'open':
     case 'bought':
@@ -82,10 +91,10 @@ function howWords(takes: Takes, onPlan: boolean): string | null {
     case 'followers':
       return m.drawn_how_join();
     case 'members':
-      return m.drawn_how_member();
+      return member ? m.drawn_how_other_plan() : m.drawn_how_member();
     case 'price': {
       const price = formatPrice(takes.cents);
-      return onPlan
+      return onPlan && !member
         ? m.drawn_how_either({ price })
         : m.drawn_how_keep({ price });
     }
@@ -105,7 +114,8 @@ export function howPiece(
   if (!access.ok) return null;
   return howWords(
     takesOf(item, access.value),
-    item.isTierGated === true && (item.includedInTierIds ?? []).length > 0
+    item.isTierGated === true && (item.includedInTierIds ?? []).length > 0,
+    access.value
   );
 }
 
@@ -125,7 +135,11 @@ export function howPortal(
     open,
     words: open
       ? null
-      : howWords(takes, (portal.includedInTierIds ?? []).length > 0),
+      : howWords(
+          takes,
+          (portal.includedInTierIds ?? []).length > 0,
+          access.value
+        ),
   };
 }
 
