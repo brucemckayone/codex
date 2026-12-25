@@ -8,6 +8,7 @@ import {
   pageDialsSchema,
   pageFacetsSchema,
   pageLetteredSchema,
+  pagePageSchema,
   pageWorldSchema,
   SECTION_SPACING_IDS,
   SECTION_TYPE_IDS,
@@ -300,14 +301,16 @@ export type SectionDesignBody = z.infer<typeof sectionDesignSchema>;
 /**
  * The PAGE's design on a save: the shared bag above plus the page-only
  * `world` (Codex-4mxee.10.1), which REJECTS an unknown value
- * (`landing-page.ts` `pageWorldSchema`), and `lettered` (Codex-4mxee.10.2),
- * which refuses anything but a boolean. Kept off {@link sectionDesignSchema}
- * so a section never carries either: they are stripped as unknown keys, like
+ * (`landing-page.ts` `pageWorldSchema`), `lettered` (Codex-4mxee.10.2),
+ * which refuses anything but a boolean, and `page`, the sales page it draws,
+ * which refuses an unknown one. Kept off {@link sectionDesignSchema} so a
+ * section never carries any of them: they are stripped as unknown keys, like
  * any key that schema never heard of.
  */
 export const journeyPageDesignSchema = sectionDesignSchema.extend({
   world: pageWorldSchema,
   lettered: pageLetteredSchema,
+  page: pagePageSchema,
 });
 export type JourneyPageDesignBody = z.infer<typeof journeyPageDesignSchema>;
 
