@@ -35,7 +35,6 @@
  * through the browser (Codex-2pryk.2.4.4).
  */
 import { error } from '@sveltejs/kit';
-import type { CourseDisputeHold } from '$lib/journeys/types';
 import type { CourseOffer } from '$lib/page-builder';
 import {
   buildHeadNote,
@@ -46,7 +45,7 @@ import { asString } from '$lib/page-builder/render/coerce';
 import { createServerApi } from '$lib/server/api';
 import { CACHE_HEADERS } from '$lib/server/cache';
 import { ApiError } from '$lib/server/errors';
-import { logReadFailure } from '$lib/server/read-failure';
+import { standingAtCheckout } from '$lib/server/journeys/checkout-standing';
 import { getCoursePage } from '../journey-data';
 import type { PageServerLoad } from './$types';
 import { deriveCourseSummary } from './checkout-offer-model';
@@ -90,27 +89,17 @@ export const load: PageServerLoad = async (event) => {
     throw error(503, NOT_LOADED);
   }
 
-  // A PAYMENT BEING LOOKED INTO. `entitled` is false for somebody whose payment
-  // for this portal is in dispute, so with that alone this page offered them
-  // every way in again: a second payment for what they already paid for. Asked
-  // only of somebody signed in who may not enter. No answer is not a no: it
-  // refuses the page, as an offer that was not read does.
-  let entered = offer.entitled;
-  let hold: CourseDisputeHold | null = null;
-  if (user && !entered) {
-    try {
-      const entry = await api.access.courseEntry(course.id);
-      entered = entry.canEnter;
-      hold = entry.canEnter ? null : entry.disputeHold;
-    } catch (err) {
-      logReadFailure(
-        'Portal checkout: the payment hold was not read',
-        { courseId: course.id },
-        err
-      );
-      throw error(503, NOT_LOADED);
-    }
-  }
+  // Whether they may be sold it at all, asked again as they press
+  // (`checkout-standing.ts`). No answer refuses the page, as an offer that was
+  // not read does.
+  const standing = await standingAtCheckout(
+    api,
+    offer,
+    course.id,
+    Boolean(user)
+  );
+  if (standing.is === 'unread') throw error(503, NOT_LOADED);
+  const hold = standing.is === 'held' ? standing.hold : null;
 
   // Held: no way in is given to the page at all, so nothing can draw one.
   const offers = hold
@@ -135,7 +124,7 @@ export const load: PageServerLoad = async (event) => {
     // Social proof — the first testimonial, or null (renders conditionally).
     testimonial: testimonials[0] ?? null,
     // Already holds access ⇒ nothing to buy; the CTA re-targets to the journey.
-    enrolled: entered,
+    enrolled: standing.is === 'theirs',
     // Labels the pay CTA honestly for an anonymous buyer ("Sign in to continue").
     // The submit works either way — it redirects to login and back with the same
     // `?offer=` — but an unexplained detour mid-payment loses people.

@@ -29,6 +29,7 @@
 -->
 <script lang="ts">
   import { page } from '$app/state';
+  import { heldLine } from '$lib/checkout/held';
   import { portalWays } from '$lib/checkout/portal-ways.svelte';
   import '$lib/page-builder/journey-palette.css';
   import { brandOverridesToStyleAttr } from '$lib/page-builder/render/brand-overrides';
@@ -159,9 +160,7 @@
           <div class="co-held" role="status">
             <h2>{m.access_paused_dispute_title()}</h2>
             <p>
-              {data.disputeHold === 'purchase_dispute'
-                ? m.access_paused_dispute_purchase()
-                : m.access_paused_dispute_subscription()}
+              {heldLine(data.disputeHold)}
             </p>
             <a class="co-cta" href={supportMailto('Access issue')}>{m.access_contact_support()}</a>
           </div>

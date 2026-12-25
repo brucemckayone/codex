@@ -36,12 +36,15 @@
 import { isRedirect, redirect } from '@sveltejs/kit';
 import { z } from 'zod';
 import { form, getRequestEvent } from '$app/server';
+import { heldLine } from '$lib/checkout/held';
 import {
   resolveOfferTarget,
   toWireInterval,
 } from '$lib/page-builder/offer-paths';
 import { createServerApi } from '$lib/server/api';
+import { standingAtCheckout } from '$lib/server/journeys/checkout-standing';
 import { resolveCourseBySlug } from '$lib/server/journeys/round-d-seam';
+import * as m from '$paraglide/messages';
 
 const journeyCheckoutSchema = z.object({
   /** The journey's org-scoped slug — the route param the form was rendered on. */
@@ -84,9 +87,19 @@ export const startJourneyCheckout = form(
       const api = createServerApi(platform, cookies);
       const offer = await api.courses.offer(course.id);
 
-      // Already holds access — charging again would be the bug, not the feature.
-      if (offer.entitled) {
+      // Already holds access, or paid for it and that payment is in dispute —
+      // charging again would be the bug, not the feature. The same question the
+      // page asked as it opened: this may be an old tab. Not answered is not
+      // "no": nothing is sold on it.
+      const standing = await standingAtCheckout(api, offer, course.id, true);
+      if (standing.is === 'theirs') {
         redirect(303, `/journeys/${encodeURIComponent(journeySlug)}/dashboard`);
+      }
+      if (standing.is === 'held') {
+        return { success: false, error: heldLine(standing.hold) };
+      }
+      if (standing.is === 'unread') {
+        return { success: false, error: m.checkout_refusal_problem() };
       }
 
       const target = resolveOfferTarget(offer, offerId);
