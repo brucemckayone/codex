@@ -131,11 +131,16 @@ export function standing(
 }
 
 /**
- * What happens after paying, in order, for the way chosen. (Never call an
- * export `then`: a module with one is taken for a promise by `import()`.)
+ * What happens after paying, in order, for the way chosen. Where the stages
+ * are not at hand, ask with none: what waits first is then left out. (Never
+ * call an export `then`: a module with one is taken for a promise by
+ * `import()`.)
  */
-export function afterPaying(doc: PortalDocument, way: WayId): string[] {
-  const first = doc.stages.flatMap((stage) => stage.practices)[0];
+export function afterPaying(
+  { stages }: Pick<PortalDocument, 'stages'>,
+  way: WayId
+): string[] {
+  const first = stages.flatMap((stage) => stage.practices)[0];
   return [
     'You land inside, with every stage open.',
     ...(first

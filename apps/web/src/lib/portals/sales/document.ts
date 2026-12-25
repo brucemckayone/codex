@@ -43,6 +43,7 @@ import { withoutStarterWords } from '$lib/page-builder/kit/model/starter-words';
 import type { BlockDefinition } from '$lib/page-builder/kit/model/types';
 import {
   deriveOfferPaths,
+  type OfferCourseLike,
   type OfferPath,
 } from '$lib/page-builder/offer-paths';
 import { getShareImage, getThumbnailUrl } from '$lib/utils/image';
@@ -284,6 +285,41 @@ function wayOf(path: OfferPath, named: boolean): DocWay {
 /** By the month first, the lowest first; then by the year; what is paid once is last. */
 const RANK: Record<WayId, number> = { member: 0, month: 0, year: 1, once: 2 };
 
+/** What a way in is called when nobody has named it: the checkout's own words, asked of it and not copied. */
+function plainNames(course: OfferCourseLike): Map<string, string> {
+  const all = deriveOfferPaths(
+    {
+      courseId: '',
+      organizationId: '',
+      paths: ['purchase', 'subscription'],
+      purchase: { priceCents: 0 },
+      subscription: { planId: '', priceMonthly: 0, priceAnnual: 0 },
+      tiers: [],
+      entitled: false,
+    },
+    course
+  );
+  return new Map(all.map(({ id, name }) => [id, name]));
+}
+
+/**
+ * The ways in as these pages say them, in these pages' order. The checkout
+ * says them with this too, so a way is never called two things.
+ */
+export function waysOf(
+  paths: readonly OfferPath[],
+  course: OfferCourseLike
+): DocWay[] {
+  const plain = plainNames(course);
+  return paths
+    .map((path) => ({
+      cents: path.priceCents,
+      way: wayOf(path, path.name !== plain.get(path.id)),
+    }))
+    .sort((a, b) => RANK[a.way.id] - RANK[b.way.id] || a.cents - b.cents)
+    .map(({ way }) => way);
+}
+
 export function offerOf(
   input: Pick<SalesInput, 'offer' | 'hold' | 'course' | 'sections'>
 ): DocOffer {
@@ -294,21 +330,14 @@ export function offerOf(
       text: pausedLine(input.hold),
     };
   if (!input.offer) return { state: 'unread' };
-  const written = deriveOfferPaths(
-    input.offer,
-    input.course,
-    propsOf(input.sections, 'pricing')
+  const [first, ...rest] = waysOf(
+    deriveOfferPaths(
+      input.offer,
+      input.course,
+      propsOf(input.sections, 'pricing')
+    ),
+    input.course
   );
-  const plain = new Map(
-    deriveOfferPaths(input.offer, input.course).map((p) => [p.id, p.name])
-  );
-  const [first, ...rest] = written
-    .map((path) => ({
-      cents: path.priceCents,
-      way: wayOf(path, path.name !== plain.get(path.id)),
-    }))
-    .sort((a, b) => RANK[a.way.id] - RANK[b.way.id] || a.cents - b.cents)
-    .map(({ way }) => way);
   return first
     ? { state: 'open', ways: [first, ...rest] }
     : { state: 'closed' };
