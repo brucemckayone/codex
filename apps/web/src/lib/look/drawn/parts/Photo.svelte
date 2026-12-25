@@ -7,6 +7,7 @@
   import { getThumbnailSrcset } from '$lib/utils/image';
   import type { IconName } from '../draw/icons';
   import Icon from './Icon.svelte';
+  import { ownPicture } from './own-picture';
 
   interface Props {
     src: string | null | undefined;
@@ -31,13 +32,15 @@
 
   let failed = $state<string | null>(null);
   const shown = $derived(src && src !== failed ? src : null);
+  const srcset = $derived((shown && getThumbnailSrcset(shown)) || undefined);
 </script>
 
 <span class="ink-edge {className}" data-travels={travels}>
   {#if shown}
     <img
       src={shown}
-      srcset={getThumbnailSrcset(shown) || undefined}
+      {srcset}
+      {@attach ownPicture(shown, srcset)}
       {sizes}
       alt=""
       decoding="async"
