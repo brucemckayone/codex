@@ -1,22 +1,101 @@
 @import './explore.css';
 
 /*
-  Explore for somebody who has not joined (`../pages/ExploreVisit.svelte`):
-  explore.css, and what is only theirs. Their bar stands over the page, so the
-  streams come in out of nothing under it, and not from its edge.
+  Explore for somebody who has not joined (`../pages/ExploreVisit.svelte`),
+  from the prototype's own sheet (`front/explore/explore.css`): explore.css,
+  and what is only theirs. The water is drawn behind the page and is laid out
+  from where these words and pictures stand (`../water/lay.ts`), so a size
+  changed here moves it.
+
+  Every row leaves the water a place, `--river` wide: between two of its
+  pictures, and between another two in the next. It is room before one of
+  them, so a row is still one list that wraps, whatever the window.
 */
-@media (min-width:64rem){.xv .xp-s{-webkit-mask:linear-gradient(transparent,#000 5rem,#000 calc(100% - 3.5rem),transparent);mask:linear-gradient(transparent,#000 5rem,#000 calc(100% - 3.5rem),transparent)}.xv-find .fl-q{flex:0 1 13.4rem}}
-.xv-find .xp-c{flex:1 1 auto}.xv-find .xp-c .xv-k{gap:clamp(1rem,1.6vw,1.5rem)}
-/* a list with portals in it: they stand first, then the pieces under a name of their own */
-.xv .xp-r .row h2{font-size:var(--text-h2)}.xv .xp-r>.fl-un+.fl-long>.xp-g:first-child{margin-top:var(--gap-4)}.xv .xp-r>.fl-un+.fl-long>.fl-un:first-child{margin-top:var(--gap-4);font-size:var(--text-lg)}
-.xv-d{margin-top:.3rem;font-size:var(--text-sm);line-height:1.45}
+.xv{position:relative;overflow-x:clip}.xv-sky{position:absolute;inset:0 0 auto;height:calc(100% + var(--xv-foot,0px));overflow:clip;pointer-events:none}.xv-world{position:absolute;inset:0 auto auto 0;display:block;width:100%;height:124lvh;opacity:0;transition:opacity .6s;will-change:transform}.xv[data-drawn] .xv-world{opacity:1}
+
+/* ── the top: the water comes down between the words ── */
+.xv-top{position:relative}.xv-top .dr-wrap{position:relative;z-index:1;padding-top:7.6rem}.xv .xp-s{-webkit-mask:none;mask:none}
+.xv-mark{position:absolute;z-index:1;left:50%;top:1.15rem;width:6rem;height:6rem;margin-left:-3rem;color:var(--color-line);transition:opacity .5s}.xv-mark .dr-mark{display:block;width:100%;height:100%}.xv[data-drawn] .xv-mark{opacity:0}
+.org-layout[data-look='drawn'] .xv-top h1{display:grid;grid-template-columns:1fr 1fr;column-gap:clamp(5.5rem,10vw,11rem);font-size:clamp(3rem,7.6vw,7.6rem);line-height:1;letter-spacing:-.034em;white-space:nowrap}.xv-top h1 span:first-child:not(:last-child){text-align:right}
+.xv-say{max-width:20em;margin-top:1.4rem;font-size:clamp(1.1rem,1.4vw,1.35rem);line-height:1.45}
+.xv-ts{list-style:none;margin:clamp(11rem,25svh,17rem) 0 0;padding:0;display:grid;grid-template-columns:repeat(var(--xv-n,6),minmax(0,1fr))}.xv-ts li{min-width:0;padding-left:3.3rem}
+.xv-t{display:block;min-height:var(--tap);color:inherit;text-decoration:none}.xv-t b{display:block;font:500 clamp(1.5rem,2.02vw,2.15rem)/1.08 var(--font-heading);letter-spacing:-.026em;color:var(--color-heading);text-wrap:balance}.xv-t span{display:block}.xv-t__n{margin-top:.65rem;font-size:1rem;font-weight:600;line-height:1.35}.xv-t__n small{font-size:1em;font-weight:400}.xv-t__d{margin-top:.45rem;padding-right:.4rem;font-size:var(--text-sm);line-height:1.45}
+.xv-t:is(:hover,:focus-visible,[aria-current]) b{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:.14em}
+
+/* ── the finding line, and the short one a phone has in its place ── */
+.xv-find{z-index:4;margin-top:2.6rem;color:var(--color-text)}.xv-find .fl-q{flex:0 1 13.4rem}.xv-find .xp-c{flex:1 1 auto}.xv-find .xp-c .xv-k{gap:clamp(1rem,1.6vw,1.5rem)}
+.xv-find__j{display:none}.xv-find[data-stuck] .xv-find__j{display:block}.xv-find__j .dr-btn{min-height:2.5rem;padding:.35rem 1.1rem}
+.xv-pin{position:sticky;top:0;z-index:4;display:none}
+
+/* ── the rows ── */
+.xv-sh{padding-top:clamp(5rem,13svh,7.5rem);scroll-margin-top:5rem}.xv-sh--new{padding-top:1.5rem}.xv-sh--free{padding-top:4.2rem}
+.xv-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:.5rem 1.6rem}.xv-h h2{font-size:clamp(2.3rem,4.1vw,4rem);line-height:var(--leading-tight)}.xv-h p{flex-basis:100%;max-width:34em;font-size:1.15rem;line-height:1.5}.xv-sh--free h2{font-size:clamp(2.7rem,5.1vw,5.4rem)}
+:is(.xv-h,.xv-tp) a:any-link,.xv-all:any-link{display:inline-flex;align-items:center;min-height:var(--tap);color:inherit;font-weight:600}.xv-all{margin-top:1.4rem}
+:is(.xv-r,.xv .xp-g){--n:4;--river:3.4rem;--gap:clamp(1rem,1.7vw,1.7rem);--w:calc((100% - var(--river) - var(--n)*var(--gap))/var(--n) - .1px);list-style:none;display:flex;flex-wrap:wrap;align-items:flex-start;gap:3rem var(--gap);margin:2.6rem 0 0;padding:0}
+:is(.xv-r,.xv .xp-g)>li{flex:none;width:var(--w);min-width:0}.xv-sh--new .xv-r{margin-top:1rem}.xv-sh--free .xv-r{margin-top:1.5rem}
+.xv-s .cd__p{aspect-ratio:8/7}.xv-m .cd__p{aspect-ratio:16/11}.xv-g .cd__p{aspect-ratio:4/5}.xv-b .cd__p{aspect-ratio:3/4}.xv .xp-g .cd__p{aspect-ratio:1}
+:is(.xv-m,.xv-b,.xv .xp-g) .cd__t{font-size:clamp(1.25rem,1.6vw,1.6rem);line-height:1.16;letter-spacing:-.018em}.xv-g .cd__t{font-size:clamp(1.6rem,2.35vw,2.5rem);line-height:1.05;letter-spacing:-.028em}
+.xv-d{margin-top:.5rem;font-size:1rem;line-height:1.5}
+/* a recording lies along its line: the card's own parts are the line's */
+.xv-l{--river:5rem;--n:2;row-gap:2.4rem}.xv-l>li{position:relative;display:grid;grid-template-columns:clamp(7rem,10.5vw,10.5rem) minmax(0,1fr);grid-template-rows:1fr repeat(4,auto) 1fr;column-gap:1.6rem}.xv-l .cd{display:contents}.xv-l .cd__p{grid-area:1/1/-1/2;align-self:center;aspect-ratio:1}.xv-l li :is(.cd__t,.cd__m,.cd__how,.xv-d){grid-column:2}.xv-l .cd__t{grid-row:2;margin-top:0;font-size:clamp(1.6rem,2.5vw,2.4rem);line-height:1.06;letter-spacing:-.028em}.xv-l .cd__m{grid-row:3}.xv-l .cd__how{grid-row:4}.xv-l .xv-d{grid-row:5}
+/* a topic: its words, and four pictures beside them */
+.xv-tp h2{font-size:clamp(2.3rem,3.9vw,3.8rem);line-height:var(--leading-tight)}.xv-tp p{max-width:21em;margin-top:.8rem}.xv-tp .xv-tp__n{font-size:1.15rem;font-weight:600}
+/* the way in, at the end of what is free */
+.xv-join{align-self:center}.xv-join p{margin-top:.8rem;font-size:1rem}
+/* what is found: portals first, then the pieces under a name of their own */
+.xv .xp-r{padding-top:clamp(4rem,11svh,6.5rem)}.xv .xp-r>header h2{font-size:clamp(2.7rem,6vw,5.8rem);max-width:11em}.xv .xp-r>.xv-sh{padding-top:var(--gap-6)}.xv .xp-r>.xv-sh h2,.xv .xp-r>.fl-un{font-size:clamp(1.7rem,2.6vw,2.5rem)}.xv .xp-r .xv-r,.xv .xp-r>.fl-un+.fl-long>.xp-g:first-child{margin-top:var(--gap-5)}.xv .xp-r>.fl-un+.fl-long>.fl-un:first-child{margin-top:var(--gap-4);font-size:var(--text-lg)}
 /* who made them, over their list */
 .xv-by{display:flex;flex-wrap:wrap;align-items:flex-start;gap:var(--gap-4) var(--gap-5);margin-top:var(--gap-5)}.xv-by>.ink-edge{flex:none;width:7rem;height:7rem}.xv-by img{display:block;width:100%;height:100%;object-fit:cover}.xv-by>div{flex:1 1 16rem;max-width:38rem;line-height:1.55;overflow-wrap:break-word}.xv-by__l{display:flex;flex-wrap:wrap;gap:0 1.5rem;margin-top:var(--gap-2)}.xv-by__l a{display:inline-flex;align-items:center;min-height:var(--tap)}
-/* the way in, at the end of what is free */
-.xv-join{display:grid;align-content:center;justify-items:start;gap:.7rem;aspect-ratio:270/169;padding:0 1rem}.xv-join p{font-size:var(--text-sm)}
-/* and at the end of the page */
-.xv-come{padding-top:var(--gap-10);padding-bottom:var(--gap-10);text-align:center}.xv-come h2{font-size:var(--text-h1);line-height:var(--leading-tight)}.xv-come>p{margin:var(--gap-4) auto 0;max-width:30rem;font-size:var(--text-lg);line-height:1.5}.xv-come>div{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.4rem 1.8rem;margin-top:var(--gap-5)}.xv-come>div a:not(.dr-btn){display:inline-flex;align-items:center;min-height:var(--tap);color:var(--color-heading);text-decoration-thickness:1px;text-underline-offset:.22em}.xv-come .xv-no{margin-top:var(--gap-3);font-size:var(--text-sm)}
-/* the line under the name is longer than theirs who are inside: it goes under itself before it meets the streams */
-@media (min-width:64rem) and (max-width:89.99rem){.xv .xp-say{max-width:27rem;text-wrap:balance}}
-/* the kinds are in the sheet: here the field has a line of its own */
-@media (max-width:63.99rem){.xv-find .xv-k{display:none!important}.xv-find .dr-wrap{flex-wrap:wrap}.xv-find .fl-q{flex:1 0 100%}}
+
+/* ── the night: drawn by the water, and a plain one until that is there ── */
+.xv-night{position:relative;isolation:isolate;padding:50svh 0 32svh;color:var(--color-text)}.xv-night>.xv-sh:nth-child(2){padding-top:0}.xv-night__in{position:absolute;inset:32svh 0 16svh;width:1px;pointer-events:none}
+.xv-night::before{content:'';position:absolute;z-index:-1;inset:0 calc(50% - 50vw);background:linear-gradient(transparent,#f3a050 22svh,#a80d14 38svh,#2a0d0f 54svh,#2a0d0f calc(100% - 34svh),#a80d14 calc(100% - 22svh),#f3a050 calc(100% - 10svh),transparent);transition:opacity .6s}.xv[data-drawn] .xv-night::before{opacity:0}[data-theme='dark'] .xv-night::before{display:none}
+
+/* ── all the water comes in here ── */
+.xv-come{padding-top:60svh;padding-bottom:20svh}.xv-come h2{font-size:clamp(3.4rem,9.4vw,9rem);line-height:.99;letter-spacing:-.034em}.xv-come>p{max-width:22em;margin-top:1.4rem;font-size:clamp(1.2rem,1.6vw,1.55rem);line-height:1.5}.xv-come>div{display:flex;flex-wrap:wrap;align-items:center;gap:1rem 2rem;margin-top:2rem}.xv-come>div a:not(.dr-btn){display:inline-flex;align-items:center;min-height:var(--tap);color:inherit}.xv-come .xv-no{margin-top:1rem;font-size:1rem}.xv[data-still] .xv-come{padding-top:12rem;padding-bottom:var(--gap-10)}
+
+/* ── wide: a row under the streams, one picture to each ── */
+@media (min-width:83.75rem){
+ .xv-u{display:grid;grid-template-columns:repeat(var(--xv-n,6),minmax(0,1fr));column-gap:0}.xv-u>li{width:auto;padding-left:3.3rem}.xv-sh--new h2{padding-left:3.3rem;font-size:clamp(1.6rem,2.02vw,2.15rem)}.xv-sh--free .xv-h{padding-left:3.3rem}
+ .xv-topic{--n:6}.xv-tp{width:calc(2*var(--w) + var(--gap))}
+ .xv-sh:nth-of-type(4n+1)>.xv-topic>li:nth-child(4),.xv-sh:nth-of-type(4n+2)>.xv-topic>li:nth-child(3),.xv-sh:nth-of-type(4n+3)>.xv-topic>li:nth-child(2),.xv-sh:nth-of-type(4n)>.xv-topic>li:nth-child(3){margin-left:calc(var(--river) + var(--gap))}
+}
+@media (max-width:83.74rem) and (min-width:64rem){
+ .xv-ts li{padding-left:2.6rem}.xv-t__d{display:none!important}.xv-sh--new{padding-top:11rem}.xv-sh--free{padding-top:8rem}.xv-s{--n:5}.xv-tp{width:calc(2*var(--w) + var(--gap))}.xv-topic>li:nth-child(n+5){display:none}
+ .xv-sh:nth-of-type(3n+1)>.xv-topic>li:nth-child(3),.xv-sh:nth-of-type(3n+2)>.xv-topic>li:nth-child(2),.xv-sh:nth-of-type(3n)>.xv-topic>li:nth-child(4){margin-left:calc(var(--river) + var(--gap))}
+ .xv-find[data-stuck] .xp-or{display:none}
+}
+/* the bar's own links reach the middle here, so the mark goes under them */
+@media (max-width:79.99rem) and (min-width:64rem){.xv-top .dr-wrap{padding-top:9.4rem}.xv-mark{top:5rem;width:4rem;height:4rem;margin-left:-2rem}}
+/* five to a row */
+@media (min-width:64rem){
+ .xv{margin-top:calc(-1*var(--bar))}.xv-b{--n:5}.xv-one:not(.xv-u)>li:nth-child(n+6){display:none}
+ .xv-b>li:is(:nth-child(20n+4),:nth-child(20n+10),:nth-child(20n+13),:nth-child(20n+17)),.xv-l>li:nth-child(2n),:is(.xv-g,.xv .xp-g)>li:is(:nth-child(16n+4),:nth-child(16n+7),:nth-child(16n+10),:nth-child(16n+15)),.xv-m>li:is(:nth-child(16n+3),:nth-child(16n+6),:nth-child(16n+11),:nth-child(16n+16)){margin-left:calc(var(--river) + var(--gap))}
+ /* with the choices open beside it, three */
+ .xv .fl-g[data-open] :is(.xp-g,.xv-m){--n:3}.xv .fl-g[data-open] :is(.xp-g,.xv-m)>li:nth-child(n){margin-left:0}.xv .fl-g[data-open] :is(.xp-g,.xv-m)>li:is(:nth-child(6n+3),:nth-child(6n+5)){margin-left:calc(var(--river) + var(--gap))}
+}
+@media (min-width:64rem) and (max-width:83.74rem){.xv-s:not(.xv-topic)>li:is(:nth-child(20n+4),:nth-child(20n+10),:nth-child(20n+13),:nth-child(20n+17)){margin-left:calc(var(--river) + var(--gap))}.xv-one>li:nth-child(n+6){display:none}}
+@media (min-width:83.75rem){.xv-s:not(.xv-u,.xv-topic){--n:5}.xv-s:not(.xv-u,.xv-topic)>li:is(:nth-child(20n+4),:nth-child(20n+10),:nth-child(20n+13),:nth-child(20n+17)){margin-left:calc(var(--river) + var(--gap))}}
+
+/* ── narrow: the water keeps to the left, and one leaves it above each topic ── */
+@media (max-width:63.99rem){
+ .xv-top .dr-wrap{padding-top:10.4rem}.xv-mark{top:4.4rem;width:5rem;height:5rem;margin-left:-2.5rem}.xv-ts{display:block;margin-top:clamp(9rem,20svh,12rem)}.xv-ts li{padding:0 0 2.9rem 6rem}.xv-t b{font-size:2.1rem}.xv-t__n{margin-top:.25rem}.xv-t__d{display:none!important}
+ .xv-find{margin-top:1rem}.xv-find .xv-k{display:none!important}.xv-find .dr-wrap{flex-wrap:wrap}.xv-find .fl-q{flex:1 0 100%}.xv-find__j{display:none!important}
+ .xv-sh--new{padding-top:4rem}:is(.xv-r,.xv .xp-g){--river:2rem}.xv-one>li:nth-child(n+5){display:none}.xv-l{--n:1;padding-right:2rem}.xv-tp{width:100%}
+}
+@media (max-width:63.99rem) and (min-width:43.76rem){:is(.xv-g,.xv-b,.xv .xp-g,.xv-s:not(.xv-topic))>li:is(:nth-child(16n+4),:nth-child(16n+7),:nth-child(16n+10),:nth-child(16n+15)),.xv-m>li:is(:nth-child(16n+3),:nth-child(16n+6),:nth-child(16n+11),:nth-child(16n+16)),.xv-topic>li:nth-child(4){margin-left:calc(var(--river) + var(--gap))}}
+@media (min-width:43.76rem){.xv-all--phone:any-link{display:none}}
+@media (max-width:43.75rem){
+ .xv-top .dr-wrap{padding-top:6.3rem;padding-left:calc(var(--space-page) + min(4rem,17vw))}.xv-mark{display:none}
+ .org-layout[data-look='drawn'] .xv-top h1{display:block;font-size:min(3.4rem,13.4vw,(100vw - 6.7rem)/5.5);line-height:1.02;white-space:normal}.xv-top h1 span{display:block;text-align:left!important}.xv-say{margin-top:.8rem;max-width:17em;font-size:1.05rem}
+ .xv-ts{margin-top:4.7rem}.xv-ts li{padding:0 0 2.75rem}.xv-ts li:last-child{padding-bottom:.5rem}.xv-t b{font-size:min(1.72rem,9vw)}
+ .xv-sh,.xv-sh--new{padding-top:4.6rem}.xv-sh--free{padding-top:5.6rem}.xv-h{padding-right:2.4rem}:is(.xv-h,.xv-tp) h2{font-size:min(3rem,11.4vw)!important}.xv-sh--free h2{font-size:min(3.2rem,12.4vw)!important}.xv-h p{font-size:var(--text-base)}
+ :is(.xv-r,.xv .xp-g){--n:2;--river:1.15rem;--gap:.55rem;row-gap:2.2rem;margin-top:1.7rem}:is(.xv-r:not(.xv-l,.xv-topic),.xv .xp-g)>li:nth-child(2n),.xv-topic>li:nth-child(2n+3){margin-left:calc(var(--river) + var(--gap))}
+ .xv .cd__t{font-size:1.12rem;line-height:1.22;letter-spacing:-.012em}.xv .xv-g .cd__t{font-size:min(1.5rem,7vw)}.xv-m .cd__p{aspect-ratio:8/7}.xv-sh--free .xv-r>li:nth-child(n+8):not(.xv-join){display:none}.xv-join .dr-btn{padding-inline:.8rem}
+ .xv-l{--n:1;row-gap:1.6rem;padding-right:2.6rem}.xv-l>li{grid-template-columns:5.6rem minmax(0,1fr);column-gap:1rem}.xv-l .cd__t{font-size:1.35rem;line-height:1.14}.xv-l .xv-d{display:none}
+ .xv-night{padding:44svh 0 30svh}.xv-come{padding-top:56svh;padding-bottom:16svh}.xv-come h2{font-size:16vw}
+ .xv-pin:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:1rem;height:3.9rem;margin-bottom:-3.9rem;padding:0 var(--space-page);background:var(--color-background) var(--grain) 0 0/420px;color:var(--color-text)}.xv-pin::after{content:'';position:absolute;left:0;right:0;bottom:-.45rem;height:.9rem;background:var(--color-line);-webkit-mask:var(--ink-rule) 0 50%/60rem 100% repeat-x;mask:var(--ink-rule) 0 50%/60rem 100% repeat-x;pointer-events:none}.xv-pin button:first-child{min-width:0;min-height:var(--tap);padding:0;border:0;background:none;color:inherit;font:600 var(--text-base)/1.3 var(--font-body);text-align:left;cursor:pointer}.xv-pin button:first-child span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.xv-pin .dr-btn{flex:none;min-height:2.6rem;padding:.4rem 1.1rem}
+}
+/* very large text on a narrow screen: one picture across, and the water at the right */
+@media (max-width:19rem){:is(.xv-r,.xv .xp-g){--n:1}.xv-r>li:nth-child(n),.xv .xp-g>li:nth-child(n){margin-left:0}}
+@media (prefers-reduced-motion:reduce){.xv-world,.xv-mark,.xv-night::before{transition:none}}

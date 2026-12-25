@@ -4,6 +4,7 @@
   kinds are here; on a narrow window they are in the sheet.
 -->
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import * as m from '$paraglide/messages';
   import type { Filter } from '../filter/filter.svelte';
   import FilterButton from '../filter/FilterButton.svelte';
@@ -21,10 +22,14 @@
     onkeep: () => void;
     first: () => HTMLElement | null | undefined;
     stuck: boolean;
+    /** The night is behind it. */
+    dark: boolean;
+    /** The way in, while this stays at the top. */
+    join: Snippet;
     root?: HTMLElement | null;
   }
 
-  let { of, filter, count, words, ontype, onkeep, first, stuck, root = $bindable(null) }: Props = $props();
+  let { of, filter, count, words, ontype, onkeep, first, stuck, dark, join, root = $bindable(null) }: Props = $props();
 
   const free = $derived(openCount(of));
   const isFree = $derived(of.chosen.who === 'open');
@@ -40,7 +45,7 @@
   {/if}
 {/snippet}
 
-<div class="xp-find xv-find" data-stuck={stuck ? '' : undefined} bind:this={root}>
+<div class="xp-find xv-find" class:in-dark={stuck && dark} data-stuck={stuck ? '' : undefined} bind:this={root}>
   <div class="dr-wrap">
     <FindField value={words} label={m.drawn_explore_find()} oninput={ontype} {onkeep} {first} />
     <nav class="xp-c" aria-label={m.drawn_explore_choose()}>
@@ -55,5 +60,6 @@
       </span>
     </nav>
     <FilterButton {filter} {count} />
+    <span class="xv-find__j">{@render join()}</span>
   </div>
 </div>

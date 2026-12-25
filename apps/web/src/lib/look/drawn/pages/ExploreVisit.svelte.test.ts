@@ -266,8 +266,6 @@ describe('Explore, for a visitor', () => {
     expect(list?.querySelector('header p')?.textContent).toMatch(
       /things here.* And one portal\.$/
     );
-    // Not all there are, beside the one that is shown.
-    expect(list?.querySelector('.row__n')).toBeNull();
     close();
 
     // No piece is found, and a portal is: it is counted as what it is.
@@ -310,9 +308,12 @@ describe('Explore, for a visitor', () => {
 
   it('has the way in where what is free ends, and at the end of the page', async () => {
     await show();
-    const ways = [...root.querySelectorAll('a.dr-btn')];
-    expect(ways).toHaveLength(2);
-    expect(ways[0]?.getAttribute('href')).toBe('/register?redirect=%2Fexplore');
+    for (const where of ['.xv-join', '.xv-find', '.xv-pin', '.xv-come']) {
+      const way = root.querySelector(`${where} a.dr-btn`);
+      expect(way?.getAttribute('href'), where).toBe(
+        '/register?redirect=%2Fexplore'
+      );
+    }
     expect(link(m.topic_see_membership())?.getAttribute('href')).toBe(
       '/pricing'
     );
