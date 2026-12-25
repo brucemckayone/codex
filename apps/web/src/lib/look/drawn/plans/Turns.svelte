@@ -20,7 +20,7 @@
 <section class="pn-turns" aria-label={m.drawn_plans_turns()}>
   {#each TURNS as turn (turn.key)}
     <div class="pn-turn pn-turn--{turn.key}" class:in-dark={turn.key === 'night'}>
-      <i class="pn-tree" data-tree={turn.tree} aria-hidden="true"></i>
+      <span class="pn-turn__t" aria-hidden="true"><i class="pn-tree" data-tree={turn.tree}></i></span>
       <div class="dr-wrap">
         <h2>{turn.head()}</h2>
         <p class="pn-say">{turn.say()}</p>

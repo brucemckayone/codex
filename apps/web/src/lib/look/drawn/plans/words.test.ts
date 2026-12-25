@@ -184,7 +184,7 @@ describe('where a plan stands', () => {
 
 describe('the words on its button', () => {
   const words = (act: PlanAct, only = true, by: 'month' | 'year' = 'month') =>
-    actWords({ act, move: move() }, 'Soul Path', by, only);
+    actWords({ act }, 'Soul Path', by, only);
 
   it('names the plan where there is more than one', () => {
     expect(words({ kind: 'subscribe' })).toEqual({
@@ -210,7 +210,6 @@ describe('the words on its button', () => {
   });
 
   it.each([
-    [{ kind: 'moving' }, m.pricing_move_starts({ date })],
     [{ kind: 'reactivate-first' }, m.pricing_reactivate_to_change()],
     [{ kind: 'blocked' }, m.drawn_plans_blocked()],
   ] as [
@@ -220,7 +219,8 @@ describe('the words on its button', () => {
     expect(words(act)).toEqual({ said });
   });
 
-  it('is nothing for the plan they are on', () => {
+  it('is nothing where its label has said it: theirs, and one that waits', () => {
     expect(words({ kind: 'current' })).toBeNull();
+    expect(words({ kind: 'moving' })).toBeNull();
   });
 });

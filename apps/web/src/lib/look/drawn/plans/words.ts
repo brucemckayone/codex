@@ -198,7 +198,7 @@ export function standsWords(
  * said in its place (`said`). The same as the dialog it opens is called.
  */
 export function actWords(
-  { act, move }: Pick<PlanState, 'act' | 'move'>,
+  { act }: Pick<PlanState, 'act'>,
   plan: string,
   by: BillingInterval,
   only: boolean
@@ -228,19 +228,12 @@ export function actWords(
             ? m.pricing_change_title_upgrade({ plan })
             : m.pricing_change_title_switch({ plan }),
       };
-    case 'moving':
-      return move
-        ? {
-            said: m.pricing_move_starts({
-              date: formatSentenceDate(move.effectiveAt),
-            }),
-          }
-        : null;
     case 'reactivate-first':
       return { said: m.pricing_reactivate_to_change() };
     case 'blocked':
       return { said: m.drawn_plans_blocked() };
-    // Its label says so already.
+    // Its label says so already, and from when.
+    case 'moving':
     case 'current':
       return null;
   }

@@ -66,6 +66,6 @@
     <Has {piece} tierId={tier.id} />
     {#if tier.description}<p class="pn-desc">{tier.description}</p>{/if}
     {#if !only && tier.isRecommended && !stands.current}<p class="pn-or">{m.drawn_plans_first({ org })}</p>{/if}
-    <p class="pn-or">{m.drawn_plans_promise()}</p>
+    {#if !till.standing.tierId}<p class="pn-or">{m.drawn_plans_promise()}</p>{/if}
   </div>
 </section>

@@ -423,7 +423,8 @@ describe('for somebody who has one', () => {
       true
     );
     expect(test('plan-move-notice')[0]?.textContent).toContain('Root');
-    expect(test('tier-cta-moving', plan('Root') ?? root)).toHaveLength(1);
+    expect(test('tier-move-badge', plan('Root') ?? root)).toHaveLength(1);
+    expect(plan('Root')?.querySelector('button')).toBeNull();
     server.keepCurrentPlan.mockResolvedValue({
       success: false,
       code: 'INTERNAL_ERROR',

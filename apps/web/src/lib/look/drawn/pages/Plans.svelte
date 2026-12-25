@@ -169,7 +169,7 @@
       <h1>{has ? m.drawn_plans_yours() : m.drawn_plans_stay()}</h1>
       <div class="pn-top__w">
         {#if has}
-          <p class="pn-lead">{m.drawn_plans_yours_say({ plan: standing.planName, org: data.org.name })}</p>
+          <p class="pn-lead">{m.drawn_plans_yours_say()}</p>
         {:else}
           <p class="pn-lead">{m.drawn_plans_stay_say()}</p>
           {#each whatItIs(tiers, data.org.name) as line (line)}<p>{line}</p>{/each}
