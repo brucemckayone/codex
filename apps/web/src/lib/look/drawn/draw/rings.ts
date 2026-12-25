@@ -46,6 +46,7 @@ export interface RingDot {
   state: DotState;
   x: number;
   y: number;
+  r: number;
   d: string;
   /** The light round the next one, and how far round a dot can be pressed. */
   halo: number | null;
@@ -291,16 +292,25 @@ function endsOf(plan: Plan, i: number): [number, number] {
   return [gap, 1 - gap];
 }
 
+/** `met`: how far the two ends of a full ring have drawn together, 0 to 1. */
 function inkOf(
   plan: Plan,
   i: number,
-  parts: readonly [number, number][]
+  parts: readonly [number, number][],
+  met = isWhole(parts) ? 1 : 0
 ): string {
   // The ends pass each other a little, as two ends of a brush line do.
-  if (isWhole(parts)) return stretch(plan, i, -0.008, 1.012, true);
+  if (met >= 1) return stretch(plan, i, -0.008, 1.012, true);
   const [a, b] = endsOf(plan, i);
   return parts
-    .map(([from, to]) => stretch(plan, i, a + (b - a) * from, a + (b - a) * to))
+    .map(([from, to]) =>
+      stretch(
+        plan,
+        i,
+        mix(a + (b - a) * from, 0, from > 0 ? 0 : met),
+        mix(a + (b - a) * to, 1, to < 1 ? 0 : met)
+      )
+    )
     .join('');
 }
 
@@ -474,6 +484,7 @@ export function drawRings(
         state,
         x: f1(x),
         y: f1(y),
+        r: f1(r),
         d: dotPath(x, y, r, n),
         halo: state === 'next' ? f1(r * (numbered ? 1.75 : 2.1)) : null,
         hit: f1(Math.min(24, Math.max(12, room / 2))),
@@ -497,4 +508,80 @@ export function drawRings(
     hot: { x: f1(hx), y: f1(hy), r: f1(clamp(width * 0.17, 26, 96)) },
     place: !big && place ? dotPath(hx, hy, size, 2) : '',
   };
+}
+
+// ── The rings while something changes (`../portal/LiveRings`) ───────────
+
+/** One more practice of a ring, as the line goes on through it. */
+export interface RingStep {
+  /** It is the last of its ring still open, so the ends meet after it. */
+  last: boolean;
+  /** How far the pen has to go, in pixels, from `at` of the way through it. */
+  length: (at: number) => number;
+  /** The ring's line with the pen `at` of the way through, and where the pen is. */
+  ink: (at: number) => { d: string; x: number; y: number };
+  /** The full ring with its ends this far together: 0 apart, 1 one line. */
+  meet: (how: number) => string;
+}
+
+/** Practice `j` (from 0) of ring `i`, with the others as `stages` has them. */
+export function ringStep(
+  stages: readonly RingStage[],
+  i: number,
+  j: number,
+  width: number
+): RingStep {
+  const plan = planOf(Math.max(1, stages.length), Math.round(width), false);
+  const stage = stages[i];
+  const flags = stage ? flagsOf(stage) : [];
+  const each = Math.max(1, flags.length);
+  const [a, b] = endsOf(plan, i);
+  return {
+    last: flags.every((done, k) => done || k === j),
+    length: (at) => (plan.r(i, 0) * TAU * (1 - at)) / each,
+    ink: (at) => {
+      const [x, y] = pointOn(plan, i, a + ((b - a) * (j + at)) / each);
+      return {
+        d: inkOf(plan, i, inkedParts(flags, j, at), 0),
+        x: f1(x),
+        y: f1(y),
+      };
+    },
+    meet: (how) => inkOf(plan, i, [[0, 1]], how),
+  };
+}
+
+/**
+ * The portal is finished and its rings open: how many times further out each
+ * stands then, and the same for the light and the mark in the middle.
+ */
+export function ringsOpening(
+  count: number,
+  width: number
+): { rings: number[]; light: number; mark: number } {
+  const n = Math.max(1, count);
+  const shut = planOf(n, Math.round(width), false);
+  const open = planOf(n, Math.round(width), true);
+  const inner = open.r(0, 0.25);
+  return {
+    rings: Array.from(
+      { length: n },
+      (_, i) => open.r(i, 0.25) / shut.r(i, 0.25)
+    ),
+    light: (inner * 1.02) / (shut.heart * 2.2),
+    mark: inner / shut.heart,
+  };
+}
+
+/** A line drawn round a dot: the one they have pressed. */
+export function roundDot(dot: Pick<RingDot, 'n' | 'x' | 'y' | 'r'>): string {
+  const out = dot.r + 6;
+  return stroke(
+    Array.from({ length: 33 }, (_, j): Point => {
+      const a = (j / 32) * TAU * 1.03 - 1.2;
+      const q = out * (1 + 0.03 * Math.sin(a * 2 + 1));
+      return [dot.x + Math.cos(a) * q, dot.y + Math.sin(a) * q];
+    }),
+    { w: 2.4, swell: 0.4, seed: dot.n, taper: 0.2, every: 12, places: 1 }
+  );
 }

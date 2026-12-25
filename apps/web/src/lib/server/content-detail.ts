@@ -444,6 +444,9 @@ export async function loadAccessAndProgress(
  * (`accessAndProgress`), which needs only the rendered HTML, never the raw
  * body.
  *
+ * `policy` is null for a piece that is not out: what it was when it was out
+ * opens it to nobody, and only the worker's answer does.
+ *
  * Two grants come back without a body:
  * - A granted response with no `body` at all, which is logged as an error and
  *   never read as "the piece has no body" (that is `body` with both fields
@@ -461,7 +464,7 @@ export async function loadAccessWithBody(
   contentId: string,
   platform: App.Platform | undefined,
   cookies: Cookies,
-  policy: ContentPublicnessPolicy
+  policy: ContentPublicnessPolicy | null
 ): Promise<{ access: AccessAndProgress; body: ContentBodySource | null }> {
   const { access, stream } = await fetchAccess(
     contentId,
@@ -504,11 +507,12 @@ export interface WithdrawnDetail {
  * the page's own 404:
  * - no withdrawn row, or one the reader has no access to (the worker's 404
  *   never says which);
- * - a row that passes {@link isPublicContent}, which no arm that outlives
- *   unpublication can grant. Its policy would force `hasAccess` open
- *   (`fetchAccess`), so it is refused here and logged, never rendered;
  * - a `/stream` denial after the row was found (a refund or a renewal landing
  *   between the two reads). Never the purchase gate: the item is off sale.
+ *
+ * A free piece can be one of these: a practice taken down stays open to people
+ * in its portal. Its own policy still says "open to everybody", which would
+ * force `hasAccess` open (`fetchAccess`), so no policy is passed on.
  *
  * A `/stream` call that FAILED is a 503, not a 404: nothing is known, and
  * "not found" would tell a buyer their item is gone. Any other failure of the
@@ -539,18 +543,11 @@ export async function loadWithdrawnDetail(
   if (!withdrawn) return null;
 
   const { content, held } = withdrawn;
-  if (isPublicContent(content)) {
-    logger.error('Withdrawn content passed the public policy', {
-      contentId: content.id,
-    });
-    return null;
-  }
-
   const { access, body } = await loadAccessWithBody(
     content.id,
     platform,
     cookies,
-    content
+    null
   );
   if (access.hasAccess) return { content, held, access, body };
   if (access.accessCheckFailed) {
@@ -568,7 +565,7 @@ async function fetchAccess(
   contentId: string,
   platform: App.Platform | undefined,
   cookies: Cookies,
-  policy: ContentPublicnessPolicy,
+  policy: ContentPublicnessPolicy | null,
   options: { includeBody: boolean }
 ): Promise<{ access: AccessAndProgress; stream: StreamResult | null }> {
   const api = createServerApi(platform, cookies);
@@ -623,7 +620,8 @@ async function fetchAccess(
       streamError
     );
   }
-  const hasAccess = isPublicContent(policy) || accessGranted;
+  const hasAccess =
+    (policy !== null && isPublicContent(policy)) || accessGranted;
   const streamingUrl =
     (streamResult as StreamResult | null)?.streamingUrl ?? null;
   const waveformUrl =

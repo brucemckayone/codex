@@ -76,6 +76,7 @@ html:root,
 
 html:root[data-theme='dark'],
 [data-theme='dark'] .org-layout[data-look='drawn'],
+.org-layout[data-look='drawn'][data-ground='dark'],
 .org-layout[data-look='drawn'] .in-dark {
   --brand-bg: #1a0304;
   --color-background: #1a0304;

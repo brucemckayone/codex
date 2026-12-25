@@ -13,6 +13,17 @@ const LANDS: Readonly<Record<string, string>> = {
 
 const SPACE = '/_org/[slug]/(space)';
 
+/** The pages that stand on the dark, whatever the theme: inside a portal. */
+const DARK: ReadonlySet<string> = new Set(['journeys/[journeySlug]/dashboard']);
+
+export function groundOf(
+  routeId: string | null | undefined
+): 'dark' | undefined {
+  return routeId?.startsWith(SPACE) && DARK.has(routeId.slice(SPACE.length + 1))
+    ? 'dark'
+    : undefined;
+}
+
 export function landOf(routeId: string | null | undefined): string | undefined {
   if (!routeId?.startsWith(SPACE)) return undefined;
   return LANDS[routeId.slice(SPACE.length + 1)];

@@ -16,7 +16,10 @@ const { read, part } = vi.hoisted(() => {
 vi.mock('$app/environment', () => ({ browser: false, dev: true }));
 vi.mock('./drawn/fonts', part('fonts', { FONTS: 'f' }));
 vi.mock('./drawn/sheets', part('sheets', { FONTS: 'f', SHEETS: ['s'] }));
-vi.mock('./drawn/lands', part('lands', { landOf: () => 'sea' }));
+vi.mock(
+  './drawn/lands',
+  part('lands', { groundOf: () => undefined, landOf: () => 'sea' })
+);
 vi.mock('./drawn/frame/Start.svelte', part('start', { default: 'Start' }));
 vi.mock('./drawn/frame/End.svelte', part('end', { default: 'End' }));
 vi.mock('./drawn/frame/ripple', part('ripple', { ripple: {} }));

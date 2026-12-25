@@ -55,7 +55,7 @@ function createStubDb(): StubDb {
     subscriptions: { findFirst: vi.fn() },
     subscriptionTiers: { findFirst: vi.fn() },
   };
-  const tx = { query: mocks, select: emptySelect };
+  const tx = { query: mocks, select: emptySelect, selectDistinct: emptySelect };
   const transaction = vi.fn(async (fn: (tx: unknown) => unknown) => fn(tx));
   return { mocks, transaction };
 }
@@ -73,6 +73,7 @@ function buildService(
       query: stub.mocks,
       transaction: stub.transaction,
       select: emptySelect,
+      selectDistinct: emptySelect,
     } as unknown as ServiceConfig['db'],
     environment: 'test',
     r2: {

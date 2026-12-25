@@ -205,6 +205,8 @@ const HELD_BY: Record<
   course: 'course',
   paid_course: 'course',
   subscribers_course: 'course',
+  free_course: 'course',
+  followers_course: 'course',
   free: null,
   followers_follower: null,
   management: null,
@@ -607,9 +609,9 @@ export class ContentAccessService
    *
    * An item leaves the storefront when its creator unpublishes it, or when the
    * creator leaves the organisation (archived, stamped `offSaleAt`). The access
-   * decision keeps granting some readers (a buyer, a course owner, a
-   * subscriber until their next renewal; never staff, who preview in the
-   * studio), but the detail pages found rows only through the published-only
+   * decision keeps granting some readers (a buyer, somebody in a portal that
+   * holds it, a subscriber until their next renewal; never staff, who preview
+   * in the studio), but the detail pages found rows only through the published-only
    * public list, so those readers got "Content not found".
    *
    * Narrow on purpose: a published row is the public list's, and a row never

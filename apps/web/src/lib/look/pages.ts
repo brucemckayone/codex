@@ -42,12 +42,15 @@ export interface Drawn<C> {
  * The page as the org's look draws it, or null for today's. Its file is asked
  * for before the org is known, beside the frame's and not after it, but only
  * in a space that may have a look: nobody else waits here at all.
+ *
+ * And only where the org layout draws the look for this person too (`look`):
+ * a page of the look with none of its styles round it is no page.
  */
 export async function drawnPage<C extends Component<never>>(
   event: {
     depends: Depends;
     params: { slug: string };
-    parent: () => Promise<{ org: Org }>;
+    parent: () => Promise<{ org: Org; look?: unknown }>;
   },
   read: () => Promise<DrawnModule<C>>
 ): Promise<Drawn<C> | null> {
@@ -56,8 +59,8 @@ export async function drawnPage<C extends Component<never>>(
   const reading = read();
   // Its failure is told below, once it is known that the page is wanted.
   reading.catch(() => {});
-  const { org } = await event.parent();
-  if (shownLook(org) !== 'drawn') return null;
+  const { org, look } = await event.parent();
+  if (shownLook(org) !== 'drawn' || look === null) return null;
   const { default: Page, sheet } = await reading;
   return { Page, sheet: await sheetIsHere(sheet) };
 }

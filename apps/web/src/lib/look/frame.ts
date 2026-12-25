@@ -28,6 +28,7 @@ export interface LookOutside {
   fonts: string;
   sheets?: undefined;
   landOf?: undefined;
+  groundOf?: undefined;
   Start?: undefined;
   End?: undefined;
   searchMotion?: undefined;

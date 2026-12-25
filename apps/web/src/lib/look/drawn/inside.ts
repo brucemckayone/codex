@@ -7,7 +7,7 @@ import { sheetIsHere } from '../sheet-is-here';
 import End from './frame/End.svelte';
 import { ripple } from './frame/ripple';
 import Start from './frame/Start.svelte';
-import { landOf } from './lands';
+import { groundOf, landOf } from './lands';
 import { FONTS, SHEETS } from './sheets';
 
 export async function inside() {
@@ -15,6 +15,7 @@ export async function inside() {
     fonts: FONTS,
     sheets: await Promise.all(SHEETS.map(sheetIsHere)),
     landOf,
+    groundOf,
     /** What stands before the page (the panel, the top bar) and after it (the dock, the foot). */
     Start,
     End,

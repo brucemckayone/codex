@@ -132,7 +132,7 @@ describe('the place sent as the tab closes', () => {
   it('from after it, where this browser has been told: is kept', async () => {
     updateLocalProgress(ID, 480, 1200);
     row.restarts = 1;
-    learnPlace(ID, { positionSeconds: 0, durationSeconds: 1200, restarts: 1 });
+    learnPlace(ID, { positionSeconds: 0, restarts: 1 });
     updateLocalProgress(ID, 60, 1200);
     expect(await closeTheTab()).toMatchObject([{ restarts: 1 }]);
     expect(row.positionSeconds).toBe(60);
