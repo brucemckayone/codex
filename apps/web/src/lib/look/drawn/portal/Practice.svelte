@@ -117,15 +117,15 @@
 
   <div class="pa-m">
     <button class="pa-o" type="button" aria-haspopup="dialog" onclick={open}>
-      <Rings stages={ringsOf(path)} width={48} />
-      <span><b>{course.title}</b>{m.drawn_inside_practice_of({ n: String(x.n + 1), total: String(path.total) })}</span>
+      <Rings stages={ringsOf(path)} width={48} travels="drawing:portal/{course.id}" />
+      <span><b data-travels="words:portal/{course.id}">{course.title}</b>{m.drawn_inside_practice_of({ n: String(x.n + 1), total: String(path.total) })}</span>
       <Icon name="right" />
     </button>
 
     <header class="pa-h">
       <p class="pa-in"><b>{stageName(stage)}.</b>{#if stage.gloss}{' '}{stage.gloss}{/if}</p>
       {#if welcome}<p class="pa-w">{welcome}</p>{/if}
-      <h1 id="{uid}-h" tabindex="-1">{x.title}</h1>
+      <h1 id="{uid}-h" tabindex="-1" data-travels="words:practice/{x.contentId}">{x.title}</h1>
       <p class="pa-k">{kindWords(x, part)}</p>
       {#if walk.about?.byMembership && orgId}<PayLine {orgId} where="piece" />{/if}
     </header>

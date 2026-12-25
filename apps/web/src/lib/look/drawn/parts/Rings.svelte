@@ -25,6 +25,8 @@
     picked?: number | null;
     /** The dot that is meant, here or in the list beside: it stands out. */
     near?: number | null;
+    /** What it is to a page it can travel to (`../move/which`): `drawing:portal/<course>`. */
+    travels?: string;
   }
 
   const {
@@ -39,6 +41,7 @@
     label,
     picked = null,
     near = null,
+    travels,
   }: Props = $props();
 
   const id = $props.id();
@@ -72,6 +75,7 @@
   width={drawing.width}
   height={drawing.width}
   data-whole={whole ? '' : undefined}
+  data-travels={travels}
   role={label ? 'img' : undefined}
   aria-label={label}
   aria-hidden={label ? undefined : 'true'}
