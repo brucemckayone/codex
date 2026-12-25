@@ -23,6 +23,8 @@
     label?: string;
     /** The dot that was pressed, counted from 1: a line is drawn round it. */
     picked?: number | null;
+    /** The dot that is meant, here or in the list beside: it stands out. */
+    near?: number | null;
   }
 
   const {
@@ -36,6 +38,7 @@
     href,
     label,
     picked = null,
+    near = null,
   }: Props = $props();
 
   const id = $props.id();
@@ -100,7 +103,7 @@
   </g>
   {#each drawing.dots as d (d.n)}
     {#if href}
-      <a class="pr-bead" data-s={d.state} data-n={d.n} href={href(d.n)} tabindex="-1">{@render dot(d)}</a>
+      <a class="pr-bead" class:is-near={near === d.n} data-s={d.state} data-n={d.n} href={href(d.n)} tabindex="-1">{@render dot(d)}</a>
     {:else}
       <g class="pr-bead" data-s={d.state} data-n={d.n}>{@render dot(d)}</g>
     {/if}

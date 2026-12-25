@@ -208,8 +208,9 @@
   // its scrim; pulled up, its sheet covers it.)
   // The inside of a portal is a page of its own over the whole window
   // (Codex-4mxee.11.1; prototype H round P8), as the sales page below is.
+  // A look draws it as a page of the space, with the frame round it.
   const portalInside = $derived(
-    page.route.id === '/_org/[slug]/(space)/journeys/[journeySlug]/dashboard'
+    !data.look && page.route.id === '/_org/[slug]/(space)/journeys/[journeySlug]/dashboard'
   );
   const covered = $derived(
     inside && (page.route.id === '/_org/[slug]/(space)/content/[contentSlug]' || portalInside)
@@ -778,6 +779,7 @@
   data-frame={framed ? 'inside' : undefined}
   data-look={look ? 'drawn' : undefined}
   data-land={look?.landOf?.(page.route.id)}
+  data-ground={look?.groundOf?.(page.route.id)}
   data-up-next={upNextBeside ? '' : undefined}
   data-sidebar-wide={sidebarFold.wide ? 'fold' : 'open'}
   data-sidebar-narrow={sidebarFold.narrow ? 'fold' : 'open'}

@@ -429,7 +429,11 @@ describe('For you, drawn', () => {
       'picture:topic/breath',
       'words:topic/breath',
     ]);
-    expect(named('.ps-t a')).toEqual(['drawing:portal/in', 'words:portal/in']);
+    // By its course: that is what every page about it knows.
+    expect(named('.ps-t a')).toEqual([
+      'drawing:portal/course-in',
+      'words:portal/course-in',
+    ]);
   });
 
   it('says how far they are in their only portal', async () => {

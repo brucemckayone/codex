@@ -114,10 +114,10 @@
   <article class="ps-b in-dark" class:ps-b--st={stages.length > 0} class:ps-b--bare={!path}>
     <div class="ps-a"><Engraving engraving={card.coverEngraving} cover={card.coverImageUrl} on="dark" {eager} /></div>
     {#if path && path.total > 0}
-      <a class="ps-r" {href} tabindex="-1" aria-hidden="true" data-travels="drawing:portal/{card.pageId}"><PortalRings {path} width={330} {at} /></a>
+      <a class="ps-r" {href} tabindex="-1" aria-hidden="true" data-travels="drawing:portal/{card.courseId}"><PortalRings {path} width={330} {at} /></a>
     {/if}
     <div class="ps-w">
-      <svelte:element this={`h${level}`} class="ps-t" data-travels="words:portal/{card.pageId}"><a {href}>{card.title}</a></svelte:element>
+      <svelte:element this={`h${level}`} class="ps-t" data-travels="words:portal/{card.courseId}"><a {href}>{card.title}</a></svelte:element>
       {#if howFar}<p class="ps-n ps-far">{howFar}</p>{/if}
       {#if next}
         <p class="ps-n">{m.drawn_portal_next_in({ stage: next.stageName })}</p>
