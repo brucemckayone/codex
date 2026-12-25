@@ -131,8 +131,10 @@
     margin: var(--space-0-5) 0 0;
   }
 
-  .look__opt input:focus-visible {
+  /* base.css gives every input a text box's glow on focus, a radio too. */
+  .look__opt input:focus {
     outline: none;
+    box-shadow: none;
   }
 
   .look__opt:has(input:checked) {
