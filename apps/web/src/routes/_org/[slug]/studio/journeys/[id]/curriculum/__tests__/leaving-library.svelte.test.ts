@@ -14,6 +14,7 @@ const fixtures = vi.hoisted(() => ({
   curriculum: null as unknown,
   options: [] as unknown[],
   save: vi.fn(),
+  portal: vi.fn(),
 }));
 
 vi.mock('$app/navigation', () => ({ beforeNavigate: vi.fn() }));
@@ -33,6 +34,7 @@ vi.mock('$lib/remote/journeys.remote', () => ({
     loading: false,
   })),
   saveCourseCurriculum: fixtures.save,
+  getJourneyForBuilder: fixtures.portal,
 }));
 
 import { setPage } from '$lib/components/support/__fixtures__/app-state.mock.svelte';
@@ -60,6 +62,8 @@ beforeEach(() => {
   setPage('/studio/journeys/page-1/curriculum', { id: 'page-1' });
   fixtures.options = [];
   fixtures.save.mockReset();
+  fixtures.portal.mockReset();
+  fixtures.portal.mockReturnValue({ current: { status: 'published' } });
 });
 afterEach(() => {
   if (component) unmount(component);
@@ -146,6 +150,21 @@ describe('what a curriculum save takes out of the library', () => {
     flushSync();
     expect(atTheSave()).toContain('Nobody new can join this portal yet');
     expect(atTheSave()).not.toContain('stays open');
+  });
+
+  test('a draft portal: says who can open them until it is published', () => {
+    fixtures.portal.mockReturnValue({ current: { status: 'draft' } });
+    open(practice(1, 'Breath', true));
+    const said = document.getElementById('ce-leaving')?.textContent ?? '';
+    expect(said).toContain('Until you publish this portal');
+    expect(said).not.toContain('stays open');
+  });
+
+  test('nothing would leave: it is not asked, and nothing is said', () => {
+    fixtures.portal.mockReturnValue({ current: { status: 'draft' } });
+    open(practice(1, 'Breath', false));
+    expect(fixtures.portal).not.toHaveBeenCalled();
+    expect(document.getElementById('ce-leaving')?.textContent).toBe('');
   });
 
   test('taken out of the portal again, it is no longer named', () => {
