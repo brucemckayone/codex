@@ -641,6 +641,7 @@ describe('somebody with none', () => {
       }),
     });
     expect(said()).toContain('You are on the team.');
+    expect(said()).not.toContain('You are not a member yet.');
   });
 });
 

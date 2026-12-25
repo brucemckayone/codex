@@ -71,15 +71,18 @@
 </script>
 
 {#snippet beside()}
-  <p class="mb__s">{notYet}</p>
   <Awaits value={reads}>
-    {#snippet waiting()}<p class="mb__s" aria-hidden="true"><Skeleton words={46} /></p>{/snippet}
+    {#snippet waiting()}
+      <p class="mb__s">{notYet}</p>
+      <p class="mb__s" aria-hidden="true"><Skeleton words={46} /></p>
+    {/snippet}
     {#snippet children({ catalogue, standing })}
       {@const free = freeCount(catalogue)}
       {#if standing?.ok && standing.value.team}
         <p class="mb__s">{m.drawn_you_team()} {m.drawn_you_team_line()}</p>
-      {:else if free}
-        <p class="mb__s">{free === 1 ? m.drawn_mb_offer_open_one() : m.drawn_mb_offer_open({ count: String(free) })}</p>
+      {:else}
+        <p class="mb__s">{notYet}</p>
+        {#if free}<p class="mb__s">{free === 1 ? m.drawn_mb_offer_open_one() : m.drawn_mb_offer_open({ count: String(free) })}</p>{/if}
       {/if}
     {/snippet}
   </Awaits>
