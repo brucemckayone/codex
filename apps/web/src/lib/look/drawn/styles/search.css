@@ -68,5 +68,5 @@ html[data-search-open]{overflow:hidden}
  .sr__g--ways:not([data-lead]) .sr__wn small{display:block;line-height:1.4}.sr__g--ways:not([data-lead]) .sr__w i{display:none}[data-lead] .sr__w{gap:1rem}[data-lead] .sr__w svg{width:1.7rem;height:5.4rem}[data-lead] .sr__w b{font-size:1.5rem}[data-lead] .sr__p{font-size:var(--text-sm);line-height:1.45}
  .sr__top{flex-wrap:wrap;gap:0 .8rem;padding:calc(env(safe-area-inset-top,0px) + .8rem) 0 .9rem}.sr__top label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.org-layout[data-look='drawn'] .sr__top input{flex-basis:8rem;font-size:1.2rem}.sr__top .fl-b>.ink-under{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
 @media (max-width:23rem){.sr__top{gap:0 .7rem}.org-layout[data-look='drawn'] .sr__top input{flex-basis:4.6rem;font-size:1.05rem}.sr__top .fl-b{justify-content:center;margin-inline:-.35rem}}
-/* a small phone with very large text: the picture over its words */
-@media (max-width:17.5rem){.sr .sr__b:not([data-small]) .it__a{grid-template-columns:minmax(0,1fr);gap:.6rem}}
+/* A small phone with very large text: the picture over its words, the field on a line of its own, and none of it held at the top. */
+@media (max-width:17.5rem){.sr__top{position:relative}.org-layout[data-look='drawn'] .sr__top input{flex:1 0 100%}.sr__top .fl-b{margin-inline:0}.sr .sr__b:not([data-small]) .it__a{grid-template-columns:minmax(0,1fr);gap:.6rem}}
