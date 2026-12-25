@@ -63,6 +63,9 @@
     return whereOf(underWay?.ok ? underWay.value.items : [], (progress.data ?? []) as PlaybackProgress[]);
   });
 
+  /** The day in a line's own words: a date is never broken in two. */
+  const dayIn = (piece: Piece) => dayOf(piece.publishedAt, now)?.replaceAll(' ', '\u00a0') ?? null;
+
   const LARGE = '(max-width: 43.75rem) 88vw, 17rem';
   const SMALL = '(max-width: 43.75rem) 34vw, 17rem';
 </script>
@@ -110,7 +113,7 @@
             <section aria-labelledby="{uid}-was" data-queue={mark}>
               <h2 class="fl-un nw__here" id="{uid}-was">{mark}</h2>
               <ul class="list nw__was">
-                {#each before as piece (piece.id)}{@render one(piece, dayOf(piece.publishedAt, now))}{/each}
+                {#each before as piece (piece.id)}{@render one(piece, dayIn(piece))}{/each}
               </ul>
             </section>
           {/if}
