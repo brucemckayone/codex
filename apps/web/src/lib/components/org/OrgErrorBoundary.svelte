@@ -14,7 +14,9 @@
 
   const { org }: { org?: OrganizationData | null } = $props();
 
-  const homeUrl = $derived(`/${org?.slug ?? ''}`);
+  // The front of this space: it has an address of its own, where `/<slug>` is
+  // no page.
+  const homeUrl = '/';
 
   // Each status's words as message functions, called by name: a dynamic
   // `m[key]` read keeps every message in the bundle (Codex-4mxee.10.15).
