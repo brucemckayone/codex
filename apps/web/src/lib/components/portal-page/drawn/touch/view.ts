@@ -3,7 +3,7 @@
  * `plain.ts` with a flat canvas where there is none; the page does not know
  * which it is talking to.
  */
-import type { Rgb } from './colours';
+import type { Rgb } from '../colour';
 import type { Box, Opening } from './shape';
 
 /** left, top, width, height. */

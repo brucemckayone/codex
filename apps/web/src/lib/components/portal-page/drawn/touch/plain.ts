@@ -4,7 +4,8 @@
  * the stone is one colour, and the tree is the same tree.
  */
 import { withBitmap } from '../bitmap';
-import { hex, mixed, type Rgb, scaled, type TouchColours } from './colours';
+import { hex, mixed, type Rgb, scaled } from '../colour';
+import type { TouchColours } from './colours';
 import { outline, type Pair, through } from './shape';
 import { ART, lie, type Picture, type Shown, type TouchView } from './view';
 

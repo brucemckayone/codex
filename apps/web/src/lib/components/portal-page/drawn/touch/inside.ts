@@ -8,7 +8,8 @@
  * pictures lie in it.
  */
 import { withBitmap } from '../bitmap';
-import { hex, lum, type Rgb, type TouchColours } from './colours';
+import { hex, lum, type Rgb } from '../colour';
+import type { TouchColours } from './colours';
 import { BAKE, COUNT, LIVE, MOVED, STONE, VERT } from './shaders';
 import {
   ART,

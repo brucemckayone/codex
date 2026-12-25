@@ -36,7 +36,8 @@
   import { letterWidth } from '../letters';
   import { type DrawnPageProps, OFFER_PARAM } from '../props';
   import BigWords from './BigWords.svelte';
-  import { hex, touchColours } from './colours';
+  import { hex } from '../colour';
+  import { touchColours } from './colours';
   import { startTouch } from './touch';
   import TwoInk from './TwoInk.svelte';
   import { opennessOf, type Wall, wallsOf } from './words';

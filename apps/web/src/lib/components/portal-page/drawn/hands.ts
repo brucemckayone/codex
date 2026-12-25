@@ -24,11 +24,12 @@ const control = (on: Element) =>
 /**
  * Tells where the hand is whenever that changes, and what it is on. The hand
  * is null when it is gone, or on a control; `on` is null when it has gone.
+ * `lifted`: a thumb that was taken away, not one the browser took to scroll.
  */
 export function hands(
   root: HTMLElement,
   signal: AbortSignal,
-  tell: (hand: HandAt | null, on: Element | null) => void
+  tell: (hand: HandAt | null, on: Element | null, lifted: boolean) => void
 ): void {
   const quiet = { signal, passive: true };
   /** The thumb that is down. */
@@ -47,7 +48,7 @@ export function hands(
       if (e.pointerType === 'mouse' || !e.isPrimary || control(target(e)))
         return;
       held = e.pointerId;
-      tell(at(e), target(e));
+      tell(at(e), target(e), false);
     },
     quiet
   );
@@ -56,8 +57,8 @@ export function hands(
     (e) => {
       const on = target(e);
       if (e.pointerType === 'mouse')
-        tell(root.contains(on) && !control(on) ? at(e) : null, on);
-      else if (e.pointerId === held) tell(at(e), on);
+        tell(root.contains(on) && !control(on) ? at(e) : null, on, false);
+      else if (e.pointerId === held) tell(at(e), on, false);
     },
     quiet
   );
@@ -65,11 +66,11 @@ export function hands(
   const gone = (e: PointerEvent) => {
     if (e.pointerId !== held) return;
     held = null;
-    tell(null, null);
+    tell(null, null, e.type === 'pointerup');
   };
   addEventListener('pointerup', gone, quiet);
   addEventListener('pointercancel', gone, quiet);
-  document.addEventListener('mouseleave', () => tell(null, null), quiet);
+  document.addEventListener('mouseleave', () => tell(null, null, false), quiet);
   // A thumb that rests on the page is not asking for a menu. On a link it is.
   root.addEventListener(
     'contextmenu',

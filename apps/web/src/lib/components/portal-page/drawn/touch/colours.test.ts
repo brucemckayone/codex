@@ -4,7 +4,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import { type DrawnBrand, MARROW } from '../brand';
-import { hex, lum, type Rgb, rgb, touchColours } from './colours';
+import { hex, lum, type Rgb, rgb } from '../colour';
+import { touchColours } from './colours';
 
 const contrast = (a: Rgb, b: Rgb) => {
   const [low, high] = [lum(a), lum(b)].sort((x, y) => x - y) as [

@@ -12,6 +12,7 @@
   anything when it arrives.
 -->
 <script lang="ts">
+  import type { CourseSellPreview } from '@codex/shared-types';
   import { flushSync } from 'svelte';
   import IntroVideoModal from '$lib/components/ui/IntroVideoModal/IntroVideoModal.svelte';
   import { filmPlays } from '$lib/page-builder/kit/model/films';
@@ -29,13 +30,15 @@
   import { MARROW } from './brand';
   import type { DrawnSalesPage } from './index';
 
+  /** As the server sends it: with the photograph that was chosen for the guide. */
+  type Preview = SellPreview & Pick<CourseSellPreview, 'guidePictureUrl'>;
   interface Props {
     drawn: DrawnSalesPage;
     /** What today's page is made from: the same words, stages and offer. */
     input: SalesInput;
     signedIn: boolean;
     checkout: string;
-    sellPreview: Promise<SellPreview | null>;
+    sellPreview: Promise<Preview | null>;
     requestFilm?: (film: SalesFilm) => Promise<FullFilm | null>;
     /** Where the builder opens this page, for its manager looking at a draft; else null. */
     builder: string | null;
@@ -56,7 +59,7 @@
     checkout,
   });
 
-  let streamed = $state.raw<SellPreview | null>(null);
+  let streamed = $state.raw<Preview | null>(null);
   $effect(() => {
     let here = true;
     sellPreview.then(
@@ -88,9 +91,9 @@
       },
     }
   );
-  const guideImage = $derived(
-    streamed?.guidePortraitUrl ? getThumbnailUrl(streamed.guidePortraitUrl, 'lg') : null
-  );
+  /** The photograph chosen for them, else a frame of a film of theirs. */
+  const guideFrom = $derived(streamed?.guidePictureUrl ?? streamed?.guidePortraitUrl);
+  const guideImage = $derived(guideFrom ? getThumbnailUrl(guideFrom, 'lg') : null);
 </script>
 
 <svelte:head>
