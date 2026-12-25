@@ -29,12 +29,9 @@
 -->
 <script lang="ts">
   import { page } from '$app/state';
-  import { buildJourneyUrl } from '@codex/urls';
+  import { portalWays } from '$lib/checkout/portal-ways.svelte';
   import '$lib/page-builder/journey-palette.css';
   import { brandOverridesToStyleAttr } from '$lib/page-builder/render/brand-overrides';
-  import { startJourneyCheckout } from '$lib/remote/journey-checkout.remote';
-  import { sent } from '$lib/utils/remote-form';
-  import * as m from '$paraglide/messages';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
@@ -47,30 +44,10 @@
   // checkout stays visually coherent with the sales page it continues.
   const brandStyle = $derived(brandOverridesToStyleAttr(data.brandOverrides));
 
-  const salesUrl = $derived(
-    buildJourneyUrl(
-      page.url,
-      { slug: course.slug, id: course.id },
-      { surface: 'sales' }
-    )
-  );
-  const dashboardUrl = $derived(
-    buildJourneyUrl(
-      page.url,
-      { slug: course.slug, id: course.id },
-      { surface: 'dashboard' }
-    )
-  );
-
-  // The selected way in — deep-linkable via `?offer=`, then user-driven. `data`
-  // seeds the preselection; a user pick (`override`) then wins. Deriving rather
-  // than snapshotting `data` avoids capturing a stale server value and keeps the
-  // selection correct if the loader re-runs with a different `?offer=`.
-  let override = $state<string | null>(null);
-  const selectedId = $derived(override ?? data.preselectedOfferId);
-  const selectedOffer = $derived(
-    offers.find((offer) => offer.id === selectedId) ?? offers[0]
-  );
+  // Which way in is chosen (deep-linkable via `?offer=`, then theirs), and the
+  // form that sends it: the same for every look (`$lib/checkout/portal-ways`).
+  const ways = portalWays(() => data);
+  const selectedOffer = $derived(ways.chosen);
 
   // Live fine print follows the chosen path's KIND, not just its cadence — a
   // tier is a whole-org membership that happens to include this course, so
@@ -93,19 +70,6 @@
   const ctaLabel = $derived(
     data.signedIn ? 'Continue' : 'Sign in to continue'
   );
-
-  /**
-   * Not the bare form object: it cleared the form after every answer. Refused
-   * once, no way in was chosen any more while the page still showed theirs,
-   * so the next press sent none and nothing happened. Nothing is cleared
-   * here, and a request that never got through is said in the form instead of
-   * taking the page.
-   */
-  let lost = $state(false);
-  const payAttrs = startJourneyCheckout.enhance(async ({ submit }) => {
-    lost = false;
-    lost = !(await sent(submit, () => {}));
-  });
 </script>
 
 <svelte:head>
@@ -144,7 +108,7 @@
     custom-property cycle. See `$lib/page-builder/journey-palette.css`.
   -->
   <div class="checkout__inner journey-palette--page">
-    <a class="checkout__back" href={salesUrl}>← Back to {course.title}</a>
+    <a class="checkout__back" href={ways.salesHref}>← Back to {course.title}</a>
 
     <header class="co-head">
       {#if course.kicker}
@@ -178,7 +142,7 @@
           {/if}
           <p class="summary__taste">
             Meet the practice before you decide.
-            <a href={salesUrl}>Watch the intro →</a>
+            <a href={ways.salesHref}>Watch the intro →</a>
           </p>
         </div>
       </aside>
@@ -193,7 +157,7 @@
             the PRICE from the course/plan/tier row, so nothing in this markup
             can influence what is charged.
           -->
-          <form {...payAttrs} class="co-form">
+          <form {...ways.attrs} class="co-form">
             <input
               type="hidden"
               name="journeySlug"
@@ -205,14 +169,14 @@
               aria-label="Choose how to join {course.title}"
             >
             {#each offers as offer (offer.id)}
-              <label class="offer" class:offer--selected={selectedId === offer.id}>
+              <label class="offer" class:offer--selected={ways.chosenId === offer.id}>
                 <input
                   class="offer__input"
                   type="radio"
                   name="offerId"
                   value={offer.id}
-                  checked={selectedId === offer.id}
-                  onchange={() => (override = offer.id)}
+                  checked={ways.chosenId === offer.id}
+                  onchange={() => ways.choose(offer.id)}
                 />
                 {#if offer.best}
                   <span class="offer__best">Best value</span>
@@ -244,7 +208,7 @@
 
             <div class="co-actions">
               {#if data.enrolled}
-                <a class="co-cta" href={dashboardUrl}>
+                <a class="co-cta" href={ways.insideHref}>
                   Enter the journey <span aria-hidden="true">→</span>
                 </a>
                 <span class="co-actions__fine">
@@ -254,9 +218,9 @@
                 <button
                   type="submit"
                   class="co-cta"
-                  disabled={startJourneyCheckout.pending > 0}
+                  disabled={ways.sending}
                 >
-                  {startJourneyCheckout.pending > 0
+                  {ways.sending
                     ? 'Taking you to checkout…'
                     : ctaLabel}
                   <span aria-hidden="true">→</span>
@@ -265,11 +229,9 @@
               {/if}
             </div>
 
-            {#if lost}
-              <p class="co-error" role="alert">{m.checkout_refusal_problem()}</p>
-            {:else if startJourneyCheckout.result?.success === false}
+            {#if ways.problem}
               <p class="co-error" role="alert">
-                {startJourneyCheckout.result.error}
+                {ways.problem}
               </p>
             {/if}
           </form>
@@ -302,7 +264,7 @@
         {:else}
           <p class="co-note">
             {course.title} isn't open for enrolment just now.
-            <a href={salesUrl}>Back to the journey →</a>
+            <a href={ways.salesHref}>Back to the journey →</a>
           </p>
         {/if}
 
