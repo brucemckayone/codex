@@ -74,7 +74,6 @@
   import { followOrganization } from '$lib/remote/org.remote';
   import { MediaLiveRegion } from '$lib/components/media-a11y';
   import { extractPlainText } from '@codex/validation/pure';
-  import { canBeSold } from '@codex/constants';
   import PlayerStage from '$lib/components/player/PlayerStage.svelte';
   import type { SavedItem } from '@codex/access';
   import PieceAbout from '$lib/components/piece/PieceAbout.svelte';
@@ -86,15 +85,13 @@
     type PieceStream,
     type PlayablePiece,
   } from '$lib/components/player/global-player.svelte';
-  import type { CatalogueHiddenField, ContentWithRelations } from '$lib/types';
   import {
-    describePlanPaywall,
-    planPaywallCopy,
-    type PendingPlan,
-    type PlanListStatus,
-    type PlanOption,
-    type ViewerPlan,
-  } from '$lib/utils/plan-label';
+    pieceGate,
+    piecePaywall,
+    type PiecePlans,
+  } from '$lib/piece/gate';
+  import type { CatalogueHiddenField, ContentWithRelations } from '$lib/types';
+  import { planPaywallCopy } from '$lib/utils/plan-label';
 
   /**
    * The media item fields this view reads. The public content API sends the
@@ -182,17 +179,7 @@
      * its price and when a move would start (owner decision U9). Omitted, no
      * plan is named.
      */
-    plans?: {
-      tiers: readonly PlanOption[];
-      status: PlanListStatus;
-      currentPlan: ViewerPlan | null;
-      currentPeriodEnd: string | null;
-      /**
-       * Where the viewer's waiting move to a cheaper plan goes
-       * (Codex-2hxff.16): the paywall says when an item in it opens.
-       */
-      pendingPlan?: PendingPlan | null;
-    };
+    plans?: PiecePlans;
     /** True while the access check is still resolving (skeleton state) */
     accessLoading?: boolean;
     /**
@@ -321,15 +308,6 @@
   // never for first-time paywall encounters (those render the purchase /
   // subscribe gates below). A non-null revocation reason is the signal.
   const showRevokedOverlay = $derived(!hasAccess && !!revocationReason);
-  // An open payment dispute pauses access (Codex-2hxff.60). There is nothing
-  // to buy or subscribe to until it is settled, so it takes the gate slot.
-  const disputeReason = $derived(
-    !hasAccess &&
-      (revocationReason === 'purchase_dispute' ||
-        revocationReason === 'subscription_dispute')
-      ? revocationReason
-      : null
-  );
 
   // Checkout-error dismiss state (Codex-8aibi). Resets whenever a fresh
   // formResult identity lands, so a new error shows even if the previous
@@ -443,12 +421,6 @@
   const priceCents = $derived(content.priceCents ?? null);
   const isPaid = $derived(!!priceCents && priceCents > 0);
   const isFree = $derived(!priceCents || priceCents === 0);
-  // Buy is offered only when a purchase would open the content
-  // (Codex-2hxff.14). A price alone is not enough: course-only, team-only and
-  // followers-only content ignore a purchase, so the buyer paid and got nothing.
-  // Nor is an item withdrawn from sale (Codex-ov2ii), even if a later access
-  // refresh comes back denied.
-  const isSellable = $derived(!withdrawnHeld && canBeSold(content));
 
   /** The second sentence of the withdrawn note: how the reader holds it. */
   function withdrawnNoteDetail(held: ContentHeld): string {
@@ -471,16 +443,7 @@
    * `includedInTierIds` absent (an older content-api) names no plan and is
    * never read as closed.
    */
-  const planPaywall = $derived(
-    describePlanPaywall({
-      includedInTierIds: content.includedInTierIds ?? null,
-      tiers: plans.tiers,
-      tiersStatus: plans.status,
-      currentPlan: hasSubscription ? plans.currentPlan : null,
-      currentPeriodEnd: plans.currentPeriodEnd,
-      pendingPlan: hasSubscription ? (plans.pendingPlan ?? null) : null,
-    })
-  );
+  const planPaywall = $derived(piecePaywall(content, plans, !!hasSubscription));
   const planCopy = $derived(planPaywallCopy(planPaywall, formatSentenceDate));
   /**
    * A plan can still open it. A closed item (gated, no plan anyone can join)
@@ -490,32 +453,39 @@
   const subscriptionPathOpen = $derived(
     !!requiresSubscription && planPaywall.kind !== 'closed'
   );
-  const needsPurchase = $derived(
-    !hasAccess && isSellable && !subscriptionPathOpen
-  );
-  const isClosed = $derived(
-    !hasAccess &&
-      !!requiresSubscription &&
-      planPaywall.kind === 'closed' &&
-      !isSellable
-  );
+  /**
+   * Why it is shut, as one answer (`$lib/piece/gate`): the lock, the panel
+   * under it, the text's own lock and the preview's end all read this, so no
+   * two of them can give a different reason. Why somebody lost it is said in
+   * the player (`showRevokedOverlay`); under that, this page offers them what
+   * it offers anybody.
+   */
+  const gate = $derived.by(() => {
+    const told = pieceGate({
+      content,
+      hasAccess,
+      accessCheckFailed,
+      revocationReason,
+      withdrawnHeld,
+      isAuthenticated,
+      requiresSubscription: !!requiresSubscription,
+      subscriptionCoversContent: !!subscriptionCoversContent,
+      paywall: planPaywall,
+    });
+    return told.kind === 'lost' ? told.under : told;
+  });
+  const disputeReason = $derived(gate.kind === 'paused' ? gate.by : null);
+  const isTeamOnly = $derived(gate.kind === 'team');
+  // A priced practice that only opens inside its course gets a plain note in
+  // place of Buy, like the team-only one.
+  const isCourseOnly = $derived(gate.kind === 'portalOnly' && gate.priced);
+  const isFollowersOnly = $derived(gate.kind === 'followers');
+  const isClosed = $derived(gate.kind === 'closed');
+  const needsSubscription = $derived(gate.kind === 'plan');
+  const needsPurchase = $derived(gate.kind === 'buy');
   /** Pricing, with the item marked on each plan card (owner decision U10). */
   const pricingHref = $derived(
     `/pricing?for=${encodeURIComponent(content.slug)}&returnTo=${encodeURIComponent(page.url.pathname)}`
-  );
-  // A priced practice that only opens inside its course gets a plain note in
-  // place of Buy, like the team-only one.
-  const isCourseOnly = $derived(
-    !hasAccess && content.courseOnly === true && isPaid
-  );
-  const needsSubscription = $derived(
-    !hasAccess && subscriptionPathOpen && !subscriptionCoversContent
-  );
-  const isFollowersOnly = $derived(
-    !hasAccess && content.isFollowerGated === true
-  );
-  const isTeamOnly = $derived(
-    !hasAccess && content.isTeamOnly === true
   );
 
   // Follow state — read from the localStorage-backed store hydrated by the
@@ -1389,7 +1359,7 @@
             </a>
           {/if}
 
-          {#if isSellable}
+          {#if gate.kind === 'plan' && gate.buyCents !== null}
             <span class="content-detail__or-divider">or purchase for {displayPrice(priceCents)}</span>
             {#if isAuthenticated && purchaseForm}
               {@render purchaseForm()}
