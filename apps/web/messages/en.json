@@ -6208,5 +6208,10 @@
   "drawn_player_small_slept": "The sleep timer stopped it",
   "drawn_player_small_playing": "Playing",
   "drawn_player_small_paused": "Paused",
-  "drawn_search_ask_short": "A word, or a feeling"
+  "drawn_search_ask_short": "A word, or a feeling",
+  "drawn_plans_unread": "The plans could not be read just now.",
+  "drawn_explore_films_late": "The films are not in yet.",
+  "drawn_explore_recordings_late": "The recordings are not in yet.",
+  "drawn_explore_reads_late": "The reads are not in yet.",
+  "drawn_topics_late": "The topics are not in yet."
 }

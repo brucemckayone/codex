@@ -373,7 +373,8 @@
             {m.subscription_pricing_subtitle()}
             {/snippet}
             {#snippet children(forContent)}
-            {forContent
+            <!-- Which plans have it is not known when they were not read. -->
+            {forContent && !data.tiersFailed
               ? pricingHighlight(forContent, tiers).headline
               : m.subscription_pricing_subtitle()}
             {/snippet}
@@ -576,7 +577,21 @@
     <!-- Tiers arrive resolved from the server load, so there is no pending
          state to skeleton here any more — the cards are in the first byte of
          HTML. The former `.card-shell` shimmer grid was deleted with it. -->
-    {#if tiers.length === 0}
+    {#if data.tiersFailed}
+      <EmptyState title={m.drawn_plans_unread()}>
+        {#snippet action()}
+          <!-- A plain link to this same page: it works before any script has. -->
+          <a
+            class="tier-secondary"
+            href={`${page.url.pathname}${page.url.search}`}
+            data-sveltekit-reload
+            data-testid="pricing-plans-again"
+          >
+            {m.pricing_change_try_again()}
+          </a>
+        {/snippet}
+      </EmptyState>
+    {:else if tiers.length === 0}
       <EmptyState title={m.pricing_no_tiers()} />
     {:else}
       <section
