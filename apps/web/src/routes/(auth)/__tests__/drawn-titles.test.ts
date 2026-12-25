@@ -1,9 +1,9 @@
 // @vitest-environment node
 
 /**
- * The tab of the five pages, as the server sends it: where a space draws them
- * itself it ends in the space's name, and everywhere else it is, letter for
- * letter, what it was.
+ * The tab of the five pages, as the server sends it: at a space's own address
+ * it ends in the space's name, whoever draws the page, and elsewhere in the
+ * platform's.
  */
 import type { Component } from 'svelte';
 import { render } from 'svelte/server';
@@ -26,6 +26,7 @@ vi.mock('$lib/remote/auth.remote', async () => {
 });
 
 import Stub from '$lib/components/brand-studio/rail/StubField.test.svelte';
+import { PLATFORM_NAME } from '$lib/utils/page-title';
 
 const THEIRS = {
   SignIn: Stub,
@@ -35,15 +36,11 @@ const THEIRS = {
   Check: Stub,
 };
 const PAGES = [
-  ['login', 'Sign In | Codex', 'Sign In | MARROW'],
-  ['register', 'Create Account | Codex', 'Create Account | MARROW'],
-  [
-    'forgot-password',
-    'Forgot your password? | Codex',
-    'Forgot your password? | MARROW',
-  ],
-  ['reset-password', 'Reset Password', 'Reset Password | MARROW'],
-  ['verify-email', 'Email Verification | Codex', 'Email Verification | MARROW'],
+  ['login', 'Sign In'],
+  ['register', 'Create Account'],
+  ['forgot-password', 'Forgot your password?'],
+  ['reset-password', 'Reset Password'],
+  ['verify-email', 'Confirm your email'],
 ] as const;
 const routes = import.meta.glob<{ default: Component<never> }>(
   '../*/+page.svelte',
@@ -51,14 +48,14 @@ const routes = import.meta.glob<{ default: Component<never> }>(
   { eager: true }
 );
 
-function tab(page: string, joining: unknown): string {
+function tab(page: string, joining: unknown, name = 'MARROW'): string {
   const { default: Page } =
     routes[`../${page}/+page.svelte`] ?? expect.fail(page);
   const { head } = render(Page, {
     props: {
       data: {
         joining,
-        branding: { name: 'MARROW' },
+        branding: name ? { name } : null,
         redirect: null,
         status: 'pending',
         email: null,
@@ -70,9 +67,9 @@ function tab(page: string, joining: unknown): string {
 }
 
 describe('the tab', () => {
-  it.each(PAGES)('of %s', (page, before, drawn) => {
-    // A space with no look of its own has a name too, and it is not said.
-    expect(tab(page, null)).toBe(before);
-    expect(tab(page, THEIRS)).toBe(drawn);
+  it.each(PAGES)('of %s', (page, what) => {
+    expect(tab(page, THEIRS)).toBe(`${what} | MARROW`);
+    expect(tab(page, null)).toBe(`${what} | MARROW`);
+    expect(tab(page, null, '')).toBe(`${what} | ${PLATFORM_NAME}`);
   });
 });
