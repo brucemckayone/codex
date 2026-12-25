@@ -29,7 +29,8 @@
     radius?: 'modal' | 'lg';
     surface?: 'elevated' | 'base' | 'glass';
     overlay?: 'blur' | 'dim' | 'dark';
-    motion?: 'auto' | 'drop' | 'rise' | 'none';
+    motion?: 'auto' | 'drop' | 'rise' | 'none' | 'fade';
+    side?: 'right' | 'left';
     /** Wrap the Body in Dialog.Form. */
     withForm?: boolean;
     /** A Dialog.Toolbar between Header and Body. */
@@ -63,6 +64,7 @@
     surface,
     overlay,
     motion,
+    side,
     withForm = false,
     withToolbar = false,
     withField = false,
@@ -99,6 +101,7 @@
     {surface}
     {overlay}
     {motion}
+    {side}
   >
     <DialogHeader>
       <DialogTitle>Dialog Title</DialogTitle>
