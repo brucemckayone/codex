@@ -131,6 +131,7 @@ function fakeApi(totals: Totals | number) {
         pagination: { total: 1 },
       })),
       listEnrolledJourneys: vi.fn(async () => []),
+      listPiecesOpenedByPortals: vi.fn(async () => ['in-1']),
       listEnrolledCourses: vi.fn(async () => []),
       courseDashboard: vi.fn(async () => null),
     },
@@ -209,10 +210,20 @@ describe('the sets', () => {
         tierId: null,
         following: true,
         bought: [],
+        inPortals: ['in-1'],
         membership: null,
       },
     });
     expect(sets.catalogue?.kinds.video).toMatchObject({ ok: true, total: 3 });
+  });
+
+  it('says nothing of your standing when what your portals open was not read', async () => {
+    const api = fakeApi({ video: 3 });
+    api.access.listPiecesOpenedByPortals.mockRejectedValueOnce(
+      new Error('500')
+    );
+    const { standing } = await readOrgSets(api as never, ORG, ['standing']);
+    expect(standing).toEqual({ ok: false });
   });
 
   it('reads only the set asked for', async () => {

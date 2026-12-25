@@ -34,6 +34,10 @@ import {
   waitOnExecutionContext,
 } from 'cloudflare:test';
 import type { KVNamespace } from '@cloudflare/workers-types';
+import {
+  AccessDeniedError,
+  MediaNotReadyForStreamingError,
+} from '@codex/access';
 import { CacheType, VersionedCache } from '@codex/cache';
 import { Hono } from 'hono';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -46,6 +50,7 @@ const accessSpies = {
   canView: vi.fn(),
   mayTick: vi.fn(),
   getStreamingUrl: vi.fn(),
+  listPiecesOpenedByPortals: vi.fn(),
 };
 
 const journeySpies = {
@@ -475,6 +480,63 @@ describe('GET /api/journeys/user/enrollments — member journeys shelf', () => {
     );
     expect(res.status).toBe(400);
     expect(journeySpies.listEnrolledCourses).not.toHaveBeenCalled();
+  });
+});
+
+// ─── GET /api/journeys/enrolled ─────────────────────────────────────────────
+
+describe('GET /api/journeys/enrolled — your portals, and their paths when asked', () => {
+  const url = `/api/journeys/enrolled?organizationId=${ORG_ID}`;
+  it.each([
+    ['not asked for', '', 200, false],
+    ['asked for', '&paths=true', 200, true],
+    ['asked for in other words', '&paths=yes', 400, null],
+  ] as const)('the paths %s', async (_how, query, status, paths) => {
+    journeySpies.listEnrolledJourneys.mockClear();
+    const res = await dispatch(buildApp(USER), getReq(`${url}${query}`));
+    expect(res.status).toBe(status);
+    if (paths === null) {
+      expect(journeySpies.listEnrolledJourneys).not.toHaveBeenCalled();
+      return;
+    }
+    expect(journeySpies.listEnrolledJourneys).toHaveBeenCalledWith(
+      USER.id,
+      ORG_ID,
+      R2_PUBLIC_URL_BASE,
+      { paths }
+    );
+  });
+});
+
+// ─── GET /api/journeys/user/opened-pieces ───────────────────────────────────
+
+describe('GET /api/journeys/user/opened-pieces — what your portals open', () => {
+  const url = '/api/journeys/user/opened-pieces';
+
+  it('answers for the session’s own person, in the space asked about', async () => {
+    accessSpies.listPiecesOpenedByPortals.mockResolvedValue([CONTENT_ID]);
+    const res = await dispatch(
+      buildApp(USER),
+      // Another person's id in the address changes nothing.
+      getReq(`${url}?organizationId=${ORG_ID}&userId=somebody-else`)
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ data: [CONTENT_ID] });
+    expect(accessSpies.listPiecesOpenedByPortals).toHaveBeenCalledWith(
+      USER.id,
+      ORG_ID
+    );
+  });
+
+  it.each([
+    ['nobody signed in', null, `?organizationId=${ORG_ID}`, 401],
+    ['no space', USER, '', 400],
+    ['no such kind of id', USER, '?organizationId=mine', 400],
+  ] as const)('%s → refused, and nothing is read', async (_why, who, query, status) => {
+    accessSpies.listPiecesOpenedByPortals.mockClear();
+    const res = await dispatch(buildApp(who), getReq(`${url}${query}`));
+    expect(res.status).toBe(status);
+    expect(accessSpies.listPiecesOpenedByPortals).not.toHaveBeenCalled();
   });
 });
 
@@ -1745,8 +1807,15 @@ describe('GET /api/journeys/courses/:courseId/practices/:contentSlug — in-cour
     );
   });
 
-  it('written practice → 200 with its stored body and NO stream signing', async () => {
+  it('written practice → 200 with its stored body, once its own access check grants', async () => {
     journeySpies.getInCoursePractice.mockResolvedValue(WRITTEN_PRACTICE);
+    // A reading has nothing to sign.
+    accessSpies.getStreamingUrl.mockResolvedValue({
+      ...STREAM_RESULT,
+      streamingUrl: null,
+      waveformUrl: null,
+      contentType: 'written',
+    });
     const res = await dispatch(
       buildApp(USER),
       getReq(`/api/journeys/courses/${COURSE_ID}/practices/set-your-intention`)
@@ -1757,10 +1826,81 @@ describe('GET /api/journeys/courses/:courseId/practices/:contentSlug — in-cour
     };
     expect(payload.data.streamingUrl).toBeNull();
     expect(payload.data.body).toEqual(WRITTEN_PRACTICE.body);
-    expect(accessSpies.getStreamingUrl).not.toHaveBeenCalled();
+    expect(accessSpies.getStreamingUrl).toHaveBeenCalledWith(
+      USER.id,
+      expect.objectContaining({
+        contentId: WRITTEN_PRACTICE.practice.contentId,
+      })
+    );
     // A stored body (or, for media, an HLS token) is stored nowhere, as
     // /stream's (Codex-hyz1c).
     expect(res.headers.get('Cache-Control')).toBe('private, no-store');
+  });
+
+  describe.each([
+    ['a film', MEDIA_PRACTICE],
+    [
+      'a reading',
+      {
+        ...WRITTEN_PRACTICE,
+        body: { contentBody: 'for the team’s eyes', contentBodyJson: null },
+        bodyHtml: 'for the team’s eyes',
+        description: 'what the team’s eyes will find',
+        topics: [{ name: 'Seeing', slug: 'eyes' }],
+      },
+    ],
+  ])('%s its own access check refuses', (_kind, practice) => {
+    const refusedFor = async (reason: string) => {
+      journeySpies.getInCoursePractice.mockResolvedValue(practice);
+      accessSpies.getStreamingUrl.mockRejectedValue(
+        new AccessDeniedError(USER.id, practice.practice.contentId, { reason })
+      );
+      return dispatch(
+        buildApp(USER),
+        getReq(`/api/journeys/courses/${COURSE_ID}/practices/${CONTENT_SLUG}`)
+      );
+    };
+
+    it('for the team → 200, shut: its name, and neither its words nor its stream', async () => {
+      const res = await refusedFor('team_only');
+      expect(res.status).toBe(200);
+      const text = await res.text();
+      expect(text).not.toContain('eyes');
+      const { data } = JSON.parse(text);
+      expect(data).toMatchObject({
+        shut: 'team',
+        practice: { title: practice.practice.title },
+        description: null,
+        topics: [],
+        body: null,
+        bodyHtml: null,
+        streamingUrl: null,
+        waveformUrl: null,
+      });
+    });
+
+    it('for any other reason → 403, with nothing of it', async () => {
+      const res = await refusedFor('subscription_dispute');
+      expect(res.status).toBe(403);
+      expect(await res.text()).not.toContain('eyes');
+    });
+  });
+
+  it('a film not ready to play yet → 200, shut, not a failed read', async () => {
+    accessSpies.getStreamingUrl.mockRejectedValue(
+      new MediaNotReadyForStreamingError('media-1', 'transcoding')
+    );
+    const res = await dispatch(
+      buildApp(USER),
+      getReq(`/api/journeys/courses/${COURSE_ID}/practices/${CONTENT_SLUG}`)
+    );
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { data: object }).data).toMatchObject({
+      shut: 'notReady',
+      practice: { title: MEDIA_PRACTICE.practice.title },
+      streamingUrl: null,
+      waveformUrl: null,
+    });
   });
 
   it('NOT entitled → 200 { data: null }, practice read NEVER called', async () => {

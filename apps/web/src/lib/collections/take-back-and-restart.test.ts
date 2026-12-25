@@ -210,6 +210,24 @@ describe('taking a practice back', () => {
     expect(inLibrary()?.practiceCompletedAt).toBe(MARCH);
   });
 
+  it('one never played, too: it goes from its row, and comes back on its day', async () => {
+    libraryCollection?.insert({
+      ...row(null),
+      practiceCompletedAt: MARCH,
+    } as never);
+    const held = () => libraryCollection?.state.get(ID);
+    const undo = await takeBackPractice(ID);
+    expect(held()).toMatchObject({ practiceCompletedAt: null, progress: null });
+    expect(await undo?.()).toBe(true);
+    expect(server.markPracticeCompleted.mock.calls[0]?.[0]).toMatchObject({
+      completedAt: MARCH,
+    });
+    expect(held()).toMatchObject({
+      practiceCompletedAt: MARCH,
+      progress: null,
+    });
+  });
+
   it('an undo the server refuses leaves it taken back', async () => {
     await tickedAndSent();
     const undo = await takeBackPractice(ID);
@@ -226,6 +244,29 @@ describe('a practice taken back on another device', () => {
     await new Promise((resolve) => setTimeout(resolve, 5));
     await libraryReads({ practiceCompletedAt: null });
     expect(getProgress(ID)?.practiceCompletedAt).toBeNull();
+  });
+
+  it.each([
+    [
+      'goes here too when it was never played',
+      { practiceCompletedAt: null },
+      null,
+    ],
+    ['stays when an older worker does not say', {}, MARCH],
+  ])('%s', async (_how, says, left) => {
+    await tickedAndSent();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    server.getUserLibrary.mockReturnValue(
+      Object.assign(
+        Promise.resolve({
+          items: [{ ...row(null), ...says }],
+          pagination: { totalPages: 1 },
+        }),
+        { ready: false, loading: true }
+      )
+    );
+    expect(await loadLibraryFromServer()).toBe(true);
+    expect(getProgress(ID)?.practiceCompletedAt).toBe(left);
   });
 
   it('but not one ticked while that read was on its way', async () => {

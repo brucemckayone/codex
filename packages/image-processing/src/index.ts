@@ -42,6 +42,7 @@ export {
   // `ContentService.update` needs it too (Codex-kk9nv.5): a thumbnail URL in
   // this content's own folders can only be written by an upload.
   ownContentThumbnailFolder,
+  type PortalPictureOwner,
 } from './service';
 // `recordOrphansOrLog` (Codex-61zsk.10): the one guarded, never-throwing way to
 // queue an orphan record from a failure/removal path. `CourseJourneyService`
@@ -50,4 +51,4 @@ export {
 // `ImageProcessingService` upload/persist call, so this is the one
 // `upload-pipeline.ts` helper that has to leave the package rather than stay
 // an internal implementation detail of `service.ts`.
-export { recordOrphansOrLog } from './utils/upload-pipeline';
+export { recordOrphansOrLog, stagePictureFiles } from './utils/upload-pipeline';

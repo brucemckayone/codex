@@ -81,4 +81,9 @@ export const HEADERS = {
   WORKER_SIGNATURE: 'X-Worker-Signature',
   WORKER_TIMESTAMP: 'X-Worker-Timestamp',
   REQUEST_ID: 'X-Request-Id',
+  /**
+   * From the web app to the auth worker: the address the "confirm your email"
+   * link should open on (`workers/auth/src/confirmation-link.ts`).
+   */
+  JOINED_FROM: 'X-Joined-From',
 } as const;

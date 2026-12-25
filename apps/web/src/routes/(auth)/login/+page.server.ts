@@ -5,20 +5,21 @@ import { fail, isRedirect, redirect } from '@sveltejs/kit';
 import { logger } from '$lib/observability';
 import { serverApiUrl } from '$lib/server/api';
 import { extractSessionToken } from '$lib/server/auth-utils';
+import { joinedFrom } from '$lib/server/joining';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ url, locals }) => {
+  const back = safeReturnPath(url.searchParams.get('redirect'));
+  // Signed in already: on to the page they were going to.
   if (locals.user) {
-    throw redirect(303, '/library');
+    throw redirect(303, back ?? '/library');
   }
 
-  return {
-    redirect: url.searchParams.get('redirect'),
-  };
+  return { redirect: back };
 };
 
 export const actions: Actions = {
-  default: async ({ request, cookies, platform }) => {
+  default: async ({ request, url, cookies, platform }) => {
     const data = await request.formData();
     const email = data.get('email');
     const password = data.get('password');
@@ -54,6 +55,8 @@ export const actions: Actions = {
         headers: {
           [HEADERS.CONTENT_TYPE]: MIME_TYPES.APPLICATION.JSON,
           Origin: forwardedOrigin,
+          // Not confirmed yet, they are sent the link again: it comes back here.
+          ...joinedFrom(url, data.get('redirect')),
         },
         body: JSON.stringify({
           email: result.data.email,

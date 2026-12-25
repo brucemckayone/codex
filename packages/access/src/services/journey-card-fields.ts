@@ -25,6 +25,7 @@ import {
   stagePractices,
   subscriptionTiers,
 } from '@codex/database/schema';
+import type { PracticeTopic } from '@codex/shared-types';
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import { onThePath } from './portal-path';
 
@@ -135,6 +136,31 @@ export async function loadPortalTopicSlugs(
     push(byCourse, row.courseId, row.slug);
   }
   return byCourse;
+}
+
+/** The live topics of a piece's own space that it is in, in their order. */
+export async function loadPieceTopics(
+  db: DatabaseClient,
+  contentId: string
+): Promise<PracticeTopic[]> {
+  return db
+    .select({ name: categories.name, slug: categories.slug })
+    .from(content)
+    .innerJoin(contentCategories, eq(contentCategories.contentId, content.id))
+    .innerJoin(
+      categories,
+      and(
+        eq(categories.id, contentCategories.categoryId),
+        eq(categories.organizationId, content.organizationId),
+        isNull(categories.deletedAt)
+      )
+    )
+    .where(eq(content.id, contentId))
+    .orderBy(
+      asc(categories.sortOrder),
+      asc(categories.name),
+      asc(categories.slug)
+    );
 }
 
 /** A stage, as {@link pickNextPractices} numbers them. */

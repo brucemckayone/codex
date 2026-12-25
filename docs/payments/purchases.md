@@ -43,6 +43,12 @@ Owning is a completed purchase, or, for a course, a live purchase or support
 grant entitlement. A course plan subscriber rents the course, so they may
 still buy it outright.
 
+A piece is not sold to somebody who bought a course it is in either: that
+purchase opens it to them already (`ownsPiece`, piece-ownership.ts). It is
+the live `course_purchase` entitlement that counts, not the purchase row, so a
+refunded or disputed course sells its pieces again. A membership, a course plan
+and a support grant do not count: they can end, and buying the piece keeps it.
+
 ## Checkout
 
 | Route | Product | Policy |

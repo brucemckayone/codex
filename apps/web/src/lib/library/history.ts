@@ -14,15 +14,25 @@ import type { UserLibraryResponse } from '@codex/access';
 
 type HistoryItem = Pick<
   UserLibraryResponse['items'][number],
-  'progress' | 'historyClearedAt'
+  'progress' | 'practiceCompletedAt' | 'historyClearedAt'
 >;
+
+/**
+ * When the practice was marked done (ISO), or null. On the row itself: one
+ * ticked and never played has no progress. A row stored before it was there
+ * has it in its progress only.
+ */
+export function tickedAt(
+  item: Pick<HistoryItem, 'progress' | 'practiceCompletedAt'>
+): string | null {
+  return item.practiceCompletedAt ?? item.progress?.practiceCompletedAt ?? null;
+}
 
 /** When the piece was finished (ISO), or null: the clear aside. */
 function finishedAt(item: HistoryItem): string | null {
-  const p = item.progress;
-  if (!p) return null;
-  if (p.practiceCompletedAt) return p.practiceCompletedAt;
-  return p.completed ? p.updatedAt : null;
+  const ticked = tickedAt(item);
+  if (ticked) return ticked;
+  return item.progress?.completed ? item.progress.updatedAt : null;
 }
 
 /** When the piece counts in History (ISO), or null when it does not. */

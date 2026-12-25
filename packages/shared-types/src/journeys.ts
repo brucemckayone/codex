@@ -910,6 +910,12 @@ export interface PlaylistEntry {
   sortOrder: number;
 }
 
+/** A topic a practice is in, by its name and its address in the space. */
+export interface PracticeTopic {
+  name: string;
+  slug: string;
+}
+
 /**
  * Everything the in-course player needs after `canEnterCourse` (+ `canView` for
  * the stream) pass. `streamingUrl` / `waveformUrl` are signed R2 URLs for media;
@@ -936,6 +942,19 @@ export interface InCoursePracticeData {
    * (Codex-sb3sr).
    */
   bodyHtml: string | null;
+  /**
+   * It is on the path and does not open: it is for the team and they are not
+   * in it, or its film is not ready to play yet. No text and no stream. Absent
+   * or null otherwise, and from an older worker.
+   */
+  shut?: 'team' | 'notReady' | null;
+  /**
+   * The piece's own description, as stored, and the live topics of its own
+   * space it is in. Withheld with its words when it is for the team. An older
+   * worker omits both.
+   */
+  description?: string | null;
+  topics?: PracticeTopic[];
   /** Resume position for media (seconds). */
   initialProgressSeconds: number;
   /** How often they started it again; an older worker omits it. */
@@ -1022,6 +1041,17 @@ export interface EnrolledCourseSummary {
    * dispute notice. The kind only, never a date. `null` otherwise.
    */
   disputeHold: 'purchase_dispute' | 'subscription_dispute' | null;
+  /**
+   * May they go in now? False once the membership or the plan that let them in
+   * has ended: the card stays, with their progress. OPTIONAL-additive.
+   */
+  open?: boolean;
+  /**
+   * The way back in: its price, and the plans that include it. Left out when
+   * the dispute holds could not be read, and by an older worker: offer nothing.
+   */
+  priceCents?: number | null;
+  includedInTierIds?: string[];
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1071,6 +1101,12 @@ export interface JourneyStageView {
   about?: string | null;
   /** As {@link JourneyStage.imageUrl}. OPTIONAL-additive. */
   imageUrl?: string | null;
+  /**
+   * The stage's own picture, uploaded for it, or null. Beside `imageUrl`, which
+   * is a frame of its film; a page that wants a photograph draws this one and
+   * falls back as it likes. OPTIONAL-additive.
+   */
+  pictureUrl?: string | null;
   /**
    * The stage's clip (Codex-4mxee.10.2; prototype H P4): the PUBLIC 30 s
    * preview playlist of its media item, never the full stream, when that item
@@ -1276,6 +1312,12 @@ export interface EditorPracticeView {
    * flat 0 while this field was absent — an under-claim on every course.
    */
   durationSeconds: number | null;
+  /**
+   * Saving this curriculum would take the piece out of the public library: it
+   * is there today, and the save closes it to everybody outside a portal
+   * (`leavesLibraryOnSave`, @codex/constants). OPTIONAL-additive.
+   */
+  leavesLibrary?: boolean;
   sortOrder: number;
 }
 
@@ -1294,6 +1336,8 @@ export interface EditorStageView {
   mediaId?: string | null;
   /** As {@link JourneyStage.imageUrl}. OPTIONAL-additive. */
   imageUrl?: string | null;
+  /** As {@link JourneyStageView.pictureUrl}. OPTIONAL-additive. */
+  pictureUrl?: string | null;
   sortOrder: number;
   practices: EditorPracticeView[];
 }
@@ -1306,6 +1350,12 @@ export interface EditorStageView {
  */
 export interface EditorCurriculum {
   courseId: string;
+  /**
+   * Somebody new could join today: the portal has a price, a plan on sale, or
+   * a membership that includes it. It says nothing of people already in it.
+   * OPTIONAL-additive.
+   */
+  joinable?: boolean;
   stages: EditorStageView[];
 }
 
@@ -1493,6 +1543,8 @@ export interface JourneySellMedia {
    * OPTIONAL-additive, same deployment-skew reason as the two above.
    */
   signatureImageUrl?: string | null;
+  /** As {@link CourseSellPreview.guidePictureUrl}. OPTIONAL-additive. */
+  guidePictureUrl?: string | null;
   /**
    * The media this space's pickers can offer whose film a visitor sees only as
    * the 30-second preview, because a content item that is anything but plainly
@@ -1551,6 +1603,25 @@ export interface EnrolledJourneyCard extends JourneyCardView {
    * worker omits it.
    */
   nextPractice?: JourneyNextPractice | null;
+  /**
+   * May they go in now? False for one they were in whose membership or plan
+   * has ended: it stays on the shelf with their progress, and says so. Only
+   * when the paths were asked for; absent from an older worker too.
+   */
+  open?: boolean;
+  /**
+   * Its stages and their ticks, as its own page reads them
+   * ({@link CourseDashboardData}); null when it is closed to them. Only when
+   * the paths were asked for.
+   */
+  path?: Pick<CourseDashboardData, 'stages' | 'completions'> | null;
+  /**
+   * With `open` false: an open payment dispute holds back the grant that let
+   * them in ({@link EnrolledCourseSummary.disputeHold}), or null when none
+   * does. Offer a price or a plan for a closed portal only when this is null:
+   * absent, it is not known. Only when the paths were asked for.
+   */
+  disputeHold?: EnrolledCourseSummary['disputeHold'];
 }
 
 /** Public sales/landing page envelope (SSR shell+stream). No `canView` on the shell. */
@@ -1709,4 +1780,10 @@ export interface CourseSellPreview {
    * column keeps what was picked, unread.
    */
   signatureUrl?: string | null;
+  /**
+   * The guide's photograph, uploaded, or null. `guidePortraitUrl` is a frame of
+   * a film of theirs; a page that wants a photograph draws this one and falls
+   * back as it likes. OPTIONAL-additive.
+   */
+  guidePictureUrl?: string | null;
 }

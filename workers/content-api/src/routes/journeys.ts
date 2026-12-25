@@ -1,4 +1,9 @@
-import { DEFAULT_STREAMING_URL_TTL_SECONDS } from '@codex/access';
+import type { CourseAccessService } from '@codex/access';
+import {
+  AccessDeniedError,
+  DEFAULT_STREAMING_URL_TTL_SECONDS,
+  MediaNotReadyForStreamingError,
+} from '@codex/access';
 import { logCacheStats, VersionedCache } from '@codex/cache';
 import type {
   DroppedEngraving,
@@ -33,6 +38,7 @@ import {
   courseParamsSchema,
   coverEngravingQuerySchema,
   createJourneyBodySchema,
+  enrolledJourneysQuerySchema,
   inCoursePracticeParamsSchema,
   journeyOrgQuerySchema,
   journeyPageParamsSchema,
@@ -40,6 +46,7 @@ import {
   listPublishedCoursesQuerySchema,
   listPublishedJourneysQuerySchema,
   MAX_IMAGE_SIZE_BYTES,
+  portalPictureQuerySchema,
   practiceCompletionParamsSchema,
   recordCompletionBodySchema,
   SUPPORTED_IMAGE_MIME_TYPES,
@@ -498,13 +505,55 @@ app.get(
 );
 
 /**
+ * GET /api/journeys/user/opened-pieces?organizationId=
+ *
+ * The ids of the pieces in one space that the CALLER's portals open to them,
+ * so that no card asks them for money, a membership or a follow it does not
+ * need. The person is the session's, never a parameter. `[]` when their
+ * portals open none.
+ * @returns {string[]}
+ */
+app.get(
+  '/user/opened-pieces',
+  procedure({
+    policy: {
+      auth: 'required',
+      rateLimit: 'api', // 100 req/min
+    },
+    input: {
+      query: userEnrollmentsQuerySchema,
+    },
+    handler: async (ctx): Promise<string[]> =>
+      ctx.services.access.listPiecesOpenedByPortals(
+        ctx.user.id,
+        ctx.input.query.organizationId
+      ),
+  })
+);
+
+/**
+ * Why a practice on the path does not open, when it is something to say and
+ * not a fault: it is for the team, or its film has no playable file yet (which
+ * is only found once access is granted). Trying again would change neither.
+ */
+function shutFor(error: unknown): 'team' | 'notReady' | null {
+  if (error instanceof MediaNotReadyForStreamingError) return 'notReady';
+  return error instanceof AccessDeniedError &&
+    error.context?.reason === 'team_only'
+    ? 'team'
+    : null;
+}
+
+/**
  * GET /api/journeys/courses/:courseId/practices/:contentSlug
  *
  * In-course player payload (SPEC §14): the practice + ordered playlist +
  * server-known completions + resume position, plus a SIGNED streaming URL for
  * media (minted by `ContentAccessService.getStreamingUrl`, which enforces
  * `canView` + signs — the single authority). Written practices carry `body`
- * and null stream URLs. Gated on `canEnterCourse` — deny → `null`.
+ * and null stream URLs. Gated on `canEnterCourse` — deny → `null`. A practice
+ * for the team, to anybody else, comes with `shut: 'team'` and neither; a film
+ * with no playable file yet with `shut: 'notReady'`.
  * @returns {InCoursePracticeData | null}
  */
 app.get(
@@ -538,10 +587,11 @@ app.get(
       );
       if (!data) return null;
 
-      // Media practices get a signed HLS URL from the SAME signing authority the
-      // /stream route uses (getStreamingUrl also re-checks canView). Written
-      // practices render from body — no stream, URLs stay null.
-      if (data.practice.contentType !== 'written') {
+      // Being in the portal opens the page, not every piece on its path: one for
+      // the team is there and closed to everybody else. So each practice asks
+      // the authority /stream asks, a reading too: its words are its film.
+      // (A reading has nothing to sign, and its URLs come back null.)
+      try {
         const stream = await ctx.services.access.getStreamingUrl(userId, {
           contentId: data.practice.contentId,
           expirySeconds: DEFAULT_STREAMING_URL_TTL_SECONDS,
@@ -551,9 +601,20 @@ app.get(
           streamingUrl: stream.streamingUrl,
           waveformUrl: stream.waveformUrl,
         };
+      } catch (error) {
+        // The page keeps its name and says why it is shut. Every other refusal
+        // is the error it was.
+        const shut = shutFor(error);
+        if (!shut) throw error;
+        return {
+          ...data,
+          body: null,
+          bodyHtml: null,
+          shut,
+          // What it says of itself is for the team as well.
+          ...(shut === 'team' && { description: null, topics: [] }),
+        };
       }
-
-      return data;
     },
   })
 );
@@ -728,7 +789,8 @@ app.get(
  * library "Your journeys" shelf + "Jump back in" continue rail (SPEC §8.4/§11).
  * `auth: 'required'`; `userId` from the session, `organizationId` scopes results
  * to the browsed space (a user only ever sees their OWN enrollments). Returns
- * `[]` for a user with no enrollments in the org.
+ * `[]` for a user with no enrollments in the org. `paths=true` adds whether
+ * each is open to them now, and the path of those that are.
  * @returns {EnrolledJourneyCard[]}
  */
 app.get(
@@ -739,13 +801,14 @@ app.get(
       rateLimit: 'api', // 100 req/min
     },
     input: {
-      query: journeyOrgQuerySchema,
+      query: enrolledJourneysQuerySchema,
     },
     handler: async (ctx): Promise<EnrolledJourneyCard[]> => {
       return ctx.services.courseJourney.listEnrolledJourneys(
         ctx.user.id,
         ctx.input.query.organizationId,
-        ctx.env.R2_PUBLIC_URL_BASE
+        ctx.env.R2_PUBLIC_URL_BASE,
+        { paths: ctx.input.query.paths === 'true' }
       );
     },
   })
@@ -1497,6 +1560,137 @@ app.post(
 );
 
 /**
+ * POST /api/journeys/studio/journeys/:pageId/pictures?organizationId=&for=guide
+ * POST /api/journeys/studio/journeys/:pageId/pictures?organizationId=&for=stage&stageId=
+ *
+ * Upload (or replace) one of the portal's own pictures: the guide's photograph,
+ * or a stage's. Content-Type: multipart/form-data. Form field: `picture`.
+ *
+ * The page, and the stage in it, are resolved in this space BEFORE anything is
+ * stored, as the cover's are. A picture that another upload put there meanwhile
+ * is the one this write replaced, so its files go too.
+ * @returns {{ pictureUrl: string }}
+ */
+app.post(
+  '/studio/journeys/:pageId/pictures',
+  multipartProcedure({
+    policy: {
+      auth: 'required',
+      requireOrgManagement: true,
+      rateLimit: 'api',
+    },
+    input: {
+      params: journeyPageParamsSchema,
+      query: portalPictureQuerySchema,
+    },
+    files: {
+      picture: {
+        required: true,
+        maxSize: MAX_IMAGE_SIZE_BYTES,
+        allowedMimeTypes: Array.from(SUPPORTED_IMAGE_MIME_TYPES),
+      },
+    },
+    handler: async (ctx): Promise<{ pictureUrl: string }> => {
+      const { courseJourney, imageProcessing } = ctx.services;
+      const { pageId } = ctx.input.params;
+      const target = ctx.input.query;
+      const { owner, key: storedKey } = await courseJourney.getPortalPicture(
+        ctx.organizationId,
+        pageId,
+        target
+      );
+      const { picture } = ctx.files;
+      const stored = await imageProcessing.processPortalPicture(
+        owner,
+        new File([picture.buffer], picture.name, { type: picture.type })
+      );
+      const { replaced } = await imageProcessing
+        .persistStillWithOrphanCleanup(
+          { ...owner, key: stored.key, storedKey },
+          () =>
+            courseJourney.setPortalPicture(
+              ctx.organizationId,
+              pageId,
+              target,
+              stored.key
+            )
+        )
+        // On a failure too: the write may have landed.
+        .finally(() =>
+          bumpOrgJourneysVersion(
+            ctx.env,
+            ctx.executionCtx,
+            ctx.organizationId,
+            ctx.obs
+          )
+        );
+      if (replaced !== storedKey) {
+        await imageProcessing.deleteDroppedStill({
+          ...owner,
+          droppedKey: replaced,
+        });
+      }
+      return { pictureUrl: stored.url };
+    },
+  })
+);
+
+/**
+ * DELETE /api/journeys/studio/journeys/:pageId/pictures?organizationId=&for=guide
+ * DELETE /api/journeys/studio/journeys/:pageId/pictures?organizationId=&for=stage&stageId=
+ *
+ * Take that picture away, and its files with it. The same answer when there is
+ * none: what was asked for is so.
+ * @returns {null} 204
+ */
+app.delete(
+  '/studio/journeys/:pageId/pictures',
+  procedure({
+    policy: {
+      auth: 'required',
+      requireOrgManagement: true,
+      rateLimit: 'api',
+    },
+    input: {
+      params: journeyPageParamsSchema,
+      query: portalPictureQuerySchema,
+    },
+    successStatus: 204,
+    handler: async (ctx): Promise<null> => {
+      const { courseJourney, imageProcessing } = ctx.services;
+      const { pageId } = ctx.input.params;
+      const target = ctx.input.query;
+      const { owner } = await courseJourney.getPortalPicture(
+        ctx.organizationId,
+        pageId,
+        target
+      );
+      // Bumped on a rejection too: the clear may have committed.
+      try {
+        const { replaced } = await courseJourney.setPortalPicture(
+          ctx.organizationId,
+          pageId,
+          target,
+          null
+        );
+        await imageProcessing.deleteDroppedStill({
+          ...owner,
+          droppedKey: replaced,
+        });
+      } finally {
+        bumpOrgJourneysVersion(
+          ctx.env,
+          ctx.executionCtx,
+          ctx.organizationId,
+          ctx.obs
+        );
+      }
+      return null;
+    },
+  })
+);
+
+/**
  * POST /api/journeys/studio/journeys/:pageId/hero-image?organizationId=
  *
  * Upload (or replace) the journey's HERO IMAGE — the still the sales page's
@@ -1877,6 +2071,15 @@ app.post(
   })
 );
 
+/** Could somebody new join this portal today? By its offer's own ways in. */
+async function isJoinable(
+  courseAccess: Pick<CourseAccessService, 'getCourseOffer'>,
+  courseId: string
+): Promise<boolean> {
+  const { paths } = await courseAccess.getCourseOffer(courseId, null);
+  return paths.length > 0;
+}
+
 /**
  * GET /api/journeys/studio/journeys/:pageId/curriculum?organizationId=
  *
@@ -1906,12 +2109,16 @@ app.get(
         ctx.organizationId,
         ctx.input.params.pageId
       );
-      return ctx.services.courseJourney.getCourseCurriculumForEditor(
-        ctx.organizationId,
-        courseId,
-        // The canvas draws each practice's picture (Codex-e140e, -61zsk.52).
-        ctx.env.R2_PUBLIC_URL_BASE
-      );
+      const [curriculum, joinable] = await Promise.all([
+        ctx.services.courseJourney.getCourseCurriculumForEditor(
+          ctx.organizationId,
+          courseId,
+          // The canvas draws each practice's picture (Codex-e140e, -61zsk.52).
+          ctx.env.R2_PUBLIC_URL_BASE
+        ),
+        isJoinable(ctx.services.courseAccess, courseId),
+      ]);
+      return { ...curriculum, joinable };
     },
   })
 );
@@ -1958,8 +2165,17 @@ app.put(
       // curriculum back, so it can reject after the flags have flipped
       // (Codex-kk9nv.16; review r3). The bump never throws, so it cannot
       // replace the save's own error.
-      return ctx.services.courseJourney
-        .saveCurriculum(ctx.organizationId, courseId, ctx.input.body)
+      //
+      // Read first: the save changes no way in, and a read that fails after it
+      // would report a save that worked as one that did not.
+      const joinable = await isJoinable(ctx.services.courseAccess, courseId);
+      const curriculum = await ctx.services.courseJourney
+        .saveCurriculum(
+          ctx.organizationId,
+          courseId,
+          ctx.input.body,
+          ctx.env.R2_PUBLIC_URL_BASE
+        )
         .finally(() =>
           bumpOrgContentVersion(
             ctx.env,
@@ -1968,6 +2184,7 @@ app.put(
             ctx.obs
           )
         );
+      return { ...curriculum, joinable };
     },
   })
 );

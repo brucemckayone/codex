@@ -209,6 +209,12 @@ export const journeyOrgQuerySchema = z.object({
 });
 export type JourneyOrgQuery = z.infer<typeof journeyOrgQuerySchema>;
 
+/** The caller's portals in one space; `paths=true` asks for their paths too. */
+export const enrolledJourneysQuerySchema = journeyOrgQuerySchema.extend({
+  paths: z.literal('true').optional(),
+});
+export type EnrolledJourneysQuery = z.infer<typeof enrolledJourneysQuerySchema>;
+
 /**
  * A cover's drawings, sent for one cover. How they were drawn, and the key of
  * the cover they were drawn from: drawings of a cover that has changed since
@@ -219,6 +225,19 @@ export const coverEngravingQuerySchema = journeyOrgQuerySchema.extend({
   coverKey: z.string().min(1).max(500),
 });
 export type CoverEngravingQuery = z.infer<typeof coverEngravingQuerySchema>;
+
+/**
+ * One of a portal's own pictures: the guide's photograph, or a stage's own,
+ * which has to say which stage. The cover and the hero have routes of theirs.
+ */
+export const portalPictureQuerySchema = z.discriminatedUnion('for', [
+  journeyOrgQuerySchema.extend({ for: z.literal('guide') }),
+  journeyOrgQuerySchema.extend({
+    for: z.literal('stage'),
+    stageId: uuidSchema,
+  }),
+]);
+export type PortalPictureQuery = z.infer<typeof portalPictureQuerySchema>;
 
 /** Studio index list query — org + optional status filter. */
 export const journeyStudioListQuerySchema = z.object({

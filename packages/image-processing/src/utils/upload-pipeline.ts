@@ -52,6 +52,7 @@ import type {
   OrphanedFileService,
   RecordOrphanInput,
 } from '../orphaned-file-service';
+import { CALLER_OWNED_STILL_BASE } from '../still-bases';
 
 /** R2 keys for the three base sizes; every still also has `xl` ({@link StillKeys}). */
 export interface VariantKeys {
@@ -342,4 +343,26 @@ export async function recordOrphansOrLog(
       error: messageForLog(recordError),
     });
   }
+}
+
+/**
+ * The files of these stages' pictures, for the sweep: it deletes each once no
+ * stage holds it. A key that is not a folder of that stage's own gives none.
+ */
+export function stagePictureFiles(
+  stages: readonly { id: string; pictureKey: string | null }[]
+): RecordOrphanInput[] {
+  return stages.flatMap(({ id, pictureKey }) => {
+    const folder = ownedStillFolder(
+      pictureKey,
+      CALLER_OWNED_STILL_BASE.stage_picture(id)
+    );
+    if (!folder) return [];
+    return variantKeyList(stillVariantKeys(folder)).map((r2Key) => ({
+      r2Key,
+      imageType: 'stage_picture' as const,
+      entityId: id,
+      entityType: 'course_stage' as const,
+    }));
+  });
 }

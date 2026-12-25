@@ -20,6 +20,7 @@ import type {
   FinishedPortal,
   PracticeCompletionRecord,
 } from '$lib/journeys/types';
+import { tickedAt } from '$lib/library/history';
 import { logger } from '$lib/observability';
 import {
   markPracticeCompleted,
@@ -712,9 +713,8 @@ export async function takeBackPractice(
   const collection = progressCollection;
   const row = collection.state.get(contentId);
   // Ticked on another device, this browser may only have it in its library.
-  const on =
-    row?.practiceCompletedAt ??
-    libraryCollection?.state.get(contentId)?.progress?.practiceCompletedAt;
+  const held = libraryCollection?.state.get(contentId);
+  const on = row?.practiceCompletedAt ?? (held && tickedAt(held));
   const source = row?.practiceCompletionSource ?? 'manual';
 
   /** Take it off both stores; answers how to put it back. */
@@ -903,10 +903,13 @@ function forgetTick(
 // A whole read of the library is the server's word on every piece in it: one
 // started again, or taken back, on another device is so here too.
 onLibraryRead(({ items, startedAt }) => {
-  for (const { content, progress } of items) {
-    if (!progress) continue;
-    learnPlace(content.id, progress);
-    if (!progress.practiceCompletedAt) {
+  for (const item of items) {
+    const { content, progress } = item;
+    if (progress) learnPlace(content.id, progress);
+    // Never played, from a worker that does not say when it was ticked:
+    // that is not a no.
+    else if (item.practiceCompletedAt === undefined) continue;
+    if (!tickedAt(item)) {
       forgetTick(
         content.id,
         (row) => Date.parse(row.practiceCompletionSyncedAt ?? '') < startedAt

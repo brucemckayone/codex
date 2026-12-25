@@ -40,7 +40,10 @@ vi.mock('@codex/worker-utils', async (importOriginal) => {
       }) => {
         const ctx = {
           user: { id: 'user_1' },
-          input: { params: c.req.param(), body: await c.req.json() },
+          input: {
+            params: c.req.param(),
+            body: await c.req.json().catch(() => undefined),
+          },
           services: c.get('__testServices'),
           organizationId: ORG_ID,
           organizationRole: 'owner',
@@ -69,6 +72,10 @@ function buildApp() {
     courseJourney: {
       resolveCourseIdForPage: vi.fn().mockResolvedValue(COURSE_ID),
       saveCurriculum: vi.fn().mockResolvedValue({ stages: [] }),
+      getCourseCurriculumForEditor: vi.fn().mockResolvedValue({ stages: [] }),
+    },
+    courseAccess: {
+      getCourseOffer: vi.fn().mockResolvedValue({ paths: [] }),
     },
   };
   const app = new Hono<{ Variables: Record<string, unknown> }>();
@@ -154,5 +161,42 @@ describe('PUT /api/journeys/studio/journeys/:pageId/curriculum', () => {
     expect(res.status).toBe(500);
     expect(services.courseJourney.saveCurriculum).not.toHaveBeenCalled();
     expect(bumpOrgContentVersion).not.toHaveBeenCalled();
+  });
+});
+
+describe('the curriculum says whether somebody new could join', () => {
+  const url = `http://content-api.test/api/journeys/studio/journeys/${PAGE_ID}/curriculum?organizationId=${ORG_ID}`;
+  const save = {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ stages: [] }),
+  };
+
+  it.each([
+    ['no way in', [], false],
+    ['a price', ['purchase'], true],
+    ['a plan on sale', ['subscription'], true],
+    ['a membership', ['tier'], true],
+  ])('%s', async (_way, paths, joinable) => {
+    const { app, services } = buildApp();
+    services.courseAccess.getCourseOffer.mockResolvedValue({ paths });
+    for (const init of [undefined, save]) {
+      const res = await app.request(url, init);
+      expect(await res.json()).toEqual({ data: { stages: [], joinable } });
+    }
+    expect(services.courseAccess.getCourseOffer).toHaveBeenCalledWith(
+      COURSE_ID,
+      null
+    );
+  });
+
+  it('a save is not begun when that could not be read', async () => {
+    const { app, services } = buildApp();
+    services.courseAccess.getCourseOffer.mockRejectedValue(
+      new InternalServiceError('offer not read')
+    );
+    app.onError((_error, c) => c.json({ error: 'failed' }, 500));
+    expect((await app.request(url, save)).status).toBe(500);
+    expect(services.courseJourney.saveCurriculum).not.toHaveBeenCalled();
   });
 });

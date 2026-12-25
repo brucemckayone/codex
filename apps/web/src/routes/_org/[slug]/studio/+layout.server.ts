@@ -16,6 +16,7 @@ import { ApiError } from '$lib/api/errors';
 import { logger } from '$lib/observability';
 import { getMyOrganizations } from '$lib/remote/org.remote';
 import { createServerApi } from '$lib/server/api';
+import { forgetSession } from '$lib/server/auth-utils';
 import { CACHE_HEADERS } from '$lib/server/cache';
 import { resolveMembershipWithRetry } from '$lib/server/membership-retry';
 import { logSignedInReadFailure } from '$lib/server/read-failure';
@@ -116,6 +117,8 @@ export const load: LayoutServerLoad = async ({
     // load; a 503 leaves them on an error page they can retry. A 401 is not
     // the backend failing but the session ending since the hook read it:
     // retrying cannot help, so it goes to sign in, as no session does above.
+    // Without its cookie: the hook may still take that session for a good one,
+    // and sign in sends somebody signed in straight back here, for ever.
     resolveMembershipWithRetry(() =>
       api.org.getMyMembership(org.id, { fresh: true })
     ).catch((err: unknown) => {
@@ -126,6 +129,7 @@ export const load: LayoutServerLoad = async ({
         error: String(err),
       });
       if (status === 401) {
+        forgetSession(cookies, platform, url);
         redirect(
           302,
           `/login?redirect=${encodeURIComponent(_safeStudioRedirect(url))}`

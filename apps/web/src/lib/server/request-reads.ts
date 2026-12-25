@@ -90,6 +90,11 @@ export function memoiseViewerReads(api: Api, locals: App.Locals): Api {
       getUserLibrary: once('access.getUserLibrary', (params) =>
         api.access.getUserLibrary(params as URLSearchParams | undefined)
       ),
+      // What the cards ask for: the frame's standing and a place's own.
+      listPiecesOpenedByPortals: once(
+        'access.listPiecesOpenedByPortals',
+        (orgId) => api.access.listPiecesOpenedByPortals(String(orgId))
+      ),
     },
     subscription: {
       ...api.subscription,
