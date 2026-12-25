@@ -789,6 +789,7 @@
   data-hero-shader-active={shaderActive && !look ? '' : undefined}
   data-frame={framed ? 'inside' : visiting ? 'visit' : undefined}
   data-look={look ? 'drawn' : undefined}
+  data-front={drawnFront ? '' : undefined}
   data-land={look?.landOf?.(page.route.id)}
   data-ground={look?.groundOf?.(page.route.id)}
   data-up-next={upNextBeside ? '' : undefined}
