@@ -316,6 +316,7 @@
   /* what plays keeps its width; the parts give way, and go sideways */
   .dr-slot {
     flex: 0 0 auto;
+    height: 2.75rem;
     max-width: 24rem;
     translate: calc(var(--tx) * var(--p));
   }
@@ -529,6 +530,17 @@
     opacity: var(--in);
   }
 
+  /* It takes a press where it is seen: the button's own box stays as large as
+     it was, and drawn in it lay over the end of what plays. */
+  .dr-dock__find {
+    pointer-events: none;
+  }
+
+  .dr-dock__find::before {
+    border-radius: 50%;
+    pointer-events: auto;
+  }
+
   .dr-dock__find::before,
   .dr-dock__find::after {
     transform-origin: 100% 100%;
@@ -541,10 +553,13 @@
     translate: calc((var(--h) - var(--b)) / 2 * var(--in)) calc((var(--h) - var(--b)) / 2 * var(--in));
   }
 
-  /* ── What plays, or a page's banner: on the dock, and down between its ends ── */
+  /* ── What plays, or a page's banner: on the dock, and down between its ends.
+     Both fill the slot, so it has a height (`--s`): with none a banner is as low
+     as its words, and a cover as large as its picture. ── */
   .dr-slot {
-    --s: 3rem;
+    --s: 3.375rem;
     position: absolute;
+    height: var(--s);
     left: 0;
     right: 0;
     bottom: calc(var(--h) + 0.6rem);
@@ -594,6 +609,7 @@
   .dr-foot[data-kinds] .dr-act__a {
     flex: 1 0 auto;
     justify-content: center;
+    min-width: var(--tap);
     height: 2.75rem;
     padding: 0 0.5rem;
     font-size: 0.95rem;
@@ -687,10 +703,12 @@
     translate: 0 calc(var(--down) * (var(--h) + 0.6rem - (var(--b) - var(--s)) / 2));
   }
 
+  /* beside the kinds it is as tall as they are */
   .dr-foot[data-kinds]:not([data-small]) .dr-slot {
     position: relative;
     inset: auto;
     flex: none;
+    height: 2.75rem;
     order: -1;
     margin: 0;
     translate: none;
