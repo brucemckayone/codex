@@ -13,6 +13,7 @@ import { and, type Database, eq, notATestSend, schema } from '@codex/database';
 import { workerFetch } from '@codex/security';
 import { buildServiceUrl as getServiceUrl } from '@codex/urls';
 import { sendEmailToWorker } from '@codex/worker-utils';
+import { LINK_HOURS } from './link-hours';
 import type { AuthBindings } from './types';
 
 interface SendParams {
@@ -69,7 +70,7 @@ export async function sendVerificationEmail(
     data: {
       userName: user.name || 'there',
       verificationUrl,
-      expiryHours: '24',
+      expiryHours: String(LINK_HOURS.confirmEmail),
     },
   });
 }
@@ -90,7 +91,7 @@ export async function sendPasswordResetEmail(
     data: {
       userName: user.name || 'there',
       resetUrl,
-      expiryHours: '1',
+      expiryHours: String(LINK_HOURS.resetPassword),
     },
   });
 }

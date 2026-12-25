@@ -6,6 +6,7 @@
 	import Label from '$lib/components/ui/Label/Label.svelte';
 	import Switch from '$lib/components/ui/Switch/Switch.svelte';
 	import { Alert } from '$lib/components/ui';
+	import { keepPage } from '$lib/utils/remote-form';
 
 	// Use server-loaded preferences (no client-side fetch needed)
 	let { data } = $props();
@@ -34,6 +35,8 @@
 			showSuccessMessage();
 		}
 	});
+
+	const formAttrs = keepPage(updateNotificationsForm);
 </script>
 
 <svelte:head>
@@ -59,7 +62,7 @@
 		<Alert variant="error" style="margin-bottom: var(--space-4)">{updateNotificationsForm.result.error}</Alert>
 	{/if}
 
-	<form {...updateNotificationsForm} class="settings-card">
+	<form {...formAttrs} class="settings-card">
 		<h2>{m.account_notifications_email_section()}</h2>
 
 		<!-- Marketing Emails -->

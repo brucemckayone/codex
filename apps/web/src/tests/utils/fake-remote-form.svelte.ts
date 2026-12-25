@@ -15,6 +15,9 @@
  * - the `reset` listener that re-derives the reactive field state from the
  *   post-reset DOM (lines 424-432).
  * - the `input` listener that keeps field state in step with typing (line 422).
+ * - a request that failed: `submit()` rejects with `result` undefined (lines
+ *   245-250), and what a callback lets through puts kit's error page in place
+ *   of the page (`set_nearest_error_page`, lines 159-170): `errorPages` here.
  * - `enhance(callback)`, returning a COMPLETE replacement spread —
  *   `{ method, action, [attachment] }` — that runs `callback` instead of the
  *   default one, and therefore never resets (lines 569-578).
@@ -45,7 +48,10 @@ export interface FakeRemoteFormResponse {
 export interface FakeRemoteFormOptions {
   /** Field state the form starts with, as a `fields.set(...)` seed would leave it. */
   initial?: SubmittedData;
-  /** Decides what the server "returns" for a submission. Default: success. */
+  /**
+   * Decides what the server "returns" for a submission. Default: success.
+   * Throw for a request that never got through: `submit()` rejects, as kit's.
+   */
   respond?: (data: SubmittedData) => FakeRemoteFormResponse;
 }
 
@@ -64,6 +70,8 @@ export interface FakeField {
 export type FakeFields = Record<string, FakeField> & {
   /** Root `fields.set({...})` — replaces the whole field state. */
   set(values: SubmittedData): void;
+  /** Every issue of the last submission, or undefined for none. */
+  allIssues(): { message: string }[] | undefined;
 };
 
 /** What kit hands an `enhance` callback. */
@@ -91,6 +99,8 @@ export interface FakeRemoteForm {
   readonly submissions: SubmittedData[];
   /** How many times the DEFAULT attachment called `HTMLFormElement.reset()`. */
   readonly resetCount: number;
+  /** How many times kit's error page would have replaced the page. */
+  readonly errorPages: number;
   /** Clear state between tests (the real object is a module singleton too). */
   __reset: (options?: FakeRemoteFormOptions) => void;
 }
@@ -126,6 +136,7 @@ export function createFakeRemoteForm(
   let pending = $state(0);
   let submissions: SubmittedData[] = [];
   let resetCount = 0;
+  let errorPages = 0;
 
   async function submit(form: HTMLFormElement): Promise<void> {
     const data = readFormData(form);
@@ -133,21 +144,31 @@ export function createFakeRemoteForm(
     pending++;
     // One microtask stands in for the network turn, so `pending` is observable.
     await Promise.resolve();
-    const response = config.respond?.(data) ?? { result: { success: true } };
-    issues = flattenIssues(response.issues);
-    result = 'result' in response ? response.result : { success: true };
-    pending--;
+    try {
+      const response = config.respond?.(data) ?? { result: { success: true } };
+      issues = flattenIssues(response.issues);
+      result = 'result' in response ? response.result : { success: true };
+    } catch (thrown) {
+      result = undefined;
+      throw thrown;
+    } finally {
+      pending--;
+    }
   }
 
   function onsubmit(callback: (args: FakeEnhanceArgs) => void | Promise<void>) {
     return async (event: Event) => {
       event.preventDefault();
       const form = event.target as HTMLFormElement;
-      await callback({
-        form,
-        data: readFormData(form),
-        submit: () => submit(form),
-      });
+      try {
+        await callback({
+          form,
+          data: readFormData(form),
+          submit: () => submit(form),
+        });
+      } catch {
+        errorPages++;
+      }
     };
   }
 
@@ -184,6 +205,7 @@ export function createFakeRemoteForm(
           input = { ...values };
         };
       }
+      if (prop === 'allIssues') return () => issues.$;
       return {
         value: () => input[prop],
         set: (value: string) => {
@@ -234,6 +256,7 @@ export function createFakeRemoteForm(
     },
     submissions: { get: () => submissions },
     resetCount: { get: () => resetCount },
+    errorPages: { get: () => errorPages },
     __reset: {
       value: (next: FakeRemoteFormOptions = {}) => {
         config = { ...config, ...next };
@@ -243,6 +266,7 @@ export function createFakeRemoteForm(
         pending = 0;
         submissions = [];
         resetCount = 0;
+        errorPages = 0;
       },
     },
   });

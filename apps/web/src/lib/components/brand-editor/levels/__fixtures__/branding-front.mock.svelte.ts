@@ -18,7 +18,8 @@ export const uploadFrontPictureForm = {
   method: 'POST',
   action: '?/uploadFrontPictureForm',
   enctype: 'multipart/form-data',
-  onsubmit: () => {},
+  // As kit's: what takes the place of the form object on the `<form>`.
+  enhance: () => ({ method: 'POST', action: '?/uploadFrontPictureForm' }),
   get pending() {
     return upload.pending;
   },

@@ -17,6 +17,7 @@
   import { AlertCircleIcon, LockIcon, MailIcon, UserIcon } from '$lib/components/ui/Icon';
   import { toast } from '$lib/components/ui/Toast';
   import { forgotPasswordForm } from '$lib/remote/auth.remote';
+  import { sent } from '$lib/utils/remote-form';
   import { changeYourPassword } from '$lib/remote/you-profile.remote';
   import { PASSWORD_MIN } from '$lib/you/password';
   import type { LayoutUser } from '$lib/types';
@@ -62,7 +63,8 @@
       return;
     }
     failed = '';
-    await submit();
+    // Not sent: there is no result, which the form says below.
+    await sent(submit, () => {});
     const result = changeYourPassword.result;
     if (result?.ok) {
       setOpen(false);
@@ -74,8 +76,7 @@
   });
 
   const forgot = forgotPasswordForm.enhance(async ({ submit }) => {
-    await submit();
-    toast.info(m.you_pw_sent({ email: user.email }));
+    if (await sent(submit)) toast.info(m.you_pw_sent({ email: user.email }));
   });
 </script>
 

@@ -497,7 +497,9 @@ app.get(
 
       // Media practices get a signed HLS URL from the SAME signing authority the
       // /stream route uses (getStreamingUrl also re-checks canView). Written
-      // practices render from body — no stream, URLs stay null.
+      // practices render from body — no stream, URLs stay null — and follow
+      // the piece's own rule all the same: one for the team is on the path of
+      // everybody in the portal, and opens to the team.
       if (data.practice.contentType !== 'written') {
         const stream = await ctx.services.access.getStreamingUrl(userId, {
           contentId: data.practice.contentId,
@@ -510,6 +512,10 @@ app.get(
         };
       }
 
+      await ctx.services.access.refuseIfForTeam(
+        userId,
+        data.practice.contentId
+      );
       return data;
     },
   })

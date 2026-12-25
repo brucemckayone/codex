@@ -38,9 +38,12 @@ vi.mock('$app/state', () => ({
     },
   },
 }));
-vi.mock('$lib/remote/account.remote', () => ({
-  portalSessionForm: { method: 'POST', action: '?/portal', pending: 0 },
-}));
+vi.mock('$lib/remote/account.remote', async () => {
+  const { createFakeRemoteForm } = await import(
+    '$tests/utils/fake-remote-form.svelte'
+  );
+  return { portalSessionForm: createFakeRemoteForm() };
+});
 
 import PaymentPage from '../+page.svelte';
 

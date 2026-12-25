@@ -33,6 +33,8 @@
   import '$lib/page-builder/journey-palette.css';
   import { brandOverridesToStyleAttr } from '$lib/page-builder/render/brand-overrides';
   import { startJourneyCheckout } from '$lib/remote/journey-checkout.remote';
+  import { sent } from '$lib/utils/remote-form';
+  import * as m from '$paraglide/messages';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
@@ -91,6 +93,19 @@
   const ctaLabel = $derived(
     data.signedIn ? 'Continue' : 'Sign in to continue'
   );
+
+  /**
+   * Not the bare form object: it cleared the form after every answer. Refused
+   * once, no way in was chosen any more while the page still showed theirs,
+   * so the next press sent none and nothing happened. Nothing is cleared
+   * here, and a request that never got through is said in the form instead of
+   * taking the page.
+   */
+  let lost = $state(false);
+  const payAttrs = startJourneyCheckout.enhance(async ({ submit }) => {
+    lost = false;
+    lost = !(await sent(submit, () => {}));
+  });
 </script>
 
 <svelte:head>
@@ -178,7 +193,7 @@
             the PRICE from the course/plan/tier row, so nothing in this markup
             can influence what is charged.
           -->
-          <form {...startJourneyCheckout} class="co-form">
+          <form {...payAttrs} class="co-form">
             <input
               type="hidden"
               name="journeySlug"
@@ -250,7 +265,9 @@
               {/if}
             </div>
 
-            {#if startJourneyCheckout.result?.success === false}
+            {#if lost}
+              <p class="co-error" role="alert">{m.checkout_refusal_problem()}</p>
+            {:else if startJourneyCheckout.result?.success === false}
               <p class="co-error" role="alert">
                 {startJourneyCheckout.result.error}
               </p>

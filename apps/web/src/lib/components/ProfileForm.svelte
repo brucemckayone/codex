@@ -13,7 +13,7 @@
   import { avatarUploadForm } from '$lib/remote/avatar-upload.remote';
   import { shrinkPhotoInput } from '$lib/utils/shrink-photo';
   import { avatarDeleteForm } from '$lib/remote/avatar-delete.remote';
-  import { keepValuesOnSave } from '$lib/utils/remote-form';
+  import { keepPage, keepValuesOnSave } from '$lib/utils/remote-form';
   import Button from '$lib/components/ui/Button/Button.svelte';
   import Input from '$lib/components/ui/Input/Input.svelte';
   import Label from '$lib/components/ui/Label/Label.svelte';
@@ -170,11 +170,13 @@
    * re-seed above and the unguarded re-seed below were papering over exactly
    * that: the user saw the whole profile empty until one of them landed. With
    * `enhance` nothing resets, so the values simply stay. The avatar
-   * upload/delete forms below keep the bare spread on purpose — clearing the
-   * file input after an upload is correct. (Codex-1g5lh.2 · see
+   * upload/delete forms below are cleared on purpose — clearing the file
+   * input after an upload is correct. (Codex-1g5lh.2 · see
    * `keepValuesOnSave`)
    */
   const profileFormAttrs = keepValuesOnSave(updateProfileForm);
+  const avatarUploadAttrs = keepPage(avatarUploadForm);
+  const avatarDeleteAttrs = keepPage(avatarDeleteForm);
 
   // Populate form fields from profile data on mount and after load re-runs
   $effect(() => {
@@ -220,7 +222,7 @@
         </Avatar>
 
         <div class="avatar-actions">
-          <form {...avatarUploadForm} enctype="multipart/form-data" class="avatar-upload-form">
+          <form {...avatarUploadAttrs} enctype="multipart/form-data" class="avatar-upload-form">
             <input
               bind:this={fileInput}
               type="file"
@@ -266,7 +268,7 @@
           </form>
 
           {#if showDeleteAvatar}
-            <form {...avatarDeleteForm}>
+            <form {...avatarDeleteAttrs}>
               <Button
                 type="submit"
                 variant="destructive"

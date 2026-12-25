@@ -5,10 +5,13 @@
   import Input from '$lib/components/ui/Input/Input.svelte';
   import Label from '$lib/components/ui/Label/Label.svelte';
   import { resetPasswordForm } from '$lib/remote/auth.remote';
+  import { keepPage } from '$lib/utils/remote-form';
   import * as m from '$paraglide/messages';
 
   const token = $derived(page.url.searchParams.get('token'));
   const result = $derived(resetPasswordForm.result);
+
+  const formAttrs = keepPage(resetPasswordForm);
 </script>
 
 <svelte:head>
@@ -31,7 +34,7 @@
       <a href="/login" class="auth-link">{m.auth_signin_link()}</a>
     </p>
   {:else}
-    <form {...resetPasswordForm} class="auth-form">
+    <form {...formAttrs} class="auth-form">
       {#if result && !result.success && result.error}
         <div class="auth-error" role="alert">
           <p>{result.error}</p>

@@ -11,12 +11,14 @@
  * Codex-1g5lh.2 · Codex-1g5lh.5
  */
 
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { toast } from '$lib/components/ui/Toast/toast-store';
+import * as m from '$paraglide/messages';
 import {
   createFakeRemoteForm,
   type FakeRemoteForm,
 } from '$tests/utils/fake-remote-form.svelte';
-import { keepValuesOnSave } from '../remote-form';
+import { keepPage, keepValuesOnSave } from '../remote-form';
 
 /** Drain every pending microtask (the fake's "network turn" is one of them). */
 function settle(): Promise<void> {
@@ -132,5 +134,85 @@ describe('keepValuesOnSave', () => {
     await settle();
 
     expect(withIssues.resetCount).toBe(0);
+  });
+});
+
+/**
+ * A request that never got through. Kit then puts its error page in place of
+ * the whole page, so everything they were reading or had typed was gone.
+ */
+describe('a request that fails', () => {
+  type Attrs = Record<string | symbol, unknown>;
+  type Form = Parameters<typeof keepPage>[0];
+  const failing = () =>
+    createFakeRemoteForm({
+      initial: { title: 'My great video' },
+      respond: () => {
+        throw new Error('Failed to fetch');
+      },
+    });
+
+  it.each([
+    ['keepPage', keepPage],
+    ['keepValuesOnSave', keepValuesOnSave],
+  ])('%s keeps the page and what was typed, and says so', async (_name, keep) => {
+    const said = vi.spyOn(toast, 'error');
+    const fake = failing();
+    const { form, title } = buildForm();
+    attach(keep(fake as unknown as Form) as unknown as Attrs, form);
+
+    submit(form);
+    await settle();
+
+    expect(fake.errorPages).toBe(0);
+    expect(title.value).toBe('My great video');
+    expect(said).toHaveBeenCalledExactlyOnceWith(m.offline_could_not_reach());
+    said.mockRestore();
+  });
+
+  it('is said by the form itself where it has a place for it', async () => {
+    const said = vi.spyOn(toast, 'error');
+    const onlost = vi.fn();
+    const { form } = buildForm();
+    attach(
+      keepPage(failing() as unknown as Form, onlost) as unknown as Attrs,
+      form
+    );
+
+    submit(form);
+    await settle();
+
+    expect(onlost).toHaveBeenCalledOnce();
+    expect(said).not.toHaveBeenCalled();
+    said.mockRestore();
+  });
+
+  it('NEGATIVE CONTROL: the bare spread loses the page', async () => {
+    const fake = failing();
+    const { form } = buildForm();
+    attach({ ...(fake as unknown as Attrs) }, form);
+
+    submit(form);
+    await settle();
+
+    expect(fake.errorPages).toBe(1);
+  });
+
+  it('keepPage clears after a success, and not after issues, as kit does', async () => {
+    let issues: Record<string, { message: string }[]> | undefined = {
+      title: [{ message: 'Title is required' }],
+    };
+    const fake = createFakeRemoteForm({ respond: () => ({ issues }) });
+    const { form, title } = buildForm();
+    attach(keepPage(fake as unknown as Form) as unknown as Attrs, form);
+
+    submit(form);
+    await settle();
+    expect(title.value).toBe('My great video');
+
+    issues = undefined;
+    submit(form);
+    await settle();
+    expect(title.value).toBe('');
   });
 });
