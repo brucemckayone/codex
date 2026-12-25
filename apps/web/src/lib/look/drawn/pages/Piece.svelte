@@ -63,6 +63,7 @@
   import Read from '../piece/Read.svelte';
   import { type Act, endOf, type Had, type StepFacts, stepOf } from '../piece/step';
   import Step from '../piece/Step.svelte';
+  import { countedWords, planHolds } from '../plan-holds';
   import { isQuiet, quietLast } from '../quiet';
   import { howPiece, whatIs } from '../say';
 
@@ -123,9 +124,8 @@
     if (content.isTeamOnly || content.isFollowerGated || content.isTierGated) return 'open';
     return content.priceCents ? 'open' : 'free';
   });
-  const planCents = $derived(
-    includingPlans(content.includedInTierIds ?? [], opened.plans.tiers)[0]?.priceMonthly ?? null
-  );
+  /** The cheapest plan that has it: the one the button names. */
+  const plan = $derived(includingPlans(content.includedInTierIds ?? [], opened.plans.tiers)[0] ?? null);
 
   // ── Where they are in it ──
   const place = $derived(opened.access.progress);
@@ -152,6 +152,12 @@
   });
   const catalogue = $derived(browser && content.organizationId ? orgCopy.sets(content.organizationId)?.catalogue : undefined);
   const all = $derived(piecesOf(catalogue) ?? shelf);
+  /** Said of one plan only: with more that have it, the sentence is about all of them. */
+  const planRest = $derived.by(() => {
+    if (!plan || includingPlans(content.includedInTierIds ?? [], opened.plans.tiers).length > 1) return null;
+    const holds = planHolds(catalogue, plan.id);
+    return holds?.whole ? countedWords(holds.pieces.filter(({ id }) => id !== content.id).length, holds.portals.length, { others: true }) : null;
+  });
   /** Its topics by name, the one it is most of first: as many as are held here, or that one. */
   const topics = $derived.by(() => {
     const first = data.topic ? [data.topic] : [];
@@ -192,7 +198,8 @@
           finished: finishedWhen,
           signedIn: opened.signedIn,
           paywall,
-          planCents,
+          planCents: plan?.priceMonthly ?? null,
+          planRest,
           portal: opened.portalPending ? undefined : opened.portal && { title: opened.portal.title, href: opened.portal.salesHref },
           next: after && { title: after.title, href: hrefOf(after) },
           to: {

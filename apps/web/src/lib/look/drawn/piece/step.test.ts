@@ -22,6 +22,7 @@ const next = (gate: PieceGate, over: Partial<StepFacts> = {}): Step =>
     signedIn: true,
     paywall: { kind: 'subscribe', plans: 'MARROW', fromPrice: '£15.00' },
     planCents: 1500,
+    planRest: null,
     portal: { title: 'Bone Deep', href: '/journeys/bone-deep' },
     next: null,
     to: TO,
@@ -114,6 +115,16 @@ describe('what would open it', () => {
       'It comes with MARROW. Stop whenever you like.',
     ]);
     expect(next({ kind: 'plan', buyCents: null }).second).toBeNull();
+  });
+
+  it('says what else the plan opens, when all of it was counted', () => {
+    const line = (planRest: string | null) =>
+      next({ kind: 'plan', buyCents: null }, { planRest }).line;
+    expect(line('five other pieces and two portals')).toBe(
+      'MARROW opens this, five other pieces and two portals. Stop whenever you like.'
+    );
+    expect(line('')).toBe('MARROW opens this. Stop whenever you like.');
+    expect(line(null)).toBe('It comes with MARROW. Stop whenever you like.');
   });
 
   it('another plan than theirs, said as that', () => {

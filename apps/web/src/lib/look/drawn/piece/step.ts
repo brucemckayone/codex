@@ -55,6 +55,8 @@ export interface StepFacts {
   paywall: PlanPaywall;
   /** What the cheapest plan that has it costs a month, in pence. */
   planCents: number | null;
+  /** What that plan opens beside it, "five other pieces and two portals": when all of it was counted. */
+  planRest: string | null;
   /** The portal it opens in. Undefined while it is not known. */
   portal: { title: string; href: string } | null | undefined;
   /** What would be good after it. */
@@ -173,7 +175,14 @@ function withPlan(facts: StepFacts, buyCents: number | null): Step {
   switch (paywall.kind) {
     case 'subscribe':
       return say(
-        m.drawn_step_join_line({ plans: paywall.plans }),
+        facts.planRest === null
+          ? m.drawn_step_join_line({ plans: paywall.plans })
+          : facts.planRest
+            ? m.drawn_step_opens({
+                plans: paywall.plans,
+                rest: facts.planRest,
+              })
+            : m.drawn_step_opens_only({ plans: paywall.plans }),
         planCents === null
           ? { words: m.drawn_pick_member(), href: to.pricing }
           : {

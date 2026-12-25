@@ -5890,5 +5890,9 @@
   "drawn_mb_offer_as_month": "That is {month} a month, {percent}% less.",
   "drawn_mb_offer_opens": "It opens {held}.",
   "drawn_mb_offer_see": "See them, and join",
-  "drawn_library_tree_unread": "How many rings your tree has could not be read just now."
+  "drawn_library_tree_unread": "How many rings your tree has could not be read just now.",
+  "drawn_step_opens": "{plans} opens this, {rest}. Stop whenever you like.",
+  "drawn_step_opens_only": "{plans} opens this. Stop whenever you like.",
+  "drawn_step_other_one": "one other piece",
+  "drawn_step_others": "{count} other pieces"
 }

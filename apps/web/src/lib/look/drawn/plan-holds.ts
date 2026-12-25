@@ -59,15 +59,21 @@ export const namesOf = (names: readonly string[]): string =>
         last: names.at(-1) ?? '',
       });
 
-/** "four pieces and two portals", for the middle of a sentence; empty for neither. */
-export function countedWords(pieces: number, portals: number): string {
+/**
+ * "four pieces and two portals", for the middle of a sentence; empty for
+ * neither. `others`: beside the piece it is said of, "five other pieces".
+ */
+export function countedWords(
+  pieces: number,
+  portals: number,
+  { others = false } = {}
+): string {
   const words: string[] = [];
   if (pieces > 0) {
-    words.push(
-      pieces === 1
-        ? m.drawn_you_piece_one()
-        : m.drawn_you_pieces({ count: numberWord(pieces) })
-    );
+    const count = numberWord(pieces);
+    const one = others ? m.drawn_step_other_one : m.drawn_you_piece_one;
+    const some = others ? m.drawn_step_others : m.drawn_you_pieces;
+    words.push(pieces === 1 ? one() : some({ count }));
   }
   if (portals > 0) {
     words.push(
