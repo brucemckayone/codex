@@ -103,6 +103,7 @@ vi.mock('$lib/components/subscription/HealthBanner.svelte', () => ({
   default: parts.part('HealthBanner'),
 }));
 
+import { takeMoves } from '$lib/motion/own-moves';
 import Layout from '../+layout.svelte';
 
 const FOR_YOU = '/_org/[slug]/(space)';
@@ -276,6 +277,91 @@ describe('a portal’s sales page', () => {
       if (component) unmount(component);
       component = null;
     }
+  });
+});
+
+describe('a move from one page to the next', () => {
+  const BROWSE = '/_org/[slug]/(space)/explore';
+  const end = (path: string, id: string) => ({
+    url: new URL(path, 'http://of-blood-and-bones.lvh.me:3000'),
+    route: { id },
+  });
+  type End = ReturnType<typeof end>;
+  let at = $state.raw<{ url: URL; data: object }>({
+    url: end('/', FOR_YOU).url,
+    data: {},
+  });
+  let going = $state.raw<{ from: End | null; to: End | null }>({
+    from: null,
+    to: null,
+  });
+  const still = { page: { ...here.page }, navigating: { ...here.navigating } };
+  beforeEach(() => {
+    at = { url: end('/', FOR_YOU).url, data: {} };
+    going = { from: null, to: null };
+    Object.defineProperties(here.page, {
+      url: { configurable: true, get: () => at.url, set: () => {} },
+      data: { configurable: true, get: () => at.data },
+    });
+    Object.defineProperties(here.navigating, {
+      from: { configurable: true, get: () => going.from },
+      to: { configurable: true, get: () => going.to },
+    });
+  });
+  afterEach(() => {
+    for (const [on, was] of [
+      [here.page, still.page],
+      [here.navigating, still.navigating],
+    ]) {
+      for (const [name, value] of Object.entries(was)) {
+        Object.defineProperty(on, name, {
+          configurable: true,
+          writable: true,
+          value,
+        });
+      }
+    }
+  });
+  const sheets = () =>
+    [...document.head.querySelectorAll('link[rel="stylesheet"]')]
+      .map((link) => link.getAttribute('href'))
+      .filter((href) => href?.startsWith('/look') || href?.startsWith('/page'));
+
+  it('leaves the sheet of the page that goes: it is still seen for a moment', () => {
+    stand({ route: FOR_YOU, look: DRAWN });
+    expect(sheets()).toEqual(['/look.css']);
+    const to = (data: object) => {
+      at = { ...at, data };
+      flushSync();
+    };
+    to({ drawn: { sheet: '/page-one.css' } });
+    to({ drawn: { sheet: '/page-two.css' } });
+    expect(sheets()).toEqual(['/look.css', '/page-one.css', '/page-two.css']);
+    // One not drawn yet, then back: each is there once.
+    to({});
+    to({ drawn: { sheet: '/page-one.css' } });
+    expect(sheets()).toEqual(['/look.css', '/page-one.css', '/page-two.css']);
+  });
+
+  const move = () => {
+    going = { from: end('/', FOR_YOU), to: end('/explore', BROWSE) };
+    flushSync();
+    const pressed = main()?.hasAttribute('data-leaving');
+    at = { url: end('/explore', BROWSE).url, data: {} };
+    flushSync();
+    return { pressed, fades: main()?.hasAttribute('data-arriving') };
+  };
+
+  it('answers the press and fades the next page in', () => {
+    stand({ route: FOR_YOU });
+    expect(move()).toEqual({ pressed: true, fades: true });
+  });
+
+  it('answers the press the same where a look draws the move, and leaves the rest to it', () => {
+    const giveBack = takeMoves(() => ({}));
+    stand({ route: FOR_YOU, look: DRAWN });
+    expect(move()).toEqual({ pressed: true, fades: false });
+    giveBack();
   });
 });
 

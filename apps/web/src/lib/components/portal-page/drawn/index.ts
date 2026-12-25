@@ -11,18 +11,13 @@
  * space (`$lib/look/pages`).
  */
 
-import {
-  DEFAULT_PORTAL_PAGE,
-  isPortalPageId,
-  type PortalPageId,
-} from '@codex/validation/pure';
 import type { Component } from 'svelte';
 import { mayChooseLook } from '$lib/look/look';
-import { shownLook } from '$lib/look/pages';
 import { LOOK_PREVIEW } from '$lib/look/preview';
 import { sheetIsHere } from '$lib/look/sheet-is-here';
+import { shownLook } from '$lib/look/shown';
 import { logger } from '$lib/observability';
-import type { DrawnPageId } from '$lib/portals/sales/drawn-pages';
+import { type DrawnPageId, drawnPageOf } from '$lib/portals/sales/drawn-pages';
 import type { DrawnPageProps } from './props';
 
 type Parts = () => Promise<
@@ -36,10 +31,6 @@ const PAGES: Record<DrawnPageId, Parts> = {
       import('./touch/touch.css?url'),
     ]),
 };
-/** What a portal is drawn with until its own page is in the app. */
-const FALLBACK: DrawnPageId = 'touch';
-
-const isDrawn = (id: PortalPageId): id is DrawnPageId => id in PAGES;
 
 export interface DrawnSalesPage {
   id: DrawnPageId;
@@ -50,18 +41,7 @@ export interface DrawnSalesPage {
   sheets: readonly string[];
 }
 
-/** The page a portal's design names: anything unset or unknown is the default. */
-export function pageIdOf(design: unknown): PortalPageId {
-  const chosen =
-    typeof design === 'object' && design !== null && 'page' in design
-      ? design.page
-      : undefined;
-  return isPortalPageId(chosen) ? chosen : DEFAULT_PORTAL_PAGE;
-}
-
-async function partsOf(design: unknown): Promise<DrawnSalesPage> {
-  const wanted = pageIdOf(design);
-  const id = isDrawn(wanted) ? wanted : FALLBACK;
+async function partsOf(id: DrawnPageId): Promise<DrawnSalesPage> {
   const [shell, shellSheet, [page, sheet]] = await Promise.all([
     import('./SalesPage.svelte'),
     import('./shell.css?url'),
@@ -95,9 +75,10 @@ export async function drawnSalesPage(
 ): Promise<DrawnSalesPage | null> {
   if (!mayChooseLook(params.slug)) return null;
   depends(LOOK_PREVIEW);
-  const parts = partsOf(design).catch((error: unknown) => {
+  const id = drawnPageOf(design);
+  const parts = partsOf(id).catch((error: unknown) => {
     logger.warn('A drawn sales page did not load', {
-      page: pageIdOf(design),
+      page: id,
       error: error instanceof Error ? error.message : String(error),
     });
     return null;

@@ -474,9 +474,9 @@
               {#each allTopics ? topics : topics.slice(0, TOPICS_SHOWN) as topic (topic.id)}
                 <li>
                   <a class="fy-t" href="/topics/{topic.slug}" data-topic-way={topic.slug}>
-                    <Photo class="fy-t__p" src={topic.coverImageUrl} kind="written" sizes="6rem" />
+                    <Photo class="fy-t__p" src={topic.coverImageUrl} kind="written" sizes="6rem" travels="picture:topic/{topic.slug}" />
                     <span>
-                      <b>{topic.name}</b>
+                      <b data-travels="words:topic/{topic.slug}">{topic.name}</b>
                       {#if topic.contentCount !== undefined}<small>{countPieces(topic.contentCount)}</small>{/if}
                     </span>
                   </a>

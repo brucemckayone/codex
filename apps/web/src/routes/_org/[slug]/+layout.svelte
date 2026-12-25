@@ -16,6 +16,7 @@
   import { browser } from '$app/environment';
   import { afterNavigate, beforeNavigate, invalidate, pushState, replaceState } from '$app/navigation';
   import { navigating, page } from '$app/state';
+  import { ownMoves } from '$lib/motion/own-moves';
   import { isPlaceMove } from '$lib/motion/place-move';
   import { buildPlatformUrl } from '$lib/utils/subdomain';
   import type { LayoutData } from './$types';
@@ -132,6 +133,8 @@
   // it, so a press that goes nowhere never replays it. A held press
   // (PieceHoldHost: a card growing into its page, a portal's inside or sales
   // page, For you) does neither: its held page is the new one's first frame.
+  // Where a look draws its own moves the dim is the same, and the arrival is
+  // the look's (`$lib/motion/own-moves`).
   const leaving = $derived(
     isPlaceMove(navigating.from, navigating.to) && !pieceHold.current
   );
@@ -362,10 +365,17 @@
   const drawnFrame = $derived(look?.Start && inside && !bare ? [look] : []);
   // Today's stands wherever the look draws neither a frame nor the whole window.
   const todaysFrame = $derived(drawnFrame.length === 0 && !drawnSales);
-  // The shared styles, then the page's own: it comes with the page (`drawnPage`).
-  const lookSheets = $derived(
-    look?.sheets ? [...look.sheets, ...(page.data.drawn ? [page.data.drawn.sheet] : [])] : []
-  );
+  // The shared styles, then the page's own: it comes with the page (`drawnPage`)
+  // and stays for the visit. The page that leaves is still seen for a moment
+  // (`$lib/look/drawn/move`) and would be undressed; and Back finds it here.
+  // Each page's names begin with its own letters, so no two sheets meet.
+  const opened: string[] = [];
+  const lookSheets = $derived.by(() => {
+    if (!look?.sheets) return [];
+    const own = page.data.drawn?.sheet;
+    if (own && !opened.includes(own)) opened.push(own);
+    return [...look.sheets, ...opened];
+  });
 
   // Every input this element binds with `style:`, and its two brand
   // attributes, each in one place (Codex-q01h8). The markup renders them, and
@@ -846,7 +856,7 @@
     class:org-main--front={bare}
     class:org-main--cover={salesPage}
     data-leaving={leaving && !arriving ? '' : undefined}
-    data-arriving={arriving ? '' : undefined}
+    data-arriving={arriving && !ownMoves() ? '' : undefined}
     onanimationend={arrived}
   >
     <!-- Inside the org a failed payment is the dot on You and the calm lines

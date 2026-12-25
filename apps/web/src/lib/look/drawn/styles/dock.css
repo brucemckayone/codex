@@ -394,7 +394,7 @@
 
   .dr-dock__bar {
     --edge: 0.3rem;
-    /* where they are comes to the middle of the bubble (--i: which place) */
+    /* where they are comes to the middle of the bubble (`--i`, which place) */
     --home: calc((var(--b) / 2 - var(--edge)) * var(--in) - (var(--i) + 0.5) * 100% * var(--in));
     position: relative;
     flex: 1;

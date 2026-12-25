@@ -46,7 +46,7 @@ const READERS: Partial<Record<RailControlId, readonly Reader[]>> = {
   front: [
     { file: 'lib/front/front-page.ts', reads: /readFront\(org\.front\)/ },
   ],
-  look: [{ file: 'lib/look/pages.ts', reads: /lookOf\(org\)/ }],
+  look: [{ file: 'lib/look/shown.ts', reads: /lookOf\(org\)/ }],
 };
 
 /**

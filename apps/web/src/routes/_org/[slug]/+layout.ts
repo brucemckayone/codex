@@ -10,7 +10,7 @@
  * older data for news and writes it over what has come since.
  */
 import { browser } from '$app/environment';
-import { type Look, lookHere } from '$lib/look/pages';
+import { type Look, lookHere } from '$lib/look/frame';
 import type { LayoutLoad, LayoutLoadEvent } from './$types';
 
 type Given = LayoutLoadEvent['data'] & { look: Look | null };

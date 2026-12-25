@@ -2,11 +2,10 @@
  * Which page a portal is drawn with. The one that matters most: a space
  * without the drawn look gets null, so it keeps today's page.
  */
-import { PORTAL_PAGE_IDS } from '@codex/validation/pure';
 import { describe, expect, it, vi } from 'vitest';
 import { LOOK_PREVIEW } from '$lib/look/preview';
 import { DRAWN_PAGES } from '$lib/portals/sales/drawn-pages';
-import { drawnSalesPage, pageIdOf } from './index';
+import { drawnSalesPage } from './index';
 
 const { warn } = vi.hoisted(() => ({ warn: vi.fn() }));
 // A dropped request leaves a sheet at a new address, and only that one works.
@@ -38,23 +37,6 @@ const visit = (org: ReturnType<typeof space> | null, slug = org?.slug) => ({
   parent: vi.fn(async () => ({ org })),
 });
 
-describe('the page a portal names', () => {
-  it.each(PORTAL_PAGE_IDS)('knows %s', (page) => {
-    expect(pageIdOf({ page })).toBe(page);
-  });
-
-  it.each([
-    undefined,
-    null,
-    'touch',
-    {},
-    { page: 'nonsense' },
-    { page: 3 },
-  ])('takes the default for %o', (design) => {
-    expect(pageIdOf(design)).toBe('through');
-  });
-});
-
 describe('who gets a drawn page', () => {
   it('gives a drawn space its page, its shell and both stylesheets', async () => {
     const drawn = await drawnSalesPage(visit(space(MARROW, 'drawn')), {
@@ -64,16 +46,6 @@ describe('who gets a drawn page', () => {
     expect(drawn?.Page).toBeTypeOf('function');
     expect(drawn?.Shell).toBeTypeOf('function');
     expect(drawn?.sheets).toEqual(['/shell.css?again=1', '/touch.css?again=1']);
-  });
-
-  it.each([
-    ...PORTAL_PAGE_IDS,
-    undefined,
-  ])('draws %s with a page a creator can be offered', async (page) => {
-    const drawn = await drawnSalesPage(visit(space(MARROW, 'drawn')), {
-      page,
-    });
-    expect(DRAWN_PAGES).toContain(drawn?.id);
   });
 
   it.each(DRAWN_PAGES)('draws %s itself, not a stand-in', async (page) => {

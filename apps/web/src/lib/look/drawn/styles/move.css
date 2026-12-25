@@ -1,0 +1,92 @@
+/*
+  Moving between the pages of the space (`../move/move.ts`): the copy of the
+  page that leaves, and what travels over it. Both are gone when the move is.
+  They lie in the page's own box, so the frame is above them.
+*/
+.dr-was,
+.dr-moving {
+  position: fixed;
+  z-index: var(--z-fixed);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* The page's box dims what is in it while the next page loads. Not these: the
+   copy has to cover, and it is as dim as the page already was. */
+#main-content > :is(.dr-was, .dr-moving) {
+  animation: none;
+}
+
+/* It scrolls, to stand as far down as the page did, and shows no bar. */
+.dr-was {
+  top: 0;
+  height: 100dvh;
+  scrollbar-width: none;
+  overflow-anchor: none;
+}
+
+.dr-was::-webkit-scrollbar {
+  display: none;
+}
+
+/* A picture of the page: whatever came in by moving has arrived. What goes on
+   and on stands where it was (`still.ts` says where, on the element). */
+.dr-was *,
+.dr-was *::before,
+.dr-was *::after {
+  transition: none !important;
+  animation-delay: -60s !important;
+  animation-play-state: paused !important;
+  scroll-behavior: auto !important;
+}
+
+.dr-was__page {
+  position: relative;
+}
+
+.dr-was__land {
+  position: absolute;
+  z-index: -1;
+  right: 0;
+  left: 0;
+  background: 50% 100% / cover no-repeat;
+}
+
+.dr-moving {
+  inset: 0;
+}
+
+.dr-fly {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  margin: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+.dr-fly--picture {
+  overflow: hidden;
+}
+
+.dr-fly--picture > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* The phone's bar keeps its paper while a page that was scrolled leaves: its
+   words would stand on the old page's. If it was away it slides in, as the
+   next page is at its top at once. */
+@media (max-width: 63.99rem) {
+  .org-layout[data-was] .dr-bar {
+    transition: translate 0.2s var(--ease);
+  }
+
+  .org-layout[data-was] .dr-bar::before {
+    opacity: 1;
+    transition: none;
+  }
+}

@@ -3,7 +3,7 @@
  *
  * Colours and fonts reach the frame as custom properties, so they show at
  * once. A look decides which page is drawn, and that is settled in the page's
- * load (`$lib/look/pages`), so the frame names the look it wants and has those
+ * load (`$lib/look/shown`), so the frame names the look it wants and has those
  * loads run again. They are universal loads: nothing is asked of the server.
  */
 import { invalidate } from '$app/navigation';

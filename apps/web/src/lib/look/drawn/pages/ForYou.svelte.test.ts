@@ -400,6 +400,38 @@ describe('For you, drawn', () => {
     expect(drawnPlaces().map((place) => place.href)).toContain(EXPLORE);
   });
 
+  it('names each thing that also stands on the page it leads to', async () => {
+    const topics = ['breath', 'grief'].map((slug) => ({
+      id: `id-${slug}`,
+      slug,
+      name: slug,
+      contentCount: 2,
+    }));
+    await draw({
+      ...FULL,
+      fromOrg: { ...FULL.fromOrg, topics: ok(topics as never) },
+    });
+    /** What is named beside a way in: a move looks nowhere else (`move/travel.ts`). */
+    const named = (way: string) =>
+      [
+        ...(document
+          .querySelector(way)
+          ?.closest('article, li')
+          ?.querySelectorAll('[data-travels]') ?? []),
+      ].map((el) => el.getAttribute('data-travels'));
+    // A line, a card, a topic, a portal.
+    expect(named('a.it__l')).toEqual(['picture:piece/n', 'words:piece/n']);
+    expect(named('.cd[data-id="p"] a')).toEqual([
+      'picture:piece/p',
+      'words:piece/p',
+    ]);
+    expect(named('a.fy-t')).toEqual([
+      'picture:topic/breath',
+      'words:topic/breath',
+    ]);
+    expect(named('.ps-t a')).toEqual(['drawing:portal/in', 'words:portal/in']);
+  });
+
   it('says how far they are in their only portal', async () => {
     await draw({ yours: { portals: ok([mine('in')]) } });
     expect(document.querySelector('.ps-far')?.textContent).toContain('1 of 2');
