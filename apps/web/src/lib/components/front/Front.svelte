@@ -78,7 +78,9 @@
   const rowHref = (row: FrontPortalRow) =>
     buildJourneyUrl(page.url, { slug: row.slug, id: row.pageId }, { surface: 'sales' });
   const topicHref = (t: FrontTopic) => `/explore?category=${encodeURIComponent(t.slug)}`;
-  const personHref = (p: FrontPerson) => (p.username ? `/@${p.username}` : '/creators');
+  // What they have made here. Their own page stands at another address, not at this space's.
+  const personHref = (p: FrontPerson) =>
+    p.username ? `/explore?creator=${encodeURIComponent(p.username)}` : '/creators';
   const rows = $derived(new Map(front.portalRows.map((row) => [row.pageId, row])));
   const rowOf = (p: FrontPortal) => rows.get(p.id);
 
