@@ -5962,5 +5962,9 @@
   "drawn_explore_say_with": "{count} {kinds}, and {portals}",
   "drawn_explore_find": "Search",
   "drawn_explore_find_for": "“{words}”",
-  "drawn_explore_come": "Come in."
+  "drawn_explore_come": "Come in.",
+  "drawn_explore_and_portals": "And {count} portals.",
+  "drawn_explore_and_portal": "And one portal.",
+  "drawn_explore_portals_here": "{count} portals here.",
+  "drawn_explore_portal_here": "One portal here."
 }

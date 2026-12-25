@@ -244,6 +244,35 @@ describe('Explore, for a visitor', () => {
     }
   });
 
+  it('counts the portals that were found by themselves, and each kind of thing under its name', async () => {
+    const more = {
+      portals: {
+        ok: true as const,
+        value: [PORTAL, { ...PORTAL, pageId: 'p2', categorySlugs: [] }],
+      },
+    };
+    await show({}, '/explore?category=healing', more);
+    const list = root.querySelector('.xp-r');
+    const names = [...(list?.querySelectorAll('h2') ?? [])].map(
+      (h) => h.textContent
+    );
+    expect(names.slice(1)).toEqual([m.drawn_gates(), m.drawn_menu_explore()]);
+    expect(list?.querySelector('header p')?.textContent).toMatch(
+      /things here.* And one portal\.$/
+    );
+    // Not all there are, beside the one that is shown.
+    expect(list?.querySelector('.row__n')).toBeNull();
+    close();
+
+    // No piece is found, and a portal is: it is counted as what it is.
+    await show({}, '/explore?q=bone', more);
+    expect(root.querySelector('.xp-r header p')?.textContent).toBe(
+      'Two portals here.'
+    );
+    expect(text()).not.toContain(m.drawn_explore_none());
+    expect(text()).not.toContain(m.drawn_menu_explore());
+  });
+
   it('sifts by a letter or two, and never puts them in the address', async () => {
     vi.useFakeTimers();
     try {

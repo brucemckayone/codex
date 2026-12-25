@@ -18,7 +18,7 @@
   import { capital, numberWord } from '../say';
   import type { Where } from './been';
   import { widened } from './choose';
-  import { addressIn, type Choosing, hereWords, unsaid } from './groups';
+  import { addressIn, type Choosing, hereWords, portalsHere, unsaid } from './groups';
   import { listed } from './list';
   import type { IsOpen } from './order';
   import PieceCard from './PieceCard.svelte';
@@ -38,9 +38,10 @@
     clear?: string;
     /** How a card is drawn, when it is not as for those inside. */
     card?: Snippet<[Piece]>;
-    /** Before the cards: what else was found, and how many of it. */
+    /** Before the cards: the portals that were found too. */
     before?: Snippet;
-    others?: number;
+    /** How many of those. Null where they were not read: then nobody is told that nothing was found. */
+    others?: number | null;
   }
 
   const { of, name, found, taken, isOpen, org, access, where, capped = null, clear: away, card, before, others = 0 }: Props = $props();
@@ -56,6 +57,7 @@
   );
   /** With a length asked for: the ones that give none are said, never quietly left out. */
   const missing = $derived(of.chosen.len ? unsaid(of) : 0);
+  const also = $derived(portalsHere(others ?? 0, found.length));
   const clear = $derived(away ?? addressIn(of, widened(of.chosen)));
 </script>
 
@@ -63,7 +65,8 @@
   <header>
     <div>
       <h2 id="{uid}-h">{name}</h2>
-      {#if found.length > 0}<p>{hereWords(found.length, access.ok ? open.length : null, of.visitor)}</p>{/if}
+      {#if found.length > 0}<p>{hereWords(found.length, access.ok ? open.length : null, of.visitor)}{#if also}{' '}{also}{/if}</p>
+      {:else if also}<p>{also}</p>{/if}
       {#if capped !== null}<p>{m.kind_capped({ count: String(capped) })}</p>{/if}
     </div>
     {#if !of.visitor}<InTurn pieces={plays} from={name} />{/if}
@@ -71,6 +74,7 @@
   <TakeOff {taken} {clear} />
   {@render before?.()}
   {#if found.length > 0}
+    {#if also}<h2 class="fl-un">{m.drawn_menu_explore()}</h2>{/if}
     {#if list.allUnknown}
       <p class="xp-no">{found.length === 1 ? m.drawn_explore_unknown_one() : m.drawn_explore_unknown({ count: capital(numberWord(found.length)) })}</p>
     {/if}
