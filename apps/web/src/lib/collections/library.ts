@@ -15,6 +15,7 @@ import { VIDEO_PROGRESS } from '@codex/constants';
 import { createCollection, localStorageCollectionOptions } from '@tanstack/db';
 import { browser } from '$app/environment';
 import { registerUserScopedReset } from '$lib/client/user-scoped-state';
+import { tickedAt } from '$lib/library/history';
 import {
   LIBRARY_STORAGE_KEY,
   reconcileLibrarySchemaVersion,
@@ -260,7 +261,7 @@ export function updateProgress(
       percentComplete,
       updatedAt: new Date().toISOString(),
       // A practice marked done stays done: playback never unmarks it.
-      practiceCompletedAt: draft.progress?.practiceCompletedAt ?? null,
+      practiceCompletedAt: tickedAt(draft),
       // A play brings it back to Continue, as the server's save does.
       dismissedAt: null,
     };
@@ -285,7 +286,7 @@ export function markAsCompleted(
       completed: true,
       percentComplete: 100,
       updatedAt: new Date().toISOString(),
-      practiceCompletedAt: draft.progress?.practiceCompletedAt ?? null,
+      practiceCompletedAt: tickedAt(draft),
       dismissedAt: null,
     };
   });
@@ -293,15 +294,21 @@ export function markAsCompleted(
 
 /**
  * Stamp a practice marked done on its library row, so the library's Continue
- * drops it at once, before the library next refetches (Codex-bvctn). Called by
- * the progress store's `markPracticeComplete`. A row with no progress was
- * never in Continue, so it is left alone.
+ * drops it and Finished has it at once, before the library next refetches
+ * (Codex-bvctn). Called by the progress store's `markPracticeComplete`. One
+ * never played has no progress, and none is made for it.
  */
 export function markPracticeDone(contentId: string, completedAt: string): void {
-  if (!libraryCollection?.state.get(contentId)?.progress) return;
+  if (!libraryCollection?.state.has(contentId)) return;
   libraryCollection.update(contentId, (draft) => {
-    if (draft.progress) draft.progress.practiceCompletedAt = completedAt;
+    setTick(draft, completedAt);
   });
+}
+
+/** A tick's date on a library row: on the row, and on its progress if any. */
+function setTick(row: LibraryItem, at: string | null): void {
+  row.practiceCompletedAt = at;
+  if (row.progress) row.progress.practiceCompletedAt = at;
 }
 
 /** One whole read of the library, and when this browser asked for it (ms). */
@@ -397,16 +404,24 @@ export function markFinished(
 
 /**
  * Take a practice's tick off its library row, so Finished and History drop it
- * at once. Called by the progress store's `takeBackPractice`. Answers its undo.
+ * at once. Called by the progress store's `takeBackPractice`. Its undo puts
+ * the day back and nothing else, so a play since then stands, and so does
+ * another tick.
  */
 export function markPracticeTakenBack(contentId: string): UndoLibraryMark {
-  const found = libraryCollection?.state.get(contentId)?.progress;
-  if (!libraryCollection || !found?.practiceCompletedAt) return NOTHING_TO_UNDO;
-  const before = { ...found };
+  const found = libraryCollection?.state.get(contentId);
+  const at = found && tickedAt(found);
+  if (!libraryCollection || !at) return NOTHING_TO_UNDO;
   libraryCollection.update(contentId, (draft) => {
-    if (draft.progress) draft.progress.practiceCompletedAt = null;
+    setTick(draft, null);
   });
-  return undoFor(contentId, before);
+  return () => {
+    const now = libraryCollection?.state.get(contentId);
+    if (!libraryCollection || !now || tickedAt(now)) return;
+    libraryCollection.update(contentId, (draft) => {
+      setTick(draft, at);
+    });
+  };
 }
 
 /**
@@ -502,7 +517,7 @@ export function resetProgress(contentId: string): void {
       completed: false,
       percentComplete: 0,
       updatedAt: new Date().toISOString(),
-      practiceCompletedAt: draft.progress?.practiceCompletedAt ?? null,
+      practiceCompletedAt: tickedAt(draft),
       dismissedAt: null,
     };
   });
