@@ -31,6 +31,26 @@ function even(points: readonly Point[], step = 11): Point[] {
 
 export const through = (points: readonly Point[]): Point[] => thru(points, 12);
 
+/** A curve from `a` to `d`, setting off towards `b` and coming in from `c`. */
+export function bezier(
+  a: Point,
+  b: Point,
+  c: Point,
+  d: Point,
+  n = 36
+): Point[] {
+  return Array.from({ length: n + 1 }, (_, i): Point => {
+    const t = i / n;
+    const u = 1 - t;
+    const along = (j: 0 | 1) =>
+      u * u * u * a[j] +
+      3 * u * u * t * b[j] +
+      3 * u * t * t * c[j] +
+      t * t * t * d[j];
+    return [along(0), along(1)];
+  });
+}
+
 export interface BundleOptions {
   /** How many lines, and how many of them are inked. */
   n?: number;
