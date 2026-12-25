@@ -31,9 +31,15 @@ type Row = Pick<
 const time = (iso: string | null | undefined): number =>
   (iso && Date.parse(iso)) || 0;
 
+/**
+ * @param waiting - What is under way here, by id, the last played first,
+ *   while its rows are on their way: each has its place now, and how far
+ *   comes when they land.
+ */
 export function whereOf(
   served: readonly ContinueWatchingItem[],
-  local: readonly Row[]
+  local: readonly Row[],
+  waiting: readonly string[] = []
 ): Where {
   const begun = new Map<string, { at: number; far: Far }>();
   for (const item of continueShown(served, local)) {
@@ -61,6 +67,11 @@ export function whereOf(
     if (known && known.at > at) continue;
     begun.set(row.contentId, { at, far: farOf(row, null) });
   }
+  const known = new Set(local.map((row) => row.contentId));
+  waiting.forEach((id, i) => {
+    if (begun.has(id) || known.has(id)) return;
+    begun.set(id, { at: -i, far: { at: 0, left: '' } });
+  });
   const latest = [...begun].sort(([, a], [, b]) => b.at - a.at);
   return {
     begun: new Map(latest.map(([id, { far }]) => [id, far.at])),

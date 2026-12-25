@@ -69,4 +69,14 @@ describe('where somebody is', () => {
     );
     expect(where.begun.size + where.finished.size).toBe(0);
   });
+
+  it('keeps a place for what is under way before its rows are in', () => {
+    const where = whereOf(
+      [],
+      [row('a', 7), row('c', 7, { completed: true })],
+      ['b', 'c', 'd']
+    );
+    expect([...where.begun.keys()]).toEqual(['a', 'b', 'd']);
+    expect(where.left.get('b')).toBe('');
+  });
 });
