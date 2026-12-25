@@ -5,6 +5,7 @@
  *
  * To add a page: draw it in its own folder (its component takes
  * `DrawnPageProps`), give it a stylesheet scoped under its own class, and name
+ * it in DRAWN_PAGES (`$lib/portals/sales/drawn-pages`): the types then ask for
  * it in PAGES. A drawn component has no `<style>`: Kit links the styles of
  * everything a page can import, dynamic imports too, so one would reach every
  * space (`$lib/look/pages`).
@@ -21,24 +22,27 @@ import { shownLook } from '$lib/look/pages';
 import { LOOK_PREVIEW } from '$lib/look/preview';
 import { sheetIsHere } from '$lib/look/sheet-is-here';
 import { logger } from '$lib/observability';
+import type { DrawnPageId } from '$lib/portals/sales/drawn-pages';
 import type { DrawnPageProps } from './props';
 
-type Parts = () => Promise<{
-  page: { default: Component<DrawnPageProps> };
-  sheet: { default: string };
-}>;
+type Parts = () => Promise<
+  [page: { default: Component<DrawnPageProps> }, sheet: { default: string }]
+>;
 
-const PAGES: Partial<Record<PortalPageId, Parts>> = {
-  touch: async () => ({
-    page: await import('./touch/Touch.svelte'),
-    sheet: await import('./touch/touch.css?url'),
-  }),
+const PAGES: Record<DrawnPageId, Parts> = {
+  touch: () =>
+    Promise.all([
+      import('./touch/Touch.svelte'),
+      import('./touch/touch.css?url'),
+    ]),
 };
 /** What a portal is drawn with until its own page is in the app. */
-const FALLBACK: PortalPageId = 'touch';
+const FALLBACK: DrawnPageId = 'touch';
+
+const isDrawn = (id: PortalPageId): id is DrawnPageId => id in PAGES;
 
 export interface DrawnSalesPage {
-  id: PortalPageId;
+  id: DrawnPageId;
   /** What the pages share, drawn round {@link Page}. */
   Shell: typeof import('./SalesPage.svelte').default;
   Page: Component<DrawnPageProps>;
@@ -55,18 +59,18 @@ export function pageIdOf(design: unknown): PortalPageId {
   return isPortalPageId(chosen) ? chosen : DEFAULT_PORTAL_PAGE;
 }
 
-async function partsOf(design: unknown): Promise<DrawnSalesPage | null> {
+async function partsOf(design: unknown): Promise<DrawnSalesPage> {
   const wanted = pageIdOf(design);
-  const id = PAGES[wanted] ? wanted : FALLBACK;
-  const parts = PAGES[id];
-  if (!parts) return null;
-  const [shell, shellSheet, { page, sheet }] = await Promise.all([
+  const id = isDrawn(wanted) ? wanted : FALLBACK;
+  const [shell, shellSheet, [page, sheet]] = await Promise.all([
     import('./SalesPage.svelte'),
     import('./shell.css?url'),
-    parts(),
+    PAGES[id](),
   ]);
-  const sheets = [shellSheet.default, sheet.default];
-  await Promise.all(sheets.map(sheetIsHere));
+  // The address to link is the one that came, not always the one asked for.
+  const sheets = await Promise.all(
+    [shellSheet.default, sheet.default].map(sheetIsHere)
+  );
   return { id, Shell: shell.default, Page: page.default, sheets };
 }
 

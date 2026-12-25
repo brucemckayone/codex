@@ -667,11 +667,7 @@
     position: absolute !important;
     right: var(--g);
     top: 80svh;
-    /* On one row, however large the letters: eleven of them fit across. */
-    font-size: min(
-      clamp(1.0625rem, 1.4vw, 1.4375rem),
-      calc((100vw - 2 * var(--g)) / 11)
-    );
+    font-size: clamp(1.0625rem, 1.4vw, 1.4375rem);
     padding: 4px 0;
     white-space: nowrap;
     border-bottom: 1px solid color-mix(in oklab, currentColor 55%, transparent);
@@ -1385,7 +1381,8 @@
       right: auto;
       left: var(--g);
       top: 70svh;
-      font-size: 1.125rem;
+      /* On one row, however large the reader's letters: eleven fit across. */
+      font-size: min(1.125rem, calc((100vw - 2 * var(--g)) / 11));
     }
     .guide {
       min-height: 0;

@@ -5,11 +5,14 @@
 import { PORTAL_PAGE_IDS } from '@codex/validation/pure';
 import { describe, expect, it, vi } from 'vitest';
 import { LOOK_PREVIEW } from '$lib/look/preview';
+import { DRAWN_PAGES } from '$lib/portals/sales/drawn-pages';
 import { drawnSalesPage, pageIdOf } from './index';
 
 const { warn } = vi.hoisted(() => ({ warn: vi.fn() }));
-// A sheet is waited for in a browser, and this one would never load it.
-vi.mock('$app/environment', () => ({ browser: false, dev: true }));
+// A dropped request leaves a sheet at a new address, and only that one works.
+vi.mock('$lib/look/sheet-is-here', () => ({
+  sheetIsHere: async (url: string) => `${url}?again=1`,
+}));
 vi.mock('$lib/observability', () => ({
   logger: { warn, error: vi.fn(), info: vi.fn(), debug: vi.fn() },
 }));
@@ -17,6 +20,9 @@ vi.mock('$lib/observability', () => ({
 // and the route's own test, read the real ones).
 vi.mock('./SalesPage.svelte', () => ({ default: () => {} }));
 vi.mock('./touch/Touch.svelte', () => ({ default: () => {} }));
+// Vitest reads every stylesheet as nothing, its address too.
+vi.mock('./shell.css?url', () => ({ default: '/shell.css' }));
+vi.mock('./touch/touch.css?url', () => ({ default: '/touch.css' }));
 
 const space = (slug: string, look?: string) => ({
   slug,
@@ -57,7 +63,22 @@ describe('who gets a drawn page', () => {
     expect(drawn?.id).toBe('touch');
     expect(drawn?.Page).toBeTypeOf('function');
     expect(drawn?.Shell).toBeTypeOf('function');
-    expect(drawn?.sheets).toHaveLength(2);
+    expect(drawn?.sheets).toEqual(['/shell.css?again=1', '/touch.css?again=1']);
+  });
+
+  it.each([
+    ...PORTAL_PAGE_IDS,
+    undefined,
+  ])('draws %s with a page a creator can be offered', async (page) => {
+    const drawn = await drawnSalesPage(visit(space(MARROW, 'drawn')), {
+      page,
+    });
+    expect(DRAWN_PAGES).toContain(drawn?.id);
+  });
+
+  it.each(DRAWN_PAGES)('draws %s itself, not a stand-in', async (page) => {
+    const here = visit(space(MARROW, 'drawn'));
+    expect((await drawnSalesPage(here, { page }))?.id).toBe(page);
   });
 
   it.each([
