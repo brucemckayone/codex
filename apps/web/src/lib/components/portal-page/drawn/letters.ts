@@ -88,3 +88,78 @@ export function letterWidth(text: string, track: number): number {
   }
   return wide;
 }
+
+/** The widest word, in letters' own heights: no line can be narrower than it. */
+export const widestWord = (text: string, track: number): number =>
+  Math.max(
+    1,
+    ...text
+      .trim()
+      .split(/\s+/)
+      .map((one) => letterWidth(one, track))
+  );
+
+/** What is smaller beside a price ("a month"), as a share of its size: `shell.css` says the same. */
+const PER = 0.44;
+/** share: for a page that sets it smaller still. */
+export const priceWidth = (
+  price: string,
+  per: string,
+  track: number,
+  share = PER
+): number => letterWidth(price, track) + share * letterWidth(` ${per}`, track);
+
+/** A text in lines. */
+export interface Broken {
+  /** After how many words each line ends. */
+  ends: number[];
+  /** The widest line, in letters' own heights. */
+  em: number;
+}
+/** The same words broken for a wide window and for a phone's (`Lines.svelte`). */
+export interface Lines {
+  words: string[];
+  wide: Broken;
+  tall: Broken;
+}
+
+export const wordsOf = (text: string): string[] => text.trim().split(/\s+/);
+
+/**
+ * The evenest way to break words into n lines: the widest is as narrow as it
+ * can be, and of those the one whose lines are most alike, so no word stands
+ * alone that need not.
+ */
+export function evenLines(
+  words: readonly string[],
+  n: number,
+  track: number
+): Broken {
+  type Way = Broken & { rough: number };
+  const most = Math.max(1, Math.min(n, words.length));
+  const known = new Map<number, Way>();
+  const go = (from: number, left: number): Way => {
+    const key = from * (most + 1) + left;
+    const had = known.get(key);
+    if (had) return had;
+    const wide = (to: number) =>
+      letterWidth(words.slice(from, to).join(' '), track);
+    let best: Way = { ends: [words.length], em: Infinity, rough: Infinity };
+    if (left === 1) {
+      const em = wide(words.length);
+      best = { ends: [words.length], em, rough: em ** 2 };
+    } else
+      for (let to = from + 1; to <= words.length - left + 1; to++) {
+        const own = wide(to);
+        const rest = go(to, left - 1);
+        const em = Math.max(own, rest.em);
+        const rough = own ** 2 + rest.rough;
+        if (em < best.em || (em === best.em && rough < best.rough))
+          best = { ends: [to, ...rest.ends], em, rough };
+      }
+    known.set(key, best);
+    return best;
+  };
+  const { ends, em } = go(0, most);
+  return { ends, em };
+}

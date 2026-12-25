@@ -92,16 +92,6 @@ export function tellStages(stages: readonly Known[]): Told[] {
 /** Longer than `easy` letters, a text is set smaller: 1, and never less than 0.42. */
 export const smaller = (text: string, easy: number): number =>
   Math.max(0.42, Math.min(1, Math.sqrt(easy / Math.max(1, text.length))));
-/** The widest word, in letters' own heights: no line can be narrower than it. */
-export const widestWord = (text: string, track: number): number =>
-  Math.max(
-    1,
-    ...text
-      .trim()
-      .split(/\s+/)
-      .map((one) => letterWidth(one, track))
-  );
-
 /* ── The title ── */
 type Words = readonly string[];
 const wide = (line: Words, track: number) => letterWidth(line.join(' '), track);
@@ -239,11 +229,6 @@ export function bandsOf(
   if (longest > 28) return 'long';
   return longest > 16 ? 'some' : '';
 }
-/** What is smaller beside the price ("a month"), as a share of its size. */
-export const PER = 0.44;
-export const priceWidth = (price: string, per: string, track: number): number =>
-  letterWidth(price, track) + PER * letterWidth(` ${per}`, track);
-
 /** Every practice's line, lying in the button: seen when somebody points at it. */
 export function strandsOf(minutes: readonly number[]): string {
   if (minutes.length > 24 || minutes.length < 2)

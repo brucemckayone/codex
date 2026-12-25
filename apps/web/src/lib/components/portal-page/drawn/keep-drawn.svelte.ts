@@ -22,7 +22,8 @@ export function keepDrawn({ root, start, news }: Kept): void {
   // First, so that what a page starts with is not news.
   $effect(() => {
     news();
-    untrack(() => running?.refresh());
+    // With nothing to draw on any more it is let go in the same moment: it must not read a page that is not there.
+    untrack(() => on && running?.refresh());
   });
   $effect(() => {
     if (!on) return;

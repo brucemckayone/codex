@@ -57,6 +57,10 @@
 .dp.dp .dp-fit {
   font-size: min(var(--large), var(--room) / var(--em));
 }
+/* What is smaller beside a price ("a month"): `letters.ts` has the same share. */
+.dp.dp .dp-fit .per {
+  font-size: 0.44em;
+}
 
 /* A draft, seen by the one who manages it: how to go on writing it. */
 .dp-draft {

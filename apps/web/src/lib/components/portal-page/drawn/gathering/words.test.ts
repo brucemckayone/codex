@@ -4,8 +4,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import { stagesOf } from '$lib/portals/sales/document';
-import { letterWidth } from '../letters';
-import { priceWidth, smaller, strandsOf, tellStages, titleOf } from './words';
+import { letterWidth, priceWidth } from '../letters';
+import { smaller, strandsOf, tellStages, titleOf } from './words';
 
 /** A portal of so many stages, as the page load tells of them. */
 const stages = (n: number, practices = 2) =>

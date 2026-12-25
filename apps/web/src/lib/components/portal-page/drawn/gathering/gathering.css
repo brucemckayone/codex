@@ -792,9 +792,6 @@
     margin: calc(26 * var(--u)) 0 calc(28 * var(--u)) -0.03em;
     white-space: nowrap;
   }
-  .per {
-    font-size: 0.44em;
-  }
   .join {
     padding-left: calc(362 / 744 * 100%);
   }
