@@ -16,6 +16,7 @@
   import Ending from './Ending.svelte';
   import Far from './Far.svelte';
   import { SKIP } from './far';
+  import { isUnder } from './over';
   import { twice } from './press';
   import { pull } from './pull';
   import type { Start } from './start';
@@ -62,7 +63,7 @@
     resting = setTimeout(() => {
       const at = document.activeElement;
       // A key brought them, or a choice is open: they stay.
-      const kept = (at?.matches(':focus-visible') && box?.contains(at)) || document.querySelector('.pl-pop');
+      const kept = (at?.matches(':focus-visible') && box?.contains(at)) || isUnder(box);
       if (!kept) awake = false;
     }, REST_MS);
   }

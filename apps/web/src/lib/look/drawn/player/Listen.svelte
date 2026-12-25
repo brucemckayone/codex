@@ -19,6 +19,7 @@
   import Icon from '../parts/Icon.svelte';
   import Ending from './Ending.svelte';
   import { SKIP, stepOf } from './far';
+  import { isUnder } from './over';
   import { room } from './room.svelte';
   import { pathTo } from './spiral/line';
   import type { Spiral } from './spiral/spiral';
@@ -161,7 +162,7 @@
     if (!full) return;
     resting = setTimeout(() => {
       const at = document.activeElement;
-      const kept = (at?.matches(':focus-visible') && box?.contains(at)) || document.querySelector('.pl-pop, [role="dialog"]');
+      const kept = (at?.matches(':focus-visible') && box?.contains(at)) || isUnder(box);
       if (full && on && !kept) away = true;
     }, REST_MS);
   }

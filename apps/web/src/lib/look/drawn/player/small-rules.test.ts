@@ -17,7 +17,7 @@ describe('a key', () => {
     document.body.innerHTML = `<main>${html}</main>`;
     let asked: ReturnType<typeof keyOf> = null;
     const hear = (event: KeyboardEvent) => {
-      asked = keyOf(event);
+      asked = keyOf(event, document.querySelector('[data-stage]'));
     };
     addEventListener('keydown', hear, { once: true });
     const at = document.querySelector('[data-at]') ?? document.body;
@@ -47,8 +47,19 @@ describe('a key', () => {
     expect(ask('k', '<div contenteditable="true" data-at></div>')).toBeNull();
     expect(ask('k', '<ul role="menu"><li data-at></li></ul>')).toBeNull();
     expect(ask('k', '<div role="dialog"></div>')).toBeNull();
+    expect(ask('k', '<div role="alertdialog"></div>')).toBeNull();
     // The player's own sliders are no field.
     expect(ask('k', '<input type="range" data-at>')).toBe('toggle');
+  });
+
+  it('is the player’s when the panel is not over it', () => {
+    // Search keeps its screen in the page, unseen.
+    expect(ask('k', '<div role="dialog" hidden></div>')).toBe('toggle');
+    expect(ask('k', '<div hidden><p role="dialog"></p></div>')).toBe('toggle');
+    // On a phone a piece is open in a sheet, and its stage stands in that.
+    const sheet = '<div role="dialog"><i data-stage><b data-at></b></i></div>';
+    expect(ask('k', sheet)).toBe('toggle');
+    expect(ask('k', `${sheet}<div role="dialog"></div>`)).toBeNull();
   });
 
   it('leaves Space to a button that has the focus, and a shortcut to the browser', () => {

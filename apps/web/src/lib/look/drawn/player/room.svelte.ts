@@ -15,6 +15,7 @@
  */
 import { flushSync } from 'svelte';
 import { reducedMotion } from '$lib/motion/view-transition';
+import { isUnder } from './over';
 
 export type Room = 'cinema' | 'full';
 
@@ -178,7 +179,7 @@ export const room = {
       (event) => {
         if (event.key !== 'Escape' || !is || event.defaultPrevented) return;
         // A panel over it closes first.
-        if (document.querySelector('[role="dialog"]')) return;
+        if (isUnder(el)) return;
         event.preventDefault();
         set(null);
       },

@@ -23,6 +23,14 @@ vi.mock('$lib/remote/library.remote', () => ({
   getPlaybackProgress: vi.fn(async () => null),
 }));
 
+/** On a phone a card opens its piece in a sheet, and this is that sheet's. */
+const peek = vi.hoisted(() => ({
+  controls: undefined as undefined | { snap: string; toFull: () => void },
+}));
+vi.mock('$lib/piece/peek-state.svelte', () => ({
+  getPeekControls: () => peek.controls,
+}));
+
 const piece = (id: string): PlayablePiece => ({
   id,
   kind: 'video',
@@ -114,6 +122,20 @@ describe('before it plays', () => {
     plays();
     expect(one('.film__go')).toBeNull();
     expect(one('.film__c')?.inert).toBe(false);
+  });
+
+  it('in a phone’s sheet opens the page with it, once', () => {
+    const toFull = vi.fn(() => {
+      if (peek.controls) peek.controls.snap = 'full';
+    });
+    peek.controls = { snap: 'peek', toFull };
+    open();
+    one('.film__go')?.click();
+    expect(play).toHaveBeenCalled();
+    expect(toFull).toHaveBeenCalledOnce();
+    one('.film__2')?.click();
+    expect(toFull).toHaveBeenCalledOnce();
+    peek.controls = undefined;
   });
 
   it('starts again from its beginning', () => {

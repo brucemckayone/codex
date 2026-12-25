@@ -119,7 +119,8 @@ describe('the whole screen', () => {
       dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     pressEscape();
     expect(room.is).toBe('full');
-    panel.remove();
+    // One that is kept there unseen is not in the way: Search's screen is.
+    panel.hidden = true;
     pressEscape();
     expect(room.is).toBeNull();
   });
