@@ -55,6 +55,22 @@ describe('a stylesheet before its page', () => {
     expect(preloads()).toHaveLength(3);
   });
 
+  it('is not waited for longer than three seconds when the line stalls', async () => {
+    vi.useFakeTimers();
+    try {
+      const came = vi.fn();
+      void Promise.resolve(sheetIsHere('/e.css')).then(came);
+      await vi.advanceTimersByTimeAsync(2900);
+      expect(came).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(200);
+      // The one on its way: another address would begin again from nothing.
+      expect(came).toHaveBeenCalledWith('/e.css');
+      expect(addresses()).toEqual(['/e.css']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('is only fetched: the page being left keeps its own dress', () => {
     void sheetIsHere('/c.css');
     expect(

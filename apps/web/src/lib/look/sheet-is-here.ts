@@ -16,6 +16,12 @@
 import { browser } from '$app/environment';
 
 const asked = new Map<string, Promise<string>>();
+/**
+ * As long as a page may be kept waiting. A line that stalls says neither that
+ * it came nor that it failed: the page is drawn, and its `<link>` takes up the
+ * same request, still on its way.
+ */
+const LONGEST_MS = 3000;
 /** Counts every address made up here: none is ever used twice. */
 let again = 0;
 
@@ -27,6 +33,7 @@ const fetched = (href: string) =>
     link.href = href;
     link.onload = () => done(true);
     link.onerror = () => done(false);
+    setTimeout(() => done(true), LONGEST_MS);
     document.head.appendChild(link);
   });
 
