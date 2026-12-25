@@ -7,6 +7,8 @@
  * What is open, and what would open it, is the app's (`$lib/piece/gate`). Only
  * the wording is here. Never a price where the gate gives none.
  */
+
+import type { PreviewEnd } from '$lib/components/player/preview-end';
 import type { PieceGate } from '$lib/piece/gate';
 import { type PieceProgress, resumeSeconds } from '$lib/piece/piece-page';
 import { formatDuration, formatPriceSaid } from '$lib/utils/format';
@@ -149,7 +151,7 @@ export function stepOf(facts: StepFacts): Step {
     case 'locked':
       return say(m.drawn_step_locked(), null, signIn);
   }
-  return kind satisfies never;
+  return gate satisfies never;
 }
 
 /** Buying it. A stranger joins first: what they buy is kept for a person. */
@@ -295,3 +297,26 @@ const HAD: Record<Had, () => string> = {
   portal: m.drawn_step_portal,
   open: m.drawn_step_open,
 };
+
+/** The end of a preview: the same step, as the preview's player takes it. */
+export function endOf(
+  { main, second, line }: Step,
+  signIn: string
+): PreviewEnd {
+  const action = (): PreviewEnd['action'] => {
+    if (!main) return { kind: 'none' };
+    if ('href' in main) {
+      return { kind: 'link', href: main.href, label: main.words };
+    }
+    if (main.act === 'buy') return { kind: 'buy', label: main.words };
+    return main.act === 'join' ? { kind: 'follow' } : { kind: 'none' };
+  };
+  return {
+    line,
+    action: action(),
+    signIn:
+      second && 'href' in second && second.href === signIn
+        ? { href: signIn, label: m.auth_signin_link() }
+        : null,
+  };
+}

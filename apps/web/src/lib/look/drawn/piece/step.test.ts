@@ -1,7 +1,7 @@
 /** The one thing to do now: every kind, every state, and never a price nobody gave. */
 import { describe, expect, it } from 'vitest';
 import type { PieceGate } from '$lib/piece/gate';
-import { type Step, type StepFacts, stepOf, type Way } from './step';
+import { endOf, type Step, type StepFacts, stepOf, type Way } from './step';
 
 const TO = {
   pricing: '/pricing?for=x',
@@ -225,5 +225,37 @@ describe('never a price, and never a way to pay', () => {
     const step = next(gate);
     expect(JSON.stringify(step)).not.toMatch(/£|"buy"/);
     expect(step.line).toBeTruthy();
+  });
+});
+
+describe('at the end of a preview', () => {
+  const end = (gate: PieceGate, over: Partial<StepFacts> = {}) =>
+    endOf(next(gate, over), TO.signIn);
+
+  it('is the same step: buy it here, join here, or go where it leads', () => {
+    expect(end({ kind: 'buy', cents: 799 }).action).toEqual({
+      kind: 'buy',
+      label: 'Keep it for £7.99',
+    });
+    expect(end({ kind: 'followers' }).action).toEqual({ kind: 'follow' });
+    expect(end({ kind: 'plan', buyCents: null }).action).toEqual({
+      kind: 'link',
+      href: TO.pricing,
+      label: 'Join for £15 a month',
+    });
+  });
+
+  it('offers a stranger the way in, and only when that is the second one', () => {
+    const stranger = { signedIn: false };
+    expect(end({ kind: 'buy', cents: 799 }, stranger).signIn?.href).toBe(
+      TO.signIn
+    );
+    expect(end({ kind: 'plan', buyCents: 799 }, stranger).signIn).toBeNull();
+    expect(end({ kind: 'buy', cents: 799 }).signIn).toBeNull();
+  });
+
+  it('offers nothing where the page offers nothing', () => {
+    expect(end({ kind: 'closed' }).action).toEqual({ kind: 'none' });
+    expect(end({ kind: 'checkFailed' }).action).toEqual({ kind: 'none' });
   });
 });
