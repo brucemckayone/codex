@@ -293,6 +293,9 @@
 [data-piece-peek] .pc {
   padding-top: 0;
 }
+.org-layout[data-look='drawn'] [data-piece-peek] {
+  background: var(--color-background) var(--grain) 0 0 / 420px;
+}
 @media (max-width: 48rem) {
   .rd {
     grid-template-columns: 0.8rem minmax(0, 1fr);
