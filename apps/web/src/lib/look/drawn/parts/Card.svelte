@@ -6,8 +6,13 @@
   read opens). On a phone a card that opens a piece raises it as a sheet first
   (`data-peek`, PiecePeekHost).
 
-  `menu` is drawn at its corner: with a mouse it shows on the card you point
-  at, on Carry on always.
+  The link (or the button) is in the heading and is stretched over the whole
+  card (`card.css`), so a press anywhere is one press, and what stands under
+  the title is still read: what it is, how far they are, what is left, that it
+  is held. It is told to whoever lands on the title too (`aria-describedby`).
+
+  `menu` is drawn at its corner, over the link, as a button of its own: with a
+  mouse it shows on the card you point at, on Carry on always.
 -->
 <script lang="ts">
   import type { Snippet } from 'svelte';
@@ -58,6 +63,7 @@
     menu,
   }: Props = $props();
 
+  const uid = $props.id();
   const here = playsHere(() => carry?.plays ?? null);
   const reads = $derived(kind === 'written' || kind === 'article');
   const name = $derived(
@@ -71,26 +77,9 @@
             : m.drawn_carry_play({ title })
           : undefined
   );
+  /** What is said under the title. */
+  const said = $derived(how && !carry ? `${uid}-m ${uid}-h` : `${uid}-m`);
 </script>
-
-{#snippet inside()}
-  <Photo class="cd__p" src={image} {kind} {sizes} {eager} />
-  {#if at !== null}<Line {at} />{/if}
-  <svelte:element this={`h${level}`} class="cd__t">{title}</svelte:element>
-  {#if carry}
-    <span class="cd__go">
-      <Icon name={reads ? 'read' : here.playing ? 'pause' : 'play'} />
-      {#if here.playing}{m.drawn_playing()}{/if}
-      {carry.left}
-    </span>
-  {:else}
-    <span class="cd__m">
-      {#if finished}<Icon name="check" /><span class="hid">{m.drawn_finished()}</span>{/if}
-      {what}
-    </span>
-    {#if how}<span class="cd__how">{how}</span>{/if}
-  {/if}
-{/snippet}
 
 <article
   class="cd cd--{shape}"
@@ -99,13 +88,39 @@
   data-id={id}
   data-live={here.live ? '' : undefined}
 >
-  {#if here.id}
-    <!-- A button, not a link: it plays here, and never goes where a link would say. -->
-    <button class="cd__a" type="button" data-play-id={here.id} aria-label={name} onclick={(event) => here.press(event)}>
-      {@render inside()}
-    </button>
+  <Photo class="cd__p" src={image} {kind} {sizes} {eager} />
+  {#if at !== null}
+    <span
+      class="cd__at"
+      role="progressbar"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(at * 100)}
+      aria-label={m.card_progress_label({ title })}
+    >
+      <Line {at} />
+    </span>
+  {/if}
+  <svelte:element this={`h${level}`} class="cd__t">
+    {#if here.id}
+      <!-- A button, not a link: it plays here, and never goes where a link would say. -->
+      <button class="cd__a" type="button" data-play-id={here.id} aria-label={name} aria-describedby={said} onclick={(event) => here.press(event)}>{title}</button>
+    {:else}
+      <a class="cd__a" {href} data-peek={carry ? undefined : ''} aria-label={name} aria-describedby={said}>{title}</a>
+    {/if}
+  </svelte:element>
+  {#if carry}
+    <span class="cd__go" id="{uid}-m">
+      <Icon name={reads ? 'read' : here.playing ? 'pause' : 'play'} />
+      {#if here.playing}{m.drawn_playing()}{/if}
+      {carry.left}
+    </span>
   {:else}
-    <a class="cd__a" {href} data-peek={carry ? undefined : ''} aria-label={name}>{@render inside()}</a>
+    <span class="cd__m" id="{uid}-m">
+      {#if finished}<Icon name="check" /><span class="hid">{m.drawn_finished()}</span>{/if}
+      {what}
+    </span>
+    {#if how}<span class="cd__how" id="{uid}-h">{how}</span>{/if}
   {/if}
   {@render menu?.()}
 </article>
