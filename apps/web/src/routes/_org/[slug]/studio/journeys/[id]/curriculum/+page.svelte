@@ -39,6 +39,7 @@
   } from '$lib/components/ui/Icon';
   import {
     getCourseCurriculum,
+    getJourneyForBuilder,
     listCurriculumContentOptions,
     saveCourseCurriculum,
   } from '$lib/remote/journeys.remote';
@@ -153,7 +154,15 @@
    * before anything is changed: coming with the first letter typed, it would
    * push the page down under the creator's hands.
    */
-  const leaving = $derived(leavingWords(titlesLeaving(stages), joinable));
+  const leavingTitles = $derived(titlesLeaving(stages));
+  /** Whether the portal is still a draft: read only when it is to be said. */
+  const portal = $derived(
+    leavingTitles.length > 0 ? getJourneyForBuilder({ id: pageId }) : null
+  );
+  const draft = $derived(
+    portal?.current ? portal.current.status !== 'published' : undefined
+  );
+  const leaving = $derived(leavingWords(leavingTitles, joinable, draft));
 
   const selStage = $derived(sel ? (stages.find((s) => s.key === sel.stageKey) ?? null) : null);
   const selPractice = $derived(

@@ -201,7 +201,8 @@ export type BuilderSaveResult =
       /**
        * The worker's code, when the refusal carried one the builder acts on:
        * `MEDIA_DELETED`, a publish refused because the course page's slot media
-       * was deleted (Codex-6sbn1). Page stage only.
+       * was deleted (Codex-6sbn1), and `CREATOR_CONNECT_REQUIRED`, one refused
+       * because its creator can't be paid yet. Page stage only.
        */
       code?: string;
       /** With `MEDIA_DELETED`: the course slots (`'intro'`, `'reel'`, …) at fault. */
@@ -464,6 +465,7 @@ export async function saveBuilderDraft(
       stage: 'page',
       message: remoteErrorMessage(err) ?? 'Failed to save page',
       ...(code === 'MEDIA_DELETED' && { code, slots: remoteErrorSlots(err) }),
+      ...(code === 'CREATOR_CONNECT_REQUIRED' && { code }),
     };
   }
 
