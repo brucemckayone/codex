@@ -31,6 +31,7 @@ export const COVER_ENGRAVING_MAX_STORED_BYTES = 600 * 1024;
 export const COVER_ENGRAVING_INKS = /^[a-z][a-z0-9]{0,11}$/;
 
 const WORD = /^([a-z][a-z0-9]{0,11})-[0-9a-f]{8}$/;
+const COVER_FILE = /^(.+)\/(?:sm|md|lg|xl)\.webp$/;
 const OBJECT = /^(.+)\/([a-z][a-z0-9]{0,11}-[0-9a-f]{8})-(?:paper|dark)\.webp$/;
 
 /** The word for one new pair; `nonce` is 8 lowercase hex characters. */
@@ -65,4 +66,39 @@ export function coverEngravingOfObject(
   return match?.[1] && match[2]
     ? { coverImageKey: match[1], word: match[2] }
     : null;
+}
+
+/** A pair's two addresses, and how it was drawn. */
+type CoverEngravingPair = Record<CoverEngravingGround, string> & {
+  inks: string;
+};
+
+/**
+ * The pair a word names, found from the cover it was drawn of: `coverUrl` is
+ * the address of any of the cover's own files. So a page that has the cover
+ * needs the word alone, some 20 bytes, and not two more addresses. Null for a
+ * cover's address of another shape, and for what is no word.
+ */
+export function coverEngravingAt(
+  coverUrl: string | null | undefined,
+  word: string | null | undefined
+): CoverEngravingPair | null {
+  const folder = coverUrl ? COVER_FILE.exec(coverUrl)?.[1] : undefined;
+  const drawn = readCoverEngraving(word);
+  if (!folder || !drawn || !word) return null;
+  return { ...coverEngravingKeys(folder, word), inks: drawn.inks };
+}
+
+/**
+ * The word to send in place of a pair's addresses. Null unless
+ * {@link coverEngravingAt} leads from it back to these same two.
+ */
+export function coverEngravingWordFor(
+  coverUrl: string | null | undefined,
+  pair: Record<CoverEngravingGround, string> | null | undefined
+): string | null {
+  const word = pair && coverEngravingOfObject(pair.paper)?.word;
+  if (!word) return null;
+  const back = coverEngravingAt(coverUrl, word);
+  return back?.paper === pair.paper && back.dark === pair.dark ? word : null;
 }

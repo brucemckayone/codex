@@ -19,7 +19,7 @@
  * keeps only a whole copy).
  */
 
-import { FOCUSES } from '@codex/validation';
+import { coverEngravingWordFor, FOCUSES } from '@codex/validation';
 import {
   countsOf,
   type FrontPortalRow,
@@ -55,6 +55,11 @@ const FRONT_PEOPLE = 12;
  */
 function portalRowsOf(rows: JourneyCardView[]): FrontPortalRow[] {
   const lead = flagshipOf(rows.map(portalOf));
+  // Its word alone: two more addresses a portal took the page over its budget.
+  const engraving = (row: JourneyCardView) => {
+    const word = coverEngravingWordFor(row.coverImageUrl, row.coverEngraving);
+    return word ? { engraving: word } : {};
+  };
   return rows.map((row) => ({
     pageId: row.pageId,
     courseId: row.courseId,
@@ -70,7 +75,7 @@ function portalRowsOf(rows: JourneyCardView[]): FrontPortalRow[] {
     practiceCount: row.practiceCount,
     featured: row.featured,
     coverImageUrl: row.coverImageUrl,
-    ...(row.coverEngraving ? { coverEngraving: row.coverEngraving } : {}),
+    ...engraving(row),
     world: row.world ?? null,
     lettered: row.lettered === true,
   }));

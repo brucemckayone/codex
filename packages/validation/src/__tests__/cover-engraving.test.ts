@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   COVER_ENGRAVING_INKS,
+  coverEngravingAt,
   coverEngravingKeys,
   coverEngravingOfObject,
   coverEngravingWord,
+  coverEngravingWordFor,
   readCoverEngraving,
 } from '../pure/cover-engraving';
 import { coverEngravingQuerySchema } from '../schemas/journeys';
@@ -56,6 +58,52 @@ describe("a cover's drawings, by name", () => {
       expect(COVER_ENGRAVING_INKS.test(inks), inks).toBe(true);
     for (const inks of ['', '1ink', 'Ink1', 'ink-1', '../x', 'abcdefghijklm'])
       expect(COVER_ENGRAVING_INKS.test(inks), inks).toBe(false);
+  });
+
+  describe('one word in place of two addresses', () => {
+    const at = (key: string) => `https://cdn.test/${key}`;
+    const word = coverEngravingWord('ink1', '9f3a2b1c');
+    const keys = coverEngravingKeys(COVER, word);
+    const pair = { paper: at(keys.paper), dark: at(keys.dark), inks: 'ink1' };
+
+    it.each([
+      'sm',
+      'md',
+      'lg',
+      'xl',
+    ])('leads from the cover at %s back to the same two', (size) => {
+      const cover = at(`${COVER}/${size}.webp`);
+      expect(coverEngravingWordFor(cover, pair)).toBe(word);
+      expect(coverEngravingAt(cover, word)).toEqual(pair);
+    });
+
+    it('is not sent when it would lead anywhere else', () => {
+      const cover = at(`${COVER}/md.webp`);
+      const other = COVER.replace('0a1b2c3d', 'ffffffff');
+      const strays = [
+        [at(`${other}/md.webp`), pair],
+        [`https://elsewhere.test/${COVER}/md.webp`, pair],
+        [at(`${COVER}/md.jpg`), pair],
+        [null, pair],
+        [cover, { ...pair, dark: at(`${COVER}/ink1-00000000-dark.webp`) }],
+        [cover, { ...pair, paper: at(`${COVER}/lg.webp`) }],
+        [cover, null],
+        [cover, undefined],
+      ] as const;
+      for (const [url, drawn] of strays) {
+        expect(coverEngravingWordFor(url, drawn), String(url)).toBeNull();
+      }
+    });
+
+    it.each([
+      [at(`${COVER}/md.webp`), null],
+      [at(`${COVER}/md.webp`), '../x-9f3a2b1c'],
+      [null, word],
+      [undefined, word],
+      ['https://cdn.test/thumb.jpg', word],
+    ])('%s with %s is no pair', (url, text) => {
+      expect(coverEngravingAt(url, text)).toBeNull();
+    });
   });
 
   it('the upload asks for the org, the inks and the cover they are of', () => {
