@@ -13,6 +13,7 @@ const LANDS: Readonly<Record<string, string>> = {
   'subscription/success': 'mist',
   'journeys/[journeySlug]/checkout/success': 'cave',
   you: 'moon',
+  '[...lost=address]': 'mist',
 };
 
 const SPACE = '/_org/[slug]/(space)';
