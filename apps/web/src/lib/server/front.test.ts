@@ -207,6 +207,7 @@ describe('loadFront', () => {
   });
 
   it('sends on the stage names of the lead portal only (H kit/front.js:165, 410)', async () => {
+    const drawn = { paper: 'p.png', dark: 'd.png', inks: 'ink1' };
     const row = (pageId: string, featured: boolean, stageNames?: string[]) => ({
       pageId,
       slug: pageId,
@@ -221,6 +222,7 @@ describe('loadFront', () => {
       practiceCount: 1,
       featured,
       coverImageUrl: null,
+      coverEngraving: featured ? drawn : null,
       // No card draws these: never sent on.
       includedInTierIds: ['t1'],
       categorySlugs: ['breath'],
@@ -244,8 +246,12 @@ describe('loadFront', () => {
     expect(byId.get('first')?.stageCount).toBe(2);
     expect(byId.get('older')).not.toHaveProperty('stageNames');
     for (const p of load.portals) {
+      // Its cover as the creator had it drawn, and none said when there is none.
+      expect(p).toMatchObject({ courseId: `c-${p.pageId}` });
+      if (p.pageId === 'lead')
+        expect(p).toMatchObject({ coverEngraving: drawn });
+      else expect(p).not.toHaveProperty('coverEngraving');
       for (const field of [
-        'courseId',
         'courseSlug',
         'includedInTierIds',
         'categorySlugs',

@@ -1102,6 +1102,12 @@ export interface JourneyStageView {
   /** As {@link JourneyStage.imageUrl}. OPTIONAL-additive. */
   imageUrl?: string | null;
   /**
+   * The stage's own picture, uploaded for it, or null. Beside `imageUrl`, which
+   * is a frame of its film; a page that wants a photograph draws this one and
+   * falls back as it likes. OPTIONAL-additive.
+   */
+  pictureUrl?: string | null;
+  /**
    * The stage's clip (Codex-4mxee.10.2; prototype H P4): the PUBLIC 30 s
    * preview playlist of its media item, never the full stream, when that item
    * is a video whose preview has transcoded; else null. The sales page plays
@@ -1330,6 +1336,8 @@ export interface EditorStageView {
   mediaId?: string | null;
   /** As {@link JourneyStage.imageUrl}. OPTIONAL-additive. */
   imageUrl?: string | null;
+  /** As {@link JourneyStageView.pictureUrl}. OPTIONAL-additive. */
+  pictureUrl?: string | null;
   sortOrder: number;
   practices: EditorPracticeView[];
 }
@@ -1535,6 +1543,8 @@ export interface JourneySellMedia {
    * OPTIONAL-additive, same deployment-skew reason as the two above.
    */
   signatureImageUrl?: string | null;
+  /** As {@link CourseSellPreview.guidePictureUrl}. OPTIONAL-additive. */
+  guidePictureUrl?: string | null;
   /**
    * The media this space's pickers can offer whose film a visitor sees only as
    * the 30-second preview, because a content item that is anything but plainly
@@ -1770,4 +1780,10 @@ export interface CourseSellPreview {
    * column keeps what was picked, unread.
    */
   signatureUrl?: string | null;
+  /**
+   * The guide's photograph, uploaded, or null. `guidePortraitUrl` is a frame of
+   * a film of theirs; a page that wants a photograph draws this one and falls
+   * back as it likes. OPTIONAL-additive.
+   */
+  guidePictureUrl?: string | null;
 }

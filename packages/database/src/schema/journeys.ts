@@ -261,6 +261,12 @@ export const courses = pgTable(
     // A new folder per upload, as the cover's.
     signatureImageKey: varchar('signature_image_key', { length: 500 }),
 
+    // A photograph of the guide, uploaded. Before it the page had only a frame
+    // of the guide's video to show. Never the signature above, which is a scan
+    // of ink. `ImageProcessingService.processPortalPicture` writes
+    // {sm,md,lg,xl}.webp under it, in a new folder per upload, as the cover's.
+    guidePictureKey: varchar('guide_picture_key', { length: 500 }),
+
     // Sell media — media-item refs (reuse the transcoding pipeline; §10).
     introVideoMediaId: uuid('intro_video_media_id').references(
       () => mediaItems.id,
@@ -354,6 +360,11 @@ export const courseStages = pgTable(
     mediaId: uuid('media_id').references(() => mediaItems.id, {
       onDelete: 'set null',
     }),
+    // The stage's own picture, uploaded: a real picture, where `mediaId` lends
+    // a frame of a film. Written by its upload alone. The curriculum's save
+    // doesn't carry it, so an old tab can't undo an upload; a stage the save
+    // drops gives it up. Files as the cover's: {sm,md,lg,xl}.webp under it.
+    pictureKey: varchar('picture_key', { length: 500 }),
     sortOrder: integer('sort_order').notNull(), // the gate order
 
     createdAt: timestamp('created_at', { withTimezone: true })

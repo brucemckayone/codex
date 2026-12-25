@@ -6,7 +6,7 @@
  * `COLLECTION_ORG_JOURNEYS(orgId)` (`getCachedCoursePage`), so the shell is
  * only as fresh as these bumps: the page save (sections, design, SEO, title,
  * slug, publish and unpublish), the offer (the price), the sell films
- * (`filmsAttached`), and the cover and hero stills. The curriculum's bump is
+ * (`filmsAttached`), the cover and hero stills, and a stage's own picture. The curriculum's bump is
  * `journeys-curriculum-cache.test.ts`; that a bump makes the next read miss
  * is `journeys-routes.test.ts`.
  *
@@ -57,6 +57,11 @@ vi.mock('@codex/worker-utils', async (importOriginal) => {
           name: 'h.webp',
           type: 'image/webp',
         },
+        picture: {
+          buffer: new ArrayBuffer(1),
+          name: 'p.webp',
+          type: 'image/webp',
+        },
         paper: {
           buffer: new ArrayBuffer(1),
           name: 'paper.png',
@@ -88,7 +93,11 @@ vi.mock('@codex/worker-utils', async (importOriginal) => {
 
 // Below the mocks on purpose: biome's organizeImports never moves an import
 // across a statement, so the real routes resolve the mocked modules.
-import { ConflictError, InternalServiceError } from '@codex/service-errors';
+import {
+  ConflictError,
+  InternalServiceError,
+  NotFoundError,
+} from '@codex/service-errors';
 import { Hono } from 'hono';
 import journeys from '../journeys';
 
@@ -96,6 +105,13 @@ const ORG_ID = '32300000-0000-4000-8000-000000000002';
 const PAGE_ID = '1a000000-0000-4000-8000-0000000000aa';
 const COURSE_ID = '2c000000-0000-4000-8000-000000000001';
 const STUDIO = `http://content-api.test/api/journeys/studio/journeys/${PAGE_ID}`;
+
+const STAGE_ID = '3e000000-0000-4000-8000-000000000001';
+const PICTURE_OF = {
+  imageType: 'stage_picture',
+  entityType: 'course_stage',
+  entityId: STAGE_ID,
+};
 
 function buildApp() {
   const services = {
@@ -121,6 +137,10 @@ function buildApp() {
       coverEngravingUrls: vi.fn().mockReturnValue(null),
       setCourseHeroImageKey: vi.fn().mockResolvedValue(undefined),
       setJourneyFeatured: vi.fn().mockResolvedValue(undefined),
+      getPortalPicture: vi
+        .fn()
+        .mockResolvedValue({ owner: PICTURE_OF, key: 'picture/old' }),
+      setPortalPicture: vi.fn().mockResolvedValue({ replaced: 'picture/old' }),
     },
     imageProcessing: {
       processCourseCover: vi
@@ -129,6 +149,9 @@ function buildApp() {
       processCourseHero: vi
         .fn()
         .mockResolvedValue({ heroImageKey: 'courses/c/hero/new', url: 'u' }),
+      processPortalPicture: vi
+        .fn()
+        .mockResolvedValue({ key: 'picture/new', url: 'cdn/picture/new' }),
       persistStillWithOrphanCleanup: vi.fn(
         async (_still: unknown, write: () => Promise<unknown>) => write()
       ),
@@ -179,6 +202,8 @@ const SHELL_WRITES: Array<[string, string, string, unknown]> = [
   ["the cover's drawings", 'POST', '/cover/engraving', undefined],
   ['a new hero still', 'POST', '/hero-image', undefined],
   ['the hero still removed', 'DELETE', '/hero-image', undefined],
+  ["a stage's picture", 'POST', '/pictures', undefined],
+  ["a stage's picture removed", 'DELETE', '/pictures', undefined],
 ];
 
 describe('the studio writes that change a sales page shell', () => {
@@ -257,6 +282,14 @@ describe('the studio writes that change a sales page shell', () => {
       '/hero-image',
       undefined,
       'setCourseHeroImageKey',
+    ],
+    ["a stage's picture", 'POST', '/pictures', undefined, 'setPortalPicture'],
+    [
+      "a stage's picture removed",
+      'DELETE',
+      '/pictures',
+      undefined,
+      'setPortalPicture',
     ],
   ] as const)('%s still bumps when its write rejects', async (_name, method, path, body, write) => {
     const { app, services } = buildApp();
@@ -348,6 +381,80 @@ describe("a cover's drawings, on the routes", () => {
     expect((await send(app, method, '/cover')).status).toBe(500);
     expect(services.imageProcessing.dropCoverEngraving.mock.calls).toEqual([
       [OLD],
+    ]);
+  });
+});
+
+describe("a portal's own pictures, on the routes", () => {
+  const ask = (app: ReturnType<typeof buildApp>['app'], method: string) =>
+    app.request(
+      `${STUDIO}/pictures?organizationId=${ORG_ID}&for=stage&stageId=${STAGE_ID}`,
+      { method }
+    );
+  const target = expect.objectContaining({ for: 'stage', stageId: STAGE_ID });
+
+  it('an upload is stored for its owner, then written, and its address comes back', async () => {
+    const { app, services } = buildApp();
+    const { courseJourney, imageProcessing } = services;
+    const res = await ask(app, 'POST');
+    expect(await res.json()).toEqual({
+      data: { pictureUrl: 'cdn/picture/new' },
+    });
+    expect(courseJourney.getPortalPicture).toHaveBeenCalledWith(
+      ORG_ID,
+      PAGE_ID,
+      target
+    );
+    const [owner, file] =
+      imageProcessing.processPortalPicture.mock.calls[0] ?? [];
+    expect(owner).toEqual(PICTURE_OF);
+    expect(file).toMatchObject({ name: 'p.webp', type: 'image/webp' });
+    expect(
+      imageProcessing.persistStillWithOrphanCleanup.mock.calls[0]?.[0]
+    ).toEqual({ ...PICTURE_OF, key: 'picture/new', storedKey: 'picture/old' });
+    expect(courseJourney.setPortalPicture.mock.calls).toEqual([
+      [ORG_ID, PAGE_ID, target, 'picture/new'],
+    ]);
+    // The one it replaced is the one it read: its files are gone already.
+    expect(imageProcessing.deleteDroppedStill).not.toHaveBeenCalled();
+  });
+
+  it('when another upload came between, that one’s files go too', async () => {
+    const { app, services } = buildApp();
+    services.courseJourney.setPortalPicture.mockResolvedValueOnce({
+      replaced: 'picture/theirs',
+    });
+    expect((await ask(app, 'POST')).status).toBe(200);
+    expect(services.imageProcessing.deleteDroppedStill.mock.calls).toEqual([
+      [{ ...PICTURE_OF, droppedKey: 'picture/theirs' }],
+    ]);
+  });
+
+  it('nothing is stored for a stage that is not in this portal', async () => {
+    const { app, services } = buildApp();
+    services.courseJourney.getPortalPicture.mockRejectedValue(
+      new NotFoundError('This stage is not in this portal')
+    );
+    app.onError((_error, c) => c.json({ error: 'not found' }, 404));
+    for (const method of ['POST', 'DELETE']) {
+      expect((await ask(app, method)).status).toBe(404);
+    }
+    const { imageProcessing, courseJourney } = services;
+    expect(imageProcessing.processPortalPicture).not.toHaveBeenCalled();
+    expect(courseJourney.setPortalPicture).not.toHaveBeenCalled();
+  });
+
+  it('one taken away: the row first, then the files the row held', async () => {
+    const { app, services } = buildApp();
+    services.courseJourney.setPortalPicture.mockResolvedValueOnce({
+      replaced: 'picture/newer',
+    });
+    await ask(app, 'DELETE');
+    expect(services.courseJourney.setPortalPicture.mock.calls).toEqual([
+      [ORG_ID, PAGE_ID, target, null],
+    ]);
+    expect(services.imageProcessing.deleteDroppedStill.mock.calls).toEqual([
+      [{ ...PICTURE_OF, droppedKey: 'picture/newer' }],
     ]);
   });
 });

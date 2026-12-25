@@ -165,8 +165,22 @@ async function prepareStill(file: File): Promise<PreparedStill> {
 type CallerOwnedStill =
   | { imageType: 'category_cover'; entityType: 'category' }
   | {
-      imageType: 'course_cover' | 'course_hero' | 'course_signature';
+      imageType:
+        | 'course_cover'
+        | 'course_hero'
+        | 'course_signature'
+        | 'course_guide';
       entityType: 'course';
+    }
+  | { imageType: 'stage_picture'; entityType: 'course_stage' };
+
+/** Whose picture an upload is: the guide's, by their portal, or a stage's own. */
+export type PortalPictureOwner =
+  | { imageType: 'course_guide'; entityType: 'course'; entityId: string }
+  | {
+      imageType: 'stage_picture';
+      entityType: 'course_stage';
+      entityId: string;
     };
 
 /** The log/orphan context of a dropped avatar, by why it was dropped. */
@@ -985,6 +999,30 @@ export class ImageProcessingService extends BaseService {
       size: still.variants.lg.byteLength,
       mimeType: 'image/webp',
     };
+  }
+
+  /**
+   * Process and store a stage's own picture, or the guide's photograph.
+   *
+   * The same pipeline and the same split as {@link processCourseHero}: a new
+   * folder per upload, and the caller writes the key it returns through
+   * {@link persistStillWithOrphanCleanup}. The address is the `lg` variant:
+   * both stand wide on the sales page.
+   *
+   * @returns The folder's R2 key, and its address on the CDN.
+   */
+  async processPortalPicture(
+    owner: PortalPictureOwner,
+    file: File
+  ): Promise<{ key: string; url: string }> {
+    const still = await prepareStill(file);
+    const { folder, keys } = await this.putNewStill(
+      CALLER_OWNED_STILL_BASE[owner.imageType](owner.entityId),
+      still,
+      owner,
+      owner.imageType === 'course_guide' ? 'Guide picture' : 'Stage picture'
+    );
+    return { key: folder, url: `${this.r2PublicUrlBase}/${keys.lg}` };
   }
 
   /**

@@ -57,6 +57,7 @@ function portalRowsOf(rows: JourneyCardView[]): FrontPortalRow[] {
   const lead = flagshipOf(rows.map(portalOf));
   return rows.map((row) => ({
     pageId: row.pageId,
+    courseId: row.courseId,
     slug: row.slug,
     title: row.title,
     kicker: row.kicker,
@@ -69,6 +70,7 @@ function portalRowsOf(rows: JourneyCardView[]): FrontPortalRow[] {
     practiceCount: row.practiceCount,
     featured: row.featured,
     coverImageUrl: row.coverImageUrl,
+    ...(row.coverEngraving ? { coverEngraving: row.coverEngraving } : {}),
     world: row.world ?? null,
     lettered: row.lettered === true,
   }));
