@@ -271,7 +271,7 @@
 {#snippet pickedRow()}
   {#if picked.length > 0}
     <Awaits value={newReads}>
-      {#snippet waiting()}<Waiting count={Math.min(picked.length, 3)} cols={3} />{/snippet}
+      {#snippet waiting()}<Waiting shape="picked" count={picked.length} />{/snippet}
       {#snippet children(reads)}
         {@const shown = pickedShown(reads)}
         {@const tall = shown.length > 2}
@@ -310,7 +310,7 @@
     </Awaits>
 
     <Awaits value={carryReads}>
-      {#snippet waiting()}<Waiting />{/snippet}
+      {#snippet waiting()}<Waiting shape="carry" />{/snippet}
       {#snippet children([cont, access])}
         {@const items = underWay(cont)}
         {#if !cont.ok}
@@ -369,7 +369,7 @@
     </Awaits>
 
     <Awaits value={data.yours.portals}>
-      {#snippet waiting()}<Waiting shape="band" count={1} />{/snippet}
+      {#snippet waiting()}<Waiting shape="band" />{/snippet}
       {#snippet children(read)}
         {#if !read.ok}
           <Failed say={m.for_you_portals_failed()} />
@@ -379,8 +379,8 @@
           <section class="fy-portal" aria-labelledby="{uid}-p">
             {#snippet arrows()}
               <span class="row__b">
-                <button type="button" aria-label={m.drawn_portal_before()} disabled={deckAt === 0} onclick={() => void deck?.go(deckAt - 1)}><Icon name="left" /></button>
-                <button type="button" aria-label={m.drawn_portal_after()} disabled={deckAt >= cards.length - 1} onclick={() => void deck?.go(deckAt + 1)}><Icon name="right" /></button>
+                <button type="button" aria-label={m.drawn_portal_before()} aria-disabled={deckAt === 0} onclick={() => void deck?.go(deckAt - 1)}><Icon name="left" /></button>
+                <button type="button" aria-label={m.drawn_portal_after()} aria-disabled={deckAt >= cards.length - 1} onclick={() => void deck?.go(deckAt + 1)}><Icon name="right" /></button>
               </span>
             {/snippet}
             <Head
@@ -403,7 +403,7 @@
     </Awaits>
 
     <Awaits value={newReads}>
-      {#snippet waiting()}<Waiting shape="lines" />{/snippet}
+      {#snippet waiting()}<Waiting shape="new" count={NEW_SHOWN} />{/snippet}
       {#snippet children(reads)}
         {@const [since, , , access] = reads}
         {@const shown = arrived(reads)}
@@ -449,7 +449,7 @@
     {#if !data.fromOrg.pickedAtFoot}{@render pickedRow()}{/if}
 
     <Awaits value={data.fromOrg.topics}>
-      {#snippet waiting()}<Waiting shape="lines" count={6} cols={3} />{/snippet}
+      {#snippet waiting()}<Waiting shape="topics" count={TOPICS_SHOWN} />{/snippet}
       {#snippet children(read)}
         {@const topics = read.ok ? liveTopics(read.value) : []}
         {#if !read.ok}
@@ -510,7 +510,7 @@
       <Failed say={m.drawn_gates_failed()} />
     {:else if data.fromOrg.portals.length > 0}
       <Awaits value={gateReads}>
-        {#snippet waiting()}<Waiting count={2} cols={2} />{/snippet}
+        {#snippet waiting()}<Waiting shape="gates" count={2} />{/snippet}
         {#snippet children([mine, access])}
           {@const yours = yoursIds(mine)}
           {@const gates = gatesOf(data.fromOrg.portals, data.fromOrg.picks, yours, (portal) => howPortal(portal, access, yours).open)}
