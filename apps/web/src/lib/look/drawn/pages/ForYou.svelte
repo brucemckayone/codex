@@ -217,13 +217,63 @@
 
   let deck = $state<PortalDeck>();
   let deckAt = $state(0);
+
+  // ── The org's half, in a line ───────────────────────────────────────
   const nothing = $derived(pool.length === 0 && data.fromOrg.portals.length === 0);
+  /** A small library: everything in it is above already, and nothing is left for here. */
+  let allAbove = $state(false);
+  $effect(() => {
+    let live = true;
+    void Promise.all([newReads, data.fromOrg.topics]).then(([reads, topics]) => {
+      if (!live) return;
+      allAbove =
+        pool.length > 0 &&
+        reads.every((read) => read.ok) &&
+        pickedShown(reads).length + also(reads).length === 0 &&
+        topics.ok &&
+        liveTopics(topics.value).length < 2 &&
+        data.fromOrg.portals.every((portal) => yoursIds(reads[2]).has(portal.pageId));
+    });
+    return () => {
+      live = false;
+    };
+  });
+  const theirsLine = $derived(
+    nothing
+      ? m.drawn_empty()
+      : allAbove
+        ? m.drawn_all_here({ pieces: countPieces(pool.length) })
+        : m.for_you_half_org_line({ org: org.name })
+  );
 </script>
 
 <svelte:head><title>{m.for_you_page_title({ org: org.name })}</title></svelte:head>
 
 {#snippet more(piece: ForYouPiece, access: Reads[3], look?: string)}
   <CardMenu title={piece.title} class={look} of={() => choicesFor(piece, hrefOf(piece), org, access)} />
+{/snippet}
+
+{#snippet pickedRow()}
+  {#if picked.length > 0}
+    <Awaits value={newReads}>
+      {#snippet waiting()}<Waiting count={Math.min(picked.length, 3)} cols={3} />{/snippet}
+      {#snippet children(reads)}
+        {@const shown = pickedShown(reads)}
+        {@const tall = shown.length > 2}
+        {#if shown.length > 0}
+          <Row class="fy-picked" title={m.drawn_picked({ org: org.name })} level={3} cols={tall ? 3 : 2} items={shown} key={(piece) => piece.id}>
+            {#snippet card(piece)}
+              {@const href = hrefOf(piece)}
+              <Card {...cardOf(piece)} {href} level={4} shape={tall ? 'tall' : 'wide'} sizes="(max-width: 43.75rem) 74vw, 34rem" finished={finished.has(piece.id)}>
+                {#snippet menu()}{@render more(piece, reads[3])}{/snippet}
+              </Card>
+              <PickVerb {piece} {href} access={reads[3]} />
+            {/snippet}
+          </Row>
+        {/if}
+      {/snippet}
+    </Awaits>
+  {/if}
 {/snippet}
 
 <div class="dr-page dr-foryou">
@@ -373,29 +423,10 @@
     <div class="fy-from">
       <i class="ink-rule" aria-hidden="true"></i>
       <h2 id="{uid}-o">{m.for_you_half_org({ org: org.name })}</h2>
-      <p>{nothing ? m.drawn_empty() : m.for_you_half_org_line({ org: org.name })}</p>
+      <p>{theirsLine}</p>
     </div>
 
-    {#if picked.length > 0}
-      <Awaits value={newReads}>
-        {#snippet waiting()}<Waiting count={Math.min(picked.length, 3)} cols={3} />{/snippet}
-        {#snippet children(reads)}
-          {@const shown = pickedShown(reads)}
-          {@const tall = shown.length > 2}
-          {#if shown.length > 0}
-            <Row class="fy-picked" title={m.drawn_picked({ org: org.name })} level={3} cols={tall ? 3 : 2} items={shown} key={(piece) => piece.id}>
-              {#snippet card(piece)}
-                {@const href = hrefOf(piece)}
-                <Card {...cardOf(piece)} {href} level={4} shape={tall ? 'tall' : 'wide'} sizes="(max-width: 43.75rem) 74vw, 34rem" finished={finished.has(piece.id)}>
-                  {#snippet menu()}{@render more(piece, reads[3])}{/snippet}
-                </Card>
-                <PickVerb {piece} {href} access={reads[3]} />
-              {/snippet}
-            </Row>
-          {/if}
-        {/snippet}
-      </Awaits>
-    {/if}
+    {#if !data.fromOrg.pickedAtFoot}{@render pickedRow()}{/if}
 
     <Awaits value={data.fromOrg.topics}>
       {#snippet waiting()}<Waiting shape="lines" count={6} cols={3} />{/snippet}
@@ -444,6 +475,8 @@
         {/if}
       {/snippet}
     </Awaits>
+
+    {#if data.fromOrg.pickedAtFoot}{@render pickedRow()}{/if}
 
     {#if data.fromOrg.portals.length > 0}
       <Awaits value={gateReads}>
