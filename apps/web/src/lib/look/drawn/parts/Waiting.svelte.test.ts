@@ -19,7 +19,10 @@ vi.mock('$app/state', () => ({
 }));
 vi.mock('$lib/remote/checkout.remote', () => ({
   createCheckout: {
-    for: () => ({ method: 'POST', action: '?/remote=checkout', pending: 0 }),
+    for: () => {
+      const form = { method: 'POST', action: '?/remote=checkout' };
+      return { ...form, enhance: () => form, pending: 0 };
+    },
   },
 }));
 
