@@ -37,7 +37,6 @@
   } from '$lib/remote/subscription.remote';
   import { openBillingPortal } from '$lib/remote/account.remote';
   import { invalidateCollection } from '$lib/collections';
-  import { getPricingFaq } from '$lib/remote/branding.remote';
   import type {
     CurrentSubscription,
     PendingTierChange,
@@ -55,6 +54,7 @@
     signInToSubscribe,
     tierPrice,
   } from '$lib/pricing/offer';
+  import { ourQuestions, readQuestions } from '$lib/pricing/questions';
   import {
     formatDate,
     formatPrice,
@@ -536,56 +536,7 @@
   const mostSaved = $derived(maxAnnualSavings(tiers));
 
   // ── FAQ ────────────────────────────────────────────────────────────
-  const DEFAULT_FAQ: PricingFaqItem[] = [
-    {
-      id: 'default-access',
-      question: 'When does my access start?',
-      answer:
-        'Immediately. The moment your payment confirms, every title included in your tier unlocks — no waiting period, no activation email to hunt down.',
-      order: 0,
-    },
-    {
-      id: 'default-cancel',
-      question: 'Can I cancel anytime?',
-      answer:
-        'Yes. Cancel from your account in a couple of clicks and you keep access through the end of the billing period you have already paid for.',
-      order: 1,
-    },
-    // Says what Codex-2hxff.16 makes true: an upgrade starts now, a cheaper
-    // plan at the period end.
-    {
-      id: 'default-change-plan',
-      question: m.pricing_faq_change_plan_q(),
-      answer: m.pricing_faq_change_plan_a(),
-      order: 2,
-    },
-    {
-      id: 'default-payment',
-      question: 'Is my payment secure?',
-      answer:
-        'Every transaction is processed by Stripe, the same payment infrastructure used by Amazon, Shopify, and most of the internet. The creators never see your card details.',
-      order: 3,
-    },
-    // The two questions a buyer asks that the page could not previously
-    // answer: what a membership does NOT cover, and what happens to access
-    // when the payments stop. Both are material here because creators can
-    // price individual titles and portals outside the membership. This is the
-    // shipped default for every org that has not written its own pricing FAQ.
-    {
-      id: 'default-stop-paying',
-      question: m.pricing_faq_stop_paying_q(),
-      answer: m.pricing_faq_stop_paying_a(),
-      order: 4,
-    },
-    {
-      id: 'default-not-included',
-      question: m.pricing_faq_not_included_q(),
-      answer: m.pricing_faq_not_included_a(),
-      order: 5,
-    },
-  ];
-
-  let faqItems = $state<PricingFaqItem[]>(DEFAULT_FAQ);
+  let faqItems = $state<PricingFaqItem[]>(ourQuestions());
 
   // ── Sticky CTA ────────────────────────────────────────────────────
   // Two-observer pattern: tier cards leaving → sticky allowed;
@@ -1324,13 +1275,9 @@
       if (tier) handleSubscribe(tier);
     }
 
-    getPricingFaq(data.org.id).then((result) => {
-      if (result && Array.isArray(result) && result.length > 0) {
-        faqItems = (result as PricingFaqItem[]).sort(
-          (a, b) => a.order - b.order
-        );
-      }
-    }).catch(() => {});
+    void readQuestions(data.org.id).then((own) => {
+      if (own) faqItems = own;
+    });
 
     // Observer 1: tier cards leaving viewport → sticky allowed.
     let tierObserver: IntersectionObserver | undefined;
