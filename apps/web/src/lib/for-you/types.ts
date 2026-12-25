@@ -26,6 +26,12 @@ export type ForYouPortal = EnrolledJourneyCard & {
   open?: boolean;
   path: PortalPath | null;
   noPath?: 'failed' | 'closed';
+  /**
+   * With `open` false: an open payment dispute holds it back, or null when
+   * none does. A price or a plan is offered for a closed portal only on null:
+   * absent, it is not known.
+   */
+  disputeHold?: 'purchase_dispute' | 'subscription_dispute' | null;
 };
 
 /**

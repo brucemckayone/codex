@@ -150,9 +150,12 @@ describe('the portals you are in', () => {
   // The shelf keeps a portal after its access ends (the enrolment stays, the
   // entitlement goes).
   it('says one that has closed to them is closed, and an older worker’s silence is not that', async () => {
-    answer({ ...card, open: false, path: null }, card);
+    const shut = { ...card, open: false, path: null };
+    const held = { ...shut, disputeHold: 'purchase_dispute' };
+    answer(shut, held, card);
     expect(await readYourPortals(api as never, ORG.id)).toEqual([
-      { ...card, open: false, path: null, noPath: 'closed' },
+      { ...shut, noPath: 'closed' },
+      { ...held, noPath: 'closed' },
       { ...card, path: null },
     ]);
   });

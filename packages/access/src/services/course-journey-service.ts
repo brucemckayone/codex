@@ -1874,10 +1874,14 @@ export class CourseJourneyService extends BaseService {
           },
           enrollmentSource: row.source,
           progress: rollUpEnrollment(stages, completions, row.completedAt),
-          disputeHold: pauses.get(row.courseId) ?? null,
+          disputeHold: pauses?.get(row.courseId) ?? null,
           open: open.has(row.courseId),
-          priceCents: row.priceCents,
-          includedInTierIds: tierIds.get(row.courseId) ?? [],
+          // Not said when the holds could not be read: a card must never ask
+          // for money that a dispute may be holding.
+          ...(pauses && {
+            priceCents: row.priceCents,
+            includedInTierIds: tierIds.get(row.courseId) ?? [],
+          }),
         });
       }
       return summaries;
@@ -1888,15 +1892,15 @@ export class CourseJourneyService extends BaseService {
 
   /**
    * The shelf's paused courses ({@link resolveCourseDisputePauses}). A failed
-   * read must not blank the shelf: it is logged at error, and every card
-   * then reads unpaused, while each lesson's own page still says why it is
-   * refused.
+   * read must not blank the shelf: it is logged at error and answers null, "not
+   * known", so no card says paused and none is offered for sale, while each
+   * lesson's own page still says why it is refused.
    */
   private async disputePausesForShelf(
     userId: string,
     organizationId: string,
     courseIds: readonly string[]
-  ): Promise<ReadonlyMap<string, DisputeHold>> {
+  ): Promise<ReadonlyMap<string, DisputeHold> | null> {
     try {
       return await resolveCourseDisputePauses(this.db, userId, courseIds);
     } catch (error) {
@@ -1908,7 +1912,7 @@ export class CourseJourneyService extends BaseService {
           error: error instanceof Error ? error.message : String(error),
         }
       );
-      return new Map();
+      return null;
     }
   }
 
@@ -2270,6 +2274,13 @@ export class CourseJourneyService extends BaseService {
           ? this.loadPortalPaths(userId, unique, r2PublicUrlBase)
           : null,
       ]);
+      // Why one is closed, asked only when one is: an open dispute holds it
+      // back, or it has ended. The card must offer nothing for the first.
+      const closed = paths ? courseIds.filter((id) => !paths.has(id)) : [];
+      const holds =
+        closed.length > 0
+          ? await this.disputePausesForShelf(userId, organizationId, closed)
+          : new Map<string, DisputeHold>();
 
       return unique.map((r) => {
         const total = counts.get(r.courseId)?.practiceCount ?? 0;
@@ -2314,6 +2325,7 @@ export class CourseJourneyService extends BaseService {
           ...(paths && {
             open: paths.has(r.courseId),
             path: paths.get(r.courseId) ?? null,
+            ...(holds && { disputeHold: holds.get(r.courseId) ?? null }),
           }),
         };
       });

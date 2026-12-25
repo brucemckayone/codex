@@ -1046,7 +1046,10 @@ export interface EnrolledCourseSummary {
    * has ended: the card stays, with their progress. OPTIONAL-additive.
    */
   open?: boolean;
-  /** The way back in: its price, and the plans that include it. OPTIONAL-additive. */
+  /**
+   * The way back in: its price, and the plans that include it. Left out when
+   * the dispute holds could not be read, and by an older worker: offer nothing.
+   */
   priceCents?: number | null;
   includedInTierIds?: string[];
 }
@@ -1602,6 +1605,13 @@ export interface EnrolledJourneyCard extends JourneyCardView {
    * the paths were asked for.
    */
   path?: Pick<CourseDashboardData, 'stages' | 'completions'> | null;
+  /**
+   * With `open` false: an open payment dispute holds back the grant that let
+   * them in ({@link EnrolledCourseSummary.disputeHold}), or null when none
+   * does. Offer a price or a plan for a closed portal only when this is null:
+   * absent, it is not known. Only when the paths were asked for.
+   */
+  disputeHold?: EnrolledCourseSummary['disputeHold'];
 }
 
 /** Public sales/landing page envelope (SSR shell+stream). No `canView` on the shell. */

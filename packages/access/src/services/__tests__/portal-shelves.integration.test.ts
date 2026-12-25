@@ -12,8 +12,20 @@ import {
   subscriptions,
 } from '@codex/database/schema';
 import { eq } from 'drizzle-orm';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { resolveCourseDisputePauses } from '../content-access/access-decision';
 import { DAY, portalWorld } from './helpers/portal-world';
+
+// The real one, watched: one test has it fail.
+vi.mock('../content-access/access-decision', async (original) => {
+  const real =
+    await original<typeof import('../content-access/access-decision')>();
+  return {
+    ...real,
+    resolveCourseDisputePauses: vi.fn(real.resolveCourseDisputePauses),
+  };
+});
+const pausesRead = vi.mocked(resolveCourseDisputePauses);
 
 const world = await portalWorld();
 const { db, journey, access, orgId, tierId } = world;
@@ -151,5 +163,63 @@ describe('open or closed: what its own door says', () => {
     const { card, row } = await shelves(buyer, id);
     expect(card).toMatchObject({ open: false, path: null });
     expect(row.open).toBe(false);
+  });
+
+  it('one held back by a payment dispute says that, on both; one that has ended does not', async () => {
+    const { id } = await walked();
+    const [disputed, ended, member] = [
+      await person(),
+      await person(),
+      await person(),
+    ];
+    for (const who of [disputed, ended, member]) await goneInto(who, id);
+    const theirs = (who: string) => eq(subscriptions.userId, who);
+    await db
+      .update(subscriptions)
+      .set({ disputedAt: new Date() })
+      .where(theirs(disputed));
+    await db
+      .update(subscriptions)
+      .set({ currentPeriodEnd: new Date(Date.now() - DAY) })
+      .where(theirs(ended));
+
+    for (const [who, open, disputeHold] of [
+      [disputed, false, 'subscription_dispute'],
+      [ended, false, null],
+      [member, true, null],
+    ] as const) {
+      const { card, row } = await shelves(who, id);
+      expect({ card: card.open, row: row.open }).toEqual({
+        card: open,
+        row: open,
+      });
+      expect(card.disputeHold).toBe(disputeHold);
+      expect(row.disputeHold).toBe(disputeHold);
+    }
+
+    // It could not be read: neither says why, and neither has a way to pay.
+    pausesRead.mockRejectedValueOnce(new Error('no answer'));
+    pausesRead.mockRejectedValueOnce(new Error('no answer'));
+    const { card, row } = await shelves(disputed, id);
+    expect(card.open).toBe(false);
+    expect(card).not.toHaveProperty('disputeHold');
+    expect(row).toMatchObject({ open: false, disputeHold: null });
+    expect(row).not.toHaveProperty('priceCents');
+    expect(row).not.toHaveProperty('includedInTierIds');
+  });
+
+  it('does not ask about disputes when every one of theirs is open', async () => {
+    const { id } = await walked();
+    const member = await person();
+    await goneInto(member, id);
+    pausesRead.mockClear();
+    const [card] = await journey.listEnrolledJourneys(
+      member,
+      orgId,
+      undefined,
+      { paths: true }
+    );
+    expect(card).toMatchObject({ open: true, disputeHold: null });
+    expect(pausesRead).not.toHaveBeenCalled();
   });
 });
