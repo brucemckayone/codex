@@ -97,7 +97,7 @@
 {/snippet}
 
 <Dialog.Root bind:open={() => open, (next) => next !== open && onOpenChange(next)}>
-  <Dialog.Content {id} variant="drawer" maxWidth="100vw" flush closeButton={false} surface="base" overlay="dim">
+  <Dialog.Content {id} class="dr-menu-sheet" variant="drawer" maxWidth="100vw" flush closeButton={false} surface="base" overlay="dim">
     <Dialog.Header><Dialog.Title class="sr-only">{m.drawn_menu()}</Dialog.Title></Dialog.Header>
     <Dialog.Body>
       <div class="dr-menu">

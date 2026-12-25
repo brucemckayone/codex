@@ -622,6 +622,11 @@
 }
 
 /* ── The Menu: a whole screen of the places, on its own paper (Menu.svelte) ── */
+/* From edge to edge: the shared drawer has a line down its side. */
+.dialog-content.dr-menu-sheet[data-variant='drawer'][role='dialog'] {
+  border: 0;
+}
+
 .dr-menu {
   --grain: url('../art/ground/grain-paper.webp');
   display: flex;
@@ -660,6 +665,11 @@
 .dr-menu ul {
   display: grid;
   gap: 0.2rem;
+}
+
+/* The app's space under every item: the look's reset is for what is inside the layout. */
+.dr-menu li {
+  margin: 0;
 }
 
 .dr-menu nav a {
