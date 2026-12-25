@@ -27,6 +27,7 @@
   — intentionally kept separate so each flow can evolve independently.
 -->
 <script lang="ts">
+  import { ownerName } from '$lib/utils/page-title';
   import * as m from '$paraglide/messages';
   import { memberArrival } from '$lib/checkout/member-arrival.svelte';
   import {
@@ -46,7 +47,7 @@
   const arrival = memberArrival(() => data);
   const view = $derived(arrival.view);
   const subscription = $derived(arrival.subscription);
-  const orgName = $derived(data.org?.name ?? 'Codex');
+  const orgName = $derived(ownerName(data.org));
   const libraryUrl = '/library';
 
   // A second subscription to this org: it names the one the user keeps.

@@ -25,8 +25,8 @@ vi.mock('$lib/remote/auth.remote', async () => {
   };
 });
 
+import { PLATFORM_NAME } from '@codex/constants';
 import Stub from '$lib/components/brand-studio/rail/StubField.test.svelte';
-import { PLATFORM_NAME } from '$lib/utils/page-title';
 
 const THEIRS = {
   SignIn: Stub,

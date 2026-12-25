@@ -49,6 +49,7 @@
   import { buildCreatorsUrl } from '$lib/utils/subdomain';
   import { supportMailto } from '$lib/utils/support-mailto';
   import { getDisplayThumbnail } from '$lib/utils/thumbnail';
+  import { ownerName } from '$lib/utils/page-title';
   import * as m from '$paraglide/messages';
   import Card from '../parts/Card.svelte';
   import CardMenu from '../parts/CardMenu.svelte';
@@ -283,7 +284,7 @@
   const until = $derived(data.withdrawnHeld?.by === 'subscription' ? formatSentenceDate(data.withdrawnHeld.until) : null);
 </script>
 
-<PieceHead {content} {url} titleSuffix={data.org?.name ?? 'Codex'} creatorName={opened.makerName} />
+<PieceHead {content} {url} titleSuffix={ownerName(data.org)} creatorName={opened.makerName} />
 
 {#snippet picture()}
   <Photo class="pc-shut" src={image} {kind} eager sizes="(max-width: 64rem) 100vw, 40rem" travels="picture:piece/{content.id}" />
