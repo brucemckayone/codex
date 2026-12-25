@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { pageTitle } from '$lib/utils/page-title';
+  import * as m from '$paraglide/messages';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import AuthLayout from '$lib/components/auth/AuthLayout.svelte';
@@ -23,7 +25,7 @@
 </script>
 
 <svelte:head>
-  <title>Email Verification | {data.joining ? data.branding?.name : 'Codex'}</title>
+  <title>{pageTitle(m.auth_verify_email_title(), data.branding)}</title>
 </svelte:head>
 
 {#if data.joining && data.branding}

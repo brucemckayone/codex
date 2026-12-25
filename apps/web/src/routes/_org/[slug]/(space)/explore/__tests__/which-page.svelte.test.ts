@@ -38,6 +38,7 @@ vi.mock('$lib/collections', async (original) => ({
   },
 }));
 
+import * as m from '$paraglide/messages';
 import ExplorePage from '../+page.svelte';
 
 const ORG = { id: 'o1', slug: 'of-blood-and-bones', name: 'Of Blood & Bones' };
@@ -119,5 +120,70 @@ describe('which Explore stands on the page', () => {
     expect(root.querySelector('.explore')).toBeNull();
     expect(asked.query?.({ from })).toBeUndefined();
     expect(from).not.toHaveBeenCalled();
+  });
+});
+
+describe('what the page is called, and the card a link to it makes', () => {
+  const RITUAL = {
+    slug: 'ritual',
+    name: 'Ritual',
+    description: 'Small things, done on purpose.',
+    coverImageUrl: 'https://cdn.test/ritual/md.webp',
+  };
+  const meta = (name: string) =>
+    document.head
+      .querySelector(`meta[property="${name}"], meta[name="${name}"]`)
+      ?.getAttribute('content') ?? null;
+  const filters = { ...TODAY.filters, category: 'ritual' };
+  const topics = { ok: true, value: [RITUAL] };
+
+  afterEach(() => {
+    if (shown) unmount(shown);
+    shown = null;
+    root.remove();
+    document.head.innerHTML = '';
+  });
+
+  it.each([
+    ['today’s', { topic: RITUAL }],
+    [
+      'the visitor’s, from its own shelves',
+      {
+        drawn: { Page: vi.fn(), sheet: 'a.css' },
+        visitor: { ...VISITOR, shelves: { kinds: {}, topics } },
+      },
+    ],
+  ])('a topic by its own name, words and picture: %s', (_page, data) => {
+    show({ filters, ...data });
+    expect(document.title).toBe('Ritual | Of Blood & Bones');
+    expect(meta('og:title')).toBe('Ritual | Of Blood & Bones');
+    expect(meta('og:description')).toBe('Small things, done on purpose.');
+    expect(meta('og:image')).toBe(RITUAL.coverImageUrl);
+    expect(meta('twitter:card')).toBe('summary_large_image');
+  });
+
+  it('a topic with no words and no picture has its name, and says neither', () => {
+    show({
+      filters,
+      topic: { ...RITUAL, description: null, coverImageUrl: null },
+      categoryOptions: [RITUAL],
+    });
+    expect(document.title).toBe('Ritual | Of Blood & Bones');
+    expect(meta('og:description')).toContain('Ritual');
+    expect(meta('og:image')).toBeNull();
+    expect(meta('twitter:card')).toBe('summary');
+  });
+
+  it.each([
+    ['no topic', {}],
+    ['a topic that is not there', { filters, topic: null }],
+    [
+      'a maker, whose page it then is',
+      { filters, topic: RITUAL, creator: { name: 'Ada', username: 'ada' } },
+    ],
+  ])('%s: it is Explore, by its own name', (_what, data) => {
+    show(data);
+    expect(document.title).toBe(`${m.explore_title()} | Of Blood & Bones`);
+    expect(meta('og:image')).toBeNull();
   });
 });

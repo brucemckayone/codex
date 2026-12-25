@@ -22,6 +22,8 @@
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
+  import { extractPlainText } from '@codex/validation/pure';
+  import { pageTitle } from '$lib/utils/page-title';
   import * as m from '$paraglide/messages';
   import { ContentCard } from '$lib/components/ui/ContentCard';
   import { deriveContentAccessKind } from '$lib/utils/content-access';
@@ -535,9 +537,22 @@
   // remain indexable since they link the canonical catalogue shape.
   const noindex = $derived(!!filters.q);
 
+  // The topic this address shows, in its own words: whichever page is drawn,
+  // it is found in what that page already has. None for a topic that is not
+  // there, nor beside a maker, whose page it then is.
+  const topic = $derived.by(() => {
+    if (!filters.category || data.creator) return null;
+    if (data.topic) return data.topic;
+    const drawn = data.drawn ? (visiting?.shelves ?? inside?.sets)?.topics : null;
+    return (drawn?.ok && drawn.value.find(({ slug }) => slug === filters.category)) || null;
+  });
+  const title = $derived(pageTitle(topic?.name ?? m.explore_title(), { name: orgName }));
+
   // Build a human-friendly description that reflects the active filter
   // state. Generic fallback when browsing the full catalogue.
   const pageDescription = $derived.by(() => {
+    const said = extractPlainText(topic?.description).trim();
+    if (said) return said;
     const parts: string[] = [];
     if (filters.type) parts.push(filters.type);
     // The category's display name, not its URL slug — this is prose a human
@@ -555,7 +570,7 @@
   const collectionSchema = $derived<Record<string, unknown>>({
     '@context': 'https://schema.org',
     '@type': 'CollectionPage',
-    name: `${m.explore_title()} | ${orgName}`,
+    name: title,
     description: pageDescription,
     url: canonicalUrl,
     isPartOf: {
@@ -598,18 +613,22 @@
 </script>
 
 <svelte:head>
-  <title>{m.explore_title()} | {orgName}</title>
+  <title>{title}</title>
   <link rel="canonical" href={canonicalUrl} />
   {#if noindex}
     <meta name="robots" content="noindex, follow" />
   {/if}
   <meta name="description" content={pageDescription} />
-  <meta property="og:title" content="{m.explore_title()} | {orgName}" />
+  <meta property="og:title" content={title} />
   <meta property="og:description" content={pageDescription} />
   <meta property="og:type" content="website" />
   <meta property="og:url" content={canonicalUrl} />
-  <meta name="twitter:card" content="summary" />
-  <meta name="twitter:title" content="{m.explore_title()} | {orgName}" />
+  {#if topic?.coverImageUrl}
+    <meta property="og:image" content={topic.coverImageUrl} />
+    <meta name="twitter:image" content={topic.coverImageUrl} />
+  {/if}
+  <meta name="twitter:card" content={topic?.coverImageUrl ? 'summary_large_image' : 'summary'} />
+  <meta name="twitter:title" content={title} />
   <meta name="twitter:description" content={pageDescription} />
 </svelte:head>
 

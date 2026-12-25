@@ -16,6 +16,7 @@
   "auth_signin_link": "Sign in",
   "auth_check_email": "Check your email",
   "auth_reset_email_sent": "If an account exists with that email, we've sent password reset instructions.",
+  "auth_verify_email_title": "Confirm your email",
   "auth_verify_email_success": "Email verified successfully!",
   "auth_verify_email_error": "Invalid or expired verification link.",
   "common_loading": "Loading...",
