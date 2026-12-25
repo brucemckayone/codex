@@ -16,12 +16,14 @@ import type { ForYouPick } from './org';
 import type { PortalPath } from './portal-path';
 
 /**
- * A portal this person is in, with its path when it was read (Your portal's
- * stages and next practice, prototype H's path card); null past the first
- * few. `noPath` says why one that was asked for is null: its read failed, or
- * the portal no longer opens for them (the shelf keeps it after access ends).
+ * A portal this person is in, with its path (Your portal's stages and next
+ * practice, prototype H's path card). Null with `noPath: 'closed'` when it no
+ * longer opens for them: the shelf keeps it after access ends. `'failed'` is
+ * on copies kept from when each path was a read of its own.
  */
 export type ForYouPortal = EnrolledJourneyCard & {
+  /** May they go in now? Absent on an older copy: claim nothing. */
+  open?: boolean;
   path: PortalPath | null;
   noPath?: 'failed' | 'closed';
 };

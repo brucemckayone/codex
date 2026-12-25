@@ -27,6 +27,7 @@
 import {
   CONTENT_STATUS,
   closesWhenInPortal,
+  isContentReleased,
   leavesLibraryOnSave,
   MEDIA_TYPES,
   ORGANIZATION_TEAM_ROLES,
@@ -135,7 +136,10 @@ import {
   type DisputeHold,
   resolveCourseDisputePauses,
 } from './content-access/access-decision';
-import { hasCourseEntitlement } from './content-access/entitlements-resolver';
+import {
+  hasCourseEntitlement,
+  resolveCourseEntitlementsBatch,
+} from './content-access/entitlements-resolver';
 import {
   assertCourseCreatorCanBePaid,
   courseEarnsMoney,
@@ -1787,6 +1791,9 @@ export class CourseJourneyService extends BaseService {
           lastActivityAt: courseEnrollments.lastActivityAt,
           completedAt: courseEnrollments.completedAt,
           source: courseEnrollments.source,
+          priceCents: courses.priceCents,
+          status: courses.status,
+          publishedAt: courses.publishedAt,
         })
         .from(courseEnrollments)
         .innerJoin(courses, eq(courses.id, courseEnrollments.courseId))
@@ -1817,9 +1824,14 @@ export class CourseJourneyService extends BaseService {
       // catalogue size (Codex-kgrdp.23 defect 2). The dispute pause is
       // batched the same way, and runs beside them.
       const courseIds = rows.map((row) => row.courseId);
-      const [stagesByCourse, pauses] = await Promise.all([
+      //
+      // Whether each is open to them is asked beside them, and a failure of it
+      // is the shelf's: "closed" is never what a failed read says.
+      const [stagesByCourse, pauses, open, tierIds] = await Promise.all([
         this.loadStagesForCourses(courseIds, r2PublicUrlBase),
         this.disputePausesForShelf(userId, organizationId, courseIds),
+        this.openPortals(userId, rows),
+        loadPortalTierIds(this.db, organizationId, courseIds),
       ]);
       const allCompletions = await this.loadCompletions(
         userId,
@@ -1863,6 +1875,9 @@ export class CourseJourneyService extends BaseService {
           enrollmentSource: row.source,
           progress: rollUpEnrollment(stages, completions, row.completedAt),
           disputeHold: pauses.get(row.courseId) ?? null,
+          open: open.has(row.courseId),
+          priceCents: row.priceCents,
+          includedInTierIds: tierIds.get(row.courseId) ?? [],
         });
       }
       return summaries;
@@ -2146,11 +2161,16 @@ export class CourseJourneyService extends BaseService {
    * `r2PublicUrlBase` (env-owned, supplied by the route) resolves each subject
    * course's `coverImageKey` to a CDN URL; omit it and every card reports `null`
    * and renders its typographic fallback.
+   *
+   * `paths` adds whether each is open to them now, and the path of those that
+   * are ({@link loadPortalPaths}): one read for all of them, where a page asked
+   * once for each.
    */
   async listEnrolledJourneys(
     userId: string,
     organizationId: string,
-    r2PublicUrlBase?: string
+    r2PublicUrlBase?: string,
+    options: { paths?: boolean } = {}
   ): Promise<EnrolledJourneyCard[]> {
     try {
       const rows = await this.db
@@ -2166,6 +2186,8 @@ export class CourseJourneyService extends BaseService {
           priceCents: courses.priceCents,
           coverImageKey: courses.coverImageKey,
           coverEngraving: courses.coverEngraving,
+          status: courses.status,
+          publishedAt: courses.publishedAt,
           enrolledAt: courseEnrollments.enrolledAt,
           lastActivityAt: courseEnrollments.lastActivityAt,
           completedAt: courseEnrollments.completedAt,
@@ -2231,14 +2253,23 @@ export class CourseJourneyService extends BaseService {
       if (unique.length === 0) return [];
 
       const courseIds = unique.map((r) => r.courseId);
-      const [counts, completedByCourse, tierIds, topicSlugs, nextByCourse] =
-        await Promise.all([
-          this.loadCurriculumCounts(courseIds, 'path'),
-          this.loadCompletedPracticeCounts(userId, courseIds),
-          loadPortalTierIds(this.db, organizationId, courseIds),
-          loadPortalTopicSlugs(this.db, organizationId, courseIds),
-          loadNextPractices(this.db, userId, courseIds),
-        ]);
+      const [
+        counts,
+        completedByCourse,
+        tierIds,
+        topicSlugs,
+        nextByCourse,
+        paths,
+      ] = await Promise.all([
+        this.loadCurriculumCounts(courseIds, 'path'),
+        this.loadCompletedPracticeCounts(userId, courseIds),
+        loadPortalTierIds(this.db, organizationId, courseIds),
+        loadPortalTopicSlugs(this.db, organizationId, courseIds),
+        loadNextPractices(this.db, userId, courseIds),
+        options.paths
+          ? this.loadPortalPaths(userId, unique, r2PublicUrlBase)
+          : null,
+      ]);
 
       return unique.map((r) => {
         const total = counts.get(r.courseId)?.practiceCount ?? 0;
@@ -2280,11 +2311,71 @@ export class CourseJourneyService extends BaseService {
           lastActivityAt: r.lastActivityAt?.toISOString() ?? null,
           completedAt: r.completedAt?.toISOString() ?? null,
           nextPractice: toNextPractice(nextByCourse.get(r.courseId)),
+          ...(paths && {
+            open: paths.has(r.courseId),
+            path: paths.get(r.courseId) ?? null,
+          }),
         };
       });
     } catch (error) {
       this.handleError(error, 'listEnrolledJourneys');
     }
+  }
+
+  /**
+   * The path of each of these portals that is open to the person now, as its
+   * own page has it ({@link getCourseDashboard}): the stages of all of them in
+   * two queries, and the ticks in one. A portal missing from the map is closed
+   * to them ({@link openPortals}).
+   */
+  private async loadPortalPaths(
+    userId: string,
+    portals: readonly {
+      courseId: string;
+      status: string;
+      publishedAt: Date | null;
+    }[],
+    r2PublicUrlBase?: string
+  ): Promise<ReadonlyMap<string, NonNullable<EnrolledJourneyCard['path']>>> {
+    const open = await this.openPortals(userId, portals);
+    const stagesByCourse = await this.loadStagesForCourses(
+      [...open],
+      r2PublicUrlBase
+    );
+    const ticks = await this.loadCompletions(
+      userId,
+      [...stagesByCourse.values()].flat()
+    );
+    return new Map(
+      [...open].map((courseId) => {
+        const stages = stagesByCourse.get(courseId) ?? [];
+        const own = new Set(
+          stages.flatMap((s) => s.practices.map((p) => p.contentId))
+        );
+        const completions = ticks.filter((tick) => own.has(tick.contentId));
+        return [courseId, { stages, completions }];
+      })
+    );
+  }
+
+  /**
+   * Which of these portals the person may go into now: what each one's own
+   * door asks (`canEnterCourse`), once for all, less any that was never
+   * released, which has no page to go into ({@link loadCourseSummaryById}).
+   */
+  private openPortals(
+    userId: string,
+    portals: readonly {
+      courseId: string;
+      status: string;
+      publishedAt: Date | null;
+    }[]
+  ): Promise<ReadonlySet<string>> {
+    return resolveCourseEntitlementsBatch(
+      this.db,
+      userId,
+      portals.filter(isContentReleased).map((p) => p.courseId)
+    );
   }
 
   // ══════════════════════════════════════════════════════════════════════════

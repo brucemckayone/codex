@@ -483,6 +483,31 @@ describe('GET /api/journeys/user/enrollments — member journeys shelf', () => {
   });
 });
 
+// ─── GET /api/journeys/enrolled ─────────────────────────────────────────────
+
+describe('GET /api/journeys/enrolled — your portals, and their paths when asked', () => {
+  const url = `/api/journeys/enrolled?organizationId=${ORG_ID}`;
+  it.each([
+    ['not asked for', '', 200, false],
+    ['asked for', '&paths=true', 200, true],
+    ['asked for in other words', '&paths=yes', 400, null],
+  ] as const)('the paths %s', async (_how, query, status, paths) => {
+    journeySpies.listEnrolledJourneys.mockClear();
+    const res = await dispatch(buildApp(USER), getReq(`${url}${query}`));
+    expect(res.status).toBe(status);
+    if (paths === null) {
+      expect(journeySpies.listEnrolledJourneys).not.toHaveBeenCalled();
+      return;
+    }
+    expect(journeySpies.listEnrolledJourneys).toHaveBeenCalledWith(
+      USER.id,
+      ORG_ID,
+      R2_PUBLIC_URL_BASE,
+      { paths }
+    );
+  });
+});
+
 // ─── GET /api/journeys/user/opened-pieces ───────────────────────────────────
 
 describe('GET /api/journeys/user/opened-pieces — what your portals open', () => {

@@ -1041,6 +1041,14 @@ export interface EnrolledCourseSummary {
    * dispute notice. The kind only, never a date. `null` otherwise.
    */
   disputeHold: 'purchase_dispute' | 'subscription_dispute' | null;
+  /**
+   * May they go in now? False once the membership or the plan that let them in
+   * has ended: the card stays, with their progress. OPTIONAL-additive.
+   */
+  open?: boolean;
+  /** The way back in: its price, and the plans that include it. OPTIONAL-additive. */
+  priceCents?: number | null;
+  includedInTierIds?: string[];
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1582,6 +1590,18 @@ export interface EnrolledJourneyCard extends JourneyCardView {
    * worker omits it.
    */
   nextPractice?: JourneyNextPractice | null;
+  /**
+   * May they go in now? False for one they were in whose membership or plan
+   * has ended: it stays on the shelf with their progress, and says so. Only
+   * when the paths were asked for; absent from an older worker too.
+   */
+  open?: boolean;
+  /**
+   * Its stages and their ticks, as its own page reads them
+   * ({@link CourseDashboardData}); null when it is closed to them. Only when
+   * the paths were asked for.
+   */
+  path?: Pick<CourseDashboardData, 'stages' | 'completions'> | null;
 }
 
 /** Public sales/landing page envelope (SSR shell+stream). No `canView` on the shell. */
