@@ -8,6 +8,7 @@
  * An unsaved brand is kept in sessionStorage for crash recovery (see below).
  */
 
+import { LOOK_KEY, type Look } from '@codex/validation/pure';
 import { browser } from '$app/environment';
 import { logger } from '$lib/observability';
 import { canonicalJson, hash } from '$lib/utils/fingerprint';
@@ -18,6 +19,7 @@ import {
 } from './css-injection';
 import { migrateSharedFx } from './hero-fx-helpers';
 import { getBreadcrumb, isLevelId, LEVELS } from './levels';
+import { withLook } from './look-choice';
 import type {
   BrandEditorState,
   BrandPreset,
@@ -683,10 +685,26 @@ function getSavePayload(): BrandEditorState | null {
  * The save landed: `saved` becomes `sent`, the payload the save read
  * (`getSavePayload`). An edit made while the save was in flight is not in it,
  * so it stays unsaved, rather than being counted saved and never sent.
+ *
+ * `look` is the one the server kept (`lookKept`). A save that did not change
+ * the look keeps whatever was stored, so when another tab chose one since, this
+ * tab takes it rather than go on showing the old. A look picked here while the
+ * save was in flight is an unsaved edit like any other, and stands.
  */
-function markSaved(sent: BrandEditorState): void {
+function markSaved(sent: BrandEditorState, look?: Look): void {
   if (!state.pending) return;
   state.saved = $state.snapshot(sent) as BrandEditorState;
+  if (look !== undefined) {
+    const picked =
+      state.pending.tokenOverrides[LOOK_KEY] !== sent.tokenOverrides[LOOK_KEY];
+    state.saved.tokenOverrides = withLook(state.saved.tokenOverrides, look);
+    if (!picked) {
+      state.pending.tokenOverrides = withLook(
+        state.pending.tokenOverrides,
+        look
+      );
+    }
+  }
   clearStorage();
 }
 

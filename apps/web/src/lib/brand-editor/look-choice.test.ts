@@ -13,7 +13,7 @@ import { flushSync } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { lookIn } from '$lib/look/look';
 import { brandEditor } from './brand-editor-store.svelte';
-import { lookToSave, withLook } from './look-choice';
+import { lookKept, lookToSave, withLook } from './look-choice';
 import { BRAND_PRESETS } from './presets';
 import type { BrandEditorState } from './types';
 
@@ -86,6 +86,18 @@ describe('what a save says about the look', () => {
   it('never asks for one where a space may not choose', () => {
     expect(lookToSave('studio-alpha', {}, DRAWN)).toBeUndefined();
     expect(lookToSave(null, {}, DRAWN)).toBeUndefined();
+  });
+});
+
+describe('the look the server kept', () => {
+  it('is read from the map in its answer', () => {
+    expect(lookKept(MARROW, JSON.stringify(DRAWN))).toBe('drawn');
+    expect(lookKept(MARROW, '{}')).toBe('today');
+    expect(lookKept(MARROW, null)).toBe('today');
+  });
+
+  it('is nothing where a space has none to choose', () => {
+    expect(lookKept('studio-alpha', JSON.stringify(DRAWN))).toBeUndefined();
   });
 });
 

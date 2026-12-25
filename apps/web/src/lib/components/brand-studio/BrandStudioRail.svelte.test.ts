@@ -188,6 +188,29 @@ describe('BrandStudioRail', () => {
     ]);
   });
 
+  test('a space that may choose its look has a row for it, whose switch writes the draft', () => {
+    const seen: (string | null)[] = [];
+    component = mount(BrandStudioRail, {
+      target: document.body,
+      props: {
+        saving: false,
+        isDirty: false,
+        onsave: () => {},
+        orgSlug: 'of-blood-and-bones',
+        onfocuschange: (id: string | null) => seen.push(id),
+      },
+    });
+    flushSync();
+    expect(visibleRowLabels()).toHaveLength(11);
+    openRow('How your pages look');
+    expect(seen.at(-1)).toBe('look');
+    document
+      .querySelector<HTMLInputElement>('input[type="radio"][value="drawn"]')
+      ?.click();
+    flushSync();
+    expect(brandEditor.pending?.tokenOverrides['org-look']).toBe('drawn');
+  });
+
   test('opening Your selling page tells the route, which turns the preview to it (12.3)', () => {
     const seen: (string | null)[] = [];
     component = mount(BrandStudioRail, {

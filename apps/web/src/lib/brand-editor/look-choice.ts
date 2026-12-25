@@ -10,6 +10,7 @@
  * server keeps the look it has unless it is told a new one.
  */
 import { DEFAULT_LOOK, LOOK_KEY, type Look } from '@codex/validation/pure';
+import { parseStoredOverrides } from '$lib/front/stored-overrides';
 import { lookIn, mayChooseLook } from '$lib/look/look';
 
 type Overrides = Readonly<Record<string, string | null>>;
@@ -35,4 +36,18 @@ export function lookToSave(
   if (!mayChooseLook(slug)) return undefined;
   const look = lookIn(slug, pending);
   return look === lookIn(slug, saved) ? undefined : look;
+}
+
+/**
+ * The look the server kept, from the map its answer to a save holds. It is not
+ * always the one this tab shows: another tab may have chosen since. Undefined
+ * where a space has none to choose.
+ */
+export function lookKept(
+  slug: string | null | undefined,
+  stored: string | null | undefined
+): Look | undefined {
+  return mayChooseLook(slug)
+    ? lookIn(slug, parseStoredOverrides(stored))
+    : undefined;
 }

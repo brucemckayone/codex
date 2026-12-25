@@ -628,4 +628,40 @@ describe('brandEditor.markSaved (Codex-0keaj)', () => {
     flushSync();
     expect(sessionStorage.getItem('codex:brand-editor')).not.toBeNull();
   });
+
+  describe('and the look the server kept', () => {
+    const LOOK = 'org-look';
+    const send = () => {
+      const sent = brandEditor.getSavePayload();
+      if (!sent) throw new Error('The editor has no draft');
+      return sent;
+    };
+
+    it('takes the one another tab chose, and has nothing left to save', () => {
+      brandEditor.updateField('primaryColor', '#111111');
+      brandEditor.markSaved(send(), 'drawn');
+      expect(brandEditor.pending?.tokenOverrides[LOOK]).toBe('drawn');
+      expect(brandEditor.saved?.tokenOverrides[LOOK]).toBe('drawn');
+      expect(brandEditor.isDirty).toBe(false);
+    });
+
+    it('keeps a look picked while the save was in flight, still unsaved', () => {
+      brandEditor.updateField('primaryColor', '#111111');
+      const sent = send();
+      brandEditor.updateField('tokenOverrides', { [LOOK]: 'drawn' });
+      brandEditor.markSaved(sent, 'today');
+      expect(brandEditor.pending?.tokenOverrides[LOOK]).toBe('drawn');
+      expect(brandEditor.saved?.tokenOverrides).not.toHaveProperty(LOOK);
+      expect(brandEditor.isDirty).toBe(true);
+    });
+
+    it('leaves the map alone when there is no look to keep', () => {
+      brandEditor.updateField('tokenOverrides', { 'card-style': 'frost' });
+      brandEditor.markSaved(send());
+      expect(brandEditor.saved?.tokenOverrides).toEqual({
+        'card-style': 'frost',
+      });
+      expect(brandEditor.isDirty).toBe(false);
+    });
+  });
 });

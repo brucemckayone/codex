@@ -17,6 +17,7 @@ import {
   RAIL_GROUPS,
   type RailControlId,
   type RailControlMeta,
+  railGroups,
 } from './rail-model';
 
 /** Resolve a control by id or throw — keeps tests free of non-null assertions. */
@@ -75,6 +76,26 @@ describe('RAIL_GROUPS structure', () => {
     expect(findControlGroup('hero-film')).toBe('hero');
     // Codex-7104r: the one card style for every card on the site.
     expect(findControlGroup('cards')).toBe('page');
+  });
+});
+
+describe('the look, offered only where a space may choose one', () => {
+  const ids = (may: boolean) =>
+    flattenControls(railGroups(may)).map((c) => c.id);
+
+  test('adds one control to Page and changes nothing else', () => {
+    expect(railGroups(false)).toBe(RAIL_GROUPS);
+    expect(ids(false)).not.toContain('look');
+    expect(ids(true).filter((id) => id !== 'look')).toEqual(ids(false));
+    const page = railGroups(true).find((g) => g.id === 'page');
+    expect(page?.controls[0]?.id).toBe('look');
+  });
+
+  test('is what a search for "look" opens, and only there', () => {
+    expect(firstControlMatch('look', railGroups(true))?.control.id).toBe(
+      'look'
+    );
+    expect(firstControlMatch('look')?.control.id).toBe('front');
   });
 });
 
