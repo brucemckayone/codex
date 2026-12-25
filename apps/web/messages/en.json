@@ -2171,6 +2171,7 @@
   "checkout_refusal_owned": "This is already open to you. Reload the page to see it.",
   "checkout_refusal_reload": "Reload",
   "checkout_refusal_problem": "We couldn't start checkout. Please try again.",
+  "checkout_way_gone": "The way you chose is no longer offered. This is what there is now.",
   "checkout_refusal_refused": "We couldn't start checkout for this item.",
   "checkout_cancel_back": "Back to Content",
   "nav_account": "Account",
@@ -6109,5 +6110,13 @@
   "drawn_lost_broke": "Something broke.",
   "drawn_lost_broke_say": "It is nothing you did. Try again, or go back to where you were.",
   "drawn_lost_home": "Go to {space}",
-  "drawn_lost_back": "Back"
+  "drawn_lost_back": "Back",
+  "drawn_paid_member": "You are a member.",
+  "drawn_paid_member_held": "{held} are open to you now.",
+  "drawn_paid_member_held_one": "{held} is open to you now.",
+  "drawn_paid_member_plan": "{tier} is open to you now.",
+  "drawn_paid_portal_say": "It takes a few seconds, and then the way in opens by itself. Please stay on this page.",
+  "drawn_paid_unasked": "There is no payment to look for.",
+  "drawn_paid_unasked_say": "This page opens after somebody has paid. If you meant to go into {title}, start here.",
+  "drawn_paid_unasked_do": "See the ways in"
 }

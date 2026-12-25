@@ -91,3 +91,8 @@
   .mb__rc,.mb__opt{grid-template-columns:minmax(0,1fr)}
   .mb__go{justify-self:start}
 }
+
+/* ── Just joined: each picture opens in its turn (pages/PaidMember.svelte) ── */
+.mb--joined .cd__p{animation:mb-open 1s var(--ease) calc(.25s + var(--i,0)*.11s) both}
+@keyframes mb-open{from{clip-path:circle(0);opacity:.2}to{clip-path:circle(75%)}}
+@media (prefers-reduced-motion:reduce){.mb--joined .cd__p{animation:none}}

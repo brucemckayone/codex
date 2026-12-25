@@ -17,6 +17,7 @@
   import { formatPriceSaid } from '$lib/utils/format';
   import { supportMailto } from '$lib/utils/support-mailto';
   import * as m from '$paraglide/messages';
+  import { readHeldAgain } from '../paid/held-again.svelte';
   import OneWord from '../parts/OneWord.svelte';
   import Photo from '../parts/Photo.svelte';
 
@@ -27,6 +28,7 @@
     paymentHistoryUrl: string;
     /** The space's name, after the page's own in its title. */
     titleSuffix: string;
+    org: { id: string; slug: string };
   }
 
   const {
@@ -38,11 +40,13 @@
     libraryUrl,
     paymentHistoryUrl,
     titleSuffix,
+    org,
   }: Props = $props();
 
   const arrival = pieceArrival(() => ({ verification, verifyFailed, unlock }));
   const view = $derived(arrival.view);
   const content = $derived(arrival.content);
+  readHeldAgain(() => org, () => view === 'unlocked');
 
   const kind = $derived(
     content?.contentType === 'audio' || content?.contentType === 'written' ? content.contentType : 'video'

@@ -49,7 +49,7 @@
 </script>
 
 {#if data.drawn}
-  <data.drawn.Page {...given} />
+  <data.drawn.Page {...given} org={data.org} />
 {:else}
   <CheckoutSuccess {...given} />
 {/if}

@@ -22,6 +22,8 @@
     again?: { checking: boolean; press: () => void } | null;
     /** The ways on. */
     children?: Snippet;
+    /** What stands under it all. */
+    below?: Snippet | null;
   }
 
   const {
@@ -33,6 +35,7 @@
     ajar = false,
     again = null,
     children,
+    below = null,
   }: Props = $props();
 
   // What was pressed goes when its answer comes: the title takes the focus,
@@ -77,4 +80,5 @@
       <div class="ow__art" data-ajar={ajar || undefined}>{@render draw()}</div>
     {/each}
   </div>
+  {@render below?.()}
 </div>
