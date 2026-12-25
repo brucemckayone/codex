@@ -236,3 +236,12 @@ div.dropdown-content.cmenu {
 .dr-sheet__f .dr-btn {
   width: 100%;
 }
+
+/* A portal of theirs in a line (PortalLine.svelte): its rings, where a
+   picture would be. */
+.it__p--rings {
+  display: grid;
+  place-items: center;
+  aspect-ratio: auto;
+  min-height: 3.75rem;
+}

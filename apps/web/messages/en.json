@@ -5689,7 +5689,7 @@
   "drawn_explore_tonight": "Which way tonight?",
   "drawn_explore_everything": "Everything",
   "drawn_explore_say": "{count} {kinds}",
-  "drawn_explore_in_topics": "{count} topics",
+  "drawn_explore_in_topics": "in {count} topics",
   "drawn_explore_all_open": "All of them are open to you.",
   "drawn_explore_one_open": "One is open to you.",
   "drawn_explore_some_open": "{count} are open to you.",
@@ -5782,5 +5782,12 @@
   "drawn_library_clear_no": "Keep it",
   "drawn_library_cleared": "Your history is empty.",
   "drawn_library_saved_of": "Saved: {title}",
-  "drawn_library_failed": "Your library did not load. Nothing here is lost."
+  "drawn_library_failed": "Your library did not load. Nothing here is lost.",
+  "drawn_visit_join": "Join free",
+  "drawn_visit_free": "Free to join, no card.",
+  "drawn_visit_sign_in": "Sign in",
+  "drawn_visit_sign_in_line": "Your library is where you left it",
+  "drawn_visit_more": "More",
+  "drawn_piece_place": "Practice {n} of {total}, in {stage}.",
+  "drawn_piece_open_to_you": "Open to you."
 }

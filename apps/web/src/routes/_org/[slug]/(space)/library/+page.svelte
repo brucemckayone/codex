@@ -1,6 +1,7 @@
 <!--
   Your library, for anyone signed in. What it does is
-  `$lib/library/library-page.svelte`; how it is drawn, OrgLibraryView.
+  `$lib/library/library-page.svelte`; how it is drawn, OrgLibraryView, or the
+  org's look's own page over the same data (`$lib/look/pages`).
 -->
 <script lang="ts">
   import { page } from '$app/state';
@@ -17,4 +18,8 @@
   <title>{part ? PART_NAME[part]() : m.yl_title()} | {data.org.name}</title>
 </svelte:head>
 
-<OrgLibraryView {data} />
+{#if data.drawn}
+  <data.drawn.Page {data} />
+{:else}
+  <OrgLibraryView {data} />
+{/if}
