@@ -97,6 +97,10 @@
   </svg>
 {/snippet}
 
+{#if data.drawn}
+  <!-- The space draws this page itself (`$lib/look/pages`). -->
+  <data.drawn.Page {data} journeySlug={page.params.journeySlug} />
+{:else}
 <section
   class="checkout journey-palette"
   data-org-brand={brandStyle ? '' : undefined}
@@ -300,6 +304,7 @@
     </div>
   </div>
 </section>
+{/if}
 
 <style>
   /* ── Layout only — the palette comes from `journey-palette.css` ──────────────
