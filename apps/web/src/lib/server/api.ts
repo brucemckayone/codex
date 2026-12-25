@@ -185,7 +185,8 @@ import type {
   EnrolledCourseSummary,
   InCoursePracticeData,
   JourneyCourseSummary,
-  PracticeCompletionRecord,
+  PortalEntry,
+  PracticeTick,
 } from '$lib/journeys/types';
 import { logger } from '$lib/observability';
 // Journey PUBLIC sales-page shapes (Codex-2pryk Round-D · WP-3). Same FE-mirror
@@ -1837,6 +1838,14 @@ export function createServerApi(
           `/api/journeys/courses/${courseId}/dashboard`
         ),
 
+      /** Go into a portal: the first time writes the caller down in it. */
+      enterPortal: (courseId: string) =>
+        request<PortalEntry>(
+          'access',
+          `/api/journeys/courses/${courseId}/entry`,
+          { method: 'POST' }
+        ),
+
       /**
        * The member LIBRARY "Your journeys" shelf: every course the caller is
        * enrolled in within one org, each with a progress rollup. The worker
@@ -1864,14 +1873,10 @@ export function createServerApi(
         contentId: string;
         source: CompletionSource;
       }) =>
-        request<PracticeCompletionRecord>(
-          'access',
-          `/api/journeys/practices/completions`,
-          {
-            method: 'POST',
-            body: JSON.stringify(input),
-          }
-        ),
+        request<PracticeTick>('access', `/api/journeys/practices/completions`, {
+          method: 'POST',
+          body: JSON.stringify(input),
+        }),
 
       /**
        * Studio journey INSIGHTS (Codex-2pryk Round-D · WP-7): `live` (financial)

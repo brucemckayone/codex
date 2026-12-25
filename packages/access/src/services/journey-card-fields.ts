@@ -6,9 +6,10 @@
  * a per-card query is O(N) in the rail's size; Codex-kgrdp.23).
  *
  * The curriculum they read is the one the card's counts read
- * (`loadPublishedCurriculumCounts`): non-deleted stages and their PUBLISHED,
- * non-deleted practices. So a topic or a "next" always comes from a practice
- * the card counts.
+ * (`loadCurriculumCounts`): for a topic, non-deleted stages and their
+ * PUBLISHED, non-deleted practices; for a "next", what is on the path of
+ * somebody in the portal (`portal-path.ts`). So either always comes from a
+ * practice the card counts.
  */
 
 import { CONTENT_STATUS } from '@codex/constants';
@@ -25,6 +26,7 @@ import {
   subscriptionTiers,
 } from '@codex/database/schema';
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
+import { onThePath } from './portal-path';
 
 /** Append `value` to the list under `key`, creating the list on first use. */
 function push<V>(map: Map<string, V[]>, key: string, value: V): void {
@@ -265,11 +267,7 @@ export async function loadNextPractices(
       .innerJoin(stagePractices, eq(stagePractices.stageId, courseStages.id))
       .innerJoin(
         content,
-        and(
-          eq(content.id, stagePractices.contentId),
-          eq(content.status, CONTENT_STATUS.PUBLISHED),
-          isNull(content.deletedAt)
-        )
+        and(eq(content.id, stagePractices.contentId), onThePath())
       )
       // In the ON clause, as the dashboard has it: a deleted media item lends
       // no length but never drops its practice.

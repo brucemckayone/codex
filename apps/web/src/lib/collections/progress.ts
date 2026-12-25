@@ -17,6 +17,7 @@ import { browser } from '$app/environment';
 import { registerUserScopedReset } from '$lib/client/user-scoped-state';
 import type {
   CompletionSource,
+  FinishedPortal,
   PracticeCompletionRecord,
 } from '$lib/journeys/types';
 import { logger } from '$lib/observability';
@@ -491,21 +492,24 @@ export function isPracticeComplete(contentId: string): boolean {
  * Mark a practice complete (optimistic). Idempotent — completion is
  * once-per-user, so a second call for an already-complete practice is a no-op
  * (mirrors the `uq_practice_completion_user_content` unique index). Writes the
- * store immediately, then fires the server write; failures are retried by
- * `syncCompletionsToServer`.
+ * store immediately, then sends the server write; failures are retried by
+ * `syncCompletionsToServer`. The write has been made when this returns; what it
+ * answers comes later, and never rejects: the portals this was the last
+ * practice of. None when it was ticked before, or has not reached the server.
  *
  * @param source 'manual' for an explicit action, 'auto' for a media finish.
  */
 export function markPracticeComplete(
   contentId: string,
   source: CompletionSource = 'manual'
-): void {
-  if (!progressCollection) return;
+): Promise<FinishedPortal[]> {
+  if (!progressCollection) return Promise.resolve([]);
   const now = new Date().toISOString();
   const existing = progressCollection.state.get(contentId);
 
   if (existing) {
-    if (existing.practiceCompletedAt) return; // already complete — idempotent
+    // already complete — idempotent
+    if (existing.practiceCompletedAt) return Promise.resolve([]);
     progressCollection.update(contentId, (draft) => {
       draft.practiceCompletedAt = now;
       draft.practiceCompletionSource = source;
@@ -529,8 +533,63 @@ export function markPracticeComplete(
   // The library's own row too: its Continue reads that store, not this one.
   markPracticeDone(contentId, now);
 
-  // Fire the server write; retried on failure by syncCompletionsToServer.
+  // Its own write first, then any that didn't land before it.
+  const sent = sendCompletion(contentId, source);
   void syncCompletionsToServer();
+  return sent;
+}
+
+/**
+ * The completions on their way to the server. The periodic sync and the tick
+ * itself can want to send the same one at once; the server answers only the
+ * first with what it finished, so there is one request and both hear it.
+ */
+const sending = new Map<string, Promise<FinishedPortal[]>>();
+
+/** Send one completion: the portals it finished. Never rejects. */
+function sendCompletion(
+  contentId: string,
+  source: CompletionSource
+): Promise<FinishedPortal[]> {
+  const held = sending.get(contentId);
+  if (held) return held;
+  const sent = persistCompletion(contentId, source).finally(() =>
+    sending.delete(contentId)
+  );
+  sending.set(contentId, sent);
+  return sent;
+}
+
+/**
+ * On a 403 (access revoked) the entry is marked synced, so we stop hammering
+ * the endpoint: the local completion is preserved, and the person learns of
+ * the change on their next navigation. Any other failure leaves it unsynced,
+ * for the next sync.
+ */
+async function persistCompletion(
+  contentId: string,
+  source: CompletionSource
+): Promise<FinishedPortal[]> {
+  if (!progressCollection) return [];
+  const settle = () =>
+    progressCollection.update(contentId, (draft) => {
+      draft.practiceCompletionSyncedAt = new Date().toISOString();
+    });
+  try {
+    const tick = await markPracticeCompleted({ contentId, source });
+    settle();
+    return tick?.finished ?? [];
+  } catch (error) {
+    if (isForbiddenError(error)) {
+      logger.info('Completion save forbidden — access revoked, dropping', {
+        contentId,
+      });
+      settle();
+      return [];
+    }
+    logger.error('Failed to sync completion', { error: errorText(error) });
+    return [];
+  }
 }
 
 /** Completion entries written locally but not yet persisted server-side. */
@@ -545,39 +604,15 @@ export function getUnsyncedCompletions(): PlaybackProgress[] {
   return all;
 }
 
-/**
- * Persist locally-marked completions to the server. Mirrors
- * `syncProgressToServer`: retry on transient failure, and on a 403 (access
- * revoked) mark the entry synced so we stop hammering the endpoint — the local
- * completion is preserved and the user learns of the change on next navigation.
- */
+/** Persist the locally-marked completions that have not reached the server. */
 export async function syncCompletionsToServer(): Promise<void> {
   if (!browser || !progressCollection) return;
 
   for (const entry of getUnsyncedCompletions()) {
-    try {
-      await markPracticeCompleted({
-        contentId: entry.contentId,
-        source: entry.practiceCompletionSource ?? 'manual',
-      });
-      progressCollection.update(entry.contentId, (draft) => {
-        draft.practiceCompletionSyncedAt = new Date().toISOString();
-      });
-    } catch (error) {
-      if (isForbiddenError(error)) {
-        logger.info('Completion save forbidden — access revoked, dropping', {
-          contentId: entry.contentId,
-        });
-        progressCollection.update(entry.contentId, (draft) => {
-          draft.practiceCompletionSyncedAt = new Date().toISOString();
-        });
-        continue;
-      }
-      logger.error('Failed to sync completion', {
-        error: error instanceof Error ? error.message : String(error),
-      });
-      // Will retry next sync.
-    }
+    await sendCompletion(
+      entry.contentId,
+      entry.practiceCompletionSource ?? 'manual'
+    );
   }
 }
 

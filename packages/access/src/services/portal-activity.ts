@@ -5,16 +5,9 @@
  */
 
 import type { DatabaseClient } from '@codex/database';
-import {
-  courseEnrollments,
-  courseStages,
-  courses,
-  stagePractices,
-} from '@codex/database/schema';
-import { and, eq, inArray, isNull } from 'drizzle-orm';
-
-/** A transaction, derived from the client's own `transaction` callback. */
-type Tx = Parameters<Parameters<DatabaseClient['transaction']>[0]>[0];
+import { courseEnrollments } from '@codex/database/schema';
+import { and, eq, inArray } from 'drizzle-orm';
+import { portalsHolding, type Tx } from './portal-path';
 
 /**
  * Stamp now as the last activity on this person's enrollment in every portal
@@ -30,29 +23,13 @@ export async function touchPortalActivity(
   userId: string,
   contentId: string
 ): Promise<void> {
-  const portalsHoldingPiece = db
-    .select({ courseId: courseStages.courseId })
-    .from(stagePractices)
-    .innerJoin(
-      courseStages,
-      and(
-        eq(courseStages.id, stagePractices.stageId),
-        isNull(courseStages.deletedAt)
-      )
-    )
-    .innerJoin(
-      courses,
-      and(eq(courses.id, courseStages.courseId), isNull(courses.deletedAt))
-    )
-    .where(eq(stagePractices.contentId, contentId));
-
   await db
     .update(courseEnrollments)
     .set({ lastActivityAt: new Date() })
     .where(
       and(
         eq(courseEnrollments.userId, userId),
-        inArray(courseEnrollments.courseId, portalsHoldingPiece)
+        inArray(courseEnrollments.courseId, portalsHolding(db, contentId))
       )
     );
 }
