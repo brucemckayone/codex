@@ -80,7 +80,26 @@ export interface SearchOf {
   readonly early: EarlyPress | null;
   /** A result or a topic is about to open its page: the step stays under it. */
   onleave(): void;
+  /**
+   * A look's own finding, among what this browser holds and what the server
+   * found: then it answers from the first letter, and at once. Without it, the
+   * server's answer is ranked as it comes.
+   */
+  readonly find?: SearchFind;
 }
+
+export type SearchFind = (asked: {
+  /** The words, folded; none for a pick with no words. */
+  tokens: readonly string[];
+  server: readonly SearchHit[];
+  place: SearchKind | null;
+}) => {
+  hits: SearchHit[];
+  /** The words that found them, to be marked. */
+  tokens: readonly string[];
+  /** What was typed was read as other words: those. */
+  as: string | null;
+};
 
 export type Search = ReturnType<typeof createSearch>;
 
@@ -137,11 +156,16 @@ export function createSearch(of: SearchOf) {
 
   // ── Derived ──────────────────────────────────────────────────────────
   const gated = $derived(gateSearchQuery(q));
-  const tokens = $derived(gated ? wordsOf(gated) : []);
+  /** The words typed. The server is asked from its floor on; a look that finds here answers from the first letter. */
+  const typed = $derived(of.find ? wordsOf(q) : gated ? wordsOf(gated) : []);
   const pick = $derived(
     scope.kind || scope.topic || scope.maker ? scope : null
   );
-  const showResults = $derived(!!gated || (picked && !!pick));
+  const showResults = $derived(
+    of.find
+      ? typed.length > 0 || (picked && scopeOn(scope))
+      : !!gated || (picked && !!pick)
+  );
   const belowFloor = $derived(isSearchQueryBelowFloor(q));
 
   const startValue = $derived(start.status === 'ok' ? start.value : undefined);
@@ -170,22 +194,30 @@ export function createSearch(of: SearchOf) {
     maker: (id) => makerNames.get(id) ?? null,
   };
 
-  const hits = $derived.by<SearchHit[]>(() => {
+  const fromServer = $derived.by<SearchHit[]>(() => {
     const value =
       read.status === 'ok' || read.status === 'loading'
         ? read.value
         : undefined;
     if (!value) return [];
-    const all = [
+    return [
       ...value.pieces.map(({ piece, description }) =>
         pieceHit(piece, description)
       ),
       ...value.portals.map(portalHit),
     ];
-    return tokens.length
-      ? rankHits(all, tokens, { place, topicName: names.topic })
-      : all;
   });
+  const found = $derived(
+    of.find?.({ tokens: typed, server: fromServer, place }) ?? {
+      hits: typed.length
+        ? rankHits(fromServer, typed, { place, topicName: names.topic })
+        : fromServer,
+      tokens: typed,
+      as: null,
+    }
+  );
+  const hits = $derived(found.hits);
+  const tokens = $derived(found.tokens);
   const arranged = $derived(
     arrangeResults(hits, scope, ctx, {
       tokens,
@@ -222,20 +254,22 @@ export function createSearch(of: SearchOf) {
 
   const liveText = $derived.by(() => {
     if (!showResults) return '';
+    if (of.find && hits.length > 0) return countLine(arranged.count);
     if (read.status === 'failed') return m.search_failed();
-    if (read.status !== 'ok') return m.search_loading();
+    if (of.find ? waiting : read.status !== 'ok') return m.search_loading();
     return countLine(arranged.count);
   });
 
   function countLine(n: number): string {
-    if (!gated)
+    const said = gated ?? (typed.length > 0 ? q.trim() : null);
+    if (!said)
       return n === 1
         ? m.search_pieces_one({ count: '1' })
         : m.search_pieces({ count: String(n) });
-    if (n === 0) return m.search_results_live_none({ q: gated });
+    if (n === 0) return m.search_results_live_none({ q: said });
     return n === 1
-      ? m.search_count_one({ q: gated, where })
-      : m.search_count({ count: String(n), q: gated, where });
+      ? m.search_count_one({ q: said, where })
+      : m.search_count({ count: String(n), q: said, where });
   }
 
   // ── Reads ────────────────────────────────────────────────────────────
@@ -297,6 +331,10 @@ export function createSearch(of: SearchOf) {
         : null
   );
   const readKey = $derived(readArgs ? JSON.stringify(readArgs) : '');
+  /** The server is being asked, or will be once the typing rests: nothing found yet is not nothing. */
+  const waiting = $derived(
+    readKey !== '' && (read.key !== readKey || read.status === 'loading')
+  );
   let debounce: ReturnType<typeof setTimeout> | null = null;
 
   async function readResults(retry = false) {
@@ -650,7 +688,9 @@ export function createSearch(of: SearchOf) {
     scope = next;
     listShown = LIST_PAGE;
     // Nothing typed and nothing narrowed is the start.
-    picked = !!gated || !!(next.kind || next.topic || next.maker);
+    picked = of.find
+      ? scopeOn(next)
+      : !!gated || !!(next.kind || next.topic || next.maker);
   }
 
   function dropChip(facet: ScopeFacet) {
@@ -789,7 +829,7 @@ export function createSearch(of: SearchOf) {
     remember();
     const best =
       screen?.querySelector<HTMLElement>('[data-sr-best]') ??
-      (gated ? navs()[0] : null);
+      (gated || typed.length > 0 ? navs()[0] : null);
     // A desktop opens the best match; a phone puts the keyboard away and keeps the results.
     if (wide.current && best) best.click();
     else field?.blur();
@@ -888,6 +928,14 @@ export function createSearch(of: SearchOf) {
     },
     get tokens() {
       return tokens;
+    },
+    /** What was typed was read as these words, for nothing here has it. */
+    get readAs() {
+      return found.as;
+    },
+    /** What the server finds is still to come. */
+    get waiting() {
+      return waiting;
     },
     get showResults() {
       return showResults;
