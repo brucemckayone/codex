@@ -15,38 +15,23 @@
   - Keep <name> while it ends; Stay yearly while a move to monthly waits;
     Change card while a payment is due (nothing else until then).
 
-  One panel open at a time, under its plan. Every write answers with the
-  plan's new row, which replaces it here; nothing is read again.
+  One panel open at a time, under its plan. What each press does is
+  `$lib/membership/portal-plans.svelte`, shared with the drawn look.
 -->
 <script lang="ts">
-  import type {
-    CoursePlanBillingPreview,
-    PlanPaymentMethod,
-  } from '@codex/shared-types';
-  import { SvelteSet } from 'svelte/reactivity';
+  import type { PlanPaymentMethod } from '@codex/shared-types';
   import { AlertCircleIcon, CheckIcon } from '$lib/components/ui/Icon';
   import { coverLights, rgbCss } from '$lib/components/ui/PortalWorld/world-colours';
-  import { toast } from '$lib/components/ui/Toast';
+  import { billingOptions, planView, retryOf } from '$lib/membership/course-plans';
+  import { confirmWords } from '$lib/membership/plan';
   import {
-    actsOf,
-    billingOptions,
-    coursePlanChangeInput,
-    planView,
-    retryOf,
-    stayYearly,
-  } from '$lib/membership/course-plans';
-  import { type MoveRefusal, PlanChange } from '$lib/membership/plan-change.svelte';
-  import { confirmWords, type Interval } from '$lib/membership/plan';
-  import {
-    cancelCourseSubscription,
-    changeCoursePlanBilling,
-    keepCoursePlanBilling,
-    previewCoursePlanBillingChange,
-    reactivateCourseSubscription,
-  } from '$lib/remote/subscription.remote';
+    createPortalPlans,
+    keepWords,
+    planRefusalWords,
+  } from '$lib/membership/portal-plans.svelte';
   import type { PortalLook } from '$lib/server/membership-page';
   import type { UserCourseSubscription } from '$lib/types';
-  import { formatPrice, formatSentenceDate } from '$lib/utils/format';
+  import { formatSentenceDate } from '$lib/utils/format';
   import { getThumbnailSrcset, getThumbnailUrl } from '$lib/utils/image';
   import * as m from '$paraglide/messages';
 
@@ -67,140 +52,15 @@
 
   const uid = $props.id();
 
-  /** Each plan as the last answer about it says (a write's answer replaces it). */
-  let shown = $state<UserCourseSubscription[]>([]);
-  $effect.pre(() => {
-    shown = [...plans];
+  const held = createPortalPlans({
+    plans: () => plans,
+    orgId: () => orgId,
+    onpaid: () => onpaid(),
   });
+  const { change, toggle, stay, cancel, keep } = held;
 
   const lookOf = (plan: UserCourseSubscription) =>
     looks.find((look) => look.courseId === plan.course.id) ?? null;
-
-  /** Plans whose preview said the portal is not sold both ways. */
-  const notSold = new SvelteSet<string>();
-
-  let open = $state<{ id: string; what: 'change' | 'cancel' } | null>(null);
-  let busy = $state<string | null>(null);
-
-  function replace(next: UserCourseSubscription) {
-    shown = shown.map((plan) => (plan.id === next.id ? next : plan));
-  }
-
-  type Target = { id: string; plan: UserCourseSubscription; interval: Interval };
-
-  const change = new PlanChange<Target, CoursePlanBillingPreview, UserCourseSubscription>({
-    preview: (target) =>
-      previewCoursePlanBillingChange({
-        courseSubscriptionId: target.plan.id,
-        organizationId: orgId,
-        billingInterval: target.interval,
-      }),
-    commit: (target, preview) =>
-      changeCoursePlanBilling(
-        coursePlanChangeInput(target.plan, orgId, target.interval, preview)
-      ),
-    done: (next, target, preview) => {
-      replace(next);
-      open = null;
-      const name = target.plan.course.title;
-      if (preview.takesEffect === 'now') {
-        toast.success(
-          m.membership_pp_done_yearly({
-            name,
-            due: formatPrice(preview.amountDueCents),
-          })
-        );
-        onpaid();
-        return;
-      }
-      toast.add({
-        title: m.membership_pp_done_monthly({
-          name,
-          date: formatSentenceDate(target.plan.currentPeriodEnd),
-        }),
-        variant: 'neutral',
-        action: { label: m.you_undo(), onPress: () => void stay(next) },
-      });
-    },
-  });
-
-  function refusalWords(why: MoveRefusal | null): string {
-    if (why === 'not-sold') return m.membership_pp_not_sold();
-    if (why === 'due') return m.membership_pp_due_first();
-    if (why === 'declined') return m.membership_declined();
-    return m.membership_refused();
-  }
-
-  // A preview that says the portal is not sold both ways takes Change away.
-  $effect(() => {
-    const chosen = change.chosen;
-    if (change.refusal === 'not-sold' && chosen) notSold.add(chosen.plan.id);
-  });
-
-  function toggle(plan: UserCourseSubscription, what: 'change' | 'cancel') {
-    change.notNow();
-    open = open?.id === plan.id && open.what === what ? null : { id: plan.id, what };
-  }
-
-  async function stay(plan: UserCourseSubscription) {
-    busy = plan.id;
-    const answer = await stayYearly(plan, orgId, keepCoursePlanBilling);
-    busy = null;
-    if (!answer.ok) {
-      toast.error(m.membership_refused());
-      return;
-    }
-    replace(answer.plan);
-    toast.success(m.membership_pp_stayed({ name: plan.course.title }));
-  }
-
-  async function cancel(plan: UserCourseSubscription) {
-    busy = plan.id;
-    const answer = await cancelCourseSubscription({ courseSubscriptionId: plan.id }).catch(
-      () => ({ success: false as const })
-    );
-    busy = null;
-    if (!answer.success) {
-      toast.error(m.membership_refused());
-      return;
-    }
-    replace(answer.data);
-    open = null;
-    toast.add({
-      title: m.membership_pp_cancelled({
-        name: plan.course.title,
-        date: formatSentenceDate(plan.currentPeriodEnd),
-      }),
-      variant: 'neutral',
-      action: { label: m.you_undo(), onPress: () => void keep(answer.data) },
-    });
-  }
-
-  async function keep(plan: UserCourseSubscription) {
-    busy = plan.id;
-    const answer = await reactivateCourseSubscription({ courseSubscriptionId: plan.id }).catch(
-      () => ({ success: false as const, detailsCode: undefined })
-    );
-    busy = null;
-    if (!answer.success) {
-      toast.error(
-        'detailsCode' in answer && answer.detailsCode === 'COURSE_NOT_ON_SALE'
-          ? m.membership_pp_off_sale()
-          : m.membership_refused()
-      );
-      return;
-    }
-    replace(answer.data);
-    toast.success(
-      m.membership_pp_kept({
-        name: plan.course.title,
-        date: formatSentenceDate(answer.data.currentPeriodEnd),
-      })
-    );
-  }
-
-  /** H's `shortName`: a long name is "it" on its button. */
-  const shortName = (name: string) => (name.length > 24 ? m.membership_pp_keep_it() : m.membership_pp_keep({ name }));
 
   /** The plan's own colours, read once from its cover (as Portals' cards are). */
   function lit(node: HTMLElement, cover: string | null) {
@@ -221,10 +81,10 @@
 
 <section class="mem-part mem-part--pp" data-pp="panels" aria-labelledby="{uid}-h">
   <h2 class="mem-h" id="{uid}-h">
-    {m.membership_pp_title()} <span class="mem-count">{shown.length}</span>
+    {m.membership_pp_title()} <span class="mem-count">{held.shown.length}</span>
   </h2>
   <p class="mem-quiet">
-    {shown.length === 1
+    {held.shown.length === 1
       ? member
         ? m.membership_pp_lede_one_member()
         : m.membership_pp_lede_one()
@@ -233,10 +93,10 @@
         : m.membership_pp_lede_many()}
   </p>
   <ul class="mem-pps">
-    {#each shown as plan (plan.id)}
+    {#each held.shown as plan (plan.id)}
       {@const view = planView(plan, lookOf(plan), retryOf(cards, 'course', plan.id))}
-      {@const acts = actsOf(plan, notSold.has(plan.id))}
-      {@const isOpen = open?.id === plan.id ? open.what : null}
+      {@const acts = held.actsOf(plan)}
+      {@const isOpen = held.openOf(plan)}
       <li class="mem-pp" data-plan={plan.id} data-state={view.state} use:lit={view.cover}>
         {#if view.cover}
           <span class="mem-pp__cover" aria-hidden="true">
@@ -258,15 +118,15 @@
           <p class="mem-plan__text mem-pp__opens">{view.opens}</p>
           <p class="mem-pp__acts">
             {#if acts.kind === 'keep'}
-              <button type="button" class="mem-btn" data-v="on-media" disabled={busy === plan.id} onclick={() => keep(plan)}>
-                {shortName(plan.course.title)}
+              <button type="button" class="mem-btn" data-v="on-media" disabled={held.busy === plan.id} onclick={() => keep(plan)}>
+                {keepWords(plan.course.title)}
               </button>
             {:else if acts.kind === 'card'}
               <button type="button" class="mem-btn" data-v="on-media" disabled={cardOpening} onclick={onchangecard}>
                 {cardOpening ? m.membership_card_opening() : m.membership_change_card()}
               </button>
             {:else if acts.kind === 'stay'}
-              <button type="button" class="mem-btn" data-v="on-media" disabled={busy === plan.id} onclick={() => stay(plan)}>
+              <button type="button" class="mem-btn" data-v="on-media" disabled={held.busy === plan.id} onclick={() => stay(plan)}>
                 {m.membership_stay_yearly()}
               </button>
             {:else if acts.kind === 'manage'}
@@ -310,11 +170,11 @@
                 {#if member}<li><CheckIcon /><span>{m.membership_pp_tick_member()}</span></li>{/if}
               </ul>
               <p class="mem-acts">
-                <button type="button" class="mem-btn" data-v="quiet" disabled={busy === plan.id} onclick={() => cancel(plan)}>
-                  {busy === plan.id ? m.membership_cancelling() : m.membership_cancel_on({ date })}
+                <button type="button" class="mem-btn" data-v="quiet" disabled={held.busy === plan.id} onclick={() => cancel(plan)}>
+                  {held.busy === plan.id ? m.membership_cancelling() : m.membership_cancel_on({ date })}
                 </button>
-                <button type="button" class="mem-btn" data-v="primary" onclick={() => (open = null)}>
-                  {shortName(plan.course.title)}
+                <button type="button" class="mem-btn" data-v="primary" onclick={held.close}>
+                  {keepWords(plan.course.title)}
                 </button>
               </p>
             {:else}
@@ -377,7 +237,7 @@
                           {/if}
                         {/each}
                         {#if change.refusal}
-                          <p class="mem-err" role="alert"><AlertCircleIcon /><span>{refusalWords(change.refusal)}</span></p>
+                          <p class="mem-err" role="alert"><AlertCircleIcon /><span>{planRefusalWords(change.refusal)}</span></p>
                         {/if}
                       </div>
                     {/if}

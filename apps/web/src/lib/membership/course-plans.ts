@@ -26,7 +26,12 @@ import type { UserCourseSubscription } from '$lib/types';
 import { formatPrice, formatSentenceDate } from '$lib/utils/format';
 import { spelled } from '$lib/you/place';
 import * as m from '$paraglide/messages';
-import { type Interval, type PlanOption, priceWords } from './plan';
+import {
+  type Interval,
+  type PlanOption,
+  priceWords,
+  type SayPrice,
+} from './plan';
 import type { CommandAnswer } from './plan-change.svelte';
 
 /** What a plan offers to be pressed, by its state. */
@@ -90,7 +95,8 @@ export function planView(
     JourneyCardView,
     'coverImageUrl' | 'world' | 'stageCount' | 'practiceCount'
   > | null,
-  retryAt: string | null
+  retryAt: string | null,
+  say: SayPrice = formatPrice
 ): PlanView {
   const state = stateOf(plan);
   const status =
@@ -103,7 +109,7 @@ export function planView(
         : plan.waitingBilling?.interval === 'month'
           ? m.membership_pp_to_monthly({
               date: dateOf(plan.waitingBilling.effectiveAt),
-              price: formatPrice(plan.waitingBilling.amountCents),
+              price: say(plan.waitingBilling.amountCents),
             })
           : m.membership_status_renews({ date: dateOf(plan.currentPeriodEnd) });
   return {
@@ -112,7 +118,7 @@ export function planView(
     price:
       plan.amountCents === null
         ? ''
-        : priceWords(plan.amountCents, plan.billingInterval),
+        : priceWords(plan.amountCents, plan.billingInterval, say),
     status,
     opens:
       look && look.stageCount > 0
