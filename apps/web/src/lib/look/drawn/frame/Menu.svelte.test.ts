@@ -140,6 +140,13 @@ describe('Membership', () => {
   });
 });
 
+it('covers the whole screen, so it has no line down its side', async () => {
+  await draw();
+  const sheet = document.querySelector<HTMLElement>('[role="dialog"]');
+  expect(sheet?.hasAttribute('data-edgeless')).toBe(true);
+  expect(sheet?.style.maxWidth).toBe('100vw');
+});
+
 it('shuts when the screen becomes wide enough for the panel', async () => {
   wide = true;
   expect(await draw()).toEqual(['shut']);

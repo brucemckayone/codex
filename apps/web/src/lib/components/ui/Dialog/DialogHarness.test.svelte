@@ -20,6 +20,7 @@
     sheet?: boolean;
     flush?: boolean;
     floating?: boolean;
+    edge?: boolean;
     closeButton?: boolean;
     footerAlign?: 'end' | 'between';
     placement?: 'center' | 'top' | 'bottom';
@@ -52,6 +53,7 @@
     sheet,
     flush,
     floating,
+    edge,
     closeButton,
     footerAlign,
     placement,
@@ -88,6 +90,7 @@
     {sheet}
     {flush}
     {floating}
+    {edge}
     {closeButton}
     {placement}
     {maxWidth}
