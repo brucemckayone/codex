@@ -76,6 +76,38 @@ describe('readInsidePractice: one for the team', () => {
   });
 });
 
+describe('readInsidePractice: what the piece says of itself', () => {
+  it('its description in plain words, and its topics', async () => {
+    seen.part = {
+      description: JSON.stringify({
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [{ type: 'text', text: 'Slow down.' }],
+          },
+        ],
+      }),
+      topics: [{ name: 'Healing', slug: 'healing' }],
+    };
+    expect(await read()).toMatchObject({
+      value: {
+        description: 'Slow down.',
+        topics: [{ name: 'Healing', slug: 'healing' }],
+      },
+    });
+  });
+
+  it('none of either, and an older worker that sends neither', async () => {
+    for (const part of [{ description: null, topics: [] }, {}]) {
+      seen.part = part;
+      expect(await read()).toMatchObject({
+        value: { description: null, topics: [] },
+      });
+    }
+  });
+});
+
 describe('readInsideAbout: the words and the picture', () => {
   const drawn = (name: string) => ({
     paper: `/${name}-paper.webp`,

@@ -47,6 +47,10 @@ describe('listUserLibrary — a practice marked done leaves Continue', () => {
   let donePracticeId: string;
   /** Half played by the viewer; marked done by another person only. */
   let underWayId: string;
+  /** Marked done by the viewer, and never played. */
+  let onlyTickedId: string;
+  /** Never played, and marked done by another person only. */
+  let untouchedId: string;
 
   beforeAll(async () => {
     db = setupTestDatabase();
@@ -87,6 +91,8 @@ describe('listUserLibrary — a practice marked done leaves Continue', () => {
 
     donePracticeId = (await createPublishedContent('done-practice')).id;
     underWayId = (await createPublishedContent('under-way')).id;
+    onlyTickedId = (await createPublishedContent('only-ticked')).id;
+    untouchedId = (await createPublishedContent('untouched')).id;
 
     // Both half played by the viewer: under way by playback alone.
     await db.insert(videoPlayback).values([
@@ -110,6 +116,8 @@ describe('listUserLibrary — a practice marked done leaves Continue', () => {
       { userId: viewerId, contentId: donePracticeId, source: 'manual' },
       // Someone else's completion must not touch the viewer's Continue.
       { userId: otherUserId, contentId: underWayId, source: 'manual' },
+      { userId: viewerId, contentId: onlyTickedId, source: 'manual' },
+      { userId: otherUserId, contentId: untouchedId, source: 'manual' },
     ]);
   });
 
@@ -198,5 +206,36 @@ describe('listUserLibrary — a practice marked done leaves Continue', () => {
     expect(underWay?.progress?.practiceCompletedAt).toBeNull();
     // Playback alone still reads as under way: the mark is a separate fact.
     expect(done?.progress?.completed).toBe(false);
+    // The row says it too, the same date.
+    expect(done?.practiceCompletedAt).toBe(done?.progress?.practiceCompletedAt);
+    expect(underWay?.practiceCompletedAt).toBeNull();
+  });
+
+  it('one ticked and never played says when on its row, and has no made-up place', async () => {
+    const { items } = await list('all');
+    const ticked = items.find((i) => i.content.id === onlyTickedId);
+    expect(ticked?.practiceCompletedAt).toEqual(expect.any(String));
+    expect(ticked?.progress).toBeNull();
+    const untouched = items.find((i) => i.content.id === untouchedId);
+    expect(untouched).toMatchObject({
+      practiceCompletedAt: null,
+      progress: null,
+    });
+  });
+
+  it('is finished, and not still to begin: each filter, and its count', async () => {
+    const read = async (filter: ListUserLibraryInput['filter']) => {
+      const { items, pagination } = await list(filter);
+      return {
+        ids: items.map((i) => i.content.id).sort(),
+        total: pagination.total,
+      };
+    };
+    expect(await read('completed')).toEqual({
+      ids: [donePracticeId, onlyTickedId].sort(),
+      total: 2,
+    });
+    expect(await read('not_started')).toEqual({ ids: [untouchedId], total: 1 });
+    expect(await read('in_progress')).toEqual({ ids: [underWayId], total: 1 });
   });
 });
