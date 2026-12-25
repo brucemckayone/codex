@@ -130,6 +130,12 @@
     gap: 0.3rem 1rem;
   }
 }
+/* very large text: the foot's ways in one column, or the second runs off the phone */
+@media (max-width: 19rem) {
+  .vf nav {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 /* very large text: the mark and the two strokes, their words still read out */
 @container (max-width: 16rem) {
   .vb :is(.dr-me span, .dr-burger > span) {
