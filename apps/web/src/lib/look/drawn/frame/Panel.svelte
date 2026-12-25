@@ -93,11 +93,17 @@
     setFolded(!folded);
   }
 
+  // A client-only mark: awake, its handlers live (an end-to-end test waits for it).
+  let ready = $state(false);
+  $effect(() => {
+    ready = true;
+  });
+
   // ── Where they are: from the press, before the next page has loaded ──
   const places = drawnPlaces();
   const path = $derived(markedUrl().pathname);
   const at = $derived(placeAt(places, path));
-  const isAt = (href: string) => (path === href ? 'page' : undefined);
+  const isAt = (href: string) => (path === href ? ('page' as const) : undefined);
 
   const payments = usePaymentsDue(() => org.id);
   const due = $derived(payments.due.length);
@@ -112,6 +118,7 @@
   id="{uid}-panel"
   aria-label={org.name}
   data-over={over && folded ? '' : undefined}
+  data-ready={ready ? '' : undefined}
   onpointerenter={(event) => event.pointerType === 'mouse' && peek(true)}
   {onpointerleave}
   {onfocusin}
@@ -157,7 +164,7 @@
 
     <div class="dr-panel__foot">
       {#if studio.canAccessStudio}
-        <a class="dr-panel__a" href={studio.studioHref}><Icon name="more" /><span class="ink-under">{m.nav_studio()}</span></a>
+        <a class="dr-panel__a" href={studio.studioHref}><Icon name="studio" /><span class="ink-under">{m.nav_studio()}</span></a>
       {/if}
       {#if membership}
         <a class="dr-panel__a" href="/membership" aria-current={isAt('/membership')}>

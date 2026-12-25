@@ -114,8 +114,7 @@ export const drawIn = {
       y = now;
       lifted = now > LIFTED;
       if (!dy || !can() || performance.now() < heldUntil) return;
-      // Behind an open Menu, and past either end of the page, nothing moves.
-      if (root.style.overflow === 'hidden') return;
+      // Past either end of the page (a phone's page springs there) nothing moves.
       if (now < 0 || now > root.scrollHeight - window.innerHeight + 1) return;
       direction = Math.sign(dy);
       cancelAnimationFrame(frame);
