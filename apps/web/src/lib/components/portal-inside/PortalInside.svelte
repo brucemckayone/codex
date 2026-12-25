@@ -31,7 +31,6 @@
   import '$lib/styles/prose.css';
   import {
     loadCourseCompletionsFromServer,
-    markPracticeComplete,
     type PlaybackProgress,
     progressCollection,
     useLiveQuery,
@@ -41,7 +40,7 @@
   import { stageArc, type WorldArc } from '$lib/components/ui/PortalWorld/world-model';
   import type { CourseDashboardData } from '$lib/journeys/types';
   import { AT_HOME, insideHref, practiceKey } from '$lib/portals/inside/address';
-  import { goIn } from '$lib/portals/inside/entry';
+  import { goIn, tickOff } from '$lib/portals/inside/entry';
   import {
     daysAway,
     doneLine,
@@ -203,7 +202,7 @@
     const j = just;
     if (!j) return;
     just = null;
-    markPracticeComplete(j.contentId, j.source);
+    void tickOff(dashboard, orgId, j.contentId, j.source);
   }
 
   const plainClick = (e?: MouseEvent) =>

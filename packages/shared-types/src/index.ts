@@ -106,6 +106,7 @@ export type {
   PortalWorldId,
   PracticeCompletionRecord,
   PracticeContentType,
+  PracticeTick,
   ResolvedSectionDesign,
   ResourceType,
   SectionDesign,

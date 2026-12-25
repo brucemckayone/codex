@@ -11,213 +11,28 @@ import { randomUUID } from 'node:crypto';
 import {
   content,
   courseEnrollments,
-  courseStages,
-  courses,
-  courseTierAccess,
-  entitlements,
-  organizations,
-  practiceCompletions,
-  stagePractices,
   subscriptions,
-  subscriptionTiers,
-  users,
 } from '@codex/database/schema';
-import {
-  type PurchaseService,
-  writeCoursePurchaseEntitlement,
-} from '@codex/purchase';
+import { writeCoursePurchaseEntitlement } from '@codex/purchase';
 import { ForbiddenError } from '@codex/service-errors';
-import {
-  createTestContentInput,
-  createTestSubscriptionInput,
-  createTestTierInput,
-  createUniqueSlug,
-  type Database,
-  seedTestUsers,
-  setupTestDatabase,
-  takeFirst,
-  teardownTestDatabase,
-} from '@codex/test-utils';
-import { and, eq, inArray } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { ContentAccessService } from '../ContentAccessService';
+import { eq } from 'drizzle-orm';
+import { afterAll, describe, expect, it } from 'vitest';
 import { CourseInsightsService } from '../course-insights-service';
-import { CourseJourneyService } from '../course-journey-service';
+import { DAY, portalWorld } from './helpers/portal-world';
 
-const DAY = 86_400_000;
+const world = await portalWorld();
+const { db, journey, access, orgId } = world;
+const { newOrg, person, portal, stage, practice, tick, rows, needsEntry } =
+  world;
+
+afterAll(() => world.clear());
 
 describe('going into a portal', () => {
-  let db: Database;
-  let journey: CourseJourneyService;
-  let access: ContentAccessService;
-  let creator: string;
-  let orgId: string;
-  let tierId: string;
-  let people: string[] = [];
-  const orgIds: string[] = [];
-
-  async function newOrg(deleted = false) {
-    const { id } = takeFirst(
-      await db
-        .insert(organizations)
-        .values({
-          name: 'Entry Org',
-          slug: createUniqueSlug('entry'),
-          deletedAt: deleted ? new Date() : null,
-        })
-        .returning()
-    );
-    orgIds.push(id);
-    return id;
-  }
-
-  /** Somebody new, a member unless told otherwise. */
-  async function person(membership: 'live' | 'ended' | 'none' = 'live') {
-    const [id] = await seedTestUsers(db, 1);
-    if (!id) throw new Error('failed to seed a user');
-    people.push(id);
-    if (membership !== 'none') {
-      await db.insert(subscriptions).values(
-        createTestSubscriptionInput(id, orgId, tierId, {
-          currentPeriodStart: new Date(Date.now() - 40 * DAY),
-          currentPeriodEnd: new Date(
-            Date.now() + (membership === 'live' ? 10 : -10) * DAY
-          ),
-        })
-      );
-    }
-    return id;
-  }
-
-  /** A portal the membership opens, with one stage. */
-  async function portal(values: Partial<typeof courses.$inferInsert> = {}) {
-    const row = takeFirst(
-      await db
-        .insert(courses)
-        .values({
-          organizationId: orgId,
-          creatorId: creator,
-          slug: createUniqueSlug('portal'),
-          title: 'Bone Deep',
-          status: 'published',
-          publishedAt: new Date(),
-          ...values,
-        })
-        .returning()
-    );
-    if (row.organizationId === orgId) {
-      await db
-        .insert(courseTierAccess)
-        .values({ courseId: row.id, tierId, organizationId: orgId });
-    }
-    const stageId = await stage(row.id, 1);
-    return { id: row.id, stageId };
-  }
-
-  async function stage(courseId: string, sortOrder: number, deleted = false) {
-    return takeFirst(
-      await db
-        .insert(courseStages)
-        .values({
-          courseId,
-          name: `Stage ${sortOrder}`,
-          sortOrder,
-          deletedAt: deleted ? new Date() : null,
-        })
-        .returning()
-    ).id;
-  }
-
-  async function practice(
-    stageId: string,
-    values: Parameters<typeof createTestContentInput>[1] = {}
-  ) {
-    const { id } = takeFirst(
-      await db
-        .insert(content)
-        .values(
-          createTestContentInput(creator, {
-            organizationId: orgId,
-            status: 'published',
-            ...values,
-          })
-        )
-        .returning()
-    );
-    await db.insert(stagePractices).values({ stageId, contentId: id });
-    return id;
-  }
-
-  const tick = (userId: string, contentId: string, day: string) =>
-    db.insert(practiceCompletions).values({
-      userId,
-      contentId,
-      source: 'manual',
-      completedAt: new Date(day),
-    });
-
-  const rows = (userId: string, courseId: string) =>
-    db
-      .select()
-      .from(courseEnrollments)
-      .where(
-        and(
-          eq(courseEnrollments.userId, userId),
-          eq(courseEnrollments.courseId, courseId)
-        )
-      );
-
-  const needsEntry = async (userId: string, courseId: string) =>
-    (await journey.getCourseDashboard(userId, courseId))?.enrollment.needsEntry;
-
   const refusal = (userId: string, courseId: string) =>
     journey.enterPortal(userId, courseId).then(
       () => 'let in',
       (error: unknown) => error
     );
-
-  beforeAll(async () => {
-    db = setupTestDatabase();
-    journey = new CourseJourneyService({
-      db,
-      environment: 'test',
-      offers: undefined,
-    });
-    access = new ContentAccessService({
-      db,
-      environment: 'test',
-      r2: { generateSignedUrl: vi.fn(), getObjectText: vi.fn() },
-      purchaseService: {
-        verifyPurchase: vi.fn(async () => false),
-      } as unknown as PurchaseService,
-    });
-    creator = takeFirst(await seedTestUsers(db, 1));
-    people = [creator];
-    orgId = await newOrg();
-    tierId = takeFirst(
-      await db
-        .insert(subscriptionTiers)
-        .values(createTestTierInput(orgId, { sortOrder: 1 }))
-        .returning()
-    ).id;
-  });
-
-  afterAll(async () => {
-    await db
-      .delete(subscriptions)
-      .where(inArray(subscriptions.organizationId, orgIds));
-    await db
-      .delete(entitlements)
-      .where(inArray(entitlements.organizationId, orgIds));
-    await db.delete(courses).where(inArray(courses.organizationId, orgIds));
-    await db.delete(content).where(inArray(content.organizationId, orgIds));
-    await db
-      .delete(subscriptionTiers)
-      .where(inArray(subscriptionTiers.organizationId, orgIds));
-    await db.delete(organizations).where(inArray(organizations.id, orgIds));
-    await db.delete(users).where(inArray(users.id, people));
-    await teardownTestDatabase();
-  });
 
   describe('somebody it is open to', () => {
     it('is written down the first time, as using it now, and never again', async () => {

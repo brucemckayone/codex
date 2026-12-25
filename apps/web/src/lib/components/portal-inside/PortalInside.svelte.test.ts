@@ -20,7 +20,6 @@ vi.mock('$app/navigation', () => ({
 vi.mock('$lib/remote/inside.remote', () => ({ readPracticeInside: vi.fn() }));
 vi.mock('$lib/collections', () => ({
   loadCourseCompletionsFromServer: vi.fn(),
-  markPracticeComplete: vi.fn(),
   progressCollection: {},
   useLiveQuery: () => ({ data: [] }),
 }));
@@ -29,7 +28,7 @@ vi.mock('$lib/components/player/global-player.svelte', () => ({
 }));
 vi.mock('$lib/portals/take-over', () => ({ takeOverPage: () => () => {} }));
 const goIn = vi.hoisted(() => vi.fn(async () => null));
-vi.mock('$lib/portals/inside/entry', () => ({ goIn }));
+vi.mock('$lib/portals/inside/entry', () => ({ goIn, tickOff: vi.fn() }));
 
 const { default: PortalInside } = await import('./PortalInside.svelte');
 

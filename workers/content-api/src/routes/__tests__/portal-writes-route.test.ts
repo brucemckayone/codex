@@ -1,5 +1,6 @@
 /**
- * Going into a portal, on the route: the person comes from the session, a
+ * What somebody writes down in a portal, on its routes: that they have gone
+ * in, and each practice they tick off. The person comes from the session, a
  * refusal reaches them as one, and their own version moves only when
  * something was written (their other tabs then read their portals again).
  *
@@ -13,7 +14,7 @@ interface ProcedureConfig {
   handler: (ctx: unknown) => Promise<unknown>;
 }
 interface ShimRequest {
-  req: { param: () => Record<string, string> };
+  req: { param: () => Record<string, string>; json: () => Promise<unknown> };
   get: (key: string) => unknown;
   json: (body: unknown, status?: number) => unknown;
 }
@@ -31,7 +32,10 @@ vi.mock('@codex/worker-utils', async (importOriginal) => {
     return c.json({
       data: await config.handler({
         user: { id: 'the-session-user' },
-        input: { params: c.req.param() },
+        input: {
+          params: c.req.param(),
+          body: await c.req.json().catch(() => undefined),
+        },
         services: c.get('__testServices'),
         env: { CACHE_KV: {} },
         executionCtx: { waitUntil: () => {} },
@@ -59,28 +63,49 @@ const entry = (first: boolean, finished: (typeof DONE)[] = []) => ({
   finished,
 });
 
+const CONTENT_ID = '3c000000-0000-4000-8000-000000000001';
+const tick = (first: boolean, finished: (typeof DONE)[] = []) => ({
+  contentId: CONTENT_ID,
+  completedAt: '2026-05-05T10:00:00.000Z',
+  source: 'manual',
+  first,
+  finished,
+});
+
 const enterPortal = vi.fn();
-async function goIn() {
+const recordPracticeCompletion = vi.fn();
+const mayTick = vi.fn();
+function post(path: string, body?: unknown) {
   const app = new Hono<{ Variables: Record<string, unknown> }>();
   app.use('*', async (c, next) => {
-    c.set('__testServices', { courseJourney: { enterPortal } });
+    c.set('__testServices', {
+      courseJourney: { enterPortal, recordPracticeCompletion },
+      access: { mayTick },
+    });
     await next();
   });
   app.route('/api/journeys', journeys);
   app.onError((error, c) =>
     c.json({}, (error as unknown as { statusCode: 403 | 500 }).statusCode)
   );
-  return app.request(`/api/journeys/courses/${COURSE_ID}/entry`, {
+  return app.request(`/api/journeys${path}`, {
     method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
   });
 }
+const goIn = () => post(`/courses/${COURSE_ID}/entry`);
+const tickOff = () =>
+  post('/practices/completions', { contentId: CONTENT_ID, source: 'manual' });
+
+beforeEach(() => {
+  enterPortal.mockReset();
+  recordPracticeCompletion.mockReset();
+  mayTick.mockReset().mockResolvedValue(true);
+  invalidateUserLibrary.mockReset();
+});
 
 describe('POST /courses/:courseId/entry', () => {
-  beforeEach(() => {
-    enterPortal.mockReset();
-    invalidateUserLibrary.mockReset();
-  });
-
   it('needs somebody signed in, and is about nobody else', async () => {
     enterPortal.mockResolvedValue(entry(true));
     const res = await goIn();
@@ -115,5 +140,31 @@ describe('POST /courses/:courseId/entry', () => {
     enterPortal.mockRejectedValue(new InternalServiceError('lost'));
     expect((await goIn()).status).toBe(500);
     expect(invalidateUserLibrary).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('POST /practices/completions', () => {
+  it('answers the portals it finished, and moves their version', async () => {
+    recordPracticeCompletion.mockResolvedValue(tick(true, [DONE]));
+    const res = await tickOff();
+    expect(await res.json()).toEqual({ data: tick(true, [DONE]) });
+    expect(recordPracticeCompletion.mock.calls).toEqual([
+      ['the-session-user', CONTENT_ID, 'manual'],
+    ]);
+    expect(invalidateUserLibrary).toHaveBeenCalledTimes(1);
+  });
+
+  it('moves nothing for a repeat', async () => {
+    recordPracticeCompletion.mockResolvedValue(tick(false));
+    expect((await tickOff()).status).toBe(200);
+    expect(invalidateUserLibrary).not.toHaveBeenCalled();
+  });
+
+  it('refuses a piece that is not open to them, before anything is written', async () => {
+    mayTick.mockResolvedValue(false);
+    expect((await tickOff()).status).toBe(403);
+    expect(mayTick.mock.calls).toEqual([['the-session-user', CONTENT_ID]]);
+    expect(recordPracticeCompletion).not.toHaveBeenCalled();
+    expect(invalidateUserLibrary).not.toHaveBeenCalled();
   });
 });

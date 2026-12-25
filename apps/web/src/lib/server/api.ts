@@ -186,7 +186,7 @@ import type {
   InCoursePracticeData,
   JourneyCourseSummary,
   PortalEntry,
-  PracticeCompletionRecord,
+  PracticeTick,
 } from '$lib/journeys/types';
 import { logger } from '$lib/observability';
 // Journey PUBLIC sales-page shapes (Codex-2pryk Round-D · WP-3). Same FE-mirror
@@ -1873,14 +1873,10 @@ export function createServerApi(
         contentId: string;
         source: CompletionSource;
       }) =>
-        request<PracticeCompletionRecord>(
-          'access',
-          `/api/journeys/practices/completions`,
-          {
-            method: 'POST',
-            body: JSON.stringify(input),
-          }
-        ),
+        request<PracticeTick>('access', `/api/journeys/practices/completions`, {
+          method: 'POST',
+          body: JSON.stringify(input),
+        }),
 
       /**
        * Studio journey INSIGHTS (Codex-2pryk Round-D · WP-7): `live` (financial)

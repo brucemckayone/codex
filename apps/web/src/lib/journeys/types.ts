@@ -145,6 +145,14 @@ export interface PracticeCompletionRecord {
   source: CompletionSource;
 }
 
+/** What ticking a practice off answers. An older worker sends neither field. */
+export interface PracticeTick extends PracticeCompletionRecord {
+  /** False for a repeat: it was ticked already, here or on another device. */
+  first?: boolean;
+  /** The portals this tick has just finished: none for a repeat. */
+  finished?: FinishedPortal[];
+}
+
 /**
  * Everything the dashboard needs after the `canEnterCourse` gate passes:
  * enrollment, the ordered curriculum, and the server-known completions.

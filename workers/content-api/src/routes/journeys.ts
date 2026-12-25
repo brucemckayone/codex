@@ -4,7 +4,7 @@ import type {
   DroppedEngraving,
   ImageProcessingService,
 } from '@codex/image-processing';
-import { ValidationError } from '@codex/service-errors';
+import { ForbiddenError, ValidationError } from '@codex/service-errors';
 import type {
   ContentCourseLinks,
   CourseCardSummary,
@@ -24,7 +24,7 @@ import type {
   JourneySellMedia,
   PageOffer,
   PortalEntry,
-  PracticeCompletionRecord,
+  PracticeTick,
 } from '@codex/shared-types';
 import {
   COVER_ENGRAVING_MAX_UPLOAD_BYTES,
@@ -560,11 +560,13 @@ app.get(
 /**
  * POST /api/journeys/practices/completions
  *
- * Record a practice completion, idempotently (SPEC §11 / D-E). The
+ * Tick a practice off, idempotently (SPEC §11 / D-E). The
  * `uq_practice_completion_user_content` unique index makes a repeat a no-op;
  * the service reads back the canonical row on conflict. Scoped to the
- * authenticated user — the body carries no userId.
- * @returns {PracticeCompletionRecord}
+ * authenticated user — the body carries no userId. 403 unless the piece is
+ * open to them, or is on the path of a portal that is. A new tick moves the
+ * person's library version, so their other tabs and devices read it again.
+ * @returns {PracticeTick}
  */
 app.post(
   '/practices/completions',
@@ -576,12 +578,20 @@ app.post(
     input: {
       body: recordCompletionBodySchema,
     },
-    handler: async (ctx): Promise<PracticeCompletionRecord> => {
+    handler: async (ctx): Promise<PracticeTick> => {
       const { contentId, source } = ctx.input.body;
-      return ctx.services.courseJourney.recordPracticeCompletion(
-        ctx.user.id,
-        contentId,
-        source
+      if (!(await ctx.services.access.mayTick(ctx.user.id, contentId))) {
+        throw new ForbiddenError('This practice is not open to you');
+      }
+      return writeThenBumpLibrary(
+        libraryBumpOf(ctx),
+        () =>
+          ctx.services.courseJourney.recordPracticeCompletion(
+            ctx.user.id,
+            contentId,
+            source
+          ),
+        (tick) => tick.first
       );
     },
   })

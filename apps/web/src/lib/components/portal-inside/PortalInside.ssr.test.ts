@@ -21,12 +21,11 @@ vi.mock('$app/navigation', () => ({
 vi.mock('$lib/remote/inside.remote', () => ({ readPracticeInside: vi.fn() }));
 // Going in is written once the page is on screen, never as it is rendered.
 const goIn = vi.hoisted(() => vi.fn());
-vi.mock('$lib/portals/inside/entry', () => ({ goIn }));
+vi.mock('$lib/portals/inside/entry', () => ({ goIn, tickOff: vi.fn() }));
 // On the server the progress store is its SSR rows (none): what is done is
 // the load's completions.
 vi.mock('$lib/collections', () => ({
   loadCourseCompletionsFromServer: vi.fn(),
-  markPracticeComplete: vi.fn(),
   progressCollection: {},
   useLiveQuery: () => ({ data: [] }),
 }));

@@ -44,8 +44,11 @@ const orgCopy = vi.hoisted(() => ({
 }));
 vi.mock('$lib/org-copy/org-copy.svelte', () => ({ orgCopy }));
 
+const markPracticeComplete = vi.hoisted(() => vi.fn());
+vi.mock('$lib/collections', () => ({ markPracticeComplete }));
+
 const { enterPortal } = await import('./inside.remote');
-const { goIn } = await import('$lib/portals/inside/entry');
+const { goIn, tickOff } = await import('$lib/portals/inside/entry');
 
 const COURSE = '2c000000-0000-4000-8000-000000000001';
 const ORG = '33333333-3333-4333-8333-333333333333';
@@ -166,6 +169,24 @@ describe('goIn', () => {
       ok: false,
       why: 'closed',
     });
+    expect(orgCopy.refresh).not.toHaveBeenCalled();
+  });
+});
+
+describe('tickOff', () => {
+  it("ticks it here, answers what it finished, and reads this tab's activity again", async () => {
+    const done = { courseId: COURSE, title: 'Bone Deep', completedAt: 'x' };
+    markPracticeComplete.mockResolvedValue([done]);
+    expect(await tickOff(dashboard(), ORG, 'piece', 'auto')).toEqual([done]);
+    expect(markPracticeComplete).toHaveBeenCalledWith('piece', 'auto');
+    expect(orgCopy.refresh.mock.calls).toEqual([
+      [{ id: ORG, slug: 'space' }, ['activity']],
+    ]);
+  });
+
+  it('reads it only once the server has the tick', () => {
+    markPracticeComplete.mockReturnValue(new Promise(() => {}));
+    void tickOff(dashboard(), ORG, 'piece');
     expect(orgCopy.refresh).not.toHaveBeenCalled();
   });
 });

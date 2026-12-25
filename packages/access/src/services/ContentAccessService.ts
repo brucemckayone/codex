@@ -66,6 +66,7 @@ import {
   resolveContentGrant,
   resolveCourseDisputePauses,
   resolveHasContentAccess,
+  resolveMayTick,
   type SubscriptionGrantVia,
 } from './content-access/access-decision';
 import {
@@ -294,6 +295,22 @@ export class ContentAccessService
    */
   async hasContentAccess(userId: string, contentId: string): Promise<boolean> {
     return this.canView(userId, contentId);
+  }
+
+  /**
+   * May the user tick this piece off as done: one open to them, or a practice
+   * on the path of a portal open to them.
+   */
+  async mayTick(userId: string, contentId: string): Promise<boolean> {
+    return resolveMayTick(
+      {
+        db: this.db,
+        purchaseService: this.purchaseService,
+        obs: this.obs,
+      },
+      userId,
+      contentId
+    );
   }
 
   /**

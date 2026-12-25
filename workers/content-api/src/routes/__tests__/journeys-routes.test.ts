@@ -44,6 +44,7 @@ const accessSpies = {
   canEnterCourse: vi.fn(),
   getCourseEntry: vi.fn(),
   canView: vi.fn(),
+  mayTick: vi.fn(),
   getStreamingUrl: vi.fn(),
 };
 
@@ -392,6 +393,7 @@ beforeEach(() => {
     disputeHold: null,
   });
   accessSpies.canView.mockResolvedValue(true);
+  accessSpies.mayTick.mockResolvedValue(true);
   accessSpies.getStreamingUrl.mockResolvedValue(STREAM_RESULT);
   journeySpies.listPublishedCourses.mockResolvedValue(COURSE_CARDS);
   journeySpies.listPublishedJourneys.mockResolvedValue([]);
@@ -1812,6 +1814,20 @@ describe('POST /api/journeys/practices/completions — idempotent write', () => 
       CONTENT_ID,
       'manual'
     );
+  });
+
+  it('a piece that is not open to them → 403, service NOT called', async () => {
+    accessSpies.mayTick.mockResolvedValue(false);
+    const res = await dispatch(
+      buildApp(USER),
+      postReq('/api/journeys/practices/completions', {
+        contentId: CONTENT_ID,
+        source: 'manual',
+      })
+    );
+    expect(res.status).toBe(403);
+    expect(accessSpies.mayTick).toHaveBeenCalledWith(USER.id, CONTENT_ID);
+    expect(journeySpies.recordPracticeCompletion).not.toHaveBeenCalled();
   });
 
   it('accepts source = auto', async () => {
