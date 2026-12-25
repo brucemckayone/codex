@@ -98,6 +98,8 @@ export interface EditorStageView {
   id: string;
   name: string;
   gloss: string | null;
+  /** Its longer words for the sales page, or null. OPTIONAL-additive. */
+  about?: string | null;
   sortOrder: number;
   practices: EditorPracticeView[];
 }

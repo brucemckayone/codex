@@ -15,6 +15,7 @@
   (which carries server ids for newly-added stages).
 -->
 <script lang="ts">
+  import { STAGE_ABOUT_MAX_LENGTH } from '@codex/validation/pure';
   import { getThumbnailUrl } from '$lib/utils/image';
   import { beforeNavigate } from '$app/navigation';
   import { page } from '$app/state';
@@ -58,6 +59,8 @@
     id: string | null;
     name: string;
     gloss: string;
+    /** Undefined when the server did not send it: then a save leaves it alone. */
+    about: string | undefined;
     practices: LocalPractice[];
   }
 
@@ -101,6 +104,7 @@
       id: s.id,
       name: s.name,
       gloss: s.gloss ?? '',
+      about: s.about === undefined ? undefined : (s.about ?? ''),
       practices: s.practices.map((p) => ({
         key: uid(),
         contentId: p.contentId,
@@ -147,7 +151,7 @@
 
   // ── Stage mutations ─────────────────────────────────────────────────────────
   function addStage(): void {
-    const stage: LocalStage = { key: uid(), id: null, name: '', gloss: '', practices: [] };
+    const stage: LocalStage = { key: uid(), id: null, name: '', gloss: '', about: '', practices: [] };
     stages.push(stage);
     sel = { stageKey: stage.key, practiceKey: null };
     markDirty();
@@ -317,6 +321,7 @@
           id: s.id,
           name: s.name.trim(),
           gloss: s.gloss.trim() ? s.gloss.trim() : null,
+          about: s.about === undefined ? undefined : s.about.trim() || null,
           practices: s.practices.map((p) => ({ contentId: p.contentId })),
         })),
       });
@@ -656,57 +661,77 @@
             </div>
           </div>
         {:else if selStage}
-          <div class="insp__head">
-            <div class="insp__t">{selStage.name || 'Untitled stage'}</div>
-            <div class="insp__s">Stage</div>
-          </div>
-          <div class="insp__body">
-            <div class="fld">
-              <label for="stage-name">Stage name</label>
-              <input
-                id="stage-name"
-                type="text"
-                placeholder="e.g. Arriving"
-                bind:value={selStage.name}
-                oninput={markDirty}
-              />
+          <!-- Keyed each-of-one, never a bare {#if} child: a save puts the
+               selection away, and the boxes' bindings would read it as null. -->
+          {#each selStage ? [selStage] : [] as stage (stage.key)}
+            <div class="insp__head">
+              <div class="insp__t">{stage.name || 'Untitled stage'}</div>
+              <div class="insp__s">Stage</div>
             </div>
-            <div class="fld">
-              <label for="stage-gloss">Felt meaning</label>
-              <textarea
-                id="stage-gloss"
-                placeholder="The one line a member reads at the top of the stage…"
-                bind:value={selStage.gloss}
-                oninput={markDirty}
-              ></textarea>
-              <p class="fld__hint">What this part of the work is <em>for</em>.</p>
+            <div class="insp__body">
+              <div class="fld">
+                <label for="stage-name">Stage name</label>
+                <input
+                  id="stage-name"
+                  type="text"
+                  placeholder="e.g. Arriving"
+                  bind:value={stage.name}
+                  oninput={markDirty}
+                />
+              </div>
+              <div class="fld">
+                <label for="stage-gloss">Felt meaning</label>
+                <textarea
+                  id="stage-gloss"
+                  placeholder="The one line a member reads at the top of the stage…"
+                  bind:value={stage.gloss}
+                  oninput={markDirty}
+                ></textarea>
+                <p class="fld__hint">What this part of the work is <em>for</em>.</p>
+              </div>
+              <div class="fld">
+                <label for="stage-about">A little more</label>
+                <textarea
+                  id="stage-about"
+                  class="fld__long"
+                  maxlength={STAGE_ABOUT_MAX_LENGTH}
+                  aria-describedby="stage-about-hint"
+                  placeholder="What happens here, and what someone leaves with…"
+                  bind:value={stage.about}
+                  oninput={markDirty}
+                ></textarea>
+                <p class="fld__hint" id="stage-about-hint">
+                  Two or three sentences for the sales page. {(stage.about ?? '').length} of
+                  {STAGE_ABOUT_MAX_LENGTH} letters.
+                </p>
+              </div>
+              <p class="insp__callout">
+                <b>The gate.</b> This stage's practices are a free pool — members move
+                among them in any order.
+                {#if stages.findIndex((s) => s.key === stage.key) < stages.length - 1}
+                  The next stage opens once this one has been sat with.
+                {:else}
+                  This is the final stage.
+                {/if}
+              </p>
+              <div class="insp__foot">
+                <button
+                  type="button"
+                  class="btn"
+                  onclick={() => openAddPractice(stage.key)}
+                >
+                  <PlusIcon size={13} /> Add practice
+                </button>
+                <button
+                  type="button"
+                  class="btn-danger"
+                  onclick={() => removeStage(stage.key)}
+                >
+                  Remove stage
+                </button>
+              </div>
             </div>
-            <p class="insp__callout">
-              <b>The gate.</b> This stage's practices are a free pool — members move
-              among them in any order.
-              {#if stages.findIndex((s) => s.key === selStage.key) < stages.length - 1}
-                The next stage opens once this one has been sat with.
-              {:else}
-                This is the final stage.
-              {/if}
-            </p>
-            <div class="insp__foot">
-              <button
-                type="button"
-                class="btn"
-                onclick={() => openAddPractice(selStage.key)}
-              >
-                <PlusIcon size={13} /> Add practice
-              </button>
-              <button
-                type="button"
-                class="btn-danger"
-                onclick={() => removeStage(selStage.key)}
-              >
-                Remove stage
-              </button>
-            </div>
-          </div>
+          {/each}
         {:else}
           <div class="insp__head">
             <div class="insp__t">Nothing selected</div>
@@ -1371,6 +1396,9 @@
     resize: vertical;
     min-height: var(--space-16, 4rem);
     line-height: var(--leading-normal, 1.5);
+  }
+  .fld textarea.fld__long {
+    min-height: var(--space-24, 6rem);
   }
   .fld input:focus-visible,
   .fld textarea:focus-visible,
