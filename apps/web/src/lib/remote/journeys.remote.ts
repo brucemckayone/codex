@@ -15,7 +15,10 @@
  */
 
 import type { CourseFilmStreamResponse } from '@codex/access';
+import type { CoverEngraving } from '@codex/shared-types';
 import {
+  COVER_ENGRAVING_INKS,
+  COVER_ENGRAVING_MAX_UPLOAD_BYTES,
   courseFilmParamsSchema,
   courseFilmQuerySchema,
   createJourneyBodySchema,
@@ -48,6 +51,7 @@ import type {
 } from '$lib/page-builder';
 import type { SellPreview } from '$lib/page-builder/render';
 import { createServerApi } from '$lib/server/api';
+import { drawnPicture, fileFromDataUrl } from '$lib/server/data-url-file';
 import { ApiError } from '$lib/server/errors';
 import { persistPracticeCompletion } from '$lib/server/journeys/round-d-seam';
 import { requestApi } from '$lib/server/request-reads';
@@ -1227,6 +1231,68 @@ export const uploadJourneyCoverForm = form(
     } catch (err) {
       if (ApiError.isApiError(err) && err.status >= 400 && err.status < 500) {
         return { outcome: 'failed' as const, message: err.message };
+      }
+      throw err;
+    }
+  }
+);
+
+/** One of a cover's drawings: a PNG where the browser can't make a WebP. */
+const drawing = drawnPicture(
+  ['image/webp', 'image/png'],
+  COVER_ENGRAVING_MAX_UPLOAD_BYTES
+);
+
+/** What became of a cover's drawings; `message` is the worker's own words. */
+type CoverEngravingResult =
+  | { ok: true; coverEngraving: CoverEngraving | null }
+  | { ok: false; why: 'changed' | 'refused'; message: string };
+
+/**
+ * Keep a cover's two drawings, made in this browser from the cover whose
+ * `coverKey` the studio loaded. A command, with each as a data URL, because
+ * the page draws them: there is no form. The worker decodes both and checks
+ * their size and weight, and keeps both or neither.
+ *
+ * `changed` means the cover is another one by now: load it, and draw that.
+ * Every other refusal is `refused`, in words the creator can act on. Anything
+ * that isn't a refusal throws, as the cover's own upload does.
+ */
+export const uploadCoverEngraving = command(
+  z.object({
+    pageId: z.string().uuid(),
+    coverKey: z.string().min(1).max(500),
+    inks: z.string().regex(COVER_ENGRAVING_INKS),
+    paper: drawing,
+    dark: drawing,
+  }),
+  async ({
+    pageId,
+    coverKey,
+    inks,
+    paper,
+    dark,
+  }): Promise<CoverEngravingResult> => {
+    const ctx = await resolveStudioOrg();
+    if (!ctx) {
+      error(400, 'A cover can only be drawn within an organization');
+    }
+    try {
+      const { coverEngraving } = await ctx.api.access.uploadCoverEngraving(
+        ctx.orgId,
+        pageId,
+        {
+          inks,
+          coverKey,
+          paper: fileFromDataUrl(paper, 'paper'),
+          dark: fileFromDataUrl(dark, 'dark'),
+        }
+      );
+      return { ok: true, coverEngraving };
+    } catch (err) {
+      if (ApiError.isApiError(err) && err.status >= 400 && err.status < 500) {
+        const why = err.status === 409 ? 'changed' : 'refused';
+        return { ok: false, why, message: err.message };
       }
       throw err;
     }

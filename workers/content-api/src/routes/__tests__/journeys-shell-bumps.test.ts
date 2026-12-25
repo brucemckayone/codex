@@ -57,6 +57,16 @@ vi.mock('@codex/worker-utils', async (importOriginal) => {
           name: 'h.webp',
           type: 'image/webp',
         },
+        paper: {
+          buffer: new ArrayBuffer(1),
+          name: 'paper.png',
+          type: 'image/png',
+        },
+        dark: {
+          buffer: new ArrayBuffer(1),
+          name: 'dark.png',
+          type: 'image/png',
+        },
       },
       services: c.get('__testServices'),
       organizationId: ORG_ID,
@@ -78,7 +88,7 @@ vi.mock('@codex/worker-utils', async (importOriginal) => {
 
 // Below the mocks on purpose: biome's organizeImports never moves an import
 // across a statement, so the real routes resolve the mocked modules.
-import { InternalServiceError } from '@codex/service-errors';
+import { ConflictError, InternalServiceError } from '@codex/service-errors';
 import { Hono } from 'hono';
 import journeys from '../journeys';
 
@@ -96,9 +106,19 @@ function buildApp() {
       getCourseStillImageKeys: vi.fn().mockResolvedValue({
         courseId: COURSE_ID,
         coverImageKey: 'courses/c/cover/old',
+        coverEngraving: 'ink1-aaaaaaaa',
         heroImageKey: 'courses/c/hero/old',
       }),
-      setCourseCoverImageKey: vi.fn().mockResolvedValue(undefined),
+      setCourseCoverImageKey: vi
+        .fn()
+        .mockResolvedValue({ droppedEngraving: null }),
+      getCoverToDraw: vi.fn().mockResolvedValue({
+        courseId: COURSE_ID,
+        coverImageKey: 'courses/c/cover/old',
+        coverEngraving: null,
+      }),
+      setCourseCoverEngraving: vi.fn().mockResolvedValue({ replaced: null }),
+      coverEngravingUrls: vi.fn().mockReturnValue(null),
       setCourseHeroImageKey: vi.fn().mockResolvedValue(undefined),
       setJourneyFeatured: vi.fn().mockResolvedValue(undefined),
     },
@@ -113,6 +133,18 @@ function buildApp() {
         async (_still: unknown, write: () => Promise<unknown>) => write()
       ),
       deleteDroppedStill: vi.fn().mockResolvedValue(undefined),
+      dropCoverEngraving: vi.fn().mockResolvedValue(undefined),
+      keepCoverEngraving: vi.fn(
+        async (
+          _cover: unknown,
+          _inks: string,
+          _files: unknown,
+          write: (word: string) => Promise<unknown>
+        ) => {
+          await write('ink1-bbbbbbbb');
+          return 'ink1-bbbbbbbb';
+        }
+      ),
     },
   };
   const app = new Hono<{ Variables: Record<string, unknown> }>();
@@ -144,6 +176,7 @@ const SHELL_WRITES: Array<[string, string, string, unknown]> = [
   ['the sell films', 'PATCH', '/media', { introVideoMediaId: null }],
   ['a new cover', 'POST', '/cover', undefined],
   ['the cover removed', 'DELETE', '/cover', undefined],
+  ["the cover's drawings", 'POST', '/cover/engraving', undefined],
   ['a new hero still', 'POST', '/hero-image', undefined],
   ['the hero still removed', 'DELETE', '/hero-image', undefined],
 ];
@@ -240,5 +273,81 @@ describe('the studio writes that change a sales page shell', () => {
     expect(thrown).toBe(failure);
     expect(bumpOrgJourneysVersion).toHaveBeenCalledTimes(1);
     expect(bumpOrgJourneysVersion.mock.calls[0]?.[2]).toBe(ORG_ID);
+  });
+});
+
+describe("a cover's drawings, on the routes", () => {
+  const OLD = {
+    courseId: COURSE_ID,
+    coverImageKey: 'courses/c/cover/old',
+    word: 'ink1-aaaaaaaa',
+  };
+
+  it('are written under the stored cover, never under the key that was sent', async () => {
+    const { app, services } = buildApp();
+    const res = await app.request(
+      `${STUDIO}/cover/engraving?organizationId=${ORG_ID}&inks=ink1&coverKey=courses/x/cover/theirs`,
+      { method: 'POST' }
+    );
+    expect(res.status).toBe(200);
+    expect(services.courseJourney.getCoverToDraw).toHaveBeenCalledWith(
+      ORG_ID,
+      PAGE_ID,
+      'courses/x/cover/theirs'
+    );
+    const [cover, inks] =
+      services.imageProcessing.keepCoverEngraving.mock.calls[0] ?? [];
+    expect(cover).toMatchObject({ coverImageKey: 'courses/c/cover/old' });
+    expect(inks).toBe('ink1');
+    expect(services.courseJourney.setCourseCoverEngraving).toHaveBeenCalledWith(
+      ORG_ID,
+      PAGE_ID,
+      { coverImageKey: 'courses/c/cover/old', word: 'ink1-bbbbbbbb' }
+    );
+  });
+
+  it('keep nothing when the cover has changed since', async () => {
+    const { app, services } = buildApp();
+    services.courseJourney.getCoverToDraw.mockRejectedValueOnce(
+      new ConflictError('The cover has changed')
+    );
+    app.onError((error, c) =>
+      c.json(
+        { error: error.message },
+        (error as ConflictError).statusCode as 409
+      )
+    );
+    const res = await send(app, 'POST', '/cover/engraving');
+    expect(res.status).toBe(409);
+    expect(services.imageProcessing.keepCoverEngraving).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a new cover', 'POST'],
+    ['no cover', 'DELETE'],
+  ])('go when the portal gets %s', async (_name, method) => {
+    const { app, services } = buildApp();
+    services.courseJourney.setCourseCoverImageKey.mockResolvedValueOnce({
+      droppedEngraving: OLD,
+    });
+    expect((await send(app, method, '/cover')).status).toBe(200);
+    expect(services.imageProcessing.dropCoverEngraving.mock.calls).toEqual([
+      [OLD],
+    ]);
+  });
+
+  it.each([
+    ['a new cover', 'POST'],
+    ['no cover', 'DELETE'],
+  ])('are put to the portal when the write of %s fails, for it may have landed', async (_name, method) => {
+    const { app, services } = buildApp();
+    services.courseJourney.setCourseCoverImageKey.mockRejectedValueOnce(
+      new InternalServiceError('lost reply')
+    );
+    app.onError((_error, c) => c.json({ error: 'failed' }, 500));
+    expect((await send(app, method, '/cover')).status).toBe(500);
+    expect(services.imageProcessing.dropCoverEngraving.mock.calls).toEqual([
+      [OLD],
+    ]);
   });
 });

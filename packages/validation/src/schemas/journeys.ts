@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { createSlugSchema, priceCentsSchema, uuidSchema } from '../primitives';
+import { COVER_ENGRAVING_INKS } from '../pure/cover-engraving';
 import { createSearchQuerySchema } from '../shared/search-schema';
 import {
   buttonActionSchema,
@@ -196,6 +197,17 @@ export const journeyOrgQuerySchema = z.object({
   organizationId: uuidSchema,
 });
 export type JourneyOrgQuery = z.infer<typeof journeyOrgQuerySchema>;
+
+/**
+ * A cover's drawings, sent for one cover. How they were drawn, and the key of
+ * the cover they were drawn from: drawings of a cover that has changed since
+ * are refused. The key is only ever compared with the stored one.
+ */
+export const coverEngravingQuerySchema = journeyOrgQuerySchema.extend({
+  inks: z.string().regex(COVER_ENGRAVING_INKS),
+  coverKey: z.string().min(1).max(500),
+});
+export type CoverEngravingQuery = z.infer<typeof coverEngravingQuerySchema>;
 
 /** Studio index list query — org + optional status filter. */
 export const journeyStudioListQuerySchema = z.object({

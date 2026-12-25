@@ -1,11 +1,16 @@
 import { DEFAULT_STREAMING_URL_TTL_SECONDS } from '@codex/access';
 import { logCacheStats, VersionedCache } from '@codex/cache';
+import type {
+  DroppedEngraving,
+  ImageProcessingService,
+} from '@codex/image-processing';
 import { ValidationError } from '@codex/service-errors';
 import type {
   ContentCourseLinks,
   CourseCardSummary,
   CourseDashboardData,
   CourseSellPreview,
+  CoverEngraving,
   EditorCurriculum,
   EnrolledCourseSummary,
   EnrolledJourneyCard,
@@ -21,9 +26,11 @@ import type {
   PracticeCompletionRecord,
 } from '@codex/shared-types';
 import {
+  COVER_ENGRAVING_MAX_UPLOAD_BYTES,
   contentCoursesParamsSchema,
   courseBySlugQuerySchema,
   courseParamsSchema,
+  coverEngravingQuerySchema,
   createJourneyBodySchema,
   inCoursePracticeParamsSchema,
   journeyOrgQuerySchema,
@@ -1152,6 +1159,33 @@ app.patch(
 );
 
 /**
+ * Run a write that gives the portal another cover, or none, then delete the
+ * old cover's drawings. The write answers the ones the row named as it was
+ * written; one that failed may have landed all the same, so then the ones
+ * read before it are put to the row (`dropCoverEngraving` asks it first).
+ */
+async function dropOldCoverEngraving(
+  images: Pick<ImageProcessingService, 'dropCoverEngraving'>,
+  before: {
+    courseId: string;
+    coverImageKey: string | null;
+    coverEngraving: string | null;
+  },
+  write: () => Promise<{ droppedEngraving: DroppedEngraving | null }>
+): Promise<void> {
+  const { courseId, coverImageKey, coverEngraving: word } = before;
+  try {
+    const { droppedEngraving } = await write();
+    if (droppedEngraving) await images.dropCoverEngraving(droppedEngraving);
+  } catch (error) {
+    if (coverImageKey && word) {
+      await images.dropCoverEngraving({ courseId, coverImageKey, word });
+    }
+    throw error;
+  }
+}
+
+/**
  * POST /api/journeys/studio/journeys/:pageId/cover?organizationId=
  *
  * Upload (or replace) the journey's still COVER image — the poster the journey
@@ -1213,8 +1247,8 @@ app.post(
       // typographic fallback until the TTL lapses. Bumped even when the write
       // throws: it can commit and still report failure, and the cover it
       // replaced is then deleted (Codex-kk9nv.16).
-      await ctx.services.imageProcessing
-        .persistStillWithOrphanCleanup(
+      await dropOldCoverEngraving(ctx.services.imageProcessing, course, () =>
+        ctx.services.imageProcessing.persistStillWithOrphanCleanup(
           {
             key: processed.coverImageKey,
             imageType: 'course_cover',
@@ -1229,14 +1263,14 @@ app.post(
               processed.coverImageKey
             )
         )
-        .finally(() =>
-          bumpOrgJourneysVersion(
-            ctx.env,
-            ctx.executionCtx,
-            ctx.organizationId,
-            ctx.obs
-          )
-        );
+      ).finally(() =>
+        bumpOrgJourneysVersion(
+          ctx.env,
+          ctx.executionCtx,
+          ctx.organizationId,
+          ctx.obs
+        )
+      );
 
       return { coverImageUrl: processed.url };
     },
@@ -1273,10 +1307,12 @@ app.delete(
       );
       // Bumped on a rejection too: the clear may have committed.
       try {
-        await ctx.services.courseJourney.setCourseCoverImageKey(
-          ctx.organizationId,
-          ctx.input.params.pageId,
-          null
+        await dropOldCoverEngraving(ctx.services.imageProcessing, course, () =>
+          ctx.services.courseJourney.setCourseCoverImageKey(
+            ctx.organizationId,
+            ctx.input.params.pageId,
+            null
+          )
         );
         await ctx.services.imageProcessing.deleteDroppedStill({
           imageType: 'course_cover',
@@ -1293,6 +1329,87 @@ app.delete(
         );
       }
       return null;
+    },
+  })
+);
+
+/** One of a cover's two drawings: a picture, decoded and saved again here. */
+const DRAWING_FILE = {
+  required: true,
+  maxSize: COVER_ENGRAVING_MAX_UPLOAD_BYTES,
+  allowedMimeTypes: ['image/webp', 'image/png'],
+} as const;
+
+/**
+ * POST /api/journeys/studio/journeys/:pageId/cover/engraving
+ *   ?organizationId=&inks=&coverKey=
+ *
+ * Keep the cover's two drawings, for a paper ground and a dark one. The
+ * studio's browser drew them from the cover; `coverKey` says which cover, and
+ * `inks` how. Each is decoded and saved again here at exactly its size, and
+ * the pair is named on the portal together: a card has both or neither. A
+ * pair sent again replaces the last.
+ *
+ * Multipart form: `paper` and `dark`, 960 by 640, WebP or PNG (one browser
+ * can't make a WebP).
+ *
+ * 404 for another org's portal or one with no cover; 409 when the cover has
+ * changed since; 400 for a wrong size, a file that isn't a picture, or one
+ * too heavy to serve. Nothing is stored in any of them.
+ * @returns {{ coverEngraving: CoverEngraving | null }}
+ */
+app.post(
+  '/studio/journeys/:pageId/cover/engraving',
+  multipartProcedure({
+    policy: {
+      auth: 'required',
+      requireOrgManagement: true,
+      rateLimit: 'strict',
+    },
+    input: {
+      params: journeyPageParamsSchema,
+      query: coverEngravingQuerySchema,
+    },
+    files: { paper: DRAWING_FILE, dark: DRAWING_FILE },
+    handler: async (
+      ctx
+    ): Promise<{ coverEngraving: CoverEngraving | null }> => {
+      const { courseJourney, imageProcessing } = ctx.services;
+      const { pageId } = ctx.input.params;
+      const cover = await courseJourney.getCoverToDraw(
+        ctx.organizationId,
+        pageId,
+        ctx.input.query.coverKey
+      );
+      const asFile = (f: { buffer: ArrayBuffer; name: string; type: string }) =>
+        new File([f.buffer], f.name, { type: f.type });
+      const word = await imageProcessing
+        .keepCoverEngraving(
+          cover,
+          ctx.input.query.inks,
+          { paper: asFile(ctx.files.paper), dark: asFile(ctx.files.dark) },
+          (word) =>
+            courseJourney.setCourseCoverEngraving(ctx.organizationId, pageId, {
+              coverImageKey: cover.coverImageKey,
+              word,
+            })
+        )
+        // On a failure too: the write may have landed.
+        .finally(() =>
+          bumpOrgJourneysVersion(
+            ctx.env,
+            ctx.executionCtx,
+            ctx.organizationId,
+            ctx.obs
+          )
+        );
+      return {
+        coverEngraving: courseJourney.coverEngravingUrls(
+          cover.coverImageKey,
+          word,
+          ctx.env.R2_PUBLIC_URL_BASE
+        ),
+      };
     },
   })
 );

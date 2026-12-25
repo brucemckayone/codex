@@ -73,6 +73,7 @@ import type {
   CourseOfferCache,
   CourseSellPreview,
   CourseSellPreviewClip,
+  CoverEngraving,
   EditorCurriculum,
   EditorPracticeView,
   EditorStageView,
@@ -104,7 +105,12 @@ import type {
   PracticeContentType,
   SectionDesign,
 } from '@codex/shared-types';
-import { isPortalWorldId, PAGE_STYLE_IDS } from '@codex/validation';
+import {
+  coverEngravingKeys,
+  isPortalWorldId,
+  PAGE_STYLE_IDS,
+  readCoverEngraving,
+} from '@codex/validation';
 import {
   and,
   asc,
@@ -226,6 +232,50 @@ function resolveCourseCoverUrl(
   return coverImageKey && r2PublicUrlBase
     ? `${r2PublicUrlBase}/${coverImageKey}/md.webp`
     : null;
+}
+
+/** The drawings of one portal's cover: which portal, which cover, which word. */
+interface CoverDrawing {
+  courseId: string;
+  coverImageKey: string;
+  word: string;
+}
+
+/** The drawings a course row names, or null when its cover has none. */
+function drawingOf(
+  courseId: string,
+  row: { coverImageKey: string | null; coverEngraving: string | null }
+): CoverDrawing | null {
+  const { coverImageKey, coverEngraving } = row;
+  return coverImageKey && coverEngraving
+    ? { courseId, coverImageKey, word: coverEngraving }
+    : null;
+}
+
+/** Drawings of a cover the portal no longer has. */
+const COVER_CHANGED =
+  'The cover has changed since this was drawn. Draw it again.';
+
+/**
+ * Resolve a cover's two drawings to their public CDN URLs, by the convention
+ * of {@link resolveCourseCoverUrl}: null when it has not been drawn, when it
+ * has no cover, or with no configured base. Both addresses, never one.
+ */
+function resolveCoverEngraving(
+  row:
+    | { coverImageKey?: string | null; coverEngraving?: string | null }
+    | undefined,
+  r2PublicUrlBase: string | undefined
+): CoverEngraving | null {
+  const drawn = readCoverEngraving(row?.coverEngraving);
+  if (!drawn || !row?.coverImageKey || !row.coverEngraving || !r2PublicUrlBase)
+    return null;
+  const keys = coverEngravingKeys(row.coverImageKey, row.coverEngraving);
+  return {
+    paper: `${r2PublicUrlBase}/${keys.paper}`,
+    dark: `${r2PublicUrlBase}/${keys.dark}`,
+    inks: drawn.inks,
+  };
 }
 
 /**
@@ -516,6 +566,7 @@ export class CourseJourneyService extends BaseService {
           organizationSlug: organizations.slug,
           organizationId: courses.organizationId,
           coverImageKey: courses.coverImageKey,
+          coverEngraving: courses.coverEngraving,
           priceCents: courses.priceCents,
         })
         .from(stagePractices)
@@ -567,6 +618,7 @@ export class CourseJourneyService extends BaseService {
               row.coverImageKey,
               r2PublicUrlBase
             ),
+            coverEngraving: resolveCoverEngraving(row, r2PublicUrlBase),
             stage: place?.stage ?? null,
             position: place?.position ?? null,
             total: place?.total ?? 0,
@@ -827,6 +879,7 @@ export class CourseJourneyService extends BaseService {
           status: courses.status,
           priceCents: courses.priceCents,
           coverImageKey: courses.coverImageKey,
+          coverEngraving: courses.coverEngraving,
           // A32 (Codex-490z7): the UPLOADED hero still, joined onto the
           // AWAITED envelope for the same reason `coverImageKey` is — see
           // `course.heroImageUrl` below (Codex-61zsk.6 · WP-6).
@@ -912,6 +965,7 @@ export class CourseJourneyService extends BaseService {
             courseRow.coverImageKey,
             r2PublicUrlBase
           ),
+          coverEngraving: resolveCoverEngraving(courseRow, r2PublicUrlBase),
           // Codex-61zsk.6 (WP-6): the hero still, on the AWAITED envelope so
           // the kit's hero block can put an `<img>` in the SSR HTML instead
           // of waiting on the STREAMED `CourseSellPreview.heroImageUrl` —
@@ -1002,6 +1056,7 @@ export class CourseJourneyService extends BaseService {
           status: courses.status,
           priceCents: courses.priceCents,
           coverImageKey: courses.coverImageKey,
+          coverEngraving: courses.coverEngraving,
           // A32 (Codex-490z7) — see `getCoursePage`'s identical projection.
           heroImageKey: courses.heroImageKey,
           // Codex-61zsk.40 — see `getCoursePage`'s identical projection.
@@ -1082,6 +1137,7 @@ export class CourseJourneyService extends BaseService {
             courseRow.coverImageKey,
             r2PublicUrlBase
           ),
+          coverEngraving: resolveCoverEngraving(courseRow, r2PublicUrlBase),
           // Codex-61zsk.6 (WP-6) — see `getCoursePage`'s identical projection.
           heroImageUrl: resolveCourseHeroUrl(
             courseRow.heroImageKey,
@@ -1546,6 +1602,7 @@ export class CourseJourneyService extends BaseService {
           lede: courses.lede,
           guide: courses.guide,
           coverImageKey: courses.coverImageKey,
+          coverEngraving: courses.coverEngraving,
           organizationSlug: organizations.slug,
           enrolledAt: courseEnrollments.enrolledAt,
           lastActivityAt: courseEnrollments.lastActivityAt,
@@ -1616,6 +1673,7 @@ export class CourseJourneyService extends BaseService {
               row.coverImageKey,
               r2PublicUrlBase
             ),
+            coverEngraving: resolveCoverEngraving(row, r2PublicUrlBase),
           },
           enrollment: {
             courseId: row.courseId,
@@ -1702,6 +1760,7 @@ export class CourseJourneyService extends BaseService {
           pageId: landingPages.id,
           pageSlug: landingPages.slug,
           coverImageKey: courses.coverImageKey,
+          coverEngraving: courses.coverEngraving,
           world: pageWorld,
           lettered: pageLettered,
         })
@@ -1758,6 +1817,7 @@ export class CourseJourneyService extends BaseService {
             row.coverImageKey,
             r2PublicUrlBase
           ),
+          coverEngraving: resolveCoverEngraving(row, r2PublicUrlBase),
           world: readPortalWorld(row.world),
           lettered: row.lettered === true,
         }));
@@ -1802,6 +1862,7 @@ export class CourseJourneyService extends BaseService {
           lede: courses.lede,
           priceCents: courses.priceCents,
           coverImageKey: courses.coverImageKey,
+          coverEngraving: courses.coverEngraving,
           world: pageWorld,
           lettered: pageLettered,
         })
@@ -1872,6 +1933,7 @@ export class CourseJourneyService extends BaseService {
             r.coverImageKey,
             opts.r2PublicUrlBase
           ),
+          coverEngraving: resolveCoverEngraving(r, opts.r2PublicUrlBase),
           includedInTierIds: tierIds.get(r.courseId) ?? [],
           categorySlugs: topicSlugs.get(r.courseId) ?? [],
           world: readPortalWorld(r.world),
@@ -1924,6 +1986,7 @@ export class CourseJourneyService extends BaseService {
           lede: courses.lede,
           priceCents: courses.priceCents,
           coverImageKey: courses.coverImageKey,
+          coverEngraving: courses.coverEngraving,
           enrolledAt: courseEnrollments.enrolledAt,
           lastActivityAt: courseEnrollments.lastActivityAt,
           completedAt: courseEnrollments.completedAt,
@@ -2029,6 +2092,7 @@ export class CourseJourneyService extends BaseService {
             r.coverImageKey,
             r2PublicUrlBase
           ),
+          coverEngraving: resolveCoverEngraving(r, r2PublicUrlBase),
           includedInTierIds: tierIds.get(r.courseId) ?? [],
           categorySlugs: topicSlugs.get(r.courseId) ?? [],
           world: readPortalWorld(r.world),
@@ -2150,6 +2214,7 @@ export class CourseJourneyService extends BaseService {
             roll?.coverImageKey,
             r2PublicUrlBase
           ),
+          coverEngraving: resolveCoverEngraving(roll, r2PublicUrlBase),
         };
       });
     } catch (error) {
@@ -3508,6 +3573,7 @@ export class CourseJourneyService extends BaseService {
             signatureMediaId: courses.signatureMediaId,
             guide: courses.guide,
             coverImageKey: courses.coverImageKey,
+            coverEngraving: courses.coverEngraving,
             heroImageKey: courses.heroImageKey,
             signatureImageKey: courses.signatureImageKey,
           })
@@ -3536,10 +3602,12 @@ export class CourseJourneyService extends BaseService {
         heroMediaId: row.heroMediaId,
         signatureMediaId: row.signatureMediaId,
         missingMedia: await this.readMissingSellMedia(this.db, row),
+        coverKey: row.coverImageKey,
         coverImageUrl: resolveCourseCoverUrl(
           row.coverImageKey,
           r2PublicUrlBase
         ),
+        coverEngraving: resolveCoverEngraving(row, r2PublicUrlBase),
         heroImageUrl: resolveCourseHeroUrl(row.heroImageKey, r2PublicUrlBase),
         signatureImageUrl: resolveCourseSignatureUrl(
           row.signatureImageKey,
@@ -3738,6 +3806,7 @@ export class CourseJourneyService extends BaseService {
             signatureMediaId: courses.signatureMediaId,
             guide: courses.guide,
             coverImageKey: courses.coverImageKey,
+            coverEngraving: courses.coverEngraving,
             heroImageKey: courses.heroImageKey,
             signatureImageKey: courses.signatureImageKey,
           });
@@ -3769,10 +3838,12 @@ export class CourseJourneyService extends BaseService {
           // it put the correction one layer away from the cause, where the NEXT
           // still to be added has to notice and repeat it. See the
           // `r2PublicUrlBase` parameter doc.
+          coverKey: row.coverImageKey,
           coverImageUrl: resolveCourseCoverUrl(
             row.coverImageKey,
             r2PublicUrlBase
           ),
+          coverEngraving: resolveCoverEngraving(row, r2PublicUrlBase),
           heroImageUrl: resolveCourseHeroUrl(row.heroImageKey, r2PublicUrlBase),
           signatureImageUrl: resolveCourseSignatureUrl(
             row.signatureImageKey,
@@ -3795,41 +3866,139 @@ export class CourseJourneyService extends BaseService {
    * the key named (`ImageProcessingService.deleteDroppedStill`), because each
    * upload goes to a new folder and nothing would overwrite it (Codex-kk9nv.5).
    *
-   * @returns the persisted key (null when cleared).
+   * The old cover's drawings go in the same write: they are of that cover, and
+   * must never stand over another. The row is locked first, so drawings that
+   * arrive meanwhile either are the ones answered here or find the cover gone.
+   *
+   * @returns the persisted key (null when cleared), and the drawings the row
+   *   no longer names, whose files the caller then deletes
+   *   (`ImageProcessingService.dropCoverEngraving`).
    */
   async setCourseCoverImageKey(
     organizationId: string,
     pageId: string,
     coverImageKey: string | null
-  ): Promise<{ courseId: string; coverImageKey: string | null }> {
+  ): Promise<{
+    courseId: string;
+    coverImageKey: string | null;
+    droppedEngraving: CoverDrawing | null;
+  }> {
     try {
       const courseId = await this.resolveCourseIdForPage(
         organizationId,
         pageId
       );
-
-      const updated = await this.db
-        .update(courses)
-        .set({ coverImageKey })
-        .where(
-          and(
-            eq(courses.id, courseId),
-            eq(courses.organizationId, organizationId),
-            isNull(courses.deletedAt)
-          )
-        )
-        // Bare `.returning()` — `BaseService.db`'s HTTP-client type does not
-        // expose the projected overload (only the tx client does).
-        .returning();
-
-      const [row] = updated;
-      if (!row) {
-        throw new NotFoundError('Journey course not found');
-      }
-      return { courseId, coverImageKey: row.coverImageKey };
+      return await this.txDb.transaction(async (tx) => {
+        const before = await this.lockCourseCover(tx, organizationId, courseId);
+        await tx
+          .update(courses)
+          .set({ coverImageKey, coverEngraving: null })
+          .where(eq(courses.id, courseId));
+        return {
+          courseId,
+          coverImageKey,
+          droppedEngraving: drawingOf(courseId, before),
+        };
+      });
     } catch (error) {
       this.handleError(error, 'setCourseCoverImageKey');
     }
+  }
+
+  /**
+   * The cover some drawings were sent for, before any file of theirs is kept.
+   * `coverKey` is what the sender says they were drawn from: it is compared
+   * with the stored key and goes no further, so a file is only ever written
+   * under the key answered here.
+   *
+   * @throws {NotFoundError} Not this org's portal, or it has no cover.
+   * @throws {ConflictError} The cover has changed since they were drawn.
+   */
+  async getCoverToDraw(
+    organizationId: string,
+    pageId: string,
+    coverKey: string
+  ): Promise<{
+    courseId: string;
+    coverImageKey: string;
+    coverEngraving: string | null;
+  }> {
+    const { courseId, coverImageKey, coverEngraving } =
+      await this.getCourseStillImageKeys(organizationId, pageId);
+    if (!coverImageKey) throw new NotFoundError('This portal has no cover');
+    if (coverImageKey !== coverKey) throw new ConflictError(COVER_CHANGED);
+    return { courseId, coverImageKey, coverEngraving };
+  }
+
+  /** The public addresses of a cover's drawings, as every portal row has them. */
+  coverEngravingUrls(
+    coverImageKey: string,
+    word: string,
+    r2PublicUrlBase: string | undefined
+  ): CoverEngraving | null {
+    return resolveCoverEngraving(
+      { coverImageKey, coverEngraving: word },
+      r2PublicUrlBase
+    );
+  }
+
+  /**
+   * Name a cover's new drawings on its portal, org-scoped: the DB half of
+   * `ImageProcessingService.keepCoverEngraving`, which wrote their files.
+   *
+   * @param drawing.coverImageKey - The cover they were drawn from.
+   * @returns the drawings they replaced, whose files then go.
+   * @throws {ConflictError} The cover has changed since they were drawn.
+   */
+  async setCourseCoverEngraving(
+    organizationId: string,
+    pageId: string,
+    drawing: { coverImageKey: string; word: string }
+  ): Promise<{ replaced: CoverDrawing | null }> {
+    try {
+      const courseId = await this.resolveCourseIdForPage(
+        organizationId,
+        pageId
+      );
+      return await this.txDb.transaction(async (tx) => {
+        const before = await this.lockCourseCover(tx, organizationId, courseId);
+        if (before.coverImageKey !== drawing.coverImageKey) {
+          throw new ConflictError(COVER_CHANGED);
+        }
+        await tx
+          .update(courses)
+          .set({ coverEngraving: drawing.word })
+          .where(eq(courses.id, courseId));
+        return { replaced: drawingOf(courseId, before) };
+      });
+    } catch (error) {
+      this.handleError(error, 'setCourseCoverEngraving');
+    }
+  }
+
+  /** The course's cover and its drawings' word, with the row held for a write. */
+  private async lockCourseCover(
+    tx: Parameters<Parameters<typeof this.txDb.transaction>[0]>[0],
+    organizationId: string,
+    courseId: string
+  ): Promise<{ coverImageKey: string | null; coverEngraving: string | null }> {
+    const [row] = await tx
+      .select({
+        coverImageKey: courses.coverImageKey,
+        coverEngraving: courses.coverEngraving,
+      })
+      .from(courses)
+      .where(
+        and(
+          eq(courses.id, courseId),
+          eq(courses.organizationId, organizationId),
+          isNull(courses.deletedAt)
+        )
+      )
+      .limit(1)
+      .for('update');
+    if (!row) throw new NotFoundError('Journey course not found');
+    return row;
   }
 
   /**
@@ -4118,6 +4287,7 @@ export class CourseJourneyService extends BaseService {
   ): Promise<{
     courseId: string;
     coverImageKey: string | null;
+    coverEngraving: string | null;
     heroImageKey: string | null;
     signatureImageKey: string | null;
   }> {
@@ -4129,6 +4299,7 @@ export class CourseJourneyService extends BaseService {
       const [row] = await this.db
         .select({
           coverImageKey: courses.coverImageKey,
+          coverEngraving: courses.coverEngraving,
           heroImageKey: courses.heroImageKey,
           signatureImageKey: courses.signatureImageKey,
         })
@@ -4661,6 +4832,7 @@ export class CourseJourneyService extends BaseService {
          * (`resolveCourseCoverUrl`) keeps deciding which variant a cover means.
          */
         coverImageKey: string | null;
+        coverEngraving: string | null;
         stageCount: number;
         practiceCount: number;
         enrolledCount: number;
@@ -4672,6 +4844,7 @@ export class CourseJourneyService extends BaseService {
       {
         tagline: string | null;
         coverImageKey: string | null;
+        coverEngraving: string | null;
         stageCount: number;
         practiceCount: number;
         enrolledCount: number;
@@ -4688,6 +4861,7 @@ export class CourseJourneyService extends BaseService {
         id: courses.id,
         lede: courses.lede,
         coverImageKey: courses.coverImageKey,
+        coverEngraving: courses.coverEngraving,
       })
       .from(courses)
       .where(
@@ -4701,6 +4875,7 @@ export class CourseJourneyService extends BaseService {
       map.set(c.id, {
         tagline: c.lede ?? null,
         coverImageKey: c.coverImageKey ?? null,
+        coverEngraving: c.coverEngraving ?? null,
         stageCount: 0,
         practiceCount: 0,
         enrolledCount: 0,

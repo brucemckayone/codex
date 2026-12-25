@@ -55,7 +55,7 @@ import {
   teardownTestDatabase,
 } from '@codex/test-utils';
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { CourseJourneyService } from '../course-journey-service';
 
 /** A TOTAL sell-media bag — every slot explicitly set or explicitly null. */
@@ -562,7 +562,11 @@ describe('CourseJourneyService sell media + cover (journey media write path)', (
   it('persists the cover key and resolves it to an md.webp CDN URL', async () => {
     const key = `courses/${courseId}/cover`;
     const set = await svc.setCourseCoverImageKey(orgAId, pageId, key);
-    expect(set).toEqual({ courseId, coverImageKey: key });
+    expect(set).toEqual({
+      courseId,
+      coverImageKey: key,
+      droppedEngraving: null,
+    });
     expect((await readCourse(courseId))?.coverImageKey).toBe(key);
 
     const read = await svc.getJourneySellMedia(
@@ -612,6 +616,7 @@ describe('CourseJourneyService sell media + cover (journey media write path)', (
       ).resolves.toEqual({
         courseId,
         coverImageKey: cover,
+        coverEngraving: null,
         heroImageKey: hero,
         signatureImageKey: null,
       });
@@ -632,6 +637,116 @@ describe('CourseJourneyService sell media + cover (journey media write path)', (
     await expect(
       svc.setCourseCoverImageKey(orgAId, foreignPageId, 'courses/x/cover')
     ).rejects.toThrow(NotFoundError);
+  });
+
+  // ── The cover's drawings ──────────────────────────────────────────────────
+
+  describe("the cover's drawings", () => {
+    const CDN = 'https://cdn.example.test';
+    const A = () => `courses/${courseId}/cover/1400x933-aaaaaaaa`;
+    const B = () => `courses/${courseId}/cover/1400x933-bbbbbbbb`;
+    const urls = (cover: string, word: string) => ({
+      paper: `${CDN}/${cover}/${word}-paper.webp`,
+      dark: `${CDN}/${cover}/${word}-dark.webp`,
+      inks: 'ink1',
+    });
+    const engravingNow = async () =>
+      (await svc.getJourneySellMedia(orgAId, pageId, CDN)).coverEngraving;
+    const draw = (word: string, coverImageKey = A()) =>
+      svc.setCourseCoverEngraving(orgAId, pageId, { coverImageKey, word });
+
+    beforeEach(async () => {
+      await svc.setCourseCoverImageKey(orgAId, pageId, null);
+      await svc.setCourseCoverImageKey(orgAId, pageId, A());
+    });
+    afterAll(async () => {
+      await svc.setCourseCoverImageKey(orgAId, pageId, null);
+    });
+
+    it('are both addresses once named, and null before', async () => {
+      expect(await engravingNow()).toBeNull();
+      expect(await draw('ink1-11111111')).toEqual({ replaced: null });
+      expect(await engravingNow()).toEqual(urls(A(), 'ink1-11111111'));
+      // Never half an address when there is no public base.
+      const bare = await svc.getJourneySellMedia(orgAId, pageId, undefined);
+      expect(bare.coverEngraving).toBeNull();
+      expect(bare.coverKey).toBe(A());
+    });
+
+    it('answer the pair they replace, once', async () => {
+      await draw('ink1-11111111');
+      expect(await draw('ink1-22222222')).toEqual({
+        replaced: { courseId, coverImageKey: A(), word: 'ink1-11111111' },
+      });
+      expect(await engravingNow()).toEqual(urls(A(), 'ink1-22222222'));
+    });
+
+    it('go with their cover, in the same write, and are answered', async () => {
+      await draw('ink1-11111111');
+      const next = await svc.setCourseCoverImageKey(orgAId, pageId, B());
+      expect(next.droppedEngraving).toEqual({
+        courseId,
+        coverImageKey: A(),
+        word: 'ink1-11111111',
+      });
+      expect(await engravingNow()).toBeNull();
+
+      await draw('ink1-22222222', B());
+      const none = await svc.setCourseCoverImageKey(orgAId, pageId, null);
+      expect(none.droppedEngraving?.word).toBe('ink1-22222222');
+      expect(await engravingNow()).toBeNull();
+    });
+
+    it('are refused for a cover that has changed since, and change nothing', async () => {
+      await svc.setCourseCoverImageKey(orgAId, pageId, B());
+      await expect(draw('ink1-11111111', A())).rejects.toMatchObject({
+        statusCode: 409,
+      });
+      await expect(
+        svc.getCoverToDraw(orgAId, pageId, A())
+      ).rejects.toMatchObject({ statusCode: 409 });
+      expect(await engravingNow()).toBeNull();
+      expect(await svc.getCoverToDraw(orgAId, pageId, B())).toEqual({
+        courseId,
+        coverImageKey: B(),
+        coverEngraving: null,
+      });
+    });
+
+    it("are refused for another org's portal, and for one with no cover", async () => {
+      await expect(
+        svc.setCourseCoverEngraving(orgAId, foreignPageId, {
+          coverImageKey: A(),
+          word: 'ink1-11111111',
+        })
+      ).rejects.toThrow(NotFoundError);
+      await expect(
+        svc.getCoverToDraw(orgAId, foreignPageId, A())
+      ).rejects.toThrow(NotFoundError);
+      await svc.setCourseCoverImageKey(orgAId, pageId, null);
+      await expect(svc.getCoverToDraw(orgAId, pageId, A())).rejects.toThrow(
+        NotFoundError
+      );
+    });
+
+    it('never stand over another cover, however the two writes meet', async () => {
+      for (let round = 0; round < 8; round += 1) {
+        await svc.setCourseCoverImageKey(orgAId, pageId, A());
+        await Promise.allSettled([
+          draw('ink1-11111111', A()),
+          svc.setCourseCoverImageKey(orgAId, pageId, B()),
+        ]);
+        expect((await readCourse(courseId))?.coverImageKey).toBe(B());
+        expect(await engravingNow()).toBeNull();
+      }
+    });
+
+    it("ride on the studio's list beside the cover", async () => {
+      await draw('ink1-11111111');
+      const list = await svc.listJourneysForOrg(orgAId, undefined, CDN);
+      const row = list.find((journey) => journey.id === pageId);
+      expect(row?.coverEngraving).toEqual(urls(A(), 'ink1-11111111'));
+    });
   });
 
   // ── The cover reaches the public card projections ──────────────────────────
