@@ -8,7 +8,7 @@
 -->
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { drawRings, type RingStage } from '../draw/rings';
+  import { drawRings, type RingStage, roundDot } from '../draw/rings';
 
   interface Props {
     stages: readonly RingStage[];
@@ -21,6 +21,10 @@
     whole?: boolean;
     href?: (n: number) => string;
     label?: string;
+    /** The dot that was pressed, counted from 1: a line is drawn round it. */
+    picked?: number | null;
+    /** The dot that is meant, here or in the list beside: it stands out. */
+    near?: number | null;
   }
 
   const {
@@ -33,6 +37,8 @@
     whole = false,
     href,
     label,
+    picked = null,
+    near = null,
   }: Props = $props();
 
   const id = $props.id();
@@ -48,6 +54,7 @@
   const drawing = $derived(
     drawRings(stages, { width, next, at, names, numbers: numbers ?? !!href, whole, text })
   );
+  const pick = $derived(picked === null ? null : (drawing.dots.find((d) => d.n === picked) ?? null));
 </script>
 
 {#snippet dot(d: (typeof drawing.dots)[number])}
@@ -96,10 +103,11 @@
   </g>
   {#each drawing.dots as d (d.n)}
     {#if href}
-      <a class="pr-bead" data-s={d.state} data-n={d.n} href={href(d.n)} tabindex="-1">{@render dot(d)}</a>
+      <a class="pr-bead" class:is-near={near === d.n} data-s={d.state} data-n={d.n} href={href(d.n)} tabindex="-1">{@render dot(d)}</a>
     {:else}
       <g class="pr-bead" data-s={d.state} data-n={d.n}>{@render dot(d)}</g>
     {/if}
   {/each}
   {#if drawing.place}<path class="pr-place" d={drawing.place} />{/if}
+  {#if pick}<path class="pr-pick" d={roundDot(pick)} />{/if}
 </svg>

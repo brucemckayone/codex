@@ -130,7 +130,8 @@ describe('auth-config — verification email is fire-and-forget', () => {
     expect(sendVerificationEmail).toHaveBeenCalledWith(
       expect.anything(),
       user,
-      'tok-123'
+      'tok-123',
+      undefined
     );
   });
 

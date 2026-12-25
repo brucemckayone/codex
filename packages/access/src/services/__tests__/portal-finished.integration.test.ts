@@ -134,10 +134,10 @@ describe('the last practice of a portal', () => {
 
 describe('who may tick a practice off', () => {
   it.each([
-    ['for members', true],
-    ['free', false],
-    ['for followers', false],
-  ])('a member, one in the portal that was %s, taken down since', async (kind, stillOpens) => {
+    'for members',
+    'free',
+    'for followers',
+  ])('a member, one in the portal that was %s, taken down since', async (kind) => {
     const { id, stageId } = await portal();
     const down =
       kind === 'for members'
@@ -149,12 +149,19 @@ describe('who may tick a practice off', () => {
     await takeDown(down);
     const member = await goneIn(id);
 
-    // Whether or not it still opens for them, it is on their path.
-    expect(await access.canView(member, down)).toBe(stillOpens);
     expect(await access.mayTick(member, down)).toBe(true);
     expect((await tickOff(member, down)).finished).toHaveLength(1);
 
     expect(await access.mayTick(await person('none'), down)).toBe(false);
+  });
+
+  it('a member, one for the team that is on their path and does not open', async () => {
+    const { stageId } = await portal();
+    const team = await practice(stageId, { isFree: false, isTeamOnly: true });
+    const member = await person();
+    expect(await access.canView(member, team)).toBe(false);
+    expect(await access.mayTick(member, team)).toBe(true);
+    expect(await access.mayTick(await person('none'), team)).toBe(false);
   });
 
   it('nobody it is closed to: no membership, or one that has ended', async () => {

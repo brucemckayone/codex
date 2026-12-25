@@ -7,7 +7,7 @@
 <script lang="ts">
   import type { JourneyCardView } from '$lib/page-builder';
   import * as m from '$paraglide/messages';
-  import { countPractices, countStages } from '../say';
+  import { holdsWords } from '../say';
   import Engraving from './Engraving.svelte';
   import Icon from './Icon.svelte';
 
@@ -26,11 +26,7 @@
   const { portal, href, open = false, how = null, big = false, side = 'l', level = 3 }: Props = $props();
   const uid = $props.id();
 
-  const holds = $derived(
-    portal.practiceCount > 0
-      ? m.drawn_gate_holds({ practices: countPractices(portal.practiceCount), stages: countStages(portal.stageCount) })
-      : null
-  );
+  const holds = $derived(portal.practiceCount > 0 ? holdsWords(portal.practiceCount, portal.stageCount) : null);
   /** A picture whose file is not there counts as none: its words have the room. */
   let lost = $state(false);
   const has = $derived(!lost && (!!portal.coverEngraving || !!portal.coverImageUrl));

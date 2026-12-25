@@ -14,7 +14,7 @@
   import { startPracticeHref, startPracticeInTap } from '$lib/portals/inside/start';
   import { formatDurationHuman } from '$lib/utils/format';
   import * as m from '$paraglide/messages';
-  import { countPractices, countStages, whatIs } from '../say';
+  import { holdsWords, whatIs } from '../say';
   import Engraving from './Engraving.svelte';
   import Icon from './Icon.svelte';
   import Line from './Line.svelte';
@@ -57,9 +57,7 @@
     if (path) return null;
     if (card.status === 'completed') return m.for_you_portal_finished();
     if (card.status === 'not-started') {
-      return card.practiceCount > 0
-        ? m.drawn_gate_holds({ practices: countPractices(card.practiceCount), stages: countStages(card.stageCount) })
-        : null;
+      return card.practiceCount > 0 ? holdsWords(card.practiceCount, card.stageCount) : null;
     }
     return m.for_you_portal_practices({ done: String(card.completedPractices), total: String(card.totalPractices) });
   });
@@ -116,10 +114,10 @@
   <article class="ps-b in-dark" class:ps-b--st={stages.length > 0} class:ps-b--bare={!path}>
     <div class="ps-a"><Engraving engraving={card.coverEngraving} cover={card.coverImageUrl} on="dark" {eager} /></div>
     {#if path && path.total > 0}
-      <a class="ps-r" {href} tabindex="-1" aria-hidden="true" data-travels="drawing:portal/{card.pageId}"><PortalRings {path} width={330} {at} /></a>
+      <a class="ps-r" {href} tabindex="-1" aria-hidden="true" data-travels="drawing:portal/{card.courseId}"><PortalRings {path} width={330} {at} /></a>
     {/if}
     <div class="ps-w">
-      <svelte:element this={`h${level}`} class="ps-t" data-travels="words:portal/{card.pageId}"><a {href}>{card.title}</a></svelte:element>
+      <svelte:element this={`h${level}`} class="ps-t" data-travels="words:portal/{card.courseId}"><a {href}>{card.title}</a></svelte:element>
       {#if howFar}<p class="ps-n ps-far">{howFar}</p>{/if}
       {#if next}
         <p class="ps-n">{m.drawn_portal_next_in({ stage: next.stageName })}</p>

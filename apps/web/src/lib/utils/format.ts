@@ -195,6 +195,15 @@ export function formatPriceCompact(cents: number | null | undefined): string {
   return gbpCompactFormatter.format(cents / 100);
 }
 
+/**
+ * A price as it is said: `£9`, and `£12.99` where there are pence. For a
+ * sentence or a button. In a column of figures `formatPrice` keeps them level.
+ */
+export function formatPriceSaid(cents: number | null | undefined): string {
+  if (cents == null) return '';
+  return cents % 100 === 0 ? formatPriceCompact(cents) : formatPrice(cents);
+}
+
 const countFormatter = new Intl.NumberFormat(LOCALE);
 
 /** A whole count, grouped as the UK writes it: `1,204` views. */

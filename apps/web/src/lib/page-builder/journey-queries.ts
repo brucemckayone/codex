@@ -90,6 +90,12 @@ export interface EditorPracticeView {
    * Feeds the builder map's "≈ N min in all" cue.
    */
   durationSeconds: number | null;
+  /**
+   * Whether a curriculum save would take this piece out of the public library:
+   * the server's own rule, never worked out here. OPTIONAL-additive: left out,
+   * nothing is said.
+   */
+  leavesLibrary?: boolean;
   sortOrder: number;
 }
 
@@ -98,6 +104,8 @@ export interface EditorStageView {
   id: string;
   name: string;
   gloss: string | null;
+  /** Its longer words for the sales page, or null. OPTIONAL-additive. */
+  about?: string | null;
   sortOrder: number;
   practices: EditorPracticeView[];
 }
@@ -105,6 +113,12 @@ export interface EditorStageView {
 /** The full admin curriculum the studio editor loads for one course. */
 export interface EditorCurriculum {
   courseId: string;
+  /**
+   * Whether anybody can join the portal now: it has a price, a plan on sale or
+   * a membership that includes it. OPTIONAL-additive: left out, nothing is
+   * claimed.
+   */
+  joinable?: boolean;
   stages: EditorStageView[];
 }
 
@@ -121,6 +135,12 @@ export interface CurriculumContentOption {
   /** Publish status — the picker flags drafts (attachable, but not yet live). */
   status: PageStatus;
   thumbnailUrl: string | null;
+  /**
+   * Whether a curriculum save would take this piece out of the public library:
+   * the server's own rule, never worked out here. OPTIONAL-additive: left out,
+   * nothing is said.
+   */
+  leavesLibrary?: boolean;
 }
 
 export interface JourneyCourseView {

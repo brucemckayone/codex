@@ -11,6 +11,7 @@ import {
   courseTierAccess,
   entitlements,
   landingPages,
+  mediaItems,
   organizations,
   practiceCompletions,
   stagePractices,
@@ -48,6 +49,8 @@ export async function portalWorld() {
     db,
     environment: 'test',
     r2: { generateSignedUrl: vi.fn(), getObjectText: vi.fn() },
+    contentApiBaseUrl: 'https://api.revelations.studio',
+    hlsTokenSecret: 'test-worker-shared-secret',
     purchaseService: {
       verifyPurchase: vi.fn(async () => false),
     } as unknown as PurchaseService,
@@ -208,6 +211,7 @@ export async function portalWorld() {
       .where(inArray(landingPages.organizationId, orgIds));
     await db.delete(courses).where(inArray(courses.organizationId, orgIds));
     await db.delete(content).where(inArray(content.organizationId, orgIds));
+    await db.delete(mediaItems).where(inArray(mediaItems.creatorId, people));
     await db
       .delete(subscriptionTiers)
       .where(inArray(subscriptionTiers.organizationId, orgIds));

@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { ForYouAccess } from '$lib/for-you/types';
-import { farOf, howPiece, howPortal, whatIs, whatPortal } from './say';
+import {
+  farOf,
+  holdsWords,
+  howPiece,
+  howPortal,
+  numberWord,
+  whatIs,
+  whatPortal,
+} from './say';
 
 const NOBODY: ForYouAccess = {
   team: false,
@@ -24,6 +32,18 @@ describe('what something is', () => {
     expect(whatPortal(0)).toBe('Portal');
     expect(whatPortal(1)).toBe('Portal, 1 practice');
     expect(whatPortal(4)).toBe('Portal, 4 practices');
+  });
+});
+
+describe('what a portal holds', () => {
+  it('is said as a sentence, its small numbers in words', () => {
+    expect(holdsWords(4, 3)).toBe('Four practices, in three stages.');
+    expect(holdsWords(1, 1)).toBe('One practice, in one stage.');
+  });
+
+  it('is in figures past ten, and never a word that is not a number', () => {
+    expect(holdsWords(24, 10)).toBe('24 practices, in ten stages.');
+    expect([0, 1, 10, 11].map(numberWord)).toEqual(['0', 'one', 'ten', '11']);
   });
 });
 

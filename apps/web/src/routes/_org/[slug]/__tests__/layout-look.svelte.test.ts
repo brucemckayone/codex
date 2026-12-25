@@ -272,11 +272,22 @@ describe('a portal’s sales page', () => {
     for (const route of [INSIDE_OF_ONE, PIECE]) {
       stand({ route, look: DRAWN });
       expect(frame()).toEqual(['look.Start', 'look.End']);
-      expect(parts.given['look.Start']?.covered).toBe(true);
       expect(main()?.classList.contains('org-main--front')).toBe(false);
       if (component) unmount(component);
       component = null;
     }
+  });
+
+  it('a portal’s inside is a page of the space in the look, and covers the frame without it', () => {
+    stand({ route: INSIDE_OF_ONE, look: DRAWN });
+    expect(parts.given['look.Start']?.covered).toBe(false);
+    expect(parts.given['look.End']?.covered).toBe(false);
+    expect(main()?.classList.contains('org-main--cover')).toBe(false);
+    if (component) unmount(component);
+    stand({ route: INSIDE_OF_ONE });
+    expect(parts.given.GlobalPlayer?.covered).toBe(true);
+    expect(main()?.classList.contains('org-main--cover')).toBe(true);
+    expect(frame()).not.toContain('MobileBottomNav');
   });
 });
 

@@ -9,12 +9,12 @@
 
   const { data } = $props();
 
+  // `invalidateAll`: the layout was drawn before this page signed them in.
   onMount(() => {
-    if (data.status === 'success') {
-      setTimeout(() => {
-        goto('/library');
-      }, 3000);
-    }
+    if (data.status !== 'success' || !data.signedIn) return;
+    const { next } = data;
+    const timer = setTimeout(() => goto(next, { invalidateAll: true }), 3000);
+    return () => clearTimeout(timer);
   });
 </script>
 
@@ -25,13 +25,16 @@
 <AuthLayout title={data.status === 'success' ? 'Email Verified' : data.status === 'pending' ? 'Check Your Email' : 'Verification Failed'}>
   {#if data.status === 'success'}
     <div class="auth-success" role="status">
-      <p>Your email has been verified.</p>
+      <p>Your email is confirmed.</p>
     </div>
     <!-- Explicit link is the primary, JS-independent path forward. The
-         onMount setTimeout below is a progressive enhancement that auto-
-         advances JS users; without it (no/slow JS) this link still works. -->
+         onMount setTimeout above is a progressive enhancement that auto-
+         advances JS users; without it (no/slow JS) this link still works.
+         It loads the page afresh, for the same reason as `invalidateAll`. -->
     <p class="auth-footer" style="margin-top: var(--space-4);">
-      <a href="/library" class="auth-link">Continue to your library</a>
+      <a href={data.next} class="auth-link" data-sveltekit-reload>
+        {data.signedIn ? 'Continue' : 'Sign in'}
+      </a>
     </p>
   {:else}
     {#if data.status === 'pending'}
@@ -40,7 +43,11 @@
       </p>
     {:else}
       <div class="auth-error" role="alert">
-        <p>{data.error ?? 'Invalid or expired verification link.'}</p>
+        <p>
+          {data.why === 'expired'
+            ? 'Invalid or expired verification link.'
+            : "We couldn't confirm your email just now. Open the link again in a moment."}
+        </p>
       </div>
     {/if}
 
@@ -53,6 +60,9 @@
         Didn't receive it? Check your spam folder, or request a new link below.
       </p>
       <form {...resendVerificationEmailForm} class="auth-form">
+        {#if data.redirect}
+          <input type="hidden" name="redirect" value={data.redirect} />
+        {/if}
         <div class="auth-field">
           <Label for="email">Email</Label>
           <Input
@@ -73,7 +83,9 @@
     {/if}
 
     <p class="auth-footer">
-      Already verified? <a href="/login" class="auth-link">Sign in</a>.
+      Already verified? <a
+        href="/login{data.redirect ? `?redirect=${encodeURIComponent(data.redirect)}` : ''}"
+        class="auth-link">Sign in</a>.
     </p>
   {/if}
 </AuthLayout>

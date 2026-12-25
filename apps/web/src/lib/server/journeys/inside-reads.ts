@@ -104,11 +104,15 @@ export async function readInsideAbout(
   if (!enrolled && !published) return { ok: false };
   const mine = enrolled?.find((e) => e.course.id === courseId) ?? null;
   const card = published?.find((p) => p.courseId === courseId) ?? null;
+  // The picture and its drawing from one row, so neither stands for another's.
+  const pictured = mine?.course.coverImageUrl ? mine.course : card;
   return {
     ok: true,
     value: {
       guide: mine?.course.guideName ?? null,
-      cover: mine?.course.coverImageUrl ?? card?.coverImageUrl ?? null,
+      kicker: mine?.course.kicker ?? card?.kicker ?? null,
+      cover: pictured?.coverImageUrl ?? null,
+      engraving: pictured?.coverEngraving ?? null,
       world: card?.world ?? null,
       byMembership:
         (card?.includedInTierIds?.length ?? 0) > 0 &&

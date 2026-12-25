@@ -1,7 +1,7 @@
 <!-- @component Under the greeting: where they stand here, in one quiet line, and one way on from it. -->
 <script lang="ts">
   import type { ForYouStanding } from '$lib/for-you/types';
-  import { formatPrice, formatSentenceDate } from '$lib/utils/format';
+  import { formatPriceSaid, formatSentenceDate } from '$lib/utils/format';
   import * as m from '$paraglide/messages';
 
   const { standing, orgName }: { standing: ForYouStanding; orgName: string } = $props();
@@ -35,7 +35,7 @@
     return {
       words: `${words}.`,
       go: s.offer
-        ? { href: '/pricing', label: m.drawn_place_offer({ price: formatPrice(s.offer.monthlyCents) }) }
+        ? { href: '/pricing', label: m.drawn_place_offer({ price: formatPriceSaid(s.offer.monthlyCents) }) }
         : undefined,
     };
   });

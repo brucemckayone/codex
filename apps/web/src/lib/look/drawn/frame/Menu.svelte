@@ -20,7 +20,7 @@
   import { markedUrl } from '$lib/components/layout/marked-url';
   import * as Dialog from '$lib/components/ui/Dialog';
   import type { SubscriptionTier } from '$lib/types';
-  import { formatPrice } from '$lib/utils/format';
+  import { formatPriceSaid } from '$lib/utils/format';
   import * as m from '$paraglide/messages';
   import Icon from '../parts/Icon.svelte';
   import Dot from './Dot.svelte';
@@ -82,7 +82,7 @@
       : mine
         ? mine.tier.name
         : cheapest
-          ? m.drawn_menu_membership_offer({ name: cheapest.name, price: formatPrice(cheapest.priceMonthly) })
+          ? m.drawn_menu_membership_offer({ name: cheapest.name, price: formatPriceSaid(cheapest.priceMonthly) })
           : m.drawn_menu_membership()
   );
 </script>

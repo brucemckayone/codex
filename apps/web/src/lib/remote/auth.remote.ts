@@ -14,6 +14,7 @@ import { z } from 'zod';
 import { form, getRequestEvent, query } from '$app/server';
 import { logger } from '$lib/observability';
 import { createServerApi, serverApiUrl } from '$lib/server/api';
+import { joinedFrom } from '$lib/server/joining';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Schemas for forms (use _password prefix to prevent repopulation)
@@ -120,6 +121,8 @@ export const resetPasswordForm = form(
 
 const resendVerificationFormSchema = z.object({
   email: z.string().email('Please enter a valid email address'),
+  /** The page to go back to, as the first link had it. */
+  redirect: z.string().optional(),
 });
 
 /**
@@ -135,8 +138,8 @@ const resendVerificationFormSchema = z.object({
  */
 export const resendVerificationEmailForm = form(
   resendVerificationFormSchema,
-  async ({ email }) => {
-    const { platform, request } = getRequestEvent();
+  async ({ email, redirect }) => {
+    const { platform, request, url } = getRequestEvent();
     const authUrl = serverApiUrl(platform, 'auth');
 
     // Forward the browser Origin so BetterAuth's trustedOrigins check accepts
@@ -154,6 +157,7 @@ export const resendVerificationEmailForm = form(
         headers: {
           'Content-Type': 'application/json',
           Origin: forwardedOrigin,
+          ...joinedFrom(url, redirect),
         },
         body: JSON.stringify({ email }),
       }

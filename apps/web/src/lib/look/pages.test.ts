@@ -48,6 +48,14 @@ describe('a page', () => {
     expect(other.parent).not.toHaveBeenCalled();
   });
 
+  it('is today’s for somebody the layout draws no look for', async () => {
+    const visitor = {
+      ...event(MARROW),
+      parent: async () => ({ org: MARROW, look: null }),
+    };
+    expect(await pages.drawnPage(visitor, page())).toBeNull();
+  });
+
   it('is today’s when the org wears today’s, even if its file could not be read', async () => {
     const lost = vi.fn(async () => {
       throw new Error('gone');

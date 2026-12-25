@@ -9,6 +9,19 @@
   import type { PageData } from './$types';
 
   const { data }: { data: PageData } = $props();
+
+  /** The same for today's page and for a look's. */
+  const opened = $derived({
+    course: data.course,
+    dashboard: data.dashboard,
+    view: data.view,
+    nextRead: data.nextRead,
+    viewRead: data.viewRead,
+    about: data.about,
+    now: data.now,
+    orgId: data.org?.id ?? null,
+    backHref: '/',
+  });
 </script>
 
 <svelte:head>
@@ -16,15 +29,9 @@
 </svelte:head>
 
 {#key data.course.id}
-  <PortalInside
-    course={data.course}
-    dashboard={data.dashboard}
-    view={data.view}
-    nextRead={data.nextRead}
-    viewRead={data.viewRead}
-    about={data.about}
-    now={data.now}
-    orgId={data.org?.id ?? null}
-    backHref="/"
-  />
+  {#if data.drawn}
+    <data.drawn.Page {...opened} />
+  {:else}
+    <PortalInside {...opened} />
+  {/if}
 {/key}
