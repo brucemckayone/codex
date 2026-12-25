@@ -17,6 +17,8 @@
 /* ── What it opens ── */
 .dr-page .mb__all{list-style:none;margin:var(--gap-5) -.35rem 0;padding:0 .35rem;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1.9rem 1.6rem}
 .mb__rest{margin-top:var(--gap-4)}
+/* A portal with no picture: a short line over its name, and not a hole. */
+.mb .cd__p--art:not(:has(img)){background:linear-gradient(var(--color-line),var(--color-line)) .35rem 100%/5rem 2px no-repeat}
 
 /* ── The quiet lines ── */
 .mb__lines{margin-top:var(--gap-10);max-width:60rem}
@@ -30,6 +32,7 @@
 .mb__soft{display:block;font-size:var(--text-sm)}
 .mb__art{display:block;max-width:12rem;margin-top:.6rem}
 .mb__act{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem 1.8rem}
+.mb__act:has(>.dr-btn){margin-top:var(--gap-4)}
 .mb__q{display:inline-flex;align-items:center;min-height:var(--tap);padding:.5rem 0;border:0;background:none;color:var(--color-heading);font:600 var(--text-base)/1.2 var(--font-body);text-align:left;cursor:pointer}
 .mb__q:any-link{color:var(--color-heading)}
 .mb__q::after{bottom:.3rem;clip-path:inset(0)}
@@ -60,10 +63,9 @@
 .mb .mb__offer .mb__h{margin-top:var(--gap-6)}
 .dr-page .mb__offer .mb__all{grid-template-columns:repeat(2,minmax(0,1fr))}
 .mb__sum{font-size:var(--text-lg)}
-.mb__sum b{font:500 clamp(4.2rem,8vw,6.6rem)/.95 var(--font-heading);letter-spacing:-.05em;color:var(--color-heading)}
-/* A price with pence is half as long again. */
+/* By the width it has: a price with pence is half as long again. */
 .mb__buy{container-type:inline-size}
-.mb__sum b{font-size:clamp(3rem,30cqw,6.6rem)}
+.mb__sum b{font:500 clamp(3rem,30cqw,6.6rem)/.95 var(--font-heading);letter-spacing:-.05em;color:var(--color-heading)}
 .mb__or{margin-top:var(--gap-3)}
 .mb fieldset{display:flex;flex-wrap:wrap;gap:0 1.8rem;margin:var(--gap-3) 0 0;padding:0;border:0}
 .mb fieldset label{position:relative;display:inline-flex;align-items:center;min-height:var(--tap);margin:0;color:inherit;font:inherit;cursor:pointer}
