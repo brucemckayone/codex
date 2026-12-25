@@ -98,16 +98,22 @@ const ground = () =>
 
 const way = () => root.querySelector<HTMLAnchorElement>('.jn-on a');
 
+/** On a slow line: the next page is here. */
+let arrives = () => {};
+
 /** Signs in: the answer is on its way, and what the next page waits for. */
-async function goIn() {
+async function goIn({ slow = false } = {}) {
   const answer = submitted.by?.({ cancel: vi.fn() }) as (
     r: unknown
   ) => Promise<void>;
   const through = vi.fn();
+  const arrive = () =>
+    void Promise.resolve(navigations[0]?.({ type: 'goto' })).then(through);
+  if (slow) arrives = arrive;
   await answer({
     result: { type: 'redirect', status: 303, location: '/content/moon' },
     update: async () => {
-      void Promise.resolve(navigations[0]?.({ type: 'goto' })).then(through);
+      if (!slow) arrive();
     },
   });
   return through;
@@ -197,6 +203,23 @@ describe('going in, with the sun', () => {
     flushSync();
     await pass(1000);
     expect(told).toEqual(['hush 0', 'rise']);
+  });
+
+  it('on a slow line “You are in” stands until the page is there, and only then does the light open', async () => {
+    const through = await goIn({ slow: true });
+    await pass(300);
+    await pass(1330);
+    await pass(9000);
+    expect(ground()).toBe('day');
+    expect(told).not.toContain('open');
+    // The wait is said, as any is, and the way on is still in their hands.
+    expect(root.querySelector('.org-layout > div[hidden]')).toBeNull();
+    expect(document.activeElement).toBe(way());
+    arrives();
+    await pass(0);
+    expect(told).toContain('open');
+    await pass(800);
+    expect(through).toHaveBeenCalledOnce();
   });
 
   it('takes three seconds and no more, however slow the water is', async () => {

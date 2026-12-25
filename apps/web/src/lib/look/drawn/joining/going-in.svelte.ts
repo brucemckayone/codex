@@ -54,6 +54,7 @@ export function createGoingIn() {
   let who = $state<keyof typeof TAKES | null>(null);
   let to = $state<string | null>(null);
   let through = $state(false);
+  let slow = $state(false);
   let water: Water | null = null;
   let gone = false;
   let giveBack: (() => void) | undefined;
@@ -62,18 +63,24 @@ export function createGoingIn() {
   const watered = new Promise<void>((done) => {
     comes = done;
   });
+  /** The next page is here, and waits to be let in. */
+  let isHere: () => void = () => {};
+  const here = new Promise<void>((done) => {
+    isHere = done;
+  });
   let held: Promise<void> | null = null;
-  let let_go: () => void = () => {};
+  let letGo: () => void = () => {};
 
   /** On, now: "Go straight in", the end of it, or they left another way. */
   const release = () => {
     through = true;
-    let_go();
+    letGo();
   };
 
   onNavigate(({ type }) => {
     // Back is theirs to press at any moment.
     if (type === 'popstate') release();
+    isHere();
     return held ?? undefined;
   });
   onDestroy(() => {
@@ -102,6 +109,11 @@ export function createGoingIn() {
     await wait(ms * 0.25);
     // Only as the day is whole does the light open.
     await Promise.race([up, wait(ms * 0.2)]);
+    // And only onto a page that is there: on a slow line "You are in" stands
+    // for as long as it takes, and not an empty sheet.
+    slow = true;
+    await here;
+    slow = false;
     if (gone) return;
     light = 'turning';
     water.hush(0);
@@ -120,9 +132,13 @@ export function createGoingIn() {
     get to() {
       return to;
     },
-    /** Nothing holds the page any more: if it is not here, it is still on its way. */
+    /** Nothing holds the page any more. */
     get through() {
       return through;
+    },
+    /** It is the page they wait for now, and not the sun: said as any wait is. */
+    get waits() {
+      return through || slow;
     },
     /** The water can be drawn on now, or no more. */
     watered(now: Water | null) {
@@ -136,7 +152,7 @@ export function createGoingIn() {
       who = kind;
       to = address;
       held = new Promise((done) => {
-        let_go = done;
+        letGo = done;
       });
       // The sunrise is this move, so nothing else pictures it.
       giveBack = takeMoves(() => ({}));
