@@ -18,9 +18,11 @@
     class?: string;
     /** The form's own. */
     box?: string;
+    /** Where somebody comes back to who does not pay: this page, unless it is open over another. */
+    back?: string;
   }
 
-  const { contentId, words, of, class: name = 'dr-btn', box }: Props = $props();
+  const { contentId, words, of, class: name = 'dr-btn', box, back }: Props = $props();
   const uid = $props.id();
 
   /**
@@ -41,7 +43,7 @@
 
 <form class={box} {...form}>
   <input type="hidden" name="contentId" value={contentId} />
-  <input type="hidden" name="cancelUrl" value={page.url.href} />
+  <input type="hidden" name="cancelUrl" value={back ?? page.url.href} />
   <!-- Said to be off while it waits, never `disabled`: that would drop the focus. A second press asks for nothing. -->
   <button class={name} type="submit" aria-disabled={buying} onclick={(event) => buying && event.preventDefault()}>
     {buying ? m.common_loading() : words}{#if of}<span class="hid">{m.drawn_portal_of({ title: of })}</span>{/if}

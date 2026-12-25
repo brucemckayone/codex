@@ -183,7 +183,7 @@ div.dropdown-content.cmenu {
 
 /* What comes up from the foot of a phone (Sheet.svelte), in the app's Dialog. */
 .dr-over:is(.dr-sheet__t, .dr-sheet__in, .dr-sheet__f) {
-  background: var(--color-background) var(--grain) 0 0 / 420px;
+  background: var(--color-background);
   padding-inline: var(--space-page);
 }
 
@@ -235,4 +235,13 @@ div.dropdown-content.cmenu {
 
 .dr-sheet__f .dr-btn {
   width: 100%;
+}
+
+/* A portal of theirs in a line (PortalLine.svelte): its rings, where a
+   picture would be. */
+.it__p--rings {
+  display: grid;
+  place-items: center;
+  aspect-ratio: auto;
+  min-height: 3.75rem;
 }

@@ -166,13 +166,22 @@ describe('collections/library', () => {
       expect(mockCollection.state.get(ID).progress.positionSeconds).toBe(120);
     });
 
-    it('leaves a row with no progress, or no row, alone', async () => {
+    it('stamps one never played, and makes up no place for it', async () => {
       const { markPracticeDone } = await import('./library');
       mockCollection.state.set(ID, { content: { id: ID }, progress: null });
 
       markPracticeDone(ID, AT);
-      markPracticeDone('aaaaaaaa-0000-4000-8000-000000000003', AT);
 
+      expect(mockCollection.state.get(ID)).toEqual({
+        content: { id: ID },
+        practiceCompletedAt: AT,
+        progress: null,
+      });
+    });
+
+    it('leaves the library alone when it has no such row', async () => {
+      const { markPracticeDone } = await import('./library');
+      markPracticeDone('aaaaaaaa-0000-4000-8000-000000000003', AT);
       expect(mockCollection.update).not.toHaveBeenCalled();
     });
   });

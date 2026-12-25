@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const updateLocalProgress = vi.hoisted(() => vi.fn());
 vi.mock('$lib/collections/progress', () => ({ updateLocalProgress }));
 
-import { keepReadingPlace, readSoFar, underATitle } from './reading';
+import { keepReadingPlace, readSoFar, readTo, underATitle } from './reading';
 
 describe('how far through a read somebody is', () => {
   it('is the share of the text that has gone past the top', () => {
@@ -14,6 +14,13 @@ describe('how far through a read somebody is', () => {
     expect(at(-2000)).toBe(1);
     // Past its end, and on into the rest of the page.
     expect(at(-4000)).toBe(1);
+  });
+
+  it('has a way back: put there again, it is as far as it was', () => {
+    for (const far of [0.1, 0.42, 0.9]) {
+      const top = -readTo({ height: 3000 }, 1000, far);
+      expect(readSoFar({ top, height: 3000 }, 1000)).toBeCloseTo(far);
+    }
   });
 
   it('is nothing of a read that is shorter than the screen until it is scrolled', () => {

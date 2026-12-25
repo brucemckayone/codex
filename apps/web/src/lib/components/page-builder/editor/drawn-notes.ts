@@ -8,6 +8,7 @@
  * worked out here. Nothing to say is nothing said: a hidden section, or one
  * that page would not print and nobody has written.
  */
+import { mayChooseLook } from '$lib/look/look';
 import { DEFINITIONS, type KitSection } from '$lib/page-builder/kit';
 import {
   isSectionTypeId,
@@ -39,13 +40,18 @@ const filled = (value: unknown): boolean =>
     ? value.trim() !== ''
     : Array.isArray(value) && value.length > 0;
 
-/** The note of each section that has one, by its id. */
+/**
+ * The note of each section that has one, by its id. None in a space that may
+ * not choose its look (`slug`): it has no Drawn page to speak of.
+ */
 export function drawnNotes(
+  slug: string | null | undefined,
   sections: readonly KitSection[],
   courseTitle: string,
   printed: PrintedFields
 ): ReadonlyMap<string, DrawnNote> {
   const notes = new Map<string, DrawnNote>();
+  if (!mayChooseLook(slug)) return notes;
   const placed = new Set<SectionTypeId>();
   for (const { id, type, enabled, props } of sections) {
     if (enabled === false || !isSectionTypeId(type)) continue;
@@ -84,6 +90,17 @@ export function drawnNotes(
     }
   }
   return notes;
+}
+
+/** The sections that are nothing but starter words, which the list marks. */
+export function unwrittenIds(
+  notes: ReadonlyMap<string, DrawnNote>
+): ReadonlySet<string> {
+  const ids = new Set<string>();
+  for (const [id, note] of notes) {
+    if (note.kind === 'unwritten' && !note.boxes) ids.add(id);
+  }
+  return ids;
 }
 
 /** The note in words, for the section's own panel. */

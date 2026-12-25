@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import type { Piece } from '$lib/kinds/filters';
 import type { PlaceSets } from '$lib/org-copy/place-sets';
 import type { YouPlace } from '$lib/you/place';
-import { type HaveMore, haveOf, moreOf, namesOf } from './have';
+import { namesOf } from '../plan-holds';
+import { type HaveMore, haveOf, moreOf } from './have';
 
 const piece = (id: string, over: Partial<Piece> = {}) => ({
   id,
   title: `Piece ${id}`,
+  contentType: 'video',
   ...over,
 });
 const onPlan = { isTierGated: true, includedInTierIds: ['soul'] };
@@ -152,9 +154,15 @@ describe('a membership', () => {
     expect(
       one('member', { fromMonthlyCents: null }, { plan: null })
     ).toBeUndefined();
-    const team = one('member', { team: true });
-    expect(team?.on).toBe(true);
-    expect(team?.go).toBeUndefined();
+    const team = have({ team: true, following: false });
+    expect(team).toEqual([
+      {
+        id: 'member',
+        on: true,
+        head: 'You are on the team.',
+        text: 'Everything here is open to you.',
+      },
+    ]);
   });
 });
 

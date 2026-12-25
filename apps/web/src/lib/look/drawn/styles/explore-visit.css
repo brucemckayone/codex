@@ -1,0 +1,16 @@
+@import './explore.css';
+
+/*
+  Explore for somebody who has not joined (`../pages/ExploreVisit.svelte`):
+  explore.css, and what is only theirs. Their bar stands over the page, so the
+  streams come in out of nothing under it, and not from its edge.
+*/
+@media (min-width:64rem){.xv .xp-s{-webkit-mask:linear-gradient(transparent,#000 5rem,#000 calc(100% - 3.5rem),transparent);mask:linear-gradient(transparent,#000 5rem,#000 calc(100% - 3.5rem),transparent)}.xv-find .fl-q{flex:0 1 13.4rem}}
+.xv-find .xp-c{flex:1 1 auto}.xv-find .xp-c .xv-k{gap:clamp(1rem,1.6vw,1.5rem)}
+.xv-d{margin-top:.3rem;font-size:var(--text-sm);line-height:1.45}
+/* the way in, at the end of what is free */
+.xv-join{display:grid;align-content:center;justify-items:start;gap:.7rem;aspect-ratio:270/169;padding:0 1rem}.xv-join p{font-size:var(--text-sm)}
+/* and at the end of the page */
+.xv-come{padding-top:var(--gap-10);padding-bottom:var(--gap-10);text-align:center}.xv-come h2{font-size:var(--text-h1);line-height:var(--leading-tight)}.xv-come>p{margin:var(--gap-4) auto 0;max-width:30rem;font-size:var(--text-lg);line-height:1.5}.xv-come>div{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.4rem 1.8rem;margin-top:var(--gap-5)}.xv-come>div a:not(.dr-btn){display:inline-flex;align-items:center;min-height:var(--tap);color:var(--color-heading);text-decoration-thickness:1px;text-underline-offset:.22em}.xv-come .xv-no{margin-top:var(--gap-3);font-size:var(--text-sm)}
+/* the kinds are in the sheet: here the field has a line of its own */
+@media (max-width:63.99rem){.xv-find .xv-k{display:none!important}.xv-find .dr-wrap{flex-wrap:wrap}.xv-find .fl-q{flex:1 0 100%}}

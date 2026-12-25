@@ -14,6 +14,99 @@ const outline = (points: readonly Point[]) =>
 const dot = (x: number, y: number, r: number, seed = 1) =>
   outline(arc(x, y, r, 0, 1, { seed, wobble: 0.07, n: 14 }));
 
+/** An open ring with a hook at its end: the other way round for `on`. */
+function turned(on: boolean): string[] {
+  const side = (points: readonly Point[]): Point[] =>
+    points.map(([x, y]) => [on ? 24 - x : x, y]);
+  return [
+    pen(side(arc(12, 12.6, 7.9, -0.09, 0.8, { seed: 4, n: 60 })), { seed: 4 }),
+    pen(
+      side(
+        thru(
+          [
+            [11.2, 1.9],
+            [8.1, 5],
+            [11.5, 8.2],
+          ],
+          5
+        )
+      ),
+      { seed: 6 }
+    ),
+  ];
+}
+const horn = () =>
+  pen(
+    flat(
+      [
+        [4, 9.4],
+        [7.6, 9.3],
+        [12.2, 5.2],
+        [12.1, 18.9],
+        [7.5, 14.8],
+        [4, 14.7],
+        [4, 9.4],
+      ],
+      5
+    ),
+    { seed: 3, w: 1.6 }
+  );
+/** A wide frame, its two arrows pointing out, or in. */
+function wide(inward: boolean): string[] {
+  const [left, right] = inward ? [6.5, 17.5] : [9.1, 14.9];
+  const tip = inward ? 2.6 : -2.6;
+  const arrow = (x: number, by: number, seed: number) =>
+    pen(
+      thru(
+        [
+          [x, 9.5],
+          [x + by, 12],
+          [x, 14.6],
+        ],
+        4
+      ),
+      { seed, w: 1.6 }
+    );
+  return [
+    pen(
+      flat(
+        [
+          [2.6, 6.6],
+          [21.4, 6.4],
+          [21.3, 17.5],
+          [2.7, 17.6],
+          [2.6, 6.6],
+        ],
+        5
+      ),
+      { seed: 2, w: 1.6 }
+    ),
+    arrow(left, tip, 3),
+    arrow(right, -tip, 6),
+  ];
+}
+/** The four corners of a screen, open to it or turned in. */
+const corners = (open: boolean): string[] =>
+  (
+    [
+      [1, 1],
+      [-1, 1],
+      [-1, -1],
+      [1, -1],
+    ] as const
+  ).map(([x, y], i) => {
+    const at = (a: number, b: number): Point => [12 - x * a, 12 - y * b];
+    return pen(
+      flat(
+        open
+          ? [at(7.6, 3.4), at(7.7, 7.6), at(3.4, 7.7)]
+          : [at(3.2, 7.7), at(3.1, 3.2), at(7.7, 3.1)],
+        4
+      ),
+      { seed: i + 2 }
+    );
+  });
+
 const DRAW = {
   home: () => [
     pen(
@@ -192,6 +285,99 @@ const DRAW = {
     line([3.6, 17.3], [10.6, 17.2], 7),
     line([17.4, 12.8], [17.5, 21], 3),
     line([13.4, 17], [21.5, 16.9], 6),
+  ],
+  // ── The player's own ──
+  /** Fifteen seconds back, and on: the number stands inside. */
+  back: () => turned(false),
+  on: () => turned(true),
+  /** What waits to play. */
+  list: () => [
+    line([3.6, 6.1], [19.6, 5.9], 2),
+    line([3.7, 11.6], [15.4, 11.8], 5),
+    line([3.6, 17.3], [11.2, 17.2], 7),
+    'M15.6 14.1C15.8 13.7 16.2 13.7 16.6 13.9L21 16.9C21.4 17.2 21.4 17.6 21 17.9L16.7 20.7C16.2 21 15.8 20.9 15.7 20.4Z',
+  ],
+  sound: () => [
+    horn(),
+    pen(arc(12.4, 12, 4.1, 0.09, 0.41, { n: 60, seed: 2 }), { seed: 2 }),
+    pen(arc(12.4, 12, 7.9, 0.1, 0.4, { n: 60, seed: 5 }), { seed: 5 }),
+  ],
+  mute: () => [
+    horn(),
+    line([15.6, 9.3], [20.8, 14.8], 4),
+    line([20.7, 9.2], [15.5, 14.9], 7),
+  ],
+  /** Speed and picture. */
+  tune: () =>
+    (
+      [
+        [6, 15.4, 2],
+        [12, 7.8, 5],
+        [18, 13.2, 8],
+      ] as const
+    ).flatMap(([y, x, seed]) => [
+      pen(
+        flat(
+          [
+            [3.6, y + 0.1],
+            [20.4, y - 0.1],
+          ],
+          5
+        ),
+        { seed, w: 1.5 }
+      ),
+      dot(x, y, 2.3, seed),
+    ]),
+  /** The film as wide as the page, and back. */
+  cinema: () => wide(false),
+  cinemaOff: () => wide(true),
+  /** The whole screen, and back. */
+  full: () => corners(true),
+  fullOff: () => corners(false),
+  up: () => [
+    pen(
+      thru(
+        [
+          [4.8, 15],
+          [8.5, 11.6],
+          [12, 8.2],
+          [15.6, 11.7],
+          [19.3, 15.1],
+        ],
+        5
+      ),
+      { seed: 5, w: 2 }
+    ),
+  ],
+  /** One line that parts into two: from one to others. */
+  share: () => [
+    pen(
+      thru(
+        [
+          [2.8, 12.3],
+          [6.4, 12.1],
+          [10, 10.7],
+          [13.6, 8],
+          [17.6, 5.6],
+        ],
+        5
+      ),
+      { seed: 3, w: 2 }
+    ),
+    pen(
+      thru(
+        [
+          [7.4, 12.2],
+          [10.6, 13.6],
+          [13.8, 16.2],
+          [17.7, 18.5],
+        ],
+        5
+      ),
+      { seed: 6, w: 1.9 }
+    ),
+    dot(19.6, 5, 2.1, 1),
+    dot(19.7, 19, 2.1, 4),
   ],
   check: () => [
     pen(

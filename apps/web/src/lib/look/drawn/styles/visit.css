@@ -1,0 +1,142 @@
+/*
+  What a visitor's page has round it: the bar at its top and the foot
+  (`../visit/`), with the shared styles a public page needs and none of the
+  panel's or the dock's. One file when it is served (`../visit.ts`).
+*/
+@import './tokens.css';
+@import './ink-art.css';
+@import './ink.css';
+@import './ground.css';
+@import './menu.css';
+@import './card.css';
+@import './rings.css';
+@import './parts.css';
+@import './move.css';
+@import './big.css';
+
+.org-layout[data-look='drawn'][data-frame='visit'] {
+  --panel: 0px;
+  --bar: 5.05rem;
+  --dock: 0px;
+  /* No panel beside it: the page has the whole window, and stands in its middle. */
+  --width-page: 84rem;
+  --side: max(var(--space-page), (100% - var(--width-page)) / 2);
+}
+.org-layout[data-look='drawn'][data-frame='visit'] .dr-wrap {
+  margin-inline: auto;
+}
+
+/* Below the bar. A drawn page makes its own room for one on a narrow window,
+   as inside, so there it begins at the very top. */
+.org-layout[data-look='drawn'][data-frame='visit'] .org-main {
+  padding-top: var(--bar);
+}
+@media (max-width: 63.99rem) {
+  .org-layout[data-look='drawn'][data-frame='visit'] .org-main > .dr-page {
+    margin-top: calc(-1 * var(--bar));
+  }
+  .org-layout[data-look='drawn'][data-frame='visit'] .dr-page .dr-top {
+    padding-top: calc(var(--bar) + 0.4rem);
+  }
+}
+
+/* ── The bar: on the page, in its ink, and it goes with the page ── */
+.vb {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: var(--z-sticky);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.15rem var(--side);
+  container-type: inline-size;
+}
+.vb nav {
+  display: flex;
+  align-items: center;
+  gap: clamp(1.1rem, 2.2vw, 2.1rem);
+}
+.vb nav a:not(.dr-btn) {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  color: inherit;
+  text-decoration: none;
+}
+.vb nav a:is(:hover, [aria-current]) .ink-under::after {
+  clip-path: inset(0);
+}
+.vb .dr-btn {
+  min-height: 2.75rem;
+  padding: 0.55rem 1.2rem;
+}
+.vb .dr-burger {
+  display: none;
+}
+
+.dr-menu__join {
+  flex: 1;
+}
+.dr-menu__join .dr-btn {
+  width: 100%;
+}
+.dr-menu__join p {
+  margin-top: 0.8rem;
+  text-align: center;
+}
+
+/* ── The foot: the same ways once more, and who runs the platform ── */
+.vf {
+  position: relative;
+  padding: var(--gap-8) var(--side) 2.4rem;
+}
+.vf nav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.6rem 2rem;
+  font-size: 1.125rem;
+}
+.vf nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  color: inherit;
+}
+.vf p {
+  margin-top: 2rem;
+  font-size: var(--text-sm);
+}
+
+@media (max-width: 53.75rem) {
+  .org-layout[data-look='drawn'][data-frame='visit'] {
+    --bar: 4.5625rem;
+  }
+  .vb {
+    padding-block: 0.9rem;
+  }
+  .vb nav {
+    display: none;
+  }
+  .vb .dr-burger {
+    display: inline-flex;
+  }
+}
+@media (max-width: 43.75rem) {
+  .vf nav {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.3rem 1rem;
+  }
+}
+/* very large text: the mark and the two strokes, their words still read out */
+@container (max-width: 16rem) {
+  .vb :is(.dr-me span, .dr-burger > span) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}

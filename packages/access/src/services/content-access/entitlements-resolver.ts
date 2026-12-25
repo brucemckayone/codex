@@ -261,10 +261,25 @@ export async function resolveCourseEntitlementsBatch(
   userId: string,
   courseIds: readonly string[]
 ): Promise<ReadonlySet<string>> {
-  const entitled = new Set<string>();
-  if (courseIds.length === 0) return entitled;
+  if (courseIds.length === 0) return new Set();
+  return entitledCourses(db, userId, [...courseIds]);
+}
 
-  const ids = [...courseIds];
+/** Every course the user may enter now, in every space; two `SELECT`s. */
+export async function coursesOpenTo(
+  db: AccessQueryClient,
+  userId: string
+): Promise<ReadonlySet<string>> {
+  return entitledCourses(db, userId, null);
+}
+
+/** The rule of both: stored grants and derived tier grants, of `ids` or all. */
+async function entitledCourses(
+  db: AccessQueryClient,
+  userId: string,
+  ids: string[] | null
+): Promise<ReadonlySet<string>> {
+  const entitled = new Set<string>();
   const now = new Date();
 
   // Query 1 — stored grants over any of the requested courses.
@@ -274,7 +289,7 @@ export async function resolveCourseEntitlementsBatch(
     .where(
       and(
         eq(entitlements.userId, userId),
-        inArray(entitlements.courseId, ids),
+        ...(ids ? [inArray(entitlements.courseId, ids)] : []),
         inArray(entitlements.source, COURSE_GRANT_SOURCES),
         liveGrant(now)
       )
@@ -292,7 +307,7 @@ export async function resolveCourseEntitlementsBatch(
     .innerJoin(courses, eq(courses.id, courseTierAccess.courseId))
     .where(
       and(
-        inArray(courseTierAccess.courseId, ids),
+        ...(ids ? [inArray(courseTierAccess.courseId, ids)] : []),
         ...derivedTierGrant(userId, now)
       )
     );

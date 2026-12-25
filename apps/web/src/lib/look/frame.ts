@@ -10,11 +10,16 @@ import { type Depends, type Org, shownLook } from './shown';
  * The pages drawn for everybody, visitors too. Each public page joins this
  * list, here and nowhere else, on the day it is drawn; until then a visitor
  * on it has today's page in the org's own brand, whole.
+ *
+ *   'framed'   it stands in the visitors' frame: a bar, a Menu, a foot
+ *   'whole'    it is the whole window by itself, and brings its own styles
  */
-const FOR_VISITORS: ReadonlySet<string> = new Set([
+const FOR_VISITORS: Readonly<Record<string, 'framed' | 'whole'>> = {
   // A portal's sales page (portal-sales).
-  '/_org/[slug]/(space)/journeys/[journeySlug]',
-]);
+  '/_org/[slug]/(space)/journeys/[journeySlug]': 'whole',
+  '/_org/[slug]/(space)/content/[contentSlug]': 'framed',
+  '/_org/[slug]/(space)/explore': 'framed',
+};
 
 /** Never drawn, whoever looks: the studio, and its previews of today's public pages. */
 const NEVER = ['/_org/[slug]/studio', '/_org/[slug]/(space)/brand-preview'];
@@ -23,8 +28,17 @@ const NEVER = ['/_org/[slug]/studio', '/_org/[slug]/(space)/brand-preview'];
 export type LookInside = Awaited<
   ReturnType<typeof import('./drawn/inside').inside>
 >;
-/** For a visitor on a page drawn for them: the typeface alone. The page brings the rest. */
-export interface LookOutside {
+/** For a visitor on a page in their frame: the same, with their bar and foot. */
+export type LookOfVisit = Awaited<
+  ReturnType<typeof import('./drawn/visit').visit>
+> & {
+  /** A public page ends in its foot; one with an ending of its own draws it. */
+  landOf?: undefined;
+  groundOf?: undefined;
+  searchMotion?: undefined;
+};
+/** For a visitor on a page that is the whole window: the typeface alone. The page brings the rest. */
+export interface LookAlone {
   fonts: string;
   sheets?: undefined;
   landOf?: undefined;
@@ -33,13 +47,24 @@ export interface LookOutside {
   End?: undefined;
   searchMotion?: undefined;
 }
-export type Look = LookInside | LookOutside;
+export type Look = LookInside | LookOfVisit | LookAlone;
 
-/** Each read once, and then the same object: a move redraws nothing. */
-let inside: ReturnType<typeof readInside> | null = null;
-let outside: Promise<LookOutside> | null = null;
-
-const readInside = async () => (await import('./drawn/inside')).inside();
+/** Each read once, and then the same object: a move redraws nothing. A read that failed is asked again at the next move. */
+function once<T>(read: () => Promise<T>): () => Promise<T> {
+  let kept: Promise<T> | null = null;
+  return () => {
+    kept ??= read().catch((error: unknown) => {
+      kept = null;
+      throw error;
+    });
+    return kept;
+  };
+}
+const inside = once(async () => (await import('./drawn/inside')).inside());
+const visit = once(async () => (await import('./drawn/visit')).visit());
+const alone = once(async () => ({
+  fonts: (await import('./drawn/fonts')).FONTS,
+}));
 
 /**
  * What the org layout needs to draw the look here; null for today's.
@@ -57,21 +82,8 @@ export async function lookHere(
   if (shownLook(org) !== 'drawn') return null;
   const here = event.route.id ?? '';
   if (NEVER.some((place) => here.startsWith(place))) return null;
-  // A read that failed is asked again at the next move.
-  if (isInside) {
-    inside ??= readInside().catch((error: unknown) => {
-      inside = null;
-      throw error;
-    });
-    return inside;
-  }
-  if (!FOR_VISITORS.has(here)) return null;
-  outside ??= import('./drawn/fonts').then(
-    ({ FONTS }) => ({ fonts: FONTS }),
-    (error: unknown) => {
-      outside = null;
-      throw error;
-    }
-  );
-  return outside;
+  if (isInside) return inside();
+  const how = FOR_VISITORS[here];
+  if (!how) return null;
+  return how === 'framed' ? visit() : alone();
 }

@@ -17,6 +17,7 @@ import type {
   MediaPreviewResponse,
   OrgFilmStreamResponse,
   PlaybackProgressResponse,
+  PortalPictureTarget,
   SavedItemsPage,
   StreamingUrlResponse,
   UpdatePlaybackProgressResponse,
@@ -186,6 +187,7 @@ import type {
   InCoursePracticeData,
   JourneyCourseSummary,
   PortalEntry,
+  PortalOnTheShelf,
   PracticeTick,
 } from '$lib/journeys/types';
 import { logger } from '$lib/observability';
@@ -674,6 +676,20 @@ export interface CreatorOnboardingResponse {
   completedAt: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+/** The worker's address of one of a portal's own pictures. */
+function portalPicturePath(
+  organizationId: string,
+  pageId: string,
+  picture: PortalPictureTarget
+): string {
+  const query = new URLSearchParams({
+    organizationId,
+    for: picture.for,
+    ...(picture.for === 'stage' && { stageId: picture.stageId }),
+  });
+  return `/api/journeys/studio/journeys/${encodeURIComponent(pageId)}/pictures?${query}`;
 }
 
 /** How long `request()` waits on a worker before it aborts with a 408. */
@@ -1831,14 +1847,18 @@ export function createServerApi(
        * The session user's ENROLLED journeys in this org, with a progress rollup
        * (the library "Your journeys" shelf + continue rail). Auth-scoped — the
        * content-api reads `userId` from the forwarded session; `organizationId`
-       * scopes results to the browsed space.
+       * scopes results to the browsed space. `paths` adds whether each is open
+       * to them now, and the path of those that are.
        */
-      listEnrolledJourneys: (organizationId: string) =>
-        request<EnrolledJourneyCard[]>(
+      listEnrolledJourneys: (
+        organizationId: string,
+        opts: { paths?: boolean } = {}
+      ) =>
+        request<(EnrolledJourneyCard & PortalOnTheShelf)[]>(
           'access',
           `/api/journeys/enrolled?organizationId=${encodeURIComponent(
             organizationId
-          )}`
+          )}${opts.paths ? '&paths=true' : ''}`
         ),
 
       /** Dashboard payload (enrollment + curriculum + progress rollup). */
@@ -2341,6 +2361,42 @@ export function createServerApi(
           `/api/journeys/studio/journeys/${encodeURIComponent(
             pageId
           )}/hero-image?organizationId=${encodeURIComponent(organizationId)}`,
+          { method: 'DELETE' }
+        ),
+
+      /**
+       * Upload one of a portal's own pictures: the guide's photograph, or a
+       * stage's. `fieldName` is the worker's `files` key (its `pictures`
+       * route); the re-forward goes this way for the hero's reason.
+       */
+      uploadPortalPicture: (
+        organizationId: string,
+        pageId: string,
+        picture: PortalPictureTarget,
+        file: File
+      ): Promise<{ pictureUrl: string }> =>
+        forwardMultipartUpload<{ pictureUrl: string }>({
+          url: `${serverApiUrl(platform, 'access')}${portalPicturePath(
+            organizationId,
+            pageId,
+            picture
+          )}`,
+          fieldName: 'picture',
+          file,
+          fallbackFilename: 'picture',
+          sessionCookie,
+          failureMessage: 'Picture upload failed',
+        }),
+
+      /** Take that picture away; the same answer when there is none. */
+      deletePortalPicture: (
+        organizationId: string,
+        pageId: string,
+        picture: PortalPictureTarget
+      ) =>
+        request<void>(
+          'access',
+          portalPicturePath(organizationId, pageId, picture),
           { method: 'DELETE' }
         ),
 

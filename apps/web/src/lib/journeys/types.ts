@@ -195,6 +195,10 @@ export interface InCoursePracticeData {
   bodyHtml: string | null;
   /** For the team, or a film not ready to play: no text and no stream. */
   shut?: 'team' | 'notReady' | null;
+  /** The piece's description, as stored; an older worker omits it. */
+  description?: string | null;
+  /** The live topics of its own space it is in; an older worker omits it. */
+  topics?: { name: string; slug: string }[];
   /**
    * The practice has stored text that did not render (the render failed and
    * logged why). The pane says so, rather than "no written guidance", and
@@ -240,6 +244,17 @@ export interface EnrolledCourseProgress {
 export type CourseDisputeHold = 'purchase_dispute' | 'subscription_dispute';
 
 /**
+ * What `paths` adds to each card of the enrolled list (`listEnrolledJourneys`):
+ * whether it is open to them now, and then its stages and their
+ * ticks, as its own page reads them. Null when it is closed to them; absent
+ * when not asked for, and from an older worker.
+ */
+export interface PortalOnTheShelf {
+  open?: boolean;
+  path?: Pick<CourseDashboardData, 'stages' | 'completions'> | null;
+}
+
+/**
  * One enrolled course as the member LIBRARY "Your journeys" shelf reads it
  * (SPEC §8.4). FE-facing twin of `@codex/shared-types`' `EnrolledCourseSummary`
  * (the content-api serialises the structurally-identical shape). Strictly
@@ -276,4 +291,13 @@ export interface EnrolledCourseSummary {
    * course's lessons show the dispute notice. The kind only. `null` otherwise.
    */
   disputeHold: CourseDisputeHold | null;
+  /**
+   * May they go in now? False once the membership or the plan that let them in
+   * has ended: the card stays, with their progress. An older worker omits it:
+   * claim nothing.
+   */
+  open?: boolean;
+  /** The way back in: its price, and the plans that include it. */
+  priceCents?: number | null;
+  includedInTierIds?: string[];
 }

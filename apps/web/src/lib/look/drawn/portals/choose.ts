@@ -8,6 +8,7 @@ import type {
   ForYouPortal,
   ForYouRead,
 } from '$lib/for-you/types';
+import { wayBackOf } from '$lib/for-you/way-back';
 import { portalsInOrder } from '$lib/for-you/yours';
 import type { JourneyCardView } from '$lib/page-builder';
 import {
@@ -16,16 +17,13 @@ import {
   type PortalState,
   portalStateOf,
 } from '$lib/portals/page';
+import { found, wordsIn } from '../filter/find';
 
-/**
- * A portal of theirs. `open` says whether they may go in now: false when what
- * let them in has ended. Absent, it was not said, and nothing is claimed.
- */
-export type Mine = ForYouPortal & { open?: boolean };
+/** A portal of theirs. */
+export type Mine = ForYouPortal;
 
-/** Theirs, with what they did in it, and closed to them for now. */
-export const isClosed = (card: Mine): boolean =>
-  card.open === false || card.noPath === 'closed';
+/** Theirs, with what they did in it, and closed to them for now: only when that was said. */
+export const isClosed = (card: Mine): boolean => wayBackOf(card) !== null;
 
 /** Every practice done. One added since makes it one to walk again. */
 const isOver = (card: Mine): boolean =>
@@ -96,7 +94,7 @@ export interface Asked {
 export const NOTHING_ASKED: Asked = { words: '', who: null };
 
 export const isAsking = (asked: Asked): boolean =>
-  asked.who !== null || wordsOf(asked.words).length > 0;
+  asked.who !== null || wordsIn(asked.words).length > 0;
 
 export function askedOf(params: URLSearchParams): Asked {
   const who = params.get('who');
@@ -121,39 +119,36 @@ const WHO_OF: Record<PortalState, Who> = {
   member: 'member',
 };
 
-/** Whose it is to open: theirs is open to them, unless it has closed. */
+/**
+ * Whose it is to open: theirs is open to them, unless it has closed. A closed
+ * one that nothing may be offered for (`$lib/for-you/way-back`) is under none:
+ * To keep and With membership are both an offer.
+ */
 export function whoOpens(
   portal: JourneyCardView | Mine,
   access: ForYouAccess
-): Who {
-  if ('path' in portal && !isClosed(portal)) return 'open';
+): Who | null {
+  if ('path' in portal) {
+    const back = wayBackOf(portal);
+    if (!back) return 'open';
+    if (back.kind !== 'offer') return null;
+  }
   return WHO_OF[portalStateOf(portal, access)];
 }
 
-/** Words as they are compared: no accents, no capitals, no stops. */
-const wordsOf = (text: string): string[] =>
-  text
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .match(/[\p{L}\p{N}]+/gu) ?? [];
-
-/** Every word asked for begins a word of the portal's own. */
-function hasWords(portal: JourneyCardView | Mine, asked: string[]): boolean {
-  const path = 'path' in portal ? portal.path : null;
-  const has = wordsOf(
-    [
-      portal.title,
-      portal.kicker,
-      portal.tagline,
-      ...(portal.stageNames ?? []),
-      ...(path?.stages.flatMap((stage) => [
-        stage.name,
-        ...stage.practices.map((practice) => practice.title),
-      ]) ?? []),
-    ].join(' ')
-  );
-  return asked.every((word) => has.some((one) => one.startsWith(word)));
+/** The words of its own that a portal is found by; of theirs, its practices' too. */
+function textsOf(portal: JourneyCardView | Mine): (string | null)[] {
+  const stages = ('path' in portal ? portal.path?.stages : null) ?? [];
+  return [
+    portal.title,
+    portal.kicker,
+    portal.tagline,
+    ...(portal.stageNames ?? []),
+    ...stages.flatMap((stage) => [
+      stage.name,
+      ...stage.practices.map((practice) => practice.title),
+    ]),
+  ];
 }
 
 /**
@@ -165,12 +160,31 @@ export function asked<T extends JourneyCardView | Mine>(
   { words, who }: Asked,
   access: ForYouRead<ForYouAccess>
 ): T[] {
-  const list = wordsOf(words);
+  const typed = wordsIn(words);
   return portals.filter(
     (portal) =>
-      hasWords(portal, list) &&
+      found(typed, textsOf(portal)) &&
       (!who || !access.ok || whoOpens(portal, access.value) === who)
   );
+}
+
+// ── How far ─────────────────────────────────────────────────────────────
+
+/** How far they are in a portal's next practice on this device, for its rings: 0 to 1. */
+export function nextAt(
+  card: Mine,
+  progress: readonly {
+    contentId: string;
+    positionSeconds: number;
+    durationSeconds: number;
+    completed?: boolean;
+  }[]
+): number {
+  const next = card.path?.next?.contentId;
+  const row = next ? progress.find((one) => one.contentId === next) : undefined;
+  return row && !row.completed && row.durationSeconds > 0
+    ? Math.min(0.99, row.positionSeconds / row.durationSeconds)
+    : 0;
 }
 
 // ── The bar ─────────────────────────────────────────────────────────────
@@ -183,7 +197,9 @@ export function nextUp(
   cards: readonly Mine[],
   playing: string | null
 ): { title: string; href: string } | null {
-  const card = portalsInOrder(cards).find((one) => one.path?.next);
+  const card = portalsInOrder(cards).find(
+    (one) => one.path?.next && !isClosed(one)
+  );
   if (!card) return null;
   const plays = card.path?.stages.some((stage) =>
     stage.practices.some((practice) => practice.contentId === playing)

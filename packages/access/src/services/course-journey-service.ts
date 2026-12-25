@@ -27,6 +27,7 @@
 import {
   CONTENT_STATUS,
   closesWhenInPortal,
+  isContentReleased,
   leavesLibraryOnSave,
   MEDIA_TYPES,
   ORGANIZATION_TEAM_ROLES,
@@ -53,6 +54,8 @@ import {
   droppedPageImageKeys,
   pageIdOfPageImageKey,
   pageImageObjectKeys,
+  recordOrphansOrLog,
+  stagePictureFiles,
 } from '@codex/image-processing';
 import {
   BaseService,
@@ -135,13 +138,17 @@ import {
   type DisputeHold,
   resolveCourseDisputePauses,
 } from './content-access/access-decision';
-import { hasCourseEntitlement } from './content-access/entitlements-resolver';
+import {
+  hasCourseEntitlement,
+  resolveCourseEntitlementsBatch,
+} from './content-access/entitlements-resolver';
 import {
   assertCourseCreatorCanBePaid,
   courseEarnsMoney,
 } from './course-payouts';
 import {
   loadNextPractices,
+  loadPieceTopics,
   loadPortalTierIds,
   loadPortalTopicSlugs,
   type NextPracticeRow,
@@ -151,6 +158,12 @@ import { pageRevision } from './page-revision';
 import { touchPortalActivity } from './portal-activity';
 import { settleFinishedPortals, unfinishPortals } from './portal-finished';
 import { onThePath, portalsHolding } from './portal-path';
+import {
+  type PortalPictureTarget,
+  readPortalPicture,
+  type StoredPortalPicture,
+  writePortalPicture,
+} from './portal-pictures';
 import { resolvePracticeThumbnail } from './practice-thumbnail';
 import { findPreviewOnlyMedia, fullFilmEligible } from './sales-films';
 
@@ -1226,6 +1239,7 @@ export class CourseJourneyService extends BaseService {
           // give a frame of a film, which the sign-off drew as a photo where a
           // mark belongs. The column stays, and keeps what a creator picked.
           signatureImageKey: courses.signatureImageKey,
+          guidePictureKey: courses.guidePictureKey,
           // The portrait ref lives INSIDE the `guide` jsonb bag, not in a column
           // of its own — `updateJourneySellMedia` read-then-merges it there.
           guide: courses.guide,
@@ -1344,6 +1358,11 @@ export class CourseJourneyService extends BaseService {
         // — the builder's pickers persisted them and no public read projected
         // them, so the guide section could never show a portrait or a clip.
         guidePortraitUrl: toStill(guidePortraitMediaId),
+        // Their photograph, uploaded: beside the film's frame, never instead.
+        guidePictureUrl: resolveCourseHeroUrl(
+          courseRow.guidePictureKey,
+          r2PublicUrlBase
+        ),
         guideClip: toFilm(courseRow.guideVideoMediaId),
         // Contract amendment A27 (Codex-wqxv4) + A32 (Codex-490z7): the hero
         // image, resolved down A32's FALLBACK CHAIN, uploaded first:
@@ -1571,18 +1590,16 @@ export class CourseJourneyService extends BaseService {
       }
       if (!stageMatch || !practiceMatch) return null;
 
-      const [completions, place, body] = await Promise.all([
+      const [completions, place, own, topics] = await Promise.all([
         this.loadCompletions(userId, stages),
         this.loadPlace(userId, practiceMatch.contentId),
-        practiceMatch.contentType === 'written'
-          ? this.loadContentBody(practiceMatch.contentId)
-          : Promise.resolve(null),
+        this.loadPracticeWords(practiceMatch.contentId),
+        loadPieceTopics(this.db, practiceMatch.contentId),
       ]);
-      // A written practice's row deleted between the curriculum read and this
-      // one is gone, not "a practice with no text": the player 404s.
-      if (practiceMatch.contentType === 'written' && body === null) {
-        return null;
-      }
+      // A practice's row deleted between the curriculum read and this one is
+      // gone, not "a practice with no text": the player 404s.
+      if (!own) return null;
+      const body = practiceMatch.contentType === 'written' ? own.body : null;
 
       return {
         course,
@@ -1596,6 +1613,8 @@ export class CourseJourneyService extends BaseService {
         bodyHtml: body?.contentBody ?? null,
         initialProgressSeconds: place.positionSeconds,
         restarts: place.restarts,
+        description: own.description,
+        topics,
         playlist: flattenPlaylist(stages),
         completions,
       };
@@ -1786,6 +1805,9 @@ export class CourseJourneyService extends BaseService {
           lastActivityAt: courseEnrollments.lastActivityAt,
           completedAt: courseEnrollments.completedAt,
           source: courseEnrollments.source,
+          priceCents: courses.priceCents,
+          status: courses.status,
+          publishedAt: courses.publishedAt,
         })
         .from(courseEnrollments)
         .innerJoin(courses, eq(courses.id, courseEnrollments.courseId))
@@ -1816,9 +1838,14 @@ export class CourseJourneyService extends BaseService {
       // catalogue size (Codex-kgrdp.23 defect 2). The dispute pause is
       // batched the same way, and runs beside them.
       const courseIds = rows.map((row) => row.courseId);
-      const [stagesByCourse, pauses] = await Promise.all([
+      //
+      // Whether each is open to them is asked beside them, and a failure of it
+      // is the shelf's: "closed" is never what a failed read says.
+      const [stagesByCourse, pauses, open, tierIds] = await Promise.all([
         this.loadStagesForCourses(courseIds, r2PublicUrlBase),
         this.disputePausesForShelf(userId, organizationId, courseIds),
+        this.openPortals(userId, rows),
+        loadPortalTierIds(this.db, organizationId, courseIds),
       ]);
       const allCompletions = await this.loadCompletions(
         userId,
@@ -1861,7 +1888,14 @@ export class CourseJourneyService extends BaseService {
           },
           enrollmentSource: row.source,
           progress: rollUpEnrollment(stages, completions, row.completedAt),
-          disputeHold: pauses.get(row.courseId) ?? null,
+          disputeHold: pauses?.get(row.courseId) ?? null,
+          open: open.has(row.courseId),
+          // Not said when the holds could not be read: a card must never ask
+          // for money that a dispute may be holding.
+          ...(pauses && {
+            priceCents: row.priceCents,
+            includedInTierIds: tierIds.get(row.courseId) ?? [],
+          }),
         });
       }
       return summaries;
@@ -1872,15 +1906,15 @@ export class CourseJourneyService extends BaseService {
 
   /**
    * The shelf's paused courses ({@link resolveCourseDisputePauses}). A failed
-   * read must not blank the shelf: it is logged at error, and every card
-   * then reads unpaused, while each lesson's own page still says why it is
-   * refused.
+   * read must not blank the shelf: it is logged at error and answers null, "not
+   * known", so no card says paused and none is offered for sale, while each
+   * lesson's own page still says why it is refused.
    */
   private async disputePausesForShelf(
     userId: string,
     organizationId: string,
     courseIds: readonly string[]
-  ): Promise<ReadonlyMap<string, DisputeHold>> {
+  ): Promise<ReadonlyMap<string, DisputeHold> | null> {
     try {
       return await resolveCourseDisputePauses(this.db, userId, courseIds);
     } catch (error) {
@@ -1892,7 +1926,7 @@ export class CourseJourneyService extends BaseService {
           error: error instanceof Error ? error.message : String(error),
         }
       );
-      return new Map();
+      return null;
     }
   }
 
@@ -2145,11 +2179,16 @@ export class CourseJourneyService extends BaseService {
    * `r2PublicUrlBase` (env-owned, supplied by the route) resolves each subject
    * course's `coverImageKey` to a CDN URL; omit it and every card reports `null`
    * and renders its typographic fallback.
+   *
+   * `paths` adds whether each is open to them now, and the path of those that
+   * are ({@link loadPortalPaths}): one read for all of them, where a page asked
+   * once for each.
    */
   async listEnrolledJourneys(
     userId: string,
     organizationId: string,
-    r2PublicUrlBase?: string
+    r2PublicUrlBase?: string,
+    options: { paths?: boolean } = {}
   ): Promise<EnrolledJourneyCard[]> {
     try {
       const rows = await this.db
@@ -2165,6 +2204,8 @@ export class CourseJourneyService extends BaseService {
           priceCents: courses.priceCents,
           coverImageKey: courses.coverImageKey,
           coverEngraving: courses.coverEngraving,
+          status: courses.status,
+          publishedAt: courses.publishedAt,
           enrolledAt: courseEnrollments.enrolledAt,
           lastActivityAt: courseEnrollments.lastActivityAt,
           completedAt: courseEnrollments.completedAt,
@@ -2230,14 +2271,30 @@ export class CourseJourneyService extends BaseService {
       if (unique.length === 0) return [];
 
       const courseIds = unique.map((r) => r.courseId);
-      const [counts, completedByCourse, tierIds, topicSlugs, nextByCourse] =
-        await Promise.all([
-          this.loadCurriculumCounts(courseIds, 'path'),
-          this.loadCompletedPracticeCounts(userId, courseIds),
-          loadPortalTierIds(this.db, organizationId, courseIds),
-          loadPortalTopicSlugs(this.db, organizationId, courseIds),
-          loadNextPractices(this.db, userId, courseIds),
-        ]);
+      const [
+        counts,
+        completedByCourse,
+        tierIds,
+        topicSlugs,
+        nextByCourse,
+        paths,
+      ] = await Promise.all([
+        this.loadCurriculumCounts(courseIds, 'path'),
+        this.loadCompletedPracticeCounts(userId, courseIds),
+        loadPortalTierIds(this.db, organizationId, courseIds),
+        loadPortalTopicSlugs(this.db, organizationId, courseIds),
+        loadNextPractices(this.db, userId, courseIds),
+        options.paths
+          ? this.loadPortalPaths(userId, unique, r2PublicUrlBase)
+          : null,
+      ]);
+      // Why one is closed, asked only when one is: an open dispute holds it
+      // back, or it has ended. The card must offer nothing for the first.
+      const closed = paths ? courseIds.filter((id) => !paths.has(id)) : [];
+      const holds =
+        closed.length > 0
+          ? await this.disputePausesForShelf(userId, organizationId, closed)
+          : new Map<string, DisputeHold>();
 
       return unique.map((r) => {
         const total = counts.get(r.courseId)?.practiceCount ?? 0;
@@ -2279,11 +2336,72 @@ export class CourseJourneyService extends BaseService {
           lastActivityAt: r.lastActivityAt?.toISOString() ?? null,
           completedAt: r.completedAt?.toISOString() ?? null,
           nextPractice: toNextPractice(nextByCourse.get(r.courseId)),
+          ...(paths && {
+            open: paths.has(r.courseId),
+            path: paths.get(r.courseId) ?? null,
+            ...(holds && { disputeHold: holds.get(r.courseId) ?? null }),
+          }),
         };
       });
     } catch (error) {
       this.handleError(error, 'listEnrolledJourneys');
     }
+  }
+
+  /**
+   * The path of each of these portals that is open to the person now, as its
+   * own page has it ({@link getCourseDashboard}): the stages of all of them in
+   * two queries, and the ticks in one. A portal missing from the map is closed
+   * to them ({@link openPortals}).
+   */
+  private async loadPortalPaths(
+    userId: string,
+    portals: readonly {
+      courseId: string;
+      status: string;
+      publishedAt: Date | null;
+    }[],
+    r2PublicUrlBase?: string
+  ): Promise<ReadonlyMap<string, NonNullable<EnrolledJourneyCard['path']>>> {
+    const open = await this.openPortals(userId, portals);
+    const stagesByCourse = await this.loadStagesForCourses(
+      [...open],
+      r2PublicUrlBase
+    );
+    const ticks = await this.loadCompletions(
+      userId,
+      [...stagesByCourse.values()].flat()
+    );
+    return new Map(
+      [...open].map((courseId) => {
+        const stages = stagesByCourse.get(courseId) ?? [];
+        const own = new Set(
+          stages.flatMap((s) => s.practices.map((p) => p.contentId))
+        );
+        const completions = ticks.filter((tick) => own.has(tick.contentId));
+        return [courseId, { stages, completions }];
+      })
+    );
+  }
+
+  /**
+   * Which of these portals the person may go into now: what each one's own
+   * door asks (`canEnterCourse`), once for all, less any that was never
+   * released, which has no page to go into ({@link loadCourseSummaryById}).
+   */
+  private openPortals(
+    userId: string,
+    portals: readonly {
+      courseId: string;
+      status: string;
+      publishedAt: Date | null;
+    }[]
+  ): Promise<ReadonlySet<string>> {
+    return resolveCourseEntitlementsBatch(
+      this.db,
+      userId,
+      portals.filter(isContentReleased).map((p) => p.courseId)
+    );
   }
 
   // ══════════════════════════════════════════════════════════════════════════
@@ -3750,6 +3868,7 @@ export class CourseJourneyService extends BaseService {
             coverEngraving: courses.coverEngraving,
             heroImageKey: courses.heroImageKey,
             signatureImageKey: courses.signatureImageKey,
+            guidePictureKey: courses.guidePictureKey,
           })
           .from(courses)
           .where(
@@ -3785,6 +3904,10 @@ export class CourseJourneyService extends BaseService {
         heroImageUrl: resolveCourseHeroUrl(row.heroImageKey, r2PublicUrlBase),
         signatureImageUrl: resolveCourseSignatureUrl(
           row.signatureImageKey,
+          r2PublicUrlBase
+        ),
+        guidePictureUrl: resolveCourseHeroUrl(
+          row.guidePictureKey,
           r2PublicUrlBase
         ),
         previewOnlyMediaIds,
@@ -3983,6 +4106,7 @@ export class CourseJourneyService extends BaseService {
             coverEngraving: courses.coverEngraving,
             heroImageKey: courses.heroImageKey,
             signatureImageKey: courses.signatureImageKey,
+            guidePictureKey: courses.guidePictureKey,
           });
 
         // Zero rows ⇒ the course was soft-deleted between the resolve and the
@@ -4021,6 +4145,10 @@ export class CourseJourneyService extends BaseService {
           heroImageUrl: resolveCourseHeroUrl(row.heroImageKey, r2PublicUrlBase),
           signatureImageUrl: resolveCourseSignatureUrl(
             row.signatureImageKey,
+            r2PublicUrlBase
+          ),
+          guidePictureUrl: resolveCourseHeroUrl(
+            row.guidePictureKey,
             r2PublicUrlBase
           ),
         };
@@ -4407,6 +4535,60 @@ export class CourseJourneyService extends BaseService {
     }
   }
 
+  /**
+   * One of a portal's own pictures: the guide's, or a stage's. Asked before an
+   * upload is stored, so a page of another space, or a stage that is not in
+   * this portal, is refused before any file exists.
+   *
+   * @throws {NotFoundError} No such portal here, or no such stage in it.
+   */
+  async getPortalPicture(
+    organizationId: string,
+    pageId: string,
+    target: PortalPictureTarget
+  ): Promise<StoredPortalPicture> {
+    try {
+      const courseId = await this.resolveCourseIdForPage(
+        organizationId,
+        pageId
+      );
+      return await readPortalPicture(this.db, {
+        organizationId,
+        courseId,
+        target,
+      });
+    } catch (error) {
+      this.handleError(error, 'getPortalPicture');
+    }
+  }
+
+  /**
+   * Write that picture's key, or clear it with null: the DB half of
+   * `ImageProcessingService.processPortalPicture`.
+   *
+   * @returns The key it replaced, read with the row held. When two uploads
+   *   meet it is the other's, not the one read before: its files then go
+   *   (`ImageProcessingService.deleteDroppedStill`).
+   */
+  async setPortalPicture(
+    organizationId: string,
+    pageId: string,
+    target: PortalPictureTarget,
+    key: string | null
+  ): Promise<{ replaced: string | null }> {
+    try {
+      const courseId = await this.resolveCourseIdForPage(
+        organizationId,
+        pageId
+      );
+      return await this.txDb.transaction((tx) =>
+        writePortalPicture(tx, { organizationId, courseId, target }, key)
+      );
+    } catch (error) {
+      this.handleError(error, 'setPortalPicture');
+    }
+  }
+
   // ── Curriculum editor (Codex-03cwh — admin two-pane editor) ────────────────
 
   /**
@@ -4535,6 +4717,10 @@ export class CourseJourneyService extends BaseService {
    * naive reorder — a mid-swap collision — so stage sort values are first parked
    * at a high temporary offset, then written to their final `0..n-1` positions
    * within the same tx. Returns the freshly-persisted curriculum.
+   *
+   * A stage keeps its picture (`pictureKey`) whatever the editor sends, which
+   * says nothing of it: only its own upload writes it. The pictures of dropped
+   * stages are handed to the sweep, which deletes what no stage holds.
    */
   async saveCurriculum(
     organizationId: string,
@@ -4550,7 +4736,9 @@ export class CourseJourneyService extends BaseService {
         mediaId?: string | null;
         practices: Array<{ contentId: string }>;
       }>;
-    }
+    },
+    /** Env-owned; resolves the answer's pictures, as the read's. */
+    r2PublicUrlBase?: string
   ): Promise<EditorCurriculum> {
     try {
       await this.assertCourseInOrg(organizationId, courseId);
@@ -4581,7 +4769,7 @@ export class CourseJourneyService extends BaseService {
         }
       }
 
-      await this.txDb.transaction(async (tx) => {
+      const dropped = await this.txDb.transaction(async (tx) => {
         const existing = await tx
           .select({ id: courseStages.id, mediaId: courseStages.mediaId })
           .from(courseStages)
@@ -4636,12 +4824,19 @@ export class CourseJourneyService extends BaseService {
             .filter((id): id is string => id !== null && existingIds.has(id))
         );
         const toDelete = [...existingIds].filter((id) => !keptIds.has(id));
-        if (toDelete.length > 0) {
-          await tx
-            .update(courseStages)
-            .set({ deletedAt: new Date() })
-            .where(inArray(courseStages.id, toDelete));
-        }
+        // Their pictures as they stand at this write: one uploaded since the
+        // read above is among them.
+        const droppedStages =
+          toDelete.length > 0
+            ? await tx
+                .update(courseStages)
+                .set({ deletedAt: new Date() })
+                .where(inArray(courseStages.id, toDelete))
+                .returning({
+                  id: courseStages.id,
+                  pictureKey: courseStages.pictureKey,
+                })
+            : [];
 
         // 2. Park every surviving/new stage at a disjoint temporary sort offset,
         //    vacating the final 0..n-1 range so step 3 cannot collide.
@@ -4851,12 +5046,46 @@ export class CourseJourneyService extends BaseService {
               );
           }
         }
+        return droppedStages;
       });
 
-      return await this.getCourseCurriculumForEditor(organizationId, courseId);
+      await this.giveUpStagePictures(courseId, dropped);
+      return await this.getCourseCurriculumForEditor(
+        organizationId,
+        courseId,
+        r2PublicUrlBase
+      );
     } catch (error) {
       this.handleError(error, 'saveCurriculum');
     }
+  }
+
+  /**
+   * Hand the files of dropped stages' pictures to the sweep. The save has
+   * committed, so nothing here may fail it: what cannot be recorded is logged,
+   * with its keys.
+   */
+  private async giveUpStagePictures(
+    courseId: string,
+    dropped: readonly { id: string; pictureKey: string | null }[]
+  ): Promise<void> {
+    const files = stagePictureFiles(dropped);
+    if (files.length === 0) return;
+    if (!this.orphanedFileService) {
+      // As a page's images: the registry always gives one.
+      this.obs.warn('Stage picture(s) dropped, no orphan service configured', {
+        context: 'stage-picture',
+        courseId,
+        r2Keys: files.map((file) => file.r2Key),
+      });
+      return;
+    }
+    await recordOrphansOrLog(
+      this.orphanedFileService,
+      files,
+      this.obs,
+      'stage-picture-dropped'
+    );
   }
 
   // ── Private read helpers ──────────────────────────────────────────────────
@@ -4902,6 +5131,7 @@ export class CourseJourneyService extends BaseService {
         gloss: courseStages.gloss,
         about: courseStages.about,
         mediaId: courseStages.mediaId,
+        pictureKey: courseStages.pictureKey,
         mediaThumbnailKey: mediaItems.thumbnailKey,
         sortOrder: courseStages.sortOrder,
       })
@@ -4981,6 +5211,7 @@ export class CourseJourneyService extends BaseService {
       gloss: stage.gloss,
       about: stage.about,
       mediaId: stage.mediaId,
+      pictureUrl: resolveCourseHeroUrl(stage.pictureKey, r2PublicUrlBase),
       imageUrl: resolvePracticeThumbnail(
         null,
         stage.mediaThumbnailKey,
@@ -5470,6 +5701,7 @@ export class CourseJourneyService extends BaseService {
         name: courseStages.name,
         gloss: courseStages.gloss,
         about: courseStages.about,
+        pictureKey: courseStages.pictureKey,
         mediaThumbnailKey: mediaItems.thumbnailKey,
         // The stage's clip (Codex-4mxee.10.2): its media's PUBLIC 30 s preview,
         // the same public path the sell preview's clips resolve.
@@ -5545,6 +5777,7 @@ export class CourseJourneyService extends BaseService {
       name: stage.name,
       gloss: stage.gloss,
       about: stage.about,
+      pictureUrl: resolveCourseHeroUrl(stage.pictureKey, r2PublicUrlBase),
       imageUrl: resolvePracticeThumbnail(
         null,
         stage.mediaThumbnailKey,
@@ -5648,23 +5881,28 @@ export class CourseJourneyService extends BaseService {
   }
 
   /**
-   * Stored body for a `written` practice: BOTH columns, because the editor
+   * A practice's own words: its description, and its stored body, which only a
+   * `written` one has. The body is BOTH columns, because the editor
    * writes TipTap JSON to `contentBodyJson` and leaves `contentBody` null, so
    * the markdown column alone rendered an editor-written practice empty
    * (Codex-woj7k). Returned as stored; the web renders and sanitises it with
    * the standalone content page's `renderContentBody`.
    */
-  private async loadContentBody(
-    contentId: string
-  ): Promise<InCoursePracticeData['body']> {
+  private async loadPracticeWords(contentId: string): Promise<{
+    description: string | null;
+    body: NonNullable<InCoursePracticeData['body']>;
+  } | null> {
     const row = await this.db.query.content.findFirst({
       where: and(eq(content.id, contentId), isNull(content.deletedAt)),
-      columns: { contentBody: true, contentBodyJson: true },
+      columns: { description: true, contentBody: true, contentBodyJson: true },
     });
     if (!row) return null;
     return {
-      contentBody: row.contentBody,
-      contentBodyJson: row.contentBodyJson,
+      description: row.description,
+      body: {
+        contentBody: row.contentBody,
+        contentBodyJson: row.contentBodyJson,
+      },
     };
   }
 }

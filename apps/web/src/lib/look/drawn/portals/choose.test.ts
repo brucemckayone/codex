@@ -9,6 +9,7 @@ import {
   isAsking,
   isClosed,
   type Mine,
+  nextAt,
   nextUp,
   places,
   theirs,
@@ -123,6 +124,7 @@ describe('theirs', () => {
     expect(isClosed(mine('a', { path: null, noPath: 'failed' }))).toBe(false);
     expect(isClosed(mine('a', { path: null, noPath: 'closed' }))).toBe(true);
     expect(isClosed(mine('a', { open: false }))).toBe(true);
+    expect(isClosed(mine('a', { open: true }))).toBe(false);
   });
 });
 
@@ -195,15 +197,42 @@ describe('what is asked of the page', () => {
     expect(whoOpens(portal('b', { priceCents: null }), access)).toBe('member');
     expect(whoOpens(portal('c'), access)).toBe('open');
     expect(whoOpens(mine('d'), access)).toBe('open');
-    expect(whoOpens(mine('e', { open: false, path: null }), access)).toBe(
-      'keep'
-    );
+  });
+
+  it('has one that nothing may be offered for under none of them', () => {
+    const held = mine('a', {
+      open: false,
+      path: null,
+      disputeHold: 'purchase_dispute',
+    });
+    expect(whoOpens(held, NOBODY)).toBeNull();
+    expect(whoOpens({ ...held, disputeHold: undefined }, NOBODY)).toBeNull();
+    expect(whoOpens({ ...held, disputeHold: null }, NOBODY)).toBe('keep');
+    const list = [held];
+    for (const who of ['open', 'keep', 'member'] as const)
+      expect(asked(list, { words: '', who }, ok())).toEqual([]);
+    expect(asked(list, { words: '', who: null }, ok())).toEqual(list);
   });
 
   it('never says there is none for want of a read', () => {
     const one = { words: '', who: 'open' as const };
     expect(asked([portal('a')], one, ok())).toHaveLength(0);
     expect(asked([portal('a')], one, UNREAD)).toHaveLength(1);
+  });
+});
+
+describe('how far they are in the next practice', () => {
+  const row = { contentId: 'a-1', positionSeconds: 150, durationSeconds: 600 };
+
+  it('is this device’s own place in it', () => {
+    expect(nextAt(mine('a'), [row])).toBe(0.25);
+    expect(nextAt(mine('b'), [row])).toBe(0);
+  });
+
+  it('is nothing once it is finished, or with no length or no path', () => {
+    expect(nextAt(mine('a'), [{ ...row, completed: true }])).toBe(0);
+    expect(nextAt(mine('a'), [{ ...row, durationSeconds: 0 }])).toBe(0);
+    expect(nextAt(mine('a', { path: null }), [row])).toBe(0);
   });
 });
 
@@ -217,6 +246,12 @@ describe('the bar’s next practice', () => {
   it('is not there while something of that portal plays', () => {
     expect(nextUp([mine('a')], 'a-1')).toBeNull();
     expect(nextUp([mine('a')], 'something-else')).not.toBeNull();
+  });
+
+  it('is not there for one that is closed, whatever else came with it', () => {
+    expect(nextUp([mine('a', { open: false })], null)).toBeNull();
+    const held = mine('a', { disputeHold: 'purchase_dispute' });
+    expect(nextUp([held, mine('b')], null)?.href).toContain('/b/');
   });
 
   it('is not there when no path was read', () => {

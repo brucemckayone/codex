@@ -82,6 +82,20 @@ const STILL_OWNER = {
       column: schema.courses.signatureImageKey,
     }),
   },
+  course_guide: {
+    base: CALLER_OWNED_STILL_BASE.course_guide,
+    row: () => ({
+      table: schema.courses,
+      column: schema.courses.guidePictureKey,
+    }),
+  },
+  stage_picture: {
+    base: CALLER_OWNED_STILL_BASE.stage_picture,
+    row: () => ({
+      table: schema.courseStages,
+      column: schema.courseStages.pictureKey,
+    }),
+  },
 } as const;
 
 type SizedStillType = keyof typeof STILL_OWNER;

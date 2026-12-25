@@ -24,6 +24,7 @@ import { CACHE_HEADERS } from '$lib/server/cache';
 import { readPlace } from '$lib/server/org-place';
 import { logReadFailure } from '$lib/server/read-failure';
 import type { PageServerLoad } from './$types';
+import { readForVisitor } from './visitor.server';
 
 const VALID_TYPES = ['video', 'audio', 'written'] as const;
 const VALID_SORTS = [
@@ -72,7 +73,12 @@ async function fetchAuthContent(
   return api.content.browse(params);
 }
 
-/** What the page is handed where nobody would look at what this load reads. */
+/**
+ * What today's fields hold where the look draws the page and nothing was read
+ * for them. It says so (`notRead`): a page that finds it must draw today's
+ * Explore after all opens the address afresh (`+page.ts`), and never shows it
+ * empty. A whole document never says it, so that can only happen once.
+ */
 const NOT_ASKED = {
   content: { items: [] as BrowseContentItem[], total: 0 },
   journeys: [] as JourneyCardView[],
@@ -90,26 +96,37 @@ const NOT_ASKED = {
   limit: PAGE_LIMIT,
 };
 
-/**
- * A move, by somebody inside a space whose look draws this page. That page is
- * made from the space's own sets, which the browser holds, so a move would
- * wait here for pieces and portals nobody is shown.
- *
- * A whole document is left as it was: the brand page's preview opens this
- * address and may try today's look on it.
- */
-async function drawnFromItsSets(
-  event: Parameters<PageServerLoad>[0]
-): Promise<boolean> {
-  if (!event.isDataRequest || !mayChooseLook(event.params.slug)) return false;
-  const { org, inside } = await readPlace(event);
-  return inside && lookOf(org) === 'drawn';
+/** The space, and who is asking, where its look draws this page; null for every other space. */
+async function whereDrawn(event: Parameters<PageServerLoad>[0]) {
+  if (!mayChooseLook(event.params.slug)) return null;
+  const place = await readPlace(event);
+  return lookOf(place.org) === 'drawn' ? place : null;
 }
 
 export const load: PageServerLoad = async (event) => {
-  if (await drawnFromItsSets(event)) {
+  const place = await whereDrawn(event);
+  // Somebody inside, on a move: their page is made from the space's own sets,
+  // which the browser holds, and would wait here for pieces nobody is shown.
+  // A whole document is left as it was: the brand page's preview opens this
+  // address and may try today's look on it.
+  if (place?.inside && event.isDataRequest) {
     event.setHeaders(CACHE_HEADERS.PRIVATE);
-    return NOT_ASKED;
+    return { ...NOT_ASKED, notRead: true, visitor: null };
+  }
+  // Somebody who has not joined: all there is, once. Nothing of the address is
+  // read, so a choice made on the page never comes back here.
+  if (place && !place.inside) {
+    event.setHeaders(CACHE_HEADERS.PRIVATE);
+    const visitor = await readForVisitor(place);
+    const { topics } = visitor.shelves;
+    return {
+      ...NOT_ASKED,
+      categoryOptions: topics.ok
+        ? topics.value.map(({ name, slug }) => ({ name, slug }))
+        : [],
+      notRead: event.isDataRequest,
+      visitor,
+    };
   }
   const { url, setHeaders, parent, locals, platform, cookies } = event;
   const { org } = await parent();
@@ -385,6 +402,8 @@ export const load: PageServerLoad = async (event) => {
   const categoryOptions = await categoryOptionsPromise;
 
   return {
+    notRead: false,
+    visitor: null,
     content: {
       items: contentResult?.items ?? [],
       total: contentResult?.pagination?.total ?? 0,

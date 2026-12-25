@@ -37,7 +37,6 @@
   } from '$lib/remote/subscription.remote';
   import { openBillingPortal } from '$lib/remote/account.remote';
   import { invalidateCollection } from '$lib/collections';
-  import { getPricingFaq } from '$lib/remote/branding.remote';
   import type {
     CurrentSubscription,
     PendingTierChange,
@@ -46,6 +45,23 @@
   } from '$lib/types';
   import type { JourneyCardView } from '$lib/page-builder';
   import type { PricingFaqItem } from '@codex/validation';
+  import { emphasise, type MessagePart } from '$lib/pricing/emphasis';
+  import {
+    maxAnnualSavings,
+    recommendedOf,
+    runtimeLabel,
+    runtimeOf,
+    savingsPercent,
+    signInToSubscribe,
+    tierPrice,
+  } from '$lib/pricing/offer';
+  import { ourQuestions, readQuestions } from '$lib/pricing/questions';
+  import {
+    describeRefusal,
+    failureOf,
+    type Refusal,
+    standingUnknown,
+  } from '$lib/pricing/refusal';
   import {
     formatDate,
     formatPrice,
@@ -64,152 +80,12 @@
   } from '$lib/utils/plan-label';
   import { scheduledElsewhereLine } from '$lib/utils/scheduled-elsewhere';
   import { logger } from '$lib/observability';
-  import { emphasise, type MessagePart } from './emphasis';
   import {
     getEffectiveStatus,
     type SubscriptionStatus,
   } from './status';
 
   let { data } = $props();
-
-  /**
-   * What a subscriber is told when Subscribe or Change plan is refused
-   * (Codex-2hxff.69; owner decision 2026-10-26, "Plain message + right
-   * action").
-   */
-  interface Refusal {
-    message: string;
-    /** A real failure, headed "Something went wrong"; a refusal is not. */
-    failed: boolean;
-    /** A retry can work: no answer, a server error or too many requests. */
-    retryable: boolean;
-    /** Already subscribed: the way to manage it. */
-    manage: boolean;
-    /**
-     * The page is out of date (the plan has gone, or the subscription
-     * changed elsewhere): it reads its plans and subscription again.
-     */
-    refreshPlans: boolean;
-  }
-
-  /**
-   * Keyed on `details.code` first: most subscription errors put their own
-   * code there, under a class code (NOT_FOUND, CONFLICT,
-   * BUSINESS_LOGIC_ERROR) at the top level. The worker's own message is
-   * shown for one case only, PAYMENT_REQUIRED, whose text the subscription
-   * service writes for subscribers. Every other one is written for
-   * developers ("Stripe Price not configured for this tier and interval").
-   */
-  /** A refused command as the page reads it (`toCommandFailure`'s fields). */
-  type CommandFailure = {
-    code?: string;
-    detailsCode?: string;
-    /** The id support was alerted with (SUBSCRIPTION_SCHEDULED_ELSEWHERE). */
-    errorId?: string;
-    status?: number;
-    message?: string;
-  };
-
-  function describeRefusal(
-    failure: CommandFailure,
-    action: 'checkout' | 'change'
-  ): Refusal {
-    const status = failure.status ?? 500;
-    const retryable =
-      failure.code === undefined ||
-      status >= 500 ||
-      status === 408 ||
-      status === 429;
-    const refusal = {
-      failed: false,
-      retryable: false,
-      manage: false,
-      refreshPlans: false,
-    };
-    switch (failure.detailsCode ?? failure.code) {
-      // A plan with an open chargeback is refused under a top-level
-      // CONFLICT (Codex-2hxff.60). Retrying can't help.
-      case 'SUBSCRIPTION_DISPUTED':
-        return { ...refusal, message: m.subscription_tier_change_disputed() };
-      case 'ALREADY_SUBSCRIBED':
-        return {
-          ...refusal,
-          message: m.pricing_refusal_already_subscribed({ org: data.org.name }),
-          manage: true,
-        };
-      case 'TIER_NOT_FOUND':
-        return {
-          ...refusal,
-          message: m.pricing_refusal_plan_gone(),
-          refreshPlans: true,
-        };
-      case 'CONNECT_ACCOUNT_NOT_READY':
-      case 'CONNECT_ACCOUNT_NOT_FOUND':
-        return {
-          ...refusal,
-          message: m.pricing_refusal_not_taking_subscriptions({
-            org: data.org.name,
-          }),
-        };
-      // Refused because the subscription is not what this page shows: set
-      // to cancel (Q2), or with a move to a cheaper plan waiting that the
-      // page doesn't know about (Codex-2hxff.16). A page that knows of the
-      // move opens the dialog's own step instead (`stepForRefusal`). The
-      // page reads the subscription again, so the cards and the notice
-      // behind the dialog come right.
-      case 'TIER_CHANGE_CANCELLING':
-        return {
-          ...refusal,
-          message: m.pricing_refusal_change_cancelling(),
-          refreshPlans: true,
-        };
-      case 'PENDING_MOVE_KEEP_FIRST':
-        return {
-          ...refusal,
-          message: m.pricing_refusal_change_keep_first(),
-          refreshPlans: true,
-        };
-      case 'TIER_CHANGE_INTERVAL_WHILE_MOVING':
-        return {
-          ...refusal,
-          message: m.pricing_refusal_change_interval_while_moving(),
-          refreshPlans: true,
-        };
-      // A Stripe schedule that isn't ours (Codex-2hxff.97): nothing was
-      // written, support has been alerted, and a retry can't help.
-      case 'SUBSCRIPTION_SCHEDULED_ELSEWHERE':
-        return {
-          ...refusal,
-          message:
-            scheduledElsewhereLine(failure) ??
-            m.subscription_refusal_scheduled_elsewhere_no_ref(),
-        };
-      // Stripe declined the proration invoice during an upgrade. The price
-      // update was reverted on Stripe's side — the user is still on their
-      // existing tier, and a retry fails until the card is updated.
-      case 'PAYMENT_REQUIRED':
-        return {
-          ...refusal,
-          failed: true,
-          message: failure.message || m.pricing_refusal_payment_declined(),
-        };
-      // "Please try again" only where Try again is offered.
-      default:
-        return {
-          ...refusal,
-          failed: true,
-          retryable,
-          message:
-            action === 'checkout'
-              ? retryable
-                ? m.pricing_refusal_checkout_problem()
-                : m.pricing_refusal_checkout_refused()
-              : retryable
-                ? m.subscription_checkout_error()
-                : m.pricing_refusal_change_refused(),
-        };
-    }
-  }
 
   // ── Billing Interval ──────────────────────────────────────────────
   const initialInterval = page.url.searchParams.get('billingInterval');
@@ -521,71 +397,13 @@
   const manageUrl = $derived(buildPlatformUrl(page.url, '/account/subscriptions'));
 
   // ── Recommended Tier ──────────────────────────────────────────────
-  const recommendedTier = $derived.by(() => {
-    if (tiers.length === 0) return null;
-    const explicit = tiers.find((t) => t.isRecommended);
-    if (explicit) return explicit;
-    const sorted = [...tiers].sort((a, b) => a.sortOrder - b.sortOrder);
-    return sorted[Math.floor(sorted.length / 2)] ?? sorted[0];
-  });
+  const recommendedTier = $derived(recommendedOf(tiers));
 
   // Max annual savings across all tiers — used as the hero lure.
-  const maxAnnualSavings = $derived.by(() => {
-    if (tiers.length === 0) return 0;
-    return Math.max(0, ...tiers.map((t) => savingsPercent(t)));
-  });
+  const mostSaved = $derived(maxAnnualSavings(tiers));
 
   // ── FAQ ────────────────────────────────────────────────────────────
-  const DEFAULT_FAQ: PricingFaqItem[] = [
-    {
-      id: 'default-access',
-      question: 'When does my access start?',
-      answer:
-        'Immediately. The moment your payment confirms, every title included in your tier unlocks — no waiting period, no activation email to hunt down.',
-      order: 0,
-    },
-    {
-      id: 'default-cancel',
-      question: 'Can I cancel anytime?',
-      answer:
-        'Yes. Cancel from your account in a couple of clicks and you keep access through the end of the billing period you have already paid for.',
-      order: 1,
-    },
-    // Says what Codex-2hxff.16 makes true: an upgrade starts now, a cheaper
-    // plan at the period end.
-    {
-      id: 'default-change-plan',
-      question: m.pricing_faq_change_plan_q(),
-      answer: m.pricing_faq_change_plan_a(),
-      order: 2,
-    },
-    {
-      id: 'default-payment',
-      question: 'Is my payment secure?',
-      answer:
-        'Every transaction is processed by Stripe, the same payment infrastructure used by Amazon, Shopify, and most of the internet. The creators never see your card details.',
-      order: 3,
-    },
-    // The two questions a buyer asks that the page could not previously
-    // answer: what a membership does NOT cover, and what happens to access
-    // when the payments stop. Both are material here because creators can
-    // price individual titles and portals outside the membership. This is the
-    // shipped default for every org that has not written its own pricing FAQ.
-    {
-      id: 'default-stop-paying',
-      question: m.pricing_faq_stop_paying_q(),
-      answer: m.pricing_faq_stop_paying_a(),
-      order: 4,
-    },
-    {
-      id: 'default-not-included',
-      question: m.pricing_faq_not_included_q(),
-      answer: m.pricing_faq_not_included_a(),
-      order: 5,
-    },
-  ];
-
-  let faqItems = $state<PricingFaqItem[]>(DEFAULT_FAQ);
+  let faqItems = $state<PricingFaqItem[]>(ourQuestions());
 
   // ── Sticky CTA ────────────────────────────────────────────────────
   // Two-observer pattern: tier cards leaving → sticky allowed;
@@ -617,7 +435,7 @@
       id: 'pricing-sticky',
       priority: DOCK_BANNER_PRIORITY.pageCta,
       region: 'Subscribe to the recommended plan',
-      title: `${tier.name} · ${formatPrice(tierPrice(tier))}/${per}`,
+      title: `${tier.name} · ${formatPrice(tierPrice(tier, billingInterval))}/${per}`,
       subtitle:
         billingInterval === 'year' && tier.priceAnnual > 0
           ? `£${(tier.priceAnnual / 1200).toFixed(2)}/mo · billed annually`
@@ -656,58 +474,7 @@
     );
   }
 
-  // ── Helpers ────────────────────────────────────────────────────────
-  function savingsPercent(tier: SubscriptionTier): number {
-    const monthlyTotal = tier.priceMonthly * 12;
-    if (monthlyTotal <= 0) return 0;
-    return Math.round(((monthlyTotal - tier.priceAnnual) / monthlyTotal) * 100);
-  }
-
-  function tierPrice(tier: SubscriptionTier): number {
-    return billingInterval === 'month' ? tier.priceMonthly : tier.priceAnnual;
-  }
-
-  /**
-   * The runtime stat, split into a bare NUMBER and the unit that names it.
-   *
-   * The previous `formatHoursShort` returned a value that carried its own unit
-   * ("55m") and was rendered under a hardcoded "Hours" label, so the flagship
-   * org's pricing page read literally "55m / HOURS". Under an hour the unit is
-   * now minutes and the label says so; the caller renders `unit`, never a
-   * fixed word.
-   */
-  function formatDurationStat(totalSeconds: number): {
-    value: string;
-    unit: 'hours' | 'minutes';
-  } {
-    const hours = totalSeconds / 3600;
-    if (hours < 1) {
-      return {
-        value: String(Math.max(1, Math.round(totalSeconds / 60))),
-        unit: 'minutes',
-      };
-    }
-    return {
-      value: hours % 1 === 0 ? String(Math.round(hours)) : hours.toFixed(1),
-      unit: 'hours',
-    };
-  }
-
-  /** Label for the runtime stat — singular only at exactly one whole unit. */
-  function durationStatLabel(stat: {
-    value: string;
-    unit: 'hours' | 'minutes';
-  }): string {
-    if (stat.unit === 'minutes') {
-      return stat.value === '1'
-        ? m.pricing_catalogue_stat_minutes_one()
-        : m.pricing_catalogue_stat_minutes_other();
-    }
-    return stat.value === '1'
-      ? m.pricing_catalogue_stat_hours_one()
-      : m.pricing_catalogue_stat_hours_other();
-  }
-
+  // ── Checkout ───────────────────────────────────────────────────────
   function handleCheckoutRetry() {
     const tier = tiers.find((t) => t.id === lastAttemptedTierId);
     if (tier) handleSubscribe(tier);
@@ -742,8 +509,7 @@
 
   async function handleSubscribe(tier: SubscriptionTier) {
     if (!data.isAuthenticated) {
-      const returnPath = `${page.url.pathname}?tierId=${encodeURIComponent(tier.id)}&billingInterval=${encodeURIComponent(billingInterval)}`;
-      window.location.href = `/login?redirect=${encodeURIComponent(returnPath)}`;
+      window.location.href = signInToSubscribe(page.url.pathname, tier.id, billingInterval);
       return;
     }
 
@@ -751,13 +517,7 @@
     // tell whether this user is already subscribed. Refuse the click rather
     // than race into an AlreadySubscribedError on the checkout worker.
     if (subscriptionLoadError) {
-      checkoutRefusal = {
-        message: m.pricing_refusal_subscription_unknown(),
-        failed: true,
-        retryable: false,
-        manage: false,
-        refreshPlans: false,
-      };
+      checkoutRefusal = standingUnknown();
       return;
     }
 
@@ -776,11 +536,7 @@
     });
     if (!result.success) {
       retryCount += 1;
-      // `in` narrows to the failure: apps/web is not `strict`.
-      checkoutRefusal = describeRefusal(
-        'code' in result ? result : {},
-        'checkout'
-      );
+      checkoutRefusal = describeRefusal(failureOf(result), 'checkout', data.org.name);
       checkoutLoading = null;
       if (checkoutRefusal.refreshPlans) {
         invalidateAll();
@@ -825,7 +581,7 @@
         currentStatus = previousStatus;
         currentCancelAtPeriodEnd = previousCancelAtPeriodEnd;
         reactivateError =
-          scheduledElsewhereLine('code' in result ? result : {}) ??
+          scheduledElsewhereLine(failureOf(result)) ??
           (result.message || 'Failed to reactivate subscription');
         return;
       }
@@ -1013,13 +769,13 @@
         return;
       }
       if (!result.success) {
-        const failure: CommandFailure = 'code' in result ? result : {};
+        const failure = failureOf(result);
         const step = stepForRefusal(failure.detailsCode);
         if (step) {
           tierChangeStep = step;
           return;
         }
-        const refusal = describeRefusal(failure, 'change');
+        const refusal = describeRefusal(failure, 'change', data.org.name);
         tierChangePreviewError = refusal.message;
         tierChangePreviewRetryable = refusal.retryable;
         if (refusal.refreshPlans) invalidateAll();
@@ -1070,7 +826,7 @@
     try {
       const result = await keepCurrentPlan({ organizationId: data.org.id });
       if (!result.success) {
-        const failure: CommandFailure = 'code' in result ? result : {};
+        const failure = failureOf(result);
         // The renewal it waited for has happened: the member is on the
         // cheaper plan now, so the page reads it again (data design §4).
         // A failure with no API answer may have kept it: read it again too.
@@ -1279,7 +1035,7 @@
           );
           return;
         }
-        const failure: CommandFailure = 'code' in result ? result : {};
+        const failure = failureOf(result);
         const step = stepForRefusal(failure.detailsCode);
         if (step) {
           // A move was made elsewhere since the preview: ask its question.
@@ -1287,7 +1043,7 @@
           tierChangeStep = step;
           return;
         }
-        const refusal = describeRefusal(failure, 'change');
+        const refusal = describeRefusal(failure, 'change', data.org.name);
         // A waiting move's confirm that a retry can fix keeps the plain
         // "We couldn't change your plan." beside Switch on… (page 1 state 3):
         // nothing was written, so pressing it again is safe.
@@ -1376,13 +1132,9 @@
       if (tier) handleSubscribe(tier);
     }
 
-    getPricingFaq(data.org.id).then((result) => {
-      if (result && Array.isArray(result) && result.length > 0) {
-        faqItems = (result as PricingFaqItem[]).sort(
-          (a, b) => a.order - b.order
-        );
-      }
-    }).catch(() => {});
+    void readQuestions(data.org.id).then((own) => {
+      if (own) faqItems = own;
+    });
 
     // Observer 1: tier cards leaving viewport → sticky allowed.
     let tierObserver: IntersectionObserver | undefined;
@@ -1532,9 +1284,9 @@
               repeats it ("Save N% when billed annually"), and the selected
               annual card shows "−N%".
             -->
-            {#if billingInterval === 'month' && maxAnnualSavings > 0}
+            {#if billingInterval === 'month' && mostSaved > 0}
               <span class="savings-pill" aria-hidden="true">
-                {m.pricing_save_percent({ percent: maxAnnualSavings })}
+                {m.pricing_save_percent({ percent: mostSaved })}
               </span>
             {/if}
           </button>
@@ -1765,7 +1517,7 @@
 
               <div class="card__pricing">
                 <div class="card__price-row">
-                  <span class="card__price-amount">{formatPrice(tierPrice(tier))}</span>
+                  <span class="card__price-amount">{formatPrice(tierPrice(tier, billingInterval))}</span>
                   <span class="card__price-interval">
                     {billingInterval === 'month' ? m.pricing_per_month() : m.pricing_per_year()}
                   </span>
@@ -1961,10 +1713,10 @@
                 {:else if currentTierId && effectiveStatus === 'active'}
                   {@const currentTier = tiers.find((t) => t.id === currentTierId)}
                   {@const isUpgrade = currentTier
-                    ? tierPrice(tier) > tierPrice(currentTier)
+                    ? tierPrice(tier, billingInterval) > tierPrice(currentTier, billingInterval)
                     : false}
                   {@const isDowngrade = currentTier
-                    ? tierPrice(tier) < tierPrice(currentTier)
+                    ? tierPrice(tier, billingInterval) < tierPrice(currentTier, billingInterval)
                     : false}
                   <Button
                     variant={isRecommended ? 'primary' : 'secondary'}
@@ -2156,11 +1908,11 @@
                     </div>
                   {/if}
                   {#if (stats?.totalDurationSeconds ?? 0) > 0}
-                    {@const runtime = formatDurationStat(stats.totalDurationSeconds)}
+                    {@const runtime = runtimeOf(stats.totalDurationSeconds)}
                     <div class="preview__stat" role="listitem">
                       <span class="preview__stat-number">{runtime.value}</span>
                       <span class="preview__stat-label">
-                        {durationStatLabel(runtime)}
+                        {runtimeLabel(runtime)}
                       </span>
                     </div>
                   {/if}

@@ -70,6 +70,34 @@ export function inOrder(
   };
 }
 
+export interface Hung {
+  /** What hangs from the stream, from its start. */
+  pieces: Piece[];
+  /** They have been through all that is open to them: nothing here is next. */
+  through: boolean;
+}
+
+/**
+ * A topic's stream: where they are, what is ahead, and last what is not open
+ * to them. Been through it all, it is what they have been through.
+ */
+export function hangsIn({ behind, here, ahead, shut }: InOrder): Hung {
+  const through = here.length === 0 && ahead.length === 0;
+  const pieces = through ? [...behind, ...shut] : [...here, ...ahead, ...shut];
+  const first = pieces.findIndex((piece) => !isQuiet(piece));
+  return {
+    pieces:
+      first > 0
+        ? [
+            pieces[first] as Piece,
+            ...pieces.slice(0, first),
+            ...pieces.slice(first + 1),
+          ]
+        : pieces,
+    through,
+  };
+}
+
 /** How much of some pieces they have been through, 0 to 1. */
 export function followed(pieces: readonly Piece[], been: Been): number {
   if (pieces.length === 0) return 0;
@@ -96,10 +124,15 @@ export interface TopicWay {
   count: number;
 }
 
-/** Every topic that holds something, in the curator's order. */
+/**
+ * Every topic that holds something, in the curator's order. How many it holds
+ * is how many are here to list; only where some could not be read, or the
+ * list was cut short (`partly`), is it the server's own count.
+ */
 export function waysIn(
   topics: readonly TopicItem[],
-  pieces: readonly Piece[]
+  pieces: readonly Piece[],
+  partly = false
 ): TopicWay[] {
   return topics.flatMap((topic) => {
     const own = pieces.filter((piece) =>
@@ -114,7 +147,9 @@ export function waysIn(
         name: lead ? topic.name : null,
         topic,
         pieces: own,
-        count: Math.max(topic.contentCount ?? 0, own.length),
+        count: partly
+          ? Math.max(topic.contentCount ?? 0, own.length)
+          : own.length,
       },
     ];
   });

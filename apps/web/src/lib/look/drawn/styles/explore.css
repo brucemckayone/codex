@@ -1,0 +1,50 @@
+@import './filter.css';
+@import './stream.css';
+
+/*
+  Explore and its kinds (`../pages/Explore.svelte`). The drawing is behind the
+  words; the words are in the page before it.
+*/
+
+
+.xp-top{position:relative}.xp-top .dr-wrap{position:relative;z-index:1}.xp-s{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:hidden;-webkit-mask:linear-gradient(#000 calc(100% - 3.5rem),transparent);mask:linear-gradient(#000 calc(100% - 3.5rem),transparent)}
+.xp-s .on{fill:var(--color-line);transition:fill .3s}.xp-s .off{fill:var(--color-line-faint)}.xp-s .lit{fill:var(--color-glow)}
+.xp-s.flow{animation:xp-flow 1.7s cubic-bezier(.3,.3,.2,1) both}@keyframes xp-flow{from{clip-path:inset(0 0 100% 0)}to{clip-path:inset(0 0 0 0)}}
+.xp-say{margin-top:var(--gap-3);max-width:34rem}
+.xp-ts{list-style:none;margin:0;padding:0;display:grid}.xp-t{display:block;color:inherit;text-decoration:none}.xp-t b{display:block;font:500 clamp(1.3rem,1.6vw,1.55rem)/1.12 var(--font-heading);letter-spacing:-.022em;color:var(--color-heading);text-wrap:balance}.xp-t span{display:block;margin-top:.4rem;line-height:1.35}.xp-t small{font-size:var(--text-sm);color:var(--color-text-secondary)}
+.xp-t:is(:hover,:focus-visible,[aria-current]) b{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:.15em}
+.xp-top:has([data-i="0"]:is(a:hover,a:focus-visible)) .st[data-i="0"] .on,.xp-top:has([data-i="1"]:is(a:hover,a:focus-visible)) .st[data-i="1"] .on,.xp-top:has([data-i="2"]:is(a:hover,a:focus-visible)) .st[data-i="2"] .on,.xp-top:has([data-i="3"]:is(a:hover,a:focus-visible)) .st[data-i="3"] .on,.xp-top:has([data-i="4"]:is(a:hover,a:focus-visible)) .st[data-i="4"] .on,.xp-top:has([data-i="5"]:is(a:hover,a:focus-visible)) .st[data-i="5"] .on{fill:var(--color-interactive)}
+/* the finding line */
+.xp-find{position:relative;z-index:3}.xp-find[data-stuck]{background:var(--color-background) var(--grain) 0 0/420px}.xp-find .dr-wrap{display:flex;flex-wrap:wrap;align-items:center;gap:0 clamp(1.1rem,2vw,2.2rem)}.xp-find::after{content:'';position:absolute;left:0;right:0;bottom:-.45rem;height:.9rem;background:var(--color-line);-webkit-mask:var(--ink-rule) 0 50%/60rem 100% repeat-x;mask:var(--ink-rule) 0 50%/60rem 100% repeat-x;opacity:0;transition:opacity .2s;pointer-events:none}.xp-find[data-stuck]::after{opacity:.8}
+.xp-c,.xp-c span{display:flex;align-items:center}.xp-c{gap:0 clamp(1.1rem,1.75vw,2.1rem);flex:1 1 auto;flex-wrap:wrap;justify-content:space-between}.xp-c span{gap:clamp(1rem,1.6vw,1.5rem)}.xp-c a{display:inline-flex;align-items:center;gap:.35rem;min-height:var(--tap);color:inherit;white-space:nowrap}.xp-c a[aria-current]{color:var(--color-heading)}.xp-c a::after{bottom:.35rem}.xp-c small{font-size:var(--text-sm);color:var(--color-text-secondary)}
+/* every topic, when there are more than six */
+.xp-tl{color:var(--color-heading);font-weight:600;text-decoration-thickness:1px;padding:.55rem 0}
+.xp-i{list-style:none;margin:var(--gap-5) 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.4rem 2.2rem}.xp-i a{display:grid;grid-template-columns:1.6rem minmax(0,1fr);gap:.9rem;height:100%;color:inherit;text-decoration:none}.xp-i svg{width:1.6rem;height:100%;min-height:5.2rem}.xp-i .on{fill:var(--color-line)}.xp-i .off{fill:var(--color-line-faint)}.xp-i .lit{fill:var(--color-glow)}.xp-i a>span{padding:.7rem 0 .9rem}.xp-i b{font:500 var(--text-lg)/1.25 var(--font-heading);letter-spacing:-.015em;color:var(--color-heading)}.xp-i small{font-size:var(--text-sm);color:var(--color-text-secondary)}.xp-i a>span>span{display:block;margin-top:.25rem;font-size:var(--text-sm);line-height:1.4}.xp-i a:is(:hover,:focus-visible) b{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.2em}
+@media (max-width:79.99rem){.xp-i{grid-template-columns:repeat(2,minmax(0,1fr))}}@media (max-width:43.75rem){.xp-i{grid-template-columns:minmax(0,1fr)}.xp-i svg{min-height:4.4rem}}
+/* what is found */
+.xp-r>.xp-no{margin-top:var(--gap-6)}.xp-c .xp-0{gap:.35rem;min-height:var(--tap);color:var(--color-text-secondary);opacity:.72;white-space:nowrap;flex:none}.xp-l>.row:first-child{margin-top:var(--gap-6)}.xp-r{padding-top:var(--gap-6)}.xp-r h2{font-size:var(--text-h1);line-height:var(--leading-tight)}.xp-r h2:focus{outline:0}.xp-r header{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:.2rem 2rem}.xp-r header p{margin-top:var(--gap-2)}.xp-l{position:relative}.xp-l .cd__p--art[data-waits]{background:var(--color-line-faint)}.xp-l .fl-un{font-size:var(--text-h2);line-height:1.15;margin-top:var(--gap-8)}.xp-l .fl-un+.xp-g{margin-top:var(--gap-4)}.xp-none{margin-top:var(--gap-5)}.xp-none b{font-weight:600}:is(.xp-none,.xp-no) a:any-link{padding-block:.6rem;color:var(--color-heading);text-decoration-thickness:1px}
+.xp-g{list-style:none;margin:var(--gap-5) 0 0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2.2rem 1.6rem}
+@media (min-width:64rem){
+ .xp-h{min-height:18.4rem}.xp-say{max-width:none}.xp-ts{grid-template-columns:repeat(var(--xp-n,6),minmax(0,1fr))}.xp-ts li{padding:0 .6rem 1.7rem 2.2rem}.xp-find{position:sticky;top:0}
+ .xp-c{justify-content:flex-start}
+ .fl-g[data-open] .xp-g{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .xp-h h1{max-width:66%}
+}
+@media (max-width:79.99rem) and (min-width:64rem){.xp-ts li{padding:0 .1rem 1.7rem 1.9rem}.xp-find .dr-wrap{gap:0 1.6rem}.xp-g{grid-template-columns:repeat(3,minmax(0,1fr))}.fl-g[data-open] .xp-g{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:63.99rem){
+ .xp-top .dr-wrap{padding-left:calc(var(--space-page) + min(2.9rem,14vw))}.org-layout[data-look='drawn'] .xp-h h1{font-size:min(var(--text-h1),12.5vw)}.xp-s{-webkit-mask:none;mask:none}.xp-h{padding-bottom:1.15rem}.xp-say{line-height:1.45}
+ .xp-t{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 .5rem;min-height:var(--tap);padding:.68rem 0 .6rem}.xp-t b{font-size:1.18rem;line-height:1.25}.xp-t span{margin:0}
+ .xp-or{display:none!important}.xp-find{margin-top:.1rem}.xp-find .dr-wrap{flex-wrap:nowrap;gap:.9rem}.xp-c{flex:1 1 0;flex-wrap:nowrap;min-width:0;justify-content:flex-start;gap:1.35rem;overflow-x:auto;scrollbar-width:none;margin-left:calc(var(--space-page)*-1);padding-inline:var(--space-page) 1.6rem;-webkit-mask:linear-gradient(90deg,#000 calc(100% - 1.8rem),transparent);mask:linear-gradient(90deg,#000 calc(100% - 1.8rem),transparent)}.xp-c::-webkit-scrollbar{display:none}.xp-c span{gap:1.35rem}.xp-c a{flex:none}.xp-g{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media (max-width:43.75rem){.xp-g{grid-template-columns:repeat(2,minmax(0,1fr));gap:1.7rem 1.1rem}.xp-l>.row:first-child{margin-top:.9rem}}
+/* Up next stands at the right : the same shape as on a phone. `measure.ts` draws for it by the same measure */
+@media (min-width:64rem) and (max-width:99.99rem){
+ .org-layout[data-up-next] .xp-top .dr-wrap{padding-left:calc(var(--space-page) + 4.2rem)}.org-layout[data-up-next] .xp-h{min-height:0;padding-bottom:1.6rem}.org-layout[data-up-next] .xp-h h1{max-width:none}.org-layout[data-up-next] .xp-s{-webkit-mask:none;mask:none}
+ .org-layout[data-up-next] .xp-ts{grid-template-columns:minmax(0,1fr)}.org-layout[data-up-next] .xp-ts li{padding:0}.org-layout[data-up-next] .xp-t{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 .6rem;min-height:var(--tap);padding:.55rem 0}.org-layout[data-up-next] .xp-t span{margin:0}
+ .org-layout[data-up-next] .xp-find .dr-wrap{flex-wrap:nowrap;gap:0 1.1rem}.org-layout[data-up-next] .xp-c{flex:1 1 0;justify-content:flex-start;gap:0 1.1rem}.org-layout[data-up-next] .xp-c span{gap:.95rem}.org-layout[data-up-next] .xp-g{grid-template-columns:repeat(3,minmax(0,1fr))}.org-layout[data-up-next] .xp-l .row__r[data-long]{--cols:3!important}
+}
+@media (min-width:64rem) and (max-width:79.99rem){.org-layout[data-up-next] .xp-g{grid-template-columns:repeat(2,minmax(0,1fr))}.org-layout[data-up-next] .xp-l .row__r[data-long]{--cols:2!important}.org-layout[data-up-next] .xp-l .row__r:not([data-long]){grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (prefers-reduced-motion:reduce){.xp-s.flow{animation:none}.xp-s .on,.xp-find::after{transition:none}}
+.xp-c--wait{min-height:var(--tap)}
+/* Very large text on a narrow screen: one card across. */
+@media (max-width:19rem){.xp-g{grid-template-columns:minmax(0,1fr)}}

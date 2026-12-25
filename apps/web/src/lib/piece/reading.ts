@@ -19,6 +19,15 @@ export function readSoFar(
   return Math.min(1, past / whole);
 }
 
+/** The way back: how far below the top of the text the screen stood, `far` through it. */
+export function readTo(
+  body: Pick<DOMRect, 'height'>,
+  screen: number,
+  far: number
+): number {
+  return Math.max(1, body.height - screen) * far;
+}
+
 /**
  * Keep the place in this read until it is let go of: at once, as it scrolls,
  * when the page is hidden, and as it goes.

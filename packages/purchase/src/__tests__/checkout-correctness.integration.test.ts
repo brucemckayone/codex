@@ -33,6 +33,7 @@ import { and, eq, isNull } from 'drizzle-orm';
 import type Stripe from 'stripe';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
+  AlreadyPurchasedError,
   ContentNotPurchasableError,
   CourseAlreadyOwnedError,
   CourseNotPurchasableError,
@@ -254,6 +255,150 @@ describe('PurchaseService — checkout correctness (Codex-2hxff.14)', () => {
       });
       expect(stripe.checkout.sessions.create).not.toHaveBeenCalled();
       expect(await sessionsFor(customerId)).toHaveLength(0);
+    });
+  });
+
+  // The card can be old, or its tab left open: a portal they bought opens the
+  // piece, so there is nothing to sell them.
+  describe('a piece in a portal of theirs', () => {
+    /** A piece for sale, in a stage of a portal. */
+    async function pieceInPortal() {
+      const item = await insertContent();
+      const course = await insertCourse();
+      const stage = takeFirst(
+        await db
+          .insert(schema.courseStages)
+          .values({ courseId: course.id, name: 'One', sortOrder: 0 })
+          .returning()
+      );
+      await db
+        .insert(schema.stagePractices)
+        .values({ stageId: stage.id, contentId: item.id });
+      return { item, course, stage };
+    }
+
+    const grant = (
+      userId: string,
+      courseId: string,
+      more: Partial<typeof schema.entitlements.$inferInsert> = {}
+    ) =>
+      db.insert(schema.entitlements).values({
+        userId,
+        courseId,
+        organizationId,
+        source: 'course_purchase',
+        ...more,
+      });
+
+    async function checkout(contentId: string, customerId: string) {
+      const { service, stripe } = fresh();
+      const answer = await service
+        .createCheckoutSession({ contentId, ...URLS }, customerId)
+        .then(
+          () => 'sold' as const,
+          (error: unknown) => error
+        );
+      return {
+        answer,
+        asked: vi.mocked(stripe.checkout.sessions.create).mock.calls.length,
+        reserved: (await sessionsFor(customerId)).length,
+      };
+    }
+
+    async function expectRefused(contentId: string, customerId: string) {
+      const { answer, asked, reserved } = await checkout(contentId, customerId);
+      expect(answer).toBeInstanceOf(AlreadyPurchasedError);
+      expect({ asked, reserved }).toEqual({ asked: 0, reserved: 0 });
+    }
+
+    it.each([
+      ['out', {}],
+      ['taken down', { status: 'draft' }],
+      ['deleted', { deletedAt: new Date() }],
+    ])('is not sold to somebody who bought the portal: one that is %s', async (_state, values) => {
+      const { item, course } = await pieceInPortal();
+      const customerId = await buyer();
+      await grant(customerId, course.id);
+      await db
+        .update(schema.courses)
+        .set({ title: 'A portal', ...values })
+        .where(eq(schema.courses.id, course.id));
+
+      await expectRefused(item.id, customerId);
+    });
+
+    it.each([
+      ['whose grant has run out', { expiresAt: new Date(Date.now() - 1000) }],
+      ['in it by a subscription', { source: 'course_subscription' }],
+      ['let into it by support', { source: 'grant' }],
+    ] as const)('is sold to somebody %s', async (_who, values) => {
+      const { item, course } = await pieceInPortal();
+      const customerId = await buyer();
+      await grant(customerId, course.id, values);
+      expect(await checkout(item.id, customerId)).toMatchObject({
+        answer: 'sold',
+        asked: 1,
+      });
+    });
+
+    // Bought, refunded and disputed as they really are.
+    it.each([
+      [
+        'a full refund',
+        'sold',
+        (service: PurchaseService, pi: string) =>
+          service.processRefund(pi, {
+            charge: { id: `ch_${pi}`, amountCents: 4999 },
+          }),
+      ],
+      [
+        'an open dispute',
+        'sold',
+        (service: PurchaseService, pi: string) => service.processDispute(pi),
+      ],
+      [
+        // Part of the money back keeps the portal, so it keeps the piece.
+        'a refund of a part',
+        'refused',
+        (service: PurchaseService, pi: string) =>
+          service.processRefund(pi, {
+            charge: { id: `ch_${pi}`, amountCents: 4999 },
+            refundAmountCents: 1000,
+          }),
+      ],
+    ] as const)('after %s of the portal, it is %s', async (_what, then, change) => {
+      const { item, course } = await pieceInPortal();
+      const customerId = await buyer();
+      const { service } = fresh();
+      const pi = `pi_portal_${crypto.randomUUID()}`;
+      await service.completeCoursePurchase(pi, {
+        customerId,
+        courseId: course.id,
+        amountPaidCents: 4999,
+        currency: 'gbp',
+      });
+      await expectRefused(item.id, customerId);
+
+      await change(service, pi);
+      if (then === 'refused') await expectRefused(item.id, customerId);
+      else expect((await checkout(item.id, customerId)).answer).toBe('sold');
+    });
+
+    it('is sold to anybody else, and once its stage is gone', async () => {
+      const { item, course, stage } = await pieceInPortal();
+      const owner = await buyer();
+      await grant(owner, course.id);
+      expect((await checkout(item.id, await buyer())).answer).toBe('sold');
+
+      // Another piece of the same space, in no portal of theirs.
+      const other = await insertContent();
+      expect((await checkout(other.id, owner)).answer).toBe('sold');
+
+      await db
+        .update(schema.courseStages)
+        .set({ deletedAt: new Date() })
+        .where(eq(schema.courseStages.id, stage.id));
+      expect((await checkout(item.id, owner)).answer).toBe('sold');
     });
   });
 

@@ -45,6 +45,14 @@ describe('historyFinishedAt', () => {
     );
   });
 
+  it('one ticked and never played is finished when ticked, and your clear hides it', () => {
+    const ticked = { ...item(null), practiceCompletedAt: BEFORE };
+    expect(historyFinishedAt(ticked)).toBe(BEFORE);
+    expect(
+      historyFinishedAt({ ...ticked, historyClearedAt: CLEARED })
+    ).toBeNull();
+  });
+
   it('a piece under way, or never opened, is not in History', () => {
     expect(historyFinishedAt(item({ completed: false }))).toBeNull();
     expect(historyFinishedAt(item(null))).toBeNull();

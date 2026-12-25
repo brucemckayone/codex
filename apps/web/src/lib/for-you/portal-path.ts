@@ -97,7 +97,9 @@ function lengthOf(practice: DashboardPractice): number | null {
   return length && length > 0 ? length : null;
 }
 
-export function portalPathOf(dashboard: CourseDashboardData): PortalPath {
+export function portalPathOf(
+  dashboard: Pick<CourseDashboardData, 'stages' | 'completions'>
+): PortalPath {
   const walked = new Set(dashboard.completions.map((c) => c.contentId));
   const stages = [...dashboard.stages].sort(
     (a, b) => a.sortOrder - b.sortOrder

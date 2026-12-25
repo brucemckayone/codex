@@ -4,6 +4,7 @@
 -->
 <script lang="ts">
   import MembershipPage from '$lib/components/membership/MembershipPage.svelte';
+  import { placeSets } from '$lib/org-copy/place-sets';
   import * as m from '$paraglide/messages';
   import type { PageData } from './$types';
 
@@ -15,4 +16,8 @@
   <meta name="robots" content="noindex" />
 </svelte:head>
 
-<MembershipPage {data} orgId={data.org.id} orgName={data.org.name} />
+{#if data.drawn}
+  <data.drawn.Page {data} org={data.org} sets={placeSets(data.org, data)} />
+{:else}
+  <MembershipPage {data} orgId={data.org.id} orgName={data.org.name} />
+{/if}

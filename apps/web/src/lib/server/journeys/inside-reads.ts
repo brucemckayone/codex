@@ -12,6 +12,7 @@
  * server-only ($lib/server/*): a reading's stored body is rendered here and
  * never reaches the browser as stored.
  */
+import { extractPlainText } from '@codex/validation/pure';
 import type { InCoursePracticeData } from '$lib/journeys/types';
 import type {
   InsideAbout,
@@ -73,6 +74,8 @@ export async function readInsidePractice(
         bodyHtml: data.bodyHtml,
         bodyUnavailable: data.bodyUnavailable,
         shut,
+        description: extractPlainText(data.description).trim() || null,
+        topics: data.topics ?? [],
         initialProgressSeconds: data.initialProgressSeconds,
         restarts: data.restarts,
       },

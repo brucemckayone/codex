@@ -40,6 +40,7 @@
   import { MobileBottomNav, MobileBottomSheet } from '$lib/components/layout/MobileNav';
   import { FrameTopBar } from '$lib/components/layout/FrameTopBar';
   import PieceHoldHost from '$lib/components/piece/PieceHoldHost.svelte';
+  import { peekState } from '$lib/piece/peek-state.svelte';
   import PiecePeekHost from '$lib/components/piece/PiecePeekHost.svelte';
   import { pieceHold } from '$lib/piece/piece-hold.svelte';
   import type { PageData as PiecePageData } from './(space)/content/[contentSlug]/$types';
@@ -213,7 +214,9 @@
     !data.look && page.route.id === '/_org/[slug]/(space)/journeys/[journeySlug]/dashboard'
   );
   const covered = $derived(
-    inside && (page.route.id === '/_org/[slug]/(space)/content/[contentSlug]' || portalInside)
+    inside &&
+      ((!data.look && page.route.id === '/_org/[slug]/(space)/content/[contentSlug]') ||
+        portalInside)
   );
   // A portal's sales page covers the whole window (Codex-4mxee.10.2; prototype
   // H `pdesk=window`), over the sidebar and the dock. It is fixed inside the
@@ -224,7 +227,10 @@
   // over. So the player floats there, with no bar to stand in.
   const onSalesPage = $derived(page.route.id === '/_org/[slug]/(space)/journeys/[journeySlug]');
   const drawnSales = $derived(!!data.look && onSalesPage);
-  const bare = $derived(isFront || drawnSales);
+  // The Front as a look draws it stands under the visitors' bar, and has an
+  // ending and a foot of its own.
+  const drawnFront = $derived(!!data.look && isFront);
+  const bare = $derived((isFront && !drawnFront) || drawnSales);
   const framed = $derived(inside && !drawnSales);
   const salesPage = $derived((onSalesPage && !drawnSales) || portalInside);
   // The one player that carries on between pages (Codex-4mxee.8.1): every
@@ -255,6 +261,13 @@
   let leavingStep = false;
   function noteLeavingStep() {
     leavingStep = true;
+  }
+
+  // A place in the drawn Menu was pressed. The Menu is not somewhere to come
+  // back to: its step stays as the page alone, and Back from there shows that.
+  function leaveMenu() {
+    noteLeavingStep();
+    if (page.state.frame === 'you') replaceState('', { ...page.state, frame: undefined });
   }
 
   function moveStep(move: StepMove, step: FrameStep) {
@@ -362,8 +375,10 @@
   // page of the org, so it shows the look, tried on or saved (`$lib/look/preview`).
   const look = $derived(isStudio ? null : data.look);
   const hasBranding = $derived(!!brandPrimary && !look);
-  // Its frame, for someone inside: an each of one, never an {#if} child (async mode).
-  const drawnFrame = $derived(look?.Start && inside && !bare ? [look] : []);
+  // Its frame, for someone inside, or a visitor's on a page drawn for them: an
+  // each of one, never an {#if} child (async mode).
+  const drawnFrame = $derived(look?.Start && !bare ? [look] : []);
+  const visiting = $derived(!inside && drawnFrame.length > 0);
   // Today's stands wherever the look draws neither a frame nor the whole window.
   const todaysFrame = $derived(drawnFrame.length === 0 && !drawnSales);
   // The shared styles, then the page's own: it comes with the page (`drawnPage`)
@@ -373,8 +388,11 @@
   const opened: string[] = [];
   const lookSheets = $derived.by(() => {
     if (!look?.sheets) return [];
-    const own = page.data.drawn?.sheet;
-    if (own && !opened.includes(own)) opened.push(own);
+    // And the piece's in a phone's peek: it is drawn over the page, by its own data.
+    const peeked = peekState.open?.data as { drawn?: App.PageData['drawn'] } | null | undefined;
+    for (const own of [page.data.drawn?.sheet, peeked?.drawn?.sheet]) {
+      if (own && !opened.includes(own)) opened.push(own);
+    }
     return [...look.sheets, ...opened];
   });
 
@@ -776,8 +794,9 @@
   data-org-brand={brandInputAttributes['data-org-brand'] ? '' : undefined}
   data-org-bg={brandInputAttributes['data-org-bg'] ? '' : undefined}
   data-hero-shader-active={shaderActive && !look ? '' : undefined}
-  data-frame={framed ? 'inside' : undefined}
+  data-frame={framed ? 'inside' : visiting ? 'visit' : undefined}
   data-look={look ? 'drawn' : undefined}
+  data-front={drawnFront ? '' : undefined}
   data-land={look?.landOf?.(page.route.id)}
   data-ground={look?.groundOf?.(page.route.id)}
   data-up-next={upNextBeside ? '' : undefined}
@@ -826,7 +845,7 @@
       onSearch={() => setShown('search', true)}
       menuOpen={shown.you}
       onMenuChange={(next) => setShown('you', next)}
-      onleave={noteLeavingStep}
+      onleave={leaveMenu}
       {covered}
     />
   {/each}
@@ -855,7 +874,7 @@
     id="main-content"
     class="org-main"
     class:org-main--studio={isStudio}
-    class:org-main--front={bare}
+    class:org-main--front={bare || visiting}
     class:org-main--cover={salesPage}
     data-leaving={leaving && !arriving ? '' : undefined}
     data-arriving={arriving && !ownMoves() ? '' : undefined}
@@ -872,7 +891,7 @@
 
   <!-- Visitors keep the org footer; inside the org it is hidden, as H
        (owner, 2026-12-16: "Hide it inside, as H"). -->
-  {#if showsOrgFooter({ studio: isStudio, inside }) && !bare}
+  {#if showsOrgFooter({ studio: isStudio, inside }) && !bare && !visiting}
     <footer class="org-footer">
       <div class="footer-inner">
         <p class="powered-by">
@@ -888,8 +907,14 @@
     </footer>
   {/if}
 
-  {#each drawnFrame as frame (frame.End)}
-    <frame.End orgId={data.org.id} onSearch={() => setShown('search', true)} {covered} />
+  {#each drawnFront ? [] : drawnFrame as frame (frame.End)}
+    <frame.End
+      orgId={data.org.id}
+      onSearch={() => setShown('search', true)}
+      {covered}
+      membership={data.enableSubscriptions}
+      signedIn={!!data.user}
+    />
   {/each}
   {#if inside && todaysFrame}
     <!-- The desktop's action bar, at the foot of the main panel (md up):

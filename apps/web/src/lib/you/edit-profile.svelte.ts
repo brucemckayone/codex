@@ -47,7 +47,12 @@ export function createProfileEdit(deps: ProfileEditDeps) {
   const shown = $derived(
     editing ? (removed ? null : (preview ?? saved)) : saved
   );
-  const busy = $derived(saveYourProfile.pending > 0);
+  /**
+   * It is on its way. Ours, and not the form's `pending`: Kit counts a press
+   * of Save before this is asked, and takes it back only once it was sent, so
+   * a name that was refused here said "Saving" for ever.
+   */
+  let busy = $state(false);
 
   function forget() {
     turn += 1;
@@ -125,8 +130,10 @@ export function createProfileEdit(deps: ProfileEditDeps) {
       return;
     }
     failed = '';
+    busy = true;
     // Not sent: there is no result, which the form says below.
     await sent(submit, () => {});
+    busy = false;
     if (saveYourProfile.result?.ok) {
       stop();
       toast.success(m.you_saved());

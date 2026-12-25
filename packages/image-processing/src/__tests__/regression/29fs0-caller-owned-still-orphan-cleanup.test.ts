@@ -19,6 +19,7 @@ import type { Database } from '@codex/database';
 import { describe, expect, it, vi } from 'vitest';
 import type { OrphanedFileService } from '../../orphaned-file-service';
 import { ImageProcessingService } from '../../service';
+import { stagePictureFiles } from '../../utils/upload-pipeline';
 
 const BASE = 'courses/course-1/hero';
 /** The folder this upload just wrote. */
@@ -208,5 +209,48 @@ describe('deleteDroppedStill (Codex-kk9nv.5)', () => {
     });
 
     expect(bucket.del).not.toHaveBeenCalled();
+  });
+});
+
+describe('the pictures of dropped stages, for the sweep', () => {
+  const own = 'course-stages/stage-1/picture/1600x900-0a1b2c3d';
+
+  it('are the four files of each one that is that stage’s own', () => {
+    const files = stagePictureFiles([
+      { id: 'stage-1', pictureKey: own },
+      { id: 'stage-2', pictureKey: null },
+      { id: 'stage-3', pictureKey: own },
+      { id: 'stage-4', pictureKey: 'courses/course-1/hero/1x1-00000000' },
+    ]);
+    expect(files).toEqual(
+      folderKeys(own).map((r2Key) => ({
+        r2Key,
+        imageType: 'stage_picture',
+        entityType: 'course_stage',
+        entityId: 'stage-1',
+      }))
+    );
+  });
+
+  it('a stage’s upload replaces its own picture only', async () => {
+    const next = 'course-stages/stage-1/picture/800x450-ffffffff';
+    const theirs = 'course-stages/stage-2/picture/800x450-eeeeeeee';
+    const stage = {
+      imageType: 'stage_picture',
+      entityType: 'course_stage',
+      entityId: 'stage-1',
+    } as const;
+    const bucket = bucketHolding([own, next, theirs]);
+    await service(bucket.r2).persistStillWithOrphanCleanup(
+      { ...stage, key: next, storedKey: own },
+      async () => null
+    );
+    await service(bucket.r2).deleteDroppedStill({
+      ...stage,
+      droppedKey: theirs,
+    });
+    expect(bucket.holdsNone(own)).toBe(true);
+    expect(bucket.holds(next)).toBe(true);
+    expect(bucket.holds(theirs)).toBe(true);
   });
 });

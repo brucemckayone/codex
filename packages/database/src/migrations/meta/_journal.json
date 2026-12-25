@@ -988,6 +988,13 @@
       "when": 1798188293535,
       "tag": "0140_topic_words_engravings_restarts",
       "breakpoints": true
+    },
+    {
+      "idx": 141,
+      "version": "7",
+      "when": 1798223539043,
+      "tag": "0141_stage_and_guide_pictures",
+      "breakpoints": true
     }
   ]
 }

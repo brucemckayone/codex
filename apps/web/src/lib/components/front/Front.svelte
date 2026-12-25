@@ -24,28 +24,24 @@
 <script lang="ts">
   import { reducedMotion } from '$lib/motion/view-transition';
   import { whenSeen } from '$lib/motion/when-seen';
-  import { flushSync, onMount, tick } from 'svelte';
+  import { onMount } from 'svelte';
   import { invalidate } from '$app/navigation';
   import { page } from '$app/state';
   import { followingStore } from '$lib/client/following.svelte';
-  import { type PressSource, pressRenewal, pressSource } from '$lib/components/player/press-source';
-  import { StructuredData } from '$lib/components/seo';
   import { IntroVideoModal } from '$lib/components/ui/IntroVideoModal';
   import { toast } from '$lib/components/ui/Toast';
   import { type FrontPortalRow, imageOf } from '$lib/front/front-data';
-  import { frontHead } from '$lib/front/front-head';
   import type { FrontPerson, FrontPiece, FrontPortal, FrontTopic } from '$lib/front/front-model';
-  import { offerCounts } from '$lib/front/front-model';
   import type { FrontPage } from '$lib/front/front-page';
+  import { createFrontPlayer } from '$lib/front/front-player.svelte';
   import { frontView, proofOf } from '$lib/front/front-view';
-  import { createOrgFilmRequester } from '$lib/page-builder/film-request';
-  import { requestFreePreview } from '$lib/remote/front.remote';
-  import { followOrganization, requestOrgFilm } from '$lib/remote/org.remote';
+  import { followOrganization } from '$lib/remote/org.remote';
   import { couldNotReach } from '$lib/utils/could-not-reach';
   import { buildContentUrl, buildJourneyUrl } from '$lib/utils/subdomain';
   import FrontBar from './FrontBar.svelte';
   import FrontClose from './FrontClose.svelte';
   import FrontFoot from './FrontFoot.svelte';
+  import FrontHead from './FrontHead.svelte';
   import FrontInside from './FrontInside.svelte';
   import FrontOffer from './FrontOffer.svelte';
   import FrontPortalBlock from './FrontPortal.svelte';
@@ -81,29 +77,6 @@
   const personHref = (p: FrontPerson) => (p.username ? `/@${p.username}` : '/creators');
   const rows = $derived(new Map(front.portalRows.map((row) => [row.pageId, row])));
   const rowOf = (p: FrontPortal) => rows.get(p.id);
-
-  // ── The head: the same plan the page draws ──
-  const head = $derived(
-    frontHead({
-      origin: page.url.origin,
-      name: front.org.name,
-      line: front.input.line,
-      logoUrl: front.org.logoUrl,
-      headline: view.top.headline,
-      kinds: view.top.kinds,
-      plan: view.top.plan,
-      orgPicture: front.picture
-        ? { src: front.picture.src, share: front.picture.share, alt: front.input.picture?.alt ?? '' }
-        : null,
-      posterShare: front.poster?.share ?? null,
-      poster: front.poster,
-      portals: front.input.portals,
-      plans: front.input.plans,
-      memberPortals: offerCounts(front.input.catalogue, front.input.portals, front.input.plans)
-        .memberPortals,
-      portalHref,
-    })
-  );
 
   // ── Who is looking: after load, never in the first HTML ──
   let me = $state<'new' | 'signed'>('new');
@@ -144,44 +117,8 @@
   }
 
   // ── The player: a free piece's preview, or the org's film ──
-  let playing = $state<{
-    title: string;
-    src: PressSource;
-    renew?: ReturnType<typeof pressRenewal>;
-    poster: string | null;
-    from: HTMLElement | null;
-  } | null>(null);
-
-  function preview(piece: FrontPiece, from: HTMLElement) {
-    const src = requestFreePreview(piece.id).then((answer) => {
-      if (!answer) throw new Error('This piece has no preview to play');
-      return answer.previewUrl;
-    });
-    playing = { title: piece.title, src, poster: piece.image?.src ?? null, from };
-    // Opened in the press's own tick, so the player's play() keeps the sound.
-    flushSync();
-  }
-
-  function film(from: HTMLElement) {
-    const f = front.film;
-    if (!f) return;
-    const ask = f.fullFilm ? createOrgFilmRequester(front.org.id, requestOrgFilm) : undefined;
-    playing = {
-      title: f.title,
-      src: pressSource(f.previewUrl, ask),
-      renew: pressRenewal(ask),
-      poster: f.posterUrl,
-      from,
-    };
-    flushSync();
-  }
-
-  async function closePlayer() {
-    const back = playing?.from ?? null;
-    playing = null;
-    await tick();
-    back?.focus({ preventScroll: true });
-  }
+  const player = createFrontPlayer(() => front);
+  const { preview, film } = player;
 
   // ── The ask that follows you down, and the rise ──
   let root: HTMLElement | undefined = $state();
@@ -219,29 +156,7 @@
   const media = $derived(view.top.plan.media);
 </script>
 
-<svelte:head>
-  <title>{head.title}</title>
-  <meta name="description" content={head.description} />
-  <link rel="canonical" href={head.url} />
-  <meta property="og:type" content="website" />
-  <meta property="og:title" content={head.title} />
-  <meta property="og:description" content={head.description} />
-  <meta property="og:url" content={head.url} />
-  {#if head.image}
-    <meta property="og:image" content={head.image.src} />
-    {#if head.image.w && head.image.h}
-      <meta property="og:image:width" content={String(head.image.w)} />
-      <meta property="og:image:height" content={String(head.image.h)} />
-    {/if}
-    {#if head.image.alt}<meta property="og:image:alt" content={head.image.alt} />{/if}
-  {/if}
-  <meta name="twitter:card" content={head.image ? 'summary_large_image' : 'summary'} />
-  {#each head.preload as p (p.media)}
-    <link rel="preload" as="image" type="image/webp" fetchpriority="high" href={p.href} media={p.media} />
-  {/each}
-</svelte:head>
-
-<StructuredData data={head.ld} />
+<FrontHead {front} {view} preload />
 
 <div
   bind:this={root}
@@ -331,13 +246,13 @@
   </div>
 </div>
 
-{#if playing}
+{#if player.playing}
   <IntroVideoModal
     open={true}
-    src={playing.src}
-    renew={playing.renew}
-    title={playing.title}
-    poster={playing.poster}
-    onclose={closePlayer}
+    src={player.playing.src}
+    renew={player.playing.renew}
+    title={player.playing.title}
+    poster={player.playing.poster}
+    onclose={player.close}
   />
 {/if}

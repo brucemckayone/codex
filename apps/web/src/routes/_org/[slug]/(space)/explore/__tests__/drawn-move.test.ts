@@ -6,15 +6,22 @@
 import { LOOK_KEY } from '@codex/validation/pure';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { readPlace, getPublicContent, getPublicCategories, portals } =
-  vi.hoisted(() => ({
-    readPlace: vi.fn(),
-    getPublicContent: vi.fn(),
-    getPublicCategories: vi.fn(),
-    portals: vi.fn(),
-  }));
+const {
+  readPlace,
+  readForVisitor,
+  getPublicContent,
+  getPublicCategories,
+  portals,
+} = vi.hoisted(() => ({
+  readForVisitor: vi.fn(),
+  readPlace: vi.fn(),
+  getPublicContent: vi.fn(),
+  getPublicCategories: vi.fn(),
+  portals: vi.fn(),
+}));
 
 vi.mock('$lib/server/org-place', () => ({ readPlace }));
+vi.mock('../visitor.server', () => ({ readForVisitor }));
 vi.mock('$lib/server/api', () => ({
   createServerApi: () => ({ access: { listPublishedJourneys: portals } }),
 }));
@@ -71,12 +78,40 @@ describe('Explore, moved to in a space with the drawn look', () => {
     getPublicContent.mockResolvedValue({ items: [], pagination: { total: 0 } });
     getPublicCategories.mockResolvedValue([]);
     portals.mockResolvedValue([]);
+    readForVisitor.mockResolvedValue({
+      shelves: {
+        topics: { ok: true, value: [{ name: 'Healing', slug: 'healing' }] },
+      },
+    });
+  });
+
+  it.each([
+    true,
+    false,
+  ])('reads all there is, once, for somebody who has not joined (a move: %s)', async (move) => {
+    const { data } = await open({ inside: false, move });
+    expect(readForVisitor).toHaveBeenCalledTimes(1);
+    expect(reads()).toEqual([0, 0, 0]);
+    // Only a move can find itself in a tab that still draws today's page.
+    expect(data).toMatchObject({
+      notRead: move,
+      categoryOptions: [{ name: 'Healing', slug: 'healing' }],
+    });
+  });
+
+  it('never reads a visitor their list where no look is saved', async () => {
+    await open({ inside: false, look: null });
+    expect(readForVisitor).not.toHaveBeenCalled();
+    expect(reads()).toEqual([1, 1, 1]);
   });
 
   it('reads none of the lists for somebody inside, and is never shared', async () => {
     const { data, setHeaders } = await open();
     expect(reads()).toEqual([0, 0, 0]);
-    expect(data).toMatchObject({ content: { items: [], total: 0 }, limit: 12 });
+    expect(data).toMatchObject({
+      content: { items: [], total: 0 },
+      notRead: true,
+    });
     expect(setHeaders).toHaveBeenCalledTimes(1);
   });
 
@@ -90,7 +125,6 @@ describe('Explore, moved to in a space with the drawn look', () => {
 
   it.each([
     ['a whole document', { move: false }],
-    ['somebody outside', { inside: false }],
     ['a space that saved no look', { look: null }],
     ['a space that may have none', { slug: 'another-space' }],
   ])('reads as it did for %s', async (_who, over) => {

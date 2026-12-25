@@ -5,6 +5,9 @@
   Drawn from the org's sets (Codex-4mxee.10.10): the browser's copy once it
   has one, else the sets the frame brought (the server's first paint reads
   these). A refresh of the copy redraws the place in place.
+
+  Where the org's look draws this page (`data.drawn`), it is given the same
+  view of the same sets.
 -->
 <script lang="ts">
   import { browser } from '$app/environment';
@@ -29,4 +32,8 @@
   <title>{m.portals_page_title()} | {data.org.name}</title>
 </svelte:head>
 
-<PortalsPage data={view} />
+{#if data.drawn}
+  <data.drawn.Page data={view} />
+{:else}
+  <PortalsPage data={view} />
+{/if}
