@@ -53,3 +53,8 @@ export const PLAN_ITEMS_PAGE_MAX = 50;
 
 /** The longest note support can write on a settlement. */
 export const SUPPORT_NOTE_MAX_LENGTH = 500;
+
+// ── Portals (`schemas/journeys.ts`) ───────────────────────────────────────
+
+/** A stage's `about`: "a little more" than its gloss. The editor's field stops here. */
+export const STAGE_ABOUT_MAX_LENGTH = 320;

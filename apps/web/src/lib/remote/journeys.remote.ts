@@ -1617,6 +1617,11 @@ export const saveCourseCurriculum = command(
           id: s.id ?? null,
           name: s.name,
           gloss: s.gloss ?? null,
+          // Never `?? null`: left out means "keep what the stage has", and
+          // `null` clears it, so an editor that does not send one of these
+          // must not wipe it.
+          about: s.about,
+          mediaId: s.mediaId,
           practices: s.practices,
         })),
       })
