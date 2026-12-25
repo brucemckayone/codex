@@ -22,8 +22,8 @@
     /** How far they are in the next practice, 0 to 1. */
     at?: number;
     level?: 3 | 4;
-    /** It is closed to them now: where the way back in is, and how it is had (null: not known). */
-    back?: { href: string; how: string | null } | null;
+    /** It is closed to them now: where to go, how it is had (null: not to be said), and whether a payment being looked into holds it. */
+    back?: { href: string; how: string | null; held?: boolean } | null;
   }
 
   const { card, href, at = 0, level = 3, back = null }: Props = $props();
@@ -46,7 +46,7 @@
       : m.drawn_portals_not_begun({ holds });
   });
   const verb = $derived.by(() => {
-    if (back) return m.drawn_portals_back();
+    if (back) return back.held ? m.drawn_pick_page() : m.drawn_portals_back();
     if (!next) return path || card.status === 'completed' ? m.drawn_portal_back_in() : m.drawn_portal_open();
     if (at > 0) return m.drawn_portal_carry();
     return next.contentType === 'written' ? m.for_you_path_start_reading() : m.for_you_path_start();
@@ -67,7 +67,7 @@
     <svelte:element this={`h${level}`} data-travels="words:portal/{card.courseId}"><a href={to}>{card.title}</a></svelte:element>
     <p class="pp-my"><Yours /><span>{far}</span></p>
     {#if back}
-      <p class="pp-nx">{m.drawn_portals_closed_short()}{#if back.how}. {back.how}{/if}.</p>
+      <p class="pp-nx">{back.held ? m.drawn_held() : m.drawn_portals_closed_short()}{#if back.how}. {back.how}{/if}.</p>
     {:else if next}
       <p class="pp-nx">{m.portals_page_next({ title: next.title })}</p>
     {/if}

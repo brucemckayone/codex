@@ -269,7 +269,12 @@ describe('Portals, drawn', () => {
     await draw({
       portals: ok([portal('p0', { includedInTierIds: ['t'] })]),
       yours: ok([
-        mine('p0', { open: false, path: null, includedInTierIds: ['t'] }),
+        mine('p0', {
+          open: false,
+          path: null,
+          disputeHold: null,
+          includedInTierIds: ['t'],
+        }),
       ]),
     });
     const band = clean(all('.ps-b')[0]?.textContent);
@@ -282,6 +287,35 @@ describe('Portals, drawn', () => {
     for (const href of hrefs('.ps-b a'))
       expect(href).not.toContain('dashboard');
     expect(text()).not.toContain(m.drawn_portals_all_yours_one());
+  });
+
+  it('asks nothing of somebody whose payment is being looked into', async () => {
+    const held = {
+      open: false,
+      path: null,
+      disputeHold: 'purchase_dispute' as const,
+    };
+    await draw({
+      portals: ok(some(2)),
+      yours: ok([mine('p0', held), mine('p1', held)]),
+    });
+    // In the names over the slider, and on the band itself.
+    expect(said('[role=tab] span span')).toEqual([
+      m.drawn_held(),
+      m.drawn_held(),
+    ]);
+    expect(said('.ps-b')[0]).toContain(m.drawn_held());
+    expect(text()).not.toContain('£');
+    expect(text()).not.toContain(m.drawn_portals_back());
+  });
+
+  it('offers no price for one that is closed where nobody said why', async () => {
+    await draw({
+      portals: ok(some(1)),
+      yours: ok([mine('p0', { open: false, path: null })]),
+    });
+    expect(text()).toContain(m.drawn_portals_closed());
+    expect(text()).not.toContain('£');
   });
 
   it('claims nothing of one whose path was not read', async () => {

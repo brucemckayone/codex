@@ -30,8 +30,8 @@
     eager?: boolean;
     /** Their only one: no list above it says how far they are, so it does. */
     alone?: boolean;
-    /** It is closed to them now: where the way back in is, and how it is had (null: not known). */
-    back?: { href: string; how: string | null } | null;
+    /** It is closed to them now: where to go, how it is had (null: not to be said), and whether a payment being looked into holds it. */
+    back?: { href: string; how: string | null; held?: boolean } | null;
   }
 
   const { card, href, at = 0, level = 3, eager = false, alone = false, back = null }: Props = $props();
@@ -53,7 +53,7 @@
   });
 
   const why = $derived(
-    back ? m.drawn_portals_closed() : card.noPath === 'closed' ? m.for_you_path_closed() : card.noPath === 'failed' ? m.for_you_path_failed() : null
+    back ? (back.held ? `${m.drawn_held()}.` : m.drawn_portals_closed()) : card.noPath === 'closed' ? m.for_you_path_closed() : card.noPath === 'failed' ? m.for_you_path_failed() : null
   );
   const far = $derived.by(() => {
     if (path) return null;
@@ -138,7 +138,7 @@
         {#if why}<p class="ps-n" role={card.noPath === 'failed' ? 'status' : undefined}>{why}</p>{/if}
         {#if back?.how}<p class="ps-n"><b>{back.how}.</b></p>{/if}
         <a class="dr-btn" href={back?.href ?? href}>
-          {back ? m.drawn_portals_back() : path ? m.drawn_portal_back_in() : m.drawn_portal_open()}<span class="hid">{m.drawn_portal_of({ title: card.title })}</span>
+          {back ? (back.held ? m.drawn_pick_page() : m.drawn_portals_back()) : path ? m.drawn_portal_back_in() : m.drawn_portal_open()}<span class="hid">{m.drawn_portal_of({ title: card.title })}</span>
         </a>
       {/if}
     </div>

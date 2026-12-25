@@ -124,6 +124,7 @@ describe('theirs', () => {
     expect(isClosed(mine('a', { path: null, noPath: 'failed' }))).toBe(false);
     expect(isClosed(mine('a', { path: null, noPath: 'closed' }))).toBe(true);
     expect(isClosed(mine('a', { open: false }))).toBe(true);
+    expect(isClosed(mine('a', { open: true }))).toBe(false);
   });
 });
 
@@ -199,6 +200,19 @@ describe('what is asked of the page', () => {
     expect(whoOpens(mine('e', { open: false, path: null }), access)).toBe(
       'keep'
     );
+  });
+
+  it('has one a payment holds back under none of them: it is paid for', () => {
+    const held = mine('a', {
+      open: false,
+      path: null,
+      disputeHold: 'purchase_dispute',
+    });
+    expect(whoOpens(held, NOBODY)).toBeNull();
+    const list = [held];
+    for (const who of ['open', 'keep', 'member'] as const)
+      expect(asked(list, { words: '', who }, ok())).toEqual([]);
+    expect(asked(list, { words: '', who: null }, ok())).toEqual(list);
   });
 
   it('never says there is none for want of a read', () => {

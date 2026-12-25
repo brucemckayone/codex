@@ -24,7 +24,7 @@
     /** How far they are in a portal's next practice, 0 to 1. */
     atOf: (card: ForYouPortal) => number;
     /** For one that is closed to them now: its way back in (`PortalBand`). */
-    backOf?: (card: ForYouPortal) => { href: string; how: string | null } | null;
+    backOf?: (card: ForYouPortal) => { href: string; how: string | null; held?: boolean } | null;
     /** The one in view, for the heading's arrows. */
     index?: number;
   }
@@ -196,7 +196,8 @@
   });
 
   function howFar(card: ForYouPortal): string {
-    if (backOf?.(card)) return m.drawn_portals_closed_short();
+    const back = backOf?.(card);
+    if (back) return back.held ? m.drawn_held() : m.drawn_portals_closed_short();
     if (card.status === 'completed') return m.for_you_portal_finished();
     if (card.status === 'not-started') return m.for_you_portal_not_started();
     return m.drawn_stage_some({ done: String(card.completedPractices), total: String(card.totalPractices) });

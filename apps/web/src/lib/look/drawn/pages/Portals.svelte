@@ -25,6 +25,7 @@
   import { player } from '$lib/components/player/global-player.svelte';
   import Awaits, { PENDING } from '$lib/components/ui/Skeleton/Awaits.svelte';
   import type { ForYouAccess, ForYouPortal, ForYouRead } from '$lib/for-you/types';
+  import { wayBackOf } from '$lib/for-you/way-back';
   import type { JourneyCardView } from '$lib/page-builder';
   import type { PortalsPageData } from '$lib/portals/page';
   import { onScrollFrame } from '$lib/utils/on-scroll-frame';
@@ -98,11 +99,17 @@
     buildJourneyUrl(page.url, { slug: card.slug, id: card.pageId }, { surface: 'dashboard' });
   const salesOf = (portal: { slug: string; pageId: string }) =>
     buildJourneyUrl(page.url, { slug: portal.slug, id: portal.pageId }, { surface: 'sales' });
-  /** One that is closed to them now: its sales page, and how it is had. */
-  const backOf = (card: ForYouPortal) =>
-    isClosed(card)
-      ? { href: salesOf(card), how: known ? howPortal(card, known.access, new Set()).words : null }
-      : null;
+  /**
+   * One that is closed to them now: its sales page, and how it is had, only
+   * where nothing holds it back. Somebody whose payment is being looked into
+   * has paid, and is asked for nothing.
+   */
+  const backOf = (card: ForYouPortal) => {
+    const back = wayBackOf(card);
+    if (!back) return null;
+    const how = back.kind === 'offer' && known ? howPortal(card, known.access, new Set()).words : null;
+    return { href: salesOf(card), how, held: back.kind === 'held' };
+  };
 
   // ── From eight on: what is asked for ────────────────────────────────
   // What is typed shows at once; the address follows when they stop.

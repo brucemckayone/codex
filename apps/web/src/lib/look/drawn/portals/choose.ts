@@ -8,6 +8,7 @@ import type {
   ForYouPortal,
   ForYouRead,
 } from '$lib/for-you/types';
+import { wayBackOf } from '$lib/for-you/way-back';
 import { portalsInOrder } from '$lib/for-you/yours';
 import type { JourneyCardView } from '$lib/page-builder';
 import {
@@ -18,15 +19,11 @@ import {
 } from '$lib/portals/page';
 import { found, wordsIn } from '../filter/find';
 
-/**
- * A portal of theirs. `open` says whether they may go in now: false when what
- * let them in has ended. Absent, it was not said, and nothing is claimed.
- */
-export type Mine = ForYouPortal & { open?: boolean };
+/** A portal of theirs. */
+export type Mine = ForYouPortal;
 
-/** Theirs, with what they did in it, and closed to them for now. */
-export const isClosed = (card: Mine): boolean =>
-  card.open === false || card.noPath === 'closed';
+/** Theirs, with what they did in it, and closed to them for now: only when that was said. */
+export const isClosed = (card: Mine): boolean => wayBackOf(card) !== null;
 
 /** Every practice done. One added since makes it one to walk again. */
 const isOver = (card: Mine): boolean =>
@@ -122,12 +119,20 @@ const WHO_OF: Record<PortalState, Who> = {
   member: 'member',
 };
 
-/** Whose it is to open: theirs is open to them, unless it has closed. */
+/**
+ * Whose it is to open: theirs is open to them, unless it has closed. One that
+ * a payment being looked into holds back is under none: they have paid for it,
+ * so it is not to be had, and it does not open either.
+ */
 export function whoOpens(
   portal: JourneyCardView | Mine,
   access: ForYouAccess
-): Who {
-  if ('path' in portal && !isClosed(portal)) return 'open';
+): Who | null {
+  if ('path' in portal) {
+    const back = wayBackOf(portal);
+    if (!back) return 'open';
+    if (back.kind === 'held') return null;
+  }
   return WHO_OF[portalStateOf(portal, access)];
 }
 
