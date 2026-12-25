@@ -139,7 +139,7 @@
           {ways.sending ? m.drawn_co_going() : data.signedIn ? m.drawn_co_pay() : m.drawn_co_sign_in()}
         </button>
         <div class="co-know">
-          <p>{m.drawn_co_vat()}{#if data.priceNote}{' '}{data.priceNote}{/if}</p>
+          <p>{m.drawn_co_all()}{#if data.priceNote}{' '}{data.priceNote}{/if}</p>
           <p>{m.drawn_co_next()}</p>
         </div>
       </form>

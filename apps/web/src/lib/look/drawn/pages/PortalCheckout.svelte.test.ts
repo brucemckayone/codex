@@ -187,10 +187,11 @@ describe('the button', () => {
     expect(document.activeElement).toBe(button());
   });
 
-  it('has VAT and the creator’s own note beside it, inside the form', () => {
+  it('says beside it that nothing is added, and the creator’s own note; of tax it says nothing, for nothing here knows it', () => {
     open({ priceNote: 'Write to me within a week and I give it back.' });
     const said = text(document.querySelector('form'));
-    expect(said).toContain(m.drawn_co_vat());
+    expect(said).toContain('Nothing is added to the price you see.');
+    expect(said).not.toMatch(/VAT|tax/i);
     expect(said).toContain('Write to me within a week and I give it back.');
   });
 
