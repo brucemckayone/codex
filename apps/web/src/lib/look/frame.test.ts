@@ -120,7 +120,8 @@ describe('the frame', () => {
 
 it('is asked for by the org layout alone', () => {
   // A second way in, and Rollup takes what the frame shares with today's
-  // layout out into files of their own, on every page of every space.
+  // layout out into files of their own, on every page of every space. A type
+  // is no way in: nothing of it is left once it is built.
   const src = join(import.meta.dirname, '..', '..');
   const asks = readdirSync(src, { recursive: true })
     .map(String)
@@ -128,7 +129,7 @@ it('is asked for by the org layout alone', () => {
     .filter((file) => /^(lib|routes)/.test(file))
     .filter((file) =>
       /from '[^']*look\/frame'|from '\.\/frame'/.test(
-        readFileSync(join(src, file), 'utf8')
+        readFileSync(join(src, file), 'utf8').replace(/import type [^;]*;/g, '')
       )
     );
   expect(asks).toEqual([join('routes', '_org', '[slug]', '+layout.ts')]);
