@@ -9,10 +9,8 @@
   while relatedContent and accessAndProgress are streamed as bare promises.
 -->
 <script lang="ts">
-  import { untrack } from 'svelte';
   import { enhance } from '$app/forms';
-  import { afterNavigate, goto, invalidate } from '$app/navigation';
-  import { navigating, page } from '$app/state';
+  import { page } from '$app/state';
   import { purchaseOutcome } from '$lib/utils/could-not-reach';
   import * as m from '$paraglide/messages';
   import { ContentDetailView } from '$lib/components/content';
@@ -21,24 +19,15 @@
   import PiecePortals from '$lib/components/piece/PiecePortals.svelte';
   import PieceTop from '$lib/components/piece/PieceTop.svelte';
   import PayLine from '$lib/components/membership/PayLine.svelte';
-  import { player } from '$lib/components/player/global-player.svelte';
   import UpNextList from '$lib/components/player/UpNextList.svelte';
   import Awaits, { PENDING } from '$lib/components/ui/Skeleton/Awaits.svelte';
   import Skeleton from '$lib/components/ui/Skeleton/Skeleton.svelte';
   import { pieceOf } from '$lib/kinds/filters';
-  import {
-    backWord,
-    moreFromMaker,
-    NOBODY_ACCESS,
-    portalRows,
-    savedOf,
-  } from '$lib/piece/piece-page';
-  import type { PieceMakerInfo } from '$lib/server/piece';
+  import { createOpenedPiece } from '$lib/piece/opened.svelte';
+  import { moreFromMaker } from '$lib/piece/piece-page';
   import { formatPrice } from '$lib/utils/format';
   import { cappedSizes } from '$lib/utils/image';
-  import { buildCreatorsUrl, buildJourneyUrl } from '$lib/utils/subdomain';
-  import { useSubscriptionContext } from '$lib/utils/subscription-context.svelte';
-  import type { AccessRevocationReason } from '$lib/server/content-detail';
+  import { buildCreatorsUrl } from '$lib/utils/subdomain';
   import type { PageData } from './$types';
 
   interface Props {
@@ -58,217 +47,15 @@
   /** The last buy press could not reach the server: said in the page's own error box. */
   let purchaseUnreachable = $state(false);
 
-  /** Feature flag from org layout — when false, subscription UI is hidden */
-  const enableSubscriptions = $derived(data.enableSubscriptions ?? true);
+  // What the load streams, as it arrives, and what is worked out from it.
+  const opened = createOpenedPiece(() => data);
 
-  // Subscription context — shared composable (see
-  // `$lib/utils/subscription-context.svelte.ts`). Handles the two-layer
-  // promise-seeded + live-collection-override pattern and the stale-promise
-  // guard when navigating between content items.
-  const subscription = useSubscriptionContext(() => ({
-    subscriptionContext: data.subscriptionContext,
-    organizationId: data.content.organizationId,
-    enableSubscriptions,
-    isTierGated: data.content.isTierGated,
-    includedInTierIds: data.content.includedInTierIds,
-  }));
-
-  // Access state — resolved reactively from the streaming promise.
-  // A single ContentDetailView stays mounted; only these props change.
-  //
-  // `streamingExpiresAt` is the ISO 8601 expiry of the signed R2 URL from
-  // loadAccessAndProgress (Codex-1ywzr). Threaded into VideoPlayer /
-  // AudioPlayer so they can pre-emptively refresh before the signature
-  // lapses, and reactively refresh via the 403 / MEDIA_ERR_NETWORK path
-  // if the pre-emptive one doesn't fire (e.g. backgrounded tab).
-  let accessState = $state({
-    // Seeded from the server load: `hasAccess` may already be true for
-    // publicly-accessible content (accessType === 'free') even when the
-    // streaming promise is absent (unauthenticated visitor) or has yet to
-    // resolve. The $effect below keeps this in sync with the streamed
-    // result once it lands.
-    // svelte-ignore state_referenced_locally
-    hasAccess: data.hasAccess === true,
-    streamingUrl: null as string | null,
-    waveformUrl: null as string | null,
-    readyVariants: null as string[] | null,
-    streamingExpiresAt: null as string | null,
-    revocationReason: null as AccessRevocationReason | null,
-    // The /stream call failed without a verdict (Codex-h3ipg): the view
-    // asks for a refresh instead of showing a paywall.
-    accessCheckFailed: false,
-    progress: null as {
-      positionSeconds: number;
-      durationSeconds: number;
-      completed: boolean;
-    } | null,
-    // svelte-ignore state_referenced_locally
-    loading: !!data.accessAndProgress,
-  });
-
-  /**
-   * The membership is what opens this piece: a members' piece, the viewer's
-   * plan covers it, and it is open to them (home-you U2: the calm line says
-   * a failed payment only here, never on a free piece). A purchase opens it
-   * on its own, so a piece bought outright is not the plan's: the template
-   * asks the cards' access read (streamed) for that.
-   */
-  const opensWithMembership = $derived(
-    accessState.hasAccess &&
-      subscription.subCtx.requiresSubscription &&
-      subscription.subCtx.hasSubscription &&
-      subscription.subCtx.subscriptionCoversContent
-  );
-
-  // Track which promise we've already resolved to prevent re-triggering
-  let resolvedPromise: Promise<unknown> | null = null;
-
-  $effect(() => {
-    const promise = data.accessAndProgress;
-    // untrack writes to avoid reactive loop (reading promise, writing accessState)
-    untrack(() => {
-      if (promise && promise !== resolvedPromise) {
-        accessState.loading = true;
-        resolvedPromise = promise;
-        promise.then((result) => {
-          if (resolvedPromise === promise) {
-            accessState.hasAccess = result.hasAccess;
-            accessState.streamingUrl = result.streamingUrl;
-            accessState.waveformUrl = result.waveformUrl ?? null;
-            accessState.readyVariants = result.readyVariants ?? null;
-            accessState.streamingExpiresAt = result.expiresAt ?? null;
-            accessState.revocationReason =
-              (result as { revocationReason?: AccessRevocationReason | null })
-                .revocationReason ?? null;
-            accessState.accessCheckFailed = result.accessCheckFailed;
-            accessState.progress = result.progress;
-            accessState.loading = false;
-          }
-        });
-      } else if (!promise) {
-        // No streaming promise (unauthenticated visitor). Body access still
-        // follows the server-computed policy — keep it honest by reading
-        // data.hasAccess rather than forcing false.
-        accessState.hasAccess = data.hasAccess === true;
-        accessState.streamingUrl = null;
-        accessState.waveformUrl = null;
-        accessState.readyVariants = null;
-        accessState.streamingExpiresAt = null;
-        accessState.revocationReason = null;
-        accessState.accessCheckFailed = false;
-        accessState.progress = null;
-        accessState.loading = false;
-        resolvedPromise = null;
-      }
-    });
-  });
-
-  // Journey cross-link (Codex-2pryk.3.10) — resolved from the streamed
-  // `parentCourses` promise. Mirrors the accessAndProgress pattern above: a
-  // single ContentDetailView stays mounted, so we resolve into $state rather
-  // than awaiting in markup (which would gate the whole view on the link).
-  // The primary (first) published course drives the breadcrumb + "part of a
-  // journey" context; buildJourneyUrl resolves same-origin root-relative (or
-  // a cross-org absolute URL). Null → no journey chrome renders.
-  let parentCourse = $state<{ title: string; salesHref: string } | null>(null);
-  let resolvedParentCourses: Promise<unknown> | null = null;
-  // Whether the piece is in a portal is not known until the read lands, and
-  // it decides the crumb (H: the portal, else the topic), so the crumb waits
-  // for it (round 3). True from the first render, the server's included.
-  let parentCoursePending = $state(untrack(() => data.parentCourses != null));
-
-  $effect(() => {
-    const promise = data.parentCourses;
-    untrack(() => {
-      if (promise && promise !== resolvedParentCourses) {
-        resolvedParentCourses = promise;
-        parentCourse = null; // clear any stale link while the new one resolves
-        parentCoursePending = true;
-        promise.then((links) => {
-          if (resolvedParentCourses !== promise) return;
-          const course = links?.courses?.[0] ?? null;
-          parentCourse = course
-            ? { title: course.title, salesHref: buildJourneyUrl(page.url, course) }
-            : null;
-          parentCoursePending = false;
-        });
-      } else if (!promise) {
-        parentCourse = null;
-        parentCoursePending = false;
-        resolvedParentCourses = null;
-      }
-    });
-  });
-
-  // ── The piece look (Codex-4mxee.9.2; prototype H, kit/piece.js) ──
-  // Who made it: the row's name at once; their face and line once streamed.
-  let makerInfo = $state<PieceMakerInfo | null>(null);
-  let resolvedMaker: Promise<unknown> | null = null;
-  $effect(() => {
-    const promise = data.maker;
-    untrack(() => {
-      if (promise === resolvedMaker) return;
-      resolvedMaker = promise;
-      makerInfo = null;
-      void promise?.then((info) => {
-        if (resolvedMaker === promise) makerInfo = info;
-      });
-    });
-  });
   const bio = $derived(
-    makerInfo?.bio ? { name: makerInfo.name, text: makerInfo.bio } : null
-  );
-
-  // Every portal it is in, with how far you are in yours (the sidebar's
-  // read) and what the others take (the cards' access read: a visitor's is
-  // nobody's; a signed-in read that failed says nothing, never a guess).
-  // Null: the course read failed, and the block says so.
-  const portalsRead = $derived(
-    Promise.all([
-      data.parentCourses,
-      (data.yourPortals ?? Promise.resolve([])).catch(() => []),
-      data.cardAccess,
-    ])
-      .then(([links, yours, access]) => {
-        if (links === null) return null;
-        const theirs = data.accessAndProgress ? (access.ok ? access.value : null) : NOBODY_ACCESS;
-        return portalRows(links.courses, yours, theirs);
-      })
-      .catch(() => null)
-  );
-  // More from who made it, streamed: its shapes stand until it is read.
-  const moreRead = $derived(
-    Promise.all([data.relatedContent, data.cardAccess]).then(([items, access]) => ({ items, access }))
+    opened.maker?.bio ? { name: opened.maker.name, text: opened.maker.bio } : null
   );
   // Free, or free for followers: the block upsells its portal (H).
   const freePiece = $derived(!content.priceCents && !content.isTierGated && !content.isTeamOnly);
 
-  // What Save keeps: signed in only (a visitor has no Saved).
-  const save = $derived(
-    data.accessAndProgress ? savedOf(content, content.organization?.slug ?? data.org?.slug ?? null) : null
-  );
-
-  // Up next beside it while this piece plays (the stage leaves it to the aside).
-  const upNextHere = $derived(
-    player.piece?.id === content.id && player.started && player.queue.length > 0
-  );
-
-  // Back says where it goes (H: "Back to For you"): the place you came from;
-  // a direct link goes to For you. Read from the move that draws this page,
-  // so its first frame already says it (a card held open into this page
-  // drew it so, Codex-4mxee.10.18); `afterNavigate` keeps it for later moves.
-  let cameFrom = $state<string | null>(navigating.from?.url.pathname ?? null);
-  afterNavigate(({ from, type }) => {
-    if (type !== 'enter') cameFrom = from?.url.pathname ?? null;
-  });
-  const backLabel = $derived(backWord(cameFrom));
-  function back() {
-    if (cameFrom !== null && player.inApp) history.back();
-    else void goto('/');
-  }
-
-  // Name only: the public list carries no email (it is anonymous).
-  const creatorName = $derived(content.creator?.name ?? '');
   const titleSuffix = $derived(data.org?.name ?? 'Codex');
   const priceCents = $derived(content.priceCents ?? null);
 
@@ -304,47 +91,35 @@
   params, and internal $state/$effect from the previous item can persist.
 -->
 {#key data.content.id}
-<PieceTop label={backLabel} onback={back} />
+<PieceTop label={opened.backLabel} onback={opened.back} />
 <ContentDetailView
   content={content}
   contentBodyHtml={data.contentBodyHtml}
-  hasAccess={accessState.hasAccess}
-  accessLoading={accessState.loading}
-  streamingUrl={accessState.streamingUrl}
-  waveformUrl={accessState.waveformUrl}
-  readyVariants={accessState.readyVariants}
-  streamingExpiresAt={accessState.streamingExpiresAt}
-  revocationReason={accessState.revocationReason}
-  accessCheckFailed={accessState.accessCheckFailed}
+  hasAccess={opened.access.hasAccess}
+  accessLoading={opened.access.loading}
+  streamingUrl={opened.access.streamingUrl}
+  waveformUrl={opened.access.waveformUrl}
+  readyVariants={opened.access.readyVariants}
+  streamingExpiresAt={opened.access.expiresAt}
+  revocationReason={opened.access.revocationReason}
+  accessCheckFailed={opened.access.accessCheckFailed}
   withdrawnHeld={data.withdrawnHeld ?? null}
   contentBodyUnavailable={data.contentBodyUnavailable ?? false}
-  onaccessrestored={() => {
-    // Clear the reason optimistically, then force a server-load re-run
-    // so the next streaming URL request can succeed. `app:auth` is the
-    // narrowest dep shared across content-detail loads.
-    accessState.revocationReason = null;
-    void invalidate('app:auth');
-  }}
-  progress={accessState.progress}
-  isAuthenticated={!!data.accessAndProgress}
+  onaccessrestored={opened.restored}
+  progress={opened.access.progress}
+  isAuthenticated={opened.signedIn}
   formResult={purchaseUnreachable ? { checkoutError: m.offline_could_not_reach() } : form}
-  {creatorName}
+  creatorName={opened.makerName}
   {titleSuffix}
-  journeyLink={parentCourse}
-  journeyPending={parentCoursePending}
-  requiresSubscription={subscription.subCtx.requiresSubscription}
-  hasSubscription={subscription.subCtx.hasSubscription}
-  subscriptionCoversContent={subscription.subCtx.subscriptionCoversContent}
-  plans={{
-    tiers: subscription.tiers,
-    status: subscription.tiersStatus,
-    currentPlan: subscription.subCtx.currentPlan,
-    currentPeriodEnd: subscription.subCtx.currentPeriodEnd,
-    pendingPlan: subscription.subCtx.pendingPlan,
-  }}
+  journeyLink={opened.portal}
+  journeyPending={opened.portalPending}
+  requiresSubscription={opened.subscription.requiresSubscription}
+  hasSubscription={opened.subscription.hasSubscription}
+  subscriptionCoversContent={opened.subscription.subscriptionCoversContent}
+  plans={opened.plans}
   look="piece"
   {bio}
-  {save}
+  save={opened.save}
   topic={data.topic ? { name: data.topic.name, href: `/topics/${encodeURIComponent(data.topic.slug)}` } : null}
 >
   {#snippet maker()}
@@ -352,7 +127,7 @@
          this piece (Codex-4mxee.10.7, home-you U2): the calm line under its
          title, in place of SubscribeButton's "Payment failed" and Stripe's
          page; it goes to Your membership. -->
-    {#if opensWithMembership && content.organizationId}
+    {#if opened.byMembership && content.organizationId}
       {@const orgId = content.organizationId}
       <Awaits value={data.cardAccess}>
         {#snippet children(access)}
@@ -362,23 +137,23 @@
         {/snippet}
       </Awaits>
     {/if}
-    {#if creatorName}
+    {#if opened.makerName}
       <PieceMaker
-        name={creatorName}
-        avatarUrl={makerInfo?.avatarUrl ?? null}
-        href={makerInfo?.username ? buildCreatorsUrl(page.url, `/${makerInfo.username}`) : null}
-        line={makerInfo ? (makerInfo.contentCount === 1 ? m.piece_maker_piece_one() : m.piece_maker_pieces({ count: String(makerInfo.contentCount) })) : null}
+        name={opened.makerName}
+        avatarUrl={opened.maker?.avatarUrl ?? null}
+        href={opened.maker?.username ? buildCreatorsUrl(page.url, `/${opened.maker.username}`) : null}
+        line={opened.maker ? (opened.maker.contentCount === 1 ? m.piece_maker_piece_one() : m.piece_maker_pieces({ count: String(opened.maker.contentCount) })) : null}
       />
     {/if}
   {/snippet}
   {#snippet portals()}
-    <PiecePortals portals={portalsRead} free={freePiece} />
+    <PiecePortals portals={opened.portals} free={freePiece} />
   {/snippet}
   {#snippet aside()}
-    {#if upNextHere}
+    {#if opened.upNext}
       <UpNextList headingId="piece-up-next" />
     {/if}
-    <Awaits value={moreRead}>
+    <Awaits value={opened.more}>
       {#snippet waiting()}
         <!-- The shelf as it will stand: its heading, and a row of card frames. -->
         <section class="piece-more" aria-hidden="true">
@@ -394,7 +169,7 @@
       {@const more = moreFromMaker(shelf.items.map(pieceOf), { id: content.id, creatorId: content.creator?.id })}
       {#if more.length > 0}
         <section class="piece-more" aria-labelledby="piece-more-h">
-          <h2 id="piece-more-h">{m.piece_more_from({ name: creatorName })}</h2>
+          <h2 id="piece-more-h">{m.piece_more_from({ name: opened.makerName })}</h2>
           <ul class="piece-more__row" data-queue>
             {#each more as piece (piece.id)}
               <li>
@@ -415,7 +190,7 @@
     </Awaits>
   {/snippet}
   {#snippet purchaseForm()}
-    <Awaits value={accessState.loading ? PENDING : true}>
+    <Awaits value={opened.access.loading ? PENDING : true}>
       {#snippet waiting()}
         <div class="access-skeleton">
           <Skeleton height="var(--space-6)" />
