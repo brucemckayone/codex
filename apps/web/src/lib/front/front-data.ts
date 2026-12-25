@@ -125,7 +125,12 @@ export interface PortalRow {
  * A portal's row as the Front sends it (front.pageDataKb): what `portalOf`
  * and the portal's card (`journeyViewEntry`) read, and nothing more.
  */
-export type FrontPortalRow = PortalRow & JourneyCardRow;
+export type FrontPortalRow = PortalRow &
+  JourneyCardRow & {
+    courseId?: string;
+    /** The cover as an engraving, once there is one: a look may draw it. */
+    coverEngraving?: { paper: string; dark: string } | null;
+  };
 
 export function portalOf(row: PortalRow): FrontPortal {
   return {
@@ -148,6 +153,8 @@ export interface TopicRow {
   name: string;
   slug: string;
   description: string | null;
+  /** The creator's few words before its name: "To settle". */
+  leadIn?: string | null;
   coverImageUrl: string | null;
   contentCount?: number;
 }
