@@ -584,6 +584,16 @@
       : null
   );
   const visiting = $derived(data.drawn && data.visitor ? { ...data.drawn, ...data.visitor } : null);
+  /**
+   * The server took it that the look draws this page, and this tab does not:
+   * the look was saved while it stood open, or today's is being tried on in
+   * the brand page. A whole document has everything today's page reads. It
+   * says so of itself (`notRead` is only ever a move's), so this is once.
+   */
+  const bare = $derived(data.notRead && !data.drawn);
+  $effect(() => {
+    if (bare) location.replace(page.url.href);
+  });
   const readAgain = () => orgCopy.refresh({ id: data.org.id, slug: data.org.slug }, ['catalogue', 'standing']);
 </script>
 
@@ -613,6 +623,7 @@
 {#each visiting ? [visiting] : [] as visit ('visit')}
 <visit.Page shelves={visit.shelves} portals={visit.portals} about={visit.about} makers={visit.makers} org={data.org} signedIn={!!data.user} membership={data.enableSubscriptions} />
 {:else}
+{#if !bare}
 <div class="explore">
   <!--
     Creator feature banner — rendered only when the page is filtered by
@@ -809,6 +820,7 @@
 />
 
 <BackToTop />
+{/if}
 {/each}
 {/each}
 

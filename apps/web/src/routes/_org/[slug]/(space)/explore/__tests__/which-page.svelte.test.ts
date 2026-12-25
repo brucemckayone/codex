@@ -83,6 +83,16 @@ describe('which Explore stands on the page', () => {
     expect(from).toHaveBeenCalledTimes(1);
   });
 
+  it('neither where nothing was read for it: the address is opened afresh, once', () => {
+    const replace = vi.fn();
+    vi.stubGlobal('location', { ...window.location, replace });
+    show({ notRead: true });
+    expect(root.querySelector('.explore')).toBeNull();
+    expect(replace).toHaveBeenCalledTimes(1);
+    expect(replace).toHaveBeenCalledWith(here.url.href);
+    vi.unstubAllGlobals();
+  });
+
   it("the visitor's, from what the load read, with no list asked for behind it", () => {
     const Page = vi.fn();
     show({ drawn: { Page, sheet: 'a.css' }, visitor: VISITOR });
