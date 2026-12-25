@@ -1,5 +1,6 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
+  import { createSending } from '$lib/auth/form-sending.svelte';
   import AuthLayout from '$lib/components/auth/AuthLayout.svelte';
   import Button from '$lib/components/ui/Button/Button.svelte';
   import Input from '$lib/components/ui/Input/Input.svelte';
@@ -7,15 +8,7 @@
   import * as m from '$paraglide/messages';
 
   const { data, form } = $props();
-  let loading = $state(false);
-
-  function handleSubmit() {
-    loading = true;
-    return async ({ update }) => {
-      loading = false;
-      await update();
-    };
-  }
+  const sending = createSending();
 </script>
 
 <svelte:head>
@@ -23,7 +16,7 @@
 </svelte:head>
 
 <AuthLayout title={m.auth_signup_title()}>
-  <form method="POST" use:enhance={handleSubmit} class="auth-form" data-testid="register-form">
+  <form method="POST" use:enhance={sending.submit} class="auth-form" data-testid="register-form">
     {#if data.redirect}
       <input type="hidden" name="redirect" value={data.redirect} />
     {/if}
@@ -85,8 +78,8 @@
       />
     </div>
 
-    <Button type="submit" {loading} class="auth-submit" data-testid="register-submit-button">
-      {loading ? m.common_loading() : m.auth_signup_button()}
+    <Button type="submit" loading={sending.sending} class="auth-submit" data-testid="register-submit-button">
+      {sending.sending ? m.common_loading() : m.auth_signup_button()}
     </Button>
   </form>
 
