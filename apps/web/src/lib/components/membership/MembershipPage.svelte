@@ -44,7 +44,7 @@
 
   const uid = $props.id();
 
-  const opened = openMembership({ data, orgId: () => orgId });
+  const opened = openMembership({ data: () => data, orgId: () => orgId });
   const { tiers, changeCard } = opened;
   const plan = $derived(opened.plan);
   const member = $derived(opened.member);

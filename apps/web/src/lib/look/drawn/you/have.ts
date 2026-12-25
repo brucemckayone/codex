@@ -7,11 +7,11 @@
  */
 
 import type { PlaceSets } from '$lib/org-copy/place-sets';
-import { PORTALS_PAGE_LIMIT } from '$lib/org-copy/sets';
 import { piecesOf } from '$lib/org-copy/views/common';
 import { formatPriceSaid, formatSentenceDate } from '$lib/utils/format';
 import type { YouPlace } from '$lib/you/place';
 import * as m from '$paraglide/messages';
+import { countedWords, isWhole, namesOf, planHolds } from '../plan-holds';
 import { capital, numberWord } from '../say';
 
 export interface Have {
@@ -50,58 +50,26 @@ export function moreOf(sets: PlaceSets): HaveMore {
   const plan = mine
     ? { id: mine.tierId, name: mine.tierName }
     : cheapest && { id: cheapest.id, name: cheapest.name };
-  /** On that plan, and to somebody not on it, not theirs already. */
-  const opens = (
-    id: string,
-    { includedInTierIds }: { includedInTierIds?: readonly string[] | null }
-  ) =>
-    !!plan &&
-    (includedInTierIds ?? []).includes(plan.id) &&
-    (!!mine || !bought.has(id));
+  const holds = plan && planHolds(catalogue, plan.id);
+  /** To somebody not on it, what they bought is theirs already. */
+  const more = (id: string) => !!mine || !bought.has(id);
   return {
-    whole:
-      !Object.values(catalogue?.kinds ?? {}).some(
-        (read) => read.ok && read.capped
-      ) && portals.length < PORTALS_PAGE_LIMIT,
+    whole: isWhole(catalogue),
     bought: [
       ...pieces.filter((piece) => bought.has(piece.id)),
       ...portals.filter((portal) => bought.has(portal.courseId)),
     ].map((item) => item.title),
     plan: plan && {
       name: plan.name,
-      pieces: pieces.filter(
-        (piece) => piece.isTierGated && opens(piece.id, piece)
-      ).length,
-      portals: portals.filter((portal) => opens(portal.courseId, portal))
-        .length,
+      pieces: holds?.pieces.filter((piece) => more(piece.id)).length ?? 0,
+      portals: holds?.portals.filter((one) => more(one.courseId)).length ?? 0,
     },
   };
 }
 
-/** Names in a sentence: "Held, Bone Deep and Skin". */
-export const namesOf = (names: readonly string[]): string =>
-  names.length < 2
-    ? names.join('')
-    : m.drawn_you_and({
-        first: names.slice(0, -1).join(', '),
-        last: names.at(-1) ?? '',
-      });
-
-/** "Four pieces and two portals", in a sentence; empty when it is not known or is nothing. */
-function heldWords({ whole, plan }: HaveMore): string {
-  if (!whole || !plan) return '';
-  const { pieces, portals } = plan;
-  return namesOf(
-    [
-      pieces === 1
-        ? m.drawn_you_piece_one()
-        : pieces && m.drawn_you_pieces({ count: numberWord(pieces) }),
-      portals === 1
-        ? m.drawn_you_portal_one()
-        : portals && m.drawn_you_portals({ count: numberWord(portals) }),
-    ].filter((words): words is string => !!words)
-  );
-}
+/** What the plan opens, in a sentence; empty when it is not known or is nothing. */
+const heldWords = ({ whole, plan }: HaveMore): string =>
+  whole && plan ? countedWords(plan.pieces, plan.portals) : '';
 
 function followOf(place: YouPlace, whole: boolean, org: string): Have {
   const n = place.freeCount;

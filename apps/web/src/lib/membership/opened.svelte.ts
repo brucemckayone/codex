@@ -50,7 +50,8 @@ export interface CardRow {
 }
 
 export interface MembershipDeps {
-  data: MembershipPageData;
+  /** What the load brought, read once: from then on each write's answer is the plan. */
+  data: () => MembershipPageData;
   orgId: () => string;
   /** How the look says a price. */
   say?: SayPrice;
@@ -66,7 +67,7 @@ export function openMembership({
   say = formatPrice,
 }: MembershipDeps) {
   // ── The plan (awaited) ─────────────────────────────────────────────
-  const planRead = data.plan;
+  const { plan: planRead, looks: looksRead } = data();
   let current = $state<CurrentSubscription | null>(
     planRead.ok ? planRead.value.current : null
   );
@@ -109,7 +110,7 @@ export function openMembership({
       coursePlans = read;
     });
     void reads.invoices.then(takeInvoices);
-    void data.looks.then((read) => {
+    void looksRead.then((read) => {
       looks = read.ok ? read.value : [];
     });
   });
