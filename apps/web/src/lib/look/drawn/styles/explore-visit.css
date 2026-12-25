@@ -87,7 +87,7 @@
  .xv .fl-g[data-open] :is(.xv-r,.xp-g){--n:3}.xv .fl-g[data-open] :is(.xv-r,.xp-g)>li:nth-child(n){margin-left:0}
  .xv .fl-g[data-open] :is(.xv-r:not(.xv-l,.xv-topic),.xp-g)>li:is(:nth-child(6n+3),:nth-child(6n+5)),.xv .fl-g[data-open] .xv-topic>li:nth-child(3){margin-left:calc(var(--river) + var(--gap))}
  .xv .fl-g[data-open] .xv-topic{--n:4}.xv .fl-g[data-open] .xv-topic>li:nth-child(n+4){display:none}.xv .fl-g[data-open] .xv-l{--n:1;padding-right:5rem}
- .xv .fl::after{content:'';position:absolute;z-index:-1;inset:-1.6rem -50vw -1.6rem 0;background:var(--color-background) var(--grain) 0 0/420px}
+ .xv .fl::after{content:'';position:absolute;z-index:-1;inset:-1.6rem -50vw -6rem 0;background:var(--color-background) var(--grain) 0 0/420px}
 }
 /* ── narrow: the water keeps to the left, and one leaves it above each topic ── */
 @media (max-width:63.99rem){
