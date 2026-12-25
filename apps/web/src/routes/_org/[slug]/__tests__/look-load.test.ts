@@ -13,7 +13,10 @@ vi.mock('$lib/look/sheet-is-here', () => ({
   sheetIsHere: (url: string) => url,
 }));
 vi.mock('$lib/look/drawn/sheets', () => ({ FONTS: 'f', SHEETS: ['s'] }));
-vi.mock('$lib/look/drawn/lands', () => ({ landOf: () => 'sea' }));
+vi.mock('$lib/look/drawn/lands', () => ({
+  landOf: () => 'sea',
+  groundOf: () => undefined,
+}));
 vi.mock('$lib/look/drawn/frame/Start.svelte', () => ({ default: 'Start' }));
 vi.mock('$lib/look/drawn/frame/End.svelte', () => ({ default: 'End' }));
 vi.mock('$lib/look/drawn/frame/ripple', () => ({ ripple: {} }));
