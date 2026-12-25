@@ -13,6 +13,7 @@ import { and, type Database, eq, notATestSend, schema } from '@codex/database';
 import { workerFetch } from '@codex/security';
 import { buildServiceUrl as getServiceUrl } from '@codex/urls';
 import { sendEmailToWorker } from '@codex/worker-utils';
+import { confirmationLink } from './confirmation-link';
 import { LINK_HOURS } from './link-hours';
 import type { AuthBindings } from './types';
 
@@ -53,15 +54,15 @@ async function sendViaNotificationsApi(
 }
 
 /**
- * Send a verification email to a newly registered user.
+ * Send a verification email to a newly registered user. `request` is the one
+ * that asked for it: it says which space they joined from.
  */
 export async function sendVerificationEmail(
   env: AuthBindings,
   user: { name?: string | null; email: string },
-  token: string
+  token: string,
+  request?: Request
 ): Promise<void> {
-  const verificationUrl = `${env.WEB_APP_URL}/verify-email?token=${encodeURIComponent(token)}`;
-
   await sendViaNotificationsApi(env, {
     to: user.email,
     toName: user.name ?? undefined,
@@ -69,7 +70,7 @@ export async function sendVerificationEmail(
     category: 'transactional',
     data: {
       userName: user.name || 'there',
-      verificationUrl,
+      verificationUrl: confirmationLink(env.WEB_APP_URL ?? '', token, request),
       expiryHours: String(LINK_HOURS.confirmEmail),
     },
   });

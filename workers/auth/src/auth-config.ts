@@ -149,7 +149,7 @@ export function createAuthInstance(options: AuthConfigOptions) {
     emailVerification: {
       // What the email says. Unset, BetterAuth's own hour applies.
       expiresIn: LINK_HOURS.confirmEmail * 60 * 60,
-      sendVerificationEmail: async ({ user, token }, _request?: Request) => {
+      sendVerificationEmail: async ({ user, token }, request?: Request) => {
         // Store token in KV for E2E tests (development/test only)
         // Use env from closure, not from request object
         if (
@@ -177,7 +177,7 @@ export function createAuthInstance(options: AuthConfigOptions) {
         // response returns immediately. Same fire-and-forget pattern as the
         // welcome email (see email.ts sendWelcomeEmail).
         executionCtx.waitUntil(
-          sendVerificationEmail(env, user, token).catch(() => {
+          sendVerificationEmail(env, user, token, request).catch(() => {
             // Email delivery must never surface as an auth error. The
             // notifications-api audit log captures delivery failures.
           })
