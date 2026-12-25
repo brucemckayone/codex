@@ -1,0 +1,52 @@
+/*
+  The ground: the grain of the paper, on everything that is paper, and the
+  land each place ends in, engraved from the site's own photographs. It lies
+  behind the page, and nothing is written on it.
+
+  Each place's land is named by the frame (`data-land` on the org layout),
+  never found with `:has()`: one at the root restyles the whole page
+  whenever a part streams in (`check-has-rule.mjs`).
+*/
+.org-layout[data-look='drawn'] {
+  --grain: url('../art/ground/grain-paper.webp');
+  --land: none;
+  --land-h: clamp(9rem, 24vw, 21rem);
+  position: relative;
+  background: var(--color-background) var(--grain) 0 0 / 420px;
+}
+
+[data-theme='dark'] .org-layout[data-look='drawn'],
+.org-layout[data-look='drawn'][data-ground='dark'] {
+  --grain: url('../art/ground/grain-dark.webp');
+}
+
+.org-layout[data-look='drawn'] .org-main {
+  background: none;
+}
+
+.org-layout[data-look='drawn'][data-land] .org-main {
+  padding-bottom: calc(var(--land-h) + var(--gap-8));
+}
+
+.org-layout[data-look='drawn'][data-land] .org-main::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: auto 0 0;
+  height: calc(var(--land-h) + env(safe-area-inset-bottom, 0px));
+  background: var(--land) 50% 100% / cover no-repeat;
+  pointer-events: none;
+}
+
+.org-layout[data-land='sea'] { --land: url('../art/ground/sea-paper.webp'); }
+.org-layout[data-land='river'] { --land: url('../art/ground/river-paper.webp'); }
+.org-layout[data-land='cave'] { --land: url('../art/ground/cave-paper.webp'); }
+.org-layout[data-land='forest'] { --land: url('../art/ground/forest-paper.webp'); }
+.org-layout[data-land='mist'] { --land: url('../art/ground/mist-paper.webp'); }
+.org-layout[data-land='moon'] { --land: url('../art/ground/moon-paper.webp'); }
+[data-theme='dark'] .org-layout[data-land='sea'] { --land: url('../art/ground/sea-dark.webp'); }
+[data-theme='dark'] .org-layout[data-land='river'] { --land: url('../art/ground/river-dark.webp'); }
+[data-theme='dark'] .org-layout[data-land='cave'] { --land: url('../art/ground/cave-dark.webp'); }
+[data-theme='dark'] .org-layout[data-land='forest'] { --land: url('../art/ground/forest-dark.webp'); }
+[data-theme='dark'] .org-layout[data-land='mist'] { --land: url('../art/ground/mist-dark.webp'); }
+[data-theme='dark'] .org-layout[data-land='moon'] { --land: url('../art/ground/moon-dark.webp'); }

@@ -346,7 +346,12 @@
   const previewOrg = $derived(
     data.org ? { ...data.org, logoUrl: brandLogoUrl } : data.org
   );
-  const hasBranding = $derived(!!brandPrimary);
+  // ── The look (`$lib/look`) ────────────────────────────────────────
+  // How this org's pages are drawn. Null is the platform's own; a look brings
+  // its own ink, so the brand's colours, fonts and tokens stand aside for it.
+  // Never in the studio, and never while a page is drawn for the org's editor.
+  const look = $derived(isStudio ? null : data.look);
+  const hasBranding = $derived(!!brandPrimary && !look);
 
   // Every input this element binds with `style:`, and its two brand
   // attributes, each in one place (Codex-q01h8). The markup renders them, and
@@ -373,7 +378,7 @@
   });
   const brandInputAttributes = $derived({
     'data-org-brand': hasBranding,
-    'data-org-bg': !!brandBackground,
+    'data-org-bg': !!brandBackground && !look,
   });
 
   // Shader-active flag (`data-hero-shader-active`). The page kit's see-through
@@ -469,7 +474,7 @@
   // Built by tokenOverrideStyle alone: the hero logo's source test pins this
   // line, since what the style may carry is what that function emits.
   const serverTokenOverrideStyle = $derived(
-    brandEditor.isClosed
+    brandEditor.isClosed && !look
       ? tokenOverrideStyle(serverTokenOverrides, serverDarkTokenOverrides)
       : undefined
   );
@@ -485,6 +490,7 @@
     const overrides = serverTokenOverrides;
     const darkOverrides = serverDarkTokenOverrides;
     const editorOpen = !brandEditor.isClosed;
+    const drawn = !!look;
 
     const el = document.querySelector('.org-layout') as HTMLElement | null;
     if (!el) return;
@@ -494,6 +500,7 @@
     // clearTokenOverrides drops every --brand-* / --color-* (including
     // -dark suffixed) override, so re-injection below restores both buckets.
     clearTokenOverrides(el);
+    if (drawn) return; // The look has its own ink
     if (overrides) injectTokenOverrides(el, overrides);
     if (darkOverrides) injectDarkTokenOverrides(el, darkOverrides);
   });
@@ -508,6 +515,7 @@
   // so load it — otherwise every such org falls back to the one-weight
   // Arial-based 'Inter-fallback' face and a heading can never be bold.
   const googleFontsUrl = $derived.by(() => {
+    if (look) return look.fonts;
     const families = [...new Set([brandFontBody ?? 'Inter', brandFontHeading ?? 'Inter'])];
     const params = families
       .map((f) => `family=${encodeURIComponent(f)}:wght@400;500;600;700`)
@@ -730,6 +738,9 @@
   {#if cardStylesheet}
     <link rel="stylesheet" href={cardStylesheet} />
   {/if}
+  {#each look?.sheets ?? [] as sheet (sheet)}
+    <link rel="stylesheet" href={sheet} />
+  {/each}
 </svelte:head>
 
 <div
@@ -741,6 +752,8 @@
   data-org-bg={brandInputAttributes['data-org-bg'] ? '' : undefined}
   data-hero-shader-active={shaderActive ? '' : undefined}
   data-frame={inside ? 'inside' : undefined}
+  data-look={look ? 'drawn' : undefined}
+  data-land={look?.landOf(page.route.id)}
   data-up-next={upNextBeside ? '' : undefined}
   data-sidebar-wide={sidebarFold.wide ? 'fold' : 'open'}
   data-sidebar-narrow={sidebarFold.narrow ? 'fold' : 'open'}
@@ -772,7 +785,7 @@
        where its motion buys nothing and every frame is a full-viewport render.
        `tone`: it reports what it draws to a page kit's live veil (03 X54).
        `publishFrames`: it hands each frame to the page's shader windows. -->
-  {#if !isFront}
+  {#if !isFront && !look}
     <ShaderHero class="shader-hero--fullpage" still={isStudio} tone publishFrames />
   {/if}
   {#if !isStudio && !isFront}

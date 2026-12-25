@@ -1,0 +1,156 @@
+/*
+  The drawn look's tokens: every colour, size and space of its pages. The
+  names are the app's own, so a part that is not drawn yet already stands on
+  the paper in the right ink. Linked only for an org with the look
+  (`../sheets.ts`), so nothing here touches anyone else.
+
+  On <html> for the page's ground, and on the org layout, which is where the
+  app sets an org's brand: the look brings its own ink and takes its place.
+
+  Anything dark (the dark theme, a portal, `.in-dark`) is the same names with
+  the second set of values, so a part never needs to know where it stands.
+*/
+:root,
+.org-layout[data-look='drawn'] {
+  --color-background: #f4e8d2;
+  --color-surface: #fbf3e2;
+  --color-surface-secondary: #efdfc4;
+  --color-surface-glass: #ead7b9d9;
+  --color-lens: #fbf3e2;
+  --color-text: #2a0d0f;
+  --color-text-secondary: #5e3430;
+  --color-text-muted: #5e3430;
+  --color-heading: #a80d14;
+  --color-line: #a80d14;
+  --color-line-faint: #d9b39a;
+  --color-border: #d9b39a;
+  --color-interactive: #e11d48;
+  --color-interactive-hover: #c4173d;
+  --color-on-interactive: #fff;
+  --color-focus: #e11d48;
+  --color-deep: #1a0304;
+  --color-glow: #f3a050;
+  --font-body: 'Libre Baskerville', Georgia, serif;
+  --font-heading: var(--font-body);
+  --font-sans: var(--font-body);
+  --text-sm: 0.95rem;
+  --text-base: 1.0625rem;
+  --text-lg: 1.25rem;
+  --text-card: 1.16rem;
+  --text-h2: clamp(1.6rem, 2.1vw, 2.15rem);
+  --text-h1: clamp(2.35rem, 4.6vw, 4.4rem);
+  --leading-tight: 1.08;
+  --leading-snug: 1.35;
+  --leading-normal: 1.55;
+  /* The look's own steps. The app's --space-* scale is finer and is used by
+     its own parts beside these, so these have names of their own. */
+  --gap-2: 0.5rem;
+  --gap-3: 0.75rem;
+  --gap-4: 1rem;
+  --gap-5: 1.4rem;
+  --gap-6: 2rem;
+  --gap-8: 3rem;
+  --gap-10: 4.5rem;
+  --space-page: clamp(1.25rem, 3.4vw, 2.6rem);
+  --width-page: 70rem;
+  --radius: 0.95rem;
+  --tap: 2.75rem;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --fast: 0.18s;
+  --slow: 0.7s;
+  color-scheme: light;
+}
+
+:root[data-theme='dark'],
+[data-theme='dark'] .org-layout[data-look='drawn'],
+.org-layout[data-look='drawn'] .in-dark {
+  --color-background: #1a0304;
+  --color-surface: #2b0b0c;
+  --color-surface-secondary: #35100f;
+  --color-surface-glass: #3a1213d9;
+  --color-lens: #6b2a22;
+  --color-text: #f7ecd9;
+  --color-text-secondary: #dcc3b0;
+  --color-text-muted: #dcc3b0;
+  --color-heading: #f9dcc0;
+  --color-line: #e8604a;
+  --color-line-faint: #6a2a26;
+  --color-border: #6a2a26;
+  --color-focus: #ffb27a;
+  --color-glow: #ffc98a;
+  color-scheme: dark;
+}
+
+/* The portal is still the darkest thing. */
+:root[data-theme='dark'],
+[data-theme='dark'] .org-layout[data-look='drawn'] {
+  --color-deep: #0d0102;
+}
+
+[data-theme='dark'] .org-layout[data-look='drawn'] .in-dark {
+  --color-background: #0d0102;
+}
+
+/* What every drawn page is set in. */
+.org-layout[data-look='drawn'] {
+  font: 400 var(--text-base) / var(--leading-normal) var(--font-body);
+  color: var(--color-text);
+  background: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+.org-layout[data-look='drawn'] :is(h1, h2, h3) {
+  font-family: var(--font-heading);
+  font-weight: 500;
+  color: var(--color-heading);
+  letter-spacing: -0.03em;
+  line-height: 1.02;
+  text-wrap: balance;
+}
+
+.org-layout[data-look='drawn'] p {
+  text-wrap: pretty;
+}
+
+.org-layout[data-look='drawn'] .hid {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.dr-wrap {
+  width: 100%;
+  max-width: calc(var(--width-page) + 2 * var(--space-page));
+  padding-inline: var(--space-page);
+}
+
+.dr-top {
+  padding-top: calc(var(--gap-6) + 0.4rem);
+}
+
+.org-layout[data-look='drawn'] .dr-top h1 {
+  font-size: var(--text-h1);
+  line-height: var(--leading-tight);
+}
+
+.dr-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 3.1rem;
+  padding: 0.6rem 1.6rem;
+  border: 0;
+  border-radius: 1.1rem 1.25rem 1.05rem 1.3rem / 1.25rem 1.1rem 1.3rem 1.05rem;
+  background: var(--color-interactive);
+  color: var(--color-on-interactive);
+  font: 600 1.0625rem / 1.2 var(--font-body);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.dr-btn:hover {
+  background: var(--color-interactive-hover);
+}
