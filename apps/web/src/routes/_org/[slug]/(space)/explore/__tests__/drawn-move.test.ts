@@ -9,11 +9,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const {
   readPlace,
   readForVisitor,
+  readForInside,
   getPublicContent,
   getPublicCategories,
   portals,
 } = vi.hoisted(() => ({
   readForVisitor: vi.fn(),
+  readForInside: vi.fn(() => ({ video: Promise.resolve() })),
   readPlace: vi.fn(),
   getPublicContent: vi.fn(),
   getPublicCategories: vi.fn(),
@@ -22,6 +24,7 @@ const {
 
 vi.mock('$lib/server/org-place', () => ({ readPlace }));
 vi.mock('../visitor.server', () => ({ readForVisitor }));
+vi.mock('../inside.server', () => ({ readForInside }));
 vi.mock('$lib/server/api', () => ({
   createServerApi: () => ({ access: { listPublishedJourneys: portals } }),
 }));
@@ -47,9 +50,17 @@ async function open(
     look?: string | null;
     inside?: boolean;
     slug?: string;
+    /** How the browser says it opens the page. */
+    dest?: string | null;
   } = {}
 ) {
-  const { move = true, look = 'drawn', inside = true, slug = SLUG } = over;
+  const {
+    move = true,
+    look = 'drawn',
+    inside = true,
+    slug = SLUG,
+    dest = 'document',
+  } = over;
   const org = orgWith(look, slug);
   readPlace.mockResolvedValue({ org, inside });
   const { load } = await import('../+page.server');
@@ -58,6 +69,9 @@ async function open(
     url: new URL('http://lvh.me:3000/explore'),
     params: { slug },
     isDataRequest: move,
+    request: new Request('http://lvh.me:3000/explore', {
+      headers: dest ? { 'sec-fetch-dest': dest } : {},
+    }),
     parent: async () => ({ org }),
     locals: { user: { id: 'user-1' } },
     platform: {},
@@ -115,16 +129,30 @@ describe('Explore, moved to in a space with the drawn look', () => {
     expect(setHeaders).toHaveBeenCalledTimes(1);
   });
 
+  it('hands each part on by itself on a whole document, and waits for none', async () => {
+    const { data, setHeaders } = await open({ move: false });
+    expect(reads()).toEqual([0, 0, 0]);
+    expect(readForInside).toHaveBeenCalledTimes(1);
+    expect(data).toMatchObject({ first: { video: expect.any(Promise) } });
+    // A whole document never says so: the page would open itself over and over.
+    expect(data).toMatchObject({ notRead: false });
+    expect(setHeaders).toHaveBeenCalledTimes(1);
+  });
+
   it('hands over the same fields as the whole read', async () => {
     const { data: moved } = await open();
-    const { data: whole } = await open({ move: false });
+    const { data: whole } = await open({ move: false, dest: 'iframe' });
     expect(Object.keys(moved as object).sort()).toEqual(
       Object.keys(whole as object).sort()
     );
   });
 
   it.each([
-    ['a whole document', { move: false }],
+    [
+      'the brand page, which opens it in a frame',
+      { move: false, dest: 'iframe' },
+    ],
+    ['a browser that does not say how', { move: false, dest: null }],
     ['a space that saved no look', { look: null }],
     ['a space that may have none', { slug: 'another-space' }],
   ])('reads as it did for %s', async (_who, over) => {

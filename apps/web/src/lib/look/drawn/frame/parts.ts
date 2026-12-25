@@ -53,10 +53,27 @@ const KIND: Record<FrameKind, { label: () => string; sign: IconName }> = {
   written: { label: m.frame_kind_read, sign: 'read' },
 };
 
-/** Everything, then Watch, Listen and Read, on Explore and the kinds' own pages. */
+/**
+ * What is chosen on one of them and means the same on the others, by its name
+ * in the address (`../explore/choose`, whose test holds the two together). Not
+ * "every topic": that is a page of Explore's, and no choice.
+ */
+const GOES_ALONG = ['topic', 'who', 'len', 'by', 'pick', 'ord'] as const;
+
+/**
+ * Everything, then Watch, Listen and Read, on Explore and the kinds' own
+ * pages. What is chosen goes along from one to the next.
+ */
 export function kindParts(url: URL): Part[] {
   if (!barShowsKinds(url.pathname)) return [];
   const at = currentKind(url.pathname, url.searchParams);
+  const chosen = new URLSearchParams();
+  for (const name of GOES_ALONG) {
+    const value = url.searchParams.get(name);
+    if (value) chosen.set(name, value);
+  }
+  const along = (path: string) =>
+    chosen.size > 0 ? `${path}?${chosen}` : path;
   const kind = (
     key: string,
     href: string,
@@ -74,9 +91,15 @@ export function kindParts(url: URL): Part[] {
     apart: false,
   });
   return [
-    kind('all', '/explore', m.org_explore_filter_all(), 'all', at === null),
+    kind(
+      'all',
+      along('/explore'),
+      m.org_explore_filter_all(),
+      'all',
+      at === null
+    ),
     ...FRAME_KINDS.map((k) =>
-      kind(k, kindHref(k), KIND[k].label(), KIND[k].sign, at === k)
+      kind(k, along(kindHref(k)), KIND[k].label(), KIND[k].sign, at === k)
     ),
   ];
 }

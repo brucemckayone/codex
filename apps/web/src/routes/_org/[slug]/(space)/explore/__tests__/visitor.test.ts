@@ -12,13 +12,13 @@ vi.mock('$lib/server/for-you', () => ({
   }),
 }));
 
-import { firstLine, readForVisitor } from '../visitor.server';
+import { readForVisitor } from '../visitor.server';
 
 const row = (i: number, over: object = {}) => ({
   id: `p${i}`,
   slug: `piece-${i}`,
   title: `Piece ${i}`,
-  description: `The first line of ${i}. Then more.`,
+  description: `Dr. Moss sits with ${i}. Then more.`,
   contentType: 'video',
   contentBody: 'x'.repeat(4000),
   categorySlugs: ['healing'],
@@ -104,7 +104,8 @@ describe('Explore, read for a visitor', () => {
     const sent = JSON.stringify(shelves.kinds);
     expect(sent).not.toContain('xxxx');
     expect(sent).not.toContain('organizationSlug');
-    expect(about.p1).toBe('The first line of 1.');
+    // The line those inside are given: a short form's stop does not end it.
+    expect(about.p1).toBe('Dr. Moss sits with 1.');
     expect(shelves.people[0]).toEqual({
       id: 'u1',
       name: 'Luzura Peralta',
@@ -166,15 +167,5 @@ describe('Explore, read for a visitor', () => {
     expect(portals).toEqual({ ok: false });
     expect(shelves.topics.ok).toBe(true);
     expect(failure).toHaveBeenCalledTimes(3);
-  });
-});
-
-describe('a line about a piece', () => {
-  it('is its first sentence, or the words a line holds', () => {
-    expect(firstLine('One.  Two.')).toBe('One.');
-    expect(firstLine(null)).toBe('');
-    const long = firstLine('word '.repeat(60));
-    expect(long.length).toBeLessThanOrEqual(141);
-    expect(long.endsWith('word…')).toBe(true);
   });
 });

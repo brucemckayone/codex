@@ -76,6 +76,59 @@ describe("Explore, from the org's sets", () => {
     await expect(Promise.all(Object.values(data))).resolves.toBeDefined();
   });
 
+  describe('on a first page, with reads of its own', () => {
+    /** The frame's one piece never comes. */
+    const hangs: PlaceSets = {
+      now: () => undefined,
+      later: () => new Promise(() => {}),
+    };
+    const topics = { ok: true as const, value: [] };
+    const all = { video: read, audio: read, written: read, topics, standing };
+
+    it('stands as soon as its own are in, whatever the frame still waits for', () => {
+      const data = exploreOf(hangs, undefined, { in: all, waited: false });
+      expect(data.shelves).toMatchObject({
+        kinds: { video: read, audio: read, written: read },
+        access: standing,
+      });
+      expect((data.shelves as ExploreShelves).late).toBeUndefined();
+    });
+
+    it.each([
+      'video',
+      'topics',
+      'standing',
+    ] as const)('waits a while for one that hangs, then stands without it: %s', (part) => {
+      const { [part]: _, ...rest } = all;
+      const early = exploreOf(hangs, undefined, { in: rest, waited: false });
+      expect(early.shelves).toBeInstanceOf(Promise);
+      const { shelves } = exploreOf(hangs, undefined, {
+        in: rest,
+        waited: true,
+      });
+      expect(shelves).toMatchObject({ late: [part], kinds: { audio: read } });
+    });
+
+    it('keeps its shapes while no kind is in, and says no price of a portal that may be theirs', () => {
+      const data = exploreOf(hangs, undefined, {
+        in: { topics, standing },
+        waited: true,
+      });
+      expect(data.shelves).toBeInstanceOf(Promise);
+      expect(data.yours).toEqual({ ok: false });
+    });
+
+    it('takes the answer that was read over the one that was not', () => {
+      const written = { ...read, total: 9 };
+      const { shelves } = exploreOf(
+        place({ catalogue, standing, activity }),
+        undefined,
+        { in: { written }, waited: false }
+      );
+      expect((shelves as ExploreShelves).kinds.written).toEqual(written);
+    });
+  });
+
   it('takes a follow pressed since they were read', () => {
     const data = exploreOf(place({ catalogue, standing, activity }), true);
     expect((data.shelves as ExploreShelves).access).toMatchObject({

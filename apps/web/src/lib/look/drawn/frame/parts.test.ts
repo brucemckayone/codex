@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BarTools } from '$lib/components/layout/ActionBar/bar-tools.svelte';
+import { addressOf, type Chosen } from '../explore/choose';
 import { hasChoice, kindParts, pageParts, partsOf } from './parts';
 
 const url = (path: string) => new URL(path, 'http://a.test');
@@ -31,6 +32,35 @@ describe('the kinds in the bar', () => {
     expect(at('/explore')).toEqual(['all']);
     expect(at('/listen')).toEqual(['audio']);
     expect(at('/explore?type=written')).toEqual(['written']);
+  });
+
+  it('take what is chosen along, in the words Explore has for it', () => {
+    const chosen: Chosen = {
+      kind: 'video',
+      topic: 'breath',
+      who: 'member',
+      len: 'short',
+      by: 'u1',
+      pick: true,
+      ord: 'az',
+      topics: false,
+    };
+    const ways = kindParts(url(addressOf(chosen))).map((part) =>
+      part.does === 'go' ? part.href : null
+    );
+    expect(ways).toEqual(
+      ([null, 'video', 'audio', 'written'] as const).map((kind) =>
+        addressOf({ ...chosen, kind })
+      )
+    );
+    // Nothing is chosen, or only what is Explore's own: the plain places.
+    const plain = kindParts(url('/explore?topics=1&type=video'));
+    expect(plain.map((part) => part.does === 'go' && part.href)).toEqual([
+      '/explore',
+      '/watch',
+      '/listen',
+      '/read',
+    ]);
   });
 });
 

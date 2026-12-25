@@ -12,12 +12,14 @@
  * Each read says by itself that it failed, and none of them fails the page.
  */
 
+import { firstLine } from '@codex/validation';
 import type { ForYouRead } from '$lib/for-you/types';
 import type { Piece, PieceType } from '$lib/kinds/filters';
 import type { MakerSays } from '$lib/look/drawn/explore/visitor';
 import { HOLDS_NOTHING } from '$lib/look/drawn/piece';
 import { type PiecesRead, PORTALS_PAGE_LIMIT } from '$lib/org-copy/sets';
 import type { ExploreShelves } from '$lib/org-copy/views/explore';
+import { LINE_LETTERS } from '$lib/org-copy/words';
 import { readAccess, readEveryPiece, readTopics } from '$lib/server/kind-view';
 import type { Place } from '$lib/server/org-place';
 import { logReadFailure } from '$lib/server/read-failure';
@@ -40,19 +42,8 @@ const isWeb = (href: string | undefined): href is string =>
 
 /** Everybody a space can have: as today's page reads them. */
 const PEOPLE_LIMIT = 100;
-/** A line under a card. */
-const LINE = 140;
-
-/** Its first sentence, or as many whole words as a line holds. */
-export function firstLine(text: string | null | undefined): string {
-  const words = (text ?? '').replace(/\s+/g, ' ').trim();
-  const [sentence = ''] = words.split(/(?<=[.?!])\s/);
-  if (sentence.length <= LINE) return sentence;
-  return `${sentence.slice(0, LINE).replace(/\s+\S*$/, '')}…`;
-}
-
-/** One list, as the kinds it is made of: read together, so not read together. */
-function kindsOf(
+/** One list, as the kinds it is made of: read together, so not read together. The plans page counts by it too. */
+export function kindsOf(
   read: Awaited<ReturnType<typeof readEveryPiece>> | null
 ): ExploreShelves['kinds'] {
   const of = (type: PieceType): PiecesRead => {
@@ -111,7 +102,7 @@ export async function readForVisitor({
   }
   const about: Record<string, string> = {};
   for (const [id, text] of said) {
-    const line = firstLine(text);
+    const line = firstLine(text, LINE_LETTERS);
     if (line) about[id] = line;
   }
   return {

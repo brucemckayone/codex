@@ -71,6 +71,9 @@ vi.mock('$lib/server/api', () => ({
   })),
 }));
 
+// The drawn page's own reads: never asked for here, where no look is saved.
+vi.mock('../visitor.server', () => ({ readForVisitor: vi.fn() }));
+vi.mock('../inside.server', () => ({ readForInside: vi.fn() }));
 vi.mock('$lib/remote/content.remote', () => ({
   getPublicContent: getPublicContentMock,
 }));

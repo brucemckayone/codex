@@ -1,6 +1,7 @@
 /**
  * Explore's own part of its load: where the org's look draws this page, that
- * page (`drawn`: the org's layout links its stylesheet by that name). For
+ * page (`drawn`: the org's layout links its stylesheet by that name), and
+ * whose it is (`shows`), so the page can give each what it asks for. For
  * somebody inside it is made from the org's sets; for somebody who has not
  * joined, from what the server read once (`visitor`, null for everybody else).
  * Everybody else has what the server load read, as before.
@@ -33,6 +34,7 @@ export const load: PageLoad = async (event) => {
       );
       return {
         ...data,
+        shows: 'visitor' as const,
         drawn,
         visitor,
         content: { ...data.content, total },
@@ -51,7 +53,8 @@ export const load: PageLoad = async (event) => {
   // Nothing was read for today's page (`notRead`), and this tab draws it: the
   // page opens its address afresh. Not here: a load also runs for a link that
   // somebody only passes over.
-  if (!drawn) return { ...data, drawn, visitor: null };
+  if (!drawn)
+    return { ...data, shows: 'today' as const, drawn: null, visitor: null };
 
   const { fromToday } = await import('$lib/look/drawn/explore/choose');
   if (fromToday(params) !== null) {
@@ -63,5 +66,5 @@ export const load: PageLoad = async (event) => {
     const to = fromToday(params, people?.ok ? people.value : []);
     if (to !== null) redirect(307, to);
   }
-  return { ...data, drawn, visitor: null };
+  return { ...data, shows: 'inside' as const, drawn };
 };

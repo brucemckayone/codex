@@ -16,6 +16,7 @@ import type { TopicItem } from '$lib/components/topic/topic-card.types';
 import { lookOf, mayChooseLook } from '$lib/look/look';
 import { logger } from '$lib/observability';
 import { PORTALS_PAGE_LIMIT } from '$lib/org-copy/sets';
+import type { FirstReads } from '$lib/org-copy/views/explore';
 import type { JourneyCardView } from '$lib/page-builder';
 import { getPublicCategories } from '$lib/remote/categories.remote';
 import { getPublicContent } from '$lib/remote/content.remote';
@@ -25,6 +26,7 @@ import { CACHE_HEADERS } from '$lib/server/cache';
 import { readPlace } from '$lib/server/org-place';
 import { logReadFailure } from '$lib/server/read-failure';
 import type { PageServerLoad } from './$types';
+import { readForInside } from './inside.server';
 import { readForVisitor } from './visitor.server';
 
 const VALID_TYPES = ['video', 'audio', 'written'] as const;
@@ -99,7 +101,16 @@ const NOT_ASKED = {
     page: 1,
   },
   limit: PAGE_LIMIT,
+  first: null as FirstReads | null,
 };
+
+/**
+ * Whether this page may stand in the studio's brand page, which opens the
+ * real address in a frame and may try today's look on it. A browser that does
+ * not say how it opens a page may be doing that.
+ */
+const mayBeFramed = ({ headers }: Request) =>
+  headers.get('sec-fetch-dest') !== 'document';
 
 /** The space, and who is asking, where its look draws this page; null for every other space. */
 async function whereDrawn(event: Parameters<PageServerLoad>[0]) {
@@ -112,11 +123,20 @@ export const load: PageServerLoad = async (event) => {
   const place = await whereDrawn(event);
   // Somebody inside, on a move: their page is made from the space's own sets,
   // which the browser holds, and would wait here for pieces nobody is shown.
-  // A whole document is left as it was: the brand page's preview opens this
-  // address and may try today's look on it.
   if (place?.inside && event.isDataRequest) {
     event.setHeaders(CACHE_HEADERS.PRIVATE);
     return { ...NOT_ASKED, notRead: true, visitor: null };
+  }
+  // On a whole document nothing is held yet: each part is on its way by
+  // itself, and the page is sent without waiting for any.
+  if (place?.inside && !mayBeFramed(event.request)) {
+    event.setHeaders(CACHE_HEADERS.PRIVATE);
+    return {
+      ...NOT_ASKED,
+      notRead: false,
+      visitor: null,
+      first: readForInside(place),
+    };
   }
   // Somebody who has not joined: all there is, once. Nothing of the address is
   // read, so a choice made on the page never comes back here.
@@ -416,6 +436,7 @@ export const load: PageServerLoad = async (event) => {
   return {
     notRead: false,
     visitor: null,
+    first: null as FirstReads | null,
     content: {
       items: contentResult?.items ?? [],
       total: contentResult?.pagination?.total ?? 0,
