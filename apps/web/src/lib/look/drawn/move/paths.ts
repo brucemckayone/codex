@@ -153,37 +153,34 @@ export interface Setting {
   line: Box;
   size: number;
   lines: number;
-  /** How light their ink is, 0 to 255. */
-  light: number;
 }
 
 /**
- * Words, from their first line to their first line. `melts` when the two do
- * not look alike (the lines break elsewhere, or one is light where the other
- * is dark): then the copy comes in as the other goes, and they are not one
- * thing on the way.
+ * Words, from their first line to their first line. `inner` is where that line
+ * lies in the copy, which has neither the padding nor the room of the real one.
  */
 export function flyWords(
   from: Setting,
-  to: Setting & { box: Box }
-): Flight & { melts: boolean } {
+  to: Setting & { box: Box },
+  inner: Box
+): Flight {
   const { box, line } = to;
   const s = from.size / to.size;
-  const x = from.line.left - (line.left - box.left) * s;
-  const y =
-    from.line.top +
-    from.line.height / 2 -
-    (line.top + line.height / 2 - box.top) * s;
+  const middle = (one: Box) => one.top + one.height / 2;
   return {
     width: box.width,
     height: box.height,
     frames: [
-      { transform: put(x, y, s) },
-      { transform: put(box.left, box.top, 1) },
+      {
+        transform: put(
+          from.line.left - inner.left * s,
+          middle(from.line) - middle(inner) * s,
+          s
+        ),
+      },
+      {
+        transform: put(line.left - inner.left, middle(line) - middle(inner), 1),
+      },
     ],
-    melts:
-      from.lines !== to.lines ||
-      Math.abs(line.width * s - from.line.width) > from.line.width * 0.09 ||
-      Math.abs(from.light - to.light) > 60,
   };
 }

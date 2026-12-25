@@ -87,7 +87,7 @@ beforeEach(() => {
   );
   Element.prototype.animate = animate as never;
   Range.prototype.getClientRects = function (this: Range) {
-    const el = this.startContainer as Element;
+    const el = this.startContainer.parentElement as Element;
     return [el.getBoundingClientRect()] as unknown as DOMRectList;
   };
   const real = getComputedStyle;
@@ -129,11 +129,13 @@ const link = (href: string, n = 0) =>
   )[n] as HTMLElement;
 const was = () => document.querySelector<HTMLElement>('.dr-was');
 const flies = () => [...document.querySelectorAll<HTMLElement>('.dr-fly')];
+/** The words on their way: each goes as it was and as it will be. */
+const goes = () => [...new Set(flies().map((el) => el.textContent))];
 
 function stand(page: string) {
   document.body.innerHTML = `
     <div class="org-layout" style="background-color: rgb(250, 243, 230)">
-      <nav class="dr-panel"><a href="/content/1"><i data-travels="words:piece/1" data-box="0 90 90 20" style="font-size: 16px">Breath 1</i></a></nav>
+      <nav class="dr-panel"><a href="/content/1" data-box="0 80 200 40"><i data-travels="words:piece/1" data-box="0 90 90 20" style="font-size: 16px">Breath 1</i></a></nav>
       <main id="main-content">${page}</main>
     </div>`;
 }
@@ -276,6 +278,7 @@ describe('what both pages have', () => {
     expect(flies().map((el) => el.className)).toEqual([
       'dr-fly dr-fly--picture',
       'dr-fly dr-fly--words',
+      'dr-fly dr-fly--words',
     ]);
     expect(flies()[0]?.querySelector('img')?.getAttribute('src')).toContain(
       '/1.webp'
@@ -309,11 +312,22 @@ describe('what both pages have', () => {
     expect(start?.transform).toMatch(/^translate\(20\.00px,\s*4\d\d/);
   });
 
-  it('is nothing from a press in the frame', () => {
-    stand(HOME);
+  it('leaves from the frame too, and comes home to it, and the frame keeps its own', () => {
+    const its = () => document.querySelector<HTMLElement>('.dr-panel i');
+    stand(PLAIN);
     const there = document.querySelector('.dr-panel a') as Element;
-    navigate(go('/', '/content/1', { event: press(there) }), PIECE);
-    expect(flies()).toHaveLength(0);
+    navigate(go('/portals', '/content/1', { event: press(there) }), PIECE);
+    expect(goes()).toEqual(['Breath 1']);
+    expect(at(of('.dr-fly--words')[0])[0]).toContain('translate(0.00px,');
+    expect(its()?.style.opacity).toBe('');
+    landNow();
+    ran = [];
+    // No way to it on this page: it is the frame's.
+    navigate(go('/content/1', '/portals', BACK), PLAIN);
+    expect(at(of('.dr-fly--words')[0])[1]).toContain('translate(0.00px,');
+    expect(its()?.style.opacity).toBe('');
+    landNow();
+    nothingIsLeft();
   });
 
   it('goes home on Back, to the row it was opened from', () => {
@@ -328,6 +342,219 @@ describe('what both pages have', () => {
     navigate(go('/content/1', '/', BACK), rows);
     const [, last] = of('.dr-fly--picture')[0]?.frames as Keyframe[];
     expect(last?.transform).toContain('translate(20.00px,400.00px)');
+  });
+});
+
+/** A portal's drawing, `n` of them told apart by a line of their own. */
+const rings = (box: string, size: number, more = '') =>
+  `<div data-travels="drawing:portal/p" data-box="0 0 1000 700"><svg viewBox="0 0 ${size} ${size}" data-box="${box}"><g class="names"></g><path class="n${size}"/></svg></div>${more}`;
+const INSIDE = `<div class="dr-page" data-box="0 0 1000 1400">
+  <h1 data-travels="words:portal/p" data-box="600 20 300 60" style="font-size: 48px">Bone Deep</h1>${rings('40 20 500 500', 560)}</div>`;
+const PRACTICE = `<div class="dr-page" data-box="0 0 1000 1400">
+  ${rings('20 20 200 200', 200)}<b data-travels="words:portal/p" data-box="20 230 120 24" style="font-size: 20px">Bone Deep</b>
+  <h1 data-box="300 20 600 50">Tuning Fork</h1></div>`;
+const at = (one: Ran | undefined) =>
+  (one?.frames as Keyframe[]).map((frame) => String(frame.transform));
+
+describe('a step within one page', () => {
+  const step = (from: string, to: string, more: Partial<Moving> = {}) =>
+    go(
+      `/journeys/p/dashboard?at=${from}`,
+      `/journeys/p/dashboard?at=${to}`,
+      more
+    );
+
+  it('takes what both views have, whatever was pressed, there and back', () => {
+    for (const [first, then, more] of [
+      [INSIDE, PRACTICE, {}],
+      [PRACTICE, INSIDE, BACK],
+    ] as const) {
+      stand(first);
+      navigate(step('home', 'fork', more), then);
+      const kinds = flies().map((el) => el.getAttribute('class'));
+      expect(kinds.filter((name) => name?.includes('words'))).toHaveLength(2);
+      expect(kinds.filter((name) => name?.includes('drawing'))).toHaveLength(2);
+      landNow();
+      nothingIsLeft();
+      ran = [];
+    }
+  });
+
+  const LINE = (id: string, y: number) =>
+    `<li data-box="20 ${y} 200 40"><a href="/journeys/p/dashboard?at=${id}" data-box="20 ${y} 200 40"><b data-travels="words:practice/${id}" data-box="20 ${y} 150 20" style="font-size: 16px">${id}</b></a></li>`;
+  const LIST = LINE('fork', 300) + LINE('drum', 360);
+  const practice = (id: string) =>
+    `<article class="dr-page" data-box="0 0 1000 1400"><ul data-box="0 280 220 200">${LIST}</ul>
+    <h1 data-travels="words:practice/${id}" data-box="300 20 600 50" style="font-size: 40px">${id}</h1></article>`;
+
+  it('takes the name in the line that was pressed to the title, and no other', () => {
+    stand(practice('fork'));
+    const [, drum] = main().querySelectorAll('li a');
+    navigate(step('fork', 'drum', { event: press(drum) }), practice('drum'));
+    expect(goes()).toEqual(['drum']);
+    const [from, to] = at(ran.find((one) => one.el === flies()[0]));
+    expect(from).toContain('20.00px,');
+    expect(to).toContain('300.00px,');
+  });
+
+  it('takes it home to that line on Back', () => {
+    stand(practice('drum'));
+    navigate(step('drum', 'fork', BACK), practice('fork'));
+    expect(goes()).toEqual(['drum']);
+    const [from, to] = at(ran.find((one) => one.el === flies()[0]));
+    expect(from).toContain('300.00px,');
+    expect(to).toContain('20.00px,');
+  });
+
+  it('is only the soak from a button that is no line of it', () => {
+    stand(practice('fork'));
+    navigate(step('fork', 'drum'), practice('drum'));
+    expect(flies()).toHaveLength(0);
+    // The page is an article of its own, and is taken apart all the same:
+    // its list stays, its title goes and the other comes.
+    expect(of('article')).toHaveLength(0);
+    expect(of('li')).toHaveLength(0);
+    expect(of('h1')).toHaveLength(2);
+  });
+
+  it('comes in alone from under a finish that hid the page', () => {
+    stand(
+      practice('fork') +
+        '<dialog open data-box="0 0 1000 800"><button>Go on</button></dialog>'
+    );
+    navigate(
+      step('fork', 'drum', {
+        event: press(main().querySelector('button') ?? undefined),
+      }),
+      practice('drum')
+    );
+    expect(was()?.textContent).toBe('');
+    expect(flies()).toHaveLength(0);
+    expect(of('.dr-was *')).toHaveLength(0);
+    expect(of('h1').map((one) => one.frames)).toEqual([{ opacity: [0, 1] }]);
+  });
+
+  it('does not take two pages for one because they begin alike', () => {
+    const long = (end: string) =>
+      `<div class="dr-page" data-box="0 0 1000 200">${'The path so far. '.repeat(40)}${end}</div>`;
+    stand(long('Fork'));
+    navigate(step('fork', 'drum'), long('Drum'));
+    expect(of('.dr-page')).toHaveLength(2);
+  });
+
+  it('leaves what stands in the same place where it is', () => {
+    stand(PRACTICE);
+    navigate(step('fork', 'drum'), PRACTICE.replace('Tuning Fork', 'Drum'));
+    expect(flies()).toHaveLength(0);
+    // Only the title is another one.
+    expect(of('h1')).toHaveLength(2);
+  });
+});
+
+describe('words on their way', () => {
+  it('begin in the letters they had and end in the ones they will have', () => {
+    document.head.innerHTML =
+      '<style>a { letter-spacing: 1px } h1 { letter-spacing: 2px }</style>';
+    stand(HOME);
+    navigate(
+      go('/', '/content/1', { event: press(link('/content/1')) }),
+      PIECE
+    );
+    document.head.innerHTML = '';
+    const [now, before] = [
+      ...document.querySelectorAll<HTMLElement>('.dr-fly--words'),
+    ];
+    expect(now?.style.letterSpacing).toBe('2px');
+    expect(before?.style.letterSpacing).toBe('1px');
+    const way = (el: Element | undefined) =>
+      at(
+        ran.find(
+          (one) =>
+            one.el === el &&
+            'transform' in ((one.frames as Keyframe[])[0] ?? {})
+        )
+      );
+    // Sixteen to thirty-two: each has its own size at its own end.
+    expect(way(now).map((frame) => frame.match(/scale\((.+)\)/)?.[1])).toEqual([
+      '0.5000',
+      '1.0000',
+    ]);
+    expect(
+      way(before).map((frame) => frame.match(/scale\((.+)\)/)?.[1])
+    ).toEqual(['1.0000', '2.0000']);
+  });
+
+  it('show the larger of the two on the way: it comes at once, or goes late', () => {
+    const comes = (from: string, to: string, more: Partial<Moving>) => {
+      stand(from);
+      navigate(go('/content/1', '/content/1', more), to);
+      const [now] = document.querySelectorAll('.dr-fly--words');
+      const fade = ran.find((one) => one.el === now && 'opacity' in one.frames);
+      landNow();
+      ran = [];
+      return Number(fade?.options.delay);
+    };
+    const small = PIECE.replace('font-size: 32px', 'font-size: 12px').replace(
+      '20 580 720 40',
+      '20 700 200 20'
+    );
+    expect(comes(small, PIECE, {})).toBe(0);
+    expect(comes(PIECE, small, BACK)).toBeGreaterThan(50);
+  });
+});
+
+describe('a drawing on its way', () => {
+  const into = () => {
+    stand(INSIDE);
+    return navigate(
+      go('/journeys/p/dashboard', '/journeys/p/dashboard'),
+      PRACTICE
+    );
+  };
+
+  it('is what it was, and goes over into what it will be, on one way', () => {
+    into();
+    const [now, was] = document.querySelectorAll('.dr-fly--drawing');
+    expect(now?.querySelector('.n200')).not.toBeNull();
+    expect(was?.querySelector('.n560')).not.toBeNull();
+    const way = (el: Element | undefined) =>
+      ran.find(
+        (one) => one.el === el && 'transform' in (one.frames as Keyframe[])[0]
+      );
+    // From the lines themselves (40, 500 wide), not from the box round them.
+    expect(at(way(was))[0]).toBe('translate(40.00px,20.00px) scale(1.0000)');
+    expect(at(way(now))[0]).toBe('translate(40.00px,20.00px) scale(2.5000)');
+    expect(at(way(was))[1]).toBe('translate(20.00px,20.00px) scale(0.4000)');
+    expect(at(way(now))[1]).toBe('translate(20.00px,20.00px) scale(1.0000)');
+    const fades = [now, was].map(
+      (el) =>
+        ran.find((one) => one.el === el && 'opacity' in one.frames)?.frames
+    );
+    expect(fades).toEqual([{ opacity: [0, 1] }, { opacity: [1, 0] }]);
+  });
+
+  it('leaves out what is not shown where it stands', () => {
+    document.head.innerHTML =
+      '<style>.dr-page .names { display: none }</style>';
+    into();
+    document.head.innerHTML = '';
+    for (const copy of document.querySelectorAll('.dr-fly--drawing')) {
+      expect(copy.querySelector<SVGElement>('.names')?.style.display).toBe(
+        'none'
+      );
+      expect(copy.querySelector<SVGElement>('path')?.style.display).toBe('');
+    }
+  });
+
+  it('is copied once more as it begins: it may have been drawn again at its true size', () => {
+    into();
+    const real = main().querySelector('.dr-page svg');
+    real?.setAttribute('viewBox', '0 0 204 204');
+    if (real) real.innerHTML = '<path class="again"/>';
+    frames();
+    const now = document.querySelector('.dr-fly--drawing');
+    expect(now?.getAttribute('viewBox')).toBe('0 0 204 204');
+    expect(now?.querySelector('.again')).not.toBeNull();
   });
 });
 
@@ -349,6 +576,26 @@ describe('to another ground', () => {
       /^polygon\(evenodd/
     );
     expect(was()?.style.backgroundColor).toBe('rgb(250, 243, 230)');
+  });
+
+  it('shows the words only where it has opened: their ink is for the next ground', () => {
+    stand(HOME);
+    const taken = draw(
+      go('/', '/content/1', { event: press(link('/content/1')) })
+    );
+    change(PIECE);
+    dark();
+    taken?.land?.();
+    const words = document.querySelector('.dr-fly--words');
+    expect(words?.closest('.dr-moving--under')).not.toBeNull();
+    expect(
+      document.querySelector('.dr-fly--picture')?.closest('.dr-moving--under')
+    ).toBeNull();
+    // The page that leaves keeps its own until the hole comes to it.
+    const old = was()?.querySelector<HTMLElement>('a[href="/content/1"]');
+    expect(old?.style.opacity).toBe('');
+    landNow();
+    nothingIsLeft();
   });
 
   it('only fades when nothing on the page was pressed', () => {
