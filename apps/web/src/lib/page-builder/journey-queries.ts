@@ -316,6 +316,13 @@ export interface JourneyCardView {
    */
   coverImageUrl: string | null;
   /**
+   * The cover as the drawn look shows it (`$lib/look`): an engraving made from
+   * it when it was uploaded, for paper and for the dark, each a public CDN
+   * URL. Null or absent: not engraved, and the cover itself stands in.
+   * OPTIONAL-additive: an older worker omits it.
+   */
+  coverEngraving?: { paper: string; dark: string } | null;
+  /**
    * The membership tiers that include this portal, as `@codex/shared-types`
    * has it (Codex-4mxee.3.4): what a card reads to say "Included with
    * membership" rather than a price. OPTIONAL-additive.

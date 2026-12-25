@@ -1,0 +1,192 @@
+/*
+  The drawn parts, where the app asks something the prototype did not: a card
+  that plays is a real button, its menu is a popover, a part waits as a shape
+  of its own size, and a portal's picture has a paper and a dark version.
+*/
+
+/* A card that plays here is a button, and looks as the link does. */
+button.cd__a {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+button.fy-v {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* The little menu. It is the platform's (`ui/DropdownMenu`), at the end of the
+   page, so its rules name its parts to weigh more than their own. */
+div.dropdown-content.cmenu {
+  /* Over the dock, which stands higher than the platform's menus. */
+  z-index: var(--z-popover);
+  min-width: 13rem;
+  padding: 0.5rem 0.4rem;
+  border: 0;
+  background: var(--color-surface);
+  color: var(--color-text);
+  border-radius: 1.05rem 0.9rem 1.1rem 0.85rem / 0.9rem 1.1rem 0.85rem 1.05rem;
+  box-shadow: 0 0 0 0.4rem var(--color-background);
+}
+
+.cmenu .dropdown-item.cmenu__i {
+  gap: 0.7rem;
+  min-height: var(--tap);
+  padding: 0.3rem 1rem 0.3rem 0.7rem;
+  border-radius: 0.7rem 0.6rem 0.75rem 0.55rem;
+  background: none;
+  color: inherit;
+  font: 400 var(--text-sm) / 1.4 var(--font-body);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.cmenu .dropdown-item.cmenu__i[data-highlighted] {
+  color: var(--color-heading);
+  background: var(--color-background);
+}
+
+/* A portal's picture. Both versions are in the page; the hidden one is lazy
+   and never fetched. */
+.dr-eng {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+}
+
+.dr-eng--dark[data-on='page'],
+[data-theme='dark'] .dr-eng--paper {
+  display: none;
+}
+
+[data-theme='dark'] .dr-eng--dark {
+  display: block;
+}
+
+/* Not engraved yet: the photograph itself, its edges let go as a drawing's
+   are, so it lies on the paper and is not a box on it. */
+.dr-eng--photo {
+  -webkit-mask: var(--ink-edge) 0 0 / 100% 100% no-repeat;
+  mask: var(--ink-edge) 0 0 / 100% 100% no-repeat;
+}
+
+/* The light is for a drawing's pale middle. On a photograph it would only
+   stain it. */
+.px__p:has(.dr-eng--photo) i {
+  display: none;
+}
+
+/* Something could not be read. It keeps a place and says so. */
+.dr-quiet {
+  margin-top: var(--gap-8);
+  max-width: 40rem;
+  color: var(--color-text-secondary);
+}
+
+.dr-quiet a:any-link {
+  display: inline-block;
+  padding-block: 0.6rem;
+  color: var(--color-heading);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+/* What stands where a part is still being read, each the size of the part. */
+.dr-wait {
+  margin-top: var(--gap-8);
+}
+
+.dr-wait__h {
+  display: block;
+  margin-bottom: 1.1rem;
+}
+
+.dr-wait__r {
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  gap: 1.6rem;
+}
+
+.dr-wait__b {
+  display: block;
+  aspect-ratio: 16 / 13.4;
+}
+
+.dr-wait--lines .dr-wait__b {
+  aspect-ratio: auto;
+  height: 5.6rem;
+}
+
+.dr-wait--lines .dr-wait__r {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.dr-wait--band .dr-wait__r {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.dr-wait--band .dr-wait__b {
+  aspect-ratio: auto;
+  height: 27rem;
+}
+
+@media (max-width: 63.99rem) {
+  .dr-wait--cards .dr-wait__r {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    overflow: hidden;
+  }
+
+  .dr-wait--cards .dr-wait__b:nth-child(n + 4) {
+    display: none;
+  }
+}
+
+@media (max-width: 43.75rem) {
+  .dr-wait--cards .dr-wait__r {
+    grid-template-columns: 74% 74%;
+    gap: 1.05rem;
+  }
+
+  .dr-wait--cards .dr-wait__b:nth-child(n + 3) {
+    display: none;
+  }
+
+  .dr-wait--lines .dr-wait__r {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dr-wait--band .dr-wait__b {
+    height: 36rem;
+  }
+}
+
+/* A band that has no rings to show: its words have the room. */
+.ps-b--bare {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr);
+}
+
+@container band (max-width: 43rem) {
+  .ps-b--bare {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* A portal with no picture at all: its words alone, with a drawn line over
+   them, so the row still reads as one. */
+.px--bare .px__w {
+  padding-top: var(--gap-5);
+  background: linear-gradient(var(--color-line), var(--color-line)) 0 0 / 5rem
+    2px no-repeat;
+}

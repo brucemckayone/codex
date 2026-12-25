@@ -1,0 +1,327 @@
+/**
+ * For you in the drawn look, in the states a live site rarely shows: a read
+ * that failed, an empty space, a library of one piece. The choices themselves
+ * are tested where they are made (`./foryou.test.ts`, `../say.test.ts`).
+ */
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type {
+  ForYouAccess,
+  ForYouData,
+  ForYouPiece,
+  ForYouPortal,
+} from '$lib/for-you/types';
+import type { JourneyCardView } from '$lib/page-builder';
+import type { ContinueWatchingItem } from '$lib/utils/continue-watching';
+import * as m from '$paraglide/messages';
+import {
+  flushSync,
+  mount,
+  unmount,
+} from '$tests/utils/component-test-utils.svelte';
+
+vi.mock('$app/environment', () => ({ browser: true, dev: true }));
+vi.mock('$app/state', () => ({
+  page: { url: new URL('http://of-blood-and-bones.lvh.me:3000/'), state: {} },
+}));
+vi.mock('$lib/collections', () => ({
+  progressCollection: {},
+  useLiveQuery: () => ({ data: [] }),
+  removeFromContinue: vi.fn(),
+  markFinished: vi.fn(),
+}));
+vi.mock('$lib/collections/saved', () => ({
+  savedCollection: undefined,
+  savePiece: vi.fn(),
+  unsavePiece: vi.fn(),
+  loadSavedFromServer: vi.fn(),
+}));
+vi.mock('$lib/components/membership/PayLine.svelte', () => ({
+  default: () => {},
+}));
+vi.mock('../sky/Sky.svelte', () => ({ default: () => {} }));
+
+import ForYou from './ForYou.svelte';
+
+const NOW = '2026-12-25T09:00:00.000Z';
+const ok = <T>(value: T) => Promise.resolve({ ok: true as const, value });
+const failed = () => Promise.resolve({ ok: false as const });
+const NOBODY: ForYouAccess = {
+  team: false,
+  tierId: null,
+  following: true,
+  bought: [],
+};
+
+const piece = (id: string, more: Partial<ForYouPiece> = {}): ForYouPiece => ({
+  id,
+  slug: id,
+  title: `Piece ${id}`,
+  description: null,
+  contentType: 'video',
+  thumbnailUrl: null,
+  mediaItem: { durationSeconds: 600, thumbnailUrl: null },
+  readingSeconds: null,
+  publishedAt: NOW,
+  featured: false,
+  organization: { slug: 'of-blood-and-bones' },
+  creator: { id: 'c', name: null },
+  isFree: true,
+  isPurchasable: false,
+  priceCents: null,
+  isTierGated: false,
+  isFollowerGated: false,
+  isTeamOnly: false,
+  includedInTierIds: null,
+  ...more,
+});
+const PAID = { isFree: false, isPurchasable: true, priceCents: 1299 };
+
+const underWay = (id: string): ContinueWatchingItem =>
+  ({
+    id,
+    title: `Piece ${id}`,
+    slug: id,
+    organizationSlug: 'of-blood-and-bones',
+    thumbnail: null,
+    contentType: 'video',
+    duration: 600,
+    progress: {
+      positionSeconds: 120,
+      durationSeconds: 600,
+      completed: false,
+      percentComplete: 20,
+      updatedAt: NOW,
+      practiceCompletedAt: null,
+      dismissedAt: null,
+    },
+    accessType: 'membership',
+    purchaseDisputedAt: null,
+  }) as ContinueWatchingItem;
+
+const gate = (pageId: string): JourneyCardView => ({
+  pageId,
+  slug: pageId,
+  title: `Portal ${pageId}`,
+  kicker: null,
+  tagline: null,
+  courseId: `course-${pageId}`,
+  courseSlug: pageId,
+  priceCents: 4900,
+  stageCount: 1,
+  practiceCount: 2,
+  featured: false,
+  coverImageUrl: null,
+});
+const mine = (pageId: string): ForYouPortal =>
+  ({
+    ...gate(pageId),
+    status: 'in-progress',
+    completedPractices: 1,
+    totalPractices: 2,
+    path: {
+      done: 1,
+      total: 2,
+      minutesLeft: 10,
+      next: {
+        contentId: `${pageId}-2`,
+        slug: null,
+        title: 'The second practice',
+        contentType: 'audio',
+        durationSeconds: 600,
+        thumbnailUrl: null,
+        stageNumeral: 'I',
+        stageName: 'Arriving',
+        stageGloss: null,
+      },
+      stages: [
+        {
+          id: `${pageId}-s`,
+          numeral: 'I',
+          name: 'Arriving',
+          gloss: null,
+          done: 1,
+          total: 2,
+          state: 'now',
+          dots: ['done', 'next'],
+          practices: ['done', 'next'].map((state, n) => ({
+            n,
+            contentId: `${pageId}-${n + 1}`,
+            slug: null,
+            title: `Practice ${n + 1}`,
+            contentType: 'audio',
+            seconds: 600,
+            state,
+          })),
+        },
+      ],
+    },
+  }) as unknown as ForYouPortal;
+
+interface Parts {
+  yours?: Partial<ForYouData['yours']>;
+  fromOrg?: Partial<ForYouData['fromOrg']>;
+}
+const dataOf = ({ yours = {}, fromOrg = {} }: Parts): ForYouData => ({
+  yours: {
+    standing: ok({ kind: 'other' as const, following: true, offer: null }),
+    continue: ok({ items: [], total: 0 }),
+    portals: ok([]),
+    newSince: ok({ from: NOW, first: true, items: [], total: 0 }),
+    access: ok(NOBODY),
+    ...yours,
+  },
+  startPick: null,
+  now: NOW,
+  fromOrg: {
+    picks: [],
+    pickedAtFoot: false,
+    newest: [],
+    portals: [],
+    portalsAtCap: false,
+    topics: ok([]),
+    ...fromOrg,
+  },
+});
+
+let component: ReturnType<typeof mount> | null = null;
+afterEach(() => {
+  if (component) unmount(component);
+  component = null;
+  document.body.innerHTML = '';
+});
+
+async function draw(parts: Parts) {
+  component = mount(ForYou, {
+    target: document.body,
+    props: {
+      data: dataOf(parts),
+      org: { id: 'org', slug: 'of-blood-and-bones', name: 'MARROW' },
+      user: { name: 'Sam Viewer' },
+    } as never,
+  });
+  // Every part settles in its own turn.
+  for (let i = 0; i < 12; i++) {
+    await new Promise((done) => setTimeout(done, 0));
+    flushSync();
+  }
+}
+const text = () => document.body.textContent?.replace(/\s+/g, ' ') ?? '';
+const headings = () =>
+  [...document.querySelectorAll('h2, h3')].map((h) => h.textContent?.trim());
+const ids = () =>
+  [...document.querySelectorAll('[data-id]')].map((e) =>
+    e.getAttribute('data-id')
+  );
+
+const FULL: Parts = {
+  yours: {
+    continue: ok({ items: [underWay('a')], total: 1 }),
+    portals: ok([mine('in')]),
+    newSince: ok({
+      from: NOW,
+      first: true,
+      items: [piece('a'), piece('n')],
+      total: 2,
+    }),
+  },
+  fromOrg: {
+    picks: [
+      { kind: 'piece', piece: piece('p', PAID), topUp: false },
+      { kind: 'piece', piece: piece('n'), topUp: false },
+    ],
+    newest: [piece('a'), piece('n'), piece('p', PAID), piece('z')],
+    portals: [gate('in'), gate('out')],
+  },
+};
+
+describe('For you, drawn', () => {
+  it('shows each piece once, in the first part that has it', async () => {
+    await draw(FULL);
+    expect(ids()).toEqual(['a', 'n', 'p', 'z']);
+    expect(headings()).toContain(m.drawn_carry_on());
+    // Theirs is the band; the other is the way to the next one.
+    expect(document.querySelectorAll('.ps-b')).toHaveLength(1);
+    expect(
+      [...document.querySelectorAll('.px')].map((a) => a.getAttribute('href'))
+    ).toEqual([expect.stringContaining('out')]);
+  });
+
+  it('says what could not be read, and never that there is nothing', async () => {
+    await draw({
+      yours: {
+        standing: failed(),
+        continue: failed(),
+        portals: failed(),
+        newSince: failed(),
+        access: failed(),
+      },
+      fromOrg: { ...FULL.fromOrg, topics: failed() },
+    });
+    for (const words of [
+      m.drawn_carry_failed(),
+      m.for_you_portals_failed(),
+      m.drawn_new_failed(),
+      m.drawn_topics_failed(),
+    ]) {
+      expect(text()).toContain(words);
+    }
+    expect(document.querySelectorAll('.dr-quiet a')).toHaveLength(4);
+    // Not known to have nothing under way, so not told where to begin.
+    expect(headings()).not.toContain(m.drawn_begin());
+    expect(headings()).not.toContain(m.drawn_begin_here());
+    expect(text()).not.toContain(m.drawn_empty());
+    // The library is still there.
+    expect(ids()).toContain('z');
+  });
+
+  it('promises nothing about a paid piece when what they hold was not read', async () => {
+    await draw({ ...FULL, yours: { ...FULL.yours, access: failed() } });
+    const way = document.querySelector('.fy-picked .fy-v');
+    expect(way?.textContent).toContain(m.drawn_pick_page());
+    expect(way?.textContent).not.toContain('£');
+  });
+
+  it('is one line in an empty space', async () => {
+    await draw({});
+    expect(text()).toContain(m.drawn_empty());
+    expect(ids()).toEqual([]);
+    expect(document.querySelectorAll('.row')).toHaveLength(0);
+  });
+
+  it('with one piece, begins with it and says that is all', async () => {
+    await draw({ fromOrg: { newest: [piece('only')] } });
+    expect(headings()).toContain(m.drawn_begin_here());
+    expect(ids()).toEqual(['only']);
+    expect(text()).toContain(
+      m.drawn_all_here({ pieces: m.drawn_pieces_one() })
+    );
+  });
+
+  it('puts picks they have seen before under the rest', async () => {
+    const order = () => {
+      const at = headings();
+      return (
+        at.indexOf(m.drawn_picked({ org: 'MARROW' })) <
+        at.indexOf(m.drawn_also())
+      );
+    };
+    await draw(FULL);
+    expect(order()).toBe(true);
+    if (component) unmount(component);
+    await draw({ ...FULL, fromOrg: { ...FULL.fromOrg, pickedAtFoot: true } });
+    expect(order()).toBe(false);
+  });
+
+  it('writes a creator’s own words as words', async () => {
+    const title = '<img src=x onerror=alert(1)>';
+    const odd = mine('in');
+    const [stage] = odd.path?.stages ?? [];
+    if (stage) stage.name = title;
+    await draw({
+      yours: { portals: ok([{ ...odd, title }]) },
+      fromOrg: { newest: [piece('z', { title })] },
+    });
+    expect(document.querySelectorAll('img[src="x"]')).toHaveLength(0);
+    expect(text()).toContain(title);
+  });
+});

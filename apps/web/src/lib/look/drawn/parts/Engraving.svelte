@@ -17,16 +17,21 @@
     on?: 'page' | 'dark';
     sizes?: string;
     eager?: boolean;
+    /** Nothing of it loads: whoever drew a place for it can take it away. */
+    onlost?: () => void;
   }
 
-  const { engraving = null, cover = null, on = 'page', sizes = '30rem', eager = false }: Props = $props();
+  const { engraving = null, cover = null, on = 'page', sizes = '30rem', eager = false, onlost }: Props = $props();
 
   let failed = $state<string[]>([]);
   const ok = (url: string | null | undefined) => (url && !failed.includes(url) ? url : null);
   const paper = $derived(ok(engraving?.paper));
   const dark = $derived(ok(engraving?.dark));
   const photo = $derived(!paper || !dark ? ok(cover) : null);
-  const lost = (url: string) => (failed = [...failed, url]);
+  function lost(url: string) {
+    failed = [...failed, url];
+    if (!photo && !(paper && dark)) onlost?.();
+  }
 </script>
 
 {#if photo}

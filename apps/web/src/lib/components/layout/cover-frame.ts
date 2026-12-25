@@ -8,10 +8,10 @@
  * live again only once nobody holds it.
  *
  * The sidebar is not covered: from 1024 up it stands beside the search
- * screen, live, and a phone has none.
+ * screen, live, and a phone has none. (`dr-`: a look's own bars, `$lib/look`.)
  */
 const COVERED =
-  '.skip-link, .org-main, .org-footer, .action-bar, .dock, .frame-top';
+  '.skip-link, .org-main, .org-footer, .action-bar, .dock, .frame-top, .dr-bar, .dr-foot';
 
 const holders = new Set<string>();
 

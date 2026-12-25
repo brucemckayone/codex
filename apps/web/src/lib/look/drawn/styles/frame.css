@@ -1,0 +1,686 @@
+/*
+  The drawn frame: the panel at the side (from 1024), the phone's top bar and
+  Menu (below it), and the room the page keeps for them. The dock and the bar
+  at the foot are in dock.css. See `../frame/`.
+
+  The app's own names for the frame's sizes are given their drawn values here
+  (`--app-sidebar-width…`, `--frame-top-h`), so the page's column, its pinned
+  rows and today's pages all make the right room without knowing the look.
+*/
+.org-layout[data-look='drawn'] {
+  --app-sidebar-width-expanded: 15rem;
+  --app-sidebar-width: 4.75rem;
+  /* what a page may ask: how wide the panel is, how tall the phone's top bar */
+  --panel: var(--frame-sidebar, 0px);
+  --bar: 0px;
+}
+
+@media (max-width: 63.99rem) {
+  .org-layout[data-look='drawn'][data-frame='inside'] {
+    --panel: 0px;
+    --bar: 4.5625rem;
+  }
+}
+
+.org-layout[data-look='drawn'] :focus-visible {
+  outline: 2.5px solid var(--color-focus);
+  outline-offset: 5px;
+  border-radius: 13px 17px 12px 19px / 18px 12px 20px 13px;
+}
+
+/* The page stands on the layout's own paper, and keeps clear of the dock. */
+.org-layout[data-look='drawn'][data-frame='inside'][data-look] .org-main:not(.org-main--studio) {
+  background: none;
+  padding-bottom: calc(var(--dock) + var(--gap-8) + env(safe-area-inset-bottom, 0px));
+}
+
+.org-layout[data-look='drawn'][data-frame='inside'][data-land] .org-main:not(.org-main--studio) {
+  padding-bottom: calc(max(var(--land-h), var(--dock)) + var(--gap-8) + env(safe-area-inset-bottom, 0px));
+}
+
+/* ── The mark and the name ── */
+.dr-me {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-height: 3.1rem;
+  font: 600 1.2rem / 1 var(--font-heading);
+  letter-spacing: 0.01em;
+  color: inherit;
+  text-decoration: none;
+}
+
+.dr-mark {
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+  overflow: visible;
+}
+
+.dr-mark path {
+  fill: var(--color-line);
+}
+
+/* ── A small dot: something is saved, or a payment needs them ── */
+.dr-dot {
+  display: block;
+  flex: none;
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 47% 53% 50% 50% / 52% 48% 53% 47%;
+  background: var(--color-line);
+}
+
+.dr-dot[data-badge='due'] {
+  width: 0.75rem;
+  height: 0.75rem;
+  background: var(--color-interactive);
+}
+
+/* What fits the light they are in: both are in the page (ThemeButton). */
+[data-theme='dark'] .dr-when-light,
+:root:not([data-theme='dark']) .dr-when-dark {
+  display: none;
+}
+
+/* ── The panel ── */
+.dr-panel,
+.dr-bar {
+  display: none;
+}
+
+@media (min-width: 64rem) {
+  .dr-panel {
+    display: block;
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: calc(var(--z-fixed) + 1);
+    width: var(--frame-sidebar);
+    background: var(--color-background) var(--grain) 0 0 / 420px;
+    container: panel / inline-size;
+    transition: width var(--duration-settle) var(--ease-settle);
+  }
+
+  .dr-panel[data-over] {
+    width: 15rem;
+    transition: none;
+  }
+
+  /* its edge, one long stroke of the pen */
+  .dr-panel::after {
+    content: '';
+    position: absolute;
+    inset: 0 -0.35rem 0 auto;
+    width: 0.875rem;
+    background: var(--color-line);
+    -webkit-mask: var(--ink-vline) 0 0 / 100% 900px repeat-y;
+    mask: var(--ink-vline) 0 0 / 100% 900px repeat-y;
+    opacity: 0.55;
+    pointer-events: none;
+  }
+}
+
+.dr-panel :is(ul, ol),
+.dr-menu ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dr-panel__in {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  padding: 1.15rem 1rem 0 1.25rem;
+}
+
+.dr-panel__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 3.1rem;
+}
+
+.dr-panel__fold,
+.dr-panel__theme {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  margin-right: -0.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.dr-panel__fold {
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.dr-panel:hover .dr-panel__fold,
+.dr-panel__fold:focus-visible {
+  opacity: 1;
+}
+
+.dr-panel :is(.dr-panel__fold, .dr-panel__theme):hover {
+  color: var(--color-heading);
+}
+
+@media (hover: none) {
+  .dr-panel__fold {
+    opacity: 1;
+  }
+}
+
+.dr-panel__places {
+  margin-top: 0.9rem !important;
+}
+
+.dr-panel__a {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  width: 100%;
+  min-height: 2.9rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.dr-panel__a .ink-i {
+  margin-left: 0.35rem;
+}
+
+.dr-panel__a[aria-current] {
+  color: var(--color-heading);
+}
+
+.dr-panel__a:is(:hover, [aria-current]) .ink-under::after,
+.dr-menu [aria-current] .ink-under::after {
+  clip-path: inset(0);
+}
+
+.org-layout[data-look='drawn'] .dr-panel__h {
+  margin: 0.6rem 0 0 0.35rem;
+  font: 600 var(--text-sm) / 1.3 var(--font-body);
+  letter-spacing: 0;
+  color: var(--color-text);
+}
+
+.dr-panel__h button {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: var(--tap);
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.dr-panel__h .ink-i {
+  width: 1rem;
+  height: 1rem;
+  transition: rotate 0.25s;
+}
+
+.dr-panel__h [aria-expanded='true'] .ink-i {
+  rotate: 180deg;
+}
+
+.dr-panel__p {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-height: 3.4rem;
+  color: inherit;
+  text-decoration: none;
+  font-size: var(--text-sm);
+  line-height: 1.3;
+}
+
+.dr-panel__p .pr {
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  margin-left: -0.1rem;
+}
+
+.dr-panel__p > span {
+  min-width: 0;
+}
+
+.dr-panel :is(.dr-panel__p, .dr-panel__l) b {
+  display: block;
+  overflow: hidden;
+  font-weight: 500;
+  color: var(--color-heading);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dr-panel :is(.dr-panel__p, .dr-panel__l):hover b {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+.dr-panel__l {
+  display: block;
+  padding: 0.4rem 0 0.4rem 0.35rem;
+  color: inherit;
+  text-decoration: none;
+  font-size: var(--text-sm);
+  line-height: 1.35;
+}
+
+.dr-panel__none {
+  margin: 0.2rem 0 0.6rem 0.35rem;
+  font-size: var(--text-sm);
+  line-height: 1.4;
+  color: var(--color-text-secondary);
+}
+
+.dr-panel__all {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  margin-left: 0.35rem;
+  font-size: var(--text-sm);
+  color: inherit;
+}
+
+/* A window that is not tall shows fewer of what was finished: See all is always in view. */
+@media (max-height: 68rem) {
+  .dr-panel [data-list='history'] li:nth-child(n + 4) {
+    display: none;
+  }
+}
+
+@media (max-height: 60rem) {
+  .dr-panel [data-list='history'] li:nth-child(n + 3) {
+    display: none;
+  }
+}
+
+/* two pale rows stand for the portals until they come: a list's head, then rows */
+.dr-panel__wait {
+  padding-top: calc(0.6rem + var(--tap));
+  animation: dr-wait 0.4s 0.25s both;
+}
+
+.dr-panel__wait i {
+  flex: 1;
+  height: 0.75rem;
+  background: var(--color-line-faint);
+  -webkit-mask: var(--ink-line) 0 50% / 100% 100% no-repeat;
+  mask: var(--ink-line) 0 50% / 100% 100% no-repeat;
+}
+
+@keyframes dr-wait {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The foot stays in view while the lists scroll behind it. */
+.dr-panel__foot {
+  position: sticky;
+  bottom: 0;
+  margin-top: auto;
+  padding: 0.7rem 0 1.2rem;
+  background: var(--color-background) var(--grain) 0 0 / 420px;
+}
+
+.dr-panel__me {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.dr-panel__me .dr-panel__a {
+  width: auto;
+  min-width: 0;
+}
+
+.dr-panel__me .dr-panel__a span {
+  overflow: hidden;
+  padding-bottom: 0.35rem;
+  margin-bottom: -0.35rem;
+  text-overflow: ellipsis;
+}
+
+.dr-panel__pic {
+  flex: none;
+  width: 1.9rem;
+  height: 1.9rem;
+  margin-inline: 0.15rem -0.2rem;
+  object-fit: cover;
+  border-radius: 47% 53% 50% 50% / 52% 48% 53% 47%;
+}
+
+.dr-panel__due {
+  display: grid;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  margin: 0 auto 0 -0.3rem;
+}
+
+/* Folded to signs: by the panel's own width, so the server's paint is right. */
+@container panel (max-width: 9rem) {
+  .dr-panel :is(.dr-me span, .dr-panel__a span, .dr-panel__p span) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .dr-panel :is(.dr-panel__h, .dr-panel__all, .dr-panel__fold, .dr-panel__theme, .dr-panel__wait, [data-list='history']) {
+    display: none;
+  }
+
+  .dr-panel__in {
+    padding-inline: 1.1rem 0.9rem;
+  }
+
+  .dr-panel .dr-me {
+    min-width: var(--tap);
+  }
+
+  .dr-panel [data-list='portals'] {
+    margin-top: 1.2rem;
+  }
+
+  .dr-panel__due {
+    position: absolute;
+    left: 1.45rem;
+    top: -0.1rem;
+    width: 1.7rem;
+    height: 1.7rem;
+  }
+}
+
+/* ── The Menu button: two strokes ── */
+.dr-burger {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: var(--tap);
+  padding: 0 0.2rem;
+  border: 0;
+  background: none;
+  font: 500 1.0625rem / 1 var(--font-body);
+  color: inherit;
+  cursor: pointer;
+}
+
+.dr-burger i {
+  position: relative;
+  width: 1.35rem;
+  height: 0.7rem;
+}
+
+.dr-burger i::before,
+.dr-burger i::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
+.dr-burger i::before {
+  top: 0;
+  transform: rotate(-1.5deg);
+}
+
+.dr-burger i::after {
+  bottom: 0;
+  right: 22%;
+  transform: rotate(1.2deg);
+}
+
+.dr-burger[data-shut] i::before {
+  top: 50%;
+  transform: rotate(43deg);
+}
+
+.dr-burger[data-shut] i::after {
+  top: 50%;
+  right: 0;
+  bottom: auto;
+  transform: rotate(-46deg);
+}
+
+.dr-burger .dr-dot {
+  position: absolute;
+  top: 0.35rem;
+  right: -0.3rem;
+}
+
+/* ── The phone's top bar ── */
+@media (max-width: 63.99rem) {
+  .org-layout[data-look='drawn'][data-frame='inside'] {
+    --frame-top-h: var(--bar);
+  }
+
+  .dr-bar {
+    --p: 0;
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: var(--z-sticky);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.9rem var(--space-page);
+    translate: 0 calc(var(--p) * -100%);
+    container-type: inline-size;
+  }
+
+  .dr-bar::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: var(--color-background) var(--grain) 0 0 / 420px;
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+
+  .dr-bar::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 -0.45rem;
+    height: 0.9rem;
+    background: var(--color-line);
+    -webkit-mask: var(--ink-rule) 0 50% / 60rem 100% repeat-x;
+    mask: var(--ink-rule) 0 50% / 60rem 100% repeat-x;
+    opacity: 0;
+    transition: opacity 0.2s;
+    pointer-events: none;
+  }
+
+  .dr-bar[data-lifted]::before {
+    opacity: 1;
+  }
+
+  .dr-bar[data-lifted]::after {
+    opacity: calc(0.7 * (1 - var(--p)));
+  }
+
+  /* A page of today's begins below it. A drawn page begins at the very top,
+     beneath it, and makes its own room (`.dr-page`, `.dr-top`). */
+  .org-layout[data-look='drawn'][data-frame='inside'] .org-main:not(.org-main--studio, .org-main--cover) {
+    padding-top: var(--bar);
+  }
+
+  .org-layout[data-look='drawn'] .org-main > .dr-page {
+    margin-top: calc(-1 * var(--bar));
+  }
+
+  .org-layout[data-look='drawn'] .dr-page .dr-top {
+    padding-top: calc(var(--bar) + 0.4rem);
+  }
+}
+
+/* very large text: the mark and the two strokes, their words still read out */
+@container (max-width: 16rem) {
+  .dr-bar :is(.dr-me span, .dr-burger > span:not(.dr-dot)) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+/* ── The Menu: a whole screen of the places ── */
+.dr-menu {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0.9rem var(--space-page) 1.6rem;
+  border: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--color-background) var(--grain) 0 0 / 420px;
+  color: var(--color-text);
+}
+
+.dr-menu[open] {
+  display: flex;
+  flex-direction: column;
+  animation: dr-menu 0.32s var(--ease);
+}
+
+.dr-menu::backdrop {
+  background: var(--color-background);
+}
+
+@keyframes dr-menu {
+  from {
+    opacity: 0;
+    transform: translateY(-1.2rem);
+  }
+}
+
+.dr-menu__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.dr-menu .dr-me {
+  color: var(--color-heading);
+}
+
+.dr-menu nav {
+  margin: auto 0;
+}
+
+.dr-menu ul {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.dr-menu nav a {
+  display: block;
+  padding: 0.55rem 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.dr-menu nav b {
+  display: flex;
+  align-items: flex-start;
+  width: fit-content;
+  font: 500 clamp(1.9rem, 9.4vw, 2.7rem) / 1.02 var(--font-heading);
+  letter-spacing: -0.03em;
+  color: var(--color-heading);
+}
+
+.dr-menu nav .dr-dot {
+  margin: 0.5rem 0 0 0.6rem;
+}
+
+.dr-menu nav a > span {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: var(--text-sm);
+}
+
+.dr-menu__end {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 2rem;
+  padding-top: 1rem;
+}
+
+.dr-menu__out,
+.dr-menu__out > span[class] {
+  align-items: center;
+  gap: 0.7rem;
+}
+
+.dr-menu__out {
+  display: inline-flex;
+  min-height: var(--tap);
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+:root:not([data-theme='dark']) .dr-menu__out .dr-when-light,
+[data-theme='dark'] .dr-menu__out .dr-when-dark {
+  display: inline-flex;
+}
+
+@media (max-width: 17em) {
+  .dr-menu nav b {
+    font-size: 1.6rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dr-panel,
+  .dr-panel__fold,
+  .dr-panel__h .ink-i,
+  .dr-bar::before,
+  .dr-bar::after {
+    transition: none;
+  }
+
+  .dr-menu[open],
+  .dr-panel__wait {
+    animation: none;
+  }
+}

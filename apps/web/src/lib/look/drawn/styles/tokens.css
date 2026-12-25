@@ -97,19 +97,39 @@
   color: var(--color-text);
   background: none;
   -webkit-font-smoothing: antialiased;
+  /* The app's own `a:hover` comes after these sheets and is stronger than one
+     class. This makes it change nothing. A link with a colour of its own says
+     so with `:any-link`, which that rule ties with and never beats. */
+  --color-link: var(--color-heading);
+  --color-link-hover: currentcolor;
+  --color-link-active: currentcolor;
 }
 
-.org-layout[data-look='drawn'] :is(h1, h2, h3) {
+/*
+  The bare elements. The app gives every `p` and `li` a space under it, and a
+  `p` a width. `html :where(…)` weighs two elements: more than those rules in
+  whatever order the sheets come, and less than any class of the look's.
+*/
+html :where(.org-layout[data-look='drawn']) :is(p, li, h1, h2, h3, h4) {
+  margin: 0;
+}
+
+html :where(.org-layout[data-look='drawn']) p {
+  max-width: none;
+  text-wrap: pretty;
+}
+
+html :where(.org-layout[data-look='drawn']) small {
+  color: inherit;
+}
+
+html :where(.org-layout[data-look='drawn']) :is(h1, h2, h3, h4) {
   font-family: var(--font-heading);
   font-weight: 500;
   color: var(--color-heading);
   letter-spacing: -0.03em;
   line-height: 1.02;
   text-wrap: balance;
-}
-
-.org-layout[data-look='drawn'] p {
-  text-wrap: pretty;
 }
 
 .org-layout[data-look='drawn'] .hid {
@@ -152,5 +172,6 @@
 }
 
 .dr-btn:hover {
+  color: var(--color-on-interactive);
   background: var(--color-interactive-hover);
 }

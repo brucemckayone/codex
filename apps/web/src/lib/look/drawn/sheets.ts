@@ -9,16 +9,20 @@ const URLS = import.meta.glob<string>('./styles/*.css', {
   eager: true,
 });
 
-/** First the tokens, then the drawing kit, then the parts and the pages. */
+/** First the tokens, then the drawing kit, the frame, then the parts and the pages. */
 const ORDER = [
   'tokens',
   'ink-art',
+  'dock-art',
   'ink',
   'ground',
+  'frame',
+  'dock',
   'card',
   'rings',
   'band',
   'into',
+  'parts',
   'foryou',
 ] as const;
 

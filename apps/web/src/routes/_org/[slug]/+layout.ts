@@ -6,7 +6,7 @@
 import { drawnFrame } from '$lib/look/pages';
 import type { LayoutLoad } from './$types';
 
-export const load: LayoutLoad = async ({ data }) => ({
-  ...data,
-  look: await drawnFrame(data.org),
+export const load: LayoutLoad = async (event) => ({
+  ...event.data,
+  look: await drawnFrame(event, event.data.org),
 });
