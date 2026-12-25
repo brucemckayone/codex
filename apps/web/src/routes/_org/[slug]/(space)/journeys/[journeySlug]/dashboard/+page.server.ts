@@ -12,9 +12,9 @@
  *  3. its dashboard: the path and your completions. It IS the gate: the
  *     worker answers null to anyone it would not let in, so no progress ever
  *     reaches someone it refuses, and it costs no separate can-enter call.
- *     A refusal, or a read that failed, goes to the sales page: only a
- *     confident yes renders here, and the sales page renders on doubt, so
- *     the pair can never bounce a person between them.
+ *     Only an answered no goes to the sales page. A read with no answer says
+ *     so here (503): it showed a price to somebody who had paid. That is no
+ *     redirect, so the two pages cannot bounce a person between them.
  * Then, STREAMED (each answers a value, never a rejection; its box waits):
  *  - your next practice's part (its stream, where you were in it);
  *  - the practice on screen's part, when it is not your next;
@@ -25,6 +25,7 @@
  * A portal's practices are paid pages: stored nowhere (`FRESH`, Codex-hyz1c).
  */
 import { error, redirect } from '@sveltejs/kit';
+import { ApiError } from '$lib/api/errors';
 import { AT_HOME } from '$lib/portals/inside/address';
 import {
   type InsidePath,
@@ -43,7 +44,11 @@ import {
 import { readPlaceOrg } from '$lib/server/org-place';
 import { logReadFailure } from '$lib/server/read-failure';
 import { buildContentUrl, buildJourneyUrl } from '$lib/utils/subdomain';
+import * as m from '$paraglide/messages';
 import type { PageServerLoad } from './$types';
+
+/** The worker's own no: the session ended, not let in, not there. */
+const REFUSED = new Set([401, 403, 404]);
 
 /** The view the address names, or null for "where you are". */
 function namedView(path: InsidePath, at: string | null): InsideView | null {
@@ -75,22 +80,28 @@ export const load: PageServerLoad = async (event) => {
   if (!user) redirect(303, salesUrl);
 
   const at = url.searchParams.get('at');
-  const dashboard = await api.access
-    .courseDashboard(course.id)
-    .catch((err: unknown) => {
-      logReadFailure(
-        'Inside: the dashboard was not read',
-        { courseId: course.id },
-        err
-      );
-      return null;
+  /** What a gate read answered: null is a no. No answer is never taken for one. */
+  const answerOf = <T>(asked: Promise<T>, what: string): Promise<T | null> =>
+    asked.catch((err: unknown) => {
+      logReadFailure(what, { courseId: course.id }, err);
+      if (ApiError.isApiError(err) && REFUSED.has(err.status)) return null;
+      event.setHeaders(CACHE_HEADERS.FRESH);
+      error(503, m.portal_not_opened());
     });
+
+  const dashboard = await answerOf(
+    api.access.courseDashboard(course.id),
+    'Inside: the dashboard was not read'
+  );
   if (!dashboard) {
     // A practice held back by a payment dispute keeps its notice on the
     // piece's own page, with no Buy or Subscribe (Codex-2hxff.60), as the
     // in-course player sent it.
     if (at && at !== AT_HOME) {
-      const entry = await api.access.courseEntry(course.id).catch(() => null);
+      const entry = await answerOf(
+        api.access.courseEntry(course.id),
+        'Inside: the payment hold was not read'
+      );
       if (entry?.disputeHold) {
         redirect(
           303,
