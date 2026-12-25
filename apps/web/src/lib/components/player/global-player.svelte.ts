@@ -144,6 +144,8 @@ class GlobalPlayer {
   /** How loud, 0 to 1, and whether it is silent: from the element's own events. */
   volume = $state(1);
   muted = $state(false);
+  /** It has been played to its end, and not begun again. */
+  ended = $state(false);
   /** The sleep timer stopped it: after its minutes, or at the end of one. */
   slept = $state<'time' | 'end' | null>(null);
   /** The next in Up next, while it waits to begin by itself (`waits`). */
@@ -238,6 +240,7 @@ class GlobalPlayer {
     this.refusal = null;
     this.upNext = false;
     this.slept = null;
+    this.ended = false;
     this.stay();
     this.#asked = true;
     if (same) {
@@ -295,6 +298,7 @@ class GlobalPlayer {
       this.#clearSleep(true);
       this.stay();
       this.slept = null;
+      this.ended = false;
       this.piece = stage.piece;
       this.#asked = false;
       this.started = false;
@@ -355,6 +359,7 @@ class GlobalPlayer {
     this.from = '';
     this.upNext = false;
     this.slept = null;
+    this.ended = false;
     this.stay();
     this.#wantPlay = false;
   }
@@ -523,6 +528,7 @@ class GlobalPlayer {
     claim(el);
     this.stay();
     this.slept = null;
+    this.ended = false;
     this.started = true;
     this.paused = false;
     this.#armSleep();
@@ -573,6 +579,7 @@ class GlobalPlayer {
 
   /** At the end: the next in Up next, unless the sleep timer says stop. */
   onEnded(): void {
+    this.ended = true;
     if (this.sleep === 'end') {
       this.#clearSleep(true);
       this.slept = 'end';

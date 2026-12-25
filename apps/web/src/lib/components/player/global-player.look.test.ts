@@ -122,11 +122,15 @@ describe('the next one waits', () => {
     window.removeEventListener('player:follow', heard);
   });
 
-  test('with nothing after it, it simply ends', () => {
+  test('with nothing after it, it simply ends, until it is played again', () => {
     plays('a');
+    expect(player.ended).toBe(false);
     player.onEnded();
     expect(player.coming).toBeNull();
     expect(player.piece?.id).toBe('a');
+    expect(player.ended).toBe(true);
+    player.onPlay(media);
+    expect(player.ended).toBe(false);
   });
 
   test('"the end of this one" stops there, and says so until it plays again', () => {
