@@ -60,6 +60,13 @@ const SIZED_AT_DECLARATION: Record<
   'lib/components/page-builder/editor/FocalPointField.svelte': {
     src: [/const src = \$derived\(resolvePageImageUrl\(image, 'md'/],
   },
+  // A small still of each sales page, shipped with the app: one file each,
+  // 480 wide, so there is no other to choose.
+  'lib/components/page-builder/editor/SalesPagePicker.svelte': {
+    'STILLS[`./sales-page-stills/${page}.webp`]': [
+      /const STILLS = import\.meta\.glob<string>\('\.\/sales-page-stills\/\*\.webp'/,
+    ],
+  },
   // You's face (Codex-4mxee.10.7): the saved picture is sized where it is
   // declared; while editing, a picture just chosen is its own local file.
   'lib/components/you/YouProfile.svelte': {
