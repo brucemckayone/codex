@@ -174,8 +174,8 @@ export function buildPublicContentCacheType(
  */
 export function buildPublicTopicsCacheType(contentType?: string): string {
   return contentType
-    ? `public:topics:v3:type:${contentType}`
-    : 'public:topics:v3';
+    ? `public:topics:v4:type:${contentType}`
+    : 'public:topics:v4';
 }
 
 /**

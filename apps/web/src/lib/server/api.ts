@@ -1415,6 +1415,8 @@ export function createServerApi(
             name: string;
             slug: string;
             description: string | null;
+            /** Absent from an older content-api, or a CDN copy of its answer. */
+            leadIn?: string | null;
             icon: string | null;
             sortOrder: number;
             coverImageUrl: string | null;

@@ -37,6 +37,7 @@ import {
 import type { FrontLoad } from '$lib/front/front-page';
 import { parseStoredOverrides } from '$lib/front/stored-overrides';
 import type { JourneyCardView } from '$lib/page-builder';
+import { toTopicItem } from '$lib/server/topic-item';
 import type { OrganizationData } from '$lib/types';
 import { createServerApi } from './api';
 
@@ -125,16 +126,7 @@ export async function loadFront({
     .catch(failed('tiers', null));
   const topics = api.content
     .getPublicCategories(org.id)
-    .then((rows) =>
-      rows.map((row) => ({
-        id: row.id,
-        name: row.name,
-        slug: row.slug,
-        description: row.description,
-        coverImageUrl: row.coverImageUrl,
-        contentCount: row.contentCount,
-      }))
-    )
+    .then((rows) => rows.map(toTopicItem))
     .catch(failed('topics', null));
   const people = api.org
     .getPublicCreators(
