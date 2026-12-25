@@ -134,7 +134,6 @@ export type SellMediaSlots = Record<JourneySellMediaSlot, string | null>;
 type UploadedStillsOnTheWire = {
   heroImageUrl?: string | null;
   signatureImageUrl?: string | null;
-  guidePictureUrl?: string | null;
 };
 
 const EMPTY_SLOTS: SellMediaSlots = {
@@ -424,8 +423,7 @@ class SellMediaStore {
         this.#signatureImageUrl = media.signatureImageUrl ?? null;
         // Optional-additive too: an older worker omits it, and no note shows.
         // Left as it is, `undefined` when omitted: "not known" is not "none".
-        const stills: UploadedStillsOnTheWire = media;
-        this.#guidePictureUrl = stills.guidePictureUrl;
+        this.#guidePictureUrl = media.guidePictureUrl;
         this.#previewOnly = new Set(media.previewOnlyMediaIds ?? []);
         // Optional-additive: an older worker omits it, and no slot says missing.
         this.#missing = toMissing(media.missingMedia ?? []);
@@ -490,8 +488,8 @@ class SellMediaStore {
     const echoed: UploadedStillsOnTheWire = persisted;
     this.#heroImageUrl = echoed.heroImageUrl ?? null;
     this.#signatureImageUrl = echoed.signatureImageUrl ?? null;
-    if (echoed.guidePictureUrl !== undefined)
-      this.#guidePictureUrl = echoed.guidePictureUrl;
+    if (persisted.guidePictureUrl !== undefined)
+      this.#guidePictureUrl = persisted.guidePictureUrl;
     // The echo names the deleted slot media of the row just written; an older
     // worker's omits it, and then what `open()` read stands.
     if (persisted.missingMedia)

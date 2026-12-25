@@ -180,6 +180,14 @@
     if (stage) stage.pictureUrl = url;
   }
 
+  /**
+   * What the drawn page shows for a stage with no picture: that of its first
+   * practice that has one, of those visitors see (`stagesOf`, sales/document).
+   */
+  const standInFor = (stage: LocalStage): string | null =>
+    stage.practices.find((p) => p.status === 'published' && p.thumbnailUrl)
+      ?.thumbnailUrl ?? null;
+
   // ── Stage mutations ─────────────────────────────────────────────────────────
   function addStage(): void {
     const stage: LocalStage = { key: uid(), id: null, name: '', gloss: '', about: '', pictureUrl: null, practices: [] };
@@ -748,18 +756,18 @@
               </div>
               <!-- Only the drawn pages show it, so only a space that may have them is asked. -->
               {#if mayChooseLook(data.org?.slug)}
-                {@const first = stage.practices[0]?.thumbnailUrl ?? null}
+                {@const standIn = standInFor(stage)}
                 <div class="fld">
                   <PictureBox
                     {pageId}
                     stageId={stage.id ?? undefined}
                     title={m.studio_portal_picture_stage_title()}
                     choose={m.studio_portal_picture_stage_choose()}
-                    empty={first
+                    empty={standIn
                       ? m.studio_portal_picture_stage_stand_in()
                       : m.studio_portal_picture_stage_empty()}
                     url={stage.pictureUrl}
-                    standIn={first}
+                    {standIn}
                     blocked={stage.id ? null : m.studio_portal_picture_stage_unsaved()}
                     onChange={(url, from) => setPicture(from.stageId, url)}
                   />

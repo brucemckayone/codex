@@ -110,8 +110,17 @@ describe('a stage’s own picture', () => {
   });
 
   test('with none: says which stands there, the practice’s or nothing', () => {
-    open([stage(1, { practices: [practice] })]);
-    expect(says()).toContain('the first practice’s picture stands here');
+    // As the page picks it: published, and with a picture to show.
+    open([
+      stage(1, {
+        practices: [
+          { ...practice, contentId: 'a', status: 'draft', thumbnailUrl: 'no' },
+          { ...practice, contentId: 'b', thumbnailUrl: null },
+          practice,
+        ],
+      }),
+    ]);
+    expect(says()).toContain('a picture from its practices stands here');
     expect(box()?.querySelector('img')?.getAttribute('src')).toBe(PRACTICE);
     if (component) unmount(component);
     open([stage(1)]);

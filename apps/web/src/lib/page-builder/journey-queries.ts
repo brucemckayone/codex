@@ -414,6 +414,8 @@ export interface JourneySellMedia {
    * so every reader treats `undefined` as "no uploaded hero" (`?? null`).
    */
   heroImageUrl?: string | null;
+  /** The guide's own photograph, uploaded, or null. OPTIONAL-additive. */
+  guidePictureUrl?: string | null;
   /**
    * The UPLOADED signature-image CDN URL (`courses.signatureImageKey` → `md.webp`),
    * or null when the creator has uploaded none — `guide.letter`'s sign-off mark.
