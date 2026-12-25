@@ -6146,7 +6146,7 @@
   "drawn_plans_promise": "Cancel any time. You pay through Stripe, and it opens straight away.",
   "drawn_plans_is_yours": "This is your plan",
   "drawn_plans_others": "The other plans",
-  "drawn_plans_others_say": "All of them, for as long as you stay.",
+  "drawn_plans_others_say": "Each is for as long as you stay, and you can move between them.",
   "drawn_plans_first": "{org} suggests this one.",
   "drawn_plans_blocked": "Put your own plan right first, and then you can change.",
   "drawn_plans_look_after": "Look after your plan",
