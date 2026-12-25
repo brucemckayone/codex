@@ -23,6 +23,11 @@
   import { toast } from '$lib/components/ui/Toast/toast-store';
   import * as Dialog from '$lib/components/ui/Dialog';
   import {
+    leavingWords,
+    titlesLeaving,
+  } from '$lib/components/studio/curriculum/leaving-library';
+  import * as m from '$paraglide/messages';
+  import {
     ChevronUpIcon,
     ChevronDownIcon,
     FileTextIcon,
@@ -53,6 +58,8 @@
     contentType: JourneyContentType;
     status: string;
     thumbnailUrl: string | null;
+    /** The server's word: a save would take it out of the public library. */
+    leavesLibrary: boolean;
   }
   interface LocalStage {
     key: string;
@@ -92,6 +99,8 @@
   let stages = $state<LocalStage[]>([]);
   let loadedForPage = $state<string | null>(null);
   let dirty = $state(false);
+  /** Whether anybody can join this portal now; undefined when not said. */
+  let joinable = $state<boolean | undefined>(undefined);
   let saving = $state(false);
   // Selection: a stage (practiceKey null) or a practice within it.
   let sel = $state<{ stageKey: string; practiceKey: string | null } | null>(null);
@@ -99,6 +108,7 @@
   const seeded = $derived(loadedForPage === pageId);
 
   function seed(curr: EditorCurriculum): void {
+    joinable = curr.joinable;
     stages = curr.stages.map((s) => ({
       key: uid(),
       id: s.id,
@@ -112,6 +122,7 @@
         contentType: p.contentType,
         status: p.status,
         thumbnailUrl: p.thumbnailUrl,
+        leavesLibrary: p.leavesLibrary === true,
       })),
     }));
     dirty = false;
@@ -137,6 +148,12 @@
   // Every stage needs a name and every practice its content — the save schema
   // enforces this too, but a client guard keeps Save honest + explains why.
   const invalid = $derived(stages.some((s) => !s.name.trim()));
+  /**
+   * What a save would take out of the public library, said at the Save. There
+   * before anything is changed: coming with the first letter typed, it would
+   * push the page down under the creator's hands.
+   */
+  const leaving = $derived(leavingWords(titlesLeaving(stages), joinable));
 
   const selStage = $derived(sel ? (stages.find((s) => s.key === sel.stageKey) ?? null) : null);
   const selPractice = $derived(
@@ -288,6 +305,7 @@
         practice.contentType = opt.contentType;
         practice.status = opt.status;
         practice.thumbnailUrl = opt.thumbnailUrl;
+        practice.leavesLibrary = opt.leavesLibrary === true;
         sel = { stageKey: stage.key, practiceKey: practice.key };
       }
     } else {
@@ -298,6 +316,7 @@
         contentType: opt.contentType,
         status: opt.status,
         thumbnailUrl: opt.thumbnailUrl,
+        leavesLibrary: opt.leavesLibrary === true,
       };
       stage.practices.push(practice);
       sel = { stageKey: stage.key, practiceKey: practice.key };
@@ -411,6 +430,7 @@
           {stages.length} {stages.length === 1 ? 'stage' : 'stages'} · {practiceCount}
           {practiceCount === 1 ? 'practice' : 'practices'}
         </p>
+        <p class="ce__rule">{m.studio_curriculum_rule()}</p>
       </div>
       <div class="ce__head-actions">
         <a href="/studio/journeys/{pageId}/page" class="ce__link">Edit sales page</a>
@@ -418,12 +438,15 @@
           type="button"
           class="ce__save"
           disabled={!dirty || saving || invalid}
+          aria-describedby={leaving ? 'ce-leaving' : undefined}
           onclick={handleSave}
         >
           {saving ? 'Saving…' : 'Save'}
         </button>
       </div>
     </div>
+    <!-- Always there, so it is spoken when a practice added makes it true. -->
+    <p class="ce__leaving" id="ce-leaving" role="status">{leaving}</p>
   </header>
 
   {#if !seeded && curriculumQuery.loading}
@@ -545,7 +568,12 @@
                         (sel = { stageKey: stage.key, practiceKey: practice.key })}
                     >
                       <span class="prow__glyph"><Glyph size={15} /></span>
-                      <span class="prow__title">{practice.title}</span>
+                      <span class="prow__words">
+                        <span class="prow__title">{practice.title}</span>
+                        {#if practice.leavesLibrary}
+                          <span class="prow__leaves">{m.studio_curriculum_leaves()}</span>
+                        {/if}
+                      </span>
                       {#if practice.status !== 'published'}
                         <span class="prow__badge">{practice.status}</span>
                       {/if}
@@ -871,6 +899,31 @@
     font-size: var(--text-sm);
     color: var(--color-text-muted);
   }
+  .ce__rule {
+    margin: var(--space-1) 0 0;
+    max-width: 65ch;
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal, 1.5);
+    color: var(--color-text-secondary);
+  }
+  .ce__leaving {
+    align-self: flex-end;
+    max-width: 65ch;
+    margin: 0;
+    padding: var(--space-3);
+    border: var(--border-width) var(--border-style) var(--color-status-warning-border);
+    border-radius: var(--radius-md);
+    background-color: var(--color-status-warning-surface);
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal, 1.5);
+    color: var(--color-status-warning-text);
+    overflow-wrap: anywhere;
+  }
+  .ce__leaving:empty {
+    position: absolute;
+    padding: 0;
+    border: 0;
+  }
   .ce__head-actions {
     display: flex;
     align-items: center;
@@ -1156,8 +1209,17 @@
     display: inline-flex;
     color: var(--color-text-secondary);
   }
-  .prow__title {
+  .prow__words {
+    display: grid;
     flex: 1;
+    gap: var(--space-0-5);
+    min-width: 0;
+  }
+  .prow__leaves {
+    font-size: var(--text-xs);
+    color: var(--color-status-warning-text);
+  }
+  .prow__title {
     min-width: 0;
     font-size: var(--text-sm);
     color: var(--color-text);
