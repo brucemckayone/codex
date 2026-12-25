@@ -30,7 +30,6 @@
   import {
     changeSubscriptionTier,
     createSubscriptionCheckoutSession,
-    keepCurrentPlan,
     previewSubscriptionTierChange,
   } from '$lib/remote/subscription.remote';
   import type {
@@ -41,6 +40,7 @@
   import type { JourneyCardView } from '$lib/page-builder';
   import type { PricingFaqItem } from '@codex/validation';
   import { emphasise, type MessagePart } from '$lib/pricing/emphasis';
+  import { createKeep, type KeepOutcome } from '$lib/pricing/keep.svelte';
   import {
     maxAnnualSavings,
     recommendedOf,
@@ -69,13 +69,11 @@
   import {
     pricingHighlight,
     waitingMoveBody,
-    waitingMoveKeepFailedLine,
     waitingMoveKeepLabel,
     waitingMoveKeptLine,
     waitingMoveLandedLine,
     waitingMoveTitle,
   } from '$lib/utils/plan-label';
-  import { scheduledElsewhereLine } from '$lib/utils/scheduled-elsewhere';
   import { logger } from '$lib/observability';
 
   let { data } = $props();
@@ -232,27 +230,7 @@
   );
 
   // ── Keep current plan (Codex-2hxff.16, data design §4) ────────────
-  /**
-   * What one press of Keep came to. `kept` carries the line it shows; `move`
-   * is what waited, whose kind words the line (Codex-2hxff.97).
-   */
-  type KeepOutcome =
-    | {
-        kind: 'kept';
-        move: PendingTierChange | null;
-        plan: string;
-        date: string | null;
-        amountCents: number | null;
-      }
-    | { kind: 'failed' }
-    | { kind: 'refused'; message: string }
-    | { kind: 'landed'; move: PendingTierChange | null }
-    | { kind: 'unconfirmed'; reload: boolean };
-  let keepLoading = $state(false);
-  /** The line under the notice. Never stored: gone on the next visit. */
-  let keepOutcome = $state<KeepOutcome | null>(null);
-  /** The move a failed Keep left in place, for its "still set" line. */
-  let keepFailedMove = $state<PendingTierChange | null>(null);
+  const keep = createKeep(standing, () => data.org.id);
   /**
    * Each outcome takes focus as it appears: the button pressed may have
    * gone with the notice, and the line is what changed.
@@ -442,7 +420,7 @@
    * and nothing waits (C2-W2). Without it, focus fell to <body>.
    */
   function tierChangeCloseFocus(): HTMLElement | null {
-    if (keepOutcome) {
+    if (keep.outcome) {
       return document.querySelector<HTMLElement>('[data-testid="plan-move-outcome"]');
     }
     const back = tierChangeOpener;
@@ -479,7 +457,7 @@
    * (`keep_first`); everything else opens the preview.
    */
   function chooseTier(tier: SubscriptionTier, isUpgrade: boolean) {
-    keepOutcome = null;
+    keep.clear();
     upgradeClearedMove = null;
     tierChangeDialogUpgrade = isUpgrade;
     if (standing.moveShown && isUpgrade) {
@@ -497,7 +475,7 @@
    * preview says so.
    */
   function chooseIntervalSwitch(tier: SubscriptionTier) {
-    keepOutcome = null;
+    keep.clear();
     upgradeClearedMove = null;
     tierChangeDialogUpgrade = false;
     if (standing.moveShown && billingInterval === 'year') {
@@ -604,94 +582,6 @@
   }
 
   /**
-   * Put the plan back, undoing the waiting move: one call, nothing charged,
-   * no confirmation (undoing is free, and the member can pick again at
-   * once). Says what it came to; the caller decides where to show it.
-   */
-  async function runKeep(): Promise<KeepOutcome> {
-    const move = standing.pendingMove;
-    try {
-      const result = await keepCurrentPlan({ organizationId: data.org.id });
-      if (!result.success) {
-        const failure = failureOf(result);
-        // The renewal it waited for has happened: the member is on the
-        // cheaper plan now, so the page reads it again (data design §4).
-        // A failure with no API answer may have kept it: read it again too.
-        if (
-          failure.detailsCode === 'MOVE_ALREADY_LANDED' ||
-          failure.code === undefined
-        ) {
-          return await rereadAfterKeep(
-            failure.detailsCode === 'MOVE_ALREADY_LANDED' ? 'landed' : 'unconfirmed',
-            move
-          );
-        }
-        // A Stripe schedule that isn't ours: a retry can't help.
-        const elsewhere = scheduledElsewhereLine(failure);
-        if (elsewhere) return { kind: 'refused', message: elsewhere };
-        logger.warn('pricing: keep current plan refused', {
-          status: failure.status,
-          code: failure.detailsCode ?? failure.code,
-        });
-        return { kind: 'failed' };
-      }
-      const plan = standing.planName;
-      standing.take(result.data);
-      await tellTheRest();
-      return {
-        kind: 'kept',
-        move,
-        plan,
-        date: standing.periodEnd,
-        amountCents: result.data?.amountCents ?? null,
-      };
-    } catch (error) {
-      logger.warn('pricing: keep current plan got no answer', {
-        error: error instanceof Error ? error.message : String(error),
-      });
-      return rereadAfterKeep('unconfirmed', move);
-    }
-  }
-
-  /** Read the subscription again after a Keep whose result isn't known here. */
-  async function rereadAfterKeep(
-    kind: 'landed' | 'unconfirmed',
-    move: PendingTierChange | null
-  ): Promise<KeepOutcome> {
-    try {
-      await invalidateAll();
-    } catch (refreshError) {
-      logger.warn('pricing: re-reading the plan after keep failed', {
-        error:
-          refreshError instanceof Error
-            ? refreshError.message
-            : String(refreshError),
-      });
-      return { kind: 'unconfirmed', reload: true };
-    }
-    return kind === 'landed' ? { kind, move } : { kind, reload: false };
-  }
-
-  /** Show what Keep came to under the notice (it takes focus). */
-  function showKeepOutcome(outcome: KeepOutcome, move: PendingTierChange | null) {
-    keepFailedMove = outcome.kind === 'failed' ? move : null;
-    keepOutcome = outcome;
-  }
-
-  /** The notice's Keep current plan (waiting-move states 2-4). */
-  async function handleKeepFromNotice() {
-    if (keepLoading) return;
-    const move = standing.pendingMove;
-    keepLoading = true;
-    keepOutcome = null;
-    try {
-      showKeepOutcome(await runKeep(), move);
-    } finally {
-      keepLoading = false;
-    }
-  }
-
-  /**
    * The dialog's Keep: Continue in `keep_first` goes on to the upgrade
    * preview; Keep Pro in `interval_while_moving` stops there (Q3: "keep Pro
    * first and then switch" is two things the member does).
@@ -704,13 +594,13 @@
     tierChangeKeepError = '';
     let outcome: KeepOutcome;
     try {
-      outcome = await runKeep();
+      outcome = await keep.run();
     } finally {
       tierChangeKeepLoading = false;
     }
     if (!tierChangeDialogOpen || tierChangeDialogTier?.id !== tier.id) return;
     if (outcome.kind === 'failed') {
-      tierChangeKeepError = keepFailedLine(move);
+      tierChangeKeepError = keep.failedLine(move);
       return;
     }
     if (outcome.kind === 'refused') {
@@ -730,14 +620,7 @@
       return;
     }
     closeTierChangeDialog();
-    showKeepOutcome(outcome, move);
-  }
-
-  /** "We couldn't keep Pro just now, so your move to Basic is still set…" */
-  function keepFailedLine(move: PendingTierChange | null): string {
-    return move
-      ? waitingMoveKeepFailedLine(move, standing.planName, formatSentenceDate)
-      : m.pricing_refusal_change_refused();
+    keep.show(outcome, move);
   }
 
   /**
@@ -1115,7 +998,7 @@
     <!-- A move to a cheaper plan waiting for the renewal (Codex-2hxff.16,
          T3: on screen only, no email). Read from the subscription this page
          already loads, so nothing re-checks in the background. -->
-    {#if standing.moveShown || keepOutcome}
+    {#if standing.moveShown || keep.outcome}
     <div class="plan-move">
     {#if standing.moveShown}
       <div data-testid="plan-move-notice">
@@ -1128,8 +1011,8 @@
             <Button
               variant="secondary"
               size="sm"
-              loading={keepLoading}
-              onclick={handleKeepFromNotice}
+              loading={keep.busy}
+              onclick={keep.fromNotice}
               data-testid="plan-move-keep"
             >
               {waitingMoveKeepLabel(standing.moveShown)}
@@ -1138,41 +1021,41 @@
         </Alert>
       </div>
     {/if}
-    {#if keepOutcome}
+    {#if keep.outcome}
       <!-- What Keep came to (states 3-4), keyed so each press's line is new
            and takes focus. -->
-      {#key keepOutcome}
+      {#key keep.outcome}
       <div
         class="plan-move__outcome"
         tabindex="-1"
         {@attach focusOnAppear}
         data-testid="plan-move-outcome"
-        data-outcome={keepOutcome.kind}
+        data-outcome={keep.outcome.kind}
       >
-        {#if keepOutcome.kind === 'kept'}
+        {#if keep.outcome.kind === 'kept'}
           <Alert variant="success">
             {waitingMoveKeptLine(
-              keepOutcome.move,
-              keepOutcome.plan,
-              keepOutcome.date ? formatSentenceDate(keepOutcome.date) : null,
-              keepOutcome.amountCents !== null
-                ? formatPrice(keepOutcome.amountCents)
+              keep.outcome.move,
+              keep.outcome.plan,
+              keep.outcome.date ? formatSentenceDate(keep.outcome.date) : null,
+              keep.outcome.amountCents !== null
+                ? formatPrice(keep.outcome.amountCents)
                 : null
             )}
           </Alert>
-        {:else if keepOutcome.kind === 'failed'}
-          <Alert variant="error">{keepFailedLine(keepFailedMove)}</Alert>
-        {:else if keepOutcome.kind === 'refused'}
-          <Alert variant="error">{keepOutcome.message}</Alert>
-        {:else if keepOutcome.kind === 'landed'}
+        {:else if keep.outcome.kind === 'failed'}
+          <Alert variant="error">{keep.failedLine(keep.failedMove)}</Alert>
+        {:else if keep.outcome.kind === 'refused'}
+          <Alert variant="error">{keep.outcome.message}</Alert>
+        {:else if keep.outcome.kind === 'landed'}
           <Alert variant="info">
-            {keepOutcome.move
-              ? waitingMoveLandedLine(keepOutcome.move)
+            {keep.outcome.move
+              ? waitingMoveLandedLine(keep.outcome.move)
               : m.pricing_refusal_change_unconfirmed()}
           </Alert>
         {:else}
           <Alert variant="error">
-            {keepOutcome.reload
+            {keep.outcome.reload
               ? m.pricing_refusal_change_unconfirmed_reload()
               : m.pricing_refusal_change_unconfirmed()}
           </Alert>
