@@ -11,6 +11,7 @@
   import * as m from '$paraglide/messages';
   import Icon from '../parts/Icon.svelte';
   import Sheet from '../parts/Sheet.svelte';
+  import { carry, type Go } from './carry';
   import Choices from './Choices.svelte';
   import type { ChoiceGroup, Filter } from './filter.svelte';
 
@@ -27,11 +28,13 @@
     replace?: boolean;
     /** The finding line: opened from low on the screen, it comes up with it. */
     line?: HTMLElement | null;
+    /** The page goes to each address itself (`./carry`). Without it they are links. */
+    go?: Go;
     /** The list. */
     children: Snippet;
   }
 
-  const { filter, groups, clear, show, some, replace = false, line = null, children }: Props = $props();
+  const { filter, groups, clear, show, some, replace = false, line = null, go, children }: Props = $props();
 
   /** Something was chosen in the sheet already: what comes after takes its place. */
   let sat = $state(false);
@@ -69,14 +72,19 @@
   }
 
   /** Clear goes as it is pressed: the focus stays among the choices. */
-  function toChoices(event: MouseEvent & { currentTarget: HTMLElement }) {
+  function toChoices(event: MouseEvent & { currentTarget: HTMLElement }, href: string) {
     const box = event.currentTarget.closest('.fl, [role="dialog"]');
     box?.querySelector<HTMLElement>('.fl__g a')?.focus({ preventScroll: true });
+    carry(event, href, go);
   }
 
+  /** Its own button: a layer over a page that has a filter too is not the only one. */
+  const buttonOf = () =>
+    document.querySelector<HTMLElement>(`[data-filters][aria-controls="fl-${filter.name}"]`);
   function shut() {
+    const button = buttonOf();
     filter.shut();
-    (line ?? document).querySelector<HTMLElement>('[data-filters]')?.focus({ preventScroll: true });
+    button?.focus({ preventScroll: true });
   }
   function onkeydown(event: KeyboardEvent) {
     if (event.key !== 'Escape') return;
@@ -93,7 +101,7 @@
       data-sveltekit-noscroll
       data-sveltekit-keepfocus
       data-sveltekit-replacestate={step ? undefined : ''}
-      onclick={toChoices}
+      onclick={(event) => toChoices(event, clear)}
     >{m.yl_clear()}</a>
   {/if}
 {/snippet}
@@ -108,14 +116,14 @@
         {@render clearLink(!replace)}
         <button type="button" aria-label={m.common_close()} onclick={shut}><Icon name="close" /></button>
       </div>
-      <div class="fl__in"><Choices {groups} {replace} /></div>
+      <div class="fl__in"><Choices {groups} {replace} {go} /></div>
     </aside>
   {/if}
 </div>
 
 <Sheet bind:open={() => filter.sheet, (open) => open || filter.lower()} title={m.yl_filters()}>
   {#snippet top()}{@render clearLink(!replace && !sat)}{/snippet}
-  <Choices {groups} replace={replace || sat} onchoose={() => (sat = true)} />
+  <Choices {groups} replace={replace || sat} onchoose={() => (sat = true)} {go} />
   {#snippet foot()}
     <button class="dr-btn" type="button" disabled={!some} onclick={filter.lower}>{show}</button>
   {/snippet}
