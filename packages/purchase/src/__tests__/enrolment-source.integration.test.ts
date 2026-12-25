@@ -131,10 +131,25 @@ describe('how somebody came to be in a portal, once they pay for it', () => {
     expect((await row(member)).source).toBe('course_subscription');
   });
 
+  it("somebody on the portal's own plan who buys it has bought it", async () => {
+    await takeItsPlan(member);
+    const before = await row(member);
+    expect(before.source).toBe('course_subscription');
+    await buy(member);
+    expect(await row(member)).toMatchObject({
+      source: 'course_purchase',
+      id: before.id,
+      enrolledAt: before.enrolledAt,
+    });
+  });
+
   it('nothing is said over a purchase', async () => {
     await buy(member);
+    const before = await row(member);
     await takeItsPlan(member);
-    expect((await row(member)).source).toBe('course_purchase');
+    // Nor is the record touched by buying it again.
+    await buy(member);
+    expect(await row(member)).toEqual(before);
   });
 
   it("another person's record is not touched", async () => {
