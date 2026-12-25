@@ -327,9 +327,16 @@ function inDrawing(
   return copy.querySelectorAll('*')[at];
 }
 
-/** A dialog lies over the whole of it. */
-export const isCovered = (main: Element): boolean =>
-  [...main.querySelectorAll('dialog[open]')].some((one) => {
+/**
+ * A dialog lies over the whole screen: the menu of a phone, the finish of a
+ * portal. The app's shared one stands under the body, not in the page.
+ */
+export const isCovered = (): boolean =>
+  [
+    ...document.querySelectorAll(
+      'dialog[open], [role="dialog"], [role="alertdialog"]'
+    ),
+  ].some((one) => {
     const { left, top, right, bottom } = one.getBoundingClientRect();
     return (
       left < 1 && top < 1 && right > innerWidth - 1 && bottom > innerHeight - 1
@@ -397,7 +404,7 @@ export function takeStill(main: HTMLElement, layout: HTMLElement): Still {
   const page = document.createElement('div');
   page.className = 'dr-was__page';
   // Under a dialog that hides all of it there was no page to be seen: only its paper leaves.
-  const originals = isCovered(main) ? [] : [...main.children];
+  const originals = isCovered() ? [] : [...main.children];
   for (const node of originals) {
     const copy = copying.of(node);
     if (copy) page.appendChild(copy);

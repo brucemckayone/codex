@@ -382,7 +382,7 @@ describe('a step within one page', () => {
 
   const LINE = (id: string, y: number) =>
     `<li data-box="20 ${y} 200 40"><a href="/journeys/p/dashboard?at=${id}" data-box="20 ${y} 200 40"><b data-travels="words:practice/${id}" data-box="20 ${y} 150 20" style="font-size: 16px">${id}</b></a></li>`;
-  const LIST = LINE('fork', 300) + LINE('drum', 360);
+  const LIST = LINE('fork', 300) + LINE('drum', 360) + LINE('bell', 420);
   const practice = (id: string) =>
     `<article class="dr-page" data-box="0 0 1000 1400"><ul data-box="0 280 220 200">${LIST}</ul>
     <h1 data-travels="words:practice/${id}" data-box="300 20 600 50" style="font-size: 40px">${id}</h1></article>`;
@@ -398,12 +398,17 @@ describe('a step within one page', () => {
   });
 
   it('takes it home to that line on Back', () => {
-    stand(practice('drum'));
-    navigate(step('drum', 'fork', BACK), practice('fork'));
-    expect(goes()).toEqual(['drum']);
-    const [from, to] = at(ran.find((one) => one.el === flies()[0]));
-    expect(from).toContain('300.00px,');
-    expect(to).toContain('20.00px,');
+    // The second was opened from its line before this; the third never was.
+    for (const id of ['drum', 'bell']) {
+      stand(practice(id));
+      navigate(step(id, 'fork', BACK), practice('fork'));
+      expect(goes()).toEqual([id]);
+      const [from, to] = at(ran.find((one) => one.el === flies()[0]));
+      expect(from).toContain('300.00px,');
+      expect(to).toContain('20.00px,');
+      landNow();
+      ran = [];
+    }
   });
 
   it('is only the soak from a button that is no line of it', () => {
@@ -417,14 +422,22 @@ describe('a step within one page', () => {
     expect(of('h1')).toHaveLength(2);
   });
 
+  /** As the app's shared dialog stands: under the body, not in the page. */
+  const finishes = () => {
+    const finish = document.createElement('div');
+    finish.setAttribute('role', 'dialog');
+    finish.setAttribute('data-box', '0 0 1000 800');
+    finish.innerHTML = '<button>Go on</button>';
+    document.body.appendChild(finish);
+    return finish;
+  };
+
   it('comes in alone from under a finish that hid the page', () => {
-    stand(
-      practice('fork') +
-        '<dialog open data-box="0 0 1000 800"><button>Go on</button></dialog>'
-    );
+    stand(practice('fork'));
+    const finish = finishes();
     navigate(
       step('fork', 'drum', {
-        event: press(main().querySelector('button') ?? undefined),
+        event: press(finish.querySelector('button') ?? undefined),
       }),
       practice('drum')
     );
@@ -432,6 +445,21 @@ describe('a step within one page', () => {
     expect(flies()).toHaveLength(0);
     expect(of('.dr-was *')).toHaveLength(0);
     expect(of('h1').map((one) => one.frames)).toEqual([{ opacity: [0, 1] }]);
+    landNow();
+
+    // Nor does what both views have: it was not seen where it stood.
+    stand(PRACTICE);
+    finishes();
+    navigate(step('fork', 'home'), INSIDE);
+    expect(flies()).toHaveLength(0);
+  });
+
+  it('wears the dark of the page it goes to', () => {
+    const dark = (page: string) => page.replace('dr-page', 'dr-page in-dark');
+    stand(dark(PRACTICE));
+    navigate(step('fork', 'home'), dark(INSIDE));
+    expect(flies()).toHaveLength(4);
+    expect(flies().every((el) => el.classList.contains('in-dark'))).toBe(true);
   });
 
   it('does not take two pages for one because they begin alike', () => {
@@ -484,6 +512,35 @@ describe('words on their way', () => {
     ).toEqual(['1.0000', '2.0000']);
   });
 
+  it('come to lie on the line they stand for, wherever the copy sets its own', () => {
+    const real = Range.prototype.getClientRects;
+    Range.prototype.getClientRects = function (this: Range) {
+      return this.startContainer.parentElement?.closest('.dr-fly')
+        ? ([new DOMRect(3, 7, 100, 20)] as unknown as DOMRectList)
+        : real.call(this);
+    };
+    stand(HOME);
+    navigate(
+      go('/', '/content/1', { event: press(link('/content/1')) }),
+      PIECE
+    );
+    // The title's line is 40 high from 580: its middle is at 600, the copy's at 17.
+    const [now] = flies().filter((el) => el.matches('.dr-fly--words'));
+    expect(at(ran.find((one) => one.el === now))[1]).toContain(
+      'translate(17.00px,583.00px)'
+    );
+  });
+
+  it('do not go when they are other words', () => {
+    stand(HOME);
+    navigate(
+      go('/', '/content/1', { event: press(link('/content/1')) }),
+      PIECE.replace('>Breath 1<', '>Another name<')
+    );
+    expect(document.querySelectorAll('.dr-fly--words')).toHaveLength(0);
+    expect(document.querySelectorAll('.dr-fly--picture')).not.toHaveLength(0);
+  });
+
   it('show the larger of the two on the way: it comes at once, or goes late', () => {
     const comes = (from: string, to: string, more: Partial<Moving>) => {
       stand(from);
@@ -519,7 +576,8 @@ describe('a drawing on its way', () => {
     expect(was?.querySelector('.n560')).not.toBeNull();
     const way = (el: Element | undefined) =>
       ran.find(
-        (one) => one.el === el && 'transform' in (one.frames as Keyframe[])[0]
+        (one) =>
+          one.el === el && 'transform' in ((one.frames as Keyframe[])[0] ?? {})
       );
     // From the lines themselves (40, 500 wide), not from the box round them.
     expect(at(way(was))[0]).toBe('translate(40.00px,20.00px) scale(1.0000)');

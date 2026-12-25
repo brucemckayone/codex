@@ -251,7 +251,19 @@ describe('the copy of the page that leaves', () => {
     expect(still.el.textContent).toBe('');
     expect(still.parts()).toHaveLength(0);
     expect(still.el.style.backgroundColor).toBe('rgb(250, 243, 230)');
-    // One that is shut hides nothing.
+    // The app's own stands under the body, beside the page.
+    const over = (box: string) => {
+      const { main } = stand('<p>Words</p>');
+      const one = document.createElement('div');
+      one.setAttribute('role', 'dialog');
+      one.setAttribute('data-box', box);
+      document.body.appendChild(one);
+      return takeStill(main, main.parentElement as HTMLElement).el.textContent;
+    };
+    expect(over(all)).toBe('');
+    // A drawer beside which the page is still seen hides nothing.
+    expect(over(`0 0 ${innerWidth - 300} ${innerHeight}`)).toContain('Words');
+    // Nor does one that is shut.
     const shut = stand(
       `<p>Words</p><dialog data-box="${all}">Finished</dialog>`
     );
