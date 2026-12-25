@@ -11,8 +11,7 @@
  * stands above it and is not sent with it.
  */
 
-/** Pictures it can print into the page at once. */
-export const WINS = 7;
+import { WINS } from './shader-size';
 
 export const FRAG = [
   `#version 300 es`,

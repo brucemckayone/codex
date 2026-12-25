@@ -19,7 +19,13 @@
 
   const { lead, beside, onplay }: Props = $props();
   const href = (piece: FrontPiece) => buildContentUrl(page.url, { slug: piece.slug, id: piece.id });
+  /**
+   * Asked for in a way the drawing may use. Where whoever keeps the picture
+   * does not lend it out it is asked for plainly, and stands as it is.
+   */
+  let lent = $state(true);
   let lost = $state(false);
+  const failed = () => (lent ? (lent = false) : (lost = true));
 </script>
 
 <section class="fp-liq" aria-labelledby="fp-try">
@@ -34,8 +40,8 @@
         alt=""
         loading="lazy"
         decoding="async"
-        crossorigin="anonymous"
-        onerror={() => (lost = true)}
+        crossorigin={lent ? 'anonymous' : undefined}
+        onerror={failed}
       />
       {#if lead.preview}
         <button type="button" class="fp-shot__b" aria-label={m.drawn_front_play_of({ title: lead.title })} onclick={(e) => onplay(lead, e.currentTarget)}>

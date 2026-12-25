@@ -682,7 +682,7 @@
 
 /* ── Still: until the drawing is there, and where there can be none ──
    Plain paper and one plain dark stretch, so every word can be read. */
-.fp:not([data-drawn]) .fp-burn {
+.fp:not([data-settled]) .fp-burn {
   background: linear-gradient(
     var(--fp-paper),
     #f3a050 38svh,
@@ -690,7 +690,7 @@
     var(--fp-dark) 96svh
   );
 }
-.fp:not([data-drawn]) .fp-soil {
+.fp:not([data-settled]) .fp-soil {
   background: linear-gradient(
     var(--fp-dark) calc(100% - 40svh),
     var(--fp-paper)
