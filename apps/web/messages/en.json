@@ -5389,5 +5389,14 @@
   "drawn_removed": "{title} is off Carry on. It is still in your library.",
   "drawn_remove_failed": "It could not be taken off. Try again.",
   "drawn_remove_undo_failed": "That could not be undone. {title} is still off Carry on.",
-  "drawn_topics_failed": "The topics could not be read just now."
+  "drawn_topics_failed": "The topics could not be read just now.",
+  "drawn_pieces_failed": "The library could not be read just now.",
+  "drawn_gates_failed": "The portals could not be read just now.",
+  "drawn_how_other_plan": "With another plan",
+  "drawn_new_what": "New. {what}",
+  "drawn_topics_all": "All {count} topics",
+  "drawn_topics_fewer": "Fewer topics",
+  "drawn_place_renews": "It renews on {date}.",
+  "drawn_path_left": "{done} of {total} practices done, about {time} to go.",
+  "drawn_path_done": "{done} of {total} practices done."
 }

@@ -871,6 +871,28 @@ describe('For you (its load reads nothing since part 10.10)', () => {
     expect(view?.remember).toMatch(/^2026-12-13\.[0-9a-z]+$/);
   });
 
+  it('says which of the org’s two lists was not read, and keeps no picks made without one', () => {
+    expect(forYou()?.data.fromOrg.unread).toEqual({
+      pieces: false,
+      portals: false,
+    });
+    const noPortals = forYou({
+      catalogue: forYouCatalogue({ portals: { ok: false } }) as never,
+    });
+    expect(noPortals?.data.fromOrg.unread).toEqual({
+      pieces: false,
+      portals: true,
+    });
+    expect(noPortals?.remember).toBeNull();
+    const noFilms = forYou({
+      catalogue: forYouCatalogue({
+        kinds: { video: { ok: false }, audio: NONE, written: NONE },
+      }) as never,
+    });
+    expect(noFilms?.data.fromOrg.unread.pieces).toBe(true);
+    expect(noFilms?.remember).toBeNull();
+  });
+
   it('the same picks first seen on an earlier day go to the foot, and nothing is written', () => {
     const key = forYou()?.remember?.split('.')[1];
     const earlier = forYou({}, { picksMemory: `2026-12-10.${key}` });

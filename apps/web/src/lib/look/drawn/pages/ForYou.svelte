@@ -11,6 +11,12 @@
   What streams stands as its own waiting shape until it is in, and a read that
   failed says so: it never looks like "nothing here".
 -->
+<script module lang="ts">
+  import sheet from '../styles/foryou.css?url';
+
+  export { sheet };
+</script>
+
 <script lang="ts">
   import { page } from '$app/state';
   import {
@@ -67,8 +73,10 @@
   import {
     beginWith,
     CARRY_SHOWN,
+    EXPLORE,
     GATES_SHOWN,
     gatesOf,
+    isPicked,
     NEW_SHOWN,
     pickedPieces,
     TOPICS_SHOWN,
@@ -217,9 +225,14 @@
 
   let deck = $state<PortalDeck>();
   let deckAt = $state(0);
+  let allTopics = $state(false);
 
   // ── The org's half, in a line ───────────────────────────────────────
-  const nothing = $derived(pool.length === 0 && data.fromOrg.portals.length === 0);
+  // Empty because it has none, and never because it was not read.
+  const unread = $derived(data.fromOrg.unread);
+  const nothing = $derived(
+    pool.length === 0 && data.fromOrg.portals.length === 0 && !unread.pieces && !unread.portals
+  );
   /** A small library: everything in it is above already, and nothing is left for here. */
   let allAbove = $state(false);
   $effect(() => {
@@ -228,6 +241,8 @@
       if (!live) return;
       allAbove =
         pool.length > 0 &&
+        !unread.pieces &&
+        !unread.portals &&
         reads.every((read) => read.ok) &&
         pickedShown(reads).length + also(reads).length === 0 &&
         topics.ok &&
@@ -261,10 +276,12 @@
         {@const shown = pickedShown(reads)}
         {@const tall = shown.length > 2}
         {#if shown.length > 0}
-          <Row class="fy-picked" title={m.drawn_picked({ org: org.name })} level={3} cols={tall ? 3 : 2} items={shown} key={(piece) => piece.id}>
+          {@const own = isPicked(shown)}
+          <Row class="fy-picked" title={own ? m.drawn_picked({ org: org.name }) : m.for_you_picked_newest({ org: org.name })} level={3} cols={tall ? 3 : 2} items={shown} key={(piece) => piece.id}>
             {#snippet card(piece)}
               {@const href = hrefOf(piece)}
-              <Card {...cardOf(piece)} {href} level={4} shape={tall ? 'tall' : 'wide'} sizes="(max-width: 43.75rem) 74vw, 34rem" finished={finished.has(piece.id)}>
+              {@const drawn = cardOf(piece)}
+              <Card {...drawn} what={own && !piece.featured ? m.drawn_new_what({ what: drawn.what }) : drawn.what} {href} level={4} shape={tall ? 'tall' : 'wide'} sizes="(max-width: 43.75rem) 74vw, 34rem" finished={finished.has(piece.id)}>
                 {#snippet menu()}{@render more(piece, reads[3])}{/snippet}
               </Card>
               <PickVerb {piece} {href} access={reads[3]} />
@@ -373,11 +390,13 @@
               link={{ href: '/portals', label: only ? m.for_you_portals_all() : m.drawn_portals_all({ count: String(cards.length) }) }}
               arrows={only ? undefined : arrows}
             />
-            {#if only}
-              <PortalBand card={only} href={insideOf(only)} at={atOf(only)} />
+            <!-- An each of one, never an {#if}: its child would be drawn once more
+                 with the next page's null before it goes (async mode). -->
+            {#each only ? [only] : [] as card (card.pageId)}
+              <PortalBand {card} href={insideOf(card)} at={atOf(card)} alone />
             {:else}
               <PortalDeck {cards} hrefOf={insideOf} {atOf} bind:index={deckAt} bind:this={deck} />
-            {/if}
+            {/each}
           </section>
         {/if}
       {/snippet}
@@ -426,6 +445,7 @@
       <p>{theirsLine}</p>
     </div>
 
+    {#if unread.pieces}<Failed say={m.drawn_pieces_failed()} />{/if}
     {#if !data.fromOrg.pickedAtFoot}{@render pickedRow()}{/if}
 
     <Awaits value={data.fromOrg.topics}>
@@ -440,10 +460,18 @@
               id="{uid}-t"
               level={3}
               title={m.drawn_topics()}
-              link={{ href: '/browse', label: topics.length > TOPICS_SHOWN ? m.for_you_topics_all({ count: String(topics.length) }) : m.drawn_topics_explore() }}
+              link={{ href: EXPLORE, label: m.drawn_topics_explore() }}
+              more={topics.length > TOPICS_SHOWN
+                ? {
+                    label: allTopics ? m.drawn_topics_fewer() : m.drawn_topics_all({ count: String(topics.length) }),
+                    open: allTopics,
+                    list: `${uid}-tl`,
+                    press: () => (allTopics = !allTopics),
+                  }
+                : null}
             />
-            <ul>
-              {#each topics.slice(0, TOPICS_SHOWN) as topic (topic.id)}
+            <ul id="{uid}-tl">
+              {#each allTopics ? topics : topics.slice(0, TOPICS_SHOWN) as topic (topic.id)}
                 <li>
                   <a class="fy-t" href="/topics/{topic.slug}" data-topic-way={topic.slug}>
                     <Photo class="fy-t__p" src={topic.coverImageUrl} kind="written" sizes="6rem" />
@@ -465,7 +493,7 @@
       {#snippet children(reads)}
         {@const shown = also(reads)}
         {#if shown.length > 0}
-          <Row title={m.drawn_also()} level={3} link={{ href: '/browse', label: m.drawn_topics_explore() }} items={shown} key={(piece) => piece.id}>
+          <Row title={m.drawn_also()} level={3} link={{ href: EXPLORE, label: m.drawn_topics_explore() }} items={shown} key={(piece) => piece.id}>
             {#snippet card(piece)}
               <Card {...cardOf(piece)} href={hrefOf(piece)} level={4} how={howPiece(piece, reads[3])} finished={finished.has(piece.id)}>
                 {#snippet menu()}{@render more(piece, reads[3])}{/snippet}
@@ -478,7 +506,9 @@
 
     {#if data.fromOrg.pickedAtFoot}{@render pickedRow()}{/if}
 
-    {#if data.fromOrg.portals.length > 0}
+    {#if unread.portals}
+      <Failed say={m.drawn_gates_failed()} />
+    {:else if data.fromOrg.portals.length > 0}
       <Awaits value={gateReads}>
         {#snippet waiting()}<Waiting count={2} cols={2} />{/snippet}
         {#snippet children([mine, access])}

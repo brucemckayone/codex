@@ -8,6 +8,8 @@ import { LOOK_KEY } from '@codex/validation/pure';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('$app/environment', () => ({ browser: true, dev: true }));
+// A test's document fetches nothing, so nothing would ever be here.
+vi.mock('$lib/look/sheet-is-here', () => ({ sheetIsHere: () => undefined }));
 vi.mock('$lib/look/drawn/sheets', () => ({ FONTS: 'f', SHEETS: ['s'] }));
 vi.mock('$lib/look/drawn/lands', () => ({ landOf: () => 'sea' }));
 vi.mock('$lib/look/drawn/frame/Start.svelte', () => ({ default: 'Start' }));
@@ -23,6 +25,7 @@ const dataOf = (slug: string, look: string | null) => ({
       tokenOverrides: look ? JSON.stringify({ [LOOK_KEY]: look }) : null,
     },
   },
+  inside: true,
   versions: { library: 1 },
 });
 
@@ -41,6 +44,7 @@ async function run(data: object, id: string) {
 const FOR_YOU = '/_org/[slug]/(space)';
 const NEW = '/_org/[slug]/(space)/new';
 const STUDIO = '/_org/[slug]/studio';
+const EXPLORE = '/_org/[slug]/(space)/explore';
 
 describe('the org layout’s load', () => {
   it('never reads where it is in a space without a look, so no move runs it again', async () => {
@@ -60,6 +64,16 @@ describe('the org layout’s load', () => {
     const first = await run(data, FOR_YOU);
     expect(first.asked).toBe(true);
     expect((await run(data, NEW)).given).toBe(first.given);
+  });
+
+  it('gives a visitor today’s page, brand and all, where nothing is drawn for them', async () => {
+    const data = {
+      ...dataOf('of-blood-and-bones', 'drawn'),
+      inside: false,
+    };
+    for (const place of [FOR_YOU, EXPLORE]) {
+      expect((await run(data, place)).given).toMatchObject({ look: null });
+    }
   });
 
   it('gives a new one when the server has answered again, or the look changes', async () => {

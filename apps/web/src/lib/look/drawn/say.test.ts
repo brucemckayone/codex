@@ -49,6 +49,20 @@ describe('how a piece is had', () => {
     expect(either).not.toBe(howPiece(paid, read(NOBODY)));
   });
 
+  it('never offers a member the membership they have', () => {
+    const member = read({ ...NOBODY, tierId: 'other' });
+    const words = howPiece(both, member);
+    expect(words).toContain('£12.99');
+    expect(words).not.toMatch(/membership/i);
+    const onlyPlan = {
+      id: 'm',
+      isTierGated: true,
+      includedInTierIds: ['soul'],
+    };
+    expect(howPiece(onlyPlan, read(NOBODY))).toMatch(/membership/i);
+    expect(howPiece(onlyPlan, member)).not.toMatch(/membership/i);
+  });
+
   it('says nothing once it is open to them', () => {
     expect(howPiece(paid, read({ ...NOBODY, bought: ['p'] }))).toBeNull();
     expect(howPiece(both, read({ ...NOBODY, tierId: 'soul' }))).toBeNull();
