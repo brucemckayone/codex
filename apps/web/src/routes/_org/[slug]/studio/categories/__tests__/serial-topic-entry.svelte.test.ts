@@ -54,6 +54,7 @@ function category(overrides: Partial<MockCategory> = {}): MockCategory {
     name: 'Breathwork',
     slug: 'breathwork',
     description: null,
+    leadIn: null,
     icon: null,
     coverImageKey: null,
     coverImageUrl: null,

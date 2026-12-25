@@ -193,7 +193,7 @@ app.get(
  *
  * The slot's version suffix is the shape of the cached value. `v2` holds keys
  * instead of `public:topics`'s finished URLs; `v3` adds `contentCount`, so a
- * 2h-old `v2` row with no counts is never read. Bump the SLOT, not
+ * 2h-old `v2` row with no counts is never read; `v4` adds `leadIn`, likewise. Bump the SLOT, not
  * `CacheType.CATEGORIES`: the slot is part of the data key only, while every
  * invalidation (here, organization-api's org delete, worker-utils' member
  * departure) bumps the version under the CATEGORIES id. The workers deploy one
@@ -217,6 +217,7 @@ app.get(
           name: row.name,
           slug: row.slug,
           description: row.description,
+          leadIn: row.leadIn,
           icon: row.icon,
           sortOrder: row.sortOrder,
           coverImageKey: row.coverImageKey,

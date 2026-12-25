@@ -140,6 +140,7 @@ export class CategoriesService extends BaseService {
             name: validated.name,
             slug,
             description: validated.description ?? null,
+            leadIn: validated.leadIn ?? null,
             icon: validated.icon ?? null,
             coverImageKey: validated.coverImageKey ?? null,
             sortOrder: validated.sortOrder ?? 0,

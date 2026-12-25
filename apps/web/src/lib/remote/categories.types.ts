@@ -28,6 +28,8 @@ export interface StudioCategory {
   name: string;
   slug: string;
   description: string | null;
+  /** The few words that lead its name; at most `TOPIC_LEAD_IN_MAX_LENGTH`. */
+  leadIn: string | null;
   icon: string | null;
   coverImageKey: string | null;
   coverImageUrl: string | null;
@@ -47,6 +49,7 @@ export function toStudioCategory(
     name: row.name,
     slug: row.slug,
     description: row.description ?? null,
+    leadIn: row.leadIn ?? null,
     icon: row.icon ?? null,
     coverImageKey: row.coverImageKey ?? null,
     coverImageUrl: row.coverImageUrl ?? null,

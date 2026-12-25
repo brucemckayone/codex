@@ -267,6 +267,34 @@ describe('CategoriesService', () => {
       );
     });
 
+    it('keeps the words that lead its name unless an update says otherwise', async () => {
+      const space = { creatorId, organizationId: null };
+      const { id } = await service.create(
+        { name: `Bone ${uniqueToken()}`, leadIn: '  To mend  ' },
+        space
+      );
+      const words = async () => (await service.get(id, space))?.leadIn;
+      expect(await words()).toBe('To mend');
+
+      // A form opened before the box existed sends every field but this one.
+      await service.update(
+        id,
+        { name: 'Bone', description: 'Of bones', icon: null, sortOrder: 2 },
+        space
+      );
+      expect(await words()).toBe('To mend');
+
+      await service.update(id, { leadIn: 'To hold' }, space);
+      expect(await words()).toBe('To hold');
+      await service.update(id, { leadIn: '   ' }, space);
+      expect(await words()).toBeNull();
+
+      await expect(
+        service.update(id, { leadIn: 'a'.repeat(41) }, space)
+      ).rejects.toThrow('40 characters or less');
+      expect((await service.create({ name: 'Ash' }, space)).leadIn).toBeNull();
+    });
+
     it('throws CategoryNotFoundError when updating a different creator category', async () => {
       const token = uniqueToken();
       const foreign = takeFirst(
