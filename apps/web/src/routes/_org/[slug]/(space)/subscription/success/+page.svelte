@@ -27,18 +27,13 @@
   — intentionally kept separate so each flow can evolve independently.
 -->
 <script lang="ts">
-  import { invalidate } from '$app/navigation';
   import * as m from '$paraglide/messages';
-  import {
-    invalidateCollection,
-    loadSubscriptionFromServer
-  } from '$lib/collections';
+  import { memberArrival } from '$lib/checkout/member-arrival.svelte';
   import {
     AlertCircleIcon,
     CheckCircleIcon,
     ClockIcon
   } from '$lib/components/ui/Icon';
-  import { CappedChecks } from '$lib/utils/capped-checks.svelte';
   import type { PageData } from './$types';
 
   interface Props {
@@ -47,57 +42,17 @@
 
   const { data }: Props = $props();
 
-  const verification = $derived(data.verification);
-  const isComplete = $derived(
-    verification?.sessionStatus === 'complete' && !!verification?.subscription
-  );
-  const isExpired = $derived(verification?.sessionStatus === 'expired');
-
-  // Capped checks — as the checkout/success page. We check until either the
-  // subscription row appears (webhook landed) OR Stripe says the session
-  // expired, about six times over the first minute, then stop and offer
-  // Check again. A null `verification` is treated as still-pending
-  // (transient ecom-api failure) so the user doesn't get stuck on an error,
-  // unless the load says the failure is one a retry will not change.
-  const waiting = $derived(!isComplete && !isExpired && !data.verifyFailed);
-  const checks = new CappedChecks(() => invalidate('subscription:verify'));
-
-  $effect(() => {
-    if (!waiting) return;
-    return checks.start();
-  });
-
-  const shouldRetry = $derived(waiting && !checks.exhausted);
-  /** The checks ran out with Stripe saying paid: our record is late. */
-  const paidButLate = $derived(verification?.sessionStatus === 'complete');
-
-  const subscription = $derived(verification?.subscription);
-
-  // Once, when it lands (WEB-04): a first subscription is in no collection
-  // yet, so its org is loaded by id; the library gains what the tier opens.
-  // A duplicate changes neither.
-  let collectionsRefreshed = false;
-  $effect(() => {
-    if (!isComplete || !subscription || subscription.duplicateOf) return;
-    if (collectionsRefreshed) return;
-    collectionsRefreshed = true;
-    void loadSubscriptionFromServer(
-      subscription.organizationId,
-      subscription.organizationSlug
-    );
-    void invalidateCollection('library');
-  });
+  // Which state it is, when it asks again, and what it refreshes once.
+  const arrival = memberArrival(() => data);
+  const view = $derived(arrival.view);
+  const subscription = $derived(arrival.subscription);
   const orgName = $derived(data.org?.name ?? 'Codex');
   const libraryUrl = '/library';
 
   // A second subscription to this org: it names the one the user keeps.
-  const kept = $derived(subscription?.duplicateOf);
+  const kept = $derived(arrival.kept);
   // Paid for another tier than the one kept: point at Change plan.
-  const otherTierName = $derived(
-    kept && subscription && kept.tierId !== subscription.tierId
-      ? subscription.tierName
-      : null
-  );
+  const otherTierName = $derived(arrival.otherTierName);
   const duplicateTitle = $derived(
     kept && subscription
       ? m.subscription_duplicate_title({
@@ -150,7 +105,7 @@
         {/if}
       </div>
 
-    {:else if isComplete}
+    {:else if view === 'complete'}
       <div class="subscription-success__icon">
         <svg
           class="checkmark"
@@ -185,7 +140,7 @@
         </a>
       </div>
 
-    {:else if shouldRetry}
+    {:else if view === 'confirming'}
       <div class="subscription-success__icon" role="status" aria-live="polite">
         <div class="subscription-success__spinner"></div>
       </div>
@@ -194,7 +149,7 @@
         {m.checkout_success_confirming_description()}
       </p>
 
-    {:else if isExpired}
+    {:else if view === 'expired'}
       <div
         class="subscription-success__icon subscription-success__icon--pending"
       >
@@ -213,7 +168,7 @@
         </a>
       </div>
 
-    {:else if data.verifyFailed}
+    {:else if view === 'error'}
       <!-- The verify failed in a way a retry will not change (a 4xx): say we
            could not verify it, rather than implying it is still processing. -->
       <div
@@ -244,7 +199,7 @@
       >
         <ClockIcon size={48} />
       </div>
-      {#if paidButLate}
+      {#if view === 'late'}
         <h1 class="subscription-success__title">{m.checkout_late_title()}</h1>
         <p class="subscription-success__description">
           {m.checkout_late_description()}
@@ -261,10 +216,10 @@
         <button
           type="button"
           class="subscription-success__btn subscription-success__btn--primary"
-          aria-busy={checks.checking}
-          onclick={() => checks.checkOnce()}
+          aria-busy={arrival.checking}
+          onclick={() => arrival.checkAgain()}
         >
-          {checks.checking ? m.checkout_checking() : m.checkout_check_again()}
+          {arrival.checking ? m.checkout_checking() : m.checkout_check_again()}
         </button>
         <a
           href={libraryUrl}

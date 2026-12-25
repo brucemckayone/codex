@@ -14,6 +14,7 @@
 
 import type { ForYouRead } from '$lib/for-you/types';
 import type { Piece, PieceType } from '$lib/kinds/filters';
+import type { MakerSays } from '$lib/look/drawn/explore/visitor';
 import { HOLDS_NOTHING } from '$lib/look/drawn/piece';
 import { type PiecesRead, PORTALS_PAGE_LIMIT } from '$lib/org-copy/sets';
 import type { ExploreShelves } from '$lib/org-copy/views/explore';
@@ -27,7 +28,15 @@ export interface VisitorExplore {
   portals: ForYouRead<TopicPortal[]>;
   /** What each piece is about, in a line, by its id: a piece keeps no words. */
   about: Record<string, string>;
+  /** What each maker here says of themselves, by their id: only who says something. */
+  makers: Record<string, MakerSays>;
 }
+
+/** Where else a maker is, in the order it is said. */
+const PLACES = ['website', 'instagram', 'youtube', 'twitter'] as const;
+/** Only an address that leaves for the web is a link. */
+const isWeb = (href: string | undefined): href is string =>
+  /^https?:\/\//i.test(href ?? '');
 
 /** Everybody a space can have: as today's page reads them. */
 const PEOPLE_LIMIT = 100;
@@ -91,6 +100,15 @@ export async function readForVisitor({
       : { ok: true as const, value: HOLDS_NOTHING },
   ]);
 
+  const made = new Set(list?.pieces.map(({ creator }) => creator.id));
+  const makers: Record<string, MakerSays> = {};
+  for (const { id, bio, socialLinks } of people?.items ?? []) {
+    const links = PLACES.flatMap((to) => {
+      const href = socialLinks?.[to];
+      return isWeb(href) ? { to, href } : [];
+    });
+    if (made.has(id) && (bio || links.length > 0)) makers[id] = { bio, links };
+  }
   const about: Record<string, string> = {};
   for (const [id, text] of said) {
     const line = firstLine(text);
@@ -112,5 +130,6 @@ export async function readForVisitor({
     },
     portals: portals ? { ok: true, value: portals } : { ok: false },
     about,
+    makers,
   };
 }

@@ -34,6 +34,7 @@
   import Skeleton from '$lib/components/ui/Skeleton/Skeleton.svelte';
   import { toast } from '$lib/components/ui/Toast';
   import { type Piece, pieceOf } from '$lib/kinds/filters';
+  import { reducedMotion } from '$lib/motion/view-transition';
   import { orgCopy } from '$lib/org-copy/org-copy.svelte';
   import { piecesOf } from '$lib/org-copy/views/common';
   import { forYouPieceOf } from '$lib/org-copy/views/for-you';
@@ -248,7 +249,7 @@
     const from = sheet ? sheet.scrollTop - sheet.getBoundingClientRect().top : scrollY;
     (sheet ?? window).scrollTo({
       top: from + box.top + (far ? readTo(box, innerHeight, far) : -clear),
-      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+      behavior: reducedMotion() ? 'instant' : 'smooth',
     });
     words.focus({ preventScroll: true });
   }

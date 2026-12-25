@@ -22,77 +22,20 @@
   with Contact support and Go to library.
 -->
 <script lang="ts">
-  import { invalidate } from '$app/navigation';
   import { page } from '$app/state';
   import * as m from '$paraglide/messages';
-  import { CappedChecks } from '$lib/utils/capped-checks.svelte';
+  import { portalArrival } from '$lib/checkout/portal-arrival.svelte';
   import { buildPlatformUrl } from '$lib/utils/subdomain';
   import { supportMailto } from '$lib/utils/support-mailto';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
 
-  const checks = new CappedChecks(() => invalidate('journey:entitlement'));
-  const givenUp = $derived(checks.exhausted);
-
+  // Which state it is, when it asks again, and the words of a second payment.
+  const arrival = portalArrival(() => data);
+  const view = $derived(arrival.view);
   /** The duplicate-payment notice, or null for every other state. */
-  const notice = $derived.by(() => {
-    const duplicate = data.duplicate;
-    if (!duplicate) return null;
-    const toCourse = {
-      href: data.dashboardPath,
-      label: m.checkout_duplicate_go_to({ name: data.courseTitle }),
-    };
-    switch (duplicate.kind) {
-      case 'purchase':
-        return {
-          title: m.checkout_duplicate_title({ item: data.courseTitle }),
-          body: m.checkout_duplicate_description(),
-          goTo: toCourse,
-          changePlanHint: null,
-        };
-      case 'subscription':
-        return {
-          title: m.subscription_duplicate_course_title({ course: data.courseTitle }),
-          body: m.subscription_duplicate_description(),
-          goTo: toCourse,
-          changePlanHint: null,
-        };
-      case 'tier':
-        return {
-          title: m.subscription_duplicate_title({
-            org: duplicate.organizationName,
-            tier: duplicate.keptTierName,
-          }),
-          body: m.subscription_duplicate_description(),
-          goTo: {
-            href: '/',
-            label: m.checkout_duplicate_go_to({ name: duplicate.organizationName }),
-          },
-          changePlanHint: duplicate.otherTierName
-            ? m.subscription_duplicate_change_plan_hint({ tier: duplicate.otherTierName })
-            : null,
-        };
-    }
-  });
-
-  // Only check when a payment actually happened; a direct visit has nothing
-  // pending and checking it would be a pointless request loop. A duplicate
-  // notice, a purchase no longer active, or a payment nothing will record is
-  // final: a check on that last one would ask again and alert support again.
-  // A boolean, so the effect restarts only when it flips: every check hands
-  // the page a new `data`, and an effect reading `data` itself would restart
-  // on each one.
-  const waiting = $derived(
-    Boolean(
-      data.arrivedFromStripe && !notice && !data.inactive && !data.notRecorded
-    )
-  );
-
-  $effect(() => {
-    if (!waiting) return;
-    return checks.start();
-  });
+  const notice = $derived(arrival.notice);
 </script>
 
 <svelte:head>
@@ -150,7 +93,7 @@
         {m.checkout_success_go_to_library()}
       </a>
     </div>
-  {:else if !data.arrivedFromStripe}
+  {:else if view === 'unasked'}
     <h1 class="ret__title">Nothing to confirm here</h1>
     <p class="ret__body">
       This page confirms a payment as it completes. If you meant to join
@@ -159,7 +102,7 @@
     <a class="ret__cta" href={data.checkoutPath}>
       See the ways in <span aria-hidden="true">→</span>
     </a>
-  {:else if givenUp}
+  {:else if view === 'late'}
     <h1 class="ret__title">{m.checkout_late_title()}</h1>
     <p class="ret__body">{m.checkout_late_description()}</p>
     <div class="ret__actions">
@@ -168,10 +111,10 @@
       <button
         type="button"
         class="ret__cta"
-        aria-busy={checks.checking}
-        onclick={() => checks.checkOnce()}
+        aria-busy={arrival.checking}
+        onclick={() => arrival.checkAgain()}
       >
-        {checks.checking ? m.checkout_checking() : m.checkout_check_again()}
+        {arrival.checking ? m.checkout_checking() : m.checkout_check_again()}
       </button>
       <a class="ret__link" href={data.libraryPath}>
         {m.checkout_success_go_to_library()}

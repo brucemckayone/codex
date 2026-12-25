@@ -26,6 +26,8 @@
     leavingWords,
     titlesLeaving,
   } from '$lib/components/studio/curriculum/leaving-library';
+  import PictureBox from '$lib/components/studio/portal-picture/PictureBox.svelte';
+  import { mayChooseLook } from '$lib/look/look';
   import * as m from '$paraglide/messages';
   import {
     ChevronUpIcon,
@@ -39,6 +41,7 @@
   } from '$lib/components/ui/Icon';
   import {
     getCourseCurriculum,
+    getJourneyForBuilder,
     listCurriculumContentOptions,
     saveCourseCurriculum,
   } from '$lib/remote/journeys.remote';
@@ -68,6 +71,8 @@
     gloss: string;
     /** Undefined when the server did not send it: then a save leaves it alone. */
     about: string | undefined;
+    /** Kept apart from the save: `null` for none, undefined when not said. */
+    pictureUrl: string | null | undefined;
     practices: LocalPractice[];
   }
 
@@ -115,6 +120,7 @@
       name: s.name,
       gloss: s.gloss ?? '',
       about: s.about === undefined ? undefined : (s.about ?? ''),
+      pictureUrl: s.pictureUrl,
       practices: s.practices.map((p) => ({
         key: uid(),
         contentId: p.contentId,
@@ -153,7 +159,15 @@
    * before anything is changed: coming with the first letter typed, it would
    * push the page down under the creator's hands.
    */
-  const leaving = $derived(leavingWords(titlesLeaving(stages), joinable));
+  const leavingTitles = $derived(titlesLeaving(stages));
+  /** Whether the portal is still a draft: read only when it is to be said. */
+  const portal = $derived(
+    leavingTitles.length > 0 ? getJourneyForBuilder({ id: pageId }) : null
+  );
+  const draft = $derived(
+    portal?.current ? portal.current.status !== 'published' : undefined
+  );
+  const leaving = $derived(leavingWords(leavingTitles, joinable, draft));
 
   const selStage = $derived(sel ? (stages.find((s) => s.key === sel.stageKey) ?? null) : null);
   const selPractice = $derived(
@@ -166,9 +180,26 @@
     return t === 'audio' ? MusicIcon : t === 'written' ? FileTextIcon : VideoIcon;
   }
 
+  /**
+   * A stage's picture is saved on its own, not with the curriculum. Found by
+   * its id, because a save meanwhile replaces every stage here.
+   */
+  function setPicture(stageId: string | undefined, url: string | null): void {
+    const stage = stages.find((s) => s.id === stageId);
+    if (stage) stage.pictureUrl = url;
+  }
+
+  /**
+   * What the drawn page shows for a stage with no picture: that of its first
+   * practice that has one, of those visitors see (`stagesOf`, sales/document).
+   */
+  const standInFor = (stage: LocalStage): string | null =>
+    stage.practices.find((p) => p.status === 'published' && p.thumbnailUrl)
+      ?.thumbnailUrl ?? null;
+
   // ── Stage mutations ─────────────────────────────────────────────────────────
   function addStage(): void {
-    const stage: LocalStage = { key: uid(), id: null, name: '', gloss: '', about: '', practices: [] };
+    const stage: LocalStage = { key: uid(), id: null, name: '', gloss: '', about: '', pictureUrl: null, practices: [] };
     stages.push(stage);
     sel = { stageKey: stage.key, practiceKey: null };
     markDirty();
@@ -732,6 +763,25 @@
                   {STAGE_ABOUT_MAX_LENGTH} letters.
                 </p>
               </div>
+              <!-- Only the drawn pages show it, so only a space that may have them is asked. -->
+              {#if mayChooseLook(data.org?.slug)}
+                {@const standIn = standInFor(stage)}
+                <div class="fld">
+                  <PictureBox
+                    {pageId}
+                    stageId={stage.id ?? undefined}
+                    title={m.studio_portal_picture_stage_title()}
+                    choose={m.studio_portal_picture_stage_choose()}
+                    empty={standIn
+                      ? m.studio_portal_picture_stage_stand_in()
+                      : m.studio_portal_picture_stage_empty()}
+                    url={stage.pictureUrl}
+                    {standIn}
+                    blocked={stage.id ? null : m.studio_portal_picture_stage_unsaved()}
+                    onChange={(url, from) => setPicture(from.stageId, url)}
+                  />
+                </div>
+              {/if}
               <p class="insp__callout">
                 <b>Guided, not locked.</b> The portal leads people through the stages in
                 this order, and brings them back to where they left off. They can open any

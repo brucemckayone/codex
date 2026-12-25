@@ -18,6 +18,7 @@
   import { page } from '$app/state';
   import { signOut } from '$lib/auth/sign-out';
   import type { PlaceSets } from '$lib/org-copy/place-sets';
+  import { lessMotion } from '$lib/motion/less-motion.svelte';
   import { themeState, toggleTheme } from '$lib/theme.svelte';
   import type { LayoutUser } from '$lib/types';
   import { useStudioAccess } from '$lib/utils/studio-access.svelte';
@@ -95,6 +96,24 @@
             <span class="yu__w" aria-hidden="true">
               <i class="ink-line"></i>
               <small><span class="dr-when-light">{m.drawn_you_off()}</span><span class="dr-when-dark">{m.drawn_you_on()}</span></small>
+            </span>
+          </button>
+        </li>
+        <li>
+          <button
+            type="button"
+            class="yu__s"
+            role="switch"
+            aria-checked={lessMotion.on}
+            aria-labelledby="{uid}-less"
+            aria-describedby="{uid}-less-say"
+            onclick={() => lessMotion.toggle()}
+          >
+            <span><b id="{uid}-less">{m.drawn_you_less()}</b><span class="yu__p" id="{uid}-less-say">{m.drawn_you_less_line()}</span></span>
+            <!-- By the page's own mark, as the one above. -->
+            <span class="yu__w yu__w--less" aria-hidden="true">
+              <i class="ink-line"></i>
+              <small><span>{m.drawn_you_off()}</span><span>{m.drawn_you_on()}</span></small>
             </span>
           </button>
         </li>

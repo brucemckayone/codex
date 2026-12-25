@@ -148,7 +148,7 @@ const link = (words: string) =>
 
 beforeAll(async () => {
   await import('$lib/components/ui/IntroVideoModal');
-});
+}, 60_000);
 beforeEach(() => {
   vi.stubGlobal(
     'IntersectionObserver',

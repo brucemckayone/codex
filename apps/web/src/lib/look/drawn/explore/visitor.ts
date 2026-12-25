@@ -33,6 +33,15 @@ export interface VisitorChosen extends Chosen {
   q: string;
 }
 
+/** What a maker says of themselves, and where else they are. */
+export interface MakerSays {
+  bio: string | null;
+  links: {
+    to: 'website' | 'instagram' | 'youtube' | 'twitter';
+    href: string;
+  }[];
+}
+
 type People = readonly { id: string; username: string | null }[];
 
 const SORT: Readonly<Partial<Record<Order, string>>> = {

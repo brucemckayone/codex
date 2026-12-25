@@ -42,9 +42,14 @@ describe('why a plan was refused', () => {
 
   it('shows the server’s own words for a declined payment, and for nothing else', () => {
     const own = 'Your card was declined.';
-    expect(
-      told({ status: 402, code: 'PAYMENT_REQUIRED', message: own }).message
-    ).toBe(own);
+    const declined = told({
+      status: 402,
+      code: 'PAYMENT_REQUIRED',
+      message: own,
+    });
+    expect(declined.message).toBe(own);
+    // The same card is declined again until it is changed.
+    expect(declined.retryable).toBe(false);
     expect(told({ status: 402, code: 'PAYMENT_REQUIRED' }).message).toBe(
       m.pricing_refusal_payment_declined()
     );

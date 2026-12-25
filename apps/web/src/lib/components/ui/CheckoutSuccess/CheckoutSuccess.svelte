@@ -3,7 +3,8 @@
 
   Shared checkout success component used by both org and creator checkout
   success pages. It confirms against OUR record of the purchase, not Stripe's
-  `complete` alone, and acts on the verify read's `state` (Codex-2hxff.22):
+  `complete` alone, and acts on the verify read's `state` (Codex-2hxff.22).
+  Which state it is, and when it asks again, is `$lib/checkout/piece-arrival`:
 
   - arriving (`recording`): Stripe says paid and our row is not there yet.
     "Payment received · Unlocking your content…", with the Start slot held.
@@ -34,13 +35,9 @@
   button"). Never an open-ended loop.
 -->
 <script lang="ts">
-  import type { CheckoutSessionVerifyResult } from '@codex/purchase';
-  import type { NotRecorded } from '$lib/server/checkout-verify';
+  import { type PieceArrivalGiven, pieceArrival } from '$lib/checkout/piece-arrival.svelte';
   import { coverCropSizes, getThumbnailSrcset } from '$lib/utils/image';
-  import { invalidate } from '$app/navigation';
   import * as m from '$paraglide/messages';
-  import { invalidateCollection } from '$lib/collections';
-  import { CappedChecks } from '$lib/utils/capped-checks.svelte';
   import { formatPrice } from '$lib/utils/format';
   import { supportMailto } from '$lib/utils/support-mailto';
   import {
@@ -52,19 +49,9 @@
     GlobeIcon
   } from '$lib/components/ui/Icon';
 
-  type Verification = Pick<
-    CheckoutSessionVerifyResult,
-    'sessionStatus' | 'state' | 'content' | 'duplicatePayment' | 'amountTotalCents'
-  > & {
-    purchase?: Pick<
-      NonNullable<CheckoutSessionVerifyResult['purchase']>,
-      'id' | 'amountPaidCents' | 'purchasedAt'
-    >;
-  };
-
   interface Props {
     /** Verification result from server load (null if API call failed) */
-    verification: Verification | null;
+    verification: PieceArrivalGiven['verification'];
     /** The verify failed in a way a retry will not change (a 4xx): stop polling. */
     verifyFailed?: boolean;
     /**
@@ -74,7 +61,7 @@
      * so, with the reference support needs, and stops checking); or to null
      * when the call failed otherwise (the checks carry on).
      */
-    unlock?: Promise<Verification | NotRecorded | null> | null;
+    unlock?: PieceArrivalGiven['unlock'];
     /** URL to the purchased content (for "Start Watching/Listening/Reading" CTA) */
     contentUrl: string;
     /** URL for "Continue Browsing" CTA */
@@ -98,129 +85,10 @@
     titleSuffix
   }: Props = $props();
 
-  // --- Unlock on arrival ---
-  // The answer of the load's completion call, for the promise it answered:
-  // each check re-runs the load, which streams a new one while still recording.
-  let unlockAnswer = $state.raw<{
-    for: Promise<Verification | NotRecorded | null>;
-    result: Verification | NotRecorded | null;
-  } | null>(null);
-  /**
-   * A completion was refused for good: nothing will record this payment
-   * (Codex-2hxff.81). It stands for the life of the page.
-   */
-  let notRecorded = $state.raw<NotRecorded | null>(null);
-
-  /**
-   * A `NotRecorded`, told apart by its literal, never by the field alone:
-   * a `kind` a verify result gains later must not read as "we're on it".
-   * The same test as `isNotRecorded` in $lib/server/checkout-verify, which a
-   * component cannot import at runtime.
-   */
-  function isNotRecorded(
-    answer: Verification | NotRecorded | null
-  ): answer is NotRecorded {
-    return (
-      answer !== null && (answer as { kind?: unknown }).kind === 'not_recorded'
-    );
-  }
-
-  $effect(() => {
-    const pending = unlock;
-    if (!pending) return;
-    let live = true;
-    pending.then(
-      (result) => {
-        if (!live) return;
-        unlockAnswer = { for: pending, result };
-        if (isNotRecorded(result)) notRecorded = result;
-      },
-      () => {
-        if (live) unlockAnswer = { for: pending, result: null };
-      }
-    );
-    return () => {
-      live = false;
-    };
-  });
-
-  /** The completion call is still on its way. */
-  const unlocking = $derived(!!unlock && unlockAnswer?.for !== unlock);
-  // Not reactive: only `current` reads and writes it.
-  let lastKnown: Verification | null = null;
-  /**
-   * The freshest read: the completion's answer, else the load's verify. A
-   * check whose verify failed for now (a 5xx or a rate limit leaves
-   * `verification` null) is no news, not a step back: the last answer stands,
-   * so "Payment received" never drops back to "Confirming…".
-   */
-  const current = $derived.by(() => {
-    const answered =
-      unlock && unlockAnswer?.for === unlock ? unlockAnswer.result : null;
-    const fresh =
-      answered && !isNotRecorded(answered) ? answered : verification;
-    if (fresh) lastKnown = fresh;
-    return fresh ?? lastKnown;
-  });
-  const content = $derived(current?.content);
-  /** Our row's amount, or Stripe's while our row is on its way. */
-  const amountCents = $derived(
-    current?.purchase?.amountPaidCents ?? current?.amountTotalCents
-  );
-
-  // --- Capped checks ---
-  // Waiting: paid and not recorded yet, an `open` session, or no answer yet
-  // (a transient verify failure). Paused while a completion call is out, so a
-  // check never races the one before it. Never once a completion was refused
-  // for good: each check would ask again, and alert support again.
-  const waiting = $derived(
-    !verifyFailed &&
-      !notRecorded &&
-      (current === null ||
-        current.state === 'recording' ||
-        current.state === 'open')
-  );
-  const checks = new CappedChecks(() => invalidate('checkout:verify'));
-
-  $effect(() => {
-    if (!waiting || unlocking) return;
-    return checks.start();
-  });
-
-  type View =
-    | 'duplicate'
-    | 'unlocked'
-    | 'arriving'
-    | 'late'
-    | 'unrecorded'
-    | 'inactive'
-    | 'expired'
-    | 'error'
-    | 'confirming'
-    | 'almost';
-
-  const view = $derived.by((): View => {
-    if (verifyFailed) return 'error';
-    switch (current?.state) {
-      case 'duplicate':
-        // The notice names the item; our row always joins it.
-        return content ? 'duplicate' : 'error';
-      case 'unlocked':
-        return 'unlocked';
-      case 'refunded':
-      case 'paused':
-        return 'inactive';
-      case 'expired':
-        return 'expired';
-      case 'unpaid':
-        return 'error';
-      case 'recording':
-        if (notRecorded) return 'unrecorded';
-        return checks.exhausted ? 'late' : 'arriving';
-      default:
-        return checks.exhausted ? 'almost' : 'confirming';
-    }
-  });
+  const arrival = pieceArrival(() => ({ verification, verifyFailed, unlock }));
+  const view = $derived(arrival.view);
+  const content = $derived(arrival.content);
+  const amountCents = $derived(arrival.amountCents);
   /** The views of a payment Stripe took: one checkmark across them. */
   const paid = $derived(
     view === 'arriving' ||
@@ -234,20 +102,11 @@
    */
   const supportHref = $derived(
     supportMailto(
-      notRecorded
-        ? `Checkout help, reference ${notRecorded.reference}`
+      arrival.reference
+        ? `Checkout help, reference ${arrival.reference}`
         : 'Checkout help'
     )
   );
-
-  // --- Library refresh (WEB-04) ---
-  // Once, when it unlocks: the buyer's next stop is usually the library.
-  let libraryRefreshed = false;
-  $effect(() => {
-    if (view !== 'unlocked' || libraryRefreshed) return;
-    libraryRefreshed = true;
-    void invalidateCollection('library');
-  });
 
   const headTitle = $derived(
     view === 'duplicate' && content
@@ -282,12 +141,10 @@
   <button
     type="button"
     class="checkout-success__btn checkout-success__btn--primary"
-    aria-busy={checks.checking || unlocking}
-    onclick={() => {
-      if (!unlocking) void checks.checkOnce();
-    }}
+    aria-busy={arrival.checking}
+    onclick={() => arrival.checkAgain()}
   >
-    {checks.checking || unlocking ? m.checkout_checking() : label}
+    {arrival.checking ? m.checkout_checking() : label}
   </button>
 {/snippet}
 

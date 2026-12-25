@@ -1,0 +1,119 @@
+import { beforeEach, describe, expect, test, vi } from 'vitest';
+import type { SubscriptionTier } from '$lib/types';
+import { standingUnknown } from './refusal';
+
+const { open, invalidateAll } = vi.hoisted(() => ({
+  open: vi.fn(),
+  invalidateAll: vi.fn(),
+}));
+vi.mock('$app/navigation', () => ({ invalidateAll }));
+vi.mock('$lib/remote/subscription.remote', () => ({
+  createSubscriptionCheckoutSession: open,
+}));
+
+import { createCheckout } from './checkout.svelte';
+
+const tier = (id: string) => ({ id, name: id }) as SubscriptionTier;
+const basic = tier('basic');
+const pro = tier('pro');
+
+function setUp(over: { signedIn?: boolean; loadError?: boolean } = {}) {
+  const leave = vi.fn();
+  const refused = vi.fn();
+  const checkout = createCheckout({
+    standing: { loadError: over.loadError ?? false },
+    tiers: () => [basic, pro],
+    org: () => ({ id: 'org', name: 'Marrow' }),
+    interval: () => 'year',
+    signedIn: () => over.signedIn ?? true,
+    pathname: () => '/pricing',
+    refused,
+    leave,
+  });
+  return { checkout, leave, refused };
+}
+
+beforeEach(() => {
+  open.mockReset();
+  invalidateAll.mockReset();
+});
+
+const fails = { success: false, code: 'INTERNAL_ERROR', status: 500 };
+
+describe('joining a plan', () => {
+  test('signed out: to sign in, and back to this plan on this billing', async () => {
+    const { checkout, leave } = setUp({ signedIn: false });
+    await checkout.subscribe(pro);
+    expect(open).not.toHaveBeenCalled();
+    expect(decodeURIComponent(leave.mock.calls[0]?.[0])).toBe(
+      '/login?redirect=/pricing?tierId=pro&billingInterval=year'
+    );
+  });
+
+  test('signed in: one checkout, for this plan on this billing', async () => {
+    open.mockResolvedValue({ success: true, sessionUrl: 'https://pay.test' });
+    const { checkout, leave } = setUp();
+    await checkout.subscribe(pro);
+    expect(open.mock.calls).toEqual([
+      [{ tierId: 'pro', billingInterval: 'year', organizationId: 'org' }],
+    ]);
+    expect(leave).toHaveBeenCalledWith('https://pay.test');
+  });
+
+  test('what they hold was not read: nothing is asked, and it says so', async () => {
+    const { checkout, leave } = setUp({ loadError: true });
+    await checkout.subscribe(pro);
+    expect(open).not.toHaveBeenCalled();
+    expect(leave).not.toHaveBeenCalled();
+    expect(checkout.refusal).toEqual(standingUnknown());
+  });
+});
+
+describe('a refusal', () => {
+  test('is said, brought into view, and can be tried again', async () => {
+    open.mockResolvedValue(fails);
+    const { checkout, leave, refused } = setUp();
+    await checkout.subscribe(pro);
+    expect(checkout.refusal?.failed).toBe(true);
+    expect(checkout.opening).toBeNull();
+    expect(refused).toHaveBeenCalledTimes(1);
+    expect(leave).not.toHaveBeenCalled();
+
+    expect(checkout.retryable).toBe(true);
+    checkout.retry();
+    expect(checkout.refusal).toBeNull();
+    expect(checkout.opening).toBe('pro');
+    expect(open.mock.calls[1]?.[0].tierId).toBe('pro');
+  });
+
+  test('help is offered at the third failure of one plan, not across two', async () => {
+    open.mockResolvedValue(fails);
+    const { checkout } = setUp();
+    await checkout.subscribe(basic);
+    await checkout.subscribe(pro);
+    await checkout.subscribe(pro);
+    expect(checkout.needsHelp).toBe(false);
+    await checkout.subscribe(pro);
+    expect(checkout.needsHelp).toBe(true);
+
+    checkout.dismiss();
+    expect(checkout.refusal).toBeNull();
+    await checkout.subscribe(pro);
+    expect(checkout.needsHelp).toBe(false);
+  });
+});
+
+describe('back from signing in', () => {
+  test.each([
+    ['with the plan they pressed, signed in', true, 'pro', 1],
+    ['still signed out', false, 'pro', 0],
+    ['with a plan no longer sold', true, 'gone', 0],
+    ['with none', true, null, 0],
+  ])('%s', (_name, signedIn, tierId, times) => {
+    open.mockResolvedValue(fails);
+    const { checkout, leave } = setUp({ signedIn });
+    checkout.comeBack(tierId);
+    expect(open).toHaveBeenCalledTimes(times);
+    expect(leave).not.toHaveBeenCalled();
+  });
+});

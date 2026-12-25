@@ -25,7 +25,7 @@
   import { BEEN_NOWHERE, leading, waysIn } from '../explore/order';
   import { type Chosen, narrowedBy, NOTHING, stays } from '../explore/choose';
   import { doorsOf } from '../explore/doors';
-  import { type Choosing, groupsOf, KINDS, kindsOf, kindWords, nameOf, takenOf } from '../explore/groups';
+  import { type Choosing, groupsOf, KINDS, kindsOf, kindWords, nameOf, portalsHere, takenOf } from '../explore/groups';
   import List from '../explore/List.svelte';
   import PortalCard from '../explore/PortalCard.svelte';
   import { toTheList } from '../explore/to-the-list.svelte';
@@ -37,6 +37,7 @@
     onceJoined,
     piecesIn,
     portalsFound,
+    type MakerSays,
     readVisitor,
     saidOf,
     visitorAddress,
@@ -44,6 +45,7 @@
   } from '../explore/visitor';
   import { visitorField } from '../explore/visitor-field.svelte';
   import VisitorCard from '../explore/VisitorCard.svelte';
+  import VisitorMaker from '../explore/VisitorMaker.svelte';
   import VisitorFind from '../explore/VisitorFind.svelte';
   import VisitorRows from '../explore/VisitorRows.svelte';
   import { closesUp } from '../filter/close-up.svelte';
@@ -59,13 +61,14 @@
     shelves: ExploreShelves;
     portals: ForYouRead<TopicPortal[]>;
     about: Readonly<Record<string, string>>;
+    makers: Readonly<Record<string, MakerSays>>;
     org: { id: string; slug: string; name: string };
     signedIn: boolean;
     /** The space sells one. */
     membership: boolean;
   }
 
-  const { shelves, portals, about, org, signedIn, membership }: Props = $props();
+  const { shelves, portals, about, makers, org, signedIn, membership }: Props = $props();
 
   // ── What there is ───────────────────────────────────────────────────
   const { people } = $derived(shelves);
@@ -138,7 +141,12 @@
       : [{ key: 'kind', title: m.drawn_filter_kind(), choices: kinds }, ...groupsOf(choosing)];
   });
   const on = $derived(narrowedBy(chosen).length + (chosen.kind && !filter.wide ? 1 : 0));
-  const what = $derived(countOf(chosen.kind ?? 'thing', asList ? found.length + gatesFound.length : all.length, { figures: true }));
+  /** The pieces, as the list's own line counts them; the portals where they are all that was found. */
+  const what = $derived(
+    asList && found.length === 0 && gatesFound.length > 0
+      ? countOf('portal', gatesFound.length, { figures: true })
+      : countOf(chosen.kind ?? 'thing', asList ? found.length : all.length, { figures: true })
+  );
   const nothingFound = $derived(asList && found.length + gatesFound.length === 0);
 
   // ── Where the page stands ───────────────────────────────────────────
@@ -165,14 +173,14 @@
   let told = $state('');
   let first = true;
   $effect(() => {
-    const now = asList ? `${name}: ${what}` : '';
+    const now = asList ? [`${name}: ${what}.`, found.length > 0 && portalsHere(gatesFound.length, found.length)].filter(Boolean).join(' ') : '';
     if (first) first = false;
     else told = now;
   });
 
   const join = $derived(doorsTo(page.url).join);
   /** All of them when all are here, else as many as were read. */
-  const portalsLink = $derived(portals.ok && gates.length > doors.length && gates.length < PORTALS_PAGE_LIMIT ? String(gates.length) : null);
+  const portalsLink = $derived(portals.ok && !asList && gates.length > doors.length && gates.length < PORTALS_PAGE_LIMIT ? String(gates.length) : null);
 </script>
 
 {#snippet gateRow()}
@@ -183,6 +191,10 @@
       {#snippet card(door)}<PortalCard {door} />{/snippet}
     </Row>
   {/if}
+{/snippet}
+{#snippet before()}
+  {#each people.filter(({ id }) => id === chosen.by) as maker (maker.id)}<VisitorMaker {maker} says={makers[maker.id]} />{/each}
+  {@render gateRow()}
 {/snippet}
 {#snippet card(piece: (typeof all)[number])}
   <VisitorCard {piece} {org} {access} {signedIn} sizes="(max-width: 43.75rem) 44vw, 17rem" />
@@ -242,8 +254,8 @@
             capped={capped ? all.length : null}
             clear="/explore"
             {card}
-            before={gateRow}
-            others={portals.ok ? gatesFound.length : 1}
+            {before}
+            others={portals.ok ? gatesFound.length : null}
           />
         {:else}
           <VisitorRows rows={visitorRows(all, lead, (piece) => joined.ok && isFree(piece))} free={free.length} {counts} {about} addressOf={(next) => visitorAddress(next, people)} {org} {access} {signedIn} {join} portals={gateRow} />

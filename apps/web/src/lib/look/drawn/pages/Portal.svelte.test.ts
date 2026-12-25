@@ -441,11 +441,15 @@ describe('a stage closes', () => {
     expect(document.activeElement).toBe(doneButton());
   });
 
-  it('is not told while its stage has another to do', async () => {
+  it('while its stage has another to do, only the practice is said to be done', async () => {
     await open([], 0);
     await press(doneButton());
+    await vi.waitFor(() =>
+      expect(words(document.querySelector('[role="status"].hid'))).toBe(
+        'Done: The read. Next is The film.'
+      )
+    );
     expect(finish()).toBeNull();
-    expect(words(document.querySelector('[role="status"].hid'))).toBe('');
   });
 
   it('the last of all is the portal finished, and leads up to the others', async () => {

@@ -126,6 +126,12 @@ async function show(
       },
       portals: more.portals ?? { ok: true, value: [PORTAL] },
       about: { 'film 1': 'Slow work with the breath.' },
+      makers: {
+        luzura: {
+          bio: 'Sits with people.',
+          links: [{ to: 'website', href: 'https://luzura.example' }],
+        },
+      },
       org: { id: 'o', slug: 'of-blood-and-bones', name: 'MARROW' },
       signedIn: more.signedIn ?? false,
       membership: more.membership ?? true,
@@ -242,6 +248,48 @@ describe('Explore, for a visitor', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('counts the portals that were found by themselves, and each kind of thing under its name', async () => {
+    const more = {
+      portals: {
+        ok: true as const,
+        value: [PORTAL, { ...PORTAL, pageId: 'p2', categorySlugs: [] }],
+      },
+    };
+    await show({}, '/explore?category=healing', more);
+    const list = root.querySelector('.xp-r');
+    const names = [...(list?.querySelectorAll('h2') ?? [])].map(
+      (h) => h.textContent
+    );
+    expect(names.slice(1)).toEqual([m.drawn_gates(), m.drawn_menu_explore()]);
+    expect(list?.querySelector('header p')?.textContent).toMatch(
+      /things here.* And one portal\.$/
+    );
+    // Not all there are, beside the one that is shown.
+    expect(list?.querySelector('.row__n')).toBeNull();
+    close();
+
+    // No piece is found, and a portal is: it is counted as what it is.
+    await show({}, '/explore?q=bone', more);
+    expect(root.querySelector('.xp-r header p')?.textContent).toBe(
+      'Two portals here.'
+    );
+    expect(text()).not.toContain(m.drawn_explore_none());
+    expect(text()).not.toContain(m.drawn_menu_explore());
+  });
+
+  it('says who made them, once one maker is asked for', async () => {
+    await show();
+    expect(text()).not.toContain('Sits with people.');
+    close();
+    await show({}, '/explore?creator=luzura');
+    expect(root.querySelector('.xp-r')?.textContent).toContain(
+      'Sits with people.'
+    );
+    const away = link(m.account_social_website());
+    expect(away?.getAttribute('href')).toBe('https://luzura.example');
+    expect(away?.textContent).toContain('Luzura Peralta');
   });
 
   it('sifts by a letter or two, and never puts them in the address', async () => {

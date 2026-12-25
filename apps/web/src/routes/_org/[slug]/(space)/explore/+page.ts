@@ -10,7 +10,6 @@
  * them. Somebody inside is sent on, once, to the address that shows the same.
  */
 import { redirect } from '@sveltejs/kit';
-import { browser } from '$app/environment';
 import { drawnPage } from '$lib/look/pages';
 import { placeSets } from '$lib/org-copy/place-sets';
 import type { PageLoad } from './$types';
@@ -49,16 +48,10 @@ export const load: PageLoad = async (event) => {
         event,
         () => import('$lib/look/drawn/pages/Explore.svelte')
       );
-  if (!drawn) {
-    // The server took it that the look draws this page, and this tab does
-    // not: the look was saved while it stood open, or today's is being tried
-    // on in the brand page. A whole document has everything today's page reads.
-    if (data.notRead && browser) {
-      location.assign(event.url.href);
-      return new Promise<never>(() => {});
-    }
-    return { ...data, drawn, visitor: null };
-  }
+  // Nothing was read for today's page (`notRead`), and this tab draws it: the
+  // page opens its address afresh. Not here: a load also runs for a link that
+  // somebody only passes over.
+  if (!drawn) return { ...data, drawn, visitor: null };
 
   const { fromToday } = await import('$lib/look/drawn/explore/choose');
   if (fromToday(params) !== null) {

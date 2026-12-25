@@ -5,7 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { beginButton } from './begin';
-import { crew } from './jobs';
+import { landCrew } from './jobs';
 import { startLand } from './world';
 
 class FakeWorker {
@@ -38,7 +38,7 @@ describe('the workers', () => {
   const plan = { n: 4, way: 'wide' } as const;
 
   it('are one for each part, and gone when it has answered', async () => {
-    const work = crew(new AbortController().signal);
+    const work = landCrew(new AbortController().signal);
     const answer = work('someone', plan);
     const [worker] = FakeWorker.all;
     expect(worker?.asked).toEqual({ what: 'someone', plan });
@@ -48,7 +48,7 @@ describe('the workers', () => {
   });
 
   it('answer nothing when they fail, and the rest goes on', async () => {
-    const work = crew(new AbortController().signal);
+    const work = landCrew(new AbortController().signal);
     const answer = work('someone', plan);
     FakeWorker.all[0]?.onerror?.({ message: 'out of memory' });
     expect(await answer).toBeNull();
@@ -57,7 +57,7 @@ describe('the workers', () => {
 
   it('are let go of when they leave, and never answer after it', async () => {
     const leaving = new AbortController();
-    const work = crew(leaving.signal);
+    const work = landCrew(leaving.signal);
     const heard = vi.fn();
     void work('someone', plan).then(heard);
     leaving.abort();
@@ -157,7 +157,7 @@ describe('a page where it cannot be drawn', () => {
     const land = startLand(root);
     await vi.waitFor(() => expect(root.dataset.still).toBe(''));
     expect(root.dataset.drawn).toBeUndefined();
-    land.cover(true);
-    land.stop();
+    land?.cover(true);
+    land?.stop();
   });
 });

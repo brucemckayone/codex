@@ -342,6 +342,19 @@ export function nameOf(of: Choosing): string {
  * "Twelve things here, four open to you." With what they hold not read, only
  * how many. To a visitor they are "free", and that none is goes unsaid.
  */
+/** The portals found with them, said after: "And three portals." */
+export function portalsHere(count: number, pieces: number): string | null {
+  if (count === 0) return null;
+  if (count === 1) {
+    return pieces > 0
+      ? m.drawn_explore_and_portal()
+      : m.drawn_explore_portal_here();
+  }
+  return pieces > 0
+    ? m.drawn_explore_and_portals({ count: numberWord(count) })
+    : m.drawn_explore_portals_here({ count: capital(numberWord(count)) });
+}
+
 export function hereWords(
   count: number,
   open: number | null,

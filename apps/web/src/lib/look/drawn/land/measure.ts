@@ -3,7 +3,8 @@
  * pixels from its own top. Nothing here decides anything (`layout`, `ways`).
  */
 import type { Box } from './boxes';
-import type { Edges, Measured, Rect } from './layout';
+import type { Measured } from './layout';
+import { linesIn } from './lines';
 import type { Words } from './ways';
 
 /** Every word on the page: the drawing goes quiet round them. */
@@ -32,71 +33,10 @@ const WHOLE = '.fp-shot, .dr-btn, .fp-btn3, button';
 const PHONE = 700;
 
 export function measurer(root: HTMLElement) {
-  const every = (selector: string, from: ParentNode = root) => [
-    ...from.querySelectorAll<HTMLElement>(selector),
-  ];
-  const one = (selector: string) => root.querySelector<HTMLElement>(selector);
-
-  /** How far the page's own corner is from the document's. */
-  const corner = () => {
-    const box = root.getBoundingClientRect();
-    return { x: box.left, y: box.top };
-  };
-  const boxIn = (box: DOMRect, at: { x: number; y: number }): Box => [
-    box.left - at.x,
-    box.top - at.y,
-    box.width,
-    box.height,
-  ];
-
-  /**
-   * Where the words really are: the lines themselves, not the boxes they were
-   * given, so open space stays open.
-   */
-  function linesOf(element: HTMLElement): Box[] {
-    const at = corner();
-    if (element.matches(WHOLE)) {
-      const box = element.getBoundingClientRect();
-      return box.width ? [boxIn(box, at)] : [];
-    }
-    const range = document.createRange();
-    range.selectNodeContents(element);
-    return [...range.getClientRects()]
-      .filter((box) => box.width > 1)
-      .map((box) => boxIn(box, at));
-  }
-  /** One box round all the lines of each. */
-  const wholeOf = (element: HTMLElement): Box[] => {
-    const edges = round(linesOf(element));
-    return edges
-      ? [[edges.l, edges.t, edges.r - edges.l, edges.b - edges.t]]
-      : [];
-  };
-  const round = (boxes: readonly Box[]): Edges | null =>
-    boxes.length
-      ? {
-          l: Math.min(...boxes.map(([x]) => x)),
-          t: Math.min(...boxes.map(([, y]) => y)),
-          r: Math.max(...boxes.map(([x, , w]) => x + w)),
-          b: Math.max(...boxes.map(([, y, , h]) => y + h)),
-        }
-      : null;
-  const wordsIn = (selector: string) => round(every(selector).flatMap(wholeOf));
-
-  const rectOf = (element: Element): Rect => {
-    const at = corner();
-    const box = element.getBoundingClientRect();
-    return {
-      x: box.left - at.x,
-      y: box.top - at.y,
-      w: box.width,
-      h: box.height,
-    };
-  };
-  const edgesOf = (element: Element): Edges => {
-    const { x, y, w, h } = rectOf(element);
-    return { l: x, t: y, r: x + w, b: y + h };
-  };
+  const { every, one, linesOf, wholeOf, wordsIn, rectOf, edgesOf } = linesIn(
+    root,
+    WHOLE
+  );
 
   return {
     one,

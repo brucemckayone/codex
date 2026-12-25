@@ -12,6 +12,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import * as Dialog from '$lib/components/ui/Dialog';
+  import { reducedMotion } from '$lib/motion/view-transition';
   import * as m from '$paraglide/messages';
   import { numberWord } from '../say';
   import LiveRings from './LiveRings.svelte';
@@ -47,8 +48,7 @@
   let day = $state(false);
   let leaving = $state(false);
 
-  const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const wait = (ms: number) => new Promise<void>((ok) => setTimeout(ok, still() ? 0 : ms));
+  const wait = (ms: number) => new Promise<void>((ok) => setTimeout(ok, reducedMotion() ? 0 : ms));
 
   onMount(() => {
     void (async () => {
@@ -76,7 +76,7 @@
     if (leaving) return;
     leaving = true;
     const heart = box?.querySelector('.mo__r')?.getBoundingClientRect();
-    if (heart && sun && !still()) {
+    if (heart && sun && !reducedMotion()) {
       const x = heart.left + heart.width / 2;
       const y = heart.top + heart.height / 2;
       const far = (Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)) / 160) * 1.04;

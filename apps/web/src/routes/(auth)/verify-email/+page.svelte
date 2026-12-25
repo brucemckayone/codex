@@ -12,7 +12,8 @@
 
   // `invalidateAll`: the layout was drawn before this page signed them in.
   onMount(() => {
-    if (data.status !== 'success' || !data.signedIn) return;
+    // A look goes on by itself, with the sun.
+    if (data.joining || data.status !== 'success' || !data.signedIn) return;
     const { next } = data;
     const timer = setTimeout(() => goto(next, { invalidateAll: true }), 3000);
     return () => clearTimeout(timer);
@@ -25,6 +26,9 @@
   <title>Email Verification | Codex</title>
 </svelte:head>
 
+{#if data.joining && data.branding}
+  <data.joining.Check {data} org={data.branding} />
+{:else}
 <AuthLayout title={data.status === 'success' ? 'Email Verified' : data.status === 'pending' ? 'Check Your Email' : 'Verification Failed'}>
   {#if data.status === 'success'}
     <div class="auth-success" role="status">
@@ -92,3 +96,4 @@
     </p>
   {/if}
 </AuthLayout>
+{/if}
