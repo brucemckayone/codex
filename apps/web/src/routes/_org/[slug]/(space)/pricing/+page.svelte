@@ -45,6 +45,7 @@
   } from '$lib/types';
   import type { JourneyCardView } from '$lib/page-builder';
   import type { PricingFaqItem } from '@codex/validation';
+  import { emphasise, type MessagePart } from '$lib/pricing/emphasis';
   import {
     maxAnnualSavings,
     recommendedOf,
@@ -79,7 +80,6 @@
   } from '$lib/utils/plan-label';
   import { scheduledElsewhereLine } from '$lib/utils/scheduled-elsewhere';
   import { logger } from '$lib/observability';
-  import { emphasise, type MessagePart } from './emphasis';
   import {
     getEffectiveStatus,
     type SubscriptionStatus,
