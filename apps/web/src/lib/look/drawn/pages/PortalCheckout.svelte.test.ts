@@ -235,6 +235,18 @@ describe('nothing to pay for', () => {
     nothingSold();
   });
 
+  it('a long price is given its length, so its size fits its line', () => {
+    open({
+      offers: [{ ...MARROW, priceLabel: '£1,250.50' }],
+      preselectedOfferId: 'tier:a',
+    });
+    expect(
+      document
+        .querySelector<HTMLElement>('.co-w__p b')
+        ?.style.getPropertyValue('--co-n')
+    ).toBe('9');
+  });
+
   it('not on sale: said, with the way back to it', () => {
     open({ offers: [], preselectedOfferId: '' });
     expect(page()).toContain(m.drawn_co_closed());
