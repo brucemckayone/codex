@@ -252,6 +252,36 @@ describe('For you, drawn', () => {
     ).toEqual([expect.stringContaining('out')]);
   });
 
+  it('stands whole while nothing is in yet, each part in its own shape', async () => {
+    const never = () => new Promise<never>(() => {});
+    await draw({
+      yours: {
+        standing: never(),
+        continue: never(),
+        portals: never(),
+        newSince: never(),
+        access: never(),
+      },
+      fromOrg: { ...FULL.fromOrg, topics: never() },
+    });
+    expect(
+      [...document.querySelectorAll('.dr-wait')].map(
+        (e) => /dr-wait--(\w+)/.exec(e.className)?.[1]
+      )
+    ).toEqual(['carry', 'band', 'new', 'picked', 'topics', 'cards', 'gates']);
+    // As many picks as are coming.
+    expect(document.querySelectorAll('.dr-wait--picked .cd')).toHaveLength(2);
+  });
+
+  it('keeps the focus on a portals arrow that has come to its end', async () => {
+    await draw({ yours: { portals: ok([mine('one'), mine('two')]) } });
+    const back = document.querySelector<HTMLButtonElement>(
+      `.fy-portal [aria-label="${m.drawn_portal_before()}"]`
+    );
+    expect(back?.getAttribute('aria-disabled')).toBe('true');
+    expect(back?.disabled).toBe(false);
+  });
+
   it('says what could not be read, and never that there is nothing', async () => {
     await draw({
       yours: {
