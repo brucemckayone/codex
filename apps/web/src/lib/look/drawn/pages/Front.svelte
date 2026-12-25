@@ -34,9 +34,9 @@
   import Portals from '../front/Portals.svelte';
   import Try from '../front/Try.svelte';
   import Ways from '../front/Ways.svelte';
-  import { afterPaint } from '../land/after-paint';
+  import { oncePainted } from '../land/after-paint';
   import { fitName, widthOf } from '../land/name-width';
-  import type { Land } from '../land/world';
+  import type { Scene } from '../land/scene';
   import { doors } from '../visit/places';
   import { drawnFront } from './front';
 
@@ -63,7 +63,7 @@
   });
 
   let root: HTMLElement | undefined = $state();
-  let land = $state.raw<Land | null>(null);
+  let land = $state.raw<Scene | null>(null);
   type Player = typeof import('$lib/components/ui/IntroVideoModal').IntroVideoModal;
   let Player = $state.raw<Player | null>(null);
   const readPlayer = async () => {
@@ -71,21 +71,16 @@
   };
 
   onMount(() => {
-    const gone = new AbortController();
     if (root) void fitName(root);
-    void afterPaint(gone.signal).then(async (painted) => {
-      if (!painted || !root) return;
+    return oncePainted(async (gone) => {
       const { startLand } = await import('../land/world');
       // They may have left while it was read.
-      if (gone.signal.aborted || !root) return;
-      land = startLand(root);
+      if (gone.aborted || !root) return undefined;
       // Ready before a press: a player read after it may lose its sound.
       if (front.film || shown.lead?.preview) readPlayer().catch(() => {});
+      land = startLand(root) ?? null;
+      return land ?? undefined;
     });
-    return () => {
-      gone.abort();
-      land?.stop();
-    };
   });
 
   // Nothing behind a film is drawn while it plays.

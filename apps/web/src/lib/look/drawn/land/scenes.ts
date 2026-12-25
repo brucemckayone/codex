@@ -6,8 +6,9 @@
  */
 import { NAVEL, SOLES } from './body';
 import type { Box, Point } from './boxes';
+import { hushed } from './crew';
 import type { Field } from './field-of';
-import type { crew } from './jobs';
+import type { landCrew } from './jobs';
 import type { Layout, Scene } from './layout';
 import { endLetters, nameLetters, typefaceOf } from './letters';
 import type { Measurer } from './measure';
@@ -15,6 +16,23 @@ import type { Picture } from './picture';
 import { river, STEP } from './river';
 import type { Tail } from './tail';
 import { riverWay, rootsWay } from './ways';
+
+/** The shader's maps, by its own names for them. */
+export const MAPS = [
+  'u_field',
+  'u_film',
+  'u_pics',
+  'u_net',
+  'u_quiet',
+  'u_fig',
+  'u_thr',
+  'u_word',
+  'u_end',
+  'u_land',
+  'u_nma',
+  'u_nmb',
+] as const;
+export type MapName = (typeof MAPS)[number];
 
 type Four = [number, number, number, number];
 
@@ -45,8 +63,8 @@ export const navelOf = ({ fig }: Layout): Point => [
 interface SceneAsk {
   root: HTMLElement;
   look: Measurer;
-  picture: Picture;
-  work: ReturnType<typeof crew>;
+  picture: Picture<MapName>;
+  work: ReturnType<typeof landCrew>;
   mark: Field;
   tail: Tail;
   layout: () => Layout;
@@ -80,7 +98,7 @@ export function createScenes(ask: SceneAsk) {
     const name = look.one('.fp-name');
     const big = name ? look.wholeOf(name) : [];
     if (isMade('quiet', [vw, H, ...small.flat()])) return;
-    const map = await work('hush', {
+    const map = await hushed(gone, {
       small,
       big,
       W: vw,

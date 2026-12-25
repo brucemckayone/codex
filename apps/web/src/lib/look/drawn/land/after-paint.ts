@@ -1,23 +1,53 @@
 /**
- * Once what is on the page has been painted: a frame, and then a turn after
- * it. False when they left first. What draws the page begins here and no
- * sooner, so nothing of it stands before the words.
+ * What draws a page begins once the page itself has been painted, and no
+ * sooner: nothing of it stands before the words. This is small enough to come
+ * with the page; what it begins is read by then.
  */
-export function afterPaint(gone: AbortSignal): Promise<boolean> {
+import { logger } from '$lib/observability';
+
+/** A frame, and then a turn after it. */
+function painted(gone: AbortSignal): Promise<void> {
   return new Promise((done) => {
-    let frame = 0;
     let turn: ReturnType<typeof setTimeout> | undefined;
+    const frame = requestAnimationFrame(() => {
+      turn = setTimeout(done, 0);
+    });
     gone.addEventListener(
       'abort',
       () => {
         cancelAnimationFrame(frame);
         clearTimeout(turn);
-        done(false);
       },
       { once: true }
     );
-    frame = requestAnimationFrame(() => {
-      turn = setTimeout(() => done(!gone.aborted), 0);
-    });
   });
+}
+
+/**
+ * Reads a drawing after the page is painted, and starts it. Answers with what
+ * lets go of it, for `onMount` to give back: whenever they leave, before it
+ * was read, while it is, or after. One that cannot be read leaves the page as
+ * it was sent.
+ */
+export function oncePainted(
+  begin: (gone: AbortSignal) => Promise<{ stop(): void } | undefined>
+): () => void {
+  const leaving = new AbortController();
+  const { signal: gone } = leaving;
+  let drawing: { stop(): void } | undefined;
+  void painted(gone)
+    .then(() => begin(gone))
+    .then(
+      (begun) => {
+        if (gone.aborted) begun?.stop();
+        else drawing = begun;
+      },
+      (error: unknown) => {
+        logger.warn('scene.not_read', { error: String(error) });
+      }
+    );
+  return () => {
+    leaving.abort();
+    drawing?.stop();
+  };
 }
