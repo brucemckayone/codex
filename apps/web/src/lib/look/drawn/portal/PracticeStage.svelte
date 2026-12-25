@@ -40,6 +40,8 @@
         ? m.drawn_inside_failed_recording()
         : m.drawn_inside_failed_read()
   );
+  /** About as many lines as it will have, by its reading time, down to the end of a screen. */
+  const lines = $derived(Math.min(14, Math.max(4, Math.round((x.seconds ?? 0) / 3))));
   const resumeAt = $derived(
     read?.ok && x.seconds
       ? resumeSeconds({ positionSeconds: read.value.initialProgressSeconds, durationSeconds: x.seconds, completed: false })
@@ -59,7 +61,7 @@
   {#snippet waiting()}
     {#if x.kind === 'article'}
       <div class="pa-wait pa-wait--read" aria-hidden="true">
-        {#each [58, 64, 61, 40] as words, i (i)}<Skeleton {words} order={i} />{/each}
+        {#each { length: lines } as _, i (i)}<Skeleton width={i % 4 === 3 ? '62%' : '100%'} order={i} />{/each}
       </div>
     {:else}
       <Skeleton class="pa-wait pa-wait--{x.kind}" height={null} data-cover={x.image ? '' : undefined} />

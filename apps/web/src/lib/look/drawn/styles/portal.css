@@ -78,5 +78,9 @@
 .pa-read.prose-content a:any-link{color:var(--color-heading);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.2em}
 .pa-end{display:block;width:1px;height:1px}
 .skeleton.pa-wait{aspect-ratio:16/9;border-radius:var(--radius)}
-.pa-wait--read{display:grid;gap:.7rem;max-width:40rem;min-height:12rem;align-content:start}
+.pa-wait--read{display:grid;gap:.92rem;max-width:40rem;padding-top:.45rem}
+/* A recording's start is as tall at every width (PlayerStage's, at --pc-p 0): its padding, its cover when it has one, the wave, Play and its one line. */
+.pa-play{--pc-p:0}
+.skeleton.pa-wait--audio{aspect-ratio:auto;font-size:var(--text-sm);height:calc(var(--space-5) + var(--space-2)*2 + var(--space-16) + 1lh + var(--space-4))}
+.skeleton.pa-wait--audio[data-cover]{height:calc(var(--space-5) + var(--space-24) + var(--space-2)*3 + var(--space-16) + 1lh + var(--space-4))}
 .pa-st .dr-quiet{margin-top:0}
