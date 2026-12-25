@@ -8,7 +8,10 @@
 -->
 <script lang="ts">
   import { tick } from 'svelte';
+  import { browser } from '$app/environment';
   import PayLine from '$lib/components/membership/PayLine.svelte';
+  import Skeleton from '$lib/components/ui/Skeleton/Skeleton.svelte';
+  import { orgCopy } from '$lib/org-copy/org-copy.svelte';
   import { stageName } from '$lib/portals/inside/model';
   import type { Walk } from '$lib/portals/inside/walk.svelte';
   import * as m from '$paraglide/messages';
@@ -38,6 +41,17 @@
   const path = $derived(walk.path);
   const part = $derived(walk.part);
   const about = $derived(walk.about);
+  /**
+   * What the page says of it comes after the page. Its line and its picture
+   * are most often in this browser already, from the cards that led here:
+   * they stand there from the start, and nothing moves when the rest comes.
+   */
+  const known = $derived.by(() => {
+    if (about) return { kicker: about.kicker, engraving: about.engraving, cover: about.cover };
+    const portals = browser && orgId ? orgCopy.sets(orgId)?.catalogue?.portals : undefined;
+    const card = portals?.ok ? portals.value.find((portal) => portal.courseId === course.id) : null;
+    return card ? { kicker: card.kicker, engraving: card.coverEngraving, cover: card.coverImageUrl } : null;
+  });
   const nextAt = $derived(path.next && part?.n === path.next.n ? part.pct / 100 : 0);
 
   /** The dot they have pressed, from 0; and the one they point at. */
@@ -166,7 +180,8 @@
 <article class="pt dr-wrap" aria-labelledby="{uid}-h">
   <header class="pt-h">
     <h1 id="{uid}-h" tabindex="-1" data-travels="words:portal/{course.id}">{course.title}</h1>
-    {#if about?.kicker}<p class="pt-k">{about.kicker}</p>{/if}
+    {#if known?.kicker}<p class="pt-k">{known.kicker}</p>
+    {:else if !known && !walk.aboutSettled}<p class="pt-k" aria-hidden="true"><Skeleton words={24} /></p>{/if}
     {#if course.lede}<p class="pt-l">{course.lede}</p>{/if}
     {#if about?.guide}<p class="pt-g">{m.drawn_inside_guide({ name: about.guide })}</p>{/if}
     {#if about?.byMembership && orgId}<PayLine {orgId} where="piece" />{/if}
@@ -201,8 +216,8 @@
           </span>
         </p>
       {/if}
-      {#if about?.engraving || about?.cover}
-        <div class="pt-e"><Engraving engraving={about.engraving} cover={about.cover} on="dark" sizes="(max-width: 64rem) 100vw, 40rem" /></div>
+      {#if known?.engraving || known?.cover}
+        <div class="pt-e"><Engraving engraving={known.engraving} cover={known.cover} on="dark" sizes="(max-width: 64rem) 100vw, 40rem" /></div>
       {/if}
     </div>
   </div>
