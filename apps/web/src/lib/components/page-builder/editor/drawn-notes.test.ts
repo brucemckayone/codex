@@ -10,8 +10,10 @@ import {
   drawnNotes,
   drawnNoteWords,
   type PrintedFields,
+  unwrittenIds,
 } from './drawn-notes';
 
+const MARROW = 'of-blood-and-bones';
 const TITLE = 'Bone Deep';
 
 /** A page that prints some of every kind; the real list is the page's own. */
@@ -44,7 +46,9 @@ function section(
 }
 
 const noteOf = (...sections: KitSection[]): DrawnNote | undefined =>
-  drawnNotes(sections, TITLE, PRINTED).get(sections[sections.length - 1].id);
+  drawnNotes(MARROW, sections, TITLE, PRINTED).get(
+    sections[sections.length - 1].id
+  );
 
 describe('drawnNotes', () => {
   it('says a section still all starter words is not written yet', () => {
@@ -156,6 +160,26 @@ describe('drawnNotes', () => {
       const empty = { ...section(type), props: {} } as KitSection;
       expect(noteOf(empty), type).toBeUndefined();
     }
+  });
+});
+
+describe('where it is said', () => {
+  const page = [section('problem'), section('benefits', { heading: 'Mine' })];
+
+  it('nowhere but in a space that may choose its look', () => {
+    expect(drawnNotes(MARROW, page, TITLE, PRINTED).size).toBe(2);
+    for (const slug of ['hollow-oak', '', null, undefined]) {
+      expect(drawnNotes(slug, page, TITLE, PRINTED).size).toBe(0);
+    }
+  });
+
+  it('marks in the list only a section that is starter words and no more', () => {
+    const some = section('faq', {}, { id: 'some' });
+    const notes = new Map<string, DrawnNote>([
+      ...drawnNotes(MARROW, page, TITLE, PRINTED),
+      [some.id, { kind: 'unwritten', boxes: ['Questions'] }],
+    ]);
+    expect([...unwrittenIds(notes)]).toEqual(['problem']);
   });
 });
 
