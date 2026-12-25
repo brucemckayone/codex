@@ -24,20 +24,18 @@
 <script lang="ts">
   import { reducedMotion } from '$lib/motion/view-transition';
   import { whenSeen } from '$lib/motion/when-seen';
-  import { flushSync, onMount, tick } from 'svelte';
+  import { onMount } from 'svelte';
   import { invalidate } from '$app/navigation';
   import { page } from '$app/state';
   import { followingStore } from '$lib/client/following.svelte';
-  import { type PressSource, pressRenewal, pressSource } from '$lib/components/player/press-source';
   import { IntroVideoModal } from '$lib/components/ui/IntroVideoModal';
   import { toast } from '$lib/components/ui/Toast';
   import { type FrontPortalRow, imageOf } from '$lib/front/front-data';
   import type { FrontPerson, FrontPiece, FrontPortal, FrontTopic } from '$lib/front/front-model';
   import type { FrontPage } from '$lib/front/front-page';
+  import { createFrontPlayer } from '$lib/front/front-player.svelte';
   import { frontView, proofOf } from '$lib/front/front-view';
-  import { createOrgFilmRequester } from '$lib/page-builder/film-request';
-  import { requestFreePreview } from '$lib/remote/front.remote';
-  import { followOrganization, requestOrgFilm } from '$lib/remote/org.remote';
+  import { followOrganization } from '$lib/remote/org.remote';
   import { couldNotReach } from '$lib/utils/could-not-reach';
   import { buildContentUrl, buildJourneyUrl } from '$lib/utils/subdomain';
   import FrontBar from './FrontBar.svelte';
@@ -119,44 +117,8 @@
   }
 
   // ── The player: a free piece's preview, or the org's film ──
-  let playing = $state<{
-    title: string;
-    src: PressSource;
-    renew?: ReturnType<typeof pressRenewal>;
-    poster: string | null;
-    from: HTMLElement | null;
-  } | null>(null);
-
-  function preview(piece: FrontPiece, from: HTMLElement) {
-    const src = requestFreePreview(piece.id).then((answer) => {
-      if (!answer) throw new Error('This piece has no preview to play');
-      return answer.previewUrl;
-    });
-    playing = { title: piece.title, src, poster: piece.image?.src ?? null, from };
-    // Opened in the press's own tick, so the player's play() keeps the sound.
-    flushSync();
-  }
-
-  function film(from: HTMLElement) {
-    const f = front.film;
-    if (!f) return;
-    const ask = f.fullFilm ? createOrgFilmRequester(front.org.id, requestOrgFilm) : undefined;
-    playing = {
-      title: f.title,
-      src: pressSource(f.previewUrl, ask),
-      renew: pressRenewal(ask),
-      poster: f.posterUrl,
-      from,
-    };
-    flushSync();
-  }
-
-  async function closePlayer() {
-    const back = playing?.from ?? null;
-    playing = null;
-    await tick();
-    back?.focus({ preventScroll: true });
-  }
+  const player = createFrontPlayer(() => front);
+  const { preview, film } = player;
 
   // ── The ask that follows you down, and the rise ──
   let root: HTMLElement | undefined = $state();
@@ -284,13 +246,13 @@
   </div>
 </div>
 
-{#if playing}
+{#if player.playing}
   <IntroVideoModal
     open={true}
-    src={playing.src}
-    renew={playing.renew}
-    title={playing.title}
-    poster={playing.poster}
-    onclose={closePlayer}
+    src={player.playing.src}
+    renew={player.playing.renew}
+    title={player.playing.title}
+    poster={player.playing.poster}
+    onclose={player.close}
   />
 {/if}
