@@ -23,7 +23,7 @@ import {
   shapeOf,
 } from './measure';
 import { makePlain } from './plain';
-import { type Giving, makeScene, type Scene } from './scene';
+import { type Giving, makeScene, type Scene, stirs } from './scene';
 import { meets, trail } from './shape';
 import type { TouchView } from './view';
 import { fitOf } from './words';
@@ -280,12 +280,13 @@ function touch(
     const gives = give(y, t, dt);
     let going = opens || gives;
     const screen = { l: 0, r: W, t: y, b: y + H };
-    const alive =
+    // Asked of what was last drawn, and asked again once this frame is.
+    const alive = () =>
       !still() &&
       sharp &&
-      places.some((o) => meets({ l: 0, r: W, t: o.t, b: o.b }, screen));
+      [...(scene?.current.values() ?? [])].some((n) => stirs(n, screen));
     let made = 0;
-    if (dirty || going || (alive && t - drawn > DRIFT)) {
+    if (dirty || going || (t - drawn > DRIFT && alive())) {
       drawn = t;
       dirty = false;
       made = draw(y);
@@ -306,7 +307,7 @@ function touch(
         going = true;
     }
     if (going || dirty) return 'moving';
-    return alive ? 'drifting' : 'resting';
+    return alive() ? 'drifting' : 'resting';
   }
 
   /* ── Where you are ── */
