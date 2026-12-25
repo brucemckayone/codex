@@ -9,31 +9,50 @@ const preloads = () =>
   [...document.head.querySelectorAll('link')].filter(
     (link) => link.rel === 'preload' && link.getAttribute('as') === 'style'
   );
+const addresses = () => preloads().map((link) => link.getAttribute('href'));
+/** The newest one asked for comes, or does not. */
+async function say(what: 'load' | 'error') {
+  preloads().at(-1)?.dispatchEvent(new Event(what));
+  await new Promise((done) => setTimeout(done, 0));
+}
 afterEach(() => {
   document.head.innerHTML = '';
 });
 
 describe('a stylesheet before its page', () => {
   it('is waited for until it is in, and asked for once', async () => {
-    let in_ = false;
-    const wait = sheetIsHere('/a.css')?.then(() => {
-      in_ = true;
-    });
+    const came = vi.fn();
+    void Promise.resolve(sheetIsHere('/a.css')).then(came);
     void sheetIsHere('/a.css');
-    expect(preloads()).toHaveLength(1);
+    expect(addresses()).toEqual(['/a.css']);
     await Promise.resolve();
-    expect(in_).toBe(false);
-    preloads()[0]?.dispatchEvent(new Event('load'));
-    await wait;
-    expect(in_).toBe(true);
+    expect(came).not.toHaveBeenCalled();
+    await say('load');
+    expect(came).toHaveBeenCalledWith('/a.css');
   });
 
-  it('never keeps a page away because it could not be read, and is asked again', async () => {
+  it('that was dropped once is linked from the address it came by, there and after', async () => {
     const wait = sheetIsHere('/b.css');
-    preloads()[0]?.dispatchEvent(new Event('error'));
-    await expect(wait).resolves.toBeUndefined();
-    void sheetIsHere('/b.css');
+    await say('error');
+    // The browser has made up its mind about the first address.
+    const [, second] = addresses();
+    expect(second).toMatch(/^\/b\.css\?again=\d+$/);
+    await say('load');
+    expect(await wait).toBe(second);
+    expect(await sheetIsHere('/b.css')).toBe(second);
     expect(preloads()).toHaveLength(2);
+  });
+
+  it('never keeps a page away, nor hands it an address that has failed', async () => {
+    const wait = sheetIsHere('/d.css');
+    await say('error');
+    await say('error');
+    const linked = await wait;
+    expect(linked).toMatch(/^\/d\.css\?again=/);
+    expect(addresses()).not.toContain(linked);
+    // The next page that needs it asks again.
+    void sheetIsHere('/d.css');
+    expect(preloads()).toHaveLength(3);
   });
 
   it('is only fetched: the page being left keeps its own dress', () => {

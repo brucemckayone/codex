@@ -70,8 +70,12 @@ export function placeSets(
       }
       // Nothing holds the rest and nothing is on its way: ask once.
       if (!browser) return Promise.resolve(value);
-      return orgCopy
-        .refresh({ id: org.id, slug: org.slug }, [name])
+      // Not in this breath: a place works its view out inside `$derived`,
+      // where no state may change, and Kit counts a command in state as it is
+      // sent. Asked there it threw, and the page was left empty (the studio
+      // opened first, then the space in the same tab).
+      return Promise.resolve()
+        .then(() => orgCopy.refresh({ id: org.id, slug: org.slug }, [name]))
         .then(() =>
           overlay(name, orgCopy.sets(org.id)?.[name] as typeof value, value)
         );

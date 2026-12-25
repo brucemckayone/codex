@@ -29,6 +29,9 @@
     rule, tray or flex layout of their own (Body still takes the rest of the
     panel and scrolls), so each holds one row the page lays out itself: a
     command palette's search row, results and key hints.
+  @prop {boolean} [edge=true] - drawer only: false leaves out the line down
+    its side, for one that covers the whole screen (`maxWidth="100vw"`): there
+    is nothing beside it to be parted from.
   @prop {boolean} [floating=false] - drawer only: a glass panel that floats
     `--space-3` in from the edge, `--container-drawer` wide, rounded and
     shadowed. Only Dialog.Body scrolls, as in a dialog, so Header and Footer
@@ -102,6 +105,7 @@
     variant?: 'dialog' | 'drawer';
     sheet?: boolean;
     flush?: boolean;
+    edge?: boolean;
     floating?: boolean;
     closeButton?: boolean;
     placement?: 'center' | 'top' | 'bottom';
@@ -119,6 +123,7 @@
     variant = 'dialog',
     sheet = false,
     flush = false,
+    edge = true,
     floating = false,
     closeButton = true,
     placement = 'center',
@@ -222,6 +227,7 @@
         data-variant={variant}
         data-sheet={drawerFlag(sheet)}
         data-flush={drawerFlag(flush)}
+        data-edgeless={drawerFlag(!edge)}
         data-floating={drawerFlag(floating)}
         data-placement={dialogValue(placement, 'center')}
         data-radius={dialogValue(radius, 'modal')}
@@ -413,6 +419,10 @@
     --drawer-pad-inline: 0px;
     --drawer-gap: 0px;
     gap: normal;
+  }
+
+  .dialog-content[data-variant='drawer'][data-edgeless] {
+    border-left: none;
   }
 
   .dialog-overlay[data-variant='drawer']:not([data-floating]) {

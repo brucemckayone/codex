@@ -37,7 +37,7 @@
 
   // The frame's data: For you is drawn from its sets, an inside's frame from
   // its copy of your portals (the sidebar's rows).
-  const { frame }: { frame: ForYouFrame & { yourPortals: Promise<SidebarPortal[]> } } = $props();
+  const { frame }: { frame: ForYouFrame & { yourPortals: Promise<SidebarPortal[] | null> } } = $props();
 
   const wide = new MediaQuery('(min-width: 64rem)');
   const reduced = new MediaQuery('(prefers-reduced-motion: reduce)');
@@ -53,7 +53,7 @@
     let live = true;
     frame.yourPortals.then(
       (rows) => {
-        if (live) list = rows;
+        if (live) list = rows ?? [];
       },
       () => {}
     );

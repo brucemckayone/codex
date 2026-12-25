@@ -10,6 +10,7 @@
  *   record of that yet, so it waits for Your library's History, epic 7.)
  */
 import type { UserLibraryResponse } from '@codex/access';
+import type { ForYouPortal } from '$lib/for-you/types';
 import type { EnrolledCourseSummary } from '$lib/journeys/types';
 import { historyFinishedAt } from '$lib/library/history';
 import { formatRelativeTime } from '$lib/utils/format';
@@ -32,6 +33,11 @@ export interface SidebarPortal {
   /** Practices done, of its total (the piece page's "You are 2 of 4 in"). */
   done: number;
   total: number;
+  /**
+   * How far in each stage, for a look that draws a ring for each. Absent where
+   * their path was not read: past the first few, or its read failed.
+   */
+  stages?: { done: number; total: number }[];
 }
 
 /** A portal's how-far line, as Your portal words it. */
@@ -44,13 +50,18 @@ function howFarOf(progress: EnrolledCourseSummary['progress']): string {
   });
 }
 
-/** The enrolled portals the sidebar can link to (a portal with no slug has no page). */
+/**
+ * The enrolled portals the sidebar can link to (a portal with no slug has no
+ * page). `paths`: the same portals as For you holds them, for their stages.
+ */
 export function toSidebarPortals(
-  courses: readonly EnrolledCourseSummary[]
+  courses: readonly EnrolledCourseSummary[],
+  paths: readonly Pick<ForYouPortal, 'courseId' | 'path'>[] = []
 ): SidebarPortal[] {
   const out: SidebarPortal[] = [];
   for (const { course, progress } of courses) {
     if (!course.slug) continue;
+    const path = paths.find((portal) => portal.courseId === course.id)?.path;
     out.push({
       id: course.id,
       slug: course.slug,
@@ -60,6 +71,9 @@ export function toSidebarPortals(
       howFar: howFarOf(progress),
       done: progress.done,
       total: progress.total,
+      ...(path?.stages.length
+        ? { stages: path.stages.map(({ done, total }) => ({ done, total })) }
+        : {}),
     });
   }
   return out;

@@ -36,7 +36,7 @@
   interface Props {
     org: { id: string; name: string };
     user: LayoutUser | null;
-    portals?: Promise<SidebarPortal[]>;
+    portals?: Promise<SidebarPortal[] | null>;
     fold: SidebarFold;
     onFoldChange: (fold: SidebarFold) => void;
     onSearch: () => void;

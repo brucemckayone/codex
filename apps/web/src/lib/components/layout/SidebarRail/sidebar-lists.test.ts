@@ -3,6 +3,7 @@
  * The sidebar's lists for people inside (Codex-4mxee.4.2).
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { PortalPath } from '$lib/for-you/portal-path';
 import type { EnrolledCourseSummary } from '$lib/journeys/types';
 import {
   historyLine,
@@ -135,6 +136,37 @@ describe('toSidebarPortals', () => {
       ['a', 40],
       ['b', 0],
     ]);
+  });
+
+  it('carries how far in each stage where their path was read, and says nothing where it was not', () => {
+    const path = {
+      stages: [
+        { id: 's1', name: 'Arriving', done: 2, total: 2 },
+        { id: 's2', name: 'Staying', done: 1, total: 3 },
+      ],
+    } as unknown as PortalPath;
+    const list = toSidebarPortals(
+      [
+        course('a', 'a', 60),
+        course('b', 'b', 0),
+        course('c', 'c', 0),
+        course('d', 'd', 0),
+      ],
+      [
+        { courseId: 'b', path: null },
+        // A portal with nothing in it yet.
+        { courseId: 'd', path: { stages: [] } as unknown as PortalPath },
+        { courseId: 'a', path },
+      ]
+    );
+    // The two numbers alone: this goes down with every page.
+    expect(list[0]?.stages).toEqual([
+      { done: 2, total: 2 },
+      { done: 1, total: 3 },
+    ]);
+    expect(list[1]).not.toHaveProperty('stages');
+    expect(list[2]).not.toHaveProperty('stages');
+    expect(list[3]).not.toHaveProperty('stages');
   });
 
   it('drops a portal with no page to open', () => {

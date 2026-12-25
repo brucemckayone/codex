@@ -16,7 +16,7 @@
   interface Props {
     org: { id: string; name: string };
     user: LayoutUser | null;
-    portals?: Promise<SidebarPortal[]>;
+    portals?: Promise<SidebarPortal[] | null>;
     plans?: Promise<{ tiers: readonly SubscriptionTier[] }>;
     /** The space sells a membership. */
     membership?: boolean;

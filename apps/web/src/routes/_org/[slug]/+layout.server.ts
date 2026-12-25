@@ -20,6 +20,7 @@ import {
   toSidebarPortals,
 } from '$lib/components/layout/SidebarRail/sidebar-lists';
 import type { EnrolledCourseSummary } from '$lib/journeys/types';
+import { lookOf } from '$lib/look/look';
 import { logger } from '$lib/observability';
 import { ALL_PARTS, type SetPart } from '$lib/org-copy/parts';
 import {
@@ -27,7 +28,11 @@ import {
   drawnOnceInside,
   partsDrawnAt,
 } from '$lib/org-copy/places';
-import { lastKindOf, type SomeSets } from '$lib/org-copy/sets';
+import {
+  lastKindOf,
+  type OrgActivity,
+  type SomeSets,
+} from '$lib/org-copy/sets';
 import type { createServerApi } from '$lib/server/api';
 import { ApiError } from '$lib/server/errors';
 import { markNotKept } from '$lib/server/front-copy';
@@ -150,6 +155,7 @@ export const load: LayoutServerLoad = async ({
         drawn,
         forSignedIn,
         onceInside,
+        stages: lookOf(org) === 'drawn',
         context: setsContext(org, platform, fetch),
       });
 
@@ -243,6 +249,7 @@ export const load: LayoutServerLoad = async ({
         drawn,
         forSignedIn,
         onceInside,
+        stages: lookOf(org) === 'drawn',
         context: setsContext(org, platform, fetch),
       });
 
@@ -358,12 +365,15 @@ async function loadFrame(
     forSignedIn: boolean;
     /** Its sets wait for the gate: the address is the Front's for anyone else. */
     onceInside: boolean;
+    /** The org's look draws a ring for each stage of the panel's portals. */
+    stages: boolean;
     context: SetsContext;
   }
 ): Promise<{
   inside: boolean;
   sidebarFold: ReturnType<typeof parseSidebarFold>;
-  yourPortals: Promise<SidebarPortal[]>;
+  /** Null when they could not be read, which is never none. */
+  yourPortals: Promise<SidebarPortal[] | null>;
   sets: SomeSets | null;
   setsLater: Promise<SomeSets | null> | null;
   lastKind: string | null;
@@ -400,9 +410,12 @@ async function loadFrame(
   const sets = (inside || place.forSignedIn) && awaited ? await awaited : null;
   // The sidebar's portals are your activity's: read once, by it, awaited or
   // streamed (its own read otherwise, as before).
-  const courses = (
-    sets?.activity?.courses ? Promise.resolve(sets) : later
-  )?.then((read) => read?.activity?.courses);
+  const activity = <K extends keyof OrgActivity>(part: K) =>
+    (sets?.activity?.[part] ? Promise.resolve(sets) : later)?.then(
+      (read) => read?.activity?.[part]
+    );
+  const courses = activity('courses');
+  const paths = place.stages ? activity('yours') : undefined;
   return {
     inside,
     sets,
@@ -417,8 +430,11 @@ async function loadFrame(
             })
           : api.access.listEnrolledCourses(org.id)
         )
-          .then((rows: EnrolledCourseSummary[]) => toSidebarPortals(rows))
-          .catch(() => [] as SidebarPortal[])
+          .then(async (rows: EnrolledCourseSummary[]) => {
+            const read = await paths;
+            return toSidebarPortals(rows, read?.ok ? read.value : []);
+          })
+          .catch(() => null)
       : Promise.resolve([] as SidebarPortal[]),
   };
 }
