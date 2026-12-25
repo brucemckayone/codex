@@ -77,7 +77,7 @@
 </script>
 
 <div class="drawings">
-  <h4 class="drawings__title">{m.studio_builder_media_cover_drawings()}</h4>
+  <h4 class="drawings__name">{m.studio_builder_media_cover_drawings()}</h4>
   <p class="drawings__hint">{m.studio_builder_media_cover_drawings_hint()}</p>
 
   {#if drawings || step}
@@ -134,7 +134,8 @@
     gap: var(--space-2);
   }
 
-  .drawings__title {
+  /* Not `__title`: the brand's heading colour is given to those. */
+  .drawings__name {
     margin: 0;
     font-family: var(--font-sans);
     font-size: var(--text-xs);
