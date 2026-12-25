@@ -112,7 +112,7 @@
   $effect(() => {
     void page.route.id;
     void page.form;
-    if (going.light === 'turning') return;
+    if (going.light === 'turning' || going.opens) return;
     lake?.words();
     glow();
   });
@@ -128,7 +128,7 @@
   {/each}
 </svelte:head>
 
-<div class="org-layout" data-look="drawn" data-frame="visit" data-ground={going.light === 'day' ? undefined : 'dark'} data-joining={going.light} data-lake={lake ? '' : undefined} bind:this={root}>
+<div class="org-layout" data-look="drawn" data-frame="visit" data-ground={going.light === 'day' ? undefined : 'dark'} data-joining={going.light} data-opens={going.opens ? '' : undefined} data-lake={lake ? '' : undefined} bind:this={root}>
   <div class="jn-scene" aria-hidden="true">
     <div class="jn-sun"><i></i><img src={MARK} alt="" width="288" height="288" /></div>
     <canvas></canvas>

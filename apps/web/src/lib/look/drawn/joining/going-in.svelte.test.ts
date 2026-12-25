@@ -165,7 +165,6 @@ describe('going in, with the sun', () => {
     expect(through).not.toHaveBeenCalled();
     await pass(1400);
     expect(through).toHaveBeenCalledOnce();
-    expect(ground()).toBe('turning');
     expect(told.filter((what) => what !== 'words')).toEqual([
       'hush 0',
       'rise',
@@ -173,6 +172,24 @@ describe('going in, with the sun', () => {
       'hush 0',
       'open',
     ]);
+  });
+
+  it('as the light opens it is still day, and it is “You are in” that leaves, not the form come back', async () => {
+    const layout = () => root.querySelector('.org-layout');
+    await goIn();
+    await pass(300);
+    await pass(1330);
+    expect(layout()?.hasAttribute('data-opens')).toBe(false);
+    const said = root
+      .querySelector('.jn-on')
+      ?.parentElement?.querySelector(':scope > .jn h1');
+    expect(said).toBeTruthy();
+    await pass(700);
+    expect(told).toContain('open');
+    expect(layout()?.hasAttribute('data-opens')).toBe(true);
+    expect(ground()).toBe('day');
+    expect(said?.isConnected).toBe(true);
+    expect(root.querySelector('form')?.closest('[hidden]')).not.toBeNull();
   });
 
   it('the way on is in their hands from the press until the page is there', async () => {
