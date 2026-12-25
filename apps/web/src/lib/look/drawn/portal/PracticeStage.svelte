@@ -1,8 +1,9 @@
 <!--
   @component One practice's own part: its film or recording in the app's one
   player, or its words. It may still be on its way (its box stands), it may
-  not have been read (it says so, and asks again for this part alone), and it
-  may hold nothing yet.
+  not have been read (it says so, and asks again for this part alone), it may
+  be shut to this person (it says why, and asking again would not help), and
+  it may hold nothing yet.
 -->
 <script lang="ts">
   import PlayerStage from '$lib/components/player/PlayerStage.svelte';
@@ -40,6 +41,20 @@
         ? m.drawn_inside_failed_recording()
         : m.drawn_inside_failed_read()
   );
+  const forTeam = $derived(
+    x.kind === 'video'
+      ? m.drawn_inside_team_film()
+      : x.kind === 'audio'
+        ? m.drawn_inside_team_recording()
+        : m.drawn_inside_team_read()
+  );
+  const notReady = $derived(
+    x.kind === 'video'
+      ? m.drawn_inside_not_ready_film()
+      : x.kind === 'audio'
+        ? m.drawn_inside_not_ready_recording()
+        : m.drawn_inside_no_words()
+  );
   /** About as many lines as it will have, by its reading time, down to the end of a screen. */
   const lines = $derived(Math.min(14, Math.max(4, Math.round((x.seconds ?? 0) / 3))));
   const resumeAt = $derived(
@@ -70,6 +85,8 @@
   {#snippet children(part)}
     {#if !part.ok}
       <Failed say={failed} {href} {onagain} />
+    {:else if part.value.shut}
+      <p class="dr-quiet">{part.value.shut === 'team' ? forTeam : notReady}</p>
     {:else if x.kind === 'article'}
       {#if part.value.bodyHtml}
         <!-- Rendered and sanitised on the server (renderContentBody), as the piece's own page. -->
@@ -78,7 +95,7 @@
       {:else if part.value.bodyUnavailable}
         <Failed say={failed} {href} {onagain} />
       {:else}
-        <p class="dr-quiet">{m.drawn_inside_no_words()}</p>
+        <p class="dr-quiet">{notReady}</p>
       {/if}
     {:else if part.value.streamingUrl && hosted}
       <div class="pa-play">
@@ -109,7 +126,7 @@
         />
       </div>
     {:else}
-      <p class="dr-quiet">{x.kind === 'video' ? m.drawn_inside_not_ready_film() : m.drawn_inside_not_ready_recording()}</p>
+      <p class="dr-quiet">{notReady}</p>
     {/if}
   {/snippet}
 </Awaits>

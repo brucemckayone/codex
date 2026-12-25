@@ -344,6 +344,21 @@ describe('a practice’s own part', () => {
     // It can still be done, or nobody could go on.
     expect(doneButton().disabled).toBe(false);
   });
+
+  it.each([
+    [1, 'team', m.drawn_inside_team_film()],
+    [2, 'team', m.drawn_inside_team_recording()],
+    [3, 'team', m.drawn_inside_team_read()],
+    [1, 'notReady', m.drawn_inside_not_ready_film()],
+    [2, 'notReady', m.drawn_inside_not_ready_recording()],
+  ] as const)('shut (%i, %s), says why, does not ask again, and can be done', async (at, shut, say) => {
+    const viewRead = Promise.resolve(part({ shut }));
+    // The first practice is done, so the one at 1 is their next.
+    await open(['read'], at, { viewRead, nextRead: viewRead });
+    expect(words(one('.pa-st'))).toBe(say);
+    expect(document.querySelector('.pa-st a, .pa-st button')).toBeNull();
+    expect(doneButton().disabled).toBe(false);
+  });
 });
 
 describe('done, and not done', () => {
