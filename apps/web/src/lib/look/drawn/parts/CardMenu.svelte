@@ -1,30 +1,36 @@
 <!--
-  @component The little menu of a card on Carry on: about it, take it off, I
-  have finished it. One at a time, over the page and never cut by its row;
+  @component The little menu of a card or a line: what can be done with this
+  one (`./choices`). One at a time, over the page and never cut by its row;
   Escape and a press elsewhere close it and hand the focus back.
 -->
 <script lang="ts">
   import { tick } from 'svelte';
   import * as m from '$paraglide/messages';
+  import { type Choice, type ChoicesOf, choicesOf, savedIsFresh } from './choices';
   import Icon from './Icon.svelte';
 
   interface Props {
     title: string;
-    detailsHref: string;
-    onRemove: () => void;
-    onFinish: () => void;
+    /** What its choices are made from, asked as it opens. */
+    of: () => ChoicesOf;
+    class?: string;
   }
 
-  const { title, detailsHref, onRemove, onFinish }: Props = $props();
+  const { title, of, class: name = 'cd__more' }: Props = $props();
   const uid = $props.id();
 
   let open = $state(false);
+  let choices = $state.raw<Choice[]>([]);
   let spot = $state({ left: 0, top: 0 });
   let dots = $state<HTMLButtonElement>();
   let sheet = $state<HTMLDivElement>();
 
   async function show() {
+    choices = choicesOf(of());
     open = true;
+    void savedIsFresh().then((read) => {
+      if (read && open) choices = choicesOf(of());
+    });
     await tick();
     if (!dots || !sheet) return;
     sheet.showPopover?.();
@@ -45,9 +51,9 @@
     if (back) dots?.focus({ preventScroll: true });
   }
 
-  function act(run: () => void) {
-    hide(true);
-    run();
+  function press(choice: Choice) {
+    hide(!choice.href);
+    choice.act?.();
   }
 
   function keys(event: KeyboardEvent) {
@@ -82,7 +88,7 @@
 </script>
 
 <button
-  class="cd__more"
+  class={name}
   type="button"
   bind:this={dots}
   aria-haspopup="menu"
@@ -106,8 +112,16 @@
     style:top="{spot.top}px"
     onkeydown={keys}
   >
-    <a role="menuitem" href={detailsHref} onclick={() => hide()}><Icon name="explore" />{m.for_you_card_details()}</a>
-    <button role="menuitem" type="button" onclick={() => act(onFinish)}><Icon name="check" />{m.for_you_card_finished()}</button>
-    <button role="menuitem" type="button" onclick={() => act(onRemove)}><Icon name="close" />{m.for_you_card_remove()}</button>
+    {#each choices as choice (choice.icon)}
+      <svelte:element
+        this={choice.href ? 'a' : 'button'}
+        role="menuitem"
+        type={choice.href ? undefined : 'button'}
+        href={choice.href}
+        onclick={() => press(choice)}
+      >
+        <Icon name={choice.icon} />{choice.words}
+      </svelte:element>
+    {/each}
   </div>
 {/if}

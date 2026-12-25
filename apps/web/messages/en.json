@@ -5377,5 +5377,18 @@
   "drawn_rest_in": "In your library",
   "drawn_new_count": "All {count}",
   "drawn_try_again": "Try again",
-  "drawn_pick_page": "Open its page"
+  "drawn_pick_page": "Open its page",
+  "drawn_choice_save": "Save",
+  "drawn_choice_unsave": "Take it out of Saved",
+  "drawn_choice_saved": "Saved to your library.",
+  "drawn_choice_unsaved": "No longer saved.",
+  "drawn_choice_now": "Nothing was playing, so it plays now.",
+  "drawn_choice_finish": "I have finished it",
+  "drawn_choice_remove": "Take it off this list",
+  "drawn_about_film": "About this film",
+  "drawn_about_recording": "About this recording",
+  "drawn_about_read": "About this read",
+  "drawn_removed": "{title} is off Carry on. It is still in your library.",
+  "drawn_remove_failed": "It could not be taken off. Try again.",
+  "drawn_remove_undo_failed": "That could not be undone. {title} is still off Carry on."
 }

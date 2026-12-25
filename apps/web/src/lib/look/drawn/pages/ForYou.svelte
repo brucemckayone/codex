@@ -60,7 +60,7 @@
   import PortalGate from '../parts/PortalGate.svelte';
   import Row from '../parts/Row.svelte';
   import Waiting from '../parts/Waiting.svelte';
-  import { cardOf, pieceHref, playableUnderWay } from '../piece';
+  import { cardOf, choicesFor, choicesUnderWay, pieceHref, playableUnderWay } from '../piece';
   import { quietLast } from '../quiet';
   import { countPieces, farOf, howPiece, howPortal } from '../say';
   import Sky from '../sky/Sky.svelte';
@@ -88,7 +88,11 @@
   /** A first name, as a person says it. */
   const name = $derived(user?.name?.trim().split(/\s+/)[0] ?? '');
   const now = $derived(new Date(data.now));
-  const { remove, finish } = continueActions();
+  const { remove, finish } = continueActions({
+    done: m.drawn_removed,
+    failed: m.drawn_remove_failed,
+    undoFailed: m.drawn_remove_undo_failed,
+  });
 
   // This device's progress, live: Carry on's menu writes it first.
   const progress = useLiveQuery((q) => q.from({ item: progressCollection }), undefined, {
@@ -218,6 +222,10 @@
 
 <svelte:head><title>{m.for_you_page_title({ org: org.name })}</title></svelte:head>
 
+{#snippet more(piece: ForYouPiece, access: Reads[3], look?: string)}
+  <CardMenu title={piece.title} class={look} of={() => choicesFor(piece, hrefOf(piece), org, access)} />
+{/snippet}
+
 <div class="dr-page dr-foryou">
   <Sky {name} {now} />
 
@@ -267,7 +275,10 @@
                 eager={i < 4}
               >
                 {#snippet menu()}
-                  <CardMenu title={item.title} detailsHref={href} onRemove={() => remove(item)} onFinish={() => finish(item)} />
+                  <CardMenu
+                    title={item.title}
+                    of={() => ({ ...choicesUnderWay(item, href, org, !held), onfinish: () => finish(item), onremove: () => remove(item) })}
+                  />
                 {/snippet}
               </Card>
             {/snippet}
@@ -280,7 +291,9 @@
           {#if first.length > 0}
             <Row title={first.length > 1 ? m.drawn_begin() : m.drawn_begin_here()} cols={3} items={first} key={(piece) => piece.id}>
               {#snippet card(piece)}
-                <Card {...cardOf(piece)} href={hrefOf(piece)} eager sizes="(max-width: 43.75rem) 74vw, 23rem" />
+                <Card {...cardOf(piece)} href={hrefOf(piece)} eager sizes="(max-width: 43.75rem) 74vw, 23rem">
+                  {#snippet menu()}{@render more(piece, access)}{/snippet}
+                </Card>
               {/snippet}
             </Row>
           {/if}
@@ -345,7 +358,9 @@
                   say={when ? m.drawn_new_day({ what, day: when }) : what}
                   how={howPiece(piece, access)}
                   sizes="(max-width: 43.75rem) 8rem, 11rem"
-                />
+                >
+                  {#snippet menu()}{@render more(piece, access, 'it__b')}{/snippet}
+                </ListItem>
               {/each}
             </ul>
           </section>
@@ -371,7 +386,9 @@
             <Row class="fy-picked" title={m.drawn_picked({ org: org.name })} level={3} cols={tall ? 3 : 2} items={shown} key={(piece) => piece.id}>
               {#snippet card(piece)}
                 {@const href = hrefOf(piece)}
-                <Card {...cardOf(piece)} {href} level={4} shape={tall ? 'tall' : 'wide'} sizes="(max-width: 43.75rem) 74vw, 34rem" finished={finished.has(piece.id)} />
+                <Card {...cardOf(piece)} {href} level={4} shape={tall ? 'tall' : 'wide'} sizes="(max-width: 43.75rem) 74vw, 34rem" finished={finished.has(piece.id)}>
+                  {#snippet menu()}{@render more(piece, reads[3])}{/snippet}
+                </Card>
                 <PickVerb {piece} {href} access={reads[3]} />
               {/snippet}
             </Row>
@@ -419,7 +436,9 @@
         {#if shown.length > 0}
           <Row title={m.drawn_also()} level={3} link={{ href: '/browse', label: m.drawn_topics_explore() }} items={shown} key={(piece) => piece.id}>
             {#snippet card(piece)}
-              <Card {...cardOf(piece)} href={hrefOf(piece)} level={4} how={howPiece(piece, reads[3])} finished={finished.has(piece.id)} />
+              <Card {...cardOf(piece)} href={hrefOf(piece)} level={4} how={howPiece(piece, reads[3])} finished={finished.has(piece.id)}>
+                {#snippet menu()}{@render more(piece, reads[3])}{/snippet}
+              </Card>
             {/snippet}
           </Row>
         {/if}

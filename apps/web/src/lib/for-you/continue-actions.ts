@@ -15,8 +15,21 @@ import { toast } from '$lib/components/ui/Toast';
 import type { ContinueWatchingItem } from '$lib/utils/continue-watching';
 import * as m from '$paraglide/messages';
 
+/** What Remove says, for a look that calls the shelf something else. */
+interface RemoveWords {
+  done: (item: { title: string }) => string;
+  failed: () => string;
+  undoFailed: (item: { title: string }) => string;
+}
+
+const REMOVE: RemoveWords = {
+  done: m.for_you_removed_undo,
+  failed: m.for_you_remove_failed,
+  undoFailed: m.for_you_undo_remove_failed,
+};
+
 /** One place's actions: make it once, as the place is drawn. */
-export function continueActions() {
+export function continueActions(says: RemoveWords = REMOVE) {
   let undoToastId: string | null = null;
 
   /**
@@ -52,9 +65,9 @@ export function continueActions() {
   return {
     remove(item: ContinueWatchingItem) {
       void offerUndo(removeFromContinue(item.id), {
-        done: m.for_you_removed_undo({ title: item.title }),
-        failed: m.for_you_remove_failed(),
-        undoFailed: m.for_you_undo_remove_failed({ title: item.title }),
+        done: says.done({ title: item.title }),
+        failed: says.failed(),
+        undoFailed: says.undoFailed({ title: item.title }),
       });
     },
     finish(item: ContinueWatchingItem) {

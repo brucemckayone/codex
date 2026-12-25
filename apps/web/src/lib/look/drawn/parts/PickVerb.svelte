@@ -8,7 +8,7 @@
   import type { ForYouAccess, ForYouPiece, ForYouRead } from '$lib/for-you/types';
   import { formatPrice } from '$lib/utils/format';
   import * as m from '$paraglide/messages';
-  import { HOLDS_NOTHING, playableOf } from '../piece';
+  import { HOLDS_NOTHING, opensTo, playableOf } from '../piece';
   import { playsHere } from './playing.svelte';
 
   interface Props {
@@ -21,7 +21,7 @@
 
   // What they hold could not be read: only what is open to everyone is promised.
   const takes = $derived<Takes>(takesOf(piece, access.ok ? access.value : HOLDS_NOTHING));
-  const open = $derived(takes.kind === 'open' || takes.kind === 'bought');
+  const open = $derived(opensTo(piece, access));
   const here = playsHere(() => (open ? playableOf(piece, href) : null));
 
   const way = $derived.by(() => {

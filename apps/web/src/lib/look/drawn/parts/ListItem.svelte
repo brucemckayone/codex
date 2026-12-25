@@ -1,5 +1,6 @@
 <!-- @component The same in one line, for a list (`<ul class="list">`). Opens the piece; on a phone, as a sheet first. -->
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import type { Kind } from '../say';
   import Line from './Line.svelte';
   import Photo from './Photo.svelte';
@@ -15,9 +16,10 @@
     how?: string | null;
     at?: number | null;
     sizes?: string;
+    menu?: Snippet;
   }
 
-  const { id, title, href, image, kind, say, how = null, at = null, sizes = '6rem' }: Props = $props();
+  const { id, title, href, image, kind, say, how = null, at = null, sizes = '6rem', menu }: Props = $props();
 </script>
 
 <li class="it" data-id={id}>
@@ -29,4 +31,5 @@
       {#if at !== null}<Line {at} />{/if}
     </span>
   </a>
+  {@render menu?.()}
 </li>

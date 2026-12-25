@@ -135,7 +135,7 @@ export async function drawHorizon(
   const { canvas, gl, at } = made;
   const light: Light = lightAt(now);
   const moving = !risen && !still;
-  box.prepend(canvas);
+  box.insertBefore(canvas, box.firstChild);
 
   let frame = 0;
   let gone = false;

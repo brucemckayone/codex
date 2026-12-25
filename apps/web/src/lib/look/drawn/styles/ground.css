@@ -12,6 +12,9 @@
   --land: none;
   --land-h: clamp(9rem, 24vw, 21rem);
   position: relative;
+  /* The app's body is one screen tall and squeezes this box to fit it, with
+     the page running out below. The paper has to reach the end of the page. */
+  flex: none;
   background: var(--color-background) var(--grain) 0 0 / 420px;
 }
 

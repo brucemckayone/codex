@@ -7,6 +7,8 @@ import { arc, flat, type PenOptions, type Point, stroke, thru } from './pen';
 const round = (n: number) => Math.round(n * 100) / 100;
 const pen = (points: readonly Point[], options?: PenOptions) =>
   stroke(points, { w: 1.75, swell: 0.28, taper: 0.08, every: 7, ...options });
+const line = (a: Point, b: Point, seed: number) =>
+  pen(flat([a, b], 5), { seed });
 const outline = (points: readonly Point[]) =>
   `M${points.map((q) => `${round(q[0])} ${round(q[1])}`).join('L')}Z`;
 const dot = (x: number, y: number, r: number, seed = 1) =>
@@ -159,6 +161,13 @@ const DRAW = {
   pause: () => [
     'M7.2 4.7C8.3 4.4 9.3 4.5 9.9 4.8C10.1 9.6 10.1 14.4 9.8 19.3C9 19.6 8 19.6 7.1 19.3C6.8 14.4 6.9 9.5 7.2 4.7Z',
     'M14.3 4.6C15.3 4.4 16.2 4.5 16.9 4.8C17.2 9.6 17.1 14.5 16.8 19.3C15.9 19.6 15 19.5 14.2 19.2C14 14.4 14 9.5 14.3 4.6Z',
+  ],
+  next: () => [
+    line([3.6, 6.1], [19.6, 5.9], 2),
+    line([3.7, 11.6], [14.4, 11.8], 5),
+    line([3.6, 17.3], [10.6, 17.2], 7),
+    line([17.4, 12.8], [17.5, 21], 3),
+    line([13.4, 17], [21.5, 16.9], 6),
   ],
   check: () => [
     pen(
