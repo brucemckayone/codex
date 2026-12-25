@@ -32,7 +32,8 @@ const toasts = vi.hoisted(() => ({
   error: vi.fn(),
   warning: vi.fn(),
   info: vi.fn(),
-  add: vi.fn(),
+  add: vi.fn(() => ({ id: 'said' })),
+  dismiss: vi.fn(),
 }));
 
 vi.mock('$app/navigation', () => ({
@@ -704,6 +705,38 @@ describe('published with no way in', () => {
       }),
       { closeDelay: 0 }
     );
+  });
+
+  it('is taken back when it is no longer true: a way in, or no longer live', async () => {
+    const query = new FakeQuery<unknown>();
+    query.current = { paths: [] };
+    query.loading = false;
+    remotes.getCourseOffer.mockReturnValue(query);
+    const session = start(course());
+    await session.publish();
+    flushSync();
+    expect(toasts.dismiss).not.toHaveBeenCalled();
+    query.current = { paths: [{ kind: 'purchase', priceCents: 6900 }] };
+    flushSync();
+    expect(toasts.dismiss).toHaveBeenCalledExactlyOnceWith('said');
+
+    query.current = { paths: [] };
+    toasts.dismiss.mockClear();
+    await session.unpublish();
+    await session.publish();
+    flushSync();
+    await session.unpublish();
+    flushSync();
+    expect(toasts.dismiss).toHaveBeenCalledExactlyOnceWith('said');
+  });
+
+  it('goes with the builder, and leaves nothing said of another page', async () => {
+    offered({ paths: [] });
+    await start(course()).publish();
+    flushSync();
+    stop?.();
+    stop = null;
+    expect(toasts.dismiss).toHaveBeenCalledExactlyOnceWith('said');
   });
 
   it('says nothing when there is one', async () => {
