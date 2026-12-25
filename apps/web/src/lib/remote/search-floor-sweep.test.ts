@@ -217,14 +217,49 @@ describe('every landed client gate is still wired', () => {
     // Filters the hydrated TanStack DB library collection in memory; the web
     // client never sends `search` to `getUserLibrary`.
     'routes/(platform)/library/+page.svelte',
+    // The drawn Portals: sifts the portals the browser holds.
+    'lib/look/drawn/portals/choose.ts',
   ] as const;
+
+  /**
+   * The drawn look's one field for sifting a page's own list. It only writes
+   * the words into the address, so its exemption is good for the pages named
+   * here and no other: each sifts in memory, and its route reads nothing on
+   * the server that those words could reach.
+   */
+  const DRAWN_FIELD = 'lib/look/drawn/filter/typed.svelte.ts';
+  const DRAWN_FIELD_PAGES = [
+    {
+      page: 'lib/look/drawn/pages/Library.svelte',
+      route: 'routes/_org/[slug]/(space)/library',
+    },
+    {
+      page: 'lib/look/drawn/pages/Portals.svelte',
+      route: 'routes/_org/[slug]/(space)/portals',
+    },
+  ] as const;
+
+  it('the drawn field is only on pages whose route has no server read', async () => {
+    const users: string[] = [];
+    for (const file of await walk(SRC_ROOT)) {
+      const src = await readFile(file, 'utf8');
+      if (/from '[^']*\/typed\.svelte'/.test(src))
+        users.push(relative(SRC_ROOT, file));
+    }
+    expect(users.sort()).toEqual(DRAWN_FIELD_PAGES.map(({ page }) => page));
+    for (const { route } of DRAWN_FIELD_PAGES) {
+      const files = await readdir(join(SRC_ROOT, route));
+      expect(files).toContain('+page.ts');
+      expect(files).not.toContain('+page.server.ts');
+    }
+  });
 
   it('no client navigates a `?q=` / `?search=` param without gating it', async () => {
     // This is the assertion that caught the command palette: its live fetch was
     // gated, but Enter-to-see-all-results still `goto`'d `/discover?q=Bo`,
     // whose `+page.server.ts` issued the very scan the gate had just refused.
     const gated = new Set(GATED_SURFACES.map(({ file }) => file));
-    const clientOnly = new Set<string>(CLIENT_ONLY_SEARCH);
+    const clientOnly = new Set<string>([...CLIENT_ONLY_SEARCH, DRAWN_FIELD]);
     const bypasses: string[] = [];
 
     for (const file of await walk(SRC_ROOT)) {
