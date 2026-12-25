@@ -268,7 +268,7 @@ export const LOOK_CONTROL: RailControlMeta = {
   label: 'How your pages look',
   icon: '✎',
   keywords: ['look', 'drawn', 'today', 'style', 'paper', 'ink', 'members'],
-  affects: ['Member pages'],
+  affects: ['Member pages', 'Portal pages'],
 };
 
 /**

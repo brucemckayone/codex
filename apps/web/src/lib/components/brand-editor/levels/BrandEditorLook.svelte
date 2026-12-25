@@ -1,7 +1,9 @@
 <!--
   @component BrandEditorLook
 
-  Which look an org's member pages wear: today's, or a drawn one. The rail
+  Which look an org's pages wear: today's, or a drawn one. Which pages have a
+  drawn version is `$lib/look/pages`' to say, and the line under the title
+  names them, so it changes when that list does. The rail
   offers it only where the space may choose (`mayChooseLook`), and the choice
   goes to the draft through `withLook`, so it previews like any other edit and
   Today's is simply the absence of the key.
@@ -38,8 +40,8 @@
   <fieldset class="look__group">
     <legend class="look__legend">How your pages look</legend>
     <p class="look__help" id="{uid}-help">
-      Changes the pages people see once they are inside. Your words, pictures and prices
-      stay as they are.
+      Changes the pages people see once they are inside, and each portal’s own page. Your
+      words, pictures and prices stay as they are.
     </p>
     <div class="look__opts">
       {#each LOOKS as value (value)}

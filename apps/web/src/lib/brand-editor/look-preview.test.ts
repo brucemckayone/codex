@@ -85,7 +85,7 @@ describe('the brand on a page that changes look', () => {
   beforeEach(async () => {
     layout = document.createElement('div');
     layout.className = 'org-layout';
-    document.body.append(layout);
+    document.body.appendChild(layout);
     unfollow = followLook();
     brandEditor.applyPreviewVars(draft);
     await settle();
