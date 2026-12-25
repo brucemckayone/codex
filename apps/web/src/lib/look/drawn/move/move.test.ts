@@ -100,9 +100,8 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
-  // @ts-expect-error -- jsdom has none of its own
+  // jsdom has neither of its own.
   delete Element.prototype.animate;
-  // @ts-expect-error -- nor of this
   delete Range.prototype.getClientRects;
   document.body.innerHTML = '';
 });
