@@ -3,7 +3,7 @@
   import { whenSeen } from '$lib/motion/when-seen';
   import Skeleton from '$lib/components/ui/Skeleton/Skeleton.svelte';
   import { page } from '$app/state';
-  import { onMount, tick } from 'svelte';
+  import { onMount } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
   import * as m from '$paraglide/messages';
   import {
@@ -26,8 +26,6 @@
   import JourneyCard from '$lib/components/journeys/JourneyCard.svelte';
   import ContentMarquee from '$lib/components/pricing/ContentMarquee.svelte';
   import CataloguePreviewTile from '$lib/components/pricing/CataloguePreviewTile.svelte';
-  import { invalidateAll } from '$app/navigation';
-  import { createSubscriptionCheckoutSession } from '$lib/remote/subscription.remote';
   import type { SubscriptionTier } from '$lib/types';
   import type { JourneyCardView } from '$lib/page-builder';
   import type { PricingFaqItem } from '@codex/validation';
@@ -44,6 +42,7 @@
     waitWords,
     whileMovingWords,
   } from '$lib/pricing/change-words';
+  import { createCheckout } from '$lib/pricing/checkout.svelte';
   import { createKeep } from '$lib/pricing/keep.svelte';
   import {
     maxAnnualSavings,
@@ -51,17 +50,10 @@
     runtimeLabel,
     runtimeOf,
     savingsPercent,
-    signInToSubscribe,
     tierPrice,
   } from '$lib/pricing/offer';
   import { planState } from '$lib/pricing/plan-state';
   import { ourQuestions, readQuestions } from '$lib/pricing/questions';
-  import {
-    describeRefusal,
-    failureOf,
-    type Refusal,
-    standingUnknown,
-  } from '$lib/pricing/refusal';
   import { createStanding } from '$lib/pricing/standing.svelte';
   import {
     formatDate,
@@ -85,18 +77,6 @@
   let billingInterval = $state<'month' | 'year'>(
     initialInterval === 'year' ? 'year' : 'month'
   );
-
-  // ── Checkout Flow ─────────────────────────────────────────────────
-  let checkoutLoading = $state<string | null>(null);
-  let checkoutRefusal = $state<Refusal | null>(null);
-  // Remembered tier ID for the error banner's "Try again" action so the
-  // user can retry without scrolling back to the cards.
-  let lastAttemptedTierId = $state<string | null>(null);
-  // Retry counter — resets on fresh tier or successful attempt. After
-  // 3 consecutive failures we surface a helper message suggesting
-  // escalation paths (refresh, different browser).
-  let retryCount = $state(0);
-  const restoredTierId = page.url.searchParams.get('tierId');
 
   // ── Feature Flag ──────────────────────────────────────────────────
   const enableSubscriptions = $derived(data.enableSubscriptions ?? true);
@@ -130,6 +110,21 @@
     tiers: () => tiers,
     orgId: () => data.org.id,
     returnUrl: () => page.url.href,
+  });
+
+  // ── Checkout ───────────────────────────────────────────────────────
+  const checkout = createCheckout({
+    standing,
+    tiers: () => tiers,
+    org: () => data.org,
+    interval: () => billingInterval,
+    signedIn: () => data.isAuthenticated,
+    pathname: () => page.url.pathname,
+    refused: () => {
+      document
+        .querySelector('.checkout-error')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    },
   });
 
   // ── Keep current plan (Codex-2hxff.16, data design §4) ────────────
@@ -218,8 +213,8 @@
       action: {
         label: m.pricing_subscribe(),
         ariaLabel: `Subscribe to ${tier.name}`,
-        onclick: () => handleSubscribe(tier),
-        loading: checkoutLoading === tier.id,
+        onclick: () => checkout.subscribe(tier),
+        loading: checkout.opening === tier.id,
         testId: 'pricing-sticky-subscribe',
       },
       dismiss: {
@@ -249,12 +244,6 @@
     );
   }
 
-  // ── Checkout ───────────────────────────────────────────────────────
-  function handleCheckoutRetry() {
-    const tier = tiers.find((t) => t.id === lastAttemptedTierId);
-    if (tier) handleSubscribe(tier);
-  }
-
   // ── Billing toggle radiogroup keyboard handling ──────────────────
   // ARIA radiogroup pattern: arrow keys navigate + select the adjacent radio.
   // Roving tabindex is set inline on each button so Tab only lands once on
@@ -282,54 +271,6 @@
     queueMicrotask(() => buttons[targetIdx]?.focus());
   }
 
-  async function handleSubscribe(tier: SubscriptionTier) {
-    if (!data.isAuthenticated) {
-      window.location.href = signInToSubscribe(page.url.pathname, tier.id, billingInterval);
-      return;
-    }
-
-    // Guard: if we never resolved the current-subscription state, we can't
-    // tell whether this user is already subscribed. Refuse the click rather
-    // than race into an AlreadySubscribedError on the checkout worker.
-    if (standing.loadError) {
-      checkoutRefusal = standingUnknown();
-      return;
-    }
-
-    // Fresh tier (not a retry of the same one) resets the counter so the
-    // escalation helper doesn't linger if the user picks a different tier.
-    if (lastAttemptedTierId !== tier.id) {
-      retryCount = 0;
-    }
-    lastAttemptedTierId = tier.id;
-    checkoutLoading = tier.id;
-    checkoutRefusal = null;
-    const result = await createSubscriptionCheckoutSession({
-      tierId: tier.id,
-      billingInterval,
-      organizationId: data.org.id,
-    });
-    if (!result.success) {
-      retryCount += 1;
-      checkoutRefusal = describeRefusal(failureOf(result), 'checkout', data.org.name);
-      checkoutLoading = null;
-      if (checkoutRefusal.refreshPlans) {
-        invalidateAll();
-      }
-      // Scroll the error into view — the banner renders near the top of the
-      // page, but the user may have clicked Subscribe from the sticky CTA
-      // when scrolled near the bottom. Without this scroll, the error is
-      // invisible.
-      await tick();
-      document
-        .querySelector('.checkout-error')
-        ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      return;
-    }
-    retryCount = 0;
-    window.location.href = result.sessionUrl;
-  }
-
   // ── Lifecycle ──────────────────────────────────────────────────────
   /** The page: its below-fold sections are revealed as they are first seen. */
   let pageRef = $state<HTMLElement>();
@@ -337,10 +278,7 @@
   onMount(() => {
     // Post-login return: `tiers` is resolved server-side now, so the tier the
     // visitor clicked before being sent to /login is available synchronously.
-    if (restoredTierId && data.isAuthenticated) {
-      const tier = tiers.find((t) => t.id === restoredTierId);
-      if (tier) handleSubscribe(tier);
-    }
+    checkout.comeBack(page.url.searchParams.get('tierId'));
 
     void readQuestions(data.org.id).then((own) => {
       if (own) faqItems = own;
@@ -505,7 +443,7 @@
     </section>
 
     <!-- ═══ TIER CARDS ═══ -->
-    {#if checkoutRefusal}
+    {#if checkout.refusal}
       <!--
         No transition:fly — the element has role="alert", so AT announces
         regardless of visual motion. A 220ms fly would only delay the
@@ -525,20 +463,20 @@
           <AlertTriangleIcon size={18} />
         </span>
         <div class="checkout-error__body">
-          {#if checkoutRefusal.failed}
+          {#if checkout.refusal.failed}
             <p class="checkout-error__title">{m.common_error()}</p>
           {/if}
-          <p class="checkout-error__message">{checkoutRefusal.message}</p>
-          {#if checkoutRefusal.retryable && lastAttemptedTierId}
+          <p class="checkout-error__message">{checkout.refusal.message}</p>
+          {#if checkout.retryable}
             <button
               type="button"
               class="checkout-error__retry"
-              onclick={handleCheckoutRetry}
-              disabled={checkoutLoading !== null}
+              onclick={checkout.retry}
+              disabled={checkout.opening !== null}
             >
-              {checkoutLoading !== null ? 'Retrying…' : 'Try again'}
+              {checkout.opening !== null ? 'Retrying…' : 'Try again'}
             </button>
-          {:else if checkoutRefusal.manage}
+          {:else if checkout.refusal.manage}
             <a
               class="checkout-error__retry"
               href={buildPlatformUrl(page.url, '/account/subscriptions')}
@@ -546,7 +484,7 @@
               {m.pricing_refusal_manage_subscription()}
             </a>
           {/if}
-          {#if checkoutRefusal.failed && retryCount >= 3}
+          {#if checkout.needsHelp}
             <p class="checkout-error__escalation">
               If the issue persists, please refresh the page or try a
               different browser.
@@ -556,7 +494,7 @@
         <button
           class="checkout-error__dismiss"
           type="button"
-          onclick={() => { checkoutRefusal = null; retryCount = 0; }}
+          onclick={checkout.dismiss}
           aria-label="Dismiss error"
         >
           <XIcon size={14} />
@@ -903,8 +841,8 @@
                 {:else}
                   <Button
                     variant={isRecommended ? 'primary' : 'secondary'}
-                    onclick={() => handleSubscribe(tier)}
-                    loading={checkoutLoading === tier.id}
+                    onclick={() => checkout.subscribe(tier)}
+                    loading={checkout.opening === tier.id}
                     class="tier-cta"
                     data-testid="tier-cta-subscribe"
                     aria-label="Subscribe to {tier.name}"
