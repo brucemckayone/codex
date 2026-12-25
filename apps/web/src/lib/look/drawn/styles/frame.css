@@ -39,6 +39,17 @@
 }
 
 /* ── The mark and the name ── */
+/* A long name takes two lines, then is cut: it never grows past its row. */
+.dr-me > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  min-width: 0;
+  overflow: hidden;
+  line-height: 1.15;
+}
+
 .dr-me {
   display: inline-flex;
   align-items: center;
@@ -304,6 +315,7 @@
   display: inline-flex;
   align-items: center;
   min-height: var(--tap);
+  min-width: var(--tap);
   margin-left: 0.35rem;
   font-size: var(--text-sm);
   color: inherit;
@@ -381,10 +393,14 @@
 
 .dr-panel__due {
   display: grid;
-  place-items: center;
+  place-items: center end;
+  padding-right: 0.1rem;
+  /* Its 44px are its own, whatever the name beside it takes; they lie over
+     the end of the name, so an ordinary one is whole. */
+  flex: none;
   width: var(--tap);
   height: var(--tap);
-  margin: 0 auto 0 -0.3rem;
+  margin: 0 auto 0 -1.6rem;
 }
 
 /* Folded to signs: by the panel's own width, so the server's paint is right. */
@@ -437,6 +453,8 @@
   }
 
   .dr-panel__due {
+    place-items: center;
+    padding: 0;
     margin: 0 0 0 -0.35rem;
   }
 }
