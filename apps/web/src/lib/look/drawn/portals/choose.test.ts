@@ -9,6 +9,7 @@ import {
   isAsking,
   isClosed,
   type Mine,
+  nextAt,
   nextUp,
   places,
   theirs,
@@ -204,6 +205,21 @@ describe('what is asked of the page', () => {
     const one = { words: '', who: 'open' as const };
     expect(asked([portal('a')], one, ok())).toHaveLength(0);
     expect(asked([portal('a')], one, UNREAD)).toHaveLength(1);
+  });
+});
+
+describe('how far they are in the next practice', () => {
+  const row = { contentId: 'a-1', positionSeconds: 150, durationSeconds: 600 };
+
+  it('is this device’s own place in it', () => {
+    expect(nextAt(mine('a'), [row])).toBe(0.25);
+    expect(nextAt(mine('b'), [row])).toBe(0);
+  });
+
+  it('is nothing once it is finished, or with no length or no path', () => {
+    expect(nextAt(mine('a'), [{ ...row, completed: true }])).toBe(0);
+    expect(nextAt(mine('a'), [{ ...row, durationSeconds: 0 }])).toBe(0);
+    expect(nextAt(mine('a', { path: null }), [row])).toBe(0);
   });
 });
 

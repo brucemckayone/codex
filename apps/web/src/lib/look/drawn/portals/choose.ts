@@ -16,6 +16,7 @@ import {
   type PortalState,
   portalStateOf,
 } from '$lib/portals/page';
+import { found, wordsIn } from '../filter/find';
 
 /**
  * A portal of theirs. `open` says whether they may go in now: false when what
@@ -96,7 +97,7 @@ export interface Asked {
 export const NOTHING_ASKED: Asked = { words: '', who: null };
 
 export const isAsking = (asked: Asked): boolean =>
-  asked.who !== null || wordsOf(asked.words).length > 0;
+  asked.who !== null || wordsIn(asked.words).length > 0;
 
 export function askedOf(params: URLSearchParams): Asked {
   const who = params.get('who');
@@ -130,30 +131,19 @@ export function whoOpens(
   return WHO_OF[portalStateOf(portal, access)];
 }
 
-/** Words as they are compared: no accents, no capitals, no stops. */
-const wordsOf = (text: string): string[] =>
-  text
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .match(/[\p{L}\p{N}]+/gu) ?? [];
-
-/** Every word asked for begins a word of the portal's own. */
-function hasWords(portal: JourneyCardView | Mine, asked: string[]): boolean {
-  const path = 'path' in portal ? portal.path : null;
-  const has = wordsOf(
-    [
-      portal.title,
-      portal.kicker,
-      portal.tagline,
-      ...(portal.stageNames ?? []),
-      ...(path?.stages.flatMap((stage) => [
-        stage.name,
-        ...stage.practices.map((practice) => practice.title),
-      ]) ?? []),
-    ].join(' ')
-  );
-  return asked.every((word) => has.some((one) => one.startsWith(word)));
+/** The words of its own that a portal is found by; of theirs, its practices' too. */
+function textsOf(portal: JourneyCardView | Mine): (string | null)[] {
+  const stages = ('path' in portal ? portal.path?.stages : null) ?? [];
+  return [
+    portal.title,
+    portal.kicker,
+    portal.tagline,
+    ...(portal.stageNames ?? []),
+    ...stages.flatMap((stage) => [
+      stage.name,
+      ...stage.practices.map((practice) => practice.title),
+    ]),
+  ];
 }
 
 /**
@@ -165,12 +155,31 @@ export function asked<T extends JourneyCardView | Mine>(
   { words, who }: Asked,
   access: ForYouRead<ForYouAccess>
 ): T[] {
-  const list = wordsOf(words);
+  const typed = wordsIn(words);
   return portals.filter(
     (portal) =>
-      hasWords(portal, list) &&
+      found(typed, textsOf(portal)) &&
       (!who || !access.ok || whoOpens(portal, access.value) === who)
   );
+}
+
+// ── How far ─────────────────────────────────────────────────────────────
+
+/** How far they are in a portal's next practice on this device, for its rings: 0 to 1. */
+export function nextAt(
+  card: Mine,
+  progress: readonly {
+    contentId: string;
+    positionSeconds: number;
+    durationSeconds: number;
+    completed?: boolean;
+  }[]
+): number {
+  const next = card.path?.next?.contentId;
+  const row = next ? progress.find((one) => one.contentId === next) : undefined;
+  return row && !row.completed && row.durationSeconds > 0
+    ? Math.min(0.99, row.positionSeconds / row.durationSeconds)
+    : 0;
 }
 
 // ── The bar ─────────────────────────────────────────────────────────────

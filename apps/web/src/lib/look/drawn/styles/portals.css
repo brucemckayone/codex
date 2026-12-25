@@ -1,0 +1,48 @@
+/* Portals: see pages/Portals.svelte. The band is band.css, the slider deck.css, a portal they are not in into.css. */
+@import './filter.css';
+
+/* The way down: a knot in the grain. The lines of the ground part round it, and inside it the rings go down to a light. The lines are a file
+   (art/knot.svg), inked here in the page's own colour. */
+.pp-top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,25rem);gap:1rem 3rem;align-items:end}.pp-top p{margin-top:var(--gap-3);max-width:32rem;font-size:var(--text-lg);line-height:1.5}
+.pp-knot{position:relative;display:block;aspect-ratio:400/170;margin-bottom:-.6rem}.pp-knot::before,.pp-knot::after{content:'';position:absolute;inset:0}
+.pp-knot::before{background:radial-gradient(ellipse 20% 16.5% at 51.5% 60%,var(--color-glow),color-mix(in srgb,var(--color-glow) 42%,transparent) 40%,transparent)}
+.pp-knot::after{background:var(--color-line);-webkit-mask:url('../art/knot.svg') 0 0/100% 100% no-repeat;mask:url('../art/knot.svg') 0 0/100% 100% no-repeat}
+
+.pp :is(section,.dr-wait){margin-top:var(--gap-8)}.pp h2{font-size:var(--text-h2)}.pp h2 small{font:400 var(--text-base)/1 var(--font-body);letter-spacing:0;color:var(--color-text-secondary);margin-left:.35rem}
+.pp-h{display:flex;align-items:center;gap:1rem}.pp-h h2{margin-right:auto}.pp-h .ink-i{flex:none}.pp-mine h2 .ink-i{display:inline-block;width:1.05em;height:1.05em;margin:0 .4em -.12em 0}
+.pp-rule{margin:var(--gap-8) 0 calc(var(--gap-6)*-1)}.pp .pp-and{font-size:var(--text-lg);letter-spacing:-.012em;line-height:1.3;margin-top:var(--gap-8)}.pp-all{margin-top:var(--gap-6);max-width:34rem;font-size:var(--text-lg);line-height:1.5}
+/* no portal yet */
+.pp-none{padding-top:var(--gap-5);max-width:34rem}.pp-none p{margin-top:var(--gap-3);font-size:var(--text-lg);line-height:1.5}.pp-none .dr-btn{margin-top:var(--gap-5)}
+
+/* One of theirs as a line: its rings, how far, what is next, one way on */
+.pp-i{display:grid;grid-template-columns:8rem minmax(0,1fr);gap:1.4rem;align-items:center}.pp-i .ps-r svg{display:block;width:100%;height:auto}.pp-i .pr-n{display:none}.pp-i :is(h3,h4){font:500 1.35rem/1.2 var(--font-heading);letter-spacing:-.018em;margin-bottom:.3rem}.pp-i :is(h3,h4) a:any-link{display:inline-block;padding:.2rem 0;color:inherit;text-decoration:none}.pp-i :is(h3,h4) a:any-link:hover{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.2em}
+.pp-my{display:flex;flex-wrap:wrap;gap:0 .7rem}.pp-nx{font-size:var(--text-sm);line-height:1.4;margin-top:.15rem;color:var(--color-text-secondary)}.pp-go:any-link{display:inline-flex;align-items:center;min-height:var(--tap);color:var(--color-heading);font-weight:600}.pp-go::after{bottom:.35rem;clip-path:inset(0)}
+
+/* The ones they are not in: each a place of its own. One line runs on down through them, behind the drawings. */
+.pp :is(.pp-g,.pp-g2,.pp-l){list-style:none;margin:var(--gap-5) 0 0;padding:0}.pp-z{position:relative;isolation:isolate}
+.pp-line{position:absolute;inset:0;width:100%;height:100%;z-index:-1;overflow:visible;pointer-events:none}.pp-line .on{fill:var(--color-line)}.pp-line .off{fill:var(--color-line-faint)}.pp-line .lit{fill:var(--color-glow)}
+.pp-g{display:grid;grid-template-columns:minmax(0,1fr);gap:clamp(3rem,6vw,5.5rem)}.pp-g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap-8)}
+.pp-l{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap-6) var(--gap-8)}
+
+/* Eight or more: a field, and who can open it, by the filter's own parts */
+.pp-f{display:flex;flex-wrap:wrap;align-items:center;gap:0 clamp(1.6rem,3vw,3rem);margin-top:var(--gap-5)}.pp-f .fl-q{flex:0 1 19rem}.pp-f nav{display:flex;flex-wrap:wrap;gap:0 1.5rem;min-height:var(--tap)}.pp-f .fl__c{white-space:nowrap}
+.pp-b{position:relative}
+
+@media (max-width:63.99rem){.pp-top{gap:1rem 1.6rem}}
+@media (max-width:48rem){
+.pp-g2,.pp-l{grid-template-columns:minmax(0,1fr)}
+.pp-i{grid-template-columns:6.4rem minmax(0,1fr);gap:1.1rem}
+/* the choices are one line, and it goes sideways */
+.pp-f{display:block}.pp-f nav{gap:0 1.3rem;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:calc(var(--space-page)*-1);padding-inline:var(--space-page);scroll-padding-inline:var(--space-page);overscroll-behavior-x:contain}.pp-f nav::-webkit-scrollbar{display:none}.pp-f nav>*{flex:none}
+/* the drawing stands beside the name */
+.pp-top{display:block;position:relative}.pp-top p{margin-top:1.05rem;font-size:var(--text-base)}.pp-knot{position:absolute;right:calc(var(--space-page)*.4);top:calc(var(--bar) - .35rem);width:min(41%,12rem,100vw - 2*var(--space-page) - 8.4rem);margin:0}
+.pp :is(section,.dr-wait){margin-top:var(--gap-6)}
+/* somebody in several of them knows what a portal is: their own come up the page */
+.pp-top--many p{display:none}.pp-top--many{padding-bottom:var(--gap-3)}
+}
+/* With nothing here yet the drawing has the page. */
+.pp-top--none{grid-template-columns:minmax(0,1fr)}.pp-top--none .pp-knot{position:relative;right:auto;top:auto;width:min(100%,58rem);margin:var(--gap-4) auto 0}
+/* Up next stands at the right, which leaves the page narrow */
+@media (min-width:80rem) and (max-width:99.99rem){.org-layout[data-up-next] .pp-top{grid-template-columns:minmax(0,1fr) minmax(0,13rem);gap:1rem 1.6rem}.org-layout[data-up-next] .pp-g2{gap:var(--gap-6) 1.6rem}}
+/* Very large text on a narrow screen: there is no room for a drawing beside the name. */
+@media (max-width:19rem){.pp-top:not(.pp-top--none) .pp-knot{display:none}.pp-h{align-items:start}}
