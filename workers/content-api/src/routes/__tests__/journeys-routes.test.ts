@@ -66,6 +66,7 @@ const journeySpies = {
   // The member-discovery reads (Codex-oi2w4). Added with the cache/CDN wiring
   // (Codex-72k55) — the file previously covered `/courses` but not these two.
   listPublishedJourneys: vi.fn(),
+  listPortalPracticeNames: vi.fn(),
   listEnrolledJourneys: vi.fn(),
 };
 
@@ -797,6 +798,24 @@ describe('portal public reads — KV cache-aside through the real route', () => 
     expect(journeySpies.listPublishedJourneys).toHaveBeenCalledTimes(3);
   });
 
+  it('the practices of the portals by name: public, and read once for everyone', async () => {
+    const names = [{ pageId: 'page-1', practices: ['The first', 'The last'] }];
+    journeySpies.listPortalPracticeNames.mockResolvedValue(names);
+    const path = `/api/journeys/published/practice-names?organizationId=${ORG_ID}`;
+    for (const who of [null, USER, null]) {
+      const res = await dispatch(buildApp(who), getReq(path));
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ data: names });
+      expect(res.headers.get('Cache-Control')).toContain('public');
+    }
+    expect(journeySpies.listPortalPracticeNames.mock.calls).toEqual([[ORG_ID]]);
+    const bare = await dispatch(
+      buildApp(null),
+      getReq('/api/journeys/published/practice-names')
+    );
+    expect(bare.status).toBe(400);
+  });
+
   // Codex-yjyju: both lists cache cover URLs built from R2_PUBLIC_URL_BASE.
   // A slot keyed on the org alone served a missing base's null covers for the
   // 2h TTL after the binding was set.
@@ -1013,19 +1032,19 @@ describe('Cache-Control per route — declared on the policy, emitted by procedu
  * `s-maxage=60`, and a shared cache keys on the URL and NEVER on Cookie. So
  * `variesBySession: false` is a promise about BYTES: for one URL, every viewer
  * gets the same body, and whichever viewer arrives first may have theirs served
- * to all the others for the next 60 seconds. These are the only two routes in
+ * to all the others for the next 60 seconds. These are the only routes in
  * the repo where a shared window sits on a route that RESOLVES A SESSION, so
- * they are the only two where the promise can be broken.
+ * they are the only ones where the promise can be broken.
  *
- * WHY `CACHE_KV` IS TAKEN AWAY. Both routes are KV cache-aside. Left in place,
+ * WHY `CACHE_KV` IS TAKEN AWAY. These routes are KV cache-aside. Left in place,
  * the first request populates the data slot and the rest are served from it —
  * byte-identical whatever the handler does with the session, and the comparison
  * would be vacuous again for a new reason. The handler's own
  * `if (!ctx.env.CACHE_KV) return fetchX()` branch is the seam that puts every
  * request back through the handler.
  *
- * WHY THE ROUTE SET IS DERIVED FROM SOURCE. A list covers today's two routes and
- * silently misses the third. `carveOutRoutesIn` reads every mounted route
+ * WHY THE ROUTE SET IS DERIVED FROM SOURCE. A list covers today's routes and
+ * silently misses the next. `carveOutRoutesIn` reads every mounted route
  * module's TEXT and names each route declaring the carve-out; TOTALITY below
  * asserts the derived set EQUALS the covered set in both directions, so adding
  * `variesBySession: false` anywhere in this worker turns this file red until a
@@ -1214,6 +1233,10 @@ describe('variesBySession: false — the carve-out asserted on the response BYTE
       path: `/api/journeys/published?organizationId=${ORG_ID}&limit=12`,
       spy: journeySpies.listPublishedJourneys,
     },
+    'journeys.ts /published/practice-names': {
+      path: `/api/journeys/published/practice-names?organizationId=${ORG_ID}`,
+      spy: journeySpies.listPortalPracticeNames,
+    },
   };
 
   beforeEach(() => {
@@ -1221,6 +1244,10 @@ describe('variesBySession: false — the carve-out asserted on the response BYTE
     journeySpies.listPublishedJourneys.mockResolvedValue(
       CARVE_OUT_JOURNEY_CARDS
     );
+    // The id is the mark the non-vacuity check looks for.
+    journeySpies.listPortalPracticeNames.mockResolvedValue([
+      { pageId: COURSE_ID, practices: ['Rootwork, one'] },
+    ]);
   });
 
   it('EXTRACTOR CONTROL: finds a code-shaped declaration, ignores a prose one', () => {
@@ -1267,11 +1294,12 @@ describe('variesBySession: false — the carve-out asserted on the response BYTE
       'synthetic.ts /real',
       'synthetic.ts /real-with-trailing-comment',
     ]);
-    // And the real files agree with the eyeball: journeys.ts holds both, and it
+    // And the real files agree with the eyeball: journeys.ts holds three, and it
     // holds them despite three prose mentions of the same phrase.
     expect(carveOutRoutesIn('journeys.ts', journeysSrc)).toEqual([
       'journeys.ts /courses',
       'journeys.ts /published',
+      'journeys.ts /published/practice-names',
     ]);
   });
 
