@@ -4,9 +4,10 @@
  * draws bare paper thirty times a second.
  */
 import { describe, expect, it } from 'vitest';
-import { stirs } from './scene';
+import type { Layout, Place } from './measure';
+import { makeScene, stirs } from './scene';
 import type { Box } from './shape';
-import type { Shown } from './view';
+import type { Shown, TouchView } from './view';
 
 const SCREEN: Box = { l: 0, r: 1440, t: 5000, b: 5900 };
 
@@ -63,5 +64,49 @@ describe('stirs', () => {
     ],
   ])('stops for %s', (_what, over) => {
     expect(stirs(paper(over), SCREEN)).toBe(false);
+  });
+});
+
+describe('a photograph that comes late', () => {
+  /** How much of it is there in the very frame it came in. */
+  const there = (still: boolean): number => {
+    const box = { l: 0, r: 1440, t: 0, b: 900 };
+    const place = {
+      ...paper({ day: undefined, ...box }),
+      el: null,
+      kind: 'guide',
+      level: true,
+      pic: '/guide.webp',
+      home: box,
+    } as unknown as Place;
+    const layout = {
+      W: 1440,
+      H: 900,
+      margin: 0,
+      phone: false,
+      tree: { x: 0.7, b: 0.8, h: 0.4, first: 0.2 },
+      places: [place],
+      lines: [],
+      sights: new Map(),
+    } as unknown as Layout;
+    const view = { lie: () => [0, 0, 1440, 900] } as unknown as TouchView;
+    const came = { ready: true, shape: 1.5, since: performance.now() };
+    const giving = { el: null, side: 0, at: 0, w: 1, amt: 0 } as const;
+    const [shown] = makeScene(view, () => came).now(layout, {
+      y: 0,
+      giving,
+      opened: 1,
+      still,
+    });
+    expect(shown?.pic).toBe(came);
+    return shown?.much ?? 1;
+  };
+
+  it('comes slowly', () => {
+    expect(there(false)).toBeLessThan(0.2);
+  });
+
+  it('is there at once when less motion is asked for: no frame would follow', () => {
+    expect(there(true)).toBe(1);
   });
 });
