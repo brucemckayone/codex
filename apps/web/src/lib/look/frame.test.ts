@@ -89,6 +89,8 @@ describe('the frame', () => {
     expect(await lookHere(at(PIECE), MARROW, false)).toBe(look);
     const explore = at('/_org/[slug]/(space)/explore');
     expect(await lookHere(explore, MARROW, false)).toBe(look);
+    // The front page: at the same address somebody inside has For you.
+    expect(await lookHere(at(HOME), MARROW, false)).toBe(look);
     expect(read.parts).toEqual(['visit']);
   });
 
@@ -100,7 +102,6 @@ describe('the frame', () => {
 
   it('leaves a visitor today’s page and the org’s brand everywhere else', async () => {
     for (const id of [
-      HOME,
       '/_org/[slug]/(space)/pricing',
       '/_org/[slug]/(space)/journeys/[journeySlug]/checkout',
     ]) {

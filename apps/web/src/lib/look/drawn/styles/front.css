@@ -9,6 +9,8 @@
 */
 .org-layout[data-look='drawn'][data-front] {
   --fp-m: clamp(1.25rem, 5vw, 4.5rem);
+  /* the page lies over the paper's own grain, so it is not fetched */
+  --grain: none;
   --color-background: #f4e8d2;
   --color-text: #2a0d0f;
   --color-text-secondary: #5e3430;
