@@ -10,6 +10,11 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
+  DEFAULT_PORTAL_PAGE,
+  isPortalPageId,
+  PORTAL_PAGE_IDS,
+} from '../../pure/portal-page';
+import {
   COLOUR_SCHEME_IDS,
   isPortalWorldId,
   PAGE_DIALS,
@@ -191,6 +196,45 @@ describe("a portal page's world (Codex-4mxee.10.1)", () => {
       expect(isPortalWorldId(world)).toBe(true);
     for (const value of ['lava', '', null, undefined, 1, {}])
       expect(isPortalWorldId(value)).toBe(false);
+  });
+});
+
+describe('which sales page a portal draws', () => {
+  it('the eight pages, in the order the studio shows them', () => {
+    expect(PORTAL_PAGE_IDS).toEqual([
+      'through',
+      'gathering',
+      'light',
+      'touch',
+      'around',
+      'between',
+      'unfold',
+      'letters',
+    ]);
+    expect(DEFAULT_PORTAL_PAGE).toBe('through');
+  });
+
+  it.each(PORTAL_PAGE_IDS)('keeps %s', (page) => {
+    expect(pageDesignSchema.parse({ style: 'bold', page })).toEqual({
+      style: 'bold',
+      page,
+    });
+  });
+
+  it('absent stays absent (the page reads as the default)', () => {
+    expect(pageDesignSchema.parse({ style: 'bold' })).not.toHaveProperty(
+      'page'
+    );
+  });
+
+  it.each(['spiral', '', null, 3])('refuses %j', (page) => {
+    expect(pageDesignSchema.safeParse({ page }).success).toBe(false);
+  });
+
+  it('isPortalPageId knows exactly the eight', () => {
+    for (const page of PORTAL_PAGE_IDS) expect(isPortalPageId(page)).toBe(true);
+    for (const value of ['spiral', '', null, undefined, 1, {}])
+      expect(isPortalPageId(value)).toBe(false);
   });
 });
 

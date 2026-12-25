@@ -511,6 +511,27 @@ describe('saveJourneyPageBodySchema with structural sections', () => {
     ).toBe(false);
   });
 
+  describe('which sales page it draws', () => {
+    it('a builder save keeps the page chosen, and refuses an unknown one', () => {
+      const save = (page: unknown) =>
+        saveJourneyPageBodySchema.safeParse({
+          ...BODY,
+          design: { style: 'bold', page },
+        });
+      expect(save('letters').data?.design).toEqual({
+        style: 'bold',
+        page: 'letters',
+      });
+      expect(save('spiral').success).toBe(false);
+    });
+
+    it('a section never carries one: it is dropped, the section kept', () => {
+      expect(
+        sectionDesignSchema.parse({ scheme: 'base', page: 'letters' })
+      ).toEqual({ scheme: 'base' });
+    });
+  });
+
   describe("the page's world (Codex-4mxee.10.1)", () => {
     it('a builder save keeps the world on the page design', () => {
       const parsed = saveJourneyPageBodySchema.parse({

@@ -57,6 +57,9 @@ export const categories = pgTable(
     name: varchar('name', { length: 100 }).notNull(),
     slug: varchar('slug', { length: 120 }).notNull(), // Unique per resolved space
     description: varchar('description', { length: 500 }),
+    // A few words that lead the topic's name where it is drawn: "To mend".
+    // Null when the creator wrote none, and the name leads.
+    leadIn: varchar('lead_in', { length: 40 }),
     icon: varchar('icon', { length: 64 }), // emoji or lucide icon name
     coverImageKey: varchar('cover_image_key', { length: 500 }), // R2 key (sm/md/lg variants like content thumbnails)
     sortOrder: integer('sort_order').default(0).notNull(),
