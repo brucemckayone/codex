@@ -10,9 +10,12 @@
   import Input from '$lib/components/ui/Input/Input.svelte';
   import Label from '$lib/components/ui/Label/Label.svelte';
   import { becomeCreatorForm } from '$lib/remote/account.remote';
+  import { keepPage } from '$lib/utils/remote-form';
   import * as m from '$paraglide/messages';
 
   const { username } = becomeCreatorForm.fields;
+
+  const formAttrs = keepPage(becomeCreatorForm);
 </script>
 
 <div class="step">
@@ -25,7 +28,7 @@
     <Alert variant="error">{becomeCreatorForm.result.error}</Alert>
   {/if}
 
-  <form {...becomeCreatorForm} class="step__form" novalidate>
+  <form {...formAttrs} class="step__form" novalidate>
     <div class="field">
       <Label for="username">{m.onboarding_essentials_username_label()}</Label>
       <Input

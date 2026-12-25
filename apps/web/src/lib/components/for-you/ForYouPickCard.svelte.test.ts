@@ -25,14 +25,24 @@ const { start } = vi.hoisted(() => ({ start: vi.fn() }));
 vi.mock('$lib/components/player/global-player.svelte', () => ({
   player: { start },
 }));
-const { forId } = vi.hoisted(() => ({
-  forId: vi.fn((_id: string) => ({
-    method: 'POST',
-    action: '?/remote=checkout',
-    pending: 0,
-    result: undefined,
-  })),
-}));
+type Send = (args: { submit: () => Promise<void> }) => Promise<void>;
+const { forId, sends } = vi.hoisted(() => {
+  const sends: Send[] = [];
+  return {
+    sends,
+    forId: vi.fn((_id: string) => ({
+      method: 'POST',
+      action: '?/remote=checkout',
+      pending: 0,
+      result: undefined,
+      fields: { allIssues: () => undefined },
+      enhance: (send: Send) => {
+        sends.push(send);
+        return { method: 'POST', action: '?/remote=checkout' };
+      },
+    })),
+  };
+});
 vi.mock('$lib/remote/checkout.remote', () => ({
   createCheckout: { for: forId },
 }));
@@ -40,6 +50,8 @@ vi.mock('$lib/components/ui/Toast', () => ({
   toast: { error: vi.fn() },
 }));
 
+import { toast } from '$lib/components/ui/Toast';
+import * as m from '$paraglide/messages';
 import ForYouPickCard from './ForYouPickCard.svelte';
 
 const PLAY: PlayablePiece = {
@@ -57,6 +69,7 @@ afterEach(() => {
   if (component) unmount(component);
   component = null;
   document.body.innerHTML = '';
+  sends.length = 0;
   vi.clearAllMocks();
 });
 
@@ -135,6 +148,17 @@ describe('ForYouPickCard verbs', () => {
     // Kit hands one form object per key, and it takes one `<form>`.
     const keys = new Set(forId.mock.calls.map(([key]) => key));
     expect(keys.size).toBe(2);
+  });
+
+  test('a Buy whose request never got through says so, and does not take the page', async () => {
+    await draw(toBuy, 'buy');
+    // Kit replaces the page with its error page for whatever this lets through.
+    await expect(
+      sends.at(-1)?.({ submit: () => Promise.reject(new Error('dropped')) })
+    ).resolves.toBeUndefined();
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+      m.checkout_refusal_problem()
+    );
   });
 
   test('Buy for is its own button, the piece’s checkout', async () => {
