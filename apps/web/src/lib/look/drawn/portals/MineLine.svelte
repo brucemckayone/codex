@@ -47,8 +47,7 @@
   });
   const verb = $derived.by(() => {
     if (back) return m.drawn_portals_back();
-    if (!path) return m.drawn_portal_open();
-    if (!next) return m.drawn_portal_back_in();
+    if (!next) return path || card.status === 'completed' ? m.drawn_portal_back_in() : m.drawn_portal_open();
     if (at > 0) return m.drawn_portal_carry();
     return next.contentType === 'written' ? m.for_you_path_start_reading() : m.for_you_path_start();
   });

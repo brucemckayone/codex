@@ -254,6 +254,17 @@ describe('Portals, drawn', () => {
     expect(hrefs('.pp-go')[0]).toContain('/dashboard');
   });
 
+  it('knows a finished one is finished, whether its path was read or not', async () => {
+    await draw({
+      portals: ok(some(2)),
+      yours: ok([mine('p0'), { ...over('p1'), path: null }]),
+    });
+    expect(said('.pp-my')[0]).toContain(m.for_you_portal_finished());
+    expect(said('.pp-go')).toEqual([`${m.drawn_portal_back_in()}, Portal p1`]);
+    // One ring, as its stages are not known: never none.
+    expect(all('.pp-i .pr-ring')).toHaveLength(1);
+  });
+
   it('keeps one that has closed, says so, and leads to the way back in', async () => {
     await draw({
       portals: ok([portal('p0', { includedInTierIds: ['t'] })]),
