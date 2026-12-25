@@ -87,11 +87,13 @@
     }
   }
 
-  // Another of these pages, or another answer: the words are elsewhere.
+  // Another of these pages, or another answer: the words are elsewhere. While
+  // the sun comes up there are none, and the lines are let go of everywhere:
+  // told of the old ones, the lake kept a dark patch where each had been.
   $effect(() => {
     void page.route.id;
     void page.form;
-    void going.light;
+    if (going.light === 'turning') return;
     lake?.words();
     glow();
   });
@@ -112,8 +114,8 @@
     <div class="jn-sun"><i></i><img src={MARK} alt="" width="288" height="288" /></div>
     <canvas></canvas>
   </div>
-  <!-- While the sun comes up the page is on its way, and the sun says so. -->
-  {#if !going.who || going.late}<NavigationProgress placement="brand" />{/if}
+  <!-- While the sun comes up the page is on its way, and the sun says so. Hidden and not taken away: with none here the app's own bar draws. -->
+  <div hidden={!!going.who && !going.late}><NavigationProgress placement="brand" /></div>
   <Start {org} user={null} {membership} {menuOpen} onMenuChange={(open) => (menuOpen = open)} />
   <!-- The lake is touched where nothing else is: a picture, not a control. -->
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
