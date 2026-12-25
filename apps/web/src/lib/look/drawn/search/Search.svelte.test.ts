@@ -1,0 +1,652 @@
+/**
+ * Search as the look draws it, used as somebody uses it. What it shares with
+ * every other space's (opening, the focus, the keys, Back) is tested once with
+ * today's screen; here that this one keeps to it, and what is its own: finding
+ * in what the browser holds, the words in the address, and what it says when
+ * nothing answers.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Piece } from '$lib/kinds/filters';
+import type { OrgCatalogue } from '$lib/org-copy/sets';
+import type { SearchRead, SearchStart } from '$lib/server/search';
+import type { TopicPortal } from '$lib/topics/page';
+import {
+  flushSync,
+  mount,
+  unmount,
+} from '$tests/utils/component-test-utils.svelte';
+
+const app = vi.hoisted(() => ({
+  page: { url: new URL('http://localhost:3000/'), state: {} },
+  landed: [] as ((navigation: { type: string }) => void)[],
+  start: vi.fn(),
+  search: vi.fn(),
+  catalogue: undefined as unknown,
+}));
+
+vi.mock('$app/state', () => ({ page: app.page }));
+vi.mock('$app/environment', () => ({ browser: true }));
+vi.mock('$app/navigation', () => ({
+  afterNavigate: (fn: (navigation: { type: string }) => void) => {
+    app.landed.push(fn);
+  },
+  goto: vi.fn(),
+  replaceState: (url: string) => history.replaceState(null, '', url),
+}));
+vi.mock('$lib/remote/search.remote', () => ({
+  getSearchStart: app.start,
+  searchOrg: app.search,
+}));
+vi.mock('$lib/org-copy/org-copy.svelte', () => ({
+  orgCopy: { sets: () => ({ catalogue: app.catalogue }) },
+}));
+vi.mock('$lib/components/player/global-player.svelte', () => ({
+  player: { upNext: false },
+}));
+vi.mock('$lib/observability', () => ({
+  logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+}));
+vi.mock('$lib/components/ui/Skeleton/arrive', () => ({
+  part: (_root: Element, _late: boolean, write: () => void) => write(),
+}));
+
+import Harness from '$lib/components/search/__fixtures__/SearchScreenHarness.test.svelte';
+import Search from './Search.svelte';
+
+const piece = (
+  id: string,
+  title: string,
+  over: Partial<Piece> = {}
+): Piece => ({
+  id,
+  title,
+  slug: id,
+  contentType: 'video',
+  thumbnail: null,
+  durationSeconds: 600,
+  publishedAt: '2026-12-01T00:00:00.000Z',
+  featured: false,
+  categorySlugs: [],
+  organizationSlug: 'bones',
+  creator: { id: 'lu', name: 'Luzura Peralta' },
+  isFree: true,
+  ...over,
+});
+const bone: TopicPortal = {
+  pageId: 'bone',
+  title: 'Bone Deep',
+  slug: 'bone',
+  kicker: null,
+  tagline: 'Down to what holds you',
+  courseId: 'course-bone',
+  courseSlug: 'bone',
+  priceCents: 2000,
+  stageCount: 3,
+  practiceCount: 8,
+  featured: false,
+  coverImageUrl: null,
+  categorySlugs: ['healing'],
+};
+const kind = (...pieces: Piece[]) => ({
+  ok: true as const,
+  pieces,
+  total: pieces.length,
+  capped: false,
+});
+const topic = (slug: string, name: string, leadIn: string | null = null) => ({
+  id: slug,
+  slug,
+  name,
+  leadIn,
+  description: `What ${name} is.`,
+  coverImageUrl: null,
+  contentCount: 2,
+});
+const held = (): OrgCatalogue =>
+  ({
+    topics: {
+      ok: true,
+      value: [
+        topic('breathwork', 'Breathwork', 'To settle'),
+        topic('healing', 'Healing', 'To mend'),
+        topic('ceremony', 'Ceremony', 'To mark'),
+      ],
+    },
+    kinds: {
+      video: kind(
+        piece('copal', 'Copal and Smoke', { categorySlugs: ['ceremony'] }),
+        piece('smoke-two', 'Smoke Bath', { categorySlugs: ['healing'] }),
+        piece('held', 'Held', { categorySlugs: ['healing'] })
+      ),
+      audio: kind(
+        piece('ocean', 'Ocean Breath', {
+          contentType: 'audio',
+          categorySlugs: ['breathwork'],
+        }),
+        piece('smoke-low', 'Low Smoke', {
+          contentType: 'audio',
+          categorySlugs: ['ceremony'],
+        })
+      ),
+      written: kind(),
+    },
+    portals: { ok: true, value: [bone] },
+  }) as unknown as OrgCatalogue;
+
+const start = (over: Partial<SearchStart> = {}): SearchStart =>
+  ({
+    names: [
+      { slug: 'breathwork', name: 'Breathwork' },
+      { slug: 'healing', name: 'Healing' },
+      { slug: 'ceremony', name: 'Ceremony' },
+    ],
+    kinds: { ok: true, value: { video: 3, audio: 2, written: 0, portal: 1 } },
+    topics: {
+      ok: true,
+      value: [
+        { slug: 'healing', name: 'Healing', coverImageUrl: null, count: 3 },
+        { slug: 'ceremony', name: 'Ceremony', coverImageUrl: null, count: 2 },
+      ],
+    },
+    makers: {
+      ok: true,
+      value: [{ id: 'lu', name: 'Luzura Peralta', count: 6 }],
+    },
+    popular: { ok: true, value: [{ piece: piece('pop', 'Much Opened') }] },
+    access: {
+      ok: true,
+      value: { team: false, tierId: null, following: true, bought: [] },
+    },
+    yours: [],
+    who: null,
+    ask: null,
+    ...over,
+  }) as SearchStart;
+const TWO_MAKERS = {
+  ok: true as const,
+  value: [
+    { id: 'lu', name: 'Luzura Peralta', count: 5 },
+    { id: 'bo', name: 'Bo Lind', count: 1 },
+  ],
+};
+const read = (
+  q: string,
+  found: { piece: Piece; description: string | null }[] = []
+): SearchRead => ({ q, pieces: found, portals: [] });
+
+const answers = <T>(value: T) =>
+  Object.assign(Promise.resolve(value), { refresh: () => Promise.resolve() });
+const fails = () => {
+  const failed = Promise.reject(new Error('down'));
+  failed.catch(() => {});
+  return Object.assign(failed, { refresh: () => Promise.resolve() });
+};
+const never = () =>
+  Object.assign(new Promise<never>(() => {}), {
+    refresh: () => Promise.resolve(),
+  });
+
+let mounted: ReturnType<typeof mount> | null = null;
+const onleave = vi.fn();
+function draw() {
+  mounted = mount(Harness, {
+    target: document.body,
+    props: { Screen: Search, onleave },
+  });
+  flushSync();
+}
+const step = (open: boolean) => {
+  (mounted as unknown as { step: (next: boolean) => void }).step(open);
+  flushSync();
+};
+const one = <E extends HTMLElement>(selector: string) =>
+  document.querySelector<E>(selector);
+const all = (selector: string) => [
+  ...document.querySelectorAll<HTMLElement>(selector),
+];
+const screen = () => one('[data-search-screen]') as HTMLElement;
+const field = () =>
+  one<HTMLInputElement>('.sr input[type=search]') as HTMLInputElement;
+const says = () => screen().textContent?.replace(/\s+/g, ' ') ?? '';
+const isOpen = () => one('output')?.textContent === 'open';
+const button = (name: string | RegExp) =>
+  all('.sr button, .sr a').find((el) => {
+    const said = (el.getAttribute('aria-label') ?? el.textContent ?? '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return typeof name === 'string' ? said === name : name.test(said);
+  });
+const press = (el: HTMLElement | null | undefined) => {
+  if (!el) throw new Error('nothing to press');
+  el.click();
+  flushSync();
+};
+const key = (name: string) => {
+  (document.activeElement ?? document.body).dispatchEvent(
+    new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true })
+  );
+  flushSync();
+};
+const found = () =>
+  all('.sr a[data-sr-key]').map((a) => a.dataset.srKey?.split(':')[1]);
+const ways = () => all('.sr [data-topic-way]').map((a) => a.dataset.topicWay);
+async function settle(ms = 0) {
+  flushSync();
+  await vi.advanceTimersByTimeAsync(ms);
+  flushSync();
+}
+async function open() {
+  press(one('.action-bar__search'));
+  await settle();
+}
+/** The column of choices, which stays open for a visit once it was opened. */
+async function openFilters() {
+  if (!one('.fl')) press(one('.sr [data-filters]'));
+  await settle();
+}
+async function type(words: string, ms = 400) {
+  field().value = words;
+  field().dispatchEvent(new Event('input', { bubbles: true }));
+  await settle(ms);
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  localStorage.clear();
+  history.replaceState(null, '', '/');
+  app.page.url = new URL('http://localhost:3000/');
+  app.landed = [];
+  app.catalogue = held();
+  onleave.mockReset();
+  app.start.mockReset().mockImplementation(() => answers(start()));
+  app.search.mockReset().mockImplementation(({ q }) => answers(read(q)));
+  vi.spyOn(Element.prototype, 'getClientRects').mockImplementation(
+    () => [{}] as unknown as DOMRectList
+  );
+  Element.prototype.animate = vi.fn(() => {
+    const animation = {
+      onfinish: null as (() => void) | null,
+      finished: Promise.resolve(),
+    };
+    queueMicrotask(() => animation.onfinish?.());
+    return animation as unknown as Animation;
+  });
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    }
+  );
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query.includes('min-width: 64rem'),
+    media: query,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+    addListener: () => undefined,
+    removeListener: () => undefined,
+    onchange: null,
+    dispatchEvent: () => false,
+  }));
+});
+
+afterEach(async () => {
+  if (mounted) await unmount(mounted);
+  mounted = null;
+  document.body.replaceChildren();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe('before anything is typed', () => {
+  it('has the field ready, and the topics as ways in', async () => {
+    draw();
+    await open();
+    expect(document.activeElement).toBe(field());
+    expect(ways()).toEqual(['breathwork', 'healing', 'ceremony']);
+    expect(says()).toContain('To settle');
+  });
+
+  it('calls nothing popular, for nothing counts what is opened', async () => {
+    draw();
+    await open();
+    expect(says()).not.toMatch(/popular|Much Opened/i);
+  });
+
+  it('names who makes things only where there is more than one of them', async () => {
+    draw();
+    await open();
+    expect(says()).not.toContain('Luzura');
+    key('Escape');
+    await settle();
+    app.start.mockImplementation(() => answers(start({ makers: TWO_MAKERS })));
+    await unmount(mounted as NonNullable<typeof mounted>);
+    draw();
+    await open();
+    press(button(/^Bo Lind/));
+    await settle(400);
+    expect(location.hash).toBe('#search=&maker=bo');
+  });
+
+  it('says what a membership would open', async () => {
+    app.start.mockImplementation(() =>
+      answers(start({ ask: { kind: 'members', count: 7 } }))
+    );
+    draw();
+    await open();
+    expect(says()).toContain('7 more');
+    expect(one('.sr a[href="/pricing"]')).toBeTruthy();
+  });
+
+  it('keeps what they looked for, one or all of it to be forgotten', async () => {
+    draw();
+    await open();
+    for (const words of ['copal', 'ocean']) {
+      await type(words);
+      press(one('.sr a[data-sr-key]'));
+    }
+    await type('');
+    expect(all('[data-sr-recent]').map((el) => el.textContent?.trim())).toEqual(
+      ['ocean', 'copal']
+    );
+    press(button('Forget “ocean”'));
+    await settle();
+    expect(all('[data-sr-recent]')).toHaveLength(1);
+    press(one('[data-sr-recent]'));
+    await settle(400);
+    expect(field().value).toBe('copal');
+    await type('');
+    press(button('Forget these'));
+    expect(all('[data-sr-recent]')).toHaveLength(0);
+  });
+
+  it('with nothing read yet has shapes, and with nothing read at all says so', async () => {
+    app.catalogue = undefined;
+    app.start.mockImplementation(never);
+    draw();
+    await open();
+    expect(one('.sr [aria-hidden="true"] .skeleton')).toBeTruthy();
+    await unmount(mounted as NonNullable<typeof mounted>);
+    app.start.mockImplementation(fails);
+    draw();
+    await open();
+    expect(says()).toContain('The topics could not be read just now.');
+    app.start.mockImplementation(() => answers(start()));
+    press(button('Try again'));
+    await settle();
+    expect(ways()).toEqual(['healing', 'ceremony']);
+  });
+});
+
+describe('finding', () => {
+  it('finds what the browser holds from the first letter, and asks the server from the third', async () => {
+    draw();
+    await open();
+    await type('sm', 0);
+    expect(found()).toEqual(
+      expect.arrayContaining(['copal', 'smoke-two', 'smoke-low'])
+    );
+    await settle(400);
+    expect(app.search).not.toHaveBeenCalled();
+    await type('smo');
+    expect(app.search).toHaveBeenCalledWith({ orgId: 'org-1', q: 'smo' });
+  });
+
+  it('adds what only the server finds, with the words that found it', async () => {
+    app.search.mockImplementation(({ q }) =>
+      answers(
+        read(q, [
+          {
+            piece: piece('far', 'Candle Work'),
+            description: 'A long evening with smoke and salt.',
+          },
+        ])
+      )
+    );
+    draw();
+    await open();
+    await type('smoke');
+    expect(found()).toContain('far');
+    expect(found()).toContain('copal');
+    const row = one('.sr a[data-sr-key="piece:far"]')?.closest('li');
+    expect(row?.querySelector('mark')?.textContent).toBe('smoke');
+  });
+
+  it('keeps what it holds when the server does not answer, and says what is missing', async () => {
+    app.search.mockImplementation(fails);
+    draw();
+    await open();
+    await type('smoke');
+    expect(found()).toContain('copal');
+    expect(says()).toContain(
+      'What is written about each piece could not be searched just now.'
+    );
+    app.search.mockImplementation(({ q }) => answers(read(q)));
+    press(button('Try again'));
+    await settle();
+    expect(says()).not.toContain('could not be searched');
+  });
+
+  it('does not say nothing while the server is still to answer', async () => {
+    app.search.mockImplementation(never);
+    draw();
+    await open();
+    await type('zebra');
+    expect(says()).not.toContain('Nothing for');
+    expect(one('.sr [aria-hidden="true"] .skeleton')).toBeTruthy();
+  });
+
+  it('puts a topic that was typed first, before what is in it', async () => {
+    draw();
+    await open();
+    await type('healing');
+    expect(one('[data-lead] [data-topic-way]')?.dataset.topicWay).toBe(
+      'healing'
+    );
+    expect(says()).toContain('What Healing is.');
+    expect(ways()).toEqual(['healing']);
+    expect(found()).toEqual(expect.arrayContaining(['held', 'bone']));
+  });
+
+  it('says that a slip was read as another word', async () => {
+    draw();
+    await open();
+    await type('smokw');
+    expect(says()).toContain('Nothing for “smokw”, so this is for “smoke”.');
+    expect(found()).toContain('copal');
+  });
+});
+
+describe('when nothing answers', () => {
+  it('leads from a feeling to the nearest topic, and three things in it', async () => {
+    draw();
+    await open();
+    await type('tired');
+    expect(says()).toContain('Nothing for “tired”.');
+    expect(says()).toContain('The nearest');
+    expect(ways()).toEqual(['breathwork']);
+    expect(found()).toEqual(['ocean']);
+  });
+
+  it('offers the topics for a word that leads nowhere', async () => {
+    draw();
+    await open();
+    await type('zebra');
+    expect(says()).toContain('Nothing for “zebra”.');
+    expect(says()).toContain('Try another word, or one of these.');
+    expect(ways()).toHaveLength(3);
+  });
+
+  it('says why two letters find less', async () => {
+    draw();
+    await open();
+    await type('zq');
+    expect(says()).toContain('Nothing here begins with “zq”.');
+  });
+
+  it('says that nothing was read, when it was not, and keeps the words', async () => {
+    app.catalogue = undefined;
+    app.search.mockImplementation(fails);
+    draw();
+    await open();
+    await type('smoke');
+    expect(one('.sr [role=alert]')?.textContent).toContain('didn’t answer');
+    expect(says()).not.toContain('Nothing for');
+    expect(field().value).toBe('smoke');
+  });
+});
+
+describe('where it looks', () => {
+  it('narrows by a link, says what is on, and takes it off', async () => {
+    draw();
+    await open();
+    await type('smoke');
+    await openFilters();
+    const films = button(/^Films\s*\d/);
+    expect(films?.getAttribute('href')).toBe('#search=smoke&kind=video');
+    press(films);
+    await settle(400);
+    expect(location.hash).toBe('#search=smoke&kind=video');
+    expect(found()).not.toContain('smoke-low');
+    expect(says()).toContain('One more in all of Bones');
+    press(button(/^Take off Films$/));
+    await settle(400);
+    expect(location.hash).toBe('#search=smoke');
+    expect(found()).toContain('smoke-low');
+  });
+
+  it('shows what is elsewhere when there is nothing where it looks', async () => {
+    app.page.url = new URL('http://localhost:3000/topics/breathwork');
+    draw();
+    await open();
+    await type('copal');
+    expect(says()).toContain('Nothing for “copal”.');
+    expect(says()).toContain('In all of Bones there is one.');
+    expect(found()).toEqual(['copal']);
+  });
+
+  it('starts everywhere from the panel’s Search', async () => {
+    app.page.url = new URL('http://localhost:3000/topics/breathwork');
+    draw();
+    press(one('.rail-search-btn'));
+    await settle();
+    expect(button(/^Take off/)).toBeUndefined();
+  });
+});
+
+describe('the address', () => {
+  it('holds the words once the typing rests, and lets go of them', async () => {
+    draw();
+    await open();
+    await type('smoke', 300);
+    expect(location.hash).toBe('');
+    await settle(100);
+    expect(location.hash).toBe('#search=smoke');
+    press(button('Clear'));
+    await settle(400);
+    expect(location.hash).toBe('');
+    expect(document.activeElement).toBe(field());
+  });
+
+  it('leaves the page’s own mark alone while nothing is sought', async () => {
+    history.replaceState(null, '', '/#comments');
+    draw();
+    await open();
+    await settle(400);
+    expect(location.hash).toBe('#comments');
+  });
+
+  it('has the last words in it when a result is pressed at once', async () => {
+    draw();
+    await open();
+    await type('smoke', 0);
+    press(one('.sr a[data-sr-key]'));
+    expect(location.hash).toBe('#search=smoke');
+  });
+
+  it('begins with the search in it, when no button was pressed', async () => {
+    history.replaceState(null, '', '/#search=smoke&kind=audio');
+    draw();
+    step(true);
+    await settle(400);
+    expect(field().value).toBe('smoke');
+    expect(found()).toEqual(['smoke-low']);
+    expect(button('Take off Recordings')).toBeTruthy();
+  });
+
+  it('leaves a press for a new tab to the browser', async () => {
+    draw();
+    await open();
+    await type('smoke');
+    await openFilters();
+    // The browser's own part, which jsdom has not: seen here, then stopped.
+    const seen = vi.fn((event: Event) => {
+      const taken = event.defaultPrevented;
+      event.preventDefault();
+      return taken;
+    });
+    window.addEventListener('click', seen, { once: true });
+    button(/^Films\s*\d/)?.dispatchEvent(
+      new MouseEvent('click', {
+        bubbles: true,
+        cancelable: true,
+        metaKey: true,
+      })
+    );
+    await settle(400);
+    expect(seen).toHaveReturnedWith(false);
+    expect(location.hash).toBe('#search=smoke');
+  });
+});
+
+describe('the keys, and Back', () => {
+  it('opens the best on Enter, and moves with the arrows', async () => {
+    draw();
+    await open();
+    await type('copal');
+    const opened = vi.fn((event: Event) => event.preventDefault());
+    one('.sr a[data-sr-best]')?.addEventListener('click', opened);
+    one<HTMLFormElement>('.sr form')?.requestSubmit();
+    expect(opened).toHaveBeenCalledOnce();
+    field().focus();
+    key('ArrowDown');
+    expect((document.activeElement as HTMLElement).dataset.srKey).toBe(
+      'piece:copal'
+    );
+    key('ArrowUp');
+    expect(document.activeElement).toBe(field());
+  });
+
+  it('closes on Escape, but the filter first', async () => {
+    draw();
+    await open();
+    await type('smoke');
+    await openFilters();
+    one('.fl a')?.focus();
+    key('Escape');
+    expect(isOpen()).toBe(true);
+    expect(one('.fl')).toBeNull();
+    key('Escape');
+    await settle();
+    expect(isOpen()).toBe(false);
+  });
+
+  it('is as it was after Back from something it opened', async () => {
+    draw();
+    await open();
+    await type('smoke');
+    press(one('.sr a[data-sr-key="piece:smoke-low"]'));
+    for (const landed of app.landed) landed({ type: 'link' });
+    flushSync();
+    await settle();
+    expect(isOpen()).toBe(false);
+    expect(onleave).toHaveBeenCalled();
+    step(true);
+    await settle(400);
+    expect(field().value).toBe('smoke');
+    expect((document.activeElement as HTMLElement).dataset.srKey).toBe(
+      'piece:smoke-low'
+    );
+  });
+});
