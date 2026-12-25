@@ -28,6 +28,7 @@
  *   - `legacy/axis-style-map.ts` section design axes → v2 `SectionStyle`.
  *   - `legacy/look-map.ts`      page design axes (as a 9-axis tuple) → v2 Style.
  */
+import { isPortalPageId } from '@codex/validation/pure';
 import {
   isColourSchemeId,
   isLayoutOf,
@@ -221,12 +222,14 @@ function resolvePageDesign(rawDesign: unknown): PageDesign {
   const dials = readPageDials(raw.dials);
   const facets = readPageFacets(raw.facets, style);
   const world = isPortalWorldId(raw.world) ? raw.world : undefined;
+  const page = isPortalPageId(raw.page) ? raw.page : undefined;
   return {
     style,
     ...(dials && { dials }),
     ...(facets && { facets }),
     ...(world && { world }),
     ...(raw.lettered === true && { lettered: true }),
+    ...(page && { page }),
   };
 }
 

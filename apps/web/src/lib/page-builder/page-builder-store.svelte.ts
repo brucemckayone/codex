@@ -28,6 +28,7 @@ import type {
   SectionDesign,
   SectionProps,
 } from '@codex/shared-types';
+import { isPortalPageId, type PortalPageId } from '@codex/validation/pure';
 import { browser } from '$app/environment';
 import { canonicalJson, hash } from '$lib/utils/fingerprint';
 import { toPersistedOffer } from './builder-save';
@@ -628,6 +629,18 @@ function setPageWorld(world: PortalWorldId | undefined): void {
 }
 
 /**
+ * Which drawn sales page the portal is shown on: the studio's picker writes it
+ * here, beside the world, and the page save sends it in `design`. Not part of
+ * the look `resetPageLook` puts back, which is today's page's.
+ */
+function setSalesPage(page: PortalPageId): void {
+  if (!state.pending || !isPortalPageId(page)) return;
+  if (state.pending.design?.page === page) return;
+  snapshot();
+  state.pending.design = { ...state.pending.design, page };
+}
+
+/**
  * Whether the portal's cover carries its own lettering (Codex-4mxee.10.2):
  * the Style tab's switch writes it here, beside the world, and the page save
  * sends it in `design`. Off deletes the key (absent is not lettered), so a
@@ -1013,6 +1026,7 @@ export const pageBuilder = {
   resetPageLook,
   setPageWorld,
   setPageLettered,
+  setSalesPage,
   setSectionLayout,
   setSectionStyle,
   addKitSection,

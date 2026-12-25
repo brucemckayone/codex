@@ -26,6 +26,9 @@
   Style may take it; choosing a Style that may not take the page's Type takes
   it off in the same step, and says so.
 
+  First of all, only in a space that may choose the Drawn look: which drawn
+  sales page the portal is shown on (SalesPagePicker, `design.page`).
+
   Eight live renders are this panel's cost, so the shell mounts it only while
   the Style tab is open.
 -->
@@ -43,6 +46,7 @@
   import { page as appPage } from '$app/state';
   import { brandEditor } from '$lib/brand-editor';
   import { findFont } from '$lib/brand-editor/font-catalog';
+  import { lookOf, mayChooseLook } from '$lib/look/look';
   import type { BrandTokenOverrides } from '$lib/page-builder';
   import {
     DEFINITIONS,
@@ -58,12 +62,14 @@
   import { pageBuilder } from '$lib/page-builder/page-builder-store.svelte';
   import { sellMedia } from '$lib/page-builder/sell-media-store.svelte';
   import type { JourneySalesContext } from '$lib/page-builder/render/types';
+  import { DRAWN_PAGES, drawnPageOf } from '$lib/portals/sales/drawn-pages';
   import * as m from '$paraglide/messages';
   import BrandColourField from './BrandColourField.svelte';
   import BrandFontField from './BrandFontField.svelte';
   import MiniPreview from './MiniPreview.svelte';
   import { orgFonts } from './org-fonts';
   import PageDials from './PageDials.svelte';
+  import SalesPagePicker from './SalesPagePicker.svelte';
   import WorldPicker from './WorldPicker.svelte';
   import Switch from '$lib/components/ui/Switch/Switch.svelte';
 
@@ -208,6 +214,15 @@
 </svelte:head>
 
 <div class="style-panel">
+  {#if mayChooseLook(appPage.data.org?.slug)}
+    <SalesPagePicker
+      value={page.design.page ?? null}
+      offered={DRAWN_PAGES}
+      shown={drawnPageOf(page.design)}
+      drawn={lookOf(appPage.data.org) === 'drawn'}
+      onchoose={(id) => pageBuilder.setSalesPage(id)}
+    />
+  {/if}
   <section class="style-panel__group" aria-labelledby="style-panel-styles">
     <h2 class="style-panel__title" id="style-panel-styles">{m.studio_page_editor_style_title()}</h2>
     <p class="style-panel__body">{m.studio_page_editor_style_body()}</p>
