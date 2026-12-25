@@ -20,11 +20,13 @@ import { z } from 'zod';
 import { command, getRequestEvent, query } from '$app/server';
 import { logger } from '$lib/observability';
 import { createServerApi } from '$lib/server/api';
+import { logReadFailure } from '$lib/server/read-failure';
 import {
   CONTINUE_WATCHING_LIMIT,
   type ContinueWatchingItem,
   selectContinueWatching,
 } from '$lib/utils/continue-watching';
+import { type WhyNot, whyNot } from './why-not';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // User Library Query
@@ -232,6 +234,8 @@ interface NormalizedProgress {
   durationSeconds: number;
   completed: boolean;
   updatedAt: string | null;
+  /** Absent when nothing was read, or from an older worker. */
+  restarts?: number;
 }
 
 /**
@@ -263,6 +267,7 @@ export const getPlaybackProgress = query(
           durationSeconds: response.progress.durationSeconds,
           completed: response.progress.completed,
           updatedAt: response.progress.updatedAt,
+          restarts: response.progress.restarts,
         };
       }
       // No progress saved yet
@@ -292,6 +297,8 @@ const saveProgressSchema = z.object({
   contentId: z.string().uuid(),
   positionSeconds: z.number().min(0),
   durationSeconds: z.number().positive(),
+  /** How often it had been started again, where this browser has been told. */
+  restarts: z.number().int().nonnegative().optional(),
 });
 
 /**
@@ -331,7 +338,37 @@ export const savePlaybackProgress = command(
       positionSeconds: data.positionSeconds,
       durationSeconds: data.durationSeconds,
       completed,
+      restarts: data.restarts,
     });
+  }
+);
+
+/**
+ * Start a piece again: the person's place goes to 0 on every device, and it
+ * leaves Continue. A finished piece stays finished. `restarts` is how often it
+ * has been started again now, 0 for one never begun. A page calls the store's
+ * `startAgain` (`$lib/collections`), which has the Undo.
+ */
+export const restartPlayback = command(
+  z.object({ contentId: z.string().uuid() }),
+  async ({
+    contentId,
+  }): Promise<{ ok: true; restarts: number } | { ok: false; why: WhyNot }> => {
+    const { platform, cookies, locals } = getRequestEvent();
+    if (!locals.user) return { ok: false, why: 'signedOut' };
+    try {
+      const { restarts } = await createServerApi(
+        platform,
+        cookies
+      ).access.restartPlayback(contentId);
+      return { ok: true, restarts };
+    } catch (err) {
+      const why = whyNot(err);
+      if (why === 'failed') {
+        logReadFailure('A piece was not started again', { contentId }, err);
+      }
+      return { ok: false, why };
+    }
   }
 );
 

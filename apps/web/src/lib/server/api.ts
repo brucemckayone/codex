@@ -1602,6 +1602,14 @@ export function createServerApi(
           }
         ),
 
+      /** Start a piece again: the person's place goes to 0 on every device. */
+      restartPlayback: (contentId: string) =>
+        request<{ restarts: number }>(
+          'access',
+          `/api/access/content/${contentId}/progress/restart`,
+          { method: 'POST' }
+        ),
+
       /**
        * Remove a piece from the person's Continue on every device, until they
        * next play it (Codex-4mxee.3.3). 404 when they have no progress on it.
@@ -1868,10 +1876,22 @@ export function createServerApi(
           )}`
         ),
 
-      /** Record a practice completion (idempotent — repeat is a no-op). */
+      /** Take a practice's tick back (a repeat is a no-op). */
+      takeBackCompletion: (contentId: string) =>
+        request<null>(
+          'access',
+          `/api/journeys/practices/completions/${contentId}`,
+          { method: 'DELETE' }
+        ),
+
+      /**
+       * Record a practice completion (idempotent — repeat is a no-op).
+       * `completedAt` puts one that was taken back on the day it had.
+       */
       persistCompletion: (input: {
         contentId: string;
         source: CompletionSource;
+        completedAt?: string;
       }) =>
         request<PracticeTick>('access', `/api/journeys/practices/completions`, {
           method: 'POST',

@@ -978,16 +978,45 @@ app.post(
       params: createIdParamsSchema(),
       body: savePlaybackProgressSchema.omit({ contentId: true }),
     },
-    successStatus: 204, // No Content - update successful, no response body
     handler: async (ctx): Promise<UpdatePlaybackProgressResponse> => {
       const { params, body } = ctx.input;
 
-      await ctx.services.access.savePlaybackProgress(ctx.user.id, {
+      return ctx.services.access.savePlaybackProgress(ctx.user.id, {
         contentId: params.id,
         ...body,
       });
+    },
+  })
+);
 
-      return null; // 204 returns no body
+/**
+ * POST /api/access/content/:id/progress/restart
+ *
+ * Start a piece again: the signed-in person's place goes to 0 on every
+ * device, and no save from before it is kept. A finished piece stays
+ * finished. Only their own row: the service scopes by `ctx.user.id`. 200 also
+ * for a piece never begun, with nothing written. Bumps their library version
+ * when a place moved, so another device's stores take it in.
+ * @returns {{ restarts: number }}
+ */
+app.post(
+  '/content/:id/progress/restart',
+  procedure({
+    policy: {
+      auth: 'required',
+      rateLimit: 'api',
+    },
+    input: {
+      params: createIdParamsSchema(),
+    },
+    handler: async (ctx): Promise<{ restarts: number }> => {
+      const { restarts } = await writeThenBumpLibrary(
+        libraryBumpOf(ctx),
+        () =>
+          ctx.services.access.restartPlayback(ctx.user.id, ctx.input.params.id),
+        (restarted) => restarted.written
+      );
+      return { restarts };
     },
   })
 );

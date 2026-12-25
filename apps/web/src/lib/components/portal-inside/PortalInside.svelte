@@ -30,6 +30,7 @@
   import { afterNavigate, goto, replaceState } from '$app/navigation';
   import '$lib/styles/prose.css';
   import {
+    learnPlace,
     loadCourseCompletionsFromServer,
     type PlaybackProgress,
     progressCollection,
@@ -113,7 +114,13 @@
   function keep(contentId: string, read: Promise<Read>) {
     asked.set(contentId, read);
     read.then((value) => {
-      if (asked.get(contentId) === read) reads = { ...reads, [contentId]: value };
+      if (asked.get(contentId) !== read) return;
+      reads = { ...reads, [contentId]: value };
+      // Started again on another device: this one's own place gives way.
+      if (value.ok) {
+        const { initialProgressSeconds: positionSeconds, restarts } = value.value;
+        learnPlace(contentId, { positionSeconds, restarts });
+      }
     });
   }
   if (browser) {
@@ -360,7 +367,7 @@
   }
 
   onMount(() => {
-    loadCourseCompletionsFromServer(dashboard.completions);
+    loadCourseCompletionsFromServer(dashboard.completions, { of: [...ids], at: now });
     hydrated = true;
     void goIn(dashboard, orgId);
     // The keys meant for what it covers do not reach it (H round P8b): the

@@ -19,6 +19,8 @@ export interface InsidePracticePart {
   bodyUnavailable: boolean;
   /** Where you were in it, in seconds. */
   initialProgressSeconds: number;
+  /** How often you started it again; absent from an older worker. */
+  restarts?: number;
 }
 
 /** Another portal you are in, for the home's "Your other portals". */

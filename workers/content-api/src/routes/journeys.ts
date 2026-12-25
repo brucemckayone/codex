@@ -40,6 +40,7 @@ import {
   listPublishedCoursesQuerySchema,
   listPublishedJourneysQuerySchema,
   MAX_IMAGE_SIZE_BYTES,
+  practiceCompletionParamsSchema,
   recordCompletionBodySchema,
   SUPPORTED_IMAGE_MIME_TYPES,
   saveCurriculumBodySchema,
@@ -579,7 +580,7 @@ app.post(
       body: recordCompletionBodySchema,
     },
     handler: async (ctx): Promise<PracticeTick> => {
-      const { contentId, source } = ctx.input.body;
+      const { contentId, source, completedAt } = ctx.input.body;
       if (!(await ctx.services.access.mayTick(ctx.user.id, contentId))) {
         throw new ForbiddenError('This practice is not open to you');
       }
@@ -589,10 +590,46 @@ app.post(
           ctx.services.courseJourney.recordPracticeCompletion(
             ctx.user.id,
             contentId,
-            source
+            source,
+            completedAt ? new Date(completedAt) : undefined
           ),
         (tick) => tick.first
       );
+    },
+  })
+);
+
+/**
+ * DELETE /api/journeys/practices/completions/:contentId
+ *
+ * Take a practice back: the signed-in person's own tick goes, and with it the
+ * finished day from every portal of theirs that holds the piece. 204, also
+ * when there was none to take back; only a tick removed moves their library
+ * version. No access check: it removes nothing but their own mark, and
+ * somebody whose membership has ended may still correct it.
+ */
+app.delete(
+  '/practices/completions/:contentId',
+  procedure({
+    policy: {
+      auth: 'required',
+      rateLimit: 'api', // 100 req/min
+    },
+    input: {
+      params: practiceCompletionParamsSchema,
+    },
+    successStatus: 204,
+    handler: async (ctx): Promise<null> => {
+      await writeThenBumpLibrary(
+        libraryBumpOf(ctx),
+        () =>
+          ctx.services.courseJourney.takeBackPractice(
+            ctx.user.id,
+            ctx.input.params.contentId
+          ),
+        (gone) => gone
+      );
+      return null;
     },
   })
 );
