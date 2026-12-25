@@ -97,6 +97,9 @@ describe.each(
     const { courseId, contentId } = await pieceIn(kind, values);
     expect(await told(await person('none'), contentId)).toBe(false);
     expect(await told(await person('ended'), contentId)).toBe(false);
+    // In a portal, and not in this one.
+    const elsewhere = await buyerOf((await portal()).id);
+    expect(await told(elsewhere, contentId)).toBe(false);
 
     const refunded = await buyerOf(courseId);
     await db

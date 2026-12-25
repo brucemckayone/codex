@@ -55,6 +55,7 @@ import {
 } from 'drizzle-orm';
 import { resolvePracticeThumbnail } from '../practice-thumbnail';
 import { type PurchaseVerifier, resolveDisputePause } from './access-decision';
+import { coursesOpenTo } from './entitlements-resolver';
 
 /**
  * Is this content on offer to a subscription whose current period began at
@@ -347,6 +348,16 @@ export async function listUserLibrary(
               : [])
           ),
         });
+
+  // ── Step 1c: The portals open to them, for the free and followers arms ──
+  // A free piece taken into a portal keeps its free mark and opens only inside
+  // one, so it is listed to the people inside and to nobody else.
+  const openCourses =
+    input.accessType === 'all' ||
+    input.accessType === 'free' ||
+    input.accessType === 'followers'
+      ? [...(await coursesOpenTo(db, userId))]
+      : [];
 
   // ── Step 2: Build shared filter conditions ────────────────────────
   const buildContentFilters = () => {
@@ -1098,6 +1109,19 @@ export async function listUserLibrary(
                   AND ${subscriptions.currentPeriodEnd} > ${asOf}
                   AND ${content.offSaleAt} >= ${subscriptions.currentPeriodStart}))`;
 
+  // The decision's `course_only` arm (`contentReachableViaOwnedCourse`): in a
+  // stage that is still there, of any portal open to them.
+  const notShutInAPortal =
+    openCourses.length === 0
+      ? eq(content.courseOnly, false)
+      : sql`(${content.courseOnly} = false OR EXISTS (
+          SELECT 1 FROM ${stagePractices}
+          INNER JOIN ${courseStages} ON ${courseStages.id} = ${stagePractices.stageId}
+          WHERE ${stagePractices.contentId} = ${content.id}
+            AND ${courseStages.deletedAt} IS NULL
+            AND ${inArray(courseStages.courseId, openCourses)}
+        ))`;
+
   const buildRelationshipQuery = async (
     bucketAccessType:
       | typeof CONTENT_ACCESS_TYPE.FREE
@@ -1108,6 +1132,7 @@ export async function listUserLibrary(
       bucketAccessType === CONTENT_ACCESS_TYPE.FREE
         ? eq(content.isFree, true)
         : eq(content.isFollowerGated, true),
+      notShutInAPortal,
       // Free content is on offer only while published. Follower-gated content
       // is also on offer to a subscriber while it is off sale within their
       // period (see `offSaleWithinSubscribedPeriod`).
