@@ -29,6 +29,7 @@ vi.mock('$lib/remote/journey-checkout.remote', async () => {
 
 import type { OfferPath } from '$lib/page-builder/offer-paths';
 import { startJourneyCheckout } from '$lib/remote/journey-checkout.remote';
+import * as m from '$paraglide/messages';
 import CheckoutPage from '../+page.svelte';
 
 const form = startJourneyCheckout as unknown as FakeRemoteForm;
@@ -244,6 +245,24 @@ describe('nothing to pay for', () => {
         a.getAttribute('href')?.endsWith('/journeys/deep')
       )
     ).toBe(true);
+  });
+});
+
+describe('a payment being looked into', () => {
+  it.each([
+    ['purchase_dispute', m.access_paused_dispute_purchase()],
+    ['subscription_dispute', m.access_paused_dispute_subscription()],
+  ])('says so, with the way to support, and no way in: %s', (disputeHold, line) => {
+    // Even if a way in were given to it.
+    open({ disputeHold, headNote: undefined });
+    expect(page()).toContain(line);
+    expect(
+      document.querySelector('a[href^="mailto:"]')?.textContent?.trim()
+    ).toBe(m.access_contact_support());
+    expect(document.querySelector('form')).toBeNull();
+    expect(document.querySelector('input[type="radio"]')).toBeNull();
+    expect(button()).toBeNull();
+    expect(page()).not.toContain('£');
   });
 });
 

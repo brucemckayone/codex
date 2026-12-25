@@ -32,6 +32,8 @@
   import { portalWays } from '$lib/checkout/portal-ways.svelte';
   import '$lib/page-builder/journey-palette.css';
   import { brandOverridesToStyleAttr } from '$lib/page-builder/render/brand-overrides';
+  import { supportMailto } from '$lib/utils/support-mailto';
+  import * as m from '$paraglide/messages';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
@@ -114,7 +116,7 @@
       {#if course.kicker}
         <p class="co-head__kicker">{course.kicker}</p>
       {/if}
-      <h1 class="co-head__title">Choose your way in</h1>
+      <h1 class="co-head__title">{data.disputeHold ? course.title : 'Choose your way in'}</h1>
       {#if data.headNote}
         <p class="co-head__note">{data.headNote}</p>
       {/if}
@@ -140,16 +142,30 @@
               {/each}
             </ul>
           {/if}
-          <p class="summary__taste">
-            Meet the practice before you decide.
-            <a href={ways.salesHref}>Watch the intro →</a>
-          </p>
+          {#if !data.disputeHold}
+            <p class="summary__taste">
+              Meet the practice before you decide.
+              <a href={ways.salesHref}>Watch the intro →</a>
+            </p>
+          {/if}
         </div>
       </aside>
 
       <!-- RIGHT: the ways in -->
       <div class="ways">
-        {#if offers.length > 0}
+        {#if data.disputeHold}
+          <!-- They paid already, and that payment is being looked into: no way
+               in is offered, whatever is on sale. The words are the piece's. -->
+          <div class="co-held" role="status">
+            <h2>{m.access_paused_dispute_title()}</h2>
+            <p>
+              {data.disputeHold === 'purchase_dispute'
+                ? m.access_paused_dispute_purchase()
+                : m.access_paused_dispute_subscription()}
+            </p>
+            <a class="co-cta" href={supportMailto('Access issue')}>{m.access_contact_support()}</a>
+          </div>
+        {:else if offers.length > 0}
           <!--
             A REAL form POST (`form()` remote), not a click handler: the pay step
             must work with JS off. The checked radio supplies `offerId`; the
@@ -752,6 +768,23 @@
 
   .co-note a:hover {
     text-decoration: underline;
+  }
+
+  /* A payment being looked into: said where the ways in would be. */
+  .co-held {
+    display: grid;
+    justify-items: start;
+    gap: var(--space-3);
+  }
+
+  .co-held h2,
+  .co-held p {
+    margin: 0;
+  }
+
+  .co-held h2 {
+    font-size: var(--text-xl);
+    color: var(--color-text-primary);
   }
 
   /* ── Trust cues ─────────────────────────────────────────────────────────── */
