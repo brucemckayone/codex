@@ -1,5 +1,5 @@
 import { COOKIES, HEADERS, MIME_TYPES } from '@codex/constants';
-import { getCookieConfig } from '@codex/urls';
+import { getCookieConfig, safeReturnPath } from '@codex/urls';
 import { authLoginSchema } from '@codex/validation';
 import { fail, isRedirect, redirect } from '@sveltejs/kit';
 import { logger } from '$lib/observability';
@@ -110,13 +110,8 @@ export const actions: Actions = {
         cookies.set(COOKIES.SESSION_NAME, sessionToken, cookieConfig);
       }
 
-      // 4. Redirect
-      const redirectTo = (data.get('redirect') as string) || '/library';
-      // Validate redirect to prevent open redirect
-      if (redirectTo.startsWith('/') && !redirectTo.startsWith('//')) {
-        throw redirect(303, redirectTo);
-      }
-      throw redirect(303, '/library');
+      // 4. Back to the page they came from, when it is one of ours.
+      throw redirect(303, safeReturnPath(data.get('redirect')) ?? '/library');
     } catch (err) {
       if (isRedirect(err)) throw err;
 
