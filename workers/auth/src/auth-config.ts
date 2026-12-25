@@ -19,6 +19,7 @@ import {
   sendWelcomeEmail,
   wasWelcomeEmailSent,
 } from './email';
+import { LINK_HOURS } from './link-hours';
 import { handlePasswordChangedHook } from './password-changed-hook';
 import type { AuthBindings } from './types';
 import { USER_ADDITIONAL_FIELDS } from './user-fields';
@@ -146,6 +147,8 @@ export function createAuthInstance(options: AuthConfigOptions) {
       disabled: true,
     },
     emailVerification: {
+      // What the email says. Unset, BetterAuth's own hour applies.
+      expiresIn: LINK_HOURS.confirmEmail * 60 * 60,
       sendVerificationEmail: async ({ user, token }, _request?: Request) => {
         // Store token in KV for E2E tests (development/test only)
         // Use env from closure, not from request object
@@ -212,6 +215,7 @@ export function createAuthInstance(options: AuthConfigOptions) {
       // needed, override the BetterAuth error handler to return generic "Invalid credentials".
       requireEmailVerification: true,
       autoSignIn: true,
+      resetPasswordTokenExpiresIn: LINK_HOURS.resetPassword * 60 * 60,
       sendResetPassword: async ({ user, url }) => {
         // Fire-and-forget for the same reason as sendVerificationEmail above:
         // never block the auth HTTP response on external email delivery.
