@@ -21,6 +21,10 @@
   padding-top: 0;
   background: #f4e8d2;
 }
+/* It begins at the very top, beneath the bar, at every width. */
+.org-layout[data-look='drawn'][data-front] .org-main > .dr-page {
+  margin-top: 0;
+}
 .org-layout[data-look='drawn'][data-front] .vb {
   padding-inline: var(--fp-m);
 }
