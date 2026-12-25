@@ -25,7 +25,7 @@ export function pieceHref(
   piece: {
     id: string;
     slug: string | null;
-    organization?: { slug: string } | null;
+    organization?: { slug?: string | null } | null;
   },
   orgSlug: string
 ): string {

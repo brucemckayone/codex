@@ -5,23 +5,35 @@
   as "in none".
 -->
 <script lang="ts">
+  import type { CoverEngraving } from '@codex/shared-types';
   import { page } from '$app/state';
   import Awaits from '$lib/components/ui/Skeleton/Awaits.svelte';
-  import { type PiecePortal, placeLine } from '$lib/piece/piece-page';
+  import type { ForYouAccess, ForYouRead } from '$lib/for-you/types';
+  import type { PiecePortal } from '$lib/piece/piece-page';
   import { insideHref } from '$lib/portals/inside/address';
   import { buildJourneyUrl } from '$lib/utils/subdomain';
   import * as m from '$paraglide/messages';
   import Engraving from '../parts/Engraving.svelte';
   import Failed from '../parts/Failed.svelte';
   import Rings from '../parts/Rings.svelte';
+  import { howPortal } from '../say';
 
   interface Props {
     portals: Promise<PiecePortal[] | null>;
     /** This piece's name in a portal's address. */
     at: string;
+    access: ForYouRead<ForYouAccess>;
+    /** A portal's red engraving, where one has been made and is held here. */
+    engravingOf: (courseId: string) => CoverEngraving | null;
   }
 
-  const { portals, at }: Props = $props();
+  const { portals, at, access, engravingOf }: Props = $props();
+  const NONE: ReadonlySet<string> = new Set();
+  /** What one that is not theirs takes. Nothing while that is not known. */
+  function takes({ id, priceCents = null, includedInTierIds = [] }: PiecePortal): string {
+    const { open, words } = howPortal({ pageId: id, courseId: id, priceCents, includedInTierIds }, access, NONE);
+    return open ? m.drawn_piece_open_to_you() : words ? `${words}.` : '';
+  }
 
   const far = ({ done, total }: { done: number; total: number }) =>
     done === 0
@@ -41,13 +53,13 @@
           {#if row.mine}
             <Rings stages={[{ name: '', total: row.mine.total, done: row.mine.done }]} width={72} names={false} travels="drawing:portal/{row.id}" />
           {:else if row.coverImageUrl}
-            <span class="pc-of__p ink-edge"><Engraving cover={row.coverImageUrl} sizes="6.4rem" /></span>
+            <span class="pc-of__p ink-edge"><Engraving engraving={engravingOf(row.id)} cover={row.coverImageUrl} sizes="6.4rem" /></span>
           {/if}
           <span>
             <small>{m.drawn_piece_part_of()}</small>
             <b data-travels="words:portal/{row.id}">{row.title}</b>
-            {#if row.place}{placeLine(row.place)}.{/if}
-            {#if row.mine}{far(row.mine)}{:else if row.takes}{row.takes}.{/if}
+            {#if row.place}{m.drawn_piece_place({ n: String(row.place.position), total: String(row.place.total), stage: row.place.stageName })}{/if}
+            {row.mine ? far(row.mine) : takes(row)}
           </span>
         </a>
       {/each}

@@ -75,7 +75,7 @@ const say = (
 ): Step => ({ main, second, line });
 
 export function stepOf(facts: StepFacts): Step {
-  const { gate, to, kind } = facts;
+  const { gate, to } = facts;
   const signIn = facts.signedIn
     ? null
     : { words: m.drawn_step_sign_in(), href: to.signIn };

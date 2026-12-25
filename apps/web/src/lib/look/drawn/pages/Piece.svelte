@@ -41,7 +41,7 @@
   import { joinSpace } from '$lib/piece/join';
   import { getPeekControls } from '$lib/piece/peek-state.svelte';
   import { resumeSeconds } from '$lib/piece/piece-page';
-  import { keepReadingPlace, underATitle } from '$lib/piece/reading';
+  import { keepReadingPlace, readTo } from '$lib/piece/reading';
   import { formatDurationHuman, formatRelativeTime, formatSentenceDate, readingSeconds } from '$lib/utils/format';
   import { getThumbnailUrl } from '$lib/utils/image';
   import { includingPlans } from '$lib/utils/plan-label';
@@ -60,6 +60,7 @@
   import Doing from '../piece/Doing.svelte';
   import type { DrawnPieceProps } from '../piece/props';
   import PartOf from '../piece/PartOf.svelte';
+  import Read from '../piece/Read.svelte';
   import { type Act, endOf, type Had, type StepFacts, stepOf } from '../piece/step';
   import Step from '../piece/Step.svelte';
   import { isQuiet } from '../quiet';
@@ -149,7 +150,16 @@
       live = false;
     };
   });
-  const all = $derived((browser && content.organizationId ? piecesOf(orgCopy.sets(content.organizationId)?.catalogue) : null) ?? shelf);
+  const catalogue = $derived(browser && content.organizationId ? orgCopy.sets(content.organizationId)?.catalogue : undefined);
+  const all = $derived(piecesOf(catalogue) ?? shelf);
+  /** Its topics by name, the one it is most of first: as many as are held here, or that one. */
+  const topics = $derived.by(() => {
+    const first = data.topic ? [data.topic] : [];
+    const held = catalogue?.topics?.ok ? catalogue.topics.value : [];
+    return [...first, ...held.filter(({ slug }) => slug !== data.topic?.slug && of.topics.includes(slug))];
+  });
+  const engravingOf = (courseId: string) =>
+    (catalogue?.portals?.ok ? catalogue.portals.value.find((portal) => portal.courseId === courseId) : null)?.coverEngraving ?? null;
   const access = $derived(opened.held ? ({ ok: true, value: opened.held } as const) : ({ ok: false } as const));
   const isOpen = (piece: Piece) => opensTo(forYouPieceOf(piece), access);
   const of = $derived({ id: content.id, contentType: kind, topics: content.categorySlugs ?? [] });
@@ -203,11 +213,12 @@
 
   // ── Reading ──
   let words = $state<HTMLElement>();
+  const begun = $derived(!place ? 0 : place.completed ? 1 : place.positionSeconds / (place.durationSeconds || 1));
   $effect(() => {
     if (!words || !open || !seconds) return;
     return keepReadingPlace(words, content.id, seconds);
   });
-  /** To where they were in it, a little above the middle of the screen, or to its top. */
+  /** To where they were in it, or to its top. */
   async function toText(top: boolean) {
     if (!words) return;
     const sheet = peek ? words.closest('[data-piece-peek]') : null;
@@ -218,10 +229,10 @@
     const box = words.getBoundingClientRect();
     const at = resumeSeconds(place);
     const far = top || at === null || !place ? 0 : at / place.durationSeconds;
-    const above = far ? innerHeight * 0.42 : innerWidth < 1024 ? 90 : 24;
+    const clear = innerWidth < 1024 ? 90 : 24;
     const from = sheet ? sheet.scrollTop - sheet.getBoundingClientRect().top : scrollY;
     (sheet ?? window).scrollTo({
-      top: from + box.top + box.height * far - above,
+      top: from + box.top + (far ? readTo(box, innerHeight, far) : -clear),
       behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
     });
     words.focus({ preventScroll: true });
@@ -262,6 +273,8 @@
   <Photo class="pc-shut" src={image} {kind} eager sizes="(max-width: 64rem) 100vw, 40rem" travels="picture:piece/{content.id}" />
 {/snippet}
 
+{#snippet partOf()}<PartOf portals={opened.portals} at={content.slug} {access} {engravingOf} />{/snippet}
+
 <div class="dr-page">
   <article class="dr-wrap pc" data-kind={kind} data-shut={beside ? '' : undefined} data-quiet={isQuiet(content) ? '' : undefined} aria-labelledby={named}>
     {#if !reads || shut}
@@ -299,9 +312,9 @@
     <header class="pc-a">
       <h1 id={named} tabindex="-1" data-travels="words:piece/{content.id}">{content.title}</h1>
       <p class="pc-what">
-        {#if data.topic}
+        {#if topics.length > 0}
           {done ? m.drawn_piece_what_finished({ what }) : m.drawn_piece_what({ what })}
-          <a class="ink-under" href="/topics/{encodeURIComponent(data.topic.slug)}">{data.topic.name}</a>.
+          {#each topics as topic, i (topic.slug)}{i > 0 ? ', ' : ''}<a class="ink-under" href="/topics/{encodeURIComponent(topic.slug)}">{topic.name}</a>{/each}.
         {:else}{done ? m.drawn_piece_finished({ what }) : `${what}.`}{/if}
       </p>
       {#if opened.makerName}
@@ -329,14 +342,14 @@
 
     <div class="pc-b">
       {#each about as part, i (i)}<p class="pc-d">{part}</p>{/each}
-      <PartOf portals={opened.portals} at={content.slug} />
+      {#if !beside}{@render partOf()}{/if}
     </div>
+    {#if beside}<div class="pc-p">{@render partOf()}</div>{/if}
 
     {#if reads && !shut}
       <div class="pc-stage">
         {#if data.contentBodyHtml}
-          <!-- Rendered and sanitised on the server (renderContentBody). -->
-          <div class="prose-content dr-read" tabindex="-1" bind:this={words}>{@html underATitle(data.contentBodyHtml)}</div>
+          <Read html={data.contentBodyHtml} {image} {begun} bind:words travels="picture:piece/{content.id}" />
         {:else if data.contentBodyUnavailable}
           <Failed say={m.drawn_inside_failed_read()} />
         {/if}
@@ -375,7 +388,7 @@
           {@const drawn = forYouPieceOf(piece)}
           <Card {...cardOf(drawn)} href={hrefOf(piece)} how={howPiece(drawn, access)} finished={finished.has(piece.id)}>
             {#snippet menu()}
-              {#each data.org ? [data.org] : [] as org (org.id)}
+              {#each opened.signedIn && data.org ? [data.org] : [] as org (org.id)}
                 <CardMenu title={piece.title} of={() => choicesFor(drawn, hrefOf(piece), org, access)} />
               {/each}
             {/snippet}

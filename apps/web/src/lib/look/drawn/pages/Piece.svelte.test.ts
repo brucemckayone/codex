@@ -297,6 +297,22 @@ describe('a read', () => {
       { contentBodyHtml: '<p>Bone is slow.</p>', ...over }
     );
 
+  it('has its picture over its words, and a line in the margin that a machine does not read', async () => {
+    await draw(
+      dataOf(
+        {
+          contentType: 'written',
+          mediaItem: null,
+          thumbnailUrl: 'http://cdn.test/bone.webp',
+        },
+        { contentBodyHtml: '<p>Bone is slow.</p>' }
+      ),
+      openedOf({ streamingUrl: null })
+    );
+    expect(find('.rd__p img')).not.toBeNull();
+    expect(find('.rd__m')?.getAttribute('aria-hidden')).toBe('true');
+  });
+
   it('that is open has its words, and keeps the place in them until it goes', async () => {
     await draw(read(), openedOf({ streamingUrl: null }));
     expect(words('.dr-read')).toBe('Bone is slow.');
@@ -448,7 +464,7 @@ describe('the portals it is part of', () => {
           id: 'p2',
           slug: 'long-dark',
           title: 'The Long Dark',
-          takes: '£120',
+          priceCents: 12000,
         }),
       ])
     );
@@ -456,8 +472,37 @@ describe('the portals it is part of', () => {
     expect(mine.getAttribute('href')).toContain('bone-song');
     expect(mine.textContent).toContain('2 of 9');
     expect(other.getAttribute('href')).toContain('long-dark');
-    expect(other.textContent).toContain('£120.');
+    expect(other.textContent).toContain('£120 to keep.');
   });
+});
+
+it('names nothing of what a portal takes while what they hold is not known', async () => {
+  await draw(
+    dataOf(),
+    openedOf({}, {
+      held: null,
+      portals: Promise.resolve([
+        {
+          id: 'p2',
+          slug: 'long-dark',
+          title: 'The Long Dark',
+          coverImageUrl: null,
+          place: {
+            position: 3,
+            total: 4,
+            stageNumber: 2,
+            stageName: 'Holding',
+          },
+          mine: null,
+          takes: null,
+          priceCents: 12000,
+        },
+      ]),
+    } as Partial<Opened>)
+  );
+  expect(words('.pc-of')).toBe(
+    'Part of The Long Dark Practice 3 of 4, in Holding.'
+  );
 });
 
 describe('what goes with it', () => {
