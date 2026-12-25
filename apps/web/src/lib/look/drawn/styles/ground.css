@@ -8,7 +8,7 @@
   whenever a part streams in (`check-has-rule.mjs`).
 */
 .org-layout[data-look='drawn'] {
-  --grain: url('../art/ground/grain-paper.webp');
+  --grain: url('../art/ground/grain-paper.avif');
   --land: none;
   --land-h: clamp(9rem, 24vw, 21rem);
   position: relative;
@@ -20,7 +20,7 @@
 
 [data-theme='dark'] .org-layout[data-look='drawn'],
 .org-layout[data-look='drawn'][data-ground='dark'] {
-  --grain: url('../art/ground/grain-dark.webp');
+  --grain: url('../art/ground/grain-dark.avif');
 }
 
 .org-layout[data-look='drawn'] .org-main {
@@ -37,22 +37,41 @@
   z-index: -1;
   inset: auto 0 0;
   height: calc(var(--land-h) + env(safe-area-inset-bottom, 0px));
-  background: var(--land) 50% 100% / cover no-repeat;
   pointer-events: none;
 }
 
-.org-layout[data-land='sea'] { --land: url('../art/ground/sea-paper.webp'); }
-.org-layout[data-land='river'] { --land: url('../art/ground/river-paper.webp'); }
-.org-layout[data-land='cave'] { --land: url('../art/ground/cave-paper.webp'); }
-.org-layout[data-land='forest'] { --land: url('../art/ground/forest-paper.webp'); }
-.org-layout[data-land='mist'] { --land: url('../art/ground/mist-paper.webp'); }
-.org-layout[data-land='moon'] { --land: url('../art/ground/moon-paper.webp'); }
-[data-theme='dark'] .org-layout[data-land='sea'] { --land: url('../art/ground/sea-dark.webp'); }
-[data-theme='dark'] .org-layout[data-land='river'] { --land: url('../art/ground/river-dark.webp'); }
-[data-theme='dark'] .org-layout[data-land='cave'] { --land: url('../art/ground/cave-dark.webp'); }
-[data-theme='dark'] .org-layout[data-land='forest'] { --land: url('../art/ground/forest-dark.webp'); }
-[data-theme='dark'] .org-layout[data-land='mist'] { --land: url('../art/ground/mist-dark.webp'); }
-[data-theme='dark'] .org-layout[data-land='moon'] { --land: url('../art/ground/moon-dark.webp'); }
+/* Fetched as the end of the page comes near (`frame/near-end.ts`): it stood in
+   the way of the scripts on a slow line. */
+.org-layout[data-look='drawn'][data-near] .org-main::after {
+  background: var(--land) 50% 100% / cover no-repeat;
+}
+
+@media (scripting: none) {
+  .org-layout[data-look='drawn'] .org-main::after {
+    background: var(--land) 50% 100% / cover no-repeat;
+  }
+}
+
+.dr-end {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.org-layout[data-land='sea'] { --land: url('../art/ground/sea-paper.avif'); }
+.org-layout[data-land='river'] { --land: url('../art/ground/river-paper.avif'); }
+.org-layout[data-land='cave'] { --land: url('../art/ground/cave-paper.avif'); }
+.org-layout[data-land='forest'] { --land: url('../art/ground/forest-paper.avif'); }
+.org-layout[data-land='mist'] { --land: url('../art/ground/mist-paper.avif'); }
+.org-layout[data-land='moon'] { --land: url('../art/ground/moon-paper.avif'); }
+[data-theme='dark'] .org-layout[data-land='sea'] { --land: url('../art/ground/sea-dark.avif'); }
+[data-theme='dark'] .org-layout[data-land='river'] { --land: url('../art/ground/river-dark.avif'); }
+[data-theme='dark'] .org-layout[data-land='cave'] { --land: url('../art/ground/cave-dark.avif'); }
+[data-theme='dark'] .org-layout[data-land='forest'] { --land: url('../art/ground/forest-dark.avif'); }
+[data-theme='dark'] .org-layout[data-land='mist'] { --land: url('../art/ground/mist-dark.avif'); }
+[data-theme='dark'] .org-layout[data-land='moon'] { --land: url('../art/ground/moon-dark.avif'); }
 
 /* What takes the focus, or is jumped to, stops clear of the dock at the foot
    and of the phone's bar at the top. */

@@ -16,6 +16,20 @@
 import { browser } from '$app/environment';
 
 const asked = new Map<string, Promise<string>>();
+/**
+ * As long as a page may be kept waiting. A line that stalls says neither that
+ * it came nor that it failed: the page is drawn, and its `<link>` takes up the
+ * same request, still on its way.
+ */
+const LONGEST_MS = 3000;
+/**
+ * A sheet's address without its build's mark (`look.etltfc5n.css`). The server's
+ * build and the browser's each name the same sheet differently, and the page
+ * keeps the server's link (`card-styles/stylesheets.ts` says why): asked for by
+ * its whole address, one that dressed the page already was fetched again, and
+ * the page waited for it before anything in it worked.
+ */
+const unmarked = (href: string) => href.replace(/\.[\w-]+\.css$/, '.css');
 /** Counts every address made up here: none is ever used twice. */
 let again = 0;
 
@@ -27,6 +41,7 @@ const fetched = (href: string) =>
     link.href = href;
     link.onload = () => done(true);
     link.onerror = () => done(false);
+    setTimeout(() => done(true), LONGEST_MS);
     document.head.appendChild(link);
   });
 
@@ -44,8 +59,12 @@ export function sheetIsHere(url: string): string | Promise<string> {
   if (!browser) return url;
   const before = asked.get(url);
   if (before) return before;
-  const href = new URL(url, location.href).href;
-  if ([...document.styleSheets].some((sheet) => sheet.href === href)) {
+  const name = unmarked(new URL(url, location.href).href);
+  if (
+    [...document.styleSheets].some(
+      (sheet) => sheet.href && unmarked(sheet.href) === name
+    )
+  ) {
     return url;
   }
   const wait = bring(url);

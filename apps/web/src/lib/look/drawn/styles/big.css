@@ -27,6 +27,11 @@
     hyphens: manual;
   }
 
+  /* The space's own name is never broken in two. */
+  .dr-page .fy-from h2 {
+    font-size: min(2rem, 13.5vw);
+  }
+
   .dr-page :is(h1, h2, h3, h4) {
     max-width: 100%;
   }

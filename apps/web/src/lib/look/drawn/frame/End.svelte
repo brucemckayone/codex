@@ -34,6 +34,7 @@
   import Bar from './Bar.svelte';
   import Dock from './Dock.svelte';
   import { drawIn } from './draw-in.svelte';
+  import { nearEnd } from './near-end';
   import { hasChoice, kindParts, pageParts, partsOf } from './parts';
 
   interface Props {
@@ -109,6 +110,9 @@
     <DockBanner {offer} compact={narrow && drawIn.small} />
   {/each}
 {/snippet}
+
+<!-- Where the page ends: its land is fetched as this comes near. -->
+<i class="dr-end" aria-hidden="true" {@attach nearEnd}></i>
 
 <div
   class="dr-foot"

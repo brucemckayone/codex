@@ -310,6 +310,19 @@ describe('For you, drawn', () => {
     expect(ids()).toContain('z');
   });
 
+  it('asks nobody to begin a portal while it is not known which they are in', async () => {
+    const access = ok({ ...NOBODY, team: true });
+    await draw({ ...FULL, yours: { ...FULL.yours, access } });
+    expect(text()).toContain(m.drawn_gate_open());
+    if (component) unmount(component);
+    await draw({
+      ...FULL,
+      yours: { ...FULL.yours, access, portals: failed() },
+    });
+    expect(document.querySelectorAll('.px')).toHaveLength(2);
+    expect(text()).not.toContain(m.drawn_gate_open());
+  });
+
   it('promises nothing about a paid piece when what they hold was not read', async () => {
     await draw({ ...FULL, yours: { ...FULL.yours, access: failed() } });
     const way = document.querySelector('.fy-picked .fy-v');

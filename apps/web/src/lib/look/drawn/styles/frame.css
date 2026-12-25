@@ -623,7 +623,7 @@
 
 /* ── The Menu: a whole screen of the places, on its own paper (Menu.svelte) ── */
 .dr-menu {
-  --grain: url('../art/ground/grain-paper.webp');
+  --grain: url('../art/ground/grain-paper.avif');
   display: flex;
   flex-direction: column;
   min-height: 100dvh;
@@ -634,7 +634,7 @@
 }
 
 [data-theme='dark'] .dr-menu {
-  --grain: url('../art/ground/grain-dark.webp');
+  --grain: url('../art/ground/grain-dark.avif');
 }
 
 .dr-menu :focus-visible {
