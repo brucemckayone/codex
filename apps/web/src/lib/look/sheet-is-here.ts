@@ -28,7 +28,7 @@ export function sheetIsHere(url: string): Promise<void> | undefined {
         asked.delete(href);
         done();
       };
-      document.head.append(link);
+      document.head.appendChild(link);
     });
     asked.set(href, wait);
   }

@@ -15,8 +15,9 @@
  * are files in `./drawn/styles`: the shared ones as one (`look.css`), each
  * page's own beside its component (`sheet`), linked by the org layout.
  */
+import type { Look as LookKey } from '@codex/validation/pure';
 import type { Component } from 'svelte';
-import { type Look as LookKey, lookOf, mayChooseLook } from './look';
+import { lookOf, mayChooseLook } from './look';
 import { LOOK_PREVIEW, previewLook } from './preview';
 import { sheetIsHere } from './sheet-is-here';
 
