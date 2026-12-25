@@ -40,6 +40,7 @@
   import { MobileBottomNav, MobileBottomSheet } from '$lib/components/layout/MobileNav';
   import { FrameTopBar } from '$lib/components/layout/FrameTopBar';
   import PieceHoldHost from '$lib/components/piece/PieceHoldHost.svelte';
+  import { peekState } from '$lib/piece/peek-state.svelte';
   import PiecePeekHost from '$lib/components/piece/PiecePeekHost.svelte';
   import { pieceHold } from '$lib/piece/piece-hold.svelte';
   import type { PageData as PiecePageData } from './(space)/content/[contentSlug]/$types';
@@ -213,7 +214,9 @@
     !data.look && page.route.id === '/_org/[slug]/(space)/journeys/[journeySlug]/dashboard'
   );
   const covered = $derived(
-    inside && (page.route.id === '/_org/[slug]/(space)/content/[contentSlug]' || portalInside)
+    inside &&
+      ((!data.look && page.route.id === '/_org/[slug]/(space)/content/[contentSlug]') ||
+        portalInside)
   );
   // A portal's sales page covers the whole window (Codex-4mxee.10.2; prototype
   // H `pdesk=window`), over the sidebar and the dock. It is fixed inside the
@@ -373,8 +376,11 @@
   const opened: string[] = [];
   const lookSheets = $derived.by(() => {
     if (!look?.sheets) return [];
-    const own = page.data.drawn?.sheet;
-    if (own && !opened.includes(own)) opened.push(own);
+    // And the piece's in a phone's peek: it is drawn over the page, by its own data.
+    const peeked = peekState.open?.data as { drawn?: App.PageData['drawn'] } | null | undefined;
+    for (const own of [page.data.drawn?.sheet, peeked?.drawn?.sheet]) {
+      if (own && !opened.includes(own)) opened.push(own);
+    }
     return [...look.sheets, ...opened];
   });
 

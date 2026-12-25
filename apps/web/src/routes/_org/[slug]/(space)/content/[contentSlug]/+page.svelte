@@ -91,6 +91,9 @@
   params, and internal $state/$effect from the previous item can persist.
 -->
 {#key data.content.id}
+{#if data.drawn}
+  <data.drawn.Page {data} {opened} />
+{:else}
 <PieceTop label={opened.backLabel} onback={opened.back} />
 <ContentDetailView
   content={content}
@@ -216,7 +219,7 @@
     </Awaits>
   {/snippet}
 </ContentDetailView>
-
+{/if}
 {/key}
 
 <style>
