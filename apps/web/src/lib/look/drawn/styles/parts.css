@@ -265,6 +265,13 @@ div.dropdown-content.cmenu {
   outline: 0;
 }
 
+.org-layout[data-look='drawn'] .ow h1[data-long] {
+  max-width: 28ch;
+  font-size: calc(var(--text-h2) * 1.2);
+  line-height: 1.2;
+  text-wrap: pretty;
+}
+
 .ow__p {
   margin-top: var(--gap-4);
   max-width: 34rem;

@@ -130,6 +130,7 @@ describe('back from paying for a piece, drawn', () => {
   test('it is theirs: its picture open, what they paid, the way in, and the library told once', () => {
     open({ verification: UNLOCKED });
     expect(title()).toBe('It is yours.');
+    expect(document.querySelector('h1')?.hasAttribute('data-long')).toBe(false);
     expect(document.title).toBe('It is yours. | Of Blood and Bones');
     expect(words()).toContain('Earth Dragon');
     expect(words()).toContain('You paid £12.');
@@ -243,6 +244,8 @@ describe('back from paying for a piece, drawn', () => {
     });
     await theMinute();
     expect(title()).toBe(m.checkout_not_recorded_title());
+    // A whole sentence, so it is set smaller than "It is yours."
+    expect(document.querySelector('h1')?.hasAttribute('data-long')).toBe(true);
     expect(words()).toContain(m.checkout_not_recorded_description());
     expect(links()).toEqual([
       [

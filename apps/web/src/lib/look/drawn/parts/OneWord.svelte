@@ -39,6 +39,9 @@
     below = null,
   }: Props = $props();
 
+  /** A whole sentence for a title is set smaller: at full size it fills the page, and shouts. */
+  const long = $derived(title.length > 40);
+
   // What was pressed goes when its answer comes: the title takes the focus,
   // so nobody on a keyboard is put back at the top of the page. An answer can
   // take seconds: whoever has gone on to something else since keeps it.
@@ -59,7 +62,7 @@
 <div class="dr-page dr-wrap ow" class:ow--art={picture}>
   <div class="ow__in">
     <header class="dr-top" aria-live="polite">
-      <h1 tabindex="-1" bind:this={name}>{title}</h1>
+      <h1 tabindex="-1" data-long={long || undefined} bind:this={name}>{title}</h1>
       {#each lines as line (line)}<p class="ow__p">{line}</p>{/each}
       {#if waiting}<span class="ow__wait" aria-hidden="true"></span>{/if}
     </header>
