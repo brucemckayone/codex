@@ -99,6 +99,7 @@ export type {
   PageSeo,
   PageStatus,
   PlaylistEntry,
+  PortalPageId,
   PortalWorldId,
   PracticeCompletionRecord,
   PracticeContentType,

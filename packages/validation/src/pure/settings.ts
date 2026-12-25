@@ -31,6 +31,9 @@ export const LOOK_KEY = 'org-look';
  * owner, 2026-12-25: MARROW only for now; its slug is its first name). The one
  * list: the brand save refuses a look from any other space, and the web app
  * offers the choice and reads the saved value for these alone.
+ *
+ * Renaming a space's address turns its look off, silently, until the new slug
+ * is here.
  */
 const MAY_CHOOSE_LOOK: ReadonlySet<string> = new Set(['of-blood-and-bones']);
 
