@@ -349,9 +349,12 @@
   // ── The look (`$lib/look`) ────────────────────────────────────────
   // How this org's pages are drawn. Null is the platform's own; a look brings
   // its own ink, so the brand's colours, fonts and tokens stand aside for it.
-  // Never in the studio, and never while a page is drawn for the org's editor.
+  // Never in the studio itself; the brand page's framed preview is a real
+  // page of the org, so it shows the look, tried on or saved (`$lib/look/preview`).
   const look = $derived(isStudio ? null : data.look);
   const hasBranding = $derived(!!brandPrimary && !look);
+  // Its frame, for someone inside: an each of one, never an {#if} child (async mode).
+  const drawnFrame = $derived(look && inside && !isFront ? [look] : []);
 
   // Every input this element binds with `style:`, and its two brand
   // attributes, each in one place (Codex-q01h8). The markup renders them, and
@@ -788,7 +791,23 @@
   {#if !isFront && !look}
     <ShaderHero class="shader-hero--fullpage" still={isStudio} tone publishFrames />
   {/if}
-  {#if !isStudio && !isFront}
+  {#each drawnFrame as frame (frame.Start)}
+    <frame.Start
+      org={data.org}
+      user={data.user}
+      portals={data.yourPortals}
+      plans={data.subscriptionContext}
+      membership={data.enableSubscriptions}
+      fold={sidebarFold}
+      onFoldChange={changeSidebarFold}
+      onSearch={() => setShown('search', true)}
+      menuOpen={shown.you}
+      onMenuChange={(next) => setShown('you', next)}
+      onleave={noteLeavingStep}
+      {covered}
+    />
+  {/each}
+  {#if !isStudio && !isFront && drawnFrame.length === 0}
     <SidebarRail
       variant="org"
       user={data.user}
@@ -802,7 +821,7 @@
     />
   {/if}
 
-  {#if inside}
+  {#if inside && drawnFrame.length === 0}
     <!-- The phone's top bar (below lg): the org's name and You. -->
     {#if !covered}
       <FrameTopBar org={previewOrg} user={data.user} orgId={data.org.id} />
@@ -846,14 +865,17 @@
     </footer>
   {/if}
 
-  {#if inside}
+  {#each drawnFrame as frame (frame.End)}
+    <frame.End orgId={data.org.id} onSearch={() => setShown('search', true)} {covered} />
+  {/each}
+  {#if inside && drawnFrame.length === 0}
     <!-- The desktop's action bar, at the foot of the main panel (md up):
          the place's tools, Now playing, Search. -->
     <ActionBar onSearchClick={() => setShown('search', true)} search={!covered} />
   {/if}
 
   {#if !isStudio}
-    {#if !covered && !isFront}
+    {#if !covered && !isFront && drawnFrame.length === 0}
       <MobileBottomNav
         variant="org"
         onSearchClick={() => setShown('search', true)}
@@ -862,12 +884,14 @@
         orgId={data.org.id}
       />
     {/if}
-    <MobileBottomSheet
-      bind:open={() => shown.you, (next) => setShown('you', next)}
-      variant="org"
-      user={data.user}
-      onleave={noteLeavingStep}
-    />
+    {#if drawnFrame.length === 0}
+      <MobileBottomSheet
+        bind:open={() => shown.you, (next) => setShown('you', next)}
+        variant="org"
+        user={data.user}
+        onleave={noteLeavingStep}
+      />
+    {/if}
     {#if inside}
       <!-- Someone inside gets the search screen (Codex-4mxee.7.1); everyone
            else keeps the command popover. Its code is read in the background

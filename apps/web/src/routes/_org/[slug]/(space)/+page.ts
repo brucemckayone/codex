@@ -6,10 +6,12 @@
 import { drawnPage } from '$lib/look/pages';
 import type { PageLoad } from './$types';
 
-export const load: PageLoad = async ({ data, parent }) => {
-  const { org } = await parent();
+export const load: PageLoad = async (event) => {
+  const { data } = event;
+  const { org } = await event.parent();
   return {
     ...data,
-    drawn: data.view === 'for-you' ? await drawnPage(org, 'forYou') : null,
+    drawn:
+      data.view === 'for-you' ? await drawnPage(event, org, 'forYou') : null,
   };
 };

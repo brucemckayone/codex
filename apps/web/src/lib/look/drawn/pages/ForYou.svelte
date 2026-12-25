@@ -1,11 +1,460 @@
-<script lang="ts">
-  import type { ForYouData } from '$lib/for-you/types';
+<!--
+  @component For you, in the drawn look. The same data, choices and actions as
+  `$lib/components/for-you/ForYou.svelte`; only the drawing is its own.
 
-  const { user }: {
+  Theirs first: the hour and where they stand, Carry on (or something to begin
+  with), their portals, what is new. Then the org's: what it picked, its
+  topics, the rest of the library, and the portals to go into next. Nothing is
+  on the page twice. Every row has a shape of its own, so the page has an
+  order you can see.
+
+  What streams stands as its own waiting shape until it is in, and a read that
+  failed says so: it never looks like "nothing here".
+-->
+<script lang="ts">
+  import { page } from '$app/state';
+  import {
+    type PlaybackProgress,
+    progressCollection,
+    useLiveQuery,
+  } from '$lib/collections';
+  import { claimBarTools } from '$lib/components/layout/ActionBar/bar-tools.svelte';
+  import PayLine from '$lib/components/membership/PayLine.svelte';
+  import Awaits from '$lib/components/ui/Skeleton/Awaits.svelte';
+  import { continueActions } from '$lib/for-you/continue-actions';
+  import { libraryRow, liveTopics } from '$lib/for-you/org';
+  import type {
+    ForYouContinue,
+    ForYouData,
+    ForYouNewSince,
+    ForYouPiece,
+    ForYouPortal,
+    ForYouRead,
+  } from '$lib/for-you/types';
+  import {
+    continueCount,
+    continueShown,
+    newSinceShown,
+    portalsInOrder,
+    portalsTally,
+    sinceWords,
+    yoursIds,
+  } from '$lib/for-you/yours';
+  import { newSinceTitle } from '$lib/new-since/page';
+  import { getLibraryDisputeState } from '$lib/subscription/library-access';
+  import type { ContinueWatchingItem } from '$lib/utils/continue-watching';
+  import { onScrollFrame } from '$lib/utils/on-scroll-frame';
+  import { buildContentUrl, buildJourneyUrl } from '$lib/utils/subdomain';
+  import * as m from '$paraglide/messages';
+  import Card from '../parts/Card.svelte';
+  import CardMenu from '../parts/CardMenu.svelte';
+  import Failed from '../parts/Failed.svelte';
+  import Head from '../parts/Head.svelte';
+  import Icon from '../parts/Icon.svelte';
+  import ListItem from '../parts/ListItem.svelte';
+  import Photo from '../parts/Photo.svelte';
+  import PickVerb from '../parts/PickVerb.svelte';
+  import PlaceLine from '../parts/PlaceLine.svelte';
+  import PortalBand from '../parts/PortalBand.svelte';
+  import PortalDeck from '../parts/PortalDeck.svelte';
+  import PortalGate from '../parts/PortalGate.svelte';
+  import Row from '../parts/Row.svelte';
+  import Waiting from '../parts/Waiting.svelte';
+  import { cardOf, pieceHref, playableUnderWay } from '../piece';
+  import { quietLast } from '../quiet';
+  import { countPieces, farOf, howPiece, howPortal } from '../say';
+  import Sky from '../sky/Sky.svelte';
+  import {
+    beginWith,
+    CARRY_SHOWN,
+    GATES_SHOWN,
+    gatesOf,
+    NEW_SHOWN,
+    pickedPieces,
+    TOPICS_SHOWN,
+  } from './foryou';
+
+  interface Props {
     data: ForYouData;
     org: { id: string; slug: string; name: string };
     user: { name: string | null } | null;
-  } = $props();
+  }
+
+  const { data, org, user }: Props = $props();
+  const uid = $props.id();
+  const mineId = `${uid}-mine`;
+  const theirsId = `${uid}-theirs`;
+
+  /** A first name, as a person says it. */
+  const name = $derived(user?.name?.trim().split(/\s+/)[0] ?? '');
+  const now = $derived(new Date(data.now));
+  const { remove, finish } = continueActions();
+
+  // This device's progress, live: Carry on's menu writes it first.
+  const progress = useLiveQuery((q) => q.from({ item: progressCollection }), undefined, {
+    ssrData: [] as PlaybackProgress[],
+  });
+  const local = $derived((progress.data ?? []) as PlaybackProgress[]);
+  const finished = $derived(
+    new Set(local.filter((row) => row.completed || row.practiceCompletedAt).map((row) => row.contentId))
+  );
+  /** How far they are in a portal's next practice, for its rings. */
+  const atOf = (card: ForYouPortal) => {
+    const row = local.find((r) => r.contentId === card.path?.next?.contentId);
+    return row && !row.completed && row.durationSeconds > 0
+      ? Math.min(0.99, row.positionSeconds / row.durationSeconds)
+      : 0;
+  };
+
+  // ── What is read together ───────────────────────────────────────────
+  // Every streamed read settles to `{ ok }`, so none of these rejects.
+  const carryReads = $derived(Promise.all([data.yours.continue, data.yours.access]));
+  const newReads = $derived(
+    Promise.all([data.yours.newSince, data.yours.continue, data.yours.portals, data.yours.access])
+  );
+  const gateReads = $derived(Promise.all([data.yours.portals, data.yours.access]));
+
+  const underWay = (read: ForYouRead<ForYouContinue>) =>
+    read.ok ? continueShown(read.value.items, local) : [];
+
+  // ── Nothing is on the page twice ────────────────────────────────────
+  type Reads = readonly [
+    ForYouRead<ForYouNewSince>,
+    ForYouRead<ForYouContinue>,
+    ForYouRead<ForYouPortal[]>,
+    ForYouData['yours']['access'] extends Promise<infer A> ? A : never,
+  ];
+  const picked = $derived(pickedPieces(data.fromOrg.picks));
+  const pool = $derived([...picked, ...data.fromOrg.newest]);
+
+  function begin(cont: ForYouRead<ForYouContinue>, access: Reads[3]): ForYouPiece[] {
+    return cont.ok && underWay(cont).length === 0 ? beginWith(data.fromOrg.newest, access, finished) : [];
+  }
+  /** What Carry on, or what they could begin with, already shows. */
+  function above(cont: ForYouRead<ForYouContinue>, access: Reads[3]): Set<string> {
+    return new Set([...underWay(cont), ...begin(cont, access)].map((item) => item.id));
+  }
+  function arrived([since, cont, , access]: Reads): ForYouPiece[] {
+    return newSinceShown(since, above(cont, access)).slice(0, NEW_SHOWN);
+  }
+  function pickedShown(reads: Reads): ForYouPiece[] {
+    const out = above(reads[1], reads[3]);
+    for (const piece of arrived(reads)) out.add(piece.id);
+    return picked.filter((piece) => !out.has(piece.id));
+  }
+  function also(reads: Reads): ForYouPiece[] {
+    const out = above(reads[1], reads[3]);
+    for (const piece of arrived(reads)) out.add(piece.id);
+    for (const piece of picked) out.add(piece.id);
+    return quietLast(libraryRow(data.fromOrg.newest, out));
+  }
+
+  // ── Addresses ───────────────────────────────────────────────────────
+  const hrefOf = (piece: ForYouPiece) => pieceHref(page.url, piece, org.slug);
+  const hrefUnderWay = (item: ContinueWatchingItem) =>
+    buildContentUrl(page.url, { slug: item.slug, id: item.id, organizationSlug: item.organizationSlug });
+  const insideOf = (card: ForYouPortal) =>
+    buildJourneyUrl(page.url, { slug: card.slug, id: card.pageId }, { surface: 'dashboard' });
+  const salesOf = (portal: { slug: string; pageId: string }) =>
+    buildJourneyUrl(page.url, { slug: portal.slug, id: portal.pageId }, { surface: 'sales' });
+
+  /** Held while a payment on it is looked into: it says so and does not play. */
+  const isHeld = (item: ContinueWatchingItem) =>
+    getLibraryDisputeState({
+      accessType: item.accessType,
+      organizationSlug: item.organizationSlug,
+      purchaseDisputedAt: item.purchaseDisputedAt,
+    }).kind === 'disputed';
+
+  function tallyWords(cards: readonly ForYouPortal[]): string {
+    const { walking, notStarted, finished: done } = portalsTally(cards);
+    return [
+      walking && m.for_you_portals_in_progress({ count: String(walking) }),
+      notStarted && m.for_you_portals_not_started({ count: String(notStarted) }),
+      done && m.for_you_portals_finished({ count: String(done) }),
+    ]
+      .filter(Boolean)
+      .join(', ');
+  }
+  const day = (piece: ForYouPiece) => {
+    const words = piece.publishedAt ? sinceWords(piece.publishedAt, now) : '';
+    return words ? words.charAt(0).toLocaleUpperCase('en-GB') + words.slice(1) : '';
+  };
+
+  // ── The bar at the foot: the two halves, and how many are new ────────
+  let newCount = $state(0);
+  $effect(() => {
+    let live = true;
+    void newReads.then((reads) => {
+      if (!live) return;
+      newCount = arrived(reads).length > 0 && reads[0].ok ? reads[0].value.total : 0;
+    });
+    return () => {
+      live = false;
+    };
+  });
+  let half = $state<string | null>(null);
+  claimBarTools(() => ({
+    label: m.for_you_jumps_label(),
+    jumps: [
+      { target: mineId, label: m.for_you_half_yours() },
+      { target: theirsId, label: m.for_you_half_org({ org: org.name }) },
+    ],
+    current: half ?? mineId,
+    more: newCount > 0 ? { href: '/new', label: m.for_you_new_count({ count: String(newCount) }) } : null,
+    searchLabel: null,
+  }));
+  $effect(() =>
+    onScrollFrame(() => {
+      const top = document.getElementById(theirsId)?.getBoundingClientRect().top;
+      half = top !== undefined && top < window.innerHeight * 0.25 ? theirsId : mineId;
+    })
+  );
+
+  let deck = $state<PortalDeck>();
+  let deckAt = $state(0);
+  const nothing = $derived(pool.length === 0 && data.fromOrg.portals.length === 0);
 </script>
 
-<h1>{user?.name}</h1>
+<svelte:head><title>{m.for_you_page_title({ org: org.name })}</title></svelte:head>
+
+<div class="dr-page dr-foryou">
+  <Sky {name} {now} />
+
+  <div class="dr-wrap fy" id={mineId}>
+    <Awaits value={data.yours.standing}>
+      {#snippet waiting()}<p class="fy-place" aria-hidden="true">&nbsp;</p>{/snippet}
+      {#snippet children(read)}
+        {#if read.ok}<PlaceLine standing={read.value} orgName={org.name} />{:else}<p class="fy-place">&nbsp;</p>{/if}
+        <PayLine
+          orgId={org.id}
+          where="foryou"
+          memberDue={read.ok && read.value.kind === 'member' && read.value.due ? { name: read.value.tierName } : null}
+        />
+      {/snippet}
+    </Awaits>
+
+    <Awaits value={carryReads}>
+      {#snippet waiting()}<Waiting />{/snippet}
+      {#snippet children([cont, access])}
+        {@const items = underWay(cont)}
+        {#if !cont.ok}
+          <Failed say={m.drawn_carry_failed()} />
+        {:else if items.length > 0}
+          {@const count = continueCount(cont.value.total, cont.value.items.length, items.length)}
+          {@const more = count - Math.min(items.length, CARRY_SHOWN)}
+          <Row
+            title={m.drawn_carry_on()}
+            count={count > 1 ? m.for_you_continue_count({ count: String(count) }) : null}
+            link={{ href: '/library', label: m.for_you_your_library() }}
+            items={items.slice(0, CARRY_SHOWN)}
+            key={(item) => item.id}
+            after={more > 0 ? rest : undefined}
+          >
+            {#snippet card(item, i)}
+              {@const href = hrefUnderWay(item)}
+              {@const far = farOf(item.progress, item.duration || null)}
+              {@const held = isHeld(item)}
+              <Card
+                id={item.id}
+                title={item.title}
+                {href}
+                image={item.thumbnail}
+                kind={item.contentType}
+                what=""
+                at={far.at}
+                carry={{ left: held ? m.drawn_held() : far.left, plays: held ? null : playableUnderWay(item, href) }}
+                eager={i < 4}
+              >
+                {#snippet menu()}
+                  <CardMenu title={item.title} detailsHref={href} onRemove={() => remove(item)} onFinish={() => finish(item)} />
+                {/snippet}
+              </Card>
+            {/snippet}
+          </Row>
+          {#snippet rest()}
+            <a class="fy-rest" href="/library"><b>{m.drawn_rest({ count: String(more) })}</b><span class="ink-under">{m.drawn_rest_in()}</span></a>
+          {/snippet}
+        {:else}
+          {@const first = begin(cont, access)}
+          {#if first.length > 0}
+            <Row title={first.length > 1 ? m.drawn_begin() : m.drawn_begin_here()} cols={3} items={first} key={(piece) => piece.id}>
+              {#snippet card(piece)}
+                <Card {...cardOf(piece)} href={hrefOf(piece)} eager sizes="(max-width: 43.75rem) 74vw, 23rem" />
+              {/snippet}
+            </Row>
+          {/if}
+        {/if}
+      {/snippet}
+    </Awaits>
+
+    <Awaits value={data.yours.portals}>
+      {#snippet waiting()}<Waiting shape="band" count={1} />{/snippet}
+      {#snippet children(read)}
+        {#if !read.ok}
+          <Failed say={m.for_you_portals_failed()} />
+        {:else if read.value.length > 0}
+          {@const cards = portalsInOrder(read.value)}
+          {@const only = cards.length === 1 ? cards[0] : null}
+          <section class="fy-portal" aria-labelledby="{uid}-p">
+            {#snippet arrows()}
+              <span class="row__b">
+                <button type="button" aria-label={m.drawn_portal_before()} disabled={deckAt === 0} onclick={() => void deck?.go(deckAt - 1)}><Icon name="left" /></button>
+                <button type="button" aria-label={m.drawn_portal_after()} disabled={deckAt >= cards.length - 1} onclick={() => void deck?.go(deckAt + 1)}><Icon name="right" /></button>
+              </span>
+            {/snippet}
+            <Head
+              id="{uid}-p"
+              title={only ? m.for_you_portal_title() : m.for_you_portals_title()}
+              count={only ? null : tallyWords(cards)}
+              link={{ href: '/portals', label: only ? m.for_you_portals_all() : m.drawn_portals_all({ count: String(cards.length) }) }}
+              arrows={only ? undefined : arrows}
+            />
+            {#if only}
+              <PortalBand card={only} href={insideOf(only)} at={atOf(only)} />
+            {:else}
+              <PortalDeck {cards} hrefOf={insideOf} {atOf} bind:index={deckAt} bind:this={deck} />
+            {/if}
+          </section>
+        {/if}
+      {/snippet}
+    </Awaits>
+
+    <Awaits value={newReads}>
+      {#snippet waiting()}<Waiting shape="lines" />{/snippet}
+      {#snippet children(reads)}
+        {@const [since, , , access] = reads}
+        {@const shown = arrived(reads)}
+        {#if !since.ok}
+          <Failed say={m.drawn_new_failed()} />
+        {:else if shown.length > 0}
+          <section class="row fy-new" aria-labelledby="{uid}-n">
+            <Head
+              id="{uid}-n"
+              title={newSinceTitle(since.value, now)}
+              count={String(since.value.total)}
+              link={{ href: '/new', label: since.value.total > shown.length ? m.drawn_new_count({ count: String(since.value.total) }) : m.drawn_new_all() }}
+            />
+            <ul class="list">
+              {#each shown as piece (piece.id)}
+                {@const { what, ...drawn } = cardOf(piece)}
+                {@const when = day(piece)}
+                <ListItem
+                  {...drawn}
+                  href={hrefOf(piece)}
+                  say={when ? m.drawn_new_day({ what, day: when }) : what}
+                  how={howPiece(piece, access)}
+                  sizes="(max-width: 43.75rem) 8rem, 11rem"
+                />
+              {/each}
+            </ul>
+          </section>
+        {/if}
+      {/snippet}
+    </Awaits>
+  </div>
+
+  <section class="dr-wrap fy fy--theirs" id={theirsId} aria-labelledby="{uid}-o">
+    <div class="fy-from">
+      <i class="ink-rule" aria-hidden="true"></i>
+      <h2 id="{uid}-o">{m.for_you_half_org({ org: org.name })}</h2>
+      <p>{nothing ? m.drawn_empty() : m.for_you_half_org_line({ org: org.name })}</p>
+    </div>
+
+    {#if picked.length > 0}
+      <Awaits value={newReads}>
+        {#snippet waiting()}<Waiting count={Math.min(picked.length, 3)} cols={3} />{/snippet}
+        {#snippet children(reads)}
+          {@const shown = pickedShown(reads)}
+          {@const tall = shown.length > 2}
+          {#if shown.length > 0}
+            <Row class="fy-picked" title={m.drawn_picked({ org: org.name })} level={3} cols={tall ? 3 : 2} items={shown} key={(piece) => piece.id}>
+              {#snippet card(piece)}
+                {@const href = hrefOf(piece)}
+                <Card {...cardOf(piece)} {href} level={4} shape={tall ? 'tall' : 'wide'} sizes="(max-width: 43.75rem) 74vw, 34rem" finished={finished.has(piece.id)} />
+                <PickVerb {piece} {href} access={reads[3]} />
+              {/snippet}
+            </Row>
+          {/if}
+        {/snippet}
+      </Awaits>
+    {/if}
+
+    <Awaits value={data.fromOrg.topics}>
+      {#snippet waiting()}<Waiting shape="lines" count={6} cols={3} />{/snippet}
+      {#snippet children(read)}
+        {@const topics = read.ok ? liveTopics(read.value) : []}
+        {#if !read.ok}
+          <Failed say={m.for_you_topics_failed()} />
+        {:else if topics.length > 1}
+          <section class="row fy-topics" aria-labelledby="{uid}-t">
+            <Head
+              id="{uid}-t"
+              level={3}
+              title={m.drawn_topics()}
+              link={{ href: '/browse', label: topics.length > TOPICS_SHOWN ? m.for_you_topics_all({ count: String(topics.length) }) : m.drawn_topics_explore() }}
+            />
+            <ul>
+              {#each topics.slice(0, TOPICS_SHOWN) as topic (topic.id)}
+                <li>
+                  <a class="fy-t" href="/topics/{topic.slug}" data-topic-way={topic.slug}>
+                    <Photo class="fy-t__p" src={topic.coverImageUrl} kind="written" sizes="6rem" />
+                    <span>
+                      <b>{topic.name}</b>
+                      {#if topic.contentCount !== undefined}<small>{countPieces(topic.contentCount)}</small>{/if}
+                    </span>
+                  </a>
+                </li>
+              {/each}
+            </ul>
+          </section>
+        {/if}
+      {/snippet}
+    </Awaits>
+
+    <Awaits value={newReads}>
+      {#snippet waiting()}<Waiting />{/snippet}
+      {#snippet children(reads)}
+        {@const shown = also(reads)}
+        {#if shown.length > 0}
+          <Row title={m.drawn_also()} level={3} link={{ href: '/browse', label: m.drawn_topics_explore() }} items={shown} key={(piece) => piece.id}>
+            {#snippet card(piece)}
+              <Card {...cardOf(piece)} href={hrefOf(piece)} level={4} how={howPiece(piece, reads[3])} finished={finished.has(piece.id)} />
+            {/snippet}
+          </Row>
+        {/if}
+      {/snippet}
+    </Awaits>
+
+    {#if data.fromOrg.portals.length > 0}
+      <Awaits value={gateReads}>
+        {#snippet waiting()}<Waiting count={2} cols={2} />{/snippet}
+        {#snippet children([mine, access])}
+          {@const yours = yoursIds(mine)}
+          {@const gates = gatesOf(data.fromOrg.portals, data.fromOrg.picks, yours, (portal) => howPortal(portal, access, yours).open)}
+          {@const shown = gates.slice(0, GATES_SHOWN)}
+          {#if shown.length > 0}
+            <section class="row fy-gates" aria-labelledby="{uid}-g">
+              <Head
+                id="{uid}-g"
+                level={3}
+                title={yours.size > 0 ? m.drawn_gates_next() : m.drawn_gates()}
+                lead={m.drawn_gates_say()}
+                link={{ href: '/portals', label: gates.length > shown.length && !data.fromOrg.portalsAtCap ? m.drawn_portals_all({ count: String(data.fromOrg.portals.length) }) : m.for_you_portals_all() }}
+              />
+              <ul>
+                {#each shown as portal, i (portal.pageId)}
+                  {@const has = howPortal(portal, access, yours)}
+                  {@const big = i === 0 && shown.length % 2 === 1}
+                  <li class={big ? 'fy-gate--big' : undefined}>
+                    <PortalGate {portal} href={salesOf(portal)} open={has.open} how={has.words} {big} level={4} />
+                  </li>
+                {/each}
+              </ul>
+            </section>
+          {/if}
+        {/snippet}
+      </Awaits>
+    {/if}
+  </section>
+</div>
