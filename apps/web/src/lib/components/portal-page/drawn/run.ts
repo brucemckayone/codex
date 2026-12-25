@@ -50,6 +50,8 @@ export interface Life {
   still(): boolean;
   /** Something is new: draw it. */
   wake(): void;
+  /** Things stand somewhere else now: read the page and draw it, before it can be seen. */
+  again(): void;
 }
 
 export interface Running {
@@ -77,7 +79,12 @@ export function run(root: HTMLElement, make: (life: Life) => Drawing): Running {
   let was = 0;
   let size = '';
 
-  const drawing = make({ signal, still: () => calm.matches, wake });
+  const drawing = make({
+    signal,
+    still: () => calm.matches,
+    wake,
+    again: () => again(),
+  });
   /** There is something to draw on. */
   const ready = () => canvas !== null || !drawing.take;
 

@@ -57,12 +57,13 @@ describe('a thumb', () => {
       { x: 30, y: 5, touch: true },
       null,
     ]);
+    expect(tell).toHaveBeenLastCalledWith(null, null, true);
   });
 
   it('is let go when the browser takes it to scroll', () => {
     press('pointerdown', '#wall');
     press('pointercancel', '#wall');
-    expect(tell).toHaveBeenLastCalledWith(null, null);
+    expect(tell).toHaveBeenLastCalledWith(null, null, false);
   });
 
   it.each([
@@ -101,7 +102,8 @@ describe('a thumb', () => {
     press('pointerdown', '#rest', { x: 10 });
     expect(tell).toHaveBeenCalledWith(
       { x: 10, y: 5, touch: true },
-      root.querySelector('#rest')
+      root.querySelector('#rest'),
+      false
     );
   });
 

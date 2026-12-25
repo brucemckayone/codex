@@ -76,6 +76,8 @@ export interface Shape {
   on: 'planes' | 'held';
   d: string;
   fill: string | Fade;
+  /** What it may not leave: a clip's own name. */
+  within?: string;
 }
 /** How a photograph is drawn, by what its stage does (`engrave.ts`). */
 export type PictureRole =
