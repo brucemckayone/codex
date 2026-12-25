@@ -263,6 +263,13 @@
     leavingStep = true;
   }
 
+  // A place in the drawn Menu was pressed. The Menu is not somewhere to come
+  // back to: its step stays as the page alone, and Back from there shows that.
+  function leaveMenu() {
+    noteLeavingStep();
+    if (page.state.frame === 'you') replaceState('', { ...page.state, frame: undefined });
+  }
+
   function moveStep(move: StepMove, step: FrameStep) {
     if (move === 'push') pushState('', { ...page.state, frame: step });
     else if (move === 'replace') replaceState('', { ...page.state, frame: step });
@@ -838,7 +845,7 @@
       onSearch={() => setShown('search', true)}
       menuOpen={shown.you}
       onMenuChange={(next) => setShown('you', next)}
-      onleave={noteLeavingStep}
+      onleave={leaveMenu}
       {covered}
     />
   {/each}
