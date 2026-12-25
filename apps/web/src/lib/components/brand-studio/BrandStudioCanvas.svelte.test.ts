@@ -47,7 +47,7 @@ describe('BrandStudioCanvas', () => {
     props: {
       previewOrigin?: string;
       contentSlug?: string;
-      showFront?: boolean;
+      turnTo?: 'front' | 'landing' | null;
     } = {}
   ) {
     component = mount(BrandStudioCanvas, {
@@ -94,7 +94,7 @@ describe('BrandStudioCanvas', () => {
   });
 
   test('Your selling page turns the preview to the Front as a visitor sees it (12.3)', () => {
-    render({ showFront: true });
+    render({ turnTo: 'front' });
     expect(iframes()[0].getAttribute('src')).toBe('/brand-preview/front');
     expect(
       groupButton('Preview route', 'Selling page').getAttribute('aria-pressed')

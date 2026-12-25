@@ -409,7 +409,7 @@
           <PagePricingPanel />
         </Tabs.Content>
         <Tabs.Content value="settings">
-          <PageMediaPanel />
+          <PageMediaPanel orgSlug={orgDomain} />
           <PageSeoPanel {orgDomain} />
         </Tabs.Content>
       </div>

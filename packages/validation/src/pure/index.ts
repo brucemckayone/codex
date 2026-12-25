@@ -16,3 +16,4 @@ export * from './limits';
 export * from './portal-page';
 export * from './search';
 export * from './settings';
+export * from './topic';

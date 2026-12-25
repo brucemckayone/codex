@@ -5,6 +5,7 @@ import {
   nonNegativeIntSchema,
   uuidSchema,
 } from '../primitives';
+import { TOPIC_LEAD_IN_MAX_LENGTH } from '../pure/topic';
 import { paginationSchema } from '../shared/pagination-schema';
 import { createSearchQuerySchema } from '../shared/search-schema';
 
@@ -44,6 +45,22 @@ const categoryIconSchema = z
   .nullable();
 
 /**
+ * The few words that lead a topic's name where it is drawn: "To mend". Plain
+ * text; an empty one is none. Left out of an update, what is stored stays: a
+ * form opened before this box existed sends none, and must not clear it.
+ */
+const leadInSchema = z
+  .string()
+  .trim()
+  .max(
+    TOPIC_LEAD_IN_MAX_LENGTH,
+    `Lead-in must be ${TOPIC_LEAD_IN_MAX_LENGTH} characters or less`
+  )
+  .transform((words) => words || null)
+  .nullable()
+  .optional();
+
+/**
  * R2 object key for the category cover image. Max 500 chars (DB column).
  * The key itself is minted by the upload pipeline (WP-3); this only bounds
  * length when a caller sets/clears it directly.
@@ -69,6 +86,7 @@ const coverImageKeySchema = z
 export const createCategorySchema = z.object({
   name: createSanitizedStringSchema(1, 100, 'Category name'),
   description: createOptionalTextSchema(500, 'Description'),
+  leadIn: leadInSchema,
   icon: categoryIconSchema,
   coverImageKey: coverImageKeySchema,
   sortOrder: nonNegativeIntSchema.optional(),

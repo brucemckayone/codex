@@ -189,6 +189,12 @@ export type UserLibraryItem = {
      * this field existed lack it; read it as truthy or not.
      */
     dismissedAt: string | null;
+    /**
+     * How often this person has started the piece again. A browser that knows
+     * a lower count holds a place from before that, and takes this one. Rows
+     * stored before this field existed, and an older worker's, lack it.
+     */
+    restarts?: number;
   } | null;
   /**
    * The portal(s) this practice sits inside, resolved through
@@ -461,6 +467,7 @@ export async function listUserLibrary(
     progressCompleted: boolean | null;
     progressUpdatedAt: Date | null;
     progressDismissedAt: Date | null;
+    progressRestarts: number | null;
   }): UserLibraryItem['progress'] => {
     if (!row.progressUpdatedAt) return null;
     const pos = row.progressPositionSeconds ?? 0;
@@ -474,6 +481,7 @@ export async function listUserLibrary(
       // Set by `attachPracticeCompletions` once the page is final.
       practiceCompletedAt: null,
       dismissedAt: toIso(row.progressDismissedAt),
+      restarts: row.progressRestarts ?? 0,
     };
   };
 
@@ -604,6 +612,7 @@ export async function listUserLibrary(
         progressCompleted: videoPlayback.completed,
         progressUpdatedAt: videoPlayback.updatedAt,
         progressDismissedAt: videoPlayback.dismissedAt,
+        progressRestarts: videoPlayback.restarts,
         historyClearedAt: orgVisits.historyClearedAt,
       })
       .from(acquired)
@@ -752,6 +761,7 @@ export async function listUserLibrary(
         progressCompleted: videoPlayback.completed,
         progressUpdatedAt: videoPlayback.updatedAt,
         progressDismissedAt: videoPlayback.dismissedAt,
+        progressRestarts: videoPlayback.restarts,
         historyClearedAt: orgVisits.historyClearedAt,
       })
       .from(content)
@@ -930,6 +940,7 @@ export async function listUserLibrary(
         progressCompleted: videoPlayback.completed,
         progressUpdatedAt: videoPlayback.updatedAt,
         progressDismissedAt: videoPlayback.dismissedAt,
+        progressRestarts: videoPlayback.restarts,
         historyClearedAt: orgVisits.historyClearedAt,
       })
       .from(content)
@@ -1141,6 +1152,7 @@ export async function listUserLibrary(
         progressCompleted: videoPlayback.completed,
         progressUpdatedAt: videoPlayback.updatedAt,
         progressDismissedAt: videoPlayback.dismissedAt,
+        progressRestarts: videoPlayback.restarts,
         historyClearedAt: orgVisits.historyClearedAt,
       })
       .from(content)

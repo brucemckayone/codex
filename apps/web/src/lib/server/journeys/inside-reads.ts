@@ -72,6 +72,7 @@ export async function readInsidePractice(
         bodyHtml: data.bodyHtml,
         bodyUnavailable: data.bodyUnavailable,
         initialProgressSeconds: data.initialProgressSeconds,
+        restarts: data.restarts,
       },
     };
   } catch (err) {

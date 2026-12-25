@@ -8,6 +8,8 @@ const progressEntrySchema = z.object({
   contentId: z.string().uuid(),
   positionSeconds: z.number().min(0),
   durationSeconds: z.number().positive(),
+  /** Absent from an older page still open, whose place is kept as it was. */
+  restarts: z.number().int().nonnegative().optional(),
 });
 
 const beaconPayloadSchema = z.array(progressEntrySchema).min(1).max(50);
@@ -42,6 +44,7 @@ export const POST = async ({ request, platform, cookies }: RequestEvent) => {
         positionSeconds: entry.positionSeconds,
         durationSeconds: entry.durationSeconds,
         completed,
+        restarts: entry.restarts,
       });
     })
   );

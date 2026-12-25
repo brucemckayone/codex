@@ -16,8 +16,12 @@
  * A move between two of the org's places starts no transition at all: only
  * the place fades, on its own, and the frame around it stays live
  * (`place-move.ts`, Codex-4mxee.10.18).
+ *
+ * A space whose look draws its own moves has them asked first
+ * (`own-moves.ts`); to and from anywhere else it is the fade, as ever.
  */
 import type { OnNavigate } from '@sveltejs/kit';
+import { type Moving, ownMoves } from './own-moves';
 import { isPlaceMove } from './place-move';
 import {
   documentScene,
@@ -78,7 +82,8 @@ export function browserTransitionEnv(): TransitionEnv {
   return { start, reducedMotion, scene };
 }
 
-type Navigation = Pick<OnNavigate, 'from' | 'to' | 'complete'>;
+type Navigation = Pick<OnNavigate, 'from' | 'to' | 'complete'> &
+  Pick<Moving, 'type' | 'delta' | 'event'>;
 
 /**
  * Fade between two places. Returns the promise SvelteKit's `onNavigate`
@@ -88,14 +93,21 @@ type Navigation = Pick<OnNavigate, 'from' | 'to' | 'complete'>;
  * itself), no view transitions in this browser, or Reduce Motion. The
  * stylesheet's reduced-motion rule only shortened the fade; skipping the
  * transition outright also spares the snapshot of the whole page.
+ *
+ * A move the look draws itself holds nothing up: what is returned then is
+ * what Kit runs once the new page is there, or nothing.
  */
 export function pageTransition(
   navigation: Navigation,
   env: TransitionEnv = browserTransitionEnv()
-): Promise<void> | undefined {
+): Promise<void> | (() => void) | undefined {
   const { start } = env;
-  if (!navigation.to || !start || env.reducedMotion) return;
+  if (!navigation.to || env.reducedMotion) return;
   if (navigation.from?.url?.pathname === navigation.to.url?.pathname) return;
+  // These need no view transitions, so they are asked before that is.
+  const taken = ownMoves()?.(navigation);
+  if (taken) return taken.land;
+  if (!start) return;
   // Between two of the org's places nothing is pictured: the org layout
   // fades the place itself, as prototype H does (`place-move.ts`).
   if (isPlaceMove(navigation.from, navigation.to)) return;

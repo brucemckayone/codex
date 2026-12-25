@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { createSlugSchema, priceCentsSchema, uuidSchema } from '../primitives';
 import { COVER_ENGRAVING_INKS } from '../pure/cover-engraving';
+import { STAGE_ABOUT_MAX_LENGTH } from '../pure/limits';
 import { createSearchQuerySchema } from '../shared/search-schema';
 import {
   buttonActionSchema,
@@ -35,6 +36,11 @@ import {
  * (feedback_procedure_resolver_id_param). Slug bounds mirror the schema columns
  * (`courses.slug` varchar(160), `content.slug` varchar(500)).
  */
+
+/** `contentId` path param (uuid): the practice whose tick is taken back. */
+export const practiceCompletionParamsSchema = z.object({
+  contentId: uuidSchema,
+});
 
 /** `courseId` path param (uuid) — course dashboard + can-enter routes. */
 export const courseParamsSchema = z.object({
@@ -108,6 +114,11 @@ export type InCoursePracticeParams = z.infer<
 export const recordCompletionBodySchema = z.object({
   contentId: uuidSchema,
   source: z.enum(['auto', 'manual']),
+  /**
+   * The day it was first ticked, when a tick that was taken back is put back
+   * (Undo). The service never takes one that is still to come.
+   */
+  completedAt: z.string().datetime().optional(),
 });
 export type RecordCompletionBody = z.infer<typeof recordCompletionBodySchema>;
 
@@ -729,9 +740,6 @@ export type SetJourneyFeaturedBody = z.infer<
  * course from the page. A practice is a JOIN to a `content` row (never free
  * text), so its only editable field here is which content it points at.
  */
-
-/** At most this many characters in a stage's `about` (portal round P4). */
-export const STAGE_ABOUT_MAX_LENGTH = 320;
 
 /** One practice in the save body — a reference to an existing content row. */
 export const saveCurriculumPracticeSchema = z.object({

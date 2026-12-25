@@ -28,8 +28,11 @@
  * + helpers already shipped to the public chunk; it adds no heavy editor code.
  */
 import { browser } from '$app/environment';
+import { page } from '$app/state';
 import type { FrontFacts } from '$lib/front/front-editor';
+import { logger } from '$lib/observability';
 import { brandEditor } from './brand-editor-store.svelte';
+import { followLook, tryLook } from './look-preview';
 import type { BrandEditorState } from './types';
 
 /** Versioned message type — bump the `:vN` suffix on any breaking payload change. */
@@ -321,14 +324,25 @@ export function initBrandPreviewBridge(
     if (event.source !== parentWindow) return; // only our parent studio frame
     if (event.origin !== expectedOrigin) return; // same-origin only
     if (!isBrandPreviewMessage(event.data)) return; // only our versioned type
-    brandEditor.applyPreviewVars(event.data.vars);
+    const { vars } = event.data;
+    brandEditor.applyPreviewVars(vars);
+    // The look is the one choice no custom property carries.
+    tryLook(page.data.org, vars.tokenOverrides).catch((error: unknown) => {
+      logger.error('Brand preview: the look could not be tried on', {
+        reason: error instanceof Error ? error.message : 'unknown',
+      });
+    });
   }
 
   target.addEventListener('message', onMessage);
+  const unfollow = followLook();
   // Listening now: say so, so the studio sends its latest. Its post at this
   // frame's `load` can come before the app hydrates and attaches this listener.
   parentWindow.postMessage({ type: BRAND_PREVIEW_READY_TYPE }, expectedOrigin);
-  return () => target.removeEventListener('message', onMessage);
+  return () => {
+    unfollow();
+    target.removeEventListener('message', onMessage);
+  };
 }
 
 /** The last facts each window posted, so a repeat is not sent again. */

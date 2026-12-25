@@ -14,18 +14,29 @@
 */
 html:root,
 .org-layout[data-look='drawn'] {
+  /* What the app's own shades are worked out from (`styles/tokens/colors.css`):
+     without these a shared part, and what waits, came in the platform's grey. */
+  --brand-bg: #f4e8d2;
+  --brand-color: #e11d48;
+  --brand-accent: #f3a050;
   --color-background: #f4e8d2;
   --color-surface: #fbf3e2;
   --color-surface-secondary: #efdfc4;
+  --color-surface-tertiary: #e9d3b3;
+  --color-surface-elevated: #fbf3e2;
   --color-surface-glass: #ead7b9d9;
   --color-lens: #fbf3e2;
   --color-text: #2a0d0f;
   --color-text-secondary: #5e3430;
   --color-text-muted: #5e3430;
+  --color-text-tertiary: #5e3430;
+  --color-text-inverse: #fff5e6;
   --color-heading: #a80d14;
   --color-line: #a80d14;
   --color-line-faint: #d9b39a;
   --color-border: #d9b39a;
+  --color-border-subtle: #e6cfb2;
+  --color-border-strong: #b98468;
   --color-interactive: #e11d48;
   --color-interactive-hover: #c4173d;
   --color-on-interactive: #fff;
@@ -66,18 +77,25 @@ html:root,
 html:root[data-theme='dark'],
 [data-theme='dark'] .org-layout[data-look='drawn'],
 .org-layout[data-look='drawn'] .in-dark {
+  --brand-bg: #1a0304;
   --color-background: #1a0304;
   --color-surface: #2b0b0c;
   --color-surface-secondary: #35100f;
+  --color-surface-tertiary: #421816;
+  --color-surface-elevated: #2b0b0c;
   --color-surface-glass: #3a1213d9;
   --color-lens: #6b2a22;
   --color-text: #f7ecd9;
   --color-text-secondary: #dcc3b0;
   --color-text-muted: #dcc3b0;
+  --color-text-tertiary: #dcc3b0;
+  --color-text-inverse: #1a0304;
   --color-heading: #f9dcc0;
   --color-line: #e8604a;
   --color-line-faint: #6a2a26;
   --color-border: #6a2a26;
+  --color-border-subtle: #4a1c19;
+  --color-border-strong: #94473d;
   --color-focus: #ffb27a;
   --color-glow: #ffc98a;
   color-scheme: dark;

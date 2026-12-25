@@ -43,13 +43,16 @@ export {
   type ContinueUndo,
   type ContinueWas,
   isPracticeComplete,
+  learnPlace,
   loadCourseCompletionsFromServer,
   markFinished,
   markPracticeComplete,
   type PlaybackProgress,
   progressCollection,
   removeFromContinue,
+  startAgain,
   syncCompletionsToServer,
+  takeBackPractice,
 } from './progress';
 // QueryClient is defined in ./query-client.ts to avoid circular dependencies.
 // Collections import it directly from there; we re-export for external consumers.

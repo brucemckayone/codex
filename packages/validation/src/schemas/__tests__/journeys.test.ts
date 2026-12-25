@@ -14,12 +14,12 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { STAGE_ABOUT_MAX_LENGTH } from '../../pure/limits';
 import {
   journeyInsightsQuerySchema,
   listPublishedJourneysQuerySchema,
   orgJourneyRevenueQuerySchema,
   pageSectionSchema,
-  STAGE_ABOUT_MAX_LENGTH,
   saveCurriculumStageSchema,
   saveJourneyPageBodySchema,
   sectionDesignSchema,

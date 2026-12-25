@@ -39,6 +39,7 @@
     previewFrontFacts,
   } from '$lib/brand-editor';
   import type { BrandEditorState } from '$lib/brand-editor';
+  import { lookKept, lookToSave } from '$lib/brand-editor/look-choice';
   import { getBrandingSettings, updateBrandingCommand } from '$lib/remote/branding.remote';
   import { getPublicContent } from '$lib/remote/content.remote';
   import { toast } from '$lib/components/ui/Toast/toast-store';
@@ -215,8 +216,14 @@
   const stopFacts = previewSender.onFrontFacts((facts) => {
     previewFrontFacts.current = facts;
   });
-  // The rail's open control: the selling page's turns the preview to it.
+  // The rail's open control: the preview turns to the page it is about.
   let railFocus = $state<RailControlId | null>(null);
+  const turnTo = $derived.by(() => {
+    if (mode !== 'advanced') return null;
+    if (railFocus === 'front') return 'front';
+    // The org's address is For you to its own team, so the first member page.
+    return railFocus === 'look' ? 'landing' : null;
+  });
 
   // The world's poster (Codex-4mxee.12.3, D2 figure 6): while the saved one
   // is not for the saved colours (none yet, or a save changed them), bake one
@@ -305,7 +312,7 @@
       const hasDarkOverrides =
         darkOverrides != null && Object.keys(darkOverrides).length > 0;
 
-      await updateBrandingCommand({
+      const kept = await updateBrandingCommand({
         orgId: brandEditor.orgId,
         primaryColorHex: payload.primaryColor,
         secondaryColorHex: payload.secondaryColor ?? '',
@@ -325,9 +332,19 @@
           ? JSON.stringify(darkOverrides)
           : (unreadableRaw.darkTokenOverrides ?? ''),
         front: frontToSave(payload.front),
+        // Said only when it was changed here: the map alone would let a tab
+        // opened before the look was chosen turn it off (`look-choice.ts`).
+        look: lookToSave(
+          data.org?.slug,
+          brandEditor.saved?.tokenOverrides,
+          payload.tokenOverrides
+        ),
       });
       // What it sent: an edit made while it was in flight stays unsaved.
-      brandEditor.markSaved(payload);
+      brandEditor.markSaved(
+        payload,
+        lookKept(data.org?.slug, kept?.tokenOverrides)
+      );
       await invalidate('cache:org-versions').catch(() => {
         /* non-critical — save succeeded; worst case the user reloads */
       });
@@ -524,6 +541,7 @@
               isDirty={brandEditor.isDirty}
               onsave={handleSave}
               orgName={data.org?.name ?? ''}
+              orgSlug={data.org?.slug ?? ''}
               orgDescription={data.org?.description ?? null}
               onpreviewreload={handleHeroPreviewReload}
               onfocuschange={(id) => (railFocus = id)}
@@ -561,7 +579,7 @@
       reloadToken={previewReloadToken}
       {fullscreen}
       onToggleFullscreen={toggleFullscreen}
-      showFront={mode === 'advanced' && railFocus === 'front'}
+      {turnTo}
     />
   {/snippet}
 </BrandStudioLayout>

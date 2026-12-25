@@ -173,6 +173,7 @@ export async function loadLibraryFromServer(): Promise<boolean> {
     // Cleared before the read: playback sent while it is on its way may not
     // be in its answer, so it marks the store again.
     sentSinceRead = false;
+    const startedAt = Date.now();
     const freshItems = await fetchEntireLibrary();
 
     // Track existing keys to detect removals (access revoked, etc.)
@@ -216,6 +217,7 @@ export async function loadLibraryFromServer(): Promise<boolean> {
     for (const key of existingKeys) {
       libraryCollection.delete(key);
     }
+    tellProgress?.({ items: freshItems, startedAt });
     return true;
   } catch (error) {
     sentSinceRead = true;
@@ -302,6 +304,23 @@ export function markPracticeDone(contentId: string, completedAt: string): void {
   });
 }
 
+/** One whole read of the library, and when this browser asked for it (ms). */
+export interface LibraryRead {
+  items: readonly LibraryItem[];
+  startedAt: number;
+}
+
+let tellProgress: ((read: LibraryRead) => void) | null = null;
+
+/**
+ * The progress store hears each whole read, so that what another device
+ * undid is undone here too. It registers itself: it imports this module, so
+ * this one can't import it.
+ */
+export function onLibraryRead(listener: (read: LibraryRead) => void): void {
+  tellProgress = listener;
+}
+
 /** Puts a library row's progress back as a mark found it (see below). */
 export type UndoLibraryMark = () => void;
 
@@ -372,6 +391,37 @@ export function markFinished(
     draft.progress.completed = true;
     draft.progress.percentComplete = 100;
     draft.progress.updatedAt = finishedAt;
+  });
+  return undoFor(contentId, before);
+}
+
+/**
+ * Take a practice's tick off its library row, so Finished and History drop it
+ * at once. Called by the progress store's `takeBackPractice`. Answers its undo.
+ */
+export function markPracticeTakenBack(contentId: string): UndoLibraryMark {
+  const found = libraryCollection?.state.get(contentId)?.progress;
+  if (!libraryCollection || !found?.practiceCompletedAt) return NOTHING_TO_UNDO;
+  const before = { ...found };
+  libraryCollection.update(contentId, (draft) => {
+    if (draft.progress) draft.progress.practiceCompletedAt = null;
+  });
+  return undoFor(contentId, before);
+}
+
+/**
+ * Put a piece's place back to the start on its library row, so Continue drops
+ * it at once. A finished one stays finished, on its day. Called by the
+ * progress store's `startAgain`. Answers its undo.
+ */
+export function markStartedAgain(contentId: string): UndoLibraryMark {
+  const found = libraryCollection?.state.get(contentId)?.progress;
+  if (!libraryCollection || !found) return NOTHING_TO_UNDO;
+  const before = { ...found };
+  libraryCollection.update(contentId, (draft) => {
+    if (!draft.progress) return;
+    draft.progress.positionSeconds = 0;
+    draft.progress.percentComplete = 0;
   });
   return undoFor(contentId, before);
 }

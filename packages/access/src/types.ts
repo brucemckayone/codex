@@ -175,4 +175,11 @@ export type {
  * Response for POST /api/access/content/:id/progress
  * Returns null (204 No Content)
  */
-export type UpdatePlaybackProgressResponse = null;
+export interface UpdatePlaybackProgressResponse {
+  /** False for a save from before the piece was last started again. */
+  kept: boolean;
+  /** Where the piece really is now, and how often it was started again. */
+  positionSeconds: number;
+  completed: boolean;
+  restarts: number;
+}

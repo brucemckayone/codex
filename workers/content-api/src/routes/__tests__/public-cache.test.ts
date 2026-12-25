@@ -236,8 +236,8 @@ describe('buildPublicContentCacheType · popular', () => {
 // topics and other counts, so each kind needs its own slot.
 describe('buildPublicTopicsCacheType', () => {
   it('keeps the all-kinds slot as it was', () => {
-    expect(buildPublicTopicsCacheType()).toBe('public:topics:v3');
-    expect(buildPublicTopicsCacheType(undefined)).toBe('public:topics:v3');
+    expect(buildPublicTopicsCacheType()).toBe('public:topics:v4');
+    expect(buildPublicTopicsCacheType(undefined)).toBe('public:topics:v4');
   });
 
   it('gives each kind its own slot, none the all-kinds one', () => {
@@ -245,7 +245,7 @@ describe('buildPublicTopicsCacheType', () => {
       buildPublicTopicsCacheType(kind)
     );
     expect(new Set([...slots, buildPublicTopicsCacheType()]).size).toBe(4);
-    expect(slots[0]).toBe('public:topics:v3:type:video');
+    expect(slots[0]).toBe('public:topics:v4:type:video');
   });
 });
 

@@ -154,6 +154,69 @@ describe('Save', () => {
   });
 });
 
+describe('Save and the look', () => {
+  // Only MARROW may choose one for now.
+  const MARROW = { ...ORG, slug: 'of-blood-and-bones' };
+  const colour = JSON.stringify({ 'heading-color': '#a80d14' });
+  const drawn = JSON.stringify({
+    'heading-color': '#a80d14',
+    'org-look': 'drawn',
+  });
+
+  async function save(
+    org: typeof ORG,
+    edit: () => void,
+    answer: { tokenOverrides: string | null }
+  ) {
+    updateBrandingCommand.mockImplementation(async () => answer);
+    component = mount(BrandPage, {
+      target: document.body,
+      props: { data: { org } } as never,
+    });
+    flushSync();
+    brandingRemote().land({ ...BRANDING, tokenOverrides: colour });
+    flushSync();
+    edit();
+    flushSync();
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="stub-save"]')
+      ?.click();
+    await settle();
+    return updateBrandingCommand.mock.calls.at(-1)?.[0] as {
+      look?: string;
+      tokenOverrides: string;
+    };
+  }
+  const setLook = (overrides: string) =>
+    brandEditor.updateField('tokenOverrides', JSON.parse(overrides));
+
+  test('a tab open since before Drawn was chosen says nothing of it, then shows it', async () => {
+    const sent = await save(
+      MARROW,
+      () => brandEditor.updateField('primaryColor', '#111111'),
+      { tokenOverrides: drawn }
+    );
+    expect(sent.look).toBeUndefined();
+    expect(brandEditor.pending?.tokenOverrides['org-look']).toBe('drawn');
+    expect(brandEditor.isDirty).toBe(false);
+  });
+
+  test('a look chosen here is asked for by name', async () => {
+    const sent = await save(MARROW, () => setLook(drawn), {
+      tokenOverrides: drawn,
+    });
+    expect(sent.look).toBe('drawn');
+    expect(brandEditor.isDirty).toBe(false);
+  });
+
+  test('a space that may not have one never sends it', async () => {
+    const sent = await save(ORG, () => setLook(drawn), {
+      tokenOverrides: drawn,
+    });
+    expect(sent.look).toBeUndefined();
+  });
+});
+
 describe('leaving with unsaved changes', () => {
   test('a confirmed Discard throws the draft away', () => {
     mountEdited();

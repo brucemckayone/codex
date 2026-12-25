@@ -23,6 +23,11 @@ export interface TopicItem {
   /** Curator blurb. Endpoint returns `null` when unset. */
   description?: string | null;
   /**
+   * The few words that lead the name where it is drawn: "To mend". Null when
+   * the curator wrote none; absent when the response predates it.
+   */
+  leadIn?: string | null;
+  /**
    * NOTE — there is deliberately no `icon` here. The endpoint still returns the
    * `categories.icon` column (an emoji, from the retired quick-add glyph field),
    * but the topic card no longer renders it: an emoji is drawn by the platform's
