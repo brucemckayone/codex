@@ -529,7 +529,8 @@
                   {@const has = howPortal(portal, access, yours)}
                   {@const big = i === 0 && shown.length % 2 === 1}
                   <li class={big ? 'fy-gate--big' : undefined}>
-                    <PortalGate {portal} href={salesOf(portal)} open={has.open} how={has.words} {big} level={4} />
+                    <!-- Theirs not read: it may be one they are in, so nobody is asked to begin it. -->
+                    <PortalGate {portal} href={salesOf(portal)} open={has.open && mine.ok} how={has.words} {big} level={4} />
                   </li>
                 {/each}
               </ul>
