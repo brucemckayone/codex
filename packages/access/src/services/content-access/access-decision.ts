@@ -77,6 +77,7 @@ import { AccessDeniedError } from '../../errors';
 import type { RevocationReason } from '../access-revocation';
 import {
   type AccessQueryClient,
+  contentInOpenPortal,
   contentReachableViaOwnedCourse,
   courseGrantHeldByDispute,
   courseGrantsHeldByDispute,
@@ -167,11 +168,13 @@ export type DenyReason =
  */
 export type GrantVia =
   | 'free'
+  | 'free_course'
   | 'course'
   | 'management'
   | 'team_management'
   | 'followers_subscription'
   | 'followers_follower'
+  | 'followers_course'
   | 'followers_management'
   | 'subscribers_subscription'
   | 'subscribers_purchase'
@@ -298,6 +301,9 @@ async function decidePolicyAccess(
 ): Promise<AccessDecision> {
   const { db, purchaseService } = deps;
   const orgId = policy.organizationId;
+  // Once the item is off offer, only some grants outlive that (see
+  // GRANT_SURVIVES_UNPUBLICATION), so the arms that hold those are tried first.
+  const onOffer = policy.status === CONTENT_STATUS.PUBLISHED;
 
   // User-scoped grant helpers. All return false for an anonymous (null) user.
   // Closures only: none is called before the branch below picks its arm.
@@ -346,6 +352,14 @@ async function decidePolicyAccess(
     return contentReachableViaOwnedCourse(db, userId, contentId);
   };
 
+  // Asked of a free or a followers' practice that was taken down. It stays on
+  // the path of its portal, so it opens to whoever the portal is open to now,
+  // and to nobody else.
+  const viaOpenPortal = async (): Promise<boolean> => {
+    if (userId == null) return false;
+    return contentInOpenPortal(db, userId, contentId);
+  };
+
   const viaContentEntitlement = async (): Promise<boolean> => {
     if (userId == null) return false;
     return hasStoredContentEntitlement(db, userId, contentId);
@@ -388,6 +402,7 @@ async function decidePolicyAccess(
     case 'followers_only': {
       if (!orgId) return deny('followers_only_requires_org');
       const sub = await grantingSubscription(null);
+      if (!onOffer && (await viaOpenPortal())) return grant('followers_course');
       if (sub) return grantBySubscription('followers_subscription', sub);
       if (await hasFollower()) return grant('followers_follower');
       return (await hasManagementMembership())
@@ -408,13 +423,11 @@ async function decidePolicyAccess(
         grantingSubscription({ contentId }),
         verifyPurchase(),
       ]);
-      // Once the item is off offer, only some grants outlive that (see
-      // GRANT_SURVIVES_UNPUBLICATION), and a subscription's ends at renewal.
-      // So an unpublished item tries every arm that survives BEFORE the
-      // subscription: a subscriber who also bought it keeps it (owner,
-      // "one-off buyers keep what they bought"; Codex-2hxff.64). On offer, the
-      // subscription still answers first, as before.
-      const onOffer = policy.status === CONTENT_STATUS.PUBLISHED;
+      // Off offer, a subscription's grant ends at renewal. So an unpublished
+      // item tries every arm that survives BEFORE the subscription: a
+      // subscriber who also bought it keeps it (owner, "one-off buyers keep
+      // what they bought"; Codex-2hxff.64). On offer, the subscription still
+      // answers first, as before.
       if (sub && onOffer)
         return grantBySubscription('subscribers_subscription', sub);
       if (purchased) return grant('subscribers_purchase');
@@ -441,6 +454,7 @@ async function decidePolicyAccess(
 
     // ── free / fallthrough — WP-1 granted here (free content, no price). ─────
     case 'free':
+      if (!onOffer && (await viaOpenPortal())) return grant('free_course');
       return grant('free');
   }
 }
@@ -488,6 +502,12 @@ const GRANT_SURVIVES_UNPUBLICATION: Record<GrantVia, boolean> = {
   course: true,
   paid_course: true,
   subscribers_course: true,
+
+  // ── IN A PORTAL OPEN TO THEM NOW: a practice taken down stays on the path of
+  // everybody in its portal, whatever kind it was, so it has to open there.
+  // It ends when their way into the portal does.
+  free_course: true,
+  followers_course: true,
 
   // ── RELATIONSHIP: access for as long as the item is on offer. A cancelled
   // subscriber does not keep the back catalogue, and unpublishing is the
@@ -596,7 +616,7 @@ export type DisputeHold = Extract<
  *   `disputed_at` (the one `verifyPurchase` refuses because of the mark),
  *   where the branch reads a purchase (tier-gated or paid); or a disputed
  *   purchase of a course holding the item, where it reads the course arm
- *   (course-only, tier-gated or paid).
+ *   (course-only, tier-gated or paid, and any practice taken down).
  * - `'subscription_dispute'`: a tier-gated or followers-only item that a
  *   subscription would grant but for its `disputed_at`, publication rule
  *   included; or, through the course arm, a course grant a disputed course
@@ -623,11 +643,14 @@ async function disputeHold(
   if (branch === 'course_only') {
     return courseDisputeHold(db, userId, contentId);
   }
-  // An orgless tier gate, team-only and free are none of these, so they read
-  // no grant a dispute holds and fall through to null.
+  // An orgless tier gate and team-only are none of these, nor is a free item
+  // on offer: they read no grant a dispute holds and fall through to null.
   const followersOnly = branch === 'followers_only';
   const tierGated = branch === 'subscribers';
   const paid = branch === 'paid';
+  const takenDown =
+    policy.status !== CONTENT_STATUS.PUBLISHED &&
+    (followersOnly || branch === 'free');
 
   if (tierGated || paid) {
     const disputed = await db.query.purchases.findFirst({
@@ -661,7 +684,9 @@ async function disputeHold(
     }
   }
 
-  return tierGated || paid ? courseDisputeHold(db, userId, contentId) : null;
+  return tierGated || paid || takenDown
+    ? courseDisputeHold(db, userId, contentId)
+    : null;
 }
 
 /** The course arm's hold: the kind of dispute behind a held course grant. */
@@ -844,9 +869,9 @@ export async function resolveHasContentAccess(
 /**
  * May the user tick this piece off as done? Whoever may open it; and whoever
  * may enter a portal it is on the path of. The second is not the first: a
- * free or a followers' practice opens to nobody once it is taken down
- * ({@link GRANT_SURVIVES_UNPUBLICATION}), and it stays on the path
- * (`portal-path.ts`). Were its tick refused, nobody could finish the portal.
+ * piece for followers opens to somebody in the portal only if they follow, and
+ * one for the team to nobody else there, and both are on the path
+ * (`portal-path.ts`). Were its tick refused, they could never finish it.
  */
 export async function resolveMayTick(
   deps: {
@@ -860,7 +885,7 @@ export async function resolveMayTick(
   if (await resolveHasContentAccess(deps, userId, contentId)) return true;
   const row = await findPolicyRow(deps.db, contentId);
   if (!row || !isContentReleased(row)) return false;
-  return contentReachableViaOwnedCourse(deps.db, userId, contentId);
+  return contentInOpenPortal(deps.db, userId, contentId);
 }
 
 /**

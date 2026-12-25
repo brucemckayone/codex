@@ -64,7 +64,11 @@ unpublished.
 
 The same holds for a course taken off sale. Someone entitled to it still opens
 it, with every practice that was ever released, including practices taken off
-sale since. A course or practice that was never released stays hidden from
+sale since, whatever kind they were: a free or a followers-only practice that is
+unpublished closes to everybody else and stays open to whoever its course is
+open to now. It opens in the course, and at its own address, and is in no list,
+search or topic, for them either. It closes for them when the course does. A
+course or practice that was never released stays hidden from
 everyone except the editor (`Codex-2hxff.65`), and no one can stream it by its
 id either: the access decision grants a never-released row to no one, a buyer
 included (`Codex-nacky`). "Released" means `published_at` is set, or the row

@@ -56,6 +56,7 @@ import {
   type SQL,
   sql,
 } from 'drizzle-orm';
+import { portalsHolding } from '../portal-path';
 
 /**
  * Read-only query client. Both the base `DatabaseClient` and the transaction
@@ -321,6 +322,25 @@ export async function contentReachableViaOwnedCourse(
 
   const entitled = await resolveCourseEntitlementsBatch(db, userId, courseIds);
   return entitled.size > 0;
+}
+
+/**
+ * Is this piece in a portal that is open to the user now? The portal has to be
+ * live as well as theirs, which {@link contentReachableViaOwnedCourse} does not
+ * ask: it is the rule for what stays on their path (`portal-path.ts`).
+ */
+export async function contentInOpenPortal(
+  db: AccessQueryClient,
+  userId: string,
+  contentId: string
+): Promise<boolean> {
+  const held = await portalsHolding(db, contentId);
+  const open = await resolveCourseEntitlementsBatch(
+    db,
+    userId,
+    held.map((portal) => portal.courseId)
+  );
+  return open.size > 0;
 }
 
 /** The courses whose live stages hold this content. */
