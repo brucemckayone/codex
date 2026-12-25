@@ -5,9 +5,9 @@
   A topic's own page (`../pages/Topic.svelte`). Its stream, its list and its
   ground are in stream.css; this is what only a topic says.
 */
-.tp-p{margin-top:var(--gap-2)}.tp-p a:any-link,.tp-ur a:any-link,.tp-no a:any-link{display:inline-block;padding-block:.6rem;color:var(--color-heading);text-decoration-thickness:1px;text-underline-offset:.22em}
+.tp-p{margin-top:var(--gap-2)}.tp-p a:any-link,.tp-ur a:any-link,.tp-no a:any-link{padding-block:.6rem;color:var(--color-heading);text-decoration-thickness:1px;text-underline-offset:.22em}
 .tp-n{align-items:center}.tp-n nav{display:flex;flex-wrap:wrap;gap:0 1.4rem}.tp-n .fl-b{margin-left:auto}.tp-0{display:inline-flex;align-items:center;gap:.35rem;min-height:var(--tap);color:var(--color-text-secondary);opacity:.72}
-.tp-m{line-height:1.5}.tp-m a:any-link{display:inline-block;padding-block:.55rem;color:var(--color-heading);text-decoration-thickness:1px;text-underline-offset:.22em}.tp-m a[aria-current]{font-weight:600;text-decoration-thickness:2px}.tp-m small{font-size:var(--text-sm);color:var(--color-text-secondary)}
+.tp-m{line-height:1.5}.tp-m a:any-link{padding-block:.55rem;color:var(--color-heading);text-decoration-thickness:1px;text-underline-offset:.22em}.tp-m a[aria-current]{font-weight:600;text-decoration-thickness:2px}.tp-m small{font-size:var(--text-sm);color:var(--color-text-secondary)}
 .tp-al{position:relative}.tp-no{margin-top:var(--gap-5)}.tp-no b{font-weight:600}.tp-uw p b{font-weight:600}.tp-ur{margin-top:var(--gap-5)}
 /* With the filter open the lines are one column at the left and the choices stand at the right: the stream still runs between them. */
 @media (min-width:64rem){.tp-a .fl-g[data-open]{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 9.5rem}.tp-a .fl-g[data-open] .list{grid-template-columns:minmax(0,1fr)}.tp-a .fl{padding-left:0}.tp-a .fl::before{display:none}}

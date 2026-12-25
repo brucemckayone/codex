@@ -11,7 +11,6 @@
   import { buildJourneyUrl } from '$lib/utils/subdomain';
   import * as m from '$paraglide/messages';
   import Engraving from '../parts/Engraving.svelte';
-  import Yours from '../parts/Yours.svelte';
   import { holdsWords, howPortal } from '../say';
 
   interface Props {
@@ -54,7 +53,7 @@
       {#if lead.tagline}<p class="tp-ul">{lead.tagline}</p>{/if}
       <p>
         {#if lead.practiceCount > 0}{holdsWords(lead.practiceCount, lead.stageCount)}{/if}
-        {#if mine}<b><Yours /> {m.topic_you_are_in({ done: String(mine.completedPractices), total: String(mine.totalPractices) })}.</b>
+        {#if mine}<b>{m.topic_you_are_in({ done: String(mine.completedPractices), total: String(mine.totalPractices) })}.</b>
         {:else if has.open && yours.ok}<b>{m.drawn_gate_open()}</b>
         {:else if has.words}<b>{has.words}.</b>{/if}
       </p>
