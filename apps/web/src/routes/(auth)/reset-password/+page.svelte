@@ -17,7 +17,7 @@
 </script>
 
 <svelte:head>
-  <title>{m.auth_reset_password_title()}</title>
+  <title>{m.auth_reset_password_title()}{data.joining ? ` | ${data.branding?.name}` : ''}</title>
 </svelte:head>
 
 {#if data.joining}

@@ -32,7 +32,7 @@
 
   onMount(() => {
     if (data.status !== 'success' || !data.signedIn) return;
-    going.arrive('first');
+    going.arrive('first', data.next);
     // Every load again: the page was drawn before the link signed them in.
     void goto(data.next, { invalidateAll: true });
   });
@@ -76,7 +76,7 @@
 
 {#if data.status === 'success'}
   {#if data.signedIn}
-    <Arrived first href={data.next}>
+    <Arrived first>
       {#if data.followed}{m.drawn_you_follow({ org: org.name })}{:else if data.followed === false}{m.drawn_joining_arrived_not({ org: org.name })}{/if}
     </Arrived>
   {:else}

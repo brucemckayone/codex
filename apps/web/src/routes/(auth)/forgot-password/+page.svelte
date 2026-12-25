@@ -13,7 +13,7 @@
 </script>
 
 <svelte:head>
-  <title>{m.auth_forgot_password()} | Codex</title>
+  <title>{m.auth_forgot_password()} | {data.joining ? data.branding?.name : 'Codex'}</title>
 </svelte:head>
 
 {#if data.joining}

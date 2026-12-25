@@ -75,6 +75,7 @@ describe('sending sign in or register', () => {
     expect(onleave).not.toHaveBeenCalled();
     const { answer, update } = press(createSending({ onlost, onleave }));
     await answer({ type: 'redirect', status: 303, location: '/' });
+    expect(onleave).toHaveBeenCalledExactlyOnceWith('/');
     expect(onleave).toHaveBeenCalledBefore(update);
   });
 });

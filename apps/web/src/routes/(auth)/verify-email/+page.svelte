@@ -23,7 +23,7 @@
 </script>
 
 <svelte:head>
-  <title>Email Verification | Codex</title>
+  <title>Email Verification | {data.joining ? data.branding?.name : 'Codex'}</title>
 </svelte:head>
 
 {#if data.joining && data.branding}

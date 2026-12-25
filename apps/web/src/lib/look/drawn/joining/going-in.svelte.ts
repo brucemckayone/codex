@@ -6,6 +6,9 @@
  * the page is ready, and nothing more. With less movement, or where the water
  * is not drawn, nobody waits for a picture.
  *
+ * NOBODY IS KEPT. "Go straight in" stands there from the first moment, with
+ * the focus (`./Shell.svelte`), and Back works at any.
+ *
  * The shell makes one, and the forms in it ask for it (`joiningOf`).
  */
 import { getContext, onDestroy, setContext } from 'svelte';
@@ -49,7 +52,8 @@ const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 export function createGoingIn() {
   let light = $state<Light>('night');
   let who = $state<keyof typeof TAKES | null>(null);
-  let late = $state(false);
+  let to = $state<string | null>(null);
+  let through = $state(false);
   let water: Water | null = null;
   let gone = false;
   let giveBack: (() => void) | undefined;
@@ -62,7 +66,10 @@ export function createGoingIn() {
   let let_go: () => void = () => {};
 
   /** On, now: "Go straight in", the end of it, or they left another way. */
-  const release = () => let_go();
+  const release = () => {
+    through = true;
+    let_go();
+  };
 
   onNavigate(({ type }) => {
     // Back is theirs to press at any moment.
@@ -109,9 +116,13 @@ export function createGoingIn() {
     get who() {
       return who;
     },
-    /** The sun is up and the page is not here yet. */
-    get late() {
-      return late;
+    /** Where they are going, from the moment they are in. */
+    get to() {
+      return to;
+    },
+    /** Nothing holds the page any more: if it is not here, it is still on its way. */
+    get through() {
+      return through;
     },
     /** The water can be drawn on now, or no more. */
     watered(now: Water | null) {
@@ -120,18 +131,16 @@ export function createGoingIn() {
     },
     wrong: (field: Element) => water?.back(field),
     /** They are in. Ask for the next page straight after: it is held, not waited for. */
-    arrive(kind: keyof typeof TAKES) {
+    arrive(kind: keyof typeof TAKES, address: string) {
       if (who) return;
       who = kind;
+      to = address;
       held = new Promise((done) => {
         let_go = done;
       });
       // The sunrise is this move, so nothing else pictures it.
       giveBack = takeMoves(() => ({}));
-      void sunrise(kind).then(() => {
-        release();
-        late = true;
-      });
+      void sunrise(kind).then(release);
     },
     release,
   };

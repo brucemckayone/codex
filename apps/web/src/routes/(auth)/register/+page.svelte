@@ -12,7 +12,7 @@
 </script>
 
 <svelte:head>
-  <title>{m.auth_signup_title()} | Codex</title>
+  <title>{m.auth_signup_title()} | {data.joining ? data.branding?.name : 'Codex'}</title>
 </svelte:head>
 
 {#if data.joining}

@@ -30,6 +30,7 @@
   }
 
   const { org, look, children }: Props = $props();
+  const uid = $props.id();
   const going = createGoingIn();
   shareJoining(going);
 
@@ -39,6 +40,24 @@
   const membership = $derived(org.enableSubscriptions ?? true);
   /** Signing in, "You are in" takes the place of the form. */
   const back = $derived(going.who === 'back' && going.light === 'day');
+  /**
+   * The way on: in the first HTML after the link in their email, and from the
+   * press when they sign in. It stands through all of it, whatever fades.
+   */
+  const confirmed = $derived(page.data as { status?: string; signedIn?: boolean; next?: string });
+  const on = $derived(
+    going.to ?? (confirmed.status === 'success' && confirmed.signedIn ? (confirmed.next ?? null) : null)
+  );
+  let way = $state<HTMLAnchorElement>();
+  $effect(() => {
+    if (going.who && !going.through) way?.focus({ preventScroll: true });
+  });
+  function straight(event: MouseEvent) {
+    // The page is on its way already: it is only let through.
+    if (!going.who || event.metaKey || event.ctrlKey || event.shiftKey) return;
+    event.preventDefault();
+    going.release();
+  }
 
   onMount(() =>
     oncePainted(async (gone) => {
@@ -115,14 +134,20 @@
     <canvas></canvas>
   </div>
   <!-- While the sun comes up the page is on its way, and the sun says so. Hidden and not taken away: with none here the app's own bar draws. -->
-  <div hidden={!!going.who && !going.late}><NavigationProgress placement="brand" /></div>
+  <div hidden={!!going.who && !going.through}><NavigationProgress placement="brand" /></div>
   <Start {org} user={null} {membership} {menuOpen} onMenuChange={(open) => (menuOpen = open)} />
   <!-- The lake is touched where nothing else is: a picture, not a control. -->
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <main class="org-main" id="main-content" tabindex="-1" {onfocusin} onfocusout={glow} {oninput} onchange={glow} {onpointerdown}>
     <!-- Kept while they go in: the form is what is still sending them on. -->
     <div hidden={back}>{@render children()}</div>
-    {#if back}<Arrived href="/">{m.drawn_joining_arrived_back()}</Arrived>{/if}
+    {#if back}<Arrived>{m.drawn_joining_arrived_back()}</Arrived>{/if}
+    {#if on}
+      <p class="jn-on">
+        <a class="dr-btn" href={on} data-sveltekit-reload aria-describedby="{uid}-in" bind:this={way} onclick={straight}>{m.drawn_joining_straight()}</a>
+        <span class="hid" id="{uid}-in">{m.drawn_joining_arrived_h()}</span>
+      </p>
+    {/if}
   </main>
   <End {membership} />
 </div>

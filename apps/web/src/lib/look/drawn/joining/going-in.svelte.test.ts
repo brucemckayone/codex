@@ -17,6 +17,7 @@ const { here, navigations, submitted, told, calm } = vi.hoisted(() => ({
     route: { id: '/(auth)/login' },
     status: 200,
     form: null,
+    data: {},
   },
   navigations: [] as ((move: unknown) => unknown)[],
   submitted: { by: null as null | ((sent: unknown) => unknown) },
@@ -95,6 +96,8 @@ let root: HTMLElement;
 const ground = () =>
   root.querySelector<HTMLElement>('.org-layout')?.dataset.joining;
 
+const way = () => root.querySelector<HTMLAnchorElement>('.jn-on a');
+
 /** Signs in: the answer is on its way, and what the next page waits for. */
 async function goIn() {
   const answer = submitted.by?.({ cancel: vi.fn() }) as (
@@ -102,7 +105,7 @@ async function goIn() {
   ) => Promise<void>;
   const through = vi.fn();
   await answer({
-    result: { type: 'redirect', status: 303, location: '/' },
+    result: { type: 'redirect', status: 303, location: '/content/moon' },
     update: async () => {
       void Promise.resolve(navigations[0]?.({ type: 'goto' })).then(through);
     },
@@ -152,9 +155,7 @@ describe('going in, with the sun', () => {
     await pass(300);
     await pass(1330);
     expect(ground()).toBe('day');
-    expect(root.querySelector('.jn-straight a')?.getAttribute('href')).toBe(
-      '/'
-    );
+    expect(way()?.getAttribute('href')).toBe('/content/moon');
     expect(through).not.toHaveBeenCalled();
     await pass(1400);
     expect(through).toHaveBeenCalledOnce();
@@ -166,6 +167,29 @@ describe('going in, with the sun', () => {
       'hush 0',
       'open',
     ]);
+  });
+
+  it('the way on is in their hands from the press until the page is there', async () => {
+    expect(way()).toBeNull();
+    const through = await goIn();
+    flushSync();
+    const first = way();
+    expect(document.activeElement).toBe(first);
+    for (const ms of [300, 1330, 700]) {
+      await pass(ms);
+      expect(document.activeElement).toBe(first);
+      expect(first?.closest('.jn, [hidden]')).toBeNull();
+    }
+    expect(through).not.toHaveBeenCalled();
+  });
+
+  it('pressed, the page is let through at once, and if it is not here the wait is said', async () => {
+    const through = await goIn();
+    flushSync();
+    way()?.click();
+    await pass(0);
+    expect(through).toHaveBeenCalledOnce();
+    expect(root.querySelector('.org-layout > div[hidden]')).toBeNull();
   });
 
   it('while there are no words the water is told of none', async () => {

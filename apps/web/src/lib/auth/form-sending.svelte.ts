@@ -16,8 +16,8 @@ import * as m from '$paraglide/messages';
 interface Ways {
   /** It did not get through. The default says so in a toast. */
   onlost?: (words: string) => void;
-  /** They are in, and about to go on. Runs before the next page is asked for. */
-  onleave?: () => void;
+  /** They are in, and about to go on, there. Runs before that page is asked for. */
+  onleave?: (address: string) => void;
 }
 
 export function createSending({
@@ -42,7 +42,7 @@ export function createSending({
         );
         return;
       }
-      if (result.type === 'redirect') onleave?.();
+      if (result.type === 'redirect') onleave?.(result.location);
       // A redirect runs every load again and goes on; a refusal fills `form`.
       await update();
     };

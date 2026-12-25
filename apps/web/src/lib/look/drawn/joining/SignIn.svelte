@@ -22,7 +22,7 @@
   let lost = $state<string | null>(null);
   const sending = createSending({
     onlost: (words) => (lost = words),
-    onleave: () => going.arrive('back'),
+    onleave: (address) => going.arrive('back', address),
   });
   const submit: SubmitFunction = (sent) => {
     lost = null;
