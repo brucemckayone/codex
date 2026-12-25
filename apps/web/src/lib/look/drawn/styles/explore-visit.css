@@ -77,12 +77,18 @@
 @media (min-width:64rem){
  .xv{margin-top:calc(-1*var(--bar))}.xv-b{--n:5}.xv-one:not(.xv-u)>li:nth-child(n+6){display:none}
  .xv-b>li:is(:nth-child(20n+4),:nth-child(20n+10),:nth-child(20n+13),:nth-child(20n+17)),.xv-l>li:nth-child(2n),:is(.xv-g,.xv .xp-g)>li:is(:nth-child(16n+4),:nth-child(16n+7),:nth-child(16n+10),:nth-child(16n+15)),.xv-m>li:is(:nth-child(16n+3),:nth-child(16n+6),:nth-child(16n+11),:nth-child(16n+16)){margin-left:calc(var(--river) + var(--gap))}
- /* with the choices open beside it, three */
- .xv .fl-g[data-open] :is(.xp-g,.xv-m){--n:3}.xv .fl-g[data-open] :is(.xp-g,.xv-m)>li:nth-child(n){margin-left:0}.xv .fl-g[data-open] :is(.xp-g,.xv-m)>li:is(:nth-child(6n+3),:nth-child(6n+5)){margin-left:calc(var(--river) + var(--gap))}
 }
 @media (min-width:64rem) and (max-width:83.74rem){.xv-s:not(.xv-topic)>li:is(:nth-child(20n+4),:nth-child(20n+10),:nth-child(20n+13),:nth-child(20n+17)){margin-left:calc(var(--river) + var(--gap))}.xv-one>li:nth-child(n+6){display:none}}
 @media (min-width:83.75rem){.xv-s:not(.xv-u,.xv-topic){--n:5}.xv-s:not(.xv-u,.xv-topic)>li:is(:nth-child(20n+4),:nth-child(20n+10),:nth-child(20n+13),:nth-child(20n+17)){margin-left:calc(var(--river) + var(--gap))}}
 
+/* ── with the choices open beside the list: fewer to a row, none of them under a stream, and paper under the choices ── */
+@media (min-width:64rem){
+ .xv .fl-g[data-open] .xv-u{display:flex;column-gap:var(--gap)}.xv .fl-g[data-open] .xv-u>li{width:var(--w);padding-left:0}.xv .fl-g[data-open] :is(.xv-sh--new h2,.xv-sh--free .xv-h){padding-left:0}
+ .xv .fl-g[data-open] :is(.xv-r,.xp-g){--n:3}.xv .fl-g[data-open] :is(.xv-r,.xp-g)>li:nth-child(n){margin-left:0}
+ .xv .fl-g[data-open] :is(.xv-r:not(.xv-l,.xv-topic),.xp-g)>li:is(:nth-child(6n+3),:nth-child(6n+5)),.xv .fl-g[data-open] .xv-topic>li:nth-child(3){margin-left:calc(var(--river) + var(--gap))}
+ .xv .fl-g[data-open] .xv-topic{--n:4}.xv .fl-g[data-open] .xv-topic>li:nth-child(n+4){display:none}.xv .fl-g[data-open] .xv-l{--n:1;padding-right:5rem}
+ .xv .fl::after{content:'';position:absolute;z-index:-1;inset:-1.6rem -50vw -1.6rem 0;background:var(--color-background) var(--grain) 0 0/420px}
+}
 /* ── narrow: the water keeps to the left, and one leaves it above each topic ── */
 @media (max-width:63.99rem){
  .xv-top .dr-wrap{padding-top:10.4rem}.xv-mark{top:4.4rem;width:5rem;height:5rem;margin-left:-2.5rem}.xv-ts{display:block;margin-top:clamp(13rem,26svh,17rem)}.xv-ts li{padding:0 0 2.9rem 6rem}.xv-t b{font-size:2.1rem}.xv-t__n{margin-top:.25rem}.xv-t__d{display:none!important}
