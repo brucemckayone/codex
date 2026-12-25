@@ -95,6 +95,8 @@ function picture(
     next,
     takes,
     life: null as Life | null,
+    /** What the last measure was told. */
+    resized: false,
     make: (life: Life): Drawing => {
       it_.life = life;
       return {
@@ -103,7 +105,10 @@ function picture(
           log.push(how);
           return it_.takes.includes(how);
         },
-        measure: () => void log.push('measure'),
+        measure: (resized) => {
+          log.push('measure');
+          it_.resized = resized;
+        },
         frame() {
           log.push('frame');
           return it_.next;
@@ -149,6 +154,25 @@ describe('starting', () => {
     expect(root.dataset.painted).toBeUndefined();
     p.life?.wake();
     expect(asked).toHaveLength(0);
+  });
+});
+
+describe('a page that draws on elements of its own', () => {
+  it('is given no canvas, and everything else', () => {
+    const p = picture('resting');
+    const own = (life: Life): Drawing => {
+      const { take: _, ...rest } = p.make(life);
+      return rest;
+    };
+    const page = start(own);
+    expect(root.querySelector('canvas')).toBeNull();
+    expect(p.log).toEqual(['measure', 'frame']);
+    expect(root.dataset.painted).toBe('');
+    p.life?.wake();
+    expect(asked).toHaveLength(1);
+    page.destroy();
+    expect(p.log.at(-1)).toBe('release');
+    expect(root.dataset.painted).toBeUndefined();
   });
 });
 
@@ -227,6 +251,7 @@ describe('a page that changes', () => {
     page.refresh();
     expect(p.log).toEqual(['webgl', 'measure', 'frame', 'measure', 'frame']);
     expect(p.canvases).toHaveLength(1);
+    expect(p.resized).toBe(false);
   });
 
   it('draws a new size before it can be seen, and an old one not at all', () => {
@@ -238,6 +263,7 @@ describe('a page that changes', () => {
     wide(320);
     resized();
     expect(p.log).toEqual(['measure', 'frame']);
+    expect(p.resized).toBe(true);
   });
 
   it('reads the page again when its letters have come', async () => {

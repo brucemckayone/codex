@@ -4,7 +4,8 @@
  * page hands over a {@link Drawing} and keeps to drawing.
  *
  * - The canvas is made here and taken away here. One that has been let go can
- *   never be painted on again, so every start has its own.
+ *   never be painted on again, so every start has its own. A page that draws
+ *   on elements of its own has none.
  * - A frame is asked for only while something moves, and nothing is asked for
  *   in a tab nobody sees.
  * - A new size is drawn in the same moment as it is measured: a canvas is
@@ -27,10 +28,14 @@ export interface Drawing {
    * Takes a canvas nobody has painted on. `webgl` first; when that throws or
    * answers false, `flat`, with another canvas. Asked again when the graphics
    * card was taken away: what the reader had done stays with the page.
+   * Left out by a page that draws on elements of its own.
    */
-  take(canvas: HTMLCanvasElement, how: 'webgl' | 'flat'): boolean;
-  /** Reads where everything on the page is. A frame always follows it. */
-  measure(): void;
+  take?(canvas: HTMLCanvasElement, how: 'webgl' | 'flat'): boolean;
+  /**
+   * Reads where everything on the page is. A frame always follows it.
+   * `resized`: nothing is new but the size of the page or of the window.
+   */
+  measure(resized: boolean): void;
   /** Draws. now: in milliseconds; dt: since the last frame, in seconds. */
   frame(now: number, dt: number): Next;
   /** Stops what was begun in `take`. The canvas and its context go by themselves. */
@@ -73,10 +78,16 @@ export function run(root: HTMLElement, make: (life: Life) => Drawing): Running {
   let size = '';
 
   const drawing = make({ signal, still: () => calm.matches, wake });
+  /** There is something to draw on. */
+  const ready = () => canvas !== null || !drawing.take;
 
   /* ── The canvas ── */
   function begin(): void {
     if (canvas || signal.aborted) return;
+    if (!drawing.take) {
+      again();
+      return;
+    }
     if (!(how === 'webgl' && taken()) && !signal.aborted) {
       how = 'flat';
       if (!taken()) return;
@@ -91,7 +102,7 @@ export function run(root: HTMLElement, make: (life: Life) => Drawing): Running {
     canvas = next;
     let fine = false;
     try {
-      fine = drawing.take(next, how);
+      fine = drawing.take?.(next, how) ?? false;
     } catch {
       // Its shaders would not compile here.
     }
@@ -132,7 +143,7 @@ export function run(root: HTMLElement, make: (life: Life) => Drawing): Running {
 
   /* ── Its frames ── */
   function wake(): void {
-    if (raf || !canvas || document.hidden) return;
+    if (raf || !ready() || document.hidden) return;
     clearTimeout(wait);
     raf = requestAnimationFrame((now) => {
       raf = 0;
@@ -153,10 +164,10 @@ export function run(root: HTMLElement, make: (life: Life) => Drawing): Running {
     }
   }
   /** Reads the page and draws it, in one go. */
-  function again(): void {
-    if (!canvas || !root.isConnected) return;
+  function again(resized = false): void {
+    if (!ready() || signal.aborted || !root.isConnected) return;
     size = sizeNow();
-    drawing.measure();
+    drawing.measure(resized);
     cancelAnimationFrame(raf);
     raf = 0;
     step(performance.now());
@@ -174,28 +185,28 @@ export function run(root: HTMLElement, make: (life: Life) => Drawing): Running {
         was = 0;
         return;
       }
-      if (canvas) wake();
+      if (ready()) wake();
       else begin();
     },
     quiet
   );
   const watch = new ResizeObserver(() => {
-    if (sizeNow() !== size) again();
+    if (sizeNow() !== size) again(true);
   });
   watch.observe(root);
   // Looked at again in its own turn, after the page is laid out and before it is painted.
   addEventListener('resize', () => watch.observe(root), quiet);
-  document.fonts.ready.then(again);
+  document.fonts.ready.then(() => again());
 
   begin();
 
   return {
-    refresh: again,
+    refresh: () => again(),
     destroy() {
       if (signal.aborted) return;
       life.abort();
       watch.disconnect();
-      if (canvas) drawing.release();
+      if (ready()) drawing.release();
       drop();
     },
   };
