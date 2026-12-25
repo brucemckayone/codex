@@ -24,11 +24,12 @@ button.fy-v {
   cursor: pointer;
 }
 
-/* The little menu: in the top layer, so no row or bar can cut it. */
-.cmenu {
-  position: fixed;
-  inset: auto;
-  margin: 0;
+/* The little menu. It is the platform's (`ui/DropdownMenu`), at the end of the
+   page, so its rules name its parts to weigh more than their own. */
+div.dropdown-content.cmenu {
+  /* Over the dock, which stands higher than the platform's menus. */
+  z-index: var(--z-popover);
+  min-width: 13rem;
   padding: 0.5rem 0.4rem;
   border: 0;
   background: var(--color-surface);
@@ -37,29 +38,21 @@ button.fy-v {
   box-shadow: 0 0 0 0.4rem var(--color-background);
 }
 
-.cmenu :is(a, button) {
-  display: flex;
-  align-items: center;
+.cmenu .dropdown-item.cmenu__i {
   gap: 0.7rem;
-  width: 100%;
   min-height: var(--tap);
   padding: 0.3rem 1rem 0.3rem 0.7rem;
-  border: 0;
+  border-radius: 0.7rem 0.6rem 0.75rem 0.55rem;
   background: none;
   color: inherit;
   font: 400 var(--text-sm) / 1.4 var(--font-body);
-  text-align: left;
-  text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
 }
 
-.cmenu :is(a, button):is(:hover, :focus-visible) {
+.cmenu .dropdown-item.cmenu__i[data-highlighted] {
   color: var(--color-heading);
-}
-
-.cmenu :is(a, button):focus-visible {
-  outline-offset: -3px;
+  background: var(--color-background);
 }
 
 /* A portal's picture. Both versions are in the page; the hidden one is lazy

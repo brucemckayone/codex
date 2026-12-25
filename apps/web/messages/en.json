@@ -5388,5 +5388,6 @@
   "drawn_about_read": "About this read",
   "drawn_removed": "{title} is off Carry on. It is still in your library.",
   "drawn_remove_failed": "It could not be taken off. Try again.",
-  "drawn_remove_undo_failed": "That could not be undone. {title} is still off Carry on."
+  "drawn_remove_undo_failed": "That could not be undone. {title} is still off Carry on.",
+  "drawn_topics_failed": "The topics could not be read just now."
 }
