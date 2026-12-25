@@ -478,6 +478,19 @@ describe('when nothing answers', () => {
     expect(ways()).toHaveLength(3);
   });
 
+  it('has nothing to choose among, so no filter: its button keeps its place', async () => {
+    draw();
+    await open();
+    await openFilters();
+    expect(one('.fl')).toBeTruthy();
+    expect(one('.sr__top')?.hasAttribute('data-bare')).toBe(false);
+    await type('zebra');
+    expect(one('.fl')).toBeNull();
+    expect(one('.sr__top')?.hasAttribute('data-bare')).toBe(true);
+    await type('smoke');
+    expect(one('.fl')).toBeTruthy();
+  });
+
   it('says why two letters find less', async () => {
     draw();
     await open();
@@ -499,10 +512,15 @@ describe('when nothing answers', () => {
 
 describe('where it looks', () => {
   it('narrows by a link, says what is on, and takes it off', async () => {
+    app.start.mockImplementation(never);
     draw();
     await open();
     await type('smoke');
     await openFilters();
+    // By its name, though the server has not said it yet: the slug is no word.
+    expect(one('.fl [data-g=topic]')?.textContent).toMatch(
+      /Ceremony.*Healing|Healing.*Ceremony/s
+    );
     const films = button(/^Films\s*\d/);
     expect(films?.getAttribute('href')).toBe('#search=smoke&kind=video');
     press(films);

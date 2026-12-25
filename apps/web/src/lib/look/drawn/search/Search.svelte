@@ -23,11 +23,12 @@
   import type { EarlyPress } from '$lib/components/search/search-open';
   import type { SearchMotion } from '$lib/components/search/search-motion';
   import { orgCopy } from '$lib/org-copy/org-copy.svelte';
-  import { filterGroups, LIST_PAGE, NO_SCOPE, passesScope, RECENT_SHOWN, type SearchHit, type SearchKind, scopeOn } from '$lib/search/screen';
+  import { filterGroups, LIST_PAGE, NO_SCOPE, passesScope, RECENT_SHOWN, type ScopeNames, type SearchHit, type SearchKind, scopeOn } from '$lib/search/screen';
   import { createSearch } from '$lib/search/search-screen.svelte';
   import { buildJourneyUrl } from '$lib/utils/subdomain';
   import * as m from '$paraglide/messages';
   import { STREAMS, waysIn } from '../explore/order';
+  import { carry } from '../filter/carry';
   import { createFilter } from '../filter/filter.svelte';
   import FilterButton from '../filter/FilterButton.svelte';
   import Filters from '../filter/Filters.svelte';
@@ -66,6 +67,12 @@
   const topicWords = (slug: string): string => {
     const topic = topicsAt.get(slug);
     return topic ? `${topic.leadIn ?? ''} ${topic.name}` : (search.names.topic(slug) ?? '');
+  };
+
+  /** A topic's name is here before the server says it. */
+  const names: ScopeNames = {
+    topic: (slug) => topicsAt.get(slug)?.name ?? search.names.topic(slug),
+    maker: (id) => search.names.maker(id) ?? held.find((hit) => hit.maker?.id === id)?.maker?.name ?? null,
   };
 
   const search = createSearch({
@@ -147,11 +154,13 @@
       filterGroups(search.hits, search.scope, search.ctx, search.topicOrder, search.started?.who ?? null),
       words,
       search.scope,
-      search.names
+      names
     )
   );
-  const taken = $derived(takenOf(words, search.scope, search.names));
+  const taken = $derived(takenOf(words, search.scope, names));
   const clear = $derived(clearOf(words, search.scope));
+  /** The same words, wherever they are. */
+  const everywhere = $derived(addressOf(words, NO_SCOPE));
   const inScope = $derived(search.hits.filter((hit) => passesScope(hit, search.scope, search.ctx)).length);
 
   const manyMakers = $derived(
@@ -166,14 +175,10 @@
   const outside = $derived(search.arranged.outside);
 
   // ── The address ──────────────────────────────────────────────────────
-  /** A press on one of this screen's own addresses is taken here. In a new tab it opens as any link does. */
-  function take(event: MouseEvent) {
-    if (!open || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    const link = event.target instanceof Element ? event.target.closest('a') : null;
-    const sought = link && soughtIn(link.getAttribute('href') ?? '');
-    if (!sought) return;
-    event.preventDefault();
-    search.seek(sought.words, sought.scope);
+  /** One of this screen's own addresses, pressed here: taken without going anywhere. In a new tab it opens as any link does. */
+  function go(href: string) {
+    const sought = soughtIn(href);
+    if (sought) search.seek(sought.words, sought.scope);
   }
 
   const REST_MS = 350;
@@ -195,22 +200,15 @@
     replaceState(`${location.pathname}${location.search}${hash}`, page.state);
   }
   /** Off to a page: the step it leaves behind says what was looked for, however fast it was typed. */
-  function leave(go: () => void) {
+  function leave(then: () => void) {
     write(here);
-    go();
+    then();
   }
   const toTopic = () => leave(search.openTopic);
 </script>
 
 <svelte:head><link rel="stylesheet" href={SHEET.href} /></svelte:head>
-<svelte:window
-  onkeydown={search.onKey}
-  onclickcapture={(event) => {
-    search.notePress(event);
-    take(event);
-  }}
-  onpointerdowncapture={search.notePress}
-/>
+<svelte:window onkeydown={search.onKey} onclickcapture={search.notePress} onpointerdowncapture={search.notePress} />
 
 {#snippet row(hit: SearchHit, best = false)}
   <Row {hit} href={search.hrefOf(hit)} tokens={search.tokens} ctx={search.ctx} {topicWords} makers={manyMakers} {best} level={best ? 2 : 3} onopen={(hit) => leave(() => search.openResult(hit))} />
@@ -221,7 +219,8 @@
     <header>
       <h2 id="sr-{kind}"><Icon name={SIGN[kind]} />{kindWords(kind)}</h2>
       {#if all !== null}
-        <a class="sr__all ink-under" href={addressOf(words, { ...search.scope, kind })} data-sr-nav>{m.drawn_search_all_of({ count: String(all) })}<span class="hid"> {kindWords(kind).toLowerCase()}</span></a>
+        {@const allOf = addressOf(words, { ...search.scope, kind })}
+        <a class="sr__all ink-under" href={allOf} data-sr-nav onclick={(event) => carry(event, allOf, go)}>{m.drawn_search_all_of({ count: String(all) })}<span class="hid"> {kindWords(kind).toLowerCase()}</span></a>
       {/if}
     </header>
     <ul class="list">{#each hits as hit (hit.key)}{@render row(hit)}{/each}</ul>
@@ -265,7 +264,7 @@
   data-open={open ? '' : undefined}
 >
   <div class="sr__in dr-wrap" bind:this={search.inner}>
-    <form class="sr__top" role="search" action="#" onsubmit={search.onSubmit} bind:this={line}>
+    <form class="sr__top" data-bare={groups.length === 0 ? '' : undefined} role="search" action="#" onsubmit={search.onSubmit} bind:this={line}>
       <label for="sr-q"><Icon name="search" /><span class="hid">{m.search_screen()}</span></label>
       <input
         id="sr-q"
@@ -286,12 +285,12 @@
       <button type="button" class="ink-under" onclick={search.cancel}>{m.common_close()}</button>
     </form>
 
-    <Filters {filter} {groups} {clear} show={m.drawn_search_show({ count: String(inScope) })} some={inScope > 0} {line}>
+    {#snippet body()}
       <div data-sr-body aria-busy={search.waiting}>
         {#if taken.length > 0}
-          <TakeOff {taken} clear={addressOf(words, NO_SCOPE)} after={() => search.field} />
+          <TakeOff {taken} {go} clear={everywhere} after={() => search.field} />
           <p class="sr__else">
-            <a class="ink-under" href={addressOf(words, NO_SCOPE)}>
+            <a class="ink-under" href={everywhere} onclick={(event) => carry(event, everywhere, go)}>
               {outside.length === 0
                 ? m.search_all({ org: org.name })
                 : outside.length === 1
@@ -396,7 +395,12 @@
           {/each}
         {/if}
       </div>
-    </Filters>
+    {/snippet}
+    {#if groups.length > 0}
+      <Filters {filter} {groups} {clear} {go} show={m.drawn_search_show({ count: String(inScope) })} some={inScope > 0} {line}>{@render body()}</Filters>
+    {:else}
+      {@render body()}
+    {/if}
     <p class="hid" role="status">{search.liveText}</p>
   </div>
 </div>
