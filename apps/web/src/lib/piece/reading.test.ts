@@ -60,6 +60,18 @@ describe('a read keeps its place', () => {
     letGo();
   });
 
+  it('in a sheet that scrolls by itself, as a phone’s peek does', async () => {
+    const sheet = document.body.appendChild(document.createElement('div'));
+    const letGo = keepReadingPlace(body(), 'r', 600);
+    await vi.advanceTimersByTimeAsync(1000);
+    top = -1000;
+    sheet.dispatchEvent(new Event('scroll'));
+    await vi.advanceTimersByTimeAsync(20);
+    expect(places()).toEqual([0, 300]);
+    letGo();
+    sheet.remove();
+  });
+
   it('when the page is hidden, and as it goes, however lately it was kept', () => {
     const letGo = keepReadingPlace(body(), 'r', 600);
     top = -400;

@@ -53,10 +53,12 @@ export function keepReadingPlace(
 
   // So there is a row for it from the start, at 0 unless they came in part way.
   save();
-  window.addEventListener('scroll', onScroll, { passive: true });
+  // On its way in: a phone's peek scrolls by itself, and that does not bubble.
+  const hears = { passive: true, capture: true };
+  window.addEventListener('scroll', onScroll, hears);
   document.addEventListener('visibilitychange', onHide);
   return () => {
-    window.removeEventListener('scroll', onScroll);
+    window.removeEventListener('scroll', onScroll, hears);
     document.removeEventListener('visibilitychange', onHide);
     if (frame) cancelAnimationFrame(frame);
     save();
