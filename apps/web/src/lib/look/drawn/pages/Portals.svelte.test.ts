@@ -220,6 +220,8 @@ describe('Portals, drawn', () => {
       'l',
     ]);
     expect(said('.px__n b')).toEqual(Array(3).fill('£49 to keep.'));
+    // Its stages follow each other in one line on a phone, and stay apart.
+    expect(said('.px__s')[0]).toBe('Arriving. Leaving.');
     expect(hrefs('a.px')[0]).toContain('/journeys/p0');
   });
 

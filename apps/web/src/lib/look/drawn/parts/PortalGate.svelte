@@ -30,6 +30,8 @@
   const uid = $props.id();
 
   const holds = $derived(portal.practiceCount > 0 ? holdsWords(portal.practiceCount, portal.stageCount) : null);
+  /** A stage's name as a sentence: on a phone they follow each other in one line. */
+  const sentence = (name: string) => (/[.!?…]$/.test(name.trim()) ? name.trim() : `${name.trim()}.`);
   /** A picture whose file is not there counts as none: its words have the room. */
   let lost = $state(false);
   const has = $derived(!lost && (!!portal.coverEngraving || !!portal.coverImageUrl));
@@ -71,7 +73,7 @@
     <svelte:element this={`h${level}`} id="{uid}-t">{portal.title}</svelte:element>
     {#if portal.tagline}<span class="px__l" id="{uid}-l">{portal.tagline}</span>{/if}
     {#if big && (portal.stageNames?.length ?? 0) > 1}
-      <span class="px__s">{#each portal.stageNames ?? [] as name, i (i)}<span><b>{name}</b></span>{/each}</span>
+      <span class="px__s">{#each portal.stageNames ?? [] as name, i (i)}<span><b>{sentence(name)}</b></span>{' '}{/each}</span>
     {/if}
     <span class="px__n">
       {holds}
