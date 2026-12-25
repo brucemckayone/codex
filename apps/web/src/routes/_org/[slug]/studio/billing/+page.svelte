@@ -38,6 +38,7 @@
   import { Alert, Card, EmptyState, PageHeader } from '$lib/components/ui';
   import Skeleton from '$lib/components/ui/Skeleton/Skeleton.svelte';
   import { portalSessionForm, getOrgRevenue, getTopContent } from '$lib/remote/billing.remote';
+  import { keepPage } from '$lib/utils/remote-form';
   import { formatPrice } from '$lib/utils/format';
   import { queryErrorMessage, type QueryResult } from '$lib/remote/query-result';
 
@@ -144,6 +145,8 @@
   const topContentItems = $derived(
     (topContentQuery as QueryResult<TopContentPage> | null)?.current?.items ?? []
   );
+
+  const portalAttrs = keepPage(portalSessionForm);
 </script>
 
 <svelte:head>
@@ -396,7 +399,7 @@
       <div class="portal-block">
         <!-- No `class="portal-form"`: it had no rule in this file (dead
              attribute; `.portal-block` owns the column layout). -->
-        <form {...portalSessionForm}>
+        <form {...portalAttrs}>
           <Button type="submit" variant="secondary" loading={portalSessionForm.pending > 0}>
             {portalSessionForm.pending > 0 ? m.common_loading() : 'Open Stripe portal'}
           </Button>

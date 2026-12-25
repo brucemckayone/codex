@@ -117,8 +117,9 @@ async function open(
     contentId,
     practiceCompletedAt: '2026-12-10T00:00:00Z',
   }));
+  // The app's root is a box in the body, and a dialog stands beside it.
   component = mount(Portal, {
-    target: document.body,
+    target: document.body.appendChild(document.createElement('div')),
     props: {
       course: {
         id: 'course',
@@ -162,7 +163,16 @@ const press = async (el: HTMLElement) => {
   await settle();
 };
 const doneButton = () => one<HTMLButtonElement>('.pa-x');
-const finish = () => document.querySelector<HTMLDialogElement>('dialog.mo');
+const finish = () => document.querySelector<HTMLElement>('.mo');
+/** What the panel that is open is called, as it is read aloud. */
+const panelName = () => {
+  const id = document
+    .querySelector('[role="dialog"]')
+    ?.getAttribute('aria-labelledby');
+  return id ? words(document.getElementById(id)) : null;
+};
+/** The shared Dialog gives the focus back a moment after it has gone. */
+const soon = () => new Promise((ok) => setTimeout(ok, 20));
 
 beforeEach(() => {
   // Less motion: what a move ends as, at once.
@@ -172,16 +182,6 @@ beforeEach(() => {
     removeEventListener: () => {},
   }));
   vi.stubGlobal('scrollTo', vi.fn());
-  // happy-dom has the element and not what it does.
-  Object.assign(HTMLElement.prototype, {
-    showModal(this: HTMLElement) {
-      this.setAttribute('open', '');
-    },
-    close(this: HTMLElement) {
-      this.removeAttribute('open');
-    },
-    scrollIntoView() {},
-  });
   kit.state = {};
   Object.assign(player, {
     piece: null,
@@ -320,7 +320,7 @@ describe('a practice’s own part', () => {
     expect(document.querySelector('.pa-wait')).not.toBeNull();
     come(part({ bodyHtml: '<p>Lie down.</p>' }));
     await settle();
-    expect(words(document.querySelector('.pa-read'))).toBe('Lie down.');
+    expect(words(document.querySelector('.dr-read'))).toBe('Lie down.');
   });
 
   it('not read, says so and asks again for that part alone', async () => {
@@ -332,7 +332,7 @@ describe('a practice’s own part', () => {
       part({ bodyHtml: '<p>Here.</p>' })
     );
     await press(one('.pa-st .dr-quiet a'));
-    expect(words(document.querySelector('.pa-read'))).toBe('Here.');
+    expect(words(document.querySelector('.dr-read'))).toBe('Here.');
   });
 
   it('with nothing in it, says that and offers nothing that would not help', async () => {
@@ -367,7 +367,7 @@ describe('done, and not done', () => {
     expect(doneButton().getAttribute('aria-pressed')).toBe('false');
     await press(doneButton());
     // Its stage has no other, so it closed.
-    await press(one('dialog.mo .mo__q'));
+    await press(one('.mo .mo__q'));
     expect(doneButton().getAttribute('aria-pressed')).toBe('true');
     const on = one('.pa-v [data-on]');
     expect(on.hasAttribute('data-main')).toBe(true);
@@ -407,15 +407,38 @@ describe('a stage closes', () => {
   it('is told over everything, with the way on under the hand', async () => {
     await open(['read'], 1);
     await press(doneButton());
-    expect(finish()?.hasAttribute('open')).toBe(true);
-    expect(finish()?.getAttribute('aria-label')).toBe('Arriving, finished');
+    expect(panelName()).toBe('Arriving, finished');
     expect(words(finish()?.querySelector('.mo__w'))).toBe(
       'Arriving, all the way round. Next is Listening. What Listening is. Go on to Listening Stay here'
     );
-    expect(document.activeElement).toBe(finish()?.querySelector('.dr-btn'));
-    await press(one('dialog.mo .dr-btn'));
+    await soon();
+    // In it. Which of its buttons is a browser's to say: nothing has a size here.
+    expect(one('[role="dialog"]').contains(document.activeElement)).toBe(true);
+    await press(one('.mo .dr-btn'));
     expect(finish()).toBeNull();
     expect(words(one('h1'))).toBe('The sound');
+  });
+
+  it.each([
+    ['its button', () => press(one('.mo .mo__q'))],
+    [
+      'Escape',
+      async () => {
+        one('.mo .dr-btn').dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
+        );
+        await settle();
+      },
+    ],
+  ])('%s stays where they were, on what they had pressed', async (_, leaveIt) => {
+    await open(['read'], 1);
+    doneButton().focus();
+    await press(doneButton());
+    await leaveIt();
+    await soon();
+    expect(finish()).toBeNull();
+    expect(words(one('h1'))).toBe('The film');
+    expect(document.activeElement).toBe(doneButton());
   });
 
   it('is not told while its stage has another to do', async () => {
@@ -428,8 +451,8 @@ describe('a stage closes', () => {
   it('the last of all is the portal finished, and leads up to the others', async () => {
     await open(['read', 'film', 'sound'], 3);
     await press(doneButton());
-    expect(finish()?.getAttribute('aria-label')).toBe('Bone Deep, finished');
-    await press(one('dialog.mo .dr-btn'));
+    expect(panelName()).toBe('Bone Deep, finished');
+    await press(one('.mo .dr-btn'));
     expect(nav.goto).toHaveBeenCalledWith('/portals');
     // It stands over the page until the next one is there.
     expect(finish()).not.toBeNull();
@@ -443,13 +466,17 @@ describe('a stage closes', () => {
       finished: [{ courseId: 'course', title: '', completedAt: '' }],
     });
     await open(['read', 'film', 'sound', 'last']);
-    expect(finish()?.getAttribute('aria-label')).toBe('Bone Deep, finished');
+    expect(panelName()).toBe('Bone Deep, finished');
   });
 });
 
 describe('the path beside a practice', () => {
-  it('marks where they are, goes there in one press, and is a drawer on a phone', async () => {
+  const drawer = () => document.querySelector<HTMLElement>('.pa-dr');
+
+  it('marks where they are, and is a drawer on a phone', async () => {
     await open(['read'], 1);
+    await press(one('.pa-o'));
+    expect(panelName()).toBe(m.drawn_inside_path());
     const lists = document.querySelectorAll('.pw');
     expect(lists).toHaveLength(2);
     for (const list of lists) {
@@ -457,10 +484,44 @@ describe('the path beside a practice', () => {
         'The film'
       );
     }
+  });
+
+  it('goes there in one press, and the focus goes with them', async () => {
+    await open(['read'], 1);
     await press(one('.pa-o'));
-    expect(one('dialog.pa-dr').hasAttribute('open')).toBe(true);
-    await press(one('dialog.pa-dr [data-n="4"] a'));
+    await press(one('.pa-dr [data-n="4"] a'));
+    await soon();
+    expect(drawer()).toBeNull();
     expect(words(one('h1'))).toBe('The last');
-    expect(one('dialog.pa-dr').hasAttribute('open')).toBe(false);
+    expect(document.activeElement).toBe(one('h1'));
+  });
+
+  it('no link in it is followed as well: Kit listens on <html>, and it is told in time', async () => {
+    const told: boolean[] = [];
+    const kitHears = (event: Event) => told.push(event.defaultPrevented);
+    document.documentElement.addEventListener('click', kitHears);
+    await open(['read'], 1);
+    for (const link of [
+      '[aria-current="page"]',
+      '[data-n="4"] a',
+      '.pa-dr__h a',
+    ]) {
+      await press(one('.pa-o'));
+      told.length = 0;
+      await press(one(`.pa-dr ${link}`));
+      expect(told, link).toEqual([true]);
+      if (!document.querySelector('.pa-o')) break;
+    }
+    document.documentElement.removeEventListener('click', kitHears);
+  });
+
+  it('the one they are at, pressed there, puts it away', async () => {
+    await open(['read'], 1);
+    await press(one('.pa-o'));
+    await press(one('.pa-dr [aria-current="page"]'));
+    await soon();
+    expect(drawer()).toBeNull();
+    expect(nav.pushState).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(one('.pa-o'));
   });
 });

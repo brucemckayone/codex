@@ -12,6 +12,7 @@ import {
   clampPageParam,
   topicSlugSchema,
 } from '@codex/validation';
+import { lookOf, mayChooseLook } from '$lib/look/look';
 import { logger } from '$lib/observability';
 import { PORTALS_PAGE_LIMIT } from '$lib/org-copy/sets';
 import type { JourneyCardView } from '$lib/page-builder';
@@ -20,6 +21,7 @@ import { getPublicContent } from '$lib/remote/content.remote';
 import { getPublicCreators } from '$lib/remote/org.remote';
 import { type BrowseContentItem, createServerApi } from '$lib/server/api';
 import { CACHE_HEADERS } from '$lib/server/cache';
+import { readPlace } from '$lib/server/org-place';
 import { logReadFailure } from '$lib/server/read-failure';
 import type { PageServerLoad } from './$types';
 
@@ -70,14 +72,46 @@ async function fetchAuthContent(
   return api.content.browse(params);
 }
 
-export const load: PageServerLoad = async ({
-  url,
-  setHeaders,
-  parent,
-  locals,
-  platform,
-  cookies,
-}) => {
+/** What the page is handed where nobody would look at what this load reads. */
+const NOT_ASKED = {
+  content: { items: [] as BrowseContentItem[], total: 0 },
+  journeys: [] as JourneyCardView[],
+  categoryOptions: [] as Array<{ name: string; slug: string }>,
+  creator: null,
+  filters: {
+    q: '',
+    type: '' as const,
+    sort: 'newest' as const,
+    category: '',
+    creator: '',
+    featured: false,
+    page: 1,
+  },
+  limit: PAGE_LIMIT,
+};
+
+/**
+ * A move, by somebody inside a space whose look draws this page. That page is
+ * made from the space's own sets, which the browser holds, so a move would
+ * wait here for pieces and portals nobody is shown.
+ *
+ * A whole document is left as it was: the brand page's preview opens this
+ * address and may try today's look on it.
+ */
+async function drawnFromItsSets(
+  event: Parameters<PageServerLoad>[0]
+): Promise<boolean> {
+  if (!event.isDataRequest || !mayChooseLook(event.params.slug)) return false;
+  const { org, inside } = await readPlace(event);
+  return inside && lookOf(org) === 'drawn';
+}
+
+export const load: PageServerLoad = async (event) => {
+  if (await drawnFromItsSets(event)) {
+    event.setHeaders(CACHE_HEADERS.PRIVATE);
+    return NOT_ASKED;
+  }
+  const { url, setHeaders, parent, locals, platform, cookies } = event;
   const { org } = await parent();
 
   // Extract and validate URL search params. `q` and `category` are bounded to

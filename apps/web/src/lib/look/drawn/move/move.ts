@@ -151,7 +151,7 @@ class Move {
     navigation: Moving
   ) {
     // Under the finish of a portal nothing of the page is seen, so nothing of it leaves.
-    const page = isCovered(main) ? [] : pageOf(main);
+    const page = isCovered() ? [] : pageOf(main);
     this.addressOf = which.within ? placeOf : pathOf;
     this.from = navigation.from ? this.addressOf(navigation.from.url) : '';
     this.wasLight = groundOf(layout);

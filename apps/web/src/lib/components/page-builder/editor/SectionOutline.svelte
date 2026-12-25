@@ -24,6 +24,8 @@
   interface Props {
     sections: readonly PageSection[];
     selectedId: string | null;
+    /** Sections that hold nothing but our starter words, where that is said. */
+    unwritten?: ReadonlySet<string>;
     onSelect: (id: string) => void;
     onToggle: (id: string) => void;
     onDuplicate: (id: string) => void;
@@ -36,6 +38,7 @@
   const {
     sections,
     selectedId,
+    unwritten,
     onSelect,
     onToggle,
     onDuplicate,
@@ -180,7 +183,12 @@
           >
             <span class="outline__grip" aria-hidden="true"><GripVerticalIcon size={14} /></span>
             <span class="outline__icon" aria-hidden="true"><Icon size={16} /></span>
-            <span class="outline__label">{label}</span>
+            <span class="outline__words">
+              <span class="outline__label">{label}</span>
+              {#if !hidden && unwritten?.has(section.id)}
+                <span class="outline__state">{m.studio_drawn_note_badge()}</span>
+              {/if}
+            </span>
             {#if hidden}
               <span class="outline__badge">{m.studio_page_editor_outline_hidden()}</span>
             {/if}
@@ -361,6 +369,18 @@
     line-clamp: 2;
     line-height: var(--leading-snug);
     overflow-wrap: anywhere;
+  }
+
+  .outline__words {
+    display: grid;
+    min-inline-size: 0;
+  }
+
+  /* Under the name: beside it, with the row's tools, it left the name no room. */
+  .outline__state {
+    font-size: var(--text-xs);
+    line-height: var(--leading-snug);
+    color: var(--color-text-secondary);
   }
 
   .outline__row[data-selected] .outline__label {

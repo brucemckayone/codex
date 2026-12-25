@@ -257,8 +257,17 @@ export function createWalk(
   }
   /** The first step's view: its address may name none. */
   const begun = untrack(() => opened.view);
-  /** The step they stand on. A page come back to stands on the one it was left at. */
-  let step = untrack(() => (ways.steps ? page.state.insideAt : undefined));
+  /**
+   * The step they stand on. A page come back to stands on the one it was left
+   * at. The address says it too, and is asked when the state is empty: Kit
+   * empties that whenever a load runs again, with nobody having gone anywhere.
+   */
+  const stood = (): string | undefined =>
+    page.state.insideAt ??
+    (browser
+      ? (new URLSearchParams(location.search).get('at') ?? undefined)
+      : undefined);
+  let step = untrack(() => (ways.steps ? stood() : undefined));
   let view = $state<InsideView>(untrack(() => viewAt(step) ?? begun));
   const here = $derived(
     view.kind === 'practice' ? (path.list[view.n] ?? null) : null
@@ -297,7 +306,7 @@ export function createWalk(
   if (ways.steps) {
     // The browser's own Back and Forward: Kit says which step it is now.
     $effect(() => {
-      const at = page.state.insideAt;
+      const at = stood();
       untrack(() => {
         if (at === step) return;
         step = at;

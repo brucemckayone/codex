@@ -25,7 +25,6 @@
 -->
 <script lang="ts">
   import {
-    getShareImage,
     getThumbnailDimensions,
     getThumbnailSrcset,
     getThumbnailUrl,
@@ -68,7 +67,6 @@
     ContentHeld,
   } from '$lib/server/content-detail';
   import ProseContent from '$lib/components/editor/ProseContent.svelte';
-  import { StructuredData } from '$lib/components/seo';
   import { toast } from '$lib/components/ui/Toast';
   import { followingStore } from '$lib/client/following.svelte';
   import { followOrganization } from '$lib/remote/org.remote';
@@ -77,6 +75,7 @@
   import PlayerStage from '$lib/components/player/PlayerStage.svelte';
   import type { SavedItem } from '@codex/access';
   import PieceAbout from '$lib/components/piece/PieceAbout.svelte';
+  import PieceHead from '$lib/components/piece/PieceHead.svelte';
   import PieceActions from '$lib/components/piece/PieceActions.svelte';
   import { kindLine, resumeSeconds } from '$lib/piece/piece-page';
   import { keepReadingPlace } from '$lib/piece/reading';
@@ -393,8 +392,6 @@
     thumbnailUrl ? getThumbnailUrl(thumbnailUrl, 'xl') : undefined
   );
   const isVideo = $derived(content.contentType === 'video');
-  /** og:image: the largest file, with its size when the address records it. */
-  const shareImage = $derived(thumbnailUrl ? getShareImage(thumbnailUrl) : null);
   /** The audio player draws its poster blurred, or at 48px: `sm` covers both. */
   const audioPosterUrl = $derived(
     thumbnailUrl ? getThumbnailUrl(thumbnailUrl, 'sm') : undefined
@@ -838,127 +835,12 @@
     return keepReadingPlace(articleBodyEl, content.id, estimatedReadSeconds);
   });
 
-  // ── SEO ─────────────────────────────────────────────────────────
   // Canonical URL — stable across query params (streaming URLs,
   // session IDs etc should not affect the canonical identity).
   const canonicalUrl = $derived(`${page.url.origin}${page.url.pathname}`);
-
-  // og:type varies by content type: Facebook's spec distinguishes
-  // video.other, music.song, and article. Better signal for social
-  // shares than the generic 'website' default.
-  const ogType = $derived(
-    content.contentType === 'video'
-      ? 'video.other'
-      : content.contentType === 'audio'
-        ? 'music.song'
-        : 'article'
-  );
-
-  // Duration in ISO 8601 format for VideoObject/AudioObject. Schema.org
-  // expects e.g. "PT1H30M45S"; we format from raw seconds. Drop zero
-  // components except when everything is zero (unlikely but safe).
-  const iso8601Duration = $derived.by(() => {
-    if (!duration || duration <= 0) return undefined;
-    const total = Math.floor(duration);
-    const hours = Math.floor(total / 3600);
-    const minutes = Math.floor((total % 3600) / 60);
-    const seconds = total % 60;
-    const parts =
-      (hours ? `${hours}H` : '') +
-      (minutes ? `${minutes}M` : '') +
-      (seconds || (!hours && !minutes) ? `${seconds}S` : '');
-    return `PT${parts}`;
-  });
-
-  // Content publication date — prefer publishedAt, fall back to createdAt.
-  // Values may arrive as ISO strings (post-JSON-serialization over the
-  // network) or Date objects (in-process). Normalise to an ISO string.
-  const publishedDate = $derived.by<string | undefined>(() => {
-    const c = content as unknown as {
-      publishedAt?: string | Date | null;
-      createdAt?: string | Date | null;
-    };
-    const raw = c.publishedAt ?? c.createdAt;
-    if (!raw) return undefined;
-    if (typeof raw === 'string') return raw;
-    if (raw instanceof Date) return raw.toISOString();
-    return undefined;
-  });
-
-  // Schema.org JSON-LD — picks the right type per content kind for
-  // richer SERP rendering (video thumbnails, article snippets, etc).
-  const contentSchema = $derived.by<Record<string, unknown>>(() => {
-    const base: Record<string, unknown> = {
-      '@context': 'https://schema.org',
-      name: content.title,
-      url: canonicalUrl,
-      ...(description && { description }),
-      // The same file og:image names: the largest the still has.
-      ...(shareImage && {
-        thumbnailUrl: shareImage.url,
-        image: shareImage.url,
-      }),
-      ...(publishedDate && { uploadDate: publishedDate, datePublished: publishedDate }),
-      ...(creatorName && {
-        author: { '@type': 'Person', name: creatorName },
-      }),
-      ...(iso8601Duration && { duration: iso8601Duration }),
-    };
-
-    if (content.contentType === 'video') {
-      return { ...base, '@type': 'VideoObject' };
-    }
-    if (content.contentType === 'audio') {
-      return { ...base, '@type': 'AudioObject' };
-    }
-    // 'written' → Article
-    return { ...base, '@type': 'Article', headline: content.title };
-  });
 </script>
 
-<svelte:head>
-  <title>{content.title} | {titleSuffix}</title>
-  {#if preview}
-    <meta name="robots" content="noindex" />
-  {:else}
-    <link rel="canonical" href={canonicalUrl} />
-    <meta property="og:title" content={content.title} />
-    {#if description}
-      <meta name="description" content={description} />
-      <meta property="og:description" content={description} />
-    {/if}
-    <meta property="og:type" content={ogType} />
-    <meta property="og:url" content={canonicalUrl} />
-    {#if thumbnailUrl}
-      <meta property="og:image" content={shareImage?.url} />
-      {#if shareImage?.width && shareImage.height}
-        <meta property="og:image:width" content={String(shareImage.width)} />
-        <meta property="og:image:height" content={String(shareImage.height)} />
-      {/if}
-    {/if}
-    {#if heroPreload}
-      <!-- LCP: the video poster or the audio picture, preloaded so the
-           above-fold paint is faster (heroPreload says which file). -->
-      <link
-        rel="preload"
-        as="image"
-        href={heroPreload.href}
-        imagesrcset={heroPreload.srcset}
-        imagesizes={heroPreload.sizes}
-        fetchpriority="high"
-      />
-    {/if}
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content={content.title} />
-    {#if description}
-      <meta name="twitter:description" content={description} />
-    {/if}
-  {/if}
-</svelte:head>
-
-{#if !preview}
-  <StructuredData data={contentSchema} />
-{/if}
+<PieceHead {content} url={canonicalUrl} {titleSuffix} {creatorName} preload={heroPreload} {preview} />
 
 <!--
   The thumbnail where it is the page's picture. Over a video it is the one

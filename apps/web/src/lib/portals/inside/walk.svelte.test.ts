@@ -683,6 +683,24 @@ describe('a step in history for each move', () => {
     expect(seen).toEqual([[{ kind: 'home' }, begun, { back: true }], begun]);
   });
 
+  it('is not lost when Kit empties the state, as it does whenever a load runs again', () => {
+    const moved = vi.fn();
+    const walk = open({}, { moved }, STEPS);
+    walk.go({ kind: 'practice', n: 2 });
+    kit.state = { insideAt: 'c-slug' };
+    history.replaceState(null, '', '?at=c-slug');
+    flushSync();
+    moved.mockClear();
+    step();
+    expect(walk.view).toEqual({ kind: 'practice', n: 2 });
+    expect(moved).not.toHaveBeenCalled();
+    // And Back from there is still a step.
+    history.replaceState(null, '', '?at=home');
+    step('home');
+    expect(walk.view).toEqual({ kind: 'home' });
+    history.replaceState(null, '', location.pathname);
+  });
+
   it('is where they stand when they come back to the page, and its part is asked for', () => {
     kit.state = { insideAt: 'd-slug' };
     const walk = open({}, {}, STEPS);

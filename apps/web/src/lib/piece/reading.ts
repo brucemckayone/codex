@@ -53,12 +53,30 @@ export function keepReadingPlace(
 
   // So there is a row for it from the start, at 0 unless they came in part way.
   save();
-  window.addEventListener('scroll', onScroll, { passive: true });
+  // On its way in: a phone's peek scrolls by itself, and that does not bubble.
+  const hears = { passive: true, capture: true };
+  window.addEventListener('scroll', onScroll, hears);
   document.addEventListener('visibilitychange', onHide);
   return () => {
-    window.removeEventListener('scroll', onScroll);
+    window.removeEventListener('scroll', onScroll, hears);
     document.removeEventListener('visibilitychange', onHide);
     if (frame) cancelAnimationFrame(frame);
     save();
   };
 }
+
+/**
+ * A piece's own words, under the page's one title. Text that opens with a
+ * first-level heading would give the page two: then every heading in it goes
+ * down a level, so they stand to each other as they were written.
+ *
+ * @param html - Rendered and sanitised on the server: whatever looks like a
+ *   tag in it is one, for a `<` somebody wrote is `&lt;`.
+ */
+export const underATitle = (html: string): string =>
+  /<h1[\s>]/i.test(html)
+    ? html.replace(
+        /<(\/?)h([1-5])(?=[\s>])/gi,
+        (_tag, end: string, level: string) => `<${end}h${Number(level) + 1}`
+      )
+    : html;

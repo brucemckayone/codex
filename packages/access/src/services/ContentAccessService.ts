@@ -86,6 +86,7 @@ import {
   unfinishPlayback as rewindPlaybackFinish,
   restartPlayback as startPlaybackAgain,
 } from './content-access/playback-progress';
+import { piecesOpenedByPortals } from './content-access/portal-pieces';
 import { DevR2Signer, type R2Signer } from './content-access/r2-signer';
 import {
   listSavedItems as buildSavedItems,
@@ -315,6 +316,22 @@ export class ContentAccessService
       userId,
       contentId
     );
+  }
+
+  /**
+   * The ids of the pieces in this space that the person's portals open to
+   * them, of those a card would otherwise ask money, a membership or a follow
+   * for. For the cards' words; {@link canView} still decides each piece.
+   */
+  async listPiecesOpenedByPortals(
+    userId: string,
+    organizationId: string
+  ): Promise<string[]> {
+    try {
+      return await piecesOpenedByPortals(this.db, userId, organizationId);
+    } catch (error) {
+      this.handleError(error, 'listPiecesOpenedByPortals');
+    }
   }
 
   /**

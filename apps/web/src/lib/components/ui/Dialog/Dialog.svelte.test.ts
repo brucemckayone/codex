@@ -903,6 +903,40 @@ describe('DialogContent', () => {
     expect(edgeless({ edge: false })).toBe(false);
   });
 
+  test('a drawer may stand on the left, or fade in where it is; a dialog does neither', () => {
+    const marks = (props: object) => {
+      component = mount(DialogHarness, {
+        target: document.body,
+        props: { open: true, ...props },
+      });
+      flushSync();
+      const panel = document.querySelector('.dialog-content');
+      const said = [
+        panel?.getAttribute('data-side'),
+        panel?.getAttribute('data-motion'),
+        // What covers the page fades in by itself either way.
+        document
+          .querySelector('.dialog-overlay')
+          ?.getAttribute('data-motion'),
+      ];
+      unmount(component);
+      component = null;
+      return said;
+    };
+    expect(marks({ variant: 'drawer' })).toEqual([null, null, null]);
+    expect(marks({ variant: 'drawer', side: 'left' })).toEqual([
+      'left',
+      null,
+      null,
+    ]);
+    expect(marks({ variant: 'drawer', motion: 'fade' })).toEqual([
+      null,
+      'fade',
+      null,
+    ]);
+    expect(marks({ side: 'left', motion: 'fade' })).toEqual([null, null, null]);
+  });
+
   test('a drawer marks a Dialog.Form too', () => {
     component = mount(DialogHarness, {
       target: document.body,

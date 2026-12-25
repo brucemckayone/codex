@@ -23,11 +23,13 @@
     hrefOf: (card: ForYouPortal) => string;
     /** How far they are in a portal's next practice, 0 to 1. */
     atOf: (card: ForYouPortal) => number;
+    /** For one that is closed to them now: its way back in (`PortalBand`). */
+    backOf?: (card: ForYouPortal) => { href: string; how: string | null } | null;
     /** The one in view, for the heading's arrows. */
     index?: number;
   }
 
-  let { cards, hrefOf, atOf, index = $bindable(0) }: Props = $props();
+  let { cards, hrefOf, atOf, backOf, index = $bindable(0) }: Props = $props();
   const uid = $props.id();
   const last = $derived(cards.length - 1);
 
@@ -194,6 +196,7 @@
   });
 
   function howFar(card: ForYouPortal): string {
+    if (backOf?.(card)) return m.drawn_portals_closed_short();
     if (card.status === 'completed') return m.for_you_portal_finished();
     if (card.status === 'not-started') return m.for_you_portal_not_started();
     return m.drawn_stage_some({ done: String(card.completedPractices), total: String(card.totalPractices) });
@@ -240,7 +243,7 @@
         hidden={between(i)}
         bind:this={panels[i]}
       >
-        {#if isDrawn(i)}<PortalBand {card} href={hrefOf(card)} at={atOf(card)} eager={i === 0} />{/if}
+        {#if isDrawn(i)}<PortalBand {card} href={hrefOf(card)} at={atOf(card)} eager={i === 0} back={backOf?.(card)} />{/if}
       </div>
     {/each}
   </div>

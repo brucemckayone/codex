@@ -50,6 +50,7 @@ const accessSpies = {
   canView: vi.fn(),
   mayTick: vi.fn(),
   getStreamingUrl: vi.fn(),
+  listPiecesOpenedByPortals: vi.fn(),
 };
 
 const journeySpies = {
@@ -479,6 +480,38 @@ describe('GET /api/journeys/user/enrollments — member journeys shelf', () => {
     );
     expect(res.status).toBe(400);
     expect(journeySpies.listEnrolledCourses).not.toHaveBeenCalled();
+  });
+});
+
+// ─── GET /api/journeys/user/opened-pieces ───────────────────────────────────
+
+describe('GET /api/journeys/user/opened-pieces — what your portals open', () => {
+  const url = '/api/journeys/user/opened-pieces';
+
+  it('answers for the session’s own person, in the space asked about', async () => {
+    accessSpies.listPiecesOpenedByPortals.mockResolvedValue([CONTENT_ID]);
+    const res = await dispatch(
+      buildApp(USER),
+      // Another person's id in the address changes nothing.
+      getReq(`${url}?organizationId=${ORG_ID}&userId=somebody-else`)
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ data: [CONTENT_ID] });
+    expect(accessSpies.listPiecesOpenedByPortals).toHaveBeenCalledWith(
+      USER.id,
+      ORG_ID
+    );
+  });
+
+  it.each([
+    ['nobody signed in', null, `?organizationId=${ORG_ID}`, 401],
+    ['no space', USER, '', 400],
+    ['no such kind of id', USER, '?organizationId=mine', 400],
+  ] as const)('%s → refused, and nothing is read', async (_why, who, query, status) => {
+    accessSpies.listPiecesOpenedByPortals.mockClear();
+    const res = await dispatch(buildApp(who), getReq(`${url}${query}`));
+    expect(res.status).toBe(status);
+    expect(accessSpies.listPiecesOpenedByPortals).not.toHaveBeenCalled();
   });
 });
 

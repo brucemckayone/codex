@@ -1,0 +1,48 @@
+/*
+  The filter (`../filter/filter.svelte.ts`) and a long list a part at a time.
+  Words, drawn lines and space. No pills, no boxes. A page that has one brings
+  this with its own stylesheet: `@import './filter.css'`.
+*/
+
+/* The finding line, and the field at the start of it. */
+.fl-line{display:flex;align-items:center;gap:0 clamp(1.1rem,1.9vw,2.1rem);margin-top:var(--gap-5)}.fl-line>.fl-b{margin-left:auto}
+.fl-q{position:relative;flex:0 1 13.4rem;min-width:min(11.7rem,100%);display:flex;align-items:center;gap:.7rem;min-height:3.2rem}.fl-q::after{content:'';position:absolute;left:0;right:0;bottom:.3rem;height:.6rem;background:var(--color-line);-webkit-mask:var(--ink-rule) 0 50%/60rem 100% repeat-x;mask:var(--ink-rule) 0 50%/60rem 100% repeat-x;pointer-events:none}
+.fl-q input{flex:1;min-width:0;min-height:var(--tap);padding:0;border:0;border-radius:0;background:none;color:var(--color-text);font:400 var(--text-base)/1.4 var(--font-body);appearance:none}.org-layout[data-look='drawn'] .fl-q input:focus{outline:0;box-shadow:none}.fl-q:focus-within{color:var(--color-heading)}.fl-q:focus-within::after{background:var(--color-interactive);height:.8rem;bottom:.2rem}.fl-q input::placeholder{color:var(--color-text);opacity:1}.fl-q input::-webkit-search-cancel-button{appearance:none}
+
+/* The button */
+.fl-b{display:inline-flex;align-items:center;gap:.5rem;flex:none;min-height:var(--tap);min-width:var(--tap);padding:0;border:0;background:none;color:inherit;font:inherit;cursor:pointer;white-space:nowrap}.fl-b .ink-i{width:1.35rem;height:1.35rem}.fl-b .ink-under::after{bottom:-.42em}.fl-b:is(:hover,[aria-expanded=true]) .ink-under::after{clip-path:inset(0)}.fl-b:is(:hover,[aria-expanded=true]){color:var(--color-heading)}.fl-b b{font-weight:600;color:var(--color-heading)}
+
+/* What is on */
+.fl-w{display:flex;flex-wrap:wrap;gap:0 1.5rem;margin-top:var(--gap-2)}.fl-w a:any-link{display:inline-flex;align-items:center;gap:.35rem;min-height:var(--tap);color:var(--color-heading);text-decoration:none}.fl-w a:any-link:hover{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.25em}.fl-w .ink-i{width:.95rem;height:.95rem;margin-top:.1rem}.fl-w a.fl-w__all:any-link{color:inherit;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.25em}
+
+/* The choices, the same in the column and in the sheet */
+.fl__g+.fl__g{margin-top:.9rem}.fl__g h3{font:600 var(--text-sm)/1.3 var(--font-body);letter-spacing:0;color:var(--color-text)}.fl__g ul{list-style:none;margin:.1rem 0 0;padding:0;display:flex;flex-wrap:wrap;gap:0 1.1rem}.fl .fl__g[data-stacked] ul{display:grid}.fl__g p{font-size:var(--text-sm);line-height:1.4;color:var(--color-text-secondary)}
+.fl__c{display:inline-flex;align-items:center;gap:.4rem;min-height:var(--tap)}.fl__c:any-link{color:inherit;text-decoration:none}.fl__c small{font-size:var(--text-sm);color:var(--color-text-secondary)}.fl__c .ink-under::after{bottom:-.42em}.fl__c:is(:any-link:hover,[data-on]) .ink-under::after{clip-path:inset(0)}.fl__c:any-link:is(:hover,[data-on]){color:var(--color-heading)}.fl__c[data-quiet]{color:var(--color-text-secondary);opacity:.72}
+
+/* A computer: a column at the right, and the list makes room. While lines and cards move none of them can make the page wider; a card's picture and a row reach a little past the column, and are not cut. */
+.fl-g{overflow-x:clip;margin-inline:-.6rem;padding-inline:.6rem}.fl-g__list{position:relative;min-width:0}
+.fl{position:sticky;top:calc(var(--fl-top,0px) + 1.4rem);align-self:start;margin-top:1.6rem;padding-left:1.5rem;display:grid;grid-template-rows:auto minmax(0,1fr);max-height:calc(100dvh - var(--fl-top,0px) - 1.4rem - 6rem)}
+.fl::before{content:'';position:absolute;left:-.35rem;top:0;bottom:0;width:.875rem;background:var(--color-line);-webkit-mask:var(--ink-vline) 0 0/100% 900px repeat-y;mask:var(--ink-vline) 0 0/100% 900px repeat-y;opacity:.55;pointer-events:none}
+.fl__t{display:flex;align-items:center;gap:1rem;min-height:var(--tap);margin-bottom:.35rem}.fl__t h2{font-size:var(--text-lg);line-height:1.3;letter-spacing:-.012em;margin-right:auto}:is(.fl__t,.dr-sheet__t) a:any-link{display:inline-flex;align-items:center;min-height:var(--tap);color:inherit}.fl__t button{width:var(--tap);height:var(--tap);display:grid;place-items:center;margin-right:-.7rem;border:0;background:none;color:inherit;cursor:pointer}.fl__t button .ink-i{width:1.15rem;height:1.15rem}.fl__t button:hover{color:var(--color-heading)}
+.fl__in{overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:none;padding:0 0 1.4rem .35rem;margin-left:-.35rem;-webkit-mask:linear-gradient(#000 calc(100% - 1.5rem),transparent);mask:linear-gradient(#000 calc(100% - 1.5rem),transparent)}.fl__in::-webkit-scrollbar{display:none}
+@media (min-width:64rem){.fl-g[data-open]{display:grid;grid-template-columns:minmax(0,1fr) 16.7rem;gap:0 2.2rem}/* a row that does not go sideways keeps its four, or stands two by two */ .fl-g[data-open] .row__r[data-long]{--cols:3!important}}
+@media (min-width:64rem) and (max-width:79.99rem){.fl-g[data-open]{grid-template-columns:minmax(0,1fr) 16.2rem;gap:0 1.4rem}.fl-g[data-open] .row__r[data-long]{--cols:2!important}.fl-g[data-open] .row__r:not([data-long]){grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr))}}
+.fl.is-new{animation:fl-in .34s var(--ease)}@keyframes fl-in{from{opacity:0;translate:1.2rem 0}}
+
+/* A phone: the same in a sheet (`../parts/Sheet.svelte`, `parts.css`) */
+.dr-sheet__in .fl__g ul{gap:0 1.5rem}.dr-sheet__f .dr-btn:disabled{background:var(--color-line-faint);color:var(--color-text);cursor:default}
+
+/* A long list, a part at a time (`LongList`, `Further`) */
+.fl-un{font-size:var(--text-lg);margin-top:var(--gap-6)}.fl-long>.fl-un:first-child{margin-top:var(--gap-4)}
+.fl-m{display:flex;flex-wrap:wrap;align-items:center;gap:0 1.2rem;margin-top:var(--gap-5)}.fl-m button,.fl__e{display:inline-flex;align-items:center;min-height:var(--tap);padding:0;border:0;background:none;color:var(--color-heading);font:600 1em/1.4 var(--font-body);cursor:pointer}.fl-m small{font-size:var(--text-sm);color:var(--color-text-secondary)}.fl-m .ink-under::after{clip-path:inset(0);bottom:-.42em}.fl__g .fl__e{font-weight:500;color:inherit}.fl__e .ink-under{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.25em}
+
+/* What is going, while it fades (`../filter/close-up.svelte.ts`) */
+.fl-go{position:absolute;inset:0;pointer-events:none;z-index:0;clip-path:inset(0 -9rem -100vh)}
+
+/* Play them in turn */
+.fl-p{display:inline-flex;align-items:center;gap:.55rem;min-height:var(--tap);padding:0;border:0;background:none;color:var(--color-heading);font:600 1em/1.4 var(--font-body);text-align:left;cursor:pointer}.fl-p .ink-i{width:1.15rem;height:1.15rem}.fl-p .ink-under::after{bottom:-.42em}.fl-p:hover .ink-under::after{clip-path:inset(0)}
+
+@media (max-width:63.99rem){.fl-line{flex-wrap:wrap;gap:0 .9rem}.fl-q{flex:1 0 100%}}
+/* Very narrow, or very large text: the button is its lines alone. Its word is still read out. */
+@media (max-width:22rem){.fl-b>.ink-under{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
+@media (prefers-reduced-motion:reduce){.fl.is-new{animation:none}}
