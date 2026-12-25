@@ -31,8 +31,19 @@
   import type { SubscriptionTier } from '$lib/types';
   import type { JourneyCardView } from '$lib/page-builder';
   import type { PricingFaqItem } from '@codex/validation';
-  import { emphasise, type MessagePart } from '$lib/pricing/emphasis';
+  import type { MessagePart } from '$lib/pricing/emphasis';
   import { createChange } from '$lib/pricing/change.svelte';
+  import {
+    changeTitle,
+    clearedMoveWords,
+    confirmLabel,
+    creditNote,
+    keepFirstWords,
+    thenWords,
+    twoStepsWords,
+    waitWords,
+    whileMovingWords,
+  } from '$lib/pricing/change-words';
   import { createKeep } from '$lib/pricing/keep.svelte';
   import {
     maxAnnualSavings,
@@ -54,7 +65,6 @@
   import {
     formatDate,
     formatPrice,
-    formatPriceCompact,
     formatSentenceDate,
   } from '$lib/utils/format';
   import { buildJourneyUrl, buildPlatformUrl } from '$lib/utils/subdomain';
@@ -141,44 +151,12 @@
     },
   });
 
-  const tierChangeTitle = $derived.by(() => {
-    const tier = change.tier;
-    if (!tier) return '';
-    switch (change.step) {
-      case 'keep_first':
-        return m.pricing_change_title_upgrade({ plan: tier.name });
-      case 'interval_while_moving':
-        return billingInterval === 'year'
-          ? m.pricing_change_title_billing_year()
-          : m.pricing_change_title_billing_month();
-      case 'two_steps':
-        return m.pricing_change_title_two_steps_year({ plan: tier.name });
-    }
-    const preview = change.preview;
-    // Leaving yearly billing waits for the year's end (Codex-2hxff.97): the
-    // same plan is a billing switch, another plan is "billed monthly".
-    if (preview?.billingChange && preview.takesEffect === 'period_end') {
-      return tier.id === standing.tierId
-        ? m.pricing_change_title_billing_month()
-        : m.pricing_change_title_two_steps_month({ plan: tier.name });
-    }
-    if (preview?.takesEffect === 'period_end') {
-      return change.replacing
-        ? m.pricing_change_title_instead({ plan: tier.name })
-        : m.pricing_change_title_switch({ plan: tier.name });
-    }
-    return (preview ? preview.isUpgrade : change.upgrade)
-      ? m.pricing_change_title_upgrade({ plan: tier.name })
-      : m.pricing_change_title_switch({ plan: tier.name });
-  });
-  /**
-   * A price inside a sentence, as the waiting lines are drawn: "£12 a
-   * month", with pence only when there are some (Codex-2hxff.97). The
-   * summary above keeps "£12.00/mo".
-   */
-  function priceInWords(cents: number): string {
-    return cents % 100 === 0 ? formatPriceCompact(cents) : formatPrice(cents);
-  }
+  const wait = $derived(
+    change.preview && change.tier
+      ? waitWords(change.preview, change.tier, standing, change.replacing)
+      : null
+  );
+
   /**
    * Each outcome takes focus as it appears: the button pressed may have
    * gone with the notice, and the line is what changed.
@@ -1269,7 +1247,7 @@
 <Dialog.Root bind:open={change.open} closeFocus={change.closeFocus}>
   <Dialog.Content size="sm">
     <Dialog.Header>
-      <Dialog.Title>{tierChangeTitle}</Dialog.Title>
+      <Dialog.Title>{changeTitle(change, standing, billingInterval)}</Dialog.Title>
     </Dialog.Header>
 
     <Dialog.Body>
@@ -1283,30 +1261,7 @@
              Continue keeps the current plan (no money moves), then the
              usual upgrade preview is fair to the penny. -->
         <p class="tier-change-wait" data-testid="tier-change-keep-first">
-          {#if standing.pendingMove.kind === 'billing'}
-            {@render emphasised(
-              emphasise(
-                m.pricing_change_keep_first_billing,
-                {
-                  date: formatSentenceDate(standing.pendingMove.effectiveAt),
-                  plan: change.tier.name,
-                },
-                ['date']
-              )
-            )}
-          {:else}
-            {@render emphasised(
-              emphasise(
-                m.pricing_change_keep_first,
-                {
-                  movingTo: standing.pendingMove.tierName,
-                  date: formatSentenceDate(standing.pendingMove.effectiveAt),
-                  plan: change.tier.name,
-                },
-                ['movingTo']
-              )
-            )}
-          {/if}
+          {@render emphasised(keepFirstWords(standing.pendingMove, change.tier))}
         </p>
         {#if change.keepError}
           <Alert variant="error">{change.keepError}</Alert>
@@ -1314,11 +1269,7 @@
       {:else if change.step === 'interval_while_moving' && standing.pendingMove}
         <!-- A billing switch while a move waits (Q3, page 1 state 12). -->
         <Alert variant="info" data-testid="tier-change-interval-while-moving">
-          {m.pricing_change_interval_while_moving({
-            movingTo: standing.pendingMove.tierName,
-            date: formatSentenceDate(standing.pendingMove.effectiveAt),
-            currentPlan: standing.planName,
-          })}
+          {whileMovingWords(standing.pendingMove, standing.planName)}
         </Alert>
         {#if change.keepError}
           <Alert variant="error">{change.keepError}</Alert>
@@ -1331,31 +1282,9 @@
              (Codex-2hxff.97), so there is no "to monthly" second step. -->
         <p class="tier-change-wait">{m.pricing_change_two_steps_lede()}</p>
         <ol class="tier-change-steps" data-testid="tier-change-two-steps">
-          <li>
-            {@render emphasised(
-              emphasise(
-                m.pricing_change_two_steps_first,
-                {
-                  target: m.pricing_change_plan_on_billing_month({ plan: change.tier.name }),
-                  currentPlan: standing.planName,
-                  date: standing.periodEnd ? formatSentenceDate(standing.periodEnd) : '',
-                },
-                ['target', 'date']
-              )
-            )}
-          </li>
-          <li>
-            {@render emphasised(
-              emphasise(
-                m.pricing_change_two_steps_second_to_year,
-                {
-                  plan: change.tier.name,
-                  billing: m.pricing_change_billing_year(),
-                },
-                ['billing']
-              )
-            )}
-          </li>
+          {#each twoStepsWords(change.tier, standing) as words, i (i)}
+            <li>{@render emphasised(words)}</li>
+          {/each}
         </ol>
       {:else}
         <Awaits value={change.previewLoading ? PENDING : true}>
@@ -1392,134 +1321,21 @@
             </ul>
           {/if}
           <div class="tier-change-summary__line tier-change-summary__line--recurring">
-            {#if change.preview.billingChange}
-              <!-- The monthly bill waits for the year's end (Codex-2hxff.97). -->
-              <dt>
-                {m.pricing_change_then_month({ price: formatPrice(change.preview.billingChange.amountCents) })}
-              </dt>
-              <dd class="tier-change-summary__period">
-                {m.pricing_change_starting({ date: formatSentenceDate(change.preview.billingChange.effectiveAt) })}
-              </dd>
-            {:else}
-              <dt>
-                {change.preview.newRecurringInterval === 'month'
-                  ? m.pricing_change_then_month({ price: formatPrice(change.preview.newRecurringAmountCents) })
-                  : m.pricing_change_then_year({ price: formatPrice(change.preview.newRecurringAmountCents) })}
-              </dt>
-              <dd class="tier-change-summary__period">
-                {m.pricing_change_starting({ date: formatSentenceDate(change.preview.currentPeriodEnd) })}
-              </dd>
-            {/if}
+            <dt>{thenWords(change.preview).bills}</dt>
+            <dd class="tier-change-summary__period">
+              {thenWords(change.preview).starting}
+            </dd>
           </div>
         </dl>
-        {#if change.preview.billingChange}
-          <!-- Leaving yearly billing waits for the end of the year paid for
-               (Codex-2hxff.97, states A1, B1, C1, D1): nothing is credited. -->
-          {@const billing = change.preview.billingChange}
-          {@const replaces = change.preview.replaces}
-          {@const samePlan = change.tier.id === standing.tierId}
+        {#if wait}
           <p class="tier-change-wait" data-testid="tier-change-wait">
-            {#if change.preview.takesEffect === 'now'}
-              {@render emphasised(
-                emphasise(
-                  change.preview.amountDueCents > 0
-                    ? m.pricing_change_upgrade_then_billing_month
-                    : m.pricing_change_same_price_then_billing_month,
-                  {
-                    plan: change.tier.name,
-                    date: formatSentenceDate(billing.effectiveAt),
-                  },
-                  ['plan', 'date']
-                )
-              )}
-            {:else if samePlan}
-              {@render emphasised(
-                emphasise(
-                  m.pricing_change_wait_billing_month,
-                  {
-                    date: formatSentenceDate(billing.effectiveAt),
-                    price: priceInWords(billing.amountCents),
-                  },
-                  ['date', 'price']
-                )
-              )}
-            {:else if replaces && replaces.tierId === change.tier.id && replaces.interval === 'year'}
-              <!-- The same plan, waiting on yearly billing (D1): "instead of
-                   £50 a year". -->
-              {@render emphasised(
-                emphasise(
-                  m.pricing_change_wait_billing_instead,
-                  {
-                    currentPlan: standing.planName,
-                    date: formatSentenceDate(billing.effectiveAt),
-                    plan: change.tier.name,
-                    price: priceInWords(billing.amountCents),
-                    movingPrice: priceInWords(replaces.amountCents),
-                  },
-                  ['currentPlan', 'date', 'plan', 'price']
-                )
-              )}
-            {:else}
-              {@render emphasised(
-                emphasise(
-                  m.pricing_change_wait_plan_and_billing_month,
-                  {
-                    currentPlan: standing.planName,
-                    date: formatSentenceDate(billing.effectiveAt),
-                    plan: change.tier.name,
-                    price: priceInWords(billing.amountCents),
-                  },
-                  ['currentPlan', 'date', 'plan', 'price']
-                )
-              )}
-            {/if}
+            {@render emphasised(wait.line)}
           </p>
-          {#if change.preview.takesEffect === 'period_end' && !change.switchError && !replaces}
-            <p class="tier-change-aside">
-              {samePlan
-                ? m.pricing_change_wait_aside_billing()
-                : m.pricing_change_wait_aside({ currentPlan: standing.planName })}
-            </p>
+          {#if wait.aside && !change.switchError}
+            <p class="tier-change-aside">{wait.aside}</p>
           {/if}
-        {:else if change.preview.takesEffect === 'period_end'}
-          <!-- The decided line (T3): the member keeps what they paid for
-               until the renewal, so there is no credit to mention. -->
-          <p class="tier-change-wait" data-testid="tier-change-wait">
-            {#if change.replacing && standing.pendingMove}
-              {@render emphasised(
-                emphasise(
-                  m.pricing_change_wait_instead,
-                  {
-                    currentPlan: standing.planName,
-                    date: formatSentenceDate(change.preview.currentPeriodEnd),
-                    plan: change.tier.name,
-                    movingTo: standing.pendingMove.tierName,
-                  },
-                  ['currentPlan', 'date', 'plan']
-                )
-              )}
-            {:else}
-              {@render emphasised(
-                emphasise(
-                  m.pricing_change_wait,
-                  {
-                    currentPlan: standing.planName,
-                    date: formatSentenceDate(change.preview.currentPeriodEnd),
-                  },
-                  ['currentPlan', 'date']
-                )
-              )}
-            {/if}
-          </p>
-          {#if !change.switchError && !change.replacing}
-            <p class="tier-change-aside">
-              {m.pricing_change_wait_aside({ currentPlan: standing.planName })}
-            </p>
-          {/if}
-        {:else if !change.preview.isUpgrade && change.preview.amountDueCents <= 0 && change.preview.prorationLineItems.length > 0}
-          <p class="tier-change-summary__note">
-            {m.pricing_change_credit_note()}
-          </p>
+        {:else if creditNote(change.preview)}
+          <p class="tier-change-summary__note">{creditNote(change.preview)}</p>
         {/if}
         {#if change.switchError}
           <Alert variant="error">{change.switchError}</Alert>
@@ -1527,14 +1343,7 @@
             <!-- Step 2 refused after step 1 cleared the move (page 1 state
                  8): it is not put back by itself. -->
             <p class="tier-change-aside" data-testid="tier-change-move-cleared">
-              {change.clearedMove.kind === 'billing'
-                ? m.pricing_change_declined_after_keep_billing({
-                    currentPlan: standing.planName,
-                  })
-                : m.pricing_change_declined_after_keep({
-                    currentPlan: standing.planName,
-                    movingTo: change.clearedMove.tierName,
-                  })}
+              {clearedMoveWords(change.clearedMove, standing.planName)}
             </p>
           {/if}
         {/if}
@@ -1621,18 +1430,7 @@
           loading={change.switching === change.tier.id}
           data-testid="tier-change-dialog-confirm"
         >
-          {change.preview.takesEffect === 'period_end'
-            ? m.pricing_change_confirm_on({
-                date: formatSentenceDate(
-                  change.preview.billingChange?.effectiveAt ??
-                    change.preview.currentPeriodEnd
-                ),
-              })
-            : change.preview.amountDueCents > 0
-              ? m.pricing_change_confirm_pay({
-                  amount: formatPrice(change.preview.amountDueCents),
-                })
-              : m.pricing_change_confirm_switch()}
+          {confirmLabel(change.preview)}
         </Button>
       {:else if change.previewError}
         <Button
