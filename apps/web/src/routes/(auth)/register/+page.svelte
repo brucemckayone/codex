@@ -24,6 +24,10 @@
 
 <AuthLayout title={m.auth_signup_title()}>
   <form method="POST" use:enhance={handleSubmit} class="auth-form" data-testid="register-form">
+    {#if data.redirect}
+      <input type="hidden" name="redirect" value={data.redirect} />
+    {/if}
+
     {#if form?.error}
       <div class="auth-error" role="alert" data-testid="register-form-error">
         <p>{form.error}</p>

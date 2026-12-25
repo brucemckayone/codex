@@ -1,74 +1,115 @@
 import { COOKIES } from '@codex/constants';
-import { getCookieConfig, buildServiceUrl as getServiceUrl } from '@codex/urls';
+import {
+  getCookieConfig,
+  buildServiceUrl as getServiceUrl,
+  safeReturnPath,
+} from '@codex/urls';
 import { logger } from '$lib/observability';
 import {
   extractSessionToken,
   extractSessionTokenFromBody,
 } from '$lib/server/auth-utils';
+import { followThisSpace, homeOf, withReturn } from '$lib/server/joining';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ url, platform, cookies }) => {
+/**
+ * The link in "confirm your email". Opened the first time, it confirms the
+ * address, signs the person in and follows the space it opens on: all here on
+ * the server, because a mail scanner is often the first to open it, and the
+ * person must find the same thing done.
+ *
+ * `next` is where to send them on, and is always safe to go to. Opened again,
+ * the link signs nobody in (`signedIn: false`) and follows nothing, so it
+ * can't undo a later unfollow: `next` is then sign in, which goes on to the
+ * page they came from. That is a success: their email is confirmed.
+ *
+ * `why` says what helps: `expired`, the link is no use any more and a new one
+ * is; `failed`, we could not ask, and the same link may work in a moment.
+ */
+export const load: PageServerLoad = async ({
+  url,
+  platform,
+  cookies,
+  locals,
+}) => {
   const token = url.searchParams.get('token');
+  const back = safeReturnPath(url.searchParams.get('redirect'));
 
   // Pre-fill the "resend verification" form (set at registration). Lets a user
   // request a fresh link without re-typing their address. Absent → empty field.
-  const pendingEmail = cookies.get(COOKIES.PENDING_VERIFICATION_EMAIL) ?? null;
+  const email = cookies.get(COOKIES.PENDING_VERIFICATION_EMAIL) ?? null;
 
   if (!token) {
     // Post-registration landing — user needs to check their inbox
+    return { status: 'pending' as const, email, redirect: back };
+  }
+
+  const answer = await confirm(token, platform);
+  if (typeof answer === 'string') {
+    return { status: 'error' as const, why: answer, email, redirect: back };
+  }
+
+  const next = back ?? homeOf(url);
+  if (answer.sessionToken) {
+    cookies.set(
+      COOKIES.SESSION_NAME,
+      answer.sessionToken,
+      getCookieConfig(platform?.env, url.host, {
+        maxAge: COOKIES.SESSION_MAX_AGE,
+      })
+    );
     return {
-      status: 'pending' as const,
-      email: pendingEmail,
+      status: 'success' as const,
+      next,
+      signedIn: true,
+      followed: await followThisSpace(url, platform, cookies),
     };
   }
 
-  try {
-    const authUrl = getServiceUrl('auth', platform?.env);
+  // Confirmed before now. Signed in already, they simply go on.
+  const signedIn = locals.user != null;
+  return {
+    status: 'success' as const,
+    next: signedIn ? next : withReturn('/login', back),
+    signedIn,
+    followed: null,
+  };
+};
 
-    // BetterAuth exposes verify-email as a GET endpoint with token as query param.
-    // Use redirect: 'manual' to capture Set-Cookie headers from the response
-    // before BetterAuth redirects — fetch follows redirects by default and
-    // drops intermediate Set-Cookie headers.
-    const verifyUrl = new URL(`${authUrl}/api/auth/verify-email`);
+/** Ask the auth worker. A session comes only with the first confirmation. */
+async function confirm(
+  token: string,
+  platform: App.Platform | undefined
+): Promise<{ sessionToken: string | null } | 'expired' | 'failed'> {
+  try {
+    // BetterAuth exposes verify-email as a GET endpoint with token as query
+    // param. `redirect: 'manual'` keeps the Set-Cookie of an answer that
+    // redirects: fetch follows by default and drops it.
+    const verifyUrl = new URL(
+      `${getServiceUrl('auth', platform?.env)}/api/auth/verify-email`
+    );
     verifyUrl.searchParams.set('token', token);
     const res = await fetch(verifyUrl.toString(), { redirect: 'manual' });
 
-    // BetterAuth returns 302 on success (redirect) or 200 with session
-    if (!res.ok && !res.redirected && res.status !== 302) {
-      return {
-        status: 'error' as const,
-        error: 'Invalid or expired verification link.',
-        email: pendingEmail,
-      };
+    // It refuses a link with a 401 or a 400. Anything else that is not a yes
+    // (too many requests, a worker that is down) says nothing about the link.
+    if (res.status === 400 || res.status === 401) return 'expired';
+    if (!res.ok && res.status !== 302) {
+      logger.error('Verify email not answered', { status: res.status });
+      return 'failed';
     }
 
-    // Capture session if returned (autoSignInAfterVerification)
-    // Try Set-Cookie headers first, then fall back to response body
-    let sessionToken = extractSessionToken(res);
-    if (!sessionToken) {
-      const body = await res.json().catch(() => ({}));
-      sessionToken = extractSessionTokenFromBody(
-        body as Record<string, unknown>
+    // Set-Cookie headers first, then the response body.
+    const sessionToken =
+      extractSessionToken(res) ??
+      extractSessionTokenFromBody(
+        (await res.json().catch(() => ({}))) as Record<string, unknown>
       );
-    }
-    if (sessionToken) {
-      const cookieConfig = getCookieConfig(platform?.env, url.host, {
-        maxAge: COOKIES.SESSION_MAX_AGE,
-      });
-      cookies.set(COOKIES.SESSION_NAME, sessionToken, cookieConfig);
-    }
-
-    return {
-      status: 'success' as const,
-    };
+    return { sessionToken };
   } catch (err) {
     logger.error('Verify email error', {
       error: err instanceof Error ? err.message : String(err),
     });
-    return {
-      status: 'error' as const,
-      error: 'An unexpected error occurred.',
-      email: pendingEmail,
-    };
+    return 'failed';
   }
-};
+}
