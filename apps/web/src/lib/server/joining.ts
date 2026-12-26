@@ -20,19 +20,28 @@ export function withReturn(path: string, page: string | null): string {
 }
 
 /**
- * The header that tells the auth worker where "confirm your email" should
- * open: here, with the page to go back to. For every request that may send
- * that email.
+ * The header that tells the auth worker where the link in an email should
+ * open: at this address, whichever space's it is.
+ */
+const opensHere = (url: URL, path: string): Record<string, string> => ({
+  [HEADERS.JOINED_FROM]: `${url.origin}${path}`,
+});
+
+/**
+ * For every request that may send "confirm your email": its link opens here,
+ * with the page to go back to.
  */
 export function joinedFrom(
   url: URL,
   redirect: unknown
 ): Record<string, string> {
   const page = safeReturnPath(redirect);
-  return {
-    [HEADERS.JOINED_FROM]: `${url.origin}${withReturn('/verify-email', page)}`,
-  };
+  return opensHere(url, withReturn('/verify-email', page));
 }
+
+/** For the request that sends the link for a new password. */
+export const forgottenFrom = (url: URL): Record<string, string> =>
+  opensHere(url, '/reset-password');
 
 /** Where somebody goes with no page to go back to: For you, or the Library. */
 export function homeOf(url: URL): string {

@@ -383,6 +383,22 @@ describe('loadFront', () => {
     expect(load.leadPeople).not.toBeNull();
   });
 
+  it('tells no portals from portals that could not be read', async () => {
+    api({ listPublishedJourneys: async () => [] });
+    const none = await loadFront({ platform: undefined, org: ORG });
+    expect(none.portals).toEqual([]);
+    expect(none.failed).toEqual([]);
+
+    api({
+      listPublishedJourneys: async () => {
+        throw new Error('worker down');
+      },
+    });
+    const unread = await loadFront({ platform: undefined, org: ORG });
+    expect(unread.portals).toEqual([]);
+    expect(unread.failed).toEqual(['portals']);
+  });
+
   it('catches every failed read, draws its fallback and marks it', async () => {
     const boom = async () => {
       throw new Error('worker down');
@@ -401,6 +417,13 @@ describe('loadFront', () => {
       org: ORG,
       onFail: (part) => failed.push(part),
     });
+    // The page is told of the four it waits for; the other two are null.
+    expect([...load.failed].sort()).toEqual([
+      'catalogue',
+      'portals',
+      'stats',
+      'tiers',
+    ]);
     expect(load).toMatchObject({
       pieces: [],
       catalogue: { joinCount: 0, cheapestCents: null },

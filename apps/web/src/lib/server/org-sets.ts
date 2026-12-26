@@ -80,6 +80,8 @@ export interface SetsOrg {
 export interface SetsContext {
   now?: Date;
   appIcon?: () => Promise<boolean>;
+  /** The space's look names a portal's stages on its card. Asked with the portals. */
+  namesStages?: () => Promise<boolean>;
   /**
    * The request's one read of the org's portals, shared by the frame's two
    * reads of the sets: a topic awaits the portals' counts and streams the
@@ -168,9 +170,9 @@ const PORTAL_FIELDS = {
   world: true,
   lettered: true,
   categorySlugs: true,
-  // The large card names its stages. Some 95 bytes over the wire for four
-  // portals, 1.3 kB for a full page of 48.
-  stageNames: true,
+  // Sent only where the look draws them (`namesStages`): some 95 bytes over
+  // the wire for four portals, 1.3 kB for a full page of 48.
+  stageNames: false,
 } satisfies Record<keyof TopicPortal, boolean>;
 
 /** Each topic's number of the org's first portals, as a topic's page reads them. */
@@ -196,7 +198,11 @@ function countsOf(
  * org's slug (every reader falls back to the page's org); a portal sends its
  * card's fields alone. Nothing reads a piece's fields to change them.
  */
-function compact(catalogue: OrgCatalogue, orgSlug: string): void {
+function compact(
+  catalogue: OrgCatalogue,
+  orgSlug: string,
+  namesStages: boolean
+): void {
   const once = new Map<string, unknown>();
   const shared = <T>(value: T): T => {
     const key = JSON.stringify(value);
@@ -225,6 +231,7 @@ function compact(catalogue: OrgCatalogue, orgSlug: string): void {
         ][]) {
           if (sent && field in row) card[field] = row[field];
         }
+        if (namesStages && row.stageNames) card.stageNames = row.stageNames;
         if (row.categorySlugs) card.categorySlugs = shared(row.categorySlugs);
         if (row.includedInTierIds) {
           card.includedInTierIds = shared(row.includedInTierIds);
@@ -265,6 +272,9 @@ export async function readCatalogue(
   }
   const portalsRead =
     want('portals') || want('portalCounts') ? context.portalsRead : undefined;
+  const namesStages = want('portals')
+    ? (context.namesStages ?? (async () => false))().catch(() => false)
+    : false;
   const [kinds, topics, portals, people, plans, appIcon] = await Promise.all([
     want('kinds')
       ? Promise.all(TYPES.map((type) => readKind(api, org.id, type, described)))
@@ -311,7 +321,7 @@ export async function readCatalogue(
     ...(plans ? { plans } : {}),
     ...(appIcon !== undefined ? { appIcon } : {}),
   };
-  compact(catalogue, org.slug);
+  compact(catalogue, org.slug, await namesStages);
   if (!catalogue.kinds) return catalogue;
   // Start here rides with the kinds: picked from them, as they are read.
   const start = startPickOf(forYouNewestOf(catalogue));

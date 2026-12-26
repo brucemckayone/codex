@@ -13,7 +13,7 @@ import { and, type Database, eq, notATestSend, schema } from '@codex/database';
 import { workerFetch } from '@codex/security';
 import { buildServiceUrl as getServiceUrl } from '@codex/urls';
 import { sendEmailToWorker } from '@codex/worker-utils';
-import { confirmationLink } from './confirmation-link';
+import { confirmationLink, newPasswordLink } from './emailed-links';
 import { LINK_HOURS } from './link-hours';
 import type { AuthBindings } from './types';
 
@@ -77,12 +77,14 @@ export async function sendVerificationEmail(
 }
 
 /**
- * Send a password reset email.
+ * Send a password reset email. `request` is the one that asked for it: it says
+ * which space they were on.
  */
 export async function sendPasswordResetEmail(
   env: AuthBindings,
   user: { name?: string | null; email: string },
-  resetUrl: string
+  token: string,
+  request?: Request
 ): Promise<void> {
   await sendViaNotificationsApi(env, {
     to: user.email,
@@ -91,7 +93,7 @@ export async function sendPasswordResetEmail(
     category: 'transactional',
     data: {
       userName: user.name || 'there',
-      resetUrl,
+      resetUrl: newPasswordLink(env.WEB_APP_URL ?? '', token, request),
       expiryHours: String(LINK_HOURS.resetPassword),
     },
   });

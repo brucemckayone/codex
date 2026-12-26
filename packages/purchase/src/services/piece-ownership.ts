@@ -11,7 +11,7 @@ import {
   purchases,
   stagePractices,
 } from '@codex/database/schema';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, gt, isNull, or } from 'drizzle-orm';
 
 /** They bought it, or a portal they bought opens it to them. */
 export async function ownsPiece(
@@ -47,6 +47,9 @@ async function boughtPortalOpens(
   customerId: string,
   contentId: string
 ): Promise<boolean> {
+  // Another time at every press, so no kept answer is ever found again: it
+  // decides whether they are charged. Never round it.
+  const asOf = new Date();
   const [grant] = await db
     .select({ id: entitlements.id })
     .from(entitlements)
@@ -69,7 +72,7 @@ async function boughtPortalOpens(
         eq(entitlements.userId, customerId),
         eq(entitlements.source, 'course_purchase'),
         isNull(entitlements.revokedAt),
-        sql`(${entitlements.expiresAt} IS NULL OR ${entitlements.expiresAt} > now())`
+        or(isNull(entitlements.expiresAt), gt(entitlements.expiresAt, asOf))
       )
     )
     .limit(1);
