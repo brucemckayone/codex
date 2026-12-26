@@ -6226,5 +6226,9 @@
   "drawn_search_go_on": "Type a little more. From three letters on, everything here is searched.",
   "drawn_visit_rights": "© {year} {platform}. All rights reserved.",
   "drawn_menu_creators": "The people who make what is here",
-  "drawn_plans_you_pay": "You pay {price} now"
+  "drawn_plans_you_pay": "You pay {price} now",
+  "drawn_piece_next_in": "Next in {portal}",
+  "drawn_player_in_library": "It is in your library",
+  "drawn_choice_takeout": "Take it out of Carry on",
+  "drawn_kind_far": "{kind}. {far}"
 }

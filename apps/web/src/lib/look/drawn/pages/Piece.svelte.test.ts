@@ -106,9 +106,14 @@ vi.mock('$lib/piece/peek-state.svelte', () => ({
 }));
 
 /** What this browser holds of the space: nothing, for a visitor. */
-const copy = vi.hoisted(() => ({ catalogue: undefined as unknown }));
+const copy = vi.hoisted(() => ({
+  catalogue: undefined as unknown,
+  activity: undefined as unknown,
+}));
 vi.mock('$lib/org-copy/org-copy.svelte', () => ({
-  orgCopy: { sets: () => ({ catalogue: copy.catalogue }) },
+  orgCopy: {
+    sets: () => ({ catalogue: copy.catalogue, activity: copy.activity }),
+  },
 }));
 
 const { default: Piece } = await import('./Piece.svelte');
@@ -242,6 +247,7 @@ beforeEach(() => {
   given.taste = null;
   peek.controls = undefined;
   copy.catalogue = undefined;
+  copy.activity = undefined;
   rows = [];
   Object.assign(player, { piece: null, started: false, queue: [] });
   vi.clearAllMocks();
@@ -692,6 +698,59 @@ describe('what goes with it', () => {
     } as Opened);
     expect(find('aside')).toBeNull();
     expect(words('.pc-near')).toContain('Piece one');
+  });
+
+  it('is the next practice of a portal of theirs it is in, before anything near it', async () => {
+    copy.activity = {
+      yours: {
+        ok: true,
+        value: [
+          {
+            title: 'Bone Deep',
+            courseId: 'c',
+            courseSlug: 'bone-deep',
+            open: true,
+            disputeHold: null,
+            path: {
+              stages: [
+                {
+                  practices: [
+                    {
+                      n: 0,
+                      contentId: dataOf().content.id,
+                      slug: 'this',
+                      title: 'This',
+                      contentType: 'video',
+                      seconds: 1200,
+                      state: 'next',
+                    },
+                    {
+                      n: 1,
+                      contentId: 'far',
+                      slug: 'far',
+                      title: 'Night Breathing',
+                      contentType: 'audio',
+                      seconds: 600,
+                      state: 'later',
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+        ],
+      },
+    };
+    await draw(dataOf(), beside([row('one'), row('far')]));
+    expect(words('.pc-n h2')).toBe('Next in Bone Deep');
+    expect(words('.pc-nx b')).toBe('Night Breathing');
+    expect(words('.pc-nx')).toContain('Recording, 10 min');
+    expect(find('.pc-nx')?.getAttribute('href')).toBe(
+      '/journeys/bone-deep/dashboard?at=far'
+    );
+    // Said there, so not again in the row.
+    expect(words('.pc-near')).toContain('Piece one');
+    expect(words('.pc-near')).not.toContain('Piece far');
   });
 
   it('is what they lined up, when something is', async () => {

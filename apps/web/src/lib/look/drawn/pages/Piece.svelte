@@ -57,7 +57,7 @@
   import Photo from '../parts/Photo.svelte';
   import Row from '../parts/Row.svelte';
   import { cardOf, choicesFor, HOLDS_NOTHING, opensTo, pieceHref } from '../piece';
-  import { afterThis, NEAR, nearThis } from '../piece/beside';
+  import { afterThis, NEAR, nearThis, nextInPortal } from '../piece/beside';
   import Doing from '../piece/Doing.svelte';
   import type { DrawnPieceProps } from '../piece/props';
   import PartOf from '../piece/PartOf.svelte';
@@ -174,7 +174,25 @@
   const isOpen = (piece: Piece) => opensTo(forYouPieceOf(piece), access);
   const of = $derived({ id: content.id, contentType: kind, topics: content.categorySlugs ?? [] });
   const hrefOf = (piece: Piece) => pieceHref(page.url, forYouPieceOf(piece), data.org?.slug ?? '');
-  const after = $derived(open && !beside && all ? afterThis(of, all, isOpen, finished) : null);
+  /** Their portals, with their paths, where this browser holds them. */
+  const yours = $derived(browser && content.organizationId ? orgCopy.sets(content.organizationId)?.activity?.yours : undefined);
+  /** The one good thing after it: the next practice of a portal of theirs it is in, else something near it. */
+  const after = $derived.by(() => {
+    if (!open || beside) return null;
+    const next = yours?.ok ? nextInPortal(yours.value, content.id) : null;
+    if (next) {
+      const { id, title, href, kind } = next;
+      const listed = all?.find((piece) => piece.id === id);
+      return {
+        ...{ id, title, href, kind, words: `words:practice/${id}` },
+        image: listed ? cardOf(forYouPieceOf(listed)).image : null,
+        what: whatIs(kind, next.seconds),
+        over: m.drawn_piece_next_in({ portal: next.portal }),
+      };
+    }
+    const near = all && afterThis(of, all, isOpen, finished);
+    return near && { ...cardOf(forYouPieceOf(near)), href: hrefOf(near), words: `words:piece/${near.id}`, over: m.drawn_piece_after() };
+  });
   /** What waits to play after this one, while this one plays. */
   const queued = $derived(opened.upNext ? player.queue[0] : null);
   /** In its topic, when every piece of the space is held; else the few the page read of who made it. */
@@ -205,7 +223,7 @@
           planCents: plan?.priceMonthly ?? null,
           planRest,
           portal: opened.portalPending ? undefined : opened.portal && { title: opened.portal.title, href: opened.portal.salesHref },
-          next: after && { title: after.title, href: hrefOf(after) },
+          next: after && { title: after.title, href: after.href },
           to: {
             pricing: `/pricing?for=${encodeURIComponent(content.slug)}&returnTo=${encodeURIComponent(path)}`,
             membership: '/membership',
@@ -399,13 +417,12 @@
         </a>
       </aside>
     {:else}
-      {#each after && !opened.upNext ? [after] : [] as piece (piece.id)}
-        {@const card = cardOf(forYouPieceOf(piece))}
+      {#each after && !opened.upNext ? [after] : [] as card (card.id)}
         <aside class="pc-n" aria-labelledby="{named}-n">
-          <h2 id="{named}-n">{m.drawn_piece_after()}</h2>
-          <a class="pc-nx" href={hrefOf(piece)}>
-            <Photo src={card.image} kind={card.kind} sizes="19rem" travels="picture:piece/{piece.id}" />
-            <span><b data-travels="words:piece/{piece.id}">{card.title}</b>{card.what}</span>
+          <h2 id="{named}-n">{card.over}</h2>
+          <a class="pc-nx" href={card.href}>
+            <Photo src={card.image} kind={card.kind} sizes="19rem" travels="picture:piece/{card.id}" />
+            <span><b data-travels={card.words}>{card.title}</b>{card.what}</span>
           </a>
         </aside>
       {/each}
