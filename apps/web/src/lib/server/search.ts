@@ -184,7 +184,7 @@ export async function readSearchStart(
   if (input.kind) scope.contentType = input.kind;
   if (input.topic) scope.category = input.topic;
 
-  const [topicsRead, catalogue, popular, access, portals, enrolled] =
+  const [topicsRead, catalogue, popular, held, portals, enrolled] =
     await Promise.all([
       readTopics(api, orgId),
       settled('catalogue', orgId, () => readEveryPiece(api, scope)),
@@ -211,6 +211,10 @@ export async function readSearchStart(
           ),
     ]);
 
+  // All or nothing, as `readCardAccess`: a portal of theirs that was not read
+  // is not one they do not have, and nothing may give it a price.
+  const access: ForYouRead<ForYouAccess> =
+    visitor || (enrolled.ok && portals.ok) ? held : { ok: false };
   const enrolledIds = new Set(
     enrolled.ok ? enrolled.value.map((e) => e.course.id) : []
   );
