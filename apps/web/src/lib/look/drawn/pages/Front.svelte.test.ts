@@ -135,7 +135,7 @@ let shown: ReturnType<typeof mount> | null = null;
 function open(props: object = {}, of: FrontPage = front()) {
   shown = mount(Front, {
     target: document.body,
-    props: { front: of, topics: [], people, tiers: [{}], ...props },
+    props: { front: of, topics: [], people, tiers: [{}], failed: [], ...props },
   });
   flushSync();
 }
@@ -252,6 +252,29 @@ describe('what was not read, and what there is none of', () => {
     open({ people: null });
     expect(text()).toContain('Who carries this could not be read just now.');
     expect(link('Try again')).toBeDefined();
+  });
+
+  it.each([
+    ['the portals', ['portals'], 'The portals could not be read just now.'],
+    ['the pieces', ['catalogue'], 'The library could not be read just now.'],
+  ])('says so of %s, and offers to ask again', (_what, failed, said) => {
+    const none = front({ pieces: [] }, { portalRows: [] });
+    open({ failed }, none);
+    expect(text()).toContain(said);
+    expect(all('.fp .dr-quiet')).toHaveLength(1);
+    expect(link('Try again')?.getAttribute('href')).toBe('/');
+    if (shown) unmount(shown);
+    // None of either is not a failure, and nothing is said of it.
+    open({}, none);
+    expect(all('.fp .dr-quiet')).toHaveLength(0);
+  });
+
+  it('with nothing read at all, says it of what is in here once', () => {
+    const counts = { pieces: 0, films: 0, recordings: 0, essays: 0, people: 0 };
+    const none = front({ pieces: [], counts }, { portalRows: [] });
+    open({ failed: ['catalogue', 'stats'], topics: null }, none);
+    expect(text()).toContain('What is in here could not be read just now.');
+    expect(all('.fp .dr-quiet')).toHaveLength(1);
   });
 
   it('says nothing of nobody', () => {

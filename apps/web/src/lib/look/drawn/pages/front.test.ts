@@ -308,7 +308,7 @@ describe('whose it is', () => {
   });
 
   it('tells not read from nobody', () => {
-    const reads = { topics: [], tiers: [] };
+    const reads = { topics: [], tiers: [], failed: [] };
     const lost = drawnFront(front(), { ...reads, people: null });
     expect([lost.carrier, lost.carrierLost]).toEqual([null, true]);
     const none = drawnFront(front(), { ...reads, people: [] });
