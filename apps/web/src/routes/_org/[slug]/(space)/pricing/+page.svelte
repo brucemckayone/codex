@@ -302,6 +302,8 @@
       theirs = answer;
     });
 
+    // Told several things at once (a phone turned, a window made lower), each
+    // goes by the last of them: how it stands now.
     // Observer 1: tier cards leaving viewport → sticky allowed.
     let tierObserver: IntersectionObserver | undefined;
     // Observer 2: trust strip entering viewport → sticky suppressed so it
@@ -311,8 +313,8 @@
     const setupTierObserver = () => {
       if (tierCardsRef && !tierObserver) {
         tierObserver = new IntersectionObserver(
-          ([entry]) => {
-            tierCardsOutOfView = !entry.isIntersecting;
+          (reports) => {
+            tierCardsOutOfView = !reports[reports.length - 1].isIntersecting;
           },
           { threshold: 0 }
         );
@@ -323,8 +325,8 @@
     const setupTrustObserver = () => {
       if (trustStripRef && !trustObserver) {
         trustObserver = new IntersectionObserver(
-          ([entry]) => {
-            trustStripInView = entry.isIntersecting;
+          (reports) => {
+            trustStripInView = reports[reports.length - 1].isIntersecting;
           },
           { threshold: 0.3 }
         );
