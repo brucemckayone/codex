@@ -37,7 +37,7 @@
   import { type DrawnPageProps, OFFER_PARAM } from '../props';
   import { lightColours } from './colours';
   import { startLight } from './light';
-  import { deepestOf, linesOf, MANY, rowOf, tellStages, turnOf } from './words';
+  import { deepestOf, linesOf, MANY, rowOf, tellStages, titleOf, turnOf } from './words';
 
   const { doc, brand, signedIn, links, guideImage, film }: DrawnPageProps = $props();
 
@@ -245,7 +245,7 @@
       {#if signedIn}<a href={links.you}>You</a>{:else}<a href={links.signIn}>Sign in</a>{/if}
     </nav>
     <div class="head">
-      <h1 id="title" class="big lit ink" data-own><Lines set={linesOf(doc.title, track)} last /></h1>
+      <h1 id="title" class="big lit ink" data-own><Lines set={titleOf(doc.title, track)} last /></h1>
       {#if doc.line}<p class="line">{doc.line}</p>{/if}
       {#if doc.guide}<p class="led">Led by {doc.guide.name}</p>{/if}
     </div>

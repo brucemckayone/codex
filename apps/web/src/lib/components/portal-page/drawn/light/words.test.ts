@@ -4,7 +4,14 @@
  */
 import { describe, expect, it } from 'vitest';
 import { stageArc } from '$lib/components/ui/PortalWorld/world-model';
-import { deepestOf, linesOf, rowOf, tellStages, turnOf } from './words';
+import {
+  deepestOf,
+  linesOf,
+  rowOf,
+  tellStages,
+  titleOf,
+  turnOf,
+} from './words';
 
 const stages = (n: number) =>
   Array.from({ length: n }, (_, i) => stageArc(i, n));
@@ -72,6 +79,19 @@ describe('what is said at the turn', () => {
     const about = `${'A long way of saying it, '.repeat(4)}and on. Short.`;
     expect(turnOf(about)).toEqual({ dark: null, sky: null, rest: about });
   });
+});
+
+it.each([
+  // Each word on its own line: the widest is a third narrower than "The Decent".
+  ['The Decent Into Madness', 4],
+  // One line more would be no larger: its longest word stands alone already.
+  ['Return to the Shoreline', 3],
+  ['Ancestral Threads', 2],
+  ['Home', 1],
+])('gives the title one more line only where its letters grow: %s', (title, n) => {
+  const { tall } = titleOf(title, -0.035);
+  expect(tall.ends).toHaveLength(n);
+  expect(tall.em).toBeLessThanOrEqual(linesOf(title, -0.035).tall.em);
 });
 
 it('sets a text in more lines on a phone, and loses no word', () => {

@@ -81,6 +81,9 @@ function box(this: Element): DOMRect {
   const [y, high] = layout().get(this) ?? [0, LINE];
   return new DOMRect(60, y - top, this === root() ? width : 300, high);
 }
+// A page is walked here from its top to its end, frame by frame: a second or two, and many times that on a busy machine.
+vi.setConfig({ testTimeout: 60_000 });
+
 beforeEach(() => {
   asked = [];
   still = false;

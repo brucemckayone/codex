@@ -48,6 +48,14 @@ export function linesOf(text: string, track: number): Lines {
   return { words, wide: set(9), tall: set(3) };
 }
 
+/** A title may take one line more on a phone, where that lets its letters be a good deal larger. */
+export function titleOf(text: string, track: number): Lines {
+  const set = linesOf(text, track);
+  const n = set.tall.ends.length;
+  const more = evenLines(set.words, n + 1, track);
+  return n < 4 && more.em < 0.85 * set.tall.em ? { ...set, tall: more } : set;
+}
+
 /** How far to the right a stage stands in the overview, and how large. */
 export function rowOf(
   says: string,

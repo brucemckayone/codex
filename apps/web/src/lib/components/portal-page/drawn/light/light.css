@@ -552,7 +552,6 @@
   }
   .prs h3 {
     font-size: clamp(1.3rem, 1.95vw, 2.3rem);
-    letter-spacing: -0.015em;
     line-height: 1.15;
     overflow-wrap: anywhere;
     text-wrap: balance;
@@ -885,7 +884,7 @@
     white-space: nowrap;
   }
   .sum .per {
-    font-size: 0.31em;
+    font-size: 0.27em;
     letter-spacing: -0.02em;
   }
   .keep {
