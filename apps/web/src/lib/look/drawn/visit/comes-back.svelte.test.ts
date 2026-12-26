@@ -14,7 +14,10 @@ const kit = vi.hoisted(() => ({
   url: new URL('http://marrow.test/explore'),
   landed: [] as ((move: unknown) => void)[],
 }));
-vi.mock('$app/state', () => ({ page: kit }));
+vi.mock('$app/state', () => ({
+  page: kit,
+  navigating: { to: null },
+}));
 vi.mock('$app/navigation', async (original) => ({
   ...(await original<object>()),
   afterNavigate: (then: (move: unknown) => void) => {

@@ -4,7 +4,7 @@ export const COOKIES = {
    * How long somebody stays signed in after their last visit: the session's
    * life in the auth worker and the browser cookie's, which are one number.
    */
-  SESSION_MAX_AGE: 60 * 60 * 24 * 7, // 7 days
+  SESSION_MAX_AGE: 60 * 60 * 24 * 30, // 30 days (owner, 2026-12-26)
   /**
    * A visit renews a session once it is this old. Shorter than SESSION_MAX_AGE,
    * always: at the same length the renewal falls due as the session runs out,

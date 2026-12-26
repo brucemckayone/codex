@@ -20,7 +20,6 @@
   import { FEW } from '$lib/kinds/view';
   import type { ExploreShelves } from '$lib/org-copy/views/explore';
   import type { ForYouRead } from '$lib/for-you/types';
-  import { reducedMotion } from '$lib/motion/view-transition';
   import { makersOf, type TopicPortal } from '$lib/topics/page';
   import * as m from '$paraglide/messages';
   import { BEEN_NOWHERE, leading, waysIn } from '../explore/order';
@@ -211,10 +210,6 @@
   let end = $state<HTMLElement | null>(null);
   $effect(() => watch(line, (entry) => (past = gone(entry))));
   $effect(() => watch(end, (entry) => (ending = entry.isIntersecting || gone(entry))));
-  const back = () => {
-    line?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
-    line?.querySelector<HTMLElement>('input')?.focus({ preventScroll: true });
-  };
 
   /** Said as a list changes, and not as the page opens. */
   let told = $state('');
@@ -279,7 +274,8 @@
       {#snippet join()}<Join orgId={org.id} {signedIn} href={way} />{/snippet}
     </VisitorFind>
     <div class="xv-pin" class:in-dark={dark} hidden={!past || ending} {@attach drawIn.follow}>
-      <button type="button" onclick={back}><span>{name} <small>{asList ? found.length || gatesFound.length : all.length}</small></span></button>
+      <!-- The choices come up over the page where it is, and not the keyboard. -->
+      <button type="button" aria-haspopup="dialog" aria-expanded={filter.sheet} onclick={filter.press}><span>{name} <small>{asList ? found.length || gatesFound.length : all.length}</small></span></button>
       <Join orgId={org.id} {signedIn} href={way} />
     </div>
   {/if}

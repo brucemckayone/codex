@@ -11,6 +11,7 @@
   import { usePaymentsDue } from '$lib/membership/payments-due.svelte';
   import type { LayoutUser, SubscriptionTier } from '$lib/types';
   import { drawMoves } from '../move/while-it-stands';
+  import { watchSteps } from '../parts/step.svelte';
   import Menu from './Menu.svelte';
   import Panel from './Panel.svelte';
   import TopBar from './TopBar.svelte';
@@ -52,6 +53,8 @@
 
   // While this stands, the look draws the moves between the pages.
   onMount(drawMoves);
+  // And whatever is raised over a page takes its step back before they go on.
+  watchSteps();
 </script>
 
 <Panel {org} {user} {portals} {fold} {onFoldChange} {onSearch} {membership} />

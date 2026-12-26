@@ -58,11 +58,11 @@
   {#if save}
     <button type="button" aria-pressed={saved} onclick={keep}><Icon name={saved ? 'saved' : 'save'} />{saved ? m.piece_saved() : m.piece_save()}</button>
   {/if}
-  <!-- In one place, the one or the other: Share stays where it is. -->
+  <!-- In one place, the one or the other, as wide as the longer: Share stays where it is. -->
   {#if plays && !live}
-    <button type="button" onclick={next}><Icon name="next" />{m.piece_play_next()}</button>
+    <button type="button" onclick={next}><Icon name="next" /><span class="pc-or" data-or={m.drawn_step_start_again()}>{m.piece_play_next()}</span></button>
   {:else if plays}
-    <button type="button" onclick={again}><Icon name="left" />{m.drawn_step_start_again()}</button>
+    <button type="button" onclick={again}><Icon name="left" /><span class="pc-or" data-or={m.piece_play_next()}>{m.drawn_step_start_again()}</span></button>
   {/if}
   <ShareButton {shared}><Icon name="share" />{m.piece_share()}</ShareButton>
 </div>

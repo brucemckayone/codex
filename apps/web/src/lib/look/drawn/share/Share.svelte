@@ -11,6 +11,7 @@
   import * as m from '$paraglide/messages';
   import Icon from '../parts/Icon.svelte';
   import Sheet from '../parts/Sheet.svelte';
+  import { step } from '../parts/step.svelte';
   import Inside from './Inside.svelte';
   import type { Shared } from './shared';
   import { SHEET } from './sheet';
@@ -28,6 +29,8 @@
   const dark = document.querySelector('.org-layout[data-ground="dark"]') !== null;
   const title = $derived(m.drawn_share_this({ what: whatWord(shared.kind) }));
   const close = () => (open = false);
+  // Back puts it away. The Sheet makes its own step.
+  step(() => !narrow && open, close);
 </script>
 
 <svelte:head><link rel="stylesheet" href={SHEET.href} /></svelte:head>

@@ -1575,7 +1575,8 @@ export class OrganizationService extends BaseService {
    * Get public aggregate statistics for an organization.
    *
    * Returns content counts by type, total duration, creator count,
-   * and total views. All counts exclude soft-deleted and unpublished items.
+   * and total views. What the public catalogue does not list is in none of
+   * them: deleted, unpublished, closed, or only inside a portal.
    *
    * @param slug - Organization slug
    * @returns Aggregate statistics for hero section display
@@ -1585,12 +1586,14 @@ export class OrganizationService extends BaseService {
     try {
       const org = await this.findOrgIdBySlugOrThrow(slug);
 
-      // A CLOSED item is counted nowhere the catalogue hides it (owner U11,
-      // review L7).
+      // An item is counted nowhere the catalogue hides it: not a CLOSED one
+      // (owner U11, review L7), nor one that is only inside a portal (owner,
+      // 2026-12-26; Codex-i1o4a).
       const publishedContentFilter = and(
         eq(content.organizationId, org.id),
         eq(content.status, 'published'),
         isNull(content.deletedAt),
+        eq(content.courseOnly, false),
         notClosedToNewViewers()
       );
 

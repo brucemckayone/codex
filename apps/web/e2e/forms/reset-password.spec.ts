@@ -189,6 +189,9 @@ test.describe('Reset Password Form', () => {
     const link = `/reset-password?token=${await tokenSentTo(email)}`;
     const setPassword = async (password: string) => {
       await page.goto(link);
+      // Awake first: sent before, it goes the way of a page with no script,
+      // which has a test of its own (`(auth)/__tests__/reset-password.ssr`).
+      await page.waitForLoadState('networkidle');
       await page.fill('input[name="_password"]', password);
       await page.fill('input[name="_confirmPassword"]', password);
       await page.click('button[type="submit"]');
@@ -202,6 +205,7 @@ test.describe('Reset Password Form', () => {
     await expect(page.getByText(/Password reset successfully/)).toBeHidden();
 
     await page.goto('/login');
+    await page.waitForLoadState('networkidle');
     await page.fill('input[name="email"]', email);
     await page.fill('input[name="password"]', old);
     await page.click('button[type="submit"]');

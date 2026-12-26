@@ -15,9 +15,10 @@
   import LongList from '../filter/LongList.svelte';
   import TakeOff from '../filter/TakeOff.svelte';
   import { pieceHref, playableOf } from '../piece';
+  import { quietLast } from '../quiet';
   import { capital, numberWord } from '../say';
   import type { Where } from './been';
-  import { widened } from './choose';
+  import { inOrderOf, widened } from './choose';
   import { addressIn, type Choosing, hereWords, portalsHere, unsaid } from './groups';
   import { listed } from './list';
   import type { IsOpen } from './order';
@@ -58,6 +59,10 @@
   /** With a length asked for: the ones that give none are said, never quietly left out. */
   const missing = $derived(of.chosen.len ? unsaid(of) : 0);
   const also = $derived(portalsHere(others ?? 0, found.length));
+  /** Nothing was found: a visitor has the newest to take instead, a row of them. */
+  const instead = $derived(
+    of.visitor && found.length === 0 && others === 0 ? quietLast(inOrderOf(of.all ?? of.pieces, 'new')).slice(0, 4) : []
+  );
   const clear = $derived(away ?? addressIn(of, widened(of.chosen)));
 </script>
 
@@ -88,6 +93,10 @@
       <p><b>{m.drawn_explore_none()}</b></p>
       <p>{m.drawn_explore_none_do()} <a href={clear} data-sveltekit-noscroll>{m.drawn_explore_show_all()}</a></p>
     </div>
+    {#if instead.length > 0 && card}
+      <h2 class="fl-un">{m.drawn_explore_new()}</h2>
+      <ul class="xp-g">{#each instead as piece (piece.id)}<li>{@render card(piece)}</li>{/each}</ul>
+    {/if}
   {/if}
   {#if missing > 0}
     <p class="xp-no">

@@ -240,6 +240,34 @@ function withPlan(
   }
 }
 
+/**
+ * What it takes, as a few large words where the page asks once more at its
+ * end, and as its card says it. Null where nothing is on offer there: it is
+ * open, it was taken away, or it is not known.
+ */
+export function takesSaid(
+  gate: PieceGate,
+  paywall: PlanPaywall
+): string | null {
+  switch (gate.kind) {
+    case 'signIn':
+    case 'followers':
+      return m.drawn_how_join();
+    case 'buy':
+      return m.drawn_how_keep({ price: formatPriceSaid(gate.cents) });
+    case 'plan': {
+      const member =
+        'member' in paywall ? paywall.member : 'currentPlan' in paywall;
+      if (member) return m.drawn_how_other_plan();
+      return gate.buyCents === null
+        ? m.drawn_how_member()
+        : m.drawn_how_either({ price: formatPriceSaid(gate.buyCents) });
+    }
+    default:
+      return null;
+  }
+}
+
 const dayOf = (iso: string): string =>
   new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long' }).format(
     new Date(iso)

@@ -120,6 +120,17 @@ const SIZED_AT_DECLARATION: Record<
       },
     ],
   },
+  // The share drawer shows the very file a chat asks for, so that it is made
+  // before the link is sent: a srcset would fetch another. Where there is none
+  // it is the page's own picture, at the one size of the drawer's card; and
+  // with no picture at all the space's mark, one file of the app's.
+  'lib/look/drawn/share/Inside.svelte': {
+    picture: [
+      /\[shared\.share\?\.url, shared\.picture && getThumbnailUrl\(shared\.picture, 'lg'\)\]/,
+      /const picture = \$derived\(pictures\[lost\]\)/,
+    ],
+    MARK: [/import MARK from '\.\.\/art\/mark-288\.webp\?url'/],
+  },
   // A portal's red engraving is one file, 960 wide, on paper and in the dark:
   // like a logo, there is no other to choose. The photograph it stands in for
   // until it is made has every size, and its `<img>` has a srcset.

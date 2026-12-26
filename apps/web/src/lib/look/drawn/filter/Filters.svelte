@@ -41,7 +41,8 @@
   $effect(() => {
     if (!filter.sheet) sat = false;
   });
-  // Back takes off what was chosen in the sheet, and the sheet with it.
+  // Back puts the sheet down with what was chosen (`../parts/step.svelte`), and
+  // the one after takes the choices off. To another page, it goes with this one.
   afterNavigate(({ type }) => {
     if (type === 'popstate') filter.lower();
   });

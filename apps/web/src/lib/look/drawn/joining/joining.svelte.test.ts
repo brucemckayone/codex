@@ -29,11 +29,12 @@ const { here, navigating, goto, navigations, submitted } = vi.hoisted(() => ({
 }));
 vi.mock('$app/environment', () => ({ browser: true, dev: true }));
 vi.mock('$app/state', () => ({ page: here, navigating }));
-vi.mock('$app/navigation', () => ({
-  goto,
-  afterNavigate: vi.fn(),
-  onNavigate: (run: (move: unknown) => unknown) => navigations.push(run),
-}));
+vi.mock('$app/navigation', async () =>
+  (await import('$tests/utils/kit')).navigation({
+    goto,
+    onNavigate: (run: (move: unknown) => unknown) => navigations.push(run),
+  })
+);
 vi.mock('$app/forms', () => ({
   enhance: (_: HTMLFormElement, submit: (sent: unknown) => unknown) => {
     submitted.by = submit;

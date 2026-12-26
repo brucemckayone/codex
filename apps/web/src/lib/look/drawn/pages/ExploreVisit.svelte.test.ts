@@ -24,8 +24,13 @@ const { here, goto } = vi.hoisted(() => ({
   goto: vi.fn(),
 }));
 vi.mock('$app/environment', () => ({ browser: true, dev: true }));
-vi.mock('$app/state', () => ({ page: here }));
-vi.mock('$app/navigation', () => ({ afterNavigate: vi.fn(), goto }));
+vi.mock('$app/state', () => ({ page: here, navigating: { to: null } }));
+vi.mock('$app/navigation', () => ({
+  afterNavigate: vi.fn(),
+  beforeNavigate: vi.fn(),
+  goto,
+  pushState: vi.fn(),
+}));
 vi.mock('$lib/piece/join', () => ({ joinSpace: vi.fn() }));
 const { startWater } = vi.hoisted(() => ({ startWater: vi.fn() }));
 vi.mock('../water/start', () => ({ startWater }));
@@ -223,10 +228,12 @@ describe('Explore, for a visitor', () => {
       })
     );
     expect(listed()).toEqual(['a free read', 'a sold read']);
-    expect(link('To mend')?.getAttribute('href')).toBe(
-      '/explore?category=healing'
+    expect(link('Breath')?.getAttribute('href')).toBe(
+      '/explore?category=breath'
     );
+    // The one that is on goes off when it is pressed again.
     expect(link('To mend')?.getAttribute('aria-current')).toBe('true');
+    expect(link('To mend')?.getAttribute('href')).toBe('/explore');
     for (const a of root.querySelectorAll<HTMLAnchorElement>('.xp-c a')) {
       expect(a.getAttribute('href')).not.toMatch(/topic=|kind=|\/watch/);
     }
@@ -250,6 +257,35 @@ describe('Explore, for a visitor', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('has the newest to take instead where nothing is found, and only there', async () => {
+    const day = (n: number) => `2026-12-0${n}T00:00:00.000Z`;
+    const pieces = [1, 2, 3, 4, 5].map((n) =>
+      aPiece(`of day ${n}`, { publishedAt: day(n) } as Partial<Piece>)
+    );
+    // The newest of all is never put first: it is one of the five.
+    pieces.push(
+      aPiece('held', { slug: 'held', publishedAt: day(9) } as Partial<Piece>)
+    );
+    const kinds = byKind(pieces);
+    await show({ kinds }, '/explore?q=nothing+like+it');
+    expect(text()).toContain(m.drawn_explore_none());
+    expect(headings()).toContain(m.drawn_explore_new());
+    expect(listed()).toEqual(['of day 5', 'of day 4', 'of day 3', 'of day 2']);
+    close();
+    await show({ kinds }, '/explore?q=day');
+    expect(headings()).not.toContain(m.drawn_explore_new());
+  });
+
+  it('brings the choices up from the short line of a phone, and never the keyboard', async () => {
+    await show();
+    const short = root.querySelector<HTMLElement>('.xv-pin button');
+    expect(short?.getAttribute('aria-expanded')).toBe('false');
+    short?.click();
+    flushSync();
+    expect(short?.getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).not.toBe(field());
   });
 
   it('counts the portals that were found by themselves, and each kind of thing under its name', async () => {
@@ -333,7 +369,8 @@ describe('Explore, for a visitor', () => {
     const slugs = [...root.querySelectorAll('.xv-t')].map((way) =>
       way.getAttribute('href')
     );
-    expect(ask.turned()).toBe(slugs.indexOf('/explore?category=breath'));
+    // The one that is on: its way leads off again.
+    expect(ask.turned()).toBe(slugs.indexOf('/explore'));
     expect(root.querySelector('.xv-top .st')).toBeNull();
     // It cannot be drawn after all: the streams are.
     ask.onstill();

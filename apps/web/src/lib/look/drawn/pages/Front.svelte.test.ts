@@ -14,6 +14,7 @@ import {
   vi,
 } from 'vitest';
 import type { FrontPage } from '$lib/front/front-page';
+import * as m from '$paraglide/messages';
 import {
   flushSync,
   mount,
@@ -52,6 +53,8 @@ vi.mock('$lib/components/player/hls-attach', () => ({
   attachHls: vi.fn(async () => () => {}),
 }));
 
+import { NOTHING } from '../explore/choose';
+import { readVisitor, visitorAddress } from '../explore/visitor';
 import Front from './Front.svelte';
 
 const front = (input: object = {}, more: object = {}): FrontPage =>
@@ -215,6 +218,16 @@ describe('for a stranger', () => {
       'Terms',
       'Privacy',
     ]);
+  });
+});
+
+describe('what is for sale', () => {
+  it('is what Explore shows by its own choice of it', () => {
+    open();
+    const href = link(m.drawn_front_keep_go())?.getAttribute('href') ?? '';
+    expect(href).toBe(visitorAddress({ ...NOTHING, who: 'buy' }));
+    const { searchParams } = new URL(href, 'http://here.test');
+    expect(readVisitor(searchParams, []).who).toBe('buy');
   });
 });
 

@@ -5,6 +5,7 @@ import type { pieceOf } from '$lib/kinds/filters';
 import type { GatedPiece } from '$lib/piece/gate';
 import type { OpenedPiece, PieceOpened } from '$lib/piece/opened.svelte';
 import type { ContentHeld } from '$lib/server/content-detail';
+import type { SharePicture } from '$lib/utils/image';
 
 export interface DrawnPieceProps {
   data: Omit<PieceOpened, 'content' | 'org'> & {
@@ -19,6 +20,8 @@ export interface DrawnPieceProps {
         shaderPreset?: PieceStream['shaderPreset'];
         publishedAt?: string | Date | null;
         createdAt?: string | Date | null;
+        /** The picture a link to it shows in a chat. */
+        share?: SharePicture | null;
         mediaItem?: {
           durationSeconds?: number | null;
           thumbnailUrl?: string | null;

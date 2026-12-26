@@ -276,9 +276,13 @@ beforeEach(() => {
   Object.assign(player, { piece: null, started: false, queue: [] });
   vi.clearAllMocks();
 });
-afterEach(() => {
+/** The page as it stands goes, for the next one in the same test. */
+function drop() {
   if (component) unmount(component);
   component = null;
+}
+afterEach(() => {
+  drop();
   document.body.innerHTML = '';
   document.head.innerHTML = '';
   vi.unstubAllGlobals();
@@ -823,6 +827,59 @@ describe('what goes with it', () => {
     expect(words('.pc-near')).toContain('£12.99 to keep');
   });
 
+  it('asks once more at its end what it takes, of somebody it is shut to', async () => {
+    const shut = {
+      ...beside([row('one')]),
+      access: { ...OPEN, ...SHUT },
+    } as Opened;
+    await draw(dataOf({ priceCents: 799 }), shut);
+    const end = find('.pc-near ~ .pc-in');
+    expect(end?.querySelector('h2')?.textContent).toBe('£7.99 to keep');
+    // The same step as at the top, with a form of its own.
+    expect(end?.querySelector('form button')?.textContent?.trim()).toBe(
+      'Keep it for £7.99'
+    );
+    expect(find('.pc-a form')).not.toBeNull();
+    drop();
+    await draw(dataOf({ isFollowerGated: true }), {
+      ...shut,
+      held: null,
+      signedIn: false,
+    } as Opened);
+    expect(words('.pc-in h2')).toBe(m.drawn_how_join());
+    expect(find('.pc-in .dr-btn')?.getAttribute('href')).toContain('/register');
+  });
+
+  it.each([
+    ['open to them', {}],
+    ['given back', { ...SHUT, revocationReason: 'refund' }],
+    ['not known yet', { ...SHUT, loading: true }],
+  ] as const)('asks nothing at the end of a piece that is %s', async (_, access) => {
+    await draw(dataOf({ priceCents: 799 }), {
+      ...beside([row('one'), row('two')]),
+      access: { ...OPEN, ...access },
+    } as Opened);
+    expect(find('.pc-near')).not.toBeNull();
+    expect(find('.pc-in')).toBeNull();
+  });
+
+  it('asks nothing twice in a phone’s sheet, or where nothing stands between', async () => {
+    peek.controls = { toFull: vi.fn() };
+    const shut = {
+      ...beside([row('one')]),
+      access: { ...OPEN, ...SHUT },
+    } as Opened;
+    await draw(dataOf({ priceCents: 799 }), shut);
+    expect(find('.pc-in')).toBeNull();
+    peek.controls = undefined;
+    drop();
+    await draw(dataOf({ priceCents: 799 }), {
+      ...beside([]),
+      access: { ...OPEN, ...SHUT },
+    } as Opened);
+    expect(find('.pc-in')).toBeNull();
+  });
+
   it('with nothing beside it has no row, no heading and no bones', async () => {
     await draw(dataOf(), beside([]));
     expect(find('.pc-near')).toBeNull();
@@ -969,7 +1026,7 @@ describe('Share, pressed by a member', () => {
   });
 
   it('carries the piece and nothing of who sends it', async () => {
-    await share({ isFree: true });
+    await share({});
     // The space's own address, on the host of this test.
     const link = 'http://marrow.marrow.test/content/bone-song';
     const hrefs = [...(drawer()?.querySelectorAll('a') ?? [])].map(

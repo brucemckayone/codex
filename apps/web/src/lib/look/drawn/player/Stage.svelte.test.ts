@@ -16,6 +16,7 @@ import {
   unmount,
 } from '$tests/utils/component-test-utils.svelte';
 import type { Step } from '../piece/step';
+import Next from './Next.svelte';
 import { room } from './room.svelte';
 import Stage from './Stage.svelte';
 
@@ -28,7 +29,11 @@ vi.mock('$lib/remote/library.remote', () => ({
 const who = vi.hoisted(() => ({ user: null as null | { id: string } }));
 vi.mock('$app/state', () => ({
   page: { url: new URL('http://marrow.test/content/a'), state: {}, data: who },
+  navigating: { to: null },
 }));
+vi.mock('$app/navigation', async () =>
+  (await import('$tests/utils/kit')).navigation()
+);
 
 /** On a phone a card opens its piece in a sheet, and this is that sheet's. */
 const peek = vi.hoisted(() => ({
@@ -67,6 +72,8 @@ let media: HTMLVideoElement;
 let play: ReturnType<typeof vi.spyOn>;
 let detach: () => void;
 let component: ReturnType<typeof mount> | null = null;
+/** What the layout keeps beside it. */
+const beside: ReturnType<typeof mount>[] = [];
 const one = <T extends HTMLElement = HTMLElement>(css: string) =>
   document.querySelector<T>(css);
 const words = (css: string) =>
@@ -119,6 +126,7 @@ beforeEach(() => {
 afterEach(() => {
   if (component) unmount(component);
   component = null;
+  for (const one of beside.splice(0)) unmount(one);
   player.close();
   player.onFace('video', null);
   player.drawn = false;
@@ -244,6 +252,70 @@ describe('while it plays', () => {
     expect(document.documentElement.dataset.room).toBeUndefined();
     expect(one('.film')?.style.transform).toBe('');
     expect(media.pause).not.toHaveBeenCalled();
+  });
+
+  it('has one step in the history on the whole screen, taken back once whichever way it is left', async () => {
+    beside.push(mount(Next, { target: document.body }));
+    // A page under a card's sheet has a stage of its own.
+    beside.push(
+      mount(Stage, {
+        target: document.body,
+        props: { piece: piece('under'), stream: stream('under') },
+      })
+    );
+    const steps = () => history.state?.['sveltekit:states']?.raised ?? 0;
+    const back = vi.spyOn(history, 'go');
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('hover: none'),
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    open();
+    plays();
+    const ways: Record<string, () => void> = {
+      Escape: () => key('Escape'),
+      'its button': () => one('[data-tool="full"]')?.click(),
+      'a finger': () => pullsDown('.film__s'),
+    };
+    for (const [way, leave] of Object.entries(ways)) {
+      back.mockClear();
+      key('f');
+      await vi.waitFor(() => expect(steps(), way).toBe(1));
+      leave();
+      flushSync();
+      expect(document.documentElement.dataset.room, way).toBeUndefined();
+      await vi.waitFor(() => expect(steps(), way).toBe(0));
+      await new Promise((done) => setTimeout(done, 30));
+      expect(back.mock.calls, way).toEqual([[-1]]);
+    }
+    // Cinema is the page itself, and has none.
+    key('t');
+    await new Promise((done) => setTimeout(done, 30));
+    expect(steps()).toBe(0);
+    key('t');
+  });
+
+  it('comes off the whole screen by Back, and plays on where it stood', async () => {
+    beside.push(mount(Next, { target: document.body }));
+    const back = vi.spyOn(history, 'go');
+    open();
+    plays();
+    const stands = one('.film');
+    key('f');
+    await vi.waitFor(() =>
+      expect(history.state?.['sveltekit:states']?.raised).toBe(1)
+    );
+    back.mockClear();
+    history.back();
+    await vi.waitFor(() =>
+      expect(document.documentElement.dataset.room).toBeUndefined()
+    );
+    await new Promise((done) => setTimeout(done, 30));
+    // Back was theirs, and nothing goes back after it.
+    expect(back).not.toHaveBeenCalled();
+    expect(one('.film')).toBe(stands);
+    expect(media.pause).not.toHaveBeenCalled();
+    expect(player.big).toBe(true);
   });
 
   it('leaves cinema and the whole screen for good, and stands where it stood', () => {

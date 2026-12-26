@@ -8,7 +8,7 @@
 .dr-over.shr-t{display:flex;align-items:center;gap:1.4rem;padding-block:1.6rem .5rem}
 .dr-over.shr-in{padding-block:.4rem 2.1rem}
 .dr-over.shr-t .shr-h{margin:0 auto 0 0;font:500 var(--text-h2)/1.15 var(--font-heading);letter-spacing:-.015em;color:var(--color-heading)}
-.shr-t button{display:grid;place-items:center;width:var(--tap);height:var(--tap);margin-right:-.7rem;border:0;background:none;color:inherit;cursor:pointer}
+.shr-t button{flex:none;display:grid;place-items:center;width:var(--tap);height:var(--tap);margin-right:-.7rem;border:0;background:none;color:inherit;cursor:pointer}
 
 /* The card as it arrives in a chat: the picture, and what is said of it, on a lighter paper. */
 .shr__c{margin:0;padding:.45rem .45rem .8rem;background:var(--color-surface);border-radius:1.15rem 1rem 1.2rem .95rem/1rem 1.2rem .95rem 1.15rem}

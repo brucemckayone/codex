@@ -1,7 +1,9 @@
 <!--
   @component One thing Search found, in a line: a small picture, its name with
   what was typed marked, what it is and how it is had, and the part of its
-  description that matched where nothing else says why it is here.
+  description that matched where nothing else says why it is here. A piece
+  says how far they are in it, or that they have finished it, and has the
+  little menu every list gives it.
 
   `best`: the first of them. It stands larger, and always says a little of
   what it is. One of the quiet pictures (`../quiet`) stays small there too.
@@ -11,7 +13,10 @@
   import { markParts, type ScopeContext, type SearchHit } from '$lib/search/screen';
   import * as m from '$paraglide/messages';
   import Engraving from '../parts/Engraving.svelte';
+  import CardMenu from '../parts/CardMenu.svelte';
+  import type { ChoicesOf } from '../parts/choices';
   import Icon from '../parts/Icon.svelte';
+  import Line from '../parts/Line.svelte';
   import Photo from '../parts/Photo.svelte';
   import Yours from '../parts/Yours.svelte';
   import { isQuiet } from '../quiet';
@@ -28,6 +33,10 @@
     yours: ScopeContext['yours'];
     /** How it is had, in words; null where that is not known. */
     how: string | null;
+    /** How far they are in it (`../explore/been`); none for a portal, nor for a visitor. */
+    far?: { what: string; at: number | null; finished: boolean } | null;
+    /** What its menu is made from; without it there is none. */
+    choices?: (() => ChoicesOf) | null;
     topicWords: TopicWords;
     holds: Holds;
     /** Who made it is worth saying: there is more than one maker here. */
@@ -37,7 +46,7 @@
     onopen: (hit: SearchHit) => void;
   }
 
-  const { hit, href, tokens, access, yours, how, topicWords, holds, makers, best = false, level = 3, onopen }: Props = $props();
+  const { hit, href, tokens, access, yours, how, far = null, choices = null, topicWords, holds, makers, best = false, level = 3, onopen }: Props = $props();
   const uid = $props.id();
 
   const takes = $derived(
@@ -71,7 +80,7 @@
 
 {#snippet marked(text: string)}{#each markParts(text, tokens) as part, i (i)}{#if part.mark}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}{/snippet}
 
-<li class={['it', best && 'sr__b']} data-small={best && small ? '' : undefined}>
+<li class={['it', best && 'sr__b']} data-id={hit.key} data-small={best && small ? '' : undefined}>
   <div class="it__a">
     {#if hit.portal}
       <span class="it__p it__p--art" data-travels="drawing:portal/{hit.portal.courseId}">
@@ -99,10 +108,23 @@
       </svelte:element>
       <span class="it__m" id="{uid}-m">
         {#if theirs}<Yours />{/if}
-        {what}{#if makers && hit.maker}. {m.drawn_search_maker({ maker: hit.maker.name })}{/if}{#if how && !theirs}. {how}{/if}
+        {#if far?.finished}<Icon name="check" /><span class="hid">{m.drawn_finished()}</span>{/if}{far?.what ?? what}{#if makers && hit.maker}. {m.drawn_search_maker({ maker: hit.maker.name })}{/if}{#if how && !theirs}. {how}{/if}
       </span>
+      {#if far && far.at !== null}
+        <span
+          class="it__at"
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(far.at * 100)}
+          aria-label={m.card_progress_label({ title: hit.title })}
+        >
+          <Line at={far.at} />
+        </span>
+      {/if}
       {#if within}<span class="sr__p">{m.drawn_search_within()} {@render marked(within)}</span>{/if}
       {#if said && (best || !within)}<span class="sr__p">{@render marked(said)}</span>{/if}
     </div>
   </div>
+  {#if choices}<CardMenu title={hit.title} class="it__b" of={choices} />{/if}
 </li>

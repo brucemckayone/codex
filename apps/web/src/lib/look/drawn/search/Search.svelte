@@ -26,12 +26,16 @@
   import { orgCopy } from '$lib/org-copy/org-copy.svelte';
   import { orgWords } from '$lib/org-copy/words.svelte';
   import { filterGroups, LIST_PAGE, NO_SCOPE, passesScope, RECENT_SHOWN, type ScopeNames, type SearchHit, type SearchKind, scopeOn } from '$lib/search/screen';
+  import { forYouPieceOf } from '$lib/org-copy/views/for-you';
   import { createSearch } from '$lib/search/search-screen.svelte';
   import { buildJourneyUrl } from '$lib/utils/subdomain';
   import * as m from '$paraglide/messages';
+  import { saidOf } from '../explore/been';
+  import { been } from '../explore/been.svelte';
   import { STREAMS, waysIn } from '../explore/order';
   import { onceJoined, visitorHow } from '../explore/visitor';
   import { carry } from '../filter/carry';
+  import { closesUp } from '../filter/close-up.svelte';
   import { createFilter } from '../filter/filter.svelte';
   import FilterButton from '../filter/FilterButton.svelte';
   import Filters from '../filter/Filters.svelte';
@@ -40,7 +44,7 @@
   import type { IconName } from '../draw/icons';
   import Failed from '../parts/Failed.svelte';
   import Icon from '../parts/Icon.svelte';
-  import { HOLDS_NOTHING } from '../piece';
+  import { cardOf, choicesFor, HOLDS_NOTHING } from '../piece';
   import { isQuiet } from '../quiet';
   import { countPieces, howPiece, howPortal } from '../say';
   import { addressOf, soughtIn } from './address';
@@ -218,6 +222,14 @@
     return visitor ? visitorHow(piece, access, !!page.data.user) : howPiece(piece, access);
   };
 
+  /** What they have begun and finished here. Of a visitor nothing is known, and nothing is offered but the thing itself. */
+  const mine = been(() => (visitor ? null : org.id));
+  const farIn = ({ piece }: SearchHit) => (visitor || !piece ? null : saidOf(mine.where, cardOf(forYouPieceOf(piece))));
+  const choicesIn = (hit: SearchHit) => {
+    const { piece } = hit;
+    return visitor || !piece ? null : () => choicesFor(forYouPieceOf(piece), search.hrefOf(hit), org, access);
+  };
+
   const SIGN: Record<SearchKind, IconName> = { video: 'film', audio: 'recording', written: 'read', portal: 'portals' };
   /** Everything it could show is still on its way: neither here nor from the server. */
   const nothingYet = $derived(search.hits.length === 0 && search.waiting);
@@ -233,10 +245,19 @@
     if (sought) search.seek(sought.words, sought.scope);
   }
 
+  // A choice is seen to be made: what goes fades, and the rest close up. Not a
+  // letter typed: the list would never stand still.
+  let list = $state<HTMLElement | null>(null);
+  closesUp(
+    () => list,
+    () => addressOf('', search.scope)
+  );
+
   const REST_MS = 350;
   const here = $derived(words || scopeOn(search.scope) ? addressOf(words, search.scope) : '');
   $effect(() => {
-    if (!open) return;
+    // What was chosen in the sheet was written on the sheet's own step.
+    if (!open || filter.sheet) return;
     const hash = here;
     // The address follows once the typing rests: a browser counts how often it is written.
     const timer = setTimeout(() => write(hash), REST_MS);
@@ -263,7 +284,7 @@
 <svelte:window onkeydown={search.onKey} onclickcapture={search.notePress} onpointerdowncapture={search.notePress} />
 
 {#snippet row(hit: SearchHit, best = false)}
-  <Row {hit} href={search.hrefOf(hit)} tokens={search.tokens} {access} yours={search.ctx.yours} how={howOf(hit)} {topicWords} {holds} makers={manyMakers} {best} level={best ? 2 : 3} onopen={(hit) => leave(() => search.openResult(hit))} />
+  <Row {hit} href={search.hrefOf(hit)} tokens={search.tokens} {access} yours={search.ctx.yours} how={howOf(hit)} far={farIn(hit)} choices={choicesIn(hit)} {topicWords} {holds} makers={manyMakers} {best} level={best ? 2 : 3} onopen={(hit) => leave(() => search.openResult(hit))} />
 {/snippet}
 
 {#snippet group(kind: SearchKind, hits: readonly SearchHit[], all: number | null)}
@@ -338,7 +359,7 @@
     </form>
 
     {#snippet body()}
-      <div data-sr-body aria-busy={search.waiting}>
+      <div data-sr-body aria-busy={search.waiting} bind:this={list}>
         {#if taken.length > 0}
           <TakeOff {taken} {go} clear={everywhere} after={() => search.field} />
           <p class="sr__else">

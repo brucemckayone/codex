@@ -804,13 +804,15 @@ export function createSearch(of: SearchOf) {
       }
       return;
     }
-    // What is on top of the screen (its Filters) takes the keys: its own Esc
-    // closes it first, so by now it may say it is shut.
+    // What is on top of the screen (its Filters, a result's menu) takes the
+    // keys: its own Esc closes it first, so by now it may say it is shut.
     const target = event.target instanceof Element ? event.target : null;
     if (
       filtersOpen ||
       event.defaultPrevented ||
-      target?.closest('[role="dialog"]:not([data-search-screen])')
+      target?.closest(
+        '[role="dialog"]:not([data-search-screen]), [role="menu"]'
+      )
     ) {
       return;
     }

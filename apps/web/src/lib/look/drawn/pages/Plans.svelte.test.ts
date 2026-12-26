@@ -800,7 +800,7 @@ describe('what waits under "What you get"', () => {
   const NEVER = new Promise<never>(() => {});
   const waits = () => root.querySelector('.pn-gives .pn-list[aria-hidden]');
   /** The letters a shape stands for, line by line. */
-  const letters = (from: ParentNode | null | undefined) =>
+  const letters = (from: Element | null | undefined) =>
     [...(from?.querySelectorAll('p [data-words]') ?? [])].map(
       (shape) => shape.getAttribute('data-words')?.length ?? 0
     );

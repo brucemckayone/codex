@@ -1,11 +1,13 @@
 <!--
   @component One field: its name, a drawn line to write on, and under it what
-  it needs. A password can be shown, once there is a script to show it.
+  it needs. A password can be shown, once there is a script to show it. An
+  email goes along to the next of these pages (`./typed-email`).
 -->
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { HTMLInputAttributes } from 'svelte/elements';
   import * as m from '$paraglide/messages';
+  import { typedEmail } from './typed-email';
 
   interface Props extends Pick<HTMLInputAttributes, 'autocomplete' | 'inputmode' | 'enterkeyhint' | 'required'> {
     id: string;
@@ -48,6 +50,7 @@
     aria-invalid={wrong || doubted ? 'true' : undefined}
     aria-describedby={under ? `${id}-under` : undefined}
     data-testid={testid}
+    {@attach type === 'email' && typedEmail}
   />
   {#if secret && ready}
     <button

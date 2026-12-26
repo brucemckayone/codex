@@ -6,10 +6,14 @@
   Both versions are in the page and the styles show the one that fits
   (`.dr-eng`), so the dark theme swaps them with no script. The one that is
   hidden is `loading="lazy"` and is never fetched.
+
+  In something that can be pressed it takes its cover's colours where it is
+  pointed at (`./takes-colours`).
 -->
 <script lang="ts">
   import { getThumbnailSrcset } from '$lib/utils/image';
   import { ownPicture } from './own-picture';
+  import { takesColours } from './takes-colours';
 
   interface Props {
     engraving?: { paper: string; dark: string } | null;
@@ -50,7 +54,7 @@
   />
 {:else if paper && dark}
   {#if on === 'page'}
-    <img class="dr-eng dr-eng--paper" src={paper} {@attach ownPicture(paper)} width="960" height="640" alt="" decoding="async" loading={eager ? 'eager' : 'lazy'} onerror={() => lost(paper)} />
+    <img class="dr-eng dr-eng--paper" src={paper} {@attach ownPicture(paper)} {@attach takesColours(cover)} width="960" height="640" alt="" decoding="async" loading={eager ? 'eager' : 'lazy'} onerror={() => lost(paper)} />
   {/if}
-  <img class="dr-eng dr-eng--dark" data-on={on} src={dark} {@attach ownPicture(dark)} width="960" height="640" alt="" decoding="async" loading={eager && on === 'dark' ? 'eager' : 'lazy'} onerror={() => lost(dark)} />
+  <img class="dr-eng dr-eng--dark" data-on={on} src={dark} {@attach ownPicture(dark)} {@attach takesColours(cover)} width="960" height="640" alt="" decoding="async" loading={eager && on === 'dark' ? 'eager' : 'lazy'} onerror={() => lost(dark)} />
 {/if}

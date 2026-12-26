@@ -1,13 +1,15 @@
 <!--
   @component The little menu of a card or a line: what can be done with this
   one (`./choices`), in the platform's own menu (its focus, its arrow keys,
-  its place on the screen). Only its drawing is the look's.
+  its place on the screen). Its drawing is the look's, and that Back puts it
+  away (`./step.svelte`).
 -->
 <script lang="ts">
   import * as DropdownMenu from '$lib/components/ui/DropdownMenu';
   import * as m from '$paraglide/messages';
   import { type Choice, type ChoicesOf, choicesOf, savedIsFresh } from './choices';
   import Icon from './Icon.svelte';
+  import { step } from './step.svelte';
 
   interface Props {
     title: string;
@@ -20,6 +22,11 @@
 
   let open = $state(false);
   let choices = $state.raw<Choice[]>([]);
+
+  step(
+    () => open,
+    () => (open = false)
+  );
 
   function onOpenChange(opens: boolean) {
     if (!opens) return;

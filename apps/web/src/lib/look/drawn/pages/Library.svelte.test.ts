@@ -71,7 +71,12 @@ vi.mock('$lib/collections', () => ({
     };
   },
 }));
-vi.mock('$lib/collections/library', () => ({ libraryNeedsRead: () => true }));
+vi.mock('$lib/collections/library', () => ({
+  libraryNeedsRead: () => true,
+  // What a card's menu asks of where they are in a piece (`parts/place`).
+  libraryCollection: { state: new Map() },
+  onLibraryRead: () => {},
+}));
 vi.mock('$lib/collections/saved', () => ({
   savedCollection: { state: new Map() },
   loadSavedFromServer: calls.saved,

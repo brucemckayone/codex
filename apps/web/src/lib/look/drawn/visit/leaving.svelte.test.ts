@@ -12,6 +12,7 @@ import {
 
 vi.mock('$app/state', () => ({
   page: { url: new URL('http://marrow.test/explore'), state: {} },
+  navigating: { to: null },
 }));
 const goto = vi.hoisted(() => vi.fn());
 vi.mock('$app/navigation', async (original) => ({

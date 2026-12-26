@@ -6,6 +6,7 @@
   import { page } from '$app/state';
   import { buildPlatformUrl } from '$lib/utils/subdomain';
   import * as m from '$paraglide/messages';
+  import BrowserBar from '../frame/BrowserBar.svelte';
   import { doors, publicPlaces, quietPlaces } from './places';
 
   interface Props {
@@ -25,6 +26,8 @@
   ]);
   const platform = m.footer_powered_by_platform();
 </script>
+
+<BrowserBar />
 
 <footer class="vf">
   <nav aria-label={m.drawn_visit_more()}>
