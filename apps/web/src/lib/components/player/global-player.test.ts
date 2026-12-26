@@ -130,6 +130,41 @@ describe('a press', () => {
     expect(player.loading).toBe(true);
   });
 
+  test('the film that ended does not begin again while the next one is read', async () => {
+    let answer: (read: unknown) => void = () => {};
+    vi.mocked(getStreamingUrl).mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }) as never
+    );
+    player.start(piece('a'), { stream: stream('a'), queue: [piece('b')] });
+    player.onPlay(media);
+    Object.defineProperty(media, 'ended', { value: true, configurable: true });
+    vi.mocked(media.play).mockClear();
+    player.onEnded();
+    player.goOn();
+    expect(player.piece?.id).toBe('b');
+    // One that ended goes back to its start with `play()`, and says it can play.
+    expect(media.play).not.toHaveBeenCalled();
+    player.onReady(media);
+    expect(media.play).not.toHaveBeenCalled();
+
+    answer({ streamingUrl: 'https://cdn.test/b/index.m3u8' });
+    await vi.waitFor(() => expect(player.loading).toBe(false));
+    player.onReady(media);
+    expect(media.play).toHaveBeenCalledTimes(1);
+  });
+
+  test('nor one whose line is moved in the meantime', async () => {
+    vi.mocked(getStreamingUrl).mockReturnValue(new Promise(() => {}) as never);
+    player.start(piece('a'), { stream: stream('a') });
+    player.start(piece('b'));
+    vi.mocked(media.play).mockClear();
+    player.seek(30);
+    player.onReady(media);
+    expect(media.play).not.toHaveBeenCalled();
+  });
+
   test('it stays small from the press, while its film loads and when it cannot, until it is closed', async () => {
     vi.mocked(getStreamingUrl).mockResolvedValue({
       streamingUrl: 'https://cdn.test/a/index.m3u8',

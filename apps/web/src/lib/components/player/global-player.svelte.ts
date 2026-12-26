@@ -582,9 +582,12 @@ class GlobalPlayer {
     this.muted = muted;
   }
 
-  /** It can play now: a press that asked plays it. */
+  /**
+   * It can play now: a press that asked plays it. While its address is still
+   * being read it is the one before that says so (its line was moved).
+   */
   onReady(el: HTMLMediaElement): void {
-    if (!this.#wantPlay) return;
+    if (!this.#wantPlay || this.loading) return;
     this.#wantPlay = false;
     void el.play().catch(() => {
       // Refused (a tap that did not reach it): it waits, paused, for Play.
@@ -650,10 +653,13 @@ class GlobalPlayer {
    * Inside the tap: play-and-pause the element, which lifts WebKit's
    * gesture restriction on it for good. The pending play is then superseded
    * by the stream's own (or rejected, harmlessly).
+   *
+   * One that ended has played, so it has that already, and `play()` would
+   * take it back to its start: it was heard again under the next one's name.
    */
   #bless(): void {
     const el = this.#host?.media();
-    if (!el || !el.paused) return;
+    if (!el || !el.paused || el.ended) return;
     const p = el.play();
     el.pause();
     p?.catch(() => {});
