@@ -124,7 +124,7 @@ describe('a sheet over a page', () => {
     const stage = stageOf(id);
     const sheet = document.createElement('div');
     sheet.dataset.piecePeek = '';
-    sheet.append(stage.el);
+    sheet.appendChild(stage.el);
     return stage;
   };
   const has = (stage: { piece: PlayablePiece; el: HTMLElement }) => {
