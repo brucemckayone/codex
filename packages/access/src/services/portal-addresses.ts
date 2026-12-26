@@ -50,8 +50,8 @@ interface Standing {
 /**
  * An address that has been public is the portal's for good, for there are links
  * to it. So it is written down when it becomes public, and one from before
- * anybody wrote them down is when the portal first leaves it. A draft's own is
- * not: whoever types a name would take every half of it, too.
+ * anybody wrote them down when its page moves, or is taken down. A draft's own
+ * is not: whoever types a name would take every half of it, too.
  */
 export async function keepPublicAddresses(
   tx: Tx,
@@ -62,14 +62,13 @@ export async function keepPublicAddresses(
 ): Promise<void> {
   const moves = was.slug !== now.slug;
   const wasPublic = was.status === 'published';
-  if (
-    moves &&
-    (wasPublic || (was.publishedAt && !(await hasAddress(tx, courseId))))
-  ) {
-    await leadsTo(tx, organizationId, was.slug, courseId);
-  }
-  if (now.status === 'published' && (moves || !wasPublic)) {
-    await leadsTo(tx, organizationId, now.slug, courseId);
+  const isPublic = now.status === 'published';
+  const leaves = wasPublic
+    ? moves || !isPublic
+    : moves && was.publishedAt && !(await hasAddress(tx, courseId));
+  if (leaves) await keepAddress(tx, organizationId, was.slug, courseId);
+  if (isPublic && (moves || !wasPublic)) {
+    await keepAddress(tx, organizationId, now.slug, courseId);
   }
 }
 
@@ -83,7 +82,7 @@ async function hasAddress(tx: Tx, courseId: string): Promise<boolean> {
 }
 
 /** From now on this address leads to the portal, wherever that goes. */
-async function leadsTo(
+export async function keepAddress(
   tx: Tx,
   organizationId: string,
   slug: string,

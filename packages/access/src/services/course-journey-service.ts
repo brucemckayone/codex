@@ -164,6 +164,7 @@ import { pageRevision } from './page-revision';
 import { touchPortalActivity } from './portal-activity';
 import {
   addressLeadsElsewhere,
+  keepAddress,
   keepPublicAddresses,
   movedAddress,
 } from './portal-addresses';
@@ -3287,9 +3288,10 @@ export class CourseJourneyService extends BaseService {
    * resolves `landing_pages.slug`), so the course follows it. A course keeping
    * its creation-time slug is what let the /explore link (course slug) and the
    * org-landing link (page slug) resolve to different URLs after a rename.
-   * It follows the page that sells it, or did: a second page that never went
-   * out, such as a duplicate, names nothing. Otherwise its first autosave gave
-   * a live portal the copy's title and an address where nobody finds it.
+   * It follows the page that sells it, else one that did. A second page that
+   * never went out, such as a duplicate, names nothing: its first autosave gave
+   * a live portal the copy's title and an address where nobody finds it. And
+   * of two that sell it, the one taken down hands the name to the other.
    *
    * A zero-row update means the subject course is soft-deleted or foreign: the
    * page would then claim a subject whose status/slug it cannot govern, which is
@@ -3323,12 +3325,16 @@ export class CourseJourneyService extends BaseService {
     }
   ): Promise<string | null> {
     let courseStatus: PageStatus = input.status;
-    let namesTheCourse = true;
+    let named = { slug: input.slug, title: input.title };
 
     if (input.status !== CONTENT_STATUS.PUBLISHED) {
       // The other page that sells it, else one that did.
       const [other] = await tx
-        .select({ status: landingPages.status })
+        .select({
+          status: landingPages.status,
+          slug: landingPages.slug,
+          title: landingPages.title,
+        })
         .from(landingPages)
         .where(
           and(
@@ -3340,13 +3346,20 @@ export class CourseJourneyService extends BaseService {
             ne(landingPages.id, input.pageId)
           )
         )
+        // The one that names it already, where there are several.
         .orderBy(
-          desc(sql`${landingPages.status} = ${CONTENT_STATUS.PUBLISHED}`)
+          desc(sql`${landingPages.status} = ${CONTENT_STATUS.PUBLISHED}`),
+          desc(
+            sql`${landingPages.slug} = (SELECT ${courses.slug} FROM ${courses} WHERE ${courses.id} = ${input.courseId})`
+          ),
+          asc(landingPages.createdAt)
         )
         .limit(1);
       const sellsNow = other?.status === CONTENT_STATUS.PUBLISHED;
       if (sellsNow) courseStatus = CONTENT_STATUS.PUBLISHED;
-      namesTheCourse = !other || (!sellsNow && input.wasPublished);
+      if (other && (sellsNow || !input.wasPublished)) {
+        named = { slug: other.slug, title: other.title };
+      }
     }
 
     // The move INTO published, the only one checked: every autosave of a
@@ -3357,6 +3370,7 @@ export class CourseJourneyService extends BaseService {
       const [course] = await tx
         .select({
           status: courses.status,
+          slug: courses.slug,
           saleEndedAt: courses.saleEndedAt,
           creatorId: courses.creatorId,
           priceCents: courses.priceCents,
@@ -3390,12 +3404,24 @@ export class CourseJourneyService extends BaseService {
         goingLive = course;
       }
       backOnSale = !!course?.saleEndedAt;
+      // Another page takes over: people inside have links to where it was.
+      if (
+        course?.status === CONTENT_STATUS.PUBLISHED &&
+        course.slug !== named.slug
+      ) {
+        await keepAddress(
+          tx,
+          input.organizationId,
+          course.slug,
+          input.courseId
+        );
+      }
     }
 
     const updated = await tx
       .update(courses)
       .set({
-        ...(namesTheCourse && { slug: input.slug, title: input.title }),
+        ...named,
         status: courseStatus,
         ...(input.publishedAt ? { publishedAt: input.publishedAt } : {}),
         // Back on sale: clears the departure stamp (Codex-2hxff.64).

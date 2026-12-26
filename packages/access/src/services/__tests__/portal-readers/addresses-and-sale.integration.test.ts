@@ -157,6 +157,19 @@ describe('an address a portal has left', () => {
     expect(await from(first())).toEqual({ slug: 'sea-and' });
   });
 
+  // Leaving a space takes the page down without a save of it.
+  it('is there too when its creator left, came back and moved it', async () => {
+    await save('live', { slug: 'a-second' });
+    await db
+      .update(landingPages)
+      .set({ status: 'archived' })
+      .where(eq(landingPages.id, world.id('page live')));
+    await save('live', { slug: 'a-third' });
+    await save('live', { status: 'published' });
+    expect(await from('a-second')).toEqual({ slug: 'a-third' });
+    expect(await from(first())).toEqual({ slug: 'a-third' });
+  });
+
   // A duplicate is a second page of the same course, and it saves itself as
   // soon as it is opened.
   it('is never the address of a copy that nobody can read', async () => {
@@ -170,8 +183,45 @@ describe('an address a portal has left', () => {
       .from(courses)
       .where(eq(courses.id, world.portal('live')));
     expect(course).toEqual({ slug: 'a-second', title: 'portal live' });
-    // Put out itself, it does name the portal: the last one that sells it.
-    await saveById(copy, { status: 'published' });
+  });
+
+  // Two public pages of one course, both from before anybody wrote an address
+  // down. The course has one address, and each page of them can go.
+  it('is where the page is that still sells it, of two', async () => {
+    const copy = await copyOf('live');
+    await saveById(copy, { slug: 'the-copy', status: 'published' });
+    const course = async () =>
+      (
+        await db
+          .select({ slug: courses.slug })
+          .from(courses)
+          .where(eq(courses.id, world.portal('live')))
+      )[0]?.slug;
+    // The copy went out last, so it names the portal. People inside had links
+    // to where it was.
+    expect(await course()).toBe('the-copy');
+    expect(await from(first())).toEqual({ slug: 'the-copy' });
+
+    await db
+      .delete(portalAddresses)
+      .where(eq(portalAddresses.courseId, world.portal('live')));
+    await save('live', { status: 'draft' });
+    await journey.deleteJourneyPage(world.orgId, world.id('page live'));
+    expect(await from(first())).toEqual({ slug: 'the-copy' });
+    await expect(save('second', { slug: first() })).rejects.toThrow(
+      /already in use/
+    );
+  });
+
+  it('is handed over when the page that named it is taken down', async () => {
+    const copy = await copyOf('live');
+    await saveById(copy, { slug: 'the-copy', status: 'published' });
+    await save('live', { title: 'Saved last' });
+    expect(await from('the-copy')).toEqual({ slug: first() });
+    await save('live', { status: 'draft' });
+    expect(await from(first())).toEqual({ slug: 'the-copy' });
+    // Its own saves as a draft take nothing back.
+    await save('live', { title: 'Typed on' });
     expect(await from(first())).toEqual({ slug: 'the-copy' });
   });
 
