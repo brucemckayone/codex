@@ -85,6 +85,12 @@ div.dropdown-content.cmenu {
   display: block;
 }
 
+/* A photograph on its way: its own shape, in a quiet tone. An engraving is
+   seen through, so it has none. */
+.photo > img {
+  background: var(--color-line-faint);
+}
+
 /* Not engraved yet: the photograph itself, its edges let go as a drawing's
    are, so it lies on the paper and is not a box on it. */
 .dr-eng--photo {

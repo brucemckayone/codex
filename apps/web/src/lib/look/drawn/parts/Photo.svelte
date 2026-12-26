@@ -1,7 +1,8 @@
 <!--
   @component A piece's own picture, in its own colours, with the torn edge
   every picture has. With none (or one that does not load) its kind is drawn
-  on a lighter paper, so a row never has a hole in it.
+  on a lighter paper, so a row never has a hole in it. Until it has come its
+  place has a quiet tone, under the picture and nowhere else.
 -->
 <script lang="ts">
   import { getThumbnailSrcset } from '$lib/utils/image';
@@ -35,7 +36,7 @@
   const srcset = $derived((shown && getThumbnailSrcset(shown)) || undefined);
 </script>
 
-<span class="ink-edge {className}" data-travels={travels}>
+<span class="ink-edge photo {className}" data-travels={travels}>
   {#if shown}
     <img
       src={shown}
