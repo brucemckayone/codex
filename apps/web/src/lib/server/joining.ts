@@ -48,10 +48,10 @@ export function homeOf(url: URL): string {
  *
  * ONLY WHERE THE PAGE SAYS SO: where the space's look draws these pages, and
  * signing up is joining the space. Today's sign-up page says nothing of it,
- * and a follower is somebody the creator sees. So everywhere else nothing is
- * asked and nobody is followed (`null`), and a look that cannot be read counts
- * as none: a follow that is missing is one press, one that nobody was told of
- * cannot be untold.
+ * and the creator counts their followers (a number: they are shown no names).
+ * So everywhere else nothing is asked and nobody is followed (`null`), and a
+ * look that cannot be read counts as none: a follow that is missing is one
+ * press, one that nobody was told of cannot be untold.
  *
  * A failure is logged and answered as `false`: they are in either way, and
  * Join is there to press.
