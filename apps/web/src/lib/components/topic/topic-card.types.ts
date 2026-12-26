@@ -43,8 +43,6 @@ export interface TopicItem {
    * cover — in which case the card paints a brand-duotone gradient fallback.
    */
   coverImageUrl?: string | null;
-  /** What a link to its page shows. Absent when the response predates it. */
-  share?: SharePicture | null;
   /**
    * Published pieces in the topic (≥ 1 on a listed topic). Absent when the
    * response predates the count: a consumer hides a missing count, never
@@ -52,3 +50,16 @@ export interface TopicItem {
    */
   contentCount?: number;
 }
+
+/**
+ * The topic an address names, for the title of its page and the card a link to
+ * it makes. Its own type, because the lists of topics ride along on every page
+ * of a space, and `share` is for this one page.
+ */
+export type LinkedTopic = Pick<
+  TopicItem,
+  'name' | 'slug' | 'description' | 'coverImageUrl'
+> & {
+  /** What a link shows. Absent when the response predates it. */
+  share?: SharePicture | null;
+};
