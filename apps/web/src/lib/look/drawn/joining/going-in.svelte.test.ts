@@ -380,6 +380,13 @@ describe('into For you, the sun goes along', () => {
     expect(steps()).toEqual(['rise', 'lift', 'meet', 'drop']);
   });
 
+  it('and so does a press before the page is drawn', async () => {
+    await letIn({ complete: new Promise<void>(() => {}) });
+    window.dispatchEvent(new Event('keydown'));
+    await pass(121);
+    expect(steps()).toEqual(['rise', 'lift', 'drop']);
+  });
+
   it('with no sky to go to, the light opens onto the page', async () => {
     page.remove();
     await letIn();
@@ -395,6 +402,14 @@ describe('into For you, the sun goes along', () => {
     expect(steps()).toEqual(['rise', 'lift']);
     await pass(100);
     expect(steps()).toEqual(['rise', 'lift', 'open over it']);
+  });
+
+  it('a page that never gets drawn does not leave them looking at a picture', async () => {
+    await letIn({ complete: new Promise<void>(() => {}) });
+    await pass(4900);
+    expect(steps()).toEqual(['rise', 'lift']);
+    await pass(100 + 240);
+    expect(steps()).toEqual(['rise', 'lift', 'drop']);
   });
 
   it('when they went nowhere after all, nothing is left over the page', async () => {

@@ -407,8 +407,9 @@ export function startLake(
     const hangs = document.createElement('div');
     hangs.setAttribute('aria-hidden', 'true');
     // Said here and not in a sheet: the sheets of its page go with the page.
+    // Over everything: the app's own bar draws its line above all else.
     hangs.style.cssText =
-      'position:fixed;inset:0;overflow:hidden;z-index:var(--z-tooltip)';
+      'position:fixed;inset:0;overflow:hidden;z-index:calc(var(--z-toast) + 1)';
     canvas.style.cssText = `position:absolute;left:${left}px;top:${top}px;width:${laid.wide}px;height:${laid.high}px;max-width:none;opacity:1;transition:none`;
     hangs.appendChild(canvas);
     document.body.appendChild(hangs);
