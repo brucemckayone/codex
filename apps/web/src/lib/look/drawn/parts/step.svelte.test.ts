@@ -434,6 +434,76 @@ describe('when the browser is not as one would have it', () => {
     await rest();
   });
 
+  describe('it says that they leave, and they do not (a `mailto:`, a download)', () => {
+    /** The browser's `beforeunload`, as Kit tells it. */
+    const saysTheyLeave = () => {
+      for (const ask of kit.before) {
+        ask({
+          type: 'leave',
+          from: { url: new URL(location.href) },
+          to: null,
+          willUnload: true,
+          cancel: () => {},
+        });
+      }
+    };
+
+    it.each([
+      ['the page has the focus again', () => dispatchEvent(new Event('focus'))],
+      [
+        'it is in sight again',
+        () => document.dispatchEvent(new Event('visibilitychange')),
+      ],
+      [
+        'they press something',
+        () => document.body.dispatchEvent(new Event('pointerdown')),
+      ],
+      [
+        'they press a key',
+        () => document.body.dispatchEvent(new Event('keydown')),
+      ],
+    ])('%s: its step is off as it is put away', async (_what, here_) => {
+      await raise('sheet');
+      saysTheyLeave();
+      here_();
+      up.sheet = false;
+      await rest();
+      expect(here()).toBe('/here');
+      expect(await browserBack()).toBe('/before');
+    });
+
+    it('put away before they are seen again: it is off then', async () => {
+      await raise('sheet');
+      saysTheyLeave();
+      up.sheet = false;
+      await rest();
+      dispatchEvent(new Event('focus'));
+      await rest();
+      expect(here()).toBe('/here');
+    });
+
+    it('nothing tells that they stayed: the first Back is the page before all the same', async () => {
+      await raise('sheet');
+      saysTheyLeave();
+      up.sheet = false;
+      await rest();
+      history.back();
+      await rest(80);
+      expect(here()).toBe('/before');
+    });
+
+    it('nor does a link on the page do nothing', async () => {
+      await raise('sheet');
+      saysTheyLeave();
+      up.sheet = false;
+      await rest();
+      link('/there').click();
+      await rest(80);
+      expect(here()).toBe('/there');
+      expect(await browserBack()).toBe('/here');
+    });
+  });
+
   it('the page is loaded again at a step: it goes back to where its thing stood', async () => {
     if (mounted) await unmount(mounted);
     kit.write('pushState', '', { raised: 1 });

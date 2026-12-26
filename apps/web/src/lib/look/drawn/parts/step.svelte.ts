@@ -48,7 +48,12 @@ let moving = false;
 let ours: string | null = null;
 /** A page that is to take the place of the one they are on: `goto` says so to Kit alone. */
 let takesPlace: string | null = null;
-/** They are off to another site. Whatever is asked of the history now could keep them here. */
+/**
+ * They are off to another site. Whatever is asked of the history now could keep
+ * them here. A browser says the same of a press that leaves nothing, on a
+ * `mailto:` or a download; no time tells the two apart, for the other site may
+ * be slow. Being seen here again, or doing something here, does (`listen`).
+ */
 let leaving = false;
 
 /** How many steps the browser's entry says it has under it. */
@@ -144,17 +149,35 @@ function listen(): void {
       back(at - standing.length, 0);
       return;
     }
-    for (const one of standing.splice(at).reverse()) {
+    const off = standing.splice(at).reverse();
+    const seen = off.filter((one) => raised.has(one));
+    if (seen.length === 0) {
+      // Its thing was put away before, and nothing on the page has changed:
+      // they asked for the page before this one.
+      history.back();
+      return;
+    }
+    for (const one of seen) {
       raised.delete(one);
       one.close();
     }
     settle();
   });
-  // Back from another site, to a page the browser had kept as it was.
-  addEventListener('pageshow', () => {
+  // They are here, whatever the browser said of leaving. `pageshow` is Back
+  // from another site, to a page the browser had kept as it was.
+  const stayed = () => {
     leaving = false;
+  };
+  const seenAgain = () => {
+    if (document.visibilityState === 'hidden') return;
+    stayed();
     settle();
-  });
+  };
+  addEventListener('pointerdown', stayed, { capture: true, passive: true });
+  addEventListener('keydown', stayed, { capture: true });
+  addEventListener('focus', seenAgain);
+  addEventListener('pageshow', seenAgain);
+  document.addEventListener('visibilitychange', seenAgain);
 }
 
 export function step(open: () => boolean, close: () => void): void {
@@ -210,6 +233,7 @@ export function watchSteps(): void {
       leaving = standing.length > 0;
       return;
     }
+    leaving = false;
     if (type === 'popstate') return;
     const { href } = to.url;
     if (ours === href || (standing.length === 0 && asked === null)) return;
