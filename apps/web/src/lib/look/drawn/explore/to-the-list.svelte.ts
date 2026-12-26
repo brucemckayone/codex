@@ -24,10 +24,15 @@ export function toTheList({ top, chosen, far, sheet }: Of): void {
     const over = top();
     if (!over) return;
     const narrow = isNarrow();
-    const bar = narrow
-      ? (document.querySelector<HTMLElement>('.dr-bar')?.offsetHeight ?? 0)
-      : 0;
-    const at = window.scrollY + over.getBoundingClientRect().bottom - bar;
+    const list = window.scrollY + over.getBoundingClientRect().bottom;
+    // On a narrow window there is a bar. A visitor has one at every width, and
+    // going up brings it back over the list; going down puts it away.
+    const bar =
+      narrow || window.scrollY > list
+        ? (document.querySelector<HTMLElement>('.dr-bar, .vb')?.offsetHeight ??
+          0)
+        : 0;
+    const at = list - bar;
     if (chosen() && (narrow || far()) && window.scrollY < at - 30) {
       window.scrollTo({
         top: at,

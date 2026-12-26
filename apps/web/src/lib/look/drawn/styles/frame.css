@@ -443,37 +443,6 @@
     container-type: inline-size;
   }
 
-  .dr-bar::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    background: var(--color-background) var(--grain) 0 0 / 420px;
-    opacity: 0;
-    transition: opacity 0.2s;
-  }
-
-  .dr-bar::after {
-    content: '';
-    position: absolute;
-    inset: auto 0 -0.45rem;
-    height: 0.9rem;
-    background: var(--color-line);
-    -webkit-mask: var(--ink-rule) 0 50% / 60rem 100% repeat-x;
-    mask: var(--ink-rule) 0 50% / 60rem 100% repeat-x;
-    opacity: 0;
-    transition: opacity 0.2s;
-    pointer-events: none;
-  }
-
-  .dr-bar[data-lifted]::before {
-    opacity: 1;
-  }
-
-  .dr-bar[data-lifted]::after {
-    opacity: calc(0.7 * (1 - var(--p)));
-  }
-
   /* A page of today's begins below it. A drawn page begins at the very top,
      beneath it, and makes its own room (`.dr-page`, `.dr-top`). */
   .org-layout[data-look='drawn'][data-frame='inside'] .org-main:not(.org-main--studio, .org-main--cover) {
@@ -503,9 +472,7 @@
 @media (prefers-reduced-motion: reduce) {
   .dr-panel,
   .dr-panel__fold,
-  .dr-panel__h .ink-i,
-  .dr-bar::before,
-  .dr-bar::after {
+  .dr-panel__h .ink-i {
     transition: none;
   }
 

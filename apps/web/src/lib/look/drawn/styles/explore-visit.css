@@ -30,7 +30,15 @@
 /* ── the finding line, and the short one a phone has in its place ── */
 .xv-find{z-index:4;margin-top:2.6rem;color:var(--color-text)}.xv-find .fl-q{flex:0 1 13.4rem}.xv-find .xp-c{flex:1 1 auto}.xv-find .xp-c .xv-k{gap:clamp(1rem,1.6vw,1.5rem)}
 .xv :is(.xv-find,.xv-pin).in-dark{--grain:none}.xv-find__j{display:none}.xv-find[data-stuck] .xv-find__j{display:block}.xv-find__j .dr-btn{min-height:2.5rem;padding:.35rem 1.1rem}
-.xv-pin{position:sticky;top:0;z-index:4;display:none}
+.xv-pin{position:sticky;top:calc(var(--bar)*(1 - var(--p,1)));z-index:4;display:none}
+/* The bar has come back over the page (`--p`, ../visit/Start): the two lines go down with it, and the way in is said once. */
+@media (min-width:64rem){.xv-find{top:calc(var(--bar)*(1 - var(--p,1)))}}
+@media (min-width:53.76rem){.vb[data-lifted]~.org-main :is(.xv-find__j,.xv-pin .dr-btn):not(:focus-within,:focus){visibility:hidden}}
+.xv .fl{transition:top .2s var(--ease)}.vb[data-lifted]~.org-main .xv .fl{top:calc(var(--fl-top,0px) + 1.4rem + var(--bar));max-height:calc(100dvh - var(--fl-top,0px) - var(--bar) - 7.4rem)}
+/* What takes the focus is clear of the bar and of the line under it. The parts, and the line itself, stop where they did. */
+:root:has(.xv-find){scroll-padding-top:9rem}.xv .xv-find{scroll-margin-top:-3.6rem}.xv .xv-sh{scroll-margin-top:1.4rem}
+@media (min-width:64rem){:root:has(.xv-find){scroll-padding-top:10.6rem}.xv .xv-sh{scroll-margin-top:-4.1rem}}
+@media (prefers-reduced-motion:reduce){.xv .fl{transition:none}}
 
 /* ── the rows ── */
 .xv-sh{padding-top:clamp(5rem,13svh,7.5rem);scroll-margin-top:5rem}.xv-sh--new{padding-top:1.5rem}.xv-sh--free{padding-top:4.2rem}

@@ -8,18 +8,20 @@
 <script lang="ts">
   import { type Component, onMount } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
+  import { afterNavigate } from '$app/navigation';
   import { page } from '$app/state';
   import { signOut } from '$lib/auth/sign-out';
   import * as Dialog from '$lib/components/ui/Dialog';
   import type { LayoutUser } from '$lib/types';
   import * as m from '$paraglide/messages';
+  import { drawIn } from '../frame/draw-in.svelte';
   import Mark from '../frame/Mark.svelte';
   import ThemeButton from '../frame/ThemeButton.svelte';
   import { drawMoves } from '../move/while-it-stands';
   import Icon from '../parts/Icon.svelte';
   import { type AccountWay, accountWays } from './account';
   import Join from './Join.svelte';
-  import { doors, isAt, publicPlaces, quietPlaces } from './places';
+  import { doors, isAt, isSigningIn, publicPlaces, quietPlaces } from './places';
 
   interface Props {
     org: { id: string; name: string };
@@ -61,9 +63,18 @@
 
   // While this stands, the look draws the moves between the pages.
   onMount(drawMoves);
+
+  // The bar goes with the page, and comes back over it as they scroll up: as the
+  // member's on a phone, by the same rule. Not on the lake, which is one screen.
+  onMount(() => (isSigningIn(page.url.pathname) ? undefined : drawIn.listen(() => true, { inPage: true })));
+  // Another page begins with it there. A choice made on this one leaves it as it
+  // is, or what they pressed would move from under them.
+  afterNavigate(({ from, to, type }) => {
+    if (type !== 'enter' && from?.url.pathname !== to?.url.pathname) drawIn.open();
+  });
 </script>
 
-<header class="vb">
+<header class="vb dr-lift" data-lifted={drawIn.back ? '' : undefined} onfocusin={drawIn.onfocusin} {@attach drawIn.follow}>
   <a class="dr-me" href="/"><Mark /><span>{org.name}</span></a>
   {#if onSearch}<button type="button" class="vb-t vb-s" data-seek="bar" aria-label={m.search_screen()} aria-haspopup="dialog" onclick={onSearch}><Icon name="search" /></button>{/if}
   <nav aria-label={m.drawn_places()}>

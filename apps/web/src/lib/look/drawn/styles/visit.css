@@ -8,6 +8,7 @@
 @import './ink.css';
 @import './ground.css';
 @import './menu.css';
+@import './lift.css';
 @import './seek.css';
 @import './card.css';
 @import './rings.css';
@@ -52,6 +53,35 @@
   gap: 1rem;
   padding: 1.15rem var(--side);
   container-type: inline-size;
+}
+/* As they scroll up it comes back over the page, on paper (`../visit/Start`). */
+.vb[data-lifted] {
+  position: fixed;
+  translate: 0 calc(var(--p) * -100%);
+}
+/* What stays in sight beside a page stays clear of it. */
+.org-layout[data-frame='visit'] :is(.pc-n, .co-go) {
+  transition: top 0.2s var(--ease);
+}
+.vb[data-lifted] ~ .org-main :is(.pc-n, .co-go) {
+  top: calc(var(--bar) + 1rem);
+}
+/* And what takes the focus, or is jumped to. A narrow window's own is enough (`ground.css`). */
+@media (min-width: 64rem) {
+  :root {
+    scroll-padding-top: 6.4rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .org-layout[data-frame='visit'] :is(.pc-n, .co-go) {
+    transition: none;
+  }
+}
+@media print {
+  .vb[data-lifted] {
+    position: absolute;
+    translate: none;
+  }
 }
 .vb nav {
   display: flex;

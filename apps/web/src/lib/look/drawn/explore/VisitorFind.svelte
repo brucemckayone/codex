@@ -9,6 +9,7 @@
   import type { Filter } from '../filter/filter.svelte';
   import FilterButton from '../filter/FilterButton.svelte';
   import FindField from '../filter/FindField.svelte';
+  import { drawIn } from '../frame/draw-in.svelte';
   import type { Order } from './choose';
   import { addressIn, type Choosing, kindsOf, openCount, orderWords } from './groups';
 
@@ -45,7 +46,7 @@
   {/if}
 {/snippet}
 
-<div class="xp-find xv-find" class:in-dark={stuck && dark} data-stuck={stuck ? '' : undefined} bind:this={root}>
+<div class="xp-find xv-find" class:in-dark={stuck && dark} data-stuck={stuck ? '' : undefined} bind:this={root} {@attach drawIn.follow}>
   <div class="dr-wrap">
     <FindField value={words} label={m.drawn_explore_find()} oninput={ontype} {onkeep} {first} />
     <nav class="xp-c" aria-label={m.drawn_explore_choose()}>
