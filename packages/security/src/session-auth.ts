@@ -306,9 +306,7 @@ export function optionalAuth(config?: SessionAuthConfig) {
 
     // Cache miss or no KV - query database
     if (enableLogging) {
-      obs?.debug('[session-auth] Querying database for token', {
-        tokenPrefix: `${sessionToken.substring(0, 10)}...`,
-      });
+      obs?.debug('[session-auth] Querying database for a session');
     }
     const sessionData = await querySessionFromDatabase(
       sessionToken,

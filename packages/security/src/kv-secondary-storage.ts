@@ -62,6 +62,22 @@ import {
 const fallbackObs: Logger = new ObsClientImpl('kv-secondary-storage');
 
 /**
+ * What a log says of a key: its kind. A session's key is its own token
+ * (BetterAuth's 32 letters and digits), so neither the key nor a part of it is
+ * ever written down.
+ */
+function kindOf(key: string): 'session' | 'active-sessions' | 'other' {
+  if (key.startsWith('active-sessions-')) return 'active-sessions';
+  return /^[a-zA-Z0-9]{32}$/.test(key) ? 'session' : 'other';
+}
+
+/** Why it failed. A value that is not JSON is not quoted, as its error would. */
+function reasonOf(error: unknown): string {
+  if (error instanceof SyntaxError) return 'The value is not JSON';
+  return error instanceof Error ? error.message : String(error);
+}
+
+/**
  * Create a KV-backed secondary storage adapter for Better Auth
  *
  * This adapter wraps Cloudflare KV to provide Better Auth's secondaryStorage interface.
@@ -100,8 +116,8 @@ export function createKVSecondaryStorage(
         // Log error but don't throw - graceful degradation
         const errorMessage = '[KV Secondary Storage] Get error';
         const context = {
-          key,
-          error: error instanceof Error ? error.message : String(error),
+          kind: kindOf(key),
+          error: reasonOf(error),
         };
 
         (obs ?? fallbackObs).warn(errorMessage, context);
@@ -120,9 +136,9 @@ export function createKVSecondaryStorage(
         // Log error but don't throw - cache write failure shouldn't break auth
         const errorMessage = '[KV Secondary Storage] Set error';
         const context = {
-          key,
+          kind: kindOf(key),
           ttl,
-          error: error instanceof Error ? error.message : String(error),
+          error: reasonOf(error),
         };
 
         (obs ?? fallbackObs).warn(errorMessage, context);
@@ -133,11 +149,12 @@ export function createKVSecondaryStorage(
       try {
         await kv.delete(key);
       } catch (error) {
-        // Log error but don't throw - cache deletion failure is non-critical
+        // Logged, never thrown: one refusal must not stop the caller from
+        // deleting the rest.
         const errorMessage = '[KV Secondary Storage] Delete error';
         const context = {
-          key,
-          error: error instanceof Error ? error.message : String(error),
+          kind: kindOf(key),
+          error: reasonOf(error),
         };
 
         (obs ?? fallbackObs).warn(errorMessage, context);
