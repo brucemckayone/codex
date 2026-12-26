@@ -15,7 +15,7 @@
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import PortalSalesPage from '$lib/components/portal-page/PortalSalesPage.svelte';
-  import WriteName from '$lib/components/portal-maker/page/WriteName.svelte';
+  import WriteName from '$lib/components/studio/portal-maker/page/WriteName.svelte';
   import { resolveWorld } from '$lib/components/ui/PortalWorld';
   import { goToPart, partOf } from '$lib/portal-maker/page-parts';
   import { type MakerLine, type ShownPortal, talkToMaker } from '$lib/portal-maker/page-talk';

@@ -193,6 +193,7 @@
         <Button
           variant="secondary"
           size="sm"
+          class="path-press"
           data-choose={id}
           onclick={() => kit.choose(id)}
         >
@@ -241,7 +242,12 @@
     </div>
   {:else}
     <div class="stage__none" data-strip data-glide="strip {id}" data-g="strip">
-      <Button variant="secondary" size="sm" data-choose={id} onclick={() => kit.choose(id)}>
+      <Button
+        variant="secondary"
+        size="sm"
+        class="path-press"
+        data-choose={id}
+        onclick={() => kit.choose(id)}>
         <PlusIcon size={16} />{m.portal_maker_path_choose()}
       </Button>
       <span>{m.portal_maker_path_nothing()}</span>

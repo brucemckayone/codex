@@ -185,6 +185,7 @@
   let into = $state<string | null>(null);
   let instead = $state<Spot | null>(null);
   let list: ReturnType<typeof Chooser> | undefined = $state();
+  let panel: HTMLElement | undefined = $state();
   let from: Element | null = null;
   const target = $derived(into && stageAt(desk.doc, into) >= 0 ? into : (stages[0]?.id ?? null));
   const choosing = $derived(into !== null && target !== null);
@@ -211,6 +212,13 @@
     await tick();
     const back = from?.isConnected ? from : root?.querySelector(`[data-choose="${stage}"]`);
     if (back instanceof HTMLElement) back.focus({ preventScroll: true });
+  }
+  /** Escape closes it from inside. Out on the path, that key is a menu's or a carry's. */
+  function onkeydown(event: KeyboardEvent): void {
+    if (event.key !== 'Escape' || event.defaultPrevented) return;
+    if (!panel?.contains(document.activeElement)) return;
+    event.preventDefault();
+    void done();
   }
   function pick(piece: PortalPiece): void {
     if (!target) return;
@@ -329,6 +337,8 @@
   });
 </script>
 
+<svelte:window {onkeydown} />
+
 {#snippet pieceList()}
   {#if target}
     <Chooser
@@ -403,17 +413,7 @@
 {#if beside.current}
   {#if choosing}
     <!-- No modal: the path beside it goes on being worked on. -->
-    <div
-      class="beside"
-      role="dialog"
-      tabindex="-1"
-      aria-labelledby="portal-choose"
-      onkeydown={(event) => {
-        if (event.key !== 'Escape' || event.defaultPrevented) return;
-        event.preventDefault();
-        void done();
-      }}
-    >
+    <section class="beside" bind:this={panel} aria-labelledby="portal-choose">
       <header>
         <h2 id="portal-choose">
           {instead
@@ -427,13 +427,13 @@
         </button>
       </header>
       {@render pieceList()}
-    </div>
+    </section>
   {/if}
 {:else}
   <Dialog.Root open={choosing} onOpenChange={(now) => !now && void done()}>
-    <Dialog.Content variant="drawer" sheet>
+    <Dialog.Content variant="drawer" floating sheet surface="elevated">
       <Dialog.Header>
-        <Dialog.Title>
+        <Dialog.Title class="path-choose-title">
           {instead
             ? m.portal_maker_choose_swap({
                 title: pieces.named[instead.content]?.title ?? m.portal_maker_path_piece_lost(),
@@ -607,6 +607,16 @@
   button:focus-visible {
     outline: var(--border-width-thick) solid var(--color-focus);
     outline-offset: var(--space-0-5);
+  }
+
+  /* The panel is drawn outside this too. */
+  :global(.path-choose-title) {
+    color: var(--color-text);
+  }
+
+  /* As large as a finger. */
+  :global(.path-press) {
+    min-height: var(--space-11);
   }
 
   /* A menu is drawn at the end of the page, outside this. */

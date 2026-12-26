@@ -112,7 +112,14 @@
   }
 </script>
 
-<form class="next" bind:this={row} data-glide="next" data-g="next" {onsubmit}>
+<form
+  class="next"
+  class:first={!count}
+  bind:this={row}
+  data-glide="next"
+  data-g="next"
+  {onsubmit}
+>
   <span class="next__n" aria-hidden="true">{romanOf(count + 1)}</span>
   <input
     bind:this={box}
@@ -129,7 +136,7 @@
     {onblur}
   />
   <span class="next__add" data-on={words.trim() || !count ? '' : undefined}>
-    <Button variant="secondary" size="sm" type="submit">{m.portal_maker_path_add()}</Button>
+    <Button variant="secondary" size="sm" class="path-press" type="submit">{m.portal_maker_path_add()}</Button>
   </span>
 </form>
 <div style:height="{room}px"></div>
@@ -157,13 +164,30 @@
   input {
     width: 100%;
     min-height: var(--space-12);
-    padding-inline: var(--space-3);
-    border: var(--border-width) dashed var(--color-border-strong);
-    border-radius: var(--radius-md);
+    padding-inline: 0;
+    border-color: transparent;
+    border-radius: 0;
     background: none;
     color: var(--color-text);
     font-family: var(--font-heading);
     font-size: var(--text-xl);
+    font-weight: var(--font-semibold);
+  }
+
+  input:hover {
+    border-bottom-color: var(--color-border);
+  }
+
+  /* With no path yet it is the one thing to do, so it is seen to be a box. */
+  .first input {
+    padding-inline: var(--space-3);
+    border-color: var(--color-border-strong);
+    border-radius: var(--radius-md);
+    background-color: var(--color-surface);
+  }
+
+  .first .next__n {
+    color: var(--color-text);
   }
 
   input::placeholder {
@@ -172,9 +196,10 @@
   }
 
   input:focus-visible {
-    border-style: solid;
+    border-radius: var(--radius-sm);
     outline: var(--border-width-thick) solid var(--color-focus);
-    outline-offset: 0;
+    outline-offset: var(--space-1);
+    box-shadow: none;
   }
 
   /* There from the first letter on. The keyboard's own key does the same. */

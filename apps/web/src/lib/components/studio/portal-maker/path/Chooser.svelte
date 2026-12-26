@@ -115,7 +115,7 @@
       </select>
     </div>
     <div class="choose__new">
-      <Button variant="secondary" size="sm" onclick={() => input?.click()}>
+      <Button variant="secondary" size="sm" class="path-press" onclick={() => input?.click()}>
         <UploadIcon size={16} />{m.portal_maker_choose_upload()}
       </Button>
       <p>{m.portal_maker_choose_upload_help()}</p>
@@ -191,9 +191,13 @@
           <span class="choose__words">
             <b>{piece.title}</b>
             <span>{what(piece)}</span>
-            {#if place}<span>{place}</span>{/if}
+            {#if place}<span class="choose__place">{place}</span>{/if}
           </span>
-          {#if here}<CheckIcon size={18} />{:else}<PlusIcon size={18} />{/if}
+          {#if here}
+            <span class="choose__tick"><CheckIcon size={18} /></span>
+          {:else}
+            <PlusIcon size={18} />
+          {/if}
         </button>
       </li>
     {:else}
@@ -210,7 +214,7 @@
   {#if chooser.step === 'failed'}
     <div class="choose__failed" role="alert">
       <p>{m.portal_maker_choose_failed()}</p>
-      <Button variant="secondary" size="sm" onclick={() => void chooser.again()}>
+      <Button variant="secondary" size="sm" class="path-press" onclick={() => void chooser.again()}>
         {m.portal_maker_choose_again()}
       </Button>
     </div>
@@ -218,6 +222,7 @@
     <Button
       variant="secondary"
       size="sm"
+      class="path-press"
       loading={chooser.step === 'reading'}
       onclick={() => void chooser.showMore()}
     >
@@ -241,6 +246,10 @@
     gap: var(--space-3);
     max-width: 100%;
     color: var(--color-text-secondary);
+  }
+
+  .choose__into label {
+    margin: 0;
   }
 
   select {
@@ -284,6 +293,12 @@
 
   .choose__find:focus-within {
     outline: var(--border-width-thick) solid var(--color-focus);
+  }
+
+  /* The ring is round the whole of it, the picture of a glass and all. */
+  .choose__find input:focus-visible {
+    outline: 0;
+    box-shadow: none;
   }
 
   .choose__find input {
@@ -377,6 +392,15 @@
     font-weight: var(--font-semibold);
     color: var(--color-text);
     overflow-wrap: anywhere;
+  }
+
+  .choose__words .choose__place {
+    color: var(--color-text);
+  }
+
+  .choose__tick {
+    display: grid;
+    color: var(--color-interactive);
   }
 
   .choose__nothing {

@@ -160,16 +160,20 @@
     font-size: var(--text-xl);
   }
 
-  [data-size='stage'] textarea,
-  [data-size='gloss'] textarea,
   [data-size='about'] textarea {
     padding-block: var(--space-1);
   }
 
   [data-size='stage'] textarea {
+    padding-block: var(--space-1) 0;
     font-family: var(--font-heading);
     font-size: var(--text-xl);
+    font-weight: var(--font-semibold);
     line-height: var(--leading-tight);
+  }
+
+  [data-size='gloss'] textarea {
+    padding-block: 0 var(--space-1);
   }
 
   [data-size='gloss'] textarea:not(:focus) {

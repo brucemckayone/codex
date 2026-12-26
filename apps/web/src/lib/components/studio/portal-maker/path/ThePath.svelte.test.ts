@@ -350,7 +350,7 @@ describe('choosing', () => {
       FOUND
     );
     await press(button('Add practices'));
-    expect(el('[role=dialog]').getAttribute('aria-modal')).toBeNull();
+    expect(el('[role=dialog]')).toBeNull();
     expect(pieceIn('Piece n').textContent).toContain('Also in Bone deep');
     expect(pieceIn('Salt').textContent).toContain(
       'In B. Press to move it here'
@@ -396,8 +396,13 @@ describe('choosing', () => {
     show([stage('1', 'A')], {}, FOUND);
     button('Add practices').focus();
     await press(button('Add practices'));
-    await key(el('[role=dialog]'), 'Escape');
-    expect(el('[role=dialog]')).toBeNull();
+    // Out on the path the key is not this panel's.
+    el('[data-grip="1"]').focus();
+    await key(el('[data-grip="1"]'), 'Escape');
+    expect(el('.beside')).not.toBeNull();
+    el('.beside input[type=search]').focus();
+    await key(el('.beside input[type=search]'), 'Escape');
+    expect(el('.beside')).toBeNull();
     expect(document.activeElement).toBe(button('Add practices'));
   });
 
@@ -490,16 +495,14 @@ describe('the menus', () => {
     const { path } = show(two(), {}, [piece('n'), piece('a'), piece('b')]);
     await (await menuOf('The long exhale')).press('Change it');
     await settle();
-    expect(el('[role=dialog]').textContent).toContain(
-      'Instead of “The long exhale”'
-    );
+    expect(el('.beside').textContent).toContain('Instead of “The long exhale”');
     // Not itself, and no stage to choose: its place is known.
     expect(pieceIn('Piece a')).toBeUndefined();
     expect(el('.choose select')).toBeNull();
     expect(pieceIn('Piece b').textContent).toContain('put it here instead');
     await press(pieceIn('Piece n'));
     expect(path()).toBe('A:nc :b');
-    expect(el('[role=dialog]')).toBeNull();
+    expect(el('.beside')).toBeNull();
   });
 
   it('take a stage out, with the way back', async () => {
