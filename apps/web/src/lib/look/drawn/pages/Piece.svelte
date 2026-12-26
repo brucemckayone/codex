@@ -66,6 +66,7 @@
   import Read from '../piece/Read.svelte';
   import { type Act, endOf, type Had, type StepFacts, stepOf, takesSaid } from '../piece/step';
   import Step from '../piece/Step.svelte';
+  import { landMove } from '../move/while-it-stands';
   import { countedWords, planHolds } from '../plan-holds';
   import { isQuiet, quietLast } from '../quiet';
   import Ending from '../player/Ending.svelte';
@@ -317,6 +318,8 @@
     const frame = requestAnimationFrame(() => {
       letGo = null;
       if (!words) return;
+      // Its picture and its title were on their way to the page's top.
+      landMove();
       toPlace(far, 'instant');
       letGo = keepStill(words);
     });

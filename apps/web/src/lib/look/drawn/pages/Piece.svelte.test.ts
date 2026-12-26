@@ -39,6 +39,8 @@ const readOn = vi.hoisted(() => ({
   keepStill: vi.fn((_: HTMLElement) => () => {}),
 }));
 vi.mock('../piece/read-on', () => readOn);
+const landMove = vi.hoisted(() => vi.fn());
+vi.mock('../move/while-it-stands', () => ({ landMove }));
 const who = vi.hoisted(() => ({ user: null as null | { id: string } }));
 vi.mock('$app/state', () => ({
   page: {
@@ -518,6 +520,11 @@ describe('a read', () => {
         [0, 0],
         [{ top: scrollY + 500 + 1000, behavior: 'instant' }],
       ]);
+      // What was flying to the page's top is ended before they are taken there.
+      const [landed] = landMove.mock.invocationCallOrder;
+      expect(landed).toBeLessThan(
+        vi.mocked(scrollTo).mock.invocationCallOrder[1] ?? 0
+      );
       expect(document.activeElement).toBe(text);
       expect(readOn.keepStill).toHaveBeenCalledWith(text);
       if (component) unmount(component);
@@ -556,6 +563,8 @@ describe('a read', () => {
       await arrive();
       expect(vi.mocked(scrollTo).mock.calls).toEqual([[0, 0]]);
       expect(readOn.keepStill).not.toHaveBeenCalled();
+      // The page comes as every other does.
+      expect(landMove).not.toHaveBeenCalled();
     });
 
     it('is not asked about in the phone’s sheet: that was opened to look', async () => {
