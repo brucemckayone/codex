@@ -265,11 +265,11 @@ export function createStanding(deps: StandingDeps) {
     get loadError() {
       return loadError;
     },
-    /** How it stands: active, set to end, unpaid, paused. Null with no plan. */
     /** A payment for it is being looked into: nothing about it can be changed until that is settled. */
     get disputed() {
       return disputed;
     },
+    /** How it stands: active, set to end, unpaid, paused. Null with no plan. */
     get effective() {
       return effective;
     },
