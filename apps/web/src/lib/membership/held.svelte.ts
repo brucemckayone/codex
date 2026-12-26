@@ -5,7 +5,8 @@
  * question to the server, and what is said of its answer, is here.
  *
  * Every write answers with the membership's new row, handed on (`onplan`);
- * nothing is read again, except the receipts once money has moved (`onpaid`).
+ * nothing is read again, except the receipts once money has moved (`onpaid`),
+ * and the plan itself when a write got no answer (`reread`).
  */
 import { toast } from '$lib/components/ui/Toast';
 import {
@@ -30,6 +31,7 @@ import {
   type TierPrices,
 } from './plan';
 import { type MoveRefusal, PlanChange } from './plan-change.svelte';
+import { sayUnconfirmed, wasAnswered } from './unconfirmed';
 
 export interface HeldDeps {
   plan: () => MemberPlan;
@@ -40,13 +42,17 @@ export interface HeldDeps {
   onplan: (next: CurrentSubscription) => void;
   /** Money moved today (into yearly): the page reads its receipts again. */
   onpaid: () => void;
+  /** A write got no answer: the page reads the plan again. Says whether it was read. */
+  reread: () => Promise<boolean>;
   /** How the look says a price. */
   say?: SayPrice;
 }
 
 export type HeldPart = '' | 'change' | 'cancel';
 
-type Answer = { success: true; data: CurrentSubscription } | { success: false };
+type Answer =
+  | { success: true; data: CurrentSubscription }
+  | { success: false; code?: string | undefined };
 
 /** Why a move was refused, in words. */
 export function refusalWords(why: MoveRefusal | null): string {
@@ -98,6 +104,12 @@ export function createHeld(deps: HeldDeps) {
         action: { label: m.you_undo(), onPress: () => void stay() },
       });
     },
+    unconfirmed: async (_, preview) => {
+      await sayUnconfirmed('change', deps.reread);
+      open = '';
+      // It may have been paid: then its receipt is there.
+      if (preview.takesEffect === 'now') deps.onpaid();
+    },
   });
 
   /** The year on the plan they are on. */
@@ -145,11 +157,17 @@ export function createHeld(deps: HeldDeps) {
   ): Promise<CurrentSubscription | null> {
     busy = what;
     const answer = await send().catch((): Answer => ({ success: false }));
-    busy = '';
-    if (!answer.success) {
-      toast.error(m.membership_refused());
+    if (answer.success !== true) {
+      if (wasAnswered(answer)) toast.error(m.membership_refused());
+      else if (await sayUnconfirmed(what, deps.reread)) {
+        // The plan as it is now: what was asked of the old one is put away.
+        change.notNow();
+        open = '';
+      }
+      busy = '';
       return null;
     }
+    busy = '';
     deps.onplan(answer.data);
     return answer.data;
   }

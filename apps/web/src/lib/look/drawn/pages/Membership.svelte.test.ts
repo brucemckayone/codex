@@ -19,6 +19,7 @@ import {
 } from '$tests/utils/component-test-utils.svelte';
 
 const subscription = vi.hoisted(() => ({
+  getCurrentSubscription: vi.fn(),
   getMembershipCards: vi.fn(),
   listMembershipInvoices: vi.fn(),
   listOrgCoursePlans: vi.fn(),
@@ -564,12 +565,43 @@ describe('stopping', () => {
   });
 
   it('refused: nothing has changed, and it is still open to try again', async () => {
-    subscription.cancelSubscription.mockRejectedValue(new Error('down'));
+    subscription.cancelSubscription.mockResolvedValue({
+      success: false,
+      code: 'CONFLICT',
+    });
     await show(current());
     await press(/^Cancel my membership$/);
     await press(/^Cancel on /);
-    expect(toasts.error).toHaveBeenCalledTimes(1);
+    expect(toasts.error.mock.calls).toEqual([[m.membership_refused()]]);
     expect(buttons(/^Cancel on /)).toHaveLength(1);
+    expect(said()).toContain('It renews on 14 January 2031.');
+  });
+
+  it('not answered, and done all the same: it is read again, and shown as cancelled', async () => {
+    subscription.cancelSubscription.mockRejectedValue(new Error('down'));
+    subscription.getCurrentSubscription.mockResolvedValue(
+      current({ cancelAtPeriodEnd: true })
+    );
+    await show(current());
+    await press(/^Cancel my membership$/);
+    await press(/^Cancel on /);
+    expect(subscription.getCurrentSubscription).toHaveBeenCalledWith('org-1');
+    expect(toasts.error.mock.calls).toEqual([
+      [m.pricing_refusal_change_unconfirmed()],
+    ]);
+    expect(said()).toContain('You cancelled. It ends on 14 January 2031');
+    expect(buttons(/^Keep my membership$/)).toHaveLength(1);
+  });
+
+  it('not answered, and not read again: what stood stays, and a reload is asked for', async () => {
+    subscription.cancelSubscription.mockRejectedValue(new Error('down'));
+    subscription.getCurrentSubscription.mockRejectedValue(new Error('down'));
+    await show(current());
+    await press(/^Cancel my membership$/);
+    await press(/^Cancel on /);
+    expect(toasts.error.mock.calls).toEqual([
+      [m.pricing_refusal_change_unconfirmed_reload()],
+    ]);
     expect(said()).toContain('It renews on 14 January 2031.');
   });
 });
@@ -811,6 +843,23 @@ describe('a portal’s own plan', () => {
     expect(subscription.cancelCourseSubscription).not.toHaveBeenCalled();
     expect(said()).toContain('Your membership is not changed.');
     await press(/^Cancel on 30 January 2031$/);
+    expect(said()).toContain('It stays open until 30 January 2031.');
+    expect(buttons(/^Keep Bone Deep$/)).toHaveLength(1);
+  });
+
+  it('its cancel not answered, and done all the same: read again, and shown so', async () => {
+    subscription.listOrgCoursePlans
+      .mockResolvedValueOnce([plan()])
+      .mockResolvedValueOnce([
+        plan({ cancelAtPeriodEnd: true, canReactivate: true }),
+      ]);
+    subscription.cancelCourseSubscription.mockRejectedValue(new Error('down'));
+    await show(current());
+    await press(/^Cancel, Bone Deep$/);
+    await press(/^Cancel on 30 January 2031$/);
+    expect(toasts.error.mock.calls).toEqual([
+      [m.pricing_refusal_change_unconfirmed()],
+    ]);
     expect(said()).toContain('It stays open until 30 January 2031.');
     expect(buttons(/^Keep Bone Deep$/)).toHaveLength(1);
   });

@@ -13,10 +13,15 @@
  *             (TIER_CHANGE_PREVIEW_EXPIRED): it is previewed again, and the
  *             confirm says the price moved. Nothing was charged.
  *   Refused → the refusal's own words; nothing changes.
+ *   No answer → it may have been made, and charged: `unconfirmed` reads the
+ *             plan again and says so. No confirm is left to press twice.
  *
- * A late answer to a choice since dropped (Not now, another Choose) is
- * ignored: each ask carries a turn, and only the newest may land.
+ * A late preview of a choice since dropped (Not now, another Choose) is
+ * ignored: each ask carries a turn, and only the newest may land. What was
+ * confirmed is never ignored: made is made, whatever was pressed meanwhile.
  */
+
+import { wasAnswered } from './unconfirmed';
 
 /** A command's answer, as the subscription remotes return it. */
 export type CommandAnswer<T> =
@@ -40,8 +45,8 @@ export type MoveRefusal =
 export const PREVIEW_EXPIRED = 'TIER_CHANGE_PREVIEW_EXPIRED';
 
 /**
- * A command's answer; a throw (the network) is a refusal like any other. The
- * page compares `success === true`: the web app is not under strictNullChecks,
+ * A command's answer; a throw (the network) is a failure with no code, as one
+ * the server could not read an answer for. The page compares `success === true`: the web app is not under strictNullChecks,
  * where a truthy test on the flag does not narrow the answer.
  */
 async function answerOf<T>(
@@ -74,6 +79,8 @@ export interface PlanChangeDeps<Target, Preview, Result> {
   commit: (target: Target, preview: Preview) => Promise<CommandAnswer<Result>>;
   /** The change was made: the page takes the answer. */
   done: (result: Result, target: Target, preview: Preview) => void;
+  /** Nobody answered, so it may have been made: the page reads again, and says so. */
+  unconfirmed: (target: Target, preview: Preview) => Promise<void>;
 }
 
 export type ChangePhase = 'idle' | 'previewing' | 'ready' | 'paying' | 'failed';
@@ -129,12 +136,17 @@ export class PlanChange<Target extends { id: string }, Preview, Result> {
     this.phase = 'paying';
     this.refusal = null;
     const answer = await answerOf(() => this.#deps.commit(target, preview));
-    if (turn !== this.#turn) return;
     if (answer.success === true) {
-      this.notNow();
+      if (turn === this.#turn) this.notNow();
       this.#deps.done(answer.data, target, preview);
       return;
     }
+    if (!wasAnswered(answer)) {
+      await this.#deps.unconfirmed(target, preview);
+      if (turn === this.#turn) this.notNow();
+      return;
+    }
+    if (turn !== this.#turn) return;
     const why = refusalOf(answer);
     if (why === 'stale') {
       // Nothing was charged: show the price as it is now, and ask again.

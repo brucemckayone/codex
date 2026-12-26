@@ -193,7 +193,8 @@ export function membershipChangeInput(
 
 /**
  * Stay yearly: call a waiting move to monthly off (nothing is charged). A
- * refusal changes nothing; the page says so and keeps the plan as it was.
+ * refusal changes nothing; the page says so and keeps the plan as it was. With
+ * no `code` nobody answered, and it may have been called off (`unconfirmed`).
  */
 export async function stayYearly(
   plan: Pick<UserCourseSubscription, 'id'>,
@@ -202,13 +203,18 @@ export async function stayYearly(
     courseSubscriptionId: string;
     organizationId: string;
   }) => Promise<CommandAnswer<UserCourseSubscription>>
-): Promise<{ ok: true; plan: UserCourseSubscription } | { ok: false }> {
+): Promise<
+  | { ok: true; plan: UserCourseSubscription }
+  | { ok: false; code?: string | undefined }
+> {
   try {
     const answer = await keep({
       courseSubscriptionId: plan.id,
       organizationId,
     });
-    return answer.success ? { ok: true, plan: answer.data } : { ok: false };
+    return answer.success === true
+      ? { ok: true, plan: answer.data }
+      : { ok: false, code: answer.code };
   } catch {
     return { ok: false };
   }

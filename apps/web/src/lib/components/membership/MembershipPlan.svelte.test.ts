@@ -108,6 +108,7 @@ describe('MembershipPlan', () => {
         choose: null,
         onplan,
         onpaid,
+        reread: vi.fn(async () => true),
       },
     });
     flushSync();

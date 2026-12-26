@@ -46,11 +46,18 @@ function flow(
     vi.fn<(t: Target, p: Preview) => Promise<CommandAnswer<string>>>();
   for (const answer of commits) commit.mockResolvedValueOnce(answer);
   const done = vi.fn();
+  const unconfirmed = vi.fn(async () => {});
   return {
-    change: new PlanChange<Target, Preview, string>({ preview, commit, done }),
+    change: new PlanChange<Target, Preview, string>({
+      preview,
+      commit,
+      done,
+      unconfirmed,
+    }),
     preview,
     commit,
     done,
+    unconfirmed,
   };
 }
 
@@ -139,7 +146,7 @@ describe('PlanChange', () => {
   });
 
   it('declined at confirm: the refusal’s words, nothing changes', async () => {
-    const { change, done } = flow(
+    const { change, done, unconfirmed } = flow(
       [{ success: true, data: INTO_YEAR }],
       [{ success: false, code: 'PAYMENT_REQUIRED', status: 402 }]
     );
@@ -148,6 +155,49 @@ describe('PlanChange', () => {
     expect(change.phase).toBe('failed');
     expect(change.refusal).toBe('declined');
     expect(done).not.toHaveBeenCalled();
+    expect(unconfirmed).not.toHaveBeenCalled();
+  });
+
+  it('confirmed and not answered: it is asked what is true, and nothing is left to confirm', async () => {
+    const { change, commit, done, unconfirmed } = flow([
+      { success: true, data: INTO_YEAR },
+    ]);
+    commit.mockRejectedValueOnce(new Error('Failed to fetch'));
+    let read: () => void = () => {};
+    unconfirmed.mockReturnValueOnce(
+      new Promise((known) => {
+        read = known;
+      })
+    );
+    await change.choose(YEAR);
+    const confirmed = change.confirm();
+    await vi.waitFor(() =>
+      expect(unconfirmed).toHaveBeenCalledWith(YEAR, INTO_YEAR)
+    );
+    // It is still being found out: no second Pay meanwhile.
+    expect(change.phase).toBe('paying');
+    read();
+    await confirmed;
+    expect(change.phase).toBe('idle');
+    expect(change.refusal).toBeNull();
+    expect(done).not.toHaveBeenCalled();
+  });
+
+  it('confirmed, then put away before the answer: made is made, and the page takes it', async () => {
+    const { change, commit, done } = flow([{ success: true, data: INTO_YEAR }]);
+    let answer: (a: CommandAnswer<string>) => void = () => {};
+    commit.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve;
+      })
+    );
+    await change.choose(YEAR);
+    const confirmed = change.confirm();
+    change.notNow();
+    answer({ success: true, data: 'the plan, yearly' });
+    await confirmed;
+    expect(done).toHaveBeenCalledWith('the plan, yearly', YEAR, INTO_YEAR);
+    expect(change.phase).toBe('idle');
   });
 
   it('a preview that could not be read: Pay stays off, Try again asks again', async () => {
@@ -176,6 +226,7 @@ describe('PlanChange', () => {
       preview,
       commit: vi.fn(),
       done: vi.fn(),
+      unconfirmed: vi.fn(),
     });
     const asked = change.choose(YEAR);
     expect(change.phase).toBe('previewing');
