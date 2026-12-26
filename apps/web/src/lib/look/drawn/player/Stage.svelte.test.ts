@@ -318,6 +318,24 @@ describe('while it plays', () => {
     expect(player.big).toBe(true);
   });
 
+  it('stays on the whole screen when its page hears more of it, as with each new link', () => {
+    const props = $state({
+      piece: piece('a'),
+      stream: stream('a') as PieceStream | null,
+      step: STEP,
+    });
+    component = mount(Stage, { target: document.body, props });
+    flushSync();
+    plays();
+    key('f');
+    expect(document.documentElement.dataset.room).toBe('full');
+    props.piece = piece('a');
+    props.stream = { ...stream('a'), src: 'https://cdn.test/a-again' };
+    flushSync();
+    expect(document.documentElement.dataset.room).toBe('full');
+    key('Escape');
+  });
+
   it('leaves cinema and the whole screen for good, and stands where it stood', () => {
     open();
     plays();

@@ -73,8 +73,11 @@
     };
   });
 
+  // By its kind alone: the page gives the same piece anew when it hears that it
+  // is theirs, and again with each new link, and the room would end with that.
+  const isFilm = $derived(piece.kind === 'video');
   $effect(() => {
-    if (box) return room.stand(box, piece.kind === 'video');
+    if (box) return room.stand(box, isFilm);
   });
 
   // On a phone a card opens its piece in a sheet, part of the way up.
