@@ -70,7 +70,7 @@ const rowOf = (name: string) =>
   [...document.querySelectorAll('.portal-row')].find((el) =>
     el.textContent?.includes(name)
   ) as HTMLElement;
-const hrefs = (el: HTMLElement) =>
+const hrefs = (el: Document | HTMLElement) =>
   [...el.querySelectorAll('a')].map((a) => a.getAttribute('href'));
 
 async function menuOf(name: string) {
