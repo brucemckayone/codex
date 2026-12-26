@@ -4,10 +4,12 @@
  * to be said where the look says it, with Try again where that can work.
  */
 import { tick } from 'svelte';
-import { invalidateAll } from '$app/navigation';
+import { invalidateAll, replaceState } from '$app/navigation';
+import { page } from '$app/state';
+import { logger } from '$lib/observability';
 import { createSubscriptionCheckoutSession } from '$lib/remote/subscription.remote';
 import type { SubscriptionTier } from '$lib/types';
-import { type BillingInterval, signInToSubscribe } from './offer';
+import { type BillingInterval, signInToSubscribe, withoutPlan } from './offer';
 import {
   describeRefusal,
   failureOf,
@@ -68,6 +70,26 @@ export function createCheckout(needs: CheckoutNeeds) {
       organizationId: needs.org().id,
     });
 
+  /**
+   * The plan in the address has been asked for, whatever came of it: it goes
+   * out of there, or the page would ask again by itself each time it opens, and
+   * nobody could get back to the plans from Stripe. The mark is for Back within
+   * the app: Kit goes to the address this step had, not to the one put in its
+   * place. Once an answer is in, for Kit cannot do it while the page starts.
+   */
+  function planAsked() {
+    const at = needs.at();
+    if (!at.searchParams.has('tierId')) return;
+    try {
+      replaceState(withoutPlan(at), { ...page.state, planAsked: true });
+    } catch (error) {
+      // No reason to keep them from paying.
+      logger.warn('pricing: the plan could not be taken out of the address', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
   async function subscribe(tier: SubscriptionTier) {
     if (!needs.signedIn()) {
       leave(signInToSubscribe(needs.at(), tier.id, needs.interval()));
@@ -91,6 +113,7 @@ export function createCheckout(needs: CheckoutNeeds) {
     // a failure like another, and opening a checkout charges nothing, so it can
     // be tried again.
     const result = await ask(tier).catch(() => null);
+    planAsked();
     if (!result?.success) {
       failures += 1;
       refusal = describeRefusal(
@@ -133,12 +156,12 @@ export function createCheckout(needs: CheckoutNeeds) {
     },
     /**
      * Back from signing in, with the plan they had pressed in the address:
-     * the checkout opens by itself. For somebody still signed out, or a plan
-     * no longer sold, nothing happens.
+     * the checkout opens by itself, once. For somebody still signed out, or a
+     * plan no longer sold, nothing happens.
      */
     comeBack(tierId: string | null) {
       const tier = byId(tierId);
-      if (tier && needs.signedIn()) subscribe(tier);
+      if (tier && needs.signedIn() && !page.state.planAsked) subscribe(tier);
     },
     dismiss() {
       refusal = null;
