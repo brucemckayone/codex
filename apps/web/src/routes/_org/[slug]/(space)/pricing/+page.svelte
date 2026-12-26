@@ -37,7 +37,7 @@
   } from '$lib/remote/subscription.remote';
   import { openBillingPortal } from '$lib/remote/account.remote';
   import { invalidateCollection } from '$lib/collections';
-  import { getPricingFaq } from '$lib/remote/branding.remote';
+  import { theirQuestions } from '$lib/pricing/their-questions';
   import type {
     CurrentSubscription,
     PendingTierChange,
@@ -585,7 +585,8 @@
     },
   ];
 
-  let faqItems = $state<PricingFaqItem[]>(DEFAULT_FAQ);
+  /** Asked for once the page is there. Until then their place is held: ours never stand in for them. */
+  let theirs = $state.raw<PricingFaqItem[] | null | typeof PENDING>(PENDING);
 
   // ── Sticky CTA ────────────────────────────────────────────────────
   // Two-observer pattern: tier cards leaving → sticky allowed;
@@ -1376,13 +1377,9 @@
       if (tier) handleSubscribe(tier);
     }
 
-    getPricingFaq(data.org.id).then((result) => {
-      if (result && Array.isArray(result) && result.length > 0) {
-        faqItems = (result as PricingFaqItem[]).sort(
-          (a, b) => a.order - b.order
-        );
-      }
-    }).catch(() => {});
+    void theirQuestions(data.org.slug).then((answer) => {
+      theirs = answer;
+    });
 
     // Observer 1: tier cards leaving viewport → sticky allowed.
     let tierObserver: IntersectionObserver | undefined;
@@ -2227,7 +2224,20 @@
       {/snippet}
     </Awaits>
 
-    <!-- ═══ FAQ ═══ -->
+    <!-- ═══ FAQ ═══ Not read, none at all: ours might say the opposite of theirs. -->
+    <Awaits value={theirs}>
+      {#snippet waiting()}
+      <div class="faq" aria-hidden="true">
+        <div class="faq__list faq__held">
+          {#each Array(3) as _, i (i)}
+            <Skeleton class="faq__held-row" width={null} height={null} order={i} />
+          {/each}
+        </div>
+      </div>
+      {/snippet}
+      {#snippet children(own)}
+      {@const faqItems = own?.length === 0 ? DEFAULT_FAQ : (own ?? [])}
+      {#if faqItems.length > 0}
     <section class="faq reveal" data-reveal aria-labelledby="faq-title">
       <header class="faq__lede">
         <p class="faq__eyebrow">Before you subscribe</p>
@@ -2249,6 +2259,9 @@
         </Accordion.Root>
       </div>
     </section>
+      {/if}
+      {/snippet}
+    </Awaits>
 
     <!-- ═══ TRUST ═══ -->
     <footer class="trust reveal" data-reveal bind:this={trustStripRef}>
@@ -3897,6 +3910,18 @@
   .faq__list {
     width: 100%;
     border-top: var(--border-width) var(--border-style) color-mix(in srgb, var(--color-border) 50%, transparent);
+  }
+
+  /* Held while they are asked for: three questions, shut, and no more. They
+     may be fewer, or none, and the place goes with them. */
+  .faq__held {
+    display: grid;
+  }
+
+  .faq__held :global(.faq__held-row) {
+    width: 100%;
+    height: calc(var(--text-base) * var(--leading-snug));
+    margin-block: var(--space-5);
   }
 
   /* ── Accordion overrides ─────────────────────────────────────────
