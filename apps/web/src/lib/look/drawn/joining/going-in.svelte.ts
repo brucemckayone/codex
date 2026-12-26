@@ -20,6 +20,7 @@ import { onNavigate } from '$app/navigation';
 import { type OwnMoves, takeMoves } from '$lib/motion/own-moves';
 import { reducedMotion } from '$lib/motion/view-transition';
 import type { Lifted } from './carry';
+import { forgetEmail } from './typed-email';
 
 /** The water, as going in needs it (`./lake`). */
 export interface Water {
@@ -197,6 +198,7 @@ export function createGoingIn() {
     /** They are in. Ask for the next page straight after: it is held, not waited for. */
     arrive(kind: keyof typeof TAKES, address: string) {
       if (who) return;
+      forgetEmail();
       who = kind;
       to = address;
       held = new Promise((done) => {
