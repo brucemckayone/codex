@@ -22,7 +22,11 @@ function nav(from: string | null, to: string | null) {
 function fakeStart() {
   return vi.fn((update: () => Promise<void>) => {
     void update();
-    return { finished: Promise.resolve(), skipTransition: vi.fn() };
+    return {
+      ready: Promise.resolve(),
+      finished: Promise.resolve(),
+      skipTransition: vi.fn(),
+    };
   });
 }
 
@@ -96,6 +100,24 @@ describe('pageTransition', () => {
     expect(waiting).toBeInstanceOf(Promise);
     await waiting;
     expect(start).toHaveBeenCalledTimes(1);
+  });
+
+  it('a fade that is skipped is no error of the page', async () => {
+    const thrown = vi.fn();
+    process.on('unhandledRejection', thrown);
+    const start = (update: () => Promise<void>) => {
+      void update();
+      return {
+        ready: Promise.reject(new DOMException('skipped', 'AbortError')),
+        finished: Promise.resolve(),
+        skipTransition: vi.fn(),
+      };
+    };
+    await pageTransition(nav('/', '/explore'), { start, reducedMotion: false });
+    // An unhandled one is told in a turn of its own.
+    await new Promise((done) => setTimeout(done, 20));
+    process.off('unhandledRejection', thrown);
+    expect(thrown).not.toHaveBeenCalled();
   });
 
   it('skips the transition under reduced motion', () => {
