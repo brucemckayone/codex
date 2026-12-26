@@ -529,6 +529,9 @@ describe('completeness', () => {
     setJourneyStatus: 'proven in portals-lifecycle.remote.test.ts',
     duplicateJourney: 'proven in portals-manage.remote.test.ts',
     deleteJourney: 'proven in portals-manage.remote.test.ts',
+    uploadPortalPictureForm:
+      'proven in lib/remote/portal-pictures.remote.test.ts',
+    removePortalPicture: 'proven in lib/remote/portal-pictures.remote.test.ts',
     // A command because each call mints a fresh token, but a PUBLIC read, not
     // a studio write: the worker answers null unless the course is that org's.
     requestCourseFilm:

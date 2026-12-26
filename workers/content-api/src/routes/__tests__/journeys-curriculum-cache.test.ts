@@ -47,7 +47,7 @@ vi.mock('@codex/worker-utils', async (importOriginal) => {
           services: c.get('__testServices'),
           organizationId: ORG_ID,
           organizationRole: 'owner',
-          env: { CACHE_KV: {} },
+          env: { CACHE_KV: {}, R2_PUBLIC_URL_BASE: PICTURES },
           executionCtx: { waitUntil: () => {} },
           obs: undefined,
         };
@@ -66,6 +66,8 @@ import journeys from '../journeys';
 const ORG_ID = '32300000-0000-4000-8000-000000000002';
 const PAGE_ID = '1a000000-0000-4000-8000-0000000000aa';
 const COURSE_ID = '2c000000-0000-4000-8000-000000000001';
+/** Where the pictures are read from: the save answers with their addresses. */
+const PICTURES = 'https://pictures.test';
 
 function buildApp() {
   const services = {
@@ -108,7 +110,8 @@ describe('PUT /api/journeys/studio/journeys/:pageId/curriculum', () => {
     expect(services.courseJourney.saveCurriculum).toHaveBeenCalledWith(
       ORG_ID,
       COURSE_ID,
-      { stages: [] }
+      { stages: [] },
+      PICTURES
     );
     expect(bumpOrgContentVersion).toHaveBeenCalledTimes(1);
     expect(bumpOrgContentVersion.mock.calls[0]?.[2]).toBe(ORG_ID);
