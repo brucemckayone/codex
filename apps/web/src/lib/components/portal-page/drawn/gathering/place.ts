@@ -163,6 +163,54 @@ export const falling = (
     [mix(from[0], c2, e), from[1] + h * mix(0.66, dip, e)],
     [mix(from[0], knot[0], e), knot[1]]
   );
+/**
+ * How the day's edge falls beside a stage's words, and how tall the stage has
+ * to be for it: clear of the words above it, and with room for the practices
+ * below it.
+ */
+export function fallOf(
+  sheet: Sheet,
+  of: { from: number; left: number; words: number; heights: readonly number[] }
+) {
+  const { X, U } = scaled(sheet);
+  const { from, words, heights } = of;
+  const knot = X(1010);
+  const sag = 40;
+  const fan = fanOf(heights, {
+    lo: knot - X(414),
+    hi: knot - X(88),
+    reach: knot + 20,
+    gap: U(38),
+    last: 0.02,
+    sag: U(sag),
+  });
+  const left = of.left - U(46);
+  const some = fan.tops.length > 0;
+  let c1 = X(410);
+  let c2 = X(978);
+  let dip = 0.37;
+  let h = some ? Math.max(words + U(740), U(400) - fan.tops[0]) : U(780);
+  const edge = () => falling([from, 0], [knot, h], c1, c2, h, 1, dip);
+  const clear = () => (acrossAt(edge(), words) ?? 0) < left;
+  // Bent first, and only then taller. Asked again after every new height: at a lower one it falls less steeply, and ran through the last line once.
+  for (let n = 0; n < 60; n++) {
+    // Out less far at first, then lower, and then it turns later.
+    while (!clear() && (c1 > from || dip < 0.62 || c2 > X(640)))
+      if (c1 > from) c1 -= X(12);
+      else if (dip < 0.62) dip += 0.02;
+      else c2 -= X(12);
+    const need = some
+      ? Math.max(
+          words + U(680),
+          (heightAt(edge(), X(446)) ?? U(400)) + U(26) - fan.tops[0]
+        )
+      : U(780);
+    if (!clear()) h = Math.max(h, need) + U(20);
+    else if (h < need || (n < 6 && h > need + 1)) h = need;
+    else break;
+  }
+  return { fan, sag, c1, c2, dip, h, knot, tops: fan.tops.map((t) => t + h) };
+}
 /** From one side of the page to the other: down at first, then across. Deeper in it falls further before it turns. */
 export const crossing = (from: Point, knot: Point, deep: number): Course =>
   bend(
@@ -437,38 +485,13 @@ export function place(
       const h = tops.length ? end + U(84) : U(500);
       return { way: 'shore', turn, h, tops, from, knot: near };
     }
-    const k = X(1010);
-    const sag = 40;
-    const fan = fanOf(it.heights, {
-      lo: k - X(414),
-      hi: k - X(88),
-      reach: k + 20,
-      gap: U(38),
-      last: 0.02,
-      sag: U(sag),
+    const { tops, ...fall } = fallOf(sheet, {
+      from,
+      left: it.left,
+      words: it.words,
+      heights: it.heights,
     });
-    const left = it.left - U(46);
-    const some = fan.tops.length > 0;
-    let c1 = X(410);
-    const c2 = X(978);
-    let dip = 0.37;
-    let h = some ? Math.max(it.words + U(740), U(400) - fan.tops[0]) : U(780);
-    for (let n = 0; some && n < 6; n++) {
-      let edge: Course;
-      for (;;) {
-        edge = falling([from, 0], [k, h], c1, c2, h, 1, dip);
-        if ((acrossAt(edge, it.words) ?? 0) < left) break;
-        if (c1 > from) c1 -= X(12);
-        else if (dip < 0.62) dip += 0.02;
-        else break;
-      }
-      h = Math.max(
-        it.words + U(680),
-        (heightAt(edge, X(446)) ?? U(400)) + U(26) - fan.tops[0]
-      );
-    }
-    const tops = fan.tops.map((t) => t + h);
-    return { way: 'fall', fan, sag, c1, c2, dip, h, tops, from, knot: k };
+    return { way: 'fall', ...fall, tops, from };
   };
 
   const deep = (it: Begun, stage: StageHere): Stood => {
