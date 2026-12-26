@@ -9,6 +9,7 @@ import {
   landingPages,
   mediaItems,
   practiceCompletions,
+  stagePractices,
 } from '@codex/database/schema';
 import { setupTestDatabase, teardownTestDatabase } from '@codex/test-utils';
 import {
@@ -359,6 +360,24 @@ describe('the people inside', () => {
         )
       );
     expect((await people()).reached.at(-1)?.people).toBe(1);
+  });
+
+  it('are as far as they are on the path that is there now', async () => {
+    // What two of them did in the last stage was taken out of it.
+    await db
+      .update(stagePractices)
+      .set({ retiredAt: new Date() })
+      .where(
+        and(
+          eq(stagePractices.stageId, world.stage('live', 'three')),
+          eq(stagePractices.contentId, world.piece('inTwoPortals'))
+        )
+      );
+    expect(world.written((await people()).reached)).toEqual([
+      { stageId: '<stage live one>', people: 7 },
+      { stageId: '<stage live two>', people: 2 },
+      { stageId: '<stage live three>', people: 1 },
+    ]);
   });
 
   it('of a portal with nothing in it are nobody further', async () => {

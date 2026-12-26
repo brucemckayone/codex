@@ -2,9 +2,10 @@
  * How the people inside a portal are getting on. Only those who can open it
  * now: somebody whose money went back keeps their ticks, and is not inside.
  */
-import type { DatabaseClient } from '@codex/database';
+import { type DatabaseClient, practiceOnOffer } from '@codex/database';
 import {
   courseEnrollments,
+  courseStages,
   practiceCompletions,
   stagePractices,
 } from '@codex/database/schema';
@@ -76,10 +77,15 @@ async function furthestStages(
       ),
     })
     .from(stagePractices)
+    .innerJoin(courseStages, eq(courseStages.id, stagePractices.stageId))
     .where(
-      inArray(
-        stagePractices.stageId,
-        stages.map(({ id }) => id)
+      and(
+        inArray(
+          stagePractices.stageId,
+          stages.map(({ id }) => id)
+        ),
+        // As their own place in it goes: by what is on the path now.
+        practiceOnOffer()
       )
     )
     .groupBy(stagePractices.contentId)

@@ -1,5 +1,9 @@
 /** What a portal's course holds today, in the document's own shapes. */
-import { type DatabaseClient, stageOnOffer } from '@codex/database';
+import {
+  type DatabaseClient,
+  practiceOnOffer,
+  stageOnOffer,
+} from '@codex/database';
 import {
   content,
   courseStages,
@@ -66,7 +70,7 @@ export async function storedCourses(
             isNull(content.deletedAt)
           )
         )
-        .where(isNull(stagePractices.retiredAt))
+        .where(practiceOnOffer())
         .orderBy(asc(stagePractices.sortOrder)),
       db
         .select({ id: courses.id, once: courses.priceCents })
