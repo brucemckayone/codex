@@ -29,7 +29,13 @@ interface Standing {
 const HOLD_MS = 2600;
 const GROW_MS = 420;
 
-let is = $state<Room | null>(null);
+let is: Room | null = null;
+/**
+ * The same, for what draws by it. Everything here goes by the plain one: a
+ * stage stands in an effect, which would otherwise begin again with each
+ * change of room, and in its end Svelte says what a state was BEFORE.
+ */
+let shown = $state<Room | null>(null);
 let stage: Standing | null = null;
 let heldUntil = 0;
 /** Puts the page as it was. */
@@ -133,7 +139,7 @@ function set(next: Room | null): void {
   if (next === is || (next && !stage)) return;
   if (next === 'full' && stage?.film && phonesOwn(stage.el)) return;
   const from = stage?.el.getBoundingClientRect();
-  is = next;
+  is = shown = next;
   dress();
   void whole(stage?.film ?? false);
   if (next === 'cinema') scrollTo({ top: 0, behavior: 'instant' });
@@ -143,7 +149,7 @@ function set(next: Room | null): void {
 
 export const room = {
   get is(): Room | null {
-    return is;
+    return shown;
   },
   set,
   toggle(what: Room): void {

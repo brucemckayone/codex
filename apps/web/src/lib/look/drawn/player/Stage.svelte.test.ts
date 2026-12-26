@@ -204,6 +204,27 @@ describe('while it plays', () => {
     expect(room.is).toBeNull();
   });
 
+  it('leaves cinema and the whole screen for good, and stands where it stood', () => {
+    open();
+    plays();
+    const room = () => document.documentElement.dataset.room;
+    const stands = one('.film');
+    for (const [way, is] of [
+      ['t', 'cinema'],
+      ['f', 'full'],
+    ] as const) {
+      key(way);
+      expect(room()).toBe(is);
+      key('Escape');
+      expect(room()).toBeUndefined();
+      key(way);
+      expect(room()).toBe(is);
+      key(way);
+      expect(room()).toBeUndefined();
+    }
+    expect(one('.film')).toBe(stands);
+  });
+
   it('a finger’s first press only shows its controls, though a finger moves as it presses', () => {
     vi.useFakeTimers();
     const pause = vi.spyOn(media, 'pause');
