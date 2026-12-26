@@ -259,18 +259,6 @@ export class CourseAccessService extends BaseService {
     if (!course) {
       throw new NotFoundError('Course not found', { courseId });
     }
-    // Off sale, its page still answers, with no way in on it: every checkout
-    // would refuse, after somebody had pressed its button.
-    if (course.saleEndedAt) {
-      return {
-        courseId: course.id,
-        organizationId: course.organizationId,
-        paths: [],
-        purchase: null,
-        subscription: null,
-        tiers: [],
-      };
-    }
 
     const [plan, tierRows] = await Promise.all([
       this.db.query.courseSubscriptionPlans.findFirst({
@@ -329,7 +317,10 @@ export class CourseAccessService extends BaseService {
     return {
       courseId: course.id,
       organizationId: course.organizationId,
-      paths,
+      // Off sale, its page still answers, with no way in on it: every checkout
+      // would refuse, after somebody had pressed its button. What was set
+      // stays in the answer, for the studio, which saves what it was given.
+      paths: course.saleEndedAt ? [] : paths,
       purchase,
       subscription,
       tiers,

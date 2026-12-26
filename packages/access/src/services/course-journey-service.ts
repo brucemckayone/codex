@@ -164,7 +164,7 @@ import { pageRevision } from './page-revision';
 import { touchPortalActivity } from './portal-activity';
 import {
   addressLeadsElsewhere,
-  leaveAddress,
+  keepPublicAddresses,
   movedAddress,
 } from './portal-addresses';
 import { settleFinishedPortals, unfinishPortals } from './portal-finished';
@@ -933,9 +933,10 @@ export class CourseJourneyService extends BaseService {
           and(
             eq(landingPages.organizationId, organizationId),
             eq(landingPages.slug, slug),
-            // Off sale, the portal's own page alone: a second page of the same
-            // course is a draft of its creator's, at an address of its own.
-            sql`(${landingPages.status} = ${CONTENT_STATUS.PUBLISHED} OR EXISTS (SELECT 1 FROM ${courses} WHERE ${courses.id} = ${landingPages.subjectId} AND ${courses.slug} = ${landingPages.slug} AND ${courses.saleEndedAt} IS NOT NULL AND ${courses.deletedAt} IS NULL))`,
+            // Off sale, the portal's own page alone, which was out once: a
+            // second page of the same course is a draft of its creator's, at
+            // an address of its own.
+            sql`(${landingPages.status} = ${CONTENT_STATUS.PUBLISHED} OR ${landingPages.publishedAt} IS NOT NULL AND EXISTS (SELECT 1 FROM ${courses} WHERE ${courses.id} = ${landingPages.subjectId} AND ${courses.slug} = ${landingPages.slug} AND ${courses.saleEndedAt} IS NOT NULL AND ${courses.deletedAt} IS NULL))`,
             isNull(landingPages.deletedAt)
           )
         )
@@ -1035,7 +1036,11 @@ export class CourseJourneyService extends BaseService {
           kicker: courseRow.kicker,
           lede: courseRow.lede,
           status: courseRow.status as PageStatus,
-          priceCents: courseRow.priceCents,
+          // Off sale it has no price: nobody can pay it.
+          priceCents:
+            courseRow.status === CONTENT_STATUS.PUBLISHED
+              ? courseRow.priceCents
+              : null,
           stageCount: stages.length,
           practiceCount,
           // The sell page's SHARE IMAGE (`og:image`). It has to ride the AWAITED
@@ -2926,6 +2931,7 @@ export class CourseJourneyService extends BaseService {
     // "the old sections are gone" has to wait until they really are.
     let oldSections: PageSection[] | undefined;
     let revision = '';
+    let backOnSale: string | null = null;
 
     try {
       const status: PageStatus = record.status;
@@ -3036,15 +3042,15 @@ export class CourseJourneyService extends BaseService {
           ) {
             throw new ConflictError(`The slug "${nextSlug}" is already in use`);
           }
-          // Nobody can have an address that was never public.
-          if (subjectCourseId && existing.publishedAt) {
-            await leaveAddress(
-              tx,
-              organizationId,
-              existing.slug,
-              subjectCourseId
-            );
-          }
+        }
+        if (subjectCourseId) {
+          await keepPublicAddresses(
+            tx,
+            organizationId,
+            subjectCourseId,
+            existing,
+            { slug: nextSlug, status }
+          );
         }
 
         const publishing = status === 'published';
@@ -3087,10 +3093,11 @@ export class CourseJourneyService extends BaseService {
         revision = await pageRevision(saved);
 
         if (subjectCourseId) {
-          await this.cascadeCourseFromPage(tx, {
+          backOnSale = await this.cascadeCourseFromPage(tx, {
             organizationId,
             pageId: record.id,
             courseId: subjectCourseId,
+            wasPublished: existing.publishedAt !== null,
             status,
             slug: nextSlug,
             title: record.title,
@@ -3101,6 +3108,8 @@ export class CourseJourneyService extends BaseService {
     } catch (error) {
       this.handleError(error, 'saveJourneyPage');
     }
+    // Its offer had no way in while it was off sale, and is kept for an hour.
+    if (backOnSale) this.offers?.changed([backOnSale]);
 
     // Page images (contract amendment A3 · Codex-61zsk.10): an uploaded image
     // is referenced from ANYWHERE in `sections` as an `ImageRef = { key,
@@ -3278,6 +3287,9 @@ export class CourseJourneyService extends BaseService {
    * resolves `landing_pages.slug`), so the course follows it. A course keeping
    * its creation-time slug is what let the /explore link (course slug) and the
    * org-landing link (page slug) resolve to different URLs after a rename.
+   * It follows the page that sells it, or did: a second page that never went
+   * out, such as a duplicate, names nothing. Otherwise its first autosave gave
+   * a live portal the copy's title and an address where nobody finds it.
    *
    * A zero-row update means the subject course is soft-deleted or foreign: the
    * page would then claim a subject whose status/slug it cannot govern, which is
@@ -3292,6 +3304,9 @@ export class CourseJourneyService extends BaseService {
    * because the creator's payouts lapsed afterwards. A price or tier added to a
    * course that is already live is refused where it is written
    * ({@link updateJourneyOffer}, `CourseAccessService.setTierAccess`).
+   *
+   * @returns the course's id when this put it back on sale after its creator
+   *   had taken it off, else null
    */
   private async cascadeCourseFromPage(
     tx: Parameters<Parameters<typeof this.txDb.transaction>[0]>[0],
@@ -3299,39 +3314,50 @@ export class CourseJourneyService extends BaseService {
       organizationId: string;
       pageId: string;
       courseId: string;
+      /** The page has been out before this save. */
+      wasPublished: boolean;
       status: PageStatus;
       slug: string;
       title: string;
       publishedAt: Date | undefined;
     }
-  ): Promise<void> {
+  ): Promise<string | null> {
     let courseStatus: PageStatus = input.status;
+    let namesTheCourse = true;
 
     if (input.status !== CONTENT_STATUS.PUBLISHED) {
-      const [otherLivePage] = await tx
-        .select({ id: landingPages.id })
+      // The other page that sells it, else one that did.
+      const [other] = await tx
+        .select({ status: landingPages.status })
         .from(landingPages)
         .where(
           and(
             eq(landingPages.organizationId, input.organizationId),
             eq(landingPages.subjectType, 'course'),
             eq(landingPages.subjectId, input.courseId),
-            eq(landingPages.status, CONTENT_STATUS.PUBLISHED),
+            sql`(${landingPages.status} = ${CONTENT_STATUS.PUBLISHED} OR ${landingPages.publishedAt} IS NOT NULL)`,
             isNull(landingPages.deletedAt),
             ne(landingPages.id, input.pageId)
           )
         )
+        .orderBy(
+          desc(sql`${landingPages.status} = ${CONTENT_STATUS.PUBLISHED}`)
+        )
         .limit(1);
-      if (otherLivePage) courseStatus = CONTENT_STATUS.PUBLISHED;
+      const sellsNow = other?.status === CONTENT_STATUS.PUBLISHED;
+      if (sellsNow) courseStatus = CONTENT_STATUS.PUBLISHED;
+      namesTheCourse = !other || (!sellsNow && input.wasPublished);
     }
 
     // The move INTO published, the only one checked: every autosave of a
     // live page re-sends `published`.
     let goingLive: CourseSellMediaSlots | null = null;
+    let backOnSale = false;
     if (courseStatus === CONTENT_STATUS.PUBLISHED) {
       const [course] = await tx
         .select({
           status: courses.status,
+          saleEndedAt: courses.saleEndedAt,
           creatorId: courses.creatorId,
           priceCents: courses.priceCents,
           introVideoMediaId: courses.introVideoMediaId,
@@ -3363,13 +3389,13 @@ export class CourseJourneyService extends BaseService {
       if (course && course.status !== CONTENT_STATUS.PUBLISHED) {
         goingLive = course;
       }
+      backOnSale = !!course?.saleEndedAt;
     }
 
     const updated = await tx
       .update(courses)
       .set({
-        slug: input.slug,
-        title: input.title,
+        ...(namesTheCourse && { slug: input.slug, title: input.title }),
         status: courseStatus,
         ...(input.publishedAt ? { publishedAt: input.publishedAt } : {}),
         // Back on sale: clears the departure stamp (Codex-2hxff.64).
@@ -3391,6 +3417,7 @@ export class CourseJourneyService extends BaseService {
     }
 
     if (goingLive) await this.assertSellMediaNotDeleted(tx, goingLive);
+    return backOnSale ? input.courseId : null;
   }
 
   /**

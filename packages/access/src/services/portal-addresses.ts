@@ -1,7 +1,7 @@
 /**
- * The addresses a portal has left behind (`portal_addresses`). Each leads on
- * to the portal itself, not to its next address, so after any number of
- * changes one step is enough.
+ * The addresses a portal has been public at (`portal_addresses`), the one it
+ * is at now among them. Each leads to the portal itself, not to its next
+ * address, so after any number of changes one step is enough.
  */
 import type { DatabaseClient } from '@codex/database';
 import { courses, portalAddresses } from '@codex/database/schema';
@@ -41,8 +41,49 @@ export async function addressLeadsElsewhere(
   return taken !== undefined;
 }
 
+/** Where a portal's page stands: its address, and whether anybody can read it. */
+interface Standing {
+  slug: string;
+  status: string;
+}
+
+/**
+ * An address that has been public is the portal's for good, for there are links
+ * to it. So it is written down when it becomes public, and one from before
+ * anybody wrote them down is when the portal first leaves it. A draft's own is
+ * not: whoever types a name would take every half of it, too.
+ */
+export async function keepPublicAddresses(
+  tx: Tx,
+  organizationId: string,
+  courseId: string,
+  was: Standing & { publishedAt: Date | null },
+  now: Standing
+): Promise<void> {
+  const moves = was.slug !== now.slug;
+  const wasPublic = was.status === 'published';
+  if (
+    moves &&
+    (wasPublic || (was.publishedAt && !(await hasAddress(tx, courseId))))
+  ) {
+    await leadsTo(tx, organizationId, was.slug, courseId);
+  }
+  if (now.status === 'published' && (moves || !wasPublic)) {
+    await leadsTo(tx, organizationId, now.slug, courseId);
+  }
+}
+
+async function hasAddress(tx: Tx, courseId: string): Promise<boolean> {
+  const [one] = await tx
+    .select({ slug: portalAddresses.slug })
+    .from(portalAddresses)
+    .where(eq(portalAddresses.courseId, courseId))
+    .limit(1);
+  return one !== undefined;
+}
+
 /** From now on this address leads to the portal, wherever that goes. */
-export async function leaveAddress(
+async function leadsTo(
   tx: Tx,
   organizationId: string,
   slug: string,

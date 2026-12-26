@@ -17,7 +17,15 @@ import {
   portalReadersWorld,
 } from '@codex/test-utils/portal-readers-world';
 import { eq, inArray } from 'drizzle-orm';
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import { CourseAccessService } from '../../course-access-service';
 import { CourseJourneyService } from '../../course-journey-service';
 import { resolveCourseFilm } from '../../sales-films';
@@ -45,12 +53,21 @@ afterEach(() => world.clear());
 afterAll(teardownTestDatabase);
 
 /** Save a portal's page as the builder does, with something changed. */
-async function save(name: Portal, change: Partial<PageBuilderState>) {
-  const pageId = world.id(`page ${name}`);
+const save = (name: Portal, change: Partial<PageBuilderState>) =>
+  saveById(world.id(`page ${name}`), change);
+async function saveById(pageId: string, change: Partial<PageBuilderState>) {
   const record = await journey.getJourneyForBuilder(world.orgId, pageId);
   if (!record) throw new Error('no page');
   return journey.saveJourneyPage(world.orgId, { ...record, ...change });
 }
+const copyOf = async (name: Portal) =>
+  (
+    await journey.duplicateJourneyPage(
+      world.orgId,
+      world.person('creator'),
+      world.id(`page ${name}`)
+    )
+  ).id;
 const from = (slug: string, userId: string | null = null) =>
   journey.getMovedAddress(world.orgId, slug, userId);
 
@@ -118,6 +135,46 @@ describe('an address a portal has left', () => {
     ).toEqual([]);
   });
 
+  it('is every one that was public, and none that was only being typed', async () => {
+    const kept = async () =>
+      (
+        await db
+          .select({ slug: portalAddresses.slug })
+          .from(portalAddresses)
+          .where(eq(portalAddresses.courseId, world.portal('live')))
+      )
+        .map(({ slug }) => slug)
+        .sort();
+    await save('live', { status: 'draft' });
+    for (const slug of ['s', 'se', 'sea']) await save('live', { slug });
+    expect(await kept()).toEqual([first()]);
+    await save('live', { status: 'published' });
+    await save('live', { status: 'draft' });
+    await save('live', { slug: 'sea-and' });
+    expect(await kept()).toEqual([first(), 'sea'].sort());
+    await save('live', { status: 'published' });
+    expect(await from('sea')).toEqual({ slug: 'sea-and' });
+    expect(await from(first())).toEqual({ slug: 'sea-and' });
+  });
+
+  // A duplicate is a second page of the same course, and it saves itself as
+  // soon as it is opened.
+  it('is never the address of a copy that nobody can read', async () => {
+    await save('live', { slug: 'a-second' });
+    const copy = await copyOf('live');
+    await saveById(copy, { slug: 'the-copy', title: 'The copy' });
+    expect(await from(first())).toEqual({ slug: 'a-second' });
+    expect(await from('a-second')).toBeNull();
+    const [course] = await db
+      .select({ slug: courses.slug, title: courses.title })
+      .from(courses)
+      .where(eq(courses.id, world.portal('live')));
+    expect(course).toEqual({ slug: 'a-second', title: 'portal live' });
+    // Put out itself, it does name the portal: the last one that sells it.
+    await saveById(copy, { status: 'published' });
+    expect(await from(first())).toEqual({ slug: 'the-copy' });
+  });
+
   it('tells a stranger nothing of a portal taken down, and its buyers all', async () => {
     await save('takenDown', { slug: 'somewhere-else' });
     const old = world.slug('portal-takenDown');
@@ -154,7 +211,7 @@ describe('a portal taken off sale', () => {
   it('answers on its own page', async () => {
     expect(await page()).toMatchObject({
       offSale: true,
-      course: { id: world.portal('live') },
+      course: { id: world.portal('live'), priceCents: null },
     });
     expect(
       await journey.getCourseSellPreview(world.portal('live'), undefined)
@@ -180,33 +237,34 @@ describe('a portal taken off sale', () => {
     expect(await journey.getCourseBySlug(world.orgId, slug)).toBeNull();
   });
 
-  it('has no price on its page, and has it again afterwards', async () => {
+  it('has no way in on its page, and has it again afterwards', async () => {
     const offer = () => offers.getCourseOffer(world.portal('live'), null);
-    expect(await offer()).toMatchObject({ paths: [], purchase: null });
+    // Its memberships too: the studio saves them back as it was given them,
+    // and one it wasn't given would be taken off, with everybody in it.
+    await db.insert(courseTierAccess).values({
+      courseId: world.portal('live'),
+      tierId: world.tierAll,
+      organizationId: world.orgId,
+    });
+    expect(await offer()).toMatchObject({
+      paths: [],
+      purchase: { priceCents: 4000 },
+      tiers: [{ tierId: world.tierAll }],
+    });
     await db
       .update(courses)
       .set({ saleEndedAt: null })
       .where(eq(courses.id, world.portal('live')));
-    expect(await offer()).toMatchObject({
-      paths: ['purchase'],
-      purchase: { priceCents: 4000 },
-    });
+    expect((await offer()).paths).toEqual(['purchase', 'tier']);
   });
 
   it('opens no second page of the same course with it', async () => {
-    await db.insert(landingPages).values({
-      organizationId: world.orgId,
-      creatorId: world.person('creator'),
-      pageType: 'course',
-      subjectType: 'course',
-      subjectId: world.portal('live'),
-      slug: 'a-private-draft',
-      title: 'Copy',
-      status: 'draft',
-    });
+    await saveById(await copyOf('live'), { slug: 'a-private-draft' });
     expect(
       await journey.getCoursePage(world.orgId, 'a-private-draft')
     ).toBeNull();
+    // The copy's save took neither the address nor the page from it.
+    expect(await page()).toMatchObject({ offSale: true });
   });
 
   it('is on sale again after a publish, with no day left on it', async () => {
@@ -214,7 +272,27 @@ describe('a portal taken off sale', () => {
       .update(courses)
       .set({ priceCents: null })
       .where(eq(courses.id, world.portal('live')));
-    await save('live', { status: 'published' });
+    // What it had no way in on is kept for an hour, unless somebody says so.
+    const changed = vi.fn();
+    const telling = new CourseJourneyService({
+      ...config,
+      offers: { changed } as unknown as typeof undefined,
+    });
+    const record = await journey.getJourneyForBuilder(
+      world.orgId,
+      world.id('page live')
+    );
+    if (!record) throw new Error('no page');
+    const publish = () =>
+      telling.saveJourneyPage(world.orgId, {
+        ...record,
+        revision: undefined,
+        status: 'published',
+      });
+    await publish();
+    expect(changed.mock.calls).toEqual([[[world.portal('live')]]]);
+    await publish();
+    expect(changed).toHaveBeenCalledTimes(1);
     const [row] = await db
       .select()
       .from(courses)
