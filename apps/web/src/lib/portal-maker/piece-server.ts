@@ -102,6 +102,7 @@ export function createPieceServer(
       },
       reason,
       unplayable: m.portal_maker_path_piece_unplayable(),
+      unmade: m.portal_maker_path_piece_unmade(),
     }),
   };
 }

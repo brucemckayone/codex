@@ -6475,6 +6475,7 @@
   "portal_maker_path_piece_sending": "Uploading, {percent}%",
   "portal_maker_path_piece_settling": "Getting it ready",
   "portal_maker_path_piece_stopped": "It didn’t arrive. Upload it again, or take it out.",
+  "portal_maker_path_piece_unmade": "It could not be put in the stage just now. Let it go, then upload it again.",
   "portal_maker_path_piece_unplayable": "It arrived, but it could not be made to play. Your content says why.",
   "portal_maker_path_piece_let_go": "Let it go",
   "portal_maker_path_try_on": "Let people try 30 seconds",

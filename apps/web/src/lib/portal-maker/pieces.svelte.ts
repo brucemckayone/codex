@@ -173,11 +173,13 @@ export function createPieces({ desk, server, known }: PiecesOptions) {
       server.uploadPiece(file, title, {
         made(piece) {
           const mine = coming();
-          named = { ...named, [piece.id]: namedOf(piece) };
-          // Its stage was taken out meanwhile: the piece is in their content.
+          // Let go of meanwhile, or its stage was taken out: the piece is in
+          // their content, and not in this portal.
+          if (!mine) return;
           if (stageAt(desk.doc, stage) < 0) return letGo(key);
+          named = { ...named, [piece.id]: namedOf(piece) };
           desk.edit((doc) => placePiece(doc, piece.id, stage));
-          if (mine) mine.content = piece.id;
+          mine.content = piece.id;
         },
         sent(percent) {
           const mine = coming();

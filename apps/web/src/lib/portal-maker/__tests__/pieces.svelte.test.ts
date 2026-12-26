@@ -153,6 +153,16 @@ describe('a file on its way', () => {
     expect(pieces.waitingIn('1')).toEqual([]);
   });
 
+  it('that was let go of before the server had its piece lands nowhere', () => {
+    const { desk, pieces, hear } = open();
+    const key = pieces.upload(film(), '1');
+    hear().stopped();
+    pieces.letGo(key);
+    hear().made(piece());
+    expect(desk.doc.stages[0]?.practices).toEqual([]);
+    expect(desk.canUndo).toBe(false);
+  });
+
   it('that was tried again is on its way again', () => {
     const { pieces, hear } = open();
     pieces.upload(film(), '1');
