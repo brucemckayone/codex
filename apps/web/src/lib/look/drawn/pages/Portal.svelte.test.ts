@@ -4,6 +4,7 @@
  * told once. How it is walked is the walk's own test
  * (`$lib/portals/inside/walk.svelte.test.ts`).
  */
+import { untrack } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PlaybackProgress } from '$lib/collections';
 import { takeMoves } from '$lib/motion/own-moves';
@@ -75,6 +76,13 @@ const reading = vi.hoisted(() => ({
 vi.mock('$lib/piece/reading', async (load) => ({
   ...(await load<typeof import('$lib/piece/reading')>()),
   keepReadingPlace: reading.keep,
+}));
+/** Where a read's place goes, asked only by the real `keepReadingPlace`. */
+const store = vi.hoisted(() => ({
+  write: vi.fn((_id: string, _seconds: number) => {}),
+}));
+vi.mock('$lib/collections/progress', () => ({
+  updateLocalProgress: store.write,
 }));
 vi.mock('$lib/components/membership/PayLine.svelte', () => ({
   default: () => {},
@@ -525,6 +533,11 @@ describe('a read in a portal', () => {
   const text = (initialProgressSeconds = 0) =>
     part({ bodyHtml: '<h1>One</h1><p>Lie down.</p>', initialProgressSeconds });
   const lastScroll = () => vi.mocked(scrollTo).mock.lastCall?.[0];
+  afterEach(() => {
+    leave();
+    reading.keep.mockReset();
+    store.write.mockReset();
+  });
   /** Somewhere down the page, or nowhere yet. */
   const went = () =>
     vi
@@ -550,6 +563,43 @@ describe('a read in a portal', () => {
     await press(doneButton());
     expect(letGo).toHaveBeenCalledTimes(1);
     expect(reading.keep).toHaveBeenCalledTimes(1);
+  });
+
+  it('is kept once, however often its place is saved', async () => {
+    const letGo = vi.fn();
+    reading.keep.mockReturnValue(letGo);
+    await open(['film'], 0, { nextRead: Promise.resolve(text(150)) });
+    for (const at of [160, 170, 180]) {
+      rows = [
+        ...rows.filter((row) => row.contentId !== 'read'),
+        { contentId: 'read', positionSeconds: at },
+      ];
+      await settle();
+    }
+    expect(reading.keep).toHaveBeenCalledTimes(1);
+    expect(letGo).not.toHaveBeenCalled();
+  });
+
+  it('writes its place as it opens and as it goes, and is still between', async () => {
+    const real =
+      await vi.importActual<typeof import('$lib/piece/reading')>(
+        '$lib/piece/reading'
+      );
+    reading.keep.mockImplementation(real.keepReadingPlace);
+    // As the store does: what is written comes back as a new row. Ten times
+    // at most: one save that causes the next would never end here.
+    store.write.mockImplementation((contentId, positionSeconds) => {
+      if (store.write.mock.calls.length > 10) return;
+      const others = untrack(() =>
+        rows.filter((row) => row.contentId !== contentId)
+      );
+      rows = [...others, { contentId, positionSeconds }];
+    });
+    await open(['film'], 0, { nextRead: Promise.resolve(text(150)) });
+    await soon();
+    expect(store.write).toHaveBeenCalledTimes(1);
+    leave();
+    expect(store.write).toHaveBeenCalledTimes(2);
   });
 
   it('says over it where they came in, and not each step on from there', async () => {

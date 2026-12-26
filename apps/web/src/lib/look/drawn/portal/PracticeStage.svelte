@@ -88,9 +88,11 @@
   const [wasDone, wasHere] = untrack(() => [done, !!read?.ok]);
   const place = $derived(wasDone ? undefined : opensAt(had));
   let words = $state<HTMLElement>();
+  // Its id alone: a place that is saved makes the practice anew, and keeping it again would save it again, without end.
+  const id = $derived(x.contentId);
   $effect(() => {
     if (!words || !length || done) return;
-    return keepReadingPlace(words, x.contentId, length);
+    return keepReadingPlace(words, id, length);
   });
 
   function readOn(event: MouseEvent) {
