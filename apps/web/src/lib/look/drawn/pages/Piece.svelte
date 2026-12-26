@@ -21,7 +21,7 @@
   import { extractPlainText } from '@codex/validation/pure';
   import { tick } from 'svelte';
   import { browser } from '$app/environment';
-  import { invalidate } from '$app/navigation';
+  import { afterNavigate, invalidate } from '$app/navigation';
   import { page } from '$app/state';
   import '$lib/styles/prose.css';
   import { progressCollection, useLiveQuery } from '$lib/collections';
@@ -50,6 +50,7 @@
   import { getDisplayThumbnail } from '$lib/utils/thumbnail';
   import { ownerName } from '$lib/utils/page-title';
   import * as m from '$paraglide/messages';
+  import { saidOf, whereOf } from '../explore/been';
   import Card from '../parts/Card.svelte';
   import CardMenu from '../parts/CardMenu.svelte';
   import Failed from '../parts/Failed.svelte';
@@ -60,6 +61,7 @@
   import { afterThis, NEAR, nearThis, nextInPortal } from '../piece/beside';
   import Doing from '../piece/Doing.svelte';
   import type { DrawnPieceProps } from '../piece/props';
+  import { keepStill, takeReadOn } from '../piece/read-on';
   import PartOf from '../piece/PartOf.svelte';
   import Read from '../piece/Read.svelte';
   import { type Act, endOf, type Had, type StepFacts, stepOf } from '../piece/step';
@@ -134,6 +136,11 @@
   const place = $derived(opened.access.progress);
   const rows = useLiveQuery((q) => q.from({ item: progressCollection }), undefined, { ssrData: [] as PlaybackProgress[] });
   const mine = $derived((rows.data ?? []) as PlaybackProgress[]);
+  /** The same for every piece of the space, as its lists say it. */
+  const where = $derived.by(() => {
+    const read = browser && content.organizationId ? orgCopy.sets(content.organizationId)?.activity?.underWay : undefined;
+    return whereOf(read?.ok ? read.value.items : [], mine);
+  });
   const finished = $derived(new Set(mine.filter((row) => row.completed || row.practiceCompletedAt).map((row) => row.contentId)));
   const finishedWhen = $derived.by(() => {
     const row = mine.find((one) => one.contentId === content.id);
@@ -258,23 +265,38 @@
   });
   /** To where they were in it, or to its top. */
   async function toText(top: boolean) {
-    if (!words) return;
-    const sheet = peek ? words.closest('[data-piece-peek]') : null;
-    if (sheet) {
-      peek?.toFull();
+    if (peek && words?.closest('[data-piece-peek]')) {
+      peek.toFull();
       await tick();
     }
-    const box = words.getBoundingClientRect();
     const at = resumeSeconds(place);
-    const far = top || at === null || !place ? 0 : at / place.durationSeconds;
+    toPlace(top || at === null || !place ? 0 : at / place.durationSeconds, reducedMotion() ? 'instant' : 'smooth');
+  }
+  /** The top of the screen to this far through its words, 0 to 1. */
+  function toPlace(far: number, behavior: ScrollBehavior) {
+    if (!words) return;
+    const sheet = peek ? words.closest('[data-piece-peek]') : null;
+    const box = words.getBoundingClientRect();
     const clear = innerWidth < 1024 ? 90 : 24;
     const from = sheet ? sheet.scrollTop - sheet.getBoundingClientRect().top : scrollY;
     (sheet ?? window).scrollTo({
       top: from + box.top + (far ? readTo(box, innerHeight, far) : -clear),
-      behavior: reducedMotion() ? 'instant' : 'smooth',
+      behavior,
     });
     words.focus({ preventScroll: true });
   }
+  // Pressed in Carry on it opens at their place. Kit tells this as it puts the
+  // page to its top, before any of it is painted: nobody sees it move.
+  let letGo: (() => void) | null = null;
+  afterNavigate(() => {
+    letGo?.();
+    letGo = null;
+    const far = peek ? null : takeReadOn(content.id);
+    if (far === null || !words) return;
+    toPlace(far, 'instant');
+    letGo = keepStill(words);
+  });
+  $effect(() => () => letGo?.());
 
   // ── What plays ──
   const playable = $derived<PlayablePiece | null>(
@@ -442,7 +464,8 @@
       >
         {#snippet card(piece)}
           {@const drawn = forYouPieceOf(piece)}
-          <Card {...cardOf(drawn)} href={hrefOf(piece)} how={howPiece(drawn, access)} finished={finished.has(piece.id)}>
+          {@const shown = cardOf(drawn)}
+          <Card {...shown} {...saidOf(where, shown)} href={hrefOf(piece)} how={howPiece(drawn, access)}>
             {#snippet menu()}
               {#each opened.signedIn && data.org ? [data.org] : [] as org (org.id)}
                 <CardMenu title={piece.title} of={() => choicesFor(drawn, hrefOf(piece), org, access)} />

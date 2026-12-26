@@ -28,6 +28,9 @@ vi.mock('$lib/components/player/global-player.svelte', () => ({
   player: held.player,
 }));
 
+const { readOn } = vi.hoisted(() => ({ readOn: vi.fn() }));
+vi.mock('../piece/read-on', () => ({ readOn }));
+
 import Card from './Card.svelte';
 
 const PLAYS: PlayablePiece = {
@@ -101,6 +104,28 @@ describe('a drawn card', () => {
     expect(place?.closest('button, a')).toBeNull();
     button?.click();
     expect(held.player.start).toHaveBeenCalledTimes(1);
+  });
+
+  it('a read under way opens at their place, and in a tab of its own at its top', () => {
+    const press = (over: Record<string, unknown>, how: MouseEventInit = {}) => {
+      draw({ what: '', at: 0.4, ...over });
+      const link = heading()?.querySelector('a');
+      link?.addEventListener('click', (event) => event.preventDefault());
+      link?.dispatchEvent(
+        new MouseEvent('click', { bubbles: true, cancelable: true, ...how })
+      );
+      if (component) unmount(component);
+      component = null;
+    };
+    const carry = { left: 'Past half way', plays: null };
+    press({ kind: 'written', carry }, { metaKey: true });
+    // In any other list it is opened to be looked at.
+    press({ kind: 'written' });
+    // A film that is held opens its page, and is not read.
+    press({ kind: 'video', carry });
+    expect(readOn).not.toHaveBeenCalled();
+    press({ kind: 'written', carry });
+    expect(readOn).toHaveBeenCalledWith('a', 0.4);
   });
 
   it('held, says so, and is a link to its page and not a button that plays', () => {

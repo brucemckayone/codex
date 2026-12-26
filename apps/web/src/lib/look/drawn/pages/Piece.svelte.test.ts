@@ -23,7 +23,21 @@ type Item = Awaited<Opened['more']>['items'][number];
 
 vi.mock('$app/environment', () => ({ browser: true, dev: false }));
 const invalidate = vi.hoisted(() => vi.fn(async () => {}));
-vi.mock('$app/navigation', () => ({ invalidate, goto: vi.fn() }));
+/** What the page asked to be told once it has been moved to. */
+const arrived = vi.hoisted(() => ({ tell: () => {} }));
+vi.mock('$app/navigation', () => ({
+  invalidate,
+  goto: vi.fn(),
+  afterNavigate: (told: () => void) => {
+    arrived.tell = told;
+  },
+}));
+const readOn = vi.hoisted(() => ({
+  readOn: vi.fn(),
+  takeReadOn: vi.fn((_: string) => null as number | null),
+  keepStill: vi.fn((_: HTMLElement) => () => {}),
+}));
+vi.mock('../piece/read-on', () => readOn);
 const who = vi.hoisted(() => ({ user: null as null | { id: string } }));
 vi.mock('$app/state', () => ({
   page: {
@@ -443,6 +457,48 @@ describe('a read', () => {
     expect(letGo).toHaveBeenCalledOnce();
   });
 
+  describe('pressed in Carry on', () => {
+    const arrive = async () => {
+      await draw(read(), openedOf({ loading: true, streamingUrl: null }));
+      const text = find('.dr-read');
+      if (!text) throw new Error('no words');
+      text.getBoundingClientRect = () =>
+        ({ top: 500, height: innerHeight + 2000 }) as DOMRect;
+      arrived.tell();
+      return text;
+    };
+
+    it('stands at their place as it is shown, and stays there', async () => {
+      readOn.takeReadOn.mockReturnValueOnce(0.5);
+      const letIt = vi.fn();
+      readOn.keepStill.mockReturnValueOnce(letIt);
+      const text = await arrive();
+      expect(readOn.takeReadOn).toHaveBeenCalledWith('here');
+      // Told at once, and never eased: nobody is to see it move.
+      expect(scrollTo).toHaveBeenCalledExactlyOnceWith({
+        top: scrollY + 500 + 1000,
+        behavior: 'instant',
+      });
+      expect(document.activeElement).toBe(text);
+      expect(readOn.keepStill).toHaveBeenCalledWith(text);
+      if (component) unmount(component);
+      component = null;
+      expect(letIt).toHaveBeenCalledOnce();
+    });
+
+    it('is left where it is when it was opened any other way', async () => {
+      await arrive();
+      expect(scrollTo).not.toHaveBeenCalled();
+      expect(readOn.keepStill).not.toHaveBeenCalled();
+    });
+
+    it('is not asked about in the phone’s sheet: that was opened to look', async () => {
+      peek.controls = { toFull: vi.fn() };
+      await arrive();
+      expect(readOn.takeReadOn).not.toHaveBeenCalled();
+    });
+  });
+
   it('takes them to the words, and the focus with them', async () => {
     await draw(read(), openedOf({ streamingUrl: null }));
     await press(m.drawn_step_read());
@@ -684,6 +740,20 @@ describe('what goes with it', () => {
       more: Promise.resolve({ items, access: { ok: true, value: HOLDS } }),
       ...over,
     } as Partial<Opened>);
+
+  it('says how far they are in each, and ticks what is finished', async () => {
+    const at = { durationSeconds: 600, updatedAt: '2026-12-25T09:00:00.000Z' };
+    rows = [
+      { ...at, contentId: 'half', positionSeconds: 300, completed: false },
+      { ...at, contentId: 'over', positionSeconds: 600, completed: true },
+    ];
+    await draw(dataOf(), beside([row('one'), row('half'), row('over')]));
+    expect(words('.pc-near [data-id="half"] .cd__m')).toBe('Film, 5 min left');
+    expect(find('.pc-near [data-id="half"] [role=progressbar]')).not.toBeNull();
+    expect(words('.pc-near [data-id="over"] .cd__m')).toContain(
+      m.drawn_finished()
+    );
+  });
 
   it('waits as bones, then is more from who made it, with one of them after it', async () => {
     await draw(dataOf(), openedOf({}, { more: NEVER }));
