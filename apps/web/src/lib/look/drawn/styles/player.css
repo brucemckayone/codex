@@ -282,6 +282,12 @@
     order: -1;
     margin-left: 0.7rem;
   }
+  /* The end of the line's row, however much room is left in it. */
+  .film .film__c::after {
+    content: '';
+    order: -1;
+    flex: 0 0 100%;
+  }
   .film__j[data-last] {
     margin-right: auto;
   }
