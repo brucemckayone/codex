@@ -1,3 +1,4 @@
+import { PLATFORM_NAME } from '@codex/constants';
 import { closeDbPool, dbWs, schema } from '@codex/database';
 import { createUniqueSlug } from '@codex/test-utils';
 import { authFixture, httpClient } from '@codex/test-utils/e2e';
@@ -340,13 +341,13 @@ describe('Notifications API', () => {
       // We need to update the template to include the invalid token first
       // But we can't easily update here without affecting other tests or needing ID
       // Actually, let's just assert that the subject 'Hello {{platformName}}'
-      // renders as 'Hello Codex' (default brand) when no data provided.
+      // renders as 'Hello Revelations' (default brand) when no data provided.
       // Or we can create a temporary template.
 
       // Let's repurpose this test to verify Brand Fallback
       expect(res.status).toBe(200);
       const body = await res.json();
-      expect(body.data.subject).toContain('Codex'); // Default Platform Name
+      expect(body.data.subject).toContain(PLATFORM_NAME); // Default Platform Name
     });
   });
 });
