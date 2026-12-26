@@ -438,6 +438,32 @@ describe.each(Object.keys(PAGES))('%s', (name) => {
       expect(page(PORTALS.two).all('#price img')).toHaveLength(0);
     });
 
+    it('keeps the room of its cover before it comes, whether or not its address says its size', () => {
+      const room = (coverImageUrl: string, drawn = false) => {
+        const url = 'https://cdn.example/ink1-00000000-paper.webp';
+        const [img] = page({
+          ...PORTALS.two,
+          course: {
+            ...PORTALS.two.course,
+            coverImageUrl,
+            coverEngraving: drawn
+              ? { paper: url, dark: url, inks: 'ink1' }
+              : null,
+          },
+        }).all('#price img');
+        return [
+          img.getAttribute('width'),
+          img.getAttribute('height'),
+          img.getAttribute('style') ?? '',
+        ];
+      };
+      const sized = 'https://cdn.example/c/covers/1600x900-0a1b2c3d/md.webp';
+      const older = 'https://cdn.example/c/covers/0a1b2c3d/md.webp';
+      expect(room(sized)).toEqual(['1600', '900', '']);
+      expect(room(older)).toEqual([null, null, 'aspect-ratio: auto 16 / 9;']);
+      expect(room(older, true)).toEqual(['960', '640', '']);
+    });
+
     it('writes what a creator typed as words, never as part of the page', () => {
       const title = '<img src=x onerror=alert(1)> & "quotes"';
       const shown = page({
