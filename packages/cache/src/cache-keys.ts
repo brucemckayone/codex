@@ -82,8 +82,12 @@ export const CacheType = {
    */
   ORG_CONFIG: 'org:config:v2',
 
-  /** Organization public aggregate statistics (content counts, creators, duration) */
-  ORG_STATS: 'org:stats:v2',
+  /**
+   * Organization public aggregate statistics (content counts, creators,
+   * duration). v3 (Codex-i1o4a): what is only inside a portal is no longer
+   * counted; the bump keeps numbers counted the old way from being served.
+   */
+  ORG_STATS: 'org:stats:v3',
 
   /**
    * Organization public creators (paginated, includes content counts + recent
