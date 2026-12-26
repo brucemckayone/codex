@@ -31,8 +31,12 @@ interface Raised {
   close: () => void;
 }
 
-/** A browser that never says it went back: they go on all the same. */
+/**
+ * A browser that never says it went back: they go on all the same. One that is
+ * only slow is waited for: going on over it would lay a page on a step.
+ */
 const LATE_MS = 400;
+const LATE_TIMES = 4;
 
 /** What is up now, the lowest first. */
 const raised = new Set<Raised>();
@@ -63,7 +67,15 @@ const depth = (): number =>
 
 function back(steps: number, off: number): void {
   asked = off;
-  late = setTimeout(went, LATE_MS);
+  const goal = standing.length - off;
+  let times = 0;
+  const wait = () => {
+    late = setTimeout(() => {
+      if (depth() > goal && ++times < LATE_TIMES) wait();
+      else went();
+    }, LATE_MS);
+  };
+  wait();
   history.go(-steps);
 }
 
@@ -204,24 +216,45 @@ export function onceBack(go: () => unknown): void {
 
 type Leaving = Parameters<Parameters<typeof beforeNavigate>[0]>[0];
 
-/** How they were going: as the link says it, and else, on the same page, in place of the address there is. */
-function howOf({ type, from, to, event }: Leaving & { event?: Event }) {
+type How = { replaceState: boolean; noScroll: boolean; keepFocus: boolean };
+
+/**
+ * What each pressed link said of how it goes, read as it was pressed. Kit reads
+ * it then too, and asks us a frame later: by that time the press may have
+ * changed it (the first choice in a filter's sheet is a step, the next are not).
+ */
+const pressed = new WeakMap<Event, How>();
+
+function notePress(event: Event): void {
   const link =
-    type === 'link' && event?.target instanceof Element ? event.target : null;
-  const same = to?.url.pathname === from?.url.pathname;
+    event.target instanceof Element ? event.target.closest('a') : null;
+  if (!link) return;
   const says = (what: string): boolean => {
-    if (!link) return same;
     const name = `data-sveltekit-${what}`;
     const said = link.closest(`[${name}]`)?.getAttribute(name);
     return said === '' || said === 'true';
   };
-  return {
-    replaceState:
-      says('replacestate') ||
-      to?.url.href === location.href ||
-      to?.url.href === takesPlace,
+  pressed.set(event, {
+    replaceState: says('replacestate'),
     noScroll: says('noscroll'),
     keepFocus: says('keepfocus'),
+  });
+}
+
+/** How they were going: as the link said it, and else, on the same page, in place of the address there is. */
+function howOf({ from, to, event }: Leaving & { event?: Event }): How {
+  const same = to?.url.pathname === from?.url.pathname;
+  const how = (event && pressed.get(event)) ?? {
+    replaceState: same,
+    noScroll: same,
+    keepFocus: same,
+  };
+  return {
+    ...how,
+    replaceState:
+      how.replaceState ||
+      to?.url.href === location.href ||
+      to?.url.href === takesPlace,
   };
 }
 
@@ -268,8 +301,10 @@ export function watchSteps(): void {
       takesPlace = detail ? new URL(detail, location.href).href : null;
     };
     addEventListener('player:follow', follows);
+    addEventListener('click', notePress, { capture: true });
     return () => {
       clearTimeout(soon);
+      removeEventListener('click', notePress, { capture: true });
       removeEventListener('player:follow', follows);
     };
   });

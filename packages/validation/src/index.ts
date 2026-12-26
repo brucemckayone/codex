@@ -51,6 +51,8 @@ export * from './schemas/media-status';
 export * from './schemas/notifications';
 // Organization member schemas
 export * from './schemas/organization';
+// The portal maker: its document and its requests
+export * from './schemas/portals';
 // Purchase schemas
 export * from './schemas/purchase';
 // Settings schemas

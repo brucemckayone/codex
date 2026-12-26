@@ -44,7 +44,9 @@ const kit = vi.hoisted(() => {
       const token = {};
       const was = kit.token;
       kit.token = token;
-      await Promise.resolve();
+      // A pressed link is drawn as pressed first; only then is anybody asked.
+      if (type === 'link') await new Promise((done) => setTimeout(done));
+      else await Promise.resolve();
       // Kit asks nobody while it is on its way somewhere already.
       if (!kit.navigating.to) {
         for (const ask of kit.before) {
@@ -137,9 +139,20 @@ const here = () =>
       ? ` +${history.state['sveltekit:states'].raised}`
       : ''
   }`;
+/** The browser's Back, and whatever we do on it: until it has been still for a moment, however busy this Mac is. */
 async function browserBack() {
+  let last = 0;
+  const heard = () => {
+    last = performance.now();
+  };
+  addEventListener('popstate', heard);
+  const asked = performance.now();
   history.back();
-  await rest();
+  do await rest();
+  while (
+    last ? performance.now() - last < 40 : performance.now() - asked < 600
+  );
+  removeEventListener('popstate', heard);
   return here();
 }
 function link(href: string, replace = false) {
@@ -337,6 +350,23 @@ describe('going somewhere from what is raised', () => {
     expect(await browserBack()).toBe('/before');
   });
 
+  it('by the first choice, a step of its own, which the press marks as the last: Back takes it off', async () => {
+    await raise('sheet');
+    const first = link('/here?type=video');
+    first.addEventListener('click', () => {
+      // As the filter's sheet does: from now on a choice takes the place.
+      first.setAttribute('data-sveltekit-replacestate', '');
+    });
+    first.click();
+    await rest(80);
+    link('/here?type=audio', true).click();
+    await rest(80);
+    expect(here()).toBe('/here?type=audio +1');
+    expect(await browserBack()).toBe('/here?type=audio');
+    expect(await browserBack()).toBe('/here');
+    expect(await browserBack()).toBe('/before');
+  });
+
   it('by two choices, the second before the first has come: the same', async () => {
     await raise('sheet');
     kit.takes = 40;
@@ -425,13 +455,31 @@ describe('when the browser is not as one would have it', () => {
     const go = vi.fn();
     onceBack(go);
     up.sheet = false;
-    await rest(300);
+    await rest(1200);
     expect(go).not.toHaveBeenCalled();
-    await rest(200);
+    await rest(600);
     expect(go).toHaveBeenCalledOnce();
     silent.mockRestore();
     history.back();
     await rest();
+  });
+
+  it('it is slow to go back: they wait for it, and go from where it stood', async () => {
+    await raise('sheet');
+    const back = history.go.bind(history);
+    const slow = vi.spyOn(history, 'go').mockImplementation((steps) => {
+      setTimeout(() => back(steps), 700);
+    });
+    link('/there').click();
+    await rest(550);
+    expect(here()).toBe('/here +1');
+    await rest(400);
+    slow.mockRestore();
+    // It was not put away, so it stands over the new page.
+    expect(here()).toBe('/there +1');
+    expect(await browserBack()).toBe('/there');
+    expect(await browserBack()).toBe('/here');
+    expect(await browserBack()).toBe('/before');
   });
 
   describe('it says that they leave, and they do not (a `mailto:`, a download)', () => {

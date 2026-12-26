@@ -171,11 +171,26 @@ describe('signing out', () => {
   it('takes both, from every space', () => {
     const event = asked('token.signature', 'sam');
     takeCookies(event);
-    const from = { path: '/', domain: '.revelations.studio' };
+    const from = { path: '/', domain: '.revelations.studio', secure: true };
     expect(vi.mocked(event.cookies.delete).mock.calls).toEqual([
       [SESSION, from],
       [WHO, from],
     ]);
+  });
+
+  it('takes them on plain http too, where a browser hears no `Secure`', () => {
+    const event = {
+      ...asked('token.signature', 'sam'),
+      platform: { env: { ENVIRONMENT: 'development' } },
+      request: new Request('http://films.lvh.me:3000/', {
+        headers: { host: 'films.lvh.me:3000' },
+      }),
+    } as unknown as RequestEvent;
+    takeCookies(event);
+    for (const [, from] of vi.mocked(event.cookies.delete).mock.calls) {
+      expect(from).toMatchObject({ domain: '.lvh.me', secure: false });
+    }
+    expect(event.cookies.delete).toHaveBeenCalledTimes(2);
   });
 });
 
