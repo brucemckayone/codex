@@ -56,6 +56,21 @@ export const smooth = (t: number): number => {
   return v * v * (3 - 2 * v);
 };
 
+/**
+ * How much of pale words is there as they come up from below, 0 to 1: nothing
+ * while a line of them still reaches into the morning, where nobody can read
+ * it. y: how far down the screen they are moved.
+ */
+export function clearOfMorning(
+  { morn, fall, near }: Sky,
+  lines: readonly { r: number; b: number }[],
+  y: number,
+  W: number
+): number {
+  const room = lines.map(({ r, b }) => morn - (y + b + fall * r));
+  return smooth(Math.min(...room) / (0.09 * near * W) + 0.5);
+}
+
 /** Nothing but the dark, with whatever is said of it. */
 export function dark(
   { W, H, narrow }: Window,

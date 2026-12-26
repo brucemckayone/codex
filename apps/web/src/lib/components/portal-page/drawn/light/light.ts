@@ -15,6 +15,7 @@ import { makePlain } from './plain';
 import type { Hung, LightView, Photograph, Warmth } from './view';
 import {
   clamp,
+  clearOfMorning,
   dark,
   type Place,
   type Sky,
@@ -54,6 +55,8 @@ interface Beat {
   /** How far it has moved up, and how much of it is there. */
   y: number;
   o: number;
+  /** Where its lines end, in the held part of the page. */
+  lines: { r: number; b: number }[];
 }
 interface Own extends Warmth {
   el: HTMLElement;
@@ -371,8 +374,13 @@ function light(
     const holdY = one('.hold').getBoundingClientRect().top;
     const was = new Map(page?.beats.map((beat) => [beat.el, beat]));
     const beats = all('.beat', el).map(
-      (beat): Beat => was.get(beat) ?? { el: beat, y: 0, o: 1 }
+      (beat): Beat => was.get(beat) ?? { el: beat, y: 0, o: 1, lines: [] }
     );
+    for (const beat of beats)
+      beat.lines = letters(beat.el).map(({ r, b }) => ({
+        r,
+        b: b + from - holdY - beat.y,
+      }));
     const place = (el: Element): Shy => {
       const r = el.getBoundingClientRect();
       return {
@@ -549,7 +557,12 @@ function light(
         : smooth((t - from + 0.07) / 0.09);
       const stays = calm ? Number(t < to + 0.05) : 1 - smooth((t - to) / 0.1);
       beat.y = calm ? 0 : -0.05 * H * smooth((t - to) / 0.12);
-      beat.o = comes * stays;
+      // On a phone they come up over the light: they wait until it is not behind them. In their own place they are there, however long they are.
+      const free = Math.max(
+        clearOfMorning(sky, beat.lines, Math.max(0, rise.y - y0), screen.W),
+        smooth(t / 0.04)
+      );
+      beat.o = comes * stays * (calm ? Math.round(free) : free);
       styled(beat.el, 'opacity', beat.o.toFixed(3));
       styled(beat.el, 'pointer-events', beat.o > 0.3 ? 'auto' : 'none');
       styled(

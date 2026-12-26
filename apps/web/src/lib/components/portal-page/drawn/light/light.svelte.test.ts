@@ -374,6 +374,42 @@ it('leaves no row of the overview faint when another stage is the lowest', () =>
   expect(wrong()).toEqual([]);
 });
 
+it('holds back what the last stage says while the light is behind it, and never in its own place', () => {
+  width = 390;
+  open(PORTALS.full);
+  rest();
+  const from = topOf('.rise');
+  const said = () => Number(by('[data-beat="0"]').style.opacity);
+  const coming: number[] = [];
+  for (let y = from - HIGH; y < from; y += 40) {
+    scrollTo(y);
+    coming.push(said());
+  }
+  expect(Math.min(...coming)).toBe(0);
+  scrollTo(from + 0.05 * HELD);
+  expect(said()).toBe(1);
+});
+
+it('says it in its own place however long it is, light behind it or not', () => {
+  width = 390;
+  // Lines that reach far past the edge of the morning, wherever that is.
+  const rects = Range.prototype.getClientRects;
+  Range.prototype.getClientRects = function () {
+    const all = [...rects.call(this)];
+    const at = this.startContainer;
+    if (at instanceof Element && at.matches('.beat'))
+      for (const one of all) one.width = 3000;
+    return all as unknown as DOMRectList;
+  };
+  open(PORTALS.full);
+  rest();
+  const from = topOf('.rise');
+  scrollTo(from - 0.3 * HIGH);
+  expect(Number(by('[data-beat="0"]').style.opacity)).toBe(0);
+  scrollTo(from + 0.05 * HELD);
+  expect(Number(by('[data-beat="0"]').style.opacity)).toBe(1);
+});
+
 it('stands as it did when the portal has no stages any more', () => {
   const props = open(PORTALS.full);
   rest();

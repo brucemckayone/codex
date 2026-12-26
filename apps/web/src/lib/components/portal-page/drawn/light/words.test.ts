@@ -196,19 +196,19 @@ describe('what the sheet and the page both know', () => {
   });
 });
 
-it('shows a line to the end of its tails, and nothing of the next one', () => {
-  // This type in lines of 1.02: its tails end at 1.10, and the tall letters under them begin at 1.11.
+it('shows a line, and nothing of the next one', () => {
+  // This type in lines of 1.02, read from a picture: the tall letters of the next line begin at 1.095, and this one's tails end at 1.14.
   const size = 43;
   const tall = 1.02 * size;
   const [whole, gone] = [...shownTo(tall, tall).matchAll(/([\d.]+)px/g)].map(
     (one) => Number(one[1])
   );
-  expect(whole).toBeGreaterThan(1.06 * size);
-  expect(gone).toBeLessThan(1.13 * size);
+  expect(whole).toBeGreaterThan(1.03 * size);
+  expect(gone).toBeLessThan(1.095 * size);
   expect(gone).toBeGreaterThan(whole);
   // Before the first line, nothing at all.
   expect(shownTo(-20, tall)).toBe(
-    'linear-gradient(#000 -17.4px, transparent -15.6px)'
+    'linear-gradient(#000 -19.1px, transparent -16.9px)'
   );
 });
 
