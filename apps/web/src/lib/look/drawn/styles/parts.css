@@ -205,7 +205,7 @@ div.dropdown-content.cmenu {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 1.4rem;
+  gap: min(1.4rem, 7vw);
   padding-block: 1.1rem 0.3rem;
 }
 
