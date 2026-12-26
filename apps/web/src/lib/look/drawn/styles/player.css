@@ -628,6 +628,10 @@
   .listen__go {
     margin-top: 0.8rem;
   }
+  /* What is over it stays where it is here, and the tools come up from behind the dock. */
+  .listen__l[data-gone] {
+    display: none;
+  }
 }
 /* A phone lying down: the title and the buttons come first. */
 @media (max-height: 34rem) and (min-width: 47.51rem) {
@@ -785,6 +789,10 @@ html .popover-content.pl-pop {
   font-size: var(--text-sm);
   font-weight: 600;
   color: var(--color-heading);
+}
+.dr-sheet__in .ch[data-same] .ch__h {
+  position: absolute;
+  clip-path: inset(50%);
 }
 .ch__b {
   display: flex;

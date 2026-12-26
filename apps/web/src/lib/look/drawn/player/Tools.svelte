@@ -54,7 +54,7 @@
       : room.is === 'full' ? m.drawn_player_full_off() : m.drawn_player_full();
 </script>
 
-{#snippet speeds()}<Group name={m.drawn_player_speed()} of={SPEEDS} now={player.rate} onpick={(is) => player.setRate(is)} />{/snippet}
+{#snippet speeds()}<Group name={m.drawn_player_speed()} same={kind === 'audio'} of={SPEEDS} now={player.rate} onpick={(is) => player.setRate(is)} />{/snippet}
 {#snippet into(what: Room)}
   <button type="button" data-tool={what} aria-label={roomLabel(what)} title={roomLabel(what)} aria-pressed={room.is === what} onclick={() => room.toggle(what)}>
     <Icon name={room.is === what ? `${what}Off` : what} />
@@ -69,7 +69,7 @@
   </Choice>
   <Choice tool="sleep" label="{m.drawn_player_sleep_timer()}: {player.sleep === 'off' ? m.drawn_player_sleep_off() : left}" title={m.drawn_player_sleep_timer()} set={player.sleep !== 'off'} below>
     {#snippet button()}<Icon name="moon" /><b>{left}</b>{/snippet}
-    <Group name={m.drawn_player_sleep_timer()} of={SLEEPS} now={player.sleep} onpick={(is) => player.setSleep(is)} />
+    <Group name={m.drawn_player_sleep_timer()} same of={SLEEPS} now={player.sleep} onpick={(is) => player.setSleep(is)} />
     <p class="ch__n">{m.drawn_player_sleep_say()}</p>
   </Choice>
 {:else}
