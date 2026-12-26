@@ -567,8 +567,8 @@
   outline-offset: 1rem;
   border-radius: 50%;
 }
-/* Where nothing can be drawn it is seen: after a while, or it would flash each time. */
-.listen:not([data-drawn]) .listen__s {
+/* Where nothing can be drawn it is seen. */
+.listen[data-plain] .listen__s {
   width: min(100%, 22rem);
   height: var(--tap);
   appearance: none;
@@ -576,7 +576,6 @@
   opacity: 1;
   cursor: pointer;
   pointer-events: auto;
-  animation: film-in 0.3s 1.5s both;
 }
 .listen__s::-webkit-slider-runnable-track {
   height: 3px;
@@ -1146,8 +1145,7 @@ html[data-room='full'] :is(.listen__name, .listen__go, .listen .tl) {
     transition: none;
   }
   .film__w,
-  .listen__play[data-waits]::after,
-  .listen__s {
+  .listen__play[data-waits]::after {
     animation: none !important;
   }
   .listen__c,

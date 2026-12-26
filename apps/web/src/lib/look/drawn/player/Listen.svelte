@@ -74,18 +74,25 @@
   let words = $state<HTMLElement | null>(null);
   let name = $state<HTMLElement | null>(null);
   let spiral = $state.raw<Spiral | null>(null);
+  /** Nothing can be drawn here: the plain slider stands in the mark's place. Not said before it is known. */
+  let plain = $state(false);
   onMount(() => {
     let gone = false;
     let made: Spiral | null = null;
+    const onlost = () => {
+      spiral = null;
+      plain = true;
+    };
     void import('./spiral/spiral')
-      .then(({ drawSpiral }) => (canvas && !gone ? drawSpiral(canvas, { still: reducedMotion(), onlost: () => (spiral = null) }) : null))
+      .then(({ drawSpiral }) => (canvas && !gone ? drawSpiral(canvas, { still: reducedMotion(), onlost }) : null))
       .then((one) => {
         if (gone) one?.end();
-        else spiral = made = one;
+        else {
+          spiral = made = one;
+          plain = !one;
+        }
       })
-      .catch(() => {
-        // It cannot be drawn: the still line and its slider are there.
-      });
+      .catch(onlost);
     return () => {
       gone = true;
       made?.end();
@@ -246,6 +253,7 @@
   tabindex="-1"
   aria-label={m.drawn_player_recording({ title: piece.title })}
   data-drawn={spiral ? '' : undefined}
+  data-plain={plain ? '' : undefined}
   data-moving={moving ? '' : undefined}
   data-away={away ? '' : undefined}
   data-head={head ? '' : undefined}

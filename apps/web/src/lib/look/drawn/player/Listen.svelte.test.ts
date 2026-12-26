@@ -155,6 +155,7 @@ describe('the room', () => {
     await vi.advanceTimersByTimeAsync(0);
     const stood = document.querySelector('.listen');
     expect(stood?.getAttribute('aria-busy')).toBe('true');
+    expect(stood?.hasAttribute('data-plain')).toBe(false);
     expect(document.querySelector('button.listen__play')).toBeNull();
     expect(document.querySelector<HTMLElement>('.tl')?.inert).toBe(true);
     press('.listen__c');
@@ -209,6 +210,7 @@ describe('the room', () => {
     drawn.can = false;
     await open();
     expect(one('.listen').hasAttribute('data-drawn')).toBe(false);
+    expect(one('.listen').hasAttribute('data-plain')).toBe(true);
     // The still line says how far they are, as the drawn one would.
     expect(one('.listen__still .on').getAttribute('d')).toMatch(/^M/);
     const line = one<HTMLInputElement>('.listen__s');
