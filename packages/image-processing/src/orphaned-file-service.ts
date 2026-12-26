@@ -246,7 +246,7 @@ export async function isStillFolderReferenced(
     )
     .limit(1);
   if (references.length > 0) return true;
-  return MAKER_STILLS.has(imageType) && isNamedInDraft(db, folder);
+  return isKeptByDraft(db, imageType, folder);
 }
 
 /** The pictures a portal's draft can name. An avatar is never looked for in one. */
@@ -261,10 +261,12 @@ const MAKER_STILLS: ReadonlySet<OrphanedImageType> = new Set([
  * by its stored key, so it is looked for as text: also in answers of a page
  * that is not in use now, which are kept for when it is.
  */
-async function isNamedInDraft(
+export async function isKeptByDraft(
   db: DatabaseClient,
+  imageType: OrphanedImageType,
   key: string
 ): Promise<boolean> {
+  if (!MAKER_STILLS.has(imageType)) return false;
   const { courses, portalDrafts } = schema;
   const drafts = await db
     .select({ courseId: portalDrafts.courseId })

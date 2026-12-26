@@ -3,8 +3,13 @@
  * the draft somebody is writing, and a published portal's own choices. A
  * picture named in either is in use, though no old page and no column names it.
  */
+
+import type { R2Service } from '@codex/cloudflare-clients';
 import { courses, portalDrafts } from '@codex/database/schema';
-import { OrphanedFileService } from '@codex/image-processing';
+import {
+  ImageProcessingService,
+  OrphanedFileService,
+} from '@codex/image-processing';
 import type { PortalDoc } from '@codex/shared-types';
 import { setupTestDatabase, teardownTestDatabase } from '@codex/test-utils';
 import {
@@ -12,7 +17,7 @@ import {
   portalReadersWorld,
 } from '@codex/test-utils/portal-readers-world';
 import { eq } from 'drizzle-orm';
-import { afterAll, afterEach, beforeEach, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const db = setupTestDatabase();
 const sweep = new OrphanedFileService({ db, environment: 'test' });
@@ -60,6 +65,34 @@ it.each([
     .set({ doc: null })
     .where(eq(portalDrafts.courseId, live));
   expect(await inUse()).toBe(false);
+});
+
+// A picture its row lets go of is deleted at once, and the sweep never asked.
+it('leaves one a draft names when today’s builder drops it', async () => {
+  const remove = vi.fn(async () => {});
+  const images = new ImageProcessingService({
+    db,
+    environment: 'test',
+    r2Service: { delete: remove } as unknown as R2Service,
+    r2PublicUrlBase: 'https://pictures.test',
+  });
+  const key = `courses/${live}/cover/1200x800-0f0f0f0f`;
+  const drop = () =>
+    images.deleteDroppedStill({
+      imageType: 'course_cover',
+      entityType: 'course',
+      entityId: live,
+      droppedKey: key,
+    });
+  await draft({ cover: { ...picture(key), drawn: null } });
+  await drop();
+  expect(remove).not.toHaveBeenCalled();
+  await db
+    .update(portalDrafts)
+    .set({ doc: null })
+    .where(eq(portalDrafts.courseId, live));
+  await drop();
+  expect(remove).toHaveBeenCalled();
 });
 
 it('lets go of what a deleted portal’s draft named', async () => {
