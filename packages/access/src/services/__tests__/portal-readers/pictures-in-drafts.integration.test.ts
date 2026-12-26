@@ -77,16 +77,20 @@ it('leaves one a draft names when today’s builder drops it', async () => {
     r2PublicUrlBase: 'https://pictures.test',
   });
   const key = `courses/${live}/cover/1200x800-0f0f0f0f`;
-  const drop = () =>
+  const drop = (droppedKey = key) =>
     images.deleteDroppedStill({
       imageType: 'course_cover',
       entityType: 'course',
       entityId: live,
-      droppedKey: key,
+      droppedKey,
     });
   await draft({ cover: { ...picture(key), drawn: null } });
   await drop();
   expect(remove).not.toHaveBeenCalled();
+  // One from before sized folders, in the folder this one is in.
+  await drop(`courses/${live}/cover`);
+  expect(remove).toHaveBeenCalled();
+  remove.mockClear();
   await db
     .update(portalDrafts)
     .set({ doc: null })

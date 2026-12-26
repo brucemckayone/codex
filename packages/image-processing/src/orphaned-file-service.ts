@@ -275,7 +275,9 @@ export async function isKeptByDraft(
       courses,
       and(eq(courses.id, portalDrafts.courseId), whereNotDeleted(courses))
     )
-    .where(sql`strpos(${portalDrafts.doc}::text, ${key}) > 0`)
+    // The whole key, in its quotes: a cover from before sized folders sits in
+    // the folder that every later one is in.
+    .where(sql`strpos(${portalDrafts.doc}::text, ${JSON.stringify(key)}) > 0`)
     .limit(1);
   return drafts.length > 0;
 }
