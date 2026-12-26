@@ -188,6 +188,9 @@ export function closesUp(
   });
   $effect(() => {
     const next = choice();
+    // Asked again with the same answer: Kit writes the address anew as a sheet's
+    // step is taken back. The places are kept for the change that follows.
+    if (next === stood) return;
     untrack(() => {
       const el = host();
       const was = pressed;
