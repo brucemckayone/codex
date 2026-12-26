@@ -225,7 +225,7 @@
   style:--say={hex(colours.say)}
   style:--quiet={hex(colours.quiet)}
   style:--own={hex(colours.own)}
-  style:--high={hex(colours.high)}
+  style:--bright={hex(colours.high)}
   style:--dusk={hex(colours.dusk[3])}
   style:--late={hex(colours.dusk[1])}
   style:--primary={brand.primary}

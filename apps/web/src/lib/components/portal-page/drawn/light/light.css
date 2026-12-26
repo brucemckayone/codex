@@ -251,7 +251,7 @@
   }
   .lit.ink {
     --base: var(--words);
-    --tint: var(--high);
+    --tint: var(--bright);
   }
   .lit .t,
   .do.lit {
@@ -276,7 +276,7 @@
   .lit.all .t,
   .sum {
     color: transparent;
-    background-image: linear-gradient(100deg, var(--words), var(--high));
+    background-image: linear-gradient(100deg, var(--words), var(--bright));
     -webkit-background-clip: text;
     background-clip: text;
   }
@@ -1196,7 +1196,7 @@
     }
     .guide .lit {
       --base: var(--words);
-      --tint: var(--high);
+      --tint: var(--bright);
     }
     .by,
     .by b {

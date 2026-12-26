@@ -24,6 +24,7 @@ vi.mock('$lib/components/ui/IntroVideoModal/IntroVideoModal.svelte', () => ({
 }));
 
 const { CHECKOUT, serverPage } = await import('./__fixtures__/server-page');
+const { pageFiles, saidIn, shell } = await import('./__fixtures__/sheets');
 const PAGES: Record<string, Component<DrawnPageProps>> = {
   touch: (await import('./touch/Touch.svelte')).default,
   gathering: (await import('./gathering/Gathering.svelte')).default,
@@ -177,6 +178,29 @@ describe.each(Object.keys(PAGES))('%s', (name) => {
         offer: { ...PORTALS.closed.offer, paths: ['tier'], tiers },
       });
       expect(member.text('#price')).toContain('Soul Path');
+    });
+
+    // Four of five pages once had their price in body letters: each page's own `p` weighed more than the shell's rule for large figures.
+    it('says a price as large as its sheet has it, whatever else it says of a paragraph', () => {
+      const sheet = pageFiles.find((one) => one.name === name)?.sheet ?? '';
+      const said = [...saidIn(shell), ...saidIn(sheet)].filter(
+        ({ selector }) => !selector.includes('::')
+      );
+      const large = [PORTALS.full, PORTALS.two].flatMap((input) =>
+        page(input).all('#price .dp-fit')
+      );
+      // Some pages say it large only where there is one way to pay.
+      expect(large.length).toBeGreaterThan(0);
+      for (const price of large) {
+        const about = said.filter(({ selector }) => price.matches(selector));
+        const size = about
+          .filter(({ property }) => /^font(-size)?$/.test(property))
+          .reduce((most, one) => (one.weight >= most.weight ? one : most));
+        expect(size.value).toContain('var(--large)');
+        expect(about.map(({ property }) => property)).toEqual(
+          expect.arrayContaining(['--large', '--room'])
+        );
+      }
     });
 
     it('knows how wide its price is, so that none runs off a phone', () => {
