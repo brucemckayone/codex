@@ -49,6 +49,8 @@ export function createCheckout(needs: CheckoutNeeds) {
   /** The plan a checkout is being opened for. */
   let opening = $state<string | null>(null);
   let refusal = $state<Refusal | null>(null);
+  /** The plan it is of. */
+  let refusedPlan = $state<string | null>(null);
   /** The plan last tried, for Try again without going back to the cards. */
   let lastTried = $state<string | null>(null);
   let failures = $state(0);
@@ -104,6 +106,7 @@ export function createCheckout(needs: CheckoutNeeds) {
     // AlreadySubscribedError on the checkout worker.
     if (needs.standing.loadError) {
       refusal = standingUnknown();
+      refusedPlan = tier.id;
       return;
     }
 
@@ -124,6 +127,7 @@ export function createCheckout(needs: CheckoutNeeds) {
         'checkout',
         needs.org().name
       );
+      refusedPlan = tier.id;
       opening = null;
       if (refusal.refreshPlans) invalidateAll();
       await tick();
@@ -143,6 +147,10 @@ export function createCheckout(needs: CheckoutNeeds) {
     },
     get refusal() {
       return refusal;
+    },
+    /** The plan the refusal is of: it stands with that one, and so does Try again. */
+    get refusedPlan() {
+      return refusal ? refusedPlan : null;
     },
     /** Try again can work, and there is a plan to try. */
     get retryable() {

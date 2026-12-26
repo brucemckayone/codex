@@ -154,17 +154,20 @@ async function show(
     target: root,
     props: {
       sets: (inside === true ? frame() : inside || null) as PlaceSets | null,
-      data: {
-        org: { id: 'org', slug: 'marrow', name: 'MARROW' },
-        tiers: [SOUL],
-        currentSubscription: NOTHING,
-        isAuthenticated: false,
-        enableSubscriptions: true,
-        forContent: Promise.resolve(null),
-        portals: Promise.resolve([]),
-        stats: Promise.resolve(null),
-        ...more,
-      },
+      // A getter stays one, for what changes under the page.
+      data: Object.defineProperties(
+        {
+          org: { id: 'org', slug: 'marrow', name: 'MARROW' },
+          tiers: [SOUL],
+          currentSubscription: NOTHING,
+          isAuthenticated: false,
+          enableSubscriptions: true,
+          forContent: Promise.resolve(null),
+          portals: Promise.resolve([]),
+          stats: Promise.resolve(null),
+        },
+        Object.getOwnPropertyDescriptors(more)
+      ) as PlansRead,
     },
   });
   await settle();
@@ -338,6 +341,79 @@ describe('with several plans', () => {
     expect(heart()?.querySelector('.pn-price b')?.textContent).toBe('£30');
     expect(plan('Crown')).toBeNull();
     expect(plan('Trunk')).not.toBeNull();
+  });
+});
+
+describe('a refusal', () => {
+  const REFUSED = { success: false, code: 'INTERNAL', status: 500 };
+  const said = () => heart()?.querySelector('.pn-price b')?.textContent;
+  const middle = () => heart()?.querySelector('h2')?.textContent;
+  const refusal = () => test('checkout-refusal')[0];
+
+  it('back from signing in: the middle is the plan they pressed', async () => {
+    at.url = new URL(`${at.url}?tierId=Crown&billingInterval=month`);
+    server.createSubscriptionCheckoutSession.mockResolvedValue(REFUSED);
+    await show({ isAuthenticated: true, tiers: SEVERAL });
+    expect(test('checkout-refusal', heart() ?? root)).toHaveLength(1);
+    expect(said()).toBe('£30');
+  });
+
+  it('pressed in the list: it comes to the middle with its plan, and Try again asks for that one', async () => {
+    server.createSubscriptionCheckoutSession.mockResolvedValue(REFUSED);
+    await show({ isAuthenticated: true, tiers: SEVERAL });
+    const button = test('tier-cta-subscribe', plan('Crown') ?? root)[0];
+    button?.focus();
+    button?.click();
+    await settle();
+    expect(middle()).toBe('Crown, the MARROW membership');
+    expect(said()).toBe('£30');
+    // The button they pressed went with the plan's line: the keyboard goes on from here.
+    expect(document.activeElement).toBe(refusal());
+
+    refusal()?.querySelector('button')?.click();
+    await settle();
+    expect(
+      server.createSubscriptionCheckoutSession.mock.calls.map(
+        ([asked]) => asked.tierId
+      )
+    ).toEqual(['Crown', 'Crown']);
+    expect(middle()).toBe('Crown, the MARROW membership');
+  });
+
+  it('is not said under another plan they choose, and is there again under its own', async () => {
+    server.createSubscriptionCheckoutSession.mockResolvedValue(REFUSED);
+    await show({ isAuthenticated: true, tiers: SEVERAL });
+    test('tier-cta-subscribe', plan('Crown') ?? root)[0]?.click();
+    await settle();
+    choose('Root');
+    expect(middle()).toBe('Root, the MARROW membership');
+    expect(refusal()).toBeUndefined();
+    choose('Crown');
+    expect(refusal()).toBeDefined();
+  });
+
+  it('is said all the same when its plan is no longer sold', async () => {
+    server.createSubscriptionCheckoutSession.mockResolvedValue({
+      success: false,
+      code: 'NOT_FOUND',
+      detailsCode: 'TIER_NOT_FOUND',
+      status: 404,
+    });
+    let tiers = $state(SEVERAL);
+    await show({
+      isAuthenticated: true,
+      get tiers() {
+        return tiers;
+      },
+    });
+    test('tier-cta-subscribe', plan('Crown') ?? root)[0]?.click();
+    await settle();
+    // The page reads its plans again, and Crown is not among them.
+    tiers = SEVERAL.slice(0, 2);
+    await settle();
+    expect(middle()).toBe('Trunk, the MARROW membership');
+    expect(refusal()?.textContent).toContain(m.pricing_refusal_plan_gone());
+    expect(refusal()?.textContent).not.toContain(m.drawn_try_again());
   });
 });
 

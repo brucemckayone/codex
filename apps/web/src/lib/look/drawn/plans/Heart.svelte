@@ -38,6 +38,10 @@
   const price = $derived(priceOf(tier, till.by));
   /** Theirs cannot be changed until it is put right, so the other way to pay is not held out. */
   const stuck = $derived(!!till.standing.tierId && (till.standing.disputed || till.standing.effective !== 'active'));
+  /** A refusal is said under its own plan and price, or under any when its plan is no longer sold. */
+  const refusedHere = $derived(
+    till.checkout.refusedPlan === tier.id || !tiers.some(({ id }) => id === till.checkout.refusedPlan)
+  );
   const byYear = $derived(tiers.some((one) => one.priceAnnual > 0));
 </script>
 
@@ -64,7 +68,7 @@
       <div class="pn-act"><Act {tier} {stands} {till} {only} main /></div>
     {/if}
     {#if till.standing.disputed}<p class="pn-or">{m.drawn_plans_disputed()}</p>{/if}
-    <Refused checkout={till.checkout} />
+    {#if refusedHere}<Refused checkout={till.checkout} />{/if}
     {#if price.or && !stuck}<p class="pn-or">{price.or}</p>{/if}
     <Has {piece} tierId={tier.id} />
     {#if tier.description}<p class="pn-desc">{tier.description}</p>{/if}

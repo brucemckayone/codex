@@ -15,7 +15,7 @@
 
 <script lang="ts">
   import type { PricingFaqItem } from '@codex/validation';
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { page } from '$app/state';
   import { DOCK_BANNER_PRIORITY, offerDockBanner } from '$lib/components/layout/DockBanner';
   import Awaits from '$lib/components/ui/Skeleton/Awaits.svelte';
@@ -57,7 +57,7 @@
   // ── What is shown ───────────────────────────────────────────────────
   const tiers = $derived([...(data.tiers ?? [])]);
   let by = $state<BillingInterval>(page.url.searchParams.get('billingInterval') === 'year' ? 'year' : 'month');
-  /** The plan somebody pressed, by name; until then theirs, else the one that is suggested. */
+  /** The plan somebody chose by name, or was refused; until then theirs, else the one that is suggested. */
   let picked = $state<string | null>(null);
 
   // ── What it asks the server: the app's own, one of each ─────────────
@@ -74,7 +74,15 @@
     interval: () => by,
     signedIn: () => data.isAuthenticated,
     at: () => page.url,
-    refused: () => into(document.getElementById('pn-refused')),
+    refused: async () => {
+      // It stands with the plan it is of, so that plan comes to the middle.
+      picked = checkout.refusedPlan;
+      await tick();
+      const said = document.getElementById('pn-refused');
+      // The button they pressed may have gone with its line in the list.
+      if (document.activeElement === document.body) said?.focus({ preventScroll: true });
+      into(said);
+    },
   });
   const keep = createKeep(standing, () => data.org.id);
   const at = (place: string) => () => document.querySelector<HTMLElement>(`.pn ${place}`);
