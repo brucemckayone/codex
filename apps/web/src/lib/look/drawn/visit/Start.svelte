@@ -1,17 +1,23 @@
 <!--
   @component What stands before a public page, for somebody who has not
-  joined: the space's name, the few ways there are, signing in and joining. On
-  a phone, the name and the Menu, which is a whole screen of the same.
+  joined: the space's name, the few ways there are, the light, signing in and
+  joining. On a phone, the name and the Menu, which is a whole screen of the
+  same. Signed in and not joined, their own name stands where signing in was,
+  with their account and the way out.
 -->
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { type Component, onMount } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
   import { page } from '$app/state';
+  import { signOut } from '$lib/auth/sign-out';
   import * as Dialog from '$lib/components/ui/Dialog';
   import type { LayoutUser } from '$lib/types';
   import * as m from '$paraglide/messages';
   import Mark from '../frame/Mark.svelte';
+  import ThemeButton from '../frame/ThemeButton.svelte';
   import { drawMoves } from '../move/while-it-stands';
+  import Icon from '../parts/Icon.svelte';
+  import { type AccountWay, accountWays } from './account';
   import Join from './Join.svelte';
   import { doors, isAt, publicPlaces } from './places';
 
@@ -38,6 +44,13 @@
   });
   const shut = () => onMenuChange(false);
 
+  // Their name opens their account once its menu is here; until then it leads there.
+  let Account = $state.raw<Component<{ name: string; ways: readonly AccountWay[] }> | null>(null);
+  $effect(() => {
+    if (!user || !wide.current || Account) return;
+    void import('./Account.svelte').then((read) => (Account = read.default), () => {});
+  });
+
   // While this stands, the look draws the moves between the pages.
   onMount(drawMoves);
 </script>
@@ -48,7 +61,13 @@
     {#each places as place (place.href)}
       <a href={place.href} aria-current={current(isAt(place, page.url.pathname))}><span class="ink-under">{place.label}</span></a>
     {/each}
-    {#if !user}<a href={to.signIn} aria-current={current(page.url.pathname === '/login')}><span class="ink-under">{m.drawn_visit_sign_in()}</span></a>{/if}
+    <ThemeButton quiet class="vb-t" />
+    {#each user ? [user] : [] as me (me.id)}
+      {@const ways = accountWays(me, page.url)}
+      {#if Account}<Account name={me.name} {ways} />{:else}<a class="vb-me" href={ways[0].href}><span class="ink-under"><span>{me.name}</span></span></a>{/if}
+    {:else}
+      <a href={to.signIn} aria-current={current(page.url.pathname === '/login')}><span class="ink-under">{m.drawn_visit_sign_in()}</span></a>
+    {/each}
     <Join orgId={org.id} signedIn={!!user} href={to.join} />
   </nav>
   <button type="button" class="dr-burger" aria-haspopup="dialog" aria-expanded={menuOpen} aria-controls={menuId} onclick={() => onMenuChange(true)}>
@@ -81,6 +100,15 @@
           <div class="dr-menu__join">
             <Join orgId={org.id} signedIn={!!user} href={to.join} onpress={shut} />
             <p>{m.drawn_visit_free()}</p>
+          </div>
+          <div class="dr-menu__own">
+            {#each user ? [user] : [] as me (me.id)}
+              {#each accountWays(me, page.url) as { href, label, icon } (href)}
+                <a class="dr-menu__out" {href} onclick={shut}><Icon name={icon} />{label}</a>
+              {/each}
+            {/each}
+            <ThemeButton class="dr-menu__out" />
+            {#if user}<button type="button" class="dr-menu__out" onclick={() => void signOut()}><Icon name="out" />{m.you_sign_out()}</button>{/if}
           </div>
         </div>
       </div>
