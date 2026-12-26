@@ -44,6 +44,10 @@
   opacity: 0;
   pointer-events: none;
 }
+/* A press on the picture gives it the focus, for the arrows. It is no button. */
+:is(.film, .listen):focus {
+  outline: 0;
+}
 /* Pulled down on a phone, it goes small along the finger (`../player/pull.ts`). */
 .film[data-pulled] {
   z-index: var(--z-fixed);
@@ -277,6 +281,12 @@
   .film .film__t {
     order: -1;
     margin-left: 0.7rem;
+  }
+  /* The end of the line's row, however much room is left in it. */
+  .film .film__c::after {
+    content: '';
+    order: -1;
+    flex: 0 0 100%;
   }
   .film__j[data-last] {
     margin-right: auto;

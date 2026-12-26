@@ -61,14 +61,14 @@
 
 {#snippet way(one: ReturnType<typeof waysOf>[number])}
   <span class="co-w__n">{one.name}</span>
-  <span class="co-w__p"><b>{one.price}</b> {one.per}</span>
+  <span class="co-w__p"><b style:--co-n={one.price.length}>{one.price}</b> <span class="co-w__u">{one.per}</span></span>
   <!-- How it ends stands with the price, and not at the foot. -->
   <span class="co-w__k"><span>{one.keep}</span></span>
 {/snippet}
 
 <div class="dr-page dr-wrap co" class:co--art={drawing}>
   <header class="dr-top">
-    <a class="co-back ink-under" href={ways.salesHref}>{m.drawn_co_back({ title: course.title })}</a>
+    <a class="co-back ink-under" href={ways.salesHref}>{m.drawn_co_back()}</a>
     <h1 tabindex="-1">{course.title}</h1>
     {#if holds}<p class="co-holds">{holds}</p>{/if}
   </header>
@@ -83,8 +83,7 @@
     {#if data.disputeHold}
       <!-- They paid already, and that payment is being looked into: no way in. -->
       <div class="co-say" role="status">
-        <h2>{m.access_paused_dispute_title()}</h2>
-        <p>{heldLine(data.disputeHold)}</p>
+        <h2>{heldLine(data.disputeHold)}</h2>
         <a class="dr-btn" href={supportMailto('Access issue')}>{m.access_contact_support()}</a>
       </div>
     {:else if data.enrolled}

@@ -177,6 +177,8 @@ describe('the room', () => {
     drawn.can = false;
     await open();
     expect(one('.listen').hasAttribute('data-drawn')).toBe(false);
+    // The still line says how far they are, as the drawn one would.
+    expect(one('.listen__still .on').getAttribute('d')).toMatch(/^M/);
     const line = one<HTMLInputElement>('.listen__s');
     expect(line.getAttribute('aria-valuetext')).toBe('8:00 of 10:00');
     plays();
@@ -198,6 +200,13 @@ describe('the room', () => {
     expect(one<HTMLButtonElement>('.film__j').disabled).toBe(true);
     expect(words('.listen__t')).toBe('8:00 of 10:00');
     expect(player.piece?.id).toBe('f');
+    // Pressed on its line, this one plays from there; the other is not moved.
+    const seek = vi.spyOn(player, 'seek');
+    drawn.line = 0.5;
+    press('.listen__c');
+    expect(seek).not.toHaveBeenCalled();
+    expect(player.piece?.id).toBe('r');
+    expect(player.stream?.initialProgress).toBe(300);
   });
 
   it('is stopped with the page', async () => {

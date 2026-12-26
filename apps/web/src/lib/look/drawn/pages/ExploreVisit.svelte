@@ -250,7 +250,7 @@
   <VisitorCard {piece} {org} {access} {signedIn} sizes="(max-width: 43.75rem) 44vw, 17rem" />
 {/snippet}
 
-<div class="dr-page dr-explore xv" data-still={still ? '' : undefined} bind:this={root}>
+<div class="dr-page dr-explore xv" data-still={still ? '' : undefined} data-named={signedIn ? '' : undefined} bind:this={root}>
   <div class="xv-sky" aria-hidden="true"><canvas class="xv-world"></canvas></div>
   <VisitorTop
     ways={lead}

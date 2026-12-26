@@ -86,6 +86,8 @@ export interface SearchOf {
    * server's answer is ranked as it comes.
    */
   readonly find?: SearchFind;
+  /** What such a finding looks in is still on its way: nothing found yet is not nothing. */
+  readonly asking?: () => boolean;
   /**
    * A look's own words to begin with, when no button was pressed and nothing
    * is kept: those in the address the page was opened at.
@@ -340,7 +342,8 @@ export function createSearch(of: SearchOf) {
   const readKey = $derived(readArgs ? JSON.stringify(readArgs) : '');
   /** The server is being asked, or will be once the typing rests: nothing found yet is not nothing. */
   const waiting = $derived(
-    readKey !== '' && (read.key !== readKey || read.status === 'loading')
+    (readKey !== '' && (read.key !== readKey || read.status === 'loading')) ||
+      of.asking?.() === true
   );
   let debounce: ReturnType<typeof setTimeout> | null = null;
 

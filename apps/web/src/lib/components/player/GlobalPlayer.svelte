@@ -38,6 +38,7 @@
   import { currentDockBanner, dockShowsBanner } from '$lib/components/layout/DockBanner';
   import { PauseIcon, PlayIcon, XIcon } from '$lib/components/ui/Icon';
   import { getThumbnailUrl } from '$lib/utils/image';
+  import { lessMotion } from '$lib/motion/less-motion.svelte';
   import { SPRINGS } from '$lib/motion/springs';
   import type { DrawnPlayer } from './drawn';
   import { player } from './global-player.svelte';
@@ -103,6 +104,8 @@
 
   const wide = new MediaQuery('(min-width: 64rem)');
   const reduce = new MediaQuery('(prefers-reduced-motion: reduce)');
+  /** Asked for on the device, or here (`lessMotion`). */
+  const still = $derived(reduce.current || lessMotion.on);
   const frame = $derived<Frame>({
     narrow: !wide.current,
     docks: inside && !(covered && !wide.current),
@@ -166,7 +169,7 @@
    * `whole`: into a place of another shape, it keeps its own.
    */
   function flyFrom(el: Element, from: DOMRect, whole = false): void {
-    if (reduce.current || typeof el.animate !== 'function') return;
+    if (still || typeof el.animate !== 'function') return;
     const to = el.getBoundingClientRect();
     if (!to.width || !to.height) return;
     const sx = from.width / to.width;
@@ -308,7 +311,7 @@
     const at = shell.getBoundingClientRect();
     drag.x0 = at.left + at.width / 2;
     drag.y0 = at.top + at.height / 2;
-    if (!reduce.current) shell.animate?.([{ scale: 0.4 }, { scale: 1 }], { duration: 180, easing: 'ease-out' });
+    if (!still) shell.animate?.([{ scale: 0.4 }, { scale: 1 }], { duration: 180, easing: 'ease-out' });
   }
 
   function onPointerMove(e: PointerEvent) {
@@ -344,7 +347,7 @@
   /** Let go over the mark: it goes into it, and stops. */
   async function stopIt() {
     if (!drawn) return player.close();
-    if (shell && bin && !reduce.current && shell.animate) {
+    if (shell && bin && !still && shell.animate) {
       const from = shell.getBoundingClientRect();
       const to = bin.getBoundingClientRect();
       const x = dx + to.left + to.width / 2 - from.left - from.width / 2;

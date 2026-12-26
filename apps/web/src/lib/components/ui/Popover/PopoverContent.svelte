@@ -3,6 +3,7 @@
 	import type { HTMLAttributes } from 'svelte/elements';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { type FlyParams, fly } from 'svelte/transition';
+	import { lessMotion } from '$lib/motion/less-motion.svelte';
 	import { getCtx } from './ctx.js';
 
 	/**
@@ -34,7 +35,7 @@
 	// collapse never reaches (design-system ref 03 §4): under reduce the panel
 	// simply appears and goes. The same gate as Dialog.Content's.
 	const motion = $derived(
-		prefersReducedMotion.current ? { ...transitionConfig, y: 0, duration: 0 } : transitionConfig
+		prefersReducedMotion.current || lessMotion.on ? { ...transitionConfig, y: 0, duration: 0 } : transitionConfig
 	);
 </script>
 

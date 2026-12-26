@@ -53,6 +53,7 @@ export function createGoingIn() {
   let light = $state<Light>('night');
   let who = $state<keyof typeof TAKES | null>(null);
   let to = $state<string | null>(null);
+  let opens = $state(false);
   let through = $state(false);
   let slow = $state(false);
   let water: Water | null = null;
@@ -115,7 +116,8 @@ export function createGoingIn() {
     await here;
     slow = false;
     if (gone) return;
-    light = 'turning';
+    // The words leave, and it stays day: in the night's ink they were gone at once.
+    opens = true;
     water.hush(0);
     await water.open(ms * 0.26);
   }
@@ -123,6 +125,10 @@ export function createGoingIn() {
   return {
     get light() {
       return light;
+    },
+    /** The light opens onto the next page, and the last words leave. */
+    get opens() {
+      return opens;
     },
     /** Who is going in: somebody back again, or on the day they joined. */
     get who() {

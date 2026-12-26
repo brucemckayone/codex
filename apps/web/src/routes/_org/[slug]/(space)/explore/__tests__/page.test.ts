@@ -2,28 +2,45 @@
  * Explore's own part of its load: which page it brings, old links sent on,
  * and never today's page with nothing in it.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
-const { drawnPage, later } = vi.hoisted(() => ({
+const { drawnPage, later, readVisitorNow } = vi.hoisted(() => ({
+  readVisitorNow: vi.fn(),
   drawnPage: vi.fn(),
   later: vi.fn(),
 }));
 vi.mock('$app/environment', () => ({ browser: true }));
+vi.mock('../visitor.remote', () => ({ readVisitorNow }));
 vi.mock('$lib/look/pages', () => ({ drawnPage }));
 vi.mock('$lib/org-copy/place-sets', () => ({ placeSets: () => ({ later }) }));
 
 import { load } from '../+page';
 
 const DRAWN = { Page: {}, sheet: 'explore.css' };
-const open = (address: string, data: object = {}) =>
+const ORG = { id: 'org-1', slug: 'of-blood-and-bones' };
+const open = (address: string, data: object = {}, inside = true) =>
   load({
     url: new URL(address, 'http://a.lvh.me/'),
     data: { content: { items: [], total: 0 }, notRead: false, ...data },
-    parent: async () => ({ org: {}, sets: null, setsLater: null }),
+    parent: async () => ({ org: ORG, inside, sets: null, setsLater: null }),
   } as unknown as Parameters<typeof load>[0]);
 
 describe('which Explore', () => {
   const assign = vi.fn();
+  // What a visitor's page brings, read once on nobody's clock: a busy machine
+  // took longer over it than the time one test is given.
+  beforeAll(async () => {
+    await import('$lib/look/drawn/explore/visitor');
+    await import('../visitor.remote');
+  }, 60_000);
   beforeEach(() => {
     vi.clearAllMocks();
     later.mockResolvedValue({
@@ -121,6 +138,32 @@ describe('which Explore', () => {
       filters: { type: 'audio' },
       creator: null,
     });
+  });
+
+  it('asks for the same itself for somebody signed in and not joined, on a move', async () => {
+    drawnPage.mockResolvedValue(DRAWN);
+    readVisitorNow.mockResolvedValue(VISITOR);
+    const moved = { notRead: true, visitor: null };
+    expect(await open('/explore?category=breath', moved, false)).toMatchObject({
+      shows: 'visitor',
+      visitor: VISITOR,
+      content: { total: 1 },
+      filters: { category: 'breath' },
+    });
+    expect(readVisitorNow).toHaveBeenCalledExactlyOnceWith(ORG);
+    // Nobody inside, and no whole document, asks for it.
+    readVisitorNow.mockClear();
+    expect(await open('/explore', moved)).toMatchObject({ shows: 'inside' });
+    await open('/explore', { visitor: null }, false);
+    expect(readVisitorNow).not.toHaveBeenCalled();
+  });
+
+  it('opens the address afresh when that could not be asked', async () => {
+    drawnPage.mockResolvedValue(DRAWN);
+    readVisitorNow.mockRejectedValue(new Error('offline'));
+    expect(
+      await open('/explore', { notRead: true, visitor: null }, false)
+    ).toMatchObject({ shows: 'today', drawn: null, notRead: true });
   });
 
   it("says the same to a visitor's tab that draws today's page", async () => {

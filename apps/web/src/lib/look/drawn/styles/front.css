@@ -966,7 +966,7 @@
   .fp-top__r {
     max-width: calc(100vw - 2 * var(--fp-m));
   }
-  .fp :is(.fp-liq, .fp-flag, .fp-foot .vf nav) {
+  .fp :is(.fp-liq, .fp-flag) {
     grid-template-columns: minmax(0, 1fr);
   }
   .fp-try h2 {

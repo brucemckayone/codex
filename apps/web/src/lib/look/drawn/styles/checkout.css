@@ -136,6 +136,7 @@
   grid-row: 2;
   text-align: left;
   font-size: var(--text-lg);
+  white-space: normal;
 }
 
 .co-w--only .co-w__p,
@@ -145,8 +146,15 @@
 
 .co-w:has(:checked) .co-w__p b,
 .co-w--only .co-w__p b {
-  font: 500 clamp(2.8rem, 17cqw, 5rem) / 1.05 var(--font-heading);
+  /* As large as it can be and still stand on one line: by how many letters it has. */
+  font: 500 clamp(2rem, min(17cqw, 140cqw / var(--co-n, 3)), 5rem) / 1.05 var(--font-heading);
+  white-space: nowrap;
   letter-spacing: -0.045em;
+}
+
+/* "a month" is one word under a long price, not half of it beside it. */
+.co-w__u {
+  white-space: nowrap;
 }
 
 .co-w:has(:checked) .co-w__k,
@@ -202,7 +210,9 @@
 
 /* Nothing to pay for: said in the same place. */
 .co-say h2 {
+  max-width: 24ch;
   font-size: var(--text-h2);
+  text-wrap: balance;
 }
 
 .co-say p {
@@ -230,6 +240,18 @@
 .co-voice figcaption {
   margin-top: var(--gap-3);
   color: var(--color-text-secondary);
+}
+
+/* On a phone the drawing is a band: the way they chose and the button come
+   before the fold, for this is where they came to press it. */
+@media (max-width: 43.75rem) {
+  .co-art .dr-eng {
+    aspect-ratio: 15 / 4;
+  }
+
+  .co-go {
+    margin-top: var(--gap-5);
+  }
 }
 
 @media (min-width: 64rem) {

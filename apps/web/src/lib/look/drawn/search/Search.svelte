@@ -24,6 +24,7 @@
   import type { EarlyPress } from '$lib/components/search/search-open';
   import type { SearchMotion } from '$lib/components/search/search-motion';
   import { orgCopy } from '$lib/org-copy/org-copy.svelte';
+  import { orgWords } from '$lib/org-copy/words.svelte';
   import { filterGroups, LIST_PAGE, NO_SCOPE, passesScope, RECENT_SHOWN, type ScopeNames, type SearchHit, type SearchKind, scopeOn } from '$lib/search/screen';
   import { createSearch } from '$lib/search/search-screen.svelte';
   import { buildJourneyUrl } from '$lib/utils/subdomain';
@@ -45,7 +46,7 @@
   import Bones from './Bones.svelte';
   import { choiceGroups, clearOf, kindWords, takenOf } from './choices';
   import { topicForFeeling } from './feelings';
-  import { find, heldHits } from './find';
+  import { find, heldHits, type Holds } from './find';
   import Row from './Row.svelte';
   import { SHEET } from './sheet';
   import Ways, { type Way } from './Ways.svelte';
@@ -77,6 +78,16 @@
     maker: (id) => search.names.maker(id) ?? held.find((hit) => hit.maker?.id === id)?.maker?.name ?? null,
   };
 
+  // ── What is in a portal, by name ─────────────────────────────────────
+  // Its stages are on its card; its practices come apart, asked for once
+  // somebody searches. Null: they are not here, so nothing is said of them.
+  const insideWords = $derived(orgWords.of(org.id));
+  $effect(() => {
+    if (open) orgWords.ask(org);
+  });
+  const holds: Holds = ({ portal }) =>
+    portal ? [...(portal.stageNames ?? []), ...(insideWords?.portals[portal.pageId] ?? [])] : [];
+
   const search = createSearch({
     get open() {
       return open;
@@ -94,7 +105,8 @@
       return early;
     },
     onleave: () => onleave?.(),
-    find: ({ tokens, server, place }) => find({ tokens, server, place, held, topicWords }),
+    find: ({ tokens, server, place }) => find({ tokens, server, place, held, topicWords, holds }),
+    asking: () => !insideWords && orgWords.asking(org.id),
     begins: () => soughtIn(soughtNow()),
     label: (scope) => m.search_in({ where: takenOf('', scope, names).map((one) => one.label).join(', ') }),
   });
@@ -160,9 +172,11 @@
   let line = $state<HTMLElement | null>(null);
   /** The smallest phones, and large text: no room for the whole question. */
   const narrow = new MediaQuery('(max-width: 23rem)', false);
+  /** One order from the start: the server's own, coming later, would move them under the pointer. */
+  const topicOrder = $derived(heldTopics.length > 0 ? heldTopics.map((topic) => topic.slug) : search.topicOrder);
   const groups = $derived(
     choiceGroups(
-      filterGroups(search.hits, search.scope, search.ctx, search.topicOrder, search.started?.who ?? null),
+      filterGroups(search.hits, search.scope, search.ctx, topicOrder, search.started?.who ?? null),
       words,
       search.scope,
       names
@@ -182,6 +196,8 @@
   const SIGN: Record<SearchKind, IconName> = { video: 'film', audio: 'recording', written: 'read', portal: 'portals' };
   /** Everything it could show is still on its way: neither here nor from the server. */
   const nothingYet = $derived(search.hits.length === 0 && search.waiting);
+  /** Under the server's floor, and what portals hold was not read: nobody has looked there, so nothing is not said. */
+  const unsure = $derived(!insideWords && words.length > 0 && words.length < SEARCH_MIN_QUERY_LENGTH && search.hits.length === 0);
   const unread = $derived(search.read.status === 'failed' && !search.waiting);
   const outside = $derived(search.arranged.outside);
 
@@ -222,7 +238,7 @@
 <svelte:window onkeydown={search.onKey} onclickcapture={search.notePress} onpointerdowncapture={search.notePress} />
 
 {#snippet row(hit: SearchHit, best = false)}
-  <Row {hit} href={search.hrefOf(hit)} tokens={search.tokens} ctx={search.ctx} {topicWords} makers={manyMakers} {best} level={best ? 2 : 3} onopen={(hit) => leave(() => search.openResult(hit))} />
+  <Row {hit} href={search.hrefOf(hit)} tokens={search.tokens} ctx={search.ctx} {topicWords} {holds} makers={manyMakers} {best} level={best ? 2 : 3} onopen={(hit) => leave(() => search.openResult(hit))} />
 {/snippet}
 
 {#snippet group(kind: SearchKind, hits: readonly SearchHit[], all: number | null)}
@@ -333,8 +349,10 @@
             <div class="sr__none"><p>{m.drawn_search_not()}</p></div>
           {:else}
             <div class="sr__none">
-              <p>{m.drawn_search_none({ q: words })}</p>
-              {#if words.length < SEARCH_MIN_QUERY_LENGTH}
+              <p>{unsure ? m.drawn_search_go_on() : m.drawn_search_none({ q: words })}</p>
+              {#if unsure}
+                <!-- said whole -->
+              {:else if words.length < SEARCH_MIN_QUERY_LENGTH}
                 <p>{m.drawn_search_few({ q: words })}</p>
               {:else if !nearest && foundWays.length === 0 && ways.length > 0}
                 <p>{m.drawn_search_other()}</p>
@@ -412,6 +430,6 @@
     {:else}
       {@render body()}
     {/if}
-    <p class="hid" role="status">{search.liveText}</p>
+    <p class="hid" role="status">{unsure && !search.waiting && search.showResults ? m.drawn_search_go_on() : search.liveText}</p>
   </div>
 </div>

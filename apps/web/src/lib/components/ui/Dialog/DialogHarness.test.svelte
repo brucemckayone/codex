@@ -29,7 +29,7 @@
     radius?: 'modal' | 'lg';
     surface?: 'elevated' | 'base' | 'glass';
     overlay?: 'blur' | 'dim' | 'dark';
-    motion?: 'auto' | 'drop' | 'rise' | 'none' | 'fade';
+    motion?: 'auto' | 'drop' | 'rise' | 'none' | 'fade' | 'slide';
     side?: 'right' | 'left';
     /** Wrap the Body in Dialog.Form. */
     withForm?: boolean;

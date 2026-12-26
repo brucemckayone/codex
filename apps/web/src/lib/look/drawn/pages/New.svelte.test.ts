@@ -21,6 +21,7 @@ const {
 } = vi.hoisted(() => ({
   words: {
     held: null as null | { lines: Record<string, string>; portals: object },
+    asking: true,
     ask: vi.fn(),
   },
   here: {
@@ -38,7 +39,11 @@ vi.mock('$lib/collections', () => ({
   useLiveQuery: () => ({ data: live.rows }),
 }));
 vi.mock('$lib/org-copy/words.svelte', () => ({
-  orgWords: { of: () => about.held, ask: about.ask },
+  orgWords: {
+    of: () => about.held,
+    asking: () => about.asking,
+    ask: about.ask,
+  },
 }));
 vi.mock('$lib/collections/saved', () => ({
   savedCollection: undefined,

@@ -50,7 +50,7 @@ const FOR_YOU = '/_org/[slug]/(space)';
 const NEW = '/_org/[slug]/(space)/new';
 const STUDIO = '/_org/[slug]/studio';
 /** Pages no look draws for a visitor (`FOR_VISITORS`, $lib/look/frame). */
-const PEOPLE = '/_org/[slug]/(space)/creators';
+const YOU = '/_org/[slug]/(space)/you';
 const LIBRARY = '/_org/[slug]/(space)/library';
 
 describe('the org layout’s load', () => {
@@ -78,7 +78,7 @@ describe('the org layout’s load', () => {
       ...dataOf('of-blood-and-bones', 'drawn'),
       inside: false,
     };
-    for (const place of [PEOPLE, LIBRARY]) {
+    for (const place of [YOU, LIBRARY]) {
       expect((await run(data, place)).given).toMatchObject({ look: null });
     }
   });

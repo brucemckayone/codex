@@ -4,9 +4,16 @@
   end of the mark's own stroke. The drawings are files, inked in the page's
   own colour (`hookup/plans.tree.mjs` made them), and turn a little as they
   are passed; they say nothing the words do not.
+
+  The first three each have one thing from the plan beside them: a recording,
+  a film, a portal. The season and the year have none.
 -->
 <script lang="ts">
   import * as m from '$paraglide/messages';
+  import FirstPiece from './FirstPiece.svelte';
+  import type { PlanGives } from './holds';
+
+  const { given, org }: { given: Promise<PlanGives | null>; org: { slug: string } } = $props();
 
   const TURNS = [
     { key: 'night', tree: 'month', head: m.drawn_plans_night, say: m.drawn_plans_night_say },
@@ -20,11 +27,14 @@
 <section class="pn-turns" aria-label={m.drawn_plans_turns()}>
   {#each TURNS as turn (turn.key)}
     <div class="pn-turn pn-turn--{turn.key}" class:in-dark={turn.key === 'night'}>
-      <i class="pn-tree" data-tree={turn.tree} aria-hidden="true"></i>
+      <span class="pn-turn__t" aria-hidden="true"><i class="pn-tree" data-tree={turn.tree}></i></span>
       <div class="dr-wrap">
-        <h2>{turn.head()}</h2>
-        <p class="pn-say">{turn.say()}</p>
-        {#if 'more' in turn}<p>{turn.more()}</p>{/if}
+        <div>
+          <h2>{turn.head()}</h2>
+          <p class="pn-say">{turn.say()}</p>
+          {#if 'more' in turn}<p>{turn.more()}</p>{/if}
+        </div>
+        {#if turn.key === 'night' || turn.key === 'week' || turn.key === 'month'}<FirstPiece {given} when={turn.key} {org} />{/if}
       </div>
     </div>
   {/each}

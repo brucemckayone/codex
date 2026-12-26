@@ -30,8 +30,11 @@ vi.mock('../email', () => ({
   wasWelcomeEmailSent: vi.fn(),
 }));
 
+vi.mock('../session-copies', () => ({ deleteSessionCopies: vi.fn() }));
+
 import { createAuthInstance } from '../auth-config';
 import { sendPasswordResetEmail, sendVerificationEmail } from '../email';
+import { deleteSessionCopies } from '../session-copies';
 import type { AuthBindings } from '../types';
 
 /** A never-settling promise — if the callback awaited it, the test would hang. */
@@ -106,7 +109,7 @@ function getResetCallback(env: AuthBindings, ctx: ExecutionContext) {
   }
   return cb as (args: {
     user: { email: string; name?: string | null };
-    url: string;
+    token: string;
   }) => Promise<void>;
 }
 
@@ -193,12 +196,7 @@ describe('auth-config — password reset email is fire-and-forget', () => {
     const { ctx } = makeExecutionCtx();
     const callback = getResetCallback(makeEnv('production'), ctx);
 
-    await expect(
-      callback({
-        user,
-        url: 'https://revelations.studio/reset-password?token=x',
-      })
-    ).resolves.toBeUndefined();
+    await expect(callback({ user, token: 'tok-123' })).resolves.toBeUndefined();
     expect(ctx.waitUntil).toHaveBeenCalledTimes(1);
   });
 
@@ -209,7 +207,32 @@ describe('auth-config — password reset email is fire-and-forget', () => {
     const { ctx, scheduled } = makeExecutionCtx();
     const callback = getResetCallback(makeEnv('production'), ctx);
 
-    await callback({ user, url: 'https://revelations.studio/reset' });
+    await callback({ user, token: 'tok-123' });
     await expect(scheduled[0]).resolves.toBeUndefined();
+  });
+});
+
+describe('auth-config — a new password', () => {
+  it('ends the sessions BetterAuth knows of even if their copies could not be read', async () => {
+    vi.mocked(deleteSessionCopies).mockRejectedValue(new Error('no database'));
+    const obs = { error: vi.fn() };
+    const { ctx } = makeExecutionCtx();
+    const auth = createAuthInstance({
+      env: makeEnv('production'),
+      executionCtx: ctx,
+      obs: obs as never,
+    });
+    const { onPasswordReset, revokeSessionsOnPasswordReset } =
+      auth.options.emailAndPassword;
+
+    // BetterAuth deletes them after this, unless it throws.
+    await expect(
+      onPasswordReset({ user: { ...user, id: 'u1' } as never })
+    ).resolves.toBeUndefined();
+    expect(revokeSessionsOnPasswordReset).toBe(true);
+    expect(obs.error).toHaveBeenCalledWith(expect.any(String), {
+      userId: 'u1',
+      error: 'no database',
+    });
   });
 });

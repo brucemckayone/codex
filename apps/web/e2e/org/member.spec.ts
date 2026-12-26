@@ -155,47 +155,26 @@ test.describe
   .serial('Organization Page - With Authenticated Member', () => {
     test('authenticated org member can access organization page', async ({
       page,
+      baseURL,
       createOrgMember,
     }) => {
       const timestamp = Date.now();
+      const orgName = `Access Test Org ${timestamp}`;
       // Create org member
       const member = await createOrgMember({
         email: `member-access-${timestamp}@test.com`,
         password: 'Test123!@#',
         orgRole: 'member',
-        orgName: `Access Test Org ${timestamp}`,
+        orgName,
         orgSlug: `access-test-org-${timestamp}`,
       });
+      await signIn(page.context(), member.cookie);
 
-      // The cookie string contains both session_token and session_data
-      // We need to parse them and add both cookies
-      const cookieParts = member.cookie.split('; ').map((part) => {
-        const [name, value] = part.split('=');
-        return { name, value };
-      });
+      // A space lives at its own address: a path on the platform's is no page.
+      await page.goto(orgUrl(baseURL ?? '', member.organization.slug, '/'));
 
-      // Add each cookie separately
-      for (const cookie of cookieParts) {
-        if (cookie.name && cookie.value) {
-          await page.context().addCookies([
-            {
-              name: cookie.name,
-              value: cookie.value,
-              domain: 'localhost',
-              path: '/',
-              httpOnly: true,
-              secure: false,
-              sameSite: 'Lax' as 'Lax',
-            },
-          ]);
-        }
-      }
-
-      // Navigate to organization page
-      await page.goto(`/org/${member.organization.slug}`);
-
-      // Page should load (specific assertions depend on page implementation)
-      await expect(page).toHaveTitle(/Revelations/i);
+      // Inside, and in the space's own name.
+      await expect(page).toHaveTitle(`For you · ${orgName}`);
     });
 
     test('can use createOrgWithMembers for complex scenarios', async ({

@@ -16,6 +16,7 @@
   import Ending from './Ending.svelte';
   import Far from './Far.svelte';
   import { SKIP } from './far';
+  import { isUnder } from './over';
   import { twice } from './press';
   import { pull } from './pull';
   import type { Start } from './start';
@@ -62,7 +63,7 @@
     resting = setTimeout(() => {
       const at = document.activeElement;
       // A key brought them, or a choice is open: they stay.
-      const kept = (at?.matches(':focus-visible') && box?.contains(at)) || document.querySelector('.pl-pop');
+      const kept = (at !== box && at?.matches(':focus-visible') && box?.contains(at)) || isUnder(box);
       if (!kept) awake = false;
     }, REST_MS);
   }
@@ -76,10 +77,12 @@
   let skipped = $state<'back' | 'on' | null>(null);
   let said: ReturnType<typeof setTimeout> | undefined;
   onMount(() => () => clearTimeout(said));
+  /** As the finger came down: it moves a little before it is up again, and that wakes them. */
+  let wasAwake = true;
   const press = twice({
     // A finger's first press shows the controls; the next one pauses.
     once: (touch) => {
-      if (touch && !awake) wake();
+      if (touch && !wasAwake) wake();
       else {
         player.toggle();
         wake();
@@ -93,6 +96,10 @@
     },
   });
   onMount(() => press.stop);
+  function onpointerdown(event: PointerEvent) {
+    wasAwake = awake;
+    press.onpointerdown(event);
+  }
 
   const still = $derived(poster && getThumbnailUrl(poster, 'xl'));
   /** Pulled down, or Back: it plays on, small, where they came from. */
@@ -107,6 +114,7 @@
 <div
   class="film in-dark"
   role="group"
+  tabindex="-1"
   aria-label={m.drawn_player_film({ title: piece.title })}
   data-begun={begun ? '' : undefined}
   data-on={on ? '' : undefined}
@@ -127,7 +135,7 @@
   </div>
   {#if begun}
     <!-- For a pointer and a finger only: the buttons below are the keyboard's. -->
-    <div class="film__s" aria-hidden="true" onpointerdown={press.onpointerdown} onclick={press.onclick}>
+    <div class="film__s" aria-hidden="true" {onpointerdown} onclick={press.onclick}>
       {#if skipped}<b data-side={skipped}>{skipped === 'back' ? '−' : '+'}{SKIP}</b>{/if}
     </div>
   {:else if !ended}

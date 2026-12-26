@@ -23,6 +23,14 @@ vi.mock('$lib/remote/library.remote', () => ({
   getPlaybackProgress: vi.fn(async () => null),
 }));
 
+/** On a phone a card opens its piece in a sheet, and this is that sheet's. */
+const peek = vi.hoisted(() => ({
+  controls: undefined as undefined | { snap: string; toFull: () => void },
+}));
+vi.mock('$lib/piece/peek-state.svelte', () => ({
+  getPeekControls: () => peek.controls,
+}));
+
 const piece = (id: string): PlayablePiece => ({
   id,
   kind: 'video',
@@ -116,6 +124,20 @@ describe('before it plays', () => {
     expect(one('.film__c')?.inert).toBe(false);
   });
 
+  it('in a phone’s sheet opens the page with it, once', () => {
+    const toFull = vi.fn(() => {
+      if (peek.controls) peek.controls.snap = 'full';
+    });
+    peek.controls = { snap: 'peek', toFull };
+    open();
+    one('.film__go')?.click();
+    expect(play).toHaveBeenCalled();
+    expect(toFull).toHaveBeenCalledOnce();
+    one('.film__2')?.click();
+    expect(toFull).toHaveBeenCalledOnce();
+    peek.controls = undefined;
+  });
+
   it('starts again from its beginning', () => {
     open();
     media.currentTime = 480;
@@ -180,6 +202,55 @@ describe('while it plays', () => {
     expect(room.is).toBe('cinema');
     key('t');
     expect(room.is).toBeNull();
+  });
+
+  it('leaves cinema and the whole screen for good, and stands where it stood', () => {
+    open();
+    plays();
+    const room = () => document.documentElement.dataset.room;
+    const stands = one('.film');
+    for (const [way, is] of [
+      ['t', 'cinema'],
+      ['f', 'full'],
+    ] as const) {
+      key(way);
+      expect(room()).toBe(is);
+      key('Escape');
+      expect(room()).toBeUndefined();
+      key(way);
+      expect(room()).toBe(is);
+      key(way);
+      expect(room()).toBeUndefined();
+    }
+    expect(one('.film')).toBe(stands);
+  });
+
+  it('a finger’s first press only shows its controls, though a finger moves as it presses', () => {
+    vi.useFakeTimers();
+    const pause = vi.spyOn(media, 'pause');
+    Object.defineProperty(media, 'paused', { value: false });
+    open();
+    plays();
+    const awake = () => one('.film')?.hasAttribute('data-awake');
+    const tap = () => {
+      const on = one('.film__s') as HTMLElement;
+      for (const type of ['pointerdown', 'pointermove', 'pointerup', 'click']) {
+        const event = new MouseEvent(type, { bubbles: true, clientX: 10 });
+        Object.defineProperty(event, 'pointerType', { value: 'touch' });
+        on.dispatchEvent(event);
+      }
+      vi.advanceTimersByTime(300);
+      flushSync();
+    };
+    vi.advanceTimersByTime(3000);
+    flushSync();
+    expect(awake()).toBe(false);
+    tap();
+    expect(awake()).toBe(true);
+    expect(pause).not.toHaveBeenCalled();
+    tap();
+    expect(pause).toHaveBeenCalledOnce();
+    vi.useRealTimers();
   });
 
   it('says why it failed, and tries again', () => {

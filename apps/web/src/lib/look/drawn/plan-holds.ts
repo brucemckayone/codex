@@ -26,7 +26,8 @@ export const isWhole = (catalogue: OrgCatalogue | undefined): boolean =>
   catalogue.portals?.ok === true &&
   catalogue.portals.value.length < PORTALS_PAGE_LIMIT;
 
-const isOn = (
+/** A plan opens this piece, or this portal. */
+export const isOn = (
   { includedInTierIds }: { includedInTierIds?: readonly string[] | null },
   tierId: string
 ) => (includedInTierIds ?? []).includes(tierId);

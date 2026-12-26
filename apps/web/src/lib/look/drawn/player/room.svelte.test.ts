@@ -119,7 +119,8 @@ describe('the whole screen', () => {
       dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     pressEscape();
     expect(room.is).toBe('full');
-    panel.remove();
+    // One that is kept there unseen is not in the way: Search's screen is.
+    panel.hidden = true;
     pressEscape();
     expect(room.is).toBeNull();
   });
@@ -156,6 +157,16 @@ describe('the page goes', () => {
     expect(layout().dataset.ground).toBe('dark');
     vi.advanceTimersByTime(5000);
     expect(room.is).toBe('cinema');
+  });
+
+  it('and once that has it, the room goes with it as with any other', () => {
+    page();
+    room.set('cinema');
+    dispatchEvent(new CustomEvent('player:follow', { detail: '/content/b' }));
+    leave();
+    page();
+    leave();
+    expect(room.is).toBeNull();
   });
 
   it('and does not keep it for ever', () => {

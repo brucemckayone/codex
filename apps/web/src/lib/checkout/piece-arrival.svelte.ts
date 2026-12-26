@@ -32,6 +32,7 @@ import { invalidate } from '$app/navigation';
 import { invalidateCollection } from '$lib/collections';
 import type { NotRecorded } from '$lib/server/checkout-verify';
 import { CappedChecks } from '$lib/utils/capped-checks.svelte';
+import { readAgainOnceTheirs } from './what-they-hold.svelte';
 
 /** What the page needs of the verify read. */
 export type PieceVerification = Pick<
@@ -184,6 +185,7 @@ export function pieceArrival(given: () => PieceArrivalGiven) {
     libraryRefreshed = true;
     void invalidateCollection('library');
   });
+  readAgainOnceTheirs(() => view === 'unlocked');
 
   const checking = $derived(checks.checking || unlocking);
 

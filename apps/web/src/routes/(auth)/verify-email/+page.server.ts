@@ -14,9 +14,10 @@ import type { PageServerLoad } from './$types';
 
 /**
  * The link in "confirm your email". Opened the first time, it confirms the
- * address, signs the person in and follows the space it opens on: all here on
- * the server, because a mail scanner is often the first to open it, and the
- * person must find the same thing done.
+ * address, signs the person in and, where the space draws its own joining
+ * page, follows that space (`followThisSpace`): all here on the server, because
+ * a mail scanner is often the first to open it, and the person must find the
+ * same thing done.
  *
  * `next` is where to send them on, and is always safe to go to. Opened again,
  * the link signs nobody in (`signedIn: false`) and follows nothing, so it

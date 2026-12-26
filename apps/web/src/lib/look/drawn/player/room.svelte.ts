@@ -15,6 +15,7 @@
  */
 import { flushSync } from 'svelte';
 import { reducedMotion } from '$lib/motion/view-transition';
+import { isUnder } from './over';
 
 export type Room = 'cinema' | 'full';
 
@@ -28,7 +29,13 @@ interface Standing {
 const HOLD_MS = 2600;
 const GROW_MS = 420;
 
-let is = $state<Room | null>(null);
+let is: Room | null = null;
+/**
+ * The same, for what draws by it. Everything here goes by the plain one: a
+ * stage stands in an effect, which would otherwise begin again with each
+ * change of room, and in its end Svelte says what a state was BEFORE.
+ */
+let shown = $state<Room | null>(null);
 let stage: Standing | null = null;
 let heldUntil = 0;
 /** Puts the page as it was. */
@@ -132,7 +139,7 @@ function set(next: Room | null): void {
   if (next === is || (next && !stage)) return;
   if (next === 'full' && stage?.film && phonesOwn(stage.el)) return;
   const from = stage?.el.getBoundingClientRect();
-  is = next;
+  is = shown = next;
   dress();
   void whole(stage?.film ?? false);
   if (next === 'cinema') scrollTo({ top: 0, behavior: 'instant' });
@@ -142,7 +149,7 @@ function set(next: Room | null): void {
 
 export const room = {
   get is(): Room | null {
-    return is;
+    return shown;
   },
   set,
   toggle(what: Room): void {
@@ -152,6 +159,8 @@ export const room = {
   stand(el: HTMLElement, film: boolean): () => void {
     const mine: Standing = { el, film };
     stage = mine;
+    // It has come: the room waits for nobody any more.
+    heldUntil = 0;
     // The room of the one before it: a recording has no cinema.
     if (is === 'cinema' && !film) set(null);
     else if (is) dress();
@@ -178,7 +187,7 @@ export const room = {
       (event) => {
         if (event.key !== 'Escape' || !is || event.defaultPrevented) return;
         // A panel over it closes first.
-        if (document.querySelector('[role="dialog"]')) return;
+        if (isUnder(el)) return;
         event.preventDefault();
         set(null);
       },

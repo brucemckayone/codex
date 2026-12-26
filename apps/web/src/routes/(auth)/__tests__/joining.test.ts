@@ -54,7 +54,17 @@ const login = await import('../login/+page.server');
 const verify = await import('../verify-email/+page.server');
 const { resendVerificationEmailForm } = await import('$lib/remote/auth.remote');
 
-const SPACE = 'http://marrow.lvh.me:3000';
+/** A space whose look draws its joining page, where joining is following. */
+const SPACE = 'http://of-blood-and-bones.lvh.me:3000';
+/** Any other, with today's sign-up page. */
+const PLAIN = 'http://plain-space.lvh.me:3000';
+const wearing = (look?: string) => ({
+  id: 'the-space',
+  slug: 'of-blood-and-bones',
+  brandFineTune: {
+    tokenOverrides: JSON.stringify(look ? { 'org-look': look } : {}),
+  },
+});
 const PIECE = '/content/copal-and-smoke';
 
 interface Jar {
@@ -162,7 +172,7 @@ function linkIn(from: string | null | undefined): URL {
 }
 
 beforeEach(() => {
-  org.getPublicInfo.mockReset().mockResolvedValue({ id: 'the-space' });
+  org.getPublicInfo.mockReset().mockResolvedValue(wearing('drawn'));
   org.follow.mockReset().mockResolvedValue(null);
 });
 afterEach(() => {
@@ -187,7 +197,7 @@ describe('joining from a piece', () => {
       followed: true,
     });
     expect(phone.get(COOKIES.SESSION_NAME)).toBe('just-confirmed');
-    expect(org.getPublicInfo).toHaveBeenCalledWith('marrow');
+    expect(org.getPublicInfo).toHaveBeenCalledWith('of-blood-and-bones');
     expect(org.follow.mock.calls).toEqual([['the-space', 'just-confirmed']]);
   });
 
@@ -261,6 +271,7 @@ describe('joining from a piece', () => {
 describe('joining from nowhere in particular', () => {
   it.each([
     [SPACE, '/', true],
+    [PLAIN, '/', null],
     ['http://lvh.me:3000', '/library', null],
     ['http://creators.lvh.me:3000', '/library', null],
   ])('at %s goes to %s', async (at, next, followed) => {
@@ -295,6 +306,50 @@ describe('joining from nowhere in particular', () => {
       ...joined,
       followed: false,
     });
+  });
+});
+
+describe('following on signing up', () => {
+  /** Sign up there, and open the link in the email, later and elsewhere. */
+  async function joined(at: string) {
+    const auth = authWorker();
+    await join(PIECE, browser(), at);
+    expect(org.follow).not.toHaveBeenCalled();
+    const phone = browser();
+    const answer = await open(verify, linkIn(auth.asked[0]?.from), phone);
+    expect(phone.get(COOKIES.SESSION_NAME)).toBe('just-confirmed');
+    return answer;
+  }
+  const into = { status: 'success', next: PIECE, signedIn: true };
+
+  it('where the joining page is drawn: whoever joined there follows, though they confirm later', async () => {
+    expect(await joined(SPACE)).toEqual({ ...into, followed: true });
+    expect(org.follow.mock.calls).toEqual([['the-space', 'just-confirmed']]);
+  });
+
+  it('at every other space nobody is followed, and nothing is asked', async () => {
+    // Even one that says it has the look: it is not on the list.
+    expect(await joined(PLAIN)).toEqual({ ...into, followed: null });
+    expect(org.getPublicInfo).not.toHaveBeenCalled();
+    expect(org.follow).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['today’s look saved', wearing('today')],
+    ['no look saved', wearing()],
+    ['a look nobody knows', wearing('other')],
+    // The leaner answer, when the brand could not be read.
+    ['its brand not read', { id: 'the-space', slug: 'of-blood-and-bones' }],
+  ])('a space that may have the look, with %s: nobody is followed', async (_what, space) => {
+    org.getPublicInfo.mockResolvedValue(space);
+    expect(await joined(SPACE)).toEqual({ ...into, followed: null });
+    expect(org.follow).not.toHaveBeenCalled();
+  });
+
+  it('a space that cannot be read at that moment: they are in, and nobody is followed', async () => {
+    org.getPublicInfo.mockRejectedValue(new Error('down'));
+    expect(await joined(SPACE)).toEqual({ ...into, followed: false });
+    expect(org.follow).not.toHaveBeenCalled();
   });
 });
 

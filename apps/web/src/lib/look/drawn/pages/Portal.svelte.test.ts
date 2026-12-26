@@ -6,6 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PlaybackProgress } from '$lib/collections';
+import { takeMoves } from '$lib/motion/own-moves';
 import type {
   InsideAbout,
   InsidePracticePart,
@@ -70,6 +71,11 @@ vi.mock('$lib/components/player/PlayerStage.svelte', () => ({
 }));
 vi.mock('$lib/components/membership/PayLine.svelte', () => ({
   default: () => {},
+}));
+// Less motion, here too: Svelte asks the browser once, before any test does.
+vi.mock('svelte/motion', async (load) => ({
+  ...(await load<typeof import('svelte/motion')>()),
+  prefersReducedMotion: { current: true },
 }));
 const toast = vi.hoisted(() => ({ add: vi.fn(), error: vi.fn() }));
 vi.mock('$lib/components/ui/Toast', () => ({ toast }));
@@ -213,6 +219,40 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe('its moves', () => {
+  it('are asked of the look while the old view stands, and land once the new one does', async () => {
+    // Motion is wanted here: with less of it nothing is asked for.
+    vi.stubGlobal('matchMedia', () => ({
+      matches: false,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    const seen: unknown[] = [];
+    const title = () => words(document.querySelector('h1'));
+    const stop = takeMoves(({ type, to, event }) => {
+      seen.push([type, to?.url.search, title(), !!event]);
+      return { land: () => seen.push(title()) };
+    });
+    await open(['read']);
+    await press(one('.pw-p[data-n="2"] a'));
+    expect(seen).toEqual([['link', '?at=film', 'Bone Deep', true], 'The film']);
+
+    // The browser's Back: the old view is left from where it stood.
+    seen.length = 0;
+    vi.stubGlobal('scrollY', 300);
+    dispatchEvent(new PopStateEvent('popstate'));
+    vi.stubGlobal('scrollY', 0);
+    kit.state = {};
+    await settle();
+    expect(seen).toEqual([
+      ['popstate', '?at=home', 'The film', false],
+      'Bone Deep',
+    ]);
+    expect(scrollTo).toHaveBeenCalledWith({ top: 300, behavior: 'instant' });
+    stop();
+  });
+});
+
 describe('its home', () => {
   it('leads with the one practice to do now, and names every other in its stage', async () => {
     await open(['read']);
@@ -254,7 +294,7 @@ describe('its home', () => {
   });
 
   it('has the line and the picture of its card from the start, so nothing moves when the rest comes', async () => {
-    const engraving = { paper: '/p.avif', dark: '/d.avif' };
+    const engraving = { paper: '/p.avif', dark: '/d.avif', inks: '' };
     held.portals = [
       { courseId: 'other', kicker: 'Not this one' },
       { courseId: 'course', kicker: 'A slow year', coverEngraving: engraving },
@@ -510,6 +550,25 @@ describe('a stage closes', () => {
     expect(nav.goto).toHaveBeenCalledWith('/portals');
     // It stands over the page until the next one is there.
     expect(finish()).not.toBeNull();
+  });
+
+  it('with no line the day draws back, and the way up can be pressed again', async () => {
+    let comes: () => void = () => {};
+    nav.goto.mockClear();
+    nav.goto.mockReturnValueOnce(
+      new Promise<void>((_, no) => {
+        comes = () => no(new Error('no line'));
+      })
+    );
+    await open(['read', 'film', 'sound'], 3);
+    await press(doneButton());
+    await press(one('.mo .dr-btn'));
+    expect(one('.mo__sun').hidden).toBe(false);
+    comes();
+    await settle();
+    expect(one('.mo__sun').hidden).toBe(true);
+    await press(one('.mo .dr-btn'));
+    expect(nav.goto).toHaveBeenCalledTimes(2);
   });
 
   it('finished somewhere else is told here, once going in has settled it', async () => {

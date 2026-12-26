@@ -32,7 +32,8 @@
     /** The stage to go on to, and what it says of itself. */
     next: { name: string; gloss: string | null; n: number } | null;
     /** `on`: to the next stage. `up`: out of the finished portal. */
-    onanswer: (what: 'on' | 'up' | 'stay', event?: MouseEvent) => void;
+    /** `up` is settled once the next page is there, or is known not to come. */
+    onanswer: (what: 'on' | 'up' | 'stay', event?: MouseEvent) => void | Promise<void>;
   }
 
   const { title, was, now, done, at, stage, next, onanswer }: Props = $props();
@@ -93,7 +94,10 @@
         )
         .finished.catch(() => {});
     }
-    onanswer('up', event);
+    await onanswer('up', event);
+    // Still here: there was no line. The day draws back, and it can be pressed again.
+    for (const move of sun?.getAnimations?.() ?? []) move.cancel();
+    leaving = false;
   }
 </script>
 

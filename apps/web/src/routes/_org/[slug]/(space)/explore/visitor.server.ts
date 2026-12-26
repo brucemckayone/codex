@@ -12,13 +12,15 @@
  * Each read says by itself that it failed, and none of them fails the page.
  */
 
+import { firstLine } from '@codex/validation';
 import type { ForYouRead } from '$lib/for-you/types';
 import type { Piece, PieceType } from '$lib/kinds/filters';
 import type { MakerSays } from '$lib/look/drawn/explore/visitor';
 import { HOLDS_NOTHING } from '$lib/look/drawn/piece';
 import { type PiecesRead, PORTALS_PAGE_LIMIT } from '$lib/org-copy/sets';
 import type { ExploreShelves } from '$lib/org-copy/views/explore';
-import { readAccess, readEveryPiece, readTopics } from '$lib/server/kind-view';
+import { LINE_LETTERS } from '$lib/org-copy/words';
+import { readEveryPiece, readTopics } from '$lib/server/kind-view';
 import type { Place } from '$lib/server/org-place';
 import { logReadFailure } from '$lib/server/read-failure';
 import type { TopicPerson, TopicPortal } from '$lib/topics/page';
@@ -40,19 +42,8 @@ const isWeb = (href: string | undefined): href is string =>
 
 /** Everybody a space can have: as today's page reads them. */
 const PEOPLE_LIMIT = 100;
-/** A line under a card. */
-const LINE = 140;
-
-/** Its first sentence, or as many whole words as a line holds. */
-export function firstLine(text: string | null | undefined): string {
-  const words = (text ?? '').replace(/\s+/g, ' ').trim();
-  const [sentence = ''] = words.split(/(?<=[.?!])\s/);
-  if (sentence.length <= LINE) return sentence;
-  return `${sentence.slice(0, LINE).replace(/\s+\S*$/, '')}…`;
-}
-
-/** One list, as the kinds it is made of: read together, so not read together. */
-function kindsOf(
+/** One list, as the kinds it is made of: read together, so not read together. The plans page counts by it too. */
+export function kindsOf(
   read: Awaited<ReturnType<typeof readEveryPiece>> | null
 ): ExploreShelves['kinds'] {
   const of = (type: PieceType): PiecesRead => {
@@ -69,8 +60,10 @@ function kindsOf(
 export async function readForVisitor({
   api,
   org,
-  user,
-}: Pick<Place, 'api' | 'org' | 'user'>): Promise<VisitorExplore> {
+}: {
+  api: Place['api'];
+  org: Pick<Place['org'], 'id' | 'slug'>;
+}): Promise<VisitorExplore> {
   const said = new Map<string, string | null>();
   const failed = (what: string) => (error: unknown) => {
     logReadFailure(
@@ -80,7 +73,7 @@ export async function readForVisitor({
     );
     return null;
   };
-  const [list, topics, portals, people, access] = await Promise.all([
+  const [list, topics, portals, people] = await Promise.all([
     readEveryPiece(api, { orgId: org.id }, undefined, said).catch(
       failed('pieces')
     ),
@@ -94,10 +87,6 @@ export async function readForVisitor({
         new URLSearchParams({ limit: String(PEOPLE_LIMIT) })
       )
       .catch(failed('people')),
-    // Signed in and not joined, they may still have bought something here.
-    user
-      ? readAccess(api, org.id)
-      : { ok: true as const, value: HOLDS_NOTHING },
   ]);
 
   const made = new Set(list?.pieces.map(({ creator }) => creator.id));
@@ -111,7 +100,7 @@ export async function readForVisitor({
   }
   const about: Record<string, string> = {};
   for (const [id, text] of said) {
-    const line = firstLine(text);
+    const line = firstLine(text, LINE_LETTERS);
     if (line) about[id] = line;
   }
   return {
@@ -126,7 +115,10 @@ export async function readForVisitor({
           avatarUrl,
         })
       ),
-      access,
+      // Nobody is asked, signed in or not. Signed in, they are only here once
+      // the frame has asked and had four noes: they follow nothing, bought
+      // nothing, are no member and are on no portal's plan (`viewer-inside`).
+      access: { ok: true, value: HOLDS_NOTHING },
     },
     portals: portals ? { ok: true, value: portals } : { ok: false },
     about,

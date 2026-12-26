@@ -8,8 +8,9 @@
   other carries on, small, until it is pressed.
 -->
 <script lang="ts">
-  import { onMount, type Snippet } from 'svelte';
+  import { onMount, type Snippet, untrack } from 'svelte';
   import { type PieceStream, type PlayablePiece, player } from '$lib/components/player/global-player.svelte';
+  import { getPeekControls } from '$lib/piece/peek-state.svelte';
   import * as m from '$paraglide/messages';
   import type { Step } from '../piece/step';
   import { SKIP } from './far';
@@ -68,14 +69,25 @@
     if (box) return room.stand(box, piece.kind === 'video');
   });
 
+  // On a phone a card opens its piece in a sheet, part of the way up.
+  const peek = getPeekControls();
+
   /** In the press: nothing is awaited before the player has it. */
   function play(at?: number) {
     player.start(piece, { stream, queue, from, at });
+    whole();
   }
+  /** Playing, or on the whole screen, it is the page and no longer a peek of it. */
+  function whole() {
+    if (peek?.snap === 'peek') peek.toFull();
+  }
+  $effect(() => {
+    if (room.is) untrack(whole);
+  });
 
   function onkeydown(event: KeyboardEvent) {
     if (!here || !player.started) return;
-    const key = keyOf(event);
+    const key = keyOf(event, box);
     if (!key || (key === 'cinema' && piece.kind !== 'video')) return;
     event.preventDefault();
     if (key === 'toggle') player.toggle();

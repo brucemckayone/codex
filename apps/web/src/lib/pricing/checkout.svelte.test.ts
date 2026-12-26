@@ -26,7 +26,7 @@ function setUp(over: { signedIn?: boolean; loadError?: boolean } = {}) {
     org: () => ({ id: 'org', name: 'Marrow' }),
     interval: () => 'year',
     signedIn: () => over.signedIn ?? true,
-    pathname: () => '/pricing',
+    at: () => new URL('http://space.test/pricing?for=salt-roads'),
     refused,
     leave,
   });
@@ -46,7 +46,7 @@ describe('joining a plan', () => {
     await checkout.subscribe(pro);
     expect(open).not.toHaveBeenCalled();
     expect(decodeURIComponent(leave.mock.calls[0]?.[0])).toBe(
-      '/login?redirect=/pricing?tierId=pro&billingInterval=year'
+      '/login?redirect=/pricing?tierId=pro&billingInterval=year&for=salt-roads'
     );
   });
 

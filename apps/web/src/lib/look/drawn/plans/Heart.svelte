@@ -61,11 +61,12 @@
     {:else}
       <div class="pn-act"><Act {tier} {stands} {till} {only} main /></div>
     {/if}
+    {#if till.standing.disputed}<p class="pn-or">{m.drawn_plans_disputed()}</p>{/if}
     <Refused checkout={till.checkout} />
     {#if price.or}<p class="pn-or">{price.or}</p>{/if}
     <Has {piece} tierId={tier.id} />
     {#if tier.description}<p class="pn-desc">{tier.description}</p>{/if}
     {#if !only && tier.isRecommended && !stands.current}<p class="pn-or">{m.drawn_plans_first({ org })}</p>{/if}
-    <p class="pn-or">{m.drawn_plans_promise()}</p>
+    {#if !till.standing.tierId}<p class="pn-or">{m.drawn_plans_promise()}</p>{/if}
   </div>
 </section>

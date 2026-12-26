@@ -18,6 +18,7 @@ import {
   formatSentenceDate,
 } from '$lib/utils/format';
 import * as m from '$paraglide/messages';
+import { isOn } from '../plan-holds';
 import { capital, countOf, holdsWords, numberWord } from '../say';
 
 /** "£15", "a month", and the other way to pay, with what a year saves. */
@@ -84,8 +85,7 @@ export function whatItIs(
 export const portalsWith = (
   portals: readonly JourneyCardView[],
   tierId: string
-): JourneyCardView[] =>
-  portals.filter((portal) => portal.includedInTierIds?.includes(tierId));
+): JourneyCardView[] => portals.filter((portal) => isOn(portal, tierId));
 
 /**
  * The portals that are sold by themselves, the least first. One that a plan
@@ -113,19 +113,11 @@ export function fromPrice(
     : m.drawn_front_keep_from({ price });
 }
 
-/** What a plan gives, with its portals counted; as many as were read, so `capped` leaves the number out. */
-export function givesWords(
-  plan: string,
-  portals: number,
-  capped: boolean
-): string {
-  return portals > 0 && !capped
-    ? m.drawn_plans_gives_portals({
-        portals: capital(countOf('portal', portals)),
-        plan,
-      })
+/** What a plan gives, by `counted` ("six pieces and two portals"); without a number where that is not known. */
+export const givesWords = (plan: string, counted: string): string =>
+  counted
+    ? m.drawn_plans_gives_counted({ held: capital(counted) })
     : m.drawn_plans_gives_all({ plan });
-}
 
 /** "Portal. Four practices, in three stages." */
 export const portalWords = (
@@ -198,11 +190,17 @@ export function standsWords(
  * said in its place (`said`). The same as the dialog it opens is called.
  */
 export function actWords(
-  { act, move }: Pick<PlanState, 'act' | 'move'>,
+  { act }: Pick<PlanState, 'act'>,
   plan: string,
   by: BillingInterval,
-  only: boolean
+  only: boolean,
+  disputed = false
 ): { press: string } | { said: string } | null {
+  // A payment for their plan is being looked into: no move is offered that
+  // costs. The server would refuse it, and they are asked for nothing.
+  if (disputed && (act.kind === 'switch' || act.kind === 'switch-interval')) {
+    return { said: m.drawn_plans_disputed_short() };
+  }
   switch (act.kind) {
     case 'subscribe':
       return {
@@ -228,19 +226,12 @@ export function actWords(
             ? m.pricing_change_title_upgrade({ plan })
             : m.pricing_change_title_switch({ plan }),
       };
-    case 'moving':
-      return move
-        ? {
-            said: m.pricing_move_starts({
-              date: formatSentenceDate(move.effectiveAt),
-            }),
-          }
-        : null;
     case 'reactivate-first':
       return { said: m.pricing_reactivate_to_change() };
     case 'blocked':
       return { said: m.drawn_plans_blocked() };
-    // Its label says so already.
+    // Its label says so already, and from when.
+    case 'moving':
     case 'current':
       return null;
   }

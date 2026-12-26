@@ -42,7 +42,7 @@ import {
   toWireInterval,
 } from '$lib/page-builder/offer-paths';
 import { createServerApi } from '$lib/server/api';
-import { standingAtCheckout } from '$lib/server/journeys/checkout-standing';
+import { askStanding } from '$lib/server/journeys/checkout-standing';
 import { resolveCourseBySlug } from '$lib/server/journeys/round-d-seam';
 import * as m from '$paraglide/messages';
 
@@ -85,13 +85,14 @@ export const startJourneyCheckout = form(
       }
 
       const api = createServerApi(platform, cookies);
+      const standingOf = askStanding(api, course.id, true);
       const offer = await api.courses.offer(course.id);
 
       // Already holds access, or paid for it and that payment is in dispute —
       // charging again would be the bug, not the feature. The same question the
       // page asked as it opened: this may be an old tab. Not answered is not
       // "no": nothing is sold on it.
-      const standing = await standingAtCheckout(api, offer, course.id, true);
+      const standing = await standingOf(offer);
       if (standing.is === 'theirs') {
         redirect(303, `/journeys/${encodeURIComponent(journeySlug)}/dashboard`);
       }

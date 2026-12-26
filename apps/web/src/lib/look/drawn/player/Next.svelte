@@ -16,6 +16,7 @@
   import Photo from '../parts/Photo.svelte';
   import Sheet from '../parts/Sheet.svelte';
   import { offer } from './offer';
+  import { isUnder } from './over';
   import { room } from './room.svelte';
 
   const wide = new MediaQuery('(min-width: 64rem)', false);
@@ -49,7 +50,7 @@
   function onkeydowncapture(event: KeyboardEvent) {
     if (event.key !== 'Escape' || !beside || event.defaultPrevented) return;
     // What is over it goes first; the room it stands in, last.
-    if (document.querySelector('[role="dialog"], .pl-pop')) return;
+    if (isUnder(column)) return;
     event.preventDefault();
     shut();
   }

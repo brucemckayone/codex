@@ -10,7 +10,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { onMount } from 'svelte';
-  import { page } from '$app/state';
+  import { navigating, page } from '$app/state';
   import { NavigationProgress } from '$lib/components/ui/Feedback/NavigationProgress';
   import type { OrganizationData } from '$lib/types';
   import * as m from '$paraglide/messages';
@@ -53,9 +53,10 @@
     if (going.who && !going.through) way?.focus({ preventScroll: true });
   });
   function straight(event: MouseEvent) {
-    // The page is on its way already: it is only let through.
     if (!going.who || event.metaKey || event.ctrlKey || event.shiftKey) return;
-    event.preventDefault();
+    // The page is on its way already: it is only let through. With none on its
+    // way (there was no line) the link goes again, as any link does.
+    if (navigating.to) event.preventDefault();
     going.release();
   }
 
@@ -112,7 +113,7 @@
   $effect(() => {
     void page.route.id;
     void page.form;
-    if (going.light === 'turning') return;
+    if (going.light === 'turning' || going.opens) return;
     lake?.words();
     glow();
   });
@@ -128,7 +129,7 @@
   {/each}
 </svelte:head>
 
-<div class="org-layout" data-look="drawn" data-frame="visit" data-ground={going.light === 'day' ? undefined : 'dark'} data-joining={going.light} data-lake={lake ? '' : undefined} bind:this={root}>
+<div class="org-layout" data-look="drawn" data-frame="visit" data-ground={going.light === 'day' ? undefined : 'dark'} data-joining={going.light} data-opens={going.opens ? '' : undefined} data-lake={lake ? '' : undefined} bind:this={root}>
   <div class="jn-scene" aria-hidden="true">
     <div class="jn-sun"><i></i><img src={MARK} alt="" width="288" height="288" /></div>
     <canvas></canvas>

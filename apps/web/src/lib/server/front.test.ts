@@ -2,6 +2,7 @@
  * The Front's load (Codex-4mxee.12.1, 13.1): every read with no session, the
  * structure awaited and the depth streamed, every failure caught and marked.
  */
+import { LOOK_KEY } from '@codex/validation/pure';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { engravingOf } from '$lib/front/front-data';
 import budgets from '../perf/budgets.json';
@@ -255,11 +256,11 @@ describe('loadFront', () => {
     for (const p of load.portals) {
       // Its engraving is one word, which the page turns back into the two
       // addresses, and nothing is said when there is none.
-      expect(p).toMatchObject({ courseId: `c-${p.pageId}` });
       expect(JSON.stringify(p)).not.toContain('-paper.webp');
       expect(engravingOf(p)).toEqual(p.pageId === 'lead' ? drawn : null);
       expect('engraving' in p).toBe(p.pageId === 'lead');
       for (const field of [
+        'courseId',
         'courseSlug',
         'includedInTierIds',
         'categorySlugs',
@@ -267,6 +268,28 @@ describe('loadFront', () => {
         expect(p).not.toHaveProperty(field);
       }
     }
+  });
+
+  it('sends a portal’s course only to a front page the look draws', async () => {
+    api({
+      listPublishedJourneys: async () => [{ pageId: 'p1', courseId: 'c1' }],
+    });
+    const sent = async (slug: string, look: string) => {
+      const tokenOverrides = JSON.stringify({ [LOOK_KEY]: look });
+      const load = await loadFront({
+        platform: undefined,
+        org: {
+          ...ORG,
+          slug,
+          brandFineTune: { ...ORG.brandFineTune, tokenOverrides },
+        },
+      });
+      return load.portals[0];
+    };
+    expect(await sent(ORG.slug, 'drawn')).toMatchObject({ courseId: 'c1' });
+    expect(await sent(ORG.slug, 'today')).not.toHaveProperty('courseId');
+    // A space that may not choose its look has none, whatever is stored.
+    expect(await sent('plain-org', 'drawn')).not.toHaveProperty('courseId');
   });
 
   it('awaits the structure and streams the subjects and the people', async () => {
@@ -360,6 +383,22 @@ describe('loadFront', () => {
     expect(load.leadPeople).not.toBeNull();
   });
 
+  it('tells no portals from portals that could not be read', async () => {
+    api({ listPublishedJourneys: async () => [] });
+    const none = await loadFront({ platform: undefined, org: ORG });
+    expect(none.portals).toEqual([]);
+    expect(none.failed).toEqual([]);
+
+    api({
+      listPublishedJourneys: async () => {
+        throw new Error('worker down');
+      },
+    });
+    const unread = await loadFront({ platform: undefined, org: ORG });
+    expect(unread.portals).toEqual([]);
+    expect(unread.failed).toEqual(['portals']);
+  });
+
   it('catches every failed read, draws its fallback and marks it', async () => {
     const boom = async () => {
       throw new Error('worker down');
@@ -378,6 +417,13 @@ describe('loadFront', () => {
       org: ORG,
       onFail: (part) => failed.push(part),
     });
+    // The page is told of the four it waits for; the other two are null.
+    expect([...load.failed].sort()).toEqual([
+      'catalogue',
+      'portals',
+      'stats',
+      'tiers',
+    ]);
     expect(load).toMatchObject({
       pieces: [],
       catalogue: { joinCount: 0, cheapestCents: null },

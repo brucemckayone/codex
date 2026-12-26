@@ -68,7 +68,13 @@
   // this browser. One without a description has none, and no gap for one.
   const words = $derived(orgWords.of(org.id));
   $effect(() => orgWords.ask(org));
-  const aboutOf = (piece: Piece) => (words ? (words.lines[piece.id] ?? '') : null);
+  // Its place is kept from the first HTML until the first question is over,
+  // answered or not. Once: one that is asked again opens no gap again.
+  let over = $state(false);
+  $effect(() => {
+    if (!orgWords.asking(org.id)) over = true;
+  });
+  const aboutOf = (piece: Piece) => (words ? (words.lines[piece.id] ?? '') : over ? '' : null);
 
   /** The day in a line's own words: a date is never broken in two. */
   const dayIn = (piece: Piece) => dayOf(piece.publishedAt, now)?.replaceAll(' ', '\u00a0') ?? null;

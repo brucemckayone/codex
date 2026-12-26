@@ -3,6 +3,10 @@
  * has no piece of its own, and To settle is where to go. Asked only when
  * nothing else answers.
  *
+ * Somebody who types that they are in pain, hurt or in a panic may need more
+ * than a film: those lead nowhere, and stay out. And a topic is only ever "the
+ * nearest", never said to be for what was typed.
+ *
  * WRITTEN BY HAND, by us, for MARROW's own topics (their slugs). It wants
  * reading by somebody who knows the work; the creator's own words are to take
  * its place, and then this file goes. A topic that is not here, or not in the
@@ -10,11 +14,11 @@
  */
 const FEELINGS: Readonly<Record<string, string>> = {
   breathwork:
-    'sleep asleep sleepless rest calm calmer stress stressed anxious anxiety panic worry worried breathe tired exhausted relax slow overwhelmed insomnia',
+    'sleep asleep sleepless rest calm calmer stress stressed anxious anxiety worry worried breathe tired exhausted relax slow overwhelmed insomnia',
   somatics:
     'stretch yoga dance exercise walk posture shoulders tension tense stiff restless gym',
   healing:
-    'sad sadness lost pain hurt cry crying heartbreak broken recover comfort lonely alone sorry tender',
+    'sad sadness lost cry crying heartbreak broken recover comfort lonely alone sorry tender',
   'sound-vibration': 'music song sing singing gong noise quiet hum tone hear',
   ceremony:
     'birthday wedding anniversary candle ending beginning goodbye altar celebrate new',

@@ -102,6 +102,35 @@ describe('the way of the roots and of the river', () => {
     expect(plan.points.map(([, x]) => x)).toContain((456 + 620) / 2);
   });
 
+  it('goes past both where a picture stands over its words, as on a tablet', () => {
+    const l = layout(false);
+    const words: Words = {
+      ...ALL,
+      shot: at(40, 5000, 1400, 5475),
+      try_: at(72, 5500, 700, 5900),
+      flagPicture: at(40, 13950, 1400, 14500),
+      flag: at(72, 14540, 700, 14900),
+    };
+    const beside = (
+      points: readonly (readonly number[])[],
+      from: Edges | null
+    ) =>
+      points
+        .filter(([y]) => from && (y ?? 0) > from.t && (y ?? 0) < from.b + 40)
+        .map(([, x]) => x ?? 0);
+    const roots = rootsWay(l, words, [720, 560], [0.4, -0.9], 554).points.map(
+      ([y, x]) => [y + 554, x]
+    );
+    for (const [points, part] of [
+      [roots, words.try_],
+      [riverWay(l, words, []).points, words.flag],
+    ] as const) {
+      const xs = beside(points, part);
+      expect(xs.length).toBeGreaterThan(0);
+      for (const x of xs) expect(x).toBeGreaterThan(700);
+    }
+  });
+
   it('the river keeps off every word it was told of', () => {
     const l = layout(false);
     const words = [ALL.jour, ALL.flag, ALL.free, ALL.oth].map(

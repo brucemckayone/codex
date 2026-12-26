@@ -2,6 +2,7 @@
 import type { JourneyCardView } from '$lib/page-builder';
 import type { SubscriptionEnvelope } from '$lib/pricing/standing.svelte';
 import type { SubscriptionTier } from '$lib/types';
+import type { Gives } from './holds';
 import type { whatIsHere } from './words';
 
 /** The piece somebody came from, and the plans that have it. */
@@ -14,10 +15,14 @@ export interface ForPiece {
 export interface PlansRead {
   org: { id: string; slug: string; name: string };
   tiers: readonly SubscriptionTier[] | null | undefined;
+  /** The plans could not be read: that is not a space with none. */
+  tiersFailed?: boolean;
   currentSubscription: SubscriptionEnvelope | undefined;
   isAuthenticated: boolean;
   enableSubscriptions?: boolean;
   forContent: Promise<ForPiece | null>;
   portals: Promise<JourneyCardView[]>;
+  /** What each plan opens, for a visitor, after the page (`gives.server`). Somebody inside has it in the frame's sets. */
+  gives?: Promise<Gives> | null;
   stats: Promise<Parameters<typeof whatIsHere>[0]>;
 }

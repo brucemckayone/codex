@@ -157,6 +157,25 @@ describe('Explore, drawn', () => {
     expect(again).toHaveBeenCalledTimes(1);
   });
 
+  it('says which are not in yet, draws the others, and has nothing to press for them', async () => {
+    const not = { ok: false as const };
+    await show(
+      data({
+        on: {
+          kinds: { ...shelves().kinds, audio: not },
+          topics: not,
+          late: ['audio', 'topics'],
+        },
+      })
+    );
+    expect(text()).toContain(m.drawn_explore_recordings_late());
+    expect(text()).toContain(m.drawn_topics_late());
+    expect(text()).not.toContain(m.drawn_explore_recordings_failed());
+    // With no topics to sort them by, the pieces stand in one list.
+    expect(headings()).toContain('Everything');
+    expect(link(m.drawn_try_again())).toBeFalsy();
+  });
+
   it('never calls a space empty when none of it was read', async () => {
     const failed = { ok: false as const };
     await show(

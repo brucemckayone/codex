@@ -89,20 +89,28 @@ describe('the frame', () => {
     expect(await lookHere(at(PIECE), MARROW, false)).toBe(look);
     const explore = at('/_org/[slug]/(space)/explore');
     expect(await lookHere(explore, MARROW, false)).toBe(look);
+    const people = at('/_org/[slug]/(space)/creators');
+    expect(await lookHere(people, MARROW, false)).toBe(look);
     // The front page: at the same address somebody inside has For you.
     expect(await lookHere(at(HOME), MARROW, false)).toBe(look);
     expect(read.parts).toEqual(['visit']);
   });
 
-  it('is the same on the page after paying: whoever buys for the first time is still a visitor there', async () => {
+  it('is the same from the last step into a portal to the page after paying: whoever buys for the first time is still a visitor there', async () => {
     const look = await lookHere(at(PIECE), MARROW, false);
     for (const paying of [
+      `${SALES}/checkout`,
       `${SALES}/checkout/success`,
       `${HOME}/checkout/success`,
       `${HOME}/subscription/success`,
     ]) {
       expect(await lookHere(at(paying), MARROW, false), paying).toBe(look);
     }
+  });
+
+  it('is the same where there is nothing at an address', async () => {
+    const lost = at(`${HOME}/[...lost=address]`);
+    expect(await lookHere(lost, MARROW, false)).toMatchObject({ Start: 'Bar' });
   });
 
   it('is the typeface alone on one that is the whole window by itself', async () => {
@@ -114,9 +122,7 @@ describe('the frame', () => {
   it('leaves a visitor today’s page and the org’s brand everywhere else', async () => {
     for (const id of [
       '/_org/[slug]/(space)/pricing',
-      '/_org/[slug]/(space)/creators',
-      // Drawn, and not looked at as a visitor yet.
-      `${SALES}/checkout`,
+      '/_org/[slug]/(space)/library',
     ]) {
       expect(await lookHere(at(id), MARROW, false)).toBeNull();
     }

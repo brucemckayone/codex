@@ -19,7 +19,6 @@
   import * as m from '$paraglide/messages';
   import Opens from '../membership/Opens.svelte';
   import { heldOf } from '../membership/opens';
-  import { readHeldAgain } from '../paid/held-again.svelte';
   import OneWord from '../parts/OneWord.svelte';
   import { planHolds } from '../plan-holds';
   import { capital } from '../say';
@@ -36,7 +35,6 @@
   const arrival = memberArrival(() => ({ verification, verifyFailed }));
   const view = $derived(arrival.view);
   const subscription = $derived(arrival.subscription);
-  readHeldAgain(() => org, () => view === 'complete');
 
   // How many it opens. Read only once it stands: nothing else is asked for while a payment is waited for.
   let catalogue = $state.raw<OrgCatalogue | undefined>(undefined);

@@ -35,14 +35,16 @@ const portal = (pageId: string, more: Partial<JourneyCardView> = {}) =>
     practiceCount: 4,
     ...more,
   }) as JourneyCardView;
-const move = (more: Partial<PendingTierChange> = {}) =>
-  ({
-    kind: 'tier',
-    tierId: 'soul',
-    tierName: 'Soul Path',
-    effectiveAt: '2027-01-12T00:00:00.000Z',
-    ...more,
-  }) as PendingTierChange;
+const move = (more: Partial<PendingTierChange> = {}): PendingTierChange => ({
+  kind: 'plan',
+  tierId: 'soul',
+  tierName: 'Soul Path',
+  amountCents: 1500,
+  billingInterval: 'month',
+  effectiveAt: '2027-01-12T00:00:00.000Z',
+  laterPrice: null,
+  ...more,
+});
 const date = formatSentenceDate('2027-01-12T00:00:00.000Z');
 
 describe('a plan’s price', () => {
@@ -118,12 +120,13 @@ describe('the portals', () => {
     expect(fromPrice([])).toBeNull();
   });
 
-  it('are counted only when all of them were read', () => {
-    expect(givesWords('Soul Path', 2, false)).toMatch(/^Two portals, /);
-    expect(givesWords('Soul Path', 1, false)).toMatch(/^One portal, /);
-    const uncounted = m.drawn_plans_gives_all({ plan: 'Soul Path' });
-    expect(givesWords('Soul Path', 2, true)).toBe(uncounted);
-    expect(givesWords('Soul Path', 0, false)).toBe(uncounted);
+  it('are counted with the pieces, and nothing is when that is not known', () => {
+    expect(givesWords('Soul Path', 'six pieces and two portals')).toBe(
+      'Six pieces and two portals, for as long as you stay.'
+    );
+    expect(givesWords('Soul Path', '')).toBe(
+      m.drawn_plans_gives_all({ plan: 'Soul Path' })
+    );
   });
 
   it('say what they hold, when they hold anything', () => {
@@ -184,7 +187,7 @@ describe('where a plan stands', () => {
 
 describe('the words on its button', () => {
   const words = (act: PlanAct, only = true, by: 'month' | 'year' = 'month') =>
-    actWords({ act, move: move() }, 'Soul Path', by, only);
+    actWords({ act }, 'Soul Path', by, only);
 
   it('names the plan where there is more than one', () => {
     expect(words({ kind: 'subscribe' })).toEqual({
@@ -210,7 +213,6 @@ describe('the words on its button', () => {
   });
 
   it.each([
-    [{ kind: 'moving' }, m.pricing_move_starts({ date })],
     [{ kind: 'reactivate-first' }, m.pricing_reactivate_to_change()],
     [{ kind: 'blocked' }, m.drawn_plans_blocked()],
   ] as [
@@ -220,7 +222,19 @@ describe('the words on its button', () => {
     expect(words(act)).toEqual({ said });
   });
 
-  it('is nothing for the plan they are on', () => {
+  it('offers no move while a payment for their plan is looked into', () => {
+    const held = (act: PlanAct) =>
+      actWords({ act }, 'Soul Path', 'year', true, true);
+    const said = { said: m.drawn_plans_disputed_short() };
+    expect(held({ kind: 'switch', way: 'down' })).toEqual(said);
+    expect(held({ kind: 'switch-interval' })).toEqual(said);
+    expect(held({ kind: 'update-payment' })).toEqual({
+      press: m.pricing_update_payment(),
+    });
+  });
+
+  it('is nothing where its label has said it: theirs, and one that waits', () => {
     expect(words({ kind: 'current' })).toBeNull();
+    expect(words({ kind: 'moving' })).toBeNull();
   });
 });

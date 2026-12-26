@@ -3,6 +3,7 @@
 	import type { HTMLAttributes } from 'svelte/elements';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { type FlyParams, fly } from 'svelte/transition';
+	import { lessMotion } from '$lib/motion/less-motion.svelte';
 	import { forwardBrandTokens } from '$lib/utils/portal-brand';
 	import { getCtx } from './ctx.js';
 
@@ -30,7 +31,7 @@
 	 * it (Codex-71rf3): the menu appears in place for a reduced-motion user.
 	 */
 	const motion = $derived(
-		prefersReducedMotion.current ? { ...transitionConfig, y: 0, duration: 0 } : transitionConfig
+		prefersReducedMotion.current || lessMotion.on ? { ...transitionConfig, y: 0, duration: 0 } : transitionConfig
 	);
 </script>
 

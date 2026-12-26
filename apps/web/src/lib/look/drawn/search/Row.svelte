@@ -16,7 +16,7 @@
   import Yours from '../parts/Yours.svelte';
   import { isQuiet } from '../quiet';
   import { howPiece, howPortal, whatIs, whatPortal } from '../say';
-  import { partOf, saidAlready, type TopicWords } from './find';
+  import { heldAs, type Holds, partOf, saidAlready, type TopicWords } from './find';
 
   interface Props {
     hit: SearchHit;
@@ -24,6 +24,7 @@
     tokens: readonly string[];
     ctx: ScopeContext;
     topicWords: TopicWords;
+    holds: Holds;
     /** Who made it is worth saying: there is more than one maker here. */
     makers: boolean;
     best?: boolean;
@@ -31,7 +32,7 @@
     onopen: (hit: SearchHit) => void;
   }
 
-  const { hit, href, tokens, ctx, topicWords, makers, best = false, level = 3, onopen }: Props = $props();
+  const { hit, href, tokens, ctx, topicWords, holds, makers, best = false, level = 3, onopen }: Props = $props();
   const uid = $props.id();
 
   const access = $derived(ctx.access);
@@ -63,6 +64,8 @@
         : partOf(hit.description, tokens)
   );
 
+  /** The stage or the practice it was found by, said for itself. */
+  const within = $derived(heldAs(hit, tokens, topicWords, holds));
   const small = $derived(!best || (!!hit.piece && isQuiet(hit.piece)));
 
   let lost = $state(false);
@@ -101,7 +104,8 @@
         {#if theirs}<Yours />{/if}
         {what}{#if makers && hit.maker}. {m.drawn_search_maker({ maker: hit.maker.name })}{/if}{#if how && !theirs}. {how}{/if}
       </span>
-      {#if said}<span class="sr__p">{@render marked(said)}</span>{/if}
+      {#if within}<span class="sr__p">{m.drawn_search_within()} {@render marked(within)}</span>{/if}
+      {#if said && (best || !within)}<span class="sr__p">{@render marked(said)}</span>{/if}
     </div>
   </div>
 </li>

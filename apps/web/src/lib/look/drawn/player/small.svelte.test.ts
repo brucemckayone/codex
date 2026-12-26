@@ -252,7 +252,7 @@ describe('carried about', () => {
   beforeEach(() => {
     const bar = document.createElement('div');
     bar.className = 'dr-act__bar';
-    document.body.append(bar);
+    document.body.appendChild(bar);
     stands(PLACES);
   });
 

@@ -147,10 +147,32 @@ const SIZED_AT_DECLARATION: Record<
       /const face = \$derived\([^;]*getThumbnailUrl\(maker\.avatarUrl, 'sm'\)/,
     ],
   },
+  // Somebody who makes things here, beside their words.
+  'lib/look/drawn/people/Person.svelte': {
+    face: [
+      /const face = \$derived\([^;]*getThumbnailUrl\(person\.avatarUrl, 'sm'\)/,
+    ],
+  },
   // The space's own mark in the sun over the lake, shipped with the look: one
   // file, drawn at the size it is shown.
   'lib/look/drawn/joining/Shell.svelte': {
     MARK: [/import MARK from '\.\.\/art\/mark-288\.webp\?url'/],
+  },
+  // What plays, small: its still in the dock's ring and on the corner's film,
+  // and as wide as the film itself until that has a picture of its own.
+  'lib/look/drawn/player/Docked.svelte': {
+    src: [/\[getThumbnailUrl\(of\.poster, 'sm'\)\] : \[\] as src/],
+  },
+  'lib/look/drawn/player/Tile.svelte': {
+    src: [
+      /\{#each still \? \[still\] : \[\] as src/,
+      /const still = \$derived\([^;]*getThumbnailUrl\(piece\.poster, 'sm'\)/,
+    ],
+  },
+  'lib/look/drawn/player/Film.svelte': {
+    src: [
+      /const still = \$derived\(poster && getThumbnailUrl\(poster, 'xl'\)\)/,
+    ],
   },
   // The guide's photograph is drawn on the page, and this `<img>` is the same
   // file for a screen reader. It is sized where the page is handed it; a srcset

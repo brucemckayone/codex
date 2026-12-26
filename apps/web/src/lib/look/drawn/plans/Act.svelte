@@ -29,7 +29,7 @@
 
   const { standing, change, checkout } = $derived(till);
   const act = $derived(stands.act);
-  const words = $derived(actWords(stands, tier.name, till.by, only));
+  const words = $derived(actWords(stands, tier.name, till.by, only, standing.disputed));
 
   const busy = $derived.by(() => {
     switch (act.kind) {
@@ -47,7 +47,7 @@
   });
 
   function press() {
-    if (busy) return;
+    if (busy || !words || !('press' in words)) return;
     switch (act.kind) {
       case 'subscribe':
         // One checkout at a time, whichever plan's button is pressed.

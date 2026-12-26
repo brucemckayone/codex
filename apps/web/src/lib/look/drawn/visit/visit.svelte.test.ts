@@ -17,6 +17,9 @@ vi.mock('$lib/piece/join', () => join);
 const toast = vi.hoisted(() => ({ error: vi.fn() }));
 vi.mock('$lib/components/ui/Toast', () => ({ toast }));
 
+const out = vi.hoisted(() => ({ signOut: vi.fn() }));
+vi.mock('$lib/auth/sign-out', () => out);
+
 import End from './End.svelte';
 import Start from './Start.svelte';
 
@@ -112,6 +115,70 @@ describe('somebody signed in who has not joined', () => {
     );
     flushSync();
     expect(button().getAttribute('aria-disabled')).toBe('false');
+  });
+});
+
+describe('what is theirs in every space', () => {
+  const wide = () =>
+    vi.stubGlobal('matchMedia', () => ({
+      matches: true,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+  const MINE = [
+    ['Account', 'http://lvh.me/account'],
+    ['Library', 'http://lvh.me/library'],
+  ];
+  beforeEach(() => {
+    kit.url = new URL('http://marrow.lvh.me/explore');
+  });
+
+  it('their name stands where signing in was, and opens their account and the way out', async () => {
+    wide();
+    start({ user: SAM });
+    // With no script yet it leads to their account.
+    expect(links('.vb nav')).toContainEqual(['Sam', MINE[0]?.[1]]);
+    const name = await vi.waitFor(
+      () => {
+        flushSync();
+        const el = document.querySelector<HTMLElement>('.vb button.vb-me');
+        if (!el) throw new Error('its menu is not here');
+        return el;
+      },
+      { timeout: 20_000 }
+    );
+    name.click();
+    await vi.waitFor(() => {
+      flushSync();
+      expect(links('.cmenu')).toEqual(MINE);
+    });
+    const last = [
+      ...document.querySelectorAll<HTMLElement>('.cmenu [role="menuitem"]'),
+    ].at(-1);
+    expect(last?.textContent?.trim()).toBe(m.you_sign_out());
+    last?.click();
+    expect(out.signOut).toHaveBeenCalledOnce();
+  });
+
+  it('on a phone the Menu says it, and nothing more is read for it', () => {
+    start({ user: { ...(SAM as object), role: 'creator' }, menuOpen: true });
+    expect(links('.dr-menu__own')).toEqual([...MINE, ['Studio', '/studio']]);
+    const buttons = [
+      ...document.querySelectorAll<HTMLElement>('.dr-menu__own button'),
+    ];
+    expect(buttons.at(-1)?.textContent?.trim()).toBe(m.you_sign_out());
+    buttons.at(-1)?.click();
+    expect(out.signOut).toHaveBeenCalledOnce();
+    expect(document.querySelector('.vb button.vb-me')).toBeNull();
+  });
+
+  it('a stranger has the light alone, in the bar and in the Menu', () => {
+    wide();
+    start({ menuOpen: true });
+    expect(document.querySelector('.vb nav .vb-t')).not.toBeNull();
+    expect(document.querySelectorAll('.dr-menu__own button')).toHaveLength(1);
+    expect(links('.dr-menu__own')).toEqual([]);
+    expect(document.querySelector('.vb-me')).toBeNull();
   });
 });
 

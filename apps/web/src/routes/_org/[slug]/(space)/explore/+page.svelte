@@ -60,6 +60,7 @@
   import { browser } from '$app/environment';
   import { orgCopy } from '$lib/org-copy/org-copy.svelte';
   import { placeSets } from '$lib/org-copy/place-sets';
+  import { coming } from '$lib/org-copy/coming.svelte';
   import { exploreOf } from '$lib/org-copy/views/explore';
   import type { PageData } from './$types';
 
@@ -543,7 +544,7 @@
   const topic = $derived.by(() => {
     if (!filters.category || data.creator) return null;
     if (data.topic) return data.topic;
-    const drawn = data.drawn ? (visiting?.shelves ?? inside?.sets)?.topics : null;
+    const drawn = visiting?.shelves.topics;
     return (drawn?.ok && drawn.value.find(({ slug }) => slug === filters.category)) || null;
   });
   const title = $derived(pageTitle(topic?.name ?? m.explore_title(), { name: orgName }));
@@ -587,18 +588,21 @@
   });
 
   // ── Drawn by the org's look ──
+  /** A first page's own reads, each as it comes in; on a move the sets are held. */
+  const arrived = coming(() => data.first);
   const inside = $derived(
-    data.drawn && !data.visitor
+    data.shows === 'inside'
       ? {
           ...data.drawn,
           sets: exploreOf(
             placeSets(data.org, data),
-            browser && followingStore.has(data.org.id) ? followingStore.get(data.org.id) : undefined
+            browser && followingStore.has(data.org.id) ? followingStore.get(data.org.id) : undefined,
+            arrived
           ),
         }
       : null
   );
-  const visiting = $derived(data.drawn && data.visitor ? { ...data.drawn, ...data.visitor } : null);
+  const visiting = $derived(data.shows === 'visitor' ? { ...data.drawn, ...data.visitor } : null);
   /**
    * The server took it that the look draws this page, and this tab does not:
    * the look was saved while it stood open, or today's is being tried on in
