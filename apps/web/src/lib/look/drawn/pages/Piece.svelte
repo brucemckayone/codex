@@ -303,16 +303,24 @@
     });
     words.focus({ preventScroll: true });
   }
-  // Pressed in Carry on it opens at their place. Kit tells this as it puts the
-  // page to its top, before any of it is painted: nobody sees it move.
+  // Pressed in Carry on it opens at their place, before any of it is painted:
+  // nobody sees it move. The root layout puts every new page to its top a frame
+  // from now (`$lib/auth/scroll-reset-on-nav`). It has asked for that frame
+  // before us, so this comes after it, and what holds the words only then.
   let letGo: (() => void) | null = null;
   afterNavigate(() => {
     letGo?.();
     letGo = null;
+    // Taken at once: it is said for one page, and the next must not find it.
     const far = peek ? null : takeReadOn(content.id);
     if (far === null || !words) return;
-    toPlace(far, 'instant');
-    letGo = keepStill(words);
+    const frame = requestAnimationFrame(() => {
+      letGo = null;
+      if (!words) return;
+      toPlace(far, 'instant');
+      letGo = keepStill(words);
+    });
+    letGo = () => cancelAnimationFrame(frame);
   });
   $effect(() => () => letGo?.());
 

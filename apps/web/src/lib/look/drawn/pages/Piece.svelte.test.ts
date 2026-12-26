@@ -468,13 +468,42 @@ describe('a read', () => {
   });
 
   describe('pressed in Carry on', () => {
-    const arrive = async () => {
+    /** What was asked for in the browser's next frame, in turn. */
+    const frames = new Map<number, () => void>();
+    const draws = () => {
+      for (const [id, run] of [...frames]) {
+        if (frames.delete(id)) run();
+      }
+    };
+    beforeEach(() => {
+      frames.clear();
+      let id = 0;
+      vi.stubGlobal('requestAnimationFrame', (run: () => void) => {
+        frames.set(++id, run);
+        return id;
+      });
+      vi.stubGlobal('cancelAnimationFrame', (one: number) =>
+        frames.delete(one)
+      );
+    });
+
+    /** As the root layout does with every new page, and it asks first. */
+    const guard = () => requestAnimationFrame(() => scrollTo(0, 0));
+    const come = async () => {
       await draw(read(), openedOf({ loading: true, streamingUrl: null }));
       const text = find('.dr-read');
       if (!text) throw new Error('no words');
       text.getBoundingClientRect = () =>
         ({ top: 500, height: innerHeight + 2000 }) as DOMRect;
+      frames.clear();
+      vi.mocked(scrollTo).mockClear();
+      guard();
       arrived.tell();
+      return text;
+    };
+    const arrive = async () => {
+      const text = await come();
+      draws();
       return text;
     };
 
@@ -484,11 +513,11 @@ describe('a read', () => {
       readOn.keepStill.mockReturnValueOnce(letIt);
       const text = await arrive();
       expect(readOn.takeReadOn).toHaveBeenCalledWith('here');
-      // Told at once, and never eased: nobody is to see it move.
-      expect(scrollTo).toHaveBeenCalledExactlyOnceWith({
-        top: scrollY + 500 + 1000,
-        behavior: 'instant',
-      });
+      // After the top it is put to, and never eased: nobody is to see it move.
+      expect(vi.mocked(scrollTo).mock.calls).toEqual([
+        [0, 0],
+        [{ top: scrollY + 500 + 1000, behavior: 'instant' }],
+      ]);
       expect(document.activeElement).toBe(text);
       expect(readOn.keepStill).toHaveBeenCalledWith(text);
       if (component) unmount(component);
@@ -496,9 +525,36 @@ describe('a read', () => {
       expect(letIt).toHaveBeenCalledOnce();
     });
 
+    it('is told of it at once, and holds the words only when it is there', async () => {
+      readOn.takeReadOn.mockReturnValueOnce(0.5);
+      await come();
+      expect(readOn.takeReadOn).toHaveBeenCalledOnce();
+      expect(readOn.keepStill).not.toHaveBeenCalled();
+      draws();
+      expect(readOn.keepStill).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+      [
+        'gone',
+        () => {
+          if (component) unmount(component);
+          component = null;
+        },
+      ],
+      ['another one', () => arrived.tell()],
+    ])('goes nowhere when the page is %s before it is shown', async (_, then) => {
+      readOn.takeReadOn.mockReturnValueOnce(0.5);
+      await come();
+      then();
+      draws();
+      expect(vi.mocked(scrollTo).mock.calls).toEqual([[0, 0]]);
+      expect(readOn.keepStill).not.toHaveBeenCalled();
+    });
+
     it('is left where it is when it was opened any other way', async () => {
       await arrive();
-      expect(scrollTo).not.toHaveBeenCalled();
+      expect(vi.mocked(scrollTo).mock.calls).toEqual([[0, 0]]);
       expect(readOn.keepStill).not.toHaveBeenCalled();
     });
 
