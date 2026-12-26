@@ -37,6 +37,7 @@ import {
 } from '$lib/server/form-action';
 import { frontCopyHook } from '$lib/server/front-copy';
 import { headPreloadsHook } from '$lib/server/head-preloads';
+import { movedPortalHook } from '$lib/server/journeys/moved-portal';
 import { bringCookies, type WhoIsHere } from '$lib/server/session-cookies';
 import { validationErrorFor } from '$lib/server/validation-error';
 import { getSubdomainContext } from '$lib/utils/subdomain';
@@ -348,6 +349,9 @@ const cdnRewriteHook: Handle = async ({ event, resolve }) => {
  * terminator for reserved-junk hosts, and it defers (returns resolve(...))
  * for exactly the hosts the hooks behind it serve — cdnAssetHook's public CDN
  * hosts above all.
+ *
+ * movedPortalHook answers with a redirect of its own, so it stays inside
+ * sessionHook and securityHook, which put their cookies and headers on it.
  */
 export const handle = sequence(
   headPreloadsHook,
@@ -359,6 +363,7 @@ export const handle = sequence(
   frontCopyHook,
   sessionHook,
   securityHook,
+  movedPortalHook,
   cdnRewriteHook
 );
 

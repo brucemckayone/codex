@@ -247,6 +247,38 @@ app.get(
 );
 
 /**
+ * GET /api/journeys/courses/moved?organizationId=&slug=
+ *
+ * Where a portal that has left this address is now. Asked only when nothing
+ * answered at the address itself. By WHO asks, as `/courses/by-slug` is: a
+ * portal in no list is told only to somebody who may enter it.
+ *
+ * Cache: `private`, and it must stay so: the answer varies by session.
+ * @returns {{ slug: string } | null}
+ */
+app.get(
+  '/courses/moved',
+  procedure({
+    policy: {
+      auth: 'optional',
+      rateLimit: 'api', // 100 req/min
+      cache: 'private',
+    },
+    input: {
+      query: courseBySlugQuerySchema,
+    },
+    handler: async (ctx): Promise<{ slug: string } | null> => {
+      const { organizationId, slug } = ctx.input.query;
+      return ctx.services.courseJourney.getMovedAddress(
+        organizationId,
+        slug,
+        ctx.user?.id ?? null
+      );
+    },
+  })
+);
+
+/**
  * GET /api/journeys/content/:contentId/courses
  *
  * The PUBLISHED course(s) that include a content item as a practice — the
