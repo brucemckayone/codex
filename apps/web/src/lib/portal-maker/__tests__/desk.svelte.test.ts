@@ -1,0 +1,310 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  createDesk,
+  type Desk,
+  type KeptDraft,
+  keepInBrowser,
+  type SendResult,
+} from '../desk.svelte';
+
+interface Doc {
+  title: string;
+  stages: { name: string }[];
+}
+const DOC: Doc = { title: 'Quiet water', stages: [{ name: 'Arrive' }] };
+const WAIT = 1000;
+
+function setUp(
+  o: {
+    kept?: KeptDraft<Doc> | null;
+    aside?: Doc | null;
+    answers?: SendResult[];
+    rev?: number;
+  } = {}
+) {
+  let kept = o.kept ?? null;
+  let aside = o.aside ?? null;
+  const answers = [...(o.answers ?? [])];
+  let rev = o.rev ?? 4;
+  const sent: { rev: number; doc: Doc }[] = [];
+  const send = vi.fn(async (r: number, doc: Doc): Promise<SendResult> => {
+    sent.push({ rev: r, doc });
+    return answers.shift() ?? { ok: true, rev: ++rev };
+  });
+  const desk = createDesk<Doc>({
+    doc: structuredClone(DOC),
+    rev,
+    send,
+    keep: {
+      read: () => kept,
+      write: (k) => {
+        kept = structuredClone(k);
+      },
+      clear: () => {
+        kept = null;
+      },
+      readAside: () => aside,
+      setAside: (doc) => {
+        aside = doc && structuredClone(doc);
+      },
+    },
+  });
+  open.push(desk);
+  return { desk, send, sent, kept: () => kept, aside: () => aside };
+}
+const open: Desk<Doc>[] = [];
+const type = (desk: Desk<Doc>, words: string) => {
+  for (let i = 1; i <= words.length; i += 1) {
+    desk.edit((d) => {
+      d.title = words.slice(0, i);
+    }, 'title');
+  }
+};
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  for (const desk of open.splice(0)) desk.dispose();
+  vi.useRealTimers();
+});
+
+describe('saving', () => {
+  it('saves the whole draft once, a second after typing stops', async () => {
+    const { desk, sent } = setUp();
+    type(desk, 'Still');
+    await vi.advanceTimersByTimeAsync(WAIT - 1);
+    expect(sent).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(sent).toEqual([
+      { rev: 4, doc: { title: 'Still', stages: [{ name: 'Arrive' }] } },
+    ]);
+    expect(desk.rev).toBe(5);
+    expect(desk.saving.status).toBe('saved');
+  });
+
+  it('saves nothing when nothing changed', async () => {
+    const { desk, send } = setUp();
+    await expect(desk.flush()).resolves.toEqual({ ok: true });
+    await vi.advanceTimersByTimeAsync(WAIT * 3);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('sends what was typed while a save was on its way, against the new revision', async () => {
+    const { desk, send, sent, kept } = setUp();
+    let answer: (r: SendResult) => void = () => {};
+    send.mockImplementationOnce((rev, doc) => {
+      sent.push({ rev, doc });
+      return new Promise<SendResult>((done) => {
+        answer = done;
+      });
+    });
+    type(desk, 'One');
+    await vi.advanceTimersByTimeAsync(WAIT);
+    type(desk, 'One more');
+    answer({ ok: true, rev: 9 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sent.map((s) => [s.rev, s.doc.title])).toEqual([
+      [4, 'One'],
+      [9, 'One more'],
+    ]);
+    expect(kept()).toBeNull();
+  });
+
+  it('still holds those late letters here when the save after it fails', async () => {
+    const { desk, send, kept } = setUp({
+      answers: [{ ok: false, message: 'No connection' }],
+    });
+    let answer: (r: SendResult) => void = () => {};
+    send.mockImplementationOnce(
+      () =>
+        new Promise<SendResult>((done) => {
+          answer = done;
+        })
+    );
+    type(desk, 'One');
+    await vi.advanceTimersByTimeAsync(WAIT);
+    type(desk, 'One more');
+    answer({ ok: true, rev: 9 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(kept()).toMatchObject({ rev: 9, doc: { title: 'One more' } });
+  });
+
+  it('keeps the words here when a save fails, and sends them on the next try', async () => {
+    const { desk, sent, kept } = setUp({
+      answers: [{ ok: false, message: 'No connection' }],
+    });
+    type(desk, 'Kept');
+    await vi.advanceTimersByTimeAsync(WAIT);
+    expect(desk.saving.status).toBe('error');
+    expect(kept()).toMatchObject({ rev: 4, doc: { title: 'Kept' } });
+    desk.saving.retry();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sent).toHaveLength(2);
+    expect(kept()).toBeNull();
+  });
+});
+
+describe('undo', () => {
+  it('takes back a sentence, not a letter, and puts it back', () => {
+    const { desk } = setUp();
+    type(desk, 'Still water');
+    desk.undo();
+    expect(desk.doc.title).toBe('Quiet water');
+    expect(desk.canUndo).toBe(false);
+    desk.redo();
+    expect(desk.doc.title).toBe('Still water');
+  });
+
+  it('starts a new step after a pause, and in another box', async () => {
+    const { desk } = setUp();
+    type(desk, 'One');
+    await vi.advanceTimersByTimeAsync(2000);
+    type(desk, 'One two');
+    desk.edit((d) => {
+      d.stages[0].name = 'Begin';
+    }, 'stage');
+    desk.undo();
+    expect([desk.doc.title, desk.doc.stages[0].name]).toEqual([
+      'One two',
+      'Arrive',
+    ]);
+    desk.undo();
+    expect(desk.doc.title).toBe('One');
+  });
+
+  it('never takes back a change somebody made elsewhere in the draft', () => {
+    const { desk } = setUp();
+    desk.edit((d) => d.stages.push({ name: 'Go under' }));
+    type(desk, 'Renamed');
+    desk.undo();
+    expect(desk.doc.stages).toHaveLength(2);
+    expect(desk.doc.title).toBe('Quiet water');
+  });
+
+  it('is saved like any other change', async () => {
+    const { desk, sent } = setUp();
+    type(desk, 'New');
+    await vi.advanceTimersByTimeAsync(WAIT);
+    desk.undo();
+    await vi.advanceTimersByTimeAsync(WAIT);
+    expect(sent.at(-1)?.doc.title).toBe('Quiet water');
+  });
+
+  it('forgets what could be redone once something new is written', () => {
+    const { desk } = setUp();
+    type(desk, 'A');
+    desk.undo();
+    type(desk, 'B');
+    expect(desk.canRedo).toBe(false);
+  });
+});
+
+describe('changed somewhere else', () => {
+  const stale = { by: 'Bruce', at: '2026-12-26T14:00:00Z' };
+
+  it('says so, stops sending, and still keeps every letter here', async () => {
+    const { desk, send, kept } = setUp({ answers: [{ ok: false, stale }] });
+    type(desk, 'Mine');
+    await vi.advanceTimersByTimeAsync(WAIT);
+    expect(desk.stale).toEqual(stale);
+    type(desk, 'Mine still');
+    await vi.advanceTimersByTimeAsync(WAIT * 3);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(kept()?.doc.title).toBe('Mine still');
+    await expect(desk.flush()).resolves.toMatchObject({ ok: false });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes theirs, and puts mine aside', async () => {
+    const { desk, send, kept, aside } = setUp({
+      answers: [{ ok: false, stale }],
+    });
+    type(desk, 'Mine');
+    await vi.advanceTimersByTimeAsync(WAIT);
+    desk.takeTheirs({ rev: 12, doc: { title: 'Theirs', stages: [] } });
+    expect([desk.doc.title, desk.rev, desk.stale, desk.canUndo]).toEqual([
+      'Theirs',
+      12,
+      null,
+      false,
+    ]);
+    expect(kept()).toBeNull();
+    expect(aside()?.title).toBe('Mine');
+    expect(desk.leftBehind?.title).toBe('Mine');
+    await vi.advanceTimersByTimeAsync(WAIT * 2);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps mine, and sends it over theirs', async () => {
+    const { desk, sent } = setUp({ answers: [{ ok: false, stale }] });
+    type(desk, 'Mine');
+    await vi.advanceTimersByTimeAsync(WAIT);
+    desk.keepMine(12);
+    await vi.advanceTimersByTimeAsync(WAIT);
+    expect(sent.at(-1)).toMatchObject({ rev: 12, doc: { title: 'Mine' } });
+    expect(desk.stale).toBeNull();
+  });
+});
+
+describe('coming back', () => {
+  it('brings back what the server never got, and sends it', async () => {
+    const { desk, sent } = setUp({
+      kept: { rev: 4, doc: { title: 'Unsent', stages: [] } },
+    });
+    expect(desk.recovered).toBe(true);
+    expect(desk.doc.title).toBe('Unsent');
+    await vi.advanceTimersByTimeAsync(WAIT);
+    expect(sent.at(-1)?.doc.title).toBe('Unsent');
+  });
+
+  it('never mixes an older unsent copy into a newer draft', async () => {
+    const { desk, send } = setUp({
+      kept: { rev: 3, doc: { title: 'Old', stages: [] } },
+    });
+    expect(desk.recovered).toBe(false);
+    expect(desk.doc.title).toBe('Quiet water');
+    expect(desk.leftBehind).toMatchObject({ title: 'Old' });
+    await vi.advanceTimersByTimeAsync(WAIT * 2);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('keeps that older copy through new writing, a save and another visit', async () => {
+    const { desk, aside } = setUp({
+      kept: { rev: 3, doc: { title: 'Old', stages: [] } },
+    });
+    type(desk, 'New words');
+    await vi.advanceTimersByTimeAsync(WAIT);
+    expect(aside()?.title).toBe('Old');
+    const again = setUp({ aside: aside() });
+    expect(again.desk.leftBehind?.title).toBe('Old');
+    expect(again.desk.recovered).toBe(false);
+    again.desk.letGo();
+    expect([again.desk.leftBehind, again.aside()]).toEqual([null, null]);
+  });
+});
+
+describe('keepInBrowser', () => {
+  afterEach(() => localStorage.clear());
+
+  it('keeps one portal apart from another', () => {
+    const a = keepInBrowser<Doc>('a');
+    a.write({ rev: 1, doc: DOC });
+    expect(a.read()).toEqual({ rev: 1, doc: DOC });
+    expect(keepInBrowser<Doc>('b').read()).toBeNull();
+    a.setAside({ title: 'Older', stages: [] });
+    a.clear();
+    expect(a.read()).toBeNull();
+    expect(a.readAside()).toEqual({ title: 'Older', stages: [] });
+    a.setAside(null);
+    expect(a.readAside()).toBeNull();
+  });
+
+  it('reads something broken as nothing', () => {
+    localStorage.setItem('portal-draft:a', '{half');
+    expect(keepInBrowser('a').read()).toBeNull();
+    localStorage.setItem('portal-draft:a', '{"doc":{}}');
+    expect(keepInBrowser('a').read()).toBeNull();
+  });
+});

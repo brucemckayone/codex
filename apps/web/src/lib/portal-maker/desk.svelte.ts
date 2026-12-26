@@ -1,0 +1,281 @@
+/**
+ * The desk: one portal while its creator works on it.
+ *
+ * It holds the draft, and everything that happens to a draft: a change, an
+ * undo, a save one second after typing stops, and a copy in this browser until
+ * the server has it, so a lost connection never loses a line.
+ *
+ * ONE WAY TO CHANGE IT. `edit()` is the only door, and it always records a
+ * step. An undo puts the whole draft back, so a change made round the side
+ * would be taken back silently by an undo aimed at something else. The old
+ * builder had that fault.
+ *
+ * A SAVE NEVER GOES LIVE. Visitors read what was last published, so the desk
+ * saves by itself whether the portal is live or not. That is why the autosave
+ * is told `isPublished: () => false`: its other half, holding back edits to a
+ * live page, belongs to the old builder, where a save was a publish.
+ *
+ * It knows nothing about what a portal is made of. The document's type belongs
+ * to the shared package, and is only passed through.
+ */
+import {
+  type AutosaveController,
+  createAutosave,
+} from '$lib/page-builder/autosave.svelte';
+
+/** Somebody saved this portal since this copy was read. */
+export interface Stale {
+  by: string | null;
+  at: string | null;
+}
+
+export type SendResult =
+  | { ok: true; rev: number }
+  | { ok: false; stale: Stale }
+  | { ok: false; message?: string };
+
+export interface KeptDraft<D> {
+  rev: number;
+  doc: D;
+}
+
+/** Where the unsent draft waits in this browser. */
+export interface Keep<D> {
+  read(): KeptDraft<D> | null;
+  write(kept: KeptDraft<D>): void;
+  clear(): void;
+  /** A version that lost to another one. It waits until its creator lets it go. */
+  readAside(): D | null;
+  setAside(doc: D | null): void;
+}
+
+export interface DeskOptions<D> {
+  doc: D;
+  rev: number;
+  /** Save the whole draft, against the revision it was made from. */
+  send(rev: number, doc: D): Promise<SendResult>;
+  keep?: Keep<D>;
+  /** From the last change to the save. */
+  waitMs?: number;
+}
+
+export interface Desk<D> {
+  readonly doc: D;
+  readonly rev: number;
+  readonly saving: AutosaveController;
+  readonly stale: Stale | null;
+  readonly canUndo: boolean;
+  readonly canRedo: boolean;
+  /** This browser held changes the server never got, and they are back. */
+  readonly recovered: boolean;
+  /**
+   * A version of the creator's own that lost to another: unsent changes made on
+   * an older draft, or theirs when they took somebody else's. Shown, never
+   * mixed in, and never thrown away but by `letGo()`.
+   */
+  readonly leftBehind: D | null;
+  letGo(): void;
+  /**
+   * Change the draft. `typing` names the box being typed in: letters that
+   * follow each other in one box are one step, so an undo takes back a
+   * sentence and not a letter.
+   */
+  edit(change: (doc: D) => void, typing?: string): void;
+  undo(): void;
+  redo(): void;
+  /** Send what waits, now. Before a publish, and on leaving. */
+  flush(): ReturnType<AutosaveController['flush']>;
+  /** After "changed somewhere else": take the other version. This one is put aside. */
+  takeTheirs(theirs: KeptDraft<D>): void;
+  /** After "changed somewhere else": save this one over it. */
+  keepMine(rev: number): void;
+  dispose(): void;
+}
+
+const STEPS = 80;
+/** A pause this long in one box starts a new step. */
+const PAUSE_MS = 1500;
+
+export function createDesk<D extends object>(options: DeskOptions<D>): Desk<D> {
+  const { send, keep } = options;
+  const kept = keep?.read() ?? null;
+  const mine = kept?.rev === options.rev ? kept.doc : null;
+
+  const desk = $state<{
+    doc: D;
+    rev: number;
+    stale: Stale | null;
+    undo: number;
+    redo: number;
+  }>({
+    doc: mine ?? options.doc,
+    rev: options.rev,
+    stale: null,
+    undo: 0,
+    redo: 0,
+  });
+  let leftBehind = $state.raw<D | null>(keep?.readAside() ?? null);
+
+  function putAside(doc: D | null): void {
+    leftBehind = doc;
+    keep?.setAside(doc);
+  }
+  if (kept && !mine) {
+    putAside(kept.doc);
+    keep?.clear();
+  }
+
+  const past: D[] = [];
+  const future: D[] = [];
+  /** Changes made, and how many of them the server has. */
+  let made = mine ? 1 : 0;
+  let sent = 0;
+  let box: { name: string; at: number } | null = null;
+
+  const copy = (): D => $state.snapshot(desk.doc) as D;
+  const counts = () => {
+    desk.undo = past.length;
+    desk.redo = future.length;
+  };
+
+  const saving = createAutosave({
+    isDirty: () => made !== sent,
+    isPublished: () => false,
+    debounceMs: options.waitMs ?? 1000,
+    save: async () => {
+      if (desk.stale) return { ok: false };
+      const upTo = made;
+      const result = await send(desk.rev, copy());
+      if (result.ok) {
+        desk.rev = result.rev;
+        sent = upTo;
+        // Letters typed while it was on its way wait on, against the new revision.
+        if (made === sent) keep?.clear();
+        else keep?.write({ rev: desk.rev, doc: copy() });
+        return { ok: true };
+      }
+      if ('stale' in result) {
+        desk.stale = result.stale;
+        saving.cancel();
+        return { ok: false };
+      }
+      return { ok: false, message: result.message };
+    },
+  });
+
+  function changed(): void {
+    made += 1;
+    keep?.write({ rev: desk.rev, doc: copy() });
+    // A stale copy is still kept here, letter by letter. It is only not sent.
+    if (!desk.stale) saving.notifyChange();
+  }
+
+  function edit(change: (doc: D) => void, typing?: string): void {
+    const now = Date.now();
+    const goesOn = !!typing && box?.name === typing && now - box.at < PAUSE_MS;
+    if (!goesOn) {
+      past.push(copy());
+      if (past.length > STEPS) past.shift();
+    }
+    box = typing ? { name: typing, at: now } : null;
+    future.length = 0;
+    change(desk.doc);
+    counts();
+    changed();
+  }
+
+  function step(from: D[], to: D[]): void {
+    const there = from.pop();
+    if (!there) return;
+    to.push(copy());
+    desk.doc = there;
+    box = null;
+    counts();
+    changed();
+  }
+
+  function settle(rev: number): void {
+    desk.rev = rev;
+    desk.stale = null;
+    box = null;
+  }
+
+  if (mine) saving.notifyChange();
+
+  return {
+    get doc() {
+      return desk.doc;
+    },
+    get rev() {
+      return desk.rev;
+    },
+    get stale() {
+      return desk.stale;
+    },
+    get canUndo() {
+      return desk.undo > 0;
+    },
+    get canRedo() {
+      return desk.redo > 0;
+    },
+    get leftBehind() {
+      return leftBehind;
+    },
+    recovered: mine !== null,
+    saving,
+    edit,
+    undo: () => step(past, future),
+    redo: () => step(future, past),
+    flush: () =>
+      made === sent && !desk.stale
+        ? Promise.resolve({ ok: true })
+        : saving.flush(),
+    letGo: () => putAside(null),
+    takeTheirs(theirs) {
+      if (made !== sent) putAside(copy());
+      past.length = 0;
+      future.length = 0;
+      desk.doc = theirs.doc;
+      sent = made;
+      settle(theirs.rev);
+      counts();
+      keep?.clear();
+    },
+    keepMine(rev) {
+      settle(rev);
+      changed();
+    },
+    dispose: () => saving.dispose(),
+  };
+}
+
+/** The unsent draft, in this browser's own storage, by portal. */
+export function keepInBrowser<D>(portalId: string): Keep<D> {
+  const at = `portal-draft:${portalId}`;
+  const aside = `${at}:aside`;
+  const get = (key: string) => {
+    try {
+      return JSON.parse(localStorage.getItem(key) ?? 'null');
+    } catch {
+      return null;
+    }
+  };
+  const set = (key: string, value: unknown) => {
+    try {
+      if (value === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, JSON.stringify(value));
+    } catch {
+      // A private window, or a full one. The server's copy is still a second away.
+    }
+  };
+  return {
+    read() {
+      const kept = get(at);
+      return typeof kept?.rev === 'number' && kept.doc ? kept : null;
+    },
+    write: (kept) => set(at, kept),
+    clear: () => set(at, null),
+    readAside: () => get(aside),
+    setAside: (doc) => set(aside, doc),
+  };
+}
