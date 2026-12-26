@@ -17,8 +17,9 @@
  *             plan again and says so. No confirm is left to press twice.
  *
  * A late preview of a choice since dropped (Not now, another Choose) is
- * ignored: each ask carries a turn, and only the newest may land. What was
- * confirmed is never ignored: made is made, whatever was pressed meanwhile.
+ * ignored: each ask carries a turn, and only the newest may land. Once it is
+ * confirmed it cannot be put away until it is answered (`paying`): the money
+ * may be on its way, and the page must show what it bought.
  */
 
 import { wasAnswered } from './unconfirmed';
@@ -102,8 +103,14 @@ export class PlanChange<Target extends { id: string }, Preview, Result> {
     this.#deps = deps;
   }
 
+  /** Confirmed, and not answered yet: every other press waits for that. */
+  get paying(): boolean {
+    return this.phase === 'paying';
+  }
+
   /** Choose a plan (again: put it away). */
   async choose(target: Target): Promise<void> {
+    if (this.paying) return;
     if (this.chosen?.id === target.id && this.phase !== 'failed') {
       this.notNow();
       return;
@@ -115,10 +122,14 @@ export class PlanChange<Target extends { id: string }, Preview, Result> {
 
   /** Ask for the preview again (Try again). */
   async retry(): Promise<void> {
-    if (this.chosen) await this.#ask(this.chosen);
+    if (this.chosen && !this.paying) await this.#ask(this.chosen);
   }
 
   notNow(): void {
+    if (!this.paying) this.#clear();
+  }
+
+  #clear(): void {
     this.#turn += 1;
     this.chosen = null;
     this.preview = null;
@@ -132,21 +143,19 @@ export class PlanChange<Target extends { id: string }, Preview, Result> {
     const target = this.chosen;
     const preview = this.preview;
     if (!target || !preview || this.phase !== 'ready') return;
-    const turn = ++this.#turn;
     this.phase = 'paying';
     this.refusal = null;
     const answer = await answerOf(() => this.#deps.commit(target, preview));
     if (answer.success === true) {
-      if (turn === this.#turn) this.notNow();
+      this.#clear();
       this.#deps.done(answer.data, target, preview);
       return;
     }
     if (!wasAnswered(answer)) {
       await this.#deps.unconfirmed(target, preview);
-      if (turn === this.#turn) this.notNow();
+      this.#clear();
       return;
     }
-    if (turn !== this.#turn) return;
     const why = refusalOf(answer);
     if (why === 'stale') {
       // Nothing was charged: show the price as it is now, and ask again.

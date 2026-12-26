@@ -128,6 +128,7 @@ export function createPortalPlans(deps: PortalPlansDeps) {
   });
 
   function toggle(plan: UserCourseSubscription, what: 'change' | 'cancel') {
+    if (change.paying) return;
     change.notNow();
     open =
       open?.id === plan.id && open.what === what ? null : { id: plan.id, what };

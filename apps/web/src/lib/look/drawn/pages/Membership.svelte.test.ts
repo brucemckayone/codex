@@ -533,6 +533,62 @@ describe('changing how it is paid', () => {
   });
 });
 
+/** Held open until a test lets it land. */
+function landsLater(command: ReturnType<typeof vi.fn>) {
+  let land: (answer: unknown) => void = () => {};
+  command.mockReturnValue(
+    new Promise((done) => {
+      land = done;
+    })
+  );
+  return async (data: unknown) => {
+    land({ success: true, data });
+    await settle();
+  };
+}
+
+describe('while a payment is out', () => {
+  it('Not now waits with it, and the page shows the plan that was paid for', async () => {
+    subscription.previewSubscriptionTierChange.mockResolvedValue({
+      success: true,
+      data: PREVIEW,
+    });
+    const lands = landsLater(subscription.changeSubscriptionTier);
+    await show(current());
+    await press(/^Move to a year$/);
+    await press(/^Pay £142\.50 and move to yearly$/);
+    const [notNow] = buttons(/^Not now$/);
+    expect(notNow.getAttribute('aria-disabled')).toBe('true');
+    await press(/^Not now$/);
+    expect(buttons(/^Not now$/)).toHaveLength(1);
+    await lands(current({ billingInterval: 'year', amountCents: 15000 }));
+    expect(said()).toContain('£150 a year');
+    expect(toasts.success).toHaveBeenCalledTimes(1);
+    expect(buttons(/^Not now$/)).toHaveLength(0);
+  });
+
+  it('a portal’s plan the same', async () => {
+    subscription.listOrgCoursePlans.mockResolvedValue([plan()]);
+    subscription.previewCoursePlanBillingChange.mockResolvedValue({
+      success: true,
+      data: {
+        ...PREVIEW,
+        amountDueCents: 7227,
+        newRecurringAmountCents: 8000,
+      },
+    });
+    const lands = landsLater(subscription.changeCoursePlanBilling);
+    await show(current());
+    await press(/^Move to a year, Bone Deep$/);
+    await press(/^Pay £72\.27 and move to yearly$/);
+    await press(/^Not now$/);
+    expect(buttons(/^Not now$/)).toHaveLength(1);
+    await lands(plan({ billingInterval: 'year', amountCents: 8000 }));
+    expect(said()).toContain('£80 a year.');
+    expect(buttons(/^Not now$/)).toHaveLength(0);
+  });
+});
+
 describe('stopping', () => {
   it('says what it means first, and only then asks the server', async () => {
     subscription.cancelSubscription.mockResolvedValue({

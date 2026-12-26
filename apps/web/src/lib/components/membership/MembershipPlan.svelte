@@ -150,7 +150,7 @@
                             : m.membership_moving()
                           : words.button}
                       </button>
-                      <button type="button" class="mem-btn" data-v="quiet" onclick={() => change.notNow()}>{m.membership_not_now()}</button>
+                      <button type="button" class="mem-btn" data-v="quiet" disabled={change.paying} onclick={() => change.notNow()}>{m.membership_not_now()}</button>
                     </p>
                   {:else}
                     {#if change.phase === 'previewing'}

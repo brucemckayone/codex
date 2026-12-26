@@ -183,8 +183,11 @@ describe('PlanChange', () => {
     expect(done).not.toHaveBeenCalled();
   });
 
-  it('confirmed, then put away before the answer: made is made, and the page takes it', async () => {
-    const { change, commit, done } = flow([{ success: true, data: INTO_YEAR }]);
+  it('confirmed, it cannot be put away before the answer: the page shows what was paid for', async () => {
+    const { change, preview, commit, done } = flow([
+      { success: true, data: INTO_YEAR },
+      { success: true, data: INTO_YEAR },
+    ]);
     let answer: (a: CommandAnswer<string>) => void = () => {};
     commit.mockReturnValueOnce(
       new Promise((resolve) => {
@@ -194,10 +197,24 @@ describe('PlanChange', () => {
     await change.choose(YEAR);
     const confirmed = change.confirm();
     change.notNow();
+    await change.choose(MONTH);
+    await change.choose(YEAR);
+    await change.retry();
+    expect(change.phase).toBe('paying');
+    expect(change.chosen).toEqual(YEAR);
+    expect(preview).toHaveBeenCalledTimes(1);
     answer({ success: true, data: 'the plan, yearly' });
     await confirmed;
-    expect(done).toHaveBeenCalledWith('the plan, yearly', YEAR, INTO_YEAR);
+    expect(done).toHaveBeenCalledExactlyOnceWith(
+      'the plan, yearly',
+      YEAR,
+      INTO_YEAR
+    );
     expect(change.phase).toBe('idle');
+    // Answered: from here on it can be put away again.
+    await change.choose(YEAR);
+    change.notNow();
+    expect(change.chosen).toBeNull();
   });
 
   it('a preview that could not be read: Pay stays off, Try again asks again', async () => {

@@ -136,6 +136,7 @@ export function createHeld(deps: HeldDeps) {
   });
 
   function toggle(what: 'change' | 'cancel') {
+    if (change.paying) return;
     change.notNow();
     open = open === what ? '' : what;
   }
