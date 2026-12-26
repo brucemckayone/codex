@@ -51,6 +51,11 @@
   const on = $derived(begun && !player.paused && !player.face?.failed);
   const ended = $derived(here && player.ended);
   const waits = $derived(begun && !!player.face?.waiting);
+  // The line under the button is for before; its row stays once it was there.
+  let lined = $state(untrack(() => !begun));
+  $effect(() => {
+    if (!begun) lined = true;
+  });
   const length = $derived((here && player.duration) || piece.durationSeconds || 0);
   const time = $derived(ended ? length : here ? player.time || (player.started ? 0 : from) : from);
   const far = $derived(length > 0 ? Math.min(1, time / length) : 0);
@@ -270,8 +275,8 @@
     {#if waits}<p class="hid" role="status">{m.drawn_player_loading()}</p>{/if}
     {#if ended}
       <Ending after={start.after} {leads} onagain={() => onplay(0)} />
-    {:else if !begun}
-      <p class="listen__l">
+    {:else if !begun || lined}
+      <p class="listen__l" data-gone={begun ? '' : undefined} inert={begun}>
         <b>{start.words}.</b>
         {start.line}
         {#if start.again}<button type="button" class="ink-under" onclick={() => onplay(0)}>{start.again}</button>

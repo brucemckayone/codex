@@ -466,7 +466,7 @@
   opacity: 0.45;
   cursor: default;
 }
-.listen__go button:not(:disabled):hover {
+.listen__go .film__j:not(:disabled):hover {
   background: color-mix(in srgb, var(--color-text) 9%, transparent);
 }
 .listen__go svg {
@@ -513,6 +513,10 @@
 .listen__l {
   margin-top: 0.7rem;
   color: var(--color-text-secondary);
+}
+/* Said once; its row stays, so that nothing moves under the hand that pressed Play. */
+.listen__l[data-gone] {
+  visibility: hidden;
 }
 .listen__l b {
   font-weight: 600;
