@@ -73,6 +73,8 @@
 }
 /* the bar's own links reach the middle here, so the mark goes under them */
 @media (max-width:79.99rem) and (min-width:64rem){.xv-top .dr-wrap{padding-top:9.4rem}.xv-mark{top:5rem;width:4rem;height:4rem;margin-left:-2rem}}
+/* and at every width where a name stands in the bar: it is as long as it is */
+@media (min-width:80rem){.xv[data-named] .xv-top .dr-wrap{padding-top:9.4rem}.xv[data-named] .xv-mark{top:5rem;width:4rem;height:4rem;margin-left:-2rem}}
 /* five to a row */
 @media (min-width:64rem){
  .xv{margin-top:calc(-1*var(--bar))}.xv-b{--n:5}.xv-one:not(.xv-u)>li:nth-child(n+6){display:none}
