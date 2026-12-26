@@ -6,6 +6,7 @@
 import {
   lenName,
   NO_SCOPE,
+  type ScopeFacet,
   type ScopeNames,
   type SearchFilterGroups,
   type SearchKind,
@@ -13,9 +14,9 @@ import {
   scopeChips,
   scopeOn,
   toggleScope,
-  whoName,
 } from '$lib/search/screen';
 import * as m from '$paraglide/messages';
+import { wayWords } from '../explore/groups';
 import type { Choice, ChoiceGroup, Taken } from '../filter/filter.svelte';
 import { addressOf } from './address';
 
@@ -35,7 +36,8 @@ export function choiceGroups(
   groups: SearchFilterGroups,
   words: string,
   scope: SearchScope,
-  names: ScopeNames
+  names: ScopeNames,
+  visitor = false
 ): ChoiceGroup[] {
   const to = (next: SearchScope) => addressOf(words, next);
   const of = (
@@ -91,7 +93,7 @@ export function choiceGroups(
       m.drawn_explore_who(),
       groups.who.map(({ value, count, pressed }) => ({
         key: value,
-        label: whoName(value),
+        label: wayWords(value, visitor),
         href: to(toggleScope(scope, 'who', value)),
         on: pressed,
         count,
@@ -128,11 +130,19 @@ export function choiceGroups(
 export function takenOf(
   words: string,
   scope: SearchScope,
-  names: ScopeNames
+  names: ScopeNames,
+  visitor = false
 ): Taken[] {
+  // The look's own words where it has them.
+  const said = (facet: ScopeFacet) =>
+    facet === 'kind' && scope.kind
+      ? kindWords(scope.kind)
+      : facet === 'who' && scope.who
+        ? wayWords(scope.who, visitor)
+        : null;
   return scopeChips(scope, names).map(({ facet, label }) => ({
     key: facet,
-    label: facet === 'kind' && scope.kind ? kindWords(scope.kind) : label,
+    label: said(facet) ?? label,
     href: addressOf(words, { ...scope, [facet]: NO_SCOPE[facet] }),
   }));
 }

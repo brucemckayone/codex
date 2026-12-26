@@ -1,0 +1,50 @@
+/*
+  What stands in the frame of Search before its own sheet is here, for both
+  frames: the one inside (`look.css`) and a visitor's (`visit.css`).
+*/
+
+/* ── The ring that goes ahead of Search as it opens (ripple.ts) ── */
+.dr-ripple {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-fixed) + 2);
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.dr-ripple path {
+  fill: var(--color-line);
+}
+
+/* ── Search while its code comes: the paper, the field's own line, and a few
+   lines of words. Its own sheet is on its way too, so this is here. ── */
+.org-layout[data-look='drawn'] .srw {
+  background: var(--color-background) var(--grain) 0 0 / 420px;
+}
+
+.org-layout[data-look='drawn'] .srw :is(.srw__top, .srw__main) {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: calc(var(--width-page) + 2 * var(--space-page));
+  margin-inline: auto;
+  padding: 1.6rem var(--space-page) 1.1rem;
+  border: 0;
+}
+
+.org-layout[data-look='drawn'] .srw .srw__field {
+  height: var(--tap);
+  border-radius: 0;
+  background: var(--color-line);
+  -webkit-mask: var(--ink-rule) 0 100% / 100% 0.9rem no-repeat;
+  mask: var(--ink-rule) 0 100% / 100% 0.9rem no-repeat;
+}
+
+.org-layout[data-look='drawn'] .srw :is(.srw__cancel, .srw__scope, .srw__covers, .srw__pic) {
+  display: none;
+}
+
+.org-layout[data-look='drawn'] .srw .srw__row {
+  grid-template-columns: minmax(0, 1fr);
+}

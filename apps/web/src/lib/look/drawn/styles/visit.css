@@ -8,6 +8,7 @@
 @import './ink.css';
 @import './ground.css';
 @import './menu.css';
+@import './seek.css';
 @import './card.css';
 @import './rings.css';
 @import './parts.css';
@@ -87,6 +88,15 @@
 /* Neither page has it: the front page is one picture in both, and the lake has its own light. */
 .org-layout:is([data-front], [data-joining]) .vb-t {
   display: none;
+}
+/* Search, on every page of theirs but the front and the lake: before the ways, and beside the Menu. */
+.vb .vb-s {
+  margin-left: auto;
+  margin-right: 0;
+}
+.vb .vb-s .ink-i {
+  width: 1.35rem;
+  height: 1.35rem;
 }
 /* Their name: as long as it is, up to what the bar has left. */
 .vb .vb-me {

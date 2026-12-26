@@ -28,9 +28,10 @@
     membership?: boolean;
     menuOpen: boolean;
     onMenuChange: (open: boolean) => void;
+    onSearch?: () => void;
   }
 
-  const { org, user, membership = true, menuOpen, onMenuChange }: Props = $props();
+  const { org, user, membership = true, menuOpen, onMenuChange, onSearch }: Props = $props();
   const menuId = $props.id();
 
   const places = $derived(publicPlaces(membership));
@@ -57,6 +58,7 @@
 
 <header class="vb">
   <a class="dr-me" href="/"><Mark /><span>{org.name}</span></a>
+  {#if onSearch}<button type="button" class="vb-t vb-s" data-seek="bar" aria-label={m.search_screen()} aria-haspopup="dialog" onclick={onSearch}><Icon name="search" /></button>{/if}
   <nav aria-label={m.drawn_places()}>
     {#each places as place (place.href)}
       <a href={place.href} aria-current={current(isAt(place, page.url.pathname))}><span class="ink-under">{place.label}</span></a>

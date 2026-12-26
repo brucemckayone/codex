@@ -17,7 +17,11 @@ import {
 } from '$tests/utils/component-test-utils.svelte';
 
 const app = vi.hoisted(() => ({
-  page: { url: new URL('http://localhost:3000/'), state: {} },
+  page: {
+    url: new URL('http://localhost:3000/'),
+    state: {},
+    data: { user: null as { name: string } | null },
+  },
   landed: [] as ((navigation: { type: string }) => void)[],
   start: vi.fn(),
   search: vi.fn(),
@@ -62,6 +66,7 @@ vi.mock('$lib/components/ui/Skeleton/arrive', () => ({
 
 import Harness from '$lib/components/search/__fixtures__/SearchScreenHarness.test.svelte';
 import Search from './Search.svelte';
+import VisitorSearch from './VisitorSearch.svelte';
 
 const piece = (
   id: string,
@@ -198,10 +203,10 @@ const never = () =>
 
 let mounted: ReturnType<typeof mount> | null = null;
 const onleave = vi.fn();
-function draw() {
+function draw(Screen: typeof Search = Search) {
   mounted = mount(Harness, {
     target: document.body,
-    props: { Screen: Search, onleave },
+    props: { Screen, onleave },
   });
   flushSync();
 }
@@ -761,5 +766,99 @@ describe('the keys, and Back', () => {
     expect((document.activeElement as HTMLElement).dataset.srKey).toBe(
       'piece:smoke-low'
     );
+  });
+});
+
+describe('for somebody who has not joined', () => {
+  const visiting = (over: Partial<SearchStart> = {}) =>
+    app.start.mockImplementation(() =>
+      answers(
+        start({
+          access: {
+            ok: true,
+            value: { team: false, tierId: null, following: false, bought: [] },
+          },
+          ...over,
+        })
+      )
+    );
+  const row = (id: string) =>
+    one(`.sr a[data-sr-key="${id}"]`)
+      ?.closest('li')
+      ?.textContent?.replace(/\s+/g, ' ');
+
+  it('says what each costs them, and what is free once they join', async () => {
+    visiting();
+    app.catalogue = held();
+    (app.catalogue as OrgCatalogue).kinds!.video = kind(
+      piece('copal', 'Copal and Smoke', {
+        isFree: false,
+        isFollowerGated: true,
+      } as Partial<Piece>),
+      piece('dear', 'Dear Smoke', {
+        isFree: false,
+        priceCents: 999,
+      } as Partial<Piece>)
+    ) as never;
+    draw(VisitorSearch);
+    await open();
+    await type('smoke');
+    expect(row('piece:copal')).toContain('Free once you join');
+    expect(row('piece:dear')).toContain('£9.99');
+    await type('bone');
+    expect(row('portal:bone')).toContain('£20');
+  });
+
+  it('chooses what is free by the same rule, in the same words', async () => {
+    // The server says it as it is today: none of it is open to a stranger.
+    visiting({ who: ['member', 'buy'] });
+    const some = held();
+    some.kinds!.video = kind(
+      piece('copal', 'Copal and Smoke', {
+        isFree: false,
+        isFollowerGated: true,
+      } as Partial<Piece>),
+      piece('dear', 'Dear Smoke', {
+        isFree: false,
+        priceCents: 999,
+      } as Partial<Piece>)
+    ) as never;
+    app.catalogue = some;
+    draw(VisitorSearch);
+    await open();
+    await type('smoke');
+    await openFilters();
+    expect(
+      all('.fl [data-g=who] .fl__c').map((el) =>
+        el.textContent?.replace(/\s+/g, ' ').trim()
+      )
+    ).toEqual(['Free 2', 'To keep 1']);
+    expect(one('.fl [data-g=yours]')).toBeNull();
+  });
+
+  it('covers the whole window: it has no panel beside it', async () => {
+    visiting();
+    draw(VisitorSearch);
+    await open();
+    expect(screen().getAttribute('aria-modal')).toBe('true');
+    key('Escape');
+    await settle();
+    expect(isOpen()).toBe(false);
+  });
+
+  it('with nothing in this browser says no more than it knows, and asks from three letters', async () => {
+    visiting();
+    app.catalogue = undefined;
+    app.search.mockImplementation(({ q }) =>
+      answers(read(q, [{ piece: piece('far', 'Smoke'), description: null }]))
+    );
+    draw(VisitorSearch);
+    await open();
+    expect(ways()).toEqual(['healing', 'ceremony']);
+    await type('sm');
+    expect(says()).not.toContain('Nothing');
+    expect(app.search).not.toHaveBeenCalled();
+    await type('smo');
+    expect(found()).toEqual(['far']);
   });
 });
