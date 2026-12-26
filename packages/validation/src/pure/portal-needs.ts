@@ -12,7 +12,7 @@ export interface PortalAround {
   /** Those of them that are published, so people can open them. */
   open: ReadonlySet<string>;
   /**
-   * The ids of the space's memberships that exist. One it names that was
+   * The ids of the space's memberships that are sold. One it names that was
    * deleted opens nothing, and its page leaves it out.
    */
   memberships: ReadonlySet<string>;
@@ -29,11 +29,40 @@ const isSet = (pence: number | null) => pence !== null;
 const isLow = (pence: number | null) =>
   pence !== null && pence < PRICE_LIMITS.MIN_CENTS;
 
-function isPriceWrong({ once, monthly, yearly }: PortalDoc['price']): boolean {
-  if ([once, monthly, yearly].some(isLow)) return true;
+export interface PriceFault {
+  price: 'once' | 'monthly' | 'yearly';
+  /**
+   * Too low to sell at, or emptied; missing while its other half is there; a
+   * year that costs more than twelve months, or less than one.
+   */
+  why: 'low' | 'missing' | 'over_months' | 'under_month';
+}
+
+/**
+ * What is wrong with a portal's prices, one fault for each that is. The maker
+ * says it beside the price, and any of them stops a publish. The last two are
+ * the checkout's own rules for a plan (`YEARLY_PRICE_BELOW_MONTHLY`).
+ */
+export function priceFaults({
+  once,
+  monthly,
+  yearly,
+}: PortalDoc['price']): PriceFault[] {
+  const faults: PriceFault[] = [];
+  if (isLow(once)) faults.push({ price: 'once', why: 'low' });
   // The yearly price stands or falls with the monthly one.
-  if (isSet(monthly) !== isSet(yearly)) return true;
-  return monthly !== null && yearly !== null && yearly > monthly * 12;
+  if (monthly === null && yearly !== null)
+    faults.push({ price: 'monthly', why: 'missing' });
+  if (yearly === null && monthly !== null)
+    faults.push({ price: 'yearly', why: 'missing' });
+  if (isLow(monthly)) faults.push({ price: 'monthly', why: 'low' });
+  if (isLow(yearly)) faults.push({ price: 'yearly', why: 'low' });
+  if (monthly === null || yearly === null || isLow(monthly) || isLow(yearly))
+    return faults;
+  if (yearly > monthly * 12)
+    faults.push({ price: 'yearly', why: 'over_months' });
+  if (yearly < monthly) faults.push({ price: 'yearly', why: 'under_month' });
+  return faults;
 }
 
 /**
@@ -64,7 +93,7 @@ export function portalNeeds(
     [once, monthly, yearly].some(isSet) ||
     doc.price.memberships.some((id) => memberships.has(id));
   if (!sold) needs.push('way_in');
-  if (isPriceWrong(doc.price)) needs.push('price');
+  if (priceFaults(doc.price).length) needs.push('price');
   if (sold && !payoutsReady) needs.push('payouts');
   for (const field of pageLacks) needs.push(`page:${field}`);
   return needs;
