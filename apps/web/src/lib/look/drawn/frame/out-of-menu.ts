@@ -17,8 +17,9 @@ import { tick } from 'svelte';
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
 
-/** A browser that says nothing of having gone back: they go all the same. */
+/** A browser that says nothing of having gone back: they go all the same. One that is only slow is waited for. */
 const LATE_MS = 400;
+const LATE_TIMES = 4;
 
 interface Menu {
   /** Shut it, as its Close does. */
@@ -56,7 +57,13 @@ export function outOfMenu(event: MouseEvent, { shut, onleave }: Menu): boolean {
   if (page.state.frame === 'you') {
     // Kit hears it first, so the page is the one under the Menu by then.
     addEventListener('popstate', go);
-    setTimeout(go, LATE_MS);
+    let times = 0;
+    const late = () => {
+      if (page.state.frame === 'you' && !gone && ++times < LATE_TIMES) {
+        setTimeout(late, LATE_MS);
+      } else go();
+    };
+    setTimeout(late, LATE_MS);
     shut();
   } else {
     shut();

@@ -322,7 +322,8 @@
 
 <svelte:window
   onkeydown={(e) => {
-    if (e.key === 'Escape') onclose();
+    // A dialog over it took the key: that one goes, and this stays.
+    if (e.key === 'Escape' && !e.defaultPrevented) onclose();
   }}
 />
 

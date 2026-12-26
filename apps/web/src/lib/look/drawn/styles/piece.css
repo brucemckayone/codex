@@ -307,6 +307,10 @@
   .pc[data-shut] .pc-stage {
     margin-inline: calc(var(--space-page) * -1);
   }
+  /* The film runs to the edges of the screen; what is said under it does not. */
+  .pc[data-kind='video'] .film__bad {
+    padding-inline: var(--space-page);
+  }
   .pc-d {
     font-size: 1.125rem;
   }

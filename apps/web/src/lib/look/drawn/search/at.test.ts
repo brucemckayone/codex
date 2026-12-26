@@ -15,10 +15,11 @@ vi.mock('$app/navigation', () => ({
   afterNavigate: (fn: (navigation: { type: string }) => void) => {
     app.landed = fn;
   },
-  replaceState: (url: string) => {
+  replaceState: (url: string, state: { frame?: string }) => {
     // As Kit does: refused until its router is up, which is after "enter".
     if (!app.up) throw new Error('before router is initialized');
-    history.replaceState(null, '', url);
+    history.replaceState({ 'sveltekit:states': state }, '', url);
+    app.page.state = state;
   },
 }));
 
@@ -78,6 +79,40 @@ describe('a page entered at the address of a search', () => {
     vi.runAllTimers();
     expect(open).not.toHaveBeenCalled();
     expect(location.hash).toBe('#comments');
+  });
+
+  it('loaded again with Search open, opens it on the step it is on', () => {
+    const steps = history.length;
+    for (const address of ['/explore#search=smoke', '/explore']) {
+      history.replaceState(
+        { 'sveltekit:states': { frame: 'search' } },
+        '',
+        address
+      );
+      app.page.state = {};
+      const open = draw();
+      vi.runAllTimers();
+      expect(open).toHaveBeenCalledOnce();
+      // Search's own step says so again: nothing more is put on top of it.
+      expect(app.page.state).toEqual({ frame: 'search' });
+      expect(here()).toBe(address);
+      expect(soughtNow()).toBe(address.includes('#') ? '#search=smoke' : '');
+      void unmount(mounted!);
+      mounted = null;
+    }
+    expect(history.length).toBe(steps);
+  });
+
+  it('loaded again with its filter up, leaves that to go first', () => {
+    history.replaceState(
+      { 'sveltekit:states': { frame: 'search', raised: 1 } },
+      '',
+      '/explore'
+    );
+    const open = draw();
+    vi.runAllTimers();
+    expect(open).not.toHaveBeenCalled();
+    expect(app.page.state).toEqual({});
   });
 
   it('is not for Back: the step it lands on opens what was open', () => {
