@@ -1,7 +1,7 @@
 /** A piece, from the app's rows to what a drawn card and the player need. */
 import type { PlayablePiece } from '$lib/components/player/global-player.svelte';
 import { pieceKind } from '$lib/for-you/org';
-import { takesOf } from '$lib/for-you/takes';
+import { HOLDS_NOTHING, takesOf } from '$lib/for-you/takes';
 import type { ForYouAccess, ForYouPiece, ForYouRead } from '$lib/for-you/types';
 import { pieceLength } from '$lib/kinds/filters';
 import { savedOf } from '$lib/piece/piece-page';
@@ -11,13 +11,7 @@ import { getDisplayThumbnail } from '$lib/utils/thumbnail';
 import type { ChoicesOf } from './parts/choices';
 import { type Kind, whatIs } from './say';
 
-/** Somebody we know nothing of: what is open to them is open to everyone. */
-export const HOLDS_NOTHING: ForYouAccess = {
-  team: false,
-  tierId: null,
-  following: false,
-  bought: [],
-};
+export { HOLDS_NOTHING };
 
 /** The piece's own page, from any page of the org. */
 export function pieceHref(

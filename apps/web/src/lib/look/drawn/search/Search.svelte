@@ -25,8 +25,7 @@
   import type { SearchMotion } from '$lib/components/search/search-motion';
   import { orgCopy } from '$lib/org-copy/org-copy.svelte';
   import { orgWords } from '$lib/org-copy/words.svelte';
-  import { takesOf } from '$lib/for-you/takes';
-  import { filterGroups, LIST_PAGE, NO_SCOPE, passesScope, RECENT_SHOWN, type ScopeNames, type SearchHit, type SearchKind, scopeOn, whoChoicesOf, whoOfHit } from '$lib/search/screen';
+  import { filterGroups, LIST_PAGE, NO_SCOPE, passesScope, RECENT_SHOWN, type ScopeNames, type SearchHit, type SearchKind, scopeOn } from '$lib/search/screen';
   import { createSearch } from '$lib/search/search-screen.svelte';
   import { buildJourneyUrl } from '$lib/utils/subdomain';
   import * as m from '$paraglide/messages';
@@ -113,6 +112,9 @@
       return early;
     },
     onleave: () => onleave?.(),
+    get visitor() {
+      return visitor;
+    },
     find: ({ tokens, server, place }) => find({ tokens, server, place, held, topicWords, holds }),
     accessAs: (access) => (visitor ? onceJoined(VISITS) : access),
     asking: () => !insideWords && orgWords.asking(org.id),
@@ -188,21 +190,9 @@
   const narrow = new MediaQuery('(max-width: 23rem)', false);
   /** One order from the start: the server's own, coming later, would move them under the pointer. */
   const topicOrder = $derived(heldTopics.length > 0 ? heldTopics.map((topic) => topic.slug) : search.topicOrder);
-  /**
-   * Who can open it, over everything here, so the group holds still while they
-   * type. For a visitor what counts is what opens once they join, which the
-   * server's own answer does not say.
-   */
-  const who = $derived(
-    !visitor
-      ? (search.started?.who ?? null)
-      : held.length > 0
-        ? whoChoicesOf(held.map((hit) => whoOfHit(hit, search.ctx)))
-        : null
-  );
   const groups = $derived(
     choiceGroups(
-      filterGroups(search.hits, search.scope, search.ctx, topicOrder, who),
+      filterGroups(search.hits, search.scope, search.ctx, topicOrder, search.started?.who ?? null),
       words,
       search.scope,
       names,
@@ -227,13 +217,6 @@
     if (!piece) return null;
     return visitor ? visitorHow(piece, access, !!page.data.user) : howPiece(piece, access);
   };
-
-  /** What a membership would open. For a visitor it is counted here: the server counts for those it knows. */
-  const asks = $derived.by(() => {
-    if (!visitor) return search.started?.ask ?? null;
-    const count = held.filter(({ piece }) => piece && takesOf(piece, HOLDS_NOTHING).kind === 'members').length;
-    return count > 0 ? { kind: 'members' as const, count } : null;
-  });
 
   const SIGN: Record<SearchKind, IconName> = { video: 'film', audio: 'recording', written: 'read', portal: 'portals' };
   /** Everything it could show is still on its way: neither here nor from the server. */
@@ -453,7 +436,7 @@
               </p>
             </section>
           {/if}
-          {#each asks ? [asks] : [] as ask (ask.kind)}
+          {#each search.started?.ask ? [search.started.ask] : [] as ask (ask.kind)}
             <p class="sr__ask">
               {#if ask.kind === 'included'}
                 {m.search_ask_included({ title: ask.title })}

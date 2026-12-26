@@ -37,6 +37,14 @@ export interface TakesItem extends ContentAccessPolicyLike {
   includedInTierIds?: readonly string[] | null;
 }
 
+/** Somebody we know nothing of: what is open to them is open to everyone. */
+export const HOLDS_NOTHING: ForYouAccess = {
+  team: false,
+  tierId: null,
+  following: false,
+  bought: [],
+};
+
 /**
  * What one piece takes, for this person. Nothing, when a portal of theirs
  * opens it: its card would ask them for what they already have.

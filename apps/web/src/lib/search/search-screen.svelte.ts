@@ -93,6 +93,8 @@ export interface SearchOf {
    * is kept: those in the address the page was opened at.
    */
   begins?(): { words: string; scope: SearchScope } | null;
+  /** For somebody who has not joined: the server asks nobody what they hold. */
+  readonly visitor?: boolean;
   /** What opens things to them, read another way: for somebody who has not joined, as if they had. */
   readonly accessAs?: (
     access: ForYouRead<ForYouAccess>
@@ -309,6 +311,7 @@ export function createSearch(of: SearchOf) {
     orgId: of.org.id,
     kind: scope.kind && scope.kind !== 'portal' ? scope.kind : null,
     topic: scope.topic,
+    ...(of.visitor ? { visitor: true } : {}),
   });
   const startKey = $derived(JSON.stringify(startArgs));
 
