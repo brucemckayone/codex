@@ -8,16 +8,20 @@
  * `app:auth` based on the decision.
  *
  * Why two triggers?
- *   1. **Cookie-diff (same-device fast path)** — when the session cookie
- *      appeared/disappeared since the last check (login/logout on another
- *      tab or subdomain), re-validate immediately regardless of cooldown.
+ *   1. **Somebody else is here (same device)** — the page was made for one
+ *      person and `codex-who` names another, or nobody: they signed in, out or
+ *      over in another tab or space. Asked at once, whatever the cooldown. It
+ *      only ASKS: a missing cookie proves nothing, and the answer brings it
+ *      again (`$lib/server/session-cookies`). The page is loaded anew only when
+ *      the server says so too.
+ *      The session's own cookie cannot serve for this: it is `httpOnly`, so a
+ *      page never sees it, there or gone (Codex-8edn4).
  *   2. **Unauthenticated re-check (cross-device / bfcache)** — when we
- *      currently think we are signed out (`hasUser=false`) re-validate on
- *      visibility-return even if the cookie did not change. Catches Safari
- *      bfcache restoring a pre-login DOM snapshot where the cookie IS
- *      present, and same-device OAuth / magic-link flows where the cookie
- *      was written after our last observation. Throttled by `cooldownMs`
- *      so rapid tab-switches do not hammer the session endpoint.
+ *      currently think we are signed out, re-validate on visibility-return
+ *      even if the cookie did not change. Catches Safari bfcache restoring a
+ *      pre-login DOM snapshot, and same-device OAuth / magic-link flows where
+ *      the cookie was written after our last observation. Throttled by
+ *      `cooldownMs` so rapid tab-switches do not hammer the session endpoint.
  */
 
 export type VisibilityState = 'visible' | 'hidden' | 'prerender';
@@ -26,17 +30,15 @@ type AuthRevalidationDecision =
   | { action: 'none' }
   | {
       action: 'invalidate';
-      reason: 'cookie-diff' | 'unauthenticated-recheck';
+      reason: 'somebody-else' | 'unauthenticated-recheck';
     };
 
 interface AuthRevalidationInput {
   visibilityState: VisibilityState;
-  /** Whether the session cookie is present RIGHT NOW. */
-  nowHasCookie: boolean;
-  /** Whether the session cookie was present on the previous check. */
-  lastHadCookie: boolean;
-  /** Current authenticated state from the last server load. */
-  hasUser: boolean;
+  /** Who is signed in, by the browser's cookie; null: nobody. */
+  here: string | null;
+  /** Whom the last server load was for; null: nobody. */
+  madeFor: string | null;
   /** Current timestamp (ms). Injected for deterministic tests. */
   nowMs: number;
   /** Timestamp of the last revalidation trigger (ms). 0 if never. */
@@ -52,11 +54,11 @@ export function decideAuthRevalidation(
     return { action: 'none' };
   }
 
-  if (input.nowHasCookie !== input.lastHadCookie) {
-    return { action: 'invalidate', reason: 'cookie-diff' };
+  if (input.here !== input.madeFor) {
+    return { action: 'invalidate', reason: 'somebody-else' };
   }
 
-  if (!input.hasUser && input.nowMs - input.lastRecheckMs >= input.cooldownMs) {
+  if (!input.madeFor && input.nowMs - input.lastRecheckMs >= input.cooldownMs) {
     return { action: 'invalidate', reason: 'unauthenticated-recheck' };
   }
 

@@ -4,11 +4,11 @@
  */
 
 import { COOKIES } from '@codex/constants';
-import { getCookieConfig } from '@codex/urls';
 import { fail, redirect } from '@sveltejs/kit';
 import { createServerApi } from '$lib/server/api';
 import { invalidateAuthSession } from '$lib/server/auth-utils';
 import { ApiError } from '$lib/server/errors';
+import { takeCookies } from '$lib/server/session-cookies';
 import { buildPlatformUrl } from '$lib/utils/subdomain';
 
 import type { Actions, PageServerLoad } from './$types';
@@ -60,12 +60,7 @@ export const actions: Actions = {
     if (sessionCookie) {
       await invalidateAuthSession(platform, sessionCookie, url.origin);
     }
-    const host = request.headers.get('host') ?? undefined;
-    const cookieConfig = getCookieConfig(platform?.env, host);
-    cookies.delete(COOKIES.SESSION_NAME, {
-      path: cookieConfig.path,
-      domain: cookieConfig.domain,
-    });
+    takeCookies({ cookies, platform, request });
 
     redirect(303, buildPlatformUrl(url, '/login?deleted=1'));
   },

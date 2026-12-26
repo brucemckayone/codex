@@ -536,21 +536,29 @@ describe('handle — a remote function response is never stored (Codex-877bi)', 
   });
 });
 
-// The rules are in `$lib/server/session-renewal.test.ts`; this holds that the
-// hook follows them, with the session the auth worker answered with.
-describe('handle — the cookie of a renewed session goes out again (Codex-tcyer)', () => {
+// The rules are in `$lib/server/session-cookies.test.ts`; this holds that the
+// hook goes by them, with what the auth worker answered.
+describe('handle — what the browser holds of who is here is put right (Codex-tcyer, Codex-8edn4)', () => {
   const day = 24 * 60 * 60_000;
-  async function visit(renewed: number, cache: string) {
-    vi.mocked(createServerApi).mockReturnValueOnce({
-      auth: {
-        getSession: async () => ({
-          user: { id: 'u' },
-          session: {
-            createdAt: new Date(Date.now() - 3 * day).toISOString(),
-            updatedAt: new Date(Date.now() - renewed).toISOString(),
-          },
-        }),
+  type Answer = Awaited<
+    ReturnType<ReturnType<typeof createServerApi>['auth']['getSession']>
+  >;
+  const renewed = (since: number) =>
+    ({
+      user: { id: 'u' },
+      session: {
+        createdAt: new Date(Date.now() - 3 * day).toISOString(),
+        updatedAt: new Date(Date.now() - since).toISOString(),
       },
+    }) as unknown as Answer;
+
+  async function visit(
+    answer: () => Promise<Answer>,
+    cache: string = CACHE_PRESETS.private,
+    held: Record<string, string> = { 'codex-session': 'held', 'codex-who': 'u' }
+  ) {
+    vi.mocked(createServerApi).mockReturnValueOnce({
+      auth: { getSession: answer },
     } as unknown as ReturnType<typeof createServerApi>);
     const { input, event } = makeSequenceInput({
       host: 'studio-alpha.revelations.studio',
@@ -560,21 +568,34 @@ describe('handle — the cookie of a renewed session goes out again (Codex-tcyer
     });
     Object.assign(event, {
       cookies: {
-        get: () => 'held',
+        get: (name: string) => held[name],
         serialize: (name: string, value: string) => `${name}=${value}`,
       },
     });
-    const response = await handle(input);
-    expect(event.locals.userId).toBe('u');
-    return response.headers.getSetCookie();
+    return (await handle(input)).headers.getSetCookie();
   }
 
-  it('on a page of their own, once it was renewed, and never on a shared one', async () => {
-    expect(await visit(0, CACHE_PRESETS.private)).toEqual([
+  it('a renewed session’s cookies go out again, and never on a shared page', async () => {
+    expect(await visit(async () => renewed(0))).toEqual([
+      'codex-who=u',
       'codex-session=held',
     ]);
-    expect(await visit(day, CACHE_PRESETS.private)).toEqual([]);
-    expect(await visit(0, CACHE_PRESETS.public)).toEqual([]);
+    expect(await visit(async () => renewed(day))).toEqual([]);
+    expect(await visit(async () => renewed(0), CACHE_PRESETS.public)).toEqual(
+      []
+    );
+  });
+
+  it('nobody is nobody, and an auth worker that does not answer is not', async () => {
+    expect(await visit(async () => null)).toEqual(['codex-who=']);
+    expect(
+      await visit(async () => {
+        throw new Error('no answer');
+      })
+    ).toEqual([]);
+    expect(
+      await visit(async () => null, CACHE_PRESETS.private, { 'codex-who': 'u' })
+    ).toEqual(['codex-who=']);
   });
 });
 
