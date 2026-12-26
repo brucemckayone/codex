@@ -76,6 +76,28 @@ describe('joining a plan', () => {
     expect(leave).toHaveBeenCalledWith('https://pay.test');
   });
 
+  test('one at a time, whichever plan and whichever button is pressed', async () => {
+    let answer = (_: unknown) => {};
+    open.mockReturnValueOnce(
+      new Promise((done) => {
+        answer = done;
+      })
+    );
+    const { checkout } = setUp();
+    const first = checkout.subscribe(pro);
+    await checkout.subscribe(pro);
+    await checkout.subscribe(basic);
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(checkout.opening).toBe('pro');
+
+    // Answered with a no, the next press is a new one.
+    answer(fails);
+    await first;
+    open.mockResolvedValue(fails);
+    await checkout.subscribe(basic);
+    expect(open.mock.calls[1]?.[0].tierId).toBe('basic');
+  });
+
   test('what they hold was not read: nothing is asked, and it says so', async () => {
     const { checkout, leave } = setUp({ loadError: true });
     await checkout.subscribe(pro);

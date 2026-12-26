@@ -48,7 +48,11 @@ vi.mock('$lib/collections', () => ({
 }));
 vi.mock('$lib/piece/join', () => ({ joinSpace: vi.fn() }));
 const banner = vi.hoisted(() => ({
-  offer: (() => null) as () => { title: string; subtitle?: string } | null,
+  offer: (() => null) as () => {
+    title: string;
+    subtitle?: string;
+    action: { onclick(): void };
+  } | null,
 }));
 vi.mock('$lib/components/layout/DockBanner', async (read) => ({
   ...(await read<object>()),
@@ -728,6 +732,15 @@ describe('the offer that follows them down', () => {
     });
     jump(8800);
     expect(banner.offer()).toBeNull();
+  });
+
+  it('opens no second checkout', async () => {
+    await show({ isAuthenticated: true, tiers: SEVERAL });
+    jump(5000);
+    test('tier-cta-subscribe', plan('Crown') ?? root)[0]?.click();
+    flushSync();
+    banner.offer()?.action.onclick();
+    expect(server.createSubscriptionCheckoutSession).toHaveBeenCalledTimes(1);
   });
 
   it('is gone when they jump back to the top, past the price', async () => {

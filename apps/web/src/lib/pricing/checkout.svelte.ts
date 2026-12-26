@@ -91,6 +91,9 @@ export function createCheckout(needs: CheckoutNeeds) {
   }
 
   async function subscribe(tier: SubscriptionTier) {
+    // One at a time, whichever plan and whichever button is pressed.
+    if (opening !== null) return;
+
     if (!needs.signedIn()) {
       leave(signInToSubscribe(needs.at(), tier.id, needs.interval()));
       return;
