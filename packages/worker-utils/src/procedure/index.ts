@@ -37,7 +37,7 @@ export type {
 export { binaryUploadProcedure } from './binary-upload-procedure';
 export type { CachedReadContext } from './cached-read';
 export { cachedRead } from './cached-read';
-// Paginated result marker for list endpoints
+// An answer that is a file
 export { FileResult } from './file-result';
 export type { OrganizationMembership } from './helpers';
 // Helper exports (for advanced use cases)
@@ -69,6 +69,7 @@ export {
   membershipCacheKey,
   orgSlugCacheKey,
 } from './org-helpers';
+// Paginated result marker for list endpoints
 export { PaginatedResult } from './paginated-result';
 // Main procedure function
 export { procedure } from './procedure';

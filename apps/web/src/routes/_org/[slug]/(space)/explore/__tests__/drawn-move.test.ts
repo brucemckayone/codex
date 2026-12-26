@@ -13,7 +13,9 @@ const {
   getPublicContent,
   getPublicCategories,
   portals,
+  visitorsTopics,
 } = vi.hoisted(() => ({
+  visitorsTopics: vi.fn(),
   readForVisitor: vi.fn(),
   readForInside: vi.fn(() => ({ video: Promise.resolve() })),
   readPlaceOrg: vi.fn(),
@@ -54,6 +56,8 @@ async function open(
     slug?: string;
     /** How the browser says it opens the page. */
     dest?: string | null;
+    /** What the address asks for. */
+    search?: string;
   } = {}
 ) {
   const {
@@ -63,17 +67,37 @@ async function open(
     signedIn = true,
     slug = SLUG,
     dest = 'document',
+    search = '',
   } = over;
   const org = orgWith(look, slug);
   readPlaceOrg.mockResolvedValue({
+    api: { content: { getPublicCategories: visitorsTopics } },
     org,
     user: signedIn ? { id: 'user-1' } : null,
   });
   const parent = vi.fn(async () => ({ org, inside }));
   const { load } = await import('../+page.server');
   const setHeaders = vi.fn();
+  // As the kit does: what the load reads of the address outside `untrack`
+  // makes it run again whenever that changes.
+  const address = new URL(`http://lvh.me:3000/explore${search}`);
+  let quiet = false;
+  let follows = false;
   const data = await load({
-    url: new URL('http://lvh.me:3000/explore'),
+    url: {
+      get searchParams() {
+        follows ||= !quiet;
+        return address.searchParams;
+      },
+    },
+    untrack: <T>(read: () => T): T => {
+      quiet = true;
+      try {
+        return read();
+      } finally {
+        quiet = false;
+      }
+    },
     params: { slug },
     isDataRequest: move,
     request: new Request('http://lvh.me:3000/explore', {
@@ -85,7 +109,7 @@ async function open(
     cookies: {},
     setHeaders,
   } as unknown as Event);
-  return { data, setHeaders, parent };
+  return { data, setHeaders, parent, follows };
 }
 
 const reads = () =>
@@ -122,6 +146,38 @@ describe('Explore, moved to in a space with the drawn look', () => {
       notRead: move,
       categoryOptions: [{ name: 'Healing', slug: 'healing' }],
     });
+  });
+
+  it('says what a link to the topic it was opened at shows, on a whole document only', async () => {
+    const share = { url: 'https://c.test/a.jpg', width: 1, height: 1, alt: '' };
+    visitorsTopics.mockResolvedValue([
+      { id: 't1', name: 'Healing', slug: 'healing', share },
+    ]);
+    const visit = { inside: false, signedIn: false };
+    const at = { ...visit, search: '?category=healing' };
+
+    const whole = await open({ ...at, move: false });
+    expect(whole.data).toMatchObject({ topic: { slug: 'healing', share } });
+    // Another topic chosen on the page must not ask the server again.
+    expect(whole.follows).toBe(false);
+
+    visitorsTopics.mockClear();
+    expect((await open(at)).data).toMatchObject({ topic: null });
+    expect((await open({ ...visit, move: false })).data).toMatchObject({
+      topic: null,
+    });
+    expect(visitorsTopics).not.toHaveBeenCalled();
+  });
+
+  it('a topic that could not be read leaves the page as it is', async () => {
+    visitorsTopics.mockRejectedValue(new Error('down'));
+    const { data } = await open({
+      inside: false,
+      signedIn: false,
+      move: false,
+      search: '?category=healing',
+    });
+    expect(data).toMatchObject({ topic: null, notRead: false });
   });
 
   it('asks nothing about somebody signed in on a move, inside or not: their browser knows', async () => {

@@ -64,7 +64,9 @@ export const load: PageServerLoad = async (event) => {
     throw error(404, 'This portal could not be found.');
   }
 
-  const { page, course, stages, testimonials } = coursePage;
+  const { page, stages, testimonials } = coursePage;
+  // What a link to the portal shows is for the head of its own page.
+  const { share: _, ...course } = coursePage.course;
 
   // Prices are server-authoritative and the pay step is per-user — a checkout
   // response must never sit in a shared cache (matches the content-detail

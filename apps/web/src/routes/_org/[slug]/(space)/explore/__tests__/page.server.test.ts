@@ -688,6 +688,7 @@ describe('explore +page.server.ts — cache wiring', () => {
         slug: 'ritual',
         description: 'Small things, done on purpose.',
         coverImageUrl: 'https://cdn.test/ritual/md.webp',
+        share: { url: 'https://c.test/a.jpg', width: 1, height: 1, alt: 'R' },
       };
       const { load } = await import('../+page.server');
       const topicAt = async (address: string) => {
@@ -699,8 +700,10 @@ describe('explore +page.server.ts — cache wiring', () => {
       };
       expect(await topicAt('?category=ritual')).toEqual({
         name: 'Ritual',
+        slug: 'ritual',
         description: 'Small things, done on purpose.',
         coverImageUrl: 'https://cdn.test/ritual/md.webp',
+        share: ritual.share,
       });
       expect(await topicAt('?category=no-such-topic')).toBeNull();
       expect(await topicAt('')).toBeNull();
