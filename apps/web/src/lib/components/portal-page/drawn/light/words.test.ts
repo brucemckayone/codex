@@ -5,10 +5,13 @@
 import { describe, expect, it } from 'vitest';
 import { stageArc } from '$lib/components/ui/PortalWorld/world-model';
 import { pageFiles, saidIn } from '../__fixtures__/sheets';
+import { FRAG } from './shader';
 import {
+  APART,
   deepestOf,
   linesOf,
   midRoom,
+  PER,
   ROOMS,
   type Rooms,
   rowOf,
@@ -150,6 +153,46 @@ it('knows the room each of them has as the stylesheet does', () => {
     expect([id, read([''])]).toEqual([id, wide]);
     expect([id, read(['', PHONE])]).toEqual([id, tall]);
   }
+});
+
+describe('what the sheet and the page both know', () => {
+  const said = saidIn(
+    pageFiles.find((one) => one.name === 'light')?.sheet ?? ''
+  );
+  const sheetSays = (end: string, property: string, media = '') =>
+    said.find(
+      (one) =>
+        one.selector.endsWith(` ${end}`) &&
+        one.property === property &&
+        one.media === media
+    )?.value ?? 'not said';
+
+  it('has a photograph nearly gone where the words across the edge begin', () => {
+    // A pale piece of a calendar lay behind the first practice of a real portal.
+    const vw = (value: string) => Number(/^([\d.]+)vw/.exec(value)?.[1]);
+    const [says, gap] = [
+      sheetSays('.first', 'grid-template-columns'),
+      sheetSays('.first', 'gap').replace(/^0 calc\(/, ''),
+    ];
+    const words = vw(says) + vw(gap);
+    const wide = vw(sheetSays('.first .pic', 'width'));
+    const end = vw(sheetSays('.first .pic', 'left')) + wide;
+    const fades = Number(/ease\(\(1\. - q\.x\) \/ (\.\d+)/.exec(FRAG)?.[1]);
+    const t = (end - words) / (fades * wide);
+    expect(t * t * (3 - 2 * t)).toBeLessThan(0.4);
+  });
+
+  it('keeps room for what stands beside the price on a phone', () => {
+    const em = (value: string) => Number(/^([\d.]+)em$/.exec(value)?.[1]);
+    const per = em(
+      sheetSays('.sum .per', 'font-size', '@media (max-width: 699px)')
+    );
+    expect(PER).toBe(per);
+    expect(APART).toBeGreaterThanOrEqual(
+      em(sheetSays('.sum', 'gap')) +
+        per * em(sheetSays('.sum .per', 'margin-left'))
+    );
+  });
 });
 
 it('sets a text in more lines on a phone, and loses no word', () => {

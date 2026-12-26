@@ -123,6 +123,14 @@ export function linesOf(
   return { words, wide: set(9, wide, WIDE), tall: set(3, tall, TALL) };
 }
 
+/**
+ * What is smaller beside the price ("a month"), as a share of its size, and
+ * the space between the two. The sheet's for a phone, where there is least
+ * room.
+ */
+export const PER = 0.31;
+export const APART = 0.19;
+
 /** How far to the right a stage stands in the overview, and how large. */
 export function rowOf(
   says: string,

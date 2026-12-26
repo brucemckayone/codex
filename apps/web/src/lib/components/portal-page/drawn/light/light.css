@@ -582,9 +582,10 @@
   .near .nm {
     max-width: 40vw;
   }
+  /* It is nearly gone where the words of the other side begin, however pale it is. */
   .first .pic {
     left: 20vw;
-    width: 52vw;
+    width: 47vw;
     height: 112svh;
   }
   .first .in {
@@ -874,16 +875,20 @@
   .sum {
     --large: min(18vw, 31svh);
     --room: calc(100vw - 2 * var(--pad) - 0.08em);
+    display: flex;
+    gap: 0.12em;
+    align-items: baseline;
     width: max-content;
     margin-top: 3svh;
     padding-right: 0.08em;
     font-family: var(--font-head);
     font-weight: var(--head-weight);
     letter-spacing: var(--track);
-    line-height: 1.1;
+    line-height: 1;
     white-space: nowrap;
   }
   .sum .per {
+    margin-left: 0.2em;
     font-size: 0.27em;
     letter-spacing: -0.02em;
   }
@@ -1467,6 +1472,9 @@
     .sum {
       --large: min(20.5vw, 19svh);
       margin-top: 2svh;
+    }
+    .sum .per {
+      font-size: 0.31em;
     }
     .keep {
       margin-top: 0.35em;

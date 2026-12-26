@@ -38,10 +38,12 @@
   import { lightColours } from './colours';
   import { startLight } from './light';
   import {
+    APART,
     deepestOf,
     linesOf,
     MANY,
     midRoom,
+    PER,
     ROOMS,
     type Rooms,
     rowOf,
@@ -53,8 +55,6 @@
 
   /** A stage with more practices than this, and one, folds the rest away. */
   const FEW = 6;
-  /** What is smaller beside the price, as a share of it: the stylesheet says the same. */
-  const PER = 0.27;
 
   const colours = $derived(lightColours(brand));
   const track = $derived(brand.head.track);
@@ -346,7 +346,7 @@
                 class="sum dp-fit num"
                 data-own="all"
                 aria-live="polite"
-                style:--em={priceWidth(way.price, way.per, track, PER).toFixed(3)}
+                style:--em={(priceWidth(way.price, way.per, track, PER) + APART).toFixed(3)}
               >
                 {way.price} <span class="per">{way.per}</span>
               </p>
