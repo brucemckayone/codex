@@ -550,6 +550,64 @@ describe('TierService — plan access (Codex-2hxff.91)', () => {
   // A held transaction stands in for the other writer: it takes the locks
   // that writer takes first, waits for `release()`, then takes the rest.
 
+  // A portal taken off a membership keeps its row for the members who have
+  // paid until their next payment. To everything else it is not in there.
+  describe('a portal that was taken off a membership', () => {
+    const takeOff = (courseId: string, tierId: string) =>
+      db
+        .update(courseTierAccess)
+        .set({ removedAt: new Date() })
+        .where(
+          and(
+            eq(courseTierAccess.courseId, courseId),
+            eq(courseTierAccess.tierId, tierId)
+          )
+        );
+
+    it('is not copied to a new one', async () => {
+      const orgId = await org('pa-off-copy');
+      const source = await tier(orgId, 1);
+      const stays = await course(orgId, [source]);
+      await takeOff(await course(orgId, [source]), source);
+      const made = await service.createTier(orgId, input(source));
+      expect(await coursesIn(made.id)).toEqual([stays]);
+    });
+
+    it('needs no choice when its membership is deleted', async () => {
+      const orgId = await org('pa-off-delete');
+      const [one, other] = [await tier(orgId, 1), await tier(orgId, 2)];
+      await takeOff(await course(orgId, [one]), one);
+      await service.deleteTier(one, orgId);
+      expect(await isLive(one)).toBe(false);
+      expect(await coursesIn(other)).toEqual([]);
+    });
+
+    it('does not count as the other membership one is in', async () => {
+      const orgId = await org('pa-off-other');
+      const [one, other] = [await tier(orgId, 1), await tier(orgId, 2)];
+      await takeOff(await course(orgId, [one, other]), other);
+      await expect(service.deleteTier(one, orgId)).rejects.toThrow(
+        TierHasOnlyItemsError
+      );
+    });
+
+    it('is in it again when another’s portals are moved there', async () => {
+      const orgId = await org('pa-off-move');
+      const [one, other] = [await tier(orgId, 1), await tier(orgId, 2)];
+      const moved = await course(orgId, [one, other]);
+      await takeOff(moved, other);
+      await service.deleteTier(one, orgId, {
+        onlyHere: 'move',
+        moveTo: [other],
+      });
+      const [row] = await db
+        .select()
+        .from(courseTierAccess)
+        .where(eq(courseTierAccess.courseId, moved));
+      expect(row).toMatchObject({ tierId: other, removedAt: null });
+    });
+  });
+
   describe('races: tiers by id, then items, then ticks', () => {
     type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
