@@ -153,6 +153,18 @@
   color: var(--color-heading);
 }
 
+/* ── A read's end, under its last line. It is drawn as that comes ── */
+.rd-end[data-waits] {
+  visibility: hidden;
+}
+.rd-end[data-waits] * {
+  animation: none;
+}
+.rd .fin {
+  margin-top: var(--gap-6);
+  color: var(--color-heading);
+}
+
 /* ── The portal it is part of ── */
 .pc-of {
   display: flex;

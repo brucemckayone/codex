@@ -24,8 +24,13 @@ type Item = Awaited<Opened['more']>['items'][number];
 vi.mock('$app/environment', () => ({ browser: true, dev: false }));
 const invalidate = vi.hoisted(() => vi.fn(async () => {}));
 vi.mock('$app/navigation', () => ({ invalidate, goto: vi.fn() }));
+const who = vi.hoisted(() => ({ user: null as null | { id: string } }));
 vi.mock('$app/state', () => ({
-  page: { url: new URL('http://marrow.test/content/bone-song'), state: {} },
+  page: {
+    url: new URL('http://marrow.test/content/bone-song'),
+    state: {},
+    data: who,
+  },
 }));
 let rows = $state<Partial<PlaybackProgress>[]>([]);
 vi.mock('$lib/collections', () => ({
@@ -248,6 +253,7 @@ beforeEach(() => {
   peek.controls = undefined;
   copy.catalogue = undefined;
   copy.activity = undefined;
+  who.user = null;
   rows = [];
   Object.assign(player, { piece: null, started: false, queue: [] });
   vi.clearAllMocks();
@@ -442,6 +448,62 @@ describe('a read', () => {
     await press(m.drawn_step_read());
     expect(scrollTo).toHaveBeenCalled();
     expect(document.activeElement).toBe(find('.dr-read'));
+  });
+
+  describe('at its end', () => {
+    /** Its last line comes onto the screen. */
+    const toTheEnd = async () => {
+      const text = find('.dr-read');
+      if (!text) throw new Error('no words');
+      text.getBoundingClientRect = () =>
+        ({ top: -5000, height: 5200 }) as DOMRect;
+      dispatchEvent(new Event('scroll'));
+      await new Promise((ok) => requestAnimationFrame(ok));
+      flushSync();
+    };
+
+    it('says so, and what comes then', async () => {
+      const one = row('one');
+      await draw(
+        read(),
+        openedOf({ streamingUrl: null }, {
+          more: Promise.resolve({
+            items: [one],
+            access: { ok: true, value: HOLDS },
+          }),
+        } as Partial<Opened>)
+      );
+      // Its room is there from the start, so nothing under the read moves.
+      expect(find('.rd-end')?.hasAttribute('data-waits')).toBe(true);
+      await toTheEnd();
+      expect(find('.rd-end')?.hasAttribute('data-waits')).toBe(false);
+      expect(words('.fin')).toBe('Finished. Next: Piece one');
+      expect(find('.fin a')?.getAttribute('href')).toContain('one');
+      expect(find('.fin button')).toBeNull();
+    });
+
+    it('with nothing after it, that it is in their library', async () => {
+      who.user = { id: 'sam' };
+      await draw(read(), openedOf({ streamingUrl: null }));
+      await toTheEnd();
+      expect(words('.fin')).toBe('Finished. It is in your library');
+    });
+
+    it('has nothing to do with what plays, or waits to', async () => {
+      player.queue = [
+        {
+          id: 'q',
+          kind: 'audio',
+          title: 'Lined Up',
+          href: '/content/q',
+          poster: null,
+          line: 'A recording, 5 min',
+        },
+      ];
+      await draw(read(), openedOf({ streamingUrl: null }));
+      await toTheEnd();
+      expect(words('.fin')).toBe('Finished.');
+    });
   });
 
   it('whose words could not be fetched says that, and never that it has none', async () => {

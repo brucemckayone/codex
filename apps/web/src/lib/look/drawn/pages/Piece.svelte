@@ -66,6 +66,7 @@
   import Step from '../piece/Step.svelte';
   import { countedWords, planHolds } from '../plan-holds';
   import { isQuiet, quietLast } from '../quiet';
+  import Ending from '../player/Ending.svelte';
   import Stage from '../player/Stage.svelte';
   import { howPiece, whatIs } from '../say';
 
@@ -401,7 +402,9 @@
     {#if reads && !shut}
       <div class="pc-stage">
         {#if data.contentBodyHtml}
-          <Read html={data.contentBodyHtml} {image} {begun} bind:words travels="picture:piece/{content.id}" />
+          <Read html={data.contentBodyHtml} {image} {begun} bind:words travels="picture:piece/{content.id}">
+            {#snippet end()}<Ending after={after && { words: m.drawn_step_next({ title: after.title }), href: after.href }} mark />{/snippet}
+          </Read>
         {:else if data.contentBodyUnavailable}
           <Failed say={m.drawn_inside_failed_read()} />
         {/if}
