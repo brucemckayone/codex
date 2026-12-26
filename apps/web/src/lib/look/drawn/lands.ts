@@ -29,6 +29,7 @@ const PIECE = 'content/[contentSlug]';
 /** A page's own data, as far as the ground goes by it. */
 interface GroundData {
   content?: { contentType?: string } | null;
+  [other: string]: unknown;
 }
 
 /**

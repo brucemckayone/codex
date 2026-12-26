@@ -26,7 +26,7 @@ let left: boolean;
 function press(href: string, init: MouseEventInit = {}, shut = () => {}) {
   const link = document.createElement('a');
   link.href = href;
-  document.body.append(link);
+  document.body.appendChild(link);
   link.addEventListener(
     'click',
     (event) => {

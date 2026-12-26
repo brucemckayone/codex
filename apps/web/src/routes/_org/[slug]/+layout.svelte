@@ -239,12 +239,6 @@
   // The one player that carries on between pages (Codex-4mxee.8.1): every
   // page of the org's space plays in it; the studio's previews play their own.
   setPlayerHost(() => !isStudio);
-  // Up next open beside the page (from 1280, UpNextPanel): a page with no side
-  // panel of its own moves aside for it, as for that panel (prototype H).
-  // Drawn by a look it opens from wherever what plays is.
-  const upNextBeside = $derived(
-    player.upNext && !sidePanelShown() && (look?.Player ? !!player.piece : inside && player.docked)
-  );
   // The sidebar's fold: what the server read from its cookie, until it is
   // changed here (then this page's choice, remembered for the next).
   let foldChosen = $state<SidebarFold | null>(null);
@@ -393,6 +387,12 @@
   // page of the org, so it shows the look, tried on or saved (`$lib/look/preview`).
   // A visitor's typeface alone dresses no page that failed: today's stands there, whole.
   const look = $derived(isStudio || (page.error && !data.look?.sheets) ? null : data.look);
+  // Up next open beside the page (from 1280, UpNextPanel): a page with no side
+  // panel of its own moves aside for it, as for that panel (prototype H).
+  // Drawn by a look it opens from wherever what plays is.
+  const upNextBeside = $derived(
+    player.upNext && !sidePanelShown() && (look?.Player ? !!player.piece : inside && player.docked)
+  );
   const hasBranding = $derived(!!brandPrimary && !look);
   // Its frame, for someone inside, or a visitor's on a page drawn for them: an
   // each of one, never an {#if} child (async mode).
