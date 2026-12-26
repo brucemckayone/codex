@@ -26,6 +26,22 @@
 
   // ── Head tags this layout OWNS, rendered from page data (O32) ───────────────
   /**
+   * Whose site this is, for the card a shared link makes: the space's on its
+   * own pages, and on the sign-in pages at its address (`branding`), which
+   * every space shares. The platform's everywhere else, and where the space
+   * could not be read.
+   */
+  const siteName = $derived.by(() => {
+    const { org, branding } = page.data as Record<
+      string,
+      { name?: string } | null | undefined
+    >;
+    const route = page.route.id ?? '';
+    if (route.startsWith('/_org/')) return ownerName(org);
+    return ownerName(route.startsWith('/(auth)/') ? branding : null);
+  });
+
+  /**
    * `<meta name="description">` and `og:type` were emitted below as fixed
    * literals, on every page. `<svelte:head>` dedupes only `<title>`, so a page
    * that set its own did not override this one — it APPENDED, and the layout's
@@ -54,22 +70,6 @@
    * Remaining: ContentDetailView, the org landing/explore/creators/pricing pages,
    * the four `(platform)` pages and `_creators/[username]`.
    */
-  /**
-   * Whose site this is, for the card a shared link makes: the space's on its
-   * own pages, and on the sign-in pages at its address (`branding`), which
-   * every space shares. The platform's everywhere else, and where the space
-   * could not be read.
-   */
-  const siteName = $derived.by(() => {
-    const { org, branding } = page.data as Record<
-      string,
-      { name?: string } | null | undefined
-    >;
-    const route = page.route.id ?? '';
-    if (route.startsWith('/_org/')) return ownerName(org);
-    return ownerName(route.startsWith('/(auth)/') ? branding : null);
-  });
-
   interface PageMeta {
     /** The page's own meta description. Empty/absent → the platform default. */
     description?: string;
