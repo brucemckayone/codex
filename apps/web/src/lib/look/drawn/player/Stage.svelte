@@ -22,7 +22,11 @@
 
   interface Props {
     piece: PlayablePiece;
-    stream: PieceStream;
+    /**
+     * Null while it is asked whether it is theirs: a recording's page is its
+     * room from the start, and nothing in it moves when the answer comes.
+     */
+    stream: PieceStream | null;
     /** The one thing to do with it now: its words stand on it. */
     step?: Step | null;
     /** Where there is no step: where they were in it, and whether it may begin again. */
@@ -40,15 +44,19 @@
      * stand in it, beside the mark. A film's stand under it, on the page.
      */
     head?: Snippet;
+    /** What a recording's mark is called as the page moves. */
+    travels?: string;
   }
 
-  const { piece, stream, step, start, queue, from, leads = false, head }: Props = $props();
+  const { piece, stream, step, start, queue, from, leads = false, head, travels }: Props = $props();
 
   let slot = $state<HTMLDivElement | null>(null);
   let box = $state<HTMLElement | null>(null);
 
   /** The one player is here: it is this piece's, and stands in the slot. */
   const here = $derived(player.big && player.piece?.id === piece.id);
+  /** Where they were: as the page was told, or where the player has it now. */
+  const been = $derived(stream?.initialProgress ?? (player.piece?.id === piece.id ? player.time : 0));
   const begins = $derived(startOf(step, start?.resumeAt ?? null, start?.again));
 
   $effect(() => {
@@ -56,7 +64,7 @@
     // page's own link is signed again.
     void player.piece?.id;
     void player.started;
-    if (slot) player.present({ piece, stream, el: slot, queue, from, leads });
+    if (slot && stream) player.present({ piece, stream, el: slot, queue, from, leads });
   });
   onMount(() => {
     const el = slot;
@@ -74,6 +82,7 @@
 
   /** In the press: nothing is awaited before the player has it. */
   function play(at?: number) {
+    if (!stream) return;
     player.start(piece, { stream, queue, from, at });
     whole();
   }
@@ -109,9 +118,9 @@
 
 <div class="pl" data-kind={piece.kind}>
   {#if piece.kind === 'audio'}
-    <Listen {piece} start={begins} {here} from={stream.initialProgress} onplay={play} {...next} {leads} {head} bind:slot bind:box />
+    <Listen {piece} start={begins} {here} from={been} asks={!stream} {travels} onplay={play} {...next} {leads} {head} bind:slot bind:box />
   {:else}
-    <Film {piece} poster={stream.poster} start={begins} {here} onplay={play} {...next} {leads} bind:slot bind:box />
+    <Film {piece} poster={stream?.poster ?? null} start={begins} {here} onplay={play} {...next} {leads} bind:slot bind:box />
   {/if}
   {#if failed}
     <p class="film__bad" role="alert">{failed} <button type="button" class="ink-under" onclick={() => player.face?.retry()}>{m.drawn_try_again()}</button></p>

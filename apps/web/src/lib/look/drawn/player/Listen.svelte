@@ -12,6 +12,7 @@
 <script lang="ts">
   import { onMount, type Snippet, untrack } from 'svelte';
   import { type PlayablePiece, player } from '$lib/components/player/global-player.svelte';
+  import Skeleton from '$lib/components/ui/Skeleton/Skeleton.svelte';
   import { reducedMotion } from '$lib/motion/view-transition';
   import { emphasise } from '$lib/pricing/emphasis';
   import { clock } from '$lib/utils/format';
@@ -33,6 +34,10 @@
     here: boolean;
     /** Where they were in it, in seconds, before the player has it. */
     from: number;
+    /** Whether it is theirs is still being asked: the room stands, and nothing in it is pressed yet. */
+    asks?: boolean;
+    /** What the mark is called as the page moves: a card's picture comes to it. */
+    travels?: string;
     onplay: (from?: number) => void;
     onnext?: () => void;
     nextOpen?: boolean;
@@ -44,7 +49,7 @@
     box: HTMLElement | null;
   }
 
-  let { piece, start, here, from, onplay, onnext, nextOpen, leads = false, head, slot = $bindable(), box = $bindable() }: Props = $props();
+  let { piece, start, here, from, asks = false, travels, onplay, onnext, nextOpen, leads = false, head, slot = $bindable(), box = $bindable() }: Props = $props();
 
   const begun = $derived(here && player.started && !player.ended);
   // One that failed was playing as far as its element ever said.
@@ -205,6 +210,7 @@
     if (!begun) onplay(seconds);
   }
   function onpress(event: MouseEvent) {
+    if (asks) return;
     const at = lineAt(event);
     if (at === null || !length) toggle();
     else goTo(at * length);
@@ -243,6 +249,7 @@
   data-moving={moving ? '' : undefined}
   data-away={away ? '' : undefined}
   data-head={head ? '' : undefined}
+  aria-busy={asks}
   bind:this={box}
   onpointermove={wake}
   onfocusin={wake}
@@ -260,7 +267,7 @@
     onpointerleave={onleave}
     onclick={onpress}
   ></canvas>
-  <div class="listen__mark" bind:this={spot}>
+  <div class="listen__mark" data-travels={travels} bind:this={spot}>
     <svg class="listen__still" viewBox="0 0 100 100" aria-hidden="true"><path d={pathTo(1)} /><path class="on" d={pathTo(spiral ? 0 : far)} /></svg>
   </div>
   <div class="listen__words" bind:this={words}>
@@ -268,13 +275,17 @@
     {#if full}<p class="listen__name" bind:this={name}>{piece.title}</p>{/if}
     <div class="listen__go">
       <button type="button" class="film__j" disabled={!here} aria-label={m.drawn_player_back()} title={m.drawn_player_back()} onclick={() => player.skip(-SKIP)}><Icon name="back" /><span>{SKIP}</span></button>
+      {#if asks}<Skeleton class="listen__play" width={null} height={null} />{:else}
       <button type="button" class="listen__play" aria-label={on ? m.drawn_player_pause() : begun ? m.drawn_step_play() : `${start.words}: ${piece.title}`} data-waits={waits ? '' : undefined} onclick={toggle}><Icon name={on ? 'pause' : 'play'} /></button>
+      {/if}
       <button type="button" class="film__j" disabled={!here} aria-label={m.drawn_player_on()} title={m.drawn_player_on()} onclick={() => player.skip(SKIP)}><Icon name="on" /><span>{SKIP}</span></button>
-      {#if length}<p class="listen__t">{#each saidIn as part, i (i)}{#if part.strong}<b>{part.text}</b>{:else}{part.text}{/if}{/each}</p>{/if}
+      {#if length && !asks}<p class="listen__t">{#each saidIn as part, i (i)}{#if part.strong}<b>{part.text}</b>{:else}{part.text}{/if}{/each}</p>{/if}
     </div>
     {#if waits}<p class="hid" role="status">{m.drawn_player_loading()}</p>{/if}
     {#if ended}
       <Ending after={start.after} {leads} onagain={() => onplay(0)} />
+    {:else if asks}
+      <p class="listen__l" aria-hidden="true"><Skeleton words={30} order={1} /></p>
     {:else if !begun || lined}
       <p class="listen__l" data-gone={begun ? '' : undefined} inert={begun}>
         <b>{start.words}.</b>
@@ -283,7 +294,7 @@
         {:else if start.after}<a class="ink-under" href={start.after.href}>{start.after.words}</a>{/if}
       </p>
     {/if}
-    <div class="tl"><Tools kind="audio" {onnext} {nextOpen} /></div>
+    <div class="tl" inert={asks}><Tools kind="audio" {onnext} {nextOpen} /></div>
   </div>
   <input
     class="listen__s"
@@ -293,7 +304,7 @@
     step="any"
     value={held ?? time}
     style:--at={length ? (held ?? time) / length : 0}
-    disabled={!length}
+    disabled={!length || asks}
     aria-label={m.drawn_player_far_recording()}
     aria-valuetext={said}
     oninput={(event) => (held = event.currentTarget.valueAsNumber)}

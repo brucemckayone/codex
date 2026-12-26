@@ -482,6 +482,13 @@
 .listen__go .listen__play:hover {
   background: var(--color-interactive-hover);
 }
+.listen__go .listen__play.skeleton {
+  background: var(--color-surface-tertiary);
+  border-radius: 50%;
+}
+.tl[inert] {
+  opacity: 0.45;
+}
 .listen__play:active {
   scale: 0.95;
 }

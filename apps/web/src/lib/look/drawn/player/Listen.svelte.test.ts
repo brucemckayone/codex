@@ -145,6 +145,29 @@ describe('the room', () => {
     expect(media.play).toHaveBeenCalledTimes(1);
   });
 
+  it('stands from the start while it is asked whether it is theirs, and nothing in it is pressed', async () => {
+    const props = $state<{ piece: PlayablePiece; stream: PieceStream | null }>({
+      piece,
+      stream: null,
+    });
+    component = mount(Stage, { target: document.body, props });
+    flushSync();
+    await vi.advanceTimersByTimeAsync(0);
+    const stood = document.querySelector('.listen');
+    expect(stood?.getAttribute('aria-busy')).toBe('true');
+    expect(document.querySelector('button.listen__play')).toBeNull();
+    expect(document.querySelector<HTMLElement>('.tl')?.inert).toBe(true);
+    press('.listen__c');
+    expect(media.play).not.toHaveBeenCalled();
+
+    props.stream = stream;
+    flushSync();
+    expect(document.querySelector('.listen')).toBe(stood);
+    expect(stood?.getAttribute('aria-busy')).toBe('false');
+    press('button.listen__play');
+    expect(media.play).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps the row of that line when it plays, said to nobody', async () => {
     await open();
     press('.listen__play');
