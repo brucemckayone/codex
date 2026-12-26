@@ -259,6 +259,25 @@ describe('Explore, for a visitor', () => {
     }
   });
 
+  it('has the newest to take instead where nothing is found, and only there', async () => {
+    const day = (n: number) => `2026-12-0${n}T00:00:00.000Z`;
+    const pieces = [1, 2, 3, 4, 5].map((n) =>
+      aPiece(`of day ${n}`, { publishedAt: day(n) } as Partial<Piece>)
+    );
+    // The newest of all is never put first: it is one of the five.
+    pieces.push(
+      aPiece('held', { slug: 'held', publishedAt: day(9) } as Partial<Piece>)
+    );
+    const kinds = byKind(pieces);
+    await show({ kinds }, '/explore?q=nothing+like+it');
+    expect(text()).toContain(m.drawn_explore_none());
+    expect(headings()).toContain(m.drawn_explore_new());
+    expect(listed()).toEqual(['of day 5', 'of day 4', 'of day 3', 'of day 2']);
+    close();
+    await show({ kinds }, '/explore?q=day');
+    expect(headings()).not.toContain(m.drawn_explore_new());
+  });
+
   it('counts the portals that were found by themselves, and each kind of thing under its name', async () => {
     const more = {
       portals: {
