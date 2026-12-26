@@ -269,6 +269,29 @@ describe.each(Object.keys(PAGES))('%s', (name) => {
       expect([...lost]).toEqual([]);
     });
 
+    // On a phone the button at the foot once stood over the link the keyboard had come to, ring and all.
+    it('brings what the keyboard goes to clear of the bars', () => {
+      const sheet = pageFiles.find((one) => one.name === name)?.sheet ?? '';
+      const said = [...saidIn(shell), ...saidIn(sheet)].filter(({ property }) =>
+        /^scroll-margin(-block)?$/.test(property)
+      );
+      const shown = page(PORTALS.full);
+      const under = shown
+        .all('.dp :is(a[href], button, summary, input:not([type=hidden]))')
+        .filter((el) => {
+          const about = said.filter(({ selector }) => el.matches(selector));
+          if (!about.length) return true;
+          const { value } = about.reduce((most, one) =>
+            one.weight >= most.weight ? one : most
+          );
+          const sides = value
+            .split(' ')
+            .map((v) => Number.parseFloat(v) * (v.endsWith('rem') ? 16 : 1));
+          return Math.min(sides[0], sides[2] ?? sides[0]) < 80;
+        });
+      expect(under.map((el) => el.outerHTML.slice(0, 90))).toEqual([]);
+    });
+
     // The rows of every price list once stood in 500 for 400: the app says that of each label, and nobody had taken it back.
     it('wears nothing the app says of plain elements, unless it says so itself', () => {
       const sheet = pageFiles.find((one) => one.name === name)?.sheet ?? '';
