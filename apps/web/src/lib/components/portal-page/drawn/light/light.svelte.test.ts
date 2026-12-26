@@ -390,23 +390,37 @@ it('holds back what the last stage says while the light is behind it, and never 
   expect(said()).toBe(1);
 });
 
-it('says it in its own place however long it is, light behind it or not', () => {
-  width = 390;
-  // Lines that reach far past the edge of the morning, wherever that is.
+/** What a range over one of these holds is as wide as this. */
+function widened(which: (el: Element) => boolean, wide: number) {
   const rects = Range.prototype.getClientRects;
   Range.prototype.getClientRects = function () {
     const all = [...rects.call(this)];
     const at = this.startContainer;
-    if (at instanceof Element && at.matches('.beat'))
-      for (const one of all) one.width = 3000;
+    if (at instanceof Element && which(at))
+      for (const one of all) one.width = wide;
     return all as unknown as DOMRectList;
   };
+}
+
+it('says it in its own place however long it is, light behind it or not', () => {
+  width = 390;
+  // Lines that reach far past the edge of the morning, wherever that is.
+  widened((el) => !!el.closest('.beat'), 3000);
   open(PORTALS.full);
   rest();
   const from = topOf('.rise');
   scrollTo(from - 0.3 * HIGH);
   expect(Number(by('[data-beat="0"]').style.opacity)).toBe(0);
   scrollTo(from + 0.05 * HELD);
+  expect(Number(by('[data-beat="0"]').style.opacity)).toBe(1);
+});
+
+it('waits by its letters, and not by what holds them, which is as wide as the screen', () => {
+  width = 390;
+  widened((el) => el.matches('.beat'), 3000);
+  open(PORTALS.full);
+  rest();
+  scrollTo(topOf('.rise') - 20);
   expect(Number(by('[data-beat="0"]').style.opacity)).toBe(1);
 });
 

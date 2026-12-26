@@ -133,12 +133,12 @@ export const APART = 0.19;
 
 /**
  * What shows of lines that come one by one: all down to `at`, where one of
- * them ends. The tall letters of the next begin right under it, beside this
- * one's tails: it closes before them, or a page that comes to rest there shows
- * a row of cut-off tops. The very end of a tail comes with the next line.
+ * them ends, and of the next only what fades away over its own height. One
+ * line's tails hang between the tall letters of the next, so a hard cut leaves
+ * a row of tops there, or takes the tails, and a page can come to rest on it.
  */
 export const shownTo = (at: number, tall: number): string =>
-  `linear-gradient(#000 ${(at + 0.02 * tall).toFixed(1)}px, transparent ${(at + 0.07 * tall).toFixed(1)}px)`;
+  `linear-gradient(#000 ${at.toFixed(1)}px, transparent ${(at + 0.8 * tall).toFixed(1)}px)`;
 
 /** How far to the right a stage stands in the overview, and how large. */
 export function rowOf(

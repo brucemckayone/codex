@@ -376,11 +376,11 @@ function light(
     const beats = all('.beat', el).map(
       (beat): Beat => was.get(beat) ?? { el: beat, y: 0, o: 1, lines: [] }
     );
+    // By their letters: what holds them is as wide as the screen.
     for (const beat of beats)
-      beat.lines = letters(beat.el).map(({ r, b }) => ({
-        r,
-        b: b + from - holdY - beat.y,
-      }));
+      beat.lines = all('.nm, .t', beat.el)
+        .flatMap(letters)
+        .map(({ r, b }) => ({ r, b: b + from - holdY - beat.y }));
     const place = (el: Element): Shy => {
       const r = el.getBoundingClientRect();
       return {
@@ -731,7 +731,7 @@ function light(
       (line) => sky.day - (line.y - y0 + sky.fall * line.x) < 0.9 * clear
     );
     let end = foot.end;
-    if (n === 0) end = -20;
+    if (n === 0) end = -first.tall;
     else if (n > 0) end = lines[n - 1].end;
     const at =
       first.at === null || calm

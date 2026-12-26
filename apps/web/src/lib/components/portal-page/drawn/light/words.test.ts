@@ -196,20 +196,21 @@ describe('what the sheet and the page both know', () => {
   });
 });
 
-it('shows a line, and nothing of the next one', () => {
-  // This type in lines of 1.02, read from a picture: the tall letters of the next line begin at 1.095, and this one's tails end at 1.14.
+it('shows a line with its tails, and lets the next one come up softly', () => {
+  // This type in lines of 1.02, read from a picture: a line's tails end at 1.14, and the next one stands on 1.88.
   const size = 43;
   const tall = 1.02 * size;
-  const [whole, gone] = [...shownTo(tall, tall).matchAll(/([\d.]+)px/g)].map(
-    (one) => Number(one[1])
-  );
-  expect(whole).toBeGreaterThan(1.03 * size);
-  expect(gone).toBeLessThan(1.095 * size);
-  expect(gone).toBeGreaterThan(whole);
+  const seen = (at: number, y: number) => {
+    const [whole, gone] = [...shownTo(at, tall).matchAll(/(-?[\d.]+)px/g)].map(
+      (one) => Number(one[1])
+    );
+    return Math.min(1, Math.max(0, (gone - y) / (gone - whole)));
+  };
+  expect(seen(tall, 0.9 * size)).toBe(1);
+  expect(seen(tall, 1.14 * size)).toBeGreaterThan(0.8);
+  expect(seen(tall, 1.88 * size)).toBe(0);
   // Before the first line, nothing at all.
-  expect(shownTo(-20, tall)).toBe(
-    'linear-gradient(#000 -19.1px, transparent -16.9px)'
-  );
+  expect(seen(-tall, 0)).toBe(0);
 });
 
 it('sets a text in more lines on a phone, and loses no word', () => {
