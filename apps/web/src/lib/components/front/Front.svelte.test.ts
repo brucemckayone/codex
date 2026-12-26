@@ -132,6 +132,7 @@ function load(): FrontLoad {
   // As `loadFront` sends it: the pieces mapped, the sums made from them.
   const pieces = [pieceOf(PIECE)];
   return {
+    failed: [],
     pieces,
     catalogue: catalogueOf(pieces),
     counts: countsOf(null, pieces, 0),

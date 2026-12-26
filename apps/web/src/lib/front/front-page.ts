@@ -42,8 +42,17 @@ import {
 } from './front-poster';
 import type { FrontFilm, FrontInput } from './front-view';
 
+/** A read the Front's page waits for. */
+export type FrontRead = 'catalogue' | 'portals' | 'stats' | 'tiers';
+
 /** The Front's load, as `lib/server/front.ts` returns it. */
 export interface FrontLoad {
+  /**
+   * The reads that failed, none when all is well: `portals: []` alone does not
+   * say whether there are none or they could not be read. The streamed two say
+   * it themselves (null).
+   */
+  failed: FrontRead[];
   /** The pieces it draws, newest first (`drawnPieces`). */
   pieces: FrontPiece[];
   /** The offer's two numbers, over every piece read (`catalogueOf`). */

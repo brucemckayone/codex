@@ -16,7 +16,8 @@
  *
  * A FAILED READ IS MARKED (`onFail`): the page still renders with that part's
  * fallback, and the request knows it was not whole (D2 decision 5: the edge
- * keeps only a whole copy).
+ * keeps only a whole copy). The page is told too (`failed`), so that it need
+ * not draw what could not be read as if there were none.
  */
 
 import { coverEngravingWordFor, FOCUSES } from '@codex/validation';
@@ -34,7 +35,7 @@ import {
   focusAndLead,
   newest,
 } from '$lib/front/front-model';
-import type { FrontLoad } from '$lib/front/front-page';
+import type { FrontLoad, FrontRead } from '$lib/front/front-page';
 import { parseStoredOverrides } from '$lib/front/stored-overrides';
 import type { JourneyCardView } from '$lib/page-builder';
 import { toTopicItem } from '$lib/server/topic-item';
@@ -107,6 +108,14 @@ export async function loadFront({
       onFail?.(part);
       return fallback;
     };
+  const missed: FrontRead[] = [];
+  const awaited = <T>(part: FrontRead, fallback: T) => {
+    const mark = failed(part, fallback);
+    return (): T => {
+      missed.push(part);
+      return mark();
+    };
+  };
   const { focus, lead } = focusAndLead(
     parseStoredOverrides(org.brandFineTune?.tokenOverrides)
   );
@@ -118,10 +127,10 @@ export async function loadFront({
   });
   const portalsRead = api.access
     .listPublishedJourneys(org.id, { limit: FRONT_PORTALS })
-    .catch(failed<JourneyCardView[]>('portals', []));
+    .catch(awaited<JourneyCardView[]>('portals', []));
   const statsRead = api.org
     .getPublicStats(org.slug)
-    .catch(failed('stats', null));
+    .catch(awaited('stats', null));
   const tiersRead = api.tiers
     .list(org.id)
     .then((tiers) =>
@@ -130,7 +139,7 @@ export async function loadFront({
         priceAnnual: t.priceAnnual,
       }))
     )
-    .catch(failed('tiers', null));
+    .catch(awaited('tiers', null));
   const topics = api.content
     .getPublicCategories(org.id)
     .then((rows) => rows.map(toTopicItem))
@@ -154,7 +163,7 @@ export async function loadFront({
 
   const catalogue = await api.content
     .getPublicContent(params)
-    .catch(failed('catalogue', null));
+    .catch(awaited('catalogue', null));
   const [portals, stats, tiers] = await Promise.all([
     portalsRead,
     statsRead,
@@ -166,6 +175,7 @@ export async function loadFront({
   const pieces = newest<FrontPiece>((catalogue?.items ?? []).map(pieceOf));
 
   return {
+    failed: missed,
     pieces: drawnPieces(pieces, everyLead ? FOCUSES : [focus]),
     catalogue: catalogueOf(pieces),
     counts: countsOf(stats, pieces, portals.length),
