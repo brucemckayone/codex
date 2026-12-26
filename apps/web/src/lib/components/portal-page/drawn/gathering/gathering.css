@@ -1197,10 +1197,11 @@
     }
     .film {
       order: 2;
-      margin-inline-start: auto;
+      margin-inline: auto calc(6 * var(--u));
     }
     .facts {
       order: 3;
+      margin-top: calc(10 * var(--u));
     }
     .facts span {
       display: inline;
