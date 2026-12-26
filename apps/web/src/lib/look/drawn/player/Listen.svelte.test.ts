@@ -21,6 +21,13 @@ vi.mock('$lib/remote/library.remote', () => ({
   getStreamingUrl: vi.fn(),
   getPlaybackProgress: vi.fn(async () => null),
 }));
+/** On a phone a card opens its piece in a sheet, and this is that sheet's. */
+const peek = vi.hoisted(() => ({
+  controls: undefined as undefined | { snap: string; toFull: () => void },
+}));
+vi.mock('$lib/piece/peek-state.svelte', () => ({
+  getPeekControls: () => peek.controls,
+}));
 const drawn = vi.hoisted(() => ({
   /** Where on the line a press is, or null beside it. */
   line: null as number | null,
@@ -265,6 +272,49 @@ describe('the room', () => {
     if (component) unmount(component);
     component = null;
     expect(drawn.end).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('in a phone’s small sheet', () => {
+  /** Where the mark ends, and the row with Play. */
+  const stands = (foot: number, play: number) =>
+    vi
+      .spyOn(Element.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: Element) {
+        if (this.matches('.listen__mark')) return new DOMRect(0, 0, 160, foot);
+        if (this.matches('.listen__words'))
+          return new DOMRect(0, foot, 350, 500);
+        if (this.matches('.listen__go'))
+          return new DOMRect(0, play - 74, 350, 74);
+        return new DOMRect();
+      });
+  const mark = () => one('.listen__mark').style.getPropertyValue('--mark');
+  beforeEach(() => {
+    peek.controls = { snap: 'peek', toFull: () => {} };
+    vi.stubGlobal('innerHeight', 640);
+  });
+  afterEach(() => {
+    peek.controls = undefined;
+  });
+
+  it('the mark gives way to a long title, so that Play is whole in it', async () => {
+    // The sheet has 82 of 100 of the screen at most, and 20 px under its last row.
+    stands(160, 160 + 380);
+    await open();
+    expect(mark()).toBe('125px');
+  });
+
+  it('but it stays a mark', async () => {
+    stands(160, 160 + 470);
+    await open();
+    expect(mark()).toBe('48px');
+  });
+
+  it('on a page of its own it gives way to nothing', async () => {
+    peek.controls = undefined;
+    stands(160, 160 + 470);
+    await open();
+    expect(mark()).toBe('');
   });
 });
 
