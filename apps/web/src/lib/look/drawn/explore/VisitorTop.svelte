@@ -27,7 +27,8 @@
     free: number | null;
     /** The one that is chosen. */
     topic: string | null;
-    hrefOf: (slug: string) => string;
+    /** Null: no topic. */
+    hrefOf: (slug: string | null) => string;
     /** No water is drawn: the streams stand still. */
     still: boolean;
     root?: HTMLElement | null;
@@ -98,7 +99,8 @@
         <ul class="xv-ts" style:--xv-n={ways.length} bind:this={list}>
           {#each ways as { slug, head, name, count, topic: { description } }, i (slug)}
             <li>
-              <a class="xv-t" href={hrefOf(slug)} data-i={i} aria-current={topic === slug ? 'true' : undefined} data-sveltekit-noscroll>
+              <!-- Pressed again it goes off, as every choice does. -->
+              <a class="xv-t" href={hrefOf(topic === slug ? null : slug)} data-i={i} aria-current={topic === slug ? 'true' : undefined} data-sveltekit-noscroll>
                 <b>{head}</b>
                 <span class="xv-t__n">{#if name}{name}&nbsp;<small>{count}</small>{:else}{countPieces(count)}{/if}</span>
                 {#if description}<span class="xv-t__d">{description}</span>{/if}

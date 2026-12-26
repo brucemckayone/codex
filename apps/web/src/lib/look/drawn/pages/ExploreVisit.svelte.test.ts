@@ -24,8 +24,13 @@ const { here, goto } = vi.hoisted(() => ({
   goto: vi.fn(),
 }));
 vi.mock('$app/environment', () => ({ browser: true, dev: true }));
-vi.mock('$app/state', () => ({ page: here }));
-vi.mock('$app/navigation', () => ({ afterNavigate: vi.fn(), goto }));
+vi.mock('$app/state', () => ({ page: here, navigating: { to: null } }));
+vi.mock('$app/navigation', () => ({
+  afterNavigate: vi.fn(),
+  beforeNavigate: vi.fn(),
+  goto,
+  pushState: vi.fn(),
+}));
 vi.mock('$lib/piece/join', () => ({ joinSpace: vi.fn() }));
 const { startWater } = vi.hoisted(() => ({ startWater: vi.fn() }));
 vi.mock('../water/start', () => ({ startWater }));
@@ -223,10 +228,12 @@ describe('Explore, for a visitor', () => {
       })
     );
     expect(listed()).toEqual(['a free read', 'a sold read']);
-    expect(link('To mend')?.getAttribute('href')).toBe(
-      '/explore?category=healing'
+    expect(link('Breath')?.getAttribute('href')).toBe(
+      '/explore?category=breath'
     );
+    // The one that is on goes off when it is pressed again.
     expect(link('To mend')?.getAttribute('aria-current')).toBe('true');
+    expect(link('To mend')?.getAttribute('href')).toBe('/explore');
     for (const a of root.querySelectorAll<HTMLAnchorElement>('.xp-c a')) {
       expect(a.getAttribute('href')).not.toMatch(/topic=|kind=|\/watch/);
     }
@@ -333,7 +340,8 @@ describe('Explore, for a visitor', () => {
     const slugs = [...root.querySelectorAll('.xv-t')].map((way) =>
       way.getAttribute('href')
     );
-    expect(ask.turned()).toBe(slugs.indexOf('/explore?category=breath'));
+    // The one that is on: its way leads off again.
+    expect(ask.turned()).toBe(slugs.indexOf('/explore'));
     expect(root.querySelector('.xv-top .st')).toBeNull();
     // It cannot be drawn after all: the streams are.
     ask.onstill();
