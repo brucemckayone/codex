@@ -203,7 +203,9 @@ export function run(root: HTMLElement, make: (life: Life) => Drawing): Running {
   watch.observe(root);
   // Looked at again in its own turn, after the page is laid out and before it is painted.
   addEventListener('resize', () => watch.observe(root), quiet);
-  document.fonts.ready.then(() => again());
+  // Letters that were here already have been read.
+  if (document.fonts.status !== 'loaded')
+    document.fonts.ready.then(() => again());
 
   begin();
 
