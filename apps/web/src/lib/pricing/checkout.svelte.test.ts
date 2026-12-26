@@ -1,12 +1,16 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { flushSync } from 'svelte';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { SubscriptionTier } from '$lib/types';
 import { standingUnknown } from './refusal';
 
-const { open, invalidateAll } = vi.hoisted(() => ({
+const { open, invalidateAll, replaceState, page } = vi.hoisted(() => ({
   open: vi.fn(),
   invalidateAll: vi.fn(),
+  replaceState: vi.fn(),
+  page: { state: {} as { planAsked?: boolean } },
 }));
-vi.mock('$app/navigation', () => ({ invalidateAll }));
+vi.mock('$app/navigation', () => ({ invalidateAll, replaceState }));
+vi.mock('$app/state', () => ({ page }));
 vi.mock('$lib/remote/subscription.remote', () => ({
   createSubscriptionCheckoutSession: open,
 }));
@@ -16,27 +20,39 @@ import { createCheckout } from './checkout.svelte';
 const tier = (id: string) => ({ id, name: id }) as SubscriptionTier;
 const basic = tier('basic');
 const pro = tier('pro');
+let stop = () => {};
 
-function setUp(over: { signedIn?: boolean; loadError?: boolean } = {}) {
+function setUp(
+  over: { signedIn?: boolean; loadError?: boolean; at?: string } = {}
+) {
   const leave = vi.fn();
   const refused = vi.fn();
-  const checkout = createCheckout({
-    standing: { loadError: over.loadError ?? false },
-    tiers: () => [basic, pro],
-    org: () => ({ id: 'org', name: 'Marrow' }),
-    interval: () => 'year',
-    signedIn: () => over.signedIn ?? true,
-    at: () => new URL('http://space.test/pricing?for=salt-roads'),
-    refused,
-    leave,
+  let made: ReturnType<typeof createCheckout> | undefined;
+  stop = $effect.root(() => {
+    made = createCheckout({
+      standing: { loadError: over.loadError ?? false },
+      tiers: () => [basic, pro],
+      org: () => ({ id: 'org', name: 'Marrow' }),
+      interval: () => 'year',
+      signedIn: () => over.signedIn ?? true,
+      at: () =>
+        new URL(`http://space.test/pricing${over.at ?? '?for=salt-roads'}`),
+      refused,
+      leave,
+    });
   });
-  return { checkout, leave, refused };
+  flushSync();
+  if (!made) throw new Error('no checkout was made');
+  return { checkout: made, leave, refused };
 }
 
 beforeEach(() => {
   open.mockReset();
   invalidateAll.mockReset();
+  replaceState.mockReset();
+  page.state = {};
 });
+afterEach(() => stop());
 
 const fails = { success: false, code: 'INTERNAL_ERROR', status: 500 };
 
@@ -58,6 +74,28 @@ describe('joining a plan', () => {
       [{ tierId: 'pro', billingInterval: 'year', organizationId: 'org' }],
     ]);
     expect(leave).toHaveBeenCalledWith('https://pay.test');
+  });
+
+  test('one at a time, whichever plan and whichever button is pressed', async () => {
+    let answer = (_: unknown) => {};
+    open.mockReturnValueOnce(
+      new Promise((done) => {
+        answer = done;
+      })
+    );
+    const { checkout } = setUp();
+    const first = checkout.subscribe(pro);
+    await checkout.subscribe(pro);
+    await checkout.subscribe(basic);
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(checkout.opening).toBe('pro');
+
+    // Answered with a no, the next press is a new one.
+    answer(fails);
+    await first;
+    open.mockResolvedValue(fails);
+    await checkout.subscribe(basic);
+    expect(open.mock.calls[1]?.[0].tierId).toBe('basic');
   });
 
   test('what they hold was not read: nothing is asked, and it says so', async () => {
@@ -86,6 +124,23 @@ describe('a refusal', () => {
     expect(open.mock.calls[1]?.[0].tierId).toBe('pro');
   });
 
+  test('no answer at all is a failure too: the button is free, and it can be tried again', async () => {
+    open.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    const { checkout, leave, refused } = setUp();
+    await checkout.subscribe(pro);
+    expect(checkout.opening).toBeNull();
+    expect(checkout.refusal).toMatchObject({ failed: true, retryable: true });
+    expect(refused).toHaveBeenCalledTimes(1);
+    expect(leave).not.toHaveBeenCalled();
+
+    open.mockResolvedValue({ success: true, sessionUrl: 'https://pay.test' });
+    expect(checkout.retryable).toBe(true);
+    checkout.retry();
+    await vi.waitFor(() => expect(leave).toHaveBeenCalled());
+    expect(leave).toHaveBeenCalledWith('https://pay.test');
+    expect(checkout.refusal).toBeNull();
+  });
+
   test('help is offered at the third failure of one plan, not across two', async () => {
     open.mockResolvedValue(fails);
     const { checkout } = setUp();
@@ -100,6 +155,74 @@ describe('a refusal', () => {
     expect(checkout.refusal).toBeNull();
     await checkout.subscribe(pro);
     expect(checkout.needsHelp).toBe(false);
+  });
+});
+
+describe('back from Stripe, on a page the browser kept whole', () => {
+  const shown = (persisted: boolean) =>
+    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted }));
+
+  test('frees the button; a page that opens afresh changes nothing', async () => {
+    open.mockResolvedValue({ success: true, sessionUrl: 'https://pay.test' });
+    const { checkout } = setUp();
+    await checkout.subscribe(pro);
+    // They are on their way out, so it stays shut until they are back.
+    expect(checkout.opening).toBe('pro');
+    shown(false);
+    expect(checkout.opening).toBe('pro');
+    shown(true);
+    expect(checkout.opening).toBeNull();
+    expect(checkout.refusal).toBeNull();
+  });
+
+  test('is not listened for once the page is gone', () => {
+    const off = vi.spyOn(window, 'removeEventListener');
+    setUp();
+    stop();
+    expect(off).toHaveBeenCalledWith('pageshow', expect.any(Function));
+    off.mockRestore();
+  });
+});
+
+describe('a plan in the address', () => {
+  const at = '?tierId=pro&for=salt-roads';
+
+  test('is out of it before they leave, and what else is there stays', async () => {
+    open.mockResolvedValue({ success: true, sessionUrl: 'https://pay.test' });
+    const { checkout, leave } = setUp({ at });
+    leave.mockImplementation(() =>
+      expect(replaceState).toHaveBeenCalledWith('/pricing?for=salt-roads', {
+        planAsked: true,
+      })
+    );
+    checkout.comeBack('pro');
+    // Kit throws if it is asked while the page still starts.
+    expect(replaceState).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(leave).toHaveBeenCalledTimes(1));
+  });
+
+  test('that could not be taken out keeps nobody from paying', async () => {
+    replaceState.mockImplementation(() => {
+      throw new Error('before router is initialized');
+    });
+    open.mockResolvedValue({ success: true, sessionUrl: 'https://pay.test' });
+    const { checkout, leave } = setUp({ at });
+    await checkout.subscribe(pro);
+    expect(leave).toHaveBeenCalledWith('https://pay.test');
+  });
+
+  test('stays while nothing was asked: what they hold was not read', async () => {
+    const { checkout } = setUp({ at, loadError: true });
+    checkout.comeBack('pro');
+    expect(checkout.refusal).toEqual(standingUnknown());
+    expect(replaceState).not.toHaveBeenCalled();
+  });
+
+  test('that was acted on opens nothing at Back', () => {
+    page.state = { planAsked: true };
+    const { checkout } = setUp({ at });
+    checkout.comeBack('pro');
+    expect(open).not.toHaveBeenCalled();
   });
 });
 

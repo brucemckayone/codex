@@ -10,7 +10,7 @@
   nothing has moved, so the server's paint is right without it.
 -->
 <script lang="ts">
-  import { type Snippet, untrack } from 'svelte';
+  import type { Snippet } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
   import { jumpTo } from '$lib/components/layout/ActionBar/bar-tools.svelte';
   import { reducedMotion } from '$lib/motion/view-transition';
@@ -93,21 +93,29 @@
     else comeBetween();
   }
 
+  // Measured in the observer's turn, which comes once as it begins: the page
+  // has been laid out by then and is not painted yet. Asked for here, in the
+  // middle of a new page, the browser had to style all of it once more.
   $effect(() => {
     void parts;
     void kept;
+    void current;
     void wide.current;
     const boxes = [glass, nav, slotEl, foot].filter((el) => el !== null);
     if (!boxes.length) return;
-    untrack(measure);
-    const watch = new ResizeObserver(() => measure());
+    let fresh = true;
+    const watch = new ResizeObserver(() => {
+      measure();
+      if (fresh) slide();
+      fresh = false;
+    });
     for (const box of boxes) watch.observe(box);
     return () => watch.disconnect();
   });
 
   // The patch slides to the part they are at, and that part is always in view.
   let was: { key: string; x: number } | null = null;
-  $effect(() => {
+  function slide() {
     const part = parts[current];
     const el = drawn()[current];
     if (!part || !el || !nav) {
@@ -120,7 +128,7 @@
     if (x < nav.scrollLeft || x + el.offsetWidth > nav.scrollLeft + nav.clientWidth) {
       nav.scrollLeft = x - (nav.clientWidth - el.offsetWidth) / 2;
     }
-  });
+  }
 
   /** Drawn in to one part on a computer, a press on that part opens the bar again. */
   function onclickcapture(event: MouseEvent) {

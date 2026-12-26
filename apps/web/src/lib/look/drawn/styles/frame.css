@@ -443,37 +443,6 @@
     container-type: inline-size;
   }
 
-  .dr-bar::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    background: var(--color-background) var(--grain) 0 0 / 420px;
-    opacity: 0;
-    transition: opacity 0.2s;
-  }
-
-  .dr-bar::after {
-    content: '';
-    position: absolute;
-    inset: auto 0 -0.45rem;
-    height: 0.9rem;
-    background: var(--color-line);
-    -webkit-mask: var(--ink-rule) 0 50% / 60rem 100% repeat-x;
-    mask: var(--ink-rule) 0 50% / 60rem 100% repeat-x;
-    opacity: 0;
-    transition: opacity 0.2s;
-    pointer-events: none;
-  }
-
-  .dr-bar[data-lifted]::before {
-    opacity: 1;
-  }
-
-  .dr-bar[data-lifted]::after {
-    opacity: calc(0.7 * (1 - var(--p)));
-  }
-
   /* A page of today's begins below it. A drawn page begins at the very top,
      beneath it, and makes its own room (`.dr-page`, `.dr-top`). */
   .org-layout[data-look='drawn'][data-frame='inside'] .org-main:not(.org-main--studio, .org-main--cover) {
@@ -500,58 +469,10 @@
   }
 }
 
-/* ── The ring that goes ahead of Search as it opens (ripple.ts) ── */
-.dr-ripple {
-  position: fixed;
-  inset: 0;
-  z-index: calc(var(--z-fixed) + 2);
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.dr-ripple path {
-  fill: var(--color-line);
-}
-
-/* ── Search while its code comes: the paper, the field's own line, and a few
-   lines of words. Its own sheet is on its way too, so this is here. ── */
-.org-layout[data-look='drawn'] .srw {
-  background: var(--color-background) var(--grain) 0 0 / 420px;
-}
-
-.org-layout[data-look='drawn'] .srw :is(.srw__top, .srw__main) {
-  box-sizing: border-box;
-  width: 100%;
-  max-width: calc(var(--width-page) + 2 * var(--space-page));
-  margin-inline: auto;
-  padding: 1.6rem var(--space-page) 1.1rem;
-  border: 0;
-}
-
-.org-layout[data-look='drawn'] .srw .srw__field {
-  height: var(--tap);
-  border-radius: 0;
-  background: var(--color-line);
-  -webkit-mask: var(--ink-rule) 0 100% / 100% 0.9rem no-repeat;
-  mask: var(--ink-rule) 0 100% / 100% 0.9rem no-repeat;
-}
-
-.org-layout[data-look='drawn'] .srw :is(.srw__cancel, .srw__scope, .srw__covers, .srw__pic) {
-  display: none;
-}
-
-.org-layout[data-look='drawn'] .srw .srw__row {
-  grid-template-columns: minmax(0, 1fr);
-}
-
 @media (prefers-reduced-motion: reduce) {
   .dr-panel,
   .dr-panel__fold,
-  .dr-panel__h .ink-i,
-  .dr-bar::before,
-  .dr-bar::after {
+  .dr-panel__h .ink-i {
     transition: none;
   }
 

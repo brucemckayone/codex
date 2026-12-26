@@ -21,6 +21,7 @@ vi.mock('./kind-view', async (importOriginal) => ({
 const { askOf, countsOf, readSearch, readSearchStart } = await import(
   './search'
 );
+const { readAccess } = await import('./kind-view');
 
 function piece(over: Partial<Piece> & { id: string }): Piece {
   return {
@@ -260,6 +261,37 @@ describe('readSearchStart: where you are, a part at a time', () => {
     expect(
       (await readSearchStart(fakeApi() as unknown as Api, { orgId: 'o' })).who
     ).toBeNull();
+  });
+
+  it('asks nobody what a visitor holds, and says what is free once they join and what a membership opens', async () => {
+    const api = fakeApi();
+    api.content.getPublicContent.mockImplementation(
+      async (params: URLSearchParams) => ({
+        items:
+          params.get('sort') === 'popular'
+            ? [row('pop')]
+            : [
+                row('a', { isFree: false, isFollowerGated: true }),
+                row('b', { isFree: false, isTierGated: true }),
+                row('c', { isFree: false, isTierGated: true }),
+              ],
+        pagination: { total: 3 },
+      })
+    );
+    vi.mocked(readAccess).mockClear();
+    const out = await readSearchStart(api as unknown as Api, {
+      orgId: 'o',
+      visitor: true,
+    });
+    expect(readAccess).not.toHaveBeenCalled();
+    expect(api.access.listEnrolledCourses).not.toHaveBeenCalled();
+    expect(out.access).toEqual({
+      ok: true,
+      value: { team: false, tierId: null, following: false, bought: [] },
+    });
+    expect(out.yours).toEqual([]);
+    expect(out.who).toEqual(['open', 'member', 'buy']);
+    expect(out.ask).toEqual({ kind: 'members', count: 2 });
   });
 
   it('a portal you are in is yours, and is not offered', async () => {

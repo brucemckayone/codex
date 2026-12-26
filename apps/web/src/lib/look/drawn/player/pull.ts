@@ -4,6 +4,9 @@
  * where they came from, with it playing on; let go early and it returns.
  * Only for a finger, and only from the top of the page: lower down, a pull is
  * a scroll. Everything it does, Back does too.
+ *
+ * On the whole screen, a film or a recording follows the finger and is put
+ * back on its page: what its button does, and Escape where there is a key.
  */
 import type { Attachment } from 'svelte/attachments';
 import { player } from '$lib/components/player/global-player.svelte';
@@ -35,14 +38,23 @@ function lands(): Box | null {
   return { x, y, width };
 }
 
-export function pull(leave: () => void): Attachment<HTMLElement> {
+interface Does {
+  /** It is small now, and they are to be where they came from. */
+  small?: () => void;
+  /** Off the whole screen, from where the finger let it go. */
+  whole: (from: DOMRect) => void;
+}
+
+export function pull({ small, whole }: Does): Attachment<HTMLElement> {
   return (film) => {
-    // In a phone's peek the sheet is what is pulled, and the film goes with it.
-    if (
-      !matchMedia('(hover: none)').matches ||
-      film.closest('[data-piece-peek]')
-    )
-      return;
+    if (!matchMedia('(hover: none)').matches) return;
+    /** It fills the screen: nothing under it scrolls. */
+    let fills = false;
+    /** A phone's peek is a sheet that is pulled itself. */
+    const sheet = film.closest('[data-piece-peek]');
+    const keep = (event: TouchEvent) => {
+      if (fills && sheet) event.stopPropagation();
+    };
     let from: DOMRect | null = null;
     let to: Box | null = null;
     let start: { x: number; y: number } | null = null;
@@ -51,9 +63,15 @@ export function pull(leave: () => void): Attachment<HTMLElement> {
     let far = 0;
     let gone: ReturnType<typeof setTimeout> | undefined;
 
-    const at = (k: number) => {
-      if (!from || !to) return;
+    const at = (k: number, down = 0) => {
       far = k;
+      if (fills) {
+        film.style.transform = k
+          ? `translate(0px, ${down.toFixed(1)}px) scale(${(1 - k * 0.14).toFixed(4)})`
+          : 'none';
+        return;
+      }
+      if (!from || !to) return;
       const size = 1 + (to.width / from.width - 1) * k;
       film.style.transform = `translate(${((to.x - from.left) * k).toFixed(1)}px, ${((to.y - from.top) * k).toFixed(1)}px) scale(${size.toFixed(4)})`;
     };
@@ -72,17 +90,23 @@ export function pull(leave: () => void): Attachment<HTMLElement> {
 
     function onstart(event: TouchEvent) {
       const touch = event.touches[0];
+      const { room } = document.documentElement.dataset;
+      fills = room === 'full';
+      keep(event);
       const theirs =
         event.target instanceof Element &&
         event.target.closest('input, [role="slider"]');
       if (
         !touch ||
         event.touches.length > 1 ||
-        scrollY > 4 ||
-        !player.big ||
-        !player.started ||
         theirs ||
-        document.documentElement.dataset.room
+        (!fills &&
+          (!small ||
+            sheet ||
+            room ||
+            scrollY > 4 ||
+            !player.big ||
+            !player.started))
       ) {
         start = null;
         return;
@@ -92,6 +116,7 @@ export function pull(leave: () => void): Attachment<HTMLElement> {
       speed = 0;
     }
     function onmove(event: TouchEvent) {
+      keep(event);
       const touch = event.touches[0];
       if (!start || !touch) return;
       const down = touch.clientY - start.y;
@@ -100,25 +125,34 @@ export function pull(leave: () => void): Attachment<HTMLElement> {
         if (down < -6 || across > 12) start = null;
         if (!start || down < 9 || across > down) return;
         from = film.getBoundingClientRect();
-        to = lands();
-        film.dataset.pulled = '';
+        to = fills ? null : lands();
+        film.dataset.pulled = fills ? 'whole' : '';
       }
       event.preventDefault();
       speed = (touch.clientY - last.y) / Math.max(1, event.timeStamp - last.at);
       last = { y: touch.clientY, at: event.timeStamp };
-      const way = to ? Math.max(180, (to.y - from.top) * 0.82) : 180;
-      at(Math.min(1, Math.max(0, down / way)));
+      const way = fills
+        ? innerHeight * 0.45
+        : to
+          ? (to.y - from.top) * 0.82
+          : 0;
+      at(Math.min(1, Math.max(0, down / Math.max(180, way))), down);
     }
     function onend(event: TouchEvent) {
+      keep(event);
       if (!from) return;
       start = null;
       const goes =
         event.type === 'touchend' &&
         (far > FAR || (speed > FAST && far > 0.08));
-      if (goes) {
+      if (goes && fills) {
+        const left = film.getBoundingClientRect();
+        clear();
+        whole(left);
+      } else if (goes) {
         // The page goes, and the film with it: it is put right only if it stays.
         glide(1, () => {
-          leave();
+          small?.();
           gone = setTimeout(clear, 1200);
         });
       } else glide(0, clear);

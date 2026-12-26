@@ -13,6 +13,7 @@
  * All tests validate organization scoping to ensure data isolation.
  */
 
+import { PLATFORM_NAME } from '@codex/constants';
 import { closeDbPool } from '@codex/database';
 import {
   expectErrorResponse,
@@ -136,7 +137,7 @@ describe('Platform Settings', () => {
           admin.organization.id
         );
 
-        expect(contact.platformName).toBe('Codex Platform');
+        expect(contact.platformName).toBe(PLATFORM_NAME);
         expect(contact.supportEmail).toBe('support@example.com');
         expect(contact.contactUrl).toBeNull();
         expect(contact.timezone).toBe('UTC');
@@ -182,7 +183,7 @@ describe('Platform Settings', () => {
       expect(settings.branding.primaryColorHex).toBe('#3B82F6');
 
       // Contact defaults
-      expect(settings.contact.platformName).toBe('Codex Platform');
+      expect(settings.contact.platformName).toBe(PLATFORM_NAME);
       expect(settings.contact.supportEmail).toBe('support@example.com');
       expect(settings.contact.timezone).toBe('UTC');
 

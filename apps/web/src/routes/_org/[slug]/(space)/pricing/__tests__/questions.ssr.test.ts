@@ -24,6 +24,8 @@ vi.mock('$lib/remote/pricing-questions.remote', () => ({
   getPricingQuestions: ask,
 }));
 vi.mock('$lib/collections', () => ({ invalidateCollection: vi.fn() }));
+// The frame's sets, for the drawn page alone.
+vi.mock('$lib/org-copy/place-sets', () => ({ placeSets: vi.fn() }));
 
 import PricingPage from '../+page.svelte';
 

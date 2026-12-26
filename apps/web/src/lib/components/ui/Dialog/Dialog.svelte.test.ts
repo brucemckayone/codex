@@ -708,6 +708,36 @@ describe('Dialog dismissible', () => {
     expect(isOpen()).toBe(false);
   });
 
+  test('a press on a toast is not a press outside: its Undo works and the dialog stays', async () => {
+    const toaster = document.createElement('div');
+    toaster.className = 'toaster';
+    toaster.innerHTML = '<button type="button">Undo</button>';
+    document.body.appendChild(toaster);
+    const undo = toaster.querySelector('button') as HTMLButtonElement;
+    const pressed = vi.fn();
+    undo.addEventListener('click', pressed);
+    component = mount(DialogHarness, {
+      target: document.body,
+      props: { open: true },
+    });
+    flushSync();
+    await settle();
+
+    for (const type of ['pointerdown', 'pointerup', 'click']) {
+      undo.dispatchEvent(
+        new MouseEvent(type, { bubbles: true, cancelable: true })
+      );
+      if (type === 'pointerdown') await settle();
+    }
+    await settle();
+    flushSync();
+    expect(pressed).toHaveBeenCalledTimes(1);
+    expect(isOpen()).toBe(true);
+
+    await pressOutside();
+    expect(isOpen()).toBe(false);
+  });
+
   test('turning it off and on again moves no focus: Melt’s focus trap is not rebuilt', async () => {
     const props = $state({ open: true, dismissible: true });
     component = mount(DialogHarness, { target: document.body, props });

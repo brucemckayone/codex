@@ -41,6 +41,5 @@ export const FIELD = {
   password: m.drawn_joining_no_password,
   /** Choosing one. */
   newPassword: m.drawn_joining_rule,
-  again: m.drawn_joining_not_same,
   name: m.drawn_joining_long_name,
 } as const;

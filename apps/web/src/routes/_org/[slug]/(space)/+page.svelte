@@ -76,7 +76,7 @@
       <ForYou data={view.data} org={shown.org} user={shown.user} />
     {/if}
   {:else if shown.drawn && shown.whole}
-    <shown.drawn.Page front={frontPageOf(shown.org, shown)} {...shown.whole} tiers={shown.tiers} />
+    <shown.drawn.Page front={frontPageOf(shown.org, shown)} {...shown.whole} tiers={shown.tiers} failed={shown.failed} />
   {:else}
     <Front front={frontPageOf(shown.org, shown)} />
   {/if}

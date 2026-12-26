@@ -26,6 +26,7 @@ import {
   loadSubscriptionFromServer,
 } from '$lib/collections';
 import { CappedChecks } from '$lib/utils/capped-checks.svelte';
+import { readAgainOnceTheirs } from './what-they-hold.svelte';
 
 /** What the load brought, and brings again at every check. */
 export interface MemberArrivalGiven {
@@ -83,6 +84,7 @@ export function memberArrival(given: () => MemberArrivalGiven) {
     );
     void invalidateCollection('library');
   });
+  readAgainOnceTheirs(() => view === 'complete');
 
   return {
     get view() {

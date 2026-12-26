@@ -30,6 +30,7 @@
   import { buildJourneyUrl } from '$lib/utils/subdomain';
   import * as m from '$paraglide/messages';
   import { STREAMS, waysIn } from '../explore/order';
+  import { onceJoined, visitorHow } from '../explore/visitor';
   import { carry } from '../filter/carry';
   import { createFilter } from '../filter/filter.svelte';
   import FilterButton from '../filter/FilterButton.svelte';
@@ -39,8 +40,9 @@
   import type { IconName } from '../draw/icons';
   import Failed from '../parts/Failed.svelte';
   import Icon from '../parts/Icon.svelte';
+  import { HOLDS_NOTHING } from '../piece';
   import { isQuiet } from '../quiet';
-  import { countPieces } from '../say';
+  import { countPieces, howPiece, howPortal } from '../say';
   import { addressOf, soughtIn } from './address';
   import { soughtNow } from './at';
   import Bones from './Bones.svelte';
@@ -57,9 +59,14 @@
     onleave?: () => void;
     early?: EarlyPress | null;
     motion?: SearchMotion;
+    /** For somebody who has not joined: what is free is what opens once they do, and what each costs is said. */
+    visitor?: boolean;
   }
 
-  let { open = $bindable(false), org, onleave, early = null, motion }: Props = $props();
+  /** Nobody who has not joined is asked what they hold, signed in or not: as on Explore (`explore/visitor.server`). */
+  const VISITS = { ok: true as const, value: HOLDS_NOTHING };
+
+  let { open = $bindable(false), org, onleave, early = null, motion, visitor = false }: Props = $props();
 
   // ── What the browser holds of the space ──────────────────────────────
   const catalogue = $derived(orgCopy.sets(org.id)?.catalogue);
@@ -105,10 +112,14 @@
       return early;
     },
     onleave: () => onleave?.(),
+    get visitor() {
+      return visitor;
+    },
     find: ({ tokens, server, place }) => find({ tokens, server, place, held, topicWords, holds }),
+    accessAs: (access) => (visitor ? onceJoined(VISITS) : access),
     asking: () => !insideWords && orgWords.asking(org.id),
     begins: () => soughtIn(soughtNow()),
-    label: (scope) => m.search_in({ where: takenOf('', scope, names).map((one) => one.label).join(', ') }),
+    label: (scope) => m.search_in({ where: takenOf('', scope, names, visitor).map((one) => one.label).join(', ') }),
   });
 
   const typed = $derived(wordsIn(search.q));
@@ -169,6 +180,11 @@
 
   // ── The filter ───────────────────────────────────────────────────────
   const filter = createFilter('search');
+  // Its sheet goes with Search. Back shuts Search on the same page, which Kit
+  // does not call a move, so the filter never hears of it.
+  $effect(() => {
+    if (!open) filter.lower();
+  });
   let line = $state<HTMLElement | null>(null);
   /** The smallest phones, and large text: no room for the whole question. */
   const narrow = new MediaQuery('(max-width: 23rem)', false);
@@ -179,10 +195,11 @@
       filterGroups(search.hits, search.scope, search.ctx, topicOrder, search.started?.who ?? null),
       words,
       search.scope,
-      names
+      names,
+      visitor
     )
   );
-  const taken = $derived(takenOf(words, search.scope, names));
+  const taken = $derived(takenOf(words, search.scope, names, visitor));
   const clear = $derived(clearOf(words, search.scope));
   /** The same words, wherever they are. */
   const everywhere = $derived(addressOf(words, NO_SCOPE));
@@ -193,11 +210,19 @@
       (search.started?.makers.ok === true && search.started.makers.value.length > 1)
   );
 
+  const access = $derived(visitor ? VISITS : (search.started?.access ?? { ok: false as const }));
+  /** How a thing is had. */
+  const howOf = ({ piece, portal }: SearchHit): string | null => {
+    if (portal) return howPortal(portal, access, search.ctx.yours).words;
+    if (!piece) return null;
+    return visitor ? visitorHow(piece, access, !!page.data.user) : howPiece(piece, access);
+  };
+
   const SIGN: Record<SearchKind, IconName> = { video: 'film', audio: 'recording', written: 'read', portal: 'portals' };
   /** Everything it could show is still on its way: neither here nor from the server. */
   const nothingYet = $derived(search.hits.length === 0 && search.waiting);
-  /** Under the server's floor, and what portals hold was not read: nobody has looked there, so nothing is not said. */
-  const unsure = $derived(!insideWords && words.length > 0 && words.length < SEARCH_MIN_QUERY_LENGTH && search.hits.length === 0);
+  /** Under the server's floor, and what is here, or what portals hold, was not read: nobody has looked there, so nothing is not said. */
+  const unsure = $derived((!insideWords || held.length === 0) && words.length > 0 && words.length < SEARCH_MIN_QUERY_LENGTH && search.hits.length === 0);
   const unread = $derived(search.read.status === 'failed' && !search.waiting);
   const outside = $derived(search.arranged.outside);
 
@@ -238,7 +263,7 @@
 <svelte:window onkeydown={search.onKey} onclickcapture={search.notePress} onpointerdowncapture={search.notePress} />
 
 {#snippet row(hit: SearchHit, best = false)}
-  <Row {hit} href={search.hrefOf(hit)} tokens={search.tokens} ctx={search.ctx} {topicWords} {holds} makers={manyMakers} {best} level={best ? 2 : 3} onopen={(hit) => leave(() => search.openResult(hit))} />
+  <Row {hit} href={search.hrefOf(hit)} tokens={search.tokens} {access} yours={search.ctx.yours} how={howOf(hit)} {topicWords} {holds} makers={manyMakers} {best} level={best ? 2 : 3} onopen={(hit) => leave(() => search.openResult(hit))} />
 {/snippet}
 
 {#snippet group(kind: SearchKind, hits: readonly SearchHit[], all: number | null)}
@@ -285,7 +310,7 @@
   bind:this={search.screen}
   hidden={!(open || search.visible)}
   role="dialog"
-  aria-modal={search.wide ? undefined : 'true'}
+  aria-modal={search.wide && !visitor ? undefined : 'true'}
   aria-label={m.search_screen()}
   data-search-screen
   data-open={open ? '' : undefined}

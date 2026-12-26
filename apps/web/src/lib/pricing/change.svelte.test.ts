@@ -189,7 +189,11 @@ describe('a confirm', () => {
   });
 
   test.each([
-    ['now', {}, { tierId: 'top', billingInterval: 'month' }],
+    [
+      'now, and what they pay as the preview says it',
+      {},
+      { tierId: 'top', billingInterval: 'month', paysCents: 2500 },
+    ],
     [
       'at the renewal',
       { takesEffect: 'period_end' as const },

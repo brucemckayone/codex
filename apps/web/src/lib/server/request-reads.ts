@@ -15,6 +15,9 @@
  * every later caller in the same request shares its promise, answer or
  * failure. The key is the read and its one argument (an org id, a slug or a
  * query string), so different questions never share an answer.
+ * THE QUESTION GOES OUT A MOMENT AFTER IT IS ASKED, so a caller must not
+ * change its `URLSearchParams` afterwards: the key says what it was, and the
+ * worker would be asked what it has become.
  *
  * WHAT IT IS NOT. Nothing outlives the request and nothing is shared between
  * requests or people: the memo is a field of the request's own `locals`,
@@ -95,6 +98,12 @@ export function memoiseViewerReads(api: Api, locals: App.Locals): Api {
         'access.listPiecesOpenedByPortals',
         (orgId) => api.access.listPiecesOpenedByPortals(String(orgId))
       ),
+      // The space's portals: Explore's own read of them, on a first page, and
+      // the frame's sets. The question is part of the key.
+      listPublishedJourneys: (orgId, opts) =>
+        once('access.listPublishedJourneys', () =>
+          api.access.listPublishedJourneys(orgId, opts)
+        )(`${orgId}?${JSON.stringify(opts ?? {})}`),
     },
     subscription: {
       ...api.subscription,
@@ -122,6 +131,11 @@ export function memoiseViewerReads(api: Api, locals: App.Locals): Api {
       // like the rest a GET of facts no load writes.
       getPublicCategories: once('content.getPublicCategories', (orgId) =>
         api.content.getPublicCategories(String(orgId))
+      ),
+      // One page of the public list, by its whole question: Explore's own
+      // reads of the kinds, on a first page, and the frame's sets.
+      getPublicContent: once('content.getPublicContent', (params) =>
+        api.content.getPublicContent(params as URLSearchParams | undefined)
       ),
     },
     account: {

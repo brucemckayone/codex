@@ -54,7 +54,11 @@
       aside.style.setProperty('--fl-top', `${stays ? above.offsetHeight : 12}px`);
     };
     measure();
-    if (untrack(filter.wasPressed)) comeUp(aside);
+    const by = untrack(filter.wasPressed);
+    if (by) comeUp(aside);
+    // The column comes after the whole list. By keyboard that is every card on
+    // the way to a choice, so they begin among the choices; Escape goes back.
+    if (by === 'keys') aside.querySelector<HTMLElement>('.fl__g a')?.focus({ preventScroll: true });
     if (!above) return;
     const watch = new ResizeObserver(measure);
     watch.observe(above);

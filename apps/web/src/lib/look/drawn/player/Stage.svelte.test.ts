@@ -77,6 +77,23 @@ function plays() {
   player.onTime(media);
   flushSync();
 }
+/** A finger, down over the stage and off it. */
+function pullsDown(css: string) {
+  const at = (type: string, y: number, time: number) => {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperties(event, {
+      touches: {
+        value: type === 'touchend' ? [] : [{ clientX: 100, clientY: y }],
+      },
+      timeStamp: { value: time },
+    });
+    document.querySelector(css)?.dispatchEvent(event);
+  };
+  at('touchstart', 100, 0);
+  for (let i = 1; i <= 10; i++) at('touchmove', 100 + i * 40, i * 90);
+  at('touchend', 0, 990);
+  flushSync();
+}
 const key = (name: string) => {
   dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }));
   flushSync();
@@ -202,6 +219,44 @@ describe('while it plays', () => {
     expect(room.is).toBe('cinema');
     key('t');
     expect(room.is).toBeNull();
+  });
+
+  it('is pulled off the whole screen by a finger, and plays on', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('hover: none'),
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    open();
+    plays();
+    one<HTMLButtonElement>('[data-tool="full"]')?.click();
+    flushSync();
+    expect(document.documentElement.dataset.room).toBe('full');
+    pullsDown('.film__s');
+    expect(document.documentElement.dataset.room).toBeUndefined();
+    expect(one('.film')?.style.transform).toBe('');
+    expect(media.pause).not.toHaveBeenCalled();
+  });
+
+  it('leaves cinema and the whole screen for good, and stands where it stood', () => {
+    open();
+    plays();
+    const room = () => document.documentElement.dataset.room;
+    const stands = one('.film');
+    for (const [way, is] of [
+      ['t', 'cinema'],
+      ['f', 'full'],
+    ] as const) {
+      key(way);
+      expect(room()).toBe(is);
+      key('Escape');
+      expect(room()).toBeUndefined();
+      key(way);
+      expect(room()).toBe(is);
+      key(way);
+      expect(room()).toBeUndefined();
+    }
+    expect(one('.film')).toBe(stands);
   });
 
   it('a finger’s first press only shows its controls, though a finger moves as it presses', () => {

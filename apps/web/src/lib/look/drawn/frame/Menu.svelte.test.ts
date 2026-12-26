@@ -1,6 +1,7 @@
 /**
  * The drawn Menu: what it says of a membership, and that a place pressed in it
- * takes the Menu's own step in the history. How it looks, and the keyboard
+ * goes through `./out-of-menu`, whose own test says what that does with the
+ * Menu's step in the history. How it looks, and the keyboard
  * staying in it, are the shared Dialog's and are checked in a browser.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,6 +13,8 @@ import {
 } from '$tests/utils/component-test-utils.svelte';
 
 const held = vi.hoisted(() => ({ subscriptions: [] as unknown[] }));
+const goto = vi.hoisted(() => vi.fn());
+vi.mock('$app/navigation', () => ({ goto }));
 vi.mock('$app/state', () => ({
   page: {
     url: new URL('http://of-blood-and-bones.lvh.me:3000/portals'),
@@ -99,13 +102,31 @@ describe('the places', () => {
     ).toEqual(['/portals']);
   });
 
-  it('go on top in the history, never in the Menu’s place: it is left, then shut', async () => {
+  it('go on top in the history, never in the Menu’s place: it shuts, and they go', async () => {
     const calls = await draw();
     const library = link('/library');
     expect(library?.hasAttribute('data-sveltekit-replacestate')).toBe(false);
-    library?.addEventListener('click', (event) => event.preventDefault());
     library?.click();
-    expect(calls).toEqual(['leave', 'shut']);
+    // Shut as by its Close, which takes its step back: it is not "left".
+    expect(calls).toEqual(['shut']);
+    await vi.waitFor(() => expect(goto).toHaveBeenCalledOnce());
+    expect(new URL(goto.mock.calls[0][0]).pathname).toBe('/library');
+  });
+});
+
+describe('the Studio', () => {
+  it('has the last line, for whoever has one', async () => {
+    await draw({ user: { name: 'Sam', email: 'sam@x.test', role: 'creator' } });
+    const last = [...document.querySelectorAll('.dr-menu li a')].at(-1);
+    expect(last?.getAttribute('href')).toBe('/studio');
+    expect(last?.textContent).toContain(m.nav_studio());
+  });
+
+  it('is not mentioned to anybody else', async () => {
+    await draw({
+      user: { name: 'Sam', email: 'sam@x.test', role: 'customer' },
+    });
+    expect(link('/studio')).toBeNull();
   });
 });
 
@@ -137,6 +158,11 @@ describe('Membership', () => {
   it('is not there where the space sells none', async () => {
     await draw({ membership: false });
     expect(link('/membership')).toBeNull();
+  });
+
+  it('is there all the same for a portal’s plan whose payment is held: the Menu’s own dot leads to it', async () => {
+    await draw({ membership: false, due: true });
+    expect(says('/membership')).toContain(m.drawn_due());
   });
 });
 

@@ -62,7 +62,7 @@ const given = vi.hoisted(() => ({
   stage: null as null | Record<string, unknown>,
   taste: null as null | Record<string, unknown>,
 }));
-vi.mock('$lib/components/player/PlayerStage.svelte', () => ({
+vi.mock('../player/Stage.svelte', () => ({
   default: (_: unknown, props: Record<string, unknown>) => {
     given.stage = props;
   },
@@ -255,6 +255,13 @@ afterEach(() => {
 });
 
 describe('a film that is open', () => {
+  it('has its next step on it, and its title under it', async () => {
+    await draw();
+    expect(given.stage?.step).toMatchObject({ main: { act: 'play' } });
+    expect(given.stage?.head).toBeUndefined();
+    expect(find('.pc-a h1')).not.toBeNull();
+  });
+
   it('is on the stage, from where they were, with no second button in its head', async () => {
     await draw(
       dataOf(),
@@ -284,12 +291,88 @@ describe('a film that is open', () => {
     expect(words('.pc-what')).toContain('finished');
   });
 
+  it('holds no place for a step while its stream is asked for: that will stand on it', async () => {
+    await draw(dataOf(), openedOf({ loading: true, streamingUrl: null }));
+    expect(find('.pc-a .st')).toBeNull();
+  });
+
+  it('that is not theirs, or may not be, keeps the place of its step', async () => {
+    await draw(dataOf(), openedOf({ ...SHUT, loading: true }));
+    expect(find('.pc-a .st .skeleton')).not.toBeNull();
+  });
+
+  it('names all its topics from the start, and none twice', async () => {
+    await draw(
+      dataOf(
+        {},
+        {
+          topics: [
+            { name: 'Healing', slug: 'healing' },
+            { name: 'Sound', slug: 'sound' },
+          ],
+        }
+      ),
+      openedOf({ loading: true, streamingUrl: null })
+    );
+    expect(words('.pc-what')).toBe('Film, 20 min. In Healing, Sound.');
+  });
+
   it('with nothing to play says so, in place of the step', async () => {
     await draw(dataOf(), openedOf({ streamingUrl: null }));
     expect(given.stage).toBeNull();
     expect(words('.pc-a .st__l')).toBe(m.drawn_inside_not_ready_film());
     expect(find('.pc-a .st .dr-btn')).toBeNull();
   });
+});
+
+describe('a recording', () => {
+  it('that is open gives its title to the room it is heard in', async () => {
+    await draw(dataOf({ contentType: 'audio' }));
+    expect(given.stage).toMatchObject({
+      piece: { kind: 'audio' },
+      step: { main: { act: 'play' } },
+    });
+    expect(given.stage?.head).toBeTypeOf('function');
+    // Once: the stage draws it, and here that is a stand-in.
+    expect(find('.pc-a')).toBeNull();
+  });
+
+  it('that is anybody’s is its room already while it is asked, with nothing to press', async () => {
+    await draw(
+      dataOf({ contentType: 'audio' }),
+      openedOf({ loading: true, streamingUrl: null })
+    );
+    expect(given.stage).toMatchObject({ stream: null, step: null });
+    expect(given.stage?.head).toBeTypeOf('function');
+    expect(find('.pc-shut__box')).toBeNull();
+  });
+
+  it('that is not is drawn as shut while it is asked', async () => {
+    await draw(
+      dataOf({ contentType: 'audio' }),
+      openedOf({ ...SHUT, loading: true })
+    );
+    expect(given.stage).toBeNull();
+    expect(words('.pc-a h1')).toBe('Bone Song');
+  });
+
+  it('that is shut keeps its title on the page', async () => {
+    await draw(
+      dataOf({ contentType: 'audio' }),
+      openedOf({ streamingUrl: null })
+    );
+    expect(given.stage).toBeNull();
+    expect(words('.pc-a h1')).toBe('Bone Song');
+  });
+});
+
+it('a film with nothing in it yet says so without waiting for an answer that cannot change it', async () => {
+  await draw(
+    dataOf({ mediaItem: null }),
+    openedOf({ loading: true, streamingUrl: null })
+  );
+  expect(words('.pc-a .st__l')).toBe(m.drawn_inside_not_ready_film());
+  expect(find('.pc-a .st .skeleton')).toBeNull();
 });
 
 it('a film with nothing in it yet has its picture beside the words, as one that is shut', async () => {
@@ -319,6 +402,20 @@ describe('a read', () => {
     );
     expect(find('.rd__p img')).not.toBeNull();
     expect(find('.rd__m')?.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('that the server says is theirs is drawn open while the rest is asked, so nothing moves', async () => {
+    const page = read();
+    const parts = () =>
+      [...(find('.pc')?.children ?? [])].map((part) => part.className);
+    await draw(page, openedOf({ loading: true, streamingUrl: null }));
+    const waiting = parts();
+    expect(find('.pc')?.hasAttribute('data-shut')).toBe(false);
+    expect(find('.pc-shut__box')).toBeNull();
+    expect(words('.rd')).toContain('Bone is slow.');
+    document.body.replaceChildren();
+    await draw(page, openedOf({ streamingUrl: null }));
+    expect(parts()).toEqual(waiting);
   });
 
   it('that is open has its words, and keeps the place in them until it goes', async () => {

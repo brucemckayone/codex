@@ -156,11 +156,19 @@
   margin: 0;
 }
 
-.dr-menu nav a {
+.dr-menu nav li > * {
   display: block;
   padding: 0.55rem 0;
   color: inherit;
   text-decoration: none;
+}
+.dr-menu nav button {
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
 .dr-menu nav b {
@@ -180,7 +188,7 @@
   margin: 0.5rem 0 0 0.6rem;
 }
 
-.dr-menu nav a > span {
+.dr-menu nav li > * > span {
   display: block;
   margin-top: 0.2rem;
   font-size: var(--text-sm);

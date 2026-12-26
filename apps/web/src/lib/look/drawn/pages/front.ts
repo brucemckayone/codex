@@ -22,7 +22,7 @@ import type {
   FrontPortal,
 } from '$lib/front/front-model';
 import { flagshipOf, offerCounts } from '$lib/front/front-model';
-import type { FrontPage } from '$lib/front/front-page';
+import type { FrontPage, FrontRead } from '$lib/front/front-page';
 import { formatPriceSaid } from '$lib/utils/format';
 import * as m from '$paraglide/messages';
 import { wordsOf } from '../people/person';
@@ -374,20 +374,25 @@ export function drawnFront(
     topics: readonly TopicRow[] | null;
     people: readonly PersonRow[] | null;
     tiers: readonly unknown[] | null;
+    /** The others that failed: an empty list alone does not say it. */
+    failed: readonly FrontRead[];
   }
 ) {
   const { settings, counts, catalogue, pieces, plans } = front.input;
   const people = reads.people?.map(personOf) ?? null;
   const portals = portalsOf(front.portalRows, plans !== null);
+  const needs = needsOf(reads.topics, counts);
   return {
     ...linesUnderName(settings, counts, front.portalRows.length, people),
     howMuch: howMuch(counts, front.portalRows.length),
-    ...needsOf(reads.topics, counts),
+    ...needs,
     ...toTry(pieces),
+    /** With no needs either, it is said there, once. */
+    piecesLost: reads.failed.includes('catalogue') && needs.needs.length > 0,
     carrier: people && carrierOf(people, settings),
     /** Not read, and wanted: it is said. */
     carrierLost: people === null && !settings.off?.includes('who'),
-    portals,
+    portals: { ...portals, lost: reads.failed.includes('portals') },
     ways: waysIn(front, reads.tiers),
     last: lastLines(settings),
     begin: beginSays(openOnJoining(counts, catalogue)),

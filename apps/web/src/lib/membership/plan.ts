@@ -66,6 +66,22 @@ function standingOf(current: CurrentSubscription): Standing {
 }
 
 /**
+ * What each period bills them now. While a cheaper plan waits for the renewal,
+ * the row's `amountCents` is that next bill and `heldAmountCents` what they pay
+ * now; a waiting change of billing keeps the yearly price in `amountCents`.
+ */
+export function paysNow({
+  amountCents,
+  heldAmountCents,
+  pendingTierChange: waiting,
+}: Pick<CurrentSubscription, 'amountCents' | 'pendingTierChange'> &
+  Partial<Pick<CurrentSubscription, 'heldAmountCents'>>): number {
+  return waiting && waiting.kind !== 'billing'
+    ? (heldAmountCents ?? amountCents)
+    : amountCents;
+}
+
+/**
  * The plan as the page draws it. Only a membership that opens the library is
  * a member's plan (active, cancelling, past due); anything else (ended,
  * paused, incomplete) is offered the membership, as For you does.
@@ -82,13 +98,7 @@ export function planOf(read: MembershipPlanRead): MembershipPlan {
       tierId: current.tier.id,
       tierName: current.tier.name,
       interval,
-      // While a cheaper plan waits for the renewal, the row's `amountCents`
-      // is that next bill and `heldAmountCents` what they pay now; a waiting
-      // change of billing keeps the yearly price in `amountCents`.
-      priceCents:
-        waiting && waiting.kind !== 'billing'
-          ? (current.heldAmountCents ?? current.amountCents)
-          : current.amountCents,
+      priceCents: paysNow(current),
       monthlyCents: current.tier.priceMonthly,
       yearlyCents: current.tier.priceAnnual,
       periodEnd: current.currentPeriodEnd ?? null,

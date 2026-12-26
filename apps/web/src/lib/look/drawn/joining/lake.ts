@@ -16,6 +16,8 @@ import { markMask } from '../land/letters';
 import { linesIn } from '../land/lines';
 import type { Picture } from '../land/picture';
 import { type Scene, type Stage, startScene } from '../land/scene';
+import type { Landing } from '../sky/horizon';
+import type { Lifted } from './carry';
 import type { Water } from './going-in.svelte';
 import { RINGS } from './lake-size';
 
@@ -40,6 +42,11 @@ const WORDS =
 /** The clean paper of a page by day, and of one in the dark. */
 const PAPER = [0.957, 0.91, 0.824];
 const NIGHT = [0.102, 0.012, 0.016];
+/** The same sun, there: how much of its radius is its face, and how far apart its lines are. */
+const FACE = 0.985 / 1.09;
+const PEN = 13 / 17;
+/** And how much larger its mark is on that face, laid over this one. */
+const MARK = 1.06;
 
 const clamp = (n: number) => Math.min(1, Math.max(0, n));
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -117,6 +124,10 @@ export function startLake(
   let quieter = 1;
   let rising: Going | null = null;
   let opening: Going | null = null;
+  let meeting: (Going & { to: Landing }) | null = null;
+  /** Lifted from its page: how far down that was. */
+  let down: number | null = null;
+  let over: HTMLElement | null = null;
   let time = 12;
   let stir = 1;
   let touchedAt = performance.now();
@@ -131,6 +142,7 @@ export function startLake(
     ondrawn,
     onstill() {
       settle();
+      over?.remove();
       onstill();
     },
   });
@@ -142,13 +154,15 @@ export function startLake(
   function settle() {
     rising?.done();
     opening?.done();
+    meeting?.done();
     rising = null;
     opening = null;
+    meeting = null;
   }
 
   async function begin(stage: Stage<MapName>) {
     const mask = await markMask(MARK_URL);
-    const mark = mask && (await landCrew(stage.gone)('field', mask));
+    const mark = mask && (await landCrew(stage.gone)('mark', mask));
     if (stage.gone.aborted || !mark) return null;
     picture = stage.picture;
     picture.map('u_field', 'fine4', mark.n, mark.n, mark.out);
@@ -261,7 +275,8 @@ export function startLake(
 
   function frame(dt: number): boolean {
     if (!picture) return false;
-    if (stale) {
+    // Lifted, it has no page to measure any more.
+    if (stale && down === null) {
       stale = false;
       lay(picture, place as HTMLElement, sun as HTMLElement);
     }
@@ -283,11 +298,16 @@ export function startLake(
       opened = clamp((now - opening.began) / opening.ms);
       if (opened === 1) opening.done();
     }
+    const there = meeting
+      ? inOut(clamp((now - meeting.began) / meeting.ms))
+      : 0;
+    if (meeting && there === 1) meeting.done();
     quiet = still ? quieter : mix(quiet, quieter, Math.min(1, dt * 7));
 
     const moves =
       !!rising ||
       (!!opening && opened < 1) ||
+      (!!meeting && there < 1) ||
       rings.some(Boolean) ||
       Math.abs(wanted - light) > 0.002 ||
       Math.abs(quieter - quiet) > 0.01;
@@ -300,18 +320,42 @@ export function startLake(
     set('u_dpr', picture.dpr);
     set('u_time', time);
     set('u_vh', window.innerHeight);
-    set('u_h', laid.horizon);
-    set('u_k', laid.pen);
     set('u_l', light);
     set('u_qk', quiet);
     set('u_pulse', -9);
     set('u_wide', laid.wide < 700 ? 0.42 : 0.05);
-    set('u_sun', sunNow(laid));
     set('u_rg[0]', ringsNow(now), true);
-    set('u_far', [0, 1, 0, 0]);
-    set('u_mute', 0);
     set('u_open', opened);
+    view(picture, laid, there);
     return moves || stir > 0.02;
+  }
+
+  /** Where the horizon and the sun are: here, or `t` along to where For you has them. */
+  function view({ set }: Picture<MapName>, from: Laid, t: number) {
+    const sun = sunNow(from);
+    set('u_mute', t);
+    if (!meeting) {
+      set('u_h', from.horizon);
+      set('u_k', from.pen);
+      set('u_sun', sun);
+      set('u_far', [0, 1, 0, 0]);
+      return;
+    }
+    const { to } = meeting;
+    const top = down ?? 0;
+    const [x = 0, y = 0, radius = 0] = sun;
+    const r = mix(radius, to.sun.r * FACE, t);
+    set('u_h', mix(from.horizon, top + to.horizon, t));
+    set('u_k', mix(from.pen, to.pen * PEN, t));
+    set('u_sun', [
+      mix(x, to.sun.x, t),
+      mix(y, top + to.sun.y, t),
+      r,
+      ((2 * r) / 0.76) * mix(1, MARK, t),
+    ]);
+    set('u_far', [to.left, to.deep, to.dark ? 1 : 0, t]);
+    const [left, high, w, h] = to.words;
+    set('u_say', [left, top + high, w, h]);
   }
 
   function add(ring: Omit<Ring, 'born'>) {
@@ -347,8 +391,55 @@ export function startLake(
       wake();
     });
 
+  function open(ms: number) {
+    const dark = document.documentElement.dataset.theme === 'dark';
+    picture?.set('u_to', dark ? NIGHT : PAPER);
+    return takes(ms, (going) => {
+      opening = going;
+    });
+  }
+
+  /** Out of its page, to where it stands in the window, and over whatever comes. */
+  const lift = (): Lifted | null => {
+    if (still || !picture || !laid || down !== null) return null;
+    const { left, top } = place.getBoundingClientRect();
+    down = -top;
+    const hangs = document.createElement('div');
+    hangs.setAttribute('aria-hidden', 'true');
+    // Said here and not in a sheet: the sheets of its page go with the page.
+    // Over everything: the app's own bar draws its line above all else.
+    hangs.style.cssText =
+      'position:fixed;inset:0;overflow:hidden;z-index:calc(var(--z-toast) + 1)';
+    canvas.style.cssText = `position:absolute;left:${left}px;top:${top}px;width:${laid.wide}px;height:${laid.high}px;max-width:none;opacity:1;transition:none`;
+    hangs.appendChild(canvas);
+    document.body.appendChild(hangs);
+    over = hangs;
+    scene.wake();
+    return {
+      over: hangs,
+      open,
+      meet(ms, to) {
+        picture?.set('u_to', to.dark ? NIGHT : PAPER);
+        return takes(ms, (going) => {
+          meeting = { ...going, to };
+        });
+      },
+      drop() {
+        hangs.remove();
+        scene.stop();
+        // Its page still stands: there it is the still picture again.
+        if (root.isConnected) onstill();
+      },
+    };
+  };
+
   return {
     ...scene,
+    // Lifted, it outlives its page: who lifted it lets go of it.
+    stop() {
+      if (down === null) scene.stop();
+    },
+    lift,
     at(field) {
       add({
         ...under(field, middle(field)),
@@ -408,12 +499,6 @@ export function startLake(
       takes(ms, (going) => {
         rising = going;
       }),
-    open(ms) {
-      const dark = document.documentElement.dataset.theme === 'dark';
-      picture?.set('u_to', dark ? NIGHT : PAPER);
-      return takes(ms, (going) => {
-        opening = going;
-      });
-    },
+    open,
   };
 }

@@ -21,6 +21,10 @@ const FOR_VISITORS: Readonly<Record<string, 'framed' | 'whole'>> = {
   '/_org/[slug]/(space)/journeys/[journeySlug]': 'whole',
   '/_org/[slug]/(space)/content/[contentSlug]': 'framed',
   '/_org/[slug]/(space)/explore': 'framed',
+  // The plans.
+  '/_org/[slug]/(space)/pricing': 'framed',
+  // The people who make things here.
+  '/_org/[slug]/(space)/creators': 'framed',
   // The last step into a portal, which its sales page leads to.
   '/_org/[slug]/(space)/journeys/[journeySlug]/checkout': 'framed',
   // An address that is not there.
@@ -45,8 +49,6 @@ export type LookOfVisit = Awaited<
 > & {
   /** A public page ends in its foot; one with an ending of its own draws it. */
   landOf?: undefined;
-  groundOf?: undefined;
-  searchMotion?: undefined;
 };
 /** For a visitor on a page that is the whole window: the typeface alone. The page brings the rest. */
 export interface LookAlone {
@@ -56,6 +58,7 @@ export interface LookAlone {
   groundOf?: undefined;
   Start?: undefined;
   End?: undefined;
+  Player?: undefined;
   searchMotion?: undefined;
 }
 export type Look = LookInside | LookOfVisit | LookAlone;

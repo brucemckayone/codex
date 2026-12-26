@@ -57,6 +57,16 @@ export function signInToSubscribe(
   return `/login?redirect=${encodeURIComponent(back)}`;
 }
 
+/** The page's address without the plan that opens a checkout; what else it says stays. */
+export function withoutPlan({
+  pathname,
+  searchParams,
+}: Pick<URL, 'pathname' | 'searchParams'>): string {
+  const rest = new URLSearchParams(searchParams);
+  rest.delete('tierId');
+  return rest.size > 0 ? `${pathname}?${rest}` : pathname;
+}
+
 /** The length of everything in the space, as a number and the unit that names it. */
 export interface Runtime {
   value: string;

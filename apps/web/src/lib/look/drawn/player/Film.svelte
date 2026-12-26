@@ -19,6 +19,7 @@
   import { isUnder } from './over';
   import { twice } from './press';
   import { pull } from './pull';
+  import { room } from './room.svelte';
   import type { Start } from './start';
   import Tools from './Tools.svelte';
 
@@ -102,10 +103,13 @@
   }
 
   const still = $derived(poster && getThumbnailUrl(poster, 'xl'));
-  /** Pulled down, or Back: it plays on, small, where they came from. */
-  const leave = pull(() => {
-    if (player.inApp) history.back();
-    else void goto('/');
+  const pulled = pull({
+    // It plays on, small, where they came from, as with Back.
+    small: () => {
+      if (player.inApp) history.back();
+      else void goto('/');
+    },
+    whole: (from) => room.set(null, from),
   });
 </script>
 
@@ -121,7 +125,7 @@
   data-awake={awake || !on ? '' : undefined}
   data-shown={shown || ended ? '' : undefined}
   bind:this={box}
-  {@attach leave}
+  {@attach pulled}
   onpointermove={wake}
   onfocusin={wake}
   onkeydown={wake}

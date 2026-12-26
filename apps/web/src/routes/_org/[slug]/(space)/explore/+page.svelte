@@ -594,7 +594,9 @@
 
   // ── Drawn by the org's look ──
   /** A first page's own reads, each as it comes in; on a move the sets are held. */
-  const arrived = coming(() => data.first);
+  const arrived = coming(
+    () => data.first && { ...data.first, ...(data.standingLater ? { standing: data.standingLater } : {}) }
+  );
   const inside = $derived(
     data.shows === 'inside'
       ? {

@@ -16,7 +16,7 @@
   import type { Till } from './props';
   import type { ForPiece } from './read';
   import Refused from './Refused.svelte';
-  import { priceOf, standsWords } from './words';
+  import { priceHere, standsWords, theirPrice } from './words';
 
   interface Props {
     tier: SubscriptionTier;
@@ -35,7 +35,17 @@
   const only = $derived(tiers.length === 1);
   const stands = $derived(planState(tier, tiers, till.standing, till.by));
   const word = $derived(standsWords(stands, till.standing.periodEnd));
-  const price = $derived(priceOf(tier, till.by));
+  const price = $derived(priceHere(tier, till.by, stands, till.standing));
+  /** Theirs, shown by the way they do not pay: what they do pay is said beside it. */
+  const theirs = $derived(
+    stands.current && !stands.move && till.by !== till.standing.billingInterval ? theirPrice(till.standing) : null
+  );
+  /** Theirs cannot be changed until it is put right, so the other way to pay is not held out. */
+  const stuck = $derived(!!till.standing.tierId && (till.standing.disputed || till.standing.effective !== 'active'));
+  /** A refusal is said under its own plan and price, or under any when its plan is no longer sold. */
+  const refusedHere = $derived(
+    till.checkout.refusedPlan === tier.id || !tiers.some(({ id }) => id === till.checkout.refusedPlan)
+  );
   const byYear = $derived(tiers.some((one) => one.priceAnnual > 0));
 </script>
 
@@ -53,8 +63,9 @@
       </fieldset>
     {/if}
     <h2 id="{uid}-h">{m.drawn_plans_what({ plan: tier.name, org })}</h2>
-    {#if word}<p class="pn-stands" data-testid={stands.label === 'moving' ? 'tier-move-badge' : 'tier-status-badge'} data-status={stands.label}>{word}</p>{/if}
-    <p class="pn-price" aria-live="polite"><b style:--pn-n={price.sum.length}>{price.sum}</b> <span class={byYear ? 'hid' : undefined}>{price.per}</span></p>
+    {#if word && !(theirs && stands.label === 'active')}<p class="pn-stands" data-testid={stands.label === 'moving' ? 'tier-move-badge' : 'tier-status-badge'} data-status={stands.label}>{word}</p>{/if}
+    {#if theirs}<p class="pn-stands">{m.drawn_plans_you_pay({ price: theirs })}</p>{/if}
+    {#if price}<p class="pn-price" aria-live="polite"><b style:--pn-n={price.sum.length}>{price.sum}</b> <span class={byYear ? 'hid' : undefined}>{price.per}</span></p>{/if}
     {#if byYear}<Prices by={till.by} {onby} />{/if}
     {#if till.standing.loadError}
       <Failed say={m.drawn_plans_unknown()} />
@@ -62,8 +73,8 @@
       <div class="pn-act"><Act {tier} {stands} {till} {only} main /></div>
     {/if}
     {#if till.standing.disputed}<p class="pn-or">{m.drawn_plans_disputed()}</p>{/if}
-    <Refused checkout={till.checkout} />
-    {#if price.or}<p class="pn-or">{price.or}</p>{/if}
+    {#if refusedHere}<Refused checkout={till.checkout} />{/if}
+    {#if price?.or && !stuck}<p class="pn-or">{price.or}</p>{/if}
     <Has {piece} tierId={tier.id} />
     {#if tier.description}<p class="pn-desc">{tier.description}</p>{/if}
     {#if !only && tier.isRecommended && !stands.current}<p class="pn-or">{m.drawn_plans_first({ org })}</p>{/if}

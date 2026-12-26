@@ -27,6 +27,7 @@ vi.mock('$app/navigation', () => ({ invalidate: invalidateMock }));
 vi.mock('$app/state', () => ({
   page: {
     url: new URL('http://of-blood-and-bones.lvh.me:3000/checkout/success'),
+    data: { org: { id: 'org-1', slug: 'space' } },
   },
 }));
 vi.mock('$lib/collections', () => ({
@@ -175,6 +176,7 @@ describe('back from paying for a piece, drawn', () => {
     expect(shut()).toBe(false);
     expect(invalidateMock).not.toHaveBeenCalled();
     // It became theirs here: what they hold is read again, or the next page asks its price.
+    await vi.dynamicImportSettled();
     expect(refreshMock).toHaveBeenCalledExactlyOnceWith(
       { id: 'org-1', slug: 'space' },
       ['standing']

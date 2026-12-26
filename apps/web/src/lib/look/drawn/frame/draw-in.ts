@@ -31,6 +31,15 @@ export function drawnTo({ p, y, dy, still = false }: Scrolled): number {
   return Math.min(clamp(y / RUN), clamp(p + dy / RUN));
 }
 
+/**
+ * A bar that is part of the page (`../visit/Start`) goes with it: so much of
+ * it has gone, 0 to 1. As far as `drawnTo` lets it be drawn in.
+ */
+export const goneWith = (y: number): number => clamp(y / RUN);
+
+/** More of it shows than the page would have left: it has come back over it. */
+export const isBack = (p: number, y: number): boolean => p < goneWith(y) - 0.01;
+
 /** The end it rests at when they let go, leaning the way they were going. */
 export function restAt(p: number, direction: number, y: number): 0 | 1 {
   return p + Math.sign(direction) * 0.25 >= 0.5 && y > TOP ? 1 : 0;

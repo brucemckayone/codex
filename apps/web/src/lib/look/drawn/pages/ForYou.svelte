@@ -236,7 +236,7 @@
     onScrollFrame(() => {
       const top = document.getElementById(theirsId)?.getBoundingClientRect().top;
       half = top !== undefined && top < window.innerHeight * 0.25 ? theirsId : mineId;
-    })
+    }, { laidOut: true })
   );
 
   let deck = $state<PortalDeck>();

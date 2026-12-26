@@ -23,7 +23,7 @@
   import FrontHead from '$lib/components/front/FrontHead.svelte';
   import { toast } from '$lib/components/ui/Toast';
   import type { PersonRow, TopicRow } from '$lib/front/front-data';
-  import type { FrontPage } from '$lib/front/front-page';
+  import type { FrontPage, FrontRead } from '$lib/front/front-page';
   import { createFrontPlayer } from '$lib/front/front-player.svelte';
   import { frontView } from '$lib/front/front-view';
   import * as m from '$paraglide/messages';
@@ -37,6 +37,7 @@
   import { oncePainted } from '../land/after-paint';
   import { fitName, widthOf } from '../land/name-width';
   import type { Scene } from '../land/scene';
+  import Failed from '../parts/Failed.svelte';
   import { doors } from '../visit/places';
   import { drawnFront } from './front';
 
@@ -46,12 +47,14 @@
     topics: readonly TopicRow[] | null;
     people: readonly PersonRow[] | null;
     tiers: readonly unknown[] | null;
+    /** The reads that failed, where an empty list alone would read as "none". */
+    failed: readonly FrontRead[];
   }
 
-  const { front, topics, people, tiers }: Props = $props();
+  const { front, topics, people, tiers, failed }: Props = $props();
 
   const view = $derived(frontView(front.input));
-  const shown = $derived(drawnFront(front, { topics, people, tiers }));
+  const shown = $derived(drawnFront(front, { topics, people, tiers, failed }));
   const player = createFrontPlayer(() => front);
 
   /** How each way in is drawn: its words are the space's. */
@@ -120,6 +123,10 @@
       <Needs needs={shown.needs} more={shown.more} />
       {#each shown.lead ? [shown.lead] : [] as lead (lead.id)}
         <Try {lead} beside={shown.beside} onplay={(piece, from) => play(() => player.preview(piece, from))} />
+      {:else}
+        {#if shown.piecesLost}
+          <section class="fp-liq"><div class="fp-try"><Failed say={m.drawn_pieces_failed()} /></div></section>
+        {/if}
       {/each}
     </div>
     <div class="fp-soil"><Carrier carrier={shown.carrier} lost={shown.carrierLost} /></div>

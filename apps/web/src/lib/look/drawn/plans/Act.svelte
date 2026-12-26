@@ -50,8 +50,7 @@
     if (busy || !words || !('press' in words)) return;
     switch (act.kind) {
       case 'subscribe':
-        // One checkout at a time, whichever plan's button is pressed.
-        if (checkout.opening === null) checkout.subscribe(tier);
+        checkout.subscribe(tier);
         return;
       case 'reactivate':
         standing.reactivate();
@@ -81,11 +80,12 @@
   >
     {busy ? (act.kind === 'subscribe' ? m.drawn_plans_joining() : m.drawn_plans_paying()) : words.press}
   </button>
-{:else if words && !bare}
+{:else if words && 'said' in words && !bare}
   <p class="pn-said" data-testid="tier-cta-{act.kind}">{words.said}</p>
 {/if}
 {#if !bare}
-  {#if stands.manage}
+  <!-- In the list it is under their own plan alone, and not under each that waits for it. -->
+  {#if stands.current || (main && stands.manage)}
     <a class="pn-link" href="/membership" data-testid="tier-cta-manage"><span class="ink-under">{m.drawn_plans_look_after()}</span></a>
   {/if}
   {#if stands.current && standing.reactivateError}

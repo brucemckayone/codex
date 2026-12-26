@@ -18,6 +18,7 @@ vi.mock('$lib/remote/library.remote', () => ({
 
 let film: HTMLElement;
 let leave: ReturnType<typeof vi.fn<() => void>>;
+let whole: ReturnType<typeof vi.fn<(from: DOMRect) => void>>;
 let off: (() => void) | undefined;
 let still = false;
 let finger = true;
@@ -51,7 +52,10 @@ function open(inside = '') {
   document.body.innerHTML = `${inside ? `<div ${inside}>` : ''}<div class="film"><div class="film__s"></div></div>${inside ? '</div>' : ''}<div class="small"></div>`;
   film = document.querySelector('.film') as HTMLElement;
   leave = vi.fn();
-  off = (pull(leave)(film) as (() => void) | undefined) ?? undefined;
+  whole = vi.fn();
+  off =
+    (pull({ small: leave, whole })(film) as (() => void) | undefined) ??
+    undefined;
 }
 
 beforeEach(() => {
@@ -154,9 +158,9 @@ describe('it is left alone', () => {
     player.started = false;
     nothing();
   });
-  it('on the whole screen', () => {
+  it('in cinema, which is a computer’s', () => {
     open();
-    document.documentElement.dataset.room = 'full';
+    document.documentElement.dataset.room = 'cinema';
     nothing();
   });
   it('with a mouse', () => {
@@ -181,5 +185,57 @@ describe('it is left alone', () => {
     const down = finger1('touchmove', 240, 280, 400);
     expect(down.defaultPrevented).toBe(false);
     expect(film.style.transform).toBe('');
+  });
+});
+
+describe('on the whole screen', () => {
+  const full = () => {
+    document.documentElement.dataset.room = 'full';
+  };
+  it('it goes with the finger, and off it when it is let go far enough', () => {
+    open();
+    full();
+    expect(pulls(300, 900).defaultPrevented).toBe(true);
+    expect(film.style.transform).toMatch(/^translate\(0px, 300\.0px\) scale/);
+    expect(whole).not.toHaveBeenCalled();
+    letGo();
+    // From where the finger left it: the page's own place is found after that.
+    expect(whole).toHaveBeenCalledExactlyOnceWith(expect.any(DOMRect));
+    expect(film.style.transform).toBe('');
+    expect(leave).not.toHaveBeenCalled();
+  });
+
+  it('let go early, it fills it again', () => {
+    open();
+    full();
+    pulls(60, 900);
+    letGo();
+    vi.advanceTimersByTime(300);
+    expect(whole).not.toHaveBeenCalled();
+    expect(film.style.transform).toBe('');
+  });
+
+  it('wherever the page under it stands, and before it has played', () => {
+    open();
+    full();
+    vi.stubGlobal('scrollY', 400);
+    player.started = false;
+    pulls(300, 900);
+    letGo();
+    expect(whole).toHaveBeenCalledOnce();
+  });
+
+  it('over a phone’s sheet, which does not go with it', () => {
+    open('data-piece-peek');
+    full();
+    const sheet = vi.fn();
+    const under = document.querySelector('[data-piece-peek]');
+    for (const type of ['touchstart', 'touchmove', 'touchend']) {
+      under?.addEventListener(type, sheet);
+    }
+    pulls(300, 900);
+    letGo();
+    expect(whole).toHaveBeenCalledOnce();
+    expect(sheet).not.toHaveBeenCalled();
   });
 });

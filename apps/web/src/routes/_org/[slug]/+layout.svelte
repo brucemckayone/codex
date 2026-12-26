@@ -16,6 +16,7 @@
   import { browser } from '$app/environment';
   import { afterNavigate, beforeNavigate, invalidate, pushState, replaceState } from '$app/navigation';
   import { navigating, page } from '$app/state';
+  import { shownLook } from '$lib/look/shown';
   import { ownMoves } from '$lib/motion/own-moves';
   import { isPlaceMove } from '$lib/motion/place-move';
   import { buildPlatformUrl } from '$lib/utils/subdomain';
@@ -238,9 +239,6 @@
   // The one player that carries on between pages (Codex-4mxee.8.1): every
   // page of the org's space plays in it; the studio's previews play their own.
   setPlayerHost(() => !isStudio);
-  // Up next open beside the page (from 1280, UpNextPanel): a page with no side
-  // panel of its own moves aside for it, as for that panel (prototype H).
-  const upNextBeside = $derived(inside && player.upNext && player.docked && !sidePanelShown());
   // The sidebar's fold: what the server read from its cookie, until it is
   // changed here (then this page's choice, remembered for the next).
   let foldChosen = $state<SidebarFold | null>(null);
@@ -255,8 +253,10 @@
   // For someone inside, each is a history step (Codex-4mxee.4.5, round 9:
   // `$lib/components/layout/frame-steps`), so on a phone Back closes it before
   // it leaves the page. What shows is held here, so a close never waits on
-  // the browser's Back; it follows the step on Back and Forward. Everyone
-  // else keeps today's: opening and closing touch no history.
+  // the browser's Back; it follows the step on Back and Forward. So it is for
+  // a visitor in the frame a look draws them. Everyone else keeps today's:
+  // opening and closing touch no history.
+  const isStep = () => inside || visiting;
   const shown = $state<Record<FrameStep, boolean>>({ search: false, you: false });
   // A result or a link inside the step was opened: it closes, and the new
   // page goes on top of its step, so Back comes back to it.
@@ -280,7 +280,9 @@
 
   function setShown(step: FrameStep, next: boolean) {
     shown[step] = next;
-    if (!inside) return;
+    // Said by a press where nothing is a step, it was never taken back.
+    if (next) leavingStep = false;
+    if (!isStep()) return;
     if (next) {
       // In the press itself, before anything awaits: iOS opens the keyboard
       // only for a focus inside the tap.
@@ -298,8 +300,16 @@
   }
 
   // Back and Forward: what shows follows the history entry you are on.
+  let followed = false;
   $effect(() => {
-    if (!inside) return;
+    if (!isStep()) {
+      // A visitor has gone on to a page with no such steps (a portal's own):
+      // what was open on the last one is not opened over this one.
+      if (followed) untrack(() => (shown.search = shown.you = false));
+      followed = false;
+      return;
+    }
+    followed = true;
     const onStep = stepsOpen(page.state.frame);
     untrack(() => {
       shown.search = onStep.search;
@@ -377,6 +387,12 @@
   // page of the org, so it shows the look, tried on or saved (`$lib/look/preview`).
   // A visitor's typeface alone dresses no page that failed: today's stands there, whole.
   const look = $derived(isStudio || (page.error && !data.look?.sheets) ? null : data.look);
+  // Up next open beside the page (from 1280, UpNextPanel): a page with no side
+  // panel of its own moves aside for it, as for that panel (prototype H).
+  // Drawn by a look it opens from wherever what plays is.
+  const upNextBeside = $derived(
+    player.upNext && !sidePanelShown() && (look?.Player ? !!player.piece : inside && player.docked)
+  );
   const hasBranding = $derived(!!brandPrimary && !look);
   // Its frame, for someone inside, or a visitor's on a page drawn for them: an
   // each of one, never an {#if} child (async mode).
@@ -801,7 +817,7 @@
   data-look={look ? 'drawn' : undefined}
   data-front={drawnFront ? '' : undefined}
   data-land={look?.landOf?.(page.route.id)}
-  data-ground={look?.groundOf?.(page.route.id)}
+  data-ground={look?.groundOf?.(page.route.id, page.data)}
   data-up-next={upNextBeside ? '' : undefined}
   data-sidebar-wide={sidebarFold.wide ? 'fold' : 'open'}
   data-sidebar-narrow={sidebarFold.narrow ? 'fold' : 'open'}
@@ -943,9 +959,13 @@
         onleave={noteLeavingStep}
       />
     {/if}
-    {#if inside}
-      <!-- Someone inside gets the search screen (Codex-4mxee.7.1); everyone
-           else keeps the command popover. Its code is read in the background
+    {#if drawnSales}
+      <!-- A portal's drawn sales page is the whole window, and it only sells:
+           no Search on it, so no key brings today's over it. -->
+    {:else if inside || drawnFrame[0]?.searchMotion}
+      <!-- Someone inside gets the search screen (Codex-4mxee.7.1), and a
+           visitor in a look's frame the look's; everyone else keeps the
+           command popover. Its code is read in the background
            (Codex-4mxee.10.18 step 6): the host. -->
       <SearchScreenHost
         org={{ id: data.org.id, slug: data.org.slug, name: data.org.name }}
@@ -965,7 +985,9 @@
   {#if !isStudio}
     <!-- The one player (Codex-4mxee.8.1): in the layout, so it carries on
          as you move about. Inside the brand scope, so it wears the brand. -->
-    <GlobalPlayer inside={framed} {covered} />
+    <!-- Bare by the space and not by the page: a visitor's next page may be
+         today's, and what plays goes on through it. -->
+    <GlobalPlayer inside={framed} {covered} bare={shownLook(data.org) === 'drawn'} drawn={look?.Player} />
     <!-- On a phone a card opens its page as a peek (Codex-4mxee.9.1). -->
     <!-- On a desktop a card opens into its page, and a portal's inside is
          there at the press (Codex-4mxee.10.18). What it holds is today's page,

@@ -15,10 +15,10 @@
 
 <script lang="ts">
   import type { PricingFaqItem } from '@codex/validation';
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { page } from '$app/state';
   import { DOCK_BANNER_PRIORITY, offerDockBanner } from '$lib/components/layout/DockBanner';
-  import Awaits from '$lib/components/ui/Skeleton/Awaits.svelte';
+  import Awaits, { PENDING } from '$lib/components/ui/Skeleton/Awaits.svelte';
   import { reducedMotion } from '$lib/motion/view-transition';
   import type { PlaceSets } from '$lib/org-copy/place-sets';
   import { createChange } from '$lib/pricing/change.svelte';
@@ -26,8 +26,8 @@
   import { createKeep } from '$lib/pricing/keep.svelte';
   import { type BillingInterval, recommendedOf } from '$lib/pricing/offer';
   import { planState } from '$lib/pricing/plan-state';
-  import { ourQuestions, readQuestions } from '$lib/pricing/questions';
   import { createStanding } from '$lib/pricing/standing.svelte';
+  import { theirQuestions } from '$lib/pricing/their-questions';
   import { pricingHighlight } from '$lib/utils/plan-label';
   import * as m from '$paraglide/messages';
   import Act from '../plans/Act.svelte';
@@ -56,8 +56,7 @@
 
   // ── What is shown ───────────────────────────────────────────────────
   const tiers = $derived([...(data.tiers ?? [])]);
-  let by = $state<BillingInterval>(page.url.searchParams.get('billingInterval') === 'year' ? 'year' : 'month');
-  /** The plan somebody pressed, by name; until then theirs, else the one that is suggested. */
+  /** The plan somebody chose by name, or was refused; until then theirs, else the one that is suggested. */
   let picked = $state<string | null>(null);
 
   // ── What it asks the server: the app's own, one of each ─────────────
@@ -67,6 +66,9 @@
     orgId: () => data.org.id,
     returnUrl: () => page.url.href,
   });
+  /** By the month or by the year: as the address says, else as they pay now. */
+  const asked = page.url.searchParams.get('billingInterval');
+  let by = $state<BillingInterval>(asked === 'year' || asked === 'month' ? asked : (standing.billingInterval ?? 'month'));
   const checkout = createCheckout({
     standing,
     tiers: () => tiers,
@@ -74,7 +76,15 @@
     interval: () => by,
     signedIn: () => data.isAuthenticated,
     at: () => page.url,
-    refused: () => into(document.getElementById('pn-refused')),
+    refused: async () => {
+      // It stands with the plan it is of, so that plan comes to the middle.
+      picked = checkout.refusedPlan;
+      await tick();
+      const said = document.getElementById('pn-refused');
+      // The button they pressed may have gone with its line in the list.
+      if (document.activeElement === document.body) said?.focus({ preventScroll: true });
+      into(said);
+    },
   });
   const keep = createKeep(standing, () => data.org.id);
   const at = (place: string) => () => document.querySelector<HTMLElement>(`.pn ${place}`);
@@ -120,31 +130,34 @@
     return read.gives.then((gives) => (id && gives[id]) || null).catch(() => null);
   });
 
-  let questions = $state<PricingFaqItem[]>(ourQuestions());
+  let theirs = $state.raw<PricingFaqItem[] | null | typeof PENDING>(PENDING);
   onMount(() => {
     checkout.comeBack(page.url.searchParams.get('tierId'));
-    void readQuestions(data.org.id).then((own) => {
-      if (own) questions = own;
+    void theirQuestions(data.org.slug).then((answer) => {
+      theirs = answer;
     });
   });
 
   // ── Where the page stands ───────────────────────────────────────────
+  /** Low in the window, so that the plan and the price it is said of can be read over it. */
   const into = (el: HTMLElement | null) =>
-    el?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'center' });
+    el?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'end' });
   let heart = $state<HTMLElement>();
   let end = $state<HTMLElement>();
   /** The price is behind them, and the end not in sight yet. */
   let past = $state(false);
   let ending = $state(false);
   let putAway = $state(false);
-  const watch = (el: HTMLElement | undefined, tell: (entry: IntersectionObserverEntry) => void) => {
+  const watch = (el: HTMLElement | undefined, tell: (inside: boolean) => void, rootMargin = '0px') => {
     if (!el || typeof IntersectionObserver === 'undefined') return;
-    const seen = new IntersectionObserver((entries) => entries.slice(-1).forEach(tell));
+    const seen = new IntersectionObserver((entries) => entries.slice(-1).forEach((entry) => tell(entry.isIntersecting)), { rootMargin });
     seen.observe(el);
     return () => seen.disconnect();
   };
-  $effect(() => watch(heart, (entry) => (past = !entry.isIntersecting && entry.boundingClientRect.top < 0)));
-  $effect(() => watch(end, (entry) => (ending = entry.isIntersecting)));
+  // Watched with no floor under the window, so that it is only out of it when
+  // it is above: somebody who jumps from below it to the top is told of too.
+  $effect(() => watch(heart, (inside) => (past = !inside), '0px 0px 9999999px 0px'));
+  $effect(() => watch(end, (inside) => (ending = inside)));
 
   /** The same offer once more, in the look's own place for one, for as long as the price is behind them. */
   offerDockBanner(() => {
@@ -155,8 +168,9 @@
       id: 'pricing-sticky',
       priority: DOCK_BANNER_PRIORITY.pageCta,
       region: m.drawn_plans_join({ plan: tier.name }),
-      title: `${tier.name}, ${price.sum} ${price.per}`,
-      subtitle: price.or ?? undefined,
+      // There is room for two or three words, and no more.
+      title: tier.name,
+      subtitle: `${price.sum} ${price.per}`,
       action: {
         label: m.membership_become(),
         ariaLabel: m.drawn_plans_join({ plan: tier.name }),
@@ -240,7 +254,7 @@
         {/if}
       </section>
     {/if}
-    <Asks {questions} />
+    <Asks {theirs} />
     {#if !has}
       <NotYet tier={shown} portals={data.portals} org={data.org} signedIn={data.isAuthenticated} inside={sets !== null} theirs={read.theirs} />
       {#if shown}

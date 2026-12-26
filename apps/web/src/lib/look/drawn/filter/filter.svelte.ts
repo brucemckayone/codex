@@ -69,8 +69,8 @@ export type Filter = ReturnType<typeof createFilter>;
 export function createFilter(name: string) {
   const wide = new MediaQuery('(min-width: 64rem)', false);
   let sheet = $state(false);
-  /** A press opened the column, and nothing has been made of it yet. */
-  let pressed = false;
+  /** What opened the column, while nothing has been made of it yet. */
+  let pressed: 'hand' | 'keys' | null = null;
 
   // One thing stands at the right at a time: Up next, or this.
   $effect(() => {
@@ -93,14 +93,14 @@ export function createFilter(name: string) {
     get sheet() {
       return sheet;
     },
-    /** The column was opened by a press: it comes in, and into sight. Said once. */
-    wasPressed(): boolean {
+    /** The column was opened by a press, of a hand or a key: it comes in, and into sight. Said once. */
+    wasPressed(): 'hand' | 'keys' | null {
       const was = pressed;
-      pressed = false;
+      pressed = null;
       return was;
     },
     /** The button: the column opens or goes, or the sheet comes up. */
-    press() {
+    press(event: MouseEvent) {
       if (!wide.current) {
         sheet = true;
         return;
@@ -110,7 +110,8 @@ export function createFilter(name: string) {
         return;
       }
       player.upNext = false;
-      pressed = true;
+      // Pressed by a key, or by a screen reader, it is a click of no clicks.
+      pressed = event.detail === 0 ? 'keys' : 'hand';
       stood.add(name);
     },
     /** The column goes. */

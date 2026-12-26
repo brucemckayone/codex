@@ -66,7 +66,7 @@ vi.mock('$lib/components/player/global-player.svelte', () => ({
   },
   hasPlayerHost: () => true,
 }));
-vi.mock('$lib/components/player/PlayerStage.svelte', () => ({
+vi.mock('../player/Stage.svelte', () => ({
   default: () => {},
 }));
 vi.mock('$lib/components/membership/PayLine.svelte', () => ({
@@ -294,7 +294,7 @@ describe('its home', () => {
   });
 
   it('has the line and the picture of its card from the start, so nothing moves when the rest comes', async () => {
-    const engraving = { paper: '/p.avif', dark: '/d.avif' };
+    const engraving = { paper: '/p.avif', dark: '/d.avif', inks: '' };
     held.portals = [
       { courseId: 'other', kicker: 'Not this one' },
       { courseId: 'course', kicker: 'A slow year', coverEngraving: engraving },
@@ -448,6 +448,62 @@ describe('a practice’s own part', () => {
     expect(words(one('.pa-st'))).toBe(say);
     expect(document.querySelector('.pa-st a, .pa-st button')).toBeNull();
     expect(doneButton().disabled).toBe(false);
+  });
+});
+
+describe('what a practice is about', () => {
+  const ABOUT_IT = {
+    description: 'A slow rite, for the end of a day.',
+    topics: [
+      { name: 'Healing', slug: 'healing' },
+      { name: 'Sound & Vibration', slug: 'sound-vibration' },
+    ],
+  };
+  const inOrder = (a: Element | null, b: Element | null) =>
+    !!a &&
+    !!b &&
+    !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+  it('has its topics as links beside its kind, and its own words under what plays', async () => {
+    await open(['read'], 2, {
+      viewRead: Promise.resolve(part({ ...ABOUT_IT, streamingUrl: '/s.m3u8' })),
+    });
+    expect(words(one('.pa-k'))).toBe(
+      'Recording, 20 min. In Healing, Sound & Vibration.'
+    );
+    expect(
+      [...document.querySelectorAll('.pa-k a')].map((a) =>
+        a.getAttribute('href')
+      )
+    ).toEqual(['/topics/healing', '/topics/sound-vibration']);
+    expect(words(one('.pa-d'))).toBe(ABOUT_IT.description);
+    expect(inOrder(one('.pa-st'), one('.pa-d'))).toBe(true);
+  });
+
+  it('says what a read is about before the read', async () => {
+    await open(['film'], 3, {
+      viewRead: Promise.resolve(
+        part({ ...ABOUT_IT, bodyHtml: '<p>Lie down.</p>' })
+      ),
+    });
+    expect(inOrder(one('.pa-d'), one('.pa-st'))).toBe(true);
+  });
+
+  it('keeps the place of its words over a read while they are on their way', async () => {
+    await open(['film'], 3, { viewRead: NEVER });
+    expect(document.querySelector('.pa-d .skeleton')).not.toBeNull();
+    expect(words(one('.pa-k'))).toBe('Read, 5 min');
+  });
+
+  it.each([
+    ['one with neither', part({ description: null, topics: [] })],
+    ['an older answer', part()],
+    ['one that was not read', { ok: false } as Part],
+  ])('leaves no gap for %s', async (_which, answer) => {
+    await open(['film'], 3, { viewRead: Promise.resolve(answer) });
+    expect(words(one('.pa-k'))).toBe('Read, 5 min');
+    expect(document.querySelector('.pa-k a')).toBeNull();
+    expect(document.querySelector('.pa-d')).toBeNull();
   });
 });
 

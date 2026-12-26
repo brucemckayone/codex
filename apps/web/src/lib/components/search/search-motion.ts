@@ -14,6 +14,11 @@ export interface SearchMotion {
   /** The look's own search screen, read when it is wanted; without it, today's. */
   screen?(): Promise<typeof SearchScreen>;
   /**
+   * Read the screen when somebody goes for it, and not before: for pages most
+   * people only pass through. Without it, it is read once a page has settled.
+   */
+  onlyWhenAsked?: boolean;
+  /**
    * The look keeps a search in the address: `open` is asked when a page is
    * entered at one. Called while the screen's host is made.
    */

@@ -26,7 +26,7 @@
 </script>
 
 <header
-  class="dr-bar"
+  class="dr-bar dr-lift"
   data-lifted={drawIn.lifted ? '' : undefined}
   onfocusin={drawIn.onfocusin}
   {@attach drawIn.follow}

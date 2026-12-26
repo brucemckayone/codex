@@ -19,7 +19,12 @@ import {
   unmount,
 } from '$tests/utils/component-test-utils.svelte';
 
-const at = vi.hoisted(() => ({ url: new URL('https://space.test/pricing') }));
+const at = vi.hoisted(() => ({
+  url: new URL('https://space.test/pricing'),
+  state: {} as Record<string, unknown>,
+  /** What the address bar was changed to, and whether they had left by then. */
+  shown: [] as { address: string; left: boolean }[],
+}));
 const asked = vi.hoisted(() => [] as [string, unknown][]);
 const answers = vi.hoisted(() => ({}) as Record<string, unknown>);
 const stub = vi.hoisted(() => (name: string) => (input: unknown) => {
@@ -35,7 +40,9 @@ vi.mock('$app/state', () => ({
     get url() {
       return at.url;
     },
-    state: {},
+    get state() {
+      return at.state;
+    },
     data: {},
   },
 }));
@@ -45,6 +52,12 @@ vi.mock('$app/navigation', () => ({
   invalidateAll: vi.fn(async () => {}),
   afterNavigate: vi.fn(),
   beforeNavigate: vi.fn(),
+  // As Kit's own: the address bar changes, and the page's address does not. The
+  // step in history keeps the old one, and Back to it opens that.
+  replaceState: (address: string, state: Record<string, unknown>) => {
+    at.shown.push({ address, left: window.location.hash !== '' });
+    at.state = state;
+  },
 }));
 vi.mock('$lib/remote/subscription.remote', () => ({
   createSubscriptionCheckoutSession: stub('checkout'),
@@ -200,6 +213,8 @@ async function both(doing: (look: Look) => Promise<void>) {
   const said: Record<Look, [string, unknown][]> = { today: [], drawn: [] };
   for (const look of LOOKS) {
     asked.length = 0;
+    // Each comes to it afresh, and not by Back.
+    at.state = {};
     await doing(look);
     said[look] = [...asked];
     await shut();
@@ -209,6 +224,9 @@ async function both(doing: (look: Look) => Promise<void>) {
 
 beforeEach(() => {
   at.url = new URL('https://space.test/pricing');
+  at.state = {};
+  at.shown = [];
+  window.location.hash = '';
   asked.length = 0;
   for (const name of Object.keys(answers)) delete answers[name];
   Element.prototype.scrollIntoView = vi.fn();
@@ -305,6 +323,55 @@ test('a year instead of a month: the sum and the date are said before it is conf
   expect(asked.map(([name]) => name)).not.toContain('change');
 });
 
+describe('a checkout that does not go on', () => {
+  test.each(
+    LOOKS
+  )('%s: no answer frees the button, and Try again asks the same', async (look) => {
+    await open(look);
+    answers.checkout = Promise.reject(new TypeError('Failed to fetch'));
+    await press('tier-cta-subscribe', partOf(look, 'Trunk'));
+    expect(asked).toHaveLength(1);
+    answers.checkout = new Promise(() => {});
+    const again = [...document.querySelectorAll('button')].find(
+      (button) => button.textContent?.trim() === m.drawn_try_again()
+    );
+    expect(again?.disabled).toBe(false);
+    again?.click();
+    await settle();
+    expect(asked).toHaveLength(2);
+    expect(asked[1]).toEqual(asked[0]);
+  });
+});
+
+describe('back from Stripe, on a page the browser kept whole', () => {
+  const shown = (persisted: boolean) =>
+    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted }));
+
+  test.each(
+    LOOKS
+  )('%s: the button that sent them there is free again', async (look) => {
+    await open(look);
+    // Leaving is a hash here, so that jsdom can follow it.
+    answers.checkout = { success: true, sessionUrl: '#stripe' };
+    const join = () => press('tier-cta-subscribe', partOf(look, 'Trunk'));
+    await join();
+    expect(window.location.hash).toBe('#stripe');
+    await join();
+    expect(asked).toHaveLength(1);
+
+    // The page as it first opens says the same event, and changes nothing.
+    shown(false);
+    await join();
+    expect(asked).toHaveLength(1);
+
+    shown(true);
+    await settle();
+    await join();
+    expect(asked).toHaveLength(2);
+    window.location.hash = '';
+  });
+});
+
 describe('opened with a plan in the address', () => {
   const opened = (holding?: unknown, signedIn = true) =>
     both((look) => open(look, holding, signedIn));
@@ -349,8 +416,64 @@ describe('opened with a plan in the address', () => {
       true,
     ],
     ['no plan in it', '', undefined, true],
+    ['only how they would pay', '?billingInterval=year', undefined, true],
   ])('asks nothing: %s', async (_what, search, holding, signedIn) => {
     at.url = new URL(`https://space.test/pricing${search}`);
     expect(await opened(holding, signedIn)).toEqual({ today: [], drawn: [] });
+  });
+
+  describe.each(LOOKS)('%s: is acted on once', (look) => {
+    const once = async (answer: () => unknown) => {
+      at.url = new URL(
+        'https://space.test/pricing?tierId=t-crown&billingInterval=year&for=salt-roads'
+      );
+      // Asked for as the page opens, so the answer is ready before it.
+      const said = answer();
+      if (said instanceof Promise) said.catch(() => {});
+      answers.checkout = said;
+      await open(look);
+      expect(asked).toHaveLength(1);
+      // How they would pay and the piece they came from open nothing: they stay.
+      expect(at.shown).toEqual([
+        {
+          address: '/pricing?billingInterval=year&for=salt-roads',
+          left: false,
+        },
+      ]);
+    };
+
+    test.each([
+      ['it goes on', () => ({ success: true, sessionUrl: '#stripe' })],
+      [
+        'it is refused',
+        () => ({ success: false, code: 'INTERNAL_ERROR', status: 500 }),
+      ],
+      [
+        'no answer came',
+        () => Promise.reject(new TypeError('Failed to fetch')),
+      ],
+    ])('%s: and the plan is out of the address', async (_what, answer) => {
+      await once(answer);
+
+      // Another page, and Back to this step of history.
+      await shut();
+      await open(look);
+      expect(asked).toHaveLength(1);
+    });
+
+    test('it goes on: the address is right before they leave', async () => {
+      await once(() => ({ success: true, sessionUrl: '#stripe' }));
+      expect(window.location.hash).toBe('#stripe');
+    });
+  });
+
+  test.each(
+    LOOKS
+  )('%s: a press with no plan in the address leaves the address alone', async (look) => {
+    answers.checkout = { success: true, sessionUrl: '#stripe' };
+    await open(look);
+    await press('tier-cta-subscribe', partOf(look, 'Trunk'));
+    expect(asked).toHaveLength(1);
+    expect(at.shown).toEqual([]);
   });
 });

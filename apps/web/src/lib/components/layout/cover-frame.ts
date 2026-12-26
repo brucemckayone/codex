@@ -11,7 +11,7 @@
  * screen, live, and a phone has none. (`dr-`: a look's own bars, `$lib/look`.)
  */
 const COVERED =
-  '.skip-link, .org-main, .org-footer, .action-bar, .dock, .frame-top, .dr-bar, .dr-foot';
+  '.skip-link, .org-main, .org-footer, .action-bar, .dock, .frame-top, .dr-bar, .dr-foot, .vb, .vf';
 
 const holders = new Set<string>();
 

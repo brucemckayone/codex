@@ -16,23 +16,34 @@ const round = (boxes: readonly Box[]): Edges | null =>
       }
     : null;
 
+/**
+ * The visitors' bar belongs at the page's top. Come back over the page
+ * (`../visit/Start`), it stands somewhere else for a moment: so far from there.
+ */
+function awayBy(element: Element): number {
+  const bar = element.closest('.vb[data-lifted]');
+  const page = bar?.closest('.org-layout');
+  if (!bar || !page) return 0;
+  return bar.getBoundingClientRect().top - page.getBoundingClientRect().top;
+}
+
 /** `whole`: what is not words but a thing, a button or a picture: its own box is where it is. */
 export function linesIn(root: HTMLElement, whole: string) {
   const every = (selector: string, from: HTMLElement | Document = root) => [
     ...from.querySelectorAll<HTMLElement>(selector),
   ];
   /** In the window, from the corner of `root`. */
-  const place = (box: DOMRect): Rect => {
+  const place = (box: DOMRect, away = 0): Rect => {
     const corner = root.getBoundingClientRect();
     return {
       x: box.left - corner.left,
-      y: box.top - corner.top,
+      y: box.top - corner.top - away,
       w: box.width,
       h: box.height,
     };
   };
-  const boxOf = (box: DOMRect): Box => {
-    const { x, y, w, h } = place(box);
+  const boxOf = (box: DOMRect, away: number): Box => {
+    const { x, y, w, h } = place(box, away);
     return [x, y, w, h];
   };
 
@@ -41,15 +52,16 @@ export function linesIn(root: HTMLElement, whole: string) {
    * open.
    */
   function linesOf(element: HTMLElement): Box[] {
+    const away = awayBy(element);
     if (element.matches(whole)) {
       const box = element.getBoundingClientRect();
-      return box.width ? [boxOf(box)] : [];
+      return box.width ? [boxOf(box, away)] : [];
     }
     const range = document.createRange();
     range.selectNodeContents(element);
     return [...range.getClientRects()]
       .filter((box) => box.width > 1)
-      .map(boxOf);
+      .map((box) => boxOf(box, away));
   }
   /** One box round all the lines of it. */
   const wholeOf = (element: HTMLElement): Box[] => {
@@ -59,7 +71,7 @@ export function linesIn(root: HTMLElement, whole: string) {
       : [];
   };
   const rectOf = (element: Element): Rect =>
-    place(element.getBoundingClientRect());
+    place(element.getBoundingClientRect(), awayBy(element));
 
   return {
     every,

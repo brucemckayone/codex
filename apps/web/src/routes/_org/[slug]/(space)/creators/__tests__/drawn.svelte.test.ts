@@ -260,6 +260,16 @@ describe('the title, the tags and what search engines read', () => {
     expect(told).toContain('/explore?creator=luzura');
   });
 
+  test('today’s page past the last one says so too, and leads to the first', () => {
+    open([], { total: 3, page: 9, look: false });
+    expect(words()).toContain('There is nobody on this page.');
+    expect(words()).not.toContain(m.org_creators_empty());
+    expect(links()).toEqual([['To the first page', '/creators']]);
+    if (component) unmount(component);
+    open([], { look: false });
+    expect(words()).toContain(m.org_creators_empty());
+  });
+
   test('a space without a look has today’s page', () => {
     open([LUZURA], { look: false });
     expect(document.querySelector('.pe')).toBeNull();

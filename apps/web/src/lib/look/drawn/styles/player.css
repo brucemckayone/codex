@@ -282,6 +282,12 @@
     order: -1;
     margin-left: 0.7rem;
   }
+  /* The end of the line's row, however much room is left in it. */
+  .film .film__c::after {
+    content: '';
+    order: -1;
+    flex: 0 0 100%;
+  }
   .film__j[data-last] {
     margin-right: auto;
   }
@@ -460,7 +466,7 @@
   opacity: 0.45;
   cursor: default;
 }
-.listen__go button:not(:disabled):hover {
+.listen__go .film__j:not(:disabled):hover {
   background: color-mix(in srgb, var(--color-text) 9%, transparent);
 }
 .listen__go svg {
@@ -475,6 +481,13 @@
 }
 .listen__go .listen__play:hover {
   background: var(--color-interactive-hover);
+}
+.listen__go .listen__play.skeleton {
+  background: var(--color-surface-tertiary);
+  border-radius: 50%;
+}
+.tl[inert] {
+  opacity: 0.45;
 }
 .listen__play:active {
   scale: 0.95;
@@ -507,6 +520,10 @@
 .listen__l {
   margin-top: 0.7rem;
   color: var(--color-text-secondary);
+}
+/* Said once; its row stays, so that nothing moves under the hand that pressed Play. */
+.listen__l[data-gone] {
+  visibility: hidden;
 }
 .listen__l b {
   font-weight: 600;
@@ -550,8 +567,8 @@
   outline-offset: 1rem;
   border-radius: 50%;
 }
-/* Where nothing can be drawn it is seen: after a while, or it would flash each time. */
-.listen:not([data-drawn]) .listen__s {
+/* Where nothing can be drawn it is seen. */
+.listen[data-plain] .listen__s {
   width: min(100%, 22rem);
   height: var(--tap);
   appearance: none;
@@ -559,7 +576,6 @@
   opacity: 1;
   cursor: pointer;
   pointer-events: auto;
-  animation: film-in 0.3s 1.5s both;
 }
 .listen__s::-webkit-slider-runnable-track {
   height: 3px;
@@ -617,6 +633,10 @@
   }
   .listen__go {
     margin-top: 0.8rem;
+  }
+  /* What is over it stays where it is here, and the tools come up from behind the dock. */
+  .listen__l[data-gone] {
+    display: none;
   }
 }
 /* A phone lying down: the title and the buttons come first. */
@@ -775,6 +795,10 @@ html .popover-content.pl-pop {
   font-size: var(--text-sm);
   font-weight: 600;
   color: var(--color-heading);
+}
+.dr-sheet__in .ch[data-same] .ch__h {
+  position: absolute;
+  clip-path: inset(50%);
 }
 .ch__b {
   display: flex;
@@ -962,6 +986,13 @@ html[data-room='full'] .film {
   aspect-ratio: auto;
   clip-path: none;
 }
+/* A finger pulls it off again (`../player/pull.ts`): the page under it does not pan, nor is it loaded again. */
+html[data-room='full'] :is(.film, .listen) {
+  touch-action: pinch-zoom;
+}
+:is(.film, .listen)[data-pulled='whole'] {
+  transform-origin: 50% 0;
+}
 html[data-room='full'] .film__p > img {
   object-fit: contain;
 }
@@ -1121,8 +1152,7 @@ html[data-room='full'] :is(.listen__name, .listen__go, .listen .tl) {
     transition: none;
   }
   .film__w,
-  .listen__play[data-waits]::after,
-  .listen__s {
+  .listen__play[data-waits]::after {
     animation: none !important;
   }
   .listen__c,

@@ -7,7 +7,7 @@
   import Has from './Has.svelte';
   import type { Till } from './props';
   import type { ForPiece } from './read';
-  import { bothPrices, standsWords } from './words';
+  import { actWords, bothPrices, standsWords, theirPrice } from './words';
 
   interface Props {
     /** The plans that are not in the heart. */
@@ -19,14 +19,23 @@
 
   const { others, tiers, till, piece }: Props = $props();
   const uid = $props.id();
+  /** One of them can be moved to now: not while theirs has to be put right first. */
+  const canMove = $derived(
+    !till.standing.loadError &&
+      others.some((tier) => {
+        const words = actWords(planState(tier, tiers, till.standing, till.by), tier.name, till.by, false, till.standing.disputed);
+        return !!words && 'press' in words;
+      })
+  );
 </script>
 
 <section class="pn-others dr-wrap" aria-labelledby="{uid}-h">
   <h2 id="{uid}-h">{m.drawn_plans_others()}</h2>
-  <p class="pn-lead">{m.drawn_plans_others_say()}</p>
+  {#if canMove}<p class="pn-lead">{m.drawn_plans_others_say()}</p>{/if}
   <ul>
     {#each others as tier (tier.id)}
       {@const stands = planState(tier, tiers, till.standing, till.by)}
+      {@const price = stands.current ? theirPrice(till.standing) : bothPrices(tier)}
       {@const word = standsWords(stands, till.standing.periodEnd)}
       <li data-plan={tier.id}>
         <div>
@@ -36,7 +45,7 @@
           <Has {piece} tierId={tier.id} />
         </div>
         <div class="pn-others__a">
-          <p><b>{bothPrices(tier)}</b></p>
+          {#if price}<p><b>{price}</b></p>{/if}
           {#if !till.standing.loadError}<Act {tier} {stands} {till} only={false} />{/if}
         </div>
       </li>

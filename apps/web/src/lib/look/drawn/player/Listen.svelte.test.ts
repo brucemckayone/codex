@@ -93,6 +93,23 @@ function plays() {
   player.onTime(media);
   flushSync();
 }
+/** A finger, down over the stage and off it. */
+function pullsDown(css: string) {
+  const at = (type: string, y: number, time: number) => {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperties(event, {
+      touches: {
+        value: type === 'touchend' ? [] : [{ clientX: 100, clientY: y }],
+      },
+      timeStamp: { value: time },
+    });
+    document.querySelector(css)?.dispatchEvent(event);
+  };
+  at('touchstart', 100, 0);
+  for (let i = 1; i <= 10; i++) at('touchmove', 100 + i * 40, i * 90);
+  at('touchend', 0, 990);
+  flushSync();
+}
 const press = (css: string) => {
   one(css).click();
   flushSync();
@@ -145,6 +162,39 @@ describe('the room', () => {
     expect(media.play).toHaveBeenCalledTimes(1);
   });
 
+  it('stands from the start while it is asked whether it is theirs, and nothing in it is pressed', async () => {
+    const props = $state<{ piece: PlayablePiece; stream: PieceStream | null }>({
+      piece,
+      stream: null,
+    });
+    component = mount(Stage, { target: document.body, props });
+    flushSync();
+    await vi.advanceTimersByTimeAsync(0);
+    const stood = document.querySelector('.listen');
+    expect(stood?.getAttribute('aria-busy')).toBe('true');
+    expect(stood?.hasAttribute('data-plain')).toBe(false);
+    expect(document.querySelector('button.listen__play')).toBeNull();
+    expect(document.querySelector<HTMLElement>('.tl')?.inert).toBe(true);
+    press('.listen__c');
+    expect(media.play).not.toHaveBeenCalled();
+
+    props.stream = stream;
+    flushSync();
+    expect(document.querySelector('.listen')).toBe(stood);
+    expect(stood?.getAttribute('aria-busy')).toBe('false');
+    press('button.listen__play');
+    expect(media.play).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the row of that line when it plays, said to nobody', async () => {
+    await open();
+    press('.listen__play');
+    plays();
+    const row = document.querySelector<HTMLElement>('.listen__l');
+    expect(row?.hasAttribute('data-gone')).toBe(true);
+    expect(row?.inert).toBe(true);
+  });
+
   it('is the button: a press beside the line plays, and pauses', async () => {
     await open();
     press('.listen__c');
@@ -177,6 +227,7 @@ describe('the room', () => {
     drawn.can = false;
     await open();
     expect(one('.listen').hasAttribute('data-drawn')).toBe(false);
+    expect(one('.listen').hasAttribute('data-plain')).toBe(true);
     // The still line says how far they are, as the drawn one would.
     expect(one('.listen__still .on').getAttribute('d')).toMatch(/^M/);
     const line = one<HTMLInputElement>('.listen__s');
@@ -245,6 +296,21 @@ describe('on the whole screen', () => {
     canvas.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
     canvas.click();
     expect(media.pause).toHaveBeenCalledTimes(1);
+  });
+
+  it('is pulled off the whole screen by a finger', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('hover: none'),
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    await open();
+    room.set('full');
+    flushSync();
+    expect(document.documentElement.dataset.room).toBe('full');
+    pullsDown('.listen__c');
+    expect(document.documentElement.dataset.room).toBeUndefined();
+    expect(media.play).not.toHaveBeenCalled();
   });
 
   it('they stay while it is paused', async () => {

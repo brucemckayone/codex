@@ -43,3 +43,13 @@ test('the sidebar beside the search screen stays live', () => {
   coverFrame('search', true);
   expect(inert('.rail')).toBe(false);
 });
+
+test('a visitor’s bar and foot, drawn by a look, are under it too', () => {
+  document.body.innerHTML =
+    '<header class="vb"></header><main class="org-main"></main><footer class="vf"></footer>';
+  coverFrame('search', true);
+  expect(inert('.vb')).toBe(true);
+  expect(inert('.vf')).toBe(true);
+  coverFrame('search', false);
+  expect(inert('.vb')).toBe(false);
+});

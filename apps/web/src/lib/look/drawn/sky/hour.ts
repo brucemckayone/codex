@@ -24,6 +24,26 @@ export interface Light {
   dusk: number;
 }
 
+/** The sun has just come up: what the page before leaves here, after signing in. */
+export const JUST_UP: Light = {
+  night: 0,
+  across: 0.16,
+  up: 0.3,
+  gold: 1,
+  pink: 0.2,
+  dusk: 0,
+};
+
+/** The light on its way from one hour to another, `t` along. */
+export const between = (from: Light, to: Light, t: number): Light => ({
+  night: mix(from.night, to.night, t),
+  across: mix(from.across, to.across, t),
+  up: mix(from.up, to.up, t),
+  gold: mix(from.gold, to.gold, t),
+  pink: mix(from.pink, to.pink, t),
+  dusk: mix(from.dusk, to.dusk, t),
+});
+
 /** 51.5 degrees north, in radians. */
 const LATITUDE = 0.899;
 /** Hours of light after the sun has set, and before it rises. */

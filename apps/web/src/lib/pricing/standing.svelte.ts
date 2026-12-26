@@ -8,6 +8,7 @@
  * and a change of plan flip it before the server has answered.
  */
 import { untrack } from 'svelte';
+import { paysNow } from '$lib/membership/plan';
 import { openBillingPortal } from '$lib/remote/account.remote';
 import {
   reactivateSubscription,
@@ -36,6 +37,9 @@ export type SubscriptionEnvelope = {
     cancelAtPeriodEnd?: boolean;
     currentPeriodEnd?: string | Date;
     billingInterval?: 'month' | 'year' | string;
+    /** What each period bills, and what it billed until a cheaper plan was chosen (`paysNow`). */
+    amountCents?: number;
+    heldAmountCents?: number | null;
     /** A move to a cheaper plan waiting for the renewal (Codex-2hxff.16). */
     pendingTierChange?: PendingTierChange | null;
     /** Set while a payment dispute on it is open: the server refuses any change (Codex-2hxff.60). */
@@ -64,6 +68,10 @@ function readSubscription(envelope: SubscriptionEnvelope | undefined) {
     billingInterval: (interval === 'month' || interval === 'year'
       ? interval
       : null) as BillingInterval | null,
+    paysCents:
+      typeof sub?.amountCents === 'number'
+        ? paysNow({ ...sub, amountCents: sub.amountCents })
+        : null,
     pendingMove: sub?.pendingTierChange ?? null,
     disputed: !!sub?.disputedAt,
   };
@@ -97,6 +105,7 @@ export function createStanding(deps: StandingDeps) {
   let cancelAtPeriodEnd = $state(seed.cancelAtPeriodEnd);
   let periodEnd = $state<string | null>(seed.periodEnd);
   let billingInterval = $state<BillingInterval | null>(seed.billingInterval);
+  let paysCents = $state<number | null>(seed.paysCents);
   let tierName = $state<string | null>(seed.tierName);
   // A move to a cheaper plan that waits for the renewal (Codex-2hxff.16).
   // The member keeps `tierId`, and its access, until then.
@@ -142,6 +151,7 @@ export function createStanding(deps: StandingDeps) {
     cancelAtPeriodEnd = next.cancelAtPeriodEnd;
     periodEnd = next.periodEnd;
     billingInterval = next.billingInterval;
+    paysCents = next.paysCents;
     pendingMove = next.pendingMove;
     disputed = next.disputed;
   }
@@ -258,6 +268,10 @@ export function createStanding(deps: StandingDeps) {
     get billingInterval() {
       return billingInterval;
     },
+    /** What they pay each time, by `billingInterval`: theirs, which need not be the plan's price today. Null when it is not known. */
+    get paysCents() {
+      return paysCents;
+    },
     get periodEnd() {
       return periodEnd;
     },
@@ -265,11 +279,11 @@ export function createStanding(deps: StandingDeps) {
     get loadError() {
       return loadError;
     },
-    /** How it stands: active, set to end, unpaid, paused. Null with no plan. */
     /** A payment for it is being looked into: nothing about it can be changed until that is settled. */
     get disputed() {
       return disputed;
     },
+    /** How it stands: active, set to end, unpaid, paused. Null with no plan. */
     get effective() {
       return effective;
     },
@@ -314,19 +328,25 @@ export function createStanding(deps: StandingDeps) {
     },
     /**
      * A change of plan shown before it is answered: both the plan and its
-     * billing may move in one. Null leaves either as it is. Gives how to put
-     * them back.
+     * billing may move in one. Null leaves either as it is. What they pay goes
+     * with them, and is not known where the change does not say. Gives how to
+     * put them back.
      */
     flip(next: {
       tierId: string | null;
       billingInterval: BillingInterval | null;
+      paysCents?: number;
     }): () => void {
-      const was = { tierId, billingInterval };
+      const was = { tierId, billingInterval, paysCents };
       if (next.tierId !== null) tierId = next.tierId;
       if (next.billingInterval !== null) billingInterval = next.billingInterval;
+      if (next.tierId !== null || next.billingInterval !== null) {
+        paysCents = next.paysCents ?? null;
+      }
       return () => {
         tierId = was.tierId;
         billingInterval = was.billingInterval;
+        paysCents = was.paysCents;
       };
     },
     /** A change that starts now replaces any that waited (a same-price switch, Q4). */

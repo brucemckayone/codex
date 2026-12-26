@@ -6,11 +6,23 @@
  */
 import { sheetIsHere } from '../sheet-is-here';
 import { FONTS } from './fonts';
+import { groundOf } from './lands';
 import Lost from './parts/Lost.svelte';
+import { Player } from './player/small';
+import { visitorSearchMotion } from './search/way';
 import sheet from './styles/visit.css?url';
 import End from './visit/End.svelte';
 import Start from './visit/Start.svelte';
 
 export async function visit() {
-  return { fonts: FONTS, sheets: [await sheetIsHere(sheet)], Start, End, Lost };
+  return {
+    fonts: FONTS,
+    sheets: [await sheetIsHere(sheet)],
+    groundOf,
+    Start,
+    End,
+    Lost,
+    Player,
+    searchMotion: visitorSearchMotion,
+  };
 }

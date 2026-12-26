@@ -139,14 +139,38 @@ describe('what they hold', () => {
   });
 
   it('puts back both the plan and its billing after a change is refused', () => {
-    open(held());
+    open(held({ amountCents: 1200 }));
     const putBack = standing.flip({ tierId: 'plus', billingInterval: null });
     expect([standing.tierId, standing.billingInterval]).toEqual([
       'plus',
       'month',
     ]);
+    // What the new one costs them was not said, so the old sum is not either.
+    expect(standing.paysCents).toBeNull();
     putBack();
     expect(standing.tierId).toBe('pro');
+    expect(standing.paysCents).toBe(1200);
+  });
+
+  it('knows what they pay: with a change made now, and not with one that waits', () => {
+    open(held({ amountCents: 1200 }));
+    standing.flip({ tierId: null, billingInterval: null });
+    expect(standing.paysCents).toBe(1200);
+    standing.flip({
+      tierId: 'plus',
+      billingInterval: 'year',
+      paysCents: 24000,
+    });
+    expect(standing.paysCents).toBe(24000);
+    // The row a command answered with: its next bill is another sum.
+    standing.take(
+      held({
+        amountCents: 500,
+        heldAmountCents: 1200,
+        pendingTierChange: { kind: 'plan' } as never,
+      }).data as never
+    );
+    expect(standing.paysCents).toBe(1200);
   });
 });
 

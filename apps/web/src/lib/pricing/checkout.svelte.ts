@@ -4,10 +4,12 @@
  * to be said where the look says it, with Try again where that can work.
  */
 import { tick } from 'svelte';
-import { invalidateAll } from '$app/navigation';
+import { invalidateAll, replaceState } from '$app/navigation';
+import { page } from '$app/state';
+import { logger } from '$lib/observability';
 import { createSubscriptionCheckoutSession } from '$lib/remote/subscription.remote';
 import type { SubscriptionTier } from '$lib/types';
-import { type BillingInterval, signInToSubscribe } from './offer';
+import { type BillingInterval, signInToSubscribe, withoutPlan } from './offer';
 import {
   describeRefusal,
   failureOf,
@@ -36,6 +38,7 @@ export interface CheckoutNeeds {
 /** After this many failures of one plan, other ways out are offered too. */
 const TIMES_BEFORE_HELP = 3;
 
+/** Call it while the page is made. */
 export function createCheckout(needs: CheckoutNeeds) {
   const leave =
     needs.leave ??
@@ -46,11 +49,53 @@ export function createCheckout(needs: CheckoutNeeds) {
   /** The plan a checkout is being opened for. */
   let opening = $state<string | null>(null);
   let refusal = $state<Refusal | null>(null);
+  /** The plan it is of. */
+  let refusedPlan = $state<string | null>(null);
   /** The plan last tried, for Try again without going back to the cards. */
   let lastTried = $state<string | null>(null);
   let failures = $state(0);
 
+  // Back from Stripe, the browser may give them this page as they left it, with
+  // the button still on its way there. Nothing else runs again then.
+  $effect(() => {
+    const back = ({ persisted }: PageTransitionEvent) => {
+      if (persisted) opening = null;
+    };
+    window.addEventListener('pageshow', back);
+    return () => window.removeEventListener('pageshow', back);
+  });
+
+  const ask = async (tier: SubscriptionTier) =>
+    createSubscriptionCheckoutSession({
+      tierId: tier.id,
+      billingInterval: needs.interval(),
+      organizationId: needs.org().id,
+    });
+
+  /**
+   * The plan in the address has been asked for, whatever came of it: it goes
+   * out of there, or the page would ask again by itself each time it opens, and
+   * nobody could get back to the plans from Stripe. The mark is for Back within
+   * the app: Kit goes to the address this step had, not to the one put in its
+   * place. Once an answer is in, for Kit cannot do it while the page starts.
+   */
+  function planAsked() {
+    const at = needs.at();
+    if (!at.searchParams.has('tierId')) return;
+    try {
+      replaceState(withoutPlan(at), { ...page.state, planAsked: true });
+    } catch (error) {
+      // No reason to keep them from paying.
+      logger.warn('pricing: the plan could not be taken out of the address', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
   async function subscribe(tier: SubscriptionTier) {
+    // One at a time, whichever plan and whichever button is pressed.
+    if (opening !== null) return;
+
     if (!needs.signedIn()) {
       leave(signInToSubscribe(needs.at(), tier.id, needs.interval()));
       return;
@@ -61,6 +106,7 @@ export function createCheckout(needs: CheckoutNeeds) {
     // AlreadySubscribedError on the checkout worker.
     if (needs.standing.loadError) {
       refusal = standingUnknown();
+      refusedPlan = tier.id;
       return;
     }
 
@@ -69,18 +115,19 @@ export function createCheckout(needs: CheckoutNeeds) {
     lastTried = tier.id;
     opening = tier.id;
     refusal = null;
-    const result = await createSubscriptionCheckoutSession({
-      tierId: tier.id,
-      billingInterval: needs.interval(),
-      organizationId: needs.org().id,
-    });
-    if (!result.success) {
+    // Null when no answer came: the line dropped, or our server is out. That is
+    // a failure like another, and opening a checkout charges nothing, so it can
+    // be tried again.
+    const result = await ask(tier).catch(() => null);
+    planAsked();
+    if (!result?.success) {
       failures += 1;
       refusal = describeRefusal(
-        failureOf(result),
+        result ? failureOf(result) : {},
         'checkout',
         needs.org().name
       );
+      refusedPlan = tier.id;
       opening = null;
       if (refusal.refreshPlans) invalidateAll();
       await tick();
@@ -101,6 +148,10 @@ export function createCheckout(needs: CheckoutNeeds) {
     get refusal() {
       return refusal;
     },
+    /** The plan the refusal is of: it stands with that one, and so does Try again. */
+    get refusedPlan() {
+      return refusal ? refusedPlan : null;
+    },
     /** Try again can work, and there is a plan to try. */
     get retryable() {
       return refusal?.retryable === true && lastTried !== null;
@@ -116,12 +167,12 @@ export function createCheckout(needs: CheckoutNeeds) {
     },
     /**
      * Back from signing in, with the plan they had pressed in the address:
-     * the checkout opens by itself. For somebody still signed out, or a plan
-     * no longer sold, nothing happens.
+     * the checkout opens by itself, once. For somebody still signed out, or a
+     * plan no longer sold, nothing happens.
      */
     comeBack(tierId: string | null) {
       const tier = byId(tierId);
-      if (tier && needs.signedIn()) subscribe(tier);
+      if (tier && needs.signedIn() && !page.state.planAsked) subscribe(tier);
     },
     dismiss() {
       refusal = null;

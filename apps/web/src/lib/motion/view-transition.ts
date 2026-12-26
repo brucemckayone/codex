@@ -33,7 +33,7 @@ import {
 /** `document.startViewTransition`, as this helper calls it. */
 type StartViewTransition = (
   update: () => Promise<void>
-) => Pick<ViewTransition, 'finished' | 'skipTransition'>;
+) => Pick<ViewTransition, 'ready' | 'finished' | 'skipTransition'>;
 
 export interface TransitionEnv {
   /** The browser's `startViewTransition`, bound; undefined where it has none. */
@@ -132,6 +132,8 @@ export function pageTransition(
         () => transition.skipTransition(),
         SKIP_AFTER_MS
       );
+      // Skipped, it is never ready: the page is there all the same.
+      transition.ready.catch(() => {});
       transition.finished
         .finally(() => {
           clearTimeout(safety);

@@ -31,6 +31,8 @@ export interface DrawnPieceProps {
     contentBodyUnavailable?: boolean;
     withdrawnHeld?: ContentHeld | null;
     topic?: { name: string; slug: string } | null;
+    /** All it is filed under, in the space's order; `topic` is the first. */
+    topics?: readonly { name: string; slug: string }[];
   };
   opened: OpenedPiece<Parameters<typeof pieceOf>[0]>;
 }

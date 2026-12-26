@@ -147,6 +147,12 @@ const SIZED_AT_DECLARATION: Record<
       /const face = \$derived\([^;]*getThumbnailUrl\(maker\.avatarUrl, 'sm'\)/,
     ],
   },
+  // Somebody who makes things here, beside their words.
+  'lib/look/drawn/people/Person.svelte': {
+    face: [
+      /const face = \$derived\([^;]*getThumbnailUrl\(person\.avatarUrl, 'sm'\)/,
+    ],
+  },
   // The space's own mark in the sun over the lake, shipped with the look: one
   // file, drawn at the size it is shown.
   'lib/look/drawn/joining/Shell.svelte': {
