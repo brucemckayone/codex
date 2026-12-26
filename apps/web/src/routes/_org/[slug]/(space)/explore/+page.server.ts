@@ -25,7 +25,7 @@ import { logReadFailure } from '$lib/server/read-failure';
 import { toTopicItem } from '$lib/server/topic-item';
 import type { PageServerLoad } from './$types';
 import { readForInside } from './inside.server';
-import { readForVisitor } from './visitor.server';
+import { readForVisitor, type VisitorExplore } from './visitor.server';
 
 const VALID_TYPES = ['video', 'audio', 'written'] as const;
 const VALID_SORTS = [
@@ -108,12 +108,27 @@ function publicList(asked: {
 type ExploreTopic = Pick<TopicItem, 'name' | 'description' | 'coverImageUrl'>;
 
 /**
+ * What a drawn page is given beside today's fields. Its type is written out:
+ * this app has no null checks, so a bare `null` in what a load returns is
+ * `any`, and one of these made the page's whole data `any` with it.
+ */
+interface Beside {
+  /** Each part of a first page for somebody inside, on its way. */
+  first: FirstReads | null;
+  /** Today's lists, for the brand page (`todayBeside`). */
+  today: Promise<Today | null> | null;
+  visitor: VisitorExplore | null;
+}
+const NOTHING_BESIDE: Beside = { first: null, today: null, visitor: null };
+
+/**
  * What today's fields hold where the look draws the page and nothing was read
  * for them. It says so (`notRead`): a page that finds it must draw today's
  * Explore after all opens the address afresh (`+page.ts`), and never shows it
  * empty. A whole document never says it, so that can only happen once.
  */
 const NOT_ASKED = {
+  ...NOTHING_BESIDE,
   content: { items: [] as BrowseContentItem[], total: 0 },
   journeys: [] as JourneyCardView[],
   categoryOptions: [] as Array<{ name: string; slug: string }>,
@@ -129,8 +144,6 @@ const NOT_ASKED = {
     page: 1,
   },
   limit: PAGE_LIMIT,
-  first: null as FirstReads | null,
-  today: null as ReturnType<typeof todayBeside> | null,
 };
 
 /**
@@ -168,7 +181,7 @@ export const load: PageServerLoad = async (event) => {
   // own sets, which the browser holds; not inside, it asks for a visitor's.
   if (place && place.inside === null) {
     event.setHeaders(CACHE_HEADERS.PRIVATE);
-    return { ...NOT_ASKED, notRead: true, visitor: null };
+    return { ...NOT_ASKED, notRead: true };
   }
   // On a whole document nothing is held yet: each part is on its way by
   // itself, and the page is sent without waiting for any.
@@ -177,7 +190,6 @@ export const load: PageServerLoad = async (event) => {
     return {
       ...NOT_ASKED,
       notRead: false,
-      visitor: null,
       first: readForInside(place),
       today: mayBeFramed(event.request) ? todayBeside(event, place.org) : null,
     };
@@ -198,7 +210,11 @@ export const load: PageServerLoad = async (event) => {
     };
   }
   const { org } = await event.parent();
-  return readToday(event, org);
+  return {
+    ...NOTHING_BESIDE,
+    notRead: false,
+    ...(await readToday(event, org)),
+  };
 };
 
 /**
@@ -210,7 +226,7 @@ export const load: PageServerLoad = async (event) => {
 function todayBeside(
   { url, locals, platform, cookies }: Asked,
   org: { id: string; slug: string }
-) {
+): Promise<Today | null> {
   // The page has said how it is kept already.
   const setHeaders = () => {};
   return readToday({ url, locals, platform, cookies, setHeaders }, org).catch(
@@ -225,6 +241,7 @@ function todayBeside(
   );
 }
 
+type Today = Awaited<ReturnType<typeof readToday>>;
 type Asked = Pick<
   Parameters<PageServerLoad>[0],
   'url' | 'locals' | 'platform' | 'cookies'
@@ -521,10 +538,6 @@ async function readToday(
     : null;
 
   return {
-    notRead: false,
-    visitor: null,
-    first: null,
-    today: null,
     content: {
       items: contentResult?.items ?? [],
       total: contentResult?.pagination?.total ?? 0,

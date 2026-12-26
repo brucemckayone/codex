@@ -70,8 +70,13 @@ export const load: PageLoad = async (event) => {
     // The brand page tries today's look on: its lists came beside the drawn page's.
     const beside = await data.today;
     if (data.today && !beside) error(503, m.drawn_pieces_failed());
-    const today = beside ?? data;
-    return { ...today, shows: 'today' as const, drawn: null, visitor: null };
+    return {
+      ...data,
+      ...beside,
+      shows: 'today' as const,
+      drawn: null,
+      visitor: null,
+    };
   }
 
   const { fromToday } = await import('$lib/look/drawn/explore/choose');
