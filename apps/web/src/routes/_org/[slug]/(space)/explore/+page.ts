@@ -12,9 +12,10 @@
  * `?category=`, `?creator=`), and links to it are everywhere. A visitor keeps
  * them. Somebody inside is sent on, once, to the address that shows the same.
  */
-import { redirect } from '@sveltejs/kit';
+import { error, redirect } from '@sveltejs/kit';
 import { drawnPage } from '$lib/look/pages';
 import { placeSets } from '$lib/org-copy/place-sets';
+import * as m from '$paraglide/messages';
 import type { PageLoad } from './$types';
 
 /** Null when it could not be asked: the page then opens its address afresh. */
@@ -65,8 +66,13 @@ export const load: PageLoad = async (event) => {
   // Nothing was read for today's page (`notRead`), and this tab draws it: the
   // page opens its address afresh. Not here: a load also runs for a link that
   // somebody only passes over.
-  if (!drawn)
-    return { ...data, shows: 'today' as const, drawn: null, visitor: null };
+  if (!drawn) {
+    // The brand page tries today's look on: its lists came beside the drawn page's.
+    const beside = await data.today;
+    if (data.today && !beside) error(503, m.drawn_pieces_failed());
+    const today = beside ?? data;
+    return { ...today, shows: 'today' as const, drawn: null, visitor: null };
+  }
 
   const { fromToday } = await import('$lib/look/drawn/explore/choose');
   if (fromToday(params) !== null) {

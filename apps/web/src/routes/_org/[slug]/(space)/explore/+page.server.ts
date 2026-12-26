@@ -130,12 +130,15 @@ const NOT_ASKED = {
   },
   limit: PAGE_LIMIT,
   first: null as FirstReads | null,
+  today: null as ReturnType<typeof todayBeside> | null,
 };
 
 /**
  * Whether this page may stand in the studio's brand page, which opens the
- * real address in a frame and may try today's look on it. A browser that does
- * not say how it opens a page may be doing that.
+ * real address in a frame and may try today's look on it: only for that are
+ * today's lists read at all (`todayBeside`). A browser that does not say how
+ * it opens a page may be doing that: an older one, and every one of them on an
+ * address that is not https.
  */
 const mayBeFramed = ({ headers }: Request) =>
   headers.get('sec-fetch-dest') !== 'document';
@@ -169,13 +172,14 @@ export const load: PageServerLoad = async (event) => {
   }
   // On a whole document nothing is held yet: each part is on its way by
   // itself, and the page is sent without waiting for any.
-  if (place?.inside && !mayBeFramed(event.request)) {
+  if (place?.inside) {
     event.setHeaders(CACHE_HEADERS.PRIVATE);
     return {
       ...NOT_ASKED,
       notRead: false,
       visitor: null,
       first: readForInside(place),
+      today: mayBeFramed(event.request) ? todayBeside(event, place.org) : null,
     };
   }
   // Somebody who has not joined: all there is, once. Nothing of the address is
@@ -193,8 +197,50 @@ export const load: PageServerLoad = async (event) => {
       visitor,
     };
   }
-  const { url, setHeaders, parent, locals, platform, cookies } = event;
-  const { org } = await parent();
+  const { org } = await event.parent();
+  return readToday(event, org);
+};
+
+/**
+ * Today's lists for a page that draws none of them, unless the brand page is
+ * trying today's look on it: handed over on their way, so it neither waits for
+ * them nor fails with them. Null when they could not be read, which `+page.ts`
+ * says once it is known that today's page is the one to draw.
+ */
+function todayBeside(
+  { url, locals, platform, cookies }: Asked,
+  org: { id: string; slug: string }
+) {
+  // The page has said how it is kept already.
+  const setHeaders = () => {};
+  return readToday({ url, locals, platform, cookies, setHeaders }, org).catch(
+    (error: unknown) => {
+      logReadFailure(
+        "Explore: today's lists not read",
+        { orgId: org.id },
+        error
+      );
+      return null;
+    }
+  );
+}
+
+type Asked = Pick<
+  Parameters<PageServerLoad>[0],
+  'url' | 'locals' | 'platform' | 'cookies'
+>;
+
+/** Today's page, as every other space draws it. The address is read before anything is waited for. */
+async function readToday(
+  {
+    url,
+    setHeaders,
+    locals,
+    platform,
+    cookies,
+  }: Asked & Pick<Parameters<PageServerLoad>[0], 'setHeaders'>,
+  org: { id: string; slug: string }
+) {
   const api = createServerApi(platform, cookies);
 
   // Extract and validate URL search params. `q` and `category` are bounded to
@@ -477,7 +523,8 @@ export const load: PageServerLoad = async (event) => {
   return {
     notRead: false,
     visitor: null,
-    first: null as FirstReads | null,
+    first: null,
+    today: null,
     content: {
       items: contentResult?.items ?? [],
       total: contentResult?.pagination?.total ?? 0,
@@ -497,4 +544,4 @@ export const load: PageServerLoad = async (event) => {
     },
     limit: PAGE_LIMIT,
   };
-};
+}
