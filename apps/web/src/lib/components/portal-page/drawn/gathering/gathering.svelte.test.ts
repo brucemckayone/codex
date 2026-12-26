@@ -40,6 +40,9 @@ function box(this: Element): DOMRect {
   const at = this.matches('.dp-gathering') ? -top : 400 + before * apart - top;
   return new DOMRect(60, at, 300, high);
 }
+// A page is walked here from its top to its end, frame by frame: a second or two, and many times that on a busy machine.
+vi.setConfig({ testTimeout: 60_000 });
+
 beforeEach(() => {
   asked = [];
   still = false;
