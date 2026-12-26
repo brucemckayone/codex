@@ -29,6 +29,7 @@ import {
   pushState,
 } from '$app/navigation';
 import { navigating, page } from '$app/state';
+import { entry } from './entry';
 import { fellThrough } from './quick-press';
 
 interface Raised {
@@ -67,9 +68,7 @@ let takesPlace: string | null = null;
 let leaving = false;
 
 /** How many steps the browser's entry says it has under it. */
-const depth = (): number =>
-  (history.state?.['sveltekit:states'] as App.PageState | undefined)?.raised ??
-  0;
+const depth = (): number => entry().raised ?? 0;
 
 function back(steps: number, off: number): void {
   asked = off;
@@ -301,10 +300,12 @@ export function watchSteps(): void {
     setTimeout(settle);
   });
   // The page was loaded again, or come back to from another site, at a step
-  // whose thing is gone with the old one. After Kit's router is up.
+  // whose thing is gone with the old one, the phone's Menu too. Search is
+  // opened again on its own (`../search/at`). After Kit's router is up.
   onMount(() => {
     const soon = setTimeout(() => {
-      const steps = depth();
+      const menu = entry().frame === 'you' && page.state.frame !== 'you';
+      const steps = depth() + (menu ? 1 : 0);
       if (steps > 0 && standing.length === 0) history.go(-steps);
     });
     // Up next takes the page along, in its place (`GlobalPlayer`): the same

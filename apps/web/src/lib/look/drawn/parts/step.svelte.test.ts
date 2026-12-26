@@ -566,6 +566,22 @@ describe('when the browser is not as one would have it', () => {
     });
   });
 
+  it('the page is loaded again with the Menu open: its step goes too, and Search’s stays', async () => {
+    const frame = () => history.state?.['sveltekit:states']?.frame;
+    if (mounted) await unmount(mounted);
+    kit.write('pushState', '', { frame: 'search' });
+    kit.page.state = {};
+    mounted = mount(StepHarness, { target: document.body, props: { up } });
+    await rest(60);
+    expect(frame()).toBe('search');
+    await unmount(mounted);
+    kit.write('pushState', '', { frame: 'you' });
+    kit.page.state = {};
+    mounted = mount(StepHarness, { target: document.body, props: { up } });
+    await rest(60);
+    expect(frame()).toBe('search');
+  });
+
   it('the page is loaded again at a step: it goes back to where its thing stood', async () => {
     if (mounted) await unmount(mounted);
     kit.write('pushState', '', { raised: 1 });
