@@ -105,18 +105,29 @@ function phonesOwn(el: HTMLElement): boolean {
   return true;
 }
 
+/** How wide a film's picture is in a box: whole in it, in its middle. */
+const across = (box: DOMRect, shape: number) =>
+  Math.min(box.width, box.height * shape);
+
+/**
+ * Picture to picture, not box to box: on a phone the page has the film's own
+ * shape and the screen stands upright, and box to box would stretch it.
+ */
 function grow({ el, film }: Standing, from: DOMRect): void {
   if (!film || !el.animate || reducedMotion()) return;
   const to = el.getBoundingClientRect();
   if (!to.width || !from.width) return;
   const x = from.left + from.width / 2 - to.left - to.width / 2;
   const y = from.top + from.height / 2 - to.top - to.height / 2;
+  const { videoWidth, videoHeight } = el.querySelector('video') ?? {};
+  const shape = videoWidth && videoHeight ? videoWidth / videoHeight : 16 / 9;
+  const size = across(from, shape) / across(to, shape);
+  // Back on the page it flies over the words; on the screen it is over all.
+  const over = is === 'full' ? {} : { zIndex: 2 };
   el.animate(
     [
-      {
-        transform: `translate(${x}px, ${y}px) scale(${from.width / to.width}, ${from.height / to.height})`,
-      },
-      { transform: 'none' },
+      { transform: `translate(${x}px, ${y}px) scale(${size})`, ...over },
+      { transform: 'none', ...over },
     ],
     { duration: GROW_MS, easing: 'cubic-bezier(.3, .05, .15, 1)' }
   );

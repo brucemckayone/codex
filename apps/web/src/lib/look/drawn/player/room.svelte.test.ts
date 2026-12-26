@@ -182,3 +182,38 @@ describe('the page goes', () => {
     expect(html.dataset.room).toBeUndefined();
   });
 });
+
+describe('the film on its way', () => {
+  /** A phone: the film lies on the page, and the screen stands upright. */
+  function phone() {
+    page();
+    const animate = vi.fn();
+    film().animate = animate;
+    film().getBoundingClientRect = () =>
+      html.dataset.room === 'full'
+        ? new DOMRect(0, 0, 390, 844)
+        : new DOMRect(0, 79, 390, 219.375);
+    return () => animate.mock.lastCall?.[0] as Keyframe[];
+  }
+
+  it('keeps its shape, to the whole screen and back', () => {
+    const frames = phone();
+    room.set('full');
+    // The picture is as wide on both, so it only comes down to the middle.
+    expect(frames()[0]?.transform).toBe('translate(0px, -233.3125px) scale(1)');
+    expect(frames()[0]?.zIndex).toBeUndefined();
+    room.set(null);
+    expect(frames()[0]?.transform).toBe('translate(0px, 233.3125px) scale(1)');
+    // Over the words it flies across.
+    expect(frames().map(({ zIndex }) => zIndex)).toEqual([2, 2]);
+  });
+
+  it('comes from where a finger let it go', () => {
+    const frames = phone();
+    room.set('full');
+    room.set(null, new DOMRect(19.5, 290, 351, 759.6));
+    expect(frames()[0]?.transform).toBe(
+      'translate(0px, 481.1125px) scale(0.9)'
+    );
+  });
+});
