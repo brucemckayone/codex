@@ -239,6 +239,23 @@ test('near its end: only it is finished, not the next one', async () => {
   expect(kept('b')).toEqual([]);
 });
 
+test('it ends and the next one begins by itself: the end is its own', async () => {
+  player.queue = [piece('b')];
+  // An element that has ended stands still, and says so to the player first.
+  time = LONG;
+  paused = true;
+  vi.spyOn(HTMLMediaElement.prototype, 'ended', 'get').mockReturnValue(true);
+  film().dispatchEvent(new Event('ended'));
+  flushSync();
+  await moment();
+  expect(player.piece?.id).toBe('b');
+  expect(kept('b')).toEqual([]);
+  expect(kept('a').at(-1)).toBe(LONG);
+  await comes('b');
+  expect(kept('b')).toEqual([]);
+  expect(kept('a').at(-1)).toBe(LONG);
+});
+
 test('two presses, one after the other: from then on only the last one’s place is kept', async () => {
   film().pause();
   await moment();
