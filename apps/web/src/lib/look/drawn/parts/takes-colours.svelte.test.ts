@@ -20,9 +20,12 @@ const engraving = {
   dark: 'http://cdn.test/cover/ink-dark.webp',
 };
 
+/** The drawing, asked for as a mask asks. */
+const LINES = `${engraving.dark} as a mask`;
+
 /** Every photograph that was asked for, and whether it can be read. */
 let asked: string[] = [];
-let readable = true;
+let unreadable: string | null = null;
 let component: ReturnType<typeof mount> | null = null;
 let host: HTMLElement;
 
@@ -68,7 +71,7 @@ async function point(x = 60, y = 50, pointerType = 'mouse') {
 
 beforeEach(() => {
   asked = [];
-  readable = true;
+  unreadable = null;
   less.reducedMotion.mockReturnValue(false);
   vi.stubGlobal('CSS', { supports: () => true, registerProperty: vi.fn() });
   vi.stubGlobal(
@@ -76,16 +79,18 @@ beforeEach(() => {
     class {
       naturalWidth = 400;
       naturalHeight = 300;
+      crossOrigin: string | null = null;
       #src = '';
       get src() {
         return this.#src;
       }
       set src(url: string) {
         this.#src = url;
-        asked.push(url);
+        asked.push(this.crossOrigin ? `${url} as a mask` : url);
       }
       decode = async () => {
-        if (!readable) throw new Error('not there');
+        if (this.#src !== unreadable) return;
+        throw new Error('not there, or not to be read from here');
       };
     }
   );
@@ -102,7 +107,7 @@ describe('a portal’s drawing', () => {
     expect(colours()).toBeNull();
     await point();
     await point(80, 60);
-    expect(asked).toEqual([COVER]);
+    expect(asked).toEqual([COVER, LINES]);
     expect(host.querySelectorAll('[data-its-colours]')).toHaveLength(1);
   });
 
@@ -163,10 +168,10 @@ describe('a portal’s drawing', () => {
   });
 
   it('stays as it is where its colours cannot be read, or not be cut to its lines', async () => {
-    readable = false;
+    unreadable = COVER;
     draw();
     await point();
-    expect(asked).toEqual([COVER]);
+    expect(asked).toEqual([COVER, LINES]);
     expect(colours()).toBeNull();
     drop();
     asked = [];
@@ -174,6 +179,15 @@ describe('a portal’s drawing', () => {
     draw();
     await point();
     expect(asked).toEqual([]);
+  });
+
+  it('never lays the bare photograph where its lines may not be read', async () => {
+    unreadable = engraving.dark;
+    draw();
+    await point();
+    await point(80, 60);
+    expect(asked).toEqual([COVER, LINES]);
+    expect(colours()).toBeNull();
   });
 
   it('takes them along when it goes', async () => {

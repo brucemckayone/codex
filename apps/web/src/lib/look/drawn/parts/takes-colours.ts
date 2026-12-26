@@ -85,8 +85,14 @@ export function takesColours(
       const asked = new Image();
       photo = asked;
       asked.src = url;
+      // A mask reads its picture across addresses, which an <img> need not be
+      // let to. Refused, a browser leaves the mask out and the bare photograph
+      // would lie there: so it is read that way first.
+      const lines = new Image();
+      lines.crossOrigin = 'anonymous';
+      lines.src = img.src;
       try {
-        await asked.decode();
+        await Promise.all([asked.decode(), lines.decode()]);
       } catch {
         return;
       }
