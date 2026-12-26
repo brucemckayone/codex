@@ -129,7 +129,33 @@ function play(host: HTMLElement, was: ReadonlyMap<string, Seen>) {
   );
 }
 
+/** After this a press has nothing to do with what changes, and they may be elsewhere on the page. */
+const STILL_THEIRS_MS = 4000;
+
+/** Where everything stood as they pressed, and where its list did. */
+interface Pressed {
+  seen: Map<string, Seen>;
+  host: DOMRect;
+  at: number;
+}
+
+/** The same places on the screen as it is now: they can have scrolled while the page was on its way. */
+function placesNow({ seen, host: then }: Pressed, now: DOMRect) {
+  const dx = now.left - then.left;
+  const dy = now.top - then.top;
+  return new Map(
+    [...seen].map(([key, { el, box }]) => [
+      key,
+      { el, box: new DOMRect(box.x + dx, box.y + dy, box.width, box.height) },
+    ])
+  );
+}
+
 /**
+ * Where each stood is read as they press, and at Back. Not in `$effect.pre`:
+ * with Svelte's async mode, which this app has, a list is drawn again before
+ * that runs. It read the new places, and nothing was ever seen to move.
+ *
  * @param host - What the list is drawn in.
  * @param choice - What was chosen, as one string: a change of it is seen.
  * @param calm - True while a change is not to be seen (they are typing).
@@ -139,26 +165,38 @@ export function closesUp(
   choice: () => string,
   calm: () => boolean = () => false
 ): void {
-  let was: Map<string, Seen> | null = null;
+  let pressed: Pressed | null = null;
   let stood: string | null = null;
-  $effect.pre(() => {
+  $effect(() => {
+    const note = () => {
+      const el = host();
+      pressed =
+        el && typeof el.animate === 'function' && !reducedMotion()
+          ? {
+              seen: look(el),
+              host: el.getBoundingClientRect(),
+              at: performance.now(),
+            }
+          : null;
+    };
+    addEventListener('click', note, { capture: true });
+    addEventListener('popstate', note, { capture: true });
+    return () => {
+      removeEventListener('click', note, { capture: true });
+      removeEventListener('popstate', note, { capture: true });
+    };
+  });
+  $effect(() => {
     const next = choice();
     untrack(() => {
       const el = host();
+      const was = pressed;
       const first = stood === null;
       stood = next;
-      was =
-        first || !el || calm() || reducedMotion() || !el.animate
-          ? null
-          : look(el);
-    });
-  });
-  $effect(() => {
-    choice();
-    untrack(() => {
-      const el = host();
-      if (el && was) play(el, was);
-      was = null;
+      pressed = null;
+      if (first || !el || !was || calm()) return;
+      if (performance.now() - was.at > STILL_THEIRS_MS) return;
+      play(el, placesNow(was, el.getBoundingClientRect()));
     });
   });
 }
