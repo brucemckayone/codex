@@ -205,14 +205,16 @@ describe('in a corner', () => {
     const retry = vi.fn();
     player.onFace('video', {
       waiting: false,
-      failed: 'It did not load.',
+      failed:
+        "Couldn't reach the server. Check your connection, then try again.",
       retry,
       pictures: [],
       picture: -1,
       setPicture: () => {},
     });
     flushSync();
-    expect(words('.small__bad')).toBe('It did not load.');
+    // In few words, over its buttons. Its page has the whole of it.
+    expect(words('.small__bad')).toBe('It would not play. Try again');
     press('.small [data-pl="toggle"]');
     expect(retry).toHaveBeenCalledOnce();
     player.onFace('video', null);
