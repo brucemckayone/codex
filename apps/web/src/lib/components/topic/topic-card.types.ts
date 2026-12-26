@@ -1,3 +1,5 @@
+import type { SharePicture } from '$lib/utils/image';
+
 /**
  * Minimal, typed shape for one topic — the item every topic selector in
  * Browse everything (`browse/topics/`) renders. Mirrors ONE row of
@@ -41,6 +43,8 @@ export interface TopicItem {
    * cover — in which case the card paints a brand-duotone gradient fallback.
    */
   coverImageUrl?: string | null;
+  /** What a link to its page shows. Absent when the response predates it. */
+  share?: SharePicture | null;
   /**
    * Published pieces in the topic (≥ 1 on a listed topic). Absent when the
    * response predates the count: a consumer hides a missing count, never

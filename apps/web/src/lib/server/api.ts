@@ -239,6 +239,7 @@ import type {
 } from '../types';
 import { ApiError } from './errors';
 import { orLastGoodOrg } from './last-good-org';
+import { withShare } from './share-picture';
 
 /**
  * The session user's own Stripe balance, as Studio reads it (Codex-2hxff.29,
@@ -1414,11 +1415,18 @@ export function createServerApi(
        * const content = await api.content.getPublicContent(params);
        * ```
        */
-      getPublicContent: (params?: URLSearchParams) =>
-        request<PaginatedListResponse<PublicContentListItem>>(
-          'content',
-          `/api/content/public${params ? `?${params}` : ''}`
-        ),
+      getPublicContent: async (params?: URLSearchParams) => {
+        const list = await request<
+          PaginatedListResponse<
+            PublicContentListItem & { sharePath?: string | null }
+          >
+        >('content', `/api/content/public${params ? `?${params}` : ''}`);
+        const base = serverApiUrl(platform, 'content');
+        return {
+          ...list,
+          items: list.items.map((item) => withShare(item, base, item.title)),
+        };
+      },
 
       /**
        * List an organization's published topic categories for the landing
@@ -1426,8 +1434,8 @@ export function createServerApi(
        * the curator's `sortOrder`; cover keys are already resolved to
        * md-variant CDN URLs server-side (raw R2 keys are never exposed).
        */
-      getPublicCategories: (orgId: string) =>
-        request<
+      getPublicCategories: async (orgId: string) => {
+        const topics = await request<
           Array<{
             id: string;
             name: string;
@@ -1438,6 +1446,7 @@ export function createServerApi(
             icon: string | null;
             sortOrder: number;
             coverImageUrl: string | null;
+            sharePath?: string | null;
             /**
              * Published pieces in the topic. Optional because a content-api
              * deployed before the count, or a CDN copy of its response, sends
@@ -1448,7 +1457,10 @@ export function createServerApi(
         >(
           'content',
           `/api/content/public/categories?orgId=${encodeURIComponent(orgId)}`
-        ),
+        );
+        const base = serverApiUrl(platform, 'content');
+        return topics.map((topic) => withShare(topic, base, topic.name));
+      },
 
       /**
        * Get published content platform-wide (discover page).
@@ -1761,13 +1773,22 @@ export function createServerApi(
        * Public course SALES PAGE by org-scoped landing-page slug (null if no
        * published page/course). Fully public — no auth needed (WP-3 shell).
        */
-      coursePage: (organizationId: string, slug: string) =>
-        request<JourneyCoursePage | null>(
+      coursePage: async (organizationId: string, slug: string) => {
+        const found = await request<
+          (JourneyCoursePage & { course: { sharePath?: string | null } }) | null
+        >(
           'access',
           `/api/journeys/pages/by-slug?organizationId=${encodeURIComponent(
             organizationId
           )}&slug=${encodeURIComponent(slug)}`
-        ),
+        );
+        if (!found) return null;
+        const base = serverApiUrl(platform, 'content');
+        return {
+          ...found,
+          course: withShare(found.course, base, found.course.title),
+        };
+      },
 
       /**
        * Public 30s sell-preview clips (intro + reel) for a course (null if the

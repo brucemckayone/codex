@@ -105,7 +105,10 @@ function publicList(asked: {
 }
 
 /** The topic the address names, for the page's title and the card its link makes. */
-type ExploreTopic = Pick<TopicItem, 'name' | 'description' | 'coverImageUrl'>;
+type ExploreTopic = Pick<
+  TopicItem,
+  'name' | 'description' | 'coverImageUrl' | 'share'
+>;
 
 /**
  * What today's fields hold where the look draws the page and nothing was read
@@ -471,6 +474,7 @@ export const load: PageServerLoad = async (event) => {
         name: chosen.name,
         description: chosen.description,
         coverImageUrl: chosen.coverImageUrl,
+        share: chosen.share,
       }
     : null;
 

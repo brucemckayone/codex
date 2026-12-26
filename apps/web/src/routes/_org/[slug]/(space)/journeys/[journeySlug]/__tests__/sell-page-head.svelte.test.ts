@@ -66,6 +66,10 @@ import {
 } from 'vitest';
 import type { CourseOffer, JourneyCoursePage } from '$lib/page-builder';
 import { upgradePage } from '$lib/page-builder/kit/model/upgrade';
+import type { SharePicture } from '$lib/utils/image';
+
+/** The course as the load hands it on, with the picture made for links. */
+type Course = JourneyCoursePage['course'] & { share?: SharePicture | null };
 
 // `page.url` decides the canonical + the noindex, so it is the one thing these
 // tests vary. A getter (not a captured value) so each test can re-point it
@@ -93,7 +97,7 @@ const DEFAULT_DESCRIPTION = 'Slow work, close to the bone.';
 
 function coursePage(
   page: Partial<JourneyCoursePage['page']> = {},
-  course: Partial<JourneyCoursePage['course']> = {}
+  course: Partial<Course> = {}
 ): JourneyCoursePage {
   return {
     page: {
@@ -152,7 +156,7 @@ function render(opts: {
   url?: string;
   draftPreview?: boolean;
   page?: Partial<JourneyCoursePage['page']>;
-  course?: Partial<JourneyCoursePage['course']>;
+  course?: Partial<Course>;
   /** The AUTHORITATIVE offer — the only source of any price on this page. */
   offer?: CourseOffer | null;
   /** What the load publishes for the ROOT layout to render (O32). */
@@ -324,6 +328,26 @@ describe('journey sell page <svelte:head>', () => {
     expect(meta('og:image')).toBe(`${folder}/xl.webp`);
     expect(meta('og:image:width')).toBe('1600');
     expect(meta('og:image:height')).toBe('840');
+  });
+
+  it('shares the picture made for links where content-api says one', () => {
+    const url = 'https://content-api.test/api/content/public/share/portal/c1/';
+    render({
+      course: {
+        coverImageUrl: 'http://cdn.test/courses/c1/cover/md.webp',
+        share: {
+          url: `${url}a.jpg`,
+          width: 1200,
+          height: 630,
+          alt: 'A portal',
+        },
+      },
+    });
+
+    expect(meta('og:image')).toBe(`${url}a.jpg`);
+    expect(meta('og:image:width')).toBe('1200');
+    expect(meta('og:image:height')).toBe('630');
+    expect(meta('twitter:card')).toBe('summary_large_image');
   });
 
   it('omits og:image and falls back to a small card with no cover', () => {

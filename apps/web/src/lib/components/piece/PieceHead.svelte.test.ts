@@ -95,6 +95,31 @@ describe('the head of a piece’s page', () => {
     expect(draw({ mediaItem: { durationSeconds } }).data?.duration).toBe(said);
   });
 
+  it('names the picture made for links where there is one, and its size when it is known', () => {
+    const url = 'https://content-api.test/api/content/public/share/piece/p/';
+    const { said, data } = draw({
+      share: { url: `${url}a.jpg`, width: 1200, height: 675, alt: 'A piece' },
+    });
+    expect(said('meta[property="og:image"]')).toBe(`${url}a.jpg`);
+    expect(said('meta[property="og:image:width"]')).toBe('1200');
+    expect(said('meta[property="og:image:height"]')).toBe('675');
+    expect(data?.image).toBe(`${url}a.jpg`);
+  });
+
+  it('claims no size for one whose size is not known', () => {
+    const { said } = draw({
+      share: {
+        url: 'https://x/picture.jpg',
+        width: null,
+        height: null,
+        alt: '',
+      },
+    });
+    expect(said('meta[property="og:image"]')).toBe('https://x/picture.jpg');
+    expect(said('meta[property="og:image:width"]')).toBeNull();
+    expect(said('meta[property="og:image:height"]')).toBeNull();
+  });
+
   it('says nothing it does not know', () => {
     const { said, data } = draw(
       {
