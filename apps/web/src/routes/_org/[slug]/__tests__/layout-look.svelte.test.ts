@@ -535,6 +535,24 @@ describe('what somebody opens over the page', () => {
     expect(pushState).not.toHaveBeenCalled();
   });
 
+  it('has no Search on a portal’s drawn sales page, so no key opens today’s over it', () => {
+    for (const inside of [true, false]) {
+      delete parts.given.SearchScreenHost;
+      delete parts.given.CommandPaletteSearch;
+      stand({ route: SALES, inside, look: DRAWN });
+      expect(search('SearchScreenHost')).toBeUndefined();
+      expect(search('CommandPaletteSearch')).toBeUndefined();
+      if (component) unmount(component);
+      component = null;
+    }
+    // Without the look it has what it had: the page is today's.
+    stand({ route: SALES, inside: true });
+    expect(search('SearchScreenHost')).toBeDefined();
+    if (component) unmount(component);
+    stand({ route: SALES, inside: false });
+    expect(search('CommandPaletteSearch')).toBeDefined();
+  });
+
   it('closed by itself goes Back, whatever was pressed before they joined', async () => {
     const back = vi.spyOn(history, 'back').mockImplementation(() => {});
     stand({ route: PIECE, inside: false });

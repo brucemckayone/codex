@@ -959,7 +959,10 @@
         onleave={noteLeavingStep}
       />
     {/if}
-    {#if inside || drawnFrame[0]?.searchMotion}
+    {#if drawnSales}
+      <!-- A portal's drawn sales page is the whole window, and it only sells:
+           no Search on it, so no key brings today's over it. -->
+    {:else if inside || drawnFrame[0]?.searchMotion}
       <!-- Someone inside gets the search screen (Codex-4mxee.7.1), and a
            visitor in a look's frame the look's; everyone else keeps the
            command popover. Its code is read in the background
