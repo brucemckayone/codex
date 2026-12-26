@@ -93,12 +93,21 @@ describe('a link in the Menu', () => {
 
   it('takes them there from a browser that never says it went back', () => {
     press('/library');
-    vi.advanceTimersByTime(399);
+    vi.advanceTimersByTime(1599);
     expect(kit.told).toEqual(['shuts']);
     vi.advanceTimersByTime(1);
     expect(kit.told).toEqual(['shuts', 'goes to /library']);
     wentBack();
     expect(kit.told).toHaveLength(2);
+  });
+
+  it('waits for a browser that is slow to go back, and goes once', () => {
+    press('/library');
+    vi.advanceTimersByTime(900);
+    expect(kit.told).toEqual(['shuts']);
+    wentBack();
+    vi.runAllTimers();
+    expect(kit.told).toEqual(['shuts', 'goes to /library']);
   });
 
   it('waits for no Back where the Menu is no step', async () => {

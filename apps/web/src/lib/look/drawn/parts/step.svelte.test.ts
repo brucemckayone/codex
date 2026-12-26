@@ -98,7 +98,7 @@ vi.mock('$app/navigation', async () => {
 });
 
 import StepHarness from './StepHarness.test.svelte';
-import { onceBack } from './step.svelte';
+import { onceBack, onceStill } from './step.svelte';
 
 // Kit's own listeners, there before any step is.
 addEventListener('popstate', () => {
@@ -281,6 +281,20 @@ describe('what is raised', () => {
     expect(up.sheet).toBe(false);
     expect(here()).toBe('/here');
     expect(await browserBack()).toBe('/before');
+  });
+
+  it('a scroll as it is put away begins once its step is back, and not before', async () => {
+    await raise('sheet');
+    const at: string[] = [];
+    up.sheet = false;
+    onceStill(() => at.push(here()));
+    expect(at).toEqual([]);
+    await rest(80);
+    expect(at).toEqual(['/here']);
+    // Nothing was up: at once.
+    onceStill(() => at.push('again'));
+    await rest(5);
+    expect(at).toEqual(['/here', 'again']);
   });
 
   it('leaves the page where it was scrolled to meanwhile', async () => {
@@ -550,6 +564,22 @@ describe('when the browser is not as one would have it', () => {
       expect(here()).toBe('/there');
       expect(await browserBack()).toBe('/here');
     });
+  });
+
+  it('the page is loaded again with the Menu open: its step goes too, and Search’s stays', async () => {
+    const frame = () => history.state?.['sveltekit:states']?.frame;
+    if (mounted) await unmount(mounted);
+    kit.write('pushState', '', { frame: 'search' });
+    kit.page.state = {};
+    mounted = mount(StepHarness, { target: document.body, props: { up } });
+    await rest(60);
+    expect(frame()).toBe('search');
+    await unmount(mounted);
+    kit.write('pushState', '', { frame: 'you' });
+    kit.page.state = {};
+    mounted = mount(StepHarness, { target: document.body, props: { up } });
+    await rest(60);
+    expect(frame()).toBe('search');
   });
 
   it('the page is loaded again at a step: it goes back to where its thing stood', async () => {

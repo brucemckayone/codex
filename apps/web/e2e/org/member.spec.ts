@@ -640,6 +640,8 @@ test.describe
           body: '<h1>Signed out</h1>',
         });
       });
+      // Seen is not awake: before its script is, a press here does nothing.
+      await answers(page);
       await signOut.tap();
       await expect(
         page.getByRole('heading', { name: 'Signed out' })

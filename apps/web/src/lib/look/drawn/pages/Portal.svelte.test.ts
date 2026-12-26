@@ -496,6 +496,23 @@ describe('a practice’s own part', () => {
     expect(words(document.querySelector('.dr-read'))).toBe('Lie down.');
   });
 
+  it('has a stage of its own: a recording never stands where the film before it stood', async () => {
+    // The player knows a stage by its element, and a film and a recording each bring one.
+    readPracticeInside.mockImplementation(async () =>
+      part({ streamingUrl: '/sound.m3u8' })
+    );
+    await open(['read'], 1, {
+      viewRead: Promise.resolve(part({ streamingUrl: '/film.m3u8' })),
+    });
+    const film = one('.pa-play');
+    await press(one('.pa-o'));
+    await press(one('.pa-dr [data-n="3"] a'));
+    await soon();
+    expect(words(one('.pa-k'))).toContain('Recording');
+    expect(one('.pa-play')).not.toBe(film);
+    expect(film.isConnected).toBe(false);
+  });
+
   it('waits as one line when no length is known of it: it may well not be ready', async () => {
     const dashboard = dashboardWith();
     for (const stage of dashboard.stages) {

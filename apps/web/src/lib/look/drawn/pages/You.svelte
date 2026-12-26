@@ -16,7 +16,7 @@
 
 <script lang="ts">
   import { page } from '$app/state';
-  import { signOut } from '$lib/auth/sign-out';
+  import { SIGN_OUT_ACTION, signOut } from '$lib/auth/sign-out';
   import type { PlaceSets } from '$lib/org-copy/place-sets';
   import { lessMotion } from '$lib/motion/less-motion.svelte';
   import { themeState, toggleTheme } from '$lib/theme.svelte';
@@ -45,6 +45,12 @@
 
   const have = $derived(data.place.ok ? haveOf(data.place.value, moreOf(sets), orgName) : null);
   const studio = useStudioAccess(() => ({ user, url: page.url }));
+
+  /** Awake, it goes by the one way there is: what is unsent first, then what this place holds of them. */
+  function out(event: SubmitEvent) {
+    event.preventDefault();
+    signOut();
+  }
 </script>
 
 <div class="dr-page dr-wrap yu">
@@ -139,10 +145,14 @@
           </li>
         {/if}
         <li>
-          <button type="button" class="yu__s" onclick={signOut}>
-            <span><b>{m.you_sign_out()}</b><span class="yu__p">{m.drawn_you_out_line()}</span></span>
-            <span class="yu__go"><Icon name="out" /></span>
-          </button>
+          <!-- A form, so that it signs them out before a line of ours has run as well:
+               on somebody else's computer they believe they are out, and walk away. -->
+          <form method="POST" action={SIGN_OUT_ACTION} onsubmit={out}>
+            <button class="yu__s">
+              <span><b>{m.you_sign_out()}</b><span class="yu__p">{m.drawn_you_out_line()}</span></span>
+              <span class="yu__go"><Icon name="out" /></span>
+            </button>
+          </form>
         </li>
       </ul>
     </section>

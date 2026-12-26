@@ -26,7 +26,10 @@ const toasts = vi.hoisted(() => ({
   info: vi.fn(),
 }));
 vi.mock('$lib/components/ui/Toast', () => ({ toast: toasts }));
-const leaving = vi.hoisted(() => ({ signOut: vi.fn() }));
+const leaving = vi.hoisted(() => ({
+  signOut: vi.fn(),
+  SIGN_OUT_ACTION: '/logout',
+}));
 vi.mock('$lib/auth/sign-out', () => leaving);
 vi.mock('$lib/utils/shrink-photo', () => ({
   shrinkPhotoInput: async (input: HTMLInputElement) => input.files?.[0],
@@ -423,7 +426,19 @@ describe('settings', () => {
 
   it('signs out by the one way there is', async () => {
     show();
+    const sent: Event[] = [];
+    addEventListener('submit', (event) => sent.push(event), { once: true });
     await press(/^Sign out/);
     expect(leaving.signOut).toHaveBeenCalledTimes(1);
+    // The page's own form does not go as well.
+    expect(sent.map((event) => event.defaultPrevented)).toEqual([true]);
+  });
+
+  it('is a form the browser can send by itself, before a line of ours runs', () => {
+    show();
+    const button = pressable(/^Sign out/) as HTMLButtonElement;
+    expect(button.type).toBe('submit');
+    expect(button.form?.method).toBe('post');
+    expect(button.form?.getAttribute('action')).toBe('/logout');
   });
 });

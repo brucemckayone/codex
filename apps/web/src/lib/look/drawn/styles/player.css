@@ -371,6 +371,8 @@
 
 /* ── A recording: the room, and the mark it draws ── */
 .listen {
+  --play: 4.6rem;
+  --over-play: clamp(1.2rem, 3vh, 2rem);
   position: relative;
   isolation: isolate;
   display: grid;
@@ -447,7 +449,24 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0.7rem;
-  margin: clamp(1.2rem, 3vh, 2rem) 0 0 -0.5rem;
+  margin: var(--over-play) 0 0 -0.5rem;
+}
+/*
+ * A phone's small sheet ends with `.pc-do` (components/piece/PiecePeek). Play is
+ * what a recording's is opened for, and it comes just after: that box is said
+ * to end where Play does, and nothing moves for it.
+ */
+[data-piece-peek] .listen .pc-do {
+  --to-play: calc(var(--over-play) + var(--play));
+  margin-bottom: calc(var(--to-play) * -1);
+  padding-bottom: var(--to-play);
+}
+/* What comes after Play would be cut by the edge of the screen: it is there once the sheet is pulled up. */
+[data-piece-peek] .listen__l {
+  transition: opacity 0.25s ease;
+}
+[data-piece-peek]:not([data-snap='full']) .listen__l {
+  opacity: 0;
 }
 .listen__go button {
   position: relative;
@@ -474,8 +493,8 @@
   height: 1.9rem;
 }
 .listen__go .listen__play {
-  width: 4.6rem;
-  height: 4.6rem;
+  width: var(--play);
+  height: var(--play);
   background: var(--color-interactive);
   color: var(--color-on-interactive);
 }
@@ -618,6 +637,7 @@
 }
 @media (max-width: 47.5rem) {
   .listen {
+    --over-play: 0.8rem;
     grid-template-columns: minmax(0, 1fr);
     align-content: start;
     gap: 1rem;
@@ -628,11 +648,9 @@
     grid-row: auto;
     grid-column: 1;
   }
+  /* In a phone's sheet it gives way to long words (`--mark`, Listen). */
   .listen__mark {
-    width: min(100%, max(10rem, 100svh - 33.5rem));
-  }
-  .listen__go {
-    margin-top: 0.8rem;
+    width: min(100%, max(10rem, 100svh - 33.5rem), var(--mark, 100%));
   }
   /* What is over it stays where it is here, and the tools come up from behind the dock. */
   .listen__l[data-gone] {
@@ -642,23 +660,20 @@
 /* A phone lying down: the title and the buttons come first. */
 @media (max-height: 34rem) and (min-width: 47.51rem) {
   .listen {
+    --over-play: 0.5rem;
     align-items: start;
-  }
-  .listen__go {
-    margin-top: 0.5rem;
   }
 }
 @media (max-width: 22.5rem) {
+  .listen {
+    --play: 4rem;
+  }
   .listen__go {
     gap: 0.2rem;
   }
   .listen__go button {
     width: 3rem;
     height: 3rem;
-  }
-  .listen__go .listen__play {
-    width: 4rem;
-    height: 4rem;
   }
   .listen__t {
     margin-left: 0.3rem;

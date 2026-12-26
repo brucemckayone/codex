@@ -22,12 +22,10 @@ const here = vi.hoisted(() => ({
   data: {} as { topic?: object | null },
 }));
 vi.mock('$app/environment', () => ({ browser: true, dev: true }));
-vi.mock('$app/state', () => ({ page: here }));
-vi.mock('$app/navigation', () => ({
-  afterNavigate: vi.fn(),
-  goto: vi.fn(),
-  pushState: vi.fn(),
-}));
+vi.mock('$app/state', () => ({ page: here, navigating: { to: null } }));
+vi.mock('$app/navigation', async () =>
+  (await import('$tests/utils/kit')).navigation()
+);
 /** This browser's own rows of what they played. */
 const rows = vi.hoisted(() => ({ data: [] as object[] }));
 vi.mock('$lib/collections', () => ({

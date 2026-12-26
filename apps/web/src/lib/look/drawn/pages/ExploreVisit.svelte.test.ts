@@ -3,6 +3,8 @@
  * every choice keeps today's address, and what it does when a read failed.
  * The addresses and the finding are tested in `../explore/visitor.test.ts`.
  */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ForYouAccess, ForYouRead } from '$lib/for-you/types';
 import type { Piece } from '$lib/kinds/filters';
@@ -286,6 +288,23 @@ describe('Explore, for a visitor', () => {
     flushSync();
     expect(short?.getAttribute('aria-expanded')).toBe('true');
     expect(document.activeElement).not.toBe(field());
+  });
+
+  it('keeps the page where it is when the focus comes back to the short line', () => {
+    const css = readFileSync(
+      join(import.meta.dirname, '../styles/explore-visit.css'),
+      'utf8'
+    );
+    // The page keeps this much clear above whatever takes the focus. The line
+    // stands in it, so its own buttons give the same back.
+    const clear = css.match(
+      /:root:has\(\.xv-find\)\{scroll-padding-top:([\d.]+rem)\}/
+    );
+    const back = css.match(
+      /\.xv-pin :is\(a,button\)\{scroll-margin-top:-([\d.]+rem)\}/
+    );
+    expect(clear?.[1]).toBeTruthy();
+    expect(back?.[1]).toBe(clear?.[1]);
   });
 
   it('counts the portals that were found by themselves, and each kind of thing under its name', async () => {
