@@ -31,6 +31,7 @@ let wide = true;
 let sheet = $state(false);
 let stop = () => {};
 const moved = vi.fn();
+const frames: (() => void)[] = [];
 
 function open(of: Partial<Parameters<typeof toTheList>[0]> = {}) {
   const top = document.createElement('div');
@@ -46,7 +47,8 @@ function open(of: Partial<Parameters<typeof toTheList>[0]> = {}) {
   );
   flushSync();
 }
-const come = (path: string | null, type = 'link') =>
+/** They come from there, and the browser draws its next frame. */
+function come(path: string | null, type = 'link') {
   kit.tell({
     type,
     from:
@@ -54,6 +56,8 @@ const come = (path: string | null, type = 'link') =>
         ? null
         : { url: new URL(`http://marrow.lvh.me:3000${path}`) },
   } satisfies Told);
+  for (const frame of frames.splice(0)) frame();
+}
 
 beforeEach(() => {
   wide = true;
@@ -61,6 +65,10 @@ beforeEach(() => {
   moved.mockReset();
   vi.stubGlobal('scrollTo', moved);
   vi.stubGlobal('scrollY', 0);
+  frames.length = 0;
+  vi.stubGlobal('requestAnimationFrame', (frame: () => void) =>
+    frames.push(frame)
+  );
   vi.stubGlobal('matchMedia', () => ({ matches: wide }));
 });
 afterEach(() => {
@@ -73,6 +81,16 @@ describe('on a wide window', () => {
     open();
     come('/');
     expect(moved.mock.calls).toEqual([[{ top: LIST, behavior: 'instant' }]]);
+  });
+
+  it('and stays there: the root layout puts a new page to its top first', () => {
+    open();
+    frames.push(() => moved(0, 0));
+    come('/');
+    expect(moved.mock.calls).toEqual([
+      [0, 0],
+      [{ top: LIST, behavior: 'instant' }],
+    ]);
   });
 
   it.each([

@@ -64,8 +64,15 @@ export function toTheList({
   let waits = false;
   afterNavigate(({ type, from }) => {
     if (type === 'enter' || type === 'popstate') return;
-    if (sheet()) waits = true;
-    else go(!!from && !HERE.includes(from.url.pathname));
+    if (sheet()) {
+      waits = true;
+      return;
+    }
+    const arrives = !!from && !HERE.includes(from.url.pathname);
+    // The root layout puts every new page to its top, a frame from now
+    // (`$lib/auth/scroll-reset-on-nav`). It has asked for that frame before us,
+    // so this comes after it and before anything is painted.
+    requestAnimationFrame(() => go(arrives));
   });
   $effect(() => {
     if (sheet() || !waits) return;
