@@ -153,6 +153,8 @@ export const room = {
   stand(el: HTMLElement, film: boolean): () => void {
     const mine: Standing = { el, film };
     stage = mine;
+    // It has come: the room waits for nobody any more.
+    heldUntil = 0;
     // The room of the one before it: a recording has no cinema.
     if (is === 'cinema' && !film) set(null);
     else if (is) dress();

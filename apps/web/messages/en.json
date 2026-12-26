@@ -6217,5 +6217,18 @@
   "drawn_plans_gives_counted": "{held}, for as long as you stay.",
   "drawn_plans_disputed": "A payment for your plan is being looked into. Until that is settled, it cannot be changed.",
   "drawn_plans_disputed_short": "Not while a payment is looked into",
-  "drawn_player_choice": "Choose for this one"
+  "drawn_player_choice": "Choose for this one",
+  "drawn_people_many": "It begins with {count} people.",
+  "drawn_people_page": "Page {page} of {pages}.",
+  "drawn_people_none": "Nobody is shown here yet.",
+  "drawn_people_none_say": "What is made here is on Explore.",
+  "drawn_people_past": "There is nobody on this page.",
+  "drawn_people_first": "To the first page",
+  "drawn_people_lately": "Made lately",
+  "drawn_people_all": "All {count} pieces",
+  "drawn_people_all_one": "One piece",
+  "drawn_people_also": "Also in",
+  "drawn_people_pages": "Pages of people",
+  "drawn_people_before": "The people before",
+  "drawn_people_after": "More people"
 }

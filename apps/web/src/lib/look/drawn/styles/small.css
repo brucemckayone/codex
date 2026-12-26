@@ -43,8 +43,12 @@
 .small[data-kind='audio'][data-show] {
   aspect-ratio: 1;
 }
-.small[data-kind='audio']:has(.small__n) {
-  --_w: min(62vw, 15rem);
+/* What comes next has to be read, and answered. */
+.small[data-kind]:has(.small__n) {
+  --_w: min(76vw, 17rem);
+}
+.small[data-kind='audio'][data-show]:has(.small__n) {
+  aspect-ratio: 16 / 10;
 }
 .small > * {
   grid-area: 1 / 1;
@@ -242,8 +246,14 @@
   text-underline-offset: 0.2em;
   cursor: pointer;
 }
+/* Over a film, in its picture's own torn edge */
+.small[data-kind='video'] > :is(.small__n, .small__bad) {
+  -webkit-mask: var(--ink-edge) 0 0 / 100% 100% no-repeat;
+  mask: var(--ink-edge) 0 0 / 100% 100% no-repeat;
+}
 .small > .small__n {
-  padding: 0.6rem 1rem;
+  gap: 0 0.9rem;
+  padding: 0.4rem 1rem;
   background: color-mix(in srgb, var(--color-deep) 90%, transparent);
 }
 .small[data-kind='audio'] > .small__n {
@@ -417,7 +427,7 @@
   font-variant-numeric: tabular-nums;
 }
 .now--bar {
-  width: 21rem;
+  width: 23rem;
   max-width: 100%;
 }
 .now--slot {
@@ -448,14 +458,19 @@
 .now .small__n {
   flex: 1;
   flex-wrap: nowrap;
-  padding-left: 0.6rem;
+  gap: 0 0.8rem;
+  padding-inline: 0.6rem 0.7rem;
 }
 .now .small__n > span {
   flex: 1;
 }
 .now .small__n button {
   flex: none;
-  max-width: 5.5rem;
+  text-align: left;
+}
+/* On a phone each says itself in two short lines, and the title has the room. */
+.now--slot .small__n button {
+  max-width: 3.9rem;
 }
 
 /* ── Up next ── */
@@ -608,7 +623,7 @@ html[data-room] .un {
   .small {
     --_w: 16rem;
   }
-  .small[data-kind='audio'] {
+  .small[data-kind='audio']:not(:has(.small__n)) {
     --_w: 11rem;
   }
   .small[data-spot^='t'] {

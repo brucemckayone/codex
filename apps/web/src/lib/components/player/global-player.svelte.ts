@@ -574,7 +574,7 @@ class GlobalPlayer {
   onFace(kind: PlayKind, face: Face | null): void {
     // One going after the other has come does not take its place.
     if (!face && this.#faceOf !== kind) return;
-    this.#faceOf = face && kind;
+    this.#faceOf = face ? kind : null;
     this.face = face;
     if (!face) return;
     const { volume, muted } = loadPlayerPreferences();

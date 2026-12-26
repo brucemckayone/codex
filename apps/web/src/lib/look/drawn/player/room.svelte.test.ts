@@ -159,6 +159,16 @@ describe('the page goes', () => {
     expect(room.is).toBe('cinema');
   });
 
+  it('and once that has it, the room goes with it as with any other', () => {
+    page();
+    room.set('cinema');
+    dispatchEvent(new CustomEvent('player:follow', { detail: '/content/b' }));
+    leave();
+    page();
+    leave();
+    expect(room.is).toBeNull();
+  });
+
   it('and does not keep it for ever', () => {
     page();
     room.set('cinema');

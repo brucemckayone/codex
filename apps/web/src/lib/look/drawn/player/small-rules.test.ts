@@ -62,6 +62,19 @@ describe('a key', () => {
     expect(ask('k', `${sheet}<div role="dialog"></div>`)).toBeNull();
   });
 
+  it('the arrows go fifteen seconds from the stage, and are a row’s anywhere else', () => {
+    const stage = (inside: string, beside = '') =>
+      `<div data-stage tabindex="-1">${inside}</div>${beside}`;
+    expect(ask('ArrowLeft', stage('<button data-at></button>'))).toBe('back');
+    expect(ask('ArrowRight', stage('<button data-at></button>'))).toBe('on');
+    expect(ask('ArrowRight', '<div data-stage data-at></div>')).toBe('on');
+    // How loud, and the line, are sliders: they answer by themselves.
+    expect(ask('ArrowRight', stage('<input type="range" data-at>'))).toBeNull();
+    expect(ask('ArrowRight', stage('', '<ul data-at></ul>'))).toBeNull();
+    expect(ask('ArrowRight', stage(''))).toBeNull();
+    expect(ask('ArrowDown', stage('<button data-at></button>'))).toBeNull();
+  });
+
   it('leaves Space to a button that has the focus, and a shortcut to the browser', () => {
     expect(ask(' ', '<button data-at></button>')).toBeNull();
     expect(ask('k', '<button data-at></button>')).toBe('toggle');

@@ -204,6 +204,34 @@ describe('while it plays', () => {
     expect(room.is).toBeNull();
   });
 
+  it('a finger’s first press only shows its controls, though a finger moves as it presses', () => {
+    vi.useFakeTimers();
+    const pause = vi.spyOn(media, 'pause');
+    Object.defineProperty(media, 'paused', { value: false });
+    open();
+    plays();
+    const awake = () => one('.film')?.hasAttribute('data-awake');
+    const tap = () => {
+      const on = one('.film__s') as HTMLElement;
+      for (const type of ['pointerdown', 'pointermove', 'pointerup', 'click']) {
+        const event = new MouseEvent(type, { bubbles: true, clientX: 10 });
+        Object.defineProperty(event, 'pointerType', { value: 'touch' });
+        on.dispatchEvent(event);
+      }
+      vi.advanceTimersByTime(300);
+      flushSync();
+    };
+    vi.advanceTimersByTime(3000);
+    flushSync();
+    expect(awake()).toBe(false);
+    tap();
+    expect(awake()).toBe(true);
+    expect(pause).not.toHaveBeenCalled();
+    tap();
+    expect(pause).toHaveBeenCalledOnce();
+    vi.useRealTimers();
+  });
+
   it('says why it failed, and tries again', () => {
     const retry = vi.fn();
     const face: Face = {

@@ -162,7 +162,7 @@
     if (!full) return;
     resting = setTimeout(() => {
       const at = document.activeElement;
-      const kept = (at?.matches(':focus-visible') && box?.contains(at)) || isUnder(box);
+      const kept = (at !== box && at?.matches(':focus-visible') && box?.contains(at)) || isUnder(box);
       if (full && on && !kept) away = true;
     }, REST_MS);
   }
@@ -232,6 +232,7 @@
 <div
   class="listen in-dark"
   role="group"
+  tabindex="-1"
   aria-label={m.drawn_player_recording({ title: piece.title })}
   data-drawn={spiral ? '' : undefined}
   data-moving={moving ? '' : undefined}

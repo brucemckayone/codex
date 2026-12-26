@@ -7,6 +7,7 @@
   import type { Snippet } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
   import * as Popover from '$lib/components/ui/Popover';
+  import * as m from '$paraglide/messages';
   import Sheet from '../parts/Sheet.svelte';
 
   interface Props {
@@ -36,6 +37,6 @@
 {:else}
   <Popover.Root bind:open portal="body" positioning={{ placement: below ? 'bottom-start' : 'top', gutter: 8 }}>
     <Popover.Trigger data-tool={tool} data-on={set ? '' : undefined} aria-label={label} title={label}>{@render button()}</Popover.Trigger>
-    <Popover.Content class="dr-over in-dark pl-pop" aria-label={title}>{@render children()}</Popover.Content>
+    <Popover.Content class="dr-over in-dark pl-pop" aria-label={title || m.drawn_player_choice()}>{@render children()}</Popover.Content>
   </Popover.Root>
 {/if}
