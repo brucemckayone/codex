@@ -120,6 +120,10 @@ export function createPieces({ desk, server, known }: PiecesOptions) {
     /** Null when it was refused without a reason, undefined when it wasn't. */
     troubleOf: (id: string) => troubles[id],
 
+    /** One that was found in the chooser. What is known already is newer. */
+    meet(piece: PortalPiece): void {
+      if (!named[piece.id]) named = { ...named, [piece.id]: namedOf(piece) };
+    },
     /** Read again, or read for the first time. */
     learn(pieces: Record<string, PortalPieceNamed>): void {
       named = { ...named, ...pieces };

@@ -6485,6 +6485,7 @@
   "portal_maker_path_piece_taken": "“{title}” is out of {name}.",
   "portal_maker_path_said_stage": "{name} is now stage {n} of {count}",
   "portal_maker_path_said_stage_added": "Stage {n}, {name}, added",
+  "portal_maker_path_said_blank_added": "Stage {n}, without a name yet, added",
   "portal_maker_path_said_stages_added": "{count} stages added",
   "portal_maker_path_said_in": "{title} is now in {name}",
   "portal_maker_path_said_place": "{title}, {n} of {count}",

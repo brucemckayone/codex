@@ -1,0 +1,463 @@
+/**
+ * The path as its creator works on it, with a real draft and a server that is
+ * only stood in for: what is on each stage, how the next one is named, moving
+ * by keys, choosing beside it, and a file on its way up.
+ */
+import type {
+  OpenPortal,
+  PortalDoc,
+  PortalPiece,
+  PortalPieceNamed,
+} from '@codex/shared-types';
+import { get } from 'svelte/store';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  flushSync,
+  mount,
+  unmount,
+} from '$tests/utils/component-test-utils.svelte';
+
+vi.mock('$lib/portals/engraving/draw-cover', () => ({ drawCover: vi.fn() }));
+
+import { toaster } from '$lib/components/ui/Toast/toast-store';
+import { blankPortal } from '$lib/portal-maker/blank';
+import { createMaker, type Maker } from '$lib/portal-maker/maker.svelte';
+import { freshStage } from '$lib/portal-maker/path';
+import type { UploadHearing } from '$lib/portal-maker/pieces.svelte';
+import ThePath from './ThePath.svelte';
+
+type Path = ReturnType<typeof mount> & { show(n: number): Promise<void> };
+let component: Path | null = null;
+let maker: Maker | null = null;
+let portal = 0;
+let wide = true;
+
+beforeEach(() => {
+  localStorage.clear();
+  wide = true;
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    // As a computer: wide, and with motion turned down, so nothing is drawn.
+    matches: query.includes('reduce') || wide,
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+  Element.prototype.scrollIntoView = vi.fn();
+  vi.stubGlobal('scrollBy', vi.fn());
+});
+afterEach(() => {
+  if (component) unmount(component);
+  component = null;
+  maker?.dispose();
+  for (const { id } of get(toaster.toasts)) toaster.remove(id);
+  document.body.innerHTML = '';
+  vi.unstubAllGlobals();
+});
+
+const named = (over: Partial<PortalPieceNamed> = {}): PortalPieceNamed => ({
+  title: 'The long exhale',
+  kind: 'audio',
+  minutes: 12,
+  picture: null,
+  published: true,
+  leavesLibrary: false,
+  gone: false,
+  ...over,
+});
+const piece = (id: string, over: Partial<PortalPiece> = {}): PortalPiece => ({
+  id,
+  title: `Piece ${id}`,
+  kind: 'video',
+  minutes: 5,
+  picture: null,
+  published: true,
+  free: false,
+  inPortals: [],
+  ...over,
+});
+const stage = (id: string, name: string, pieces = '') => ({
+  ...freshStage(name),
+  id,
+  practices: [...pieces].map((content) => ({ content, tryIt: false })),
+});
+const PIECES = {
+  a: named(),
+  b: named({ title: 'Salt', kind: 'video', minutes: 24 }),
+  c: named({ title: 'Keeping watch', kind: 'written', minutes: 6 }),
+};
+
+function show(
+  stages: PortalDoc['stages'],
+  over: Partial<OpenPortal> = {},
+  found: PortalPiece[] = []
+) {
+  portal += 1;
+  let hear!: UploadHearing;
+  const server = {
+    save: vi.fn(async ({ rev }: { rev: number }) => ({
+      ok: true as const,
+      rev: rev + 1,
+      savedAt: '',
+    })),
+    read: vi.fn(),
+    changeAddress: vi.fn(),
+    keepPicture: vi.fn(),
+    keepDrawings: vi.fn(),
+    findPieces: vi.fn(async () => ({
+      ok: true as const,
+      pieces: found,
+      total: found.length,
+    })),
+    publishPiece: vi.fn(async () => ({ ok: true as const })),
+    uploadPiece: vi.fn((_: File, h: UploadHearing) => {
+      hear = h;
+    }),
+  };
+  maker = createMaker(
+    {
+      id: `p${portal}`,
+      state: 'draft',
+      slug: 'ash',
+      rev: 1,
+      draft: { ...blankPortal('Ash'), stages },
+      live: null,
+      pictures: {},
+      pieces: PIECES,
+      inside: { bought: 0, given: 0, monthly: 0, members: 0 },
+      memberships: [],
+      payoutsReady: true,
+      from: 'maker',
+      oldParts: null,
+      ...over,
+    },
+    { id: 'o1', name: 'MARROW', slug: 'marrow' } as never,
+    server as never
+  );
+  const onsee = vi.fn();
+  component = mount(ThePath, {
+    target: document.body,
+    props: { maker, onsee },
+  }) as never;
+  flushSync();
+  const at = maker;
+  const path = () =>
+    at.desk.doc.stages
+      .map((s) => `${s.name}:${s.practices.map((p) => p.content).join('')}`)
+      .join(' ');
+  return { maker, server, onsee, path, hear: () => hear };
+}
+
+const settle = async () => {
+  await new Promise((r) => setTimeout(r));
+  flushSync();
+};
+const el = <T extends HTMLElement = HTMLElement>(pick: string) =>
+  document.querySelector<T>(pick) as T;
+const button = (label: string) =>
+  [...document.querySelectorAll('button')].find(
+    (b) => (b.getAttribute('aria-label') ?? b.textContent?.trim()) === label
+  ) as HTMLButtonElement;
+const press = async (what: HTMLElement) => {
+  what.click();
+  await settle();
+};
+const key = async (what: HTMLElement, name: string) => {
+  what.dispatchEvent(
+    new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true })
+  );
+  await settle();
+};
+const pieceIn = (title: string) =>
+  [...document.querySelectorAll<HTMLElement>('.choose__piece')].find((b) =>
+    b.textContent?.includes(title)
+  ) as HTMLElement;
+const said = () => el('[aria-live=polite]').textContent;
+
+describe('what is on it', () => {
+  it('says what a path is while there is none, and asks for the first stage', () => {
+    show([]);
+    expect(document.body.textContent).toContain(
+      'A path is made of stages. People walk them in order.'
+    );
+    expect(el<HTMLInputElement>('.next input').placeholder).toBe(
+      'Name the first stage'
+    );
+  });
+
+  it('adds it all up, opens the first of a few stages, and folds the rest', () => {
+    show([stage('1', 'A', 'ab'), stage('2', 'B', 'c'), stage('3', '')]);
+    expect(el('.path__top p').textContent).toBe(
+      '3 stages, 3 practices, 42 min in all.'
+    );
+    expect(document.querySelectorAll('[data-row]')).toHaveLength(2);
+    expect(document.querySelectorAll('[data-piece]')).toHaveLength(1);
+    expect(document.body.textContent).toContain('Nothing here yet');
+  });
+
+  it('is folded first when it is long', () => {
+    show(
+      ['1', '2', '3', '4', '5'].map((id) =>
+        stage(id, id, id === '1' ? 'a' : '')
+      )
+    );
+    expect(document.querySelectorAll('[data-row]')).toHaveLength(0);
+  });
+
+  it('opens and folds one, or all, and tells the page which is looked at', async () => {
+    const { onsee } = show([stage('1', 'A', 'a'), stage('2', 'B', 'b')]);
+    await press(button('Open B'));
+    expect(onsee).toHaveBeenLastCalledWith(2);
+    expect(document.querySelectorAll('[data-row]')).toHaveLength(2);
+    await press(button('Fold them all'));
+    expect(document.querySelectorAll('[data-row]')).toHaveLength(0);
+    await press(button('Open them all'));
+    expect(document.querySelectorAll('[data-row]')).toHaveLength(2);
+  });
+
+  it('says of each practice what stands in its way', async () => {
+    const { server, maker: m } = show([stage('1', 'A', 'abcz')], {
+      pieces: {
+        a: named({ published: false }),
+        b: named({ title: 'Salt', leavesLibrary: true }),
+        c: named({ title: 'Gone', gone: true }),
+      },
+    });
+    const row = (id: string) => el(`[data-row=${id}]`).textContent;
+    expect(row('a')).toContain('Not published, so nobody can open it');
+    expect(row('b')).toContain('Leaves your library when you publish');
+    expect(row('c')).toContain('It was deleted, so nobody can open it');
+    // One the server said nothing of is not made up.
+    expect(row('z')).toContain('A practice that was deleted');
+    await press(button('Publish The long exhale'));
+    expect(server.publishPiece).toHaveBeenCalledWith('a');
+    expect(row('a')).not.toContain('Not published');
+    expect(said()).toBe('The long exhale is published');
+    // Publishing a piece is no change of the portal's.
+    expect(m.desk.canUndo).toBe(false);
+  });
+});
+
+describe('naming stages', () => {
+  const box = () => el<HTMLInputElement>('.next input');
+  const type = (words: string) => {
+    box().value = words;
+    box().dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+  };
+  const enter = async () => {
+    el<HTMLFormElement>('.next').requestSubmit();
+    await settle();
+  };
+
+  it('goes on in the one box, which is never made again', async () => {
+    const { path, maker: m } = show([]);
+    const first = box();
+    first.focus();
+    for (const name of ['The gate', 'Down', 'Salt']) {
+      type(name);
+      await enter();
+      expect(box()).toBe(first);
+      expect(document.activeElement).toBe(first);
+      expect(first.value).toBe('');
+    }
+    expect(path()).toBe('The gate: Down: Salt:');
+    expect(first.placeholder).toBe('Name the next stage');
+    await enter();
+    expect(m.desk.doc.stages).toHaveLength(3);
+  });
+
+  it('keeps a name half written here, and sends nothing of it', () => {
+    const { maker: m } = show([]);
+    type('The ga');
+    expect(localStorage.getItem(`portal-stage:${m.id}`)).toBe('The ga');
+    expect(m.desk.canUndo).toBe(false);
+    if (component) unmount(component);
+    component = mount(ThePath, {
+      target: document.body,
+      props: { maker: m, onsee: vi.fn() },
+    }) as never;
+    flushSync();
+    expect(box().value).toBe('The ga');
+  });
+
+  it('takes a list that is pasted, and leaves one line to be typed on', async () => {
+    const { path } = show([]);
+    const paste = (text: string) => {
+      const event = new Event('paste', { bubbles: true, cancelable: true });
+      Object.assign(event, { clipboardData: { getData: () => text } });
+      box().dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(paste('The gate')).toBe(false);
+    expect(paste('1. The gate\n2. Down')).toBe(true);
+    await settle();
+    expect(path()).toBe('The gate: Down:');
+  });
+
+  it('writes a stage where it stands', () => {
+    const { maker: m } = show([stage('1', 'A')]);
+    const [name, gloss, about] = document.querySelectorAll('textarea');
+    for (const [area, words] of [
+      [name, 'The gate'],
+      [gloss, 'Say what you bring.'],
+      [about, 'One line.\nAnd another.'],
+    ] as const) {
+      if (!area) throw new Error('a box is missing');
+      area.value = words;
+      area.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    expect(m.desk.doc.stages[0]).toMatchObject({
+      name: 'The gate',
+      gloss: 'Say what you bring.',
+      about: 'One line.\nAnd another.',
+    });
+  });
+});
+
+describe('moving by keys', () => {
+  it('takes a stage along, with the cursor', async () => {
+    const { path } = show([stage('1', 'A', 'a'), stage('2', 'B')]);
+    const grip = () => el('[data-grip="1"]');
+    grip().focus();
+    await key(grip(), 'ArrowDown');
+    expect(path()).toBe('B: A:a');
+    expect(document.activeElement).toBe(grip());
+    expect(said()).toBe('A is now stage 2 of 2');
+    await key(grip(), 'ArrowDown');
+    expect(path()).toBe('B: A:a');
+  });
+
+  it('takes a practice on into the next stage, which opens for it', async () => {
+    const { path } = show([stage('1', 'A', 'a'), stage('2', 'B', 'b')]);
+    await key(el('[data-grip="1 a"]'), 'ArrowDown');
+    expect(path()).toBe('A: B:ab');
+    expect(document.activeElement).toBe(el('[data-grip="2 a"]'));
+    expect(said()).toBe('The long exhale is now in B');
+  });
+});
+
+describe('choosing', () => {
+  const FOUND = [
+    piece('n', { inPortals: [{ id: 'other', title: 'Bone deep' }] }),
+    piece('b', { title: 'Salt' }),
+    piece('u', { published: false, inPortals: [{ id: 'p1', title: 'x' }] }),
+  ];
+
+  it('happens beside the path, says where each piece is, and lands at once', async () => {
+    const { path } = show(
+      [stage('1', 'A', 'a'), stage('2', 'B', 'b')],
+      {},
+      FOUND
+    );
+    await press(button('Add practices'));
+    expect(el('[role=dialog]').getAttribute('aria-modal')).toBeNull();
+    expect(pieceIn('Piece n').textContent).toContain('Also in Bone deep');
+    expect(pieceIn('Salt').textContent).toContain(
+      'In B. Press to move it here'
+    );
+    expect(pieceIn('Piece u').textContent).toContain('not published');
+    await press(pieceIn('Piece n'));
+    await press(pieceIn('Salt'));
+    expect(path()).toBe('A:anb B:');
+    expect(el('[data-row=n]').textContent).toContain('Piece n');
+    expect(pieceIn('Salt').getAttribute('aria-pressed')).toBe('true');
+    await press(pieceIn('Salt'));
+    expect(path()).toBe('A:an B:');
+  });
+
+  it('goes into the stage that is picked there', async () => {
+    const { path, onsee } = show([stage('1', 'A'), stage('2', 'B')], {}, FOUND);
+    await press(button('Add practices'));
+    const into = el<HTMLSelectElement>('.choose select');
+    into.value = '2';
+    into.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle();
+    expect(onsee).toHaveBeenLastCalledWith(2);
+    await press(pieceIn('Piece n'));
+    expect(path()).toBe('A: B:n');
+  });
+
+  it('goes on in the first stage when the one it went into is taken out', async () => {
+    const { maker: m, path } = show(
+      [stage('1', 'A'), stage('2', 'B')],
+      {},
+      FOUND
+    );
+    await press(button('Choose a practice'));
+    m.desk.edit((doc) => {
+      doc.stages.pop();
+    });
+    await settle();
+    await press(pieceIn('Piece n'));
+    expect(path()).toBe('A:n');
+  });
+
+  it('closes by Escape, and the cursor goes back to what opened it', async () => {
+    show([stage('1', 'A')], {}, FOUND);
+    button('Add practices').focus();
+    await press(button('Add practices'));
+    await key(el('[role=dialog]'), 'Escape');
+    expect(el('[role=dialog]')).toBeNull();
+    expect(document.activeElement).toBe(button('Add practices'));
+  });
+
+  it('says that it could not be read, and never that there is nothing', async () => {
+    const { server } = show([stage('1', 'A')]);
+    server.findPieces.mockResolvedValueOnce({ ok: false } as never);
+    await press(button('Add practices'));
+    expect(el('.choose').textContent).toContain('could not be read');
+    expect(el('.choose').textContent).not.toContain('nothing here');
+    await press(button('Try again'));
+    expect(el('.choose').textContent).toContain('You have nothing here yet');
+  });
+
+  it('comes up over the path on a phone', async () => {
+    wide = false;
+    show([stage('1', 'A')], {}, FOUND);
+    await press(button('Add practices'));
+    expect(el('.beside')).toBeNull();
+    expect(el('[role=dialog]').textContent).toContain('Your content');
+  });
+});
+
+describe('a file on its way up', () => {
+  it('is in its stage from the first moment to the last', async () => {
+    const { path, server, hear } = show([stage('1', 'A')]);
+    await press(button('Add practices'));
+    const input = el<HTMLInputElement>('.choose__file');
+    Object.defineProperty(input, 'files', {
+      value: [new File(['x'], 'walking_back.mp3', { type: 'audio/mpeg' })],
+    });
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle();
+    expect(server.uploadPiece).toHaveBeenCalledTimes(1);
+    const rows = () => el('.stage__rows').textContent;
+    expect(rows()).toContain('walking back');
+    expect(rows()).toContain('Uploading, 0%');
+    hear().made(piece('u', { title: 'walking back', published: false }));
+    hear().sent(40);
+    await settle();
+    expect(path()).toBe('A:u');
+    expect(rows()).toContain('Uploading, 40%');
+    // It is on its way: that is all there is to say about it.
+    expect(rows()).not.toContain('Not published');
+    hear().settling();
+    await settle();
+    expect(rows()).toContain('Getting it ready');
+    hear().ready({ minutes: 11, picture: null });
+    await settle();
+    expect(rows()).toContain('11 min');
+    expect(said()).toBe('walking back is ready');
+  });
+});
+
+describe('what the page beside asks for', () => {
+  it('opens that stage, with the cursor in its name', async () => {
+    show([stage('1', 'A'), stage('2', 'B')]);
+    await component?.show(2);
+    await settle();
+    expect(document.activeElement).toBe(el('[data-stage="2"] textarea'));
+    expect(el('[data-stage="2"]').dataset.open).toBe('');
+    await component?.show(9);
+  });
+});

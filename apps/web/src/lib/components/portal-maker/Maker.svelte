@@ -14,7 +14,7 @@
   @prop children  A step that has no work of its own here yet
 -->
 <script lang="ts">
-  import { type Snippet, untrack } from 'svelte';
+  import { type Snippet, tick, untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { toast } from '$lib/components/ui/Toast/toast-store';
@@ -25,6 +25,7 @@
   import WhatItIs from './about/WhatItIs.svelte';
   import MakerFrame from './MakerFrame.svelte';
   import PageBeside from './PageBeside.svelte';
+  import ThePath from './path/ThePath.svelte';
 
   interface Props {
     maker: Maker;
@@ -42,6 +43,7 @@
 
   let visitors: ReturnType<typeof PageBeside> | undefined = $state();
   let about: ReturnType<typeof WhatItIs> | undefined = $state();
+  let path: ReturnType<typeof ThePath> | undefined = $state();
 
   const link = $derived(`${page.url.origin}/journeys/${maker.slug}`);
 
@@ -57,10 +59,15 @@
     if (place) untrack(() => visitors?.go(place));
   });
 
-  function pressed(part: PagePart): void {
+  async function pressed(part: PagePart): Promise<void> {
     const to = stepOfPart(part);
-    if (to !== step) void goto(portalHref(maker.id, to));
-    else if (to === 'about') about?.focus(part === 'title' ? 'title' : 'line');
+    const here = to === step;
+    if (!here) {
+      await goto(portalHref(maker.id, to));
+      await tick();
+    }
+    if (to === 'about' && here) about?.focus(part === 'title' ? 'title' : 'line');
+    if (to === 'path') void path?.show(Number(part.slice('stage-'.length)));
   }
 
   async function copy(): Promise<boolean> {
@@ -111,10 +118,12 @@
       changeAddress={maker.changeAddress}
       copyAddress={copy}
     />
+  {:else if step === 'path'}
+    <ThePath bind:this={path} {maker} onsee={(n) => visitors?.go(`stage-${n}`)} />
   {:else}
     {@render children?.()}
   {/if}
   {#snippet beside()}
-    <PageBeside bind:this={visitors} portal={maker.shown} onpressed={pressed} />
+    <PageBeside bind:this={visitors} portal={maker.shown} onpressed={(part) => void pressed(part)} />
   {/snippet}
 </MakerFrame>

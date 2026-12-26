@@ -2,8 +2,8 @@
   @component WordBox
 
   A box for some of a portal's words. It grows with them, it is one line of
-  thought (Enter leaves it), and it says how much room is left only once that
-  matters.
+  thought (Enter leaves it, or goes on to the next box), and it says how much
+  room is left only once that matters. One that takes `lines` keeps them.
 
   A line that came across longer than the page has room for is kept whole. It
   can only get shorter.
@@ -14,6 +14,8 @@
   @prop limit  How many letters the page has room for
   @prop size   How large they are written
   @prop ours   They are our own starter words
+  @prop lines  Enter begins a new line
+  @prop onenter  Where Enter goes from here
 -->
 <script lang="ts">
   import { roomFor } from '$lib/portal-maker/limits';
@@ -24,11 +26,13 @@
     ask?: string;
     value: string;
     limit: number;
-    size?: 'name' | 'line' | 'plain';
+    size?: 'name' | 'line' | 'plain' | 'stage' | 'gloss' | 'about';
     quiet?: boolean;
     ours?: boolean;
     help?: string;
+    lines?: boolean;
     onwrite: (words: string) => void;
+    onenter?: () => void;
     /** Our words are taken off. */
     onclear?: () => void;
   }
@@ -41,7 +45,9 @@
     quiet = false,
     ours = false,
     help,
+    lines = false,
     onwrite,
+    onenter,
     onclear,
   }: Props = $props();
 
@@ -61,13 +67,14 @@
 
   function oninput(): void {
     if (!box) return;
-    if (/[\r\n]/.test(box.value)) box.value = box.value.replace(/\s*[\r\n]+\s*/g, ' ');
+    if (!lines && /[\r\n]/.test(box.value)) box.value = box.value.replace(/\s*[\r\n]+\s*/g, ' ');
     onwrite(box.value);
   }
   function onkeydown(event: KeyboardEvent): void {
-    if (event.key !== 'Enter' || event.isComposing) return;
+    if (lines || event.key !== 'Enter' || event.isComposing) return;
     event.preventDefault();
-    box?.blur();
+    if (onenter) onenter();
+    else box?.blur();
   }
 
   export function focus(): void {
@@ -134,8 +141,8 @@
     resize: none;
   }
 
-  [data-size='name'] textarea,
-  [data-size='line'] textarea {
+  /* Written as it will be read, with no box round it. */
+  .words:not([data-size='plain']) textarea {
     padding: var(--space-2) 0;
     border-color: transparent;
     border-radius: 0;
@@ -153,8 +160,23 @@
     font-size: var(--text-xl);
   }
 
-  [data-size='name'] textarea:hover,
-  [data-size='line'] textarea:hover {
+  [data-size='stage'] textarea,
+  [data-size='gloss'] textarea,
+  [data-size='about'] textarea {
+    padding-block: var(--space-1);
+  }
+
+  [data-size='stage'] textarea {
+    font-family: var(--font-heading);
+    font-size: var(--text-xl);
+    line-height: var(--leading-tight);
+  }
+
+  [data-size='gloss'] textarea:not(:focus) {
+    color: var(--color-text-secondary);
+  }
+
+  .words:not([data-size='plain']) textarea:hover {
     border-bottom-color: var(--color-border);
   }
 

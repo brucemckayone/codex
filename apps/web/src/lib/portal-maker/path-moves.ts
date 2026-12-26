@@ -103,13 +103,15 @@ export function createMoves(options: MovesOptions) {
       const [first = ''] = ids;
       if (ids.length > 1)
         say(m.portal_maker_path_said_stages_added({ count: ids.length }));
-      else
+      else {
+        const n = stageAt(desk.doc, first) + 1;
+        const name = stages()[n - 1]?.name;
         say(
-          m.portal_maker_path_said_stage_added({
-            n: stageAt(desk.doc, first) + 1,
-            name: nameOf(first),
-          })
+          name
+            ? m.portal_maker_path_said_stage_added({ n, name })
+            : m.portal_maker_path_said_blank_added({ n })
         );
+      }
       return ids;
     },
 

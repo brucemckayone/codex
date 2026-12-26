@@ -26,10 +26,15 @@ import {
 } from './cover.svelte';
 import { createDesk, type Desk, keepInBrowser } from './desk.svelte';
 import type { PagePart, ShownPortal } from './page-talk';
+import { createPieces, type PieceServer, type Pieces } from './pieces.svelte';
 import type { MakerStep } from './row-words';
+import {
+  createStagePictures,
+  type StagePictures,
+} from './stage-pictures.svelte';
 import { salesInputOf, todayOf } from './visitor';
 
-export interface MakerServer extends PictureServer {
+export interface MakerServer extends PictureServer, PieceServer {
   save(draft: {
     rev: number;
     doc: PortalDoc;
@@ -52,6 +57,11 @@ export interface Maker {
   readonly id: string;
   readonly desk: Desk<PortalDoc>;
   readonly cover: CoverWork;
+  readonly pieces: Pieces;
+  readonly stagePictures: StagePictures;
+  findPieces: PieceServer['findPieces'];
+  /** A kept picture's address. */
+  addressOf(picture: { key: string } | null): string | null;
   readonly state: PortalState;
   readonly slug: string;
   /** People who can open it now. */
@@ -116,15 +126,18 @@ export function createMaker(
     },
   });
 
+  const onaddress = (key: string, address: string) => {
+    pictures = { ...pictures, [key]: address };
+  };
   const cover = createCover({
     desk,
     server,
     draws,
-    onaddress(key, address) {
-      pictures = { ...pictures, [key]: address };
-    },
+    onaddress,
     addressOf: (key) => pictures[key],
   });
+  const stagePictures = createStagePictures({ desk, server, onaddress });
+  const pieces = createPieces({ desk, server, known: open.pieces });
   const addressOf = (picture: { key: string } | null) =>
     picture ? (pictures[picture.key] ?? null) : null;
 
@@ -133,7 +146,13 @@ export function createMaker(
     // Plain, all of it: it goes to another window in a message.
     const doc = $state.snapshot(desk.doc) as PortalDoc;
     const uses = page(doc);
-    const around = { ...known, pictures, orgId: org.id, orgName: org.name };
+    const around = {
+      ...known,
+      pictures,
+      pieces: pieces.named,
+      orgId: org.id,
+      orgName: org.name,
+    };
     return {
       input: salesInputOf(doc, around, { page: uses }),
       page: uses,
@@ -145,13 +164,13 @@ export function createMaker(
   const changes = $derived(changesOf(known.live, desk.doc, page).length);
   const needs = $derived.by(() => {
     const { film } = desk.doc;
-    const pieces = Object.entries(known.pieces);
-    const there = new Set(pieces.flatMap(([id, p]) => (p.gone ? [] : [id])));
+    const named = Object.entries(pieces.named);
+    const there = new Set(named.flatMap(([id, p]) => (p.gone ? [] : [id])));
     // The film's own field reads it by its id, and says there when it is gone.
     if (film) there.add(film);
     return portalNeeds(desk.doc, {
       there,
-      open: new Set(pieces.flatMap(([id, p]) => (p.published ? [id] : []))),
+      open: new Set(named.flatMap(([id, p]) => (p.published ? [id] : []))),
       memberships: new Set(known.memberships.map(({ id }) => id)),
       payoutsReady: known.payoutsReady,
       pageLacks: [],
@@ -162,6 +181,10 @@ export function createMaker(
     id: open.id,
     desk,
     cover,
+    pieces,
+    stagePictures,
+    findPieces: (query) => server.findPieces(query),
+    addressOf,
     org,
     draws,
     get state() {
@@ -205,6 +228,7 @@ export function createMaker(
       slug = theirs.slug;
       // The version that was put aside may still name a picture kept here.
       pictures = { ...pictures, ...theirs.pictures };
+      pieces.learn(theirs.pieces);
       desk.takeTheirs({ rev: theirs.rev, doc });
       return true;
     },
