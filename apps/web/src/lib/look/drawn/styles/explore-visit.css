@@ -38,7 +38,7 @@
 .xv .fl{transition:top .2s var(--ease)}.vb[data-lifted]~.org-main .xv .fl{top:calc(var(--fl-top,0px) + 1.4rem + var(--bar));max-height:calc(100dvh - var(--fl-top,0px) - var(--bar) - 7.4rem)}
 /* What takes the focus is clear of the bar and of the line under it. The parts, and the line itself, stop where they did. */
 :root:has(.xv-find){scroll-padding-top:9rem}.xv .xv-find{scroll-margin-top:-3.6rem}.xv .xv-sh{scroll-margin-top:1.4rem}
-@media (min-width:64rem){:root:has(.xv-find){scroll-padding-top:10.6rem}.xv .xv-sh{scroll-margin-top:-4.1rem}}
+@media (min-width:64rem){:root:has(.xv-find){scroll-padding-top:10.6rem}.xv .xv-sh{scroll-margin-top:-4.1rem}/* no room of its own over its title */.xv .xv-night>.xv-sh:nth-child(2){scroll-margin-top:.2rem}}
 @media (prefers-reduced-motion:reduce){.xv .fl{transition:none}}
 
 /* ── the rows ── */
