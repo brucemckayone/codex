@@ -14,6 +14,7 @@ const LANDS: Readonly<Record<string, string>> = {
   'journeys/[journeySlug]/checkout': 'cave',
   'journeys/[journeySlug]/checkout/success': 'cave',
   you: 'moon',
+  creators: 'moon',
   '[...lost=address]': 'mist',
 };
 
