@@ -61,7 +61,7 @@
 
 {#snippet way(one: ReturnType<typeof waysOf>[number])}
   <span class="co-w__n">{one.name}</span>
-  <span class="co-w__p"><b style:--co-n={one.price.length}>{one.price}</b> {one.per}</span>
+  <span class="co-w__p"><b style:--co-n={one.price.length}>{one.price}</b> <span class="co-w__u">{one.per}</span></span>
   <!-- How it ends stands with the price, and not at the foot. -->
   <span class="co-w__k"><span>{one.keep}</span></span>
 {/snippet}

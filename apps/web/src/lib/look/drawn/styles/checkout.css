@@ -152,6 +152,11 @@
   letter-spacing: -0.045em;
 }
 
+/* "a month" is one word under a long price, not half of it beside it. */
+.co-w__u {
+  white-space: nowrap;
+}
+
 .co-w:has(:checked) .co-w__k,
 .co-w--only .co-w__k {
   grid-template-rows: 1fr;
@@ -241,7 +246,7 @@
    before the fold, for this is where they came to press it. */
 @media (max-width: 43.75rem) {
   .co-art .dr-eng {
-    aspect-ratio: 3 / 1;
+    aspect-ratio: 15 / 4;
   }
 
   .co-go {
