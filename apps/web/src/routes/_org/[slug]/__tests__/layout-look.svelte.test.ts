@@ -17,6 +17,7 @@ const here = vi.hoisted(() => ({
     route: { id: null as string | null },
     state: {},
     data: {},
+    error: null as { message: string } | null,
   },
   navigating: { to: null },
 }));
@@ -136,6 +137,7 @@ afterEach(async () => {
   if (component) unmount(component);
   component = null;
   document.body.innerHTML = '';
+  here.page.error = null;
   // What the frame reads after it is drawn: one still coming when the file
   // ends fails the run, with every test in it passed.
   await vi.dynamicImportSettled();
@@ -288,6 +290,38 @@ describe('a portal’s sales page', () => {
     expect(parts.given.GlobalPlayer?.covered).toBe(true);
     expect(main()?.classList.contains('org-main--cover')).toBe(true);
     expect(frame()).not.toContain('MobileBottomNav');
+  });
+});
+
+describe('a page that failed', () => {
+  beforeEach(() => {
+    here.page.error = { message: 'Not found' };
+  });
+
+  it('stands in the look’s frame, for whoever has it: a portal that is not there, and the front page', () => {
+    for (const route of [SALES, FOR_YOU]) {
+      for (const inside of [true, false]) {
+        stand({ route, inside, look: DRAWN });
+        // A visitor's Menu is today's sheet, on every page of theirs.
+        expect(frame().filter((name) => name !== 'MobileBottomSheet')).toEqual([
+          'look.Start',
+          'look.End',
+        ]);
+        if (component) unmount(component);
+        component = null;
+      }
+    }
+  });
+
+  it('is today’s page whole, for a visitor who has the look’s typeface alone', () => {
+    stand({ route: SALES, inside: false, look: TYPEFACE });
+    expect(root()?.hasAttribute('data-look')).toBe(false);
+    expect(frame()).toEqual([
+      'SidebarRail',
+      'MobileBottomNav',
+      'MobileBottomSheet',
+    ]);
+    expect(document.querySelector('.org-footer')).not.toBeNull();
   });
 });
 
