@@ -17,9 +17,6 @@ import {
 import { room } from './room.svelte';
 import Stage from './Stage.svelte';
 
-vi.mock('$app/navigation', async () =>
-  (await import('$tests/utils/kit')).navigation()
-);
 vi.mock('$lib/remote/library.remote', () => ({
   getStreamingUrl: vi.fn(),
   getPlaybackProgress: vi.fn(async () => null),

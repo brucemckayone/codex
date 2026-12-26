@@ -18,6 +18,7 @@
   import Icon from '../parts/Icon.svelte';
   import Photo from '../parts/Photo.svelte';
   import Sheet from '../parts/Sheet.svelte';
+  import { step } from '../parts/step.svelte';
   import { offer } from './offer';
   import { isUnder } from './over';
   import { room } from './room.svelte';
@@ -37,6 +38,15 @@
   let column = $state<HTMLElement | null>(null);
   let list = $state<HTMLElement | null>(null);
   const shut = () => (player.upNext = false);
+
+  // Back leaves the whole screen, and the page stays with it playing on. It is
+  // said here because there is one of this for the whole visit: of the stages
+  // there can be two (a card's sheet over a page), or for a moment none.
+  // Cinema is still the page: Back leaves that as it leaves any page.
+  step(
+    () => room.is === 'full',
+    () => room.set(null)
+  );
 
   /** Its button, on the stage or on the small player: a browser may not have given it the focus. */
   const button = () =>

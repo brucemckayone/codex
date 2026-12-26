@@ -16,6 +16,7 @@ import {
   unmount,
 } from '$tests/utils/component-test-utils.svelte';
 import type { Step } from '../piece/step';
+import Next from './Next.svelte';
 import { room } from './room.svelte';
 import Stage from './Stage.svelte';
 
@@ -71,6 +72,8 @@ let media: HTMLVideoElement;
 let play: ReturnType<typeof vi.spyOn>;
 let detach: () => void;
 let component: ReturnType<typeof mount> | null = null;
+/** What the layout keeps beside it. */
+const beside: ReturnType<typeof mount>[] = [];
 const one = <T extends HTMLElement = HTMLElement>(css: string) =>
   document.querySelector<T>(css);
 const words = (css: string) =>
@@ -123,6 +126,7 @@ beforeEach(() => {
 afterEach(() => {
   if (component) unmount(component);
   component = null;
+  for (const one of beside.splice(0)) unmount(one);
   player.close();
   player.onFace('video', null);
   player.drawn = false;
@@ -251,6 +255,14 @@ describe('while it plays', () => {
   });
 
   it('has one step in the history on the whole screen, taken back once whichever way it is left', async () => {
+    beside.push(mount(Next, { target: document.body }));
+    // A page under a card's sheet has a stage of its own.
+    beside.push(
+      mount(Stage, {
+        target: document.body,
+        props: { piece: piece('under'), stream: stream('under') },
+      })
+    );
     const steps = () => history.state?.['sveltekit:states']?.raised ?? 0;
     const back = vi.spyOn(history, 'go');
     vi.stubGlobal('matchMedia', (query: string) => ({
@@ -284,6 +296,7 @@ describe('while it plays', () => {
   });
 
   it('comes off the whole screen by Back, and plays on where it stood', async () => {
+    beside.push(mount(Next, { target: document.body }));
     const back = vi.spyOn(history, 'go');
     open();
     plays();

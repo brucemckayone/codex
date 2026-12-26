@@ -238,10 +238,7 @@
     // Up next on its own page: the page goes with it.
     const follow = (e: Event) => {
       const href = (e as CustomEvent<string>).detail;
-      if (!href) return;
-      const go = () => goto(href, { replaceState: true, noScroll: false });
-      if (drawn) drawn.goes(go);
-      else void go();
+      if (href) void goto(href, { replaceState: true, noScroll: false });
     };
     window.addEventListener('player:follow', follow);
     return () => {

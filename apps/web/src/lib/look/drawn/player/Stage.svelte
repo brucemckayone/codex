@@ -12,7 +12,6 @@
   import { type PieceStream, type PlayablePiece, player } from '$lib/components/player/global-player.svelte';
   import { getPeekControls } from '$lib/piece/peek-state.svelte';
   import * as m from '$paraglide/messages';
-  import { step as raised } from '../parts/step.svelte';
   import type { Step } from '../piece/step';
   import { SKIP } from './far';
   import Film from './Film.svelte';
@@ -94,12 +93,6 @@
   $effect(() => {
     if (room.is) untrack(whole);
   });
-  // Back leaves the whole screen, and the page stays with it playing on.
-  // Cinema is still the page: Back leaves that as it leaves any page.
-  raised(
-    () => room.is === 'full',
-    () => room.set(null)
-  );
 
   function onkeydown(event: KeyboardEvent) {
     if (!here || !player.started) return;

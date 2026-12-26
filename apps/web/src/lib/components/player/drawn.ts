@@ -19,10 +19,4 @@ export interface DrawnPlayer {
   dock: () => DOMRect;
   /** Stop it, with a way to carry on. */
   stop: () => void;
-  /**
-   * The page goes along with what plays, in the place of the one before it.
-   * What the look has raised over the page has steps of its own in the
-   * history: they are taken back first.
-   */
-  goes: (go: () => unknown) => void;
 }
