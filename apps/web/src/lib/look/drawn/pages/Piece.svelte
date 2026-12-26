@@ -438,7 +438,8 @@
       <div class="pc-stage">
         {#if data.contentBodyHtml}
           <Read html={data.contentBodyHtml} {image} {begun} bind:words travels="picture:piece/{content.id}">
-            {#snippet end()}<Ending after={after && { words: m.drawn_step_next({ title: after.title }), href: after.href }} mark />{/snippet}
+            <!-- What comes after it has its own place, straight under the read. -->
+            {#snippet end()}<Ending after={null} leads={!!after} mark />{/snippet}
           </Read>
         {:else if data.contentBodyUnavailable}
           <Failed say={m.drawn_inside_failed_read()} />

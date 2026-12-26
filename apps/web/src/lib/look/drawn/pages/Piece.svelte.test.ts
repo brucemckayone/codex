@@ -520,7 +520,8 @@ describe('a read', () => {
       flushSync();
     };
 
-    it('says so, and what comes then', async () => {
+    it('says so, and what comes then is under it, said once', async () => {
+      who.user = { id: 'sam' };
       const one = row('one');
       await draw(
         read(),
@@ -535,9 +536,10 @@ describe('a read', () => {
       expect(find('.rd-end')?.hasAttribute('data-waits')).toBe(true);
       await toTheEnd();
       expect(find('.rd-end')?.hasAttribute('data-waits')).toBe(false);
-      expect(words('.fin')).toBe('Finished. Next: Piece one');
-      expect(find('.fin a')?.getAttribute('href')).toContain('one');
-      expect(find('.fin button')).toBeNull();
+      expect(words('.fin')).toBe('Finished.');
+      const next = find('.pc-stage')?.nextElementSibling;
+      expect(next?.className).toBe('pc-n');
+      expect(next?.querySelector('a')?.getAttribute('href')).toContain('one');
     });
 
     it('with nothing after it, that it is in their library', async () => {
