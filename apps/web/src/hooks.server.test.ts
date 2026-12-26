@@ -37,6 +37,7 @@ import {
 import type { Handle } from '@sveltejs/kit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { logger } from '$lib/observability';
+import { createServerApi } from '$lib/server/api';
 import { isPublicCdnHost } from '$lib/server/cdn-proxy';
 import { FRONT_BUILD_HEADER } from '$lib/server/front-copy';
 import {
@@ -532,6 +533,48 @@ describe('handle — a remote function response is never stored (Codex-877bi)', 
     const response = await handle(input);
 
     expect(response.headers.get('cache-control')).toBe(CACHE_PRESETS.private);
+  });
+});
+
+// The rules are in `$lib/server/session-renewal.test.ts`; this holds that the
+// hook follows them, with the session the auth worker answered with.
+describe('handle — the cookie of a renewed session goes out again (Codex-tcyer)', () => {
+  const day = 24 * 60 * 60_000;
+  async function visit(renewed: number, cache: string) {
+    vi.mocked(createServerApi).mockReturnValueOnce({
+      auth: {
+        getSession: async () => ({
+          user: { id: 'u' },
+          session: {
+            createdAt: new Date(Date.now() - 3 * day).toISOString(),
+            updatedAt: new Date(Date.now() - renewed).toISOString(),
+          },
+        }),
+      },
+    } as unknown as ReturnType<typeof createServerApi>);
+    const { input, event } = makeSequenceInput({
+      host: 'studio-alpha.revelations.studio',
+      path: '/library',
+      routed: () =>
+        new Response('page', { headers: { 'cache-control': cache } }),
+    });
+    Object.assign(event, {
+      cookies: {
+        get: () => 'held',
+        serialize: (name: string, value: string) => `${name}=${value}`,
+      },
+    });
+    const response = await handle(input);
+    expect(event.locals.userId).toBe('u');
+    return response.headers.getSetCookie();
+  }
+
+  it('on a page of their own, once it was renewed, and never on a shared one', async () => {
+    expect(await visit(0, CACHE_PRESETS.private)).toEqual([
+      'codex-session=held',
+    ]);
+    expect(await visit(day, CACHE_PRESETS.private)).toEqual([]);
+    expect(await visit(0, CACHE_PRESETS.public)).toEqual([]);
   });
 });
 

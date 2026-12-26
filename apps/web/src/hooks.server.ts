@@ -37,6 +37,7 @@ import {
 } from '$lib/server/form-action';
 import { frontCopyHook } from '$lib/server/front-copy';
 import { headPreloadsHook } from '$lib/server/head-preloads';
+import { followRenewal } from '$lib/server/session-renewal';
 import { validationErrorFor } from '$lib/server/validation-error';
 import { getSubdomainContext } from '$lib/utils/subdomain';
 
@@ -239,7 +240,10 @@ const sessionHook: Handle = async ({ event, resolve }) => {
     event.locals.userId = null;
   }
 
-  return resolve(event);
+  const session = event.locals.session;
+  const response = await resolve(event);
+  followRenewal(event, session, response);
+  return response;
 };
 
 /**
