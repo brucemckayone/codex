@@ -9,7 +9,7 @@
  * first place it keeps is the top.
  */
 import { progressCollection } from '$lib/collections';
-import { resumeSeconds } from '$lib/piece/piece-page';
+import { opensAt } from './at-place';
 
 let pressed: { id: string; far: number } | null = null;
 
@@ -24,19 +24,13 @@ export function readOn(id: string, far: number): void {
 }
 
 /**
- * How far to open this one, 0 to 1, or null: from its top, as "Read on" has
- * it for one barely begun or nearly done. Asked once, whichever piece is opened.
+ * How far to open this one, 0 to 1, or null: from its top. The same rule as a
+ * read's in a portal (`./at-place`). Asked once, whichever piece is opened.
  */
 export function takeReadOn(id: string): number | null {
   const was = pressed;
   pressed = null;
-  if (was?.id !== id) return null;
-  const { far } = was;
-  return resumeSeconds({
-    positionSeconds: far,
-    durationSeconds: 1,
-    completed: false,
-  });
+  return was?.id === id ? (opensAt(was.far) ?? null) : null;
 }
 
 /**

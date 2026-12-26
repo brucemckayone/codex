@@ -27,7 +27,7 @@
   import { createWalk, type WalkOpened } from '$lib/portals/inside/walk.svelte';
   import * as m from '$paraglide/messages';
   import { createSteps } from '../move/steps';
-  import { toPlace } from '../portal/at-place';
+  import { toPlace } from '../piece/at-place';
   import Finished from '../portal/Finished.svelte';
   import Home from '../portal/Home.svelte';
   import PathDrawer from '../portal/PathDrawer.svelte';

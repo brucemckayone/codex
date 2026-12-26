@@ -6,7 +6,7 @@
   (it says why, and asking again would not help), and it may hold nothing yet.
 
   A read keeps its place until it is done. Where its words are here as they
-  come, the page opens at it (`./at-place`). Words that come later never move
+  come, the page opens at it (`../piece/at-place`). Words that come later never move
   the page: the way to their place is a press, over the words.
 -->
 <script lang="ts">
@@ -27,7 +27,7 @@
   import Read from '../piece/Read.svelte';
   import Stage from '../player/Stage.svelte';
   import { whatIs } from '../say';
-  import { opensAt, toPlace } from './at-place';
+  import { opensAt, toPlace } from '../piece/at-place';
 
   interface Props {
     practice: InsidePractice;
