@@ -21,7 +21,7 @@ import {
 } from './email';
 import { LINK_HOURS } from './link-hours';
 import { handlePasswordChangedHook } from './password-changed-hook';
-import { deleteSessionCopies } from './session-copies';
+import { deleteSessionCopies, renewSessionCopy } from './session-copies';
 import type { AuthBindings } from './types';
 import { USER_ADDITIONAL_FIELDS } from './user-fields';
 
@@ -234,6 +234,23 @@ export function createAuthInstance(options: AuthConfigOptions) {
       onPasswordReset: ({ user }) =>
         deleteSessionCopies(db, sessionCopies, user.id),
       revokeSessionsOnPasswordReset: true,
+    },
+    databaseHooks: {
+      session: {
+        update: {
+          // A renewal is the only update there is. BetterAuth calls this with
+          // no session when it found no row to renew, though it has renewed
+          // the copy by then: the context still says which one.
+          after: async (session, ctx) => {
+            const token = session?.token ?? ctx?.context.session?.session.token;
+            if (token) {
+              executionCtx.waitUntil(
+                renewSessionCopy(db, sessionCopies, token)
+              );
+            }
+          },
+        },
+      },
     },
     // `role` is never client-settable (Codex-cslai): see user-fields.ts.
     user: { additionalFields: USER_ADDITIONAL_FIELDS },

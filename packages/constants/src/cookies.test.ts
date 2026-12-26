@@ -12,8 +12,14 @@ describe('COOKIES constants', () => {
     expect(COOKIES.SESSION_NAME).toBe('codex-session');
   });
 
-  it('has SESSION_MAX_AGE of 7 days', () => {
-    expect(COOKIES.SESSION_MAX_AGE).toBe(60 * 60 * 24 * 7);
+  it('keeps somebody signed in for 30 days since their last visit', () => {
+    expect(COOKIES.SESSION_MAX_AGE).toBe(30 * 24 * 60 * 60);
+  });
+
+  it('renews a session well before it runs out', () => {
+    // At the same length the renewal never comes (Codex-tcyer).
+    expect(COOKIES.SESSION_RENEW_AGE).toBe(24 * 60 * 60);
+    expect(COOKIES.SESSION_RENEW_AGE).toBeLessThan(COOKIES.SESSION_MAX_AGE);
   });
 
   it('has TOKEN_MAX_AGE of 5 minutes', () => {
