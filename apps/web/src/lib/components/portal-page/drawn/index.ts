@@ -25,10 +25,30 @@ type Parts = () => Promise<
 >;
 
 const PAGES: Record<DrawnPageId, Parts> = {
+  through: () =>
+    Promise.all([
+      import('./through/Through.svelte'),
+      import('./through/through.css?url'),
+    ]),
+  gathering: () =>
+    Promise.all([
+      import('./gathering/Gathering.svelte'),
+      import('./gathering/gathering.css?url'),
+    ]),
+  light: () =>
+    Promise.all([
+      import('./light/Light.svelte'),
+      import('./light/light.css?url'),
+    ]),
   touch: () =>
     Promise.all([
       import('./touch/Touch.svelte'),
       import('./touch/touch.css?url'),
+    ]),
+  around: () =>
+    Promise.all([
+      import('./around/Around.svelte'),
+      import('./around/around.css?url'),
     ]),
 };
 
