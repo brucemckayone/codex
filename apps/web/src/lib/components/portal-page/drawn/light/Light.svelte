@@ -322,7 +322,7 @@
   <div class="day">
     <section
       id="price"
-      class={['price', !ways && 'free']}
+      class={['price', !ways && 'free', ways?.length === 1 && 'one']}
       data-part="price"
       aria-labelledby="pt"
       tabindex="-1"

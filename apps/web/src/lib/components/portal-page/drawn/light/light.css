@@ -844,6 +844,14 @@
     min-height: 86svh;
     padding-block: 10svh;
   }
+  /* With one way to pay there is nothing to choose between the price and the button, so they stand together. */
+  .one .cost {
+    min-height: 82svh;
+  }
+  .one form {
+    flex: none;
+    gap: 6svh;
+  }
   .got .num {
     margin-bottom: 1.2em;
   }

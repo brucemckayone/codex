@@ -59,9 +59,20 @@
 .dp.dp.dp .dp-fit {
   font-size: min(var(--large), var(--room) / var(--em));
 }
+/*
+  Large words broken into lines (`Lines.svelte`): their size is set on this
+  one, inside the heading. So the space between the letters is too: said on
+  the heading, it is worked out for the heading's small letters and handed
+  down as so many pixels, and the large ones stand too far apart.
+*/
+.dp.dp .t {
+  letter-spacing: var(--track);
+}
+
 /* What is smaller beside a price ("a month"): `letters.ts` has the same share. */
 .dp.dp.dp .dp-fit .per {
   font-size: 0.44em;
+  letter-spacing: var(--track);
 }
 
 /* A draft, seen by the one who manages it: how to go on writing it. */

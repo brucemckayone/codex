@@ -203,6 +203,44 @@ describe.each(Object.keys(PAGES))('%s', (name) => {
       }
     });
 
+    // A space between letters is worked out where it is said, and handed down in pixels: said round the large letters, it is that of small ones.
+    it('says the space between large letters where it says how large they are', () => {
+      const sheet = pageFiles.find((one) => one.name === name)?.sheet ?? '';
+      const said = [...saidIn(shell), ...saidIn(sheet)].filter(
+        ({ selector, value }) => !selector.includes('::') && value !== 'inherit'
+      );
+      /** The nearest one round these letters that says it for itself. */
+      const from = (letters: Element, what: RegExp) => {
+        let el: Element | null = letters;
+        while (
+          el &&
+          !said.some(
+            ({ property, selector }) =>
+              what.test(property) && el?.matches(selector)
+          )
+        )
+          el = el.parentElement;
+        return el;
+      };
+      const shown = page(PORTALS.two);
+      const title = shown.all('h1, h1 *').findLast((el) => {
+        const own = [...el.childNodes].some(
+          (node) => node.nodeType === 3 && node.textContent?.trim()
+        );
+        return own && !el.closest('.vh');
+      });
+      const large = [
+        title,
+        ...shown.all('#price .dp-fit, #price .dp-fit .per'),
+      ];
+      expect(large.length).toBeGreaterThan(1);
+      for (const letters of large) {
+        if (!letters) throw new Error('There is no title');
+        const size = from(letters, /^font(-size)?$/);
+        expect(size?.contains(from(letters, /^letter-spacing$/))).toBe(true);
+      }
+    });
+
     it('knows how wide its price is, so that none runs off a phone', () => {
       const wide = (input: SalesInput) =>
         Number(
