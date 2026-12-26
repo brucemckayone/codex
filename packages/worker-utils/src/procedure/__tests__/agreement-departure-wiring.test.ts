@@ -52,7 +52,11 @@ describe('member removal wiring (Codex-2hxff.64)', () => {
         creatorId: 'creator-1',
         at: new Date(),
         endedAgreements: [],
-        catalogue: { contentIds: [], courseIds: ['course-1'] },
+        catalogue: {
+          contentIds: [],
+          courseIds: ['course-1'],
+          endedPlanCourseIds: [],
+        },
       });
 
       expect(cancel).toHaveBeenCalledWith({

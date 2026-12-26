@@ -11,18 +11,30 @@
  * survive unpublication, and the course player opens anything released
  * (Codex-2hxff.65). Tier subscribers keep it until their next renewal, which
  * the access layer reads from `off_sale_at`. Drafts were never on sale and are
- * left alone. Runs in the removal's transaction, beside the membership change.
+ * left alone. But a course can be off sale and still be somebody's: one paid
+ * for by the month, or one its creator took off sale, whose page still answers
+ * and whose members still have it. Those are stamped too, or people would go on
+ * paying for somebody who is gone (Codex-xytfk). Runs in the removal's
+ * transaction, beside the membership change.
  */
 
+import { OFF_SALE_CANCELLABLE_COURSE_SUBSCRIPTION_STATUSES } from '@codex/constants';
 import type { DatabaseClient } from '@codex/database';
-import { content, courses, landingPages } from '@codex/database/schema';
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import {
+  content,
+  courseSubscriptions,
+  courses,
+  landingPages,
+} from '@codex/database/schema';
+import { and, eq, exists, inArray, isNull, sql } from 'drizzle-orm';
 
 type Tx = Parameters<Parameters<DatabaseClient['transaction']>[0]>[0];
 
 export interface WithdrawnCatalogue {
   contentIds: string[];
   courseIds: string[];
+  /** Off sale already, and somebody's still: monthly payments for these end too. */
+  endedPlanCourseIds: string[];
 }
 
 /** The creator's published content and courses in the organisation, archived at `at`. */
@@ -45,7 +57,14 @@ export async function withdrawCatalogueOnDeparture(
 
   const archivedCourses = await tx
     .update(courses)
-    .set({ status: 'archived', offSaleAt: params.at, updatedAt: params.at })
+    // No page of it stays open to visitors, one its creator had taken off sale
+    // before included.
+    .set({
+      status: 'archived',
+      offSaleAt: params.at,
+      saleEndedAt: null,
+      updatedAt: params.at,
+    })
     .where(
       and(
         eq(courses.organizationId, params.organizationId),
@@ -72,8 +91,38 @@ export async function withdrawCatalogueOnDeparture(
       );
   }
 
+  // Whatever else of theirs is somebody's still: paid for by the month, in any
+  // state, a deleted one too, or off sale with its page open. Its status stays
+  // as it is.
+  const paidByTheMonth = tx
+    .select({ id: courseSubscriptions.id })
+    .from(courseSubscriptions)
+    .where(
+      and(
+        eq(courseSubscriptions.courseId, courses.id),
+        inArray(courseSubscriptions.status, [
+          ...OFF_SALE_CANCELLABLE_COURSE_SUBSCRIPTION_STATUSES,
+        ])
+      )
+    );
+  const stillSomebodys = await tx
+    .update(courses)
+    .set({ offSaleAt: params.at, saleEndedAt: null, updatedAt: params.at })
+    .where(
+      and(
+        eq(courses.organizationId, params.organizationId),
+        eq(courses.creatorId, params.creatorId),
+        isNull(courses.offSaleAt),
+        // Raw `sql`, not `or()`: `and()` drops an undefined argument silently,
+        // and losing this one would stamp every draft.
+        sql`(${courses.saleEndedAt} IS NOT NULL OR ${exists(paidByTheMonth)})`
+      )
+    )
+    .returning();
+
   return {
     contentIds: archivedContent.map((item) => item.id),
     courseIds,
+    endedPlanCourseIds: stillSomebodys.map((course) => course.id),
   };
 }

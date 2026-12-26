@@ -17,12 +17,17 @@ it('counts what goes with a creator exactly as before', async () => {
   const db = setupTestDatabase();
   const world = await portalReadersWorld(db, 'readers-organization');
   try {
-    const answers = world.written(
+    const counted = world.written(
       await countDepartureEffects(db, {
         organizationId: world.orgId,
         creatorId: world.person('creator'),
       })
     );
+    // The one number meant to differ (Codex-xytfk): the monthly plans of their
+    // courses that aren't on sale end with them too, and are told of. The two
+    // who pay by the month do so for all seven here, three of them on sale.
+    expect(counted).toMatchObject({ courseSubscriptions: 14 });
+    const answers = { ...(counted as object), courseSubscriptions: 6 };
     expect(answers).toEqual(
       answersBefore(new URL('./before.json', import.meta.url), answers)
     );
