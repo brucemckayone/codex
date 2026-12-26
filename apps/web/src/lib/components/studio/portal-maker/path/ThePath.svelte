@@ -24,7 +24,7 @@
 
 <script lang="ts">
   import type { PortalPiece } from '@codex/shared-types';
-  import { onDestroy, tick } from 'svelte';
+  import { flushSync, onDestroy, tick } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
   import * as Dialog from '$lib/components/ui/Dialog';
   import { XIcon } from '$lib/components/ui/Icon';
@@ -256,9 +256,12 @@
     }
   }
   async function give(to: () => HTMLElement | null | undefined): Promise<void> {
-    await tick();
-    await menuGone();
+    // At once: what is moved loses the cursor, and the next key is on its way.
+    flushSync();
     to()?.focus();
+    await menuGone();
+    const el = to();
+    if (el && el !== document.activeElement) el.focus();
   }
   const follow = (grip: string) =>
     give(() => root?.querySelector<HTMLElement>(`[data-grip="${CSS.escape(grip)}"]`));
@@ -610,7 +613,8 @@
   }
 
   /* The panel is drawn outside this too. */
-  :global(.path-choose-title) {
+  :global(.path-choose-title.path-choose-title) {
+    /* Twice, over the space's own colour for headings: this is a tool's. */
     color: var(--color-text);
   }
 

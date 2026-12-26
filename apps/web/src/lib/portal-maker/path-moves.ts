@@ -135,9 +135,10 @@ export function createMoves(options: MovesOptions) {
       });
       if (!taken) return;
       const back = taken;
-      offer(m.portal_maker_path_stage_taken({ name }), () =>
-        change((doc) => putStageBack(doc, back))
-      );
+      const words = back.stage.practices.length
+        ? m.portal_maker_path_stage_taken({ name })
+        : m.portal_maker_path_stage_taken_empty({ name });
+      offer(words, () => change((doc) => putStageBack(doc, back)));
     },
 
     dropPiece(from: Spot, to: { stage: string; gap: number }): void {

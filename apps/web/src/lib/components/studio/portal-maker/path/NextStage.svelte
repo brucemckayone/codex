@@ -73,8 +73,14 @@
     if (!row) return;
     const seen = window.visualViewport;
     const foot = (seen ? seen.offsetTop + seen.height : innerHeight) - 20;
+    // Where it stands, and not where it is drawn: it may be on its way there.
+    const gliding = row.getAnimations?.() ?? [];
+    for (const move of gliding) move.cancel();
     const now = row.getBoundingClientRect();
-    if (now.bottom <= foot) return;
+    if (now.bottom <= foot) {
+      for (const move of gliding) move.play();
+      return;
+    }
     const by = Math.round(now.top - Math.min(from, foot - now.height));
     const below = document.documentElement.scrollHeight - scrollY - innerHeight;
     if (by > below) {

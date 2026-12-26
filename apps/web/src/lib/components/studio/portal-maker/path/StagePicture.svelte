@@ -130,7 +130,7 @@
   }
 
   .picture__off {
-    min-height: var(--space-8);
+    min-height: var(--space-10);
     padding: 0;
     border: 0;
     background: none;

@@ -194,7 +194,7 @@
 <style>
   .row {
     display: grid;
-    grid-template-columns: var(--space-7) var(--space-16) minmax(0, 1fr) var(--space-8);
+    grid-template-columns: var(--space-7) var(--space-16) minmax(0, 1fr) var(--space-10);
     align-items: center;
     column-gap: var(--space-2);
     padding-block: var(--space-2);
@@ -261,12 +261,15 @@
   }
 
   .row__words .row__warn {
+    flex-wrap: nowrap;
+    align-items: baseline;
     gap: var(--space-1);
     color: var(--color-text);
   }
 
   .row__warn :global(svg) {
     flex: none;
+    align-self: center;
     color: var(--color-warning);
   }
 
@@ -307,6 +310,12 @@
   .row__more {
     grid-column: 4;
     grid-row: 1;
+  }
+
+  /* As large as a finger. */
+  .row__more :global(.row-actions-trigger) {
+    width: var(--space-10);
+    height: var(--space-11);
   }
 
   button:focus-visible {

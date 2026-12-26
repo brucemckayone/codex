@@ -111,6 +111,12 @@ describe('stages', () => {
     expect(path()).toBe('Bee:');
   });
 
+  it('with nothing in them are not said to have practices', () => {
+    const { moves, offers } = open(stage('1', 'A'), stage('2', 'B', 'b'));
+    moves.takeStageOut('1');
+    expect(offers[0]?.words).toBe('A is out of the portal.');
+  });
+
   it('are written a sentence a step', () => {
     const { desk, moves } = open(stage('1', 'A'));
     moves.write('1', 'gloss', 'G');

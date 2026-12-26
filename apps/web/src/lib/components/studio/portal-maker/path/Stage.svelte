@@ -270,9 +270,9 @@
 
   .stage__top {
     display: grid;
-    grid-template-columns: var(--space-9) minmax(0, 1fr) var(--space-8) var(--space-10);
+    grid-template-columns: var(--space-9) minmax(0, 1fr) var(--space-10) var(--space-10);
     align-items: start;
-    column-gap: var(--space-2);
+    column-gap: var(--space-1);
   }
 
   /* It lies on the line that joins the stages, and covers it. */
@@ -339,6 +339,11 @@
     grid-column: 3;
     display: grid;
     align-items: center;
+    height: var(--space-11);
+  }
+
+  .stage__more :global(.row-actions-trigger) {
+    width: var(--space-10);
     height: var(--space-11);
   }
 
@@ -454,7 +459,7 @@
 
   @container path (min-width: 34rem) {
     .stage__top {
-      grid-template-columns: var(--space-11) minmax(0, 1fr) auto var(--space-9) var(--space-10);
+      grid-template-columns: var(--space-11) minmax(0, 1fr) auto var(--space-10) var(--space-10);
       column-gap: var(--space-3);
     }
 

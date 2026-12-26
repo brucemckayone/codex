@@ -6456,6 +6456,7 @@
   "portal_maker_path_kept": "People already inside keep it",
   "portal_maker_path_stays": "It stays in your content",
   "portal_maker_path_stage_taken": "{name} is out of the portal. Its practices are still in your content.",
+  "portal_maker_path_stage_taken_empty": "{name} is out of the portal.",
   "portal_maker_path_fold": "Fold {name}",
   "portal_maker_path_open": "Open {name}",
   "portal_maker_path_choose": "Choose a practice",

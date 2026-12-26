@@ -280,6 +280,40 @@ describe('naming stages', () => {
     expect(box().value).toBe('The ga');
   });
 
+  it('stays above a keyboard, measured where it stands and not where it is drawn', async () => {
+    const { maker: m } = show([stage('1', 'A')]);
+    vi.stubGlobal('visualViewport', { offsetTop: 0, height: 440 });
+    const row = el('.next');
+    // It is drawn on its way from its old place until that move is called off.
+    let drawn = true;
+    const move = {
+      cancel: () => {
+        drawn = false;
+      },
+      play: () => {
+        drawn = true;
+      },
+    };
+    Object.assign(row, { getAnimations: () => [move] });
+    let stands = 400;
+    row.getBoundingClientRect = () =>
+      new DOMRect(0, drawn ? stands - 100 : stands, 300, 40);
+    type('Down');
+    await enter();
+    // Too low by a stage: the path moves up, and it is where it was before.
+    await vi.waitFor(() =>
+      expect(scrollBy).toHaveBeenCalledWith({ top: 100, behavior: 'instant' })
+    );
+    // With room to spare it is left to glide.
+    vi.mocked(scrollBy).mockClear();
+    stands = 300;
+    type('Salt');
+    await enter();
+    await vi.waitFor(() => expect(drawn).toBe(true));
+    expect(scrollBy).not.toHaveBeenCalled();
+    expect(m.desk.doc.stages).toHaveLength(3);
+  });
+
   it('takes a list that is pasted, and leaves one line to be typed on', async () => {
     const { path } = show([]);
     const paste = (text: string) => {
@@ -325,6 +359,16 @@ describe('moving by keys', () => {
     expect(said()).toBe('A is now stage 2 of 2');
     await key(grip(), 'ArrowDown');
     expect(path()).toBe('B: A:a');
+  });
+
+  it('loses no key of two that come at once', () => {
+    const { path } = show([stage('1', 'A'), stage('2', 'B'), stage('3', 'C')]);
+    el('[data-grip="1"]').focus();
+    for (let n = 0; n < 2; n += 1)
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })
+      );
+    expect(path()).toBe('B: C: A:');
   });
 
   it('takes a practice on into the next stage, which opens for it', async () => {

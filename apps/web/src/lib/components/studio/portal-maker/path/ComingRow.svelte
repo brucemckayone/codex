@@ -75,6 +75,7 @@
   }
 
   .coming__warn {
+    flex-wrap: nowrap;
     gap: var(--space-1);
     color: var(--color-text);
   }

@@ -160,11 +160,11 @@
     font-size: var(--text-xl);
   }
 
-  [data-size='about'] textarea {
+  .words[data-size='about'] textarea {
     padding-block: var(--space-1);
   }
 
-  [data-size='stage'] textarea {
+  .words[data-size='stage'] textarea {
     padding-block: var(--space-1) 0;
     font-family: var(--font-heading);
     font-size: var(--text-xl);
@@ -172,7 +172,7 @@
     line-height: var(--leading-tight);
   }
 
-  [data-size='gloss'] textarea {
+  .words[data-size='gloss'] textarea {
     padding-block: 0 var(--space-1);
   }
 
