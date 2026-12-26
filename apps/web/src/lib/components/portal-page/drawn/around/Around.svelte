@@ -455,7 +455,7 @@
         >
           <span>{at < 0 ? cap(plural(n, 'stage')) : doc.stages[at].name}</span>
         </a>
-        {#if act}<a class="go" href="#price">{act.label}</a>{/if}
+        {#if act}<a class="go" href="#price">{act.brief}</a>{/if}
       </aside>
     {/if}
   </div>

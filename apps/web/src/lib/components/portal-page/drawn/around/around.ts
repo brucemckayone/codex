@@ -79,7 +79,7 @@ const LEAN = 17;
 /** Smaller than this, in pixels, the red of the words needs more light to be read. */
 const FINE = 24;
 /** Big words are red and small ones dark, or both are cream: whichever reads better at its worst. */
-const BIG = 'h1, h2, h3, .say, .still, .gloss, .rn, .rc b, .sumup, .org a';
+const BIG = 'h1, h2, h3, .say, .still, .gloss, .rn, .rc b, .sumup, .org';
 /** Every block of words. The ones only read aloud are not on the ground. */
 const INKED =
   'h1, h2:not(.vh), h3:not(.vh), p, blockquote, figcaption, li:not(.row), .rn, .rc, .rc b, .keep, .play, summary, .links a, input[type=radio]';

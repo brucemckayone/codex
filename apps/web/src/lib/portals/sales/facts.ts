@@ -96,17 +96,20 @@ export function sum({ totals }: PortalDocument): string | null {
   ].join(', ');
 }
 
-/** The main button, and the smaller line by it. Null when there is nothing to press: say {@link standing} instead. */
+const JOIN = 'See how to join';
+/** The main button, how a bar with little room says it, and the smaller line by it. Null when there is nothing to press: say {@link standing} instead. */
 export function action(
   doc: PortalDocument
-): { label: string; second: string | null } | null {
+): { label: string; brief: string; second: string | null } | null {
   if (doc.offer.state === 'unread')
-    return { label: 'See how to join', second: null };
+    return { label: JOIN, brief: JOIN, second: null };
   if (doc.offer.state !== 'open') return null;
   const [lead, ...others] = doc.offer.ways;
   const once = others.find((way) => way.id === 'once');
   return {
     label: `Begin ${others.length ? 'from' : 'for'} ${lead.short}`,
+    // Beside the name of a stage there is little room.
+    brief: others.length ? `From ${lead.short}` : `Begin for ${lead.short}`,
     second: once ? `or ${once.short} once` : null,
   };
 }

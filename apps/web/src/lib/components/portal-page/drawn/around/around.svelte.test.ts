@@ -18,6 +18,7 @@ import {
   unmount,
 } from '$tests/utils/component-test-utils.svelte';
 import { play } from '../__fixtures__/canvas';
+import { pageFiles, saidIn } from '../__fixtures__/sheets';
 import { MARROW } from '../brand';
 import type { DrawnPageProps } from '../props';
 import Around from './Around.svelte';
@@ -95,6 +96,9 @@ function box(this: Element): DOMRect {
   );
   return new DOMRect(width / 2 - 150, 120 + LINE * at + (moved || 0), 300, 20);
 }
+// A page is walked here from its top to its end, frame by frame: a second or two, and many times that on a busy machine.
+vi.setConfig({ testTimeout: 60_000 });
+
 beforeEach(() => {
   asked = [];
   still = false;
@@ -355,6 +359,29 @@ it('opens the rest of a long stage in one press, and shuts it in the next', () =
   rest();
   expect(walk()).toBe(before);
   expect(broken()).toEqual([]);
+});
+
+// The name at the end stood in the colour of small words once: the sheet said red, and the script had not heard of it.
+it('gives every large word the colour the sheet has for it', () => {
+  open(portalOf(5));
+  rest();
+  const sheet = pageFiles.find((one) => one.name === 'around')?.sheet ?? '';
+  const large = saidIn(sheet)
+    .filter(
+      ({ property, value }) => property === 'color' && value === 'var(--words)'
+    )
+    .map(({ selector }) => selector)
+    .join(', ');
+  const on = [...document.querySelectorAll<HTMLElement>('.start *, .end *')];
+  const coloured = on.filter((el) => el.style.color);
+  const red = (document.querySelector('h1') as HTMLElement).style.color;
+  expect(red).not.toBe('');
+  expect(coloured.filter((el) => el.matches(large))).not.toHaveLength(0);
+  for (const el of coloured)
+    expect([el.className, el.style.color === red]).toEqual([
+      el.className,
+      el.matches(large),
+    ]);
 });
 
 it('leaves the reader where they were when every stop before them is another length', () => {

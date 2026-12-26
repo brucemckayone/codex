@@ -1,12 +1,11 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 
 /*
   The drawn pages' own files, as they are written. From the disk: Vitest hands
   every stylesheet over as nothing, `?raw` too, and a test that reads nothing
   finds nothing wrong.
 */
-const HERE = fileURLToPath(new URL('..', import.meta.url));
+const HERE = `${import.meta.dirname}/../`;
 const read = (path: string): string => {
   const text = readFileSync(HERE + path, 'utf8');
   if (!text.trim()) throw new Error(`${path} is empty`);
@@ -134,3 +133,11 @@ export function saidIn(css: string): Said[] {
   walk(null);
   return out;
 }
+
+/** What the app says of plain elements, wherever they stand: the drawn pages have to take it back, or mean it. */
+export const appSays = ['reset', 'base', 'global']
+  .flatMap((name) => saidIn(read(`../../../styles/${name}.css`)))
+  .filter(
+    ({ selector, weight, media }) =>
+      weight < 100 && !media && !/^(html|body)\b|\*/.test(selector)
+  );

@@ -51,7 +51,7 @@
   position: relative;
   color: var(--ink);
   background: var(--paper);
-  font: 400 1.0625rem / 1.55 var(--font-body);
+  font: 400 1rem / 1.55 var(--font-body);
   letter-spacing: normal;
   touch-action: pan-y pinch-zoom;
   -webkit-text-size-adjust: 100%;
@@ -557,7 +557,6 @@
   .pay .rc b {
     font-family: var(--font-head);
     font-size: 1.5em;
-    font-weight: var(--head-weight);
     letter-spacing: -0.02em;
   }
   .keep {
