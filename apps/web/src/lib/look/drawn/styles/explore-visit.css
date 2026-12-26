@@ -18,8 +18,9 @@
 .org-layout[data-look='drawn'][data-frame='visit'] .vf{z-index:1}
 
 /* ── the top: the water comes down between the words ── */
-.xv-top{position:relative}.xv-top .dr-wrap{position:relative;z-index:1;padding-top:7.6rem}.xv .xp-s{-webkit-mask:none;mask:none}
-.xv-mark{position:absolute;z-index:1;left:50%;top:1.15rem;width:6rem;height:6rem;margin-left:-3rem;color:var(--color-line);transition:opacity .5s}.xv-mark .dr-mark{display:block;width:100%;height:100%}.xv[data-drawn] .xv-mark{opacity:0}
+.xv-top{position:relative}.xv-top .dr-wrap{position:relative;z-index:1;padding-top:9.4rem}.xv .xp-s{-webkit-mask:none;mask:none}
+/* under the bar at every width: with all it can hold, its links reach past the middle */
+.xv-mark{position:absolute;z-index:1;left:50%;top:5rem;width:4rem;height:4rem;margin-left:-2rem;color:var(--color-line);transition:opacity .5s}.xv-mark .dr-mark{display:block;width:100%;height:100%}.xv[data-drawn] .xv-mark{opacity:0}
 .org-layout[data-look='drawn'] .xv-top h1{display:grid;grid-template-columns:1fr 1fr;column-gap:clamp(5.5rem,10vw,11rem);font-size:clamp(3rem,7.6vw,7.6rem);line-height:1;letter-spacing:-.034em;white-space:nowrap}.xv-top h1 span:first-child:not(:last-child){text-align:right}
 .xv-say{max-width:20em;margin-top:1.4rem;font-size:clamp(1.1rem,1.4vw,1.35rem);line-height:1.45}
 .xv-ts{list-style:none;margin:clamp(11rem,25svh,17rem) 0 0;padding:0;display:grid;grid-template-columns:repeat(var(--xv-n,6),minmax(0,1fr))}.xv-ts li{min-width:0;padding-left:3.3rem}
@@ -71,10 +72,6 @@
  .xv-sh:nth-of-type(3n+1)>.xv-topic>li:nth-child(3),.xv-sh:nth-of-type(3n+2)>.xv-topic>li:nth-child(2),.xv-sh:nth-of-type(3n)>.xv-topic>li:nth-child(4){margin-left:calc(var(--river) + var(--gap))}
  .xv-find[data-stuck] .xp-or{display:none}
 }
-/* the bar's own links reach the middle here, so the mark goes under them */
-@media (max-width:79.99rem) and (min-width:64rem){.xv-top .dr-wrap{padding-top:9.4rem}.xv-mark{top:5rem;width:4rem;height:4rem;margin-left:-2rem}}
-/* and at every width where a name stands in the bar: it is as long as it is */
-@media (min-width:80rem){.xv[data-named] .xv-top .dr-wrap{padding-top:9.4rem}.xv[data-named] .xv-mark{top:5rem;width:4rem;height:4rem;margin-left:-2rem}}
 /* five to a row */
 @media (min-width:64rem){
  .xv{margin-top:calc(-1*var(--bar))}.xv-b{--n:5}.xv-one:not(.xv-u)>li:nth-child(n+6){display:none}
