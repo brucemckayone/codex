@@ -50,7 +50,7 @@
               <h3><Skeleton words={14} order={i} /></h3>
               <div>
                 <p><Skeleton words={90} order={i} /></p>
-                <p><Skeleton words={40} order={i} /></p>
+                <p><Skeleton words={36} order={i} /></p>
               </div>
             </div>
           </li>
