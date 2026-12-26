@@ -5,6 +5,8 @@
  * the gate's own test (`$lib/piece/gate.test.ts`), and the words of the step
  * are `../piece/step.test.ts`.
  */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PlaybackProgress } from '$lib/collections/progress';
 import type { ForYouAccess } from '$lib/for-you/types';
@@ -572,6 +574,18 @@ describe('a read', () => {
       await arrive();
       expect(readOn.takeReadOn).not.toHaveBeenCalled();
     });
+  });
+
+  it('has no ring round all its words, which are no stop of the keyboard', async () => {
+    const css = readFileSync(
+      resolve(import.meta.dirname, '../styles/piece.css'),
+      'utf8'
+    );
+    await draw(read(), openedOf({ streamingUrl: null }));
+    expect(find('.pc .dr-read')?.getAttribute('tabindex')).toBe('-1');
+    expect(css).toMatch(
+      /\.pc \.dr-read:focus-visible \{\s*outline: none;\s*\}/
+    );
   });
 
   it('takes them to the words, and the focus with them', async () => {
