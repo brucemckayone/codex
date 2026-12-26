@@ -6225,5 +6225,7 @@
   "drawn_people_before": "The people before",
   "drawn_people_after": "More people",
   "drawn_search_within": "In it:",
-  "drawn_search_go_on": "Type a little more. From three letters on, everything here is searched."
+  "drawn_search_go_on": "Type a little more. From three letters on, everything here is searched.",
+  "drawn_visit_rights": "© {year} {platform}. All rights reserved.",
+  "drawn_menu_creators": "The people who make what is here"
 }

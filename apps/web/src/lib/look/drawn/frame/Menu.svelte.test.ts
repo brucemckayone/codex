@@ -138,6 +138,11 @@ describe('Membership', () => {
     await draw({ membership: false });
     expect(link('/membership')).toBeNull();
   });
+
+  it('is there all the same for a portal’s plan whose payment is held: the Menu’s own dot leads to it', async () => {
+    await draw({ membership: false, due: true });
+    expect(says('/membership')).toContain(m.drawn_due());
+  });
 });
 
 it('covers the whole screen, so it has no line down its side', async () => {

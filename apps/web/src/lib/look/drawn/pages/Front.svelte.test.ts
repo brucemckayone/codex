@@ -209,6 +209,7 @@ describe('for a stranger', () => {
       'Explore',
       'Portals',
       'Membership',
+      'Creators',
       'Sign in',
       'About',
       'Terms',
@@ -305,7 +306,9 @@ describe('what was not read, and what there is none of', () => {
         { portalRows: [] }
       )
     );
-    expect(text()).not.toMatch(/\d/);
+    // The one number is the year, in the foot's line about rights.
+    const year = String(new Date().getFullYear());
+    expect(text().replace(`© ${year}`, '')).not.toMatch(/\d/);
     expect(text()).not.toContain('£');
     expect(text()).toContain('What is in here could not be read just now.');
     // The way to the membership stays: it was not read, and may be there.

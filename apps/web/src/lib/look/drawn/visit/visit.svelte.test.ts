@@ -24,7 +24,7 @@ import End from './End.svelte';
 import { doors } from './places';
 import Start from './Start.svelte';
 
-const SAM = { id: 'sam', name: 'Sam' } as never;
+const SAM = { id: 'sam', name: 'Sam', email: 'sam@here.test' } as never;
 const BACK = 'redirect=%2Fcontent%2Fbone-song%3Ffrom%3Dhome';
 let shown: ReturnType<typeof mount>[] = [];
 const onMenuChange = vi.fn();
@@ -153,6 +153,10 @@ describe('what is theirs in every space', () => {
       flushSync();
       expect(links('.cmenu')).toEqual(MINE);
     });
+    // Which of two accounts it is, to the eye and in the menu's own name.
+    const opened = document.querySelector('.cmenu');
+    expect(opened?.querySelector('.vb-who')?.textContent).toBe('sam@here.test');
+    expect(opened?.getAttribute('aria-label')).toBe('Sam, sam@here.test');
     const last = [
       ...document.querySelectorAll<HTMLElement>('.cmenu [role="menuitem"]'),
     ].at(-1);
@@ -164,6 +168,9 @@ describe('what is theirs in every space', () => {
   it('on a phone the Menu says it, and nothing more is read for it', () => {
     start({ user: { ...(SAM as object), role: 'creator' }, menuOpen: true });
     expect(links('.dr-menu__own')).toEqual([...MINE, ['Studio', '/studio']]);
+    expect(document.querySelector('.dr-menu__own .vb-who')?.textContent).toBe(
+      'Samsam@here.test'
+    );
     const buttons = [
       ...document.querySelectorAll<HTMLElement>('.dr-menu__own button'),
     ];
@@ -186,8 +193,12 @@ describe('what is theirs in every space', () => {
 it('the Menu has the same ways with what each is, and shuts as one is pressed', () => {
   start({ menuOpen: true });
   const menu = links('.dr-menu');
-  expect(menu.map(([, href]) => href)).toEqual(
-    links('.vb nav').map(([, href]) => href)
+  // And the people who make things here, which the bar has no room for.
+  expect(
+    menu.map(([, href]) => href).filter((href) => href !== '/creators')
+  ).toEqual(links('.vb nav').map(([, href]) => href));
+  expect(menu[3]?.[0]).toBe(
+    `${m.sidebar_creators()}${m.drawn_menu_creators()}`
   );
   expect(menu[0]?.[0]).toContain(m.drawn_menu_explore());
   const first = document.querySelector<HTMLElement>('.dr-menu nav a');
@@ -203,10 +214,16 @@ it('the foot has them once more, with the platform’s own pages', () => {
     'Explore',
     'Portals',
     'Membership',
+    'Creators',
     'About',
     'Terms',
     'Privacy',
   ]);
+  expect(links('.vf')).toContainEqual(['Creators', '/creators']);
+  // Whose the platform is, and whose the rights: today's foot, word for word.
+  expect(document.querySelector('.vf p')?.textContent).toBe(
+    `Powered by Revelations© ${new Date().getFullYear()} Revelations. All rights reserved.`
+  );
 });
 
 describe('a plan that stands in the address', () => {

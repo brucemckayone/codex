@@ -35,6 +35,15 @@ export function publicPlaces(membership: boolean): PublicPlace[] {
   ];
 }
 
+/** What the bar leaves to the Menu and the foot: today's visitors have it in the rail, on every page. */
+export const quietPlaces = (): PublicPlace[] => [
+  {
+    href: '/creators',
+    label: m.sidebar_creators(),
+    line: m.drawn_menu_creators(),
+  },
+];
+
 /** The place they are in. A part of a page is never one: it is marked by nothing. */
 export const isAt = (place: PublicPlace, pathname: string): boolean =>
   !place.href.includes('#') && isPlaceCurrent(place, pathname);

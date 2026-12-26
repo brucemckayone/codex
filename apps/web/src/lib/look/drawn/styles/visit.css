@@ -146,6 +146,21 @@
   text-decoration: none;
 }
 
+/* Who is signed in: over their ways in the Menu, and in what their name opens. */
+.vb-who {
+  font: 400 var(--text-sm) / 1.4 var(--font-body);
+  overflow-wrap: anywhere;
+}
+.dr-menu__own .vb-who {
+  flex-basis: 100%;
+  margin-bottom: 0.4rem;
+}
+.cmenu .vb-who {
+  max-width: 17rem;
+  margin: 0;
+  padding: 0.4rem 1rem 0.5rem 0.7rem;
+}
+
 /* ── The foot: the same ways once more, and who runs the platform ── */
 .vf {
   position: relative;

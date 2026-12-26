@@ -113,7 +113,8 @@
             {#each places as place, i (place.href)}
               {@render way(place.href, place.label, place.line, i === at)}
             {/each}
-            {#if membership}{@render way('/membership', m.membership_title_none(), membershipLine, path === '/membership', due)}{/if}
+            <!-- And where the space sells none, but a payment of theirs is held: a portal's plan has its card there. -->
+            {#if membership || due}{@render way('/membership', m.membership_title_none(), membershipLine, path === '/membership', due)}{/if}
             {@render way('/you', m.frame_you(), m.you_settings(), path === '/you')}
           </ul>
         </nav>
