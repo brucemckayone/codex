@@ -173,6 +173,11 @@
 
   // ── The filter ───────────────────────────────────────────────────────
   const filter = createFilter('search');
+  // Its sheet goes with Search. Back shuts Search on the same page, which Kit
+  // does not call a move, so the filter never hears of it.
+  $effect(() => {
+    if (!open) filter.lower();
+  });
   let line = $state<HTMLElement | null>(null);
   /** The smallest phones, and large text: no room for the whole question. */
   const narrow = new MediaQuery('(max-width: 23rem)', false);
