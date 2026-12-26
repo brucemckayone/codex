@@ -111,11 +111,18 @@ describe('a portal’s drawing', () => {
     await point(60, 50);
     expect(colours()?.style.getPropertyValue('--its-x')).toBe('60px');
     expect(colours()?.style.getPropertyValue('--its-y')).toBe('50px');
-    expect(reach()).toContain('13rem');
+    expect(reach()).toBe('13rem');
     expect(colours()?.style.opacity).toBe('1');
     host.dispatchEvent(new Event('pointerleave'));
     expect(reach()).toBe('0px');
     expect(colours()?.style.opacity).toBe('0');
+  });
+
+  it('has them no further than a third of a narrow window', async () => {
+    vi.stubGlobal('innerWidth', 500);
+    draw();
+    await point();
+    expect(reach()).toBe('34vw');
   });
 
   it('is left as it was when they went before its colours came', async () => {
