@@ -350,6 +350,7 @@ describe('GET /api/content/public/categories — cache write survives', () => {
           icon: null,
           sortOrder: 0,
           coverImageUrl: null,
+          sharePath: null,
           contentCount: 3,
         },
       ],
