@@ -20,6 +20,7 @@
   import ThemeButton from '../frame/ThemeButton.svelte';
   import { drawMoves } from '../move/while-it-stands';
   import Icon from '../parts/Icon.svelte';
+  import { watchSteps } from '../parts/step.svelte';
   import { type AccountWay, accountWays } from './account';
   import Join from './Join.svelte';
   import { doors, isAt, isSigningIn, publicPlaces, quietPlaces } from './places';
@@ -77,6 +78,8 @@
 
   // While this stands, the look draws the moves between the pages.
   onMount(drawMoves);
+  // And whatever is raised over a page takes its step back before they go on.
+  watchSteps();
 
   // The bar goes with the page, and comes back over it as they scroll up: as the
   // member's on a phone, by the same rule. Not on the lake, which is one screen.

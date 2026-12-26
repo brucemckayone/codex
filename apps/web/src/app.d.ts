@@ -112,6 +112,12 @@ declare global {
        */
       frame?: 'you' | 'search' | 'piece';
       /**
+       * How many things are raised over the page at this step (a sheet, a
+       * card's menu, the whole screen), one step for each: Back puts away the
+       * last (`$lib/look/drawn/parts/step.svelte`).
+       */
+      raised?: number;
+      /**
        * Where they are inside a portal, as its address says it (`home`, or a
        * practice's), when each move there is a step in history
        * (`$lib/portals/inside/walk.svelte`): Back goes to the one before.

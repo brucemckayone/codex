@@ -31,15 +31,18 @@ const app = vi.hoisted(() => ({
   askWords: vi.fn(),
 }));
 
-vi.mock('$app/state', () => ({ page: app.page }));
-vi.mock('$app/environment', () => ({ browser: true }));
-vi.mock('$app/navigation', () => ({
-  afterNavigate: (fn: (navigation: { type: string }) => void) => {
-    app.landed.push(fn);
-  },
-  goto: vi.fn(),
-  replaceState: (url: string) => history.replaceState(null, '', url),
+vi.mock('$app/state', () => ({
+  page: app.page,
+  navigating: { to: null },
 }));
+vi.mock('$app/environment', () => ({ browser: true }));
+vi.mock('$app/navigation', async () =>
+  (await import('$tests/utils/kit')).navigation({
+    afterNavigate: (fn: (navigation: { type: string }) => void) => {
+      app.landed.push(fn);
+    },
+  })
+);
 vi.mock('$lib/remote/search.remote', () => ({
   getSearchStart: app.start,
   searchOrg: app.search,

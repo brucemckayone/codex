@@ -1,14 +1,16 @@
 <!--
   @component The path on a phone: a drawer, from the left. It stands beside the
   practices and in none of them, so one pressed in it is on the page already
-  while the drawer leaves.
+  while the drawer leaves. Back puts it away (`../parts/step.svelte`).
 -->
 <script lang="ts">
   import * as Dialog from '$lib/components/ui/Dialog';
   import type { InsideView } from '$lib/portals/inside/model';
   import type { Walk } from '$lib/portals/inside/walk.svelte';
   import * as m from '$paraglide/messages';
+  import { carry } from '../filter/carry';
   import Icon from '../parts/Icon.svelte';
+  import { onceBack, step } from '../parts/step.svelte';
   import PathList from './PathList.svelte';
 
   interface Props {
@@ -29,13 +31,18 @@
   $effect(() => {
     if (open) went = false;
   });
+  step(
+    () => open,
+    () => (open = false)
+  );
+  /** One opened in another tab leaves this one as it was. */
   function leaveBy(view: InsideView, event: MouseEvent) {
-    const elsewhere = view.kind === 'home' || view.n !== here;
-    walk.go(view, event);
-    // One opened in another tab leaves this one as it was.
-    if (!event.defaultPrevented) return;
-    went = elsewhere;
-    open = false;
+    carry(event, walk.hrefOf(view), () => {
+      went = view.kind === 'home' || view.n !== here;
+      open = false;
+      // The drawer's own step first: where they go is a step on the page's.
+      onceBack(() => walk.go(view, event));
+    });
   }
   /** The one they are at is in the middle of it. */
   function middle(node: HTMLElement) {

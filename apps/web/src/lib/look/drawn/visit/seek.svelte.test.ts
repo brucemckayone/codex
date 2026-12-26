@@ -9,6 +9,7 @@ import {
 
 vi.mock('$app/state', () => ({
   page: { url: new URL('http://marrow.test/explore') },
+  navigating: { to: null },
 }));
 vi.mock('../move/while-it-stands', () => ({ drawMoves: () => () => {} }));
 

@@ -39,11 +39,11 @@ vi.mock('../sky/horizon', () => ({
 }));
 vi.mock('$app/environment', () => ({ browser: true, dev: true }));
 vi.mock('$app/state', () => ({ page: here, navigating }));
-vi.mock('$app/navigation', () => ({
-  goto: vi.fn(),
-  afterNavigate: vi.fn(),
-  onNavigate: (run: (move: unknown) => unknown) => navigations.push(run),
-}));
+vi.mock('$app/navigation', async () =>
+  (await import('$tests/utils/kit')).navigation({
+    onNavigate: (run: (move: unknown) => unknown) => navigations.push(run),
+  })
+);
 vi.mock('$app/forms', () => ({
   enhance: (_: HTMLFormElement, submit: (sent: unknown) => unknown) => {
     submitted.by = submit;

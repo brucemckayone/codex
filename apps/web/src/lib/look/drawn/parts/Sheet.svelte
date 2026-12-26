@@ -3,7 +3,7 @@
   way to close it, what is in it, and what stays at its foot. It follows the
   finger down. The app's shared Dialog holds it: the keyboard stays in it,
   Escape and a press outside close it, and the focus goes back to what opened
-  it. That is drawn at the end of the page, so it brings its own paper.
+  it. Back puts it away too (`./step.svelte`). That is drawn at the end of the page, so it brings its own paper.
 -->
 <script lang="ts">
   import type { Snippet } from 'svelte';
@@ -11,6 +11,7 @@
   import * as m from '$paraglide/messages';
   import Icon from './Icon.svelte';
   import { pullDown } from './pull-down.svelte';
+  import { step } from './step.svelte';
 
   interface Props {
     open: boolean;
@@ -26,6 +27,10 @@
   let { open = $bindable(), title, children, top, foot, dark = false }: Props = $props();
 
   const pull = pullDown(
+    () => open,
+    () => (open = false)
+  );
+  step(
     () => open,
     () => (open = false)
   );

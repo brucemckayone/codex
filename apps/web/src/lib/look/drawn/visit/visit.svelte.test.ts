@@ -16,7 +16,10 @@ vi.mock('$app/navigation', async (original) => ({
   ...(await original<typeof import('$app/navigation')>()),
   goto: vi.fn(),
 }));
-vi.mock('$app/state', () => ({ page: kit }));
+vi.mock('$app/state', () => ({
+  page: kit,
+  navigating: { to: null },
+}));
 vi.mock('../move/while-it-stands', () => ({ drawMoves: () => () => {} }));
 const join = vi.hoisted(() => ({ joinSpace: vi.fn(async () => true) }));
 vi.mock('$lib/piece/join', () => join);

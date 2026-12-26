@@ -4,7 +4,9 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('$app/navigation', () => ({ afterNavigate: vi.fn() }));
+vi.mock('$app/navigation', async () =>
+  (await import('$tests/utils/kit')).navigation()
+);
 
 import { player } from '$lib/components/player/global-player.svelte';
 import * as m from '$paraglide/messages';

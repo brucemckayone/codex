@@ -16,6 +16,9 @@ const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
 vi.mock('$lib/components/ui/Toast', () => ({ toast }));
 const sheet = vi.hoisted(() => ({ isHere: vi.fn((url: string) => url) }));
 vi.mock('../../sheet-is-here', () => ({ sheetIsHere: sheet.isHere }));
+vi.mock('$app/navigation', async () =>
+  (await import('$tests/utils/kit')).navigation()
+);
 
 import ShareButton from './ShareButton.svelte';
 

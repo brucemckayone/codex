@@ -236,7 +236,8 @@
   const REST_MS = 350;
   const here = $derived(words || scopeOn(search.scope) ? addressOf(words, search.scope) : '');
   $effect(() => {
-    if (!open) return;
+    // What was chosen in the sheet was written on the sheet's own step.
+    if (!open || filter.sheet) return;
     const hash = here;
     // The address follows once the typing rests: a browser counts how often it is written.
     const timer = setTimeout(() => write(hash), REST_MS);

@@ -55,6 +55,7 @@ vi.mock('$app/state', () => ({
   get page() {
     return kit;
   },
+  navigating: { to: null },
 }));
 vi.mock('$lib/collections', () => ({
   learnPlace: vi.fn(),
@@ -231,9 +232,17 @@ beforeEach(() => {
   });
   vi.clearAllMocks();
   readPracticeInside.mockImplementation(() => NEVER);
+  // The page's own step, whatever the one before this left.
+  history.pushState({ 'sveltekit:states': {} }, '');
   nav.pushState.mockImplementation((_url: string, state: object) => {
     kit.state = state;
+    history.pushState({ 'sveltekit:states': state }, '');
   });
+});
+// The browser's Back, as Kit hears it.
+addEventListener('popstate', (event) => {
+  // One a test sends itself has said already where they are.
+  if (event.isTrusted) kit.state = history.state?.['sveltekit:states'] ?? {};
 });
 afterEach(() => {
   leave();
@@ -928,7 +937,8 @@ describe('the path beside a practice', () => {
     await press(one('.pa-dr [aria-current="page"]'));
     await soon();
     expect(drawer()).toBeNull();
-    expect(nav.pushState).not.toHaveBeenCalled();
+    // The drawer's own step, and no step to where they are already.
+    expect(nav.pushState.mock.calls).toEqual([['', { raised: 1 }]]);
     expect(document.activeElement).toBe(one('.pa-o'));
   });
 });
