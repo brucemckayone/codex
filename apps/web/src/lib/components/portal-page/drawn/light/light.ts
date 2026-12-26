@@ -381,6 +381,7 @@ function light(
         was: '',
       };
     };
+    const before = page;
     page = {
       screen,
       stops,
@@ -428,6 +429,11 @@ function light(
         (el) => [top(el), el.dataset.part ?? ''] as const
       ),
     };
+
+    // Told anew, a row of the overview can have another part in it: what it left faint is taken back.
+    const waits = new Set([...page.shy, ...page.sunny].map(({ el }) => el));
+    for (const { el } of [...(before?.shy ?? []), ...(before?.sunny ?? [])])
+      if (!waits.has(el)) el.style.removeProperty('opacity');
 
     const full = canvas?.offsetHeight ?? H;
     const sharp = Math.min(2, devicePixelRatio || 1);
@@ -855,8 +861,6 @@ function light(
       // The page is left, or has no stages any more: its words stand in it as they did.
       delete root.dataset.run;
       root.style.removeProperty('--ground');
-      for (const { el } of [...(page?.shy ?? []), ...(page?.sunny ?? [])])
-        el.style.removeProperty('opacity');
       page?.first?.el.style.removeProperty('mask-image');
       page = null;
     },

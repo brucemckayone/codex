@@ -348,6 +348,29 @@ it('shuts the list of stages with Escape, or a press beside it', () => {
   expect(list.open).toBe(false);
 });
 
+it('leaves no row of the overview faint when another stage is the lowest', () => {
+  const props = open(portalOf(5));
+  rest();
+  const from = topOf('#whole');
+  for (let y = from - HIGH; y < from + 2 * HIGH; y += 90) scrollTo(y);
+  const deep = by('.plan .deep');
+  // What waits is the whole of the lowest row, and the words of every other one.
+  const wrong = () =>
+    [
+      ...document.querySelectorAll<HTMLElement>(
+        '.plan .deep :is(.do, .count), .plan li:not(.deep) > a'
+      ),
+    ].filter((el) => el.style.opacity);
+  expect(deep.querySelector('a')?.style.opacity).not.toBe('');
+  expect(wrong()).toEqual([]);
+  props.doc = portalDocumentOf(portalOf(9));
+  flushSync();
+  rest();
+  expect(by('.plan .deep')).not.toBe(deep);
+  expect(deep.isConnected).toBe(true);
+  expect(wrong()).toEqual([]);
+});
+
 it('stands as it did when the portal has no stages any more', () => {
   const props = open(PORTALS.full);
   rest();
