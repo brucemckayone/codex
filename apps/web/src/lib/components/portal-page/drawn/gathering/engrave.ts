@@ -195,7 +195,7 @@ function engraved(
   it: Engraving,
   { line, night, bone }: GatheringColours
 ): void {
-  const { role, w, h, u, angle, over } = it;
+  const { role, w, h, u, phone, angle, over } = it;
   const how = HOW[role];
   const { ground } = how;
   const light = image && lightOf(image, it);
