@@ -1,7 +1,9 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   editorTabFromParam,
   inspectorPlacement,
+  NARROW_QUERY,
   primaryAction,
   saveIndicator,
   statusChip,
@@ -59,27 +61,64 @@ describe('statusChip', () => {
 describe('saveIndicator', () => {
   it('reads Saving… for a pending or running save', () => {
     expect(
-      saveIndicator({ saveStatus: 'pending', hasUnpublishedChanges: false })
+      saveIndicator({
+        saveStatus: 'pending',
+        hasUnpublishedChanges: false,
+        isDirty: true,
+      })
     ).toBe('saving');
     expect(
-      saveIndicator({ saveStatus: 'saving', hasUnpublishedChanges: false })
+      saveIndicator({
+        saveStatus: 'saving',
+        hasUnpublishedChanges: false,
+        isDirty: true,
+      })
     ).toBe('saving');
   });
 
   it('never says Saved over unpublished changes on a live page', () => {
     expect(
-      saveIndicator({ saveStatus: 'saved', hasUnpublishedChanges: true })
+      saveIndicator({
+        saveStatus: 'saved',
+        hasUnpublishedChanges: true,
+        isDirty: true,
+      })
     ).toBe('hidden');
     expect(
-      saveIndicator({ saveStatus: 'saved', hasUnpublishedChanges: false })
+      saveIndicator({
+        saveStatus: 'saved',
+        hasUnpublishedChanges: false,
+        isDirty: false,
+      })
     ).toBe('saved');
   });
 
-  it('surfaces a failure', () => {
-    expect(
-      saveIndicator({ saveStatus: 'error', hasUnpublishedChanges: true })
-    ).toBe('error');
+  it('surfaces a failure while something is unsaved, on a draft or a live page', () => {
+    for (const hasUnpublishedChanges of [true, false]) {
+      expect(
+        saveIndicator({
+          saveStatus: 'error',
+          hasUnpublishedChanges,
+          isDirty: true,
+        })
+      ).toBe('error');
+    }
   });
+
+  it('never says Couldn’t save when a refused publish left nothing unsaved', () => {
+    expect(
+      saveIndicator({
+        saveStatus: 'error',
+        hasUnpublishedChanges: false,
+        isDirty: false,
+      })
+    ).toBe('hidden');
+  });
+});
+
+it('the builder’s script and its styles call the same width narrow', () => {
+  const css = readFileSync('src/lib/styles/tokens/breakpoints.css', 'utf8');
+  expect(css).toContain(`@custom-media --below-md ${NARROW_QUERY};`);
 });
 
 describe('inspectorPlacement', () => {
