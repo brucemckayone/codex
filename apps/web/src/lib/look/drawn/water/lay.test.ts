@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Box } from '../land/boxes';
 import { layOut, type Measured, type Passed, shares } from './lay';
-import { banks, STEP, streams } from './streams';
+import { banks, edges as edgesIn, flow, STEP } from './streams';
 
 const SOURCE = {
   eye: [0.5, 0.5] as [number, number],
@@ -58,8 +58,8 @@ function page(over: Partial<Measured> = {}): Measured {
 
 /** Where each stream is at a height: its left edge and its right. */
 function flowing(measured: Measured, share?: number[]) {
-  const water = streams(layOut(measured, SOURCE).plan);
-  const out = water.edges(share ?? Array(water.N).fill(1 / water.N), 26);
+  const water = flow(layOut(measured, SOURCE).plan);
+  const out = edgesIn(water, share ?? Array(water.N).fill(1 / water.N), 26);
   return (y: number) => {
     const i = Math.round((y - water.y0) / STEP);
     const row = Math.floor(i / water.per) * water.cols;
@@ -185,17 +185,17 @@ describe('with less on the page', () => {
       for (const way of [plan.body, plan.widths])
         for (let i = 1; i < way.length; i++)
           expect(way[i][0]).toBeGreaterThan(way[i - 1][0]);
-      const water = streams(plan);
-      const out = water.edges(Array(water.N).fill(1 / water.N), 26);
+      const water = flow(plan);
+      const out = edgesIn(water, Array(water.N).fill(1 / water.N), 26);
       expect(out.every(Number.isFinite)).toBe(true);
     }
   });
 });
 
 it('knows how far the page is from the water', () => {
-  const water = streams(layOut(page(), SOURCE).plan);
-  water.edges(shares(6, false, -1), 26);
-  const { out, w } = banks({ ...water, W: 1440, H: 9000, cell: 9 });
+  const water = flow(layOut(page(), SOURCE).plan);
+  const run = edgesIn(water, shares(6, false, -1), 26);
+  const { out, w } = banks({ ...water, out: run, W: 1440, H: 9000, cell: 9 });
   const far = (x: number, y: number) =>
     out[(Math.floor(y / 9) * w + Math.floor(x / 9)) * 2];
   expect(far(1010, 2650)).toBeLessThan(9);
