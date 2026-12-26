@@ -406,13 +406,43 @@ describe('journey checkout +page.server load', () => {
       expect(data.offers).toHaveLength(4);
     });
 
-    it('is not asked for somebody who is not signed in, nor for one who has it', async () => {
+    it('is not asked for somebody who is not signed in', async () => {
       const { load } = await import('../+page.server');
       await load(makeEvent('rootwork').event);
-      offerMock.mockResolvedValueOnce({ ...OFFER, entitled: true });
-      await load(makeEvent('rootwork', { user: { id: 'u1' } }).event);
 
       expect(courseEntryMock).not.toHaveBeenCalled();
+    });
+
+    it('is asked beside the offer, and one who has it never waits for it', async () => {
+      const { load } = await import('../+page.server');
+      let offered: (offer: object) => void = () => {};
+      offerMock.mockReturnValueOnce(
+        new Promise((ok) => {
+          offered = ok;
+        })
+      );
+      courseEntryMock.mockReturnValueOnce(new Promise(() => {}));
+
+      const data = load(makeEvent('rootwork', { user: { id: 'u1' } }).event);
+      await vi.waitFor(() => expect(courseEntryMock).toHaveBeenCalledOnce());
+      offered({ ...OFFER, entitled: true });
+
+      expect(((await data) as LoadData).enrolled).toBe(true);
+    });
+
+    it('not read, with no offer either: refused once, and nothing left unheard', async () => {
+      const unheard = vi.fn();
+      process.on('unhandledRejection', unheard);
+      courseEntryMock.mockRejectedValue(new Error('access down'));
+      offerMock.mockRejectedValueOnce(new Error('offer down'));
+      const { load } = await import('../+page.server');
+
+      await expect(
+        load(makeEvent('rootwork', { user: { id: 'u1' } }).event)
+      ).rejects.toMatchObject({ status: 503 });
+      await new Promise((ok) => setTimeout(ok));
+      process.off('unhandledRejection', unheard);
+      expect(unheard).not.toHaveBeenCalled();
     });
 
     it('let in since the offer was read: led in, and asked to pay nothing', async () => {

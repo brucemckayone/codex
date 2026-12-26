@@ -45,7 +45,7 @@ import { asString } from '$lib/page-builder/render/coerce';
 import { createServerApi } from '$lib/server/api';
 import { CACHE_HEADERS } from '$lib/server/cache';
 import { ApiError } from '$lib/server/errors';
-import { standingAtCheckout } from '$lib/server/journeys/checkout-standing';
+import { askStanding } from '$lib/server/journeys/checkout-standing';
 import { getCoursePage } from '../journey-data';
 import type { PageServerLoad } from './$types';
 import { deriveCourseSummary } from './checkout-offer-model';
@@ -74,6 +74,10 @@ export const load: PageServerLoad = async (event) => {
 
   const api = createServerApi(platform, cookies);
 
+  // Whether they may be sold it at all: asked beside the offer, and asked again
+  // as they press (`checkout-standing.ts`).
+  const standingOf = askStanding(api, course.id, Boolean(user));
+
   // The authoritative offer. Auth is optional on the route and the session
   // cookie is forwarded, so `entitled` reflects THIS viewer.
   let offer: CourseOffer;
@@ -89,15 +93,8 @@ export const load: PageServerLoad = async (event) => {
     throw error(503, NOT_LOADED);
   }
 
-  // Whether they may be sold it at all, asked again as they press
-  // (`checkout-standing.ts`). No answer refuses the page, as an offer that was
-  // not read does.
-  const standing = await standingAtCheckout(
-    api,
-    offer,
-    course.id,
-    Boolean(user)
-  );
+  // No answer refuses the page, as an offer that was not read does.
+  const standing = await standingOf(offer);
   if (standing.is === 'unread') throw error(503, NOT_LOADED);
   const hold = standing.is === 'held' ? standing.hold : null;
 

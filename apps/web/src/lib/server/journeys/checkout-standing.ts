@@ -23,27 +23,42 @@ export type CheckoutStanding =
   /** No answer. Never taken for a no: nothing is sold on it. */
   | { is: 'unread' };
 
-export async function standingAtCheckout(
+/**
+ * Begun beside the offer, for somebody signed in, so the till waits once and
+ * not twice; answered once the offer is in. What it begins never rejects: an
+ * offer that fails first leaves nothing behind.
+ */
+export function askStanding(
   api: Pick<ReturnType<typeof createServerApi>, 'access'>,
-  offer: Pick<CourseOffer, 'entitled'>,
   courseId: string,
   signedIn: boolean
-): Promise<CheckoutStanding> {
-  if (offer.entitled) return { is: 'theirs' };
-  if (!signedIn) return { is: 'open' };
-  try {
-    const entry = await api.access.courseEntry(courseId);
+): (offer: Pick<CourseOffer, 'entitled'>) => Promise<CheckoutStanding> {
+  const asked = signedIn ? readEntry(api, courseId) : null;
+  return async (offer) => {
+    if (offer.entitled) return { is: 'theirs' };
+    if (!asked) return { is: 'open' };
+    const entry = await asked;
+    if (!entry) return { is: 'unread' };
     // Let in since the offer was read.
     if (entry.canEnter) return { is: 'theirs' };
     return entry.disputeHold
       ? { is: 'held', hold: entry.disputeHold }
       : { is: 'open' };
+  };
+}
+
+async function readEntry(
+  api: Pick<ReturnType<typeof createServerApi>, 'access'>,
+  courseId: string
+) {
+  try {
+    return await api.access.courseEntry(courseId);
   } catch (err) {
     logReadFailure(
       'Portal checkout: the payment hold was not read',
       { courseId },
       err
     );
-    return { is: 'unread' };
+    return null;
   }
 }
