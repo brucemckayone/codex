@@ -3,7 +3,7 @@
  * What hangs from the stream and in what order is tested where it is worked
  * out (`../explore/order.test.ts`), and the drawing in `draw.test.ts`.
  */
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ForYouPortal } from '$lib/for-you/types';
 import type { Piece } from '$lib/kinds/filters';
 import type { ExploreData, ExploreShelves } from '$lib/org-copy/views/explore';
@@ -16,12 +16,10 @@ import {
   unmount,
 } from '$tests/utils/component-test-utils.svelte';
 
-const { here, share } = vi.hoisted(() => ({
-  here: {
-    url: new URL('http://of-blood-and-bones.lvh.me:3000/topics/healing'),
-    state: {},
-  },
-  share: vi.fn(),
+const here = vi.hoisted(() => ({
+  url: new URL('http://of-blood-and-bones.lvh.me:3000/topics/healing'),
+  state: {},
+  data: {} as { topic?: object | null },
 }));
 vi.mock('$app/environment', () => ({ browser: true, dev: true }));
 vi.mock('$app/state', () => ({ page: here }));
@@ -42,7 +40,8 @@ vi.mock('$lib/collections/saved', () => ({
   unsavePiece: vi.fn(),
   loadSavedFromServer: vi.fn(),
 }));
-vi.mock('../piece/share', () => ({ share }));
+/** Nothing is fetched in a test: the share drawer's stylesheet is taken as there. */
+vi.mock('../../sheet-is-here', () => ({ sheetIsHere: (url: string) => url }));
 
 import {
   aPiece,
@@ -379,13 +378,65 @@ describe("a topic's page, drawn", () => {
     );
   });
 
-  it('sends its own address, not the choices made on it', async () => {
-    share.mockResolvedValue('sent');
-    await show(data(), '/topics/healing?kind=audio');
-    root.querySelector<HTMLButtonElement>('.tp-sh')?.click();
-    expect(share).toHaveBeenCalledWith({
-      title: 'Healing',
-      url: 'http://of-blood-and-bones.lvh.me:3000/topics/healing',
+  describe('Share', () => {
+    const drawer = () => document.querySelector('[role="dialog"]');
+    const picture = () =>
+      drawer()?.querySelector<HTMLImageElement>('figure img')?.src;
+    async function share() {
+      root.querySelector<HTMLButtonElement>('.tp-sh')?.click();
+      await vi.waitFor(
+        () => expect(drawer()?.querySelector('.shr__w')).toBeTruthy(),
+        // Read for the first time on a busy machine.
+        { timeout: 20_000 }
+      );
+    }
+    beforeEach(() => {
+      vi.stubGlobal('matchMedia', () => ({
+        matches: false,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }));
+    });
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      here.data = {};
+    });
+
+    it('sends its own address, not the choices made on it', async () => {
+      await show(data(), '/topics/healing?kind=audio');
+      await share();
+      const whatsapp = drawer()?.querySelector<HTMLAnchorElement>('.shr__w a');
+      expect(new URL(whatsapp?.href ?? '').searchParams.get('text')).toBe(
+        'Healing, on Of Blood and Bones\nhttp://of-blood-and-bones.lvh.me:3000/topics/healing'
+      );
+      expect(drawer()?.textContent).toContain(
+        'Anybody can open it and look at all six.'
+      );
+    });
+
+    it('counts nothing when a shelf of it could not be read', async () => {
+      await show(
+        data({ on: { kinds: { ...byKind(PIECES), written: { ok: false } } } })
+      );
+      await share();
+      expect(drawer()?.textContent).toContain('Anybody can open it.');
+    });
+
+    it('shows the picture of a link only where the page came with its own', async () => {
+      const of = (slug: string) => ({
+        topic: { slug, share: { url: `http://api.test/${slug}.jpg` } },
+      });
+      here.data = of('healing');
+      await show();
+      await share();
+      expect(picture()).toBe('http://api.test/healing.jpg');
+      if (shown) unmount(shown);
+      root.remove();
+      // They went on from the topic they opened: that one's picture is not this one's.
+      here.data = of('breath');
+      await show();
+      await share();
+      expect(picture()).toContain('mark-288');
     });
   });
 });

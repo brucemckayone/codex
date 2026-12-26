@@ -41,7 +41,7 @@
   }
 </script>
 
-<button class={className} type="button" aria-haspopup="dialog" onclick={press} bind:this={button}>{@render children()}</button>
+<button class={className} type="button" aria-haspopup="dialog" aria-expanded={open} onclick={press} bind:this={button}>{@render children()}</button>
 
 <!-- An each of one, never an {#if}: in async mode its child would read the next one first. A new press is a new drawer. -->
 {#each Drawer && what ? [{ Drawer, what }] : [] as one (one.what)}
