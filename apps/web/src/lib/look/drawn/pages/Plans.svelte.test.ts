@@ -47,6 +47,15 @@ vi.mock('$lib/collections', () => ({
   invalidateCollection: vi.fn(async () => {}),
 }));
 vi.mock('$lib/piece/join', () => ({ joinSpace: vi.fn() }));
+const banner = vi.hoisted(() => ({
+  offer: (() => null) as () => { title: string; subtitle?: string } | null,
+}));
+vi.mock('$lib/components/layout/DockBanner', async (read) => ({
+  ...(await read<object>()),
+  offerDockBanner: (offer: typeof banner.offer) => {
+    banner.offer = offer;
+  },
+}));
 
 import type { PlaceSets } from '$lib/org-copy/place-sets';
 import type { OrgSetName } from '$lib/org-copy/sets';
@@ -628,6 +637,26 @@ describe('a payment that is due, or looked into', () => {
     expect(asked()).toEqual([]);
   });
 
+  it.each([
+    ['is due', { status: 'past_due' }],
+    ['is in dispute', { disputedAt: '2026-12-20T00:00:00.000Z' }],
+    ['is not', {}],
+  ])('holds out another way to pay, or another plan, only when it can be had: one %s', async (what, more) => {
+    const can = what === 'is not';
+    await show(
+      {
+        isAuthenticated: true,
+        tiers: SEVERAL,
+        currentSubscription: holds('Root', more),
+      },
+      true
+    );
+    expect(heart()?.textContent?.includes('£50 for a year')).toBe(can);
+    expect(text().includes(m.drawn_plans_others_say())).toBe(can);
+    // The way to put it right is by their plan, and not again by each other one.
+    expect(test('tier-cta-manage')).toHaveLength(1);
+  });
+
   it('says why, once, when it is in dispute', async () => {
     await show(
       {
@@ -637,6 +666,75 @@ describe('a payment that is due, or looked into', () => {
       true
     );
     expect(heart()?.textContent).toContain(m.drawn_plans_disputed());
+  });
+});
+
+describe('the offer that follows them down', () => {
+  /** The window is 900 tall. The price stands at 3000 to 4000, the end at 9000. */
+  const PLACES = { 'pn-heart': [3000, 4000], 'pn-end': [9000, 9500] } as const;
+  let watched: { look: () => void }[] = [];
+  let top = 0;
+  /** As a browser's: it tells of a change between two looks, and of nothing between them. */
+  class Observer {
+    #was: boolean | null = null;
+    #el: Element | null = null;
+    #floor: number;
+    constructor(
+      private tell: (entries: { isIntersecting: boolean }[]) => void,
+      { rootMargin = '0px' }: { rootMargin?: string } = {}
+    ) {
+      const margins = rootMargin.split(' ').map(Number.parseFloat);
+      this.#floor = margins[2] ?? margins[0] ?? 0;
+      watched.push(this);
+    }
+    observe(el: Element) {
+      this.#el = el;
+      this.look();
+    }
+    look() {
+      const at = Object.entries(PLACES).find(([name]) =>
+        this.#el?.matches(`.${name}, :has(> .${name})`)
+      )?.[1];
+      if (!at) return;
+      const inside = at[1] > top && at[0] < top + 900 + this.#floor;
+      if (inside === this.#was) return;
+      this.#was = inside;
+      this.tell([{ isIntersecting: inside }]);
+    }
+    disconnect() {
+      watched = watched.filter((one) => one !== this);
+    }
+  }
+  const jump = (to: number) => {
+    top = to;
+    for (const one of [...watched]) one.look();
+    flushSync();
+  };
+  beforeEach(() => {
+    watched = [];
+    top = 0;
+    vi.stubGlobal('IntersectionObserver', Observer);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('is there while the price is behind them, and in few words', async () => {
+    await show();
+    expect(banner.offer()).toBeNull();
+    jump(5000);
+    expect(banner.offer()).toMatchObject({
+      title: 'Soul Path',
+      subtitle: '£15 a month',
+    });
+    jump(8800);
+    expect(banner.offer()).toBeNull();
+  });
+
+  it('is gone when they jump back to the top, past the price', async () => {
+    await show();
+    jump(5000);
+    expect(banner.offer()).not.toBeNull();
+    jump(0);
+    expect(banner.offer()).toBeNull();
   });
 });
 

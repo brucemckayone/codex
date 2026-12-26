@@ -36,6 +36,8 @@
   const stands = $derived(planState(tier, tiers, till.standing, till.by));
   const word = $derived(standsWords(stands, till.standing.periodEnd));
   const price = $derived(priceOf(tier, till.by));
+  /** Theirs cannot be changed until it is put right, so the other way to pay is not held out. */
+  const stuck = $derived(!!till.standing.tierId && (till.standing.disputed || till.standing.effective !== 'active'));
   const byYear = $derived(tiers.some((one) => one.priceAnnual > 0));
 </script>
 
@@ -63,7 +65,7 @@
     {/if}
     {#if till.standing.disputed}<p class="pn-or">{m.drawn_plans_disputed()}</p>{/if}
     <Refused checkout={till.checkout} />
-    {#if price.or}<p class="pn-or">{price.or}</p>{/if}
+    {#if price.or && !stuck}<p class="pn-or">{price.or}</p>{/if}
     <Has {piece} tierId={tier.id} />
     {#if tier.description}<p class="pn-desc">{tier.description}</p>{/if}
     {#if !only && tier.isRecommended && !stands.current}<p class="pn-or">{m.drawn_plans_first({ org })}</p>{/if}

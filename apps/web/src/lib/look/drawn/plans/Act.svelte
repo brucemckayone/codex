@@ -85,7 +85,8 @@
   <p class="pn-said" data-testid="tier-cta-{act.kind}">{words.said}</p>
 {/if}
 {#if !bare}
-  {#if stands.manage}
+  <!-- In the list it is under their own plan alone, and not under each that waits for it. -->
+  {#if stands.current || (main && stands.manage)}
     <a class="pn-link" href="/membership" data-testid="tier-cta-manage"><span class="ink-under">{m.drawn_plans_look_after()}</span></a>
   {/if}
   {#if stands.current && standing.reactivateError}
