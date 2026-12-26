@@ -39,7 +39,10 @@ import {
   frontPosterKey,
   MAX_IMAGE_SIZE_BYTES,
   readStillFolderName,
+  type SharedKind,
   SUPPORTED_IMAGE_MIME_TYPES,
+  sharePictureName,
+  UNSIZED_SHARE_NAME,
   validateImageSignature,
 } from '@codex/validation';
 import {
@@ -58,6 +61,7 @@ import {
   processStillVariants,
   type StillVariants,
 } from './processor';
+import { sharedPictureFolder } from './shared-picture';
 import { CALLER_OWNED_STILL_BASE } from './still-bases';
 import {
   deleteStillFiles,
@@ -68,6 +72,8 @@ import {
   recordOrphansOrLog,
   type StillKeys,
   type StillOrphanTarget,
+  stillFileList,
+  stillShareKey,
   stillVariantKeys,
   uploadImageVariants,
   variantKeyList,
@@ -214,8 +220,12 @@ export interface DroppedEngraving {
   word: string;
 }
 
-/** A Front picture's link-preview copy, beside its four WebP widths. */
-const frontShareKey = (key: string): string => `${key}/share.jpg`;
+/** The picture of a shared link, as it goes out. */
+export interface SharePicture {
+  body: ArrayBuffer;
+  /** Its address names this very picture, so it may be kept for good. */
+  lasting: boolean;
+}
 
 /**
  * Image Processing Service
@@ -261,14 +271,14 @@ export class ImageProcessingService extends BaseService {
     return { folder, keys };
   }
 
-  /** Delete a folder's four files; a failed delete is recorded, never thrown. */
+  /** Delete a folder's files; a failed delete is recorded, never thrown. */
   private deleteStill(
     folder: string,
     target: StillOrphanTarget,
     context: string
   ): Promise<void> {
     return deleteStillFiles({
-      keys: variantKeyList(stillVariantKeys(folder)),
+      keys: stillFileList(folder),
       target,
       r2: this.r2Service,
       obs: this.obs,
@@ -422,9 +432,7 @@ export class ImageProcessingService extends BaseService {
     if (sized.length > 0) {
       await recordOrphansOrLog(
         this.orphanedFileService,
-        sized
-          .flatMap((f) => variantKeyList(stillVariantKeys(f)))
-          .map((r2Key) => ({ r2Key, ...target })),
+        sized.flatMap(stillFileList).map((r2Key) => ({ r2Key, ...target })),
         this.obs,
         context
       );
@@ -1522,6 +1530,103 @@ export class ImageProcessingService extends BaseService {
     }
   }
 
+  // ── The picture of a shared link ─────────────────────────────────────
+
+  /**
+   * The JPEG a link to a piece, a portal or a topic shows, made when somebody
+   * first asks for it and kept beside the picture: not every app that shows
+   * link previews reads WebP.
+   *
+   * `name` is what the address calls it (`sharePictureName`). One that is not
+   * the picture it has now is not found, so an old address never answers with
+   * a new picture. A picture with no size in its address can be written again
+   * at the same one, so there the JPEG remembers which file it was made from
+   * and is made again when that has changed.
+   *
+   * Two who ask at once may both make it: the same bytes at the same key.
+   *
+   * @throws {NotFoundError} No such thing, not public, no picture, or an old
+   *   address
+   */
+  async sharePicture(
+    kind: SharedKind,
+    id: string,
+    name: string
+  ): Promise<SharePicture> {
+    const current = () =>
+      sharedPictureFolder(this.db, kind, id, this.r2PublicUrlBase);
+    const folder = await current();
+    if (!folder || sharePictureName(folder) !== name) {
+      throw new NotFoundError('Picture not found', { kind, id });
+    }
+    const lasting = name !== UNSIZED_SHARE_NAME;
+    const shareKey = stillShareKey(folder);
+    const { lg, xl } = stillVariantKeys(folder);
+    // The largest file it has. The upload itself is not kept (kk9nv.5).
+    const sourceKey = lasting ? xl : lg;
+
+    const [kept, source] = await Promise.all([
+      this.r2Service.get(shareKey),
+      lasting ? null : this.r2Service.head(sourceKey),
+    ]);
+    if (kept && (lasting || kept.customMetadata?.from === source?.etag)) {
+      return { body: await kept.arrayBuffer(), lasting };
+    }
+    await kept?.body.cancel();
+
+    const file = await this.r2Service.get(sourceKey);
+    if (!file) {
+      this.obs.warn('Share picture: its picture is not in the bucket', {
+        kind,
+        id,
+        name,
+      });
+      throw new NotFoundError('Picture not found', { kind, id });
+    }
+    const jpeg = this.makeShareJpeg(new Uint8Array(await file.arrayBuffer()), {
+      kind,
+      id,
+      name,
+    });
+
+    try {
+      await this.r2Service.put(
+        shareKey,
+        jpeg,
+        { from: file.etag },
+        { contentType: 'image/jpeg' }
+      );
+      // Changed or taken away while this one was made: whoever did it deleted
+      // the folder's files before this was among them, so it goes here.
+      if ((await current()) !== folder) await this.r2Service.delete(shareKey);
+    } catch (error) {
+      // It was made, so it is sent; the next to ask makes it again.
+      this.obs.warn('Share picture made but not kept', {
+        kind,
+        id,
+        name,
+        error: messageForLog(error),
+      });
+    }
+    return { body: jpeg, lasting };
+  }
+
+  /** A picture of ours that cannot be read is our failure, not the asker's. */
+  private makeShareJpeg(
+    bytes: Uint8Array,
+    context: Record<string, string>
+  ): ArrayBuffer {
+    try {
+      return new Uint8Array(processShareJpeg(bytes)).buffer;
+    } catch (error) {
+      this.obs.error('Share picture could not be made', {
+        ...context,
+        error: messageForLog(error),
+      });
+      throw new InternalServiceError('Picture could not be made');
+    }
+  }
+
   // ── The Front's picture and poster (Codex-4mxee.12.3) ────────────────
 
   /**
@@ -1557,7 +1662,7 @@ export class ImageProcessingService extends BaseService {
         obs: this.obs,
       });
       await this.r2Service.put(
-        frontShareKey(key),
+        stillShareKey(key),
         share,
         {},
         immutableImagePutOptions('image/jpeg')
@@ -1580,10 +1685,7 @@ export class ImageProcessingService extends BaseService {
    * at ERROR with its key, the one line that can still name it.
    */
   async deleteFrontPicture(key: string): Promise<void> {
-    const objects = [
-      ...variantKeyList(stillVariantKeys(key)),
-      frontShareKey(key),
-    ];
+    const objects = stillFileList(key);
     const results = await Promise.allSettled(
       objects.map((r2Key) => this.r2Service.delete(r2Key))
     );

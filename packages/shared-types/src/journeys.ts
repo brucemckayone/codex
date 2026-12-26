@@ -1146,6 +1146,13 @@ export interface JourneyCourseView {
    * worker deployment simply omits it and the head emits no `og:image`.
    */
   coverImageUrl?: string | null;
+  /**
+   * Where content-api answers with the picture a link to this portal shows
+   * (`sharePicturePath`): its path there, or null with no picture. Said by the
+   * public page's route alone, so absent from every other read and from an
+   * older worker.
+   */
+  sharePath?: string | null;
   /** The cover drawn as an engraving ({@link CoverEngraving}). OPTIONAL-additive. */
   coverEngraving?: CoverEngraving | null;
   /**

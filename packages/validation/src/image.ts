@@ -1,6 +1,12 @@
 import { MIME_TYPES } from '@codex/constants';
 import { z } from 'zod';
-import { MAX_IMAGE_SIZE_BYTES } from './pure/image';
+import { uuidSchema } from './primitives';
+import {
+  MAX_IMAGE_SIZE_BYTES,
+  readStillFolderName,
+  SHARED_KINDS,
+  UNSIZED_SHARE_NAME,
+} from './pure/image';
 import { sanitizeSvgContent } from './svg-sanitize';
 
 /**
@@ -235,3 +241,20 @@ export async function validateImageUpload(
     size: file.size,
   };
 }
+
+/**
+ * The address of a shared link's picture (`sharePicturePath`):
+ * `/{kind}/{id}/{name}.jpg`. Any other name is no picture's.
+ */
+export const sharePictureParamsSchema = z.object({
+  kind: z.enum(SHARED_KINDS),
+  id: uuidSchema,
+  file: z
+    .string()
+    .regex(/^[^/]+\.jpg$/)
+    .transform((file) => file.slice(0, -'.jpg'.length))
+    .refine(
+      (name) => name === UNSIZED_SHARE_NAME || readStillFolderName(name),
+      'Not the name of a picture'
+    ),
+});
