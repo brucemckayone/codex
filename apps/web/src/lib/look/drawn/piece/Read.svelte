@@ -1,10 +1,12 @@
 <!--
   @component A read that is open: its picture, its words, and in the margin a
   line that inks as they go down it, from where they were. The place itself is
-  kept by the app (`$lib/piece/reading`); this only draws it.
+  kept by the app (`$lib/piece/reading`); this only draws it. What the page
+  says of the end (`end`) shows as its last line comes; its room is kept from
+  the start, so nothing under it moves.
 -->
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, type Snippet } from 'svelte';
   import { readSoFar, underATitle } from '$lib/piece/reading';
   import { onScrollFrame } from '$lib/utils/on-scroll-frame';
   import { type Point, stroke } from '../draw/pen';
@@ -20,9 +22,10 @@
     words?: HTMLElement;
     /** What it is called when a move carries its picture. */
     travels: string;
+    end?: Snippet;
   }
 
-  let { html, image, begun, words = $bindable(), travels }: Props = $props();
+  let { html, image, begun, words = $bindable(), travels, end }: Props = $props();
 
   let root = $state<HTMLElement>();
   /** The line runs beside all of it; what is read is its words, which begin below the picture. */
@@ -76,3 +79,5 @@
   </div>
   <div class="prose-content dr-read" tabindex="-1" bind:this={words}>{@html underATitle(html)}</div>
 </div>
+<!-- Beside the words, and outside what the line is drawn along. -->
+{#if end}<div class="rd rd-end" data-waits={seen < 1 ? '' : undefined}><div>{@render end()}</div></div>{/if}

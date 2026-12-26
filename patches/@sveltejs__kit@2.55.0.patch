@@ -31,10 +31,79 @@ index 8da2e70..20a863e 100644
  		const { chunk } = resolve_symlinks(manifest, current);
  
 diff --git a/src/runtime/client/client.js b/src/runtime/client/client.js
-index d6ece57..4d0a25c 100644
+index d6ece57..134e030 100644
 --- a/src/runtime/client/client.js
 +++ b/src/runtime/client/client.js
-@@ -407,7 +407,6 @@ async function _invalidate(include_load_functions = true, reset_page_state = tru
+@@ -26,7 +26,7 @@ import {
+ 	create_updated_store,
+ 	load_css
+ } from './utils.js';
+-import { base } from '$app/paths';
++import { assets, base } from '$app/paths';
+ import * as devalue from 'devalue';
+ import {
+ 	HISTORY_INDEX,
+@@ -217,6 +217,59 @@ const components = [];
+ /** @type {{id: string, token: {}, promise: Promise<import('./types.js').NavigationResult>, fork: Promise<import('svelte').Fork | null> | null} | null} */
+ let load_cache = null;
+ 
++/* global __SVELTEKIT_APP_VERSION_FILE__ */
++
++/**
++ * Codex patch (Codex-bcc8q): the files of ours this page has got. A browser
++ * that failed to get one never asks for it again until the page is loaded
++ * anew, so "Try again" could not work once the line was back. With no line,
++ * one that is not here is therefore not asked for at all.
++ * @type {Set<import('types').CSRPageNodeLoader>}
++ */
++const got = new Set();
++
++/** @param {Array<[has_server_load: boolean, node_loader: import('types').CSRPageNodeLoader] | undefined>} loaders */
++const out_of_reach = (loaders) =>
++	started && !navigator.onLine && loaders.some((loader) => loader && !got.has(loader[1]));
++
++/**
++ * A file of ours that did not come, as each browser says it. Never on the way
++ * in: a page that cannot start would load itself again without end.
++ * @param {unknown} error
++ */
++const did_not_come = (error) =>
++	started &&
++	error instanceof Error &&
++	/dynamically imported module|importing a module script|unable to preload/i.test(error.message);
++
++/**
++ * Codex patch (Codex-bcc8q): a load got no answer, and there is no line. 2.x
++ * then hands the address to the browser, which puts its own page in the place
++ * of ours and stops whatever is playing: on a link, and on a load that is only
++ * run again. Instead a page that is read again stays as it is, and a move does
++ * not happen. The browser only knows of a network, not of a line, so one file
++ * of ours is asked for as well. An answer of any kind is a line: what comes
++ * then is as it was.
++ * @param {unknown} error
++ * @returns {Promise<boolean>}
++ */
++async function no_line(error) {
++	if (!started || error instanceof HttpError || error instanceof SvelteKitError) return false;
++	if (!navigator.onLine) return true;
++	if (DEV) return false; // no such file there
++
++	try {
++		await fetch(`${assets}/${__SVELTEKIT_APP_VERSION_FILE__}`, {
++			method: 'HEAD',
++			cache: 'no-store',
++			signal: AbortSignal.timeout(5000)
++		});
++		return false;
++	} catch {
++		return true;
++	}
++}
++
+ function discard_load_cache() {
+ 	void load_cache?.fork?.then((f) => f?.discard());
+ 	load_cache = null;
+@@ -407,10 +460,12 @@ async function _invalidate(include_load_functions = true, reset_page_state = tru
  	}
  
  	if (include_load_functions) {
@@ -42,7 +111,13 @@ index d6ece57..4d0a25c 100644
  		const navigation_result = intent && (await load_route(intent));
  		if (!navigation_result || nav_token !== token) return;
  
-@@ -422,7 +421,9 @@ async function _invalidate(include_load_functions = true, reset_page_state = tru
++		// What was to be read again still is, by the next load that gets through.
++		if (navigation_result.type === 'no_line') return;
++
+ 		if (navigation_result.type === 'redirect') {
+ 			return _goto(
+ 				new URL(navigation_result.location, current.url).href,
+@@ -422,7 +477,9 @@ async function _invalidate(include_load_functions = true, reset_page_state = tru
  
  		// This is a bit hacky but allows us not having to pass that boolean around, making things harder to reason about
  		if (!reset_page_state) {
@@ -53,7 +128,83 @@ index d6ece57..4d0a25c 100644
  		}
  		update(navigation_result.props.page);
  		current = { ...navigation_result.state, nav: current.nav };
-@@ -2223,7 +2224,11 @@ export function invalidate(resource) {
+@@ -574,11 +631,11 @@ async function _preload_data(intent) {
+ async function _preload_code(url) {
+ 	const route = (await get_navigation_intent(url, false))?.route;
+ 
+-	if (route) {
++	if (route && !out_of_reach([...route.layouts, route.leaf])) {
+ 		await Promise.all(
+ 			/** @type {[has_server_load: boolean, node_loader: import('types').CSRPageNodeLoader][]} */ (
+ 				[...route.layouts, route.leaf].filter(Boolean)
+-			).map((load) => load[1]())
++			).map((load) => load[1]().then(() => got.add(load[1])))
+ 		);
+ 	}
+ }
+@@ -816,6 +873,7 @@ async function load_node({ loader, parent, url, params, route, server_data_node
+ 	};
+ 
+ 	const node = await loader();
++	got.add(loader);
+ 
+ 	if (DEV) {
+ 		validate_page_exports(node.universal);
+@@ -1093,6 +1151,12 @@ async function load_route({ id, invalidating, url, params, route, preload }) {
+ 
+ 	const loaders = [...layouts, leaf];
+ 
++	if (out_of_reach(loaders)) {
++		return preload_tokens.has(preload)
++			? preload_error({ error: { message: 'No connection' }, url, params, route })
++			: { type: 'no_line' };
++	}
++
+ 	// preload modules to avoid waterfall, but handle rejections
+ 	// so they don't get reported to Sentry et al (we don't need
+ 	// to act on the failures at this point)
+@@ -1141,6 +1205,8 @@ async function load_route({ id, invalidating, url, params, route, preload }) {
+ 					return preload_error({ error: handled_error, url, params, route });
+ 				}
+ 
++				if (await no_line(error)) return { type: 'no_line' };
++
+ 				return load_root_error_page({
+ 					status: get_status(error),
+ 					error: handled_error,
+@@ -1247,6 +1313,11 @@ async function load_route({ id, invalidating, url, params, route, preload }) {
+ 					error = /** @type {import('types').ServerErrorNode} */ (err).error;
+ 				} else if (err instanceof HttpError) {
+ 					error = err.body;
++				} else if (await no_line(err)) {
++					return { type: 'no_line' };
++				} else if (did_not_come(err)) {
++					// There is a line now, and only a page loaded anew asks for it again.
++					return await native_navigation(url);
+ 				} else {
+ 					// Referenced node could have been removed due to redeploy, check
+ 					const updated = await stores.updated.check();
+@@ -1692,6 +1763,19 @@ async function navigate({
+ 		return false;
+ 	}
+ 
++	if (navigation_result.type === 'no_line') {
++		// Codex patch (Codex-bcc8q): the page they are on stays, and its address.
++		discard_load_cache();
++		current_history_index = previous_history_index;
++		current_navigation_index = previous_navigation_index;
++		block();
++		is_navigating = false;
++		stores.navigating.set((navigating.current = null));
++		nav.reject(new Error('navigation aborted'));
++		dispatchEvent(new CustomEvent('codex:no-line', { detail: { href: url.href } }));
++		return false;
++	}
++
+ 	if (navigation_result.type === 'redirect') {
+ 		// whatwg fetch spec https://fetch.spec.whatwg.org/#http-redirect-fetch says to error after 20 redirects
+ 		if (redirect_count < 20) {
+@@ -2223,7 +2307,11 @@ export function invalidate(resource) {
  
  	push_invalidated(resource);
  

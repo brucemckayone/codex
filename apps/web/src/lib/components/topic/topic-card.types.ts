@@ -1,3 +1,5 @@
+import type { SharePicture } from '$lib/utils/image';
+
 /**
  * Minimal, typed shape for one topic — the item every topic selector in
  * Browse everything (`browse/topics/`) renders. Mirrors ONE row of
@@ -48,3 +50,16 @@ export interface TopicItem {
    */
   contentCount?: number;
 }
+
+/**
+ * The topic an address names, for the title of its page and the card a link to
+ * it makes. Its own type, because the lists of topics ride along on every page
+ * of a space, and `share` is for this one page.
+ */
+export type LinkedTopic = Pick<
+  TopicItem,
+  'name' | 'slug' | 'description' | 'coverImageUrl'
+> & {
+  /** What a link shows. Absent when the response predates it. */
+  share?: SharePicture | null;
+};

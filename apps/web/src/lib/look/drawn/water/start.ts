@@ -99,7 +99,7 @@ async function begin(
   // Its words are measured, so they are in their own letters first.
   await document.fonts?.ready;
   const mask = await markMask(MARK_URL);
-  const mark = mask && (await work('field', mask));
+  const mark = mask && (await work('mark', mask));
   if (gone.aborted || !mark) return null;
   picture.map('u_field', 'fine4', mark.n, mark.n, mark.out);
   const source = { eye: mark.eye, ...mark.tail };

@@ -12,6 +12,8 @@
   import { accessOf } from '$lib/org-copy/views/common';
   import { forYouPieceOf } from '$lib/org-copy/views/for-you';
   import * as m from '$paraglide/messages';
+  import { saidOf } from '../explore/been';
+  import { been } from '../explore/been.svelte';
   import PortalCard from '../explore/PortalCard.svelte';
   import Card from '../parts/Card.svelte';
   import CardMenu from '../parts/CardMenu.svelte';
@@ -35,6 +37,7 @@
 
   const SHOWN = 12;
   let all = $state(false);
+  const mine = been(() => org.id);
 
   const reads = $derived(opensReads(sets));
   /** Null until they are in, and when they could not be read. */
@@ -90,10 +93,12 @@
           {/each}
           {#each holds.pieces.slice(0, Math.max(0, room - holds.portals.length)) as piece, i (piece.id)}
             {@const row = forYouPieceOf(piece)}
+            {@const drawn = cardOf(row)}
             {@const href = pieceHref(page.url, row, org.slug)}
             <li style:--i={joined ? holds.portals.length + i : undefined}>
               <Card
-                {...cardOf(row)}
+                {...drawn}
+                {...saidOf(mine.where, drawn)}
                 {href}
                 how={keepPiece(piece, access)}
                 sizes="(max-width: 47.99rem) 46vw, 20rem"

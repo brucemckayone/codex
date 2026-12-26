@@ -2,16 +2,21 @@
   @component One practice, inside its portal. At the left the rings, small,
   and the path; on a phone that is a drawer, opened from the line over the
   practice. Then what plays or is read, one button to say it is done, and the
-  way before and after it.
+  way before and after it. What it is about stands over a read, and under what
+  plays: that has the screen first.
 
   "I have done this" is there for any practice, in any order, and pressing it
   again takes it back. The way on goes to what is not done yet, and becomes
   the button once this one is.
 -->
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { type InsidePractice, stageName } from '$lib/portals/inside/model';
   import type { Walk } from '$lib/portals/inside/walk.svelte';
   import PayLine from '$lib/components/membership/PayLine.svelte';
+  import Awaits, { PENDING } from '$lib/components/ui/Skeleton/Awaits.svelte';
+  import Skeleton from '$lib/components/ui/Skeleton/Skeleton.svelte';
+  import type { InsidePracticePart, InsideRead } from '$lib/portals/inside/types';
   import * as m from '$paraglide/messages';
   import Icon from '../parts/Icon.svelte';
   import Rings from '../parts/Rings.svelte';
@@ -41,11 +46,34 @@
   const done = $derived(x.state === 'done');
   const at = $derived(part?.n === x.n ? part.pct / 100 : 0);
   const home = { kind: 'home' } as const;
+  /**
+   * Where they are, as it is said over it. A read moves as it is scrolled, so
+   * over one it says where they came in: a line that grew would push the words
+   * from under their eyes.
+   */
+  let saidOf: typeof walk.read | undefined;
+  let said: typeof part = null;
+  const place = $derived.by(() => {
+    if (x.kind !== 'article' || done) return part;
+    // Once for each answer: as it opens, and as its part comes.
+    if (saidOf !== walk.read) {
+      saidOf = walk.read;
+      said = untrack(() => part);
+    }
+    return said;
+  });
+  const what = $derived(kindWords(x, place));
+
+  // Its own words and its topics come with its part. One not read says so in its place, below.
+  type Read = InsideRead<InsidePracticePart>;
+  const topicsOf = (read: Read) => (read.ok ? (read.value.topics ?? []) : []);
+  const aboutOf = (read: Read) =>
+    (read.ok && read.value.description ? read.value.description : '').split(/\n{2,}/).filter((words) => words.trim());
 
   const welcome = $derived(
     walk.back === null || done
       ? null
-      : part?.n === x.n
+      : place?.n === x.n
         ? m.drawn_inside_welcome_part()
         : x.state === 'next'
           ? m.drawn_inside_welcome()
@@ -77,6 +105,13 @@
   });
 </script>
 
+{#snippet about()}
+  <Awaits value={walk.read ?? PENDING}>
+    {#snippet waiting()}{#if x.kind === 'article'}<p class="pa-d" aria-hidden="true"><Skeleton words={90} /></p>{/if}{/snippet}
+    {#snippet children(read)}{#each aboutOf(read) as words, i (i)}<p class="pa-d">{words}</p>{/each}{/snippet}
+  </Awaits>
+{/snippet}
+
 <article class="pa dr-wrap" data-kind={x.kind} aria-labelledby="{uid}-h">
   <aside class="pa-s" aria-label={course.title} {@attach keepsPlace(course.id)}>
     <a class="pa-t" href={walk.hrefOf(home)} onclick={(event) => walk.go(home, event)}>
@@ -100,10 +135,18 @@
       <p class="pa-in"><b>{stageName(stage)}.</b>{#if stage.gloss}{' '}{stage.gloss}{/if}</p>
       {#if welcome}<p class="pa-w">{welcome}</p>{/if}
       <h1 id="{uid}-h" tabindex="-1" data-travels="words:practice/{x.contentId}">{x.title}</h1>
-      <p class="pa-k">{kindWords(x, part)}</p>
+      <p class="pa-k">
+        <Awaits value={walk.read ?? PENDING} as="span">
+          {#snippet waiting()}{what}{/snippet}
+          {#snippet children(read)}
+            {#each topicsOf(read) as topic, i (topic.slug)}{i > 0 ? ', ' : `${m.drawn_piece_what({ what })} `}<a class="ink-under" href="/topics/{encodeURIComponent(topic.slug)}">{topic.name}</a>{:else}{what}{/each}{topicsOf(read).length > 0 ? '.' : ''}
+          {/snippet}
+        </Awaits>
+      </p>
       {#if walk.about?.byMembership && orgId}<PayLine {orgId} where="piece" />{/if}
     </header>
 
+    {#if x.kind === 'article'}{@render about()}{/if}
     <div class="pa-st">
       <PracticeStage practice={x} read={walk.read} title={course.title} href={walk.hrefOf(walk.view)} onagain={walk.readAgain} onread={() => (ready = true)} />
     </div>
@@ -135,5 +178,6 @@
         {/if}
       </nav>
     </footer>
+    {#if x.kind !== 'article'}{@render about()}{/if}
   </div>
 </article>

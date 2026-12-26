@@ -2,16 +2,18 @@
 <script lang="ts" generics="T extends string | number">
   interface Props {
     name: string;
+    /** A sheet that holds only this has the same name over it: not said twice there. */
+    same?: boolean;
     of: readonly { is: T; words: string }[];
     now: T;
     onpick: (is: T) => void;
   }
 
-  const { name, of, now, onpick }: Props = $props();
+  const { name, same = false, of, now, onpick }: Props = $props();
   const uid = $props.id();
 </script>
 
-<div class="ch" role="group" aria-labelledby="{uid}-h">
+<div class="ch" data-same={same ? '' : undefined} role="group" aria-labelledby="{uid}-h">
   <p class="ch__h" id="{uid}-h">{name}</p>
   <div class="ch__b">
     {#each of as one (one.is)}

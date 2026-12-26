@@ -25,7 +25,7 @@
   import type { SearchMotion } from '$lib/components/search/search-motion';
   import { orgCopy } from '$lib/org-copy/org-copy.svelte';
   import { orgWords } from '$lib/org-copy/words.svelte';
-  import { filterGroups, LIST_PAGE, NO_SCOPE, passesScope, RECENT_SHOWN, type ScopeNames, type SearchHit, type SearchKind, scopeOn, whoChoicesOf, whoOfHit } from '$lib/search/screen';
+  import { filterGroups, LIST_PAGE, NO_SCOPE, passesScope, RECENT_SHOWN, type ScopeNames, type SearchHit, type SearchKind, scopeOn } from '$lib/search/screen';
   import { createSearch } from '$lib/search/search-screen.svelte';
   import { buildJourneyUrl } from '$lib/utils/subdomain';
   import * as m from '$paraglide/messages';
@@ -40,6 +40,7 @@
   import type { IconName } from '../draw/icons';
   import Failed from '../parts/Failed.svelte';
   import Icon from '../parts/Icon.svelte';
+  import { HOLDS_NOTHING } from '../piece';
   import { isQuiet } from '../quiet';
   import { countPieces, howPiece, howPortal } from '../say';
   import { addressOf, soughtIn } from './address';
@@ -61,6 +62,9 @@
     /** For somebody who has not joined: what is free is what opens once they do, and what each costs is said. */
     visitor?: boolean;
   }
+
+  /** Nobody who has not joined is asked what they hold, signed in or not: as on Explore (`explore/visitor.server`). */
+  const VISITS = { ok: true as const, value: HOLDS_NOTHING };
 
   let { open = $bindable(false), org, onleave, early = null, motion, visitor = false }: Props = $props();
 
@@ -108,8 +112,11 @@
       return early;
     },
     onleave: () => onleave?.(),
+    get visitor() {
+      return visitor;
+    },
     find: ({ tokens, server, place }) => find({ tokens, server, place, held, topicWords, holds }),
-    accessAs: (access) => (visitor ? onceJoined(access) : access),
+    accessAs: (access) => (visitor ? onceJoined(VISITS) : access),
     asking: () => !insideWords && orgWords.asking(org.id),
     begins: () => soughtIn(soughtNow()),
     label: (scope) => m.search_in({ where: takenOf('', scope, names, visitor).map((one) => one.label).join(', ') }),
@@ -173,26 +180,19 @@
 
   // ── The filter ───────────────────────────────────────────────────────
   const filter = createFilter('search');
+  // Its sheet goes with Search. Back shuts Search on the same page, which Kit
+  // does not call a move, so the filter never hears of it.
+  $effect(() => {
+    if (!open) filter.lower();
+  });
   let line = $state<HTMLElement | null>(null);
   /** The smallest phones, and large text: no room for the whole question. */
   const narrow = new MediaQuery('(max-width: 23rem)', false);
   /** One order from the start: the server's own, coming later, would move them under the pointer. */
   const topicOrder = $derived(heldTopics.length > 0 ? heldTopics.map((topic) => topic.slug) : search.topicOrder);
-  /**
-   * Who can open it, over everything here, so the group holds still while they
-   * type. For a visitor what counts is what opens once they join, which the
-   * server's own answer does not say.
-   */
-  const who = $derived(
-    !visitor
-      ? (search.started?.who ?? null)
-      : held.length > 0
-        ? whoChoicesOf(held.map((hit) => whoOfHit(hit, search.ctx)))
-        : null
-  );
   const groups = $derived(
     choiceGroups(
-      filterGroups(search.hits, search.scope, search.ctx, topicOrder, who),
+      filterGroups(search.hits, search.scope, search.ctx, topicOrder, search.started?.who ?? null),
       words,
       search.scope,
       names,
@@ -210,7 +210,7 @@
       (search.started?.makers.ok === true && search.started.makers.value.length > 1)
   );
 
-  const access = $derived(search.started?.access ?? { ok: false as const });
+  const access = $derived(visitor ? VISITS : (search.started?.access ?? { ok: false as const }));
   /** How a thing is had. */
   const howOf = ({ piece, portal }: SearchHit): string | null => {
     if (portal) return howPortal(portal, access, search.ctx.yours).words;

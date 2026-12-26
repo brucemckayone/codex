@@ -136,6 +136,7 @@ export {
   enforceIPWhitelist,
   enforcePolicyInline,
   type FileFieldConfig,
+  FileResult,
   type FileSchema,
   // Helper utilities (for advanced use cases)
   generateRequestId,

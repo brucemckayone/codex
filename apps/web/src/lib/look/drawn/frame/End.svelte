@@ -26,11 +26,11 @@
   import { savedHere } from '$lib/components/layout/NavBadge';
   import { sidePanelShown } from '$lib/components/layout/SidePanelPage/side-panel.svelte';
   import { player } from '$lib/components/player/global-player.svelte';
-  import NowPlaying from '$lib/components/player/NowPlaying.svelte';
   import { usePaymentsDue } from '$lib/membership/payments-due.svelte';
   import { freshSaved } from '$lib/piece/piece-page';
   import * as m from '$paraglide/messages';
   import Icon from '../parts/Icon.svelte';
+  import Docked from '../player/Docked.svelte';
   import Bar from './Bar.svelte';
   import Dock from './Dock.svelte';
   import { drawIn } from './draw-in.svelte';
@@ -99,11 +99,7 @@
 
 {#snippet slot()}
   {#if docked}
-    <NowPlaying
-      variant={!narrow ? 'bar' : row && !drawIn.small ? 'seg' : 'slot'}
-      compact={drawIn.small}
-      {narrow}
-    />
+    <Docked variant={!narrow ? 'bar' : row && !drawIn.small ? 'seg' : 'slot'} compact={narrow && drawIn.small} />
   {/if}
   <!-- An each of one, never {#if banner}: see DockBannerHost. -->
   {#each banner ? [banner] : [] as offer (offer.id)}
@@ -122,7 +118,7 @@
   data-small={drawIn.small ? '' : undefined}
   data-covered={covered ? '' : undefined}
   data-ready={ready ? '' : undefined}
-  data-pane={sidePanelShown() || (docked && player.upNext) ? '' : undefined}
+  data-pane={sidePanelShown() || (player.piece && player.upNext) ? '' : undefined}
   bind:this={foot}
   onfocusin={drawIn.onfocusin}
   {@attach drawIn.follow}

@@ -1,4 +1,8 @@
-import { MAX_IMAGE_PIXELS, MAX_IMAGE_WIDTH } from '@codex/validation';
+import {
+  MAX_IMAGE_PIXELS,
+  MAX_IMAGE_WIDTH,
+  SHARE_PICTURE_WIDTH,
+} from '@codex/validation';
 import { InvalidImageError, UNREADABLE_IMAGE_MESSAGE } from './errors';
 import { readJpegOrientation } from './exif-orientation';
 import { readImageDimensions } from './image-dimensions';
@@ -170,11 +174,7 @@ export function processStillVariants(inputBuffer: Uint8Array): StillVariants {
   return withVariants(inputBuffer, { ...VARIANT_WIDTHS, xl: XL_WIDTH });
 }
 
-/**
- * The width a link preview's picture is drawn at (Open Graph's 1200), and the
- * JPEG quality it is saved at.
- */
-export const SHARE_WIDTH = 1200;
+/** The quality a link preview's JPEG is saved at. */
 const SHARE_JPEG_QUALITY = 85;
 
 /**
@@ -183,7 +183,7 @@ const SHARE_JPEG_QUALITY = 85;
  * not every app that shows link previews reads WebP.
  */
 export function processShareJpeg(inputBuffer: Uint8Array): Uint8Array {
-  return withVariants(inputBuffer, { share: SHARE_WIDTH }, (image) =>
+  return withVariants(inputBuffer, { share: SHARE_PICTURE_WIDTH }, (image) =>
     image.getBytesJpeg(SHARE_JPEG_QUALITY)
   ).variants.share;
 }

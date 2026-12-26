@@ -6,14 +6,15 @@ import type { Field, fieldOf } from './field-of';
 import type { HillMap, HillPlan } from './hills';
 import type { press } from './pressed';
 import type { RootMap, RootPlan } from './roots';
+import type { markOf } from './tail';
 
 /** The same answer with its numbers as the graphics card keeps them (`./halves`). */
 type Halved<A> = Omit<A, 'out'> & { out: Uint16Array<ArrayBuffer> };
 type MapJob<P, A> = (plan: P) => Halved<A>;
 
 export type Jobs = {
-  /** The mark: read here too, for where its line ends, so its numbers stay whole. */
-  field: typeof fieldOf;
+  /** The mark, and where its own line ends. */
+  mark: typeof markOf;
   /** A word, as the shader reads it. */
   word: MapJob<Parameters<typeof fieldOf>[0], Field>;
   press: typeof press;

@@ -4,11 +4,9 @@
   panel says all of it, and an open Menu closes.
 
   It is a step of the browser's history (the org layout's `setShown`), so Back
-  puts it away before it leaves the page. A place that is pressed goes on top,
-  and the Menu is taken off the step under it (`leaveMenu`): Back from there
-  goes to the page they were on, not to the Menu. Never `replacestate`: Kit
-  counts a pushed step and the page that replaces it as one page, and Back then
-  changed the address and left the page as it was.
+  puts it away before it leaves the page. A place that is pressed takes that
+  step back first (`./out-of-menu`): one Back from there is the page they were
+  on, and the next one leaves it.
 
   The app's shared Dialog holds it (the keyboard stays in it, Escape closes it,
   the focus goes back to its button), as wide as the screen. That is drawn at
@@ -30,6 +28,7 @@
   import Icon from '../parts/Icon.svelte';
   import Dot from './Dot.svelte';
   import Mark from './Mark.svelte';
+  import { nowhere, outOfMenu } from './out-of-menu';
   import { drawnPlaces, placeAt } from './places';
   import ThemeButton from './ThemeButton.svelte';
 
@@ -40,7 +39,7 @@
     user?: LayoutUser | null;
     open: boolean;
     onOpenChange: (open: boolean) => void;
-    /** A place in it was pressed: it closes without going back in the history. */
+    /** It is left for another site: it closes without going back in the history. */
     onleave: () => void;
     /** What the space sells, streamed. */
     plans?: Promise<{ tiers: readonly SubscriptionTier[] }>;
@@ -61,9 +60,12 @@
   const path = $derived(markedUrl().pathname);
   const at = $derived(placeAt(places, path));
 
-  function leave() {
-    onleave();
-    onOpenChange(false);
+  let left = $state(false);
+  $effect(() => {
+    if (open) left = false;
+  });
+  function leave(event: MouseEvent) {
+    left = outOfMenu(event, { shut: () => onOpenChange(false), onleave });
   }
 
   // ── What Membership says: their plan, or what one costs ──
@@ -97,14 +99,14 @@
 
 {#snippet way(href: string, label: string, line: string, current: boolean, dotted = false)}
   <li>
-    <a {href} aria-current={current ? 'page' : undefined} onclick={leave}>
+    <a {href} aria-current={current ? 'page' : undefined} onclickcapture={leave}>
       <b><span class="ink-under">{label}</span>{#if dotted}<Dot kind="due" />{/if}</b>
       <span>{line}</span>
     </a>
   </li>
 {/snippet}
 
-<Dialog.Root bind:open={() => open, (next) => next !== open && onOpenChange(next)}>
+<Dialog.Root bind:open={() => open, (next) => next !== open && onOpenChange(next)} closeFocus={left ? nowhere : undefined}>
   <Dialog.Content {id} variant="drawer" maxWidth="100vw" flush edge={false} closeButton={false} surface="base" overlay="dim">
     <Dialog.Header><Dialog.Title class="sr-only">{m.drawn_menu()}</Dialog.Title></Dialog.Header>
     <Dialog.Body>

@@ -30,6 +30,8 @@ const FADES = 240;
 const CUT = 120;
 /** A frame may be late, or none come at all. */
 const LATE = 600;
+/** The page is ready before this is lifted. If it is still not drawn by then, nobody looks at this any longer. */
+const LONGEST = 5000;
 
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
@@ -43,33 +45,13 @@ export function carryTheSun(
 ): Promise<void> {
   const { over } = lifted;
   const listening = new AbortController();
-  const wide = innerWidth;
-
-  const cut = new Promise<'cut'>((done) => {
-    const now = () => done('cut');
-    const quietly = { signal: listening.signal, passive: true, capture: true };
-    for (const what of ['pointerdown', 'keydown', 'wheel']) {
-      window.addEventListener(what, now, quietly);
-    }
-    // Turned round, the sun of the page is elsewhere. A phone's own bar,
-    // coming or going, changes the height alone.
-    window.addEventListener(
-      'resize',
-      () => innerWidth !== wide && now(),
-      quietly
-    );
-  });
-  /** As long as it takes, unless they press; and then it goes. */
-  const then = async (going: Promise<void>) => {
-    const first = await Promise.race([going, wait(ms + LATE), cut]);
-    await end(first === 'cut' ? CUT : FADES);
-  };
-
+  let asked = false;
+  let ending = false;
   let gone: () => void = () => {};
   const away = new Promise<void>((done) => {
     gone = done;
   });
-  let ending = false;
+
   async function end(fades: number) {
     if (ending) return away;
     ending = true;
@@ -81,22 +63,41 @@ export function carryTheSun(
     lifted.drop();
     gone();
   }
+  /** As long as it takes and no longer, and then it goes. */
+  async function then(going: Promise<void>) {
+    await Promise.race([going, wait(ms + LATE), away]);
+    return end(FADES);
+  }
 
-  let asked = false;
   const takeBack = bring((to) => {
     asked = true;
     return then(lifted.meet(ms, to));
   });
 
+  const quietly = { signal: listening.signal, passive: true, capture: true };
+  for (const what of ['pointerdown', 'keydown', 'wheel']) {
+    window.addEventListener(what, () => end(CUT), quietly);
+  }
+  // Turned round, the sun of the page is elsewhere. A phone's own bar, coming
+  // or going, changes the height alone.
+  const wide = innerWidth;
+  window.addEventListener(
+    'resize',
+    () => innerWidth !== wide && end(CUT),
+    quietly
+  );
+
   async function missed() {
     const sky = document.querySelector('.fy-sky');
-    const first = await Promise.race([sky ? wait(ASKS_WITHIN) : null, cut]);
+    await Promise.race([sky ? wait(ASKS_WITHIN) : null, away]);
     if (asked || ending) return;
-    if (first === 'cut') return end(CUT);
     takeBack();
     return then(lifted.open(ms));
   }
   // They went nowhere after all, or somewhere else: it has no place there.
   complete.then(missed, () => end(0));
+  void wait(LONGEST).then(() => {
+    if (!asked) void end(FADES);
+  });
   return away;
 }

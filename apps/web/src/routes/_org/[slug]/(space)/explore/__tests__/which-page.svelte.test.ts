@@ -170,6 +170,38 @@ describe('what the page is called, and the card a link to it makes', () => {
     expect(meta('twitter:card')).toBe('summary_large_image');
   });
 
+  it('a topic by the picture made for links, where content-api says one', () => {
+    const url = 'https://content-api.test/api/content/public/share/topic/t/';
+    const share = {
+      url: `${url}a.jpg`,
+      width: 1200,
+      height: 800,
+      alt: 'Ritual',
+    };
+    show({
+      filters,
+      topic: { ...RITUAL, share },
+      categoryOptions: [RITUAL],
+    });
+    expect(meta('og:image')).toBe(share.url);
+    expect(meta('twitter:image')).toBe(share.url);
+    expect(meta('og:image:width')).toBe('1200');
+    expect(meta('og:image:height')).toBe('800');
+  });
+
+  it('a visitor who chose another topic since is told of that one', () => {
+    show({
+      filters,
+      shows: 'visitor',
+      drawn: { Page: vi.fn(), sheet: 'a.css' },
+      visitor: { ...VISITOR, shelves: { kinds: {}, topics } },
+      // What the server sent for the address the page was opened at.
+      topic: { name: 'Healing', slug: 'healing', share: { url: 'a.jpg' } },
+    });
+    expect(document.title).toBe('Ritual | Of Blood & Bones');
+    expect(meta('og:image')).toBe(RITUAL.coverImageUrl);
+  });
+
   it('a topic with no words and no picture has its name, and says neither', () => {
     show({
       filters,

@@ -8,6 +8,7 @@ import End from './frame/End.svelte';
 import Start from './frame/Start.svelte';
 import { groundOf, landOf } from './lands';
 import Lost from './parts/Lost.svelte';
+import { Player } from './player/small';
 import { searchMotion } from './search/way';
 import { FONTS, SHEETS } from './sheets';
 
@@ -22,6 +23,8 @@ export async function inside() {
     End,
     /** A page that failed. It is here already: with the line down nothing can be fetched. */
     Lost,
+    /** The small player, and Up next. */
+    Player,
     searchMotion,
   };
 }

@@ -277,6 +277,18 @@ describe('journey checkout +page.server load', () => {
     expect(data.preselectedOfferId).toBe('subscription-annual');
   });
 
+  it('does not hand on what a link to the portal shows: only its own page says it', async () => {
+    getCoursePageMock.mockResolvedValue({
+      ...MOCK_COURSE_PAGE,
+      course: { ...COURSE, share: { url: 'https://c.test/a.jpg' } },
+    });
+    const { load } = await import('../+page.server');
+    const { event } = makeEvent('rootwork');
+
+    expect(await load(event)).toMatchObject({ course: { slug: COURSE.slug } });
+    expect(JSON.stringify(await load(event))).not.toContain('c.test/a.jpg');
+  });
+
   it('reads `enrolled` from the offer and never round-trips the resolver', async () => {
     offerMock.mockResolvedValueOnce({ ...OFFER, entitled: true });
     const { load } = await import('../+page.server');

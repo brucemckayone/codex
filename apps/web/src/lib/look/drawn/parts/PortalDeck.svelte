@@ -8,14 +8,17 @@
   Only the band in view and the one on each side of it are drawn, so twelve
   portals weigh no more than three. To one further off, what is between steps
   out of the way, so it is one slide and not five.
+
+  Come Back to, it shows the one that was in view (`./left-at`).
 -->
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { reducedMotion } from '$lib/motion/view-transition';
   import type { ForYouPortal } from '$lib/for-you/types';
   import * as m from '$paraglide/messages';
   import type { Closed } from '../closed';
   import { clamp, mix } from '../draw/pen';
+  import { leftAt, tellsWhere } from './left-at';
   import PortalBand from './PortalBand.svelte';
   import PortalRings from './PortalRings.svelte';
 
@@ -170,6 +173,22 @@
     event.preventDefault();
     void go(to, true);
   }
+
+  // The one that was in view as they left, before any of it is painted.
+  const DECK = 'deck';
+  $effect(() => tellsWhere(DECK, () => (index > 0 ? (cards[index]?.pageId ?? null) : null)));
+  let placed = false;
+  $effect(() => {
+    if (placed || !slide || cards.length === 0) return;
+    placed = true;
+    const was = leftAt<string>(DECK);
+    const at = was === null ? 0 : cards.findIndex(({ pageId }) => pageId === was);
+    if (at < 1) return;
+    untrack(() => need(at - 1, at, at + 1));
+    index = at;
+    slide.scrollTo({ left: at * wide(), behavior: 'instant' });
+    void tick().then(follow);
+  });
 
   // Its box changed: the window, the text, a stage opened under a band.
   $effect(() => {

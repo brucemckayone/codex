@@ -18,6 +18,7 @@
   import type { Snippet } from 'svelte';
   import type { PlayablePiece } from '$lib/components/player/global-player.svelte';
   import * as m from '$paraglide/messages';
+  import { readOn } from '../piece/read-on';
   import type { Kind } from '../say';
   import Icon from './Icon.svelte';
   import Line from './Line.svelte';
@@ -77,6 +78,11 @@
             : m.drawn_carry_play({ title })
           : undefined
   );
+  /** A read to be carried on opens at their place; one opened in a tab of its own begins at its top. */
+  function pressRead(event: MouseEvent) {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    readOn(id, at ?? 0);
+  }
   /** What is said under the title. */
   const said = $derived(how && !carry ? `${uid}-m ${uid}-h` : `${uid}-m`);
 </script>
@@ -106,7 +112,7 @@
       <!-- A button, not a link: it plays here, and never goes where a link would say. -->
       <button class="cd__a" type="button" data-play-id={here.id} aria-label={name} aria-describedby={said} onclick={(event) => here.press(event)}>{title}</button>
     {:else}
-      <a class="cd__a" {href} data-travels="words:piece/{id}" data-peek={carry ? undefined : ''} aria-label={name} aria-describedby={said}>{title}</a>
+      <a class="cd__a" {href} data-travels="words:piece/{id}" data-peek={carry ? undefined : ''} aria-label={name} aria-describedby={said} onclick={carry && reads ? pressRead : undefined}>{title}</a>
     {/if}
   </svelte:element>
   {#if carry}

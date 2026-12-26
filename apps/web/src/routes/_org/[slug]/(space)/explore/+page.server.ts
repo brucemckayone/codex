@@ -12,7 +12,7 @@ import {
   clampPageParam,
   topicSlugSchema,
 } from '@codex/validation';
-import type { TopicItem } from '$lib/components/topic/topic-card.types';
+import type { LinkedTopic } from '$lib/components/topic/topic-card.types';
 import { lookOf, mayChooseLook } from '$lib/look/look';
 import { logger } from '$lib/observability';
 import { PORTALS_PAGE_LIMIT } from '$lib/org-copy/sets';
@@ -20,9 +20,9 @@ import type { FirstReads } from '$lib/org-copy/views/explore';
 import type { JourneyCardView } from '$lib/page-builder';
 import { type BrowseContentItem, createServerApi } from '$lib/server/api';
 import { CACHE_HEADERS } from '$lib/server/cache';
-import { readPlaceOrg } from '$lib/server/org-place';
+import { type Place, readPlaceOrg } from '$lib/server/org-place';
 import { logReadFailure } from '$lib/server/read-failure';
-import { toTopicItem } from '$lib/server/topic-item';
+import { linkedTopic } from '$lib/server/topic-item';
 import type { PageServerLoad } from './$types';
 import { readForInside } from './inside.server';
 import { readForVisitor, type VisitorExplore } from './visitor.server';
@@ -104,9 +104,6 @@ function publicList(asked: {
   return params;
 }
 
-/** The topic the address names, for the page's title and the card its link makes. */
-type ExploreTopic = Pick<TopicItem, 'name' | 'description' | 'coverImageUrl'>;
-
 /**
  * What a drawn page is given beside today's fields. Its type is written out:
  * this app has no null checks, so a bare `null` in what a load returns is
@@ -132,7 +129,7 @@ const NOT_ASKED = {
   content: { items: [] as BrowseContentItem[], total: 0 },
   journeys: [] as JourneyCardView[],
   categoryOptions: [] as Array<{ name: string; slug: string }>,
-  topic: null as ExploreTopic | null,
+  topic: null as LinkedTopic | null,
   creator: null,
   filters: {
     q: '',
@@ -175,6 +172,22 @@ async function whereDrawn(event: Parameters<PageServerLoad>[0]) {
   return { ...place, inside };
 }
 
+/**
+ * The topic a visitor's page was opened at, for what its head says. The rows
+ * are the ones the visitor's own read has: a request asks for them once, and
+ * that read has said so if they could not be had. The address is read
+ * untracked, so a choice made on the page still never comes back here.
+ */
+async function openedAt(
+  { url, untrack }: Parameters<PageServerLoad>[0],
+  { api, org }: Place
+): Promise<LinkedTopic | null> {
+  const slug = untrack(() => url.searchParams.get('category'));
+  if (!slug) return null;
+  const rows = await api.content.getPublicCategories(org.id).catch(() => null);
+  return linkedTopic(rows, slug);
+}
+
 export const load: PageServerLoad = async (event) => {
   const place = await whereDrawn(event);
   // Somebody signed in, on a move: inside, their page is made from the space's
@@ -194,8 +207,9 @@ export const load: PageServerLoad = async (event) => {
       today: mayBeFramed(event.request) ? todayBeside(event, place.org) : null,
     };
   }
-  // Somebody who has not joined: all there is, once. Nothing of the address is
-  // read, so a choice made on the page never comes back here.
+  // Somebody who has not joined: all there is, once. A choice made on the page
+  // never comes back here. Only a whole document has a head that is read, so
+  // only there is the topic of its address looked up.
   if (place?.inside === false) {
     event.setHeaders(CACHE_HEADERS.PRIVATE);
     const visitor = await readForVisitor(place);
@@ -205,6 +219,7 @@ export const load: PageServerLoad = async (event) => {
       categoryOptions: topics.ok
         ? topics.value.map(({ name, slug }) => ({ name, slug }))
         : [],
+      topic: event.isDataRequest ? null : await openedAt(event, place),
       notRead: event.isDataRequest,
       visitor,
     };
@@ -396,7 +411,7 @@ async function readToday(
   // fail the page — the content read owns that.
   const topicsPromise = api.content
     .getPublicCategories(org.id)
-    .then((rows) => (rows ?? []).map(toTopicItem))
+    .then((rows) => rows ?? [])
     .catch((err) => {
       logReadFailure('Explore topics not loaded', { orgId: org.id }, err);
       return [];
@@ -528,14 +543,7 @@ async function readToday(
   const topics = await topicsPromise;
   const categoryOptions = topics.map(({ name, slug }) => ({ name, slug }));
   // The one that is chosen, in its own words. None for a topic that is not there.
-  const chosen = topics.find(({ slug }) => slug === category);
-  const topic: ExploreTopic | null = chosen
-    ? {
-        name: chosen.name,
-        description: chosen.description,
-        coverImageUrl: chosen.coverImageUrl,
-      }
-    : null;
+  const topic = linkedTopic(topics, category);
 
   return {
     content: {

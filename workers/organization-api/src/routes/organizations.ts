@@ -9,6 +9,7 @@
  * - GET    /api/organizations/:id       - Get by ID
  * - GET    /api/organizations/slug/:slug - Get by slug
  * - GET    /api/organizations/public/:slug - Get public branding (no auth)
+ * - GET    /api/organizations/public/:slug/pricing-questions - Get a space's own pricing questions (no auth)
  * - GET    /api/organizations/public/:slug/creators - Get public creators (no auth)
  * - GET    /api/organizations/public/:slug/members - Get public members (no auth)
  * - PATCH  /api/organizations/:id       - Update organization
@@ -520,6 +521,46 @@ app.get(
         slug,
         CacheType.ORG_STATS,
         () => ctx.services.organization.getPublicStats(slug),
+        { ttl: CACHE_TTL.ORG_PUBLIC_INFO_SECONDS }
+      );
+    },
+  })
+);
+
+/**
+ * GET /api/organizations/public/:slug/pricing-questions
+ * The questions a space wrote for under its plans - no auth required
+ *
+ * They were only ever read through the settings, which a buyer may not read,
+ * so nobody but the space's team was shown them (Codex-a66cp). This answers
+ * them alone: `{ id, question, answer, order }` each, nothing else of the
+ * settings. An empty list says the space wrote none; what could not be read is
+ * an error, never an empty list.
+ *
+ * Returns: { questions } (200); a deleted or unknown space is a 404
+ * Security: No auth required, API rate limited
+ * Cache: `public`, and KV. An error is never kept.
+ *
+ * BY THE SLUG, NOT THE ID: a save in the studio moves the slug's version before
+ * it answers and the id's only afterwards (`invalidateBrandAndCache`), so by
+ * the id a creator who saves and looks at once could be shown the old ones.
+ */
+app.get(
+  '/public/:slug/pricing-questions',
+  procedure({
+    policy: { auth: 'none', rateLimit: 'api', cache: 'public' },
+    input: { params: z.object({ slug: createSlugSchema(255) }) },
+    handler: async (ctx) => {
+      const slug = ctx.input.params.slug;
+
+      return cachedRead(
+        ctx,
+        slug,
+        CacheType.ORG_PRICING_QUESTIONS,
+        async () => ({
+          questions:
+            await ctx.services.organization.getPublicPricingQuestions(slug),
+        }),
         { ttl: CACHE_TTL.ORG_PUBLIC_INFO_SECONDS }
       );
     },

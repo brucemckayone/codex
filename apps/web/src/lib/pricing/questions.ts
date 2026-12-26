@@ -3,7 +3,6 @@
  * these six where it has written none. For either look.
  */
 import type { PricingFaqItem } from '@codex/validation';
-import { getPricingFaq } from '$lib/remote/branding.remote';
 import * as m from '$paraglide/messages';
 
 /** What every space answers until it writes its own. */
@@ -59,17 +58,13 @@ export function ourQuestions(): PricingFaqItem[] {
 }
 
 /**
- * The space's own, in their order; null when it has written none, or they
- * could not be read. Either way ours stand: they are true for every space.
+ * What stands under the plans, from what the space answered
+ * (`theirQuestions`): its own; ours where it wrote none; nothing where they
+ * could not be read, for ours might say the opposite of theirs.
  */
-export async function readQuestions(
-  orgId: string
-): Promise<PricingFaqItem[] | null> {
-  try {
-    const own = await getPricingFaq(orgId);
-    if (!Array.isArray(own) || own.length === 0) return null;
-    return [...(own as PricingFaqItem[])].sort((a, b) => a.order - b.order);
-  } catch {
-    return null;
-  }
+export function questionsToShow(
+  theirs: readonly PricingFaqItem[] | null | undefined
+): readonly PricingFaqItem[] {
+  if (!theirs) return [];
+  return theirs.length > 0 ? theirs : ourQuestions();
 }

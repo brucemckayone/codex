@@ -139,6 +139,30 @@ export function getShareImage(url: string): {
 }
 
 /**
+ * The picture a link to a piece, a portal or a topic shows: a JPEG that
+ * content-api makes and answers with (`$lib/server/share-picture`). Width and
+ * height are null where the picture's address does not record its size.
+ */
+export interface SharePicture {
+  url: string;
+  width: number | null;
+  height: number | null;
+  alt: string;
+}
+
+/**
+ * What a page's head names for its link: the share picture, or, where there is
+ * none (an older content-api, a draft, a picture that is not ours), the largest
+ * file of the picture it draws. Null with no picture at all.
+ */
+export function headPicture(
+  share: SharePicture | null | undefined,
+  drawn: string | null | undefined
+): { url: string; width?: number | null; height?: number | null } | null {
+  return share ?? (drawn ? getShareImage(drawn) : null);
+}
+
+/**
  * No `sizes` here uses min(), max() or clamp(). Safari before 26.4 ignores an
  * entry that does and falls back to 100vw (WebKit bug 304915), so each one is
  * written as the media conditions it stands for, which every engine reads

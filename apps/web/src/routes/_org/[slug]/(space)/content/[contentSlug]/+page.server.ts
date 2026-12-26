@@ -180,7 +180,15 @@ export const load: PageServerLoad = async ({
     : Promise.resolve({ ok: false });
   // A piece withdrawn from sale comes without the public row's topics, so
   // it names none.
-  const topic = pieceTopic(await topicsPromise, publicRow?.categorySlugs);
+  const readOfTopics = await topicsPromise;
+  const topic = pieceTopic(readOfTopics, publicRow?.categorySlugs);
+  // All of them, for the look: named from the first paint, or the line that
+  // names them grows once the rest are known.
+  const topics = readOfTopics.ok
+    ? readOfTopics.value
+        .filter(({ slug }) => publicRow?.categorySlugs?.includes(slug))
+        .map(({ name, slug }) => ({ name, slug }))
+    : [];
 
   // Journey cross-link (Codex-2pryk.3.10, F19/F20): the PUBLISHED course(s) this
   // item belongs to. Streamed — it's below-the-fold context (breadcrumb signpost
@@ -217,7 +225,7 @@ export const load: PageServerLoad = async ({
       content: pageContent,
       contentBodyHtml: withdrawnBodyHtml,
       contentBodyUnavailable: withdrawnBodyUnavailable,
-      hasAccess: null,
+      hasAccess: true,
       streamingUrl: null,
       progress: null,
       accessAndProgress: Promise.resolve(withdrawn.access),
@@ -228,6 +236,7 @@ export const load: PageServerLoad = async ({
       maker: makerPromise,
       cardAccess: cardAccessPromise,
       topic,
+      topics,
     };
   }
 
@@ -267,6 +276,7 @@ export const load: PageServerLoad = async ({
       maker: makerPromise,
       cardAccess: cardAccessPromise,
       topic,
+      topics,
     };
   }
 
@@ -299,6 +309,7 @@ export const load: PageServerLoad = async ({
       maker: makerPromise,
       cardAccess: cardAccessPromise,
       topic,
+      topics,
     };
   }
 
@@ -333,7 +344,10 @@ export const load: PageServerLoad = async ({
     content: pageContent,
     contentBodyHtml: gatedBodyHtml,
     contentBodyUnavailable: gatedBodyUnavailable,
-    hasAccess: null,
+    // Asked and answered above: whoever has it is told at once, and the page is
+    // not drawn as shut until its scripts are there. A refusal waits for its
+    // reason below: `false` alone began the preview by itself (Codex-i8x6z).
+    hasAccess: accessResult.hasAccess || null,
     streamingUrl: null,
     progress: null,
     // Keep the promise shape so +page.svelte's reactive $effect still fires.
@@ -344,6 +358,7 @@ export const load: PageServerLoad = async ({
     maker: makerPromise,
     cardAccess: cardAccessPromise,
     topic,
+    topics,
   };
 };
 

@@ -3,11 +3,14 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { SubscriptionTier } from '$lib/types';
 import { standingUnknown } from './refusal';
 
-const { open, invalidateAll } = vi.hoisted(() => ({
+const { open, invalidateAll, replaceState, page } = vi.hoisted(() => ({
   open: vi.fn(),
   invalidateAll: vi.fn(),
+  replaceState: vi.fn(),
+  page: { state: {} as { planAsked?: boolean } },
 }));
-vi.mock('$app/navigation', () => ({ invalidateAll }));
+vi.mock('$app/navigation', () => ({ invalidateAll, replaceState }));
+vi.mock('$app/state', () => ({ page }));
 vi.mock('$lib/remote/subscription.remote', () => ({
   createSubscriptionCheckoutSession: open,
 }));
@@ -19,7 +22,9 @@ const basic = tier('basic');
 const pro = tier('pro');
 let stop = () => {};
 
-function setUp(over: { signedIn?: boolean; loadError?: boolean } = {}) {
+function setUp(
+  over: { signedIn?: boolean; loadError?: boolean; at?: string } = {}
+) {
   const leave = vi.fn();
   const refused = vi.fn();
   let made: ReturnType<typeof createCheckout> | undefined;
@@ -30,7 +35,8 @@ function setUp(over: { signedIn?: boolean; loadError?: boolean } = {}) {
       org: () => ({ id: 'org', name: 'Marrow' }),
       interval: () => 'year',
       signedIn: () => over.signedIn ?? true,
-      at: () => new URL('http://space.test/pricing?for=salt-roads'),
+      at: () =>
+        new URL(`http://space.test/pricing${over.at ?? '?for=salt-roads'}`),
       refused,
       leave,
     });
@@ -43,6 +49,8 @@ function setUp(over: { signedIn?: boolean; loadError?: boolean } = {}) {
 beforeEach(() => {
   open.mockReset();
   invalidateAll.mockReset();
+  replaceState.mockReset();
+  page.state = {};
 });
 afterEach(() => stop());
 
@@ -66,6 +74,28 @@ describe('joining a plan', () => {
       [{ tierId: 'pro', billingInterval: 'year', organizationId: 'org' }],
     ]);
     expect(leave).toHaveBeenCalledWith('https://pay.test');
+  });
+
+  test('one at a time, whichever plan and whichever button is pressed', async () => {
+    let answer = (_: unknown) => {};
+    open.mockReturnValueOnce(
+      new Promise((done) => {
+        answer = done;
+      })
+    );
+    const { checkout } = setUp();
+    const first = checkout.subscribe(pro);
+    await checkout.subscribe(pro);
+    await checkout.subscribe(basic);
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(checkout.opening).toBe('pro');
+
+    // Answered with a no, the next press is a new one.
+    answer(fails);
+    await first;
+    open.mockResolvedValue(fails);
+    await checkout.subscribe(basic);
+    expect(open.mock.calls[1]?.[0].tierId).toBe('basic');
   });
 
   test('what they hold was not read: nothing is asked, and it says so', async () => {
@@ -151,6 +181,48 @@ describe('back from Stripe, on a page the browser kept whole', () => {
     stop();
     expect(off).toHaveBeenCalledWith('pageshow', expect.any(Function));
     off.mockRestore();
+  });
+});
+
+describe('a plan in the address', () => {
+  const at = '?tierId=pro&for=salt-roads';
+
+  test('is out of it before they leave, and what else is there stays', async () => {
+    open.mockResolvedValue({ success: true, sessionUrl: 'https://pay.test' });
+    const { checkout, leave } = setUp({ at });
+    leave.mockImplementation(() =>
+      expect(replaceState).toHaveBeenCalledWith('/pricing?for=salt-roads', {
+        planAsked: true,
+      })
+    );
+    checkout.comeBack('pro');
+    // Kit throws if it is asked while the page still starts.
+    expect(replaceState).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(leave).toHaveBeenCalledTimes(1));
+  });
+
+  test('that could not be taken out keeps nobody from paying', async () => {
+    replaceState.mockImplementation(() => {
+      throw new Error('before router is initialized');
+    });
+    open.mockResolvedValue({ success: true, sessionUrl: 'https://pay.test' });
+    const { checkout, leave } = setUp({ at });
+    await checkout.subscribe(pro);
+    expect(leave).toHaveBeenCalledWith('https://pay.test');
+  });
+
+  test('stays while nothing was asked: what they hold was not read', async () => {
+    const { checkout } = setUp({ at, loadError: true });
+    checkout.comeBack('pro');
+    expect(checkout.refusal).toEqual(standingUnknown());
+    expect(replaceState).not.toHaveBeenCalled();
+  });
+
+  test('that was acted on opens nothing at Back', () => {
+    page.state = { planAsked: true };
+    const { checkout } = setUp({ at });
+    checkout.comeBack('pro');
+    expect(open).not.toHaveBeenCalled();
   });
 });
 

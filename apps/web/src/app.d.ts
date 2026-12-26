@@ -118,6 +118,11 @@ declare global {
        */
       insideAt?: string;
       /**
+       * The plan in this step's address (`?tierId=` on pricing) has been acted
+       * on: Back to it must not open a checkout again (`$lib/pricing/checkout`).
+       */
+      planAsked?: boolean;
+      /**
        * The immersive listening view open, as a history step
        * (Codex-4mxee.10.6): Back closes it before it leaves the page.
        * See `$lib/components/AudioPlayer/ImmersiveShaderPlayer.svelte`.

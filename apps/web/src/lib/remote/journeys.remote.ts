@@ -57,6 +57,7 @@ import { ApiError } from '$lib/server/errors';
 import { persistPracticeCompletion } from '$lib/server/journeys/round-d-seam';
 import { logReadFailure } from '$lib/server/read-failure';
 import { requestApi } from '$lib/server/request-reads';
+import type { SharePicture } from '$lib/utils/image';
 import { getSubdomainContext } from '$lib/utils/subdomain';
 import { type WhyNot, whyNot } from './why-not';
 
@@ -75,7 +76,11 @@ const coursePageSchema = z.object({ slug: z.string().min(1) });
  */
 export const getCoursePage = query(
   coursePageSchema,
-  async ({ slug }): Promise<JourneyCoursePage | null> => {
+  async ({
+    slug,
+  }): Promise<
+    (JourneyCoursePage & { course: { share?: SharePicture | null } }) | null
+  > => {
     const event = getRequestEvent();
     const context = getSubdomainContext(event.url.hostname);
     if (context.type !== 'organization') return null;

@@ -29,6 +29,16 @@ export function signOut(): void {
   // the clear removes it, and the page-hide beacon would then find nothing.
   sendUnsyncedProgressNow();
   clearUserScopedState();
-  addEventListener('pagehide', clearUserScopedState, { once: true });
+  addEventListener(
+    'pagehide',
+    () => {
+      clearUserScopedState();
+      // The browser may bring this page back whole, as it was left, and paint
+      // it before a line of ours runs. So it is left with nothing to see
+      // (`./whose-page` asks for it anew, or shows it if they are here still).
+      document.documentElement.style.display = 'none';
+    },
+    { once: true }
+  );
   submitFormPost(SIGN_OUT_ACTION);
 }

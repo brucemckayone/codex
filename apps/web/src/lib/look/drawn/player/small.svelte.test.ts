@@ -33,6 +33,12 @@ vi.mock('$app/navigation', () => ({
   beforeNavigate: vi.fn(),
   afterNavigate: vi.fn(),
 }));
+/** This browser's own rows of what they played. */
+const rows = vi.hoisted(() => ({ data: [] as object[] }));
+vi.mock('$lib/collections', async (load) => ({
+  ...(await load<typeof import('$lib/collections')>()),
+  useLiveQuery: () => rows,
+}));
 vi.mock('$lib/remote/library.remote', () => ({
   getStreamingUrl: vi.fn(async () => ({ streamingUrl: 'https://cdn.test/n' })),
   getPlaybackProgress: vi.fn(async () => null),
@@ -338,6 +344,27 @@ describe('Up next', () => {
     expect(player.queue.map(({ id }) => id)).toEqual(['d']);
     // It stays open: only what is in it has changed.
     expect(one('.un')).not.toBeNull();
+  });
+
+  it('says what is left of one they have begun, and what the others are', async () => {
+    rows.data = [
+      {
+        contentId: 'c',
+        positionSeconds: 300,
+        durationSeconds: 600,
+        completed: false,
+        updatedAt: '2026-12-25T09:00:00.000Z',
+      },
+    ];
+    open();
+    await plays(piece('a'), [piece('b'), piece('c')]);
+    press('.small [data-pl="queue"]');
+    expect(
+      [...document.querySelectorAll('.un__a > span:last-child')].map(
+        (line) => line.lastChild?.textContent
+      )
+    ).toEqual(['Film, 10 min', 'Film, 5 min left']);
+    rows.data = [];
   });
 
   it('moves one up, and keeps the focus with it', async () => {

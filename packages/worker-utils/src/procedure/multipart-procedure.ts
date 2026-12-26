@@ -166,15 +166,50 @@ class FileTooLargeError extends ValidationError {
   }
 }
 
-class InvalidFileTypeError extends ValidationError {
+/** What people call each format; the forms show a refusal's words as they are. */
+const FORMAT_NAMES: Readonly<Record<string, string>> = {
+  'image/png': 'PNG',
+  'image/jpeg': 'JPEG',
+  'image/webp': 'WebP',
+  'image/gif': 'GIF',
+  'image/svg+xml': 'SVG',
+};
+
+/** The refusal in plain words, naming only formats this field takes. */
+function unreadableFileWords(allowedTypes: readonly string[]): string {
+  const names = allowedTypes.map((type) => FORMAT_NAMES[type] ?? type);
+  const last = names.pop();
+  const formats = names.length > 0 ? `${names.join(', ')} or ${last}` : last;
+  return `This file is not a picture that can be read. Save it again as ${formats}, and choose it once more.`;
+}
+
+/**
+ * The file is not of a kind this field takes. The words are for the person who
+ * chose it; the field and the type go in `context`, and from there to the log.
+ */
+class UnreadableFileError extends ValidationError {
   constructor(
-    public fieldName: string,
-    public actualType: string,
-    public allowedTypes: readonly string[]
+    fieldName: string,
+    declaredType: string,
+    allowedTypes: readonly string[],
+    reason: 'type-not-allowed' | 'bytes-do-not-match-type'
   ) {
-    super(
-      `File '${fieldName}' has invalid type '${actualType}'. Allowed: ${allowedTypes.join(', ')}`
-    );
+    super(unreadableFileWords(allowedTypes), {
+      field: fieldName,
+      declaredType,
+      reason,
+    });
+    this.name = 'UnreadableFileError';
+  }
+}
+
+class InvalidFileTypeError extends UnreadableFileError {
+  constructor(
+    fieldName: string,
+    actualType: string,
+    allowedTypes: readonly string[]
+  ) {
+    super(fieldName, actualType, allowedTypes, 'type-not-allowed');
     this.name = 'InvalidFileTypeError';
   }
 }
@@ -184,14 +219,13 @@ class InvalidFileTypeError extends ValidationError {
  * format's signature — e.g. SVG/HTML markup labelled `image/png`. Accepting it
  * would let unsanitised markup skip the SVG path (Codex-r85jo.4).
  */
-class FileContentMismatchError extends ValidationError {
+class FileContentMismatchError extends UnreadableFileError {
   constructor(
-    public fieldName: string,
-    public declaredType: string
+    fieldName: string,
+    declaredType: string,
+    allowedTypes: readonly string[]
   ) {
-    super(
-      `File '${fieldName}' content does not match its declared type '${declaredType}'`
-    );
+    super(fieldName, declaredType, allowedTypes, 'bytes-do-not-match-type');
     this.name = 'FileContentMismatchError';
   }
 }
@@ -280,6 +314,10 @@ export function multipartProcedure<
       c.header('Cache-Control', resolveCacheControl(policy));
       return sendUploadResponse(c, result, successStatus);
     } catch (error) {
+      // The mapper logs no 400, and this one's words no longer say the type.
+      if (error instanceof UnreadableFileError) {
+        obs?.warn('Upload refused: not a readable picture', error.context);
+      }
       const { statusCode, response } = mapErrorToResponse(error, { obs });
       return c.json(response, statusCode);
     } finally {
@@ -363,7 +401,11 @@ export async function validateFiles<T extends FileSchema | undefined>(
       isSniffableImageMimeType(effectiveType) &&
       !validateImageSignature(bytes, effectiveType)
     ) {
-      throw new FileContentMismatchError(fieldName, effectiveType);
+      throw new FileContentMismatchError(
+        fieldName,
+        effectiveType,
+        config.allowedMimeTypes
+      );
     }
 
     // Validate the resolved MIME type against the allowlist.

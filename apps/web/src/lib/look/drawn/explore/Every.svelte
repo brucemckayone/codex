@@ -22,7 +22,7 @@
   import ListItem from '../parts/ListItem.svelte';
   import { cardOf, choicesFor, pieceHref, playableOf } from '../piece';
   import { capital, countOf, howPiece, numberWord } from '../say';
-  import type { Where } from './been';
+  import { saidOf, type Where } from './been';
   import { addressOf, narrowedBy, stays, widened } from './choose';
   import { type Choosing, groupsOf, KINDS, kindWords, takenOf, unsaid } from './groups';
   import { listed } from './list';
@@ -134,8 +134,9 @@
           {#snippet line(piece)}
             {@const row = forYouPieceOf(piece)}
             {@const { what, ...drawn } = cardOf(row)}
+            {@const far = saidOf(where, { ...drawn, what })}
             {@const href = hrefOf(piece)}
-            <ListItem {...drawn} {href} say={what} how={howPiece(row, access)} at={where.begun.get(piece.id) ?? null}>
+            <ListItem {...drawn} {href} say={far.what} how={howPiece(row, access)} at={far.at} done={far.finished}>
               {#snippet menu()}<CardMenu class="it__b" title={piece.title} of={() => choicesFor(row, href, org, access)} />{/snippet}
             </ListItem>
           {/snippet}

@@ -3,7 +3,7 @@
   import { whenSeen } from '$lib/motion/when-seen';
   import Skeleton from '$lib/components/ui/Skeleton/Skeleton.svelte';
   import { page } from '$app/state';
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
   import * as m from '$paraglide/messages';
   import {
@@ -28,7 +28,6 @@
   import CataloguePreviewTile from '$lib/components/pricing/CataloguePreviewTile.svelte';
   import type { SubscriptionTier } from '$lib/types';
   import type { JourneyCardView } from '$lib/page-builder';
-  import type { PricingFaqItem } from '@codex/validation';
   import type { MessagePart } from '$lib/pricing/emphasis';
   import { createChange } from '$lib/pricing/change.svelte';
   import {
@@ -53,13 +52,15 @@
     tierPrice,
   } from '$lib/pricing/offer';
   import { planState } from '$lib/pricing/plan-state';
-  import { ourQuestions, readQuestions } from '$lib/pricing/questions';
+  import { questionsToShow } from '$lib/pricing/questions';
+  import { theirQuestions } from '$lib/pricing/their-questions';
   import { createStanding } from '$lib/pricing/standing.svelte';
   import {
     formatDate,
     formatPrice,
     formatSentenceDate,
   } from '$lib/utils/format';
+  import { placeSets } from '$lib/org-copy/place-sets';
   import { buildJourneyUrl, buildPlatformUrl } from '$lib/utils/subdomain';
   import {
     pricingHighlight,
@@ -71,6 +72,14 @@
   } from '$lib/utils/plan-label';
 
   let { data } = $props();
+
+  /**
+   * The org's look draws this page (`data.drawn`), with this same data. All
+   * that this script does by itself stands aside then, and above all the
+   * checkout that `?tierId=` starts as the page loads: the drawn page starts
+   * it, and one press to sign in must never open two.
+   */
+  const isDrawn = $derived(!!data.drawn);
 
   // ── Billing Interval ──────────────────────────────────────────────
   const initialInterval = page.url.searchParams.get('billingInterval');
@@ -172,8 +181,9 @@
   // Max annual savings across all tiers — used as the hero lure.
   const mostSaved = $derived(maxAnnualSavings(tiers));
 
-  // ── FAQ ────────────────────────────────────────────────────────────
-  let faqItems = $state<PricingFaqItem[]>(ourQuestions());
+  // ── The questions under the plans ─────────────────────────────────
+  /** Asked for once the page is there. Until then their place is held: ours never stand in for them. */
+  let theirs = $state.raw<Awaited<ReturnType<typeof theirQuestions>> | typeof PENDING>(PENDING);
 
   // ── Sticky CTA ────────────────────────────────────────────────────
   // Two-observer pattern: tier cards leaving → sticky allowed;
@@ -278,12 +288,22 @@
   onMount(() => {
     // Post-login return: `tiers` is resolved server-side now, so the tier the
     // visitor clicked before being sent to /login is available synchronously.
-    checkout.comeBack(page.url.searchParams.get('tierId'));
+    if (!isDrawn) checkout.comeBack(page.url.searchParams.get('tierId'));
+  });
 
-    void readQuestions(data.org.id).then((own) => {
-      if (own) faqItems = own;
+  // Run again only if a look is taken off while the page is open (the studio's
+  // brand page tries one on): its sections are then drawn, and watched, afresh.
+  $effect(() => {
+    if (!isDrawn) return untrack(begin);
+  });
+
+  function begin() {
+    void theirQuestions(data.org.slug).then((answer) => {
+      theirs = answer;
     });
 
+    // Told several things at once (a phone turned, a window made lower), each
+    // goes by the last of them: how it stands now.
     // Observer 1: tier cards leaving viewport → sticky allowed.
     let tierObserver: IntersectionObserver | undefined;
     // Observer 2: trust strip entering viewport → sticky suppressed so it
@@ -293,8 +313,8 @@
     const setupTierObserver = () => {
       if (tierCardsRef && !tierObserver) {
         tierObserver = new IntersectionObserver(
-          ([entry]) => {
-            tierCardsOutOfView = !entry.isIntersecting;
+          (reports) => {
+            tierCardsOutOfView = !reports[reports.length - 1].isIntersecting;
           },
           { threshold: 0 }
         );
@@ -305,8 +325,8 @@
     const setupTrustObserver = () => {
       if (trustStripRef && !trustObserver) {
         trustObserver = new IntersectionObserver(
-          ([entry]) => {
-            trustStripInView = entry.isIntersecting;
+          (reports) => {
+            trustStripInView = reports[reports.length - 1].isIntersecting;
           },
           { threshold: 0.3 }
         );
@@ -340,7 +360,7 @@
       stopReveals?.();
       unwatch();
     };
-  });
+  }
 </script>
 
 <svelte:head>
@@ -348,6 +368,9 @@
   <meta name="description" content={m.subscription_pricing_subtitle()} />
 </svelte:head>
 
+{#if data.drawn}
+  <data.drawn.Page {data} sets={data.inside ? placeSets(data.org, data) : null} />
+{:else}
 <div class="pricing-page" bind:this={pageRef}>
   {#if !enableSubscriptions}
     <EmptyState
@@ -1074,7 +1097,20 @@
       {/snippet}
     </Awaits>
 
-    <!-- ═══ FAQ ═══ -->
+    <!-- ═══ FAQ ═══ Not read, none at all: ours might say the opposite of theirs. -->
+    <Awaits value={theirs}>
+      {#snippet waiting()}
+      <div class="faq" aria-hidden="true">
+        <div class="faq__list faq__held">
+          {#each Array(3) as _, i (i)}
+            <Skeleton class="faq__held-row" width={null} height={null} order={i} />
+          {/each}
+        </div>
+      </div>
+      {/snippet}
+      {#snippet children(own)}
+      {@const faqItems = questionsToShow(own)}
+      {#if faqItems.length > 0}
     <section class="faq reveal" data-reveal aria-labelledby="faq-title">
       <header class="faq__lede">
         <p class="faq__eyebrow">Before you subscribe</p>
@@ -1096,6 +1132,9 @@
         </Accordion.Root>
       </div>
     </section>
+      {/if}
+      {/snippet}
+    </Awaits>
 
     <!-- ═══ TRUST ═══ -->
     <footer class="trust reveal" data-reveal bind:this={trustStripRef}>
@@ -1331,6 +1370,7 @@
     </Dialog.Footer>
   </Dialog.Content>
 </Dialog.Root>
+{/if}
 
 <style>
   /* ══════════════════════════════════════════════════════════════════
@@ -2564,6 +2604,18 @@
   .faq__list {
     width: 100%;
     border-top: var(--border-width) var(--border-style) color-mix(in srgb, var(--color-border) 50%, transparent);
+  }
+
+  /* Held while they are asked for: three questions, shut, and no more. They
+     may be fewer, or none, and the place goes with them. */
+  .faq__held {
+    display: grid;
+  }
+
+  .faq__held :global(.faq__held-row) {
+    width: 100%;
+    height: calc(var(--text-base) * var(--leading-snug));
+    margin-block: var(--space-5);
   }
 
   /* ── Accordion overrides ─────────────────────────────────────────

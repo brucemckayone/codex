@@ -451,6 +451,25 @@ describe('the ids of what is under way, a topic’s first page', () => {
 // follow-up, the lead's step 2, 2026-12-17): Your library's first answer
 // waited on every kind and every portal's path it never draws (+62%).
 describe('only the parts asked for', () => {
+  // The frame's data is on every page of a space, and has a limit in kB.
+  it('no topic says what a link to it shows: only its own page does', async () => {
+    const api = fakeApi({});
+    const [topic] = await api.content.getPublicCategories();
+    const url = 'https://content-api.test/share/topic/t1/a.jpg';
+    api.content.getPublicCategories.mockResolvedValueOnce([
+      {
+        ...topic,
+        share: { url, width: 1200, height: 675, alt: 'Ritual' },
+      } as never,
+    ]);
+    const sets = await readOrgSets(api as never, ORG, ['topics']);
+    expect(sets.catalogue?.topics).toMatchObject({
+      ok: true,
+      value: [{ slug: 'ritual' }],
+    });
+    expect(JSON.stringify(sets)).not.toContain('share');
+  });
+
   it('Your library’s topics and your portals read nothing else', async () => {
     const api = fakeApi({ video: 3 });
     const sets = await readOrgSets(api as never, ORG, ['topics', 'courses']);

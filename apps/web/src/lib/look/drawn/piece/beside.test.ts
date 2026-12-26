@@ -1,7 +1,8 @@
 /** What goes with a piece: near enough, open to them, and never a guess. */
 import { describe, expect, it } from 'vitest';
+import type { ForYouPortal } from '$lib/for-you/types';
 import type { Piece } from '$lib/kinds/filters';
-import { afterThis, nearThis } from './beside';
+import { afterThis, nearThis, nextInPortal } from './beside';
 
 const piece = (
   id: string,
@@ -51,6 +52,73 @@ describe('the one after it', () => {
     expect(
       afterThis({ ...OF, topics: [] }, [piece('one', ['a'])], anyone, NONE)
     ).toBeNull();
+  });
+});
+
+describe('the next practice of a portal they are in', () => {
+  /** Practices in two stages, by id; a `+` before one that is done. */
+  const portal = (
+    title: string,
+    ids: string[],
+    over: Partial<ForYouPortal> = {}
+  ) => {
+    const practices = ids.map((id, n) => ({
+      n,
+      contentId: id.replace('+', ''),
+      slug: id === 'nameless' ? null : `${id.replace('+', '')}-slug`,
+      title: `Practice ${id.replace('+', '')}`,
+      contentType: 'audio',
+      seconds: 600,
+      state: id.startsWith('+') ? 'done' : 'later',
+    }));
+    return {
+      title,
+      courseId: `course-${title}`,
+      courseSlug: title.toLowerCase(),
+      open: true,
+      disputeHold: null,
+      path: {
+        stages: [
+          { practices: practices.slice(0, 2) },
+          { practices: practices.slice(2) },
+        ],
+      },
+      ...over,
+    } as unknown as ForYouPortal;
+  };
+
+  it('is the one after this that is not done, over the end of a stage', () => {
+    const deep = portal('Deep', ['+a', 'here', '+c', 'd']);
+    expect(nextInPortal([deep], 'here')).toEqual({
+      id: 'd',
+      title: 'Practice d',
+      kind: 'audio',
+      seconds: 600,
+      portal: 'Deep',
+      href: '/journeys/deep/dashboard?at=d-slug',
+    });
+  });
+
+  it('goes by its id where it has no name of its own in the address', () => {
+    const deep = portal('Deep', ['here', 'nameless']);
+    expect(nextInPortal([deep], 'here')?.href).toBe(
+      '/journeys/deep/dashboard?at=nameless'
+    );
+  });
+
+  it('is nothing after the last, with all that follows done, or in no portal of theirs', () => {
+    expect(nextInPortal([portal('Deep', ['a', 'here'])], 'here')).toBeNull();
+    expect(nextInPortal([portal('Deep', ['here', '+b'])], 'here')).toBeNull();
+    expect(nextInPortal([portal('Deep', ['a', 'b'])], 'here')).toBeNull();
+    expect(nextInPortal([], 'here')).toBeNull();
+  });
+
+  it('is of one that is open to them, and whose path was read', () => {
+    const shut = portal('Shut', ['here', 'b'], { open: false });
+    const unread = portal('Unread', ['here', 'b'], { path: null });
+    const deep = portal('Deep', ['here', 'b']);
+    expect(nextInPortal([shut, unread], 'here')).toBeNull();
+    expect(nextInPortal([shut, unread, deep], 'here')?.portal).toBe('Deep');
   });
 });
 

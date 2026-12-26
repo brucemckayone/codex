@@ -42,10 +42,18 @@ export function keepReadingPlace(
 ): () => void {
   let frame = 0;
   let savedAt = 0;
+  let far = 0;
 
-  function save() {
+  function look() {
+    const box = body.getBoundingClientRect();
+    // Svelte takes the page away before it lets go: its words have no box by
+    // then, and the last that was seen of them stands.
+    if (box.height === 0) return;
     const screen = window.innerHeight || document.documentElement.clientHeight;
-    const far = readSoFar(body.getBoundingClientRect(), screen);
+    far = readSoFar(box, screen);
+  }
+  function save() {
+    look();
     updateLocalProgress(contentId, Math.round(far * seconds), seconds);
     savedAt = Date.now();
   }
@@ -53,6 +61,7 @@ export function keepReadingPlace(
     if (frame) return;
     frame = requestAnimationFrame(() => {
       frame = 0;
+      look();
       if (Date.now() - savedAt >= SAVE_EVERY_MS) save();
     });
   }

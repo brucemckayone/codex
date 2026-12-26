@@ -45,6 +45,8 @@ const NIGHT = [0.102, 0.012, 0.016];
 /** The same sun, there: how much of its radius is its face, and how far apart its lines are. */
 const FACE = 0.985 / 1.09;
 const PEN = 13 / 17;
+/** And how much larger its mark is on that face, laid over this one. */
+const MARK = 1.06;
 
 const clamp = (n: number) => Math.min(1, Math.max(0, n));
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -160,7 +162,7 @@ export function startLake(
 
   async function begin(stage: Stage<MapName>) {
     const mask = await markMask(MARK_URL);
-    const mark = mask && (await landCrew(stage.gone)('field', mask));
+    const mark = mask && (await landCrew(stage.gone)('mark', mask));
     if (stage.gone.aborted || !mark) return null;
     picture = stage.picture;
     picture.map('u_field', 'fine4', mark.n, mark.n, mark.out);
@@ -349,7 +351,7 @@ export function startLake(
       mix(x, to.sun.x, t),
       mix(y, top + to.sun.y, t),
       r,
-      (2 * r) / 0.76,
+      ((2 * r) / 0.76) * mix(1, MARK, t),
     ]);
     set('u_far', [to.left, to.deep, to.dark ? 1 : 0, t]);
     const [left, high, w, h] = to.words;
@@ -405,8 +407,9 @@ export function startLake(
     const hangs = document.createElement('div');
     hangs.setAttribute('aria-hidden', 'true');
     // Said here and not in a sheet: the sheets of its page go with the page.
+    // Over everything: the app's own bar draws its line above all else.
     hangs.style.cssText =
-      'position:fixed;inset:0;overflow:hidden;z-index:var(--z-tooltip)';
+      'position:fixed;inset:0;overflow:hidden;z-index:calc(var(--z-toast) + 1)';
     canvas.style.cssText = `position:absolute;left:${left}px;top:${top}px;width:${laid.wide}px;height:${laid.high}px;max-width:none;opacity:1;transition:none`;
     hangs.appendChild(canvas);
     document.body.appendChild(hangs);

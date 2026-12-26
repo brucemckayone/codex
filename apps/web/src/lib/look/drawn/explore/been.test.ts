@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PlaybackProgress } from '$lib/collections';
 import type { ContinueWatchingItem } from '$lib/utils/continue-watching';
-import { whereOf } from './been';
+import { saidOf, whereOf } from './been';
 
 const at = (hour: number) =>
   new Date(Date.UTC(2026, 11, 25, hour)).toISOString();
@@ -78,5 +78,40 @@ describe('where somebody is', () => {
     );
     expect([...where.begun.keys()]).toEqual(['a', 'b', 'd']);
     expect(where.left.get('b')).toBe('');
+  });
+});
+
+describe('what is said of it under its title', () => {
+  const film = { id: 'a', kind: 'video' as const, what: 'Film, 10 min' };
+  const said = (over: Partial<PlaybackProgress> | null, kind = film.kind) =>
+    saidOf(whereOf([], over ? [row('a', 7, over)] : []), { ...film, kind });
+
+  it('is what it is, until they have begun it', () => {
+    expect(said(null)).toEqual({
+      what: 'Film, 10 min',
+      at: null,
+      finished: false,
+    });
+  });
+
+  it('is what is left of it, with its kind first', () => {
+    expect(said({}).what).toBe('Film, 5 min left');
+    // With no length known there are no minutes to say.
+    expect(said({ durationSeconds: 0 }, 'written' as 'video').what).toBe(
+      'Read. Just begun'
+    );
+  });
+
+  it('is what it is, with a tick, once it is finished', () => {
+    expect(said({ completed: true })).toEqual({
+      what: 'Film, 10 min',
+      at: null,
+      finished: true,
+    });
+  });
+
+  it('is what it is while how far is still on its way', () => {
+    const where = whereOf([], [], ['a']);
+    expect(saidOf(where, film).what).toBe('Film, 10 min');
   });
 });

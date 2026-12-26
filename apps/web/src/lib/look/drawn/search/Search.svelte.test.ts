@@ -285,6 +285,9 @@ beforeEach(() => {
     const animation = {
       onfinish: null as (() => void) | null,
       finished: Promise.resolve(),
+      cancel() {},
+      finish() {},
+      play() {},
     };
     queueMicrotask(() => animation.onfinish?.());
     return animation as unknown as Animation;
@@ -809,9 +812,45 @@ describe('for somebody who has not joined', () => {
     expect(row('portal:bone')).toContain('£20');
   });
 
+  it('is the same for a stranger, of whom the server knows nothing', async () => {
+    visiting({ access: { ok: false }, who: null, ask: null });
+    app.catalogue = held();
+    (app.catalogue as OrgCatalogue).kinds!.video = kind(
+      piece('copal', 'Copal and Smoke', {
+        isFree: false,
+        isFollowerGated: true,
+      } as Partial<Piece>),
+      piece('dear', 'Dear Smoke', {
+        isFree: false,
+        priceCents: 999,
+      } as Partial<Piece>)
+    ) as never;
+    draw(VisitorSearch);
+    await open();
+    await type('smoke');
+    expect(row('piece:copal')).toContain('Free once you join');
+    expect(row('piece:dear')).toContain('£9.99');
+    await type('bone');
+    expect(row('portal:bone')).toContain('£20');
+  });
+
+  it('asks the server as a visitor, and a member as a member', async () => {
+    visiting({ ask: { kind: 'members', count: 2 } });
+    draw(VisitorSearch);
+    await open();
+    expect(app.start).toHaveBeenLastCalledWith(
+      expect.objectContaining({ visitor: true })
+    );
+    expect(one('.sr__ask')?.textContent).toContain('2 more');
+    expect(one('.sr__ask a')?.getAttribute('href')).toBe('/pricing');
+    await unmount(mounted!);
+    draw();
+    await open();
+    expect(app.start.mock.lastCall?.[0]).not.toHaveProperty('visitor');
+  });
+
   it('chooses what is free by the same rule, in the same words', async () => {
-    // The server says it as it is today: none of it is open to a stranger.
-    visiting({ who: ['member', 'buy'] });
+    visiting({ who: ['open', 'buy'] });
     const some = held();
     some.kinds!.video = kind(
       piece('copal', 'Copal and Smoke', {
@@ -860,5 +899,54 @@ describe('for somebody who has not joined', () => {
     expect(app.search).not.toHaveBeenCalled();
     await type('smo');
     expect(found()).toEqual(['far']);
+  });
+});
+
+describe('Back, on a phone', () => {
+  const phone = () =>
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: false,
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      onchange: null,
+      dispatchEvent: () => false,
+    }));
+  const sheet = () =>
+    all('[role="dialog"]').filter((el) => !el.matches('[data-search-screen]'));
+
+  it('(so that the next two mean something) its own Close puts the filter away', async () => {
+    phone();
+    draw();
+    await open();
+    await type('smoke');
+    press(one('.sr [data-filters]'));
+    await settle(600);
+    expect(sheet()).toHaveLength(1);
+    press(sheet()[0]?.querySelector('button'));
+    await settle(1000);
+    expect(sheet()).toHaveLength(0);
+    expect(isOpen()).toBe(true);
+  });
+
+  it.each([
+    ['a member', Search],
+    ['a visitor', VisitorSearch as typeof Search],
+  ])('with the filter up, for %s: nothing is left over the page', async (_who, Screen) => {
+    phone();
+    draw(Screen);
+    await open();
+    await type('smoke');
+    press(one('.sr [data-filters]'));
+    await settle(600);
+    expect(sheet()).toHaveLength(1);
+    // Back: the layout follows the step of the history. Kit calls this a
+    // shallow step, so `afterNavigate` is not called.
+    step(false);
+    await settle(1000);
+    expect(isOpen()).toBe(false);
+    expect(sheet()).toHaveLength(0);
   });
 });

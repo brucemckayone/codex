@@ -1,23 +1,33 @@
 <!--
   @component One practice's own part: its film or recording in the app's one
-  player, or its words. It may still be on its way (its box stands), it may
-  not have been read (it says so, and asks again for this part alone), it may
-  be shut to this person (it says why, and asking again would not help), and
-  it may hold nothing yet.
+  player, or its words, as on the piece's own page (`../piece/Read.svelte`).
+  It may still be on its way (its box stands), it may not have been read (it
+  says so, and asks again for this part alone), it may be shut to this person
+  (it says why, and asking again would not help), and it may hold nothing yet.
+
+  A read keeps its place until it is done. Where its words are here as they
+  come, the page opens at it (`../piece/at-place`). Words that come later never move
+  the page: the way to their place is a press, over the words.
 -->
 <script lang="ts">
-  import PlayerStage from '$lib/components/player/PlayerStage.svelte';
+  import { extractPlainText } from '@codex/validation/pure';
+  import { untrack } from 'svelte';
+  import { type PlaybackProgress, progressCollection, useLiveQuery } from '$lib/collections';
   import { hasPlayerHost } from '$lib/components/player/global-player.svelte';
   import Awaits, { PENDING } from '$lib/components/ui/Skeleton/Awaits.svelte';
   import Skeleton from '$lib/components/ui/Skeleton/Skeleton.svelte';
+  import { reducedMotion } from '$lib/motion/view-transition';
   import { resumeSeconds } from '$lib/piece/piece-page';
-  import { underATitle } from '$lib/piece/reading';
+  import { keepReadingPlace } from '$lib/piece/reading';
   import type { InsidePractice } from '$lib/portals/inside/model';
   import type { InsidePracticePart, InsideRead } from '$lib/portals/inside/types';
-  import { formatDurationHuman } from '$lib/utils/format';
+  import { formatDurationHuman, readingSeconds } from '$lib/utils/format';
   import * as m from '$paraglide/messages';
   import Failed from '../parts/Failed.svelte';
+  import Read from '../piece/Read.svelte';
+  import Stage from '../player/Stage.svelte';
   import { whatIs } from '../say';
+  import { opensAt, toPlace } from '../piece/at-place';
 
   interface Props {
     practice: InsidePractice;
@@ -64,6 +74,32 @@
       : null
   );
 
+  // ── A read, and where they are in it ──
+  const done = $derived(x.state === 'done');
+  const html = $derived(read?.ok ? read.value.bodyHtml : null);
+  const length = $derived(html ? x.seconds || readingSeconds(extractPlainText(html)) : 0);
+  // This browser's own place, as it was when they came: from then on it moves with them.
+  const rows = useLiveQuery((q) => q.from({ item: progressCollection }), undefined, { ssrData: [] as PlaybackProgress[] });
+  const came = untrack(
+    () => ((rows.data ?? []) as PlaybackProgress[]).find((row) => row.contentId === x.contentId)?.positionSeconds ?? 0
+  );
+  const had = $derived(length && read?.ok ? Math.min(1, Math.max(came, read.value.initialProgressSeconds) / length) : 0);
+  // As they came, both: done in here, what is over the words stays, so the words do not move.
+  const [wasDone, wasHere] = untrack(() => [done, !!read?.ok]);
+  const place = $derived(wasDone ? undefined : opensAt(had));
+  let words = $state<HTMLElement>();
+  // Its id alone: a place that is saved makes the practice anew, and keeping it again would save it again, without end.
+  const id = $derived(x.contentId);
+  $effect(() => {
+    if (!words || !length || done) return;
+    return keepReadingPlace(words, id, length);
+  });
+
+  function readOn(event: MouseEvent) {
+    toPlace((event.currentTarget as HTMLElement).closest('.pa-st'), reducedMotion() ? 'instant' : 'smooth');
+    words?.focus({ preventScroll: true });
+  }
+
   function lastLine(node: Element) {
     const seen = new IntersectionObserver(([entry]) => {
       if (entry?.isIntersecting) onread();
@@ -76,8 +112,11 @@
 <Awaits value={read ?? PENDING}>
   {#snippet waiting()}
     {#if x.kind === 'article'}
-      <div class="pa-wait pa-wait--read" aria-hidden="true">
-        {#each { length: lines } as _, i (i)}<Skeleton width={i % 4 === 3 ? '62%' : '100%'} order={i} />{/each}
+      <div class="rd" aria-hidden="true">
+        {#if x.image}<Skeleton class="rd__p" width={null} height={null} />{/if}
+        <div class="pa-wait pa-wait--read">
+          {#each { length: lines } as _, i (i)}<Skeleton width={i % 4 === 3 ? '62%' : '100%'} order={i} />{/each}
+        </div>
       </div>
     {:else if !x.seconds}
       <!-- No length is known of it: most often there is nothing in it yet, and that is one line. -->
@@ -93,8 +132,10 @@
       <p class="dr-quiet">{part.value.shut === 'team' ? forTeam : notReady}</p>
     {:else if x.kind === 'article'}
       {#if part.value.bodyHtml}
-        <!-- Rendered and sanitised on the server (renderContentBody), as the piece's own page. -->
-        <div class="prose-content dr-read">{@html underATitle(part.value.bodyHtml)}</div>
+        <div data-far={place}>
+          {#if place && !wasHere}<button class="dr-btn pa-on" type="button" onclick={readOn}>{m.drawn_step_read_on()}</button>{/if}
+          <Read html={part.value.bodyHtml} image={x.image} begun={done ? 1 : had} bind:words travels="picture:piece/{x.contentId}" />
+        </div>
         <i class="pa-end" aria-hidden="true" {@attach lastLine}></i>
       {:else if part.value.bodyUnavailable}
         <Failed say={failed} {href} {onagain} />
@@ -103,7 +144,7 @@
       {/if}
     {:else if part.value.streamingUrl && hosted}
       <div class="pa-play">
-        <PlayerStage
+        <Stage
           piece={{
             id: x.contentId,
             kind: x.kind,
@@ -126,7 +167,7 @@
           start={{ length: formatDurationHuman(x.seconds), resumeAt, again: false }}
           queue={[]}
           from={title}
-          upNext={false}
+          leads
         />
       </div>
     {:else}

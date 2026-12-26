@@ -23,9 +23,28 @@ type Item = Awaited<Opened['more']>['items'][number];
 
 vi.mock('$app/environment', () => ({ browser: true, dev: false }));
 const invalidate = vi.hoisted(() => vi.fn(async () => {}));
-vi.mock('$app/navigation', () => ({ invalidate, goto: vi.fn() }));
+/** What the page asked to be told once it has been moved to. */
+const arrived = vi.hoisted(() => ({ tell: () => {} }));
+vi.mock('$app/navigation', () => ({
+  invalidate,
+  goto: vi.fn(),
+  afterNavigate: (told: () => void) => {
+    arrived.tell = told;
+  },
+}));
+const readOn = vi.hoisted(() => ({
+  readOn: vi.fn(),
+  takeReadOn: vi.fn((_: string) => null as number | null),
+  keepStill: vi.fn((_: HTMLElement) => () => {}),
+}));
+vi.mock('../piece/read-on', () => readOn);
+const who = vi.hoisted(() => ({ user: null as null | { id: string } }));
 vi.mock('$app/state', () => ({
-  page: { url: new URL('http://marrow.test/content/bone-song'), state: {} },
+  page: {
+    url: new URL('http://marrow.test/content/bone-song'),
+    state: {},
+    data: who,
+  },
 }));
 let rows = $state<Partial<PlaybackProgress>[]>([]);
 vi.mock('$lib/collections', () => ({
@@ -48,7 +67,9 @@ const player = $state({
   loading: false,
   paused: true,
   queue: [] as unknown[],
+  upNext: false,
   queueNext: vi.fn(),
+  jump: vi.fn(),
   start: vi.fn(),
 });
 vi.mock('$lib/components/player/global-player.svelte', () => ({
@@ -62,7 +83,9 @@ const given = vi.hoisted(() => ({
   stage: null as null | Record<string, unknown>,
   taste: null as null | Record<string, unknown>,
 }));
-vi.mock('$lib/components/player/PlayerStage.svelte', () => ({
+/** Nothing is fetched in a test: the share drawer's stylesheet is taken as there. */
+vi.mock('../../sheet-is-here', () => ({ sheetIsHere: (url: string) => url }));
+vi.mock('../player/Stage.svelte', () => ({
   default: (_: unknown, props: Record<string, unknown>) => {
     given.stage = props;
   },
@@ -106,9 +129,14 @@ vi.mock('$lib/piece/peek-state.svelte', () => ({
 }));
 
 /** What this browser holds of the space: nothing, for a visitor. */
-const copy = vi.hoisted(() => ({ catalogue: undefined as unknown }));
+const copy = vi.hoisted(() => ({
+  catalogue: undefined as unknown,
+  activity: undefined as unknown,
+}));
 vi.mock('$lib/org-copy/org-copy.svelte', () => ({
-  orgCopy: { sets: () => ({ catalogue: copy.catalogue }) },
+  orgCopy: {
+    sets: () => ({ catalogue: copy.catalogue, activity: copy.activity }),
+  },
 }));
 
 const { default: Piece } = await import('./Piece.svelte');
@@ -242,6 +270,8 @@ beforeEach(() => {
   given.taste = null;
   peek.controls = undefined;
   copy.catalogue = undefined;
+  copy.activity = undefined;
+  who.user = null;
   rows = [];
   Object.assign(player, { piece: null, started: false, queue: [] });
   vi.clearAllMocks();
@@ -255,6 +285,13 @@ afterEach(() => {
 });
 
 describe('a film that is open', () => {
+  it('has its next step on it, and its title under it', async () => {
+    await draw();
+    expect(given.stage?.step).toMatchObject({ main: { act: 'play' } });
+    expect(given.stage?.head).toBeUndefined();
+    expect(find('.pc-a h1')).not.toBeNull();
+  });
+
   it('is on the stage, from where they were, with no second button in its head', async () => {
     await draw(
       dataOf(),
@@ -284,12 +321,88 @@ describe('a film that is open', () => {
     expect(words('.pc-what')).toContain('finished');
   });
 
+  it('holds no place for a step while its stream is asked for: that will stand on it', async () => {
+    await draw(dataOf(), openedOf({ loading: true, streamingUrl: null }));
+    expect(find('.pc-a .st')).toBeNull();
+  });
+
+  it('that is not theirs, or may not be, keeps the place of its step', async () => {
+    await draw(dataOf(), openedOf({ ...SHUT, loading: true }));
+    expect(find('.pc-a .st .skeleton')).not.toBeNull();
+  });
+
+  it('names all its topics from the start, and none twice', async () => {
+    await draw(
+      dataOf(
+        {},
+        {
+          topics: [
+            { name: 'Healing', slug: 'healing' },
+            { name: 'Sound', slug: 'sound' },
+          ],
+        }
+      ),
+      openedOf({ loading: true, streamingUrl: null })
+    );
+    expect(words('.pc-what')).toBe('Film, 20 min. In Healing, Sound.');
+  });
+
   it('with nothing to play says so, in place of the step', async () => {
     await draw(dataOf(), openedOf({ streamingUrl: null }));
     expect(given.stage).toBeNull();
     expect(words('.pc-a .st__l')).toBe(m.drawn_inside_not_ready_film());
     expect(find('.pc-a .st .dr-btn')).toBeNull();
   });
+});
+
+describe('a recording', () => {
+  it('that is open gives its title to the room it is heard in', async () => {
+    await draw(dataOf({ contentType: 'audio' }));
+    expect(given.stage).toMatchObject({
+      piece: { kind: 'audio' },
+      step: { main: { act: 'play' } },
+    });
+    expect(given.stage?.head).toBeTypeOf('function');
+    // Once: the stage draws it, and here that is a stand-in.
+    expect(find('.pc-a')).toBeNull();
+  });
+
+  it('that is anybody’s is its room already while it is asked, with nothing to press', async () => {
+    await draw(
+      dataOf({ contentType: 'audio' }),
+      openedOf({ loading: true, streamingUrl: null })
+    );
+    expect(given.stage).toMatchObject({ stream: null, step: null });
+    expect(given.stage?.head).toBeTypeOf('function');
+    expect(find('.pc-shut__box')).toBeNull();
+  });
+
+  it('that is not is drawn as shut while it is asked', async () => {
+    await draw(
+      dataOf({ contentType: 'audio' }),
+      openedOf({ ...SHUT, loading: true })
+    );
+    expect(given.stage).toBeNull();
+    expect(words('.pc-a h1')).toBe('Bone Song');
+  });
+
+  it('that is shut keeps its title on the page', async () => {
+    await draw(
+      dataOf({ contentType: 'audio' }),
+      openedOf({ streamingUrl: null })
+    );
+    expect(given.stage).toBeNull();
+    expect(words('.pc-a h1')).toBe('Bone Song');
+  });
+});
+
+it('a film with nothing in it yet says so without waiting for an answer that cannot change it', async () => {
+  await draw(
+    dataOf({ mediaItem: null }),
+    openedOf({ loading: true, streamingUrl: null })
+  );
+  expect(words('.pc-a .st__l')).toBe(m.drawn_inside_not_ready_film());
+  expect(find('.pc-a .st .skeleton')).toBeNull();
 });
 
 it('a film with nothing in it yet has its picture beside the words, as one that is shut', async () => {
@@ -321,6 +434,20 @@ describe('a read', () => {
     expect(find('.rd__m')?.getAttribute('aria-hidden')).toBe('true');
   });
 
+  it('that the server says is theirs is drawn open while the rest is asked, so nothing moves', async () => {
+    const page = read();
+    const parts = () =>
+      [...(find('.pc')?.children ?? [])].map((part) => part.className);
+    await draw(page, openedOf({ loading: true, streamingUrl: null }));
+    const waiting = parts();
+    expect(find('.pc')?.hasAttribute('data-shut')).toBe(false);
+    expect(find('.pc-shut__box')).toBeNull();
+    expect(words('.rd')).toContain('Bone is slow.');
+    document.body.replaceChildren();
+    await draw(page, openedOf({ streamingUrl: null }));
+    expect(parts()).toEqual(waiting);
+  });
+
   it('that is open has its words, and keeps the place in them until it goes', async () => {
     await draw(read(), openedOf({ streamingUrl: null }));
     expect(words('.dr-read')).toBe('Bone is slow.');
@@ -334,11 +461,111 @@ describe('a read', () => {
     expect(letGo).toHaveBeenCalledOnce();
   });
 
+  describe('pressed in Carry on', () => {
+    const arrive = async () => {
+      await draw(read(), openedOf({ loading: true, streamingUrl: null }));
+      const text = find('.dr-read');
+      if (!text) throw new Error('no words');
+      text.getBoundingClientRect = () =>
+        ({ top: 500, height: innerHeight + 2000 }) as DOMRect;
+      arrived.tell();
+      return text;
+    };
+
+    it('stands at their place as it is shown, and stays there', async () => {
+      readOn.takeReadOn.mockReturnValueOnce(0.5);
+      const letIt = vi.fn();
+      readOn.keepStill.mockReturnValueOnce(letIt);
+      const text = await arrive();
+      expect(readOn.takeReadOn).toHaveBeenCalledWith('here');
+      // Told at once, and never eased: nobody is to see it move.
+      expect(scrollTo).toHaveBeenCalledExactlyOnceWith({
+        top: scrollY + 500 + 1000,
+        behavior: 'instant',
+      });
+      expect(document.activeElement).toBe(text);
+      expect(readOn.keepStill).toHaveBeenCalledWith(text);
+      if (component) unmount(component);
+      component = null;
+      expect(letIt).toHaveBeenCalledOnce();
+    });
+
+    it('is left where it is when it was opened any other way', async () => {
+      await arrive();
+      expect(scrollTo).not.toHaveBeenCalled();
+      expect(readOn.keepStill).not.toHaveBeenCalled();
+    });
+
+    it('is not asked about in the phone’s sheet: that was opened to look', async () => {
+      peek.controls = { toFull: vi.fn() };
+      await arrive();
+      expect(readOn.takeReadOn).not.toHaveBeenCalled();
+    });
+  });
+
   it('takes them to the words, and the focus with them', async () => {
     await draw(read(), openedOf({ streamingUrl: null }));
     await press(m.drawn_step_read());
     expect(scrollTo).toHaveBeenCalled();
     expect(document.activeElement).toBe(find('.dr-read'));
+  });
+
+  describe('at its end', () => {
+    /** Its last line comes onto the screen. */
+    const toTheEnd = async () => {
+      const text = find('.dr-read');
+      if (!text) throw new Error('no words');
+      text.getBoundingClientRect = () =>
+        ({ top: -5000, height: 5200 }) as DOMRect;
+      dispatchEvent(new Event('scroll'));
+      await new Promise((ok) => requestAnimationFrame(ok));
+      flushSync();
+    };
+
+    it('says so, and what comes then is under it, said once', async () => {
+      who.user = { id: 'sam' };
+      const one = row('one');
+      await draw(
+        read(),
+        openedOf({ streamingUrl: null }, {
+          more: Promise.resolve({
+            items: [one],
+            access: { ok: true, value: HOLDS },
+          }),
+        } as Partial<Opened>)
+      );
+      // Its room is there from the start, so nothing under the read moves.
+      expect(find('.rd-end')?.hasAttribute('data-waits')).toBe(true);
+      await toTheEnd();
+      expect(find('.rd-end')?.hasAttribute('data-waits')).toBe(false);
+      expect(words('.fin')).toBe('Finished.');
+      const next = find('.pc-stage')?.nextElementSibling;
+      expect(next?.className).toBe('pc-n');
+      expect(next?.querySelector('a')?.getAttribute('href')).toContain('one');
+    });
+
+    it('with nothing after it, that it is in their library', async () => {
+      who.user = { id: 'sam' };
+      await draw(read(), openedOf({ streamingUrl: null }));
+      await toTheEnd();
+      expect(words('.fin')).toBe('Finished. It is in your library');
+    });
+
+    it('has nothing to do with what plays, or waits to', async () => {
+      player.queue = [
+        {
+          id: 'q',
+          kind: 'audio',
+          title: 'Lined Up',
+          href: '/content/q',
+          poster: null,
+          line: 'A recording, 5 min',
+        },
+      ];
+      await draw(read(), openedOf({ streamingUrl: null }));
+      await toTheEnd();
+      expect(words('.fin')).toBe('Finished.');
+    });
   });
 
   it('whose words could not be fetched says that, and never that it has none', async () => {
@@ -520,6 +747,20 @@ describe('what goes with it', () => {
       ...over,
     } as Partial<Opened>);
 
+  it('says how far they are in each, and ticks what is finished', async () => {
+    const at = { durationSeconds: 600, updatedAt: '2026-12-25T09:00:00.000Z' };
+    rows = [
+      { ...at, contentId: 'half', positionSeconds: 300, completed: false },
+      { ...at, contentId: 'over', positionSeconds: 600, completed: true },
+    ];
+    await draw(dataOf(), beside([row('one'), row('half'), row('over')]));
+    expect(words('.pc-near [data-id="half"] .cd__m')).toBe('Film, 5 min left');
+    expect(find('.pc-near [data-id="half"] [role=progressbar]')).not.toBeNull();
+    expect(words('.pc-near [data-id="over"] .cd__m')).toContain(
+      m.drawn_finished()
+    );
+  });
+
   it('waits as bones, then is more from who made it, with one of them after it', async () => {
     await draw(dataOf(), openedOf({}, { more: NEVER }));
     expect(find('.pc-near__w')).not.toBeNull();
@@ -597,6 +838,59 @@ describe('what goes with it', () => {
     expect(words('.pc-near')).toContain('Piece one');
   });
 
+  it('is the next practice of a portal of theirs it is in, before anything near it', async () => {
+    copy.activity = {
+      yours: {
+        ok: true,
+        value: [
+          {
+            title: 'Bone Deep',
+            courseId: 'c',
+            courseSlug: 'bone-deep',
+            open: true,
+            disputeHold: null,
+            path: {
+              stages: [
+                {
+                  practices: [
+                    {
+                      n: 0,
+                      contentId: dataOf().content.id,
+                      slug: 'this',
+                      title: 'This',
+                      contentType: 'video',
+                      seconds: 1200,
+                      state: 'next',
+                    },
+                    {
+                      n: 1,
+                      contentId: 'far',
+                      slug: 'far',
+                      title: 'Night Breathing',
+                      contentType: 'audio',
+                      seconds: 600,
+                      state: 'later',
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+        ],
+      },
+    };
+    await draw(dataOf(), beside([row('one'), row('far')]));
+    expect(words('.pc-n h2')).toBe('Next in Bone Deep');
+    expect(words('.pc-nx b')).toBe('Night Breathing');
+    expect(words('.pc-nx')).toContain('Recording, 10 min');
+    expect(find('.pc-nx')?.getAttribute('href')).toBe(
+      '/journeys/bone-deep/dashboard?at=far'
+    );
+    // Said there, so not again in the row.
+    expect(words('.pc-near')).toContain('Piece one');
+    expect(words('.pc-near')).not.toContain('Piece far');
+  });
+
   it('is what they lined up, when something is', async () => {
     player.queue = [
       {
@@ -616,6 +910,87 @@ describe('what goes with it', () => {
     );
     expect(words('.pc-nx b')).toBe('Lined Up');
     expect(document.querySelectorAll('.pc-nx')).toHaveLength(1);
+  });
+
+  it('plays at a press, with the rest of them one press away', async () => {
+    const lined = (id: string) => ({
+      id,
+      kind: 'audio' as const,
+      title: `Lined ${id}`,
+      href: `/content/${id}`,
+      poster: null,
+      line: 'A recording, 5 min',
+    });
+    player.queue = ['q', 'r', 's'].map(lined);
+    player.jump.mockClear();
+    await draw(dataOf(), beside([row('one')], { upNext: true }));
+    const next = find<HTMLAnchorElement>('.pc-nx');
+    const press = (init: MouseEventInit = {}) => {
+      const event = new MouseEvent('click', {
+        bubbles: true,
+        cancelable: true,
+        ...init,
+      });
+      next?.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    // In a tab of its own it is a link like any other.
+    next?.addEventListener('click', (e) => e.metaKey && e.preventDefault());
+    press({ metaKey: true });
+    expect(player.jump).not.toHaveBeenCalled();
+    expect(press()).toBe(true);
+    expect(player.jump).toHaveBeenCalledExactlyOnceWith('q');
+
+    player.upNext = false;
+    expect(words('.pc-all')).toBe('And 2 more');
+    find('.pc-all')?.click();
+    expect(player.upNext).toBe(true);
+  });
+});
+
+describe('Share, pressed by a member', () => {
+  const drawer = () => find('[role="dialog"]');
+  async function share(content: Partial<Data['content']>) {
+    who.user = { id: 'sam', name: 'Sam Rivers' } as typeof who.user;
+    await draw(dataOf(content));
+    await press(m.piece_share());
+    await vi.waitFor(() => expect(find('.shr__w')).not.toBeNull(), {
+      // Read for the first time on a busy machine.
+      timeout: 20_000,
+    });
+  }
+
+  it('says how the other person gets it, not how the member did', async () => {
+    await share({ isTierGated: true, includedInTierIds: ['soul'] });
+    expect(words('.shr__n')).toBe(
+      'Anybody can open its page. The film comes with membership.'
+    );
+    expect(drawer()?.textContent).not.toContain('Anybody can open it.');
+  });
+
+  it('carries the piece and nothing of who sends it', async () => {
+    await share({ isFree: true });
+    // The space's own address, on the host of this test.
+    const link = 'http://marrow.marrow.test/content/bone-song';
+    const hrefs = [...(drawer()?.querySelectorAll('a') ?? [])].map(
+      (a) => new URL(a.href)
+    );
+    expect(hrefs[0]?.searchParams.get('text')).toBe(
+      `Bone Song, on MARROW\n${link}`
+    );
+    expect(Object.fromEntries(hrefs[1]?.searchParams ?? [])).toEqual({
+      subject: 'Bone Song, on MARROW',
+      body: `Bone Song, on MARROW\n${link}`,
+    });
+    expect(drawer()?.innerHTML).not.toMatch(/\bsam\b|rivers/i);
+  });
+
+  it('in a phone’s peek it is the piece’s address, not the page’s under it', async () => {
+    peek.controls = { toFull: vi.fn() };
+    await share({ slug: 'another-song' });
+    expect(
+      drawer()?.querySelector<HTMLAnchorElement>('.shr__w a')?.href
+    ).toContain(encodeURIComponent('/content/another-song'));
   });
 });
 

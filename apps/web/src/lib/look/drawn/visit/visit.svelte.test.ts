@@ -9,6 +9,12 @@ import {
 
 const kit = vi.hoisted(() => ({
   url: new URL('http://marrow.test/content/bone-song?from=home'),
+  state: {},
+}));
+// What a link in the Menu goes to is `leaving.svelte.test.ts`'s.
+vi.mock('$app/navigation', async (original) => ({
+  ...(await original<typeof import('$app/navigation')>()),
+  goto: vi.fn(),
 }));
 vi.mock('$app/state', () => ({ page: kit }));
 vi.mock('../move/while-it-stands', () => ({ drawMoves: () => () => {} }));
@@ -201,9 +207,7 @@ it('the Menu has the same ways with what each is, and shuts as one is pressed', 
     `${m.sidebar_creators()}${m.drawn_menu_creators()}`
   );
   expect(menu[0]?.[0]).toContain(m.drawn_menu_explore());
-  const first = document.querySelector<HTMLElement>('.dr-menu nav a');
-  first?.addEventListener('click', (event) => event.preventDefault());
-  first?.click();
+  document.querySelector<HTMLElement>('.dr-menu nav a')?.click();
   expect(onMenuChange).toHaveBeenCalledWith(false);
 });
 

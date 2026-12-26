@@ -21,6 +21,34 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
+describe('Search, in the Menu of a phone', () => {
+  it('is the first thing in it, and takes its place', () => {
+    const told: string[] = [];
+    shown = mount(Start, {
+      target: document.body,
+      props: {
+        org: { id: 'org', name: 'MARROW' },
+        user: null,
+        menuOpen: true,
+        onMenuChange: (next) => told.push(next ? 'menu' : 'no menu'),
+        onleave: () => told.push('leaving'),
+        onSearch: () => told.push('search'),
+      },
+    });
+    flushSync();
+    const [first] = document.querySelectorAll<HTMLElement>(
+      '.dr-menu nav li > *'
+    );
+    expect(first?.textContent).toContain('Search');
+    expect(first?.matches(SEARCH_BUTTONS)).toBe(true);
+    told.length = 0;
+    first?.click();
+    // Search first, so that it is given the Menu's own step; and nothing is
+    // left, so no step of a Menu stands under it.
+    expect(told).toEqual(['search', 'no menu']);
+  });
+});
+
 describe('Search, in the bar', () => {
   it('has a name, and is one of the buttons the search screen grows out of', () => {
     const onSearch = vi.fn();

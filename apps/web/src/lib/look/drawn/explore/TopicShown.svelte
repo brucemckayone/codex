@@ -9,8 +9,7 @@
   import { claimBarTools } from '$lib/components/layout/ActionBar/bar-tools.svelte';
   import { Skeleton } from '$lib/components/ui/Skeleton';
   import Awaits from '$lib/components/ui/Skeleton/Awaits.svelte';
-  import { toast } from '$lib/components/ui/Toast';
-  import type { TopicItem } from '$lib/components/topic/topic-card.types';
+  import type { LinkedTopic, TopicItem } from '$lib/components/topic/topic-card.types';
   import type { ExploreData, ExploreShelves } from '$lib/org-copy/views/explore';
   import { makersOf, portalsIn } from '$lib/topics/page';
   import { onScrollFrame } from '$lib/utils/on-scroll-frame';
@@ -19,8 +18,9 @@
   import Failed from '../parts/Failed.svelte';
   import Icon from '../parts/Icon.svelte';
   import { HOLDS_NOTHING } from '../piece';
-  import { share } from '../piece/share';
   import { numberWord } from '../say';
+  import ShareButton from '../share/ShareButton.svelte';
+  import type { Shared } from '../share/shared';
   import { whereOf } from './been';
   import { readChosen, waysOf } from './choose';
   import Every from './Every.svelte';
@@ -113,10 +113,20 @@
   );
   const others = $derived(nearTo(ways, topic.slug));
 
-  async function send() {
-    const how = await share({ title: topic.name, url: new URL(`/topics/${topic.slug}`, page.url).href });
-    if (how === 'copied') toast.success(m.piece_link_copied());
-    if (how === 'failed') toast.error(m.piece_link_not_copied());
+  function shared(): Shared {
+    // The picture a chat shows comes with the page as it was opened; no shelf has it.
+    const opened = page.data.topic as LinkedTopic | null | undefined;
+    return {
+      kind: 'topic',
+      title: topic.name,
+      about: topic.description ?? null,
+      url: new URL(`/topics/${topic.slug}`, page.url).href,
+      space: org.name,
+      picture: topic.coverImageUrl ?? null,
+      share: opened?.slug === topic.slug ? opened.share : null,
+      // With a shelf that could not be read nobody knows how many there are.
+      pieces: unread.length === 0 ? pieces.length : 0,
+    };
   }
 
   // ── The bar at the foot ─────────────────────────────────────────────
@@ -180,7 +190,7 @@
         {#if only.username}<a href={buildCreatorsUrl(page.url, `/${only.username}`)}>{m.topic_their_page()}</a>{/if}
       </p>
     {/if}
-    <button class="tp-sh" type="button" onclick={() => void send()}><Icon name="share" /><span class="ink-under">{m.drawn_topic_share()}</span></button>
+    <ShareButton class="tp-sh" {shared}><Icon name="share" /><span class="ink-under">{m.drawn_topic_share()}</span></ShareButton>
   {/snippet}
 
   {#if listed}<Every of={choosing} name={topic.name} {makers} {isOpen} {org} {access} {where} id={everyId} />{/if}

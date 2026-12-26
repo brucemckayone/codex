@@ -3,6 +3,9 @@
   each opening its own page; and what there is here to look round. How many
   pieces it opens comes after the page and is never waited for: until then, and
   where it is not known, the same is said without a number.
+
+  What waits stands as tall as what most often lands, for the whole rest of the
+  page is under it: three portals, with their words as long as most write them.
 -->
 <script lang="ts">
   import { page } from '$app/state';
@@ -25,7 +28,7 @@
 
   const { plan, portals, stats, given }: Props = $props();
   const uid = $props.id();
-  const BONES = [0, 1];
+  const BONES = [0, 1, 2];
 </script>
 
 <section class="pn-gives dr-wrap" id="what" aria-labelledby="{uid}-h">
@@ -45,7 +48,10 @@
             <div class="pn-row">
               <span class="pn-row__p"><Skeleton width="100%" height="100%" order={i} /></span>
               <h3><Skeleton words={14} order={i} /></h3>
-              <div><p><Skeleton words={90} order={i} /></p></div>
+              <div>
+                <p><Skeleton words={90} order={i} /></p>
+                <p><Skeleton words={40} order={i} /></p>
+              </div>
             </div>
           </li>
         {/each}
@@ -75,13 +81,11 @@
       {/if}
     {/snippet}
   </Awaits>
-  <Awaits value={stats}>
-    {#snippet waiting()}<p class="pn-here" aria-hidden="true"><Skeleton words={60} /></p>{/snippet}
-    {#snippet children(read)}
-      <p class="pn-here">
-        {whatIsHere(read) ?? ''}
-        <a class="pn-link" href="/explore"><span class="ink-under">{m.drawn_plans_there_is_go()}</span></a>
-      </p>
-    {/snippet}
-  </Awaits>
+  <p class="pn-here">
+    <Awaits value={stats} as="span">
+      {#snippet waiting()}<Skeleton words={130} />{/snippet}
+      {#snippet children(read)}{whatIsHere(read) ?? ''}{/snippet}
+    </Awaits>
+    <a class="pn-link" href="/explore"><span class="ink-under">{m.drawn_plans_there_is_go()}</span></a>
+  </p>
 </section>

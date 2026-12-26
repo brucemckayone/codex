@@ -9,7 +9,7 @@
 import type { PlaybackProgress } from '$lib/collections';
 import { continueShown } from '$lib/for-you/yours';
 import type { ContinueWatchingItem } from '$lib/utils/continue-watching';
-import { type Far, farOf } from '../say';
+import { type Far, farOf, type Kind, whatIsLeft } from '../say';
 import type { Been } from './order';
 
 export interface Where extends Been {
@@ -30,6 +30,23 @@ type Row = Pick<
 
 const time = (iso: string | null | undefined): number =>
   (iso && Date.parse(iso)) || 0;
+
+/**
+ * How far they are in one piece, for its card or its line: what is said under
+ * the title (what it is, or what is left of it), the line, and the tick. One
+ * rule for every list: `{...cardOf(piece)} {...saidOf(where, cardOf(piece))}`.
+ */
+export function saidOf(
+  where: Where,
+  { id, kind, what }: { id: string; kind: Kind; what: string }
+): { what: string; at: number | null; finished: boolean } {
+  const left = where.left.get(id);
+  return {
+    what: left ? whatIsLeft(kind, left) : what,
+    at: where.begun.get(id) ?? null,
+    finished: where.finished.has(id),
+  };
+}
 
 /**
  * @param waiting - What is under way here, by id, the last played first,

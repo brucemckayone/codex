@@ -221,6 +221,23 @@ describe('SearchScreenHost', () => {
       expect(seen.reads).toBe(0);
     });
 
+    it('may ask to be read only when somebody goes for it', async () => {
+      const its = itsOwn();
+      const { target, button, settle, until } = await draw({
+        ...its.motion,
+        onlyWhenAsked: true,
+      });
+      await settle();
+      // Nothing waits for an idle moment, and none that comes reads it.
+      expect(idle).toBeNull();
+      expect(its.screen).not.toHaveBeenCalled();
+      button?.dispatchEvent(new Event('pointerover', { bubbles: true }));
+      await until(() => expect(its.screen).toHaveBeenCalledOnce());
+      await until(() =>
+        expect(target.querySelector('.stub-screen')).not.toBeNull()
+      );
+    });
+
     it('opens when a page is entered at the address of a search', async () => {
       const its = itsOwn();
       const { target, until, shown } = await draw(its.motion);

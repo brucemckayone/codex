@@ -19,6 +19,7 @@ export const getSearchStart = query(
     orgId: z.string().uuid(),
     kind: kindSchema.nullable().optional(),
     topic: z.string().min(1).max(200).nullable().optional(),
+    visitor: z.boolean().optional(),
   }),
   async (input) => {
     const { platform, cookies } = getRequestEvent();

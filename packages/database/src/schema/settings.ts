@@ -134,7 +134,7 @@ export const contactSettings = pgTable(
 
     platformName: varchar('platform_name', { length: 100 })
       .notNull()
-      .default('Codex Platform'),
+      .default('Revelations'),
     supportEmail: varchar('support_email', { length: 255 })
       .notNull()
       .default('support@example.com'),

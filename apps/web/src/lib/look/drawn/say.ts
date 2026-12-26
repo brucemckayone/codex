@@ -74,6 +74,15 @@ function roughly(at: number): string {
 }
 
 /**
+ * What it is and how far they are in it, for the line under a title:
+ * "Recording, 29 min left", "Read. Past half way".
+ */
+export const whatIsLeft = (kind: Kind, left: string): string =>
+  /^\d/.test(left)
+    ? m.drawn_kind_long({ kind: kindName(kind), time: left })
+    : m.drawn_kind_far({ kind: kindName(kind), far: left });
+
+/**
  * What something takes, in words; null when it is open or bought. "With
  * membership" is said only to somebody who has none here: to a member, a plan
  * that would open it is another one, and theirs plainly does not.

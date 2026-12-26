@@ -340,6 +340,10 @@ export function createChange(needs: ChangeNeeds) {
     const putBack = standing.flip({
       tierId: waits ? null : to.id,
       billingInterval: waits || billingWaits ? null : needs.interval(),
+      // As the preview they confirm says it. Where their billing waits it says
+      // the price after that, so what they pay until then comes with the row.
+      paysCents:
+        waits || billingWaits ? undefined : shown.newRecurringAmountCents,
     });
 
     try {

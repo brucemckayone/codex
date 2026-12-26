@@ -76,6 +76,12 @@ export interface WalkWays {
   steps?: boolean;
   /** Any practice can be marked done, in any order. Without it, their next one only. */
   anyOrder?: boolean;
+  /**
+   * How far they are in their next is this browser's own place where it is
+   * further on than the one the page was sent: a read moves as it is scrolled,
+   * and no player says how far. Without it, what was sent stands for the visit.
+   */
+  ownPlace?: boolean;
 }
 
 /** What the page does for itself when something has happened. */
@@ -220,8 +226,10 @@ export function createWalk(
     if (player.piece?.id === x.contentId && player.started && player.time > 0)
       return player.time;
     const read = reads[x.contentId];
-    if (read?.ok) return read.value.initialProgressSeconds;
-    return nextRow?.positionSeconds ?? 0;
+    const own = nextRow?.positionSeconds ?? 0;
+    if (!read?.ok) return own;
+    const sent = read.value.initialProgressSeconds;
+    return ways.ownPlace ? Math.max(sent, own) : sent;
   });
   const part = $derived(partOf(path, position));
 

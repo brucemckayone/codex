@@ -3,7 +3,7 @@
  *
  * Loads subscription tiers, the viewer's current subscription, a catalogue
  * sample for the marquee band, the org's published portals, and org stats.
- * FAQ comes from parent layout branding data.
+ * The questions under the plans are not here: the page asks for them itself.
  *
  * Public page — cache is PRIVATE because the payload carries the viewer's
  * subscription state.
@@ -34,12 +34,14 @@
  * tampered one only changes a highlight.
  */
 import { publicContentSlugSchema } from '@codex/validation';
+import { lookOf } from '$lib/look/look';
 import { PORTALS_PAGE_LIMIT } from '$lib/org-copy/sets';
 import { createServerApi } from '$lib/server/api';
 import { CACHE_HEADERS } from '$lib/server/cache';
 import { logReadFailure } from '$lib/server/read-failure';
 import { getDisplayThumbnail } from '$lib/utils/thumbnail';
 import type { PageServerLoad } from './$types';
+import { readGives } from './gives.server';
 
 /**
  * The catalogue band needs enough items to fill a marquee track twice over
@@ -76,7 +78,7 @@ export const load: PageServerLoad = async ({
   // Your plan is this load's own: bought, moved or cancelled in another tab,
   // the layout's version check re-reads it here (`applyVersions`).
   depends('cache:standing');
-  const { org } = await parent();
+  const { org, inside } = await parent();
 
   // Auth-varying HTML: the payload carries the viewer's subscription state and
   // the layout injects `user`. Shared caches key by URL, NOT by Cookie, so a
@@ -139,6 +141,14 @@ export const load: PageServerLoad = async ({
           })
       : Promise.resolve(null);
 
+  // Null when they were not read, which `portals` below does not tell apart.
+  // Its type is written out: a bare null in what a load returns is `any` here.
+  const portalsRead: ReturnType<typeof api.access.listPublishedJourneys> =
+    api.access
+      .listPublishedJourneys(org.id, { limit: PORTALS_PAGE_LIMIT })
+      .then((result) => result ?? [])
+      .catch(() => null);
+
   return {
     tiers,
     tiersFailed,
@@ -178,10 +188,15 @@ export const load: PageServerLoad = async ({
     // why the portals rail is interactive while the catalogue band is not.
     // The Portals page's own list, so each card says how many stages and
     // practices the portal has.
-    portals: api.access
-      .listPublishedJourneys(org.id, { limit: PORTALS_PAGE_LIMIT })
-      .then((result) => result ?? [])
-      .catch(() => []),
+    portals: portalsRead.then((portals) => portals ?? []),
+
+    // What each plan opens (streamed), for a visitor where the org's look
+    // draws this page. Somebody inside has it in the frame's sets, and every
+    // other space reads nothing more than before.
+    gives:
+      !inside && lookOf(org) === 'drawn'
+        ? readGives(api, org.id, tiers, portalsRead)
+        : null,
 
     // Org stats for content preview overlay. Categories are normalised to
     // {name, count} so the template never faces the legacy string[] shape

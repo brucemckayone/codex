@@ -4,6 +4,7 @@
  * told once. How it is walked is the walk's own test
  * (`$lib/portals/inside/walk.svelte.test.ts`).
  */
+import { untrack } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PlaybackProgress } from '$lib/collections';
 import { takeMoves } from '$lib/motion/own-moves';
@@ -23,8 +24,13 @@ import { dashboardWith } from '../portal/__fixtures__/dashboard';
 
 /** What this browser holds, and which step of history it is on. */
 let rows = $state<Partial<PlaybackProgress>[]>([]);
-const kit = $state<{ state: { insideAt?: string }; url: URL }>({
+const kit = $state<{
+  state: { insideAt?: string };
+  url: URL;
+  data: { org: { name: string } };
+}>({
   state: {},
+  data: { org: { name: 'MARROW' } },
   url: new URL('http://space.test/journeys/bone-deep/dashboard'),
 });
 const player = $state({
@@ -66,8 +72,24 @@ vi.mock('$lib/components/player/global-player.svelte', () => ({
   },
   hasPlayerHost: () => true,
 }));
-vi.mock('$lib/components/player/PlayerStage.svelte', () => ({
+/** Nothing is fetched in a test: the share drawer's stylesheet is taken as there. */
+vi.mock('../../sheet-is-here', () => ({ sheetIsHere: (url: string) => url }));
+vi.mock('../player/Stage.svelte', () => ({
   default: () => {},
+}));
+const reading = vi.hoisted(() => ({
+  keep: vi.fn((_words: HTMLElement, _id: string, _seconds: number) => () => {}),
+}));
+vi.mock('$lib/piece/reading', async (load) => ({
+  ...(await load<typeof import('$lib/piece/reading')>()),
+  keepReadingPlace: reading.keep,
+}));
+/** Where a read's place goes, asked only by the real `keepReadingPlace`. */
+const store = vi.hoisted(() => ({
+  write: vi.fn((_id: string, _seconds: number) => {}),
+}));
+vi.mock('$lib/collections/progress', () => ({
+  updateLocalProgress: store.write,
 }));
 vi.mock('$lib/components/membership/PayLine.svelte', () => ({
   default: () => {},
@@ -250,6 +272,68 @@ describe('its moves', () => {
     ]);
     expect(scrollTo).toHaveBeenCalledWith({ top: 300, behavior: 'instant' });
     stop();
+  });
+});
+
+describe('Share this portal, from inside it', () => {
+  const button = () =>
+    [...document.querySelectorAll<HTMLButtonElement>('.pt-w button')].find(
+      (el) => words(el) === 'Share this portal'
+    );
+  const drawer = () => document.querySelector('[role="dialog"]');
+  async function share() {
+    button()?.click();
+    await vi.waitFor(
+      () => expect(drawer()?.querySelector('.shr__w')).toBeTruthy(),
+      // Read for the first time on a busy machine.
+      { timeout: 20_000 }
+    );
+  }
+  const text = () => {
+    const whatsapp = drawer()?.querySelector<HTMLAnchorElement>('.shr__w a');
+    return new URL(whatsapp?.href ?? '').searchParams.get('text');
+  };
+
+  it('sends the page that sells it, and says what it takes of somebody who is not in it', async () => {
+    held.portals = [
+      {
+        pageId: 'page',
+        courseId: 'course',
+        // The page that sells it can have another address than the portal.
+        slug: 'bone-deep-year',
+        title: 'Bone Deep',
+        tagline: 'A slow year. In four stages.',
+        priceCents: 4900,
+        includedInTierIds: ['soul'],
+        coverImageUrl: 'http://cdn.test/bone.webp',
+      },
+    ];
+    await open(['read']);
+    await share();
+    expect(text()).toBe(
+      'Bone Deep, on MARROW\nhttp://space.test/journeys/bone-deep-year'
+    );
+    expect(words(drawer()?.querySelector('.shr__n'))).toBe(
+      'Anybody can open its page. The portal comes with membership, or is £49 to keep.'
+    );
+    expect(words(drawer()?.querySelector('figure'))).toContain('A slow year.');
+  });
+
+  it('says nothing of a price it has not read', async () => {
+    await open(['read']);
+    await share();
+    expect(text()).toBe(
+      'Bone Deep, on MARROW\nhttp://space.test/journeys/bone-deep'
+    );
+    expect(words(drawer()?.querySelector('.shr__n'))).toBe(
+      'Anybody can open its page.'
+    );
+  });
+
+  it('is not there once the space no longer offers it: it has no page then', async () => {
+    held.portals = [{ courseId: 'other' }];
+    await open(['read']);
+    expect(button()).toBeUndefined();
   });
 });
 
@@ -448,6 +532,216 @@ describe('a practice’s own part', () => {
     expect(words(one('.pa-st'))).toBe(say);
     expect(document.querySelector('.pa-st a, .pa-st button')).toBeNull();
     expect(doneButton().disabled).toBe(false);
+  });
+});
+
+describe('what a practice is about', () => {
+  const ABOUT_IT = {
+    description: 'A slow rite, for the end of a day.',
+    topics: [
+      { name: 'Healing', slug: 'healing' },
+      { name: 'Sound & Vibration', slug: 'sound-vibration' },
+    ],
+  };
+  const inOrder = (a: Element | null, b: Element | null) =>
+    !!a &&
+    !!b &&
+    !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+  it('has its topics as links beside its kind, and its own words under what plays', async () => {
+    await open(['read'], 2, {
+      viewRead: Promise.resolve(part({ ...ABOUT_IT, streamingUrl: '/s.m3u8' })),
+    });
+    expect(words(one('.pa-k'))).toBe(
+      'Recording, 20 min. In Healing, Sound & Vibration.'
+    );
+    expect(
+      [...document.querySelectorAll('.pa-k a')].map((a) =>
+        a.getAttribute('href')
+      )
+    ).toEqual(['/topics/healing', '/topics/sound-vibration']);
+    expect(words(one('.pa-d'))).toBe(ABOUT_IT.description);
+    expect(inOrder(one('.pa-st'), one('.pa-d'))).toBe(true);
+  });
+
+  it('says what a read is about before the read', async () => {
+    await open(['film'], 3, {
+      viewRead: Promise.resolve(
+        part({ ...ABOUT_IT, bodyHtml: '<p>Lie down.</p>' })
+      ),
+    });
+    expect(inOrder(one('.pa-d'), one('.pa-st'))).toBe(true);
+  });
+
+  it('keeps the place of its words over a read while they are on their way', async () => {
+    await open(['film'], 3, { viewRead: NEVER });
+    expect(document.querySelector('.pa-d .skeleton')).not.toBeNull();
+    expect(words(one('.pa-k'))).toBe('Read, 5 min');
+  });
+
+  it.each([
+    ['one with neither', part({ description: null, topics: [] })],
+    ['an older answer', part()],
+    ['one that was not read', { ok: false } as Part],
+  ])('leaves no gap for %s', async (_which, answer) => {
+    await open(['film'], 3, { viewRead: Promise.resolve(answer) });
+    expect(words(one('.pa-k'))).toBe('Read, 5 min');
+    expect(document.querySelector('.pa-k a')).toBeNull();
+    expect(document.querySelector('.pa-d')).toBeNull();
+  });
+});
+
+describe('a read in a portal', () => {
+  /** The last practice is a read of five minutes, with a picture. */
+  const withPicture = (...done: string[]) => {
+    const dashboard = dashboardWith(...done);
+    const last = dashboard.stages[2]?.practices[0];
+    if (last) last.thumbnailUrl = 'https://pictures.test/last/lg.webp';
+    return dashboard;
+  };
+  const text = (initialProgressSeconds = 0) =>
+    part({ bodyHtml: '<h1>One</h1><p>Lie down.</p>', initialProgressSeconds });
+  const lastScroll = () => vi.mocked(scrollTo).mock.lastCall?.[0];
+  afterEach(() => {
+    leave();
+    reading.keep.mockReset();
+    store.write.mockReset();
+  });
+  /** Somewhere down the page, or nowhere yet. */
+  const went = () =>
+    vi
+      .mocked(scrollTo)
+      .mock.calls.some(([to]) => ((to as ScrollToOptions).top ?? 0) > 0);
+
+  it('is the read of a piece’s own page: its picture, and the line in the margin', async () => {
+    await open(['film'], 3, {
+      dashboard: withPicture('film'),
+      viewRead: Promise.resolve(text()),
+    });
+    expect(one<HTMLImageElement>('.rd__p img').src).toContain('last');
+    expect(one('.rd__m').getAttribute('aria-hidden')).toBe('true');
+    // The page has its title already.
+    expect(words(one('.rd h2'))).toBe('One');
+  });
+
+  it('keeps its place, for as long as it is open and not done', async () => {
+    const letGo = vi.fn();
+    reading.keep.mockReturnValue(letGo);
+    await open(['film'], 3, { viewRead: Promise.resolve(text()) });
+    expect(reading.keep.mock.calls).toEqual([[one('.dr-read'), 'last', 300]]);
+    await press(doneButton());
+    expect(letGo).toHaveBeenCalledTimes(1);
+    expect(reading.keep).toHaveBeenCalledTimes(1);
+  });
+
+  it('is kept once, however often its place is saved', async () => {
+    const letGo = vi.fn();
+    reading.keep.mockReturnValue(letGo);
+    await open(['film'], 0, { nextRead: Promise.resolve(text(150)) });
+    for (const at of [160, 170, 180]) {
+      rows = [
+        ...rows.filter((row) => row.contentId !== 'read'),
+        { contentId: 'read', positionSeconds: at },
+      ];
+      await settle();
+    }
+    expect(reading.keep).toHaveBeenCalledTimes(1);
+    expect(letGo).not.toHaveBeenCalled();
+  });
+
+  it('writes its place as it opens and as it goes, and is still between', async () => {
+    const real =
+      await vi.importActual<typeof import('$lib/piece/reading')>(
+        '$lib/piece/reading'
+      );
+    reading.keep.mockImplementation(real.keepReadingPlace);
+    // As the store does: what is written comes back as a new row. Ten times
+    // at most: one save that causes the next would never end here.
+    store.write.mockImplementation((contentId, positionSeconds) => {
+      if (store.write.mock.calls.length > 10) return;
+      const others = untrack(() =>
+        rows.filter((row) => row.contentId !== contentId)
+      );
+      rows = [...others, { contentId, positionSeconds }];
+    });
+    await open(['film'], 0, { nextRead: Promise.resolve(text(150)) });
+    await soon();
+    expect(store.write).toHaveBeenCalledTimes(1);
+    leave();
+    expect(store.write).toHaveBeenCalledTimes(2);
+  });
+
+  it('says over it where they came in, and not each step on from there', async () => {
+    await open(['film'], 0, { nextRead: Promise.resolve(text(150)) });
+    expect(words(one('.pa-k'))).toBe('Read, 5 min. 2 min left');
+    rows = [...rows, { contentId: 'read', positionSeconds: 240 }];
+    await settle();
+    expect(words(one('.pa-k'))).toBe('Read, 5 min. 2 min left');
+    // The path beside it goes on with them.
+    expect(words(one('.pw-p[data-n="1"] .pw-m'))).toContain('1 min left');
+  });
+
+  it('waits with its picture’s place kept, and none where it has no picture', async () => {
+    await open(['film'], 3, {
+      dashboard: withPicture('film'),
+      viewRead: NEVER,
+    });
+    expect(document.querySelector('.rd__p.skeleton')).not.toBeNull();
+    leave();
+    await open(['film'], 3, { viewRead: NEVER });
+    expect(document.querySelector('.rd__p')).toBeNull();
+    expect(document.querySelector('.pa-wait')).not.toBeNull();
+  });
+
+  it('that is done already is only read again', async () => {
+    await open(['last'], 3, { viewRead: Promise.resolve(text()) });
+    expect(reading.keep).not.toHaveBeenCalled();
+  });
+
+  const readOn = () => document.querySelector<HTMLElement>('.pa-on');
+
+  it('opens where they were in it, where its words are here as they come', async () => {
+    await open(['film'], 'home', { nextRead: Promise.resolve(text(150)) });
+    await press(one('.pw-p[data-n="1"] a'));
+    expect(went()).toBe(true);
+    expect(readOn()).toBeNull();
+  });
+
+  it('whose words come later never moves the page: it is a press', async () => {
+    await open(['film'], 3, { viewRead: Promise.resolve(text(150)) });
+    await soon();
+    expect(went()).toBe(false);
+    expect(words(readOn())).toBe('Read on');
+    await press(one('.pa-on'));
+    expect(went()).toBe(true);
+    expect(document.activeElement).toBe(one('.dr-read'));
+    // Nothing above what they read goes away as they finish it.
+    await press(doneButton());
+    expect(readOn()).not.toBeNull();
+  });
+
+  it.each([
+    ['one they have not begun', 0, ['film']],
+    ['one they have only looked into', 9, ['film']],
+    ['one that is done', 150, ['last']],
+  ])('leaves %s at its top', async (_which, seconds, done) => {
+    await open(done, 3, { viewRead: Promise.resolve(text(seconds)) });
+    await soon();
+    expect(went()).toBe(false);
+    expect(readOn()).toBeNull();
+  });
+
+  it('comes back, by the browser, to where the page was left', async () => {
+    readPracticeInside.mockResolvedValue(text(150));
+    await open(['film'], 'home');
+    await press(one('.pw-p[data-n="4"] a'));
+    await press(one<HTMLElement>('.pa-t'));
+    vi.mocked(scrollTo).mockClear();
+    kit.state = { insideAt: 'last' };
+    dispatchEvent(new PopStateEvent('popstate'));
+    await settle();
+    await soon();
+    expect(lastScroll()).toEqual({ top: 0, behavior: 'instant' });
   });
 });
 

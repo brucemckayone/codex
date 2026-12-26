@@ -1,7 +1,7 @@
 <!--
   @component Why joining did not go on, in the app's own words for it, and the
-  one way on that can help. It stands under the price, whichever button was
-  pressed, and can be put away.
+  one way on that can help. It stands under the price of the plan it is of,
+  whichever button was pressed, and can be put away.
 -->
 <script lang="ts">
   import * as m from '$paraglide/messages';
@@ -11,7 +11,7 @@
 </script>
 
 {#each checkout.refusal ? [checkout.refusal] : [] as refusal (refusal)}
-  <div class="pn-no" role="alert" id="pn-refused" data-testid="checkout-refusal">
+  <div class="pn-no" role="alert" tabindex="-1" id="pn-refused" data-testid="checkout-refusal">
     {#if refusal.failed}<p><b>{m.common_error()}</b></p>{/if}
     <p>{refusal.message}</p>
     {#if checkout.needsHelp}<p>{m.drawn_plans_again()}</p>{/if}

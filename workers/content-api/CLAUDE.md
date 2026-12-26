@@ -31,8 +31,7 @@ Content CRUD, media lifecycle, access control, and streaming. The largest worker
 No authentication required. Each route DECLARES its preset on the policy
 (`cache: 'public'`) and `procedure()` emits it — `public, max-age=60, s-maxage=60`.
 The 60s bound is the KV invalidation window; see `CACHE_PRESETS` in
-`@codex/constants`. Never set `Cache-Control` by hand here — the static-analysis
-gate rejects it.
+`@codex/constants`. Never set `Cache-Control` by hand: the gate rejects it.
 
 Every RELATION on a list item is BUILT field by field by `toPublicItems`
 (`r2-public-urls.ts`), never spread from the service's row: the media item is
@@ -42,17 +41,16 @@ No raw R2 key, RunPod job id, transcoding error or payee id reaches a client.
 The content row's OWN columns pass through as `listPublic` selects them, so a
 content column is kept off the wire in the service: `CATALOGUE_CONTENT_COLUMNS`
 leaves out `purchaseCount` (owner, 2026-10-26), and a new internal content
-column needs an exclusion there too. `listPublic` selects only those columns
-(`PUBLIC_*_COLUMNS` and `CATALOGUE_CONTENT_COLUMNS` in `@codex/content`).
+column needs an exclusion there too (with `PUBLIC_*_COLUMNS`, in
+`@codex/content`).
 The org list's KV slot holds those ROWS and the item is built after the read,
 so ANY change to `listPublic`'s select needs a `PUBLIC_CONTENT_SHAPE_VERSION`
 bump (`public-cache.ts`), and a change to the builder alone does not. apps/web
 /explore caches the browse route's response (`content:auth:vN`), so a change
-to the browse select (the same shared column lists) OR a field removed from
+to the browse select OR a field removed from
 the builder needs a bump there.
 A key with no CDN base is sent as a null URL and logged once per request as
-`r2_public_base.missing`, by `toPublicItems` and the single `toPublicItem`
-alike; both take `ctx.obs` as a required argument.
+`r2_public_base.missing`, by `toPublicItems` and the single `toPublicItem`.
 Never cache a URL built from `R2_PUBLIC_URL_BASE` under a slot that is not
 keyed on it: a missing or wrong base then serves for the whole TTL after the
 binding is fixed (Codex-yjyju). Cache the KEY and build the URL after the
@@ -60,8 +58,7 @@ read where the route sees the key (the org list's `toWire`; the topic
 categories, slot `public:topics:v4`). The journey card lists
 (`/api/journeys/courses`, `/api/journeys/published`) get URLs from
 `CourseJourneyService`, so their slot types end in `cdnBaseSlot(base)`
-(`cdn-base-slot.ts`), a required argument the cache helper also hands to the
-fetcher. All three log `r2_public_base.missing` on every request with no base
+(`cdn-base-slot.ts`). All three log `r2_public_base.missing` on every request with no base
 (categories only when a cover key is present).
 `GET /api/content/browse` (signed-in) sends the same item (Codex-1bdx0).
 
@@ -69,6 +66,7 @@ fetcher. All three log `r2_public_base.missing` on every request with no base
 |---|---|---|---|
 | GET | `/api/content/public` | `auth: 'none'` | List published content for an org or a creator (orgId, creatorId or slug required; `category` needs orgId). Only a by-slug read of a PUBLIC piece (`isPublicContent`: free and no gate) carries its body; an entitled reader gets a gated body from `/stream?include=body` (Codex-039vo) |
 | GET | `/api/content/public/discover` | `auth: 'none'` | Platform-wide content browse |
+| GET | `/api/content/public/share/:kind/:id/:name.jpg` | `auth: 'none'` | The JPEG a link to a `piece`, `portal` or `topic` shows; 404 unless public. No shared preset: `FileResult` says how long (`share-path.ts` says the address) |
 
 ### Media (`/api/media`)
 
@@ -175,7 +173,7 @@ go-live runs. `bumpOrgContentVersion()` fires via `waitUntil` — invalidates:
 - `workers/content-api/src/routes/content.ts` — content CRUD + thumbnail
 - `workers/content-api/src/routes/media.ts` — media CRUD + upload + upload-complete
 - `workers/content-api/src/routes/content-access.ts` — streaming, progress, library, can-view/can-enter gates, HLS playlist proxy
-- `workers/content-api/src/routes/public.ts` — public browse + discover + public categories
+- `workers/content-api/src/routes/public.ts` — public browse, discover, categories, share pictures
 - `workers/content-api/src/routes/categories.ts` — category CRUD, reorder, cover upload
 - `workers/content-api/src/routes/journeys.ts` — journeys/courses member + studio surface (~25 routes)
 - `workers/content-api/src/routes/journey-insights.ts` — studio journey insights

@@ -9,6 +9,7 @@ import {
   type PlayablePiece,
   player,
 } from '$lib/components/player/global-player.svelte';
+import * as m from '$paraglide/messages';
 import {
   flushSync,
   mount,
@@ -21,6 +22,12 @@ import Stage from './Stage.svelte';
 vi.mock('$lib/remote/library.remote', () => ({
   getStreamingUrl: vi.fn(),
   getPlaybackProgress: vi.fn(async () => null),
+}));
+
+/** Who is here; nobody we know, until a test says so. */
+const who = vi.hoisted(() => ({ user: null as null | { id: string } }));
+vi.mock('$app/state', () => ({
+  page: { url: new URL('http://marrow.test/content/a'), state: {}, data: who },
 }));
 
 /** On a phone a card opens its piece in a sheet, and this is that sheet's. */
@@ -77,6 +84,23 @@ function plays() {
   player.onTime(media);
   flushSync();
 }
+/** A finger, down over the stage and off it. */
+function pullsDown(css: string) {
+  const at = (type: string, y: number, time: number) => {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperties(event, {
+      touches: {
+        value: type === 'touchend' ? [] : [{ clientX: 100, clientY: y }],
+      },
+      timeStamp: { value: time },
+    });
+    document.querySelector(css)?.dispatchEvent(event);
+  };
+  at('touchstart', 100, 0);
+  for (let i = 1; i <= 10; i++) at('touchmove', 100 + i * 40, i * 90);
+  at('touchend', 0, 990);
+  flushSync();
+}
 const key = (name: string) => {
   dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }));
   flushSync();
@@ -89,6 +113,7 @@ beforeEach(() => {
   vi.spyOn(media, 'pause').mockImplementation(() => {});
   detach = player.attach({ media: () => media, home: () => {} });
   player.drawn = true;
+  who.user = null;
   vi.stubGlobal('scrollTo', vi.fn());
 });
 afterEach(() => {
@@ -204,6 +229,23 @@ describe('while it plays', () => {
     expect(room.is).toBeNull();
   });
 
+  it('is pulled off the whole screen by a finger, and plays on', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('hover: none'),
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    open();
+    plays();
+    one<HTMLButtonElement>('[data-tool="full"]')?.click();
+    flushSync();
+    expect(document.documentElement.dataset.room).toBe('full');
+    pullsDown('.film__s');
+    expect(document.documentElement.dataset.room).toBeUndefined();
+    expect(one('.film')?.style.transform).toBe('');
+    expect(media.pause).not.toHaveBeenCalled();
+  });
+
   it('leaves cinema and the whole screen for good, and stands where it stood', () => {
     open();
     plays();
@@ -306,6 +348,36 @@ describe('at its end', () => {
     expect(media.currentTime).toBe(0);
     plays();
     expect(one('.fin')).toBeNull();
+  });
+});
+
+describe('at its end, with nothing after it at all', () => {
+  const ends = (over: Record<string, unknown> = {}) => {
+    open({ step: null, ...over });
+    plays();
+    player.onEnded();
+    flushSync();
+  };
+  const library = () => one<HTMLAnchorElement>('.fin a[href="/library"]');
+
+  it('says where it is kept, to somebody who has a library', () => {
+    who.user = { id: 'sam' };
+    ends();
+    expect(library()?.textContent).toBe(m.drawn_player_in_library());
+    expect(one('.fin button')?.textContent).toBe(m.drawn_step_play_again());
+  });
+
+  it('does not, to a stranger, inside a portal, or where something waits', () => {
+    ends();
+    expect(one('.fin')).not.toBeNull();
+    expect(library()).toBeNull();
+    if (component) unmount(component);
+    who.user = { id: 'sam' };
+    ends({ leads: true });
+    expect(library()).toBeNull();
+    if (component) unmount(component);
+    ends({ queue: [piece('b')] });
+    expect(library()).toBeNull();
   });
 });
 

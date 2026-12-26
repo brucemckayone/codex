@@ -255,10 +255,25 @@ const COURSE_PAGE = {
     priceCents: 4900,
     stageCount: 0,
     practiceCount: 0,
+    coverImageUrl: `http://localhost:4100/courses/${COURSE_ID}/cover/1600x900-0a1b2c3d/md.webp`,
   },
   stages: [],
   testimonials: [],
 };
+
+/**
+ * That page as the route answers it: with where a link's picture is. The route
+ * says it after the cache, so an answer out of the cache has it as well.
+ */
+const answered = (page: typeof COURSE_PAGE) => ({
+  data: {
+    ...page,
+    course: {
+      ...page.course,
+      sharePath: `/api/content/public/share/portal/${COURSE_ID}/1600x900-0a1b2c3d.jpg`,
+    },
+  },
+});
 
 // Public 30s sell-preview clips (WP-3 · SPEC §10) — the `getCourseSellPreview`
 // projection (already resolved to CDN URLs; no signing).
@@ -1527,7 +1542,7 @@ describe('GET /api/journeys/pages/by-slug — public sales page (optional auth)'
       )
     );
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ data: COURSE_PAGE });
+    expect(await res.json()).toEqual(answered(COURSE_PAGE));
     expect(journeySpies.getCoursePage).toHaveBeenCalledWith(
       ORG_ID,
       SLUG,
@@ -1543,7 +1558,7 @@ describe('GET /api/journeys/pages/by-slug — public sales page (optional auth)'
       )
     );
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ data: COURSE_PAGE });
+    expect(await res.json()).toEqual(answered(COURSE_PAGE));
     expect(journeySpies.getCoursePage).toHaveBeenCalledWith(
       ORG_ID,
       SLUG,
@@ -1604,7 +1619,7 @@ describe('GET /api/journeys/pages/by-slug — the shell through the KV cache', (
     const second = await dispatch(buildApp(USER), getReq(pageUrl(ORG_ID)));
 
     expect(second.status).toBe(200);
-    expect(await second.json()).toEqual({ data: COURSE_PAGE });
+    expect(await second.json()).toEqual(answered(COURSE_PAGE));
     expect(journeySpies.getCoursePage).toHaveBeenCalledTimes(1);
   });
 
@@ -1618,11 +1633,11 @@ describe('GET /api/journeys/pages/by-slug — the shell through the KV cache', (
 
     // Before the bump the old shell is still served.
     const stale = await dispatch(buildApp(null), getReq(pageUrl(ORG_ID)));
-    expect(await stale.json()).toEqual({ data: COURSE_PAGE });
+    expect(await stale.json()).toEqual(answered(COURSE_PAGE));
 
     await bump(ORG_ID);
     const fresh = await dispatch(buildApp(null), getReq(pageUrl(ORG_ID)));
-    expect(await fresh.json()).toEqual({ data: retitled });
+    expect(await fresh.json()).toEqual(answered(retitled));
     expect(journeySpies.getCoursePage).toHaveBeenCalledTimes(2);
   });
 
@@ -1652,8 +1667,8 @@ describe('GET /api/journeys/pages/by-slug — the shell through the KV cache', (
     const other = await dispatch(buildApp(null), getReq(pageUrl(otherOrg)));
     const first = await dispatch(buildApp(null), getReq(pageUrl(ORG_ID)));
 
-    expect(await other.json()).toEqual({ data: otherPage });
-    expect(await first.json()).toEqual({ data: COURSE_PAGE });
+    expect(await other.json()).toEqual(answered(otherPage));
+    expect(await first.json()).toEqual(answered(COURSE_PAGE));
     expect(journeySpies.getCoursePage).toHaveBeenCalledTimes(2);
     // And one org's bump leaves the other's shell cached.
     await bump(otherOrg);
@@ -1706,7 +1721,7 @@ describe('GET /api/journeys/pages/by-slug — the shell through the KV cache', (
     } as unknown as typeof env);
 
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ data: COURSE_PAGE });
+    expect(await res.json()).toEqual(answered(COURSE_PAGE));
     expect(journeySpies.getCoursePage).toHaveBeenCalledWith(
       ORG_ID,
       SLUG,

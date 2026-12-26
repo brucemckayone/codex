@@ -269,6 +269,8 @@
       href: held.entry.href,
       save: row.content,
       plays: playable(held),
+      opens: !held.entry.paused && opens(held),
+      length: secondsOf(row.content),
       onfinish: underWay ? () => finish(underWay) : undefined,
     };
   }

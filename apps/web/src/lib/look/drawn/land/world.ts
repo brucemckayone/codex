@@ -14,6 +14,7 @@
 import MARK_URL from '../art/mark-288.webp?url';
 import { beginButton } from './begin';
 import { BOX } from './body';
+import { breath } from './breath';
 import { clamp } from './ease';
 import { landCrew } from './jobs';
 import { type Layout, layOut, scenesNear } from './layout';
@@ -37,7 +38,6 @@ import {
   openingAt,
 } from './scroll';
 import { WINS } from './shader-size';
-import { tailOf } from './tail';
 
 /** Nothing has moved for this long, in milliseconds: every second frame will do. */
 const RESTING = 2500;
@@ -147,12 +147,21 @@ async function begin(root: HTMLElement, stage: Stage<MapName>) {
   const work = landCrew(gone);
   emptyRow(picture, gone);
   const mask = await markMask(MARK_URL);
-  const mark = mask && (await work('field', mask));
-  const page = look.page();
-  if (gone.aborted || !mark || !page) return null;
+  const mark = mask && (await work('mark', mask));
+  if (gone.aborted || !mark) return null;
   picture.map('u_field', 'fine4', mark.n, mark.n, mark.out);
   // Nothing is quiet until it is known where the words are.
   picture.set('u_page', [1, 1]);
+  await breath();
+  /** How large the page is, and how large it was when it was last read. */
+  const large = () => {
+    const { width, height } = root.getBoundingClientRect();
+    return `${width} ${height}`;
+  };
+  let read = large();
+  const inItsLetters = document.fonts?.status !== 'loading';
+  const page = look.page();
+  if (gone.aborted || !page) return null;
 
   /** The page as it is laid out now, and where its own top is in the document. */
   const place = { layout: layOut(page), top: look.top() };
@@ -162,7 +171,6 @@ async function begin(root: HTMLElement, stage: Stage<MapName>) {
     picture,
     work,
     mark,
-    tail: tailOf(mark),
     layout: () => place.layout,
     wake,
     gone,
@@ -172,6 +180,7 @@ async function begin(root: HTMLElement, stage: Stage<MapName>) {
 
   let again: ReturnType<typeof setTimeout> | undefined;
   const laid = () => {
+    read = large();
     const now = look.page();
     if (now) {
       place.layout = layOut(now);
@@ -181,8 +190,17 @@ async function begin(root: HTMLElement, stage: Stage<MapName>) {
     clearTimeout(again);
     again = setTimeout(() => scenes.again(), 400);
   };
-  const size = new ResizeObserver(laid);
+  // It speaks up once as it begins, and nothing has changed then.
+  const size = new ResizeObserver(() => {
+    if (large() !== read) laid();
+  });
   size.observe(root);
+  // Other letters may be as high, and stand elsewhere: read in those, it is
+  // read again in its own.
+  if (!inItsLetters)
+    void document.fonts.ready.then(() => {
+      if (!gone.aborted) laid();
+    });
   window.addEventListener('resize', laid, { signal: gone, passive: true });
   gone.addEventListener(
     'abort',

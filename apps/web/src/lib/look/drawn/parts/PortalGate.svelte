@@ -36,6 +36,13 @@
   let lost = $state(false);
   const has = $derived(!lost && (!!portal.coverEngraving || !!portal.coverImageUrl));
 
+  /** Until the drawing is in, its place has a photograph's tone and no light: a light by itself is in nothing. */
+  let came = $state(false);
+  $effect(() => {
+    // In already, before this page could hear it land.
+    if ([...(picture?.querySelectorAll('img') ?? [])].some((img) => img.complete && img.naturalWidth > 0)) came = true;
+  });
+
   // On a phone nothing is pointed at: the light is on in the one near the
   // middle of the screen.
   let picture = $state<HTMLElement>();
@@ -63,7 +70,14 @@
   aria-describedby={portal.tagline ? `${uid}-l` : undefined}
 >
   {#if has}
-    <span class="px__p" data-lit={lit ? '' : undefined} bind:this={picture}>
+    <span
+      class="px__p"
+      class:ink-edge={!came}
+      data-waits={came ? undefined : ''}
+      data-lit={lit ? '' : undefined}
+      bind:this={picture}
+      onloadcapture={() => (came = true)}
+    >
       <Engraving engraving={portal.coverEngraving} cover={portal.coverImageUrl} onlost={() => (lost = true)} sizes={big ? '(max-width: 64rem) 100vw, 44rem' : '(max-width: 43.75rem) 100vw, 34rem'} />
       <i aria-hidden="true"></i>
     </span>

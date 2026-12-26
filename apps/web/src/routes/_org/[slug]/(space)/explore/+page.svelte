@@ -62,6 +62,7 @@
   import { placeSets } from '$lib/org-copy/place-sets';
   import { coming } from '$lib/org-copy/coming.svelte';
   import { exploreOf } from '$lib/org-copy/views/explore';
+  import type { LinkedTopic } from '$lib/components/topic/topic-card.types';
   import type { PageData } from './$types';
 
   // Both reads behind this grid, the public list and the signed-in browse
@@ -541,12 +542,16 @@
   // The topic this address shows, in its own words: whichever page is drawn,
   // it is found in what that page already has. None for a topic that is not
   // there, nor beside a maker, whose page it then is.
-  const topic = $derived.by(() => {
+  // The one the server sent is asked first, for it alone says what a link
+  // shows; a visitor chooses another without the server, and then it is not it.
+  const topic = $derived.by((): LinkedTopic | null => {
     if (!filters.category || data.creator) return null;
-    if (data.topic) return data.topic;
+    if (data.topic?.slug === filters.category) return data.topic;
     const drawn = visiting?.shelves.topics;
     return (drawn?.ok && drawn.value.find(({ slug }) => slug === filters.category)) || null;
   });
+  /** What a link to the topic shows: the JPEG made for links, else its cover. */
+  const linkPicture = $derived(topic?.share?.url ?? topic?.coverImageUrl ?? null);
   const title = $derived(pageTitle(topic?.name ?? m.explore_title(), { name: orgName }));
 
   // Build a human-friendly description that reflects the active filter
@@ -629,11 +634,15 @@
   <meta property="og:description" content={pageDescription} />
   <meta property="og:type" content="website" />
   <meta property="og:url" content={canonicalUrl} />
-  {#if topic?.coverImageUrl}
-    <meta property="og:image" content={topic.coverImageUrl} />
-    <meta name="twitter:image" content={topic.coverImageUrl} />
+  {#if linkPicture}
+    <meta property="og:image" content={linkPicture} />
+    {#if topic?.share?.width && topic.share.height}
+      <meta property="og:image:width" content={String(topic.share.width)} />
+      <meta property="og:image:height" content={String(topic.share.height)} />
+    {/if}
+    <meta name="twitter:image" content={linkPicture} />
   {/if}
-  <meta name="twitter:card" content={topic?.coverImageUrl ? 'summary_large_image' : 'summary'} />
+  <meta name="twitter:card" content={linkPicture ? 'summary_large_image' : 'summary'} />
   <meta name="twitter:title" content={title} />
   <meta name="twitter:description" content={pageDescription} />
 </svelte:head>

@@ -27,6 +27,7 @@
   import { createWalk, type WalkOpened } from '$lib/portals/inside/walk.svelte';
   import * as m from '$paraglide/messages';
   import { createSteps } from '../move/steps';
+  import { toPlace } from '../piece/at-place';
   import Finished from '../portal/Finished.svelte';
   import Home from '../portal/Home.svelte';
   import PathDrawer from '../portal/PathDrawer.svelte';
@@ -56,7 +57,7 @@
         if (walk.path.finished) moment = lastOf(walk.path);
       },
     },
-    { steps: true, anyOrder: true }
+    { steps: true, anyOrder: true, ownPlace: true }
   );
   const course = $derived(props.course);
   /** Finished once, and practices were added since: it stays finished, and there is one to do. */
@@ -87,6 +88,8 @@
     moment = null;
     void tick().then(() => {
       scrollTo({ top, behavior: 'instant' });
+      // The browser's Back puts the page back as it was left, and that is their place.
+      if (!back) toPlace(root);
       root?.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
       // One that is done and stands still does not follow them about.
       const over = was !== null && was !== onScreen && player.piece?.id === was && player.paused;

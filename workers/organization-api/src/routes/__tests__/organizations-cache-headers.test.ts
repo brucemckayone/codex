@@ -2,8 +2,8 @@
  * `Cache-Control` at the HTTP boundary of the organizations router
  * (Codex-1j5fw · WP3).
  *
- * WHY THIS FILE EXISTS AT ALL. `organizations.ts` mounts 13 `procedure()` routes
- * and only 5 of them are public. The obvious way to give the public five a
+ * WHY THIS FILE EXISTS AT ALL. `organizations.ts` mounts 14 `procedure()` routes
+ * and only 6 of them are public. The obvious way to give the public six a
  * shared-cache header — the way `public.ts` and `journeys.ts` both did it — is a
  * router-wide `app.use('*')`. Here that would stamp `public, max-age=60,
  * s-maxage=60` on EIGHT AUTHENTICATED RESPONSES, including
@@ -45,6 +45,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const orgSpies = {
   getBySlug: vi.fn(),
   getPublicStats: vi.fn(),
+  getPublicPricingQuestions: vi.fn(),
   getPublicCreators: vi.fn(),
   getPublicMembers: vi.fn(),
   getUserOrganizations: vi.fn(),
@@ -106,7 +107,7 @@ const USER = {
 const ORG_ID = '3c111111-1111-4111-8111-111111111111';
 const SLUG = 'studio-alpha';
 
-/** The two presets these 13 routes resolve to. Exact strings, not substrings. */
+/** The two presets these 14 routes resolve to. Exact strings, not substrings. */
 const PUBLIC_60 = 'public, max-age=60, s-maxage=60';
 const PRIVATE = 'private, no-cache';
 
@@ -163,6 +164,7 @@ beforeEach(() => {
     creatorCount: 0,
     totalViews: 0,
   });
+  orgSpies.getPublicPricingQuestions.mockResolvedValue([]);
   orgSpies.getPublicCreators.mockResolvedValue(EMPTY_PAGE);
   orgSpies.getPublicMembers.mockResolvedValue(EMPTY_PAGE);
   orgSpies.getUserOrganizations.mockResolvedValue([]);
@@ -172,13 +174,17 @@ beforeEach(() => {
   featureSpies.get.mockResolvedValue({ enableSubscriptions: true });
 });
 
-// ─── The public five ─────────────────────────────────────────────────────────
+// ─── The public six ──────────────────────────────────────────────────────────
 
-describe('the 5 auth:none public reads declare cache: public', () => {
+describe('the 6 auth:none public reads declare cache: public', () => {
   it.each([
     ['/public/:slug (branding)', `/api/organizations/public/${SLUG}`],
     ['/public/:slug/info', `/api/organizations/public/${SLUG}/info`],
     ['/public/:slug/stats', `/api/organizations/public/${SLUG}/stats`],
+    [
+      '/public/:slug/pricing-questions',
+      `/api/organizations/public/${SLUG}/pricing-questions`,
+    ],
     ['/public/:slug/creators', `/api/organizations/public/${SLUG}/creators`],
     ['/public/:slug/members', `/api/organizations/public/${SLUG}/members`],
   ])('%s carries the shared-cache header', async (_name, path) => {

@@ -71,8 +71,8 @@ function mountPage(categories: MockCategory[] = []) {
       data: {
         orgId: ORG_ID,
         categories,
-        org: { name: 'Studio Alpha' },
-      },
+        org: { name: 'Studio Alpha', slug: 'studio-alpha' },
+      } as never,
     },
   });
 }

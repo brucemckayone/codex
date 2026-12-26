@@ -50,8 +50,7 @@
     if (busy || !words || !('press' in words)) return;
     switch (act.kind) {
       case 'subscribe':
-        // One checkout at a time, whichever plan's button is pressed.
-        if (checkout.opening === null) checkout.subscribe(tier);
+        checkout.subscribe(tier);
         return;
       case 'reactivate':
         standing.reactivate();

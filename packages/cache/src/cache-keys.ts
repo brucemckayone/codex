@@ -94,6 +94,12 @@ export const CacheType = {
    */
   ORG_CREATORS: 'org:creators:v2',
 
+  /**
+   * The questions a space wrote for under its plans (public). Kept under the
+   * slug, whose version every brand save moves before it answers.
+   */
+  ORG_PRICING_QUESTIONS: 'org:pricing-questions',
+
   /** Organization member lists */
   ORG_MEMBERS: 'org:members',
 

@@ -16,6 +16,7 @@
   import * as m from '$paraglide/messages';
   import { drawIn } from '../frame/draw-in.svelte';
   import Mark from '../frame/Mark.svelte';
+  import { nowhere, outOfMenu } from '../frame/out-of-menu';
   import ThemeButton from '../frame/ThemeButton.svelte';
   import { drawMoves } from '../move/while-it-stands';
   import Icon from '../parts/Icon.svelte';
@@ -30,7 +31,7 @@
     membership?: boolean;
     menuOpen: boolean;
     onMenuChange: (open: boolean) => void;
-    /** A way out of the Menu was pressed: its step is not one to come back to, and closing it must not go Back. */
+    /** The Menu is left for another site: its step is not one to come back to, and closing it must not go Back. */
     onleave?: () => void;
     onSearch?: () => void;
   }
@@ -49,10 +50,23 @@
     if (menuOpen && wide.current) onMenuChange(false);
   });
   const shut = () => onMenuChange(false);
-  function leave() {
-    onleave?.();
+  /** What the Menu was shut by: where the focus goes then. Its own Close, or Back, gives it to the button that opened it. */
+  let by = $state<'a link' | 'Search' | null>(null);
+  $effect(() => {
+    if (menuOpen) by = null;
+  });
+  function leave(event: MouseEvent) {
+    if (outOfMenu(event, { shut, onleave })) by = 'a link';
+  }
+
+  // Search takes the Menu's place, and its step: one Back from it is the page.
+  // It has its field ready, so that is where the closing Menu leaves the focus.
+  function seek() {
+    by = 'Search';
+    onSearch?.();
     shut();
   }
+  const itsField = () => document.querySelector<HTMLElement>('[data-search-screen] input');
 
   // Their name opens their account once its menu is here; until then it leads there.
   let Account = $state.raw<Component<{ name: string; email: string; ways: readonly AccountWay[] }> | null>(null);
@@ -97,11 +111,11 @@
 
 {#snippet way(href: string, label: string, line: string, at: boolean)}
   <li>
-    <a {href} aria-current={current(at)} onclick={leave}><b><span class="ink-under">{label}</span></b><span>{line}</span></a>
+    <a {href} aria-current={current(at)} onclickcapture={leave}><b><span class="ink-under">{label}</span></b><span>{line}</span></a>
   </li>
 {/snippet}
 
-<Dialog.Root bind:open={() => menuOpen, (next) => next !== menuOpen && onMenuChange(next)}>
+<Dialog.Root bind:open={() => menuOpen, (next) => next !== menuOpen && onMenuChange(next)} closeFocus={by === 'Search' ? itsField : by ? nowhere : undefined}>
   <Dialog.Content id={menuId} variant="drawer" maxWidth="100vw" flush edge={false} closeButton={false} surface="base" overlay="dim">
     <Dialog.Header><Dialog.Title class="sr-only">{m.drawn_menu()}</Dialog.Title></Dialog.Header>
     <Dialog.Body>
@@ -112,20 +126,25 @@
         </div>
         <nav aria-label={m.drawn_places()}>
           <ul>
+            {#if onSearch}
+              <li>
+                <button type="button" data-seek="menu" onclick={seek}><b><span class="ink-under">{m.search_screen()}</span></b><span>{m.drawn_search_ask()}</span></button>
+              </li>
+            {/if}
             {#each inTheMenu as place (place.href)}{@render way(place.href, place.label, place.line, isAt(place, page.url.pathname))}{/each}
             {#if !user}{@render way(to.signIn, m.drawn_visit_sign_in(), m.drawn_visit_sign_in_line(), page.url.pathname === '/login')}{/if}
           </ul>
         </nav>
         <div class="dr-menu__end">
           <div class="dr-menu__join">
-            <Join orgId={org.id} signedIn={!!user} href={to.join} onpress={user ? shut : leave} />
+            <Join orgId={org.id} signedIn={!!user} href={to.join} onpress={shut} onfollow={leave} />
             <p>{m.drawn_visit_free()}</p>
           </div>
           <div class="dr-menu__own">
             {#each user ? [user] : [] as me (me.email)}
               <p class="vb-who"><b>{me.name}</b><br />{me.email}</p>
               {#each accountWays(me, page.url) as { href, label, icon } (href)}
-                <a class="dr-menu__out" {href} onclick={leave}><Icon name={icon} />{label}</a>
+                <a class="dr-menu__out" {href} onclickcapture={leave}><Icon name={icon} />{label}</a>
               {/each}
             {/each}
             <ThemeButton class="dr-menu__out" />

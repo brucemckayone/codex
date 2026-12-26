@@ -7,7 +7,7 @@
   import Has from './Has.svelte';
   import type { Till } from './props';
   import type { ForPiece } from './read';
-  import { actWords, bothPrices, standsWords } from './words';
+  import { actWords, bothPrices, standsWords, theirPrice } from './words';
 
   interface Props {
     /** The plans that are not in the heart. */
@@ -35,6 +35,7 @@
   <ul>
     {#each others as tier (tier.id)}
       {@const stands = planState(tier, tiers, till.standing, till.by)}
+      {@const price = stands.current ? theirPrice(till.standing) : bothPrices(tier)}
       {@const word = standsWords(stands, till.standing.periodEnd)}
       <li data-plan={tier.id}>
         <div>
@@ -44,7 +45,7 @@
           <Has {piece} tierId={tier.id} />
         </div>
         <div class="pn-others__a">
-          <p><b>{bothPrices(tier)}</b></p>
+          {#if price}<p><b>{price}</b></p>{/if}
           {#if !till.standing.loadError}<Act {tier} {stands} {till} only={false} />{/if}
         </div>
       </li>

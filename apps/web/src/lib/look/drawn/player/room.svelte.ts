@@ -66,25 +66,12 @@ function alone(el: HTMLElement): void {
   }
 }
 
-/** The page's ground goes dark, whatever it was. */
-function dim(el: HTMLElement): void {
-  const layout = layoutOf(el);
-  if (!layout) return;
-  const was = layout.dataset.ground;
-  layout.dataset.ground = 'dark';
-  undo.push(() => {
-    if (was === undefined) delete layout.dataset.ground;
-    else layout.dataset.ground = was;
-  });
-}
-
 function dress(): void {
   for (const one of undo.splice(0)) one();
   if (is) root().dataset.room = is;
   else delete root().dataset.room;
-  if (!stage || !is) return;
-  if (is === 'full') alone(stage.el);
-  else dim(stage.el);
+  // In cinema the page's own ground is dark: `../lands.ts` asks `room.is`.
+  if (stage && is === 'full') alone(stage.el);
 }
 
 /** The browser's own full screen, asked for in the press. */
@@ -118,27 +105,39 @@ function phonesOwn(el: HTMLElement): boolean {
   return true;
 }
 
+/** How wide a film's picture is in a box: whole in it, in its middle. */
+const across = (box: DOMRect, shape: number) =>
+  Math.min(box.width, box.height * shape);
+
+/**
+ * Picture to picture, not box to box: on a phone the page has the film's own
+ * shape and the screen stands upright, and box to box would stretch it.
+ */
 function grow({ el, film }: Standing, from: DOMRect): void {
   if (!film || !el.animate || reducedMotion()) return;
   const to = el.getBoundingClientRect();
   if (!to.width || !from.width) return;
   const x = from.left + from.width / 2 - to.left - to.width / 2;
   const y = from.top + from.height / 2 - to.top - to.height / 2;
+  const { videoWidth, videoHeight } = el.querySelector('video') ?? {};
+  const shape = videoWidth && videoHeight ? videoWidth / videoHeight : 16 / 9;
+  const size = across(from, shape) / across(to, shape);
+  // Back on the page it flies over the words; on the screen it is over all.
+  const over = is === 'full' ? {} : { zIndex: 2 };
   el.animate(
     [
-      {
-        transform: `translate(${x}px, ${y}px) scale(${from.width / to.width}, ${from.height / to.height})`,
-      },
-      { transform: 'none' },
+      { transform: `translate(${x}px, ${y}px) scale(${size})`, ...over },
+      { transform: 'none', ...over },
     ],
     { duration: GROW_MS, easing: 'cubic-bezier(.3, .05, .15, 1)' }
   );
 }
 
-function set(next: Room | null): void {
+/** @param pulled Where a finger let it go, on the way out of the whole screen. */
+function set(next: Room | null, pulled?: DOMRect): void {
   if (next === is || (next && !stage)) return;
   if (next === 'full' && stage?.film && phonesOwn(stage.el)) return;
-  const from = stage?.el.getBoundingClientRect();
+  const from = pulled ?? stage?.el.getBoundingClientRect();
   is = shown = next;
   dress();
   void whole(stage?.film ?? false);
