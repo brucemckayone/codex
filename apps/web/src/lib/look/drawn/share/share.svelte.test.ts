@@ -80,13 +80,17 @@ beforeEach(() => {
     return over as unknown as Animation;
   });
 });
-afterEach(() => {
+afterEach(async () => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   if (shown) unmount(shown);
   shown = null;
   document.body.innerHTML = '';
   vi.unstubAllGlobals();
+  // Its step is taken back a moment after it: not in the middle of the next test.
+  await vi.waitFor(() =>
+    expect(history.state?.['sveltekit:states']?.raised ?? 0).toBe(0)
+  );
 });
 
 const button = () =>
@@ -159,6 +163,23 @@ describe('its button', () => {
     await open();
     drawer()?.querySelector<HTMLElement>('button[aria-label="Close"]')?.click();
     await vi.waitFor(() => expect(document.activeElement).toBe(button()));
+  });
+});
+
+describe('Back', () => {
+  it.each([
+    ['on a phone', true],
+    ['on a computer', false],
+  ])('puts it away, and they are still on the page, %s', async (_, held) => {
+    phone = held;
+    await open();
+    const steps = history.length;
+    history.back();
+    await vi.waitFor(() =>
+      expect(button()?.getAttribute('aria-expanded')).toBe('false')
+    );
+    await vi.waitFor(() => expect(document.activeElement).toBe(button()));
+    expect(history.length).toBe(steps);
   });
 });
 
