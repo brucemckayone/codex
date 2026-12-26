@@ -37,14 +37,24 @@
   import { type DrawnPageProps, OFFER_PARAM } from '../props';
   import { lightColours } from './colours';
   import { startLight } from './light';
-  import { deepestOf, linesOf, MANY, rowOf, tellStages, titleOf, turnOf } from './words';
+  import {
+    deepestOf,
+    linesOf,
+    MANY,
+    midRoom,
+    ROOMS,
+    type Rooms,
+    rowOf,
+    tellStages,
+    turnOf,
+  } from './words';
 
   const { doc, brand, signedIn, links, guideImage, film }: DrawnPageProps = $props();
 
   /** A stage with more practices than this, and one, folds the rest away. */
   const FEW = 6;
   /** What is smaller beside the price, as a share of it: the stylesheet says the same. */
-  const PER = 0.31;
+  const PER = 0.27;
 
   const colours = $derived(lightColours(brand));
   const track = $derived(brand.head.track);
@@ -93,23 +103,23 @@
   });
 </script>
 
-{#snippet large(text: string, kind = '', own = true)}
+{#snippet large(text: string, room: Rooms, kind = '', own = true)}
   <p class={['big lit', kind]} data-own={own ? '' : undefined}>
-    <Lines set={linesOf(text, track)} last />
+    <Lines set={linesOf(text, track, room)} last />
   </p>
 {/snippet}
 
 <!-- What you do there is the large thing, and the stage's name is its title. With nothing written, the name takes its place. -->
-{#snippet said({ i, name, gloss }: DocStage, kind = '')}
+{#snippet said({ i, name, gloss }: DocStage, room: Rooms, kind = '')}
   {#if gloss}
     <h2 class="nm" id="n{i + 1}">
       {#if n > 1}<span class="vh">Stage {i + 1} of {n}: </span>{/if}{name}
     </h2>
-    {@render large(gloss, kind)}
+    {@render large(gloss, room, kind)}
   {:else}
     <h2 class={['big lit', kind]} id="n{i + 1}" data-own>
       {#if n > 1}<span class="vh">Stage {i + 1} of {n}: </span>{/if}<Lines
-        set={linesOf(name, track)}
+        set={linesOf(name, track, room)}
         last
       />
     </h2>
@@ -169,7 +179,7 @@
     {#if kind === 'low'}
       <div class="lone">
         {@render pic(stage.image)}
-        <div class="in_">{@render said(stage)}</div>
+        <div class="in_">{@render said(stage, ROOMS.low)}</div>
       </div>
       <div class="in">
         {@render about(stage.about)}
@@ -180,12 +190,12 @@
       <div class={['rise', !turn.sky && 'none']}>
         <div class="hold">
           {@render pic(stage.image)}
-          <div class="beat" data-beat="0">{@render said(stage)}</div>
+          <div class="beat" data-beat="0">{@render said(stage, ROOMS.dawn)}</div>
           {#if turn.dark}
-            <div class="beat dark" data-beat="1">{@render large(turn.dark, '', false)}</div>
+            <div class="beat dark" data-beat="1">{@render large(turn.dark, ROOMS.dark, '', false)}</div>
           {/if}
         </div>
-        <div class="sky">{#if turn.sky}{@render large(turn.sky, 'ink')}{/if}</div>
+        <div class="sky">{#if turn.sky}{@render large(turn.sky, ROOMS.sky, 'ink')}{/if}</div>
       </div>
       <div class="in">
         {@render about(turn.rest)}
@@ -193,7 +203,7 @@
       </div>
     {:else if kind === 'first'}
       {@render pic(stage.image)}
-      <div class="near">{@render said(stage, 'ink')}</div>
+      <div class="near">{@render said(stage, ROOMS.first, 'ink')}</div>
       <div class="in">
         {@render about(stage.about)}
         {@render practices(stage)}
@@ -201,7 +211,7 @@
     {:else}
       {@render pic(stage.image)}
       <div class="in">
-        {@render said(stage)}
+        {@render said(stage, midRoom(t))}
         {@render about(stage.about)}
       </div>
       {@render practices(stage)}
@@ -245,7 +255,7 @@
       {#if signedIn}<a href={links.you}>You</a>{:else}<a href={links.signIn}>Sign in</a>{/if}
     </nav>
     <div class="head">
-      <h1 id="title" class="big lit ink" data-own><Lines set={titleOf(doc.title, track)} last /></h1>
+      <h1 id="title" class="big lit ink" data-own><Lines set={linesOf(doc.title, track, ROOMS.open)} last /></h1>
       {#if doc.line}<p class="line">{doc.line}</p>{/if}
       {#if doc.guide}<p class="led">Led by {doc.guide.name}</p>{/if}
     </div>
@@ -267,7 +277,7 @@
 
   {#if doc.forYou}
     <section id="why" class="why" data-part="why" aria-label="Who it is for" tabindex="-1">
-      {@render large(doc.forYou.say, 'ink')}
+      {@render large(doc.forYou.say, ROOMS.why, 'ink')}
       {#if doc.forYou.more}<p class="more-of">{doc.forYou.more}</p>{/if}
     </section>
   {/if}
@@ -314,7 +324,7 @@
   {#if doc.after.length}
     <section id="after" class="came" data-part="after" aria-label="What will be different" tabindex="-1">
       {#each doc.after as line, i (i)}
-        <p class="big lit all" data-own={i ? undefined : 'all'}><Lines set={linesOf(line, track)} /></p>
+        <p class="big lit all" data-own={i ? undefined : 'all'}><Lines set={linesOf(line, track, i ? ROOMS.next : ROOMS.came)} /></p>
       {/each}
     </section>
   {/if}
@@ -373,7 +383,7 @@
         {:else if stands}
           <div class="got">
             {#if total}<p class="num">{total}.</p>{/if}
-            <h2 id="pt" class="big lit all" data-own="all"><Lines set={linesOf(stands.head, track)} /></h2>
+            <h2 id="pt" class="big lit all" data-own="all"><Lines set={linesOf(stands.head, track, ROOMS.got)} /></h2>
             {#if stands.text}<p class="keep">{stands.text}</p>{/if}
             {#if act}<p><a class="go" href={links.checkout}>{act.label}</a></p>{/if}
           </div>
@@ -481,7 +491,7 @@
         <img class="pic" src={guideImage} alt={doc.guide.name} data-src={guideImage} crossorigin="anonymous" />
       {/if}
       <div class="in">
-        {#if doc.guide.words}<blockquote>{@render large(doc.guide.words)}</blockquote>{/if}
+        {#if doc.guide.words}<blockquote>{@render large(doc.guide.words, ROOMS.guide)}</blockquote>{/if}
         <p class="by">
           <b>{doc.guide.name}</b>
           <span>{doc.guide.role ? `${doc.guide.role}. ` : ''}Leads you through.</span>

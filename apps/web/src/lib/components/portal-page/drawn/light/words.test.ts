@@ -4,12 +4,15 @@
  */
 import { describe, expect, it } from 'vitest';
 import { stageArc } from '$lib/components/ui/PortalWorld/world-model';
+import { pageFiles, saidIn } from '../__fixtures__/sheets';
 import {
   deepestOf,
   linesOf,
+  midRoom,
+  ROOMS,
+  type Rooms,
   rowOf,
   tellStages,
-  titleOf,
   turnOf,
 } from './words';
 
@@ -81,22 +84,77 @@ describe('what is said at the turn', () => {
   });
 });
 
-it.each([
-  // Each word on its own line: the widest is a third narrower than "The Decent".
-  ['The Decent Into Madness', 4],
+const TRACK = -0.035;
+const lines = (text: string, room: Rooms) => {
+  const { wide, tall } = linesOf(text, TRACK, room);
+  return [wide.ends.length, tall.ends.length];
+};
+it.each<[string, Rooms, [wide: number, tall: number]]>([
+  ['The Decent Into Madness', ROOMS.open, [2, 4]],
   // One line more would be no larger: its longest word stands alone already.
-  ['Return to the Shoreline', 3],
-  ['Ancestral Threads', 2],
-  ['Home', 1],
-])('gives the title one more line only where its letters grow: %s', (title, n) => {
-  const { tall } = titleOf(title, -0.035);
-  expect(tall.ends).toHaveLength(n);
-  expect(tall.em).toBeLessThanOrEqual(linesOf(title, -0.035).tall.em);
+  ['Return to the Shoreline', ROOMS.open, [2, 3]],
+  ['Tending the Grief', ROOMS.open, [2, 2]],
+  ['Home', ROOMS.open, [1, 1]],
+  // In two lines this was two thirds as large as it was drawn.
+  ['Cross over, and say what you bring.', ROOMS.first, [3, 3]],
+  ['Go down slowly, with the breath.', midRoom(0.5), [2, 3]],
+  ['Come back up, changed.', ROOMS.dawn, [2, 3]],
+  [
+    'I do not take you anywhere I have not been myself. I go first, and I stay where you can hear me.',
+    ROOMS.guide,
+    [4, 6],
+  ],
+])('takes one line more only where its letters grow a good deal: %s', (text, room, said) => {
+  expect(lines(text, room)).toEqual(said);
+});
+
+it('knows the room each of them has as the stylesheet does', () => {
+  const sheet = pageFiles.find((one) => one.name === 'light')?.sheet ?? '';
+  const said = saidIn(sheet);
+  const PHONE = '@media (max-width: 699px)';
+  /** What the sheet says last of it, for one window. A share of the height is said in svh. */
+  const last = (property: string, ends: string[], medias: string[]) => {
+    const all = said.filter(
+      (one) =>
+        one.property === property &&
+        medias.includes(one.media) &&
+        ends.some(
+          (end) =>
+            one.selector.endsWith(` ${end}`) ||
+            (one.selector.endsWith(') .big') &&
+              one.selector.includes(end.split(' ')[0]) &&
+              one.selector.includes(':is('))
+        )
+    );
+    const value = all.at(-1)?.value ?? '';
+    return value.endsWith('svh')
+      ? Number.parseFloat(value) / 100
+      : Number(value);
+  };
+  const AT: Partial<Record<keyof typeof ROOMS, string[]>> = {
+    why: ['.why .big'],
+    first: ['.first .big'],
+    low: ['.lone .big'],
+    dawn: ['.beat .big'],
+    guide: ['.guide .big'],
+    came: ['.came .big'],
+    next: ['.came .big + .big'],
+    got: ['.got .big'],
+  };
+  for (const [id, ends] of Object.entries(AT)) {
+    const [wide, tall] = ROOMS[id as keyof typeof ROOMS];
+    const read = (medias: string[]) => [
+      last('--span', ends, medias),
+      last('--high', ends, medias),
+    ];
+    expect([id, read([''])]).toEqual([id, wide]);
+    expect([id, read(['', PHONE])]).toEqual([id, tall]);
+  }
 });
 
 it('sets a text in more lines on a phone, and loses no word', () => {
   const text = 'I do not take you anywhere I have not been myself.';
-  const { words, wide, tall } = linesOf(text, -0.035);
+  const { words, wide, tall } = linesOf(text, TRACK, ROOMS.guide);
   expect(words.join(' ')).toBe(text);
   expect(tall.ends.length).toBeGreaterThan(wide.ends.length);
   for (const { ends } of [wide, tall]) expect(ends.at(-1)).toBe(words.length);

@@ -1404,11 +1404,16 @@
       min-height: 95svh;
       padding-block: 7svh 0;
     }
+    /* Under the words, however many they are: the last of them is a small one. */
     &[data-run] .guide .pic {
-      top: 37svh;
+      position: relative;
       left: 0;
-      width: 100%;
-      height: 63svh;
+      order: 1;
+      flex: 1 0 58svh;
+      width: auto;
+      height: auto;
+      min-height: 0;
+      margin: 0.4rem calc(-1 * var(--pad)) 0;
     }
     .guide .in {
       max-width: none;

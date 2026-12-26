@@ -5,7 +5,7 @@
  */
 import type { DocStage } from '$lib/portals/sales/document';
 import { lowestOf } from '../arc';
-import { evenLines, type Lines, wordsOf } from '../letters';
+import { type Broken, evenLines, type Lines, wordsOf } from '../letters';
 
 /** In the day still; on the way down; at the lowest point; and where it gets light. */
 export type Kind = 'first' | 'mid' | 'low' | 'dawn';
@@ -39,21 +39,88 @@ export function tellStages(stages: readonly Depth[]): Told[] {
 export const deepestOf = (stages: readonly Depth[]): number =>
   Math.max(0, lowestOf(stages.slice(0, Math.max(1, stages.length - 1))));
 
-/** Something said large, in as many lines as let it be large. */
-export function linesOf(text: string, track: number): Lines {
+/** The share of the window's width and of its height that a large text may have, as `light.css` says. A phone's is the second. */
+type Room = readonly [across: number, high: number];
+export type Rooms = readonly [wide: Room, tall: Room];
+export const ROOMS = {
+  open: [
+    [0.88, 0.55],
+    [1, 0.52],
+  ],
+  why: [
+    [0.72, 0.58],
+    [1, 0.58],
+  ],
+  first: [
+    [0.43, 0.3],
+    [1, 0.27],
+  ],
+  low: [
+    [0.5, 0.28],
+    [0.8, 0.28],
+  ],
+  dawn: [
+    [0.62, 0.42],
+    [1, 0.42],
+  ],
+  dark: [
+    [0.31, 0.21],
+    [0.66, 0.21],
+  ],
+  sky: [
+    [0.58, 0.4],
+    [1, 0.25],
+  ],
+  guide: [
+    [0.5, 0.6],
+    [1, 0.6],
+  ],
+  came: [
+    [0.84, 0.46],
+    [1, 0.34],
+  ],
+  next: [
+    [0.62, 0.15],
+    [0.8, 0.2],
+  ],
+  got: [
+    [0.86, 0.4],
+    [1, 0.4],
+  ],
+} as const satisfies Record<string, Rooms>;
+/** On the way down there is more of it at every stage. t: how far down, 0 to 1. */
+export const midRoom = (t: number): Rooms => [
+  [0.46 + 0.24 * t, 0.2 + 0.12 * t],
+  [1, 0.24],
+];
+
+/** A window as they mostly are: between its margins, and its height. */
+const WIDE = { across: 1308, high: 900 };
+const TALL = { across: 350, high: 844 };
+/** More lines than these are a text to be read, and not one to be seen. */
+const FEW = 4;
+
+/** Something said large, in as many lines as let it be large: one more, where its letters grow a good deal by it. */
+export function linesOf(
+  text: string,
+  track: number,
+  [wide, tall]: Rooms
+): Lines {
   const words = wordsOf(text);
   const { length } = text.trim();
-  const set = (share: number) =>
-    evenLines(words, Math.max(1, Math.round(Math.sqrt(length / share))), track);
-  return { words, wide: set(9), tall: set(3) };
-}
-
-/** A title may take one line more on a phone, where that lets its letters be a good deal larger. */
-export function titleOf(text: string, track: number): Lines {
-  const set = linesOf(text, track);
-  const n = set.tall.ends.length;
-  const more = evenLines(set.words, n + 1, track);
-  return n < 4 && more.em < 0.85 * set.tall.em ? { ...set, tall: more } : set;
+  const set = (share: number, [across, high]: Room, window: typeof WIDE) => {
+    const size = (broken: Broken) =>
+      Math.min(
+        (window.across * across) / broken.em,
+        (window.high * high) / broken.ends.length
+      );
+    const n = Math.max(1, Math.round(Math.sqrt(length / share)));
+    const own = evenLines(words, n, track);
+    if (own.ends.length >= FEW) return own;
+    const more = evenLines(words, own.ends.length + 1, track);
+    return size(more) > 1.15 * size(own) ? more : own;
+  };
+  return { words, wide: set(9, wide, WIDE), tall: set(3, tall, TALL) };
 }
 
 /** How far to the right a stage stands in the overview, and how large. */
