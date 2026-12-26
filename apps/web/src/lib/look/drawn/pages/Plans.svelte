@@ -20,6 +20,7 @@
   import { DOCK_BANNER_PRIORITY, offerDockBanner } from '$lib/components/layout/DockBanner';
   import Awaits from '$lib/components/ui/Skeleton/Awaits.svelte';
   import { reducedMotion } from '$lib/motion/view-transition';
+  import type { PlaceSets } from '$lib/org-copy/place-sets';
   import { createChange } from '$lib/pricing/change.svelte';
   import { createCheckout } from '$lib/pricing/checkout.svelte';
   import { createKeep } from '$lib/pricing/keep.svelte';
@@ -35,15 +36,23 @@
   import Ending from '../plans/Ending.svelte';
   import Gives from '../plans/Gives.svelte';
   import Heart from '../plans/Heart.svelte';
+  import { type Gives as GivesByPlan, insideOf, VISITOR } from '../plans/holds';
   import Move from '../plans/Move.svelte';
   import NotYet from '../plans/NotYet.svelte';
   import Others from '../plans/Others.svelte';
   import type { Till } from '../plans/props';
   import type { PlansRead } from '../plans/read';
+  import Failed from '../parts/Failed.svelte';
   import Turns from '../plans/Turns.svelte';
   import { priceOf, whatItIs } from '../plans/words';
 
-  const { data, inside }: { data: PlansRead; inside: boolean } = $props();
+  interface Props {
+    data: PlansRead;
+    /** The frame's sets, for somebody inside; null for a visitor. */
+    sets: PlaceSets | null;
+  }
+
+  const { data, sets }: Props = $props();
 
   // ── What is shown ───────────────────────────────────────────────────
   const tiers = $derived([...(data.tiers ?? [])]);
@@ -98,6 +107,18 @@
   );
   const others = $derived(tiers.filter(({ id }) => id !== shown?.id));
   const only = $derived(tiers.length === 1);
+
+  // ── What a plan opens, and what is theirs: after the page, never waited for ──
+  const NOTHING_SAID: Promise<GivesByPlan> = Promise.resolve({});
+  const read = $derived(
+    sets
+      ? insideOf(sets, tiers)
+      : { gives: data.gives ?? NOTHING_SAID, theirs: Promise.resolve(VISITOR) }
+  );
+  const given = $derived.by(() => {
+    const id = shown?.id;
+    return read.gives.then((gives) => (id && gives[id]) || null).catch(() => null);
+  });
 
   let questions = $state<PricingFaqItem[]>(ourQuestions());
   onMount(() => {
@@ -178,7 +199,8 @@
           {#snippet children(piece)}
             {#if piece}
               <p class="pn-for">
-                <span data-testid="pricing-hero-subtitle">{pricingHighlight(piece, tiers).headline}</span>
+                <!-- Which plans have it is not known when they were not read. -->
+                {#if !data.tiersFailed}<span data-testid="pricing-hero-subtitle">{pricingHighlight(piece, tiers).headline}</span>{/if}
                 <a class="pn-link" href="/content/{encodeURIComponent(piece.slug)}" data-testid="pricing-for-content-back"><span class="ink-under">{m.pricing_for_content_back({ title: piece.title })}</span></a>
               </p>
             {/if}
@@ -194,7 +216,7 @@
     </header>
 
     <Move {standing} {keep} />
-    {#if !has && shown}<Turns />{/if}
+    {#if !has && shown}<Turns {given} org={data.org} />{/if}
     {#if shown}
       <Heart
         tier={shown}
@@ -207,16 +229,20 @@
         bind:root={heart}
       />
       {#if others.length > 0}<Others {others} {tiers} {till} piece={data.forContent} />{/if}
-      <Gives plan={shown} portals={data.portals} stats={data.stats} />
+      <Gives plan={shown} portals={data.portals} stats={data.stats} {given} />
     {:else}
       <section class="pn-none dr-wrap" id="price">
-        <h2>{m.drawn_plans_none()}</h2>
-        <p>{m.drawn_plans_none_say()}</p>
+        {#if data.tiersFailed}
+          <Failed say={m.drawn_plans_unread()} />
+        {:else}
+          <h2>{m.drawn_plans_none()}</h2>
+          <p>{m.drawn_plans_none_say()}</p>
+        {/if}
       </section>
     {/if}
     <Asks {questions} />
     {#if !has}
-      <NotYet tier={shown} portals={data.portals} org={data.org} signedIn={data.isAuthenticated} {inside} />
+      <NotYet tier={shown} portals={data.portals} org={data.org} signedIn={data.isAuthenticated} inside={sets !== null} theirs={read.theirs} />
       {#if shown}
         <div bind:this={end}>
           <Ending lines={whatItIs(tiers, data.org.name)}>

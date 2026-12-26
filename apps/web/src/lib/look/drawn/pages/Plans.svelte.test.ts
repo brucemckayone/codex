@@ -48,6 +48,8 @@ vi.mock('$lib/collections', () => ({
 }));
 vi.mock('$lib/piece/join', () => ({ joinSpace: vi.fn() }));
 
+import type { PlaceSets } from '$lib/org-copy/place-sets';
+import type { OrgSetName } from '$lib/org-copy/sets';
 import type { JourneyCardView } from '$lib/page-builder';
 import type { SubscriptionTier } from '$lib/types';
 import * as m from '$paraglide/messages';
@@ -56,6 +58,7 @@ import {
   mount,
   unmount,
 } from '$tests/utils/component-test-utils.svelte';
+import { HOLDS_NOTHING } from '../piece';
 import type { PlansRead } from '../plans/read';
 import Plans from './Plans.svelte';
 
@@ -118,13 +121,26 @@ const NOTHING = { data: null, loadError: false };
 let page: Record<string, unknown> | null = null;
 let root: HTMLElement;
 
-async function show(more: Partial<PlansRead> = {}, inside = false) {
+/** The frame's sets, for somebody inside: nothing of theirs, until a test says so. */
+const frame = (more: Partial<Record<OrgSetName, unknown>> = {}) => {
+  const all: Record<string, unknown> = {
+    standing: { ok: true, value: HOLDS_NOTHING },
+    activity: { yours: { ok: true, value: [] } },
+    ...more,
+  };
+  return { now: () => undefined, later: async (name: string) => all[name] };
+};
+
+async function show(
+  more: Partial<PlansRead> = {},
+  inside: boolean | ReturnType<typeof frame> = false
+) {
   root = document.createElement('div');
   document.body.appendChild(root);
   page = mount(Plans, {
     target: root,
     props: {
-      inside,
+      sets: (inside === true ? frame() : inside || null) as PlaceSets | null,
       data: {
         org: { id: 'org', slug: 'marrow', name: 'MARROW' },
         tiers: [SOUL],
@@ -149,7 +165,7 @@ async function settle() {
   flushSync();
 }
 const text = () => root.textContent?.replace(/\s+/g, ' ') ?? '';
-const test = (id: string, from: ParentNode = document) => [
+const test = (id: string, from: HTMLElement | Document = document) => [
   ...from.querySelectorAll<HTMLElement>(`[data-testid="${id}"]`),
 ];
 const heart = () => root.querySelector<HTMLElement>('.pn-heart');
@@ -440,6 +456,160 @@ describe('for somebody who has one', () => {
   });
 });
 
+describe('a portal to keep', () => {
+  const way = () => root.querySelector('[data-way="portal"]');
+  const named = () =>
+    [...(way()?.querySelectorAll('li a') ?? [])].map((a) => a.textContent);
+  const portals = Promise.resolve([
+    portal('one', { priceCents: 3500 }),
+    portal('two', { priceCents: 4900 }),
+  ]);
+  const signedIn = { portals, isAuthenticated: true };
+
+  it('has every price for a visitor', async () => {
+    await show({ portals });
+    expect(named()).toEqual(['Portal one', 'Portal two']);
+    expect(way()?.querySelector('h3')?.textContent).toBe('From £35');
+  });
+
+  it('never the price of one they bought, nor of one that is theirs', async () => {
+    await show(
+      signedIn,
+      frame({
+        standing: {
+          ok: true,
+          value: { ...HOLDS_NOTHING, bought: ['course-one'] },
+        },
+      })
+    );
+    expect(named()).toEqual(['Portal two']);
+    expect(way()?.textContent).not.toContain('£35');
+    expect(way()?.querySelector('h3')?.textContent).toBe('£49');
+  });
+
+  it('is not there at all when every one is theirs, held or not', async () => {
+    await show(
+      signedIn,
+      frame({
+        standing: {
+          ok: true,
+          value: { ...HOLDS_NOTHING, bought: ['course-one'] },
+        },
+        activity: {
+          yours: {
+            ok: true,
+            value: [{ pageId: 'two', disputeHold: 'purchase_dispute' }],
+          },
+        },
+      })
+    );
+    expect(way()).toBeNull();
+  });
+
+  it.each([
+    ['what they hold', { standing: { ok: false } }],
+    ['their portals', { activity: { yours: { ok: false } } }],
+  ])('says no price when %s was not read, and still leads there', async (_what, sets) => {
+    await show(signedIn, frame(sets));
+    expect(way()?.textContent).not.toContain('£');
+    expect(named()).toEqual([]);
+    expect(way()?.querySelector('a')?.getAttribute('href')).toBe(
+      '/explore#portals'
+    );
+  });
+});
+
+describe('what a plan opens, after the page', () => {
+  const gives = {
+    'Soul Path': {
+      counted: 'six pieces and two portals',
+      night: {
+        id: 'n',
+        slug: 'whispers',
+        title: 'Whispers',
+        contentType: 'audio' as const,
+        thumbnail: null,
+        durationSeconds: 600,
+        publishedAt: null,
+        featured: false,
+        categorySlugs: [],
+        creator: { id: 'c', name: null },
+      },
+      week: null,
+      month: portal('deep'),
+    },
+  };
+  const first = (when: string) =>
+    root.querySelector(`.pn-turn--${when} .pn-first`);
+
+  it('names one thing for the night, and nothing where there is none', async () => {
+    await show({ gives: Promise.resolve(gives) });
+    expect(first('night')?.textContent).toContain('Whispers');
+    expect(first('night')?.querySelector('a')?.getAttribute('href')).toContain(
+      'whispers'
+    );
+    expect(first('week')).toBeNull();
+    expect(first('month')?.textContent).toContain('Portal deep');
+    expect(first('season')).toBeNull();
+    expect(first('year')).toBeNull();
+    expect(text()).toContain(
+      'Six pieces and two portals, for as long as you stay.'
+    );
+  });
+
+  it('is never waited for: the price and its button stand without it', async () => {
+    await show({ gives: new Promise(() => {}), isAuthenticated: true });
+    expect(heart()?.querySelector('.pn-price b')?.textContent).toBe('£15');
+    expect(test('tier-cta-subscribe')).toHaveLength(1);
+    expect(text()).toContain(m.drawn_plans_gives_all({ plan: 'Soul Path' }));
+  });
+
+  it('says nothing of it when it could not be read', async () => {
+    await show({ gives: Promise.reject(new Error('down')) });
+    expect(root.querySelector('.pn-first')).toBeNull();
+    expect(text()).toContain(m.drawn_plans_gives_all({ plan: 'Soul Path' }));
+    expect(root.querySelector('.dr-quiet')).toBeNull();
+  });
+});
+
+describe('a payment that is due, or looked into', () => {
+  const costs = () =>
+    [...root.querySelectorAll('button')].filter((button) =>
+      /^tier-cta-(switch|switch-interval|subscribe)$/.test(
+        button.dataset.testid ?? ''
+      )
+    );
+
+  it.each([
+    ['is due', { status: 'past_due' }],
+    ['is in dispute', { disputedAt: '2026-12-20T00:00:00.000Z' }],
+  ])('offers no move that costs while one %s, by the month or the year', async (_what, more) => {
+    await show(
+      {
+        isAuthenticated: true,
+        tiers: SEVERAL,
+        currentSubscription: holds('Root', more),
+      },
+      true
+    );
+    expect(costs()).toEqual([]);
+    choose(m.drawn_mb_offer_a_year());
+    expect(costs()).toEqual([]);
+    expect(asked()).toEqual([]);
+  });
+
+  it('says why, once, when it is in dispute', async () => {
+    await show(
+      {
+        isAuthenticated: true,
+        currentSubscription: holds('Soul Path', { disputedAt: '2026-12-20' }),
+      },
+      true
+    );
+    expect(heart()?.textContent).toContain(m.drawn_plans_disputed());
+  });
+});
+
 describe('what else it reads', () => {
   it('names the plans that have the piece somebody came from', async () => {
     await show({
@@ -489,6 +659,15 @@ describe('what else it reads', () => {
     expect(
       [...root.querySelectorAll('dt')].map((dt) => dt.textContent)
     ).toEqual(['Is it for me?']);
+  });
+
+  it('says the plans were not read, and not that there are none', async () => {
+    await show({ tiers: [], tiersFailed: true });
+    expect(text()).toContain(m.drawn_plans_unread());
+    expect(text()).not.toContain(m.drawn_plans_none());
+    expect(
+      root.querySelector('#price a')?.hasAttribute('data-sveltekit-reload')
+    ).toBe(true);
   });
 
   it('says so when there is no plan, and when plans are switched off', async () => {

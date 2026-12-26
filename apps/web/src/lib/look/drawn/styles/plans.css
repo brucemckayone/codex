@@ -48,7 +48,9 @@
 
 /* ── a year, ring by ring ── */
 .pn-turn{position:relative;isolation:isolate;display:grid;min-height:84svh;padding-block:clamp(3rem,10svh,7rem);overflow:clip;color:var(--color-text)}
-.pn-turn>.dr-wrap{display:grid;align-content:center;justify-items:start}
+.pn-turn>.dr-wrap{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:1.8rem 6cqw;align-content:center;align-items:end;justify-items:start}
+/* one thing the plan has, by its own card */
+.pn-first{width:min(100%,24rem)}.pn-turn--month .pn-first{grid-column:1;width:min(100%,21rem)}.pn-turn .cd__t{font-size:clamp(1.45rem,2cqw,2rem);line-height:1.14}
 .pn-say{margin-top:clamp(1.1rem,2.6svh,1.9rem);max-width:17em;font:500 clamp(1.35rem,2.05cqw,2.1rem)/1.36 var(--font-heading);letter-spacing:-.012em;text-wrap:balance}
 .pn-say+p{margin-top:clamp(1.8rem,5svh,3.4rem)}
 /* What is drawn goes out at both ends of a part, so one part's rings are never cut by the next. */
@@ -58,9 +60,9 @@
 [data-theme='dark'] .pn-turn--night::before{background:linear-gradient(transparent,var(--color-background) 24svh,var(--color-background) calc(100% - 24svh),transparent)}
 .pn-turn--night .pn-tree{left:42%;top:6svh;width:max(96cqw,120svh);translate:-50% -56%;background:var(--color-text)}
 .pn-turn--night>.dr-wrap{align-content:end}
-.pn-turn--week>.dr-wrap{align-content:start}.pn-turn--week .pn-tree{left:50%;top:56%;width:max(104cqw,120svh);margin-left:calc(max(104cqw,120svh)/-2)}
+.pn-turn--week>.dr-wrap{align-content:start;align-items:start}.pn-turn--week .pn-tree{left:50%;bottom:calc(34svh - max(104cqw,120svh));width:max(104cqw,120svh);margin-left:calc(max(104cqw,120svh)/-2)}
 .pn-turn--month .pn-tree{right:-22cqw;bottom:-34svh;width:max(74cqw,96svh)}
-.pn-turn--season .pn-tree{left:-24cqw;top:50%;width:min(66cqw,120svh);translate:0 -52%}.pn-turn--season>.dr-wrap{padding-left:50cqw}
+.pn-turn--season .pn-tree{left:-24cqw;top:50%;width:min(66cqw,120svh);translate:0 -52%}.pn-turn--season>.dr-wrap{padding-left:50cqw;grid-template-columns:minmax(0,1fr)}
 .pn-turn--year{min-height:100svh}.pn-turn--year .pn-turn__t{-webkit-mask:none;mask:none}.pn-turn--year .pn-tree{right:3cqw;top:50%;width:min(50cqw,92svh);translate:0 -50%}
 
 /* ── the heart: the rings open round whatever stands in it, and grow with it ── */
@@ -115,9 +117,9 @@
  .pn-top{min-height:0;gap:0;padding-block:calc(var(--bar) + .6rem) 3rem}.org-layout[data-look='drawn'] .pn-top h1{font-size:15.6cqw}.pn-top .pn-tree{position:relative;right:auto;top:auto;order:1;width:min(84cqw,46svh);margin:1.6rem auto;translate:none}.pn-top__w{order:2;max-width:none}
  .pn[data-has] .pn-top{padding-block:calc(var(--bar) + .6rem) 1rem}.pn[data-has] .pn-top .pn-tree{display:none}.pn[data-has] .pn-top__w{margin-top:1rem}.org-layout[data-look='drawn'] .pn[data-has] .pn-top h1{font-size:13cqw}
  .pn-say{max-width:none;font-size:1.32rem}
- .pn-turn{min-height:80svh}.pn-turn--year{min-height:92svh}.pn-turn__t{-webkit-mask-image:linear-gradient(transparent,#000 9svh,#000 calc(100% - 34svh),transparent calc(100% - 20svh));mask-image:linear-gradient(transparent,#000 9svh,#000 calc(100% - 34svh),transparent calc(100% - 20svh))}.pn-turn--week .pn-turn__t{-webkit-mask-image:linear-gradient(transparent,#000 9svh,#000 calc(100% - 18svh),transparent);mask-image:linear-gradient(transparent,#000 9svh,#000 calc(100% - 18svh),transparent)}.pn-turn>.dr-wrap{align-content:end}.pn-turn--night{min-height:140svh}.pn-turn--night .pn-tree{width:190cqw;top:14svh;translate:-46% -42%}
- .pn-turn--week .pn-tree{top:50%;width:170cqw;margin-left:-85cqw}.pn-turn--week>.dr-wrap{align-content:start}
- .pn-turn--month .pn-tree{right:-52cqw;top:-26cqw;bottom:auto;width:150cqw}.pn-turn--season>.dr-wrap{padding-left:var(--space-page)}.pn-turn--season .pn-tree{left:-62cqw;top:-10cqw;width:130cqw;translate:none}
+ .pn-turn{min-height:80svh}.pn-turn--year{min-height:92svh}.pn-turn__t{-webkit-mask-image:linear-gradient(transparent,#000 9svh,#000 calc(100% - 34svh),transparent calc(100% - 20svh));mask-image:linear-gradient(transparent,#000 9svh,#000 calc(100% - 34svh),transparent calc(100% - 20svh))}.pn-turn--week .pn-turn__t{-webkit-mask-image:linear-gradient(transparent,#000 9svh,#000 calc(100% - 18svh),transparent);mask-image:linear-gradient(transparent,#000 9svh,#000 calc(100% - 18svh),transparent)}.pn-turn>.dr-wrap{grid-template-columns:minmax(0,1fr);gap:1.4rem;align-content:end}.pn-first,.pn-turn--month .pn-first{width:100%}.pn-turn--night{min-height:140svh}.pn-turn--night .pn-tree{width:190cqw;top:14svh;translate:-46% -42%}
+ .pn-turn--week{padding-bottom:46svh}.pn-turn--week .pn-tree{bottom:calc(38svh - 170cqw);width:170cqw;margin-left:-85cqw}.pn-turn--week>.dr-wrap{align-content:start}
+ .pn-turn--month>.dr-wrap{padding-top:92cqw}.pn-turn--month .pn-tree{right:-52cqw;top:-26cqw;bottom:auto;width:150cqw}.pn-turn--season>.dr-wrap{padding-left:var(--space-page)}.pn-turn--season .pn-tree{left:-62cqw;top:-10cqw;width:130cqw;translate:none}
  .pn-turn--year .pn-tree{right:auto;left:50%;top:7svh;width:min(86cqw,46svh);translate:-50% 0}
  .pn-heart{padding-block:clamp(8rem,28svh,15rem)}.pn-heart__in{min-height:0}.pn-heart__in::before{inset:-80% -128%}.pn-heart__in::after{inset:-20% -16%}.pn-heart :is(.pn-or,.pn-desc,.pn-has){max-width:19em}
  .pn-others li,.pn-ask dl>div{grid-template-columns:minmax(0,1fr)}.pn-others__a{justify-items:start;text-align:left}
@@ -126,5 +128,5 @@
  .pn-end{padding-top:min(104cqw,60svh)}.pn-end .pn-tree{width:min(92cqw,54svh)}
 }
 /* very large text on a narrow screen: a drawing has a place of its own over the words, and none lies behind them */
-@container pn (max-width:19rem){.pn-turn{min-height:0}.pn-turn>.pn-turn__t{position:relative;inset:auto;height:84cqw;margin-bottom:1.4rem;-webkit-mask:none;mask:none}.pn-turn>.pn-turn__t .pn-tree{inset:0 auto auto 50%;width:80cqw;margin:0;translate:-50% 0}.pn-row{grid-template-columns:minmax(0,1fr)}.pn-row__p{max-width:14rem}.pn-row:not(:has(.pn-row__p)) h3{grid-column:auto}}
+@container pn (max-width:19rem){.pn-turn{min-height:0}.pn-turn--week{padding-bottom:3rem}.pn-turn--month>.dr-wrap{padding-top:0}.pn-turn>.pn-turn__t{position:relative;inset:auto;height:84cqw;margin-bottom:1.4rem;-webkit-mask:none;mask:none}.pn-turn>.pn-turn__t .pn-tree{inset:0 auto auto 50%;width:80cqw;margin:0;translate:-50% 0}.pn-row{grid-template-columns:minmax(0,1fr)}.pn-row__p{max-width:14rem}.pn-row:not(:has(.pn-row__p)) h3{grid-column:auto}}
 @media (max-width:30rem){.pn-ch{padding-inline:1.2rem}}

@@ -6167,7 +6167,7 @@
   "drawn_plans_look": "One at a time",
   "drawn_plans_look_say": "Every piece has a page of its own, and says there how it is had.",
   "drawn_plans_look_go": "See what there is",
-  "drawn_plans_keep_say": "A portal to keep. You pay once, and it stays yours.",
+  "drawn_plans_keep_say": "You pay once, and a portal stays yours.",
   "drawn_plans_keep_go": "See the portals",
   "drawn_plans_a_month": "{price} a month",
   "drawn_plans_a_month_say": "Everything that comes with {plan}, for as long as you stay.",
@@ -6213,5 +6213,9 @@
   "drawn_explore_films_late": "The films are not in yet.",
   "drawn_explore_recordings_late": "The recordings are not in yet.",
   "drawn_explore_reads_late": "The reads are not in yet.",
-  "drawn_topics_late": "The topics are not in yet."
+  "drawn_topics_late": "The topics are not in yet.",
+  "drawn_plans_gives_counted": "{held}, for as long as you stay.",
+  "drawn_plans_disputed": "A payment for your plan is being looked into. Until that is settled, it cannot be changed.",
+  "drawn_plans_disputed_short": "Not while a payment is looked into",
+  "drawn_player_choice": "Choose for this one"
 }

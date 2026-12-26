@@ -120,12 +120,13 @@ describe('the portals', () => {
     expect(fromPrice([])).toBeNull();
   });
 
-  it('are counted only when all of them were read', () => {
-    expect(givesWords('Soul Path', 2, false)).toMatch(/^Two portals, /);
-    expect(givesWords('Soul Path', 1, false)).toMatch(/^One portal, /);
-    const uncounted = m.drawn_plans_gives_all({ plan: 'Soul Path' });
-    expect(givesWords('Soul Path', 2, true)).toBe(uncounted);
-    expect(givesWords('Soul Path', 0, false)).toBe(uncounted);
+  it('are counted with the pieces, and nothing is when that is not known', () => {
+    expect(givesWords('Soul Path', 'six pieces and two portals')).toBe(
+      'Six pieces and two portals, for as long as you stay.'
+    );
+    expect(givesWords('Soul Path', '')).toBe(
+      m.drawn_plans_gives_all({ plan: 'Soul Path' })
+    );
   });
 
   it('say what they hold, when they hold anything', () => {
@@ -219,6 +220,17 @@ describe('the words on its button', () => {
     string,
   ][])('is said, with nothing to press: %o', (act, said) => {
     expect(words(act)).toEqual({ said });
+  });
+
+  it('offers no move while a payment for their plan is looked into', () => {
+    const held = (act: PlanAct) =>
+      actWords({ act }, 'Soul Path', 'year', true, true);
+    const said = { said: m.drawn_plans_disputed_short() };
+    expect(held({ kind: 'switch', way: 'down' })).toEqual(said);
+    expect(held({ kind: 'switch-interval' })).toEqual(said);
+    expect(held({ kind: 'update-payment' })).toEqual({
+      press: m.pricing_update_payment(),
+    });
   });
 
   it('is nothing where its label has said it: theirs, and one that waits', () => {

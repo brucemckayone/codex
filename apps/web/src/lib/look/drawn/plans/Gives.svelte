@@ -1,16 +1,17 @@
 <!--
   @component What a plan gives: the portals that come with it, one to a line,
-  each opening its own page; and what there is here to look round. The page
-  does not read which pieces a plan has, so it does not say how many.
+  each opening its own page; and what there is here to look round. How many
+  pieces it opens comes after the page and is never waited for: until then, and
+  where it is not known, the same is said without a number.
 -->
 <script lang="ts">
   import { page } from '$app/state';
   import { Skeleton } from '$lib/components/ui/Skeleton';
   import Awaits from '$lib/components/ui/Skeleton/Awaits.svelte';
-  import { PORTALS_PAGE_LIMIT } from '$lib/org-copy/sets';
   import { buildJourneyUrl } from '$lib/utils/subdomain';
   import * as m from '$paraglide/messages';
   import Engraving from '../parts/Engraving.svelte';
+  import type { PlanGives } from './holds';
   import type { PlansRead } from './read';
   import { givesWords, portalsWith, portalWords, whatIsHere } from './words';
 
@@ -18,18 +19,26 @@
     plan: { id: string; name: string };
     portals: PlansRead['portals'];
     stats: PlansRead['stats'];
+    /** What this plan opens, once that is in; null where it was not read. */
+    given: Promise<PlanGives | null>;
   }
 
-  const { plan, portals, stats }: Props = $props();
+  const { plan, portals, stats, given }: Props = $props();
   const uid = $props.id();
   const BONES = [0, 1];
 </script>
 
 <section class="pn-gives dr-wrap" id="what" aria-labelledby="{uid}-h">
   <h2 id="{uid}-h">{m.drawn_plans_gives()}</h2>
+  <p class="pn-lead">
+    <Awaits value={given} as="span">
+      {#snippet waiting()}{givesWords(plan.name, '')}{/snippet}
+      {#snippet children(gives)}{givesWords(plan.name, gives?.counted ?? '')}{/snippet}
+    </Awaits>
+    {m.drawn_plans_gives_more()}
+  </p>
   <Awaits value={portals}>
     {#snippet waiting()}
-      <p class="pn-lead" aria-hidden="true"><Skeleton words={74} /></p>
       <ul class="pn-list" aria-hidden="true">
         {#each BONES as i (i)}
           <li>
@@ -44,7 +53,6 @@
     {/snippet}
     {#snippet children(all)}
       {@const come = portalsWith(all, plan.id)}
-      <p class="pn-lead">{givesWords(plan.name, come.length, all.length >= PORTALS_PAGE_LIMIT)} {m.drawn_plans_gives_more()}</p>
       {#if come.length > 0}
         <ul class="pn-list">
           {#each come as portal (portal.pageId)}
