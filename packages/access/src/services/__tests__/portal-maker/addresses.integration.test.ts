@@ -1,5 +1,5 @@
 /** The address of a portal, which moves at once: it is no part of a draft. */
-import { courses, landingPages } from '@codex/database/schema';
+import { courses, landingPages, portalAddresses } from '@codex/database/schema';
 import { setupTestDatabase, teardownTestDatabase } from '@codex/test-utils';
 import {
   type PortalReadersWorld,
@@ -88,6 +88,30 @@ it('of two that want one at the same moment, one has it', async () => {
   expect(both.find(({ status }) => status === 'rejected')).toMatchObject({
     reason: { statusCode: 409 },
   });
+});
+
+it('a second page that moves leaves the first one its old links', async () => {
+  const first = world.slug('portal-live');
+  const { id: copy } = await journey.duplicateJourneyPage(
+    world.orgId,
+    me,
+    world.id('page live')
+  );
+  // It was public once, and its address leads to the portal that sells it all.
+  const [page] = await db
+    .update(landingPages)
+    .set({ publishedAt: new Date() })
+    .where(eq(landingPages.id, copy))
+    .returning();
+  const second = page?.slug ?? '';
+  await db.insert(portalAddresses).values({
+    organizationId: world.orgId,
+    slug: second,
+    courseId: world.portal('live'),
+  });
+  expect(await leadsTo(second)).toEqual({ slug: first });
+  await move(copy, 'bone-deep');
+  expect(await leadsTo(second)).toEqual({ slug: first });
 });
 
 it('moves a second page alone, which is a portal of its own then', async () => {

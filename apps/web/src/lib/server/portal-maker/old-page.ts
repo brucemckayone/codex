@@ -294,7 +294,11 @@ export function documentOfOldPage(
     faq,
     off: [...off],
     page: design.page ?? null,
-    choices: Object.keys(today).length > 0 ? { today } : {},
+    choices: {
+      ...(Object.keys(today).length > 0 ? { today } : {}),
+      // The one answer of the old page that another page asks for too.
+      ...(design.world ? { through: { world: design.world } } : {}),
+    },
     cover: takes ? { ...old.firstPicture, drawn: null } : old.cover,
     firstPicture: takes ? null : old.firstPicture,
     // The clip plays where there is no film, unless the page was told not to.

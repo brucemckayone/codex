@@ -3,8 +3,13 @@
  * One that no document names is deleted a week after it was let go of, and one
  * that any names never is.
  */
+
+import type { R2Service } from '@codex/cloudflare-clients';
 import { courses, orphanedImageFiles } from '@codex/database/schema';
 import {
+  type DraftPicture,
+  draftPictureFiles,
+  ImageProcessingService,
   OrphanedFileService,
   pageImageKeyOfObject,
 } from '@codex/image-processing';
@@ -15,9 +20,17 @@ import {
   portalReadersWorld,
 } from '@codex/test-utils/portal-readers-world';
 import { eq, like, or } from 'drizzle-orm';
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import type { PicturePlace } from '../../portal-maker/portal-maker-service';
-import { docOf, makerOn, stageOf } from '../helpers/portal-maker';
+import { docOf, makerOn, PICTURES, stageOf } from '../helpers/portal-maker';
 
 const db = setupTestDatabase();
 const maker = makerOn(db);
@@ -29,12 +42,9 @@ let live: string;
 
 /** Every key here stands in a folder of one of these. */
 const mine = () => [live, world.id('new stage'), world.id('page live')];
-const clear = () =>
-  db
-    .delete(orphanedImageFiles)
-    .where(
-      or(...mine().map((id) => like(orphanedImageFiles.r2Key, `%${id}%`)))
-    );
+const ofMine = () =>
+  or(...mine().map((id) => like(orphanedImageFiles.r2Key, `%${id}%`)));
+const clear = () => db.delete(orphanedImageFiles).where(ofMine());
 
 beforeEach(async () => {
   world = await portalReadersWorld(db, 'maker-pictures');
@@ -53,8 +63,12 @@ const save = (id: string, rev: number, over: Partial<PortalDoc> = {}) =>
 const sized = (base: string) => `${base}/1200x800-0f0f0f0f`;
 const picture = (key: string) => ({ key, w: 1200, h: 800 });
 
+/** What an upload leaves behind: its files are known, and nothing names them. */
+const upload = (...pictures: DraftPicture[]) =>
+  sweep.recordForDraft(draftPictureFiles(pictures));
+
 /** The folders the clean-up would look at so many days from now, and delete. */
-async function gone(days: number): Promise<string[]> {
+async function gone(days: number, settle = false): Promise<string[]> {
   const due = await sweep.getPendingOrphans(
     5000,
     new Date(Date.now() + days * DAY)
@@ -72,7 +86,11 @@ async function gone(days: number): Promise<string[]> {
           : await sweep.isStillFolderReferenced(orphan, folder);
     // Not placed is not decided: the clean-up would leave it for good.
     expect(used, r2Key).not.toBeNull();
-    if (used) continue;
+    if (used) {
+      // As the clean-up does, and never looks at that row again.
+      if (settle) await sweep.markRetained(orphan.id, 'in use');
+      continue;
+    }
     folders.add(imageType === 'course_engraving' ? r2Key : folder);
   }
   return [...folders].sort();
@@ -103,9 +121,9 @@ const placed: Record<
 describe.each(['cover', 'guide', 'stage'] as const)('a %s', (kind) => {
   it('waits a week for a save to name it, and is gone if none does', async () => {
     const [place, key, naming] = placed[kind]();
-    const spot = await maker.spotFor(world.orgId, live, place);
+    await maker.spotFor(world.orgId, live, place);
     expect(
-      await maker.kept(spot, place, { key, url: 'https://pictures.test/a' })
+      await maker.kept(place, { key, url: 'https://pictures.test/a' })
     ).toEqual({ key, w: 1200, h: 800, address: 'https://pictures.test/a' });
     expect(await gone(6)).toEqual([]);
     expect(await gone(8)).toEqual([key]);
@@ -115,6 +133,7 @@ describe.each(['cover', 'guide', 'stage'] as const)('a %s', (kind) => {
 
   it('that a save lets go of has a week from then, for an undo', async () => {
     const [, key, naming] = placed[kind]();
+    await upload({ key });
     await save(live, 0, naming(key));
     expect(await gone(8)).toEqual([]);
     await save(live, 1);
@@ -134,6 +153,7 @@ describe.each(['cover', 'guide', 'stage'] as const)('a %s', (kind) => {
 
   it('goes with a draft that is thrown away, unless it is live', async () => {
     const [, key, naming] = placed[kind]();
+    await upload({ key });
     await save(live, 0, naming(key));
     await maker.discard(world.orgId, live, me, 1, undefined);
     expect(await gone(8)).toEqual([key]);
@@ -149,6 +169,7 @@ describe.each(['cover', 'guide', 'stage'] as const)('a %s', (kind) => {
 it('an old page’s first picture can become the cover, and be let go', async () => {
   const key = sized(`courses/${live}/hero`);
   const picked = { ...picture(key), drawn: null };
+  await upload({ key });
   await save(live, 0, { firstPicture: picture(key) });
   await save(live, 1, { cover: picked });
   expect(await gone(8)).toEqual([]);
@@ -172,9 +193,10 @@ it('a page’s own picture has the size it was uploaded in', async () => {
   expect(spot.pageId).toBe(world.id('page live'));
   const key = `landing-pages/${spot.pageId}/images/${world.id('an image')}`;
   expect(
-    await maker.kept(spot, place, { key, url: 'a', width: 40, height: 30 })
+    await maker.kept(place, { key, url: 'a', width: 40, height: 30 })
   ).toEqual({ key, w: 40, h: 30, address: 'a' });
   const naming = { choices: { breath: { world: picture(key) } } };
+  await upload({ key });
   await save(live, 0, naming);
   await save(live, 1);
   expect(await gone(6)).toEqual([]);
@@ -188,7 +210,7 @@ it('a cover drawn again lets the last two drawings go, and not the cover', async
   const drawn = (word: string | null) => ({
     cover: { ...picture(key), drawn: word },
   });
-  await maker.drawn(live, key, 'mono-aaaaaaaa');
+  await maker.drawn(key, 'mono-aaaaaaaa');
   await save(live, 0, drawn('mono-aaaaaaaa'));
   expect(await gone(8)).toEqual([]);
   await save(live, 1, drawn('mono-bbbbbbbb'));
@@ -200,18 +222,110 @@ it('a cover drawn again lets the last two drawings go, and not the cover', async
   expect(await gone(8)).toEqual(first);
 });
 
-it('a copy lets go of nothing that stands in the first one’s folder', async () => {
-  const key = sized(`courses/${live}/cover`);
-  const { id } = await maker.make(world.orgId, me, {
-    doc: docOf({ cover: { ...picture(key), drawn: null } }),
+/** Today's builder, and what it deletes. */
+function builder() {
+  const remove = vi.fn(async () => {});
+  const images = new ImageProcessingService({
+    db,
+    environment: 'test',
+    r2Service: { delete: remove } as unknown as R2Service,
+    r2PublicUrlBase: PICTURES,
+    orphanedFileService: sweep,
   });
-  await save(id, 1);
-  expect(await gone(8)).toEqual([]);
-  // And while the copy names it, the first can't lose it for them both.
-  await save(id, 2, { cover: { ...picture(key), drawn: null } });
-  await save(live, 0, { cover: { ...picture(key), drawn: null } });
+  return { images, remove };
+}
+
+it('a drawing today’s builder drops stays while a draft names it', async () => {
+  const key = sized(`courses/${live}/cover`);
+  const drawn = (word: string | null) => ({
+    cover: { ...picture(key), drawn: word },
+  });
+  const { images, remove } = builder();
+  await save(live, 0, drawn('mono-aaaaaaaa'));
+  await images.dropCoverEngraving({
+    courseId: live,
+    coverImageKey: key,
+    word: 'mono-aaaaaaaa',
+  });
+  expect(remove).not.toHaveBeenCalled();
+  expect(await gone(8, true)).toEqual([]);
+  await save(live, 1, drawn(null));
+  expect(await gone(6)).toEqual([]);
+  expect(await gone(8)).toEqual([
+    `${key}/mono-aaaaaaaa-dark.webp`,
+    `${key}/mono-aaaaaaaa-paper.webp`,
+  ]);
+});
+
+describe('a picture that a copy names too', () => {
+  const cover = (key: string) => ({ cover: { ...picture(key), drawn: null } });
+  const copyOf = async (key: string) =>
+    (await maker.make(world.orgId, me, { doc: docOf(cover(key)) })).id;
+  /** The first portal's, with a copy of it that names the same cover. */
+  async function shared() {
+    const key = sized(`courses/${live}/cover`);
+    await upload({ key });
+    await save(live, 0, cover(key));
+    return { key, copy: await copyOf(key) };
+  }
+
+  it('is there for the one when the other lets go of it', async () => {
+    const { key, copy } = await shared();
+    await save(live, 1);
+    expect(await gone(8)).toEqual([]);
+    await save(live, 2, cover(key));
+    await save(copy, 1);
+    expect(await gone(8)).toEqual([]);
+  });
+
+  it('goes a week after the last of them lets go, whichever that is', async () => {
+    const { key, copy } = await shared();
+    await save(live, 1);
+    // The clean-up finds it in use, and is done with what it was told.
+    expect(await gone(8, true)).toEqual([]);
+    await save(copy, 1);
+    expect(await gone(6)).toEqual([]);
+    expect(await gone(8)).toEqual([key]);
+  });
+
+  it('goes then too when today’s builder replaced it meanwhile', async () => {
+    const key = sized(`courses/${live}/cover`);
+    const { images, remove } = builder();
+    // Uploaded in today's builder: nothing was written down of it.
+    const copy = await copyOf(key);
+    await images.deleteDroppedStill({
+      imageType: 'course_cover',
+      entityType: 'course',
+      entityId: live,
+      droppedKey: key,
+    });
+    expect(remove).not.toHaveBeenCalled();
+    expect(await gone(8, true)).toEqual([]);
+    await save(copy, 1);
+    expect(await gone(8)).toEqual([key]);
+  });
+});
+
+it('a key that no upload made is never handed to the clean-up', async () => {
+  const page = `landing-pages/${world.id('page live')}`;
+  await save(live, 0, {
+    cover: {
+      ...picture(sized(`courses/${live}/cover`)),
+      drawn: 'mono-aaaaaaaa',
+    },
+    stages: [
+      stageOf(stage(), [], {
+        picture: picture(sized(`course-stages/${stage()}/picture`)),
+      }),
+    ],
+    choices: {
+      breath: { world: picture(`${page}/images/${world.id('made up')}`) },
+    },
+  });
   await save(live, 1);
-  expect(await gone(8)).toEqual([]);
+  expect(await db.select().from(orphanedImageFiles).where(ofMine())).toEqual(
+    []
+  );
 });
 
 it('a stage’s picture is for a stage of this portal, or for a new one', async () => {

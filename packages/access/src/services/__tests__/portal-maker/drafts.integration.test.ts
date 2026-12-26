@@ -5,12 +5,14 @@
 import {
   courseStages,
   courses,
+  courseTierAccess,
   landingPages,
   portalDrafts,
 } from '@codex/database/schema';
 import type { OrphanedFileService } from '@codex/image-processing';
 import { setupTestDatabase, teardownTestDatabase } from '@codex/test-utils';
 import {
+  dropPlansOf,
   type Portal,
   type PortalReadersWorld,
   portalReadersWorld,
@@ -361,6 +363,26 @@ describe('a second page of one course', () => {
     expect((await open(copy)).draft).toEqual(doc);
   });
 
+  it('isn’t split off while it is being published', async () => {
+    const copy = await duplicate('live');
+    let saved: Promise<unknown> = Promise.resolve();
+    await db.transaction(async (tx) => {
+      await tx
+        .update(landingPages)
+        .set({ status: 'published', publishedAt: new Date() })
+        .where(eq(landingPages.id, copy));
+      // It has read a draft, and waits for the page.
+      saved = save(copy, 0).catch((error) => error);
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    });
+    expect(await saved).toMatchObject({ statusCode: 409 });
+    expect(await pageOf(copy)).toMatchObject({
+      status: 'published',
+      subjectId: world.portal('live'),
+    });
+    expect(await courseOf(copy)).toBeUndefined();
+  });
+
   it('can’t be saved while both are public', async () => {
     const copy = await duplicate('live');
     await db
@@ -373,5 +395,83 @@ describe('a second page of one course', () => {
       .from(portalDrafts)
       .where(eq(portalDrafts.organizationId, world.orgId));
     expect(drafts).toEqual([]);
+  });
+});
+
+describe('today’s builder, beside a draft', () => {
+  const first = () => world.id('page neverOut');
+  const id = () => world.portal('neverOut');
+  /** Two pages of one course that nobody has seen, with nothing to pay for. */
+  async function twoPages() {
+    await db
+      .update(landingPages)
+      .set({ publishedAt: null })
+      .where(eq(landingPages.id, first()));
+    await dropPlansOf(db, [id()]);
+    await db
+      .delete(courseTierAccess)
+      .where(eq(courseTierAccess.courseId, id()));
+    await db
+      .update(courses)
+      .set({ priceCents: null })
+      .where(eq(courses.id, id()));
+    return duplicate('neverOut');
+  }
+  const stored = async (pageId: string) => {
+    const page = await journey.getJourneyForBuilder(world.orgId, pageId);
+    if (!page) throw new Error('no page');
+    return page;
+  };
+  const publish = async (pageId: string) =>
+    journey.saveJourneyPage(world.orgId, {
+      ...(await stored(pageId)),
+      status: 'published',
+    });
+  const remove = (pageId: string) =>
+    journey.deleteJourneyPage(world.orgId, pageId);
+
+  it('can’t hand it to another page of the same portal', async () => {
+    const second = await twoPages();
+    const doc = docOf({ line: 'Written for the first' });
+    await save(id(), 0, doc);
+    await expect(publish(second)).rejects.toMatchObject({
+      statusCode: 409,
+      message: expect.stringMatching(/portal maker/),
+    });
+    await expect(remove(first())).rejects.toMatchObject({ statusCode: 409 });
+    expect(await open(id())).toMatchObject({ state: 'draft', draft: doc });
+    expect(await pageOf(second)).toMatchObject({ status: 'draft' });
+    // With no other page to take it, the first can go.
+    await remove(second);
+    await remove(first());
+  });
+
+  it('does as ever where there is none', async () => {
+    const second = await twoPages();
+    await publish(second);
+    expect(await pageOf(second)).toMatchObject({ status: 'published' });
+    await remove(first());
+  });
+
+  it('publishes the page that is being written, and saves the others', async () => {
+    const second = await twoPages();
+    await save(id(), 0);
+    await journey.saveJourneyPage(world.orgId, {
+      ...(await stored(second)),
+      title: 'Second',
+    });
+    await publish(first());
+    expect(await open(id())).toMatchObject({ state: 'live', rev: 1 });
+  });
+
+  it('moves no draft by moving a card', async () => {
+    const second = await twoPages();
+    await save(id(), 0);
+    await db
+      .update(landingPages)
+      .set({ sortOrder: -1 })
+      .where(eq(landingPages.id, second));
+    expect((await open(id())).rev).toBe(1);
+    expect((await open(second)).id).toBe(second);
   });
 });

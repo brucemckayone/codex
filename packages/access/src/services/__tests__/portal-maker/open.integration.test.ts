@@ -8,6 +8,7 @@ import {
   courseTestimonials,
   landingPages,
   mediaItems,
+  organizationMemberships,
   practiceCompletions,
   stagePractices,
 } from '@codex/database/schema';
@@ -219,6 +220,36 @@ describe('one opened', () => {
     } finally {
       await other.clear();
     }
+  });
+
+  it('names no film of somebody who only pays to be a member', async () => {
+    const payer = world.person('member');
+    await db.insert(organizationMemberships).values({
+      organizationId: world.orgId,
+      userId: payer,
+      role: 'subscriber',
+      status: 'active',
+    });
+    const film = world.id('a film of their own');
+    await db.insert(mediaItems).values({
+      id: film,
+      creatorId: payer,
+      title: 'Private',
+      mediaType: 'video',
+      status: 'uploading',
+      r2Key: `${world.slug('private')}/original`,
+    });
+    const id = world.portal('live');
+    await maker.save(world.orgId, id, me, {
+      rev: 0,
+      changes: 1,
+      doc: docOf({ film }),
+    });
+    expect((await open(id)).films[film]).toEqual({
+      title: '',
+      minutes: null,
+      gone: true,
+    });
   });
 
   it('opens all the same when its fee can’t be read', async () => {

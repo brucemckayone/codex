@@ -800,13 +800,36 @@ export class OrphanedFileService extends BaseService {
   }
 
   /**
-   * Have these files of a portal's draft looked at in a week, each from now:
-   * one that waits already starts its week again, for it was only just let go.
-   * A page's picture has a week of its own ({@link PAGE_IMAGE_GRACE_MS}).
+   * Have these files looked at in a week, each from now, because a portal's
+   * draft let go of them. Only files that this knows: every one that a draft was
+   * the first to name, or the last to hold, was recorded here when it was. A key
+   * in a draft is only text, and this queue is every space's.
    *
    * @param files - One per file (`draftPictureFiles`)
    */
   async waitOutDraft(files: RecordOrphanInput[]): Promise<void> {
+    if (files.length === 0) return;
+    const t = schema.orphanedImageFiles;
+    const rows = await this.db
+      .selectDistinct({ r2Key: t.r2Key })
+      .from(t)
+      .where(
+        inArray(
+          t.r2Key,
+          files.map(({ r2Key }) => r2Key)
+        )
+      );
+    const known = new Set(rows.map(({ r2Key }) => r2Key));
+    await this.recordForDraft(files.filter(({ r2Key }) => known.has(r2Key)));
+  }
+
+  /**
+   * The same for files that are known to be there: a draft's own upload, which
+   * nothing names yet, and one that its row lets go of while a draft still names
+   * it. One that waits already starts its week again.
+   * A page's picture has a week of its own ({@link PAGE_IMAGE_GRACE_MS}).
+   */
+  async recordForDraft(files: RecordOrphanInput[]): Promise<void> {
     await this.nominatePageImageObjects(
       files.filter(({ imageType }) => imageType === 'page_image')
     );

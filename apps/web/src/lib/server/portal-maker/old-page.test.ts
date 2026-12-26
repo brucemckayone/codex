@@ -138,6 +138,7 @@ describe('the words of an old page', () => {
           world: 'water',
           lettered: true,
         },
+        through: { world: 'water' },
       },
       cover: null,
       firstPicture: null,

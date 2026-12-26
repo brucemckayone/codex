@@ -383,7 +383,7 @@ describe('a picture', () => {
   };
 
   it('is stored as its own page stores one, then told to the service', async () => {
-    const cover = spot();
+    spot();
     spies.images.processCourseCover?.mockResolvedValue({
       coverImageKey: COVER,
       url: 'c',
@@ -396,7 +396,6 @@ describe('a picture', () => {
       expect.any(File)
     );
     expect(spies.maker.kept).toHaveBeenCalledWith(
-      cover,
       expect.objectContaining({ for: 'cover' }),
       { key: COVER, url: 'c' }
     );
@@ -423,7 +422,7 @@ describe('a picture', () => {
     expect((await upload('&for=choice')).status).toBe(201);
     // Under the page's id, and not the course's.
     expect(spies.images.processPageImage?.mock.calls[0]?.[0]).toBe(STAGE);
-    expect(spies.maker.kept?.mock.calls.at(-1)?.[2]).toEqual(image);
+    expect(spies.maker.kept?.mock.calls.at(-1)?.[1]).toEqual(image);
   });
 
   it('is not stored when there is no such portal here', async () => {
@@ -469,11 +468,7 @@ describe('a cover’s drawings', () => {
     expect(files).toEqual({ paper: expect.any(File), dark: expect.any(File) });
     // The last pair stays: the draft may still name it, and the live card.
     expect(await write('ink1-0f0f0f0f')).toEqual({ replaced: null });
-    expect(spies.maker.drawn).toHaveBeenCalledWith(
-      PORTAL,
-      COVER,
-      'ink1-0f0f0f0f'
-    );
+    expect(spies.maker.drawn).toHaveBeenCalledWith(COVER, 'ink1-0f0f0f0f');
   });
 
   it('are not kept for a cover whose files are gone', async () => {

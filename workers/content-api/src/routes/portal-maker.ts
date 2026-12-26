@@ -332,7 +332,7 @@ app.post(
         spot,
         asFile(ctx.files.picture)
       );
-      return portalMaker.kept(spot, place, stored);
+      return portalMaker.kept(place, stored);
     },
   })
 );
@@ -375,7 +375,7 @@ app.post(
         // The draft names it at its next save, and the last pair until then.
         async () => ({ replaced: null })
       );
-      await portalMaker.drawn(cover.courseId, key, drawn);
+      await portalMaker.drawn(key, drawn);
       return { drawn };
     },
   })

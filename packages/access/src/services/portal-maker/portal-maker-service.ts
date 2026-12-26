@@ -223,13 +223,13 @@ export class PortalMakerService extends BaseService {
     save: DraftSave
   ): Promise<PortalDraftSaved> {
     try {
-      const { portal, saved, dropped } = await this.transaction(async (tx) => {
+      const { saved, dropped } = await this.transaction(async (tx) => {
         const portal = await this.hold(tx, organizationId, portalId);
         const kept = await saveDraft(tx, organizationId, portal, userId, save);
         await this.nameAnew(tx, portal, save.doc.title.trim());
-        return { portal, ...kept };
+        return kept;
       });
-      await this.waitOut(portal, dropped);
+      await this.handOver('waitOutDraft', dropped);
       return saved;
     } catch (error) {
       this.handleError(error, 'PortalMaker.save');
@@ -250,7 +250,7 @@ export class PortalMakerService extends BaseService {
         const dropped = await discardDraft(tx, portal, userId, rev);
         return { portal, dropped };
       });
-      await this.waitOut(portal, dropped);
+      await this.handOver('waitOutDraft', dropped);
       return await this.open(organizationId, portal.id, pictureBase);
     } catch (error) {
       this.handleError(error, 'PortalMaker.discard');
@@ -383,7 +383,6 @@ export class PortalMakerService extends BaseService {
    * by its upload, and its key doesn't say its size.
    */
   async kept(
-    spot: PictureSpot,
     place: PicturePlace,
     stored: { key: string; url: string; width?: number; height?: number }
   ): Promise<PortalPictureKept> {
@@ -395,11 +394,7 @@ export class PortalMakerService extends BaseService {
         h: stored.height ?? null,
         address,
       };
-    await this.waitOut({ id: spot.courseId, page: { id: spot.pageId } }, [
-      place.for === 'stage'
-        ? { place: 'stage', key, stage: place.stageId }
-        : { place: place.for, key },
-    ]);
+    await this.handOver('recordForDraft', [{ key }]);
     return { ...(pictureOf(key) ?? { key, w: null, h: null }), address };
   }
 
@@ -428,10 +423,8 @@ export class PortalMakerService extends BaseService {
   }
 
   /** The drawings are stored, and no draft names them yet. */
-  async drawn(courseId: string, key: string, word: string): Promise<void> {
-    await this.waitOut({ id: courseId, page: { id: courseId } }, [
-      { place: 'drawing', key, word },
-    ]);
+  async drawn(key: string, word: string): Promise<void> {
+    await this.handOver('recordForDraft', [{ key, word }]);
   }
 
   // ── What they share ───────────────────────────────────────────────────────
@@ -514,23 +507,20 @@ export class PortalMakerService extends BaseService {
 
   /**
    * Hand pictures a draft doesn't name to the clean-up, which asks the drafts
-   * again before it takes one. The save has happened, so this never fails it.
+   * again before it takes one: those it let go of, or new ones it doesn't name
+   * yet. The draft is saved, so this never fails it.
    */
-  private async waitOut(
-    portal: { id: string; page: { id: string } },
+  private async handOver(
+    how: 'waitOutDraft' | 'recordForDraft',
     pictures: readonly DraftPicture[]
   ): Promise<void> {
-    const files = draftPictureFiles(
-      { courseId: portal.id, pageId: portal.page.id },
-      pictures
-    );
+    const files = draftPictureFiles(pictures);
     if (files.length === 0) return;
     try {
-      await this.orphans.waitOutDraft(files);
+      await this.orphans[how](files);
     } catch (error) {
       this.obs.error('Pictures of a portal draft are not tracked for cleanup', {
-        portalId: portal.id,
-        r2Keys: files.map(({ r2Key }) => r2Key),
+        r2Keys: files.map(({ r2Key }) => r2Key).slice(0, 20),
         error: error instanceof Error ? error.message : String(error),
       });
     }
