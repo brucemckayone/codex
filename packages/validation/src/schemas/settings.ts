@@ -36,7 +36,7 @@ import { frontJsonSchema } from './front';
  * Allowed MIME types for logo uploads
  * Only common web-safe image formats
  */
-import { FILE_SIZES, MIME_TYPES } from '@codex/constants';
+import { FILE_SIZES, MIME_TYPES, PLATFORM_NAME } from '@codex/constants';
 
 export type AllowedLogoMimeType =
   | typeof MIME_TYPES.IMAGE.PNG
@@ -276,7 +276,7 @@ export const DEFAULT_BRANDING: BrandingSettingsResponse = {
  * Used when organization has no contact_settings row
  */
 export const DEFAULT_CONTACT: ContactSettingsResponse = {
-  platformName: 'Codex Platform',
+  platformName: PLATFORM_NAME,
   supportEmail: 'support@example.com',
   contactUrl: null,
   timezone: 'UTC',

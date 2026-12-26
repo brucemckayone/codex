@@ -232,7 +232,7 @@ describe('Settings API Routes', () => {
       const result = await mockFacade.getContact();
 
       expect(result).toEqual(DEFAULT_CONTACT);
-      expect(result.platformName).toBe('Codex Platform');
+      expect(result.platformName).toBe('Revelations');
       expect(result.supportEmail).toBe('support@example.com');
       expect(result.timezone).toBe('UTC');
     });

@@ -103,12 +103,12 @@ describe('NotificationsService', () => {
 
     expect(result.success).toBe(true);
     expect(mockDb.query.emailTemplates.findMany).toHaveBeenCalled();
-    // Without org context, uses default branding (Codex)
+    // Without org context, uses the platform's own name
     expect(mockEmailProvider.send).toHaveBeenCalledWith(
       expect.objectContaining({
         to: 'user@example.com',
-        subject: 'Hello Codex',
-        html: expect.stringContaining('Welcome to Codex'),
+        subject: 'Hello Revelations',
+        html: expect.stringContaining('Welcome to Revelations'),
       }),
       expect.anything()
     );

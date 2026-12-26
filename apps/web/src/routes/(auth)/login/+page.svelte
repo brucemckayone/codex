@@ -7,6 +7,7 @@
   import Button from '$lib/components/ui/Button/Button.svelte';
   import Input from '$lib/components/ui/Input/Input.svelte';
   import Label from '$lib/components/ui/Label/Label.svelte';
+  import { pageTitle } from '$lib/utils/page-title';
   import * as m from '$paraglide/messages';
 
   const { data, form } = $props();
@@ -38,7 +39,7 @@
 </script>
 
 <svelte:head>
-  <title>{m.auth_signin_title()} | Codex</title>
+  <title>{pageTitle(m.auth_signin_title(), data.branding)}</title>
 </svelte:head>
 
 <AuthLayout title={m.auth_signin_title()}>
