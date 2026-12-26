@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { workerUrl } from '../helpers/workers';
 
 /**
  * Reset Password Form Integration Tests
@@ -11,6 +12,26 @@ import { expect, test } from '@playwright/test';
  * therefore have no display path; the previous client-validation tests have
  * been removed accordingly.
  */
+
+/**
+ * The token of the link the auth worker sent, read where it keeps it. Imported
+ * late: the database client is for Node alone.
+ */
+async function tokenSentTo(email: string): Promise<string> {
+  const { dbHttp, schema } = await import('@codex/database');
+  const { desc, eq } = await import('drizzle-orm');
+  const kept = await dbHttp
+    .select({ identifier: schema.verification.identifier })
+    .from(schema.verification)
+    .innerJoin(schema.users, eq(schema.users.id, schema.verification.value))
+    .where(eq(schema.users.email, email))
+    .orderBy(desc(schema.verification.createdAt));
+  const mine = kept.find(({ identifier }) =>
+    identifier.startsWith('reset-password:')
+  );
+  if (!mine) throw new Error(`no link was sent to ${email}`);
+  return mine.identifier.slice('reset-password:'.length);
+}
 
 test.describe('Reset Password Form', () => {
   test.describe('Without Token', () => {
@@ -141,18 +162,54 @@ test.describe('Reset Password Form', () => {
         timeout: 5000,
       });
     });
+  });
 
-    // Note: Success case requires valid token and auth backend
-    test.skip('shows success message after valid reset', async ({ page }) => {
-      await page.fill('input[name="_password"]', 'ValidPass123');
-      await page.fill('input[name="_confirmPassword"]', 'ValidPass123');
-      await page.click('button[type="submit"]');
+  test('a link sets a new password, once, and the old one no longer opens', async ({
+    page,
+  }) => {
+    const email = `e2e-reset-${Date.now()}@test.codex`;
+    const old = 'OldPass123!@#';
+    const fresh = 'NewPass456!@#';
+    const auth = workerUrl('AUTH');
+    const post = (path: string, data: object) =>
+      page.request.post(`${auth}${path}`, { data, headers: { Origin: auth } });
 
-      // Wait for success message (requires valid token + backend)
-      await expect(page.getByText(/Password reset successfully/)).toBeVisible();
-
-      // Should show sign in link
-      await expect(page.locator('a[href="/login"]')).toBeVisible();
+    const registered = await post('/api/test/fast-register', {
+      email,
+      password: old,
+      name: 'E2E Reset',
+      role: 'customer',
     });
+    expect(registered.ok(), await registered.text()).toBe(true);
+    const asked = await post('/api/auth/request-password-reset', { email });
+    expect(asked.ok(), await asked.text()).toBe(true);
+
+    // Registering signed this browser in; a forgotten password starts signed out.
+    await page.context().clearCookies();
+    const link = `/reset-password?token=${await tokenSentTo(email)}`;
+    const setPassword = async (password: string) => {
+      await page.goto(link);
+      await page.fill('input[name="_password"]', password);
+      await page.fill('input[name="_confirmPassword"]', password);
+      await page.click('button[type="submit"]');
+    };
+    await setPassword(fresh);
+    await expect(page.getByText(/Password reset successfully/)).toBeVisible();
+
+    // The same link again, as somebody who found the email would.
+    await setPassword('Another789!@#');
+    await expect(page.getByRole('alert')).toBeVisible();
+    await expect(page.getByText(/Password reset successfully/)).toBeHidden();
+
+    await page.goto('/login');
+    await page.fill('input[name="email"]', email);
+    await page.fill('input[name="password"]', old);
+    await page.click('button[type="submit"]');
+    await expect(page.getByRole('alert')).toBeVisible();
+
+    await page.fill('input[name="email"]', email);
+    await page.fill('input[name="password"]', fresh);
+    await page.click('button[type="submit"]');
+    await expect(page).toHaveURL(/\/library/, { timeout: 15000 });
   });
 });
