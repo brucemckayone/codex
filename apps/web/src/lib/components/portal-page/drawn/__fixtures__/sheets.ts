@@ -36,6 +36,8 @@ interface Said {
   weight: number;
   property: string;
   value: string;
+  /** The `@media` it stands in, if any. */
+  media: string;
 }
 
 /** Splits at commas, but not at those inside brackets. */
@@ -86,7 +88,7 @@ export function saidIn(css: string): Said[] {
   const text = css.replace(/\/\*[\s\S]*?\*\//g, '');
   const out: Said[] = [];
   let i = 0;
-  const walk = (parents: readonly string[] | null): void => {
+  const walk = (parents: readonly string[] | null, media = ''): void => {
     let piece = '';
     let deep = 0;
     for (; i < text.length; i++) {
@@ -102,7 +104,7 @@ export function saidIn(css: string): Said[] {
       if (c === '{') {
         i++;
         if (/^@(keyframes|font-face|property)/.test(own)) walk([]);
-        else if (own.startsWith('@')) walk(parents);
+        else if (own.startsWith('@')) walk(parents, `${media} ${own}`.trim());
         else
           walk(
             (parents ?? ['']).flatMap((parent) =>
@@ -111,7 +113,8 @@ export function saidIn(css: string): Said[] {
                   ? one.replaceAll('&', parent)
                   : `${parent} ${one}`.trim()
               )
-            )
+            ),
+            media
           );
         continue;
       }
@@ -123,6 +126,7 @@ export function saidIn(css: string): Said[] {
             weight: weightOf(selector),
             property: own.slice(0, at).trim(),
             value: own.slice(at + 1).trim(),
+            media,
           });
       if (c === '}') return;
     }

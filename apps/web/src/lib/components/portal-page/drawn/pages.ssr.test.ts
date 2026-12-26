@@ -33,6 +33,9 @@ const PAGES: Record<string, Component<DrawnPageProps>> = {
   through: (await import('./through/Through.svelte')).default,
 };
 const STATES = Object.keys(PORTALS) as PortalState[];
+/** What says where a thing stands, and how wide. */
+const PLACE =
+  /^(width|left|right|top|position|display|columns|grid-column|margin-(left|right))$/;
 
 it('asks this of every page that is offered', () => {
   expect(Object.keys(PAGES)).toEqual(expect.arrayContaining([...DRAWN_PAGES]));
@@ -201,6 +204,50 @@ describe.each(Object.keys(PAGES))('%s', (name) => {
           expect.arrayContaining(['--large', '--room'])
         );
       }
+    });
+
+    // The gathering's practices once stood in a column 88 px wide on every phone: the width for a wide window was said with one class more.
+    it('says nothing for a phone that a rule for every window outweighs', () => {
+      const sheet = pageFiles.find((one) => one.name === name)?.sheet ?? '';
+      const said = [...saidIn(shell), ...saidIn(sheet)].filter(
+        ({ selector }) => !selector.includes('::')
+      );
+      const lost = new Set<string>();
+      for (const input of [PORTALS.full, PORTALS.many, PORTALS.two]) {
+        const shown = page(input);
+        const root = shown.document.querySelector(`.dp-${name}`);
+        // As it is while its drawing runs.
+        for (const run of ['placed', 'held', 'run', 'walk'])
+          root?.setAttribute(`data-${run}`, '');
+        const met = new Map<string, Set<Element>>();
+        const of = (selector: string) => {
+          const had = met.get(selector) ?? new Set(shown.all(selector));
+          met.set(selector, had);
+          return had;
+        };
+        const PHONE = /^@media \(max-width: \d+px\)$/;
+        const here = said.filter(
+          ({ media, property }) =>
+            PLACE.test(property) &&
+            (!media.includes('width') || PHONE.test(media))
+        );
+        for (const property of new Set(here.map((one) => one.property)))
+          for (const el of shown.all('.dp *')) {
+            const about = here.filter(
+              (one) => one.property === property && of(one.selector).has(el)
+            );
+            const own = about.filter(({ media }) => PHONE.test(media));
+            if (!own.length) continue;
+            const wins = about.reduce((most, one) =>
+              one.weight >= most.weight ? one : most
+            );
+            if (!wins.media)
+              lost.add(
+                `${property}: ${own[own.length - 1].value} (${own[own.length - 1].selector}) loses to ${wins.value} (${wins.selector})`
+              );
+          }
+      }
+      expect([...lost]).toEqual([]);
     });
 
     // A space between letters is worked out where it is said, and handed down in pixels: said round the large letters, it is that of small ones.

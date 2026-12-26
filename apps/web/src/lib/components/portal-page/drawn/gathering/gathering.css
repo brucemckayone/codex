@@ -1492,13 +1492,14 @@
         left: var(--side);
         width: calc(318 / 390 * 100%);
       }
-      :is(.cross, .from-L) .pr {
+      /* As heavy as what every window is told about a practice, or a phone would have that width. */
+      .stage:is(.cross, .from-L) .pr {
         left: var(--side);
         width: calc(300 / 390 * 100%);
       }
-      .down .pr,
+      .stage.down .pr,
       .stage.deep :is(.head, .say, .pr),
-      .from-R :is(.head, .say, .pr) {
+      .stage.from-R :is(.head, .say, .pr) {
         left: calc(62 / 390 * 100%);
         width: calc(304 / 390 * 100%);
       }
