@@ -93,6 +93,23 @@ function plays() {
   player.onTime(media);
   flushSync();
 }
+/** A finger, down over the stage and off it. */
+function pullsDown(css: string) {
+  const at = (type: string, y: number, time: number) => {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperties(event, {
+      touches: {
+        value: type === 'touchend' ? [] : [{ clientX: 100, clientY: y }],
+      },
+      timeStamp: { value: time },
+    });
+    document.querySelector(css)?.dispatchEvent(event);
+  };
+  at('touchstart', 100, 0);
+  for (let i = 1; i <= 10; i++) at('touchmove', 100 + i * 40, i * 90);
+  at('touchend', 0, 990);
+  flushSync();
+}
 const press = (css: string) => {
   one(css).click();
   flushSync();
@@ -279,6 +296,21 @@ describe('on the whole screen', () => {
     canvas.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
     canvas.click();
     expect(media.pause).toHaveBeenCalledTimes(1);
+  });
+
+  it('is pulled off the whole screen by a finger', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('hover: none'),
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    await open();
+    room.set('full');
+    flushSync();
+    expect(document.documentElement.dataset.room).toBe('full');
+    pullsDown('.listen__c');
+    expect(document.documentElement.dataset.room).toBeUndefined();
+    expect(media.play).not.toHaveBeenCalled();
   });
 
   it('they stay while it is paused', async () => {

@@ -986,6 +986,13 @@ html[data-room='full'] .film {
   aspect-ratio: auto;
   clip-path: none;
 }
+/* A finger pulls it off again (`../player/pull.ts`): the page under it does not pan, nor is it loaded again. */
+html[data-room='full'] :is(.film, .listen) {
+  touch-action: pinch-zoom;
+}
+:is(.film, .listen)[data-pulled='whole'] {
+  transform-origin: 50% 0;
+}
 html[data-room='full'] .film__p > img {
   object-fit: contain;
 }

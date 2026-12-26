@@ -21,6 +21,7 @@
   import Ending from './Ending.svelte';
   import { SKIP, stepOf } from './far';
   import { isUnder } from './over';
+  import { pull } from './pull';
   import { room } from './room.svelte';
   import { pathTo } from './spiral/line';
   import type { Spiral } from './spiral/spiral';
@@ -151,6 +152,14 @@
       seen.disconnect();
     };
   });
+  /** On a phone the whole screen is pulled away: the mark goes on from where the finger left it. */
+  const pulled = pull({
+    whole: (from) => {
+      const k = from.width / innerWidth;
+      if (last) last = [from.left + last[0] * k, from.top + last[1] * k, last[2] * k];
+      room.set(null);
+    },
+  });
   let wasFull = false;
   $effect(() => {
     const is = full;
@@ -259,6 +268,7 @@
   data-head={head ? '' : undefined}
   aria-busy={asks}
   bind:this={box}
+  {@attach pulled}
   onpointermove={wake}
   onfocusin={wake}
   {onpointerdowncapture}

@@ -122,10 +122,11 @@ function grow({ el, film }: Standing, from: DOMRect): void {
   );
 }
 
-function set(next: Room | null): void {
+/** @param pulled Where a finger let it go, on the way out of the whole screen. */
+function set(next: Room | null, pulled?: DOMRect): void {
   if (next === is || (next && !stage)) return;
   if (next === 'full' && stage?.film && phonesOwn(stage.el)) return;
-  const from = stage?.el.getBoundingClientRect();
+  const from = pulled ?? stage?.el.getBoundingClientRect();
   is = shown = next;
   dress();
   void whole(stage?.film ?? false);
