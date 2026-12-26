@@ -6,6 +6,10 @@
  * the page is ready, and nothing more. With less movement, or where the water
  * is not drawn, nobody waits for a picture.
  *
+ * INTO FOR YOU THE SUN GOES ALONG: the page is let in under the water, and
+ * the sun ends where For you's own stands (`./carry`). Onto any other page the
+ * light opens, and leaves clean paper.
+ *
  * NOBODY IS KEPT. "Go straight in" stands there from the first moment, with
  * the focus (`./Shell.svelte`), and Back works at any.
  *
@@ -15,6 +19,7 @@ import { getContext, onDestroy, setContext } from 'svelte';
 import { onNavigate } from '$app/navigation';
 import { type OwnMoves, takeMoves } from '$lib/motion/own-moves';
 import { reducedMotion } from '$lib/motion/view-transition';
+import type { Lifted } from './carry';
 
 /** The water, as going in needs it (`./lake`). */
 export interface Water {
@@ -23,6 +28,8 @@ export interface Water {
   rise(ms: number): Promise<void>;
   /** The light opens, and leaves clean paper. */
   open(ms: number): Promise<void>;
+  /** Out of this page, to go along to the next. Null: it cannot. */
+  lift(): Lifted | null;
   /** A field needs them: a ring comes back to it. */
   back(field: Element): void;
 }
@@ -52,6 +59,15 @@ const SUN: OwnMoves = () => ({});
 
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
+/** What takes the sun along, and For you's own sky, read while it still comes up. */
+const readCarry = () =>
+  Promise.all([import('./carry'), import('../sky/horizon')]).then(
+    ([{ carryTheSun }, { bringTheSun }]) =>
+      (lifted: Lifted, ms: number, complete: Promise<void>) =>
+        carryTheSun(lifted, bringTheSun, ms, complete),
+    () => null
+  );
+
 export function createGoingIn() {
   let light = $state<Light>('night');
   let who = $state<keyof typeof TAKES | null>(null);
@@ -72,6 +88,7 @@ export function createGoingIn() {
   const here = new Promise<void>((done) => {
     isHere = done;
   });
+  let complete: Promise<void> = Promise.resolve();
   let held: Promise<void> | null = null;
   let letGo: () => void = () => {};
 
@@ -81,13 +98,14 @@ export function createGoingIn() {
     letGo();
   };
 
-  onNavigate(({ type }) => {
+  onNavigate(({ type, complete: done }) => {
     // Back is theirs to press at any moment.
     if (type === 'popstate') release();
     // Asked for again, last of all: opened from their email, the page has them
     // in before the look's own moves are read, and those took this one back.
     // The app's fade then stood over the sunrise, and stopped it.
     if (held) giveBack = takeMoves(SUN);
+    complete = done;
     isHere();
     return held ?? undefined;
   });
@@ -97,23 +115,27 @@ export function createGoingIn() {
     giveBack?.();
   });
 
-  async function sunrise(kind: keyof typeof TAKES) {
+  async function sunrise(kind: keyof typeof TAKES, address: string) {
     if (kind === 'first') await Promise.race([watered, wait(WATER_COMES)]);
     if (gone) return;
-    if (!water || reducedMotion()) {
+    // Held on to: taken away in the middle of it, it answers at once to all of this.
+    const lake = water;
+    if (!lake || reducedMotion()) {
       // Signing in, there is nothing to read that the next page does not say.
       if (kind === 'back') return;
       light = 'day';
       return wait(READ);
     }
+    const isForYou = new URL(address, location.href).pathname === '/';
+    const carry = isForYou ? readCarry() : null;
     light = 'turning';
-    water.hush(0);
+    lake.hush(0);
     await wait(WORDS_GO);
     const ms = TAKES[kind] - WORDS_GO;
-    const up = water.rise(ms * 0.61);
+    const up = lake.rise(ms * 0.61);
     await Promise.race([up, wait(ms * 0.49)]);
     light = 'day';
-    water.hush(1);
+    lake.hush(1);
     await wait(ms * 0.25);
     // Only as the day is whole does the light open.
     await Promise.race([up, wait(ms * 0.2)]);
@@ -125,8 +147,21 @@ export function createGoingIn() {
     if (gone) return;
     // The words leave, and it stays day: in the night's ink they were gone at once.
     opens = true;
-    water.hush(0);
-    await water.open(ms * 0.26);
+    lake.hush(0);
+    if (carry) {
+      await wait(WORDS_GO);
+      // Pressed meanwhile, or gone: then there is nothing to go along with.
+      if (through || gone) return;
+      // It was asked for as the sun came up. Not here yet, it is not waited for.
+      const along = await Promise.race([carry, wait(0)]);
+      const lifted = along ? lake.lift() : null;
+      if (along && lifted) {
+        void along(lifted, ms * 0.26, complete);
+        // The page is let in under it.
+        return;
+      }
+    }
+    await lake.open(ms * 0.26);
   }
 
   return {
@@ -168,7 +203,7 @@ export function createGoingIn() {
         letGo = done;
       });
       giveBack = takeMoves(SUN);
-      void sunrise(kind).then(release);
+      void sunrise(kind, address).then(release, release);
     },
     release,
   };
