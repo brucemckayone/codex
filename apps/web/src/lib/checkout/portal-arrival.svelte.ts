@@ -24,6 +24,7 @@ import { invalidate } from '$app/navigation';
 import type { NotRecorded } from '$lib/server/checkout-verify';
 import { CappedChecks } from '$lib/utils/capped-checks.svelte';
 import * as m from '$paraglide/messages';
+import { readAgainOnceSentTo } from './what-they-hold.svelte';
 
 /** What this second payment was for. */
 type PortalDuplicate =
@@ -133,6 +134,9 @@ export function portalArrival(given: () => PortalArrivalGiven) {
     if (!waiting) return;
     return checks.start();
   });
+
+  // The load sends them inside the moment it is theirs: this page never says so.
+  readAgainOnceSentTo(() => (waiting ? given().dashboardPath : null));
 
   return {
     get view() {

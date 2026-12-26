@@ -29,7 +29,11 @@ vi.mock('$app/navigation', () => ({
   pushState: vi.fn(),
 }));
 vi.mock('$app/state', () => ({
-  page: { url: new URL('http://space.test/subscription/success'), state: {} },
+  page: {
+    url: new URL('http://space.test/subscription/success'),
+    state: {},
+    data: { org: { id: 'org-1', slug: 'space' } },
+  },
 }));
 vi.mock('$lib/collections', () => ({
   invalidateCollection: invalidateCollectionMock,
@@ -195,6 +199,7 @@ describe('back from paying for a membership, drawn', () => {
     expect(document.querySelector('.mb--joined')).toBeNull();
     await theMinute();
     expect(title()).toBe('You are a member.');
+    await vi.dynamicImportSettled();
     expect(refreshMock).toHaveBeenCalledExactlyOnceWith(
       { id: 'org-1', slug: 'space' },
       ['standing']
