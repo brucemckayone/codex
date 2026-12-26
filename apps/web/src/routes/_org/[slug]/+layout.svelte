@@ -16,6 +16,7 @@
   import { browser } from '$app/environment';
   import { afterNavigate, beforeNavigate, invalidate, pushState, replaceState } from '$app/navigation';
   import { navigating, page } from '$app/state';
+  import { shownLook } from '$lib/look/shown';
   import { ownMoves } from '$lib/motion/own-moves';
   import { isPlaceMove } from '$lib/motion/place-move';
   import { buildPlatformUrl } from '$lib/utils/subdomain';
@@ -240,7 +241,10 @@
   setPlayerHost(() => !isStudio);
   // Up next open beside the page (from 1280, UpNextPanel): a page with no side
   // panel of its own moves aside for it, as for that panel (prototype H).
-  const upNextBeside = $derived(inside && player.upNext && player.docked && !sidePanelShown());
+  // Drawn by a look it opens from wherever what plays is.
+  const upNextBeside = $derived(
+    player.upNext && !sidePanelShown() && (look?.Player ? !!player.piece : inside && player.docked)
+  );
   // The sidebar's fold: what the server read from its cookie, until it is
   // changed here (then this page's choice, remembered for the next).
   let foldChosen = $state<SidebarFold | null>(null);
@@ -813,7 +817,7 @@
   data-look={look ? 'drawn' : undefined}
   data-front={drawnFront ? '' : undefined}
   data-land={look?.landOf?.(page.route.id)}
-  data-ground={look?.groundOf?.(page.route.id)}
+  data-ground={look?.groundOf?.(page.route.id, page.data)}
   data-up-next={upNextBeside ? '' : undefined}
   data-sidebar-wide={sidebarFold.wide ? 'fold' : 'open'}
   data-sidebar-narrow={sidebarFold.narrow ? 'fold' : 'open'}
@@ -978,7 +982,9 @@
   {#if !isStudio}
     <!-- The one player (Codex-4mxee.8.1): in the layout, so it carries on
          as you move about. Inside the brand scope, so it wears the brand. -->
-    <GlobalPlayer inside={framed} {covered} />
+    <!-- Bare by the space and not by the page: a visitor's next page may be
+         today's, and what plays goes on through it. -->
+    <GlobalPlayer inside={framed} {covered} bare={shownLook(data.org) === 'drawn'} drawn={look?.Player} />
     <!-- On a phone a card opens its page as a peek (Codex-4mxee.9.1). -->
     <!-- On a desktop a card opens into its page, and a portal's inside is
          there at the press (Codex-4mxee.10.18). What it holds is today's page,

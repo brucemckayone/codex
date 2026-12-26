@@ -66,7 +66,7 @@ vi.mock('$lib/components/player/global-player.svelte', () => ({
   },
   hasPlayerHost: () => true,
 }));
-vi.mock('$lib/components/player/PlayerStage.svelte', () => ({
+vi.mock('../player/Stage.svelte', () => ({
   default: () => {},
 }));
 vi.mock('$lib/components/membership/PayLine.svelte', () => ({

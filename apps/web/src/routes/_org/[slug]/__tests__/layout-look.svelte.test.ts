@@ -4,6 +4,7 @@
  * which of them are there, not how they look.
  */
 import { PLATFORM_NAME } from '@codex/constants';
+import { LOOK_KEY } from '@codex/validation/pure';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createRawSnippet,
@@ -108,6 +109,10 @@ vi.mock('$lib/components/subscription/HealthBanner.svelte', () => ({
 }));
 
 import { pushState } from '$app/navigation';
+import {
+  type PlayablePiece,
+  player,
+} from '$lib/components/player/global-player.svelte';
 import { takeMoves } from '$lib/motion/own-moves';
 import Layout from '../+layout.svelte';
 
@@ -156,8 +161,16 @@ interface At {
   look?: object | null;
   /** The org's saved brand asks for a moving background. */
   shader?: boolean;
+  /** The space has the look, whether or not this page is drawn in it. */
+  has?: boolean;
 }
-function stand({ route, inside = true, look = null, shader = false }: At) {
+function stand({
+  route,
+  inside = true,
+  look = null,
+  shader = false,
+  has = false,
+}: At) {
   here.page.route.id = route;
   here.page.url = new URL(
     PATHS[route],
@@ -170,9 +183,13 @@ function stand({ route, inside = true, look = null, shader = false }: At) {
         slug: 'of-blood-and-bones',
         name: 'MARROW',
         brandFineTune: {
-          tokenOverrides: shader
-            ? JSON.stringify({ 'shader-preset': 'flow' })
-            : null,
+          tokenOverrides:
+            shader || has
+              ? JSON.stringify({
+                  ...(shader && { 'shader-preset': 'flow' }),
+                  ...(has && { [LOOK_KEY]: 'drawn' }),
+                })
+              : null,
         },
       },
       user: { id: 'u', name: 'Sam Viewer' },
@@ -221,6 +238,38 @@ describe('the frame round a page', () => {
     if (component) unmount(component);
     stand({ route: FOR_YOU, look: DRAWN });
     expect(frame()).toEqual(['look.Start', 'look.End']);
+  });
+});
+
+describe('the one player', () => {
+  const Player = { Tile: 'a tile' };
+  const given = () => {
+    const { bare, drawn: draws } = parts.given.GlobalPlayer ?? {};
+    if (component) unmount(component);
+    component = null;
+    return { bare, draws };
+  };
+
+  it('has no controls of its own on any page of a space with the look, so nothing stops on the way between two', () => {
+    stand({ route: FOR_YOU });
+    expect(given()).toEqual({ bare: false, draws: undefined });
+    stand({ route: FOR_YOU, look: { ...DRAWN, Player } as never, has: true });
+    expect(given()).toEqual({ bare: true, draws: Player });
+    // A visitor's next page may be today's: the same film, and today's round it.
+    stand({ route: PIECE, inside: false, has: true });
+    expect(given()).toEqual({ bare: true, draws: undefined });
+  });
+
+  it('has the page move over for Up next wherever it plays, where the look draws it', () => {
+    player.piece = { id: 'a', kind: 'video' } as PlayablePiece;
+    player.upNext = true;
+    stand({ route: FOR_YOU });
+    expect(root()?.hasAttribute('data-up-next')).toBe(false);
+    given();
+    stand({ route: FOR_YOU, look: { ...DRAWN, Player } as never, has: true });
+    expect(root()?.hasAttribute('data-up-next')).toBe(true);
+    given();
+    player.close();
   });
 });
 

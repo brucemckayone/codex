@@ -23,6 +23,7 @@ vi.mock(
 vi.mock('./drawn/frame/Start.svelte', part('start', { default: 'Start' }));
 vi.mock('./drawn/frame/End.svelte', part('end', { default: 'End' }));
 vi.mock('./drawn/frame/ripple', part('ripple', { ripple: {} }));
+vi.mock('./drawn/player/small', part('player', { Player: 'Player' }));
 vi.mock(
   './drawn/visit',
   part('visit', { visit: async () => ({ fonts: 'f', Start: 'Bar' }) })
@@ -74,12 +75,17 @@ describe('the frame', () => {
 
   it('is whole for somebody inside, read once, the same object at every move', async () => {
     const first = await lookHere(at(HOME), MARROW, true);
-    expect(first).toMatchObject({ Start: 'Start', End: 'End', sheets: ['s'] });
+    expect(first).toMatchObject({
+      Start: 'Start',
+      End: 'End',
+      Player: 'Player',
+      sheets: ['s'],
+    });
     expect(await lookHere(at('/_org/[slug]/(space)/new'), MARROW, true)).toBe(
       first
     );
     expect([...read.parts].sort()).toEqual(
-      ['end', 'lands', 'ripple', 'sheets', 'start'].sort()
+      ['end', 'lands', 'player', 'ripple', 'sheets', 'start'].sort()
     );
   });
 

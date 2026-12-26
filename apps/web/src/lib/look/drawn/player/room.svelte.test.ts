@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { room } from './room.svelte';
 
 const html = document.documentElement;
-const layout = () => document.querySelector('.org-layout') as HTMLElement;
 const film = () => document.querySelector('.film') as HTMLElement;
 const inert = () =>
   [...document.querySelectorAll<HTMLElement>('body *')]
@@ -14,9 +13,9 @@ const inert = () =>
     .map((el) => el.id);
 let leave: () => void;
 
-function page(ground = '') {
+function page() {
   document.body.innerHTML = `
-    <div id="app"><div class="org-layout" ${ground}>
+    <div id="app"><div class="org-layout">
       <nav id="panel"></nav>
       <main id="main"><article id="piece"><div id="stage"><div class="film"><video></video></div></div><header id="words"></header></article></main>
       <footer id="foot"></footer>
@@ -53,23 +52,28 @@ afterEach(() => {
 });
 
 describe('cinema', () => {
-  it('is the page gone dark, and nothing on it is taken away', () => {
+  // The ground it goes dark on is the page's: `../lands.test.ts`.
+  it('is still the page, and nothing on it is taken away', () => {
     page();
     room.toggle('cinema');
     expect(html.dataset.room).toBe('cinema');
-    expect(layout().dataset.ground).toBe('dark');
     expect(inert()).toEqual([]);
     expect(html.requestFullscreen).not.toHaveBeenCalled();
     room.toggle('cinema');
     expect(html.dataset.room).toBeUndefined();
-    expect(layout().hasAttribute('data-ground')).toBe(false);
   });
 
-  it('gives back the ground the page had', () => {
-    page('data-ground="dark"');
+  it('leaves the page’s ground alone: a recording that comes after it stands on the dark', () => {
+    page();
+    const layout = document.querySelector<HTMLElement>('.org-layout');
     room.set('cinema');
-    room.set(null);
-    expect(layout().dataset.ground).toBe('dark');
+    dispatchEvent(new CustomEvent('player:follow', { detail: '/content/b' }));
+    leave();
+    // The next page is a recording's, and the layout says what that stands on.
+    layout?.setAttribute('data-ground', 'dark');
+    leave = room.stand(film(), false);
+    expect(room.is).toBeNull();
+    expect(layout?.dataset.ground).toBe('dark');
   });
 
   it('is not a recording’s', () => {
@@ -97,11 +101,11 @@ describe('the whole screen', () => {
     expect(document.exitFullscreen).toHaveBeenCalledTimes(1);
   });
 
-  it('goes from cinema to it and leaves nothing of cinema', () => {
+  it('goes from cinema to it and back, and leaves nothing of it', () => {
     page();
     room.set('cinema');
     room.set('full');
-    expect(layout().hasAttribute('data-ground')).toBe(false);
+    expect(inert()).not.toEqual([]);
     room.set('cinema');
     expect(inert()).toEqual([]);
   });
@@ -154,7 +158,6 @@ describe('the page goes', () => {
     leave();
     expect(room.is).toBe('cinema');
     page();
-    expect(layout().dataset.ground).toBe('dark');
     vi.advanceTimersByTime(5000);
     expect(room.is).toBe('cinema');
   });

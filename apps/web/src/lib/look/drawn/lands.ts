@@ -1,3 +1,5 @@
+import { room } from './player/room.svelte';
+
 /** The land each place ends in, by its route. A page with an ending of its own has none. */
 const LANDS: Readonly<Record<string, string>> = {
   '': 'sea',
@@ -22,13 +24,25 @@ const SPACE = '/_org/[slug]/(space)';
 
 /** The pages that stand on the dark, whatever the theme: inside a portal. */
 const DARK: ReadonlySet<string> = new Set(['journeys/[journeySlug]/dashboard']);
+const PIECE = 'content/[contentSlug]';
 
+/** A page's own data, as far as the ground goes by it. */
+interface GroundData {
+  content?: { contentType?: string } | null;
+}
+
+/**
+ * Dark: inside a portal, a recording's page (open to them or not: it never
+ * turns), and any page while a film has it in cinema.
+ */
 export function groundOf(
-  routeId: string | null | undefined
+  routeId: string | null | undefined,
+  data?: GroundData
 ): 'dark' | undefined {
-  return routeId?.startsWith(SPACE) && DARK.has(routeId.slice(SPACE.length + 1))
-    ? 'dark'
-    : undefined;
+  if (!routeId?.startsWith(SPACE)) return undefined;
+  const at = routeId.slice(SPACE.length + 1);
+  const recording = at === PIECE && data?.content?.contentType === 'audio';
+  return DARK.has(at) || recording || room.is === 'cinema' ? 'dark' : undefined;
 }
 
 export function landOf(routeId: string | null | undefined): string | undefined {

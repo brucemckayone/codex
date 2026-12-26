@@ -66,25 +66,12 @@ function alone(el: HTMLElement): void {
   }
 }
 
-/** The page's ground goes dark, whatever it was. */
-function dim(el: HTMLElement): void {
-  const layout = layoutOf(el);
-  if (!layout) return;
-  const was = layout.dataset.ground;
-  layout.dataset.ground = 'dark';
-  undo.push(() => {
-    if (was === undefined) delete layout.dataset.ground;
-    else layout.dataset.ground = was;
-  });
-}
-
 function dress(): void {
   for (const one of undo.splice(0)) one();
   if (is) root().dataset.room = is;
   else delete root().dataset.room;
-  if (!stage || !is) return;
-  if (is === 'full') alone(stage.el);
-  else dim(stage.el);
+  // In cinema the page's own ground is dark: `../lands.ts` asks `room.is`.
+  if (stage && is === 'full') alone(stage.el);
 }
 
 /** The browser's own full screen, asked for in the press. */

@@ -1,4 +1,5 @@
 @import './read.css';
+@import './player.css';
 /*
   A piece's page (`../pages/Piece.svelte`, `../piece/*`). `.pc` holds: what
   plays, or its picture (`-stage`), what it is and what to do (`-a`), about it
@@ -114,7 +115,8 @@
 }
 
 /* ── What plays, or its picture while it does not ── */
-.pc-play {
+/* What plays has edges of its own; the first half minute of it has not. */
+.pc-play > :not(.pl) {
   border-radius: var(--radius);
   overflow: clip;
 }
@@ -296,6 +298,12 @@
 }
 .org-layout[data-look='drawn'] [data-piece-peek] {
   background: var(--color-background) var(--grain) 0 0 / 420px;
+}
+[data-piece-peek] .dr-page.in-dark {
+  --grain: url('../art/ground/grain-dark.avif');
+  min-height: 100dvh;
+  background: var(--color-background) var(--grain) 0 0 / 420px;
+  color: var(--color-text);
 }
 @media (max-width: 48rem) {
   .rd {

@@ -29,7 +29,6 @@
   import PayLine from '$lib/components/membership/PayLine.svelte';
   import PieceHead from '$lib/components/piece/PieceHead.svelte';
   import { hasPlayerHost, player, type PieceStream, type PlayablePiece } from '$lib/components/player/global-player.svelte';
-  import PlayerStage from '$lib/components/player/PlayerStage.svelte';
   import PreviewPlayer from '$lib/components/player/PreviewPlayer.svelte';
   import Skeleton from '$lib/components/ui/Skeleton/Skeleton.svelte';
   import { toast } from '$lib/components/ui/Toast';
@@ -43,7 +42,7 @@
   import { getPeekControls } from '$lib/piece/peek-state.svelte';
   import { resumeSeconds } from '$lib/piece/piece-page';
   import { keepReadingPlace, readTo } from '$lib/piece/reading';
-  import { formatDurationHuman, formatRelativeTime, formatSentenceDate, readingSeconds } from '$lib/utils/format';
+  import { formatRelativeTime, formatSentenceDate, readingSeconds } from '$lib/utils/format';
   import { getThumbnailUrl } from '$lib/utils/image';
   import { includingPlans } from '$lib/utils/plan-label';
   import { buildCreatorsUrl } from '$lib/utils/subdomain';
@@ -67,6 +66,7 @@
   import Step from '../piece/Step.svelte';
   import { countedWords, planHolds } from '../plan-holds';
   import { isQuiet, quietLast } from '../quiet';
+  import Stage from '../player/Stage.svelte';
   import { howPiece, whatIs } from '../say';
 
   const { data, opened }: DrawnPieceProps = $props();
@@ -276,6 +276,9 @@
       : null
   );
   const plays = $derived(here && playable && stream ? { piece: playable, stream } : null);
+  /** A recording's page is the room it is heard in, from the start: also while it is asked whether it is theirs. */
+  const asks = $derived(kind === 'audio' && waits && !beside && playable ? { piece: playable, stream: null } : null);
+  const stands = $derived(hosted ? (plays ?? asks) : null);
   const taste = $derived(shut && !waits ? (content.mediaItem?.hlsPreviewUrl ?? null) : null);
   let tasting = $state(false);
 
@@ -290,16 +293,51 @@
   <Photo class="pc-shut" src={image} {kind} eager sizes="(max-width: 64rem) 100vw, 40rem" travels="picture:piece/{content.id}" />
 {/snippet}
 
+{#snippet head()}
+  <header class="pc-a">
+    <h1 id={named} tabindex="-1" data-travels="words:piece/{content.id}">{content.title}</h1>
+    <p class="pc-what">
+      {#if topics.length > 0}
+        {done ? m.drawn_piece_what_finished({ what }) : m.drawn_piece_what({ what })}
+        {#each topics as topic, i (topic.slug)}{i > 0 ? ', ' : ''}<a class="ink-under" href="/topics/{encodeURIComponent(topic.slug)}">{topic.name}</a>{/each}.
+      {:else}{done ? m.drawn_piece_finished({ what }) : `${what}.`}{/if}
+    </p>
+    {#if opened.makerName}
+      <p class="pc-by">
+        {#if opened.maker?.username}
+          <a href={buildCreatorsUrl(page.url, `/${opened.maker.username}`)}>{m.drawn_piece_by({ name: opened.makerName })}</a>
+        {:else}{m.drawn_piece_by({ name: opened.makerName })}{/if}
+      </p>
+    {/if}
+    {#if data.withdrawnHeld}
+      <p class="pc-note">
+        {m.drawn_piece_off_sale()}
+        {until ? m.drawn_piece_off_sale_until({ date: until }) : m.drawn_piece_off_sale_yours()}
+      </p>
+    {/if}
+    {#if opened.byMembership && had === 'membership' && content.organizationId}
+      <PayLine orgId={content.organizationId} where="piece" />
+    {/if}
+    <!-- What plays has its own button on it. -->
+    {#if reads || shut || !(here || asks)}
+      <Step {step} contentId={content.id} {url} {busy} onact={act} />
+    {/if}
+    <Doing title={content.title} {url} save={opened.save} {plays} />
+  </header>
+{/snippet}
+
 {#snippet partOf()}<PartOf portals={opened.portals} at={content.slug} {access} {engravingOf} />{/snippet}
 
-<div class="dr-page">
+<!-- A recording is heard in the dark. On its own page the ground is (`../lands.ts`); a phone's sheet is over another page's. -->
+<div class="dr-page" class:in-dark={peek && kind === 'audio'}>
   <article class="dr-wrap pc" data-kind={kind} data-shut={beside ? '' : undefined} data-quiet={isQuiet(content) ? '' : undefined} aria-labelledby={named}>
     {#if !reads || shut}
       <div class="pc-stage">
         <!-- One, by its name: moving on, an {#if} would read it once more with nothing in it. -->
-        {#each hosted && plays ? [plays] : [] as playing (playing.piece.id)}
-          <div class="pc-play" data-travels="picture:piece/{content.id}">
-            <PlayerStage {...playing} start={{ length: formatDurationHuman(seconds), resumeAt: resumeSeconds(place) }} upNext={false} />
+        {#each stands ? [stands] : [] as playing (playing.piece.id)}
+          <!-- A card's picture comes to the film, or to the mark of a recording. -->
+          <div class="pc-play" data-travels={kind === 'audio' ? undefined : `picture:piece/${content.id}`}>
+            <Stage {...playing} {step} {...kind === 'audio' ? { head, travels: `picture:piece/${content.id}` } : {}} />
           </div>
         {:else}
           {#if taste && tasting}
@@ -329,36 +367,8 @@
       </div>
     {/if}
 
-    <header class="pc-a">
-      <h1 id={named} tabindex="-1" data-travels="words:piece/{content.id}">{content.title}</h1>
-      <p class="pc-what">
-        {#if topics.length > 0}
-          {done ? m.drawn_piece_what_finished({ what }) : m.drawn_piece_what({ what })}
-          {#each topics as topic, i (topic.slug)}{i > 0 ? ', ' : ''}<a class="ink-under" href="/topics/{encodeURIComponent(topic.slug)}">{topic.name}</a>{/each}.
-        {:else}{done ? m.drawn_piece_finished({ what }) : `${what}.`}{/if}
-      </p>
-      {#if opened.makerName}
-        <p class="pc-by">
-          {#if opened.maker?.username}
-            <a href={buildCreatorsUrl(page.url, `/${opened.maker.username}`)}>{m.drawn_piece_by({ name: opened.makerName })}</a>
-          {:else}{m.drawn_piece_by({ name: opened.makerName })}{/if}
-        </p>
-      {/if}
-      {#if data.withdrawnHeld}
-        <p class="pc-note">
-          {m.drawn_piece_off_sale()}
-          {until ? m.drawn_piece_off_sale_until({ date: until }) : m.drawn_piece_off_sale_yours()}
-        </p>
-      {/if}
-      {#if opened.byMembership && had === 'membership' && content.organizationId}
-        <PayLine orgId={content.organizationId} where="piece" />
-      {/if}
-      <!-- What plays has its own button on it. -->
-      {#if reads || shut || !here}
-        <Step {step} contentId={content.id} {url} {busy} onact={act} />
-      {/if}
-      <Doing title={content.title} {url} save={opened.save} {plays} />
-    </header>
+    <!-- A recording's page is the room it is heard in: they stand in it. -->
+    {#if !(kind === 'audio' && stands)}{@render head()}{/if}
 
     <div class="pc-b">
       {#each about as part, i (i)}<p class="pc-d">{part}</p>{/each}

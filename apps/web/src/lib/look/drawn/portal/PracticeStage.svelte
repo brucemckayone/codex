@@ -6,7 +6,6 @@
   it may hold nothing yet.
 -->
 <script lang="ts">
-  import PlayerStage from '$lib/components/player/PlayerStage.svelte';
   import { hasPlayerHost } from '$lib/components/player/global-player.svelte';
   import Awaits, { PENDING } from '$lib/components/ui/Skeleton/Awaits.svelte';
   import Skeleton from '$lib/components/ui/Skeleton/Skeleton.svelte';
@@ -17,6 +16,7 @@
   import { formatDurationHuman } from '$lib/utils/format';
   import * as m from '$paraglide/messages';
   import Failed from '../parts/Failed.svelte';
+  import Stage from '../player/Stage.svelte';
   import { whatIs } from '../say';
 
   interface Props {
@@ -103,7 +103,7 @@
       {/if}
     {:else if part.value.streamingUrl && hosted}
       <div class="pa-play">
-        <PlayerStage
+        <Stage
           piece={{
             id: x.contentId,
             kind: x.kind,
@@ -126,7 +126,7 @@
           start={{ length: formatDurationHuman(x.seconds), resumeAt, again: false }}
           queue={[]}
           from={title}
-          upNext={false}
+          leads
         />
       </div>
     {:else}

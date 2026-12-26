@@ -14,6 +14,7 @@
 @import './rings.css';
 @import './parts.css';
 @import './move.css';
+@import './small.css';
 @import './big.css';
 
 .org-layout[data-look='drawn'][data-frame='visit'] {
