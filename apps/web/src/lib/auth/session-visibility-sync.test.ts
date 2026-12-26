@@ -3,125 +3,51 @@ import { decideAuthRevalidation } from './session-visibility-sync';
 
 const BASE = {
   visibilityState: 'visible' as const,
-  nowHasCookie: true,
-  lastHadCookie: true,
-  hasUser: true,
+  here: 'sam' as string | null,
+  madeFor: 'sam' as string | null,
   nowMs: 1_000_000,
   lastRecheckMs: 0,
   cooldownMs: 60_000,
 };
+const NOBODY = { here: null, madeFor: null };
+const somebodyElse = { action: 'invalidate', reason: 'somebody-else' };
+const none = { action: 'none' };
 
 describe('decideAuthRevalidation', () => {
   it('skips when the tab is not visible', () => {
-    expect(
-      decideAuthRevalidation({ ...BASE, visibilityState: 'hidden' })
-    ).toEqual({ action: 'none' });
-    expect(
-      decideAuthRevalidation({ ...BASE, visibilityState: 'prerender' })
-    ).toEqual({ action: 'none' });
+    for (const visibilityState of ['hidden', 'prerender'] as const) {
+      expect(
+        decideAuthRevalidation({ ...BASE, here: null, visibilityState })
+      ).toEqual(none);
+    }
   });
 
-  it('invalidates on cookie appeared (same-device login on other tab/subdomain)', () => {
+  it.each([
+    ['they signed out in another tab', null, 'sam'],
+    ['another signed in after them', 'priya', 'sam'],
+    ['they signed in in another tab', 'sam', null],
+  ])('asks at once when %s, whatever the cooldown', (_what, here, madeFor) => {
     expect(
       decideAuthRevalidation({
         ...BASE,
-        lastHadCookie: false,
-        nowHasCookie: true,
-        hasUser: false,
+        here,
+        madeFor,
+        lastRecheckMs: BASE.nowMs - 1,
       })
-    ).toEqual({ action: 'invalidate', reason: 'cookie-diff' });
+    ).toEqual(somebodyElse);
   });
 
-  it('invalidates on cookie disappeared (same-device logout)', () => {
-    expect(
-      decideAuthRevalidation({
-        ...BASE,
-        lastHadCookie: true,
-        nowHasCookie: false,
-        hasUser: true,
-      })
-    ).toEqual({ action: 'invalidate', reason: 'cookie-diff' });
+  it('leaves the page of somebody who is still here', () => {
+    expect(decideAuthRevalidation(BASE)).toEqual(none);
   });
 
-  it('skips when authenticated and cookie unchanged (no-op)', () => {
-    expect(decideAuthRevalidation({ ...BASE, hasUser: true })).toEqual({
-      action: 'none',
+  it('asks again for nobody, once the cooldown has passed', () => {
+    const at = (nowMs: number) =>
+      decideAuthRevalidation({ ...BASE, ...NOBODY, nowMs, lastRecheckMs: 1 });
+    expect(at(60_000)).toEqual(none);
+    expect(at(60_001)).toEqual({
+      action: 'invalidate',
+      reason: 'unauthenticated-recheck',
     });
-  });
-
-  it('skips unauthenticated re-check when cooldown has not elapsed', () => {
-    expect(
-      decideAuthRevalidation({
-        ...BASE,
-        hasUser: false,
-        nowMs: 30_000,
-        lastRecheckMs: 10_000,
-        cooldownMs: 60_000,
-      })
-    ).toEqual({ action: 'none' });
-  });
-
-  it('invalidates unauthenticated re-check when cooldown has elapsed', () => {
-    expect(
-      decideAuthRevalidation({
-        ...BASE,
-        hasUser: false,
-        nowMs: 75_000,
-        lastRecheckMs: 10_000,
-        cooldownMs: 60_000,
-      })
-    ).toEqual({ action: 'invalidate', reason: 'unauthenticated-recheck' });
-  });
-
-  it('invalidates on first unauthenticated visibility-return (lastRecheckMs = 0)', () => {
-    // Real-world Date.now() returns ~1.7e12 — the cooldown check is
-    // trivially satisfied on first call from any browser event loop.
-    expect(
-      decideAuthRevalidation({
-        ...BASE,
-        hasUser: false,
-        nowMs: Date.now(),
-        lastRecheckMs: 0,
-        cooldownMs: 60_000,
-      })
-    ).toEqual({ action: 'invalidate', reason: 'unauthenticated-recheck' });
-  });
-
-  it('skips unauthenticated re-check exactly at the cooldown boundary minus one', () => {
-    expect(
-      decideAuthRevalidation({
-        ...BASE,
-        hasUser: false,
-        nowMs: 59_999,
-        lastRecheckMs: 0,
-        cooldownMs: 60_000,
-      })
-    ).toEqual({ action: 'none' });
-  });
-
-  it('invalidates at the cooldown boundary exactly', () => {
-    expect(
-      decideAuthRevalidation({
-        ...BASE,
-        hasUser: false,
-        nowMs: 60_000,
-        lastRecheckMs: 0,
-        cooldownMs: 60_000,
-      })
-    ).toEqual({ action: 'invalidate', reason: 'unauthenticated-recheck' });
-  });
-
-  it('cookie-diff wins over cooldown when both trigger (diff path is unthrottled)', () => {
-    expect(
-      decideAuthRevalidation({
-        ...BASE,
-        lastHadCookie: false,
-        nowHasCookie: true,
-        hasUser: false,
-        nowMs: 10_000,
-        lastRecheckMs: 9_000,
-        cooldownMs: 60_000,
-      })
-    ).toEqual({ action: 'invalidate', reason: 'cookie-diff' });
   });
 });

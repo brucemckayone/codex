@@ -5,6 +5,7 @@
    */
   import type { Snippet } from 'svelte';
   import { onMount } from 'svelte';
+  import { browser } from '$app/environment';
   import { afterNavigate, invalidate, onNavigate } from '$app/navigation';
   import { page } from '$app/state';
   import { NavigationProgress, SkipLink, Toaster } from '$lib/components/ui';
@@ -13,13 +14,13 @@
     type VisibilityState,
   } from '$lib/auth/session-visibility-sync';
   import { shouldScrollToTopOnNav } from '$lib/auth/scroll-reset-on-nav';
+  import { askAnew, lookOnTheWayBack, WHO_META, whoIsHere } from '$lib/auth/whose-page';
   import { staysWithNoLine } from '$lib/client/no-line';
   import { reconcileStateOwner } from '$lib/client/user-scoped-state';
   import { pageTransition } from '$lib/motion/view-transition';
   import type { LayoutData } from './$types';
   import '../lib/styles/global.css';
 
-  const SESSION_COOKIE = 'codex-session';
   const AUTH_RECHECK_COOLDOWN_MS = 60_000;
 
   const { data, children }: { data: LayoutData; children: Snippet } = $props();
@@ -113,38 +114,43 @@
   // dependency set — the effect would re-run once on every write for nothing.
   // svelte-ignore state_referenced_locally
   let reconciledUserId: string | null | undefined = data.user?.id;
+  /** Whom this page was made for, while it is asked whether they are here still. */
+  let doubted: string | null = null;
   $effect(() => {
     const currentUserId = data.user?.id;
     if (currentUserId === reconciledUserId) return;
+    const was = reconciledUserId;
     reconciledUserId = currentUserId;
     reconcileStateOwner(currentUserId);
+    // Signed out, or somebody else, in another tab: the rest of this page is
+    // still what it was made of for them.
+    if (was && was === doubted) askAnew();
   });
+
+  // Back to a page the server did not draw (the studio); for every other its
+  // head has looked already (`app.html`).
+  // svelte-ignore state_referenced_locally
+  if (browser) lookOnTheWayBack(data.user?.id);
 
   // ── Cross-subdomain + cross-device auth sync ──────────────────────────
   // Decision logic lives in $lib/auth/session-visibility-sync (unit-tested
   // pure function). This handler adapts it to the DOM.
   onMount(() => {
-    function hasCookie(): boolean {
-      return document.cookie.split(';').some((c) => c.trim().startsWith(`${SESSION_COOKIE}=`));
-    }
-
-    let lastHadCookie = hasCookie();
     let lastRecheckMs = 0;
 
     function handleVisibility() {
-      const nowHasCookie = hasCookie();
+      const madeFor = data.user?.id ?? null;
       const decision = decideAuthRevalidation({
         visibilityState: document.visibilityState as VisibilityState,
-        nowHasCookie,
-        lastHadCookie,
-        hasUser: Boolean(data.user),
+        here: whoIsHere(document.cookie),
+        madeFor,
         nowMs: Date.now(),
         lastRecheckMs,
         cooldownMs: AUTH_RECHECK_COOLDOWN_MS,
       });
 
       if (decision.action === 'invalidate') {
-        lastHadCookie = nowHasCookie;
+        doubted = madeFor;
         lastRecheckMs = Date.now();
         void invalidate('app:auth');
       }
@@ -180,6 +186,9 @@
 </script>
 
 <svelte:head>
+  <!-- Whom this page was made for. The browser may bring it back later, when they
+       are signed out: `$lib/auth/whose-page`. -->
+  {#if data.user}<meta name={WHO_META} content={data.user.id} />{/if}
   <!--
     ONE of each, from the page's own data — see `pageMeta` above for the
     duplication this replaces. `og:site_name` stays a literal: it names the

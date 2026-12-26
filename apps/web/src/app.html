@@ -30,6 +30,20 @@
       })();
     </script>
     %sveltekit.head%
+    <script nonce="%sveltekit.nonce%">
+      // A page the browser brings back, made for somebody who is not signed in
+      // here now, is not shown but asked for anew. Why: lib/auth/whose-page.ts.
+      (function() {
+        function look() {
+          const who = document.querySelector('meta[name="codex-who"]')?.content;
+          const theirs = !who || document.cookie.split('; ').includes('codex-who=' + who);
+          document.documentElement.style.display = theirs ? '' : 'none';
+          if (!theirs) location.reload();
+        }
+        if (performance.getEntriesByType('navigation')[0]?.type === 'back_forward') look();
+        addEventListener('pageshow', function(event) { if (event.persisted) look(); });
+      })();
+    </script>
   </head>
   <body data-sveltekit-preload-data="hover">
     <div style="display: contents">%sveltekit.body%</div>

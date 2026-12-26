@@ -107,7 +107,7 @@ export function createAuthInstance(options: AuthConfigOptions) {
 
     session: {
       // A visit renews it once it is a day old, for as long again. The web app
-      // renews the browser's cookie then (`$lib/server/session-renewal`).
+      // renews the browser's cookie then (`$lib/server/session-cookies`).
       expiresIn: COOKIES.SESSION_MAX_AGE,
       updateAge: COOKIES.SESSION_RENEW_AGE,
       cookieName: COOKIES.SESSION_NAME,

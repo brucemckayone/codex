@@ -86,4 +86,16 @@ describe('signOut', () => {
 
     expect(localStorage.getItem('codex-saved')).toBeNull();
   });
+
+  it('leaves the page with nothing to see, once it goes and not before', () => {
+    const root = document.documentElement;
+    root.removeAttribute('style');
+    signOut();
+    expect(root.style.display).toBe('');
+
+    window.dispatchEvent(new Event('pagehide'));
+
+    expect(root.style.display).toBe('none');
+    root.removeAttribute('style');
+  });
 });
