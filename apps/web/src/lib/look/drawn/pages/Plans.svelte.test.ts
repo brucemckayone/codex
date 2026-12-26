@@ -1033,6 +1033,30 @@ describe('what else it reads', () => {
       expect(root.querySelector('div.pn-ask')).toBeNull();
     });
 
+    it('wait in bones as long as ours, which most often land there', async () => {
+      const lengths = (tag: 'dt' | 'dd') =>
+        [...root.querySelectorAll(`.pn-ask ${tag}`)].map(
+          (line) =>
+            (
+              line.querySelector('[data-words]')?.getAttribute('data-words') ??
+              line.textContent ??
+              ''
+            ).length
+        );
+      const { promise, resolve } = Promise.withResolvers<typeof THEIRS>();
+      server.getPricingQuestions.mockReturnValue(promise);
+      await show();
+      const bones = [...lengths('dt'), ...lengths('dd')];
+      resolve([]);
+      await vi.waitFor(() => expect(questions()).toHaveLength(6));
+      const ours = [...lengths('dt'), ...lengths('dd')];
+      expect(bones).toHaveLength(ours.length);
+      // A bone ends at a whole letter, so it may be one short.
+      for (const [i, length] of ours.entries()) {
+        expect(length - (bones[i] ?? 0)).toBeOneOf([0, 1]);
+      }
+    });
+
     it('are plain text, whatever they hold', async () => {
       const words = '<img src=x onerror=alert(1)> Is it for me?';
       server.getPricingQuestions.mockResolvedValue([
