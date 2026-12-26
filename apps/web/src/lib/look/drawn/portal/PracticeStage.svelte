@@ -12,7 +12,7 @@
 <script lang="ts">
   import { extractPlainText } from '@codex/validation/pure';
   import { untrack } from 'svelte';
-  import { type PlaybackProgress, progressCollection, useLiveQuery } from '$lib/collections';
+  import { progressCollection } from '$lib/collections';
   import { hasPlayerHost } from '$lib/components/player/global-player.svelte';
   import Awaits, { PENDING } from '$lib/components/ui/Skeleton/Awaits.svelte';
   import Skeleton from '$lib/components/ui/Skeleton/Skeleton.svelte';
@@ -78,11 +78,9 @@
   const done = $derived(x.state === 'done');
   const html = $derived(read?.ok ? read.value.bodyHtml : null);
   const length = $derived(html ? x.seconds || readingSeconds(extractPlainText(html)) : 0);
-  // This browser's own place, as it was when they came: from then on it moves with them.
-  const rows = useLiveQuery((q) => q.from({ item: progressCollection }), undefined, { ssrData: [] as PlaybackProgress[] });
-  const came = untrack(
-    () => ((rows.data ?? []) as PlaybackProgress[]).find((row) => row.contentId === x.contentId)?.positionSeconds ?? 0
-  );
+  // This browser's own place, as it was when they came: from then on it moves with them. Asked of the
+  // store itself, for a live query is empty until its component stands. None here: the server's counts.
+  const came = untrack(() => progressCollection?.state.get(x.contentId)?.positionSeconds ?? 0);
   const had = $derived(length && read?.ok ? Math.min(1, Math.max(came, read.value.initialProgressSeconds) / length) : 0);
   // As they came, both: done in here, what is over the words stays, so the words do not move.
   const [wasDone, wasHere] = untrack(() => [done, !!read?.ok]);
