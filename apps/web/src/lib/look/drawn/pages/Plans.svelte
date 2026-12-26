@@ -139,8 +139,9 @@
   });
 
   // ── Where the page stands ───────────────────────────────────────────
+  /** Low in the window, so that the plan and the price it is said of can be read over it. */
   const into = (el: HTMLElement | null) =>
-    el?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'center' });
+    el?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'end' });
   let heart = $state<HTMLElement>();
   let end = $state<HTMLElement>();
   /** The price is behind them, and the end not in sight yet. */
