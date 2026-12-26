@@ -81,7 +81,7 @@
 :is(.pn-by,.pn-which) :focus-visible+span{outline:3px solid var(--color-focus);outline-offset:4px;border-radius:.3rem}
 .pn-act{display:grid;justify-items:center;gap:.3rem;margin-block:.7rem .3rem}
 .pn-heart :is(.pn-or,.pn-desc,.pn-has){max-width:25em}
-.pn-no{display:grid;gap:.5rem;padding:1.1rem 1.4rem;background:var(--color-surface);border-radius:1.05rem .9rem 1.1rem .85rem/.9rem 1.1rem .85rem 1.05rem;scroll-margin-block:6rem 8rem}.pn-no b{color:var(--color-heading)}.pn-no__a{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:.4rem 1.4rem}
+.pn-no{display:grid;gap:.5rem;padding:1.1rem 1.4rem;background:var(--color-surface);border-radius:1.05rem .9rem 1.1rem .85rem/.9rem 1.1rem .85rem 1.05rem;scroll-margin-block:6rem 5rem}.pn-no b{color:var(--color-heading)}.pn-no__a{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:.4rem 1.4rem}
 
 /* ── the other plans ── */
 .pn-others{padding-block:clamp(3rem,9svh,6rem)}.pn .pn-others h2{font-size:clamp(2.2rem,4cqw,4rem)}.pn-others>.pn-lead{margin-top:.8rem}.pn-others ul{list-style:none;display:grid;gap:clamp(1.8rem,4svh,3rem);margin:clamp(1.6rem,4svh,3rem) 0 0;padding:0}
