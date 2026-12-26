@@ -207,6 +207,7 @@
   }
 
   .row__grip {
+    scroll-margin-block: calc(var(--maker-top, 0px) + var(--space-4)) var(--space-10);
     display: grid;
     place-items: center;
     width: var(--space-10);

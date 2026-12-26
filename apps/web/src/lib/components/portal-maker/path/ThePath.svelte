@@ -18,11 +18,13 @@
   const opened = new Map<string, SvelteSet<string>>();
   /** A longer path is read folded first. */
   const FEW = 4;
+  /** Half a second: a menu fades in less than a third of it. */
+  const MOST_FRAMES = 30;
 </script>
 
 <script lang="ts">
   import type { PortalPiece } from '@codex/shared-types';
-  import { flushSync, onDestroy, tick } from 'svelte';
+  import { onDestroy, tick } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
   import * as Dialog from '$lib/components/ui/Dialog';
   import { XIcon } from '$lib/components/ui/Icon';
@@ -198,8 +200,8 @@
     see(stage);
     if (!beside.current) return;
     await tick();
-    // After the menu this may have come from has given the cursor back.
-    requestAnimationFrame(() => list?.focus());
+    await menuGone();
+    list?.focus();
   }
   async function done(): Promise<void> {
     const stage = target;
@@ -235,10 +237,23 @@
   }
 
   // ── Keys and menus: the cursor goes with what it moved ──
-  async function follow(grip: string): Promise<void> {
-    await tick();
-    root?.querySelector<HTMLElement>(`[data-grip="${CSS.escape(grip)}"]`)?.focus();
+  /**
+   * A menu holds the cursor until it has faded out, so a press in one is
+   * waited for. A key that is held down finds its grip at once.
+   */
+  async function menuGone(): Promise<void> {
+    for (let frame = 0; frame < MOST_FRAMES; frame += 1) {
+      if (!document.querySelector('[role=menu]')) return;
+      await new Promise(requestAnimationFrame);
+    }
   }
+  async function give(to: () => HTMLElement | null | undefined): Promise<void> {
+    await tick();
+    await menuGone();
+    to()?.focus();
+  }
+  const follow = (grip: string) =>
+    give(() => root?.querySelector<HTMLElement>(`[data-grip="${CSS.escape(grip)}"]`));
 
   const kit: PathKit = {
     get stages() {
@@ -273,9 +288,9 @@
       const [id] = moves.add([''], stage);
       if (!id) return;
       open.add(id);
-      // In the same press: a phone opens its keyboard for nothing later.
-      flushSync();
-      root?.querySelector<HTMLElement>(`[data-stage="${CSS.escape(id)}"] textarea`)?.focus();
+      void give(() =>
+        root?.querySelector<HTMLElement>(`[data-stage="${CSS.escape(id)}"] textarea`)
+      );
     },
     async publish(content) {
       if (!(await pieces.publish(content))) return;
@@ -543,7 +558,7 @@
   /* Over the page beside, and as wide as it, so none of the path is covered. */
   .beside {
     position: fixed;
-    inset: var(--maker-top, 0) 0 0 auto;
+    inset: var(--maker-top, 0px) 0 0 auto;
     z-index: 2;
     width: calc(clamp(20rem, 31vw, 27rem) + var(--space-6) + var(--space-4));
     padding: 0 var(--space-6) var(--space-10) var(--space-5);

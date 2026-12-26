@@ -252,6 +252,8 @@
 <style>
   .stage {
     position: relative;
+    /* Clear of the bar, when a key or a press on the page brings it up. */
+    scroll-margin-top: calc(var(--maker-top, 0px) + var(--space-2));
     padding-block: var(--space-3);
   }
 
@@ -269,6 +271,7 @@
 
   /* It lies on the line that joins the stages, and covers it. */
   .stage__grip {
+    scroll-margin-block: calc(var(--maker-top, 0px) + var(--space-4)) var(--space-10);
     position: relative;
     z-index: 1;
     display: grid;

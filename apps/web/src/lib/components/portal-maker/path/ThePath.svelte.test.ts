@@ -420,6 +420,116 @@ describe('choosing', () => {
   });
 });
 
+describe('the menus', () => {
+  async function menuOf(title: string) {
+    button(`More for ${title}`).click();
+    await vi.waitFor(() => expect(el('.row-actions-menu')).not.toBeNull());
+    const items = [
+      ...document.querySelectorAll<HTMLElement>(
+        '.row-actions-menu .dropdown-item'
+      ),
+    ];
+    const words = items.map((i) => i.textContent?.replace(/\s+/g, ' ').trim());
+    return {
+      words,
+      press: async (start: string) => {
+        const item = items[words.findIndex((w) => w?.startsWith(start))];
+        if (!item) throw new Error(`no "${start}" in ${words.join(' | ')}`);
+        await press(item);
+      },
+    };
+  }
+  const offer = () => get(toaster.toasts)[0]?.data;
+  const two = () => [stage('1', 'A', 'ac'), stage('2', '', 'b')];
+
+  it('of a practice hold what can be done to that one', async () => {
+    show(two());
+    expect((await menuOf('The long exhale')).words).toEqual([
+      'Move down',
+      'Let people try 30 seconds On the page, before they buy',
+      'Change it for another',
+      'Move to Stage II',
+      'Take it out of A It stays in your content',
+    ]);
+  });
+
+  it('do not offer 30 seconds of an article', async () => {
+    show(two());
+    const { words } = await menuOf('Keeping watch');
+    expect(words.join()).not.toContain('30 seconds');
+    expect(words[0]).toBe('Move up');
+  });
+
+  it('let people try it, and say so on the row', async () => {
+    const { maker: m } = show(two());
+    await (await menuOf('The long exhale')).press('Let people try');
+    expect(m.desk.doc.stages[0]?.practices[0]?.tryIt).toBe(true);
+    expect(el('[data-row=a]').textContent).toContain(
+      'People can try 30 seconds'
+    );
+  });
+
+  it('move it to another stage', async () => {
+    const { path } = show(two());
+    await (await menuOf('The long exhale')).press('Move to Stage II');
+    expect(path()).toBe('A:c :ba');
+  });
+
+  it('take it out, with the way back, and people inside keep it', async () => {
+    const { path } = show(two(), {
+      inside: { bought: 2, given: 0, monthly: 0, members: 0 },
+    });
+    await (await menuOf('The long exhale')).press('Take it out of A People');
+    expect(path()).toBe('A:c :b');
+    expect(offer()?.title).toBe('“The long exhale” is out of A.');
+    (offer()?.action as { onPress(): void }).onPress();
+    expect(path()).toBe('A:ac :b');
+  });
+
+  it('change it for another, in its place, and then choosing is over', async () => {
+    const { path } = show(two(), {}, [piece('n'), piece('a'), piece('b')]);
+    await (await menuOf('The long exhale')).press('Change it');
+    await settle();
+    expect(el('[role=dialog]').textContent).toContain(
+      'Instead of “The long exhale”'
+    );
+    // Not itself, and no stage to choose: its place is known.
+    expect(pieceIn('Piece a')).toBeUndefined();
+    expect(el('.choose select')).toBeNull();
+    expect(pieceIn('Piece b').textContent).toContain('put it here instead');
+    await press(pieceIn('Piece n'));
+    expect(path()).toBe('A:nc :b');
+    expect(el('[role=dialog]')).toBeNull();
+  });
+
+  it('take a stage out, with the way back', async () => {
+    const { path } = show(two());
+    const menu = await menuOf('A');
+    expect(menu.words).toEqual([
+      'Move down',
+      'Add a stage after this',
+      'Take this stage out',
+    ]);
+    await menu.press('Take this stage out');
+    expect(path()).toBe(':b');
+    (offer()?.action as { onPress(): void }).onPress();
+    expect(path()).toBe('A:ac :b');
+  });
+
+  it('add a stage in between, with the cursor in its name', async () => {
+    const { maker: m, path } = show(two());
+    await (await menuOf('A')).press('Add a stage after');
+    expect(path()).toBe('A:ac : :b');
+    const added = m.desk.doc.stages[1]?.id;
+    const name = el(`[data-stage="${added}"] textarea`);
+    // A menu never ends its fade here, and it keeps the cursor until it has.
+    expect(document.activeElement === name).toBe(false);
+    el('.row-actions-menu').remove();
+    await vi.waitFor(() => expect(document.activeElement === name).toBe(true));
+    expect(said()).toBe('Stage 2, without a name yet, added');
+  });
+});
+
 describe('a file on its way up', () => {
   it('is in its stage from the first moment to the last', async () => {
     const { path, server, hear } = show([stage('1', 'A')]);
