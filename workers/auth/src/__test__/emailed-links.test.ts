@@ -1,22 +1,24 @@
 /**
- * Where the link in "confirm your email" opens. The address comes from a
- * request anybody can send, so most of this is what it must not do with it.
+ * Where the links in our emails open. The address comes from a request anybody
+ * can send, so most of this is what they must not do with it.
  */
 import { describe, expect, it } from 'vitest';
-import { confirmationLink } from '../confirmation-link';
+import { confirmationLink, newPasswordLink } from '../emailed-links';
 
 const LIVE = 'https://revelations.studio';
 
+/** A request that says it came from this address, or says nothing. */
+const asking = (from: string | null) =>
+  new Request('https://auth.revelations.studio/api/auth/sign-up/email', {
+    headers: from === null ? {} : { 'X-Joined-From': from },
+  });
 /** The link made for a sign up that said it came from this address. */
 const linkFor = (from: string | null, webAppUrl = LIVE) =>
-  confirmationLink(
-    webAppUrl,
-    'a token',
-    new Request('https://auth.revelations.studio/api/auth/sign-up/email', {
-      headers: from === null ? {} : { 'X-Joined-From': from },
-    })
-  );
+  confirmationLink(webAppUrl, 'a token', asking(from));
+const newPasswordFor = (from: string | null, webAppUrl = LIVE) =>
+  newPasswordLink(webAppUrl, 'a token', asking(from));
 const PLATFORM = `${LIVE}/verify-email?token=a+token`;
+const NEW_PASSWORD = `${LIVE}/reset-password?token=a+token`;
 
 describe('the confirmation link opens where the person joined', () => {
   it('on the space, with the page they were on and its choices', () => {
@@ -60,10 +62,26 @@ describe('the confirmation link opens where the person joined', () => {
   });
 });
 
-describe('the confirmation link opens on the platform for anything else', () => {
+describe('the link for a new password opens where it was asked for', () => {
+  it('on the space, with the token and nothing else', () => {
+    const asked =
+      'https://marrow.revelations.studio/reset-password?redirect=/x';
+    expect(newPasswordFor(asked)).toBe(
+      'https://marrow.revelations.studio/reset-password?token=a+token'
+    );
+  });
+
+  it('on the platform, for somebody who asked there', () => {
+    expect(newPasswordFor(`${LIVE}/reset-password`)).toBe(NEW_PASSWORD);
+  });
+});
+
+describe('both links open on the platform for anything else', () => {
   it('when nothing was said, or there was no request', () => {
     expect(linkFor(null)).toBe(PLATFORM);
     expect(confirmationLink(LIVE, 'a token', undefined)).toBe(PLATFORM);
+    expect(newPasswordFor(null)).toBe(NEW_PASSWORD);
+    expect(newPasswordLink(LIVE, 'a token', undefined)).toBe(NEW_PASSWORD);
   });
 
   it.each([
@@ -89,6 +107,7 @@ describe('the confirmation link opens on the platform for anything else', () => 
     'nonsense',
   ])('%s', (from) => {
     expect(linkFor(from)).toBe(PLATFORM);
+    expect(newPasswordFor(from)).toBe(NEW_PASSWORD);
   });
 
   it('keeps the space and drops a page that is not one of its own', () => {
@@ -111,5 +130,8 @@ describe('the confirmation link opens on the platform for anything else', () => 
     expect(
       linkFor('https://sam:secret@marrow.revelations.studio/content/x#there')
     ).toBe('https://marrow.revelations.studio/verify-email?token=a+token');
+    expect(
+      newPasswordFor('https://sam:secret@marrow.revelations.studio/x#there')
+    ).toBe('https://marrow.revelations.studio/reset-password?token=a+token');
   });
 });

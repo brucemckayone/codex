@@ -14,7 +14,7 @@ import { z } from 'zod';
 import { form, getRequestEvent, query } from '$app/server';
 import { logger } from '$lib/observability';
 import { createServerApi, serverApiUrl } from '$lib/server/api';
-import { joinedFrom } from '$lib/server/joining';
+import { forgottenFrom, joinedFrom } from '$lib/server/joining';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Schemas for forms (use _password prefix to prevent repopulation)
@@ -32,12 +32,14 @@ const resetPasswordFormSchema = z
       .min(8, 'Password must be at least 8 characters')
       .regex(/[a-zA-Z]/, 'Password must contain at least one letter')
       .regex(/[0-9]/, 'Password must contain at least one number'),
-    _confirmPassword: z.string(),
+    /** A page that shows the password as it is typed asks for it once. */
+    _confirmPassword: z.string().optional(),
   })
-  .refine((data) => data._password === data._confirmPassword, {
-    message: 'Passwords do not match',
-    path: ['_confirmPassword'],
-  });
+  .refine(
+    ({ _password, _confirmPassword }) =>
+      _confirmPassword === undefined || _password === _confirmPassword,
+    { message: 'Passwords do not match', path: ['_confirmPassword'] }
+  );
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Forgot Password Form
@@ -49,7 +51,7 @@ const resetPasswordFormSchema = z
 export const forgotPasswordForm = form(
   forgotPasswordFormSchema,
   async ({ email }) => {
-    const { platform } = getRequestEvent();
+    const { platform, url } = getRequestEvent();
 
     const authUrl = serverApiUrl(platform, 'auth');
     // BetterAuth's email/password reset endpoint is `/request-password-reset`.
@@ -58,7 +60,7 @@ export const forgotPasswordForm = form(
     // and no reset email was ever sent. Verified against better-auth@1.4.11.
     const response = await fetch(`${authUrl}/api/auth/request-password-reset`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...forgottenFrom(url) },
       body: JSON.stringify({ email }),
     });
 

@@ -13,7 +13,7 @@ import { and, type Database, eq, notATestSend, schema } from '@codex/database';
 import { workerFetch } from '@codex/security';
 import { buildServiceUrl as getServiceUrl } from '@codex/urls';
 import { sendEmailToWorker } from '@codex/worker-utils';
-import { confirmationLink } from './confirmation-link';
+import { confirmationLink, newPasswordLink } from './emailed-links';
 import { LINK_HOURS } from './link-hours';
 import type { AuthBindings } from './types';
 
@@ -77,17 +77,15 @@ export async function sendVerificationEmail(
 }
 
 /**
- * Send a password reset email. Its link opens the web app's own page, which
- * asks for the new password: the `url` BetterAuth offers is its own address
- * under `/api/auth`, and the web app serves nothing there.
+ * Send a password reset email. `request` is the one that asked for it: it says
+ * which space they were on.
  */
 export async function sendPasswordResetEmail(
   env: AuthBindings,
   user: { name?: string | null; email: string },
-  token: string
+  token: string,
+  request?: Request
 ): Promise<void> {
-  const resetUrl = `${env.WEB_APP_URL}/reset-password?token=${encodeURIComponent(token)}`;
-
   await sendViaNotificationsApi(env, {
     to: user.email,
     toName: user.name ?? undefined,
@@ -95,7 +93,7 @@ export async function sendPasswordResetEmail(
     category: 'transactional',
     data: {
       userName: user.name || 'there',
-      resetUrl,
+      resetUrl: newPasswordLink(env.WEB_APP_URL ?? '', token, request),
       expiryHours: String(LINK_HOURS.resetPassword),
     },
   });

@@ -22,12 +22,13 @@ import {
 import { LINK_HOURS } from './link-hours';
 import { handlePasswordChangedHook } from './password-changed-hook';
 import { deleteSessionCopies } from './session-copies';
-import type { AuthBindings } from './types';
+import type { AuthBindings, AuthEnv } from './types';
 import { USER_ADDITIONAL_FIELDS } from './user-fields';
 
 interface AuthConfigOptions {
   env: AuthBindings;
   executionCtx: ExecutionContext;
+  obs?: AuthEnv['Variables']['obs'];
 }
 
 /**
@@ -76,7 +77,7 @@ function parseWebAppHost(webAppUrl: string | undefined): string | undefined {
  * @returns Configured BetterAuth instance
  */
 export function createAuthInstance(options: AuthConfigOptions) {
-  const { env, executionCtx } = options;
+  const { env, executionCtx, obs } = options;
 
   // Create database client with explicit environment
   // This ensures DB_METHOD and DATABASE_URL are available when Better-auth initializes
@@ -218,19 +219,29 @@ export function createAuthInstance(options: AuthConfigOptions) {
       requireEmailVerification: true,
       autoSignIn: true,
       resetPasswordTokenExpiresIn: LINK_HOURS.resetPassword * 60 * 60,
-      sendResetPassword: async ({ user, token }) => {
+      sendResetPassword: async ({ user, token }, request?: Request) => {
         // Fire-and-forget for the same reason as sendVerificationEmail above:
         // never block the auth HTTP response on external email delivery.
         executionCtx.waitUntil(
-          sendPasswordResetEmail(env, user, token).catch(() => {
+          sendPasswordResetEmail(env, user, token, request).catch(() => {
             // Delivery failures are captured in the notifications audit log.
           })
         );
       },
       // Whoever knew the old password is signed out with it, on every device.
-      // BetterAuth awaits `onPasswordReset`, then deletes the sessions' rows.
-      onPasswordReset: ({ user }) =>
-        deleteSessionCopies(db, sessionCopies, user.id),
+      // BetterAuth awaits `onPasswordReset`, then deletes the sessions' rows
+      // and the copies it knows of. The password is changed by now, so a
+      // failure here is logged and must not stop that.
+      onPasswordReset: async ({ user }) => {
+        try {
+          await deleteSessionCopies(db, sessionCopies, user.id);
+        } catch (error) {
+          obs?.error('Session copies were not read after a new password', {
+            userId: user.id,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
+      },
       revokeSessionsOnPasswordReset: true,
     },
     // `role` is never client-settable (Codex-cslai): see user-fields.ts.
