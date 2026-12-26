@@ -6,7 +6,7 @@
  * N directions; the shader reads it there. Only an edge is looked at more than
  * once for a point, so the rest of the screen costs what one look costs.
  */
-import { withBitmap } from '../bitmap';
+import { fileFor, withBitmap } from '../bitmap';
 import { coded } from '../colour';
 import { programOf, readyOf } from '../gl';
 import { type AroundColours, STEPS as SHADES } from './colours';
@@ -151,7 +151,8 @@ export function makeGround(
     picture(src, come) {
       if (pictures.has(src)) return;
       pictures.set(src, null);
-      withBitmap(src, life.signal, (image) => {
+      // It is never wider than about half of the window.
+      withBitmap(fileFor(src, canvas.width / 2), life.signal, (image) => {
         const own = texture(
           1,
           gl.LINEAR,

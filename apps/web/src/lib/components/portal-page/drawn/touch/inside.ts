@@ -7,7 +7,7 @@
  * the page's own: mist, leaves on the ground, and the tree. A creator's
  * pictures lie in it.
  */
-import { withBitmap } from '../bitmap';
+import { fileFor, withBitmap } from '../bitmap';
 import { hex, lum, type Rgb } from '../colour';
 import { type Program, programOf, readyOf } from '../gl';
 import type { TouchColours } from './colours';
@@ -404,7 +404,7 @@ export function makeInside(
 
   /** Decoded away from the page's own thread, in its quiet moments, so a picture arriving never holds up a frame. */
   const fetchPicture = (url: string, into: Held): Promise<void> =>
-    withBitmap(url, life.signal, async (whole, data) => {
+    withBitmap(fileFor(url, W * sharp), life.signal, async (whole, data) => {
       const small: ImageBitmap[] = [];
       const cut = async (options: ImageBitmapOptions) => {
         const image = await createImageBitmap(data, options);
