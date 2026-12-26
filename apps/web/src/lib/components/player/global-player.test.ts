@@ -114,6 +114,92 @@ describe('a page and the player', () => {
   });
 });
 
+/**
+ * On a phone a card's piece rises in a sheet over another piece's page, and
+ * both have a stage. Each presents again whenever the player's piece changes
+ * (`PlayerStage`), so here a stage that hears of it is presented once more.
+ */
+describe('a sheet over a page', () => {
+  const sheetOf = (id: string) => {
+    const stage = stageOf(id);
+    const sheet = document.createElement('div');
+    sheet.dataset.piecePeek = '';
+    sheet.appendChild(stage.el);
+    return stage;
+  };
+  const has = (stage: { piece: PlayablePiece; el: HTMLElement }) => {
+    expect(player.piece?.id).toBe(stage.piece.id);
+    expect(player.stage?.el).toBe(stage.el);
+  };
+
+  test('nothing started: the player is the sheet’s, and the page’s again after it', () => {
+    const page = stageOf('a');
+    const sheet = sheetOf('b');
+    player.present(page);
+    player.present(sheet);
+    has(sheet);
+    player.present(page);
+    has(sheet);
+    player.withdraw(sheet.el);
+    expect(player.piece).toBeNull();
+    player.present(page);
+    has(page);
+    player.withdraw(page.el);
+  });
+
+  test('the page’s stage comes after the sheet’s: it lies under it all the same', () => {
+    const page = stageOf('a');
+    const sheet = sheetOf('b');
+    player.present(sheet);
+    player.present(page);
+    has(sheet);
+    player.withdraw(sheet.el);
+    player.present(page);
+    has(page);
+    player.withdraw(page.el);
+  });
+
+  test('and Play in the sheet is the sheet’s', () => {
+    const page = stageOf('a');
+    const sheet = sheetOf('b');
+    player.present(sheet);
+    player.present(page);
+    player.start(sheet.piece, { stream: sheet.stream });
+    player.onPlay(media);
+    player.present(page);
+    player.present(sheet);
+    has(sheet);
+    expect(player.started).toBe(true);
+    player.withdraw(sheet.el);
+    player.withdraw(page.el);
+  });
+
+  test('the page’s piece plays on, at its own time, as a sheet comes and goes', () => {
+    const page = stageOf('a');
+    const sheet = sheetOf('b');
+    const playsOn = () => {
+      has(page);
+      expect(player.started).toBe(true);
+      expect(player.paused).toBe(false);
+      expect(player.time).toBe(42);
+      expect(home).not.toHaveBeenCalled();
+      expect(media.pause).not.toHaveBeenCalled();
+    };
+    player.present(page);
+    player.onPlay(media);
+    media.currentTime = 42;
+    player.onTime(media);
+    vi.mocked(media.pause).mockClear();
+    playsOn();
+    player.present(sheet);
+    player.present(page);
+    playsOn();
+    player.withdraw(sheet.el);
+    playsOn();
+    player.withdraw(page.el);
+  });
+});
+
 describe('a press', () => {
   test('blesses the element inside the tap: play, then pause, before any read', () => {
     vi.mocked(getStreamingUrl).mockReturnValue(new Promise(() => {}) as never);
