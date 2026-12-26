@@ -1,6 +1,7 @@
 <!--
   @component What else can be done with a piece: keep it in Saved, play it
-  next, send it to somebody. Only what can be done with this one, now.
+  next (or, once it plays, from its beginning), send it to somebody. Only what
+  can be done with this one, now.
 -->
 <script lang="ts">
   import type { SavedItem } from '@codex/access';
@@ -48,14 +49,20 @@
     // In the press: with nothing else playing it plays here, now.
     if (plays) playNext(plays.piece, plays.stream);
   }
+  function again() {
+    if (plays) player.start(plays.piece, { stream: plays.stream, at: 0 });
+  }
 </script>
 
 <div class="pc-do" role="group" aria-label={m.drawn_piece_do()}>
   {#if save}
     <button type="button" aria-pressed={saved} onclick={keep}><Icon name={saved ? 'saved' : 'save'} />{saved ? m.piece_saved() : m.piece_save()}</button>
   {/if}
+  <!-- In one place, the one or the other: Share stays where it is. -->
   {#if plays && !live}
     <button type="button" onclick={next}><Icon name="next" />{m.piece_play_next()}</button>
+  {:else if plays}
+    <button type="button" onclick={again}><Icon name="left" />{m.drawn_step_start_again()}</button>
   {/if}
   <ShareButton {shared}><Icon name="share" />{m.piece_share()}</ShareButton>
 </div>
