@@ -13,7 +13,7 @@
  */
 import { getContext, onDestroy, setContext } from 'svelte';
 import { onNavigate } from '$app/navigation';
-import { takeMoves } from '$lib/motion/own-moves';
+import { type OwnMoves, takeMoves } from '$lib/motion/own-moves';
 import { reducedMotion } from '$lib/motion/view-transition';
 
 /** The water, as going in needs it (`./lake`). */
@@ -46,6 +46,9 @@ export type Light = 'night' | 'turning' | 'day';
 const KEY = Symbol('joining');
 
 export type GoingIn = ReturnType<typeof createGoingIn>;
+
+/** The sunrise is this move, so nothing else pictures it. */
+const SUN: OwnMoves = () => ({});
 
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
@@ -81,6 +84,10 @@ export function createGoingIn() {
   onNavigate(({ type }) => {
     // Back is theirs to press at any moment.
     if (type === 'popstate') release();
+    // Asked for again, last of all: opened from their email, the page has them
+    // in before the look's own moves are read, and those took this one back.
+    // The app's fade then stood over the sunrise, and stopped it.
+    if (held) giveBack = takeMoves(SUN);
     isHere();
     return held ?? undefined;
   });
@@ -160,8 +167,7 @@ export function createGoingIn() {
       held = new Promise((done) => {
         letGo = done;
       });
-      // The sunrise is this move, so nothing else pictures it.
-      giveBack = takeMoves(() => ({}));
+      giveBack = takeMoves(SUN);
       void sunrise(kind).then(release);
     },
     release,

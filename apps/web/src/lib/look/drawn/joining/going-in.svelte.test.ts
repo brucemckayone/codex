@@ -92,7 +92,7 @@ vi.mock('./lake', () => ({
   },
 }));
 
-import { ownMoves } from '$lib/motion/own-moves';
+import { ownMoves, takeMoves } from '$lib/motion/own-moves';
 import Page from './__fixtures__/InShell.test.svelte';
 
 let shown: ReturnType<typeof mount> | null = null;
@@ -262,6 +262,18 @@ describe('going in, with the sun', () => {
     await pass(3100);
     // It is up, and the page is still not here: now the wait is said.
     expect(holder()).toBeNull();
+  });
+
+  it('takes the move back from whoever asked for the moves while the sun came up', async () => {
+    await goIn({ slow: true });
+    // The look's own, read after they were in.
+    const later = takeMoves(() => null);
+    arrives();
+    expect(ownMoves()?.({} as never)).toEqual({});
+    if (shown) unmount(shown);
+    shown = null;
+    later();
+    expect(ownMoves()).toBeNull();
   });
 
   it('with less movement they are let through at once', async () => {

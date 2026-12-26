@@ -137,14 +137,16 @@
   let past = $state(false);
   let ending = $state(false);
   let putAway = $state(false);
-  const watch = (el: HTMLElement | undefined, tell: (entry: IntersectionObserverEntry) => void) => {
+  const watch = (el: HTMLElement | undefined, tell: (inside: boolean) => void, rootMargin = '0px') => {
     if (!el || typeof IntersectionObserver === 'undefined') return;
-    const seen = new IntersectionObserver((entries) => entries.slice(-1).forEach(tell));
+    const seen = new IntersectionObserver((entries) => entries.slice(-1).forEach((entry) => tell(entry.isIntersecting)), { rootMargin });
     seen.observe(el);
     return () => seen.disconnect();
   };
-  $effect(() => watch(heart, (entry) => (past = !entry.isIntersecting && entry.boundingClientRect.top < 0)));
-  $effect(() => watch(end, (entry) => (ending = entry.isIntersecting)));
+  // Watched with no floor under the window, so that it is only out of it when
+  // it is above: somebody who jumps from below it to the top is told of too.
+  $effect(() => watch(heart, (inside) => (past = !inside), '0px 0px 9999999px 0px'));
+  $effect(() => watch(end, (inside) => (ending = inside)));
 
   /** The same offer once more, in the look's own place for one, for as long as the price is behind them. */
   offerDockBanner(() => {
@@ -155,8 +157,9 @@
       id: 'pricing-sticky',
       priority: DOCK_BANNER_PRIORITY.pageCta,
       region: m.drawn_plans_join({ plan: tier.name }),
-      title: `${tier.name}, ${price.sum} ${price.per}`,
-      subtitle: price.or ?? undefined,
+      // There is room for two or three words, and no more.
+      title: tier.name,
+      subtitle: `${price.sum} ${price.per}`,
       action: {
         label: m.membership_become(),
         ariaLabel: m.drawn_plans_join({ plan: tier.name }),

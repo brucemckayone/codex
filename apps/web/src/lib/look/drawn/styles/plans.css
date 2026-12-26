@@ -98,7 +98,8 @@
 
 /* ── every other way in: four plants on one line ── */
 .pn-ways{padding-block:clamp(3rem,10svh,7rem) clamp(5rem,14svh,9rem)}.pn-ways>h2{max-width:8em}
-.pn-four{--pn-gap:clamp(1.6rem,3.2cqw,3.4rem);display:flex;gap:3rem var(--pn-gap);margin-top:clamp(1rem,4svh,3rem)}.pn-four>div,.pn-four .pn-way{flex:1 1 0;min-width:0}
+.pn-four{--pn-gap:clamp(1.6rem,3.2cqw,3.4rem);display:flex;gap:3rem var(--pn-gap);margin-top:clamp(1rem,4svh,3rem)}/* a way that was waited for stands in a box that is not drawn, so it is named by itself */
+:is(.pn-four>div,.pn-four [data-way]){flex:1 1 0;min-width:0}
 .pn-plant{display:block;aspect-ratio:1;margin:0 calc(var(--pn-gap)*-.5) .4rem;background:var(--color-line);-webkit-mask:var(--pn-art) 50% 100%/100% 100% no-repeat;mask:var(--pn-art) 50% 100%/100% 100% no-repeat}
 .pn-plant[data-plant=free]{--pn-art:url('../art/plant-free.webp')}.pn-plant[data-plant=one]{--pn-art:url('../art/plant-one.webp')}.pn-plant[data-plant=portal]{--pn-art:url('../art/plant-portal.webp')}.pn-plant[data-plant=stay]{--pn-art:url('../art/plant-stay.webp')}
 .pn-four h3{margin-bottom:.8rem;font-size:clamp(1.8rem,2.5cqw,2.7rem);letter-spacing:-.028em}.pn-four ul{list-style:none;margin:.8rem 0 0;padding:0}.pn-four li a{display:inline-block;padding:.6rem 0;color:inherit;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.2em}.pn-four li span{white-space:nowrap}.pn-four .pn-btn{margin-top:1rem}
@@ -111,15 +112,15 @@
 .pn-ch__f{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1.6rem;padding-block:1.2rem 1.6rem}.pn-ch__f .dr-btn[aria-disabled=true]{opacity:.65;cursor:progress}
 
 /* ── narrower than two columns ── */
-@container pn (max-width:62rem){.pn-four{flex-wrap:wrap}.pn-four>div{flex-basis:calc(50% - var(--pn-gap))}}
+@container pn (max-width:62rem){.pn-four{flex-wrap:wrap}:is(.pn-four>div,.pn-four [data-way]){flex-basis:calc(50% - var(--pn-gap))}}
 @container pn (max-width:43.75rem){
  .pn h2{font-size:14.2cqw}
  .pn-top{min-height:0;gap:0;padding-block:calc(var(--bar) + .6rem) 3rem}.org-layout[data-look='drawn'] .pn-top h1{font-size:15.6cqw}.pn-top .pn-tree{position:relative;right:auto;top:auto;order:1;width:min(84cqw,46svh);margin:1.6rem auto;translate:none}.pn-top__w{order:2;max-width:none}
  .pn[data-has] .pn-top{padding-block:calc(var(--bar) + .6rem) 1rem}.pn[data-has] .pn-top .pn-tree{display:none}.pn[data-has] .pn-top__w{margin-top:1rem}.org-layout[data-look='drawn'] .pn[data-has] .pn-top h1{font-size:13cqw}
  .pn-say{max-width:none;font-size:1.32rem}
- .pn-turn{min-height:80svh}.pn-turn--year{min-height:92svh}.pn-turn__t{-webkit-mask-image:linear-gradient(transparent,#000 9svh,#000 calc(100% - 34svh),transparent calc(100% - 20svh));mask-image:linear-gradient(transparent,#000 9svh,#000 calc(100% - 34svh),transparent calc(100% - 20svh))}.pn-turn--week .pn-turn__t{-webkit-mask-image:linear-gradient(transparent,#000 9svh,#000 calc(100% - 18svh),transparent);mask-image:linear-gradient(transparent,#000 9svh,#000 calc(100% - 18svh),transparent)}.pn-turn>.dr-wrap{grid-template-columns:minmax(0,1fr);gap:1.4rem;align-content:end}.pn-first,.pn-turn--month .pn-first{width:100%}.pn-turn--night{min-height:140svh}.pn-turn--night .pn-tree{width:190cqw;top:14svh;translate:-46% -42%}
+ .pn-turn{min-height:80svh}.pn-turn--year{min-height:92svh}.pn-turn__t{-webkit-mask-image:linear-gradient(transparent,#000 9svh,#000 calc(100% - 34svh),transparent calc(100% - 20svh));mask-image:linear-gradient(transparent,#000 9svh,#000 calc(100% - 34svh),transparent calc(100% - 20svh))}.pn-turn--week .pn-turn__t{-webkit-mask-image:linear-gradient(transparent,#000 9svh,#000 calc(100% - 18svh),transparent);mask-image:linear-gradient(transparent,#000 9svh,#000 calc(100% - 18svh),transparent)}.pn-turn>.dr-wrap{grid-template-columns:minmax(0,1fr);gap:1.4rem;align-content:end}.pn-first,.pn-turn--month .pn-first{width:100%}.pn-turn--night{min-height:140svh;padding-top:calc(14svh + 114cqw)}.pn-turn--night .pn-tree{width:190cqw;top:14svh;translate:-46% -42%}
  .pn-turn--week{padding-bottom:46svh}.pn-turn--week .pn-tree{bottom:calc(38svh - 170cqw);width:170cqw;margin-left:-85cqw}.pn-turn--week>.dr-wrap{align-content:start}
- .pn-turn--month>.dr-wrap{padding-top:92cqw}.pn-turn--month .pn-tree{right:-52cqw;top:-26cqw;bottom:auto;width:150cqw}.pn-turn--season>.dr-wrap{padding-left:var(--space-page)}.pn-turn--season .pn-tree{left:-62cqw;top:-10cqw;width:130cqw;translate:none}
+ .pn-turn--month>.dr-wrap{padding-top:calc(128cqw - clamp(3rem,10svh,7rem))}.pn-turn--month .pn-tree{right:-52cqw;top:-26cqw;bottom:auto;width:150cqw}.pn-turn--season>.dr-wrap{padding-left:var(--space-page)}.pn-turn--season .pn-tree{left:-62cqw;top:-10cqw;width:130cqw;translate:none}
  .pn-turn--year .pn-tree{right:auto;left:50%;top:7svh;width:min(86cqw,46svh);translate:-50% 0}
  .pn-heart{padding-block:clamp(8rem,28svh,15rem)}.pn-heart__in{min-height:0}.pn-heart__in::before{inset:-80% -128%}.pn-heart__in::after{inset:-20% -16%}.pn-heart :is(.pn-or,.pn-desc,.pn-has){max-width:19em}
  .pn-others li,.pn-ask dl>div{grid-template-columns:minmax(0,1fr)}.pn-others__a{justify-items:start;text-align:left}
@@ -128,5 +129,5 @@
  .pn-end{padding-top:min(104cqw,60svh)}.pn-end .pn-tree{width:min(92cqw,54svh)}
 }
 /* very large text on a narrow screen: a drawing has a place of its own over the words, and none lies behind them */
-@container pn (max-width:19rem){.pn-turn{min-height:0}.pn-turn--week{padding-bottom:3rem}.pn-turn--month>.dr-wrap{padding-top:0}.pn-turn>.pn-turn__t{position:relative;inset:auto;height:84cqw;margin-bottom:1.4rem;-webkit-mask:none;mask:none}.pn-turn>.pn-turn__t .pn-tree{inset:0 auto auto 50%;width:80cqw;margin:0;translate:-50% 0}.pn-row{grid-template-columns:minmax(0,1fr)}.pn-row__p{max-width:14rem}.pn-row:not(:has(.pn-row__p)) h3{grid-column:auto}}
+@container pn (max-width:19rem){.pn-turn{min-height:0}.pn-turn--night{padding-top:46svh}.pn-turn--week{padding-bottom:3rem}.pn-turn--month>.dr-wrap{padding-top:0}.pn-turn>.pn-turn__t{position:relative;inset:auto;height:84cqw;margin-bottom:1.4rem;-webkit-mask:none;mask:none}.pn-turn>.pn-turn__t .pn-tree{inset:0 auto auto 50%;width:80cqw;margin:0;translate:-50% 0}.pn-row{grid-template-columns:minmax(0,1fr)}.pn-row__p{max-width:14rem}.pn-row:not(:has(.pn-row__p)) h3{grid-column:auto}}
 @media (max-width:30rem){.pn-ch{padding-inline:1.2rem}}

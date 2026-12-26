@@ -99,9 +99,10 @@
 }
 @media (max-width:63.99rem) and (min-width:43.76rem){:is(.xv-g,.xv-b,.xv .xp-g,.xv-s:not(.xv-topic))>li:is(:nth-child(16n+4),:nth-child(16n+7),:nth-child(16n+10),:nth-child(16n+15)),.xv-m>li:is(:nth-child(16n+3),:nth-child(16n+6),:nth-child(16n+11),:nth-child(16n+16)),.xv-topic>li:nth-child(4){margin-left:calc(var(--river) + var(--gap))}}
 @media (min-width:43.76rem){.xv-all--phone:any-link{display:none}}
+/* the title's floor is for very large text: the room beside the water is in rem, and took the title below its own line */
 @media (max-width:43.75rem){
  .xv-top .dr-wrap{padding-top:6.3rem;padding-left:calc(var(--space-page) + min(4rem,17vw))}.xv-mark{display:none}
- .org-layout[data-look='drawn'] .xv-top h1{display:block;font-size:min(3.4rem,13.4vw,(100vw - 6.7rem)/5.5);line-height:1.02;white-space:normal}.xv-top h1 span{display:block;text-align:left!important}.xv-say{margin-top:.8rem;max-width:17em;font-size:1.05rem}
+ .org-layout[data-look='drawn'] .xv-top h1{display:block;font-size:max(min(3.4rem,13.4vw,(100vw - 6.7rem)/5.5),min(1.2rem,(83vw - 2.5rem)/5.2));line-height:1.02;white-space:normal}.xv-top h1 span{display:block;text-align:left!important}.xv-say{margin-top:.8rem;max-width:17em;font-size:1.05rem}
  .xv-ts{margin-top:4.7rem}.xv-ts li{padding:0 0 2.75rem}.xv-ts li:last-child{padding-bottom:.5rem}.xv-t b{font-size:min(1.72rem,9vw)}
  .xv-sh,.xv-sh--new{padding-top:4.6rem}.xv-sh--free{padding-top:5.6rem}.xv-h{padding-right:2.4rem}:is(.xv-h,.xv-tp) h2{font-size:min(3rem,11.4vw)!important}.xv-sh--free h2{font-size:min(3.2rem,12.4vw)!important}.xv-h p{font-size:var(--text-base)}
  .xv-r,.xv .xp-g{--n:2;--river:1.15rem;--gap:.55rem;row-gap:2.2rem;margin-top:1.7rem}:is(.xv-r:not(.xv-l,.xv-topic),.xv .xp-g)>li:nth-child(2n),.xv-topic>li:nth-child(2n+3){margin-left:calc(var(--river) + var(--gap))}
