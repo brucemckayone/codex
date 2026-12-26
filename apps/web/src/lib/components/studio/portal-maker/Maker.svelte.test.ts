@@ -1,4 +1,5 @@
 /** The steps and the page beside them, joined: where a press on the page leads, and what stays. */
+import type { OpenPortal } from '@codex/shared-types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   flushSync,
@@ -53,7 +54,7 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-function show() {
+function show(over: Partial<OpenPortal> = {}, server = {}) {
   maker = createMaker(
     {
       id: 'p1',
@@ -72,9 +73,10 @@ function show() {
       fee: null,
       from: 'maker',
       oldParts: null,
+      ...over,
     },
     { id: 'o', name: 'MARROW', slug: 'of-blood-and-bones' },
-    {} as never
+    server as never
   );
   const props = $state({
     maker,
@@ -130,6 +132,41 @@ describe('a press on the page', () => {
     );
     // And the stage that is worked on is the one the page shows.
     expect(line.go).toHaveBeenLastCalledWith('stage-2');
+  });
+});
+
+describe('a stage that people have come to', () => {
+  it('is opened on the path, where it stands in the draft now', async () => {
+    const [a, b] = ['A', 'B'].map((name) => ({
+      ...freshStage(name),
+      id: name,
+    }));
+    const props = show(
+      {
+        state: 'live',
+        live: { ...blankPortal('Ash'), stages: [a, b] },
+        // Moved up since it was published.
+        draft: { ...blankPortal('Ash'), stages: [b, a] },
+        inside: { bought: 3, given: 0, monthly: 0, members: 0 },
+      },
+      { readPeople: () => new Promise(() => {}) }
+    );
+    Element.prototype.scrollIntoView = vi.fn();
+    props.step = 'people';
+    flushSync();
+    goto.mockImplementation(async () => {
+      props.step = 'path';
+    });
+    document
+      .querySelector<HTMLElement>('[aria-label="B: open it on the path"]')
+      ?.click();
+    await vi.waitFor(() =>
+      expect(
+        document.activeElement?.closest<HTMLElement>('[data-stage]')?.dataset
+          .stage
+      ).toBe('B')
+    );
+    expect(goto).toHaveBeenCalledWith('/studio/portals/p1/path');
   });
 });
 

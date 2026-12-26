@@ -29,6 +29,12 @@ import {
 } from './cover.svelte';
 import { createDesk, type Desk, keepInBrowser } from './desk.svelte';
 import type { PagePart, ShownPortal } from './page-talk';
+import {
+  createPeopleRead,
+  type PeopleRead,
+  type PeopleServer,
+} from './people.svelte';
+import { insideOf } from './people-words';
 import { createPieces, type PieceServer, type Pieces } from './pieces.svelte';
 import type { MakerStep } from './row-words';
 import {
@@ -37,7 +43,7 @@ import {
 } from './stage-pictures.svelte';
 import { salesInputOf, todayOf } from './visitor';
 
-export interface MakerServer extends PictureServer, PieceServer {
+export interface MakerServer extends PictureServer, PieceServer, PeopleServer {
   save(draft: {
     rev: number;
     doc: PortalDoc;
@@ -75,6 +81,8 @@ export interface Maker {
   readonly inside: number;
   /** The same people, by how they got in. */
   readonly people: PortalInside;
+  /** How far they have come, read when it is looked at. */
+  readonly peopleRead: PeopleRead;
   /** As visitors have it; null when it was never published. */
   readonly live: PortalDoc | null;
   /** The space's memberships, those not sold any more too. */
@@ -201,6 +209,7 @@ export function createMaker(
     pieces,
     stagePictures,
     findPieces: (query) => server.findPieces(query),
+    peopleRead: createPeopleRead(server),
     addressOf,
     org,
     draws,
@@ -229,8 +238,7 @@ export function createMaker(
       return known.onFront;
     },
     get inside() {
-      const { bought, given, monthly, members } = known.inside;
-      return bought + given + monthly + members;
+      return insideOf(known.inside);
     },
     get coverAddress() {
       return coverAddress;

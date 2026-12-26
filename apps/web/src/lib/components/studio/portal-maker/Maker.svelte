@@ -19,12 +19,14 @@
   import { toast } from '$lib/components/ui/Toast/toast-store';
   import { type Maker, stepOfPart } from '$lib/portal-maker/maker.svelte';
   import type { PagePart } from '$lib/portal-maker/page-talk';
+  import { stageAt } from '$lib/portal-maker/path';
   import { type MakerStep, portalHref } from '$lib/portal-maker/row-words';
   import * as m from '$paraglide/messages';
   import WhatItIs from './about/WhatItIs.svelte';
   import MakerFrame from './MakerFrame.svelte';
   import PageBeside from './PageBeside.svelte';
   import ThePath from './path/ThePath.svelte';
+  import ThePeople from './people/ThePeople.svelte';
   import ThePrice from './price/ThePrice.svelte';
 
   interface Props {
@@ -122,6 +124,12 @@
     <ThePath bind:this={path} {maker} onsee={(n) => visitors?.go(`stage-${n}`)} />
   {:else if step === 'price'}
     <ThePrice {maker} />
+  {:else if step === 'people'}
+    <ThePeople
+      {maker}
+      onsee={(stage) => void pressed(`stage-${stageAt(maker.desk.doc, stage) + 1}`)}
+      oncopy={() => void copyLink()}
+    />
   {:else}
     {@render children?.()}
   {/if}
