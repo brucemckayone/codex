@@ -287,6 +287,24 @@ describe('for somebody who has no plan', () => {
     await show({ isAuthenticated: true }, true);
     expect(text()).not.toContain(m.drawn_plans_free_say());
   });
+
+  // Signed in, `?tierId=` opens that plan's checkout as the page loads: joining
+  // free must not come back to it.
+  it('brings nobody who joins free back to a checkout', async () => {
+    at.url = new URL(
+      `${at.url}?tierId=Crown&billingInterval=year&for=whispers`
+    );
+    await show({ tiers: SEVERAL });
+    const join = root.querySelector('a[href^="/register"]');
+    const back = new URL(
+      new URL(join?.getAttribute('href') ?? '', at.url).searchParams.get(
+        'redirect'
+      ) ?? '',
+      at.url
+    );
+    expect(back.pathname).toBe('/pricing');
+    expect(back.search).toBe('?for=whispers');
+  });
 });
 
 describe('with several plans', () => {
@@ -504,6 +522,18 @@ describe('a portal to keep', () => {
       })
     );
     expect(way()).toBeNull();
+  });
+
+  it.each([
+    ['what they hold', { standing: new Promise(() => {}) }],
+    ['their portals', { activity: new Promise(() => {}) }],
+  ])('says no price while %s is not known yet, and leads there already', async (_what, sets) => {
+    await show(signedIn, frame(sets));
+    expect(way()?.textContent).not.toContain('£');
+    expect(named()).toEqual([]);
+    expect(way()?.querySelector('a')?.getAttribute('href')).toBe(
+      '/explore#portals'
+    );
   });
 
   it.each([
