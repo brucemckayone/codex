@@ -111,6 +111,40 @@ describe('on a computer', () => {
     expect(reads?.textContent).toBe('Reads 0');
   });
 
+  it('opened by a key, the focus is on the first choice, and Escape gives it back', () => {
+    draw();
+    button()?.focus();
+    // A key's click is one of no clicks.
+    press(button());
+    expect(document.activeElement).toBe(choices()[0]);
+    choices()[0]?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
+    );
+    flushSync();
+    expect(document.activeElement).toBe(button());
+  });
+
+  it('opened by a hand, the focus stays where it was, and there is no ring', () => {
+    draw();
+    button()?.focus();
+    button()?.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, detail: 1 })
+    );
+    flushSync();
+    expect(column()).not.toBeNull();
+    expect(document.activeElement).toBe(button());
+  });
+
+  it('left open from before, it does not take the focus', () => {
+    draw();
+    press(button());
+    if (shown) unmount(shown);
+    n--;
+    draw();
+    expect(column()).not.toBeNull();
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it('Escape puts it away, and the focus is on its button', () => {
     draw();
     press(button());
