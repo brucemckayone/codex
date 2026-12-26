@@ -294,7 +294,7 @@ describe('its home', () => {
   });
 
   it('has the line and the picture of its card from the start, so nothing moves when the rest comes', async () => {
-    const engraving = { paper: '/p.avif', dark: '/d.avif' };
+    const engraving = { paper: '/p.avif', dark: '/d.avif', inks: '' };
     held.portals = [
       { courseId: 'other', kicker: 'Not this one' },
       { courseId: 'course', kicker: 'A slow year', coverEngraving: engraving },
