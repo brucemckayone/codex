@@ -127,6 +127,11 @@ class GlobalPlayer {
   stream = $state.raw<PieceStream | null>(null);
   /** The stream read for a press is under way. */
   loading = $state(false);
+  /**
+   * Whose film the element still has while the next one's address is read. It
+   * stands still by then, and its place is kept under its own name.
+   */
+  held = $state.raw<PlayablePiece | null>(null);
   refusal = $state<Refusal | null>(null);
   /** It has played since it was loaded: leaving its page keeps it, small. */
   started = $state(false);
@@ -256,7 +261,8 @@ class GlobalPlayer {
     } = {}
   ): void {
     const ticket = ++this.#ticket;
-    const same = this.piece?.id === piece.id && !!this.stream;
+    const has = this.held ?? this.piece;
+    const same = has?.id === piece.id && !!this.stream;
     if (opts.queue) {
       this.queue = opts.queue.filter((p) => p.id !== piece.id);
       this.from = opts.from ?? '';
@@ -271,6 +277,14 @@ class GlobalPlayer {
       // Already loaded: play it, in the tap.
       this.#wantPlay = false;
       const el = this.#host?.media();
+      if (this.held) {
+        // Asked for again before the other one was there.
+        this.piece = piece;
+        this.held = null;
+        this.loading = false;
+        this.time = el?.currentTime ?? 0;
+        this.duration = el?.duration || (piece.durationSeconds ?? 0);
+      }
       if (el && opts.at !== undefined) el.currentTime = opts.at;
       void el?.play().catch(() => {});
       return;
@@ -286,6 +300,7 @@ class GlobalPlayer {
         opts.at === undefined
           ? opts.stream
           : { ...opts.stream, initialProgress: opts.at };
+      this.held = null;
       this.loading = false;
       flushSync();
       this.#bless();
@@ -295,8 +310,13 @@ class GlobalPlayer {
     // blessing carries over; a new kind mounts its player now, in the tap.
     this.loading = true;
     if (this.stream?.src && this.#kindMounted(piece.kind)) {
-      this.#bless();
+      this.held = has;
+      const el = this.#host?.media();
+      // One that plays has its blessing, and is not heard under this one's name.
+      if (el && !el.paused) el.pause();
+      else this.#bless();
     } else {
+      this.held = null;
       this.stream = null;
       flushSync();
       this.#bless();
@@ -351,6 +371,7 @@ class GlobalPlayer {
       this.queue = stage.queue;
       this.from = stage.from ?? this.from;
     }
+    this.held = null;
     this.loading = false;
     this.stage = stage;
   }
@@ -380,6 +401,7 @@ class GlobalPlayer {
     this.#clearSleep(true);
     this.piece = null;
     this.stream = null;
+    this.held = null;
     // A page still showing it presents itself again (PlayerStage's effect).
     this.stage = null;
     this.loading = false;
@@ -399,7 +421,7 @@ class GlobalPlayer {
   }
 
   toggle(): void {
-    const el = this.#host?.media();
+    const el = this.#mine();
     if (!el) return;
     if (el.paused) void el.play().catch(() => {});
     else el.pause();
@@ -417,7 +439,7 @@ class GlobalPlayer {
 
   /** Back or forward, in seconds (15, as H's player). */
   skip(by: number): void {
-    const el = this.#host?.media();
+    const el = this.#mine();
     if (!el) return;
     const end = Number.isFinite(el.duration)
       ? el.duration
@@ -427,7 +449,7 @@ class GlobalPlayer {
 
   /** To a second of it, playing or not. */
   seek(to: number): void {
-    const el = this.#host?.media();
+    const el = this.#mine();
     if (!el || !Number.isFinite(to)) return;
     const end = Number.isFinite(el.duration) ? el.duration : to;
     el.currentTime = Math.max(0, Math.min(end, to));
@@ -555,7 +577,9 @@ class GlobalPlayer {
 
   // ── The element's own events (GlobalPlayer listens in the capture phase) ──
 
+  // While it has the last one's film (`held`), what the element says is of that one.
   onPlay(el: HTMLMediaElement): void {
+    if (this.held) return;
     claim(el);
     this.stay();
     this.slept = null;
@@ -566,12 +590,14 @@ class GlobalPlayer {
   }
 
   onPause(): void {
+    if (this.held) return;
     this.paused = true;
     // A pause stops the clock; play arms it again with what is left.
     this.#pauseSleep();
   }
 
   onTime(el: HTMLMediaElement): void {
+    if (this.held) return;
     this.time = el.currentTime;
     if (Number.isFinite(el.duration) && el.duration > 0)
       this.duration = el.duration;
@@ -655,6 +681,11 @@ class GlobalPlayer {
     if (this.coming && this.coming.id !== list[0]?.id) this.#come();
   }
 
+  /** The element, once it has the film of what is in the player. */
+  #mine(): HTMLMediaElement | null {
+    return this.held ? null : (this.#host?.media() ?? null);
+  }
+
   #kindMounted(kind: PlayKind): boolean {
     const el = this.#host?.media();
     return (
@@ -701,12 +732,14 @@ class GlobalPlayer {
         shaderPreset: null,
         poster: piece.poster,
       };
+      this.held = null;
       this.loading = false;
     } catch (err) {
       if (ticket !== this.#ticket) return;
       this.loading = false;
       this.#wantPlay = false;
       this.stream = null;
+      this.held = null;
       this.refusal = refusalOf(err, piece.takes ?? null);
     }
   }
