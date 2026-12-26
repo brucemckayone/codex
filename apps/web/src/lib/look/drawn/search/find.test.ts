@@ -253,6 +253,30 @@ describe('a feeling', () => {
     expect(topicForFeeling(['i', 'feel', 'sad'], slugs)).toBe('healing');
   });
 
+  it('leads nowhere for a word that may want more than a film', () => {
+    for (const typed of [
+      'panic',
+      'panicking',
+      'pain',
+      'painful',
+      'hurt',
+      'hurting',
+      'hur',
+    ])
+      expect(
+        topicForFeeling(
+          [typed],
+          [
+            ...slugs,
+            'somatics',
+            'ceremony',
+            'ancestral-medicine',
+            'sound-vibration',
+          ]
+        )
+      ).toBeNull();
+  });
+
   it('leads nowhere for a word it does not know, two letters, or a topic that is not here', () => {
     expect(topicForFeeling(['zebra'], slugs)).toBeNull();
     expect(topicForFeeling(['sa'], slugs)).toBeNull();

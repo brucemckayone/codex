@@ -481,6 +481,20 @@ describe('when nothing answers', () => {
     expect(found()).toEqual(['ocean']);
   });
 
+  it('never says that a topic is for what they feel', async () => {
+    draw();
+    await open();
+    await type('anxious');
+    expect(ways()).toEqual(['breathwork']);
+    // Said once, as what was typed: a way in is no remedy.
+    const all = screen().innerText ?? screen().textContent ?? '';
+    expect(all.match(/anxi/gi)).toHaveLength(
+      one('.sr [role=status]')?.textContent?.includes('anxious') ? 2 : 1
+    );
+    expect(says()).toContain('Nothing for “anxious”.');
+    expect(says()).toContain('The nearest');
+  });
+
   it('offers the topics for a word that leads nowhere', async () => {
     draw();
     await open();
