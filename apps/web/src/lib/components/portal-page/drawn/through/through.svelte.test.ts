@@ -6,6 +6,7 @@
  * the room you are in, and that nothing is left behind.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PORTAL_WORLD_IDS } from '$lib/components/ui/PortalWorld/world-model';
 import {
   PORTALS,
   type PortalState,
@@ -17,6 +18,7 @@ import {
   mount,
   unmount,
 } from '$tests/utils/component-test-utils.svelte';
+import { play } from '../__fixtures__/canvas';
 import { MARROW } from '../brand';
 import type { DrawnPageProps } from '../props';
 import Through from './Through.svelte';
@@ -25,13 +27,14 @@ import type { Seen, World } from './view';
 const paint = vi.hoisted(() => ({
   drawn: [] as unknown[],
   worlds: [] as string[],
+  sizes: [] as [number, number, number][],
   gone: 0,
 }));
 vi.mock('./ground', () => ({
   makeGround: (_: unknown, world: string) => {
     paint.worlds.push(world);
     return {
-      size() {},
+      size: (...size: [number, number, number]) => paint.sizes.push(size),
       draw: (seen: unknown) => paint.drawn.push(structuredClone(seen)),
       destroy: () => paint.gone++,
     };
@@ -78,7 +81,7 @@ beforeEach(() => {
   top = 0;
   width = 1440;
   clock = 1000;
-  Object.assign(paint, { drawn: [], worlds: [], gone: 0 });
+  Object.assign(paint, { drawn: [], worlds: [], sizes: [], gone: 0 });
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   vi.spyOn(performance, 'now').mockImplementation(() => clock);
   vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) =>
@@ -368,4 +371,34 @@ it('stands as it did when the portal has no stages any more', () => {
   expect(vi.getTimerCount()).toBe(0);
   expect(document.querySelectorAll('.seen')).toHaveLength(0);
   expect(walls().filter((wall) => wall.getAttribute('style'))).toEqual([]);
+});
+
+// Its pictures hang in the page, and are asked about above.
+it.each([
+  [1440, true],
+  [1440, false],
+  [390, true],
+  [390, false],
+])('is painted from its top to its end in every weather, %i wide, WebGL %s', async (wide, webgl) => {
+  width = wide;
+  open(PORTALS.full);
+  for (let y = 0; y < roomAt(rooms().length); y += 200) scrollTo(y);
+  const frames = paint.drawn as Seen[];
+  expect(frames.length).toBeGreaterThan(10);
+  const { makeGround } =
+    await vi.importActual<typeof import('./ground')>('./ground');
+  const { makePlain } = await import('./plain');
+  for (const world of PORTAL_WORLD_IDS) {
+    const seen = await play(
+      webgl,
+      (canvas) => (webgl ? makeGround : makePlain)(canvas, world),
+      [],
+      (view) => {
+        view.size(...paint.sizes[0]);
+        for (const frame of frames) view.draw(frame);
+      }
+    );
+    expect([...new Set(seen.faults)]).toEqual([]);
+    expect(seen.strokes).toBeGreaterThan(2 * frames.length - 1);
+  }
 });

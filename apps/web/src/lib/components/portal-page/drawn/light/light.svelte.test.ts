@@ -17,8 +17,10 @@ import {
   mount,
   unmount,
 } from '$tests/utils/component-test-utils.svelte';
+import { play } from '../__fixtures__/canvas';
 import { MARROW } from '../brand';
 import type { DrawnPageProps } from '../props';
+import { lightColours } from './colours';
 import Light from './Light.svelte';
 import type { Seen } from './view';
 
@@ -26,11 +28,12 @@ const paint = vi.hoisted(() => ({
   /** All that was painted with. */
   drawn: [] as unknown[],
   asked: new Set<string>(),
+  sizes: [] as [number, number, number][],
   gone: 0,
 }));
 vi.mock('./ground', () => ({
   makeGround: () => ({
-    size() {},
+    size: (...size: [number, number, number]) => paint.sizes.push(size),
     picture: (src: string) => paint.asked.add(src),
     known: (src: string) =>
       paint.asked.has(src)
@@ -84,7 +87,7 @@ beforeEach(() => {
   top = 0;
   width = 1440;
   clock = 1000;
-  Object.assign(paint, { drawn: [], asked: new Set(), gone: 0 });
+  Object.assign(paint, { drawn: [], asked: new Set(), sizes: [], gone: 0 });
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   vi.spyOn(performance, 'now').mockImplementation(() => clock);
   vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) =>
@@ -354,4 +357,36 @@ it('stands as it did when the portal has no stages any more', () => {
   expect(root()?.hasAttribute('data-run')).toBe(false);
   expect(paint.gone).toBe(1);
   expect(asked).toHaveLength(0);
+});
+
+it.each([
+  [1440, true],
+  [1440, false],
+  [390, true],
+  [390, false],
+])('is painted from its top to its end, %i wide, WebGL %s', async (wide, webgl) => {
+  width = wide;
+  const { stages } = PORTALS.full;
+  open({
+    ...PORTALS.full,
+    stages: stages.map((stage, i) => ({ ...stage, imageUrl: `/${i}.jpg` })),
+  });
+  for (let y = 0; y < HIGH * 16; y += 300) scrollTo(y);
+  const frames = paint.drawn as Seen[];
+  expect(paint.asked.size).toBeGreaterThan(1);
+  const { makeGround } =
+    await vi.importActual<typeof import('./ground')>('./ground');
+  const { makePlain } = await import('./plain');
+  const seen = await play(
+    webgl,
+    (canvas) => (webgl ? makeGround : makePlain)(canvas, lightColours(MARROW)),
+    paint.asked,
+    (view) => {
+      view.size(...paint.sizes[0]);
+      for (const frame of frames) view.draw(frame);
+    }
+  );
+  expect([...new Set(seen.faults)]).toEqual([]);
+  expect(seen.strokes).toBeGreaterThan(2 * frames.length - 1);
+  expect(seen.photographs).toBeGreaterThan(1);
 });

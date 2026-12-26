@@ -17,9 +17,11 @@ import {
   mount,
   unmount,
 } from '$tests/utils/component-test-utils.svelte';
+import { play } from '../__fixtures__/canvas';
 import { MARROW } from '../brand';
 import type { DrawnPageProps } from '../props';
 import Around from './Around.svelte';
+import { aroundColours } from './colours';
 import type { Sun, World } from './light';
 import type { Photograph } from './view';
 
@@ -30,6 +32,8 @@ interface Drawn {
 }
 const paint = vi.hoisted(() => ({
   last: null as unknown,
+  all: [] as unknown[],
+  sizes: [] as [number, number, number, number][],
   /** Where a number was none, in anything that was painted with. */
   bad: new Set<string>(),
   asked: [] as string[],
@@ -37,10 +41,11 @@ const paint = vi.hoisted(() => ({
 }));
 vi.mock('./ground', () => ({
   makeGround: () => ({
-    size() {},
+    size: (...size: [number, number, number, number]) => paint.sizes.push(size),
     picture: (src: string) => paint.asked.push(src),
     draw: (world: unknown, sun: unknown, photograph: unknown) => {
       paint.last = { world, sun, photograph };
+      paint.all.push(structuredClone(paint.last));
       for (const path of noNumber(paint.last)) paint.bad.add(path);
     },
     destroy: () => paint.gone++,
@@ -97,7 +102,14 @@ beforeEach(() => {
   clock = 1000;
   vi.spyOn(performance, 'now').mockImplementation(() => clock);
   width = 1440;
-  Object.assign(paint, { last: null, bad: new Set(), asked: [], gone: 0 });
+  Object.assign(paint, {
+    last: null,
+    all: [],
+    sizes: [],
+    bad: new Set(),
+    asked: [],
+    gone: 0,
+  });
   vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) =>
     asked.push(frame)
   );
@@ -399,4 +411,38 @@ it('stands as it did when the portal has no stages any more', () => {
     (el) => el.style.color || el.style.top || el.style.transform
   );
   expect(left).toEqual([]);
+});
+
+it.each([
+  [1440, true],
+  [1440, false],
+  [390, true],
+  [390, false],
+])('is painted from its top to its end, %i wide, WebGL %s', async (wide, webgl) => {
+  width = wide;
+  const { stages } = PORTALS.full;
+  open({
+    ...PORTALS.full,
+    stages: stages.map((stage, i) => ({ ...stage, imageUrl: `/${i}.jpg` })),
+  });
+  rest();
+  for (let y = 0; y < HIGH * 22; y += 300) scrollTo(y);
+  const frames = paint.all as Drawn[];
+  expect(paint.asked.length).toBeGreaterThan(1);
+  const { makeGround } =
+    await vi.importActual<typeof import('./ground')>('./ground');
+  const { makePlain } = await import('./plain');
+  const seen = await play(
+    webgl,
+    (canvas) => (webgl ? makeGround : makePlain)(canvas, aroundColours(MARROW)),
+    paint.asked,
+    (view) => {
+      view.size(...paint.sizes[0]);
+      for (const { world, sun, photograph } of frames)
+        view.draw(world, sun, photograph);
+    }
+  );
+  expect([...new Set(seen.faults)]).toEqual([]);
+  expect(seen.strokes).toBeGreaterThan(2 * frames.length - 1);
+  expect(seen.photographs).toBeGreaterThan(1);
 });
