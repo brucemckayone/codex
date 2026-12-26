@@ -813,7 +813,10 @@ describe('what waits under "What you get"', () => {
     for (const row of rows) {
       const [what, holds] = letters(row);
       expect(what).toBeGreaterThan(80);
-      expect(holds).toBeGreaterThan(30);
+      // As many lines as "Portal. Four practices, in three stages." takes at
+      // every width it was measured at. At 40 it took one more on a phone.
+      expect(holds).toBeGreaterThan(34);
+      expect(holds).toBeLessThan(38);
     }
   });
 

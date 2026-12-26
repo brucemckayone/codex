@@ -55,6 +55,12 @@
   margin-top: 0.8em;
 }
 
+/* A read's words take the focus so that a reader begins there. They are no stop
+   of the keyboard, and Safari drew a ring round all of them. */
+.pc .dr-read:focus-visible {
+  outline: none;
+}
+
 /* ── The next step: one main button, at most one quiet second, and a line ── */
 .st {
   margin-top: var(--gap-5);

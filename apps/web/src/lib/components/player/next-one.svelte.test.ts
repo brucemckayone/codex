@@ -69,6 +69,7 @@ const stream = (id: string): PieceStream => ({
 });
 
 let paused = true;
+let ended = false;
 let time = 0;
 const later = (el: HTMLMediaElement, type: string) =>
   setTimeout(() => el.dispatchEvent(new Event(type)));
@@ -98,6 +99,7 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   paused = true;
+  ended = false;
   time = 0;
   reads = [];
   class Watcher {
@@ -112,6 +114,7 @@ beforeEach(async () => {
   vi.stubGlobal('IntersectionObserver', Watcher);
   const element = HTMLMediaElement.prototype;
   vi.spyOn(element, 'paused', 'get').mockImplementation(() => paused);
+  vi.spyOn(element, 'ended', 'get').mockImplementation(() => ended);
   vi.spyOn(element, 'duration', 'get').mockReturnValue(LONG);
   vi.spyOn(element, 'currentTime', 'get').mockImplementation(() => time);
   vi.spyOn(element, 'currentTime', 'set').mockImplementation((to) => {
@@ -121,6 +124,12 @@ beforeEach(async () => {
     this: HTMLMediaElement
   ) {
     if (paused) later(this, 'play');
+    // Played again, one that has ended begins from its start.
+    if (ended) {
+      time = 0;
+      later(this, 'timeupdate');
+    }
+    ended = false;
     paused = false;
   });
   vi.spyOn(element, 'pause').mockImplementation(function (
@@ -131,6 +140,7 @@ beforeEach(async () => {
   });
   vi.spyOn(element, 'load').mockImplementation(() => {
     paused = true;
+    ended = false;
     time = 0;
   });
   vi.mocked(getStreamingUrl).mockImplementation(
@@ -239,12 +249,14 @@ test('near its end: only it is finished, not the next one', async () => {
   expect(kept('b')).toEqual([]);
 });
 
+// Red on what was live until a861559d2: there the one that had ended was played
+// and paused once more in the hand-over, and the next one's place became 0.
 test('it ends and the next one begins by itself: the end is its own', async () => {
   player.queue = [piece('b')];
   // An element that has ended stands still, and says so to the player first.
   time = LONG;
   paused = true;
-  vi.spyOn(HTMLMediaElement.prototype, 'ended', 'get').mockReturnValue(true);
+  ended = true;
   film().dispatchEvent(new Event('ended'));
   flushSync();
   await moment();

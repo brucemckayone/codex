@@ -7,8 +7,9 @@
  * the page's own: mist, leaves on the ground, and the tree. A creator's
  * pictures lie in it.
  */
-import { withBitmap } from '../bitmap';
+import { fileFor, withBitmap } from '../bitmap';
 import { hex, lum, type Rgb } from '../colour';
+import { type Program, programOf, readyOf } from '../gl';
 import type { TouchColours } from './colours';
 import { BAKE, COUNT, LIVE, MOVED, STONE, VERT } from './shaders';
 import {
@@ -43,48 +44,6 @@ interface Held extends Picture {
   texture: WebGLTexture;
   /** How much light it needs to sit beside the others. */
   exposure: number;
-}
-
-interface Program {
-  use: () => void;
-  at: (name: string) => WebGLUniformLocation | null;
-}
-
-function programOf(gl: WebGL2RenderingContext, fragment: string) {
-  const program = gl.createProgram();
-  for (const [kind, source] of [
-    [gl.VERTEX_SHADER, VERT],
-    [gl.FRAGMENT_SHADER, fragment],
-  ] as const) {
-    const shader = gl.createShader(kind);
-    if (!shader) throw new Error('No shader could be made');
-    gl.shaderSource(shader, source);
-    gl.compileShader(shader);
-    gl.attachShader(program, shader);
-  }
-  gl.linkProgram(program);
-  return program;
-}
-/** Asked only once every program is on its way, so the browser compiles them side by side. */
-function readyOf(gl: WebGL2RenderingContext, program: WebGLProgram): Program {
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-    const logs = (gl.getAttachedShaders(program) ?? []).map((shader) =>
-      gl.getShaderInfoLog(shader)
-    );
-    throw new Error(gl.getProgramInfoLog(program) || logs.join(' '));
-  }
-  const places = new Map<string, WebGLUniformLocation | null>();
-  return {
-    use: () => gl.useProgram(program),
-    at: (name) => {
-      let place = places.get(name);
-      if (place === undefined) {
-        place = gl.getUniformLocation(program, name);
-        places.set(name, place);
-      }
-      return place;
-    },
-  };
 }
 
 /** The middle brightness of a picture, so a bright one and a dark one sit in the same light. */
@@ -126,7 +85,7 @@ export function makeInside(
   const gl = context;
   gl.bindVertexArray(gl.createVertexArray());
   const made = [STONE, BAKE, MOVED, LIVE].map((source) =>
-    programOf(gl, source)
+    programOf(gl, VERT, source)
   );
   const [stoneP, bakeP, movedP, liveP] = made.map((p) => readyOf(gl, p)) as [
     Program,
@@ -445,7 +404,7 @@ export function makeInside(
 
   /** Decoded away from the page's own thread, in its quiet moments, so a picture arriving never holds up a frame. */
   const fetchPicture = (url: string, into: Held): Promise<void> =>
-    withBitmap(url, life.signal, async (whole, data) => {
+    withBitmap(fileFor(url, W * sharp), life.signal, async (whole, data) => {
       const small: ImageBitmap[] = [];
       const cut = async (options: ImageBitmapOptions) => {
         const image = await createImageBitmap(data, options);

@@ -1,0 +1,1100 @@
+/*
+  "It grows around you", a drawn sales page (`Around.svelte`). Its own file,
+  linked only where the page is drawn (`../index.ts`), and everything in it is
+  inside the page's one element.
+
+  Until the page has started its stops stand one under another. Once it has
+  ([data-held]) the page is as tall as the walk through it, what can be seen of
+  it is held still (.hold), and one stop shows at a time ([data-on]):
+  `around.ts` puts each at its height. The opening stands in the same place
+  before and after.
+
+  Big words are as large as their place allows. How wide they are, in letters'
+  own heights, comes from the server (`words.ts`, which has the same shares of
+  the window as are written here).
+
+  Colours here are for words on paper. While the page is held, each block is
+  told which of the brand's two reads better on the light behind it.
+
+  The class is written three times so that this page outranks the look's own
+  rules for headings and paragraphs (`$lib/look/drawn/styles/tokens.css`).
+*/
+
+/* Where long words begin and end on the screen, and how soft that edge is. */
+@property --deep-a {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+@property --deep-b {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+@property --deep-f {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+@keyframes dp-around-come {
+  from {
+    opacity: 0;
+  }
+}
+
+.dp-around.dp-around.dp-around {
+  /* What stays clear at the top of the screen, and at its foot. `around.ts` reads both. */
+  --head: 4.2rem;
+  --foot: 5rem;
+  /* How wide the words of a stop are. */
+  --wide: min(52rem, 58vw);
+  position: relative;
+  color: var(--ink);
+  background: var(--paper);
+  font: 400 1rem / 1.55 var(--font-body);
+  letter-spacing: normal;
+  touch-action: pan-y pinch-zoom;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+
+  &,
+  & *,
+  & *::before,
+  & *::after {
+    box-sizing: border-box;
+  }
+  h1,
+  h2,
+  h3,
+  p,
+  ol,
+  figure,
+  blockquote {
+    margin: 0;
+    padding: 0;
+  }
+  ol {
+    list-style: none;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-head);
+    font-weight: var(--head-weight);
+    text-wrap: balance;
+  }
+  p {
+    color: inherit;
+    font-size: inherit;
+    line-height: inherit;
+    text-wrap: pretty;
+  }
+  img {
+    display: block;
+    max-width: 100%;
+  }
+  button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    cursor: pointer;
+  }
+  a {
+    color: inherit;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.26em;
+  }
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+  /* For a screen reader. */
+  .vh {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* ── One stop under another ── */
+  .probe {
+    position: absolute;
+    top: 0;
+    width: 0;
+    height: 100svh;
+    visibility: hidden;
+  }
+  .hold {
+    position: relative;
+  }
+  .stop {
+    padding: 12vh 0;
+  }
+  .in {
+    width: var(--wide);
+    margin-inline: auto;
+  }
+  .start {
+    --wide: min(66rem, 66vw);
+    display: grid;
+    align-content: center;
+    min-height: 100svh;
+    padding: var(--head) 0;
+  }
+  .plan {
+    --wide: min(43rem, 48vw);
+  }
+  .name {
+    --wide: 44vw;
+  }
+  .low,
+  .end {
+    --wide: 60vw;
+  }
+  .after {
+    --wide: min(44rem, 56vw);
+  }
+  .guide {
+    --wide: min(31rem, 38vw);
+  }
+  .faq {
+    --wide: min(42rem, 54vw);
+  }
+  .price {
+    --wide: min(66rem, 74vw);
+  }
+  .price.plain {
+    --wide: min(44rem, 56vw);
+  }
+  .start,
+  .name,
+  .low,
+  .after,
+  .paid,
+  .shut,
+  .end {
+    text-align: center;
+  }
+  .bar {
+    display: none;
+  }
+  .top {
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: 3;
+    display: flex;
+    justify-content: space-between;
+    padding: 0.7rem 3.4vw;
+  }
+  .top a {
+    text-decoration: none;
+  }
+  .top a:first-child {
+    font-family: var(--font-head);
+    font-weight: var(--head-weight);
+    letter-spacing: -0.02em;
+  }
+  .top a:last-child {
+    justify-content: flex-end;
+  }
+
+  /* ── Words ── */
+  h1,
+  h2,
+  h3,
+  .say,
+  .still,
+  .gloss,
+  .rn,
+  .rc b,
+  .own,
+  .sumup,
+  .org {
+    color: var(--words);
+  }
+  .big {
+    --cap: 140px;
+    --across: 42vw;
+    --high: 22svh;
+    font-family: var(--font-head);
+    font-weight: var(--head-weight);
+    letter-spacing: var(--track);
+    line-height: 1.02;
+  }
+  .big.long {
+    --high: 30svh;
+  }
+  h1.big {
+    --cap: 176px;
+    --across: 60vw;
+    --high: 36svh;
+  }
+  .t {
+    --em: var(--em-wide);
+    --lines: var(--n-wide);
+    display: block;
+    width: max-content;
+    margin-inline: auto;
+    font-size: min(
+      var(--cap),
+      var(--across) / var(--em),
+      var(--high) / (var(--lines) * 1.02)
+    );
+    white-space: nowrap;
+  }
+  .on-tall {
+    display: none;
+  }
+  .org a {
+    text-decoration: none;
+  }
+  .line {
+    max-width: 24em;
+    margin: 1em auto 0;
+    font-size: clamp(1.16rem, 0.95rem + 0.9vw, 1.9rem);
+    line-height: 1.36;
+    text-wrap: balance;
+  }
+  .do {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0.7rem 1.4rem;
+    margin-top: 1.7rem;
+    font-size: clamp(1rem, 0.95rem + 0.25vw, 1.2rem);
+  }
+  .go {
+    justify-content: center;
+    min-height: 3.3rem;
+    padding: 0.4rem 1.7rem;
+    border-radius: var(--radius);
+    background: var(--primary);
+    color: var(--on-primary);
+    font-weight: 600;
+    line-height: 1.25;
+    text-align: center;
+    text-decoration: none;
+    transition: filter 0.25s;
+  }
+  .go:hover {
+    filter: brightness(1.1);
+  }
+  .also {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0.6rem 1.9rem;
+    margin-top: 1.8rem;
+    font-size: clamp(0.98rem, 0.93rem + 0.16vw, 1.1rem);
+  }
+  .play {
+    gap: 0.7em;
+    min-height: 46px;
+    padding: 0.3em 1.15em;
+    border: 1.5px solid;
+    border-radius: var(--radius);
+    font-size: 1rem;
+    line-height: 1.2;
+  }
+  .play i {
+    flex: none;
+    border-left: 0.68em solid;
+    border-block: 0.42em solid transparent;
+  }
+  .play:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.3em;
+  }
+  /* It keeps its room until it is known what a press plays. */
+  .play[data-wait] {
+    visibility: hidden;
+  }
+  .say {
+    max-width: 25em;
+    font-family: var(--font-head);
+    font-size: clamp(1.4rem, 1rem + 1.5vw, 2.5rem);
+    font-weight: 400;
+    letter-spacing: -0.018em;
+    line-height: 1.28;
+    text-wrap: balance;
+  }
+  .say + .say {
+    margin-top: 0.7em;
+  }
+  .after .say {
+    margin-inline: auto;
+  }
+  .small {
+    font-size: 1.05rem;
+    letter-spacing: 0;
+    line-height: 1.5;
+  }
+  h2.small {
+    margin-bottom: 1.5rem;
+  }
+  .more-of {
+    max-width: 36em;
+    margin-top: 1.3em;
+    font-size: clamp(1.02rem, 0.96rem + 0.22vw, 1.18rem);
+  }
+  .gloss {
+    max-width: 22em;
+    margin: 0.6em auto 0;
+    font-size: clamp(1.3rem, 1rem + 1.1vw, 2.1rem);
+    line-height: 1.3;
+    text-wrap: balance;
+  }
+  .count {
+    margin-top: 0.9em;
+    font-size: 1.06rem;
+  }
+  .about {
+    max-width: 33em;
+    font-size: clamp(1.14rem, 1rem + 0.55vw, 1.5rem);
+    line-height: 1.45;
+  }
+  .still {
+    font-family: var(--font-head);
+    font-size: clamp(2.1rem, 1.2rem + 3vw, 4.1rem);
+    font-weight: 400;
+    letter-spacing: -0.03em;
+    line-height: 1.14;
+    text-wrap: balance;
+  }
+  .still.lots {
+    font-size: clamp(1.65rem, 1.1rem + 2vw, 3rem);
+    line-height: 1.24;
+  }
+
+  /* ── Rows: a step is cut in the ground along the top of each ── */
+  .rows {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .rn {
+    min-width: 0;
+    font-family: var(--font-head);
+    font-weight: var(--head-weight);
+    letter-spacing: -0.024em;
+    line-height: 1.12;
+    overflow-wrap: anywhere;
+  }
+  .plan .rows {
+    margin-top: clamp(0.2rem, 1vh, 0.6rem);
+  }
+  .plan .row {
+    padding-top: clamp(1.9rem, 4.7vh, 3rem);
+  }
+  .plan .row a {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+    min-height: clamp(3rem, 8vh, 4.6rem);
+    text-decoration: none;
+  }
+  .plan .row a:hover .rn {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.18em;
+  }
+  .plan .rn {
+    font-size: clamp(1.5rem, 1rem + 1.7vw, 2.5rem);
+  }
+  .plan .rc {
+    flex: none;
+  }
+  .plan .many .row {
+    padding-top: clamp(1.1rem, 2.6vh, 1.7rem);
+  }
+  .plan .many .row a {
+    min-height: clamp(2.75rem, 6vh, 3.4rem);
+  }
+  .plan .many .rn {
+    font-size: clamp(1.3rem, 1rem + 1vw, 1.9rem);
+  }
+  .about + .rows {
+    margin-top: clamp(1.4rem, 3.6vh, 2.4rem);
+  }
+  .work .row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 2.6rem;
+    min-height: 5.6rem;
+    padding: 1.6rem 0 1.1rem;
+  }
+  .work h3 {
+    min-width: 0;
+    font-size: clamp(1.28rem, 1.05rem + 0.75vw, 1.75rem);
+    letter-spacing: -0.022em;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+  }
+  .kind {
+    flex: none;
+  }
+  .more summary {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.3em;
+    list-style: none;
+    cursor: pointer;
+  }
+  .more summary::-webkit-details-marker {
+    display: none;
+  }
+  .more:not([open]) summary span:last-child,
+  .more[open] summary span:first-child {
+    display: none;
+  }
+
+  /* ── The guide, and what people said ── */
+  .portrait {
+    width: min(100%, 24rem);
+    aspect-ratio: 4 / 5;
+    margin: 0 auto 2.4rem;
+    object-fit: cover;
+  }
+  .guide h2 {
+    font-size: 1.4rem;
+    letter-spacing: -0.02em;
+  }
+  .guide .say + h2 {
+    margin-top: 1.3em;
+  }
+  figure + figure {
+    margin-top: 1.9em;
+  }
+  figcaption {
+    margin-top: 0.7em;
+  }
+
+  /* ── The price ── */
+  .price .in {
+    display: grid;
+    grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
+    gap: 0 3.4rem;
+    align-items: center;
+  }
+  .price.plain .in {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .price.shut .in {
+    display: block;
+  }
+  .what {
+    grid-column: 1 / -1;
+  }
+  .what h2 {
+    font-size: clamp(1.5rem, 1.1rem + 1.5vw, 2.5rem);
+    letter-spacing: -0.026em;
+    line-height: 1.15;
+  }
+  .pace {
+    margin-top: 0.5em;
+    font-size: 1.1rem;
+  }
+  .cover {
+    grid-area: 2 / 2;
+  }
+  .cover img {
+    width: 100%;
+    height: auto;
+    border-radius: calc(var(--radius) * 0.5);
+  }
+  .shut .cover {
+    width: min(25rem, 78%);
+    margin: 1.7rem auto 0;
+  }
+  .pay {
+    grid-area: 2 / 1;
+    margin-top: 1.8rem;
+  }
+  label.row {
+    display: grid;
+    grid-template-columns: 1.5rem minmax(0, 1fr) auto;
+    column-gap: 1rem;
+    align-items: baseline;
+    padding: 1.5rem 0 1.05rem;
+    cursor: pointer;
+  }
+  input[type='radio'] {
+    display: grid;
+    place-items: center;
+    align-self: center;
+    width: 1.2rem;
+    height: 1.2rem;
+    margin: 0;
+    border: 1.5px solid;
+    border-radius: 50%;
+    background: none;
+    appearance: none;
+  }
+  input:checked::before {
+    content: '';
+    width: 0.62rem;
+    height: 0.62rem;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .pay .rn {
+    font-size: clamp(1.2rem, 1rem + 0.7vw, 1.6rem);
+  }
+  .pay .rc {
+    font-size: 1.06rem;
+  }
+  .pay .rc b {
+    font-family: var(--font-head);
+    font-size: 1.5em;
+    letter-spacing: -0.02em;
+  }
+  .keep {
+    grid-column: 2 / -1;
+    max-width: 40em;
+    margin-top: 0.3em;
+    text-wrap: balance;
+  }
+  .only {
+    padding: 1.7rem 0 1.05rem;
+  }
+  .own {
+    font-family: var(--font-head);
+    font-size: clamp(1.2rem, 1rem + 0.7vw, 1.6rem);
+    font-weight: var(--head-weight);
+    letter-spacing: -0.024em;
+    line-height: 1.2;
+  }
+  .sumup {
+    --large: clamp(3rem, 1.6rem + 4.4vw, 6rem);
+    --room: 44vw;
+    font-family: var(--font-head);
+    font-weight: var(--head-weight);
+    letter-spacing: var(--track);
+    line-height: 1.15;
+    white-space: nowrap;
+  }
+  .pays {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.7rem 1.5rem;
+    margin-top: 1.2rem;
+  }
+  .pays .small {
+    max-width: 24em;
+    line-height: 1.4;
+  }
+  .paid .in {
+    display: grid;
+    gap: 2.6rem;
+  }
+  .paid .in > div {
+    max-width: 32rem;
+    margin-inline: auto;
+  }
+  .paid h2 {
+    font-size: clamp(1.35rem, 1.1rem + 0.9vw, 1.95rem);
+    letter-spacing: -0.024em;
+    line-height: 1.2;
+  }
+  .paid h3 {
+    font-size: 1.25rem;
+    letter-spacing: -0.024em;
+    line-height: 1.2;
+  }
+  .paid h3 + p {
+    margin-top: 0.4em;
+  }
+  .next {
+    margin-top: 0.7em;
+  }
+  .next li {
+    padding: 0.32em 0;
+    font-size: 1.08rem;
+    text-wrap: balance;
+  }
+  .faq .row {
+    padding: 1.9rem 0 1.5rem;
+  }
+  .faq h3 {
+    font-size: clamp(1.25rem, 1.05rem + 0.7vw, 1.7rem);
+    letter-spacing: -0.022em;
+    line-height: 1.2;
+  }
+  .faq .row p {
+    max-width: 36em;
+    margin-top: 0.5em;
+    font-size: 1.1rem;
+  }
+  .links {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.4rem 2rem;
+    margin-top: 1.4rem;
+    font-size: 1.1rem;
+  }
+
+  /* ── Held still while the light moves ── */
+  &[data-held] {
+    height: calc(var(--walk) + 100svh);
+  }
+  &[data-held] .hold {
+    position: sticky;
+    top: 0;
+    height: 100lvh;
+    overflow: clip;
+  }
+  .view {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    animation: dp-around-come 0.9s both;
+  }
+  /* Words that are not here now are still in the page: they can be read aloud, and reached with the keyboard. */
+  &[data-held] .stop {
+    position: absolute;
+    inset: 0 0 auto;
+    display: block;
+    height: 100svh;
+    min-height: 0;
+    padding: 0;
+    opacity: 0;
+    translate: 0 14px;
+    pointer-events: none;
+    transition:
+      opacity 0.12s,
+      translate 0.3s;
+  }
+  &[data-held] .stop[data-past] {
+    translate: 0 -10px;
+  }
+  &[data-held] .stop[data-on] {
+    opacity: 1;
+    translate: 0 0;
+    pointer-events: auto;
+    transition:
+      opacity 0.26s 0.1s,
+      translate 0.6s 0.1s cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  &[data-held] .in {
+    position: absolute;
+    left: 50%;
+    margin: 0;
+    translate: -50% 0;
+  }
+  &[data-held] .start .in {
+    top: 50svh;
+    translate: -50% -50%;
+  }
+  &[data-held] .guide .in {
+    left: 42%;
+  }
+  /* More words than there is room for: they move up past the light, and end where their place ends. */
+  &[data-held] .deep {
+    mask-image: linear-gradient(
+      transparent var(--deep-a),
+      #000 calc(var(--deep-a) + var(--deep-f)),
+      #000 calc(var(--deep-b) - var(--deep-f)),
+      transparent var(--deep-b)
+    );
+  }
+  &[data-held] .deep[data-on] {
+    transition:
+      opacity 0.26s 0.1s,
+      translate 0.6s 0.1s cubic-bezier(0.2, 0.7, 0.2, 1),
+      --deep-a 0.18s,
+      --deep-b 0.18s,
+      --deep-f 0.18s;
+  }
+  &[data-held] .start.deep .in {
+    translate: -50% 0;
+  }
+  /* It lies on the ground now: the page puts this over the part of it that can be seen. */
+  &[data-held] .portrait {
+    position: absolute;
+    aspect-ratio: auto;
+    margin: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+  &[data-held] .top {
+    transition:
+      opacity 0.4s,
+      visibility 0.4s;
+  }
+  &[data-held] :is(.top, .bar)[data-off] {
+    opacity: 0;
+    visibility: hidden;
+  }
+
+  /* ── Where you are, and the way to the price ── */
+  &[data-held] .bar {
+    position: absolute;
+    top: calc(100svh - var(--foot) + 0.3rem);
+    right: 2.4vw;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    padding: 0.35rem;
+    border-radius: calc(var(--radius) + 0.35rem);
+    background: var(--paper);
+    color: var(--ink);
+    transition:
+      opacity 0.4s,
+      visibility 0.4s,
+      background 0.6s,
+      color 0.6s;
+  }
+  &[data-held] [data-night] .bar {
+    background: var(--night);
+    color: var(--paper);
+  }
+  .bar ol {
+    display: flex;
+  }
+  .bar li a {
+    justify-content: center;
+    width: 44px;
+  }
+  .bar li a::before {
+    content: '';
+    width: 1.7rem;
+    height: 2px;
+    background: currentColor;
+    transition: height 0.4s;
+  }
+  .bar li a[aria-current]::before {
+    height: 9px;
+  }
+  .here {
+    max-width: 19rem;
+    margin-right: 0.5rem;
+    font-size: 0.98rem;
+    text-decoration: none;
+  }
+  .here span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .here:hover {
+    text-decoration: underline;
+  }
+  .bar .go {
+    min-height: 44px;
+    padding: 0.3rem 1.1rem;
+    font-size: 0.98rem;
+  }
+
+  /* A new size: everything is in its place at once. */
+  &[data-swap] :is(.stop, .bar, .top) {
+    transition: none;
+  }
+
+  /* ── A phone is its own page ── */
+  @media (max-aspect-ratio: 4/5) {
+    --head: 3.9rem;
+    --foot: 4.4rem;
+
+    .stop,
+    .price.plain {
+      --wide: calc(100vw - 3.5rem);
+    }
+    .work {
+      --wide: calc(100vw - 5.1rem);
+    }
+    .start {
+      padding-top: calc(var(--head) + 10svh);
+    }
+    &[data-held] .start .in {
+      top: 55svh;
+    }
+    &[data-held] .guide .in {
+      left: 50%;
+    }
+    /* It leans to one side, so what has been laid round you shows on the other. */
+    &[data-held] .work .in {
+      translate: calc(-50% + var(--lean, 0px)) 0;
+    }
+    .top {
+      padding-inline: 1.5rem;
+    }
+    .big {
+      --across: 76vw;
+    }
+    .t {
+      --em: var(--em-tall);
+      --lines: var(--n-tall);
+    }
+    h1.big,
+    .big.org {
+      --across: 84vw;
+    }
+    .on-wide {
+      display: none;
+    }
+    .on-tall {
+      display: inline;
+    }
+    .do {
+      flex-direction: column;
+    }
+    .also {
+      gap: 0.3rem 1.4rem;
+      margin-top: 1rem;
+    }
+    .facts,
+    .led {
+      width: 100%;
+    }
+    .more-of {
+      margin-top: 1em;
+    }
+    .plan .row {
+      padding-top: clamp(1.6rem, 4svh, 2.2rem);
+    }
+    .plan .row a {
+      min-height: clamp(2.9rem, 7.4svh, 3.9rem);
+    }
+    .plan .rn {
+      font-size: 1.42rem;
+    }
+    .plan .rc {
+      flex: 0 0 7.6rem;
+      font-size: 0.95rem;
+      line-height: 1.3;
+      text-align: right;
+    }
+    .work .row {
+      display: block;
+      min-height: 0;
+      padding: 1.4rem 0 0.9rem;
+    }
+    .kind {
+      margin-top: 0.25em;
+      font-size: 0.95rem;
+    }
+    .price .in {
+      grid-template-columns: minmax(0, 1fr) 7.6rem;
+      gap: 0 1rem;
+    }
+    .what {
+      grid-column: 1;
+    }
+    .plain .what {
+      grid-column: 1 / -1;
+    }
+    .what h2 {
+      font-size: 1.3rem;
+    }
+    .pace {
+      font-size: 1rem;
+    }
+    .cover {
+      grid-area: 1 / 2;
+    }
+    .pay {
+      grid-area: 2 / 1 / auto / -1;
+      margin-top: 1rem;
+    }
+    label.row {
+      grid-template-columns: 1.2rem minmax(0, 1fr) auto;
+      column-gap: 0.7rem;
+      padding: 1.15rem 0 0.7rem;
+    }
+    .pay .rc {
+      font-size: 0.95rem;
+    }
+    .pay .rc b {
+      font-size: 1.25em;
+    }
+    .keep {
+      font-size: 0.96rem;
+      line-height: 1.42;
+    }
+    .sumup {
+      --room: calc(100vw - 3.6rem);
+    }
+    .pays {
+      gap: 0.55rem;
+      margin-top: 0.7rem;
+    }
+    .pays .go {
+      width: 100%;
+    }
+    .pays .small {
+      max-width: none;
+      font-size: 0.94rem;
+    }
+    .paid .in {
+      gap: 1.9rem;
+    }
+    .faq .row {
+      padding: 1.5rem 0 1rem;
+    }
+    /* No room for a thumb on every mark: they are one line over the stage's name, and a press opens the whole. */
+    &[data-held] .bar {
+      right: 1rem;
+      left: 1rem;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      padding: 0.3rem 0.3rem 0.3rem 1rem;
+    }
+    .bar nav {
+      display: none;
+    }
+    .here {
+      position: relative;
+      max-width: none;
+      margin: 0;
+      padding-top: 0.7rem;
+      font-size: 0.92rem;
+    }
+    .here::before,
+    .here::after {
+      --one: calc(min(100%, 1.7rem * var(--stages)) / var(--stages));
+      content: '';
+      position: absolute;
+      top: 0.55rem;
+      left: 0;
+      height: 2px;
+    }
+    .here::before {
+      width: calc(var(--one) * var(--stages) - 0.4rem);
+      background: repeating-linear-gradient(
+        90deg,
+        currentColor 0 calc((100% + 0.4rem) / var(--stages) - 0.4rem),
+        transparent 0 calc((100% + 0.4rem) / var(--stages))
+      );
+    }
+    .here::after {
+      top: calc(0.55rem - 2px);
+      left: calc(var(--one) * var(--at));
+      width: calc(var(--one) - 0.4rem);
+      height: 6px;
+      background: currentColor;
+      transition: left 0.4s;
+    }
+    .here[data-none]::after {
+      opacity: 0;
+    }
+    .bar .go {
+      padding-inline: 0.95rem;
+      font-size: 0.95rem;
+      white-space: nowrap;
+    }
+  }
+  @media (max-aspect-ratio: 4/5) and (max-height: 730px) {
+    .line {
+      margin-top: 0.8em;
+    }
+    .do {
+      margin-top: 1rem;
+    }
+    .also {
+      margin-top: 0.7rem;
+    }
+  }
+  /* A phone on its side: the title gives way, so the button is there at once. */
+  @media (min-aspect-ratio: 4/5) and (max-height: 519px) {
+    --head: 3.2rem;
+    --foot: 4.2rem;
+
+    h1.big {
+      --high: 27svh;
+    }
+    .start {
+      align-content: start;
+    }
+    &[data-held] .start .in {
+      top: var(--head);
+      translate: -50% 0;
+    }
+    .line {
+      margin-top: 0.6em;
+    }
+    .do,
+    .also {
+      margin-top: 0.9rem;
+    }
+  }
+  /*
+    A phone, and the reader's own text size set to double. In rem on purpose:
+    it follows that setting, so an ordinary phone never gets here. The strip
+    keeps its button and nothing else, and the margins are those of the drawn
+    edges, which do not grow with the words.
+  */
+  @media (max-width: 19rem) {
+    .stop,
+    .price.plain {
+      --wide: calc(100vw - 56px);
+    }
+    .work {
+      --wide: calc(100vw - 82px);
+    }
+    .top {
+      font-size: min(1rem, 5.6vw);
+    }
+    .links a {
+      font-size: min(1em, 7.4vw);
+    }
+    .do .go {
+      padding-inline: 0.7rem;
+    }
+    .price .in,
+    .price.plain .in {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .cover {
+      grid-area: auto;
+      width: min(100%, 60vw);
+    }
+    .pay {
+      grid-area: auto;
+    }
+    label.row {
+      grid-template-columns: 1.2rem minmax(0, 1fr);
+    }
+    .pay .rc {
+      grid-column: 2;
+    }
+    &[data-held] .bar {
+      grid-template-columns: minmax(0, 1fr);
+      padding: 0.3rem;
+    }
+    .here {
+      display: none;
+    }
+    .bar .go {
+      padding-inline: 0.6rem;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &[data-held] .stop,
+    &[data-held] .stop:is([data-on], [data-past]) {
+      translate: none;
+      transition: opacity 0.2s;
+    }
+    .view {
+      animation: none;
+    }
+    .bar li a::before,
+    .here::after {
+      transition: none;
+    }
+  }
+}

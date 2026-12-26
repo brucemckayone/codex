@@ -82,7 +82,9 @@ describe('who gets a drawn page', () => {
     });
     const later = await import('./index');
     expect(
-      await later.drawnSalesPage(visit(space(MARROW, 'drawn')), {})
+      await later.drawnSalesPage(visit(space(MARROW, 'drawn')), {
+        page: 'touch',
+      })
     ).toBeNull();
     expect(warn).toHaveBeenCalledOnce();
     vi.doUnmock('./touch/Touch.svelte');

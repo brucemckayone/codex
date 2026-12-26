@@ -178,6 +178,8 @@
     top: () => top,
     chosen: () => asList || asTopics,
     far: () => asTopics,
+    // A kind is a place of its own here, with its own top.
+    came: () => narrowedBy(chosen).length > 0,
     sheet: () => filter.sheet,
   });
 
