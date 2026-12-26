@@ -117,7 +117,7 @@
 >
   <!-- As tall as the screen while a phone's own bars are in the way. -->
   <div class="probe" aria-hidden="true"></div>
-  <!-- The stages' pictures, each in the doorway that leads to it (`through.ts`). -->
+  <!-- The stages' pictures, each in the doorway beside its own words (`through.ts`). -->
   <div class="views" aria-hidden="true"></div>
 
   <nav class="top" aria-label={doc.org}>

@@ -75,6 +75,9 @@ function box(this: Element): DOMRect {
     800
   );
 }
+// A page is walked here from its top to its end, frame by frame: a second or two, and many times that on a busy machine.
+vi.setConfig({ testTimeout: 60_000 });
+
 beforeEach(() => {
   asked = [];
   still = false;
@@ -267,13 +270,21 @@ it('has the weather the creator chose, and water when they chose none', () => {
   expect(paint.worlds).toEqual(['night', 'water']);
 });
 
-describe('the picture of the first stage', () => {
-  const first = () => {
-    const el = document.querySelector<HTMLElement>('.seen');
-    return el?.style.visibility === 'visible' ? Number(el.style.opacity) : 0;
-  };
-  /** Opens a portal whose stages all have a picture, and lets those near you come. */
-  async function hung() {
+describe("a stage's picture", () => {
+  /** Which of them are seen, by the stage they belong to. */
+  const seen = () =>
+    [...document.querySelectorAll<HTMLElement>('.seen')].flatMap((el, i) =>
+      el.style.visibility === 'visible' && Number(el.style.opacity) > 0.5
+        ? i
+        : []
+    );
+  /** Opens a portal whose stages all have a picture, and lets those near you come wherever you are. */
+  async function hung(at: number) {
+    const own = async () => {
+      settle();
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+      settle();
+    };
     vi.stubGlobal('fetch', async () => ({ ok: true, blob: async () => null }));
     vi.stubGlobal('createImageBitmap', async () => ({
       width: 800,
@@ -287,27 +298,28 @@ describe('the picture of the first stage', () => {
       stages: props.doc.stages.map((stage) => ({ ...stage, image: '/a.jpg' })),
     };
     flushSync();
-    settle();
-    for (let i = 0; i < 20; i++) await Promise.resolve();
-    settle();
-    expect(document.querySelectorAll('.seen canvas').length).toBeGreaterThan(0);
+    await own();
+    scrollTo(roomAt(at));
+    await own();
   }
 
-  it('leaves the way open while you stand before it, and hangs there with your first steps', async () => {
-    await hung();
-    expect(first()).toBe(0);
-    const seen: number[] = [];
-    for (let y = 0; y < roomAt(1); y += 40) {
-      scrollTo(y);
-      seen.push(first());
+  // Each hung one doorway too early once: the first was never seen beside its words, and the last doorway was empty.
+  it.each([
+    false,
+    true,
+  ])('hangs in the doorway beside its own words, less motion %s', async (calm) => {
+    still = calm;
+    for (let i = 1; i <= PORTALS.full.stages.length; i++) {
+      await hung(i);
+      expect(seen()).toEqual([i - 1]);
+      if (page) unmount(page);
+      page = null;
     }
-    expect(Math.max(...seen)).toBeGreaterThan(0.95);
   });
 
-  it('is there at once for whoever asks for less motion', async () => {
-    still = true;
-    await hung();
-    expect(first()).toBe(1);
+  it('leaves every doorway open while you stand before the first', async () => {
+    await hung(0);
+    expect(seen()).toEqual([]);
   });
 });
 

@@ -21,7 +21,7 @@ export interface ThroughOf {
   rooms: (lights: readonly Rgb[] | null) => Rooms;
   /** Reads the cover's lights. Null when there is no cover. */
   lights: () => Promise<readonly Rgb[]> | null;
-  /** Each stage's picture: it hangs in the doorway that leads to it. */
+  /** Each stage's picture: it hangs in the doorway beside its own words. */
   pictures: () => readonly (string | null)[];
   /** Told which part of the page is being read, whenever that changes. */
   at: (part: string) => void;
@@ -102,8 +102,10 @@ function through(
   );
   const hung = new Map<string, Pic>();
   function picsNow(): Pic[] {
-    const all = pictures().flatMap((src, room) => {
+    const all = pictures().flatMap((src, i) => {
       if (!src) return [];
+      // The first room is the opening: its doorway shows all the others.
+      const room = i + 1;
       const key = `${room} ${src}`;
       const had = hung.get(key);
       if (had) return [had];
@@ -380,11 +382,8 @@ function through(
         coming = true;
       }
       const shown = d > 0.4 && d < 1.7 && pic.tint;
-      // From outside you see all the way through, one doorway in the other. The first picture comes with your first steps; whoever has less motion takes none, and has it at once.
-      const begun = pic.room || calm ? 1 : smooth(0.02, 0.14, cam);
       pic.seen = shown
         ? (d > 1 ? 1 - smooth(1.12, 1.6, d) : smooth(0.5, 0.86, d)) *
-          begun *
           (1 - dim) *
           smooth(0, COMING, pic.since)
         : 0;
