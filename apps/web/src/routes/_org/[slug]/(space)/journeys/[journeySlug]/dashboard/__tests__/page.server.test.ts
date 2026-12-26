@@ -4,9 +4,9 @@
  *
  * THE GATE. The dashboard read IS the gate: the worker answers null to anyone
  * it would not let in, so a refused visitor never receives progress. Only a
- * confident yes renders here; a refusal, a failed read or no session goes to
- * the sales page, which renders on doubt (the pair can never bounce a person
- * between them). A practice held back by a payment dispute keeps its notice on
+ * confident yes renders here; an answered no or no session goes to the sales
+ * page. A read with no answer is a 503 that says so, never a price shown to
+ * somebody who may have paid. A practice held back by a payment dispute keeps its notice on
  * the piece's own page (Codex-2hxff.60), as the old in-course player sent it.
  *
  * `@sveltejs/kit` is deliberately NOT mocked: the real `redirect()` and
@@ -14,10 +14,12 @@
  * fired. `$lib/utils/subdomain` is real too, so every address is the real one.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '$lib/api/errors';
 import type {
   CourseDashboardData,
   JourneyCourseSummary,
 } from '$lib/journeys/types';
+import * as m from '$paraglide/messages';
 
 const COURSE = {
   id: '00000000-0000-4000-8000-0000000000c0',
@@ -197,14 +199,35 @@ describe('the inside of a portal: its load', () => {
       });
     });
 
-    it('sends a failed dashboard read to the sales page, never a 500', async () => {
+    it.each([
+      401, 403, 404,
+    ])('takes a %i from the worker for a no: the sales page', async (status) => {
       api.access.courseDashboard.mockRejectedValueOnce(
-        new Error('access down')
+        new ApiError(status, 'no')
       );
       const { load } = await import('../+page.server');
       await expect(load(makeEvent().event)).rejects.toMatchObject({
         status: 303,
         location: SALES_URL,
+      });
+    });
+
+    it.each([
+      ['the network', new Error('fetch failed')],
+      ['a 500', new ApiError(500, 'down')],
+      ['a timeout', new ApiError(408, 'slow')],
+      ['a rate limit', new ApiError(429, 'busy')],
+      ['a request of ours it could not read', new ApiError(400, 'bad')],
+    ])('says it could not be opened when the read fails by %s, never the sales page', async (_how, failure) => {
+      api.access.courseDashboard.mockRejectedValueOnce(failure);
+      const { load } = await import('../+page.server');
+      const { event, setHeaders } = makeEvent();
+      await expect(load(event)).rejects.toMatchObject({
+        status: 503,
+        body: { message: m.portal_not_opened() },
+      });
+      expect(setHeaders).toHaveBeenCalledWith({
+        'Cache-Control': 'private, no-store',
       });
     });
 
@@ -229,6 +252,15 @@ describe('the inside of a portal: its load', () => {
         status: 303,
         location: '/content/ground-breath',
       });
+    });
+
+    it('says so when that hold could not be read, rather than offer a price', async () => {
+      api.access.courseDashboard.mockResolvedValueOnce(null);
+      api.access.courseEntry.mockRejectedValueOnce(new Error('fetch failed'));
+      const { load } = await import('../+page.server');
+      await expect(
+        load(makeEvent('?at=ground-breath').event)
+      ).rejects.toMatchObject({ status: 503 });
     });
   });
 

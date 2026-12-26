@@ -106,7 +106,7 @@ function getResetCallback(env: AuthBindings, ctx: ExecutionContext) {
   }
   return cb as (args: {
     user: { email: string; name?: string | null };
-    url: string;
+    token: string;
   }) => Promise<void>;
 }
 
@@ -192,12 +192,7 @@ describe('auth-config — password reset email is fire-and-forget', () => {
     const { ctx } = makeExecutionCtx();
     const callback = getResetCallback(makeEnv('production'), ctx);
 
-    await expect(
-      callback({
-        user,
-        url: 'https://revelations.studio/reset-password?token=x',
-      })
-    ).resolves.toBeUndefined();
+    await expect(callback({ user, token: 'tok-123' })).resolves.toBeUndefined();
     expect(ctx.waitUntil).toHaveBeenCalledTimes(1);
   });
 
@@ -208,7 +203,7 @@ describe('auth-config — password reset email is fire-and-forget', () => {
     const { ctx, scheduled } = makeExecutionCtx();
     const callback = getResetCallback(makeEnv('production'), ctx);
 
-    await callback({ user, url: 'https://revelations.studio/reset' });
+    await callback({ user, token: 'tok-123' });
     await expect(scheduled[0]).resolves.toBeUndefined();
   });
 });

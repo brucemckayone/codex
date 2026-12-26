@@ -78,7 +78,7 @@ const legend = () =>
     ]
   );
 
-test("the bar is 100% of what's left after Codex's fee, with no fee slice", () => {
+test("the bar is 100% of what's left after Revelations' fee, with no fee slice", () => {
   expect(legend()).toEqual([
     ['Your share', '25%'],
     ['Other creators (2)', '30%'],

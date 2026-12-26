@@ -5,13 +5,16 @@
   import Label from '$lib/components/ui/Label/Label.svelte';
   import { forgotPasswordForm } from '$lib/remote/auth.remote';
   import { keepPage } from '$lib/utils/remote-form';
+  import { pageTitle } from '$lib/utils/page-title';
   import * as m from '$paraglide/messages';
+
+  const { data } = $props();
 
   const formAttrs = keepPage(forgotPasswordForm);
 </script>
 
 <svelte:head>
-  <title>{m.auth_forgot_password()} | Codex</title>
+  <title>{pageTitle(m.auth_forgot_password(), data.branding)}</title>
 </svelte:head>
 
 <AuthLayout

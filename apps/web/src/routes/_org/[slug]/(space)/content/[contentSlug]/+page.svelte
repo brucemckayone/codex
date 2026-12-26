@@ -14,6 +14,7 @@
   import { afterNavigate, goto, invalidate } from '$app/navigation';
   import { navigating, page } from '$app/state';
   import { purchaseOutcome } from '$lib/utils/could-not-reach';
+  import { ownerName } from '$lib/utils/page-title';
   import * as m from '$paraglide/messages';
   import { ContentDetailView } from '$lib/components/content';
   import PieceCard from '$lib/components/kinds/PieceCard.svelte';
@@ -269,7 +270,7 @@
 
   // Name only: the public list carries no email (it is anonymous).
   const creatorName = $derived(content.creator?.name ?? '');
-  const titleSuffix = $derived(data.org?.name ?? 'Codex');
+  const titleSuffix = $derived(ownerName(data.org));
   const priceCents = $derived(content.priceCents ?? null);
 
   function displayPrice(cents: number | null): string {

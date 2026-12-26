@@ -268,3 +268,33 @@ describe('the Front: who is looking, after load', () => {
     expect(topAsk()?.getAttribute('href')).toBe('/register?redirect=%2F');
   });
 });
+
+describe('the Front: who makes this', () => {
+  it('leads to what each has made here, at an address this space has', async () => {
+    const person = (name: string, username: string | null) => ({
+      id: name,
+      name,
+      username,
+      avatarUrl: null,
+      bio: 'Teaches breath.',
+      contentCount: 3,
+    });
+    const people = [person('Luna Moss', 'luna'), person('Sam', null)];
+    component = mount(Front, {
+      target: document.body,
+      props: {
+        front: frontPageOf(org(null), {
+          ...load(),
+          people: Promise.resolve(people),
+        }),
+      },
+    });
+    await vi.waitFor(() =>
+      expect(
+        [...document.querySelectorAll('.fr-person')].map((link) =>
+          link.getAttribute('href')
+        )
+      ).toEqual(['/explore?creator=luna', '/creators'])
+    );
+  });
+});

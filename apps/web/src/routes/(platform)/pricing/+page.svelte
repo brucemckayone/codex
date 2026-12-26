@@ -2,19 +2,20 @@
   /**
    * Pricing page - plans and pricing information
    */
+  import { pageTitle } from '$lib/utils/page-title';
   import * as m from '$paraglide/messages';
   import { Card } from '$lib/components/ui';
 </script>
 
 <svelte:head>
-  <title>Pricing - Codex</title>
-  <meta name="description" content="Explore Codex pricing plans for creators and learners." />
-  <meta property="og:title" content="Pricing - Codex" />
-  <meta property="og:description" content="Explore Codex pricing plans for creators and learners." />
+  <title>{pageTitle('Pricing')}</title>
+  <meta name="description" content="Explore Revelations pricing plans for creators and learners." />
+  <meta property="og:title" content={pageTitle('Pricing')} />
+  <meta property="og:description" content="Explore Revelations pricing plans for creators and learners." />
   <meta property="og:type" content="website" />
   <meta name="twitter:card" content="summary" />
-  <meta name="twitter:title" content="Pricing - Codex" />
-  <meta name="twitter:description" content="Explore Codex pricing plans for creators and learners." />
+  <meta name="twitter:title" content={pageTitle('Pricing')} />
+  <meta name="twitter:description" content="Explore Revelations pricing plans for creators and learners." />
 </svelte:head>
 
 <div class="pricing">

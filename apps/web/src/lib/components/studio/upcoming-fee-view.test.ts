@@ -47,7 +47,7 @@ describe('feeNoteView', () => {
   test('N1 Billing, once the date is set', () => {
     const view = single([change()]);
     expect(view.lead).toBe(
-      "From 5 December 2026, Codex's fee rises from 10% to 12% of each sale."
+      "From 5 December 2026, Revelations' fee rises from 10% to 12% of each sale."
     );
     expect(view.meta).toEqual({
       text: "Sales before then keep today's fee, and a subscription payment follows the date its invoice was raised. We emailed you about this on 3 November.",
@@ -60,7 +60,7 @@ describe('feeNoteView', () => {
       change({ effectiveFrom: null, earliestFrom: '2026-12-04T00:00:00.000Z' }),
     ]);
     expect(view.lead).toBe(
-      "Codex's fee rises from 10% to 12% of each sale, from 4 December 2026 at the earliest."
+      "Revelations' fee rises from 10% to 12% of each sale, from 4 December 2026 at the earliest."
     );
     expect(view.meta.text).toBe(
       "The date is set once everyone the rise affects has been told, so it can move later but never earlier. Sales before it keep today's fee. We emailed you about this on 3 November."
@@ -81,7 +81,7 @@ describe('feeNoteView', () => {
       }),
     ]);
     expect(view.lead).toBe(
-      "From 5 December 2026, Codex's fee on your sales rises from 10% to 12%."
+      "From 5 December 2026, Revelations' fee on your sales rises from 10% to 12%."
     );
   });
 
@@ -95,7 +95,7 @@ describe('feeNoteView', () => {
       }),
     ]);
     expect(view.lead).toBe(
-      "From 5 December 2026, Codex's fee rises from 10% to 12% of each sale, and the minimum fee falls from 25p to 20p."
+      "From 5 December 2026, Revelations' fee rises from 10% to 12% of each sale, and the minimum fee falls from 25p to 20p."
     );
     expect(view.meta.text).toBe(
       "Both parts start on the same day. Sales before then keep today's fees. We emailed you about this on 3 November."
@@ -128,12 +128,12 @@ describe('feeNoteView', () => {
         {
           changeId: 'c1',
           when: 'From 5 December 2026,',
-          text: "Codex's fee on your sales rises from 10% to 12%.",
+          text: "Revelations' fee on your sales rises from 10% to 12%.",
         },
         {
           changeId: 'c2',
           when: 'From 12 December 2026,',
-          text: "Northlight Collective's share of your sales there rises from 10% to 15% of what's left after Codex's fee, on sales not covered by a revenue-share agreement.",
+          text: "Northlight Collective's share of your sales there rises from 10% to 15% of what's left after Revelations' fee, on sales not covered by a revenue-share agreement.",
         },
       ],
       meta: "Sales before each date keep today's fees. We emailed you about each change.",
@@ -149,7 +149,7 @@ describe('feeNoteView', () => {
       }),
     ]);
     expect(view.lead).toBe(
-      "From 5 December 2026, Codex's fee rises from 10% to 11% of each sale."
+      "From 5 December 2026, Revelations' fee rises from 10% to 11% of each sale."
     );
     expect(view.meta.was).toBe('12%');
     expect(view.meta.text.split(WAS_MARK)).toEqual([
@@ -178,7 +178,7 @@ describe('feeNoteView', () => {
       }),
     ]);
     expect(view.lead).toBe(
-      "Codex's fee rises from 10% to 14% of each sale, from 7 December 2026 at the earliest."
+      "Revelations' fee rises from 10% to 14% of each sale, from 7 December 2026 at the earliest."
     );
   });
 
@@ -247,7 +247,7 @@ describe('feeNoteView', () => {
       }),
     ]);
     expect(view.lead).toBe(
-      "From 5 December 2026, Codex's fee on your sales in Hollow Oak Films rises from 10% to 12%, and Codex's fee on your sales in Northlight Collective rises from 8% to 12%."
+      "From 5 December 2026, Revelations' fee on your sales in Hollow Oak Films rises from 10% to 12%, and Revelations' fee on your sales in Northlight Collective rises from 8% to 12%."
     );
   });
 });

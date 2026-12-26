@@ -21,6 +21,7 @@
   import { buildContentUrl } from '$lib/utils/subdomain';
   import { toast } from '$lib/components/ui/Toast/toast-store';
   import LibraryPageView from '$lib/components/library/LibraryPageView.svelte';
+  import { pageTitle } from '$lib/utils/page-title';
   import * as m from '$paraglide/messages';
 
   let { data } = $props();
@@ -215,7 +216,7 @@
 </script>
 
 <svelte:head>
-  <title>{m.library_title()} - Codex</title>
+  <title>{pageTitle(m.library_title())}</title>
 </svelte:head>
 
 <LibraryPageView

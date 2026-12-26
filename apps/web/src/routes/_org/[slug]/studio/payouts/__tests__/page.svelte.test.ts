@@ -218,7 +218,7 @@ describe('the fee note (Codex-2hxff.33 N3)', () => {
     expect(getUpcomingFees).toHaveBeenCalledWith({ organizationId: ORG });
     const note = document.querySelector('[data-testid="upcoming-fee-note"]');
     expect(note?.textContent).toContain(
-      "From 5 December 2026, Codex's fee rises from 10% to 12% of each sale."
+      "From 5 December 2026, Revelations' fee rises from 10% to 12% of each sale."
     );
     expect(note?.previousElementSibling?.matches('header, .page-header')).toBe(
       true

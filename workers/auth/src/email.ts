@@ -76,13 +76,17 @@ export async function sendVerificationEmail(
 }
 
 /**
- * Send a password reset email.
+ * Send a password reset email. Its link opens the web app's own page, which
+ * asks for the new password: the `url` BetterAuth offers is its own address
+ * under `/api/auth`, and the web app serves nothing there.
  */
 export async function sendPasswordResetEmail(
   env: AuthBindings,
   user: { name?: string | null; email: string },
-  resetUrl: string
+  token: string
 ): Promise<void> {
+  const resetUrl = `${env.WEB_APP_URL}/reset-password?token=${encodeURIComponent(token)}`;
+
   await sendViaNotificationsApi(env, {
     to: user.email,
     toName: user.name ?? undefined,

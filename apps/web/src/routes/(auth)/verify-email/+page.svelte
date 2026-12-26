@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pageTitle } from '$lib/utils/page-title';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import AuthLayout from '$lib/components/auth/AuthLayout.svelte';
@@ -22,7 +23,7 @@
 </script>
 
 <svelte:head>
-  <title>Email Verification | Codex</title>
+  <title>{pageTitle('Email Verification', data.branding)}</title>
 </svelte:head>
 
 <AuthLayout title={data.status === 'success' ? 'Email Verified' : data.status === 'pending' ? 'Check Your Email' : 'Verification Failed'}>

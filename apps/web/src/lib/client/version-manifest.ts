@@ -18,7 +18,7 @@ const MANIFEST_KEY = 'codex-versions';
  * The key inventory and the clear routine that used to live here moved to
  * `$lib/client/user-scoped-state.ts` (Codex-1g5lh.17). The list here was
  * incomplete (no `codex-dismissals`, `codex-recent-searches`,
- * `codex-library-schema`, no sessionStorage keys), it did not reset the
+ * no sessionStorage keys), it did not reset the
  * in-memory copies those keys seed at module init, and its single caller ran
  * on the platform login page — a DIFFERENT ORIGIN from the org subdomain
  * whose state it was meant to clear. See that module's header for the full

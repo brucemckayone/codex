@@ -195,7 +195,7 @@ test.describe
       await page.goto(`/org/${member.organization.slug}`);
 
       // Page should load (specific assertions depend on page implementation)
-      await expect(page).toHaveTitle(/Codex/i);
+      await expect(page).toHaveTitle(/Revelations/i);
     });
 
     test('can use createOrgWithMembers for complex scenarios', async ({
