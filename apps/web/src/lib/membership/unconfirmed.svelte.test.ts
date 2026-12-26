@@ -185,6 +185,20 @@ const NO_CODE = () =>
     status: 500,
   });
 
+/** The worker broke: it may be after Stripe had acted, and before our own row was written. */
+const BROKE = () =>
+  Promise.resolve({
+    success: false,
+    code: 'INTERNAL_ERROR',
+    message: 'An unexpected error occurred',
+    status: 500,
+  });
+const NOBODY = [
+  ['the line drops', DROPPED],
+  ['what came back could not be read', NO_CODE],
+  ['the server broke on it', BROKE],
+] as const;
+
 beforeEach(() => {
   for (const fn of [
     ...Object.values(remote),
@@ -199,10 +213,9 @@ beforeEach(() => {
 afterEach(() => stop());
 
 describe.each(WRITES)('%s', (_, command, make) => {
-  it.each([
-    ['the line drops', DROPPED],
-    ['what came back could not be read', NO_CODE],
-  ])('when %s it is not said that nothing changed: the plan is read again', async (__, answer) => {
+  it.each(
+    NOBODY
+  )('when %s it is not said that nothing changed: the plan is read again', async (__, answer) => {
     remote[command].mockImplementation(answer);
     let answered: (read: boolean) => void = () => {};
     reread.mockReturnValue(
@@ -237,12 +250,11 @@ describe.each(WRITES)('%s', (_, command, make) => {
     expect(it.busy()).toBe(false);
   });
 
-  it('refused with a reason, nothing has changed, and nothing is read again', async () => {
-    remote[command].mockResolvedValue({
-      success: false,
-      code: 'CONFLICT',
-      status: 409,
-    });
+  it.each([
+    ['CONFLICT', 409],
+    ['PAYMENT_REQUIRED', 402],
+  ])('refused with a reason (%s), nothing has changed, and nothing is read again', async (code, status) => {
+    remote[command].mockResolvedValue({ success: false, code, status });
     const it = make();
     await it.press();
     expect(toasts.error.mock.calls).toEqual([[m.membership_refused()]]);
@@ -279,10 +291,25 @@ describe.each([
     },
   ],
 ] as const)('%s, moved to the year', (_, preview, command, make) => {
-  it.each([
-    ['the line drops', DROPPED],
-    ['what came back could not be read', NO_CODE],
-  ])('when %s it may have been paid: read again, its receipt too, and no second Pay', async (__, answer) => {
+  it('declined, it is a refusal with its own words, and nothing is read again', async () => {
+    remote[preview].mockResolvedValue({ success: true, data: PREVIEW });
+    remote[command].mockResolvedValue({
+      success: false,
+      code: 'PAYMENT_REQUIRED',
+      status: 402,
+    });
+    const { change, choose } = make();
+    await choose();
+    await vi.waitFor(() => expect(change.phase).toBe('ready'));
+    await change.confirm();
+    expect(change.refusal).toBe('declined');
+    expect(reread).not.toHaveBeenCalled();
+    expect(toasts.error).not.toHaveBeenCalled();
+  });
+
+  it.each(
+    NOBODY
+  )('when %s it may have been paid: read again, its receipt too, and no second Pay', async (__, answer) => {
     remote[preview].mockResolvedValue({ success: true, data: PREVIEW });
     remote[command].mockImplementation(answer);
     const { change, choose } = make();

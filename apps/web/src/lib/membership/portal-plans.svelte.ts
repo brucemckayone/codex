@@ -21,7 +21,7 @@ import * as m from '$paraglide/messages';
 import { actsOf, coursePlanChangeInput, stayYearly } from './course-plans';
 import type { Interval, SayPrice } from './plan';
 import { type MoveRefusal, PlanChange } from './plan-change.svelte';
-import { sayUnconfirmed, wasAnswered } from './unconfirmed';
+import { type NotDone, sayUnconfirmed, wasAnswered } from './unconfirmed';
 
 export interface PortalPlansDeps {
   plans: () => readonly UserCourseSubscription[];
@@ -141,7 +141,7 @@ export function createPortalPlans(deps: PortalPlansDeps) {
   /** Refused, or nobody answered: each is said as what it is. */
   async function notDone(
     what: 'stay' | 'cancel' | 'keep',
-    failure: { code?: string | undefined },
+    failure: NotDone,
     refused = m.membership_refused()
   ) {
     if (wasAnswered(failure)) toast.error(refused);

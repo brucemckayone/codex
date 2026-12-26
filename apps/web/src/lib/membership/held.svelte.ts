@@ -31,7 +31,7 @@ import {
   type TierPrices,
 } from './plan';
 import { type MoveRefusal, PlanChange } from './plan-change.svelte';
-import { sayUnconfirmed, wasAnswered } from './unconfirmed';
+import { type NotDone, sayUnconfirmed, wasAnswered } from './unconfirmed';
 
 export interface HeldDeps {
   plan: () => MemberPlan;
@@ -52,7 +52,7 @@ export type HeldPart = '' | 'change' | 'cancel';
 
 type Answer =
   | { success: true; data: CurrentSubscription }
-  | { success: false; code?: string | undefined };
+  | ({ success: false } & NotDone);
 
 /** Why a move was refused, in words. */
 export function refusalWords(why: MoveRefusal | null): string {

@@ -33,6 +33,7 @@ import {
   type SayPrice,
 } from './plan';
 import type { CommandAnswer } from './plan-change.svelte';
+import type { NotDone } from './unconfirmed';
 
 /** What a plan offers to be pressed, by its state. */
 export type PlanActs =
@@ -193,8 +194,8 @@ export function membershipChangeInput(
 
 /**
  * Stay yearly: call a waiting move to monthly off (nothing is charged). A
- * refusal changes nothing; the page says so and keeps the plan as it was. With
- * no `code` nobody answered, and it may have been called off (`unconfirmed`).
+ * refusal changes nothing; the page says so and keeps the plan as it was. What
+ * was not answered may have been called off: `unconfirmed` tells them apart.
  */
 export async function stayYearly(
   plan: Pick<UserCourseSubscription, 'id'>,
@@ -204,8 +205,7 @@ export async function stayYearly(
     organizationId: string;
   }) => Promise<CommandAnswer<UserCourseSubscription>>
 ): Promise<
-  | { ok: true; plan: UserCourseSubscription }
-  | { ok: false; code?: string | undefined }
+  { ok: true; plan: UserCourseSubscription } | ({ ok: false } & NotDone)
 > {
   try {
     const answer = await keep({
@@ -214,7 +214,7 @@ export async function stayYearly(
     });
     return answer.success === true
       ? { ok: true, plan: answer.data }
-      : { ok: false, code: answer.code };
+      : { ok: false, code: answer.code, status: answer.status };
   } catch {
     return { ok: false };
   }

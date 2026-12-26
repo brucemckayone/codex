@@ -10,7 +10,7 @@
 import { untrack } from 'svelte';
 import { invalidateAll } from '$app/navigation';
 import { paysNow } from '$lib/membership/plan';
-import { wasAnswered } from '$lib/membership/unconfirmed';
+import { type NotDone, wasAnswered } from '$lib/membership/unconfirmed';
 import { logger } from '$lib/observability';
 import { openBillingPortal } from '$lib/remote/account.remote';
 import {
@@ -175,9 +175,17 @@ export function createStanding(deps: StandingDeps) {
    * the page reads its plan again, and what is said is that it could not be
    * confirmed. Never the error's own words.
    */
-  async function unconfirmed(what: string, error?: unknown): Promise<string> {
+  async function unconfirmed(
+    what: string,
+    why: Error | NotDone
+  ): Promise<string> {
     const said = (e: unknown) => (e instanceof Error ? e.message : String(e));
-    logger.warn(`pricing: ${what} got no answer`, { error: said(error) });
+    logger.warn(
+      `pricing: ${what} got no answer`,
+      why instanceof Error
+        ? { error: why.message }
+        : { code: why.code, status: why.status }
+    );
     try {
       await invalidateAll();
       return m.pricing_refusal_change_unconfirmed();
@@ -219,7 +227,7 @@ export function createStanding(deps: StandingDeps) {
         reactivateError = wasAnswered(failure)
           ? (scheduledElsewhereLine(failure) ??
             (messageOf(result) || 'Failed to reactivate subscription'))
-          : await unconfirmed('reactivate');
+          : await unconfirmed('reactivate', failure);
         return;
       }
       await tellTheRest();
@@ -227,7 +235,7 @@ export function createStanding(deps: StandingDeps) {
       // Rollback
       status = previousStatus;
       cancelAtPeriodEnd = previousCancelAtPeriodEnd;
-      reactivateError = await unconfirmed('reactivate', err);
+      reactivateError = await unconfirmed('reactivate', err as Error);
     } finally {
       reactivating = false;
     }
@@ -250,16 +258,17 @@ export function createStanding(deps: StandingDeps) {
       const result = await resumeSubscription({ organizationId: deps.orgId() });
       if (!result.success) {
         status = previousStatus;
-        resumeError = wasAnswered(failureOf(result))
+        const failure = failureOf(result);
+        resumeError = wasAnswered(failure)
           ? messageOf(result) || 'Failed to resume subscription'
-          : await unconfirmed('resume');
+          : await unconfirmed('resume', failure);
         return;
       }
       await tellTheRest();
     } catch (err) {
       // Rollback
       status = previousStatus;
-      resumeError = await unconfirmed('resume', err);
+      resumeError = await unconfirmed('resume', err as Error);
     } finally {
       resuming = false;
     }

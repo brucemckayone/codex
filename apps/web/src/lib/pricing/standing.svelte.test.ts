@@ -85,6 +85,8 @@ function answerLater() {
 
 beforeEach(() => {
   for (const ask of Object.values(server)) ask.mockClear();
+  // An answer one test had ready and did not use is not the next one's.
+  server.invalidateAll.mockReset();
 });
 afterEach(() => stop());
 
@@ -239,6 +241,16 @@ describe.each([
         Promise.resolve({
           success: false,
           code: undefined,
+          message: 'An unexpected error occurred',
+        }),
+    ],
+    [
+      'the server broke on it',
+      () =>
+        Promise.resolve({
+          success: false,
+          code: 'INTERNAL_ERROR',
+          status: 500,
           message: 'An unexpected error occurred',
         }),
     ],
