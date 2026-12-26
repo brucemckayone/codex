@@ -1,0 +1,561 @@
+/**
+ * The portal maker's side of the server: a space's portals, each opened,
+ * written, and kept as a draft that nobody but its makers can see.
+ *
+ * Every method is given the space from the session (`requireOrgManagement`) and
+ * finds its portal in that space alone. What it answers is in
+ * `@codex/shared-types`, `portals.ts`; which portal an id means is `find.ts`.
+ *
+ * Nothing here puts a portal on sale, or takes one off, and a draft changes
+ * nothing that a visitor or a member can open. The address is the one thing
+ * that is not a draft: it moves when it is changed (`portal-addresses.ts`).
+ */
+import { isUniqueViolation } from '@codex/database';
+import {
+  courseSubscriptions,
+  courses,
+  landingPages,
+  portalDrafts,
+} from '@codex/database/schema';
+import {
+  type DraftPicture,
+  draftPictureFiles,
+  type OrphanedFileService,
+  type PortalPictureOwner,
+} from '@codex/image-processing';
+import {
+  BaseService,
+  ConflictError,
+  InternalServiceError,
+  NotFoundError,
+  type ServiceConfig,
+} from '@codex/service-errors';
+import type {
+  PortalDoc,
+  PortalDraftSaved,
+  PortalEarnings,
+  PortalFee,
+  PortalMade,
+  PortalPeople,
+  PortalPictureKept,
+  PortalPiece,
+  PortalRow,
+  StoredPortal,
+} from '@codex/shared-types';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { revenueByCourse } from '../course-revenue';
+import { type InsightsPeriod, resolveInsightsWindow } from '../insights-window';
+import {
+  freeAddress,
+  keepPublicAddresses,
+  slugifyTitle,
+  whoHasAddress,
+} from '../portal-addresses';
+import type { Tx } from '../portal-path';
+import { emptyDocument, pictureOf } from './document';
+import {
+  type DraftSave,
+  discardDraft,
+  ownCourse,
+  saveDraft,
+  stagesAreItsOwn,
+} from './drafts';
+import { type FoundPortal, findPortal, portalsOf, stateOf } from './find';
+import { openPortal } from './open';
+import { peopleOf } from './people';
+import { findPieces, type PieceSearch } from './pieces';
+import { rowsOf } from './rows';
+import { storedCourses } from './stored';
+
+interface PortalMakerServiceConfig extends ServiceConfig {
+  /** Where the pictures a draft lets go of are handed. */
+  orphanedFileService: OrphanedFileService;
+  /** What the platform keeps of a sale by this creator in this space. */
+  feeFor(organizationId: string, creatorId: string): Promise<PortalFee>;
+}
+
+/** Which picture an upload is, and whose files it makes. */
+export type PicturePlace =
+  | { for: 'cover' | 'guide' | 'choice' }
+  | { for: 'stage'; stageId: string };
+
+export interface PictureSpot {
+  courseId: string;
+  pageId: string;
+  /** Whose it is, for the two that the image pipeline names that way. */
+  owner: PortalPictureOwner | null;
+}
+
+/** The folder of a cover, or of an old page's first picture made one: whose, then its own. */
+const COVER_KEY = /^courses\/([0-9a-f-]{36})\/(?:cover|hero)\/[^/]+$/;
+
+export class PortalMakerService extends BaseService {
+  private readonly orphans: OrphanedFileService;
+  private readonly feeFor: PortalMakerServiceConfig['feeFor'];
+
+  constructor(config: PortalMakerServiceConfig) {
+    super(config);
+    this.orphans = config.orphanedFileService;
+    this.feeFor = config.feeFor;
+  }
+
+  private transaction<T>(work: (tx: Tx) => Promise<T>): Promise<T> {
+    return (this.db as typeof import('@codex/database').dbWs).transaction(work);
+  }
+
+  /** 1. The space's portals, the last changed first. */
+  async list(
+    organizationId: string,
+    { page, limit }: { page: number; limit: number },
+    pictureBase: string | undefined
+  ): Promise<{ items: PortalRow[]; total: number }> {
+    try {
+      const portals = await portalsOf(this.db, organizationId);
+      const shown = portals.slice((page - 1) * limit, page * limit);
+      return {
+        total: portals.length,
+        items: await rowsOf(this.db, organizationId, shown, pictureBase),
+      };
+    } catch (error) {
+      this.handleError(error, 'PortalMaker.list');
+    }
+  }
+
+  /** 2. What each portal brought in, and how many pay for it by the month. */
+  async earnings(
+    organizationId: string,
+    period: InsightsPeriod
+  ): Promise<PortalEarnings[]> {
+    try {
+      const portals = await portalsOf(this.db, organizationId);
+      const ids = portals.filter(({ own }) => own).map(({ id }) => id);
+      if (ids.length === 0) return [];
+      const [revenue, paying] = await Promise.all([
+        revenueByCourse(
+          this.db,
+          ids,
+          resolveInsightsWindow(period, new Date())
+        ),
+        this.db
+          .select({
+            courseId: courseSubscriptions.courseId,
+            people: sql<number>`count(DISTINCT ${courseSubscriptions.userId})::int`,
+          })
+          .from(courseSubscriptions)
+          .where(
+            and(
+              inArray(courseSubscriptions.courseId, ids),
+              // Paying now, or about to be asked again. One that is ending pays
+              // no more, and one that is paused isn't asked.
+              inArray(courseSubscriptions.status, ['active', 'past_due']),
+              eq(courseSubscriptions.cancelAtPeriodEnd, false),
+              isNull(courseSubscriptions.endedAt)
+            )
+          )
+          .groupBy(courseSubscriptions.courseId),
+      ]);
+      const monthly = new Map(paying.map((row) => [row.courseId, row.people]));
+      return ids.map((id) => ({
+        id,
+        pence: revenue.get(id)?.pence ?? 0,
+        payments: revenue.get(id)?.payments ?? 0,
+        monthly: monthly.get(id) ?? 0,
+      }));
+    } catch (error) {
+      this.handleError(error, 'PortalMaker.earnings');
+    }
+  }
+
+  /**
+   * 3. A new portal, with nothing but its name, or with a document of its own
+   * (a copy). It has an empty page as well, as every portal has today.
+   */
+  async make(
+    organizationId: string,
+    userId: string,
+    from: { title: string } | { doc: PortalDoc }
+  ): Promise<PortalMade> {
+    const doc = 'doc' in from ? from.doc : emptyDocument(from.title);
+    try {
+      for (let tries = 1; ; tries++) {
+        try {
+          return await this.transaction((tx) =>
+            makePortal(tx, organizationId, userId, doc)
+          );
+        } catch (error) {
+          // Another has taken the address meanwhile: the next one, then.
+          if (tries === 3 || !isUniqueViolation(error)) throw error;
+        }
+      }
+    } catch (error) {
+      this.handleError(error, 'PortalMaker.make');
+    }
+  }
+
+  /** 4. One portal, whole. Opening it writes nothing. */
+  async open(
+    organizationId: string,
+    portalId: string,
+    pictureBase: string | undefined
+  ): Promise<StoredPortal> {
+    try {
+      const portal = await this.find(organizationId, portalId);
+      return await openPortal(this.db, organizationId, portal, {
+        pictureBase,
+        feeFor: (creatorId) => this.fee(organizationId, creatorId),
+      });
+    } catch (error) {
+      this.handleError(error, 'PortalMaker.open');
+    }
+  }
+
+  /** 5. Keep the draft, whole. Refused when somebody has saved since. */
+  async save(
+    organizationId: string,
+    portalId: string,
+    userId: string,
+    save: DraftSave
+  ): Promise<PortalDraftSaved> {
+    try {
+      const { portal, saved, dropped } = await this.transaction(async (tx) => {
+        const portal = await this.find(organizationId, portalId, tx);
+        const kept = await saveDraft(tx, organizationId, portal, userId, save);
+        await this.nameAnew(tx, portal, save.doc.title.trim());
+        return { portal, ...kept };
+      });
+      await this.waitOut(portal, dropped);
+      return saved;
+    } catch (error) {
+      this.handleError(error, 'PortalMaker.save');
+    }
+  }
+
+  /** 6. Throw the draft away, and open the portal as it is. */
+  async discard(
+    organizationId: string,
+    portalId: string,
+    userId: string,
+    rev: number,
+    pictureBase: string | undefined
+  ): Promise<StoredPortal> {
+    try {
+      const { portal, dropped } = await this.transaction(async (tx) => {
+        const portal = await this.find(organizationId, portalId, tx);
+        const dropped = await discardDraft(tx, portal, userId, rev);
+        return { portal, dropped };
+      });
+      await this.waitOut(portal, dropped);
+      return await this.open(organizationId, portal.id, pictureBase);
+    } catch (error) {
+      this.handleError(error, 'PortalMaker.discard');
+    }
+  }
+
+  /**
+   * 13. Move it to another address, at once: an address is no part of a draft.
+   * Links to one that was public lead on from now on.
+   */
+  async moveTo(
+    organizationId: string,
+    portalId: string,
+    userId: string,
+    slug: string
+  ): Promise<{ slug: string }> {
+    try {
+      return await this.transaction(async (tx) => {
+        const portal = await this.find(organizationId, portalId, tx);
+        const { page } = portal;
+        if (page.slug === slug) return { slug };
+        await ownCourse(tx, organizationId, portal, userId);
+        const holder = await whoHasAddress(tx, organizationId, slug, {
+          pageId: page.id,
+          courseId: portal.id,
+        });
+        if (holder)
+          throw new ConflictError(
+            holder.now
+              ? `“${holder.title}” has this address already`
+              : `“${holder.title}” had this address, and links to it still lead there`
+          );
+        await keepPublicAddresses(tx, organizationId, portal.id, page, {
+          slug,
+          status: page.status,
+        });
+        await tx
+          .update(landingPages)
+          .set({ slug })
+          .where(eq(landingPages.id, page.id));
+        await tx.update(courses).set({ slug }).where(eq(courses.id, portal.id));
+        return { slug };
+      });
+    } catch (error) {
+      if (isUniqueViolation(error))
+        throw new ConflictError('Another portal has just taken this address');
+      this.handleError(error, 'PortalMaker.moveTo');
+    }
+  }
+
+  /** The chooser: every piece of the space. */
+  async pieces(
+    organizationId: string,
+    search: PieceSearch,
+    pictureBase: string | undefined
+  ): Promise<{ items: PortalPiece[]; total: number }> {
+    try {
+      return await findPieces(this.db, organizationId, search, pictureBase);
+    } catch (error) {
+      this.handleError(error, 'PortalMaker.pieces');
+    }
+  }
+
+  /** 11. Who is inside, how far they are, and what it brought in. */
+  async people(
+    organizationId: string,
+    portalId: string,
+    period: InsightsPeriod
+  ): Promise<PortalPeople> {
+    try {
+      const portal = await this.find(organizationId, portalId);
+      // Nobody is ever inside a second page: they hold the course it shares.
+      const stored = portal.own
+        ? await storedCourses(this.db, [portal.id])
+        : undefined;
+      return await peopleOf(
+        this.db,
+        portal.id,
+        stored?.get(portal.id)?.stages ?? [],
+        period
+      );
+    } catch (error) {
+      this.handleError(error, 'PortalMaker.people');
+    }
+  }
+
+  /**
+   * 10, before anything is stored: whose files the picture will be. A stage's
+   * id is the maker's own, and its first save may still be on its way, so one
+   * nobody has yet is right. One of another portal isn't.
+   */
+  async spotFor(
+    organizationId: string,
+    portalId: string,
+    place: PicturePlace
+  ): Promise<PictureSpot> {
+    try {
+      const { id, page } = await this.find(organizationId, portalId);
+      const spot = { courseId: id, pageId: page.id };
+      if (place.for === 'stage') {
+        await stagesAreItsOwn(this.db, id, [place.stageId]);
+        return {
+          ...spot,
+          owner: {
+            imageType: 'stage_picture',
+            entityType: 'course_stage',
+            entityId: place.stageId,
+          },
+        };
+      }
+      return {
+        ...spot,
+        owner:
+          place.for === 'guide'
+            ? {
+                imageType: 'course_guide',
+                entityType: 'course',
+                entityId: id,
+              }
+            : null,
+      };
+    } catch (error) {
+      this.handleError(error, 'PortalMaker.spotFor');
+    }
+  }
+
+  /**
+   * 10, once it is stored: only the draft will name it, and it doesn't yet, so
+   * the clean-up looks for it in a week. A page's own picture was handed over
+   * by its upload, and its key doesn't say its size.
+   */
+  async kept(
+    spot: PictureSpot,
+    place: PicturePlace,
+    stored: { key: string; url: string; width?: number; height?: number }
+  ): Promise<PortalPictureKept> {
+    const { key, url: address } = stored;
+    if (place.for === 'choice')
+      return {
+        key,
+        w: stored.width ?? null,
+        h: stored.height ?? null,
+        address,
+      };
+    await this.waitOut({ id: spot.courseId, page: { id: spot.pageId } }, [
+      place.for === 'stage'
+        ? { place: 'stage', key, stage: place.stageId }
+        : { place: place.for, key },
+    ]);
+    return { ...(pictureOf(key) ?? { key, w: null, h: null }), address };
+  }
+
+  /**
+   * 10, a cover's drawings: the cover they are of, once it is known to be of a
+   * portal in this space. A copy names the first one's cover, in its folder.
+   */
+  async coverToDraw(
+    organizationId: string,
+    portalId: string,
+    key: string
+  ): Promise<{
+    courseId: string;
+    coverImageKey: string;
+    coverEngraving: null;
+  }> {
+    try {
+      await this.find(organizationId, portalId);
+      const courseId = COVER_KEY.exec(key)?.[1];
+      if (!courseId || !(await this.isOfSpace(organizationId, courseId)))
+        throw new NotFoundError('This cover was not found');
+      return { courseId, coverImageKey: key, coverEngraving: null };
+    } catch (error) {
+      this.handleError(error, 'PortalMaker.coverToDraw');
+    }
+  }
+
+  /** The drawings are stored, and no draft names them yet. */
+  async drawn(courseId: string, key: string, word: string): Promise<void> {
+    await this.waitOut({ id: courseId, page: { id: courseId } }, [
+      { place: 'drawing', key, word },
+    ]);
+  }
+
+  // ── What they share ───────────────────────────────────────────────────────
+
+  private async find(
+    organizationId: string,
+    portalId: string,
+    tx?: Tx
+  ): Promise<FoundPortal> {
+    const portal = await findPortal(tx ?? this.db, organizationId, portalId);
+    if (!portal) throw new NotFoundError('Portal not found');
+    return portal;
+  }
+
+  /**
+   * A portal of this space, deleted or not: a copy goes on naming the cover of
+   * the one it was made from.
+   */
+  private async isOfSpace(
+    organizationId: string,
+    courseId: string
+  ): Promise<boolean> {
+    if (await findPortal(this.db, organizationId, courseId)) return true;
+    const [course] = await this.db
+      .select({ id: courses.id })
+      .from(courses)
+      .where(
+        and(
+          eq(courses.id, courseId),
+          eq(courses.organizationId, organizationId)
+        )
+      )
+      .limit(1);
+    return course !== undefined;
+  }
+
+  /**
+   * One nobody has ever seen is called what its draft calls it, everywhere in
+   * the studio. The name people know changes at a publish.
+   */
+  private async nameAnew(
+    tx: Tx,
+    portal: FoundPortal,
+    title: string
+  ): Promise<void> {
+    if (stateOf(portal) !== 'draft' || !title || title === portal.page.title)
+      return;
+    await tx
+      .update(landingPages)
+      .set({ title })
+      .where(eq(landingPages.id, portal.page.id));
+    await tx.update(courses).set({ title }).where(eq(courses.id, portal.id));
+  }
+
+  /** Null, and said in the logs, when it can't be read: nothing hangs on it. */
+  private async fee(
+    organizationId: string,
+    creatorId: string
+  ): Promise<PortalFee | null> {
+    try {
+      return await this.feeFor(organizationId, creatorId);
+    } catch (error) {
+      this.obs.warn('The fee of a portal could not be read', {
+        organizationId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return null;
+    }
+  }
+
+  /**
+   * Hand pictures a draft doesn't name to the clean-up, which asks the drafts
+   * again before it takes one. The save has happened, so this never fails it.
+   */
+  private async waitOut(
+    portal: { id: string; page: { id: string } },
+    pictures: readonly DraftPicture[]
+  ): Promise<void> {
+    const files = draftPictureFiles(
+      { courseId: portal.id, pageId: portal.page.id },
+      pictures
+    );
+    if (files.length === 0) return;
+    try {
+      await this.orphans.waitOutDraft(files);
+    } catch (error) {
+      this.obs.error('Pictures of a portal draft are not tracked for cleanup', {
+        portalId: portal.id,
+        r2Keys: files.map(({ r2Key }) => r2Key),
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+}
+
+async function makePortal(
+  tx: Tx,
+  organizationId: string,
+  userId: string,
+  doc: PortalDoc
+): Promise<PortalMade> {
+  const title = doc.title.trim() || 'Untitled';
+  const slug = await freeAddress(tx, organizationId, slugifyTitle(title));
+  const mine = { organizationId, creatorId: userId, slug, title };
+  const [course] = await tx
+    .insert(courses)
+    .values({ ...mine, status: 'draft' })
+    .returning();
+  if (!course) throw new InternalServiceError('A portal was not written');
+  const { id } = course;
+  await stagesAreItsOwn(
+    tx,
+    id,
+    doc.stages.map((stage) => stage.id)
+  );
+  await tx.insert(landingPages).values({
+    ...mine,
+    pageType: 'course',
+    status: 'draft',
+    subjectType: 'course',
+    subjectId: id,
+    sections: [],
+    design: { style: 'bold' },
+  });
+  await tx.insert(portalDrafts).values({
+    courseId: id,
+    organizationId,
+    doc,
+    rev: 1,
+    savedBy: userId,
+  });
+  return { id, slug, rev: 1 };
+}

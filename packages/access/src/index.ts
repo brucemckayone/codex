@@ -138,6 +138,11 @@ export {
   type TierAccessSummaryRow,
   type TierDeleteImpact,
 } from './services/plan-access-service';
+// The portal maker: a space's portals, and the draft of each.
+export {
+  type PicturePlace,
+  PortalMakerService,
+} from './services/portal-maker/portal-maker-service';
 export type { PortalPictureTarget } from './services/portal-pictures';
 // The intro film's resolver (Codex-376dl), which the minter mints from.
 export {
