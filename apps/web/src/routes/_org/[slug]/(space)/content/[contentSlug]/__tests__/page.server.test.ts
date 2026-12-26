@@ -257,6 +257,7 @@ describe('org content detail: an entitled reader of a gated piece sees its body 
 
     const data = (await load(event('practice', reader))) as {
       contentBodyHtml: string | null;
+      hasAccess: boolean | null;
       accessAndProgress: Promise<Record<string, unknown>>;
     };
 
@@ -264,6 +265,8 @@ describe('org content detail: an entitled reader of a gated piece sees its body 
       includeBody: true,
     });
     expect(data.contentBodyHtml).toContain('the followers-only text');
+    // Said at once, so its page is never drawn as shut while its scripts come.
+    expect(data.hasAccess).toBe(true);
     // The raw body rides nothing the page returns but the rendered HTML.
     const access = await data.accessAndProgress;
     expect(access).not.toHaveProperty('body');
@@ -292,6 +295,8 @@ describe('org content detail: an entitled reader of a gated piece sees its body 
     >;
 
     expect(data.contentBodyHtml).toBeNull();
+    // Not said ahead of its reason: `false` alone began the preview by itself.
+    expect(data.hasAccess).toBeNull();
     expect(JSON.stringify(await settled(data))).not.toContain(
       'the leaked text'
     );
@@ -482,6 +487,7 @@ describe('org content detail: an item withdrawn from sale opens for whoever stil
       includeBody: true,
     });
     expect(data.withdrawnHeld).toEqual(held);
+    expect(data.hasAccess).toBe(true);
     expect(data.contentBodyHtml).toContain('the paid text');
     expect(JSON.stringify(await settled(data))).not.toContain(
       'the leaked text'
@@ -649,10 +655,12 @@ describe('org content detail: a thrown access check fails closed and is logged',
 
     const data = (await load(event('practice', reader))) as {
       contentBodyHtml: string | null;
+      hasAccess: boolean | null;
       accessAndProgress: Promise<{ hasAccess: boolean }>;
     };
 
     expect(data.contentBodyHtml).toBeNull();
+    expect(data.hasAccess).toBeNull();
     expect((await data.accessAndProgress).hasAccess).toBe(false);
     expect(mockLogger.error).toHaveBeenCalledWith(
       'Content access check threw',

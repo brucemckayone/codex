@@ -217,7 +217,7 @@ export const load: PageServerLoad = async ({
       content: pageContent,
       contentBodyHtml: withdrawnBodyHtml,
       contentBodyUnavailable: withdrawnBodyUnavailable,
-      hasAccess: null,
+      hasAccess: true,
       streamingUrl: null,
       progress: null,
       accessAndProgress: Promise.resolve(withdrawn.access),
@@ -333,7 +333,10 @@ export const load: PageServerLoad = async ({
     content: pageContent,
     contentBodyHtml: gatedBodyHtml,
     contentBodyUnavailable: gatedBodyUnavailable,
-    hasAccess: null,
+    // Asked and answered above: whoever has it is told at once, and the page is
+    // not drawn as shut until its scripts are there. A refusal waits for its
+    // reason below: `false` alone began the preview by itself (Codex-i8x6z).
+    hasAccess: accessResult.hasAccess || null,
     streamingUrl: null,
     progress: null,
     // Keep the promise shape so +page.svelte's reactive $effect still fires.

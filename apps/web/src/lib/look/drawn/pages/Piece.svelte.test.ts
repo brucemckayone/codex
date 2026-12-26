@@ -369,6 +369,20 @@ describe('a read', () => {
     expect(find('.rd__m')?.getAttribute('aria-hidden')).toBe('true');
   });
 
+  it('that the server says is theirs is drawn open while the rest is asked, so nothing moves', async () => {
+    const page = read();
+    const parts = () =>
+      [...(find('.pc')?.children ?? [])].map((part) => part.className);
+    await draw(page, openedOf({ loading: true, streamingUrl: null }));
+    const waiting = parts();
+    expect(find('.pc')?.hasAttribute('data-shut')).toBe(false);
+    expect(find('.pc-shut__box')).toBeNull();
+    expect(words('.rd')).toContain('Bone is slow.');
+    document.body.replaceChildren();
+    await draw(page, openedOf({ streamingUrl: null }));
+    expect(parts()).toEqual(waiting);
+  });
+
   it('that is open has its words, and keeps the place in them until it goes', async () => {
     await draw(read(), openedOf({ streamingUrl: null }));
     expect(words('.dr-read')).toBe('Bone is slow.');
