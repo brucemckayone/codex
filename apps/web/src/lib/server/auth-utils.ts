@@ -1,6 +1,4 @@
 import { COOKIES } from '@codex/constants';
-import { getCookieConfig } from '@codex/urls';
-import type { Cookies } from '@sveltejs/kit';
 import { logger } from '$lib/observability';
 import { buildAuthForwardingCookie, serverApiUrl } from './api';
 
@@ -99,18 +97,4 @@ export function extractSessionTokenFromBody(
   }
 
   return null;
-}
-
-/**
- * Take the session cookie away from this browser, with the domain it was set
- * on. For a session that a worker has refused: until it is gone, everything
- * that asks only the hook goes on answering "signed in".
- */
-export function forgetSession(
-  cookies: Cookies,
-  platform: App.Platform | undefined,
-  url: URL
-): void {
-  const { path, domain } = getCookieConfig(platform?.env, url.host);
-  cookies.delete(COOKIES.SESSION_NAME, { path, domain });
 }
