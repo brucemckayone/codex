@@ -4,6 +4,7 @@
  */
 import type { DrawnPlayer } from '$lib/components/player/drawn';
 import * as m from '$paraglide/messages';
+import { onceBack } from '../parts/step.svelte';
 import Bin from './Bin.svelte';
 import { dock } from './dock-at';
 import Next from './Next.svelte';
@@ -17,4 +18,5 @@ export const Player: DrawnPlayer = {
   letIn: m.drawn_player_small_let_in,
   dock,
   stop,
+  goes: onceBack,
 };

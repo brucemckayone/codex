@@ -12,6 +12,7 @@ import {
   it,
   vi,
 } from 'vitest';
+import { goto } from '$app/navigation';
 import GlobalPlayer from '$lib/components/player/GlobalPlayer.svelte';
 import {
   type PieceStream,
@@ -28,11 +29,9 @@ import {
 import Docked from './Docked.svelte';
 import { Player } from './small';
 
-vi.mock('$app/navigation', () => ({
-  goto: vi.fn(),
-  beforeNavigate: vi.fn(),
-  afterNavigate: vi.fn(),
-}));
+vi.mock('$app/navigation', async () =>
+  (await import('$tests/utils/kit')).navigation()
+);
 /** This browser's own rows of what they played. */
 const rows = vi.hoisted(() => ({ data: [] as object[] }));
 vi.mock('$lib/collections', async (load) => ({
@@ -400,6 +399,29 @@ describe('Up next', () => {
     if (back && 'onPress' in back) back.onPress();
     flushSync();
     expect(player.queue.map(({ id }) => id)).toEqual(['b', 'c']);
+  });
+
+  it('on a phone, the next one’s page takes the place of this one, with no step left between them', async () => {
+    wide = false;
+    const steps = () => history.state?.['sveltekit:states']?.raised ?? 0;
+    open();
+    await plays(piece('a'), [piece('b')]);
+    player.upNext = true;
+    flushSync();
+    await vi.waitFor(() => expect(steps()).toBe(1));
+    const at: number[] = [];
+    vi.mocked(goto).mockClear();
+    vi.mocked(goto).mockImplementation(async () => {
+      at.push(steps());
+    });
+    dispatchEvent(new CustomEvent('player:follow', { detail: '/content/b' }));
+    await vi.waitFor(() => expect(goto).toHaveBeenCalled());
+    await new Promise((done) => setTimeout(done, 30));
+    expect(at).toEqual([0]);
+    expect(goto).toHaveBeenCalledExactlyOnceWith('/content/b', {
+      replaceState: true,
+      noScroll: false,
+    });
   });
 
   it('says that it stops at the end, and how to put something here', async () => {
