@@ -18,10 +18,10 @@
   import { page } from '$app/state';
   import { buildContentUrl } from '$lib/utils/subdomain';
   import * as m from '$paraglide/messages';
-  import Mark from '../frame/Mark.svelte';
   import Card from '../parts/Card.svelte';
   import Head from '../parts/Head.svelte';
   import OneWord from '../parts/OneWord.svelte';
+  import OnePoint from '../people/OnePoint.svelte';
   import Person from '../people/Person.svelte';
   import { type Maker, madeBy } from '../people/person';
   import { quietLast } from '../quiet';
@@ -81,7 +81,7 @@
     {#each first ? [first] : [] as person (person.id)}
       <div class="pe-first">
         <Person {person} large />
-        {#if total === 1}<Mark class="pe-mark" />{/if}
+        {#if total === 1}<OnePoint />{/if}
       </div>
       {#if lately.length > 0}
         <section class="pe-made" aria-labelledby="{uid}-made">

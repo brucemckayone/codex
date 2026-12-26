@@ -14,13 +14,16 @@
 .pe-ways a::after{bottom:.35rem;clip-path:inset(0)}
 .pe .pe-also{margin-top:0;gap:0 .6rem}
 
-/* The mark: a line that begins at one point. Only where there is room for it, and only beside the one. */
-.pe-mark{display:none}
+/* A line that begins at one point (people/OnePoint.svelte). Only beside the one, and only where there is room for it. */
+.pe-point{display:none}
 @media (min-width:64rem){
   .pe--one .pe-first{padding-right:clamp(18rem,31vw,29rem)}
-  .pe--one .pe-mark{display:block;position:absolute;top:50%;right:0;width:clamp(15rem,26vw,24rem);height:auto;translate:0 -50%}
-  .pe-mark path{fill:var(--color-line)}
+  .pe--one .pe-point{display:block;position:absolute;top:50%;right:0;width:clamp(15rem,27vw,25rem);height:auto;translate:0 -50%;fill:none;stroke:var(--color-line);stroke-linecap:round;stroke-linejoin:round;animation:pe-point 1.8s var(--ease) both}
+  .pe-point path{stroke-width:1.3}
+  .pe-point use{opacity:.62}
 }
+@keyframes pe-point{from{clip-path:circle(0)}to{clip-path:circle(75%)}}
+@media (prefers-reduced-motion:reduce){.pe--one .pe-point{animation:none}}
 
 /* What they made lately. */
 .pe-made{margin-top:var(--gap-10)}
