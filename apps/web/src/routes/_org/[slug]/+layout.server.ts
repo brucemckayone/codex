@@ -445,7 +445,7 @@ async function loadFrame(
  * reads the logo through the request's own platform.
  */
 function setsContext(
-  org: { logoUrl?: string | null },
+  org: { logoUrl?: string | null } & NonNullable<Parameters<typeof lookOf>[0]>,
   platform: App.Platform | undefined,
   fetch: typeof globalThis.fetch
 ): SetsContext {
@@ -457,6 +457,7 @@ function setsContext(
         fetch,
         local: dev,
       })) !== null,
+    namesStages: async () => lookOf(org) === 'drawn',
   };
 }
 

@@ -306,14 +306,30 @@ describe('the catalogue sends what the places draw, once', () => {
       world: null,
       lettered: false,
       categorySlugs: ['ritual'],
-      stageNames: ['One', 'Two', 'Three'],
     };
-    api.access.listPublishedJourneys.mockResolvedValueOnce([
-      // Whatever a worker adds next is not drawn here.
-      { ...card, addedLater: 1 },
+    const stageNames = ['One', 'Two', 'Three'];
+    api.access.listPublishedJourneys.mockResolvedValue([
+      // Whatever a worker adds next is not drawn here, nor its stages' names.
+      { ...card, stageNames, addedLater: 1 },
     ] as never);
     const { portals } = await readCatalogue(api as never, ORG);
     expect(portals).toEqual({ ok: true, value: [card] });
+
+    // Except by a look whose card names them; not known is not sent.
+    const asked = (namesStages: () => Promise<boolean>) =>
+      readCatalogue(api as never, ORG, { namesStages });
+    expect((await asked(async () => true)).portals).toEqual({
+      ok: true,
+      value: [{ ...card, stageNames }],
+    });
+    for (const no of [
+      async () => false,
+      async () => {
+        throw new Error('worker down');
+      },
+    ]) {
+      expect((await asked(no)).portals).toEqual({ ok: true, value: [card] });
+    }
   });
 });
 

@@ -24,6 +24,7 @@
 import { z } from 'zod';
 import { dev } from '$app/environment';
 import { command, getRequestEvent } from '$app/server';
+import { lookOf } from '$lib/look/look';
 import { readOrgAppIcon } from '$lib/server/org-app-icon';
 import { readOrgSets, readOrgVersions } from '$lib/server/org-sets';
 import { readOrgWords } from '$lib/server/org-words';
@@ -70,16 +71,22 @@ export const readOrgSetsNow = command(
     const asked = event.locals.user
       ? parts
       : parts.filter((p) => p === 'catalogue');
+    // The logo and the look are the org's own (its KV-cached public info, one
+    // read for both), never what the caller names.
+    let info: ReturnType<typeof api.org.getPublicInfo> | undefined;
+    const own = () => {
+      info ??= api.org.getPublicInfo(slug);
+      return info;
+    };
     return readOrgSets(api, { id: orgId, slug }, asked, {
       now: new Date(),
-      // The logo is the org's own (its KV-cached public info), never one
-      // the caller names.
       appIcon: async () =>
-        (await readOrgAppIcon((await api.org.getPublicInfo(slug))?.logoUrl, {
+        (await readOrgAppIcon((await own())?.logoUrl, {
           platform: event.platform,
           fetch: event.fetch,
           local: dev,
         })) !== null,
+      namesStages: async () => lookOf(await own()) === 'drawn',
     });
   }
 );
