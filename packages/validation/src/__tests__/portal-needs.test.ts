@@ -28,6 +28,7 @@ const doc = (over: Partial<PortalDoc> = {}, price: Partial<Price> = {}) =>
 const around = (over: Partial<PortalAround> = {}): PortalAround => ({
   there: new Set(['a', 'b', 'f']),
   open: new Set(['a']),
+  memberships: new Set(['t']),
   payoutsReady: true,
   pageLacks: [],
   ...over,
@@ -95,6 +96,20 @@ describe('what a portal needs', () => {
         JSON.stringify(price)
       ).toEqual(['price']);
     expect(portalNeeds(doc({}, { once: 100 }), around())).toEqual([]);
+  });
+
+  it('is a way in when the only one was a membership that is gone', () => {
+    const gone = { ...NO_PRICE, memberships: ['gone'] };
+    const none = around({ payoutsReady: false });
+    expect(portalNeeds(doc({ price: gone }), around())).toEqual(['way_in']);
+    // Nothing is sold by it either.
+    expect(portalNeeds(doc({ price: gone }), none)).toEqual(['way_in']);
+    // Beside another way in it is only left out, as the page leaves it out.
+    for (const price of [
+      { ...gone, once: 4900 },
+      { ...gone, memberships: ['gone', 't'] },
+    ])
+      expect(portalNeeds(doc({ price }), around())).toEqual([]);
   });
 
   it('is payouts, sold in whichever way, and only where it is sold', () => {

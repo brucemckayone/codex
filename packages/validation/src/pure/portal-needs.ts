@@ -11,6 +11,11 @@ export interface PortalAround {
   there: ReadonlySet<string>;
   /** Those of them that are published, so people can open them. */
   open: ReadonlySet<string>;
+  /**
+   * The ids of the space's memberships that exist. One it names that was
+   * deleted opens nothing, and its page leaves it out.
+   */
+  memberships: ReadonlySet<string>;
   payoutsReady: boolean;
   /**
    * The fields its page can't do without and that are empty. The web works it
@@ -41,7 +46,7 @@ function isPriceWrong({ once, monthly, yearly }: PortalDoc['price']): boolean {
  */
 export function portalNeeds(
   doc: PortalDoc,
-  { there, open, payoutsReady, pageLacks }: PortalAround
+  { there, open, memberships, payoutsReady, pageLacks }: PortalAround
 ): PortalNeed[] {
   const pieces = doc.stages.flatMap(({ practices }) =>
     practices.map(({ content }) => content)
@@ -52,13 +57,15 @@ export function portalNeeds(
   if (!doc.title.trim()) needs.push('name');
   if (!pieces.some((id) => there.has(id) && open.has(id)))
     needs.push('practice');
-  const { once, monthly, yearly, memberships } = doc.price;
-  const sold = [once, monthly, yearly].some(isSet);
-  if (!sold && !memberships.length) needs.push('way_in');
-  if (isPriceWrong(doc.price)) needs.push('price');
+  const { once, monthly, yearly } = doc.price;
   // Sold in any of the three ways, a membership among them: the owner's rule
   // for every priced item (22 October 2026), which a publish holds to as well.
-  if ((sold || memberships.length) && !payoutsReady) needs.push('payouts');
+  const sold =
+    [once, monthly, yearly].some(isSet) ||
+    doc.price.memberships.some((id) => memberships.has(id));
+  if (!sold) needs.push('way_in');
+  if (isPriceWrong(doc.price)) needs.push('price');
+  if (sold && !payoutsReady) needs.push('payouts');
   for (const field of pageLacks) needs.push(`page:${field}`);
   return needs;
 }
