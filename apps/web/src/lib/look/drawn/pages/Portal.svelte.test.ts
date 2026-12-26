@@ -4,6 +4,8 @@
  * told once. How it is walked is the walk's own test
  * (`$lib/portals/inside/walk.svelte.test.ts`).
  */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { untrack } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PlaybackProgress } from '$lib/collections';
@@ -667,6 +669,16 @@ describe('a read in a portal', () => {
     expect(one('.rd__m').getAttribute('aria-hidden')).toBe('true');
     // The page has its title already.
     expect(words(one('.rd h2'))).toBe('One');
+  });
+
+  it('has no ring round all its words, which are no stop of the keyboard', async () => {
+    const css = readFileSync(
+      resolve(import.meta.dirname, '../styles/portal.css'),
+      'utf8'
+    );
+    await open(['film'], 3, { viewRead: Promise.resolve(text()) });
+    expect(one('.pa .dr-read').getAttribute('tabindex')).toBe('-1');
+    expect(css).toMatch(/\.pa \.dr-read:focus-visible\{outline:none\}/);
   });
 
   it('keeps its place, for as long as it is open and not done', async () => {
