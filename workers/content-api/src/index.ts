@@ -23,6 +23,7 @@
  * - /api/content - Content management endpoints
  * - /api/media - Media item endpoints
  * - /api/access - Content access and playback endpoints
+ * - /api/studio/portals - The portal maker
  */
 
 import {
@@ -40,6 +41,7 @@ import internalRoutes from './routes/internal';
 import journeyInsightsRoutes from './routes/journey-insights';
 import journeysRoutes from './routes/journeys';
 import mediaRoutes from './routes/media';
+import portalMakerRoutes from './routes/portal-maker';
 import publicRoutes from './routes/public';
 
 // ============================================================================
@@ -106,6 +108,7 @@ app.route('/api/access', contentAccessRoutes);
 // prefix first — mirrors `/api/content/public` before `/api/content`).
 app.route('/api/journeys/insights', journeyInsightsRoutes);
 app.route('/api/journeys', journeysRoutes);
+app.route('/api/studio/portals', portalMakerRoutes);
 
 // Worker-to-worker (HMAC): media-api tells content-api a file changed
 // (Codex-a6ofh.2.8).
