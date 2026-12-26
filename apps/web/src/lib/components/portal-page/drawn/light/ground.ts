@@ -77,7 +77,7 @@ export function makeGround(
     picture(src, come) {
       if (pictures.has(src)) return;
       pictures.set(src, null);
-      withBitmap(fileFor(src, canvas.width * 0.6), life.signal, (image) => {
+      withBitmap(fileFor(src, canvas.width), life.signal, (image) => {
         const square = document.createElement('canvas');
         square.width = square.height = KEPT;
         const g = square.getContext('2d');

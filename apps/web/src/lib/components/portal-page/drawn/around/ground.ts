@@ -151,8 +151,8 @@ export function makeGround(
     picture(src, come) {
       if (pictures.has(src)) return;
       pictures.set(src, null);
-      // It is never wider than about half of the window.
-      withBitmap(fileFor(src, canvas.width / 2), life.signal, (image) => {
+      // A picture that fills a tall place is drawn as wide as the window, and most of that is not seen.
+      withBitmap(fileFor(src, canvas.width), life.signal, (image) => {
         const own = texture(
           1,
           gl.LINEAR,
