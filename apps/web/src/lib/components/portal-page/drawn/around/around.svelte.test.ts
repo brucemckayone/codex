@@ -357,6 +357,26 @@ it('opens the rest of a long stage in one press, and shuts it in the next', () =
   expect(broken()).toEqual([]);
 });
 
+it('leaves the reader where they were when every stop before them is another length', () => {
+  const props = open(portalOf(9));
+  rest();
+  const by = () => document.getElementById('stage-3') as HTMLElement;
+  scrollTo(placeOf(by()));
+  const before = top;
+  // The window is lower now: a phone turned, or a bar that came.
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(
+    function (this: HTMLElement) {
+      return this.matches('.in') ? LINE * linesIn(this).size : 0.75 * HIGH;
+    }
+  );
+  props.doc = portalDocumentOf(portalOf(9));
+  flushSync();
+  rest();
+  expect(top).toBeLessThan(before - 200);
+  expect(Math.abs(top - placeOf(by()))).toBeLessThan(2);
+  expect(shown()).toEqual([by()]);
+});
+
 it('leaves the reader where they were when the portal is told anew', () => {
   const props = open(portalOf(9));
   rest();
