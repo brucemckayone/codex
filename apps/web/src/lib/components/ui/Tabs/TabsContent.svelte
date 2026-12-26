@@ -33,4 +33,10 @@
 	.tabs-content {
 		outline: none;
 	}
+
+	/* A caller's own `display` beats the browser's rule for `hidden`, and every
+	   panel shows at once. A panel that is not open is away, whatever its layout. */
+	.tabs-content[hidden] {
+		display: none !important;
+	}
 </style>
