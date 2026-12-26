@@ -245,7 +245,37 @@ export async function isStillFolderReferenced(
       )
     )
     .limit(1);
-  return references.length > 0;
+  if (references.length > 0) return true;
+  return MAKER_STILLS.has(imageType) && isNamedInDraft(db, folder);
+}
+
+/** The pictures a portal's draft can name. An avatar is never looked for in one. */
+const MAKER_STILLS: ReadonlySet<OrphanedImageType> = new Set([
+  'course_cover',
+  'course_guide',
+  'stage_picture',
+]);
+
+/**
+ * Whether a portal somebody is writing names this picture. A draft holds each
+ * by its stored key, so it is looked for as text: also in answers of a page
+ * that is not in use now, which are kept for when it is.
+ */
+async function isNamedInDraft(
+  db: DatabaseClient,
+  key: string
+): Promise<boolean> {
+  const { courses, portalDrafts } = schema;
+  const drafts = await db
+    .select({ courseId: portalDrafts.courseId })
+    .from(portalDrafts)
+    .innerJoin(
+      courses,
+      and(eq(courses.id, portalDrafts.courseId), whereNotDeleted(courses))
+    )
+    .where(sql`strpos(${portalDrafts.doc}::text, ${key}) > 0`)
+    .limit(1);
+  return drafts.length > 0;
 }
 
 /**
@@ -278,7 +308,25 @@ export async function isCoverEngravingReferenced(
       )
     )
     .limit(1);
-  return references.length > 0;
+  if (references.length > 0) return true;
+  // Or the draft of it does, by both as well.
+  const { portalDrafts } = schema;
+  const drafts = await db
+    .select({ courseId: portalDrafts.courseId })
+    .from(portalDrafts)
+    .innerJoin(
+      courses,
+      and(eq(courses.id, portalDrafts.courseId), whereNotDeleted(courses))
+    )
+    .where(
+      and(
+        eq(portalDrafts.courseId, courseId.data),
+        sql`${portalDrafts.doc} -> 'cover' ->> 'key' = ${drawing.coverImageKey}`,
+        sql`${portalDrafts.doc} -> 'cover' ->> 'drawn' = ${drawing.word}`
+      )
+    )
+    .limit(1);
+  return drafts.length > 0;
 }
 
 /**
@@ -627,8 +675,25 @@ export class OrphanedFileService extends BaseService {
         )
       )
       .limit(1);
+    if (references.length > 0) return true;
 
-    return references.length > 0;
+    // Where the portal maker keeps it: a published portal's own choices, or
+    // the draft of one, in the same space.
+    const portals = await this.db
+      .select({ id: schema.courses.id })
+      .from(schema.courses)
+      .leftJoin(
+        schema.portalDrafts,
+        eq(schema.portalDrafts.courseId, schema.courses.id)
+      )
+      .where(
+        and(
+          inArray(schema.courses.organizationId, owningOrg),
+          sql`(strpos(${schema.courses.pageChoices}::text, ${baseKey}) > 0 OR strpos(${schema.portalDrafts.doc}::text, ${baseKey}) > 0)`
+        )
+      )
+      .limit(1);
+    return portals.length > 0;
   }
 
   /** {@link isStillFolderReferenced}, on this service's database. */
