@@ -278,6 +278,16 @@ describe('Explore, for a visitor', () => {
     expect(headings()).not.toContain(m.drawn_explore_new());
   });
 
+  it('brings the choices up from the short line of a phone, and never the keyboard', async () => {
+    await show();
+    const short = root.querySelector<HTMLElement>('.xv-pin button');
+    expect(short?.getAttribute('aria-expanded')).toBe('false');
+    short?.click();
+    flushSync();
+    expect(short?.getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).not.toBe(field());
+  });
+
   it('counts the portals that were found by themselves, and each kind of thing under its name', async () => {
     const more = {
       portals: {
