@@ -24,7 +24,9 @@ vi.mock('$lib/components/ui/IntroVideoModal/IntroVideoModal.svelte', () => ({
 }));
 
 const { CHECKOUT, serverPage } = await import('./__fixtures__/server-page');
-const { pageFiles, saidIn, shell } = await import('./__fixtures__/sheets');
+const { appSays, pageFiles, saidIn, shell } = await import(
+  './__fixtures__/sheets'
+);
 const PAGES: Record<string, Component<DrawnPageProps>> = {
   touch: (await import('./touch/Touch.svelte')).default,
   gathering: (await import('./gathering/Gathering.svelte')).default,
@@ -36,6 +38,23 @@ const STATES = Object.keys(PORTALS) as PortalState[];
 /** What says where a thing stands, and how wide. */
 const PLACE =
   /^(width|left|right|top|position|display|columns|grid-column|margin-(left|right))$/;
+/** Of the app's own dress, what a drawn page may keep: a colour that changes softly under the pointer. */
+const KEPT = /^(transition|cursor)$/;
+/** What an element has from the one round it. */
+const HANDED_DOWN =
+  /^(font-|line-height$|letter-spacing$|color$|text-(align|wrap)$)/;
+/** All that a rule may call it by: `font` says the weight too. */
+const namesOf = (property: string): string[] => [
+  property,
+  ...(/^(font-|line-height$)/.test(property) ? ['font'] : []),
+  ...(/^(margin|padding|border)-/.test(property)
+    ? [
+        property.split('-')[0],
+        property.replace(/-(left|right)$/, '-inline'),
+        property.replace(/-(top|bottom)$/, '-block'),
+      ]
+    : []),
+];
 
 it('asks this of every page that is offered', () => {
   expect(Object.keys(PAGES)).toEqual(expect.arrayContaining([...DRAWN_PAGES]));
@@ -248,6 +267,59 @@ describe.each(Object.keys(PAGES))('%s', (name) => {
           }
       }
       expect([...lost]).toEqual([]);
+    });
+
+    // The rows of every price list once stood in 500 for 400: the app says that of each label, and nobody had taken it back.
+    it('wears nothing the app says of plain elements, unless it says so itself', () => {
+      const sheet = pageFiles.find((one) => one.name === name)?.sheet ?? '';
+      const asked = new Set(
+        appSays.flatMap(({ property }) => namesOf(property))
+      );
+      const own = [...saidIn(shell), ...saidIn(sheet)].filter(
+        ({ selector, property }) =>
+          asked.has(property) && !selector.includes('::')
+      );
+      const worn = new Set<string>();
+      for (const input of [PORTALS.full, PORTALS.many, PORTALS.two]) {
+        const shown = page(input);
+        const root = shown.document.querySelector('.dp');
+        const known = new Map<Element, Set<string>>();
+        /** What the page itself says of an element. */
+        const mine = (el: Element) => {
+          const had = known.get(el);
+          if (had) return had;
+          const found = own.filter(({ selector }) => el.matches(selector));
+          const said = new Set(found.map(({ property }) => property));
+          known.set(el, said);
+          return said;
+        };
+        const says = (el: Element, property: string) =>
+          namesOf(property).some((one) => mine(el).has(one));
+        const words = shown
+          .all('.dp *')
+          .filter((el) => shown.read(el) && !el.closest('.vh'));
+        for (const el of words) {
+          const bare = [...el.childNodes].some(
+            (node) => node.nodeType === 3 && node.textContent?.trim()
+          );
+          for (const { selector, property, value } of appSays) {
+            if (KEPT.test(property)) continue;
+            // What letters look like comes from the nearest that says it, whoever that is.
+            let at: Element | null = el;
+            if (HANDED_DOWN.test(property)) {
+              if (!bare) continue;
+              while (at && at !== root && !says(at, property)) {
+                if (at.matches(selector)) break;
+                at = at.parentElement;
+              }
+              if (at === root) at = null;
+            }
+            if (at?.matches(selector) && !says(at, property))
+              worn.add(`${at.tagName.toLowerCase()} ${property}: ${value}`);
+          }
+        }
+      }
+      expect([...worn]).toEqual([]);
     });
 
     // A space between letters is worked out where it is said, and handed down in pixels: said round the large letters, it is that of small ones.

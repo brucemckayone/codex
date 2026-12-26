@@ -15,7 +15,32 @@
   color: inherit;
   font-size: inherit;
   font-style: normal;
+  font-weight: inherit;
   text-align: inherit;
+}
+
+.dp.dp li {
+  margin: 0;
+}
+
+.dp.dp p {
+  max-width: none;
+}
+
+.dp.dp b {
+  font-weight: bolder;
+}
+
+.dp.dp :is(h1, h2, h3) {
+  letter-spacing: var(--track);
+  line-height: 1.02;
+  text-wrap: balance;
+}
+
+/* A link looks like one, unless its page has made something else of it. */
+.dp.dp a {
+  text-decoration: underline;
+  text-underline-offset: auto;
 }
 
 .dp.dp blockquote {
