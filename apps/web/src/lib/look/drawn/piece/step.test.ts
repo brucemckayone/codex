@@ -1,7 +1,14 @@
 /** The one thing to do now: every kind, every state, and never a price nobody gave. */
 import { describe, expect, it } from 'vitest';
 import type { PieceGate } from '$lib/piece/gate';
-import { endOf, type Step, type StepFacts, stepOf, type Way } from './step';
+import {
+  endOf,
+  type Step,
+  type StepFacts,
+  stepOf,
+  takesSaid,
+  type Way,
+} from './step';
 
 const TO = {
   pricing: '/pricing?for=x',
@@ -260,6 +267,53 @@ describe('never a price, and never a way to pay', () => {
     const step = next(gate);
     expect(JSON.stringify(step)).not.toMatch(/£|"buy"/);
     expect(step.line).toBeTruthy();
+  });
+});
+
+describe('what it takes, in large', () => {
+  const plans = 'Soul Path';
+  const fromPrice = '£15.00';
+  const none = { kind: 'subscribe', plans, fromPrice } as const;
+  const has = {
+    kind: 'upgrade',
+    currentPlan: 'Basic',
+    plans,
+    fromPrice,
+  } as const;
+
+  it('is said as its card says it', () => {
+    expect(takesSaid({ kind: 'signIn' }, none)).toBe('Free once you join');
+    expect(takesSaid({ kind: 'followers' }, none)).toBe('Free once you join');
+    expect(takesSaid({ kind: 'buy', cents: 799 }, none)).toBe('£7.99 to keep');
+    expect(takesSaid({ kind: 'plan', buyCents: null }, none)).toBe(
+      'With membership'
+    );
+    expect(takesSaid({ kind: 'plan', buyCents: 799 }, none)).toBe(
+      'With membership, or £7.99 to keep'
+    );
+  });
+
+  it('never tells a member that it takes a membership', () => {
+    const plan = { kind: 'plan', buyCents: null } as const;
+    expect(takesSaid(plan, has)).toBe('With another plan');
+    expect(takesSaid(plan, { kind: 'unnamed', member: true })).toBe(
+      'With another plan'
+    );
+    expect(takesSaid(plan, { kind: 'loading', member: false })).toBe(
+      'With membership'
+    );
+  });
+
+  it('is nothing where nothing is on offer', () => {
+    for (const gate of [
+      { kind: 'open' },
+      { kind: 'checkFailed' },
+      { kind: 'closed' },
+      { kind: 'locked' },
+      { kind: 'team' },
+    ] as const) {
+      expect(takesSaid(gate, none)).toBeNull();
+    }
   });
 });
 

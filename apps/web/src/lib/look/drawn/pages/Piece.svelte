@@ -64,7 +64,7 @@
   import { keepStill, takeReadOn } from '../piece/read-on';
   import PartOf from '../piece/PartOf.svelte';
   import Read from '../piece/Read.svelte';
-  import { type Act, endOf, type Had, type StepFacts, stepOf } from '../piece/step';
+  import { type Act, endOf, type Had, type StepFacts, stepOf, takesSaid } from '../piece/step';
   import Step from '../piece/Step.svelte';
   import { countedWords, planHolds } from '../plan-holds';
   import { isQuiet, quietLast } from '../quiet';
@@ -248,6 +248,17 @@
           },
         })
   );
+
+  /**
+   * Asked once more at its end, of somebody it is shut to: they came by a link
+   * and have read this far. Not in a phone's sheet, nor where nothing stands
+   * between here and the button at the top.
+   */
+  const asked = $derived.by(() => {
+    if (peek || waits || near.length === 0 || !step?.main) return null;
+    const takes = takesSaid(gate, paywall);
+    return takes ? { takes, step } : null;
+  });
 
   let busy = $state(false);
   async function act(what: Act) {
@@ -504,4 +515,11 @@
       <div class="pc-near__w">{#each [0, 1, 2, 3] as order (order)}<Skeleton class="pc-near__c" height={null} {order} />{/each}</div>
     </div>
   {/if}
+
+  {#each asked ? [asked] : [] as once}
+    <section class="dr-wrap pc-in" aria-labelledby="{named}-in">
+      <h2 id="{named}-in">{once.takes}</h2>
+      <Step step={once.step} contentId={content.id} {url} {busy} onact={act} />
+    </section>
+  {/each}
 </div>
