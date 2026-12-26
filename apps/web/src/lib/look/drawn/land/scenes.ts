@@ -7,14 +7,13 @@
 import { NAVEL, SOLES } from './body';
 import type { Box, Point } from './boxes';
 import { hushed } from './crew';
-import type { Field } from './field-of';
 import type { landCrew } from './jobs';
 import type { Layout, Scene } from './layout';
 import { endLetters, nameLetters, typefaceOf } from './letters';
 import type { Measurer } from './measure';
 import type { Picture } from './picture';
 import { river, STEP } from './river';
-import type { Tail } from './tail';
+import type { Mark } from './tail';
 import { riverWay, rootsWay } from './ways';
 
 /** The shader's maps, by its own names for them. */
@@ -65,8 +64,7 @@ interface SceneAsk {
   look: Measurer;
   picture: Picture<MapName>;
   work: ReturnType<typeof landCrew>;
-  mark: Field;
-  tail: Tail;
+  mark: Mark;
   layout: () => Layout;
   /** Something is there that was not: draw. */
   wake: () => void;
@@ -74,7 +72,8 @@ interface SceneAsk {
 }
 
 export function createScenes(ask: SceneAsk) {
-  const { root, look, picture, work, mark, tail, layout, wake, gone } = ask;
+  const { root, look, picture, work, mark, layout, wake, gone } = ask;
+  const { tail } = mark;
   const ready: Ready = { ...NOT_YET };
   /** What each was last made from: the same again is not made again. */
   const made = new Map<string, string>();

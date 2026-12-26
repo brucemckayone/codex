@@ -4,7 +4,7 @@
  * PURE; ported as it was (`tailOf` in `front/elements/page.js`).
  */
 import type { Point } from './boxes';
-import type { Field } from './field-of';
+import { type Field, fieldOf } from './field-of';
 
 /** All as shares of the mark's whole width, from its eye, y up. */
 export interface Tail {
@@ -54,4 +54,13 @@ export function tailOf({ out, n, eye }: Field): Tail {
     tip: [tip[0] - eye[0], tip[1] - eye[1]],
     half: a[2],
   };
+}
+
+/** The mark, for a drawing that hangs from it: the field it stands in, and where its line ends. */
+export type Mark = Field & { tail: Tail };
+
+/** Both at once, in a worker: looking for the end of the line goes over every point three times. */
+export function markOf(plan: { mask: Uint8Array; n: number }): Mark {
+  const field = fieldOf(plan);
+  return { ...field, tail: tailOf(field) };
 }

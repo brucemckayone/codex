@@ -8,6 +8,7 @@ import { hills } from './hills';
 import type { Jobs } from './jobs';
 import { press } from './pressed';
 import { roots } from './roots';
+import { markOf } from './tail';
 
 const halved = <A extends { out: Float32Array<ArrayBuffer> }>(answer: A) => ({
   ...answer,
@@ -15,7 +16,7 @@ const halved = <A extends { out: Float32Array<ArrayBuffer> }>(answer: A) => ({
 });
 
 const JOBS: Jobs = {
-  field: fieldOf,
+  mark: markOf,
   word: (plan) => halved(fromTheTop(fieldOf(plan))),
   press,
   roots: (plan) => halved(roots(plan)),

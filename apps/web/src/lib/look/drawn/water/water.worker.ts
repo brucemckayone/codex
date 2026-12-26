@@ -1,17 +1,13 @@
 /** Works out one part of Explore's drawing, away from the page (`./jobs`). */
 import type { Asked } from '../land/crew';
-import { fieldOf } from '../land/field-of';
 import { halvesOf } from '../land/halves';
-import { tailOf } from '../land/tail';
+import { markOf } from '../land/tail';
 import type { Jobs } from './jobs';
 import { quiet } from './quiet';
 import { banks, buffersOf, edges, flow } from './streams';
 
 const JOBS: Jobs = {
-  field: (plan) => {
-    const field = fieldOf(plan);
-    return { ...field, tail: tailOf(field) };
-  },
+  mark: markOf,
   quiet,
   run: ({ plan, share, count, W, H, cell }) => {
     const water = flow(plan);

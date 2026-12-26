@@ -1,7 +1,6 @@
 /** What Explore's drawing has worked out away from the page (`water.worker.ts`). */
 import { crew } from '../land/crew';
-import type { Field } from '../land/field-of';
-import type { Tail } from '../land/tail';
+import type { markOf } from '../land/tail';
 import type { quiet } from './quiet';
 import type { Banks, BanksPlan, Flow, StreamsPlan } from './streams';
 
@@ -14,7 +13,7 @@ export interface RunPlan extends Pick<BanksPlan, 'W' | 'H' | 'cell'> {
 
 export type Jobs = {
   /** The mark, and where its own line ends. */
-  field: (plan: { mask: Uint8Array; n: number }) => Field & { tail: Tail };
+  mark: typeof markOf;
   quiet: typeof quiet;
   /** Where the water runs, its edges as it is shared out, and how far the page is from it: as the graphics card keeps that (`../land/halves`). */
   run: (plan: RunPlan) => {

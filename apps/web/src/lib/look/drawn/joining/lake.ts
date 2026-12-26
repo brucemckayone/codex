@@ -160,7 +160,7 @@ export function startLake(
 
   async function begin(stage: Stage<MapName>) {
     const mask = await markMask(MARK_URL);
-    const mark = mask && (await landCrew(stage.gone)('field', mask));
+    const mark = mask && (await landCrew(stage.gone)('mark', mask));
     if (stage.gone.aborted || !mark) return null;
     picture = stage.picture;
     picture.map('u_field', 'fine4', mark.n, mark.n, mark.out);
