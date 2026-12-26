@@ -128,6 +128,32 @@ describe('a refusal', () => {
   });
 });
 
+describe('back from Stripe, on a page the browser kept whole', () => {
+  const shown = (persisted: boolean) =>
+    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted }));
+
+  test('frees the button; a page that opens afresh changes nothing', async () => {
+    open.mockResolvedValue({ success: true, sessionUrl: 'https://pay.test' });
+    const { checkout } = setUp();
+    await checkout.subscribe(pro);
+    // They are on their way out, so it stays shut until they are back.
+    expect(checkout.opening).toBe('pro');
+    shown(false);
+    expect(checkout.opening).toBe('pro');
+    shown(true);
+    expect(checkout.opening).toBeNull();
+    expect(checkout.refusal).toBeNull();
+  });
+
+  test('is not listened for once the page is gone', () => {
+    const off = vi.spyOn(window, 'removeEventListener');
+    setUp();
+    stop();
+    expect(off).toHaveBeenCalledWith('pageshow', expect.any(Function));
+    off.mockRestore();
+  });
+});
+
 describe('back from signing in', () => {
   test.each([
     ['with the plan they pressed, signed in', true, 'pro', 1],
