@@ -41,11 +41,9 @@ describe('a portal that can go on sale', () => {
     ).toEqual([]);
   });
 
-  it('may be opened by a membership alone, which needs no payouts of its own', () => {
+  it('may be opened by a membership alone', () => {
     const price = { ...NO_PRICE, memberships: ['t'] };
-    expect(
-      portalNeeds(doc({ price }), around({ payoutsReady: false }))
-    ).toEqual([]);
+    expect(portalNeeds(doc({ price }), around())).toEqual([]);
   });
 });
 
@@ -99,9 +97,17 @@ describe('what a portal needs', () => {
     expect(portalNeeds(doc({}, { once: 100 }), around())).toEqual([]);
   });
 
-  it('is payouts, only where something is sold', () => {
+  it('is payouts, sold in whichever way, and only where it is sold', () => {
     const none = around({ payoutsReady: false });
-    expect(portalNeeds(doc(), none)).toEqual(['payouts']);
+    for (const price of [
+      { once: 4900 },
+      { monthly: 1000, yearly: 10_000 },
+      { memberships: ['t'] },
+    ])
+      expect(
+        portalNeeds(doc({ price: { ...NO_PRICE, ...price } }), none),
+        JSON.stringify(price)
+      ).toEqual(['payouts']);
     expect(portalNeeds(doc({ price: NO_PRICE }), none)).toEqual(['way_in']);
   });
 });

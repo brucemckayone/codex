@@ -56,8 +56,9 @@ export function portalNeeds(
   const sold = [once, monthly, yearly].some(isSet);
   if (!sold && !memberships.length) needs.push('way_in');
   if (isPriceWrong(doc.price)) needs.push('price');
-  // A membership is the space's to sell, with or without this portal.
-  if (sold && !payoutsReady) needs.push('payouts');
+  // Sold in any of the three ways, a membership among them: the owner's rule
+  // for every priced item (22 October 2026), which a publish holds to as well.
+  if ((sold || memberships.length) && !payoutsReady) needs.push('payouts');
   for (const field of pageLacks) needs.push(`page:${field}`);
   return needs;
 }
