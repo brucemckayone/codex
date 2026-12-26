@@ -61,6 +61,7 @@
 <Menu
   id={menuId}
   {org}
+  {user}
   open={menuOpen}
   onOpenChange={onMenuChange}
   {onleave}

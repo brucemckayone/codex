@@ -8,18 +8,20 @@
 <script lang="ts">
   import { type Component, onMount } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
+  import { afterNavigate } from '$app/navigation';
   import { page } from '$app/state';
   import { signOut } from '$lib/auth/sign-out';
   import * as Dialog from '$lib/components/ui/Dialog';
   import type { LayoutUser } from '$lib/types';
   import * as m from '$paraglide/messages';
+  import { drawIn } from '../frame/draw-in.svelte';
   import Mark from '../frame/Mark.svelte';
   import ThemeButton from '../frame/ThemeButton.svelte';
   import { drawMoves } from '../move/while-it-stands';
   import Icon from '../parts/Icon.svelte';
   import { type AccountWay, accountWays } from './account';
   import Join from './Join.svelte';
-  import { doors, isAt, publicPlaces } from './places';
+  import { doors, isAt, isSigningIn, publicPlaces, quietPlaces } from './places';
 
   interface Props {
     org: { id: string; name: string };
@@ -28,12 +30,16 @@
     membership?: boolean;
     menuOpen: boolean;
     onMenuChange: (open: boolean) => void;
+    /** A way out of the Menu was pressed: its step is not one to come back to, and closing it must not go Back. */
+    onleave?: () => void;
+    onSearch?: () => void;
   }
 
-  const { org, user, membership = true, menuOpen, onMenuChange }: Props = $props();
+  const { org, user, membership = true, menuOpen, onMenuChange, onleave, onSearch }: Props = $props();
   const menuId = $props.id();
 
   const places = $derived(publicPlaces(membership));
+  const inTheMenu = $derived([...places, ...quietPlaces()]);
   const to = $derived(doors(page.url));
   const current = (at: boolean): 'page' | undefined => (at ? 'page' : undefined);
 
@@ -43,9 +49,13 @@
     if (menuOpen && wide.current) onMenuChange(false);
   });
   const shut = () => onMenuChange(false);
+  function leave() {
+    onleave?.();
+    shut();
+  }
 
   // Their name opens their account once its menu is here; until then it leads there.
-  let Account = $state.raw<Component<{ name: string; ways: readonly AccountWay[] }> | null>(null);
+  let Account = $state.raw<Component<{ name: string; email: string; ways: readonly AccountWay[] }> | null>(null);
   $effect(() => {
     if (!user || !wide.current || Account) return;
     void import('./Account.svelte').then((read) => (Account = read.default), () => {});
@@ -53,18 +63,28 @@
 
   // While this stands, the look draws the moves between the pages.
   onMount(drawMoves);
+
+  // The bar goes with the page, and comes back over it as they scroll up: as the
+  // member's on a phone, by the same rule. Not on the lake, which is one screen.
+  onMount(() => (isSigningIn(page.url.pathname) ? undefined : drawIn.listen(() => true, { inPage: true })));
+  // Another page begins with it there. A choice made on this one leaves it as it
+  // is, or what they pressed would move from under them.
+  afterNavigate(({ from, to, type }) => {
+    if (type !== 'enter' && from?.url.pathname !== to?.url.pathname) drawIn.open();
+  });
 </script>
 
-<header class="vb">
+<header class="vb dr-lift" data-lifted={drawIn.back ? '' : undefined} onfocusin={drawIn.onfocusin} {@attach drawIn.follow}>
   <a class="dr-me" href="/"><Mark /><span>{org.name}</span></a>
+  {#if onSearch}<button type="button" class="vb-t vb-s" data-seek="bar" aria-label={m.search_screen()} aria-haspopup="dialog" onclick={onSearch}><Icon name="search" /></button>{/if}
   <nav aria-label={m.drawn_places()}>
     {#each places as place (place.href)}
       <a href={place.href} aria-current={current(isAt(place, page.url.pathname))}><span class="ink-under">{place.label}</span></a>
     {/each}
     <ThemeButton quiet class="vb-t" />
-    {#each user ? [user] : [] as me (me.id)}
+    {#each user ? [user] : [] as me (me.email)}
       {@const ways = accountWays(me, page.url)}
-      {#if Account}<Account name={me.name} {ways} />{:else}<a class="vb-me" href={ways[0].href}><span class="ink-under"><span>{me.name}</span></span></a>{/if}
+      {#if Account}<Account name={me.name} email={me.email} {ways} />{:else}<a class="vb-me" href={ways[0].href}><span class="ink-under"><span>{me.name}</span></span></a>{/if}
     {:else}
       <a href={to.signIn} aria-current={current(page.url.pathname === '/login')}><span class="ink-under">{m.drawn_visit_sign_in()}</span></a>
     {/each}
@@ -77,7 +97,7 @@
 
 {#snippet way(href: string, label: string, line: string, at: boolean)}
   <li>
-    <a {href} aria-current={current(at)} onclick={shut}><b><span class="ink-under">{label}</span></b><span>{line}</span></a>
+    <a {href} aria-current={current(at)} onclick={leave}><b><span class="ink-under">{label}</span></b><span>{line}</span></a>
   </li>
 {/snippet}
 
@@ -92,19 +112,20 @@
         </div>
         <nav aria-label={m.drawn_places()}>
           <ul>
-            {#each places as place (place.href)}{@render way(place.href, place.label, place.line, isAt(place, page.url.pathname))}{/each}
+            {#each inTheMenu as place (place.href)}{@render way(place.href, place.label, place.line, isAt(place, page.url.pathname))}{/each}
             {#if !user}{@render way(to.signIn, m.drawn_visit_sign_in(), m.drawn_visit_sign_in_line(), page.url.pathname === '/login')}{/if}
           </ul>
         </nav>
         <div class="dr-menu__end">
           <div class="dr-menu__join">
-            <Join orgId={org.id} signedIn={!!user} href={to.join} onpress={shut} />
+            <Join orgId={org.id} signedIn={!!user} href={to.join} onpress={user ? shut : leave} />
             <p>{m.drawn_visit_free()}</p>
           </div>
           <div class="dr-menu__own">
-            {#each user ? [user] : [] as me (me.id)}
+            {#each user ? [user] : [] as me (me.email)}
+              <p class="vb-who"><b>{me.name}</b><br />{me.email}</p>
               {#each accountWays(me, page.url) as { href, label, icon } (href)}
-                <a class="dr-menu__out" {href} onclick={shut}><Icon name={icon} />{label}</a>
+                <a class="dr-menu__out" {href} onclick={leave}><Icon name={icon} />{label}</a>
               {/each}
             {/each}
             <ThemeButton class="dr-menu__out" />

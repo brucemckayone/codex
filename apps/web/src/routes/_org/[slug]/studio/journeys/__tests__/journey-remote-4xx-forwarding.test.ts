@@ -359,12 +359,15 @@ describe('module-wide', () => {
       if (EXEMPT.has(name)) continue;
       const forwards =
         body.includes('withServiceErrors(') ||
-        body.includes('ApiError.isApiError(');
+        body.includes('ApiError.isApiError(') ||
+        // A portal's own pictures share one, proven in
+        // lib/remote/portal-pictures.remote.test.ts.
+        body.includes('pictureAnswer(');
       if (!forwards) unforwarded.push(name);
     }
 
     expect(unforwarded).toEqual([]);
     // And the split itself worked — an empty map would make the loop vacuous.
-    expect(bodies.size).toBe(34);
+    expect(bodies.size).toBe(36);
   });
 });

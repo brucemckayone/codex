@@ -1,0 +1,46 @@
+/*
+  The paper a bar takes when it stands over the page, and the line drawn under
+  it: the phone's top bar inside (`look.css`) and a visitor's (`visit.css`).
+  `--p` is how far it has gone, 0 to 1 (`../frame/draw-in.svelte.ts`).
+*/
+.dr-lift {
+  --p: 0;
+}
+
+.dr-lift::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--color-background) var(--grain) 0 0 / 420px;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.dr-lift::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 -0.45rem;
+  height: 0.9rem;
+  background: var(--color-line);
+  -webkit-mask: var(--ink-rule) 0 50% / 60rem 100% repeat-x;
+  mask: var(--ink-rule) 0 50% / 60rem 100% repeat-x;
+  opacity: 0;
+  transition: opacity 0.2s;
+  pointer-events: none;
+}
+
+.dr-lift[data-lifted]::before {
+  opacity: 1;
+}
+
+.dr-lift[data-lifted]::after {
+  opacity: calc(0.7 * (1 - var(--p)));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dr-lift::before,
+  .dr-lift::after {
+    transition: none;
+  }
+}

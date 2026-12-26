@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { drawnTo, RUN, restAt, spring } from './draw-in';
+import { drawnTo, goneWith, isBack, RUN, restAt, spring } from './draw-in';
 
 describe('drawing in with the page', () => {
   it('goes as far as the page goes', () => {
@@ -38,5 +38,37 @@ describe('drawing in with the page', () => {
     expect(drawnTo({ p: 0, y: 20, dy: 3, still: true })).toBe(0);
     expect(drawnTo({ p: 1, y: 200, dy: -3, still: true })).toBe(0);
     expect(drawnTo({ p: 1, y: 200, dy: 0, still: true })).toBe(1);
+  });
+});
+
+describe('a bar that is part of the page', () => {
+  /** Scrolled so, a step at a time, from the top. */
+  function scrolled(...steps: number[]) {
+    let [p, y] = [0, 0];
+    for (const dy of steps) {
+      y += dy;
+      p = drawnTo({ p, y, dy });
+    }
+    return { p, y, back: isBack(p, y) };
+  }
+
+  it('goes with the page, and has not come back however far they go', () => {
+    expect(scrolled(10).back).toBe(false);
+    expect(scrolled(10, 20, 30).p).toBeCloseTo(goneWith(60));
+    expect(scrolled(10, 20, 30).back).toBe(false);
+    expect(scrolled(300, 900).back).toBe(false);
+  });
+
+  it('comes back over the page as they go up, as far as they go', () => {
+    const { p, back } = scrolled(300, 900, -RUN / 2);
+    expect(p).toBeCloseTo(0.5);
+    expect(back).toBe(true);
+  });
+
+  it('is part of the page again once out of sight, and at the very top', () => {
+    expect(scrolled(900, -200, 300).back).toBe(false);
+    expect(scrolled(900, -900).back).toBe(false);
+    // Turned round before it had gone: it never left the page.
+    expect(scrolled(60, -20).back).toBe(false);
   });
 });

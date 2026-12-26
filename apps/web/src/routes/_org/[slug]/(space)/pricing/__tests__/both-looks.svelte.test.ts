@@ -305,6 +305,55 @@ test('a year instead of a month: the sum and the date are said before it is conf
   expect(asked.map(([name]) => name)).not.toContain('change');
 });
 
+describe('a checkout that does not go on', () => {
+  test.each(
+    LOOKS
+  )('%s: no answer frees the button, and Try again asks the same', async (look) => {
+    await open(look);
+    answers.checkout = Promise.reject(new TypeError('Failed to fetch'));
+    await press('tier-cta-subscribe', partOf(look, 'Trunk'));
+    expect(asked).toHaveLength(1);
+    answers.checkout = new Promise(() => {});
+    const again = [...document.querySelectorAll('button')].find(
+      (button) => button.textContent?.trim() === m.drawn_try_again()
+    );
+    expect(again?.disabled).toBe(false);
+    again?.click();
+    await settle();
+    expect(asked).toHaveLength(2);
+    expect(asked[1]).toEqual(asked[0]);
+  });
+});
+
+describe('back from Stripe, on a page the browser kept whole', () => {
+  const shown = (persisted: boolean) =>
+    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted }));
+
+  test.each(
+    LOOKS
+  )('%s: the button that sent them there is free again', async (look) => {
+    await open(look);
+    // Leaving is a hash here, so that jsdom can follow it.
+    answers.checkout = { success: true, sessionUrl: '#stripe' };
+    const join = () => press('tier-cta-subscribe', partOf(look, 'Trunk'));
+    await join();
+    expect(window.location.hash).toBe('#stripe');
+    await join();
+    expect(asked).toHaveLength(1);
+
+    // The page as it first opens says the same event, and changes nothing.
+    shown(false);
+    await join();
+    expect(asked).toHaveLength(1);
+
+    shown(true);
+    await settle();
+    await join();
+    expect(asked).toHaveLength(2);
+    window.location.hash = '';
+  });
+});
+
 describe('opened with a plan in the address', () => {
   const opened = (holding?: unknown, signedIn = true) =>
     both((look) => open(look, holding, signedIn));

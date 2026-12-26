@@ -1,7 +1,8 @@
 <!--
   @component A new password, drawn: the same form and answers as today's
-  (`routes/(auth)/reset-password`). The link is good once, and for a while:
-  one that is not says so, and has another sent.
+  (`routes/(auth)/reset-password`), asked for once, for it can be shown. The
+  link is good once, and for a while: one that is not says so, and has another
+  sent.
 -->
 <script lang="ts">
   import { page } from '$app/state';
@@ -24,7 +25,6 @@
   const refused = $derived(answer && !answer.success ? (answer.error ?? '') : null);
   const old = $derived(!token || (refused !== null && /token/i.test(refused)));
   const password = $derived(form.fields._password.issues());
-  const again = $derived(form.fields._confirmPassword.issues());
 </script>
 
 {#if answer?.success}
@@ -38,7 +38,7 @@
     <div class="jn-acts"><a class="dr-btn" href="/forgot-password">{m.drawn_joining_fresh_ask()}</a></div>
   </Place>
 {:else}
-  <Place title={m.drawn_joining_fresh_h()} answer={password ?? again}>
+  <Place title={m.drawn_joining_fresh_h()} answer={password}>
     {#snippet say()}<p class="jn-lead">{m.drawn_joining_fresh_say()}</p>{/snippet}
     <form {...attrs} onsubmit={() => (lost = null)} novalidate>
       {#if lost || refused !== null}<Said>{lost ?? m.drawn_joining_not_now()}</Said>{/if}
@@ -50,16 +50,6 @@
         label={m.drawn_joining_new_password()}
         hint={m.drawn_joining_rule()}
         wrong={password?.length ? FIELD.newPassword() : null}
-        autocomplete="new-password"
-        enterkeyhint="next"
-        required
-      />
-      <Field
-        id="_confirmPassword"
-        name="_confirmPassword"
-        type="password"
-        label={m.drawn_joining_again()}
-        wrong={again?.length ? FIELD.again() : null}
         autocomplete="new-password"
         enterkeyhint="go"
         required

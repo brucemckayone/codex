@@ -54,6 +54,7 @@
   import { closesUp } from '../filter/close-up.svelte';
   import { createFilter } from '../filter/filter.svelte';
   import Filters from '../filter/Filters.svelte';
+  import { drawIn } from '../frame/draw-in.svelte';
   import Failed from '../parts/Failed.svelte';
   import { capital, countOf, numberWord } from '../say';
   import Join from '../visit/Join.svelte';
@@ -250,7 +251,7 @@
   <VisitorCard {piece} {org} {access} {signedIn} sizes="(max-width: 43.75rem) 44vw, 17rem" />
 {/snippet}
 
-<div class="dr-page dr-explore xv" data-still={still ? '' : undefined} data-named={signedIn ? '' : undefined} bind:this={root}>
+<div class="dr-page dr-explore xv" data-still={still ? '' : undefined} bind:this={root}>
   <div class="xv-sky" aria-hidden="true"><canvas class="xv-world"></canvas></div>
   <VisitorTop
     ways={lead}
@@ -277,7 +278,7 @@
     >
       {#snippet join()}<Join orgId={org.id} {signedIn} href={way} />{/snippet}
     </VisitorFind>
-    <div class="xv-pin" class:in-dark={dark} hidden={!past || ending}>
+    <div class="xv-pin" class:in-dark={dark} hidden={!past || ending} {@attach drawIn.follow}>
       <button type="button" onclick={back}><span>{name} <small>{asList ? found.length || gatesFound.length : all.length}</small></span></button>
       <Join orgId={org.id} {signedIn} href={way} />
     </div>

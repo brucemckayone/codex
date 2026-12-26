@@ -4,12 +4,16 @@
  * frame loop is left behind). Coming back, it is simply there. With less
  * movement asked for it is drawn as it ends. With no WebGL2 it draws nothing
  * and the box keeps its still line.
+ *
+ * After signing in the sun has come up already, on the page before, and is
+ * brought here (`bringTheSun`): it stands where it was left, and the day runs
+ * on from there to the hour it is.
  */
 import MARK_URL from '../art/mark-288.webp?url';
 import { clamp, mix } from '../draw/pen';
 import { drawsAgain } from '../move/redraw';
 import { HORIZON_FRAG } from './horizon.frag';
-import { type Light, lightAt, sunIn } from './hour';
+import { between, JUST_UP, type Light, lightAt, sunIn } from './hour';
 
 /** The whole box, from the vertex's own number: no buffer to bind. */
 const VERT =
@@ -18,6 +22,8 @@ const VERT =
 /** How long the sun takes to rise, and when the water has come to rest. */
 const RISE_MS = 3000;
 const REST_MS = 5200;
+/** Brought here, how long the day runs on to the hour it is. */
+const ON_MS = 3600;
 
 const easeOut = (t: number) => 1 - (1 - t) ** 3;
 const easeBoth = (t: number) => t * t * (3 - 2 * t);
@@ -114,6 +120,35 @@ function rgb(colour: string): [number, number, number] {
   return [part(1), part(3), part(5)];
 }
 
+/** Where the sun is to be left, for whoever brings it: in the window's pixels. */
+export interface Landing {
+  sun: { x: number; y: number; r: number };
+  horizon: number;
+  /** Where the sky starts, from the left, and how deep its water is. */
+  left: number;
+  deep: number;
+  /** How large the pen is. */
+  pen: number;
+  dark: boolean;
+  /** The greeting, which the lines keep clear of: x, y, width, height. */
+  words: [number, number, number, number];
+}
+type Brings = (to: Landing) => Promise<void>;
+
+let brings: Brings | null = null;
+
+/**
+ * The next horizon drawn has its sun brought to it: it is drawn just up, says
+ * where that is, and goes on once `by` is done. Returns how to take that back.
+ * Asked for less movement, it is drawn as ever and brings nobody.
+ */
+export function bringTheSun(by: Brings): () => void {
+  brings = by;
+  return () => {
+    if (brings === by) brings = null;
+  };
+}
+
 export interface Horizon {
   /** Draw again: the theme has changed. */
   again: () => void;
@@ -134,8 +169,11 @@ export async function drawHorizon(
   const made = await drawing();
   if (!made || !box.isConnected) return NONE;
   const { canvas, gl, at } = made;
-  const light: Light = lightAt(now);
-  const moving = !risen && !still;
+  const hour = lightAt(now);
+  const bring = still ? null : brings;
+  brings = null;
+  let light: Light = bring ? JUST_UP : hour;
+  const moving = (!risen || !!bring) && !still;
   box.insertBefore(canvas, box.firstChild);
 
   let frame = 0;
@@ -180,6 +218,10 @@ export async function drawHorizon(
     gl.uniform3f(at('u_ink'), ...colour('--color-line'));
     gl.uniform3f(at('u_deep'), ...rgb('#4a1214'));
     gl.uniform1f(at('u_dark'), style.colorScheme === 'dark' ? 1 : 0);
+    lit();
+  }
+
+  function lit() {
     gl.uniform4f(at('u_l'), light.gold, light.pink, light.dusk, light.night);
   }
 
@@ -188,7 +230,7 @@ export async function drawHorizon(
     // The page that leaves keeps a copy of it, as it is now.
     drawsAgain(canvas, () => draw(risenBy));
     const { x, y, r } = sunIn(size, light);
-    const under = Math.max(y, size.horizon + r * 1.25);
+    const under = bring ? y : Math.max(y, size.horizon + r * 1.25);
     gl.uniform3f(at('u_sun'), x, mix(under, y, risenBy), r);
     gl.uniform1f(at('u_time'), time);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -201,6 +243,10 @@ export async function drawHorizon(
     const spent = stamp - began;
     const slow = 1 - easeBoth(clamp((spent - RISE_MS) / (REST_MS - RISE_MS)));
     time += 0.016 * slow;
+    if (bring) {
+      light = between(JUST_UP, hour, easeBoth(clamp(spent / ON_MS)));
+      lit();
+    }
     draw(easeOut(clamp(spent / RISE_MS)));
     // Scrolled past it, the rest is not worth the battery: it is there.
     if (spent < REST_MS && scrollY < 4) frame = requestAnimationFrame(step);
@@ -208,6 +254,8 @@ export async function drawHorizon(
   }
 
   function rest() {
+    light = hour;
+    lit();
     draw(1);
     risen = true;
   }
@@ -218,11 +266,32 @@ export async function drawHorizon(
     if (!frame) draw(moving && !risen ? 0 : 1);
   }
 
+  /** Where its sun stands now, for whoever brings it. */
+  function landing(): Landing {
+    const { left, top } = canvas.getBoundingClientRect();
+    const said = words.getBoundingClientRect();
+    const { x, y, r } = sunIn(size, light);
+    return {
+      sun: { x: left + x, y: top + y, r },
+      horizon: top + size.horizon,
+      left,
+      deep: size.height - size.horizon,
+      pen: size.width < 700 ? 0.72 : 1,
+      dark: getComputedStyle(box).colorScheme === 'dark',
+      words: [said.left, said.top, said.width, said.height],
+    };
+  }
+  const goOn = () => {
+    if (!gone) frame = requestAnimationFrame(step);
+  };
+
   lay();
   draw(moving ? 0 : 1);
-  canvas.style.transition = risen ? 'none' : '';
+  // It has risen once, or it is there already in the picture over this one.
+  canvas.style.transition = risen || bring ? 'none' : '';
   canvas.classList.add('on');
-  if (moving) frame = requestAnimationFrame(step);
+  if (bring) void bring(landing()).then(goOn, goOn);
+  else if (moving) goOn();
   else risen = true;
 
   let later: ReturnType<typeof setTimeout> | undefined;

@@ -145,6 +145,15 @@ describe('the room', () => {
     expect(media.play).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps the row of that line when it plays, said to nobody', async () => {
+    await open();
+    press('.listen__play');
+    plays();
+    const row = document.querySelector<HTMLElement>('.listen__l');
+    expect(row?.hasAttribute('data-gone')).toBe(true);
+    expect(row?.inert).toBe(true);
+  });
+
   it('is the button: a press beside the line plays, and pauses', async () => {
     await open();
     press('.listen__c');

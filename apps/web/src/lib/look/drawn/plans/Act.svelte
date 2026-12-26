@@ -81,7 +81,7 @@
   >
     {busy ? (act.kind === 'subscribe' ? m.drawn_plans_joining() : m.drawn_plans_paying()) : words.press}
   </button>
-{:else if words && !bare}
+{:else if words && 'said' in words && !bare}
   <p class="pn-said" data-testid="tier-cta-{act.kind}">{words.said}</p>
 {/if}
 {#if !bare}

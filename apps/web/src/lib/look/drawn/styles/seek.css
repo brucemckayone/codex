@@ -1,0 +1,69 @@
+/*
+  What stands in the frame of Search before its own sheet is here, for both
+  frames: the one inside (`look.css`) and a visitor's (`visit.css`).
+*/
+
+/* ── The ring that goes ahead of Search as it opens (ripple.ts) ── */
+.dr-ripple {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-fixed) + 2);
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.dr-ripple path {
+  fill: var(--color-line);
+}
+
+/* ── Search while its code comes: the paper, the field's own line, and a few
+   lines of words. Its own sheet is on its way too, so this is here. ── */
+.org-layout[data-look='drawn'] .srw {
+  background: var(--color-background) var(--grain) 0 0 / 420px;
+}
+
+.org-layout[data-look='drawn'] .srw :is(.srw__top, .srw__main) {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: calc(var(--width-page) + 2 * var(--space-page));
+  margin-inline: auto;
+  padding: var(--gap-6) var(--space-page);
+  border: 0;
+}
+
+/* The field's line where Search draws it (search.css, .sr__top): it does not hop as that arrives. */
+.org-layout[data-look='drawn'] .srw .srw__top {
+  padding-block: 1.6rem 0.35rem;
+}
+
+.org-layout[data-look='drawn'] .srw .srw__field {
+  height: calc(1.3 * clamp(1.35rem, 2.3vw, 2rem) + 1.75rem);
+  border-radius: 0;
+  background: var(--color-line);
+  -webkit-mask: var(--ink-rule) 0 100% / 100% 0.9rem no-repeat;
+  mask: var(--ink-rule) 0 100% / 100% 0.9rem no-repeat;
+}
+
+@media (max-width: 43.75rem) {
+  .org-layout[data-look='drawn'] .srw .srw__top {
+    padding-block: calc(env(safe-area-inset-top, 0px) + 0.8rem) 0.35rem;
+  }
+
+  .org-layout[data-look='drawn'] .srw .srw__field {
+    height: calc(var(--tap) + 0.55rem);
+  }
+}
+
+.org-layout[data-look='drawn'] .srw .srw__part + .srw__part {
+  display: none;
+}
+
+.org-layout[data-look='drawn'] .srw :is(.srw__cancel, .srw__scope, .srw__covers, .srw__pic) {
+  display: none;
+}
+
+.org-layout[data-look='drawn'] .srw .srw__row {
+  grid-template-columns: minmax(0, 1fr);
+}

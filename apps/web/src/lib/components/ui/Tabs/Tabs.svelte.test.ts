@@ -344,6 +344,43 @@ describe('Tabs compound component integration', () => {
   });
 });
 
+/** The page editor's inspector sends a creator to the Style tab this way. */
+describe('Tabs, opened by its caller', () => {
+  test('follows a change to the binding, and tells it of a press', () => {
+    let open = $state<string | undefined>('tab-1');
+    const component = mount(TabsHarness, {
+      target: document.body,
+      props: {
+        defaultValue: 'tab-1',
+        get value() {
+          return open;
+        },
+        set value(next) {
+          open = next;
+        },
+      },
+    });
+    flushSync();
+    const active = () =>
+      document.querySelector('[role="tab"][data-state="active"]')?.textContent;
+
+    open = 'tab-2';
+    flushSync();
+    expect(open).toBe('tab-2');
+    expect(active()).toBe('Tab Two');
+
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="trigger-1"]')
+      ?.click();
+    flushSync();
+    expect(open).toBe('tab-1');
+    expect(active()).toBe('Tab One');
+
+    unmount(component);
+    document.body.innerHTML = '';
+  });
+});
+
 /**
  * Melt (0.86) marks the current tab only in `data-state` and labels each
  * panel by its bare value, an id nothing has (Codex-61zsk.11, found by the

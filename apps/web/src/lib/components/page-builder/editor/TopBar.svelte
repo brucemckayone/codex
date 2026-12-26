@@ -520,6 +520,26 @@
     color: var(--color-text);
   }
 
+  /* Where it cannot all sit in one row: the page's name first, then the rest. */
+  @media (--below-md) {
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+    }
+
+    .topbar__start {
+      flex: 1 1 100%;
+    }
+
+    .topbar__title {
+      flex: 1 1 0;
+    }
+
+    .topbar__end {
+      display: contents;
+    }
+  }
+
   .topbar__back:focus-visible,
   .topbar__device:focus-visible,
   .topbar__quiet:focus-visible,

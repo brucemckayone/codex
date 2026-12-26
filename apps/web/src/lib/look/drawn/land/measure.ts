@@ -87,14 +87,16 @@ export function measurer(root: HTMLElement) {
         wood: wordsIn('.fp-wood h2, .fp-wood p'),
         alive: wordsIn('.fp-alive h2, .fp-alive p'),
         needs: wordsIn(
-          '.fp-burn .fp-ch h2, .fp-needs b, .fp-needs span, .fp-needs__all a, .fp-burn .dr-quiet'
+          '.fp-burn .fp-ch h2, .fp-needs b, .fp-needs span, .fp-needs__all a, .fp-burn > .dr-quiet'
         ),
         shot: shot && edgesOf(shot),
         try_: wordsIn('.fp-try h2, .fp-try p, .fp-also b, .fp-also span'),
         one: wordsIn(
           '.fp-soil .fp-ch h2, .fp-one h3, .fp-one h4, .fp-one p, .fp-one .fp-also b, .fp-one .fp-also span, .fp-soil .dr-quiet'
         ),
-        jour: wordsIn('.fp-jour .fp-ch h2, .fp-jour .fp-ch p'),
+        jour: wordsIn(
+          '.fp-jour .fp-ch h2, .fp-jour .fp-ch p, .fp-jour .dr-quiet'
+        ),
         flag: wordsIn('.fp-flag h3, .fp-flag p, .fp-btn3, .fp-stages li'),
         flagPicture: flagPicture && edgesOf(flagPicture),
         rail: every('.fp-rail li').map(edgesOf),

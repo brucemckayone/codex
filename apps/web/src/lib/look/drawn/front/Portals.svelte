@@ -1,6 +1,7 @@
 <!--
   @component Beside the river: what a portal is, one of them whole with its
   stages by name, and up to three more. Each opens the page that shows it.
+  With none, nothing is said; not read, it is, and can be asked again.
 -->
 <script lang="ts">
   import { page } from '$app/state';
@@ -9,14 +10,16 @@
   import * as m from '$paraglide/messages';
   import type { ShownPortal } from '../pages/front';
   import Engraving from '../parts/Engraving.svelte';
+  import Failed from '../parts/Failed.svelte';
 
   interface Props {
     flag: ShownPortal | null;
     others: ShownPortal[];
     all: number | null;
+    lost: boolean;
   }
 
-  const { flag: first, others, all }: Props = $props();
+  const { flag: first, others, all, lost }: Props = $props();
   const href = ({ portal }: ShownPortal) =>
     buildJourneyUrl(page.url, { slug: portal.slug, id: portal.id }, { surface: 'sales' });
   /** What the page it leads to shows too (`../move/which.ts`). */
@@ -65,4 +68,6 @@
       </div>
     {/if}
   </section>
+{:else}
+  {#if lost}<section class="fp-jour"><Failed say={m.drawn_gates_failed()} /></section>{/if}
 {/each}

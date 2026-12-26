@@ -40,7 +40,7 @@ export const kindWords = (kind: PieceType): string =>
     written: m.drawn_filter_reads,
   })[kind]();
 
-const wayWords = (way: Way, visitor = false): string =>
+export const wayWords = (way: Way, visitor = false): string =>
   ({
     open: visitor ? m.drawn_explore_free : m.drawn_explore_open,
     member: m.drawn_how_member,

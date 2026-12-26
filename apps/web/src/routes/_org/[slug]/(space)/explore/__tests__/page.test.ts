@@ -59,6 +59,23 @@ describe('which Explore', () => {
     expect(assign).not.toHaveBeenCalled();
   });
 
+  it("draws today's page from the lists beside the drawn one's, when the brand page tries it on", async () => {
+    drawnPage.mockResolvedValue(null);
+    const today = Promise.resolve({ content: { items: [], total: 7 } });
+    expect(await open('/explore', { today })).toMatchObject({
+      shows: 'today',
+      content: { total: 7 },
+    });
+    // Could not be read, and it is the page to draw: that is said.
+    await expect(
+      open('/explore', { today: Promise.resolve(null) })
+    ).rejects.toMatchObject({ status: 503 });
+    drawnPage.mockResolvedValue(DRAWN);
+    expect(
+      await open('/explore', { today: Promise.resolve(null) })
+    ).toMatchObject({ shows: 'inside' });
+  });
+
   it("says that nothing was read for today's page, and goes nowhere by itself: a link passed over runs it too", async () => {
     drawnPage.mockResolvedValue(null);
     expect(await open('/explore?type=video', { notRead: true })).toMatchObject({

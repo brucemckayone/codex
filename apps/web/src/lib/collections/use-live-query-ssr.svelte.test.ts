@@ -4,7 +4,11 @@
  * Over the real library: what it does with a query that is switched off is
  * what this is about.
  */
-import { createCollection, localOnlyCollectionOptions } from '@tanstack/db';
+import {
+  createCollection,
+  type InitialQueryBuilder,
+  localOnlyCollectionOptions,
+} from '@tanstack/db';
 import { flushSync } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 

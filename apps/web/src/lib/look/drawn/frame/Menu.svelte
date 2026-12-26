@@ -1,6 +1,6 @@
 <!--
   @component The phone's Menu: a whole screen of the places, each with what is
-  there, then Membership and You, the light, and the way out. From 1024 the
+  there, then Membership, You and the Studio, the light, and the way out. From 1024 the
   panel says all of it, and an open Menu closes.
 
   It is a step of the browser's history (the org layout's `setShown`), so Back
@@ -17,13 +17,15 @@
 -->
 <script lang="ts">
   import { MediaQuery } from 'svelte/reactivity';
+  import { page } from '$app/state';
   import { signOut } from '$lib/auth/sign-out';
   import { subscriptionCollection, useLiveQuery } from '$lib/collections';
   import type { SubscriptionItem } from '$lib/collections/subscription';
   import { markedUrl } from '$lib/components/layout/marked-url';
   import * as Dialog from '$lib/components/ui/Dialog';
-  import type { SubscriptionTier } from '$lib/types';
+  import type { LayoutUser, SubscriptionTier } from '$lib/types';
   import { formatPriceSaid } from '$lib/utils/format';
+  import { useStudioAccess } from '$lib/utils/studio-access.svelte';
   import * as m from '$paraglide/messages';
   import Icon from '../parts/Icon.svelte';
   import Dot from './Dot.svelte';
@@ -34,6 +36,8 @@
   interface Props {
     id: string;
     org: { id: string; name: string };
+    /** Whoever has a studio has its line here. */
+    user?: LayoutUser | null;
     open: boolean;
     onOpenChange: (open: boolean) => void;
     /** A place in it was pressed: it closes without going back in the history. */
@@ -45,13 +49,14 @@
     due?: boolean;
   }
 
-  const { id, org, open, onOpenChange, onleave, plans, membership = true, due = false }: Props = $props();
+  const { id, org, user = null, open, onOpenChange, onleave, plans, membership = true, due = false }: Props = $props();
 
   const wide = new MediaQuery('(min-width: 64rem)', false);
   $effect(() => {
     if (open && wide.current) onOpenChange(false);
   });
 
+  const studio = useStudioAccess(() => ({ user, url: page.url }));
   const places = drawnPlaces();
   const path = $derived(markedUrl().pathname);
   const at = $derived(placeAt(places, path));
@@ -113,8 +118,10 @@
             {#each places as place, i (place.href)}
               {@render way(place.href, place.label, place.line, i === at)}
             {/each}
-            {#if membership}{@render way('/membership', m.membership_title_none(), membershipLine, path === '/membership', due)}{/if}
+            <!-- And where the space sells none, but a payment of theirs is held: a portal's plan has its card there. -->
+            {#if membership || due}{@render way('/membership', m.membership_title_none(), membershipLine, path === '/membership', due)}{/if}
             {@render way('/you', m.frame_you(), m.you_settings(), path === '/you')}
+            {#if studio.canAccessStudio}{@render way(studio.studioHref, m.nav_studio(), m.drawn_you_studio_line(), false)}{/if}
           </ul>
         </nav>
         <div class="dr-menu__end">

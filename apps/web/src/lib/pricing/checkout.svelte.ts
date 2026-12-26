@@ -36,6 +36,7 @@ export interface CheckoutNeeds {
 /** After this many failures of one plan, other ways out are offered too. */
 const TIMES_BEFORE_HELP = 3;
 
+/** Call it while the page is made. */
 export function createCheckout(needs: CheckoutNeeds) {
   const leave =
     needs.leave ??
@@ -49,6 +50,23 @@ export function createCheckout(needs: CheckoutNeeds) {
   /** The plan last tried, for Try again without going back to the cards. */
   let lastTried = $state<string | null>(null);
   let failures = $state(0);
+
+  // Back from Stripe, the browser may give them this page as they left it, with
+  // the button still on its way there. Nothing else runs again then.
+  $effect(() => {
+    const back = ({ persisted }: PageTransitionEvent) => {
+      if (persisted) opening = null;
+    };
+    window.addEventListener('pageshow', back);
+    return () => window.removeEventListener('pageshow', back);
+  });
+
+  const ask = async (tier: SubscriptionTier) =>
+    createSubscriptionCheckoutSession({
+      tierId: tier.id,
+      billingInterval: needs.interval(),
+      organizationId: needs.org().id,
+    });
 
   async function subscribe(tier: SubscriptionTier) {
     if (!needs.signedIn()) {
@@ -69,15 +87,14 @@ export function createCheckout(needs: CheckoutNeeds) {
     lastTried = tier.id;
     opening = tier.id;
     refusal = null;
-    const result = await createSubscriptionCheckoutSession({
-      tierId: tier.id,
-      billingInterval: needs.interval(),
-      organizationId: needs.org().id,
-    });
-    if (!result.success) {
+    // Null when no answer came: the line dropped, or our server is out. That is
+    // a failure like another, and opening a checkout charges nothing, so it can
+    // be tried again.
+    const result = await ask(tier).catch(() => null);
+    if (!result?.success) {
       failures += 1;
       refusal = describeRefusal(
-        failureOf(result),
+        result ? failureOf(result) : {},
         'checkout',
         needs.org().name
       );

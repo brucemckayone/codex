@@ -4,7 +4,7 @@
  * works without it. What the actions do is tested beside them
  * (`routes/(auth)/__tests__`).
  */
-import { tick } from 'svelte';
+import { type ComponentProps, tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as m from '$paraglide/messages';
 import {
@@ -71,7 +71,10 @@ const answers = (
 const ORG = { id: 'o', slug: 'of-blood-and-bones', name: 'MARROW' };
 let shown: ReturnType<typeof mount> | null = null;
 let root: HTMLElement;
-async function show(which: string, props: Record<string, unknown> = {}) {
+async function show(
+  which: ComponentProps<typeof Page>['which'],
+  props: Record<string, unknown> = {}
+) {
   here.data = props.data ?? {};
   root = document.createElement('div');
   document.body.appendChild(root);
@@ -475,26 +478,34 @@ describe('a new password', () => {
     expect(one('.jn-acts a')?.getAttribute('href')).toBe('/forgot-password');
   });
 
-  it('carries the link’s own word, and names its fields as the form wants them', async () => {
+  it('posts the link’s own word and one password, which can be shown', async () => {
     here.url = new URL('/reset-password?token=abc', here.url);
     await show('Fresh');
-    expect(field('token')?.value).toBe('abc');
-    expect(field('_password')?.autocomplete).toBe('new-password');
-    expect(field('_confirmPassword')).not.toBeNull();
+    const fresh = field('_password');
+    expect(fresh?.autocomplete).toBe('new-password');
+    if (fresh) fresh.value = 'a-new-one-1';
+    const form = one('form') as HTMLFormElement;
+    expect([...new FormData(form)]).toEqual([
+      ['token', 'abc'],
+      ['_password', 'a-new-one-1'],
+    ]);
+    (one('.jn-see') as HTMLButtonElement).click();
+    flushSync();
+    expect(fresh?.type).toBe('text');
   });
 
-  it('says which of its two fields was refused', async () => {
+  it('says what a password needs, where one was refused', async () => {
     answers('resetPasswordForm', () => ({
       result: undefined,
-      issues: { _confirmPassword: [{ message: 'Passwords do not match' }] },
+      issues: { _password: [{ message: 'At least 8' }] },
     }));
     here.url = new URL('/reset-password?token=abc', here.url);
     await show('Fresh');
     await send();
-    expect(words(document.getElementById('_confirmPassword-under'))).toBe(
-      m.drawn_joining_not_same()
+    expect(field('_password')?.getAttribute('aria-invalid')).toBe('true');
+    expect(words(document.getElementById('_password-under'))).toBe(
+      m.drawn_joining_rule()
     );
-    expect(field('_password')?.getAttribute('aria-invalid')).toBeNull();
   });
 
   it('a link that is too old has another sent; any other refusal keeps the form', async () => {

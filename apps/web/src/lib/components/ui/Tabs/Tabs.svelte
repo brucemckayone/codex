@@ -74,11 +74,21 @@
 		options.loop.set(loop);
 	});
 
-	// Sync Melt-UI value store → component prop (one-way, separate effect prevents loops)
+	// The caller's own change opens that tab. One effect a direction, each woken
+	// only by its own side: a single one that read both put the change back.
 	$effect(() => {
-		if (value !== $valueStore) {
-			value = $valueStore;
-		}
+		const asked = value;
+		untrack(() => {
+			if (asked !== undefined && asked !== $valueStore) valueStore.set(asked);
+		});
+	});
+
+	// A tab pressed, or reached with the keyboard, is told to the caller.
+	$effect(() => {
+		const opened = $valueStore;
+		untrack(() => {
+			if (value !== opened) value = opened;
+		});
 	});
 </script>
 

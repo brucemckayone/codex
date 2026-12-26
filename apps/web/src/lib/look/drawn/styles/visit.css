@@ -8,6 +8,8 @@
 @import './ink.css';
 @import './ground.css';
 @import './menu.css';
+@import './lift.css';
+@import './seek.css';
 @import './card.css';
 @import './rings.css';
 @import './parts.css';
@@ -52,6 +54,35 @@
   padding: 1.15rem var(--side);
   container-type: inline-size;
 }
+/* As they scroll up it comes back over the page, on paper (`../visit/Start`). */
+.vb[data-lifted] {
+  position: fixed;
+  translate: 0 calc(var(--p) * -100%);
+}
+/* What stays in sight beside a page stays clear of it. */
+.org-layout[data-frame='visit'] :is(.pc-n, .co-go) {
+  transition: top 0.2s var(--ease);
+}
+.vb[data-lifted] ~ .org-main :is(.pc-n, .co-go) {
+  top: calc(var(--bar) + 1rem);
+}
+/* And what takes the focus, or is jumped to. A narrow window's own is enough (`ground.css`). */
+@media (min-width: 64rem) {
+  :root {
+    scroll-padding-top: 6.4rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .org-layout[data-frame='visit'] :is(.pc-n, .co-go) {
+    transition: none;
+  }
+}
+@media print {
+  .vb[data-lifted] {
+    position: absolute;
+    translate: none;
+  }
+}
 .vb nav {
   display: flex;
   align-items: center;
@@ -87,6 +118,15 @@
 /* Neither page has it: the front page is one picture in both, and the lake has its own light. */
 .org-layout:is([data-front], [data-joining]) .vb-t {
   display: none;
+}
+/* Search, on every page of theirs but the front and the lake: before the ways, and beside the Menu. */
+.vb .vb-s {
+  margin-left: auto;
+  margin-right: 0;
+}
+.vb .vb-s .ink-i {
+  width: 1.35rem;
+  height: 1.35rem;
 }
 /* Their name: as long as it is, up to what the bar has left. */
 .vb .vb-me {
@@ -134,6 +174,21 @@
 }
 .dr-menu__own a {
   text-decoration: none;
+}
+
+/* Who is signed in: over their ways in the Menu, and in what their name opens. */
+.vb-who {
+  font: 400 var(--text-sm) / 1.4 var(--font-body);
+  overflow-wrap: anywhere;
+}
+.dr-menu__own .vb-who {
+  flex-basis: 100%;
+  margin-bottom: 0.4rem;
+}
+.cmenu .vb-who {
+  max-width: 17rem;
+  margin: 0;
+  padding: 0.4rem 1rem 0.5rem 0.7rem;
 }
 
 /* ── The foot: the same ways once more, and who runs the platform ── */

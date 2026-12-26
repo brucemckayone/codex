@@ -11,8 +11,8 @@ import {
   unmount,
 } from '$tests/utils/component-test-utils.svelte';
 
-const { here, navigating, navigations, submitted, told, calm } = vi.hoisted(
-  () => ({
+const { here, navigating, navigations, submitted, told, calm, sky } =
+  vi.hoisted(() => ({
     here: {
       url: new URL('http://of-blood-and-bones.lvh.me:3000/login'),
       route: { id: '/(auth)/login' },
@@ -26,8 +26,17 @@ const { here, navigating, navigations, submitted, told, calm } = vi.hoisted(
     submitted: { by: null as null | ((sent: unknown) => unknown) },
     told: [] as string[],
     calm: { asked: false },
-  })
-);
+    /** For you's sky, once it is drawn: it asks for the sun that is brought. */
+    sky: { asks: null as null | ((to: unknown) => Promise<void>) },
+  }));
+vi.mock('../sky/horizon', () => ({
+  bringTheSun: (by: (to: unknown) => Promise<void>) => {
+    sky.asks = by;
+    return () => {
+      sky.asks = null;
+    };
+  },
+}));
 vi.mock('$app/environment', () => ({ browser: true, dev: true }));
 vi.mock('$app/state', () => ({ page: here, navigating }));
 vi.mock('$app/navigation', () => ({
@@ -88,6 +97,20 @@ vi.mock('./lake', () => ({
       stop: () => {},
       rise: takes('rise'),
       open: takes('open'),
+      lift: () => {
+        told.push('lift');
+        const over = document.createElement('div');
+        document.body.appendChild(over);
+        return {
+          over,
+          meet: takes('meet'),
+          open: takes('open over it'),
+          drop: () => {
+            told.push('drop');
+            over.remove();
+          },
+        };
+      },
     };
   },
 }));
@@ -106,16 +129,22 @@ const way = () => root.querySelector<HTMLAnchorElement>('.jn-on a');
 let arrives = () => {};
 
 /** Signs in: the answer is on its way, and what the next page waits for. */
-async function goIn({ slow = false } = {}) {
+async function goIn({
+  slow = false,
+  to = '/content/moon',
+  complete = Promise.resolve(),
+} = {}) {
   const answer = submitted.by?.({ cancel: vi.fn() }) as (
     r: unknown
   ) => Promise<void>;
   const through = vi.fn();
   const arrive = () =>
-    void Promise.resolve(navigations[0]?.({ type: 'goto' })).then(through);
+    void Promise.resolve(navigations[0]?.({ type: 'goto', complete })).then(
+      through
+    );
   if (slow) arrives = arrive;
   await answer({
-    result: { type: 'redirect', status: 303, location: '/content/moon' },
+    result: { type: 'redirect', status: 303, location: to },
     update: async () => {
       if (!slow) arrive();
     },
@@ -131,6 +160,7 @@ beforeEach(async () => {
   navigations.length = 0;
   told.length = 0;
   calm.asked = false;
+  sky.asks = null;
   root = document.createElement('div');
   document.body.appendChild(root);
   shown = mount(Page, {
@@ -283,5 +313,113 @@ describe('going in, with the sun', () => {
     expect(through).toHaveBeenCalledOnce();
     expect(told).not.toContain('rise');
     expect(ground()).toBe('night');
+  });
+});
+
+describe('into For you, the sun goes along', () => {
+  const steps = () => told.filter((what) => !/^(words|hush)/.test(what));
+  /** For you stands, under the water. */
+  const forYou = () => {
+    const page = document.createElement('div');
+    page.className = 'fy-sky';
+    document.body.appendChild(page);
+    return page;
+  };
+  let page: HTMLElement;
+  beforeEach(async () => {
+    page = forYou();
+    // Read before the clock is stopped: on a busy machine it takes a while.
+    vi.useRealTimers();
+    await Promise.all([import('./carry'), import('../sky/horizon')]);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  });
+  afterEach(() => page.remove());
+
+  /** Up to where the page is let in: the words have left. */
+  async function letIn(ask: Parameters<typeof goIn>[0] = {}) {
+    const through = await goIn({ to: '/', ...ask });
+    await pass(300);
+    await pass(1330);
+    await pass(700);
+    expect(through).not.toHaveBeenCalled();
+    await pass(301);
+    return through;
+  }
+
+  it('the page is let in under the water, and the view draws back once For you says where its sun is', async () => {
+    const through = await letIn();
+    expect(through).toHaveBeenCalledOnce();
+    expect(steps()).toEqual(['rise', 'lift']);
+    const met = vi.fn();
+    void sky.asks?.({}).then(met);
+    expect(steps()).toEqual(['rise', 'lift', 'meet']);
+    await pass(702);
+    expect(met).not.toHaveBeenCalled();
+    await pass(240);
+    // Only once nothing stands over it does its own day go on.
+    expect(met).toHaveBeenCalledOnce();
+    expect(steps()).toEqual(['rise', 'lift', 'meet', 'drop']);
+    expect(sky.asks).toBeNull();
+  });
+
+  it('goes on after its own page has gone', async () => {
+    await letIn();
+    if (shown) unmount(shown);
+    shown = null;
+    void sky.asks?.({});
+    await pass(1000);
+    expect(steps()).toEqual(['rise', 'lift', 'meet', 'drop']);
+  });
+
+  it('a press ends it at once', async () => {
+    await letIn();
+    void sky.asks?.({});
+    await pass(50);
+    window.dispatchEvent(new Event('pointerdown'));
+    await pass(121);
+    expect(steps()).toEqual(['rise', 'lift', 'meet', 'drop']);
+  });
+
+  it('with no sky to go to, the light opens onto the page', async () => {
+    page.remove();
+    await letIn();
+    await pass(0);
+    expect(steps()).toEqual(['rise', 'lift', 'open over it']);
+    await pass(702 + 240);
+    expect(steps()).toEqual(['rise', 'lift', 'open over it', 'drop']);
+  });
+
+  it('a sky that never asks is not waited for longer than a moment', async () => {
+    await letIn();
+    await pass(1400);
+    expect(steps()).toEqual(['rise', 'lift']);
+    await pass(100);
+    expect(steps()).toEqual(['rise', 'lift', 'open over it']);
+  });
+
+  it('when they went nowhere after all, nothing is left over the page', async () => {
+    const complete = Promise.reject(new Error('aborted'));
+    complete.catch(() => {});
+    await letIn({ complete });
+    expect(steps()).toEqual(['rise', 'lift', 'drop']);
+  });
+
+  it('pressed on the way, the page is let through and nothing goes along', async () => {
+    const through = await goIn({ to: '/' });
+    flushSync();
+    way()?.click();
+    await pass(0);
+    expect(through).toHaveBeenCalledOnce();
+    await pass(4000);
+    expect(steps()).not.toContain('lift');
+  });
+
+  it('with less movement there is nothing to take along', async () => {
+    calm.asked = true;
+    const through = await goIn({ to: '/' });
+    await pass(0);
+    expect(through).toHaveBeenCalledOnce();
+    expect(steps()).toEqual([]);
+    expect(sky.asks).toBeNull();
   });
 });

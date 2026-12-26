@@ -9,6 +9,7 @@
  * still at its top, and the night is a plain one (`styles/explore-visit.css`).
  */
 import MARK_URL from '../art/mark-288.webp?url';
+import { breath } from '../land/breath';
 import { markMask } from '../land/letters';
 import {
   type Drawing,
@@ -16,11 +17,10 @@ import {
   type Stage,
   startScene,
 } from '../land/scene';
-import { tailOf } from '../land/tail';
 import { waterCrew } from './jobs';
 import { type Laid, layOut, shares } from './lay';
 import { measurer } from './measure';
-import { type Streams, streams } from './streams';
+import { edges, type Flow } from './streams';
 
 const MAPS = ['u_riv', 'u_quiet', 'u_field', 'u_bank'] as const;
 type MapName = (typeof MAPS)[number];
@@ -48,12 +48,18 @@ interface WaterAsk {
 /** Where everything is now: all of it from one reading of the page. */
 interface Now {
   laid: Laid;
-  water: Streams;
+  water: Flow;
+  /** Its edges, and how it was shared out when they were worked out (`said`). */
+  out: Float32Array<ArrayBuffer>;
+  made: string;
   topics: number;
   narrow: boolean;
   W: number;
   H: number;
 }
+
+const said = (share: readonly number[]): string =>
+  share.map((s) => s.toFixed(4)).join();
 
 /** Null where the page has no place for it. */
 export function startWater(root: HTMLElement, ask: WaterAsk): Water | null {
@@ -96,30 +102,54 @@ async function begin(
   const mark = mask && (await work('field', mask));
   if (gone.aborted || !mark) return null;
   picture.map('u_field', 'fine4', mark.n, mark.n, mark.out);
-  const source = { eye: mark.eye, ...tailOf(mark) };
+  const source = { eye: mark.eye, ...mark.tail };
+  await breath();
+  if (gone.aborted) return null;
 
   let now: Now | null = null;
   let top = look.top();
   let share: number[] = [];
   let poured = '';
   let turn = 0;
+  // The choices open beside the list: it is narrower, and may be no longer.
+  const list = root.querySelector('.xp-l');
+  /** How large the page is, and how large it was when it was last read. */
+  const large = () =>
+    [root, list]
+      .map((part) => part?.getBoundingClientRect())
+      .map((box) => `${box?.width} ${box?.height}`)
+      .join();
+  let read = '';
 
-  /** Read the page, work out the ground for it, and change to it all at once. */
+  /**
+   * Read the page, work out the ground for it, and change to it all at once.
+   * The page is read in two goes with a breath between them, and all the rest
+   * is away from it: on a slow phone this was one stop of an eighth of a second.
+   */
   async function lay() {
     const mine = ++turn;
     // The foot is after the page, and the drawing goes on beneath it.
     root.style.setProperty('--xv-foot', `${look.foot()}px`);
+    read = large();
     const page = look.page();
     if (!page) return;
     const laid = layOut(page, source);
-    const water = streams(laid.plan);
     const { vw: W, H, phone, narrow } = page;
     const topics = page.topics.length;
-    const { out, cols, n, N, per, y0 } = water;
-    water.edges(shares(topics, narrow, -1), LINES);
+    const even = shares(topics, narrow, -1);
+    const running = work('run', {
+      plan: laid.plan,
+      share: even,
+      count: LINES,
+      W,
+      H,
+      cell: phone ? 6 : 9,
+    });
+    await breath();
+    if (mine !== turn || gone.aborted) return;
     const { words, cards } = look.quiet();
-    const [bank, hush] = await Promise.all([
-      work('banks', { out, cols, n, N, per, y0, W, H, cell: phone ? 6 : 9 }),
+    const [run, hush] = await Promise.all([
+      running,
       work('quiet', {
         words,
         cards,
@@ -130,13 +160,14 @@ async function begin(
       }),
     ]);
     // The page has moved on, or they have.
-    if (mine !== turn || gone.aborted || picture.lost || !bank || !hush) return;
+    if (mine !== turn || gone.aborted || picture.lost || !run || !hush) return;
+    const { flow: water, out, bank } = run;
     picture.map('u_bank', 'fine2', bank.w, bank.h, bank.out);
     picture.map('u_quiet', 'bytes2', hush.w, hush.h, hush.out);
-    now = { laid, water, topics, narrow, W, H };
+    now = { laid, water, out, made: said(even), topics, narrow, W, H };
     top = look.top();
     poured = '';
-    if (share.length !== N) share = shares(topics, narrow, turned());
+    if (share.length !== water.N) share = shares(topics, narrow, turned());
     wake();
   }
 
@@ -148,10 +179,12 @@ async function begin(
     clearTimeout(soon);
     soon = setTimeout(() => void lay(), SETTLES);
   };
-  const size = new ResizeObserver(again);
+  // It speaks up once as it begins: nothing has changed then, and the page was
+  // read, and all of it worked out, a second time.
+  const size = new ResizeObserver(() => {
+    if (large() !== read) again();
+  });
   size.observe(root);
-  // The choices open beside the list: it is narrower, and may be no longer.
-  const list = root.querySelector('.xp-l');
   if (list) size.observe(list);
   const theme = new MutationObserver(again);
   theme.observe(document.documentElement, { attributeFilter: ['data-theme'] });
@@ -193,17 +226,19 @@ async function begin(
   }
 
   /** Turns the water to what is chosen, and hands it to the shader when it has moved. */
-  function pour({ water, topics, narrow }: Now, dt: number): boolean {
+  function pour(ground: Now, dt: number): boolean {
+    const { water, out, topics, narrow } = ground;
     const want = shares(topics, narrow, turned());
     const turning = want.some((w, j) => Math.abs(w - share[j]) > 0.002);
     share = still
       ? want
       : share.map((s, j) => s + (want[j] - s) * Math.min(1, dt * 2.6));
-    const key = share.map((s) => s.toFixed(4)).join();
+    const key = said(share);
     if (key !== poured) {
       poured = key;
-      const { cols, rows } = water;
-      picture.map('u_riv', 'exact4', cols, rows, water.edges(share, LINES));
+      if (key !== ground.made) edges(water, share, LINES, out);
+      ground.made = key;
+      picture.map('u_riv', 'exact4', water.cols, water.rows, out);
     }
     return turning;
   }

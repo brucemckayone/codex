@@ -48,7 +48,6 @@ export type LookOfVisit = Awaited<
   /** A public page ends in its foot; one with an ending of its own draws it. */
   landOf?: undefined;
   groundOf?: undefined;
-  searchMotion?: undefined;
 };
 /** For a visitor on a page that is the whole window: the typeface alone. The page brings the rest. */
 export interface LookAlone {

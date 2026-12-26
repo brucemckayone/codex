@@ -366,14 +366,6 @@ describe('Explore, for a visitor', () => {
     expect(headings()).toContain(m.frame_kind_watch());
   });
 
-  it('knows when a name stands in the bar, which reaches the middle: the mark goes under it', async () => {
-    await show();
-    expect(root.querySelector('.xv')?.hasAttribute('data-named')).toBe(false);
-    close();
-    await show({}, '/explore', { signedIn: true });
-    expect(root.querySelector('.xv')?.hasAttribute('data-named')).toBe(true);
-  });
-
   it('counts nothing as free when what they have was not read', async () => {
     await show({ access: { ok: false } }, '/explore', { signedIn: true });
     expect(text()).not.toMatch(/free once you join\./);

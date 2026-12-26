@@ -168,11 +168,38 @@ describe('Explore, moved to in a space with the drawn look', () => {
   });
 
   it.each([
-    [
-      'the brand page, which opens it in a frame',
-      { move: false, dest: 'iframe' },
-    ],
-    ['a browser that does not say how', { move: false, dest: null }],
+    ['the brand page, which opens it in a frame', 'iframe'],
+    ['a browser that does not say how', null],
+  ])("brings %s today's lists beside its own, and waits for neither", async (_who, dest) => {
+    let land = (_: unknown) => {};
+    getPublicContent.mockReturnValue(
+      new Promise((done) => {
+        land = done;
+      })
+    );
+    const { data } = await open({ move: false, dest });
+    expect(reads()).toEqual([1, 1, 0]);
+    expect(data).toMatchObject({
+      first: { video: expect.any(Promise) },
+      content: { items: [], total: 0 },
+    });
+    land({ items: [{ id: 'p1' }], pagination: { total: 1 } });
+    const { today } = data as { today: Promise<unknown> };
+    expect(await today).toMatchObject({ content: { total: 1 } });
+  });
+
+  it("is a whole page to a browser that does not say, though today's list fails", async () => {
+    getPublicContent.mockRejectedValue(new Error('timed out'));
+    const { data } = await open({ move: false, dest: null });
+    expect(data).toMatchObject({ first: { video: expect.any(Promise) } });
+    expect(await (data as { today: Promise<unknown> }).today).toBeNull();
+    // It is still the whole page of a space whose look draws nothing.
+    await expect(open({ move: false, look: null })).rejects.toThrow(
+      'timed out'
+    );
+  });
+
+  it.each([
     ['a space that saved no look', { look: null }],
     ['a space that may have none', { slug: 'another-space' }],
   ])('reads as it did for %s', async (_who, over) => {

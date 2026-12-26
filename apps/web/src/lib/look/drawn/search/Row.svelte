@@ -15,14 +15,19 @@
   import Photo from '../parts/Photo.svelte';
   import Yours from '../parts/Yours.svelte';
   import { isQuiet } from '../quiet';
-  import { howPiece, howPortal, whatIs, whatPortal } from '../say';
+  import { whatIs, whatPortal } from '../say';
   import { heldAs, type Holds, partOf, saidAlready, type TopicWords } from './find';
 
   interface Props {
     hit: SearchHit;
     href: string;
     tokens: readonly string[];
-    ctx: ScopeContext;
+    /** What opens things to them, as it is. */
+    access: ScopeContext['access'];
+    /** The portals they are in. */
+    yours: ScopeContext['yours'];
+    /** How it is had, in words; null where that is not known. */
+    how: string | null;
     topicWords: TopicWords;
     holds: Holds;
     /** Who made it is worth saying: there is more than one maker here. */
@@ -32,25 +37,17 @@
     onopen: (hit: SearchHit) => void;
   }
 
-  const { hit, href, tokens, ctx, topicWords, holds, makers, best = false, level = 3, onopen }: Props = $props();
+  const { hit, href, tokens, access, yours, how, topicWords, holds, makers, best = false, level = 3, onopen }: Props = $props();
   const uid = $props.id();
 
-  const access = $derived(ctx.access);
   const takes = $derived(
     !access.ok
       ? null
       : hit.piece
         ? takesOf(hit.piece, access.value)
-        : hit.portal && portalTakesOf(hit.portal, access.value, ctx.yours)
+        : hit.portal && portalTakesOf(hit.portal, access.value, yours)
   );
-  const theirs = $derived(takes?.kind === 'bought' || (!!hit.portal && ctx.yours.has(hit.portal.pageId)));
-  const how = $derived(
-    hit.piece
-      ? howPiece(hit.piece, access)
-      : hit.portal
-        ? howPortal(hit.portal, access, ctx.yours).words
-        : null
-  );
+  const theirs = $derived(takes?.kind === 'bought' || (!!hit.portal && yours.has(hit.portal.pageId)));
   const what = $derived(
     hit.portal
       ? whatPortal(hit.portal.practiceCount)

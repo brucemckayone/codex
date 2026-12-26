@@ -246,6 +246,9 @@
   text-underline-offset: 0.2em;
   cursor: pointer;
 }
+.small__n :is([data-short], button .ink-i) {
+  display: none;
+}
 /* Over a film, in its picture's own torn edge */
 .small[data-kind='video'] > :is(.small__n, .small__bad) {
   -webkit-mask: var(--ink-edge) 0 0 / 100% 100% no-repeat;
@@ -431,6 +434,7 @@
   max-width: 100%;
 }
 .now--slot {
+  container: now / inline-size;
   padding: 0 0.35rem 0 0.45rem;
   border-radius: 1.4rem;
   /* the dock's own glass */
@@ -471,6 +475,45 @@
 /* On a phone each says itself in two short lines, and the title has the room. */
 .now--slot .small__n button {
   max-width: 3.9rem;
+}
+/* The dock is drawn in: two marks, and the title keeps its room. */
+@container now (max-width: 17rem) {
+  .now .small__n {
+    gap: 0;
+    padding-inline: 0.7rem 0.1rem;
+  }
+  .small__n small:not([data-short]),
+  .small__n button > span {
+    display: none;
+  }
+  .small__n small[data-short] {
+    display: block;
+  }
+  .small__n button {
+    display: grid;
+    place-items: center;
+    width: var(--tap);
+  }
+  .small__n button .ink-i {
+    display: block;
+    width: 1.45rem;
+    height: 1.45rem;
+  }
+}
+
+/* ── A toast ── */
+/* Above the player's own row on a phone's dock, not on it. */
+html:has([data-frame='inside']):has(.dr-foot[data-song]:not([data-small], [data-kinds]) .now--slot) div.toaster {
+  bottom: calc(var(--space-16) + var(--space-6) + 4.1rem + env(safe-area-inset-bottom, 0px));
+}
+/* Over the page that is left above Up next, not on the list it speaks of. */
+html:has(.dr-sheet__in .un__w) div.toaster {
+  top: calc(var(--space-4) + env(safe-area-inset-top, 0px));
+  bottom: auto;
+}
+/* And out of the way of what is carried, and of where to. */
+html:has(.small__bin) div.toaster {
+  visibility: hidden;
 }
 
 /* ── Up next ── */
@@ -620,6 +663,10 @@ html[data-room] .un {
   z-index: var(--z-modal-backdrop);
 }
 @media (min-width: 64rem) {
+  /* In the middle of the page that is left beside it. */
+  html:has(.org-layout[data-look='drawn'][data-up-next]) div.toaster {
+    right: calc(var(--container-drawer) + var(--space-4) + var(--scroll-lock-pad, 0px));
+  }
   .small {
     --_w: 16rem;
   }

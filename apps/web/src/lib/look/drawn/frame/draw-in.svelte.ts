@@ -11,7 +11,7 @@
  */
 import type { Attachment } from 'svelte/attachments';
 import { reducedMotion } from '$lib/motion/view-transition';
-import { drawnTo, restAt, spring } from './draw-in';
+import { drawnTo, goneWith, isBack, restAt, spring } from './draw-in';
 
 /** Past this much scrolling the phone's top bar stands on its own paper. */
 const LIFTED = 12;
@@ -20,6 +20,7 @@ const REST_MS = 110;
 
 let small = $state(false);
 let lifted = $state(false);
+let back = $state(false);
 
 const moved = new Set<HTMLElement>();
 let p = 0;
@@ -29,15 +30,23 @@ let frame = 0;
 let timer = 0;
 let touching = false;
 let heldUntil = 0;
+/** What is drawn in is part of the page until it comes back over it. */
+let inPage = false;
+
+/** A sheet or Search lies over the page and holds it: what scrolls then is not them. */
+const covered = (): boolean =>
+  document.body.hasAttribute('data-melt-scroll-lock') ||
+  document.documentElement.hasAttribute('data-search-open');
 
 function paint(next: number): void {
   p = next;
+  back = isBack(p, y);
   for (const el of moved) el.style.setProperty('--p', next.toFixed(3));
   small = next > 0.5;
 }
 
 function settle(): void {
-  if (touching || p === 0 || p === 1) return;
+  if (touching || p === 0 || p === 1 || (inPage && !back)) return;
   const to = restAt(p, direction, window.scrollY);
   if (reducedMotion()) {
     paint(to);
@@ -70,10 +79,14 @@ export const drawIn = {
   get lifted() {
     return lifted;
   },
+  /** It stands over the page, and not where the page would have it. */
+  get back() {
+    return back;
+  },
   /** An element whose styles follow `--p`. */
   follow: ((el: HTMLElement) => {
     moved.add(el);
-    if (p) el.style.setProperty('--p', p.toFixed(3));
+    el.style.setProperty('--p', p.toFixed(3));
     return () => {
       moved.delete(el);
     };
@@ -111,12 +124,20 @@ export const drawIn = {
   hold(ms: number): void {
     heldUntil = performance.now() + ms;
   },
-  /** Listen, while the frame is drawn. `can`: whether it may draw in here. */
-  listen(can: () => boolean): () => void {
+  /**
+   * Listen, while the frame is drawn. `can`: whether it may draw in here.
+   * `inPage`: a visitor's bar, which goes with the page and comes back over it.
+   */
+  listen(can: () => boolean, own: { inPage?: boolean } = {}): () => void {
     y = window.scrollY;
     lifted = y > LIFTED;
+    if (own.inPage) {
+      inPage = true;
+      paint(goneWith(y));
+    }
     const root = document.documentElement;
     const onScroll = () => {
+      if (covered()) return;
       const now = window.scrollY;
       const dy = now - y;
       y = now;
@@ -128,6 +149,7 @@ export const drawIn = {
       cancelAnimationFrame(frame);
       const next = drawnTo({ p, y: now, dy, still: reducedMotion() });
       if (next !== p) paint(next);
+      else back = isBack(p, y);
       rest();
     };
     const onEnd = () => {
@@ -158,7 +180,9 @@ export const drawIn = {
       window.removeEventListener('touchstart', onDown);
       window.removeEventListener('touchend', onUp);
       window.removeEventListener('touchcancel', onUp);
+      if (own.inPage) inPage = false;
       paint(0);
+      back = false;
     };
   },
 };

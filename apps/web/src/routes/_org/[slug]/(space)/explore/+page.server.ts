@@ -25,7 +25,7 @@ import { logReadFailure } from '$lib/server/read-failure';
 import { toTopicItem } from '$lib/server/topic-item';
 import type { PageServerLoad } from './$types';
 import { readForInside } from './inside.server';
-import { readForVisitor } from './visitor.server';
+import { readForVisitor, type VisitorExplore } from './visitor.server';
 
 const VALID_TYPES = ['video', 'audio', 'written'] as const;
 const VALID_SORTS = [
@@ -108,12 +108,27 @@ function publicList(asked: {
 type ExploreTopic = Pick<TopicItem, 'name' | 'description' | 'coverImageUrl'>;
 
 /**
+ * What a drawn page is given beside today's fields. Its type is written out:
+ * this app has no null checks, so a bare `null` in what a load returns is
+ * `any`, and one of these made the page's whole data `any` with it.
+ */
+interface Beside {
+  /** Each part of a first page for somebody inside, on its way. */
+  first: FirstReads | null;
+  /** Today's lists, for the brand page (`todayBeside`). */
+  today: Promise<Today | null> | null;
+  visitor: VisitorExplore | null;
+}
+const NOTHING_BESIDE: Beside = { first: null, today: null, visitor: null };
+
+/**
  * What today's fields hold where the look draws the page and nothing was read
  * for them. It says so (`notRead`): a page that finds it must draw today's
  * Explore after all opens the address afresh (`+page.ts`), and never shows it
  * empty. A whole document never says it, so that can only happen once.
  */
 const NOT_ASKED = {
+  ...NOTHING_BESIDE,
   content: { items: [] as BrowseContentItem[], total: 0 },
   journeys: [] as JourneyCardView[],
   categoryOptions: [] as Array<{ name: string; slug: string }>,
@@ -129,13 +144,14 @@ const NOT_ASKED = {
     page: 1,
   },
   limit: PAGE_LIMIT,
-  first: null as FirstReads | null,
 };
 
 /**
  * Whether this page may stand in the studio's brand page, which opens the
- * real address in a frame and may try today's look on it. A browser that does
- * not say how it opens a page may be doing that.
+ * real address in a frame and may try today's look on it: only for that are
+ * today's lists read at all (`todayBeside`). A browser that does not say how
+ * it opens a page may be doing that: an older one, and every one of them on an
+ * address that is not https.
  */
 const mayBeFramed = ({ headers }: Request) =>
   headers.get('sec-fetch-dest') !== 'document';
@@ -165,17 +181,17 @@ export const load: PageServerLoad = async (event) => {
   // own sets, which the browser holds; not inside, it asks for a visitor's.
   if (place && place.inside === null) {
     event.setHeaders(CACHE_HEADERS.PRIVATE);
-    return { ...NOT_ASKED, notRead: true, visitor: null };
+    return { ...NOT_ASKED, notRead: true };
   }
   // On a whole document nothing is held yet: each part is on its way by
   // itself, and the page is sent without waiting for any.
-  if (place?.inside && !mayBeFramed(event.request)) {
+  if (place?.inside) {
     event.setHeaders(CACHE_HEADERS.PRIVATE);
     return {
       ...NOT_ASKED,
       notRead: false,
-      visitor: null,
       first: readForInside(place),
+      today: mayBeFramed(event.request) ? todayBeside(event, place.org) : null,
     };
   }
   // Somebody who has not joined: all there is, once. Nothing of the address is
@@ -193,8 +209,55 @@ export const load: PageServerLoad = async (event) => {
       visitor,
     };
   }
-  const { url, setHeaders, parent, locals, platform, cookies } = event;
-  const { org } = await parent();
+  const { org } = await event.parent();
+  return {
+    ...NOTHING_BESIDE,
+    notRead: false,
+    ...(await readToday(event, org)),
+  };
+};
+
+/**
+ * Today's lists for a page that draws none of them, unless the brand page is
+ * trying today's look on it: handed over on their way, so it neither waits for
+ * them nor fails with them. Null when they could not be read, which `+page.ts`
+ * says once it is known that today's page is the one to draw.
+ */
+function todayBeside(
+  { url, locals, platform, cookies }: Asked,
+  org: { id: string; slug: string }
+): Promise<Today | null> {
+  // The page has said how it is kept already.
+  const setHeaders = () => {};
+  return readToday({ url, locals, platform, cookies, setHeaders }, org).catch(
+    (error: unknown) => {
+      logReadFailure(
+        "Explore: today's lists not read",
+        { orgId: org.id },
+        error
+      );
+      return null;
+    }
+  );
+}
+
+type Today = Awaited<ReturnType<typeof readToday>>;
+type Asked = Pick<
+  Parameters<PageServerLoad>[0],
+  'url' | 'locals' | 'platform' | 'cookies'
+>;
+
+/** Today's page, as every other space draws it. The address is read before anything is waited for. */
+async function readToday(
+  {
+    url,
+    setHeaders,
+    locals,
+    platform,
+    cookies,
+  }: Asked & Pick<Parameters<PageServerLoad>[0], 'setHeaders'>,
+  org: { id: string; slug: string }
+) {
   const api = createServerApi(platform, cookies);
 
   // Extract and validate URL search params. `q` and `category` are bounded to
@@ -475,9 +538,6 @@ export const load: PageServerLoad = async (event) => {
     : null;
 
   return {
-    notRead: false,
-    visitor: null,
-    first: null as FirstReads | null,
     content: {
       items: contentResult?.items ?? [],
       total: contentResult?.pagination?.total ?? 0,
@@ -497,4 +557,4 @@ export const load: PageServerLoad = async (event) => {
     },
     limit: PAGE_LIMIT,
   };
-};
+}

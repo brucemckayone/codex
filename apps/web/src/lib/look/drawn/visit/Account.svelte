@@ -11,12 +11,21 @@
   import Icon from '../parts/Icon.svelte';
   import type { AccountWay } from './account';
 
-  const { name, ways }: { name: string; ways: readonly AccountWay[] } = $props();
+  interface Props {
+    name: string;
+    /** Which of their accounts this is. */
+    email: string;
+    ways: readonly AccountWay[];
+  }
+
+  const { name, email, ways }: Props = $props();
 </script>
 
 <DropdownMenu.Root positioning={{ placement: 'bottom-end', gutter: 2 }}>
   <DropdownMenu.Trigger class="vb-me"><span class="ink-under"><span>{name}</span></span></DropdownMenu.Trigger>
-  <DropdownMenu.Content class="cmenu" aria-label={name}>
+  <DropdownMenu.Content class="cmenu" aria-label="{name}, {email}">
+    <!-- For the eye alone: a menu reads out its name and what can be pressed. -->
+    <p class="vb-who" aria-hidden="true">{email}</p>
     {#each ways as { href, label, icon } (href)}
       <DropdownMenu.Item class="cmenu__i" {href}><Icon name={icon} />{label}</DropdownMenu.Item>
     {/each}

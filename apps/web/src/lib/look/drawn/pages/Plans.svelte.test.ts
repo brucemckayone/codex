@@ -640,6 +640,7 @@ describe('a payment that is due, or looked into', () => {
   it.each([
     ['is due', { status: 'past_due' }],
     ['is in dispute', { disputedAt: '2026-12-20T00:00:00.000Z' }],
+    ['is the last, for it ends', { cancelAtPeriodEnd: true }],
     ['is not', {}],
   ])('holds out another way to pay, or another plan, only when it can be had: one %s', async (what, more) => {
     const can = what === 'is not';

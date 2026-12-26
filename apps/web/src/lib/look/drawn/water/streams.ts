@@ -6,6 +6,10 @@
  * has come, and how many lines it carries. Turning the water to one of them
  * only shares it out differently (`edges`).
  *
+ * Where they run (`flow`) is worked out once for a page, in a worker, and is
+ * plain numbers so that it can be handed over. Sharing them out is little
+ * work, and is done on the page, a frame at a time, while the water turns.
+ *
  * PURE, and ported as it was (`front/explore/water.js`): a number changed
  * here changes the picture that was approved.
  */
@@ -49,9 +53,23 @@ export interface StreamsPlan {
   turn?: number;
 }
 
-export interface Streams {
-  /** Four numbers for each ribbon, every STEP pixels: left, right, how far it has come, lines. */
-  out: Float32Array<ArrayBuffer>;
+type Line = Float64Array<ArrayBuffer>;
+
+/** One of them, a number for every STEP pixels down. */
+interface Course {
+  /** Its middle. */
+  X: Line;
+  /** 0 while it is with the rest, 1 where it runs by itself. */
+  part: Line;
+  swell: Line;
+  /** The room beside it. Null for the one that never leaves the rest. */
+  free: Line | null;
+  far: Line;
+  L: Line;
+}
+
+export interface Flow {
+  /** The map they are written in (`edges`), in points. */
   cols: number;
   rows: number;
   /** How many steps down, and how many ribbons. */
@@ -60,9 +78,11 @@ export interface Streams {
   /** How many steps one row of the map holds. */
   per: number;
   y0: number;
-  y1: number;
-  /** Shares the water out: how much of it each has (together 1), and how many lines there are in all. */
-  edges(share: readonly number[], count: number): Float32Array<ArrayBuffer>;
+  arm: number;
+  /** Half the width of the water while it is one, and how much wider that is where it goes sideways. */
+  W: Line;
+  LB: Line;
+  courses: Course[];
 }
 
 export const STEP = 4;
@@ -100,7 +120,7 @@ function through(p: Way, lean?: number): (y: number) => number {
 }
 
 /** Each one the middle of those round it, twice over; the ends stay. */
-function ease(a: Float64Array, r: number): Float64Array {
+function ease(a: Line, r: number): Line {
   let o = a;
   for (let pass = 0; pass < 2; pass++) {
     const s = new Float64Array(o.length + 1);
@@ -134,7 +154,7 @@ function clearOf(boxes: readonly Box[], k: number) {
   };
 }
 
-export function streams({
+export function flow({
   k,
   body,
   lean = 0,
@@ -147,7 +167,7 @@ export function streams({
   wander = 1,
   smooth = 20,
   turn = 12,
-}: StreamsPlan): Streams {
+}: StreamsPlan): Flow {
   const y0 = body[0][0];
   const y1 = body[body.length - 1][0];
   const n = Math.ceil((y1 - y0) / STEP) + 1;
@@ -253,7 +273,7 @@ export function streams({
     return s;
   });
   /** How much wider it is across than it is thick, where it goes sideways. */
-  const slant = (x: Float64Array) =>
+  const slant = (x: Line) =>
     line((i) =>
       Math.min(
         7,
@@ -263,77 +283,106 @@ export function streams({
         )
       )
     );
-  const L = R.map(({ X }) => slant(X));
   const LB = slant(B);
 
   const cols = 1020;
   const per = Math.floor(cols / N);
-  const rows = Math.ceil(n / per);
-  const out = new Float32Array(cols * rows * 4);
-  const e = ribbons.map(() => [0, 0]);
-  const slot = new Float64Array(N);
-
   return {
-    out,
     cols,
-    rows,
+    rows: Math.ceil(n / per),
     n,
     N,
     per,
     y0,
-    y1,
-    edges(share, count) {
-      for (let i = 0; i < n; i++) {
-        // What has not left yet lies side by side, and fills the width of it.
-        let still = 0;
-        for (let j = 0; j < N; j++) still += share[j] * (1 - R[j].part[i]);
-        let sum = 0;
-        for (let j = 0; j < N; j++) {
-          slot[j] =
-            still > 1e-5 ? (share[j] * (1 - R[j].part[i])) / still : share[j];
-          sum += slot[j];
-        }
-        let at = 0;
-        const o = (Math.floor(i / per) * cols + (i % per) * N) * 4;
-        for (let j = 0; j < N; j++) {
-          const { X, part, swell } = R[j];
-          const p = part[i];
-          const s = slot[j] / sum;
-          const room = free[j];
-          const own = room
-            ? Math.min(arm * (share[j] * N) ** 0.85 * swell[i], room[i])
-            : 0;
-          const w = (s * W[i] * (1 - p) + own * p) * L[j][i];
-          const c = X[i] + (-1 + 2 * at + s) * W[i] * LB[i] * (1 - p);
-          e[j][0] = c - w;
-          e[j][1] = c + w;
-          at += s;
-          out[o + j * 4 + 2] = far[j][i];
-          out[o + j * 4 + 3] = Math.max(
-            1.5,
-            count * (s * (1 - p) + share[j] * 1.15 * p)
-          );
-        }
-        // Two that would cross meet in the middle.
-        for (let j = 0; j < N - 1; j++)
-          if (e[j][1] > e[j + 1][0]) {
-            const meet = (e[j][1] + e[j + 1][0]) / 2;
-            e[j][1] = meet;
-            e[j + 1][0] = meet;
-          }
-        for (let j = 0; j < N; j++) {
-          out[o + j * 4] = e[j][0];
-          out[o + j * 4 + 1] = Math.max(e[j][0] + 0.4, e[j][1]);
-        }
-      }
-      return out;
-    },
+    arm,
+    W,
+    LB,
+    courses: R.map(({ X, part, swell }, j) => ({
+      X,
+      part,
+      swell,
+      free: free[j],
+      far: far[j],
+      L: slant(X),
+    })),
   };
 }
 
-/** What the banks are worked out from: where the water is now (after `edges`), and the page. */
+/**
+ * Shares the water out: how much of it each has (together 1), and how many
+ * lines there are in all. Four numbers for each ribbon, every STEP pixels:
+ * left, right, how far it has come, lines. `out`: written over, where there is one.
+ */
+export function edges(
+  { cols, rows, n, N, per, arm, W, LB, courses }: Flow,
+  share: readonly number[],
+  count: number,
+  out = new Float32Array(cols * rows * 4)
+): Float32Array<ArrayBuffer> {
+  const e = courses.map(() => [0, 0]);
+  const slot = new Float64Array(N);
+  for (let i = 0; i < n; i++) {
+    // What has not left yet lies side by side, and fills the width of it.
+    let still = 0;
+    for (let j = 0; j < N; j++) still += share[j] * (1 - courses[j].part[i]);
+    let sum = 0;
+    for (let j = 0; j < N; j++) {
+      slot[j] =
+        still > 1e-5 ? (share[j] * (1 - courses[j].part[i])) / still : share[j];
+      sum += slot[j];
+    }
+    let at = 0;
+    const o = (Math.floor(i / per) * cols + (i % per) * N) * 4;
+    for (let j = 0; j < N; j++) {
+      const { X, part, swell, free, far, L } = courses[j];
+      const p = part[i];
+      const s = slot[j] / sum;
+      const own = free
+        ? Math.min(arm * (share[j] * N) ** 0.85 * swell[i], free[i])
+        : 0;
+      const w = (s * W[i] * (1 - p) + own * p) * L[i];
+      const c = X[i] + (-1 + 2 * at + s) * W[i] * LB[i] * (1 - p);
+      e[j][0] = c - w;
+      e[j][1] = c + w;
+      at += s;
+      out[o + j * 4 + 2] = far[i];
+      out[o + j * 4 + 3] = Math.max(
+        1.5,
+        count * (s * (1 - p) + share[j] * 1.15 * p)
+      );
+    }
+    // Two that would cross meet in the middle.
+    for (let j = 0; j < N - 1; j++)
+      if (e[j][1] > e[j + 1][0]) {
+        const meet = (e[j][1] + e[j + 1][0]) / 2;
+        e[j][1] = meet;
+        e[j + 1][0] = meet;
+      }
+    for (let j = 0; j < N; j++) {
+      out[o + j * 4] = e[j][0];
+      out[o + j * 4 + 1] = Math.max(e[j][0] + 0.4, e[j][1]);
+    }
+  }
+  return out;
+}
+
+/** Whose numbers they are: what a worker hands over instead of copying. */
+export const buffersOf = ({ W, LB, courses }: Flow): ArrayBuffer[] => {
+  const all = [
+    W,
+    LB,
+    ...courses.flatMap(({ X, part, swell, free, far, L }) =>
+      [X, part, swell, free, far, L].filter((line) => line !== null)
+    ),
+  ];
+  // Some are the same for several of them.
+  return [...new Set(all.map(({ buffer }) => buffer))];
+};
+
+/** What the banks are worked out from: where the water is (`edges`), and the page. */
 export interface BanksPlan
-  extends Pick<Streams, 'out' | 'cols' | 'n' | 'N' | 'per' | 'y0'> {
+  extends Pick<Flow, 'cols' | 'n' | 'N' | 'per' | 'y0'> {
+  out: Float32Array<ArrayBuffer>;
   W: number;
   H: number;
   cell: number;

@@ -6,11 +6,19 @@
 import { sheetIsHere } from '../../sheet-is-here';
 import { SHEET } from './sheet';
 
+async function dressed() {
+  SHEET.href = await sheetIsHere(SHEET.href);
+}
+
 export async function drawnSearch() {
-  const [read, href] = await Promise.all([
-    import('./Search.svelte'),
-    sheetIsHere(SHEET.href),
+  const [read] = await Promise.all([import('./Search.svelte'), dressed()]);
+  return read.default;
+}
+
+export async function visitorSearch() {
+  const [read] = await Promise.all([
+    import('./VisitorSearch.svelte'),
+    dressed(),
   ]);
-  SHEET.href = href;
   return read.default;
 }

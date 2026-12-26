@@ -33,17 +33,6 @@
 
   const { tier, portals, theirs, org, signedIn, inside }: Props = $props();
   const uid = $props.id();
-  /**
-   * Where joining free comes back to: this page, without a plan that may stand
-   * in its address (`?tierId=`). With it, coming back signed in opens that
-   * plan's checkout, and they asked to join free.
-   */
-  const joinFrom = $derived.by(() => {
-    const params = new URLSearchParams(page.url.search);
-    params.delete('tierId');
-    params.delete('billingInterval');
-    return { pathname: page.url.pathname, search: params.size > 0 ? `?${params}` : '' };
-  });
   /** As many as stand under a way by name; the rest are where it leads. */
   const NAMED = 3;
 </script>
@@ -78,7 +67,7 @@
         <i class="pn-plant" data-plant="free" aria-hidden="true"></i>
         <h3>{m.drawn_plans_free()}</h3>
         <p>{m.drawn_plans_free_say()}</p>
-        <Join orgId={org.id} {signedIn} href={doors(joinFrom).join} class="pn-btn" />
+        <Join orgId={org.id} {signedIn} href={doors(page.url).join} class="pn-btn" />
       </div>
     {/if}
     <div>

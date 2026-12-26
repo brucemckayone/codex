@@ -93,7 +93,6 @@ export function measurer(root: HTMLElement) {
 
     /** Null when a part the water hangs from is not there. */
     page(): Measured | null {
-      const corner = root.getBoundingClientRect();
       const vw = document.documentElement.clientWidth;
       const phone = !matchMedia('(min-width: 43.76rem)').matches;
       const mark = phone
@@ -104,7 +103,6 @@ export function measurer(root: HTMLElement) {
         (half) => around(wholeOf(half)) ?? []
       );
       if (!mark || !last || !halves.length) return null;
-      const lies = mark.getBoundingClientRect();
       const find = one('.xv-find');
       const dusk = one('.xv-night');
       const first =
@@ -129,12 +127,7 @@ export function measurer(root: HTMLElement) {
         H: root.offsetHeight + (foot()?.offsetHeight ?? 0),
         phone,
         narrow: !matchMedia('(min-width: 64rem)').matches,
-        mark: {
-          l: lies.left - corner.left,
-          t: lies.top - corner.top,
-          r: lies.right - corner.left,
-          b: lies.bottom - corner.top,
-        },
+        mark: edgesOf(mark),
         halves,
         say: wordsIn('.xv-say')?.b ?? 0,
         topics,

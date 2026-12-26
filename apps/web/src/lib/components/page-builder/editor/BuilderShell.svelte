@@ -15,6 +15,7 @@
 <script lang="ts">
   import type { PageSection } from '@codex/shared-types';
   import { onMount, tick } from 'svelte';
+  import { MediaQuery } from 'svelte/reactivity';
   import { page as appPage } from '$app/state';
   import PageMediaPanel from '$lib/components/page-builder/PageMediaPanel.svelte';
   import PagePricingPanel from '$lib/components/page-builder/PagePricingPanel.svelte';
@@ -47,6 +48,7 @@
     EDITOR_TABS,
     type EditorTab,
     inspectorPlacement,
+    NARROW_QUERY,
     primaryAction,
     saveIndicator,
     statusChip,
@@ -96,7 +98,14 @@
   let device = $state<Device>('desktop');
   // svelte-ignore state_referenced_locally — where it opens; the creator moves it after
   let tab = $state<EditorTab>(initialTab);
-  let sideOpen = $state(true);
+  /**
+   * `--below-md`: no room for the side panel beside the page, so it lies over
+   * it. It waits to be asked for, unless the link that opened the builder was
+   * to one of its other tabs, and it goes when a section is picked.
+   */
+  const narrow = new MediaQuery(NARROW_QUERY);
+  // svelte-ignore state_referenced_locally — how it opens; the creator moves it after
+  let sideOpen = $state(!narrow.current || initialTab !== 'page');
   let inspectorOpen = $state(true);
   let drawerOpen = $state(false);
   let previewTheme = $state<'light' | 'dark' | null>(null);
@@ -234,7 +243,12 @@
    * place, and the drawer would cover the line being typed.
    */
   function inspect(id: string | null): void {
-    if (id && placement === 'drawer') drawerOpen = true;
+    if (id && placement === 'drawer') openDrawer();
+  }
+
+  function openDrawer(): void {
+    drawerOpen = true;
+    if (narrow.current) sideOpen = false;
   }
 
   function pickOnCanvas(id: string | null, how: 'section' | 'words'): void {
@@ -307,7 +321,14 @@
 
   function toggleInspector(): void {
     if (placement === 'docked') inspectorOpen = !inspectorOpen;
-    else drawerOpen = !drawerOpen;
+    else if (drawerOpen) drawerOpen = false;
+    else openDrawer();
+  }
+
+  /** The Style tab, from the inspector: seen even when the panel was away. */
+  function openStyle(): void {
+    tab = 'style';
+    sideOpen = true;
   }
 
   async function onPrimary(): Promise<void> {
@@ -373,6 +394,7 @@
     save={saveIndicator({
       saveStatus: session.saveStatus,
       hasUnpublishedChanges: session.hasUnpublishedChanges,
+      isDirty: session.isDirty,
     })}
     saveError={session.saveError}
     {primary}
@@ -388,8 +410,8 @@
     onUnpublish={() => void session.unpublish()}
   />
 
-  <!-- `defaultValue`, not only `tab`: the Tabs root syncs Melt's value INTO the
-       binding, never out, so the opening tab has to be Melt's own. -->
+  <!-- `defaultValue`, not only `tab`: the binding reaches Melt in an effect, so
+       the first drawing has to have the opening tab as Melt's own. -->
   <Tabs.Root bind:value={tab} defaultValue={initialTab} class="shell__workspace">
     <aside class="shell__side" hidden={!sideOpen}>
       <div class="shell__side-head">
@@ -544,7 +566,7 @@
             onDuplicate={(id) => reveal(pageBuilder.duplicateSection(id))}
             onToggle={(id) => pageBuilder.toggleSection(id)}
             onDelete={remove}
-            onChangeStyle={() => (tab = 'style')}
+            onChangeStyle={openStyle}
           />
         {/if}
       </aside>
@@ -570,6 +592,8 @@
     --_bar: var(--space-10);
     display: grid;
     grid-template-rows: auto minmax(0, 1fr);
+    /* The screen's width, never the top bar's: what runs past it is cut off. */
+    grid-template-columns: minmax(0, 1fr);
     block-size: 100dvh;
     background: var(--color-background);
     color: var(--color-text);
@@ -598,6 +622,11 @@
     display: flex;
     flex-direction: column;
     border-inline-end: var(--border-width) var(--border-style) var(--color-border);
+  }
+
+  /* Away, it is gone for the keyboard as well. */
+  .shell__side[hidden] {
+    display: none;
   }
 
   /* Above the panel's own positioned content (the Style tab's thumbnails
@@ -655,6 +684,7 @@
   .shell__stage {
     position: relative;
     display: grid;
+    grid-column: 2;
     grid-template-rows: auto minmax(0, 1fr);
     min-inline-size: 0;
     min-block-size: 0;
@@ -729,6 +759,22 @@
     inset-inline-end: 0;
     inline-size: var(--_inspector);
     box-shadow: var(--shadow-xl);
+  }
+
+  /* The same for the side panel, over the page and below the bar that closes it. */
+  @media (--below-md) {
+    .shell :global(.shell__workspace) {
+      grid-template-columns: 0 minmax(0, 1fr) 0;
+    }
+
+    .shell__side {
+      position: absolute;
+      inset-block: var(--_bar) 0;
+      inset-inline-start: 0;
+      z-index: 1;
+      inline-size: min(100%, 23.75rem);
+      box-shadow: var(--shadow-xl);
+    }
   }
 
   .shell__theme:focus-visible,
