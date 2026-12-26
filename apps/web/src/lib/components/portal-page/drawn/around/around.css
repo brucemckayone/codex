@@ -354,6 +354,7 @@
   }
   .count {
     margin-top: 0.9em;
+    font-size: 1.06rem;
   }
   .about {
     max-width: 33em;
@@ -554,6 +555,9 @@
   .pay .rn {
     font-size: clamp(1.2rem, 1rem + 0.7vw, 1.6rem);
   }
+  .pay .rc {
+    font-size: 1.06rem;
+  }
   .pay .rc b {
     font-family: var(--font-head);
     font-size: 1.5em;
@@ -622,6 +626,7 @@
   }
   .next li {
     padding: 0.32em 0;
+    font-size: 1.08rem;
     text-wrap: balance;
   }
   .faq .row {
@@ -635,6 +640,7 @@
   .faq .row p {
     max-width: 36em;
     margin-top: 0.5em;
+    font-size: 1.1rem;
   }
   .links {
     display: flex;
@@ -839,7 +845,8 @@
       --em: var(--em-tall);
       --lines: var(--n-tall);
     }
-    h1.big {
+    h1.big,
+    .big.org {
       --across: 84vw;
     }
     .on-wide {
