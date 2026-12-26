@@ -15,11 +15,11 @@ export const SEARCH_BUTTONS =
 /** The one that looks through everything, wherever it is pressed: the sidebar's. */
 export const SEARCH_EVERYTHING = '.rail-search-btn, [data-seek="panel"]';
 
-/** The Search button a key opens it from: the bar's or the sidebar's on a desktop, the dock's on a phone. */
+/** The Search button a key opens it from: the bar's or the sidebar's on a desktop, the dock's on a phone (a visitor's has it in its bar). */
 export function shownSearchButton(wide: boolean): Element | null {
   const selector = wide
     ? '.action-bar__search, .rail-search-btn, [data-seek="bar"], [data-seek="panel"]'
-    : '.dock__search, [data-seek="dock"]';
+    : '.dock__search, [data-seek="dock"], [data-seek="bar"]';
   return (
     [...document.querySelectorAll(selector)].find(
       (el) => el.getClientRects().length > 0

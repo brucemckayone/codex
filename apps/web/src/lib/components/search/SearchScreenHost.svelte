@@ -7,7 +7,7 @@
   here instead:
 
   - once the page has settled (`inBackground`: after the load, at an idle
-    moment), and
+    moment; not where a look asks for it only when it is wanted), and
   - at once when a Search button is pointed at, focused or pressed, or a key
     that opens it is typed,
 
@@ -96,7 +96,7 @@
 
   // Once the page has settled.
   onMount(() => {
-    if (have) return;
+    if (have || motion?.onlyWhenAsked) return;
     return inBackground(warm);
   });
 

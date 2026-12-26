@@ -25,6 +25,7 @@
   import type { SearchMotion } from '$lib/components/search/search-motion';
   import { orgCopy } from '$lib/org-copy/org-copy.svelte';
   import { orgWords } from '$lib/org-copy/words.svelte';
+  import { takesOf } from '$lib/for-you/takes';
   import { filterGroups, LIST_PAGE, NO_SCOPE, passesScope, RECENT_SHOWN, type ScopeNames, type SearchHit, type SearchKind, scopeOn, whoChoicesOf, whoOfHit } from '$lib/search/screen';
   import { createSearch } from '$lib/search/search-screen.svelte';
   import { buildJourneyUrl } from '$lib/utils/subdomain';
@@ -40,6 +41,7 @@
   import type { IconName } from '../draw/icons';
   import Failed from '../parts/Failed.svelte';
   import Icon from '../parts/Icon.svelte';
+  import { HOLDS_NOTHING } from '../piece';
   import { isQuiet } from '../quiet';
   import { countPieces, howPiece, howPortal } from '../say';
   import { addressOf, soughtIn } from './address';
@@ -61,6 +63,9 @@
     /** For somebody who has not joined: what is free is what opens once they do, and what each costs is said. */
     visitor?: boolean;
   }
+
+  /** Nobody who has not joined is asked what they hold, signed in or not: as on Explore (`explore/visitor.server`). */
+  const VISITS = { ok: true as const, value: HOLDS_NOTHING };
 
   let { open = $bindable(false), org, onleave, early = null, motion, visitor = false }: Props = $props();
 
@@ -109,7 +114,7 @@
     },
     onleave: () => onleave?.(),
     find: ({ tokens, server, place }) => find({ tokens, server, place, held, topicWords, holds }),
-    accessAs: (access) => (visitor ? onceJoined(access) : access),
+    accessAs: (access) => (visitor ? onceJoined(VISITS) : access),
     asking: () => !insideWords && orgWords.asking(org.id),
     begins: () => soughtIn(soughtNow()),
     label: (scope) => m.search_in({ where: takenOf('', scope, names, visitor).map((one) => one.label).join(', ') }),
@@ -215,13 +220,20 @@
       (search.started?.makers.ok === true && search.started.makers.value.length > 1)
   );
 
-  const access = $derived(search.started?.access ?? { ok: false as const });
+  const access = $derived(visitor ? VISITS : (search.started?.access ?? { ok: false as const }));
   /** How a thing is had. */
   const howOf = ({ piece, portal }: SearchHit): string | null => {
     if (portal) return howPortal(portal, access, search.ctx.yours).words;
     if (!piece) return null;
     return visitor ? visitorHow(piece, access, !!page.data.user) : howPiece(piece, access);
   };
+
+  /** What a membership would open. For a visitor it is counted here: the server counts for those it knows. */
+  const ask = $derived.by(() => {
+    if (!visitor) return search.started?.ask ?? null;
+    const count = held.filter(({ piece }) => piece && takesOf(piece, HOLDS_NOTHING).kind === 'members').length;
+    return count > 0 ? { kind: 'members' as const, count } : null;
+  });
 
   const SIGN: Record<SearchKind, IconName> = { video: 'film', audio: 'recording', written: 'read', portal: 'portals' };
   /** Everything it could show is still on its way: neither here nor from the server. */
@@ -441,7 +453,7 @@
               </p>
             </section>
           {/if}
-          {#each search.started?.ask ? [search.started.ask] : [] as ask (ask.kind)}
+          {#each ask ? [ask] : [] as ask (ask.kind)}
             <p class="sr__ask">
               {#if ask.kind === 'included'}
                 {m.search_ask_included({ title: ask.title })}

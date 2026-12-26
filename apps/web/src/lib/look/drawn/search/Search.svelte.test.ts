@@ -812,6 +812,52 @@ describe('for somebody who has not joined', () => {
     expect(row('portal:bone')).toContain('£20');
   });
 
+  it('is the same for a stranger, of whom the server knows nothing', async () => {
+    visiting({ access: { ok: false }, who: null, ask: null });
+    app.catalogue = held();
+    (app.catalogue as OrgCatalogue).kinds!.video = kind(
+      piece('copal', 'Copal and Smoke', {
+        isFree: false,
+        isFollowerGated: true,
+      } as Partial<Piece>),
+      piece('dear', 'Dear Smoke', {
+        isFree: false,
+        priceCents: 999,
+      } as Partial<Piece>)
+    ) as never;
+    draw(VisitorSearch);
+    await open();
+    await type('smoke');
+    expect(row('piece:copal')).toContain('Free once you join');
+    expect(row('piece:dear')).toContain('£9.99');
+    await type('bone');
+    expect(row('portal:bone')).toContain('£20');
+  });
+
+  it('says at its foot what a membership would open, counted here for a stranger', async () => {
+    visiting({ access: { ok: false }, who: null, ask: null });
+    const only = (id: string) =>
+      piece(id, `Smoke ${id}`, {
+        isFree: false,
+        isTierGated: true,
+        includedInTierIds: ['tier'],
+      } as Partial<Piece>);
+    app.catalogue = held();
+    draw(VisitorSearch);
+    await open();
+    expect(one('.sr__ask')).toBeNull();
+    await unmount(mounted!);
+    mounted = null;
+    (app.catalogue as OrgCatalogue).kinds!.video = kind(
+      only('one'),
+      only('two')
+    ) as never;
+    draw(VisitorSearch);
+    await open();
+    expect(one('.sr__ask')?.textContent).toContain('2 more');
+    expect(one('.sr__ask a')?.getAttribute('href')).toBe('/pricing');
+  });
+
   it('chooses what is free by the same rule, in the same words', async () => {
     // The server says it as it is today: none of it is open to a stranger.
     visiting({ who: ['member', 'buy'] });

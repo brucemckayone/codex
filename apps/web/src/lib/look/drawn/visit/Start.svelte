@@ -54,6 +54,20 @@
     shut();
   }
 
+  // Search takes the Menu's place, and its step: one Back from it is the page.
+  // It has its field ready, so the closing Menu gives the focus there, and not
+  // to the button that had opened it.
+  let seeking = $state(false);
+  $effect(() => {
+    if (menuOpen) seeking = false;
+  });
+  function seek() {
+    seeking = true;
+    onSearch?.();
+    shut();
+  }
+  const itsField = () => document.querySelector<HTMLElement>('[data-search-screen] input');
+
   // Their name opens their account once its menu is here; until then it leads there.
   let Account = $state.raw<Component<{ name: string; email: string; ways: readonly AccountWay[] }> | null>(null);
   $effect(() => {
@@ -101,7 +115,7 @@
   </li>
 {/snippet}
 
-<Dialog.Root bind:open={() => menuOpen, (next) => next !== menuOpen && onMenuChange(next)}>
+<Dialog.Root bind:open={() => menuOpen, (next) => next !== menuOpen && onMenuChange(next)} closeFocus={seeking ? itsField : undefined}>
   <Dialog.Content id={menuId} variant="drawer" maxWidth="100vw" flush edge={false} closeButton={false} surface="base" overlay="dim">
     <Dialog.Header><Dialog.Title class="sr-only">{m.drawn_menu()}</Dialog.Title></Dialog.Header>
     <Dialog.Body>
@@ -112,6 +126,11 @@
         </div>
         <nav aria-label={m.drawn_places()}>
           <ul>
+            {#if onSearch}
+              <li>
+                <button type="button" data-seek="menu" onclick={seek}><b><span class="ink-under">{m.search_screen()}</span></b><span>{m.drawn_search_ask()}</span></button>
+              </li>
+            {/if}
             {#each inTheMenu as place (place.href)}{@render way(place.href, place.label, place.line, isAt(place, page.url.pathname))}{/each}
             {#if !user}{@render way(to.signIn, m.drawn_visit_sign_in(), m.drawn_visit_sign_in_line(), page.url.pathname === '/login')}{/if}
           </ul>

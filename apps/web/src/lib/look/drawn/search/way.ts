@@ -14,8 +14,12 @@ export const searchMotion: SearchMotion = {
   screen: () => import('./screen').then((read) => read.drawnSearch()),
 };
 
-/** For somebody who has not joined: the same screen, in their words. */
+/**
+ * For somebody who has not joined: the same screen, in their words. Most of
+ * them never search, so none of it is read until they go for it.
+ */
 export const visitorSearchMotion: SearchMotion = {
   ...way,
+  onlyWhenAsked: true,
   screen: () => import('./screen').then((read) => read.visitorSearch()),
 };

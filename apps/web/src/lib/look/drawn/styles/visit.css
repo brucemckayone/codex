@@ -116,10 +116,11 @@
   cursor: pointer;
 }
 /* Neither page has it: the front page is one picture in both, and the lake has its own light. */
-.org-layout:is([data-front], [data-joining]) .vb-t {
+.org-layout:is([data-front], [data-joining]) .vb-t:not(.vb-s),
+.org-layout[data-joining] .vb-s {
   display: none;
 }
-/* Search, on every page of theirs but the front and the lake: before the ways, and beside the Menu. */
+/* Search, on every page of theirs but the lake, where they came to sign in: before the ways, and beside the Menu. */
 .vb .vb-s {
   margin-left: auto;
   margin-right: 0;
