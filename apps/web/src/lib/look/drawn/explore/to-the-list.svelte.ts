@@ -7,6 +7,7 @@
  */
 import { afterNavigate } from '$app/navigation';
 import { reducedMotion } from '$lib/motion/view-transition';
+import { onceStill } from '../parts/step.svelte';
 import { isNarrow } from './measure';
 
 interface Of {
@@ -51,6 +52,6 @@ export function toTheList({ top, chosen, far, sheet }: Of): void {
   $effect(() => {
     if (sheet() || !waits) return;
     waits = false;
-    go();
+    onceStill(go);
   });
 }

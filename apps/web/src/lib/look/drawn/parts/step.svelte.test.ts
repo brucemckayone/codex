@@ -98,7 +98,7 @@ vi.mock('$app/navigation', async () => {
 });
 
 import StepHarness from './StepHarness.test.svelte';
-import { onceBack } from './step.svelte';
+import { onceBack, onceStill } from './step.svelte';
 
 // Kit's own listeners, there before any step is.
 addEventListener('popstate', () => {
@@ -281,6 +281,20 @@ describe('what is raised', () => {
     expect(up.sheet).toBe(false);
     expect(here()).toBe('/here');
     expect(await browserBack()).toBe('/before');
+  });
+
+  it('a scroll as it is put away begins once its step is back, and not before', async () => {
+    await raise('sheet');
+    const at: string[] = [];
+    up.sheet = false;
+    onceStill(() => at.push(here()));
+    expect(at).toEqual([]);
+    await rest(80);
+    expect(at).toEqual(['/here']);
+    // Nothing was up: at once.
+    onceStill(() => at.push('again'));
+    await rest(5);
+    expect(at).toEqual(['/here', 'again']);
   });
 
   it('leaves the page where it was scrolled to meanwhile', async () => {

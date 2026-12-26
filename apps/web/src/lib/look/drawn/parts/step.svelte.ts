@@ -15,6 +15,9 @@
  * as a filter whose choices are links, has its step again on the new page.
  * A move that is neither (Kit's own `pushState`) goes through `onceBack`.
  *
+ * A SCROLL as it is put away goes through `onceStill`: a step taken back puts
+ * the page where it stood, and ends a scroll that is under way.
+ *
  * It keeps its own count, and reads the browser's entry and not `page.state`:
  * Kit empties that when a load runs again behind the page.
  */
@@ -26,6 +29,7 @@ import {
   pushState,
 } from '$app/navigation';
 import { navigating, page } from '$app/state';
+import { fellThrough } from './quick-press';
 
 interface Raised {
   close: () => void;
@@ -47,6 +51,8 @@ let asked: number | null = null;
 let late: ReturnType<typeof setTimeout> | undefined;
 /** Where they go once every step is off, and that it is being done. */
 let next: (() => unknown) | null = null;
+/** What waits until the history is still. */
+const then: (() => void)[] = [];
 let moving = false;
 /** The page we take them to ourselves: Kit asks us about that one too. */
 let ours: string | null = null;
@@ -128,6 +134,7 @@ function settle(): void {
     standing.push(one);
     pushState('', { ...page.state, raised: standing.length });
   }
+  for (const run of then.splice(0)) run();
 }
 
 let listens = false;
@@ -212,6 +219,12 @@ export function step(open: () => boolean, close: () => void): void {
 export function onceBack(go: () => unknown): void {
   next = go;
   settle();
+}
+
+/** Does it once what was put away has its step taken back too. */
+export function onceStill(run: () => void): void {
+  then.push(run);
+  setTimeout(settle);
 }
 
 type Leaving = Parameters<Parameters<typeof beforeNavigate>[0]>[0];
@@ -301,10 +314,17 @@ export function watchSteps(): void {
       takesPlace = detail ? new URL(detail, location.href).href : null;
     };
     addEventListener('player:follow', follows);
-    addEventListener('click', notePress, { capture: true });
+    const fell = fellThrough();
+    const onclick = (event: MouseEvent) => {
+      if (fell(event)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      } else notePress(event);
+    };
+    addEventListener('click', onclick, { capture: true });
     return () => {
       clearTimeout(soon);
-      removeEventListener('click', notePress, { capture: true });
+      removeEventListener('click', onclick, { capture: true });
       removeEventListener('player:follow', follows);
     };
   });
