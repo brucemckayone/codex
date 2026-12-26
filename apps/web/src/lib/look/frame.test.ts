@@ -103,6 +103,7 @@ describe('the frame', () => {
       `${SALES}/checkout/success`,
       `${HOME}/checkout/success`,
       `${HOME}/subscription/success`,
+      `${HOME}/pricing`,
     ]) {
       expect(await lookHere(at(paying), MARROW, false), paying).toBe(look);
     }
@@ -120,12 +121,8 @@ describe('the frame', () => {
   });
 
   it('leaves a visitor today’s page and the org’s brand everywhere else', async () => {
-    for (const id of [
-      '/_org/[slug]/(space)/pricing',
-      '/_org/[slug]/(space)/library',
-    ]) {
-      expect(await lookHere(at(id), MARROW, false)).toBeNull();
-    }
+    const id = '/_org/[slug]/(space)/library';
+    expect(await lookHere(at(id), MARROW, false)).toBeNull();
     expect(read.parts).toEqual([]);
   });
 

@@ -3,7 +3,7 @@
   import { whenSeen } from '$lib/motion/when-seen';
   import Skeleton from '$lib/components/ui/Skeleton/Skeleton.svelte';
   import { page } from '$app/state';
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
   import * as m from '$paraglide/messages';
   import {
@@ -60,6 +60,7 @@
     formatPrice,
     formatSentenceDate,
   } from '$lib/utils/format';
+  import { placeSets } from '$lib/org-copy/place-sets';
   import { buildJourneyUrl, buildPlatformUrl } from '$lib/utils/subdomain';
   import {
     pricingHighlight,
@@ -71,6 +72,14 @@
   } from '$lib/utils/plan-label';
 
   let { data } = $props();
+
+  /**
+   * The org's look draws this page (`data.drawn`), with this same data. All
+   * that this script does by itself stands aside then, and above all the
+   * checkout that `?tierId=` starts as the page loads: the drawn page starts
+   * it, and one press to sign in must never open two.
+   */
+  const isDrawn = $derived(!!data.drawn);
 
   // ── Billing Interval ──────────────────────────────────────────────
   const initialInterval = page.url.searchParams.get('billingInterval');
@@ -278,8 +287,16 @@
   onMount(() => {
     // Post-login return: `tiers` is resolved server-side now, so the tier the
     // visitor clicked before being sent to /login is available synchronously.
-    checkout.comeBack(page.url.searchParams.get('tierId'));
+    if (!isDrawn) checkout.comeBack(page.url.searchParams.get('tierId'));
+  });
 
+  // Run again only if a look is taken off while the page is open (the studio's
+  // brand page tries one on): its sections are then drawn, and watched, afresh.
+  $effect(() => {
+    if (!isDrawn) return untrack(begin);
+  });
+
+  function begin() {
     void readQuestions(data.org.id).then((own) => {
       if (own) faqItems = own;
     });
@@ -340,7 +357,7 @@
       stopReveals?.();
       unwatch();
     };
-  });
+  }
 </script>
 
 <svelte:head>
@@ -348,6 +365,9 @@
   <meta name="description" content={m.subscription_pricing_subtitle()} />
 </svelte:head>
 
+{#if data.drawn}
+  <data.drawn.Page {data} sets={data.inside ? placeSets(data.org, data) : null} />
+{:else}
 <div class="pricing-page" bind:this={pageRef}>
   {#if !enableSubscriptions}
     <EmptyState
@@ -1331,6 +1351,7 @@
     </Dialog.Footer>
   </Dialog.Content>
 </Dialog.Root>
+{/if}
 
 <style>
   /* ══════════════════════════════════════════════════════════════════

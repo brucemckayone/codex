@@ -21,6 +21,8 @@ const FOR_VISITORS: Readonly<Record<string, 'framed' | 'whole'>> = {
   '/_org/[slug]/(space)/journeys/[journeySlug]': 'whole',
   '/_org/[slug]/(space)/content/[contentSlug]': 'framed',
   '/_org/[slug]/(space)/explore': 'framed',
+  // The plans.
+  '/_org/[slug]/(space)/pricing': 'framed',
   // The people who make things here.
   '/_org/[slug]/(space)/creators': 'framed',
   // The last step into a portal, which its sales page leads to.
