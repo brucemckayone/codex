@@ -796,6 +796,37 @@ describe('what a plan opens, after the page', () => {
   });
 });
 
+describe('what waits under "What you get"', () => {
+  const NEVER = new Promise<never>(() => {});
+  const waits = () => root.querySelector('.pn-gives .pn-list[aria-hidden]');
+  /** The letters a shape stands for, line by line. */
+  const letters = (from: ParentNode | null | undefined) =>
+    [...(from?.querySelectorAll('p [data-words]') ?? [])].map(
+      (shape) => shape.getAttribute('data-words')?.length ?? 0
+    );
+
+  // It landed 471 px taller than it waited at 390, over all that is under it.
+  it('stands for three portals, each with what it is for and what it holds', async () => {
+    await show({ portals: NEVER });
+    const rows = [...(waits()?.children ?? [])];
+    expect(rows).toHaveLength(3);
+    for (const row of rows) {
+      const [what, holds] = letters(row);
+      expect(what).toBeGreaterThan(80);
+      expect(holds).toBeGreaterThan(30);
+    }
+  });
+
+  it('stands for the whole sentence of what is here, and its way on does not wait', async () => {
+    await show({ stats: NEVER });
+    const here = root.querySelector('.pn-gives .pn-here');
+    const [said] = letters(here?.parentElement);
+    expect(said).toBeGreaterThan(110);
+    expect(here?.querySelector('a')?.getAttribute('href')).toBe('/explore');
+    expect(here?.closest('[aria-hidden]')).toBeNull();
+  });
+});
+
 describe('a payment that is due, or looked into', () => {
   const costs = () =>
     [...root.querySelectorAll('button')].filter((button) =>
