@@ -4,7 +4,7 @@
  * the row looks, is seen in a browser.
  */
 import { createRawSnippet } from 'svelte';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PlayablePiece } from '$lib/components/player/global-player.svelte';
 import { offerPlayable, queueFrom } from '$lib/components/player/queue';
 import * as m from '$paraglide/messages';
@@ -14,6 +14,7 @@ import {
   unmount,
 } from '$tests/utils/component-test-utils.svelte';
 
+import { HistorySteps } from './__fixtures__/history-steps';
 import Row from './Row.svelte';
 
 const TITLE = 'Carry on';
@@ -103,5 +104,71 @@ describe('a drawn row', () => {
     items = ['a', 'b', 'c', 'd'];
     flushSync();
     expect(track.scrollLeft).toBe(at);
+  });
+});
+
+describe('a row, come Back to', () => {
+  const steps = new HistorySteps();
+  beforeEach(() => {
+    vi.stubGlobal('navigation', steps);
+    // A card is 100 wide here, wherever it stands in its row.
+    vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(
+      function (this: HTMLElement) {
+        return (
+          20 + 100 * [...(this.parentElement?.children ?? [])].indexOf(this)
+        );
+      }
+    );
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+  const track = () => document.querySelector('.row__r') as HTMLElement;
+  /** Pushed along by them, then left for another page. */
+  function pushAndLeave(to: number) {
+    draw(['a', 'b', 'c', 'd']);
+    track().scrollLeft = to;
+    track().dispatchEvent(new Event('scroll'));
+    steps.go('/library');
+    if (component) unmount(component);
+    component = null;
+  }
+
+  it('stands as far along as they left it', () => {
+    steps.go('/');
+    pushAndLeave(230);
+    steps.back();
+    draw(['a', 'b', 'c', 'd']);
+    expect(track().scrollLeft).toBe(230);
+    // Its arrows know it: Back has somewhere to go.
+    expect(
+      arrow(m.drawn_row_back({ title: TITLE })).getAttribute('aria-disabled')
+    ).toBe('false');
+  });
+
+  it('goes to the card it stood at, once that is here, and wherever it is now', () => {
+    steps.go('/');
+    pushAndLeave(230);
+    steps.back();
+    draw(['a', 'b']);
+    expect(track().scrollLeft).toBe(0);
+    items = ['new', 'a', 'b', 'c', 'd'];
+    flushSync();
+    expect(track().scrollLeft).toBe(330);
+    // Once: what they do after it is theirs.
+    track().scrollLeft = 100;
+    track().dispatchEvent(new Event('scroll'));
+    items = ['newer', 'new', 'a', 'b', 'c', 'd'];
+    flushSync();
+    expect(track().scrollLeft).toBe(100);
+  });
+
+  it('begins at its first card on a page come to anew', () => {
+    steps.go('/');
+    pushAndLeave(230);
+    steps.go('/');
+    draw(['a', 'b', 'c', 'd']);
+    expect(track().scrollLeft).toBe(0);
   });
 });

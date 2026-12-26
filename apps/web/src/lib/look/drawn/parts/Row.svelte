@@ -5,12 +5,21 @@
 
   Up next is named after the row (`data-queue`): its heading stands outside
   the list, and the first heading in it is a card's.
+
+  Come Back to, it stands as far along as it was left (`./left-at`).
 -->
 <script lang="ts" generics="T">
   import { type Snippet, untrack } from 'svelte';
   import { reducedMotion } from '$lib/motion/view-transition';
   import * as m from '$paraglide/messages';
   import Icon from './Icon.svelte';
+  import { leftAt, tellsWhere } from './left-at';
+
+  /** The card at its start, and how far past that card it had gone. */
+  interface Place {
+    card: string;
+    past: number;
+  }
 
   interface Props {
     title: string;
@@ -59,11 +68,36 @@
     end = track.scrollLeft > track.scrollWidth - track.clientWidth - 8;
   }
 
-  // Cards that come in before the ones that stand here: the browser holds on to
-  // the card it had snapped to, and a row nobody has moved stood part way along.
-  const first = $derived(items.slice(0, 1).map(key).join());
+  const name = $derived(`row ${id ?? title}`);
+  /** Its cards by name, in one string: the same cards read again change nothing. */
+  const cards = $derived(items.map(key).join('\n'));
+  /** Where a card begins, along the row. */
+  const begins = (card: Element) =>
+    (card as HTMLElement).offsetLeft - ((track?.firstElementChild as HTMLElement | null)?.offsetLeft ?? 0);
+
+  function where(): Place | null {
+    if (!track || track.scrollLeft < 8) return null;
+    const { scrollLeft } = track;
+    const at = [...track.children].findLastIndex((card, i) => i < items.length && begins(card) <= scrollLeft + 1);
+    const item = items[at];
+    const card = track.children[at];
+    return item === undefined || !card ? null : { card: key(item), past: scrollLeft - begins(card) };
+  }
+  $effect(() => tellsWhere(name, where));
+
+  // Where they left it, once that card is here. And one nobody has moved starts
+  // at its first card: cards may come in before the ones that stand here, and
+  // the browser holds on to the card it had snapped to.
+  let back: Place | null | undefined;
   $effect(() => {
-    if (first && track && untrack(() => start)) track.scrollLeft = 0;
+    if (!track || !cards) return;
+    if (back === undefined) back = leftAt<Place>(untrack(() => name));
+    const card = back && track.children[cards.split('\n').indexOf(back.card)];
+    if (back && card) {
+      track.scrollLeft = begins(card) + back.past;
+      back = null;
+      look();
+    } else if (untrack(() => start)) track.scrollLeft = 0;
   });
 
   function go(way: -1 | 1) {
