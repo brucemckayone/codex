@@ -15,7 +15,7 @@ export const opensAt = (far: number): number | undefined =>
 
 /** Brings the page there: in one step, unless they pressed for it. */
 export function toPlace(
-  page: ParentNode | null | undefined,
+  page: Element | null | undefined,
   behavior: ScrollBehavior = 'instant'
 ): void {
   const held = page?.querySelector<HTMLElement>('[data-far]');

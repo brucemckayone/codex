@@ -969,7 +969,7 @@ describe('Share, pressed by a member', () => {
   });
 
   it('carries the piece and nothing of who sends it', async () => {
-    await share({ isFree: true });
+    await share({});
     // The space's own address, on the host of this test.
     const link = 'http://marrow.marrow.test/content/bone-song';
     const hrefs = [...(drawer()?.querySelectorAll('a') ?? [])].map(

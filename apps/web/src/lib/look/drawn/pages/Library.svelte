@@ -464,7 +464,7 @@
         <CardMenu
           title={entry.title}
           class={as === 'progress' ? 'lib__b' : as === 'saved' ? 'it__b lib__m' : 'it__b'}
-          of={() => choicesOf(one) ?? { kind, href: entry.href, save: row.content, plays: null }}
+          of={() => choicesOf(one) ?? { kind, href: entry.href, save: row.content, plays: null, opens: false, length: null }}
         />
         {#if as === 'saved'}
           <button class="lib__b" type="button" aria-pressed={isSaved.has(entry.id)} aria-label={m.drawn_library_saved_of({ title: entry.title })} onclick={() => keep(one)}>
