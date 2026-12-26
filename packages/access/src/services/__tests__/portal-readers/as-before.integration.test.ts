@@ -44,6 +44,7 @@ const LIBRARY = {
   sortBy: 'title',
   contentType: 'all',
   accessType: 'all',
+  search: '',
 } as const;
 
 function services(db: Database) {

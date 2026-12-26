@@ -11,6 +11,7 @@ import {
   portalReadersWorld,
 } from '@codex/test-utils/portal-readers-world';
 import { afterAll, expect, it } from 'vitest';
+import type { DatabaseTransaction } from '../../../types';
 import { holderCountsOf } from '../../content-buyers';
 import { isHeldByPortal } from '../../portal-hold';
 
@@ -26,7 +27,12 @@ it('counts a piece’s holders and its portals exactly as before', async () => {
         PIECES.map(world.piece)
       ),
       'kept by a portal': await askWhich(PIECES, (name) =>
-        db.transaction((tx) => isHeldByPortal(tx, world.piece(name)))
+        db.transaction((tx) =>
+          isHeldByPortal(
+            tx as unknown as DatabaseTransaction,
+            world.piece(name)
+          )
+        )
       ),
     });
     expect(answers).toEqual(

@@ -52,7 +52,8 @@ export async function courseEarnsMoney(
     .where(
       and(
         eq(courseTierAccess.courseId, course.id),
-        eq(courseTierAccess.organizationId, organizationId)
+        eq(courseTierAccess.organizationId, organizationId),
+        isNull(courseTierAccess.removedAt)
       )
     )
     .limit(1);

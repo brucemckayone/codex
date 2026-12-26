@@ -14,7 +14,8 @@ import { portalsHolding, type Tx } from './portal-path';
  * that holds the piece.
  *
  * One UPDATE: the portals are a subquery on `stage_practices` (indexed by
- * content), through live stages and live portals only, so a piece in no
+ * content), through live stages and live portals only, and one this person
+ * keeps after it was taken out counts as well; so a piece in no
  * portal, or in none this person is enrolled in, matches no row and needs no
  * lookup first. Scoped to `userId`: another person's enrollment never moves.
  */
@@ -29,7 +30,10 @@ export async function touchPortalActivity(
     .where(
       and(
         eq(courseEnrollments.userId, userId),
-        inArray(courseEnrollments.courseId, portalsHolding(db, contentId))
+        inArray(
+          courseEnrollments.courseId,
+          portalsHolding(db, userId, contentId)
+        )
       )
     );
 }

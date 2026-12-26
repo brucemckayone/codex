@@ -13,7 +13,11 @@
  */
 
 import { CONTENT_STATUS } from '@codex/constants';
-import type { DatabaseClient } from '@codex/database';
+import {
+  type DatabaseClient,
+  practiceOnOffer,
+  stageOnOffer,
+} from '@codex/database';
 import {
   categories,
   content,
@@ -68,7 +72,8 @@ export async function loadPortalTierIds(
     .where(
       and(
         inArray(courseTierAccess.courseId, ids),
-        eq(courseTierAccess.organizationId, organizationId)
+        eq(courseTierAccess.organizationId, organizationId),
+        isNull(courseTierAccess.removedAt)
       )
     )
     .orderBy(asc(subscriptionTiers.sortOrder), asc(subscriptionTiers.id));
@@ -103,7 +108,10 @@ export async function loadPortalTopicSlugs(
       name: categories.name,
     })
     .from(courseStages)
-    .innerJoin(stagePractices, eq(stagePractices.stageId, courseStages.id))
+    .innerJoin(
+      stagePractices,
+      and(eq(stagePractices.stageId, courseStages.id), practiceOnOffer())
+    )
     .innerJoin(
       content,
       and(
@@ -121,9 +129,7 @@ export async function loadPortalTopicSlugs(
         isNull(categories.deletedAt)
       )
     )
-    .where(
-      and(inArray(courseStages.courseId, ids), isNull(courseStages.deletedAt))
-    )
+    .where(and(inArray(courseStages.courseId, ids), stageOnOffer()))
     .orderBy(
       asc(categories.sortOrder),
       asc(categories.name),
@@ -266,7 +272,7 @@ export async function loadNextPractices(
 
   // A function, so each query builds its own condition.
   const liveStages = () =>
-    and(inArray(courseStages.courseId, ids), isNull(courseStages.deletedAt));
+    and(inArray(courseStages.courseId, ids), stageOnOffer());
 
   const [stageRows, practiceRows, completedRows] = await Promise.all([
     db
@@ -290,7 +296,10 @@ export async function loadNextPractices(
         durationSeconds: mediaItems.durationSeconds,
       })
       .from(courseStages)
-      .innerJoin(stagePractices, eq(stagePractices.stageId, courseStages.id))
+      .innerJoin(
+        stagePractices,
+        and(eq(stagePractices.stageId, courseStages.id), practiceOnOffer())
+      )
       .innerJoin(
         content,
         and(eq(content.id, stagePractices.contentId), onThePath())

@@ -508,7 +508,7 @@ export async function portalReadersWorld(db: Database, space: string) {
       return written(Object.fromEntries(answer.entries()));
     if (answer instanceof Set) return written([...answer]);
     if (answer instanceof Date) return written(answer.toISOString());
-    if (Array.isArray(answer)) return answer.map(written);
+    if (Array.isArray(answer)) return settled(answer.map(written));
     if (answer && typeof answer === 'object') {
       return Object.fromEntries(
         Object.entries(answer)
@@ -544,7 +544,49 @@ export async function portalReadersWorld(db: Database, space: string) {
   };
 }
 
+/** No monthly plan of these portals, and nobody paying one. */
+export async function dropPlansOf(
+  db: Database,
+  courseIds: string[]
+): Promise<void> {
+  await db
+    .delete(courseSubscriptions)
+    .where(inArray(courseSubscriptions.courseId, courseIds));
+  await db
+    .delete(courseSubscriptionPlans)
+    .where(inArray(courseSubscriptionPlans.courseId, courseIds));
+}
+
 export type PortalReadersWorld = Awaited<ReturnType<typeof portalReadersWorld>>;
+
+/**
+ * Two lists come in whichever order the database likes: somebody's ticks,
+ * which are read with none asked for, and their courses, by the day they went
+ * in, which is one day for all of them here. By their words, then. Every other
+ * list keeps its order.
+ */
+function settled(list: unknown[]): unknown[] {
+  const hasNoOrder = (item: unknown) => {
+    if (item === null || typeof item !== 'object') return false;
+    return (
+      Object.keys(item).sort().join() === 'completedAt,contentId,source' ||
+      ('course' in item && 'enrollment' in item && !('stages' in item))
+    );
+  };
+  if (!list.every(hasNoOrder)) return list;
+  return [...list].sort((a, b) =>
+    JSON.stringify(a) < JSON.stringify(b) ? -1 : 1
+  );
+}
+
+/** {@link settled} through a whole answer. */
+const settle = (answer: unknown): unknown => {
+  if (Array.isArray(answer)) return settled(answer.map(settle));
+  if (answer === null || typeof answer !== 'object') return answer;
+  return Object.fromEntries(
+    Object.entries(answer).map(([key, value]) => [key, settle(value)])
+  );
+};
 
 export type Answers = Record<string, unknown>;
 
@@ -583,5 +625,5 @@ export function answersBefore(file: URL, now: unknown): unknown {
   if (process.env.WRITE_PORTAL_ANSWERS) {
     writeFileSync(file, `${JSON.stringify(now, null, 2)}\n`);
   }
-  return JSON.parse(readFileSync(file, 'utf8'));
+  return settle(JSON.parse(readFileSync(file, 'utf8')));
 }
