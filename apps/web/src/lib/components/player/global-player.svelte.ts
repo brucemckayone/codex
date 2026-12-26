@@ -180,8 +180,8 @@ class GlobalPlayer {
   #asked = $state(false);
 
   /**
-   * The stages that stand, the newest last. There can be two: on a phone a
-   * card's piece rises in a sheet over another piece's page.
+   * The stages that stand, in the order they came. There can be two: on a
+   * phone a card's piece rises in a sheet over another piece's page.
    */
   readonly #stages: HTMLElement[] = [];
 
@@ -307,10 +307,13 @@ class GlobalPlayer {
   /** The page's stage, presented (mounted, or its stream re-signed). */
   present(stage: Stage): void {
     if (!this.#stages.includes(stage.el)) this.#stages.push(stage.el);
-    // Under a newer one it waits, and presents again as that one goes. Each
-    // would take an idle player from the other, and wake it with that, for ever.
-    const under = this.#stages.at(-1) !== stage.el;
-    if (under && this.piece?.id !== stage.piece.id) return;
+    // The one in front has an idle player: a sheet's, whichever came first,
+    // else the newest. The other waits, and presents again as that one goes.
+    // Each would take the player from the other, and wake it with that, for ever.
+    const front =
+      this.#stages.filter((el) => el.closest('[data-piece-peek]')).at(-1) ??
+      this.#stages.at(-1);
+    if (front !== stage.el && this.piece?.id !== stage.piece.id) return;
     const holds =
       this.piece &&
       this.piece.id !== stage.piece.id &&
