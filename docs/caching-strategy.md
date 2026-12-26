@@ -248,7 +248,8 @@ the cache call.
   endpoint.
 - Invalidated via `cache.invalidate(userId)` on profile/preferences update
 - organization-api's public org reads, all 4 h (`CACHE_TTL.ORG_PUBLIC_INFO_SECONDS`):
-  branding/info → `ORG_CONFIG` and stats → `ORG_STATS`, keyed by org **slug**;
+  branding/info → `ORG_CONFIG`, stats → `ORG_STATS` and a space's own pricing
+  questions → `ORG_PRICING_QUESTIONS`, keyed by org **slug**;
   the creators list → `ORG_CREATORS`, keyed by its own id
   `COLLECTION_ORG_CREATORS(slug)` = `org:{slug}:creators` (Codex-kk9nv.9). A
   listed member's profile write (identity-api) bumps only the creators id, so

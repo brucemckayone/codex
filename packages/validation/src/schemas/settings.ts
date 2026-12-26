@@ -97,6 +97,20 @@ export const pricingFaqSchema = z
 
 export type PricingFaqItem = z.infer<typeof pricingFaqItemSchema>;
 
+/**
+ * The questions as they are stored, by their shape alone. What a save may hold
+ * is the save's to say (`pricingFaqSchema`): a row from before one of its rules
+ * is still the space's own.
+ */
+export const storedPricingFaqSchema = z.array(
+  z.object({
+    id: z.string(),
+    question: z.string(),
+    answer: z.string(),
+    order: z.number(),
+  })
+);
+
 // ============================================================================
 // Domain Schemas
 // ============================================================================

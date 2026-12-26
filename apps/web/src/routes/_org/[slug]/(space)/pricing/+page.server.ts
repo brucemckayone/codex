@@ -3,7 +3,7 @@
  *
  * Loads subscription tiers, the viewer's current subscription, a catalogue
  * sample for the marquee band, the org's published portals, and org stats.
- * FAQ comes from parent layout branding data.
+ * The questions under the plans are not here: the page asks for them itself.
  *
  * Public page — cache is PRIVATE because the payload carries the viewer's
  * subscription state.
