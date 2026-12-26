@@ -82,12 +82,9 @@ describe('a link works for as long as its email says', () => {
 
   it('a new password', async () => {
     const asked = Date.now();
-    await ask('/request-password-reset', {
-      email,
-      redirectTo: '/reset-password',
-    });
+    await ask('/request-password-reset', { email });
     const { resetUrl, expiryHours } = emailOf('password-reset');
-    const token = new URL(resetUrl ?? '').pathname.split('/').at(-1);
+    const token = new URL(resetUrl ?? '').searchParams.get('token');
     const [kept] = await db
       .select({ expiresAt: schema.verification.expiresAt })
       .from(schema.verification)

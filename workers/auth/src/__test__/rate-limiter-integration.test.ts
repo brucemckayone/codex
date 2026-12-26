@@ -278,17 +278,20 @@ describe('createAuthRateLimiter — integration (Codex-ttavz.7)', () => {
       }
     });
 
-    it('does NOT rate-limit a signed-in path that is not listed (update-user)', async () => {
+    it('does NOT rate-limit a signed-in path that is not listed (revoke-sessions)', async () => {
       for (let i = 0; i < BUDGET + 2; i++) {
-        const res = await SELF.fetch('http://localhost/api/auth/update-user', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            [HEADERS.WORKER_SIGNATURE]: 'forwarded-by-a-worker',
-            cookie: `${COOKIES.SESSION_NAME}=session-updating`,
-          },
-          body: JSON.stringify({ name: 'Sam' }),
-        });
+        const res = await SELF.fetch(
+          'http://localhost/api/auth/revoke-sessions',
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              [HEADERS.WORKER_SIGNATURE]: 'forwarded-by-a-worker',
+              cookie: `${COOKIES.SESSION_NAME}=session-updating`,
+            },
+            body: JSON.stringify({ name: 'Sam' }),
+          }
+        );
         expect(res.status).not.toBe(429);
         expect(res.headers.get('X-RateLimit-Limit')).toBeNull();
         await res.text();

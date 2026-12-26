@@ -1,0 +1,269 @@
+/**
+ * A forgotten password, the whole way: asked for, the email's link, a new one
+ * set, and signing in with it. Through the real BetterAuth, with exactly what
+ * the web app's server sends (`forgotPasswordForm` and `resetPasswordForm` in
+ * apps/web `lib/remote/auth.remote.ts`; its own test holds that end). Real
+ * database.
+ *
+ * And every device signed in before it is signed out: each old cookie is asked
+ * about through both checks our workers make (`createSessionMiddleware`, which
+ * every `procedure()` runs, and `requireAuth`). Each believes the copy of a
+ * session in KV before it looks at the database.
+ */
+import { env } from 'cloudflare:test';
+import { COOKIES } from '@codex/constants';
+import { createDbClient, eq, schema } from '@codex/database';
+import { requireAuth } from '@codex/security';
+import { createSessionMiddleware } from '@codex/worker-utils';
+import { Hono } from 'hono';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
+
+const sent = vi.hoisted(() => ({
+  emails: [] as { templateName: string; data: Record<string, string> }[],
+}));
+vi.mock('@codex/security', async (original) => ({
+  ...(await original<typeof import('@codex/security')>()),
+  workerFetch: vi.fn(async (_url: string, init: { body: string }) => {
+    sent.emails.push(JSON.parse(init.body));
+    return new Response('{}');
+  }),
+}));
+vi.mock('@codex/worker-utils', async (original) => ({
+  ...(await original<typeof import('@codex/worker-utils')>()),
+  sendEmailToWorker: vi.fn(),
+}));
+
+import { createAuthInstance } from '../auth-config';
+import type { AuthBindings } from '../types';
+
+// Each sign up, sign in and new password hashes one, which is slow on purpose.
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
+
+const bindings = env as unknown as AuthBindings;
+const db = createDbClient(bindings);
+const email = `forgot-${crypto.randomUUID()}@example.test`;
+const FIRST = 'a-password-1';
+const PLATFORM = 'http://lvh.me:3000';
+let userId = '';
+
+/** Ask the auth worker, as the web app's server does. */
+async function ask(
+  path: string,
+  body?: object,
+  more: Record<string, string> = {}
+) {
+  const later: Promise<unknown>[] = [];
+  const auth = createAuthInstance({
+    env: bindings,
+    executionCtx: {
+      waitUntil: (promise: Promise<unknown>) => void later.push(promise),
+      passThroughOnException: () => {},
+    } as unknown as ExecutionContext,
+  });
+  const response = await auth.handler(
+    new Request(`${PLATFORM}/api/auth${path}`, {
+      method: body ? 'POST' : 'GET',
+      headers: {
+        'Content-Type': 'application/json',
+        ...more,
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    })
+  );
+  await Promise.all(later);
+  return response;
+}
+const forget = (whose = email) =>
+  ask('/request-password-reset', { email: whose });
+/** The link of the last email, which must be the one for a new password. */
+function link(): URL {
+  const last = sent.emails.at(-1);
+  if (last?.templateName !== 'password-reset') {
+    throw new Error(`the last email is ${last?.templateName ?? 'none'}`);
+  }
+  return new URL(last.data.resetUrl ?? '');
+}
+const set = (token: string | null, newPassword: string) =>
+  ask('/reset-password', { token, newPassword });
+const signIn = (password: string) => ask('/sign-in/email', { email, password });
+
+/** The session a device holds once it has signed in: `<token>.<signature>`. */
+async function device(password: string): Promise<string> {
+  const cookies = (await signIn(password)).headers.get('set-cookie') ?? '';
+  const held = /session_token=([^;]+)/.exec(cookies)?.[1];
+  if (!held) throw new Error('nobody was signed in');
+  return held;
+}
+const bare = (held: string) => decodeURIComponent(held).split('.')[0] ?? '';
+const kept = (held: string) => bindings.AUTH_SESSION_KV.get(bare(held));
+
+const doors = [createSessionMiddleware({ required: true }), requireAuth()].map(
+  (check) => new Hono().get('/', check as never, (c) => c.text('signed in'))
+);
+/** What our workers answer this device: 200 signed in, 401 not. */
+async function answers(held: string): Promise<number> {
+  const Cookie = `${COOKIES.SESSION_NAME}=${held}`;
+  const [every, other] = await Promise.all(
+    doors.map((door) => door.request('/', { headers: { Cookie } }, bindings))
+  );
+  expect(other?.status).toBe(every?.status);
+  return every?.status ?? 0;
+}
+/** Whom the auth worker says this device is, as the web app asks it. */
+const whoIs = async (held: string) => {
+  const answer = await ask('/get-session', undefined, {
+    Cookie: `better-auth.session_token=${held}`,
+  });
+  const session = (await answer.json()) as { user: { email: string } } | null;
+  return session?.user.email ?? null;
+};
+
+beforeAll(async () => {
+  await ask('/sign-up/email', { name: 'Sam', email, password: FIRST });
+  const [person] = await db
+    .update(schema.users)
+    .set({ emailVerified: true })
+    .where(eq(schema.users.email, email))
+    .returning({ id: schema.users.id });
+  userId = person?.id ?? '';
+});
+beforeEach(() => {
+  sent.emails.length = 0;
+});
+afterAll(async () => {
+  await db.delete(schema.users).where(eq(schema.users.email, email));
+});
+
+describe('a forgotten password', () => {
+  it('has a link that opens our own page, with nothing in it but the token', async () => {
+    expect((await forget()).status).toBe(200);
+    expect(link().origin).toBe(PLATFORM);
+    expect(link().pathname).toBe('/reset-password');
+    expect([...link().searchParams.keys()]).toEqual(['token']);
+  });
+
+  it('is set by the link, once; the new one signs in and the old one does not', async () => {
+    await forget();
+    const token = link().searchParams.get('token');
+    expect((await set(token, 'a-password-2')).status).toBe(200);
+    expect((await signIn('a-password-2')).status).toBe(200);
+    expect((await signIn(FIRST)).status).toBe(401);
+
+    expect((await set(token, 'a-password-3')).status).toBe(400);
+    expect((await set('nonsense', 'a-password-3')).status).toBe(400);
+    expect((await signIn('a-password-2')).status).toBe(200);
+  });
+
+  it('says the same to somebody with no account, and sends nothing', async () => {
+    const known = await forget();
+    sent.emails.length = 0;
+    const unknown = await forget(`nobody-${crypto.randomUUID()}@example.test`);
+    expect(unknown.status).toBe(known.status);
+    expect(await unknown.json()).toEqual(await known.json());
+    expect(sent.emails).toEqual([]);
+  });
+});
+
+describe('a new password signs every device out', () => {
+  /** Set `password` from a device that is not signed in. */
+  async function reset(password: string) {
+    await forget();
+    const done = await set(link().searchParams.get('token'), password);
+    expect(done.status).toBe(200);
+  }
+
+  it('that was signed in before it, and none after', async () => {
+    await reset('a-password-4');
+    const devices = [
+      await device('a-password-4'),
+      await device('a-password-4'),
+    ];
+    for (const held of devices) {
+      // Both really are signed in, and by the copy in KV.
+      expect(await kept(held)).not.toBeNull();
+      expect(await answers(held)).toBe(200);
+      expect(await whoIs(held)).toBe(email);
+    }
+
+    await reset('a-password-5');
+    for (const held of devices) {
+      expect(await kept(held)).toBeNull();
+      expect(await answers(held)).toBe(401);
+      expect(await whoIs(held)).toBeNull();
+    }
+    expect(await answers(await device('a-password-5'))).toBe(200);
+  });
+
+  it('one that BetterAuth has lost count of too', async () => {
+    await reset('a-password-6');
+    const lost = await device('a-password-6');
+    // Its list of a person's sessions is read, added to and written back, so
+    // of two devices signing in at once in two places one can fall off it.
+    await bindings.AUTH_SESSION_KV.delete(`active-sessions-${userId}`);
+    const counted = await device('a-password-6');
+    expect(await answers(lost)).toBe(200);
+
+    await reset('a-password-7');
+    expect(await answers(counted)).toBe(401);
+    expect(await kept(lost)).toBeNull();
+    expect(await answers(lost)).toBe(401);
+  });
+
+  it.each([
+    ['/update-user', { name: 'Sam again' }],
+    ['/list-sessions', undefined],
+  ])('and %s is closed to it', async (path, body) => {
+    await reset('a-password-10');
+    // Every cookie it was given, and not only the one that names its session.
+    const cookies = (await signIn('a-password-10')).headers.getSetCookie();
+    const all = cookies.map((cookie) => cookie.split(';')[0]).join('; ');
+    const held = /session_token=([^;]+)/.exec(all)?.[1] ?? '';
+    expect(all).toContain('session_data=');
+    expect(await answers(held)).toBe(200);
+
+    await reset('a-password-11');
+    const now = await device('a-password-11');
+    // As a page of ours asks: without an origin it is refused for that alone.
+    const answer = await ask(path, body, { Cookie: all, Origin: PLATFORM });
+    expect(await kept(held)).toBeNull();
+    expect(await answers(held)).toBe(401);
+    expect(await answer.text()).toBe('Not Found');
+    expect(answer.status).toBe(404);
+    expect(await answers(now)).toBe(200);
+  });
+
+  it('and nobody else', async () => {
+    const other = `other-${email}`;
+    await ask('/sign-up/email', { name: 'Kit', email: other, password: FIRST });
+    await db
+      .update(schema.users)
+      .set({ emailVerified: true })
+      .where(eq(schema.users.email, other));
+    const cookies = (
+      await ask('/sign-in/email', { email: other, password: FIRST })
+    ).headers.get('set-cookie');
+    const theirs = /session_token=([^;]+)/.exec(cookies ?? '')?.[1] ?? '';
+    expect(await answers(theirs)).toBe(200);
+
+    await reset('a-password-8');
+    expect(await kept(theirs)).not.toBeNull();
+    expect(await answers(theirs)).toBe(200);
+    await db.delete(schema.users).where(eq(schema.users.email, other));
+  });
+
+  it('but asking for one, or a link that does not work, signs nobody out', async () => {
+    await reset('a-password-9');
+    const held = await device('a-password-9');
+    await forget();
+    expect((await set('nonsense', 'a-password-0')).status).toBe(400);
+    expect(await answers(held)).toBe(200);
+  });
+});
