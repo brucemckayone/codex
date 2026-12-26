@@ -211,7 +211,7 @@ div.dropdown-content.cmenu {
 
 .dr-over.dr-sheet__t .dr-sheet__h {
   margin: 0 auto 0 0;
-  font: 500 var(--text-lg) / 1.3 var(--font-heading);
+  font: 500 min(var(--text-lg), 11vw) / 1.3 var(--font-heading);
   letter-spacing: -0.012em;
   color: var(--color-heading);
 }
@@ -219,7 +219,9 @@ div.dropdown-content.cmenu {
 .dr-sheet__t button {
   display: grid;
   place-items: center;
-  width: var(--tap);
+  /* Whole, however large they have the text: the name beside it gives way. */
+  flex: none;
+  width: min(var(--tap), 14vw);
   height: var(--tap);
   margin-right: -0.7rem;
   border: 0;
