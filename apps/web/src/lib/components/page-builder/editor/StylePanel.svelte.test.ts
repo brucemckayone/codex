@@ -695,16 +695,29 @@ describe('StylePanel · its sales page', () => {
     expect(document.querySelector('.spk')).toBeNull();
   });
 
-  it('offers the pages the app can draw, and writes the one chosen', () => {
+  const inUse = () =>
+    [
+      ...document.querySelectorAll<HTMLElement>('.spk [aria-pressed="true"]'),
+    ].map((tile) => tile.dataset.page);
+
+  it('offers the pages the app can draw, and marks the default before one is chosen', () => {
     space.org = marrow('drawn');
     open();
     renderStyle();
     expect(offered()).toEqual([...DRAWN_PAGES]);
+    expect(inUse()).toEqual(['through']);
+    expect(pageBuilder.pending?.design?.page).toBeUndefined();
     expect(el('.spk').textContent).toContain('A Drawn space does not use them');
+  });
 
-    el<HTMLButtonElement>('.spk [data-page="touch"]').click();
+  it.each(DRAWN_PAGES)('writes %s when it is chosen, and marks it', (page) => {
+    space.org = marrow('drawn');
+    open();
+    renderStyle();
+    el<HTMLButtonElement>(`.spk [data-page="${page}"]`).click();
     flushSync();
-    expect(pageBuilder.pending?.design?.page).toBe('touch');
+    expect(pageBuilder.pending?.design?.page).toBe(page);
+    expect(inUse()).toEqual([page]);
     expect(el('.spk [role="status"]').textContent).toBe('');
   });
 
@@ -722,6 +735,7 @@ describe('StylePanel · its sales page', () => {
       'which is still being made'
     );
     expect(pageBuilder.pending?.design?.page).toBe(waiting);
+    expect(inUse()).toEqual(['through']);
     expect(el('.spk').textContent).toContain('once your space is Drawn');
   });
 });
