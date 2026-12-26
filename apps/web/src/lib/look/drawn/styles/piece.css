@@ -113,6 +113,17 @@
 .pc-do .ink-i {
   color: var(--color-heading);
 }
+/* As wide as the words that take their place on Play. */
+.pc-or {
+  display: inline-grid;
+  text-align: start;
+}
+.pc-or::after {
+  content: attr(data-or);
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
 
 /* ── What plays, or its picture while it does not ── */
 /* What plays has edges of its own; the first half minute of it has not. */
