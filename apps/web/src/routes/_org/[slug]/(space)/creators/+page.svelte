@@ -196,6 +196,13 @@
           />
         </div>
       {/if}
+    {:else if total > 0}
+      <!-- A page past the last one: there are people, and none of them is here. -->
+      <EmptyState title={m.drawn_people_past()} icon={UsersIcon}>
+        {#snippet action()}
+          <a class="creators__first" href={paginationBaseUrl}>{m.drawn_people_first()}</a>
+        {/snippet}
+      </EmptyState>
     {:else}
       <EmptyState
         title={m.org_creators_empty()}
@@ -283,5 +290,13 @@
       column-gap: var(--space-3);
       row-gap: var(--space-6);
     }
+  }
+
+  .creators__first {
+    display: inline-block;
+    padding-block: var(--space-3);
+    color: var(--color-interactive);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
   }
 </style>
