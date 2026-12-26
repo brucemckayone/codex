@@ -13,8 +13,17 @@
 
   const token = $derived(page.url.searchParams.get('token'));
   const result = $derived(resetPasswordForm.result);
+  const refused = $derived(result && !result.success ? result.error : null);
+  /** The link is of no use: it has no code, or its code was refused. */
+  const spent = $derived(!token || (!!refused && /token/i.test(refused)));
+  /** What was wrong with the last try. */
+  const said = $derived(refused ?? resetPasswordForm.fields.allIssues()?.[0]?.message);
 
   const formAttrs = keepPage(resetPasswordForm);
+  // Sent before the script is awake, a form goes to its `action`, and what stands
+  // there takes the place of the whole query: without the code in it the page came
+  // back with none, and called a good link a bad one.
+  const action = $derived(`${formAttrs.action}&token=${encodeURIComponent(token ?? '')}`);
 </script>
 
 <svelte:head>
@@ -22,8 +31,8 @@
 </svelte:head>
 
 <AuthLayout title={m.auth_reset_password_title()}>
-  {#if !token && !result?.success}
-    <div class="auth-error">
+  {#if spent && !result?.success}
+    <div class="auth-error" role={refused ? 'alert' : undefined}>
       <p>Invalid or missing reset token.</p>
     </div>
     <p class="auth-footer">
@@ -37,10 +46,10 @@
       <a href="/login" class="auth-link">{m.auth_signin_link()}</a>
     </p>
   {:else}
-    <form {...formAttrs} class="auth-form">
-      {#if result && !result.success && result.error}
+    <form {...formAttrs} {action} class="auth-form">
+      {#if said}
         <div class="auth-error" role="alert">
-          <p>{result.error}</p>
+          <p>{said}</p>
         </div>
       {/if}
 

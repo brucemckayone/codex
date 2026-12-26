@@ -613,6 +613,69 @@ test.describe
       ).toHaveAttribute('aria-current', 'page');
     });
 
+    // The browser keeps its own copy of a page and asks nobody on the way Back
+    // (Codex-8edn4): it is looked at in the head, before it is painted.
+    test('signed out, Back brings nobody their page again', async ({
+      page,
+      baseURL,
+      createOrgMember,
+    }) => {
+      const stamp = Date.now();
+      const member = await createOrgMember({
+        email: `back-${stamp}@test.com`,
+        password: 'Test123!@#',
+        orgRole: 'member',
+        orgName: `Back Org ${stamp}`,
+        orgSlug: `back-org-${stamp}`,
+      });
+      await signIn(page.context(), member.cookie);
+      const you = orgUrl(baseURL ?? '', member.organization.slug, '/you');
+      const signOut = page.getByRole('button', { name: 'Sign out' });
+      const howItCame = () =>
+        page.evaluate(
+          () =>
+            (
+              performance.getEntriesByType(
+                'navigation'
+              )[0] as PerformanceNavigationTiming
+            ).type
+        );
+      await page.goto(you);
+      await expect(signOut).toBeVisible();
+
+      // While they are here Back is the browser's own, and asks for nothing.
+      await page.goto('/about');
+      await page.evaluate(() => history.back());
+      await expect(page).toHaveURL(you);
+      await expect(signOut).toBeVisible();
+      expect(await howItCame()).toBe('back_forward');
+
+      // Signing out lands on the platform's login. This suite's port is not in
+      // `form-action`, which would hold the page here: a blank page stands in
+      // for the landing, and what the answer takes from the browser is taken.
+      await page.route('**/logout', async (route) => {
+        const answer = await route.fetch({ maxRedirects: 0 });
+        expect(answer.headers().location).toMatch(/\/login\?logout=1$/);
+        await route.fulfill({
+          contentType: 'text/html',
+          body: '<h1>Signed out</h1>',
+        });
+      });
+      await signOut.tap();
+      await expect(
+        page.getByRole('heading', { name: 'Signed out' })
+      ).toBeVisible();
+      const names = (await page.context().cookies()).map(({ name }) => name);
+      expect(names).not.toContain('codex-session');
+      expect(names).not.toContain('codex-who');
+
+      await page.evaluate(() => history.back());
+      await expect(page).not.toHaveURL(/\/(?:you|logout)/);
+      await expect(page.locator('html')).toBeVisible();
+      await expect(signOut).toHaveCount(0);
+      expect(await page.content()).not.toContain(`back-${stamp}@test.com`);
+    });
+
     test('it shrinks as you scroll down', async ({ page, baseURL }) => {
       // An org with pieces: an empty one has no page to scroll, and the dock
       // stays open near the top.
