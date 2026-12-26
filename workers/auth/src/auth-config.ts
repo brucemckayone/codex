@@ -106,8 +106,10 @@ export function createAuthInstance(options: AuthConfigOptions) {
     secondaryStorage: sessionCopies,
 
     session: {
-      expiresIn: 60 * 60 * 24, // 24 hours
-      updateAge: 60 * 60 * 24, // Update session every 24 hours
+      // A visit renews it once it is a day old, for as long again. The web app
+      // renews the browser's cookie then (`$lib/server/session-renewal`).
+      expiresIn: COOKIES.SESSION_MAX_AGE,
+      updateAge: COOKIES.SESSION_RENEW_AGE,
       cookieName: COOKIES.SESSION_NAME,
       // MUST stay true. The `sessions` rows are the fallback every other
       // worker's session middleware falls back to when the KV entry is absent

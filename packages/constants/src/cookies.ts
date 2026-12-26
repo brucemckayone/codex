@@ -1,6 +1,16 @@
 export const COOKIES = {
   SESSION_NAME: 'codex-session',
+  /**
+   * How long somebody stays signed in after their last visit: the session's
+   * life in the auth worker and the browser cookie's, which are one number.
+   */
   SESSION_MAX_AGE: 60 * 60 * 24 * 7, // 7 days
+  /**
+   * A visit renews a session once it is this old. Shorter than SESSION_MAX_AGE,
+   * always: at the same length the renewal falls due as the session runs out,
+   * so it never comes (Codex-tcyer).
+   */
+  SESSION_RENEW_AGE: 60 * 60 * 24, // 1 day
   TOKEN_MAX_AGE: 300, // 5 minutes
   // Short-lived hint set at registration so /verify-email can pre-fill the
   // "resend verification" form without putting the email in the URL.
