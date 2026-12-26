@@ -67,6 +67,24 @@ describe('going to one', () => {
     expect(moved).toHaveBeenCalledTimes(2);
   });
 
+  it('is to the ways to pay, where the price begins with the title again', () => {
+    on(
+      `<section id="price" data-part="price"><h2>A</h2><div id="ways"></div></section>`
+    );
+    const from = (id: string, top: number) =>
+      vi
+        .spyOn(
+          document.getElementById(id) as HTMLElement,
+          'getBoundingClientRect'
+        )
+        .mockReturnValue({ top } as DOMRect);
+    from('price', 100);
+    from('ways', 900);
+    const moved = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    goToPart(document, 'price');
+    expect(moved).toHaveBeenCalledWith(expect.objectContaining({ top: 900 }));
+  });
+
   it('is left to a page that moves itself', () => {
     on(`<div class="dp"><i data-part="stage-1"></i>${DRAWN}</div>`);
     // Named twice: the part itself, not a piece of it.

@@ -85,14 +85,18 @@ export function goToPart(doc: Document, part: PagePart): boolean {
     cancelable: true,
   });
   if (to.closest('.dp')?.dispatchEvent(asked) === false) return true;
+  // Where the price begins with the title again, the page's own button goes on
+  // to the ways to pay. So does this: they are what is being set.
+  const place =
+    (part === 'price' && to.querySelector<HTMLElement>('#ways')) || to;
   const still = view.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const behavior = still ? 'instant' : 'smooth';
   const scroller = to.closest<HTMLElement>('.pp-scroll');
   if (scroller) scroller.scrollTo({ top: to.offsetTop, behavior });
   else {
     const margin =
-      Number.parseFloat(view.getComputedStyle(to).scrollMarginTop) || 0;
-    const top = to.getBoundingClientRect().top + view.scrollY - margin;
+      Number.parseFloat(view.getComputedStyle(place).scrollMarginTop) || 0;
+    const top = place.getBoundingClientRect().top + view.scrollY - margin;
     view.scrollTo({ top: Math.max(0, top), behavior });
   }
   return true;
