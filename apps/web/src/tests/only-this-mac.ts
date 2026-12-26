@@ -2,10 +2,9 @@
  * No unit test asks anybody but this machine.
  *
  * WHY. `$app/environment` is mocked with `dev: false` (`./mocks`), and with
- * that the real `$lib/server/api` picks the LIVE workers' addresses. On
- * 2026-12-26 a test that used it for a proof sent some forty requests there
- * before anybody saw it. So what stands under every test is a `fetch` that
- * refuses. A test that puts its own `fetch` in its place goes on as before.
+ * that the real `$lib/server/api` picks the workers' public addresses. So what
+ * stands under every test is a `fetch` that refuses them. A test that puts its
+ * own `fetch` in its place goes on as before.
  */
 const HERE = new Set(['localhost', '127.0.0.1', '[::1]', 'lvh.me']);
 

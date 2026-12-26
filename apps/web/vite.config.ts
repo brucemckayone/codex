@@ -1,7 +1,16 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { paraglideVitePlugin } from '@inlang/paraglide-js';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig, type Plugin } from 'vite';
+import {
+  type CutWords,
+  cutWords,
+  lotModule,
+  lotsOf,
+  makeModule,
+} from './scripts/words-by-user';
 
 // Vite's own defineConfig, not vitest/config's: the app builds with Vite 6, while vitest 4 types
 // its config with its own Vite 7, whose Plugin type the app's plugins do not fit. Vitest's settings
@@ -47,6 +56,61 @@ const preloadLists: Plugin = {
   },
 };
 
+/**
+ * The words in modules by who says them; why is in `scripts/words-by-user.ts`.
+ * Paraglide's folder stays as it wrote it: its index is answered here instead,
+ * with a module for each lot.
+ */
+const WORDS_INDEX = join(PARAGLIDE_BUILD_OUTDIR, 'messages', '_index.js');
+const LOT = '\0words:';
+const MAKER = '\0words-make';
+let cut: CutWords = { make: '', words: new Map() };
+let lots = new Map<string, string[]>();
+const wordsByUser: Plugin = {
+  name: 'codex:words-by-user',
+  apply: 'build',
+  buildStart: {
+    // Once Paraglide has written them, which it does in the same hook.
+    order: 'post',
+    sequential: true,
+    handler() {
+      const written = join(PARAGLIDE_BUILD_OUTDIR, 'messages');
+      const index = readFileSync(WORDS_INDEX, 'utf8');
+      cut = cutWords(
+        [...index.matchAll(/^export \* from '\.\/(.+)';$/gm)].map((found) =>
+          readFileSync(join(written, found[1] ?? ''), 'utf8')
+        )
+      );
+      const src = fileURLToPath(new URL('./src', import.meta.url));
+      lots = lotsOf(
+        cut.words.keys(),
+        readdirSync(src, { recursive: true })
+          .map(String)
+          .filter(
+            (file) =>
+              /\.(?:svelte|ts|js)$/.test(file) &&
+              !/^paraglide\/|\.test\.|\/__tests__\//.test(file)
+          )
+          .map((file) => [file, readFileSync(join(src, file), 'utf8')] as const)
+      );
+    },
+  },
+  resolveId: (id) => (id === MAKER || id.startsWith(LOT) ? id : null),
+  load(id) {
+    let code: string | null = null;
+    if (id === WORDS_INDEX) {
+      code = [...lots.keys()]
+        .map((lot) => `export * from ${JSON.stringify(LOT + lot)};`)
+        .join('\n');
+    } else if (id === MAKER) {
+      code = makeModule(cut, join(PARAGLIDE_BUILD_OUTDIR, 'runtime.js'));
+    } else if (id.startsWith(LOT)) {
+      code = lotModule(cut, lots.get(id.slice(LOT.length)) ?? [], MAKER);
+    }
+    return code === null ? null : { code, moduleSideEffects: false };
+  },
+};
+
 export default defineConfig(({ command }) => ({
   plugins: [
     preloadLists,
@@ -58,11 +122,12 @@ export default defineConfig(({ command }) => ({
             outdir: PARAGLIDE_BUILD_OUTDIR,
             outputStructure: 'message-modules' as const,
             // 16 messages a module (332 modules): one a module (5,274) ran the client build out of
-            // memory at 4 and 6 GB. Rollup still drops each unused message inside a module.
+            // memory at 4 and 6 GB. `wordsByUser` puts them in modules of its own; these are what it reads.
             messageModuleSize: 16,
           }
         : {}),
     }),
+    wordsByUser,
     // In a build, `$paraglide` resolves to the build's own words.
     {
       name: 'codex:paraglide-build-outdir',

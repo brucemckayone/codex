@@ -2664,8 +2664,26 @@ describe('SupportService (real DB, Stripe faked at the client)', () => {
         }
       }
 
-      const failedCount = async () =>
-        (await service.getQueueCounts()).failedRefunds;
+      /**
+       * The tab's and the badge's number is the list's: a row is counted
+       * exactly while it is listed, which `queueRowOf` says of this test's own.
+       * Never compared with the number from before: the other packages' suites
+       * write failed refunds to the same database meanwhile. For the same
+       * reason the two are read together until they agree.
+       */
+      const countIsTheLists = () =>
+        expect
+          .poll(
+            async () => {
+              const [counts, list] = await Promise.all([
+                service.getQueueCounts(),
+                service.listFailedRefunds({ page: 1, limit: 1 }),
+              ]);
+              return counts.failedRefunds - list.pagination.total;
+            },
+            { timeout: 5_000 }
+          )
+          .toBe(0);
 
       const settleElsewhere = (refundId: string) =>
         service.resolveFailedRefund(
@@ -2746,7 +2764,7 @@ describe('SupportService (real DB, Stripe faked at the client)', () => {
           stripeDisputeId: sale.disputeId,
           openedOn: expect.any(String),
         });
-        const waitingCount = await failedCount();
+        await countIsTheLists();
         // b, while it is open: refused, and nothing settled.
         const open = await failureOf(settleElsewhere(sale.refund.id));
         expect(open.statusCode).toBe(422);
@@ -2764,7 +2782,7 @@ describe('SupportService (real DB, Stripe faked at the client)', () => {
         await decide(sale, 'lost');
 
         expect(await queueRowOf(sale.refund.id)).toBeUndefined();
-        expect(await failedCount()).toBe(waitingCount - 1);
+        await countIsTheLists();
         expect(
           (await service.getChargeDetail(sale.chargeId)).shortLoss
         ).toMatchObject({
@@ -2998,7 +3016,6 @@ describe('SupportService (real DB, Stripe faked at the client)', () => {
             },
           });
           expect(await wonLate(sale)).toBe('none');
-          const before = await failedCount();
 
           await fails(counted);
 
@@ -3009,7 +3026,7 @@ describe('SupportService (real DB, Stripe faked at the client)', () => {
               .where(eq(refunds.stripeRefundId, counted))
           );
           expect((await queueRowOf(row.id))?.waitingForChargeback).toBeNull();
-          expect(await failedCount()).toBe(before + 1);
+          await countIsTheLists();
           expect(await stageOf(sale.chargeId)).toBeNull();
           expect(await owedOn(sale.paymentIntentId, SHORT_REPORT)).toEqual([]);
           expect(await owedOn(sale.paymentIntentId, OWED_AGAIN_REPORT)).toEqual(
@@ -3225,14 +3242,14 @@ describe('SupportService (real DB, Stripe faked at the client)', () => {
           // The loss carries it (D66), and the loss paid it all.
           expect(await queueRowOf(failed.id)).toBeUndefined();
           expect(await stageOf(sale.chargeId)).toBeNull();
-          const before = await failedCount();
+          await countIsTheLists();
 
           expect(await wonLate(sale)).toBe('done');
 
           const lateWinRefundId = await lateWinRefundOf(sale.disputeId);
           expect(await amountOf(lateWinRefundId)).toBe(1500);
           expect(await coverOf(failed.id)).toEqual(covered(lateWinRefundId));
-          expect(await failedCount()).toBe(before);
+          await countIsTheLists();
           await owedNowhere(sale, [failed.id]);
           expect(
             await cardRowOf(sale.chargeId, failed.stripeRefundId)
@@ -3729,14 +3746,13 @@ describe('SupportService (real DB, Stripe faked at the client)', () => {
 
         it("race 2: a pending blocked payment's failed refund waits for the payment's own refund: listed and counted, with no settle, and a settle is refused (422 blocked_refund); the sweep's refund then covers it", async () => {
           const sale = await blockedPending();
-          const before = await failedCount();
           const part = await failedAt(sale, 500);
           expect(await queueRowOf(part.id)).toMatchObject({
             waitingForPaymentRefund: true,
             waitingForChargeback: null,
           });
           // Counted in the tab and the badge while it waits, as D72's.
-          expect(await failedCount()).toBe(before + 1);
+          await countIsTheLists();
 
           const refused = await failureOf(settleElsewhere(part.id));
           expect(refused.statusCode).toBe(422);
