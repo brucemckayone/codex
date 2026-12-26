@@ -136,6 +136,26 @@ describe('what it still wants', () => {
     expect(portal.wants).toEqual(['about', 'path', 'price']);
   });
 
+  it('is a way in when the only one was a membership that is gone since', () => {
+    const memberships = [
+      { id: 't1', name: 'Inner', monthly: 2500, yearly: 25000 },
+    ];
+    const { portal } = start({ memberships });
+    const only = (id: string) =>
+      portal.desk.edit((doc) => {
+        doc.price = {
+          once: null,
+          monthly: null,
+          yearly: null,
+          memberships: [id],
+        };
+      });
+    only('t1');
+    expect(portal.wants).toEqual([]);
+    only('gone');
+    expect(portal.wants).toEqual(['price']);
+  });
+
   it('is a piece that was deleted, and never a film it hasn’t looked for', () => {
     const { portal } = start({ pieces: { a: { ...piece, gone: true } } });
     expect(portal.wants).toEqual(['path']);

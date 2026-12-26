@@ -152,6 +152,7 @@ export function createMaker(
     return portalNeeds(desk.doc, {
       there,
       open: new Set(pieces.flatMap(([id, p]) => (p.published ? [id] : []))),
+      memberships: new Set(known.memberships.map(({ id }) => id)),
       payoutsReady: known.payoutsReady,
       pageLacks: [],
     });

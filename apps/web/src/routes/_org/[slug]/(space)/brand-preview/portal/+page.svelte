@@ -71,7 +71,15 @@
       if (message.say === 'write') void onPage(() => void tick().then(() => name?.write()));
     });
     maker?.tell({ say: 'ready' });
-    return () => maker?.stop();
+    // The app asks for a page as a hand passes over its link. Nobody goes
+    // anywhere from here, so nothing is asked for.
+    const { dataset } = document.body;
+    const was = dataset.sveltekitPreloadData;
+    if (maker) dataset.sveltekitPreloadData = 'off';
+    return () => {
+      maker?.stop();
+      if (was) dataset.sveltekitPreloadData = was;
+    };
   });
 
   /** What does something by itself, on every page. */

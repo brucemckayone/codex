@@ -180,6 +180,16 @@ describe('what is pressed', () => {
     expect(maker.tell).toHaveBeenCalledTimes(3);
   });
 
+  it('asks for no other page as a hand passes over its links, and leaves that as it was', () => {
+    document.body.dataset.sveltekitPreloadData = 'hover';
+    open('through');
+    expect(document.body.dataset.sveltekitPreloadData).toBe('off');
+    if (component) unmount(component);
+    component = null;
+    expect(document.body.dataset.sveltekitPreloadData).toBe('hover');
+    delete document.body.dataset.sveltekitPreloadData;
+  });
+
   it('is a plain page to somebody who opened it on its own', () => {
     maker.alone = true;
     open('through');
