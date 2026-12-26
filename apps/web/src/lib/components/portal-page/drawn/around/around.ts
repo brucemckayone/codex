@@ -149,7 +149,7 @@ function around(
   const bar = root.querySelector<HTMLElement>('.bar');
   const inside = <T extends Element = HTMLElement>(
     query: string,
-    of: ParentNode
+    of: Element
   ) => [...of.querySelectorAll<T>(query)];
 
   let view: AroundView | null = null;

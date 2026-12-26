@@ -84,7 +84,7 @@ function gathering(
 ): Drawing {
   const one = <T extends Element = HTMLElement>(
     query: string,
-    of: ParentNode = root
+    of: Element = root
   ) => of.querySelector<T>(query);
   const all = (query: string) => [...root.querySelectorAll<HTMLElement>(query)];
   /** What the page always has (`Gathering.svelte`). */

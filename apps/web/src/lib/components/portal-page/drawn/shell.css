@@ -52,13 +52,15 @@
 /*
   A large word or figure is as large as its page says (--large), and never
   wider than the room it stands in (--room). --em is its own width in its
-  letters' heights: `letters.ts` knows it on the server.
+  letters' heights: `letters.ts` knows it on the server. Three classes, as a
+  page's own rules have: each page says that its `p` is as large as what is
+  round it, and with two this lost to that.
 */
-.dp.dp .dp-fit {
+.dp.dp.dp .dp-fit {
   font-size: min(var(--large), var(--room) / var(--em));
 }
 /* What is smaller beside a price ("a month"): `letters.ts` has the same share. */
-.dp.dp .dp-fit .per {
+.dp.dp.dp .dp-fit .per {
   font-size: 0.44em;
 }
 

@@ -104,9 +104,9 @@ export interface Overview {
   h: number;
 }
 
-const one = (root: ParentNode, query: string): HTMLElement | null =>
+const one = (root: Element, query: string): HTMLElement | null =>
   root.querySelector<HTMLElement>(query);
-const all = (root: ParentNode, query: string): HTMLElement[] => [
+const all = (root: Element, query: string): HTMLElement[] => [
   ...root.querySelectorAll<HTMLElement>(query),
 ];
 const px = (v: number): string => `${Math.round(v * 10) / 10}px`;

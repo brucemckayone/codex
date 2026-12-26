@@ -117,12 +117,12 @@ function light(
   { colours, many, at }: LightOf,
   { signal, still, wake }: Life
 ): Drawing {
-  const one = (query: string, of: ParentNode = root): HTMLElement => {
+  const one = (query: string, of: Element = root): HTMLElement => {
     const found = of.querySelector<HTMLElement>(query);
     if (!found) throw new Error(`"One light" has no ${query}`);
     return found;
   };
-  const all = (query: string, of: ParentNode = root) => [
+  const all = (query: string, of: Element = root) => [
     ...of.querySelectorAll<HTMLElement>(query),
   ];
   const narrow = matchMedia(NARROW);
