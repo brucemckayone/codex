@@ -565,6 +565,7 @@
         <PictureBox
           pageId={sellMedia.pageId}
           title={m.studio_portal_picture_guide_title()}
+          where={m.studio_portal_picture_guide_where()}
           choose={m.studio_portal_picture_guide_choose()}
           empty={sellMedia.slot(entry.slot)
             ? m.studio_portal_picture_guide_stand_in()

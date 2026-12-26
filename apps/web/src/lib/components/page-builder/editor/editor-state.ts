@@ -86,12 +86,15 @@ export type SaveIndicator = 'hidden' | 'saving' | 'saved' | 'error';
 /**
  * "Saving… / Saved / Couldn't save — Retry". Hidden while a live page holds
  * unpublished changes: nothing is saved then, and "Saved" would be a lie.
+ * Hidden too when a refusal left nothing unsaved (a publish turned down puts
+ * the page back as it was): "Couldn't save" would be another.
  */
 export function saveIndicator(input: {
   saveStatus: AutosaveStatus;
   hasUnpublishedChanges: boolean;
+  isDirty: boolean;
 }): SaveIndicator {
-  if (input.saveStatus === 'error') return 'error';
+  if (input.saveStatus === 'error') return input.isDirty ? 'error' : 'hidden';
   if (input.saveStatus === 'pending' || input.saveStatus === 'saving') {
     return 'saving';
   }
@@ -100,6 +103,12 @@ export function saveIndicator(input: {
   }
   return 'hidden';
 }
+
+/**
+ * `--below-md`, for the script: the side panel lies over the page below it.
+ * The builder's styles turn at the custom media, so the two must be one width.
+ */
+export const NARROW_QUERY = '(max-width: 47.9375rem)';
 
 /**
  * Docked beside the canvas, or an overlay drawer when docking would leave the

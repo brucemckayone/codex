@@ -876,6 +876,12 @@
     text-align: left;
   }
 
+  /* The room the card has left, never as much as a long title asks for: that
+     made whatever holds the card wider than its own panel. */
+  .field-card .field-text {
+    contain: inline-size;
+  }
+
   .field-title {
     font-weight: var(--font-semibold);
     color: var(--color-text);
