@@ -8,23 +8,23 @@
   import { useLiveQuery } from '$lib/collections';
   import { loadSavedFromServer, savedCollection, savePiece, unsavePiece } from '$lib/collections/saved';
   import { type PieceStream, type PlayablePiece, player } from '$lib/components/player/global-player.svelte';
-  import { toast } from '$lib/components/ui/Toast';
   import { freshSaved, type SavedContent } from '$lib/piece/piece-page';
   import * as m from '$paraglide/messages';
+  import { playNext } from '../parts/choices';
   import Icon from '../parts/Icon.svelte';
-  import { share } from './share';
+  import ShareButton from '../share/ShareButton.svelte';
+  import type { Shared } from '../share/shared';
 
   interface Props {
-    title: string;
-    /** The page's own address. */
-    url: string;
+    /** What the share drawer needs of it, asked for as it is pressed. */
+    shared: () => Shared;
     /** What Save keeps; null where there is no Saved. */
     save: SavedContent | null;
     /** What the player needs of it, when it is open and plays. */
     plays: { piece: PlayablePiece; stream: PieceStream } | null;
   }
 
-  const { title, url, save, plays }: Props = $props();
+  const { shared, save, plays }: Props = $props();
 
   // The store is the browser's: there is none on the server.
   const store = savedCollection;
@@ -45,15 +45,8 @@
     else savePiece(save);
   }
   function next() {
-    if (!plays) return;
     // In the press: with nothing else playing it plays here, now.
-    if (player.queueNext(plays.piece)) toast.success(m.piece_plays_next());
-    else player.start(plays.piece, { stream: plays.stream });
-  }
-  async function send() {
-    const how = await share({ title, url });
-    if (how === 'copied') toast.success(m.piece_link_copied());
-    if (how === 'failed') toast.error(m.piece_link_not_copied());
+    if (plays) playNext(plays.piece, plays.stream);
   }
 </script>
 
@@ -64,5 +57,5 @@
   {#if plays && !live}
     <button type="button" onclick={next}><Icon name="next" />{m.piece_play_next()}</button>
   {/if}
-  <button type="button" onclick={send}><Icon name="share" />{m.piece_share()}</button>
+  <ShareButton {shared}><Icon name="share" />{m.piece_share()}</ShareButton>
 </div>

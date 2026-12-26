@@ -71,6 +71,7 @@
   import Ending from '../player/Ending.svelte';
   import Stage from '../player/Stage.svelte';
   import { howPiece, whatIs } from '../say';
+  import type { Shared } from '../share/shared';
 
   const { data, opened }: DrawnPieceProps = $props();
   const uid = $props.id();
@@ -327,6 +328,18 @@
   const taste = $derived(shut && !waits ? (content.mediaItem?.hlsPreviewUrl ?? null) : null);
   let tasting = $state(false);
 
+  /** What the other person is told of it: of the piece, and nothing of who sends it. */
+  const shared = (): Shared => ({
+    kind,
+    title: content.title,
+    about: extractPlainText(content.description),
+    url,
+    space: ownerName(data.org),
+    picture: image,
+    share: content.share,
+    piece: content,
+  });
+
   const what = $derived(whatIs(kind, seconds));
   const done = $derived(finished.has(content.id) || !!place?.completed);
   const until = $derived(data.withdrawnHeld?.by === 'subscription' ? formatSentenceDate(data.withdrawnHeld.until) : null);
@@ -367,7 +380,7 @@
     {#if reads || shut || !(here || soon)}
       <Step {step} contentId={content.id} {url} {busy} onact={act} />
     {/if}
-    <Doing title={content.title} {url} save={opened.save} {plays} />
+    <Doing {shared} save={opened.save} {plays} />
   </header>
 {/snippet}
 

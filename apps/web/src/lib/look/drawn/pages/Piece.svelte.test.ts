@@ -81,6 +81,8 @@ const given = vi.hoisted(() => ({
   stage: null as null | Record<string, unknown>,
   taste: null as null | Record<string, unknown>,
 }));
+/** Nothing is fetched in a test: the share drawer's stylesheet is taken as there. */
+vi.mock('../../sheet-is-here', () => ({ sheetIsHere: (url: string) => url }));
 vi.mock('../player/Stage.svelte', () => ({
   default: (_: unknown, props: Record<string, unknown>) => {
     given.stage = props;
@@ -904,6 +906,52 @@ describe('what goes with it', () => {
     );
     expect(words('.pc-nx b')).toBe('Lined Up');
     expect(document.querySelectorAll('.pc-nx')).toHaveLength(1);
+  });
+});
+
+describe('Share, pressed by a member', () => {
+  const drawer = () => find('[role="dialog"]');
+  async function share(content: Partial<Data['content']>) {
+    who.user = { id: 'sam', name: 'Sam Rivers' } as typeof who.user;
+    await draw(dataOf(content));
+    await press(m.piece_share());
+    await vi.waitFor(() => expect(find('.shr__w')).not.toBeNull(), {
+      // Read for the first time on a busy machine.
+      timeout: 20_000,
+    });
+  }
+
+  it('says how the other person gets it, not how the member did', async () => {
+    await share({ isTierGated: true, includedInTierIds: ['soul'] });
+    expect(words('.shr__n')).toBe(
+      'Anybody can open its page. The film comes with membership.'
+    );
+    expect(drawer()?.textContent).not.toContain('Anybody can open it.');
+  });
+
+  it('carries the piece and nothing of who sends it', async () => {
+    await share({ isFree: true });
+    // The space's own address, on the host of this test.
+    const link = 'http://marrow.marrow.test/content/bone-song';
+    const hrefs = [...(drawer()?.querySelectorAll('a') ?? [])].map(
+      (a) => new URL(a.href)
+    );
+    expect(hrefs[0]?.searchParams.get('text')).toBe(
+      `Bone Song, on MARROW\n${link}`
+    );
+    expect(Object.fromEntries(hrefs[1]?.searchParams ?? [])).toEqual({
+      subject: 'Bone Song, on MARROW',
+      body: `Bone Song, on MARROW\n${link}`,
+    });
+    expect(drawer()?.innerHTML).not.toMatch(/\bsam\b|rivers/i);
+  });
+
+  it('in a phone’s peek it is the piece’s address, not the page’s under it', async () => {
+    peek.controls = { toFull: vi.fn() };
+    await share({ slug: 'another-song' });
+    expect(
+      drawer()?.querySelector<HTMLAnchorElement>('.shr__w a')?.href
+    ).toContain(encodeURIComponent('/content/another-song'));
   });
 });
 
