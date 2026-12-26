@@ -59,6 +59,18 @@ export function ourQuestions(): PricingFaqItem[] {
 }
 
 /**
+ * What stands under the plans, from what the space answered
+ * (`theirQuestions`): its own; ours where it wrote none; nothing where they
+ * could not be read, for ours might say the opposite of theirs.
+ */
+export function questionsToShow(
+  theirs: readonly PricingFaqItem[] | null | undefined
+): readonly PricingFaqItem[] {
+  if (!theirs) return [];
+  return theirs.length > 0 ? theirs : ourQuestions();
+}
+
+/**
  * The space's own, in their order; null when it has written none, or they
  * could not be read. Either way ours stand: they are true for every space.
  */

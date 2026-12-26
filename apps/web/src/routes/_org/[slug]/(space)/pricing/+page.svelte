@@ -28,7 +28,6 @@
   import CataloguePreviewTile from '$lib/components/pricing/CataloguePreviewTile.svelte';
   import type { SubscriptionTier } from '$lib/types';
   import type { JourneyCardView } from '$lib/page-builder';
-  import type { PricingFaqItem } from '@codex/validation';
   import type { MessagePart } from '$lib/pricing/emphasis';
   import { createChange } from '$lib/pricing/change.svelte';
   import {
@@ -53,7 +52,8 @@
     tierPrice,
   } from '$lib/pricing/offer';
   import { planState } from '$lib/pricing/plan-state';
-  import { ourQuestions, readQuestions } from '$lib/pricing/questions';
+  import { questionsToShow } from '$lib/pricing/questions';
+  import { theirQuestions } from '$lib/pricing/their-questions';
   import { createStanding } from '$lib/pricing/standing.svelte';
   import {
     formatDate,
@@ -172,8 +172,9 @@
   // Max annual savings across all tiers — used as the hero lure.
   const mostSaved = $derived(maxAnnualSavings(tiers));
 
-  // ── FAQ ────────────────────────────────────────────────────────────
-  let faqItems = $state<PricingFaqItem[]>(ourQuestions());
+  // ── The questions under the plans ─────────────────────────────────
+  /** Asked for once the page is there. Until then their place is held: ours never stand in for them. */
+  let theirs = $state.raw<Awaited<ReturnType<typeof theirQuestions>> | typeof PENDING>(PENDING);
 
   // ── Sticky CTA ────────────────────────────────────────────────────
   // Two-observer pattern: tier cards leaving → sticky allowed;
@@ -280,8 +281,8 @@
     // visitor clicked before being sent to /login is available synchronously.
     checkout.comeBack(page.url.searchParams.get('tierId'));
 
-    void readQuestions(data.org.id).then((own) => {
-      if (own) faqItems = own;
+    void theirQuestions(data.org.slug).then((answer) => {
+      theirs = answer;
     });
 
     // Observer 1: tier cards leaving viewport → sticky allowed.
@@ -1074,7 +1075,20 @@
       {/snippet}
     </Awaits>
 
-    <!-- ═══ FAQ ═══ -->
+    <!-- ═══ FAQ ═══ Not read, none at all: ours might say the opposite of theirs. -->
+    <Awaits value={theirs}>
+      {#snippet waiting()}
+      <div class="faq" aria-hidden="true">
+        <div class="faq__list faq__held">
+          {#each Array(3) as _, i (i)}
+            <Skeleton class="faq__held-row" width={null} height={null} order={i} />
+          {/each}
+        </div>
+      </div>
+      {/snippet}
+      {#snippet children(own)}
+      {@const faqItems = questionsToShow(own)}
+      {#if faqItems.length > 0}
     <section class="faq reveal" data-reveal aria-labelledby="faq-title">
       <header class="faq__lede">
         <p class="faq__eyebrow">Before you subscribe</p>
@@ -1096,6 +1110,9 @@
         </Accordion.Root>
       </div>
     </section>
+      {/if}
+      {/snippet}
+    </Awaits>
 
     <!-- ═══ TRUST ═══ -->
     <footer class="trust reveal" data-reveal bind:this={trustStripRef}>
@@ -2564,6 +2581,18 @@
   .faq__list {
     width: 100%;
     border-top: var(--border-width) var(--border-style) color-mix(in srgb, var(--color-border) 50%, transparent);
+  }
+
+  /* Held while they are asked for: three questions, shut, and no more. They
+     may be fewer, or none, and the place goes with them. */
+  .faq__held {
+    display: grid;
+  }
+
+  .faq__held :global(.faq__held-row) {
+    width: 100%;
+    height: calc(var(--text-base) * var(--leading-snug));
+    margin-block: var(--space-5);
   }
 
   /* ── Accordion overrides ─────────────────────────────────────────
