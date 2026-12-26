@@ -7,7 +7,7 @@
   the list, and the first heading in it is a card's.
 -->
 <script lang="ts" generics="T">
-  import type { Snippet } from 'svelte';
+  import { type Snippet, untrack } from 'svelte';
   import { reducedMotion } from '$lib/motion/view-transition';
   import * as m from '$paraglide/messages';
   import Icon from './Icon.svelte';
@@ -58,6 +58,13 @@
     start = track.scrollLeft < 8;
     end = track.scrollLeft > track.scrollWidth - track.clientWidth - 8;
   }
+
+  // Cards that come in before the ones that stand here: the browser holds on to
+  // the card it had snapped to, and a row nobody has moved stood part way along.
+  const first = $derived(items.slice(0, 1).map(key).join());
+  $effect(() => {
+    if (first && track && untrack(() => start)) track.scrollLeft = 0;
+  });
 
   function go(way: -1 | 1) {
     track?.scrollBy({

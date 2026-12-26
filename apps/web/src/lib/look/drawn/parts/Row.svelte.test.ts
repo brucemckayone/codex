@@ -26,12 +26,16 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
+let items = $state.raw<string[]>([]);
 function draw(ids: string[]) {
+  items = ids;
   component = mount(Row, {
     target: document.body,
     props: {
       title: TITLE,
-      items: ids,
+      get items() {
+        return items;
+      },
       key: (id: string) => id,
       cols: 2,
       card: createRawSnippet((id: () => string) => ({
@@ -85,5 +89,19 @@ describe('a drawn row', () => {
     on.click();
     expect(track.scrollBy).toHaveBeenCalledTimes(1);
     expect(back.getAttribute('aria-disabled')).toBe('false');
+  });
+
+  it.each([
+    ['nobody has moved starts at its first card', false, 0],
+    ['somebody has moved stays where they left it', true, 276],
+  ])('that %s, when cards come in before it', (_which, moved, at) => {
+    draw(['c', 'd']);
+    const track = document.querySelector('.row__r') as HTMLElement;
+    // Without a word from them it is the browser, holding on to card c.
+    track.scrollLeft = 276;
+    if (moved) track.dispatchEvent(new Event('scroll'));
+    items = ['a', 'b', 'c', 'd'];
+    flushSync();
+    expect(track.scrollLeft).toBe(at);
   });
 });
