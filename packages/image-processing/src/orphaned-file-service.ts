@@ -182,6 +182,17 @@ export const PAGE_IMAGE_GRACE_MS = 7 * 24 * 60 * 60 * 1000;
 export const STAGED_COVER_GRACE_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
+ * How long a picture of a portal somebody is writing waits before the sweep may
+ * act on it: one just uploaded, which the next save names, and one the draft
+ * let go of, which an undo brings back. The sweep asks the drafts again then.
+ * Only rows that say so wait ({@link DRAFT_PICTURE_NOTE}).
+ */
+export const DRAFT_PICTURE_GRACE_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** What such a row says, in the column that otherwise holds a last failure. */
+const DRAFT_PICTURE_NOTE = "A portal's draft may name it";
+
+/**
  * How long before the sweep may act on a stage Update stops taking it, so
  * the two never meet on one folder: the sweep deletes a folder's files one
  * key at a time.
@@ -252,6 +263,8 @@ export async function isStillFolderReferenced(
 /** The pictures a portal's draft can name. An avatar is never looked for in one. */
 const MAKER_STILLS: ReadonlySet<OrphanedImageType> = new Set([
   'course_cover',
+  // An old page's own first picture, which its creator may make the cover.
+  'course_hero',
   'course_guide',
   'stage_picture',
 ]);
@@ -313,7 +326,7 @@ export async function isCoverEngravingReferenced(
     )
     .limit(1);
   if (references.length > 0) return true;
-  // Or the draft of it does, by both as well.
+  // Or a draft does, by both as well: its own, or that of a copy of it.
   const { portalDrafts } = schema;
   const drafts = await db
     .select({ courseId: portalDrafts.courseId })
@@ -324,7 +337,6 @@ export async function isCoverEngravingReferenced(
     )
     .where(
       and(
-        eq(portalDrafts.courseId, courseId.data),
         sql`${portalDrafts.doc} -> 'cover' ->> 'key' = ${drawing.coverImageKey}`,
         sql`${portalDrafts.doc} -> 'cover' ->> 'drawn' = ${drawing.word}`
       )
@@ -610,7 +622,8 @@ export class OrphanedFileService extends BaseService {
    * Orders by orphanedAt (oldest first) to ensure FIFO processing.
    * Only returns orphans with attempts < MAX_CLEANUP_ATTEMPTS, a
    * `page_image` orphan only once {@link PAGE_IMAGE_GRACE_MS} has passed,
-   * and a staged cover only once {@link STAGED_COVER_GRACE_MS} has.
+   * a staged cover only once {@link STAGED_COVER_GRACE_MS} has, and a draft's
+   * picture only once {@link DRAFT_PICTURE_GRACE_MS} has.
    */
   async getPendingOrphans(
     limit: number = DEFAULT_BATCH_SIZE,
@@ -618,6 +631,7 @@ export class OrphanedFileService extends BaseService {
   ): Promise<OrphanedFileRecord[]> {
     const pageImagesDueBefore = new Date(now.getTime() - PAGE_IMAGE_GRACE_MS);
     const stagesDueBefore = new Date(now.getTime() - STAGED_COVER_GRACE_MS);
+    const draftsDueBefore = new Date(now.getTime() - DRAFT_PICTURE_GRACE_MS);
     const orphans = await this.db
       .select()
       .from(schema.orphanedImageFiles)
@@ -629,7 +643,8 @@ export class OrphanedFileService extends BaseService {
           // `SQL | undefined`, and `and()` drops an undefined argument
           // silently, which here would sweep page images with no wait.
           sql`(${schema.orphanedImageFiles.imageType} <> 'page_image' OR ${schema.orphanedImageFiles.orphanedAt} < ${pageImagesDueBefore})`,
-          sql`(${schema.orphanedImageFiles.errorMessage} IS DISTINCT FROM ${STAGED_COVER_NOTE} OR ${schema.orphanedImageFiles.orphanedAt} < ${stagesDueBefore})`
+          sql`(${schema.orphanedImageFiles.errorMessage} IS DISTINCT FROM ${STAGED_COVER_NOTE} OR ${schema.orphanedImageFiles.orphanedAt} < ${stagesDueBefore})`,
+          sql`(${schema.orphanedImageFiles.errorMessage} IS DISTINCT FROM ${DRAFT_PICTURE_NOTE} OR ${schema.orphanedImageFiles.orphanedAt} < ${draftsDueBefore})`
         )
       )
       .orderBy(schema.orphanedImageFiles.orphanedAt)
@@ -782,6 +797,51 @@ export class OrphanedFileService extends BaseService {
       inputs.filter((input) => !pending.has(input.r2Key))
     );
     return { restarted: pending.size, added: added.length };
+  }
+
+  /**
+   * Have these files of a portal's draft looked at in a week, each from now:
+   * one that waits already starts its week again, for it was only just let go.
+   * A page's picture has a week of its own ({@link PAGE_IMAGE_GRACE_MS}).
+   *
+   * @param files - One per file (`draftPictureFiles`)
+   */
+  async waitOutDraft(files: RecordOrphanInput[]): Promise<void> {
+    await this.nominatePageImageObjects(
+      files.filter(({ imageType }) => imageType === 'page_image')
+    );
+    const inputs = files.filter(({ imageType }) => imageType !== 'page_image');
+    if (inputs.length === 0) return;
+    const t = schema.orphanedImageFiles;
+    const now = new Date();
+    const waiting = await this.db
+      .update(t)
+      .set({ orphanedAt: now })
+      .where(
+        and(
+          eq(t.status, 'pending'),
+          eq(t.errorMessage, DRAFT_PICTURE_NOTE),
+          inArray(
+            t.r2Key,
+            inputs.map(({ r2Key }) => r2Key)
+          )
+        )
+      )
+      .returning();
+    const known = new Set(waiting.map(({ r2Key }) => r2Key));
+    const fresh = inputs.filter(({ r2Key }) => !known.has(r2Key));
+    if (fresh.length === 0) return;
+    await this.db.insert(t).values(
+      fresh.map(({ r2Key, imageType, entityId, entityType }) => ({
+        r2Key,
+        imageType,
+        originalEntityId: entityId,
+        originalEntityType: entityType,
+        status: 'pending' as const,
+        errorMessage: DRAFT_PICTURE_NOTE,
+        orphanedAt: now,
+      }))
+    );
   }
 
   /**

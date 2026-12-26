@@ -901,6 +901,11 @@ export class ImageProcessingService extends BaseService {
     return word;
   }
 
+  /** Whether the files of a still are there: its folder's key, as stored. */
+  async hasStill(key: string): Promise<boolean> {
+    return (await this.r2Service.head(stillVariantKeys(key).md)) !== null;
+  }
+
   /**
    * Delete a pair of drawings, unless its portal still names it. The one way a
    * drawing is ever deleted: after a new pair, a new or cleared cover, and a
