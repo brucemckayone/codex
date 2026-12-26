@@ -98,7 +98,7 @@ export interface PortalDoc {
     picture: PortalPicture | null;
   };
   voices: { text: string; by: string }[];
-  faq: { q: string; a: string }[];
+  faq: { question: string; answer: string }[];
   /** Left off the page, their words kept. */
   off: PortalPart[];
   /** Which page draws it; null is the space's first. */
@@ -109,7 +109,8 @@ export interface PortalDoc {
   cover: (PortalPicture & { drawn: string | null }) | null;
   /** The film it opens with, a media item's id. */
   film: string | null;
-  search: { title: string; line: string };
+  /** What a search engine shows of it. */
+  searchWords: { title: string; line: string };
   stages: PortalDocStage[];
   price: PortalDocPrice;
   /**
@@ -120,6 +121,20 @@ export interface PortalDoc {
   ours: string[];
   oldWords: PortalOldWords[];
 }
+
+// ── As a published portal keeps it ───────────────────────────────────────────
+
+/** A published portal's words, in one column on its course. */
+export interface PortalWords
+  extends Pick<
+    PortalDoc,
+    'line' | 'forYou' | 'after' | 'needs' | 'voices' | 'faq' | 'off' | 'ours'
+  > {
+  guide: Omit<PortalDoc['guide'], 'picture'>;
+}
+
+/** The size of each of its pictures, by key: [width, height]. */
+export type PortalPictureSizes = Record<string, [number, number]>;
 
 // ── What stands in the way of a publish ──────────────────────────────────────
 

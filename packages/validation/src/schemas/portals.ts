@@ -100,7 +100,7 @@ export const portalDocSchema = z
       .array(z.object({ text: textSchema, by: textSchema }).strict())
       .max(LIST_MAX),
     faq: z
-      .array(z.object({ q: textSchema, a: textSchema }).strict())
+      .array(z.object({ question: textSchema, answer: textSchema }).strict())
       .max(LIST_MAX),
     off: z
       .array(z.enum(['why', 'guide', 'voices', 'faq']))
@@ -119,7 +119,7 @@ export const portalDocSchema = z
       .strict()
       .nullable(),
     film: uuidSchema.nullable(),
-    search: z
+    searchWords: z
       .object({ title: z.string().max(160), line: z.string().max(320) })
       .strict(),
     stages: z

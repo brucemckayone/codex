@@ -896,6 +896,12 @@ export interface CourseDashboardData {
   course: JourneyCourseSummary;
   enrollment: JourneyEnrollment;
   stages: JourneyStage[];
+  /**
+   * What was taken out of the portal since and is still theirs: the stages it
+   * stood in, holding only that. No part of the path, so never counted in how
+   * far they have come. Left out when there is nothing.
+   */
+  kept?: JourneyStage[];
   completions: PracticeCompletionRecord[];
 }
 
@@ -1646,6 +1652,11 @@ export interface JourneyCoursePage {
   course: JourneyCourseView;
   stages: JourneyStageView[];
   testimonials: JourneyTestimonialView[];
+  /**
+   * Its creator took it off sale, and its page says so: nothing on it sells,
+   * and it is in no list. Left out of one that is on sale.
+   */
+  offSale?: true;
   /**
    * The CDN base a page-kit block resolves a page-image `ImageRef` against
    * (`resolvePageImageUrl`, contract amendment A3 of

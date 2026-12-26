@@ -37,7 +37,7 @@ const full = (): PortalDoc => ({
     picture: { key: 'a/b/guide', w: null, h: null },
   },
   voices: [{ text: 'It held.', by: 'A member' }],
-  faq: [{ q: 'When?', a: '' }],
+  faq: [{ question: 'When?', answer: '' }],
   off: ['why', 'faq'],
   page: 'today',
   choices: {
@@ -55,7 +55,7 @@ const full = (): PortalDoc => ({
   },
   cover: { key: 'a/b/cover', w: 1600, h: 900, drawn: 'marrow-1' },
   film: OTHER,
-  search: { title: '', line: '' },
+  searchWords: { title: '', line: '' },
   stages: [stage(), stage(OTHER, [])],
   price: { once: 3, monthly: null, yearly: 0, memberships: [ID] },
   ours: ['You start strong, then life gets in the way.'],

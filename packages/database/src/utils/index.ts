@@ -22,5 +22,7 @@ export * from './iso-date';
 export * from './media-item-columns';
 // Paginated query helper
 export * from './paginated-query';
+// What a portal offers, and what those inside keep of it
+export * from './portal-practices';
 // Query helper utilities
 export * from './query-helpers';
