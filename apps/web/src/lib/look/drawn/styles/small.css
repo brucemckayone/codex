@@ -506,6 +506,11 @@
 html:has([data-frame='inside']):has(.dr-foot[data-song]:not([data-small], [data-kinds]) .now--slot) div.toaster {
   bottom: calc(var(--space-16) + var(--space-6) + 4.1rem + env(safe-area-inset-bottom, 0px));
 }
+/* Over the page that is left above Up next, not on the list it speaks of. */
+html:has(.dr-sheet .un__w) div.toaster {
+  top: calc(var(--space-4) + env(safe-area-inset-top, 0px));
+  bottom: auto;
+}
 /* And out of the way of what is carried, and of where to. */
 html:has(.small__bin) div.toaster {
   visibility: hidden;
