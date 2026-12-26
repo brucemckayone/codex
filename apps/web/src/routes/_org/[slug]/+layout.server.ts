@@ -45,6 +45,7 @@ import { readOrgAppIcon } from '$lib/server/org-app-icon';
 import {
   readOrgSets,
   readOrgVersions,
+  readStanding,
   type SetsContext,
 } from '$lib/server/org-sets';
 import { requestApi } from '$lib/server/request-reads';
@@ -376,6 +377,12 @@ async function loadFrame(
   yourPortals: Promise<SidebarPortal[] | null>;
   sets: SomeSets | null;
   setsLater: Promise<SomeSets | null> | null;
+  /**
+   * Your standing by itself, on a page a look draws that waits for no set
+   * (Explore): its cards are worded by it, and in `setsLater` it comes after
+   * the slowest of the thirteen. The same reads, asked once in a request.
+   */
+  standingLater: ReturnType<typeof readStanding> | null;
   lastKind: string | null;
 }> {
   const readSets = !!user && !place.studio;
@@ -420,6 +427,10 @@ async function loadFrame(
     inside,
     sets,
     setsLater: later,
+    standingLater:
+      later && place.stages && drawn.length === 0
+        ? readStanding(api, org.id)
+        : null,
     lastKind: lastKindOf((name) => cookies.get(name)) ?? null,
     sidebarFold: parseSidebarFold(cookies.get(SIDEBAR_FOLD_COOKIE)),
     yourPortals: inside

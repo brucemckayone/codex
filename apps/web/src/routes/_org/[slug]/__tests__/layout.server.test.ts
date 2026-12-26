@@ -71,8 +71,12 @@ vi.mock('$lib/server/api', () => ({
     },
     tiers: { list: tiersListMock },
     account: { getPurchaseHistory: getPurchaseHistoryMock },
-    subscription: { listMyCourseSubscriptions: listMyCourseSubscriptionsMock },
+    subscription: {
+      listMyCourseSubscriptions: listMyCourseSubscriptionsMock,
+      getCurrent: async () => null,
+    },
     access: {
+      listPiecesOpenedByPortals: async () => [],
       getUserLibrary: getUserLibraryMock,
       listEnrolledCourses: listEnrolledCoursesMock,
       listEnrolledJourneys: listEnrolledJourneysMock,
@@ -870,6 +874,35 @@ describe('org layout load — the sets wait only on a place drawn from them', ()
     expect(Object.keys(later ?? {})).toEqual(
       expect.arrayContaining(['catalogue', 'standing', 'activity'])
     );
+  });
+
+  it('hands your standing on by itself where a look draws Explore, whatever the rest waits for', async () => {
+    const slug = 'of-blood-and-bones';
+    const at = (look: string, routeId: string) => {
+      getPublicInfoMock.mockResolvedValue({
+        ...publicOrg(),
+        slug,
+        brandFineTune: { tokenOverrides: JSON.stringify({ 'org-look': look }) },
+      });
+      return runLoad(baseInput({ slug, userId: 'user-9', routeId }));
+    };
+    const EXPLORE = '/_org/[slug]/(space)/explore';
+    isFollowingMock.mockResolvedValue({ following: true });
+    // The kinds never come, and the one piece with them.
+    getPublicContentMock.mockReturnValue(new Promise(() => {}));
+
+    const { standingLater } = await at('drawn', EXPLORE);
+    expect(await standingLater).toMatchObject({
+      ok: true,
+      value: { following: true },
+    });
+    // The gate, the sets and this are one question.
+    expect(isFollowingMock).toHaveBeenCalledTimes(1);
+
+    // Among the sets where a place waits for some; and no other space has it.
+    const portals = await at('drawn', '/_org/[slug]/(space)/portals');
+    expect(portals.standingLater).toBeNull();
+    expect((await at('today', EXPLORE)).standingLater).toBeNull();
   });
 
   it('nothing is read for a signed-in visitor who is not inside', async () => {
