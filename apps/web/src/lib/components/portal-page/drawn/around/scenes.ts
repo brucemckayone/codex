@@ -39,7 +39,7 @@ export type StopKind =
   | 'guide'
   | 'voices'
   | 'price'
-  | 'then'
+  | 'paid'
   | 'faq'
   | 'end';
 export interface StopHere {

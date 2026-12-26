@@ -34,6 +34,7 @@
   import type { DocPractice, DocStage } from '$lib/portals/sales/document';
   import Cover from '../Cover.svelte';
   import { keepDrawn } from '../keep-drawn.svelte';
+  import { priceWidth, widestWord } from '../letters';
   import { type DrawnPageProps, OFFER_PARAM } from '../props';
   import { gatheringColours } from './colours';
   import { startGathering } from './gathering';
@@ -42,12 +43,10 @@
     FEW,
     minutesOf,
     MOST,
-    priceWidth,
     smaller,
     strandsOf,
     tellStages,
     titleOf,
-    widestWord,
   } from './words';
 
   const { doc, brand, signedIn, links, guideImage, film }: DrawnPageProps = $props();

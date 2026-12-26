@@ -2,8 +2,8 @@
  * A page can ask for a dozen photographs, and be left before they come. None
  * may go on loading, and none may keep its memory.
  */
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { withBitmap } from './bitmap';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fileFor, withBitmap } from './bitmap';
 
 const close = vi.fn();
 const fetched = vi.fn();
@@ -59,4 +59,20 @@ it('takes no error page for a picture', async () => {
   const { signal } = new AbortController();
   await expect(withBitmap('/a.webp', signal, use)).rejects.toThrow('404');
   expect(use).not.toHaveBeenCalled();
+});
+
+describe('which of its files is asked for', () => {
+  const kept = 'http://cdn/a/2400x1600-0a1b2c3d/lg.webp';
+
+  it('is the large one only where it is drawn large', () => {
+    expect(fileFor(kept, 780)).toBe(kept);
+    expect(fileFor(kept, 1440)).toBe(kept.replace('/lg.', '/xl.'));
+  });
+
+  it('is the one there is, of an older picture or somebody else’s', () => {
+    expect(fileFor('http://cdn/a/old/lg.webp', 2880)).toBe(
+      'http://cdn/a/old/lg.webp'
+    );
+    expect(fileFor('/a/photo.jpg', 2880)).toBe('/a/photo.jpg');
+  });
 });

@@ -337,7 +337,7 @@ export function measure(
     sill,
     places,
     back,
-    depths: depthsOf({ H, end, whole, beside, overs: places, low, back }),
+    depths: depthsOf({ H, end, whole, beside, overs, low, back }),
     bands,
     way,
     lines: linesOf(root, read, stages, was),
@@ -526,12 +526,12 @@ function depthsOf(at: {
   end: number;
   whole: Box;
   beside: Beside | null;
-  overs: Place[];
+  /** The stages themselves, not the openings in their walls: it darkens over the whole of each. */
+  overs: readonly Part[];
   low: Box;
   back: Box;
 }): Layout['depths'] {
-  const { H, end, whole, beside, low, back } = at;
-  const overs = at.overs.filter((o) => o.kind === 'over');
+  const { H, end, whole, beside, overs, low, back } = at;
   const wanted: (readonly [number, number])[] = [
     [0, 0],
     [whole.t, 0.05],

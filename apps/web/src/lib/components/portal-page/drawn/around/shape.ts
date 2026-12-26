@@ -26,6 +26,13 @@ const own = (seed: number, i: number): number => {
   const v = Math.sin(seed * 127.1 + i * 311.7) * 43758.5453;
   return v - Math.floor(v);
 };
+/** Each point of a ring lies this way from its middle. */
+const WAYS = Array.from({ length: N }, (_, i) => (i / N) * TURN);
+const COS = Float64Array.from(WAYS, Math.cos);
+const SIN = Float64Array.from(WAYS, Math.sin);
+/** N is a power of two, so this goes round without a division. */
+const LAST = N - 1;
+
 /** Evened out a little, three times. */
 function even(r: Ring): Ring {
   let from = r;
@@ -33,7 +40,7 @@ function even(r: Ring): Ring {
     const to = new Float32Array(N);
     for (let i = 0; i < N; i++) {
       let sum = 0;
-      for (let j = -4; j <= 4; j++) sum += from[(i + j + N) % N];
+      for (let j = -4; j <= 4; j++) sum += from[(i + j) & LAST];
       to[i] = sum / 9;
     }
     from = to;
@@ -45,7 +52,24 @@ export function outside(r: Ring, last: Ring, gap: number): Ring {
   return even(r.map((v, i) => Math.max(v, last[i] + gap)));
 }
 
-export function ring(
+/**
+ * The page is read again when its letters have come, and when the guide's
+ * photograph has. Most of its shapes are the same then, and each is 512 points
+ * drawn many times over: so the last ones are kept. None is ever written to.
+ */
+const kept = new Map<string, Ring>();
+const KEEP = 400;
+export function ring(...of: Parameters<typeof cutOut>): Ring {
+  const key = JSON.stringify(of);
+  const had = kept.get(key);
+  if (had) return had;
+  if (kept.size >= KEEP) kept.clear();
+  const own = cutOut(...of);
+  kept.set(key, own);
+  return own;
+}
+
+function cutOut(
   c: Point,
   rects: readonly Rect[],
   runs: readonly Run[],
@@ -66,8 +90,32 @@ export function ring(
         ([x, y]) => (x - c[0]) * Math.cos(w) + (y - c[1]) * Math.sin(w)
       )
     );
-    return { w, h: reach + off, bow: bow / 1000 / size };
+    return { w, h: reach + off, bow: bow / 1000 / size, at: Number.NaN };
   });
+  /** How far off each side is, every way; -1 where it cannot be met. Worked out again only when the side has moved. */
+  const met = sides.map(() => new Float64Array(N));
+  function meet(side: (typeof sides)[number], far: Float64Array): void {
+    if (side.at === side.h) return;
+    side.at = side.h;
+    for (let i = 0; i < N; i++) {
+      const g = Math.cos(WAYS[i] - side.w);
+      if (g < 0.03) {
+        far[i] = -1;
+        continue;
+      }
+      const k = Math.sin(WAYS[i] - side.w);
+      let v = side.h / g;
+      for (let n = 0; n < 4; n++) {
+        const bowed = clamp(
+          side.bow * (v * k) ** 2,
+          -2.2 * side.h,
+          0.45 * side.h
+        );
+        v = Math.max(20, (side.h - bowed) / g);
+      }
+      far[i] = v;
+    }
+  }
   const [p1, p2, p3, p4] = [20, 21, 22, 23].map((i) => own(seed, i) * TURN);
   const f = 1 / size;
   const strays = (x: number, y: number) =>
@@ -92,39 +140,27 @@ export function ring(
   /** Every side as a run of its own, and where two meet the corner is worn away. */
   const drawn = (): Ring => {
     const r = new Float32Array(N);
+    sides.forEach((side, j) => {
+      meet(side, met[j]);
+    });
     for (let i = 0; i < N; i++) {
-      const a = (i / N) * TURN;
-      const all: number[] = [];
-      for (const side of sides) {
-        const g = Math.cos(a - side.w);
-        const k = Math.sin(a - side.w);
-        if (g < 0.03) continue;
-        let v = side.h / g;
-        for (let n = 0; n < 4; n++) {
-          const bowed = clamp(
-            side.bow * (v * k) ** 2,
-            -2.2 * side.h,
-            0.45 * side.h
-          );
-          v = Math.max(20, (side.h - bowed) / g);
-        }
-        all.push(v);
-      }
-      const near = Math.min(1e9, ...all);
-      const sum = all.reduce((s, v) => s + Math.exp(-(v - near) / worn), 0);
+      let near = 1e9;
+      for (const far of met) if (far[i] >= 0 && far[i] < near) near = far[i];
+      let sum = 0;
+      for (const far of met)
+        if (far[i] >= 0) sum += Math.exp(-(far[i] - near) / worn);
       r[i] = near - worn * Math.log(sum);
-      r[i] += strays(r[i] * Math.cos(a) + c[0], r[i] * Math.sin(a) + c[1]);
+      r[i] += strays(r[i] * COS[i] + c[0], r[i] * SIN[i] + c[1]);
     }
     if (not) stayAbove(r, not);
     return even(r);
   };
   function stayAbove(r: Ring, row: Rect): void {
     for (let i = 0; i < N; i++) {
-      const a = (i / N) * TURN;
-      const down = Math.sin(a);
+      const down = SIN[i];
       if (down <= 0.02) continue;
       const v = (row.t - 14 * size - c[1]) / down;
-      const x = v * Math.cos(a) + c[0];
+      const x = v * COS[i] + c[0];
       const far = Math.max(row.l - x, x - row.r, 0);
       r[i] = Math.min(r[i], v + far * 0.35);
     }

@@ -25,19 +25,30 @@ let asked: FrameRequestCallback[] = [];
 let still = false;
 let top = 0;
 let width = 1440;
+/** How far each part of the page begins below the one before it. */
+let apart = 0;
 let page: ReturnType<typeof mount> | null = null;
 
 /** Every element is a block of this size, one unit of the drawing is one pixel, and the page can be scrolled. */
 function box(this: Element): DOMRect {
   const high = this.matches('h1') ? (width < 760 ? 400 : 570) : 90;
-  const at = this.matches('.dp-gathering') ? -top : 400 - top;
+  const part = this.closest('[data-part]');
+  const before =
+    part && apart
+      ? [...document.querySelectorAll('[data-part]')].indexOf(part)
+      : 0;
+  const at = this.matches('.dp-gathering') ? -top : 400 + before * apart - top;
   return new DOMRect(60, at, 300, high);
 }
+// A page is walked here from its top to its end, frame by frame: a second or two, and many times that on a busy machine.
+vi.setConfig({ testTimeout: 60_000 });
+
 beforeEach(() => {
   asked = [];
   still = false;
   top = 0;
   width = 1440;
+  apart = 0;
   vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) =>
     asked.push(frame)
   );
@@ -182,6 +193,31 @@ it('has everything there at once when less motion is asked for', () => {
   dispatchEvent(new Event('scroll'));
   expect(rest()).toBeLessThan(3);
   expect(paths()).toEqual(before);
+});
+
+it('has the bar in the colours of the night while it is night, with less motion too', () => {
+  apart = 1600;
+  const down = () => {
+    open(PORTALS.full);
+    const bar = document.querySelector('.dock');
+    const seen: boolean[] = [];
+    for (top = 0; top < 14_000; top += 400) {
+      dispatchEvent(new Event('scroll'));
+      rest();
+      seen.push(!!bar?.classList.contains('night'));
+    }
+    if (page) unmount(page);
+    page = null;
+    top = 0;
+    return seen;
+  };
+  const moving = down();
+  still = true;
+  const calm = down();
+  expect(moving.filter(Boolean).length).toBeGreaterThan(2);
+  // Only at the turn itself may they differ: there the light is on its way, or there already.
+  const differ = calm.filter((night, i) => night !== moving[i]);
+  expect(differ.length).toBeLessThan(3);
 });
 
 it('places a stage that is told anew as if it had never been anything else', () => {

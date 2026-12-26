@@ -1,4 +1,5 @@
 /** What every drawn sales page is given, whichever one it is. */
+import type { PortalWorldId } from '$lib/components/ui/PortalWorld/world-model';
 import type { PortalDocument } from '$lib/portals/sales/document';
 import type { DrawnBrand } from './brand';
 
@@ -16,6 +17,8 @@ export interface DrawnPageProps {
    * keeps its room.
    */
   film: { label: string; play: () => void } | null;
+  /** The weather the creator chose for the portal, for a page that has any. */
+  world?: PortalWorldId | null;
 }
 
 export interface DrawnLinks {
