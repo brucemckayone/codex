@@ -125,7 +125,10 @@ beforeEach(async () => {
   ) {
     if (paused) later(this, 'play');
     // Played again, one that has ended begins from its start.
-    if (ended) time = 0;
+    if (ended) {
+      time = 0;
+      later(this, 'timeupdate');
+    }
     ended = false;
     paused = false;
   });
@@ -246,6 +249,8 @@ test('near its end: only it is finished, not the next one', async () => {
   expect(kept('b')).toEqual([]);
 });
 
+// Red on what was live until a861559d2: there the one that had ended was played
+// and paused once more in the hand-over, and the next one's place became 0.
 test('it ends and the next one begins by itself: the end is its own', async () => {
   player.queue = [piece('b')];
   // An element that has ended stands still, and says so to the player first.
