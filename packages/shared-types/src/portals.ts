@@ -230,6 +230,8 @@ export interface OpenPortal {
   id: string;
   state: PortalState;
   slug: string;
+  /** Shown on the space's landing page. */
+  onFront: boolean;
   /** What the next save has to send back; 0 when nothing was ever saved. */
   rev: number;
   /** Null when nothing waits. */
