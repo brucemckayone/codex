@@ -56,7 +56,6 @@
 
   // ── What is shown ───────────────────────────────────────────────────
   const tiers = $derived([...(data.tiers ?? [])]);
-  let by = $state<BillingInterval>(page.url.searchParams.get('billingInterval') === 'year' ? 'year' : 'month');
   /** The plan somebody chose by name, or was refused; until then theirs, else the one that is suggested. */
   let picked = $state<string | null>(null);
 
@@ -67,6 +66,9 @@
     orgId: () => data.org.id,
     returnUrl: () => page.url.href,
   });
+  /** By the month or by the year: as the address says, else as they pay now. */
+  const asked = page.url.searchParams.get('billingInterval');
+  let by = $state<BillingInterval>(asked === 'year' || asked === 'month' ? asked : (standing.billingInterval ?? 'month'));
   const checkout = createCheckout({
     standing,
     tiers: () => tiers,

@@ -563,6 +563,109 @@ describe('for somebody who has one', () => {
   });
 });
 
+describe('their own price', () => {
+  const price = () =>
+    heart()
+      ?.querySelector('.pn-price')
+      ?.textContent?.replace(/\s+/g, ' ')
+      .trim();
+  const has = (more: Record<string, unknown>, tiers = [SOUL]) =>
+    show(
+      {
+        isAuthenticated: true,
+        tiers,
+        currentSubscription: holds('Soul Path', more),
+      },
+      true
+    );
+
+  it('is the year’s for somebody who pays by the year, and so are the others’', async () => {
+    await has({ billingInterval: 'year', amountCents: 14400 }, [
+      SOUL,
+      ...SEVERAL,
+    ]);
+    expect(heart()?.textContent).toContain(m.drawn_plans_is_yours());
+    expect(price()).toBe('£144 a year');
+    expect(heart()?.textContent).toContain('That is £12 a month, 20% less.');
+    test('tier-cta-switch', plan('Crown') ?? root)[0]?.click();
+    await settle();
+    expect(
+      server.previewSubscriptionTierChange.mock.calls[0]?.[0]
+    ).toMatchObject({ billingInterval: 'year' });
+  });
+
+  it('is what they pay, and not what the plan costs since', async () => {
+    // It went from £12 to £15; theirs moves later.
+    await has({ amountCents: 1200 });
+    expect(heart()?.textContent).toContain(m.drawn_plans_is_yours());
+    expect(price()).toBe('£12 a month');
+    // What a year saves is worked out from the list, so it is not said here.
+    expect(heart()?.textContent).not.toContain('% less');
+  });
+
+  it('is what they pay now while a cheaper plan waits, and not the next bill', async () => {
+    await show(
+      {
+        isAuthenticated: true,
+        tiers: SEVERAL,
+        currentSubscription: holds('Crown', {
+          amountCents: 500,
+          heldAmountCents: 2800,
+          pendingTierChange: {
+            kind: 'plan',
+            tierId: 'Root',
+            tierName: 'Root',
+            amountCents: 450,
+            billingInterval: 'month',
+            effectiveAt: '2027-01-12T00:00:00.000Z',
+            laterPrice: null,
+          },
+        }),
+      },
+      true
+    );
+    expect(price()).toBe('£28 a month');
+    // The one it goes to, at what the move says it will be.
+    choose('Root');
+    expect(price()).toBe('£4.50 a month');
+  });
+
+  it('says what they pay beside the price of paying the other way', async () => {
+    await has({ amountCents: 1200 });
+    choose(m.drawn_mb_offer_a_year());
+    expect(price()).toBe('£144 a year');
+    expect(heart()?.textContent).not.toContain(m.drawn_plans_is_yours());
+    expect(heart()?.textContent).toContain(
+      m.drawn_plans_you_pay({ price: '£12 a month' })
+    );
+  });
+
+  it('is not said when it was not read: only that it is theirs', async () => {
+    await has({ amountCents: undefined });
+    expect(heart()?.textContent).toContain(m.drawn_plans_is_yours());
+    expect(price()).toBeUndefined();
+    expect(heart()?.textContent).not.toMatch(/£\d+ a month/);
+  });
+
+  it('stands in the list too, once another plan is in the middle', async () => {
+    await has({ amountCents: 1200 }, [SOUL, ...SEVERAL]);
+    choose('Crown');
+    expect(price()).toBe('£30 a month');
+    expect(plan('Soul Path')?.textContent).toContain('£12 a month');
+    expect(plan('Soul Path')?.textContent).not.toContain('£15');
+    expect(plan('Root')?.textContent).toContain('£5 a month, or £50 a year');
+  });
+
+  it('opens by the way the address says, whatever theirs is', async () => {
+    at.url = new URL(`${at.url}?billingInterval=month`);
+    await has({ billingInterval: 'year', amountCents: 14400 });
+    expect(price()).toBe('£15 a month');
+    expect(heart()?.textContent).toContain(
+      m.drawn_plans_you_pay({ price: '£144 a year' })
+    );
+  });
+});
+
 describe('a portal to keep', () => {
   const way = () => root.querySelector('[data-way="portal"]');
   const named = () =>
@@ -728,7 +831,7 @@ describe('a payment that is due, or looked into', () => {
       {
         isAuthenticated: true,
         tiers: SEVERAL,
-        currentSubscription: holds('Root', more),
+        currentSubscription: holds('Root', { amountCents: 500, ...more }),
       },
       true
     );

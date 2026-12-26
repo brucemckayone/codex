@@ -3,7 +3,7 @@
  * stands, and the words on its button. Pure: the prices are the app's
  * (`$lib/pricing/offer`), and so is every standing (`plan-state`).
  */
-import { andList } from '$lib/membership/plan';
+import { andList, priceWords } from '$lib/membership/plan';
 import type { JourneyCardView } from '$lib/page-builder';
 import {
   type BillingInterval,
@@ -11,6 +11,7 @@ import {
   tierPrice,
 } from '$lib/pricing/offer';
 import type { PlanState } from '$lib/pricing/plan-state';
+import type { Standing } from '$lib/pricing/standing.svelte';
 import type { SubscriptionTier } from '$lib/types';
 import {
   formatDate,
@@ -48,6 +49,47 @@ export function priceOf(
           ? m.drawn_mb_offer_or_year({ year, percent })
           : m.drawn_mb_offer_or_year_plain({ year }),
   };
+}
+
+type Held = Pick<Standing, 'billingInterval' | 'paysCents'>;
+
+/** "£12 a month": what they pay, in Membership's own words for it; null when it is not known. */
+export const theirPrice = ({
+  billingInterval,
+  paysCents,
+}: Held): string | null =>
+  billingInterval === null || paysCents === null
+    ? null
+    : priceWords(paysCents, billingInterval, formatPriceSaid);
+
+/**
+ * What a plan costs this person, by the month or by the year. Theirs is what
+ * they pay, which need not be the list's price: somebody who joined before it
+ * went up pays the old one for a while. Null where that is not known, and never
+ * the list's in its place. A plan a move goes to costs what the move says; every
+ * other one, and theirs paid the other way, what they would pay for it today.
+ */
+export function priceHere(
+  tier: SubscriptionTier,
+  by: BillingInterval,
+  { current, move }: Pick<PlanState, 'current' | 'move'>,
+  held: Held
+): ReturnType<typeof priceOf> | null {
+  const list = priceOf(tier, by);
+  if (move)
+    return { ...list, sum: formatPriceSaid(move.amountCents), or: null };
+  if (!current) return list;
+  const { billingInterval, paysCents } = held;
+  // What a year saves is worked out from the list, so it is true at that alone.
+  const or =
+    billingInterval !== null && paysCents === tierPrice(tier, billingInterval)
+      ? list.or
+      : null;
+  if (billingInterval !== null && by !== billingInterval)
+    return { ...list, or };
+  return paysCents === null
+    ? null
+    : { ...list, sum: formatPriceSaid(paysCents), or };
 }
 
 /** "£15 a month, or £144 a year". */
