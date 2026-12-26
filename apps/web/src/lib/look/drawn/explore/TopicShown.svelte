@@ -140,7 +140,7 @@
     onScrollFrame(() => {
       const past = (id: string) => (document.getElementById(id)?.getBoundingClientRect().top ?? Infinity) < innerHeight * 0.4;
       at = past(underId) ? underId : past(everyId) ? everyId : streamId;
-    }, { laidOut: true })
+    })
   );
 
   const FAILED = {
