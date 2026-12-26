@@ -62,8 +62,8 @@ import {
   createOrganizationSchema,
   createPlatformImageUrlSchema,
   PLATFORM_IMAGE_URL_MESSAGE,
+  storedPricingFaqSchema,
   updateOrganizationSchema,
-  z,
 } from '@codex/validation';
 import {
   and,
@@ -229,23 +229,10 @@ const notTheActiveOwner = () =>
 /** How far down a cause chain to look (and the guard against a cycle). */
 const MAX_CAUSE_DEPTH = 5;
 
-/**
- * A stored question, by its shape alone. What a save may hold is the save's to
- * say (`pricingFaqSchema`): a row from before one of its rules is still theirs.
- */
-const storedQuestionsSchema = z.array(
-  z.object({
-    id: z.string(),
-    question: z.string(),
-    answer: z.string(),
-    order: z.number(),
-  })
-);
-
 /** Null when the text is not a list of questions. */
 function readStoredQuestions(text: string): PricingFaqItem[] | null {
   try {
-    return storedQuestionsSchema.parse(JSON.parse(text));
+    return storedPricingFaqSchema.parse(JSON.parse(text));
   } catch {
     return null;
   }
