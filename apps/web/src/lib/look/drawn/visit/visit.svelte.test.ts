@@ -67,10 +67,12 @@ beforeEach(() => {
     removeEventListener: () => {},
   }));
 });
-afterEach(() => {
+afterEach(async () => {
   for (const one of shown) unmount(one);
   shown = [];
   document.body.innerHTML = '';
+  // What watches the page hears of this a moment later, and asks `matchMedia`.
+  await new Promise((heard) => setTimeout(heard));
   vi.unstubAllGlobals();
 });
 
