@@ -109,6 +109,22 @@ describe('the places', () => {
   });
 });
 
+describe('the Studio', () => {
+  it('has the last line, for whoever has one', async () => {
+    await draw({ user: { name: 'Sam', email: 'sam@x.test', role: 'creator' } });
+    const last = [...document.querySelectorAll('.dr-menu li a')].at(-1);
+    expect(last?.getAttribute('href')).toBe('/studio');
+    expect(last?.textContent).toContain(m.nav_studio());
+  });
+
+  it('is not mentioned to anybody else', async () => {
+    await draw({
+      user: { name: 'Sam', email: 'sam@x.test', role: 'customer' },
+    });
+    expect(link('/studio')).toBeNull();
+  });
+});
+
 describe('Membership', () => {
   it('says what the cheapest one costs, to somebody without one', async () => {
     await draw({ plans });
