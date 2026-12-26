@@ -96,6 +96,8 @@ export function carryTheSun(
   }
   // They went nowhere after all, or somewhere else: it has no place there.
   complete.then(missed, () => end(0));
-  void wait(LONGEST).then(() => asked || end(FADES));
+  void wait(LONGEST).then(() => {
+    if (!asked) void end(FADES);
+  });
   return away;
 }
