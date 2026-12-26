@@ -58,7 +58,7 @@ export const forgotPasswordForm = form(
     const response = await fetch(`${authUrl}/api/auth/request-password-reset`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, redirectTo: '/reset-password' }),
+      body: JSON.stringify({ email }),
     });
 
     // A non-2xx here is a genuine transport/config failure (unknown emails
@@ -95,7 +95,7 @@ export const resetPasswordForm = form(
     const response = await fetch(`${authUrl}/api/auth/reset-password`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token, password: _password }),
+      body: JSON.stringify({ token, newPassword: _password }),
     });
 
     if (!response.ok) {

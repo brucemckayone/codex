@@ -21,6 +21,7 @@ import {
 } from './email';
 import { LINK_HOURS } from './link-hours';
 import { handlePasswordChangedHook } from './password-changed-hook';
+import { deleteSessionCopies } from './session-copies';
 import type { AuthBindings } from './types';
 import { USER_ADDITIONAL_FIELDS } from './user-fields';
 
@@ -80,6 +81,7 @@ export function createAuthInstance(options: AuthConfigOptions) {
   // Create database client with explicit environment
   // This ensures DB_METHOD and DATABASE_URL are available when Better-auth initializes
   const db = createDbClient(env);
+  const sessionCopies = createKVSecondaryStorage(env.AUTH_SESSION_KV);
 
   return betterAuth({
     database: drizzleAdapter(db, {
@@ -101,7 +103,7 @@ export function createAuthInstance(options: AuthConfigOptions) {
     // deletes them on sign-out / revocation. Every other worker's session
     // middleware reads those keys and never writes them, so there is exactly
     // one key format in the namespace. Do not add a second writer.
-    secondaryStorage: createKVSecondaryStorage(env.AUTH_SESSION_KV),
+    secondaryStorage: sessionCopies,
 
     session: {
       expiresIn: 60 * 60 * 24, // 24 hours
@@ -216,15 +218,20 @@ export function createAuthInstance(options: AuthConfigOptions) {
       requireEmailVerification: true,
       autoSignIn: true,
       resetPasswordTokenExpiresIn: LINK_HOURS.resetPassword * 60 * 60,
-      sendResetPassword: async ({ user, url }) => {
+      sendResetPassword: async ({ user, token }) => {
         // Fire-and-forget for the same reason as sendVerificationEmail above:
         // never block the auth HTTP response on external email delivery.
         executionCtx.waitUntil(
-          sendPasswordResetEmail(env, user, url).catch(() => {
+          sendPasswordResetEmail(env, user, token).catch(() => {
             // Delivery failures are captured in the notifications audit log.
           })
         );
       },
+      // Whoever knew the old password is signed out with it, on every device.
+      // BetterAuth awaits `onPasswordReset`, then deletes the sessions' rows.
+      onPasswordReset: ({ user }) =>
+        deleteSessionCopies(db, sessionCopies, user.id),
+      revokeSessionsOnPasswordReset: true,
     },
     // `role` is never client-settable (Codex-cslai): see user-fields.ts.
     user: { additionalFields: USER_ADDITIONAL_FIELDS },
@@ -237,6 +244,9 @@ export function createAuthInstance(options: AuthConfigOptions) {
         await handlePasswordChangedHook(env, ctx);
       }),
     },
+    // Paths the app does not use are closed: identity-api changes somebody's
+    // details, and no page lists their sessions.
+    disabledPaths: ['/update-user', '/list-sessions'],
     secret: env.BETTER_AUTH_SECRET,
     baseURL: env.WEB_APP_URL,
     trustedOrigins: [
