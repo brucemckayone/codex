@@ -128,7 +128,7 @@
   <section
     id="start"
     class="room first"
-    style:--room={hex(first.wall[0])}
+    style:--own-wall={hex(first.wall[0])}
     data-part="start"
     aria-labelledby="title"
     tabindex="-1"
@@ -194,7 +194,7 @@
     <section
       id="stage-{i + 1}"
       class="room stage"
-      style:--room={hex(first.wall[i + 1])}
+      style:--own-wall={hex(first.wall[i + 1])}
       data-part="stage-{i + 1}"
       aria-labelledby="n{i + 1}"
       tabindex="-1"
@@ -206,8 +206,9 @@
             class={nameSize(stage.name)}
             style:--em={widestWord(stage.name, track).toFixed(2)}
           >
-            {#if n > 1}<span class="n" aria-hidden="true">{stage.num}</span>
-              <span class="vh">Stage {i + 1} of {n}: </span>{/if}{stage.name}
+            {#if n > 1}<span class="n" aria-hidden="true">{stage.num}</span><span class="vh"
+                >Stage {i + 1} of {n}:
+              </span>{/if}{stage.name}
           </h2>
           {#if stage.gloss}<p class="gloss">{stage.gloss}</p>{/if}
           {#if stage.about}<p class="about">{stage.about}</p>{/if}
@@ -370,6 +371,10 @@
                 <i data-on={i === at ? '' : undefined} data-past={out || i < at ? '' : undefined}></i>
               {/each}
             </span>
+            {#if at >= 0 && !out}
+              <span class="num on-wide" aria-hidden="true">{doc.stages[at].num}</span>
+              <span class="num on-tall">{at + 1} of {n}</span>
+            {/if}
           {:else}<span class="num">{at < 0 ? cap(plural(n, 'stage')) : `${at + 1} of ${n}`}</span>{/if}
           <span class="name">
             {#if out}After the last door{:else}{doc.stages[at]?.name ?? 'The way in'}{/if}

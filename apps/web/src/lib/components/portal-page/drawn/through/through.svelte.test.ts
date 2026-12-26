@@ -264,6 +264,50 @@ it('has the weather the creator chose, and water when they chose none', () => {
   expect(paint.worlds).toEqual(['night', 'water']);
 });
 
+describe('the picture of the first stage', () => {
+  const first = () => {
+    const el = document.querySelector<HTMLElement>('.seen');
+    return el?.style.visibility === 'visible' ? Number(el.style.opacity) : 0;
+  };
+  /** Opens a portal whose stages all have a picture, and lets those near you come. */
+  async function hung() {
+    vi.stubGlobal('fetch', async () => ({ ok: true, blob: async () => null }));
+    vi.stubGlobal('createImageBitmap', async () => ({
+      width: 800,
+      height: 600,
+      close() {},
+    }));
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    const props = open(PORTALS.full);
+    props.doc = {
+      ...props.doc,
+      stages: props.doc.stages.map((stage) => ({ ...stage, image: '/a.jpg' })),
+    };
+    flushSync();
+    settle();
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    settle();
+    expect(document.querySelectorAll('.seen canvas').length).toBeGreaterThan(0);
+  }
+
+  it('leaves the way open while you stand before it, and hangs there with your first steps', async () => {
+    await hung();
+    expect(first()).toBe(0);
+    const seen: number[] = [];
+    for (let y = 0; y < roomAt(1); y += 40) {
+      scrollTo(y);
+      seen.push(first());
+    }
+    expect(Math.max(...seen)).toBeGreaterThan(0.95);
+  });
+
+  it('is there at once for whoever asks for less motion', async () => {
+    still = true;
+    await hung();
+    expect(first()).toBe(1);
+  });
+});
+
 it('walks in by itself for whoever asks, and stops when they scroll', () => {
   open(PORTALS.full);
   settle();

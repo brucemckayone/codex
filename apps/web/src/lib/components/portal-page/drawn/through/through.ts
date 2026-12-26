@@ -380,8 +380,11 @@ function through(
         coming = true;
       }
       const shown = d > 0.4 && d < 1.7 && pic.tint;
+      // From outside you see all the way through, one doorway in the other. The first picture comes with your first steps; whoever has less motion takes none, and has it at once.
+      const begun = pic.room || calm ? 1 : smooth(0.02, 0.14, cam);
       pic.seen = shown
         ? (d > 1 ? 1 - smooth(1.12, 1.6, d) : smooth(0.5, 0.86, d)) *
+          begun *
           (1 - dim) *
           smooth(0, COMING, pic.since)
         : 0;

@@ -4,7 +4,7 @@
   page's one element.
 
   Until the page has started its rooms stand one under another, each on its
-  own wall's colour (--room). Once it walks ([data-walk]) a room's wall is held
+  own wall's colour (--own-wall). Once it walks ([data-walk]) a room's wall is held
   while the way to the next goes by under it, and the next begins where the
   last is still seen: `through.ts` sets how near each is. On a wide screen the
   words stand beside the doorway; on a phone the doorway is above, and they
@@ -179,7 +179,7 @@
   .room {
     position: relative;
     z-index: 2;
-    background: var(--room);
+    background: var(--own-wall);
   }
   .wall {
     display: flex;
@@ -287,6 +287,7 @@
     border-left: 0.62rem solid currentColor;
     border-block: 0.42rem solid transparent;
   }
+  .walk-in,
   .play span,
   .more summary span {
     text-decoration: underline;
@@ -738,6 +739,13 @@
     height: 22px;
     opacity: 1;
   }
+  .where summary .num {
+    flex: none;
+    opacity: 0.8;
+  }
+  .on-tall {
+    display: none;
+  }
   .name {
     max-width: 15rem;
     overflow: hidden;
@@ -903,8 +911,12 @@
     .where summary {
       padding-inline: 0.7rem;
     }
-    .name {
+    .name,
+    .on-wide {
       display: none;
+    }
+    .on-tall {
+      display: inline;
     }
   }
   @media (min-width: 600px) and (max-width: 899px) {
