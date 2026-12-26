@@ -249,8 +249,10 @@ export function salesInputOf(
   if (on('faq'))
     add('faq', {
       items: doc.faq
-        .filter(({ q, a }) => w(q).trim() && w(a).trim())
-        .map(({ q, a }) => ({ question: q, answer: a })),
+        .filter(
+          ({ question, answer }) => w(question).trim() && w(answer).trim()
+        )
+        .map(({ question, answer }) => ({ question, answer })),
     });
   add('pricing', today ? { heading: own.priceTitle, body: own.priceText } : {});
 

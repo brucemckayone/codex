@@ -25,13 +25,14 @@ vi.mock('$app/environment', () => ({ browser: true, dev: false }));
 const invalidate = vi.hoisted(() => vi.fn(async () => {}));
 /** What the page asked to be told once it has been moved to. */
 const arrived = vi.hoisted(() => ({ tell: () => {} }));
-vi.mock('$app/navigation', () => ({
-  invalidate,
-  goto: vi.fn(),
-  afterNavigate: (told: () => void) => {
-    arrived.tell = told;
-  },
-}));
+vi.mock('$app/navigation', async () =>
+  (await import('$tests/utils/kit')).navigation({
+    invalidate,
+    afterNavigate: (told: () => void) => {
+      arrived.tell = told;
+    },
+  })
+);
 const readOn = vi.hoisted(() => ({
   readOn: vi.fn(),
   takeReadOn: vi.fn((_: string) => null as number | null),
@@ -45,6 +46,7 @@ vi.mock('$app/state', () => ({
     state: {},
     data: who,
   },
+  navigating: { to: null },
 }));
 let rows = $state<Partial<PlaybackProgress>[]>([]);
 vi.mock('$lib/collections', () => ({

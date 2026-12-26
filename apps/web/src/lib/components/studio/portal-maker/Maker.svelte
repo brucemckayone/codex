@@ -9,7 +9,6 @@
 
   @prop maker     The portal being worked on (`maker.svelte.ts`)
   @prop step      The step that is open
-  @prop onFront   It is on the landing page
   @prop acts      What the More menu does with the portal as a whole
   @prop children  A step that has no work of its own here yet
 -->
@@ -30,7 +29,6 @@
   interface Props {
     maker: Maker;
     step: MakerStep;
-    onFront: boolean;
     acts: {
       oncopy: () => void;
       onsale: (on: boolean) => void;
@@ -39,7 +37,7 @@
     };
     children?: Snippet;
   }
-  const { maker, step, onFront, acts, children }: Props = $props();
+  const { maker, step, acts, children }: Props = $props();
 
   let visitors: ReturnType<typeof PageBeside> | undefined = $state();
   let about: ReturnType<typeof WhatItIs> | undefined = $state();
@@ -96,7 +94,7 @@
     slug: maker.slug,
     state: maker.state,
     inside: maker.inside,
-    onFront,
+    onFront: maker.onFront,
   }}
   {step}
   changes={maker.changes}

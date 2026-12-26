@@ -52,6 +52,8 @@ beforeEach(() => {
     select: () => ({
       from: () => ({
         where: () => ({ limit: async () => (named() ? [{ id: COURSE }] : []) }),
+        // The portal's draft, which names nothing here.
+        innerJoin: () => ({ where: () => ({ limit: async () => [] }) }),
       }),
     }),
   };

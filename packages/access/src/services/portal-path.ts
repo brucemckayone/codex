@@ -7,7 +7,7 @@
  * today: `loadContentPlaces`, `loadPublicStages`.)
  */
 
-import type { DatabaseClient } from '@codex/database';
+import { type DatabaseClient, practiceOnOffer } from '@codex/database';
 import {
   content,
   courseStages,
@@ -15,9 +15,20 @@ import {
   stagePractices,
 } from '@codex/database/schema';
 import { and, eq, isNull, type SQL, sql } from 'drizzle-orm';
+import { onOfferOrKeptBy } from './kept-practices';
 
 /** A transaction, derived from the client's own `transaction` callback. */
 export type Tx = Parameters<Parameters<DatabaseClient['transaction']>[0]>[0];
+
+/**
+ * The portal's own page answers a visitor: it is on sale, or its creator took
+ * it off sale and it says so there (`courses.sale_ended_at`). Only the page's
+ * own reads ask this. Every list, search and checkout asks for `published`, so
+ * a portal off sale is in none of them.
+ */
+export function pageAnswers(): SQL {
+  return sql`(${courses.status} = 'published' OR ${courses.saleEndedAt} IS NOT NULL)`;
+}
 
 /**
  * The piece's half of the rule, for a query that has joined `content`:
@@ -27,8 +38,28 @@ export function onThePath(): SQL {
   return sql`(${content.deletedAt} is null and (${content.status} = 'published' or ${content.publishedAt} is not null))`;
 }
 
-/** The live portals that hold a piece in a live stage; a subquery, or awaited. */
-export function portalsHolding(db: DatabaseClient | Tx, contentId: string) {
+/**
+ * The live portals that hold a piece for this person, one they keep it in
+ * among them (`kept-practices.ts`); a subquery, or awaited.
+ */
+export function portalsHolding(
+  db: DatabaseClient | Tx,
+  userId: string,
+  contentId: string
+) {
+  return portalsWith(db, contentId, onOfferOrKeptBy(userId));
+}
+
+/**
+ * The live portals a piece is on the path of. Finishing asks this one: a
+ * practice taken out is no part of the path, so taking its tick back undoes
+ * nothing.
+ */
+export function portalsOffering(db: DatabaseClient | Tx, contentId: string) {
+  return portalsWith(db, contentId, practiceOnOffer());
+}
+
+function portalsWith(db: DatabaseClient | Tx, contentId: string, counted: SQL) {
   return db
     .selectDistinct({ courseId: courseStages.courseId })
     .from(stagePractices)
@@ -43,5 +74,5 @@ export function portalsHolding(db: DatabaseClient | Tx, contentId: string) {
       courses,
       and(eq(courses.id, courseStages.courseId), isNull(courses.deletedAt))
     )
-    .where(eq(stagePractices.contentId, contentId));
+    .where(and(eq(stagePractices.contentId, contentId), counted));
 }

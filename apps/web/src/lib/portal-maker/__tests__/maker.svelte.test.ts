@@ -43,6 +43,7 @@ const opened = (over: Partial<OpenPortal> = {}): OpenPortal => ({
   id: 'p1',
   state: 'live',
   slug: 'quiet-water',
+  onFront: true,
   rev: 3,
   draft: null,
   live: LIVE,
@@ -212,6 +213,7 @@ describe('beside the draft', () => {
     expect(portal.coverAddress).toBe(COVER);
     expect(portal.drawn?.paper).toContain('ink1-547c8414');
     expect(portal.inside).toBe(10);
+    expect(portal.onFront).toBe(true);
     expect([portal.draws, portal.shown.page]).toEqual([true, 'through']);
     const plain = start({}, { ...ORG, slug: 'studio-alpha' }).portal;
     expect([plain.draws, plain.shown.page]).toEqual([false, 'today']);

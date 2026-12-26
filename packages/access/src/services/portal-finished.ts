@@ -3,7 +3,8 @@
  * somebody recorded in it.
  *
  * THE RULE. Every practice they see on its path (`portal-path.ts`) is ticked.
- * A portal with no practices is never finished. The day is that of their last
+ * One that was taken out is not on it, and never stands in the way. A portal
+ * with no practices is never finished. The day is that of their last
  * tick, and it stays when practices are added later.
  *
  * Two more places say the same, and have to: `needsEntry` on the dashboard
@@ -11,6 +12,7 @@
  * people who finished before anything wrote it down).
  */
 
+import { practiceOnOffer, stageOnOffer } from '@codex/database';
 import {
   content,
   courseEnrollments,
@@ -84,9 +86,12 @@ export async function settleFinishedPortals(
     .from(courses)
     .innerJoin(
       courseStages,
-      and(eq(courseStages.courseId, courses.id), isNull(courseStages.deletedAt))
+      and(eq(courseStages.courseId, courses.id), stageOnOffer())
     )
-    .innerJoin(stagePractices, eq(stagePractices.stageId, courseStages.id))
+    .innerJoin(
+      stagePractices,
+      and(eq(stagePractices.stageId, courseStages.id), practiceOnOffer())
+    )
     .innerJoin(
       content,
       and(eq(content.id, stagePractices.contentId), onThePath())

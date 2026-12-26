@@ -18,7 +18,7 @@ export const blankPortal = (title = ''): PortalDoc => ({
   choices: {},
   cover: null,
   film: null,
-  search: { title: '', line: '' },
+  searchWords: { title: '', line: '' },
   stages: [],
   price: { once: null, monthly: null, yearly: null, memberships: [] },
   ours: [],

@@ -56,6 +56,7 @@ const accessSpies = {
 const journeySpies = {
   listPublishedCourses: vi.fn(),
   getCourseBySlug: vi.fn(),
+  getMovedAddress: vi.fn(),
   getContentCourses: vi.fn(),
   getCoursePage: vi.fn(),
   getCourseSellPreview: vi.fn(),
@@ -420,6 +421,7 @@ beforeEach(() => {
   journeySpies.listPublishedJourneys.mockResolvedValue([]);
   journeySpies.listEnrolledJourneys.mockResolvedValue([]);
   journeySpies.getCourseBySlug.mockResolvedValue(COURSE_SUMMARY);
+  journeySpies.getMovedAddress.mockResolvedValue({ slug: 'where-it-is-now' });
   journeySpies.getContentCourses.mockResolvedValue(CONTENT_COURSES);
   journeySpies.getCoursePage.mockResolvedValue(COURSE_PAGE);
   journeySpies.getCourseSellPreview.mockResolvedValue(SELL_PREVIEW);
@@ -942,6 +944,10 @@ describe('Cache-Control per route — declared on the policy, emitted by procedu
     [
       '/courses/by-slug',
       `/api/journeys/courses/by-slug?organizationId=${ORG_ID}&slug=${SLUG}`,
+    ],
+    [
+      '/courses/moved',
+      `/api/journeys/courses/moved?organizationId=${ORG_ID}&slug=${SLUG}`,
     ],
     [
       '/content/:contentId/courses',
@@ -1477,6 +1483,30 @@ describe('GET /api/journeys/courses/by-slug — resolve summary', () => {
     );
     expect(res.status).toBe(400);
     expect(journeySpies.getCourseBySlug).not.toHaveBeenCalled();
+  });
+});
+
+// ─── GET /api/journeys/courses/moved ─────────────────────────────────────────
+
+describe('GET /api/journeys/courses/moved — an address a portal has left', () => {
+  const path = `/api/journeys/courses/moved?organizationId=${ORG_ID}&slug=${SLUG}`;
+
+  it('says where it is now, by who asks', async () => {
+    const mine = await dispatch(buildApp(USER), getReq(path));
+    expect(await mine.json()).toEqual({ data: { slug: 'where-it-is-now' } });
+    const visitors = await dispatch(buildApp(null), getReq(path));
+    expect(visitors.status).toBe(200);
+    expect(journeySpies.getMovedAddress.mock.calls).toEqual([
+      [ORG_ID, SLUG, USER.id],
+      [ORG_ID, SLUG, null],
+    ]);
+  });
+
+  it('says null, and not an error, when no portal has left it', async () => {
+    journeySpies.getMovedAddress.mockResolvedValue(null);
+    const res = await dispatch(buildApp(null), getReq(path));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ data: null });
   });
 });
 

@@ -25,8 +25,8 @@ interface Standing {
   film: boolean;
 }
 
-/** How long an empty room waits for the page of the next piece. */
-const HOLD_MS = 2600;
+/** How long an empty room waits for the page of the next piece, at most. */
+const HOLD_MS = 10_000;
 const GROW_MS = 420;
 
 let is: Room | null = null;
@@ -37,7 +37,10 @@ let is: Room | null = null;
  */
 let shown = $state<Room | null>(null);
 let stage: Standing | null = null;
-let heldUntil = 0;
+/** The page of the next piece, once Up next has said which: the room is for that one. */
+let awaited: string | null = null;
+/** The room is empty, and waits. Ends the waiting. */
+let waits: AbortController | null = null;
 /** Puts the page as it was. */
 const undo: (() => void)[] = [];
 
@@ -139,11 +142,30 @@ function set(next: Room | null, pulled?: DOMRect): void {
   if (next === 'full' && stage?.film && phonesOwn(stage.el)) return;
   const from = pulled ?? stage?.el.getBoundingClientRect();
   is = shown = next;
+  if (!next) {
+    awaited = null;
+    waits?.abort();
+  }
   dress();
   void whole(stage?.film ?? false);
   if (next === 'cinema') scrollTo({ top: 0, behavior: 'instant' });
   flushSync();
   if (stage && from) grow(stage, from);
+}
+
+/** Nobody stands in it, so it hears for itself that they want out. */
+function wait(): void {
+  waits = new AbortController();
+  const on = { signal: waits.signal };
+  const end = () => set(null);
+  const late = setTimeout(end, HOLD_MS);
+  waits.signal.addEventListener('abort', () => clearTimeout(late));
+  addEventListener('keydown', (event) => event.key === 'Escape' && end(), on);
+  document.addEventListener(
+    'fullscreenchange',
+    () => !document.fullscreenElement && is === 'full' && end(),
+    on
+  );
 }
 
 export const room = {
@@ -158,8 +180,11 @@ export const room = {
   stand(el: HTMLElement, film: boolean): () => void {
     const mine: Standing = { el, film };
     stage = mine;
-    // It has come: the room waits for nobody any more.
-    heldUntil = 0;
+    // Another page than the one it waited for: they went there themselves.
+    const strange = awaited !== null && awaited !== location.pathname;
+    awaited = null;
+    waits?.abort();
+    if (strange) set(null);
     // The room of the one before it: a recording has no cinema.
     if (is === 'cinema' && !film) set(null);
     else if (is) dress();
@@ -169,8 +194,9 @@ export const room = {
     // Up next takes the page along (`global-player.svelte.ts`).
     addEventListener(
       'player:follow',
-      () => {
-        heldUntil = performance.now() + HOLD_MS;
+      (event) => {
+        const { detail } = event as CustomEvent<string>;
+        awaited = new URL(detail, location.href).pathname;
       },
       on
     );
@@ -198,9 +224,8 @@ export const room = {
       if (stage !== mine) return;
       stage = null;
       for (const one of undo.splice(0)) one();
-      const left = heldUntil - performance.now();
-      if (left <= 0) set(null);
-      else setTimeout(() => !stage && set(null), left);
+      if (is && awaited) wait();
+      else set(null);
     };
   },
 };

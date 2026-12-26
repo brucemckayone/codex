@@ -15,7 +15,8 @@ import { reducedMotion } from '$lib/motion/view-transition';
 
 /** How far from the pointer the colours go. */
 const REACH = '--its-reach';
-const NEAR = 'min(13rem, 34vw)';
+/** A third of the screen at most: 13rem is that much of one 612 pixels wide. */
+const near = () => (innerWidth < 612 ? '34vw' : '13rem');
 const WHOLE = '110rem';
 const GROWS = `${REACH} 1s cubic-bezier(.2, .7, .2, 1), opacity .12s`;
 const GOES = `${REACH} .7s cubic-bezier(.3, .6, .2, 1), opacity .4s .25s`;
@@ -84,8 +85,14 @@ export function takesColours(
       const asked = new Image();
       photo = asked;
       asked.src = url;
+      // A mask reads its picture across addresses, which an <img> need not be
+      // let to. Refused, a browser leaves the mask out and the bare photograph
+      // would lie there: so it is read that way first.
+      const lines = new Image();
+      lines.crossOrigin = 'anonymous';
+      lines.src = img.src;
       try {
-        await asked.decode();
+        await Promise.all([asked.decode(), lines.decode()]);
       } catch {
         return;
       }
@@ -99,7 +106,7 @@ export function takesColours(
       colours = layer;
       at(...where);
       lay();
-      img.after(layer);
+      img.insertAdjacentElement('afterend', layer);
       // Its first state is a state: from there it grows.
       void getComputedStyle(layer).opacity;
       show();
@@ -135,7 +142,7 @@ export function takesColours(
       if (x > 0 && y > 0 && x < box.width && y < box.height) {
         at(`${x}px`, `${y}px`);
       } else if (!reach) at('50%', '50%');
-      take(NEAR);
+      take(near());
     }
     function reached({ target }: FocusEvent) {
       if (!(target instanceof Element && target.matches(':focus-visible')))

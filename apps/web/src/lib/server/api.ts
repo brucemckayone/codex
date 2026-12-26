@@ -1757,6 +1757,15 @@ export function createServerApi(
           )}&slug=${encodeURIComponent(slug)}`
         ),
 
+      /** Where a portal that has left this address is now (null if none has). */
+      movedPortal: (organizationId: string, slug: string) =>
+        request<{ slug: string } | null>(
+          'access',
+          `/api/journeys/courses/moved?organizationId=${encodeURIComponent(
+            organizationId
+          )}&slug=${encodeURIComponent(slug)}`
+        ),
+
       /**
        * Public: the PUBLISHED course(s) that include a content item as a
        * practice — the standalone content page's journey cross-link (F19/F20).

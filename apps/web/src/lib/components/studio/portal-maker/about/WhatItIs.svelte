@@ -46,7 +46,7 @@
 
   // Asked once: it must not shut on somebody who has just emptied it.
   // svelte-ignore state_referenced_locally
-  const searchWritten = !!(desk.doc.search.title || desk.doc.search.line);
+  const searchWritten = !!(desk.doc.searchWords.title || desk.doc.searchWords.line);
 
   let nameBox: ReturnType<typeof WordBox> | undefined = $state();
   let lineBox: ReturnType<typeof WordBox> | undefined = $state();
@@ -66,8 +66,8 @@
     });
   const writeSearch = (field: 'title' | 'line') => (words: string) =>
     desk.edit((d) => {
-      d.search[field] = words;
-    }, `search.${field}`);
+      d.searchWords[field] = words;
+    }, `searchWords.${field}`);
 </script>
 
 <div class="about">
@@ -139,14 +139,14 @@
     <WordBox
       label={m.portal_maker_about_search_title()}
       ask={doc.title}
-      value={doc.search.title}
+      value={doc.searchWords.title}
       limit={LIMIT.searchTitle}
       onwrite={writeSearch('title')}
     />
     <WordBox
       label={m.portal_maker_about_search_line()}
       ask={doc.line}
-      value={doc.search.line}
+      value={doc.searchWords.line}
       limit={LIMIT.searchLine}
       onwrite={writeSearch('line')}
     />

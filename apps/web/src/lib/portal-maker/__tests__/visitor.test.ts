@@ -22,13 +22,13 @@ const doc = (over: Partial<PortalDoc> = {}): PortalDoc => ({
     picture: null,
   },
   voices: [{ text: 'It changed my nights.', by: 'Ana' }],
-  faq: [{ q: 'How long is it?', a: 'Ten nights.' }],
+  faq: [{ question: 'How long is it?', answer: 'Ten nights.' }],
   off: [],
   page: null,
   choices: {},
   cover: null,
   film: null,
-  search: { title: '', line: '' },
+  searchWords: { title: '', line: '' },
   stages: [
     {
       id: 's1',

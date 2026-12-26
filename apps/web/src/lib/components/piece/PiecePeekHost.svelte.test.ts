@@ -20,6 +20,7 @@ const nav = vi.hoisted(() => ({
 vi.mock('$app/navigation', () => nav);
 vi.mock('$app/state', () => import('./__fixtures__/peek-page.mock.svelte'));
 
+import DialogHarness from '$lib/components/ui/Dialog/DialogHarness.test.svelte';
 import { peekState } from '$lib/piece/peek-state.svelte';
 import { setPageState } from './__fixtures__/peek-page.mock.svelte';
 import PiecePeekHost from './PiecePeekHost.svelte';
@@ -204,5 +205,50 @@ describe('PiecePeekHost: an open peek is modal, as its aria-modal says', () => {
     if (component) await unmount(component);
     component = null;
     expect(covered()).toEqual([]);
+  });
+});
+
+describe('PiecePeekHost: Escape puts away one thing', () => {
+  /** Pressed where the focus is, as a key is. */
+  const pressEscape = () => {
+    (document.activeElement ?? document.body).dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Escape',
+        bubbles: true,
+        cancelable: true,
+      })
+    );
+    flushSync();
+  };
+
+  test('a dialog over the peek first, and the peek with the next one', async () => {
+    const back = vi.spyOn(history, 'back').mockImplementation(() => {});
+    nav.preloadData.mockResolvedValue({
+      type: 'loaded',
+      status: 200,
+      data: {},
+    });
+    render(() => Promise.resolve({ name: 'the piece page' }));
+    card.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 })
+    );
+    await settle();
+    expect(document.querySelector('[data-piece-peek]')).not.toBeNull();
+
+    const onOpenChange = vi.fn();
+    const dialog = mount(DialogHarness, {
+      target: document.body,
+      props: { open: true, onOpenChange },
+    });
+    await settle();
+    pressEscape();
+    expect(onOpenChange).toHaveBeenLastCalledWith(false);
+    expect(back).not.toHaveBeenCalled();
+
+    // The dialog is gone: now it is the peek's, which goes by a step Back.
+    await unmount(dialog);
+    pressEscape();
+    expect(back).toHaveBeenCalledTimes(1);
+    back.mockRestore();
   });
 });

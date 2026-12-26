@@ -160,10 +160,12 @@ export type {
   PortalPeople,
   PortalPicture,
   PortalPictureKept,
+  PortalPictureSizes,
   PortalPiece,
   PortalPieceNamed,
   PortalRow,
   PortalState,
+  PortalWords,
   PublishedPortal,
 } from './portals';
 

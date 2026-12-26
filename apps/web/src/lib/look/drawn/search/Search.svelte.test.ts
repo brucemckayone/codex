@@ -703,6 +703,31 @@ describe('where it looks', () => {
     expect(found()).toContain('smoke-low');
   });
 
+  it('is seen to change by a choice, and stands still while they type', async () => {
+    // Each line stands under the one before it.
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(
+      function (this: Element) {
+        const at = [...document.querySelectorAll('.sr li.it')].indexOf(this);
+        return new DOMRect(0, at < 0 ? 0 : 20 + at * 60, 300, 50);
+      }
+    );
+    const moved = () =>
+      vi
+        .mocked(Element.prototype.animate)
+        .mock.contexts.filter((el) => (el as Element).matches('li.it, .fl-go'))
+        .length;
+    draw();
+    await open();
+    await type('smoke');
+    await type('smok');
+    expect(moved()).toBe(0);
+    await openFilters();
+    press(button(/^Recordings/));
+    await settle();
+    expect(all('.sr li.it').length).toBe(1);
+    expect(moved()).toBeGreaterThan(0);
+  });
+
   it('keeps the topics in one order when the server’s answer comes', async () => {
     const later = Promise.withResolvers<SearchStart>();
     app.start.mockImplementation(() =>

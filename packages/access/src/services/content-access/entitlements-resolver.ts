@@ -56,6 +56,7 @@ import {
   type SQL,
   sql,
 } from 'drizzle-orm';
+import { membershipStillOpens, onOfferOrKeptBy } from '../kept-practices';
 import { portalsHolding } from '../portal-path';
 
 /**
@@ -158,6 +159,7 @@ function derivedTierGrant(userId: string, now: Date, disputed = false): SQL[] {
       : isNull(subscriptions.disputedAt),
     gt(subscriptions.currentPeriodEnd, now),
     courseStillCoveredBySubscription(),
+    membershipStillOpens(),
   ];
 }
 
@@ -332,7 +334,7 @@ export async function contentReachableViaOwnedCourse(
   userId: string,
   contentId: string
 ): Promise<boolean> {
-  const courseIds = await coursesContaining(db, contentId);
+  const courseIds = await coursesContaining(db, userId, contentId);
   if (courseIds.length === 0) return false;
 
   const entitled = await resolveCourseEntitlementsBatch(db, userId, courseIds);
@@ -349,7 +351,7 @@ export async function contentInOpenPortal(
   userId: string,
   contentId: string
 ): Promise<boolean> {
-  const held = await portalsHolding(db, contentId);
+  const held = await portalsHolding(db, userId, contentId);
   const open = await resolveCourseEntitlementsBatch(
     db,
     userId,
@@ -358,9 +360,13 @@ export async function contentInOpenPortal(
   return open.size > 0;
 }
 
-/** The courses whose live stages hold this content. */
+/**
+ * The courses whose live stages hold this content, for this person: one it was
+ * taken out of counts only while they keep it ({@link onOfferOrKeptBy}).
+ */
 async function coursesContaining(
   db: AccessQueryClient,
+  userId: string,
   contentId: string
 ): Promise<string[]> {
   const courseRows = await db
@@ -370,7 +376,8 @@ async function coursesContaining(
     .where(
       and(
         eq(stagePractices.contentId, contentId),
-        isNull(courseStages.deletedAt)
+        isNull(courseStages.deletedAt),
+        onOfferOrKeptBy(userId)
       )
     );
   return [...new Set(courseRows.map((row) => row.courseId).filter(Boolean))];
@@ -395,7 +402,7 @@ export async function courseGrantHeldByDispute(
   userId: string,
   contentId: string
 ): Promise<HeldCourseGrant | null> {
-  const courseIds = await coursesContaining(db, contentId);
+  const courseIds = await coursesContaining(db, userId, contentId);
   const held = [
     ...(await courseGrantsHeldByDispute(db, userId, courseIds)).values(),
   ];

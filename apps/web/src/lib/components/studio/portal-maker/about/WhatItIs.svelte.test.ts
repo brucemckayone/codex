@@ -299,13 +299,13 @@ describe('in a search', () => {
   it('shows its own name and line until others are written, and stays open when they go', () => {
     const { desk } = show({
       line: 'Ten nights.',
-      search: { title: 'Sleep', line: '' },
+      searchWords: { title: 'Sleep', line: '' },
     });
     const details = document.querySelector('details') as HTMLDetailsElement;
     expect(details.open).toBe(true);
     expect(labelled('The words under it').placeholder).toBe('Ten nights.');
     type(labelled('Its name in a search'), '');
-    expect(desk.doc.search.title).toBe('');
+    expect(desk.doc.searchWords.title).toBe('');
     expect(details.open).toBe(true);
   });
 });

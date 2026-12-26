@@ -33,7 +33,11 @@ import {
   ORGANIZATION_TEAM_ROLES,
 } from '@codex/constants';
 import { articleReadingSeconds } from '@codex/content';
-import { scopedNotDeleted } from '@codex/database';
+import {
+  practiceOnOffer,
+  scopedNotDeleted,
+  stageOnOffer,
+} from '@codex/database';
 import type { CourseGuide } from '@codex/database/schema';
 import {
   content,
@@ -155,10 +159,17 @@ import {
   type NextPracticeRow,
   type PickedNextPractice,
 } from './journey-card-fields';
+import { onOfferOrKeptBy } from './kept-practices';
 import { pageRevision } from './page-revision';
 import { touchPortalActivity } from './portal-activity';
+import {
+  addressLeadsElsewhere,
+  keepAddress,
+  keepPublicAddresses,
+  movedAddress,
+} from './portal-addresses';
 import { settleFinishedPortals, unfinishPortals } from './portal-finished';
-import { onThePath, portalsHolding } from './portal-path';
+import { onThePath, pageAnswers, portalsOffering } from './portal-path';
 import {
   type PortalPictureTarget,
   readPortalPicture,
@@ -211,7 +222,7 @@ function stageMediaJoin() {
  */
 function portalMatchesSearch(q: string): SQL {
   const pattern = `%${q.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
-  return sql`(${landingPages.title} ILIKE ${pattern} OR EXISTS (SELECT 1 FROM ${courseStages} WHERE ${courseStages.courseId} = ${courses.id} AND ${courseStages.deletedAt} IS NULL AND ${courseStages.name} ILIKE ${pattern}) OR EXISTS (SELECT 1 FROM ${stagePractices} INNER JOIN ${courseStages} ON ${courseStages.id} = ${stagePractices.stageId} AND ${courseStages.deletedAt} IS NULL INNER JOIN ${content} ON ${content.id} = ${stagePractices.contentId} AND ${content.status} = ${CONTENT_STATUS.PUBLISHED} AND ${content.deletedAt} IS NULL WHERE ${courseStages.courseId} = ${courses.id} AND ${content.title} ILIKE ${pattern}))`;
+  return sql`(${landingPages.title} ILIKE ${pattern} OR EXISTS (SELECT 1 FROM ${courseStages} WHERE ${courseStages.courseId} = ${courses.id} AND ${stageOnOffer()} AND ${courseStages.name} ILIKE ${pattern}) OR EXISTS (SELECT 1 FROM ${stagePractices} INNER JOIN ${courseStages} ON ${courseStages.id} = ${stagePractices.stageId} AND ${courseStages.deletedAt} IS NULL AND ${practiceOnOffer()} INNER JOIN ${content} ON ${content.id} = ${stagePractices.contentId} AND ${content.status} = ${CONTENT_STATUS.PUBLISHED} AND ${content.deletedAt} IS NULL WHERE ${courseStages.courseId} = ${courses.id} AND ${content.title} ILIKE ${pattern}))`;
 }
 
 /** A portal's picked next practice on the wire, or null (Codex-4mxee.3.4). */
@@ -577,6 +588,29 @@ export class CourseJourneyService extends BaseService {
   }
 
   /**
+   * Where a portal that has left this address is now, or null. Asked only when
+   * nothing answers at the address itself. A portal that is off every list is
+   * told only to somebody who may enter it, as {@link getCourseBySlug} is.
+   */
+  async getMovedAddress(
+    organizationId: string,
+    slug: string,
+    userId: string | null
+  ): Promise<{ slug: string } | null> {
+    try {
+      const moved = await movedAddress(this.db, organizationId, slug);
+      if (!moved) return null;
+      const told =
+        moved.open ||
+        (userId !== null &&
+          (await hasCourseEntitlement(this.db, userId, moved.courseId)));
+      return told ? { slug: moved.slug } : null;
+    } catch (error) {
+      this.handleError(error, 'getMovedAddress');
+    }
+  }
+
+  /**
    * Resolve the PUBLISHED course(s) that include a content item as a practice —
    * the standalone content page's journey cross-link (Codex-2pryk.3.10, F19/F20).
    *
@@ -620,6 +654,7 @@ export class CourseJourneyService extends BaseService {
           and(
             eq(stagePractices.contentId, contentId),
             isNull(courseStages.deletedAt),
+            practiceOnOffer(),
             eq(courses.status, CONTENT_STATUS.PUBLISHED),
             isNull(courses.deletedAt)
           )
@@ -701,7 +736,10 @@ export class CourseJourneyService extends BaseService {
         practiceId: content.id,
       })
       .from(courseStages)
-      .leftJoin(stagePractices, eq(stagePractices.stageId, courseStages.id))
+      .leftJoin(
+        stagePractices,
+        and(eq(stagePractices.stageId, courseStages.id), practiceOnOffer())
+      )
       .leftJoin(
         content,
         and(
@@ -710,12 +748,7 @@ export class CourseJourneyService extends BaseService {
           isNull(content.deletedAt)
         )
       )
-      .where(
-        and(
-          inArray(courseStages.courseId, courseIds),
-          isNull(courseStages.deletedAt)
-        )
-      )
+      .where(and(inArray(courseStages.courseId, courseIds), stageOnOffer()))
       .orderBy(
         asc(courseStages.courseId),
         asc(courseStages.sortOrder),
@@ -769,6 +802,7 @@ export class CourseJourneyService extends BaseService {
         select count(*)::int from course_stages peer
         where peer.course_id = ${courseStages.courseId}
           and peer.deleted_at is null
+          and peer.retired_at is null
           and peer.sort_order <= ${courseStages.sortOrder}
       )`;
       const held = this.db
@@ -782,6 +816,7 @@ export class CourseJourneyService extends BaseService {
             eq(stagePractices.contentId, contentId),
             scopedNotDeleted(content, creatorId),
             isNull(courseStages.deletedAt),
+            practiceOnOffer(),
             isNull(courses.deletedAt)
           )
         )
@@ -821,6 +856,7 @@ export class CourseJourneyService extends BaseService {
             eq(stagePractices.contentId, contentId),
             scopedNotDeleted(content, creatorId),
             isNull(courseStages.deletedAt),
+            practiceOnOffer(),
             isNull(courses.deletedAt),
             eq(courses.organizationId, content.organizationId)
           )
@@ -898,7 +934,10 @@ export class CourseJourneyService extends BaseService {
           and(
             eq(landingPages.organizationId, organizationId),
             eq(landingPages.slug, slug),
-            eq(landingPages.status, CONTENT_STATUS.PUBLISHED),
+            // Off sale, the portal's own page alone, which was out once: a
+            // second page of the same course is a draft of its creator's, at
+            // an address of its own.
+            sql`(${landingPages.status} = ${CONTENT_STATUS.PUBLISHED} OR ${landingPages.publishedAt} IS NOT NULL AND EXISTS (SELECT 1 FROM ${courses} WHERE ${courses.id} = ${landingPages.subjectId} AND ${courses.slug} = ${landingPages.slug} AND ${courses.saleEndedAt} IS NOT NULL AND ${courses.deletedAt} IS NULL))`,
             isNull(landingPages.deletedAt)
           )
         )
@@ -938,7 +977,7 @@ export class CourseJourneyService extends BaseService {
           and(
             eq(courses.id, pageRow.subjectId),
             eq(courses.organizationId, organizationId),
-            eq(courses.status, CONTENT_STATUS.PUBLISHED),
+            pageAnswers(),
             isNull(courses.deletedAt)
           )
         )
@@ -958,6 +997,9 @@ export class CourseJourneyService extends BaseService {
       );
 
       return {
+        ...(courseRow.status !== CONTENT_STATUS.PUBLISHED && {
+          offSale: true as const,
+        }),
         page: {
           id: pageRow.id,
           organizationId: pageRow.organizationId,
@@ -995,7 +1037,11 @@ export class CourseJourneyService extends BaseService {
           kicker: courseRow.kicker,
           lede: courseRow.lede,
           status: courseRow.status as PageStatus,
-          priceCents: courseRow.priceCents,
+          // Off sale it has no price: nobody can pay it.
+          priceCents:
+            courseRow.status === CONTENT_STATUS.PUBLISHED
+              ? courseRow.priceCents
+              : null,
           stageCount: stages.length,
           practiceCount,
           // The sell page's SHARE IMAGE (`og:image`). It has to ride the AWAITED
@@ -1250,7 +1296,7 @@ export class CourseJourneyService extends BaseService {
         .where(
           and(
             eq(courses.id, courseId),
-            eq(courses.status, CONTENT_STATUS.PUBLISHED),
+            pageAnswers(),
             isNull(courses.deletedAt)
           )
         )
@@ -1432,7 +1478,7 @@ export class CourseJourneyService extends BaseService {
       const course = await this.loadCourseSummaryById(courseId);
       if (!course) return null;
 
-      const [enrollmentRow, stages] = await Promise.all([
+      const [enrollmentRow, stages, kept] = await Promise.all([
         this.db.query.courseEnrollments.findFirst({
           where: and(
             eq(courseEnrollments.userId, userId),
@@ -1446,9 +1492,13 @@ export class CourseJourneyService extends BaseService {
           },
         }),
         this.loadStages(courseId, r2PublicUrlBase),
+        this.loadKept(userId, courseId, r2PublicUrlBase),
       ]);
 
-      const completions = await this.loadCompletions(userId, stages);
+      const completions = await this.loadCompletions(userId, [
+        ...stages,
+        ...kept,
+      ]);
 
       const enrollment: JourneyEnrollment = enrollmentRow
         ? {
@@ -1469,7 +1519,13 @@ export class CourseJourneyService extends BaseService {
             needsEntry: true,
           };
 
-      return { course, enrollment, stages, completions };
+      return {
+        course,
+        enrollment,
+        stages,
+        ...(kept.length > 0 && { kept }),
+        completions,
+      };
     } catch (error) {
       this.handleError(error, 'getCourseDashboard');
     }
@@ -1579,21 +1635,24 @@ export class CourseJourneyService extends BaseService {
 
       const stages = await this.loadStages(courseId, r2PublicUrlBase);
 
-      // Find the target practice + its stage within the loaded curriculum.
-      let stageMatch: { id: string; name: string } | null = null;
-      let practiceMatch: JourneyPractice | null = null;
-      for (const stage of stages) {
-        const practice = stage.practices.find((p) => p.slug === contentSlug);
-        if (practice) {
-          stageMatch = { id: stage.id, name: stage.name };
-          practiceMatch = practice;
-          break;
-        }
+      // The practice and its stage: on the path, or taken out of it since and
+      // kept by this person. Without the second, the access check would let
+      // them in and the player would say there is no such practice.
+      const at = (list: readonly JourneyStage[]) =>
+        list.findIndex((s) => s.practices.some((p) => p.slug === contentSlug));
+      let holding = stages[at(stages)];
+      if (!holding) {
+        const kept = await this.loadKept(userId, courseId, r2PublicUrlBase);
+        holding = kept[at(kept)];
       }
-      if (!stageMatch || !practiceMatch) return null;
+      const practiceMatch = holding?.practices.find(
+        (p) => p.slug === contentSlug
+      );
+      if (!holding || !practiceMatch) return null;
+      const stageMatch = { id: holding.id, name: holding.name };
 
       const [completions, place, own, topics] = await Promise.all([
-        this.loadCompletions(userId, stages),
+        this.loadCompletions(userId, [...stages, holding]),
         this.loadPlace(userId, practiceMatch.contentId),
         this.loadPracticeWords(practiceMatch.contentId),
         loadPieceTopics(this.db, practiceMatch.contentId),
@@ -1660,7 +1719,7 @@ export class CourseJourneyService extends BaseService {
           .onConflictDoNothing()
           .returning();
         if (!row) return null;
-        const held = await portalsHolding(tx, contentId);
+        const held = await portalsOffering(tx, contentId);
         // Before the activity: this locks the records, in id order.
         const finished = await settleFinishedPortals(
           tx,
@@ -1735,7 +1794,7 @@ export class CourseJourneyService extends BaseService {
           )
           .returning({ id: practiceCompletions.id });
         if (!gone) return false;
-        const held = await portalsHolding(tx, contentId);
+        const held = await portalsOffering(tx, contentId);
         await unfinishPortals(
           tx,
           userId,
@@ -2679,7 +2738,13 @@ export class CourseJourneyService extends BaseService {
           )
         )
         .limit(1);
-      if (!pageClash && !courseClash) return candidate;
+      if (
+        !pageClash &&
+        !courseClash &&
+        !(await addressLeadsElsewhere(tx, organizationId, candidate, null))
+      ) {
+        return candidate;
+      }
     }
     throw new ConflictError(
       'Could not find an available slug for this title — try a different title'
@@ -2867,6 +2932,7 @@ export class CourseJourneyService extends BaseService {
     // "the old sections are gone" has to wait until they really are.
     let oldSections: PageSection[] | undefined;
     let revision = '';
+    let backOnSale: string | null = null;
 
     try {
       const status: PageStatus = record.status;
@@ -2966,9 +3032,26 @@ export class CourseJourneyService extends BaseService {
               )
             )
             .limit(1);
-          if (courseClash && courseClash.id !== subjectCourseId) {
+          if (
+            (courseClash && courseClash.id !== subjectCourseId) ||
+            (await addressLeadsElsewhere(
+              tx,
+              organizationId,
+              nextSlug,
+              subjectCourseId
+            ))
+          ) {
             throw new ConflictError(`The slug "${nextSlug}" is already in use`);
           }
+        }
+        if (subjectCourseId) {
+          await keepPublicAddresses(
+            tx,
+            organizationId,
+            subjectCourseId,
+            existing,
+            { slug: nextSlug, status }
+          );
         }
 
         const publishing = status === 'published';
@@ -3011,10 +3094,11 @@ export class CourseJourneyService extends BaseService {
         revision = await pageRevision(saved);
 
         if (subjectCourseId) {
-          await this.cascadeCourseFromPage(tx, {
+          backOnSale = await this.cascadeCourseFromPage(tx, {
             organizationId,
             pageId: record.id,
             courseId: subjectCourseId,
+            wasPublished: existing.publishedAt !== null,
             status,
             slug: nextSlug,
             title: record.title,
@@ -3025,6 +3109,8 @@ export class CourseJourneyService extends BaseService {
     } catch (error) {
       this.handleError(error, 'saveJourneyPage');
     }
+    // Its offer had no way in while it was off sale, and is kept for an hour.
+    if (backOnSale) this.offers?.changed([backOnSale]);
 
     // Page images (contract amendment A3 · Codex-61zsk.10): an uploaded image
     // is referenced from ANYWHERE in `sections` as an `ImageRef = { key,
@@ -3202,6 +3288,10 @@ export class CourseJourneyService extends BaseService {
    * resolves `landing_pages.slug`), so the course follows it. A course keeping
    * its creation-time slug is what let the /explore link (course slug) and the
    * org-landing link (page slug) resolve to different URLs after a rename.
+   * It follows the page that sells it, else one that did. A second page that
+   * never went out, such as a duplicate, names nothing: its first autosave gave
+   * a live portal the copy's title and an address where nobody finds it. And
+   * of two that sell it, the one taken down hands the name to the other.
    *
    * A zero-row update means the subject course is soft-deleted or foreign: the
    * page would then claim a subject whose status/slug it cannot govern, which is
@@ -3216,6 +3306,9 @@ export class CourseJourneyService extends BaseService {
    * because the creator's payouts lapsed afterwards. A price or tier added to a
    * course that is already live is refused where it is written
    * ({@link updateJourneyOffer}, `CourseAccessService.setTierAccess`).
+   *
+   * @returns the course's id when this put it back on sale after its creator
+   *   had taken it off, else null
    */
   private async cascadeCourseFromPage(
     tx: Parameters<Parameters<typeof this.txDb.transaction>[0]>[0],
@@ -3223,39 +3316,62 @@ export class CourseJourneyService extends BaseService {
       organizationId: string;
       pageId: string;
       courseId: string;
+      /** The page has been out before this save. */
+      wasPublished: boolean;
       status: PageStatus;
       slug: string;
       title: string;
       publishedAt: Date | undefined;
     }
-  ): Promise<void> {
+  ): Promise<string | null> {
     let courseStatus: PageStatus = input.status;
+    let named = { slug: input.slug, title: input.title };
 
     if (input.status !== CONTENT_STATUS.PUBLISHED) {
-      const [otherLivePage] = await tx
-        .select({ id: landingPages.id })
+      // The other page that sells it, else one that did.
+      const [other] = await tx
+        .select({
+          status: landingPages.status,
+          slug: landingPages.slug,
+          title: landingPages.title,
+        })
         .from(landingPages)
         .where(
           and(
             eq(landingPages.organizationId, input.organizationId),
             eq(landingPages.subjectType, 'course'),
             eq(landingPages.subjectId, input.courseId),
-            eq(landingPages.status, CONTENT_STATUS.PUBLISHED),
+            sql`(${landingPages.status} = ${CONTENT_STATUS.PUBLISHED} OR ${landingPages.publishedAt} IS NOT NULL)`,
             isNull(landingPages.deletedAt),
             ne(landingPages.id, input.pageId)
           )
         )
+        // The one that names it already, where there are several.
+        .orderBy(
+          desc(sql`${landingPages.status} = ${CONTENT_STATUS.PUBLISHED}`),
+          desc(
+            sql`${landingPages.slug} = (SELECT ${courses.slug} FROM ${courses} WHERE ${courses.id} = ${input.courseId})`
+          ),
+          asc(landingPages.createdAt)
+        )
         .limit(1);
-      if (otherLivePage) courseStatus = CONTENT_STATUS.PUBLISHED;
+      const sellsNow = other?.status === CONTENT_STATUS.PUBLISHED;
+      if (sellsNow) courseStatus = CONTENT_STATUS.PUBLISHED;
+      if (other && (sellsNow || !input.wasPublished)) {
+        named = { slug: other.slug, title: other.title };
+      }
     }
 
     // The move INTO published, the only one checked: every autosave of a
     // live page re-sends `published`.
     let goingLive: CourseSellMediaSlots | null = null;
+    let backOnSale = false;
     if (courseStatus === CONTENT_STATUS.PUBLISHED) {
       const [course] = await tx
         .select({
           status: courses.status,
+          slug: courses.slug,
+          saleEndedAt: courses.saleEndedAt,
           creatorId: courses.creatorId,
           priceCents: courses.priceCents,
           introVideoMediaId: courses.introVideoMediaId,
@@ -3287,18 +3403,30 @@ export class CourseJourneyService extends BaseService {
       if (course && course.status !== CONTENT_STATUS.PUBLISHED) {
         goingLive = course;
       }
+      backOnSale = !!course?.saleEndedAt;
+      // Another page takes over: people inside have links to where it was.
+      if (
+        course?.status === CONTENT_STATUS.PUBLISHED &&
+        course.slug !== named.slug
+      ) {
+        await keepAddress(
+          tx,
+          input.organizationId,
+          course.slug,
+          input.courseId
+        );
+      }
     }
 
     const updated = await tx
       .update(courses)
       .set({
-        slug: input.slug,
-        title: input.title,
+        ...named,
         status: courseStatus,
         ...(input.publishedAt ? { publishedAt: input.publishedAt } : {}),
         // Back on sale: clears the departure stamp (Codex-2hxff.64).
         ...(courseStatus === CONTENT_STATUS.PUBLISHED
-          ? { offSaleAt: null }
+          ? { offSaleAt: null, saleEndedAt: null }
           : {}),
       })
       .where(
@@ -3315,6 +3443,7 @@ export class CourseJourneyService extends BaseService {
     }
 
     if (goingLive) await this.assertSellMediaNotDeleted(tx, goingLive);
+    return backOnSale ? input.courseId : null;
   }
 
   /**
@@ -4787,10 +4916,9 @@ export class CourseJourneyService extends BaseService {
           .select({ id: courseStages.id, mediaId: courseStages.mediaId })
           .from(courseStages)
           .where(
-            and(
-              eq(courseStages.courseId, courseId),
-              isNull(courseStages.deletedAt)
-            )
+            // Not one the maker took out: this editor never shows it, so a
+            // stage missing from what it sends says nothing about that one.
+            and(eq(courseStages.courseId, courseId), stageOnOffer())
           );
         const existingIds = new Set(existing.map((s) => s.id));
 
@@ -4825,7 +4953,12 @@ export class CourseJourneyService extends BaseService {
                 await tx
                   .select({ contentId: stagePractices.contentId })
                   .from(stagePractices)
-                  .where(inArray(stagePractices.stageId, [...existingIds]))
+                  .where(
+                    and(
+                      inArray(stagePractices.stageId, [...existingIds]),
+                      isNull(stagePractices.retiredAt)
+                    )
+                  )
               ).map((r) => r.contentId)
             : [];
 
@@ -4900,14 +5033,21 @@ export class CourseJourneyService extends BaseService {
           const stage = input.stages[i];
           if (!stage) continue;
           const desired = stage.practices;
+          // One taken out keeps its row, for those who keep the practice. So
+          // it is no loss to this save, and put back it is that row again.
           const current = await tx
-            .select({ contentId: stagePractices.contentId })
+            .select({
+              contentId: stagePractices.contentId,
+              retiredAt: stagePractices.retiredAt,
+            })
             .from(stagePractices)
             .where(eq(stagePractices.stageId, stageId));
           const currentSet = new Set(current.map((c) => c.contentId));
           const desiredSet = new Set(desired.map((p) => p.contentId));
 
-          const removeIds = [...currentSet].filter((c) => !desiredSet.has(c));
+          const removeIds = current
+            .filter((c) => !c.retiredAt && !desiredSet.has(c.contentId))
+            .map((c) => c.contentId);
           if (removeIds.length > 0) {
             await tx
               .delete(stagePractices)
@@ -4922,7 +5062,7 @@ export class CourseJourneyService extends BaseService {
             if (currentSet.has(practice.contentId)) {
               await tx
                 .update(stagePractices)
-                .set({ sortOrder: j })
+                .set({ sortOrder: j, retiredAt: null })
                 .where(
                   and(
                     eq(stagePractices.stageId, stageId),
@@ -5035,6 +5175,7 @@ export class CourseJourneyService extends BaseService {
               and(
                 inArray(stagePractices.contentId, preLinkedContentIds),
                 isNull(courseStages.deletedAt),
+                practiceOnOffer(),
                 isNull(courses.deletedAt)
               )
             );
@@ -5150,9 +5291,7 @@ export class CourseJourneyService extends BaseService {
       })
       .from(courseStages)
       .leftJoin(mediaItems, stageMediaJoin())
-      .where(
-        and(eq(courseStages.courseId, courseId), isNull(courseStages.deletedAt))
-      )
+      .where(and(eq(courseStages.courseId, courseId), stageOnOffer()))
       .orderBy(asc(courseStages.sortOrder));
 
     if (stageRows.length === 0) return [];
@@ -5188,6 +5327,7 @@ export class CourseJourneyService extends BaseService {
       .where(
         and(
           inArray(stagePractices.stageId, stageIds),
+          isNull(stagePractices.retiredAt),
           // NO `status = PUBLISHED` filter — the editor shows draft practices.
           isNull(content.deletedAt)
         )
@@ -5317,13 +5457,11 @@ export class CourseJourneyService extends BaseService {
         practiceCount: sql<number>`count(${stagePractices.stageId})`,
       })
       .from(courseStages)
-      .leftJoin(stagePractices, eq(stagePractices.stageId, courseStages.id))
-      .where(
-        and(
-          inArray(courseStages.courseId, courseIds),
-          isNull(courseStages.deletedAt)
-        )
+      .leftJoin(
+        stagePractices,
+        and(eq(stagePractices.stageId, courseStages.id), practiceOnOffer())
       )
+      .where(and(inArray(courseStages.courseId, courseIds), stageOnOffer()))
       .groupBy(courseStages.courseId);
     for (const s of stageRows) {
       const entry = map.get(s.courseId);
@@ -5391,10 +5529,13 @@ export class CourseJourneyService extends BaseService {
         // course: its live stages, in the gate order (id breaks a tie).
         stageNames: sql<
           string[]
-        >`(SELECT coalesce(array_agg(s.name ORDER BY s.sort_order, s.id), ARRAY[]::varchar[]) FROM course_stages s WHERE s.course_id = ${courseStages.courseId} AND s.deleted_at IS NULL)`,
+        >`(SELECT coalesce(array_agg(s.name ORDER BY s.sort_order, s.id), ARRAY[]::varchar[]) FROM course_stages s WHERE s.course_id = ${courseStages.courseId} AND s.deleted_at IS NULL AND s.retired_at IS NULL)`,
       })
       .from(courseStages)
-      .leftJoin(stagePractices, eq(stagePractices.stageId, courseStages.id))
+      .leftJoin(
+        stagePractices,
+        and(eq(stagePractices.stageId, courseStages.id), practiceOnOffer())
+      )
       .leftJoin(
         content,
         and(
@@ -5407,12 +5548,7 @@ export class CourseJourneyService extends BaseService {
               )
         )
       )
-      .where(
-        and(
-          inArray(courseStages.courseId, courseIds),
-          isNull(courseStages.deletedAt)
-        )
-      )
+      .where(and(inArray(courseStages.courseId, courseIds), stageOnOffer()))
       .groupBy(courseStages.courseId);
 
     for (const r of rows) {
@@ -5453,7 +5589,8 @@ export class CourseJourneyService extends BaseService {
         courseStages,
         and(
           eq(courseStages.id, stagePractices.stageId),
-          isNull(courseStages.deletedAt)
+          isNull(courseStages.deletedAt),
+          practiceOnOffer()
         )
       )
       .innerJoin(
@@ -5559,6 +5696,24 @@ export class CourseJourneyService extends BaseService {
   }
 
   /**
+   * What was taken out of a portal and this person keeps
+   * (`kept-practices.ts`): the stages it stood in, holding only that. Empty
+   * for almost everybody, and then it is one short read.
+   */
+  private async loadKept(
+    userId: string,
+    courseId: string,
+    r2PublicUrlBase?: string
+  ): Promise<JourneyStage[]> {
+    const byCourse = await this.loadStagesForCourses(
+      [courseId],
+      r2PublicUrlBase,
+      userId
+    );
+    return byCourse.get(courseId) ?? [];
+  }
+
+  /**
    * Batched {@link loadStages}: the curriculum for MANY courses in TWO queries
    * total, regardless of how many courses are asked for.
    *
@@ -5574,12 +5729,17 @@ export class CourseJourneyService extends BaseService {
    */
   private async loadStagesForCourses(
     courseIds: readonly string[],
-    r2PublicUrlBase?: string
+    r2PublicUrlBase?: string,
+    /** Given: only what was taken out and this person keeps, not the path. */
+    keptBy?: string
   ): Promise<Map<string, JourneyStage[]>> {
     const byCourse = new Map<string, JourneyStage[]>();
     if (courseIds.length === 0) return byCourse;
 
     const uniqueCourseIds = [...new Set(courseIds)];
+    const listed = keptBy
+      ? sql`(NOT ${practiceOnOffer()} AND ${onOfferOrKeptBy(keptBy)})`
+      : practiceOnOffer();
 
     const stageRows = await this.db
       .select({
@@ -5596,7 +5756,10 @@ export class CourseJourneyService extends BaseService {
       .where(
         and(
           inArray(courseStages.courseId, uniqueCourseIds),
-          isNull(courseStages.deletedAt)
+          isNull(courseStages.deletedAt),
+          keptBy
+            ? sql`EXISTS (SELECT 1 FROM ${stagePractices} WHERE ${stagePractices.stageId} = ${courseStages.id} AND ${listed})`
+            : isNull(courseStages.retiredAt)
         )
       )
       .orderBy(asc(courseStages.sortOrder));
@@ -5622,6 +5785,7 @@ export class CourseJourneyService extends BaseService {
         contentBodyJson: content.contentBodyJson,
       })
       .from(stagePractices)
+      .innerJoin(courseStages, eq(courseStages.id, stagePractices.stageId))
       .innerJoin(content, eq(content.id, stagePractices.contentId))
       // In the ON clause, as the public read has it: a deleted media item
       // lends no length or picture (its frame object outlives the delete)
@@ -5633,7 +5797,9 @@ export class CourseJourneyService extends BaseService {
           isNull(mediaItems.deletedAt)
         )
       )
-      .where(and(inArray(stagePractices.stageId, stageIds), onThePath()))
+      .where(
+        and(inArray(stagePractices.stageId, stageIds), onThePath(), listed)
+      )
       .orderBy(asc(stagePractices.sortOrder));
 
     const practicesByStage = new Map<string, JourneyPractice[]>();
@@ -5724,9 +5890,7 @@ export class CourseJourneyService extends BaseService {
       })
       .from(courseStages)
       .leftJoin(mediaItems, stageMediaJoin())
-      .where(
-        and(eq(courseStages.courseId, courseId), isNull(courseStages.deletedAt))
-      )
+      .where(and(eq(courseStages.courseId, courseId), stageOnOffer()))
       .orderBy(asc(courseStages.sortOrder));
 
     if (stageRows.length === 0) return [];
@@ -5759,6 +5923,7 @@ export class CourseJourneyService extends BaseService {
       .where(
         and(
           inArray(stagePractices.stageId, stageIds),
+          isNull(stagePractices.retiredAt),
           eq(content.status, CONTENT_STATUS.PUBLISHED),
           isNull(content.deletedAt)
         )

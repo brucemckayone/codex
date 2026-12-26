@@ -118,6 +118,7 @@ function show(
       id: `p${portal}`,
       state: 'draft',
       slug: 'ash',
+      onFront: false,
       rev: 1,
       draft: { ...blankPortal('Ash'), stages },
       live: null,
@@ -537,7 +538,9 @@ describe('choosing', () => {
   it('goes into the stage that is picked there', async () => {
     const { path, onsee } = show([stage('1', 'A'), stage('2', 'B')], {}, FOUND);
     await press(button('Add practices'));
-    const into = el<HTMLSelectElement>('.choose select');
+    const into = el('.choose select') as unknown as EventTarget & {
+      value: string;
+    };
     into.value = '2';
     into.dispatchEvent(new Event('change', { bubbles: true }));
     await settle();

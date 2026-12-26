@@ -5,7 +5,11 @@
  * there. So nothing is told here that a visitor could not read there.
  */
 import { CONTENT_STATUS } from '@codex/constants';
-import type { DatabaseClient } from '@codex/database';
+import {
+  type DatabaseClient,
+  practiceOnOffer,
+  stageOnOffer,
+} from '@codex/database';
 import {
   content,
   courseStages,
@@ -39,9 +43,12 @@ export async function practiceNamesOfPortals(
     )
     .innerJoin(
       courseStages,
-      and(eq(courseStages.courseId, courses.id), isNull(courseStages.deletedAt))
+      and(eq(courseStages.courseId, courses.id), stageOnOffer())
     )
-    .innerJoin(stagePractices, eq(stagePractices.stageId, courseStages.id))
+    .innerJoin(
+      stagePractices,
+      and(eq(stagePractices.stageId, courseStages.id), practiceOnOffer())
+    )
     .innerJoin(
       content,
       and(

@@ -47,6 +47,7 @@ import {
 } from '@codex/validation';
 import {
   isCoverEngravingReferenced,
+  isKeptByDraft,
   isStillFolderReferenced,
   type OrphanedFileService,
 } from './orphaned-file-service';
@@ -271,13 +272,23 @@ export class ImageProcessingService extends BaseService {
     return { folder, keys };
   }
 
-  /** Delete a folder's files; a failed delete is recorded, never thrown. */
-  private deleteStill(
+  /**
+   * Delete a folder's files; a failed delete is recorded, never thrown. One
+   * that a portal's draft names stays: the row lets go of it here, and the
+   * draft may put it back. Where that can't be asked, the sweep asks again.
+   */
+  private async deleteStill(
     folder: string,
     target: StillOrphanTarget,
     context: string
   ): Promise<void> {
-    return deleteStillFiles({
+    try {
+      if (await isKeptByDraft(this.db, target.imageType, folder)) return;
+    } catch (error) {
+      await this.leaveToTheSweep([folder], target, context, error);
+      return;
+    }
+    await deleteStillFiles({
       keys: stillFileList(folder),
       target,
       r2: this.r2Service,

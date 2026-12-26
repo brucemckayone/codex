@@ -77,7 +77,7 @@ export function changesOf(
   const field = (step: MakerStep, name: keyof PortalDoc) => {
     if (!same(live[name], draft[name])) out.push({ step, what: name });
   };
-  for (const name of ['title', 'line', 'cover', 'film', 'search'] as const)
+  for (const name of ['title', 'line', 'cover', 'film', 'searchWords'] as const)
     field('about', name);
   const uses = page(draft);
   if (page(live) !== uses) out.push({ step: 'about', what: 'page' });

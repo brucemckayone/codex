@@ -14,6 +14,8 @@
   import { type PlayablePiece, player } from '$lib/components/player/global-player.svelte';
   import Skeleton from '$lib/components/ui/Skeleton/Skeleton.svelte';
   import { reducedMotion } from '$lib/motion/view-transition';
+  import { peekHeight } from '$lib/piece/peek';
+  import { getPeekControls } from '$lib/piece/peek-state.svelte';
   import { emphasise } from '$lib/pricing/emphasis';
   import { clock } from '$lib/utils/format';
   import * as m from '$paraglide/messages';
@@ -74,6 +76,7 @@
   let spot = $state<HTMLElement | null>(null);
   let words = $state<HTMLElement | null>(null);
   let name = $state<HTMLElement | null>(null);
+  let go = $state<HTMLElement | null>(null);
   let spiral = $state.raw<Spiral | null>(null);
   /** Nothing can be drawn here: the plain slider stands in the mark's place. Not said before it is known. */
   let plain = $state(false);
@@ -103,6 +106,9 @@
   // ── Where the mark stands. To the whole screen and back is one movement: it
   //    grows from where it is to where it will be, while the words change places. ──
   const GROW_MS = 950;
+  /** What the sheet leaves under its last row, and the smallest mark that is still one. */
+  const AIR = 20;
+  const LEAST = 48;
   const ease = (k: number) => (k < 0.5 ? 8 * k ** 4 : 1 - (-2 * k + 2) ** 4 / 2);
   type Spot = [x: number, y: number, across: number];
   let last: Spot | null = null;
@@ -151,6 +157,25 @@
       watch.disconnect();
       seen.disconnect();
     };
+  });
+  // On a phone a card brings the room up in a small sheet, as far as the end of
+  // Play (`.pc-do` in player.css). Where the words are long or the phone is low
+  // the mark gives way to them, and stays so: how far down they reach under it
+  // is the same whatever its size.
+  const inSheet = getPeekControls() !== undefined;
+  $effect(() => {
+    if (!inSheet || !go || !spot || !words) return;
+    const [play, mark, under] = [go, spot, words];
+    const give = () => {
+      const foot = mark.getBoundingClientRect().bottom;
+      const beside = under.getBoundingClientRect().top < foot;
+      const most = peekHeight(Number.POSITIVE_INFINITY, innerHeight) - AIR - (play.getBoundingClientRect().bottom - foot);
+      mark.style.setProperty('--mark', beside ? '100%' : `${Math.max(LEAST, Math.floor(most))}px`);
+    };
+    give();
+    const watch = new ResizeObserver(give);
+    watch.observe(under);
+    return () => watch.disconnect();
   });
   /** On a phone the whole screen is pulled away: the mark goes on from where the finger left it. */
   const pulled = pull({
@@ -291,7 +316,7 @@
   <div class="listen__words" bind:this={words}>
     {#if head}<div class="listen__head">{@render head()}</div>{/if}
     {#if full}<p class="listen__name" bind:this={name}>{piece.title}</p>{/if}
-    <div class="listen__go">
+    <div class="listen__go" bind:this={go}>
       <button type="button" class="film__j" disabled={!here} aria-label={m.drawn_player_back()} title={m.drawn_player_back()} onclick={() => player.skip(-SKIP)}><Icon name="back" /><span>{SKIP}</span></button>
       {#if asks}<Skeleton class="listen__play" width={null} height={null} />{:else}
       <button type="button" class="listen__play" aria-label={on ? m.drawn_player_pause() : begun ? m.drawn_step_play() : `${start.words}: ${piece.title}`} data-waits={waits ? '' : undefined} onclick={toggle}><Icon name={on ? 'pause' : 'play'} /></button>

@@ -64,6 +64,8 @@ export interface Maker {
   addressOf(picture: { key: string } | null): string | null;
   readonly state: PortalState;
   readonly slug: string;
+  /** Shown on the space's landing page. */
+  readonly onFront: boolean;
   /** People who can open it now. */
   readonly inside: number;
   readonly org: MakerOrg;
@@ -192,6 +194,9 @@ export function createMaker(
     },
     get slug() {
       return slug;
+    },
+    get onFront() {
+      return known.onFront;
     },
     get inside() {
       const { bought, given, monthly, members } = known.inside;

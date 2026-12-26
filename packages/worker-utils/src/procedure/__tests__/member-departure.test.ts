@@ -24,7 +24,11 @@ function departure(overrides: Partial<MemberDeparture> = {}): MemberDeparture {
     creatorId: 'creator-1',
     at: new Date('2026-10-21T10:00:00Z'),
     endedAgreements: [{ id: 'agr-1' }] as MemberDeparture['endedAgreements'],
-    catalogue: { contentIds: ['c-1', 'c-2'], courseIds: ['course-1'] },
+    catalogue: {
+      contentIds: ['c-1', 'c-2'],
+      courseIds: ['course-1'],
+      endedPlanCourseIds: ['course-off-sale'],
+    },
     ...overrides,
   };
 }
@@ -68,7 +72,7 @@ describe('followUpMemberDeparture', () => {
     await followUpMemberDeparture(deps, departure());
 
     expect(deps.cancelCourseSubscriptions).toHaveBeenCalledWith({
-      courseIds: ['course-1'],
+      courseIds: ['course-1', 'course-off-sale'],
       limit: DEPARTURE_COURSE_CANCEL_LIMIT,
     });
     expect(DEPARTURE_COURSE_CANCEL_LIMIT).toBe(50);
@@ -118,7 +122,7 @@ describe('followUpMemberDeparture', () => {
       deps,
       departure({
         endedAgreements: [],
-        catalogue: { contentIds: [], courseIds: [] },
+        catalogue: { contentIds: [], courseIds: [], endedPlanCourseIds: [] },
       })
     );
 
@@ -132,7 +136,9 @@ describe('followUpMemberDeparture', () => {
 
     await followUpMemberDeparture(
       deps,
-      departure({ catalogue: { contentIds: [], courseIds: [] } })
+      departure({
+        catalogue: { contentIds: [], courseIds: [], endedPlanCourseIds: [] },
+      })
     );
 
     expect(deps.cancelCourseSubscriptions).not.toHaveBeenCalled();

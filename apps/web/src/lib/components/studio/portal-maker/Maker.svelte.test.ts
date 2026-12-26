@@ -37,6 +37,7 @@ import {
   createMaker,
   type Maker as Made,
 } from '$lib/portal-maker/maker.svelte';
+import { freshStage } from '$lib/portal-maker/path';
 import Maker from './Maker.svelte';
 
 let component: ReturnType<typeof mount> | null = null;
@@ -58,6 +59,7 @@ function show() {
       id: 'p1',
       state: 'draft',
       slug: 'ash',
+      onFront: false,
       rev: 1,
       draft: blankPortal('Ash'),
       live: null,
@@ -75,7 +77,6 @@ function show() {
   const props = $state({
     maker,
     step: 'about',
-    onFront: false,
     acts: {
       oncopy: vi.fn(),
       onsale: vi.fn(),
@@ -103,6 +104,30 @@ describe('a press on the page', () => {
     expect(goto).not.toHaveBeenCalled();
     pressed('price');
     expect(goto).toHaveBeenCalledWith('/studio/portals/p1/price');
+  });
+
+  it('on a stage opens the path, and that stage on it', async () => {
+    const props = show();
+    maker.desk.edit((doc) => {
+      doc.stages = ['A', 'B'].map((name) => ({
+        ...freshStage(name),
+        id: name,
+      }));
+    });
+    Element.prototype.scrollIntoView = vi.fn();
+    // The step changes as the address does.
+    goto.mockImplementation(async () => {
+      props.step = 'path';
+    });
+    pressed('stage-2');
+    const b = () => document.querySelector<HTMLElement>('[data-stage=B]');
+    await vi.waitFor(() => expect(b()?.dataset.open).toBe(''));
+    expect(goto).toHaveBeenCalledWith('/studio/portals/p1/path');
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(b()?.querySelector('textarea'))
+    );
+    // And the stage that is worked on is the one the page shows.
+    expect(line.go).toHaveBeenLastCalledWith('stage-2');
   });
 });
 
