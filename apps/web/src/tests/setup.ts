@@ -3,6 +3,9 @@
 import './mocks';
 import { afterEach } from 'vitest';
 import '@testing-library/jest-dom/vitest';
+import { onlyThisMac } from './only-this-mac';
+
+globalThis.fetch = onlyThisMac(globalThis.fetch);
 
 // JSDOM shim: Element.animate() is part of the Web Animations API and is not
 // implemented in jsdom. Svelte transitions (fade/slide/fly) and Melt UI actions
