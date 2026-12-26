@@ -101,7 +101,9 @@ export function bringCookies(
 
 /** Signed out, or gone: the browser holds nothing of them. */
 export function takeCookies(asked: Asked): void {
-  const { path, domain } = config(asked);
-  asked.cookies.delete(COOKIES.SESSION_NAME, { path, domain });
-  asked.cookies.delete(COOKIES.WHO_NAME, { path, domain });
+  // `secure` as they were given: Kit adds it by itself, and a browser on plain
+  // http takes no notice of a cookie that says it.
+  const { path, domain, secure } = config(asked);
+  asked.cookies.delete(COOKIES.SESSION_NAME, { path, domain, secure });
+  asked.cookies.delete(COOKIES.WHO_NAME, { path, domain, secure });
 }
