@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { flushSync } from 'svelte';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { SubscriptionTier } from '$lib/types';
 import { standingUnknown } from './refusal';
 
@@ -16,27 +17,34 @@ import { createCheckout } from './checkout.svelte';
 const tier = (id: string) => ({ id, name: id }) as SubscriptionTier;
 const basic = tier('basic');
 const pro = tier('pro');
+let stop = () => {};
 
 function setUp(over: { signedIn?: boolean; loadError?: boolean } = {}) {
   const leave = vi.fn();
   const refused = vi.fn();
-  const checkout = createCheckout({
-    standing: { loadError: over.loadError ?? false },
-    tiers: () => [basic, pro],
-    org: () => ({ id: 'org', name: 'Marrow' }),
-    interval: () => 'year',
-    signedIn: () => over.signedIn ?? true,
-    at: () => new URL('http://space.test/pricing?for=salt-roads'),
-    refused,
-    leave,
+  let made: ReturnType<typeof createCheckout> | undefined;
+  stop = $effect.root(() => {
+    made = createCheckout({
+      standing: { loadError: over.loadError ?? false },
+      tiers: () => [basic, pro],
+      org: () => ({ id: 'org', name: 'Marrow' }),
+      interval: () => 'year',
+      signedIn: () => over.signedIn ?? true,
+      at: () => new URL('http://space.test/pricing?for=salt-roads'),
+      refused,
+      leave,
+    });
   });
-  return { checkout, leave, refused };
+  flushSync();
+  if (!made) throw new Error('no checkout was made');
+  return { checkout: made, leave, refused };
 }
 
 beforeEach(() => {
   open.mockReset();
   invalidateAll.mockReset();
 });
+afterEach(() => stop());
 
 const fails = { success: false, code: 'INTERNAL_ERROR', status: 500 };
 
@@ -84,6 +92,23 @@ describe('a refusal', () => {
     expect(checkout.refusal).toBeNull();
     expect(checkout.opening).toBe('pro');
     expect(open.mock.calls[1]?.[0].tierId).toBe('pro');
+  });
+
+  test('no answer at all is a failure too: the button is free, and it can be tried again', async () => {
+    open.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    const { checkout, leave, refused } = setUp();
+    await checkout.subscribe(pro);
+    expect(checkout.opening).toBeNull();
+    expect(checkout.refusal).toMatchObject({ failed: true, retryable: true });
+    expect(refused).toHaveBeenCalledTimes(1);
+    expect(leave).not.toHaveBeenCalled();
+
+    open.mockResolvedValue({ success: true, sessionUrl: 'https://pay.test' });
+    expect(checkout.retryable).toBe(true);
+    checkout.retry();
+    await vi.waitFor(() => expect(leave).toHaveBeenCalled());
+    expect(leave).toHaveBeenCalledWith('https://pay.test');
+    expect(checkout.refusal).toBeNull();
   });
 
   test('help is offered at the third failure of one plan, not across two', async () => {

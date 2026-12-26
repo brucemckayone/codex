@@ -50,6 +50,13 @@ export function createCheckout(needs: CheckoutNeeds) {
   let lastTried = $state<string | null>(null);
   let failures = $state(0);
 
+  const ask = async (tier: SubscriptionTier) =>
+    createSubscriptionCheckoutSession({
+      tierId: tier.id,
+      billingInterval: needs.interval(),
+      organizationId: needs.org().id,
+    });
+
   async function subscribe(tier: SubscriptionTier) {
     if (!needs.signedIn()) {
       leave(signInToSubscribe(needs.at(), tier.id, needs.interval()));
@@ -69,15 +76,14 @@ export function createCheckout(needs: CheckoutNeeds) {
     lastTried = tier.id;
     opening = tier.id;
     refusal = null;
-    const result = await createSubscriptionCheckoutSession({
-      tierId: tier.id,
-      billingInterval: needs.interval(),
-      organizationId: needs.org().id,
-    });
-    if (!result.success) {
+    // Null when no answer came: the line dropped, or our server is out. That is
+    // a failure like another, and opening a checkout charges nothing, so it can
+    // be tried again.
+    const result = await ask(tier).catch(() => null);
+    if (!result?.success) {
       failures += 1;
       refusal = describeRefusal(
-        failureOf(result),
+        result ? failureOf(result) : {},
         'checkout',
         needs.org().name
       );
