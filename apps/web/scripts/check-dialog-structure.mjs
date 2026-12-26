@@ -276,6 +276,13 @@ export const ALLOWLIST = [
     reason:
       "Permanent: a full screen that grows out of its button, outside the Dialog by the owner's decision; what it covers is inert (coverFrame)",
   },
+  {
+    file: 'src/lib/look/drawn/search/Search.svelte',
+    rule: 'own-dialog',
+    expect: 2,
+    reason:
+      'Permanent: the same search screen in a drawn look, over the same engine (search-screen.svelte.ts); its field takes the focus inside the tap, or a phone shows no keyboard',
+  },
 ];
 
 /** Classes the Dialog family renders. Outside ui/Dialog/ none is restyled. */
@@ -346,6 +353,7 @@ const DIALOG_ATTR_RE = new RegExp(
 export const PART_DATA_ATTRS = new Set([
   'data-align',
   'data-direction',
+  'data-edgeless',
   'data-flush',
   'data-floating',
   'data-layout',
@@ -354,6 +362,7 @@ export const PART_DATA_ATTRS = new Set([
   'data-placement',
   'data-radius',
   'data-sheet',
+  'data-side',
   'data-size',
   'data-surface',
   'data-variant',

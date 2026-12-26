@@ -112,7 +112,7 @@ export const NOT_A_WAIT = new Map([
     "the featured plan's glow: a decoration, nothing is read",
   ],
   [
-    'routes/_org/[slug]/(space)/journeys/[journeySlug]/checkout/success/+page.svelte :: ret-pulse',
+    'routes/_org/[slug]/(space)/journeys/[journeySlug]/checkout/success/JourneyCheckoutSuccess.svelte :: ret-pulse',
     'a loader: the payment being confirmed (CappedChecks), not a part of the page',
   ],
 ]);
