@@ -148,20 +148,18 @@ export function createDesk<D extends object>(options: DeskOptions<D>): Desk<D> {
       if (desk.stale) return { ok: false };
       const upTo = made;
       const result = await send(desk.rev, copy());
-      if (result.ok) {
-        desk.rev = result.rev;
-        sent = upTo;
-        // Letters typed while it was on its way wait on, against the new revision.
-        if (made === sent) keep?.clear();
-        else keep?.write({ rev: desk.rev, doc: copy() });
-        return { ok: true };
-      }
-      if ('stale' in result) {
+      if (result.ok === false) {
+        if (!('stale' in result)) return { ok: false, message: result.message };
         desk.stale = result.stale;
         saving.cancel();
         return { ok: false };
       }
-      return { ok: false, message: result.message };
+      desk.rev = result.rev;
+      sent = upTo;
+      // Letters typed while it was on its way wait on, against the new revision.
+      if (made === sent) keep?.clear();
+      else keep?.write({ rev: desk.rev, doc: copy() });
+      return { ok: true };
     },
   });
 

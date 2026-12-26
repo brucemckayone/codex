@@ -144,10 +144,9 @@
 
   [data-size='name'] textarea {
     font-family: var(--font-heading);
-    font-size: var(--text-4xl);
+    font-size: var(--text-3xl);
     font-weight: var(--font-semibold);
     line-height: var(--leading-tight);
-    color: var(--color-heading, var(--color-text));
   }
 
   [data-size='line'] textarea {

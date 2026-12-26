@@ -54,7 +54,11 @@
 </script>
 
 <li class="portal-row" data-state={row.state}>
-  <a class="portal-row__open" href={portalHref(row.id)}>
+  <a
+    class="portal-row__open"
+    class:measured={scale.parts.length > 0}
+    href={portalHref(row.id)}
+  >
     <span class="portal-row__cover">
       {#if row.cover}
         <img src={getThumbnailUrl(row.cover, 'sm')} alt="" loading="lazy" />
@@ -327,9 +331,20 @@
       gap: var(--space-4);
     }
 
+    /* The bar stands under the words, beside the picture, and is pressed with
+       them: it lies in the room they leave for it. */
+    .portal-row__open.measured .portal-row__words {
+      padding-bottom: var(--space-8);
+    }
+
     .portal-row__scale {
       grid-column: 1;
-      grid-row: 2;
+      grid-row: 1;
+      align-self: end;
+      --beside: calc(var(--space-32) + var(--space-4));
+      width: calc((100% - var(--beside)) * var(--share));
+      margin-inline-start: var(--beside);
+      pointer-events: none;
     }
 
     .portal-row__figure,

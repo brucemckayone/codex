@@ -77,12 +77,12 @@
     making = true;
     trouble = null;
     const made = await make(name).catch(() => ({ ok: false as const, message: undefined }));
-    if (made.ok) {
-      onmade({ id: made.id, title: name });
+    if (made.ok === false) {
+      making = false;
+      trouble = made.message ?? m.portal_maker_new_failed();
       return;
     }
-    making = false;
-    trouble = made.message ?? m.portal_maker_new_failed();
+    onmade({ id: made.id, title: name });
   }
 
   /** The part of the screen a keyboard leaves. Only a phone's covers any. */
@@ -117,7 +117,7 @@
       <ArrowLeftIcon size={20} />
     </a>
     <h1>{m.portal_maker_new_title()}</h1>
-    <Button loading={making} onclick={begin}>{m.portal_maker_new_make()}</Button>
+    <Button loading={making} data-wait={title.trim() ? undefined : ''} onclick={begin}>{m.portal_maker_new_make()}</Button>
   </header>
   <p class="new__trouble" role="alert">{trouble ?? ''}</p>
   <PageBeside
@@ -170,7 +170,7 @@
     font-family: var(--font-heading);
     font-size: var(--text-lg);
     line-height: var(--leading-tight);
-    color: var(--color-heading, var(--color-text));
+    color: var(--color-text);
   }
 
   .new__back {
@@ -190,6 +190,11 @@
   .new__bar :global(.button) {
     flex: none;
     min-height: var(--space-11);
+  }
+
+  /* It can be pressed, and then it says what is missing. */
+  .new__bar :global(.button[data-wait]) {
+    opacity: var(--opacity-60);
   }
 
   .new__trouble {

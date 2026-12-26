@@ -113,7 +113,7 @@
   ]);
   const name = $derived(title.trim() || m.portal_maker_row_no_name());
 
-  const state = $derived.by(() => {
+  const stateLine = $derived.by(() => {
     if (portal.state === 'draft') return m.portal_maker_bar_draft();
     if (portal.state === 'live' && changes)
       return changes === 1
@@ -121,6 +121,16 @@
         : m.portal_maker_bar_live_changes({ count: changes });
     return stateWord(portal.state);
   });
+  /** The same on a phone, where the name has the room. */
+  const stateShort = $derived.by(() => {
+    if (portal.state !== 'live' || !changes) return stateWord(portal.state);
+    return changes === 1
+      ? m.portal_maker_bar_live_changes_short_one()
+      : m.portal_maker_bar_live_changes_short({ count: changes });
+  });
+  const publishShort = $derived(
+    portal.state === 'off' ? m.portal_maker_publish_again_short() : m.portal_maker_publish()
+  );
   const publishWord = $derived.by(() => {
     if (portal.state === 'off') return m.portal_maker_publish_again();
     if (portal.state === 'draft') return m.portal_maker_publish();
@@ -176,7 +186,10 @@
       </a>
       <div class="maker__name">
         <h1>{name}</h1>
-        <p data-state={portal.state}>{state}</p>
+        <p data-state={portal.state}>
+          <span class="maker__wide">{stateLine}</span>
+          <span class="maker__short" aria-hidden="true">{stateShort}</span>
+        </p>
       </div>
 
       <p class="maker__saved" role="status">{saved}</p>
@@ -199,16 +212,23 @@
         <RedoIcon size={18} />
       </button>
       <a
-        class="maker__icon"
+        class="maker__icon maker__look"
         href="/studio/portals/{portal.id}/see"
         aria-label={m.portal_maker_bar_see()}
       >
-        <EyeIcon size={20} />
+        <EyeIcon size={20} /><span class="maker__see">{m.portal_maker_bar_see()}</span>
       </a>
       {#if published}
         <span class="maker__done"><CheckIcon size={16} />{m.portal_maker_publish_done()}</span>
       {:else if step !== 'publish'}
-        <a class="maker__publish" href={portalHref(portal.id, 'publish')}>{publishWord}</a>
+        <a
+          class="maker__publish"
+          href={portalHref(portal.id, 'publish')}
+          aria-label={publishWord}
+        >
+          <span class="maker__wide">{publishWord}</span>
+          <span class="maker__short">{publishShort}</span>
+        </a>
       {/if}
       <RowActionsMenu label={m.portal_maker_bar_more()}>
         <!-- On a phone the bar has no room for these two, so they are here. -->
@@ -375,7 +395,31 @@
     font-family: var(--font-heading);
     font-size: var(--text-lg);
     line-height: var(--leading-tight);
-    color: var(--color-heading, var(--color-text));
+    color: var(--color-text);
+  }
+
+  .maker__name p::before {
+    content: '';
+    display: inline-block;
+    width: var(--space-2);
+    height: var(--space-2);
+    margin-inline-end: var(--space-2);
+    border-radius: var(--radius-full);
+    background-color: var(--color-text-secondary);
+  }
+
+  .maker__name p[data-state='live']::before {
+    background-color: var(--color-success);
+  }
+
+  .maker__name p[data-state='draft']::before {
+    background-color: transparent;
+    box-shadow: inset 0 0 0 var(--border-width-thick) var(--color-text-secondary);
+  }
+
+  .maker__short,
+  .maker__see {
+    display: none;
   }
 
   .maker__name p,
@@ -518,8 +562,38 @@
       display: none;
     }
 
+    .maker__wide {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    .maker__short {
+      display: inline;
+    }
+
     .maker__publish {
       padding-inline: var(--space-3);
+    }
+  }
+
+  @media (--breakpoint-xl) {
+    .maker__look {
+      display: inline-flex;
+      gap: var(--space-2);
+      align-items: center;
+      width: auto;
+      padding-inline: var(--space-3);
+      color: var(--color-text);
+      text-decoration: none;
+    }
+
+    .maker__see {
+      display: inline;
+      font-weight: var(--font-medium);
     }
   }
 

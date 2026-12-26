@@ -6422,5 +6422,8 @@
   "portal_maker_about_search_line": "The words under it",
   "portal_maker_link_copied": "Link copied.",
   "portal_maker_link_not_copied": "It could not be copied. Here it is: {link}",
-  "portal_maker_stale_unread": "That version could not be read just now. Nothing here has changed."
+  "portal_maker_stale_unread": "That version could not be read just now. Nothing here has changed.",
+  "portal_maker_bar_live_changes_short": "Live, {count} changes",
+  "portal_maker_bar_live_changes_short_one": "Live, 1 change",
+  "portal_maker_publish_again_short": "Put it back"
 }

@@ -104,12 +104,13 @@ export function createCover(options: CoverOptions): CoverWork {
     step = 'drawing';
     const drawn = await toDrawings(from);
     if (mine !== turn) return;
-    if (!drawn.ok) return end(mine, { why: drawn.why });
+    if (drawn.ok === false) return end(mine, { why: drawn.why });
     step = 'keeping';
     const kept = await server
       .keepDrawings({ key, inks: INKS_NAME, ...drawn.drawings })
       .catch(() => ({ ok: false as const, message: undefined }));
-    if (!kept.ok) return end(mine, { why: 'unkept', message: kept.message });
+    if (kept.ok === false)
+      return end(mine, { why: 'unkept', message: kept.message });
     // By its key: an undo may have brought another cover back meanwhile, and
     // this one can still come back with a redo.
     desk.learn((doc) => {
@@ -143,7 +144,7 @@ export function createCover(options: CoverOptions): CoverWork {
         .keepPicture(small, 'cover')
         .catch(() => ({ ok: false as const, message: undefined }));
       if (mine !== turn) return;
-      if (!kept.ok) {
+      if (kept.ok === false) {
         letGo();
         return end(mine, { why: 'unsent', message: kept.message });
       }

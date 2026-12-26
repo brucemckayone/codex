@@ -64,7 +64,7 @@
     trouble = '';
     const answer = await change(next).catch(() => ({ ok: false as const, message: undefined }));
     sending = false;
-    if (!answer.ok) {
+    if (answer.ok === false) {
       trouble = answer.message ?? m.portal_maker_about_address_failed();
       return;
     }

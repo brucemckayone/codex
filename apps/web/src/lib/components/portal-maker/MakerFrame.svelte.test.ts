@@ -66,7 +66,7 @@ function show(
       })),
       ...on,
       ...over,
-    },
+    } as never,
   });
   flushSync();
   return { ...on, desk };
@@ -96,9 +96,24 @@ describe('its state', () => {
     [{ state: 'off' }, 0, 'Off sale', 'Put it back on sale'],
   ])('%o with %i waiting: %s', (portal, changes, says, publish) => {
     show({ changes }, portal);
-    expect(text('.maker__name p')).toBe(says);
-    expect(text('.maker__publish')).toBe(publish);
+    expect(text('.maker__name .maker__wide')).toBe(says);
+    expect(text('.maker__publish .maker__wide')).toBe(publish);
     expect(text('.maker__done')).toBe(publish ? '' : 'Published');
+  });
+
+  it.each([
+    [{ state: 'draft' }, 0, 'Draft', 'Publish'],
+    [{ state: 'live' }, 1, 'Live, 1 change', 'Publish'],
+    [{ state: 'live' }, 3, 'Live, 3 changes', 'Publish'],
+    [{ state: 'off' }, 0, 'Off sale', 'Put it back'],
+  ])('%o with %i waiting is shorter on a phone: %s', (portal, changes, says, publish) => {
+    show({ changes }, portal);
+    expect(text('.maker__name .maker__short')).toBe(says);
+    expect(text('.maker__publish .maker__short')).toBe(publish);
+    // What is read out holds what is seen, for somebody who says it aloud.
+    expect(
+      document.querySelector('.maker__publish')?.getAttribute('aria-label')
+    ).toContain(publish);
   });
 
   it('offers People only once it was on sale', () => {

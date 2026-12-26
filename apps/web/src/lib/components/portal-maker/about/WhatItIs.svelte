@@ -157,6 +157,7 @@
   .about {
     display: grid;
     gap: var(--space-10);
+    max-width: 44rem;
   }
 
   section,
@@ -168,10 +169,11 @@
   h2,
   summary {
     margin: 0;
-    font-family: var(--font-heading);
-    font-size: var(--text-lg);
+    /* What a section is for, said quietly: the portal's own words are the large ones. */
+    font-family: var(--font-sans);
+    font-size: var(--text-base);
     font-weight: var(--font-semibold);
-    color: var(--color-heading, var(--color-text));
+    color: var(--color-text);
   }
 
   summary {
