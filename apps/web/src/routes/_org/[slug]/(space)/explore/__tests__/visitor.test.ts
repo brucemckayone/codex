@@ -3,14 +3,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { failure } = vi.hoisted(() => ({ failure: vi.fn() }));
 vi.mock('$lib/server/read-failure', () => ({ logReadFailure: failure }));
-vi.mock('$lib/server/for-you', () => ({
-  readCardAccess: async () => ({
-    team: false,
-    tierId: null,
-    following: false,
-    bought: ['p0'],
-  }),
-}));
 
 import { readForVisitor } from '../visitor.server';
 
@@ -41,11 +33,10 @@ const api = {
   access: { listPublishedJourneys },
   org: { getPublicCreators },
 };
-const read = (user: { id: string } | null = null) =>
+const read = () =>
   readForVisitor({
     api,
     org: { id: 'o1', slug: 'of-blood-and-bones' },
-    user,
   } as unknown as Parameters<typeof readForVisitor>[0]);
 
 /** A list of this many, a page at a time. */
@@ -142,14 +133,11 @@ describe('Explore, read for a visitor', () => {
     expect((await read()).makers).toEqual({});
   });
 
-  it('knows a stranger has nothing, and what somebody signed in has bought', async () => {
-    expect((await read()).shelves.access).toMatchObject({
+  it('says that they hold nothing, and asks nobody: the frame has', async () => {
+    // This api has no question about a person to give: asked, it would throw.
+    expect((await read()).shelves.access).toEqual({
       ok: true,
-      value: { bought: [], following: false },
-    });
-    expect((await read({ id: 'me' })).shelves.access).toMatchObject({
-      ok: true,
-      value: { bought: ['p0'] },
+      value: { team: false, tierId: null, following: false, bought: [] },
     });
   });
 

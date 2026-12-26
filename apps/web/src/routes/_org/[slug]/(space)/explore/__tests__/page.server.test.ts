@@ -6,14 +6,14 @@
  *   `CacheType.COLLECTION_ORG_CONTENT(orgId)` as the cache `id` so every
  *   combo shares the version key that `cache.invalidate(...)` bumps on
  *   publish.
- * - Unauthenticated sorts delegate to `getPublicContent` (no separate
- *   KV cache in this file — the worker endpoint handles it).
+ * - Unauthenticated sorts ask the public list (no separate KV cache in this
+ *   file — the worker endpoint handles it).
  * - Search or creator filters bypass the KV cache (variant explosion).
  * - ORG_CONTENT_SORTED is no longer referenced anywhere.
  */
 
 import { CacheType } from '@codex/cache';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // ─── Mocks ──────────────────────────────────────────────────────────────────
 // vi.hoisted lets the factory below reference these before module init.
@@ -59,12 +59,38 @@ const {
   };
 });
 
+/** Every question the public list was asked, letter for letter. */
+const questions: string[] = [];
+/** A public list's question as a plain object, whatever order it was put in. */
+const asked = (params: URLSearchParams) => {
+  const { page, limit, featured, ...rest } = Object.fromEntries(params);
+  return {
+    ...rest,
+    page: Number(page),
+    limit: Number(limit),
+    ...(featured ? { featured: featured === 'true' } : {}),
+  };
+};
+
 vi.mock('$lib/server/api', () => ({
   createServerApi: vi.fn(() => ({
     // /explore auth path now hits the browse endpoint (org-scoped, not
     // creator-scoped). The studio `list()` endpoint is no longer touched
     // from explore — verifying that boundary is part of this test's job.
-    content: { browse: browseMock },
+    content: {
+      browse: browseMock,
+      getPublicContent: (params: URLSearchParams) => {
+        questions.push(String(params));
+        return getPublicContentMock(asked(params));
+      },
+      // Category strip options. MUST be mocked: the load catches a failure
+      // into an empty strip — a green suite over a silently broken control.
+      getPublicCategories: getPublicCategoriesMock,
+    },
+    org: {
+      getPublicCreators: (slug: string, params: URLSearchParams) =>
+        getPublicCreatorsMock({ slug, limit: Number(params.get('limit')) }),
+    },
     // Journeys rail (SPEC §8.5) — the org's published courses, fetched as a
     // separate public read after the content path.
     access: { listPublishedJourneys: listPublishedJourneysMock },
@@ -74,21 +100,6 @@ vi.mock('$lib/server/api', () => ({
 // The drawn page's own reads: never asked for here, where no look is saved.
 vi.mock('../visitor.server', () => ({ readForVisitor: vi.fn() }));
 vi.mock('../inside.server', () => ({ readForInside: vi.fn() }));
-vi.mock('$lib/remote/content.remote', () => ({
-  getPublicContent: getPublicContentMock,
-}));
-
-vi.mock('$lib/remote/org.remote', () => ({
-  getPublicCreators: getPublicCreatorsMock,
-}));
-
-// Category strip options. MUST be mocked: the real `query()` calls
-// `getRequestEvent()`, which has no app.hooks in a unit test, and the load's
-// try/catch would swallow the failure into an empty strip — a green suite over
-// a silently broken control.
-vi.mock('$lib/remote/categories.remote', () => ({
-  getPublicCategories: getPublicCategoriesMock,
-}));
 
 // Derived from the real shared presets rather than hand-typed. Every one of
 // these stubs used to carry a FAKE value ('public, max-age=60' when the real
@@ -141,8 +152,13 @@ const baseInput = (overrides: {
 // ─── Tests ──────────────────────────────────────────────────────────────────
 
 describe('explore +page.server.ts — cache wiring', () => {
+  // Read once, on nobody's clock: on a busy machine it takes longer than the
+  // time a test is given, and the first test then failed for all it reads.
+  beforeAll(() => import('../+page.server'), 60_000);
+
   beforeEach(() => {
     vi.clearAllMocks();
+    questions.length = 0;
     browseMock.mockResolvedValue({ items: [], pagination: { total: 0 } });
     getPublicContentMock.mockResolvedValue({
       items: [],
@@ -330,6 +346,24 @@ describe('explore +page.server.ts — cache wiring', () => {
         expect.objectContaining({ featured: true, sort: 'newest' })
       );
       expect(result.filters.sort).toBe('newest');
+    });
+
+    // The worker's own cached answer is found by these letters, so they stay as
+    // they were when a remote function asked for this page.
+    it.each([
+      ['', 'orgId=org-1&page=1&limit=12&sort=newest'],
+      [
+        '?type=audio&category=sound-bath&q=deep%20rest&sort=title&page=2',
+        'orgId=org-1&page=2&limit=12&contentType=audio&category=sound-bath&search=deep+rest&sort=title',
+      ],
+      [
+        '?featured=true',
+        'orgId=org-1&page=1&limit=12&sort=newest&featured=true',
+      ],
+    ])('asks the public list in the same letters as before: %s', async (search, question) => {
+      const { load } = await import('../+page.server');
+      await load(baseInput({ url: `http://lvh.me:3000/explore${search}` }));
+      expect(questions).toEqual([question]);
     });
 
     // paginationSchema caps page at 1000: a hand-edited ?page=1001 was a

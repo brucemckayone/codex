@@ -48,8 +48,9 @@ export type Late = PieceType | 'topics' | 'standing';
 /** Each part of a first page as a read of its own (`explore/inside.server.ts`). None rejects. */
 export type FirstReads = Record<PieceType, Promise<PiecesRead>> & {
   topics: Promise<ForYouRead<TopicItem[]>>;
-  standing: Promise<ForYouRead<OrgStanding>>;
   portals: Promise<ForYouRead<TopicPortal[]>>;
+  /** The frame's, where it hands it on by itself: who they are is never the page's to ask. */
+  standing?: Promise<ForYouRead<OrgStanding>>;
 };
 
 /** What has come in of them, and whether they have had their time. */

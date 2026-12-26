@@ -4,13 +4,16 @@
  * piece (`setsLater`), for the moves after this one: one slow read there, of
  * something Explore may not even show, kept the whole page on its shapes.
  *
+ * Only what is the same for everybody. Who they are is the frame's to ask, and
+ * comes with its sets: until then no card says how it is had.
+ *
  * Nothing here rejects: a read that fails says so.
  */
 import type { PieceType } from '$lib/kinds/filters';
+import { PORTALS_PAGE_LIMIT } from '$lib/org-copy/sets';
 import type { FirstReads } from '$lib/org-copy/views/explore';
 import { readEveryPiece, readTopics } from '$lib/server/kind-view';
 import type { Place } from '$lib/server/org-place';
-import { readCatalogue, readStanding } from '$lib/server/org-sets';
 import { logReadFailure } from '$lib/server/read-failure';
 
 export function readForInside({
@@ -35,11 +38,11 @@ export function readForInside({
     audio: kind('audio'),
     written: kind('written'),
     topics: readTopics(api, org.id),
-    // The frame's own reads of who they are: the request asks once.
-    standing: readStanding(api, org.id),
-    portals: readCatalogue(api, org, {}, ['portals']).then(
-      ({ portals }) => portals ?? { ok: false },
-      failed('portals')
-    ),
+    portals: api.access
+      .listPublishedJourneys(org.id, { limit: PORTALS_PAGE_LIMIT })
+      .then(
+        (rows) => ({ ok: true as const, value: rows ?? [] }),
+        failed('portals')
+      ),
   };
 }

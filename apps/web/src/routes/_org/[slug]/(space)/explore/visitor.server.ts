@@ -20,7 +20,7 @@ import { HOLDS_NOTHING } from '$lib/look/drawn/piece';
 import { type PiecesRead, PORTALS_PAGE_LIMIT } from '$lib/org-copy/sets';
 import type { ExploreShelves } from '$lib/org-copy/views/explore';
 import { LINE_LETTERS } from '$lib/org-copy/words';
-import { readAccess, readEveryPiece, readTopics } from '$lib/server/kind-view';
+import { readEveryPiece, readTopics } from '$lib/server/kind-view';
 import type { Place } from '$lib/server/org-place';
 import { logReadFailure } from '$lib/server/read-failure';
 import type { TopicPerson, TopicPortal } from '$lib/topics/page';
@@ -60,8 +60,10 @@ export function kindsOf(
 export async function readForVisitor({
   api,
   org,
-  user,
-}: Pick<Place, 'api' | 'org' | 'user'>): Promise<VisitorExplore> {
+}: {
+  api: Place['api'];
+  org: Pick<Place['org'], 'id' | 'slug'>;
+}): Promise<VisitorExplore> {
   const said = new Map<string, string | null>();
   const failed = (what: string) => (error: unknown) => {
     logReadFailure(
@@ -71,7 +73,7 @@ export async function readForVisitor({
     );
     return null;
   };
-  const [list, topics, portals, people, access] = await Promise.all([
+  const [list, topics, portals, people] = await Promise.all([
     readEveryPiece(api, { orgId: org.id }, undefined, said).catch(
       failed('pieces')
     ),
@@ -85,10 +87,6 @@ export async function readForVisitor({
         new URLSearchParams({ limit: String(PEOPLE_LIMIT) })
       )
       .catch(failed('people')),
-    // Signed in and not joined, they may still have bought something here.
-    user
-      ? readAccess(api, org.id)
-      : { ok: true as const, value: HOLDS_NOTHING },
   ]);
 
   const made = new Set(list?.pieces.map(({ creator }) => creator.id));
@@ -117,7 +115,10 @@ export async function readForVisitor({
           avatarUrl,
         })
       ),
-      access,
+      // Nobody is asked, signed in or not. Signed in, they are only here once
+      // the frame has asked and had four noes: they follow nothing, bought
+      // nothing, are no member and are on no portal's plan (`viewer-inside`).
+      access: { ok: true, value: HOLDS_NOTHING },
     },
     portals: portals ? { ok: true, value: portals } : { ok: false },
     about,
