@@ -318,10 +318,12 @@
 
   @media (--breakpoint-lg) {
     .portal-row {
+      /* From the row's start to its words: the picture, and the gap after it. */
+      --beside: calc(var(--space-32) + var(--space-4));
       grid-template-columns:
-        minmax(0, 1fr) minmax(0, 9rem) minmax(0, 5rem) minmax(0, 17rem)
+        minmax(0, 1fr) minmax(0, 8rem) minmax(0, 4rem)
         var(--space-10);
-      gap: var(--space-2) var(--space-5);
+      gap: var(--space-3) var(--space-5);
     }
 
     .portal-row__open {
@@ -341,7 +343,6 @@
       grid-column: 1;
       grid-row: 1;
       align-self: end;
-      --beside: calc(var(--space-32) + var(--space-4));
       width: calc((100% - var(--beside)) * var(--share));
       margin-inline-start: var(--beside);
       pointer-events: none;
@@ -366,9 +367,29 @@
       justify-self: start;
     }
 
+    /* What it wants has a line of its own until there is room beside the rest. */
+    .portal-row__want {
+      grid-row: 2;
+      margin-inline-start: var(--beside);
+    }
+
+    .portal-row__more {
+      grid-column: 4;
+      align-self: center;
+    }
+  }
+
+  @media (--breakpoint-xl) {
+    .portal-row {
+      grid-template-columns:
+        minmax(0, 1fr) minmax(0, 9rem) minmax(0, 5rem) minmax(0, 17rem)
+        var(--space-10);
+    }
+
     .portal-row__want {
       grid-column: 4;
       grid-row: 1;
+      margin-inline-start: 0;
     }
 
     .portal-row__want a {
@@ -380,7 +401,6 @@
 
     .portal-row__more {
       grid-column: 5;
-      align-self: center;
     }
   }
 </style>

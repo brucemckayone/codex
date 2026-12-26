@@ -213,6 +213,14 @@ describe('what only today’s page asks', () => {
   });
 });
 
+it('counts an answer of another kind as none, a picture where lines are asked for too', () => {
+  const picture = { key: 'k', w: 1, h: 1 };
+  const today = todayOf({
+    choices: { today: { signs: picture, over: ['a'], feels: 'x' } },
+  });
+  expect([today.signs, today.over, today.feels]).toEqual([[], '', []]);
+});
+
 describe('our own starter sentences', () => {
   const OURS = 'Everything you need to begin, in one place.';
   const d = doc({ line: OURS, after: [OURS, 'Theirs.'], ours: [OURS] });
@@ -293,6 +301,13 @@ describe('the ways in', () => {
     expect(ways({ yearly: null, once: null, memberships: ['old'] })).toBe(
       'closed'
     );
+    const month = doc({
+      price: { once: null, monthly: 1200, yearly: null, memberships: [] },
+    });
+    expect(salesInputOf(month, around(), { page: DRAWN }).offer).toMatchObject({
+      paths: [],
+      subscription: null,
+    });
   });
 });
 
