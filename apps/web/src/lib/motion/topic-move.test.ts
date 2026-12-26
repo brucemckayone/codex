@@ -192,7 +192,7 @@ describe('the move on the page’s navigation', () => {
   function start() {
     return vi.fn((update: () => Promise<void>) => {
       const finished = update();
-      return { finished, skipTransition: vi.fn() };
+      return { ready: Promise.resolve(), finished, skipTransition: vi.fn() };
     });
   }
 

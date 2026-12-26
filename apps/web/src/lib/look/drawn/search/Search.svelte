@@ -229,7 +229,7 @@
   };
 
   /** What a membership would open. For a visitor it is counted here: the server counts for those it knows. */
-  const ask = $derived.by(() => {
+  const asks = $derived.by(() => {
     if (!visitor) return search.started?.ask ?? null;
     const count = held.filter(({ piece }) => piece && takesOf(piece, HOLDS_NOTHING).kind === 'members').length;
     return count > 0 ? { kind: 'members' as const, count } : null;
@@ -453,7 +453,7 @@
               </p>
             </section>
           {/if}
-          {#each ask ? [ask] : [] as ask (ask.kind)}
+          {#each asks ? [asks] : [] as ask (ask.kind)}
             <p class="sr__ask">
               {#if ask.kind === 'included'}
                 {m.search_ask_included({ title: ask.title })}

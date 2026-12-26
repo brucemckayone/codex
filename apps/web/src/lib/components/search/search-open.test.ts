@@ -16,7 +16,7 @@ function page(...buttons: { is: string; shown?: boolean }[]) {
     vi.spyOn(button, 'getClientRects').mockReturnValue(
       (shown ? [{}] : []) as unknown as DOMRectList
     );
-    document.body.append(button);
+    document.body.appendChild(button);
   }
 }
 const which = (wide: boolean) => {
