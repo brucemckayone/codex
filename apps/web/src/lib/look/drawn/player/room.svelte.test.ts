@@ -151,23 +151,51 @@ describe('the page goes', () => {
     expect(inert()).toEqual([]);
   });
 
-  it('but Up next keeps it for its own page', () => {
-    page();
-    room.set('cinema');
+  /** Up next takes the page along, and the next one's is still to come. */
+  const follows = () => {
     dispatchEvent(new CustomEvent('player:follow', { detail: '/content/b' }));
     leave();
-    expect(room.is).toBe('cinema');
+  };
+  const comes = (path: string) => {
+    history.replaceState({}, '', path);
     page();
-    vi.advanceTimersByTime(5000);
+  };
+  afterEach(() => history.replaceState({}, '', '/'));
+
+  it('but Up next keeps it for its own page, however slow that is', () => {
+    page();
+    room.set('cinema');
+    follows();
+    vi.advanceTimersByTime(8000);
     expect(room.is).toBe('cinema');
+    comes('/content/b');
+    vi.advanceTimersByTime(20_000);
+    expect(room.is).toBe('cinema');
+  });
+
+  it('and for no other: they have gone somewhere themselves', () => {
+    page();
+    room.set('cinema');
+    follows();
+    comes('/content/c');
+    expect(room.is).toBeNull();
+  });
+
+  it('and Escape ends the waiting', () => {
+    page();
+    room.set('full');
+    follows();
+    dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(room.is).toBeNull();
+    comes('/content/b');
+    expect(room.is).toBeNull();
   });
 
   it('and once that has it, the room goes with it as with any other', () => {
     page();
     room.set('cinema');
-    dispatchEvent(new CustomEvent('player:follow', { detail: '/content/b' }));
-    leave();
-    page();
+    follows();
+    comes('/content/b');
     leave();
     expect(room.is).toBeNull();
   });
@@ -175,9 +203,8 @@ describe('the page goes', () => {
   it('and does not keep it for ever', () => {
     page();
     room.set('cinema');
-    dispatchEvent(new CustomEvent('player:follow', { detail: '/content/b' }));
-    leave();
-    vi.advanceTimersByTime(5000);
+    follows();
+    vi.advanceTimersByTime(10_000);
     expect(room.is).toBeNull();
     expect(html.dataset.room).toBeUndefined();
   });
