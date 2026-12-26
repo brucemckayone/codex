@@ -11,7 +11,7 @@ import {
   type PortalReadersWorld,
   portalReadersWorld,
 } from '@codex/test-utils/portal-readers-world';
-import { and, eq, inArray } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { afterAll, afterEach, beforeEach, expect, it } from 'vitest';
 import { withdrawCatalogueOnDeparture } from '../../catalogue-departure';
 import { countDepartureEffects } from '../../departure-preview';
@@ -67,24 +67,26 @@ it('ends the monthly plans of a course that is not on sale', async () => {
   expect(left.courseIds).toHaveLength(3);
 });
 
+/** Every plan of the draft `neverOut` in one state. */
+const plansOfTheDraft = (status: string) =>
+  db
+    .update(courseSubscriptions)
+    .set({ status })
+    .where(eq(courseSubscriptions.courseId, world.portal('neverOut')));
+
 it('leaves a draft alone that nobody pays for', async () => {
-  // One plan has ended, and one is ending already.
-  const of = (name: 'monthly' | 'monthlyDisputed') =>
-    and(
-      eq(courseSubscriptions.courseId, world.portal('neverOut')),
-      eq(courseSubscriptions.userId, world.person(name))
-    );
-  await db
-    .update(courseSubscriptions)
-    .set({ status: 'cancelled' })
-    .where(of('monthly'));
-  await db
-    .update(courseSubscriptions)
-    .set({ status: 'cancelling' })
-    .where(of('monthlyDisputed'));
+  await plansOfTheDraft('cancelled');
   const left = await leave();
   expect((await standing()).neverOut).toEqual(['draft', null]);
   expect(left.endedPlanCourseIds).not.toContain(world.portal('neverOut'));
+});
+
+// Not stamped, the person could undo the cancel after the creator had gone,
+// and nothing would ever end it (`reactivateForUser` asks `off_sale_at`).
+it('stamps a draft whose last plan is ending already', async () => {
+  await plansOfTheDraft('cancelling');
+  await leave();
+  expect((await standing()).neverOut).toEqual(['draft', AT]);
 });
 
 it('leaves no page of theirs open that was taken off sale', async () => {

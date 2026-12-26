@@ -18,7 +18,10 @@
  * transaction, beside the membership change.
  */
 
-import { OFF_SALE_CANCELLABLE_COURSE_SUBSCRIPTION_STATUSES } from '@codex/constants';
+import {
+  OFF_SALE_CANCELLABLE_COURSE_SUBSCRIPTION_STATUSES,
+  SUBSCRIPTION_STATUS,
+} from '@codex/constants';
 import type { DatabaseClient } from '@codex/database';
 import {
   content,
@@ -33,7 +36,7 @@ type Tx = Parameters<Parameters<DatabaseClient['transaction']>[0]>[0];
 export interface WithdrawnCatalogue {
   contentIds: string[];
   courseIds: string[];
-  /** Off sale already, and somebody's still: monthly payments for these end too. */
+  /** Not on sale, and somebody's still: monthly payments for these end too. */
   endedPlanCourseIds: string[];
 }
 
@@ -93,7 +96,8 @@ export async function withdrawCatalogueOnDeparture(
 
   // Whatever else of theirs is somebody's still: paid for by the month, in any
   // state, a deleted one too, or off sale with its page open. Its status stays
-  // as it is.
+  // as it is. A plan that is ending already counts: without the stamp the
+  // person could take that back (`reactivateForUser`), and pay on.
   const paidByTheMonth = tx
     .select({ id: courseSubscriptions.id })
     .from(courseSubscriptions)
@@ -102,6 +106,7 @@ export async function withdrawCatalogueOnDeparture(
         eq(courseSubscriptions.courseId, courses.id),
         inArray(courseSubscriptions.status, [
           ...OFF_SALE_CANCELLABLE_COURSE_SUBSCRIPTION_STATUSES,
+          SUBSCRIPTION_STATUS.CANCELLING,
         ])
       )
     );
