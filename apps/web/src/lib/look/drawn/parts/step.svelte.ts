@@ -46,6 +46,8 @@ let next: (() => unknown) | null = null;
 let moving = false;
 /** The page we take them to ourselves: Kit asks us about that one too. */
 let ours: string | null = null;
+/** A page that is to take the place of the one they are on: `goto` says so to Kit alone. */
+let takesPlace: string | null = null;
 /** They are off to another site. Whatever is asked of the history now could keep them here. */
 let leaving = false;
 
@@ -191,7 +193,10 @@ function howOf({ type, from, to, event }: Leaving & { event?: Event }) {
     return said === '' || said === 'true';
   };
   return {
-    replaceState: says('replacestate') || to?.url.href === location.href,
+    replaceState:
+      says('replacestate') ||
+      to?.url.href === location.href ||
+      to?.url.href === takesPlace,
     noScroll: says('noscroll'),
     keepFocus: says('keepfocus'),
   };
@@ -210,6 +215,7 @@ export function watchSteps(): void {
     if (ours === href || (standing.length === 0 && asked === null)) return;
     cancel();
     const how = howOf(navigation);
+    takesPlace = null;
     onceBack(async () => {
       ours = href;
       try {
@@ -220,7 +226,10 @@ export function watchSteps(): void {
     });
   });
   // A turn later: Kit says so before it has put its own mark of it away.
-  afterNavigate(() => void setTimeout(settle));
+  afterNavigate(() => {
+    takesPlace = null;
+    setTimeout(settle);
+  });
   // The page was loaded again, or come back to from another site, at a step
   // whose thing is gone with the old one. After Kit's router is up.
   onMount(() => {
@@ -228,6 +237,16 @@ export function watchSteps(): void {
       const steps = depth();
       if (steps > 0 && standing.length === 0) history.go(-steps);
     });
-    return () => clearTimeout(soon);
+    // Up next takes the page along, in its place (`GlobalPlayer`): the same
+    // press or the same end of a piece says so here, before Kit asks.
+    const follows = (event: Event) => {
+      const { detail } = event as CustomEvent<string>;
+      takesPlace = detail ? new URL(detail, location.href).href : null;
+    };
+    addEventListener('player:follow', follows);
+    return () => {
+      clearTimeout(soon);
+      removeEventListener('player:follow', follows);
+    };
   });
 }

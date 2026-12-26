@@ -358,6 +358,20 @@ describe('going somewhere from what is raised', () => {
     expect(await browserBack()).toBe('/before');
   });
 
+  it('by Up next, which takes the page’s place: Back is the page before, once', async () => {
+    await raise('sheet');
+    dispatchEvent(new CustomEvent('player:follow', { detail: '/next' }));
+    void kit.go('goto', new URL('/next', location.href), {
+      replaceState: true,
+    });
+    await rest(80);
+    // The whole screen stays up as the next piece's page comes under it.
+    expect(here()).toBe('/next +1');
+    expect(await browserBack()).toBe('/next');
+    expect(up.sheet).toBe(false);
+    expect(await browserBack()).toBe('/before');
+  });
+
   it('by a step of the page’s own (`onceBack`)', async () => {
     await raise('sheet');
     onceBack(() => kit.write('pushState', '/here?at=2', {}));
