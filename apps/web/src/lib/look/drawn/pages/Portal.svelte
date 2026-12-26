@@ -27,6 +27,7 @@
   import { createWalk, type WalkOpened } from '$lib/portals/inside/walk.svelte';
   import * as m from '$paraglide/messages';
   import { createSteps } from '../move/steps';
+  import { toPlace } from '../portal/at-place';
   import Finished from '../portal/Finished.svelte';
   import Home from '../portal/Home.svelte';
   import PathDrawer from '../portal/PathDrawer.svelte';
@@ -56,7 +57,7 @@
         if (walk.path.finished) moment = lastOf(walk.path);
       },
     },
-    { steps: true, anyOrder: true }
+    { steps: true, anyOrder: true, ownPlace: true }
   );
   const course = $derived(props.course);
   /** Finished once, and practices were added since: it stays finished, and there is one to do. */
@@ -78,8 +79,11 @@
   const left = new Map<string, number>();
   let standing = walk.hrefOf(walk.view);
   let onScreen = walk.here?.contentId ?? null;
+  /** The browser's Back brought them: the page is put back as it was left, and no read opens at its place. */
+  let byBack = $state(false);
   function moved({ back }: { back: boolean }) {
     if (!back) left.set(standing, scrollY);
+    byBack = back;
     standing = walk.hrefOf(walk.view);
     const was = onScreen;
     onScreen = walk.here?.contentId ?? null;
@@ -87,6 +91,7 @@
     moment = null;
     void tick().then(() => {
       scrollTo({ top, behavior: 'instant' });
+      if (!back) toPlace(root);
       root?.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
       // One that is done and stands still does not follow them about.
       const over = was !== null && was !== onScreen && player.piece?.id === was && player.paused;
@@ -210,7 +215,7 @@
 <div class="dr-page dr-portal" bind:this={root}>
   <!-- An each of one, never an {#if}: in async mode its child would read the next view first. -->
   {#each walk.here ? [walk.here] : [] as here (here.contentId)}
-    <Practice {walk} practice={here} {course} orgId={props.orgId} calm={moment !== null} ondone={toggle} {onpath} />
+    <Practice {walk} practice={here} {course} orgId={props.orgId} calm={moment !== null} atPlace={!byBack} ondone={toggle} {onpath} />
   {:else}
     <Home {walk} {course} orgId={props.orgId} {more} calm={moment !== null} onstart={start} onsee={() => (moment = lastOf(walk.path))} />
   {/each}

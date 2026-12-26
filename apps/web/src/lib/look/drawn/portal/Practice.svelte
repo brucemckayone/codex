@@ -10,6 +10,7 @@
   the button once this one is.
 -->
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { type InsidePractice, stageName } from '$lib/portals/inside/model';
   import type { Walk } from '$lib/portals/inside/walk.svelte';
   import PayLine from '$lib/components/membership/PayLine.svelte';
@@ -31,12 +32,14 @@
     course: { id: string; title: string };
     orgId: string | null;
     calm: boolean;
+    /** A read opens where they were in it. */
+    atPlace: boolean;
     ondone: (n: number) => void;
     /** On a phone the path is a drawer, over the page and not in it. */
     onpath: (opener: HTMLElement) => void;
   }
 
-  const { walk, practice: x, course, orgId, calm, ondone, onpath }: Props = $props();
+  const { walk, practice: x, course, orgId, calm, atPlace, ondone, onpath }: Props = $props();
   const uid = $props.id();
 
   const path = $derived(walk.path);
@@ -45,7 +48,23 @@
   const done = $derived(x.state === 'done');
   const at = $derived(part?.n === x.n ? part.pct / 100 : 0);
   const home = { kind: 'home' } as const;
-  const what = $derived(kindWords(x, part));
+  /**
+   * Where they are, as it is said over it. A read moves as it is scrolled, so
+   * over one it says where they came in: a line that grew would push the words
+   * from under their eyes.
+   */
+  let saidOf: typeof walk.read | undefined;
+  let said: typeof part = null;
+  const place = $derived.by(() => {
+    if (x.kind !== 'article' || done) return part;
+    // Once for each answer: as it opens, and as its part comes.
+    if (saidOf !== walk.read) {
+      saidOf = walk.read;
+      said = untrack(() => part);
+    }
+    return said;
+  });
+  const what = $derived(kindWords(x, place));
 
   // Its own words and its topics come with its part. One not read says so in its place, below.
   type Read = InsideRead<InsidePracticePart>;
@@ -56,7 +75,7 @@
   const welcome = $derived(
     walk.back === null || done
       ? null
-      : part?.n === x.n
+      : place?.n === x.n
         ? m.drawn_inside_welcome_part()
         : x.state === 'next'
           ? m.drawn_inside_welcome()
@@ -131,7 +150,7 @@
 
     {#if x.kind === 'article'}{@render about()}{/if}
     <div class="pa-st">
-      <PracticeStage practice={x} read={walk.read} title={course.title} href={walk.hrefOf(walk.view)} onagain={walk.readAgain} onread={() => (ready = true)} />
+      <PracticeStage practice={x} {atPlace} read={walk.read} title={course.title} href={walk.hrefOf(walk.view)} onagain={walk.readAgain} onread={() => (ready = true)} />
     </div>
 
     <footer class="pa-f">

@@ -309,6 +309,28 @@ describe('each practice’s part', () => {
   });
 });
 
+describe('how far they are in their next', () => {
+  const NEXT = { nextRead: Promise.resolve(partAt('b', 60)) };
+
+  it('is what the page was sent, where a look asks for nothing else', async () => {
+    rows = [isDone('a'), { contentId: 'b', positionSeconds: 300 }];
+    const walk = open(NEXT);
+    await settle();
+    expect(walk.part?.pct).toBe(10);
+  });
+
+  it('is this browser’s own place where a look asks for it and it is further on', async () => {
+    rows = [isDone('a'), { contentId: 'b', positionSeconds: 300 }];
+    const walk = open(NEXT, undefined, { ownPlace: true });
+    await settle();
+    expect(walk.part?.pct).toBe(50);
+    // A read that is opened again stands at its top for a moment.
+    rows = [isDone('a'), { contentId: 'b', positionSeconds: 0 }];
+    flushSync();
+    expect(walk.part?.pct).toBe(10);
+  });
+});
+
 describe('Mark as done', () => {
   it('is for their next practice only', () => {
     const marked = vi.fn();

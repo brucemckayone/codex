@@ -153,52 +153,6 @@
   color: var(--color-heading);
 }
 
-/* ── A read that is open: its picture, a line in the margin, its words ── */
-.rd {
-  display: grid;
-  grid-template-columns: 1.5rem minmax(0, 40rem);
-  column-gap: clamp(0.9rem, 3vw, 2.6rem);
-}
-.rd__p {
-  grid-column: 2;
-  display: block;
-  margin-bottom: var(--gap-6);
-  aspect-ratio: 3 / 2;
-}
-.rd__p img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.rd__m {
-  position: relative;
-  grid-column: 1;
-  grid-row: 1 / span 2;
-}
-.rd > .dr-read {
-  grid-column: 2;
-}
-.rd__m svg {
-  display: block;
-  position: absolute;
-  overflow: visible;
-}
-.rd__m path {
-  fill: var(--color-line);
-}
-.rd__m .off {
-  fill: var(--color-line-faint);
-}
-.rd__m i {
-  position: absolute;
-  top: -0.4rem;
-  left: -1px;
-  width: 0.85rem;
-  height: 0.85rem;
-  border-radius: 47% 53% 50% 50% / 52% 48% 53% 47%;
-  background: var(--color-line);
-}
-
 /* ── The portal it is part of ── */
 .pc-of {
   display: flex;
@@ -306,10 +260,6 @@
   color: var(--color-text);
 }
 @media (max-width: 48rem) {
-  .rd {
-    grid-template-columns: 0.8rem minmax(0, 1fr);
-    margin-left: -0.35rem;
-  }
   .pc[data-kind='video'] .pc-stage,
   .pc[data-shut] .pc-stage {
     margin-inline: calc(var(--space-page) * -1);

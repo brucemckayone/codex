@@ -69,6 +69,13 @@ vi.mock('$lib/components/player/global-player.svelte', () => ({
 vi.mock('../player/Stage.svelte', () => ({
   default: () => {},
 }));
+const reading = vi.hoisted(() => ({
+  keep: vi.fn((_words: HTMLElement, _id: string, _seconds: number) => () => {}),
+}));
+vi.mock('$lib/piece/reading', async (load) => ({
+  ...(await load<typeof import('$lib/piece/reading')>()),
+  keepReadingPlace: reading.keep,
+}));
 vi.mock('$lib/components/membership/PayLine.svelte', () => ({
   default: () => {},
 }));
@@ -504,6 +511,111 @@ describe('what a practice is about', () => {
     expect(words(one('.pa-k'))).toBe('Read, 5 min');
     expect(document.querySelector('.pa-k a')).toBeNull();
     expect(document.querySelector('.pa-d')).toBeNull();
+  });
+});
+
+describe('a read in a portal', () => {
+  /** The last practice is a read of five minutes, with a picture. */
+  const withPicture = (...done: string[]) => {
+    const dashboard = dashboardWith(...done);
+    const last = dashboard.stages[2]?.practices[0];
+    if (last) last.thumbnailUrl = 'https://pictures.test/last/lg.webp';
+    return dashboard;
+  };
+  const text = (initialProgressSeconds = 0) =>
+    part({ bodyHtml: '<h1>One</h1><p>Lie down.</p>', initialProgressSeconds });
+  const lastScroll = () => vi.mocked(scrollTo).mock.lastCall?.[0];
+  /** Somewhere down the page, or nowhere yet. */
+  const went = () =>
+    vi
+      .mocked(scrollTo)
+      .mock.calls.some(([to]) => ((to as ScrollToOptions).top ?? 0) > 0);
+
+  it('is the read of a piece’s own page: its picture, and the line in the margin', async () => {
+    await open(['film'], 3, {
+      dashboard: withPicture('film'),
+      viewRead: Promise.resolve(text()),
+    });
+    expect(one<HTMLImageElement>('.rd__p img').src).toContain('last');
+    expect(one('.rd__m').getAttribute('aria-hidden')).toBe('true');
+    // The page has its title already.
+    expect(words(one('.rd h2'))).toBe('One');
+  });
+
+  it('keeps its place, for as long as it is open and not done', async () => {
+    const letGo = vi.fn();
+    reading.keep.mockReturnValue(letGo);
+    await open(['film'], 3, { viewRead: Promise.resolve(text()) });
+    expect(reading.keep.mock.calls).toEqual([[one('.dr-read'), 'last', 300]]);
+    await press(doneButton());
+    expect(letGo).toHaveBeenCalledTimes(1);
+    expect(reading.keep).toHaveBeenCalledTimes(1);
+  });
+
+  it('says over it where they came in, and not each step on from there', async () => {
+    await open(['film'], 0, { nextRead: Promise.resolve(text(150)) });
+    expect(words(one('.pa-k'))).toBe('Read, 5 min. 2 min left');
+    rows = [...rows, { contentId: 'read', positionSeconds: 240 }];
+    await settle();
+    expect(words(one('.pa-k'))).toBe('Read, 5 min. 2 min left');
+    // The path beside it goes on with them.
+    expect(words(one('.pw-p[data-n="1"] .pw-m'))).toContain('1 min left');
+  });
+
+  it('waits with its picture’s place kept, and none where it has no picture', async () => {
+    await open(['film'], 3, {
+      dashboard: withPicture('film'),
+      viewRead: NEVER,
+    });
+    expect(document.querySelector('.rd__p.skeleton')).not.toBeNull();
+    leave();
+    await open(['film'], 3, { viewRead: NEVER });
+    expect(document.querySelector('.rd__p')).toBeNull();
+    expect(document.querySelector('.pa-wait')).not.toBeNull();
+  });
+
+  it('that is done already is only read again', async () => {
+    await open(['last'], 3, { viewRead: Promise.resolve(text()) });
+    expect(reading.keep).not.toHaveBeenCalled();
+  });
+
+  it('opens where they were in it', async () => {
+    await open(['film'], 3, { viewRead: Promise.resolve(text(150)) });
+    await soon();
+    expect(went()).toBe(true);
+    leave();
+    vi.mocked(scrollTo).mockClear();
+    // Pressed on the way: the part was here before they came.
+    await open(['film'], 'home', { nextRead: Promise.resolve(text(150)) });
+    readPracticeInside.mockResolvedValue(text(150));
+    await press(one('.pw-p[data-n="4"] a'));
+    await soon();
+    expect(went()).toBe(true);
+  });
+
+  it.each([
+    ['one they have not begun', 0, ['film'], 0],
+    ['one they have only looked into', 9, ['film'], 0],
+    ['one that is done', 150, ['last'], 0],
+    ['somebody who has moved already', 150, ['film'], 420],
+  ])('leaves %s at its top', async (_which, seconds, done, y) => {
+    vi.stubGlobal('scrollY', y);
+    await open(done, 3, { viewRead: Promise.resolve(text(seconds)) });
+    await soon();
+    expect(went()).toBe(false);
+  });
+
+  it('comes back, by the browser, to where the page was left', async () => {
+    readPracticeInside.mockResolvedValue(text(150));
+    await open(['film'], 'home');
+    await press(one('.pw-p[data-n="4"] a'));
+    await press(one<HTMLElement>('.pa-t'));
+    vi.mocked(scrollTo).mockClear();
+    kit.state = { insideAt: 'last' };
+    dispatchEvent(new PopStateEvent('popstate'));
+    await settle();
+    await soon();
+    expect(lastScroll()).toEqual({ top: 0, behavior: 'instant' });
   });
 });
 
