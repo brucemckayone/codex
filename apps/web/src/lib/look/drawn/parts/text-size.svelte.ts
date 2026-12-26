@@ -16,7 +16,7 @@ export function watchTextSize(): void {
   rem.setAttribute('aria-hidden', 'true');
   rem.style.cssText =
     'position:absolute;top:0;left:0;width:1rem;height:0;visibility:hidden';
-  document.body.append(rem);
+  document.body.appendChild(rem);
   new ResizeObserver((entries) => {
     const wide = entries[entries.length - 1]?.contentRect.width;
     size = Math.max(1, (wide ?? 0) / 16);
