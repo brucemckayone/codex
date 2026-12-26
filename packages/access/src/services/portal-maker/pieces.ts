@@ -6,6 +6,7 @@ import {
   CONTENT_STATUS,
   closesWhenInPortal,
   leavesLibraryOnSave,
+  ORGANIZATION_TEAM_ROLES,
 } from '@codex/constants';
 import { articleReadingSeconds } from '@codex/content';
 import { type DatabaseClient, practiceOnOffer } from '@codex/database';
@@ -186,7 +187,9 @@ export async function nameFilms(
       and(
         eq(organizationMemberships.userId, mediaItems.creatorId),
         eq(organizationMemberships.organizationId, organizationId),
-        eq(organizationMemberships.status, 'active')
+        eq(organizationMemberships.status, 'active'),
+        // Whoever pays for a membership is a member of the space as well.
+        inArray(organizationMemberships.role, [...ORGANIZATION_TEAM_ROLES])
       )
     )
     .where(inArray(mediaItems.id, wanted));

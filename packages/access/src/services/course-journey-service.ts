@@ -171,6 +171,7 @@ import {
   whoHasAddress,
 } from './portal-addresses';
 import { settleFinishedPortals, unfinishPortals } from './portal-finished';
+import { draftStaysWithItsPage } from './portal-maker/drafts';
 import { onThePath, pageAnswers, portalsOffering } from './portal-path';
 import {
   type PortalPictureTarget,
@@ -2970,36 +2971,46 @@ export class CourseJourneyService extends BaseService {
         const nowPublishedAt =
           publishing && !existing.publishedAt ? new Date() : undefined;
 
-        const [saved] = await tx
-          .update(landingPages)
-          .set({
-            title: record.title,
-            slug: nextSlug,
-            status,
-            sections: record.sections,
-            brandOverrides: record.brandOverrides,
-            ...(record.design ? { design: record.design } : {}),
-            ...(record.seo ? { seo: record.seo } : {}),
-            ...(nowPublishedAt ? { publishedAt: nowPublishedAt } : {}),
-            ...(legacySnapshot ? { legacySnapshot } : {}),
-          })
-          .where(
-            and(
-              eq(landingPages.id, record.id),
-              eq(landingPages.organizationId, organizationId)
+        const write = () =>
+          tx
+            .update(landingPages)
+            .set({
+              title: record.title,
+              slug: nextSlug,
+              status,
+              sections: record.sections,
+              brandOverrides: record.brandOverrides,
+              ...(record.design ? { design: record.design } : {}),
+              ...(record.seo ? { seo: record.seo } : {}),
+              ...(nowPublishedAt ? { publishedAt: nowPublishedAt } : {}),
+              ...(legacySnapshot ? { legacySnapshot } : {}),
+            })
+            .where(
+              and(
+                eq(landingPages.id, record.id),
+                eq(landingPages.organizationId, organizationId)
+              )
             )
-          )
-          // The row as stored, not as sent: the revision the next read
-          // computes is of the stored columns (a `design` left alone, say).
-          .returning({
-            slug: landingPages.slug,
-            title: landingPages.title,
-            status: landingPages.status,
-            brandOverrides: landingPages.brandOverrides,
-            sections: landingPages.sections,
-            design: landingPages.design,
-            seo: landingPages.seo,
-          });
+            // The row as stored, not as sent: the revision the next read
+            // computes is of the stored columns (a `design` left alone, say).
+            .returning({
+              slug: landingPages.slug,
+              title: landingPages.title,
+              status: landingPages.status,
+              brandOverrides: landingPages.brandOverrides,
+              sections: landingPages.sections,
+              design: landingPages.design,
+              seo: landingPages.seo,
+            });
+        const [saved] =
+          subjectCourseId && status !== existing.status
+            ? await draftStaysWithItsPage(
+                tx,
+                organizationId,
+                subjectCourseId,
+                write
+              )
+            : await write();
         if (!saved) {
           throw new NotFoundError('Journey page not found');
         }
@@ -3824,6 +3835,8 @@ export class CourseJourneyService extends BaseService {
           .select({
             id: landingPages.id,
             status: landingPages.status,
+            subjectType: landingPages.subjectType,
+            subjectId: landingPages.subjectId,
           })
           .from(landingPages)
           .where(
@@ -3846,15 +3859,24 @@ export class CourseJourneyService extends BaseService {
           );
         }
 
-        await tx
-          .update(landingPages)
-          .set({ deletedAt: new Date() })
-          .where(
-            and(
-              eq(landingPages.id, pageId),
-              eq(landingPages.organizationId, organizationId)
+        const remove = () =>
+          tx
+            .update(landingPages)
+            .set({ deletedAt: new Date() })
+            .where(
+              and(
+                eq(landingPages.id, pageId),
+                eq(landingPages.organizationId, organizationId)
+              )
+            );
+        await (existing.subjectType === 'course' && existing.subjectId
+          ? draftStaysWithItsPage(
+              tx,
+              organizationId,
+              existing.subjectId,
+              remove
             )
-          );
+          : remove());
       });
     } catch (error) {
       this.handleError(error, 'deleteJourneyPage');

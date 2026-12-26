@@ -20,7 +20,6 @@ const PAGE = {
   publishedAt: landingPages.publishedAt,
   featured: landingPages.featured,
   creatorId: landingPages.creatorId,
-  sortOrder: landingPages.sortOrder,
   createdAt: landingPages.createdAt,
   updatedAt: landingPages.updatedAt,
 };
@@ -95,6 +94,29 @@ export async function findPortal(
   );
 }
 
+/**
+ * As {@link findPortal}, with its page held until the transaction ends. Today's
+ * builder writes the same row, so what it did while this waited is read again.
+ */
+export async function holdPortal(
+  tx: Tx,
+  organizationId: string,
+  id: string
+): Promise<FoundPortal | null> {
+  let found = await findPortal(tx, organizationId, id);
+  while (found) {
+    await tx
+      .select({ id: landingPages.id })
+      .from(landingPages)
+      .where(eq(landingPages.id, found.page.id))
+      .for('update');
+    const now = await findPortal(tx, organizationId, id);
+    if (now?.page.id === found.page.id) return now;
+    found = now;
+  }
+  return null;
+}
+
 async function read(
   db: DatabaseClient | Tx,
   organizationId: string,
@@ -121,11 +143,11 @@ async function read(
       )
     )
     // Of two pages of one course the portal is the one that is public, else the
-    // one that was, else the one placed first, else the oldest.
+    // one that was, else the oldest: a duplicate is made of it. Not the one
+    // placed first, for that is changed by moving a card.
     .orderBy(
       desc(sql`${landingPages.status} = 'published'`),
       desc(sql`${landingPages.publishedAt} IS NOT NULL`),
-      asc(landingPages.sortOrder),
       asc(landingPages.createdAt),
       asc(landingPages.id)
     );

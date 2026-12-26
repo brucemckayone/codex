@@ -60,7 +60,13 @@ import {
   saveDraft,
   stagesAreItsOwn,
 } from './drafts';
-import { type FoundPortal, findPortal, portalsOf, stateOf } from './find';
+import {
+  type FoundPortal,
+  findPortal,
+  holdPortal,
+  portalsOf,
+  stateOf,
+} from './find';
 import { openPortal } from './open';
 import { peopleOf } from './people';
 import { findPieces, type PieceSearch } from './pieces';
@@ -218,7 +224,7 @@ export class PortalMakerService extends BaseService {
   ): Promise<PortalDraftSaved> {
     try {
       const { portal, saved, dropped } = await this.transaction(async (tx) => {
-        const portal = await this.find(organizationId, portalId, tx);
+        const portal = await this.hold(tx, organizationId, portalId);
         const kept = await saveDraft(tx, organizationId, portal, userId, save);
         await this.nameAnew(tx, portal, save.doc.title.trim());
         return { portal, ...kept };
@@ -240,7 +246,7 @@ export class PortalMakerService extends BaseService {
   ): Promise<StoredPortal> {
     try {
       const { portal, dropped } = await this.transaction(async (tx) => {
-        const portal = await this.find(organizationId, portalId, tx);
+        const portal = await this.hold(tx, organizationId, portalId);
         const dropped = await discardDraft(tx, portal, userId, rev);
         return { portal, dropped };
       });
@@ -263,7 +269,7 @@ export class PortalMakerService extends BaseService {
   ): Promise<{ slug: string }> {
     try {
       return await this.transaction(async (tx) => {
-        const portal = await this.find(organizationId, portalId, tx);
+        const portal = await this.hold(tx, organizationId, portalId);
         const { page } = portal;
         if (page.slug === slug) return { slug };
         await ownCourse(tx, organizationId, portal, userId);
@@ -432,10 +438,20 @@ export class PortalMakerService extends BaseService {
 
   private async find(
     organizationId: string,
-    portalId: string,
-    tx?: Tx
+    portalId: string
   ): Promise<FoundPortal> {
-    const portal = await findPortal(tx ?? this.db, organizationId, portalId);
+    const portal = await findPortal(this.db, organizationId, portalId);
+    if (!portal) throw new NotFoundError('Portal not found');
+    return portal;
+  }
+
+  /** To write it: as it is once nobody else is writing it. */
+  private async hold(
+    tx: Tx,
+    organizationId: string,
+    portalId: string
+  ): Promise<FoundPortal> {
+    const portal = await holdPortal(tx, organizationId, portalId);
     if (!portal) throw new NotFoundError('Portal not found');
     return portal;
   }

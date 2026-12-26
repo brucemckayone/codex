@@ -136,7 +136,12 @@ export async function keepPublicAddresses(
   const leaves = wasPublic
     ? moves || !isPublic
     : moves && was.publishedAt && !(await hasAddress(tx, courseId));
-  if (leaves) await keepAddress(tx, organizationId, was.slug, courseId);
+  // One that is written down late is this portal's only if no other has it: a
+  // second page was at it for the course that they shared.
+  if (leaves)
+    await keepAddress(tx, organizationId, was.slug, courseId, {
+      ifFree: !wasPublic,
+    });
   if (isPublic && (moves || !wasPublic)) {
     await keepAddress(tx, organizationId, now.slug, courseId);
   }
@@ -156,7 +161,8 @@ export async function keepAddress(
   tx: Tx,
   organizationId: string,
   slug: string,
-  courseId: string
+  courseId: string,
+  { ifFree = false }: { ifFree?: boolean } = {}
 ): Promise<void> {
   await tx
     .insert(portalAddresses)
@@ -164,6 +170,9 @@ export async function keepAddress(
     .onConflictDoUpdate({
       target: [portalAddresses.organizationId, portalAddresses.slug],
       set: { courseId, createdAt: new Date() },
+      ...(ifFree && {
+        setWhere: sql`NOT EXISTS (SELECT 1 FROM ${courses} WHERE ${courses.id} = ${portalAddresses.courseId} AND ${courses.deletedAt} IS NULL)`,
+      }),
     });
 }
 

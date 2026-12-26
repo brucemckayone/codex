@@ -22,9 +22,18 @@ import type {
   PortalDoc,
   PortalDraftSaved,
 } from '@codex/shared-types';
-import { and, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
+import {
+  and,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  ne,
+  sql,
+} from 'drizzle-orm';
 import type { Tx } from '../portal-path';
-import { type FoundPortal, wasOnSale } from './find';
+import { type FoundPortal, findPortal, wasOnSale } from './find';
 import { letGo } from './pictures';
 
 export interface DraftRow {
@@ -172,6 +181,35 @@ export async function discardDraft(
 }
 
 /**
+ * For today's builder, round a write that can make another page the portal of
+ * this course: a duplicate that is published, or the first page taken down or
+ * deleted. The draft is the course's, so it would become the other page's.
+ */
+export async function draftStaysWithItsPage<T>(
+  tx: Tx,
+  organizationId: string,
+  courseId: string,
+  write: () => Promise<T>
+): Promise<T> {
+  const [draft] = await tx
+    .select({ courseId: portalDrafts.courseId })
+    .from(portalDrafts)
+    .where(
+      and(eq(portalDrafts.courseId, courseId), isNotNull(portalDrafts.doc))
+    )
+    .limit(1);
+  if (!draft) return write();
+  const before = await findPortal(tx, organizationId, courseId);
+  const written = await write();
+  const after = await findPortal(tx, organizationId, courseId);
+  if (before && after && before.page.id !== after.page.id)
+    throw new ConflictError(
+      `“${before.page.title}” is being written in the portal maker, and shares its portal with another page. This would give the other page what is written there.`
+    );
+  return written;
+}
+
+/**
  * A stage's id is made in the browser. One that is a stage of another portal
  * would, at a publish, take that portal's stage with everybody's places in it.
  */
@@ -201,6 +239,8 @@ export async function stagesAreItsOwn(
  * Give a page that shares another's course, or has none, a course of its own,
  * with the page's id. Not while it is public: the two sell one course then, and
  * somebody who bought it would be offered the second as something new.
+ *
+ * The page is held (`holdPortal`), so it is as it is read here.
  */
 export async function ownCourse(
   tx: Tx,
@@ -213,13 +253,6 @@ export async function ownCourse(
     throw new ConflictError(
       `This page sells the same portal as “${course.title}”, and both are public. Take one of them down before you change this one here.`
     );
-  // Another tab may have been first: the page says so, once it is held.
-  const [held] = await tx
-    .select({ subjectId: landingPages.subjectId })
-    .from(landingPages)
-    .where(eq(landingPages.id, page.id))
-    .for('update');
-  if (held?.subjectId === page.id) return;
   // From before a copy named nothing: the course may stand at this page's
   // address, and its own page's is where it belongs.
   if (course && course.slug === page.slug)
