@@ -179,6 +179,12 @@ class GlobalPlayer {
    */
   #asked = $state(false);
 
+  /**
+   * The stages that stand, the newest last. There can be two: on a phone a
+   * card's piece rises in a sheet over another piece's page.
+   */
+  readonly #stages: HTMLElement[] = [];
+
   #host: Host | null = null;
   /** Play as soon as the element can (a press, or Up next playing on). */
   #wantPlay = false;
@@ -300,6 +306,11 @@ class GlobalPlayer {
 
   /** The page's stage, presented (mounted, or its stream re-signed). */
   present(stage: Stage): void {
+    if (!this.#stages.includes(stage.el)) this.#stages.push(stage.el);
+    // Under a newer one it waits, and presents again as that one goes. Each
+    // would take an idle player from the other, and wake it with that, for ever.
+    const under = this.#stages.at(-1) !== stage.el;
+    if (under && this.piece?.id !== stage.piece.id) return;
     const holds =
       this.piece &&
       this.piece.id !== stage.piece.id &&
@@ -347,6 +358,8 @@ class GlobalPlayer {
    * pauses; then a piece that never started goes with its page.
    */
   withdraw(el: HTMLElement): void {
+    const at = this.#stages.indexOf(el);
+    if (at >= 0) this.#stages.splice(at, 1);
     if (this.stage?.el !== el) return;
     this.#host?.home();
     this.stage = null;

@@ -103,6 +103,24 @@ describe('a page and the player', () => {
     expect(player.piece).toBeNull();
   });
 
+  test('with a sheet over the page the idle player is the sheet’s, and the page’s again after it', () => {
+    const page = stageOf('a');
+    const sheet = stageOf('b');
+    player.present(page);
+    player.present(sheet);
+    expect(player.piece?.id).toBe('b');
+    // The page hears that the piece changed, and offers its own once more.
+    player.present(page);
+    expect(player.piece?.id).toBe('b');
+    expect(player.stage?.el).toBe(sheet.el);
+    player.withdraw(sheet.el);
+    expect(player.piece).toBeNull();
+    player.present(page);
+    expect(player.piece?.id).toBe('a');
+    expect(player.stage?.el).toBe(page.el);
+    player.withdraw(page.el);
+  });
+
   test('a closed player stays closed: nothing comes back until the next press', () => {
     player.start(piece('a'), { stream: stream('a') });
     player.onPlay(media);
