@@ -841,6 +841,9 @@
       flex: 1 0 100%;
       min-height: 54px;
     }
+    form .go {
+      min-height: 54px;
+    }
     .stage h2 {
       --large: clamp(2.1rem, 9.6vw, 4rem);
     }

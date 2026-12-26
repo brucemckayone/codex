@@ -469,13 +469,9 @@
   .guide h2 {
     font-size: 1.4rem;
     letter-spacing: -0.02em;
-    line-height: 1.25;
   }
   .guide .say + h2 {
     margin-top: 1.3em;
-  }
-  .by {
-    margin-top: 0.3em;
   }
   figure + figure {
     margin-top: 1.9em;
@@ -596,7 +592,6 @@
     margin-top: 1.2rem;
   }
   .pays .small {
-    flex: 1 1 14rem;
     max-width: 24em;
     line-height: 1.4;
   }

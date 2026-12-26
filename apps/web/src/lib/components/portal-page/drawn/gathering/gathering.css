@@ -260,10 +260,11 @@
     line-height: 1.5;
   }
   .how {
-    margin-top: 1.2em;
+    margin-top: 0.9em;
     line-height: 1.5;
   }
   .touch {
+    margin: -0.3em 0;
     padding: 0.3em 0 0.1em;
     border-bottom: 1px solid currentColor;
     min-height: 0;
@@ -1196,6 +1197,7 @@
     }
     .film {
       order: 2;
+      margin-inline-start: auto;
     }
     .facts {
       order: 3;

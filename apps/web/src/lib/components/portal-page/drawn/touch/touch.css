@@ -249,9 +249,11 @@
     top: -60svh;
     bottom: -24svh;
   }
+  /* Its links are as tall as a finger, and the name below stands where it would without that. */
   .top {
     display: flex;
     justify-content: space-between;
+    margin-block: -3.6px;
     font-size: 1.0625rem;
   }
   .top,
@@ -655,9 +657,11 @@
   }
   /* Rest a hand here, and stay. */
   .rest {
+    /* It is as tall as a finger. Its words stand where they would without that. */
+    --lift: max(0px, 44px - 1.55em - 9px);
     position: absolute !important;
     right: var(--g);
-    top: 80svh;
+    top: calc(80svh - var(--lift));
     font-size: clamp(1.0625rem, 1.4vw, 1.4375rem);
     padding-bottom: 4px;
     align-items: flex-end;
@@ -1387,7 +1391,7 @@
     .rest {
       right: auto;
       left: var(--g);
-      top: 70svh;
+      top: calc(70svh - var(--lift));
       /* On one row, however large the reader's letters: eleven fit across. */
       font-size: min(1.125rem, calc((100vw - 2 * var(--g)) / 11));
     }
