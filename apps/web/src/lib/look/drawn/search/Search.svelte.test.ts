@@ -22,6 +22,9 @@ const app = vi.hoisted(() => ({
   start: vi.fn(),
   search: vi.fn(),
   catalogue: undefined as unknown,
+  words: null as { lines: object; portals: Record<string, string[]> } | null,
+  asking: false,
+  askWords: vi.fn(),
 }));
 
 vi.mock('$app/state', () => ({ page: app.page }));
@@ -39,6 +42,13 @@ vi.mock('$lib/remote/search.remote', () => ({
 }));
 vi.mock('$lib/org-copy/org-copy.svelte', () => ({
   orgCopy: { sets: () => ({ catalogue: app.catalogue }) },
+}));
+vi.mock('$lib/org-copy/words.svelte', () => ({
+  orgWords: {
+    of: () => app.words,
+    asking: () => app.asking,
+    ask: app.askWords,
+  },
 }));
 vi.mock('$lib/components/player/global-player.svelte', () => ({
   player: { upNext: false },
@@ -257,6 +267,9 @@ beforeEach(() => {
   app.page.url = new URL('http://localhost:3000/');
   app.landed = [];
   app.catalogue = held();
+  app.words = { lines: {}, portals: { bone: ['Night Breathing'] } };
+  app.asking = false;
+  app.askWords.mockReset();
   onleave.mockReset();
   app.start.mockReset().mockImplementation(() => answers(start()));
   app.search.mockReset().mockImplementation(({ q }) => answers(read(q)));
@@ -435,6 +448,38 @@ describe('finding', () => {
     await type('zebra');
     expect(says()).not.toContain('Nothing for');
     expect(one('.sr [aria-hidden="true"] .skeleton')).toBeTruthy();
+  });
+
+  it('finds a portal by a practice in it, and says which', async () => {
+    draw();
+    expect(app.askWords).not.toHaveBeenCalled();
+    await open();
+    expect(app.askWords).toHaveBeenCalledOnce();
+    await type('night');
+    expect(found()).toEqual(['bone']);
+    expect(says()).toContain('In it: Night Breathing');
+    await type('bone');
+    expect(says()).not.toContain('In it:');
+  });
+
+  it('never says that nothing has a name it has not been told yet', async () => {
+    app.words = null;
+    app.asking = true;
+    draw();
+    await open();
+    await type('ni');
+    expect(says()).not.toContain('Nothing');
+    expect(one('.sr [aria-hidden="true"] .skeleton')).toBeTruthy();
+    await unmount(mounted as NonNullable<typeof mounted>);
+    // Asked, and not answered.
+    app.asking = false;
+    draw();
+    await open();
+    await type('ni');
+    expect(says()).not.toContain('Nothing');
+    expect(says()).toContain(
+      'From three letters on, everything here is searched.'
+    );
   });
 
   it('puts a topic that was typed first, before what is in it', async () => {

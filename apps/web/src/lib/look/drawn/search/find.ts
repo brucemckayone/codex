@@ -61,10 +61,17 @@ const KIND_WORDS: Record<SearchKind, string[]> = {
 
 /** Every word a topic goes by: its few large ones and its name. */
 export type TopicWords = (slug: string) => string;
+/** What a portal holds, by name: its stages, then its practices. Nothing for a piece. */
+export type Holds = (hit: SearchHit) => readonly string[];
+const HOLDS_NOTHING: Holds = () => [];
 
 type Weighed = readonly [weight: number, words: readonly string[]][];
 
-function weighed(hit: SearchHit, topicWords: TopicWords): Weighed {
+function weighed(
+  hit: SearchHit,
+  topicWords: TopicWords,
+  holds: Holds
+): Weighed {
   return [
     [6, wordsIn(hit.title)],
     [
@@ -76,6 +83,7 @@ function weighed(hit: SearchHit, topicWords: TopicWords): Weighed {
       ],
     ],
     [2, wordsIn(hit.portal?.kicker ?? '')],
+    [2, holds(hit).flatMap(wordsIn)],
     [1, wordsIn(hit.description ?? '')],
   ];
 }
@@ -87,9 +95,10 @@ const begins = (words: readonly string[], token: string) =>
 function scoreOf(
   hit: SearchHit,
   tokens: readonly string[],
-  topicWords: TopicWords
+  topicWords: TopicWords,
+  holds: Holds
 ): number {
-  const words = weighed(hit, topicWords);
+  const words = weighed(hit, topicWords, holds);
   let total = 0;
   for (const token of tokens) {
     const held = words.find(([, list]) => begins(list, token));
@@ -160,6 +169,7 @@ export interface Asked {
   /** The kind of the place they came from: it wins a tie. */
   place: SearchKind | null;
   topicWords: TopicWords;
+  holds?: Holds;
 }
 
 export interface Found {
@@ -177,6 +187,7 @@ export function find({
   server,
   place,
   topicWords,
+  holds = HOLDS_NOTHING,
 }: Asked): Found {
   const all = together(held, server);
   if (tokens.length === 0) return { hits: all, tokens, as: null };
@@ -185,8 +196,8 @@ export function find({
   const run = (words: readonly string[]) =>
     all
       .map((hit) => {
-        const own = scoreOf(hit, words, topicWords);
-        // Found by a stage's or a practice's name, which its card has not: last.
+        const own = scoreOf(hit, words, topicWords, holds);
+        // Found by a name in it that is not here yet: last.
         const last = hit.kind === 'portal' && fromServer.has(hit.key) ? 0.5 : 0;
         const score = own || last;
         return { hit, score: score && score + (hit.kind === place ? 1 : 0) };
@@ -201,7 +212,9 @@ export function find({
   if (hits.length > 0) return { hits, tokens, as: null };
   const words = new Set(
     all
-      .flatMap((hit) => weighed(hit, topicWords).flatMap(([, list]) => list))
+      .flatMap((hit) =>
+        weighed(hit, topicWords, holds).flatMap(([, list]) => list)
+      )
       .filter((word) => word.length > 3)
   );
   const read = tokens.map((token) => nearest(token, words));
@@ -237,9 +250,28 @@ export function saidAlready(
   tokens: readonly string[],
   topicWords: TopicWords
 ): boolean {
-  const [title, beside] = weighed(hit, topicWords);
+  const [title, beside] = weighed(hit, topicWords, HOLDS_NOTHING);
   return tokens.every(
     (token) =>
       begins(title?.[1] ?? [], token) || begins(beside?.[1] ?? [], token)
+  );
+}
+
+/** What a portal was found by, where neither its name nor what stands beside it has the word: the first stage or practice that does. */
+export function heldAs(
+  hit: SearchHit,
+  tokens: readonly string[],
+  topicWords: TopicWords,
+  holds: Holds
+): string | null {
+  const [title, beside] = weighed(hit, topicWords, HOLDS_NOTHING);
+  const wanted = tokens.filter(
+    (token) =>
+      !begins(title?.[1] ?? [], token) && !begins(beside?.[1] ?? [], token)
+  );
+  return (
+    holds(hit).find((name) =>
+      wanted.some((token) => begins(wordsIn(name), token))
+    ) ?? null
   );
 }
