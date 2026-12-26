@@ -7,12 +7,14 @@
   import { toast } from '$lib/components/ui/Toast';
   import { joinSpace } from '$lib/piece/join';
   import * as m from '$paraglide/messages';
+  import { topOfAnotherPage } from './another-page';
 
   interface Props {
     orgId: string;
     signedIn: boolean;
     /** Where a stranger goes. */
     href: string;
+    /** In the Menu: what shuts it. */
     onpress?: () => void;
     /** The space's own words for it. */
     words?: string;
@@ -27,9 +29,16 @@
   async function join() {
     if (busy) return;
     busy = true;
+    const turning = topOfAnotherPage();
     const joined = await joinSpace(orgId).finally(() => (busy = false));
-    if (!joined) toast.error(m.offline_could_not_reach());
-    else onpress?.();
+    if (!joined) {
+      turning.forget();
+      toast.error(m.offline_could_not_reach());
+      return;
+    }
+    if (!onpress) return;
+    onpress();
+    turning.menuShuts();
   }
 </script>
 
