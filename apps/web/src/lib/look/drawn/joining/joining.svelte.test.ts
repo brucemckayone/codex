@@ -4,7 +4,7 @@
  * works without it. What the actions do is tested beside them
  * (`routes/(auth)/__tests__`).
  */
-import { tick } from 'svelte';
+import { type ComponentProps, tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as m from '$paraglide/messages';
 import {
@@ -71,7 +71,10 @@ const answers = (
 const ORG = { id: 'o', slug: 'of-blood-and-bones', name: 'MARROW' };
 let shown: ReturnType<typeof mount> | null = null;
 let root: HTMLElement;
-async function show(which: string, props: Record<string, unknown> = {}) {
+async function show(
+  which: ComponentProps<typeof Page>['which'],
+  props: Record<string, unknown> = {}
+) {
   here.data = props.data ?? {};
   root = document.createElement('div');
   document.body.appendChild(root);

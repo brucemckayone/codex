@@ -62,7 +62,7 @@
       <a href={place.href} aria-current={current(isAt(place, page.url.pathname))}><span class="ink-under">{place.label}</span></a>
     {/each}
     <ThemeButton quiet class="vb-t" />
-    {#each user ? [user] : [] as me (me.id)}
+    {#each user ? [user] : [] as me (me.email)}
       {@const ways = accountWays(me, page.url)}
       {#if Account}<Account name={me.name} {ways} />{:else}<a class="vb-me" href={ways[0].href}><span class="ink-under"><span>{me.name}</span></span></a>{/if}
     {:else}
@@ -102,7 +102,7 @@
             <p>{m.drawn_visit_free()}</p>
           </div>
           <div class="dr-menu__own">
-            {#each user ? [user] : [] as me (me.id)}
+            {#each user ? [user] : [] as me (me.email)}
               {#each accountWays(me, page.url) as { href, label, icon } (href)}
                 <a class="dr-menu__out" {href} onclick={shut}><Icon name={icon} />{label}</a>
               {/each}
