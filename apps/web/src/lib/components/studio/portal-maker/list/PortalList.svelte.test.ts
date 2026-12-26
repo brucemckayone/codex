@@ -26,6 +26,7 @@ const row = (over: Partial<PortalRow>): PortalRow => ({
   line: '',
   cover: null,
   state: 'live',
+  pageUp: true,
   onFront: false,
   minutes: [20, 40],
   practices: 3,
@@ -212,6 +213,11 @@ describe('the menu', () => {
     ]);
     menu.press('Put it back on sale');
     expect(on.onsale).toHaveBeenCalledWith(OFF, true);
+  });
+
+  it('of one whose page is down: nothing to open', async () => {
+    show({ rows: [row({ state: 'off', pageUp: false })] });
+    expect((await menuOf('Quiet water')).words).not.toContain('Open its page');
   });
 });
 

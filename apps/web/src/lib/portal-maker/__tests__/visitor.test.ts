@@ -62,7 +62,13 @@ const around = (over: Partial<Around> = {}): Around => ({
   pictures: {},
   pieces: { c1: piece() },
   memberships: [
-    { id: 't1', name: 'Inner circle', monthly: 2500, yearly: 25000 },
+    {
+      id: 't1',
+      name: 'Inner circle',
+      monthly: 2500,
+      yearly: 25000,
+      hidden: false,
+    },
   ],
   ...over,
 });
@@ -301,6 +307,18 @@ describe('the ways in', () => {
     expect(ways({ yearly: null, once: null, memberships: ['old'] })).toBe(
       'closed'
     );
+    // One that is not sold any more is no way in for a visitor either.
+    const [inner] = around().memberships;
+    const only = doc({
+      price: { once: null, monthly: null, yearly: null, memberships: ['t1'] },
+    });
+    expect(
+      salesInputOf(
+        only,
+        { ...around(), memberships: [{ ...inner, hidden: true }] },
+        { page: DRAWN }
+      ).offer
+    ).toMatchObject({ paths: [], tiers: [] });
     const month = doc({
       price: { once: null, monthly: 1200, yearly: null, memberships: [] },
     });

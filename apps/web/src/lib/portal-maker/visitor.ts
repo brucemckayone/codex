@@ -126,7 +126,7 @@ export function saidOf(forYou: string): { large: string; rest: string } {
 function offerOf(doc: PortalDoc, around: Around): CourseOffer {
   const { once, monthly, yearly, memberships } = doc.price;
   const tiers = around.memberships
-    .filter(({ id }) => memberships.includes(id))
+    .filter(({ id, hidden }) => !hidden && memberships.includes(id))
     .map((tier) => ({
       tierId: tier.id,
       tierName: tier.name,

@@ -42,6 +42,7 @@ const piece = {
 const opened = (over: Partial<OpenPortal> = {}): OpenPortal => ({
   id: 'p1',
   state: 'live',
+  pageUp: true,
   slug: 'quiet-water',
   onFront: true,
   rev: 3,
@@ -52,6 +53,7 @@ const opened = (over: Partial<OpenPortal> = {}): OpenPortal => ({
   inside: { bought: 3, given: 1, monthly: 2, members: 4 },
   memberships: [],
   payoutsReady: true,
+  fee: null,
   from: 'maker',
   oldParts: null,
   ...over,
@@ -137,9 +139,11 @@ describe('what it still wants', () => {
     expect(portal.wants).toEqual(['about', 'path', 'price']);
   });
 
-  it('is a way in when the only one was a membership that is gone since', () => {
+  it('is a way in when the only one was a membership nobody new can take', () => {
+    const inner = { name: 'Inner', monthly: 2500, yearly: 25000 };
     const memberships = [
-      { id: 't1', name: 'Inner', monthly: 2500, yearly: 25000 },
+      { ...inner, id: 't1', hidden: false },
+      { ...inner, id: 't2', hidden: true },
     ];
     const { portal } = start({ memberships });
     const only = (id: string) =>
@@ -155,6 +159,8 @@ describe('what it still wants', () => {
     expect(portal.wants).toEqual([]);
     only('gone');
     expect(portal.wants).toEqual(['price']);
+    only('t2');
+    expect(portal.wants).toEqual(['price']);
   });
 
   it('is a piece that was deleted, and never a film it hasn’t looked for', () => {
@@ -166,6 +172,12 @@ describe('what it still wants', () => {
     });
     expect(other.wants).toEqual([]);
   });
+});
+
+it('says that its page is down when it is, off sale or not', () => {
+  const up = (over: Partial<OpenPortal>) => start(over).portal.pageUp;
+  expect(up({ state: 'off', pageUp: false })).toBe(false);
+  expect(up({ state: 'off', pageUp: true })).toBe(true);
 });
 
 describe('its pieces', () => {

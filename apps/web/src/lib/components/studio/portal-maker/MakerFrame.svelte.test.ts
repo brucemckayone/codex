@@ -35,6 +35,7 @@ const PORTAL = {
   id: 'p1',
   slug: 'quiet-water',
   state: 'draft',
+  pageUp: false,
   onFront: false,
   inside: 0,
 };
@@ -259,7 +260,7 @@ describe('the menu', () => {
   });
 
   it('of a live one with people inside: no Delete', async () => {
-    show({}, { state: 'live', inside: 3 });
+    show({}, { state: 'live', pageUp: true, inside: 3 });
     expect(await words()).toEqual([
       'Undo',
       'Redo',
@@ -268,6 +269,26 @@ describe('the menu', () => {
       'Show it on your landing page',
       'Make a copy to work from',
       'Take it off sale',
+    ]);
+  });
+
+  it('of one off sale: its page only while it is up', async () => {
+    const shut = [
+      'Undo',
+      'Redo',
+      'Make a copy to work from',
+      'Put it back on sale',
+    ];
+    show({}, { state: 'off', inside: 3 });
+    expect(await words()).toEqual(shut);
+    unmount(component as never);
+    document.body.innerHTML = '';
+    show({}, { state: 'off', pageUp: true, inside: 3 });
+    expect(await words()).toEqual([
+      ...shut.slice(0, 2),
+      'Open its page',
+      'Copy its link',
+      ...shut.slice(2),
     ]);
   });
 });

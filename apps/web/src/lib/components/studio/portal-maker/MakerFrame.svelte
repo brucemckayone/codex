@@ -57,6 +57,7 @@
       id: string;
       slug: string;
       state: PortalState;
+      pageUp: boolean;
       onFront: boolean;
       inside: number;
     };
@@ -246,7 +247,7 @@
         >
           {m.portal_maker_bar_redo()}
         </DropdownMenu.Item>
-        {#if portal.state !== 'draft'}
+        {#if portal.pageUp}
           <DropdownMenu.Item href="/journeys/{portal.slug}">
             {m.portal_maker_menu_open()}
           </DropdownMenu.Item>

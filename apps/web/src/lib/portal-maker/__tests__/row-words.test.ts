@@ -17,6 +17,7 @@ const row = (over: Partial<PortalRow> = {}): PortalRow => ({
   line: '',
   cover: null,
   state: 'draft',
+  pageUp: false,
   onFront: false,
   minutes: [],
   practices: 0,

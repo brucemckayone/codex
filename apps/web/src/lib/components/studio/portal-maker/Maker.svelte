@@ -25,6 +25,7 @@
   import MakerFrame from './MakerFrame.svelte';
   import PageBeside from './PageBeside.svelte';
   import ThePath from './path/ThePath.svelte';
+  import ThePrice from './price/ThePrice.svelte';
 
   interface Props {
     maker: Maker;
@@ -93,6 +94,7 @@
     id: maker.id,
     slug: maker.slug,
     state: maker.state,
+    pageUp: maker.pageUp,
     inside: maker.inside,
     onFront: maker.onFront,
   }}
@@ -109,7 +111,7 @@
       bind:this={about}
       desk={maker.desk}
       cover={maker.cover}
-      portal={{ slug: maker.slug, state: maker.state }}
+      portal={{ slug: maker.slug, pageUp: maker.pageUp }}
       address={maker.coverAddress}
       before="{page.url.host}/journeys/"
       draws={maker.draws}
@@ -118,6 +120,8 @@
     />
   {:else if step === 'path'}
     <ThePath bind:this={path} {maker} onsee={(n) => visitors?.go(`stage-${n}`)} />
+  {:else if step === 'price'}
+    <ThePrice {maker} />
   {:else}
     {@render children?.()}
   {/if}

@@ -11,6 +11,9 @@ import type {
   PortalChangedElsewhere,
   PortalDoc,
   PortalDraftSaved,
+  PortalFee,
+  PortalInside,
+  PortalMembership,
   PortalNeed,
   PortalState,
 } from '@codex/shared-types';
@@ -63,11 +66,21 @@ export interface Maker {
   /** A kept picture's address. */
   addressOf(picture: { key: string } | null): string | null;
   readonly state: PortalState;
+  /** Its address answers a visitor. */
+  readonly pageUp: boolean;
   readonly slug: string;
   /** Shown on the space's landing page. */
   readonly onFront: boolean;
   /** People who can open it now. */
   readonly inside: number;
+  /** The same people, by how they got in. */
+  readonly people: PortalInside;
+  /** As visitors have it; null when it was never published. */
+  readonly live: PortalDoc | null;
+  /** The space's memberships, those not sold any more too. */
+  readonly memberships: readonly PortalMembership[];
+  /** What the platform keeps of a sale; null while that isn't known. */
+  readonly fee: PortalFee | null;
   readonly org: MakerOrg;
   /** This space's pages show a cover as two drawings. */
   readonly draws: boolean;
@@ -173,7 +186,9 @@ export function createMaker(
     return portalNeeds(desk.doc, {
       there,
       open: new Set(named.flatMap(([id, p]) => (p.published ? [id] : []))),
-      memberships: new Set(known.memberships.map(({ id }) => id)),
+      memberships: new Set(
+        known.memberships.flatMap(({ id, hidden }) => (hidden ? [] : [id]))
+      ),
       payoutsReady: known.payoutsReady,
       pageLacks: [],
     });
@@ -192,8 +207,23 @@ export function createMaker(
     get state() {
       return known.state;
     },
+    get pageUp() {
+      return known.pageUp;
+    },
     get slug() {
       return slug;
+    },
+    get people() {
+      return known.inside;
+    },
+    get live() {
+      return known.live;
+    },
+    get memberships() {
+      return known.memberships;
+    },
+    get fee() {
+      return known.fee ?? null;
     },
     get onFront() {
       return known.onFront;

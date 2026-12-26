@@ -7,12 +7,11 @@
 
   @prop before   What stands before the end of it, as people read it
   @prop slug     The end of it now
-  @prop state    Whether visitors can have the old one
+  @prop pageUp   A visitor who goes there finds it
   @prop change   Change it; says why when it can't
   @prop oncopy   Copy the whole of it; false when the browser would not
 -->
 <script lang="ts">
-  import type { PortalState } from '@codex/shared-types';
   import { Button } from '$lib/components/ui';
   import { finishedAddress, toAddress } from '$lib/portal-maker/address';
   import * as m from '$paraglide/messages';
@@ -20,11 +19,11 @@
   interface Props {
     before: string;
     slug: string;
-    state: PortalState;
+    pageUp: boolean;
     change: (slug: string) => Promise<{ ok: true } | { ok: false; message?: string }>;
     oncopy: () => Promise<boolean>;
   }
-  const { before, slug, state: portalState, change, oncopy }: Props = $props();
+  const { before, slug, pageUp, change, oncopy }: Props = $props();
 
   const id = $props.id();
   /** What is being typed; null while it says the address itself. */
@@ -116,9 +115,9 @@
 {#if trouble}<p role="alert">{trouble}</p>{/if}
 <p class="address__said" role="status">{said}</p>
 <p id="{id}-note" class="address__note">
-  {portalState === 'draft'
-    ? m.portal_maker_about_address_draft()
-    : m.portal_maker_about_address_live()}
+  {pageUp
+    ? m.portal_maker_about_address_live()
+    : m.portal_maker_about_address_draft()}
 </p>
 
 <style>

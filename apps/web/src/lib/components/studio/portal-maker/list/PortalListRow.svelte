@@ -116,7 +116,7 @@
         <DropdownMenu.Item href={portalHref(row.id, 'publish')}>
           {m.portal_maker_menu_publish()}
         </DropdownMenu.Item>
-      {:else}
+      {:else if row.pageUp}
         <!-- Off sale, its address still opens, and says so. -->
         <DropdownMenu.Item href="/journeys/{row.slug}">
           {m.portal_maker_menu_open()}

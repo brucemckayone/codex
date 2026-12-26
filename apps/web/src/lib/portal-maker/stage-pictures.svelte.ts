@@ -54,7 +54,7 @@ export function createStagePictures(options: StagePicturesOptions) {
       const mine = begin(stage);
       sending = { ...sending, [stage]: true };
       const kept = await shrink(file)
-        .then((small) => server.keepPicture(small, 'stage'))
+        .then((small) => server.keepPicture(small, 'stage', stage))
         .catch(() => ({ ok: false as const, message: undefined }));
       if (turns.get(stage) !== mine) return;
       sending = { ...sending, [stage]: false };

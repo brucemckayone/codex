@@ -58,6 +58,7 @@ function show() {
     {
       id: 'p1',
       state: 'draft',
+      pageUp: false,
       slug: 'ash',
       onFront: false,
       rev: 1,
@@ -68,6 +69,7 @@ function show() {
       inside: { bought: 0, given: 0, monthly: 0, members: 0 },
       memberships: [],
       payoutsReady: true,
+      fee: null,
       from: 'maker',
       oldParts: null,
     },

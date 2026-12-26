@@ -16,7 +16,7 @@
   @prop draws    This space's pages show a cover as drawings
 -->
 <script lang="ts">
-  import type { PortalDoc, PortalState } from '@codex/shared-types';
+  import type { PortalDoc } from '@codex/shared-types';
   import { coverEngravingAt } from '@codex/validation/pure';
   import MediaPickerDialog from '$lib/components/studio/media-library/MediaPickerDialog.svelte';
   import type { CoverWork } from '$lib/portal-maker/cover.svelte';
@@ -31,7 +31,7 @@
   interface Props {
     desk: Pick<Desk<PortalDoc>, 'doc' | 'edit'>;
     cover: CoverWork;
-    portal: { slug: string; state: PortalState };
+    portal: { slug: string; pageUp: boolean };
     address: string | null;
     before: string;
     draws: boolean;
@@ -127,7 +127,7 @@
     <AddressBox
       {before}
       slug={portal.slug}
-      state={portal.state}
+      pageUp={portal.pageUp}
       change={changeAddress}
       oncopy={copyAddress}
     />

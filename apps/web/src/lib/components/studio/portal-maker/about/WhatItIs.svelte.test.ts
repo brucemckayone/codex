@@ -58,7 +58,7 @@ function show(
   const props = $state({
     desk,
     cover,
-    portal: { slug: 'ash', state: 'draft' },
+    portal: { slug: 'ash', pageUp: false },
     address: null as string | null,
     before: 'marrow.example/journeys/',
     draws: true,
@@ -290,7 +290,7 @@ describe('its address', () => {
     expect(text()).not.toContain('for visitors too');
     if (component) unmount(component);
     document.body.innerHTML = '';
-    show({}, { portal: { slug: 'ash', state: 'off' } });
+    show({}, { portal: { slug: 'ash', pageUp: true } });
     expect(text()).toContain('The old address leads on to the new one.');
   });
 });

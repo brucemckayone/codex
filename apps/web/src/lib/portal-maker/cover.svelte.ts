@@ -27,7 +27,13 @@ export type Kept<T> = ({ ok: true } & T) | { ok: false; message?: string };
 export interface PictureServer {
   keepPicture(
     file: File,
-    kind: PictureFor
+    kind: Exclude<PictureFor, 'stage'>
+  ): Promise<Kept<{ picture: PortalPictureKept }>>;
+  /** A stage's is kept by its stage, which may not have been saved yet. */
+  keepPicture(
+    file: File,
+    kind: 'stage',
+    stage: string
   ): Promise<Kept<{ picture: PortalPictureKept }>>;
   keepDrawings(
     pair: { key: string; inks: string } & DrawnCover

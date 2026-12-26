@@ -165,6 +165,11 @@ export interface PortalRow {
   /** Its cover's address. */
   cover: string | null;
   state: PortalState;
+  /**
+   * Its address answers a visitor. Taken off sale it still does; unpublished in
+   * the old studio it doesn't, and both are `off`.
+   */
+  pageUp: boolean;
   onFront: boolean;
   /** One a stage, in order; null where a length isn't known. */
   minutes: (number | null)[];
@@ -223,12 +228,31 @@ export interface PortalMembership {
   /** Pence. */
   monthly: number;
   yearly: number;
+  /**
+   * Not sold any more, and kept for those who pay for it: nobody new gets in by
+   * it, and nobody who is in may lose the portal by it.
+   */
+  hidden: boolean;
+}
+
+/**
+ * What the platform keeps of a sale in this space, as it is today: the larger
+ * of the two. The card fee comes out of it. The rest is the space's, however it
+ * is shared there.
+ */
+export interface PortalFee {
+  /** In basis points: 1000 is 10%. */
+  percent: number;
+  /** Pence. */
+  least: number;
 }
 
 /** 4. The editor, opened. Also what 6 and 7 answer. */
 export interface OpenPortal {
   id: string;
   state: PortalState;
+  /** As in `PortalRow`. */
+  pageUp: boolean;
   slug: string;
   /** Shown on the space's landing page. */
   onFront: boolean;
@@ -243,9 +267,11 @@ export interface OpenPortal {
   /** Each piece either document names, by its content id. */
   pieces: Record<string, PortalPieceNamed>;
   inside: PortalInside;
-  /** The space's memberships, the cheapest first. */
+  /** The space's memberships, the cheapest first, the hidden ones too. */
   memberships: PortalMembership[];
   payoutsReady: boolean;
+  /** Null when it could not be read: then nothing is said of what comes in. */
+  fee: PortalFee | null;
   /** `oldPage` until its first publish from the maker. */
   from: 'maker' | 'oldPage';
   /**

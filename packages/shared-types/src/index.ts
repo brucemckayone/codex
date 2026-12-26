@@ -151,6 +151,7 @@ export type {
   PortalDocStage,
   PortalDraftSaved,
   PortalEarnings,
+  PortalFee,
   PortalInside,
   PortalMade,
   PortalMembership,

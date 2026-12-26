@@ -47,7 +47,7 @@ describe('a stage’s picture', () => {
     const picked = file('a.jpg');
     const done = pictures.choose('1', picked);
     await vi.waitFor(() => expect(answers).toHaveLength(1));
-    expect(keepPicture).toHaveBeenCalledWith(picked, 'stage');
+    expect(keepPicture).toHaveBeenCalledWith(picked, 'stage', '1');
     expect([pictures.isSending('1'), pictures.isSending('2')]).toEqual([
       true,
       false,
