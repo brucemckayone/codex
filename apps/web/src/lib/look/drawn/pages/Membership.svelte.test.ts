@@ -56,9 +56,11 @@ vi.mock('$app/navigation', () => ({
   goto: vi.fn(),
   pushState: vi.fn(),
 }));
+/** This browser's own rows of what they played. */
+const rows = vi.hoisted(() => ({ data: [] as object[] }));
 vi.mock('$lib/collections', () => ({
   progressCollection: {},
-  useLiveQuery: () => ({ data: [] }),
+  useLiveQuery: () => rows,
 }));
 vi.mock('$lib/collections/saved', () => ({
   savedCollection: undefined,
@@ -68,6 +70,7 @@ vi.mock('$lib/collections/saved', () => ({
 }));
 
 import { barTools } from '$lib/components/layout/ActionBar/bar-tools.svelte';
+import * as m from '$paraglide/messages';
 import { aPiece, SOLD, WITH_PLAN } from '../explore/__fixtures__/pieces';
 import Membership from './Membership.svelte';
 
@@ -586,6 +589,23 @@ describe('what it opens', () => {
     // The other way to have it, and never "with membership" to a member.
     expect(root.querySelectorAll('.mb__all .cd__how')).toHaveLength(1);
     expect(said()).not.toContain('With membership');
+  });
+
+  it('says how far they are in each, and ticks what is finished', async () => {
+    const at = { durationSeconds: 600, updatedAt: '2026-12-25T09:00:00.000Z' };
+    rows.data = [
+      { ...at, contentId: 'one', positionSeconds: 300, completed: false },
+      { ...at, contentId: 'two', positionSeconds: 600, completed: true },
+    ];
+    await show(current());
+    rows.data = [];
+    const under = (id: string) =>
+      root.querySelector(`.mb__all [data-id="${id}"] .cd__m`)?.textContent;
+    expect(under('one')).toContain('5 min left');
+    expect(
+      root.querySelector('.mb__all [data-id="one"] [role=progressbar]')
+    ).not.toBeNull();
+    expect(under('two')).toContain(m.drawn_finished());
   });
 
   it('never waits for how far they are in a portal; that comes when it is read', async () => {

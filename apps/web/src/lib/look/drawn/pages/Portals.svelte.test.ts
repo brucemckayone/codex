@@ -32,9 +32,11 @@ vi.mock('$app/navigation', () => ({
   afterNavigate: vi.fn(),
   beforeNavigate: vi.fn(),
 }));
+/** This browser's own rows of what they played. */
+const rows = vi.hoisted(() => ({ data: [] as object[] }));
 vi.mock('$lib/collections', () => ({
   progressCollection: {},
-  useLiveQuery: () => ({ data: [] }),
+  useLiveQuery: () => rows,
 }));
 const player = vi.hoisted(() => ({ piece: null as { id: string } | null }));
 vi.mock('$lib/components/player/global-player.svelte', () => ({
@@ -146,6 +148,7 @@ let component: ReturnType<typeof mount> | null = null;
 beforeEach(() => {
   at.url = new URL('http://of-blood-and-bones.lvh.me:3000/portals');
   player.piece = null;
+  rows.data = [];
   goto.mockClear();
 });
 afterEach(() => {
@@ -223,6 +226,26 @@ describe('Portals, drawn', () => {
     // Its stages follow each other in one line on a phone, and stay apart.
     expect(said('.px__s')[0]).toBe('Arriving. Leaving.');
     expect(hrefs('a.px')[0]).toContain('/journeys/p0');
+  });
+
+  it('says what is left of a practice they have begun, on the band and in its stage', async () => {
+    rows.data = [
+      {
+        contentId: 'p1-2',
+        positionSeconds: 300,
+        durationSeconds: 600,
+        completed: false,
+        updatedAt: '2026-12-25T09:00:00.000Z',
+      },
+    ];
+    await draw({ portals: ok(some(2)), yours: ok([mine('p1')]) });
+    expect(said('.ps-w .ps-n')).toContain('Recording, 5 min left');
+    all('.ps-sb')[0].click();
+    flushSync();
+    expect(said('.ps-o small')).toEqual([
+      'Recording, 10 min. Done',
+      'Recording, 5 min left. Next',
+    ]);
   });
 
   it('has a slider for more than one of theirs, and its arrows', async () => {

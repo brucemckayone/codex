@@ -11,7 +11,7 @@
   import CardMenu from '../parts/CardMenu.svelte';
   import { cardOf, choicesFor, pieceHref, playableOf } from '../piece';
   import { howPiece } from '../say';
-  import type { Where } from './been';
+  import { saidOf, type Where } from './been';
 
   interface Props {
     piece: Piece;
@@ -29,16 +29,16 @@
 
   const row = $derived(forYouPieceOf(piece));
   const href = $derived(pieceHref(page.url, row, org.slug));
-  const at = $derived(where.begun.get(piece.id) ?? null);
+  const drawn = $derived(cardOf(row));
+  const far = $derived(saidOf(where, drawn));
 </script>
 
 <Card
-  {...cardOf(row)}
+  {...drawn}
+  {...far}
   {href}
   how={howPiece(row, access)}
-  {at}
-  finished={where.finished.has(piece.id)}
-  carry={carry && at !== null ? { left: where.left.get(piece.id) ?? '', plays: playableOf(row, href) } : null}
+  carry={carry && far.at !== null ? { left: where.left.get(piece.id) ?? '', plays: playableOf(row, href) } : null}
   {level}
   {sizes}
   {eager}

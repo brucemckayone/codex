@@ -30,9 +30,11 @@ vi.mock('$app/navigation', () => ({
   goto: vi.fn(),
   pushState: vi.fn(),
 }));
+/** This browser's own rows of what they played. */
+const rows = vi.hoisted(() => ({ data: [] as object[] }));
 vi.mock('$lib/collections', () => ({
   progressCollection: {},
-  useLiveQuery: () => ({ data: [] }),
+  useLiveQuery: () => rows,
 }));
 vi.mock('$lib/collections/saved', () => ({
   savedCollection: undefined,
@@ -159,6 +161,7 @@ afterEach(() => {
   if (shown) unmount(shown);
   shown = null;
   root?.remove();
+  rows.data = [];
   vi.clearAllMocks();
 });
 
@@ -186,6 +189,26 @@ describe("a topic's page, drawn", () => {
     expect(hung()[0]).toBe('three');
     expect(root.querySelector('.tp-k')?.textContent).toBe(m.drawn_topic_here());
     expect(root.querySelector('.tp-i .cd__go')?.textContent).toContain('5 min');
+  });
+
+  it('says in its list how far they are in each, and ticks what is finished', async () => {
+    const at = { durationSeconds: 600, updatedAt: '2026-12-25T09:00:00.000Z' };
+    rows.data = [
+      { ...at, contentId: 'two', positionSeconds: 300, completed: false },
+      { ...at, contentId: 'three', positionSeconds: 600, completed: true },
+    ];
+    await show();
+    const line = (title: string) =>
+      [...root.querySelectorAll('.it')].find(
+        (it) => it.querySelector('.it__t')?.textContent?.trim() === title
+      );
+    const under = (title: string) =>
+      line(title)?.querySelector('.it__m')?.textContent?.trim();
+    expect(under('two')).toBe('Recording, 5 min left');
+    expect(line('two')?.querySelector('[role=progressbar]')).not.toBeNull();
+    expect(under('three')).toContain(m.drawn_finished());
+    expect(line('three')?.querySelector('[role=progressbar]')).toBeNull();
+    expect(under('one')).not.toContain('left');
   });
 
   it('keeps that place while how far they are is on its way', async () => {

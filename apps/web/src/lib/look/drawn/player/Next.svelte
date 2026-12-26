@@ -9,15 +9,22 @@
   import { flip } from 'svelte/animate';
   import { MediaQuery } from 'svelte/reactivity';
   import { fly } from 'svelte/transition';
-  import { player } from '$lib/components/player/global-player.svelte';
+  import { page } from '$app/state';
+  import { type PlayablePiece, player } from '$lib/components/player/global-player.svelte';
   import { reducedMotion } from '$lib/motion/view-transition';
   import * as m from '$paraglide/messages';
+  import { saidOf } from '../explore/been';
+  import { been } from '../explore/been.svelte';
   import Icon from '../parts/Icon.svelte';
   import Photo from '../parts/Photo.svelte';
   import Sheet from '../parts/Sheet.svelte';
   import { offer } from './offer';
   import { isUnder } from './over';
   import { room } from './room.svelte';
+
+  const mine = been(() => page.data.org?.id);
+  /** What it is, or what is left of one they have begun: it goes on from there. */
+  const said = ({ id, kind, line }: PlayablePiece) => saidOf(mine.where, { id, kind, what: line }).what;
 
   const wide = new MediaQuery('(min-width: 64rem)', false);
   const open = $derived(player.upNext && !!player.piece);
@@ -92,7 +99,7 @@
           <li class="un__i" animate:flip={{ duration: reducedMotion() ? 0 : 260 }}>
             <button type="button" class="un__a" onclick={() => play(next.id)}>
               <Photo class="un__p" src={next.poster} kind={next.kind} sizes="5rem" />
-              <span><b>{next.title}</b>{next.line}</span>
+              <span><b>{next.title}</b>{said(next)}</span>
             </button>
             {#if i > 0}
               <button type="button" class="un__o" data-up={next.id} aria-label={m.drawn_player_next_up({ title: next.title })} onclick={() => up(next.id)}><Icon name="up" /></button>

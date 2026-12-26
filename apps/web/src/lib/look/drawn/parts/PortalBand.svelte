@@ -15,7 +15,9 @@
   import { formatDurationHuman } from '$lib/utils/format';
   import * as m from '$paraglide/messages';
   import type { Closed } from '../closed';
-  import { holdsWords, whatIs } from '../say';
+  import { saidOf } from '../explore/been';
+  import { been } from '../explore/been.svelte';
+  import { holdsWords, type Kind, whatIs } from '../say';
   import Engraving from './Engraving.svelte';
   import Icon from './Icon.svelte';
   import Line from './Line.svelte';
@@ -39,6 +41,12 @@
   const uid = $props.id();
   // Read while the band is made: the player's host is a context.
   const hosted = hasPlayerHost();
+
+  // This browser's rows alone, as its rings and its button are (`at`).
+  const mine = been();
+  /** What a practice is, or what is left of one they have begun. */
+  const what = (id: string, kind: Kind, seconds: number | null) =>
+    saidOf(mine.where, { id, kind, what: whatIs(kind, seconds) }).what;
 
   /** More stages than this: the one they are in, the one before and the one after. */
   const MOST = 4;
@@ -87,9 +95,11 @@
         : m.drawn_stage_some({ done: String(stage.done), total: String(stage.total) });
 
   function practiceWords(practice: PortalPathPractice): string {
-    const what = whatIs(practice.contentType, practice.seconds);
-    if (practice.state === 'done') return m.drawn_practice_done({ what });
-    return practice.state === 'next' ? m.drawn_practice_next({ what }) : what;
+    if (practice.state === 'done') {
+      return m.drawn_practice_done({ what: whatIs(practice.contentType, practice.seconds) });
+    }
+    const said = what(practice.contentId, practice.contentType, practice.seconds);
+    return practice.state === 'next' ? m.drawn_practice_next({ what: said }) : said;
   }
 
   const verb = (practice: PortalPathPractice) =>
@@ -127,7 +137,7 @@
       {#if next}
         <p class="ps-n">{m.drawn_portal_next_in({ stage: next.stageName })}</p>
         <p class="ps-q">{next.title}</p>
-        <p class="ps-n">{whatIs(next.contentType, next.durationSeconds)}</p>
+        <p class="ps-n">{what(next.contentId, next.contentType, next.durationSeconds)}</p>
         <a
           class="dr-btn"
           href={startPracticeHref(card, next)}
