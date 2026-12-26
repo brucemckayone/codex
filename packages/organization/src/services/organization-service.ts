@@ -32,6 +32,7 @@ import {
 } from '@codex/database';
 import type { SocialLinks } from '@codex/database/schema';
 import {
+  brandingSettings,
   content,
   mediaItems,
   organizationFollowers,
@@ -54,6 +55,7 @@ import { buildOrgUrl } from '@codex/urls';
 import type {
   CreateOrganizationInput,
   OfferOwnershipInput,
+  PricingFaqItem,
   UpdateOrganizationInput,
 } from '@codex/validation';
 import {
@@ -61,6 +63,7 @@ import {
   createPlatformImageUrlSchema,
   PLATFORM_IMAGE_URL_MESSAGE,
   updateOrganizationSchema,
+  z,
 } from '@codex/validation';
 import {
   and,
@@ -225,6 +228,28 @@ const notTheActiveOwner = () =>
 
 /** How far down a cause chain to look (and the guard against a cycle). */
 const MAX_CAUSE_DEPTH = 5;
+
+/**
+ * A stored question, by its shape alone. What a save may hold is the save's to
+ * say (`pricingFaqSchema`): a row from before one of its rules is still theirs.
+ */
+const storedQuestionsSchema = z.array(
+  z.object({
+    id: z.string(),
+    question: z.string(),
+    answer: z.string(),
+    order: z.number(),
+  })
+);
+
+/** Null when the text is not a list of questions. */
+function readStoredQuestions(text: string): PricingFaqItem[] | null {
+  try {
+    return storedQuestionsSchema.parse(JSON.parse(text));
+  } catch {
+    return null;
+  }
+}
 
 /**
  * The innermost error under `error`, for a log line: its name, its message
@@ -1650,6 +1675,50 @@ export class OrganizationService extends BaseService {
         throw error;
       }
       this.handleError(error, 'getPublicStats');
+    }
+  }
+
+  /**
+   * The questions a space wrote for under its plans, in their order; none
+   * when it has written none.
+   *
+   * For anybody: they are the space's own public words. The settings they are
+   * kept in are not, so this reads that one column and answers each question's
+   * four fields alone.
+   *
+   * @throws {OrganizationNotFoundError} If the space doesn't exist or is deleted
+   * @throws {InternalServiceError} If what is stored cannot be read: "wrote
+   *   none" would have ours stand in place of what the space promises
+   */
+  async getPublicPricingQuestions(slug: string): Promise<PricingFaqItem[]> {
+    try {
+      const [space] = await this.db
+        .select({ stored: brandingSettings.pricingFaq })
+        .from(organizations)
+        .leftJoin(
+          brandingSettings,
+          eq(brandingSettings.organizationId, organizations.id)
+        )
+        .where(
+          and(
+            eq(organizations.slug, slug.toLowerCase()),
+            whereNotDeleted(organizations)
+          )
+        )
+        .limit(1);
+
+      if (!space) throw new OrganizationNotFoundError(slug);
+      if (space.stored === null) return [];
+
+      const questions = readStoredQuestions(space.stored);
+      if (!questions) {
+        throw new InternalServiceError(
+          'Stored pricing questions are not legible'
+        );
+      }
+      return questions.sort((a, b) => a.order - b.order);
+    } catch (error) {
+      this.handleError(error, 'getPublicPricingQuestions');
     }
   }
 
