@@ -29,6 +29,8 @@ const app = vi.hoisted(() => ({
   words: null as { lines: object; portals: Record<string, string[]> } | null,
   asking: false,
   askWords: vi.fn(),
+  /** What this browser's rows hold of what they have begun and finished. */
+  rows: [] as object[],
 }));
 
 vi.mock('$app/state', () => ({
@@ -50,6 +52,19 @@ vi.mock('$lib/remote/search.remote', () => ({
 vi.mock('$lib/org-copy/org-copy.svelte', () => ({
   orgCopy: { sets: () => ({ catalogue: app.catalogue }) },
 }));
+vi.mock('$lib/collections', () => ({
+  progressCollection: { state: new Map() },
+  libraryCollection: { state: new Map() },
+  useLiveQuery: (_: unknown, __: unknown, given: { ssrData: unknown[] }) => ({
+    data: app.rows.length > 0 ? app.rows : given.ssrData,
+  }),
+}));
+vi.mock('$lib/collections/saved', () => ({
+  savedCollection: { state: new Map() },
+  savePiece: vi.fn(),
+  unsavePiece: vi.fn(),
+  loadSavedFromServer: vi.fn(async () => false),
+}));
 vi.mock('$lib/org-copy/words.svelte', () => ({
   orgWords: {
     of: () => app.words,
@@ -58,7 +73,7 @@ vi.mock('$lib/org-copy/words.svelte', () => ({
   },
 }));
 vi.mock('$lib/components/player/global-player.svelte', () => ({
-  player: { upNext: false },
+  player: { upNext: false, piece: null, queue: [] },
 }));
 vi.mock('$lib/observability', () => ({
   logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
@@ -277,6 +292,7 @@ beforeEach(() => {
   app.catalogue = held();
   app.words = { lines: {}, portals: { bone: ['Night Breathing'] } };
   app.asking = false;
+  app.rows = [];
   app.askWords.mockReset();
   onleave.mockReset();
   app.start.mockReset().mockImplementation(() => answers(start()));
@@ -523,6 +539,73 @@ describe('finding', () => {
     await type('smokw');
     expect(says()).toContain('Nothing for “smokw”, so this is for “smoke”.');
     expect(found()).toContain('copal');
+  });
+});
+
+describe('what is known of each', () => {
+  const line = (id: string) =>
+    one(`.sr a[data-sr-key="piece:${id}"]`)?.closest('li') as HTMLElement;
+  const text = (id: string) => line(id).textContent?.replace(/\s+/g, ' ');
+  const AT = '2026-12-25T08:00:00.000Z';
+  const played = (contentId: string, over: object = {}) => ({
+    contentId,
+    positionSeconds: 150,
+    durationSeconds: 600,
+    completed: false,
+    updatedAt: AT,
+    practiceCompletedAt: null,
+    dismissedAt: null,
+    ...over,
+  });
+
+  it('says how far they are, and ticks what they have finished', async () => {
+    app.rows = [
+      played('copal'),
+      played('smoke-two', { positionSeconds: 600, completed: true }),
+    ];
+    draw();
+    await open();
+    await type('smoke');
+    const at = line('copal').querySelector('[role=progressbar]');
+    expect(at?.getAttribute('aria-valuenow')).toBe('25');
+    expect(text('copal')).not.toContain('Finished.');
+    expect(text('smoke-two')).toContain('Finished.');
+    expect(line('smoke-two').querySelector('[role=progressbar]')).toBeNull();
+    expect(line('smoke-low').querySelector('[role=progressbar]')).toBeNull();
+    expect(text('smoke-low')).not.toContain('Finished.');
+  });
+
+  it('has the little menu on a piece, and none on a portal', async () => {
+    draw();
+    await open();
+    await type('smoke');
+    expect(
+      line('copal').querySelector('.it__b')?.getAttribute('aria-label')
+    ).toContain('Copal and Smoke');
+    await type('bone');
+    const portal = one('.sr a[data-sr-key="portal:bone"]')?.closest('li');
+    expect(portal).toBeTruthy();
+    expect(portal?.querySelector('.it__b')).toBeNull();
+  });
+
+  it('opens the menu over Search, and Escape shuts the menu alone', async () => {
+    draw();
+    await open();
+    await type('smoke');
+    press(line('copal').querySelector<HTMLElement>('.it__b'));
+    await settle(50);
+    const menu = one('.cmenu[role=menu]');
+    expect(menu?.textContent).toContain('About this film');
+    menu?.querySelector<HTMLElement>('[role=menuitem]')?.focus();
+    key('Escape');
+    await settle(50);
+    expect(
+      line('copal').querySelector('.it__b')?.getAttribute('aria-expanded')
+    ).toBe('false');
+    expect(isOpen()).toBe(true);
+    key('Escape');
+    await settle(50);
+    expect(isOpen()).toBe(false);
   });
 });
 
@@ -835,6 +918,27 @@ describe('for somebody who has not joined', () => {
     expect(row('piece:dear')).toContain('£9.99');
     await type('bone');
     expect(row('portal:bone')).toContain('£20');
+  });
+
+  it('has no menu, and says nothing of how far', async () => {
+    visiting();
+    app.rows = [
+      {
+        contentId: 'copal',
+        positionSeconds: 150,
+        durationSeconds: 600,
+        completed: false,
+        updatedAt: '2026-12-25T08:00:00.000Z',
+        practiceCompletedAt: null,
+        dismissedAt: null,
+      },
+    ];
+    draw(VisitorSearch);
+    await open();
+    await type('smoke');
+    expect(row('piece:copal')).toBeTruthy();
+    expect(one('.sr .it__b')).toBeNull();
+    expect(one('.sr [role=progressbar]')).toBeNull();
   });
 
   it('asks the server as a visitor, and a member as a member', async () => {

@@ -8,6 +8,8 @@
 @import './filter.css';
 
 html[data-search-open]{overflow:hidden}
+/* a card's menu is at the end of the page: over this one too */
+html[data-search-open] .cmenu{z-index:calc(var(--z-fixed) + 2)}
 .sr{--apart:3.4rem;--search-calm:160ms;position:fixed;inset:0;z-index:calc(var(--z-fixed) + 1);overflow:hidden auto;overscroll-behavior:contain;background:var(--color-background) var(--grain) 0 0/420px;color:var(--color-text);scroll-padding-top:7rem}.sr[hidden]{display:none}
 .sr__in{padding-bottom:var(--gap-10)}
 @media (min-width:64rem){.sr{left:var(--panel)}.org-layout[data-up-next] .sr{right:var(--container-drawer)}}
@@ -58,7 +60,7 @@ html[data-search-open]{overflow:hidden}
 .sr__none{margin-top:var(--gap-6);font-size:var(--text-lg)}.sr__none p{max-width:40rem}.sr__none p:first-child{font-family:var(--font-heading);font-size:var(--text-h2);line-height:1.2;color:var(--color-heading);overflow-wrap:anywhere}.sr__none p+p{margin-top:var(--gap-2)}.sr__none button{min-height:var(--tap);padding:0;border:0;background:none;color:var(--color-heading);font:600 1em/1.4 var(--font-body);cursor:pointer}.sr__none+.sr__g--ways{margin-top:var(--gap-6)}.sr .sr__close{margin-top:1rem}.sr .dr-quiet{margin-top:var(--gap-6)}
 
 /* Room for two: groups side by side, and one long list in two */
-.sr [data-sr-body]{container:sr/inline-size}
+.sr [data-sr-body]{position:relative;container:sr/inline-size}
 @container sr (min-width:46rem){.sr__gs:not([data-one]){grid-template-columns:repeat(2,minmax(0,1fr))}.sr__gs[data-one] .list{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 3.6rem}}
 
 @media (max-width:43.75rem){.sr{--apart:2.5rem}.sr .it:not(.sr__b) .sr__p{white-space:normal}.sr__gs{margin-top:var(--gap-4)}.sr__g h2{font-size:1.35rem}
