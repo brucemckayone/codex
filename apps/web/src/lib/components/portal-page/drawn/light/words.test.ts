@@ -15,6 +15,7 @@ import {
   ROOMS,
   type Rooms,
   rowOf,
+  shownTo,
   tellStages,
   turnOf,
 } from './words';
@@ -193,6 +194,22 @@ describe('what the sheet and the page both know', () => {
         per * em(sheetSays('.sum .per', 'margin-left'))
     );
   });
+});
+
+it('shows a line to the end of its tails, and nothing of the next one', () => {
+  // This type in lines of 1.02: its tails end at 1.10, and the tall letters under them begin at 1.11.
+  const size = 43;
+  const tall = 1.02 * size;
+  const [whole, gone] = [...shownTo(tall, tall).matchAll(/([\d.]+)px/g)].map(
+    (one) => Number(one[1])
+  );
+  expect(whole).toBeGreaterThan(1.06 * size);
+  expect(gone).toBeLessThan(1.13 * size);
+  expect(gone).toBeGreaterThan(whole);
+  // Before the first line, nothing at all.
+  expect(shownTo(-20, tall)).toBe(
+    'linear-gradient(#000 -17.4px, transparent -15.6px)'
+  );
 });
 
 it('sets a text in more lines on a phone, and loses no word', () => {

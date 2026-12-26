@@ -24,6 +24,7 @@ import {
   smooth,
   type Window,
 } from './way';
+import { shownTo } from './words';
 
 export interface LightOf {
   colours: LightColours;
@@ -90,6 +91,8 @@ interface Shy {
 interface First {
   el: HTMLElement;
   lines: { x: number; y: number; end: number }[];
+  /** How tall one of them is. */
+  tall: number;
   at: number | null;
   was: string;
 }
@@ -723,9 +726,7 @@ function light(
         : end + (first.at - end) * Math.exp(-dt / 0.11);
     first.at = Math.abs(end - at) < 0.5 ? end : at;
     const mask =
-      n < 0 && first.at === end
-        ? 'none'
-        : `linear-gradient(#000 ${first.at.toFixed(1)}px, transparent ${(first.at + 9).toFixed(1)}px)`;
+      n < 0 && first.at === end ? 'none' : shownTo(first.at, first.tall);
     if (mask !== first.was) {
       first.was = mask;
       first.el.style.maskImage = mask;
@@ -887,6 +888,7 @@ function firstOf(
   return {
     el,
     lines: lines.map(({ x, y }, i) => ({ x, y, end: over + (i + 1) * tall })),
+    tall,
     at: null,
     was: '',
   };

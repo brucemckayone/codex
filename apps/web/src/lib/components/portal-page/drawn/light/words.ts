@@ -131,6 +131,15 @@ export function linesOf(
 export const PER = 0.31;
 export const APART = 0.19;
 
+/**
+ * What shows of lines that come one by one: all down to `at`, where one of
+ * them ends. A line's own tails hang a little below its end, and right under
+ * them begin the tall letters of the next: it closes between the two, or a
+ * page that comes to rest there shows a row of cut-off tops.
+ */
+export const shownTo = (at: number, tall: number): string =>
+  `linear-gradient(#000 ${(at + 0.06 * tall).toFixed(1)}px, transparent ${(at + 0.1 * tall).toFixed(1)}px)`;
+
 /** How far to the right a stage stands in the overview, and how large. */
 export function rowOf(
   says: string,
