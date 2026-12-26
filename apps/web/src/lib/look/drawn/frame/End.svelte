@@ -32,6 +32,7 @@
   import Icon from '../parts/Icon.svelte';
   import Docked from '../player/Docked.svelte';
   import Bar from './Bar.svelte';
+  import BrowserBar from './BrowserBar.svelte';
   import Dock from './Dock.svelte';
   import { drawIn } from './draw-in.svelte';
   import { nearEnd } from './near-end';
@@ -106,6 +107,8 @@
     <DockBanner {offer} compact={narrow && drawIn.small} />
   {/each}
 {/snippet}
+
+<BrowserBar />
 
 <!-- Where the page ends: its land is fetched as this comes near. -->
 <i class="dr-end" aria-hidden="true" {@attach nearEnd}></i>
