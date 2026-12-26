@@ -13,6 +13,7 @@
     type VisibilityState,
   } from '$lib/auth/session-visibility-sync';
   import { shouldScrollToTopOnNav } from '$lib/auth/scroll-reset-on-nav';
+  import { staysWithNoLine } from '$lib/client/no-line';
   import { reconcileStateOwner } from '$lib/client/user-scoped-state';
   import { pageTransition } from '$lib/motion/view-transition';
   import type { LayoutData } from './$types';
@@ -172,6 +173,9 @@
   // A new place arrives with a quick fade, never under Reduce Motion
   // ($lib/motion/view-transition, Codex-4mxee.4.1).
   onNavigate((navigation) => pageTransition(navigation));
+
+  // With no line the page, and what is playing, stays where it is.
+  staysWithNoLine();
 
 </script>
 
