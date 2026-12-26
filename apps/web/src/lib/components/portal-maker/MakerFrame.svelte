@@ -477,12 +477,15 @@
     grid-template-columns: minmax(0, 1fr);
     align-items: start;
     gap: var(--space-6);
-    padding: var(--space-4) var(--space-3) var(--space-16);
+    padding: var(--space-4) var(--space-3) var(--space-6);
   }
 
+  /* The room at the end is the work's own: under both, it would push the page
+     beside it up behind the bar at the end of a long step. */
   .maker__work {
     min-width: 0;
     max-width: 58rem;
+    padding-bottom: var(--space-10);
   }
 
   /* A phone has room for one thing: the page, on its own step. */
@@ -507,8 +510,10 @@
     }
   }
 
+  /* The line under the name says "Live" already, and the name needs the room. */
   @media (--below-md) {
     .maker__saved,
+    .maker__done,
     .maker__turn {
       display: none;
     }
@@ -525,7 +530,7 @@
     }
 
     .maker__body {
-      padding: var(--space-6) var(--space-6) var(--space-16);
+      padding: var(--space-6);
     }
 
     .maker:not([data-step='page']) .maker__beside {
