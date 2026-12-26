@@ -51,6 +51,8 @@ const OTHERS = [
 const HOME = '/_org/[slug]/(space)';
 const SALES = '/_org/[slug]/(space)/journeys/[journeySlug]';
 const PIECE = '/_org/[slug]/(space)/content/[contentSlug]';
+/** The same sales page, as the portal maker shows it beside its creator. */
+const PREVIEW = '/_org/[slug]/(space)/brand-preview/portal';
 const at = (id: string) => ({ depends: vi.fn(), route: { id } });
 
 describe('the frame', () => {
@@ -58,6 +60,7 @@ describe('the frame', () => {
     for (const other of OTHERS) {
       expect(await lookHere(at(HOME), other, true)).toBeNull();
       expect(await lookHere(at(SALES), other, false)).toBeNull();
+      expect(await lookHere(at(PREVIEW), other, true)).toBeNull();
     }
     expect(read.parts).toEqual([]);
   });
@@ -124,6 +127,18 @@ describe('the frame', () => {
     const look = await lookHere(at(SALES), MARROW, false);
     expect(look).toEqual({ fonts: 'f' });
     expect(read.parts).toEqual(['fonts']);
+  });
+
+  it('is the same in the portal maker’s preview of that page, for a member and a visitor alike', async () => {
+    for (const isInside of [true, false]) {
+      expect(await lookHere(at(PREVIEW), MARROW, isInside)).toEqual({
+        fonts: 'f',
+      });
+    }
+    // Its whole name: nothing under it, or beside it, comes along.
+    for (const id of [`${PREVIEW}/more`, `${HOME}/brand-preview/front`]) {
+      expect(await lookHere(at(id), MARROW, true), id).toBeNull();
+    }
   });
 
   it('leaves a visitor today’s page and the org’s brand everywhere else', async () => {

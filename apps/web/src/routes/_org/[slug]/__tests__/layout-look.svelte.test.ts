@@ -120,11 +120,14 @@ const FOR_YOU = '/_org/[slug]/(space)';
 const PIECE = '/_org/[slug]/(space)/content/[contentSlug]';
 const SALES = '/_org/[slug]/(space)/journeys/[journeySlug]';
 const INSIDE_OF_ONE = `${SALES}/dashboard`;
+/** The same sales page, as the portal maker shows it beside its creator. */
+const SALES_PREVIEW = '/_org/[slug]/(space)/brand-preview/portal';
 const PATHS: Record<string, string> = {
   [FOR_YOU]: '/',
   [PIECE]: '/content/breath',
   [SALES]: '/journeys/source',
   [INSIDE_OF_ONE]: '/journeys/source/dashboard',
+  [SALES_PREVIEW]: '/brand-preview/portal',
 };
 
 const DRAWN = {
@@ -332,6 +335,20 @@ describe('a portal’s sales page', () => {
     ]);
     expect(document.querySelector('.org-footer')).not.toBeNull();
     expect(main()?.classList.contains('org-main--cover')).toBe(true);
+  });
+
+  it('stands the same way in the portal maker’s preview of it, with the look and without', () => {
+    stand({ route: SALES_PREVIEW, look: TYPEFACE });
+    expect(frame()).toEqual([]);
+    expect(drawn()).not.toContain('ShaderHero');
+    expect(document.querySelector('.org-footer')).toBeNull();
+    expect(main()?.classList.contains('org-main--front')).toBe(true);
+    expect(main()?.classList.contains('org-main--cover')).toBe(false);
+    expect(root()?.hasAttribute('data-frame')).toBe(false);
+    if (component) unmount(component);
+    stand({ route: SALES_PREVIEW });
+    expect(main()?.classList.contains('org-main--cover')).toBe(true);
+    expect(main()?.classList.contains('org-main--front')).toBe(false);
   });
 
   it('and nothing else is: a portal’s inside and a piece keep the look’s frame', () => {

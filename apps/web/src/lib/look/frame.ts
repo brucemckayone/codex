@@ -36,6 +36,13 @@ const FOR_VISITORS: Readonly<Record<string, 'framed' | 'whole'>> = {
   '/_org/[slug]/(space)/journeys/[journeySlug]/checkout/success': 'framed',
 };
 
+/**
+ * A portal's sales page as the portal maker shows it, beside the creator. The
+ * same page as the public one, so the whole window by itself, and by one rule
+ * for whoever looks: its creator is always somebody inside.
+ */
+const PORTAL_PREVIEW = '/_org/[slug]/(space)/brand-preview/portal';
+
 /** Never drawn, whoever looks: the studio, and its previews of today's public pages. */
 const NEVER = ['/_org/[slug]/studio', '/_org/[slug]/(space)/brand-preview'];
 
@@ -95,6 +102,7 @@ export async function lookHere(
   event.depends(LOOK_PREVIEW);
   if (shownLook(org) !== 'drawn') return null;
   const here = event.route.id ?? '';
+  if (here === PORTAL_PREVIEW) return alone();
   if (NEVER.some((place) => here.startsWith(place))) return null;
   if (isInside) return inside();
   const how = FOR_VISITORS[here];
