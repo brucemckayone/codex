@@ -82,6 +82,24 @@
   object-fit: cover;
 }
 
+/* A card's picture on its way into the sheet that rises (`../move/into-sheet.ts`):
+   the layer stands where the sheet will, over it, and goes along when that
+   changes. The sheet's own picture waits for it. */
+.dr-landing {
+  --_r: max(var(--radius-xl), var(--space-5));
+
+  position: fixed;
+  z-index: calc(var(--z-fixed) + 1);
+  inset: 0;
+  pointer-events: none;
+  translate: 0 calc(100% - var(--pc-peek));
+  transition: translate var(--duration-settle) var(--ease-settle);
+}
+
+[data-landing] :is(.piece-peek-wait__pic > img, [data-travels^='picture:']) {
+  opacity: 0;
+}
+
 /* The phone's bar keeps its paper while a page that was scrolled leaves: its
    words would stand on the old page's. If it was away it slides in, as the
    next page is at its top at once. */

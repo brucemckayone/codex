@@ -35,6 +35,7 @@ import {
   takeMoves,
 } from '$lib/motion/own-moves';
 import { logger } from '$lib/observability';
+import { intoSheet } from './into-sheet';
 import {
   type Box,
   circle,
@@ -560,7 +561,7 @@ function makeReady(): () => void {
 
 /** Draw the space's moves from here on. Returns how to stop. */
 export function attach(): () => void {
-  const ends = [makeReady(), takeMoves(draw)];
+  const ends = [makeReady(), takeMoves(draw), intoSheet()];
   return () => {
     for (const end of ends) end();
   };
