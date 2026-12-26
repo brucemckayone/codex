@@ -327,6 +327,15 @@ describe('PurchaseService — checkout correctness (Codex-2hxff.14)', () => {
       await expectRefused(item.id, customerId);
     });
 
+    it('nor while a portal they bought is open to them until a day', async () => {
+      const { item, course } = await pieceInPortal();
+      const customerId = await buyer();
+      await grant(customerId, course.id, {
+        expiresAt: new Date(Date.now() + 60_000),
+      });
+      await expectRefused(item.id, customerId);
+    });
+
     it.each([
       ['whose grant has run out', { expiresAt: new Date(Date.now() - 1000) }],
       ['in it by a subscription', { source: 'course_subscription' }],
