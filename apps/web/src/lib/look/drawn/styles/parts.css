@@ -85,9 +85,9 @@ div.dropdown-content.cmenu {
   display: block;
 }
 
-/* A photograph on its way: its own shape, in a quiet tone. An engraving is
-   seen through, so it has none. */
-.photo > img {
+/* A photograph on its way: its own shape, in a quiet tone, and only until it
+   has come. One with see-through edges then has the page behind it. */
+.photo[data-waits] > img {
   background: var(--color-line-faint);
 }
 
