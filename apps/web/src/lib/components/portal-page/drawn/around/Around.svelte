@@ -279,7 +279,7 @@
         <div class="in">
           {#if doc.guide.words}<blockquote class="say">{doc.guide.words}</blockquote>{/if}
           <h2 id="gt">{doc.guide.name}</h2>
-          <p>{doc.guide.role ? `${doc.guide.role}. ` : ''}Leads you through.</p>
+          <p class="by">{doc.guide.role ? `${doc.guide.role}. ` : ''}Leads you through.</p>
         </div>
       </section>
     {/if}
