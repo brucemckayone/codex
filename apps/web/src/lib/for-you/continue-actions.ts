@@ -28,6 +28,14 @@ const REMOVE: RemoveWords = {
   undoFailed: m.for_you_undo_remove_failed,
 };
 
+/** What is acted on: a card of Continue's, or any piece and where they are in it. */
+type Acted = Pick<ContinueWatchingItem, 'id' | 'title' | 'duration'> & {
+  progress: Pick<
+    ContinueWatchingItem['progress'],
+    'positionSeconds' | 'durationSeconds' | 'updatedAt'
+  >;
+};
+
 /** One place's actions: make it once, as the place is drawn. */
 export function continueActions(says: RemoveWords = REMOVE) {
   let undoToastId: string | null = null;
@@ -63,14 +71,14 @@ export function continueActions(says: RemoveWords = REMOVE) {
   }
 
   return {
-    remove(item: ContinueWatchingItem) {
+    remove(item: Pick<Acted, 'id' | 'title'>) {
       void offerUndo(removeFromContinue(item.id), {
         done: says.done({ title: item.title }),
         failed: says.failed(),
         undoFailed: says.undoFailed({ title: item.title }),
       });
     },
-    finish(item: ContinueWatchingItem) {
+    finish(item: Acted) {
       const length = item.progress.durationSeconds || item.duration;
       // The card as served: what an undo puts back on the server.
       const was = {

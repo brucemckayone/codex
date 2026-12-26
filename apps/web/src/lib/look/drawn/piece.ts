@@ -105,6 +105,7 @@ export function choicesFor(
   org: Home,
   access: ForYouRead<ForYouAccess>
 ): ChoicesOf {
+  const opens = opensTo(piece, access);
   return {
     kind: pieceKind(piece),
     href,
@@ -112,7 +113,9 @@ export function choicesFor(
       { ...piece, organizationId: org.id },
       piece.organization?.slug ?? org.slug
     ),
-    plays: opensTo(piece, access) ? playableOf(piece, href) : null,
+    plays: opens ? playableOf(piece, href) : null,
+    opens,
+    length: pieceLength(piece),
   };
 }
 
@@ -140,5 +143,7 @@ export function choicesUnderWay(
       item.organizationSlug
     ),
     plays: plays ? playableUnderWay(item, href) : null,
+    opens: plays,
+    length: item.duration || null,
   };
 }
