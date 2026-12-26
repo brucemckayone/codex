@@ -3,7 +3,7 @@
  * `plain.ts` with a flat canvas where there is none; the page does not know
  * which it is talking to.
  */
-import type { Rgb } from './colours';
+import type { Rgb } from '../colour';
 import type { Box, Opening } from './shape';
 
 /** left, top, width, height. */
@@ -131,13 +131,3 @@ export const ART = {
   others: new URL('./art/others.webp', import.meta.url).href,
   ground: new URL('./art/ground.webp', import.meta.url).href,
 } as const;
-
-export async function bitmapOf(
-  url: string,
-  options?: ImageBitmapOptions
-): Promise<ImageBitmap> {
-  const answer = await fetch(url);
-  if (!answer.ok) throw new Error(`${answer.status} for ${url}`);
-  const data = await answer.blob();
-  return options ? createImageBitmap(data, options) : createImageBitmap(data);
-}

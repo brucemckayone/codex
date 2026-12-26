@@ -500,6 +500,31 @@ describe('moving, and Back', () => {
     expect(walk.here).toBeNull();
   });
 
+  it('tells the page before it moves, while it still stands where it was', () => {
+    const seen: unknown[] = [];
+    const walk = open(
+      {},
+      {
+        leaving: (next, how) => seen.push([walk.hrefOf(walk.view), next, how]),
+        moved: () => seen.push(walk.hrefOf(walk.view)),
+      }
+    );
+    const event = new MouseEvent('click', { cancelable: true });
+    const [was, home] = [walk.hrefOf(walk.view), walk.hrefOf({ kind: 'home' })];
+    expect(was).not.toBe(home);
+    walk.go({ kind: 'home' }, event);
+    expect(seen).toEqual([
+      [was, { kind: 'home' }, { back: false, event }],
+      home,
+    ]);
+    // A press for a new tab moves nothing here.
+    walk.go(
+      { kind: 'practice', n: 2 },
+      new MouseEvent('click', { metaKey: true })
+    );
+    expect(seen).toHaveLength(2);
+  });
+
   it('leaves a press for a new tab to the browser', () => {
     const walk = open();
     const press = new MouseEvent('click', { metaKey: true, cancelable: true });
@@ -639,6 +664,41 @@ describe('a step in history for each move', () => {
     expect(moved).toHaveBeenLastCalledWith({ back: true });
     // It left the practice, so what was marked on it is written.
     expect(written()).toEqual([['b', 'manual']]);
+  });
+
+  it('tells the page before the browser’s own Back moves it', () => {
+    const seen: unknown[] = [];
+    const walk = open(
+      {},
+      {
+        leaving: (next, how) => seen.push([walk.view, next, how]),
+        moved: () => seen.push(walk.view),
+      },
+      STEPS
+    );
+    walk.go({ kind: 'home' });
+    seen.length = 0;
+    step();
+    const begun = { kind: 'practice', n: 1 };
+    expect(seen).toEqual([[{ kind: 'home' }, begun, { back: true }], begun]);
+  });
+
+  it('is not lost when Kit empties the state, as it does whenever a load runs again', () => {
+    const moved = vi.fn();
+    const walk = open({}, { moved }, STEPS);
+    walk.go({ kind: 'practice', n: 2 });
+    kit.state = { insideAt: 'c-slug' };
+    history.replaceState(null, '', '?at=c-slug');
+    flushSync();
+    moved.mockClear();
+    step();
+    expect(walk.view).toEqual({ kind: 'practice', n: 2 });
+    expect(moved).not.toHaveBeenCalled();
+    // And Back from there is still a step.
+    history.replaceState(null, '', '?at=home');
+    step('home');
+    expect(walk.view).toEqual({ kind: 'home' });
+    history.replaceState(null, '', location.pathname);
   });
 
   it('is where they stand when they come back to the page, and its part is asked for', () => {

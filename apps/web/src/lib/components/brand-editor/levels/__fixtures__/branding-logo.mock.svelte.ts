@@ -23,11 +23,23 @@ const uploadState = $state<{ pending: number; result: LogoUploadResult }>({
   result: undefined,
 });
 
+type Send = (args: { submit: () => Promise<void> }) => Promise<void>;
+/** How the form on the page sends, as it handed it to `enhance`. */
+let send: Send | null = null;
+
+/** Send it on a line that drops: kit's `submit()` rejects. */
+export async function sendAndLose(): Promise<void> {
+  await send?.({ submit: () => Promise.reject(new Error('Failed to fetch')) });
+}
+
 export const uploadLogoForm = {
   method: 'POST',
   action: '?/uploadLogoForm',
   enctype: 'multipart/form-data',
-  onsubmit: () => {},
+  enhance: (callback: Send) => {
+    send = callback;
+    return { method: 'POST', action: '?/uploadLogoForm' };
+  },
   get pending() {
     return uploadState.pending;
   },
@@ -67,6 +79,7 @@ export async function deleteLogo(orgId: string): Promise<{ success: true }> {
 export function reset(): void {
   uploadState.pending = 0;
   uploadState.result = undefined;
+  send = null;
   deleteCalls.length = 0;
   deleteRejectMessage = null;
 }

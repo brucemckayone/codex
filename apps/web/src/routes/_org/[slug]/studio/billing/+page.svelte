@@ -1,7 +1,7 @@
 <!--
   @component StudioBilling
 
-  What Codex charged this organisation, and what was left. Owner-only.
+  What Revelations charged this organisation, and what was left. Owner-only.
 
   ── WHY THIS PAGE LOOKS LIKE THIS ────────────────────────────────────────
   Billing used to render 3 of the 7 fields it fetches from
@@ -38,6 +38,7 @@
   import { Alert, Card, EmptyState, PageHeader } from '$lib/components/ui';
   import Skeleton from '$lib/components/ui/Skeleton/Skeleton.svelte';
   import { portalSessionForm, getOrgRevenue, getTopContent } from '$lib/remote/billing.remote';
+  import { keepPage } from '$lib/utils/remote-form';
   import { formatPrice } from '$lib/utils/format';
   import { queryErrorMessage, type QueryResult } from '$lib/remote/query-result';
 
@@ -144,6 +145,8 @@
   const topContentItems = $derived(
     (topContentQuery as QueryResult<TopContentPage> | null)?.current?.items ?? []
   );
+
+  const portalAttrs = keepPage(portalSessionForm);
 </script>
 
 <svelte:head>
@@ -167,7 +170,7 @@
   <PageHeader
     kicker={m.studio_section_money()}
     title={m.billing_title()}
-    description="What Codex charged this organisation over the last 30 days, and what was left with you. Sales lists the individual transactions; Payouts tracks the transfers."
+    description="What Revelations charged this organisation over the last 30 days, and what was left with you. Sales lists the individual transactions; Payouts tracks the transfers."
   />
   <!-- i18n: `description` above replaces m.billing_description(), which claimed
        an all-time window the query never requests and "where your own Codex
@@ -226,7 +229,7 @@
          match it to the penny for the aggregate they share. -->
     <Card.Root>
       <Card.Header>
-        <Card.Title level={2}>What Codex charged</Card.Title>
+        <Card.Title level={2}>What Revelations charged</Card.Title>
         <!-- "no plan or subscription fee" read as if subscriptions were free
              of fees; Codex's fee is taken on every subscription payment. -->
         <Card.Description>{m.billing_fee_description()}</Card.Description>
@@ -257,7 +260,7 @@
             </div>
             <div class="fee-ledger__row">
               <dt>
-                Codex fee
+                Revelations fee
                 {#if effectiveRate !== null}
                   <span class="fee-ledger__rate">
                     · {effectiveRate.toFixed(1)}% effective rate
@@ -389,14 +392,14 @@
        i18n: billing_manage_stripe (title), billing_manage_stripe_action. -->
   <Card.Root>
     <Card.Header>
-      <Card.Title level={2}>Your own Codex payments</Card.Title>
+      <Card.Title level={2}>Your own Revelations payments</Card.Title>
       <Card.Description>{m.billing_manage_stripe_description()}</Card.Description>
     </Card.Header>
     <Card.Content>
       <div class="portal-block">
         <!-- No `class="portal-form"`: it had no rule in this file (dead
              attribute; `.portal-block` owns the column layout). -->
-        <form {...portalSessionForm}>
+        <form {...portalAttrs}>
           <Button type="submit" variant="secondary" loading={portalSessionForm.pending > 0}>
             {portalSessionForm.pending > 0 ? m.common_loading() : 'Open Stripe portal'}
           </Button>

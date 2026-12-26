@@ -1624,6 +1624,15 @@ export interface EnrolledJourneyCard extends JourneyCardView {
   disputeHold?: EnrolledCourseSummary['disputeHold'];
 }
 
+/**
+ * The practices in one published portal, by name, in the order of its path:
+ * what Search finds a portal by. The names its sales page shows to anyone.
+ */
+export interface PortalPracticeNames {
+  pageId: string;
+  practices: string[];
+}
+
 /** Public sales/landing page envelope (SSR shell+stream). No `canView` on the shell. */
 export interface JourneyCoursePage {
   page: JourneyPageRecord;

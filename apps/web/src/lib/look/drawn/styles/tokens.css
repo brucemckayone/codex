@@ -77,7 +77,8 @@ html:root,
 html:root[data-theme='dark'],
 [data-theme='dark'] .org-layout[data-look='drawn'],
 .org-layout[data-look='drawn'][data-ground='dark'],
-.org-layout[data-look='drawn'] .in-dark {
+.org-layout[data-look='drawn'] .in-dark,
+.dr-over.in-dark {
   --brand-bg: #1a0304;
   --color-background: #1a0304;
   --color-surface: #2b0b0c;
@@ -117,8 +118,13 @@ html:root {
   font-size: 100%;
 }
 
-/* What every drawn page is set in. */
-.org-layout[data-look='drawn'] {
+/*
+  What every drawn page is set in, and what stands over one: a panel the app's
+  shared Dialog holds is drawn at the end of the page, outside the layout, so
+  what is in it says `dr-over` (and `in-dark` over a dark page).
+*/
+.org-layout[data-look='drawn'],
+.dr-over {
   font: 400 var(--text-base) / var(--leading-normal) var(--font-body);
   color: var(--color-text);
   background: none;
@@ -131,25 +137,29 @@ html:root {
   --color-link-active: currentcolor;
 }
 
+.dr-over {
+  background: var(--color-background);
+}
+
 /*
   The bare elements. The app gives every `p` and `li` a space under it, and a
   `p` a width. `html :where(…)` weighs two elements: more than those rules in
   whatever order the sheets come, and less than any class of the look's.
 */
-html :where(.org-layout[data-look='drawn']) :is(p, li, h1, h2, h3, h4) {
+html :where(.org-layout[data-look='drawn'], .dr-over) :is(p, li, h1, h2, h3, h4) {
   margin: 0;
 }
 
-html :where(.org-layout[data-look='drawn']) p {
+html :where(.org-layout[data-look='drawn'], .dr-over) p {
   max-width: none;
   text-wrap: pretty;
 }
 
-html :where(.org-layout[data-look='drawn']) small {
+html :where(.org-layout[data-look='drawn'], .dr-over) small {
   color: inherit;
 }
 
-html :where(.org-layout[data-look='drawn']) blockquote {
+html :where(.org-layout[data-look='drawn'], .dr-over) blockquote {
   margin: 0;
   padding: 0;
   border: 0;
@@ -157,7 +167,7 @@ html :where(.org-layout[data-look='drawn']) blockquote {
   font-style: normal;
 }
 
-html :where(.org-layout[data-look='drawn']) :is(h1, h2, h3, h4) {
+html :where(.org-layout[data-look='drawn'], .dr-over) :is(h1, h2, h3, h4) {
   font-family: var(--font-heading);
   font-weight: 500;
   color: var(--color-heading);
@@ -201,6 +211,7 @@ html :where(.org-layout[data-look='drawn']) :is(h1, h2, h3, h4) {
   background: var(--color-interactive);
   color: var(--color-on-interactive);
   font: 600 1.0625rem / 1.2 var(--font-body);
+  text-align: center;
   text-decoration: none;
   cursor: pointer;
 }

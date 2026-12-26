@@ -23,6 +23,10 @@ vi.mock(
 vi.mock('./drawn/frame/Start.svelte', part('start', { default: 'Start' }));
 vi.mock('./drawn/frame/End.svelte', part('end', { default: 'End' }));
 vi.mock('./drawn/frame/ripple', part('ripple', { ripple: {} }));
+vi.mock(
+  './drawn/visit',
+  part('visit', { visit: async () => ({ fonts: 'f', Start: 'Bar' }) })
+);
 
 let lookHere: typeof import('./frame').lookHere;
 beforeEach(async () => {
@@ -45,6 +49,7 @@ const OTHERS = [
 ];
 const HOME = '/_org/[slug]/(space)';
 const SALES = '/_org/[slug]/(space)/journeys/[journeySlug]';
+const PIECE = '/_org/[slug]/(space)/content/[contentSlug]';
 const at = (id: string) => ({ depends: vi.fn(), route: { id } });
 
 describe('the frame', () => {
@@ -78,7 +83,35 @@ describe('the frame', () => {
     );
   });
 
-  it('is the typeface alone for a visitor, on a page drawn for visitors', async () => {
+  it('is a bar, a Menu and a foot for a visitor on a page drawn for them, and none of the inside', async () => {
+    const look = await lookHere(at(PIECE), MARROW, false);
+    expect(look).toMatchObject({ Start: 'Bar' });
+    expect(await lookHere(at(PIECE), MARROW, false)).toBe(look);
+    const explore = at('/_org/[slug]/(space)/explore');
+    expect(await lookHere(explore, MARROW, false)).toBe(look);
+    // The front page: at the same address somebody inside has For you.
+    expect(await lookHere(at(HOME), MARROW, false)).toBe(look);
+    expect(read.parts).toEqual(['visit']);
+  });
+
+  it('is the same from the last step into a portal to the page after paying: whoever buys for the first time is still a visitor there', async () => {
+    const look = await lookHere(at(PIECE), MARROW, false);
+    for (const paying of [
+      `${SALES}/checkout`,
+      `${SALES}/checkout/success`,
+      `${HOME}/checkout/success`,
+      `${HOME}/subscription/success`,
+    ]) {
+      expect(await lookHere(at(paying), MARROW, false), paying).toBe(look);
+    }
+  });
+
+  it('is the same where there is nothing at an address', async () => {
+    const lost = at(`${HOME}/[...lost=address]`);
+    expect(await lookHere(lost, MARROW, false)).toMatchObject({ Start: 'Bar' });
+  });
+
+  it('is the typeface alone on one that is the whole window by itself', async () => {
     const look = await lookHere(at(SALES), MARROW, false);
     expect(look).toEqual({ fonts: 'f' });
     expect(read.parts).toEqual(['fonts']);
@@ -86,11 +119,8 @@ describe('the frame', () => {
 
   it('leaves a visitor today’s page and the org’s brand everywhere else', async () => {
     for (const id of [
-      HOME,
-      '/_org/[slug]/(space)/explore',
       '/_org/[slug]/(space)/pricing',
-      '/_org/[slug]/(space)/content/[contentSlug]',
-      '/_org/[slug]/(space)/journeys/[journeySlug]/checkout',
+      '/_org/[slug]/(space)/creators',
     ]) {
       expect(await lookHere(at(id), MARROW, false)).toBeNull();
     }
@@ -107,7 +137,8 @@ describe('the frame', () => {
 
 it('is asked for by the org layout alone', () => {
   // A second way in, and Rollup takes what the frame shares with today's
-  // layout out into files of their own, on every page of every space.
+  // layout out into files of their own, on every page of every space. A type
+  // is no way in: nothing of it is left once it is built.
   const src = join(import.meta.dirname, '..', '..');
   const asks = readdirSync(src, { recursive: true })
     .map(String)
@@ -115,7 +146,7 @@ it('is asked for by the org layout alone', () => {
     .filter((file) => /^(lib|routes)/.test(file))
     .filter((file) =>
       /from '[^']*look\/frame'|from '\.\/frame'/.test(
-        readFileSync(join(src, file), 'utf8')
+        readFileSync(join(src, file), 'utf8').replace(/import type [^;]*;/g, '')
       )
     );
   expect(asks).toEqual([join('routes', '_org', '[slug]', '+layout.ts')]);

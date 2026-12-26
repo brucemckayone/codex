@@ -12,16 +12,22 @@ import {
   clampPageParam,
   topicSlugSchema,
 } from '@codex/validation';
+import type { TopicItem } from '$lib/components/topic/topic-card.types';
+import { lookOf, mayChooseLook } from '$lib/look/look';
 import { logger } from '$lib/observability';
 import { PORTALS_PAGE_LIMIT } from '$lib/org-copy/sets';
+import type { FirstReads } from '$lib/org-copy/views/explore';
 import type { JourneyCardView } from '$lib/page-builder';
 import { getPublicCategories } from '$lib/remote/categories.remote';
 import { getPublicContent } from '$lib/remote/content.remote';
 import { getPublicCreators } from '$lib/remote/org.remote';
 import { type BrowseContentItem, createServerApi } from '$lib/server/api';
 import { CACHE_HEADERS } from '$lib/server/cache';
+import { readPlace } from '$lib/server/org-place';
 import { logReadFailure } from '$lib/server/read-failure';
 import type { PageServerLoad } from './$types';
+import { readForInside } from './inside.server';
+import { readForVisitor } from './visitor.server';
 
 const VALID_TYPES = ['video', 'audio', 'written'] as const;
 const VALID_SORTS = [
@@ -70,14 +76,84 @@ async function fetchAuthContent(
   return api.content.browse(params);
 }
 
-export const load: PageServerLoad = async ({
-  url,
-  setHeaders,
-  parent,
-  locals,
-  platform,
-  cookies,
-}) => {
+/** The topic the address names, for the page's title and the card its link makes. */
+type ExploreTopic = Pick<TopicItem, 'name' | 'description' | 'coverImageUrl'>;
+
+/**
+ * What today's fields hold where the look draws the page and nothing was read
+ * for them. It says so (`notRead`): a page that finds it must draw today's
+ * Explore after all opens the address afresh (`+page.ts`), and never shows it
+ * empty. A whole document never says it, so that can only happen once.
+ */
+const NOT_ASKED = {
+  content: { items: [] as BrowseContentItem[], total: 0 },
+  journeys: [] as JourneyCardView[],
+  categoryOptions: [] as Array<{ name: string; slug: string }>,
+  topic: null as ExploreTopic | null,
+  creator: null,
+  filters: {
+    q: '',
+    type: '' as const,
+    sort: 'newest' as const,
+    category: '',
+    creator: '',
+    featured: false,
+    page: 1,
+  },
+  limit: PAGE_LIMIT,
+  first: null as FirstReads | null,
+};
+
+/**
+ * Whether this page may stand in the studio's brand page, which opens the
+ * real address in a frame and may try today's look on it. A browser that does
+ * not say how it opens a page may be doing that.
+ */
+const mayBeFramed = ({ headers }: Request) =>
+  headers.get('sec-fetch-dest') !== 'document';
+
+/** The space, and who is asking, where its look draws this page; null for every other space. */
+async function whereDrawn(event: Parameters<PageServerLoad>[0]) {
+  if (!mayChooseLook(event.params.slug)) return null;
+  const place = await readPlace(event);
+  return lookOf(place.org) === 'drawn' ? place : null;
+}
+
+export const load: PageServerLoad = async (event) => {
+  const place = await whereDrawn(event);
+  // Somebody inside, on a move: their page is made from the space's own sets,
+  // which the browser holds, and would wait here for pieces nobody is shown.
+  if (place?.inside && event.isDataRequest) {
+    event.setHeaders(CACHE_HEADERS.PRIVATE);
+    return { ...NOT_ASKED, notRead: true, visitor: null };
+  }
+  // On a whole document nothing is held yet: each part is on its way by
+  // itself, and the page is sent without waiting for any.
+  if (place?.inside && !mayBeFramed(event.request)) {
+    event.setHeaders(CACHE_HEADERS.PRIVATE);
+    return {
+      ...NOT_ASKED,
+      notRead: false,
+      visitor: null,
+      first: readForInside(place),
+    };
+  }
+  // Somebody who has not joined: all there is, once. Nothing of the address is
+  // read, so a choice made on the page never comes back here.
+  if (place && !place.inside) {
+    event.setHeaders(CACHE_HEADERS.PRIVATE);
+    const visitor = await readForVisitor(place);
+    const { topics } = visitor.shelves;
+    return {
+      ...NOT_ASKED,
+      categoryOptions: topics.ok
+        ? topics.value.map(({ name, slug }) => ({ name, slug }))
+        : [],
+      notRead: event.isDataRequest,
+      visitor,
+    };
+  }
+  const { url, setHeaders, parent, locals, platform, cookies } = event;
   const { org } = await parent();
 
   // Extract and validate URL search params. `q` and `category` are bounded to
@@ -214,15 +290,12 @@ export const load: PageServerLoad = async ({
   // rejection would otherwise be in flight, unhandled, for the whole duration of
   // the content fetch. A taxonomy failure degrades to no strip and can never
   // fail the page — the content read owns that.
-  const categoryOptionsPromise: Promise<Array<{ name: string; slug: string }>> =
-    getPublicCategories(org.id)
-      .then((rows) =>
-        (rows ?? []).map((row) => ({ name: row.name, slug: row.slug }))
-      )
-      .catch((err) => {
-        logReadFailure('Explore topics not loaded', { orgId: org.id }, err);
-        return [];
-      });
+  const topicsPromise = getPublicCategories(org.id)
+    .then((rows) => rows ?? [])
+    .catch((err) => {
+      logReadFailure('Explore topics not loaded', { orgId: org.id }, err);
+      return [];
+    });
 
   // Fork API call: authenticated endpoint for popularity/sales sort, public otherwise
   // Both reads send the same catalogue item (a public-list item carries its
@@ -348,15 +421,29 @@ export const load: PageServerLoad = async ({
   // chip's label resolves from it — a streamed strip would pop in after first
   // paint and briefly render the slug instead of the name. The round trip was
   // already started above, so this await costs only whatever is left of it.
-  const categoryOptions = await categoryOptionsPromise;
+  const topics = await topicsPromise;
+  const categoryOptions = topics.map(({ name, slug }) => ({ name, slug }));
+  // The one that is chosen, in its own words. None for a topic that is not there.
+  const chosen = topics.find(({ slug }) => slug === category);
+  const topic: ExploreTopic | null = chosen
+    ? {
+        name: chosen.name,
+        description: chosen.description,
+        coverImageUrl: chosen.coverImageUrl,
+      }
+    : null;
 
   return {
+    notRead: false,
+    visitor: null,
+    first: null as FirstReads | null,
     content: {
       items: contentResult?.items ?? [],
       total: contentResult?.pagination?.total ?? 0,
     },
     journeys,
     categoryOptions,
+    topic,
     creator,
     filters: {
       q: q ?? '',

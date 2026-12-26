@@ -137,28 +137,21 @@ describe('what travels', () => {
   });
 
   describe('words', () => {
-    const from = { line: box(20, 700, 100, 20), size: 16, lines: 1, light: 30 };
+    const from = { line: box(20, 700, 100, 20), size: 16, lines: 1 };
     const to = {
       box: box(40, 100, 500, 60),
-      line: box(40, 105, 200, 40),
+      line: box(46, 109, 200, 40),
       size: 32,
       lines: 1,
-      light: 30,
     };
+    /** The copy has no padding: its line begins higher in it than the real one's. */
+    const inner = box(0, 3, 200, 40);
 
     it('go from their first line to their first line, at its size', () => {
-      const { frames, melts } = flyWords(from, to);
-      const start = at(frames[0].transform, 0, 25);
-      expect(start).toEqual({ x: 20, y: 710, s: 0.5 });
-      expect(melts).toBe(false);
-    });
-
-    it('melt when they do not look alike', () => {
-      expect(flyWords({ ...from, lines: 2 }, to).melts).toBe(true);
-      expect(flyWords({ ...from, light: 230 }, to).melts).toBe(true);
-      expect(flyWords({ ...from, line: box(20, 700, 140, 20) }, to).melts).toBe(
-        true
-      );
+      const { frames } = flyWords(from, to, inner);
+      // The middle of the line, at its left, wherever it lies in the copy.
+      expect(at(frames[0].transform, 0, 23)).toEqual({ x: 20, y: 710, s: 0.5 });
+      expect(at(frames[1].transform, 0, 23)).toEqual({ x: 46, y: 129, s: 1 });
     });
   });
 });

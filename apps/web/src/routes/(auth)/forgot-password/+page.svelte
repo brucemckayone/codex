@@ -4,13 +4,22 @@
   import Input from '$lib/components/ui/Input/Input.svelte';
   import Label from '$lib/components/ui/Label/Label.svelte';
   import { forgotPasswordForm } from '$lib/remote/auth.remote';
+  import { keepPage } from '$lib/utils/remote-form';
+  import { pageTitle } from '$lib/utils/page-title';
   import * as m from '$paraglide/messages';
+
+  const { data } = $props();
+
+  const formAttrs = keepPage(forgotPasswordForm);
 </script>
 
 <svelte:head>
-  <title>{m.auth_forgot_password()} | Codex</title>
+  <title>{pageTitle(m.auth_forgot_password(), data.branding)}</title>
 </svelte:head>
 
+{#if data.joining}
+  <data.joining.Forgotten />
+{:else}
 <AuthLayout
   title={m.auth_forgot_password()}
   subtitle={forgotPasswordForm.result?.success
@@ -25,7 +34,7 @@
       <a href="/login" class="auth-link">{m.auth_signin_link()}</a>
     </p>
   {:else}
-    <form {...forgotPasswordForm} class="auth-form">
+    <form {...formAttrs} class="auth-form">
       <div class="auth-field">
         <Label for="email">{m.auth_email_label()}</Label>
         <Input
@@ -46,3 +55,4 @@
     </form>
   {/if}
 </AuthLayout>
+{/if}

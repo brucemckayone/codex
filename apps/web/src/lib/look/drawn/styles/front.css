@@ -1,0 +1,1003 @@
+/*
+  The front page (`../pages/Front.svelte`), from the prototype's own sheets:
+  red words on parchment, cream words in the one dark stretch, and room round
+  all of them. The drawing lies behind (`../land/world.ts`) and is laid out
+  from where these words stand, so a size changed here moves the river.
+
+  One picture in both themes: a page about paper, fire and light. What stands
+  round it while it shows (`data-front`, the org layout) is in its ink too.
+*/
+.org-layout[data-look='drawn'][data-front] {
+  --fp-m: clamp(1.25rem, 5vw, 4.5rem);
+  /* the page lies over the paper's own grain, so it is not fetched */
+  --grain: none;
+  --color-background: #f4e8d2;
+  --color-text: #2a0d0f;
+  --color-text-secondary: #5e3430;
+  --color-heading: #a80d14;
+  --color-line: #a80d14;
+  --color-focus: #e11d48;
+  color-scheme: light;
+}
+.org-layout[data-look='drawn'][data-front] .org-main {
+  padding-top: 0;
+  background: #f4e8d2;
+}
+/* It begins at the very top, beneath the bar, at every width. */
+.org-layout[data-look='drawn'][data-front] .org-main > .dr-page {
+  margin-top: 0;
+}
+.org-layout[data-look='drawn'][data-front] .vb {
+  padding-inline: var(--fp-m);
+}
+
+.fp {
+  --fp-red: #a80d14;
+  --fp-dark: #2a0d0f;
+  --fp-paper: #f4e8d2;
+  --fp-cream: #f7ecd9;
+  --fp-m: clamp(1.25rem, 5vw, 4.5rem);
+  /* where the river runs down the right of a phone */
+  --fp-side: 3.7rem;
+  position: relative;
+  overflow-x: clip;
+  background: var(--fp-paper);
+  color: var(--fp-dark);
+  font-size: 1.0625rem;
+  line-height: 1.6;
+}
+.fp a:not(.dr-btn) {
+  color: inherit;
+}
+.fp :focus-visible {
+  outline: 3px solid currentcolor;
+  outline-offset: 4px;
+  border-radius: 2px;
+}
+/* its words are white, and it stands on paper */
+.fp .dr-btn:focus-visible {
+  outline-color: var(--fp-dark);
+  border-radius: var(--radius);
+}
+.fp-sky {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  pointer-events: none;
+}
+.fp-world {
+  position: absolute;
+  inset: 0 auto auto 0;
+  display: block;
+  width: 100%;
+  height: 124lvh;
+  opacity: 0;
+  transition: opacity 0.35s;
+  will-change: transform;
+}
+.fp[data-drawn] .fp-world {
+  opacity: 1;
+}
+.fp-all {
+  position: relative;
+}
+
+/* ── words ── */
+.org-layout[data-look='drawn'] .fp :is(h1, h2, h3, h4) {
+  font-weight: 500;
+  color: var(--fp-red);
+  text-wrap: balance;
+}
+.org-layout[data-look='drawn'] .fp :is(.fp-burn, .fp-soil) :is(h2, h3, h4) {
+  color: var(--fp-cream);
+}
+.fp-ch h2 {
+  font-size: clamp(3.4rem, 9.4vw, 10rem);
+  line-height: 0.99;
+  letter-spacing: -0.034em;
+}
+.fp .fp-ch p {
+  max-width: 26em;
+  margin: clamp(1.6rem, 3.6vh, 2.4rem) 0 0;
+  font-size: clamp(1.2rem, 1.6vw, 1.55rem);
+  line-height: 1.5;
+}
+.fp-meta {
+  font-size: 0.95rem;
+}
+.fp-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1.9rem;
+}
+.fp-btn2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-height: 3rem;
+  padding: 0.4rem 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: 500 1.0625rem/1.3 var(--font-body);
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.35em;
+  cursor: pointer;
+}
+.fp-btn2:hover {
+  text-decoration-thickness: 2px;
+}
+.fp-btn2--play::before,
+.fp-pl::before {
+  content: '';
+  flex: none;
+  border: solid transparent;
+  border-width: 0.42em 0 0.42em 0.72em;
+  border-left-color: currentcolor;
+}
+.fp-btn3 {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 3.25rem;
+  padding: 0.5rem 1.7rem;
+  border: 2px solid currentcolor;
+  border-radius: var(--radius);
+  font-weight: 600;
+  text-decoration: none;
+  transition:
+    background 0.2s,
+    color 0.2s;
+}
+.fp a.fp-btn3:not(.dr-btn):hover {
+  background: var(--fp-dark);
+  color: var(--fp-paper);
+}
+
+/* ── 1. The name, and under it the mark, whole ── */
+.fp-top {
+  position: relative;
+  height: 100svh;
+  min-height: 40rem;
+  padding: 6.1rem var(--fp-m) 0;
+}
+.org-layout[data-look='drawn'] .fp .fp-name {
+  margin-left: -0.035em;
+  font-size: calc((100vw - 2 * var(--fp-m)) / var(--fp-fit));
+  line-height: 0.86;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  transition: color 0.5s;
+}
+.org-layout[data-look='drawn'] .fp .fp-name[data-long] {
+  max-width: 17em;
+  margin-left: 0;
+  font-size: clamp(2.1rem, 5.6vw, 6.4rem);
+  line-height: 1.02;
+  white-space: normal;
+}
+/* its letters are pressed into the paper by the drawing: the words stay */
+.org-layout[data-look='drawn'] .fp[data-pressed] .fp-name {
+  color: transparent;
+}
+.fp-top__r {
+  position: absolute;
+  bottom: clamp(1.4rem, 4.2vh, 2.8rem);
+  left: var(--fp-m);
+  display: grid;
+  gap: 1rem;
+  max-width: min(23.5rem, 27vw);
+}
+.fp .fp-line {
+  max-width: 27em;
+  font-size: clamp(1.2rem, 1.62vw, 1.6rem);
+  line-height: 1.34;
+}
+.fp-what {
+  font-size: 1rem;
+  line-height: 1.5;
+}
+.fp-top__a {
+  display: grid;
+  gap: 0.2rem;
+}
+
+/* ── 2. Marrow, then warmth, then the dark ── */
+.fp-wood {
+  padding: 42svh var(--fp-m) 40svh;
+}
+.fp-wood h2 {
+  max-width: 8.4em;
+}
+.fp-alive {
+  padding: 0 var(--fp-m) 4svh;
+}
+.fp-alive .fp-ch h2 {
+  max-width: 7.4em;
+  font-size: clamp(3.6rem, 10.4vw, 11.4rem);
+  line-height: 1.06;
+}
+.fp .fp-alive .fp-ch p {
+  max-width: 27em;
+}
+.fp-burn,
+.fp-soil {
+  --color-text-secondary: var(--fp-cream);
+  color: var(--fp-cream);
+}
+.fp-burn {
+  padding: 112svh var(--fp-m) 12svh;
+}
+.fp-burn .fp-ch h2 {
+  max-width: 7.4em;
+}
+.fp-needs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(1.6rem, 4.4svh, 2.8rem) clamp(2rem, 4vw, 4.5rem);
+  max-width: 78vw;
+  margin-top: clamp(3.4rem, 9svh, 6rem);
+}
+.fp :is(.fp-needs, .fp-also, .fp-stages, .fp-rail) {
+  margin-bottom: 0;
+  padding: 0;
+  list-style: none;
+}
+.fp-needs a {
+  display: block;
+  padding: 0.6rem 0;
+  text-decoration: none;
+}
+.fp-needs b {
+  display: block;
+  font: 500 clamp(1.9rem, 3.1vw, 3.3rem) / 1.08 var(--font-heading);
+  letter-spacing: -0.022em;
+}
+.fp-needs span {
+  display: block;
+  max-width: 21em;
+  margin-top: 0.9rem;
+  font-size: 1.0625rem;
+  line-height: 1.55;
+}
+.fp-needs a:hover b {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.16em;
+}
+.fp .fp-needs__all {
+  margin-top: 1.4rem;
+}
+.fp-liq {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(16rem, 1fr);
+  gap: clamp(6rem, 10vw, 10rem);
+  align-items: end;
+  padding-top: 26svh;
+}
+/* no picture: its words take the width */
+.fp-try:first-child {
+  grid-column: 1 / -1;
+}
+.fp-shot {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  margin: 0 0 0 calc(var(--fp-m) * -0.45);
+}
+.fp-shot img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 1.4rem;
+  object-fit: cover;
+  transition: opacity 0.5s;
+}
+/* the drawing has printed it into the paper */
+.fp-shot[data-printed] img {
+  opacity: 0;
+}
+.fp-shot__b {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 1.4rem;
+  background: none;
+  cursor: pointer;
+}
+.fp .fp-shot__b:focus-visible {
+  outline-offset: -1.4rem;
+}
+.fp-pl {
+  position: absolute;
+  bottom: clamp(1.5rem, 3.4vw, 2.8rem);
+  left: clamp(1.4rem, 3vw, 2.6rem);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.8rem;
+  min-height: 3.25rem;
+  padding: 0.4rem 1.5rem 0.4rem 1.3rem;
+  border-radius: var(--radius);
+  background: var(--fp-cream);
+  color: var(--fp-dark);
+  font: 600 1.0625rem/1.2 var(--font-body);
+  transition: scale 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.fp-shot__b:hover .fp-pl {
+  scale: 1.04;
+}
+.fp-try h2 {
+  font-size: clamp(2.2rem, 4vw, 4.2rem);
+  line-height: 1.06;
+  letter-spacing: -0.022em;
+}
+.fp-try h2 a {
+  text-decoration: none;
+}
+.fp-try h2 a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.12em;
+}
+.fp .fp-try p {
+  max-width: 32em;
+  margin-top: 1.1rem;
+  font-size: 1.125rem;
+}
+.fp .fp-try .fp-meta {
+  margin-top: 0.7rem;
+  font-size: 1rem;
+}
+.fp .fp-also {
+  margin-top: 2.4rem;
+}
+.fp .fp-also li + li {
+  margin-top: 0.35rem;
+}
+.fp-also a {
+  display: grid;
+  gap: 0.1rem;
+  padding: 0.7rem 0;
+  text-decoration: none;
+}
+.fp-also b {
+  font: 500 1.35rem/1.25 var(--font-heading);
+}
+.fp-also span {
+  font-size: 0.97rem;
+}
+.fp-also a:hover b {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.25em;
+}
+
+/* ── 3. One person ── */
+.fp-soil {
+  padding: 30svh var(--fp-m) 62svh;
+}
+.fp-soil .fp-ch h2 {
+  max-width: 8em;
+}
+.fp-one {
+  max-width: min(58rem, 68vw);
+  margin-top: clamp(5rem, 16svh, 9rem);
+}
+.fp-one h3 {
+  font-size: clamp(2.8rem, 6.2vw, 6.8rem);
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+.fp-one h4 {
+  margin-top: 2.6rem;
+  font-size: 1.35rem;
+}
+.fp .fp-one .fp-also {
+  margin-top: 0.6rem;
+}
+.fp .fp-one__say {
+  margin-top: 1.1rem;
+  font-size: clamp(1.2rem, 1.6vw, 1.55rem);
+}
+.fp .fp-one :is(blockquote, .fp-one__about) {
+  margin-top: clamp(2.6rem, 7svh, 4.4rem);
+}
+.fp .fp-one :is(blockquote, .fp-one__about) p {
+  max-width: 25em;
+  font: 500 clamp(1.5rem, 2.3vw, 2.4rem) / 1.36 var(--font-heading);
+  letter-spacing: -0.012em;
+}
+.fp .fp-one blockquote p + p {
+  margin-top: 0.7em;
+}
+
+/* ── 4. The sun, the lake and the first fall: open water, few words ── */
+.fp-inn {
+  padding: 204svh var(--fp-m) 0;
+}
+.fp-wtr .fp-ch {
+  text-align: center;
+}
+.fp-wtr .fp-ch h2 {
+  max-width: 5.4em;
+  margin: 0 auto;
+  font-size: min(7.6vw, 15.5svh);
+  line-height: 1;
+}
+.fp .fp-wtr .fp-ch p {
+  max-width: 25em;
+  margin-inline: auto;
+}
+
+/* ── 5. Beside the river ── */
+.fp-jour {
+  margin-top: 240svh;
+}
+.fp-jour .fp-ch h2 {
+  max-width: 6.4em;
+}
+.fp-flag {
+  display: grid;
+  grid-template-columns: minmax(15rem, 24rem) minmax(0, 1fr);
+  gap: clamp(7rem, 12vw, 12rem);
+  align-items: center;
+  margin-top: 44svh;
+}
+.fp-flag .fp-print {
+  margin-right: calc(var(--fp-m) * -0.45);
+}
+.fp-flag h3 {
+  font-size: clamp(2.4rem, 4.4vw, 4.7rem);
+  line-height: 1.03;
+  letter-spacing: -0.026em;
+}
+.org-layout[data-look='drawn'] .fp .fp-flag h3[data-long] {
+  font-size: clamp(1.7rem, 2.9vw, 3rem);
+}
+.fp .fp-flag p {
+  max-width: 30em;
+  margin-top: 1.1rem;
+  font-size: 1.125rem;
+}
+.fp .fp-flag .fp-meta {
+  margin-top: 0.8rem;
+  font-size: 1rem;
+}
+.fp-flag .fp-acts {
+  margin-top: 1.6rem;
+}
+.fp .fp-stages {
+  display: grid;
+  gap: 0.15rem;
+  margin-top: 1.4rem;
+  counter-reset: fp-stage;
+}
+.fp-stages li {
+  display: flex;
+  gap: 0.9rem;
+  font: 500 1.2rem/1.5 var(--font-heading);
+}
+.fp-stages li::before {
+  counter-increment: fp-stage;
+  content: counter(fp-stage);
+  min-width: 0.8em;
+  opacity: 0.7;
+}
+/* the shape an engraving is made in: its torn edges are part of it */
+.fp-print {
+  position: relative;
+  display: block;
+  aspect-ratio: 3 / 2;
+}
+.fp-print .dr-eng {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+}
+/* this page is paper in both themes */
+.fp .fp-print .dr-eng--paper {
+  display: block;
+}
+.fp .fp-print .dr-eng--dark {
+  display: none;
+}
+.fp-more {
+  margin-top: 22svh;
+}
+.fp-rail {
+  display: grid;
+  grid-auto-columns: max(17rem, calc((100% - 5rem) / 3));
+  grid-auto-flow: column;
+  gap: 2.5rem;
+  margin: 1.4rem calc(var(--fp-m) * -1) 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-padding-inline: var(--fp-m);
+  scroll-snap-type: x proximity;
+}
+.fp ul.fp-rail {
+  padding: 0.5rem var(--fp-m) 1rem;
+}
+.fp-rail a {
+  display: block;
+  scroll-snap-align: start;
+  text-decoration: none;
+}
+.fp-rail b {
+  display: block;
+  margin-top: 1.1rem;
+  font: 500 1.55rem/1.2 var(--font-heading);
+  color: var(--fp-red);
+  text-wrap: balance;
+}
+.fp-rail__s {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 1rem;
+}
+.fp-rail a:hover b {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+.fp .fp-more__all {
+  margin-top: 2.4rem;
+}
+
+/* ── 6. How to come in, in the jungle ── */
+.fp-ways {
+  margin-top: 70svh;
+}
+.fp-free {
+  max-width: 60vw;
+}
+.fp-free h2 {
+  margin-left: -0.04em;
+  font-size: clamp(6.5rem, 23vw, 25rem);
+  line-height: 0.8;
+  letter-spacing: -0.045em;
+}
+.fp .fp-free p {
+  max-width: 22em;
+  margin-top: 2.4rem;
+  font-size: clamp(1.15rem, 1.6vw, 1.5rem);
+  line-height: 1.45;
+}
+.fp-free .fp-acts {
+  margin-top: 1.4rem;
+}
+.fp-oth {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3rem clamp(2rem, 5vw, 5rem);
+  max-width: min(58vw, 56rem);
+  margin-top: 46svh;
+}
+.fp-oth h3 {
+  font-size: clamp(2.1rem, 3.6vw, 3.7rem);
+  line-height: 1.08;
+  letter-spacing: -0.025em;
+}
+.fp .fp-oth p {
+  max-width: 26em;
+  margin-top: 0.8rem;
+}
+.fp-oth .fp-btn2 {
+  margin-top: 0.5rem;
+}
+
+/* ── 7. Someone, and the way in ── */
+.fp-end {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 2rem;
+  align-content: start;
+  margin-top: 104svh;
+}
+.fp-end__w {
+  padding-top: 9svh;
+}
+.fp-end h2 {
+  max-width: 6.6em;
+  font-size: clamp(3.2rem, 7.7vw, 8.4rem);
+  line-height: 1;
+  letter-spacing: -0.034em;
+}
+.fp-figure {
+  height: min(78svh, 47vw);
+}
+.fp-lines {
+  margin-top: clamp(2.4rem, 7svh, 4.4rem);
+}
+.fp .fp-lines p {
+  max-width: 22em;
+  margin: 0 0 0.7rem;
+  font: 500 clamp(1.35rem, 2vw, 2.1rem) / 1.4 var(--font-heading);
+  letter-spacing: -0.01em;
+  transition: opacity 2.4s ease;
+}
+.fp .fp-lines .fp-lines__by {
+  margin-bottom: 1.4rem;
+  font: 400 1.0625rem/1.5 var(--font-body);
+  letter-spacing: 0;
+}
+.fp-lines[data-wait] p {
+  opacity: 0;
+}
+.fp-begin {
+  margin-top: 26svh;
+  text-align: center;
+}
+.fp .fp-begin__b {
+  display: inline-block;
+  padding: 0 0.06em 0.1em;
+  border: 0;
+  background: none;
+  color: var(--fp-red);
+  font: 600 clamp(9rem, 27vw, 30rem) / 0.98 var(--font-heading);
+  letter-spacing: -0.035em;
+  text-decoration: none;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.fp-begin__b span {
+  display: block;
+  padding-bottom: 0.15em;
+}
+.fp-begin__b b {
+  display: block;
+  width: max-content;
+  max-width: 100vw;
+  margin: 0.1em auto 0;
+  color: var(--fp-red);
+  font: 600 clamp(1.5rem, 2.1vw, 2rem) / 1.3 var(--font-heading);
+  letter-spacing: 0;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.26em;
+}
+.fp-begin__b:hover b {
+  text-decoration-thickness: 4px;
+}
+/* the roots have grown into its letters: the drawing is what is seen */
+.fp[data-grown] .fp-begin__b {
+  color: transparent;
+}
+.fp .fp-begin__b:focus-visible {
+  outline: 3px solid var(--fp-dark);
+  outline-offset: 0.02em;
+  border-radius: 1rem;
+}
+.fp .fp-begin__c {
+  margin-top: 0.5rem;
+  font-size: clamp(1.2rem, 1.6vw, 1.5rem);
+  text-wrap: balance;
+}
+.fp-foot .vf {
+  padding: 24svh 0 2.4rem;
+}
+.fp-foot .vf p {
+  margin-top: 3rem;
+}
+
+/* ── Still: until the drawing is there, and where there can be none ──
+   Plain paper and one plain dark stretch, so every word can be read. */
+.fp:not([data-settled]) .fp-burn {
+  background: linear-gradient(
+    var(--fp-paper),
+    #f3a050 38svh,
+    #a80d14 66svh,
+    var(--fp-dark) 96svh
+  );
+}
+.fp:not([data-settled]) .fp-soil {
+  background: linear-gradient(
+    var(--fp-dark) calc(100% - 40svh),
+    var(--fp-paper)
+  );
+}
+/* The mark, as a drawing of its own. The opening draws it, so it waits; if
+   nothing has come for it, it is there. */
+.fp .fp-mark {
+  position: absolute;
+  top: 74%;
+  left: 50%;
+  width: min(46svh, 76vw);
+  height: auto;
+  translate: -50% -74%;
+  color: #d5170e;
+  animation: fp-still 1.2s 6s both;
+}
+@keyframes fp-still {
+  from {
+    opacity: 0;
+  }
+}
+.fp[data-drawn] .fp-mark {
+  display: none;
+}
+.fp[data-still] .fp-mark {
+  animation: none;
+}
+@media (scripting: none) {
+  .fp .fp-mark {
+    animation: none;
+  }
+}
+
+@media (min-width: 43.8125rem) {
+  .fp-top__a .fp-acts {
+    display: grid;
+    justify-items: start;
+    gap: calc(0.6rem + 6px);
+  }
+}
+@media (min-width: 56.3125rem) {
+  .fp .fp-rail {
+    grid-auto-flow: row;
+    grid-template-columns: 1fr 1fr;
+    gap: 16svh clamp(7rem, 13vw, 13rem);
+    overflow: visible;
+  }
+  .fp-rail li {
+    max-width: 27rem;
+  }
+  .fp .fp-rail li:nth-child(2) {
+    justify-self: end;
+    width: 100%;
+    margin-top: 30svh;
+  }
+  .fp .fp-rail li:nth-child(3) {
+    margin-top: -14svh;
+  }
+}
+/* Between a desk and a tablet the mark comes close: its words keep off it. */
+@media (min-width: 62.5625rem) and (max-width: 75rem) {
+  .fp-top__r {
+    max-width: 23.5vw;
+  }
+}
+@media (max-width: 62.5rem) {
+  .fp-top__r {
+    max-width: min(23rem, 56vw);
+  }
+}
+@media (max-width: 56.25rem) {
+  .fp-needs {
+    grid-template-columns: 1fr;
+    gap: 0.9rem;
+    max-width: none;
+  }
+  .fp-liq {
+    grid-template-columns: 1fr;
+    gap: 2.2rem;
+    align-items: start;
+  }
+  .fp-shot {
+    aspect-ratio: 4 / 3;
+    margin: 0 calc(var(--fp-m) * -0.4);
+  }
+  .fp-flag {
+    grid-template-columns: 1fr;
+    gap: 2.2rem;
+  }
+  .fp-flag .fp-print {
+    order: -1;
+    margin: 0 calc(var(--fp-m) * -0.4);
+  }
+  .fp-free h2 {
+    font-size: 38vw;
+  }
+}
+@media (max-width: 43.75rem) {
+  .fp-top {
+    min-height: 41rem;
+    padding-top: 4.4rem;
+  }
+  .org-layout[data-look='drawn'] .fp .fp-name[data-long] {
+    font-size: clamp(1.9rem, 9vw, 2.6rem);
+  }
+  .fp-top__r {
+    bottom: 1.1rem;
+    gap: 0.7rem;
+    max-width: 17.2rem;
+  }
+  .fp .fp-line {
+    font-size: 1.2rem;
+    line-height: 1.32;
+  }
+  .fp-what {
+    line-height: 1.42;
+  }
+  .fp-acts {
+    gap: 0.3rem 1.5rem;
+  }
+  .fp-top__a .fp-acts {
+    gap: 0 1.3rem;
+  }
+  .fp-top__a .dr-btn {
+    min-height: 3rem;
+    padding-inline: 1.5rem;
+  }
+  .fp-ch h2 {
+    font-size: 14.6vw;
+  }
+  .fp :is(.fp-wood, .fp-alive, .fp-burn, .fp-soil, .fp-inn) {
+    padding-right: var(--fp-side);
+  }
+  .fp-wood {
+    padding-top: 36svh;
+    padding-bottom: 34svh;
+  }
+  .fp-alive .fp-ch h2 {
+    font-size: 15.4vw;
+  }
+  .fp-burn {
+    padding-top: 104svh;
+    padding-bottom: 8svh;
+  }
+  .fp-needs b {
+    font-size: 9vw;
+  }
+  .fp-liq {
+    padding-top: 16svh;
+  }
+  .fp-shot,
+  .fp-flag .fp-print {
+    margin: 0 0 0 calc(var(--fp-m) * -0.4);
+  }
+  .fp-soil {
+    padding-top: 22svh;
+    padding-bottom: 52svh;
+  }
+  .fp-one {
+    max-width: none;
+    margin-top: 14svh;
+  }
+  .fp-one h3 {
+    font-size: 14vw;
+  }
+  .fp .fp-one :is(blockquote, .fp-one__about) p {
+    font-size: 1.45rem;
+  }
+  .fp-inn {
+    padding-top: 160svh;
+  }
+  /* back to the middle of the page, past where the river ran */
+  .fp :is(.fp-wtr, .fp-begin, .fp-foot, .fp-figure) {
+    margin-right: calc(var(--fp-m) - var(--fp-side));
+  }
+  .fp-wtr .fp-ch h2 {
+    font-size: 14vw;
+  }
+  .fp .fp-wtr .fp-ch p {
+    max-width: 12.6em;
+  }
+  .fp-jour {
+    margin-top: 196svh;
+  }
+  .fp-flag {
+    margin-top: 30svh;
+  }
+  .fp-flag h3 {
+    font-size: 11vw;
+  }
+  .fp-more {
+    margin-top: 16svh;
+  }
+  .fp .fp-rail {
+    grid-auto-columns: auto;
+    grid-auto-flow: row;
+    gap: 2.6rem;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+  }
+  .fp-ways {
+    margin-top: 58svh;
+  }
+  .fp-free {
+    max-width: none;
+  }
+  .fp-free h2 {
+    font-size: 36vw;
+  }
+  .fp .fp-free p {
+    margin-top: 1.4rem;
+  }
+  .fp-oth {
+    grid-template-columns: 1fr;
+    max-width: none;
+    margin-top: 36svh;
+  }
+  .fp-oth h3 {
+    font-size: 9.6vw;
+  }
+  .fp-end {
+    grid-template-columns: 1fr;
+    gap: 34svh;
+    margin-top: 70svh;
+  }
+  .fp-end__w {
+    padding-top: 0;
+  }
+  .fp-end h2 {
+    font-size: 14.6vw;
+  }
+  .fp .fp-lines p {
+    font-size: 1.4rem;
+  }
+  .fp-figure {
+    height: min(64svh, 108vw);
+  }
+  .fp-begin {
+    margin-top: 20svh;
+  }
+  .fp .fp-begin__b {
+    padding: 0 0 0.1em;
+    font-size: 30.4vw;
+  }
+  .fp-foot .vf {
+    padding-top: 18svh;
+  }
+  .fp .fp-mark {
+    top: 30%;
+    width: min(36svh, 72vw);
+    translate: -50% -30%;
+  }
+}
+
+/* Very large text on a narrow screen: one column, and nothing wider than it. */
+@media (max-width: 19rem) {
+  .org-layout[data-look='drawn'][data-front],
+  .fp {
+    --fp-m: 0.7rem;
+    --fp-side: min(3.7rem, 15vw);
+  }
+  .fp-top__r {
+    max-width: calc(100vw - 2 * var(--fp-m));
+  }
+  .fp :is(.fp-liq, .fp-flag) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fp-try h2 {
+    font-size: min(2.2rem, 10.4vw);
+  }
+  .fp-shot {
+    margin: 0;
+  }
+  .fp-pl {
+    bottom: 0.7rem;
+    left: 0.7rem;
+    gap: 0.4rem;
+    max-width: calc(100% - 1.4rem);
+    padding-inline: 0.6rem;
+    font-size: min(1.0625rem, 6.8vw);
+  }
+  .fp-begin__b b {
+    width: auto;
+  }
+  .fp-figure {
+    max-width: 100%;
+  }
+  .fp .fp-one :is(blockquote, .fp-one__about) p {
+    font-size: min(1.45rem, 9.4vw);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fp *,
+  .fp *::before {
+    transition: none !important;
+    animation: none !important;
+  }
+}

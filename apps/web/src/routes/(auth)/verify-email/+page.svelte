@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { pageTitle } from '$lib/utils/page-title';
+  import * as m from '$paraglide/messages';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import AuthLayout from '$lib/components/auth/AuthLayout.svelte';
@@ -6,22 +8,29 @@
   import Input from '$lib/components/ui/Input/Input.svelte';
   import Label from '$lib/components/ui/Label/Label.svelte';
   import { resendVerificationEmailForm } from '$lib/remote/auth.remote';
+  import { keepPage } from '$lib/utils/remote-form';
 
   const { data } = $props();
 
   // `invalidateAll`: the layout was drawn before this page signed them in.
   onMount(() => {
-    if (data.status !== 'success' || !data.signedIn) return;
+    // A look goes on by itself, with the sun.
+    if (data.joining || data.status !== 'success' || !data.signedIn) return;
     const { next } = data;
     const timer = setTimeout(() => goto(next, { invalidateAll: true }), 3000);
     return () => clearTimeout(timer);
   });
+
+  const formAttrs = keepPage(resendVerificationEmailForm);
 </script>
 
 <svelte:head>
-  <title>Email Verification | Codex</title>
+  <title>{pageTitle(m.auth_verify_email_title(), data.branding)}</title>
 </svelte:head>
 
+{#if data.joining && data.branding}
+  <data.joining.Check {data} org={data.branding} />
+{:else}
 <AuthLayout title={data.status === 'success' ? 'Email Verified' : data.status === 'pending' ? 'Check Your Email' : 'Verification Failed'}>
   {#if data.status === 'success'}
     <div class="auth-success" role="status">
@@ -59,7 +68,7 @@
       <p class="auth-footer" style="margin-bottom: var(--space-4);">
         Didn't receive it? Check your spam folder, or request a new link below.
       </p>
-      <form {...resendVerificationEmailForm} class="auth-form">
+      <form {...formAttrs} class="auth-form">
         {#if data.redirect}
           <input type="hidden" name="redirect" value={data.redirect} />
         {/if}
@@ -89,3 +98,4 @@
     </p>
   {/if}
 </AuthLayout>
+{/if}

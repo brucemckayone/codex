@@ -108,7 +108,7 @@
     ...rest
   }: Props = $props();
 
-  const profileHref = $derived(profileUrl ?? `/@${username}`);
+  const profileHref = $derived(profileUrl ?? `/explore?creator=${encodeURIComponent(username)}`);
   const initial = $derived(displayName.charAt(0).toUpperCase());
 
   /**

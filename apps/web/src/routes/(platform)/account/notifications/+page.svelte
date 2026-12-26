@@ -1,11 +1,13 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
+	import { pageTitle } from '$lib/utils/page-title';
 	import * as m from '$paraglide/messages';
 	import { updateNotificationsForm } from '$lib/remote/account.remote';
 	import Button from '$lib/components/ui/Button/Button.svelte';
 	import Label from '$lib/components/ui/Label/Label.svelte';
 	import Switch from '$lib/components/ui/Switch/Switch.svelte';
 	import { Alert } from '$lib/components/ui';
+	import { keepPage } from '$lib/utils/remote-form';
 
 	// Use server-loaded preferences (no client-side fetch needed)
 	let { data } = $props();
@@ -34,10 +36,12 @@
 			showSuccessMessage();
 		}
 	});
+
+	const formAttrs = keepPage(updateNotificationsForm);
 </script>
 
 <svelte:head>
-	<title>{m.account_notifications_title()} - Codex</title>
+	<title>{pageTitle(m.account_notifications_title())}</title>
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
@@ -59,7 +63,7 @@
 		<Alert variant="error" style="margin-bottom: var(--space-4)">{updateNotificationsForm.result.error}</Alert>
 	{/if}
 
-	<form {...updateNotificationsForm} class="settings-card">
+	<form {...formAttrs} class="settings-card">
 		<h2>{m.account_notifications_email_section()}</h2>
 
 		<!-- Marketing Emails -->

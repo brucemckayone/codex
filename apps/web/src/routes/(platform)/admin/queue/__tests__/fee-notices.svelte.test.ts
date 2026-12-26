@@ -217,7 +217,9 @@ describe('the tab', () => {
       ]
     );
     const card = document.querySelector('[data-testid="fee-change-card"]');
-    expect(card?.textContent).toContain("Codex's fee: 10% → 12% of each sale");
+    expect(card?.textContent).toContain(
+      "Revelations' fee: 10% → 12% of each sale"
+    );
     expect(card?.textContent).toContain('Waiting for 2');
     expect(text()).toContain(m.support_queue_fees_subhead({ count: '2' }));
     expect(

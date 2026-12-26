@@ -49,8 +49,13 @@ afterEach(() => {
   form.__reset();
 });
 
-async function buyAndGet(result: Record<string, unknown>) {
-  form.__reset({ respond: () => ({ result }) });
+async function buyAndGet(result: Record<string, unknown> | Error) {
+  form.__reset({
+    respond: () => {
+      if (result instanceof Error) throw result;
+      return { result };
+    },
+  });
   component = mount(PreviewPlayer, {
     target: document.body,
     props: {
@@ -109,6 +114,21 @@ describe("the paywall's Buy, refused", () => {
     expect(
       document.querySelector('.preview-player__overlay form button')
     ).not.toBeNull();
+  });
+
+  test('a request that never got through: the page stays and says so, and the next try clears it', async () => {
+    await buyAndGet(new Error('Failed to fetch'));
+
+    expect(form.errorPages).toBe(0);
+    expect(clean(alert())).toBe(m.checkout_refusal_problem());
+
+    form.__reset({ respond: () => ({ result: undefined }) });
+    document
+      .querySelector('.preview-player__overlay form')
+      ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    flushSync();
+    expect(alert()).toBeNull();
   });
 
   test('any other refusal: plainly, with no "try again" and never the worker\'s text', async () => {

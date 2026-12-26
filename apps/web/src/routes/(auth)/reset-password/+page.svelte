@@ -5,16 +5,25 @@
   import Input from '$lib/components/ui/Input/Input.svelte';
   import Label from '$lib/components/ui/Label/Label.svelte';
   import { resetPasswordForm } from '$lib/remote/auth.remote';
+  import { keepPage } from '$lib/utils/remote-form';
+  import { pageTitle } from '$lib/utils/page-title';
   import * as m from '$paraglide/messages';
+
+  const { data } = $props();
 
   const token = $derived(page.url.searchParams.get('token'));
   const result = $derived(resetPasswordForm.result);
+
+  const formAttrs = keepPage(resetPasswordForm);
 </script>
 
 <svelte:head>
-  <title>{m.auth_reset_password_title()}</title>
+  <title>{pageTitle(m.auth_reset_password_title(), data.branding)}</title>
 </svelte:head>
 
+{#if data.joining}
+  <data.joining.Fresh />
+{:else}
 <AuthLayout title={m.auth_reset_password_title()}>
   {#if !token && !result?.success}
     <div class="auth-error">
@@ -31,7 +40,7 @@
       <a href="/login" class="auth-link">{m.auth_signin_link()}</a>
     </p>
   {:else}
-    <form {...resetPasswordForm} class="auth-form">
+    <form {...formAttrs} class="auth-form">
       {#if result && !result.success && result.error}
         <div class="auth-error" role="alert">
           <p>{result.error}</p>
@@ -66,3 +75,4 @@
     </form>
   {/if}
 </AuthLayout>
+{/if}

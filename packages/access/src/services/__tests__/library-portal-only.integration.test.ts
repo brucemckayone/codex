@@ -4,6 +4,9 @@
  * for anybody else its card leads to a closed door, and for them it is what
  * they carry on with and have finished.
  *
+ * And being in a portal is enough to have its pieces there: nobody has to
+ * follow the space for what they bought.
+ *
  * Real DB. Every row hangs off this file's own organisation and people.
  */
 import {
@@ -11,6 +14,7 @@ import {
   courses,
   entitlements,
   organizationFollowers,
+  videoPlayback,
 } from '@codex/database/schema';
 import type { ListUserLibraryInput } from '@codex/validation';
 import { eq } from 'drizzle-orm';
@@ -116,5 +120,83 @@ describe.each([
     const { stageId } = await portal();
     const contentId = await practice(stageId, { ...values, courseOnly: false });
     expect(await listed(await follower('none'), contentId)).toBe(true);
+  });
+});
+
+/** They bought this portal, and do not follow the space. */
+async function buyerWhoLeft(courseId: string) {
+  const userId = await person('none');
+  await db.insert(entitlements).values({
+    userId,
+    courseId,
+    organizationId: orgId,
+    source: 'course_purchase',
+  });
+  return userId;
+}
+
+describe.each([
+  ['free', { isFree: true }],
+  ['for followers', { isFree: false, isFollowerGated: true }],
+  ['free, and only in the portal', { isFree: true, courseOnly: true }],
+] as const)('a piece that is %s, and somebody in its portal who does not follow the space', (_kind, values) => {
+  it('is in their library, as it opens for them, and in nobody’s who is outside', async () => {
+    const { id: courseId, stageId } = await portal();
+    const contentId = await practice(stageId, values);
+    const inside = await buyerWhoLeft(courseId);
+    const elsewhere = await buyerWhoLeft((await portal()).id);
+    const stranger = await person('none');
+    expect(await access.canView(inside, contentId)).toBe(true);
+    expect(await listed(inside, contentId)).toBe(true);
+    expect(await listed(elsewhere, contentId)).toBe(false);
+    expect(await listed(stranger, contentId)).toBe(false);
+
+    // Refunded, the portal is closed to them, and it goes with it.
+    await db
+      .update(entitlements)
+      .set({ revokedAt: new Date() })
+      .where(eq(entitlements.userId, inside));
+    expect(await listed(inside, contentId)).toBe(false);
+  });
+
+  it('follows the portal: taken down it stays; deleted, only one that opens nowhere else', async () => {
+    const { id: courseId, stageId } = await portal();
+    const contentId = await practice(stageId, values);
+    const inside = await buyerWhoLeft(courseId);
+    await db
+      .update(courses)
+      .set({ status: 'draft' })
+      .where(eq(courses.id, courseId));
+    expect(await listed(inside, contentId)).toBe(true);
+    await db
+      .update(courses)
+      .set({ deletedAt: new Date() })
+      .where(eq(courses.id, courseId));
+    expect(await listed(inside, contentId)).toBe('courseOnly' in values);
+  });
+
+  it('is what they carry on with', async () => {
+    const { id: courseId, stageId } = await portal();
+    const contentId = await practice(stageId, values);
+    const inside = await buyerWhoLeft(courseId);
+    await db.insert(videoPlayback).values({
+      userId: inside,
+      contentId,
+      positionSeconds: 60,
+      durationSeconds: 600,
+    });
+    const { items } = await access.listUserLibrary(inside, {
+      organizationId: orgId,
+      page: 1,
+      limit: 100,
+      filter: 'in_progress',
+      sortBy: 'recent',
+      contentType: 'all',
+      accessType: 'all',
+      search: '',
+    });
+    expect(
+      items.map((i) => [i.content.id, i.progress?.positionSeconds])
+    ).toEqual([[contentId, 60]]);
   });
 });

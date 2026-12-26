@@ -8,6 +8,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { page } from '$app/state';
+  import { PLATFORM_NAME } from '@codex/constants';
   import * as m from '$paraglide/messages';
   import { AlertTriangleIcon, SearchMinusIcon, LockIcon } from '$lib/components/ui/Icon';
 
@@ -26,7 +27,7 @@
     description?: string;
     /** Optional detail message (e.g., page.error.message) */
     detail?: string | null;
-    /** Suffix for the <title> tag (e.g., "Creator", "Codex") */
+    /** Suffix for the <title> tag (e.g., "Creator"); the platform's name without one */
     titleSuffix?: string;
     /** Custom action buttons — replaces the default actions */
     actions?: Snippet;
@@ -37,7 +38,7 @@
     title: titleOverride,
     description: descriptionOverride,
     detail,
-    titleSuffix = 'Codex',
+    titleSuffix = PLATFORM_NAME,
     actions,
   }: Props = $props();
 

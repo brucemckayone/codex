@@ -19,7 +19,7 @@ import type {
 } from '$lib/collections/subscription';
 import { formatPrice, formatSentenceDate } from '$lib/utils/format';
 import * as m from '$paraglide/messages';
-import { andList } from './plan';
+import { andList, type SayPrice } from './plan';
 
 export interface DuePlan {
   kind: 'membership' | 'course';
@@ -124,7 +124,10 @@ export interface Failure {
  * Your membership's one banner for every failed payment (U2): one plan says
  * its price and Stripe's next try; several are named together.
  */
-export function bannerOf(fails: readonly Failure[]): string | null {
+export function bannerOf(
+  fails: readonly Failure[],
+  say: SayPrice = formatPrice
+): string | null {
   const [one] = fails;
   if (!one) return null;
   if (fails.length > 1) {
@@ -136,13 +139,13 @@ export function bannerOf(fails: readonly Failure[]): string | null {
         fails.map((fail) =>
           m.membership_banner_item({
             plan: fail.name,
-            price: formatPrice(fail.cents),
+            price: say(fail.cents),
           })
         )
       ),
     });
   }
-  const price = formatPrice(one.cents);
+  const price = say(one.cents);
   const date = one.retryAt ? formatSentenceDate(one.retryAt) : null;
   if (one.kind === 'membership') {
     return date

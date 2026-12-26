@@ -2,9 +2,11 @@
   @component OrgCheckoutSuccessPage
 
   Thin wrapper around the shared CheckoutSuccess component.
-  Computes org-specific URLs and passes them as props.
+  Computes org-specific URLs and passes them as props. An org with a look has
+  its own drawing of it (`data.drawn`), with the same props.
 -->
 <script lang="ts">
+  import { ownerName } from '$lib/utils/page-title';
   import { page } from '$app/state';
   import { buildContentUrl, buildPlatformUrl } from '$lib/utils/subdomain';
   import { CheckoutSuccess } from '$lib/components/ui/CheckoutSuccess';
@@ -34,15 +36,21 @@
         ? buildContentUrl(page.url, { id: data.verification.content.id })
         : '/library'
   );
+
+  const given = $derived({
+    verification: data.verification,
+    verifyFailed: data.verifyFailed,
+    unlock: data.unlock,
+    contentUrl,
+    browseUrl: '/explore',
+    libraryUrl: '/library',
+    paymentHistoryUrl: buildPlatformUrl(page.url, '/account/payment'),
+    titleSuffix: ownerName(data.org)
+  });
 </script>
 
-<CheckoutSuccess
-  verification={data.verification}
-  verifyFailed={data.verifyFailed}
-  unlock={data.unlock}
-  {contentUrl}
-  browseUrl="/explore"
-  libraryUrl="/library"
-  paymentHistoryUrl={buildPlatformUrl(page.url, '/account/payment')}
-  titleSuffix={data.org?.name ?? 'Codex'}
-/>
+{#if data.drawn}
+  <data.drawn.Page {...given} org={data.org} />
+{:else}
+  <CheckoutSuccess {...given} />
+{/if}

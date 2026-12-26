@@ -80,6 +80,11 @@ export interface WalkWays {
 
 /** What the page does for itself when something has happened. */
 export interface WalkEvents {
+  /** They are about to move to `next`, and are still where they were. `back`: by the browser; else by `event`. */
+  leaving?: (
+    next: InsideView,
+    how: { back: boolean; event?: MouseEvent }
+  ) => void;
   /** They have moved: the page's own scroll, focus and drawer follow. `back`: by the browser. */
   moved?: (how: { back: boolean }) => void;
   /** Practice `n` is marked done (the path says so already), its Undo open. `was`: the path before. */
@@ -252,8 +257,17 @@ export function createWalk(
   }
   /** The first step's view: its address may name none. */
   const begun = untrack(() => opened.view);
-  /** The step they stand on. A page come back to stands on the one it was left at. */
-  let step = untrack(() => (ways.steps ? page.state.insideAt : undefined));
+  /**
+   * The step they stand on. A page come back to stands on the one it was left
+   * at. The address says it too, and is asked when the state is empty: Kit
+   * empties that whenever a load runs again, with nobody having gone anywhere.
+   */
+  const stood = (): string | undefined =>
+    page.state.insideAt ??
+    (browser
+      ? (new URLSearchParams(location.search).get('at') ?? undefined)
+      : undefined);
+  let step = untrack(() => (ways.steps ? stood() : undefined));
   let view = $state<InsideView>(untrack(() => viewAt(step) ?? begun));
   const here = $derived(
     view.kind === 'practice' ? (path.list[view.n] ?? null) : null
@@ -277,6 +291,7 @@ export function createWalk(
     // A press on where they are is not a step.
     if (ways.steps && atOf(next) === atOf(view)) return;
     commit();
+    events.leaving?.(next, { back: false, event: e });
     view = next;
     if (ways.steps) {
       step = atOf(next);
@@ -291,12 +306,14 @@ export function createWalk(
   if (ways.steps) {
     // The browser's own Back and Forward: Kit says which step it is now.
     $effect(() => {
-      const at = page.state.insideAt;
+      const at = stood();
       untrack(() => {
         if (at === step) return;
         step = at;
         commit();
-        view = viewAt(at) ?? begun;
+        const next = viewAt(at) ?? begun;
+        events.leaving?.(next, { back: true });
+        view = next;
         if (here) want(here);
         events.moved?.({ back: true });
       });

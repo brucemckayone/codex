@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { PageData } from './$types';
+	import { pageTitle } from '$lib/utils/page-title';
 	import * as m from '$paraglide/messages';
 	import * as Table from '$lib/components/ui/Table';
 	import Badge from '$lib/components/ui/Badge/Badge.svelte';
@@ -11,6 +12,7 @@
 	import { goto, invalidate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { portalSessionForm } from '$lib/remote/account.remote';
+	import { keepPage } from '$lib/utils/remote-form';
 	import { formatPrice, formatDate } from '$lib/utils/format';
 
 	/**
@@ -128,10 +130,12 @@
 			key: data.purchases,
 		})
 	);
+
+	const portalAttrs = keepPage(portalSessionForm);
 </script>
 
 <svelte:head>
-	<title>{m.account_payments_title()} - Codex</title>
+	<title>{pageTitle(m.account_payments_title())}</title>
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
@@ -146,7 +150,7 @@
 			<Card.Description>{m.account_payments_billing_description()}</Card.Description>
 		</Card.Header>
 		<Card.Content>
-			<form {...portalSessionForm} class="portal-form">
+			<form {...portalAttrs} class="portal-form">
 				<Button type="submit" variant="secondary" loading={portalSessionForm.pending > 0}>
 					{portalSessionForm.pending > 0 ? m.common_loading() : m.account_payments_manage_billing()}
 				</Button>

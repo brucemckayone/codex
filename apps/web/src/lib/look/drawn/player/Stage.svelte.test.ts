@@ -1,0 +1,270 @@
+/**
+ * What plays, on its own page: the app's one player, drawn. The store is the
+ * real one; only the element and the layout that holds it stand in.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AUTO_PICTURE, type Face } from '$lib/components/player/face';
+import {
+  type PieceStream,
+  type PlayablePiece,
+  player,
+} from '$lib/components/player/global-player.svelte';
+import {
+  flushSync,
+  mount,
+  unmount,
+} from '$tests/utils/component-test-utils.svelte';
+import type { Step } from '../piece/step';
+import { room } from './room.svelte';
+import Stage from './Stage.svelte';
+
+vi.mock('$lib/remote/library.remote', () => ({
+  getStreamingUrl: vi.fn(),
+  getPlaybackProgress: vi.fn(async () => null),
+}));
+
+/** On a phone a card opens its piece in a sheet, and this is that sheet's. */
+const peek = vi.hoisted(() => ({
+  controls: undefined as undefined | { snap: string; toFull: () => void },
+}));
+vi.mock('$lib/piece/peek-state.svelte', () => ({
+  getPeekControls: () => peek.controls,
+}));
+
+const piece = (id: string): PlayablePiece => ({
+  id,
+  kind: 'video',
+  title: `Piece ${id}`,
+  href: `/content/${id}`,
+  poster: null,
+  durationSeconds: 600,
+  line: 'Film, 10 min',
+});
+const stream = (id: string): PieceStream => ({
+  src: `https://cdn.test/${id}`,
+  waveformUrl: null,
+  readyVariants: null,
+  expiresAt: null,
+  captions: [],
+  initialProgress: 0,
+  shaderPreset: null,
+  poster: null,
+});
+const STEP: Step = {
+  main: { words: 'Carry on from 8:00', act: 'play' },
+  second: { words: 'Start again', act: 'again' },
+  line: '2 min left.',
+};
+
+let media: HTMLVideoElement;
+let play: ReturnType<typeof vi.spyOn>;
+let detach: () => void;
+let component: ReturnType<typeof mount> | null = null;
+const one = <T extends HTMLElement = HTMLElement>(css: string) =>
+  document.querySelector<T>(css);
+const words = (css: string) =>
+  one(css)?.textContent?.replace(/\s+/g, ' ').trim();
+
+function open(over: Record<string, unknown> = {}) {
+  component = mount(Stage, {
+    target: document.body,
+    props: { piece: piece('a'), stream: stream('a'), step: STEP, ...over },
+  });
+  flushSync();
+}
+function plays() {
+  player.onPlay(media);
+  player.onTime(media);
+  flushSync();
+}
+const key = (name: string) => {
+  dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }));
+  flushSync();
+};
+
+beforeEach(() => {
+  media = document.createElement('video');
+  Object.defineProperty(media, 'duration', { value: 600, configurable: true });
+  play = vi.spyOn(media, 'play').mockResolvedValue();
+  vi.spyOn(media, 'pause').mockImplementation(() => {});
+  detach = player.attach({ media: () => media, home: () => {} });
+  player.drawn = true;
+  vi.stubGlobal('scrollTo', vi.fn());
+});
+afterEach(() => {
+  if (component) unmount(component);
+  component = null;
+  player.close();
+  player.onFace('video', null);
+  player.drawn = false;
+  detach();
+  document.body.innerHTML = '';
+  vi.unstubAllGlobals();
+});
+
+describe('before it plays', () => {
+  it('stands ready in the player, with its next step on it', () => {
+    open();
+    expect(player.big).toBe(true);
+    expect(player.stage?.el).toBe(one('.film__v'));
+    expect(words('.film__go b')).toBe('Carry on from 8:00');
+    expect(words('.film__go small')).toBe('2 min left.');
+    expect(words('.film__2')).toBe('Start again');
+    // Its controls are there, and nobody can reach them yet.
+    expect(one('.film__c')?.inert).toBe(true);
+  });
+
+  it('plays inside the press, with nothing waited for', () => {
+    open();
+    play.mockClear();
+    one<HTMLButtonElement>('.film__go')?.click();
+    expect(play).toHaveBeenCalledTimes(1);
+    plays();
+    expect(one('.film__go')).toBeNull();
+    expect(one('.film__c')?.inert).toBe(false);
+  });
+
+  it('in a phone’s sheet opens the page with it, once', () => {
+    const toFull = vi.fn(() => {
+      if (peek.controls) peek.controls.snap = 'full';
+    });
+    peek.controls = { snap: 'peek', toFull };
+    open();
+    one('.film__go')?.click();
+    expect(play).toHaveBeenCalled();
+    expect(toFull).toHaveBeenCalledOnce();
+    one('.film__2')?.click();
+    expect(toFull).toHaveBeenCalledOnce();
+    peek.controls = undefined;
+  });
+
+  it('starts again from its beginning', () => {
+    open();
+    media.currentTime = 480;
+    one<HTMLButtonElement>('.film__2')?.click();
+    expect(media.currentTime).toBe(0);
+  });
+
+  it('offers its own Play while another piece plays, and takes nothing from it', () => {
+    player.start(piece('b'), { stream: stream('b') });
+    player.onPlay(media);
+    open();
+    expect(player.piece?.id).toBe('b');
+    expect(player.small).toBe(true);
+    expect(one('.film__c')).toBeNull();
+    one<HTMLButtonElement>('.film__go')?.click();
+    flushSync();
+    expect(player.piece?.id).toBe('a');
+    expect(player.big).toBe(true);
+  });
+});
+
+describe('while it plays', () => {
+  it('says where it is, and a press turns that into what is left', () => {
+    open();
+    plays();
+    media.currentTime = 125;
+    player.onTime(media);
+    flushSync();
+    expect(words('.film__t')).toBe('2:05 of 10:00');
+    one<HTMLButtonElement>('.film__t')?.click();
+    flushSync();
+    expect(words('.film__t')).toBe('7:55 left');
+    expect(one('.film__l input')?.getAttribute('aria-valuetext')).toBe(
+      '2:05 of 10:00'
+    );
+  });
+
+  it('goes to where the line is let go, not to every place on the way', () => {
+    open();
+    plays();
+    const line = one<HTMLInputElement>('.film__l input');
+    if (!line) throw new Error('no line');
+    line.value = '300';
+    line.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+    expect(words('.film__t')).toBe('5:00 of 10:00');
+    expect(media.currentTime).toBe(0);
+    line.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(media.currentTime).toBe(300);
+  });
+
+  it('has its keys on the page, and only once it has begun', () => {
+    open();
+    key('l');
+    expect(media.currentTime).toBe(0);
+    plays();
+    key('l');
+    expect(media.currentTime).toBe(15);
+    key('j');
+    expect(media.currentTime).toBe(0);
+    key('t');
+    expect(room.is).toBe('cinema');
+    key('t');
+    expect(room.is).toBeNull();
+  });
+
+  it('says why it failed, and tries again', () => {
+    const retry = vi.fn();
+    const face: Face = {
+      waiting: false,
+      failed: 'The line went.',
+      retry,
+      pictures: [],
+      picture: AUTO_PICTURE,
+      setPicture: () => {},
+    };
+    open();
+    player.onFace('video', face);
+    flushSync();
+    expect(one('[role=alert]')?.textContent).toContain('The line went.');
+    one<HTMLButtonElement>('[role=alert] button')?.click();
+    expect(retry).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('at its end', () => {
+  it('names the next one, which can be had now or not at all', () => {
+    open({ queue: [piece('b'), piece('c')] });
+    plays();
+    player.onEnded();
+    flushSync();
+    expect(words('.fin')).toBe('Finished. Next: Piece b Play it now Stay here');
+    const [, stay] =
+      document.querySelectorAll<HTMLButtonElement>('.fin button');
+    stay?.click();
+    flushSync();
+    expect(words('.fin')).toBe('Finished. Next: Piece b Play it again');
+    expect(player.piece?.id).toBe('a');
+  });
+
+  it('with nothing waiting, leads to what is good after it', () => {
+    open({
+      step: {
+        main: { words: 'Play it again', act: 'again' },
+        second: { words: 'Next: Two', href: '/content/two' },
+        line: 'You finished it.',
+      },
+    });
+    plays();
+    player.onEnded();
+    flushSync();
+    expect(one<HTMLAnchorElement>('.fin a')?.getAttribute('href')).toBe(
+      '/content/two'
+    );
+    media.currentTime = 600;
+    one<HTMLButtonElement>('.fin button')?.click();
+    expect(media.currentTime).toBe(0);
+    plays();
+    expect(one('.fin')).toBeNull();
+  });
+});
+
+it('goes on, small, when its page goes', () => {
+  open();
+  plays();
+  if (component) unmount(component);
+  component = null;
+  expect(player.piece?.id).toBe('a');
+  expect(player.small).toBe(true);
+});

@@ -15,6 +15,11 @@
  * - the `reset` listener that re-derives the reactive field state from the
  *   post-reset DOM (lines 424-432).
  * - the `input` listener that keeps field state in step with typing (line 422).
+ * - a request that failed: `submit()` rejects with `result` undefined (lines
+ *   245-250), and what a callback lets through puts kit's error page in place
+ *   of the page (`set_nearest_error_page`, lines 159-170): `errorPages` here.
+ * - `pending`, counted as the form is submitted and taken back when `submit()`
+ *   ends: a callback that never sends leaves it counted (lines 116, 251).
  * - `enhance(callback)`, returning a COMPLETE replacement spread —
  *   `{ method, action, [attachment] }` — that runs `callback` instead of the
  *   default one, and therefore never resets (lines 569-578).
@@ -45,7 +50,10 @@ export interface FakeRemoteFormResponse {
 export interface FakeRemoteFormOptions {
   /** Field state the form starts with, as a `fields.set(...)` seed would leave it. */
   initial?: SubmittedData;
-  /** Decides what the server "returns" for a submission. Default: success. */
+  /**
+   * Decides what the server "returns" for a submission. Default: success.
+   * Throw for a request that never got through: `submit()` rejects, as kit's.
+   */
   respond?: (data: SubmittedData) => FakeRemoteFormResponse;
 }
 
@@ -64,6 +72,8 @@ export interface FakeField {
 export type FakeFields = Record<string, FakeField> & {
   /** Root `fields.set({...})` — replaces the whole field state. */
   set(values: SubmittedData): void;
+  /** Every issue of the last submission, or undefined for none. */
+  allIssues(): { message: string }[] | undefined;
 };
 
 /** What kit hands an `enhance` callback. */
@@ -87,10 +97,18 @@ export interface FakeRemoteForm {
   enhance: (
     callback: (args: FakeEnhanceArgs) => void | Promise<void>
   ) => FakeFormAttrs;
+  /**
+   * The same form kept apart by a key: its own fields, result and `pending`.
+   * What it sends has the key as `id`. The counts below are the base's, with
+   * every keyed one's in them.
+   */
+  for: (key: string | number) => FakeRemoteForm;
   /** Every payload submitted so far, oldest first. */
   readonly submissions: SubmittedData[];
   /** How many times the DEFAULT attachment called `HTMLFormElement.reset()`. */
   readonly resetCount: number;
+  /** How many times kit's error page would have replaced the page. */
+  readonly errorPages: number;
   /** Clear state between tests (the real object is a module singleton too). */
   __reset: (options?: FakeRemoteFormOptions) => void;
 }
@@ -116,38 +134,83 @@ function readFormData(form: HTMLFormElement): SubmittedData {
   return data;
 }
 
+/** What the forms of one `form()` have in common: how it answers, and the counts. */
+interface Shared {
+  config: FakeRemoteFormOptions;
+  submissions: SubmittedData[];
+  resetCount: number;
+  errorPages: number;
+}
+
 export function createFakeRemoteForm(
   options: FakeRemoteFormOptions = {}
 ): FakeRemoteForm {
-  let config = options;
+  const shared: Shared = {
+    config: options,
+    submissions: [],
+    resetCount: 0,
+    errorPages: 0,
+  };
+  const keyed = new Map<string | number, FakeRemoteForm>();
+  const base = createInstance(shared, keyed);
+  Object.defineProperty(base, 'for', {
+    value: (key: string | number) => {
+      const own = keyed.get(key) ?? createInstance(shared, keyed, key);
+      keyed.set(key, own);
+      return own;
+    },
+  });
+  return base;
+}
+
+function createInstance(
+  shared: Shared,
+  keyed: Map<string | number, FakeRemoteForm>,
+  key?: string | number
+): FakeRemoteForm {
+  const options = shared.config;
   let input = $state<SubmittedData>({ ...(options.initial ?? {}) });
   let issues = $state.raw<Record<string, { message: string }[]>>({});
   let result = $state.raw<unknown>(undefined);
   let pending = $state(0);
-  let submissions: SubmittedData[] = [];
-  let resetCount = 0;
 
   async function submit(form: HTMLFormElement): Promise<void> {
     const data = readFormData(form);
-    submissions.push(data);
-    pending++;
+    // As kit's `convert` does, unless the form has an `id` of its own.
+    if (key !== undefined && !('id' in data)) data.id = String(key);
+    shared.submissions.push(data);
     // One microtask stands in for the network turn, so `pending` is observable.
     await Promise.resolve();
-    const response = config.respond?.(data) ?? { result: { success: true } };
-    issues = flattenIssues(response.issues);
-    result = 'result' in response ? response.result : { success: true };
-    pending--;
+    try {
+      const response = shared.config.respond?.(data) ?? {
+        result: { success: true },
+      };
+      issues = flattenIssues(response.issues);
+      result = 'result' in response ? response.result : { success: true };
+    } catch (thrown) {
+      result = undefined;
+      throw thrown;
+    } finally {
+      pending--;
+    }
   }
 
   function onsubmit(callback: (args: FakeEnhanceArgs) => void | Promise<void>) {
     return async (event: Event) => {
       event.preventDefault();
       const form = event.target as HTMLFormElement;
-      await callback({
-        form,
-        data: readFormData(form),
-        submit: () => submit(form),
-      });
+      // Counted before the callback, and taken back only by `submit()` (kit's
+      // lines 116 and 251): one that returns without sending stays pending.
+      pending++;
+      try {
+        await callback({
+          form,
+          data: readFormData(form),
+          submit: () => submit(form),
+        });
+      } catch {
+        shared.errorPages++;
+      }
     };
   }
 
@@ -184,6 +247,7 @@ export function createFakeRemoteForm(
           input = { ...values };
         };
       }
+      if (prop === 'allIssues') return () => issues.$;
       return {
         value: () => input[prop],
         set: (value: string) => {
@@ -212,7 +276,7 @@ export function createFakeRemoteForm(
     onsubmit(({ submit: doSubmit, form }) =>
       doSubmit().then(() => {
         if (!issues.$) {
-          resetCount++;
+          shared.resetCount++;
           form.reset();
         }
       })
@@ -232,17 +296,21 @@ export function createFakeRemoteForm(
         [createAttachmentKey()]: createAttachment(onsubmit(callback)),
       }),
     },
-    submissions: { get: () => submissions },
-    resetCount: { get: () => resetCount },
+    submissions: { get: () => shared.submissions },
+    resetCount: { get: () => shared.resetCount },
+    errorPages: { get: () => shared.errorPages },
     __reset: {
       value: (next: FakeRemoteFormOptions = {}) => {
-        config = { ...config, ...next };
-        input = { ...(next.initial ?? config.initial ?? {}) };
+        shared.config = { ...shared.config, ...next };
+        input = { ...(next.initial ?? shared.config.initial ?? {}) };
         issues = {};
         result = undefined;
         pending = 0;
-        submissions = [];
-        resetCount = 0;
+        shared.submissions = [];
+        shared.resetCount = 0;
+        shared.errorPages = 0;
+        // Kit forgets a keyed one once nothing on the page has it.
+        keyed.clear();
       },
     },
   });

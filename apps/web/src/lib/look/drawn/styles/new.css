@@ -1,0 +1,31 @@
+/* New: one dated line, newest at the top, and the place where they were last. */
+@import './filter.css';
+.dr-new{--nw-in:clamp(2rem,3.4vw,3rem)}
+.nw h1{max-width:12em;text-wrap:balance}.nw__say{margin-top:var(--gap-4);font-size:var(--text-lg);max-width:34rem}.nw>.dr-quiet{margin-top:var(--gap-6)}
+.nw__line{position:relative;margin-top:var(--gap-6);padding-left:var(--nw-in)}
+.nw__line::before{content:'';position:absolute;left:0;top:.6rem;bottom:0;width:1.1rem;background:var(--color-line);-webkit-mask:var(--ink-vline) 0 0/100% 900px repeat-y;mask:var(--ink-vline) 0 0/100% 900px repeat-y}
+
+/* A day, and its dot on the line; where they were is an open one. */
+.nw .fl-un{position:relative;margin-top:var(--gap-6);font:600 var(--text-base)/1.4 var(--font-body);letter-spacing:0;color:var(--color-text)}.nw .fl-long>.fl-un:first-child,.nw__line>section:first-child .fl-un{margin-top:0}
+.nw .fl-un::before{content:'';position:absolute;left:calc(var(--nw-in)*-1 + .05rem);top:.2rem;width:1rem;height:1rem;background:var(--color-line);border-radius:47% 53% 50% 50%/52% 48% 53% 47%;outline:.3rem solid var(--color-background)}
+.nw .nw__here{margin-top:var(--gap-8);color:var(--color-heading)}.nw .nw__here::before{background:var(--color-background);box-shadow:inset 0 0 0 .16rem var(--color-line)}
+
+/* What came: its picture, and its name beside it. */
+.nw__day{gap:.7rem;margin-top:.7rem}.nw__day .it__a{grid-template-columns:minmax(9rem,17rem) minmax(0,1fr);gap:clamp(1rem,2.6vw,2.2rem);padding:0}
+.nw__day .it__t{font:500 var(--text-h2)/1.16 var(--font-heading);letter-spacing:-.02em}.nw__day .it__s{margin-top:.5rem;max-width:34rem}.nw__day .it__m{margin-top:.5rem}.nw__day .ink-line{max-width:16rem;margin-top:.3rem}
+.nw__was{grid-template-columns:repeat(2,minmax(0,1fr));gap:.4rem clamp(2rem,5vw,4.5rem);margin-top:.5rem}
+.nw__cap{margin-top:var(--gap-5);color:var(--color-text-secondary)}
+.nw__back{margin-top:var(--gap-8)}.nw__back a:any-link{display:inline-flex;align-items:center;gap:.4rem;min-height:var(--tap);color:var(--color-heading);font-weight:600}.nw__back a::after{bottom:.35rem;clip-path:inset(0)}.nw__back .ink-i{width:1.1rem;height:1.1rem}
+
+/* With no script it would wait for ever. */
+@media (scripting:none){.nw__day .it__s[aria-hidden]{display:none}}
+@media (max-width:63.99rem){.nw__was{grid-template-columns:minmax(0,1fr)}}
+@media (min-width:64rem) and (max-width:89.99rem){.org-layout[data-up-next] .nw__was{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:43.75rem){
+ .nw__line{margin-top:var(--gap-5)}.nw__was .it__a{grid-template-columns:4.6rem minmax(0,1fr)}
+ .nw__day .it__a{grid-template-columns:min(8.6rem,34vw) minmax(0,1fr);align-items:start}.nw__day .it__t{font-size:var(--text-lg)}.nw__day .it__m{margin-top:.3rem}.nw__day .it__s{display:none}
+ /* The large ones have the whole width, and their menu stands beside the words. */
+ .nw__day .nw__big:has(>.it__b){position:relative;display:block}.nw__day .nw__big .it__a{grid-template-columns:minmax(0,1fr);gap:.7rem}.nw__day .nw__big .it__t{font-size:var(--text-h2)}.nw__day .nw__big .it__w{padding-right:2.6rem}.nw__day .nw__big>.it__b{position:absolute;right:-.5rem;bottom:0}
+}
+/* A narrow screen with very large text (`big.css`): a large one has room for its picture, and the line stands closer. */
+@media (max-width:19rem){.dr-new{--nw-in:1.5rem}.dr-page .nw__day .nw__big .it__p{display:block}}

@@ -252,6 +252,61 @@ describe('For you, drawn', () => {
     ).toEqual([expect.stringContaining('out')]);
   });
 
+  describe('a portal of theirs that is closed to them now', () => {
+    const shut = (
+      more: Pick<ForYouPortal, 'disputeHold'>,
+      ids = ['in']
+    ): Parts => ({
+      yours: {
+        portals: ok(
+          ids.map((id) => ({
+            ...mine(id),
+            open: false,
+            path: null,
+            noPath: 'closed' as const,
+            ...more,
+          }))
+        ),
+      },
+    });
+    const band = () =>
+      document.querySelector('.ps-b')?.textContent?.replace(/\s+/g, ' ') ?? '';
+    const ways = () =>
+      [...document.querySelectorAll('.ps-b a')].map((a) =>
+        a.getAttribute('href')
+      );
+
+    it('says how it is had, and leads there, when nothing holds it back', async () => {
+      await draw(shut({ disputeHold: null }));
+      expect(band()).toContain(m.drawn_portals_closed());
+      expect(band()).toContain('£49 to keep.');
+      expect(band()).toContain(m.drawn_portals_back());
+      expect(ways()).toHaveLength(2);
+      for (const way of ways()) expect(way).not.toContain('dashboard');
+    });
+
+    it.each([
+      ['one', ['in']],
+      ['a slider', ['in', 'too']],
+    ])('asks nothing of them while a payment holds it back: %s', async (_, ids) => {
+      await draw(shut({ disputeHold: 'purchase_dispute' }, ids));
+      expect(band()).toContain(m.drawn_held());
+      expect(band()).not.toMatch(/£|membership|get back in/i);
+      expect(ways()).toEqual([]);
+      const tabs = [...document.querySelectorAll('[role=tab] span span')];
+      expect(tabs.map((tab) => tab.textContent)).toEqual(
+        ids.length > 1 ? ids.map(() => m.drawn_held()) : []
+      );
+    });
+
+    it('offers nothing where nobody said why', async () => {
+      await draw(shut({}));
+      expect(band()).toContain(m.drawn_portals_closed());
+      expect(band()).not.toMatch(/£|membership|get back in/i);
+      expect(ways()).toEqual([]);
+    });
+  });
+
   it('stands whole while nothing is in yet, each part in its own shape', async () => {
     const never = () => new Promise<never>(() => {});
     await draw({
@@ -321,6 +376,29 @@ describe('For you, drawn', () => {
     });
     expect(document.querySelectorAll('.px')).toHaveLength(2);
     expect(text()).not.toContain(m.drawn_gate_open());
+  });
+
+  it('says no price on a portal until theirs are read: it may be one of them', async () => {
+    const prices = () =>
+      [...document.querySelectorAll('.px')].filter((gate) =>
+        /£|membership/i.test(gate.textContent ?? '')
+      ).length;
+    // Read: the other one is for sale, and says so.
+    await draw(FULL);
+    expect(prices()).toBe(1);
+    if (component) unmount(component);
+    // Refused: both stand, and neither says a price.
+    await draw({ ...FULL, yours: { ...FULL.yours, portals: failed() } });
+    expect(document.querySelectorAll('a.px')).toHaveLength(2);
+    expect(prices()).toBe(0);
+    if (component) unmount(component);
+    // Not in yet: shapes, and no portal at all.
+    await draw({
+      ...FULL,
+      yours: { ...FULL.yours, portals: new Promise<never>(() => {}) },
+    });
+    expect(document.querySelectorAll('a.px')).toHaveLength(0);
+    expect(prices()).toBe(0);
   });
 
   it('promises nothing about a paid piece when what they hold was not read', async () => {

@@ -87,8 +87,16 @@ export const load: PageServerLoad = async ({
 
   const api = createServerApi(platform, cookies);
 
-  const [tiers, currentSubscription] = await Promise.all([
-    api.tiers.list(org.id).catch(() => []),
+  const [{ tiers, tiersFailed }, currentSubscription] = await Promise.all([
+    // Not read is not none: a space whose plans could not be read must not be
+    // told of as one that has none. The page says so, and can be asked again.
+    api.tiers
+      .list(org.id)
+      .then((tiers) => ({ tiers, tiersFailed: false }))
+      .catch((error: unknown) => {
+        logReadFailure('Pricing plans not loaded', { orgId: org.id }, error);
+        return { tiers: [], tiersFailed: true };
+      }),
     // Tagged discriminator so a subscribed user doesn't see "Subscribe" CTA
     // when getCurrent errors transiently — the UI renders a retry alert and
     // disables the CTA until we actually know the state.
@@ -133,6 +141,7 @@ export const load: PageServerLoad = async ({
 
   return {
     tiers,
+    tiersFailed,
     currentSubscription,
     isAuthenticated: !!locals.user,
 

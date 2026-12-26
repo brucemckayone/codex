@@ -2,7 +2,9 @@
  * The Front's load (Codex-4mxee.12.1, 13.1): every read with no session, the
  * structure awaited and the depth streamed, every failure caught and marked.
  */
+import { LOOK_KEY } from '@codex/validation/pure';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { engravingOf } from '$lib/front/front-data';
 import budgets from '../perf/budgets.json';
 
 vi.mock('./api', () => ({ createServerApi: vi.fn() }));
@@ -207,6 +209,12 @@ describe('loadFront', () => {
   });
 
   it('sends on the stage names of the lead portal only (H kit/front.js:165, 410)', async () => {
+    const at = 'https://cdn.test/courses/c/cover/1400x933-0a1b2c3d';
+    const drawn = {
+      paper: `${at}/ink1-9f3a2b1c-paper.webp`,
+      dark: `${at}/ink1-9f3a2b1c-dark.webp`,
+      inks: 'ink1',
+    };
     const row = (pageId: string, featured: boolean, stageNames?: string[]) => ({
       pageId,
       slug: pageId,
@@ -220,7 +228,9 @@ describe('loadFront', () => {
       ...(stageNames ? { stageNames } : {}),
       practiceCount: 1,
       featured,
-      coverImageUrl: null,
+      coverImageUrl: pageId === 'older' ? null : `${at}/md.webp`,
+      // One without a cover it leads back to is not sent.
+      coverEngraving: pageId === 'first' ? null : drawn,
       // No card draws these: never sent on.
       includedInTierIds: ['t1'],
       categorySlugs: ['breath'],
@@ -244,6 +254,11 @@ describe('loadFront', () => {
     expect(byId.get('first')?.stageCount).toBe(2);
     expect(byId.get('older')).not.toHaveProperty('stageNames');
     for (const p of load.portals) {
+      // Its engraving is one word, which the page turns back into the two
+      // addresses, and nothing is said when there is none.
+      expect(JSON.stringify(p)).not.toContain('-paper.webp');
+      expect(engravingOf(p)).toEqual(p.pageId === 'lead' ? drawn : null);
+      expect('engraving' in p).toBe(p.pageId === 'lead');
       for (const field of [
         'courseId',
         'courseSlug',
@@ -253,6 +268,28 @@ describe('loadFront', () => {
         expect(p).not.toHaveProperty(field);
       }
     }
+  });
+
+  it('sends a portal’s course only to a front page the look draws', async () => {
+    api({
+      listPublishedJourneys: async () => [{ pageId: 'p1', courseId: 'c1' }],
+    });
+    const sent = async (slug: string, look: string) => {
+      const tokenOverrides = JSON.stringify({ [LOOK_KEY]: look });
+      const load = await loadFront({
+        platform: undefined,
+        org: {
+          ...ORG,
+          slug,
+          brandFineTune: { ...ORG.brandFineTune, tokenOverrides },
+        },
+      });
+      return load.portals[0];
+    };
+    expect(await sent(ORG.slug, 'drawn')).toMatchObject({ courseId: 'c1' });
+    expect(await sent(ORG.slug, 'today')).not.toHaveProperty('courseId');
+    // A space that may not choose its look has none, whatever is stored.
+    expect(await sent('plain-org', 'drawn')).not.toHaveProperty('courseId');
   });
 
   it('awaits the structure and streams the subjects and the people', async () => {

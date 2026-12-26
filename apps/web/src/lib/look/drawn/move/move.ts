@@ -46,7 +46,7 @@ import {
   TRAVEL,
   TURN,
 } from './paths';
-import { type Still, takeStill } from './still';
+import { isCovered, type Still, takeStill } from './still';
 import {
   type Flying,
   flying,
@@ -56,7 +56,14 @@ import {
   type Stood,
   stoodIn,
 } from './travel';
-import { pairs, pathOf, type Which, wayBack, whichMove } from './which';
+import {
+  pairs,
+  pathOf,
+  placeOf,
+  type Which,
+  wayBack,
+  whichMove,
+} from './which';
 
 /** The old page covers the new one no longer than this, whatever becomes of the navigation. */
 const HOLD_MS = 900;
@@ -64,7 +71,13 @@ const HOLD_MS = 900;
 const ANOTHER_GROUND = 60;
 /** The phone's top bar stands on its own paper from here down. */
 const LIFTED = 12;
-const LAYERS = '.dr-was, .dr-moving';
+const OVER = 'dr-moving';
+const BENEATH = `${OVER} dr-moving--under`;
+/** One copy over into the other. */
+const OVER_MS = 60;
+/** Most of the way is done by then. */
+const SHRUNK_MS = 90;
+const LAYERS = `.dr-was, .${OVER}`;
 
 let now: Move | null = null;
 /** Which way into each page was pressed, among the ways to it on its page. */
@@ -79,17 +92,36 @@ const groundOf = (layout: Element) =>
 const pageOf = (main: Element): Element[] =>
   [...main.children].filter((el) => !el.matches(LAYERS));
 
-/** Every link on the page to `path`, in order. */
-function waysTo(page: Iterable<Element>, path: string): HTMLAnchorElement[] {
+/** Every link on the page to `address`, in order. */
+function waysTo(
+  page: Iterable<Element>,
+  address: string,
+  addressOf: (link: HTMLAnchorElement) => string
+): HTMLAnchorElement[] {
   const out: HTMLAnchorElement[] = [];
   for (const root of page) {
     for (const link of root.querySelectorAll<HTMLAnchorElement>('a[href]')) {
-      if (link.origin === location.origin && pathOf(link) === path)
+      if (link.origin === location.origin && addressOf(link) === address)
         out.push(link);
     }
   }
   return out;
 }
+
+/**
+ * In a list a name is one of many: it travels when its own line was pressed,
+ * or is the one to come home to. Anything else on the page is the page's.
+ */
+const isIts = (line: Element | null | undefined) => (one: Stood) => {
+  const its = one.el.closest('li');
+  return !its || its === line;
+};
+
+const NEAR = 2;
+const isSamePlace = (a: Box, b: Box) =>
+  (['left', 'top', 'width', 'height'] as const).every(
+    (side) => Math.abs(a[side] - b[side]) < NEAR
+  );
 
 /** A link's holder is seen when any of it is. */
 const wayIsSeen = (link: Element) =>
@@ -99,13 +131,16 @@ class Move {
   private readonly still: Still;
   private readonly wasLight: number;
   private readonly from: string;
-  /** What could travel: in what they pressed, or, going back, on the page they leave. */
+  private readonly addressOf: (url: Pick<URL, 'pathname' | 'search'>) => string;
+  /** What could travel: in what they pressed; going back, or within one page, on all of it. */
   private readonly could: Stood[];
   /** What they pressed, for a circle to open from. */
   private readonly spot: Box | null = null;
   private readonly running: Animation[] = [];
   private readonly hidden = new Map<HTMLElement | SVGElement, string>();
-  private layer: HTMLElement | null = null;
+  /** What travels lies in these: over both pages, or between the two. */
+  private readonly sheets = new Map<string, HTMLElement>();
+  private readonly fresh: (() => void)[] = [];
   private timer: ReturnType<typeof setTimeout> | undefined;
   private readonly stop = new AbortController();
 
@@ -115,16 +150,20 @@ class Move {
     private readonly which: Which,
     navigation: Moving
   ) {
-    const page = pageOf(main);
-    this.from = navigation.from ? pathOf(navigation.from.url) : '';
+    // Under the finish of a portal nothing of the page is seen, so nothing of it leaves.
+    const page = isCovered() ? [] : pageOf(main);
+    this.addressOf = which.within ? placeOf : pathOf;
+    this.from = navigation.from ? this.addressOf(navigation.from.url) : '';
     this.wasLight = groundOf(layout);
-    if (which.back) {
+    const to = navigation.to ? this.addressOf(navigation.to.url) : '';
+    const link = which.back ? null : this.pressed(page, navigation, to);
+    if (which.within) {
+      this.could = stoodIn(page, true).filter(isIts(link?.closest('li')));
+    } else if (which.back) {
       this.could = stoodIn(page, true);
     } else {
-      const to = navigation.to ? pathOf(navigation.to.url) : '';
-      const link = this.pressed(page, navigation, to);
-      this.could =
-        link && main.contains(link) ? stoodIn([holderOf(link)], true) : [];
+      // From the frame a copy goes, and the frame keeps its own.
+      this.could = link ? stoodIn([holderOf(link)], true) : [];
       this.spot =
         this.could.find((one) => one.how !== 'words')?.box ??
         link?.getBoundingClientRect() ??
@@ -163,7 +202,7 @@ class Move {
     { event, type }: Moving,
     to: string
   ): Element | null {
-    const ways = waysTo(page, to);
+    const ways = waysTo(page, to, this.addressOf);
     if (type === 'popstate') {
       return wayBack(ways, pressedWay.get(to), wayIsSeen);
     }
@@ -187,30 +226,40 @@ class Move {
     const { back } = this.which;
 
     // Going back they are looked for in the way into the page that was left.
+    // With none on the page, it is the frame's own.
+    const waysIn = (roots: Element[]) =>
+      waysTo(roots, this.from, this.addressOf);
     const home = back
-      ? wayBack(waysTo(page, this.from), pressedWay.get(this.from), wayIsSeen)
+      ? (wayBack(waysIn(page), pressedWay.get(this.from), wayIsSeen) ??
+        wayBack(waysIn(this.frame()), undefined, isOnScreen))
       : null;
-    const has = back
-      ? home
-        ? stoodIn([holderOf(home)], false)
-        : []
-      : this.could.length > 0
-        ? stoodIn(page, false)
-        : [];
+    let has: Stood[] = [];
+    if (this.which.within) {
+      has = stoodIn(page, false).filter(isIts(home?.closest('li')));
+    } else if (back) has = home ? stoodIn([holderOf(home)], false) : [];
+    else if (this.could.length > 0) has = stoodIn(page, false);
+    const turns =
+      Math.abs(groundOf(this.layout) - this.wasLight) > ANOTHER_GROUND;
     let travels = TRAVEL;
     let onto: Box | null = null;
     for (const [from, to] of pairs(this.could, has)) {
-      const one = flying(from, to, back);
+      // Not on its way anywhere: it is one of the page's own parts.
+      if (isSamePlace(from.box, to.box)) continue;
+      // Words in the ink of the next ground would be pale on this one: they go
+      // under the page that leaves, which keeps its own, and are seen where it
+      // has opened.
+      const beneath = turns && !back && from.how === 'words';
+      const one = flying(from, to, {
+        back,
+        sheet: this.sheet(beneath ? BENEATH : OVER),
+        stays: beneath,
+      });
       if (!one) continue;
       const ms = from.how === 'picture' ? PIECE : TRAVEL;
       travels = Math.max(travels, ms);
       if (from.how !== 'words') onto ??= to.box;
-      this.send(one, from, to, ms);
+      this.send(one, beneath ? null : from, to, ms);
     }
-    if (this.layer) this.main.appendChild(this.layer);
-
-    const turns =
-      Math.abs(groundOf(this.layout) - this.wasLight) > ANOTHER_GROUND;
     if (turns) {
       const at = back ? (onto ?? home?.getBoundingClientRect()) : this.spot;
       this.turn(at ?? null, travels);
@@ -221,19 +270,39 @@ class Move {
     this.begin();
   }
 
-  /** One thing on its way: both ends of it are unseen while its copy goes. */
-  private send(one: Flying, from: Stood, to: Stood, ms: number): void {
-    if (!this.layer) {
-      this.layer = document.createElement('div');
-      this.layer.className = 'dr-moving';
-      this.layer.setAttribute('aria-hidden', 'true');
-    }
-    this.layer.appendChild(one.copy);
+  /** What stands round the page: the panel, the bars. */
+  private frame(): Element[] {
+    return [...this.layout.children].filter((el) => !el.contains(this.main));
+  }
+
+  private sheet(name: string): HTMLElement {
+    const made = this.sheets.get(name);
+    if (made) return made;
+    const sheet = document.createElement('div');
+    sheet.className = name;
+    sheet.setAttribute('aria-hidden', 'true');
+    this.main.appendChild(sheet);
+    this.sheets.set(name, sheet);
+    return sheet;
+  }
+
+  /** One thing on its way: both ends of it (or the one there is) are unseen while its copy goes. */
+  private send(one: Flying, from: Stood | null, to: Stood, ms: number): void {
     this.go(one.copy, one.frames, ms, { easing: EASE });
-    const old = this.still.twin(from.el);
-    if (one.melts) {
-      this.go(one.copy, { opacity: [0, 1] }, 170, { delay: 30, easing: SOFT });
-    } else if (old) this.hide(old);
+    if (one.again) this.fresh.push(one.again);
+    if (one.was) {
+      // Quickly, for two at once are one too many: the new one comes in under
+      // the old, and then that goes.
+      const delay = one.grows ? 0 : SHRUNK_MS;
+      this.go(one.was.copy, one.was.frames, ms, { easing: EASE });
+      this.go(one.copy, { opacity: [0, 1] }, OVER_MS, { delay, easing: SOFT });
+      this.go(one.was.copy, { opacity: [1, 0] }, OVER_MS, {
+        delay: delay + OVER_MS * 0.6,
+        easing: SOFT,
+      });
+    }
+    const old = from && this.still.twin(from.el);
+    if (old) this.hide(old);
     if (one.yields) {
       this.go(to.el, { opacity: [0, 1] }, ms * 0.25, {
         delay: ms * 0.38,
@@ -243,7 +312,10 @@ class Move {
         delay: ms * 0.6,
         easing: SOFT,
       });
-    } else if (to.el instanceof HTMLElement || to.el instanceof SVGElement) {
+    } else if (
+      this.main.contains(to.el) &&
+      (to.el instanceof HTMLElement || to.el instanceof SVGElement)
+    ) {
       this.hide(to.el);
     }
   }
@@ -264,7 +336,7 @@ class Move {
 
   /** On one ground: the old goes and the new comes, a band at a time. */
   private cross(leaving: Element[], arriving: Element[]): void {
-    const under = this.layer !== null;
+    const under = !!this.sheets.get(OVER)?.firstChild;
     const { back } = this.which;
     const old = blocksOf(leaving);
     const fresh = blocksOf(arriving);
@@ -338,6 +410,7 @@ class Move {
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
         if (now !== this) return;
+        for (const again of this.fresh) again();
         for (const one of this.running) one.play();
         void Promise.all(this.running.map((one) => one.finished)).then(
           () => this.end(),
@@ -359,7 +432,7 @@ class Move {
     for (const one of this.running) one.cancel();
     for (const [el, was] of this.hidden) el.style.opacity = was;
     this.hidden.clear();
-    this.layer?.remove();
+    for (const sheet of this.sheets.values()) sheet.remove();
     this.still.el.remove();
     this.layout.removeAttribute('data-was');
   }
@@ -374,6 +447,8 @@ interface Block {
 
 /** Whole things: these come and go as one, however tall they are. */
 const WHOLE = 'svg, canvas, img, video, article, li';
+/** Except the one the page itself is. */
+const isWhole = (el: Element) => el.matches(WHOLE) && !el.querySelector('h1');
 /** Past this many parts nothing more is taken apart: what is left goes whole. */
 const MOST = 60;
 
@@ -419,13 +494,13 @@ export function blocksOf(roots: Iterable<Element>): Block[] {
       out.length < MOST &&
       box.height > innerHeight * 0.34 &&
       el.children.length > 0 &&
-      !el.matches(WHOLE) &&
+      !isWhole(el) &&
       ![...el.childNodes].some(
         (n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim()
       ) &&
       !hasPainted(el, style);
     if (open) return [...el.children].forEach(look);
-    const says = el.textContent?.trim().slice(0, 300) ?? '';
+    const says = el.textContent?.trim() ?? '';
     out.push({
       el,
       top: box.top,
@@ -467,5 +542,26 @@ export const draw: OwnMoves = (navigation): TakenMove | null => {
   return mine ? { land: () => safely(() => mine.land()) } : {};
 };
 
+/**
+ * Reading a colour needs a canvas, which takes a moment to make: the first
+ * move of a visit had to wait for it. So it is made while nothing is wanted.
+ */
+function makeReady(): () => void {
+  const ready = () => {
+    groundOf(document.documentElement);
+  };
+  if (!window.requestIdleCallback) {
+    const later = setTimeout(ready, 1500);
+    return () => clearTimeout(later);
+  }
+  const later = window.requestIdleCallback(ready);
+  return () => window.cancelIdleCallback(later);
+}
+
 /** Draw the space's moves from here on. Returns how to stop. */
-export const attach = (): (() => void) => takeMoves(draw);
+export function attach(): () => void {
+  const ends = [makeReady(), takeMoves(draw)];
+  return () => {
+    for (const end of ends) end();
+  };
+}

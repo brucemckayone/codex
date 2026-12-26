@@ -1,13 +1,15 @@
 /**
  * Joining from a page and coming back to it. A person signs up on a space,
- * confirms their email, perhaps on another phone, and is in: following that
- * space, on the page they left. The page travels as `redirect`, in the form
+ * confirms their email, perhaps on another phone, and is in, on the page they
+ * left. Where the space's own look draws these pages they have joined that
+ * space too, and follow it (`followThisSpace`). The page travels as `redirect`, in the form
  * and then in the email's link, and `safeReturnPath` is asked at every step.
  */
 
 import { HEADERS } from '@codex/constants';
 import { safeReturnPath } from '@codex/urls';
 import type { Cookies } from '@sveltejs/kit';
+import { lookOf, mayChooseLook } from '$lib/look/look';
 import { logger } from '$lib/observability';
 import { getSubdomainContext } from '$lib/utils/subdomain';
 import { createServerApi } from './api';
@@ -42,9 +44,17 @@ export function homeOf(url: URL): string {
 /**
  * Follow the space this address belongs to, as the person whose session was
  * just set. Whose space it is comes from the address and never from a field,
- * so nobody can be made to follow another. `null` where there is nobody to
- * follow. A failure is logged and answered as `false`: they have joined either
- * way, and Follow is there to press.
+ * so nobody can be made to follow another.
+ *
+ * ONLY WHERE THE PAGE SAYS SO: where the space's look draws these pages, and
+ * signing up is joining the space. Today's sign-up page says nothing of it,
+ * and a follower is somebody the creator sees. So everywhere else nothing is
+ * asked and nobody is followed (`null`), and a look that cannot be read counts
+ * as none: a follow that is missing is one press, one that nobody was told of
+ * cannot be untold.
+ *
+ * A failure is logged and answered as `false`: they are in either way, and
+ * Join is there to press.
  */
 export async function followThisSpace(
   url: URL,
@@ -52,11 +62,12 @@ export async function followThisSpace(
   cookies: Cookies
 ): Promise<boolean | null> {
   const here = getSubdomainContext(url.hostname);
-  if (here.type !== 'organization') return null;
+  if (here.type !== 'organization' || !mayChooseLook(here.slug)) return null;
   try {
     const api = createServerApi(platform, cookies);
     const space = await api.org.getPublicInfo(here.slug);
     if (!space) throw new Error('No space at this address');
+    if (lookOf(space) !== 'drawn') return null;
     await api.org.follow(space.id);
     return true;
   } catch (err) {

@@ -234,6 +234,42 @@ describe('the copy of the page that leaves', () => {
     expect(drawImage).not.toHaveBeenCalled();
   });
 
+  it('leaves out a dialog, which is over the page', () => {
+    const { still } = stand(
+      '<p>Words</p><dialog open data-box="0 0 300 700">The path</dialog>'
+    );
+    expect(still.el.querySelector('dialog')).toBeNull();
+    expect(still.el.textContent).toContain('Words');
+    expect(still.el.textContent).not.toContain('The path');
+  });
+
+  it('is only the paper under a dialog that hides the whole page', () => {
+    const all = `0 0 ${innerWidth} ${innerHeight}`;
+    const { still } = stand(
+      `<p>Words</p><dialog open data-box="${all}">Finished</dialog>`
+    );
+    expect(still.el.textContent).toBe('');
+    expect(still.parts()).toHaveLength(0);
+    expect(still.el.style.backgroundColor).toBe('rgb(250, 243, 230)');
+    // The app's own stands under the body, beside the page.
+    const over = (box: string) => {
+      const { main } = stand('<p>Words</p>');
+      const one = document.createElement('div');
+      one.setAttribute('role', 'dialog');
+      one.setAttribute('data-box', box);
+      document.body.appendChild(one);
+      return takeStill(main, main.parentElement as HTMLElement).el.textContent;
+    };
+    expect(over(all)).toBe('');
+    // A drawer beside which the page is still seen hides nothing.
+    expect(over(`0 0 ${innerWidth - 300} ${innerHeight}`)).toContain('Words');
+    // Nor does one that is shut.
+    const shut = stand(
+      `<p>Words</p><dialog data-box="${all}">Finished</dialog>`
+    );
+    expect(shut.still.el.textContent).toContain('Words');
+  });
+
   it('says which copy is whose', () => {
     const { main, still } = stand('<h2 class="t">Breath</h2>');
     const real = main.querySelector('h2') as Element;

@@ -1,0 +1,1521 @@
+/*
+  "The gathering", a drawn sales page (`Gathering.svelte`). Its own file, linked
+  only where the page is drawn (`../index.ts`), and everything in it is inside
+  the page's one element.
+
+  Until the page has started, its words stand one under another. Once it has
+  ([data-placed]), the opening stays as it is and everything below it stands
+  where its lines leave it room: `place.ts` sets the heights, and what is said
+  here is how wide each block is and from where across the page.
+
+  The drawing is 1440 across on a wide screen and 390 on a phone. --u is one
+  unit of it, --s the same for small words, and `calc(88 / 1440 * 100%)` is 88
+  of them across, whatever the width. Every small word has a least size in rem,
+  so it follows the reader's own text size.
+
+  The class is written three times so that this page outranks the look's own
+  rules for headings and paragraphs (`$lib/look/drawn/styles/tokens.css`).
+*/
+.dp-gathering.dp-gathering.dp-gathering {
+  --u: min(calc(100vw / 1440), calc(100svh / 860));
+  --s: var(--u);
+  /* Big letters are a little smaller than the drawing's: this type is wide. */
+  --big: 0.975;
+  --side: calc(88 / 1440 * 100%);
+  --text: max(1rem, calc(17.5 * var(--s)));
+  position: relative;
+  overflow: clip;
+  overflow-anchor: none;
+  color: var(--ink);
+  background: var(--paper) var(--parchment, none) 0 0 / 640px;
+  font: 400 var(--text) / 1.6 var(--font-body);
+  letter-spacing: normal;
+  touch-action: pan-y pinch-zoom;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+
+  &,
+  & *,
+  & *::before,
+  & *::after {
+    box-sizing: border-box;
+  }
+  h1,
+  h2,
+  h3,
+  p,
+  ol,
+  ul,
+  figure,
+  blockquote {
+    margin: 0;
+    padding: 0;
+  }
+  ol,
+  ul {
+    list-style: none;
+  }
+  h1,
+  h2,
+  h3 {
+    color: inherit;
+    text-wrap: pretty;
+  }
+  p {
+    color: inherit;
+    font-size: inherit;
+    line-height: inherit;
+    text-wrap: pretty;
+  }
+  img {
+    display: block;
+    max-width: 100%;
+  }
+  button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  a {
+    color: inherit;
+    text-underline-offset: 0.2em;
+  }
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+  /* For a screen reader. */
+  .vh {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  /* A part that a link has brought the reader to. */
+  [tabindex='-1'] {
+    scroll-margin: 0;
+  }
+
+  /* ── The drawing ── */
+  .art,
+  .art > * {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+  .art svg {
+    display: block;
+    overflow: hidden;
+  }
+  .pic {
+    position: absolute;
+    overflow: hidden;
+  }
+  .pic canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .lit {
+    opacity: 0;
+    transition: opacity 0.5s;
+  }
+  .spoken {
+    fill: var(--words);
+    font-family: var(--font-body);
+    font-size: max(1.0625rem, calc(21 * var(--s)));
+    font-style: italic;
+    opacity: 0;
+    transition: opacity 0.28s;
+  }
+  .spoken.on {
+    opacity: 1;
+  }
+  /* The tooth of the paper, over everything. */
+  &::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: 4;
+    pointer-events: none;
+    background: var(--grain, none);
+    opacity: 0.5;
+  }
+  > :is(section, nav, div:not(.art), footer) {
+    position: relative;
+    z-index: 1;
+  }
+
+  /* ── Big words are printed in the brand's colour. In the dark they are the paper. ── */
+  h1,
+  .for,
+  .band b,
+  .name,
+  .gloss,
+  .after,
+  .sumup,
+  .mine h2,
+  .way b,
+  .own,
+  .voices blockquote,
+  .guide.day blockquote,
+  .not {
+    color: var(--words);
+  }
+  h1,
+  .name,
+  .gloss,
+  .for,
+  .band b,
+  .after,
+  .pr h3,
+  .guide blockquote,
+  .voices blockquote,
+  .faq h3,
+  .way b,
+  .own,
+  .sumup,
+  .mine h2 {
+    font-family: var(--font-head);
+    font-weight: var(--head-weight);
+    letter-spacing: var(--track);
+    line-height: 1;
+    overflow-wrap: break-word;
+  }
+
+  /* ── The opening ── */
+  #start {
+    height: max(100svh, calc(900 * var(--u)));
+  }
+  .top {
+    position: absolute;
+    z-index: 3;
+    left: 0;
+    right: 0;
+    display: flex;
+    justify-content: space-between;
+    padding: calc(28 * var(--u) - 0.6rem) calc(48 / 1440 * 100%);
+    font-size: max(0.9375rem, calc(17 * var(--s)));
+  }
+  .top a {
+    text-decoration: none;
+  }
+  .top a:last-child {
+    justify-content: flex-end;
+  }
+  h1 {
+    position: absolute;
+    inset: 0 0 auto;
+    height: calc(570 * var(--u));
+    font-size: calc(var(--wide) * var(--u) * var(--big));
+  }
+  .row {
+    position: absolute;
+    white-space: nowrap;
+  }
+  .wl {
+    display: block;
+  }
+  .r1 {
+    left: calc(88 / 1440 * 100%);
+    top: calc(143 * var(--u));
+  }
+  .r2 {
+    left: calc(445 / 1440 * 100%);
+    top: calc(419 * var(--u));
+  }
+  .many {
+    line-height: 1.02;
+  }
+  .many .r1 {
+    top: calc(138 * var(--u));
+  }
+  .many .r2 {
+    top: calc(408 * var(--u));
+  }
+  .one .r2 {
+    top: calc((566 - var(--wide)) * var(--u));
+  }
+  .lede {
+    position: absolute;
+    left: calc(1046 / 1440 * 100%);
+    top: calc(124 * var(--u));
+    width: calc(312 / 1440 * 100%);
+  }
+  .lede p {
+    text-wrap: balance;
+  }
+  .line {
+    font-size: calc(max(1.0625rem, calc(23 * var(--s))) * var(--k, 1));
+    line-height: 1.5;
+  }
+  .how {
+    margin-top: 1.2em;
+    line-height: 1.5;
+  }
+  .touch {
+    padding: 0.3em 0 0.1em;
+    border-bottom: 1px solid currentColor;
+    min-height: 0;
+    position: relative;
+  }
+  /* It is a word in a sentence, and still has room for a thumb. */
+  .touch::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 44px);
+    height: 44px;
+    translate: -50% -50%;
+  }
+  /* The button first, and the film and the facts beside it, however wide it is. */
+  .door {
+    position: absolute;
+    left: calc(450 / 1440 * 100%);
+    right: calc(48 / 1440 * 100%);
+    top: calc(606 * var(--u));
+    display: grid;
+    grid-template-columns: minmax(calc(360 / 942 * 100%), max-content) auto;
+    justify-content: start;
+    align-items: start;
+    gap: calc(10 * var(--u)) calc(26 * var(--u));
+  }
+  .buy,
+  .once {
+    grid-column: 1;
+  }
+  .buy:not(.not) {
+    justify-self: start;
+  }
+  .film,
+  .facts {
+    grid-column: 2;
+  }
+  .buy {
+    grid-row: 1;
+  }
+  .once {
+    grid-row: 2;
+  }
+  .film {
+    grid-row: 1;
+    align-self: center;
+  }
+  .film ~ .facts {
+    grid-row: 2;
+  }
+  .facts span {
+    display: block;
+  }
+  .not {
+    font-size: max(1.1875rem, calc(26 * var(--s)));
+    padding: 0.5em 0;
+  }
+  .go {
+    display: grid;
+    place-items: center;
+    position: relative;
+    isolation: isolate;
+    height: calc(64.4 * var(--u));
+    min-height: 3rem;
+    padding: 0 1.9em;
+    background: var(--primary);
+    color: var(--on-primary);
+    border-radius: var(--radius);
+    font-size: max(1.0625rem, calc(19.5 * var(--s)));
+    text-align: center;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  /* Every practice's line lies in the button. */
+  .go::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: var(--strands);
+    opacity: 0;
+    transition: opacity 0.5s;
+  }
+  .go:focus-visible::before {
+    opacity: 1;
+  }
+  .play {
+    gap: 0.7em;
+  }
+  .play i {
+    flex: none;
+    border-left: 0.62em solid var(--words);
+    border-block: 0.4em solid transparent;
+  }
+  .play span {
+    padding-bottom: 0.12em;
+    border-bottom: 1px solid currentColor;
+  }
+  /* It keeps its room until it is known what a press plays. */
+  .play[data-wait] {
+    visibility: hidden;
+  }
+
+  /* ── Where the person is: their own words, alone, and one line ── */
+  .before {
+    min-height: calc(768 * var(--u));
+    padding: calc(120 * var(--u)) var(--side) calc(230 * var(--u));
+  }
+  .for {
+    width: calc(1080 / 1264 * 100%);
+    font-size: max(1.5rem, calc(66 * var(--u) * var(--big) * var(--k, 1)));
+    line-height: 1.26;
+  }
+  .more-of {
+    max-width: 38em;
+    margin-top: 2em;
+    font-size: max(1.0625rem, calc(20 * var(--s)));
+  }
+
+  /* ── The whole portal: one line, and every stage down the inside of it ── */
+  .whole {
+    --name-size: 56;
+    padding: calc(80 * var(--u)) var(--side);
+  }
+  .whole.some {
+    --name-size: 44;
+  }
+  .whole.long {
+    --name-size: 33;
+  }
+  .whole.many {
+    --name-size: 34;
+  }
+  .whole.most {
+    --name-size: 25;
+  }
+  .band {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    width: fit-content;
+    max-width: calc(470 * var(--u));
+    color: var(--ink);
+    text-decoration: none;
+  }
+  .band b {
+    font-size: max(1.125rem, calc(var(--name-size) * var(--u) * var(--big)));
+  }
+  .band em {
+    margin-top: 0.4em;
+    font-family: var(--font-head);
+    font-size: max(1.25rem, calc(24 * var(--s)));
+    font-style: normal;
+    letter-spacing: -0.015em;
+    line-height: 1.3;
+    text-wrap: balance;
+  }
+  .band span {
+    order: 2;
+    margin-top: 0.5em;
+    font-size: max(1rem, calc(17 * var(--s)));
+    white-space: nowrap;
+  }
+  .whole li:last-child .band {
+    max-width: calc(312 * var(--u));
+  }
+  .long .band {
+    max-width: calc(520 * var(--u));
+  }
+  .long .band em {
+    font-size: max(1.0625rem, calc(20 * var(--s)));
+  }
+  :is(.many, .most) .band {
+    display: block;
+    max-width: calc(620 * var(--u));
+  }
+  :is(.many, .most) .band :is(b, span) {
+    display: inline;
+    margin: 0 0.5em 0 0;
+  }
+  :is(.many, .most) .band span {
+    font-size: max(0.9375rem, calc(15.5 * var(--s)));
+  }
+  :is(.many, .most) .band em {
+    display: block;
+    margin-top: 0.1em;
+    font-size: max(1rem, calc(17 * var(--s)));
+  }
+  :is(.many, .most) li:last-child .band {
+    max-width: calc(272 * var(--u));
+  }
+
+  /* ── A stage. What is done there is the largest thing, and its name is the title over it ── */
+  .name {
+    width: fit-content;
+    font-size: max(1.25rem, calc(34 * var(--s)));
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+  }
+  /* Large words: as large as the drawing has them, and never wider than their room. */
+  .gloss,
+  .only .name {
+    font-size: min(
+      calc(var(--large) * var(--u) * var(--big) * var(--k, 1) * var(--f, 1)),
+      calc(var(--room) * var(--u) / var(--em, 1))
+    );
+    letter-spacing: var(--track);
+    line-height: 1.08;
+    text-wrap: balance;
+  }
+  .gloss {
+    --large: 98;
+    --room: 760;
+    margin-top: 0.24em;
+  }
+  .only .name {
+    --large: 104;
+    --room: 760;
+    line-height: 1.05;
+  }
+  .deep .only .name {
+    --large: 76;
+    --room: 400;
+  }
+  .step .gloss {
+    --large: 88;
+    --room: 740;
+  }
+  .step .only .name {
+    --large: 92;
+    --room: 740;
+  }
+  .about {
+    font-size: max(1.0625rem, calc(20 * var(--s)));
+    line-height: 1.62;
+  }
+  .pr h3,
+  .more summary b {
+    font-family: var(--font-head);
+    font-weight: var(--head-weight);
+    font-size: max(1.3125rem, calc(28 * var(--s)));
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+  }
+  .kind {
+    margin: 0.5em 0 0.35em;
+  }
+  /* A stage with many practices shows a few, and opens the rest where they stand. */
+  .more summary {
+    flex-wrap: wrap;
+    gap: 0.2em 0.8em;
+    align-items: baseline;
+    cursor: pointer;
+    list-style: none;
+  }
+  .more summary::-webkit-details-marker {
+    display: none;
+  }
+  .more summary b {
+    border-bottom: 1px solid currentColor;
+  }
+  .more[open] summary b span:first-child,
+  .more:not([open]) summary b span:last-child {
+    display: none;
+  }
+  .more ol {
+    margin-top: 0.8em;
+  }
+  .more li {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0 1em;
+    padding: 0.32em 0;
+  }
+  .more li h3 {
+    font-size: max(1.03rem, calc(18 * var(--s)));
+    letter-spacing: -0.01em;
+    line-height: 1.35;
+  }
+  .more li .kind {
+    margin: 0;
+    font-size: max(0.9375rem, calc(15.5 * var(--s)));
+    white-space: nowrap;
+  }
+
+  /* In the dark. */
+  .stage.deep,
+  .low,
+  .guide:not(.day) {
+    color: var(--bone);
+  }
+  :is(.stage.deep, .low) :is(.name, .gloss) {
+    color: inherit;
+  }
+  .low .gloss {
+    --large: 128;
+    --room: 860;
+    margin: 0;
+    line-height: 1.1;
+  }
+  .guide {
+    min-height: calc(560 * var(--u));
+    padding: calc(130 * var(--u)) 0 calc(90 * var(--u)) calc(720 / 1440 * 100%);
+  }
+  .guide blockquote {
+    width: calc(620 / 720 * 100%);
+  }
+  .guide blockquote p {
+    font-size: max(1.375rem, calc(42 * var(--s) * var(--k, 1)));
+    letter-spacing: -0.022em;
+    line-height: 1.36;
+  }
+  .guide.bare {
+    padding-left: var(--side);
+  }
+  .guide.bare blockquote {
+    width: calc(900 / 1264 * 100%);
+  }
+  .guide.day.bare {
+    min-height: 0;
+    padding-left: calc(200 / 1440 * 100%);
+  }
+  .portrait {
+    position: absolute;
+    left: 0;
+    top: calc(30 * var(--u));
+    width: 52%;
+    height: calc(100% - 40 * var(--u));
+    object-fit: cover;
+    pointer-events: none;
+  }
+  .guide.day .portrait {
+    left: calc(100 / 1440 * 100%);
+    width: calc(52% - 100 / 1440 * 100%);
+  }
+  &[data-painted] .portrait {
+    opacity: 0;
+  }
+  .by {
+    margin-top: 1.6em;
+  }
+  .by b {
+    display: block;
+    font-weight: var(--head-weight);
+  }
+
+  /* ── The return: what you came for is true, in the largest words ── */
+  .sky .gloss {
+    --large: 106;
+    --room: 1200;
+  }
+  .sky .only .name {
+    --large: 118;
+    --room: 1200;
+  }
+  .after {
+    font-size: max(1.0625rem, calc(50 * var(--u) * var(--big) * var(--f, 1)));
+    letter-spacing: -0.028em;
+    line-height: 1.24;
+  }
+  .after li {
+    text-wrap: balance;
+  }
+  .after li + li {
+    margin-top: 0.55em;
+  }
+  .sky .after {
+    width: calc(1040 / 1264 * 100%);
+    margin-top: calc(58 * var(--u));
+  }
+  .home {
+    position: relative;
+    display: grid;
+    grid-template-columns: calc(326 / 1264 * 100%) calc(326 / 1264 * 100%);
+    gap: calc(44 * var(--u)) calc(40 / 1264 * 100%);
+    align-content: start;
+    min-height: calc(560 * var(--u));
+    padding: calc(70 * var(--u)) var(--side) calc(120 * var(--u));
+  }
+  .home .say {
+    grid-column: 1 / -1;
+    width: calc(560 / 692 * 100%);
+  }
+  .home .prs {
+    display: contents;
+  }
+  .there {
+    position: absolute;
+    right: 0;
+    top: 0;
+    width: calc(660 / 1440 * 100%);
+    height: calc(100% - 40 * var(--u));
+  }
+  .close {
+    padding: calc(120 * var(--u)) var(--side) calc(120 * var(--u))
+      calc(200 / 1440 * 100%);
+  }
+  .close .after {
+    width: calc(1000 / 1152 * 100%);
+  }
+  .alone + * {
+    margin-top: calc(150 * var(--u));
+  }
+
+  /* ── What people said, and questions ── */
+  .voices,
+  .faq {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: calc(40 * var(--u)) calc(120 / 1440 * 100%);
+    padding: calc(60 * var(--u)) var(--side) calc(140 * var(--u));
+  }
+  .voices h2,
+  .faq h2 {
+    grid-column: 1 / -1;
+    font-family: var(--font-body);
+    font-size: var(--text);
+    font-weight: var(--head-weight);
+    letter-spacing: 0;
+    line-height: 1.5;
+  }
+  .voices blockquote {
+    font-size: max(1.375rem, calc(30 * var(--s)));
+    letter-spacing: -0.02em;
+    line-height: 1.45;
+  }
+  .voices figcaption {
+    margin-top: 0.9em;
+  }
+  .faq {
+    row-gap: calc(26 * var(--u));
+    padding-block: calc(70 * var(--u)) calc(90 * var(--u));
+  }
+  .faq h3 {
+    font-size: max(1.25rem, calc(25 * var(--s)));
+    letter-spacing: -0.018em;
+    line-height: 1.35;
+  }
+  .faq p {
+    max-width: 34em;
+    margin-top: 0.5em;
+    font-size: max(1.0625rem, calc(19 * var(--s)));
+  }
+
+  /* ── The price: everything gathered, on one screen, and the line that runs in and is the button ── */
+  .price {
+    display: grid;
+    grid-template-columns: calc(744 / 1264 * 100%) calc(460 / 1264 * 100%);
+    column-gap: calc(60 / 1264 * 100%);
+    align-content: start;
+    min-height: max(100svh, calc(860 * var(--u)));
+    padding: calc((max(100svh, 860 * var(--u)) - 800 * var(--u)) / 2)
+      var(--side) calc(30 * var(--u));
+  }
+  .price.single {
+    min-height: calc(640 * var(--u));
+    padding-top: calc(90 * var(--u));
+  }
+  .ways {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .way {
+    position: relative;
+    display: grid;
+    grid-template-columns: calc(84 / 744 * 100%) 1fr auto;
+    align-items: baseline;
+    padding: calc(13 * var(--u)) 0;
+    cursor: pointer;
+  }
+  .way input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    scroll-margin: 140px 0 180px;
+  }
+  .way i {
+    position: relative;
+    width: 64%;
+    height: 2px;
+    translate: 0 -0.5em;
+  }
+  .way i::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: currentColor;
+    transition:
+      inset 0.3s,
+      background 0.3s;
+  }
+  .way input:checked + i::after {
+    inset: -5px 0;
+    background: var(--primary);
+  }
+  .way b,
+  .own {
+    padding-right: 0.5em;
+    font-size: max(1.5rem, calc(36 * var(--s)));
+    letter-spacing: -0.025em;
+    line-height: 1.2;
+  }
+  .way span {
+    font-size: max(1.125rem, calc(22 * var(--s)));
+  }
+  .way small {
+    grid-column: 2 / -1;
+    margin-top: 0.15em;
+    font-size: var(--text);
+    line-height: 1.5;
+    text-wrap: pretty;
+  }
+  .sumup {
+    --large: calc(166 * var(--u) * var(--big));
+    --room: calc(744 / 1440 * 100vw);
+    display: flex;
+    align-items: baseline;
+    gap: 0.14em;
+    margin: calc(26 * var(--u)) 0 calc(28 * var(--u)) -0.03em;
+    white-space: nowrap;
+  }
+  .per {
+    font-size: 0.44em;
+  }
+  .join {
+    padding-left: calc(362 / 744 * 100%);
+  }
+  .join .go {
+    width: 100%;
+    font-size: max(1.125rem, calc(22 * var(--s)));
+  }
+  .get img {
+    width: 100%;
+    height: auto;
+    margin-top: calc(18 * var(--u));
+  }
+  .get p {
+    margin-top: 1.1em;
+  }
+  .told {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: calc(382 / 1264 * 100%) calc(320 / 1264 * 100%) 1fr;
+    column-gap: calc(48 / 1264 * 100%);
+    margin-top: calc(34 * var(--u));
+  }
+  .told li {
+    text-wrap: pretty;
+  }
+  /* Nothing to pay, or nothing yet: the same place, and the same line. */
+  .price.mine {
+    align-content: center;
+    padding-top: calc(60 * var(--u));
+  }
+  .price.mine:not(:has(.go)) {
+    min-height: calc(640 * var(--u));
+  }
+  .mine h2 {
+    font-size: calc(104 * var(--u) * var(--big) * var(--k, 1));
+    line-height: 1.06;
+  }
+  .mine .next {
+    max-width: 26em;
+    margin: 1.1em 0 calc(64 * var(--u));
+    font-size: max(1.1875rem, calc(26 * var(--s)));
+    line-height: 1.5;
+  }
+  footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding: calc(56 * var(--u)) var(--side) calc(130 * var(--u));
+  }
+  footer p {
+    display: flex;
+    gap: 2em;
+  }
+  footer .org a {
+    text-decoration: none;
+  }
+
+  /* ── Where you are, and the way to the price: the ground you carry with you ── */
+  .dock {
+    position: fixed;
+    z-index: 6;
+    inset: auto 0 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2em;
+    height: calc(4.5rem + env(safe-area-inset-bottom));
+    padding: 0 calc(48 / 1440 * 100%) env(safe-area-inset-bottom);
+    background: var(--paper);
+    color: var(--ink);
+    font-size: 1rem;
+    translate: 0 102%;
+    visibility: hidden;
+    transition:
+      translate 0.5s cubic-bezier(0.2, 0.7, 0.2, 1),
+      visibility 0.5s,
+      background 0.5s,
+      color 0.5s;
+  }
+  .dock.on {
+    translate: 0 0;
+    visibility: visible;
+  }
+  .dock.night {
+    background: var(--night);
+    color: var(--bone);
+  }
+  .dock .go {
+    flex: none;
+    height: 3rem;
+    margin-left: auto;
+    padding: 0 1.5em;
+    font-size: 1rem;
+  }
+  .plan {
+    display: flex;
+    gap: clamp(18px, 2.4vw, 36px);
+    min-width: 0;
+    height: 100%;
+  }
+  .plan a {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    gap: 9px;
+    min-width: 44px;
+    opacity: 0.74;
+    text-decoration: none;
+    transition: opacity 0.3s;
+  }
+  .plan i {
+    height: calc(var(--min) * 0.085px + 1px);
+    background: currentColor;
+  }
+  .plan span {
+    max-width: 13em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .plan a[aria-current] {
+    opacity: 1;
+  }
+  .plan a[aria-current] i {
+    background: var(--primary);
+  }
+  .plan.many {
+    gap: 0;
+  }
+  .plan.many a {
+    position: relative;
+    width: 44px;
+    padding-right: 10px;
+  }
+  .plan.many span {
+    position: absolute;
+    left: 0;
+    top: calc(50% + 7px);
+    max-width: 22em;
+    visibility: hidden;
+  }
+  .plan.many a[aria-current] span {
+    visibility: visible;
+  }
+  .here {
+    display: none;
+  }
+
+  @media (hover: hover) {
+    .touch:hover {
+      color: var(--words);
+    }
+    .go:hover::before {
+      opacity: 1;
+    }
+    .band:hover b {
+      text-decoration: underline;
+      text-decoration-thickness: 3px;
+      text-underline-offset: 0.14em;
+    }
+    .way:hover b {
+      text-decoration: underline;
+      text-decoration-thickness: 2px;
+      text-underline-offset: 0.16em;
+    }
+    .plan a:hover {
+      opacity: 1;
+    }
+  }
+
+  /* ── Before it has started, and where there is no script: one part under another ── */
+  &:not([data-placed]) {
+    .art,
+    .light,
+    .there,
+    .fall {
+      display: none;
+    }
+    /* A button that asks for a line to be there keeps its room. */
+    .how {
+      visibility: hidden;
+    }
+    .whole li + li {
+      margin-top: 2.4em;
+    }
+    .stage:not(.return),
+    .up {
+      padding: calc(96 * var(--u)) var(--side);
+    }
+    .say {
+      max-width: 34em;
+      margin-top: 1.6em;
+    }
+    .prs {
+      margin-top: 2.4em;
+    }
+    .home .prs {
+      display: contents;
+    }
+    .stage:not(.return) .pr + .pr {
+      margin-top: 1.8em;
+    }
+    .deep,
+    .low,
+    .guide:not(.day) {
+      background: var(--night);
+    }
+    .low:not(:empty) {
+      padding: calc(80 * var(--u)) var(--side) calc(110 * var(--u));
+    }
+  }
+
+  /* ── Where the lines leave the words room ── */
+  &[data-placed] {
+    .whole {
+      height: max(100svh, calc(900 * var(--u)));
+      padding: 0;
+    }
+    .band,
+    .stage:not(.return) :is(.head, .say, .pr),
+    .low .gloss {
+      position: absolute;
+    }
+    .say {
+      width: calc(480 / 1440 * 100%);
+    }
+    .stage:not(.return) .pr {
+      width: calc(326 / 1440 * 100%);
+    }
+    :is(.cross, .to-L) :is(.head, .say) {
+      left: var(--side);
+    }
+    :is(.cross, .to-L) .head {
+      width: calc(880 / 1440 * 100%);
+    }
+    :is(.cross, .to-L) .pr {
+      left: calc(1026 / 1440 * 100%);
+    }
+    :is(.to-R, .down) :is(.head, .say) {
+      left: calc(590 / 1440 * 100%);
+    }
+    .to-R .head {
+      width: calc(762 / 1440 * 100%);
+    }
+    .down .head {
+      width: calc(770 / 1440 * 100%);
+    }
+    :is(.to-R, .down) .pr {
+      left: var(--side);
+    }
+    .down .prs {
+      color: var(--bone);
+    }
+    .stage.deep :is(.head, .say, .pr) {
+      left: calc(560 / 1440 * 100%);
+      width: calc(350 / 1440 * 100%);
+    }
+    .stage.deep .head {
+      width: calc(410 / 1440 * 100%);
+    }
+    .low .gloss {
+      left: var(--side);
+      width: calc(880 / 1440 * 100%);
+    }
+    .home .say {
+      width: calc(560 / 692 * 100%);
+    }
+
+    /* The turn: you stand still and it gets light. */
+    .turn {
+      height: calc(100svh + var(--hold, 0px));
+    }
+    .sky {
+      position: sticky;
+      top: 0;
+      height: 100svh;
+      overflow: clip;
+      background: var(--night);
+    }
+    .light {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+    .up {
+      position: absolute;
+      left: var(--side);
+      right: var(--side);
+      top: calc(84 * var(--u));
+    }
+    .sky :is(.name, .gloss, .after) {
+      opacity: 0;
+      transition: opacity 0.8s;
+    }
+    .return[data-sky='full'] :is(.name, .gloss, .after) {
+      opacity: 1;
+    }
+    .return[data-sky='full'] .after {
+      transition-delay: 0.25s;
+    }
+  }
+  @media (min-width: 760px) {
+    &[data-placed] :is(.cross, .step, .down) .more ol {
+      position: absolute;
+      display: grid;
+      column-gap: calc(38 * var(--u));
+      margin: 0;
+    }
+  }
+
+  /* ── A phone ── */
+  @media (max-width: 759px) {
+    --u: min(calc(100vw / 390), calc(100svh / 770), 1.5px);
+    --side: calc(20 / 390 * 100%);
+    --text: max(1rem, calc(16.5 * var(--s)));
+
+    .top {
+      padding: calc(14 * var(--u) - 0.2rem) var(--side);
+      font-size: 0.90625rem;
+    }
+    #start {
+      display: flow-root;
+      height: auto;
+      min-height: max(100svh, calc(832 * var(--u)));
+    }
+    h1 {
+      height: calc(400 * var(--u));
+      font-size: calc(var(--phone) * var(--u) * var(--big));
+      line-height: 0.914;
+    }
+    .wl {
+      display: contents;
+    }
+    .pl {
+      display: block;
+    }
+    .row {
+      left: calc(18 / 390 * 100%);
+      right: var(--side);
+    }
+    .r1,
+    .many .r1 {
+      top: calc(75.5 * var(--u));
+    }
+    .r2,
+    .many .r2 {
+      top: calc(265.5 * var(--u));
+    }
+    /* Its lines go from side to side. */
+    .row .wl:last-child .pl:last-child:not(:first-child),
+    .many .row .wl:last-child .pl:last-child {
+      text-align: right;
+    }
+    .roomy .r2 .wl:first-child .pl:first-child:not(:last-child) {
+      margin-left: calc(84 / 352 * 100%);
+    }
+    .one .r2 {
+      left: calc(92 / 390 * 100%);
+      top: calc((390 - var(--phone)) * var(--u));
+    }
+    /* The small things stand one under another, and are as tall as they are. Below them is the line's own room. */
+    .small {
+      margin: calc(410 * var(--u)) calc(14 / 390 * 100%) 0
+        calc(92 / 390 * 100%);
+      padding-bottom: calc(106 * var(--u));
+      font-size: max(0.9375rem, calc(15.5 * var(--s)));
+    }
+    .lede {
+      position: static;
+      width: auto;
+      min-height: calc(134 * var(--u));
+      margin-bottom: calc(14 * var(--u));
+    }
+    .lede p {
+      text-wrap: pretty;
+    }
+    .line {
+      font-size: calc(max(1.03rem, calc(18 * var(--s))) * var(--k, 1));
+    }
+    .how {
+      margin-top: 0.6em;
+    }
+    .door {
+      position: static;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0 calc(14 * var(--u));
+      align-items: center;
+    }
+    .door > * {
+      flex: none;
+    }
+    .door > :is(.buy, .facts) {
+      width: 100%;
+    }
+    .buy {
+      margin-bottom: calc(8 * var(--u));
+    }
+    .once {
+      order: 1;
+    }
+    .film {
+      order: 2;
+    }
+    .facts {
+      order: 3;
+    }
+    .facts span {
+      display: inline;
+    }
+    .facts .sum::after {
+      content: '.';
+    }
+    .go {
+      height: calc(56.4 * var(--u));
+      padding: 0 1em;
+      font-size: max(0.9375rem, calc(16.5 * var(--s)));
+    }
+    .buy .go {
+      width: fit-content;
+    }
+
+    .before {
+      min-height: 0;
+      padding: calc(56 * var(--u)) var(--side) calc(150 * var(--u));
+    }
+    .for {
+      width: auto;
+      font-size: max(1.375rem, calc(35 * var(--u) * var(--big) * var(--k, 1)));
+      line-height: 1.24;
+    }
+
+    .whole {
+      --name-size: 35;
+    }
+    .whole.some {
+      --name-size: 29;
+    }
+    .whole.long {
+      --name-size: 22;
+    }
+    .whole.many {
+      --name-size: 24;
+    }
+    .whole.most {
+      --name-size: 20;
+    }
+    .band,
+    .long .band,
+    .whole li:last-child .band {
+      max-width: calc(272 * var(--u));
+    }
+    .band em {
+      margin-top: 0.3em;
+      font-size: max(0.97rem, calc(16 * var(--s)));
+    }
+    .band span {
+      margin-top: 0.3em;
+      font-size: max(0.875rem, calc(14.5 * var(--s)));
+    }
+    :is(.many, .most) .band {
+      max-width: calc(322 * var(--u));
+    }
+    :is(.many, .most, .long) .band em {
+      margin-top: 0;
+      font-size: max(0.9375rem, calc(15 * var(--s)));
+    }
+    :is(.many, .most) .band span {
+      font-size: max(0.84375rem, calc(13.5 * var(--s)));
+    }
+
+    .alone + * {
+      margin-top: calc(190 * var(--u));
+    }
+    .name {
+      font-size: max(1.1875rem, calc(20 * var(--s)));
+    }
+    .gloss,
+    .step .gloss {
+      --large: 47;
+      --room: 304;
+      margin-top: 0.16em;
+    }
+    .only .name,
+    .step .only .name {
+      --large: 56;
+      --room: 304;
+    }
+    .deep .only .name {
+      --large: 46;
+      --room: 296;
+    }
+    .low .gloss {
+      --large: 48;
+      --room: 320;
+      margin: 0;
+    }
+    .sky .gloss,
+    .sky .only .name {
+      --large: 56;
+      --room: 330;
+    }
+    .about {
+      font-size: max(1rem, calc(17 * var(--s)));
+      line-height: 1.56;
+    }
+    .pr h3,
+    .more summary b {
+      font-size: max(1.3125rem, calc(23 * var(--s)));
+    }
+    .more li h3 {
+      font-size: max(1.03rem, calc(18 * var(--s)));
+    }
+
+    .guide {
+      min-height: 0;
+      padding: calc(430 * var(--u)) calc(36 / 390 * 100%) calc(20 * var(--u))
+        var(--side);
+    }
+    .guide blockquote,
+    .guide.bare blockquote {
+      width: auto;
+    }
+    .guide blockquote p {
+      font-size: max(1.125rem, calc(26 * var(--s) * var(--k, 1)));
+    }
+    .guide.bare {
+      padding: calc(70 * var(--u)) calc(48 / 390 * 100%) calc(40 * var(--u))
+        var(--side);
+    }
+    .guide.day,
+    .guide.day.bare {
+      padding-left: calc(40 / 390 * 100%);
+    }
+    .portrait {
+      top: calc(40 * var(--u));
+      width: 100%;
+      height: calc(372 * var(--u));
+    }
+    .guide.day .portrait {
+      left: calc(18 / 390 * 100%);
+      width: calc(354 / 390 * 100%);
+    }
+
+    .after {
+      font-size: max(
+        0.97rem,
+        calc(27 * var(--u) * var(--big) * var(--f, 1))
+      );
+      line-height: 1.28;
+    }
+    .sky .after {
+      width: auto;
+      margin: calc(36 * var(--u)) calc(54 * var(--u)) 0 0;
+    }
+    .home {
+      display: block;
+      min-height: 0;
+      padding: calc(30 * var(--u)) var(--side) calc(24 * var(--u))
+        calc(34 / 390 * 100%);
+    }
+    .home .pr {
+      margin-top: calc(28 * var(--u));
+    }
+    .there {
+      position: relative;
+      display: block;
+      width: calc(100% + 54 / 336 * 100%);
+      max-width: none;
+      height: calc(230 * var(--u));
+      margin: calc(4 * var(--u)) 0 0 calc(-34 / 336 * 100%);
+    }
+    .close {
+      padding: calc(60 * var(--u)) var(--side) calc(60 * var(--u))
+        calc(40 / 390 * 100%);
+    }
+    .close .after {
+      width: auto;
+    }
+
+    .voices,
+    .faq {
+      display: block;
+      padding-block: calc(30 * var(--u)) calc(44 * var(--u));
+    }
+    .voices figure,
+    .faq div {
+      margin-top: 1.8em;
+    }
+
+    .price,
+    .price.single {
+      display: block;
+      min-height: 0;
+      padding: calc(44 * var(--u)) var(--side) calc(40 * var(--u));
+    }
+    .way {
+      grid-template-columns: calc(40 / 350 * 100%) 1fr auto;
+      padding: calc(8 * var(--u)) 0;
+    }
+    .way i {
+      width: 66%;
+    }
+    .way input:checked + i::after {
+      inset: -3.5px 0;
+    }
+    .way b,
+    .own {
+      font-size: max(1.125rem, calc(19 * var(--s)));
+    }
+    .way span,
+    .way small {
+      font-size: max(0.9375rem, calc(15.5 * var(--s)));
+    }
+    .way small {
+      line-height: 1.42;
+    }
+    .sumup {
+      --large: calc(78 * var(--u) * var(--big));
+      --room: calc(350 / 390 * 100vw);
+      margin: calc(16 * var(--u)) 0 calc(16 * var(--u)) -0.03em;
+    }
+    .join {
+      padding-left: calc(72 / 350 * 100%);
+    }
+    .join .go {
+      font-size: max(1rem, calc(17 * var(--s)));
+    }
+    .get img {
+      margin-top: calc(26 * var(--u));
+    }
+    .told {
+      display: block;
+      margin-top: 1.4em;
+    }
+    .told > * + * {
+      margin-top: 0.8em;
+    }
+    .price.mine {
+      padding-block: calc(70 * var(--u));
+    }
+    .price.mine:not(:has(.go)) {
+      min-height: 0;
+    }
+    .mine h2 {
+      font-size: calc(50 * var(--u) * var(--big) * var(--k, 1));
+    }
+    .mine .next {
+      margin-bottom: calc(36 * var(--u));
+      font-size: max(1.0625rem, calc(18 * var(--s)));
+    }
+    footer {
+      display: block;
+      padding-block: calc(24 * var(--u))
+        calc(5.75rem + env(safe-area-inset-bottom));
+    }
+    footer p + p {
+      flex-wrap: wrap;
+      gap: 0 1.6em;
+    }
+
+    .dock {
+      gap: 1em;
+      height: calc(4.25rem + env(safe-area-inset-bottom));
+      padding-inline: var(--side);
+    }
+    .plan {
+      display: none;
+    }
+    .here {
+      display: inline-flex;
+      min-width: 0;
+      font-size: 0.9375rem;
+      line-height: 1.25;
+      text-decoration: none;
+    }
+    .here span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .here small {
+      display: block;
+      font-size: 0.875rem;
+      opacity: 0.75;
+    }
+    .dock .go {
+      padding: 0 0.95em;
+      font-size: 0.90625rem;
+    }
+
+    &[data-placed] {
+      .whole {
+        height: max(100svh, calc(800 * var(--u)));
+      }
+      :is(.cross, .down, .from-L) :is(.head, .say) {
+        left: var(--side);
+        width: calc(318 / 390 * 100%);
+      }
+      :is(.cross, .from-L) .pr {
+        left: var(--side);
+        width: calc(300 / 390 * 100%);
+      }
+      .down .pr,
+      .stage.deep :is(.head, .say, .pr),
+      .from-R :is(.head, .say, .pr) {
+        left: calc(62 / 390 * 100%);
+        width: calc(304 / 390 * 100%);
+      }
+      .low .gloss {
+        left: calc(56 / 390 * 100%);
+        right: calc(8 / 390 * 100%);
+        width: auto;
+      }
+      .up {
+        top: calc(60 * var(--u));
+      }
+      .home .say {
+        width: auto;
+      }
+    }
+  }
+}

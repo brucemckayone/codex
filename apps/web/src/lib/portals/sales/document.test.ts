@@ -5,10 +5,19 @@
  */
 import type { CourseOffer, JourneyStageView } from '@codex/shared-types';
 import { describe, expect, it } from 'vitest';
+import { SECTION_TYPE_IDS, starterSection } from '$lib/page-builder/kit';
 import { upgradePage } from '$lib/page-builder/kit/model/upgrade';
-import { deriveOfferPaths } from '$lib/page-builder/offer-paths';
+import {
+  deriveOfferPaths,
+  deriveOfferPathsForPage,
+} from '$lib/page-builder/offer-paths';
 import type { SalesInput } from './chapters';
-import { portalDocumentOf, said, stagesOf } from './document';
+import {
+  portalDocumentOf,
+  said,
+  stagesOf,
+  waysOf as waysSaid,
+} from './document';
 
 const CDN = 'https://cdn.test/m';
 
@@ -209,9 +218,14 @@ describe('the stages', () => {
     expect(one).toMatchObject({ name: 'Stage I', named: false });
   });
 
-  it('show their own picture, else their first practice that has one', () => {
+  it('show the picture chosen for them, else a frame of their film, else their first practice that has one', () => {
     const thumb = `${CDN}/p/md.webp`;
-    const [own, first, none] = stagesOf([
+    const [chosen, own, first, none] = stagesOf([
+      stage('z', [practice('p', { thumbnailUrl: thumb })], {
+        pictureUrl: `${CDN}/chosen/lg.webp`,
+        imageUrl: `${CDN}/own/md.webp`,
+        sortOrder: -1,
+      }),
       stage('a', [practice('p', { thumbnailUrl: thumb })], {
         imageUrl: `${CDN}/own/md.webp`,
       }),
@@ -222,6 +236,7 @@ describe('the stages', () => {
       ),
       stage('c', [practice('p')], { sortOrder: 2 }),
     ]);
+    expect(chosen?.image).toBe(`${CDN}/chosen/lg.webp`);
     expect(own?.image).toBe(`${CDN}/own/lg.webp`);
     expect(first?.image).toBe(`${CDN}/p/lg.webp`);
     expect(none?.image).toBeNull();
@@ -278,6 +293,38 @@ describe('the ways in', () => {
       expect(way.price).toBe(
         theirs.find((p) => p.id === way.pathId)?.priceLabel
       );
+  });
+
+  it('are said the same from what the checkout holds: its paths and the title', () => {
+    const all = offer({
+      paths: ['purchase', 'subscription', 'tier'],
+      purchase: { priceCents: 4950 },
+      subscription: PLAN,
+      tiers: [SOUL_PATH],
+    });
+    const named: Raw = {
+      type: 'pricing',
+      props: {
+        offers: [{ id: 'subscription-annual', name: 'A year of it' }],
+      },
+    };
+    for (const sections of [[], [named]]) {
+      const held = page(sections, { offer: all });
+      const ways = waysSaid(
+        deriveOfferPathsForPage(all, COURSE, held.sections),
+        COURSE
+      );
+      expect(portalDocumentOf(held).offer).toEqual({ state: 'open', ways });
+      expect(ways.map((way) => [way.name, way.own])).toEqual([
+        ['This portal, by the month', false],
+        ['Soul Path', true],
+        sections.length
+          ? ['A year of it', true]
+          : ['This portal, for a year', false],
+        ['Buy it once', false],
+      ]);
+    }
+    expect(waysSaid([], COURSE)).toEqual([]);
   });
 
   it('never offer a price that is not open: only what `paths` lists counts', () => {
@@ -450,6 +497,37 @@ describe('a half-filled page', () => {
     ] as Raw[];
     expect(() => read(odd)).not.toThrow();
     expect(read(odd).title).toBe('Bone Deep');
+  });
+});
+
+describe('words nobody chose', () => {
+  const about = { courseTitle: COURSE.title, courseLede: null };
+  const made = SECTION_TYPE_IDS.map((type) => starterSection(type, about));
+
+  it('are left out: a page made and never written in is the portal alone', () => {
+    const doc = portalDocumentOf({ ...page([]), sections: made });
+    expect(doc).toEqual(portalDocumentOf(page([])));
+    expect(doc.stages).toHaveLength(2);
+    expect(doc.offer.state).toBe('open');
+  });
+
+  it('go one by one: what the creator changed stays', () => {
+    const doc = portalDocumentOf({
+      ...page([]),
+      sections: made.map((section) =>
+        section.type === 'problem'
+          ? {
+              ...section,
+              props: { ...section.props, heading: 'You are tired' },
+            }
+          : section.type === 'instructor'
+            ? { ...section, props: { ...section.props, name: 'Nell' } }
+            : section
+      ),
+    });
+    expect(doc.forYou).toEqual({ say: 'You are tired', more: null });
+    expect(doc.guide).toEqual({ name: 'Nell', role: null, words: null });
+    expect(doc.after).toEqual([]);
   });
 });
 

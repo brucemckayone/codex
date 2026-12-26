@@ -22,7 +22,11 @@ export const HOLDS_NOTHING: ForYouAccess = {
 /** The piece's own page, from any page of the org. */
 export function pieceHref(
   here: URL,
-  piece: ForYouPiece,
+  piece: {
+    id: string;
+    slug: string | null;
+    organization?: { slug?: string | null } | null;
+  },
   orgSlug: string
 ): string {
   return buildContentUrl(here, {

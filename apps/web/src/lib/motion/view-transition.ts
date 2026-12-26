@@ -50,13 +50,18 @@ export interface TransitionEnv {
 const REDUCE = '(prefers-reduced-motion: reduce)';
 
 /**
- * Whether the reader asks for reduced motion, read when it is asked (a move,
- * a jump, a scroll into view): a move then lands at once. False where there
+ * Whether the reader asks for reduced motion, by their device or here
+ * (`<html data-still>`, `./less-motion`), read when it is asked (a move, a
+ * jump, a scroll into view): a move then lands at once. False where there
  * is nothing to ask (the server). Here, beside every move's own reading of
  * it, so no place loads a module of its own for it.
  */
 export function reducedMotion(): boolean {
-  return typeof matchMedia === 'function' && matchMedia(REDUCE).matches;
+  if (typeof matchMedia !== 'function') return false;
+  return (
+    document.documentElement.hasAttribute('data-still') ||
+    matchMedia(REDUCE).matches
+  );
 }
 
 /**
@@ -76,10 +81,7 @@ export function browserTransitionEnv(): TransitionEnv {
     typeof document.startViewTransition === 'function'
       ? (document.startViewTransition.bind(document) as StartViewTransition)
       : undefined;
-  const reducedMotion =
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia(REDUCE).matches;
-  return { start, reducedMotion, scene };
+  return { start, reducedMotion: reducedMotion(), scene };
 }
 
 type Navigation = Pick<OnNavigate, 'from' | 'to' | 'complete'> &

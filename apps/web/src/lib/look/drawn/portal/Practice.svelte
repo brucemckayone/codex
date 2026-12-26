@@ -18,6 +18,7 @@
   import LiveRings from './LiveRings.svelte';
   import PathList from './PathList.svelte';
   import PracticeStage from './PracticeStage.svelte';
+  import { keepsPlace } from './stood';
   import { kindWords, onwardFrom, ringsOf } from './words';
 
   interface Props {
@@ -27,9 +28,11 @@
     orgId: string | null;
     calm: boolean;
     ondone: (n: number) => void;
+    /** On a phone the path is a drawer, over the page and not in it. */
+    onpath: (opener: HTMLElement) => void;
   }
 
-  const { walk, practice: x, course, orgId, calm, ondone }: Props = $props();
+  const { walk, practice: x, course, orgId, calm, ondone, onpath }: Props = $props();
   const uid = $props.id();
 
   const path = $derived(walk.path);
@@ -72,39 +75,10 @@
     if (after.stage === x.stage) return late ? m.drawn_inside_still() : m.drawn_inside_next();
     return late ? m.drawn_inside_still_in({ stage: there }) : m.drawn_inside_next_in({ stage: there });
   });
-
-  // ── The path, on a phone ──
-  let drawer = $state<HTMLDialogElement>();
-  function open() {
-    drawer?.showModal();
-    drawer?.querySelector('[aria-current]')?.scrollIntoView({ block: 'center' });
-  }
-  const shut = () => drawer?.close();
-  /** While it is open the page behind stays where it is. */
-  function hold(event: Event) {
-    const { open: up } = event.currentTarget as HTMLDialogElement;
-    document.documentElement.style.overflow = up ? 'hidden' : '';
-  }
-  $effect(() => () => {
-    document.documentElement.style.overflow = '';
-  });
-
-  /** The one on screen is in sight in the list beside it. */
-  function sight(node: HTMLElement) {
-    const here = node.querySelector('[aria-current]')?.getBoundingClientRect();
-    const box = node.getBoundingClientRect();
-    if (here && here.bottom > box.top + node.clientHeight - 60) {
-      node.scrollTop = Math.max(0, here.top - box.top - node.clientHeight * 0.45);
-    }
-  }
 </script>
 
-{#snippet list()}
-  <PathList {path} {part} here={x.n} hrefOf={walk.hrefOf} onGo={walk.go} />
-{/snippet}
-
 <article class="pa dr-wrap" data-kind={x.kind} aria-labelledby="{uid}-h">
-  <aside class="pa-s" aria-label={course.title} {@attach sight}>
+  <aside class="pa-s" aria-label={course.title} {@attach keepsPlace(course.id)}>
     <a class="pa-t" href={walk.hrefOf(home)} onclick={(event) => walk.go(home, event)}>
       <div class="pa-rings" data-travels="drawing:portal/{course.id}">
         <LiveRings stages={ringsOf(path)} width={200} names={false} next={done ? (path.next ? path.next.n + 1 : null) : x.n + 1} {at} {calm} />
@@ -112,20 +86,20 @@
       <b data-travels="words:portal/{course.id}"><span class="ink-under">{course.title}</span></b>
       <span class="pa-c">{count}</span>
     </a>
-    <nav aria-label={m.drawn_inside_path()}>{@render list()}</nav>
+    <nav aria-label={m.drawn_inside_path()}><PathList {path} {part} here={x.n} hrefOf={walk.hrefOf} onGo={walk.go} /></nav>
   </aside>
 
   <div class="pa-m">
-    <button class="pa-o" type="button" aria-haspopup="dialog" onclick={open}>
-      <Rings stages={ringsOf(path)} width={48} />
-      <span><b>{course.title}</b>{m.drawn_inside_practice_of({ n: String(x.n + 1), total: String(path.total) })}</span>
+    <button class="pa-o" type="button" aria-haspopup="dialog" onclick={(event) => onpath(event.currentTarget)}>
+      <Rings stages={ringsOf(path)} width={48} travels="drawing:portal/{course.id}" />
+      <span><b data-travels="words:portal/{course.id}">{course.title}</b>{m.drawn_inside_practice_of({ n: String(x.n + 1), total: String(path.total) })}</span>
       <Icon name="right" />
     </button>
 
     <header class="pa-h">
       <p class="pa-in"><b>{stageName(stage)}.</b>{#if stage.gloss}{' '}{stage.gloss}{/if}</p>
       {#if welcome}<p class="pa-w">{welcome}</p>{/if}
-      <h1 id="{uid}-h" tabindex="-1">{x.title}</h1>
+      <h1 id="{uid}-h" tabindex="-1" data-travels="words:practice/{x.contentId}">{x.title}</h1>
       <p class="pa-k">{kindWords(x, part)}</p>
       {#if walk.about?.byMembership && orgId}<PayLine {orgId} where="piece" />{/if}
     </header>
@@ -162,20 +136,4 @@
       </nav>
     </footer>
   </div>
-
-  <!-- A press on the ground beside it shuts it, as Escape does. -->
-  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-  <dialog
-    class="pa-dr"
-    aria-label={m.drawn_inside_path()}
-    bind:this={drawer}
-    ontoggle={hold}
-    onclick={(event) => event.target === event.currentTarget && shut()}
-  >
-    <div class="pa-dr__h">
-      <a href={walk.hrefOf(home)} onclick={(event) => walk.go(home, event)}>{course.title}</a>
-      <button type="button" aria-label={m.common_close()} onclick={shut}><Icon name="close" /></button>
-    </div>
-    <nav aria-label={m.drawn_inside_path()}>{@render list()}</nav>
-  </dialog>
 </article>

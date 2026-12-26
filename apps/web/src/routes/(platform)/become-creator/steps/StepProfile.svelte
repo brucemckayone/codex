@@ -20,6 +20,7 @@
   import { saveOnboardingProfile } from '$lib/remote/account.remote';
   import { avatarUploadForm } from '$lib/remote/avatar-upload.remote';
   import { shrinkPhotoInput } from '$lib/utils/shrink-photo';
+  import { keepPage } from '$lib/utils/remote-form';
   import * as m from '$paraglide/messages';
 
   interface SocialLinks {
@@ -92,6 +93,8 @@
       saving = false;
     }
   }
+
+  const avatarAttrs = keepPage(avatarUploadForm);
 </script>
 
 <div class="step">
@@ -112,7 +115,7 @@
         <span class="avatar__placeholder"></span>
       {/if}
     </div>
-    <form {...avatarUploadForm} enctype="multipart/form-data" class="avatar__form">
+    <form {...avatarAttrs} enctype="multipart/form-data" class="avatar__form">
       <Label for="avatar">{m.onboarding_profile_avatar_label()}</Label>
 <!-- Explicit types (not image/*) so the OS picker prefers supported
            formats and iOS transcodes HEIC → JPEG on selection. -->

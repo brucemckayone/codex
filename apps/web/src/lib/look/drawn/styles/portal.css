@@ -1,31 +1,34 @@
+@import './read.css';
 /*
   The inside of a portal (`../pages/Portal.svelte`, `../portal/*`): its path as
   a plain list, the finish, its home (`pt-`) and one practice in it (`pa-`).
 */
 /* ── The path. The line down the side is the rings' own line, laid out straight ── */
-.pw,.pw ol{list-style:none;margin:0;padding:0}.pw{--on:var(--color-line);--off:var(--color-line-faint);--in:.55rem;--gut:3.1rem;--bead:1.5rem}
+.pw,.pw ol{list-style:none;margin:0;padding:0}.pw{--on:var(--color-line);--off:var(--color-line-faint);--bead-in:.55rem;--gut:3.1rem;--bead:1.5rem}
 /* A stage stands at the edge and speaks first: its name, its line, and which ring it is. What is in it stands inside it. */
 .pw-s+.pw-s{margin-top:2.1rem}.pw-h{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:1rem;align-items:center;padding-bottom:.55rem}.pw-h :is(h2,h3){font:500 1.5rem/1.2 var(--font-heading);color:var(--color-heading);letter-spacing:-.018em}.pw-h .ink-i{display:inline-block;width:.85em;height:.85em;margin-left:.45rem;vertical-align:-.04em;color:var(--color-line)}.pw-h p{grid-column:1;margin-top:.15rem;font-size:var(--text-sm);line-height:1.4;color:var(--color-text-secondary)}
 .pw-c{grid-column:2;grid-row:1/span 2;display:grid;justify-items:center;gap:.15rem;font-size:var(--text-sm);line-height:1.2;color:var(--color-text-secondary);white-space:nowrap}.pw-r circle{fill:none;stroke:var(--off);stroke-width:1.3}.pw-r .on{stroke:var(--on);stroke-width:2.6}
-.pw-p{position:relative;padding-left:calc(var(--in) + var(--gut))}
-.pw-p::before{content:'';position:absolute;left:calc(var(--in) + .56rem);top:0;bottom:0;width:.875rem;background:linear-gradient(var(--u,transparent) var(--bead),var(--d,transparent) 0);-webkit-mask:var(--ink-vline) 0 0/100% 900px repeat-y;mask:var(--ink-vline) 0 0/100% 900px repeat-y}
+.pw-p{position:relative;padding-left:calc(var(--bead-in) + var(--gut))}
+.pw-p::before{content:'';position:absolute;left:calc(var(--bead-in) + .56rem);top:0;bottom:0;width:.875rem;background:linear-gradient(var(--u,transparent) var(--bead),var(--d,transparent) 0);-webkit-mask:var(--ink-vline) 0 0/100% 900px repeat-y;mask:var(--ink-vline) 0 0/100% 900px repeat-y}
 .pw [data-up=on]{--u:var(--on)}.pw [data-up=off]{--u:var(--off)}.pw [data-dn=on]{--d:var(--on)}.pw [data-dn=off]{--d:var(--off)}.pw [data-up=none]{--u:transparent}.pw [data-dn=none]{--d:transparent}
 .pw-p a{display:block;min-height:var(--tap);padding:.6rem 0 .65rem;color:inherit;text-decoration:none;line-height:1.35}.pw-p b{display:block;font-weight:500;overflow-wrap:break-word}.pw-p[data-s=next] b{font-weight:700}.pw-p b .ink-under::after{bottom:-.28em}.pw-p a:hover .ink-under::after,.pw-p a[aria-current] .ink-under::after{clip-path:inset(0)}.pw-m{display:block;font-size:var(--text-sm);line-height:1.4;color:var(--color-text-secondary)}
 /* its number, the same as on its dot in the rings */
-.pw-b{position:absolute;left:var(--in);top:calc(var(--bead) - 1rem);width:2rem;height:2rem;display:grid;place-items:center;font:600 .95rem/1 var(--font-body);color:var(--color-background);background:var(--color-line);border-radius:47% 53% 50% 50%/52% 48% 53% 47%;box-shadow:0 0 0 .2rem var(--color-background)}
+.pw-b{position:absolute;left:var(--bead-in);top:calc(var(--bead) - 1rem);width:2rem;height:2rem;display:grid;place-items:center;font:600 .95rem/1 var(--font-body);color:var(--color-background);background:var(--color-line);border-radius:47% 53% 50% 50%/52% 48% 53% 47%;box-shadow:0 0 0 .2rem var(--color-background)}
 [data-s=later]>.pw-b{background:var(--color-background);color:var(--color-text);border:1.8px solid var(--color-text-secondary)}[data-s=next]>.pw-b{background:var(--color-glow);color:#2a0d0f}
 
 /* A stage or a portal is finished: everything else goes away and the rings have the room */
-.mo{width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:max(1rem,env(safe-area-inset-top)) 1.25rem max(1.4rem,env(safe-area-inset-bottom));border:0;background:var(--color-background);color:var(--color-text);overflow:auto}.mo::backdrop{background:#1a0304}.mo[open]{display:grid;grid-template-rows:auto auto;align-content:center;justify-items:center;gap:clamp(1rem,3vh,2rem);animation:mo-in .5s ease-out}@keyframes mo-in{from{opacity:0}}
+.mo{display:grid;grid-template-rows:auto auto;align-content:center;justify-items:center;gap:clamp(1rem,3vh,2rem);min-height:100dvh;padding:max(1rem,env(safe-area-inset-top)) 1.25rem max(1.4rem,env(safe-area-inset-bottom))}
 .mo{--w:max(220px,min(100vw - 40px,100svh - 290px,620px))}.mo__r{position:relative;width:var(--w)}.mo__day{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;text-align:center;padding:23%;opacity:0;pointer-events:none;transition:opacity 1.2s}.mo.is-day .mo__day{opacity:1}.mo__day h2{font:500 clamp(1.2rem,calc(var(--w)*.05),1.9rem)/1.16 var(--font-heading);letter-spacing:-.02em;color:var(--color-heading);text-wrap:balance}
-.mo__w{text-align:center;max-width:34rem;min-height:10.5rem;opacity:0;translate:0 .6rem;transition:opacity .8s,translate .8s var(--ease)}.mo.is-told .mo__w{opacity:1;translate:0 0}.mo__w h2{font:500 var(--text-h2)/1.2 var(--font-heading);color:var(--color-heading);letter-spacing:-.02em}.mo__w p{margin-top:.5rem;font-size:var(--text-lg);line-height:1.5}.mo__b{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:.4rem 1.6rem;margin-top:1.4rem}
+/* unseen, it is not under a finger that touches the drawing */.mo__w{text-align:center;max-width:34rem;min-height:10.5rem;opacity:0;translate:0 .6rem;pointer-events:none;transition:opacity .8s,translate .8s var(--ease)}.mo.is-told .mo__w{opacity:1;translate:0 0;pointer-events:auto}.mo__w h2{font:500 var(--text-h2)/1.2 var(--font-heading);color:var(--color-heading);letter-spacing:-.02em}.mo__w p{margin-top:.5rem;font-size:var(--text-lg);line-height:1.5}.mo__b{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:.4rem 1.6rem;margin-top:1.4rem}
 .mo__q{border:0;background:none;color:inherit;font:600 1rem/1.2 var(--font-body);min-height:var(--tap);padding:0 .3rem;cursor:pointer;text-decoration:underline;text-underline-offset:.3em;text-decoration-thickness:1px}
 .mo__sun{position:fixed;width:20rem;height:20rem;margin:-10rem;border-radius:50%;background:#f4e8d2;pointer-events:none}
 @media (max-width:43.75rem){.mo{--w:max(220px,min(100vw - 40px,100svh - 330px,620px))}}@media (max-width:48rem){.mo__day{padding:30%}}
-@media (prefers-reduced-motion:reduce){.mo[open]{animation:none}.mo__w,.mo__day{transition:none}}
-@media (max-width:19rem){.pw{--in:0rem;--gut:2.5rem}.pw-h{grid-template-columns:minmax(0,1fr)}.pw-c{grid-column:1;grid-row:auto;justify-self:start;grid-auto-flow:column;align-items:center;gap:.4rem;margin-top:.3rem}.pw-h :is(h2,h3){font-size:min(1.5rem,11vw)}}
+@media (prefers-reduced-motion:reduce){.mo__w,.mo__day{transition:none}}
+@media (max-width:19rem){.pw{--bead-in:.05rem;--gut:2.5rem}.pw-h{grid-template-columns:minmax(0,1fr)}.pw-c{grid-column:1;grid-row:auto;justify-self:start;grid-auto-flow:column;align-items:center;gap:.4rem;margin-top:.3rem}.pw-h :is(h2,h3){font-size:min(1.5rem,11vw)}}
 
 /* A portal, and a practice inside it. */
+/* The title has the focus after a move, for whoever is read to. It is nothing to press, and in Safari a tap drew the ring round it. */
+.dr-portal h1:focus,.org-layout[data-look='drawn'] .dr-portal h1:focus-visible{outline:0}
 
 .pr-bead.is-near path{scale:1.4}.pr--told .pr-bead.is-near path{scale:1.18}.pw-p.is-near .ink-under::after{clip-path:inset(0)}
 .org-layout .pt h1{font:500 min(var(--text-h1),16vw)/var(--leading-tight) var(--font-heading);letter-spacing:-.03em;color:var(--color-heading);text-wrap:balance}.pt-k{margin-top:var(--gap-3);font-size:var(--text-lg);line-height:1.4}.pt-l{margin-top:var(--gap-3);max-width:34rem;line-height:1.6}
@@ -46,16 +49,15 @@
 .pa-v a[data-main]{grid-template-columns:minmax(0,1fr) auto;padding:.7rem 1.1rem .7rem 1.4rem;border-radius:var(--radius);background:var(--color-interactive);color:#fff;text-align:left}.pa-v a[data-main] small{color:#fff}.pa-v a[data-main]:hover{background:var(--color-interactive-hover)}
 
 /* the path as a drawer, from the left */
-.pa-dr{width:min(23rem,100vw - 3rem);height:100%;max-height:none;max-width:none;margin:0 auto 0 0;padding:0 1.25rem 2rem;border:0;background:var(--color-background);color:var(--color-text);overflow:hidden auto;overscroll-behavior:contain}.pa-dr::backdrop{background:rgb(10 1 2/.72)}.pa-dr[open]{animation:pa-in .36s var(--ease)}.pa-dr[open]::backdrop{animation:pa-f .3s}@keyframes pa-in{from{transform:translateX(-100%)}}@keyframes pa-f{from{opacity:0}}
-.pa-dr::after{content:'';position:fixed;top:0;bottom:0;left:calc(min(23rem,100vw - 3rem) - .55rem);width:.875rem;background:var(--color-line);-webkit-mask:var(--ink-vline) 0 0/100% 900px repeat-y;mask:var(--ink-vline) 0 0/100% 900px repeat-y;opacity:.6;pointer-events:none}.pa-dr__h{position:sticky;top:0;z-index:1;display:flex;justify-content:space-between;align-items:center;gap:1rem;min-height:4.4rem;margin-bottom:.4rem;background:var(--color-background)}.pa-dr__h a{display:inline-flex;align-items:center;min-height:var(--tap);font:500 var(--text-lg)/1.25 var(--font-heading);color:var(--color-heading);text-decoration:none}.pa-dr__h button{display:grid;place-items:center;width:var(--tap);height:var(--tap);margin-right:-.5rem;border:0;background:none;color:inherit;cursor:pointer}
+.pa-dr{position:relative;height:100dvh}.pa-dr__s{height:100%;padding:0 1.25rem 2rem;overflow:hidden auto;overscroll-behavior:contain}
+.pa-dr::after{content:'';position:absolute;top:0;bottom:0;right:-.325rem;width:.875rem;background:var(--color-line);-webkit-mask:var(--ink-vline) 0 0/100% 900px repeat-y;mask:var(--ink-vline) 0 0/100% 900px repeat-y;opacity:.6;pointer-events:none}.pa-dr__h{position:sticky;top:0;z-index:1;display:flex;justify-content:space-between;align-items:center;gap:1rem;min-height:4.4rem;margin-bottom:.4rem;background:var(--color-background)}.pa-dr__h a{display:inline-flex;align-items:center;min-height:var(--tap);font:500 var(--text-lg)/1.25 var(--font-heading);color:var(--color-heading);text-decoration:none}.pa-dr__h button{display:grid;place-items:center;width:var(--tap);height:var(--tap);margin-right:-.5rem;border:0;background:none;color:inherit;cursor:pointer}
 
 @media (max-width:63.99rem){
-  .pt{padding-top:calc(var(--bar) + .4rem)}/* the button is on the first screen: name, rings, what is next, the path; then what the portal is */.pt{display:flex;flex-direction:column}.pt :is(.pt-h,.pt-r,.pt-s){display:contents}.pt-rings .pr-box{width:min(100%,480px,40svh)}.pt .pt-g{order:4}.pt .pt-rings{order:1;margin-top:var(--gap-4)}.pt .pt-w{order:2}.pt .pt-k{order:3;margin-top:var(--gap-8);color:var(--color-heading)}.pt .pt-l{order:4}.pt .pt-e{order:5;margin-top:var(--gap-4)}.pt .pt-e .dr-eng{height:auto;aspect-ratio:2}.pt-n{margin-top:var(--gap-4)}
+  .pt{padding-top:calc(var(--bar) + .4rem)}/* the button is on the first screen: name, rings, what is next, the path; then what the portal is */.pt{display:flex;flex-direction:column}.pt :is(.pt-h,.pt-r,.pt-s){display:contents}.pt-rings .pr-box{width:min(100%,480px,40svh)}.pt .pt-g{order:4}.pt h1+.pt-l{margin-top:var(--gap-8)}.pt .pt-rings{order:1;margin-top:var(--gap-4)}.pt .pt-w{order:2}.pt .pt-k{order:3;margin-top:var(--gap-8);color:var(--color-heading)}.pt .pt-l{order:4}.pt .pt-e{order:5;margin-top:var(--gap-4)}.pt .pt-e .dr-eng{height:auto;aspect-ratio:2}.pt-n{margin-top:var(--gap-4)}
   .pa{display:block;padding-top:calc(var(--bar) + .2rem)}.pa-s{display:none}
   .pa-o{display:flex;align-items:center;gap:.8rem;width:100%;min-height:3.6rem;margin-bottom:var(--gap-3);padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}.pa-o .pr{width:3rem;height:3rem;flex:none}.pa-o>span{flex:1;min-width:0;font-size:var(--text-sm);line-height:1.35}.pa-o b{display:block;font:500 var(--text-base)/1.3 var(--font-heading);color:var(--color-heading)}
 }
 @media (max-width:48rem){.pa-d{font-size:var(--text-base)}.pa-x{width:100%;justify-content:center}.pa-v{gap:var(--gap-3)}.pa-v a[data-main]{grid-column:1/-1}}
-@media (prefers-reduced-motion:reduce){.pa-dr[open],.pa-dr[open]::backdrop{animation:none}}
 /* very large text: the number stands over the name, so the name has the whole line */
 @media (max-width:19rem){.pt-n h2[data-s]{display:block}.pt-n h2 .pw-b{display:grid;margin-bottom:.4rem}}
 
@@ -69,14 +71,11 @@
 .pa-w{margin-top:.6rem}
 /* what plays, and what is read */
 .pa-play{border-radius:var(--radius);overflow:clip}
-.pa-read.prose-content{max-width:40rem;margin-inline:0;padding:0;font-size:1.125rem;line-height:1.7;color:var(--color-text)}
-/* its own headings stand under the page's title, in the look's hand */
-.pa-read.prose-content :is(h1,h2,h3){margin:var(--gap-6) 0 var(--gap-3);padding:0;border:0;font:500 1.5rem/1.25 var(--font-heading);letter-spacing:-.018em;color:var(--color-heading)}.pa-read.prose-content h1{font-size:1.75rem}.pa-read.prose-content h3{font-size:1.25rem}.pa-read.prose-content>:first-child{margin-top:0}
-.pa-read.prose-content :is(p,li){margin:0 0 .9em;color:inherit}.pa-read.prose-content li{margin-bottom:.35em}
-.pa-read.prose-content blockquote{margin:var(--gap-5) 0;padding:.1rem 0 .1rem 1.4rem;border:0;border-radius:0;background:linear-gradient(var(--color-line),var(--color-line)) 0 0/2px 100% no-repeat;color:var(--color-heading);font-style:italic;font-size:1.25rem}
-.pa-read.prose-content hr{height:.875rem;margin:var(--gap-6) 0;border:0;background:var(--color-line);opacity:.6;-webkit-mask:var(--ink-line) 0 50%/100% 100% no-repeat;mask:var(--ink-line) 0 50%/100% 100% no-repeat}
-.pa-read.prose-content a:any-link{color:var(--color-heading);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.2em}
 .pa-end{display:block;width:1px;height:1px}
 .skeleton.pa-wait{aspect-ratio:16/9;border-radius:var(--radius)}
-.pa-wait--read{display:grid;gap:.7rem;max-width:40rem;min-height:12rem;align-content:start}
+.pa-wait--read{display:grid;gap:.92rem;max-width:40rem;padding-top:.45rem}
+/* A recording's start is as tall at every width (PlayerStage's, at --pc-p 0): its padding, its cover when it has one, the wave, Play and its one line. */
+.pa-play{--pc-p:0}
+.skeleton.pa-wait--audio{aspect-ratio:auto;font-size:var(--text-sm);height:calc(var(--space-5) + var(--space-2)*2 + var(--space-16) + 1lh + var(--space-4))}
+.skeleton.pa-wait--audio[data-cover]{height:calc(var(--space-5) + var(--space-24) + var(--space-2)*3 + var(--space-16) + 1lh + var(--space-4))}
 .pa-st .dr-quiet{margin-top:0}

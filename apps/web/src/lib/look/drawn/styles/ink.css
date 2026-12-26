@@ -34,5 +34,8 @@ a.bead{cursor:pointer;outline:0}a.bead:is(:hover,:focus-visible) path{scale:1.5}
 .ink-empty{max-width:30rem;padding:var(--gap-6) 0}.ink-empty svg{width:13.75rem;height:3.4rem;margin-left:-.2rem}.ink-empty path{fill:var(--color-line)}
 .ink-empty__t{font-size:var(--text-lg);color:var(--color-heading);margin-top:var(--gap-2)}.ink-empty p+p{margin-top:var(--gap-2)}.ink-empty .btn,.ink-empty a:not(.btn){margin-top:var(--gap-4)}
 @media (prefers-reduced-motion:reduce){.ink-line,.ink-line::after,.ink-under::after,.bead path{transition:none!important;animation:none!important}}
-[data-still] :is(.ink-line,.ink-line::after,.ink-under::after,.bead path){transition:none!important;animation:none!important}
+/* Less movement, asked for on You: everything is at once as it ends. It still
+   ends, so whoever waits for the end of a move hears of it. */
+:root[data-still]{--at-once:1ms}
+:root[data-still] *,:root[data-still] *::before,:root[data-still] *::after{animation-duration:var(--at-once)!important;animation-delay:0s!important;animation-iteration-count:1!important;animation-timeline:auto!important;transition-duration:var(--at-once)!important;transition-delay:0s!important;scroll-behavior:auto!important}
 /* in the dark a portal's picture glows: covers.css, written by tools/covers.mjs */

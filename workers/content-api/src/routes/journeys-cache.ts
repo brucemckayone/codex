@@ -125,6 +125,25 @@ export async function getCachedPublishedJourneys<T>(
 }
 
 /**
+ * Cache-aside wrapper for the practices of the published portals, by name
+ * (`GET /api/journeys/published/practice-names`). On the portals' own version
+ * key: a curriculum save moves it, and so does a practice that is renamed,
+ * published or taken down (`bumpOrgContentVersion` carries this key).
+ */
+export function getCachedPortalPracticeNames<T>(
+  cache: VersionedCache,
+  orgId: string,
+  fetcher: () => Promise<T>
+): Promise<T> {
+  return cache.get(
+    CacheType.COLLECTION_ORG_JOURNEYS(orgId),
+    'journeys:practice-names:v1',
+    fetcher,
+    { ttl: PUBLIC_JOURNEYS_CACHE_TTL }
+  );
+}
+
+/**
  * Cache-aside wrapper for the published-COURSE card list
  * (`GET /api/journeys/courses`, the /explore portals rail).
  *

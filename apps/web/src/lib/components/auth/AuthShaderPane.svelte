@@ -8,7 +8,7 @@
   same brand context.
 
   When `branding` is null (visitor on the platform domain), the pane shows
-  a Codex wordmark instead of an org overlay and ShaderHero falls back to
+  the platform's name instead of an org overlay and ShaderHero falls back to
   the platform default preset. Visual treatment stays identical so the
   shape of the page never changes between org and platform contexts.
 
@@ -21,7 +21,7 @@
   import { ShaderHero } from '$lib/components/ui/ShaderHero';
   import type { ShaderPresetId } from '$lib/components/ui/ShaderHero/shader-config';
   import type { OrganizationData } from '$lib/types';
-  import * as m from '$paraglide/messages';
+  import { PLATFORM_NAME } from '@codex/constants';
 
   interface Props {
     branding: OrganizationData | null;
@@ -55,8 +55,7 @@
           <p class="auth-shader-description">{branding.description}</p>
         {/if}
       {:else}
-        <p class="auth-shader-wordmark auth-shader-wordmark--platform">codex</p>
-        <p class="auth-shader-description">{m.footer_powered_by_platform()}</p>
+        <p class="auth-shader-wordmark">{PLATFORM_NAME}</p>
       {/if}
     </div>
   </div>
@@ -120,10 +119,6 @@
     color: hsl(0 0% 100%);
     margin: 0;
     letter-spacing: var(--tracking-tight);
-  }
-
-  .auth-shader-wordmark--platform {
-    text-transform: lowercase;
   }
 
   .auth-shader-description {

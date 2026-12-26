@@ -71,6 +71,9 @@ vi.mock('$lib/server/api', () => ({
   })),
 }));
 
+// The drawn page's own reads: never asked for here, where no look is saved.
+vi.mock('../visitor.server', () => ({ readForVisitor: vi.fn() }));
+vi.mock('../inside.server', () => ({ readForInside: vi.fn() }));
 vi.mock('$lib/remote/content.remote', () => ({
   getPublicContent: getPublicContentMock,
 }));
@@ -642,6 +645,31 @@ describe('explore +page.server.ts — cache wiring', () => {
         { name: 'Sound & Vibration', slug: 'sound-vibration' },
         { name: 'Somatics', slug: 'somatics' },
       ]);
+    });
+
+    it('says the chosen topic in its own words, and none for one that is not there', async () => {
+      const ritual = {
+        id: 'c4',
+        name: 'Ritual',
+        slug: 'ritual',
+        description: 'Small things, done on purpose.',
+        coverImageUrl: 'https://cdn.test/ritual/md.webp',
+      };
+      const { load } = await import('../+page.server');
+      const topicAt = async (address: string) => {
+        getPublicCategoriesMock.mockResolvedValueOnce([...TAXONOMY, ritual]);
+        const url = `http://lvh.me:3000/explore${address}`;
+        const result = await load(baseInput({ user: null, url }));
+        if (!result) throw new Error('load returned no data');
+        return result.topic;
+      };
+      expect(await topicAt('?category=ritual')).toEqual({
+        name: 'Ritual',
+        description: 'Small things, done on purpose.',
+        coverImageUrl: 'https://cdn.test/ritual/md.webp',
+      });
+      expect(await topicAt('?category=no-such-topic')).toBeNull();
+      expect(await topicAt('')).toBeNull();
     });
 
     it('every slug the strip can write survives the public query schema charset', async () => {

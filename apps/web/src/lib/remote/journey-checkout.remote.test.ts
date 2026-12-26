@@ -23,7 +23,9 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '$lib/api/errors';
+import { heldLine } from '$lib/checkout/held';
 import type { CourseOffer } from '$lib/page-builder';
+import * as m from '$paraglide/messages';
 
 const TIER_ID = '33f6c1a1-bb69-4902-b24a-4365170c022c';
 const COURSE_ID = '408f94d0-5442-43d3-a56a-3491110962eb';
@@ -52,6 +54,7 @@ const FULL_OFFER: CourseOffer = {
 };
 
 const offerMock = vi.hoisted(() => vi.fn());
+const courseEntryMock = vi.hoisted(() => vi.fn());
 const courseCheckoutMock = vi.hoisted(() => vi.fn());
 const courseSubscriptionCheckoutMock = vi.hoisted(() => vi.fn());
 const tierCheckoutMock = vi.hoisted(() => vi.fn());
@@ -71,6 +74,7 @@ const getRequestEventMock = vi.hoisted(() =>
 vi.mock('$lib/server/api', () => ({
   createServerApi: vi.fn(() => ({
     courses: { offer: offerMock },
+    access: { courseEntry: courseEntryMock },
     checkout: {
       course: courseCheckoutMock,
       courseSubscription: courseSubscriptionCheckoutMock,
@@ -178,6 +182,7 @@ describe('remote/journey-checkout', () => {
       organizationSlug: 'of-blood-and-bones',
     });
     offerMock.mockResolvedValue(FULL_OFFER);
+    courseEntryMock.mockResolvedValue({ canEnter: false, disputeHold: null });
     courseCheckoutMock.mockResolvedValue({
       sessionId: 'cs_test_a',
       sessionUrl: 'https://checkout.stripe.com/c/pay/cs_test_a',
@@ -367,6 +372,52 @@ describe('remote/journey-checkout', () => {
 
       expect(redirectedTo).toBe('/journeys/pricing-smoke-test/dashboard');
       // The redirect must STOP the handler, not merely precede the charge.
+      expectNoSessionCreated();
+    });
+
+    // The workers refuse only a second payment of the same kind, so each way
+    // is asked for with each kind of payment in dispute.
+    it.each([
+      ['purchase', 'purchase_dispute'],
+      ['subscription-monthly', 'purchase_dispute'],
+      [`tier:${TIER_ID}`, 'purchase_dispute'],
+      ['purchase', 'subscription_dispute'],
+      ['subscription-annual', 'subscription_dispute'],
+      [`tier:${TIER_ID}`, 'subscription_dispute'],
+    ] as const)('sells nothing while a payment for it is being looked into: %s, %s', async (offerId, disputeHold) => {
+      courseEntryMock.mockResolvedValueOnce({ canEnter: false, disputeHold });
+
+      const { result, redirectedTo } = await submit({ offerId });
+
+      expect(courseEntryMock).toHaveBeenCalledWith(COURSE_ID);
+      // What the page says in place of the ways in.
+      expect(result).toEqual({ success: false, error: heldLine(disputeHold) });
+      expect(redirectedTo).toBeUndefined();
+      expectNoSessionCreated();
+    });
+
+    it('sells nothing where that could not be read: no answer is not "no"', async () => {
+      courseEntryMock.mockRejectedValueOnce(new Error('access down'));
+
+      const { result, redirectedTo } = await submit({ offerId: 'purchase' });
+
+      expect(result).toEqual({
+        success: false,
+        error: m.checkout_refusal_problem(),
+      });
+      expect(redirectedTo).toBeUndefined();
+      expectNoSessionCreated();
+    });
+
+    it('leads in somebody let in since the offer was read', async () => {
+      courseEntryMock.mockResolvedValueOnce({
+        canEnter: true,
+        disputeHold: null,
+      });
+
+      const { redirectedTo } = await submit({ offerId: 'purchase' });
+
+      expect(redirectedTo).toBe('/journeys/pricing-smoke-test/dashboard');
       expectNoSessionCreated();
     });
 

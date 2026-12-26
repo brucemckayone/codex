@@ -26,6 +26,8 @@
     level?: 2 | 3;
     id?: string;
     class?: string;
+    /** What Up next says it came from, where that is not its title. */
+    queue?: string;
   }
 
   const {
@@ -41,6 +43,7 @@
     level = 2,
     id,
     class: className = '',
+    queue,
   }: Props = $props();
 
   const uid = $props.id();
@@ -80,7 +83,7 @@
     {#if link}<a class="row__m ink-under" href={link.href}>{link.label}</a>{/if}
     {#if lead}<p>{lead}</p>{/if}
   </header>
-  <ul class="row__r" id="{uid}-r" data-queue={title} style:--cols={cols} data-long={long ? '' : undefined} bind:this={track} onscroll={look}>
+  <ul class="row__r" id="{uid}-r" data-queue={queue ?? title} style:--cols={cols} data-long={long ? '' : undefined} bind:this={track} onscroll={look}>
     {#each items as item, i (key(item))}
       <li>{@render card(item, i)}</li>
     {/each}

@@ -1,4 +1,8 @@
-import { EMAIL_SEND_STATUS } from '@codex/constants';
+import {
+  EMAIL_SEND_STATUS,
+  PLATFORM_NAME,
+  PLATFORM_SUPPORT_EMAIL,
+} from '@codex/constants';
 import { schema, TEST_SEND_METADATA } from '@codex/database';
 import {
   BrandingSettingsService,
@@ -102,10 +106,10 @@ export class NotificationsService extends BaseService {
     this.brandingCache = new BrandingCache(); // 5 minute TTL by default
     this.brandTokenResolver = config.brandTokenResolver;
     this.brandDefaults = {
-      platformName: config.defaults?.platformName || 'Codex',
+      platformName: config.defaults?.platformName || PLATFORM_NAME,
       primaryColor: config.defaults?.primaryColor || '#000000',
       secondaryColor: config.defaults?.secondaryColor || '#ffffff',
-      supportEmail: config.defaults?.supportEmail || 'support@codex.io',
+      supportEmail: config.defaults?.supportEmail || PLATFORM_SUPPORT_EMAIL,
       logoUrl: config.defaults?.logoUrl || '',
     };
 
@@ -117,8 +121,8 @@ export class NotificationsService extends BaseService {
     this.emailProvider = config.emailProvider;
 
     this.defaultFrom = {
-      email: config.fromEmail || 'noreply@codex.io',
-      name: config.fromName || 'Codex',
+      email: config.fromEmail || 'noreply@revelations.studio',
+      name: config.fromName || PLATFORM_NAME,
     };
   }
 

@@ -10,17 +10,17 @@
   your password now, a new one (at least 8 characters), "Sign me out on my
   other devices" (ticked), Change password (Saving while it works), Cancel,
   Show the passwords, and Forgotten it? (the reset email, as sign-in's). A
-  wrong password says so under the first field and changes nothing.
+  wrong password says so under the first field and changes nothing. What it
+  does is `$lib/you/change-password.svelte`, shared with the drawn look.
 -->
 <script lang="ts">
   import { page } from '$app/state';
   import { AlertCircleIcon, LockIcon, MailIcon, UserIcon } from '$lib/components/ui/Icon';
-  import { toast } from '$lib/components/ui/Toast';
-  import { forgotPasswordForm } from '$lib/remote/auth.remote';
   import { changeYourPassword } from '$lib/remote/you-profile.remote';
-  import { PASSWORD_MIN } from '$lib/you/password';
   import type { LayoutUser } from '$lib/types';
   import { buildPlatformUrl } from '$lib/utils/subdomain';
+  import { createPasswordChange } from '$lib/you/change-password.svelte';
+  import { PASSWORD_MIN } from '$lib/you/password';
   import * as m from '$paraglide/messages';
   import '$lib/components/membership/membership.css';
 
@@ -35,48 +35,22 @@
   const uid = $props.id();
   const accountHref = $derived(buildPlatformUrl(page.url, '/account'));
 
-  let open = $state(false);
-  let show = $state(false);
-  let failed = $state<'' | 'wrong' | 'short' | 'busy' | 'failed'>('');
   let toggle = $state<HTMLButtonElement | null>(null);
   let first = $state<HTMLInputElement | null>(null);
-  const busy = $derived(changeYourPassword.pending > 0);
 
-  function setOpen(next: boolean) {
-    open = next;
-    show = false;
-    failed = '';
-    requestAnimationFrame(() => (next ? first?.focus() : toggle?.focus()));
-  }
+  const change = createPasswordChange({
+    email: () => user.email,
+    toFirst: () => first?.focus(),
+    toToggle: () => toggle?.focus(),
+  });
 
   const ERRORS = {
+    none: () => m.you_pw_failed(),
     wrong: () => m.you_pw_wrong(),
     short: () => m.you_pw_short(),
     busy: () => m.you_pw_busy(),
     failed: () => m.you_pw_failed(),
   } as const;
-
-  const enhanced = changeYourPassword.enhance(async ({ data, submit }) => {
-    if ((data._newPassword ?? '').length < PASSWORD_MIN) {
-      failed = 'short';
-      return;
-    }
-    failed = '';
-    await submit();
-    const result = changeYourPassword.result;
-    if (result?.ok) {
-      setOpen(false);
-      toast.success(m.you_pw_changed());
-      return;
-    }
-    failed = result?.ok === false ? result.why : 'failed';
-    if (failed === 'wrong') first?.focus();
-  });
-
-  const forgot = forgotPasswordForm.enhance(async ({ submit }) => {
-    await submit();
-    toast.info(m.you_pw_sent({ email: user.email }));
-  });
 </script>
 
 <ul class="mem-rows" aria-labelledby={labelledby}>
@@ -97,43 +71,43 @@
     <button
       type="button"
       class="mem-more"
-      aria-expanded={open}
+      aria-expanded={change.open}
       aria-controls="{uid}-pw-in"
       bind:this={toggle}
-      onclick={() => setOpen(!open)}
+      onclick={() => change.setOpen(!change.open)}
     >
-      {open ? m.you_close() : m.you_change()}
+      {change.open ? m.you_close() : m.you_change()}
     </button>
   </li>
-  {#if open}
+  {#if change.open}
     <li class="mem-panel" id="{uid}-pw-in" data-row="pw-form">
-      <form class="mem-pwform" aria-label={m.you_pw_form()} novalidate aria-busy={busy} {...enhanced}>
+      <form class="mem-pwform" aria-label={m.you_pw_form()} novalidate aria-busy={change.busy} {...change.form}>
         <label class="mem-field">
           <span class="mem-field__label">{m.you_pw_now()}</span>
           <input
-            {...changeYourPassword.fields._currentPassword.as(show ? 'text' : 'password')}
+            {...changeYourPassword.fields._currentPassword.as(change.show ? 'text' : 'password')}
             class="mem-input"
             autocomplete="current-password"
             required
-            readonly={busy}
-            aria-invalid={failed === 'wrong' ? 'true' : undefined}
-            aria-describedby={failed === 'wrong' ? `${uid}-pw-err` : undefined}
+            readonly={change.busy}
+            aria-invalid={change.failed === 'wrong' ? 'true' : undefined}
+            aria-describedby={change.failed === 'wrong' ? `${uid}-pw-err` : undefined}
             bind:this={first}
           />
         </label>
-        {#if failed === 'wrong'}
+        {#if change.failed === 'wrong'}
           <p class="mem-err" id="{uid}-pw-err" role="alert"><AlertCircleIcon /><span>{ERRORS.wrong()}</span></p>
         {/if}
         <label class="mem-field">
           <span class="mem-field__label">{m.you_pw_new()}</span>
           <input
-            {...changeYourPassword.fields._newPassword.as(show ? 'text' : 'password')}
+            {...changeYourPassword.fields._newPassword.as(change.show ? 'text' : 'password')}
             class="mem-input"
             autocomplete="new-password"
             minlength={PASSWORD_MIN}
             required
-            readonly={busy}
-            aria-invalid={failed === 'short' ? 'true' : undefined}
+            readonly={change.busy}
+            aria-invalid={change.failed === 'short' ? 'true' : undefined}
             aria-describedby="{uid}-pw-rule"
           />
         </label>
@@ -142,20 +116,20 @@
           <input {...changeYourPassword.fields.signOutOthers.as('checkbox')} checked />
           <span>{m.you_pw_others()}</span>
         </label>
-        {#if failed && failed !== 'wrong'}
-          <p class="mem-err" role="alert"><AlertCircleIcon /><span>{ERRORS[failed]()}</span></p>
+        {#if change.failed && change.failed !== 'wrong'}
+          <p class="mem-err" role="alert"><AlertCircleIcon /><span>{ERRORS[change.failed]()}</span></p>
         {/if}
         <p class="mem-acts">
-          <button type="submit" class="mem-btn" data-v="primary" disabled={busy}>
-            {#if busy}<span class="mem-spin" aria-hidden="true"></span>{m.you_saving()}{:else}{m.you_pw_save()}{/if}
+          <button type="submit" class="mem-btn" data-v="primary" disabled={change.busy}>
+            {#if change.busy}<span class="mem-spin" aria-hidden="true"></span>{m.you_saving()}{:else}{m.you_pw_save()}{/if}
           </button>
-          <button type="button" class="mem-btn" data-v="quiet" disabled={busy} onclick={() => setOpen(false)}>{m.you_cancel()}</button>
-          <button type="button" class="mem-more" aria-pressed={show} onclick={() => (show = !show)}>
-            {show ? m.you_pw_hide() : m.you_pw_show()}
+          <button type="button" class="mem-btn" data-v="quiet" disabled={change.busy} onclick={() => change.setOpen(false)}>{m.you_cancel()}</button>
+          <button type="button" class="mem-more" aria-pressed={change.show} onclick={change.toggleShow}>
+            {change.show ? m.you_pw_hide() : m.you_pw_show()}
           </button>
         </p>
       </form>
-      <form class="mem-quiet" {...forgot}>
+      <form class="mem-quiet" {...change.forgot}>
         {m.you_pw_forgot()}
         <input type="hidden" name="email" value={user.email} />
         <button type="submit" class="mem-more">{m.you_pw_forgot_link()}</button>

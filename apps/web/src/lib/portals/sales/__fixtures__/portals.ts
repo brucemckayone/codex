@@ -3,7 +3,7 @@
  * hands them over. For tests: the words are made up.
  */
 import type { CourseOffer, JourneyStageView } from '@codex/shared-types';
-import type { KitSection } from '$lib/page-builder/kit';
+import { type KitSection, starterPage } from '$lib/page-builder/kit';
 import type { SalesInput } from '../chapters';
 
 const section = (
@@ -99,6 +99,10 @@ const THREE = [
   stage(1, 'The dark', 'Stay with what is there.', practices(2)),
   stage(2, 'The return', 'Come back up, changed.', practices(2)),
 ];
+const MADE = starterPage({
+  courseTitle: 'The Descent',
+  courseLede: null,
+}).sections;
 const LONG_NAME =
   'Crossing the river that does not want to be crossed before the rains';
 const LONG_LINE =
@@ -226,6 +230,28 @@ export const PORTALS = {
         items: [{ question: LONG_NAME, answer: LONG_LINE.repeat(3) }],
       }),
     ],
+  },
+  /** Its page was made and nobody has written in it. */
+  untouched: { ...base, course: course(), stages: THREE, sections: MADE },
+  /** Half of it is written: who it is for, and who leads. */
+  half: {
+    ...base,
+    course: course(),
+    stages: THREE,
+    sections: MADE.map((made) => {
+      const own = {
+        problem: { heading: 'You have been strong for a long time' },
+        instructor: { name: 'Nell Ashworth' },
+      }[made.type as string];
+      return own ? { ...made, props: { ...made.props, ...own } } : made;
+    }),
+  },
+  /** One way in, at a long price, and one long word where a row of them would be. */
+  dear: {
+    ...base,
+    course: course({ title: 'Transformation' }),
+    stages: THREE.map((s) => ({ ...s, gloss: 'Transformation, slowly.' })),
+    offer: { ...ONCE, purchase: { priceCents: 124999 } },
   },
   /** The price could not be read. */
   unread: { ...base, course: course(), stages: THREE, offer: null },

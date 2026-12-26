@@ -19,7 +19,7 @@
  * keeps only a whole copy).
  */
 
-import { FOCUSES } from '@codex/validation';
+import { coverEngravingWordFor, FOCUSES } from '@codex/validation';
 import {
   countsOf,
   type FrontPortalRow,
@@ -36,6 +36,7 @@ import {
 } from '$lib/front/front-model';
 import type { FrontLoad } from '$lib/front/front-page';
 import { parseStoredOverrides } from '$lib/front/stored-overrides';
+import { lookIn } from '$lib/look/look';
 import type { JourneyCardView } from '$lib/page-builder';
 import { toTopicItem } from '$lib/server/topic-item';
 import type { OrganizationData } from '$lib/types';
@@ -51,12 +52,22 @@ const FRONT_PEOPLE = 12;
  * The rows as sent: what a portal's card draws (`journeyViewEntry`), and the
  * stage names of the lead portal only (H `c.flagship`), which the Front
  * draws by name (H kit/front.js:410). Its course, tiers and subjects no
- * card draws.
+ * card draws; `drawn`, the look's front page names a portal's words and
+ * picture by its course, so that they grow into its own page.
  */
-function portalRowsOf(rows: JourneyCardView[]): FrontPortalRow[] {
+function portalRowsOf(
+  rows: JourneyCardView[],
+  drawn: boolean
+): FrontPortalRow[] {
   const lead = flagshipOf(rows.map(portalOf));
+  // Its word alone: two more addresses a portal took the page over its budget.
+  const engraving = (row: JourneyCardView) => {
+    const word = coverEngravingWordFor(row.coverImageUrl, row.coverEngraving);
+    return word ? { engraving: word } : {};
+  };
   return rows.map((row) => ({
     pageId: row.pageId,
+    ...(drawn ? { courseId: row.courseId } : {}),
     slug: row.slug,
     title: row.title,
     kicker: row.kicker,
@@ -69,6 +80,7 @@ function portalRowsOf(rows: JourneyCardView[]): FrontPortalRow[] {
     practiceCount: row.practiceCount,
     featured: row.featured,
     coverImageUrl: row.coverImageUrl,
+    ...engraving(row),
     world: row.world ?? null,
     lettered: row.lettered === true,
   }));
@@ -100,9 +112,8 @@ export async function loadFront({
       onFail?.(part);
       return fallback;
     };
-  const { focus, lead } = focusAndLead(
-    parseStoredOverrides(org.brandFineTune?.tokenOverrides)
-  );
+  const overrides = parseStoredOverrides(org.brandFineTune?.tokenOverrides);
+  const { focus, lead } = focusAndLead(overrides);
 
   const params = new URLSearchParams({
     orgId: org.id,
@@ -162,7 +173,7 @@ export async function loadFront({
     pieces: drawnPieces(pieces, everyLead ? FOCUSES : [focus]),
     catalogue: catalogueOf(pieces),
     counts: countsOf(stats, pieces, portals.length),
-    portals: portalRowsOf(portals),
+    portals: portalRowsOf(portals, lookIn(org.slug, overrides) === 'drawn'),
     tiers,
     leadTopics: everyLead || lead === 'subjects' ? await topics : null,
     leadPeople: everyLead || lead === 'person' ? await people : null,

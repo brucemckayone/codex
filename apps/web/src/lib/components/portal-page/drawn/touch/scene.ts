@@ -10,7 +10,7 @@ import {
   type Place,
   type Sight,
 } from './measure';
-import { clamp, type Edge, meets, smooth } from './shape';
+import { type Box, clamp, type Edge, meets, smooth } from './shape';
 import {
   type Four,
   type Picture,
@@ -34,6 +34,23 @@ export interface Moment {
   giving: Giving;
   /** How far the first opening has opened, 0 to 1. */
   opened: number;
+  /** Less motion: a picture that comes late is there at once. */
+  still: boolean;
+}
+
+/**
+ * Whether something in this opening lives by itself where the reader can see
+ * it: the tree sways, the mist and the low light go by, a photograph breathes
+ * (and comes slowly when it is late). Bare paper is still: the light on it
+ * changes too little to be seen.
+ */
+export function stirs(n: Shown, screen: Box): boolean {
+  const dx = n.dx ?? 0;
+  if (!meets({ l: n.l + dx, r: n.r + dx, t: n.t, b: n.b }, screen))
+    return false;
+  if (n.pic?.ready || (n.day ?? 0) < 1 || (n.dawn ?? 0) > 0.01) return true;
+  const [, foot, tall, there] = n.tree;
+  return there > 0.01 && foot > screen.t && foot - tall < screen.b;
 }
 
 const NO_TREE: Four = [0, 0, 100, 0];
@@ -443,7 +460,7 @@ export function makeScene(
     }
     const sight = L.sights.get(o.id);
     if (sight) outThere(L, o, n, sight, moment);
-    if (n.pic?.ready)
+    if (n.pic?.ready && !moment.still)
       n.much = (n.much ?? 1) * smooth(0, 500, performance.now() - n.pic.since);
     if (giving.el === o.el && giving.amt > 0.5) {
       n.give = [giving.at, giving.w, giving.amt, L.H * 0.2];

@@ -1,10 +1,18 @@
 // @vitest-environment node
 /** Which move it is, from the two routes and what the pages say. No page here. */
 import { describe, expect, it } from 'vitest';
-import { howOf, pairs, pathOf, plain, wayBack, whichMove } from './which';
+import {
+  howOf,
+  pairs,
+  pathOf,
+  placeOf,
+  plain,
+  wayBack,
+  whichMove,
+} from './which';
 
 const end = (id: string | null) => ({
-  url: new URL('https://org.test/'),
+  url: new URL(`https://org.test/${id ?? ''}`),
   route: { id },
 });
 const HOME = '/_org/[slug]/(space)';
@@ -14,11 +22,9 @@ const go = (from: string | null, to: string | null, more = {}) =>
 
 describe('whichMove', () => {
   it('is ours between any two pages of the space, drawn or not yet', () => {
-    expect(go(HOME, PIECE)).toEqual({ back: false, seen: false });
-    expect(go('/_org/[slug]/(space)/explore', HOME)).toEqual({
-      back: false,
-      seen: false,
-    });
+    const plain = { back: false, seen: false, within: false };
+    expect(go(HOME, PIECE)).toEqual(plain);
+    expect(go('/_org/[slug]/(space)/explore', HOME)).toEqual(plain);
   });
 
   it.each([
@@ -43,6 +49,17 @@ describe('whichMove', () => {
     expect(go(PIECE, HOME, { type: 'popstate', delta: -3 })?.back).toBe(true);
     expect(go(HOME, PIECE, { type: 'popstate', delta: 1 })?.back).toBe(false);
     expect(go(PIECE, HOME, { type: 'link', delta: -1 })?.back).toBe(false);
+  });
+
+  it('knows a step within one page: its address differs only in what is asked', () => {
+    const inside = (query: string) => ({
+      url: new URL(`https://org.test/journeys/bone-deep/dashboard${query}`),
+      route: { id: '/_org/[slug]/(space)/journeys/[journeySlug]/dashboard' },
+    });
+    expect(
+      whichMove({ from: inside('?at=home'), to: inside('?at=breath') })?.within
+    ).toBe(true);
+    expect(whichMove({ from: end(HOME), to: inside('') })?.within).toBe(false);
   });
 
   it('knows when the browser has shown the move itself', () => {
@@ -106,6 +123,7 @@ describe('the way back', () => {
 it('compares an address without its last slash, and words without their dress', () => {
   expect(pathOf({ pathname: '/explore/' })).toBe('/explore');
   expect(pathOf({ pathname: '/' })).toBe('/');
+  expect(placeOf(new URL('https://org.test/a/?at=home'))).toBe('/a?at=home');
   expect(plain('  The long\n breath. ')).toBe(plain('the Long breath'));
   expect(plain('The long breath')).not.toBe(plain('The short breath'));
 });

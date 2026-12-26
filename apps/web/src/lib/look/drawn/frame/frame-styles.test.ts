@@ -104,3 +104,59 @@ it('a page’s pinned row is told how tall the drawn bar is, over the layout’s
   const strongest = Math.max(...theirs.map((rule) => strength(rule.selector)));
   expect(strength(ours[0]?.selector ?? '')).toBeGreaterThan(strongest + 1);
 });
+
+describe('what plays, on a phone', () => {
+  const DOCK = rulesOf(read('..', 'styles', 'dock.css'));
+  const phone = (selector: string) =>
+    DOCK.filter(
+      (rule) =>
+        rule.selector === selector &&
+        rule.within.some((at) => at.includes('max-width: 63.99rem'))
+    );
+  const said = (selector: string, property: string) =>
+    phone(selector)
+      .map((rule) => says(rule, property))
+      .filter((value) => value !== undefined);
+
+  it('stands in a slot with a height, for it and a banner fill what they are given', () => {
+    expect(said('.dr-slot', 'height')).toEqual(['var(--s)']);
+    const computer = DOCK.filter(
+      (rule) =>
+        rule.selector === '.dr-slot' &&
+        rule.within.includes('@media (min-width: 64rem)')
+    );
+    expect(computer.map((rule) => says(rule, 'height'))).toEqual(['2.75rem']);
+  });
+
+  it('has the kinds’ height beside them', () => {
+    const slot = '.dr-foot[data-kinds]:not([data-small]) .dr-slot';
+    expect(said(slot, 'height')).toEqual(
+      said('.dr-foot[data-kinds] .dr-act__parts', 'height')
+    );
+    expect(said(slot, 'height')).toEqual(['2.75rem']);
+  });
+
+  it('is not under Search, which takes a press only where it is seen', () => {
+    expect(said('.dr-dock__find', 'pointer-events')).toEqual(['none']);
+    expect(said('.dr-dock__find::before', 'pointer-events')).toEqual(['auto']);
+  });
+
+  it('gives Pause and Stop a finger’s room, past what is seen of them', () => {
+    const player = rulesOf(
+      read('../../../components/player/NowPlaying.svelte').replace(
+        /^[\s\S]*<style>/,
+        ''
+      )
+    );
+    const room = player.find(
+      (rule) => rule.selector === '.np--slot .np__btn::after'
+    );
+    expect(room && says(room, 'inset')).toContain('--tap-target-min');
+  });
+
+  it('leaves each kind a finger’s width', () => {
+    expect(said('.dr-foot[data-kinds] .dr-act__a', 'min-width')).toEqual([
+      'var(--tap)',
+    ]);
+  });
+});

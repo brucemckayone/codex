@@ -26,8 +26,10 @@
   import { startPracticeInTap } from '$lib/portals/inside/start';
   import { createWalk, type WalkOpened } from '$lib/portals/inside/walk.svelte';
   import * as m from '$paraglide/messages';
+  import { createSteps } from '../move/steps';
   import Finished from '../portal/Finished.svelte';
   import Home from '../portal/Home.svelte';
+  import PathDrawer from '../portal/PathDrawer.svelte';
   import Practice from '../portal/Practice.svelte';
   import { finishedBy, onwardFrom, type PathRing, ringsOf } from '../portal/words';
 
@@ -38,10 +40,15 @@
   const hosted = hasPlayerHost();
 
   let root = $state<HTMLElement>();
+  /** A move inside it is no navigation: the look is asked to draw it here. */
+  const steps = createSteps();
+  onMount(steps.watch);
 
   const walk = createWalk(
     props,
     {
+      leaving: (next, { back, event }) =>
+        steps.leave({ from: walk.hrefOf(walk.view), to: walk.hrefOf(next), back, event }),
       moved,
       marked,
       // Finished somewhere else: told here once, from its last practice on.
@@ -84,6 +91,7 @@
       // One that is done and stands still does not follow them about.
       const over = was !== null && was !== onScreen && player.piece?.id === was && player.paused;
       if (over && walk.path.list.some((x) => x.contentId === was && x.state === 'done')) player.close();
+      steps.land();
     });
   }
 
@@ -107,6 +115,14 @@
     walk.go({ kind: 'practice', n }, event);
   }
 
+  // ── The path, on a phone ──
+  let drawer = $state(false);
+  let opener = $state<HTMLElement>();
+  function onpath(from: HTMLElement) {
+    opener = from;
+    drawer = true;
+  }
+
   // ── Done, and not done ──
   /** Where they were in the one they say is done; one that ended was at its end. */
   let pressedAt: number | null = null;
@@ -122,6 +138,8 @@
       walk.markDone(n);
       return;
     }
+    // What was said of it is no longer so; the toast says what is.
+    tell('');
     if (await walk.markNotDone(n)) toast.add({ variant: 'neutral', title: m.drawn_inside_not_done() });
     else toast.error(m.drawn_inside_not_taken());
   }
@@ -181,9 +199,9 @@
     return momentOf(was, path, x, 0, false);
   }
 
-  function answer(what: 'on' | 'up' | 'stay', event?: MouseEvent) {
+  async function answer(what: 'on' | 'up' | 'stay', event?: MouseEvent) {
     // It stands over the page until the next one is there.
-    if (what === 'up') void goto('/portals');
+    if (what === 'up') await goto('/portals').catch(() => {});
     else if (what === 'on' && moment?.next && event) start(moment.next.n, event);
     else moment = null;
   }
@@ -192,7 +210,7 @@
 <div class="dr-page dr-portal" bind:this={root}>
   <!-- An each of one, never an {#if}: in async mode its child would read the next view first. -->
   {#each walk.here ? [walk.here] : [] as here (here.contentId)}
-    <Practice {walk} practice={here} {course} orgId={props.orgId} calm={moment !== null} ondone={toggle} />
+    <Practice {walk} practice={here} {course} orgId={props.orgId} calm={moment !== null} ondone={toggle} {onpath} />
   {:else}
     <Home {walk} {course} orgId={props.orgId} {more} calm={moment !== null} onstart={start} onsee={() => (moment = lastOf(walk.path))} />
   {/each}
@@ -209,5 +227,6 @@
       onanswer={answer}
     />
   {/each}
+  <PathDrawer {walk} {course} bind:open={drawer} {opener} />
   <p class="hid" id="{uid}-say" role="status">{say}</p>
 </div>

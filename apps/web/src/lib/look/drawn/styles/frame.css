@@ -1,7 +1,8 @@
 /*
-  The drawn frame: the panel at the side (from 1024), the phone's top bar and
-  Menu (below it), and the room the page keeps for them. The dock and the bar
-  at the foot are in dock.css. See `../frame/`.
+  The drawn frame: the panel at the side (from 1024), the phone's top bar
+  (below it), and the room the page keeps for them. The dock and the bar at
+  the foot are in dock.css, and the name and the Menu, which a visitor has
+  too, in menu.css. See `../frame/`.
 
   The app's own names for the frame's sizes are given their drawn values here
   (`--app-sidebar-width…`, `--frame-top-h`), so the page's column, its pinned
@@ -22,12 +23,6 @@
   }
 }
 
-.org-layout[data-look='drawn'] :focus-visible {
-  outline: 2.5px solid var(--color-focus);
-  outline-offset: 5px;
-  border-radius: 13px 17px 12px 19px / 18px 12px 20px 13px;
-}
-
 /* The page stands on the layout's own paper, and keeps clear of the dock. */
 .org-layout[data-look='drawn'][data-frame='inside'][data-look] .org-main:not(.org-main--studio) {
   background: none;
@@ -36,40 +31,6 @@
 
 .org-layout[data-look='drawn'][data-frame='inside'][data-land] .org-main:not(.org-main--studio) {
   padding-bottom: calc(max(var(--land-h), var(--dock)) + var(--gap-8) + env(safe-area-inset-bottom, 0px));
-}
-
-/* ── The mark and the name ── */
-/* A long name takes two lines, then is cut: it never grows past its row. */
-.dr-me > span {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  min-width: 0;
-  overflow: hidden;
-  line-height: 1.15;
-}
-
-.dr-me {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.65rem;
-  min-height: var(--tap);
-  font: 600 1.2rem / 1 var(--font-heading);
-  letter-spacing: 0.01em;
-  color: inherit;
-  text-decoration: none;
-}
-
-.dr-mark {
-  flex: none;
-  width: 2.25rem;
-  height: 2.25rem;
-  overflow: visible;
-}
-
-.dr-mark path {
-  fill: var(--color-line);
 }
 
 /* ── A small dot: something is saved, or a payment needs them ── */
@@ -86,12 +47,6 @@
   width: 0.75rem;
   height: 0.75rem;
   background: var(--color-interactive);
-}
-
-/* What fits the light they are in: both are in the page (ThemeButton). */
-[data-theme='dark'] .dr-when-light,
-:root:not([data-theme='dark']) .dr-when-dark {
-  display: none;
 }
 
 /* ── The panel ── */
@@ -223,8 +178,7 @@
   color: var(--color-heading);
 }
 
-.dr-panel__a:is(:hover, [aria-current]) .ink-under::after,
-.dr-menu [aria-current] .ink-under::after {
+.dr-panel__a:is(:hover, [aria-current]) .ink-under::after {
   clip-path: inset(0);
 }
 
@@ -469,66 +423,6 @@
   }
 }
 
-/* ── The Menu button: two strokes ── */
-.dr-burger {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.6rem;
-  min-height: var(--tap);
-  padding: 0 0.2rem;
-  border: 0;
-  background: none;
-  font: 500 1.0625rem / 1 var(--font-body);
-  color: inherit;
-  cursor: pointer;
-}
-
-.dr-burger i {
-  position: relative;
-  width: 1.35rem;
-  height: 0.7rem;
-}
-
-.dr-burger i::before,
-.dr-burger i::after {
-  content: '';
-  position: absolute;
-  inset-inline: 0;
-  height: 2px;
-  border-radius: 2px;
-  background: currentColor;
-}
-
-.dr-burger i::before {
-  top: 0;
-  transform: rotate(-1.5deg);
-}
-
-.dr-burger i::after {
-  bottom: 0;
-  right: 22%;
-  transform: rotate(1.2deg);
-}
-
-.dr-burger[data-shut] i::before {
-  top: 50%;
-  transform: rotate(43deg);
-}
-
-.dr-burger[data-shut] i::after {
-  top: 50%;
-  right: 0;
-  bottom: auto;
-  transform: rotate(-46deg);
-}
-
-.dr-burger .dr-dot {
-  position: absolute;
-  top: 0.35rem;
-  right: -0.3rem;
-}
-
 /* ── The phone's top bar ── */
 @media (max-width: 63.99rem) {
   /* Twice the look: the layout's own rule for it is as strong as one, and later. */
@@ -621,111 +515,35 @@
   fill: var(--color-line);
 }
 
-/* ── The Menu: a whole screen of the places, on its own paper (Menu.svelte) ── */
-.dr-menu {
-  --grain: url('../art/ground/grain-paper.avif');
-  display: flex;
-  flex-direction: column;
-  min-height: 100dvh;
-  padding: 0.9rem var(--space-page) 1.6rem;
+/* ── Search while its code comes: the paper, the field's own line, and a few
+   lines of words. Its own sheet is on its way too, so this is here. ── */
+.org-layout[data-look='drawn'] .srw {
   background: var(--color-background) var(--grain) 0 0 / 420px;
-  color: var(--color-text);
-  font: 400 var(--text-base) / var(--leading-normal) var(--font-body);
 }
 
-[data-theme='dark'] .dr-menu {
-  --grain: url('../art/ground/grain-dark.avif');
-}
-
-.dr-menu :focus-visible {
-  outline: 2.5px solid var(--color-focus);
-  outline-offset: 5px;
-  border-radius: 13px 17px 12px 19px / 18px 12px 20px 13px;
-}
-
-.dr-menu__top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.dr-menu .dr-me {
-  color: var(--color-heading);
-}
-
-.dr-menu nav {
-  margin: auto 0;
-}
-
-.dr-menu ul {
-  display: grid;
-  gap: 0.2rem;
-}
-
-/* The app's space under every item: the look's reset is for what is inside the layout. */
-.dr-menu li {
-  margin: 0;
-}
-
-.dr-menu nav a {
-  display: block;
-  padding: 0.55rem 0;
-  color: inherit;
-  text-decoration: none;
-}
-
-.dr-menu nav b {
-  display: flex;
-  align-items: flex-start;
-  width: fit-content;
-  font: 500 clamp(1.9rem, 9.4vw, 2.7rem) / 1.02 var(--font-heading);
-  letter-spacing: -0.03em;
-  color: var(--color-heading);
-}
-
-.dr-menu nav .dr-dot {
-  margin: 0.5rem 0 0 0.6rem;
-}
-
-.dr-menu nav a > span {
-  display: block;
-  margin-top: 0.2rem;
-  font-size: var(--text-sm);
-}
-
-.dr-menu__end {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 2rem;
-  padding-top: 1rem;
-}
-
-.dr-menu__out,
-.dr-menu__out > span[class] {
-  align-items: center;
-  gap: 0.7rem;
-}
-
-.dr-menu__out {
-  display: inline-flex;
-  min-height: var(--tap);
-  padding: 0;
+.org-layout[data-look='drawn'] .srw :is(.srw__top, .srw__main) {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: calc(var(--width-page) + 2 * var(--space-page));
+  margin-inline: auto;
+  padding: 1.6rem var(--space-page) 1.1rem;
   border: 0;
-  background: none;
-  font: inherit;
-  color: inherit;
-  cursor: pointer;
 }
 
-:root:not([data-theme='dark']) .dr-menu__out .dr-when-light,
-[data-theme='dark'] .dr-menu__out .dr-when-dark {
-  display: inline-flex;
+.org-layout[data-look='drawn'] .srw .srw__field {
+  height: var(--tap);
+  border-radius: 0;
+  background: var(--color-line);
+  -webkit-mask: var(--ink-rule) 0 100% / 100% 0.9rem no-repeat;
+  mask: var(--ink-rule) 0 100% / 100% 0.9rem no-repeat;
 }
 
-@media (max-width: 17em) {
-  .dr-menu nav b {
-    font-size: 1.6rem;
-  }
+.org-layout[data-look='drawn'] .srw :is(.srw__cancel, .srw__scope, .srw__covers, .srw__pic) {
+  display: none;
+}
+
+.org-layout[data-look='drawn'] .srw .srw__row {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 @media (prefers-reduced-motion: reduce) {

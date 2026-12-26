@@ -1,0 +1,171 @@
+/**
+ * Cinema and the whole screen: what they do to the page round the film, and
+ * that all of it is put back, however they end.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { room } from './room.svelte';
+
+const html = document.documentElement;
+const layout = () => document.querySelector('.org-layout') as HTMLElement;
+const film = () => document.querySelector('.film') as HTMLElement;
+const inert = () =>
+  [...document.querySelectorAll<HTMLElement>('body *')]
+    .filter((el) => el.inert)
+    .map((el) => el.id);
+let leave: () => void;
+
+function page(ground = '') {
+  document.body.innerHTML = `
+    <div id="app"><div class="org-layout" ${ground}>
+      <nav id="panel"></nav>
+      <main id="main"><article id="piece"><div id="stage"><div class="film"><video></video></div></div><header id="words"></header></article></main>
+      <footer id="foot"></footer>
+    </div></div><div id="toasts"></div>`;
+  leave = room.stand(film(), true);
+}
+
+let full: Element | null = null;
+beforeEach(() => {
+  full = null;
+  vi.useFakeTimers();
+  vi.stubGlobal('scrollTo', vi.fn());
+  vi.stubGlobal('matchMedia', () => ({ matches: false }));
+  Object.defineProperty(document, 'fullscreenElement', {
+    configurable: true,
+    get: () => full,
+  });
+  html.requestFullscreen = vi.fn(async () => {
+    full = html;
+  });
+  document.exitFullscreen = vi.fn(async () => {
+    full = null;
+  });
+});
+afterEach(() => {
+  room.set(null);
+  leave();
+  document.body.innerHTML = '';
+  Reflect.deleteProperty(document, 'fullscreenElement');
+  Reflect.deleteProperty(html, 'requestFullscreen');
+  Reflect.deleteProperty(document, 'exitFullscreen');
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe('cinema', () => {
+  it('is the page gone dark, and nothing on it is taken away', () => {
+    page();
+    room.toggle('cinema');
+    expect(html.dataset.room).toBe('cinema');
+    expect(layout().dataset.ground).toBe('dark');
+    expect(inert()).toEqual([]);
+    expect(html.requestFullscreen).not.toHaveBeenCalled();
+    room.toggle('cinema');
+    expect(html.dataset.room).toBeUndefined();
+    expect(layout().hasAttribute('data-ground')).toBe(false);
+  });
+
+  it('gives back the ground the page had', () => {
+    page('data-ground="dark"');
+    room.set('cinema');
+    room.set(null);
+    expect(layout().dataset.ground).toBe('dark');
+  });
+
+  it('is not a recording’s', () => {
+    page();
+    room.set('cinema');
+    leave();
+    room.set(null);
+    page();
+    room.set('cinema');
+    leave = room.stand(film(), false);
+    expect(room.is).toBeNull();
+  });
+});
+
+describe('the whole screen', () => {
+  it('leaves the film alone in reach, and asks the browser for all of it', async () => {
+    page();
+    room.set('full');
+    expect(inert()).toEqual(['panel', 'words', 'foot']);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(html.requestFullscreen).toHaveBeenCalledTimes(1);
+    room.set(null);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(inert()).toEqual([]);
+    expect(document.exitFullscreen).toHaveBeenCalledTimes(1);
+  });
+
+  it('goes from cinema to it and leaves nothing of cinema', () => {
+    page();
+    room.set('cinema');
+    room.set('full');
+    expect(layout().hasAttribute('data-ground')).toBe(false);
+    room.set('cinema');
+    expect(inert()).toEqual([]);
+  });
+
+  it('ends when the browser’s own does, and at Escape, but a panel closes first', () => {
+    page();
+    room.set('full');
+    full = null;
+    document.dispatchEvent(new Event('fullscreenchange'));
+    expect(room.is).toBeNull();
+    room.set('full');
+    const panel = document.body.appendChild(document.createElement('div'));
+    panel.setAttribute('role', 'dialog');
+    const pressEscape = () =>
+      dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    pressEscape();
+    expect(room.is).toBe('full');
+    // One that is kept there unseen is not in the way: Search's screen is.
+    panel.hidden = true;
+    pressEscape();
+    expect(room.is).toBeNull();
+  });
+
+  it('of a film on an iPhone is the phone’s own', () => {
+    page();
+    Reflect.deleteProperty(html, 'requestFullscreen');
+    const enter = vi.fn();
+    Object.assign(document.querySelector('video') as object, {
+      webkitEnterFullscreen: enter,
+    });
+    room.set('full');
+    expect(enter).toHaveBeenCalledTimes(1);
+    expect(room.is).toBeNull();
+  });
+});
+
+describe('the page goes', () => {
+  it('and the room with it', () => {
+    page();
+    room.set('full');
+    leave();
+    expect(room.is).toBeNull();
+    expect(inert()).toEqual([]);
+  });
+
+  it('but Up next keeps it for its own page', () => {
+    page();
+    room.set('cinema');
+    dispatchEvent(new CustomEvent('player:follow', { detail: '/content/b' }));
+    leave();
+    expect(room.is).toBe('cinema');
+    page();
+    expect(layout().dataset.ground).toBe('dark');
+    vi.advanceTimersByTime(5000);
+    expect(room.is).toBe('cinema');
+  });
+
+  it('and does not keep it for ever', () => {
+    page();
+    room.set('cinema');
+    dispatchEvent(new CustomEvent('player:follow', { detail: '/content/b' }));
+    leave();
+    vi.advanceTimersByTime(5000);
+    expect(room.is).toBeNull();
+    expect(html.dataset.room).toBeUndefined();
+  });
+});

@@ -48,7 +48,7 @@
           {#each list.slice(0, SIDEBAR_PORTALS_SHOWN) as portal (portal.id)}
             <li>
               <a class="dr-panel__p" href={buildJourneyUrl(page.url, portal, { surface: 'dashboard' })}>
-                <Rings stages={stagesOf(portal)} width={WIDTH} />
+                <Rings stages={stagesOf(portal)} width={WIDTH} travels="drawing:portal/{portal.id}" />
                 <span><b>{portal.title}</b>{portal.howFar}</span>
               </a>
             </li>

@@ -9,6 +9,7 @@
 -->
 <script lang="ts">
   import { getThumbnailSrcset } from '$lib/utils/image';
+  import { ownPicture } from './own-picture';
 
   interface Props {
     engraving?: { paper: string; dark: string } | null;
@@ -28,6 +29,7 @@
   const paper = $derived(ok(engraving?.paper));
   const dark = $derived(ok(engraving?.dark));
   const photo = $derived(!paper || !dark ? ok(cover) : null);
+  const photos = $derived((photo && getThumbnailSrcset(photo)) || undefined);
   function lost(url: string) {
     failed = [...failed, url];
     if (!photo && !(paper && dark)) onlost?.();
@@ -38,7 +40,8 @@
   <img
     class="dr-eng dr-eng--photo"
     src={photo}
-    srcset={getThumbnailSrcset(photo) || undefined}
+    srcset={photos}
+    {@attach ownPicture(photo, photos)}
     {sizes}
     alt=""
     decoding="async"
@@ -47,7 +50,7 @@
   />
 {:else if paper && dark}
   {#if on === 'page'}
-    <img class="dr-eng dr-eng--paper" src={paper} width="960" height="640" alt="" decoding="async" loading={eager ? 'eager' : 'lazy'} onerror={() => lost(paper)} />
+    <img class="dr-eng dr-eng--paper" src={paper} {@attach ownPicture(paper)} width="960" height="640" alt="" decoding="async" loading={eager ? 'eager' : 'lazy'} onerror={() => lost(paper)} />
   {/if}
-  <img class="dr-eng dr-eng--dark" data-on={on} src={dark} width="960" height="640" alt="" decoding="async" loading={eager && on === 'dark' ? 'eager' : 'lazy'} onerror={() => lost(dark)} />
+  <img class="dr-eng dr-eng--dark" data-on={on} src={dark} {@attach ownPicture(dark)} width="960" height="640" alt="" decoding="async" loading={eager && on === 'dark' ? 'eager' : 'lazy'} onerror={() => lost(dark)} />
 {/if}
