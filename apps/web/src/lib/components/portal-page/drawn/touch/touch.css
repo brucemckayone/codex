@@ -1544,6 +1544,11 @@
     .bar ol.roomy {
       display: none;
     }
+    /* As narrow as they are drawn, so that the price beside them stays on one line. */
+    .bar li a {
+      min-width: 0;
+      width: clamp(27px, 9vw, 44px);
+    }
     .bar .way {
       min-width: 0;
       font-size: 0.9688rem;
