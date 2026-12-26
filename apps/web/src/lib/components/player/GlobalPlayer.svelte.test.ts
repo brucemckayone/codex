@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { getStreamingUrl } from '$lib/remote/library.remote';
 import {
   flushSync,
   mount,
@@ -106,6 +107,30 @@ describe('GlobalPlayer — the piece changes under it', () => {
     expect(g.__mediaStubMounts).toBe(1);
     // The small player's words follow the piece, never left on the old one.
     expect(document.querySelector('.gp__words b')?.textContent).toBe('Piece b');
+    unmount(host);
+  });
+
+  test('a film keeps its own name until the next one’s is there: its place is kept by it', async () => {
+    let answer: (read: unknown) => void = () => {};
+    vi.mocked(getStreamingUrl).mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }) as never
+    );
+    const host = await mountHost();
+    player.start(piece('a'), { stream: stream('a') });
+    flushSync();
+    const film = await started('a');
+
+    player.start(piece('b'));
+    flushSync();
+    expect(film?.dataset.contentId).toBe('a');
+    expect(film?.dataset.src).toBe('https://cdn.test/a/index.m3u8');
+    expect(document.querySelector('.gp__words b')?.textContent).toBe('Piece b');
+
+    answer({ streamingUrl: 'https://cdn.test/b/index.m3u8' });
+    expect(await started('b')).toBe(film);
+    expect(film?.dataset.src).toBe('https://cdn.test/b/index.m3u8');
     unmount(host);
   });
 
