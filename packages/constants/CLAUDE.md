@@ -50,7 +50,7 @@ getCookieConfig(env?, host?, options?)  // lives in @codex/urls (cookie-config.t
 // domain=.lvh.me in dev when host contains lvh.me
 
 COOKIES.SESSION_NAME  // 'codex-session'
-COOKIES.SESSION_MAX_AGE  // 604800s (7 days)
+COOKIES.SESSION_MAX_AGE  // 2592000s (30 days)
 COOKIES.TOKEN_MAX_AGE    // 300s (5 minutes)
 ```
 
