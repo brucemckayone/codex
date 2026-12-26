@@ -54,6 +54,15 @@ describe('a piece', () => {
     expect(leaves({ published: true })).toBe(false);
   });
 
+  it('is not made older by what the chooser found before', async () => {
+    const { pieces } = open();
+    await pieces.publish('a');
+    pieces.meet(piece({ id: 'a', published: false }));
+    pieces.meet(piece({ id: 'n', title: 'New' }));
+    expect(pieces.named.a?.published).toBe(true);
+    expect(pieces.named.n?.title).toBe('New');
+  });
+
   it('is published once, however often it is pressed', async () => {
     const { pieces, publishPiece } = open();
     const first = pieces.publish('a');

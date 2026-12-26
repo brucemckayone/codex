@@ -361,6 +361,24 @@ describe('moving by keys', () => {
     expect(path()).toBe('B: A:a');
   });
 
+  it('gives the cursor to the grip where it stands now, before the next key', () => {
+    show([stage('1', 'A'), stage('2', 'B')]);
+    const grip = el('[data-grip="1"]');
+    // A browser takes the cursor from what is moved in the page, so one that
+    // was given before the move is lost with it.
+    const order: string[] = [];
+    grip.focus = () =>
+      order.push(
+        [...document.querySelectorAll<HTMLElement>('[data-stage]')]
+          .map((s) => s.dataset.stage)
+          .join('')
+      );
+    grip.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })
+    );
+    expect(order).toEqual(['21']);
+  });
+
   it('loses no key of two that come at once', () => {
     const { path } = show([stage('1', 'A'), stage('2', 'B'), stage('3', 'C')]);
     el('[data-grip="1"]').focus();
@@ -380,11 +398,101 @@ describe('moving by keys', () => {
   });
 });
 
+describe('carrying by hand', () => {
+  const point = (
+    type: string,
+    what: EventTarget,
+    x: number,
+    y: number,
+    pointerType = 'mouse'
+  ) => {
+    const event = new MouseEvent(type, {
+      clientX: x,
+      clientY: y,
+      bubbles: true,
+    });
+    Object.assign(event, { pointerId: 1, pointerType });
+    what.dispatchEvent(event);
+    flushSync();
+  };
+  /** Stages lie 100 under each other, and what is in them 40 under their top. */
+  const lay = () => {
+    Element.prototype.getBoundingClientRect = function (this: HTMLElement) {
+      const at = [...document.querySelectorAll('[data-stage]')].findIndex((s) =>
+        s.contains(this)
+      );
+      const whole = 'stage' in this.dataset;
+      // The pieces of a strip are 50 wide, beside each other.
+      if ('piece' in this.dataset) {
+        const k = [...(this.parentElement?.children ?? [])].indexOf(this);
+        return new DOMRect(k * 50, at * 100 + 40, 50, 40);
+      }
+      return new DOMRect(0, at * 100 + (whole ? 0 : 40), 300, whole ? 100 : 40);
+    };
+  };
+  const real = Element.prototype.getBoundingClientRect;
+  afterEach(() => {
+    Element.prototype.getBoundingClientRect = real;
+  });
+  const rows = () => document.querySelectorAll('[data-row]').length;
+  const two = () => show([stage('1', 'A', 'a'), stage('2', 'B', 'b')]);
+
+  it('folds every stage while one is in the hand, and opens them after', async () => {
+    const { path } = two();
+    lay();
+    expect(rows()).toBe(1);
+    point('pointerdown', el('[data-grip="1"]'), 10, 10);
+    point('pointermove', window, 10, 60);
+    await settle();
+    expect(rows()).toBe(0);
+    expect(el('.hand').textContent).toContain('A');
+    point('pointermove', window, 10, 190);
+    await new Promise((r) => setTimeout(r, 40));
+    point('pointerup', window, 10, 190);
+    expect(path()).toBe('B:b A:a');
+    expect(rows()).toBe(1);
+    expect(el('.hand')).toBeNull();
+  });
+
+  it('from a strip is no press on it: the stage stays folded', async () => {
+    const { path } = show([stage('1', 'A', 'a'), stage('2', 'B', 'bc')]);
+    lay();
+    const strip = el('[data-piece=c]');
+    point('pointerdown', strip, 75, 150);
+    point('pointermove', window, 10, 150);
+    await new Promise((r) => setTimeout(r, 40));
+    point('pointerup', window, 10, 150);
+    strip.click();
+    await settle();
+    expect(path()).toBe('A:a B:cb');
+    expect(el('[data-stage="2"]').dataset.open).toBeUndefined();
+    // The next press is a press again.
+    await press(strip);
+    expect(el('[data-stage="2"]').dataset.open).toBe('');
+  });
+
+  it('is not begun by a finger on a strip, which moves the page', async () => {
+    const { path } = two();
+    lay();
+    point('pointerdown', el('[data-piece=b]'), 10, 150, 'touch');
+    point('pointermove', window, 10, 60, 'touch');
+    await settle();
+    expect(el('.hand')).toBeNull();
+    point('pointerup', window, 10, 60, 'touch');
+    expect(path()).toBe('A:a B:b');
+    // By its grip it is.
+    point('pointerdown', el('[data-grip="1 a"]'), 10, 50, 'touch');
+    point('pointermove', window, 10, 150, 'touch');
+    await settle();
+    expect(el('.hand').textContent).toContain('The long exhale');
+  });
+});
+
 describe('choosing', () => {
   const FOUND = [
     piece('n', { inPortals: [{ id: 'other', title: 'Bone deep' }] }),
     piece('b', { title: 'Salt' }),
-    piece('u', { published: false, inPortals: [{ id: 'p1', title: 'x' }] }),
+    piece('u', { published: false }),
   ];
 
   it('happens beside the path, says where each piece is, and lands at once', async () => {
@@ -407,6 +515,23 @@ describe('choosing', () => {
     expect(pieceIn('Salt').getAttribute('aria-pressed')).toBe('true');
     await press(pieceIn('Salt'));
     expect(path()).toBe('A:an B:');
+  });
+
+  it('does not say of this portal that a piece is also in it', async () => {
+    const here = { id: `p${portal + 1}`, title: 'This very one' };
+    const [one, two] = [
+      { id: 'o1', title: 'Bone deep' },
+      { id: 'o2', title: 'Salt' },
+    ];
+    show([stage('1', 'A')], {}, [
+      piece('n', { inPortals: [here] }),
+      piece('m', { inPortals: [here, one, two] }),
+    ]);
+    await press(button('Add practices'));
+    expect(pieceIn('Piece n').textContent).not.toContain('Also in');
+    expect(pieceIn('Piece m').textContent).toContain(
+      'Also in Bone deep and 1 more'
+    );
   });
 
   it('goes into the stage that is picked there', async () => {

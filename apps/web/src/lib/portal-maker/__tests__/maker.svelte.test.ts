@@ -167,6 +167,45 @@ describe('what it still wants', () => {
   });
 });
 
+describe('its pieces', () => {
+  const found = {
+    id: 'n',
+    title: 'Salt',
+    kind: 'video' as const,
+    minutes: 9,
+    picture: null,
+    published: true,
+    free: false,
+    inPortals: [],
+  };
+  const titles = ({ shown }: Maker) =>
+    shown.input.stages.flatMap((s) => s.practices.map((p) => p.title));
+
+  it('chosen since it was opened are on the page beside it, and are not missing', () => {
+    const { portal } = start();
+    portal.pieces.meet(found);
+    portal.desk.edit((doc) => {
+      doc.stages[0]?.practices.push({ content: 'n', tryIt: false });
+    });
+    expect(titles(portal)).toEqual(['The long exhale', 'Salt']);
+    expect(portal.wants).toEqual([]);
+  });
+
+  it('come with a version that is taken from somewhere else', async () => {
+    const { portal, server } = start();
+    const theirs = structuredClone(LIVE);
+    theirs.stages[0]?.practices.push({ content: 'n', tryIt: false });
+    server.read.mockResolvedValueOnce(
+      opened({
+        draft: theirs,
+        pieces: { a: piece, n: { ...piece, title: 'Salt' } },
+      })
+    );
+    await portal.takeTheirs();
+    expect(titles(portal)).toEqual(['The long exhale', 'Salt']);
+  });
+});
+
 describe('beside the draft', () => {
   it('its cover’s address and drawings, everybody inside, and which page draws it', () => {
     const { portal } = start();

@@ -149,7 +149,7 @@ export function createPieces({ desk, server, known }: PiecesOptions) {
         troubles = { ...troubles, [id]: answer.message ?? null };
         return false;
       }
-      tell(id, { published: true, leavesLibrary: false });
+      tell(id, { published: true });
       return true;
     },
 
