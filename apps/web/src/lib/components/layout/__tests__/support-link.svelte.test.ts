@@ -8,6 +8,7 @@
  * reactive double.
  */
 
+import { PLATFORM_NAME } from '@codex/constants';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { LayoutUser } from '$lib/types';
 import * as m from '$paraglide/messages';
@@ -44,6 +45,17 @@ const supportLink = () =>
   );
 
 describe('the rail', () => {
+  test('begins with the platform’s own name', () => {
+    setPage('/');
+    component = mount(SidebarRail, {
+      target: document.body,
+      props: { variant: 'platform', user: null },
+    });
+    flushSync();
+    const home = document.querySelector('a[aria-label="Home"]');
+    expect(home?.textContent?.trim()).toBe(PLATFORM_NAME);
+  });
+
   test.each([
     ['the platform owner', user('platform_owner'), true],
     ['a creator', user('creator'), false],

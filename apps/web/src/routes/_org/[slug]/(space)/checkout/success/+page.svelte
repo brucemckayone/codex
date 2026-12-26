@@ -6,6 +6,7 @@
   its own drawing of it (`data.drawn`), with the same props.
 -->
 <script lang="ts">
+  import { ownerName } from '$lib/utils/page-title';
   import { page } from '$app/state';
   import { buildContentUrl, buildPlatformUrl } from '$lib/utils/subdomain';
   import { CheckoutSuccess } from '$lib/components/ui/CheckoutSuccess';
@@ -44,12 +45,12 @@
     browseUrl: '/explore',
     libraryUrl: '/library',
     paymentHistoryUrl: buildPlatformUrl(page.url, '/account/payment'),
-    titleSuffix: data.org?.name ?? 'Codex'
+    titleSuffix: ownerName(data.org)
   });
 </script>
 
 {#if data.drawn}
-  <data.drawn.Page {...given} />
+  <data.drawn.Page {...given} org={data.org} />
 {:else}
   <CheckoutSuccess {...given} />
 {/if}

@@ -63,13 +63,35 @@ describe('the recommended plan', () => {
   });
 });
 
-it('comes back from signing in to the same plan and billing', () => {
-  const url = new URL(signInToSubscribe('/pricing', 'a&b', 'year'), 'http://t');
-  expect(url.pathname).toBe('/login');
-  const back = new URL(url.searchParams.get('redirect') ?? '', 'http://t');
-  expect(back.pathname).toBe('/pricing');
-  expect(back.searchParams.get('tierId')).toBe('a&b');
-  expect(back.searchParams.get('billingInterval')).toBe('year');
+describe('back from signing in', () => {
+  const backFrom = (address: string) => {
+    const url = new URL(
+      signInToSubscribe(new URL(address, 'http://t'), 'a&b', 'year'),
+      'http://t'
+    );
+    expect(url.pathname).toBe('/login');
+    return new URL(url.searchParams.get('redirect') ?? '', 'http://t');
+  };
+
+  it('is to the same plan and billing', () => {
+    const back = backFrom('/pricing');
+    expect(back.pathname).toBe('/pricing');
+    expect([...back.searchParams]).toEqual([
+      ['tierId', 'a&b'],
+      ['billingInterval', 'year'],
+    ]);
+  });
+
+  it('keeps the piece they came from, and nothing else of the address', () => {
+    const back = backFrom(
+      '/pricing?for=salt%26roads&tierId=other&billingInterval=month&x=1'
+    );
+    expect([...back.searchParams]).toEqual([
+      ['tierId', 'a&b'],
+      ['billingInterval', 'year'],
+      ['for', 'salt&roads'],
+    ]);
+  });
 });
 
 describe('the length of everything', () => {

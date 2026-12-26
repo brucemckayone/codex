@@ -7,27 +7,31 @@ import { LOOK_KEY } from '@codex/validation/pure';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const {
-  readPlace,
+  readPlaceOrg,
   readForVisitor,
+  readForInside,
   getPublicContent,
   getPublicCategories,
   portals,
 } = vi.hoisted(() => ({
   readForVisitor: vi.fn(),
-  readPlace: vi.fn(),
+  readForInside: vi.fn(() => ({ video: Promise.resolve() })),
+  readPlaceOrg: vi.fn(),
   getPublicContent: vi.fn(),
   getPublicCategories: vi.fn(),
   portals: vi.fn(),
 }));
 
-vi.mock('$lib/server/org-place', () => ({ readPlace }));
+vi.mock('$lib/server/org-place', () => ({ readPlaceOrg }));
 vi.mock('../visitor.server', () => ({ readForVisitor }));
+vi.mock('../inside.server', () => ({ readForInside }));
 vi.mock('$lib/server/api', () => ({
-  createServerApi: () => ({ access: { listPublishedJourneys: portals } }),
+  createServerApi: () => ({
+    access: { listPublishedJourneys: portals },
+    content: { getPublicContent, getPublicCategories },
+    org: { getPublicCreators: vi.fn() },
+  }),
 }));
-vi.mock('$lib/remote/content.remote', () => ({ getPublicContent }));
-vi.mock('$lib/remote/org.remote', () => ({ getPublicCreators: vi.fn() }));
-vi.mock('$lib/remote/categories.remote', () => ({ getPublicCategories }));
 
 type Event = Parameters<typeof import('../+page.server').load>[0];
 
@@ -46,25 +50,42 @@ async function open(
     move?: boolean;
     look?: string | null;
     inside?: boolean;
+    signedIn?: boolean;
     slug?: string;
+    /** How the browser says it opens the page. */
+    dest?: string | null;
   } = {}
 ) {
-  const { move = true, look = 'drawn', inside = true, slug = SLUG } = over;
+  const {
+    move = true,
+    look = 'drawn',
+    inside = true,
+    signedIn = true,
+    slug = SLUG,
+    dest = 'document',
+  } = over;
   const org = orgWith(look, slug);
-  readPlace.mockResolvedValue({ org, inside });
+  readPlaceOrg.mockResolvedValue({
+    org,
+    user: signedIn ? { id: 'user-1' } : null,
+  });
+  const parent = vi.fn(async () => ({ org, inside }));
   const { load } = await import('../+page.server');
   const setHeaders = vi.fn();
   const data = await load({
     url: new URL('http://lvh.me:3000/explore'),
     params: { slug },
     isDataRequest: move,
-    parent: async () => ({ org }),
+    request: new Request('http://lvh.me:3000/explore', {
+      headers: dest ? { 'sec-fetch-dest': dest } : {},
+    }),
+    parent,
     locals: { user: { id: 'user-1' } },
     platform: {},
     cookies: {},
     setHeaders,
   } as unknown as Event);
-  return { data, setHeaders };
+  return { data, setHeaders, parent };
 }
 
 const reads = () =>
@@ -86,10 +107,14 @@ describe('Explore, moved to in a space with the drawn look', () => {
   });
 
   it.each([
-    true,
-    false,
-  ])('reads all there is, once, for somebody who has not joined (a move: %s)', async (move) => {
-    const { data } = await open({ inside: false, move });
+    { move: true, signedIn: false },
+    { move: false, signedIn: false },
+    { move: false, signedIn: true },
+  ])('reads all there is, once, for somebody who has not joined: %o', async ({
+    move,
+    signedIn,
+  }) => {
+    const { data } = await open({ inside: false, move, signedIn });
     expect(readForVisitor).toHaveBeenCalledTimes(1);
     expect(reads()).toEqual([0, 0, 0]);
     // Only a move can find itself in a tab that still draws today's page.
@@ -97,6 +122,15 @@ describe('Explore, moved to in a space with the drawn look', () => {
       notRead: move,
       categoryOptions: [{ name: 'Healing', slug: 'healing' }],
     });
+  });
+
+  it('asks nothing about somebody signed in on a move, inside or not: their browser knows', async () => {
+    const { data, parent } = await open({ inside: false });
+    // The frame's own answer would run the whole frame again.
+    expect(parent).not.toHaveBeenCalled();
+    expect(readForVisitor).not.toHaveBeenCalled();
+    expect(reads()).toEqual([0, 0, 0]);
+    expect(data).toMatchObject({ notRead: true, visitor: null });
   });
 
   it('never reads a visitor their list where no look is saved', async () => {
@@ -115,16 +149,30 @@ describe('Explore, moved to in a space with the drawn look', () => {
     expect(setHeaders).toHaveBeenCalledTimes(1);
   });
 
+  it('hands each part on by itself on a whole document, and waits for none', async () => {
+    const { data, setHeaders } = await open({ move: false });
+    expect(reads()).toEqual([0, 0, 0]);
+    expect(readForInside).toHaveBeenCalledTimes(1);
+    expect(data).toMatchObject({ first: { video: expect.any(Promise) } });
+    // A whole document never says so: the page would open itself over and over.
+    expect(data).toMatchObject({ notRead: false });
+    expect(setHeaders).toHaveBeenCalledTimes(1);
+  });
+
   it('hands over the same fields as the whole read', async () => {
     const { data: moved } = await open();
-    const { data: whole } = await open({ move: false });
+    const { data: whole } = await open({ move: false, dest: 'iframe' });
     expect(Object.keys(moved as object).sort()).toEqual(
       Object.keys(whole as object).sort()
     );
   });
 
   it.each([
-    ['a whole document', { move: false }],
+    [
+      'the brand page, which opens it in a frame',
+      { move: false, dest: 'iframe' },
+    ],
+    ['a browser that does not say how', { move: false, dest: null }],
     ['a space that saved no look', { look: null }],
     ['a space that may have none', { slug: 'another-space' }],
   ])('reads as it did for %s', async (_who, over) => {
@@ -134,6 +182,6 @@ describe('Explore, moved to in a space with the drawn look', () => {
 
   it('asks nothing about the place where no look can be', async () => {
     await open({ slug: 'another-space' });
-    expect(readPlace).not.toHaveBeenCalled();
+    expect(readPlaceOrg).not.toHaveBeenCalled();
   });
 });

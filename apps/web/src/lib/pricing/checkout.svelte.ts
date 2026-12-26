@@ -22,8 +22,8 @@ export interface CheckoutNeeds {
   org: () => { id: string; name: string };
   interval: () => BillingInterval;
   signedIn: () => boolean;
-  /** This page's own path, to come back to. */
-  pathname: () => string;
+  /** This page's own address, to come back to. */
+  at: () => Pick<URL, 'pathname' | 'searchParams'>;
   /**
    * A refusal is drawn: bring it into view. Join may have been pressed far
    * down the page, where nobody would see it.
@@ -52,7 +52,7 @@ export function createCheckout(needs: CheckoutNeeds) {
 
   async function subscribe(tier: SubscriptionTier) {
     if (!needs.signedIn()) {
-      leave(signInToSubscribe(needs.pathname(), tier.id, needs.interval()));
+      leave(signInToSubscribe(needs.at(), tier.id, needs.interval()));
       return;
     }
 

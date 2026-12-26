@@ -8,6 +8,7 @@
   import { invalidate, invalidateAll } from '$app/navigation';
   import type { Attachment } from 'svelte/attachments';
   import { SvelteMap, SvelteSet } from 'svelte/reactivity';
+  import { pageTitle } from '$lib/utils/page-title';
   import * as m from '$paraglide/messages';
   import Button from '$lib/components/ui/Button/Button.svelte';
   import * as Card from '$lib/components/ui/Card';
@@ -550,7 +551,7 @@
 </script>
 
 <svelte:head>
-  <title>{m.subscription_manage()} | Codex</title>
+  <title>{pageTitle(m.subscription_manage())}</title>
   <meta name="robots" content="noindex" />
 </svelte:head>
 

@@ -53,15 +53,16 @@ const waitingOn = (tierId: string, interval: 'month' | 'year') => ({
   interval,
   amountCents: 5000,
 });
-const move = (over: Partial<PendingTierChange> = {}) =>
-  ({
-    kind: 'tier',
-    tierId: 'basic',
-    tierName: 'Basic',
-    billingInterval: 'month',
-    effectiveAt: RENEWS,
-    ...over,
-  }) as PendingTierChange;
+const move = (over: Partial<PendingTierChange> = {}): PendingTierChange => ({
+  kind: 'plan',
+  tierId: 'basic',
+  tierName: 'Basic',
+  amountCents: 500,
+  billingInterval: 'month',
+  effectiveAt: RENEWS,
+  laterPrice: null,
+  ...over,
+});
 
 const text = (parts: MessagePart[]) => parts.map((p) => p.text).join('');
 const strong = (parts: MessagePart[]) =>
@@ -313,6 +314,10 @@ describe('the questions before a preview, and after a refusal', () => {
         date: renews,
         plan: 'Pro',
       })
+    );
+    // Another plan and its billing together: it is the plan that is named.
+    expect(text(keepFirstWords(move({ kind: 'plan_and_billing' }), pro))).toBe(
+      text(keepFirstWords(move(), pro))
     );
     expect(text(keepFirstWords(move({ kind: 'billing' }), pro))).toBe(
       m.pricing_change_keep_first_billing({ date: renews, plan: 'Pro' })

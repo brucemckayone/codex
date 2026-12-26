@@ -79,6 +79,9 @@
       <div class="pa-wait pa-wait--read" aria-hidden="true">
         {#each { length: lines } as _, i (i)}<Skeleton width={i % 4 === 3 ? '62%' : '100%'} order={i} />{/each}
       </div>
+    {:else if !x.seconds}
+      <!-- No length is known of it: most often there is nothing in it yet, and that is one line. -->
+      <p class="dr-quiet" aria-hidden="true"><Skeleton words={30} /></p>
     {:else}
       <Skeleton class="pa-wait pa-wait--{x.kind}" height={null} data-cover={x.image ? '' : undefined} />
     {/if}

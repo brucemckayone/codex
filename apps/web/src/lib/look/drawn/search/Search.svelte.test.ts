@@ -22,6 +22,9 @@ const app = vi.hoisted(() => ({
   start: vi.fn(),
   search: vi.fn(),
   catalogue: undefined as unknown,
+  words: null as { lines: object; portals: Record<string, string[]> } | null,
+  asking: false,
+  askWords: vi.fn(),
 }));
 
 vi.mock('$app/state', () => ({ page: app.page }));
@@ -39,6 +42,13 @@ vi.mock('$lib/remote/search.remote', () => ({
 }));
 vi.mock('$lib/org-copy/org-copy.svelte', () => ({
   orgCopy: { sets: () => ({ catalogue: app.catalogue }) },
+}));
+vi.mock('$lib/org-copy/words.svelte', () => ({
+  orgWords: {
+    of: () => app.words,
+    asking: () => app.asking,
+    ask: app.askWords,
+  },
 }));
 vi.mock('$lib/components/player/global-player.svelte', () => ({
   player: { upNext: false },
@@ -257,6 +267,9 @@ beforeEach(() => {
   app.page.url = new URL('http://localhost:3000/');
   app.landed = [];
   app.catalogue = held();
+  app.words = { lines: {}, portals: { bone: ['Night Breathing'] } };
+  app.asking = false;
+  app.askWords.mockReset();
   onleave.mockReset();
   app.start.mockReset().mockImplementation(() => answers(start()));
   app.search.mockReset().mockImplementation(({ q }) => answers(read(q)));
@@ -437,6 +450,38 @@ describe('finding', () => {
     expect(one('.sr [aria-hidden="true"] .skeleton')).toBeTruthy();
   });
 
+  it('finds a portal by a practice in it, and says which', async () => {
+    draw();
+    expect(app.askWords).not.toHaveBeenCalled();
+    await open();
+    expect(app.askWords).toHaveBeenCalledOnce();
+    await type('night');
+    expect(found()).toEqual(['bone']);
+    expect(says()).toContain('In it: Night Breathing');
+    await type('bone');
+    expect(says()).not.toContain('In it:');
+  });
+
+  it('never says that nothing has a name it has not been told yet', async () => {
+    app.words = null;
+    app.asking = true;
+    draw();
+    await open();
+    await type('ni');
+    expect(says()).not.toContain('Nothing');
+    expect(one('.sr [aria-hidden="true"] .skeleton')).toBeTruthy();
+    await unmount(mounted as NonNullable<typeof mounted>);
+    // Asked, and not answered.
+    app.asking = false;
+    draw();
+    await open();
+    await type('ni');
+    expect(says()).not.toContain('Nothing');
+    expect(says()).toContain(
+      'From three letters on, everything here is searched.'
+    );
+  });
+
   it('puts a topic that was typed first, before what is in it', async () => {
     draw();
     await open();
@@ -447,6 +492,18 @@ describe('finding', () => {
     expect(says()).toContain('What Healing is.');
     expect(ways()).toEqual(['healing']);
     expect(found()).toEqual(expect.arrayContaining(['held', 'bone']));
+  });
+
+  it('keeps a quiet picture small, the best match or not', async () => {
+    draw();
+    await open();
+    await type('held');
+    const best = one('.sr [data-sr-best]')?.closest('li');
+    expect(best?.hasAttribute('data-small')).toBe(true);
+    await type('copal');
+    expect(
+      one('.sr [data-sr-best]')?.closest('li')?.hasAttribute('data-small')
+    ).toBe(false);
   });
 
   it('says that a slip was read as another word', async () => {
@@ -469,6 +526,20 @@ describe('when nothing answers', () => {
     expect(found()).toEqual(['ocean']);
   });
 
+  it('never says that a topic is for what they feel', async () => {
+    draw();
+    await open();
+    await type('anxious');
+    expect(ways()).toEqual(['breathwork']);
+    // Said once, as what was typed: a way in is no remedy.
+    const all = screen().innerText ?? screen().textContent ?? '';
+    expect(all.match(/anxi/gi)).toHaveLength(
+      one('.sr [role=status]')?.textContent?.includes('anxious') ? 2 : 1
+    );
+    expect(says()).toContain('Nothing for “anxious”.');
+    expect(says()).toContain('The nearest');
+  });
+
   it('offers the topics for a word that leads nowhere', async () => {
     draw();
     await open();
@@ -476,6 +547,19 @@ describe('when nothing answers', () => {
     expect(says()).toContain('Nothing for “zebra”.');
     expect(says()).toContain('Try another word, or one of these.');
     expect(ways()).toHaveLength(3);
+  });
+
+  it('has nothing to choose among, so no filter: its button keeps its place', async () => {
+    draw();
+    await open();
+    await openFilters();
+    expect(one('.fl')).toBeTruthy();
+    expect(one('.sr__top')?.hasAttribute('data-bare')).toBe(false);
+    await type('zebra');
+    expect(one('.fl')).toBeNull();
+    expect(one('.sr__top')?.hasAttribute('data-bare')).toBe(true);
+    await type('smoke');
+    expect(one('.fl')).toBeTruthy();
   });
 
   it('says why two letters find less', async () => {
@@ -499,10 +583,15 @@ describe('when nothing answers', () => {
 
 describe('where it looks', () => {
   it('narrows by a link, says what is on, and takes it off', async () => {
+    app.start.mockImplementation(never);
     draw();
     await open();
     await type('smoke');
     await openFilters();
+    // By its name, though the server has not said it yet: the slug is no word.
+    expect(one('.fl [data-g=topic]')?.textContent).toMatch(
+      /Ceremony.*Healing|Healing.*Ceremony/s
+    );
     const films = button(/^Films\s*\d/);
     expect(films?.getAttribute('href')).toBe('#search=smoke&kind=video');
     press(films);
@@ -510,10 +599,34 @@ describe('where it looks', () => {
     expect(location.hash).toBe('#search=smoke&kind=video');
     expect(found()).not.toContain('smoke-low');
     expect(says()).toContain('One more in all of Bones');
+    // Said in the look's words, to somebody who only hears it as well.
+    expect(one('.sr [role=status]')?.textContent).toBe(
+      '2 results for “smoke” in Films'
+    );
     press(button(/^Take off Films$/));
     await settle(400);
     expect(location.hash).toBe('#search=smoke');
     expect(found()).toContain('smoke-low');
+  });
+
+  it('keeps the topics in one order when the server’s answer comes', async () => {
+    const later = Promise.withResolvers<SearchStart>();
+    app.start.mockImplementation(() =>
+      Object.assign(later.promise, { refresh: () => Promise.resolve() })
+    );
+    draw();
+    await open();
+    await type('smoke');
+    await openFilters();
+    const order = () =>
+      all('.fl [data-g=topic] .fl__c').map((el) =>
+        el.textContent?.replace(/\W*\d+$/, '').trim()
+      );
+    const before = order();
+    expect(before).toEqual(['Healing', 'Ceremony']);
+    later.resolve(start({ names: [...start().names].reverse() }));
+    await settle();
+    expect(order()).toEqual(before);
   });
 
   it('shows what is elsewhere when there is nothing where it looks', async () => {

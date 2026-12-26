@@ -11,20 +11,25 @@ import {
   unmount,
 } from '$tests/utils/component-test-utils.svelte';
 
-const { here, navigations, submitted, told, calm } = vi.hoisted(() => ({
-  here: {
-    url: new URL('http://of-blood-and-bones.lvh.me:3000/login'),
-    route: { id: '/(auth)/login' },
-    status: 200,
-    form: null,
-  },
-  navigations: [] as ((move: unknown) => unknown)[],
-  submitted: { by: null as null | ((sent: unknown) => unknown) },
-  told: [] as string[],
-  calm: { asked: false },
-}));
+const { here, navigating, navigations, submitted, told, calm } = vi.hoisted(
+  () => ({
+    here: {
+      url: new URL('http://of-blood-and-bones.lvh.me:3000/login'),
+      route: { id: '/(auth)/login' },
+      status: 200,
+      form: null,
+      data: {},
+    },
+    /** A page is on its way, unless a test says that none is. */
+    navigating: { to: {} as object | null },
+    navigations: [] as ((move: unknown) => unknown)[],
+    submitted: { by: null as null | ((sent: unknown) => unknown) },
+    told: [] as string[],
+    calm: { asked: false },
+  })
+);
 vi.mock('$app/environment', () => ({ browser: true, dev: true }));
-vi.mock('$app/state', () => ({ page: here, navigating: { to: null } }));
+vi.mock('$app/state', () => ({ page: here, navigating }));
 vi.mock('$app/navigation', () => ({
   goto: vi.fn(),
   afterNavigate: vi.fn(),
@@ -95,16 +100,24 @@ let root: HTMLElement;
 const ground = () =>
   root.querySelector<HTMLElement>('.org-layout')?.dataset.joining;
 
+const way = () => root.querySelector<HTMLAnchorElement>('.jn-on a');
+
+/** On a slow line: the next page is here. */
+let arrives = () => {};
+
 /** Signs in: the answer is on its way, and what the next page waits for. */
-async function goIn() {
+async function goIn({ slow = false } = {}) {
   const answer = submitted.by?.({ cancel: vi.fn() }) as (
     r: unknown
   ) => Promise<void>;
   const through = vi.fn();
+  const arrive = () =>
+    void Promise.resolve(navigations[0]?.({ type: 'goto' })).then(through);
+  if (slow) arrives = arrive;
   await answer({
-    result: { type: 'redirect', status: 303, location: '/' },
+    result: { type: 'redirect', status: 303, location: '/content/moon' },
     update: async () => {
-      void Promise.resolve(navigations[0]?.({ type: 'goto' })).then(through);
+      if (!slow) arrive();
     },
   });
   return through;
@@ -130,8 +143,10 @@ beforeEach(async () => {
   });
   flushSync();
   // The water is read in a turn of its own.
-  await vi.waitFor(() =>
-    expect(root.querySelector('[data-lake]')).not.toBeNull()
+  await vi.waitFor(
+    () => expect(root.querySelector('[data-lake]')).not.toBeNull(),
+    // Read for the first time on a busy machine, it takes more than a second.
+    { timeout: 20_000 }
   );
   await tick();
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
@@ -152,13 +167,10 @@ describe('going in, with the sun', () => {
     await pass(300);
     await pass(1330);
     expect(ground()).toBe('day');
-    expect(root.querySelector('.jn-straight a')?.getAttribute('href')).toBe(
-      '/'
-    );
+    expect(way()?.getAttribute('href')).toBe('/content/moon');
     expect(through).not.toHaveBeenCalled();
     await pass(1400);
     expect(through).toHaveBeenCalledOnce();
-    expect(ground()).toBe('turning');
     expect(told.filter((what) => what !== 'words')).toEqual([
       'hush 0',
       'rise',
@@ -168,11 +180,69 @@ describe('going in, with the sun', () => {
     ]);
   });
 
+  it('as the light opens it is still day, and it is “You are in” that leaves, not the form come back', async () => {
+    const layout = () => root.querySelector('.org-layout');
+    await goIn();
+    await pass(300);
+    await pass(1330);
+    expect(layout()?.hasAttribute('data-opens')).toBe(false);
+    const said = root
+      .querySelector('.jn-on')
+      ?.parentElement?.querySelector(':scope > .jn h1');
+    expect(said).toBeTruthy();
+    await pass(700);
+    expect(told).toContain('open');
+    expect(layout()?.hasAttribute('data-opens')).toBe(true);
+    expect(ground()).toBe('day');
+    expect(said?.isConnected).toBe(true);
+    expect(root.querySelector('form')?.closest('[hidden]')).not.toBeNull();
+  });
+
+  it('the way on is in their hands from the press until the page is there', async () => {
+    expect(way()).toBeNull();
+    const through = await goIn();
+    flushSync();
+    const first = way();
+    expect(document.activeElement).toBe(first);
+    for (const ms of [300, 1330, 700]) {
+      await pass(ms);
+      expect(document.activeElement).toBe(first);
+      expect(first?.closest('.jn, [hidden]')).toBeNull();
+    }
+    expect(through).not.toHaveBeenCalled();
+  });
+
+  it('pressed, the page is let through at once, and if it is not here the wait is said', async () => {
+    const through = await goIn();
+    flushSync();
+    way()?.click();
+    await pass(0);
+    expect(through).toHaveBeenCalledOnce();
+    expect(root.querySelector('.org-layout > div[hidden]')).toBeNull();
+  });
+
   it('while there are no words the water is told of none', async () => {
     await goIn();
     flushSync();
     await pass(1000);
     expect(told).toEqual(['hush 0', 'rise']);
+  });
+
+  it('on a slow line “You are in” stands until the page is there, and only then does the light open', async () => {
+    const through = await goIn({ slow: true });
+    await pass(300);
+    await pass(1330);
+    await pass(9000);
+    expect(ground()).toBe('day');
+    expect(told).not.toContain('open');
+    // The wait is said, as any is, and the way on is still in their hands.
+    expect(root.querySelector('.org-layout > div[hidden]')).toBeNull();
+    expect(document.activeElement).toBe(way());
+    arrives();
+    await pass(0);
+    expect(told).toContain('open');
+    await pass(800);
+    expect(through).toHaveBeenCalledOnce();
   });
 
   it('takes three seconds and no more, however slow the water is', async () => {

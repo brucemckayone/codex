@@ -1,5 +1,6 @@
 import type { Component, Snippet } from 'svelte';
 import { afterEach, describe, expect, expectTypeOf, test, vi } from 'vitest';
+import { lessMotion } from '$lib/motion/less-motion.svelte';
 import {
   createRawSnippet,
   flushSync,
@@ -935,6 +936,11 @@ describe('DialogContent', () => {
       null,
     ]);
     expect(marks({ side: 'left', motion: 'fade' })).toEqual([null, null, null]);
+    // One that slides leaves the same way, so neither runs a keyframe.
+    expect(marks({ variant: 'drawer', side: 'left', motion: 'slide' })).toEqual(
+      ['left', 'slide', 'slide']
+    );
+    expect(marks({ motion: 'slide' })).toEqual([null, null, null]);
   });
 
   test('a drawer marks a Dialog.Form too', () => {
@@ -1184,6 +1190,51 @@ describe('DialogContent', () => {
 
     expect(document.querySelector('.dialog-content')).toBeNull();
     expect(document.querySelector('.dialog-overlay')).toBeNull();
+  });
+
+  test('a drawer goes at once too, but for one that slides: that is seen leaving', () => {
+    const left = (motion?: 'slide') => {
+      const props = $state({ open: true, variant: 'drawer' as const, motion });
+      component = mount(DialogHarness, { target: document.body, props });
+      flushSync();
+      props.open = false;
+      flushSync();
+      const still = document.querySelector('.dialog-content') !== null;
+      unmount(component);
+      component = null;
+      document.body.innerHTML = '';
+      return still;
+    };
+    expect(left()).toBe(false);
+    expect(left('slide')).toBe(true);
+  });
+
+  test('nothing is seen leaving once somebody asked for less movement here', () => {
+    const left = (variant: 'dialog' | 'drawer', motion: 'rise' | 'slide') => {
+      const props = $state({ open: true, variant, motion });
+      component = mount(DialogHarness, { target: document.body, props });
+      flushSync();
+      props.open = false;
+      flushSync();
+      const still = document.querySelector('.dialog-content') !== null;
+      unmount(component);
+      component = null;
+      document.body.innerHTML = '';
+      return still;
+    };
+    expect([left('dialog', 'rise'), left('drawer', 'slide')]).toEqual([
+      true,
+      true,
+    ]);
+    lessMotion.toggle();
+    try {
+      expect([left('dialog', 'rise'), left('drawer', 'slide')]).toEqual([
+        false,
+        false,
+      ]);
+    } finally {
+      lessMotion.toggle();
+    }
   });
 
   // A drawer that scrolls as a whole pins its close button (sticky, keyed

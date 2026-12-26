@@ -13,19 +13,22 @@ import {
   unmount,
 } from '$tests/utils/component-test-utils.svelte';
 
-const { here, goto, navigations, submitted } = vi.hoisted(() => ({
+const { here, navigating, goto, navigations, submitted } = vi.hoisted(() => ({
   here: {
     url: new URL('http://of-blood-and-bones.lvh.me:3000/login'),
     route: { id: '/(auth)/login' },
     status: 200,
     form: null as unknown,
+    data: {} as unknown,
   },
   goto: vi.fn(async () => {}),
+  /** A page is on its way, unless a test says that none is. */
+  navigating: { to: {} as object | null },
   navigations: [] as ((move: unknown) => unknown)[],
   submitted: { by: null as null | ((sent: unknown) => unknown) },
 }));
 vi.mock('$app/environment', () => ({ browser: true, dev: true }));
-vi.mock('$app/state', () => ({ page: here, navigating: { to: null } }));
+vi.mock('$app/state', () => ({ page: here, navigating }));
 vi.mock('$app/navigation', () => ({
   goto,
   afterNavigate: vi.fn(),
@@ -69,6 +72,7 @@ const ORG = { id: 'o', slug: 'of-blood-and-bones', name: 'MARROW' };
 let shown: ReturnType<typeof mount> | null = null;
 let root: HTMLElement;
 async function show(which: string, props: Record<string, unknown> = {}) {
+  here.data = props.data ?? {};
   root = document.createElement('div');
   document.body.appendChild(root);
   shown = mount(Page, { target: root, props: { org: ORG, which, props } });
@@ -116,6 +120,8 @@ async function send() {
   await tick();
   flushSync();
 }
+/** “Go straight in”. */
+const way = () => one<HTMLAnchorElement>('.jn-on a');
 const ground = () => one('.org-layout')?.dataset.joining;
 const SIGN_IN = { data: { redirect: null }, form: null };
 
@@ -363,6 +369,44 @@ describe('check your email, and the link in it', () => {
     expect(through).toHaveBeenCalledOnce();
   });
 
+  it('the way on is there from the first moment, in their hands, and says where they are', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await show('Check', {
+      data: {
+        status: 'success',
+        next: '/content/moon',
+        signedIn: true,
+        followed: true,
+      },
+    });
+    // Nothing has begun: the water is still being read.
+    expect(ground()).toBe('night');
+    expect(way()?.getAttribute('href')).toBe('/content/moon');
+    expect(document.activeElement).toBe(way());
+    expect(words(way())).toBe(m.drawn_joining_straight());
+    const more = way()?.getAttribute('aria-describedby') ?? '';
+    expect(words(document.getElementById(more))).toBe(
+      m.drawn_joining_arrived_h()
+    );
+    // It is not one of the words that fade, and nothing takes it from them.
+    expect(way()?.closest('.jn, [hidden], [inert], [aria-hidden]')).toBeNull();
+    await vi.advanceTimersByTimeAsync(2600);
+    flushSync();
+    expect(ground()).toBe('day');
+    expect(document.activeElement).toBe(way());
+  });
+
+  it('nobody who still has to sign in is shown a way on', async () => {
+    for (const data of [
+      { status: 'success', next: '/login', signedIn: false, followed: null },
+      { status: 'pending', email, redirect: null },
+    ]) {
+      await show('Check', { data });
+      expect(way()).toBeNull();
+      leave();
+    }
+  });
+
   it('“Go straight in” lets the next page through, and Back is never held', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const data = {
@@ -377,7 +421,7 @@ describe('check your email, and the link in it', () => {
     );
     const through = vi.fn();
     void Promise.resolve(navigations[0]?.({ type: 'goto' })).then(through);
-    one<HTMLAnchorElement>('.jn-straight a')?.click();
+    way()?.click();
     await vi.advanceTimersByTimeAsync(0);
     expect(through).toHaveBeenCalledOnce();
     leave();
@@ -387,6 +431,40 @@ describe('check your email, and the link in it', () => {
     void Promise.resolve(navigations[0]?.({ type: 'popstate' })).then(back);
     await vi.advanceTimersByTimeAsync(0);
     expect(back).toHaveBeenCalledOnce();
+  });
+});
+
+describe('with no line, once they are in', () => {
+  afterEach(() => {
+    navigating.to = {};
+  });
+
+  it('“Go straight in” goes again, for the page that never came', async () => {
+    const data = {
+      status: 'success',
+      next: '/',
+      signedIn: true,
+      followed: false,
+    };
+    await show('Check', { data });
+    /** Whether the link was left to go by itself. */
+    const goes = () => {
+      const press = new MouseEvent('click', {
+        bubbles: true,
+        cancelable: true,
+      });
+      let prevented = false;
+      const seen = (event: Event) => {
+        prevented = event.defaultPrevented;
+        event.preventDefault();
+      };
+      window.addEventListener('click', seen, { once: true });
+      way()?.dispatchEvent(press);
+      return !prevented;
+    };
+    expect(goes()).toBe(false);
+    navigating.to = null;
+    expect(goes()).toBe(true);
   });
 });
 

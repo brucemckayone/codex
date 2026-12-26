@@ -21,6 +21,15 @@ const FOR_VISITORS: Readonly<Record<string, 'framed' | 'whole'>> = {
   '/_org/[slug]/(space)/journeys/[journeySlug]': 'whole',
   '/_org/[slug]/(space)/content/[contentSlug]': 'framed',
   '/_org/[slug]/(space)/explore': 'framed',
+  // The last step into a portal, which its sales page leads to.
+  '/_org/[slug]/(space)/journeys/[journeySlug]/checkout': 'framed',
+  // An address that is not there.
+  '/_org/[slug]/(space)/[...lost=address]': 'framed',
+  // Back from paying. Somebody who bought for the first time is still a
+  // visitor as they land: our record of it comes after them.
+  '/_org/[slug]/(space)/checkout/success': 'framed',
+  '/_org/[slug]/(space)/subscription/success': 'framed',
+  '/_org/[slug]/(space)/journeys/[journeySlug]/checkout/success': 'framed',
 };
 
 /** Never drawn, whoever looks: the studio, and its previews of today's public pages. */

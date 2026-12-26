@@ -94,6 +94,23 @@ describe('the frame', () => {
     expect(read.parts).toEqual(['visit']);
   });
 
+  it('is the same from the last step into a portal to the page after paying: whoever buys for the first time is still a visitor there', async () => {
+    const look = await lookHere(at(PIECE), MARROW, false);
+    for (const paying of [
+      `${SALES}/checkout`,
+      `${SALES}/checkout/success`,
+      `${HOME}/checkout/success`,
+      `${HOME}/subscription/success`,
+    ]) {
+      expect(await lookHere(at(paying), MARROW, false), paying).toBe(look);
+    }
+  });
+
+  it('is the same where there is nothing at an address', async () => {
+    const lost = at(`${HOME}/[...lost=address]`);
+    expect(await lookHere(lost, MARROW, false)).toMatchObject({ Start: 'Bar' });
+  });
+
   it('is the typeface alone on one that is the whole window by itself', async () => {
     const look = await lookHere(at(SALES), MARROW, false);
     expect(look).toEqual({ fonts: 'f' });
@@ -103,7 +120,7 @@ describe('the frame', () => {
   it('leaves a visitor today’s page and the org’s brand everywhere else', async () => {
     for (const id of [
       '/_org/[slug]/(space)/pricing',
-      '/_org/[slug]/(space)/journeys/[journeySlug]/checkout',
+      '/_org/[slug]/(space)/creators',
     ]) {
       expect(await lookHere(at(id), MARROW, false)).toBeNull();
     }

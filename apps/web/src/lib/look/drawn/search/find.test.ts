@@ -4,7 +4,14 @@ import type { OrgCatalogue } from '$lib/org-copy/sets';
 import { pieceHit, portalHit } from '$lib/search/screen';
 import type { TopicPortal } from '$lib/topics/page';
 import { topicForFeeling } from './feelings';
-import { type Asked, find, heldHits, partOf, saidAlready } from './find';
+import {
+  type Asked,
+  find,
+  heldAs,
+  heldHits,
+  partOf,
+  saidAlready,
+} from './find';
 
 const piece = (
   id: string,
@@ -253,9 +260,56 @@ describe('a feeling', () => {
     expect(topicForFeeling(['i', 'feel', 'sad'], slugs)).toBe('healing');
   });
 
+  it('leads nowhere for a word that may want more than a film', () => {
+    for (const typed of [
+      'panic',
+      'panicking',
+      'pain',
+      'painful',
+      'hurt',
+      'hurting',
+      'hur',
+    ])
+      expect(
+        topicForFeeling(
+          [typed],
+          [
+            ...slugs,
+            'somatics',
+            'ceremony',
+            'ancestral-medicine',
+            'sound-vibration',
+          ]
+        )
+      ).toBeNull();
+  });
+
   it('leads nowhere for a word it does not know, two letters, or a topic that is not here', () => {
     expect(topicForFeeling(['zebra'], slugs)).toBeNull();
     expect(topicForFeeling(['sa'], slugs)).toBeNull();
     expect(topicForFeeling(['mother'], slugs)).toBeNull();
+  });
+});
+
+describe('what a portal holds', () => {
+  const holds: Asked['holds'] = (hit) =>
+    hit.portal ? ['The Descent', 'Night Breathing'] : [];
+
+  it('finds the portal by a stage or a practice in it, after what is called so', () => {
+    expect(keys('descent', { holds })).toEqual(['portal:bone']);
+    expect(keys('night breath', { holds })).toEqual(['portal:bone']);
+    // Its own name first: Ocean Breath Meditation, then the portal with such a practice.
+    expect(keys('breath', { holds })).toEqual(['piece:ocean', 'portal:bone']);
+  });
+
+  it('says which, and nothing where its own name says it', () => {
+    const bone = heldHits(catalogue).find((hit) => hit.portal);
+    if (!bone || !holds) throw new Error('no portal');
+    expect(heldAs(bone, ['night'], topicWords, holds)).toBe('Night Breathing');
+    expect(heldAs(bone, ['bone', 'desc'], topicWords, holds)).toBe(
+      'The Descent'
+    );
+    expect(heldAs(bone, ['bone'], topicWords, holds)).toBeNull();
+    expect(heldAs(bone, [], topicWords, holds)).toBeNull();
   });
 });

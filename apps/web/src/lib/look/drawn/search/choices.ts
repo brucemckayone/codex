@@ -44,7 +44,10 @@ export function choiceGroups(
     choices: Choice[],
     more: Partial<ChoiceGroup> = {}
   ): ChoiceGroup[] =>
-    choices.length > 0 ? [{ key, title, choices, ...more }] : [];
+    // A group with nothing left in any of it says nothing.
+    choices.some(({ on, count }) => on || count !== 0)
+      ? [{ key, title, choices, ...more }]
+      : [];
 
   return [
     ...(groups.kind.length > 1 || scope.kind

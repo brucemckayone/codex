@@ -26,10 +26,12 @@
     org: { id: string; slug: string };
     /** To somebody who is not on it: what it would open. */
     would?: boolean;
+    /** They have just joined: each picture opens in its turn, and how many was said above. */
+    joined?: boolean;
     id: string;
   }
 
-  const { sets, tier, org, would = false, id }: Props = $props();
+  const { sets, tier, org, would = false, joined = false, id }: Props = $props();
 
   const SHOWN = 12;
   let all = $state(false);
@@ -75,21 +77,21 @@
       {:else if holds.portals.length + holds.pieces.length === 0}
         <p class="mb__s">{m.drawn_mb_opens_none({ tier: tier.name })}</p>
       {:else}
-        {@const lead = would ? '' : memberLead(catalogue, tier.id)}
+        {@const lead = would || joined ? '' : memberLead(catalogue, tier.id)}
         {@const total = holds.portals.length + holds.pieces.length}
         {@const room = all ? total : SHOWN}
         {#if lead}<p class="mb__s">{lead}</p>{/if}
         <!-- Every one of them comes with the plan: only the other way to have it is worth saying. -->
         <ul class="mb__all" id="{id}-all">
-          {#each holds.portals.slice(0, room) as portal (portal.pageId)}
-            <li>
+          {#each holds.portals.slice(0, room) as portal, i (portal.pageId)}
+            <li style:--i={joined ? i : undefined}>
               <PortalCard door={{ portal, mine: yours?.find((one) => one.pageId === portal.pageId) ?? null, how: keepPortal(portal, access, yours) }} />
             </li>
           {/each}
-          {#each holds.pieces.slice(0, Math.max(0, room - holds.portals.length)) as piece (piece.id)}
+          {#each holds.pieces.slice(0, Math.max(0, room - holds.portals.length)) as piece, i (piece.id)}
             {@const row = forYouPieceOf(piece)}
             {@const href = pieceHref(page.url, row, org.slug)}
-            <li>
+            <li style:--i={joined ? holds.portals.length + i : undefined}>
               <Card
                 {...cardOf(row)}
                 {href}

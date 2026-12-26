@@ -127,7 +127,7 @@ describe('UpcomingFeeNote', () => {
     expect(shown?.getAttribute('role')).toBe('note');
     expect(shown?.getAttribute('data-variant')).toBe('info');
     expect(shown?.querySelector('.fee-note__lead')?.textContent).toBe(
-      "From 5 December 2026, Codex's fee rises from 10% to 12% of each sale."
+      "From 5 December 2026, Revelations' fee rises from 10% to 12% of each sale."
     );
     expect(shown?.querySelector('.fee-note__meta')?.textContent).toContain(
       'We emailed you about this on 3 November.'

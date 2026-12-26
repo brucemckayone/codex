@@ -6,6 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PlaybackProgress } from '$lib/collections';
+import { takeMoves } from '$lib/motion/own-moves';
 import type {
   InsideAbout,
   InsidePracticePart,
@@ -71,8 +72,23 @@ vi.mock('$lib/components/player/PlayerStage.svelte', () => ({
 vi.mock('$lib/components/membership/PayLine.svelte', () => ({
   default: () => {},
 }));
+// Less motion, here too: Svelte asks the browser once, before any test does.
+vi.mock('svelte/motion', async (load) => ({
+  ...(await load<typeof import('svelte/motion')>()),
+  prefersReducedMotion: { current: true },
+}));
 const toast = vi.hoisted(() => ({ add: vi.fn(), error: vi.fn() }));
 vi.mock('$lib/components/ui/Toast', () => ({ toast }));
+/** What this browser holds of the space already. */
+const held = vi.hoisted(() => ({ portals: null as null | object[] }));
+vi.mock('$lib/org-copy/org-copy.svelte', () => ({
+  orgCopy: {
+    sets: () =>
+      held.portals && {
+        catalogue: { portals: { ok: true, value: held.portals } },
+      },
+  },
+}));
 const readPracticeInside = vi.hoisted(() => vi.fn());
 vi.mock('$lib/remote/inside.remote', () => ({ readPracticeInside }));
 const entry = vi.hoisted(() => ({
@@ -183,6 +199,7 @@ beforeEach(() => {
   }));
   vi.stubGlobal('scrollTo', vi.fn());
   kit.state = {};
+  held.portals = null;
   Object.assign(player, {
     piece: null,
     started: false,
@@ -200,6 +217,40 @@ afterEach(() => {
   leave();
   document.body.innerHTML = '';
   vi.unstubAllGlobals();
+});
+
+describe('its moves', () => {
+  it('are asked of the look while the old view stands, and land once the new one does', async () => {
+    // Motion is wanted here: with less of it nothing is asked for.
+    vi.stubGlobal('matchMedia', () => ({
+      matches: false,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    const seen: unknown[] = [];
+    const title = () => words(document.querySelector('h1'));
+    const stop = takeMoves(({ type, to, event }) => {
+      seen.push([type, to?.url.search, title(), !!event]);
+      return { land: () => seen.push(title()) };
+    });
+    await open(['read']);
+    await press(one('.pw-p[data-n="2"] a'));
+    expect(seen).toEqual([['link', '?at=film', 'Bone Deep', true], 'The film']);
+
+    // The browser's Back: the old view is left from where it stood.
+    seen.length = 0;
+    vi.stubGlobal('scrollY', 300);
+    dispatchEvent(new PopStateEvent('popstate'));
+    vi.stubGlobal('scrollY', 0);
+    kit.state = {};
+    await settle();
+    expect(seen).toEqual([
+      ['popstate', '?at=home', 'The film', false],
+      'Bone Deep',
+    ]);
+    expect(scrollTo).toHaveBeenCalledWith({ top: 300, behavior: 'instant' });
+    stop();
+  });
 });
 
 describe('its home', () => {
@@ -240,6 +291,35 @@ describe('its home', () => {
     leave();
     await open(['read']);
     expect(words(one('.pt-g'))).toBe('Guided by Luzura Peralta');
+  });
+
+  it('has the line and the picture of its card from the start, so nothing moves when the rest comes', async () => {
+    const engraving = { paper: '/p.avif', dark: '/d.avif' };
+    held.portals = [
+      { courseId: 'other', kicker: 'Not this one' },
+      { courseId: 'course', kicker: 'A slow year', coverEngraving: engraving },
+    ];
+    let come: (read: InsideRead<InsideAbout>) => void = () => {};
+    const about = new Promise<InsideRead<InsideAbout>>((ok) => {
+      come = ok;
+    });
+    await open(['read'], 'home', { about });
+    const line = one('.pt-k');
+    expect(words(line)).toBe('A slow year');
+    expect(document.querySelector('.pt-e')).not.toBeNull();
+    come({ ok: true, value: { ...ABOUT, kicker: 'A slow year', engraving } });
+    await settle();
+    // The same line, not another in its place.
+    expect(one('.pt-k')).toBe(line);
+    expect(words(one('.pt-g'))).toBe('Guided by Luzura Peralta');
+  });
+
+  it('keeps room for that line when nothing is held, until it is known to have none', async () => {
+    await open(['read'], 'home', { about: NEVER });
+    expect(one('.pt-k .skeleton')).not.toBeNull();
+    leave();
+    await open(['read'], 'home', { about: Promise.resolve({ ok: false }) });
+    expect(document.querySelector('.pt-k')).toBeNull();
   });
 
   it('starts a film in the press itself, then opens it', async () => {
@@ -321,6 +401,16 @@ describe('a practice’s own part', () => {
     come(part({ bodyHtml: '<p>Lie down.</p>' }));
     await settle();
     expect(words(document.querySelector('.dr-read'))).toBe('Lie down.');
+  });
+
+  it('waits as one line when no length is known of it: it may well not be ready', async () => {
+    const dashboard = dashboardWith();
+    for (const stage of dashboard.stages) {
+      for (const practice of stage.practices) practice.durationSeconds = null;
+    }
+    await open([], 1, { dashboard });
+    expect(document.querySelector('.pa-wait')).toBeNull();
+    expect(one('.pa-st .dr-quiet .skeleton')).not.toBeNull();
   });
 
   it('not read, says so and asks again for that part alone', async () => {
@@ -460,6 +550,25 @@ describe('a stage closes', () => {
     expect(nav.goto).toHaveBeenCalledWith('/portals');
     // It stands over the page until the next one is there.
     expect(finish()).not.toBeNull();
+  });
+
+  it('with no line the day draws back, and the way up can be pressed again', async () => {
+    let comes: () => void = () => {};
+    nav.goto.mockClear();
+    nav.goto.mockReturnValueOnce(
+      new Promise<void>((_, no) => {
+        comes = () => no(new Error('no line'));
+      })
+    );
+    await open(['read', 'film', 'sound'], 3);
+    await press(doneButton());
+    await press(one('.mo .dr-btn'));
+    expect(one('.mo__sun').hidden).toBe(false);
+    comes();
+    await settle();
+    expect(one('.mo__sun').hidden).toBe(true);
+    await press(one('.mo .dr-btn'));
+    expect(nav.goto).toHaveBeenCalledTimes(2);
   });
 
   it('finished somewhere else is told here, once going in has settled it', async () => {

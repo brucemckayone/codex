@@ -168,13 +168,17 @@ const MOCK_COURSE_PAGE = {
   ],
 } as unknown as JourneyCoursePage;
 
-const { getCoursePageMock, offerMock, resolveCanEnterCourseMock } = vi.hoisted(
-  () => ({
-    getCoursePageMock: vi.fn(),
-    offerMock: vi.fn(),
-    resolveCanEnterCourseMock: vi.fn(),
-  })
-);
+const {
+  getCoursePageMock,
+  offerMock,
+  courseEntryMock,
+  resolveCanEnterCourseMock,
+} = vi.hoisted(() => ({
+  getCoursePageMock: vi.fn(),
+  offerMock: vi.fn(),
+  courseEntryMock: vi.fn(),
+  resolveCanEnterCourseMock: vi.fn(),
+}));
 
 vi.mock('../../journey-data', () => ({
   getCoursePage: getCoursePageMock,
@@ -183,7 +187,10 @@ vi.mock('../../journey-data', () => ({
 // The authoritative offer read. Mocked at the API-client boundary so the load's
 // error handling (404 vs unavailable) is exercised against real `ApiError`s.
 vi.mock('$lib/server/api', () => ({
-  createServerApi: () => ({ courses: { offer: offerMock } }),
+  createServerApi: () => ({
+    courses: { offer: offerMock },
+    access: { courseEntry: courseEntryMock },
+  }),
 }));
 
 // Still mocked so the assertion that it is NO LONGER CALLED can fail loudly if
@@ -226,6 +233,7 @@ describe('journey checkout +page.server load', () => {
     vi.clearAllMocks();
     getCoursePageMock.mockResolvedValue(MOCK_COURSE_PAGE);
     offerMock.mockResolvedValue(OFFER);
+    courseEntryMock.mockResolvedValue({ canEnter: false, disputeHold: null });
     resolveCanEnterCourseMock.mockResolvedValue(false);
   });
 
@@ -363,5 +371,94 @@ describe('journey checkout +page.server load', () => {
     const { event } = makeEvent('rootwork');
 
     await expect(load(event)).rejects.toMatchObject({ status: 404 });
+  });
+
+  describe('a payment for this portal is being looked into', () => {
+    it.each([
+      'purchase_dispute',
+      'subscription_dispute',
+    ] as const)('offers no way in, and says which it is: %s', async (disputeHold) => {
+      courseEntryMock.mockResolvedValue({ canEnter: false, disputeHold });
+      const { load } = await import('../+page.server');
+      const { event } = makeEvent('rootwork', {
+        user: { id: 'u1' },
+        offer: 'subscription-annual',
+      });
+
+      const data = (await load(event)) as LoadData;
+
+      expect(courseEntryMock).toHaveBeenCalledWith(COURSE.id);
+      expect(data.disputeHold).toBe(disputeHold);
+      // Nothing for any page to draw: not a way, not a price, not a count.
+      expect(data.offers).toEqual([]);
+      expect(data.preselectedOfferId).toBe('');
+      expect(data.headNote).toBeUndefined();
+      expect(data.enrolled).toBe(false);
+    });
+
+    it('with none, every way in is there', async () => {
+      const { load } = await import('../+page.server');
+      const { event } = makeEvent('rootwork', { user: { id: 'u1' } });
+
+      const data = (await load(event)) as LoadData;
+
+      expect(data.disputeHold).toBeNull();
+      expect(data.offers).toHaveLength(4);
+    });
+
+    it('is not asked for somebody who is not signed in', async () => {
+      const { load } = await import('../+page.server');
+      await load(makeEvent('rootwork').event);
+
+      expect(courseEntryMock).not.toHaveBeenCalled();
+    });
+
+    it('is asked beside the offer, and one who has it never waits for it', async () => {
+      const { load } = await import('../+page.server');
+      let offered: (offer: object) => void = () => {};
+      offerMock.mockReturnValueOnce(
+        new Promise((ok) => {
+          offered = ok;
+        })
+      );
+      courseEntryMock.mockReturnValueOnce(new Promise(() => {}));
+
+      const data = load(makeEvent('rootwork', { user: { id: 'u1' } }).event);
+      await vi.waitFor(() => expect(courseEntryMock).toHaveBeenCalledOnce());
+      offered({ ...OFFER, entitled: true });
+
+      expect(((await data) as LoadData).enrolled).toBe(true);
+    });
+
+    it('not read, with no offer either: refused once, and nothing left unheard', async () => {
+      const unheard = vi.fn();
+      process.on('unhandledRejection', unheard);
+      courseEntryMock.mockRejectedValue(new Error('access down'));
+      offerMock.mockRejectedValueOnce(new Error('offer down'));
+      const { load } = await import('../+page.server');
+
+      await expect(
+        load(makeEvent('rootwork', { user: { id: 'u1' } }).event)
+      ).rejects.toMatchObject({ status: 503 });
+      await new Promise((ok) => setTimeout(ok));
+      process.off('unhandledRejection', unheard);
+      expect(unheard).not.toHaveBeenCalled();
+    });
+
+    it('let in since the offer was read: led in, and asked to pay nothing', async () => {
+      courseEntryMock.mockResolvedValue({ canEnter: true, disputeHold: null });
+      const { load } = await import('../+page.server');
+      const { event } = makeEvent('rootwork', { user: { id: 'u1' } });
+
+      expect(((await load(event)) as LoadData).enrolled).toBe(true);
+    });
+
+    it('not read is not "no": the page is refused, as with no offer', async () => {
+      courseEntryMock.mockRejectedValue(new Error('access down'));
+      const { load } = await import('../+page.server');
+      const { event } = makeEvent('rootwork', { user: { id: 'u1' } });
+
+      await expect(load(event)).rejects.toMatchObject({ status: 503 });
+    });
   });
 });

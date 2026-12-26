@@ -12,6 +12,7 @@
   import { Button } from '$lib/components/ui';
   import { updateCreatorOnboarding } from '$lib/remote/onboarding.remote';
   import { buildCreatorsUrl } from '$lib/utils/subdomain';
+  import { pageTitle } from '$lib/utils/page-title';
   import * as m from '$paraglide/messages';
   import OnboardingProgress from './OnboardingProgress.svelte';
   import StepEssentials from './steps/StepEssentials.svelte';
@@ -48,7 +49,7 @@
 </script>
 
 <svelte:head>
-  <title>Set up your creator profile · Codex</title>
+  <title>{pageTitle('Set up your creator profile')}</title>
   <meta name="robots" content="noindex" />
 </svelte:head>
 

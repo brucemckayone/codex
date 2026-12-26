@@ -44,6 +44,8 @@ import ExplorePage from '../+page.svelte';
 const ORG = { id: 'o1', slug: 'of-blood-and-bones', name: 'Of Blood & Bones' };
 const VISITOR = { shelves: { kinds: {} }, portals: { ok: false }, about: {} };
 const TODAY = {
+  shows: 'today',
+  first: null,
   org: ORG,
   user: null,
   drawn: null,
@@ -96,7 +98,11 @@ describe('which Explore stands on the page', () => {
 
   it("the visitor's, from what the load read, with no list asked for behind it", () => {
     const Page = vi.fn();
-    show({ drawn: { Page, sheet: 'a.css' }, visitor: VISITOR });
+    show({
+      shows: 'visitor',
+      drawn: { Page, sheet: 'a.css' },
+      visitor: VISITOR,
+    });
     expect(Page).toHaveBeenCalledTimes(1);
     expect(Page.mock.calls[0]?.[1]).toMatchObject({
       shelves: VISITOR.shelves,
@@ -110,6 +116,7 @@ describe('which Explore stands on the page', () => {
   it("the insiders', from the org's sets, with no list asked for either", () => {
     const Page = vi.fn();
     show({
+      shows: 'inside',
       drawn: { Page, sheet: 'a.css' },
       user: { id: 'u1' },
       sets: null,
@@ -149,6 +156,7 @@ describe('what the page is called, and the card a link to it makes', () => {
     [
       'the visitor’s, from its own shelves',
       {
+        shows: 'visitor',
         drawn: { Page: vi.fn(), sheet: 'a.css' },
         visitor: { ...VISITOR, shelves: { kinds: {}, topics } },
       },

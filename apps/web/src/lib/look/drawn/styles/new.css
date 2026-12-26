@@ -12,16 +12,18 @@
 
 /* What came: its picture, and its name beside it. */
 .nw__day{gap:.7rem;margin-top:.7rem}.nw__day .it__a{grid-template-columns:minmax(9rem,17rem) minmax(0,1fr);gap:clamp(1rem,2.6vw,2.2rem);padding:0}
-.nw__day .it__t{font:500 var(--text-h2)/1.16 var(--font-heading);letter-spacing:-.02em}.nw__day .it__m{margin-top:.5rem}.nw__day .ink-line{max-width:16rem;margin-top:.3rem}
+.nw__day .it__t{font:500 var(--text-h2)/1.16 var(--font-heading);letter-spacing:-.02em}.nw__day .it__s{margin-top:.5rem;max-width:34rem}.nw__day .it__m{margin-top:.5rem}.nw__day .ink-line{max-width:16rem;margin-top:.3rem}
 .nw__was{grid-template-columns:repeat(2,minmax(0,1fr));gap:.4rem clamp(2rem,5vw,4.5rem);margin-top:.5rem}
 .nw__cap{margin-top:var(--gap-5);color:var(--color-text-secondary)}
 .nw__back{margin-top:var(--gap-8)}.nw__back a:any-link{display:inline-flex;align-items:center;gap:.4rem;min-height:var(--tap);color:var(--color-heading);font-weight:600}.nw__back a::after{bottom:.35rem;clip-path:inset(0)}.nw__back .ink-i{width:1.1rem;height:1.1rem}
 
+/* With no script it would wait for ever. */
+@media (scripting:none){.nw__day .it__s[aria-hidden]{display:none}}
 @media (max-width:63.99rem){.nw__was{grid-template-columns:minmax(0,1fr)}}
 @media (min-width:64rem) and (max-width:89.99rem){.org-layout[data-up-next] .nw__was{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:43.75rem){
  .nw__line{margin-top:var(--gap-5)}.nw__was .it__a{grid-template-columns:4.6rem minmax(0,1fr)}
- .nw__day .it__a{grid-template-columns:min(8.6rem,34vw) minmax(0,1fr);align-items:start}.nw__day .it__t{font-size:var(--text-lg)}.nw__day .it__m{margin-top:.3rem}
+ .nw__day .it__a{grid-template-columns:min(8.6rem,34vw) minmax(0,1fr);align-items:start}.nw__day .it__t{font-size:var(--text-lg)}.nw__day .it__m{margin-top:.3rem}.nw__day .it__s{display:none}
  /* The large ones have the whole width, and their menu stands beside the words. */
  .nw__day .nw__big:has(>.it__b){position:relative;display:block}.nw__day .nw__big .it__a{grid-template-columns:minmax(0,1fr);gap:.7rem}.nw__day .nw__big .it__t{font-size:var(--text-h2)}.nw__day .nw__big .it__w{padding-right:2.6rem}.nw__day .nw__big>.it__b{position:absolute;right:-.5rem;bottom:0}
 }

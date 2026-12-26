@@ -15,6 +15,7 @@
  */
 import { flushSync } from 'svelte';
 import { reducedMotion } from '$lib/motion/view-transition';
+import { isUnder } from './over';
 
 export type Room = 'cinema' | 'full';
 
@@ -49,6 +50,8 @@ function alone(el: HTMLElement): void {
       if (beside === at || !(beside instanceof HTMLElement) || beside.inert) {
         continue;
       }
+      // Up next stands open beside it, on the whole screen too.
+      if (beside.dataset.overRoom !== undefined) continue;
       beside.inert = true;
       undo.push(() => {
         beside.inert = false;
@@ -150,6 +153,8 @@ export const room = {
   stand(el: HTMLElement, film: boolean): () => void {
     const mine: Standing = { el, film };
     stage = mine;
+    // It has come: the room waits for nobody any more.
+    heldUntil = 0;
     // The room of the one before it: a recording has no cinema.
     if (is === 'cinema' && !film) set(null);
     else if (is) dress();
@@ -176,7 +181,7 @@ export const room = {
       (event) => {
         if (event.key !== 'Escape' || !is || event.defaultPrevented) return;
         // A panel over it closes first.
-        if (document.querySelector('[role="dialog"]')) return;
+        if (isUnder(el)) return;
         event.preventDefault();
         set(null);
       },

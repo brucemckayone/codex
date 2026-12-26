@@ -12,13 +12,13 @@ import {
 } from '$tests/utils/component-test-utils.svelte';
 import type { FakeRemoteForm } from '$tests/utils/fake-remote-form.svelte';
 
+const { address } = vi.hoisted(() => ({
+  address: new URL(
+    'http://of-blood-and-bones.lvh.me:3000/journeys/deep/checkout'
+  ),
+}));
 vi.mock('$app/state', () => ({
-  page: {
-    url: new URL(
-      'http://of-blood-and-bones.lvh.me:3000/journeys/deep/checkout'
-    ),
-    params: { journeySlug: 'deep' },
-  },
+  page: { url: address, params: { journeySlug: 'deep' } },
 }));
 vi.mock('$lib/remote/journey-checkout.remote', async () => {
   const { createFakeRemoteForm } = await import(
@@ -29,6 +29,7 @@ vi.mock('$lib/remote/journey-checkout.remote', async () => {
 
 import type { OfferPath } from '$lib/page-builder/offer-paths';
 import { startJourneyCheckout } from '$lib/remote/journey-checkout.remote';
+import * as m from '$paraglide/messages';
 import CheckoutPage from '../+page.svelte';
 
 const form = startJourneyCheckout as unknown as FakeRemoteForm;
@@ -93,6 +94,7 @@ afterEach(() => {
   component = null;
   document.body.innerHTML = '';
   form.__reset({ respond: undefined });
+  address.search = '';
 });
 
 function open(over: Data = {}) {
@@ -111,6 +113,8 @@ const radio = (id: string) =>
   document.querySelector(`input[value="${id}"]`) as HTMLInputElement;
 const button = () =>
   document.querySelector<HTMLButtonElement>('button[type="submit"]');
+/** What is read out about the way they asked for. */
+const told = () => text(document.querySelector('form [role="status"]'));
 const chosen = () =>
   document.querySelector<HTMLInputElement>('input[name="offerId"]:checked')
     ?.value;
@@ -152,6 +156,43 @@ describe('which way in', () => {
     props.data = given({ preselectedOfferId: 'subscription-monthly' });
     flushSync();
     expect(page()).toContain('Billed £9 per month for Bone Deep');
+  });
+
+  it('gone while the page was open: one that is there is marked, said and sent, and they are told', async () => {
+    open();
+    choose('subscription-monthly');
+    expect(told()).toBe('');
+    props.data = given({ offers: [ONCE, TIER] });
+    flushSync();
+    expect(told()).toBe(m.checkout_way_gone());
+    expect(chosen()).toBe('purchase');
+    expect(page()).toContain('One payment. Bone Deep stays in your library');
+    await pay();
+    expect(form.submissions[0]?.offerId).toBe('purchase');
+  });
+
+  it('gone before they came back to it from signing in: the same', () => {
+    address.searchParams.set('offer', 'subscription-annual');
+    open();
+    expect(told()).toBe(m.checkout_way_gone());
+    // Another of their own choosing, and there is no more to say.
+    choose('tier:t1');
+    expect(told()).toBe('');
+  });
+
+  it('is not said to somebody who has it already', () => {
+    address.searchParams.set('offer', 'subscription-annual');
+    open({ enrolled: true });
+    expect(told()).toBe('');
+  });
+
+  it('says nothing of it where the address names one that is there, or none', () => {
+    open();
+    expect(told()).toBe('');
+    if (component) unmount(component);
+    address.searchParams.set('offer', 'subscription-monthly');
+    open({ preselectedOfferId: 'subscription-monthly' });
+    expect(told()).toBe('');
   });
 
   it('says each one’s name, price and cadence, and what the creator says of it', () => {
@@ -198,8 +239,10 @@ describe('the button', () => {
     open();
     choose('subscription-monthly');
     await pay();
+    // `id` is the form's own key, which Kit adds and the server's schema
+    // drops: which portal it is comes from the slug alone.
     expect(form.submissions).toEqual([
-      { journeySlug: 'deep', offerId: 'subscription-monthly' },
+      { journeySlug: 'deep', offerId: 'subscription-monthly', id: 'c' },
     ]);
   });
 
@@ -224,6 +267,54 @@ describe('the button', () => {
   });
 });
 
+describe('from one portal’s checkout to another’s', () => {
+  const OTHER = { id: 'd', slug: 'other', title: 'Out of the dark' };
+  /** The page is kept, and given the next portal. */
+  function goOn(over: Data = {}) {
+    props.data = given({ course: OTHER, ...over });
+    flushSync();
+  }
+
+  it('what they chose there does not beat what this address asks for', () => {
+    open();
+    choose('tier:t1');
+    goOn({ preselectedOfferId: 'subscription-monthly' });
+    expect(chosen()).toBe('subscription-monthly');
+    expect(page()).toContain('Billed £9 per month for Out of the dark');
+  });
+
+  it('a refusal stays with the portal it was about', async () => {
+    form.__reset({
+      respond: () => ({
+        result: {
+          success: false,
+          error: 'That way in is no longer available.',
+        },
+      }),
+    });
+    open();
+    await pay();
+    expect(page()).toContain('That way in is no longer available.');
+    goOn();
+    expect(document.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('and so does a press that never got through', async () => {
+    form.__reset({
+      respond: () => {
+        throw new Error('Failed to fetch');
+      },
+    });
+    open();
+    await pay();
+    expect(document.querySelector('[role="alert"]')).not.toBeNull();
+    goOn();
+    expect(document.querySelector('[role="alert"]')).toBeNull();
+    // It can be pressed, and sends the portal that is on the screen.
+    expect(button()?.disabled).toBe(false);
+  });
+});
+
 describe('nothing to pay for', () => {
   it('somebody who has it is led in, with no button to pay', () => {
     open({ enrolled: true });
@@ -244,6 +335,24 @@ describe('nothing to pay for', () => {
         a.getAttribute('href')?.endsWith('/journeys/deep')
       )
     ).toBe(true);
+  });
+});
+
+describe('a payment being looked into', () => {
+  it.each([
+    ['purchase_dispute', m.access_paused_dispute_purchase()],
+    ['subscription_dispute', m.access_paused_dispute_subscription()],
+  ])('says so, with the way to support, and no way in: %s', (disputeHold, line) => {
+    // Even if a way in were given to it.
+    open({ disputeHold, headNote: undefined });
+    expect(page()).toContain(line);
+    expect(
+      document.querySelector('a[href^="mailto:"]')?.textContent?.trim()
+    ).toBe(m.access_contact_support());
+    expect(document.querySelector('form')).toBeNull();
+    expect(document.querySelector('input[type="radio"]')).toBeNull();
+    expect(button()).toBeNull();
+    expect(page()).not.toContain('£');
   });
 });
 

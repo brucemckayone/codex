@@ -15,7 +15,7 @@
   import { claimBarTools } from '$lib/components/layout/ActionBar/bar-tools.svelte';
   import type { PieceType } from '$lib/kinds/filters';
   import { FEW } from '$lib/kinds/view';
-  import type { ExploreData, ExploreShelves } from '$lib/org-copy/views/explore';
+  import type { ExploreData, ExploreShelves, Late } from '$lib/org-copy/views/explore';
   import { makersOf } from '$lib/topics/page';
   import * as m from '$paraglide/messages';
   import { closesUp } from '../filter/close-up.svelte';
@@ -129,6 +129,14 @@
     audio: m.drawn_explore_recordings_failed,
     written: m.drawn_explore_reads_failed,
   };
+  /** On its way still, and no longer waited for: nothing to press, it comes by itself. */
+  const LATE = {
+    video: m.drawn_explore_films_late,
+    audio: m.drawn_explore_recordings_late,
+    written: m.drawn_explore_reads_late,
+    topics: m.drawn_topics_late,
+  };
+  const isLate = (part: Late) => shelves.late?.includes(part) === true;
   const EMPTY = { video: m.kind_empty_video, audio: m.kind_empty_audio, written: m.kind_empty_written };
   const SEARCH = {
     video: m.drawn_explore_search_films,
@@ -184,13 +192,16 @@
   });
 </script>
 
+{#snippet missing(part: PieceType | 'topics', failed: string)}
+  {#if isLate(part)}<p class="dr-quiet" role="status">{LATE[part]()}</p>{:else}<Failed say={failed} onagain={again} />{/if}
+{/snippet}
 {#snippet failures()}
-  {#if unread.length === KINDS.length}
+  {#if unread.length === KINDS.length && !unread.some(isLate)}
     <Failed say={m.drawn_pieces_failed()} onagain={again} />
   {:else}
-    {#each unread as one (one)}<Failed say={FAILED[one]()} onagain={again} />{/each}
+    {#each unread as one (one)}{@render missing(one, FAILED[one]())}{/each}
   {/if}
-  {#if !shelves.topics.ok}<Failed say={m.drawn_topics_failed()} onagain={again} />{/if}
+  {#if !shelves.topics.ok}{@render missing('topics', m.drawn_topics_failed())}{/if}
 {/snippet}
 
 {#if small && !asTopics}
@@ -219,7 +230,7 @@
     >
       <div class="xp-l" bind:this={host}>
         {#if kind && !shelves.kinds[kind].ok}
-          <section class="xp-r"><h2>{name}</h2><Failed say={FAILED[kind]()} onagain={again} /></section>
+          <section class="xp-r"><h2>{name}</h2>{@render missing(kind, FAILED[kind]())}</section>
         {:else if kind && counts[kind] === 0}
           <section class="xp-r"><h2>{name}</h2><p class="xp-no">{EMPTY[kind]()}</p></section>
         {:else if asList}

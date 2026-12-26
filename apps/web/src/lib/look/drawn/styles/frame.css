@@ -524,7 +524,7 @@
 .org-layout[data-look='drawn'] .srw :is(.srw__top, .srw__main) {
   box-sizing: border-box;
   width: 100%;
-  max-width: calc(62rem + 2 * var(--space-page));
+  max-width: calc(var(--width-page) + 2 * var(--space-page));
   margin-inline: auto;
   padding: 1.6rem var(--space-page) 1.1rem;
   border: 0;

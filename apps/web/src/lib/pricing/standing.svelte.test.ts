@@ -111,6 +111,17 @@ describe('what they hold', () => {
     expect(standing.pendingMove).not.toBeNull();
   });
 
+  it('knows of a payment in dispute, and that it is settled when that is read', () => {
+    open(held({ disputedAt: '2026-12-20T00:00:00.000Z' }));
+    expect(standing.disputed).toBe(true);
+    expect(standing.effective).toBe('active');
+    envelope = held({ disputedAt: null });
+    flushSync();
+    expect(standing.disputed).toBe(false);
+    open(held());
+    expect(standing.disputed).toBe(false);
+  });
+
   it('follows a new read, and the same read again undoes nothing', () => {
     open(held());
     standing.flip({ tierId: 'plus', billingInterval: 'year' });

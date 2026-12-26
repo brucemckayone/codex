@@ -25,8 +25,18 @@ const onPro = (over: Partial<Held> = {}): Held => ({
   moveShown: null,
   ...over,
 });
-const move = (tierId: string, billingInterval: 'month' | 'year') =>
-  ({ kind: 'tier', tierId, billingInterval }) as PendingTierChange;
+const move = (
+  tierId: string,
+  billingInterval: 'month' | 'year'
+): PendingTierChange => ({
+  kind: 'plan',
+  tierId,
+  tierName: tierId,
+  amountCents: 500,
+  billingInterval,
+  effectiveAt: '2027-01-12T00:00:00.000Z',
+  laterPrice: null,
+});
 
 describe('for somebody with no plan', () => {
   test('every plan can be joined, and none is labelled', () => {

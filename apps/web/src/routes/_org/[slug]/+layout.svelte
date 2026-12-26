@@ -63,6 +63,7 @@
   import { readOrgVersionsNow } from '$lib/remote/org-sets.remote';
   import type { OrgSetName, SomeSets } from '$lib/org-copy/sets';
   import { showsOrgFooter } from '$lib/components/layout/org-footer';
+  import { PLATFORM_NAME } from '@codex/constants';
   import * as m from '$paraglide/messages';
   import { followLayoutBackground } from '$lib/utils/root-background';
   import { DEFAULT_CARD_STYLE } from '@codex/validation/pure';
@@ -226,11 +227,12 @@
   // the Front does: no frame round it, ours or today's, and nothing to lift
   // over. So the player floats there, with no bar to stand in.
   const onSalesPage = $derived(page.route.id === '/_org/[slug]/(space)/journeys/[journeySlug]');
-  const drawnSales = $derived(!!data.look && onSalesPage);
+  // A page that failed is not it: that one stands in the frame.
+  const drawnSales = $derived(!!data.look && onSalesPage && !page.error);
   // The Front as a look draws it stands under the visitors' bar, and has an
   // ending and a foot of its own.
-  const drawnFront = $derived(!!data.look && isFront);
-  const bare = $derived((isFront && !drawnFront) || drawnSales);
+  const drawnFront = $derived(!!data.look && isFront && !page.error);
+  const bare = $derived((isFront && !data.look) || drawnSales);
   const framed = $derived(inside && !drawnSales);
   const salesPage = $derived((onSalesPage && !drawnSales) || portalInside);
   // The one player that carries on between pages (Codex-4mxee.8.1): every
@@ -373,7 +375,8 @@
   // its own ink, so the brand's colours, fonts and tokens stand aside for it.
   // Never in the studio itself; the brand page's framed preview is a real
   // page of the org, so it shows the look, tried on or saved (`$lib/look/preview`).
-  const look = $derived(isStudio ? null : data.look);
+  // A visitor's typeface alone dresses no page that failed: today's stands there, whole.
+  const look = $derived(isStudio || (page.error && !data.look?.sheets) ? null : data.look);
   const hasBranding = $derived(!!brandPrimary && !look);
   // Its frame, for someone inside, or a visitor's on a page drawn for them: an
   // each of one, never an {#if} child (async mode).
@@ -902,7 +905,7 @@
           <a href={platformTermsUrl}>{m.footer_terms()}</a>
           <a href={platformPrivacyUrl}>{m.footer_privacy()}</a>
         </nav>
-        <p class="copyright">&copy; {new Date().getFullYear()} Codex. All rights reserved.</p>
+        <p class="copyright">&copy; {new Date().getFullYear()} {PLATFORM_NAME}. All rights reserved.</p>
       </div>
     </footer>
   {/if}

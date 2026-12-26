@@ -38,6 +38,8 @@ export type SubscriptionEnvelope = {
     billingInterval?: 'month' | 'year' | string;
     /** A move to a cheaper plan waiting for the renewal (Codex-2hxff.16). */
     pendingTierChange?: PendingTierChange | null;
+    /** Set while a payment dispute on it is open: the server refuses any change (Codex-2hxff.60). */
+    disputedAt?: string | Date | null;
   } | null;
   loadError: boolean;
 };
@@ -63,8 +65,15 @@ function readSubscription(envelope: SubscriptionEnvelope | undefined) {
       ? interval
       : null) as BillingInterval | null,
     pendingMove: sub?.pendingTierChange ?? null,
+    disputed: !!sub?.disputedAt,
   };
 }
+
+/** What a refusal says of itself: the server's own words, as shown until now. */
+const messageOf = (result: object): string =>
+  'message' in result && typeof result.message === 'string'
+    ? result.message
+    : '';
 
 export interface StandingDeps {
   /** The page's read, followed as its load runs again. */
@@ -92,6 +101,7 @@ export function createStanding(deps: StandingDeps) {
   // A move to a cheaper plan that waits for the renewal (Codex-2hxff.16).
   // The member keeps `tierId`, and its access, until then.
   let pendingMove = $state<PendingTierChange | null>(seed.pendingMove);
+  let disputed = $state(seed.disputed);
   // True when we don't know the user's subscription state because the API
   // errored. While set, Subscribe refuses: previously the catch() swallowed
   // the error and a subscribed user saw "Subscribe", clicked it, and hit
@@ -133,6 +143,7 @@ export function createStanding(deps: StandingDeps) {
     periodEnd = next.periodEnd;
     billingInterval = next.billingInterval;
     pendingMove = next.pendingMove;
+    disputed = next.disputed;
   }
 
   // Derived effective state per the UX matrix — a pure function
@@ -173,7 +184,7 @@ export function createStanding(deps: StandingDeps) {
         cancelAtPeriodEnd = previousCancelAtPeriodEnd;
         reactivateError =
           scheduledElsewhereLine(failureOf(result)) ??
-          (result.message || 'Failed to reactivate subscription');
+          (messageOf(result) || 'Failed to reactivate subscription');
         return;
       }
       await tellTheRest();
@@ -207,7 +218,7 @@ export function createStanding(deps: StandingDeps) {
       const result = await resumeSubscription({ organizationId: deps.orgId() });
       if (!result.success) {
         status = previousStatus;
-        resumeError = result.message || 'Failed to resume subscription';
+        resumeError = messageOf(result) || 'Failed to resume subscription';
         return;
       }
       await tellTheRest();
@@ -255,6 +266,10 @@ export function createStanding(deps: StandingDeps) {
       return loadError;
     },
     /** How it stands: active, set to end, unpaid, paused. Null with no plan. */
+    /** A payment for it is being looked into: nothing about it can be changed until that is settled. */
+    get disputed() {
+      return disputed;
+    },
     get effective() {
       return effective;
     },

@@ -71,6 +71,44 @@
   min-height: 2.75rem;
   padding: 0.55rem 1.2rem;
 }
+/* The light: a sign, a whole finger wide, close to what stands after it. */
+.vb .vb-t {
+  display: grid;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  margin-inline: -0.6rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+/* Neither page has it: the front page is one picture in both, and the lake has its own light. */
+.org-layout:is([data-front], [data-joining]) .vb-t {
+  display: none;
+}
+/* Their name: as long as it is, up to what the bar has left. */
+.vb .vb-me {
+  min-height: var(--tap);
+  max-width: clamp(4.5rem, 14cqi - 2.5rem, 11rem);
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.vb .vb-me .ink-under,
+.vb .vb-me .ink-under > span {
+  display: block;
+  max-width: 100%;
+}
+.vb .vb-me .ink-under > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .vb .dr-burger {
   display: none;
 }
@@ -84,6 +122,18 @@
 .dr-menu__join p {
   margin-top: 0.8rem;
   text-align: center;
+}
+
+/* What is theirs in every space, the light, and the way out */
+.dr-menu__own {
+  display: flex;
+  flex-wrap: wrap;
+  flex-basis: 100%;
+  gap: 0 1.8rem;
+  margin-top: 0.8rem;
+}
+.dr-menu__own a {
+  text-decoration: none;
 }
 
 /* ── The foot: the same ways once more, and who runs the platform ── */
@@ -128,6 +178,12 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 0.3rem 1rem;
+  }
+}
+/* very large text: the foot's ways in one column, or the second runs off the phone */
+@media (max-width: 19rem) {
+  .vf nav {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 /* very large text: the mark and the two strokes, their words still read out */

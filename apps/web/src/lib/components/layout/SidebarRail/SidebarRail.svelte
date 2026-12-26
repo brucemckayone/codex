@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { AUTH_ROLES } from '@codex/constants';
+	import { AUTH_ROLES, PLATFORM_NAME } from '@codex/constants';
 	import { MediaQuery } from 'svelte/reactivity';
 	import type { LayoutUser, LayoutOrganization } from '$lib/types';
 	import { page } from '$app/state';
@@ -253,7 +253,8 @@
 	<div class="rail-logo">
 		{#if variant === 'platform'}
 			<a href="/" class="rail-logo__link" aria-label="Home">
-				<span class="rail-logo__wordmark">codex</span>
+				<img src="/favicon.svg" alt="" class="rail-logo__image" />
+				<span class="rail-logo__name">{PLATFORM_NAME}</span>
 			</a>
 		{:else if org}
 			<a href="/" class="rail-logo__link" aria-label="{org.name} home">
@@ -482,15 +483,6 @@
 		gap: var(--space-3);
 		text-decoration: none;
 		overflow: hidden;
-	}
-
-	.rail-logo__wordmark {
-		font-family: var(--font-heading);
-		font-size: var(--text-lg);
-		font-weight: var(--font-bold);
-		color: var(--color-text);
-		letter-spacing: var(--tracking-tight);
-		white-space: nowrap;
 	}
 
 	.rail-logo__image {

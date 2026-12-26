@@ -27,6 +27,8 @@
 @media (max-width:19rem){.pw{--bead-in:.05rem;--gut:2.5rem}.pw-h{grid-template-columns:minmax(0,1fr)}.pw-c{grid-column:1;grid-row:auto;justify-self:start;grid-auto-flow:column;align-items:center;gap:.4rem;margin-top:.3rem}.pw-h :is(h2,h3){font-size:min(1.5rem,11vw)}}
 
 /* A portal, and a practice inside it. */
+/* The title has the focus after a move, for whoever is read to. It is nothing to press, and in Safari a tap drew the ring round it. */
+.dr-portal h1:focus,.org-layout[data-look='drawn'] .dr-portal h1:focus-visible{outline:0}
 
 .pr-bead.is-near path{scale:1.4}.pr--told .pr-bead.is-near path{scale:1.18}.pw-p.is-near .ink-under::after{clip-path:inset(0)}
 .org-layout .pt h1{font:500 min(var(--text-h1),16vw)/var(--leading-tight) var(--font-heading);letter-spacing:-.03em;color:var(--color-heading);text-wrap:balance}.pt-k{margin-top:var(--gap-3);font-size:var(--text-lg);line-height:1.4}.pt-l{margin-top:var(--gap-3);max-width:34rem;line-height:1.6}

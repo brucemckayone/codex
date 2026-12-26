@@ -6,6 +6,9 @@
  * the page is ready, and nothing more. With less movement, or where the water
  * is not drawn, nobody waits for a picture.
  *
+ * NOBODY IS KEPT. "Go straight in" stands there from the first moment, with
+ * the focus (`./Shell.svelte`), and Back works at any.
+ *
  * The shell makes one, and the forms in it ask for it (`joiningOf`).
  */
 import { getContext, onDestroy, setContext } from 'svelte';
@@ -49,7 +52,10 @@ const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 export function createGoingIn() {
   let light = $state<Light>('night');
   let who = $state<keyof typeof TAKES | null>(null);
-  let late = $state(false);
+  let to = $state<string | null>(null);
+  let opens = $state(false);
+  let through = $state(false);
+  let slow = $state(false);
   let water: Water | null = null;
   let gone = false;
   let giveBack: (() => void) | undefined;
@@ -58,15 +64,24 @@ export function createGoingIn() {
   const watered = new Promise<void>((done) => {
     comes = done;
   });
+  /** The next page is here, and waits to be let in. */
+  let isHere: () => void = () => {};
+  const here = new Promise<void>((done) => {
+    isHere = done;
+  });
   let held: Promise<void> | null = null;
-  let let_go: () => void = () => {};
+  let letGo: () => void = () => {};
 
   /** On, now: "Go straight in", the end of it, or they left another way. */
-  const release = () => let_go();
+  const release = () => {
+    through = true;
+    letGo();
+  };
 
   onNavigate(({ type }) => {
     // Back is theirs to press at any moment.
     if (type === 'popstate') release();
+    isHere();
     return held ?? undefined;
   });
   onDestroy(() => {
@@ -95,8 +110,14 @@ export function createGoingIn() {
     await wait(ms * 0.25);
     // Only as the day is whole does the light open.
     await Promise.race([up, wait(ms * 0.2)]);
+    // And only onto a page that is there: on a slow line "You are in" stands
+    // for as long as it takes, and not an empty sheet.
+    slow = true;
+    await here;
+    slow = false;
     if (gone) return;
-    light = 'turning';
+    // The words leave, and it stays day: in the night's ink they were gone at once.
+    opens = true;
     water.hush(0);
     await water.open(ms * 0.26);
   }
@@ -105,13 +126,25 @@ export function createGoingIn() {
     get light() {
       return light;
     },
+    /** The light opens onto the next page, and the last words leave. */
+    get opens() {
+      return opens;
+    },
     /** Who is going in: somebody back again, or on the day they joined. */
     get who() {
       return who;
     },
-    /** The sun is up and the page is not here yet. */
-    get late() {
-      return late;
+    /** Where they are going, from the moment they are in. */
+    get to() {
+      return to;
+    },
+    /** Nothing holds the page any more. */
+    get through() {
+      return through;
+    },
+    /** It is the page they wait for now, and not the sun: said as any wait is. */
+    get waits() {
+      return through || slow;
     },
     /** The water can be drawn on now, or no more. */
     watered(now: Water | null) {
@@ -120,18 +153,16 @@ export function createGoingIn() {
     },
     wrong: (field: Element) => water?.back(field),
     /** They are in. Ask for the next page straight after: it is held, not waited for. */
-    arrive(kind: keyof typeof TAKES) {
+    arrive(kind: keyof typeof TAKES, address: string) {
       if (who) return;
       who = kind;
+      to = address;
       held = new Promise((done) => {
-        let_go = done;
+        letGo = done;
       });
       // The sunrise is this move, so nothing else pictures it.
       giveBack = takeMoves(() => ({}));
-      void sunrise(kind).then(() => {
-        release();
-        late = true;
-      });
+      void sunrise(kind).then(release);
     },
     release,
   };

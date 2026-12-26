@@ -13,7 +13,8 @@
   import { whatPortal } from '../say';
   import type { Door } from './doors';
 
-  const { door, level = 3 }: { door: Door; level?: 2 | 3 | 4 } = $props();
+  /** `on`: it stands in the dark, whatever the theme. */
+  const { door, level = 3, on = 'page' }: { door: Door; level?: 2 | 3 | 4; on?: 'page' | 'dark' } = $props();
   const uid = $props.id();
 
   const portal = $derived(door.portal);
@@ -43,7 +44,7 @@
     onloadcapture={() => (came = true)}
   >
     {#if drawn}
-      <Engraving engraving={portal.coverEngraving} cover={portal.coverImageUrl} sizes="(max-width: 43.75rem) 74vw, 17rem" onlost={() => (lost = true)} />
+      <Engraving engraving={portal.coverEngraving} cover={portal.coverImageUrl} {on} sizes="(max-width: 43.75rem) 74vw, 17rem" onlost={() => (lost = true)} />
     {:else}
       <span class="cd__none"><Icon name="portals" /></span>
     {/if}

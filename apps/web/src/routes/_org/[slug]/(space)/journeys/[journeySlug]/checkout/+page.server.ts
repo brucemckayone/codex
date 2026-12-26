@@ -45,9 +45,13 @@ import { asString } from '$lib/page-builder/render/coerce';
 import { createServerApi } from '$lib/server/api';
 import { CACHE_HEADERS } from '$lib/server/cache';
 import { ApiError } from '$lib/server/errors';
+import { askStanding } from '$lib/server/journeys/checkout-standing';
 import { getCoursePage } from '../journey-data';
 import type { PageServerLoad } from './$types';
 import { deriveCourseSummary } from './checkout-offer-model';
+
+const NOT_LOADED =
+  'We could not load the ways into this course just now. Please try again in a moment.';
 
 export const load: PageServerLoad = async (event) => {
   const { params, parent, url, setHeaders, platform, cookies } = event;
@@ -70,6 +74,10 @@ export const load: PageServerLoad = async (event) => {
 
   const api = createServerApi(platform, cookies);
 
+  // Whether they may be sold it at all: asked beside the offer, and asked again
+  // as they press (`checkout-standing.ts`).
+  const standingOf = askStanding(api, course.id, Boolean(user));
+
   // The authoritative offer. Auth is optional on the route and the session
   // cookie is forwarded, so `entitled` reflects THIS viewer.
   let offer: CourseOffer;
@@ -82,13 +90,18 @@ export const load: PageServerLoad = async (event) => {
     if (ApiError.isApiError(err) && err.status === 404) {
       throw error(404, 'This portal could not be found.');
     }
-    throw error(
-      503,
-      'We could not load the ways into this course just now. Please try again in a moment.'
-    );
+    throw error(503, NOT_LOADED);
   }
 
-  const offers = deriveOfferPathsForPage(offer, course, page.sections);
+  // No answer refuses the page, as an offer that was not read does.
+  const standing = await standingOf(offer);
+  if (standing.is === 'unread') throw error(503, NOT_LOADED);
+  const hold = standing.is === 'held' ? standing.hold : null;
+
+  // Held: no way in is given to the page at all, so nothing can draw one.
+  const offers = hold
+    ? []
+    : deriveOfferPathsForPage(offer, course, page.sections);
   const summary = deriveCourseSummary(course, stages);
 
   const invite = page.sections.find(
@@ -100,13 +113,15 @@ export const load: PageServerLoad = async (event) => {
     brandOverrides: page.brandOverrides,
     offers,
     summary,
-    headNote: buildHeadNote(offer),
+    headNote: hold ? undefined : buildHeadNote(offer),
+    /** Which payment is in dispute, for somebody it holds back; else null. */
+    disputeHold: hold,
     // Risk-reversal fine print authored on the invite section (else undefined).
     priceNote: invite ? asString(invite.props, 'priceNote') : undefined,
     // Social proof — the first testimonial, or null (renders conditionally).
     testimonial: testimonials[0] ?? null,
     // Already holds access ⇒ nothing to buy; the CTA re-targets to the journey.
-    enrolled: offer.entitled,
+    enrolled: standing.is === 'theirs',
     // Labels the pay CTA honestly for an anonymous buyer ("Sign in to continue").
     // The submit works either way — it redirects to login and back with the same
     // `?offer=` — but an unexplained detour mid-payment loses people.

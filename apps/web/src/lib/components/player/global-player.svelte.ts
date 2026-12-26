@@ -91,6 +91,11 @@ export interface Stage {
   cinema?: boolean;
   oncinemachange?: (cinema: boolean) => void;
   /**
+   * The page leads on itself when it ends (a portal's inside has its own
+   * finish): on it, nothing in Up next begins by itself.
+   */
+  leads?: boolean;
+  /**
    * Up next where the page knows it (a portal's practice page: its next
    * practices, not its readings). Taken when the page's piece is loaded here.
    */
@@ -131,8 +136,12 @@ class GlobalPlayer {
   duration = $state(0);
   /** The page drawing it in place, if any. */
   stage = $state.raw<Stage | null>(null);
-  /** Where the small player sits; null until it first shows. */
-  spot = $state<PlaySpot | null>(null);
+  /** Where the small player was put: one place, or one for each kind (`frame.corners`). */
+  #put = $state<Record<PlayKind | 'any', PlaySpot | null>>({
+    video: null,
+    audio: null,
+    any: null,
+  });
   /** Up next: what came after it where you pressed play. */
   queue = $state.raw<PlayablePiece[]>([]);
   /** Where Up next came from ("Watch", a row's name, a portal's). */
@@ -148,15 +157,16 @@ class GlobalPlayer {
   ended = $state(false);
   /** The sleep timer stopped it: after its minutes, or at the end of one. */
   slept = $state<'time' | 'end' | null>(null);
-  /** The next in Up next, while it waits to begin by itself (`waits`). */
+  /** The next in Up next, while it waits to begin by itself (`drawn`). */
   coming = $state.raw<PlayablePiece | null>(null);
   /** What the player says of itself where a look draws it (`bare`). */
   face = $state.raw<Face | null>(null);
   /**
-   * The next one waits NEXT_MS, with a way to stay: for a look that draws the
-   * wait (GlobalPlayer says). Off, it begins at once, as it always has.
+   * A look draws the player (GlobalPlayer says). The next one then waits
+   * NEXT_MS, with a way to stay, and Up next stands open beside what plays
+   * until it is put away. Off, both are as they always have been.
    */
-  waits = false;
+  drawn = false;
   /** There is a page of this app to go back to (GlobalPlayer notes it). */
   inApp = false;
   /** The frame it sits in (GlobalPlayer keeps it): a phone's, a dock to join. */
@@ -210,6 +220,14 @@ class GlobalPlayer {
     );
   }
 
+  /** Where the small player was put; null until it is moved. */
+  get spot(): PlaySpot | null {
+    return this.#put[this.#putFor];
+  }
+  set spot(at: PlaySpot | null) {
+    this.#put[this.#putFor] = at;
+  }
+
   /** Small, and in the dock: the frame draws it (NowPlaying). */
   get docked(): boolean {
     return this.small && this.at === 'dock' && this.frame.docks;
@@ -238,7 +256,7 @@ class GlobalPlayer {
       this.from = opts.from ?? '';
     }
     this.refusal = null;
-    this.upNext = false;
+    if (!this.drawn) this.upNext = false;
     this.slept = null;
     this.ended = false;
     this.stay();
@@ -464,13 +482,16 @@ class GlobalPlayer {
     return Math.max(0, all - gone) / 1000;
   }
 
-  /** Jump to a piece in Up next: it plays, and what was before it goes. */
+  /**
+   * Jump to a piece in Up next: it plays, and what was before it goes. Drawn
+   * by a look, a page showing what plays goes along, as when it plays on.
+   */
   jump(id: string): void {
     const at = this.queue.findIndex((p) => p.id === id);
     if (at < 0) return;
     const next = this.queue[at];
     this.queue = this.queue.slice(at + 1);
-    this.start(next);
+    this.#play(next, this.drawn && this.big);
   }
 
   /** One up in Up next. */
@@ -513,13 +534,7 @@ class GlobalPlayer {
     if (!next) return;
     this.queue = this.queue.slice(1);
     // As YouTube's autoplay does.
-    const follow = this.big;
-    this.start(next);
-    if (follow && typeof window !== 'undefined') {
-      window.dispatchEvent(
-        new CustomEvent('player:follow', { detail: next.href })
-      );
-    }
+    this.#play(next, this.big);
   }
 
   // ── The element's own events (GlobalPlayer listens in the capture phase) ──
@@ -559,7 +574,7 @@ class GlobalPlayer {
   onFace(kind: PlayKind, face: Face | null): void {
     // One going after the other has come does not take its place.
     if (!face && this.#faceOf !== kind) return;
-    this.#faceOf = face && kind;
+    this.#faceOf = face ? kind : null;
     this.face = face;
     if (!face) return;
     const { volume, muted } = loadPlayerPreferences();
@@ -585,11 +600,26 @@ class GlobalPlayer {
       this.slept = 'end';
       return;
     }
-    if (this.waits) this.#come();
+    if (this.big && this.stage?.leads) return;
+    if (this.drawn) this.#come();
     else this.goOn();
   }
 
   // ── Inside ──
+
+  get #putFor(): PlayKind | 'any' {
+    return (this.frame.corners && this.piece?.kind) || 'any';
+  }
+
+  /** The next one plays; `along`, the page goes to its page. */
+  #play(next: PlayablePiece, along: boolean): void {
+    this.start(next);
+    if (along && typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('player:follow', { detail: next.href })
+      );
+    }
+  }
 
   /** The first in Up next is about to begin, if there is one. */
   #come(): void {

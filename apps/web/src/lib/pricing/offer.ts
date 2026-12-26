@@ -43,15 +43,17 @@ export function recommendedOf(
 }
 
 /**
- * Signing in, and then back to this plan on this billing. The page starts the
- * checkout by itself when it is opened with a plan by somebody signed in.
+ * Signing in, and then back to this plan on this billing, and to the piece
+ * whose paywall led here (`?for=`), if one did. The page starts the checkout
+ * by itself when it is opened with a plan by somebody signed in.
  */
 export function signInToSubscribe(
-  pathname: string,
+  at: Pick<URL, 'pathname' | 'searchParams'>,
   tierId: string,
   interval: BillingInterval
 ): string {
-  const back = `${pathname}?tierId=${encodeURIComponent(tierId)}&billingInterval=${encodeURIComponent(interval)}`;
+  const piece = at.searchParams.get('for');
+  const back = `${at.pathname}?tierId=${encodeURIComponent(tierId)}&billingInterval=${encodeURIComponent(interval)}${piece ? `&for=${encodeURIComponent(piece)}` : ''}`;
   return `/login?redirect=${encodeURIComponent(back)}`;
 }
 

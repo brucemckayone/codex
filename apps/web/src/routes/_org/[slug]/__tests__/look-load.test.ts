@@ -51,7 +51,7 @@ const NEW = '/_org/[slug]/(space)/new';
 const STUDIO = '/_org/[slug]/studio';
 /** Pages no look draws for a visitor (`FOR_VISITORS`, $lib/look/frame). */
 const PEOPLE = '/_org/[slug]/(space)/creators';
-const CHECKOUT = '/_org/[slug]/(space)/journeys/[journeySlug]/checkout';
+const LIBRARY = '/_org/[slug]/(space)/library';
 
 describe('the org layout’s load', () => {
   it('never reads where it is in a space without a look, so no move runs it again', async () => {
@@ -78,7 +78,7 @@ describe('the org layout’s load', () => {
       ...dataOf('of-blood-and-bones', 'drawn'),
       inside: false,
     };
-    for (const place of [PEOPLE, CHECKOUT]) {
+    for (const place of [PEOPLE, LIBRARY]) {
       expect((await run(data, place)).given).toMatchObject({ look: null });
     }
   });

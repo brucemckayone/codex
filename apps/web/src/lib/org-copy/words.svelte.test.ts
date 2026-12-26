@@ -114,6 +114,53 @@ describe('the words of a space', () => {
     expect(remote.readOrgWordsNow).toHaveBeenCalledTimes(3);
   });
 
+  it('are being asked for only while a question is out, answered or failed', async () => {
+    arrive(1);
+    expect(orgWords.asking(ORG.id)).toBe(false);
+    remote.readOrgWordsNow.mockRejectedValueOnce(new Error('offline'));
+    orgWords.ask(ORG);
+    expect(orgWords.asking(ORG.id)).toBe(true);
+    expect(orgWords.asking('another')).toBe(false);
+    await settled();
+    expect(orgWords.asking(ORG.id)).toBe(false);
+    expect(orgWords.of(ORG.id)).toBeNull();
+
+    // Two at once: the first one's end is not the end.
+    const ends: ((answer: unknown) => void)[] = [];
+    remote.readOrgWordsNow.mockImplementation(
+      () => new Promise((done) => ends.push(done))
+    );
+    orgWords.ask(ORG);
+    arrive(2);
+    orgWords.ask(ORG);
+    await settled();
+    ends[0]?.({ tag: 'a', words: words('One') });
+    await settled();
+    expect(orgWords.asking(ORG.id)).toBe(true);
+    ends[1]?.({ tag: 'a', words: null });
+    await settled();
+    expect(orgWords.asking(ORG.id)).toBe(false);
+  });
+
+  it('an open page whose question fails does not ask again by itself', async () => {
+    arrive(1);
+    remote.readOrgWordsNow.mockRejectedValue(new Error('offline'));
+    const seen: boolean[] = [];
+    const stop = $effect.root(() => {
+      $effect(() => orgWords.ask(ORG));
+      $effect(() => {
+        seen.push(orgWords.asking(ORG.id));
+      });
+    });
+    for (let i = 0; i < 4; i++) {
+      flushSync();
+      await settled();
+    }
+    stop();
+    expect(remote.readOrgWordsNow).toHaveBeenCalledTimes(1);
+    expect(seen).toEqual([true, false]);
+  });
+
   it('are kept for the visit when the browser refuses to store them', async () => {
     arrive(1);
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {

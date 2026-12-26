@@ -25,6 +25,7 @@ import { flagshipOf, offerCounts } from '$lib/front/front-model';
 import type { FrontPage } from '$lib/front/front-page';
 import { formatPriceSaid } from '$lib/utils/format';
 import * as m from '$paraglide/messages';
+import { wordsOf } from '../people/person';
 import { isQuiet, quietLast } from '../quiet';
 import {
   type Counted,
@@ -246,12 +247,12 @@ export function carrierOf(
   const [person, ...others] = people;
   if (!person || settings.off?.includes('who')) return null;
   const note = (settings.note ?? []).map((part) => part.trim()).filter(Boolean);
-  const [say = '', ...rest] = (person.bio ?? '').split(/(?<=[.!?])\s+/);
+  const { say, about } = wordsOf(person.bio);
   return {
     person,
     say,
     note,
-    about: note.length ? '' : rest.join(' '),
+    about: note.length ? '' : about,
     others,
   };
 }

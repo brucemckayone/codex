@@ -16,10 +16,13 @@ import {
   unmount,
 } from '$tests/utils/component-test-utils.svelte';
 
-const { invalidateMock, invalidateCollectionMock } = vi.hoisted(() => ({
-  invalidateMock: vi.fn((_: string): Promise<void> => Promise.resolve()),
-  invalidateCollectionMock: vi.fn(() => Promise.resolve()),
-}));
+const { invalidateMock, invalidateCollectionMock, refreshMock } = vi.hoisted(
+  () => ({
+    invalidateMock: vi.fn((_: string): Promise<void> => Promise.resolve()),
+    invalidateCollectionMock: vi.fn(() => Promise.resolve()),
+    refreshMock: vi.fn(() => Promise.resolve(true)),
+  })
+);
 vi.mock('$app/navigation', () => ({ invalidate: invalidateMock }));
 vi.mock('$app/state', () => ({
   page: {
@@ -28,6 +31,10 @@ vi.mock('$app/state', () => ({
 }));
 vi.mock('$lib/collections', () => ({
   invalidateCollection: invalidateCollectionMock,
+}));
+
+vi.mock('$lib/org-copy/org-copy.svelte', () => ({
+  orgCopy: { refresh: refreshMock },
 }));
 
 import PaidPiece from '$lib/look/drawn/pages/PaidPiece.svelte';
@@ -72,7 +79,7 @@ function given(over: {
     verifyFailed: false,
     unlock: null,
     contentSlug: 'earth-dragon',
-    org: { name: 'Of Blood and Bones' },
+    org: { id: 'org-1', slug: 'space', name: 'Of Blood and Bones' },
     drawn: { Page: PaidPiece, sheet: '/paid.css' },
     ...over,
   } as never;
@@ -111,6 +118,7 @@ afterEach(() => {
   vi.useRealTimers();
   invalidateMock.mockReset().mockResolvedValue(undefined);
   invalidateCollectionMock.mockClear();
+  refreshMock.mockClear();
 });
 
 async function theMinute() {
@@ -122,6 +130,7 @@ describe('back from paying for a piece, drawn', () => {
   test('it is theirs: its picture open, what they paid, the way in, and the library told once', () => {
     open({ verification: UNLOCKED });
     expect(title()).toBe('It is yours.');
+    expect(document.querySelector('h1')?.hasAttribute('data-long')).toBe(false);
     expect(document.title).toBe('It is yours. | Of Blood and Bones');
     expect(words()).toContain('Earth Dragon');
     expect(words()).toContain('You paid £12.');
@@ -130,6 +139,8 @@ describe('back from paying for a piece, drawn', () => {
     expect(links()[0]?.[1]).toContain('/content/earth-dragon');
     expect(links()[1]?.[1]).toBe('/explore');
     expect(invalidateCollectionMock).toHaveBeenCalledExactlyOnceWith('library');
+    // They landed with it: what they hold was read with it.
+    expect(refreshMock).not.toHaveBeenCalled();
   });
 
   test.each([
@@ -163,6 +174,11 @@ describe('back from paying for a piece, drawn', () => {
     });
     expect(shut()).toBe(false);
     expect(invalidateMock).not.toHaveBeenCalled();
+    // It became theirs here: what they hold is read again, or the next page asks its price.
+    expect(refreshMock).toHaveBeenCalledExactlyOnceWith(
+      { id: 'org-1', slug: 'space' },
+      ['standing']
+    );
   });
 
   test('six asks in the first minute, each with new data, then none until it is pressed', async () => {
@@ -199,6 +215,24 @@ describe('back from paying for a piece, drawn', () => {
     expect(document.activeElement).toBe(document.querySelector('h1'));
   });
 
+  test('and whoever has gone on to something else meanwhile keeps it', async () => {
+    vi.useFakeTimers();
+    open({ verification: read('recording'), unlock: Promise.resolve(null) });
+    await theMinute();
+    invalidateMock.mockImplementation(async () =>
+      given({ verification: UNLOCKED })
+    );
+    const elsewhere = document.body.appendChild(
+      document.createElement('input')
+    );
+    button()?.click();
+    elsewhere.focus();
+    await vi.advanceTimersByTimeAsync(10);
+    flushSync();
+    expect(title()).toBe('It is yours.');
+    expect(document.activeElement).toBe(elsewhere);
+  });
+
   test("nothing will record it: we're on it, support with the reference, and it never asks", async () => {
     vi.useFakeTimers();
     open({
@@ -210,6 +244,8 @@ describe('back from paying for a piece, drawn', () => {
     });
     await theMinute();
     expect(title()).toBe(m.checkout_not_recorded_title());
+    // A whole sentence, so it is set smaller than "It is yours."
+    expect(document.querySelector('h1')?.hasAttribute('data-long')).toBe(true);
     expect(words()).toContain(m.checkout_not_recorded_description());
     expect(links()).toEqual([
       [

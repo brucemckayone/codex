@@ -9,7 +9,9 @@
   import Failed from '../parts/Failed.svelte';
 
   const { carrier, lost }: { carrier: Carrier | null; lost: boolean } = $props();
-  const href = (one: FrontPerson) => (one.username ? `/@${one.username}` : '/creators');
+  /** To what they made: a space's own address has no page for a person. */
+  const href = ({ username }: FrontPerson) =>
+    username ? `/explore?creator=${encodeURIComponent(username)}` : '/explore';
 </script>
 
 {#each carrier ? [carrier] : [] as { person, say, note, about, others } (person.id)}

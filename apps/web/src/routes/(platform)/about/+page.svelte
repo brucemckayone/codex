@@ -2,14 +2,15 @@
   /**
    * About page - platform information
    */
+  import { pageTitle } from '$lib/utils/page-title';
   import * as m from '$paraglide/messages';
 </script>
 
 <svelte:head>
-  <title>About - Codex</title>
-  <meta name="description" content="Learn about Codex, the platform for independent creators to share premium content." />
-  <meta property="og:title" content="About - Codex" />
-  <meta property="og:description" content="Learn about Codex, the platform for independent creators." />
+  <title>{pageTitle('About')}</title>
+  <meta name="description" content="Learn about Revelations, the platform for independent creators to share premium content." />
+  <meta property="og:title" content={pageTitle('About')} />
+  <meta property="og:description" content="Learn about Revelations, the platform for independent creators." />
   <meta property="og:type" content="website" />
 </svelte:head>
 

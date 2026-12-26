@@ -7,14 +7,18 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { PlayablePiece } from '$lib/components/player/global-player.svelte';
+  import { goto } from '$app/navigation';
   import { player } from '$lib/components/player/global-player.svelte';
   import { getThumbnailUrl } from '$lib/utils/image';
   import * as m from '$paraglide/messages';
   import Icon from '../parts/Icon.svelte';
+  import { ownPicture } from '../parts/own-picture';
   import Ending from './Ending.svelte';
   import Far from './Far.svelte';
   import { SKIP } from './far';
+  import { isUnder } from './over';
   import { twice } from './press';
+  import { pull } from './pull';
   import type { Start } from './start';
   import Tools from './Tools.svelte';
 
@@ -25,18 +29,21 @@
     /** It is in the player, here. */
     here: boolean;
     onplay: (from?: number) => void;
-    onnext?: (button: HTMLElement) => void;
+    onnext?: () => void;
     nextOpen?: boolean;
+    /** The page leads on itself when it ends. */
+    leads?: boolean;
     slot: HTMLDivElement | null;
     box: HTMLElement | null;
   }
 
-  let { piece, poster, start, here, onplay, onnext, nextOpen, slot = $bindable(), box = $bindable() }: Props = $props();
+  let { piece, poster, start, here, onplay, onnext, nextOpen, leads = false, slot = $bindable(), box = $bindable() }: Props = $props();
 
   const begun = $derived(here && player.started && !player.ended);
-  const on = $derived(begun && !player.paused);
   const ended = $derived(here && player.ended);
   const face = $derived(here ? player.face : null);
+  // One that failed was playing as far as its element ever said.
+  const on = $derived(begun && !player.paused && !face?.failed);
   const waits = $derived((begun || (here && player.loading)) && !!face?.waiting);
 
   /** Its own picture is there: until then the still stands. */
@@ -56,7 +63,7 @@
     resting = setTimeout(() => {
       const at = document.activeElement;
       // A key brought them, or a choice is open: they stay.
-      const kept = (at?.matches(':focus-visible') && box?.contains(at)) || document.querySelector('.pl-pop');
+      const kept = (at !== box && at?.matches(':focus-visible') && box?.contains(at)) || isUnder(box);
       if (!kept) awake = false;
     }, REST_MS);
   }
@@ -70,10 +77,12 @@
   let skipped = $state<'back' | 'on' | null>(null);
   let said: ReturnType<typeof setTimeout> | undefined;
   onMount(() => () => clearTimeout(said));
+  /** As the finger came down: it moves a little before it is up again, and that wakes them. */
+  let wasAwake = true;
   const press = twice({
     // A finger's first press shows the controls; the next one pauses.
     once: (touch) => {
-      if (touch && !awake) wake();
+      if (touch && !wasAwake) wake();
       else {
         player.toggle();
         wake();
@@ -87,6 +96,17 @@
     },
   });
   onMount(() => press.stop);
+  function onpointerdown(event: PointerEvent) {
+    wasAwake = awake;
+    press.onpointerdown(event);
+  }
+
+  const still = $derived(poster && getThumbnailUrl(poster, 'xl'));
+  /** Pulled down, or Back: it plays on, small, where they came from. */
+  const leave = pull(() => {
+    if (player.inApp) history.back();
+    else void goto('/');
+  });
 </script>
 
 <!-- These only bring the controls back; everything it does has a button. -->
@@ -94,26 +114,28 @@
 <div
   class="film in-dark"
   role="group"
+  tabindex="-1"
   aria-label={m.drawn_player_film({ title: piece.title })}
   data-begun={begun ? '' : undefined}
   data-on={on ? '' : undefined}
   data-awake={awake || !on ? '' : undefined}
   data-shown={shown || ended ? '' : undefined}
   bind:this={box}
+  {@attach leave}
   onpointermove={wake}
   onfocusin={wake}
   onkeydown={wake}
 >
   <div class="film__p">
     <div class="film__v" bind:this={slot}></div>
-    {#if poster}
+    {#each still ? [still] : [] as src (src)}
       <!-- The file the page asked for first, so it is one fetch. -->
-      <img src={getThumbnailUrl(poster, 'xl')} alt="" fetchpriority="high" />
-    {/if}
+      <img {src} {@attach ownPicture(src)} alt="" fetchpriority="high" />
+    {/each}
   </div>
   {#if begun}
     <!-- For a pointer and a finger only: the buttons below are the keyboard's. -->
-    <div class="film__s" aria-hidden="true" onpointerdown={press.onpointerdown} onclick={press.onclick}>
+    <div class="film__s" aria-hidden="true" {onpointerdown} onclick={press.onclick}>
       {#if skipped}<b data-side={skipped}>{skipped === 'back' ? '−' : '+'}{SKIP}</b>{/if}
     </div>
   {:else if !ended}
@@ -137,5 +159,5 @@
       <Tools kind="video" {onnext} {nextOpen} />
     </div>
   {/if}
-  {#if ended}<Ending after={start.after} mark onagain={() => onplay(0)} />{/if}
+  {#if ended}<Ending after={start.after} {leads} mark onagain={() => onplay(0)} />{/if}
 </div>

@@ -7,9 +7,10 @@
  * With reduced motion nothing moves by itself.
  */
 import type { DrawnBrand } from '../brand';
+import { hex } from '../colour';
 import { hands } from '../hands';
 import { type Drawing, type Life, type Next, type Running, run } from '../run';
-import { hex, touchColours } from './colours';
+import { touchColours } from './colours';
 import { darkUnder, type Hand, itself, rise, towards, type Wish } from './hand';
 import { makeInside } from './inside';
 import {

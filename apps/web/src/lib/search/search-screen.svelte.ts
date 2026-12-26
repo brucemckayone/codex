@@ -86,11 +86,15 @@ export interface SearchOf {
    * server's answer is ranked as it comes.
    */
   readonly find?: SearchFind;
+  /** What such a finding looks in is still on its way: nothing found yet is not nothing. */
+  readonly asking?: () => boolean;
   /**
    * A look's own words to begin with, when no button was pressed and nothing
    * is kept: those in the address the page was opened at.
    */
   begins?(): { words: string; scope: SearchScope } | null;
+  /** A look's own words for where it looks ("in Reads"), said in the count and beside a recent search. */
+  readonly label?: (scope: SearchScope) => string;
 }
 
 export type SearchFind = (asked: {
@@ -235,10 +239,10 @@ export function createSearch(of: SearchOf) {
   const chips = $derived(scopeChips(scope, names));
   const placeholder = $derived(placeholderOf(scope, names, of.org.name));
   const filtersOnCount = $derived(scopeCount(scope));
+  const labelOf = (on: SearchScope): string =>
+    of.label?.(on) ?? scopeLabel(on, names);
   const where = $derived(
-    scopeOn(scope)
-      ? scopeLabel(scope, names)
-      : m.search_in_all({ org: of.org.name })
+    scopeOn(scope) ? labelOf(scope) : m.search_in_all({ org: of.org.name })
   );
 
   /** A topic or a maker whose name you typed: one tap narrows to it. */
@@ -338,7 +342,8 @@ export function createSearch(of: SearchOf) {
   const readKey = $derived(readArgs ? JSON.stringify(readArgs) : '');
   /** The server is being asked, or will be once the typing rests: nothing found yet is not nothing. */
   const waiting = $derived(
-    readKey !== '' && (read.key !== readKey || read.status === 'loading')
+    (readKey !== '' && (read.key !== readKey || read.status === 'loading')) ||
+      of.asking?.() === true
   );
   let debounce: ReturnType<typeof setTimeout> | null = null;
 
@@ -412,7 +417,7 @@ export function createSearch(of: SearchOf) {
         recents,
         gated,
         scope,
-        scopeOn(scope) ? scopeLabel(scope, names) : ''
+        scopeOn(scope) ? labelOf(scope) : ''
       )
     );
   }

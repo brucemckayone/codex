@@ -21,6 +21,7 @@
     type DiscoverFilterValues,
   } from '$lib/components/discover/DiscoverFilters.svelte';
   import { gateSearchQuery } from '@codex/validation/pure';
+  import { pageTitle } from '$lib/utils/page-title';
   import * as m from '$paraglide/messages';
 
   const { data }: { data: PageData } = $props();
@@ -62,13 +63,13 @@
 </script>
 
 <svelte:head>
-  <title>Discover Content - Codex</title>
-  <meta name="description" content="Browse and discover premium content from independent creators on Codex." />
-  <meta property="og:title" content="Discover Content - Codex" />
+  <title>{pageTitle('Discover Content')}</title>
+  <meta name="description" content="Browse and discover premium content from independent creators on Revelations." />
+  <meta property="og:title" content={pageTitle('Discover Content')} />
   <meta property="og:description" content="Browse and discover premium content from independent creators." />
   <meta property="og:type" content="website" />
   <meta name="twitter:card" content="summary" />
-  <meta name="twitter:title" content="Discover Content - Codex" />
+  <meta name="twitter:title" content={pageTitle('Discover Content')} />
   <meta name="twitter:description" content="Browse and discover premium content from independent creators." />
 </svelte:head>
 

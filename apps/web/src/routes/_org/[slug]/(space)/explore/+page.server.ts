@@ -16,15 +16,15 @@ import type { TopicItem } from '$lib/components/topic/topic-card.types';
 import { lookOf, mayChooseLook } from '$lib/look/look';
 import { logger } from '$lib/observability';
 import { PORTALS_PAGE_LIMIT } from '$lib/org-copy/sets';
+import type { FirstReads } from '$lib/org-copy/views/explore';
 import type { JourneyCardView } from '$lib/page-builder';
-import { getPublicCategories } from '$lib/remote/categories.remote';
-import { getPublicContent } from '$lib/remote/content.remote';
-import { getPublicCreators } from '$lib/remote/org.remote';
 import { type BrowseContentItem, createServerApi } from '$lib/server/api';
 import { CACHE_HEADERS } from '$lib/server/cache';
-import { readPlace } from '$lib/server/org-place';
+import { readPlaceOrg } from '$lib/server/org-place';
 import { logReadFailure } from '$lib/server/read-failure';
+import { toTopicItem } from '$lib/server/topic-item';
 import type { PageServerLoad } from './$types';
+import { readForInside } from './inside.server';
 import { readForVisitor } from './visitor.server';
 
 const VALID_TYPES = ['video', 'audio', 'written'] as const;
@@ -74,6 +74,36 @@ async function fetchAuthContent(
   return api.content.browse(params);
 }
 
+/**
+ * The public list's question. It goes by the same api as the drawn page's own
+ * reads (`visitor.server`, `inside.server`), so each worker read of this load
+ * is asked for in one way, whoever the page is for.
+ */
+function publicList(asked: {
+  orgId: string;
+  page: number;
+  contentType?: string;
+  category?: string;
+  search?: string;
+  sort: string;
+  creatorId?: string;
+  featured?: boolean;
+}): URLSearchParams {
+  const params = new URLSearchParams({
+    orgId: asked.orgId,
+    page: String(asked.page),
+    limit: String(PAGE_LIMIT),
+  });
+  const { contentType, category, search, sort, creatorId, featured } = asked;
+  if (contentType) params.set('contentType', contentType);
+  if (category) params.set('category', category);
+  if (search) params.set('search', search);
+  params.set('sort', sort);
+  if (creatorId) params.set('creatorId', creatorId);
+  if (featured !== undefined) params.set('featured', String(featured));
+  return params;
+}
+
 /** The topic the address names, for the page's title and the card its link makes. */
 type ExploreTopic = Pick<TopicItem, 'name' | 'description' | 'coverImageUrl'>;
 
@@ -99,28 +129,58 @@ const NOT_ASKED = {
     page: 1,
   },
   limit: PAGE_LIMIT,
+  first: null as FirstReads | null,
 };
 
-/** The space, and who is asking, where its look draws this page; null for every other space. */
+/**
+ * Whether this page may stand in the studio's brand page, which opens the
+ * real address in a frame and may try today's look on it. A browser that does
+ * not say how it opens a page may be doing that.
+ */
+const mayBeFramed = ({ headers }: Request) =>
+  headers.get('sec-fetch-dest') !== 'document';
+
+/**
+ * The space, and whether they are inside it, where its look draws this page;
+ * null for every other space.
+ *
+ * Nobody is asked here who they are. On a whole document the frame asks it for
+ * the same request, and this waits for its answer. On a move only the browser
+ * knows it, so `inside` is null for somebody signed in (`+page.ts` settles it):
+ * the frame's four questions, asked again at every move, held up an answer
+ * that has nothing in it.
+ */
 async function whereDrawn(event: Parameters<PageServerLoad>[0]) {
   if (!mayChooseLook(event.params.slug)) return null;
-  const place = await readPlace(event);
-  return lookOf(place.org) === 'drawn' ? place : null;
+  const place = await readPlaceOrg(event);
+  if (lookOf(place.org) !== 'drawn') return null;
+  if (!place.user) return { ...place, inside: false };
+  const inside = event.isDataRequest ? null : (await event.parent()).inside;
+  return { ...place, inside };
 }
 
 export const load: PageServerLoad = async (event) => {
   const place = await whereDrawn(event);
-  // Somebody inside, on a move: their page is made from the space's own sets,
-  // which the browser holds, and would wait here for pieces nobody is shown.
-  // A whole document is left as it was: the brand page's preview opens this
-  // address and may try today's look on it.
-  if (place?.inside && event.isDataRequest) {
+  // Somebody signed in, on a move: inside, their page is made from the space's
+  // own sets, which the browser holds; not inside, it asks for a visitor's.
+  if (place && place.inside === null) {
     event.setHeaders(CACHE_HEADERS.PRIVATE);
     return { ...NOT_ASKED, notRead: true, visitor: null };
   }
+  // On a whole document nothing is held yet: each part is on its way by
+  // itself, and the page is sent without waiting for any.
+  if (place?.inside && !mayBeFramed(event.request)) {
+    event.setHeaders(CACHE_HEADERS.PRIVATE);
+    return {
+      ...NOT_ASKED,
+      notRead: false,
+      visitor: null,
+      first: readForInside(place),
+    };
+  }
   // Somebody who has not joined: all there is, once. Nothing of the address is
   // read, so a choice made on the page never comes back here.
-  if (place && !place.inside) {
+  if (place?.inside === false) {
     event.setHeaders(CACHE_HEADERS.PRIVATE);
     const visitor = await readForVisitor(place);
     const { topics } = visitor.shelves;
@@ -135,6 +195,7 @@ export const load: PageServerLoad = async (event) => {
   }
   const { url, setHeaders, parent, locals, platform, cookies } = event;
   const { org } = await parent();
+  const api = createServerApi(platform, cookies);
 
   // Extract and validate URL search params. `q` and `category` are bounded to
   // what BOTH branches' schemas accept, once, before either uses them
@@ -182,10 +243,10 @@ export const load: PageServerLoad = async (event) => {
   } | null = null;
   if (creatorUsername) {
     try {
-      const creators = await getPublicCreators({
-        slug: org.slug,
-        limit: 100,
-      });
+      const creators = await api.org.getPublicCreators(
+        org.slug,
+        new URLSearchParams({ limit: '100' })
+      );
       const match = creators?.items?.find(
         (c) => c.username === creatorUsername
       );
@@ -270,8 +331,9 @@ export const load: PageServerLoad = async (event) => {
   // rejection would otherwise be in flight, unhandled, for the whole duration of
   // the content fetch. A taxonomy failure degrades to no strip and can never
   // fail the page — the content read owns that.
-  const topicsPromise = getPublicCategories(org.id)
-    .then((rows) => rows ?? [])
+  const topicsPromise = api.content
+    .getPublicCategories(org.id)
+    .then((rows) => (rows ?? []).map(toTopicItem))
     .catch((err) => {
       logReadFailure('Explore topics not loaded', { orgId: org.id }, err);
       return [];
@@ -286,7 +348,6 @@ export const load: PageServerLoad = async (event) => {
   } | null = null;
   if (AUTH_ONLY_SORTS.has(sort) && locals.user) {
     setHeaders(CACHE_HEADERS.PRIVATE);
-    const api = createServerApi(platform, cookies);
 
     // Cache sort-based browse queries (no search, no creator filter) — popularity
     // shifts slowly (3min TTL). Search + creator-filtered queries bypass cache: they
@@ -359,17 +420,18 @@ export const load: PageServerLoad = async (event) => {
       );
     }
   } else {
-    contentResult = await getPublicContent({
-      orgId: org.id,
-      search: q,
-      contentType,
-      category,
-      sort: sort as 'newest' | 'oldest' | 'title',
-      page,
-      limit: PAGE_LIMIT,
-      creatorId: creator?.id,
-      featured,
-    });
+    contentResult = await api.content.getPublicContent(
+      publicList({
+        orgId: org.id,
+        search: q,
+        contentType,
+        category,
+        sort,
+        page,
+        creatorId: creator?.id,
+        featured,
+      })
+    );
     // Auth-varying HTML (the org layout injects `user`), so this must not be
     // shared-cached: shared caches key by URL, NOT by Cookie, and would serve
     // the anonymous copy to signed-in users. The list DATA is still KV-cached
@@ -387,9 +449,8 @@ export const load: PageServerLoad = async (event) => {
   // The Portals page's own list: each card says its stages and practices.
   let journeys: JourneyCardView[] = [];
   try {
-    const journeysApi = createServerApi(platform, cookies);
     journeys =
-      (await journeysApi.access.listPublishedJourneys(org.id, {
+      (await api.access.listPublishedJourneys(org.id, {
         limit: PORTALS_PAGE_LIMIT,
       })) ?? [];
   } catch (err) {
@@ -416,6 +477,7 @@ export const load: PageServerLoad = async (event) => {
   return {
     notRead: false,
     visitor: null,
+    first: null as FirstReads | null,
     content: {
       items: contentResult?.items ?? [],
       total: contentResult?.pagination?.total ?? 0,

@@ -47,6 +47,8 @@ async function boughtPortalOpens(
   customerId: string,
   contentId: string
 ): Promise<boolean> {
+  // Another time at every press, so no kept answer is ever found again: it
+  // decides whether they are charged. Never round it.
   const asOf = new Date();
   const [grant] = await db
     .select({ id: entitlements.id })

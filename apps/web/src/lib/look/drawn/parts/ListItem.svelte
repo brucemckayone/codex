@@ -9,6 +9,7 @@
 -->
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { Skeleton } from '$lib/components/ui/Skeleton';
   import * as m from '$paraglide/messages';
   import type { Kind } from '../say';
   import Icon from './Icon.svelte';
@@ -20,6 +21,8 @@
     title: string;
     href: string;
     image: string | null;
+    /** What it is about, in a sentence. Null while that is read: its place is kept. Without one there is no gap. */
+    about?: string | null;
     kind: Kind;
     /** Everything said under the title, already in order. */
     say: string;
@@ -42,6 +45,7 @@
     title,
     href,
     image,
+    about,
     kind,
     say,
     how = null,
@@ -55,6 +59,8 @@
   }: Props = $props();
 
   const uid = $props.id();
+  /** As long as most of them are: one line, where there is room for a line. */
+  const ABOUT = 52;
 </script>
 
 <li class={['it', className]} data-id={id}>
@@ -64,6 +70,11 @@
       <svelte:element this={`h${level}`} class="it__t">
         <a class="it__l" {href} data-travels="words:piece/{id}" data-peek aria-describedby="{uid}-m">{title}</a>
       </svelte:element>
+      {#if about === null}
+        <p class="it__s" aria-hidden="true"><Skeleton words={ABOUT} /></p>
+      {:else if about}
+        <p class="it__s">{about}</p>
+      {/if}
       <span class="it__m" id="{uid}-m">{#if done}<Icon name="check" /><span class="hid">{m.drawn_finished()}</span>{/if}{say}{#if how}. {how}{/if}</span>
       {#if at !== null}
         <span

@@ -37,6 +37,12 @@ const YOUR_PICTURE: DeclaredIn = {
   is: /const saved = \$derived\.by\([^;]*;\s*return image \? getThumbnailUrl\(image, 'md'\) : null;/,
 };
 
+/** The guide’s photograph on a drawn sales page, sized where the page is handed it. */
+const GUIDE_ON_A_DRAWN_PAGE: DeclaredIn = {
+  in: 'lib/components/portal-page/drawn/SalesPage.svelte',
+  is: /const guideImage = \$derived\(guideFrom \? getThumbnailUrl\(guideFrom, 'lg'\)/,
+};
+
 /**
  * `src` values the file sizes where it declares them. Each names the
  * declaration that does it, which must still be in the file (or in the file
@@ -135,16 +141,41 @@ const SIZED_AT_DECLARATION: Record<
       /const drawing = \$derived\(drawn === lost \? null : drawn\)/,
     ],
   },
-  // The guide's photograph is painted behind the wall, and this `<img>` is the
-  // same file for a screen reader. It is sized where the page is handed it; a
-  // srcset here would fetch a second file for a picture that is not shown.
-  'lib/components/portal-page/drawn/touch/Touch.svelte': {
-    guideImage: [
-      {
-        in: 'lib/components/portal-page/drawn/SalesPage.svelte',
-        is: /const guideImage = \$derived\([^;]*getThumbnailUrl\(streamed\.guidePortraitUrl, 'lg'\)/,
-      },
+  // A maker's face at the top of what they made, sized where it is declared.
+  'lib/look/drawn/explore/VisitorMaker.svelte': {
+    face: [
+      /const face = \$derived\([^;]*getThumbnailUrl\(maker\.avatarUrl, 'sm'\)/,
     ],
+  },
+  // The space's own mark in the sun over the lake, shipped with the look: one
+  // file, drawn at the size it is shown.
+  'lib/look/drawn/joining/Shell.svelte': {
+    MARK: [/import MARK from '\.\.\/art\/mark-288\.webp\?url'/],
+  },
+  // What plays, small: its still in the dock's ring and on the corner's film,
+  // and as wide as the film itself until that has a picture of its own.
+  'lib/look/drawn/player/Docked.svelte': {
+    src: [/\[getThumbnailUrl\(of\.poster, 'sm'\)\] : \[\] as src/],
+  },
+  'lib/look/drawn/player/Tile.svelte': {
+    src: [
+      /\{#each still \? \[still\] : \[\] as src/,
+      /const still = \$derived\([^;]*getThumbnailUrl\(piece\.poster, 'sm'\)/,
+    ],
+  },
+  'lib/look/drawn/player/Film.svelte': {
+    src: [
+      /const still = \$derived\(poster && getThumbnailUrl\(poster, 'xl'\)\)/,
+    ],
+  },
+  // The guide's photograph is drawn on the page, and this `<img>` is the same
+  // file for a screen reader. It is sized where the page is handed it; a srcset
+  // here would fetch a second file for a picture that is not shown.
+  'lib/components/portal-page/drawn/touch/Touch.svelte': {
+    guideImage: [GUIDE_ON_A_DRAWN_PAGE],
+  },
+  'lib/components/portal-page/drawn/gathering/Gathering.svelte': {
+    guideImage: [GUIDE_ON_A_DRAWN_PAGE],
   },
 };
 

@@ -1,0 +1,294 @@
+/* The last step into a portal (pages/PortalCheckout.svelte): its drawing, and
+   beside it the way they chose, large, with the others quiet under it. */
+.co {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.co h1:focus {
+  outline: 0;
+}
+
+.co-back:any-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  color: var(--color-text);
+}
+
+.co-back::after {
+  bottom: 0.45rem;
+}
+
+.co-holds {
+  margin-top: var(--gap-3);
+  font-size: var(--text-lg);
+}
+
+.co-art {
+  margin-top: var(--gap-5);
+}
+
+.co-go {
+  margin-top: var(--gap-6);
+}
+
+.co-form {
+  container-type: inline-size;
+}
+
+/* ── The ways in ── */
+.co-ws {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.co-w {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.3rem minmax(0, 1fr) auto;
+  gap: 0 0.9rem;
+  align-items: center;
+  margin: 0;
+  padding: var(--gap-3) 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.co-w--only {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0;
+  cursor: auto;
+}
+
+/* The whole of the line is what is pressed. */
+.co-w input[type='radio'] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+/* A drawn ring, and what is chosen has its heart in it. */
+.co-w > i {
+  width: 1.15rem;
+  height: 1.15rem;
+  border-radius: 47% 53% 50% 50% / 52% 48% 53% 47%;
+  background: radial-gradient(circle, var(--color-line) 0 0) 50% / 0 0 no-repeat;
+  box-shadow: inset 0 0 0 0.14rem var(--color-line);
+  transition: background-size var(--fast) var(--ease);
+}
+
+.co-w:has(:checked) > i {
+  background: radial-gradient(circle, var(--color-line) 0 58%, transparent 62%) 50% / 90% 90% no-repeat;
+}
+
+.co-w__n {
+  min-width: 0;
+  overflow-wrap: break-word;
+  line-height: 1.3;
+}
+
+.co-w__p {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.co-w__p b {
+  color: var(--color-heading);
+  font-weight: 600;
+}
+
+/* How it is kept, and how it ends: with the one that is chosen. */
+.co-w__k {
+  display: grid;
+  grid-column: 2 / -1;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.35s var(--ease);
+}
+
+.co-w__k > span {
+  overflow: hidden;
+  visibility: hidden;
+}
+
+/* The one that is chosen opens: its name, then its price under it, large. */
+.co-w:has(:checked),
+.co-w--only {
+  padding-block: var(--gap-4);
+}
+
+.co-w:has(:checked) .co-w__n,
+.co-w--only .co-w__n {
+  color: var(--color-heading);
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.co-w:has(:checked) .co-w__p,
+.co-w--only .co-w__p {
+  grid-column: 2 / -1;
+  grid-row: 2;
+  text-align: left;
+  font-size: var(--text-lg);
+  white-space: normal;
+}
+
+.co-w--only .co-w__p,
+.co-w--only .co-w__k {
+  grid-column: 1;
+}
+
+.co-w:has(:checked) .co-w__p b,
+.co-w--only .co-w__p b {
+  /* As large as it can be and still stand on one line: by how many letters it has. */
+  font: 500 clamp(2rem, min(17cqw, 140cqw / var(--co-n, 3)), 5rem) / 1.05 var(--font-heading);
+  white-space: nowrap;
+  letter-spacing: -0.045em;
+}
+
+/* "a month" is one word under a long price, not half of it beside it. */
+.co-w__u {
+  white-space: nowrap;
+}
+
+.co-w:has(:checked) .co-w__k,
+.co-w--only .co-w__k {
+  grid-template-rows: 1fr;
+  margin-top: var(--gap-2);
+}
+
+.co-w:has(:checked) .co-w__k > span,
+.co-w--only .co-w__k > span {
+  visibility: visible;
+}
+
+.co-w:has(:focus-visible) {
+  outline: 2.5px solid var(--color-focus);
+  outline-offset: 2px;
+  border-radius: 0.8rem;
+}
+
+/* ── The button, and what to know before pressing it ── */
+.co-form .dr-btn {
+  width: 100%;
+  margin-top: var(--gap-5);
+}
+
+.co-form .dr-btn[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.co-know {
+  margin-top: var(--gap-4);
+}
+
+.co-know p + p {
+  margin-top: var(--gap-2);
+}
+
+.co-gone,
+.co-err {
+  max-width: 34rem;
+  color: var(--color-heading);
+  font-weight: 600;
+}
+
+.co-gone:not(:empty) {
+  margin-bottom: var(--gap-4);
+}
+
+.co-err {
+  margin-top: var(--gap-4);
+}
+
+/* Nothing to pay for: said in the same place. */
+.co-say h2 {
+  max-width: 24ch;
+  font-size: var(--text-h2);
+  text-wrap: balance;
+}
+
+.co-say p {
+  margin-top: var(--gap-3);
+  max-width: 34rem;
+}
+
+.co-say .dr-btn {
+  margin-top: var(--gap-5);
+}
+
+/* ── Somebody's own words ── */
+.co-voice {
+  margin: var(--gap-8) 0 0;
+  max-width: 36rem;
+}
+
+.co-voice blockquote {
+  margin: 0;
+  color: var(--color-heading);
+  font-size: var(--text-lg);
+  line-height: 1.5;
+}
+
+.co-voice figcaption {
+  margin-top: var(--gap-3);
+  color: var(--color-text-secondary);
+}
+
+/* On a phone the drawing is a band: the way they chose and the button come
+   before the fold, for this is where they came to press it. */
+@media (max-width: 43.75rem) {
+  .co-art .dr-eng {
+    aspect-ratio: 15 / 4;
+  }
+
+  .co-go {
+    margin-top: var(--gap-5);
+  }
+}
+
+@media (min-width: 64rem) {
+  .co--art {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 24rem);
+    grid-template-rows: auto auto 1fr;
+    column-gap: clamp(2.5rem, 6vw, 6rem);
+  }
+
+  .co--art .dr-top,
+  .co--art .co-voice {
+    grid-column: 1;
+  }
+
+  .co--art .co-art {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  /* In view for as long as the drawing beside it is. */
+  .co--art .co-go {
+    position: sticky;
+    top: var(--gap-6);
+    grid-column: 2;
+    grid-row: 1 / 4;
+    align-self: start;
+    margin-top: calc(var(--gap-6) + 2.75rem);
+  }
+
+  .co:not(.co--art) .co-go {
+    max-width: 30rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .co-w > i,
+  .co-w__k {
+    transition: none;
+  }
+}
