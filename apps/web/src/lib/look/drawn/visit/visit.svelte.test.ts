@@ -21,6 +21,7 @@ const out = vi.hoisted(() => ({ signOut: vi.fn() }));
 vi.mock('$lib/auth/sign-out', () => out);
 
 import End from './End.svelte';
+import { doors } from './places';
 import Start from './Start.svelte';
 
 const SAM = { id: 'sam', name: 'Sam' } as never;
@@ -206,4 +207,34 @@ it('the foot has them once more, with the platform’s own pages', () => {
     'Terms',
     'Privacy',
   ]);
+});
+
+describe('a plan that stands in the address', () => {
+  const back = (href: string) =>
+    new URL(href, 'https://x.test').searchParams.get('redirect');
+
+  it('is not brought back to by the bar: nobody there asked to buy it', () => {
+    const { signIn, join } = doors(
+      new URL('https://x.test/pricing?tierId=t1&billingInterval=year&for=p1')
+    );
+    expect(back(signIn)).toBe('/pricing?for=p1');
+    expect(back(join)).toBe('/pricing?for=p1');
+    expect(back(doors(new URL('https://x.test/pricing?tierId=t1')).join)).toBe(
+      '/pricing'
+    );
+  });
+
+  it('is kept for somebody who pressed it and was sent to sign in', () => {
+    const pressed = '/pricing?tierId=t1&billingInterval=year';
+    const { join } = doors(
+      new URL(`https://x.test/login?redirect=${encodeURIComponent(pressed)}`)
+    );
+    expect(back(join)).toBe(pressed);
+  });
+
+  it('changes nothing else of an address', () => {
+    expect(back(doors(new URL('https://x.test/explore?q=a+b%20c')).join)).toBe(
+      '/explore?q=a+b%20c'
+    );
+  });
 });
