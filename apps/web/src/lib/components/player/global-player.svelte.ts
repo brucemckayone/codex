@@ -114,6 +114,11 @@ class GlobalPlayer {
   stream = $state.raw<PieceStream | null>(null);
   /** The stream read for a press is under way. */
   loading = $state(false);
+  /**
+   * Whose film the element still has while the next one's address is read. It
+   * stands still by then, and its place is kept under its own name.
+   */
+  held = $state.raw<PlayablePiece | null>(null);
   refusal = $state<Refusal | null>(null);
   /** It has played since it was loaded: leaving its page keeps it, small. */
   started = $state(false);
@@ -144,6 +149,12 @@ class GlobalPlayer {
    * the small player stays through both, and says so, rather than going.
    */
   #asked = $state(false);
+
+  /**
+   * The stages that stand, in the order they came. There can be two: on a
+   * phone a card's piece rises in a sheet over another piece's page.
+   */
+  readonly #stages: HTMLElement[] = [];
 
   #host: Host | null = null;
   /** Play as soon as the element can (a press, or Up next playing on). */
@@ -206,7 +217,8 @@ class GlobalPlayer {
     } = {}
   ): void {
     const ticket = ++this.#ticket;
-    const same = this.piece?.id === piece.id && !!this.stream;
+    const has = this.held ?? this.piece;
+    const same = has?.id === piece.id && !!this.stream;
     if (opts.queue) {
       this.queue = opts.queue.filter((p) => p.id !== piece.id);
       this.from = opts.from ?? '';
@@ -218,6 +230,14 @@ class GlobalPlayer {
       // Already loaded: play it, in the tap.
       this.#wantPlay = false;
       const el = this.#host?.media();
+      if (this.held) {
+        // Asked for again before the other one was there.
+        this.piece = piece;
+        this.held = null;
+        this.loading = false;
+        this.time = el?.currentTime ?? 0;
+        this.duration = el?.duration || (piece.durationSeconds ?? 0);
+      }
       if (el && opts.at !== undefined) el.currentTime = opts.at;
       void el?.play().catch(() => {});
       return;
@@ -233,6 +253,7 @@ class GlobalPlayer {
         opts.at === undefined
           ? opts.stream
           : { ...opts.stream, initialProgress: opts.at };
+      this.held = null;
       this.loading = false;
       flushSync();
       this.#bless();
@@ -242,8 +263,13 @@ class GlobalPlayer {
     // blessing carries over; a new kind mounts its player now, in the tap.
     this.loading = true;
     if (this.stream?.src && this.#kindMounted(piece.kind)) {
-      this.#bless();
+      this.held = has;
+      const el = this.#host?.media();
+      // One that plays has its blessing, and is not heard under this one's name.
+      if (el && !el.paused) el.pause();
+      else this.#bless();
     } else {
+      this.held = null;
       this.stream = null;
       flushSync();
       this.#bless();
@@ -253,6 +279,14 @@ class GlobalPlayer {
 
   /** The page's stage, presented (mounted, or its stream re-signed). */
   present(stage: Stage): void {
+    if (!this.#stages.includes(stage.el)) this.#stages.push(stage.el);
+    // The one in front has an idle player: a sheet's, whichever came first,
+    // else the newest. The other waits, and presents again as that one goes.
+    // Each would take the player from the other, and wake it with that, for ever.
+    const front =
+      this.#stages.filter((el) => el.closest('[data-piece-peek]')).at(-1) ??
+      this.#stages.at(-1);
+    if (front !== stage.el && this.piece?.id !== stage.piece.id) return;
     const holds =
       this.piece &&
       this.piece.id !== stage.piece.id &&
@@ -287,6 +321,7 @@ class GlobalPlayer {
       this.queue = stage.queue;
       this.from = stage.from ?? this.from;
     }
+    this.held = null;
     this.loading = false;
     this.stage = stage;
   }
@@ -297,6 +332,8 @@ class GlobalPlayer {
    * pauses; then a piece that never started goes with its page.
    */
   withdraw(el: HTMLElement): void {
+    const at = this.#stages.indexOf(el);
+    if (at >= 0) this.#stages.splice(at, 1);
     if (this.stage?.el !== el) return;
     this.#host?.home();
     this.stage = null;
@@ -314,6 +351,7 @@ class GlobalPlayer {
     this.#clearSleep(true);
     this.piece = null;
     this.stream = null;
+    this.held = null;
     // A page still showing it presents itself again (PlayerStage's effect).
     this.stage = null;
     this.loading = false;
@@ -330,7 +368,7 @@ class GlobalPlayer {
   }
 
   toggle(): void {
-    const el = this.#host?.media();
+    const el = this.#mine();
     if (!el) return;
     if (el.paused) void el.play().catch(() => {});
     else el.pause();
@@ -348,7 +386,7 @@ class GlobalPlayer {
 
   /** Back or forward, in seconds (15, as H's player). */
   skip(by: number): void {
-    const el = this.#host?.media();
+    const el = this.#mine();
     if (!el) return;
     const end = Number.isFinite(el.duration)
       ? el.duration
@@ -396,7 +434,9 @@ class GlobalPlayer {
 
   // ── The element's own events (GlobalPlayer listens in the capture phase) ──
 
+  // While it has the last one's film (`held`), what the element says is of that one.
   onPlay(el: HTMLMediaElement): void {
+    if (this.held) return;
     claim(el);
     this.started = true;
     this.paused = false;
@@ -404,12 +444,14 @@ class GlobalPlayer {
   }
 
   onPause(): void {
+    if (this.held) return;
     this.paused = true;
     // A pause stops the clock; play arms it again with what is left.
     this.#pauseSleep();
   }
 
   onTime(el: HTMLMediaElement): void {
+    if (this.held) return;
     this.time = el.currentTime;
     if (Number.isFinite(el.duration) && el.duration > 0)
       this.duration = el.duration;
@@ -419,9 +461,12 @@ class GlobalPlayer {
     this.rate = el.playbackRate;
   }
 
-  /** It can play now: a press that asked plays it. */
+  /**
+   * It can play now: a press that asked plays it. While its address is still
+   * being read it is the one before that says so (its line was moved).
+   */
   onReady(el: HTMLMediaElement): void {
-    if (!this.#wantPlay) return;
+    if (!this.#wantPlay || this.loading) return;
     this.#wantPlay = false;
     void el.play().catch(() => {
       // Refused (a tap that did not reach it): it waits, paused, for Play.
@@ -450,6 +495,11 @@ class GlobalPlayer {
 
   // ── Inside ──
 
+  /** The element, once it has the film of what is in the player. */
+  #mine(): HTMLMediaElement | null {
+    return this.held ? null : (this.#host?.media() ?? null);
+  }
+
   #kindMounted(kind: PlayKind): boolean {
     const el = this.#host?.media();
     return (
@@ -464,10 +514,13 @@ class GlobalPlayer {
    * Inside the tap: play-and-pause the element, which lifts WebKit's
    * gesture restriction on it for good. The pending play is then superseded
    * by the stream's own (or rejected, harmlessly).
+   *
+   * One that ended has played, so it has that already, and `play()` would
+   * take it back to its start: it was heard again under the next one's name.
    */
   #bless(): void {
     const el = this.#host?.media();
-    if (!el || !el.paused) return;
+    if (!el || !el.paused || el.ended) return;
     const p = el.play();
     el.pause();
     p?.catch(() => {});
@@ -493,12 +546,14 @@ class GlobalPlayer {
         shaderPreset: null,
         poster: piece.poster,
       };
+      this.held = null;
       this.loading = false;
     } catch (err) {
       if (ticket !== this.#ticket) return;
       this.loading = false;
       this.#wantPlay = false;
       this.stream = null;
+      this.held = null;
       this.refusal = refusalOf(err, piece.takes ?? null);
     }
   }

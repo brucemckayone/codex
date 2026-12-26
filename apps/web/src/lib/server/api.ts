@@ -2636,6 +2636,13 @@ export function createServerApi(
           `/api/organizations/public/${encodeURIComponent(slug)}/stats`
         ),
 
+      /** The questions a space wrote for under its plans: none when it wrote none. */
+      getPublicPricingQuestions: (slug: string) =>
+        request<{ questions: import('@codex/validation').PricingFaqItem[] }>(
+          'org',
+          `/api/organizations/public/${encodeURIComponent(slug)}/pricing-questions`
+        ),
+
       /**
        * Get current user's membership in an organization
        *

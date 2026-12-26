@@ -37,6 +37,7 @@ import {
 } from '$lib/server/form-action';
 import { frontCopyHook } from '$lib/server/front-copy';
 import { headPreloadsHook } from '$lib/server/head-preloads';
+import { bringCookies, type WhoIsHere } from '$lib/server/session-cookies';
 import { validationErrorFor } from '$lib/server/validation-error';
 import { getSubdomainContext } from '$lib/utils/subdomain';
 
@@ -209,6 +210,7 @@ const sessionHook: Handle = async ({ event, resolve }) => {
 
   // Extract session cookie
   const sessionCookie = event.cookies.get(COOKIES.SESSION_NAME);
+  let here: WhoIsHere = null;
 
   if (sessionCookie) {
     try {
@@ -223,6 +225,9 @@ const sessionHook: Handle = async ({ event, resolve }) => {
       event.locals.user = data?.user ?? null;
       event.locals.session = data?.session ?? null;
       event.locals.userId = data?.user?.id ?? null;
+      here = data?.user
+        ? { userId: data.user.id, session: data.session }
+        : null;
     } catch (error) {
       // Auth worker unavailable - log and treat as unauthenticated
       logger.error('Session validation failed', {
@@ -232,6 +237,7 @@ const sessionHook: Handle = async ({ event, resolve }) => {
       event.locals.user = null;
       event.locals.session = null;
       event.locals.userId = null;
+      here = undefined;
     }
   } else {
     event.locals.user = null;
@@ -239,7 +245,9 @@ const sessionHook: Handle = async ({ event, resolve }) => {
     event.locals.userId = null;
   }
 
-  return resolve(event);
+  const response = await resolve(event);
+  bringCookies(event, here, response);
+  return response;
 };
 
 /**

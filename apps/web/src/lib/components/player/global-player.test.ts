@@ -114,6 +114,92 @@ describe('a page and the player', () => {
   });
 });
 
+/**
+ * On a phone a card's piece rises in a sheet over another piece's page, and
+ * both have a stage. Each presents again whenever the player's piece changes
+ * (`PlayerStage`), so here a stage that hears of it is presented once more.
+ */
+describe('a sheet over a page', () => {
+  const sheetOf = (id: string) => {
+    const stage = stageOf(id);
+    const sheet = document.createElement('div');
+    sheet.dataset.piecePeek = '';
+    sheet.appendChild(stage.el);
+    return stage;
+  };
+  const has = (stage: { piece: PlayablePiece; el: HTMLElement }) => {
+    expect(player.piece?.id).toBe(stage.piece.id);
+    expect(player.stage?.el).toBe(stage.el);
+  };
+
+  test('nothing started: the player is the sheet’s, and the page’s again after it', () => {
+    const page = stageOf('a');
+    const sheet = sheetOf('b');
+    player.present(page);
+    player.present(sheet);
+    has(sheet);
+    player.present(page);
+    has(sheet);
+    player.withdraw(sheet.el);
+    expect(player.piece).toBeNull();
+    player.present(page);
+    has(page);
+    player.withdraw(page.el);
+  });
+
+  test('the page’s stage comes after the sheet’s: it lies under it all the same', () => {
+    const page = stageOf('a');
+    const sheet = sheetOf('b');
+    player.present(sheet);
+    player.present(page);
+    has(sheet);
+    player.withdraw(sheet.el);
+    player.present(page);
+    has(page);
+    player.withdraw(page.el);
+  });
+
+  test('and Play in the sheet is the sheet’s', () => {
+    const page = stageOf('a');
+    const sheet = sheetOf('b');
+    player.present(sheet);
+    player.present(page);
+    player.start(sheet.piece, { stream: sheet.stream });
+    player.onPlay(media);
+    player.present(page);
+    player.present(sheet);
+    has(sheet);
+    expect(player.started).toBe(true);
+    player.withdraw(sheet.el);
+    player.withdraw(page.el);
+  });
+
+  test('the page’s piece plays on, at its own time, as a sheet comes and goes', () => {
+    const page = stageOf('a');
+    const sheet = sheetOf('b');
+    const playsOn = () => {
+      has(page);
+      expect(player.started).toBe(true);
+      expect(player.paused).toBe(false);
+      expect(player.time).toBe(42);
+      expect(home).not.toHaveBeenCalled();
+      expect(media.pause).not.toHaveBeenCalled();
+    };
+    player.present(page);
+    player.onPlay(media);
+    media.currentTime = 42;
+    player.onTime(media);
+    vi.mocked(media.pause).mockClear();
+    playsOn();
+    player.present(sheet);
+    player.present(page);
+    playsOn();
+    player.withdraw(sheet.el);
+    playsOn();
+    player.withdraw(page.el);
+  });
+});
+
 describe('a press', () => {
   test('blesses the element inside the tap: play, then pause, before any read', () => {
     vi.mocked(getStreamingUrl).mockReturnValue(new Promise(() => {}) as never);
@@ -128,6 +214,119 @@ describe('a press', () => {
       vi.mocked(getStreamingUrl).mock.invocationCallOrder[0]
     );
     expect(player.loading).toBe(true);
+  });
+
+  test('the film that ended does not begin again while the next one is read', async () => {
+    let answer: (read: unknown) => void = () => {};
+    vi.mocked(getStreamingUrl).mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }) as never
+    );
+    player.start(piece('a'), { stream: stream('a'), queue: [piece('b')] });
+    player.onPlay(media);
+    Object.defineProperty(media, 'ended', { value: true, configurable: true });
+    vi.mocked(media.play).mockClear();
+    player.onEnded();
+    expect(player.piece?.id).toBe('b');
+    // One that ended goes back to its start with `play()`, and says it can play.
+    expect(media.play).not.toHaveBeenCalled();
+    player.onReady(media);
+    expect(media.play).not.toHaveBeenCalled();
+
+    answer({ streamingUrl: 'https://cdn.test/b/index.m3u8' });
+    await vi.waitFor(() => expect(player.loading).toBe(false));
+    player.onReady(media);
+    expect(media.play).toHaveBeenCalledTimes(1);
+  });
+
+  describe('while the next one’s address is read, the element has the last one’s film', () => {
+    let answer: (read: unknown) => void;
+    /** What the element does here is what an element does. */
+    const real = () => {
+      let paused = true;
+      Object.defineProperty(media, 'paused', { get: () => paused });
+      vi.mocked(media.play).mockImplementation(async () => {
+        paused = false;
+      });
+      vi.mocked(media.pause).mockImplementation(() => {
+        paused = true;
+      });
+    };
+    beforeEach(() => {
+      real();
+      vi.mocked(getStreamingUrl).mockReset();
+      vi.mocked(getStreamingUrl).mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            answer = resolve;
+          }) as never
+      );
+      player.start(piece('a'), { stream: stream('a') });
+      player.onPlay(media);
+      void media.play();
+      media.currentTime = 300;
+      player.onTime(media);
+    });
+
+    test('it stops at the press, and its time is not the next one’s', async () => {
+      player.start(piece('b'));
+      expect(media.paused).toBe(true);
+      expect(player.held?.id).toBe('a');
+      player.onTime(media);
+      player.onPlay(media);
+      expect(player.time).toBe(0);
+      expect(player.started).toBe(false);
+      answer({ streamingUrl: 'https://cdn.test/b/index.m3u8' });
+      await vi.waitFor(() => expect(player.loading).toBe(false));
+      expect(player.held).toBeNull();
+      player.onReady(media);
+      expect(media.paused).toBe(false);
+    });
+
+    test('its place is not moved, nor is it heard, by what is pressed for the next one', () => {
+      player.start(piece('b'));
+      player.toggle();
+      player.skip(15);
+      expect(media.paused).toBe(true);
+      expect(media.currentTime).toBe(300);
+    });
+
+    test('the next one pressed twice is still the next one', async () => {
+      player.start(piece('b'));
+      player.start(piece('b'));
+      expect(media.paused).toBe(true);
+      expect(player.loading).toBe(true);
+      expect(player.held?.id).toBe('a');
+      answer({ streamingUrl: 'https://cdn.test/b/index.m3u8' });
+      await vi.waitFor(() => expect(player.loading).toBe(false));
+      player.onReady(media);
+      expect(media.paused).toBe(false);
+    });
+
+    test('the last one, asked for again, carries on where it was', async () => {
+      player.start(piece('b'));
+      const late = answer;
+      player.start(piece('a'));
+      expect(player.piece?.id).toBe('a');
+      expect(player.held).toBeNull();
+      expect(player.loading).toBe(false);
+      expect(player.time).toBe(300);
+      expect(media.paused).toBe(false);
+      late({ streamingUrl: 'https://cdn.test/b/index.m3u8' });
+      await new Promise((done) => setTimeout(done));
+      expect(player.stream?.src).toBe(stream('a').src);
+    });
+  });
+
+  test('nor one whose line is moved in the meantime', async () => {
+    vi.mocked(getStreamingUrl).mockReturnValue(new Promise(() => {}) as never);
+    player.start(piece('a'), { stream: stream('a') });
+    player.start(piece('b'));
+    vi.mocked(media.play).mockClear();
+    player.skip(15);
+    player.onReady(media);
+    expect(media.play).not.toHaveBeenCalled();
   });
 
   test('it stays small from the press, while its film loads and when it cannot, until it is closed', async () => {

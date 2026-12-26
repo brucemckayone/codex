@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ForYouAccess } from '$lib/for-you/types';
 import type { Piece } from '$lib/kinds/filters';
 import type { JourneyCardView } from '$lib/page-builder';
+import { portalHit, tagOf } from '$lib/search/screen';
 
 const access = vi.hoisted(() => ({
   value: {
@@ -260,6 +261,31 @@ describe('readSearchStart: where you are, a part at a time', () => {
     expect(
       (await readSearchStart(fakeApi() as unknown as Api, { orgId: 'o' })).who
     ).toBeNull();
+  });
+
+  it.each([
+    'listEnrolledCourses',
+    'listPublishedJourneys',
+  ] as const)('what is theirs was not read (%s): nothing is given a price, and nothing offered', async (read) => {
+    const api = fakeApi();
+    api.access[read].mockRejectedValueOnce(new Error('down'));
+    const out = await readSearchStart(api as unknown as Api, { orgId: 'o' });
+    expect(out).toMatchObject({
+      access: { ok: false },
+      who: null,
+      ask: null,
+      yours: [],
+    });
+    // A portal found by its words says nothing of how it is had, and is there.
+    const found = portalHit(portal({ pageId: 'p1' }));
+    const ctx = {
+      access: out.access,
+      library: new Set<string>(),
+      yours: new Set(out.yours),
+    };
+    expect(tagOf(found, ctx)).toBeNull();
+    expect(found.portal?.slug).toBe('p1');
+    expect(out.popular.ok).toBe(true);
   });
 
   it('a portal you are in is yours, and is not offered', async () => {

@@ -92,12 +92,14 @@
     docks: inside && !(covered && !wide.current),
   });
 
-  /** What the players draw: a snapshot, kept by each item until it goes. */
-  const current = $derived(
-    player.piece && player.stream
-      ? { kind: player.piece.kind, piece: player.piece, stream: player.stream }
-      : null
-  );
+  /**
+   * What the players draw: a snapshot, kept by each item until it goes. A film
+   * and its own piece, never the next one's: a place is kept by its name.
+   */
+  const current = $derived.by(() => {
+    const piece = player.held ?? player.piece;
+    return piece && player.stream ? { kind: piece.kind, piece, stream: player.stream } : null;
+  });
 
   // The store reads the frame for where the small player sits (and whether
   // the dock or the action bar draws it instead).

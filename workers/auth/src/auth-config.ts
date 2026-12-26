@@ -21,7 +21,7 @@ import {
 } from './email';
 import { LINK_HOURS } from './link-hours';
 import { handlePasswordChangedHook } from './password-changed-hook';
-import { deleteSessionCopies } from './session-copies';
+import { deleteSessionCopies, renewSessionCopy } from './session-copies';
 import type { AuthBindings } from './types';
 import { USER_ADDITIONAL_FIELDS } from './user-fields';
 
@@ -106,8 +106,10 @@ export function createAuthInstance(options: AuthConfigOptions) {
     secondaryStorage: sessionCopies,
 
     session: {
-      expiresIn: 60 * 60 * 24, // 24 hours
-      updateAge: 60 * 60 * 24, // Update session every 24 hours
+      // A visit renews it once it is a day old, for as long again. The web app
+      // renews the browser's cookie then (`$lib/server/session-cookies`).
+      expiresIn: COOKIES.SESSION_MAX_AGE,
+      updateAge: COOKIES.SESSION_RENEW_AGE,
       cookieName: COOKIES.SESSION_NAME,
       // MUST stay true. The `sessions` rows are the fallback every other
       // worker's session middleware falls back to when the KV entry is absent
@@ -232,6 +234,23 @@ export function createAuthInstance(options: AuthConfigOptions) {
       onPasswordReset: ({ user }) =>
         deleteSessionCopies(db, sessionCopies, user.id),
       revokeSessionsOnPasswordReset: true,
+    },
+    databaseHooks: {
+      session: {
+        update: {
+          // A renewal is the only update there is. BetterAuth calls this with
+          // no session when it found no row to renew, though it has renewed
+          // the copy by then: the context still says which one.
+          after: async (session, ctx) => {
+            const token = session?.token ?? ctx?.context.session?.session.token;
+            if (token) {
+              executionCtx.waitUntil(
+                renewSessionCopy(db, sessionCopies, token)
+              );
+            }
+          },
+        },
+      },
     },
     // `role` is never client-settable (Codex-cslai): see user-fields.ts.
     user: { additionalFields: USER_ADDITIONAL_FIELDS },

@@ -64,9 +64,10 @@ CacheType.USER_PROFILE         // 'user:profile'      — CARRIES email; never p
 CacheType.USER_PUBLIC_PROFILE  // 'user:public-profile' — public subset, keyed by USER ID
 CacheType.USERNAME_TO_ID       // 'user:username-to-id' — keyed by USERNAME_LOOKUP(username) = 'username:{name}', 1h
 CacheType.USER_PREFERENCES     // 'user:preferences'
-CacheType.ORG_CONFIG           // 'org:config:v2' (v2: the payload gained introFilm)
+CacheType.ORG_CONFIG           // 'org:config:v2' (gained introFilm)
 CacheType.ORG_STATS            // 'org:stats:v2'
 CacheType.ORG_CREATORS         // 'org:creators:v2' (v2: no course-only practices, Codex-ot6vj)
+CacheType.ORG_PRICING_QUESTIONS // 'org:pricing-questions'
 CacheType.ORG_MEMBERS          // 'org:members'
 CacheType.CONTENT_METADATA     // 'content:metadata'
 CacheType.CONTENT_ACCESS       // 'content:access'
