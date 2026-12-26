@@ -9,6 +9,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { drawRings, type RingStage, roundDot } from '../draw/rings';
+  import { textSize, watchTextSize } from './text-size.svelte';
 
   interface Props {
     stages: readonly RingStage[];
@@ -47,15 +48,10 @@
   const id = $props.id();
 
   // Text made larger needs more room, or the names are left to the list.
-  // Only the browser knows, so the server draws for ordinary text.
-  let text = $state(1);
-  onMount(() => {
-    const size = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
-    text = Math.max(1, size / 16 || 1);
-  });
+  onMount(watchTextSize);
 
   const drawing = $derived(
-    drawRings(stages, { width, next, at, names, numbers: numbers ?? !!href, whole, text })
+    drawRings(stages, { width, next, at, names, numbers: numbers ?? !!href, whole, text: textSize() })
   );
   const pick = $derived(picked === null ? null : (drawing.dots.find((d) => d.n === picked) ?? null));
 </script>

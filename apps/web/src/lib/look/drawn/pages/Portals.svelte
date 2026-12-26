@@ -171,7 +171,7 @@
     onScrollFrame(() => {
       const top = document.getElementById(toId)?.getBoundingClientRect().top;
       half = top !== undefined && top < window.innerHeight * 0.25 ? toId : mineId;
-    })
+    }, { laidOut: true })
   );
   const next = $derived(nextUp(cards, player.piece?.id ?? null));
   claimBarTools(() => ({

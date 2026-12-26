@@ -46,6 +46,7 @@
   import { accessOf } from '$lib/org-copy/views/common';
   import { forYouPieceOf, newestOf } from '$lib/org-copy/views/for-you';
   import { selectContinueWatching } from '$lib/utils/continue-watching';
+  import { onceLaidOut } from '$lib/utils/once-laid-out';
   import { buildJourneyUrl } from '$lib/utils/subdomain';
   import * as m from '$paraglide/messages';
   import { closedOf } from '../closed';
@@ -366,12 +367,16 @@
   // The part they are on is in sight on the line, once the parts are in.
   $effect(() => {
     void nav;
-    const at = row?.querySelector<HTMLElement>('[aria-current]');
-    if (!row || !at) return;
-    const x = at.offsetLeft - row.offsetLeft;
-    if (x < row.scrollLeft || x + at.offsetWidth > row.scrollLeft + row.clientWidth - 32) {
-      row.scrollLeft = Math.max(0, x - row.clientWidth / 4);
-    }
+    const line = row;
+    if (!line) return;
+    return onceLaidOut(() => {
+      const at = line.querySelector<HTMLElement>('[aria-current]');
+      if (!at) return;
+      const x = at.offsetLeft - line.offsetLeft;
+      if (x < line.scrollLeft || x + at.offsetWidth > line.scrollLeft + line.clientWidth - 32) {
+        line.scrollLeft = Math.max(0, x - line.clientWidth / 4);
+      }
+    });
   });
 
   closesUp(
