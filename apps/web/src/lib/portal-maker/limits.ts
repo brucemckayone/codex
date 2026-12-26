@@ -3,7 +3,21 @@
  * refuses is much longer (`portalDocSchema`): an old page's words come across
  * whole, whatever their length.
  */
-export const LIMIT = { title: 80, line: 140, searchTitle: 60, searchLine: 160 };
+export const LIMIT = {
+  title: 80,
+  line: 140,
+  searchTitle: 60,
+  searchLine: 160,
+  stage: 60,
+  gloss: 90,
+  about: 320,
+};
+
+/**
+ * How many of a thing the server takes (`portalDocSchema`). A path that went
+ * past it could never be saved again, so the maker stops there.
+ */
+export const MOST = { stages: 100, practices: 200 };
 
 /** A longer one that came across is kept as it is, and may only get shorter. */
 export const roomFor = (limit: number, words: string): number =>
