@@ -211,9 +211,9 @@ describe('the film on its way', () => {
   it('comes from where a finger let it go', () => {
     const frames = phone();
     room.set('full');
-    room.set(null, new DOMRect(19.5, 290, 351, 759.6));
+    room.set(null, new DOMRect(19.5, 290, 351, 760));
     expect(frames()[0]?.transform).toBe(
-      'translate(0px, 481.1125px) scale(0.9)'
+      'translate(0px, 481.3125px) scale(0.9)'
     );
   });
 });
