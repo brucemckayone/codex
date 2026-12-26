@@ -3,6 +3,7 @@
  * layout itself is mounted, with a marker for each of its parts, so this says
  * which of them are there, not how they look.
  */
+import { PLATFORM_NAME } from '@codex/constants';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createRawSnippet,
@@ -215,6 +216,15 @@ describe('the frame round a page', () => {
     if (component) unmount(component);
     stand({ route: FOR_YOU, look: DRAWN });
     expect(frame()).toEqual(['look.Start', 'look.End']);
+  });
+});
+
+describe('today’s foot', () => {
+  it('says whose platform it is by the one name there is for it', () => {
+    stand({ route: PIECE, inside: false });
+    expect(document.querySelector('.org-footer .copyright')?.textContent).toBe(
+      `© ${new Date().getFullYear()} ${PLATFORM_NAME}. All rights reserved.`
+    );
   });
 });
 
