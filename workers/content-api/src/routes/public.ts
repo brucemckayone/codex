@@ -6,6 +6,7 @@
  * Endpoints:
  * - GET /api/content/public - List published content for an organization or a creator (requires orgId, creatorId or slug)
  * - GET /api/content/public/discover - Browse all published content platform-wide (discover page)
+ * - GET /api/content/public/share/:kind/:id/:name.jpg - The picture of a shared link
  */
 
 import { CacheType, logCacheStats, VersionedCache } from '@codex/cache';
@@ -14,8 +15,18 @@ import {
   publicContentQuerySchema,
 } from '@codex/content';
 import type { HonoEnv } from '@codex/shared-types';
-import { contentTypeEnum, orgIdQuerySchema, z } from '@codex/validation';
-import { cachedRead, PaginatedResult, procedure } from '@codex/worker-utils';
+import {
+  contentTypeEnum,
+  orgIdQuerySchema,
+  sharePictureParamsSchema,
+  z,
+} from '@codex/validation';
+import {
+  cachedRead,
+  FileResult,
+  PaginatedResult,
+  procedure,
+} from '@codex/worker-utils';
 import { Hono } from 'hono';
 import { resolveCategoryCoverUrl } from './category-cover-url';
 import { warnOnMissingCdnBase } from './cdn-base-slot';
@@ -25,6 +36,7 @@ import {
   shouldCachePublicContentQuery,
 } from './public-cache';
 import { resolveR2PublicBases, toPublicItems } from './r2-public-urls';
+import { pieceSharePath, sharePathOf } from './share-path';
 
 /**
  * TTL for the public topic-categories list (seconds). Invalidated on category
@@ -124,11 +136,23 @@ app.get(
         const result = await ctx.services.content.listPublic(ctx.input.query);
         return { items: result.items, pagination: result.pagination };
       };
-      const toWire = (rows: Awaited<ReturnType<typeof fetchContent>>) =>
-        new PaginatedResult(
-          toPublicItems(rows.items, resolveR2PublicBases(ctx.env), ctx.obs),
+      // One piece by its slug is its own page's read, and says which picture a
+      // link to it shows. A list does not: nothing shares from one.
+      const toWire = (rows: Awaited<ReturnType<typeof fetchContent>>) => {
+        const bases = resolveR2PublicBases(ctx.env);
+        const items = toPublicItems(rows.items, bases, ctx.obs);
+        return new PaginatedResult(
+          ctx.input.query.slug
+            ? items.map((item, i) => ({
+                ...item,
+                sharePath: rows.items[i]
+                  ? pieceSharePath(rows.items[i], bases.assets)
+                  : null,
+              }))
+            : items,
           rows.pagination
         );
+      };
 
       // KV cache-aside for org-scoped browse queries only.
       // getCachedPublicContent keys every filter combo under a shared
@@ -244,6 +268,7 @@ app.get(
       return categories.map(({ coverImageKey, ...category }) => ({
         ...category,
         coverImageUrl: resolveCategoryCoverUrl(coverImageKey, r2Base),
+        sharePath: sharePathOf('topic', category.id, coverImageKey),
       }));
     },
   })
@@ -271,6 +296,43 @@ app.get(
         toPublicItems(result.items, resolveR2PublicBases(ctx.env), ctx.obs),
         result.pagination
       );
+    },
+  })
+);
+
+/**
+ * GET /api/content/public/share/:kind/:id/:name.jpg
+ * The picture a link to a piece, a portal or a topic shows, as a JPEG.
+ *
+ * Asked for by the readers of chat and social apps, which not all read WebP,
+ * and once by our own share drawer, so that it is made before the link is sent.
+ * Made on the first asking and kept beside the picture
+ * (`ImageProcessingService.sharePicture`).
+ *
+ * Security: Public endpoint, API rate limit, by address: it is asked for here
+ * and not through the space's own site, where a worker cannot tell who asks.
+ * What is public goes by the thing's own page; anything else is a 404.
+ * Cache: a year where the address names the picture (`FileResult`'s `keep`), an
+ * hour where it cannot. The policy declares no shared preset on purpose: one
+ * would read the row over the cached database connection, and a picture changed
+ * a moment ago would be a 404 at its new address.
+ */
+app.get(
+  '/share/:kind/:id/:file',
+  procedure({
+    policy: { auth: 'none', rateLimit: 'api' },
+    input: { params: sharePictureParamsSchema },
+    handler: async (ctx) => {
+      const { kind, id, file } = ctx.input.params;
+      const { body, lasting } = await ctx.services.imageProcessing.sharePicture(
+        kind,
+        id,
+        file
+      );
+      return new FileResult(body, {
+        contentType: 'image/jpeg',
+        keep: lasting ? 'year' : 'hour',
+      });
     },
   })
 );

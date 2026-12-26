@@ -7,7 +7,7 @@
 <script lang="ts">
   import { extractPlainText } from '@codex/validation/pure';
   import { StructuredData } from '$lib/components/seo';
-  import { getShareImage } from '$lib/utils/image';
+  import { headPicture, type SharePicture } from '$lib/utils/image';
   import { getDisplayThumbnail } from '$lib/utils/thumbnail';
 
   interface Props {
@@ -18,6 +18,7 @@
       publishedAt?: string | Date | null;
       createdAt?: string | Date | null;
       mediaItem?: { durationSeconds?: number | null } | null;
+      share?: SharePicture | null;
     };
     /** The page's own address, with nothing after a `?`. */
     url: string;
@@ -34,8 +35,8 @@
 
   const description = $derived(extractPlainText(content.description));
   const thumbnailUrl = $derived(getDisplayThumbnail(content) ?? undefined);
-  /** og:image: the largest file, with its size when the address records it. */
-  const shareImage = $derived(thumbnailUrl ? getShareImage(thumbnailUrl) : null);
+  /** og:image: the JPEG made for links, else the largest file of the picture. */
+  const shareImage = $derived(headPicture(content.share, thumbnailUrl));
   const duration = $derived(content.mediaItem?.durationSeconds ?? 0);
 
   // og:type varies by content type: Facebook's spec distinguishes
@@ -84,7 +85,7 @@
       name: content.title,
       url,
       ...(description && { description }),
-      // The same file og:image names: the largest the still has.
+      // The same file og:image names.
       ...(shareImage && {
         thumbnailUrl: shareImage.url,
         image: shareImage.url,
@@ -120,9 +121,9 @@
     {/if}
     <meta property="og:type" content={ogType} />
     <meta property="og:url" content={url} />
-    {#if thumbnailUrl}
-      <meta property="og:image" content={shareImage?.url} />
-      {#if shareImage?.width && shareImage.height}
+    {#if shareImage}
+      <meta property="og:image" content={shareImage.url} />
+      {#if shareImage.width && shareImage.height}
         <meta property="og:image:width" content={String(shareImage.width)} />
         <meta property="og:image:height" content={String(shareImage.height)} />
       {/if}

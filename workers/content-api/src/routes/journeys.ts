@@ -73,6 +73,7 @@ import {
   getCachedPublishedJourneys,
 } from './journeys-cache';
 import { libraryBumpOf, writeThenBumpLibrary } from './library-bump';
+import { portalSharePath } from './share-path';
 
 /**
  * Journey member-surface routes (Codex-2pryk · Round-D · Codex-776gg).
@@ -332,7 +333,17 @@ app.get(
       const fetchPage = (base: string | undefined) =>
         ctx.services.courseJourney.getCoursePage(organizationId, slug, base);
 
-      if (!ctx.env.CACHE_KV) return fetchPage(cdnBase);
+      // Said after the cache, so an answer kept before this says it too.
+      const withShare = (page: JourneyCoursePage | null) =>
+        page && {
+          ...page,
+          course: {
+            ...page.course,
+            sharePath: portalSharePath(page.course, cdnBase),
+          },
+        };
+
+      if (!ctx.env.CACHE_KV) return withShare(await fetchPage(cdnBase));
 
       // `waitUntil` is REQUIRED on every read path (Codex-e32xz): without it
       // the data-slot put is cancelled when the response returns.
@@ -351,7 +362,7 @@ app.get(
       if (ctx.obs) {
         logCacheStats(cache, ctx.obs, { cacheType: 'journeys:page' });
       }
-      return page;
+      return withShare(page);
     },
   })
 );

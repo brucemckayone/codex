@@ -83,9 +83,10 @@ describe('persistStillWithOrphanCleanup (Codex-29fs0, Codex-kk9nv.5)', () => {
     ).rejects.toThrow(WRITE_ERROR);
 
     // All four, xl included — none is left for nothing to name.
-    expect(bucket.del.mock.calls.map((call) => call[0])).toEqual(
-      folderKeys(NEW)
-    );
+    expect(bucket.del.mock.calls.map((call) => call[0])).toEqual([
+      ...folderKeys(NEW),
+      `${NEW}/share.jpg`,
+    ]);
     expect(bucket.holdsNone(NEW)).toBe(true);
     // The row still addresses the old hero, and it is intact.
     expect(bucket.holds(OLD)).toBe(true);
@@ -185,6 +186,7 @@ describe('persistStillWithOrphanCleanup (Codex-29fs0, Codex-kk9nv.5)', () => {
       expect.objectContaining({ r2Key: `${cover}/md.webp` }),
       expect.objectContaining({ r2Key: `${cover}/lg.webp` }),
       expect.objectContaining({ r2Key: `${cover}/xl.webp` }),
+      expect.objectContaining({ r2Key: `${cover}/share.jpg` }),
     ]);
   });
 });

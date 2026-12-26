@@ -105,7 +105,10 @@ function publicList(asked: {
 }
 
 /** The topic the address names, for the page's title and the card its link makes. */
-type ExploreTopic = Pick<TopicItem, 'name' | 'description' | 'coverImageUrl'>;
+type ExploreTopic = Pick<
+  TopicItem,
+  'name' | 'description' | 'coverImageUrl' | 'share'
+>;
 
 /**
  * What a drawn page is given beside today's fields. Its type is written out:
@@ -534,6 +537,7 @@ async function readToday(
         name: chosen.name,
         description: chosen.description,
         coverImageUrl: chosen.coverImageUrl,
+        share: chosen.share,
       }
     : null;
 

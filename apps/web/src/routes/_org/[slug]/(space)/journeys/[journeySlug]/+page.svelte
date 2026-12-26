@@ -14,7 +14,7 @@
   old renderer's sections.)
 -->
 <script lang="ts">
-  import { getShareImage } from '$lib/utils/image';
+  import { headPicture } from '$lib/utils/image';
   import { page } from '$app/state';
   import PortalSalesPage from '$lib/components/portal-page/PortalSalesPage.svelte';
   import { resolveWorld } from '$lib/components/ui/PortalWorld';
@@ -163,10 +163,11 @@
   // flushed past. Null → a text-only share card, same as today.
   //
   // The cover URL names its md (400px), and a large share card wants about
-  // 1200x630: the largest file there is, xl when the address records the
-  // picture's size, else lg (Codex-kk9nv.2; owner: "xl when known, else lg").
+  // 1200x630: the JPEG content-api makes for links (`share`), and where it says
+  // none the largest file there is, xl when the address records the picture's
+  // size, else lg (Codex-kk9nv.2; owner: "xl when known, else lg").
   const shareImage = $derived(
-    course.coverImageUrl ? getShareImage(course.coverImageUrl) : null
+    headPicture(data.coursePage.course.share, course.coverImageUrl)
   );
   const shareImageUrl = $derived(shareImage?.url ?? null);
 

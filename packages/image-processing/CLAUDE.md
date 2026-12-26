@@ -37,7 +37,8 @@ new ImageProcessingService({
 | `deleteDroppedStill({ imageType, entityType, entityId, droppedKey })` | After the CALLER cleared or hand-changed one of those keys | Deletes the folder the old key named. **Every DELETE or PATCH that drops a still key MUST call it**, or the folder is kept forever |
 | `deleteDroppedContentThumbnail(contentId, userId, droppedUrl)` | After a content update moved `thumbnailUrl` off an upload | The content-api PATCH route calls it with `ContentService.updateReportingDroppedThumbnail`'s `droppedThumbnailUrl` |
 | `deleteContentThumbnail(contentId, userId)` | Clear the URL, then delete the folder it named | |
-| `deleteUserAvatar(userId)` | Clear the URL, then delete the folder it named | `true` if there was an upload to remove (no caller branches on it today: identity's `deleteAvatar` invalidates either way). Reads the URL with `SELECT … FOR UPDATE` and clears it in the same transaction (Codex-kk9nv.17), so a concurrent upload either commits first and is the one removed, or waits and lands on the cleared row. If the transaction throws (its commit ack may be lost), the folder it read goes to the sweep, which keeps it if the row still names it. Needs a db that runs transactions |
+| `deleteUserAvatar(userId)` | Clear the URL, then delete the folder it named | `true` if there was an upload to remove (no caller branches on it today). Reads the URL with `SELECT … FOR UPDATE` and clears it in the same transaction (Codex-kk9nv.17), so a concurrent upload either commits first and is the one removed, or waits and lands on the cleared row. If the transaction throws (its commit ack may be lost), the folder it read goes to the sweep, which keeps it if the row still names it. Needs a db that runs transactions |
+| `sharePicture(kind, id, name)` | The JPEG a shared link shows (piece, portal, topic) | Made on the first asking, kept as `share.jpg` in the picture's folder. 404 unless public and `name` is today's |
 | `avatarCachePrefix(userId)` | The CDN prefix every avatar of the user is served under, current and replaced | `{host}{path}/avatars/{userId}`, no scheme, the form a prefix purge takes (Codex-kk9nv.15) |
 
 Returns `ImageProcessingResult: { url: string, size: number, mimeType: string }`. The picture's size is in the URL (see R2 Key Format).
@@ -68,11 +69,11 @@ Returns `ImageProcessingResult: { url: string, size: number, mimeType: string }`
 R2 key builders come from `@codex/transcoding`:
 - `getContentThumbnailKey(creatorId, contentId, size)` → `{creatorId}/content-thumbnails/{contentId}/{size}.webp`
 - `getUserAvatarKey(userId, size)` → `avatars/{userId}/{size}.webp`
-- `getOrgLogoKey(orgId, size)` → `{orgId}/branding/logo/{size}.webp` — **this package no longer writes or reads it** (Codex-z520h). It survives because the local dev seeds (`packages/database/scripts/seed/{r2,organizations}.ts`) still populate that key shape and `organizations.logoUrl`, whereas the live upload path writes `logos/{orgId}/logo.{ext}` and `brandingSettings.logoUrl`. Two shapes, two columns — a pre-existing divergence, not something this package arbitrates.
+- `getOrgLogoKey(orgId, size)` → `{orgId}/branding/logo/{size}.webp` — **this package no longer writes or reads it** (Codex-z520h). It survives because the local dev seeds (`packages/database/scripts/seed/{r2,organizations}.ts`) still populate that key shape and `organizations.logoUrl`, whereas the live upload path writes `logos/{orgId}/logo.{ext}` and `brandingSettings.logoUrl`.
 - `getContentThumbnailBaseKey` / `getUserAvatarBaseKey` give a still's BASE; category and course bases (`categories/{id}/cover`, `courses/{id}/{cover,hero,signature}`) are `CALLER_OWNED_STILL_BASE` in `service.ts`.
-- **Each upload writes a new folder under the base: `{base}/{w}x{h}-{8 hex}/{sm,md,lg,xl}.webp`** (Codex-kk9nv.5), the picture's upright size and a nonce. The row's URL or key names that folder, so the size travels with the address and no column holds it (owner: "shouldnt it be prat of the file name"). `stillFolderName` / `readStillFolderName` in `@codex/validation` are the one definition of the name, for the server and the web.
+- **Each upload writes a new folder under the base: `{base}/{w}x{h}-{8 hex}/{sm,md,lg,xl}.webp`** (Codex-kk9nv.5), the picture's upright size and a nonce. The row's URL or key names that folder, so the size travels with the address and no column holds it. `stillFolderName` / `readStillFolderName` in `@codex/validation` are the one definition of the name, for the server and the web.
 - An image uploaded before kk9nv.5 has its files directly at `{base}/{size}.webp` (sm/md/lg only) and no size in its address: "size unknown". It stays until the backfill; replacing or deleting it removes exactly those files, never the folders beside them.
-- `stillVariantKeys(folder)` names every file in a folder (one definition for upload and cleanup).
+- `stillVariantKeys(folder)` names the four sizes only.
 
 ## Size Variants
 
@@ -83,7 +84,7 @@ R2 key builders come from `@codex/transcoding`:
 | `lg` | 800px: hero, full-size (the URL every old image has) |
 | `xl` | min(1600, width): full-bleed at 1440 and 2x (Codex-kk9nv.5) |
 
-Every cleanup list goes through `variantKeyList(stillVariantKeys(folder))`, so it names all four, or `xl` leaks.
+Every cleanup list goes through `stillFileList(folder)`: all four and `share.jpg`, or one leaks.
 
 **The upload itself is NOT kept** (owner, 2026-10-21: "Defer originals (Recommended)"). The assets bucket is public and every served URL shows its base key, so `{base}/original` would serve the photo's raw EXIF (GPS, capture time, device serial) to anyone who swaps `lg.webp` for `original`. Keeping originals needs its own design, in a private store.
 

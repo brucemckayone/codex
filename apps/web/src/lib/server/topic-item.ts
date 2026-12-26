@@ -21,6 +21,7 @@ export function toTopicItem(row: PublicTopic): TopicItem {
     description: row.description,
     leadIn: row.leadIn,
     coverImageUrl: row.coverImageUrl,
+    share: row.share,
     contentCount: row.contentCount,
   };
 }
