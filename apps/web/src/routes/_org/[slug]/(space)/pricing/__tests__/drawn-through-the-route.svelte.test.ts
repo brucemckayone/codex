@@ -35,7 +35,9 @@ vi.mock('$lib/remote/subscription.remote', () => ({
   createSubscriptionCheckoutSession: checkout,
 }));
 vi.mock('$lib/remote/account.remote', () => ({ openBillingPortal: vi.fn() }));
-vi.mock('$lib/remote/branding.remote', () => ({ getPricingFaq: questions }));
+vi.mock('$lib/remote/pricing-questions.remote', () => ({
+  getPricingQuestions: questions,
+}));
 vi.mock('$lib/collections', () => ({ invalidateCollection: vi.fn() }));
 vi.mock('$lib/piece/join', () => ({ joinSpace: vi.fn() }));
 vi.mock('$lib/org-copy/place-sets', () => ({ placeSets }));

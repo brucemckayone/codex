@@ -17,7 +17,7 @@ const server = vi.hoisted(() => ({
   reactivateSubscription: vi.fn(),
   resumeSubscription: vi.fn(),
   openBillingPortal: vi.fn(),
-  getPricingFaq: vi.fn(),
+  getPricingQuestions: vi.fn(),
 }));
 vi.mock('$app/environment', () => ({ browser: true, dev: true }));
 vi.mock('$app/state', () => ({
@@ -40,8 +40,8 @@ vi.mock('$lib/remote/subscription.remote', () => server);
 vi.mock('$lib/remote/account.remote', () => ({
   openBillingPortal: server.openBillingPortal,
 }));
-vi.mock('$lib/remote/branding.remote', () => ({
-  getPricingFaq: server.getPricingFaq,
+vi.mock('$lib/remote/pricing-questions.remote', () => ({
+  getPricingQuestions: server.getPricingQuestions,
 }));
 vi.mock('$lib/collections', () => ({
   invalidateCollection: vi.fn(async () => {}),
@@ -189,7 +189,9 @@ const plan = (id: string) =>
   root.querySelector<HTMLElement>(`[data-plan="${id}"]`);
 const asked = () =>
   Object.entries(server)
-    .filter(([name, fn]) => name !== 'getPricingFaq' && fn.mock.calls.length)
+    .filter(
+      ([name, fn]) => name !== 'getPricingQuestions' && fn.mock.calls.length
+    )
     .map(([name]) => name);
 function choose(name: string) {
   const input = [...root.querySelectorAll('label')]
@@ -203,7 +205,7 @@ function choose(name: string) {
 beforeEach(() => {
   at.url = new URL('http://of-blood-and-bones.lvh.me:3000/pricing');
   for (const fn of Object.values(server)) fn.mockReset();
-  server.getPricingFaq.mockResolvedValue([]);
+  server.getPricingQuestions.mockResolvedValue([]);
   // Kept on their way: a press shows what was asked, and nothing lands.
   for (const name of [
     'createSubscriptionCheckoutSession',
@@ -972,14 +974,85 @@ describe('what else it reads', () => {
     expect(text()).not.toContain(m.drawn_plans_keep_say());
   });
 
-  it('answers the space’s own questions when it has some', async () => {
-    server.getPricingFaq.mockResolvedValue([
-      { id: 'q', question: 'Is it for me?', answer: 'Yes.', order: 1 },
-    ]);
-    await show();
-    expect(
-      [...root.querySelectorAll('dt')].map((dt) => dt.textContent)
-    ).toEqual(['Is it for me?']);
+  describe('the questions under them', () => {
+    const THEIRS = [
+      { id: 'a', question: 'May I leave?', answer: 'After a year.', order: 0 },
+      { id: 'b', question: 'Is it for me?', answer: 'Come and see.', order: 1 },
+    ];
+    const OURS = 'Can I cancel anytime?';
+    const questions = () =>
+      [...root.querySelectorAll('section.pn-ask dt')].map(
+        (dt) => dt.textContent
+      );
+
+    it('are what the space wrote, and none of ours', async () => {
+      server.getPricingQuestions.mockResolvedValue(THEIRS);
+      await show();
+      expect(questions()).toEqual(['May I leave?', 'Is it for me?']);
+      expect(text()).toContain('After a year.');
+      expect(text()).not.toContain(OURS);
+    });
+
+    it('are ours where it wrote none', async () => {
+      await show();
+      expect(questions()).toHaveLength(6);
+      expect(questions()).toContain(OURS);
+    });
+
+    it.each([
+      ['they could not be read', () => Promise.resolve(null)],
+      [
+        'there is no line',
+        () => Promise.reject(new TypeError('Failed to fetch')),
+      ],
+    ])('when %s: none, no heading over nothing, and no place held', async (_, answer) => {
+      server.getPricingQuestions.mockImplementation(answer);
+      await show();
+      expect(root.querySelector('.pn-ask')).toBeNull();
+      expect(text()).not.toContain(m.drawn_plans_ask());
+      expect(text()).not.toContain(OURS);
+      // The rest of the page is there all the same.
+      expect(heart()).not.toBeNull();
+      expect(root.querySelector('.pn-ways')).not.toBeNull();
+    });
+
+    it('while the answer is out their place is held, and nothing of ours is said', async () => {
+      const { promise, resolve } = Promise.withResolvers<typeof THEIRS>();
+      server.getPricingQuestions.mockReturnValue(promise);
+      await show();
+      expect(root.querySelectorAll('div.pn-ask dt')).toHaveLength(6);
+      expect(root.querySelector('.pn-ask')?.getAttribute('aria-hidden')).toBe(
+        'true'
+      );
+      expect(text()).not.toContain(OURS);
+      expect(text()).not.toContain(m.drawn_plans_ask());
+      resolve(THEIRS);
+      await vi.waitFor(() =>
+        expect(questions()).toEqual(['May I leave?', 'Is it for me?'])
+      );
+      expect(root.querySelector('div.pn-ask')).toBeNull();
+    });
+
+    it('are plain text, whatever they hold', async () => {
+      const words = '<img src=x onerror=alert(1)> Is it for me?';
+      server.getPricingQuestions.mockResolvedValue([
+        { id: 'a', question: words, answer: words, order: 0 },
+      ]);
+      await show();
+      expect(questions()).toEqual([words]);
+      expect(root.querySelector('.pn-ask img')).toBeNull();
+    });
+
+    it('are asked for once, by the space’s address, and not again for the other way to pay', async () => {
+      server.getPricingQuestions.mockResolvedValue(THEIRS);
+      await show();
+      choose(m.drawn_mb_offer_a_year());
+      await settle();
+      expect(questions()).toHaveLength(2);
+      expect(server.getPricingQuestions).toHaveBeenCalledExactlyOnceWith(
+        'marrow'
+      );
+    });
   });
 
   it('says the plans were not read, and not that there are none', async () => {

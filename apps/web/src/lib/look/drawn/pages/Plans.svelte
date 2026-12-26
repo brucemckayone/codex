@@ -18,7 +18,7 @@
   import { onMount, tick } from 'svelte';
   import { page } from '$app/state';
   import { DOCK_BANNER_PRIORITY, offerDockBanner } from '$lib/components/layout/DockBanner';
-  import Awaits from '$lib/components/ui/Skeleton/Awaits.svelte';
+  import Awaits, { PENDING } from '$lib/components/ui/Skeleton/Awaits.svelte';
   import { reducedMotion } from '$lib/motion/view-transition';
   import type { PlaceSets } from '$lib/org-copy/place-sets';
   import { createChange } from '$lib/pricing/change.svelte';
@@ -26,8 +26,8 @@
   import { createKeep } from '$lib/pricing/keep.svelte';
   import { type BillingInterval, recommendedOf } from '$lib/pricing/offer';
   import { planState } from '$lib/pricing/plan-state';
-  import { ourQuestions, readQuestions } from '$lib/pricing/questions';
   import { createStanding } from '$lib/pricing/standing.svelte';
+  import { theirQuestions } from '$lib/pricing/their-questions';
   import { pricingHighlight } from '$lib/utils/plan-label';
   import * as m from '$paraglide/messages';
   import Act from '../plans/Act.svelte';
@@ -130,11 +130,11 @@
     return read.gives.then((gives) => (id && gives[id]) || null).catch(() => null);
   });
 
-  let questions = $state<PricingFaqItem[]>(ourQuestions());
+  let theirs = $state.raw<PricingFaqItem[] | null | typeof PENDING>(PENDING);
   onMount(() => {
     checkout.comeBack(page.url.searchParams.get('tierId'));
-    void readQuestions(data.org.id).then((own) => {
-      if (own) questions = own;
+    void theirQuestions(data.org.slug).then((answer) => {
+      theirs = answer;
     });
   });
 
@@ -253,7 +253,7 @@
         {/if}
       </section>
     {/if}
-    <Asks {questions} />
+    <Asks {theirs} />
     {#if !has}
       <NotYet tier={shown} portals={data.portals} org={data.org} signedIn={data.isAuthenticated} inside={sets !== null} theirs={read.theirs} />
       {#if shown}
