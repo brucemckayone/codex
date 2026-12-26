@@ -92,6 +92,17 @@ describe('a read keeps its place', () => {
     expect(places()).toEqual([0, 120, 600]);
   });
 
+  it('as it goes with its page, when its words are off it already', async () => {
+    const el = body();
+    const letGo = keepReadingPlace(el, 'r', 600);
+    await scroll(-1000);
+    expect(places()).toEqual([0]);
+    // What Svelte does: the page is taken away, and then it is let go of.
+    el.getBoundingClientRect = () => ({ top: 0, height: 0 }) as DOMRect;
+    letGo();
+    expect(places()).toEqual([0, 300]);
+  });
+
   it('and nothing more once it has been let go of', async () => {
     keepReadingPlace(body(), 'r', 600)();
     updateLocalProgress.mockReset();
