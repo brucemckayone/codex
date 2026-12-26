@@ -6,6 +6,8 @@ import {
   makePortalBodySchema,
   portalAddressBodySchema,
   portalDocSchema,
+  portalDrawingsQuerySchema,
+  portalPictureKindQuerySchema,
   portalPiecesQuerySchema,
   savePortalDraftBodySchema,
 } from '../portals';
@@ -54,6 +56,7 @@ const full = (): PortalDoc => ({
     through: {},
   },
   cover: { key: 'a/b/cover', w: 1600, h: 900, drawn: 'marrow-1' },
+  firstPicture: { key: 'a/b/first', w: 1600, h: 900 },
   film: OTHER,
   searchWords: { title: '', line: '' },
   stages: [stage(), stage(OTHER, [])],
@@ -137,12 +140,14 @@ describe('the requests', () => {
     ).toBe(false);
   });
 
-  it('a new one has a name or is a copy, not both and not neither', () => {
+  it('a new one has a name or a document, not both and not neither', () => {
     expect(makePortalBodySchema.parse({ title: ' Bone ' })).toEqual({
       title: 'Bone',
     });
-    expect(makePortalBodySchema.parse({ copyOf: ID })).toEqual({ copyOf: ID });
-    for (const body of [{}, { title: '  ' }, { title: 'a', copyOf: ID }]) {
+    expect(makePortalBodySchema.parse({ doc: full() })).toEqual({
+      doc: full(),
+    });
+    for (const body of [{}, { title: '  ' }, { title: 'a', doc: full() }]) {
       expect(makePortalBodySchema.safeParse(body).success).toBe(false);
     }
   });
@@ -154,6 +159,29 @@ describe('the requests', () => {
     for (const slug of ['', 'Of', 'a--b', '-a', 'a b', 'a/b', 'é']) {
       expect(ok(slug), slug).toBe(false);
     }
+  });
+
+  it('a picture of a stage says which stage, and no other does', () => {
+    const space = { organizationId: ID };
+    const ok = (query: object) =>
+      portalPictureKindQuerySchema.safeParse({ ...space, ...query }).success;
+    expect(ok({ for: 'cover' })).toBe(true);
+    expect(ok({ for: 'stage', stageId: OTHER })).toBe(true);
+    expect(ok({ for: 'stage' })).toBe(false);
+    expect(ok({ for: 'hero' })).toBe(false);
+  });
+
+  it('drawings name their cover and their inks', () => {
+    const query = {
+      organizationId: ID,
+      key: 'courses/x/cover/1',
+      inks: 'mono',
+    };
+    const ok = (over: object) =>
+      portalDrawingsQuerySchema.safeParse({ ...query, ...over }).success;
+    expect(ok({})).toBe(true);
+    expect(ok({ inks: '../mono' })).toBe(false);
+    expect(ok({ key: '' })).toBe(false);
   });
 
   it('a list has its page and limit, and never more than its limit', () => {

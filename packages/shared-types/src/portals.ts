@@ -9,7 +9,12 @@
  * that shares another page's course, or has none, goes by the PAGE's id, and
  * becomes a course with that same id at its first save, so no id ever changes.
  */
-import type { PracticeContentType } from './journeys';
+import type {
+  PageSection,
+  PageSeo,
+  PracticeContentType,
+  SectionDesign,
+} from './journeys';
 
 // ── The document ─────────────────────────────────────────────────────────────
 
@@ -107,6 +112,12 @@ export interface PortalDoc {
   choices: Record<string, Record<string, PortalChoice>>;
   /** `drawn` says which inks its two drawings were made in, or null. */
   cover: (PortalPicture & { drawn: string | null }) | null;
+  /**
+   * An old page's own picture for its first screen, which today's page shows in
+   * place of the cover. Not null: its creator hasn't chosen between the two yet,
+   * and nothing changes until they do. A new portal never has one.
+   */
+  firstPicture: PortalPicture | null;
   /** The film it opens with, a media item's id. */
   film: string | null;
   /** What a search engine shows of it. */
@@ -153,7 +164,10 @@ export type PortalNeed =
 
 // ── Answers ──────────────────────────────────────────────────────────────────
 
-/** On sale; not yet; or not any more, and still open to those inside. */
+/**
+ * On sale; never yet; or not any more, whichever way it was taken off, and
+ * still open to those inside.
+ */
 export type PortalState = 'live' | 'draft' | 'off';
 
 /** 1. A row of the list. */
@@ -165,6 +179,8 @@ export interface PortalRow {
   /** Its cover's address. */
   cover: string | null;
   state: PortalState;
+  /** Its address answers a visitor: on sale, or taken off sale by the maker. */
+  pageUp: boolean;
   onFront: boolean;
   /** One a stage, in order; null where a length isn't known. */
   minutes: (number | null)[];
@@ -204,8 +220,29 @@ export interface PortalPieceNamed {
   published: boolean;
   /** Free, and in the library only until this portal holds it. */
   leavesLibrary: boolean;
+  /**
+   * Published, and opened by portals alone: with no gate of its own, nobody
+   * outside one can open it until its creator chooses who can.
+   */
+  portalsOnly: boolean;
   /** Deleted since. */
   gone: boolean;
+}
+
+/** A film that the document names. */
+export interface PortalFilmNamed {
+  title: string;
+  minutes: number | null;
+  /** Deleted since. */
+  gone: boolean;
+}
+
+/** What the platform keeps of a sale of this portal, as it is in force now. */
+export interface PortalFee {
+  /** In basis points: 1000 is 10%. */
+  percent: number;
+  /** Pence: never less than this. */
+  least: number;
 }
 
 /** People who can open the portal now, each counted once, by how. */
@@ -223,6 +260,11 @@ export interface PortalMembership {
   /** Pence. */
   monthly: number;
   yearly: number;
+  /**
+   * Kept for those who pay for it, and sold to nobody new: so it is no way in,
+   * and its tick stays.
+   */
+  hidden: boolean;
 }
 
 /** 4. The editor, opened. Also what 6 and 7 answer. */
@@ -230,6 +272,8 @@ export interface OpenPortal {
   id: string;
   state: PortalState;
   slug: string;
+  /** As {@link PortalRow.pageUp}. */
+  pageUp: boolean;
   /** Shown on the space's landing page. */
   onFront: boolean;
   /** What the next save has to send back; 0 when nothing was ever saved. */
@@ -242,10 +286,14 @@ export interface OpenPortal {
   pictures: Record<string, string>;
   /** Each piece either document names, by its content id. */
   pieces: Record<string, PortalPieceNamed>;
+  /** Each film either document names, by its media id. */
+  films: Record<string, PortalFilmNamed>;
   inside: PortalInside;
   /** The space's memberships, the cheapest first. */
   memberships: PortalMembership[];
   payoutsReady: boolean;
+  /** Null when it could not be read: then nothing is said of what comes in. */
+  fee: PortalFee | null;
   /** `oldPage` until its first publish from the maker. */
   from: 'maker' | 'oldPage';
   /**
@@ -253,6 +301,48 @@ export interface OpenPortal {
    * order; null when it isn't on its old page any more.
    */
   oldParts: string[] | null;
+}
+
+/**
+ * 4, as the worker answers it to the web's own server, which makes
+ * {@link OpenPortal} of it: the rules for reading an old page are there, with
+ * the pages that draw one.
+ */
+export interface StoredPortal extends Omit<OpenPortal, 'oldParts'> {
+  /** What it is still drawn from; null once it was published from the maker. */
+  oldPage: OldPortalPage | null;
+}
+
+/** A portal as today's builder keeps it: a page, and what its course holds. */
+export interface OldPortalPage {
+  /**
+   * Visitors can read it now, or could once, and it is still what a draft
+   * thrown away goes back to. Not so for a second page that became a portal of
+   * its own since: what it sold stayed with the first.
+   */
+  wasPublic: boolean;
+  title: string;
+  sections: PageSection[];
+  design: SectionDesign | null;
+  seo: PageSeo | null;
+  kicker: string | null;
+  lede: string | null;
+  guide: {
+    name: string;
+    bio: string | null;
+    quote: string | null;
+    picture: PortalPicture | null;
+  };
+  voices: { quote: string; name: string; context: string | null }[];
+  cover: PortalDoc['cover'];
+  /** As in the document. */
+  firstPicture: PortalPicture | null;
+  /** The film it opens with, the clip it plays when there is none, and the reel's, by media id. */
+  intro: string | null;
+  clip: string | null;
+  reel: string | null;
+  stages: PortalDocStage[];
+  price: PortalDocPrice;
 }
 
 /** 5. */
@@ -302,6 +392,9 @@ export interface PortalPiece {
   minutes: number | null;
   picture: string | null;
   published: boolean;
+  /** No gate of its own, so a portal that holds it closes it to all others. */
   free: boolean;
+  /** As {@link PortalPieceNamed.portalsOnly}. */
+  portalsOnly: boolean;
   inPortals: { id: string; title: string }[];
 }
