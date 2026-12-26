@@ -94,6 +94,14 @@ export function faultWords({ why }: PriceFault, price: PortalDocPrice): string {
   }
 }
 
+/**
+ * What the platform keeps of one payment. The sale works it out for itself, in
+ * a package the browser can't have (`@codex/purchase`, revenue-calculator);
+ * `fee-parity.test.ts` holds the two to the same pence.
+ */
+export const keptOf = (pence: number, { percent, least }: PortalFee): number =>
+  Math.min(pence, Math.max(Math.ceil((pence * percent) / 10_000), least));
+
 /** What reaches the space of one payment, or '' while that isn't known. */
 export function comesIn(
   pence: number | null,
@@ -101,10 +109,7 @@ export function comesIn(
   space: string
 ): string {
   if (!fee || !pence || pence < PRICE_LIMITS.MIN_CENTS) return '';
-  const ours = Math.min(
-    pence,
-    Math.max(Math.ceil((pence * fee.percent) / 10_000), fee.least)
-  );
+  const ours = keptOf(pence, fee);
   return m.portal_maker_price_comes({
     yours: formatCleanPrice(pence - ours),
     price: formatCleanPrice(pence),
