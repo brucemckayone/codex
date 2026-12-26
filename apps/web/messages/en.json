@@ -6370,5 +6370,18 @@
   "portal_maker_aside_go": "Let them go",
   "portal_maker_recovered": "The last things you wrote had not been saved. They are back.",
   "portal_maker_menu_copy_link": "Copy its link",
-  "portal_maker_menu_copy": "Make a copy to work from"
+  "portal_maker_menu_copy": "Make a copy to work from",
+  "portal_maker_beside": "The page visitors see",
+  "portal_maker_beside_frame": "The portal’s page",
+  "portal_maker_beside_as": "Show the page as",
+  "portal_maker_beside_phone": "Phone",
+  "portal_maker_beside_desktop": "Desktop",
+  "portal_maker_beside_lost": "The page didn’t open.",
+  "portal_maker_beside_lost_kept": "The page didn’t open. What you write is still saved.",
+  "portal_maker_beside_again": "Try again",
+  "portal_maker_new_title": "New portal",
+  "portal_maker_new_ask": "What is it called?",
+  "portal_maker_new_make": "Make this portal",
+  "portal_maker_new_no_name": "Give it a name first.",
+  "portal_maker_new_failed": "It could not be made just now. Its name is still here, so try again in a moment."
 }

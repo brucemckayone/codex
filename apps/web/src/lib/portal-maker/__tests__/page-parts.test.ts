@@ -1,0 +1,80 @@
+/** The parts of a page by one set of names: a drawn page's own, and today's chapters. */
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { findPart, goToPart, partOf } from '../page-parts';
+
+const DRAWN = `
+  <section id="start" data-part="start"><h1>A</h1></section>
+  <section id="stage-1" data-part="stage-1"><p id="gloss">x</p></section>
+  <section id="after" data-part="after"></section>
+  <section id="price" data-part="price"></section>`;
+const one = (n: number) =>
+  `<div class="pp-stage__one" id="s${n}"><p>x</p></div>`;
+const TODAY = `<div class="pp-scroll">
+  <section class="pp-ch" data-kind="hero" id="hero"></section>
+  <section class="pp-ch" data-kind="problem" id="problem"></section>
+  <section class="pp-ch" data-kind="curriculum" id="fold1"><h2 id="over">y</h2>${one(1)}${one(2)}${one(3)}</section>
+  <section class="pp-ch" data-kind="curriculum" id="fold2">${one(4)}</section>
+  <section class="pp-ch" data-kind="pricing" id="pricing"><b id="cost">£</b></section>
+</div>`;
+const on = (html: string) => {
+  document.body.innerHTML = html;
+};
+const at = (part: string) => findPart(document, part)?.id ?? null;
+const by = (id: string) => partOf(document.getElementById(id) ?? document.body);
+
+afterEach(() => {
+  document.body.innerHTML = '';
+  vi.restoreAllMocks();
+});
+
+describe('a part of the page', () => {
+  it('is found where a drawn page names it, and not where it doesn’t', () => {
+    on(DRAWN);
+    expect(at('start')).toBe('start');
+    expect(at('stage-1')).toBe('stage-1');
+    expect(at('stage-2')).toBeNull();
+    expect(at('guide')).toBeNull();
+    expect(by('gloss')).toBe('stage-1');
+    expect(partOf(document.body)).toBeNull();
+  });
+
+  it('is found among today’s chapters, where three stages may share a screen', () => {
+    on(TODAY);
+    expect(at('start')).toBe('hero');
+    expect(at('why')).toBe('problem');
+    expect(at('stage-3')).toBe('fold1');
+    expect(at('stage-4')).toBe('fold2');
+    expect(at('stage-5')).toBeNull();
+    expect(at('price')).toBe('pricing');
+    expect(at('voices')).toBeNull();
+    expect(by('cost')).toBe('price');
+    expect(by('s2')).toBe('stage-2');
+    expect(by('s4')).toBe('stage-4');
+    // Between them, it is the first on that screen.
+    expect(by('over')).toBe('stage-1');
+  });
+});
+
+describe('going to one', () => {
+  it('moves the page itself, and says when it has no such part', () => {
+    on(DRAWN);
+    const moved = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    expect(goToPart(document, 'price')).toBe(true);
+    expect(moved).toHaveBeenCalledTimes(1);
+    // Said together here: the one stands where the other is asked for.
+    expect(goToPart(document, 'why')).toBe(true);
+    expect(goToPart(document, 'voices')).toBe(false);
+    expect(moved).toHaveBeenCalledTimes(2);
+  });
+
+  it('moves today’s page inside its own window', () => {
+    on(TODAY);
+    const scroller = document.querySelector('.pp-scroll') as HTMLElement;
+    const inside = vi.fn();
+    scroller.scrollTo = inside as never;
+    const outside = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    expect(goToPart(document, 'price')).toBe(true);
+    expect(inside).toHaveBeenCalledTimes(1);
+    expect(outside).not.toHaveBeenCalled();
+  });
+});

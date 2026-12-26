@@ -1,0 +1,84 @@
+/**
+ * The parts of a sales page, by one set of names, whichever page it is. The
+ * drawn pages carry the names themselves (`data-part`); today's page has
+ * chapters, by the section each was made from.
+ */
+import type { PagePart } from './page-talk';
+
+/** Today's chapters, by their section (`PortalSalesPage`, `data-kind`). */
+const CHAPTER: Record<string, PagePart> = {
+  hero: 'start',
+  problem: 'why',
+  transformation: 'after',
+  benefits: 'feel',
+  preview: 'reel',
+  instructor: 'guide',
+  testimonials: 'voices',
+  faq: 'faq',
+  pricing: 'price',
+};
+/** Said together on some pages: the one stands where the other is asked for. */
+const BESIDE: Record<string, PagePart> = { why: 'after', after: 'why' };
+
+const chapterOf = (part: PagePart) =>
+  Object.keys(CHAPTER).find((kind) => CHAPTER[kind] === part);
+
+/** Where a part stands on the page; null when this page has none. */
+export function findPart(root: ParentNode, part: PagePart): HTMLElement | null {
+  const own = root.querySelector<HTMLElement>(
+    `[data-part="${CSS.escape(part)}"]`
+  );
+  if (own) return own;
+  const stage = /^stage-(\d+)$/.exec(part);
+  if (stage) {
+    // Past six stages today's page has three to a screen.
+    const one = root.querySelectorAll('.pp-ch .pp-stage__one')[
+      Number(stage[1]) - 1
+    ];
+    return one?.closest<HTMLElement>('.pp-ch') ?? null;
+  }
+  const kind = chapterOf(part);
+  return kind
+    ? root.querySelector<HTMLElement>(`.pp-ch[data-kind="${kind}"]`)
+    : null;
+}
+
+/** The part something on the page belongs to. */
+export function partOf(on: Element): PagePart | null {
+  const own = on.closest<HTMLElement>('[data-part]')?.dataset.part;
+  if (own) return own;
+  const chapter = on.closest<HTMLElement>('.pp-ch');
+  if (!chapter) return null;
+  const stage =
+    on.closest('.pp-stage__one') ?? chapter.querySelector('.pp-stage__one');
+  if (stage) {
+    const all = [
+      ...(chapter.parentElement ?? chapter).querySelectorAll('.pp-stage__one'),
+    ];
+    return `stage-${all.indexOf(stage) + 1}`;
+  }
+  return CHAPTER[chapter.dataset.kind ?? ''] ?? null;
+}
+
+/**
+ * Bring a part into view. The page moves itself, and only itself: the
+ * browser's own `scrollIntoView` moves the page round the frame too.
+ * A part this page doesn't have leaves it where it is.
+ */
+export function goToPart(doc: Document, part: PagePart): boolean {
+  const to =
+    findPart(doc, part) ?? (BESIDE[part] ? findPart(doc, BESIDE[part]) : null);
+  const view = doc.defaultView;
+  if (!to || !view) return false;
+  const still = view.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const behavior = still ? 'instant' : 'smooth';
+  const scroller = to.closest<HTMLElement>('.pp-scroll');
+  if (scroller) scroller.scrollTo({ top: to.offsetTop, behavior });
+  else {
+    const margin =
+      Number.parseFloat(view.getComputedStyle(to).scrollMarginTop) || 0;
+    const top = to.getBoundingClientRect().top + view.scrollY - margin;
+    view.scrollTo({ top: Math.max(0, top), behavior });
+  }
+  return true;
+}

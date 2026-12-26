@@ -146,6 +146,9 @@
   });
   const failed = $derived(!desk.stale && desk.saving.status === 'error');
 
+  /** How tall the bar is, for what stands still under it. */
+  let top = $state(0);
+
   /** In a box that is being typed in, the keys belong to the box. */
   function onkeydown(event: KeyboardEvent): void {
     if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
@@ -165,8 +168,8 @@
 
 <svelte:window {onkeydown} />
 
-<div class="maker" data-studio-fullbleed data-step={step}>
-  <header class="maker__top">
+<div class="maker" data-studio-fullbleed data-step={step} style:--maker-top="{top}px">
+  <header class="maker__top" bind:offsetHeight={top}>
     <div class="maker__bar">
       <a class="maker__icon" href="/studio/portals" aria-label={m.portal_maker_bar_all()}>
         <ArrowLeftIcon size={20} />
@@ -303,7 +306,7 @@
 
   <div class="maker__body" data-beside={beside ? '' : undefined}>
     <div class="maker__work">{@render children()}</div>
-    {@render beside?.()}
+    {#if beside}<div class="maker__beside">{@render beside()}</div>{/if}
   </div>
 </div>
 
@@ -482,6 +485,16 @@
     max-width: 58rem;
   }
 
+  /* A phone has room for one thing: the page, on its own step. */
+  .maker:not([data-step='page']) .maker__beside {
+    display: none;
+  }
+
+  .maker__beside {
+    min-width: 0;
+    height: 100%;
+  }
+
   .maker :is(a, button):focus-visible {
     outline: var(--border-width-thick) solid var(--color-focus);
     outline-offset: var(--space-0-5);
@@ -515,7 +528,12 @@
       padding: var(--space-6) var(--space-6) var(--space-16);
     }
 
+    .maker:not([data-step='page']) .maker__beside {
+      display: block;
+    }
+
     .maker__body[data-beside] {
+      align-items: stretch;
       grid-template-columns: minmax(0, 1fr) clamp(20rem, 31vw, 27rem);
       gap: var(--space-8);
     }

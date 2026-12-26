@@ -1,0 +1,136 @@
+<!--
+  A portal's sales page as visitors will see it, in the frame beside its
+  creator. It is the page itself, the same component the public address draws,
+  given the draft instead of what is live.
+
+  Opened on its own it has nothing to say: the maker sends it a portal
+  (`page-talk.ts`), and nothing is read here about anybody's.
+
+  WHAT IS PRESSED. What plays, plays, and what opens, opens. A link would leave
+  for a page that is not beside anybody, so it stays; it and every word tell the
+  maker which part was pressed, and the maker opens the place it is written.
+-->
+<script lang="ts">
+  import { onMount, tick } from 'svelte';
+  import { goto } from '$app/navigation';
+  import { page } from '$app/state';
+  import PortalSalesPage from '$lib/components/portal-page/PortalSalesPage.svelte';
+  import WriteName from '$lib/components/portal-maker/page/WriteName.svelte';
+  import { resolveWorld } from '$lib/components/ui/PortalWorld';
+  import { goToPart, partOf } from '$lib/portal-maker/page-parts';
+  import { type MakerLine, type ShownPortal, talkToMaker } from '$lib/portal-maker/page-talk';
+  import { type SalesInput, salesPageOf } from '$lib/portals/sales/chapters';
+  import type { PageData } from './$types';
+
+  const { data }: { data: PageData } = $props();
+
+  let shown = $state.raw<ShownPortal | null>(null);
+  /** The name while it is written here: the maker hears it, and need not send it back. */
+  let typed = $state<string | null>(null);
+  /** The page is there, so what lies over it may come. */
+  let there = $state(false);
+  let maker: MakerLine | null = null;
+  let name: ReturnType<typeof WriteName> | undefined = $state();
+
+  const title = $derived(typed ?? shown?.input.course.title ?? '');
+  const input = $derived<SalesInput | null>(
+    shown && {
+      ...shown.input,
+      course: { ...shown.input.course, title: title.trim() ? title : (shown.asks ?? title) },
+    }
+  );
+  const drawn = $derived(data.drawn);
+  const sales = $derived(input && !drawn ? salesPageOf(input) : null);
+  const picture = $derived(shown?.guidePicture ?? null);
+  const sellPreview = $derived(
+    Promise.resolve({ intro: null, reel: null, guidePictureUrl: picture })
+  );
+
+  async function onPage(run: () => void): Promise<void> {
+    await tick();
+    run();
+  }
+
+  onMount(() => {
+    maker = talkToMaker((message) => {
+      if (message.say === 'show') {
+        const { portal } = message;
+        if (!portal.asks) typed = null;
+        shown = portal;
+        const other = portal.page !== (data.page ?? '');
+        if (other)
+          void goto(`?page=${encodeURIComponent(portal.page)}`, {
+            replaceState: true,
+            keepFocus: true,
+            noScroll: true,
+          });
+        // After the page has taken the window: it puts what is beside it out of reach.
+        void onPage(() => (there = true));
+      }
+      if (message.say === 'go') void onPage(() => goToPart(document, message.part));
+      if (message.say === 'write') void onPage(() => void tick().then(() => name?.write()));
+    });
+    maker?.tell({ say: 'ready' });
+    return () => maker?.stop();
+  });
+
+  /** What does something by itself, on every page. */
+  const PLAYS = 'button, summary, video, audio, input, label, select, textarea';
+  function onclickcapture(event: MouseEvent): void {
+    if (!maker || shown?.asks || !(event.target instanceof Element)) return;
+    const link = event.target.closest('a[href]');
+    if (link?.getAttribute('href')?.startsWith('#')) return;
+    if (link) {
+      event.preventDefault();
+      event.stopPropagation();
+    } else if (event.target.closest(PLAYS)) return;
+    const part = event.target.closest('h1') ? 'title' : partOf(event.target);
+    if (part) maker.tell({ say: 'pressed', part });
+  }
+</script>
+
+<svelte:head>
+  <meta name="robots" content="noindex, nofollow" />
+</svelte:head>
+<svelte:document {onclickcapture} />
+
+{#if input && drawn}
+  <!-- Named here: `<drawn.Shell>` on a `$derived` draws nothing on the server. -->
+  {@const DrawnShell = drawn.Shell}
+  {#key drawn.id}
+    <DrawnShell
+      {drawn}
+      {input}
+      signedIn={false}
+      checkout="/"
+      {sellPreview}
+      builder={null}
+      path={page.url.pathname}
+    />
+  {/key}
+{:else if input && sales}
+  <PortalSalesPage
+    chapters={sales.chapters}
+    lead={sales.lead}
+    world={resolveWorld(shown?.world)}
+    cover={input.course.coverImageUrl ?? null}
+    title={input.course.title}
+    {sellPreview}
+    checkout={() => '/'}
+    builder={null}
+    backHref="/"
+  />
+{/if}
+
+{#if there && shown?.asks}
+  <WriteName
+    bind:this={name}
+    {title}
+    asks={shown.asks}
+    ontype={(next) => {
+      typed = next;
+      maker?.tell({ say: 'typed', title: next });
+    }}
+    ondone={() => maker?.tell({ say: 'done' })}
+  />
+{/if}
