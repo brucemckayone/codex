@@ -162,6 +162,12 @@
       onOpenChange?.(next);
       return next;
     },
+    // A toast stands over the dialog and speaks of what was just done in it:
+    // a press on its Undo or its cross is not a press outside. Melt asks this
+    // once the press is over, so nothing is taken from the toast's own button.
+    onOutsideClick: (event) => {
+      if (event.target instanceof Element && event.target.closest('.toaster')) event.preventDefault();
+    },
     // Always a function, never the prop itself. `createDialog` reads its options
     // once into stores, so handing it the raw prop would freeze whatever
     // `closeFocus` held at construction. Resolving inside the closure makes the
