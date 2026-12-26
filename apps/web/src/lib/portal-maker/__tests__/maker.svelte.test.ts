@@ -1,0 +1,216 @@
+/** One portal being worked on: what it starts from, what it sends, and what it says it still wants. */
+
+import type { OpenPortal, PortalDoc } from '@codex/shared-types';
+import { LOOK_KEY } from '@codex/validation/pure';
+import { flushSync } from 'svelte';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { blankPortal } from '../blank';
+import {
+  createMaker,
+  type Maker,
+  type MakerServer,
+  stepOfPart,
+} from '../maker.svelte';
+
+vi.mock('$lib/portals/engraving/draw-cover', () => ({ drawCover: vi.fn() }));
+
+const COVER = 'http://cdn/courses/c1/cover/1600x1000-547c8414/md.webp';
+const LIVE: PortalDoc = {
+  ...blankPortal('Quiet water'),
+  cover: { key: 'k', w: 1600, h: 1000, drawn: 'ink1-547c8414' },
+  stages: [
+    {
+      id: 's1',
+      name: 'Arrive',
+      gloss: '',
+      about: '',
+      picture: null,
+      practices: [{ content: 'a', tryIt: false }],
+    },
+  ],
+  price: { once: 4900, monthly: null, yearly: null, memberships: [] },
+};
+const piece = {
+  title: 'The long exhale',
+  kind: 'audio' as const,
+  minutes: 12,
+  picture: null,
+  published: true,
+  leavesLibrary: false,
+  gone: false,
+};
+const opened = (over: Partial<OpenPortal> = {}): OpenPortal => ({
+  id: 'p1',
+  state: 'live',
+  slug: 'quiet-water',
+  rev: 3,
+  draft: null,
+  live: LIVE,
+  pictures: { k: COVER },
+  pieces: { a: piece },
+  inside: { bought: 3, given: 1, monthly: 2, members: 4 },
+  memberships: [],
+  payoutsReady: true,
+  from: 'maker',
+  oldParts: null,
+  ...over,
+});
+const ORG = {
+  id: 'o1',
+  name: 'MARROW',
+  slug: 'of-blood-and-bones',
+  brandFineTune: { tokenOverrides: JSON.stringify({ [LOOK_KEY]: 'drawn' }) },
+};
+
+let maker: Maker | null = null;
+beforeEach(() => {
+  vi.useFakeTimers();
+  localStorage.clear();
+});
+afterEach(() => {
+  maker?.dispose();
+  maker = null;
+  vi.useRealTimers();
+});
+function start(over: Partial<OpenPortal> = {}, org: object = ORG) {
+  const server = {
+    save: vi.fn(async ({ rev }: { rev: number }) => ({
+      ok: true as const,
+      rev: rev + 1,
+      savedAt: '',
+    })),
+    read: vi.fn(async (): Promise<OpenPortal | null> => null),
+    changeAddress: vi.fn(async (slug: string) => ({ ok: true as const, slug })),
+    keepPicture: vi.fn(),
+    keepDrawings: vi.fn(),
+  };
+  const portal = createMaker(
+    opened(over),
+    org as never,
+    server as unknown as MakerServer
+  );
+  maker = portal;
+  return { portal, server };
+}
+
+describe('what it starts from', () => {
+  it('is the draft, else what is live, else nothing but room', () => {
+    const draft = { ...LIVE, title: 'Still water' };
+    expect(start({ draft }).portal.desk.doc.title).toBe('Still water');
+    expect(start().portal.desk.doc.title).toBe('Quiet water');
+    expect(start({ live: null }).portal.desk.doc).toEqual(blankPortal());
+  });
+});
+
+describe('a change', () => {
+  it('is counted at once, sent whole with the count, and shown to the page as plain data', async () => {
+    const { portal, server } = start();
+    expect(portal.changes).toBe(0);
+    portal.desk.edit((doc) => {
+      doc.title = 'Still water';
+      doc.film = 'f';
+    });
+    flushSync();
+    expect(portal.changes).toBe(2);
+    expect(portal.shown.input.course.title).toBe('Still water');
+    // It goes to another window: nothing in it may be a live object of ours.
+    expect(() => structuredClone(portal.shown)).not.toThrow();
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(server.save).toHaveBeenCalledWith(
+      expect.objectContaining({ rev: 3, changes: 2 })
+    );
+    expect(portal.desk.rev).toBe(4);
+  });
+});
+
+describe('what it still wants', () => {
+  it('is on the step where it is put right', () => {
+    const { portal } = start();
+    expect(portal.wants).toEqual([]);
+    portal.desk.edit((doc) => {
+      doc.title = '';
+      doc.stages = [];
+      doc.price.once = null;
+    });
+    expect(portal.needs).toEqual(['name', 'practice', 'way_in']);
+    expect(portal.wants).toEqual(['about', 'path', 'price']);
+  });
+
+  it('is a piece that was deleted, and never a film it hasn’t looked for', () => {
+    const { portal } = start({ pieces: { a: { ...piece, gone: true } } });
+    expect(portal.wants).toEqual(['path']);
+    const other = start().portal;
+    other.desk.edit((doc) => {
+      doc.film = 'f1';
+    });
+    expect(other.wants).toEqual([]);
+  });
+});
+
+describe('beside the draft', () => {
+  it('its cover’s address and drawings, everybody inside, and which page draws it', () => {
+    const { portal } = start();
+    expect(portal.coverAddress).toBe(COVER);
+    expect(portal.drawn?.paper).toContain('ink1-547c8414');
+    expect(portal.inside).toBe(10);
+    expect([portal.draws, portal.shown.page]).toEqual([true, 'through']);
+    const plain = start({}, { ...ORG, slug: 'studio-alpha' }).portal;
+    expect([plain.draws, plain.shown.page]).toEqual([false, 'today']);
+  });
+
+  it('its address changes only when the server says so', async () => {
+    const { portal, server } = start();
+    await portal.changeAddress('still-water');
+    expect(portal.slug).toBe('still-water');
+    server.changeAddress.mockResolvedValueOnce({ ok: false } as never);
+    await portal.changeAddress('taken');
+    expect(portal.slug).toBe('still-water');
+    expect(portal.changes).toBe(0);
+  });
+});
+
+describe('changed somewhere else', () => {
+  const stale = { rev: 9, by: 'Ana', at: '' };
+  async function clash() {
+    const { portal, server } = start();
+    server.save.mockResolvedValueOnce({ ok: false, stale } as never);
+    portal.desk.edit((doc) => {
+      doc.title = 'Mine';
+    });
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(portal.desk.stale).toEqual(stale);
+    return { portal, server };
+  }
+
+  it('takes that version when asked, and mine can come back, with one undo to leave it', async () => {
+    const { portal, server } = await clash();
+    server.read.mockResolvedValueOnce(
+      opened({ rev: 9, slug: 'theirs', draft: { ...LIVE, title: 'Theirs' } })
+    );
+    expect(await portal.takeTheirs()).toBe(true);
+    expect([portal.desk.doc.title, portal.desk.rev, portal.slug]).toEqual([
+      'Theirs',
+      9,
+      'theirs',
+    ]);
+    portal.bringBack();
+    expect(portal.desk.doc.title).toBe('Mine');
+    expect(portal.desk.leftBehind).toBeNull();
+    portal.desk.undo();
+    expect(portal.desk.doc.title).toBe('Theirs');
+  });
+
+  it('changes nothing when that version can’t be read', async () => {
+    const { portal, server } = await clash();
+    server.read.mockRejectedValueOnce(new Error('offline'));
+    expect(await portal.takeTheirs()).toBe(false);
+    expect(portal.desk.doc.title).toBe('Mine');
+    expect(portal.desk.stale).toEqual(stale);
+  });
+});
+
+it('knows where each part of the page is written', () => {
+  expect(
+    ['title', 'start', 'stage-3', 'price', 'guide', 'faq'].map(stepOfPart)
+  ).toEqual(['about', 'about', 'path', 'price', 'page', 'page']);
+});

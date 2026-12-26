@@ -20,7 +20,7 @@
   @prop changes   How many changes wait for a publish
   @prop wants     The steps where something is missing
   @prop ontheirs  Read the other version, and take it
-  @prop onaside   Show what was put aside
+  @prop onaside   Make what was put aside the draft again
   @prop oncopylink, oncopy, onsale, onfront, ondelete  From the More menu
 -->
 <script lang="ts">

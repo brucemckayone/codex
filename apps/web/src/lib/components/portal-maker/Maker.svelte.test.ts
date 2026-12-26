@@ -1,0 +1,143 @@
+/** The steps and the page beside them, joined: where a press on the page leads, and what stays. */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  flushSync,
+  mount,
+  unmount,
+} from '$tests/utils/component-test-utils.svelte';
+
+const goto = vi.hoisted(() => vi.fn());
+vi.mock('$app/navigation', () => ({ goto }));
+vi.mock('$app/state', () => ({
+  page: { url: new URL('https://marrow.example/studio/portals/p1/about') },
+}));
+const line = vi.hoisted(() => ({
+  show: vi.fn(),
+  go: vi.fn(),
+  write: vi.fn(),
+  lost: vi.fn(),
+  stop: vi.fn(),
+}));
+const wire = vi.hoisted(() => ({ hear: (_: object) => {} }));
+vi.mock('$lib/portal-maker/page-talk', async (original) => ({
+  ...(await original<typeof import('$lib/portal-maker/page-talk')>()),
+  talkToPage: (_: unknown, hear: (message: object) => void) => {
+    wire.hear = hear;
+    return line;
+  },
+}));
+vi.mock(
+  '$lib/components/studio/media-library/MediaPickerDialog.svelte',
+  () => ({ default: () => {} })
+);
+vi.mock('$lib/portals/engraving/draw-cover', () => ({ drawCover: vi.fn() }));
+
+import { blankPortal } from '$lib/portal-maker/blank';
+import {
+  createMaker,
+  type Maker as Made,
+} from '$lib/portal-maker/maker.svelte';
+import Maker from './Maker.svelte';
+
+let component: ReturnType<typeof mount> | null = null;
+let maker: Made;
+beforeEach(() => {
+  localStorage.clear();
+  vi.clearAllMocks();
+});
+afterEach(() => {
+  if (component) unmount(component);
+  component = null;
+  maker.dispose();
+  document.body.innerHTML = '';
+});
+
+function show() {
+  maker = createMaker(
+    {
+      id: 'p1',
+      state: 'draft',
+      slug: 'ash',
+      rev: 1,
+      draft: blankPortal('Ash'),
+      live: null,
+      pictures: {},
+      pieces: {},
+      inside: { bought: 0, given: 0, monthly: 0, members: 0 },
+      memberships: [],
+      payoutsReady: true,
+      from: 'maker',
+      oldParts: null,
+    },
+    { id: 'o', name: 'MARROW', slug: 'of-blood-and-bones' },
+    {} as never
+  );
+  const props = $state({
+    maker,
+    step: 'about',
+    onFront: false,
+    acts: {
+      oncopy: vi.fn(),
+      onsale: vi.fn(),
+      onfront: vi.fn(),
+      ondelete: vi.fn(),
+    },
+  });
+  component = mount(Maker, { target: document.body, props: props as never });
+  flushSync();
+  return props;
+}
+const pressed = (part: string) => {
+  wire.hear({ say: 'pressed', part });
+  flushSync();
+};
+const boxes = () => document.querySelectorAll('textarea');
+
+describe('a press on the page', () => {
+  it('goes to where it is written: here, or on another step', () => {
+    show();
+    pressed('title');
+    expect(document.activeElement).toBe(boxes()[0]);
+    pressed('start');
+    expect(document.activeElement).toBe(boxes()[1]);
+    expect(goto).not.toHaveBeenCalled();
+    pressed('price');
+    expect(goto).toHaveBeenCalledWith('/studio/portals/p1/price');
+  });
+});
+
+describe('a step', () => {
+  it('opens the page at its own part, and typing never moves it', () => {
+    const props = show();
+    expect(line.go).toHaveBeenLastCalledWith('start');
+    line.go.mockClear();
+    maker.desk.edit((doc) => {
+      doc.title = 'Ash and salt';
+    });
+    flushSync();
+    expect(line.go).not.toHaveBeenCalled();
+    expect(line.show.mock.lastCall?.[0].input.course.title).toBe(
+      'Ash and salt'
+    );
+    props.step = 'path';
+    flushSync();
+    expect(line.go).toHaveBeenLastCalledWith('stage-1');
+    line.go.mockClear();
+    props.step = 'page';
+    flushSync();
+    expect(line.go).not.toHaveBeenCalled();
+  });
+
+  it('keeps what was written on the one before', () => {
+    const props = show();
+    const [name] = boxes();
+    if (name) name.value = 'Salt';
+    name?.dispatchEvent(new Event('input', { bubbles: true }));
+    props.step = 'path';
+    flushSync();
+    props.step = 'about';
+    flushSync();
+    expect(boxes()[0]?.value).toBe('Salt');
+    expect(document.querySelector('.maker h1')?.textContent).toBe('Salt');
+  });
+});

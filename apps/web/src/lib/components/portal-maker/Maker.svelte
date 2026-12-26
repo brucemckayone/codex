@@ -1,0 +1,120 @@
+<!--
+  @component Maker
+
+  One portal and the step it is open at: the frame, the step's own work, and the
+  page visitors see beside it. It stays while the steps change, so the draft,
+  what is being saved and the page's own place all stay too.
+
+  Pressing something on the page goes to where it is written.
+
+  @prop maker     The portal being worked on (`maker.svelte.ts`)
+  @prop step      The step that is open
+  @prop onFront   It is on the landing page
+  @prop acts      What the More menu does with the portal as a whole
+  @prop children  A step that has no work of its own here yet
+-->
+<script lang="ts">
+  import { type Snippet, untrack } from 'svelte';
+  import { goto } from '$app/navigation';
+  import { page } from '$app/state';
+  import { toast } from '$lib/components/ui/Toast/toast-store';
+  import { type Maker, stepOfPart } from '$lib/portal-maker/maker.svelte';
+  import type { PagePart } from '$lib/portal-maker/page-talk';
+  import { type MakerStep, portalHref } from '$lib/portal-maker/row-words';
+  import * as m from '$paraglide/messages';
+  import WhatItIs from './about/WhatItIs.svelte';
+  import MakerFrame from './MakerFrame.svelte';
+  import PageBeside from './PageBeside.svelte';
+
+  interface Props {
+    maker: Maker;
+    step: MakerStep;
+    onFront: boolean;
+    acts: {
+      oncopy: () => void;
+      onsale: (on: boolean) => void;
+      onfront: (on: boolean) => void;
+      ondelete: () => void;
+    };
+    children?: Snippet;
+  }
+  const { maker, step, onFront, acts, children }: Props = $props();
+
+  let visitors: ReturnType<typeof PageBeside> | undefined = $state();
+  let about: ReturnType<typeof WhatItIs> | undefined = $state();
+
+  const link = $derived(`${page.url.origin}/journeys/${maker.slug}`);
+
+  /** Where the page stands when a step is opened. The page's own step leaves it be. */
+  const PLACE: Partial<Record<MakerStep, PagePart>> = {
+    about: 'start',
+    path: 'stage-1',
+    price: 'price',
+    publish: 'start',
+  };
+  $effect(() => {
+    const place = PLACE[step];
+    if (place) untrack(() => visitors?.go(place));
+  });
+
+  function pressed(part: PagePart): void {
+    const to = stepOfPart(part);
+    if (to !== step) void goto(portalHref(maker.id, to));
+    else if (to === 'about') about?.focus(part === 'title' ? 'title' : 'line');
+  }
+
+  async function copy(): Promise<boolean> {
+    try {
+      await navigator.clipboard.writeText(link);
+      return true;
+    } catch {
+      // The browser may not let a page write there. The address can be chosen.
+      return false;
+    }
+  }
+  async function copyLink(): Promise<void> {
+    if (await copy()) toast.success(m.portal_maker_link_copied());
+    else toast.error(m.portal_maker_link_not_copied({ link }));
+  }
+  async function takeTheirs(): Promise<void> {
+    if (!(await maker.takeTheirs())) toast.error(m.portal_maker_stale_unread());
+  }
+</script>
+
+<MakerFrame
+  desk={maker.desk}
+  title={maker.desk.doc.title}
+  portal={{
+    id: maker.id,
+    slug: maker.slug,
+    state: maker.state,
+    inside: maker.inside,
+    onFront,
+  }}
+  {step}
+  changes={maker.changes}
+  wants={maker.wants}
+  ontheirs={() => void takeTheirs()}
+  onaside={() => maker.bringBack()}
+  oncopylink={() => void copyLink()}
+  {...acts}
+>
+  {#if step === 'about'}
+    <WhatItIs
+      bind:this={about}
+      desk={maker.desk}
+      cover={maker.cover}
+      portal={{ slug: maker.slug, state: maker.state }}
+      address={maker.coverAddress}
+      before="{page.url.host}/journeys/"
+      draws={maker.draws}
+      changeAddress={maker.changeAddress}
+      copyAddress={copy}
+    />
+  {:else}
+    {@render children?.()}
+  {/if}
+  {#snippet beside()}
+    <PageBeside bind:this={visitors} portal={maker.shown} onpressed={pressed} />
+  {/snippet}
+</MakerFrame>

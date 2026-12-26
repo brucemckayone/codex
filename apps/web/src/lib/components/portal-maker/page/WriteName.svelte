@@ -46,10 +46,24 @@
   const nameOnPage = () => document.querySelector('h1');
   const seen = $derived(title || asks);
 
-  /** The colour of the letters there. Some pages shine theirs through clear ones. */
-  function colourOf(ink: Element | null): string {
-    const { color } = getComputedStyle(ink ?? document.body);
-    return /^rgba\(.*,\s*0\)$|\/\s*0\)$/.test(color) ? 'currentColor' : color;
+  /** Of the letters' own size: from the top of a tall one to just under the line. */
+  const TALL = 0.94;
+
+  /**
+   * The cursor as the letters there have it: their colour (some pages shine
+   * theirs through clear ones), and their height. A letter's own box is as tall
+   * as its line may ever need, which beside words this large is far too tall.
+   */
+  function dressed(spot: Caret): Caret & { colour: string } {
+    const { color, fontSize } = getComputedStyle(spot.ink ?? document.body);
+    const clear = /^rgba\(.*,\s*0\)$|\/\s*0\)$/.test(color);
+    const height = Math.min(spot.height, Number.parseFloat(fontSize) * TALL || spot.height);
+    return {
+      ...spot,
+      height,
+      y: spot.y + (spot.height - height) / 2,
+      colour: clear ? 'currentColor' : color,
+    };
   }
 
   function place(): void {
@@ -58,7 +72,7 @@
     const { selectionStart: from, selectionEnd: to, selectionDirection } = box;
     const at = title ? (selectionDirection === 'backward' ? from : to) : 0;
     const spot = caretAt(name, seen, at);
-    caret = spot && { ...spot, colour: colourOf(spot.ink) };
+    caret = spot && dressed(spot);
     chosen = title ? chosenIn(name, title, from, to) : [];
     around = name.getBoundingClientRect();
   }
@@ -230,6 +244,13 @@
     resize: none;
     overflow: hidden;
     cursor: text;
+  }
+
+  /* The cursor says where the hand is. A ring round it would be drawn round
+     nothing: the box is not seen. */
+  .name textarea:is(:focus, :focus-visible) {
+    outline: none;
+    box-shadow: none;
   }
 
   .name textarea::selection {

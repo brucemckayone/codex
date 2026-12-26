@@ -181,7 +181,7 @@ describe('changed somewhere else', () => {
 
   it('shows what was put aside, and lets it go only when asked', () => {
     const { desk, onaside } = show({}, {}, deskOf({ leftBehind: {} }));
-    press('Look at them');
+    press('Bring them back');
     expect(onaside).toHaveBeenCalledOnce();
     expect(desk.letGo).not.toHaveBeenCalled();
     press('Let them go');

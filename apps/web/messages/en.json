@@ -6366,7 +6366,7 @@
   "portal_maker_stale_theirs": "Show that version",
   "portal_maker_stale_mine": "Keep mine",
   "portal_maker_aside": "You have words here from before, from a version that was replaced.",
-  "portal_maker_aside_look": "Look at them",
+  "portal_maker_aside_look": "Bring them back",
   "portal_maker_aside_go": "Let them go",
   "portal_maker_recovered": "The last things you wrote had not been saved. They are back.",
   "portal_maker_menu_copy_link": "Copy its link",
@@ -6419,5 +6419,8 @@
   "portal_maker_about_search": "How it looks in a search",
   "portal_maker_about_search_help": "Optional. Left empty, a search shows its name and its line.",
   "portal_maker_about_search_title": "Its name in a search",
-  "portal_maker_about_search_line": "The words under it"
+  "portal_maker_about_search_line": "The words under it",
+  "portal_maker_link_copied": "Link copied.",
+  "portal_maker_link_not_copied": "It could not be copied. Here it is: {link}",
+  "portal_maker_stale_unread": "That version could not be read just now. Nothing here has changed."
 }
