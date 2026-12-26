@@ -17,6 +17,7 @@ vi.mock('$lib/remote/content.remote', () => {
     publishContentWhenReady: did('publish when ready'),
     readPublishState: did('read'),
     createContentDraft: did('draft'),
+    deleteContent: did('delete'),
   };
 });
 vi.mock('$lib/remote/media.remote', () => ({ getMediaItem: vi.fn() }));

@@ -8,6 +8,7 @@ import { mediaStatus } from '$lib/client/media-status.svelte';
 import { uploadQueue } from '$lib/client/upload-queue.svelte';
 import {
   createContentDraft,
+  deleteContent,
   getContent,
   publishContent,
   publishContentWhenReady,
@@ -87,6 +88,7 @@ export function createPieceServer(
       attach: (id, media) =>
         saveContent({ id, patch: { mediaItemId: media }, asDraft: true }),
       publishWhenReady: (id) => publishContentWhenReady(id),
+      discard: (id) => deleteContent(id),
       watch,
       async read(id, media) {
         const [state, item] = await Promise.all([

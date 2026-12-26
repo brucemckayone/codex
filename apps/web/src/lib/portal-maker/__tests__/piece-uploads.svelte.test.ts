@@ -53,6 +53,7 @@ function open(over: Partial<UploadDeps> = {}) {
     close: did('close', null),
     attach: did('attach', null),
     publishWhenReady: did('publish', null),
+    discard: did('discard', null),
     watch: vi.fn((_, told) => {
       settled = told;
       return unwatch;
@@ -365,6 +366,86 @@ describe('a file on its way', () => {
     expect(hear.stopped).toHaveBeenCalledTimes(before);
   });
 
+  describe('that is cancelled takes its empty draft with it', () => {
+    it.each([
+      'draft',
+      'close',
+    ] as const)('when its %s had not answered yet', async (step) => {
+      const { calls, deps, drop, row } = open();
+      const slow = held<string>(step, calls);
+      deps[step] = slow.ask;
+      await row({ status: 'uploading', id: 'm1' });
+      await drop();
+      expect(calls.join()).not.toContain('discard');
+      await slow.answer(0, 'c1');
+      expect(calls.filter((c) => c.startsWith('discard'))).toEqual([
+        'discard c1',
+      ]);
+    });
+
+    it('when it could not be closed, and was then let go of', async () => {
+      const { calls, row, drop } = open({
+        close: async () => {
+          throw new Error('no connection');
+        },
+      });
+      await row({ status: 'uploading', id: 'm1' });
+      expect(calls).toEqual(['draft']);
+      await drop();
+      expect(calls).toEqual(['draft', 'discard c1']);
+    });
+
+    it('and says nothing when that fails', async () => {
+      const { calls, deps, drop, hear, row } = open({
+        discard: async () => {
+          throw { said: 'No.' };
+        },
+      });
+      const slow = held<string>('draft', calls);
+      deps.draft = slow.ask;
+      await row({ status: 'uploading', id: 'm1' });
+      await drop();
+      await slow.answer(0, 'c1');
+      expect(hear.stopped).toHaveBeenCalledTimes(1);
+      expect(hear.stopped).toHaveBeenCalledWith();
+    });
+
+    it('but never one that reached its stage, or was asked to be published', async () => {
+      const { calls, deps, drop, hear, row } = open();
+      const slow = held<null>('publish', calls);
+      deps.publishWhenReady = slow.ask;
+      await row({ status: 'uploading', id: 'm1' });
+      expect(hear.made).toHaveBeenCalledTimes(1);
+      await drop();
+      await slow.answer(0, null);
+      expect(calls).toEqual(['draft', 'close c1', 'publish c1']);
+    });
+
+    it('but not when there is none', async () => {
+      const { calls, deps, drop, row } = open();
+      const slow = held<string>('draft', calls);
+      deps.draft = slow.ask;
+      await row({ status: 'uploading', id: 'm1' });
+      await drop();
+      await slow.refuse(0, new Error('no connection'));
+      expect(calls).toEqual(['draft']);
+    });
+
+    it('but not one that failed by itself: Try again uses it', async () => {
+      const { calls, row } = open({
+        close: async () => {
+          throw new Error('no connection');
+        },
+      });
+      await row({ status: 'uploading', id: 'm1' });
+      await row({ status: 'error' });
+      expect(calls).toEqual(['draft']);
+      await row({ status: 'queued', id: null });
+      await row({ status: 'uploading', id: 'm2' });
+      expect(calls).toEqual(['draft', 'attach c1 m2']);
+    });
+  });
+
   it('may be tried again, or cancelled, at any moment of being made', async () => {
     for (let turn = 0; turn < 30; turn += 1) {
       const at = async (
@@ -394,6 +475,11 @@ describe('a file on its way', () => {
       const listened = vi.mocked(gone.deps.watch).mock.calls.length;
       expect(gone.unwatch, `turn ${turn}`).toHaveBeenCalledTimes(listened);
       expect(gone.hear.stopped).toHaveBeenCalledTimes(1);
+      // The draft is in its stage, or it is taken away again: never neither.
+      const drafts = gone.calls.filter((c) => c === 'draft').length;
+      const away = gone.calls.filter((c) => c.startsWith('discard')).length;
+      const landed = gone.hear.made.mock.calls.length;
+      expect(landed + away, `turn ${turn}`).toBe(drafts);
     }
   });
 

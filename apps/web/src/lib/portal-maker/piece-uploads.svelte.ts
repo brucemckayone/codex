@@ -31,6 +31,8 @@ export interface UploadDeps {
   attach(content: string, media: string): Promise<unknown>;
   /** Publish it now, or by itself once its media plays. */
   publishWhenReady(content: string): Promise<unknown>;
+  /** Take away the draft this upload made: a soft delete. */
+  discard(content: string): Promise<unknown>;
   /** Called once, when the media plays or never will. Gives the way to stop. */
   watch(media: string, settled: (plays: boolean) => void): () => void;
   /** As it stands on the server. */
@@ -150,6 +152,19 @@ export function createUploader(deps: UploadDeps) {
         break;
       }
       bringing = false;
+      tidy();
+    }
+
+    /**
+     * A file that was called off leaves nothing behind: not even the empty
+     * draft made for it. Only a draft this run made, and only while it is in no
+     * stage and was never asked to be published. One that failed by itself
+     * stays, for it is used when it is tried again. If it can't be taken away,
+     * only its creator sees it, and nothing is said.
+     */
+    function tidy(): void {
+      if (!cancelled || bringing || !content || told || asked) return;
+      deps.discard(content).catch(() => undefined);
     }
 
     function watch(of: string): void {
@@ -173,6 +188,7 @@ export function createUploader(deps: UploadDeps) {
         unwatch();
         end();
         hear.stopped();
+        tidy();
         return;
       }
       if (row.id && row.id !== media && kind) {
