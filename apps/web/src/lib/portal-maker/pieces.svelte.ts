@@ -26,15 +26,22 @@ export interface PieceQuery {
   page: number;
 }
 
-/** What is told of a file on its way. After `ready` or `stopped`, no more. */
+/**
+ * What is told of a file on its way. After `ready`, no more. One that stopped
+ * can be tried again from the studio's list of uploads, and is heard of again.
+ */
 export interface UploadHearing {
   /** The server has a piece for it, so the document can name it. */
   made(piece: PortalPiece): void;
   sent(percent: number): void;
   /** All of it arrived, and it is being made to play. */
   settling(): void;
-  /** People can open it. */
-  ready(piece: { minutes: number | null; picture: string | null }): void;
+  /** It plays. It is published by itself then, unless something else forbids it. */
+  ready(piece: {
+    minutes: number | null;
+    picture: string | null;
+    published: boolean;
+  }): void;
   stopped(message?: string): void;
 }
 
@@ -52,7 +59,7 @@ export interface PieceServer {
    * Send a file up and make a piece of it that only portals open, published
    * by itself once it can be played.
    */
-  uploadPiece(file: File, hear: UploadHearing): void;
+  uploadPiece(file: File, title: string, hear: UploadHearing): void;
 }
 
 /** A file on its way into a stage. */
@@ -163,7 +170,7 @@ export function createPieces({ desk, server, known }: PiecesOptions) {
         percent: 0,
       });
       const coming = () => comings.find((c) => c.key === key);
-      server.uploadPiece(file, {
+      server.uploadPiece(file, title, {
         made(piece) {
           const mine = coming();
           named = { ...named, [piece.id]: namedOf(piece) };
@@ -174,7 +181,9 @@ export function createPieces({ desk, server, known }: PiecesOptions) {
         },
         sent(percent) {
           const mine = coming();
-          if (mine) mine.percent = Math.round(percent);
+          if (!mine) return;
+          mine.step = 'sending';
+          mine.percent = Math.round(percent);
         },
         settling() {
           const mine = coming();
@@ -182,7 +191,7 @@ export function createPieces({ desk, server, known }: PiecesOptions) {
         },
         ready(fact) {
           const content = coming()?.content;
-          if (content) tell(content, { ...fact, published: true });
+          if (content) tell(content, fact);
           letGo(key);
           onready?.(title);
         },

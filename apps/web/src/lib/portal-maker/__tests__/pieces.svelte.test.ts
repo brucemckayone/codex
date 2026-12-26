@@ -35,7 +35,7 @@ function open(publishPiece = vi.fn(async () => ({ ok: true }) as never)) {
     server: {
       findPieces: vi.fn(),
       publishPiece,
-      uploadPiece: (_, h) => {
+      uploadPiece: (_file, _title, h) => {
         hear = h;
       },
     },
@@ -123,7 +123,11 @@ describe('a file on its way', () => {
     expect(pieces.named.p1?.published).toBe(false);
     expect(ready).not.toHaveBeenCalled();
 
-    hear().ready({ minutes: 11, picture: 'http://cdn/p1.webp' });
+    hear().ready({
+      minutes: 11,
+      picture: 'http://cdn/p1.webp',
+      published: true,
+    });
     expect(pieces.comingOf('p1')).toBeUndefined();
     expect(pieces.named.p1).toMatchObject({ published: true, minutes: 11 });
     expect(ready).toHaveBeenCalledWith('keeping watch 2');
@@ -140,6 +144,24 @@ describe('a file on its way', () => {
     expect(pieces.waitingIn('1')).toEqual([]);
   });
 
+  it('that was tried again is on its way again', () => {
+    const { pieces, hear } = open();
+    pieces.upload(film(), '1');
+    hear().stopped();
+    hear().sent(3);
+    expect(pieces.waitingIn('1')).toMatchObject([
+      { step: 'sending', percent: 3 },
+    ]);
+  });
+
+  it('that plays, and may not be published yet, is not called published', () => {
+    const { pieces, hear } = open();
+    pieces.upload(film(), '1');
+    hear().made(piece());
+    hear().ready({ minutes: 11, picture: null, published: false });
+    expect(pieces.named.p1).toMatchObject({ published: false, minutes: 11 });
+  });
+
   it('whose stage was taken out goes to their content, not to another stage', () => {
     const { desk, pieces, hear } = open();
     desk.edit((doc) => {
@@ -152,6 +174,6 @@ describe('a file on its way', () => {
     expect(pieces.comingOf('p1')).toBeUndefined();
     // What comes after it was let go of changes nothing, and breaks nothing.
     hear().sent(50);
-    hear().ready({ minutes: 3, picture: null });
+    hear().ready({ minutes: 3, picture: null, published: true });
   });
 });

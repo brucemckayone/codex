@@ -109,7 +109,7 @@ function show(
       total: found.length,
     })),
     publishPiece: vi.fn(async () => ({ ok: true as const })),
-    uploadPiece: vi.fn((_: File, h: UploadHearing) => {
+    uploadPiece: vi.fn((_file: File, _title: string, h: UploadHearing) => {
       hear = h;
     }),
   };
@@ -601,7 +601,7 @@ describe('a file on its way up', () => {
     hear().settling();
     await settle();
     expect(rows()).toContain('Getting it ready');
-    hear().ready({ minutes: 11, picture: null });
+    hear().ready({ minutes: 11, picture: null, published: true });
     await settle();
     expect(rows()).toContain('11 min');
     expect(said()).toBe('walking back is ready');
