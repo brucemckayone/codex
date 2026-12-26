@@ -81,6 +81,11 @@ vi.mock('$app/navigation', () => ({
   invalidate: vi.fn(),
 }));
 
+// What the page says with no connection (Codex-bcc8q): its own test is
+// `lib/client/__tests__/no-line.test.ts`. It listens to moves, of which there
+// are none here.
+vi.mock('$lib/client/no-line', () => ({ staysWithNoLine: vi.fn() }));
+
 // Identity-guard side effect (Codex-1g5lh.17) — called synchronously in the
 // layout's script body. Stubbed so it does not touch localStorage here.
 vi.mock('$lib/client/user-scoped-state', () => ({
