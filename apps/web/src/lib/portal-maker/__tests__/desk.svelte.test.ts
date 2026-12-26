@@ -202,7 +202,7 @@ describe('undo', () => {
 });
 
 describe('changed somewhere else', () => {
-  const stale = { by: 'Bruce', at: '2026-12-26T14:00:00Z' };
+  const stale = { rev: 12, by: 'Bruce', at: '2026-12-26T14:00:00Z' };
 
   it('says so, stops sending, and still keeps every letter here', async () => {
     const { desk, send, kept } = setUp({ answers: [{ ok: false, stale }] });
@@ -241,7 +241,7 @@ describe('changed somewhere else', () => {
     const { desk, sent } = setUp({ answers: [{ ok: false, stale }] });
     type(desk, 'Mine');
     await vi.advanceTimersByTimeAsync(WAIT);
-    desk.keepMine(12);
+    desk.keepMine();
     await vi.advanceTimersByTimeAsync(WAIT);
     expect(sent.at(-1)).toMatchObject({ rev: 12, doc: { title: 'Mine' } });
     expect(desk.stale).toBeNull();

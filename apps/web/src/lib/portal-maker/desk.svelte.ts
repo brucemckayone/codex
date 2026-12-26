@@ -18,20 +18,16 @@
  * It knows nothing about what a portal is made of. The document's type belongs
  * to the shared package, and is only passed through.
  */
+import type { PortalChangedElsewhere } from '@codex/shared-types';
 import {
   type AutosaveController,
   createAutosave,
 } from '$lib/page-builder/autosave.svelte';
 
-/** Somebody saved this portal since this copy was read. */
-export interface Stale {
-  by: string | null;
-  at: string | null;
-}
-
 export type SendResult =
   | { ok: true; rev: number }
-  | { ok: false; stale: Stale }
+  /** Somebody saved this portal since this copy was read. */
+  | { ok: false; stale: PortalChangedElsewhere }
   | { ok: false; message?: string };
 
 export interface KeptDraft<D> {
@@ -63,7 +59,7 @@ export interface Desk<D> {
   readonly doc: D;
   readonly rev: number;
   readonly saving: AutosaveController;
-  readonly stale: Stale | null;
+  readonly stale: PortalChangedElsewhere | null;
   readonly canUndo: boolean;
   readonly canRedo: boolean;
   /** This browser held changes the server never got, and they are back. */
@@ -88,7 +84,7 @@ export interface Desk<D> {
   /** After "changed somewhere else": take the other version. This one is put aside. */
   takeTheirs(theirs: KeptDraft<D>): void;
   /** After "changed somewhere else": save this one over it. */
-  keepMine(rev: number): void;
+  keepMine(): void;
   dispose(): void;
 }
 
@@ -104,7 +100,7 @@ export function createDesk<D extends object>(options: DeskOptions<D>): Desk<D> {
   const desk = $state<{
     doc: D;
     rev: number;
-    stale: Stale | null;
+    stale: PortalChangedElsewhere | null;
     undo: number;
     redo: number;
   }>({
@@ -241,8 +237,9 @@ export function createDesk<D extends object>(options: DeskOptions<D>): Desk<D> {
       counts();
       keep?.clear();
     },
-    keepMine(rev) {
-      settle(rev);
+    keepMine() {
+      if (!desk.stale) return;
+      settle(desk.stale.rev);
       changed();
     },
     dispose: () => saving.dispose(),
