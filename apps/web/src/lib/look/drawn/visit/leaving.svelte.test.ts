@@ -1,8 +1,9 @@
 /**
- * The Menu is a step in the history, so closing it goes Back. A way out of it
- * goes on instead: it says so first, or Back would take the new page away.
+ * The visitors' Menu is a step in the history. A link in it takes that step
+ * back and then goes (`../frame/out-of-menu`, whose own test says how); one
+ * that leaves for another site says so first, so that nothing goes Back.
  */
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   flushSync,
   mount,
@@ -10,7 +11,12 @@ import {
 } from '$tests/utils/component-test-utils.svelte';
 
 vi.mock('$app/state', () => ({
-  page: { url: new URL('http://marrow.test/explore') },
+  page: { url: new URL('http://marrow.test/explore'), state: {} },
+}));
+const goto = vi.hoisted(() => vi.fn());
+vi.mock('$app/navigation', async (original) => ({
+  ...(await original<typeof import('$app/navigation')>()),
+  goto,
 }));
 vi.mock('../move/while-it-stands', () => ({ drawMoves: () => () => {} }));
 const join = vi.hoisted(() => ({ joinSpace: vi.fn(async () => true) }));
@@ -33,17 +39,28 @@ function open(user: object | null) {
     },
   });
   flushSync();
-  // Followed by nobody here: only what is said on the press counts.
-  document.addEventListener('click', stay);
 }
-const stay = (event: Event) => event.preventDefault();
+/** Where the browser itself would have gone. */
+let followed: string[] = [];
+const stay = (event: Event) => {
+  const link = (event.target as Element).closest('a');
+  if (link && !event.defaultPrevented) followed.push(link.href);
+  event.preventDefault();
+};
 const press = (one: Element | null | undefined) => {
   told = [];
   (one as HTMLElement).click();
   return told;
 };
-const all = (within: string) => [...document.querySelectorAll(within)];
+const all = (within: string) => [
+  ...document.querySelectorAll<HTMLAnchorElement>(within),
+];
 
+beforeEach(() => {
+  followed = [];
+  goto.mockReset();
+  document.addEventListener('click', stay);
+});
 afterEach(() => {
   document.removeEventListener('click', stay);
   if (shown) unmount(shown);
@@ -52,17 +69,29 @@ afterEach(() => {
 });
 
 describe('leaving by the visitors’ Menu', () => {
-  it('every link in it says so before it shuts, a stranger’s and somebody’s who is signed in', () => {
-    for (const user of [null, { name: 'Sam', email: 'sam@example.com' }]) {
-      open(user);
-      const ways = all('.dr-menu a');
-      expect(ways.length).toBeGreaterThan(3);
-      for (const way of ways) {
-        expect(press(way), way.textContent ?? '').toEqual(['leaving', 'shut']);
-      }
-      if (shown) unmount(shown);
-      shown = null;
+  it('every link of the space in it shuts it, and then they go', async () => {
+    open(null);
+    const ways = all('.dr-menu a');
+    // The places, signing in, and joining.
+    expect(ways.length).toBeGreaterThan(4);
+    for (const way of ways) {
+      goto.mockClear();
+      expect(press(way), way.textContent ?? '').toEqual(['shut']);
+      await vi.waitFor(() => expect(goto).toHaveBeenCalledOnce());
+      expect(goto.mock.calls[0][0]).toBe(way.href);
     }
+    expect(followed).toEqual([]);
+  });
+
+  it('what is theirs on another site is followed by the browser, and said to be left', () => {
+    open({ name: 'Sam', email: 'sam@example.com' });
+    const away = all('.dr-menu__own a');
+    expect(away.length).toBeGreaterThan(1);
+    for (const way of away) {
+      expect(press(way), way.href).toEqual(['leaving', 'shut']);
+    }
+    expect(followed).toEqual(away.map(({ href }) => href));
+    expect(goto).not.toHaveBeenCalled();
   });
 
   it('closing it, and joining where they are, is not leaving', async () => {

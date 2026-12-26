@@ -1,6 +1,7 @@
 /**
  * The drawn Menu: what it says of a membership, and that a place pressed in it
- * takes the Menu's own step in the history. How it looks, and the keyboard
+ * goes through `./out-of-menu`, whose own test says what that does with the
+ * Menu's step in the history. How it looks, and the keyboard
  * staying in it, are the shared Dialog's and are checked in a browser.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,6 +13,8 @@ import {
 } from '$tests/utils/component-test-utils.svelte';
 
 const held = vi.hoisted(() => ({ subscriptions: [] as unknown[] }));
+const goto = vi.hoisted(() => vi.fn());
+vi.mock('$app/navigation', () => ({ goto }));
 vi.mock('$app/state', () => ({
   page: {
     url: new URL('http://of-blood-and-bones.lvh.me:3000/portals'),
@@ -99,13 +102,15 @@ describe('the places', () => {
     ).toEqual(['/portals']);
   });
 
-  it('go on top in the history, never in the Menu’s place: it is left, then shut', async () => {
+  it('go on top in the history, never in the Menu’s place: it shuts, and they go', async () => {
     const calls = await draw();
     const library = link('/library');
     expect(library?.hasAttribute('data-sveltekit-replacestate')).toBe(false);
-    library?.addEventListener('click', (event) => event.preventDefault());
     library?.click();
-    expect(calls).toEqual(['leave', 'shut']);
+    // Shut as by its Close, which takes its step back: it is not "left".
+    expect(calls).toEqual(['shut']);
+    await vi.waitFor(() => expect(goto).toHaveBeenCalledOnce());
+    expect(new URL(goto.mock.calls[0][0]).pathname).toBe('/library');
   });
 });
 
