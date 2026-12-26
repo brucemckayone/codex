@@ -9,21 +9,26 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { browser } from '$app/environment';
+  import { page } from '$app/state';
   import PayLine from '$lib/components/membership/PayLine.svelte';
   import Skeleton from '$lib/components/ui/Skeleton/Skeleton.svelte';
   import { orgCopy } from '$lib/org-copy/org-copy.svelte';
   import { stageName } from '$lib/portals/inside/model';
   import type { Walk } from '$lib/portals/inside/walk.svelte';
+  import { ownerName } from '$lib/utils/page-title';
+  import { buildJourneyUrl } from '$lib/utils/subdomain';
   import * as m from '$paraglide/messages';
   import Engraving from '../parts/Engraving.svelte';
   import { numberWord } from '../say';
+  import ShareButton from '../share/ShareButton.svelte';
+  import type { Shared } from '../share/shared';
   import LiveRings from './LiveRings.svelte';
   import PathList from './PathList.svelte';
   import { kindWords, ringsOf } from './words';
 
   interface Props {
     walk: Walk;
-    course: { id: string; title: string; lede: string | null };
+    course: { id: string; slug: string; title: string; lede: string | null };
     orgId: string | null;
     /** It was finished once, and practices have been added since. */
     more: boolean;
@@ -41,6 +46,9 @@
   const path = $derived(walk.path);
   const part = $derived(walk.part);
   const about = $derived(walk.about);
+  /** It as the space's own list has it: how it is sold, and its card. */
+  const listed = $derived(browser && orgId ? orgCopy.sets(orgId)?.catalogue?.portals : undefined);
+  const card = $derived(listed?.ok ? (listed.value.find((portal) => portal.courseId === course.id) ?? null) : null);
   /**
    * What the page says of it comes after the page. Its line and its picture
    * are most often in this browser already, from the cards that led here:
@@ -48,8 +56,6 @@
    */
   const known = $derived.by(() => {
     if (about) return { kicker: about.kicker, engraving: about.engraving, cover: about.cover };
-    const portals = browser && orgId ? orgCopy.sets(orgId)?.catalogue?.portals : undefined;
-    const card = portals?.ok ? portals.value.find((portal) => portal.courseId === course.id) : null;
     return card ? { kicker: card.kicker, engraving: card.coverEngraving, cover: card.coverImageUrl } : null;
   });
   const nextAt = $derived(path.next && part?.n === path.next.n ? part.pct / 100 : 0);
@@ -75,6 +81,17 @@
     if (one.state === 'done') return m.drawn_inside_again();
     if (part?.n === one.n) return m.drawn_portal_carry();
     return one.kind === 'article' ? m.for_you_path_start_reading() : m.for_you_path_start();
+  });
+
+  /** Of the page that sells it: this one is only for whoever is in it. */
+  const shared = (): Shared => ({
+    kind: 'portal',
+    title: card?.title ?? course.title,
+    about: card?.tagline ?? course.lede,
+    url: new URL(buildJourneyUrl(page.url, { slug: card?.slug ?? course.slug, id: course.id }, { surface: 'sales' }), page.url).href,
+    space: ownerName(page.data.org),
+    picture: card?.coverImageUrl ?? about?.cover ?? null,
+    portal: card,
   });
 
   // ── The dots ──
@@ -249,6 +266,10 @@
       <nav class="pt-p" aria-label={m.drawn_inside_path()} {@attach names}>
         <PathList {path} {part} {near} level={3} hrefOf={walk.hrefOf} onGo={walk.go} />
       </nav>
+    {/if}
+    <!-- Off the space's list it has no page to send anybody to. -->
+    {#if card || !listed?.ok}
+      <div class="pt-b"><ShareButton class="mo__q" {shared}>{m.drawn_share_this({ what: m.drawn_share_portal() })}</ShareButton></div>
     {/if}
   </div>
 </article>

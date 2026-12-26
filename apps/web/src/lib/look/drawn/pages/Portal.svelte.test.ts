@@ -24,8 +24,13 @@ import { dashboardWith } from '../portal/__fixtures__/dashboard';
 
 /** What this browser holds, and which step of history it is on. */
 let rows = $state<Partial<PlaybackProgress>[]>([]);
-const kit = $state<{ state: { insideAt?: string }; url: URL }>({
+const kit = $state<{
+  state: { insideAt?: string };
+  url: URL;
+  data: { org: { name: string } };
+}>({
   state: {},
+  data: { org: { name: 'MARROW' } },
   url: new URL('http://space.test/journeys/bone-deep/dashboard'),
 });
 const player = $state({
@@ -67,6 +72,8 @@ vi.mock('$lib/components/player/global-player.svelte', () => ({
   },
   hasPlayerHost: () => true,
 }));
+/** Nothing is fetched in a test: the share drawer's stylesheet is taken as there. */
+vi.mock('../../sheet-is-here', () => ({ sheetIsHere: (url: string) => url }));
 vi.mock('../player/Stage.svelte', () => ({
   default: () => {},
 }));
@@ -265,6 +272,68 @@ describe('its moves', () => {
     ]);
     expect(scrollTo).toHaveBeenCalledWith({ top: 300, behavior: 'instant' });
     stop();
+  });
+});
+
+describe('Share this portal, from inside it', () => {
+  const button = () =>
+    [...document.querySelectorAll<HTMLButtonElement>('.pt-w button')].find(
+      (el) => words(el) === 'Share this portal'
+    );
+  const drawer = () => document.querySelector('[role="dialog"]');
+  async function share() {
+    button()?.click();
+    await vi.waitFor(
+      () => expect(drawer()?.querySelector('.shr__w')).toBeTruthy(),
+      // Read for the first time on a busy machine.
+      { timeout: 20_000 }
+    );
+  }
+  const text = () => {
+    const whatsapp = drawer()?.querySelector<HTMLAnchorElement>('.shr__w a');
+    return new URL(whatsapp?.href ?? '').searchParams.get('text');
+  };
+
+  it('sends the page that sells it, and says what it takes of somebody who is not in it', async () => {
+    held.portals = [
+      {
+        pageId: 'page',
+        courseId: 'course',
+        // The page that sells it can have another address than the portal.
+        slug: 'bone-deep-year',
+        title: 'Bone Deep',
+        tagline: 'A slow year. In four stages.',
+        priceCents: 4900,
+        includedInTierIds: ['soul'],
+        coverImageUrl: 'http://cdn.test/bone.webp',
+      },
+    ];
+    await open(['read']);
+    await share();
+    expect(text()).toBe(
+      'Bone Deep, on MARROW\nhttp://space.test/journeys/bone-deep-year'
+    );
+    expect(words(drawer()?.querySelector('.shr__n'))).toBe(
+      'Anybody can open its page. The portal comes with membership, or is £49 to keep.'
+    );
+    expect(words(drawer()?.querySelector('figure'))).toContain('A slow year.');
+  });
+
+  it('says nothing of a price it has not read', async () => {
+    await open(['read']);
+    await share();
+    expect(text()).toBe(
+      'Bone Deep, on MARROW\nhttp://space.test/journeys/bone-deep'
+    );
+    expect(words(drawer()?.querySelector('.shr__n'))).toBe(
+      'Anybody can open its page.'
+    );
+  });
+
+  it('is not there once the space no longer offers it: it has no page then', async () => {
+    held.portals = [{ courseId: 'other' }];
+    await open(['read']);
+    expect(button()).toBeUndefined();
   });
 });
 
