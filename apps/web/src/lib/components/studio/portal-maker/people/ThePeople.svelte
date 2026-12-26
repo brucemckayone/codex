@@ -158,14 +158,15 @@
     gap: var(--space-2);
   }
 
-  h2 {
+  /* With their class: the brand has a rule for headings as strong as `h2` alone. */
+  .people h2 {
     margin: 0;
     font-size: var(--text-3xl);
     line-height: var(--leading-tight);
     color: var(--color-text);
   }
 
-  h3 {
+  .people h3 {
     margin: 0;
     font-size: var(--text-lg);
     color: var(--color-text);
@@ -177,7 +178,11 @@
     color: var(--color-text-secondary);
   }
 
+  /* As wide as the widest number, and the counts have their room before they come. */
   ol {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 14rem) minmax(0, 1fr) minmax(7rem, max-content);
+    column-gap: var(--space-4);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -185,15 +190,16 @@
 
   li {
     display: grid;
-    grid-template-columns: var(--space-8) minmax(0, 14rem) minmax(0, 1fr) 9rem;
+    grid-template-columns: subgrid;
+    grid-column: 1 / -1;
     align-items: center;
-    gap: var(--space-3);
     min-height: var(--space-12);
   }
 
   .people__n {
     font-family: var(--font-heading);
-    color: var(--color-text-secondary);
+    font-size: var(--text-lg);
+    color: var(--color-text);
   }
 
   .people__stage {
@@ -234,6 +240,11 @@
     border-radius: var(--radius-md);
     background-color: var(--color-surface-secondary);
     color: var(--color-text);
+  }
+
+  /* In a line of words it is as high as a finger, and the line is not. */
+  .people__gap button {
+    margin-block: calc(-1 * var(--space-3));
   }
 
   .people__trouble {
@@ -301,10 +312,17 @@
 
   /* A phone: the name and the count over the bar. */
   @media (--below-md) {
+    ol {
+      grid-template-columns: max-content minmax(0, 1fr) minmax(6.5rem, max-content);
+      column-gap: var(--space-3);
+    }
+
     li {
-      grid-template-columns: var(--space-6) minmax(0, 1fr) auto;
-      gap: 0 var(--space-2);
       padding-block: var(--space-2);
+    }
+
+    .people__count {
+      text-align: end;
     }
 
     .people__bar {

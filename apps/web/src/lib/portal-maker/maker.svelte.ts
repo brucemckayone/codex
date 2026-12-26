@@ -96,6 +96,8 @@ export interface Maker {
   readonly coverAddress: string | null;
   readonly drawn: { paper: string; dark: string } | null;
   readonly shown: ShownPortal;
+  /** As visitors have it now; the draft while it was never published. */
+  readonly shownLive: ShownPortal;
   readonly changes: number;
   readonly needs: readonly PortalNeed[];
   /** The steps where something is missing. */
@@ -165,9 +167,7 @@ export function createMaker(
     picture ? (pictures[picture.key] ?? null) : null;
 
   const coverAddress = $derived(addressOf(desk.doc.cover));
-  const shown = $derived.by<ShownPortal>(() => {
-    // Plain, all of it: it goes to another window in a message.
-    const doc = $state.snapshot(desk.doc) as PortalDoc;
+  const show = (doc: PortalDoc): ShownPortal => {
     const uses = page(doc);
     const around = {
       ...known,
@@ -183,7 +183,10 @@ export function createMaker(
       guidePicture: addressOf(doc.guide.picture),
       asks: null,
     };
-  });
+  };
+  // Plain, all of it: it goes to another window in a message.
+  const shown = $derived(show($state.snapshot(desk.doc) as PortalDoc));
+  const shownLive = $derived(known.live ? show(known.live) : shown);
   const changes = $derived(changesOf(known.live, desk.doc, page).length);
   const needs = $derived.by(() => {
     const { film } = desk.doc;
@@ -248,6 +251,9 @@ export function createMaker(
     },
     get shown() {
       return shown;
+    },
+    get shownLive() {
+      return shownLive;
     },
     get changes() {
       return changes;

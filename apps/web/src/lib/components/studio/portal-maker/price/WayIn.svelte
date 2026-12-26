@@ -61,7 +61,8 @@
     content: '';
   }
 
-  h2 {
+  /* With its class: the brand has a rule for headings as strong as `h2` alone. */
+  .way h2 {
     margin: 0;
     font-size: var(--text-lg);
     color: var(--color-text);

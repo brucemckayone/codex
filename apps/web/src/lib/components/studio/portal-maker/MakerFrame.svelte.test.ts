@@ -138,6 +138,26 @@ describe('its state', () => {
     ]);
   });
 
+  it('brings the one that is open into view, along the bar only', () => {
+    const at: Record<string, number> = { path: 90, people: 420 };
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(
+      function (this: Element) {
+        const step = this.getAttribute('href')?.split('/').at(-1) ?? '';
+        return (
+          step in at ? { left: at[step], width: 60 } : { left: 10, width: 370 }
+        ) as DOMRect;
+      }
+    );
+    const into = vi.fn();
+    Element.prototype.scrollIntoView = into;
+    const bar = () => document.querySelector('.maker__steps')?.scrollLeft;
+    show({ step: 'people' }, { state: 'live' });
+    // Its middle to the bar's middle: 450 to 195.
+    expect(bar()).toBe(255);
+    expect(into).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
+  });
+
   it('has a name even without one', () => {
     show({ title: ' ' });
     expect(text('h1')).toBe('No name yet');

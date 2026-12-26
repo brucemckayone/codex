@@ -54,11 +54,27 @@
     path: 'stage-1',
     price: 'price',
     publish: 'start',
+    people: 'start',
   };
   $effect(() => {
     const place = PLACE[step];
     if (place) untrack(() => visitors?.go(place));
   });
+
+  /**
+   * Of the people, everything is said of the portal as visitors have it. A
+   * stage there may stand elsewhere in the draft by now, or not at all.
+   */
+  const isLive = $derived(step === 'people');
+  function toStage(id: string | undefined): void {
+    const at = id ? stageAt(maker.desk.doc, id) : -1;
+    if (at >= 0) void pressed(`stage-${at + 1}`);
+  }
+  function onpressed(part: PagePart): void {
+    const [, n] = /^stage-(\d+)$/.exec(part) ?? [];
+    if (isLive && n) toStage(maker.shownLive.input.stages[Number(n) - 1]?.id);
+    else void pressed(part);
+  }
 
   async function pressed(part: PagePart): Promise<void> {
     const to = stepOfPart(part);
@@ -127,13 +143,17 @@
   {:else if step === 'people'}
     <ThePeople
       {maker}
-      onsee={(stage) => void pressed(`stage-${stageAt(maker.desk.doc, stage) + 1}`)}
+      onsee={toStage}
       oncopy={() => void copyLink()}
     />
   {:else}
     {@render children?.()}
   {/if}
   {#snippet beside()}
-    <PageBeside bind:this={visitors} portal={maker.shown} onpressed={(part) => void pressed(part)} />
+    <PageBeside
+      bind:this={visitors}
+      portal={isLive ? maker.shownLive : maker.shown}
+      {onpressed}
+    />
   {/snippet}
 </MakerFrame>

@@ -135,31 +135,55 @@ describe('a press on the page', () => {
   });
 });
 
-describe('a stage that people have come to', () => {
-  it('is opened on the path, where it stands in the draft now', async () => {
-    const [a, b] = ['A', 'B'].map((name) => ({
+describe('the people', () => {
+  function open() {
+    const [a, b, c] = ['A', 'B', 'C'].map((name) => ({
       ...freshStage(name),
       id: name,
     }));
     const props = show(
       {
         state: 'live',
-        live: { ...blankPortal('Ash'), stages: [a, b] },
-        // Moved up since it was published.
-        draft: { ...blankPortal('Ash'), stages: [b, a] },
+        live: { ...blankPortal('Ash'), stages: [a, b, c] },
+        // One has moved up since it was published, and one is out.
+        draft: { ...blankPortal('Ash and salt'), stages: [b, a] },
         inside: { bought: 3, given: 0, monthly: 0, members: 0 },
       },
       { readPeople: () => new Promise(() => {}) }
     );
     Element.prototype.scrollIntoView = vi.fn();
+    const title = () => line.show.mock.lastCall?.[0].input.course.title;
+    expect(title()).toBe('Ash and salt');
     props.step = 'people';
     flushSync();
     goto.mockImplementation(async () => {
       props.step = 'path';
     });
-    document
-      .querySelector<HTMLElement>('[aria-label="B: open it on the path"]')
-      ?.click();
+    return { props, title };
+  }
+
+  it('are shown beside the page as visitors have it, and the draft comes back after', () => {
+    const { props, title } = open();
+    expect(title()).toBe('Ash');
+    expect(line.go).toHaveBeenLastCalledWith('start');
+    props.step = 'price';
+    flushSync();
+    expect(title()).toBe('Ash and salt');
+  });
+
+  it.each([
+    [
+      'their own line',
+      () =>
+        document
+          .querySelector<HTMLElement>('[aria-label="B: open it on the path"]')
+          ?.click(),
+    ],
+    // On that page it is the second. In the draft it is the first.
+    ['the page beside them', () => pressed('stage-2')],
+  ])('lead to a stage from %s, where it stands in the draft', async (_, press) => {
+    open();
+    press();
     await vi.waitFor(() =>
       expect(
         document.activeElement?.closest<HTMLElement>('[data-stage]')?.dataset
@@ -167,6 +191,13 @@ describe('a stage that people have come to', () => {
       ).toBe('B')
     );
     expect(goto).toHaveBeenCalledWith('/studio/portals/p1/path');
+  });
+
+  it('lead nowhere from a stage that is out of the draft', () => {
+    open();
+    goto.mockClear();
+    pressed('stage-3');
+    expect(goto).not.toHaveBeenCalled();
   });
 });
 

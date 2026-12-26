@@ -160,6 +160,17 @@
   /** How tall the bar is, for what stands still under it. */
   let top = $state(0);
 
+  // On a phone the steps are wider than the screen: the one that is open is
+  // brought into view. Along the bar only, so the page itself never moves.
+  let bar: HTMLElement | undefined = $state();
+  $effect(() => {
+    void step;
+    const open = bar?.querySelector('[aria-current]')?.getBoundingClientRect();
+    if (!bar || !open) return;
+    const room = bar.getBoundingClientRect();
+    bar.scrollLeft += open.left - room.left - (room.width - open.width) / 2;
+  });
+
   /** In a box that is being typed in, the keys belong to the box. */
   function onkeydown(event: KeyboardEvent): void {
     if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
@@ -276,7 +287,7 @@
       </RowActionsMenu>
     </div>
 
-    <nav class="maker__steps" aria-label={m.portal_maker_steps()}>
+    <nav class="maker__steps" bind:this={bar} aria-label={m.portal_maker_steps()}>
       {#each steps as id (id)}
         {@const marked = id === 'publish' ? changes > 0 : wants.includes(id)}
         <a href={portalHref(portal.id, id)} aria-current={id === step ? 'page' : undefined}>

@@ -166,8 +166,8 @@
     gap: var(--space-3);
   }
 
-  h2,
-  summary {
+  /* With their class: the brand has a rule for headings as strong as `h2` alone. */
+  .about :is(h2, summary) {
     margin: 0;
     /* What a section is for, said quietly: the portal's own words are the large ones. */
     font-family: var(--font-sans);
