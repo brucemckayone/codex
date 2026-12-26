@@ -215,6 +215,15 @@
   font-size: var(--text-lg);
   line-height: 1.2;
 }
+.pc-all {
+  min-height: var(--tap);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font: 600 1rem / 1.3 var(--font-body);
+  cursor: pointer;
+}
 .pc-nx {
   display: grid;
   grid-template-columns: 8.5rem minmax(0, 1fr);

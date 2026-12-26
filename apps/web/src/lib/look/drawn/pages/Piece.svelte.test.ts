@@ -67,7 +67,9 @@ const player = $state({
   loading: false,
   paused: true,
   queue: [] as unknown[],
+  upNext: false,
   queueNext: vi.fn(),
+  jump: vi.fn(),
   start: vi.fn(),
 });
 vi.mock('$lib/components/player/global-player.svelte', () => ({
@@ -908,6 +910,41 @@ describe('what goes with it', () => {
     );
     expect(words('.pc-nx b')).toBe('Lined Up');
     expect(document.querySelectorAll('.pc-nx')).toHaveLength(1);
+  });
+
+  it('plays at a press, with the rest of them one press away', async () => {
+    const lined = (id: string) => ({
+      id,
+      kind: 'audio' as const,
+      title: `Lined ${id}`,
+      href: `/content/${id}`,
+      poster: null,
+      line: 'A recording, 5 min',
+    });
+    player.queue = ['q', 'r', 's'].map(lined);
+    player.jump.mockClear();
+    await draw(dataOf(), beside([row('one')], { upNext: true }));
+    const next = find<HTMLAnchorElement>('.pc-nx');
+    const press = (init: MouseEventInit = {}) => {
+      const event = new MouseEvent('click', {
+        bubbles: true,
+        cancelable: true,
+        ...init,
+      });
+      next?.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    // In a tab of its own it is a link like any other.
+    next?.addEventListener('click', (e) => e.metaKey && e.preventDefault());
+    press({ metaKey: true });
+    expect(player.jump).not.toHaveBeenCalled();
+    expect(press()).toBe(true);
+    expect(player.jump).toHaveBeenCalledExactlyOnceWith('q');
+
+    player.upNext = false;
+    expect(words('.pc-all')).toBe('And 2 more');
+    find('.pc-all')?.click();
+    expect(player.upNext).toBe(true);
   });
 });
 

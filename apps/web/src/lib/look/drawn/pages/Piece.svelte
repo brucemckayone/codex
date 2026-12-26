@@ -204,6 +204,12 @@
   });
   /** What waits to play after this one, while this one plays. */
   const queued = $derived(opened.upNext ? player.queue[0] : null);
+  /** It is lined up, so a press plays it, and the page goes along. In a tab of its own it is a link like any other. */
+  function playsIt(event: MouseEvent, id: string) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    player.jump(id);
+  }
   /** In its topic, when every piece of the space is held; else the few the page read of who made it. */
   const inTopic = $derived(!!catalogue?.kinds && topics.length > 0);
   const near = $derived.by(() => {
@@ -450,10 +456,13 @@
     {#each queued ? [queued] : [] as item (item.id)}
       <aside class="pc-n" aria-labelledby="{named}-n">
         <h2 id="{named}-n">{m.drawn_piece_up_next()}</h2>
-        <a class="pc-nx" href={item.href}>
+        <a class="pc-nx" href={item.href} onclick={(event) => playsIt(event, item.id)}>
           <Photo src={item.poster} kind={item.kind} sizes="19rem" />
           <span><b>{item.title}</b>{item.line}</span>
         </a>
+        {#if player.queue.length > 1}
+          <button type="button" class="pc-all" onclick={() => (player.upNext = true)}><span class="ink-under">{m.drawn_rest({ count: String(player.queue.length - 1) })}</span></button>
+        {/if}
       </aside>
     {:else}
       {#each after && !opened.upNext ? [after] : [] as card (card.id)}
