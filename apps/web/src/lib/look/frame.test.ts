@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { LOOK_KEY } from '@codex/validation/pure';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { read, part } = vi.hoisted(() => {
   const read = { parts: [] as string[] };
@@ -26,7 +26,12 @@ vi.mock('./drawn/frame/ripple', part('ripple', { ripple: {} }));
 vi.mock('./drawn/player/small', part('player', { Player: 'Player' }));
 vi.mock(
   './drawn/visit',
-  part('visit', { visit: async () => ({ fonts: 'f', Start: 'Bar' }) })
+  part('visit', {
+    visit: (
+      (look) => async () =>
+        look
+    )({ fonts: 'f', Start: 'Bar' }),
+  })
 );
 
 let lookHere: typeof import('./frame').lookHere;
@@ -137,6 +142,110 @@ describe('the frame', () => {
     await lookHere(event, MARROW, true);
     const { LOOK_PREVIEW } = await import('./preview');
     expect(event.depends).toHaveBeenCalledWith(LOOK_PREVIEW);
+  });
+});
+
+/**
+ * The org layout links the look's stylesheets only where it draws the look. In
+ * the browser, so, they go with it, and have to be in again before the page
+ * they come back to is drawn (`./sheet-is-here`).
+ */
+describe.each([
+  {
+    who: 'somebody inside, by way of the studio',
+    isInside: true,
+    sheet: 'look',
+    drawn: HOME,
+    undrawn: '/_org/[slug]/studio',
+  },
+  {
+    who: 'a visitor, by way of a page of today’s',
+    isInside: false,
+    sheet: 'visit',
+    drawn: PIECE,
+    undrawn: `${HOME}/library`,
+  },
+])('out of the look and back: $who', ({ isInside, sheet, drawn, undrawn }) => {
+  // The server's build and the browser's name one sheet differently.
+  const served = `/assets/${sheet}.etltfc5n.css`;
+  const address = `/assets/${sheet}.fffrnrgu.css`;
+  const inThePage = (...names: string[]) =>
+    vi.spyOn(document, 'styleSheets', 'get').mockReturnValue(
+      names.map((name) => ({
+        href: location.origin + name,
+      })) as unknown as StyleSheetList
+    );
+  const fetches = () => [
+    ...document.head.querySelectorAll<HTMLLinkElement>('link[rel=preload]'),
+  ];
+  const fetched = () => fetches().map((link) => link.getAttribute('href'));
+  const settle = () => new Promise((done) => setTimeout(done, 0));
+  const move = async (id: string) => {
+    const come = vi.fn();
+    void lookHere(at(id), MARROW, isInside).then(come);
+    await settle();
+    return come;
+  };
+  /** Opened by the server and dressed by its link, then a move to where the look is not. */
+  async function away() {
+    inThePage(served);
+    const first = await lookHere(at(drawn), MARROW, isInside);
+    expect(first?.sheets).toEqual([address]);
+    expect(fetched()).toEqual([]);
+    inThePage();
+    expect(await lookHere(at(undrawn), MARROW, isInside)).toBeNull();
+    return first;
+  }
+
+  beforeEach(async () => {
+    vi.resetModules();
+    vi.doMock('$app/environment', () => ({ browser: true, dev: false }));
+    vi.doMock('./drawn/sheets', () => ({ FONTS: 'f', SHEETS: [address] }));
+    vi.doMock('./drawn/styles/visit.css?url', () => ({ default: address }));
+    vi.doMock('./drawn/visit/Start.svelte', () => ({ default: 'Bar' }));
+    vi.doMock('./drawn/visit/End.svelte', () => ({ default: 'Foot' }));
+    vi.doUnmock('./drawn/visit');
+    ({ lookHere } = await import('./frame'));
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.head.innerHTML = '';
+  });
+
+  it('while the page has them a move is the same object, and nothing is fetched', async () => {
+    inThePage(served);
+    const first = await lookHere(at(drawn), MARROW, isInside);
+    expect(await move(drawn)).toHaveBeenCalledWith(first);
+    expect(await lookHere(at(drawn), MARROW, isInside)).toBe(first);
+    expect(fetched()).toEqual([]);
+  });
+
+  it('back again, they are in before the page is drawn, and it is the same object', async () => {
+    const first = await away();
+    const come = await move(drawn);
+    expect(fetched()).toEqual([address]);
+    expect(come).not.toHaveBeenCalled();
+    fetches()[0]?.dispatchEvent(new Event('load'));
+    await settle();
+    expect(come.mock.calls[0]?.[0]).toBe(first);
+  });
+
+  it('one that was dropped is another object, once, by the address it came by', async () => {
+    const first = await away();
+    const come = await move(drawn);
+    fetches()[0]?.dispatchEvent(new Event('error'));
+    await settle();
+    fetches()[1]?.dispatchEvent(new Event('load'));
+    await settle();
+    const [, second = ''] = fetched();
+    const again = come.mock.calls[0]?.[0];
+    expect(again).not.toBe(first);
+    expect(again).toEqual({ ...first, sheets: [second] });
+    expect(second).toMatch(/\?again=\d+$/);
+    // The page has it by that address now: nothing to fetch at the next move.
+    inThePage(second);
+    expect((await move(drawn)).mock.calls[0]?.[0]).toBe(again);
+    expect(fetches()).toHaveLength(2);
   });
 });
 
