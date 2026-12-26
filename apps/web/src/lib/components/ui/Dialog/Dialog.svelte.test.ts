@@ -712,7 +712,7 @@ describe('Dialog dismissible', () => {
     const toaster = document.createElement('div');
     toaster.className = 'toaster';
     toaster.innerHTML = '<button type="button">Undo</button>';
-    document.body.append(toaster);
+    document.body.appendChild(toaster);
     const undo = toaster.querySelector('button') as HTMLButtonElement;
     const pressed = vi.fn();
     undo.addEventListener('click', pressed);
