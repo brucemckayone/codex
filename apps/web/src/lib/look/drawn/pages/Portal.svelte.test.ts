@@ -682,7 +682,7 @@ describe('a read in a portal', () => {
   it('is kept once, however often its place is saved', async () => {
     const letGo = vi.fn();
     reading.keep.mockReturnValue(letGo);
-    await open(['film'], 0, { nextRead: Promise.resolve(text(150)) });
+    await open(['film'], 0, { nextRead: Promise.resolve(text()) });
     for (const at of [160, 170, 180]) {
       rows = [
         ...rows.filter((row) => row.contentId !== 'read'),
@@ -709,7 +709,7 @@ describe('a read in a portal', () => {
       );
       rows = [...others, { contentId, positionSeconds }];
     });
-    await open(['film'], 0, { nextRead: Promise.resolve(text(150)) });
+    await open(['film'], 0, { nextRead: Promise.resolve(text()) });
     await soon();
     expect(store.write).toHaveBeenCalledTimes(1);
     leave();
@@ -778,6 +778,27 @@ describe('a read in a portal', () => {
     );
     await press(one('.pa-on'));
     expect(lastScroll()).toMatchObject({ top: far });
+  });
+
+  it.each([
+    ['press', () => press(one('.pa-on'))],
+    [
+      'go down it by themselves',
+      async () => {
+        vi.stubGlobal('scrollY', 300);
+        dispatchEvent(new Event('scroll'));
+        await settle();
+      },
+    ],
+  ])('keeps the place they had until they %s', async (_how, goes) => {
+    const begun = [{ contentId: 'last', positionSeconds: 150 }];
+    await open(['film'], 3, { viewRead: Promise.resolve(text()) }, begun);
+    // A new page is put to its top: that is nobody going anywhere.
+    dispatchEvent(new Event('scroll'));
+    await settle();
+    expect(reading.keep).not.toHaveBeenCalled();
+    await goes();
+    expect(reading.keep).toHaveBeenCalledTimes(1);
   });
 
   it('whose words come later never moves the page: it is a press', async () => {

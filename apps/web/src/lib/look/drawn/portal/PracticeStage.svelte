@@ -88,14 +88,18 @@
   let words = $state<HTMLElement>();
   // Its id alone: a place that is saved makes the practice anew, and keeping it again would save it again, without end.
   const id = $derived(x.contentId);
+  const offered = $derived(!!place && !wasHere);
+  /** They are in the words: taken to their place, or gone down them. Until then the place they had stands. */
+  let within = $state(false);
   $effect(() => {
-    if (!words || !length || done) return;
+    if (!words || !length || done || (offered && !within)) return;
     return keepReadingPlace(words, id, length);
   });
 
   function readOn(event: MouseEvent) {
     toPlace((event.currentTarget as HTMLElement).closest('.pa-st'), reducedMotion() ? 'instant' : 'smooth');
     words?.focus({ preventScroll: true });
+    within = true;
   }
 
   function lastLine(node: Element) {
@@ -106,6 +110,9 @@
     return () => seen.disconnect();
   }
 </script>
+
+<!-- Before the words are here it is the browser that scrolls, or somebody passing the bones; a new page is put to its top. -->
+<svelte:window onscroll={() => { if (words && scrollY > 4) within = true; }} />
 
 <Awaits value={read ?? PENDING}>
   {#snippet waiting()}
@@ -131,7 +138,7 @@
     {:else if x.kind === 'article'}
       {#if part.value.bodyHtml}
         <div data-far={place}>
-          {#if place && !wasHere}<button class="dr-btn pa-on" type="button" onclick={readOn}>{m.drawn_step_read_on()}</button>{/if}
+          {#if offered}<button class="dr-btn pa-on" type="button" onclick={readOn}>{m.drawn_step_read_on()}</button>{/if}
           <Read html={part.value.bodyHtml} image={x.image} begun={done ? 1 : had} bind:words travels="picture:piece/{x.contentId}" />
         </div>
         <i class="pa-end" aria-hidden="true" {@attach lastLine}></i>
