@@ -579,30 +579,37 @@ describe('a read in a portal', () => {
     expect(reading.keep).not.toHaveBeenCalled();
   });
 
-  it('opens where they were in it', async () => {
+  const readOn = () => document.querySelector<HTMLElement>('.pa-on');
+
+  it('opens where they were in it, where its words are here as they come', async () => {
+    await open(['film'], 'home', { nextRead: Promise.resolve(text(150)) });
+    await press(one('.pw-p[data-n="1"] a'));
+    expect(went()).toBe(true);
+    expect(readOn()).toBeNull();
+  });
+
+  it('whose words come later never moves the page: it is a press', async () => {
     await open(['film'], 3, { viewRead: Promise.resolve(text(150)) });
     await soon();
+    expect(went()).toBe(false);
+    expect(words(readOn())).toBe('Read on');
+    await press(one('.pa-on'));
     expect(went()).toBe(true);
-    leave();
-    vi.mocked(scrollTo).mockClear();
-    // Pressed on the way: the part was here before they came.
-    await open(['film'], 'home', { nextRead: Promise.resolve(text(150)) });
-    readPracticeInside.mockResolvedValue(text(150));
-    await press(one('.pw-p[data-n="4"] a'));
-    await soon();
-    expect(went()).toBe(true);
+    expect(document.activeElement).toBe(one('.dr-read'));
+    // Nothing above what they read goes away as they finish it.
+    await press(doneButton());
+    expect(readOn()).not.toBeNull();
   });
 
   it.each([
-    ['one they have not begun', 0, ['film'], 0],
-    ['one they have only looked into', 9, ['film'], 0],
-    ['one that is done', 150, ['last'], 0],
-    ['somebody who has moved already', 150, ['film'], 420],
-  ])('leaves %s at its top', async (_which, seconds, done, y) => {
-    vi.stubGlobal('scrollY', y);
+    ['one they have not begun', 0, ['film']],
+    ['one they have only looked into', 9, ['film']],
+    ['one that is done', 150, ['last']],
+  ])('leaves %s at its top', async (_which, seconds, done) => {
     await open(done, 3, { viewRead: Promise.resolve(text(seconds)) });
     await soon();
     expect(went()).toBe(false);
+    expect(readOn()).toBeNull();
   });
 
   it('comes back, by the browser, to where the page was left', async () => {

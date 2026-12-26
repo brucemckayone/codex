@@ -5,9 +5,9 @@
   says so, and asks again for this part alone), it may be shut to this person
   (it says why, and asking again would not help), and it may hold nothing yet.
 
-  A read keeps its place until it is done, and opens at it. The page takes
-  them there itself where the words are here as they come (`./at-place`); words
-  that come later do, unless they have moved by then.
+  A read keeps its place until it is done. Where its words are here as they
+  come, the page opens at it (`./at-place`). Words that come later never move
+  the page: the way to their place is a press, over the words.
 -->
 <script lang="ts">
   import { extractPlainText } from '@codex/validation/pure';
@@ -16,6 +16,7 @@
   import { hasPlayerHost } from '$lib/components/player/global-player.svelte';
   import Awaits, { PENDING } from '$lib/components/ui/Skeleton/Awaits.svelte';
   import Skeleton from '$lib/components/ui/Skeleton/Skeleton.svelte';
+  import { reducedMotion } from '$lib/motion/view-transition';
   import { resumeSeconds } from '$lib/piece/piece-page';
   import { keepReadingPlace } from '$lib/piece/reading';
   import type { InsidePractice } from '$lib/portals/inside/model';
@@ -32,8 +33,6 @@
     practice: InsidePractice;
     /** Its part: null while it is on its way. */
     read: InsideRead<InsidePracticePart> | null;
-    /** A read opens where they were in it. */
-    atPlace: boolean;
     /** The portal's name: where it plays from. */
     title: string;
     /** This practice's own address. */
@@ -43,7 +42,7 @@
     onread: () => void;
   }
 
-  const { practice: x, read, atPlace, title, href, onagain, onread }: Props = $props();
+  const { practice: x, read, title, href, onagain, onread }: Props = $props();
   const hosted = hasPlayerHost();
 
   const failed = $derived(
@@ -84,22 +83,19 @@
   const came = untrack(
     () => ((rows.data ?? []) as PlaybackProgress[]).find((row) => row.contentId === x.contentId)?.positionSeconds ?? 0
   );
-  const far = $derived(
-    done ? 1 : length && read?.ok ? Math.min(1, Math.max(came, read.value.initialProgressSeconds) / length) : 0
-  );
+  const had = $derived(length && read?.ok ? Math.min(1, Math.max(came, read.value.initialProgressSeconds) / length) : 0);
+  // As they came, both: done in here, what is over the words stays, so the words do not move.
+  const [wasDone, wasHere] = untrack(() => [done, !!read?.ok]);
+  const place = $derived(wasDone ? undefined : opensAt(had));
   let words = $state<HTMLElement>();
   $effect(() => {
     if (!words || !length || done) return;
     return keepReadingPlace(words, x.contentId, length);
   });
 
-  /** The words have come: to their place in them, unless the page took them there, or they have moved. */
-  function comes(node: HTMLElement) {
-    if (!untrack(() => atPlace)) return;
-    const frame = requestAnimationFrame(() => {
-      if (scrollY < 4) toPlace(node.parentElement);
-    });
-    return () => cancelAnimationFrame(frame);
+  function readOn(event: MouseEvent) {
+    toPlace((event.currentTarget as HTMLElement).closest('.pa-st'), reducedMotion() ? 'instant' : 'smooth');
+    words?.focus({ preventScroll: true });
   }
 
   function lastLine(node: Element) {
@@ -134,8 +130,9 @@
       <p class="dr-quiet">{part.value.shut === 'team' ? forTeam : notReady}</p>
     {:else if x.kind === 'article'}
       {#if part.value.bodyHtml}
-        <div data-far={opensAt(far)} {@attach comes}>
-          <Read html={part.value.bodyHtml} image={x.image} begun={far} bind:words travels="picture:piece/{x.contentId}" />
+        <div data-far={place}>
+          {#if place && !wasHere}<button class="dr-btn pa-on" type="button" onclick={readOn}>{m.drawn_step_read_on()}</button>{/if}
+          <Read html={part.value.bodyHtml} image={x.image} begun={done ? 1 : had} bind:words travels="picture:piece/{x.contentId}" />
         </div>
         <i class="pa-end" aria-hidden="true" {@attach lastLine}></i>
       {:else if part.value.bodyUnavailable}

@@ -79,11 +79,8 @@
   const left = new Map<string, number>();
   let standing = walk.hrefOf(walk.view);
   let onScreen = walk.here?.contentId ?? null;
-  /** The browser's Back brought them: the page is put back as it was left, and no read opens at its place. */
-  let byBack = $state(false);
   function moved({ back }: { back: boolean }) {
     if (!back) left.set(standing, scrollY);
-    byBack = back;
     standing = walk.hrefOf(walk.view);
     const was = onScreen;
     onScreen = walk.here?.contentId ?? null;
@@ -91,6 +88,7 @@
     moment = null;
     void tick().then(() => {
       scrollTo({ top, behavior: 'instant' });
+      // The browser's Back puts the page back as it was left, and that is their place.
       if (!back) toPlace(root);
       root?.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
       // One that is done and stands still does not follow them about.
@@ -215,7 +213,7 @@
 <div class="dr-page dr-portal" bind:this={root}>
   <!-- An each of one, never an {#if}: in async mode its child would read the next view first. -->
   {#each walk.here ? [walk.here] : [] as here (here.contentId)}
-    <Practice {walk} practice={here} {course} orgId={props.orgId} calm={moment !== null} atPlace={!byBack} ondone={toggle} {onpath} />
+    <Practice {walk} practice={here} {course} orgId={props.orgId} calm={moment !== null} ondone={toggle} {onpath} />
   {:else}
     <Home {walk} {course} orgId={props.orgId} {more} calm={moment !== null} onstart={start} onsee={() => (moment = lastOf(walk.path))} />
   {/each}

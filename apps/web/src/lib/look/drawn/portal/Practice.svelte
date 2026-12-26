@@ -32,14 +32,12 @@
     course: { id: string; title: string };
     orgId: string | null;
     calm: boolean;
-    /** A read opens where they were in it. */
-    atPlace: boolean;
     ondone: (n: number) => void;
     /** On a phone the path is a drawer, over the page and not in it. */
     onpath: (opener: HTMLElement) => void;
   }
 
-  const { walk, practice: x, course, orgId, calm, atPlace, ondone, onpath }: Props = $props();
+  const { walk, practice: x, course, orgId, calm, ondone, onpath }: Props = $props();
   const uid = $props.id();
 
   const path = $derived(walk.path);
@@ -150,7 +148,7 @@
 
     {#if x.kind === 'article'}{@render about()}{/if}
     <div class="pa-st">
-      <PracticeStage practice={x} {atPlace} read={walk.read} title={course.title} href={walk.hrefOf(walk.view)} onagain={walk.readAgain} onread={() => (ready = true)} />
+      <PracticeStage practice={x} read={walk.read} title={course.title} href={walk.hrefOf(walk.view)} onagain={walk.readAgain} onread={() => (ready = true)} />
     </div>
 
     <footer class="pa-f">
