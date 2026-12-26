@@ -197,14 +197,20 @@ describe('org content detail: the browser never receives a raw body', () => {
     });
     mockGetPublicCategories.mockResolvedValueOnce([
       { id: 't1', name: 'Ritual', slug: 'ritual', contentCount: 3 },
+      { id: 't3', name: 'Healing', slug: 'healing', contentCount: 4 },
       { id: 't2', name: 'Meditation', slug: 'meditation', contentCount: 5 },
     ]);
     const { load } = await import('../+page.server');
 
-    const data = (await load(event())) as { topic: unknown };
+    const data = (await load(event())) as { topic: unknown; topics: unknown };
 
-    expect(mockGetPublicCategories).toHaveBeenCalledWith('o1');
+    expect(mockGetPublicCategories).toHaveBeenCalledExactlyOnceWith('o1');
     expect(data.topic).toEqual({ name: 'Ritual', slug: 'ritual' });
+    // All of them too, from the one read: the look's page names each.
+    expect(data.topics).toEqual([
+      { name: 'Ritual', slug: 'ritual' },
+      { name: 'Meditation', slug: 'meditation' },
+    ]);
   });
 
   it('a failed topics read names no topic, and the page still renders', async () => {
@@ -218,10 +224,12 @@ describe('org content detail: the browser never receives a raw body', () => {
 
     const data = (await load(event())) as {
       topic: unknown;
+      topics: unknown;
       contentBodyHtml: string | null;
     };
 
     expect(data.topic).toBeNull();
+    expect(data.topics).toEqual([]);
     expect(data.contentBodyHtml).toContain('the article text');
   });
 });

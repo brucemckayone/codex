@@ -291,6 +291,32 @@ describe('a film that is open', () => {
     expect(words('.pc-what')).toContain('finished');
   });
 
+  it('holds no place for a step while its stream is asked for: that will stand on it', async () => {
+    await draw(dataOf(), openedOf({ loading: true, streamingUrl: null }));
+    expect(find('.pc-a .st')).toBeNull();
+  });
+
+  it('that is not theirs, or may not be, keeps the place of its step', async () => {
+    await draw(dataOf(), openedOf({ ...SHUT, loading: true }));
+    expect(find('.pc-a .st .skeleton')).not.toBeNull();
+  });
+
+  it('names all its topics from the start, and none twice', async () => {
+    await draw(
+      dataOf(
+        {},
+        {
+          topics: [
+            { name: 'Healing', slug: 'healing' },
+            { name: 'Sound', slug: 'sound' },
+          ],
+        }
+      ),
+      openedOf({ loading: true, streamingUrl: null })
+    );
+    expect(words('.pc-what')).toBe('Film, 20 min. In Healing, Sound.');
+  });
+
   it('with nothing to play says so, in place of the step', async () => {
     await draw(dataOf(), openedOf({ streamingUrl: null }));
     expect(given.stage).toBeNull();
@@ -338,6 +364,15 @@ describe('a recording', () => {
     expect(given.stage).toBeNull();
     expect(words('.pc-a h1')).toBe('Bone Song');
   });
+});
+
+it('a film with nothing in it yet says so without waiting for an answer that cannot change it', async () => {
+  await draw(
+    dataOf({ mediaItem: null }),
+    openedOf({ loading: true, streamingUrl: null })
+  );
+  expect(words('.pc-a .st__l')).toBe(m.drawn_inside_not_ready_film());
+  expect(find('.pc-a .st .skeleton')).toBeNull();
 });
 
 it('a film with nothing in it yet has its picture beside the words, as one that is shut', async () => {

@@ -160,11 +160,11 @@
     const holds = planHolds(catalogue, plan.id);
     return holds?.whole ? countedWords(holds.pieces.filter(({ id }) => id !== content.id).length, holds.portals.length, { others: true }) : null;
   });
-  /** Its topics by name, the one it is most of first: as many as are held here, or that one. */
+  /** Its topics by name, the one it is most of first: as the server named them, and what is held here beside. */
   const topics = $derived.by(() => {
-    const first = data.topic ? [data.topic] : [];
+    const named = data.topics?.length ? data.topics : data.topic ? [data.topic] : [];
     const held = catalogue?.topics?.ok ? catalogue.topics.value : [];
-    return [...first, ...held.filter(({ slug }) => slug !== data.topic?.slug && of.topics.includes(slug))];
+    return [...named, ...held.filter(({ slug }) => of.topics.includes(slug) && !named.some((one) => one.slug === slug))];
   });
   const engravingOf = (courseId: string) =>
     (catalogue?.portals?.ok ? catalogue.portals.value.find((portal) => portal.courseId === courseId) : null)?.coverEngraving ?? null;
@@ -187,8 +187,10 @@
 
   const register = $derived(`/register?redirect=${encodeURIComponent(path)}`);
   const signIn = $derived(`/login?redirect=${encodeURIComponent(path)}`);
+  /** Open, and nothing in it yet: that is known without asking. */
+  const empty = $derived(open && !reads && !content.mediaItem);
   const step = $derived(
-    waits
+    waits && !empty
       ? null
       : stepOf({
           kind,
@@ -276,8 +278,10 @@
       : null
   );
   const plays = $derived(here && playable && stream ? { piece: playable, stream } : null);
-  /** A recording's page is the room it is heard in, from the start: also while it is asked whether it is theirs. */
-  const asks = $derived(kind === 'audio' && waits && !beside && playable ? { piece: playable, stream: null } : null);
+  /** Theirs, with something in it: it will play here once its stream is known. */
+  const soon = $derived(waits && !beside && playable ? { piece: playable, stream: null } : null);
+  /** A recording's page is the room it is heard in, from the start: also while it is asked for. */
+  const asks = $derived(kind === 'audio' ? soon : null);
   const stands = $derived(hosted ? (plays ?? asks) : null);
   const taste = $derived(shut && !waits ? (content.mediaItem?.hlsPreviewUrl ?? null) : null);
   let tasting = $state(false);
@@ -319,7 +323,7 @@
       <PayLine orgId={content.organizationId} where="piece" />
     {/if}
     <!-- What plays has its own button on it. -->
-    {#if reads || shut || !(here || asks)}
+    {#if reads || shut || !(here || soon)}
       <Step {step} contentId={content.id} {url} {busy} onact={act} />
     {/if}
     <Doing title={content.title} {url} save={opened.save} {plays} />
