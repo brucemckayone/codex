@@ -40,7 +40,9 @@ vi.mock('$app/navigation', () => ({
   beforeNavigate: () => {},
   onNavigate: () => {},
   invalidate: vi.fn(),
-  pushState: vi.fn(),
+  pushState: vi.fn((_: string, state: object) => {
+    here.page.state = state;
+  }),
   replaceState: vi.fn(),
   goto: vi.fn(),
 }));
@@ -105,6 +107,7 @@ vi.mock('$lib/components/subscription/HealthBanner.svelte', () => ({
   default: parts.part('HealthBanner'),
 }));
 
+import { pushState } from '$app/navigation';
 import { takeMoves } from '$lib/motion/own-moves';
 import Layout from '../+layout.svelte';
 
@@ -131,6 +134,8 @@ const DRAWN = {
 const TYPEFACE = { fonts: DRAWN.fonts };
 
 let component: ReturnType<typeof mount> | null = null;
+/** What the layout was given, to give it something else as a move does. */
+let given: { data: Record<string, unknown> };
 beforeEach(() => {
   for (const name of Object.keys(parts.given)) delete parts.given[name];
 });
@@ -139,6 +144,7 @@ afterEach(async () => {
   component = null;
   document.body.innerHTML = '';
   here.page.error = null;
+  here.page.state = {};
   // What the frame reads after it is drawn: one still coming when the file
   // ends fails the run, with every test in it passed.
   await vi.dynamicImportSettled();
@@ -157,32 +163,31 @@ function stand({ route, inside = true, look = null, shader = false }: At) {
     PATHS[route],
     'http://of-blood-and-bones.lvh.me:3000'
   );
-  component = mount(Layout, {
-    target: document.body,
-    props: {
-      data: {
-        org: {
-          id: 'org',
-          slug: 'of-blood-and-bones',
-          name: 'MARROW',
-          brandFineTune: {
-            tokenOverrides: shader
-              ? JSON.stringify({ 'shader-preset': 'flow' })
-              : null,
-          },
+  const props = $state({
+    data: {
+      org: {
+        id: 'org',
+        slug: 'of-blood-and-bones',
+        name: 'MARROW',
+        brandFineTune: {
+          tokenOverrides: shader
+            ? JSON.stringify({ 'shader-preset': 'flow' })
+            : null,
         },
-        user: { id: 'u', name: 'Sam Viewer' },
-        inside,
-        look,
-        sidebarFold: { wide: false, narrow: true },
-        yourPortals: Promise.resolve([]),
-        versions: {},
       },
-      children: createRawSnippet(() => ({
-        render: () => '<p data-part="page"></p>',
-      })),
-    } as never,
+      user: { id: 'u', name: 'Sam Viewer' },
+      inside,
+      look,
+      sidebarFold: { wide: false, narrow: true },
+      yourPortals: Promise.resolve([]),
+      versions: {},
+    },
+    children: createRawSnippet(() => ({
+      render: () => '<p data-part="page"></p>',
+    })),
   });
+  given = props;
+  component = mount(Layout, { target: document.body, props: props as never });
   flushSync();
 }
 
@@ -427,5 +432,71 @@ describe('the org’s moving background', () => {
     if (component) unmount(component);
     stand({ route: SALES, shader: true, look: DRAWN });
     expect(root()?.hasAttribute('data-hero-shader-active')).toBe(false);
+  });
+});
+
+describe('what somebody opens over the page', () => {
+  type Opens = { open: boolean; onleave: () => void };
+  const search = (name: 'SearchScreenHost' | 'CommandPaletteSearch') =>
+    parts.given[name] as unknown as Opens | undefined;
+  const press = (name: string, what: string) => {
+    (parts.given[name]?.[what] as () => void)();
+    flushSync();
+  };
+  /** They have gone on to another page. */
+  const goes = (to: { inside?: boolean; look?: object | null }) => {
+    delete parts.given.CommandPaletteSearch;
+    here.page.state = {};
+    given.data = { ...given.data, ...to };
+    flushSync();
+  };
+  beforeEach(() => {
+    vi.mocked(pushState).mockClear();
+  });
+
+  it('a visitor in the look’s frame has the look’s Search, a step that Back closes', () => {
+    stand({ route: PIECE, inside: false, look: DRAWN });
+    expect(search('CommandPaletteSearch')).toBeUndefined();
+    press('look.Start', 'onSearch');
+    expect(search('SearchScreenHost')?.open).toBe(true);
+    expect(vi.mocked(pushState).mock.calls).toEqual([
+      ['', { frame: 'search' }],
+    ]);
+  });
+
+  it('is not open over the page a visitor goes on to, where the look draws no frame', () => {
+    for (const [what, how] of [
+      ['onSearch', []],
+      ['onMenuChange', [true]],
+    ] as const) {
+      stand({ route: PIECE, inside: false, look: DRAWN });
+      (parts.given['look.Start']?.[what] as (...of: unknown[]) => void)(...how);
+      flushSync();
+      goes({ look: TYPEFACE });
+      expect(search('CommandPaletteSearch')?.open, what).toBe(false);
+      if (component) unmount(component);
+      component = null;
+    }
+  });
+
+  it('stays today’s, and touches no history, for a visitor without it', () => {
+    stand({ route: PIECE, inside: false });
+    press('SidebarRail', 'onSearchClick');
+    expect(search('CommandPaletteSearch')?.open).toBe(true);
+    expect(pushState).not.toHaveBeenCalled();
+  });
+
+  it('closed by itself goes Back, whatever was pressed before they joined', async () => {
+    const back = vi.spyOn(history, 'back').mockImplementation(() => {});
+    stand({ route: PIECE, inside: false });
+    // A result was opened: nothing here was a step, so nothing took it back.
+    search('CommandPaletteSearch')?.onleave();
+    goes({ inside: true });
+    press('SidebarRail', 'onSearchClick');
+    const screen = search('SearchScreenHost');
+    if (screen) screen.open = false;
+    await Promise.resolve();
+    expect(back).toHaveBeenCalledTimes(1);
+    back.mockRestore();
   });
 });

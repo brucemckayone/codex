@@ -255,8 +255,10 @@
   // For someone inside, each is a history step (Codex-4mxee.4.5, round 9:
   // `$lib/components/layout/frame-steps`), so on a phone Back closes it before
   // it leaves the page. What shows is held here, so a close never waits on
-  // the browser's Back; it follows the step on Back and Forward. Everyone
-  // else keeps today's: opening and closing touch no history.
+  // the browser's Back; it follows the step on Back and Forward. So it is for
+  // a visitor in the frame a look draws them. Everyone else keeps today's:
+  // opening and closing touch no history.
+  const isStep = () => inside || visiting;
   const shown = $state<Record<FrameStep, boolean>>({ search: false, you: false });
   // A result or a link inside the step was opened: it closes, and the new
   // page goes on top of its step, so Back comes back to it.
@@ -280,7 +282,9 @@
 
   function setShown(step: FrameStep, next: boolean) {
     shown[step] = next;
-    if (!inside) return;
+    // Said by a press where nothing is a step, it was never taken back.
+    if (next) leavingStep = false;
+    if (!isStep()) return;
     if (next) {
       // In the press itself, before anything awaits: iOS opens the keyboard
       // only for a focus inside the tap.
@@ -298,8 +302,16 @@
   }
 
   // Back and Forward: what shows follows the history entry you are on.
+  let followed = false;
   $effect(() => {
-    if (!inside) return;
+    if (!isStep()) {
+      // A visitor has gone on to a page with no such steps (a portal's own):
+      // what was open on the last one is not opened over this one.
+      if (followed) untrack(() => (shown.search = shown.you = false));
+      followed = false;
+      return;
+    }
+    followed = true;
     const onStep = stepsOpen(page.state.frame);
     untrack(() => {
       shown.search = onStep.search;
@@ -943,9 +955,10 @@
         onleave={noteLeavingStep}
       />
     {/if}
-    {#if inside}
-      <!-- Someone inside gets the search screen (Codex-4mxee.7.1); everyone
-           else keeps the command popover. Its code is read in the background
+    {#if inside || drawnFrame[0]?.searchMotion}
+      <!-- Someone inside gets the search screen (Codex-4mxee.7.1), and a
+           visitor in a look's frame the look's; everyone else keeps the
+           command popover. Its code is read in the background
            (Codex-4mxee.10.18 step 6): the host. -->
       <SearchScreenHost
         org={{ id: data.org.id, slug: data.org.slug, name: data.org.name }}
