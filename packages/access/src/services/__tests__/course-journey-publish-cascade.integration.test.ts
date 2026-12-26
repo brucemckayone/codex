@@ -44,6 +44,8 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CourseJourneyService } from '../course-journey-service';
 
+type Status = 'draft' | 'published';
+
 function uniqueTitle(prefix: string): string {
   return `${prefix} ${randomUUID().slice(0, 8)}`;
 }
@@ -347,6 +349,44 @@ describe('Journey publish/unpublish cascade (Codex-xzwl5)', () => {
         courseId
       );
       expect(await service.getCourseBySlug(orgId, slug)).toBeNull();
+    });
+
+    it('a copy that is saved names nothing: the page that sells the course does', async () => {
+      const orgId = await makeOrg('copy-names');
+      const live = await seedLiveJourney(orgId);
+      const copy = await service.duplicateJourneyPage(
+        orgId,
+        creatorId,
+        live.pageId
+      );
+      const save = (id: string, title: string, slug: string, status: Status) =>
+        service.saveJourneyPage(orgId, {
+          id,
+          title,
+          slug,
+          status,
+          sections: [],
+          brandOverrides: null,
+        });
+      const title = uniqueTitle('A second go');
+      const slug = createUniqueSlug('second-go');
+
+      await save(copy.id, title, slug, 'draft');
+      expect(await readCourse(live.courseId)).toEqual({
+        status: 'published',
+        slug: live.slug,
+        title: live.title,
+      });
+      expect(await service.getCourseBySlug(orgId, live.slug)).not.toBeNull();
+
+      // The first goes, and the copy sells it: then it is the copy's to name.
+      await save(live.pageId, live.title, live.slug, 'draft');
+      await save(copy.id, title, slug, 'published');
+      expect(await readCourse(live.courseId)).toEqual({
+        status: 'published',
+        slug,
+        title,
+      });
     });
 
     it('makes the /explore and org-landing link derivations agree after a rename', async () => {

@@ -2860,6 +2860,9 @@ export class CourseJourneyService extends BaseService {
     }
   ): Promise<void> {
     let courseStatus: PageStatus = input.status;
+    // The page that sells it names it. A copy is a second page of the same
+    // course, and its first save gave a live one the copy's title and address.
+    let namesTheCourse = true;
 
     if (input.status !== CONTENT_STATUS.PUBLISHED) {
       const [otherLivePage] = await tx
@@ -2876,7 +2879,10 @@ export class CourseJourneyService extends BaseService {
           )
         )
         .limit(1);
-      if (otherLivePage) courseStatus = CONTENT_STATUS.PUBLISHED;
+      if (otherLivePage) {
+        courseStatus = CONTENT_STATUS.PUBLISHED;
+        namesTheCourse = false;
+      }
     }
 
     // The move INTO published, the only one checked: every autosave of a
@@ -2922,8 +2928,7 @@ export class CourseJourneyService extends BaseService {
     const updated = await tx
       .update(courses)
       .set({
-        slug: input.slug,
-        title: input.title,
+        ...(namesTheCourse && { slug: input.slug, title: input.title }),
         status: courseStatus,
         ...(input.publishedAt ? { publishedAt: input.publishedAt } : {}),
         // Back on sale: clears the departure stamp (Codex-2hxff.64).
