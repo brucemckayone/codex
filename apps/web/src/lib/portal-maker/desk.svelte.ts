@@ -77,6 +77,12 @@ export interface Desk<D> {
    * sentence and not a letter.
    */
   edit(change: (doc: D) => void, typing?: string): void;
+  /**
+   * Something became known about what is there already: a cover's drawings are
+   * ready. It is no change of the creator's, so it is no step, and an undo must
+   * not lose it: every version that this holds is told.
+   */
+  learn(fact: (doc: D) => void): void;
   undo(): void;
   redo(): void;
   /** Send what waits, now. Before a publish, and on leaving. */
@@ -180,6 +186,11 @@ export function createDesk<D extends object>(options: DeskOptions<D>): Desk<D> {
     changed();
   }
 
+  function learn(fact: (doc: D) => void): void {
+    for (const doc of [desk.doc, ...past, ...future]) fact(doc);
+    changed();
+  }
+
   function step(from: D[], to: D[]): void {
     const there = from.pop();
     if (!there) return;
@@ -220,6 +231,7 @@ export function createDesk<D extends object>(options: DeskOptions<D>): Desk<D> {
     recovered: mine !== null,
     saving,
     edit,
+    learn,
     undo: () => step(past, future),
     redo: () => step(future, past),
     flush: () =>

@@ -1,6 +1,6 @@
 /** The parts of a page by one set of names: a drawn page's own, and today's chapters. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { findPart, goToPart, partOf } from '../page-parts';
+import { findPart, GO_EVENT, goToPart, partOf } from '../page-parts';
 
 const DRAWN = `
   <section id="start" data-part="start"><h1>A</h1></section>
@@ -65,6 +65,21 @@ describe('going to one', () => {
     expect(goToPart(document, 'why')).toBe(true);
     expect(goToPart(document, 'voices')).toBe(false);
     expect(moved).toHaveBeenCalledTimes(2);
+  });
+
+  it('is left to a page that moves itself', () => {
+    on(`<div class="dp"><i data-part="stage-1"></i>${DRAWN}</div>`);
+    // Named twice: the part itself, not a piece of it.
+    expect(at('stage-1')).toBe('stage-1');
+    const moved = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    const asked: unknown[] = [];
+    document.querySelector('.dp')?.addEventListener(GO_EVENT, (event) => {
+      asked.push((event as CustomEvent).detail);
+      event.preventDefault();
+    });
+    expect(goToPart(document, 'why')).toBe(true);
+    expect(asked).toEqual([{ part: 'after' }]);
+    expect(moved).not.toHaveBeenCalled();
   });
 
   it('moves today’s page inside its own window', () => {

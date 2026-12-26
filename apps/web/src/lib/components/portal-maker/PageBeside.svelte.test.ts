@@ -154,6 +154,15 @@ describe('a page that doesn’t open', () => {
     expect(alert()).toContain('Name');
   });
 
+  it('is not said of one that opened, however long ago', () => {
+    show();
+    vi.advanceTimersByTime(1000);
+    says({ say: 'ready' });
+    vi.advanceTimersByTime(60_000);
+    flushSync();
+    expect(alert()).toBeUndefined();
+  });
+
   it('is there after all when it comes late', () => {
     show();
     vi.advanceTimersByTime(12_000);

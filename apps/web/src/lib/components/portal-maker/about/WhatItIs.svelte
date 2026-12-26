@@ -1,0 +1,193 @@
+<!--
+  @component WhatItIs
+
+  The first step: what a portal is. Its name and its line, the picture that
+  stands for it, a film to open with, where it is on the web, and how it looks
+  in a search. Everything but its name may be left.
+
+  Every change goes through the desk, so all of it can be undone, but for the
+  address, which is no part of the draft (`AddressBox`).
+
+  @prop desk     The draft
+  @prop cover    What is happening to its picture
+  @prop portal   What is known of it beside the draft
+  @prop address  The kept cover's address, or null
+  @prop before   What stands before the end of its web address
+  @prop draws    This space's pages show a cover as drawings
+-->
+<script lang="ts">
+  import type { PortalDoc, PortalState } from '@codex/shared-types';
+  import { coverEngravingAt } from '@codex/validation/pure';
+  import MediaPickerDialog from '$lib/components/studio/media-library/MediaPickerDialog.svelte';
+  import type { CoverWork } from '$lib/portal-maker/cover.svelte';
+  import type { Desk } from '$lib/portal-maker/desk.svelte';
+  import { LIMIT } from '$lib/portal-maker/limits';
+  import { isOurs } from '$lib/portal-maker/ours';
+  import * as m from '$paraglide/messages';
+  import WordBox from '../WordBox.svelte';
+  import AddressBox from './AddressBox.svelte';
+  import CoverBox from './CoverBox.svelte';
+
+  interface Props {
+    desk: Pick<Desk<PortalDoc>, 'doc' | 'edit'>;
+    cover: CoverWork;
+    portal: { slug: string; state: PortalState };
+    address: string | null;
+    before: string;
+    draws: boolean;
+    changeAddress: (slug: string) => Promise<{ ok: true } | { ok: false; message?: string }>;
+    copyAddress: () => Promise<boolean>;
+  }
+  const { desk, cover, portal, address, before, draws, changeAddress, copyAddress }: Props =
+    $props();
+
+  const doc = $derived(desk.doc);
+  const drawn = $derived(coverEngravingAt(address, doc.cover?.drawn));
+
+  // Asked once: it must not shut on somebody who has just emptied it.
+  // svelte-ignore state_referenced_locally
+  const searchWritten = !!(desk.doc.search.title || desk.doc.search.line);
+
+  let nameBox: ReturnType<typeof WordBox> | undefined = $state();
+  let lineBox: ReturnType<typeof WordBox> | undefined = $state();
+
+  /** The page beside it was pressed there. */
+  export function focus(on: 'title' | 'line'): void {
+    (on === 'title' ? nameBox : lineBox)?.focus();
+  }
+
+  const write = (field: 'title' | 'line') => (words: string) =>
+    desk.edit((d) => {
+      d[field] = words;
+    }, field);
+  const clear = (field: 'title' | 'line') => () =>
+    desk.edit((d) => {
+      d[field] = '';
+    });
+  const writeSearch = (field: 'title' | 'line') => (words: string) =>
+    desk.edit((d) => {
+      d.search[field] = words;
+    }, `search.${field}`);
+</script>
+
+<div class="about">
+  <section>
+    <WordBox
+      bind:this={nameBox}
+      size="name"
+      quiet
+      label={m.portal_maker_about_name()}
+      ask={m.portal_maker_about_name_ask()}
+      value={doc.title}
+      limit={LIMIT.title}
+      ours={isOurs(doc, doc.title)}
+      onwrite={write('title')}
+      onclear={clear('title')}
+    />
+    <WordBox
+      bind:this={lineBox}
+      size="line"
+      quiet
+      label={m.portal_maker_about_line()}
+      ask={m.portal_maker_about_line_ask()}
+      help={m.portal_maker_about_line_help()}
+      value={doc.line}
+      limit={LIMIT.line}
+      ours={isOurs(doc, doc.line)}
+      onwrite={write('line')}
+      onclear={clear('line')}
+    />
+  </section>
+
+  <section>
+    <h2>{m.portal_maker_about_cover()}</h2>
+    <p>
+      {m.portal_maker_about_cover_help()}
+      {#if draws}{m.portal_maker_about_cover_drawn()}{/if}
+    </p>
+    <CoverBox work={cover} {address} {drawn} {draws} />
+  </section>
+
+  <section>
+    <h2>{m.portal_maker_about_film()}</h2>
+    <p>{m.portal_maker_about_film_help()}</p>
+    <MediaPickerDialog
+      value={doc.film}
+      mediaTypes={['video']}
+      ariaLabel={m.portal_maker_about_film()}
+      onchange={(film) =>
+        desk.edit((d) => {
+          d.film = film;
+        })}
+    />
+  </section>
+
+  <section>
+    <h2>{m.portal_maker_about_address()}</h2>
+    <AddressBox
+      {before}
+      slug={portal.slug}
+      state={portal.state}
+      change={changeAddress}
+      oncopy={copyAddress}
+    />
+  </section>
+
+  <details open={searchWritten}>
+    <summary>{m.portal_maker_about_search()}</summary>
+    <p>{m.portal_maker_about_search_help()}</p>
+    <WordBox
+      label={m.portal_maker_about_search_title()}
+      ask={doc.title}
+      value={doc.search.title}
+      limit={LIMIT.searchTitle}
+      onwrite={writeSearch('title')}
+    />
+    <WordBox
+      label={m.portal_maker_about_search_line()}
+      ask={doc.line}
+      value={doc.search.line}
+      limit={LIMIT.searchLine}
+      onwrite={writeSearch('line')}
+    />
+  </details>
+</div>
+
+<style>
+  .about {
+    display: grid;
+    gap: var(--space-10);
+  }
+
+  section,
+  details[open] {
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  h2,
+  summary {
+    margin: 0;
+    font-family: var(--font-heading);
+    font-size: var(--text-lg);
+    font-weight: var(--font-semibold);
+    color: var(--color-heading, var(--color-text));
+  }
+
+  summary {
+    min-height: var(--space-11);
+    align-content: center;
+    cursor: pointer;
+  }
+
+  summary:focus-visible {
+    outline: var(--border-width-thick) solid var(--color-focus);
+    outline-offset: var(--space-0-5);
+  }
+
+  p {
+    margin: 0;
+    max-width: 62ch;
+    color: var(--color-text-secondary);
+  }
+</style>

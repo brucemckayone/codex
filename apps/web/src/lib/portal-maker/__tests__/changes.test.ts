@@ -1,0 +1,133 @@
+/** What counts as a change since a portal was last published, and what doesn't. */
+import type { PortalDoc } from '@codex/shared-types';
+import { describe, expect, it } from 'vitest';
+import { blankPortal } from '../blank';
+import { changesOf } from '../changes';
+
+const page = (doc: PortalDoc) => doc.page ?? 'through';
+const stage = (id: string, ...pieces: string[]) => ({
+  id,
+  name: id,
+  gloss: '',
+  about: '',
+  picture: null,
+  practices: pieces.map((content) => ({ content, tryIt: false })),
+});
+const LIVE: PortalDoc = {
+  ...blankPortal('Quiet water'),
+  stages: [stage('s1', 'a', 'b'), stage('s2', 'c')],
+  price: { once: 4900, monthly: null, yearly: null, memberships: ['t1', 't2'] },
+  choices: { through: { mood: 'dusk' }, touch: { wall: true } },
+};
+/** What each edit of a copy of it is told as. */
+const told = (change: (doc: PortalDoc) => void) => {
+  const draft = structuredClone(LIVE);
+  change(draft);
+  return changesOf(LIVE, draft, page).map(
+    ({ step, what }) => `${step} ${what}`
+  );
+};
+
+describe('nothing changed', () => {
+  it('when it is the same, in whatever order the database gives it back', () => {
+    expect(told(() => {})).toEqual([]);
+    expect(
+      told((d) => {
+        d.guide = { picture: null, words: '', role: '', name: '' };
+        d.price.memberships.reverse();
+      })
+    ).toEqual([]);
+  });
+
+  it('for a portal that was never live', () => {
+    expect(changesOf(null, LIVE, page)).toEqual([]);
+  });
+
+  it('in what no visitor could see: another page’s choices, and what the maker keeps for itself', () => {
+    expect(
+      told((d) => {
+        d.choices.touch = { wall: false };
+        d.ours = ['Words of ours'];
+        d.oldWords = [{ part: 'text', title: false, text: 'Old' }];
+      })
+    ).toEqual([]);
+  });
+});
+
+describe('a change', () => {
+  it('is one for each thing, on the step it was made', () => {
+    expect(
+      told((d) => {
+        d.title = 'Still water';
+        d.cover = { key: 'k', w: 1, h: 1, drawn: null };
+        d.choices.through = { mood: 'dawn', hush: true };
+        d.guide.name = 'Ana';
+        d.guide.role = 'Guide';
+        d.off = ['faq'];
+        d.price.once = 5900;
+        d.price.memberships = ['t1'];
+      })
+    ).toEqual([
+      'about title',
+      'about cover',
+      'page choice:mood',
+      'page choice:hush',
+      'page guide',
+      'page off',
+      'price once',
+      'price memberships',
+    ]);
+  });
+
+  it('is one when the page is another, however many choices that has', () => {
+    expect(told((d) => void Object.assign(d, { page: 'touch' }))).toEqual([
+      'about page',
+    ]);
+    // Naming the space's first page changes nothing.
+    expect(told((d) => void Object.assign(d, { page: 'through' }))).toEqual([]);
+  });
+
+  it('is one price by the month, for its two', () => {
+    expect(
+      told((d) => {
+        d.price.monthly = 1500;
+        d.price.yearly = 15_000;
+      })
+    ).toEqual(['price monthly']);
+  });
+});
+
+describe('on the path', () => {
+  it('a new stage and one taken out are each one change, and move nothing else', () => {
+    expect(
+      told((d) => {
+        d.stages.splice(0, 1, stage('s3', 'a'));
+      })
+    ).toEqual(['path stage:s3:new', 'path stage:s1:gone']);
+  });
+
+  it('stages in another order are one change', () => {
+    expect(told((d) => d.stages.reverse())).toEqual(['path stages']);
+  });
+
+  it('practices added, and practices in another order, are told apart', () => {
+    expect(
+      told((d) => d.stages[1]?.practices.push({ content: 'd', tryIt: false }))
+    ).toEqual(['path stage:s2:practices']);
+    expect(told((d) => d.stages[0]?.practices.reverse())).toEqual([
+      'path stage:s1:order',
+    ]);
+  });
+
+  it('one that can be tried first is its own change, and goes with the practice that goes', () => {
+    const tried = structuredClone(LIVE);
+    const [first] = tried.stages[0]?.practices ?? [];
+    if (first) first.tryIt = true;
+    const says = (live: PortalDoc, draft: PortalDoc) =>
+      changesOf(live, draft, page).map(({ what }) => what);
+    expect(says(LIVE, tried)).toEqual(['stage:s1:tryIt']);
+    const without = structuredClone(tried);
+    without.stages[0]?.practices.shift();
+    expect(says(tried, without)).toEqual(['stage:s1:practices']);
+  });
+});

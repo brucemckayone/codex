@@ -25,9 +25,11 @@ const chapterOf = (part: PagePart) =>
 
 /** Where a part stands on the page; null when this page has none. */
 export function findPart(root: ParentNode, part: PagePart): HTMLElement | null {
-  const own = root.querySelector<HTMLElement>(
-    `[data-part="${CSS.escape(part)}"]`
-  );
+  // A page may name a part again where only a piece of it stands.
+  const named = `[data-part="${CSS.escape(part)}"]`;
+  const own =
+    root.querySelector<HTMLElement>(`#${CSS.escape(part)}${named}`) ??
+    root.querySelector<HTMLElement>(named);
   if (own) return own;
   const stage = /^stage-(\d+)$/.exec(part);
   if (stage) {
@@ -61,15 +63,28 @@ export function partOf(on: Element): PagePart | null {
 }
 
 /**
- * Bring a part into view. The page moves itself, and only itself: the
- * browser's own `scrollIntoView` moves the page round the frame too.
- * A part this page doesn't have leaves it where it is.
+ * Asked of a drawn page (on its `.dp`) before it is scrolled from here. A page
+ * whose parts do not lie one under another moves itself and says so with
+ * `preventDefault()`. It does not take the keyboard along: somebody is typing
+ * beside it.
+ */
+export const GO_EVENT = 'portal-go';
+
+/**
+ * Bring a part into view. The page moves, and only the page: the browser's own
+ * `scrollIntoView` moves the one round the frame too. A part this page doesn't
+ * have leaves it where it is.
  */
 export function goToPart(doc: Document, part: PagePart): boolean {
   const to =
     findPart(doc, part) ?? (BESIDE[part] ? findPart(doc, BESIDE[part]) : null);
   const view = doc.defaultView;
   if (!to || !view) return false;
+  const asked = new CustomEvent(GO_EVENT, {
+    detail: { part: to.dataset.part },
+    cancelable: true,
+  });
+  if (to.closest('.dp')?.dispatchEvent(asked) === false) return true;
   const still = view.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const behavior = still ? 'instant' : 'smooth';
   const scroller = to.closest<HTMLElement>('.pp-scroll');
