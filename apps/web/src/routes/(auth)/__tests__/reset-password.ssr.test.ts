@@ -24,7 +24,9 @@ vi.mock('$app/state', () => ({
   },
 }));
 
+import Drawn from '$lib/look/drawn/joining/Fresh.svelte';
 import { resetPasswordForm } from '$lib/remote/auth.remote';
+import * as m from '$paraglide/messages';
 import Page from '../reset-password/+page.svelte';
 
 const LINK = 'https://revelations.test/reset-password?token=good%2Bcode';
@@ -42,13 +44,13 @@ const store = () => ({
   event: { url: at.url, platform: undefined } as unknown as RequestEvent,
   state: { tracing: { record_span: ({ fn }: never) => fn } } as never,
 });
-const draw = (kept = store()): Promise<string> =>
+const draw = (kept = store(), Shown: typeof Page | typeof Drawn = Page) =>
   with_request_store(kept, async () => {
-    const drawn = await render(Page, {
+    const drawn = await render(Shown as typeof Page, {
       props: { data: { branding: null } } as never,
     });
     return drawn.body;
-  });
+  }) as Promise<string>;
 
 const attribute = (html: string, of: RegExp) =>
   of.exec(html)?.[1]?.replaceAll('&amp;', '&') ?? null;
@@ -56,20 +58,24 @@ const codeIn = (html: string) =>
   attribute(html, /<input[^>]*name="token"[^>]*value="([^"]*)"/);
 
 /** Opens the link, types, and sends it as a browser does by itself. */
-async function send(password: string, again = password) {
+async function send(
+  password: string,
+  again?: string,
+  Shown?: typeof Page | typeof Drawn
+) {
   at.url = new URL(LINK);
-  const opened = await draw();
+  const opened = await draw(store(), Shown);
   const typed = {
     token: codeIn(opened) ?? '',
     _password: password,
-    _confirmPassword: again,
+    ...(again && { _confirmPassword: again }),
   };
   const sent = new FormData();
   for (const [name, value] of Object.entries(typed)) sent.set(name, value);
   at.url = new URL(attribute(opened, /<form[^>]*action="([^"]*)"/) ?? '', LINK);
   const kept = store();
   await with_request_store(kept, () => fn(typed, {}, sent));
-  return draw(kept);
+  return draw(kept, Shown);
 }
 
 const answers = (status: number, message: string) =>
@@ -107,4 +113,20 @@ it('a link without a code does too, and is no alarm', async () => {
   expect(page).toContain('Request a new one');
   expect(page).not.toContain('role="alert"');
   expect(page).not.toContain('<form');
+});
+
+it('the look’s page keeps the code too, whatever else was wrong', async () => {
+  const short = await send('short', undefined, Drawn);
+  expect(codeIn(short)).toBe('good+code');
+  expect(short).not.toContain(m.drawn_joining_old_h());
+
+  answers(500, 'Try again in a moment');
+  const failed = await send('NewPass456', undefined, Drawn);
+  expect(failed).toContain(m.drawn_joining_not_now());
+  expect(codeIn(failed)).toBe('good+code');
+
+  answers(400, 'Invalid token');
+  const refused = await send('NewPass456', undefined, Drawn);
+  expect(refused).toContain(m.drawn_joining_old_h());
+  expect(refused).not.toContain('<form');
 });

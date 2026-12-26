@@ -19,6 +19,8 @@
   const attrs = keepPage(form, (thrown) => (lost = lostWords(thrown)));
 
   const token = $derived(page.url.searchParams.get('token'));
+  /** With the link's code in it: sent before the script is awake, this is all that is left of the address. */
+  const action = $derived(`${attrs.action}&token=${encodeURIComponent(token ?? '')}`);
   const sending = $derived(form.pending > 0);
   const answer = $derived(sending ? undefined : form.result);
   /** The link was refused. Any other refusal may go through in a moment. */
@@ -40,7 +42,7 @@
 {:else}
   <Place title={m.drawn_joining_fresh_h()} answer={password}>
     {#snippet say()}<p class="jn-lead">{m.drawn_joining_fresh_say()}</p>{/snippet}
-    <form {...attrs} onsubmit={() => (lost = null)} novalidate>
+    <form {...attrs} {action} onsubmit={() => (lost = null)} novalidate>
       {#if lost || refused !== null}<Said>{lost ?? m.drawn_joining_not_now()}</Said>{/if}
       <input type="hidden" name="token" value={token} />
       <Field
