@@ -106,7 +106,7 @@ export function parseRouteTable(appJs) {
 const urlSegments = (id) =>
   id.split('/').filter((s) => s !== '' && !/^\(.+\)$/.test(s));
 
-/** How one route segment meets one path segment: 3 static, 2 a parameter, 0 no match. */
+/** How one route segment meets one path segment: 3 static, 2 a parameter, 0 no match. An optional one scores 1 and a rest 0 (`matchRoute`). */
 function segmentScore(routeSeg, pathSeg) {
   if (!routeSeg.includes('[')) return routeSeg === pathSeg ? 3 : 0;
   const pattern = routeSeg.replace(
@@ -147,9 +147,16 @@ function matchRoute(routeSegs, pathSegs) {
   return tail ? [score, ...tail] : null;
 }
 
+/**
+ * A route that has ended where the other goes on. Both match, so what is left
+ * of the other took nothing (an optional or a rest) and Kit takes the one that
+ * ended: `/` over `/[...lost]`. After those two, before a parameter.
+ */
+const ENDED = 1.5;
+
 const moreSpecific = (a, b) => {
   for (let i = 0; i < Math.max(a.length, b.length); i++) {
-    const d = (a[i] ?? -1) - (b[i] ?? -1);
+    const d = (a[i] ?? ENDED) - (b[i] ?? ENDED);
     if (d) return d > 0;
   }
   return false;
