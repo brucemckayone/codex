@@ -403,7 +403,7 @@ describe.each(Object.keys(PAGES))('%s', (name) => {
 
   describe('a portal with little or much in it', () => {
     it('names the guide, and what they are, in a sentence', () => {
-      expect(page(PORTALS.full).text('.by')).toContain(
+      expect(page(PORTALS.full).text('#gt + p')).toContain(
         'Somatic guide. Leads you through.'
       );
     });
