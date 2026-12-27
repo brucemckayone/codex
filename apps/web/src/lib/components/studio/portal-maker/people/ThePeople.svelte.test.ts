@@ -94,6 +94,7 @@ function show(over: Partial<OpenPortal> = {}) {
       inside: INSIDE,
       memberships: [],
       payoutsReady: true,
+      payoutsOf: { you: true },
       liveRev: 'l1',
       payers: { monthly: 0, yearly: 0 },
       plansReady: true,

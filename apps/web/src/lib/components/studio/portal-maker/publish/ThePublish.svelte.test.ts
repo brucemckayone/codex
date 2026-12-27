@@ -95,6 +95,7 @@ function show(
       { id: 't1', name: 'Circle', monthly: 1500, yearly: 15000, hidden: false },
     ],
     payoutsReady: true,
+    payoutsOf: { you: true },
     liveRev: 'l1',
     payers: { monthly: 0, yearly: 0 },
     plansReady: true,
@@ -426,6 +427,20 @@ describe('a publish that doesn’t end well', () => {
     expect(onfix).toHaveBeenCalledWith(
       expect.objectContaining({ key: 'payouts', step: 'price' })
     );
+  });
+
+  it('for somebody else’s payouts says whose, with nothing to press', () => {
+    show({
+      draft: { ...LIVE, price: { ...LIVE.price, once: 4900 } },
+      payoutsReady: false,
+      payoutsOf: { you: false, name: 'Ana' },
+    });
+    const said = [...document.querySelectorAll('li')].find((li) =>
+      text(li).includes('Ana’s payouts aren’t set up')
+    );
+    expect(said).toBeTruthy();
+    expect(said?.querySelector('button, a')).toBeNull();
+    expect(button('Set them up')).toBeFalsy();
   });
 });
 

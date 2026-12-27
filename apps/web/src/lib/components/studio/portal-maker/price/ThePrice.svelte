@@ -49,6 +49,7 @@
   const { paying } = $derived(maker);
   /** They can't be changed from here yet, and were. */
   const stuck = $derived(maker.missing.find(({ key }) => key === 'plan'));
+  const unpaid = $derived(maker.missing.find(({ key }) => key === 'payouts'));
   const live = $derived(maker.live?.price);
 
   /** What was turned off here, so that it can be turned on again as it was. */
@@ -162,10 +163,10 @@
     {#if maker.needs.includes('way_in')}{m.portal_maker_price_nobody()}{/if}
   </p>
 
-  {#if maker.needs.includes('payouts')}
+  {#if unpaid}
     <div class="price__note">
-      <p>{m.portal_maker_price_payouts()}</p>
-      <a href={payoutSetupHref(true)}>{m.portal_maker_price_payouts_set()}</a>
+      <p>{unpaid.text}</p>
+      {#if unpaid.act}<a href={payoutSetupHref(true)}>{unpaid.act}</a>{/if}
     </div>
   {/if}
 

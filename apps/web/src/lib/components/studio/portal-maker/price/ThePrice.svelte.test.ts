@@ -70,6 +70,7 @@ function show(
       inside: { bought: 0, given: 0, monthly: 0, members: 0 },
       memberships: [MEMBER, CIRCLE],
       payoutsReady: true,
+      payoutsOf: { you: true },
       liveRev: 'l1',
       payers: { monthly: 0, yearly: 0 },
       plansReady: true,
@@ -311,6 +312,20 @@ describe('what comes in', () => {
       (a) => a.textContent === 'Set them up'
     );
     expect(link?.getAttribute('href')).toBe('/studio/monetisation');
+    expect(words()).toContain('Your payouts aren’t set up');
+  });
+
+  it.each([
+    ['Ana', 'Only Ana can set them up.'],
+    [null, 'Only they can set them up.'],
+  ])('needs those of %s: it says whose, and leads nowhere', (name, said) => {
+    show(
+      { once: 5000 },
+      { payoutsReady: false, payoutsOf: { you: false, name } }
+    );
+    expect(words()).toContain(said);
+    expect(words()).not.toContain('Set them up');
+    expect(document.querySelector('a[href="/studio/monetisation"]')).toBeNull();
   });
 
   it('needs none before there is something to sell', () => {

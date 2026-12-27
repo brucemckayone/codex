@@ -81,6 +81,7 @@ function make(doc: Partial<PortalDoc>, org: object, server: object = {}) {
       inside: { bought: 0, given: 0, monthly: 0, members: 0 },
       memberships: [],
       payoutsReady: true,
+      payoutsOf: { you: true },
       liveRev: 'l1',
       payers: { monthly: 0, yearly: 0 },
       plansReady: true,

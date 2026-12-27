@@ -1,5 +1,9 @@
 /** What is said before a publish: what is missing, what is there, and what is worth a look. */
-import type { PortalDoc, PortalPieceNamed } from '@codex/shared-types';
+import type {
+  OpenPortal,
+  PortalDoc,
+  PortalPieceNamed,
+} from '@codex/shared-types';
 import { describe, expect, it } from 'vitest';
 import { blankPortal } from '../blank';
 import { hasAlready, missingOf, worthALook } from '../checks';
@@ -41,6 +45,7 @@ describe('what stands in the way', () => {
     pieces: { a: piece('Breath') },
     memberships: [],
     live: null,
+    payoutsOf: { you: true as const },
   };
 
   it('is said with where it is put right', () => {
@@ -103,6 +108,25 @@ describe('what stands in the way', () => {
     expect(said(false)).toBe(
       'There is no way in yet: a price, or a membership.'
     );
+  });
+
+  it('of payouts: says whose, and only leads there who can set them up', () => {
+    const said = (payoutsOf: OpenPortal['payoutsOf']) =>
+      missingOf('payouts', doc(), { ...around, payoutsOf });
+    expect(said({ you: true })).toEqual({
+      key: 'payouts',
+      text: 'Your payouts aren’t set up, so nobody can pay you.',
+      step: 'price',
+      act: 'Set them up',
+    });
+    expect(said({ you: false, name: 'Ana' })).toEqual({
+      key: 'payouts',
+      text: 'Ana’s payouts aren’t set up, so nobody can pay for this portal. Only Ana can set them up.',
+    });
+    expect(said({ you: false, name: null })).toEqual({
+      key: 'payouts',
+      text: 'The payouts of whoever made this portal aren’t set up, so nobody can pay for it. Only they can set them up.',
+    });
   });
 });
 

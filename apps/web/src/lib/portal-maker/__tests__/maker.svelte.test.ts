@@ -54,6 +54,7 @@ const opened = (over: Partial<OpenPortal> = {}): OpenPortal => ({
   inside: { bought: 3, given: 1, monthly: 2, members: 4 },
   memberships: [],
   payoutsReady: true,
+  payoutsOf: { you: true },
   liveRev: 'l1',
   payers: { monthly: 0, yearly: 0 },
   plansReady: true,

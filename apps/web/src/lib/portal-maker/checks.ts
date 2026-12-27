@@ -3,6 +3,7 @@
  * here and on the server), and what is only worth a look first.
  */
 import type {
+  OpenPortal,
   PortalDoc,
   PortalMembership,
   PortalNeed,
@@ -19,7 +20,7 @@ export interface Check {
   /** Its own, among all of them. */
   key: string;
   text: string;
-  /** Where it is put right, and what the press there is called. */
+  /** Where it is put right, and what the press there is called; none when only somebody else can. */
   step?: MakerStep;
   act?: string;
   /** A stage to open there. */
@@ -35,6 +36,7 @@ interface Around {
   memberships: readonly PortalMembership[];
   /** As visitors have it; null when it was never published. */
   live: PortalDoc | null;
+  payoutsOf: OpenPortal['payoutsOf'];
 }
 
 const STANDING = ['name', 'practice', 'way_in', 'price', 'payouts'] as const;
@@ -133,12 +135,21 @@ export function missingOf(
         },
       };
     }
-    case 'payouts':
+    case 'payouts': {
+      const whose = around.payoutsOf;
+      if (whose.you === false)
+        return {
+          key: need,
+          text: whose.name
+            ? m.portal_maker_check_payouts_theirs({ name: whose.name })
+            : m.portal_maker_check_payouts_somebodys(),
+        };
       return say(
-        m.portal_maker_check_payouts_not(),
+        m.portal_maker_check_payouts_yours(),
         'price',
         m.portal_maker_act_payouts()
       );
+    }
     default:
       return say(
         m.portal_maker_check_page_not(),

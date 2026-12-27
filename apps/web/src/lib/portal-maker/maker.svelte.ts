@@ -252,7 +252,7 @@ export function createMaker(
   });
 
   const paying = $derived(known.payers.monthly + known.payers.yearly);
-  const around = $derived<Known & { live: PortalDoc | null }>({
+  const around = $derived<Known & Pick<OpenPortal, 'live' | 'payoutsOf'>>({
     pieces: pieces.named,
     films: known.films,
     memberships: known.memberships,
@@ -261,6 +261,7 @@ export function createMaker(
     paying: known.plansReady ? paying : 0,
     page,
     live: known.live,
+    payoutsOf: known.payoutsOf,
   });
   const changeList = $derived.by(() => {
     const { live } = known;
