@@ -77,7 +77,7 @@ function stageChanges(live: PortalDoc, draft: PortalDoc): PortalChange[] {
 }
 
 /** The ways that both sell, by the checkout's ids. */
-function sharedWays(a: PortalDoc, b: PortalDoc): string[] {
+export function sharedWays(a: PortalDoc, b: PortalDoc): string[] {
   const sold = ({ price }: PortalDoc) => [
     ...(price.once === null ? [] : ['purchase']),
     ...(price.monthly === null ? [] : ['subscription-monthly']),
