@@ -861,7 +861,7 @@ describe('journey sales +page.server load', () => {
         load(makeEvent('rootwork', { id: 'user-1' }).event)
       ).rejects.toMatchObject({ status: 303, location: DASHBOARD_URL });
 
-      const shown = await load(makeEvent('rootwork', null).event);
+      const shown = (await load(makeEvent('rootwork', null).event)) as LoadData;
       expect(shown.coursePage.offSale).toBe(true);
     });
 
