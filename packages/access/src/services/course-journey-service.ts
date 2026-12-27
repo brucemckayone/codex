@@ -176,7 +176,7 @@ import {
   builderWrites,
   draftStaysWithItsPage,
 } from './portal-maker/drafts';
-import { visitorPortalOf } from './portal-maker/visitor';
+import { guideIsOff, visitorPortalOf } from './portal-maker/visitor';
 import { onThePath, pageAnswers, portalsOffering } from './portal-path';
 import {
   type PortalPictureTarget,
@@ -1296,6 +1296,7 @@ export class CourseJourneyService extends BaseService {
           // The portrait ref lives INSIDE the `guide` jsonb bag, not in a column
           // of its own — `updateJourneySellMedia` read-then-merges it there.
           guide: courses.guide,
+          guideIsOff: guideIsOff(),
         })
         .from(courses)
         .where(
@@ -1308,6 +1309,12 @@ export class CourseJourneyService extends BaseService {
         .limit(1);
 
       if (!courseRow) return null;
+      if (courseRow.guideIsOff) {
+        courseRow.guide = null;
+        courseRow.guidePictureKey = null;
+        courseRow.guideVideoMediaId = null;
+        courseRow.signatureImageKey = null;
+      }
 
       const guidePortraitMediaId = courseRow.guide?.portraitMediaId ?? null;
 

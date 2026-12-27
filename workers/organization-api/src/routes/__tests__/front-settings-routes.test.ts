@@ -109,6 +109,8 @@ function makeKv() {
 }
 
 let n = 0;
+/** The cache of the last request, as that request left it. */
+let kept: ReturnType<typeof makeKv>;
 
 /** A request to the settings routes as a caller of `role` (null: signed out). */
 async function as(
@@ -118,6 +120,7 @@ async function as(
   body?: BodyInit
 ): Promise<Response> {
   const kv = makeKv();
+  kept = kv;
   // Its own rate-limit bucket per request: `singleWorker` shares one
   // limiter, and `procedure()` counts the user, so each request is a caller
   // of its own (the file's requests outrun the strict 20 a minute).
@@ -300,6 +303,23 @@ beforeEach(() => {
     replaced: { key: OLD_KEY, w: 10, h: 10 },
   });
   settingsSpies.setFrontPoster.mockResolvedValue(BRANDING);
+});
+
+describe('PUT /branding: the space’s look', () => {
+  const portals = `cache:version:org:${ORG_ID}:journeys`;
+  const save = (body: object) =>
+    as('owner', 'PUT', '/branding', JSON.stringify(body));
+
+  it('clears what was kept of its portals, which was made for the other page', async () => {
+    expect((await save({ look: 'drawn' })).status).toBe(200);
+    expect([...kept.store.keys()]).toContain(portals);
+  });
+
+  it('leaves them alone for a save that says nothing of the look', async () => {
+    expect((await save({ primaryColorHex: '#112233' })).status).toBe(200);
+    expect([...kept.store.keys()]).toContain(`cache:version:${ORG_ID}`);
+    expect([...kept.store.keys()]).not.toContain(portals);
+  });
 });
 
 describe('PUT /branding: the org part of the Front', () => {

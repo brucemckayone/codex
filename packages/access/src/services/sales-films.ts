@@ -55,11 +55,13 @@ import {
   exists,
   inArray,
   isNull,
+  not,
   type SQL,
   type SQLWrapper,
   sql,
 } from 'drizzle-orm';
 import type { AccessQueryClient } from './content-access/entitlements-resolver';
+import { guideIsOff } from './portal-maker/visitor';
 import { pageAnswers } from './portal-path';
 
 /** The course column behind each film a press can ask for. */
@@ -236,7 +238,14 @@ export async function resolveCourseFilm(
     })
     .from(courses)
     .innerJoin(organizations, eq(organizations.id, courses.organizationId))
-    .leftJoin(mediaItems, eq(mediaItems.id, SALES_FILM_COLUMNS[input.film]))
+    .leftJoin(
+      mediaItems,
+      and(
+        eq(mediaItems.id, SALES_FILM_COLUMNS[input.film]),
+        // Left off its page, it is served to nobody.
+        input.film === 'guide' ? not(guideIsOff()) : undefined
+      )
+    )
     .where(
       and(
         eq(courses.id, input.courseId),

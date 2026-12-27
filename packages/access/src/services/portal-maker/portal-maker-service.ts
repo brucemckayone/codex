@@ -446,13 +446,12 @@ export class PortalMakerService extends BaseService {
   /** 12. Delete it. 409 with who has it, while anybody does. */
   async remove(organizationId: string, portalId: string): Promise<void> {
     try {
-      const dropped = await this.transaction(async (tx) =>
-        removePortal(
-          tx,
-          organizationId,
-          await this.hold(tx, organizationId, portalId)
-        )
-      );
+      const { id, dropped } = await this.transaction(async (tx) => {
+        const portal = await this.hold(tx, organizationId, portalId);
+        const dropped = await removePortal(tx, organizationId, portal);
+        return { id: portal.id, dropped };
+      });
+      this.offers?.changed([id]);
       await this.handOver('recordForDraft', dropped);
     } catch (error) {
       this.handleError(error, 'PortalMaker.remove');

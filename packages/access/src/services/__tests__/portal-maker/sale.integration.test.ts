@@ -2,6 +2,7 @@
  * A portal off sale and back on, on the landing page, and deleted: what those
  * inside keep, and that none of it happens to somebody who has it.
  */
+import { courseRefusesBuyers } from '@codex/constants';
 import {
   checkoutSessions,
   content,
@@ -85,6 +86,12 @@ const open = (id = live) => maker.open(world.orgId, id, PICTURES);
 const remove = (id: string) => maker.remove(world.orgId, id);
 const courseOf = async (id = live) =>
   (await db.select().from(courses).where(eq(courses.id, id)))[0];
+/** What a payment that lands late is asked by: refused, it is given back. */
+const refusesWhoPaid = async (id = live) => {
+  const course = await courseOf(id);
+  if (!course) throw new Error('no course');
+  return courseRefusesBuyers({ ...course, organizationDeleted: false });
+};
 const pageOf = async (name: Portal = 'live') =>
   (
     await db
@@ -116,6 +123,8 @@ describe('off sale', () => {
       publishedAt,
     });
     expect((await pageOf())?.status).toBe('draft');
+    // Whoever was at the checkout just then has paid, and is in.
+    expect(await refusesWhoPaid()).toBe(false);
     expect(await opensFor()).toEqual(before);
     expect(before).toContain('monthly');
     expect(changed).toHaveBeenCalledWith([live]);
@@ -300,6 +309,8 @@ describe('deleted', () => {
       .where(eq(courses.id, id));
     await remove(id);
     expect(await courseOf(id)).toMatchObject({ deletedAt: expect.any(Date) });
+    expect(await refusesWhoPaid(id)).toBe(true);
+    expect(changed).toHaveBeenCalledWith([id]);
     expect(await pageOf('takenDown')).toMatchObject({
       deletedAt: expect.any(Date),
     });

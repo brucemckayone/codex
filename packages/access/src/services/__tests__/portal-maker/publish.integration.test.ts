@@ -44,6 +44,7 @@ import { CourseJourneyService } from '../../course-journey-service';
 import { onOfferOrKeptBy } from '../../kept-practices';
 import type { PlanPrices } from '../../portal-maker/plans';
 import { asSeen } from '../../portal-maker/visitor';
+import { resolveCourseFilm } from '../../sales-films';
 import {
   canBePaid,
   docOf,
@@ -392,6 +393,67 @@ describe('what is published', () => {
     expect(await served({ today: { reel, reelOn: false } })).toBeNull();
     // It is kept for when it is switched on again.
     expect((await open()).live?.choices.today?.reel).toBe(reel);
+  });
+
+  it('serves nothing of whoever leads it, once they are left off', async () => {
+    const film = world.id('media paid');
+    await db
+      .update(courses)
+      .set({
+        guideVideoMediaId: film,
+        guide: { name: 'Mo', portraitMediaId: film },
+        signatureImageKey: `courses/${live}/signature/400x100-0a0a0a0a`,
+      })
+      .where(eq(courses.id, live));
+    await db
+      .update(mediaItems)
+      .set({
+        hlsPreviewKey: 'p.m3u8',
+        hlsMasterPlaylistKey: 'm.m3u8',
+        thumbnailKey: 't.webp',
+        durationSeconds: 60,
+        mediaType: 'video',
+        status: 'ready',
+      })
+      .where(eq(mediaItems.id, film));
+    const guide = {
+      ...docOf().guide,
+      name: 'Mo',
+      picture: {
+        key: `courses/${live}/guide/800x800-0b0b0b0b`,
+        w: 800,
+        h: 800,
+      },
+    };
+    const served = async () => {
+      const all = await journey.getCourseSellPreview(live, PICTURES);
+      const film = await resolveCourseFilm(db, {
+        organizationId: world.orgId,
+        courseId: live,
+        film: 'guide',
+      });
+      return {
+        there: [
+          all?.guidePictureUrl,
+          all?.guidePortraitUrl,
+          all?.guideClip,
+          all?.signatureUrl,
+        ].map((one) => (typeof one === 'object' && one ? 'clip' : typeof one)),
+        film: film.ok || film.reason,
+      };
+    };
+    const all = ['string', 'string', 'clip', 'string'];
+    await put(plain({ guide }));
+    // The film is of a piece that is paid for, so no more than its start plays.
+    expect(await served()).toEqual({ there: all, film: 'paid-use' });
+    await put(plain({ guide, off: ['guide'] }));
+    expect(await served()).toEqual({
+      there: ['object', 'object', 'object', 'object'],
+      film: 'empty-slot',
+    });
+    // Kept, for when they are put back.
+    await put(plain({ guide }));
+    expect((await served()).there).toEqual(all);
   });
 
   it('is there for whatever still finds a portal by its old page', async () => {
