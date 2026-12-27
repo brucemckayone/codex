@@ -318,6 +318,39 @@ describe('Studio journey management (Codex-isr02)', () => {
       expect(row?.practiceCount).toBe(1);
       expect(row?.enrolledCount).toBe(1);
     });
+
+    it('comes with the one edited last at the top', async () => {
+      const [org] = await db
+        .insert(organizations)
+        .values({ name: 'Order Org', slug: createUniqueSlug('mgmt-order') })
+        .returning({ id: organizations.id });
+      if (!org) throw new Error('failed to create order org');
+      // Neither made in this order nor in its reverse.
+      const madeAndEdited = [
+        ['second', '2026-01-02'],
+        ['first', '2026-01-03'],
+        ['third', '2026-01-01'],
+      ] as const;
+      const names = new Map<string, string>();
+      for (const [name, day] of madeAndEdited) {
+        const { id } = await service.createJourney(org.id, creatorId, {
+          title: uniqueTitle('Ordered'),
+          pageType: 'course',
+        });
+        names.set(id, name);
+        await db
+          .update(landingPages)
+          .set({ updatedAt: new Date(day) })
+          .where(eq(landingPages.id, id));
+      }
+
+      const list = await service.listJourneysForOrg(org.id);
+      expect(list.map((j) => names.get(j.id))).toEqual([
+        'first',
+        'second',
+        'third',
+      ]);
+    });
   });
 
   describe('getCoursePagePreview (Codex-isr02 P0b-2)', () => {
