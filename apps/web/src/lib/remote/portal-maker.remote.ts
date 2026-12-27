@@ -24,6 +24,7 @@ import type {
 import {
   COVER_ENGRAVING_INKS,
   COVER_ENGRAVING_MAX_UPLOAD_BYTES,
+  createSearchQuerySchema,
   MAX_IMAGE_SIZE_BYTES,
   portalDocSchema,
   SUPPORTED_IMAGE_MIME_TYPES,
@@ -277,7 +278,7 @@ export const readPortalPeople = query(
 /** The pieces to choose from, 24 at a time. */
 export const findPortalPieces = query(
   z.object({
-    q: z.string().max(200),
+    q: createSearchQuerySchema(),
     kind: z.enum(['video', 'audio', 'written']).nullable(),
     unused: z.boolean(),
     page: z.number().int().min(1),
@@ -293,7 +294,7 @@ export const findPortalPieces = query(
       const { items, pagination } = await portals.pieces(id, {
         page: String(page),
         unused: String(unused),
-        ...(q.trim() && { q: q.trim() }),
+        ...(q && { q }),
         ...(kind && { kind }),
       });
       return { pieces: items, total: pagination.total };
